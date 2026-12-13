@@ -133,7 +133,6 @@
     <string name="clear_cache">Borrar caché</string>
     <string name="clear_cache_failed">No se puede borrar la caché de %1$s</string>
     <string name="sort_size">Tamaño</string>
-    <string name="bar_aosp">Barra de título de AOSP</string>
     <string name="bar_default">Como para todas las aplicaciones</string>
     <string name="bar_all">Para todas las aplicaciones. Lo elegido en los detalles de una aplicación tiene prioridad.</string>
     <string name="back_swipe">Atrás con un gesto del ratón</string>

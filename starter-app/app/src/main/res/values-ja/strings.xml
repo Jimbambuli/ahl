@@ -133,7 +133,6 @@
     <string name="clear_cache">キャッシュを削除</string>
     <string name="clear_cache_failed">%1$s のキャッシュを削除できません</string>
     <string name="sort_size">サイズ</string>
-    <string name="bar_aosp">AOSP のタイトルバー</string>
     <string name="bar_default">すべてのアプリと同じ</string>
     <string name="bar_all">すべてのアプリに適用されます。アプリの詳細で選んだ設定が優先されます。</string>
     <string name="back_swipe">マウスのスワイプで戻る</string>

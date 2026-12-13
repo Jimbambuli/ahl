@@ -133,7 +133,6 @@
     <string name="clear_cache">Vider le cache</string>
     <string name="clear_cache_failed">Impossible de vider le cache de %1$s</string>
     <string name="sort_size">Taille</string>
-    <string name="bar_aosp">Barre de titre d\'AOSP</string>
     <string name="bar_default">Comme pour toutes les applications</string>
     <string name="bar_all">Pour toutes les applications. Le choix fait dans les détails d\'une application a la priorité.</string>
     <string name="back_swipe">Retour par un geste de la souris</string>

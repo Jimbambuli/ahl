@@ -133,7 +133,6 @@
     <string name="clear_cache">Svuota cache</string>
     <string name="clear_cache_failed">Impossibile svuotare la cache di %1$s</string>
     <string name="sort_size">Dimensione</string>
-    <string name="bar_aosp">Barra del titolo di AOSP</string>
     <string name="bar_default">Come per tutte le app</string>
     <string name="bar_all">Per tutte le app. La scelta nei dettagli di un\'app ha la precedenza.</string>
     <string name="back_swipe">Indietro con un gesto del mouse</string>
