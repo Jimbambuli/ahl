@@ -133,7 +133,6 @@
     <string name="clear_cache">清除缓存</string>
     <string name="clear_cache_failed">无法清除 %1$s 的缓存</string>
     <string name="sort_size">大小</string>
-    <string name="bar_aosp">AOSP 标题栏</string>
     <string name="bar_default">与所有应用相同</string>
     <string name="bar_all">适用于所有应用。在应用详情中的选择优先。</string>
     <string name="back_swipe">用鼠标滑动手势返回</string>

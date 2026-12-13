@@ -133,7 +133,6 @@
     <string name="clear_cache">Cache leeren</string>
     <string name="clear_cache_failed">Der Cache von %1$s lässt sich nicht leeren</string>
     <string name="sort_size">Grösse</string>
-    <string name="bar_aosp">Titelleiste von AOSP</string>
     <string name="bar_default">Wie für alle Apps</string>
     <string name="bar_all">Für alle Apps. Was in den Details einer App gewählt ist, geht vor.</string>
     <string name="back_swipe">Zurück mit Maus-Wischgeste</string>

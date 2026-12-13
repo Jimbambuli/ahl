@@ -133,7 +133,6 @@
     <string name="clear_cache">Vymazat mezipaměť</string>
     <string name="clear_cache_failed">Mezipaměť aplikace %1$s nelze vymazat</string>
     <string name="sort_size">Velikost</string>
-    <string name="bar_aosp">Záhlaví z AOSP</string>
     <string name="bar_default">Jako pro všechny aplikace</string>
     <string name="bar_all">Pro všechny aplikace. Volba v podrobnostech aplikace má přednost.</string>
     <string name="back_swipe">Zpět gestem myši</string>

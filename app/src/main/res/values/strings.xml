@@ -133,7 +133,6 @@
     <string name="clear_cache">Clear cache</string>
     <string name="clear_cache_failed">Cannot clear the cache of %1$s</string>
     <string name="sort_size">Size</string>
-    <string name="bar_aosp">Title bar of AOSP</string>
     <string name="bar_default">As for all apps</string>
     <string name="bar_all">For all apps. What is chosen in an app\'s details comes first.</string>
     <string name="back_swipe">Back with a swipe of the mouse</string>
