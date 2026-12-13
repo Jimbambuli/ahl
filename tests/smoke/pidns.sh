@@ -59,7 +59,7 @@ if [ "$mode" = in ]; then
   wait_done $AB probe
   # the broker's side: the pids ActivityManagerService has
   timeout 60 bash $B/box.sh am cmd dumpsys activity processes > $O/am-1.txt 2>&1
-  timeout 60 bash $B/box.sh am cmd dumpsys -l > $O/services.txt 2>&1   # the services of the world (recorded: AHL draft 8.3 §6.2)
+  timeout 60 bash $B/box.sh am cmd cmd -l > $O/services.txt 2>&1   # the services of the world (recorded: AHL draft 8.3 §6.2)
   # an app process dies (killed, as by the kernel's OOM killer): AMS sees it; its outer pid is held then by a process of no app
   kill -KILL $PA; echo "killed $A $PA" >> $O/ns.txt
   for i in $(seq 100); do grep -aqE "Process $A \\(pid $PA\\) has died" $O/logcat.txt && break; sleep 0.1; done
