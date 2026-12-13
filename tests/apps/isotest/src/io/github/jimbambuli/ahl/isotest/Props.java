@@ -6,17 +6,18 @@ package io.github.jimbambuli.ahl.isotest;
  * bionic answers "" for a property of another context; an app sets none. Lines "props WHO ...".
  */
 final class Props {
-    static final String[] NAMES = {"ro.build.version.sdk", "ro.product.model", "ro.serialno"};
-    static final String SERIALNO_AREA = "u:object_r:serialno_prop:s0", BUILD_AREA = "u:object_r:build_prop:s0";
+    static final String[] NAMES = {"ro.build.version.sdk", "ro.product.model", "ro.debuggable"};
+    static final String DEBUGGABLE_AREA = "u:object_r:userdebug_or_eng_prop:s0", BUILD_AREA = "u:object_r:build_prop:s0";
 
     static String probe(String who) {
         StringBuilder r = new StringBuilder();
         String[] files = new java.io.File("/dev/__properties__").list();
         java.util.List<String> area = files == null ? java.util.List.of() : java.util.Arrays.asList(files);
         r.append("props ").append(who).append(" area ").append(area.size()).append(" files, build_prop ").append(area.contains(BUILD_AREA))
-                .append(", serialno_prop ").append(area.contains(SERIALNO_AREA)).append('\n');
-        // the serialno area by its path: what the kernel's SELinux check answers on a device, here the sandbox's view
-        r.append("props ").append(who).append(" open serialno area ").append(open("/dev/__properties__/" + SERIALNO_AREA)).append('\n');
+                .append(", userdebug_or_eng_prop ").append(area.contains(DEBUGGABLE_AREA)).append('\n');
+        // ro.debuggable's area by its path (untrusted_app does not read it, domain.te): what the kernel's SELinux check
+        // answers on a device, here the sandbox's view
+        r.append("props ").append(who).append(" open userdebug_or_eng_prop area ").append(open("/dev/__properties__/" + DEBUGGABLE_AREA)).append('\n');
         for (String n : NAMES) r.append("props ").append(who).append(" get ").append(n).append(" =").append(get(n)).append('\n');
         r.append("props ").append(who).append(" set debug.ahl.pidns ").append(set("debug.ahl.pidns", who)).append('\n');
         return r.toString();
