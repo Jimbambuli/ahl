@@ -48,6 +48,7 @@ chk "... not the one the desktop lost, the user's no, nor the one the portal hun
 chk "an app without a launcher activity: no entry, no call of the portal for it" "! grep -q 'ahl.prov' $O/portal.log && ! grep -q 'prov.*not removed' $O/broker-1.log $O/broker.log"
 rm $O/pf.menu-fail; cp $O/broker.log $O/broker-2.log; WKEEP=1 world_stop; WH=$H world_start --setenv AHL_DESKTOP_DATA portal; sleep 5
 chk "the dialog ended another way: not offered again at the next start" "[ \$(n PrepareInstall) = 4 ] && ! grep -q 'has no desktop entry: offered' $O/broker.log"
+chk "the portal's calls come over one connection per world (xdg-desktop-portal 1.22.1 deadlocks on a peer's disconnect during PrepareInstall)" "[ \$(grep -o 'from :[0-9.]*' $O/portal.log | sort -u | wc -l) -le 3 ]"
 world_stop
 kill $PF $BD 2>/dev/null; wait $PF $BD 2>/dev/null
 world_end

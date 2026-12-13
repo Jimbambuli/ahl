@@ -119,7 +119,8 @@ case $C in
     chk "an installation offers its entry through the session's portal (PrepareInstall, Install of $ID.PACKAGE)" "[ \$(PI Hello) = 1 ] && grep '^Install ' $O/launcher.log | grep -qF \"'$ID.io.github.jimbambuli.ahl.hello.desktop'\""
     chk "an app without a launcher activity: no call of the portal for it" "! grep -q 'ahl.prov' $O/launcher.log"
     chk "the portal hangs on Gamepad's PrepareInstall: not called again until it answers, systest's offer not made" "grep -q '^PrepareInstall Gamepad' $O/prepare1.txt && ! grep -q '^PrepareInstall Systest' $O/prepare1.txt && grep -q 'desktop portal does not answer (PrepareInstall' $O/broker.log && grep -q 'desktop portal answers again' $O/broker.log"
-    chk "the next start offers systest's entry (it did not reach the portal), nothing else again" "[ \$(PI Systest) = 1 ] && [ \$(PI Hello) = 1 ] && [ \$(PI Gamepad) = 1 ] && grep -q 'io.github.jimbambuli.ahl.systest has no desktop entry: offered' $O/broker2.log";;
+    chk "the next start offers systest's entry (it did not reach the portal), nothing else again" "[ \$(PI Systest) = 1 ] && [ \$(PI Hello) = 1 ] && [ \$(PI Gamepad) = 1 ] && grep -q 'io.github.jimbambuli.ahl.systest has no desktop entry: offered' $O/broker2.log"
+    chk "the portal's calls come over one connection per start (xdg-desktop-portal 1.22.1 deadlocks on a peer's disconnect during PrepareInstall)" "[ \$(grep -o 'from :[0-9.]*' $O/launcher.log | sort -u | wc -l) -le 2 ]";;
   zyg)
     chk "the shell installs hello through PackageManagerService" "grep -q '^Success' $O/install.txt"
     chk "AMS starts its process through AHL's zygote socket, AOSP's zygote in a portal sub-sandbox forks it" "grep -q 'system zygote: io.github.jimbambuli.ahl.hello uid [0-9]* seq [0-9]* forked by AOSP.s zygote' $O/broker.log"

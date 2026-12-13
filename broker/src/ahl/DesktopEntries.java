@@ -185,21 +185,33 @@ final class DesktopEntries {
 
     /** The portal's dialog (name editable, as every menu entry of a Flatpak app); what it decides comes later. */
     private static void portal(String pkg, String name, byte[] png, String entry) throws Dbus.Error {
-        Dbus bus = Dbus.session();
+        Dbus bus = bus();
         java.util.Map<String, Object> o = new java.util.HashMap<>();
         o.put("launcher_type", new Dbus.Var("u", 1L)); o.put("editable_name", true); o.put("editable_icon", false);
         try {
             call("PrepareInstall", () -> Portal.request(bus, ITF, "PrepareInstall", "ssva{sv}", new Object[] {"", name, new Dbus.Var("(sv)", new Object[] {"bytes", new Dbus.Var("ay", png)})}, o, (r, m) -> {
-                try {
-                    if (r == 0 && m.get("token") != null) {
-                        call("Install", () -> bus.call(Portal.NAME, Portal.PATH, ITF, "Install", "sssa{sv}", m.get("token"), PREFIX + pkg + ".desktop", entry, new java.util.HashMap<>()));
-                        ENTRIES.put(pkg, true); DesktopTasks.retell(pkg);
-                    }
-                    else if (r == 1) AppConfig.put(pkg, "menu", "off");   // the user said no: as the starter's switch "menu" off
-                    D.log("broker: desktop entry of " + pkg + ": portal response " + r);
-                } finally { bus.close(); }
+                if (r == 0 && m.get("token") != null) {
+                    call("Install", () -> bus.call(Portal.NAME, Portal.PATH, ITF, "Install", "sssa{sv}", m.get("token"), PREFIX + pkg + ".desktop", entry, new java.util.HashMap<>()));
+                    ENTRIES.put(pkg, true); DesktopTasks.retell(pkg);
+                }
+                else if (r == 1) AppConfig.put(pkg, "menu", "off");   // the user said no: as the starter's switch "menu" off
+                D.log("broker: desktop entry of " + pkg + ": portal response " + r);
             }));
-        } catch (Dbus.Error e) { bus.close(); throw e; }
+        } catch (Dbus.Error e) { closed(e); throw e; }
+    }
+
+    private static Dbus bus;
+    /** The connection of all DynamicLauncher calls, kept open: xdg-desktop-portal up to 1.22.1 deadlocks when a peer of the
+     *  session bus disconnects while it checks a PrepareInstall's icon (its main thread's on_peer_disconnect waits for the
+     *  request lock the checking thread holds, which waits for the main thread's context; upstream issue 2133, fixed after
+     *  1.22.1). A connection of its own per call ended right before the next call was such a disconnect. */
+    private static synchronized Dbus bus() throws Dbus.Error {
+        if (bus == null) bus = Dbus.session();
+        return bus;
+    }
+    /** a call that found the connection closed: the next one opens a new one */
+    private static synchronized void closed(Dbus.Error e) {
+        if (bus != null && (e.name.contains("Disconnected") || String.valueOf(e.getMessage()).contains("is closed"))) { bus.close(); bus = null; }
     }
 
     interface Call { void run() throws Dbus.Error; }
@@ -257,14 +269,14 @@ final class DesktopEntries {
     /** GetDesktopEntry; the answer kept (null: no such portal, nothing kept) */
     private static Boolean ask(String pkg) {
         try {
-            Dbus bus = Dbus.session();
+            Dbus bus = bus();
             try { call("GetDesktopEntry", () -> bus.call(Portal.NAME, Portal.PATH, ITF, "GetDesktopEntry", "s", PREFIX + pkg + ".desktop")); return known(pkg, true); }
             catch (Dbus.Error e) {
+                closed(e);
                 if (e.name.contains("ServiceUnknown") || e.name.contains("UnknownMethod") || e.name.contains("UnknownInterface")) { portalSlow = false; return null; }
                 if (slow(e)) return ENTRIES.get(pkg);
                 return known(pkg, false);
             }
-            finally { bus.close(); }
         } catch (Dbus.Error e) { return null; }
     }
     private static Boolean known(String pkg, boolean b) {
@@ -297,10 +309,10 @@ final class DesktopEntries {
     static void removed(String pkg) {
         File data = data();
         if (PORTAL) try {
-            Dbus bus = Dbus.session();
-            try { call("Uninstall", () -> bus.call(Portal.NAME, Portal.PATH, ITF, "Uninstall", "sa{sv}", PREFIX + pkg + ".desktop", new java.util.HashMap<>())); ENTRIES.put(pkg, false); D.log("broker: desktop entry of " + pkg + " removed"); }
-            finally { bus.close(); }
-        } catch (Dbus.Error e) { D.log("broker: desktop entry of " + pkg + " not removed: " + e); }
+            Dbus bus = bus();
+            call("Uninstall", () -> bus.call(Portal.NAME, Portal.PATH, ITF, "Uninstall", "sa{sv}", PREFIX + pkg + ".desktop", new java.util.HashMap<>()));
+            ENTRIES.put(pkg, false); D.log("broker: desktop entry of " + pkg + " removed");
+        } catch (Dbus.Error e) { closed(e); D.log("broker: desktop entry of " + pkg + " not removed: " + e); }
         if (data == null) return;
         boolean a = entry(data, pkg).delete(), b = icon(data, pkg).delete();
         if (a || b) D.log("broker: desktop entry of " + pkg + " removed");
