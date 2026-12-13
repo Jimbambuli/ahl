@@ -376,12 +376,24 @@ public class Main extends Activity {
         for (int i = 0; i < 3; i++) et.write(k, 0, k.length);
         v.getMeasurementPeakRms(peakRms);
         int before = peakRms.mRms;
-        short low = eq.getBandLevelRange()[0];
-        for (short b = 0; b < eq.getNumberOfBands(); b++) eq.setBandLevel(b, low);
+        // the Equalizer on with its bands flat, all at their minimum, all at their maximum (bands set while it is off did
+        // not take effect when it was switched on: then only the level change of switching it on, about 4 dB)
         eq.setEnabled(true);
         for (int i = 0; i < 3; i++) et.write(k, 0, k.length);
         v.getMeasurementPeakRms(peakRms);
-        log("audio effects equalizer bands " + eq.getNumberOfBands() + " level " + low + " rms " + before + " -> " + peakRms.mRms + " mB");
+        int flat = peakRms.mRms;
+        short low = eq.getBandLevelRange()[0], high = eq.getBandLevelRange()[1];
+        for (short b = 0; b < eq.getNumberOfBands(); b++) eq.setBandLevel(b, low);
+        for (int i = 0; i < 3; i++) et.write(k, 0, k.length);
+        v.getMeasurementPeakRms(peakRms);
+        int lowest = peakRms.mRms;
+        for (short b = 0; b < eq.getNumberOfBands(); b++) eq.setBandLevel(b, high);
+        for (int i = 0; i < 3; i++) et.write(k, 0, k.length);
+        v.getMeasurementPeakRms(peakRms);
+        StringBuilder centers = new StringBuilder();
+        for (short b = 0; b < eq.getNumberOfBands(); b++) centers.append(b == 0 ? "" : ",").append(eq.getCenterFreq(b) / 1000);
+        log("audio effects equalizer bands " + eq.getNumberOfBands() + " level " + low + " rms " + before + " -> " + lowest + " mB flat "
+                + flat + " max " + peakRms.mRms + " (level " + high + ", band 2 at " + eq.getBandLevel((short) 2) + ") centers " + centers);
         et.stop(); v.release(); eq.release(); et.release();
         if (c.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
             AudioRecord er = new AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, rate, AudioFormat.CHANNEL_IN_MONO,

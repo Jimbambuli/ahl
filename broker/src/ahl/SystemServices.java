@@ -149,6 +149,8 @@ final class SystemServices {
         steps.put("gpu", () -> ssm.startService("com.android.server.gpu.GpuService"));
         steps.put("keyattestation", () -> android.os.ServiceManager.addService("sec_key_att_app_id_provider",
                 new com.android.server.security.KeyAttestationApplicationIdProviderService(ctx)));
+        steps.put("schedulingpolicy", () -> android.os.ServiceManager.addService("scheduling_policy",
+                new com.android.server.os.SchedulingPolicyService()));
         steps.put("telephonyregistry", () -> android.os.ServiceManager.addService("telephony.registry",
                 new com.android.server.TelephonyRegistry(ctx, new com.android.server.TelephonyRegistry.ConfigurationProvider())));
         steps.put("accounts", () -> ssm.startService("com.android.server.accounts.AccountManagerService$Lifecycle"));
@@ -248,6 +250,7 @@ final class SystemServices {
         steps.put("audio", () -> {
             ssm.startService("com.android.server.audio.AudioService$Lifecycle");
             AppAudio.start(ctx, ams);   // AHL: each app's sound on a bus of the audio HAL of its own (AppAudio)
+            AudioDevices.start(ctx);   // AHL: the desktop's devices that come and go, which the audio HAL reports (AudioDevices)
         });
         steps.put("jobscheduler", () -> ssm.startService("com.android.server.job.JobSchedulerService"));
         steps.put("trust", () -> ssm.startService("com.android.server.trust.TrustManagerService"));

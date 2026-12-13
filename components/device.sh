@@ -14,7 +14,7 @@ HWC3=out/soong/.intermediates/device/generic/goldfish/hals/hwc3/android.hardware
 keytext() {
   echo "lunch $LUNCH"; echo "root $FLATPAK_ROOT"
   meson --version; ninja --version; python3 -c 'import mako; print("mako", mako.__version__)'   # Mesa's Venus driver (mesa_venus)
-  hashfiles data/device-modules.txt data/aosp-font-targets.txt data/ahl_audio_hal.rc data/ahl_audio_hal.xml data/ahl_audio_effect_hal.rc data/ahl_audio_effect_hal.xml data/seccomp broker/jni/lock_device.c broker/jni/prio_device.c broker/jni/alarm_device.c broker/jni/owner_device.c broker/jni/ahlpath.c broker/jni/appzygote_device.c broker/jni/seal.h broker/jni/seal_device.c broker/jni/resolv_device.c data/ahl_resolv.rc \
+  hashfiles data/device-modules.txt data/aosp-font-targets.txt data/ahl_audio_hal.rc data/ahl_audio_hal.xml data/ahl_audio_effect_hal.rc data/ahl_audio_effect_hal.xml data/primary_audio_policy_configuration.xml data/seccomp broker/jni/lock_device.c broker/jni/prio_device.c broker/jni/alarm_device.c broker/jni/owner_device.c broker/jni/ahlpath.c broker/jni/appzygote_device.c broker/jni/seal.h broker/jni/seal_device.c broker/jni/resolv_device.c data/ahl_resolv.rc \
     aosp/vendor/ahl/appconfig
 }
 build() {
@@ -75,8 +75,9 @@ build() {
   # (AudioPolicyConfigXmlConverter: none without it), audioserver its policy
   local ap=$X/frameworks/av/services/audiopolicy/config
   cp $ap/audio_policy_configuration_generic.xml $OUT/vendor/etc/audio_policy_configuration.xml
-  for f in primary_audio_policy_configuration r_submix_audio_policy_configuration audio_policy_volumes default_volume_tables surround_sound_configuration_5_0; do
+  for f in r_submix_audio_policy_configuration audio_policy_volumes default_volume_tables surround_sound_configuration_5_0; do
     cp $ap/$f.xml $OUT/vendor/etc/; done
+  cp $R/data/primary_audio_policy_configuration.xml $OUT/vendor/etc/   # AHL's primary module: the desktop's devices that come and go
   # the effects HAL's configuration, as its prebuilt_etc module installs it (hardware/interfaces/audio/aidl/default/Android.bp
   # audio_effects_config.xml: enabled only by a Soong config variable the product does not set; the APEX has none)
   cp $X/hardware/interfaces/audio/aidl/default/audio_effects_config.xml $OUT/vendor/etc/

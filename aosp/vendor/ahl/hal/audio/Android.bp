@@ -8,6 +8,7 @@ cc_binary_host {
     srcs: [
         "main.cpp",
         "AppBuses.cpp",
+        "AudioDevices.cpp",
         "HalAdapterVendorExtension.cpp",
         "ModulePipeWire.cpp",
         "StreamPipeWire.cpp",

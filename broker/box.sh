@@ -107,7 +107,9 @@ if [ "$role" = hal ]; then
     he=(); for v in "${ie[@]}"; do he+=(--setenv "${v%%=*}" "${v#*=}"); done   # after --clearenv (bwrap applies them in order)
     exec "${va[@]}" bwrap --die-with-parent --new-session --unshare-all "${hn[@]}" --cap-drop ALL "${hb[@]}" --clearenv --setenv PATH /system/bin:/vendor/bin "${he[@]}" "$@"
   elif [ -z "$IN" ]; then   # a portal sub-sandbox, in which this role runs again
-    fs=(--sandbox --watch-bus --forward-fd=200); [ -n "${hn[*]}" ] || fs+=(--no-network); [ -n "$sd" ] && fs+=(--sandbox-expose-path=$sd)
+    # its pid namespace inside the broker's (--expose-pids), as natively: the broker sees the service's processes and
+    # threads (the peer of its socket, the start record for Process.getUidForPid, SchedulingPolicyService's tids)
+    fs=(--sandbox --watch-bus --expose-pids --forward-fd=200); [ -n "${hn[*]}" ] || fs+=(--no-network); [ -n "$sd" ] && fs+=(--sandbox-expose-path=$sd)
     fs+=("${wpf[@]}" --sandbox-expose-path-ro=$P --forward-fd=5)
     # /dev/udmabuf (natively bound into each service): a portal sub-sandbox has no device but /dev/dri's with share-gpu, so
     # its descriptor, opened here (--device=dri gives the main sandbox the device), at /dev/udmabuf there (minigbm's buffers)
