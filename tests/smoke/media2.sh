@@ -66,21 +66,21 @@ sh package install -S $(stat -c %s $B/apprun.apk) < $B/apprun.apk > $O/install.t
 sh activity start-activity -W -n $PKG/.Run > $O/start.txt 2>&1
 U=$(sed -n "s/.*system zygote: $PKG uid \([0-9]*\) seq .*/\1/p" $O/broker.log | head -1)
 for i in $(seq 300); do grep -q "app audio: uid $U on bus" $O/broker.log && break; sleep 0.1; done
-F=$AHL_APPS/$PKG/ce/files; mkdir -p $F   # the app's files directory (its /data/user/0/PKG/files)
+AF=$AHL_APPS/$PKG/ce/files; mkdir -p $AF   # the app's files directory (its /data/user/0/PKG/files)
 parecord -d out.monitor --file-format=wav $O/out.wav & REC=$!
 ( sleep 3; pw-cli ls Node > $O/nodes.txt 2>&1; pw-link -l > $O/links.txt 2>&1 ) & DUMP=$!
 apprun() {   # apprun NAME BOUND PROG ARGS...: the test program libPROG.so as a process of the app (tests/apps/apprun: a child of
-  # its main process, as an app runs an executable it ships), in the app's files directory F; its output and "rc N" to
+  # its main process, as an app runs an executable it ships), in the app's files directory AF; its output and "rc N" to
   # $O/NAME.txt (rc 124: not done in BOUND s)
-  local n=$1 b=$2 p=$3 i; shift 3; rm -f $F/$n.rc
+  local n=$1 b=$2 p=$3 i; shift 3; rm -f $AF/$n.rc
   sh activity start-activity -W --activity-single-top -n $PKG/.Run --es prog $p --es name $n --esa args "$(IFS=,; echo "$*")" >> $O/run.txt 2>&1
-  for i in $(seq $((b * 10))); do [ -e $F/$n.rc ] && break; sleep 0.1; done
-  { cat $F/$n.txt 2>/dev/null; cat $F/$n.rc 2>/dev/null || echo "rc 124"; } > $O/$n.txt
+  for i in $(seq $((b * 10))); do [ -e $AF/$n.rc ] && break; sleep 0.1; done
+  { cat $AF/$n.txt 2>/dev/null; cat $AF/$n.rc 2>/dev/null || echo "rc 124"; } > $O/$n.txt
 }
 play() {   # play FILE NAME [VIDEO_CODEC|- [p010]]: libahl_mediaplay.so in a process of the app, its files to $O/NAME, its output to $O/NAME.txt
-  mkdir -p $F/$2; cp $1 $F/$2.mp4
+  mkdir -p $AF/$2; cp $1 $AF/$2.mp4
   apprun $2 90 ahl_mediaplay $2.mp4 $2 $3 $4
-  rm -rf $O/$2; mv $F/$2 $O/$2; rm -f $F/$2.mp4
+  rm -rf $O/$2; mv $AF/$2 $O/$2; rm -f $AF/$2.mp4
 }
 play $O/a.mp4 play; cp $O/play.txt $O/mediaplay.txt
 play $O/a.mp4 again   # a second time in the same world
