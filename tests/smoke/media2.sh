@@ -5,8 +5,8 @@
 #  - mediaextractor (media.extractor), mediaserver (media.player: the codec list) and media.swcodec (AOSP's software codecs
 #    of the APEX com.android.media.swcodec as the Codec2 store IComponentStore/software, declared by mediaserver's framework
 #    manifest fragment) start unchanged as native services of the list (data/system-services.txt);
-#  - a process of the app hello (uid and broker socket of its sandbox, as in devaudio) plays a small file (H.264 with
-#    B-frames, 320x240, 3 s; AAC 440 Hz) with the NDK's media API (device/test/bin/ahl_mediaplay): AMediaExtractor reads it
+#  - a process of the test app apprun (a child of its main process, as in devaudio) plays a small file (H.264 with
+#    B-frames, 320x240, 3 s; AAC 440 Hz) with the NDK's media API (tests/apps/apprun: libahl_mediaplay.so): AMediaExtractor reads it
 #    in mediaextractor, AMediaCodec decodes in the app's process through CCodec against media.swcodec (c2.android.avc.decoder,
 #    c2.android.aac.decoder), AAudio plays the sound through audioserver;
 #  - all 90 video frames decoded, bit-exact against the host's ffmpeg (SHA-256 of the I420 frames), the frames' count and
@@ -22,8 +22,8 @@
 #  - every process ends with the broker; the same file plays a second time in the world, and again after a restart of the
 #    world on its data (as the next start of apk-starter), each time by the same decoder, bit-exact.
 # usage: media2.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
-T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); ok=0; : > $O/summary.txt; B=$T/broker; DV=$(readlink -f $T/device)
-PKG=io.github.jimbambuli.ahl.hello
+T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); ok=0; : > $O/summary.txt; B=$T/broker
+PKG=io.github.jimbambuli.ahl.apprun
 rm -f $O/done
 H=$(mktemp -d /tmp/ahl-media2.XXXXXX)   # short: its sockets' paths have at most 108 bytes
 mkdir -p $O/xdg $O/home $O/cfg/wireplumber/wireplumber.conf.d; chmod 700 $O/xdg
@@ -62,24 +62,25 @@ world_end() {   # the world ends (as apk-starter's): up to 10 s, under load a ki
 world
 export AHL_B=$B; . $B/layout.sh; ahl_layout $H
 sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS (Shell: cmd)
-sh package install -S $(stat -c %s $B/hello.apk) < $B/hello.apk > $O/install.txt 2>&1
-sh activity start-activity -W -n $PKG/.Main > $O/start.txt 2>&1
+sh package install -S $(stat -c %s $B/apprun.apk) < $B/apprun.apk > $O/install.txt 2>&1
+sh activity start-activity -W -n $PKG/.Run > $O/start.txt 2>&1
 U=$(sed -n "s/.*system zygote: $PKG uid \([0-9]*\) seq .*/\1/p" $O/broker.log | head -1)
 for i in $(seq 300); do grep -q "app audio: uid $U on bus" $O/broker.log && break; sleep 0.1; done
-# a process of the app: its uid, its sandbox's broker socket, the world's /system, /vendor, /apex, linker configuration,
-# property area and log (as box.sh gives a native process of the world), the test program at /data/local/tmp
-V=$H/run/device
+F=$AHL_APPS/$PKG/ce/files; mkdir -p $F   # the app's files directory (its /data/user/0/PKG/files)
 parecord -d out.monitor --file-format=wav $O/out.wav & REC=$!
 ( sleep 3; pw-cli ls Node > $O/nodes.txt 2>&1; pw-link -l > $O/links.txt 2>&1 ) & DUMP=$!
-play() {   # play FILE NAME [VIDEO_CODEC|- [p010]]: ahl_mediaplay in a process of the app, its files to $O/NAME, its output to $O/NAME.txt
-  mkdir -p $O/$2; chmod 777 $O/$2
-  [ -n "$U" ] && [ -S $H/run/sock/$U.sock ] && timeout 90 bwrap --die-with-parent --new-session --unshare-all --cap-drop ALL \
-    --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $DV/apex /apex --ro-bind $V/pub/linkerconfig /linkerconfig \
-    --proc /proc --dev /dev --ro-bind $V/pub/props /dev/__properties__ --bind $H/run/sock/$U.sock /dev/socket/rpc_servicemanager \
-    --bind-try $V/socket/logdw /dev/socket/logdw --dev-bind /dev/null /dev/hwbinder --dev-bind-try /dev/udmabuf /dev/udmabuf --tmpfs /data \
-    --ro-bind $DV/test/bin/ahl_mediaplay /data/local/tmp/ahl_mediaplay --ro-bind $1 /data/local/tmp/in.mp4 --bind $O/$2 /data/local/tmp/out \
-    --unshare-user --uid $U --gid $U --clearenv --setenv PATH /system/bin /data/local/tmp/ahl_mediaplay /data/local/tmp/in.mp4 /data/local/tmp/out $3 $4 > $O/$2.txt 2>&1
-  echo "rc $?" >> $O/$2.txt
+apprun() {   # apprun NAME BOUND PROG ARGS...: the test program libPROG.so as a process of the app (tests/apps/apprun: a child of
+  # its main process, as an app runs an executable it ships), in the app's files directory F; its output and "rc N" to
+  # $O/NAME.txt (rc 124: not done in BOUND s)
+  local n=$1 b=$2 p=$3 i; shift 3; rm -f $F/$n.rc
+  sh activity start-activity -W --activity-single-top -n $PKG/.Run --es prog $p --es name $n --esa args "$(IFS=,; echo "$*")" >> $O/run.txt 2>&1
+  for i in $(seq $((b * 10))); do [ -e $F/$n.rc ] && break; sleep 0.1; done
+  { cat $F/$n.txt 2>/dev/null; cat $F/$n.rc 2>/dev/null || echo "rc 124"; } > $O/$n.txt
+}
+play() {   # play FILE NAME [VIDEO_CODEC|- [p010]]: libahl_mediaplay.so in a process of the app, its files to $O/NAME, its output to $O/NAME.txt
+  mkdir -p $F/$2; cp $1 $F/$2.mp4
+  apprun $2 90 ahl_mediaplay $2.mp4 $2 $3 $4
+  rm -rf $O/$2; mv $F/$2 $O/$2; rm -f $F/$2.mp4
 }
 play $O/a.mp4 play; cp $O/play.txt $O/mediaplay.txt
 play $O/a.mp4 again   # a second time in the same world
@@ -180,7 +181,7 @@ world_end
 chk "every process ended with the broker" "! pgrep -s $BW > /dev/null"
 # the world again on the same data, as the next start of apk-starter: the app plays the file as before
 world 2
-sh activity start-activity -W -n $PKG/.Main > $O/start2.txt 2>&1
+sh activity start-activity -W -n $PKG/.Run > $O/start2.txt 2>&1
 for i in $(seq 300); do [ -S $H/run/sock/$U.sock ] && grep -q "app audio: uid $U on bus" $O/broker2.log && break; sleep 0.1; done
 play $O/a.mp4 restart
 world_end

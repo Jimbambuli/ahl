@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Runs a native test program of the smoke parts devaudio and media2 as a process of this app (a child of its main process),
+     the way an app runs an executable it ships: lib/x86_64/libNAME.so, extracted to its native library directory -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.jimbambuli.ahl.apprun"
+    android:versionCode="1" android:versionName="1.0">
+    <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="36" />
+    <application android:label="Apprun" android:hasCode="true" android:extractNativeLibs="true">
+        <activity android:name=".Run" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

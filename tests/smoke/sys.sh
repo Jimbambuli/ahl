@@ -24,7 +24,7 @@
 # AudioDeviceCallback: AHL's audio HAL has fixed ports, and no desktop side tells AudioService of a device's connection as
 # WiredAccessoryManager or UsbAlsaManager do on a device (AudioService.setWiredDeviceConnectionState).
 # Not here: network changes (part sysnet), an app's AudioTrack on its own PipeWire node and audioserver's restart (devaudio),
-# a played file through the codecs (media2), AAudio of the NDK (devaudio's ahl_apptone).
+# a played file through the codecs (media2), AAudio of the NDK (devaudio's apptone).
 # usage: sys.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2"
 P=io.github.jimbambuli.ahl.systest W=io.github.jimbambuli.ahl.work
