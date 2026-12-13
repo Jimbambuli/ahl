@@ -2,11 +2,14 @@ package ahl;
 
 import android.app.ActivityManager;
 import android.app.UiModeManager;
-import android.app.time.TimeManager;
+import android.app.timezonedetector.ManualTimeZoneSuggestion;
 import android.content.Context;
 import android.content.res.Configuration;
 import android.os.Environment;
 import android.os.LocaleList;
+import android.os.SystemProperties;
+import com.android.server.LocalServices;
+import com.android.server.timezonedetector.TimeZoneDetectorInternal;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -18,7 +21,7 @@ import java.util.Locale;
  * what they do on a device:
  * <ul>
  * <li>Time zone: systemd-timedated's Timezone (org.freedesktop.timedate1, system bus), at the start and on each change, as
- *     the manual time zone of TimeZoneDetectorService (TimeManager.setManualTimeZone, as Settings' time zone picker): it sets
+ *     the manual time zone of TimeZoneDetectorService (as Settings' time zone picker sets it through TimeManager): it sets
  *     persist.sys.timezone through AlarmManagerService, which sends ACTION_TIMEZONE_CHANGED and every process takes the new
  *     zone. The device world has no automatic time zone detection (no telephony, no geolocation provider), so the manual
  *     zone is the device's. The world starts in the desktop's zone already (device-world.sh).</li>
@@ -80,12 +83,14 @@ final class DesktopState {
         catch (Dbus.Error | RuntimeException e) { D.log("broker: desktop state: no time zone from timedated: " + e.getMessage()); }
     }
 
+    /** As the manual zone of TimeZoneDetectorService through its internal interface: TimeManager checks its caller's
+     *  permission as an IPC's (Context.enforceCallingPermission), which a call of the system server's own process is not.
+     *  The machine's zone is its administrator's (timedated, polkit), as a device policy's (setManualTimeZoneForDpm). */
     private synchronized void zone(String id) {
         if (id == null || id.isEmpty()) return;
-        TimeManager tm = ctx.getSystemService(TimeManager.class);
-        String now = tm.getTimeZoneState().getId();
+        String now = SystemProperties.get("persist.sys.timezone");
         if (id.equals(now)) return;
-        boolean ok = tm.setManualTimeZone(id);
+        boolean ok = LocalServices.getService(TimeZoneDetectorInternal.class).setManualTimeZoneForDpm(new ManualTimeZoneSuggestion(id));
         D.log("broker: desktop state: time zone " + now + " -> " + id + (ok ? "" : ": refused by TimeZoneDetectorService"));
     }
 

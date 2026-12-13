@@ -50,16 +50,15 @@ final class HealthHal extends IHealth.Stub {
     /** Adds the HAL to the service manager (before BatteryService asks for it, step battery) and follows UPower. */
     static void start() {
         HealthHal h = new HealthHal();
+        h.follow();   // UPower's values before BatteryService registers: its first values are the machine's (JobScheduler, BatteryStats)
         android.os.ServiceManager.addService(NAME, h);
-        Thread t = new Thread(h::follow, "health-hal");   // the desktop bridge may take its time: BatteryService does not wait
-        t.setDaemon(true);
-        t.start();
     }
 
     private void follow() {
         try { bus = Dbus.system(); } catch (Dbus.Error e) { D.log("broker: health: no system bus, no battery: " + e.getMessage()); return; }
         bus.subscribe(UPOWER, null, Dbus.PROPS, "PropertiesChanged", (p, i, m, a) -> changed());
-        bus.watch(UPOWER, false, present -> changed());   // called once now: the first read
+        changed();
+        bus.watch(UPOWER, false, present -> changed());   // UPower started or gone
     }
 
     /** The health info as UPower has it now; bus null: none. */
