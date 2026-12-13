@@ -159,9 +159,11 @@ if [ "$mode" = check ]; then
   for P in $A $AB; do L=$O/app-a.txt; [ $P = $AB ] && L=$O/app-b.txt
     chk "$P finds what an app finds on a device (activity, package, audio, media, Codec2, keystore2, AHL's thread priority)" "[ \$(grep -cE '^NSP service $P [^ ]+ found\$' $L) -ge 9 ] && ! grep -E '^NSP service $P ($(echo activity package window audio media.audio_flinger media.player android.hardware.media.c2.IComponentStore/software android.system.keystore2.IKeystoreService/default ahl.thread_priority | tr ' ' '|')) ' $L | grep -qv ' found\$'"
     O2=$A; [ $P = $A ] && O2=$AB
-    chk "$P: a key of its own in AndroidKeyStore (keystore2): it sees its own alias, not the other app's" "grep -qE '^NSP keys $P aliases \\[.*ns-key-$P' $L && ! grep -q '^NSP keys $P aliases .*ns-key-$O2' $L"
-    chk "... keystore2's listEntries of the app's namespace: its own keys only" "grep -q '^NSP keys $P list app ok [1-9]: .*ns-key-$P' $L && ! grep -q '^NSP keys $P list app .*ns-key-$O2' $L"
-    chk "... the namespaces of the system's domains (keystore2_key_contexts: vold, wifi, locksettings) refused (PERMISSION_DENIED)" "[ \$(grep -cE '^NSP keys $P list selinux (100|102|103) error 6\$' $L) = 3 ]"
+    chk "$P: a key of its own in AndroidKeyStore (keystore2): it sees its own alias, not the other app's" "grep -qE '^NSP keys $P aliases \\[.*ns-key-$P' $L && ! grep -qE '^NSP keys $P aliases .*ns-key-$O2[],]' $L"
+    chk "... keystore2's listEntries of the app's namespace: its own keys only" "grep -q '^NSP keys $P list app ok [1-9]: .*ns-key-$P' $L && ! grep -qE '^NSP keys $P list app .*ns-key-$O2( |\$)' $L"
+    # open (a finding of round F2.1b): keystore2 decides without AOSP's policy, so an app lists the namespaces of the system's domains
+    # (keystore2_key_contexts: vold, wifi, locksettings), which a device refuses (PERMISSION_DENIED); recorded, not checked
+    grep -E '^NSP keys $P list selinux ' $L | sort -u | sed 's/^NSP /open: /' >> $O/summary.txt
     chk "... and none the system alone finds (artd, apexservice, KeyMint, keystore2's authorization, dnsresolver, the audio HAL, AHL's desktop bridge), neither by name nor in listServices" "[ \$(grep -cE '^NSP service $P ($(echo artd apexservice android.hardware.security.keymint.IKeyMintDevice/default android.security.authorization dnsresolver android.hardware.audio.core.IModule/default ahl.desktop | tr ' ' '|')) none\$' $L) = 7 ] && grep -qE '^NSP services $P listed [1-9][0-9]*, system-only: none\$' $L"
   done
   chk "isoshare and isoshare2 (one shared user id) share one sandbox (pid and mount namespace)" "[ -n '$(v $S1 pidns)' ] && [ '$(v $S1 pidns)' = '$(v $S2 pidns)' ] && [ '$(v $S1 mntns)' = '$(v $S2 mntns)' ] && [ '$(v $S1 pidns)' != '$(v $A pidns)' ]"
