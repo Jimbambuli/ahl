@@ -66,6 +66,7 @@ def mgr_props():
     return {'WirelessEnabled': GLib.Variant('b', radio[0]), 'State': GLib.Variant('u', 70 if s else 20), 'Connectivity': GLib.Variant('u', (2 if 'portal' in flags() else 4) if s else 1),
             'Metered': GLib.Variant('u', (1 if 'metered' in flags() else s['metered']) if s else 0), 'PrimaryConnection': GLib.Variant('o', s['ac'] if s else '/'),
             'PrimaryConnectionType': GLib.Variant('s', s['type'] if s else ''),
+            'ConnectivityCheckUri': GLib.Variant('s', 'http://nmcheck.example.test/check_network_status.txt'),
             'ActiveConnections': GLib.Variant('ao', [STATES[k]['ac'] for k in active()])}
 
 def saved(s):   # its saved connection (Settings.Connection)

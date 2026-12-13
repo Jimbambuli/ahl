@@ -8,7 +8,8 @@
 #   jobs       JobScheduler's constraints from the desktop's state: charging and battery not low (UPower), an unmetered
 #              network (NetworkManager's Metered), storage not low, the device idle (the session locked: screen off, then
 #              the idle maintenance trigger), any network; each job runs when its constraint becomes true
-#   doze       DeviceIdleController's light idle with the screen off (session locked) on battery
+#   doze       DeviceIdleController's inputs: the screen off (session locked) on battery; doze itself is off as in AOSP's
+#              default configuration (config_enableAutoPowerModes false), as on a device that does not enable it
 #   alarms     exact with a wake-up clock (the named deviation of alarm_device.c: no CAP_WAKE_ALARM), inexact, an alarm
 #              clock (NEXT_ALARM_CLOCK_CHANGED), exact with a listener
 #   time zone  timedated's change: TIMEZONE_CHANGED with the new zone (TimeZoneDetectorService's manual zone, ahl.DesktopState),
@@ -38,11 +39,13 @@ c() { echo "$*" >&7; sleep 0.3; }
 battery() { c set $UP org.freedesktop.UPower OnBattery $1; c set $DEV org.freedesktop.UPower.Device State "uint32 $2"; c set $DEV org.freedesktop.UPower.Device Percentage $3; }
 ev() { waitfor "EV .*$1" ${2:-30}; }
 battery true 2 15.0   # before the world: on battery, discharging, 15 %
-export LANG=de_CH.UTF-8; WKEEP=1 world_start
+export LANG=de_CH.UTF-8; world_start
 install_apks $B/evtest.apk
 start ev $P/.Main --ez io.github.jimbambuli.ahl.headless true
 ev 'alarm set' 60
-battery false 1 30.0; ev 'ACTION_POWER_CONNECTED'; ev 'job 1 charging started' 60; ev 'job 2 batterynotlow started'
+battery false 1 30.0; ev 'ACTION_POWER_CONNECTED'; ev 'job 2 batterynotlow started'
+# charging as BatteryStatsService reports it (ACTION_CHARGING): 15 min after the level rose on the charger, at once from 90 %
+battery false 1 95.0; ev 'job 1 charging started' 30
 battery true 2 15.0; ev 'BATTERY_LOW'
 battery false 1 30.0; ev 'BATTERY_OKAY'
 echo ethernet > $O/nm.ctl; ev 'job 3 unmetered started' 60
@@ -60,7 +63,7 @@ printf '%s\n' "org.freedesktop.appearance color-scheme u 1" > $O/look.ctl; ev 'C
 ev 'TIME_TICK' 70
 install_apks $B/evtest.apk; ev 'manifest android.intent.action.MY_PACKAGE_REPLACED'
 applog $P > $O/app.log
-world_stop; cp $O/broker.log $O/broker1.log; cp $L $O/logcat1.txt   # the second start writes them anew
+WKEEP=1 world_stop; cp $O/broker.log $O/broker1.log; cp $L $O/logcat1.txt   # the second start writes them anew
 export LANG=fr_CH.UTF-8; WH=$H world_start
 ev 'manifest android.intent.action.LOCALE_CHANGED' 90
 applog $P > $O/app2.log
@@ -78,15 +81,16 @@ a "battery low at 20 %" 'registered android.intent.action.BATTERY_LOW'
 a "battery okay again at 25 %" 'registered android.intent.action.BATTERY_OKAY'
 na "POWER_CONNECTED not to a manifest receiver (targetSdk 36)" 'manifest android.intent.action.ACTION_POWER_CONNECTED'
 a "jobs scheduled" 'job 6 anynetwork scheduled true'
-a "job charging runs when the charger is plugged in (UPower)" 'job 1 charging started'
+a "job charging runs when BatteryStatsService reports charging (UPower: on the charger, 95 %)" 'job 1 charging started'
 a "job battery-not-low runs above the low level" 'job 2 batterynotlow started'
-chk "... both only after the charger came (not while on battery at 15 %)" "before 'ACTION_POWER_CONNECTED' 'job 1 charging started' && before 'ACTION_POWER_CONNECTED' 'job 2 batterynotlow started'"
+chk "... both only after the charger came (not while on battery at 15 %), charging not at 30 % (BatteryStatsService's delay)" "before 'ACTION_POWER_CONNECTED' 'job 2 batterynotlow started' && before 'level 95 status 2' 'job 1 charging started'"
 a "job any network runs on the metered Wi-Fi" 'job 6 anynetwork started network'
 a "job unmetered runs when the ethernet (not metered) comes" 'job 3 unmetered started network'
 chk "... not before it" "before 'BATTERY_OKAY' 'job 3 unmetered started'"
 a "job storage-not-low runs" 'job 4 storagenotlow started'
 a "job device-idle runs with the screen off (session locked) at the idle maintenance trigger" 'job 5 idle started'
-chk "light doze (DeviceIdleController) with the screen off on battery" "grep -q 'Stepped to light: ' $O/doze.txt && ! grep -q 'Stepped to light: ACTIVE\|Unable' $O/doze.txt"
+chk "DeviceIdleController sees the screen off (session locked) on battery; doze off as AOSP's default (config_enableAutoPowerModes)" \
+  "grep -q 'mScreenOn=false' $O/deviceidle.txt && grep -q 'mCharging=false' $O/deviceidle.txt && grep -q 'mLightEnabled=false  mDeepEnabled=false' $O/deviceidle.txt"
 a "exact alarms allowed (USE_EXACT_ALARM)" 'alarm exact allowed true'
 a "exact alarm with a wake-up clock fires (while the computer is awake)" 'alarm exact-wakeup fired'
 chk "... the wake-up clocks' named deviation (no CAP_WAKE_ALARM)" "grep -q 'wake-up alarm clocks refused by the kernel' $O/broker1.log $O/logcat1.txt"
