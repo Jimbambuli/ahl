@@ -135,13 +135,13 @@
     <string name="sort_size">Dimensione</string>
     <string name="bar_default">Come per tutte le app</string>
     <string name="bar_all">Per tutte le app. La scelta nei dettagli di un\'app ha la precedenza.</string>
-    <string name="back_swipe">Indietro con un gesto del mouse</string>
-    <string name="back_key">Scorciatoia da tastiera o tasto laterale del mouse: %1$s</string>
+    <string name="back_swipe">Indietro scorrendo dal bordo della finestra</string>
+    <string name="back_key">Scorciatoia da tastiera: %1$s</string>
     <string name="back_key_none">nessuno</string>
-    <string name="back_key_press">Premi un tasto, una combinazione di tasti o un tasto laterale del mouse.</string>
+    <string name="back_key_press">Premi un tasto o una combinazione di tasti.</string>
     <string name="back_key_remove">Rimuovi</string>
-    <string name="mouse_back">Tasto laterale del mouse (indietro)</string>
-    <string name="mouse_forward">Tasto laterale del mouse (avanti)</string>
+    <string name="back_side_button">Il tasto laterale indietro del mouse è sempre Indietro.</string>
+    <string name="back_key_taken">Questa scorciatoia è riservata o già in uso.</string>
     <string name="debug_app">App di debug</string>
     <string name="debug_app_failed">Impossibile cambiare l\'app di debug (%1$s)</string>
 </resources>

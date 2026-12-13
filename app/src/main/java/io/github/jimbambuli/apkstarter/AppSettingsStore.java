@@ -31,6 +31,18 @@ final class AppSettingsStore {
         call("put", pkg, b);
     }
 
+    /** value null: the default; false if the runtime refused the value (the Back shortcut AOSP reserves or another has). */
+    boolean set(String pkg, String key, String value) {
+        Bundle b = new Bundle();
+        b.putString(key, value);
+        try {
+            resolver.call(PROVIDER, "put", pkg, b);
+            return true;
+        } catch (IllegalArgumentException | SecurityException e) {
+            return false;
+        }
+    }
+
     /** The Android services are kept ready, also with nothing to do (they start with the desktop session); null: not here. */
     Boolean background(String starter) {
         Bundle b = call("get", starter, null);

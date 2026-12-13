@@ -135,13 +135,13 @@
     <string name="sort_size">Size</string>
     <string name="bar_default">As for all apps</string>
     <string name="bar_all">For all apps. What is chosen in an app\'s details comes first.</string>
-    <string name="back_swipe">Back with a swipe of the mouse</string>
-    <string name="back_key">Keyboard shortcut or mouse side button: %1$s</string>
+    <string name="back_swipe">Back with a swipe from the window\'s edge</string>
+    <string name="back_key">Keyboard shortcut: %1$s</string>
     <string name="back_key_none">none</string>
-    <string name="back_key_press">Press a key, a key combination or a mouse side button.</string>
+    <string name="back_key_press">Press a key or a key combination.</string>
     <string name="back_key_remove">Remove</string>
-    <string name="mouse_back">Mouse side button (back)</string>
-    <string name="mouse_forward">Mouse side button (forward)</string>
+    <string name="back_side_button">The mouse\'s back side button is always Back.</string>
+    <string name="back_key_taken">This shortcut is reserved or already taken.</string>
     <string name="debug_app">Debug app</string>
     <string name="debug_app_failed">Cannot change the debug app (%1$s)</string>
 </resources>

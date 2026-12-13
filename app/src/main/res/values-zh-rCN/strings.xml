@@ -135,13 +135,13 @@
     <string name="sort_size">大小</string>
     <string name="bar_default">与所有应用相同</string>
     <string name="bar_all">适用于所有应用。在应用详情中的选择优先。</string>
-    <string name="back_swipe">用鼠标滑动手势返回</string>
-    <string name="back_key">键盘快捷键或鼠标侧键：%1$s</string>
+    <string name="back_swipe">从窗口边缘滑动返回</string>
+    <string name="back_key">键盘快捷键：%1$s</string>
     <string name="back_key_none">无</string>
-    <string name="back_key_press">请按一个键、组合键或鼠标侧键。</string>
+    <string name="back_key_press">请按一个键或组合键。</string>
     <string name="back_key_remove">移除</string>
-    <string name="mouse_back">鼠标侧键（后退）</string>
-    <string name="mouse_forward">鼠标侧键（前进）</string>
+    <string name="back_side_button">鼠标的后退侧键始终用作返回。</string>
+    <string name="back_key_taken">此快捷键已被保留或已被占用。</string>
     <string name="debug_app">调试应用</string>
     <string name="debug_app_failed">无法更改调试应用（%1$s）</string>
 </resources>

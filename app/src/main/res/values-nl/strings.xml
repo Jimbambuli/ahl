@@ -135,13 +135,13 @@
     <string name="sort_size">Grootte</string>
     <string name="bar_default">Zoals voor alle apps</string>
     <string name="bar_all">Voor alle apps. Wat in de details van een app is gekozen, gaat voor.</string>
-    <string name="back_swipe">Terug met een veeggebaar van de muis</string>
-    <string name="back_key">Sneltoets of zijknop van de muis: %1$s</string>
+    <string name="back_swipe">Terug met een veeg vanaf de rand van het venster</string>
+    <string name="back_key">Sneltoets: %1$s</string>
     <string name="back_key_none">geen</string>
-    <string name="back_key_press">Druk op een toets, een toetscombinatie of een zijknop van de muis.</string>
+    <string name="back_key_press">Druk op een toets of een toetscombinatie.</string>
     <string name="back_key_remove">Verwijderen</string>
-    <string name="mouse_back">Zijknop van de muis (terug)</string>
-    <string name="mouse_forward">Zijknop van de muis (vooruit)</string>
+    <string name="back_side_button">De terug-zijknop van de muis is altijd Terug.</string>
+    <string name="back_key_taken">Deze sneltoets is gereserveerd of al in gebruik.</string>
     <string name="debug_app">Foutopsporingsapp</string>
     <string name="debug_app_failed">Kan de foutopsporingsapp niet wijzigen (%1$s)</string>
 </resources>
