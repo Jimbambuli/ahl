@@ -29,11 +29,10 @@
     <string name="architecture">Архітектура</string>
     <string name="installed">Установлено</string>
     <string name="last_started">Останній запуск</string>
-    <string name="data_size">Розмір даних</string>
     <string name="status">Стан</string>
     <string name="never">ніколи</string>
     <string name="unknown">невідомо</string>
-    <string name="usage_access">Дозволити доступ до статистики використання, щоб показувати розмір даних і останній запуск</string>
+    <string name="usage_access">Дозволити доступ до статистики використання, щоб показувати зайняте місце й останній запуск</string>
     <string name="permissions">Дозволи</string>
     <string name="no_permissions">Цей застосунок не запитує жодних дозволів.</string>
     <string name="change_permissions">Змінити в системі…</string>
@@ -42,15 +41,12 @@
     <string name="bar_back">З кнопкою «Назад»</string>
     <string name="bar_system">Від системи</string>
     <string name="bar_nav">Від системи + панель навігації</string>
-    <string name="bar_next_start">Набуде чинності під час наступного запуску APK Starter.</string>
     <string name="android_version">Версія Android</string>
     <string name="sdk_standard">Стандартно</string>
     <string name="input">Введення</string>
     <string name="mouse_as_touch">Миша як дотик</string>
     <string name="debug">Налагодження</string>
-    <string name="debug_full">Debug повний</string>
-    <string name="debug_hint">Поки Debug увімкнено, застосунок працює повільніше.</string>
-    <string name="data">Дані</string>
+    <string name="debug_hint">Лише один застосунок одночасно, як «Вибрати застосунок для налагодження» в параметрах розробника Android. Android зупиняє застосунок; з наступного запуску він працює як застосунок для налагодження.</string>
     <string name="installing">Встановлення…</string>
     <string name="installed_app">%1$s установлено</string>
     <string name="cannot_install">Не вдалося встановити %1$s: %2$s</string>
@@ -129,4 +125,24 @@
     <string name="credman_credentials" msgid="2620352336624160642">"Додаткові сервіси"</string>
     <string name="credman_enable_confirmation_message_title" msgid="1037501792652277829">"Використовувати %1$s?"</string>
     <string name="credman_enable_confirmation_message" msgid="8407841892310870169">"%1$s використовує інформацію на екрані, щоб визначати поля для автозаповнення."</string>
+    <string name="storage_used">Зайняте місце</string>
+    <string name="storage_app">Застосунок</string>
+    <string name="storage_data">Дані</string>
+    <string name="storage_cache">Кеш</string>
+    <string name="storage_total">Усього</string>
+    <string name="clear_cache">Очистити кеш</string>
+    <string name="clear_cache_failed">Не вдається очистити кеш %1$s</string>
+    <string name="sort_size">Розмір</string>
+    <string name="bar_aosp">Заголовок вікна AOSP</string>
+    <string name="bar_default">Як для всіх застосунків</string>
+    <string name="bar_all">Для всіх застосунків. Вибір у відомостях про застосунок має перевагу.</string>
+    <string name="back_swipe">Назад жестом миші</string>
+    <string name="back_key">Сполучення клавіш або бічна кнопка миші: %1$s</string>
+    <string name="back_key_none">немає</string>
+    <string name="back_key_press">Натисніть клавішу, сполучення клавіш або бічну кнопку миші.</string>
+    <string name="back_key_remove">Видалити</string>
+    <string name="mouse_back">Бічна кнопка миші (назад)</string>
+    <string name="mouse_forward">Бічна кнопка миші (вперед)</string>
+    <string name="debug_app">Застосунок для налагодження</string>
+    <string name="debug_app_failed">Не вдається змінити застосунок для налагодження (%1$s)</string>
 </resources>

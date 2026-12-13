@@ -1,6 +1,7 @@
 package io.github.jimbambuli.apkstarter;
 
 import android.app.AppOpsManager;
+import android.app.usage.StorageStats;
 import android.app.usage.StorageStatsManager;
 import android.app.usage.UsageStats;
 import android.app.usage.UsageStatsManager;
@@ -38,7 +39,7 @@ final class Apps {
     }
 
     /** The apps the user installed (not the system's), with their last start (0 = never or no usage access) and the
-     *  size of their data (-1 = unknown). */
+     *  storage they take, code and data (-1 = unknown). */
     static List<App> load(Context c) {
         PackageManager pm = c.getPackageManager();
         boolean access = usageAccess(c);
@@ -52,7 +53,7 @@ final class Apps {
             }
             UsageStats u = usage.get(p.packageName);
             out.add(new App(p.packageName, ai.loadLabel(pm).toString(), ai.loadIcon(pm), p,
-                    u == null ? 0 : u.getLastTimeUsed(), access ? dataBytes(c, p.packageName) : -1));
+                    u == null ? 0 : u.getLastTimeUsed(), total(access ? storage(c, p.packageName) : null)));
         }
         return out;
     }
@@ -67,13 +68,37 @@ final class Apps {
                 && c.checkSelfPermission(android.Manifest.permission.PACKAGE_USAGE_STATS) == PackageManager.PERMISSION_GRANTED);
     }
 
-    /** Bytes of the app's data (StorageStats.getDataBytes, cache included), or -1 without usage access. */
-    static long dataBytes(Context c, String pkg) {
+    /** The storage the app takes, as App info's «Storage» shows it (StorageStats: getAppBytes its code, getDataBytes its
+     *  data with the cache, getCacheBytes the cache); null without usage access. */
+    static StorageStats storage(Context c, String pkg) {
         try {
             return c.getSystemService(StorageStatsManager.class)
-                    .queryStatsForPackage(StorageManager.UUID_DEFAULT, pkg, Process.myUserHandle()).getDataBytes();
+                    .queryStatsForPackage(StorageManager.UUID_DEFAULT, pkg, Process.myUserHandle());
         } catch (SecurityException | IOException | PackageManager.NameNotFoundException e) {
-            return -1;
+            return null;
+        }
+    }
+
+    /** App and data (the cache is part of the data); -1 for null. */
+    static long total(StorageStats s) {
+        return s == null ? -1 : s.getAppBytes() + s.getDataBytes();
+    }
+
+    /** The debug app of ActivityManager (the developer options' «Select debug app»), kept in Settings.Global; null: none. */
+    static String debugApp(Context c) {
+        return android.provider.Settings.Global.getString(c.getContentResolver(), android.provider.Settings.Global.DEBUG_APP);
+    }
+
+    /** Sets the debug app (IActivityManager.setDebugApp, hidden; SET_DEBUG_APP), kept over restarts, without waiting for a
+     *  debugger: ActivityManager stops the app, its next process starts as the debug app. Returns false if it failed. */
+    static boolean debugApp(String pkg) {
+        try {
+            Object am = Class.forName("android.app.ActivityManager").getMethod("getService").invoke(null);
+            am.getClass().getMethod("setDebugApp", String.class, boolean.class, boolean.class).invoke(am, pkg, false, true);
+            return true;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            android.util.Log.e("Apps", "setDebugApp " + pkg, e);
+            return false;
         }
     }
 

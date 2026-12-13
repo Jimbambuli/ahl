@@ -24,6 +24,7 @@ import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.TextView;
 
@@ -69,7 +70,7 @@ public class MainActivity extends AppCompatActivity {
     final Handler ui = new Handler(Looper.getMainLooper());
     AppSettingsStore settings;
     private Boolean background;         // the services are kept ready; null: not here, or not known yet
-    private String bar;                 // this app's own window bar (back, system, nav); null: not here, or not known yet
+    private AppSettings own;            // this app's settings: the window bar and Back of all apps; null: not here, or not known yet
     private SlidingPaneLayout panes;
     private DetailPane detail;
     private final Adapter adapter = new Adapter();
@@ -260,12 +261,12 @@ public class MainActivity extends AppCompatActivity {
             });
         });
         config.execute(() -> {
-            AppSettings own = settings.get(getPackageName());
+            AppSettings mine = settings.get(getPackageName());
             Boolean kept = settings.background(getPackageName());
             ui.post(() -> {
                 if (isDestroyed()) return;
                 background = kept;
-                bar = own == null ? null : own.bar() == null ? "back" : own.bar();   // none chosen: the runtime's default, with Back
+                own = mine;
             });
         });
     }
@@ -312,7 +313,7 @@ public class MainActivity extends AppCompatActivity {
         int[] ids = {R.id.sort_name, R.id.sort_started, R.id.sort_installed, R.id.sort_size};
         m.getMenu().findItem(ids[sort]).setChecked(true);
         m.getMenu().findItem(R.id.background).setVisible(background != null);
-        m.getMenu().findItem(R.id.window_bar).setTitle(getString(R.string.window_bar) + "…").setVisible(bar != null);
+        m.getMenu().findItem(R.id.window_bar).setTitle(getString(R.string.window_bar) + "…").setVisible(own != null);
         m.setOnMenuItemClickListener(this::onMenu);
         m.show();
     }
@@ -390,29 +391,60 @@ public class MainActivity extends AppCompatActivity {
                 .setPositiveButton(R.string.close, null).show();
     }
 
-    /** This app's own window bar, the same setting as an app's in its details (taken over at the next start). */
+    /** The window bar of all apps (the starter's own; an app's own choice in its details comes first) and what else is
+     *  Back: the mouse's swipe, a key or a mouse side button. The runtime tells the desktop's side of the windows at once. */
     private void windowBar() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
         android.widget.RadioGroup g = new android.widget.RadioGroup(this);
-        int[] labels = {R.string.bar_back, R.string.bar_system, R.string.bar_nav};
-        for (int i = 0; i < labels.length; i++) {
+        String current = own.bar() == null ? "back" : own.bar();      // none chosen: the runtime's default, with Back
+        for (int i = 0; i < AppSettings.BARS.length; i++) {
             com.google.android.material.radiobutton.MaterialRadioButton b = new com.google.android.material.radiobutton.MaterialRadioButton(this);
             b.setId(View.generateViewId());
-            b.setText(labels[i]);
+            b.setText(AppSettings.BAR_LABELS[i]);
             g.addView(b);
             String v = AppSettings.BARS[i];
-            if (v.equals(bar)) g.check(b.getId());
+            if (v.equals(current)) g.check(b.getId());
             b.setOnCheckedChangeListener((x, on) -> {
-                if (!on) return;
-                bar = v;
-                config.execute(() -> settings.put(getPackageName(), "bar", v));
+                if (on) put("bar", v);
             });
         }
-        FrameLayout f = new FrameLayout(this);
+        box.addView(g);
+        TextView back = new TextView(this);
+        back.setText(R.string.back);
+        back.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_TitleSmall);
+        back.setPadding(0, Math.round(16 * getResources().getDisplayMetrics().density), 0, 0);
+        box.addView(back);
+        MaterialSwitch swipe = new MaterialSwitch(this);
+        swipe.setText(R.string.back_swipe);
+        swipe.setChecked(own.backSwipe());
+        swipe.setOnCheckedChangeListener((x, on) -> put("backswipe", on ? "1" : null));
+        box.addView(swipe, new LinearLayout.LayoutParams(-1, -2));
+        com.google.android.material.button.MaterialButton key = new com.google.android.material.button.MaterialButton(this, null,
+                com.google.android.material.R.attr.borderlessButtonStyle);
+        key.setText(getString(R.string.back_key, BackKey.label(this, own.backKey())));
+        key.setOnClickListener(v -> BackKey.ask(this, own.backKey(), chosen -> {
+            put("backkey", chosen);
+            key.setText(getString(R.string.back_key, BackKey.label(this, chosen)));
+        }));
+        box.addView(key, new LinearLayout.LayoutParams(-2, -2));
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
         int p = Math.round(24 * getResources().getDisplayMetrics().density);
-        f.setPadding(p, p / 3, p, 0);
-        f.addView(g, new FrameLayout.LayoutParams(-1, -2));
-        new MaterialAlertDialogBuilder(this).setTitle(R.string.window_bar).setMessage(R.string.bar_next_start).setView(f)
+        scroll.setPadding(p, p / 3, p, 0);
+        scroll.addView(box);
+        new MaterialAlertDialogBuilder(this).setTitle(R.string.window_bar).setMessage(R.string.bar_all).setView(scroll)
                 .setPositiveButton(R.string.close, null).show();
+    }
+
+    /** One of the starter's own settings (AppConfig: bar, backswipe, backkey); value null: the default. */
+    private void put(String key, String value) {
+        config.execute(() -> {
+            settings.put(getPackageName(), key, value);
+            AppSettings mine = settings.get(getPackageName());
+            ui.post(() -> {
+                if (!isDestroyed() && mine != null) own = mine;
+            });
+        });
     }
 
     private void confirmSetup(int title, int text, String name, boolean microg) {

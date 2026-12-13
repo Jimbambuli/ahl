@@ -7,7 +7,7 @@
                 <item android:id="@+id/sort_name" android:checked="true" android:title="@string/sort_name" />
                 <item android:id="@+id/sort_started" android:title="@string/sort_started" />
                 <item android:id="@+id/sort_installed" android:title="@string/sort_installed" />
-                <item android:id="@+id/sort_size" android:title="@string/data_size" />
+                <item android:id="@+id/sort_size" android:title="@string/sort_size" />
             </group>
         </menu>
     </item>

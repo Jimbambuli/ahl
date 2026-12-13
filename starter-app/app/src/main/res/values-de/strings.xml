@@ -29,11 +29,10 @@
     <string name="architecture">Architektur</string>
     <string name="installed">Installiert</string>
     <string name="last_started">Zuletzt gestartet</string>
-    <string name="data_size">Datengrösse</string>
     <string name="status">Status</string>
     <string name="never">nie</string>
     <string name="unknown">unbekannt</string>
-    <string name="usage_access">Nutzungszugriff erlauben, um Datengrösse und letzten Start zu zeigen</string>
+    <string name="usage_access">Nutzungszugriff erlauben, um Speicherplatz und letzten Start zu zeigen</string>
     <string name="permissions">Berechtigungen</string>
     <string name="no_permissions">Diese App verlangt keine Berechtigungen.</string>
     <string name="change_permissions">Im System ändern…</string>
@@ -42,15 +41,12 @@
     <string name="bar_back">Mit Zurück-Knopf</string>
     <string name="bar_system">Vom System</string>
     <string name="bar_nav">Vom System + Navigationsleiste</string>
-    <string name="bar_next_start">Gilt ab dem nächsten Start von APK Starter.</string>
     <string name="android_version">Android-Version</string>
     <string name="sdk_standard">Standard</string>
     <string name="input">Eingabe</string>
     <string name="mouse_as_touch">Maus als Finger</string>
     <string name="debug">Debug</string>
-    <string name="debug_full">Debug voll</string>
-    <string name="debug_hint">Solange Debug an ist, läuft die App langsamer.</string>
-    <string name="data">Daten</string>
+    <string name="debug_hint">Jeweils eine App, wie «Debug-App auswählen» in den Entwickleroptionen von Android. Android beendet die App; ab ihrem nächsten Start läuft sie als Debug-App.</string>
     <string name="installing">Wird installiert…</string>
     <string name="installed_app">%1$s installiert</string>
     <string name="cannot_install">%1$s kann nicht installiert werden: %2$s</string>
@@ -129,4 +125,24 @@
     <string name="credman_credentials" msgid="2620352336624160642">"Weitere Dienste"</string>
     <string name="credman_enable_confirmation_message_title" msgid="1037501792652277829">"%1$s verwenden?"</string>
     <string name="credman_enable_confirmation_message" msgid="8407841892310870169">"%1$s ermittelt anhand der Inhalte auf deinem Bildschirm, welche Informationen automatisch ausgefüllt werden können."</string>
+    <string name="storage_used">Belegter Speicherplatz</string>
+    <string name="storage_app">App</string>
+    <string name="storage_data">Daten</string>
+    <string name="storage_cache">Cache</string>
+    <string name="storage_total">Gesamt</string>
+    <string name="clear_cache">Cache leeren</string>
+    <string name="clear_cache_failed">Der Cache von %1$s lässt sich nicht leeren</string>
+    <string name="sort_size">Grösse</string>
+    <string name="bar_aosp">Titelleiste von AOSP</string>
+    <string name="bar_default">Wie für alle Apps</string>
+    <string name="bar_all">Für alle Apps. Was in den Details einer App gewählt ist, geht vor.</string>
+    <string name="back_swipe">Zurück mit Maus-Wischgeste</string>
+    <string name="back_key">Tastenkürzel oder Maus-Seitentaste: %1$s</string>
+    <string name="back_key_none">keines</string>
+    <string name="back_key_press">Eine Taste, Tastenkombination oder Maus-Seitentaste drücken.</string>
+    <string name="back_key_remove">Entfernen</string>
+    <string name="mouse_back">Maus-Seitentaste (zurück)</string>
+    <string name="mouse_forward">Maus-Seitentaste (vorwärts)</string>
+    <string name="debug_app">Debug-App</string>
+    <string name="debug_app_failed">Die Debug-App lässt sich nicht ändern (%1$s)</string>
 </resources>
