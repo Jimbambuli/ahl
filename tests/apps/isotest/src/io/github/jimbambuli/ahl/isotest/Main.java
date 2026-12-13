@@ -46,7 +46,9 @@ public class Main extends Activity {
         StringBuilder o = new StringBuilder();
         String[][] f = {{"mem", "mem"}, {"environ", "environ"}, {"maps", "maps"}, {"root", "root/."}, {"cwd", "cwd/."}, {"fd", "fd"}};
         for (String[] e : f) { long fd = Try.call(257, -100, q + e[1], 0, 0); if (fd >= 0) Try.call(3, fd); o.append(e[0]).append('=').append(fd >= 0 ? "OPEN" : "e" + -fd).append(' '); }
-        long r = Try.call(310, pid, new byte[16], 0, new byte[16], 0, 0);   // process_vm_readv
+        byte[] iov = new byte[16];   // struct iovec {0, 1}: one byte at address 0 (EPERM if refused, else EFAULT)
+        iov[8] = 1;
+        long r = Try.call(310, pid, iov, 1, iov, 1, 0);   // process_vm_readv
         o.append("vmread=").append(r >= 0 ? "OPEN" : "e" + -r).append(' ');
         long pfd = Try.call(434, pid, 0), g = pfd >= 0 ? Try.call(438, pfd, 0, 0) : pfd;   // pidfd_open, pidfd_getfd of its fd 0
         if (g >= 0) Try.call(3, g);

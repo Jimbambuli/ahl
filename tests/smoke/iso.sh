@@ -45,8 +45,8 @@ run() {   # MODE ABI (empty: the kernel's)
   # the other way (AHL 8.3 §6.3): the app and its isolated processes have one kernel uid in one sandbox, the isolated process is
   # not dumpable (libahl_d_appzygote): procfs and the calls that need ptrace's access are refused; kill(PID, 0) recorded (a
   # signal between them is a NAMED DEVIATION: on a device the isolated uid differs from the app's)
-  chk "$m: the app reaches nothing of its isolated process: memory, environment, maps, root, cwd, descriptors, process_vm_readv, pidfd_getfd refused" \
-    "grep -qE '^ISO toward mem=e(1|13) environ=e(1|13) maps=e(1|13) root=e(1|13) cwd=e(1|13) fd=e(1|13) vmread=e(1|13) pidfd_getfd=e(1|13) kill0=' $f"
+  chk "$m: the app reaches nothing of its isolated process: memory, environment, maps, root, cwd, descriptors, process_vm_readv of a byte, pidfd_getfd refused" \
+    "grep -qE '^ISO toward mem=e(1|13) environ=e(1|13) maps=e(1|13) root=e(1|13) cwd=e(1|13) fd=e(1|13) vmread=e1 pidfd_getfd=e(1|13) kill0=' $f"
   echo "note $m: the app's signal to its isolated process (kill 0): $(sed -n 's/^ISO toward .*kill0=//p' $f | head -1)" >> $O/summary.txt
   chk "$m: the app's file is as it was" "grep -q 'ISO secret 6 dir .secret.' $f"
   # AHL draft 8.3 §6.2: what an isolated process finds, as servicemanager decides on a device (isolated_app_all.te), and
