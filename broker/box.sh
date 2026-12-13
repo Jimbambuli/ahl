@@ -197,6 +197,10 @@ if [ "$role" = appzygote ]; then
   ENV=(); while read -r k n v; do [ "$k" = export ] && ENV+=("$n=$v"); done < $DV/init.environ.rc
   while read -r k n v; do [ "$k" = export ] && ENV+=("$n=$v"); done < $WP/classpath.env
   SDKV=(); [ -n "$AHL_SDK" ] && SDKV=(AHL_SDK=$AHL_SDK AHL_RELEASE=$AHL_RELEASE)   # the Android version the app sees (ahl.SystemZygote)
+  # AHL_ZYGOTE_PRELOAD=lazy: the zygote without its preload of classes and resources (ZygoteInit --enable-lazy-preload, which no
+  # one asks to preload later here): a variant for measuring what the preload costs and gives (tests/smoke/zygcost.sh, AHL 8.3
+  # F2.2), not a product setting
+  LP=(); [ "$AHL_ZYGOTE_PRELOAD" = lazy ] && LP=(--enable-lazy-preload)
   if [ -n "$IN" ]; then   # the portal sub-sandbox (below): its paths, then the zygote as natively
     echo >&200   # it began (spawn --retry)
     ulimit -Sn $(h=$(ulimit -Hn); [ "$h" = unlimited ] || [ $h -gt 32768 ] && echo 32768 || echo $h)   # init.rc's, as device-world.sh (the portal's limits, not the broker's)
@@ -212,7 +216,7 @@ if [ "$role" = appzygote ]; then
     ln -sfn /storage/emulated/0 /storage/self/primary; ln -sfn /storage/self/primary /sdcard; chmod 0555 /storage/self /storage; cd /
     for f in /proc/$$/fd/*; do n=${f##*/}; [ $n -gt 2 ] && [ $n != 200 ] && [ $n != 255 ] && [ -e $f ] && exec {n}>&-; done   # nothing inherited reaches the zygote
     $B/spawn - - env -i PATH=/system/bin:/vendor/bin "${ENV[@]}" "${SDKV[@]}" "${SH[@]}" LD_PRELOAD=/system/lib64/libahl_d_appzygote.so AHL_ZYGOTE_SOCKETS=1 \
-      AHL_UID=$muid AHL_WORLD=$DV /system/bin/app_process64 -Xzygote /system/bin --zygote --socket-name=zygote < /dev/null > /dev/null 2>&1 200>&- &
+      AHL_UID=$muid AHL_WORLD=$DV /system/bin/app_process64 -Xzygote /system/bin --zygote --socket-name=zygote "${LP[@]}" < /dev/null > /dev/null 2>&1 200>&- &
     read -r -u 200 &   # it ends with the broker (box.sh hal)
     # then the app's processes as well: forked by the zygote, they would keep the sub-sandbox (its bwrap) alive; this
     # sandbox's pid namespace is the app's alone. Also when the portal's --watch-bus signals this shell alone (FLAT2)
@@ -273,7 +277,7 @@ if [ "$role" = appzygote ]; then
     --bind $d/root /data --ro-bind-try $d/root/system /data/system "${code[@]}" "${data[@]}" \
     "${sm[@]}" --bind-try $DW/socket/logdw /dev/socket/logdw --bind $DW/venus/app-$uid/vtest /dev/socket/venus "${dns[@]}" "${iso[@]}" "${st[@]}" \
     --chdir / --clearenv --setenv PATH /system/bin:/vendor/bin "${NE[@]}" --setenv LD_PRELOAD /system/lib64/libahl_d_appzygote.so \
-    --setenv AHL_ZYGOTE_SOCKETS 1 ${AHL_APP_SHARED:+--setenv AHL_UIDS 1} ${AHL_SDK:+--setenv AHL_SDK $AHL_SDK --setenv AHL_RELEASE $AHL_RELEASE} /system/bin/app_process64 -Xzygote /system/bin --zygote --socket-name=zygote < /dev/null > /dev/null 2>&1
+    --setenv AHL_ZYGOTE_SOCKETS 1 ${AHL_APP_SHARED:+--setenv AHL_UIDS 1} ${AHL_SDK:+--setenv AHL_SDK $AHL_SDK --setenv AHL_RELEASE $AHL_RELEASE} /system/bin/app_process64 -Xzygote /system/bin --zygote --socket-name=zygote "${LP[@]}" < /dev/null > /dev/null 2>&1
 fi
 # box.sh am [cmd] COMMAND...   the shell client (ahl.Shell, AHL draft 7.2 §4): app_process64 of the device world with
 # broker.dex, in a sandbox of its own with the device's layout as a native service has it (/system, /vendor, /apex, the

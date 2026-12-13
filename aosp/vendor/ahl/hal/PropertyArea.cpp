@@ -10,7 +10,8 @@
 // kernel lets it read on a device; the property service updates them in place, so a view shows every later value too.
 // With the argument "serve" it then stays and is init's property service: it sets properties at run time for the
 // processes that share the area, on /dev/socket/PROP_SERVICE_NAME (bionic's PROP_MSG_SETPROP2 protocol,
-// system/core/init/property_service.cpp): ro. properties are set once, ctl. messages are only logged (no init here).
+// system/core/init/property_service.cpp): ro. properties are set once; ctl. messages (ctl.start, ctl.stop, ctl.restart NAME)
+// go to the world's init for its native services, the broker (ahl.Hals: /dev/socket/ahl_control, one line NAME=VALUE).
 // sys.powerctl (PowerManagerService.lowLevelShutdown/lowLevelReboot, at the end of ShutdownThread) is init's shutdown: the
 // property service sets it, answers and ends; the init role (broker/device-world.sh) then ends the world.
 #include <dirent.h>
@@ -62,11 +63,25 @@ bool readString(int32_t fd, std::string* s) {
     return readFully(fd, s->data(), len);
 }
 
+// init's control message (property_service.cpp HandleControlMessage, queued to init's main loop): to the broker, which
+// starts and stops the world's native services (ahl.Hals); logged if it does not listen (yet)
+void control(const std::string& name, const std::string& value) {
+    const std::string path = "/dev/socket/ahl_control", line = name + "=" + value + "\n";
+    sockaddr_un addr{};
+    addr.sun_family = AF_UNIX;
+    path.copy(addr.sun_path, path.size());
+    const int32_t s = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    const bool sent = s >= 0 && connect(s, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) == 0 &&
+            android::base::WriteFully(s, line.data(), line.size());
+    if (s >= 0) close(s);
+    if (!sent) std::cerr << "ahl_property_area: control message " << name << "=" << value << " not handled: no broker" << std::endl;
+}
+
 // init's PropertySet: ro. properties only once, others updated or added
 uint32_t setProperty(const std::string& name, const std::string& value) {
     if (name.empty() || (value.size() >= PROP_VALUE_MAX && !android::base::StartsWith(name, "ro."))) return PROP_ERROR_INVALID_VALUE;
     if (android::base::StartsWith(name, "ctl.")) {
-        std::cerr << "ahl_property_area: control message " << name << "=" << value << " not handled" << std::endl;
+        control(name, value);
         return PROP_SUCCESS;
     }
     const prop_info* pi = __system_property_find(name.c_str());

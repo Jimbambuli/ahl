@@ -206,6 +206,7 @@ final class Broker {
         D.setServiceManager(sm);
         Rpc.setServiceManager(sm);   // and for its native code (InProcessServiceManager: no Parcel within the process)
         SystemZygote.reportProtection();   // before any app's process
+        Hals.serveControl();   // init's control messages, before the native services start
         SystemServices.boot(System.getenv("AHL_B") + "/system-services.txt");
         serveAt(sockDir + "/shell.sock", Process.SHELL_UID, 0);
         Files.deleteIfExists(Paths.get(SHELL));
