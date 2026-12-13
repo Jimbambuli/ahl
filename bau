@@ -335,7 +335,8 @@ if [ $CTS = 1 ] && [ $ARCH = x86_64 ]; then
   export AHL_CTS_MEDIA=$C/cts-media; mkdir -p $AHL_CTS_MEDIA
   for a in $(grep -o '^CtsMedia[A-Za-z]*' $R/data/cts.txt | sort -u); do
     u=$(grep -rhoE "https://[^<]*/$a-[0-9.]+\.zip" $X/cts/tests/tests/media/*/DynamicConfig.xml | head -1); n=${u##*/}; n=${n%.zip}
-    [ -n "$n" ] && [ ! -d $AHL_CTS_MEDIA/$n ] && curl -sSfL -o $AHL_CTS_MEDIA/$n.zip $u && unzip -qo $AHL_CTS_MEDIA/$n.zip -d $AHL_CTS_MEDIA && weg $AHL_CTS_MEDIA/$n.zip
+    # (an if, not an && list: a list that ends false as the loop's last command would end bau under set -e)
+    if [ -n "$n" ] && [ ! -d $AHL_CTS_MEDIA/$n ]; then curl -sSfL -o $AHL_CTS_MEDIA/$n.zip $u && unzip -qo $AHL_CTS_MEDIA/$n.zip -d $AHL_CTS_MEDIA && weg $AHL_CTS_MEDIA/$n.zip; fi
   done
   queue_leave; take_slots 1 cts
   export AHL_SYSTEM_BUS=unix:path=$LOGD/nobus
