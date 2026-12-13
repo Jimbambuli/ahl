@@ -172,6 +172,7 @@ final class DetailPane {
         into.addView(secondary(a.getString(R.string.debug_hint)));
         String debugApp = Apps.debugApp(a);
         MaterialSwitch debug = toggle(R.string.debug_app, app.pkg().equals(debugApp), null);
+        debug.setId(R.id.debug_app);
         debug.setOnCheckedChangeListener((x, on) -> {
             debug.setEnabled(false);
             a.work.execute(() -> {
@@ -191,13 +192,19 @@ final class DetailPane {
         String unknown = a.getString(R.string.unknown), reading = usage ? "…" : unknown;
         TextView appBytes = row(R.string.storage_app, reading), data = row(R.string.storage_data, reading),
                 cache = row(R.string.storage_cache, reading), total = row(R.string.storage_total, reading);
+        appBytes.setId(R.id.storage_app);
+        data.setId(R.id.storage_data);
+        cache.setId(R.id.storage_cache);
+        total.setId(R.id.storage_total);
         LinearLayout buttons = new LinearLayout(a);
         buttons.setPadding(0, px(8), 0, 0);
         MaterialButton delete = new MaterialButton(a, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        delete.setId(R.id.delete_data);
         delete.setText(R.string.delete_data);
         delete.setOnClickListener(v -> deleteData(app));
         buttons.addView(delete);
         MaterialButton clear = new MaterialButton(a, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        clear.setId(R.id.clear_cache);
         clear.setText(R.string.clear_cache);
         LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(-2, -2);
         gap.setMarginStart(px(8));
@@ -274,6 +281,7 @@ final class DetailPane {
         }
         if (!perms.isEmpty() && !own) {
             MaterialButton change = textButton(R.string.change_permissions);
+            change.setId(R.id.change_permissions);
             change.setOnClickListener(v -> permissionsPage(pkg));
             box.addView(change);
         }
