@@ -6,8 +6,9 @@
 //       (threadPool false: none for calls into this process)
 //   boolean serve(String socketPath, IBinder root, int uid, int sandbox)
 //       RpcServer::setupUnixDomainServer, root = Java Binder; listens when it returns. Every session of this socket gets the
-//       (a sandbox that holds processes of several uids, checked(): each of its sockets serves only a process the
-//       system zygote forked for the socket's uid, forked(), or a descendant of one; any other peer gets no root object)
+//       (an app sandbox, checked(): each of its sockets serves only a process the system zygote forked for the socket's
+//       uid, forked(), or a descendant of one; any other peer gets no root object: another uid's process of a sandbox
+//       with several uids, an isolated process at its app's socket, an app's process at an isolated one's)
 //       caller identity (SO_PEERCRED pid as this process sees it, uid): the socket is bound into one app sandbox only,
 //       whose user namespace uid the kernel reports as our own uid. The pid is never the app's pid in its own pid
 //       namespace: every sandbox counts from 1 there, so that pid may be this process' own (ActivityManagerService
@@ -17,7 +18,8 @@
 //       non-zero number for the sockets of one sandbox), else 0. RPC threads are attached to the VM by libbinder (patch frameworks/native).
 //   void stop(String socketPath)   ends serving: the socket is removed at once, its sessions and threads end
 //   void endSessions(String socketPath, int pid)   ends the sessions of the socket whose peer is PID (as this process sees
-//       it): a process' session ends with the process, also where another process holds duplicates of its descriptors
+//       it), of every socket for socketPath null: a process' session ends with the process, also where another process holds
+//       duplicates of its descriptors (whose data no server reads anyway: libbinder RpcTransportRaw reads only the peer's)
 //   void setServiceManager(IBinder sm)   sm (the broker's) as the process's C++ service manager
 // and android.os.ServiceManager.waitForServiceNative for a service manager in the process (serviceManagerWaitForService)
 //   int innerPid(int pid)   the pid that process PID (as this process sees it) has in its own pid namespace, PID if unknown
@@ -124,31 +126,52 @@ std::mutex gServersMutex;
 std::map<std::string, sp<RpcServer>> gServers;   // by socket path
 std::map<pid_t, int32_t> gSandboxOfPid;          // with gServersMutex: a session's peer (pid as seen here) -> its sandbox
 
-// A sandbox with processes of several uids (the system's packages, ahl.SystemZygote): which uid a process of it has is
-// known from its fork alone, the kernel reports the sandbox's one uid for all of them (SO_PEERCRED).
+// The sockets of an app sandbox serve the processes AOSP's zygote forked for their uid (ahl.SystemZygote): which uid a
+// process of the sandbox has is known from its fork alone. The kernel reports the sandbox's one uid for all of them
+// (SO_PEERCRED): the app's processes, its isolated processes (their own sockets), and in the shared sandbox the processes
+// of all the system's packages. A process is its pid together with its start time (/proc/PID/stat): a pid an ended process
+// had names another process later (pid reuse), which the record of the fork does not describe.
+struct Forked {
+    uid_t uid;
+    uint64_t start;   // in clock ticks after boot, /proc/PID/stat field 22
+};
 std::set<int32_t> gCheckedSandboxes;             // with gServersMutex
-std::map<pid_t, uid_t> gForkedUid;               // with gServersMutex: pid (as seen here) -> the uid it was forked for
+std::map<pid_t, Forked> gForkedUid;              // with gServersMutex: pid (as seen here) -> its fork
 std::condition_variable gForked;
 
-pid_t parentOf(pid_t pid) {
-    char name[64], line[256];
-    snprintf(name, sizeof name, "/proc/%d/status", pid);
+// /proc/PID/stat: the parent and the start time, false when there is no such process
+bool statOf(pid_t pid, pid_t* parent, uint64_t* start) {
+    char name[64], line[1024];
+    snprintf(name, sizeof name, "/proc/%d/stat", pid);
     FILE* f = fopen(name, "re");
-    if (f == nullptr) return -1;
-    int32_t parent = -1;
-    while (fgets(line, sizeof line, f) != nullptr) if (sscanf(line, "PPid: %d", &parent) == 1) break;
+    if (f == nullptr) return false;
+    const bool read = fgets(line, sizeof line, f) != nullptr;
     fclose(f);
-    return parent;
+    const char* c = read ? strrchr(line, ')') : nullptr;   // after the command, which may hold spaces and parentheses
+    int32_t pp = -1;
+    unsigned long long st = 0;
+    // state ppid pgrp session tty_nr tpgid flags minflt cminflt majflt cmajflt utime stime cutime cstime priority nice
+    // num_threads itrealvalue starttime
+    if (c == nullptr || sscanf(c + 1, " %*c %d %*d %*d %*d %*d %*u %*u %*u %*u %*u %*u %*u %*d %*d %*d %*d %*d %*d %llu", &pp, &st) != 2) return false;
+    *parent = pp;
+    *start = st;
+    return true;
 }
 
 // The uid pid or its nearest forked ancestor (a process an app started itself) was forked for. A process just forked
-// may connect before ahl.SystemZygote has its pid: waits for the entry.
+// may connect before ahl.SystemZygote has its pid: waits for the entry. An entry of a pid that names another process now
+// (its start time differs) is dropped.
 bool forkedUid(pid_t pid, uid_t* uid) {
     std::unique_lock<std::mutex> l(gServersMutex);
     return gForked.wait_for(l, std::chrono::seconds(5), [pid, uid] {
-        for (pid_t p = pid; p > 1; p = parentOf(p)) {
+        pid_t parent = -1;
+        uint64_t start = 0;
+        for (pid_t p = pid; p > 1 && statOf(p, &parent, &start); p = parent) {
             auto it = gForkedUid.find(p);
-            if (it != gForkedUid.end()) { *uid = it->second; return true; }
+            if (it == gForkedUid.end()) continue;
+            if (it->second.start != start) { gForkedUid.erase(it); continue; }
+            *uid = it->second.uid;
+            return true;
         }
         return false;
     });
@@ -160,9 +183,12 @@ void rpcChecked(JNIEnv*, jclass, jint sandbox) {
 }
 
 void rpcForked(JNIEnv*, jclass, jint pid, jint uid) {
+    pid_t parent = -1;
+    uint64_t start = 0;
+    const bool alive = uid >= 0 && statOf(pid, &parent, &start);   // ended already: nothing to record
     {
         std::lock_guard<std::mutex> l(gServersMutex);
-        if (uid < 0) gForkedUid.erase(pid); else gForkedUid[pid] = static_cast<uid_t>(uid);
+        if (alive) gForkedUid[pid] = Forked{static_cast<uid_t>(uid), start}; else gForkedUid.erase(pid);
     }
     gForked.notify_all();
 }
@@ -487,20 +513,25 @@ void rpcStop(JNIEnv* env, jclass, jstring path) {
 }
 
 void rpcEndSessions(JNIEnv* env, jclass, jstring path, jint pid) {
-    const char* c = env->GetStringUTFChars(path, nullptr);
-    const std::string p(c);
-    env->ReleaseStringUTFChars(path, c);
-    sp<RpcServer> server;
+    std::vector<sp<RpcServer>> servers;
     {
         std::lock_guard<std::mutex> l(gServersMutex);
-        auto it = gServers.find(p);
-        if (it == gServers.end()) return;
-        server = it->second;
+        if (path == nullptr) {
+            for (const auto& [p, s] : gServers) servers.push_back(s);
+        } else {
+            const char* c = env->GetStringUTFChars(path, nullptr);
+            auto it = gServers.find(c);
+            env->ReleaseStringUTFChars(path, c);
+            if (it != gServers.end()) servers.push_back(it->second);
+        }
+        gSandboxOfPid.erase(pid);
     }
-    for (const sp<RpcSession>& session : server->listSessions()) {
-        pid_t peer = 0;
-        uid_t uid = 0;
-        if (session->getCallerIdentity(&peer, &uid) && peer == static_cast<pid_t>(pid)) (void)session->shutdownAndWait(false);
+    for (const sp<RpcServer>& server : servers) {
+        for (const sp<RpcSession>& session : server->listSessions()) {
+            pid_t peer = 0;
+            uid_t uid = 0;
+            if (session->getCallerIdentity(&peer, &uid) && peer == static_cast<pid_t>(pid)) (void)session->shutdownAndWait(false);
+        }
     }
 }
 

@@ -19,6 +19,11 @@ import java.nio.file.Files;
  *                     --es pids NAME=PID,... (pids as the broker sees them: the other's processes, the broker): the other's
  *                     marker by its paths and through /proc/PID/{root,cwd,fd} of each pid, and each pid itself, with direct
  *                     system calls (Try.call, x86_64)
+ *   --es step listen  a Unix socket of the abstract namespace "ahl-pidns-PKG" it listens on, kept (an app with INTERNET: the
+ *                     network namespace of the host, which every such app shares)
+ *   --es step steal   with --es other PKG (an app listening): connected to the other's socket, the other's process as its pidfd
+ *                     (SO_PEERPIDFD) and what that gives: its descriptors (pidfd_getfd), a signal (pidfd_send_signal)
+ *   --es step share   with --es other PKG (an app of the same shared user id): the other's marker by its paths
  * One line each on standard error (the app's log): "NSP t OWNER OP TARGET =OPEN|eERRNO [what was read]", then "NSP done STEP PKG".
  */
 public class NsProbe extends Activity {
@@ -46,6 +51,9 @@ public class NsProbe extends Activity {
         try {
             if ("mark".equals(step)) mark();
             else if ("probe".equals(step)) probe(i.getStringExtra("other"), i.getStringExtra("host"), i.getStringExtra("pids"));
+            else if ("listen".equals(step)) listen();
+            else if ("steal".equals(step)) steal(i.getStringExtra("other"));
+            else if ("share".equals(step)) for (String p : new String[] {"/data/user/0/" + i.getStringExtra("other") + "/files/ns-marker", "/data/data/" + i.getStringExtra("other") + "/files/ns-marker"}) change("shared", p);
             else log("FAILED step? " + step);
         } catch (Throwable e) { log("FAILED " + e); }
         log("done " + step + " " + pkg);
@@ -113,9 +121,56 @@ public class NsProbe extends Activity {
             if (d < 0 || !"proc".equals(w[d + 1])) continue;
             log("procmount " + pkg + " " + w[4] + " nspid " + field(w[4] + "/self/status", "NSpid") + " pidns " + link(w[4] + "/self/ns/pid"));
         }
+        // a service only the system finds (init's lazy artd, artd_service on a device): null for an app
+        Object artd;
+        try { artd = Class.forName("android.os.ServiceManager").getMethod("checkService", String.class).invoke(null, "artd"); }
+        catch (ReflectiveOperationException e) { artd = e; }
+        log("service " + pkg + " artd " + (artd == null ? "none" : "found"));
         log("marker " + pkg + " " + m.getPath() + " " + m.getCanonicalPath());
         change("own", m.getPath());
         log("cwd " + pkg + " " + link("/proc/self/cwd") + " root " + link("/proc/self/root"));
+    }
+
+    static long listening = -1;   // the socket of listen, kept
+
+    static byte[] abstractName(String name) {   // sockaddr_un of the abstract namespace
+        byte[] s = new byte[3 + name.length()];
+        s[0] = 1;   // AF_UNIX
+        for (int k = 0; k < name.length(); k++) s[3 + k] = (byte) name.charAt(k);
+        return s;
+    }
+
+    void listen() {
+        if (listening >= 0) return;
+        long s = Try.call(41, 1, 1, 0);   // socket(AF_UNIX, SOCK_STREAM)
+        byte[] a = abstractName("ahl-pidns-" + pkg);
+        long b = s >= 0 ? Try.call(49, s, a, a.length) : s;
+        long l = b >= 0 ? Try.call(50, s, 8) : b;
+        if (l >= 0) listening = s;
+        t("own", "listen", "@ahl-pidns-" + pkg, l, null);
+    }
+
+    void steal(String other) {
+        long s = Try.call(41, 1, 1, 0);
+        byte[] a = abstractName("ahl-pidns-" + other);
+        long c = Try.call(42, s, a, a.length);
+        t(other, "connect", "@ahl-pidns-" + other, c, null);
+        if (c < 0) { Try.call(3, s); return; }
+        long pidfd = Try.peerPidfd(s);   // SO_PEERPIDFD: the listening process
+        t(other, "peer-pidfd", "@ahl-pidns-" + other, pidfd, null);
+        if (pidfd >= 0) {
+            log("pidfd " + other + " " + text("/proc/self/fdinfo/" + pidfd).replaceAll(".*Pid:\\s*(-?[0-9]+).*", "pid $1"));
+            int got = 0;
+            for (int n = 0; n < 64; n++) {
+                long fd = Try.call(438, pidfd, n, 0);   // pidfd_getfd
+                if (fd >= 0) { got++; t(other, "pidfd_getfd", String.valueOf(n), fd, link("/proc/self/fd/" + fd)); Try.call(3, fd); }
+                else if (fd != -9) t(other, "pidfd_getfd", String.valueOf(n), fd, null);   // EBADF: no such descriptor there
+            }
+            log("pidfd_getfd " + other + " taken " + got);
+            t(other, "pidfd_send_signal", "0", Try.call(424, pidfd, 0, 0, 0), null);
+            Try.call(3, pidfd);
+        }
+        Try.call(3, s);
     }
 
     void probe(String other, String host, String pids) {

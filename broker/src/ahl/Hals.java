@@ -131,6 +131,19 @@ final class Hals {
     /** servicemanager's tryStartService for a name no one added: init's ctl.interface_start of the service whose rc file
      *  declares it (interface aidl NAME) in the world's /system/etc/init or an APEX's etc (ART's artd); started once while it lives */
     static synchronized void startLazy(String name) {
+        Rc s = lazyRc(name);
+        if (s == null || (s.process != null && s.process.isAlive())) return;
+        try { LAUNCHER.submit(() -> { launch(s); return null; }).get(); NATIVE_UIDS.add(s.uid); }
+        catch (InterruptedException | java.util.concurrent.ExecutionException e) {
+            D.log("hals: cannot start " + s.name + ": " + (e.getCause() != null ? e.getCause() : e));
+        }
+    }
+
+    /** a lazy native service of init (startLazy): for the system only. On a device none of them is an app_api_service
+     *  (system/sepolicy service_contexts, e.g. artd_service): servicemanager lets no app find them (AHL draft 8.3 §6.2) */
+    static synchronized boolean lazyDeclared(String name) { return lazyRc(name) != null; }
+
+    private static Rc lazyRc(String name) {
         if (lazy == null) {
             lazy = new HashMap<>();
             List<File> dirs = new ArrayList<>(List.of(new File("/system/etc/init")));
@@ -138,12 +151,7 @@ final class Hals {
             if (apexes != null) for (File a : apexes) dirs.add(new File(a, "etc"));
             for (File d : dirs) for (Rc s : readRcFiles(d, "")) if (s.aidl != null) lazy.putIfAbsent(s.aidl, s);
         }
-        Rc s = lazy.get(name);
-        if (s == null || (s.process != null && s.process.isAlive())) return;
-        try { LAUNCHER.submit(() -> { launch(s); return null; }).get(); NATIVE_UIDS.add(s.uid); }
-        catch (InterruptedException | java.util.concurrent.ExecutionException e) {
-            D.log("hals: cannot start " + s.name + ": " + (e.getCause() != null ? e.getCause() : e));
-        }
+        return lazy.get(name);
     }
 
     /** servicemanager's addService from a HAL process: a declared instance, from a HAL process of the caller's uid */

@@ -73,8 +73,9 @@ final class Broker {
             // hal_graphics_allocator.te lets the allocator's clients find the mapper; an app's MediaCodec runs CCodec in its own
             // process, which allocates and maps its buffers)
             for (String h : APP_HALS) if (n.startsWith(h)) return !Process.isIsolated(uid);
-            // HAL instances: for the system, not for apps (on a device the SELinux check of servicemanager)
-            if (Hals.declared(n)) return UserHandle.getAppId(uid) < Process.FIRST_APPLICATION_UID;
+            // HAL instances and init's lazy native services (artd): for the system, not for apps (on a device the SELinux
+            // check of servicemanager)
+            if (Hals.declared(n) || Hals.lazyDeclared(n)) return UserHandle.getAppId(uid) < Process.FIRST_APPLICATION_UID;
             if (!SYSTEM_API.contains(n)) return true;
             if (UserHandle.getAppId(uid) < Process.FIRST_APPLICATION_UID) return true;
             return privileged(uid);
@@ -192,6 +193,7 @@ final class Broker {
         LAZY.put("ahl.app_config", AppConfig.Service::new);
         D.setServiceManager(sm);
         Rpc.setServiceManager(sm);   // and for its native code (InProcessServiceManager: no Parcel within the process)
+        SystemZygote.reportProtection();   // before any app's process
         SystemServices.boot(System.getenv("AHL_B") + "/system-services.txt");
         serveAt(sockDir + "/shell.sock", Process.SHELL_UID, 0);
         Files.deleteIfExists(Paths.get(SHELL));

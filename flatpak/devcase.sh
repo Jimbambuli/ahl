@@ -18,7 +18,8 @@
 #          Flatpak's composer3 with the Wayland bridge is the world's display, ActivityManagerService starts hello (am start
 #          -W: Status ok), its task is an xdg_toplevel named as the app and shown, the screenshot shows hello's pixels (AHL
 #          draft 7.3 §8, §18)
-#   pidns  the process view of two apps of independent uids (isoapp, isoapp2): pid and mount namespaces, procfs, private markers
+#   pidns  the process view of two apps of independent uids (isoapp, isoapp2): pid and mount namespaces, procfs, private markers;
+#          a pidfd of another app, a shared user id (isoshare, isoshare2)
 #          both ways, the broker's side with an app killed, its pid held by a process of no app, stopped and started again (AHL
 #          draft 8.3 §6.6; tests/smoke/pidns.sh, natively the part pidns)
 #   olddata the data directory of a version before 0.9.9 (its registry reg/packages.conf, links into its run directory): apk-starter
@@ -31,7 +32,7 @@
 #   env FP_APKS: the test apps (the broker directory of the bau tree the Flatpak was built from; the product has none of them)
 O=$(mkdir -p $1 && readlink -f $1); C=$2; F=$(cd $(dirname $0) && pwd -P); S=$F/../tests/smoke
 REF=${FP_REF:-io.github.Jimbambuli.ApkStarter//test099}; ID=${REF%//*} BR=${REF#*//}
-mkdir -p $O/apk; for a in hello gamepad systest web ststarter isoapp isoapp2; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
+mkdir -p $O/apk; for a in hello gamepad systest web ststarter isoapp isoapp2 isoshare isoshare2; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
 [ -n "$FP_STARTER_APK" ] && cp $FP_STARTER_APK $O/apk/starter.apk
 [ $C = win ] && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh win: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
 COMP=${FP_COMPOSITOR:-kwin}; case $COMP in kwin|mutter) ;; *) echo "devcase.sh: FP_COMPOSITOR kwin or mutter" >&2; exit 2;; esac
@@ -42,7 +43,7 @@ rm -f $O/shot-now $O/shot-done $O/shot.png $O/areas.txt $O/portal-end-now $O/wor
 RH=; if [ $C = olddata ] || [ $C = devall ]; then RH=$(mktemp -d /tmp/ahlh.XXXXXX); export HOME=$RH; fi
 [ $C = devall ] && flatpak override --user --device=all $ID
 t0=$(date +%s)
-timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
+timeout -k 5 ${FMAX:-400} dbus-run-session --config-file=$F/devcase-bus.conf -- bash -c '
   if [ '$C' = net ]; then   # a fake NetworkManager on a test system bus (sysnet.sh), which Flatpak proxies as the system bus
     python3 -I '$S'/nmfake.py '$O'/nm.ctl host > '$O'/nmfake.log 2>&1 &
     for i in $(seq 50); do grep -q "^bus " '$O'/nmfake.log && break; sleep 0.1; done

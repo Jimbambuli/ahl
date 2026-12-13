@@ -145,7 +145,7 @@ fi
 # ActivityManagerService's requests, which ahl.SystemZygote hands on to /dev/socket/zygote of this sandbox. The device's
 # layout as for a native service (/system, /vendor, /apex, the linker configuration, the property area read only, logd),
 # the app's broker socket SOCK as its service manager, its data at /data (code as the PackageManagerService installed it:
-# AHL_APP_CODE), the world's app partition /product (the WebView provider, the starter app: device-world.sh) and /system_ext as the
+# AHL_APP_CODE; of a shared user id, every package's code and data: AHL_APP_PACKAGES), the world's app partition /product (the WebView provider, the starter app: device-world.sh) and /system_ext as the
 # link into /system it is in the world (the class loader of an app of the system's partitions asks for it), its own render server at /dev/socket/venus
 # (graphics: Venus, §11), only the app's uid mapped, no capabilities. The broker sockets of the app's isolated processes,
 # one per isolated uid, at /dev/socket/isolated/UID (ahl.SystemZygote: SOCK without .sock, .iso). libahl_d_appzygote: what
@@ -173,6 +173,9 @@ fi
 if [ "$role" = appzygote ]; then
   pkg=$1 uid=$2 sock=$3; d=$AHL_APPS/$pkg; base=${sock%.sock}; muid=$uid; SH=(); PK=()
   if [ -n "$AHL_APP_SHARED" ]; then base=${sock%.uid}; muid=1000; SH=(AHL_UIDS=1); [ -n "$IN" ] || mapfile -t PK < "$AHL_APP_SHARED"; fi   # the list: outside (the sub-sandbox does not show it)
+  # the other installed packages of the app's uid (a shared user id; AHL_APP_PACKAGES from ahl.SystemZygote): their data beside
+  # the app's, their code (AHL_APP_CODE: one directory per package), as a device gives the uid all of them
+  UP=(); for p in $AHL_APP_PACKAGES; do [ "$p" != "$pkg" ] && UP+=($p); done
   S=$base.dev
   ENV=(); while read -r k n v; do [ "$k" = export ] && ENV+=("$n=$v"); done < $DV/init.environ.rc
   while read -r k n v; do [ "$k" = export ] && ENV+=("$n=$v"); done < $DW/classpath.env
@@ -203,7 +206,8 @@ if [ "$role" = appzygote ]; then
       for p in "${PK[@]}"; do mkdir -p $AHL_APPS/$p/ce $AHL_APPS/$p/de; ln -sfn $AHL_APPS/$p/ce $d/root/user/0/$p; ln -sfn $AHL_APPS/$p/de $d/root/user_de/0/$p; fs+=(--sandbox-expose-path=$AHL_APPS/$p); done; fi
     [ -S $DW/socket/logdw ] && ln -L $DW/socket/logdw $S/logdw
     if [ "$AHL_APP_STAGED" = 1 ]; then rm -rf $d/root/app; ln -sfn $AHL_REG $d/root/app; fs+=(--sandbox-expose-path-ro=$AHL_REG)
-    elif [ -n "$AHL_APP_CODE" ]; then mkdir -p $d/root/app/${AHL_APP_CODE%/*}; ln -sfn $AHL_REG/$AHL_APP_CODE $d/root/app/$AHL_APP_CODE; fs+=(--sandbox-expose-path-ro=$AHL_REG/$AHL_APP_CODE); fi
+    else for c in $AHL_APP_CODE; do mkdir -p $d/root/app/${c%/*}; ln -sfn $AHL_REG/$c $d/root/app/$c; fs+=(--sandbox-expose-path-ro=$AHL_REG/$c); done; fi
+    for p in "${UP[@]}"; do mkdir -p $AHL_APPS/$p/ce $AHL_APPS/$p/de; ln -sfn $AHL_APPS/$p/ce $d/root/user/0/$p; ln -sfn $AHL_APPS/$p/de $d/root/user_de/0/$p; fs+=(--sandbox-expose-path=$AHL_APPS/$p); done
     if [ -d $base.iso ]; then ln -s $base.iso $S/isolated; fs+=(--sandbox-expose-path=$base.iso); fi
     if [ "$AHL_APP_NET" = 1 ]; then [ -S $DW/socket/dnsproxyd ] && ln -L $DW/socket/dnsproxyd $S/dnsproxyd; else fs+=(--no-network); fi
     for v in $(compgen -e | grep '^AHL_'); do fs+=("--env=$v=${!v}"); done
@@ -214,7 +218,8 @@ if [ "$role" = appzygote ]; then
   else data=() sm=(--bind $sock /dev/socket/uid --dir /dev/socket/rpc_servicemanager)   # the name libbinder looks for (ProcessState::init: is there a service manager socket); each process connects to its uid's (libahl_d_appzygote)
     for p in "${PK[@]}"; do mkdir -p $AHL_APPS/$p/ce $AHL_APPS/$p/de $d/root/user/0/$p $d/root/user_de/0/$p; data+=(--bind $AHL_APPS/$p/ce /data/user/0/$p --bind $AHL_APPS/$p/de /data/user_de/0/$p); done; fi
   net=() dns=(); [ "$AHL_APP_NET" = 1 ] && net=(--share-net) dns=(--bind-try $DW/socket/dnsproxyd /dev/socket/dnsproxyd)
-  code=(); [ -n "$AHL_APP_CODE" ] && { mkdir -p $d/root/app/$AHL_APP_CODE; code=(--ro-bind $AHL_REG/$AHL_APP_CODE /data/app/$AHL_APP_CODE); }
+  code=(); for c in $AHL_APP_CODE; do mkdir -p $d/root/app/$c; code+=(--ro-bind $AHL_REG/$c /data/app/$c); done
+  for p in "${UP[@]}"; do mkdir -p $AHL_APPS/$p/ce $AHL_APPS/$p/de $d/root/user/0/$p $d/root/user_de/0/$p; data+=(--bind $AHL_APPS/$p/ce /data/user/0/$p --bind $AHL_APPS/$p/de /data/user_de/0/$p); done
   [ "$AHL_APP_STAGED" = 1 ] && code=(--ro-bind $AHL_REG /data/app)
   iso=(); [ -d $base.iso ] && iso=(--bind $base.iso /dev/socket/isolated)
   NE=(); for v in "${ENV[@]}"; do NE+=(--setenv "${v%%=*}" "${v#*=}"); done

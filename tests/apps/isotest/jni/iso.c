@@ -39,3 +39,10 @@ JNIEXPORT jlong JNICALL Java_io_github_jimbambuli_ahl_isotest_Try_call(JNIEnv* e
     }
     return sys(nr, v[0], v[1], v[2], v[3], v[4], v[5]);
 }
+
+JNIEXPORT jlong JNICALL Java_io_github_jimbambuli_ahl_isotest_Try_peerPidfd(JNIEnv* env, jclass c, jlong fd) {
+    int32_t pidfd = -1;
+    uint32_t len = sizeof(pidfd);
+    int64_t r = sys(55, fd, 1 /* SOL_SOCKET */, 77 /* SO_PEERPIDFD */, (int64_t)(intptr_t)&pidfd, (int64_t)(intptr_t)&len, 0);
+    return r < 0 ? r : pidfd;
+}

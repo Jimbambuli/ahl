@@ -86,6 +86,26 @@ public class Main extends Activity {
             if (child == 0) { inChild("scm child", held, N.fds(mine)); }
             log("scm child " + child + " exit " + N.wait(child, 20000));
 
+            // a live process' session descriptors written to by another process (handed on to this one): the broker reads only
+            // what the session's own process writes (AHL draft 8.3 §6.2), the connection ends
+            IBinder three = bind(Three.class);
+            log("thief three: " + call(three, 1, null));
+            String name3 = name + "-3";
+            LocalServerSocket srv3 = new LocalServerSocket(name3);
+            log("thief three: " + call(three, 4, p -> p.writeString(name3)));
+            LocalSocket l3 = srv3.accept();
+            int n3 = l3.getInputStream().read(b);
+            FileDescriptor[] got3 = l3.getAncillaryFileDescriptors();
+            StringBuilder wr = new StringBuilder();
+            for (int k = 0; got3 != null && k < got3.length; k++) {
+                int fd = ParcelFileDescriptor.dup(got3[k]).detachFd();
+                wr.append(' ').append(fd).append('=').append(N.write(fd));
+            }
+            log("thief got " + (got3 == null ? 0 : got3.length) + " descriptors from " + new String(b, 0, Math.max(n3, 0), StandardCharsets.UTF_8));
+            log("thief wrote from pid " + Process.myPid() + ":" + wr);
+            Thread.sleep(1000);
+            log("thief three afterwards: " + timed(() -> "answered " + call(three, 1, null)));
+
             // an isolated process
             log("iso: " + call(bind(IsoId.class), 1, null));
 

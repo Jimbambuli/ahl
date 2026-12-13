@@ -1,0 +1,154 @@
+diff --git a/libs/binder/RpcTransportRaw.cpp b/libs/binder/RpcTransportRaw.cpp
+--- a/libs/binder/RpcTransportRaw.cpp
++++ b/libs/binder/RpcTransportRaw.cpp
+@@ -20,6 +20,7 @@
+ #include <poll.h>
+ #include <stddef.h>
+ #include <sys/socket.h>
++#include <unistd.h>
+ 
+ #include <binder/RpcTransportRaw.h>
+ 
+@@ -34,10 +35,32 @@
+ using android::binder::borrowed_fd;
+ using android::binder::unique_fd;
+ 
++// AHL: what a server reads on a Unix socket connection is the data its peer wrote. Without the
++// kernel's binder the connection identifies the caller (its credentials at connect(), SO_PEERCRED);
++// a descriptor of it in another process (handed on, inherited by fork) would make that process'
++// calls the peer's. With SO_PASSCRED each read returns one writer's data with that writer's
++// credentials (the kernel never joins data of two writers in one read); data of any other process
++// than the peer is refused and ends the connection. The pids are both as this process sees them.
++static constexpr pid_t kNoPeerCheck = -1, kPeerUnknown = -2;
++static pid_t peerToCheck(const android::RpcTransportFd& socket) {
++    ucred c{};
++    socklen_t len = sizeof(c);
++    if (getsockopt(socket.fd.get(), SOL_SOCKET, SO_PEERCRED, &c, &len) != 0) {
++        return kNoPeerCheck; // not a Unix socket: no credentials to check
++    }
++    const int on = 1;
++    if (setsockopt(socket.fd.get(), SOL_SOCKET, SO_PASSCRED, &on, sizeof(on)) != 0) {
++        ALOGE("RPC connection of pid %d: no SO_PASSCRED (%s): refused", c.pid, strerror(errno));
++        return kPeerUnknown;
++    }
++    return c.pid;
++}
++
+ // RpcTransport with TLS disabled.
+ class RpcTransportRaw : public RpcTransport {
+ public:
+-    explicit RpcTransportRaw(android::RpcTransportFd socket) : mSocket(std::move(socket)) {}
++    RpcTransportRaw(android::RpcTransportFd socket, bool peerOnly)
++          : mSocket(std::move(socket)), mPeer(peerOnly ? peerToCheck(mSocket) : kNoPeerCheck) {}
+     status_t pollRead(void) override {
+         uint8_t buf;
+         ssize_t ret = TEMP_FAILURE_RETRY(
+@@ -77,7 +100,10 @@
+             const std::optional<SmallFunction<status_t()>>& altPoll,
+             std::vector<std::variant<unique_fd, borrowed_fd>>* ancillaryFds) override {
+         auto recv = [&](iovec* iovs, int niovs) -> ssize_t {
+-            return binder::os::receiveMessageFromSocket(mSocket, iovs, niovs, ancillaryFds);
++            if (mPeer == kNoPeerCheck) {
++                return binder::os::receiveMessageFromSocket(mSocket, iovs, niovs, ancillaryFds);
++            }
++            return receiveFromPeer(iovs, niovs, ancillaryFds);
+         };
+         return interruptableReadOrWrite(mSocket, fdTrigger, iovs, niovs, recv, "recvmsg", POLLIN,
+                                         altPoll);
+@@ -86,25 +112,78 @@
+     bool isWaiting() override { return mSocket.isInPollingState(); }
+ 
+ private:
++    // binder::os::receiveMessageFromSocket with the writer's credentials (above)
++    ssize_t receiveFromPeer(iovec* iovs, int niovs,
++                            std::vector<std::variant<unique_fd, borrowed_fd>>* ancillaryFds) {
++        constexpr size_t kMaxFds = 253; // OS_unix_base.cpp kMaxFdsPerMsg
++        alignas(struct cmsghdr) char control[CMSG_SPACE(sizeof(int) * kMaxFds) + CMSG_SPACE(sizeof(ucred))];
++        msghdr msg{
++                .msg_iov = iovs,
++                .msg_iovlen = static_cast<decltype(msg.msg_iovlen)>(niovs),
++                .msg_control = control,
++                .msg_controllen = sizeof(control),
++        };
++        ssize_t size = TEMP_FAILURE_RETRY(recvmsg(mSocket.fd.get(), &msg, MSG_CMSG_CLOEXEC));
++        if (size < 0) return -1;
++        std::vector<unique_fd> fds;
++        bool hasWriter = false;
++        ucred writer{};
++        for (cmsghdr* cmsg = CMSG_FIRSTHDR(&msg); cmsg != nullptr; cmsg = CMSG_NXTHDR(&msg, cmsg)) {
++            if (cmsg->cmsg_level != SOL_SOCKET) continue;
++            if (cmsg->cmsg_type == SCM_RIGHTS) {
++                const size_t n = (cmsg->cmsg_len - CMSG_LEN(0)) / sizeof(int);
++                for (size_t i = 0; i < n; i++) {
++                    int fd;
++                    memcpy(&fd, CMSG_DATA(cmsg) + i * sizeof(int), sizeof(int));
++                    fds.emplace_back(fd);
++                }
++            } else if (cmsg->cmsg_type == SCM_CREDENTIALS &&
++                       cmsg->cmsg_len >= CMSG_LEN(sizeof(ucred))) {
++                memcpy(&writer, CMSG_DATA(cmsg), sizeof(writer));
++                hasWriter = true;
++            }
++        }
++        if (size > 0 && (mPeer == kPeerUnknown || !hasWriter || writer.pid != mPeer)) {
++            ALOGE("RPC connection of pid %d: data written by pid %d refused", mPeer,
++                  hasWriter ? writer.pid : -1);
++            errno = EPERM;
++            return -1; // the descriptors that came with it are closed
++        }
++        if (msg.msg_flags & MSG_CTRUNC) {
++            errno = EPIPE;
++            return -1;
++        }
++        if (ancillaryFds != nullptr) {
++            for (unique_fd& fd : fds) ancillaryFds->emplace_back(std::move(fd));
++        }
++        return size;
++    }
++
+     android::RpcTransportFd mSocket;
++    const pid_t mPeer; // the peer whose data is read (above), kNoPeerCheck: any writer's
+ };
+ 
+ // RpcTransportCtx with TLS disabled.
+ class RpcTransportCtxRaw : public RpcTransportCtx {
+ public:
++    // AHL: peerOnly for a server's connections (RpcTransportRaw)
++    explicit RpcTransportCtxRaw(bool peerOnly) : mPeerOnly(peerOnly) {}
+     std::unique_ptr<RpcTransport> newTransport(android::RpcTransportFd socket,
+                                                FdTrigger*) const override {
+-        return std::make_unique<RpcTransportRaw>(std::move(socket));
++        return std::make_unique<RpcTransportRaw>(std::move(socket), mPeerOnly);
+     }
+     std::vector<uint8_t> getCertificate(RpcCertificateFormat) const override { return {}; }
++
++private:
++    const bool mPeerOnly;
+ };
+ 
+ std::unique_ptr<RpcTransportCtx> RpcTransportCtxFactoryRaw::newServerCtx() const {
+-    return std::make_unique<RpcTransportCtxRaw>();
++    return std::make_unique<RpcTransportCtxRaw>(true);
+ }
+ 
+ std::unique_ptr<RpcTransportCtx> RpcTransportCtxFactoryRaw::newClientCtx() const {
+-    return std::make_unique<RpcTransportCtxRaw>();
++    return std::make_unique<RpcTransportCtxRaw>(false);
+ }
+ 
+ const char *RpcTransportCtxFactoryRaw::toCString() const {
+diff --git a/libs/binder/RpcServer.cpp b/libs/binder/RpcServer.cpp
+--- a/libs/binder/RpcServer.cpp
++++ b/libs/binder/RpcServer.cpp
+@@ -672,6 +672,11 @@
+     // the backlog is increased to a large number.
+     // TODO(b/189955605): Once we create threads dynamically & lazily, the backlog can be reduced
+     //  to 1.
++    // AHL: the credentials of each writer on its connections (RpcTransportRaw reads only the peer's),
++    // also of what a client writes before its connection is accepted: a connection made to a
++    // listening socket with SO_PASSCRED has it from its start.
++    const int passCred = 1;
++    (void)setsockopt(socket_fd.get(), SOL_SOCKET, SO_PASSCRED, &passCred, sizeof(passCred));
+     if (0 != TEMP_FAILURE_RETRY(listen(socket_fd.get(), 50 /*backlog*/))) {
+         int savedErrno = errno;
+         ALOGE("Could not listen initialized Unix socket: %s", strerror(savedErrno));

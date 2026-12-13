@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A shared user id (tests/smoke/pidns.sh): isoshare and isoshare2 have one uid and its sandbox, each its own data; with
+     INTERNET, as isoapp: both in the host's network namespace. Dex of isotest -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.jimbambuli.ahl.isoshare2"
+    android:sharedUserId="io.github.jimbambuli.ahl.isoshared" android:versionCode="1" android:versionName="1.0">
+    <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="36" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <application android:label="IsoShare2" android:hasCode="true">
+        <activity android:name="io.github.jimbambuli.ahl.isotest.NsProbe" android:exported="true" />
+    </application>
+</manifest>

@@ -1,8 +1,11 @@
-// What confines an isolated process inside its app's sandbox, without namespaces and without privileges (zygote.c):
-// seccomp, always, once the process is connected to the broker (no new sockets, nothing opened for writing, no signals to
-// others, no namespaces ...), and Landlock where the kernel has it, right after the fork (files: everything not named is
-// unreachable; no ptrace of, and no /proc/PID/{fd,mem,environ,root} of, any process outside; TCP; abstract sockets and
-// signals where the kernel has them). Without Landlock the process can read what its app can (its data files), no more.
+// What confines an isolated process inside its app's sandbox, without namespaces and without privileges
+// (libahl_d_appzygote isolate(), AHL draft 8.3 §6.3), at its fork, before any of its code: seccomp, always (no socket but a
+// Unix one, no bind or listen, nothing opened for writing or changed on disk, no other process reached, no namespaces, no
+// programs run ...), and Landlock in the highest version (ABI) the kernel has (files: everything not named is unreachable;
+// no ptrace of, and no /proc/PID/{fd,mem,environ,root} of, any process outside; TCP from ABI 4; abstract sockets and
+// signals from 6; the paths of Unix sockets from 9; UDP from 10). What an older ABI does not cover is left out; without
+// Landlock the process can read what its app can (its data files) and reach the Unix sockets of its sandbox, no more: the
+// broker serves no other uid's socket to it (aosp/vendor/ahl/rpc, Rpc.checked). seal_report names what is in effect.
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/audit.h>
@@ -15,13 +18,14 @@
 #include <stdlib.h>
 #include <sys/prctl.h>
 #include <sys/stat.h>
+#include <stdio.h>
+#include <sys/socket.h>
 #include <sys/syscall.h>
 #include <unistd.h>
 
 static long seal_landlock_abi(void) {
-#ifdef AHL_TESTHOOKS   // libahl_app of the test build (components/broker.sh): an older kernel (0: without Landlock)
-    const char* t = getenv("AHL_TEST_LANDLOCK_ABI");
-    if (t != NULL && atoi(t) < syscall(SYS_landlock_create_ruleset, NULL, 0, LANDLOCK_CREATE_RULESET_VERSION)) return atoi(t);
+#ifdef AHL_TEST_LANDLOCK_ABI   // a test variant of the library (components/broker.sh, tests only): a kernel with this older ABI (0: none)
+    if (AHL_TEST_LANDLOCK_ABI < syscall(SYS_landlock_create_ruleset, NULL, 0, LANDLOCK_CREATE_RULESET_VERSION)) return AHL_TEST_LANDLOCK_ABI;
 #endif
     return syscall(SYS_landlock_create_ruleset, NULL, 0, LANDLOCK_CREATE_RULESET_VERSION);
 }
@@ -65,7 +69,18 @@ static int32_t seal_landlock(const char* const* ro, size_t n, const char* devs, 
     return e;
 }
 
-// all threads (TSYNC); the process keeps the connections it has
+// The confinements seal_landlock gives with this kernel's ABI, and those it cannot: "full" or "reduced: ..." (the starter
+// app's self-test shows it, ro.ahl.isolated_protection). seccomp is always in effect.
+#define SEAL_LANDLOCK_FULL 10   // the highest ABI seal_landlock uses
+static void seal_report(char* out, size_t n) {
+    const long abi = seal_landlock_abi();
+    if (abi >= SEAL_LANDLOCK_FULL) { snprintf(out, n, "full: seccomp, landlock %ld", abi); return; }
+    if (abi < 1) { snprintf(out, n, "reduced: seccomp, no landlock (files and sockets of the app's sandbox reachable)"); return; }
+    snprintf(out, n, "reduced: seccomp, landlock %ld (not confined:%s%s%s%s)", abi, abi < 4 ? " tcp," : "", abi < 6 ? " abstract sockets, signals," : "",
+             abi < 9 ? " unix socket paths," : "", " udp");
+}
+
+// all threads (TSYNC); sockets: Unix ones only, which it may connect (Landlock ABI 9 confines their paths)
 static int32_t seal_seccomp(void) {
     const uint32_t me = (uint32_t)getpid();
 #define NOT(nr, err) BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, nr, 0, 1), BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | err)
@@ -73,6 +88,8 @@ static int32_t seal_seccomp(void) {
 #define RDONLY(nr, n) BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, nr, 0, 4), BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[n])), \
         BPF_JUMP(BPF_JMP | BPF_JSET | BPF_K, O_WRONLY | O_RDWR | O_CREAT | O_TRUNC, 0, 1), BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EACCES), \
         BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW)
+#define UNIXONLY(nr) BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, nr, 0, 4), BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[0])), \
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, AF_UNIX, 1, 0), BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EACCES), BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW)
 #define OWN(nr) BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, nr, 0, 4), BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[0])), \
         BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, me, 1, 0), BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM), BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW)
 #define OWN0(nr) BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, nr, 0, 5), BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[0])), \
@@ -99,8 +116,8 @@ static int32_t seal_seccomp(void) {
 #if defined(SYS_renameat)
         NOT(SYS_renameat, EACCES),
 #endif
-        // no sockets (network, Wayland, sound, D-Bus, broker), also not past the filter
-        NOT(SYS_socket, EACCES), NOT(SYS_connect, EACCES), NOT(SYS_bind, EACCES), NOT(SYS_listen, EACCES), NOT(SYS_io_uring_setup, EACCES),
+        // no network: Unix sockets only (its broker socket, logd), none to listen on
+        UNIXONLY(SYS_socket), NOT(SYS_bind, EACCES), NOT(SYS_listen, EACCES), NOT(SYS_io_uring_setup, EACCES),
         // other processes
         NOT(SYS_ptrace, EPERM), NOT(SYS_process_vm_readv, EPERM), NOT(SYS_process_vm_writev, EPERM), NOT(SYS_pidfd_open, EPERM),
         NOT(SYS_pidfd_getfd, EPERM), NOT(SYS_pidfd_send_signal, EPERM), NOT(SYS_tkill, EPERM), NOT(SYS_rt_sigqueueinfo, EPERM), NOT(SYS_kcmp, EPERM), OWN0(SYS_prlimit64),

@@ -5,6 +5,7 @@ frameworks/base frameworks-base-0016-vintf-boot-check-without-runtime-info.diff
 frameworks/base frameworks-base-0017-child-zygote-filesystem-socket.diff
 frameworks/base frameworks-base-0018-own-pid-with-own-uid.diff
 frameworks/base frameworks-base-0019-access-state-written-at-shutdown.diff
+frameworks/base frameworks-base-0020-pids-as-the-caller-names-them.diff
 frameworks/native frameworks-native-0001-rpc-binder.diff
 frameworks/native frameworks-native-0006-rpc-append-fd-index.diff
 system/core system-core-0002-host-ashmem-memfd.diff
@@ -28,6 +29,7 @@ frameworks/native frameworks-native-0024-unique-ids-across-pid-namespaces.diff
 frameworks/native frameworks-native-0027-rpc-parcel-written-for-the-session-at-transact.diff
 frameworks/native frameworks-native-0028-rpc-parcels-of-no-session-without-kernel-binder.diff
 frameworks/native frameworks-native-0029-inputflinger-touch-screen-wheel.diff
+frameworks/native frameworks-native-0030-rpc-server-reads-only-its-peer.diff
 device/generic/goldfish device-generic-goldfish-0001-hwc3-wayland-frame-composer.diff
 external/selinux external-selinux-0001-userspace-policy.diff
 packages/modules/Connectivity packages-modules-Connectivity-0001-no-clat-without-bpf-filesystem.diff
