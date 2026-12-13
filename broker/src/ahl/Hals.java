@@ -139,10 +139,6 @@ final class Hals {
         }
     }
 
-    /** a lazy native service of init (startLazy): for the system only. On a device none of them is an app_api_service
-     *  (system/sepolicy service_contexts, e.g. artd_service): servicemanager lets no app find them (AHL draft 8.3 §6.2) */
-    static synchronized boolean lazyDeclared(String name) { return lazyRc(name) != null; }
-
     private static Rc lazyRc(String name) {
         if (lazy == null) {
             lazy = new HashMap<>();

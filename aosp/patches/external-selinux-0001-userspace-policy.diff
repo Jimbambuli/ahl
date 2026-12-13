@@ -36,10 +36,11 @@ index 0000000..26a1aed
 + *
 + * AHL runs AOSP's native services on a Linux kernel that does not carry AOSP's policy: SELinux is off (then
 + * selinux_check_access allows everything) or the host enforces its own policy (which knows no Android contexts).
-+ * When the property ro.ahl.selinux_policy names AOSP's compiled policy, selinux_check_access decides with that policy
-+ * through libsepol (loaded on first use, only then), and getcon of the own process answers the context its starter
-+ * gave it in AHL_SELINUX_CONTEXT, as init gives a service its domain. A configured policy that cannot be loaded denies
-+ * every access.
++ * When the environment variable AHL_SELINUX_POLICY names AOSP's compiled policy, selinux_check_access decides with
++ * that policy through libsepol (loaded on first use, only then), and getcon of the own process answers the context its
++ * starter gave it in AHL_SELINUX_CONTEXT, as init gives a service its domain. Both come from the process' starter: a
++ * process that decides access (the service manager's role, a native service) gets them. A configured policy that cannot
++ * be loaded denies every access.
 + */
 +
 +#include <dlfcn.h>
@@ -49,7 +50,6 @@ index 0000000..26a1aed
 +#include <stdio.h>
 +#include <stdlib.h>
 +#include <string.h>
-+#include <sys/system_properties.h>
 +
 +#include "android_ahl_policy.h"
 +#include "callbacks.h"
@@ -80,11 +80,11 @@ index 0000000..26a1aed
 +
 +static void ahl_policy_init(void)
 +{
-+	char path[PROP_VALUE_MAX];
++	const char *path = getenv("AHL_SELINUX_POLICY");
 +	void *lib;
 +	FILE *fp;
 +
-+	if (__system_property_get("ro.ahl.selinux_policy", path) <= 0)
++	if (path == NULL || path[0] == '\0')
 +		return;
 +	ahl_mode = -1;
 +	lib = dlopen("libsepol.so", RTLD_NOW | RTLD_LOCAL);
@@ -166,7 +166,7 @@ index 0000000..a7fd17a
 +
 +/* AHL: SELinux decisions in user space from AOSP's compiled policy (android_ahl_policy.c) */
 +
-+/* nonzero when the property ro.ahl.selinux_policy configures them */
++/* nonzero when AHL_SELINUX_POLICY configures them */
 +int ahl_policy_active(void);
 +/* selinux_check_access by the policy: 0 when allowed, else -1 with errno EACCES */
 +int ahl_policy_check_access(const char *scon, const char *tcon, const char *tclass, const char *perm);

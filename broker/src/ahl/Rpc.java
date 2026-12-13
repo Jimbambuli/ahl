@@ -38,4 +38,9 @@ final class Rpc {
     /** Thread priority (Priority): thread tid of process pid (both as seen here) to niceness prio; what happened, "error ..."
      *  (no such thread), or null (jni/prio.c not preloaded). */
     static native String raise(int pid, int tid, int prio);
+    /** The SELinux context of the current binder call's caller (frameworks-native-0016: from its uid), null outside one. */
+    static native String callingSid();
+    /** servicemanager's Access::canFind for a caller of SELinux context ctx: the context of service name (service_contexts)
+     *  and AOSP's compiled policy (the broker's AHL_SELINUX_POLICY, external-selinux-0001). */
+    static native boolean mayFind(String ctx, String name);
 }

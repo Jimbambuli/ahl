@@ -24,11 +24,17 @@
 // and android.os.ServiceManager.waitForServiceNative for a service manager in the process (serviceManagerWaitForService)
 //   int innerPid(int pid)   the pid that process PID (as this process sees it) has in its own pid namespace, PID if unknown
 //   String raise(int pid, int tid, int prio)   thread priority (ahl.Priority): jni/prio.c's ahl_raise, null without it
+//   String callingSid()   the SELinux context of the current binder call's caller (frameworks-native-0016: from its uid),
+//       null outside a call
+//   boolean mayFind(String context, String name)   servicemanager's Access::canFind for a caller of that context: the
+//       service's context from service_contexts, the decision from AOSP's compiled policy (AHL_SELINUX_POLICY,
+//       external-selinux-0001)
 // and, once connected (an app process), the thread priority request to the broker for setpriority() of libahluid.so
 // (jni/ahlprio.c): service "ahl.thread_priority" (ahl.Priority), transaction 1 (tid, niceness) -> 0 or an errno.
 #include <android-base/logging.h>
 #include <android/os/BnServiceManager.h>
 #include <android/os/IServiceManager.h>
+#include <binder/IPCThreadState.h>
 #include <binder/IServiceManager.h>
 #include <binder/Parcel.h>
 #include <binder/RpcServer.h>
@@ -37,6 +43,9 @@
 #include <errno.h>
 #include <jni.h>
 #include <log/log.h>
+#include <selinux/android.h>
+#include <selinux/label.h>
+#include <selinux/selinux.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -233,6 +242,30 @@ jstring rpcRaise(JNIEnv* env, jclass, jint pid, jint tid, jint prio) {
     char msg[400];
     int32_t r = raise(pid, tid, prio, msg, sizeof msg);
     return env->NewStringUTF(r == 0 ? msg : (std::string("error ") + msg).c_str());
+}
+
+jstring rpcCallingSid(JNIEnv* env, jclass) {
+    const char* sid = IPCThreadState::self()->getCallingSid();
+    return sid != nullptr ? env->NewStringUTF(sid) : nullptr;
+}
+
+// frameworks/native/cmds/servicemanager/Access.cpp: actionAllowedFromLookup(ctx, name, "find")
+jboolean rpcMayFind(JNIEnv* env, jclass, jstring context, jstring name) {
+    static selabel_handle* const handle = selinux_android_service_context_handle();
+    if (handle == nullptr || context == nullptr || name == nullptr) return JNI_FALSE;
+    const char* c = env->GetStringUTFChars(context, nullptr);
+    const char* n = env->GetStringUTFChars(name, nullptr);
+    char* tctx = nullptr;
+    bool allowed = false;
+    if (selabel_lookup(handle, &tctx, n, SELABEL_CTX_ANDROID_SERVICE) != 0) {
+        LOG(ERROR) << "SELinux: No match for " << n << " in service_contexts.";
+    } else {
+        allowed = selinux_check_access(c, tctx, "service_manager", "find", nullptr) == 0;
+        freecon(tctx);
+    }
+    env->ReleaseStringUTFChars(name, n);
+    env->ReleaseStringUTFChars(context, c);
+    return allowed ? JNI_TRUE : JNI_FALSE;
 }
 
 jboolean rpcServe(JNIEnv* env, jclass, jstring path, jobject root, jint uid, jint sandbox) {
@@ -546,6 +579,8 @@ const JNINativeMethod gRpc[] = {
         {"serviceAdded", "(Ljava/lang/String;Landroid/os/IBinder;)V", (void*)rpcServiceAdded},
         {"innerPid", "(I)I", (void*)rpcInnerPid},
         {"raise", "(III)Ljava/lang/String;", (void*)rpcRaise},
+        {"callingSid", "()Ljava/lang/String;", (void*)rpcCallingSid},
+        {"mayFind", "(Ljava/lang/String;Ljava/lang/String;)Z", (void*)rpcMayFind},
 };
 const JNINativeMethod gServiceManager[] = {
         {"waitForServiceNative", "(Ljava/lang/String;)Landroid/os/IBinder;", (void*)serviceManagerWaitForService},
