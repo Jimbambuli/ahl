@@ -153,12 +153,14 @@ for l in sys.stdin:
       -o $OUT/system/lib64/libahl_d_${n%%:*}.so $(printf "$R/broker/jni/%s " $(echo ${n#*:} | tr , ' ')) $(ls $S/usr/lib/x86_64-linux-android/35/crtbegin_so.o $X/out/soong/.intermediates/bionic/libc/crtbegin_so/android_x86_64/crtbegin_so.o 2>/dev/null | head -1) \
       -L$S/usr/lib/x86_64-linux-android/35 -lc -ldl $(ls $S/usr/lib/x86_64-linux-android/35/crtend_so.o $X/out/soong/.intermediates/bionic/libc/crtend_so/android_x86_64/crtend_so.o 2>/dev/null | head -1) || return 1
   done
-  # ahl_resolv: the host of the DnsResolver module (netd's part of it), a native service with its init service in the system's
-  # rc files, where the broker reads them (ahl.Hals.startNative)
-  $CL --target=x86_64-linux-android35 --sysroot=$S -O2 -Wall -fPIE -pie -nostdlib -fuse-ld=lld -Wl,--no-undefined -o $OUT/system/bin/ahl_resolv \
+  # ahl_resolv: the host of the DnsResolver module (netd's part of it), a native service of the product's system_ext partition
+  # with its init service there (/system_ext/etc/init, where the broker reads it: ahl.Hals.startNative) and its label
+  # netd_exec there (aosp/vendor/ahl/sepolicy/system_ext): init starts it in netd's domain, as netd on a device
+  mkdir -p $OUT/system/system_ext/bin $OUT/system/system_ext/etc/init
+  $CL --target=x86_64-linux-android35 --sysroot=$S -O2 -Wall -fPIE -pie -nostdlib -fuse-ld=lld -Wl,--no-undefined -o $OUT/system/system_ext/bin/ahl_resolv \
     $R/broker/jni/resolv_device.c $X/out/soong/.intermediates/bionic/libc/crtbegin_dynamic/android_x86_64/crtbegin_dynamic.o -L$S/usr/lib/x86_64-linux-android/35 \
     -lc -ldl -llog -lbinder_ndk $X/out/soong/.intermediates/bionic/libc/crtend_android/android_x86_64/crtend_android.o || return 1
-  cp $R/data/ahl_resolv.rc $OUT/system/etc/init/
+  cp $R/data/ahl_resolv.rc $OUT/system/system_ext/etc/init/
   # the system's public libraries (data/device-modules.txt; the module has no install rule, no_full_install), then AHL's
   cp $I/system/core/rootdir/public.libraries.android.txt/android_x86_64/public.libraries.txt $OUT/system/etc/public.libraries.txt || return 1
   printf '%s\n' libahl_d_rt.so libahl_d_lock.so libahl_d_seal.so libandroid_servers.so libalarm_jni.so >> $OUT/system/etc/public.libraries.txt

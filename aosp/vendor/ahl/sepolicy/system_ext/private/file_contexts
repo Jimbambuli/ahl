@@ -1,0 +1,4 @@
+# The product's own system programs (system_ext_file_contexts), labeled with the type of the AOSP program whose role they
+# have: init starts each in the domain of its label (ahl.Hals, Rpc.execDomain)
+# ahl_resolv, the host of the DnsResolver module (APEX com.android.resolv), which netd hosts on a device (netd.rc): netd's
+/(system_ext|system/system_ext)/bin/ahl_resolv   u:object_r:netd_exec:s0
