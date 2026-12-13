@@ -29,11 +29,10 @@
     <string name="architecture">アーキテクチャ</string>
     <string name="installed">インストール日時</string>
     <string name="last_started">最終起動</string>
-    <string name="data_size">データサイズ</string>
     <string name="status">状態</string>
     <string name="never">なし</string>
     <string name="unknown">不明</string>
-    <string name="usage_access">データサイズと最終起動を表示するために使用状況へのアクセスを許可する</string>
+    <string name="usage_access">ストレージと最終起動を表示するために使用状況へのアクセスを許可する</string>
     <string name="permissions">権限</string>
     <string name="no_permissions">このアプリは権限を要求しません。</string>
     <string name="change_permissions">システムで変更…</string>
@@ -42,15 +41,12 @@
     <string name="bar_back">戻るボタン付き</string>
     <string name="bar_system">システム</string>
     <string name="bar_nav">システム + ナビゲーションバー</string>
-    <string name="bar_next_start">次回 APK Starter を起動したときに適用されます。</string>
     <string name="android_version">Android バージョン</string>
     <string name="sdk_standard">標準</string>
     <string name="input">入力</string>
     <string name="mouse_as_touch">マウスをタッチとして使う</string>
     <string name="debug">デバッグ</string>
-    <string name="debug_full">Debug（完全）</string>
-    <string name="debug_hint">Debug が有効な間は、アプリの動作が遅くなります。</string>
-    <string name="data">データ</string>
+    <string name="debug_hint">Android の開発者向けオプションの「デバッグアプリを選択」と同じく、一度に 1 つのアプリだけです。Android はアプリを停止し、次回の起動からデバッグアプリとして実行します。</string>
     <string name="installing">インストール中…</string>
     <string name="installed_app">%1$sをインストールしました</string>
     <string name="cannot_install">%1$sをインストールできません: %2$s</string>
@@ -129,4 +125,24 @@
     <string name="credman_credentials" msgid="2620352336624160642">"その他のサービス"</string>
     <string name="credman_enable_confirmation_message_title" msgid="1037501792652277829">"%1$s を使用しますか？"</string>
     <string name="credman_enable_confirmation_message" msgid="8407841892310870169">"%1$s は自動入力できる情報を判断するために画面上に表示される情報を使用します。"</string>
+    <string name="storage_used">使用中のストレージ</string>
+    <string name="storage_app">アプリ</string>
+    <string name="storage_data">データ</string>
+    <string name="storage_cache">キャッシュ</string>
+    <string name="storage_total">合計</string>
+    <string name="clear_cache">キャッシュを削除</string>
+    <string name="clear_cache_failed">%1$s のキャッシュを削除できません</string>
+    <string name="sort_size">サイズ</string>
+    <string name="bar_aosp">AOSP のタイトルバー</string>
+    <string name="bar_default">すべてのアプリと同じ</string>
+    <string name="bar_all">すべてのアプリに適用されます。アプリの詳細で選んだ設定が優先されます。</string>
+    <string name="back_swipe">マウスのスワイプで戻る</string>
+    <string name="back_key">キーボードショートカットまたはマウスのサイドボタン: %1$s</string>
+    <string name="back_key_none">なし</string>
+    <string name="back_key_press">キー、キーの組み合わせ、またはマウスのサイドボタンを押してください。</string>
+    <string name="back_key_remove">削除</string>
+    <string name="mouse_back">マウスのサイドボタン（戻る）</string>
+    <string name="mouse_forward">マウスのサイドボタン（進む）</string>
+    <string name="debug_app">デバッグアプリ</string>
+    <string name="debug_app_failed">デバッグアプリを変更できません（%1$s）</string>
 </resources>

@@ -29,11 +29,10 @@
     <string name="architecture">Arquitectura</string>
     <string name="installed">Instalada</string>
     <string name="last_started">Último inicio</string>
-    <string name="data_size">Tamaño de datos</string>
     <string name="status">Estado</string>
     <string name="never">nunca</string>
     <string name="unknown">desconocido</string>
-    <string name="usage_access">Permitir el acceso al uso para mostrar el tamaño de los datos y el último inicio</string>
+    <string name="usage_access">Permitir el acceso al uso para mostrar el almacenamiento y el último inicio</string>
     <string name="permissions">Permisos</string>
     <string name="no_permissions">Esta aplicación no solicita permisos.</string>
     <string name="change_permissions">Cambiar en el sistema…</string>
@@ -42,15 +41,12 @@
     <string name="bar_back">Con botón Atrás</string>
     <string name="bar_system">Del sistema</string>
     <string name="bar_nav">Del sistema + barra de navegación</string>
-    <string name="bar_next_start">Se aplica la próxima vez que se inicie APK Starter.</string>
     <string name="android_version">Versión de Android</string>
     <string name="sdk_standard">Predeterminado</string>
     <string name="input">Entrada</string>
     <string name="mouse_as_touch">Ratón como toque</string>
     <string name="debug">Depuración</string>
-    <string name="debug_full">Debug completo</string>
-    <string name="debug_hint">Mientras Debug esté activado, la aplicación va más lenta.</string>
-    <string name="data">Datos</string>
+    <string name="debug_hint">Una aplicación a la vez, como «Seleccionar aplicación de depuración» en las opciones para desarrolladores de Android. Android detiene la aplicación; desde su próximo inicio se ejecuta como aplicación de depuración.</string>
     <string name="installing">Instalando…</string>
     <string name="installed_app">%1$s instalada</string>
     <string name="cannot_install">No se puede instalar %1$s: %2$s</string>
@@ -129,4 +125,24 @@
     <string name="credman_credentials" msgid="2620352336624160642">"Servicios adicionales"</string>
     <string name="credman_enable_confirmation_message_title" msgid="1037501792652277829">"¿Usar %1$s?"</string>
     <string name="credman_enable_confirmation_message" msgid="8407841892310870169">"%1$s usa los elementos en pantalla para determinar lo que se puede autocompletar."</string>
+    <string name="storage_used">Almacenamiento usado</string>
+    <string name="storage_app">Aplicación</string>
+    <string name="storage_data">Datos</string>
+    <string name="storage_cache">Caché</string>
+    <string name="storage_total">Total</string>
+    <string name="clear_cache">Borrar caché</string>
+    <string name="clear_cache_failed">No se puede borrar la caché de %1$s</string>
+    <string name="sort_size">Tamaño</string>
+    <string name="bar_aosp">Barra de título de AOSP</string>
+    <string name="bar_default">Como para todas las aplicaciones</string>
+    <string name="bar_all">Para todas las aplicaciones. Lo elegido en los detalles de una aplicación tiene prioridad.</string>
+    <string name="back_swipe">Atrás con un gesto del ratón</string>
+    <string name="back_key">Atajo de teclado o botón lateral del ratón: %1$s</string>
+    <string name="back_key_none">ninguno</string>
+    <string name="back_key_press">Pulsa una tecla, una combinación de teclas o un botón lateral del ratón.</string>
+    <string name="back_key_remove">Quitar</string>
+    <string name="mouse_back">Botón lateral del ratón (atrás)</string>
+    <string name="mouse_forward">Botón lateral del ratón (adelante)</string>
+    <string name="debug_app">Aplicación de depuración</string>
+    <string name="debug_app_failed">No se puede cambiar la aplicación de depuración (%1$s)</string>
 </resources>

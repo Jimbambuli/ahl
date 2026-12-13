@@ -29,11 +29,10 @@
     <string name="architecture">架构</string>
     <string name="installed">安装时间</string>
     <string name="last_started">最近启动</string>
-    <string name="data_size">数据大小</string>
     <string name="status">状态</string>
     <string name="never">从未</string>
     <string name="unknown">未知</string>
-    <string name="usage_access">允许使用情况访问权限，以显示数据大小和上次启动时间</string>
+    <string name="usage_access">允许使用情况访问权限，以显示存储空间和上次启动时间</string>
     <string name="permissions">权限</string>
     <string name="no_permissions">此应用不请求任何权限。</string>
     <string name="change_permissions">在系统中更改…</string>
@@ -42,15 +41,12 @@
     <string name="bar_back">带返回按钮</string>
     <string name="bar_system">系统提供</string>
     <string name="bar_nav">系统提供 + 导航栏</string>
-    <string name="bar_next_start">下次启动 APK Starter 时生效。</string>
     <string name="android_version">Android 版本</string>
     <string name="sdk_standard">默认</string>
     <string name="input">输入</string>
     <string name="mouse_as_touch">鼠标作为触摸</string>
     <string name="debug">调试</string>
-    <string name="debug_full">Debug 完整</string>
-    <string name="debug_hint">启用 Debug 时，应用运行会更慢。</string>
-    <string name="data">数据</string>
+    <string name="debug_hint">一次只能一个应用，与 Android 开发者选项中的“选择调试应用”相同。Android 会停止该应用；从下次启动起，它将作为调试应用运行。</string>
     <string name="installing">正在安装…</string>
     <string name="installed_app">已安装 %1$s</string>
     <string name="cannot_install">无法安装 %1$s：%2$s</string>
@@ -129,4 +125,24 @@
     <string name="credman_credentials" msgid="2620352336624160642">"其他服务"</string>
     <string name="credman_enable_confirmation_message_title" msgid="1037501792652277829">"使用%1$s？"</string>
     <string name="credman_enable_confirmation_message" msgid="8407841892310870169">"%1$s会根据屏幕上的内容判断可以自动填充的内容。"</string>
+    <string name="storage_used">已用存储空间</string>
+    <string name="storage_app">应用</string>
+    <string name="storage_data">数据</string>
+    <string name="storage_cache">缓存</string>
+    <string name="storage_total">总计</string>
+    <string name="clear_cache">清除缓存</string>
+    <string name="clear_cache_failed">无法清除 %1$s 的缓存</string>
+    <string name="sort_size">大小</string>
+    <string name="bar_aosp">AOSP 标题栏</string>
+    <string name="bar_default">与所有应用相同</string>
+    <string name="bar_all">适用于所有应用。在应用详情中的选择优先。</string>
+    <string name="back_swipe">用鼠标滑动手势返回</string>
+    <string name="back_key">键盘快捷键或鼠标侧键：%1$s</string>
+    <string name="back_key_none">无</string>
+    <string name="back_key_press">请按一个键、组合键或鼠标侧键。</string>
+    <string name="back_key_remove">移除</string>
+    <string name="mouse_back">鼠标侧键（后退）</string>
+    <string name="mouse_forward">鼠标侧键（前进）</string>
+    <string name="debug_app">调试应用</string>
+    <string name="debug_app_failed">无法更改调试应用（%1$s）</string>
 </resources>
