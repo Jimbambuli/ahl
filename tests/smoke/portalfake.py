@@ -3,7 +3,8 @@
 (OpenFile: the Uri of env AHL_FAKE_CHOOSE, cancelled without it) for files.sh; for
 flatpak/life.sh Background (refused while the file given as argument exists); for flatpak/menu.sh DynamicLauncher (kept in
 memory, each call's line with its sender; PrepareInstall cancelled while ARG.menu-no exists, ended with response 2 while ARG.menu-fail exists, and while ARG.menu-hang
-exists it hangs as a deadlocked xdg-desktop-portal does: nothing is answered for 15 s, then it goes on); with env AHL_FAKE_LOOK (a file of
+exists it hangs as a deadlocked xdg-desktop-portal does: nothing is answered for 15 s, then it goes on; while ARG.menu-gone exists
+it has no DynamicLauncher, as an older portal); with env AHL_FAKE_LOOK (a file of
 "NAMESPACE KEY TYPE VALUE" lines) Settings (ReadAll, ReadOne) for win.sh, a change of the file emitted as SettingChanged.
 Calls go to stdout (a file by its path as the
 portal would find it, and its bytes); every other request answers 0 (done)."""
@@ -36,6 +37,8 @@ def call(c, sender, path, itf, m, p, inv):
     def f(h):
         fd = fds.get(h); t = os.readlink('/proc/self/fd/%d' % fd)
         return '%s same=%s bytes=%s' % (t, os.path.exists(t) and os.path.samestat(os.fstat(fd), os.stat(t)), os.pread(fd, 16, 0))
+    if itf.endswith('DynamicLauncher') and os.path.exists(sys.argv[1] + '.menu-gone'):
+        print('gone', m, 'from', sender, flush=True); inv.return_dbus_error('org.freedesktop.DBus.Error.UnknownInterface', itf); return
     if itf.endswith('DynamicLauncher') and m != 'PrepareInstall':   # kept here, nothing is written
         print(m, *[repr(x) for x in a[:3] if isinstance(x, str)], 'from', sender, flush=True)
         if m == 'Install': entries[a[1]] = a[2]

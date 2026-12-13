@@ -40,7 +40,8 @@
 #   entries desktop entries through the session's DynamicLauncher portal (a fake one, tests/smoke/portalfake.py): an installation
 #          offers its entry (PrepareInstall, Install), an app without a launcher activity costs the portal no call, a portal that
 #          hangs on PrepareInstall (as xdg-desktop-portal 1.22.1, pendency 3aa) is not called again until it answers; at the
-#          next start (a second run of the Flatpak) only the offer that did not reach the portal is made (once per installation)
+#          next start (a second run of the Flatpak) only the offer that did not reach the portal (one without DynamicLauncher)
+#          is made (once per installation)
 #   session the session ends as KDE ends it (its services stop, flatpak-portal.service among them) while hello runs: the
 #          broker ends at once (ahl.SessionEnd: its sandboxes are gone) and starts no sandbox after it (AHL draft 7.3 §4)
 #   Results OUTDIR/summary.txt; exit 0 if all checks hold. Every process of the Flatpak must have ended afterwards.
@@ -118,8 +119,8 @@ case $C in
     PI() { grep -c "^PrepareInstall $1" $O/launcher.log; }
     chk "an installation offers its entry through the session's portal (PrepareInstall, Install of $ID.PACKAGE)" "[ \$(PI Hello) = 1 ] && grep '^Install ' $O/launcher.log | grep -qF \"'$ID.io.github.jimbambuli.ahl.hello.desktop'\""
     chk "an app without a launcher activity: no call of the portal for it" "! grep -q 'ahl.prov' $O/launcher.log"
-    chk "the portal hangs on Gamepad's PrepareInstall: not called again until it answers, systest's offer not made" "grep -q '^PrepareInstall Gamepad' $O/prepare1.txt && ! grep -q '^PrepareInstall Systest' $O/prepare1.txt && grep -q 'desktop portal does not answer (PrepareInstall' $O/broker.log && grep -q 'desktop portal answers again' $O/broker.log"
-    chk "the next start offers systest's entry (it did not reach the portal), nothing else again" "[ \$(PI Systest) = 1 ] && [ \$(PI Hello) = 1 ] && [ \$(PI Gamepad) = 1 ] && grep -q 'io.github.jimbambuli.ahl.systest has no desktop entry: offered' $O/broker2.log"
+    chk "the portal hangs on Gamepad's PrepareInstall: not called again until it answers, then systest's waiting offer" "grep -q '^PrepareInstall Gamepad' $O/prepare1.txt && [ \$(sed -n '/^PrepareInstall Gamepad/,\$p' $O/prepare1.txt | grep -c '^PrepareInstall Systest') = 1 ] && grep -q 'desktop portal does not answer (PrepareInstall' $O/broker.log && grep -q 'desktop portal answers again' $O/broker.log"
+    chk "the next start offers web's entry (it did not reach the portal), nothing else again" "! grep -q '^PrepareInstall Web' $O/prepare1.txt && [ \$(PI Web) = 1 ] && [ \$(PI Systest) = 1 ] && [ \$(PI Hello) = 1 ] && [ \$(PI Gamepad) = 1 ] && grep -q 'io.github.jimbambuli.ahl.web has no desktop entry: offered' $O/broker2.log"
     chk "the portal's calls come over one connection per start (xdg-desktop-portal 1.22.1 deadlocks on a peer's disconnect during PrepareInstall)" "[ \$(grep -o 'from :[0-9.]*' $O/launcher.log | sort -u | wc -l) -le 2 ]";;
   zyg)
     chk "the shell installs hello through PackageManagerService" "grep -q '^Success' $O/install.txt"

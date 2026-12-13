@@ -105,13 +105,17 @@ case $C in
     [ $C = update ] && echo kept > $AHL_APPS/$P/ce/update-marker   # a file of the app's own data
     cat $AHL_APPS/$P/ce/update-marker > $O/marker$WS.txt 2>&1;;
   entries)   # desktop entries through the session's DynamicLauncher portal (devcase.sh: tests/smoke/portalfake.py): hello and prov
-    # (no launcher activity) installed; then the portal hangs on Gamepad's PrepareInstall (15 s) while systest is installed
+    # (no launcher activity) installed; the portal hangs on Gamepad's PrepareInstall (15 s) while systest is installed; then it
+    # has no DynamicLauncher while web is installed
     for a in hello prov; do sh package install -S $(stat -c %s $A/$a.apk) < $A/$a.apk >> $O/install.txt 2>&1; done
     for i in $(seq 100); do grep -qs '^Install ' $O/launcher.log && break; sleep 0.1; done; sleep 1
     touch $O/pf.menu-hang
     for a in gamepad systest; do sh package install -S $(stat -c %s $A/$a.apk) < $A/$a.apk >> $O/install.txt 2>&1; done
     for i in $(seq 300); do grep -qs 'desktop portal answers again' $O/broker.log && break; sleep 0.1; done; rm -f $O/pf.menu-hang
-    grep '^PrepareInstall' $O/launcher.log > $O/prepare1.txt;;
+    for i in $(seq 200); do grep -qs 'desktop entry of io.github.jimbambuli.ahl.systest' $O/broker.log && break; sleep 0.1; done
+    touch $O/pf.menu-gone; sh package install -S $(stat -c %s $A/web.apk) < $A/web.apk >> $O/install.txt 2>&1
+    for i in $(seq 200); do grep -qs 'desktop entry of io.github.jimbambuli.ahl.web not written' $O/broker.log && break; sleep 0.1; done; rm -f $O/pf.menu-gone
+    grep '^PrepareInstall [^ ]' $O/launcher.log > $O/prepare1.txt;;
   entries2) sleep 8;;   # the next start (devcase.sh): what is offered then
   dex)
     for a in hello; do p=io.github.jimbambuli.ahl.$a

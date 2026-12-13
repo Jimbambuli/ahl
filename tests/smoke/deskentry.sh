@@ -6,7 +6,7 @@
 # its window's app id is that entry's id; the starter app's window has the Flatpak's own id; the user's no (dialog cancelled)
 # is kept as the switch "menu" off and that app's window keeps its own id (no entry: no icon of its own, named limit); a portal
 # that hangs on PrepareInstall (as xdg-desktop-portal 1.22.1 did, pendency 3aa) is not called again until it answers, the next
-# app's offer is not made then; an app without a launcher activity costs the portal nothing. At the next starts the entry is
+# app's offer waits until it answers; an app without a launcher activity costs the portal nothing. At the next starts the entry is
 # offered once per installation: not again when the desktop lost it, nor after the dialog ended another way (response 2) or
 # hung on it; an offer that did not reach the portal is made then, once.
 # usage: deskentry.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
@@ -38,16 +38,20 @@ rm $O/pf.menu-no
 # the portal hangs on Gamepad's PrepareInstall (15 s, the broker's call ends after 10 s); Systest's installation comes meanwhile
 touch $O/pf.menu-hang; install_apks $B/gamepad.apk $B/systest.apk $B/prov.apk
 for i in $(seq 300); do grep -q 'desktop portal answers again' $O/broker.log && break; sleep 0.1; done; rm $O/pf.menu-hang
-chk "a portal that hangs on PrepareInstall is not called again until it answers: the next offer is not made" "[ \$(n 'PrepareInstall Gamepad') = 1 ] && [ \$(n 'PrepareInstall Systest') = 0 ] && grep -q 'desktop portal does not answer (PrepareInstall' $O/broker.log && grep -q 'desktop entry of io.github.jimbambuli.ahl.systest not written: .*not called' $O/broker.log && grep -q 'desktop portal answers again' $O/broker.log"
+for i in $(seq 200); do grep -q 'desktop entry of io.github.jimbambuli.ahl.systest' $O/broker.log && break; sleep 0.1; done
+chk "a portal that hangs on PrepareInstall is not called again until it answers, then the waiting offer is made" "[ \$(n 'PrepareInstall Gamepad') = 1 ] && grep -q 'desktop portal does not answer (PrepareInstall' $O/broker.log && grep -q 'desktop portal answers again' $O/broker.log && [ \$(sed -n '/^PrepareInstall Gamepad/,\$p' $O/portal.log | grep -c '^PrepareInstall Systest') = 1 ] && grep -q 'desktop entry of io.github.jimbambuli.ahl.systest: portal response 0' $O/broker.log"
+# a portal without DynamicLauncher: Web's offer does not reach it
+touch $O/pf.menu-gone; install_apks $B/web.apk
+for i in $(seq 200); do grep -q 'desktop entry of io.github.jimbambuli.ahl.web not written' $O/broker.log && break; sleep 0.1; done; rm $O/pf.menu-gone
 # the portal forgets its entries (a new one); the next start offers only what did not reach it, its dialog ends another way (2)
 touch $O/pf.menu-fail; kill $PF; wait $PF 2>/dev/null; fake
 cp $O/broker.log $O/broker-1.log; WKEEP=1 world_stop; WH=$H world_start --setenv AHL_DESKTOP_DATA portal
-for i in $(seq 100); do [ $(n 'PrepareInstall Systest') = 1 ] && break; sleep 0.1; done; sleep 3
-chk "the next start offers the entry that did not reach the portal, once" "[ \$(n 'PrepareInstall Systest') = 1 ] && grep -q 'io.github.jimbambuli.ahl.systest has no desktop entry: offered' $O/broker.log"
-chk "... not the one the desktop lost, the user's no, nor the one the portal hung on (once per installation)" "[ \$(n 'PrepareInstall Start test') = 1 ] && [ \$(n 'PrepareInstall Hello') = 1 ] && [ \$(n 'PrepareInstall Gamepad') = 1 ]"
+for i in $(seq 100); do [ $(n 'PrepareInstall Web') = 1 ] && break; sleep 0.1; done; sleep 3
+chk "the next start offers the entry that did not reach the portal, once" "[ \$(n 'PrepareInstall Web') = 1 ] && grep -q 'io.github.jimbambuli.ahl.web has no desktop entry: offered' $O/broker.log"
+chk "... not the ones the desktop lost, the user's no, nor the one the portal hung on (once per installation)" "[ \$(n 'PrepareInstall Start test') = 1 ] && [ \$(n 'PrepareInstall Hello') = 1 ] && [ \$(n 'PrepareInstall Gamepad') = 1 ] && [ \$(n 'PrepareInstall Systest') = 1 ]"
 chk "an app without a launcher activity: no entry, no call of the portal for it" "! grep -q 'ahl.prov' $O/portal.log && ! grep -q 'prov.*not removed' $O/broker-1.log $O/broker.log"
 rm $O/pf.menu-fail; cp $O/broker.log $O/broker-2.log; WKEEP=1 world_stop; WH=$H world_start --setenv AHL_DESKTOP_DATA portal; sleep 5
-chk "the dialog ended another way: not offered again at the next start" "[ \$(n PrepareInstall) = 4 ] && ! grep -q 'has no desktop entry: offered' $O/broker.log"
+chk "the dialog ended another way: not offered again at the next start" "[ \$(n 'PrepareInstall [^ ]') = 5 ] && ! grep -q 'has no desktop entry: offered' $O/broker.log"
 chk "the portal's calls come over one connection per world (xdg-desktop-portal 1.22.1 deadlocks on a peer's disconnect during PrepareInstall)" "[ \$(grep -o 'from :[0-9.]*' $O/portal.log | sort -u | wc -l) -le 3 ]"
 world_stop
 kill $PF $BD 2>/dev/null; wait $PF $BD 2>/dev/null
