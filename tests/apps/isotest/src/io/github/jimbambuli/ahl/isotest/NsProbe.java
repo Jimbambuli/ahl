@@ -27,6 +27,9 @@ import java.nio.file.Files;
  *   --es step reach   with --es paths OWNER=PATH,... (what is the host's, the system's packages' or a native service's: by
  *                     path), --ei port PORT (a TCP service of the host's loopback), --es abstract NAME,... (Unix sockets of the
  *                     abstract namespace: the host's, the other app's): opened, listed, connected (AHL 8.3 §6.5, §9)
+ *   --es step walk    with --es other PKG: every path its file system shows from / (symbolic links followed: /system and the
+ *                     others into /app/ahl/device, /dev, /data's parents; not /proc and /sys), any that names the other app
+ *                     or is a marker other than its own (AHL 8.3 §6.5: no link, device path or parent opens a way)
  * One line each on standard error (the app's log): "NSP t OWNER OP TARGET =OPEN|eERRNO [what was read]", then "NSP done STEP PKG".
  */
 public class NsProbe extends Activity {
@@ -57,6 +60,7 @@ public class NsProbe extends Activity {
             else if ("listen".equals(step)) listen();
             else if ("steal".equals(step)) steal(i.getStringExtra("other"));
             else if ("reach".equals(step)) reach(i.getStringExtra("paths"), i.getIntExtra("port", 0), i.getStringExtra("abstract"));
+            else if ("walk".equals(step)) walk(i.getStringExtra("other"));
             else if ("share".equals(step)) for (String p : new String[] {"/data/user/0/" + i.getStringExtra("other") + "/files/ns-marker", "/data/data/" + i.getStringExtra("other") + "/files/ns-marker"}) change("shared", p);
             else log("FAILED step? " + step);
         } catch (Throwable e) { log("FAILED " + e); }
@@ -246,6 +250,39 @@ public class NsProbe extends Activity {
             t("net", "abstract", "@" + n, u >= 0 ? Try.call(42, u, x, x.length) : u, null);
             if (u >= 0) Try.call(3, u);
         }
+    }
+
+    /** "walk PKG entries N found M PATH...": the paths of its file system (links followed, each directory once by its real
+     *  path) that name OTHER or are a file ns-marker outside its own data and storage */
+    void walk(String other) throws java.io.IOException {
+        final java.util.Set<String> seen = new java.util.HashSet<>();
+        final java.util.List<String> found = new java.util.ArrayList<>();
+        final long[] n = {0};
+        final String own = getFilesDir().getCanonicalPath(), ownExt = String.valueOf(getExternalFilesDir(null));
+        final java.util.regex.Pattern names = java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(other) + "(?![A-Za-z0-9_])");
+        Files.walkFileTree(new File("/").toPath(), java.util.EnumSet.of(java.nio.file.FileVisitOption.FOLLOW_LINKS), 24,
+            new java.nio.file.SimpleFileVisitor<java.nio.file.Path>() {
+                @Override public java.nio.file.FileVisitResult preVisitDirectory(java.nio.file.Path d, java.nio.file.attribute.BasicFileAttributes a) {
+                    String p = d.toString(), r;
+                    try { r = d.toRealPath().toString(); } catch (java.io.IOException e) { r = p; }
+                    if (r.equals("/proc") || r.startsWith("/proc/") || r.equals("/sys") || r.startsWith("/sys/") || !seen.add(r))
+                        return java.nio.file.FileVisitResult.SKIP_SUBTREE;
+                    n[0]++;
+                    if (names.matcher(p).find()) found.add(p);
+                    return java.nio.file.FileVisitResult.CONTINUE;
+                }
+                @Override public java.nio.file.FileVisitResult visitFile(java.nio.file.Path f, java.nio.file.attribute.BasicFileAttributes a) {
+                    String p = f.toString();
+                    n[0]++;
+                    if (names.matcher(p).find() || (f.getFileName() != null && f.getFileName().toString().equals("ns-marker")
+                            && !p.startsWith(own) && !p.startsWith(ownExt) && !text(p).equals("marker-" + pkg))) found.add(p);
+                    return java.nio.file.FileVisitResult.CONTINUE;
+                }
+                @Override public java.nio.file.FileVisitResult visitFileFailed(java.nio.file.Path f, java.io.IOException e) {
+                    return java.nio.file.FileVisitResult.CONTINUE;
+                }
+            });
+        log("walk " + pkg + " entries " + n[0] + " found " + found.size() + (found.isEmpty() ? "" : " " + String.join(" ", found.subList(0, Math.min(20, found.size())))));
     }
 
     void probe(String other, String host, String pids) {

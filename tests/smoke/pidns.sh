@@ -11,7 +11,8 @@
 # the app started again, an app stopped (force-stop) and started again. Beyond the other app (AHL 8.3 §6.5, §9): the pids of a
 # native service (keystore2), of the system's packages' sandbox and of the host as the other app's; the host's, the system's
 # packages' and the native service's files by their paths; the host's loopback and abstract namespace (with INTERNET: the named
-# deviation, without: nothing), the other app's abstract socket; the other way, the app's data in the roots of the system's
+# deviation, without: nothing), the other app's abstract socket; each app's whole file system walked (links followed) for a path
+# of the other app or a marker not its own; the other way, the app's data in the roots of the system's
 # packages' and the native service's sandboxes as the broker sees them.
 # usage: pidns.sh TREE OUTDIR      natively (the part): the world as apk-starter's sandbox (world.sh), the probe in it
 #        pidns.sh in OUTDIR        inside the world's sandbox, beside the broker (Flatpak: flatpak/devcase.sh, case pidns);
@@ -82,6 +83,9 @@ if [ "$mode" = in ]; then
   wait_done $A probe
   run $AB --es step probe --es other $A --es host $AHL_APPS/$A/ce/files/ns-marker --es pids "app=$PA,zygote=$ZA,broker=$BP,app-inner=$IA,init=1,$BEYOND"
   wait_done $AB probe
+  # AHL 8.3 §6.5: no symbolic link, device path or mounted parent opens a way: each app walks its whole file system
+  run $A --es step walk --es other $AB; wait_done $A walk
+  run $AB --es step walk --es other $A; wait_done $AB walk
   # the other way: the app's private data in the sandbox of the system's packages and in a native service's, their roots as
   # the broker sees them (natively its user namespace is their parent; in a Flatpak one namespace, the processes of the
   # system's packages not dumpable: not seen); the app's directory of the shared storage there recorded (the system's
@@ -194,6 +198,7 @@ if [ "$mode" = check ]; then
     # AHL 8.3 §6.5: the host's (home, runtime directory, a marker, the system bus), the system's packages' and a native
     # service's (keystore2) files by their paths, as the app's sandbox and as the broker's has them
     chk "$n: the host's, the system's packages' and a native service's files by their paths: ENOENT for every operation" "[ \$(grep -c '^NSP t reach:' $L) = 16 ] && ! grep '^NSP t reach:' $L | grep -qv '=e2\$'"
+    chk "$n: no path of its file system (symbolic links followed: the device world, /dev, /data's parents) names the other app or holds a marker not its own" "grep -qE '^NSP walk $me entries [0-9]{4,} found 0\$' $L"
     # the shared storage (the emulated volume): its own directory, the other's not (AHL 8.3 §6.5: ENOENT, not refused)
     chk "$n: the shared storage mounted at /storage/emulated/0, its own directory there (getExternalFilesDir)" "grep -q '^NSP storage $me mounted /storage/emulated/0 own /storage/emulated/0/Android/data/$me/files\$' $L"
     chk "$n: its marker there readable and changeable (read, append, chmod, setxattr)" "grep -q '^NSP t ownext read .* =OPEN read=marker-$me' $L && grep -q '^NSP t ownext append .* =OPEN' $L && grep -q '^NSP t ownext chmod .* =OPEN' $L && grep -q '^NSP t ownext setxattr .* =OPEN' $L"
