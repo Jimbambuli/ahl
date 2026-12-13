@@ -243,7 +243,10 @@ final class SystemServices {
             new NetworkAgents(ctx);
         });
         steps.put("notification", () -> ssm.startService(com.android.server.notification.NotificationManagerService.class));
+        steps.put("devicestorage", () -> ssm.startService("com.android.server.storage.DeviceStorageMonitorService"));
+        steps.put("timedetector", () -> ssm.startService("com.android.server.timedetector.TimeDetectorService$Lifecycle"));
         steps.put("location", () -> ssm.startService("com.android.server.location.LocationManagerService$Lifecycle"));
+        steps.put("timezonedetector", () -> ssm.startService("com.android.server.timezonedetector.TimeZoneDetectorService$Lifecycle"));
         steps.put("search", () -> {
             if (!ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_WATCH))
                 ssm.startService(com.android.server.search.SearchManagerService.Lifecycle.class);

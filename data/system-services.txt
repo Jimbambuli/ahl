@@ -119,10 +119,15 @@ step network            the network_stack counterpart (named exception, draft 7.
 #                       NetworkManager's result; SystemServer starts NetworkStackClient at :3483-3490) and NetworkManager's
 #                       networks as NetworkAgents (ahl.NetworkAgents, the desktop side over the desktop bridge)
 step notification       :2342 NotificationManagerService
+step devicestorage      :2349-2351 DeviceStorageMonitorService (DEVICE_STORAGE_LOW/OK, JobScheduler's storage-not-low constraint, the
+#                       shell's cmd devicestoragemonitor)
+step timedetector       :2353-2358 TimeDetectorService (TimeManager: the system clock's state; the world never sets the machine's clock)
 step location           :2361-2363 LocationManagerService (LocationManager: PermissionController asks it which packages are location
 #                       providers); AOSP's FusedLocation as its fused provider, no GNSS HAL and no network provider: no location, as a device
 #                       without them
 #                       (the desktop's location through the location portal (GeoClue) as a provider is a round of its own)
+step timezonedetector   :2374-2379 TimeZoneDetectorService (TimeManager's time zone: the desktop's, ahl.DesktopState, as the manual zone;
+#                       no automatic detection: no telephony, no geolocation provider)
 step search             :2408-2416 SearchManagerService (not on a watch; SearchManager: an app's getSystemService(SEARCH_SERVICE))
 step audio              :2440-2442 AudioService (the app buses of AHL's audio HAL with it: ahl.AppAudio)
 step jobscheduler       :2548 JobSchedulerService
