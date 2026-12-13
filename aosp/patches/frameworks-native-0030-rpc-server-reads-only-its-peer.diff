@@ -137,3 +137,18 @@ diff --git a/libs/binder/RpcTransportRaw.cpp b/libs/binder/RpcTransportRaw.cpp
  }
  
  const char *RpcTransportCtxFactoryRaw::toCString() const {
+diff --git a/libs/binder/RpcServer.cpp b/libs/binder/RpcServer.cpp
+--- a/libs/binder/RpcServer.cpp
++++ b/libs/binder/RpcServer.cpp
+@@ -672,6 +672,11 @@
+     // the backlog is increased to a large number.
+     // TODO(b/189955605): Once we create threads dynamically & lazily, the backlog can be reduced
+     //  to 1.
++    // AHL: the credentials of each writer on its connections (RpcTransportRaw reads only the peer's),
++    // also of what a client writes before its connection is accepted: a connection made to a
++    // listening socket with SO_PASSCRED has it from its start.
++    const int passCred = 1;
++    (void)setsockopt(socket_fd.get(), SOL_SOCKET, SO_PASSCRED, &passCred, sizeof(passCred));
+     if (0 != TEMP_FAILURE_RETRY(listen(socket_fd.get(), 50 /*backlog*/))) {
+         int savedErrno = errno;
+         ALOGE("Could not listen initialized Unix socket: %s", strerror(savedErrno));

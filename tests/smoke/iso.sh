@@ -25,9 +25,9 @@ run() {   # MODE ABI (empty: the kernel's)
   world_start "${x[@]}"
   install_apks $B/isotest.apk
   start $m $P/.Main
-  waitfor '^ISO done' 120 || echo "$m: no end in 120 s" >> $O/drive.txt
+  waitfor 'System.err: ISO done' 120 || echo "$m: no end in 120 s" >> $O/drive.txt
   world_stop
-  applog $P | grep -a '^ISO ' > $O/$m-iso.txt; cp $O/broker.log $O/$m-broker.log; cp $O/logcat.txt $O/$m-logcat.txt
+  applog $P | sed -n 's/.*System.err: \(ISO .*\)/\1/p' > $O/$m-iso.txt; cp $O/broker.log $O/$m-broker.log; cp $O/logcat.txt $O/$m-logcat.txt
   local f=$O/$m-iso.txt
   for l in $(sed -n 's/^ISO try \(.*\)=OPEN$/\1/p' $f); do n=; for e in $may; do [[ $l =~ ^$e$ ]] && n=1; done; [ -n "$n" ] || bad="$bad $l"; done
   chk "$m: isolated processes start, each with its own isolated uid (three: two instances, one of the app zygote)" "grep -q '^ISO done' $f && [ \$(grep -oE 'answered from uid 99[0-9]{3}' $f | sort -u | wc -l) = 3 ] && grep -q 'instances two processes' $f && grep -qE 'ISO .IsoZ answered .* preload io.github.jimbambuli.ahl.isotest' $f"
