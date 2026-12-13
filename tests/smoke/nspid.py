@@ -12,10 +12,9 @@ if c == 0:   # in that pid namespace: the next pid there is WANT
     try:
         with open("/proc/sys/kernel/ns_last_pid", "w") as f: f.write(str(want - 1))
     except OSError as e: print("failed", e, flush=True); os._exit(1)
-    h = os.fork()
-    if h == 0:
+    if os.fork() == 0:   # the holder: its pid as that namespace numbers it
+        p = os.getpid()
+        print("held " + str(p) if p == want else "taken (got " + str(p) + ")", flush=True)
         time.sleep(secs); os._exit(0)
-    with open(f"/proc/{h}/status") as f: ns = [l.split()[1:] for l in f if l.startswith("NSpid:")][0]
-    print("held " + ns[-1] if ns[-1] == str(want) else "taken (got " + ns[-1] + ")", "pid", h, flush=True)
     os._exit(0)
 os.waitpid(c, 0)

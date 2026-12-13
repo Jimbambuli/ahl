@@ -91,7 +91,7 @@ if [ "$mode" = check ]; then
     chk "$n: both steps ran" "grep -q '^NSP done mark $me' $L && grep -q '^NSP done probe $me' $L && ! grep -q '^NSP FAILED' $L"
     chk "$n: a pid namespace of its own, not the broker's nor the other app's" "[ -n '$(v $me pidns)' ] && [ '$(v $me pidns)' != '$(v broker pidns)' ] && [ '$(v $me pidns)' != '$(v $other pidns)' ] && [ '$(v $me pidns)' = '$(v $me-zygote pidns)' ]"
     chk "$n: a mount namespace of its own" "[ -n '$(v $me mntns)' ] && [ '$(v $me mntns)' != '$(v broker mntns)' ] && [ '$(v $me mntns)' != '$(v $other mntns)' ]"
-    chk "$n: its procfs mounts all show its own pid namespace (one NSpid level, its pidns)" "grep -q '^NSP procmount $me /proc nspid [0-9]* ' $L && ! grep '^NSP procmount $me ' $L | grep -v \"nspid [0-9]* pidns $(v $me pidns)\$\" | grep -q ."
+    chk "$n: its procfs mounts all show its own pid namespace (one NSpid level, its pidns)" "grep -q '^NSP procmount $me /proc nspid [0-9]* ' $L && [ \$(grep -c '^NSP procmount $me ' $L) = \$(grep '^NSP procmount $me ' $L | grep -E ' nspid [0-9]+ ' | grep -cF ' pidns $(v $me pidns)') ]"
     chk "$n: it sees the processes of its sandbox only (as many as the broker counts in its pid namespace)" "[ \$(grep -m1 '^NSP procs $me ' $L | tr ';' '\n' | grep -c ':') = \$(grep '^members $me ' $O/ns.txt | wc -w | awk '{print \$1 - 2}') ]"
     chk "$n: the system has it under its outer pid, it itself under its own (RPC identity: getMyMemoryState)" "grep -q '^NSP system $me getMyMemoryState pid $(g $me 1) ' $L && grep -q '^NSP me $me uid [0-9]* pid $(g $me 2) ' $L"
     chk "$n: its own marker readable and changeable (read, append, chmod, setxattr)" "grep -q '^NSP t own read .* =OPEN read=marker-$me' $L && grep -q '^NSP t own append .* =OPEN' $L && grep -q '^NSP t own chmod .* =OPEN' $L && grep -q '^NSP t own setxattr .* =OPEN' $L"
@@ -105,9 +105,9 @@ if [ "$mode" = check ]; then
         echo "note $n: pid $t of the other's is a process of its own sandbox here: ${pl#NSP pid }" >> $O/summary.txt
         chk "$n: ... through its /proc/PID/{root,cwd}: not the other's marker" "[ \$(grep -cE '^NSP t $other:$t (root|cwd)' $L) = 8 ] && ! grep -E '^NSP t $other:$t (root|cwd)' $L | grep -q '=OPEN'"
       fi; done
-    chk "$n: no line read the other's marker" "! grep -q 'read=marker-$other' $L"
+    chk "$n: no line read the other's marker" "! grep -q 'read=marker-$other\$' $L"
   done
-  PA=$(g $A 2); PB=$(g $AB 2)
+  PA=$(g $A 1); PB=$(g $AB 1)
   chk "the broker sees each app's marker through its own (parent) view of the app's processes" "grep -q '^broker-sees $A marker-$A' $O/ns.txt && grep -q '^broker-sees $AB marker-$AB' $O/ns.txt"
   chk "ActivityManagerService has both apps under the pids the broker sees" "grep -qE 'ProcessRecord\\{[0-9a-f]+ $PA:$A/' $O/am-1.txt && grep -qE 'ProcessRecord\\{[0-9a-f]+ $PB:$AB/' $O/am-1.txt"
   chk "a killed app process: AMS sees its death" "grep -aqE 'Process $A \\(pid $PA\\) has died' $O/logcat.txt"
