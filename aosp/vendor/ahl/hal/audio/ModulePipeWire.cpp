@@ -114,6 +114,17 @@ int32_t ModulePipeWire::getNominalLatencyMs(const AudioPortConfig& portConfig) {
     return frames > 0 ? (frames * 1000 + rate - 1) / rate : Module::getNominalLatencyMs(portConfig);
 }
 
+// A desktop's device that came (AudioDevices.h: a USB headset, an HDMI sink) plays and records through the primary mix
+// ports, whose profiles are fixed: its port keeps the configuration's dynamic profiles, as an analog wired headset's
+// (Module::connectExternalDevice, case 2). The sound server converts to the device's own format.
+ndk::ScopedAStatus ModulePipeWire::populateConnectedDevicePort(AudioPort* audioPort, int32_t) {
+    if (audioPort->ext.getTag() != AudioPortExt::device) {
+        return ndk::ScopedAStatus::fromExceptionCode(EX_ILLEGAL_ARGUMENT);
+    }
+    LOG(INFO) << __func__ << ": " << audioPort->ext.get<AudioPortExt::device>().device.toString();
+    return ndk::ScopedAStatus::ok();
+}
+
 // The app buses as Automotive's configurations declare theirs: per bus a mix port with the primary output's PCM
 // profiles, an attached OUT_BUS device (no connection: attached, AudioPolicyConfig::loadFromAidl) with the address
 // "bus<i>" and the same profiles, and the route between them. Audio policy opens one output per bus at its start.

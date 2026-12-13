@@ -8,6 +8,7 @@
 #include <pipewire/pipewire.h>
 #include <spa/param/audio/format-utils.h>
 #include <spa/utils/ringbuffer.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -101,6 +102,8 @@ static struct client {
     uint8_t synced;                // the first round trip of the connection is done: the settings are known
     uint8_t broken;                // the connection failed (the sound server ended): connected again when next needed
     uint32_t quantum, force_quantum, rate, force_rate;
+    void (*devices_changed)(void*);   // ahl_pw_watch_devices
+    void* devices_arg;
 } pw;
 
 static void client_create(void) {
@@ -134,8 +137,99 @@ static int on_setting(void* d, uint32_t subject, const char* key, const char* ty
 
 static const struct pw_metadata_events SETTINGS_EVENTS = { PW_VERSION_METADATA_EVENTS, .property = on_setting };
 
+// ---- the devices that come and go (ahl_pw_watch_devices): the sound server's sinks and sources (nodes Audio/Sink,
+// Audio/Source) and its audio devices (Audio/Device, whose properties a node of theirs may not repeat), bound for their
+// full properties. A node is a USB device's when it or its device (device.id) is on bus "usb" (device.bus), a headset's
+// when its form factor (device.form-factor, PulseAudio's device.form_factor) says headset or headphone; an HDMI (or
+// DisplayPort) sink when its ALSA profile or node name says hdmi. Others (the desktop's own card, Bluetooth, virtual
+// sinks) are not reported: the attached speaker and microphone are the desktop's default ones.
+#define AHL_PW_OBJECTS 64
+static struct object {
+    uint32_t id;          // the registry's, 0: a free entry
+    uint32_t device;      // a node's device.id
+    uint8_t is_node, is_input, usb, headset, hdmi;
+    int32_t card, pcm;    // its ALSA card and PCM device, -1: none
+    struct pw_proxy* proxy;
+    struct spa_hook listener;
+    char name[128], description[128];
+} objects[AHL_PW_OBJECTS];
+
+static void devices_changed(void) {
+    if (pw.devices_changed != NULL) pw.devices_changed(pw.devices_arg);
+}
+
+static uint8_t has(const char* v, const char* what) { return v != NULL && strstr(v, what) != NULL; }
+
+static void on_object_info(struct object* o, const struct spa_dict* props) {
+    if (props == NULL) return;
+    const char* v;
+    if ((v = spa_dict_lookup(props, PW_KEY_DEVICE_ID)) != NULL) o->device = (uint32_t)strtoul(v, NULL, 10);
+    v = spa_dict_lookup(props, PW_KEY_DEVICE_BUS);
+    o->usb = v != NULL && strcmp(v, "usb") == 0;
+    v = spa_dict_lookup(props, PW_KEY_DEVICE_FORM_FACTOR);
+    if (v == NULL) v = spa_dict_lookup(props, "device.form_factor");
+    o->headset = has(v, "headset") || has(v, "headphone");
+    o->hdmi = has(spa_dict_lookup(props, "device.profile.name"), "hdmi") || has(spa_dict_lookup(props, PW_KEY_NODE_NAME), "hdmi");
+    v = spa_dict_lookup(props, "alsa.card");
+    if (v == NULL) v = spa_dict_lookup(props, "api.alsa.card");
+    o->card = v != NULL ? (int32_t)strtol(v, NULL, 10) : -1;
+    v = spa_dict_lookup(props, "alsa.device");
+    if (v == NULL) v = spa_dict_lookup(props, "api.alsa.pcm.device");
+    o->pcm = v != NULL ? (int32_t)strtol(v, NULL, 10) : -1;
+    const char* name = spa_dict_lookup(props, PW_KEY_NODE_NAME);
+    const char* desc = spa_dict_lookup(props, PW_KEY_NODE_DESCRIPTION);
+    if (desc == NULL) desc = spa_dict_lookup(props, PW_KEY_DEVICE_DESCRIPTION);
+    if (desc == NULL) desc = spa_dict_lookup(props, PW_KEY_NODE_NICK);
+    snprintf(o->name, sizeof(o->name), "%s", name != NULL ? name : "");
+    snprintf(o->description, sizeof(o->description), "%s", desc != NULL ? desc : o->name);
+    devices_changed();
+}
+
+// an info without PROPS in its change mask carries no properties (a state change): those known stay
+static void on_node_info(void* d, const struct pw_node_info* info) {
+    if (info->change_mask & PW_NODE_CHANGE_MASK_PROPS) on_object_info(d, info->props);
+}
+static void on_device_info(void* d, const struct pw_device_info* info) {
+    if (info->change_mask & PW_DEVICE_CHANGE_MASK_PROPS) on_object_info(d, info->props);
+}
+static const struct pw_node_events NODE_EVENTS = { PW_VERSION_NODE_EVENTS, .info = on_node_info };
+static const struct pw_device_events DEVICE_EVENTS = { PW_VERSION_DEVICE_EVENTS, .info = on_device_info };
+
+static void object_drop(struct object* o) {
+    spa_hook_remove(&o->listener);
+    pw_proxy_destroy(o->proxy);
+    memset(o, 0, sizeof(*o));
+}
+
+// a sink, a source or an audio device: bound, its properties come with its info
+static void object_add(uint32_t id, const char* type, const struct spa_dict* props) {
+    if (pw.devices_changed == NULL || props == NULL) return;
+    const char* cls = spa_dict_lookup(props, PW_KEY_MEDIA_CLASS);
+    const uint8_t node = strcmp(type, PW_TYPE_INTERFACE_Node) == 0;
+    if (cls == NULL || (node ? strcmp(cls, "Audio/Sink") != 0 && strcmp(cls, "Audio/Source") != 0
+                             : strcmp(type, PW_TYPE_INTERFACE_Device) != 0 || strcmp(cls, "Audio/Device") != 0)) return;
+    struct object* o = NULL;
+    for (uint32_t i = 0; i < AHL_PW_OBJECTS && o == NULL; i++) if (objects[i].id == 0) o = &objects[i];
+    if (o == NULL) return;
+    o->proxy = pw_registry_bind(pw.registry, id, type, node ? PW_VERSION_NODE : PW_VERSION_DEVICE, 0);
+    if (o->proxy == NULL) return;
+    o->id = id;
+    o->is_node = node;
+    o->is_input = node && strcmp(cls, "Audio/Source") == 0;
+    if (node) pw_node_add_listener((struct pw_node*)o->proxy, &o->listener, &NODE_EVENTS, o);
+    else pw_device_add_listener((struct pw_device*)o->proxy, &o->listener, &DEVICE_EVENTS, o);
+}
+
+static void on_global_remove(void* d, uint32_t id) {
+    (void)d;
+    for (uint32_t i = 0; i < AHL_PW_OBJECTS; i++) {
+        if (objects[i].id == id) { object_drop(&objects[i]); devices_changed(); }
+    }
+}
+
 static void on_global(void* d, uint32_t id, uint32_t permissions, const char* type, uint32_t version, const struct spa_dict* props) {
     (void)d; (void)permissions; (void)version;
+    object_add(id, type, props);
     if (pw.metadata != NULL || strcmp(type, PW_TYPE_INTERFACE_Metadata) != 0) return;
     const char* name = props != NULL ? spa_dict_lookup(props, PW_KEY_METADATA_NAME) : NULL;
     if (name == NULL || strcmp(name, "settings") != 0) return;
@@ -145,11 +239,12 @@ static void on_global(void* d, uint32_t id, uint32_t permissions, const char* ty
     pw.seq = pw_core_sync(pw.core, PW_ID_CORE, pw.seq);   // its properties come before this round trip ends
 }
 
-static const struct pw_registry_events REGISTRY_EVENTS = { PW_VERSION_REGISTRY_EVENTS, .global = on_global };
+static const struct pw_registry_events REGISTRY_EVENTS = { PW_VERSION_REGISTRY_EVENTS, .global = on_global, .global_remove = on_global_remove };
 
 static void on_done(void* d, uint32_t id, int seq) {
     (void)d;
     if (id != PW_ID_CORE || seq != pw.seq) return;
+    if (!pw.synced) devices_changed();   // the registry's first listing is done
     pw.synced = 1;
     pw_thread_loop_signal(pw.loop, false);
 }
@@ -164,6 +259,9 @@ static void on_core_error(void* d, uint32_t id, int seq, int res, const char* me
 static const struct pw_core_events CORE_EVENTS = { PW_VERSION_CORE_EVENTS, .done = on_done, .error = on_core_error };
 
 static void client_disconnect(void) {
+    uint8_t had = 0;
+    for (uint32_t i = 0; i < AHL_PW_OBJECTS; i++) if (objects[i].id != 0) { object_drop(&objects[i]); had = 1; }
+    if (had) devices_changed();   // gone with the sound server
     if (pw.metadata != NULL) { spa_hook_remove(&pw.metadata_listener); pw_proxy_destroy((struct pw_proxy*)pw.metadata); }
     if (pw.registry != NULL) { spa_hook_remove(&pw.registry_listener); pw_proxy_destroy((struct pw_proxy*)pw.registry); }
     if (pw.core != NULL) { spa_hook_remove(&pw.core_listener); pw_core_disconnect(pw.core); }
@@ -350,4 +448,52 @@ EXPORT void ahl_pw_flush(ahl_pw_stream* s) {
     pw_stream_flush(s->stream, false);
     spa_ringbuffer_init(&s->ring);
     pw_thread_loop_unlock(s->loop);
+}
+
+EXPORT int32_t ahl_pw_watch_devices(void (*changed)(void*), void* arg) {
+    if (!client()) return -ECONNREFUSED;
+    pw_thread_loop_lock(pw.loop);
+    pw.devices_arg = arg;
+    pw.devices_changed = changed;
+    int32_t r = 0;
+    if (pw.registry != NULL && !pw.broken) {   // connected before: a new registry lists the objects again
+        spa_hook_remove(&pw.registry_listener);
+        pw_proxy_destroy((struct pw_proxy*)pw.registry);
+        pw.registry = pw_core_get_registry(pw.core, PW_VERSION_REGISTRY, 0);
+        pw_registry_add_listener(pw.registry, &pw.registry_listener, &REGISTRY_EVENTS, NULL);
+        pw.seq = pw_core_sync(pw.core, PW_ID_CORE, pw.seq);
+    } else {
+        r = client_connect();
+    }
+    pw_thread_loop_unlock(pw.loop);
+    return r;
+}
+
+EXPORT uint32_t ahl_pw_devices(ahl_pw_device* out, uint32_t max) {
+    uint32_t n = 0;
+    if (!client()) return 0;
+    pw_thread_loop_lock(pw.loop);
+    for (uint32_t i = 0; i < AHL_PW_OBJECTS && n < max; i++) {
+        const struct object* o = &objects[i];
+        if (o->id == 0 || !o->is_node || o->name[0] == '\0') continue;
+        const struct object* dev = NULL;
+        for (uint32_t j = 0; j < AHL_PW_OBJECTS && dev == NULL; j++) {
+            if (objects[j].id != 0 && !objects[j].is_node && objects[j].id == o->device) dev = &objects[j];
+        }
+        const uint8_t usb = o->usb || (dev != NULL && dev->usb);
+        const uint8_t headset = o->headset || (dev != NULL && dev->headset);
+        const uint8_t hdmi = !o->is_input && (o->hdmi || (dev != NULL && dev->hdmi));
+        const uint8_t kind = usb ? (headset ? AHL_PW_USB_HEADSET : AHL_PW_USB) : hdmi ? AHL_PW_HDMI : 0;
+        const int32_t card = o->card >= 0 ? o->card : dev != NULL ? dev->card : -1;
+        if (kind == 0 || (usb && card < 0)) continue;   // a USB device is known by its ALSA card
+        out[n].is_input = o->is_input;
+        out[n].kind = kind;
+        snprintf(out[n].name, sizeof(out[n].name), "%s", o->name);
+        if (usb) snprintf(out[n].address, sizeof(out[n].address), "card=%d;device=%d", card, o->pcm >= 0 ? o->pcm : 0);
+        else snprintf(out[n].address, sizeof(out[n].address), "%s", o->name);
+        snprintf(out[n].description, sizeof(out[n].description), "%s", o->description);
+        n++;
+    }
+    pw_thread_loop_unlock(pw.loop);
+    return n;
 }

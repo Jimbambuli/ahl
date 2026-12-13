@@ -23,6 +23,7 @@
 #include "core-impl/ChildInterface.h"
 #include "core-impl/Config.h"
 #include "core-impl/Module.h"
+#include "AudioDevices.h"
 #include "HalAdapterVendorExtension.h"
 #include "ModulePipeWire.h"
 
@@ -108,5 +109,6 @@ int main() {
             moduleInstances.push_back(std::move(instance));
         }
     }
+    aidl::android::hardware::audio::core::ahl::watchAudioDevices();
     for (;;) pause();   // the calls come in on the session's threads
 }

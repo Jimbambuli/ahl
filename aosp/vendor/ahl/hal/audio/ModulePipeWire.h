@@ -3,6 +3,7 @@
  * (default/ModulePrimary.cpp) with PipeWire streams where it has its primary (ALSA) streams. Its telephony, MMAP and
  * offload are the reference HAL's stubs, as on Cuttlefish.
  * On top of the primary configuration: the app buses (AppBuses.h), each an attached bus device with a mix port of its own.
+ * Its external devices (the configuration's USB and HDMI ports) are the desktop's that come and go (AudioDevices.h).
  */
 #pragma once
 
@@ -33,6 +34,8 @@ class ModulePipeWire final : public Module {
                                        int32_t bufferSizeFrames, int32_t frameSizeBytes,
                                        MmapBufferDescriptor* desc) override;
     int32_t getNominalLatencyMs(const ::aidl::android::media::audio::common::AudioPortConfig& portConfig) override;
+    ndk::ScopedAStatus populateConnectedDevicePort(::aidl::android::media::audio::common::AudioPort* audioPort,
+                                                   int32_t nextPortId) override;
     ndk::ScopedAStatus setVendorParameters(const std::vector<VendorParameter>& in_parameters, bool in_async) override;
 
   private:

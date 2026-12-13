@@ -36,6 +36,25 @@ typedef int32_t (*ahl_pw_set_active_fn)(ahl_pw_stream* s, uint8_t active);
 typedef void (*ahl_pw_flush_fn)(ahl_pw_stream* s);
 typedef void (*ahl_pw_close_fn)(ahl_pw_stream* s);
 
+/* The sound server's sinks and sources of a device that comes and goes, as a device's kernel reports a USB audio device or
+ * an HDMI sink to Android: kind AHL_PW_USB (a USB audio device), AHL_PW_USB_HEADSET (a USB headset or headphones),
+ * AHL_PW_HDMI (an HDMI or DisplayPort sink); name: its node's name, description: what the desktop shows; address: Android's
+ * address of the device: a USB device's ALSA card and PCM device ("card=C;device=D", as UsbAlsaManager names it; a USB node
+ * without its ALSA card is not reported), an HDMI sink's node name. */
+enum { AHL_PW_USB = 1, AHL_PW_USB_HEADSET = 2, AHL_PW_HDMI = 3 };
+typedef struct {
+    uint8_t is_input;
+    uint8_t kind;
+    char name[128];
+    char description[128];
+    char address[64];
+} ahl_pw_device;
+/* watches them: changed(arg) on the client's thread (keep it short) whenever the set may have changed, the first time once
+ * the sound server listed its objects; 0, or < 0 (-errno) if the sound server is not reached */
+typedef int32_t (*ahl_pw_watch_devices_fn)(void (*changed)(void* arg), void* arg);
+/* the devices there now, at most max of them into out: their number */
+typedef uint32_t (*ahl_pw_devices_fn)(ahl_pw_device* out, uint32_t max);
+
 #ifdef __cplusplus
 }
 #endif

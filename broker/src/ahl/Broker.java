@@ -198,6 +198,8 @@ final class Broker {
     static void run(String sockDir, long t0) throws Throwable {
         sm = new Sm(); Broker.sockDir = sockDir;
         SERVICES.put("apexservice", new ApexService("/apex/apex-info-list.xml"));
+        // the audio HAL's report of the desktop's audio devices that come and go (AudioDevices), before it starts
+        SERVICES.put("ahl.audio_devices", new AudioDevices());
         // an app thread's priority the kernel refuses (its setpriority, jni/ahlprio.c, asks here): libahl_d_prio's ahl_raise
         // keeps it without effect (draft 7.2 §5); without the service HandlerThread.run throws in the app
         LAZY.put("ahl.thread_priority", Priority::new);
