@@ -26,7 +26,10 @@ if [ "$mode" = in ]; then
   lines() { cat $AHL_LOG/$1.log.1 $AHL_LOG/$1.log 2>/dev/null | grep -a 'NSP ' | sed 's/.*NSP /NSP /'; }   # an app's lines (its log)
   wait_done() { for i in $(seq 600); do [ $(lines $1 | grep -c "^NSP done $2 $1\$") -ge ${3:-1} ] && return 0; sleep 0.1; done; echo "no 'done $2' of $1"; return 1; }
   run() { local p=$1; shift; sh activity start-activity -W -n $p/$N "$@" >> $O/start.txt 2>&1; }
-  forked() { sed -n "s/.*system zygote: $1 uid [0-9]* seq [0-9]* forked by AOSP.s zygote as pid \([0-9]*\), here \([0-9]*\)\$/\1 \2/p" $O/broker.log | tail -1; }
+  # INNER OUTER of the app's process: the one ActivityManagerService has now (getMyMemoryState of its last step), as the
+  # system zygote forked it (the broker's log)
+  forked() { local p=$(lines $1 | sed -n "s/^NSP system $1 getMyMemoryState pid \([0-9]*\) .*/\1/p" | tail -1)
+    sed -n "s/.*system zygote: $1 uid [0-9]* seq [0-9]* forked by AOSP.s zygote as pid \([0-9]*\), here \($p\)\$/\1 \2/p" $O/broker.log | tail -1; }
   st() { sed -n "s/^$2:\s*//p" /proc/$1/status 2>/dev/null | tr -s ' \t' '/'; }
   row() { echo "ns $1 $2 pidns $(readlink /proc/$2/ns/pid) mntns $(readlink /proc/$2/ns/mnt) userns $(readlink /proc/$2/ns/user) netns $(readlink /proc/$2/ns/net) nspid $(st $2 NSpid) ppid $(st $2 PPid) cmd $(tr '\0' ' ' < /proc/$2/cmdline | cut -c1-60 | tr ' ' _)"; }
   procmounts() { awk -v n=$1 '{for (i = 1; i <= NF; i++) if ($i == "-") break; if ($(i + 1) == "proc") print "mount", n, $5, $(i + 1), $(i + 2), $6}' /proc/$2/mountinfo; }

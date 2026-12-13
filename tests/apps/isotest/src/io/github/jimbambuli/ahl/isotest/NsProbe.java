@@ -31,14 +31,24 @@ public class NsProbe extends Activity {
         super.onCreate(s);
         pkg = getPackageName();
         System.loadLibrary("iso");
-        String step = getIntent().getStringExtra("step");
+        step(getIntent());
+    }
+
+    /** the activity stays: its process is not an empty one, which ActivityManagerService ends first */
+    @Override protected void onNewIntent(android.content.Intent i) {
+        super.onNewIntent(i);
+        setIntent(i);
+        step(i);
+    }
+
+    void step(android.content.Intent i) {
+        String step = i.getStringExtra("step");
         try {
             if ("mark".equals(step)) mark();
-            else if ("probe".equals(step)) probe(getIntent().getStringExtra("other"), getIntent().getStringExtra("host"), getIntent().getStringExtra("pids"));
+            else if ("probe".equals(step)) probe(i.getStringExtra("other"), i.getStringExtra("host"), i.getStringExtra("pids"));
             else log("FAILED step? " + step);
         } catch (Throwable e) { log("FAILED " + e); }
         log("done " + step + " " + pkg);
-        finish();   // the process stays (cached), with its pid
     }
 
     static String text(String path) {
