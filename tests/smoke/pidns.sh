@@ -155,9 +155,10 @@ if [ "$mode" = check ]; then
   chk "isoshare reaches isoapp's socket (both with INTERNET: the host's network namespace, AHL draft 8.3 §9) and gets its pidfd" "grep -q '^NSP t $A connect .* =OPEN' $L && grep -q '^NSP t $A peer-pidfd .* =OPEN' $L"
   chk "... the pidfd gives none of isoapp's descriptors (pidfd_getfd: EPERM for each)" "grep -q '^NSP pidfd_getfd $A taken 0\$' $L && [ \$(grep -c '^NSP t $A pidfd_getfd ' $L) -ge 3 ] && ! grep '^NSP t $A pidfd_getfd ' $L | grep -qv '=e1\$'"
   chk "... and no signal (pidfd_send_signal refused)" "grep -qE '^NSP t $A pidfd_send_signal 0 =e(1|3|22)\$' $L"
-  # AHL draft 8.3 §6.2: what an app finds, as servicemanager decides on a device (service_contexts, AOSP's policy for untrusted_app)
+  # AHL draft 8.3 §6.2: what an app finds, as servicemanager decides on a device (service_contexts, AOSP's policy for untrusted_app);
+  # each name found in one of the app's probes at least (a native service that restarts meanwhile is not there for a moment)
   for P in $A $AB; do L=$O/app-a.txt; [ $P = $AB ] && L=$O/app-b.txt
-    chk "$P finds what an app finds on a device (activity, package, audio, media, Codec2, keystore2, AHL's thread priority)" "[ \$(grep -cE '^NSP service $P [^ ]+ found\$' $L) -ge 9 ] && ! grep -E '^NSP service $P ($(echo activity package window audio media.audio_flinger media.player android.hardware.media.c2.IComponentStore/software android.system.keystore2.IKeystoreService/default ahl.thread_priority | tr ' ' '|')) ' $L | grep -qv ' found\$'"
+    chk "$P finds what an app finds on a device (activity, package, audio, media, Codec2, keystore2, AHL's thread priority)" "[ \$(grep -E '^NSP service $P ($(echo activity package window audio media.audio_flinger media.player android.hardware.media.c2.IComponentStore/software android.system.keystore2.IKeystoreService/default ahl.thread_priority | tr ' ' '|')) found\$' $L | sort -u | wc -l) = 9 ]"
     O2=$A; [ $P = $A ] && O2=$AB
     chk "$P: a key of its own in AndroidKeyStore (keystore2): it sees its own alias, not the other app's" "grep -qE '^NSP keys $P aliases \\[.*ns-key-$P' $L && ! grep -qE '^NSP keys $P aliases .*ns-key-$O2[],]' $L"
     chk "... keystore2's listEntries of the app's namespace: its own keys only" "grep -q '^NSP keys $P list app ok [1-9]: .*ns-key-$P' $L && ! grep -qE '^NSP keys $P list app .*ns-key-$O2( |\$)' $L"
