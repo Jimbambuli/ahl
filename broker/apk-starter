@@ -38,7 +38,7 @@ running() { ! flock -n $W/broker.lock true; }
 # a data directory of another layout (layout.sh: ahl_settle) is moved aside before anything uses it; one command at a time
 # (the lock of the directory above it), never under a running broker
 mkdir -p $W; exec 8< ${W%/*}; flock 8
-if ! running; then o=$(ahl_settle $W)
+if [ ! -e $W/broker.lock ] || ! running; then o=$(ahl_settle $W)   # (running makes the lock file: not in a directory to keep)
   [ -z "$o" ] || echo "apk-starter: the data of an earlier version of APK Starter is kept unchanged in $o; its apps were not taken over (install them again)" >&2; fi
 exec 8<&-
 mkdir -p $AHL_REG $AHL_RUN $AHL_LOG
