@@ -53,6 +53,9 @@ build() {
   while read -r f; do [ -f $PO/$f ] || [ -L $PO/$f ] || continue;   # symlinks too: /system/bin/linker64, /system/lib64/libc.so point into /apex
     mkdir -p $OUT/${f%/*}; cp -a --reflink=auto $PO/$f $OUT/$f; done < $OUT/.files
   cp $PO/root/init.environ.rc $OUT/init.environ.rc; mkdir -p $OUT/vendor/etc
+  # the empty mount points of the root, /odm and /oem (a device without those partitions has them read only on its root;
+  # an app's sandbox shows them: broker/box.sh)
+  mkdir -p $OUT/odm $OUT/oem
   # the audio HAL of AHL (aosp/vendor/ahl/hal/audio, AOSP's reference HAL on PipeWire): a host program (glibc role) of this
   # build, with the host libraries of the build it needs, beside it as its RUNPATH ($ORIGIN/../lib64) finds them; likewise
   # the desktop bridge (aosp/vendor/ahl/desktop, ahl.DesktopBridge: the desktop's D-Bus for the broker over RPC binder)
