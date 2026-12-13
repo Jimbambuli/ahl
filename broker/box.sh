@@ -75,6 +75,9 @@ if [ "$role" = hal ]; then
   # init's environment of its services (device-world.sh: init.environ.rc's exports and derive_classpath's, init.rc load_exports):
   # artd and the dex2oat it runs read BOOTCLASSPATH and DEX2OATBOOTCLASSPATH from it
   ie=(); mapfile -t ie < $WP/environ
+  # its SELinux domain as init gives it (AHL_HAL_DOMAIN from ahl.Hals): its own SELinux checks (keystore2's of its key
+  # namespaces) are AOSP's compiled policy's decisions in that domain (external-selinux-0001)
+  [ -n "$AHL_HAL_DOMAIN" ] && ie+=(AHL_SELINUX_POLICY=/vendor/etc/selinux/precompiled_sepolicy AHL_SELINUX_CONTEXT=$AHL_HAL_DOMAIN)
   # thread priorities without rights as in the broker (jni/prio_device.c, AHL draft 7.2 §5); with "capabilities CHOWN" (ahl.Hals)
   # also a change of owner the sandbox cannot represent succeeds without effect (jni/owner_device.c). System programs only: a
   # vendor process' linker namespace does not reach /system/lib64

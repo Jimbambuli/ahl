@@ -46,6 +46,7 @@ final class Hals {
         List<String> onrestart = List.of();   // "onrestart restart NAME": the services restarted with it
         boolean display;   // the composer: the display hardware a device gives it (/dev/dri) is the desktop here (box.sh hal: Wayland)
         boolean vaapi;     // the Codec2 HAL of AHL: started through its VA-API helper (box.sh hal), the GPU's side
+        String seclabel;   // "seclabel CONTEXT": its SELinux domain; without it the policy's transition from init's (domain())
         Process process;
         long started;         // SystemClock.uptimeMillis() of its last start
         boolean restarting;   // exited, its next start is due (init's SVC_RESTARTING)
@@ -252,11 +253,23 @@ final class Hals {
         if (!s.sockets.isEmpty()) pb.environment().put("AHL_HAL_SOCKETS", s.sockets.trim());   // box.sh hal: its /dev/socket in the world's
         if (s.display) pb.environment().put("AHL_HAL_DISPLAY", "1");    // box.sh hal: the desktop's Wayland socket and the broker's desktop sockets
         if (s.vaapi) pb.environment().put("AHL_HAL_VAAPI", "1");        // box.sh hal: its VA-API helper (ahl_vaapi) with the control socket
+        String domain = domain(s);
+        if (domain != null) pb.environment().put("AHL_HAL_DOMAIN", domain);   // box.sh hal: AOSP's policy decides its SELinux checks
         Process p = s.process = pb.start();
         s.started = android.os.SystemClock.uptimeMillis(); s.restarting = false; STARTED.put(s.name, s);
         Thread reaper = new Thread(() -> { try { p.waitFor(); reaped(s, p); } catch (InterruptedException e) { } }, "hals-reap-" + s.name);
         reaper.setDaemon(true); reaper.start();
-        D.log("hals: started " + s.name + " (" + String.join(" ", s.argv) + ") as uid " + s.uid);
+        D.log("hals: started " + s.name + " (" + String.join(" ", s.argv) + ") as uid " + s.uid + (domain != null ? " in " + domain : ", no domain"));
+    }
+
+    /** The SELinux domain init gives the service (system/core/init/service.cpp Start): its seclabel, else the transition from
+     *  init's domain on its executable's label (Rpc.execDomain). Null for a glibc program of the world's host/ part (no
+     *  libselinux of AOSP) and where AOSP's policy has none for it: the service then makes its SELinux checks without the
+     *  policy (external-selinux-0001: the kernel decides). */
+    private static String domain(Rc s) {
+        if (s.seclabel != null) return s.seclabel;
+        String exe = s.argv.get(0);
+        return exe.startsWith("/host/") ? null : Rpc.execDomain(exe);
     }
 
     /** AIDL instances (PACKAGE.INTERFACE/INSTANCE) of VINTF manifest fragments: fqname, or interface name + instance */
@@ -296,21 +309,21 @@ final class Hals {
     }
 
     /** init services of class early_hal or hal, the one named only, or ("") those with an AIDL interface: "service NAME PATH ARGS", "class hal", "user USER",
-     *  "interface aidl NAME", "capabilities", "group", "socket NAME", "oneshot", "onrestart restart NAME" (init's service parser, those keywords) */
+     *  "interface aidl NAME", "capabilities", "group", "socket NAME", "oneshot", "onrestart restart NAME", "seclabel" (init's service parser, those keywords) */
     private static List<Rc> readRcFiles(File dir, String only) {
         List<Rc> r = new ArrayList<>();
         File[] fs = dir.listFiles((d, n) -> n.endsWith(".rc"));
         if (fs == null) return r;
         for (File f : fs) try {
-            String name = null, user = "root", aidl = null, sockets = ""; List<String> argv = null, onrestart = new ArrayList<>(); boolean take = false, all = false, own = false, gpu = false, net = false, oneshot = false;
+            String name = null, user = "root", aidl = null, sockets = "", seclabel = null; List<String> argv = null, onrestart = new ArrayList<>(); boolean take = false, all = false, own = false, gpu = false, net = false, oneshot = false;
             for (String line : Files.readAllLines(f.toPath())) {
                 String[] w = line.replaceAll("#.*", "").trim().split("\\s+");
                 if (w[0].equals("service") && w.length >= 3 || w[0].equals("on")) {
-                    if (name != null && take) r.add(rc(name, argv, user, aidl, all, own, gpu, net, sockets, oneshot, onrestart));
+                    if (name != null && take) r.add(rc(name, argv, user, aidl, all, own, gpu, net, sockets, oneshot, onrestart, seclabel));
                     name = null;
                 }
                 if (w[0].equals("service") && w.length >= 3) {
-                    name = w[1]; argv = List.of(w).subList(2, w.length); user = "root"; aidl = null; take = false; all = false; own = false; gpu = false; net = false; sockets = ""; oneshot = false; onrestart = new ArrayList<>();
+                    name = w[1]; argv = List.of(w).subList(2, w.length); user = "root"; aidl = null; take = false; all = false; own = false; gpu = false; net = false; sockets = ""; oneshot = false; onrestart = new ArrayList<>(); seclabel = null;
                 } else if (name != null && w[0].equals("class"))
                     take = take || (only == null ? List.of(w).contains("hal") || List.of(w).contains("early_hal") : name.equals(only));
                 else if (name != null && w[0].equals("user") && w.length > 1) user = w[1];
@@ -319,19 +332,20 @@ final class Hals {
                 else if (name != null && w[0].equals("group")) { gpu = List.of(w).subList(1, w.length).contains("graphics"); net = List.of(w).subList(1, w.length).contains("inet"); }
                 else if (name != null && w[0].equals("socket") && w.length > 1) sockets += " " + w[1];
                 else if (name != null && w[0].equals("oneshot")) oneshot = true;
+                else if (name != null && w[0].equals("seclabel") && w.length > 1) seclabel = w[1];
                 else if (name != null && w[0].equals("onrestart") && w.length > 2 && w[1].equals("restart")) onrestart.add(w[w.length - 1]);   // the name, after "--only-if-running"
             }
-            if (name != null && take) r.add(rc(name, argv, user, aidl, all, own, gpu, net, sockets, oneshot, onrestart));
+            if (name != null && take) r.add(rc(name, argv, user, aidl, all, own, gpu, net, sockets, oneshot, onrestart, seclabel));
         } catch (java.io.IOException e) { D.log("hals: " + f + ": " + e); }
         r.removeIf(Objects::isNull);
         return r;
     }
     private static Rc rc(String name, List<String> argv, String user, String aidl, boolean allData, boolean chown, boolean gpu, boolean net, String sockets,
-            boolean oneshot, List<String> onrestart) {
+            boolean oneshot, List<String> onrestart, String seclabel) {
         Integer uid = AID.get(user);
         if (uid != null) {
             Rc s = new Rc(name, argv, uid); s.aidl = aidl; s.allData = allData; s.chown = chown; s.gpu = gpu; s.net = net; s.sockets = sockets;
-            s.display = name.equals(COMPOSER); s.vaapi = name.equals(CODEC2); s.oneshot = oneshot; s.onrestart = onrestart;
+            s.display = name.equals(COMPOSER); s.vaapi = name.equals(CODEC2); s.oneshot = oneshot; s.onrestart = onrestart; s.seclabel = seclabel;
             return s;
         }
         D.log("hals: " + name + " not started: its user " + user + " has no uid here");

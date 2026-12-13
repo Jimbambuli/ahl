@@ -25,12 +25,12 @@ index cc63b56..a1ef5c9 100644
          },
      },
  
-diff --git a/b/es/libselinux/src/android/android_ahl_policy.c b/libselinux/src/android/android_ahl_policy.c
+diff --git a/libselinux/src/android/android_ahl_policy.c b/libselinux/src/android/android_ahl_policy.c
 new file mode 100644
-index 0000000..26a1aed
+index 0000000..6fc5703
 --- /dev/null
 +++ b/libselinux/src/android/android_ahl_policy.c
-@@ -0,0 +1,125 @@
+@@ -0,0 +1,169 @@
 +/*
 + * AHL: SELinux decisions in user space from AOSP's compiled policy.
 + *
@@ -40,7 +40,8 @@ index 0000000..26a1aed
 + * that policy through libsepol (loaded on first use, only then), and getcon of the own process answers the context its
 + * starter gave it in AHL_SELINUX_CONTEXT, as init gives a service its domain. Both come from the process' starter: a
 + * process that decides access (the service manager's role, a native service) gets them. A configured policy that cannot
-+ * be loaded denies every access.
++ * be loaded denies every access. The starter of the native services (init's role) also computes their domains with it:
++ * string_to_security_class names the policy's classes and security_compute_create follows its type transitions.
 + */
 +
 +#include <dlfcn.h>
@@ -70,6 +71,8 @@ index 0000000..26a1aed
 +	int32_t (*string_to_av_perm)(uint16_t tclass, const char *name, uint32_t *av);
 +	int32_t (*compute_av)(uint32_t ssid, uint32_t tsid, uint16_t tclass, uint32_t requested,
 +			      struct ahl_av_decision *avd);
++	int32_t (*transition_sid)(uint32_t ssid, uint32_t tsid, uint16_t tclass, uint32_t *out_sid);
++	int32_t (*sid_to_context)(uint32_t sid, char **context, size_t *len);
 +} sepol;
 +
 +static pthread_once_t ahl_once = PTHREAD_ONCE_INIT;
@@ -97,9 +100,11 @@ index 0000000..26a1aed
 +	sepol.string_to_security_class = dlsym(lib, "sepol_string_to_security_class");
 +	sepol.string_to_av_perm = dlsym(lib, "sepol_string_to_av_perm");
 +	sepol.compute_av = dlsym(lib, "sepol_compute_av");
++	sepol.transition_sid = dlsym(lib, "sepol_transition_sid");
++	sepol.sid_to_context = dlsym(lib, "sepol_sid_to_context");
 +	if (sepol.set_policydb_from_file == NULL || sepol.context_to_sid == NULL ||
 +	    sepol.string_to_security_class == NULL || sepol.string_to_av_perm == NULL ||
-+	    sepol.compute_av == NULL) {
++	    sepol.compute_av == NULL || sepol.transition_sid == NULL || sepol.sid_to_context == NULL) {
 +		selinux_log(SELINUX_ERROR, "ahl policy: libsepol lacks a function\n");
 +		return;
 +	}
@@ -156,13 +161,54 @@ index 0000000..26a1aed
 +	*context = strdup(con);
 +	return *context != NULL ? 0 : -1;
 +}
-diff --git a/b/es/libselinux/src/android/android_ahl_policy.h b/libselinux/src/android/android_ahl_policy.h
++
++uint16_t ahl_policy_class(const char *name)
++{
++	uint16_t cls = 0;
++
++	if (ahl_mode == 1) {
++		pthread_mutex_lock(&ahl_lock);
++		if (sepol.string_to_security_class(name, &cls) != 0)
++			cls = 0;
++		pthread_mutex_unlock(&ahl_lock);
++	}
++	if (cls == 0)
++		errno = EINVAL;
++	return cls;
++}
++
++int ahl_policy_compute_create(const char *scon, const char *tcon, uint16_t tclass, char **newcon)
++{
++	uint32_t ssid, tsid, sid;
++	char *con = NULL;
++	size_t len = 0;
++	int32_t ok = 0;
++
++	if (ahl_mode == 1) {
++		pthread_mutex_lock(&ahl_lock);
++		ok = sepol.context_to_sid(scon, strlen(scon) + 1, &ssid) == 0 &&
++		     sepol.context_to_sid(tcon, strlen(tcon) + 1, &tsid) == 0 &&
++		     sepol.transition_sid(ssid, tsid, tclass, &sid) == 0 &&
++		     sepol.sid_to_context(sid, &con, &len) == 0;
++		pthread_mutex_unlock(&ahl_lock);
++	}
++	if (!ok) {
++		free(con);
++		errno = EINVAL;
++		return -1;
++	}
++	*newcon = con;
++	return 0;
++}
+diff --git a/libselinux/src/android/android_ahl_policy.h b/libselinux/src/android/android_ahl_policy.h
 new file mode 100644
-index 0000000..a7fd17a
+index 0000000..95c769c
 --- /dev/null
 +++ b/libselinux/src/android/android_ahl_policy.h
-@@ -0,0 +1,10 @@
+@@ -0,0 +1,16 @@
 +#pragma once
++
++#include <stdint.h>
 +
 +/* AHL: SELinux decisions in user space from AOSP's compiled policy (android_ahl_policy.c) */
 +
@@ -172,6 +218,10 @@ index 0000000..a7fd17a
 +int ahl_policy_check_access(const char *scon, const char *tcon, const char *tclass, const char *perm);
 +/* getcon of the own process: the context its starter set in AHL_SELINUX_CONTEXT */
 +int ahl_policy_getcon(char **context);
++/* string_to_security_class by the policy: its value of class NAME, 0 with errno EINVAL if it has none */
++uint16_t ahl_policy_class(const char *name);
++/* security_compute_create by the policy (its type transitions, no name-based ones): 0 and the new context, else -1 */
++int ahl_policy_compute_create(const char *scon, const char *tcon, uint16_t tclass, char **newcon);
 diff --git a/libselinux/src/checkAccess.c b/libselinux/src/checkAccess.c
 index 022cd6b..cb0058a 100644
 --- a/libselinux/src/checkAccess.c
@@ -197,6 +247,36 @@ index 022cd6b..cb0058a 100644
  	__selinux_once(once, avc_init_once);
  
  	if (selinux_enabled != 1)
+diff --git a/libselinux/src/compute_create.c b/libselinux/src/compute_create.c
+index d19baa0..e670aad 100644
+--- a/libselinux/src/compute_create.c
++++ b/libselinux/src/compute_create.c
+@@ -10,6 +10,9 @@
+ #include "selinux_internal.h"
+ #include "policy.h"
+ #include "mapping.h"
++#ifdef AHL_USERSPACE_POLICY
++#include "android/android_ahl_policy.h"
++#endif
+ 
+ static int object_name_encode(const char *objname, char *buffer, size_t buflen)
+ {
+@@ -59,6 +62,15 @@ int security_compute_create_name_raw(const char * scon,
+ 	size_t size;
+ 	int fd, ret, len;
+ 
++#ifdef AHL_USERSPACE_POLICY
++	if (ahl_policy_active()) {
++		if (objname != NULL) {   /* name-based type transitions: not in libsepol's services */
++			errno = ENOSYS;
++			return -1;
++		}
++		return ahl_policy_compute_create(scon, tcon, tclass, newcon);
++	}
++#endif
+ 	if (!selinux_mnt) {
+ 		errno = ENOENT;
+ 		return -1;
 diff --git a/libselinux/src/procattr.c b/libselinux/src/procattr.c
 index b7a93a2..a28a416 100644
 --- a/libselinux/src/procattr.c
@@ -222,3 +302,28 @@ index b7a93a2..a28a416 100644
  	__selinux_once(once, init_procattr);
  	init_thread_destructor();
  
+diff --git a/libselinux/src/stringrep.c b/libselinux/src/stringrep.c
+index 1b46022..de5af3f 100644
+--- a/libselinux/src/stringrep.c
++++ b/libselinux/src/stringrep.c
+@@ -16,6 +16,9 @@
+ #include "selinux_internal.h"
+ #include "policy.h"
+ #include "mapping.h"
++#ifdef AHL_USERSPACE_POLICY
++#include "android/android_ahl_policy.h"
++#endif
+ 
+ #define MAXVECTORS 8*sizeof(access_vector_t)
+ 
+@@ -197,6 +200,10 @@ security_class_t string_to_security_class(const char *s)
+ {
+ 	struct discover_class_node *node;
+ 
++#ifdef AHL_USERSPACE_POLICY
++	if (ahl_policy_active())
++		return ahl_policy_class(s);
++#endif
+ 	node = get_class_cache_entry_name(s);
+ 	if (node == NULL) {
+ 		node = discover_class(s);
