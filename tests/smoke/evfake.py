@@ -5,7 +5,7 @@ user's display session, unlocked), and a session bus for the test's Settings por
 fake (nmfake.py, AHL_FAKE_BUS: the system bus). Printed: "system ADDRESS", "session ADDRESS", every property read. Commands on
 stdin: "set PATH IFACE PROP GVARIANT" (PropertiesChanged), "sleep true|false" (logind's PrepareForSleep).
 usage: evfake.py PATH (the buses' sockets: PATH.sys, PATH.ses)"""
-import subprocess, sys
+import os, subprocess, sys
 from gi.repository import Gio, GLib
 
 def var(t): return GLib.Variant.parse(None, t, None, None)
@@ -42,13 +42,18 @@ for n in (UP, TD, LG): conn.call_sync('org.freedesktop.DBus', '/org/freedesktop/
 out('system ' + addr)
 out('session ' + sesaddr)
 loop = GLib.MainLoop()
-def cmd():
-    l = sys.stdin.readline()
-    if not l: loop.quit(); return False
-    a = l.split()
-    if a[0] == 'set': v = var(' '.join(a[4:])); OBJ[(a[1], a[2])][a[3]] = v; changed(a[1], a[2], {a[3]: v})
-    elif a[0] == 'sleep': conn.emit_signal(None, '/org/freedesktop/login1', LG + '.Manager', 'PrepareForSleep', GLib.Variant('(b)', (a[1] == 'true',)))
-    out('done', l.strip())
+buf = [b'']
+def cmd():   # every whole line that has come (a write may carry several)
+    data = os.read(0, 65536)
+    if not data: loop.quit(); return False
+    buf[0] += data
+    *lines, buf[0] = buf[0].split(b'\n')
+    for l in lines:
+        a = l.decode().split()
+        if not a: continue
+        if a[0] == 'set': v = var(' '.join(a[4:])); OBJ[(a[1], a[2])][a[3]] = v; changed(a[1], a[2], {a[3]: v})
+        elif a[0] == 'sleep': conn.emit_signal(None, '/org/freedesktop/login1', LG + '.Manager', 'PrepareForSleep', GLib.Variant('(b)', (a[1] == 'true',)))
+        out('done', l.decode().strip())
     return True
 GLib.unix_fd_add_full(0, sys.stdin.fileno(), GLib.IO_IN | GLib.IO_HUP, lambda fd, c, *u: cmd())
 GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, 15, loop.quit)
