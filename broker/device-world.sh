@@ -50,10 +50,14 @@ mkdir -p $AHL_REG $AHL_APPS $AHL_SYS/system $AHL_SYS/tombstones $AHL_SYS/dalvik-
 for a in $DV/apex/*/; do n=${a%/}; n=${n##*/}; [ "${n#*@}" = "$n" ] || continue
   mkdir -p $AHL_SYS/misc/apexdata/$n $AHL_SYS/misc_de/0/apexdata/$n $AHL_SYS/misc_ce/0/apexdata/$n; done
 world_link $AHL_SYS /data
-# the linker configuration of the world, plus the real path of /data (the world's own real paths are in it already)
+# the linker configuration of the world, plus the real paths of /data and of /data/app, the registry (the world's own real
+# paths are in it already): where /data/app is a symlink (an app's portal sub-sandbox, box.sh appzygote) the linker checks an
+# installed app's files by their real path (ART's dlopen of the app's oat/x86_64/base.odex)
 cp -r $DV/linkerconfig/. $V/linkerconfig/; chmod -R u+w $V/linkerconfig
 for f in $V/linkerconfig/ld.config.txt $V/linkerconfig/*/ld.config.txt; do [ -f "$f" ] || continue
-  sed -E -i 's#^(namespace\.[^ ]+\.permitted\.paths) *\+?= */data(/.*)?$#&\n\1 += '$(readlink -f /data)'\2#' $f; done
+  sed -E -i 's#^(namespace\.[^ ]+\.permitted\.paths) *\+?= */data(/.*)?$#&\n\1 += '$(readlink -f /data)'\2#' $f
+  sed -E -i -e 's#^(namespace\.[^ ]+\.permitted\.paths) *\+?= */data(/app)?$#&\n\1 += '$(readlink -f $AHL_REG)'#' \
+    -e 's#^(namespace\.[^ ]+\.permitted\.paths) *\+?= */data/app(/.*)$#&\n\1 += '$(readlink -f $AHL_REG)'\2#' $f; done
 # An APEX's program finds its configuration (/linkerconfig/APEX/ld.config.txt) by its path under /apex, which the linker takes
 # from /proc/self/exe: in a sandbox whose /apex is a symlink (a portal sub-sandbox, box.sh hal) that is the world's real path,
 # and the linker reads the general file. So that file has every APEX's section too, chosen by its dir. line (realpath-resolved
