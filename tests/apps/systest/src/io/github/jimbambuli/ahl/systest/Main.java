@@ -171,7 +171,7 @@ public class Main extends Activity {
     }
 
     static void net(Context c) throws Exception {
-        wifiManager(c);
+        try { wifiManager(c); } catch (Throwable e) { log("wifi FAILED " + e); }
         ConnectivityManager cm = c.getSystemService(ConnectivityManager.class);
         Network n = cm.getActiveNetwork();
         log("net active " + n + " " + caps(cm.getNetworkCapabilities(n)));
