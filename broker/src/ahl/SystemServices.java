@@ -132,6 +132,7 @@ final class SystemServices {
             call("com.android.internal.policy.AttributeCache", "init", new Class<?>[] {android.content.Context.class}, ctx);
             ams.setSystemProcess();
         });
+        steps.put("overlay", () -> ssm.startService(new com.android.server.om.OverlayManagerService(ctx)));
         steps.put("sensorprivacy", () -> ssm.startService(new com.android.server.sensorprivacy.SensorPrivacyService(ctx)));
         steps.put("sensor", () -> ssm.startService("com.android.server.sensors.SensorService"));
         steps.put("sysconfig", () -> ssm.startService("com.android.server.SystemConfigService"));

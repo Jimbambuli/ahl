@@ -15,6 +15,9 @@ native keystore2       LockSettingsService's synthetic password at "ready" (KeyS
 native mediametrics    audioserver asks for media.metrics at its start and waits 5 s for it (AudioFlinger's and AudioService's metrics)
 native audioserver     AudioService (step audio) talks to AudioFlinger and AudioPolicyService; AHL's audio HAL (ahl_audio_hal, glibc,
 #                       on PipeWire) starts when audioserver asks for it
+native idmap2d         OverlayManagerService (step overlay) asks it for the idmaps of overlays and the fabricated overlays
+#                       (IdmapDaemon: the service "idmap"); init starts it with class main (idmap2d.rc). Its ctl.start and
+#                       ctl.stop are only logged here (ahl_property_area): it stays while the world runs
 native mediaextractor  an app's MediaExtractor reads a file in it (media.extractor; MediaExtractorFactory: remote by default)
 native media           mediaserver: media.player (MediaCodecList.getInstance waits for it: the codec list), media.resource_manager
 native media.swcodec   AOSP's software codecs as the Codec2 store IComponentStore/software (APEX com.android.media.swcodec)
@@ -46,6 +49,8 @@ step phase_display      :1345 PHASE_WAIT_FOR_DEFAULT_DISPLAY
 step pms                :1357-1382 DomainVerificationService, PackageManagerService, DexUseManagerLocal
 step users              :1397 UserManagerService
 step setsys             :1403, :1408 AttributeCache, setSystemProcess
+step overlay            :1425-1426 OverlayManagerService (getSystemService(OverlayManager): DocumentsUI asks it for its theme
+#                       overlays when its process starts, ThemeOverlayManager; without the service it crashes)
 step sensorprivacy      :1437 SensorPrivacyService
 step sensor             startBootstrapServices SensorService
 step sysconfig          startOtherServices SystemConfigService
