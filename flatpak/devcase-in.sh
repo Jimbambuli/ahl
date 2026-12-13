@@ -1,7 +1,7 @@
 # devcase-in.sh O HOME CASE: (inside the Flatpak's main sandbox, devcase.sh) the device-ART broker as apk-starter starts it (device-world.sh),
 # the world's log, then the steps of CASE through the shell (box.sh am: its own portal sub-sandbox); then every process ends
 O=$1; export AHL_TREE=/app/ahl AHL_HOME=$2; C=$3; B=/app/ahl/broker; A=$O/apk   # A: the test apps (devcase.sh)
-[ "$C" = starter ] || export AHL_STARTER_APK=$A/ststarter.apk   # the starter app: its stand-in, as the smoke parts (case starter: the real one)
+case $C in starter|update*) ;; *) export AHL_STARTER_APK=$A/ststarter.apk;; esac   # the starter app: its stand-in, as the smoke parts (cases starter, update: the real one)
 [ "$C" = starter ] && [ -f $A/starter.apk ] && export AHL_STARTER_APK=$A/starter.apk   # another real one (FP_STARTER_APK)
 # olddata, devall: the world as the user starts it, apk-starter in the Flatpak with its own data directory (~/.var/app/ID/data/ahl)
 if [ "$C" = olddata ] || [ "$C" = devall ]; then D=$XDG_DATA_HOME/ahl; unset AHL_HOME   # apk-starter's default
@@ -25,7 +25,8 @@ world_end() {   # the world's processes: the broker ends, device-world.sh ends t
   for i in $(seq 100); do kill -0 $w 2> /dev/null || break; sleep 0.1; done
 }
 # keep2: the second start of case keep (devcase.sh runs the Flatpak again: the world's end ends this shell), its own logs
-WS=; [ "$C" = keep2 ] && WS=2
+# update2, update3: the starts of case update after the Flatpak's update and once more (devcase.sh)
+WS=; case $C in keep2|update2) WS=2;; update3) WS=3;; esac
 [ "$C" = fds ] && export AHL_BOX_TRACE=1   # fds: every portal call of box.sh in the roles' logs (devcase.sh counts them)
 world $WS
 . $B/layout.sh; ahl_layout $AHL_HOME   # the shell finds the layout as apk-starter gives it
@@ -95,6 +96,13 @@ case $C in
     sleep 2; : > $O/shot-now; for i in $(seq 150); do [ -e $O/shot-done ] && break; sleep 0.1; done;;
   pidns) PIDNS_APKS=$A bash $O/pidns.sh in $O;;   # the process view of two apps (tests/smoke/pidns.sh)
   starter) sleep 10;;   # the system services' steps (broker.log), the roles (logcat)
+  update|update2|update3)   # the starter app of the world's /product before the Flatpak's update, after it and at the next start
+    P=io.github.jimbambuli.apkstarter
+    grep -E '^ro\.(product\.)?build\.(fingerprint|version\.incremental)=' $AHL_RUN/device/props.txt > $O/props$WS.txt   # what the property service serves
+    timeout 60 bash $B/box.sh am cmd dumpsys package $P > $O/pkg$WS.txt 2>&1
+    ls $AHL_SYS/system/package_cache > $O/cache$WS.txt 2>&1
+    [ $C = update ] && echo kept > $AHL_APPS/$P/ce/update-marker   # a file of the app's own data
+    cat $AHL_APPS/$P/ce/update-marker > $O/marker$WS.txt 2>&1;;
   dex)
     for a in hello; do p=io.github.jimbambuli.ahl.$a
       sh package install -S $(stat -c %s $A/$a.apk) < $A/$a.apk > $O/install-$a.txt 2>&1

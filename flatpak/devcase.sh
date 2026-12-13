@@ -14,6 +14,10 @@
 #          PipeWire graph; the session's Realtime portal never answers (tests/smoke/portalhung.py) and the HAL does not wait for it
 #   starter the real starter app as the world's privileged app of /product (the Flatpak's, or FP_STARTER_APK): the
 #          PackageManagerService comes up beside AOSP's PackageInstaller, the starter holds the role HOME
+#   update an update of the Flatpak (to the commit FP_UPDATE_COMMIT of its branch: a build with another starter app, signed
+#          with another key) as a system update of the world: its fingerprints change and the PackageManager takes its upgrade
+#          path once (package cache, the starter app's new certificate with its data kept); at the next start without a change
+#          the same fingerprints and no upgrade
 #   win    hello's window on a desktop: a test session of KWin (kwin_wayland --virtual) or, with FP_COMPOSITOR=mutter, of
 #          Mutter (mutter --headless, its screenshot a frame of its screen cast: tests/smoke/mutterseat.py over a PipeWire of
 #          the session) on the caller's runtime directory, which must be a private one (never the user's session); the
@@ -41,6 +45,7 @@ O=$(mkdir -p $1 && readlink -f $1); C=$2; F=$(cd $(dirname $0) && pwd -P); S=$F/
 REF=${FP_REF:-io.github.Jimbambuli.ApkStarter//test099}; ID=${REF%//*} BR=${REF#*//}
 mkdir -p $O/apk; for a in hello gamepad systest web ststarter isoapp isoapp2 isoshare isoshare2; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
 [ -n "$FP_STARTER_APK" ] && cp $FP_STARTER_APK $O/apk/starter.apk
+[ $C = update ] && [ -z "$FP_UPDATE_COMMIT" ] && { echo "devcase.sh update: FP_UPDATE_COMMIT, the commit to update to" >&2; exit 2; }
 [ $C = win ] && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh win: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
 COMP=${FP_COMPOSITOR:-kwin}; case $COMP in kwin|mutter) ;; *) echo "devcase.sh: FP_COMPOSITOR kwin or mutter" >&2; exit 2;; esac
 cp $F/devcase-in.sh $O/in.sh; cp $S/pidns.sh $S/nspid.py $O/; HT=$(mktemp -d /tmp/ahl-dev.XXXXXX)
@@ -83,6 +88,9 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
   [ '$C' = session ] && ( for i in $(seq 1200); do [ -e '$O'/portal-end-now ] && break; sleep 0.25; done; kill $PP ) &
   for i in $(seq 50); do dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Flatpak 2>/dev/null | grep -q "boolean true" && break; sleep 0.1; done
   flatpak run --user --die-with-parent --branch='$BR' --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' '$C'
+  if [ '$C' = update ]; then   # the update between two starts (no world runs), then a start without a change
+    flatpak update --user -y --noninteractive --commit='"$FP_UPDATE_COMMIT"' '$ID'//'$BR' > '$O'/update.txt 2>&1; echo "update rc $?" >> '$O'/update.txt
+    for n in 2 3; do flatpak run --user --die-with-parent --branch='$BR' --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' update$n; done; fi
   [ '$C' = keep ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' keep2   # the next start on the same data
   kill $(jobs -p) 2>/dev/null; true' > $O/run.txt 2>&1
 echo "flatpak run rc=$? $(( $(date +%s)-t0 )) s" >> $O/run.txt; sleep 6   # sub-sandboxes end with their spawn (box.sh, render-server.sh)
@@ -146,6 +154,22 @@ case $C in
     chk "the renderer is an isolated process of the app, forked by its zygote for the WebView zygote" "grep -q 'system zygote: com.android.webview:sandboxed_process0:[^ ]* isolated uid 99[0-9]* of io.github' $O/broker.log"
     chk "the WebView zygote's socket is a filesystem socket of the world (/dev/socket/zygote_child), no abstract one" "grep -qE '^[0-9a-f-]{36}\$' $O/zygote-child.txt && [ ! -s $O/abstract.txt ]"
     chk "the provider's own process runs (its services)" "grep -q 'system zygote: com.android.webview:webview_service uid [0-9]* seq [0-9]* forked by AOSP.s zygote' $O/broker.log";;
+  update)   # starts 1 (before the update), 2 (after it), 3 (no change): their properties, the package's dump, the cache's dirs
+    P=io.github.jimbambuli.apkstarter
+    pr() { sed -n "s/^$1=//p" $O/props$2.txt; }   # PROPERTY [START: 2, 3]
+    sig() { grep -m1 -o ', signatures:\[[^]]*\]' $O/pkg$1.txt; }   # the package's certificates (not the hash of the object before them)
+    lut() { grep -m1 -o 'lastUpdateTime=.*' $O/pkg$1.txt; }
+    changed() { [ -n "$($1)" ] && [ "$($1)" != "$($1 2)" ] && [ "$($1 2)" = "$($1 3)" ]; }   # FUNCTION: other after the update, the same at the next start
+    fp() { pr ro.build.fingerprint $1; }; pfp() { pr ro.product.build.fingerprint $1; }
+    chk "the Flatpak is updated to the other build (FP_UPDATE_COMMIT) between the starts" "grep -qx 'update rc 0' $O/update.txt"
+    chk "the world's build number derives from its content (not the device build's eng.USER)" "[ -n \"\$(pr ro.build.version.incremental)\" ] && ! pr ro.build.version.incremental | grep -q '^eng[.]'"
+    chk "other fingerprints after the update (ro.build.fingerprint, ro.product.build.fingerprint), the same at the next start" "changed fp && changed pfp"
+    chk "the PackageManager takes its upgrade path after the update (Upgrading from), not at the next start" "grep -aq 'PackageManager: Upgrading from ' $O/logcat2.txt && ! grep -aq 'PackageManager: Upgrading from ' $O/logcat3.txt"
+    chk "... its package cache under the new fingerprint (the packages parsed anew)" "[ -s $O/cache.txt ] && ! cmp -s $O/cache.txt $O/cache2.txt && cmp -s $O/cache2.txt $O/cache3.txt"
+    chk "the starter app's new certificate: a system app's signature changed, its data retained (ReconcilePackageUtils)" "grep -aq 'System package $P signature changed; retaining data' $O/logcat2.txt && changed sig"
+    chk "... the file of its data is kept after the update and at the next start" "grep -qx kept $O/marker2.txt && grep -qx kept $O/marker3.txt"
+    chk "its lastUpdateTime stays its first scan's, as AOSP's for a system app (InstallPackageHelper: the boot scan's time, no SCAN_UPDATE_TIME)" "[ -n \"\$(lut)\" ] && [ \"\$(lut)\" = \"\$(lut 2)\" ] && [ \"\$(lut 2)\" = \"\$(lut 3)\" ]"
+    for n in '' 2 3; do echo "start ${n:-1}: $(fp $n) $(lut $n) $(sig $n)"; done >> $O/summary.txt;;
   starter)
     chk "the PackageManagerService comes up with the starter app (one uninstaller: AOSP's PackageInstaller)" "grep -q 'system services: step pms ok' $O/broker.log"
     chk "every step of the system services ok" "grep -q 'system services: step' $O/broker.log && ! grep -q 'system services: step .* FAILED' $O/broker.log"
