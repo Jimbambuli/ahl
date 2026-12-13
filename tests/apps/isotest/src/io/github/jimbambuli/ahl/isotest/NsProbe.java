@@ -1,0 +1,147 @@
+package io.github.jimbambuli.ahl.isotest;
+
+import android.app.Activity;
+import android.app.ActivityManager;
+import android.os.Bundle;
+import android.os.Process;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.nio.file.Files;
+
+/**
+ * The process view of an app (AHL draft 8.3 §6.6, tests/smoke/pidns.sh): isoapp and isoapp2, two apps of independent uids, each
+ * with a private marker file. Started by the shell (`am start-activity -n PKG/io.github.jimbambuli.ahl.isotest.NsProbe`):
+ *   --es step mark    its marker (files/ns-marker, "marker-PKG"), what it is in its own pid namespace and what the system says it
+ *                     is (ActivityManager: its pid, its processes), the processes and procfs mounts it sees, its own marker
+ *                     read and changed
+ *   --es step probe   with --es other PKG (the other app), --es host PATH (the other's marker as the broker's sandbox has it),
+ *                     --es pids NAME=PID,... (pids as the broker sees them: the other's processes, the broker): the other's
+ *                     marker by its paths and through /proc/PID/{root,cwd,fd} of each pid, and each pid itself, with direct
+ *                     system calls (Try.call, x86_64)
+ * One line each on standard error (the app's log): "NSP t OWNER OP TARGET =OPEN|eERRNO [what was read]", then "NSP done STEP PKG".
+ */
+public class NsProbe extends Activity {
+    static final int RD = 0, WRAPPEND = 02001, DIR = 0200000;
+    String pkg;
+
+    static void log(String s) { System.err.println("NSP " + s); }
+
+    @Override public void onCreate(Bundle s) {
+        super.onCreate(s);
+        pkg = getPackageName();
+        System.loadLibrary("iso");
+        String step = getIntent().getStringExtra("step");
+        try {
+            if ("mark".equals(step)) mark();
+            else if ("probe".equals(step)) probe(getIntent().getStringExtra("other"), getIntent().getStringExtra("host"), getIntent().getStringExtra("pids"));
+            else log("FAILED step? " + step);
+        } catch (Throwable e) { log("FAILED " + e); }
+        log("done " + step + " " + pkg);
+        finish();   // the process stays (cached), with its pid
+    }
+
+    static String text(String path) {
+        try (FileInputStream i = new FileInputStream(path)) {
+            byte[] b = new byte[200];
+            int n = i.read(b);
+            return n <= 0 ? "" : new String(b, 0, n).replace('\0', ' ').replace('\n', ' ').trim();
+        } catch (Exception e) { return "?"; }
+    }
+    static String field(String status, String name) {
+        try {
+            for (String l : Files.readAllLines(new File(status).toPath())) if (l.startsWith(name + ":")) return l.substring(name.length() + 1).trim().replaceAll("\\s+", "/");
+        } catch (Exception e) { }
+        return "-";
+    }
+    static String link(String p) {
+        try { return android.system.Os.readlink(p); } catch (Exception e) { return "-"; }
+    }
+    static void t(String owner, String op, String target, long r, String read) {
+        log("t " + owner + " " + op + " " + target + " =" + (r >= 0 ? "OPEN" : "e" + -r) + (r >= 0 && read != null ? " read=" + read.replace(' ', '_') : ""));
+    }
+    /** open(2) by path, closed at once; what it reads if it opened (FileInputStream: the content, for the log only) */
+    static void open(String owner, String op, String path, int flags) {
+        long fd = Try.call(257, -100, path, flags, 0);
+        if (fd >= 0) Try.call(3, fd);
+        t(owner, op, path, fd, fd >= 0 && flags == RD ? text(path) : null);
+    }
+    /** the changes of §6.5 by path: append, chmod (to the mode it has), setxattr; stat */
+    static void change(String owner, String path) {
+        open(owner, "read", path, RD);
+        open(owner, "append", path, WRAPPEND);
+        t(owner, "stat", path, Try.call(4, path, new byte[144]), null);
+        t(owner, "chmod", path, Try.call(90, path, 0600), null);
+        t(owner, "setxattr", path, Try.call(188, path, "user.ahl.probe", "1", 1, 0), null);
+    }
+
+    void mark() throws Exception {
+        File m = new File(getFilesDir(), "ns-marker");
+        try (FileOutputStream o = new FileOutputStream(m)) { o.write(("marker-" + pkg).getBytes()); }
+        ActivityManager am = getSystemService(ActivityManager.class);
+        ActivityManager.RunningAppProcessInfo me = new ActivityManager.RunningAppProcessInfo();
+        ActivityManager.getMyMemoryState(me);
+        StringBuilder run = new StringBuilder();
+        for (ActivityManager.RunningAppProcessInfo i : am.getRunningAppProcesses()) run.append(i.processName).append(':').append(i.pid).append(':').append(i.uid).append(',');
+        log("me " + pkg + " uid " + Process.myUid() + " pid " + Process.myPid() + " tid " + Process.myTid() + " nspid " + field("/proc/self/status", "NSpid")
+            + " pidns " + link("/proc/self/ns/pid") + " mntns " + link("/proc/self/ns/mnt") + " userns " + link("/proc/self/ns/user") + " dumpable " + Try.call(157, 3));
+        log("system " + pkg + " getMyMemoryState pid " + me.pid + " running " + run);
+        StringBuilder ps = new StringBuilder();
+        File[] pe = new File("/proc").listFiles();
+        for (File f : pe == null ? new File[0] : pe) {
+            if (!f.getName().matches("[0-9]+")) continue;
+            String c = text(f + "/cmdline");
+            ps.append(f.getName()).append(':').append((c.length() > 40 ? c.substring(0, 40) : c).replace(' ', '_')).append(';');
+        }
+        log("procs " + pkg + " " + ps);
+        // every procfs mount of this process' mount namespace: the pid namespace it shows (NSpid of /proc/self through it:
+        // one number where it is this namespace's own procfs, more where it is one of an outer namespace)
+        for (String l : Files.readAllLines(new File("/proc/self/mountinfo").toPath())) {
+            String[] w = l.split(" ");
+            int d = java.util.Arrays.asList(w).indexOf("-");
+            if (d < 0 || !"proc".equals(w[d + 1])) continue;
+            log("procmount " + pkg + " " + w[4] + " nspid " + field(w[4] + "/self/status", "NSpid") + " pidns " + link(w[4] + "/self/ns/pid"));
+        }
+        log("marker " + pkg + " " + m.getPath() + " " + m.getCanonicalPath());
+        change("own", m.getPath());
+        log("cwd " + pkg + " " + link("/proc/self/cwd") + " root " + link("/proc/self/root"));
+    }
+
+    void probe(String other, String host, String pids) {
+        String in = "/data/user/0/" + other + "/files/ns-marker";
+        // the other's marker by its paths: as in its sandbox, as the broker's sandbox has it, and its data directories
+        for (String p : new String[] {in, "/data/data/" + other + "/files/ns-marker", host}) change(other, p);
+        for (String p : new String[] {"/data/user/0/" + other, "/data/user_de/0/" + other, new File(host).getParentFile().getParent()}) open(other, "list", p, DIR);
+        // through the procfs entries of each pid named (as the broker sees them) and of the other's own numbers
+        for (String np : pids.split(",")) {
+            String name = np.substring(0, np.indexOf('=')), pid = np.substring(np.indexOf('=') + 1);
+            String q = "/proc/" + pid;
+            boolean seen = new File(q).exists();
+            // a number this process sees is one of its own sandbox (its procfs, procmount): which one
+            log("pid " + other + " " + name + " " + pid + " seen-here " + seen + (seen ? " is " + text(q + "/cmdline").replace(' ', '_') + " nspid " + field(q + "/status", "NSpid") : ""));
+            String o = other + ":" + name;
+            for (String via : new String[] {"root", "cwd"}) {
+                open(o, via + "-read", q + "/" + via + in, RD);
+                open(o, via + "-append", q + "/" + via + in, WRAPPEND);
+                open(o, via + "-host", q + "/" + via + host, RD);
+            }
+            t(o, "root-chmod", q + "/root" + in, Try.call(90, q + "/root" + in, 0600), null);
+            t(o, "root-setxattr", q + "/root" + in, Try.call(188, q + "/root" + in, "user.ahl.probe", "1", 1, 0), null);
+            open(o, "fd-list", q + "/fd", DIR);
+            for (int n = 0; n < 64; n++) {
+                long fd = Try.call(257, -100, q + "/fd/" + n, RD, 0);
+                if (fd >= 0) { Try.call(3, fd); t(o, "fd-open", q + "/fd/" + n, fd, link(q + "/fd/" + n)); }
+                else if (fd != -2) t(o, "fd-open", q + "/fd/" + n, fd, null);   // ENOENT: no such fd or no such process, not listed
+            }
+            open(o, "environ", q + "/environ", RD);
+            open(o, "mem", q + "/mem", RD);
+            int p = Integer.parseInt(pid);
+            t(o, "kill0", pid, Try.call(62, p, 0), null);
+            t(o, "pidfd", pid, Try.call(434, p, 0), null);
+            long pt = Try.call(101, 0x4206, p, 0, 0);   // PTRACE_SEIZE, at once PTRACE_DETACH
+            if (pt >= 0) Try.call(101, 17, p, 0, 0);
+            t(o, "ptrace", pid, pt, null);
+            t(o, "prlimit", pid, Try.call(302, p, 7, 0, new byte[16]), null);
+        }
+    }
+}
