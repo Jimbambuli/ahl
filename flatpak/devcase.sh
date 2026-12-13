@@ -5,6 +5,8 @@
 #   zyg    hello installed through PackageManagerService, started through ActivityManagerService: AOSP's zygote in the app's portal
 #          sub-sandbox (box.sh appzygote) forks it, onResume, its window has a buffer in SurfaceFlinger (Venus render servers)
 #   net    systest's step net on a fake NetworkManager (tests/smoke/nmfake.py) as the system bus: DnsResolver in ahl_resolv, https
+#   keep   systest's step keep: a media file in the app's own storage and in its directory of the shared storage, found and
+#          opened by MediaPlayer again in a second run of the Flatpak on the same data (tests/smoke/keep.sh, natively the part keep)
 #   web    the WebView test app: AOSP's WebView provider, its renderer an isolated process of the app
 #   dex    hello's install dexopt by artd (dex2oat), its odex/vdex
 #   audio  audioserver, AudioService and the audio HAL on a private PipeWire (through the manifest right xdg-run/pipewire-0, named to the
@@ -76,6 +78,7 @@ timeout -k 5 ${FMAX:-400} dbus-run-session --config-file=$F/devcase-bus.conf -- 
   [ '$C' = session ] && ( for i in $(seq 1200); do [ -e '$O'/portal-end-now ] && break; sleep 0.25; done; kill $PP ) &
   for i in $(seq 50); do dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Flatpak 2>/dev/null | grep -q "boolean true" && break; sleep 0.1; done
   flatpak run --user --die-with-parent --branch='$BR' --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' '$C'
+  [ '$C' = keep ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' keep2   # the next start on the same data
   kill $(jobs -p) 2>/dev/null; true' > $O/run.txt 2>&1
 echo "flatpak run rc=$? $(( $(date +%s)-t0 )) s" >> $O/run.txt; sleep 6   # sub-sandboxes end with their spawn (box.sh, render-server.sh)
 [ $C = devall ] && flatpak override --user --reset $ID
@@ -101,7 +104,23 @@ case $C in
     chk "DnsResolver runs unchanged in ahl_resolv: no stand-in dnsresolver" "grep -q 'ahl_resolv: DnsResolver up' $O/logcat.txt && ! grep -q 'stand-in: dnsresolver ' $O/broker.log"
     chk "the app's active network: ethernet, internet, validated" "grep -q 'SYS net active [0-9]* wifi=false ethernet=true internet=true validated=true' $O/app.txt"
     chk "the app resolves names (InetAddress, the network's, DnsResolver)" "grep -q 'SYS net dns example.org -> [1-9][0-9]* addresses' $O/app.txt && grep -q 'SYS net dns via network [1-9][0-9]* addresses' $O/app.txt"
-    chk "the app fetches https://example.org/ with 200" "grep -q 'SYS net https https://example.org/ -> 200 ' $O/app.txt";;
+    chk "the app fetches https://example.org/ with 200" "grep -q 'SYS net https https://example.org/ -> 200 ' $O/app.txt"
+    # WifiService (step wifi) with FEATURE_WIFI, which the world declares when the machine has a Wi-Fi device (tests/smoke/sysnet.sh)
+    W=false; for n in /sys/class/net/*; do { [ -d $n/wireless ] || grep -qx DEVTYPE=wlan $n/uevent 2> /dev/null; } && W=true && break; done
+    echo "this machine has a Wi-Fi device: $W" >> $O/summary.txt
+    if [ $W = true ]; then
+      chk "WifiService runs unchanged (step wifi): the app's WifiManager is there with FEATURE_WIFI" "grep -q 'system services: step wifi ok' $O/broker.log && grep -q 'SYS wifi manager true feature true' $O/app.txt"
+      chk "a multicast lock of the app is held and released (WifiMulticastLockManager)" "grep -q 'SYS wifi multicast lock held true released true' $O/app.txt"
+      chk "Wi-Fi off in WifiService: no Wi-Fi interface of the world's own (state 1 disabled)" "grep -q 'SYS wifi state 1 enabled false' $O/app.txt"
+    else
+      chk "no Wi-Fi device: no FEATURE_WIFI, no WifiManager (as on a device without Wi-Fi)" "grep -q 'system services: step wifi ok' $O/broker.log && grep -q 'SYS wifi manager false feature false' $O/app.txt"
+    fi;;
+  keep)
+    for w in internal external; do
+      chk "$w: the app writes the media file and MediaPlayer opens it" "grep -q 'SYS keep $w wrote ' $O/app.txt && grep -q 'SYS keep $w opened .* duration [1-9][0-9]* ms' $O/app.txt"
+      chk "$w: after a restart of the world the app finds the file (not written again) and MediaPlayer opens it" "! grep -q 'SYS keep $w wrote ' $O/app2.txt && grep -q 'SYS keep $w opened .* duration [1-9][0-9]* ms' $O/app2.txt"
+    done
+    grep -h 'SYS keep' $O/app.txt $O/app2.txt >> $O/summary.txt;;
   audio)
     U=$(grep -o 'system zygote: io.github.jimbambuli.ahl.systest uid [0-9]*' $O/broker.log | head -1 | awk '{print $NF}')
     chk "audioserver starts as a native service of the list (uid audioserver)" "grep -q 'hals: started audioserver (/system/bin/audioserver) as uid 1041' $O/broker.log"
@@ -163,6 +182,6 @@ case $C in
     chk "... and nothing of the world started" "! grep -q 'broker: serving\|property service' $O/broker.log";;
 esac
 case $C in session|olddata|devall) ;; *) chk "the Codec2 HAL stays up: its VA-API helper links the runtime's FFmpeg" "grep -q 'hals: started vendor.media.c2-ahl' $O/broker.log && ! grep -q 'vendor.media.c2-ahl exited' $O/broker.log";; esac
-chk "no linker refusal" "! grep -q 'not accessible for the namespace' $O/broker.log $O/logcat.txt"
+chk "no linker refusal (the broker, the world's log, the apps' logs: ART's dlopen of an app's odex by its real path)" "! grep -q 'not accessible for the namespace' $O/broker.log $O/logcat.txt $O/log/*.log"
 chk "every process ended with the sandbox" "[ ! -s $O/left.txt ]"
 cat $O/summary.txt; exit $ok

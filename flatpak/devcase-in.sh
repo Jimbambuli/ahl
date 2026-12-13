@@ -14,10 +14,19 @@ if [ "$C" = olddata ] || [ "$C" = devall ]; then D=$XDG_DATA_HOME/ahl; unset AHL
   { ls -la ${D%/*}; cat $D/layout; ls -la $D.earlier-1 $D.earlier-1/broker; cat $D.earlier-1/apps/old.app/ce/file; } > $O/datadir.txt 2>&1
   cp $D/log/broker.log $O/broker.log 2>/dev/null; cp -r $D/log $O/ 2>/dev/null; exit 0
 fi
-bash $B/device-world.sh > $O/broker.log 2>&1 & w=$!
-for i in $(seq 300); do [ -S /dev/socket/logdr ] && break; sleep 0.1; done
-env -i /system/bin/logcat -b all > $O/logcat.txt 2>&1 &
-for i in $(seq 1200); do grep -q 'broker: serving /' $O/broker.log && break; kill -0 $w || break; sleep 0.1; done
+world() {   # world [N]: the broker as apk-starter starts it, its log and the world's log (N: their suffix), until it serves
+  bash $B/device-world.sh > $O/broker$1.log 2>&1 & w=$!
+  for i in $(seq 300); do [ -S /dev/socket/logdr ] && break; sleep 0.1; done
+  env -i /system/bin/logcat -b all > $O/logcat$1.txt 2>&1 &
+  for i in $(seq 1200); do grep -q 'broker: serving /' $O/broker$1.log && break; kill -0 $w || break; sleep 0.1; done
+}
+world_end() {   # the world's processes: the broker ends, device-world.sh ends the sandbox as with apk-starter
+  kill $(cat /proc/$w/task/$w/children)
+  for i in $(seq 100); do kill -0 $w 2> /dev/null || break; sleep 0.1; done
+}
+# keep2: the second start of case keep (devcase.sh runs the Flatpak again: the world's end ends this shell), its own logs
+WS=; [ "$C" = keep2 ] && WS=2
+world $WS
 . $B/layout.sh; ahl_layout $AHL_HOME   # the shell finds the layout as apk-starter gives it
 sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }
 app() {   # app APK PACKAGE: installed through PackageManagerService, started through ActivityManagerService
@@ -36,6 +45,16 @@ case $C in
     sh activity start-activity -W -n io.github.jimbambuli.ahl.systest/.Main --es io.github.jimbambuli.ahl.steps net > $O/start.txt 2>&1
     for i in $(seq 600); do grep -qs 'SYS net https' $O/logcat.txt && break; sleep 0.1; done
     grep -h 'SYS ' $O/logcat.txt > $O/app.txt;;
+  keep)   # systest's step keep: a media file in the app's own storage and in its directory of the shared storage; then
+    # (keep2, the next start of the Flatpak on the same data) the app finds and opens both (tests/smoke/keep.sh)
+    sh package install -S $(stat -c %s $A/systest.apk) < $A/systest.apk > $O/install.txt 2>&1
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.systest/.Main --es io.github.jimbambuli.ahl.steps keep > $O/start.txt 2>&1
+    for i in $(seq 600); do grep -qs 'SYS done' $O/logcat.txt && break; sleep 0.1; done
+    grep -h 'SYS ' $O/logcat.txt > $O/app.txt;;
+  keep2)
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.systest/.Main --es io.github.jimbambuli.ahl.steps keep > $O/start2.txt 2>&1
+    for i in $(seq 600); do grep -qs 'SYS done' $O/logcat2.txt && break; sleep 0.1; done
+    grep -h 'SYS ' $O/logcat2.txt > $O/app2.txt;;
   audio)   # systest's step audio: an AudioTrack plays 1.5 s; the PipeWire graph while it plays (devcase.sh)
     sh package install -S $(stat -c %s $A/systest.apk) < $A/systest.apk > $O/install.txt 2>&1
     sh activity start-activity -W -n io.github.jimbambuli.ahl.systest/.Main --es io.github.jimbambuli.ahl.steps audio > $O/start.txt 2>&1
@@ -72,7 +91,6 @@ case $C in
       find $AHL_HOME -path '*/oat/x86_64/base.*' -printf '%p %s\n' > $O/oat-$a.txt 2>&1
       sh activity start-activity -W -n $p/.Main > $O/start-$a.txt 2>&1; done;;
 esac
-grep -h 'HELLO on' $O/logcat.txt > $O/hello.txt
+grep -h 'HELLO on' $O/logcat$WS.txt > $O/hello$WS.txt
 cp -r $AHL_HOME/log $O/ 2>/dev/null; ps -eo pid,args > $O/ps.txt 2>&1
-kill $(cat /proc/$w/task/$w/children)   # the world's processes: the broker ends, device-world.sh ends the sandbox as with apk-starter
-for i in $(seq 100); do kill -0 $w 2> /dev/null || break; sleep 0.1; done; kill -KILL -1
+world_end; kill -KILL -1

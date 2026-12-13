@@ -13,6 +13,9 @@
 #    DnsResolver) and fetches https://example.org/ over Network.openConnection with 200;
 #  - NetworkManager's changes reach the app as ConnectivityService's callbacks: ethernet -> ethernet with metered Wi-Fi
 #    beside it -> Wi-Fi alone (the default network changes) -> no network (onLost) -> ethernet;
+#  - a Wi-Fi network has its WifiInfo from NetworkManager's access point (as TransportInfo, redacted for an app without location);
+#  - WifiService (step wifi) runs unchanged where the machine has a Wi-Fi device (FEATURE_WIFI): the app's WifiManager, a
+#    multicast lock, Wi-Fi off (no Wi-Fi interface of the world's own); without one there is no WifiManager;
 #  - every process ends with the broker.
 # usage: sysnet.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); ok=0; : > $O/summary.txt; B=$T/broker
@@ -64,6 +67,18 @@ chk "the app resolves names (InetAddress, the network's, DnsResolver)" "grep -q 
 chk "the app fetches https://example.org/ over the network with 200" "grep -q 'SYS net https https://example.org/ -> 200 ' $O/app.log"
 chk "a Wi-Fi network beside the default one: the listen gets it" "grep -q 'SYS net listen onAvailable .* wifi=true .* all=2' $O/app.log"
 chk "the default network changes to the metered Wi-Fi" "grep -q 'SYS net callback onCapabilitiesChanged wifi=true ethernet=false internet=true validated=true notMetered=false' $O/app.log"
+chk "the Wi-Fi network's WifiInfo from NetworkManager's access point (TransportInfo; SSID and BSSID redacted for an app without location)" \
+  "grep -q 'SYS net listen onAvailable .* wifi=true .* wifiinfo ssid=<unknown ssid> bssid=02:00:00:00:00:00 rssi=-52 freq=5180 speed=[0-9-]* security=2 all=2' $O/app.log"
+# WifiService (step wifi) with FEATURE_WIFI, which the world declares when the machine has a Wi-Fi device (a wireless interface)
+W=false; for n in /sys/class/net/*; do { [ -d $n/wireless ] || grep -qx DEVTYPE=wlan $n/uevent 2> /dev/null; } && W=true && break; done
+echo "this machine has a Wi-Fi device: $W" >> $O/summary.txt
+if [ $W = true ]; then
+  chk "WifiService runs unchanged (step wifi, no stand-in): the app's WifiManager is there with FEATURE_WIFI" "grep -qx 'wifi ok [0-9]*' $O/steps.txt && grep -q 'SYS wifi manager true feature true' $O/app.log"
+  chk "a multicast lock of the app is held and released (WifiMulticastLockManager)" "grep -q 'SYS wifi multicast lock held true released true' $O/app.log"
+  chk "Wi-Fi off in WifiService: no Wi-Fi interface of the world's own (state 1 disabled)" "grep -q 'SYS wifi state 1 enabled false' $O/app.log"
+else
+  chk "no Wi-Fi device: no FEATURE_WIFI, no WifiManager (as on a device without Wi-Fi)" "grep -qx 'wifi ok [0-9]*' $O/steps.txt && grep -q 'SYS wifi manager false feature false' $O/app.log"
+fi
 chk "no network: onLost, then ethernet again as a new network" "grep -q 'SYS net listen onLost .* all=0' $O/app.log && [ \$(grep -c 'SYS net callback onAvailable' $O/app.log) -ge 3 ] \
   && grep 'SYS net callback on\(Lost\|Available\)' $O/app.log | tail -1 | grep -q onAvailable"
 touch $O/done; for i in $(seq 100); do kill -0 $BW 2>/dev/null || break; sleep 0.1; done

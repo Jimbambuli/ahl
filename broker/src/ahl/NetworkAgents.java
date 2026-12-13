@@ -26,9 +26,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The desktop's networks as NetworkAgents of a NetworkProvider (AHL draft 7.2 §7 c: no Wi-Fi or Ethernet stack of AOSP; a
- * NetworkAgent maps NetworkManager), as a device's Wi-Fi or Ethernet service registers its networks with the unchanged
- * ConnectivityService. The state comes from the desktop side: NetworkManager over the system bus through the desktop bridge,
+ * The desktop's networks as NetworkAgents of a NetworkProvider (AHL 8.3 §9: ConnectivityService unchanged, a NetworkAgent maps
+ * NetworkManager), as a device's Wi-Fi or Ethernet service registers its networks with the unchanged ConnectivityService; a
+ * Wi-Fi network with its WifiInfo as TransportInfo (WifiService runs without a Wi-Fi interface of its own: the desktop's
+ * NetworkManager runs the device). The state comes from the desktop side: NetworkManager over the system bus through the desktop bridge,
  * else the kernel's interfaces (HostNetwork). Each network of the host (an active connection of NetworkManager) is an agent
  * of its own: a new one appears -> a new agent (ConnectivityService gives it a new netId), one goes -> its agent
  * unregisters, a change -> the agent sends its LinkProperties, capabilities and score and its monitor reports
@@ -126,7 +127,32 @@ final class NetworkAgents {
             b.addCapability(c);
         if (s.internet) b.addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
         if (!s.metered) b.addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED);
+        if (transport == NetworkCapabilities.TRANSPORT_WIFI) b.setTransportInfo(wifiInfo(s));
         return b.build();
+    }
+
+    /** A Wi-Fi network's WifiInfo, as a device's Wi-Fi agent gives it as the network's TransportInfo (ClientModeImpl), from
+     *  NetworkManager's access point: SSID, BSSID, RSSI, frequency, link speed, security type. ConnectivityService redacts it
+     *  for each app as on a device (location: SSID, BSSID). RSSI from NetworkManager's strength (percent; its
+     *  nm_wifi_utils_level_to_quality maps -100..-40 dBm linearly to 0..100). */
+    static android.net.wifi.WifiInfo wifiInfo(HostNetwork.State s) {
+        android.net.wifi.WifiInfo.Builder b = new android.net.wifi.WifiInfo.Builder();
+        if (s.ssid != null) b.setSsid(s.ssid);
+        if (s.bssid != null) b.setBssid(s.bssid.toLowerCase(java.util.Locale.ROOT));
+        if (s.strength >= 0) b.setRssi(-100 + Math.min(s.strength, 100) * 60 / 100);
+        int km = s.wpaFlags | s.rsnFlags;   // NM_802_11_AP_SEC_KEY_MGMT_PSK 0x100, _802_1X 0x200, _SAE 0x400, _OWE 0x800
+        b.setCurrentSecurityType((km & 0x400) != 0 ? android.net.wifi.WifiInfo.SECURITY_TYPE_SAE
+                : (km & 0x200) != 0 ? android.net.wifi.WifiInfo.SECURITY_TYPE_EAP
+                : (km & 0x100) != 0 ? android.net.wifi.WifiInfo.SECURITY_TYPE_PSK
+                : (km & 0x800) != 0 ? android.net.wifi.WifiInfo.SECURITY_TYPE_OWE
+                : (s.flags & 1) != 0 ? android.net.wifi.WifiInfo.SECURITY_TYPE_WEP : android.net.wifi.WifiInfo.SECURITY_TYPE_OPEN);
+        android.net.wifi.WifiInfo w = b.build();
+        // frequency and link speed: WifiInfo's setters for the Wi-Fi service (@hide, not in the SDK this is compiled against)
+        try {
+            if (s.frequency > 0) android.net.wifi.WifiInfo.class.getMethod("setFrequency", int.class).invoke(w, s.frequency);
+            if (s.bitrate > 0) android.net.wifi.WifiInfo.class.getMethod("setLinkSpeed", int.class).invoke(w, s.bitrate / 1000);
+        } catch (ReflectiveOperationException e) { D.log("broker: net: WifiInfo: " + e); }
+        return w;
     }
 
     static LinkProperties linkProperties(HostNetwork.State s) {

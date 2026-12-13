@@ -33,14 +33,31 @@ PATHS=$PATHS:/product=$(readlink -f $DV/system/product)   # /product's files are
 cp -rs /system/product/. $V/product/; S=${AHL_STARTER_APK:-$T/starter/apk-starter.apk}
 if [ -f $S ]; then mkdir -p $V/product/priv-app/ApkStarter $V/product/etc/permissions; cp -p $S $V/product/priv-app/ApkStarter/ApkStarter.apk   # -p: its time stays (PackageManager takes another time for a changed package and collects its certificates again)
   cp $B/etc/permissions/privapp-permissions-apkstarter.xml $V/product/etc/permissions/; fi
+# Wi-Fi (AHL 8.3 §8, §9): the hardware feature android.hardware.wifi (frameworks/native/data/etc/android.hardware.wifi.xml)
+# when the desktop has a Wi-Fi device (a wireless interface, as HostNetwork tells Wi-Fi from Ethernet), else none, as a device
+# without Wi-Fi. With it SystemServer starts WifiService (data/system-services.txt, step wifi). The desktop's NetworkManager
+# runs the device: no wificond, supplicant or Wi-Fi HAL in the world
+for n in /sys/class/net/*; do
+  if [ -d $n/wireless ] || grep -qx DEVTYPE=wlan $n/uevent 2> /dev/null; then mkdir -p $V/product/etc/permissions
+    printf '<permissions>\n    <feature name="android.hardware.wifi" />\n</permissions>\n' > $V/product/etc/permissions/android.hardware.wifi.xml; break; fi
+done
 # init.rc's directories of /data the services expect (post-fs-data: FontManagerService's updatable fonts)
 mkdir -p $AHL_REG $AHL_APPS $AHL_SYS/system $AHL_SYS/tombstones $AHL_SYS/dalvik-cache $AHL_SYS/fonts/files $AHL_SYS/fonts/config $AHL_STORE $AHL_LOG $AHL_RUN/sock $AHL_RUN/shell
 [ -e $AHL_SYS/app ] || ln -s $AHL_REG $AHL_SYS/app
+# the APEXes' data directories, which apexd (/data/misc/apexdata/NAME) and vold (user 0: /data/misc_de/0/apexdata/NAME,
+# /data/misc_ce/0/apexdata/NAME) make on a device for every active APEX: a module's service keeps its files there and makes
+# no parent directory (WifiService's configuration store: WifiConfigStore.createFile, mkdir)
+for a in $DV/apex/*/; do n=${a%/}; n=${n##*/}; [ "${n#*@}" = "$n" ] || continue
+  mkdir -p $AHL_SYS/misc/apexdata/$n $AHL_SYS/misc_de/0/apexdata/$n $AHL_SYS/misc_ce/0/apexdata/$n; done
 world_link $AHL_SYS /data
-# the linker configuration of the world, plus the real path of /data (the world's own real paths are in it already)
+# the linker configuration of the world, plus the real paths of /data and of /data/app, the registry (the world's own real
+# paths are in it already): where /data/app is a symlink (an app's portal sub-sandbox, box.sh appzygote) the linker checks an
+# installed app's files by their real path (ART's dlopen of the app's oat/x86_64/base.odex)
 cp -r $DV/linkerconfig/. $V/linkerconfig/; chmod -R u+w $V/linkerconfig
 for f in $V/linkerconfig/ld.config.txt $V/linkerconfig/*/ld.config.txt; do [ -f "$f" ] || continue
-  sed -E -i 's#^(namespace\.[^ ]+\.permitted\.paths) *\+?= */data(/.*)?$#&\n\1 += '$(readlink -f /data)'\2#' $f; done
+  sed -E -i 's#^(namespace\.[^ ]+\.permitted\.paths) *\+?= */data(/.*)?$#&\n\1 += '$(readlink -f /data)'\2#' $f
+  sed -E -i -e 's#^(namespace\.[^ ]+\.permitted\.paths) *\+?= */data(/app)?$#&\n\1 += '$(readlink -f $AHL_REG)'#' \
+    -e 's#^(namespace\.[^ ]+\.permitted\.paths) *\+?= */data/app(/.*)$#&\n\1 += '$(readlink -f $AHL_REG)'\2#' $f; done
 # An APEX's program finds its configuration (/linkerconfig/APEX/ld.config.txt) by its path under /apex, which the linker takes
 # from /proc/self/exe: in a sandbox whose /apex is a symlink (a portal sub-sandbox, box.sh hal) that is the world's real path,
 # and the linker reads the general file. So that file has every APEX's section too, chosen by its dir. line (realpath-resolved

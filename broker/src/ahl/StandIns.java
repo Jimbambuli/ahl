@@ -106,20 +106,22 @@ final class StandIns {
 
     /** netstats (NetworkStatsService lives in service-connectivity, whose native library needs BPF: C1) as far as TrafficStats
      *  needs it: getRateLimitCacheConfig a config with the cache off (its defaults), get*Stats a StatsResult of
-     *  TrafficStats.UNSUPPORTED (-1, no traffic accounting without BPF). Every other call as a stand-in */
+     *  TrafficStats.UNSUPPORTED (-1, no traffic accounting without BPF), getUidStatsForTransport an empty NetworkStats (no
+     *  traffic counted: BatteryStats asks for the Wi-Fi uids' traffic when the device has Wi-Fi). Every other call as a stand-in */
     static final class Netstats extends StandIn {
         private final String descriptor;
         Netstats(String descriptor, java.util.Set<String> zero) { super("netstats", descriptor, zero); this.descriptor = descriptor; }
         @Override protected boolean onTransact(int code, android.os.Parcel data, android.os.Parcel reply, int flags) throws android.os.RemoteException {
             String m = method(descriptor, code);
-            if (!m.equals("getRateLimitCacheConfig") && !(m.startsWith("get") && m.endsWith("Stats") && !m.equals("getDataLayerSnapshotForUid")))
+            if (!m.equals("getRateLimitCacheConfig") && !m.equals("getUidStatsForTransport") && !(m.startsWith("get") && m.endsWith("Stats") && !m.equals("getDataLayerSnapshotForUid")))
                 return super.onTransact(code, data, reply, flags);
             try {
                 Class<?> r = null;
                 for (java.lang.reflect.Method x : Class.forName(descriptor).getMethods()) if (x.getName().equals(m)) r = x.getReturnType();
                 if (r == null || !android.os.Parcelable.class.isAssignableFrom(r)) return super.onTransact(code, data, reply, flags);
                 java.lang.reflect.Constructor<?> c = r.getDeclaredConstructors()[0];
-                for (java.lang.reflect.Constructor<?> k : r.getDeclaredConstructors()) if (k.getParameterCount() == 0) c = k;
+                for (java.lang.reflect.Constructor<?> k : r.getDeclaredConstructors())   // one of primitive values only (NetworkStats: not its Parcel's)
+                    if (java.util.Arrays.stream(k.getParameterTypes()).allMatch(Class::isPrimitive) && (k.getParameterCount() == 0 || !java.util.Arrays.stream(c.getParameterTypes()).allMatch(Class::isPrimitive))) c = k;
                 Object[] a = new Object[c.getParameterCount()];
                 for (int i = 0; i < a.length; i++) a[i] = c.getParameterTypes()[i] == long.class ? -1L : c.getParameterTypes()[i] == int.class ? (Object) 0 : c.getParameterTypes()[i] == boolean.class ? (Object) false : null;
                 c.setAccessible(true);
