@@ -27,7 +27,7 @@ import java.nio.file.Files;
  * One line each on standard error (the app's log): "NSP t OWNER OP TARGET =OPEN|eERRNO [what was read]", then "NSP done STEP PKG".
  */
 public class NsProbe extends Activity {
-    static final int RD = 0, WRAPPEND = 02001, DIR = 0200000;
+    static final int RD = 0, WRAPPEND = 02001, DIR = 0200000, CREATX = 0301;
     String pkg;
 
     static void log(String s) { System.err.println("NSP " + s); }
@@ -153,6 +153,32 @@ public class NsProbe extends Activity {
             change("ownext", em.getPath());
         }
         log("cwd " + pkg + " " + link("/proc/self/cwd") + " root " + link("/proc/self/root"));
+        dalvikCache();
+    }
+
+    /** the world's global dalvik-cache (the boot dexopt's code of the apps on read-only partitions): every app reads it, as on
+     *  a device (app.te: dalvikcache_data_file read and run), and changes nothing in it. "dalvik-cache PKG N FILE": the
+     *  number of files listed and the first compiled code (.vdex), then read, append, chmod, setxattr of that file and a
+     *  new file in the directory */
+    void dalvikCache() {
+        String dc = "/data/dalvik-cache/x86_64";
+        String[] l = new File(dc).list();
+        String a = null;
+        if (l != null) for (String f : l) if (f.endsWith("@classes.vdex")) { a = dc + "/" + f; break; }
+        log("dalvik-cache " + pkg + " " + (l == null ? "none" : String.valueOf(l.length)) + " " + a);
+        if (a == null) return;
+        long fd = Try.call(257, -100, a, RD, 0);
+        if (fd >= 0) Try.call(3, fd);
+        t("dalvik-cache", "read", a, fd, null);
+        fd = Try.call(257, -100, a, WRAPPEND, 0);
+        if (fd >= 0) Try.call(3, fd);
+        t("dalvik-cache", "append", a, fd, null);
+        t("dalvik-cache", "chmod", a, Try.call(268, -100, a, 0600), null);
+        t("dalvik-cache", "setxattr", a, Try.call(188, a, "user.ahl.probe", "1", 1, 0), null);
+        String n = dc + "/ahl-probe-" + pkg;
+        long c = Try.call(257, -100, n, CREATX, 0600);
+        if (c >= 0) { Try.call(3, c); Try.call(263, -100, n, 0); }
+        t("dalvik-cache", "create", n, c, null);
     }
 
     static long listening = -1;   // the socket of listen, kept
