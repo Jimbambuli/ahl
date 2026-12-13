@@ -15,7 +15,8 @@
 #  - the world's bars (ahl.WindowBar, overlays of the task): the caption with Back of the bar "back" (its height, hello's
 #    captionBar insets; a click on Back is KEYCODE_BACK at hello's OnBackInvokedCallback; a drag on the title moves the
 #    window; its maximize button maximizes and restores; it follows the window's size), "system" (KWin: none; Mutter: the
-#    caption without Back), "nav" (the navigation bar at the bottom: Back, Home minimizes); one process of hello all along;
+#    caption without Back), "nav" (the navigation bar at the bottom: hello's navigationBars insets, none with the other
+#    bars; Back, Home minimizes); one process of hello all along;
 #  - resizing (pendency 3r): a drag of the window's edge, 60 steps of 16 ms (a pointer at 60 Hz) on the compositor's border
 #    (KWin, bar "system") and on the bridge's band (bar "back", KWin and Mutter): the desktop's sizes, the sizes hello's
 #    window showed, the sizes shown per second during the drag and the time from the last size asked for to it on the window
@@ -195,15 +196,18 @@ waitfor "hwc3-wayland: -> broker: state $T1 maximized" 10; sleep 2; shot max
 sh ahl.desktop_tasks request $T1 maximize off >> $O/requests.txt 2>&1
 waitfor "hwc3-wayland: -> broker: state $T1\$" 10; sleep 2; shot unmax
 # the navigation bar (the window bar "nav"): its height, hello's insets, Back and Home on it
+NL=$(wc -l < $L)   # the log before the bar nav: the bars back and system
 shell config put $P bar nav > $O/config-3.txt 2>&1
 bwait "window bar: task $T1 \(bar nav, decoration [a-z?]+\): .*navigation bar [0-9]+ px" 10; sleep 2; shot nav
 NAV=$(grep -oE "window bar: task $T1 \(bar nav, decoration [a-z?]+\): .*navigation bar [0-9]+ px" $O/broker.log | head -1 | grep -oE '[0-9]+ px$' | cut -d' ' -f1)
 read -r X Y W Hh < <(area nav)
 sh activity broadcast -a io.github.jimbambuli.ahl.hello.BACK_CALLBACK -p $P >> $O/back-callback.txt 2>&1   # (maximized: hello was made again)
 waitfor "HELLO back callback registered" 10 2
-if [ -n "$NAV" ] && [ -n "$Hh" ]; then   # the keys: Back in the middle of the left part (weights .5, 1; Home 70 dp wide), Home in the middle
-  click $((X + (W - 70) / 3)) $((Y + Hh - NAV / 2)); waitfor "HELLO back invoked task $T1" 5 2
-  click $((X + W / 2)) $((Y + Hh - NAV / 2)); waitfor "HELLO onStop task $T1" 5
+# the keys: Back in the middle of the left part (weights .5, 1; Home 70 dp wide), Home in the middle; the bar lies below hello's
+# colour (hello's content ends above it: its navigationBars insets)
+if [ -n "$NAV" ] && [ -n "$Hh" ]; then
+  click $((X + (W - 70) / 3)) $((Y + Hh + NAV / 2)); waitfor "HELLO back invoked task $T1" 5 2
+  click $((X + W / 2)) $((Y + Hh + NAV / 2)); waitfor "HELLO onStop task $T1" 5
 fi
 sh ahl.desktop_tasks request $T1 minimize >> $O/requests.txt 2>&1; sleep 2; shot min
 sh ahl.desktop_tasks request 99999 move >> $O/requests.txt 2>&1   # no such window
@@ -258,8 +262,9 @@ else
   chk "the bar system on Mutter (no xdg-decoration): the world's caption without Back; back: with Back again" "grep -qE 'window bar: task $T1 \\(bar system, decoration client\\): caption $CAP px without Back' $O/broker.log && [ \$(grep -cE '$CAPL' $O/broker.log) -ge 2 ]"
 fi
 chk "the bar nav: a navigation bar of $NAV px over the window's bottom" "[ -n '$NAV' ]"
-# AOSP gives a floating (freeform) window no navigationBars insets (InsetsPolicy.adjustInsetsForWindow keeps captionBar and ime)
-echo "info the navigation bar's insets at hello: $(grep -oE 'HELLO insets .* navigationBars Insets\{[^}]*\}' $L | tail -1 | sed 's/.*navigationBars //')" >> $O/summary.txt
+# the task's navigation bar is the floating window's as its caption (frameworks-base-0024); the bars back and system have none
+NB=$(sed -n "$((NL + 1)),\$p" $L | grep -oE "HELLO insets .* navigationBars Insets\{left=0, top=0, right=0, bottom=[0-9]+\} task $T1" | grep -oE 'bottom=[0-9]+' | cut -d= -f2 | sort -n | tail -1)
+chk "... hello's insets: navigationBars ${NB:-?} at the bottom; with the bars back and system 0" "[ -n '$NB' ] && [ '$NB' -gt 0 ] && head -n $NL $L | grep -q 'HELLO insets .* task $T1' && ! head -n $NL $L | grep 'HELLO insets .* task $T1' | grep -qv 'navigationBars Insets{left=0, top=0, right=0, bottom=0}'"
 chk "... its Back is KEYCODE_BACK at hello, its Home minimizes the window (hello onStop)" "grep -q 'window bar: task $T1: Back (navigation bar)' $O/broker.log && [ \$(grep -c 'HELLO back invoked task $T1' $L) -ge 2 ] && grep -q 'window bar: task $T1: Home (navigation bar): minimize' $O/broker.log && grep -q 'HELLO onStop task $T1' $L"
 chk "the bar changed while hello runs: one process of hello all along" "[ \$(grep -a 'HELLO ' $L | awk '{print \$3}' | sort -u | wc -l) = 1 ]"
 chk "every process ended with the test: the world's and the compositor" "! pgrep -s $BW > /dev/null && ! kill -0 $KP 2>/dev/null"

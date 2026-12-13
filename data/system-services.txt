@@ -83,7 +83,8 @@ step devicestate        :1713 DeviceStateManagerService
 step cameraproxy        :1716-1720 CameraServiceProxy (not with config.disable_cameraservice): media.camera.proxy, which cameraserver
 #                       reports to (the device's state, the cameras' use)
 step wms                :1724-1764 WindowManagerService, input start, windowManagerAndInputReady; AHL: the desktop's close and focus of a
-#                       task's window from the Wayland bridge (ahl.DesktopTasks, as WMShell's caption on a device)
+#                       task's window from the Wayland bridge (ahl.DesktopTasks, as WMShell's caption on a device); a floating
+#                       window keeps the navigation bar of its task (ahl.WindowBar) in its insets (frameworks-base-0024)
 step pinner             :1787-1789 PinnerService (WebViewUpdateService pins the provider through it: SystemImpl.pinWebviewIfRequired)
 step inputmethod        startOtherServices InputMethodManagerService
 step accessibility      :1887-1889 AccessibilityManagerService (an app's accessibility service: window content, gestures, global actions)
