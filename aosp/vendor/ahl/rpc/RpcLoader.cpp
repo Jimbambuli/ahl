@@ -164,23 +164,32 @@ bool statOf(pid_t pid, pid_t* parent, uint64_t* start) {
     return true;
 }
 
-// The uid pid or its nearest forked ancestor (a process an app started itself) was forked for. A process just forked
-// may connect before ahl.SystemZygote has its pid: waits for the entry. An entry of a pid that names another process now
-// (its start time differs) is dropped.
+// The uid pid or its nearest forked ancestor (a process an app started itself) was forked for, with gServersMutex held.
+// An entry of a pid that names another process now (its start time differs) is dropped.
+bool recordedUid(pid_t pid, uid_t* uid) {
+    pid_t parent = -1;
+    uint64_t start = 0;
+    for (pid_t p = pid; p > 1 && statOf(p, &parent, &start); p = parent) {
+        auto it = gForkedUid.find(p);
+        if (it == gForkedUid.end()) continue;
+        if (it->second.start != start) { gForkedUid.erase(it); continue; }
+        *uid = it->second.uid;
+        return true;
+    }
+    return false;
+}
+
+// recordedUid; a process just forked may connect before ahl.SystemZygote has its pid: waits for the entry
 bool forkedUid(pid_t pid, uid_t* uid) {
     std::unique_lock<std::mutex> l(gServersMutex);
-    return gForked.wait_for(l, std::chrono::seconds(5), [pid, uid] {
-        pid_t parent = -1;
-        uint64_t start = 0;
-        for (pid_t p = pid; p > 1 && statOf(p, &parent, &start); p = parent) {
-            auto it = gForkedUid.find(p);
-            if (it == gForkedUid.end()) continue;
-            if (it->second.start != start) { gForkedUid.erase(it); continue; }
-            *uid = it->second.uid;
-            return true;
-        }
-        return false;
-    });
+    return gForked.wait_for(l, std::chrono::seconds(5), [pid, uid] { return recordedUid(pid, uid); });
+}
+
+// Process.getUidForPid in this process (frameworks-base-0022): the uid of the record, -1 without one
+jint rpcUidOf(JNIEnv*, jclass, jint pid) {
+    std::lock_guard<std::mutex> l(gServersMutex);
+    uid_t uid = 0;
+    return recordedUid(pid, &uid) ? static_cast<jint>(uid) : -1;
 }
 
 void rpcChecked(JNIEnv*, jclass, jint sandbox) {
@@ -599,6 +608,7 @@ const JNINativeMethod gRpc[] = {
         {"stop", "(Ljava/lang/String;)V", (void*)rpcStop},
         {"checked", "(I)V", (void*)rpcChecked},
         {"forked", "(II)V", (void*)rpcForked},
+        {"uidOf", "(I)I", (void*)rpcUidOf},
         {"endSessions", "(Ljava/lang/String;I)V", (void*)rpcEndSessions},
         {"setServiceManager", "(Landroid/os/IBinder;)V", (void*)rpcSetServiceManager},
         {"serviceAdded", "(Ljava/lang/String;Landroid/os/IBinder;)V", (void*)rpcServiceAdded},

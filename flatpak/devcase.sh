@@ -25,7 +25,8 @@
 #          -W: Status ok), its task is an xdg_toplevel named as the app and shown, the screenshot shows hello's pixels (AHL
 #          draft 7.3 §8, §18)
 #   zygend hello's zygote and portal sub-sandbox end after its process ended (am force-stop) and the grace period, its next
-#          start starts a new one; the WebView app's zygote ends as well (AHL 8.3 §6.4, ahl.SystemZygote AppZygote.idle)
+#          start starts a new one; the WebView app's zygote ends as well (AHL 8.3 §6.4, ahl.SystemZygote AppZygote.idle); no
+#          provider of the world reported as crashing (ContentProviderHelper, frameworks-base-0022)
 #   pidns  the process view of two apps of independent uids (isoapp, isoapp2): pid and mount namespaces, procfs, private markers;
 #          a pidfd of another app, a shared user id (isoshare, isoshare2)
 #          both ways, the broker's side with an app killed, its pid held by a process of no app, stopped and started again (AHL
@@ -193,7 +194,8 @@ case $C in
     chk "hello installed and started (AOSP's zygote in its portal sub-sandbox)" "grep -q '^Success' $O/install.txt && grep -q '^Status: ok' $O/start.txt"
     chk "hello stopped: its zygote and portal sub-sandbox end after the grace period" "grep -q 'AOSP.s zygote of uid [0-9]* ended: no process of its app left' $O/broker.log && [ \$(cat $O/zc2.txt) = \$(( \$(cat $O/zc1.txt) - 1 )) ]"
     chk "... the next start: a new zygote forks hello" "grep -q '^Status: ok' $O/start2.txt && [ \$(grep -c 'system zygote: AOSP.s zygote of io.github.jimbambuli.ahl.hello uid' $O/broker.log) = 2 ]"
-    chk "the WebView app: its renderer forked by its zygote; stopped, its zygote ends as well" "grep -q 'isolated uid 99[0-9]* of io.github.jimbambuli.ahl.web' $O/broker.log && [ \$(grep -c 'ended: no process of its app left' $O/broker.log) -ge 2 ]";;
+    chk "the WebView app: its renderer forked by its zygote; stopped, its zygote ends as well" "grep -q 'isolated uid 99[0-9]* of io.github.jimbambuli.ahl.web' $O/broker.log && [ \$(grep -c 'ended: no process of its app left' $O/broker.log) -ge 2 ]"
+    chk "no provider of the world reported as crashing (ContentProviderHelper: its process' uid the recorded one)" "! grep -q 'is crashing' $O/logcat.txt";;
   starter)
     chk "the PackageManagerService comes up with the starter app (one uninstaller: AOSP's PackageInstaller)" "grep -q 'system services: step pms ok' $O/broker.log"
     chk "every step of the system services ok" "grep -q 'system services: step' $O/broker.log && ! grep -q 'system services: step .* FAILED' $O/broker.log"

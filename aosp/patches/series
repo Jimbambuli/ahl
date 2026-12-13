@@ -7,6 +7,7 @@ frameworks/base frameworks-base-0018-own-pid-with-own-uid.diff
 frameworks/base frameworks-base-0019-access-state-written-at-shutdown.diff
 frameworks/base frameworks-base-0020-pids-as-the-caller-names-them.diff
 frameworks/base frameworks-base-0021-exit-records-and-hint-threads-as-the-app-names-them.diff
+frameworks/base frameworks-base-0022-uid-of-a-process-as-recorded-at-its-start.diff
 frameworks/native frameworks-native-0001-rpc-binder.diff
 frameworks/native frameworks-native-0006-rpc-append-fd-index.diff
 system/core system-core-0002-host-ashmem-memfd.diff
