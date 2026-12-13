@@ -9,14 +9,19 @@ import android.os.BatteryManager;
 import android.os.IBinder;
 import android.os.PowerManager;
 
-/** Started service of the test app: registers the receivers for the system's broadcasts and keeps the process. */
+/** Foreground service of the test app: registers the receivers for the system's broadcasts, schedules the jobs and alarms (Work) and keeps the process. */
 public class Watch extends Service {
     static final String[] ACTIONS = {Intent.ACTION_TIME_TICK, Intent.ACTION_TIME_CHANGED, Intent.ACTION_DATE_CHANGED, Intent.ACTION_TIMEZONE_CHANGED,
             Intent.ACTION_BATTERY_CHANGED, Intent.ACTION_BATTERY_LOW, Intent.ACTION_BATTERY_OKAY, Intent.ACTION_POWER_CONNECTED,
             Intent.ACTION_POWER_DISCONNECTED, Intent.ACTION_DEVICE_STORAGE_LOW, Intent.ACTION_DEVICE_STORAGE_OK, Intent.ACTION_LOCALE_CHANGED,
-            Intent.ACTION_CONFIGURATION_CHANGED, Intent.ACTION_SCREEN_ON, Intent.ACTION_SCREEN_OFF, Intent.ACTION_USER_PRESENT};
+            Intent.ACTION_CONFIGURATION_CHANGED, Intent.ACTION_SCREEN_ON, Intent.ACTION_SCREEN_OFF, Intent.ACTION_USER_PRESENT,
+            android.app.AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED};
 
     @Override public void onCreate() {
+        android.app.NotificationManager nm = getSystemService(android.app.NotificationManager.class);
+        nm.createNotificationChannel(new android.app.NotificationChannel("watch", "Watch", android.app.NotificationManager.IMPORTANCE_LOW));
+        startForeground(1, new android.app.Notification.Builder(this, "watch").setSmallIcon(android.R.drawable.ic_popup_reminder).setContentTitle("Evtest").build(),
+                android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         PowerManager pm = getSystemService(PowerManager.class);
         Main.log("start zone " + java.util.TimeZone.getDefault().getID() + " interactive " + pm.isInteractive());
         BroadcastReceiver r = new BroadcastReceiver() {
@@ -36,6 +41,7 @@ public class Watch extends Service {
         for (String a : ACTIONS) f.addAction(a);
         registerReceiver(r, f);
         Main.log("ready");
+        Work.schedule(this);
     }
     @Override public int onStartCommand(Intent i, int flags, int id) { return START_STICKY; }
     @Override public IBinder onBind(Intent i) { return null; }

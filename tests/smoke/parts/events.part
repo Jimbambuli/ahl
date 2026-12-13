@@ -2,8 +2,9 @@
 # part() runs it under guard (limit: its bound in s, default 300); files: what of tests/smoke it needs in the tree (components/broker.sh)
 group=1
 order=200
-files="docguard.sh events.sh evfake.py portalfake.py"
+limit=420
+files="events.sh evfake.py nmfake.py portalfake.py world.sh"
 part() {
-  T0=$(date +%s); O=$LOGD/smoke-events   # system broadcasts from the desktop's state with fakes (evfake.py) on a private bus
-  open_part events || if guard $O env bash $TREE/broker/events.sh $TREE $O > $O.txt 2>&1; then echo "events   ok $(( $(date +%s)-T0 )) s ($O)"; else echo "events   FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed events; fi
+  T0=$(date +%s); O=$LOGD/smoke-events   # the desktop's state as hardware and user: system broadcasts, jobs, alarms (fakes on buses of its own)
+  if guard $O env bash $TREE/broker/events.sh $TREE $O > $O.txt 2>&1; then echo "events   ok $(( $(date +%s)-T0 )) s ($O)"; else echo "events   FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed events; fi
 }

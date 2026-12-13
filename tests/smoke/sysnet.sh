@@ -12,7 +12,9 @@
 #    VALIDATED from NetworkManager's check, LinkProperties, NetworkInfo), resolves names (InetAddress, Network,
 #    DnsResolver) and fetches https://example.org/ over Network.openConnection with 200;
 #  - NetworkManager's changes reach the app as ConnectivityService's callbacks: ethernet -> ethernet with metered Wi-Fi
-#    beside it -> Wi-Fi alone (the default network changes) -> no network (onLost) -> ethernet;
+#    beside it -> Wi-Fi alone (the default network changes) -> no network (onLost) -> ethernet -> the same ethernet metered
+#    (NetworkManager's Metered changed) -> behind a captive portal (NetworkManager's connectivity check: PORTAL; as
+#    NetworkMonitor's result, the network has CAPTIVE_PORTAL and is not validated) -> ethernet;
 #  - a Wi-Fi network has its WifiInfo from NetworkManager's access point (as TransportInfo, redacted for an app without location);
 #  - WifiService (step wifi) runs unchanged where the machine has a Wi-Fi device (FEATURE_WIFI): the app's WifiManager, a
 #    multicast lock, Wi-Fi off (no Wi-Fi interface of the world's own); without one there is no WifiManager;
@@ -49,8 +51,8 @@ sh activity start-activity -W -n $P/.Main --es io.github.jimbambuli.ahl.steps ne
 # the app's lines: its process writes System.out/err to the log (logcat)
 AL=$H/log/$P.log
 for i in $(seq 600); do grep -qs 'SYS done' $AL $O/logcat.txt && break; sleep 0.1; done
-# NetworkManager's changes: ethernet and metered Wi-Fi beside it -> Wi-Fi alone -> no network -> ethernet
-for s in both wifi-metered none ethernet; do echo $s > $H/nm.ctl; sleep 2; done
+# NetworkManager's changes: ethernet and metered Wi-Fi beside it -> Wi-Fi alone -> no network -> ethernet -> metered -> portal -> ethernet
+for s in both wifi-metered none ethernet ethernet+metered ethernet+portal ethernet; do echo $s > $H/nm.ctl; sleep 2; done
 { cat $AL 2>/dev/null; sed -n 's/.* System\.\(out\|err\): \(SYS .*\)$/\2/p' $O/logcat.txt; } > $O/app.log
 sed -n 's/.*system services: step \([a-z_]*\) \(ok\|FAILED\) \([0-9]*\) ms.*/\1 \2 \3/p' $O/broker.log > $O/steps.txt
 chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }
@@ -81,6 +83,11 @@ else
 fi
 chk "no network: onLost, then ethernet again as a new network" "grep -q 'SYS net listen onLost .* all=0' $O/app.log && [ \$(grep -c 'SYS net callback onAvailable' $O/app.log) -ge 3 ] \
   && grep 'SYS net callback on\(Lost\|Available\)' $O/app.log | tail -1 | grep -q onAvailable"
+chk "the same network becomes metered at run time (NetworkManager's Metered): onCapabilitiesChanged without NOT_METERED" \
+  "grep -q 'SYS net callback onCapabilitiesChanged wifi=false ethernet=true internet=true validated=true notMetered=false' $O/app.log"
+chk "a captive portal (NetworkManager's connectivity PORTAL): CAPTIVE_PORTAL, not validated, as NetworkMonitor reports one" \
+  "grep -q 'SYS net callback onCapabilitiesChanged wifi=false ethernet=true internet=true validated=false notMetered=true portal=true' $O/app.log && grep -q 'NetworkManager connectivity 2 -> validation result 0 portal' $O/broker.log"
+chk "... and validated again after the login (FULL)" "grep 'SYS net callback onCapabilitiesChanged' $O/app.log | tail -1 | grep -q 'ethernet=true internet=true validated=true notMetered=true portal=false'"
 touch $O/done; for i in $(seq 100); do kill -0 $BW 2>/dev/null || break; sleep 0.1; done
 grep -o 'stand-in: [^ ]* [^ ]*' $O/broker.log | sort -u > $O/standins.txt
 kill -KILL -- -$BW 2>/dev/null; kill $NM 2>/dev/null; wait $NM 2>/dev/null; for i in $(seq 100); do pgrep -s $BW > /dev/null || break; sleep 0.1; done   # up to 10 s: under load a killed process takes a while to end (A1-1)
