@@ -30,7 +30,7 @@ if [ "$mode" = in ]; then
   # INNER OUTER of the app's process: its own pid of its last step (getMyMemoryState gives it, frameworks-base-0020), as the
   # system zygote forked it (the broker's log: the last fork with that number there)
   forked() { local p=$(lines $1 | sed -n "s/^NSP system $1 getMyMemoryState pid \([0-9]*\) .*/\1/p" | tail -1)
-    sed -n "s/.*system zygote: $1 uid [0-9]* seq [0-9]* forked by AOSP.s zygote as pid \($p\), here \([0-9]*\)\$/\1 \2/p" $O/broker.log | tail -1; }
+    sed -n "s/.*system zygote: $1 uid [0-9]* seq [0-9]* forked by AOSP.s zygote as pid \($p\), here \([0-9]*\) ([0-9]* ms)\$/\1 \2/p" $O/broker.log | tail -1; }
   st() { sed -n "s/^$2:\s*//p" /proc/$1/status 2>/dev/null | tr -s ' \t' '/'; }
   nsinit() { local p=$1 n k; for k in 1 2 3 4 5 6 7 8; do n=$(st $p NSpid); case $n in */*) ;; *) return;; esac; [ "${n##*/}" = 1 ] && { echo $p; return; }; p=$(st $p PPid); done; }
   nslink() { readlink /proc/$1/ns/$2 2>/dev/null || echo -; }   # "-": not readable here (a process that is not dumpable, in a Flatpak)

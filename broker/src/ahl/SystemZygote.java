@@ -120,6 +120,7 @@ final class SystemZygote {
                 else if (a.startsWith("seq=")) seq = Long.parseLong(a.substring(4));
             }
             if (pkg == null) pkg = nice;
+            long t0 = System.nanoTime();
             if (child != null) {
                 if (child.app == null) throw new IllegalStateException("child zygote " + child.name + " not preloaded");
                 if (!android.os.Process.isIsolated(uid)) throw new IllegalArgumentException("uid " + uid + " is not isolated");
@@ -172,7 +173,7 @@ final class SystemZygote {
             if (child == null) z.forked.put(inner, pid);   // for its exit status (reportExits)
             AppLogs.forked(pid, pkg);
             D.log("system zygote: " + nice + (child != null ? " isolated uid " + uid + " of " + pkg + " (code " + child.app.packageName + ")" : " uid " + uid)
-                    + " seq " + seq + " forked by AOSP's zygote as pid " + inner + ", here " + pid);
+                    + " seq " + seq + " forked by AOSP's zygote as pid " + inner + ", here " + pid + " (" + D.ms(t0) + " ms)");
             return pid;
         } catch (Throwable e) {
             D.log("system zygote: start " + args + ": " + android.util.Log.getStackTraceString(e));
