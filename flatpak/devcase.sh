@@ -4,6 +4,9 @@
 #   starts it (broker/device-world.sh, AHL_HOME a short /tmp dir: socket paths), then devcase-in.sh's steps of CASE (AHL draft 7.2 §13, §18):
 #   zyg    hello installed through PackageManagerService, started through ActivityManagerService: AOSP's zygote in the app's portal
 #          sub-sandbox (box.sh appzygote) forks it, onResume, its window has a buffer in SurfaceFlinger (Venus render servers)
+#   events the desktop's battery (UPower) and time zone (timedated) through the manifest's rights, from fakes on a test system
+#          bus (tests/smoke/evfake.py): BatteryService's sticky BATTERY_CHANGED from the health HAL, TIMEZONE_CHANGED with the
+#          desktop's new zone (natively the part events)
 #   net    systest's step net on a fake NetworkManager (tests/smoke/nmfake.py) as the system bus: DnsResolver in ahl_resolv, https
 #   download systest's step download on the fake NetworkManager: AOSP's DownloadProvider in the system's packages' portal
 #          sub-sandbox fetches a file of a local HTTP server (outside the Flatpak, the shared network's loopback) into Download/
@@ -82,6 +85,10 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     python3 -I '$S'/nmfake.py '$O'/nm.ctl host > '$O'/nmfake.log 2>&1 &
     for i in $(seq 50); do grep -q "^bus " '$O'/nmfake.log && break; sleep 0.1; done
     export DBUS_SYSTEM_BUS_ADDRESS=$(sed -n "s/^bus //p" '$O'/nmfake.log); fi
+  if [ '$C' = events ]; then   # UPower, timedated and logind of evfake.py as the system bus (events.sh); in.sh writes its commands to OUTDIR/ev.ctl
+    mkfifo '$O'/ev.ctl; python3 -I '$S'/evfake.py '$O'/bus < '$O'/ev.ctl > '$O'/evfake.log 2>&1 & exec 7<> '$O'/ev.ctl
+    for i in $(seq 50); do grep -q "^system " '$O'/evfake.log && break; sleep 0.1; done
+    export DBUS_SYSTEM_BUS_ADDRESS=$(sed -n "s/^system //p" '$O'/evfake.log); fi
   if [ '$C' = audio ]; then   # a private PipeWire (devaudio.sh) in the private runtime dir, which the manifest shares (xdg-run/pipewire-0)
     export PIPEWIRE_RUNTIME_DIR=$XDG_RUNTIME_DIR XDG_CONFIG_HOME='$O'/cfg PULSE_RUNTIME_PATH=$XDG_RUNTIME_DIR/pulse; mkdir -p '$O'/cfg
     pipewire > '$O'/pipewire.log 2>&1 & for i in $(seq 100); do [ -S $XDG_RUNTIME_DIR/pipewire-0 ] && break; sleep 0.1; done
@@ -154,6 +161,10 @@ case $C in
     chk "AMS starts its process through AHL's zygote socket, AOSP's zygote in a portal sub-sandbox forks it" "grep -q 'system zygote: io.github.jimbambuli.ahl.hello uid [0-9]* seq [0-9]* forked by AOSP.s zygote' $O/broker.log"
     chk "the activity reaches onResume" "grep -q 'HELLO onResume' $O/hello.txt"
     chk "the app's window has a buffer in SurfaceFlinger" "grep -A1 -E 'Layer \\[[0-9]+\\] .*io.github.jimbambuli.ahl.hello/io.github.jimbambuli.ahl.hello.Main#' $O/sf.txt | grep -qE '^ *visible reason=.*buffer=[0-9]+ frame=[1-9]'";;
+  events)
+    chk "the health HAL reads UPower through the manifest's right: the battery at 80 %, charging" "grep -q 'broker: health: battery present=true level=80 status=2 ac=true' $O/broker.log"
+    chk "the app's sticky BATTERY_CHANGED, then the level UPower changed (15 %)" "grep -q 'registered android.intent.action.BATTERY_CHANGED level 80 status 2 plugged 1 present true low false sticky' $O/app.txt && grep -q 'registered android.intent.action.BATTERY_CHANGED level 15 ' $O/app.txt"
+    chk "timedated's new zone through the manifest's right: TIMEZONE_CHANGED, the app's default zone the new one" "grep -q 'registered android.intent.action.TIMEZONE_CHANGED extra Asia/Tokyo default Asia/Tokyo' $O/app.txt";;
   net)
     chk "the shell installs the app through PackageManagerService, ActivityManagerService starts it (AOSP's zygote)" "grep -q '^Success' $O/install.txt && grep -q 'system zygote: io.github.jimbambuli.ahl.systest uid [0-9]* seq [0-9]* forked' $O/broker.log"
     chk "NetworkManager's network is an agent, validated by its result" "grep -q 'broker: net: agent up: [0-9]* ethernet fake-eth0 default' $O/broker.log"
