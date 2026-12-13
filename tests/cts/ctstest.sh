@@ -56,7 +56,7 @@ for line in "${LIST[@]}"; do read -r apk runner tests <<< "$line"
   # /sdcard/test by path): its app op, as the user allows it in the settings (broker: only with the permission declared)
   < /dev/null timeout 10 $CLI shell cmd appops set $p MANAGE_EXTERNAL_STORAGE allow > /dev/null 2>&1
   # the media files of the package, as its AndroidTest.xml pushes them (bau --cts)
-  for d in ${AHL_CTS_MEDIA:+$AHL_CTS_MEDIA/$apk-*/}; do [ -d $d ] && mkdir -p $O/run/ahl/storage/test && cp -r --reflink=auto $d $O/run/ahl/storage/test/; done
+  for d in ${AHL_CTS_MEDIA:+$AHL_CTS_MEDIA/$apk-*/}; do [ -d $d ] && mkdir -p $O/run/ahl/storage/0/test && cp -r --reflink=auto $d $O/run/ahl/storage/0/test/; done
   n=0
   for t in $tests; do n=$((n + 1)); f=$O/$apk-$n.txt
     # CLASS:SECONDS: a class that takes longer than LIMIT as a whole (data/cts.txt)

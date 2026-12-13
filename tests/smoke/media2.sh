@@ -74,8 +74,8 @@ parecord -d out.monitor --file-format=wav $O/out.wav & REC=$!
 play() {   # play FILE NAME [VIDEO_CODEC|- [p010]]: ahl_mediaplay in a process of the app, its files to $O/NAME, its output to $O/NAME.txt
   mkdir -p $O/$2; chmod 777 $O/$2
   [ -n "$U" ] && [ -S $H/run/sock/$U.sock ] && timeout 90 bwrap --die-with-parent --new-session --unshare-all --cap-drop ALL \
-    --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $DV/apex /apex --ro-bind $V/linkerconfig /linkerconfig \
-    --proc /proc --dev /dev --ro-bind $V/props /dev/__properties__ --bind $H/run/sock/$U.sock /dev/socket/rpc_servicemanager \
+    --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $DV/apex /apex --ro-bind $V/pub/linkerconfig /linkerconfig \
+    --proc /proc --dev /dev --ro-bind $V/pub/props /dev/__properties__ --bind $H/run/sock/$U.sock /dev/socket/rpc_servicemanager \
     --bind-try $V/socket/logdw /dev/socket/logdw --dev-bind /dev/null /dev/hwbinder --dev-bind-try /dev/udmabuf /dev/udmabuf --tmpfs /data \
     --ro-bind $DV/test/bin/ahl_mediaplay /data/local/tmp/ahl_mediaplay --ro-bind $1 /data/local/tmp/in.mp4 --bind $O/$2 /data/local/tmp/out \
     --unshare-user --uid $U --gid $U --clearenv --setenv PATH /system/bin /data/local/tmp/ahl_mediaplay /data/local/tmp/in.mp4 /data/local/tmp/out $3 $4 > $O/$2.txt 2>&1

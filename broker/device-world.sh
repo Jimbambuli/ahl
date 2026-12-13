@@ -15,7 +15,9 @@ T=${AHL_TREE:?}; DV=$(readlink -f $T/device); B=$(readlink -f $T/broker)
 # 2 x RpcSession::kConnections descriptors per process)
 ulimit -Sn $(h=$(ulimit -Hn); [ "$h" = unlimited ] || [ $h -gt 32768 ] && echo 32768 || echo $h)
 . $B/layout.sh; ahl_layout ${AHL_HOME:?}
-V=$AHL_RUN/device; rm -rf $V; mkdir -p $V/props $V/socket/desktop $V/home $V/linkerconfig $V/product; chmod 700 $V
+V=$AHL_RUN/device; rm -rf $V; WP=$V/pub; mkdir -p $WP/props $V/socket/desktop $V/home $WP/linkerconfig $WP/product; chmod 700 $V
+# WP: what of the world every sandbox reads (box.sh: one portal path, read only, however many there are): the property
+# area, the linker configuration, /product, init's environment and derive_classpath's, aconfigd's flag maps and boot copies
 log() { echo "device-world: $*" >&2; }
 # Each of them is a directory (a mount point) on a device: the broker's AHL_PATHS (below, jni/ahlpath.c) names them all
 PATHS=
@@ -24,22 +26,22 @@ PATHS=
 world_link() { ln -s $1 $2 2> /dev/null || { local w="the root or /dev of this sandbox is not writable"
   [ "${2#/dev/}" != "$2" ] && [ -f /.flatpak-info ] && grep -q '^devices=.*\ball\b' /.flatpak-info && w="this sandbox has the host's /dev: an override gives it all devices (devices=all; undo: flatpak override --user --nodevice=all $(sed -n 's/^name=//p' /.flatpak-info))"
   log "cannot make $2: $w"; exit 2; }; PATHS=$PATHS${PATHS:+:}$2=$(readlink -f $1); }
-for l in "$DV/system /system" "$DV/vendor /vendor" "$DV/apex /apex" "$V/product /product" "$DV/system/system_ext /system_ext" \
-         "$V/linkerconfig /linkerconfig" "$V/props /dev/__properties__" "$V/socket /dev/socket"; do world_link $l; done
+for l in "$DV/system /system" "$DV/vendor /vendor" "$DV/apex /apex" "$WP/product /product" "$DV/system/system_ext /system_ext" \
+         "$WP/linkerconfig /linkerconfig" "$WP/props /dev/__properties__" "$V/socket /dev/socket"; do world_link $l; done
 PATHS=$PATHS:/product=$(readlink -f $DV/system/product)   # /product's files are links into the system's (cp -rs below)
 # /product as the device build's, plus the starter app as a privileged app of it (a device's own installer and launcher):
 # the PackageManager scans it with the system's apps, its privileged permissions from its privapp-permissions file. The
 # links name the files by their device path (/system/product), so an app's sandbox (box.sh appzygote) shows this /product too
-cp -rs /system/product/. $V/product/; S=${AHL_STARTER_APK:-$T/starter/apk-starter.apk}
-if [ -f $S ]; then mkdir -p $V/product/priv-app/ApkStarter $V/product/etc/permissions; cp -p $S $V/product/priv-app/ApkStarter/ApkStarter.apk   # -p: its time stays (PackageManager takes another time for a changed package and collects its certificates again)
-  cp $B/etc/permissions/privapp-permissions-apkstarter.xml $V/product/etc/permissions/; fi
+cp -rs /system/product/. $WP/product/; S=${AHL_STARTER_APK:-$T/starter/apk-starter.apk}
+if [ -f $S ]; then mkdir -p $WP/product/priv-app/ApkStarter $WP/product/etc/permissions; cp -p $S $WP/product/priv-app/ApkStarter/ApkStarter.apk   # -p: its time stays (PackageManager takes another time for a changed package and collects its certificates again)
+  cp $B/etc/permissions/privapp-permissions-apkstarter.xml $WP/product/etc/permissions/; fi
 # Wi-Fi (AHL 8.3 §8, §9): the hardware feature android.hardware.wifi (frameworks/native/data/etc/android.hardware.wifi.xml)
 # when the desktop has a Wi-Fi device (a wireless interface, as HostNetwork tells Wi-Fi from Ethernet), else none, as a device
 # without Wi-Fi. With it SystemServer starts WifiService (data/system-services.txt, step wifi). The desktop's NetworkManager
 # runs the device: no wificond, supplicant or Wi-Fi HAL in the world
 for n in /sys/class/net/*; do
-  if [ -d $n/wireless ] || grep -qx DEVTYPE=wlan $n/uevent 2> /dev/null; then mkdir -p $V/product/etc/permissions
-    printf '<permissions>\n    <feature name="android.hardware.wifi" />\n</permissions>\n' > $V/product/etc/permissions/android.hardware.wifi.xml; break; fi
+  if [ -d $n/wireless ] || grep -qx DEVTYPE=wlan $n/uevent 2> /dev/null; then mkdir -p $WP/product/etc/permissions
+    printf '<permissions>\n    <feature name="android.hardware.wifi" />\n</permissions>\n' > $WP/product/etc/permissions/android.hardware.wifi.xml; break; fi
 done
 # init.rc's directories of /data the services expect (post-fs-data: FontManagerService's updatable fonts)
 mkdir -p $AHL_REG $AHL_APPS $AHL_SYS/system $AHL_SYS/tombstones $AHL_SYS/dalvik-cache $AHL_SYS/fonts/files $AHL_SYS/fonts/config $AHL_STORE $AHL_LOG $AHL_RUN/sock $AHL_RUN/shell
@@ -50,21 +52,31 @@ mkdir -p $AHL_REG $AHL_APPS $AHL_SYS/system $AHL_SYS/tombstones $AHL_SYS/dalvik-
 for a in $DV/apex/*/; do n=${a%/}; n=${n##*/}; [ "${n#*@}" = "$n" ] || continue
   mkdir -p $AHL_SYS/misc/apexdata/$n $AHL_SYS/misc_de/0/apexdata/$n $AHL_SYS/misc_ce/0/apexdata/$n; done
 world_link $AHL_SYS /data
+# The shared storage (AHL 8.3 §10), vold's emulated volume of /data/media (StorageManagerService has it from the vold stand-in,
+# StandIns.Vold): user N's at /data/media/N, the data directory's storage/N (layout.sh: AHL_STORE), seen as /storage/emulated/N,
+# with a device's links /storage/self/primary and /sdcard. A data directory that kept user 0's storage in storage/ itself
+# (before the volume) has it moved into storage/0. The apps' views of it: box.sh appzygote
+if [ ! -d $AHL_STORE/0 ]; then mkdir -p $AHL_STORE/.0
+  for e in $AHL_STORE/* $AHL_STORE/.[!.]*; do [ -e "$e" ] && [ "$e" != $AHL_STORE/.0 ] && mv "$e" $AHL_STORE/.0/; done; mv $AHL_STORE/.0 $AHL_STORE/0; fi
+[ -L $AHL_SYS/media ] || { rmdir $AHL_SYS/media/0 $AHL_SYS/media 2> /dev/null; [ ! -e $AHL_SYS/media ] && ln -s $AHL_STORE $AHL_SYS/media; } \
+  || { log "$AHL_SYS/media is not empty: the shared storage is $AHL_STORE"; exit 2; }
+mkdir -p /storage/self; world_link $AHL_STORE /storage/emulated; ln -s /storage/emulated/0 /storage/self/primary; ln -s /storage/self/primary /sdcard
 # the linker configuration of the world, plus the real paths of /data and of /data/app, the registry (the world's own real
 # paths are in it already): where /data/app is a symlink (an app's portal sub-sandbox, box.sh appzygote) the linker checks an
-# installed app's files by their real path (ART's dlopen of the app's oat/x86_64/base.odex)
-cp -r $DV/linkerconfig/. $V/linkerconfig/; chmod -R u+w $V/linkerconfig
-for f in $V/linkerconfig/ld.config.txt $V/linkerconfig/*/ld.config.txt; do [ -f "$f" ] || continue
+# installed app's files by their real path (ART's dlopen of the app's oat/x86_64/base.odex); there its code directories are the
+# sandbox's view of them (AHL_RUN/code, box.sh appzygote)
+cp -r $DV/linkerconfig/. $WP/linkerconfig/; chmod -R u+w $WP/linkerconfig
+for f in $WP/linkerconfig/ld.config.txt $WP/linkerconfig/*/ld.config.txt; do [ -f "$f" ] || continue
   sed -E -i 's#^(namespace\.[^ ]+\.permitted\.paths) *\+?= */data(/.*)?$#&\n\1 += '$(readlink -f /data)'\2#' $f
-  sed -E -i -e 's#^(namespace\.[^ ]+\.permitted\.paths) *\+?= */data(/app)?$#&\n\1 += '$(readlink -f $AHL_REG)'#' \
+  sed -E -i -e 's#^(namespace\.[^ ]+\.permitted\.paths) *\+?= */data(/app)?$#&\n\1 += '$(readlink -f $AHL_REG)'\n\1 += '$(readlink -f $AHL_RUN)/code'#' \
     -e 's#^(namespace\.[^ ]+\.permitted\.paths) *\+?= */data/app(/.*)$#&\n\1 += '$(readlink -f $AHL_REG)'\2#' $f; done
 # An APEX's program finds its configuration (/linkerconfig/APEX/ld.config.txt) by its path under /apex, which the linker takes
 # from /proc/self/exe: in a sandbox whose /apex is a symlink (a portal sub-sandbox, box.sh hal) that is the world's real path,
 # and the linker reads the general file. So that file has every APEX's section too, chosen by its dir. line (realpath-resolved
 # by the linker as the others): artd, the media and audio APEXes' services then link as natively (box.sh binds /apex there)
-d=; c=; for f in $V/linkerconfig/*/ld.config.txt; do [ -f "$f" ] || continue
+d=; c=; for f in $WP/linkerconfig/*/ld.config.txt; do [ -f "$f" ] || continue
   d+=$(grep '^dir\.' $f)$'\n'; c+=$(grep -v '^dir\.' $f)$'\n'; done
-[ -n "$d" ] && { printf '%s' "$d"; cat $V/linkerconfig/ld.config.txt; printf '%s' "$c"; } > $V/linkerconfig/ld.config.all && mv $V/linkerconfig/ld.config.all $V/linkerconfig/ld.config.txt
+[ -n "$d" ] && { printf '%s' "$d"; cat $WP/linkerconfig/ld.config.txt; printf '%s' "$c"; } > $WP/linkerconfig/ld.config.all && mv $WP/linkerconfig/ld.config.all $WP/linkerconfig/ld.config.txt
 # init's property loading (build.prop files in init's order, later values win; AHL's own fixed values are the product's:
 # aosp/vendor/ahl/product/ahl_x86_64.mk; what the tree is built from, ro.ahl.build.*: bau's data/build.prop) and what init
 # and servicemanager set at run time
@@ -109,15 +121,17 @@ ln -s property_service /dev/socket/property_service_for_system
 ENV=(); while read -r k n v; do [ "$k" = export ] && ENV+=("$n=$v"); done < $DV/init.environ.rc
 E0=(env -i PATH=/system/bin HOME=$V/home "${ENV[@]}")
 env -i PATH=/system/bin /system/bin/logd 2>> $AHL_LOG/device.log &
-"${E0[@]}" /apex/com.android.sdkext/bin/derive_classpath $V/classpath.env 2>> $AHL_LOG/device.log
+"${E0[@]}" /apex/com.android.sdkext/bin/derive_classpath $WP/classpath.env 2>> $AHL_LOG/device.log
 # aconfigd.rc: the flag storage the services read (/metadata/aconfig; platform-init for the system's flags, init for the
 # mainline modules')
-mkdir -p $V/metadata/aconfig/flags $V/metadata/aconfig/maps $V/metadata/aconfig/boot; world_link $V/metadata /metadata
+# (maps and boot in WP, links to them where aconfigd writes; its overrides, flags, stay its own)
+mkdir -p $V/metadata/aconfig/flags $WP/aconfig/maps $WP/aconfig/boot; ln -s $WP/aconfig/maps $WP/aconfig/boot $V/metadata/aconfig/
+world_link $V/metadata /metadata
 "${E0[@]}" /system/bin/aconfigd-system platform-init 2>> $AHL_LOG/device.log || log "aconfigd-system platform-init: rc $?"
 "${E0[@]}" /apex/com.android.configinfrastructure/bin/aconfigd-mainline init 2>> $AHL_LOG/device.log || log "aconfigd-mainline init: rc $?"
-CP=(); while read -r k n v; do [ "$k" = export ] && CP+=("$n=$v"); done < $V/classpath.env
+CP=(); while read -r k n v; do [ "$k" = export ] && CP+=("$n=$v"); done < $WP/classpath.env
 # init's environment, which its services inherit (box.sh hal)
-printf '%s\n' "${ENV[@]}" "${CP[@]}" > $V/environ
+printf '%s\n' "${ENV[@]}" "${CP[@]}" > $WP/environ
 # every process finds its own service manager socket at the same path: fd 5 (AHL draft 7.1 §5, §18); libbinder 0007 goes on
 # without kernel binder where it exists. The broker is the service manager itself: its fd 5 only marks the path.
 : > $V/marker; ln -s /proc/self/fd/5 /dev/socket/rpc_servicemanager

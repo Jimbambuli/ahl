@@ -75,12 +75,38 @@ final class StandIns {
      *  encryption, so the CE storage of user 0 is readable from the start; getUnlockedUsers says so, as vold does after a
      *  userspace reboot (StorageManagerService.restoreCeUnlockedUsers). Then UserController unlocks user 0 without the
      *  synthetic password (which needs keystore2: gate Keystore). prepareUserStorage makes the user's directories of the
-     *  internal volume as vold's fscrypt_prepare_user_storage does (FsCrypt.cpp, without key policy and chown). Every other
+     *  internal volume as vold's fscrypt_prepare_user_storage does (FsCrypt.cpp, without key policy and chown).
+     *  The shared storage is vold's emulated volume of /data/media (VolumeManager::createEmulatedVolumesForUser), told to the
+     *  listener as vold tells it: created when a user starts ("emulated;USER"), mounted on StorageManagerService's mount
+     *  (EmulatedVolume::doMount: internal path /data/media, path /storage/emulated, then mounted), unmounted, destroyed when
+     *  the user stops; reset forgets them. There is no FUSE (no /dev/fuse, no mount in a sandbox): mount does not ask the
+     *  callback (onVolumeChecking), so StorageManagerService starts no FUSE session of MediaProvider; the sandboxes show
+     *  the directory itself (device-world.sh, box.sh appzygote). setupAppDir makes an app's directory in it. Every other
      *  call as a stand-in */
     static final class Vold extends StandIn {
         Vold(java.util.Set<String> zero) { super("vold", "android.os.IVold", zero); }
+        private android.os.IVoldListener listener;
+        private final java.util.Set<Integer> users = new java.util.HashSet<>();   // whose emulated volume exists
+        /** vold's listener calls come from its own thread (oneway), never in a call of StorageManagerService's */
+        private final java.util.concurrent.ExecutorService events = java.util.concurrent.Executors.newSingleThreadExecutor();
+        private interface Event { void send(android.os.IVoldListener l) throws android.os.RemoteException; }
+        private void tell(Event e) {
+            final android.os.IVoldListener l = listener;
+            if (l != null) events.execute(() -> { try { e.send(l); } catch (android.os.RemoteException x) { D.log("stand-in: vold listener: " + x); } });
+        }
+        private static int user(String volId) {
+            return volId.startsWith("emulated;") ? Integer.parseInt(volId.substring(9)) : -1;
+        }
         @Override protected boolean onTransact(int code, android.os.Parcel data, android.os.Parcel reply, int flags) throws android.os.RemoteException {
             String m = method("android.os.IVold", code);
+            switch (m) {
+                case "setListener": case "reset": case "onUserStarted": case "onUserStopped": case "mount": case "unmount": case "setupAppDir":
+                    data.enforceInterface("android.os.IVold");
+                    if (volume(m, data)) { if (reply != null) reply.writeNoException(); return true; }
+                    if (reply != null) reply.writeException(new IllegalArgumentException("AHL stand-in vold: " + m + " of no emulated volume"));
+                    return true;
+                default: break;
+            }
             if (m.equals("getUnlockedUsers")) {
                 data.enforceInterface("android.os.IVold");
                 D.log("stand-in: vold getUnlockedUsers: [0] (no file-based encryption)");
@@ -101,6 +127,58 @@ final class StandIns {
             D.log("stand-in: vold prepareUserStorage " + uuid + " user " + user + " flags " + fl);
             reply.writeNoException();
             return true;
+        }
+
+        /** the emulated volumes' calls (above); false: not one of an emulated volume */
+        private synchronized boolean volume(String m, android.os.Parcel data) {
+            switch (m) {
+                case "setListener":
+                    listener = android.os.IVoldListener.Stub.asInterface(data.readStrongBinder());
+                    return true;
+                case "reset":
+                    users.clear();
+                    return true;
+                case "onUserStarted": {
+                    final int u = data.readInt();
+                    if (!users.add(u)) return true;
+                    new java.io.File("/data/media/" + u).mkdirs();
+                    D.log("stand-in: vold emulated;" + u + " created (/data/media/" + u + ")");
+                    tell(l -> l.onVolumeCreated("emulated;" + u, android.os.IVold.VOLUME_TYPE_EMULATED, null, null, u));
+                    tell(l -> l.onVolumeStateChanged("emulated;" + u, android.os.IVold.VOLUME_STATE_UNMOUNTED, u));
+                    return true;
+                }
+                case "onUserStopped": {
+                    final int u = data.readInt();
+                    if (users.remove(u)) tell(l -> l.onVolumeDestroyed("emulated;" + u));
+                    return true;
+                }
+                case "mount": case "unmount": {
+                    final String id = data.readString();
+                    final int u = user(id);
+                    if (!users.contains(u)) return false;
+                    if (m.equals("mount")) {
+                        tell(l -> l.onVolumeStateChanged(id, android.os.IVold.VOLUME_STATE_CHECKING, u));
+                        tell(l -> l.onVolumeInternalPathChanged(id, "/data/media"));
+                        tell(l -> l.onVolumePathChanged(id, "/storage/emulated"));
+                        tell(l -> l.onVolumeStateChanged(id, android.os.IVold.VOLUME_STATE_MOUNTED, u));
+                    } else {
+                        tell(l -> l.onVolumeStateChanged(id, android.os.IVold.VOLUME_STATE_EJECTING, u));
+                        tell(l -> l.onVolumeStateChanged(id, android.os.IVold.VOLUME_STATE_UNMOUNTED, u));
+                    }
+                    D.log("stand-in: vold " + m + " " + id);
+                    return true;
+                }
+                case "setupAppDir": {
+                    // as VolumeManager::setupAppDir: an app's directory below Android/ of an emulated volume, made (no
+                    // owner here: the sandbox maps one uid); the path names the user's /storage/emulated/USER
+                    String path = data.readString();
+                    java.nio.file.Path p = java.nio.file.Paths.get(path).normalize();
+                    if (!p.toString().equals(path) || !p.startsWith("/storage/emulated") || p.getNameCount() < 6 || !p.getName(3).toString().equals("Android")) return false;
+                    new java.io.File(path).mkdirs();
+                    return true;
+                }
+                default: return false;
+            }
         }
     }
 
@@ -156,8 +234,11 @@ final class StandIns {
                         int user = data.readInt(), fl = data.readInt();
                         if ((fl & 1) != 0) remove(user, pkg, false);   // FLAG_STORAGE_DE
                         if ((fl & 2) != 0) remove(user, pkg, true);    // FLAG_STORAGE_CE
+                        if ((fl & 4) != 0) for (String t : new String[] {"data", "media", "obb"}) deleteLinked(external(user, t, pkg));   // FLAG_STORAGE_EXTERNAL
                         // all of user 0's data: the app's place goes with it, the root of its sandbox's /data too (box.sh appzygote)
-                        if (user == 0 && (fl & 3) == 3) deleteTree(java.nio.file.Paths.get(System.getenv("AHL_APPS"), pkg));
+                        if (user == 0 && (fl & 3) == 3) {
+                            deleteLinked(java.nio.file.Paths.get(System.getenv("AHL_APPS"), pkg));
+                        }
                         D.log("stand-in: installd destroyAppData " + pkg + " user " + user + " flags " + fl);
                         reply.writeNoException();
                         return true;
@@ -168,8 +249,13 @@ final class StandIns {
                         String pkg = data.readString();
                         int user = data.readInt(), fl = data.readInt();
                         // as InstalldNativeService::clearAppData: the contents of CE and DE, or only their cache or code_cache
-                        // (FLAG_CLEAR_CACHE_ONLY 0x10, FLAG_CLEAR_CODE_CACHE_ONLY 0x20); no shared storage is mounted here
+                        // (FLAG_CLEAR_CACHE_ONLY 0x10, FLAG_CLEAR_CODE_CACHE_ONLY 0x20); in the shared storage
+                        // (FLAG_STORAGE_EXTERNAL) Android/data/PKG's contents or only its cache, and Android/media/PKG's (not obb)
                         String sub = (fl & 0x10) != 0 ? "cache" : (fl & 0x20) != 0 ? "code_cache" : null;
+                        if ((fl & 4) != 0 && (fl & 0x20) == 0) for (String t : sub == null ? new String[] {"data", "media"} : new String[] {"data"}) {
+                            java.io.File[] l = (sub == null ? external(user, t, pkg) : external(user, t, pkg).resolve(sub)).toFile().listFiles();
+                            if (l != null) for (java.io.File f : l) deleteTree(f.toPath());
+                        }
                         for (boolean ce : new boolean[] {true, false}) {
                             if ((fl & (ce ? 2 : 1)) == 0) continue;
                             java.nio.file.Path d = user == 0 ? shared(pkg, ce) : dir(user, pkg, ce);
@@ -323,6 +409,11 @@ final class StandIns {
             try { return android.system.Os.lstat(p.toString()).st_blocks * 512; } catch (android.system.ErrnoException e) { return 0; }
         }
 
+        /** an app's directory of the shared storage: Android/data, media or obb of the user's (/data/media/USER) */
+        private static java.nio.file.Path external(int user, String type, String pkg) {
+            return java.nio.file.Paths.get("/data/media/" + user + "/Android/" + type + "/" + pkg);
+        }
+
         /** the path the services use for an app's CE or DE data */
         private static java.nio.file.Path dir(int user, String pkg, boolean ce) {
             return java.nio.file.Paths.get("/data/" + (ce ? "user/" : "user_de/") + user + "/" + pkg);
@@ -357,6 +448,14 @@ final class StandIns {
             if (java.nio.file.Files.isSymbolicLink(d)) java.nio.file.Files.delete(d); else deleteTree(d);
             if (user == 0) deleteTree(shared(pkg, ce));
         }
+    }
+
+    /** a directory with what is in it; where it is a link (box.sh appzygote: the data and the shared storage directories of
+     *  several packages in one directory, the system's, a shared user id's), the link and the directory it names */
+    static void deleteLinked(java.nio.file.Path d) throws java.io.IOException {
+        if (!java.nio.file.Files.isSymbolicLink(d)) { deleteTree(d); return; }
+        if (java.nio.file.Files.exists(d)) deleteTree(d.toRealPath());
+        java.nio.file.Files.delete(d);
     }
 
     /** a directory with what is in it, without following links */

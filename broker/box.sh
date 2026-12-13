@@ -23,9 +23,11 @@ DV=$(readlink -f ${AHL_TREE:-$(cd "$(dirname "$0")/.." && pwd)}/device) DW=$R/de
 # the flag storage aconfigd made for the world (device-world.sh), read only at /metadata/aconfig/maps and boot in every
 # process, as on a device (all domains may map these files; aconfigd's own directory of overrides, flags, stays its): without
 # it an app's process reads no flag of the new storage (AconfigPackage: "package ... cannot be found on the device")
-AC=$DW/metadata/aconfig
+# What of the world every sandbox reads, WP (device-world.sh): in a portal sub-sandbox one path, read only, whatever is in
+# it, so that a portal call passes few descriptors (one per path; dbus-daemon's session bus takes 16 per message)
+WP=$DW/pub AC=$DW/pub/aconfig
 acb=(--ro-bind-try $AC/maps /metadata/aconfig/maps --ro-bind-try $AC/boot /metadata/aconfig/boot)   # natively (bwrap)
-acf=(--sandbox-expose-path-ro=$AC/maps --sandbox-expose-path-ro=$AC/boot)                           # a portal sub-sandbox ...
+wpf=(--sandbox-expose-path-ro=$WP)                                                                  # a portal sub-sandbox ...
 acl() { mkdir -p /metadata/aconfig; ln -sfn $AC/maps /metadata/aconfig/maps; ln -sfn $AC/boot /metadata/aconfig/boot; }   # ... and its paths
 # box.sh hal SOCK UID PROGRAM ARG...   a native process of the Android world (ahl.Hals): an unchanged program of the
 # x86_64 device build (bionic) as uid UID (in a Flatpak: the user's), in a sandbox of its own with the device's layout:
@@ -33,7 +35,7 @@ acl() { mkdir -p /metadata/aconfig; ln -sfn $AC/maps /metadata/aconfig/maps; ln 
 # /dev/__properties__, its log daemon, the broker's service manager socket SOCK for the process at
 # /dev/socket/rpc_servicemanager; no network, nothing of the user.
 if [ "$role" = hal ]; then
-  P=$DW/props sock=$1 uid=$2; shift 2
+  P=$WP/props sock=$1 uid=$2; shift 2
   # A glibc program of the device world's host/ part (/host/...: the audio HAL on PipeWire, AHL draft 7.1 §7): a process of
   # the desktop's side as the bridges are, in this (the main) sandbox (§18), with the runtime's /usr and the world's host
   # libraries (its RUNPATH), AHL's own libraries for what it loads (libahl_pipewire), the desktop's PipeWire only where the
@@ -72,7 +74,7 @@ if [ "$role" = hal ]; then
   va=(); [ -n "$AHL_HAL_VAAPI" ] && [ -z "$IN" ] && [ -x $AHL_N/bin/ahl_vaapi ] && va=(env -u LD_PRELOAD -u LD_LIBRARY_PATH $AHL_N/bin/ahl_vaapi 9)
   # init's environment of its services (device-world.sh: init.environ.rc's exports and derive_classpath's, init.rc load_exports):
   # artd and the dex2oat it runs read BOOTCLASSPATH and DEX2OATBOOTCLASSPATH from it
-  ie=(); mapfile -t ie < $DW/environ
+  ie=(); mapfile -t ie < $WP/environ
   # thread priorities without rights as in the broker (jni/prio_device.c, AHL draft 7.2 §5); with "capabilities CHOWN" (ahl.Hals)
   # also a change of owner the sandbox cannot represent succeeds without effect (jni/owner_device.c). System programs only: a
   # vendor process' linker namespace does not reach /system/lib64
@@ -91,7 +93,7 @@ if [ "$role" = hal ]; then
     # /dev/hwbinder as on a device without HIDL services (hwservicemanager.disabled): libhidl only checks it is there and
     # then answers with no HIDL instances (ServiceManagement.cpp defaultServiceManager1_2: without it a null manager,
     # keystore2's get_hidl_instances dereferences it); nothing opens it
-    hb+=(--ro-bind $DV/apex /apex --ro-bind $DW/linkerconfig /linkerconfig --bind-try $DW/socket/logdw /dev/socket/logdw --dev-bind /dev/null /dev/hwbinder)
+    hb+=(--ro-bind $DV/apex /apex --ro-bind $WP/linkerconfig /linkerconfig --bind-try $DW/socket/logdw /dev/socket/logdw --dev-bind /dev/null /dev/hwbinder)
     hb+=("${acb[@]}" --ro-bind $P /dev/__properties__ --bind $sock /dev/socket/rpc_servicemanager --dev-bind-try /dev/udmabuf /dev/udmabuf --unshare-user --uid $uid --gid $uid)
     [ -n "$VS" ] && hb+=(--bind $VS/vtest /dev/socket/venus)
     [ -n "$AHL_HAL_DISPLAY" ] && hb+=(--bind $DW/socket/desktop /dev/socket/desktop)
@@ -100,11 +102,10 @@ if [ "$role" = hal ]; then
     exec "${va[@]}" bwrap --die-with-parent --new-session --unshare-all "${hn[@]}" --cap-drop ALL "${hb[@]}" --clearenv --setenv PATH /system/bin:/vendor/bin "${he[@]}" "$@"
   elif [ -z "$IN" ]; then   # a portal sub-sandbox, in which this role runs again
     fs=(--sandbox --watch-bus --forward-fd=200); [ -n "${hn[*]}" ] || fs+=(--no-network); [ -n "$sd" ] && fs+=(--sandbox-expose-path=$sd)
-    fs+=(--sandbox-expose-path-ro=$P "${acf[@]}" --forward-fd=5)
+    fs+=("${wpf[@]}" --forward-fd=5)
     # /dev/udmabuf (natively bound into each service): a portal sub-sandbox has no device but /dev/dri's with share-gpu, so
     # its descriptor, opened here (--device=dri gives the main sandbox the device), at /dev/udmabuf there (minigbm's buffers)
     [ -c /dev/udmabuf ] && exec 7<>/dev/udmabuf && fs+=(--forward-fd=7)
-    fs+=(--sandbox-expose-path-ro=$DW/linkerconfig --sandbox-expose-path-ro=$DW/environ)
     # logd's socket: a hard link in a directory of its own (the world's /dev/socket has the init sockets of every service)
     [ -S $DW/socket/logdw ] && mkdir -p $DW/logdw && { [ -S $DW/logdw/logdw ] || ln -L $DW/socket/logdw $DW/logdw/logdw; } && fs+=(--sandbox-expose-path=$DW/logdw)
     [ -n "$VS" ] && fs+=(--sandbox-expose-path=$VS)
@@ -119,7 +120,7 @@ if [ "$role" = hal ]; then
   echo >&200   # it began (spawn --retry); the device's paths as symlinks in the sub-sandbox's own root and /dev
   ulimit -Sn $(h=$(ulimit -Hn); [ "$h" = unlimited ] || [ $h -gt 32768 ] && echo 32768 || echo $h)   # init.rc's, as device-world.sh (the portal's limits, not the broker's)
   ln -sfn $DV/system /system; ln -sfn $DV/vendor /vendor; ln -sfn $P /dev/__properties__; acl
-  ln -sfn $DV/apex /apex; ln -sfn $DW/linkerconfig /linkerconfig
+  ln -sfn $DV/apex /apex; ln -sfn $WP/linkerconfig /linkerconfig
   for a in "${hd[@]}"; do mkdir -p ${a%/*} && ln -sfn $AHL_SYS${a#/data} $a; done
   [ -n "${ad[*]}" ] && ln -sfn ${ad[0]} /data
   # the HAL dies with the broker, as natively (--die-with-parent): fd 200 ends once the broker's spawn is gone; this
@@ -170,22 +171,39 @@ fi
 # dnsproxyd (group inet), the isolated processes' directory as a symlink; the zygote makes its sockets there, where the broker
 # connects (ahl.SystemZygote). The portal maps no uid: libahl_d_appzygote reports the app's (AHL_UID) and the device paths of
 # descriptors in the world (AHL_WORLD) for the zygote's descriptor check.
+# The shared storage (device-world.sh: the emulated volume, user 0's at AHL_STORE/0): the system's packages see all of it
+# at /storage/emulated (MediaProvider, ExternalStorageProvider, DownloadProvider; a device gives them the volume itself),
+# any other app its own Android/data, Android/media and Android/obb directories of user 0 (of each package of its uid) in
+# an empty skeleton it cannot write to, none of another app's (AHL 8.3 §6.5); the shared folders through MediaProvider and
+# the file picker. /storage/self/primary and /sdcard as on a device.
 if [ "$role" = appzygote ]; then
   pkg=$1 uid=$2 sock=$3; d=$AHL_APPS/$pkg; base=${sock%.sock}; muid=$uid; SH=(); PK=()
   if [ -n "$AHL_APP_SHARED" ]; then base=${sock%.uid}; muid=1000; SH=(AHL_UIDS=1); [ -n "$IN" ] || mapfile -t PK < "$AHL_APP_SHARED"; fi   # the list: outside (the sub-sandbox does not show it)
   # the other installed packages of the app's uid (a shared user id; AHL_APP_PACKAGES from ahl.SystemZygote): their data beside
   # the app's, their code (AHL_APP_CODE: one directory per package), as a device gives the uid all of them
   UP=(); for p in $AHL_APP_PACKAGES; do [ "$p" != "$pkg" ] && UP+=($p); done
+  # an app's own directories of the shared storage, Android/TYPE/PKG of user 0's: those of a shared user id's packages
+  # are in one hidden directory of it, SG (Android/.uid-UID/TYPE/PKG, no media scan: .nomedia), with Android/TYPE/PKG a link
+  # there, so that a portal sub-sandbox shows them as one path (below)
+  SG=; [ ${#UP[@]} -gt 0 ] && SG=$AHL_STORE/0/Android/.uid-$uid
+  own() { if [ -n "$SG" ]; then echo $SG/$1/$2; else readlink -m $AHL_STORE/0/Android/$1/$2; fi; }   # (one that was a shared user id's)
   S=$base.dev
   ENV=(); while read -r k n v; do [ "$k" = export ] && ENV+=("$n=$v"); done < $DV/init.environ.rc
-  while read -r k n v; do [ "$k" = export ] && ENV+=("$n=$v"); done < $DW/classpath.env
+  while read -r k n v; do [ "$k" = export ] && ENV+=("$n=$v"); done < $WP/classpath.env
   SDKV=(); [ -n "$AHL_SDK" ] && SDKV=(AHL_SDK=$AHL_SDK AHL_RELEASE=$AHL_RELEASE)   # the Android version the app sees (ahl.SystemZygote)
   if [ -n "$IN" ]; then   # the portal sub-sandbox (below): its paths, then the zygote as natively
     echo >&200   # it began (spawn --retry)
     ulimit -Sn $(h=$(ulimit -Hn); [ "$h" = unlimited ] || [ $h -gt 32768 ] && echo 32768 || echo $h)   # init.rc's, as device-world.sh (the portal's limits, not the broker's)
-    ln -sfn $DV/system /system; ln -sfn $DV/vendor /vendor; ln -sfn $DW/product /product; ln -sfn $DV/apex /apex; ln -sfn $DV/system/system_ext /system_ext
-    ln -sfn $DW/linkerconfig /linkerconfig; ln -sfn $DW/props /dev/__properties__; ln -sfn /dev/null /dev/hwbinder; acl
-    ln -sfn $S /dev/socket; ln -sfn $d/root /data; cd /
+    ln -sfn $DV/system /system; ln -sfn $DV/vendor /vendor; ln -sfn $WP/product /product; ln -sfn $DV/apex /apex; ln -sfn $DV/system/system_ext /system_ext
+    ln -sfn $WP/linkerconfig /linkerconfig; ln -sfn $WP/props /dev/__properties__; ln -sfn /dev/null /dev/hwbinder; acl
+    ln -sfn $S /dev/socket; ln -sfn $d/root /data
+    # the shared storage: all of it for the system's packages (MediaProvider, ExternalStorageProvider, DownloadProvider: on a
+    # device their view of it is the volume's), else the app's own directories of user 0's in an empty skeleton (below)
+    mkdir -p /storage/self
+    if [ ${#SH[@]} -gt 0 ]; then ln -sfn $AHL_STORE /storage/emulated
+    else for t in data media obb; do mkdir -p /storage/emulated/0/Android/$t; for p in $pkg "${UP[@]}"; do ln -sfn $(own $t $p) /storage/emulated/0/Android/$t/$p; done; done
+      chmod 0555 /storage/emulated/0/Android/* /storage/emulated/0/Android /storage/emulated/0 /storage/emulated; fi
+    ln -sfn /storage/emulated/0 /storage/self/primary; ln -sfn /storage/self/primary /sdcard; chmod 0555 /storage/self /storage; cd /
     for f in /proc/$$/fd/*; do n=${f##*/}; [ $n -gt 2 ] && [ $n != 200 ] && [ $n != 255 ] && [ -e $f ] && exec {n}>&-; done   # nothing inherited reaches the zygote
     $B/spawn - - env -i PATH=/system/bin:/vendor/bin "${ENV[@]}" "${SDKV[@]}" "${SH[@]}" LD_PRELOAD=/system/lib64/libahl_d_appzygote.so AHL_ZYGOTE_SOCKETS=1 \
       AHL_UID=$muid AHL_WORLD=$DV /system/bin/app_process64 -Xzygote /system/bin --zygote --socket-name=zygote < /dev/null > /dev/null 2>&1 200>&- &
@@ -197,17 +215,31 @@ if [ "$role" = appzygote ]; then
   fi
   mkdir -p $d/root/app $d/root/user/0 $d/root/user_de/0 $d/root/dalvik-cache $d/root/misc $d/ce $d/de
   . $B/render-server.sh; render_server $DW/venus/app-$uid || exit 1
+  # the app's own directories of the shared storage, of each package of its uid (made before its sandbox shows them; the
+  # system's packages see all of it, below)
+  if [ ${#PK[@]} = 0 ]; then for t in data media obb; do for p in $pkg "${UP[@]}"; do e=$AHL_STORE/0/Android/$t/$p
+    if [ -n "$SG" ] && [ ! -L $e ]; then mkdir -p $e $SG/$t; mv -T $e $SG/$t/$p; ln -s ../.uid-$uid/$t/$p $e; fi
+    mkdir -p $(own $t $p); done; done; if [ -n "$SG" ]; then touch $SG/.nomedia; fi; fi
   if [ -n "$FP" ]; then
+    # A portal call passes a descriptor per path (and per forwarded descriptor, and stdin, stdout and stderr), and dbus-daemon's
+    # session bus takes 16 per message: the paths here are few, and their number does not grow with the packages. The data of
+    # several packages (the system's, a shared user id's other ones) is in one directory, G (AHL_APPS/PKG a link to it, the
+    # broker's way: StandIns.Installd), an app's code in one view, AHL_RUN/code/UID (hard links of its files, read only)
+    group() { local p; mkdir -p $G; for p; do [ -L $AHL_APPS/$p ] || { mkdir -p $AHL_APPS/$p; mv -T $AHL_APPS/$p $G/$p; ln -s ${G#$AHL_APPS/}/$p $AHL_APPS/$p; }
+      mkdir -p $G/$p/ce $G/$p/de; ln -sfn $G/$p/ce $d/root/user/0/$p; ln -sfn $G/$p/de $d/root/user_de/0/$p; done; }
     [ ${#PK[@]} = 0 ] && for l in user/0 user_de/0; do t=$d/ce; [ $l = user_de/0 ] && t=$d/de; [ -d $d/root/$l/$pkg ] && [ ! -L $d/root/$l/$pkg ] && rmdir $d/root/$l/$pkg; ln -sfn $t $d/root/$l/$pkg; done
     fs=(--sandbox --watch-bus --expose-pids --forward-fd=200 --sandbox-expose-path=$S --sandbox-expose-path=$d
-        --sandbox-expose-path-ro=$DW/props --sandbox-expose-path-ro=$DW/linkerconfig --sandbox-expose-path-ro=$DW/product --sandbox-expose-path-ro=$DW/classpath.env "${acf[@]}")
+        "${wpf[@]}")
     rm -rf $S; mkdir -p $S; ln $DW/venus/app-$uid/vtest $S/venus
     if [ ${#PK[@]} = 0 ]; then ln $sock $S/rpc_servicemanager; else ln -s $sock $S/uid; mkdir $S/rpc_servicemanager; fs+=(--sandbox-expose-path=$sock)
-      for p in "${PK[@]}"; do mkdir -p $AHL_APPS/$p/ce $AHL_APPS/$p/de; ln -sfn $AHL_APPS/$p/ce $d/root/user/0/$p; ln -sfn $AHL_APPS/$p/de $d/root/user_de/0/$p; fs+=(--sandbox-expose-path=$AHL_APPS/$p); done; fi
+      G=$d/pkg group "${PK[@]}"; fs+=(--sandbox-expose-path=$AHL_STORE); fi
     [ -S $DW/socket/logdw ] && ln -L $DW/socket/logdw $S/logdw
     if [ "$AHL_APP_STAGED" = 1 ]; then rm -rf $d/root/app; ln -sfn $AHL_REG $d/root/app; fs+=(--sandbox-expose-path-ro=$AHL_REG)
-    else for c in $AHL_APP_CODE; do mkdir -p $d/root/app/${c%/*}; ln -sfn $AHL_REG/$c $d/root/app/$c; fs+=(--sandbox-expose-path-ro=$AHL_REG/$c); done; fi
-    for p in "${UP[@]}"; do mkdir -p $AHL_APPS/$p/ce $AHL_APPS/$p/de; ln -sfn $AHL_APPS/$p/ce $d/root/user/0/$p; ln -sfn $AHL_APPS/$p/de $d/root/user_de/0/$p; fs+=(--sandbox-expose-path=$AHL_APPS/$p); done
+    elif [ -n "$AHL_APP_CODE" ]; then V=$AHL_RUN/code/$uid; rm -rf $V; mkdir -p $V; fs+=(--sandbox-expose-path-ro=$V)
+      for c in $AHL_APP_CODE; do mkdir -p $d/root/app/${c%/*} $V/${c%/*}; cp -al $AHL_REG/$c $V/$c; ln -sfn $V/$c $d/root/app/$c; done; fi
+    if [ ${#UP[@]} -gt 0 ]; then G=$AHL_APPS/uid-$uid; group "${UP[@]}"; fs+=(--sandbox-expose-path=$G); fi
+    if [ -n "$SG" ]; then fs+=(--sandbox-expose-path=$SG)
+    elif [ ${#PK[@]} = 0 ]; then for t in data media obb; do fs+=(--sandbox-expose-path=$(own $t $pkg)); done; fi
     if [ -d $base.iso ]; then ln -s $base.iso $S/isolated; fs+=(--sandbox-expose-path=$base.iso); fi
     if [ "$AHL_APP_NET" = 1 ]; then [ -S $DW/socket/dnsproxyd ] && ln -L $DW/socket/dnsproxyd $S/dnsproxyd; else fs+=(--no-network); fi
     for v in $(compgen -e | grep '^AHL_'); do fs+=("--env=$v=${!v}"); done
@@ -222,12 +254,18 @@ if [ "$role" = appzygote ]; then
   for p in "${UP[@]}"; do mkdir -p $AHL_APPS/$p/ce $AHL_APPS/$p/de $d/root/user/0/$p $d/root/user_de/0/$p; data+=(--bind $AHL_APPS/$p/ce /data/user/0/$p --bind $AHL_APPS/$p/de /data/user_de/0/$p); done
   [ "$AHL_APP_STAGED" = 1 ] && code=(--ro-bind $AHL_REG /data/app)
   iso=(); [ -d $base.iso ] && iso=(--bind $base.iso /dev/socket/isolated)
+  # the shared storage (above): the system's packages all of it, an app its own directories in an empty skeleton
+  st=(--dir /storage/self --symlink /storage/emulated/0 /storage/self/primary --symlink /storage/self/primary /sdcard)
+  if [ ${#PK[@]} -gt 0 ]; then st+=(--bind $AHL_STORE /storage/emulated)
+  else for t in data media obb; do st+=(--dir /storage/emulated/0/Android/$t); for p in $pkg "${UP[@]}"; do st+=(--bind $AHL_STORE/0/Android/$t/$p /storage/emulated/0/Android/$t/$p); done; done
+    st+=(--chmod 0555 /storage/emulated/0/Android/data --chmod 0555 /storage/emulated/0/Android/media --chmod 0555 /storage/emulated/0/Android/obb)
+    st+=(--chmod 0555 /storage/emulated/0/Android --chmod 0555 /storage/emulated/0 --chmod 0555 /storage/emulated); fi
   NE=(); for v in "${ENV[@]}"; do NE+=(--setenv "${v%%=*}" "${v#*=}"); done
   exec bwrap --die-with-parent --new-session --unshare-all --cap-drop ALL --unshare-user --uid $muid --gid $muid "${net[@]}" \
-    --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $DW/product /product --ro-bind $DV/apex /apex --symlink system/system_ext /system_ext --ro-bind $DW/linkerconfig /linkerconfig \
-    --proc /proc --dev /dev --dev-bind /dev/null /dev/hwbinder --dev-bind-try /dev/udmabuf /dev/udmabuf --ro-bind $DW/props /dev/__properties__ "${acb[@]}" \
+    --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $WP/product /product --ro-bind $DV/apex /apex --symlink system/system_ext /system_ext --ro-bind $WP/linkerconfig /linkerconfig \
+    --proc /proc --dev /dev --dev-bind /dev/null /dev/hwbinder --dev-bind-try /dev/udmabuf /dev/udmabuf --ro-bind $WP/props /dev/__properties__ "${acb[@]}" \
     --bind $d/root /data --ro-bind-try $d/root/system /data/system "${code[@]}" "${data[@]}" \
-    "${sm[@]}" --bind-try $DW/socket/logdw /dev/socket/logdw --bind $DW/venus/app-$uid/vtest /dev/socket/venus "${dns[@]}" "${iso[@]}" \
+    "${sm[@]}" --bind-try $DW/socket/logdw /dev/socket/logdw --bind $DW/venus/app-$uid/vtest /dev/socket/venus "${dns[@]}" "${iso[@]}" "${st[@]}" \
     --chdir / --clearenv --setenv PATH /system/bin:/vendor/bin "${NE[@]}" --setenv LD_PRELOAD /system/lib64/libahl_d_appzygote.so \
     --setenv AHL_ZYGOTE_SOCKETS 1 ${AHL_APP_SHARED:+--setenv AHL_UIDS 1} ${AHL_SDK:+--setenv AHL_SDK $AHL_SDK --setenv AHL_RELEASE $AHL_RELEASE} /system/bin/app_process64 -Xzygote /system/bin --zygote --socket-name=zygote < /dev/null > /dev/null 2>&1
 fi
@@ -240,7 +278,7 @@ fi
 # exit status are the command's; 69: there is no broker, or it ended meanwhile (ahl.D).
 if [ "$role" = am ]; then
   [ "$1" = cmd ] && shift
-  SH=$R/shell; mapfile -t ie < <(cat $DW/environ 2> /dev/null)
+  SH=$R/shell; mapfile -t ie < <(cat $WP/environ 2> /dev/null)
   cl=(/system/bin/app_process64 -Djava.class.path=$B/broker.dex /system/bin ahl.D shell "$@")
   se=(); for v in AHL_START_SDK AHL_START_SIZE AHL_START_DEBUG AHL_START_ACTIVATION; do [ -n "${!v}" ] && se+=("$v=${!v}"); done   # of this start (ahl.Shell.launch)
   if [ -z "$IN" ]; then
@@ -250,24 +288,23 @@ if [ "$role" = am ]; then
     if [ -n "$AHL_WAIT" ]; then for i in $(seq 600); do [ -S $SH/broker.sock ] || [ -e $SH/failed ] && break; sleep 0.05; done; fi
     [ -e $SH/failed ] && exit 1
     [ -S $SH/broker.sock ] || { echo "box.sh: no broker ($SH/broker.sock)" >&2; exit 69; }
-    mapfile -t ie < $DW/environ
+    mapfile -t ie < $WP/environ
     if [ -n "$FP" ]; then
-      fs=(--sandbox --watch-bus --no-network --forward-fd=200 --sandbox-expose-path=$SH --sandbox-expose-path-ro=$DW/props
-          --sandbox-expose-path-ro=$DW/linkerconfig --sandbox-expose-path-ro=$DW/environ "${acf[@]}")
+      fs=(--sandbox --watch-bus --no-network --forward-fd=200 --sandbox-expose-path=$SH "${wpf[@]}")
       [ -S $DW/logdw/logdw ] && fs+=(--sandbox-expose-path=$DW/logdw)   # logd's socket in a directory of its own (role hal)
       for v in $(compgen -e | grep '^AHL_'); do fs+=("--env=$v=${!v}"); done
       exec $B/spawn - - --retry flatpak-spawn "${fs[@]}" /bin/bash $B/box.sh am-in "${ARGS[@]}"
     fi
     ne=(); for v in "${ie[@]}" "${se[@]}"; do ne+=(--setenv "${v%%=*}" "${v#*=}"); done
     exec bwrap --die-with-parent --unshare-all --cap-drop ALL --unshare-user --uid 2000 --gid 2000 \
-      --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $DV/apex /apex --ro-bind $DW/linkerconfig /linkerconfig \
-      --proc /proc --dev /dev --dev-bind /dev/null /dev/hwbinder --ro-bind $DW/props /dev/__properties__ "${acb[@]}" \
+      --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $DV/apex /apex --ro-bind $WP/linkerconfig /linkerconfig \
+      --proc /proc --dev /dev --dev-bind /dev/null /dev/hwbinder --ro-bind $WP/props /dev/__properties__ "${acb[@]}" \
       --bind-try $DW/socket/logdw /dev/socket/logdw --ro-bind $B $B --bind $SH /data --bind $SH/broker.sock /dev/socket/rpc_servicemanager \
       --chdir / --clearenv --setenv PATH /system/bin "${ne[@]}" "${cl[@]}"
   fi
   echo >&200; exec 200>&-   # it began (spawn --retry)
-  ln -sfn $DV/system /system; ln -sfn $DV/vendor /vendor; ln -sfn $DV/apex /apex; ln -sfn $DW/linkerconfig /linkerconfig
-  ln -sfn $DW/props /dev/__properties__; ln -sfn /dev/null /dev/hwbinder; ln -sfn $SH /data; acl
+  ln -sfn $DV/system /system; ln -sfn $DV/vendor /vendor; ln -sfn $DV/apex /apex; ln -sfn $WP/linkerconfig /linkerconfig
+  ln -sfn $WP/props /dev/__properties__; ln -sfn /dev/null /dev/hwbinder; ln -sfn $SH /data; acl
   mkdir -p /dev/socket; ln -sfn /data/broker.sock /dev/socket/rpc_servicemanager; [ -S $DW/logdw/logdw ] && ln -sfn $DW/logdw/logdw /dev/socket/logdw
   cd /; exec env -i PATH=/system/bin "${ie[@]}" "${se[@]}" LD_PRELOAD=/system/lib64/libahl_d_appzygote.so AHL_UID=2000 "${cl[@]}"
 fi
