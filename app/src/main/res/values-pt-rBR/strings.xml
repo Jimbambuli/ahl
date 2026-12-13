@@ -135,13 +135,13 @@
     <string name="sort_size">Tamanho</string>
     <string name="bar_default">Como para todos os apps</string>
     <string name="bar_all">Para todos os apps. A escolha nos detalhes de um app tem prioridade.</string>
-    <string name="back_swipe">Voltar com um gesto do mouse</string>
-    <string name="back_key">Atalho de teclado ou botão lateral do mouse: %1$s</string>
+    <string name="back_swipe">Voltar deslizando a partir da borda da janela</string>
+    <string name="back_key">Atalho de teclado: %1$s</string>
     <string name="back_key_none">nenhum</string>
-    <string name="back_key_press">Pressione uma tecla, uma combinação de teclas ou um botão lateral do mouse.</string>
+    <string name="back_key_press">Pressione uma tecla ou uma combinação de teclas.</string>
     <string name="back_key_remove">Remover</string>
-    <string name="mouse_back">Botão lateral do mouse (voltar)</string>
-    <string name="mouse_forward">Botão lateral do mouse (avançar)</string>
+    <string name="back_side_button">O botão lateral de voltar do mouse sempre funciona como Voltar.</string>
+    <string name="back_key_taken">Este atalho é reservado ou já está em uso.</string>
     <string name="debug_app">App de depuração</string>
     <string name="debug_app_failed">Não é possível alterar o app de depuração (%1$s)</string>
 </resources>

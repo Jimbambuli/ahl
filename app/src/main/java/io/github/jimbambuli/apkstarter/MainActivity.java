@@ -392,7 +392,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     /** The window bar of all apps (the starter's own; an app's own choice in its details comes first) and what else is
-     *  Back: the mouse's swipe, a key or a mouse side button. The runtime tells the desktop's side of the windows at once. */
+     *  Back: the swipe from a window's edge and a keyboard shortcut (the mouse's back side button always is). The runtime tells the desktop's side of the windows at once. */
     private void windowBar() {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -423,11 +423,21 @@ public class MainActivity extends AppCompatActivity {
         com.google.android.material.button.MaterialButton key = new com.google.android.material.button.MaterialButton(this, null,
                 com.google.android.material.R.attr.borderlessButtonStyle);
         key.setText(getString(R.string.back_key, BackKey.label(this, own.backKey())));
-        key.setOnClickListener(v -> BackKey.ask(this, own.backKey(), chosen -> {
-            put("backkey", chosen);
-            key.setText(getString(R.string.back_key, BackKey.label(this, chosen)));
-        }));
+        key.setOnClickListener(v -> BackKey.ask(this, own.backKey(), chosen -> config.execute(() -> {
+            boolean ok = settings.set(getPackageName(), "backkey", chosen);
+            AppSettings mine = settings.get(getPackageName());
+            ui.post(() -> {
+                if (isDestroyed()) return;
+                if (mine != null) own = mine;
+                key.setText(getString(R.string.back_key, BackKey.label(this, own.backKey())));
+                if (!ok) android.widget.Toast.makeText(this, R.string.back_key_taken, android.widget.Toast.LENGTH_LONG).show();
+            });
+        })));
         box.addView(key, new LinearLayout.LayoutParams(-2, -2));
+        TextView side = new TextView(this);
+        side.setText(R.string.back_side_button);
+        side.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodySmall);
+        box.addView(side, new LinearLayout.LayoutParams(-1, -2));
         android.widget.ScrollView scroll = new android.widget.ScrollView(this);
         int p = Math.round(24 * getResources().getDisplayMetrics().density);
         scroll.setPadding(p, p / 3, p, 0);

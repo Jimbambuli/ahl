@@ -135,13 +135,13 @@
     <string name="sort_size">Размер</string>
     <string name="bar_default">Как для всех приложений</string>
     <string name="bar_all">Для всех приложений. Выбор в сведениях о приложении имеет приоритет.</string>
-    <string name="back_swipe">Назад жестом мыши</string>
-    <string name="back_key">Сочетание клавиш или боковая кнопка мыши: %1$s</string>
+    <string name="back_swipe">Назад смахиванием от края окна</string>
+    <string name="back_key">Сочетание клавиш: %1$s</string>
     <string name="back_key_none">нет</string>
-    <string name="back_key_press">Нажмите клавишу, сочетание клавиш или боковую кнопку мыши.</string>
+    <string name="back_key_press">Нажмите клавишу или сочетание клавиш.</string>
     <string name="back_key_remove">Удалить</string>
-    <string name="mouse_back">Боковая кнопка мыши (назад)</string>
-    <string name="mouse_forward">Боковая кнопка мыши (вперёд)</string>
+    <string name="back_side_button">Боковая кнопка мыши «назад» всегда работает как «Назад».</string>
+    <string name="back_key_taken">Это сочетание зарезервировано или уже занято.</string>
     <string name="debug_app">Приложение для отладки</string>
     <string name="debug_app_failed">Не удаётся изменить приложение для отладки (%1$s)</string>
 </resources>

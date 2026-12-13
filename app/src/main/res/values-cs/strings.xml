@@ -135,13 +135,13 @@
     <string name="sort_size">Velikost</string>
     <string name="bar_default">Jako pro všechny aplikace</string>
     <string name="bar_all">Pro všechny aplikace. Volba v podrobnostech aplikace má přednost.</string>
-    <string name="back_swipe">Zpět gestem myši</string>
-    <string name="back_key">Klávesová zkratka nebo boční tlačítko myši: %1$s</string>
+    <string name="back_swipe">Zpět přejetím od okraje okna</string>
+    <string name="back_key">Klávesová zkratka: %1$s</string>
     <string name="back_key_none">žádné</string>
-    <string name="back_key_press">Stiskněte klávesu, kombinaci kláves nebo boční tlačítko myši.</string>
+    <string name="back_key_press">Stiskněte klávesu nebo kombinaci kláves.</string>
     <string name="back_key_remove">Odebrat</string>
-    <string name="mouse_back">Boční tlačítko myši (zpět)</string>
-    <string name="mouse_forward">Boční tlačítko myši (vpřed)</string>
+    <string name="back_side_button">Boční tlačítko myši zpět funguje vždy jako Zpět.</string>
+    <string name="back_key_taken">Tato zkratka je vyhrazena nebo již použita.</string>
     <string name="debug_app">Ladicí aplikace</string>
     <string name="debug_app_failed">Ladicí aplikaci nelze změnit (%1$s)</string>
 </resources>
