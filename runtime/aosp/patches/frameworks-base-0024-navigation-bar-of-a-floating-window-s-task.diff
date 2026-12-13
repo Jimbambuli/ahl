@@ -1,0 +1,22 @@
+diff --git a/services/core/java/com/android/server/wm/InsetsPolicy.java b/services/core/java/com/android/server/wm/InsetsPolicy.java
+index d2b80c8..96bee31 100644
+--- a/services/core/java/com/android/server/wm/InsetsPolicy.java
++++ b/services/core/java/com/android/server/wm/InsetsPolicy.java
+@@ -462,6 +462,17 @@ class InsetsPolicy {
+             }
+             final InsetsState newState = new InsetsState();
+             newState.set(state, types);
++            // AHL: a navigation bar of the window's own task (a local source, WindowContainerTransaction#addInsetsSource:
++            // the desktop's bar of a task in a window of its own) is the window's as its caption is: navigationBars and
++            // tappableElement of the task's local sources stay; the display's stay out
++            final SparseArray<InsetsSource> local = target.mMergedLocalInsetsSources;
++            for (int i = local != null ? local.size() - 1 : -1; i >= 0; i--) {
++                final InsetsSource source = state.peekSource(local.keyAt(i));
++                if (source != null && (source.getType() & (WindowInsets.Type.navigationBars()
++                        | WindowInsets.Type.tappableElement())) != 0) {
++                    newState.addSource(source);
++                }
++            }
+             state = newState;
+         }
+ 

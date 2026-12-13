@@ -95,6 +95,23 @@ case $C in
     sh activity task resize $t 0 0 600 700 > $O/resize.txt 2>&1
     for i in $(seq 100); do grep -qsE "hwc3-wayland: task $t at 0,0 600x700" $O/logcat.txt && break; sleep 0.1; done
     sleep 2; : > $O/shot-now; for i in $(seq 150); do [ -e $O/shot-done ] && break; sleep 0.1; done;;
+  zygend)   # an app's zygote and portal sub-sandbox end with its last process, the next start starts them anew (AHL 8.3 §6.4)
+    zc() { for p in /proc/[0-9]*; do tr '\0' ' ' < $p/cmdline 2> /dev/null | grep -q '^zygote64' && echo $p; done | wc -l; }   # zygotes
+    app $A/hello.apk io.github.jimbambuli.ahl.hello; zc > $O/zc1.txt
+    sh activity force-stop io.github.jimbambuli.ahl.hello
+    for i in $(seq 300); do grep -qs 'ended: no process of its app left' $O/broker.log && break; sleep 0.1; done; sleep 2; zc > $O/zc2.txt
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.hello/.Main > $O/start2.txt 2>&1
+    app $A/web.apk io.github.jimbambuli.ahl.web; for i in $(seq 600); do grep -qs 'WEB pixels' $O/logcat.txt && break; sleep 0.1; done
+    sh activity force-stop io.github.jimbambuli.ahl.web
+    for i in $(seq 300); do [ $(grep -c 'ended: no process of its app left' $O/broker.log) -ge 2 ] && break; sleep 0.1; done
+    sh package install -S $(stat -c %s $A/hellooverlay.apk) < $A/hellooverlay.apk >> $O/install.txt 2>&1   # idmap2d makes its idmap
+    sh overlay list io.github.jimbambuli.ahl.hello > $O/overlays.txt 2>&1;;
+  download)   # systest's step download: the local server's file (devcase.sh) into Download/ through DownloadProvider
+    sh package install -S $(stat -c %s $A/systest.apk) < $A/systest.apk > $O/install.txt 2>&1
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.systest/.Main --es io.github.jimbambuli.ahl.steps download \
+      --es io.github.jimbambuli.ahl.url http://127.0.0.1:$(cat $O/port)/file.txt > $O/start.txt 2>&1
+    for i in $(seq 1200); do grep -qsE 'SYS download (content|FAILED|row)' $O/logcat.txt && break; sleep 0.1; done
+    grep -h 'SYS ' $O/logcat.txt > $O/app.txt; cat $AHL_STORE/0/Download/ahl-download.txt > $O/dl-file.txt 2>&1;;
   pidns) PIDNS_APKS=$A bash $O/pidns.sh in $O;;   # the process view of two apps (tests/smoke/pidns.sh)
   starter) sleep 10;;   # the system services' steps (broker.log), the roles (logcat)
   update|update2|update3)   # the starter app of the world's /product before the Flatpak's update, after it and at the next start

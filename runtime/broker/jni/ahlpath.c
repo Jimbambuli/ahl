@@ -1,5 +1,5 @@
-/* Mount points for processes that cannot bind (LD_PRELOAD in libahlprio.so, and in libahl_d_prio.so for the
- * broker). Android's shared storage is /storage/emulated/0 with its folders; here it is a directory of the runtime
+/* Mount points for processes that cannot bind (LD_PRELOAD in libahlprio.so, in libahl_d_prio.so for the broker and the
+ * native services, libahl_d_path.so after libahl_d_appzygote.so for the system's packages in a portal sub-sandbox). Android's shared storage is /storage/emulated/0 with its folders; here it is a directory of the runtime
  * and, in it, the desktop's folders (Download, Pictures, ...), which the sandboxes (bwrap natively, the portal in a Flatpak)
  * can only show at their own paths. /storage/emulated and those folders are therefore symlinks (device-world.sh), as are the device
  * world's partitions and /data in the broker's sandbox (device-world.sh: /system, /vendor, /product, /apex, ...). AOSP code
@@ -25,9 +25,11 @@
 #define MAXMAP 16
 static struct { char* android; size_t al; char* real; size_t rl; } map[MAXMAP];
 static int32_t nmap = 0;
+static char* (*libc_realpath)(const char*, char*);   /* the C library's, resolved at load (no dlsym later: libahl_d_appzygote) */
 
 /* at load time, before any thread of the process (LD_PRELOAD): no locking needed later */
 __attribute__((constructor)) static void load(void) {
+    libc_realpath = (char* (*)(const char*, char*)) dlsym(RTLD_NEXT, "realpath");
     int32_t n = 0;
     const char* e = getenv("AHL_PATHS");
     if (e != NULL) {
@@ -73,10 +75,8 @@ static void to_android(char* r) {
 }
 
 char* realpath(const char* path, char* resolved) {
-    static char* (*real)(const char*, char*);
-    if (real == NULL) real = (char* (*)(const char*, char*)) dlsym(RTLD_NEXT, "realpath");
-    char* r = real(path, resolved);
-    if (r == NULL) return NULL;
+    char* r = libc_realpath(path, resolved);
+    if (r == NULL || nmap == 0) return r;
     if (resolved == NULL) {   /* the C library's buffer is as long as the path: room for the longer name */
         char* b = malloc(PATH_MAX);
         if (b == NULL) return r;

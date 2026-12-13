@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A runtime resource overlay of hello (tests/smoke/zygend.sh): at its install OverlayManagerService has idmap2d make its idmap
+     (its resource: overlay-res). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.jimbambuli.ahl.hello.overlay"
+    android:versionCode="1" android:versionName="1.0">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36" />
+    <overlay android:targetPackage="io.github.jimbambuli.ahl.hello" android:isStatic="false" />
+    <application android:hasCode="false" />
+</manifest>

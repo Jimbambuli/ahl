@@ -119,6 +119,8 @@ chk "audioserver starts as a native service of the list (uid audioserver)" "grep
 chk "AudioService runs as the list's step audio, no stand-in audio" "grep -qx 'audio ok [0-9]*' $O/steps.txt && ! grep -q 'stand-in: audio ' $O/broker.log"
 chk "no step failed" "[ -s $O/steps.txt ] && ! grep -q ' FAILED ' $O/steps.txt"
 chk "audioserver reaches the audio HAL (its modules)" "grep -q 'hals: started vendor.audio-hal-aidl' $O/broker.log && grep -q 'IModule/default added by uid 1041' $O/broker.log"
+chk "the system server finds the audio HAL's uid for its pid (getUidForPid: the broker's record of its start), not the kernel's" "grep -qE 'IModule/default added by uid 1041 pid [1-9][0-9]* \(getUidForPid 1041\)' $O/broker.log"
+chk "the effects HAL of the vendor APEX in hal_audio_default (the label its image gives it)" "grep -q 'hals: started vendor.audio-effect-hal-aidl .* in u:r:hal_audio_default:s0' $O/broker.log"
 chk "the app is installed and started through PMS and AMS" "grep -q '^Success' $O/install.txt && grep -q 'system zygote: $PKG uid $U seq [0-9]* forked' $O/broker.log"
 chk "the app's uid gets an app bus (dynamic audio policy)" "[ -n '$U' ] && grep -q 'app audio: uid $U on bus[0-9]*' $O/broker.log"
 chk "a process of the app plays through AudioTrack and audioserver, no underrun" "grep -q 'apptone: open' $O/apptone.txt && grep -q 'frames written, 0 underruns' $O/apptone.txt && grep -qx 'rc 0' $O/apptone.txt"

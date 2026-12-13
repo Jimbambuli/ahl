@@ -162,8 +162,10 @@ GOT=$(sha256sum < $O/play/video.i420 2>/dev/null | cut -c1-64)
 chk "mediaextractor, mediaserver and media.swcodec start as native services of the list" "grep -q 'hals: started mediaextractor (/system/bin/mediaextractor) as uid 1040' $O/broker.log && grep -q 'hals: started media (/system/bin/mediaserver) as uid 1013' $O/broker.log && grep -q 'hals: started media.swcodec (/apex/com.android.media.swcodec/bin/mediaswcodec) as uid 1046' $O/broker.log"
 chk "media.swcodec registers AOSP's software codecs as the AIDL Codec2 store" "grep -q 'Software Codec2 service created and registered' $O/logcat.txt"
 chk "no step failed" "[ -s $O/steps.txt ] && ! grep -q ' FAILED ' $O/steps.txt"
+chk "SchedulingPolicyService (scheduling_policy) is there for mediaserver's ResourceManagerService (requestCpusetBoost)" "grep -qx 'schedulingpolicy ok [0-9]*' $O/steps.txt && ! grep -q 'broker: no service scheduling_policy' $O/broker.log"
 chk "the app is installed and started through PMS and AMS" "grep -q '^Success' $O/install.txt && grep -q 'system zygote: $PKG uid $U seq [0-9]* forked' $O/broker.log"
 chk "the app's MediaExtractor finds both tracks (in mediaextractor)" "grep -q 'track 0 .*video/avc' $O/mediaplay.txt && grep -q 'track 1 .*audio/mp4a-latm' $O/mediaplay.txt"
+chk "... in their domains: media.swcodec in mediaswcodec (the label its APEX's image gives it), AHL's Codec2 HAL in mediacodec (vendor_file_contexts)" "grep -q 'hals: started media.swcodec .* in u:r:mediaswcodec:s0' $O/broker.log && { [ -z '$VA' ] || grep -q 'hals: started vendor.media.c2-ahl .* in u:r:mediacodec:s0' $O/broker.log; }"
 chk "the Codec2 HAL of AHL is started through its VA-API helper and reports what it decodes" "[ -n '$VA' ] && grep -q 'hals: started vendor.media.c2-ahl (/vendor/bin/hw/ahl_codec2_hal)' $O/broker.log"
 DEC=c2.android.avc.decoder; [ $HW = 1 ] && DEC=c2.ahl.avc.decoder
 chk "MediaCodec chooses $DEC for H.264 by type and decodes all 90 frames in the app's process" "grep -q 'mediaplay: $DEC video/avc: 90 frames in' $O/mediaplay.txt"

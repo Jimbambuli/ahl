@@ -1,0 +1,11 @@
+# smoke part windowbarmutter: the part windowbar (windowbar.sh) in a test session of GNOME's compositor (Mutter has no
+# xdg-decoration: every window of an app decorates itself; Mutter's keyboard resize for the comparison of pendency 3r).
+# bau sources it in its group in the order of `order`; part() runs it under guard (limit: its bound in s, default 300)
+group=1
+order=268
+files="appdrive.py mutterseat.py windowbar.sh windowshot.py"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-windowbarmutter
+  if ! command -v mutter > /dev/null; then echo "windowbarmutter FAILED (no mutter on this machine)"; failed windowbarmutter; return; fi
+  if guard $O env AHL_TEST_COMPOSITOR=mutter bash $TREE/broker/windowbar.sh $TREE $O > $O.txt 2>&1; then echo "windowbarmutter ok $(( $(date +%s)-T0 )) s ($O)"; else echo "windowbarmutter FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed windowbarmutter; fi
+}

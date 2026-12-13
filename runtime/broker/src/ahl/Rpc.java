@@ -24,6 +24,9 @@ final class Rpc {
     /** The system zygote forked pid (as this process sees it) for uid; uid -1: the process ended. A pid names the
      *  recorded process only while its start time is the recorded one (pid reuse). */
     static native void forked(int pid, int uid);
+    /** The uid the system zygote forked pid (as this process sees it) or its nearest forked ancestor for, -1 if none
+     *  (forked): Process.getUidForPid in this process (frameworks-base-0022). */
+    static native int uidOf(int pid);
     /** sm as defaultServiceManager() of this process' native code (the broker's own service manager). */
     static native void setServiceManager(android.os.IBinder sm);
     /** The service manager has added service n: the callbacks of this process' native code waiting for it. */
@@ -42,6 +45,7 @@ final class Rpc {
      *  and AOSP's compiled policy (the broker's AHL_SELINUX_POLICY, external-selinux-0001). */
     static native boolean mayFind(String ctx, String name);
     /** init's SELinux domain of a service started from executable path without a seclabel: the policy's transition from init's
-     *  domain on the path's label (file_contexts); null where there is none. */
+     *  domain on the path's label (file_contexts; an APEX's program: its image's label, /apex/apex_file_contexts); null where
+     *  there is none. */
     static native String execDomain(String path);
 }

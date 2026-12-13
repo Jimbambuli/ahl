@@ -16,8 +16,9 @@ native mediametrics    audioserver asks for media.metrics at its start and waits
 native audioserver     AudioService (step audio) talks to AudioFlinger and AudioPolicyService; AHL's audio HAL (ahl_audio_hal, glibc,
 #                       on PipeWire) starts when audioserver asks for it
 native idmap2d         OverlayManagerService (step overlay) asks it for the idmaps of overlays and the fabricated overlays
-#                       (IdmapDaemon: the service "idmap"); init starts it with class main (idmap2d.rc). Its ctl.start and
-#                       ctl.stop are only logged here (ahl_property_area): it stays while the world runs
+#                       (IdmapDaemon: the service "idmap"); init starts it with class main (idmap2d.rc). As on a device
+#                       IdmapDaemon stops it 10 s after its last use and starts it again when it needs it (ctl.stop, ctl.start
+#                       through the property service to ahl.Hals; init.svc.idmap2d its state)
 native mediaextractor  an app's MediaExtractor reads a file in it (media.extractor; MediaExtractorFactory: remote by default)
 native media           mediaserver: media.player (MediaCodecList.getInstance waits for it: the codec list), media.resource_manager
 native media.swcodec   AOSP's software codecs as the Codec2 store IComponentStore/software (APEX com.android.media.swcodec)
@@ -61,6 +62,10 @@ step tombstones         startCoreServices :1505-1506 NativeTombstoneManagerServi
 step gpu                :1515-1517 GpuService (the updatable graphics driver's settings; the native service "gpu" is gpuservice above)
 step keyattestation     :1596-1598 KeyAttestationApplicationIdProviderService (keystore2 asks it for the application id of a key
 #                       with an attestation challenge, add_required_parameters: get_aaid)
+step schedulingpolicy   :1609-1610 SchedulingPolicyService ("scheduling_policy"): audioserver asks it for SCHED_FIFO of its fast
+#                       mixer and capture threads and of an app's audio callback thread (requestPriority, which waits for the
+#                       service); the pids and tids as audioserver names them in its own pid namespace (frameworks-base-0023).
+#                       The scheduler then refuses SCHED_FIFO in the world: the thread keeps its policy (libahl_d_prio, AHL 8.3 §10)
 step telephonyregistry  :1625-1627 TelephonyRegistry
 step accounts           :1636-1638 AccountManagerService
 step content            startOtherServices ContentService
@@ -78,7 +83,8 @@ step devicestate        :1713 DeviceStateManagerService
 step cameraproxy        :1716-1720 CameraServiceProxy (not with config.disable_cameraservice): media.camera.proxy, which cameraserver
 #                       reports to (the device's state, the cameras' use)
 step wms                :1724-1764 WindowManagerService, input start, windowManagerAndInputReady; AHL: the desktop's close and focus of a
-#                       task's window from the Wayland bridge (ahl.DesktopTasks, as WMShell's caption on a device)
+#                       task's window from the Wayland bridge (ahl.DesktopTasks, as WMShell's caption on a device); a floating
+#                       window keeps the navigation bar of its task (ahl.WindowBar) in its insets (frameworks-base-0024)
 step pinner             :1787-1789 PinnerService (WebViewUpdateService pins the provider through it: SystemImpl.pinWebviewIfRequired)
 step inputmethod        startOtherServices InputMethodManagerService
 step accessibility      :1887-1889 AccessibilityManagerService (an app's accessibility service: window content, gestures, global actions)
@@ -89,6 +95,9 @@ step uimode             :1933 UiModeManagerService
 step locale             :1936-1942 LocaleManagerService (an app's LocaleManager: its own languages; Settings' page of an app)
 step hibernation        :1963 AppHibernationService
 step artmanager         :1967 DexOptHelper.initializeArtManagerLocal
+step updatepackages     :1970-1978 PackageManagerService.updatePackagesIfNeeded: ART Service's boot dexopt at the first start of
+#                       the world and at the first after an update of it (DexOptHelper: reasons first-boot, boot-after-ota; the
+#                       world's fingerprints, device-world.sh), by artd into /data/dalvik-cache for the apps of read-only partitions
 step locksettings       :1999 LockSettingsService
 step devicepolicy       startOtherServices DevicePolicyManagerService
 step statusbar          :2048-2057 StatusBarManagerService: the system's side of the status bar; with no SystemUI no bar registers

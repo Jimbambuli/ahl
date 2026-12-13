@@ -33,6 +33,10 @@ final class Hals {
     /** uids of the rc files' users (system/core/libcutils/include/private/android_filesystem_config.h) */
     private static final Map<String, Integer> AID = Map.of("system", 1000, "media", 1013, "keystore", 1017, "mediaex", 1040, "audioserver", 1041,
             "mediacodec", 1046, "cameraserver", 1047, "gpu_service", 1072, "artd", 1082, "nobody", 9999);
+    /** What of /data a service's domain uses on a device that its rc file does not name (system/sepolicy), by service:
+     *  idmap2d writes the overlays' idmaps to /data/resource-cache, which init.rc makes for it (mkdir 0771 system system;
+     *  idmap.te: resource_cache_data_file), and reads the overlays and their targets installed in /data/app (apk_data_file) */
+    private static final Map<String, String> DATA = Map.of("idmap2d", "/data/resource-cache /data/app");
 
     private static final class Rc {
         final String name; final List<String> argv; final int uid;
@@ -51,6 +55,7 @@ final class Hals {
         long started;         // SystemClock.uptimeMillis() of its last start
         boolean restarting;   // exited, its next start is due (init's SVC_RESTARTING)
         boolean restart;      // killed by a restart command: it starts again even if oneshot (init's SVC_RESTART)
+        boolean stopped;      // ended by ctl.stop: not started again until ctl.start (init's SVC_DISABLED)
         Rc(String name, List<String> argv, int uid) { this.name = name; this.argv = argv; this.uid = uid; }
     }
     /** the device build's composer3 service (device/generic/goldfish hals/hwc3/hwc3.rc): AHL's Wayland bridge (AHL draft 7.2 §8) */
@@ -165,7 +170,10 @@ final class Hals {
         try {
             b.linkToDeath(() -> { Broker.SERVICES.remove(name, b); PIDS.remove(name); D.log("hals: " + name + " died"); }, 0);
         } catch (android.os.RemoteException e) { Broker.SERVICES.remove(name, b); return true; }
-        D.log("hals: " + name + " added by uid " + uid);
+        // the pid as servicemanager's debugPid, and the uid the system server finds for it (Process.getUidForPid: the broker's
+        // record of the process' start, Rpc.serve: its socket's uid; the kernel would answer the sandbox's)
+        int pid = Binder.getCallingPid();
+        D.log("hals: " + name + " added by uid " + uid + " pid " + pid + " (getUidForPid " + android.os.Process.getUidForPid(pid) + ")");
         notifyAdded(name, b);
         return true;
     }
@@ -205,13 +213,15 @@ final class Hals {
         s.process = null;
         boolean commanded = s.restart;
         s.restart = false;
-        if (s.oneshot && !commanded) { D.log("hals: " + s.name + " exited"); return; }
+        if (s.stopped) { status(s, "stopped"); D.log("hals: " + s.name + " stopped"); return; }
+        if (s.oneshot && !commanded) { status(s, "stopped"); D.log("hals: " + s.name + " exited"); return; }
         s.restarting = true;
+        status(s, "restarting");
         D.log("hals: " + s.name + " exited, restarting");
         for (String name : s.onrestart) restart(name);
         RESTARTS.schedule(() -> {
             synchronized (Hals.class) {
-                if (!s.restarting) return;   // started meanwhile (a lookup, a restart command)
+                if (!s.restarting || s.stopped) return;   // started meanwhile (a lookup, a restart command), or stopped
                 try { LAUNCHER.submit(() -> { launch(s); return null; }).get(); }
                 catch (InterruptedException | java.util.concurrent.ExecutionException e) {
                     D.log("hals: cannot restart " + s.name + ": " + (e.getCause() != null ? e.getCause() : e));
@@ -236,6 +246,70 @@ final class Hals {
         reaped(s, p);
     }
 
+    /** init's property of a service's state, init.svc.NAME (Service::NotifyStateChange), which AOSP reads (SystemService.isRunning:
+     *  OverlayManagerService's IdmapDaemon starts idmap2d only when it is not running, and stops it after 10 s without use) */
+    private static void status(Rc s, String state) {
+        try { android.os.SystemProperties.set("init.svc." + s.name, state); }
+        catch (RuntimeException e) { D.log("hals: init.svc." + s.name + "=" + state + ": " + e); }
+    }
+
+    /** The control messages of init (ctl.start, ctl.stop, ctl.restart NAME: SystemService.start/stop), which the property
+     *  service hands on (ahl_property_area: one line NAME=VALUE per connection) for the native services of this world (those
+     *  it started at least once); another service's is only logged, as before. Handled one after another on a thread of
+     *  their own: the property service does not wait for them, as init queues them for its main loop. */
+    private static android.net.LocalSocket control;   // kept: its descriptor is the listening socket's
+
+    static void serveControl() throws java.io.IOException {
+        android.net.LocalSocket l = control = new android.net.LocalSocket(android.net.LocalSocket.SOCKET_STREAM);
+        l.bind(new android.net.LocalSocketAddress("/dev/socket/ahl_control", android.net.LocalSocketAddress.Namespace.FILESYSTEM));
+        android.net.LocalServerSocket srv = new android.net.LocalServerSocket(l.getFileDescriptor());
+        java.util.concurrent.ExecutorService handler = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "hals-control"); t.setDaemon(true); return t;
+        });
+        Thread t = new Thread(() -> {
+            for (;;) {
+                android.net.LocalSocket c;
+                try { c = srv.accept(); } catch (java.io.IOException e) { D.log("hals: control: accept: " + e); return; }
+                try (android.net.LocalSocket cc = c;
+                        java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(cc.getInputStream()))) {
+                    String m = r.readLine();
+                    int eq = m == null ? -1 : m.indexOf('=');
+                    if (eq > 0) handler.execute(() -> control(m.substring(0, eq), m.substring(eq + 1)));
+                } catch (java.io.IOException e) { D.log("hals: control: " + e); }
+            }
+        }, "hals-control-accept");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private static synchronized void control(String msg, String name) {
+        Rc s = STARTED.get(name);
+        if (s == null) { D.log("hals: control message " + msg + "=" + name + " not handled: no service of this world"); return; }
+        Process p = s.process;
+        switch (msg) {
+            case "ctl.start":   // Service::Start: a running one is left as it is
+                if (p != null && p.isAlive()) return;
+                s.stopped = false; s.restarting = false;
+                try { LAUNCHER.submit(() -> { launch(s); return null; }).get(); }
+                catch (InterruptedException | java.util.concurrent.ExecutionException e) {
+                    D.log("hals: cannot start " + s.name + ": " + (e.getCause() != null ? e.getCause() : e));
+                }
+                return;
+            case "ctl.stop":   // Service::Stop: ended, and not started again (its sandbox ends with its launcher)
+                s.stopped = true; s.restarting = false;
+                if (p == null || !p.isAlive()) { status(s, "stopped"); return; }
+                p.destroyForcibly();
+                try { p.waitFor(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return; }
+                reaped(s, p);
+                return;
+            case "ctl.restart":   // Service::Restart: a stopped one starts
+                if (p != null && p.isAlive()) restart(name); else control("ctl.start", name);
+                return;
+            default:
+                D.log("hals: control message " + msg + "=" + name + " not handled");
+        }
+    }
+
     private static void launch(Rc s) throws java.io.IOException {
         // init starts no service while it shuts down (its main loop skips HandleProcessActions)
         if (!SessionEnd.mayStart()) throw new java.io.IOException("the session ends: no sandbox for " + s.name);
@@ -247,6 +321,7 @@ final class Hals {
         cmd.addAll(s.argv);
         ProcessBuilder pb = new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.appendTo(D.logFile(s.name)));
         if (s.allData) pb.environment().put("AHL_HAL_ALL_DATA", "1");   // box.sh hal: the world's /data
+        if (DATA.containsKey(s.name)) pb.environment().put("AHL_HAL_DATA", DATA.get(s.name));   // box.sh hal: those of /data
         if (s.chown) pb.environment().put("AHL_HAL_CHOWN", "1");         // box.sh hal: libahl_d_owner
         if (s.gpu) pb.environment().put("AHL_HAL_GPU", "1");            // box.sh hal: Vulkan over its own render server
         if (s.net) pb.environment().put("AHL_HAL_NET", "1");            // box.sh hal: the network
@@ -256,14 +331,16 @@ final class Hals {
         String domain = domain(s);
         if (domain != null) pb.environment().put("AHL_HAL_DOMAIN", domain);   // box.sh hal: AOSP's policy decides its SELinux checks
         Process p = s.process = pb.start();
-        s.started = android.os.SystemClock.uptimeMillis(); s.restarting = false; STARTED.put(s.name, s);
+        s.started = android.os.SystemClock.uptimeMillis(); s.restarting = false; s.stopped = false; STARTED.put(s.name, s);
+        status(s, "running");
         Thread reaper = new Thread(() -> { try { p.waitFor(); reaped(s, p); } catch (InterruptedException e) { } }, "hals-reap-" + s.name);
         reaper.setDaemon(true); reaper.start();
         D.log("hals: started " + s.name + " (" + String.join(" ", s.argv) + ") as uid " + s.uid + (domain != null ? " in " + domain : ", no domain"));
     }
 
     /** The SELinux domain init gives the service (system/core/init/service.cpp Start): its seclabel, else the transition from
-     *  init's domain on its executable's label (Rpc.execDomain). Null for a glibc program of the world's host/ part (no
+     *  init's domain on its executable's label (Rpc.execDomain: the partitions' file_contexts, AHL's own vendor programs in
+     *  aosp/vendor/ahl/sepolicy, an APEX's programs as its image labels them). Null for a glibc program of the world's host/ part (no
      *  libselinux of AOSP) and where AOSP's policy has none for it: the service then makes its SELinux checks without the
      *  policy (external-selinux-0001: the kernel decides). */
     private static String domain(Rc s) {

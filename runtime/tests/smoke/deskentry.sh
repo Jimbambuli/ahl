@@ -37,7 +37,10 @@ chk "... its window keeps its own id (PREFIX + package), not the starter's" "tol
 rm $O/pf.menu-no
 # the portal hangs on Gamepad's PrepareInstall (15 s, the broker's call ends after 10 s); Systest's installation comes meanwhile
 touch $O/pf.menu-hang; install_apks $B/gamepad.apk $B/systest.apk $B/prov.apk
-for i in $(seq 300); do grep -q 'desktop portal answers again' $O/broker.log && break; sleep 0.1; done; rm $O/pf.menu-hang
+# the hang ends once the broker has given up on Gamepad's call (its 10 s), before the fake's 15 s are over: the portal's next
+# PrepareInstall (Systest's, made when it answers again) is answered, whatever the machine's load
+for i in $(seq 300); do grep -q 'desktop portal does not answer (PrepareInstall' $O/broker.log && break; sleep 0.1; done; rm $O/pf.menu-hang
+for i in $(seq 300); do grep -q 'desktop portal answers again' $O/broker.log && break; sleep 0.1; done
 for i in $(seq 200); do grep -q 'desktop entry of io.github.jimbambuli.ahl.systest' $O/broker.log && break; sleep 0.1; done
 chk "a portal that hangs on PrepareInstall is not called again until it answers, then the waiting offer is made" "[ \$(n 'PrepareInstall Gamepad') = 1 ] && grep -q 'desktop portal does not answer (PrepareInstall' $O/broker.log && grep -q 'desktop portal answers again' $O/broker.log && [ \$(sed -n '/^PrepareInstall Gamepad/,\$p' $O/portal.log | grep -c '^PrepareInstall Systest') = 1 ] && grep -q 'desktop entry of io.github.jimbambuli.ahl.systest: portal response 0' $O/broker.log"
 # a portal without DynamicLauncher: Web's offer does not reach it

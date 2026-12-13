@@ -14,7 +14,7 @@ HWC3=out/soong/.intermediates/device/generic/goldfish/hals/hwc3/android.hardware
 keytext() {
   echo "lunch $LUNCH"; echo "root $FLATPAK_ROOT"
   meson --version; ninja --version; python3 -c 'import mako; print("mako", mako.__version__)'   # Mesa's Venus driver (mesa_venus)
-  hashfiles data/device-modules.txt data/aosp-font-targets.txt data/ahl_audio_hal.rc data/ahl_audio_hal.xml data/ahl_audio_effect_hal.rc data/ahl_audio_effect_hal.xml data/seccomp broker/jni/lock_device.c broker/jni/prio_device.c broker/jni/alarm_device.c broker/jni/owner_device.c broker/jni/ahlpath.c broker/jni/appzygote_device.c broker/jni/seal.h broker/jni/seal_device.c broker/jni/resolv_device.c data/ahl_resolv.rc \
+  hashfiles data/device-modules.txt data/aosp-font-targets.txt data/ahl_audio_hal.rc data/ahl_audio_hal.xml data/ahl_audio_effect_hal.rc data/ahl_audio_effect_hal.xml data/primary_audio_policy_configuration.xml data/seccomp broker/jni/lock_device.c broker/jni/prio_device.c broker/jni/alarm_device.c broker/jni/owner_device.c broker/jni/ahlpath.c broker/jni/appzygote_device.c broker/jni/seal.h broker/jni/seal_device.c broker/jni/resolv_device.c data/ahl_resolv.rc \
     aosp/vendor/ahl/appconfig
 }
 build() {
@@ -75,8 +75,9 @@ build() {
   # (AudioPolicyConfigXmlConverter: none without it), audioserver its policy
   local ap=$X/frameworks/av/services/audiopolicy/config
   cp $ap/audio_policy_configuration_generic.xml $OUT/vendor/etc/audio_policy_configuration.xml
-  for f in primary_audio_policy_configuration r_submix_audio_policy_configuration audio_policy_volumes default_volume_tables surround_sound_configuration_5_0; do
+  for f in r_submix_audio_policy_configuration audio_policy_volumes default_volume_tables surround_sound_configuration_5_0; do
     cp $ap/$f.xml $OUT/vendor/etc/; done
+  cp $R/data/primary_audio_policy_configuration.xml $OUT/vendor/etc/   # AHL's primary module: the desktop's devices that come and go
   # the effects HAL's configuration, as its prebuilt_etc module installs it (hardware/interfaces/audio/aidl/default/Android.bp
   # audio_effects_config.xml: enabled only by a Soong config variable the product does not set; the APEX has none)
   cp $X/hardware/interfaces/audio/aidl/default/audio_effects_config.xml $OUT/vendor/etc/
@@ -106,6 +107,7 @@ json.dump(j, open(sys.argv[2], "w"), indent=1)' $X/system/core/libprocessgroup/p
   # APEX packages, unpacked as apexd activates them (flattened, apex-info-list.xml)
   mkdir -p $OUT/apex; local a info n v m
   { echo '<?xml version="1.0" encoding="utf-8"?>'; echo '<apex-info-list>'; } > $OUT/apex/apex-info-list.xml
+  : > $OUT/apex/apex_file_contexts
   # The package files stay where the system image has them (PackageManagerService parses every active one, InstallPackageHelper
   # scanApexPackages); a compressed one also decompressed, as apexd keeps it in /data/apex/decompressed (its active path).
   # Their paths as apexd writes them (/system/apex/..., /vendor/apex/...): the broker sees /system and /vendor as the mount points
@@ -118,6 +120,13 @@ json.dump(j, open(sys.argv[2], "w"), indent=1)' $X/system/core/libprocessgroup/p
     info=$($HX/bin/deapexer info $a); n=$(echo "$info" | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["name"])')
     v=$(echo "$info" | python3 -I -c 'import json,sys; print(json.load(sys.stdin).get("version",0))')
     $HX/bin/deapexer --debugfs_path $HX/bin/debugfs_static --fsckerofs_path $HX/bin/fsck.erofs extract $a $OUT/apex/$n > /dev/null
+    # the labels its image gives its programs (their security.selinux, from the APEX's file_contexts at build time), which init
+    # reads from the file when it starts one as a service: the unpacked files carry none, so as file_contexts lines of their
+    # paths under /apex (the broker's init role: Rpc.execDomain)
+    $HX/bin/deapexer --debugfs_path $HX/bin/debugfs_static --fsckerofs_path $HX/bin/fsck.erofs list -Z $a | python3 -I -c 'import re, sys
+for l in sys.stdin:
+    p, _, c = l.rstrip("\n").rpartition(" ")
+    if p.startswith("./bin/") and not p.endswith("/"): print(re.escape("/apex/" + sys.argv[1] + p[1:]), c)' $n >> $OUT/apex/apex_file_contexts
     rm -rf $OUT/apex/$n/lib   # no 32 bit
     m=/$f; if [[ $f = *.capex ]]; then m=/system/apex/decompressed/$n@$v.decompressed.apex; mv $a $OUT$m; fi
     echo "  <apex-info moduleName=\"$n\" modulePath=\"$m\" preinstalledModulePath=\"/$f\" versionCode=\"$v\" versionName=\"\" isFactory=\"true\" isActive=\"true\" lastUpdateMillis=\"0\" provideSharedApexLibs=\"false\" partition=\"$(echo ${f%/apex/*} | sed 's|.*/||' | tr a-z A-Z)\"/>" >> $OUT/apex/apex-info-list.xml
@@ -139,7 +148,7 @@ json.dump(j, open(sys.argv[2], "w"), indent=1)' $X/system/core/libprocessgroup/p
   done
   # the broker's natives for bionic: libahl_d_rt (installed above), the others with the tree's clang against the NDK sysroot
   local S=$X/out/soong/ndk/sysroot CL=$(ls -d $X/prebuilts/clang/host/linux-x86/clang-r* | sort | tail -1)/bin/clang
-  local n; for n in prio:prio_device.c,alarm_device.c,ahlpath.c lock:lock_device.c owner:owner_device.c appzygote:appzygote_device.c seal:seal_device.c; do
+  local n; for n in prio:prio_device.c,alarm_device.c,ahlpath.c lock:lock_device.c owner:owner_device.c appzygote:appzygote_device.c path:ahlpath.c seal:seal_device.c; do
     $CL --target=x86_64-linux-android35 --sysroot=$S -O2 -Wall -fPIC -shared -nostdlib -fuse-ld=lld -I$X/libnativehelper/include_jni -Wl,-soname,libahl_d_${n%%:*}.so -Wl,--no-undefined \
       -o $OUT/system/lib64/libahl_d_${n%%:*}.so $(printf "$R/broker/jni/%s " $(echo ${n#*:} | tr , ' ')) $(ls $S/usr/lib/x86_64-linux-android/35/crtbegin_so.o $X/out/soong/.intermediates/bionic/libc/crtbegin_so/android_x86_64/crtbegin_so.o 2>/dev/null | head -1) \
       -L$S/usr/lib/x86_64-linux-android/35 -lc -ldl $(ls $S/usr/lib/x86_64-linux-android/35/crtend_so.o $X/out/soong/.intermediates/bionic/libc/crtend_so/android_x86_64/crtend_so.o 2>/dev/null | head -1) || return 1

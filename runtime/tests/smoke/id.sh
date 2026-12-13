@@ -16,7 +16,7 @@ waitfor 'System.err: ID inherit main afterwards' 150 || echo "no end in 150 s" >
 world_stop
 sed -n 's/.*System.err: \(ID .*\)/\1/p' $O/logcat.txt > $O/id.txt   # the world's logcat: also what a forked child of the app wrote
 v() { sed -n "$1" $O/id.txt | head -1; }
-here() { sed -n "s/.*system zygote: $P$1 uid [0-9]* seq [0-9]* forked by AOSP.s zygote as pid $2, here \([0-9]*\)\$/\1/p" $O/broker.log | tail -1; }   # PROCESS-SUFFIX INNER -> the pid here
+here() { sed -n "s/.*system zygote: $P$1 uid [0-9]* seq [0-9]* forked by AOSP.s zygote as pid $2, here \([0-9]*\) ([0-9]* ms)\$/\1/p" $O/broker.log | tail -1; }   # PROCESS-SUFFIX INNER -> the pid here
 MAIN=$(v 's/^ID uid app pid \([0-9]*\) .*/\1/p'); TWO=$(v 's/^ID b2 main pid .*, two: caller .*, own pid \([0-9]*\) .*/\1/p')
 THREE=$(v 's/^ID thief three: caller .*, own pid \([0-9]*\) .*/\1/p'); HM=$(here '' $MAIN); H3=$(here :three $THREE)
 echo "pids main $MAIN here $HM two $TWO three $THREE here $H3 uid $U" > $O/pids.txt

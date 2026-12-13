@@ -5,6 +5,9 @@
 #   zyg    hello installed through PackageManagerService, started through ActivityManagerService: AOSP's zygote in the app's portal
 #          sub-sandbox (box.sh appzygote) forks it, onResume, its window has a buffer in SurfaceFlinger (Venus render servers)
 #   net    systest's step net on a fake NetworkManager (tests/smoke/nmfake.py) as the system bus: DnsResolver in ahl_resolv, https
+#   download systest's step download on the fake NetworkManager: AOSP's DownloadProvider in the system's packages' portal
+#          sub-sandbox fetches a file of a local HTTP server (outside the Flatpak, the shared network's loopback) into Download/
+#          (tests/smoke/download.sh, natively the part download)
 #   keep   systest's step keep: a media file in the app's own storage and in its directory of the shared storage, found and
 #          opened by MediaPlayer again in a second run of the Flatpak on the same data (tests/smoke/keep.sh, natively the part keep)
 #   web    the WebView test app: AOSP's WebView provider, its renderer an isolated process of the app
@@ -16,14 +19,19 @@
 #          PackageManagerService comes up beside AOSP's PackageInstaller, the starter holds the role HOME
 #   update an update of the Flatpak (to the commit FP_UPDATE_COMMIT of its branch: a build with another starter app, signed
 #          with another key) as a system update of the world: its fingerprints change and the PackageManager takes its upgrade
-#          path once (package cache, the starter app's new certificate with its data kept); at the next start without a change
-#          the same fingerprints and no upgrade
+#          path once (package cache, the starter app's new certificate with its data kept, the boot dexopt boot-after-ota);
+#          at the next start without a change the same fingerprints, no upgrade and no boot dexopt
 #   win    hello's window on a desktop: a test session of KWin (kwin_wayland --virtual) or, with FP_COMPOSITOR=mutter, of
 #          Mutter (mutter --headless, its screenshot a frame of its screen cast: tests/smoke/mutterseat.py over a PipeWire of
 #          the session) on the caller's runtime directory, which must be a private one (never the user's session); the
 #          Flatpak's composer3 with the Wayland bridge is the world's display, ActivityManagerService starts hello (am start
-#          -W: Status ok), its task is an xdg_toplevel named as the app and shown, the screenshot shows hello's pixels (AHL
+#          -W: Status ok), its task is an xdg_toplevel named as the app and shown, decorated by itself (the default window bar back: the
+#          bridge's shadow and resize band, the world's caption with Back and its insets), the screenshot shows hello's pixels (AHL
 #          draft 7.3 §8, §18)
+#   zygend hello's zygote and portal sub-sandbox end after its process ended (am force-stop) and the grace period, its next
+#          start starts a new one; the WebView app's zygote ends as well (AHL 8.3 §6.4, ahl.SystemZygote AppZygote.idle); an
+#          overlay of hello installed: idmap2d in its portal sub-sandbox makes its idmap in /data/resource-cache; no provider of
+#          the world reported as crashing (ContentProviderHelper, frameworks-base-0022)
 #   pidns  the process view of two apps of independent uids (isoapp, isoapp2): pid and mount namespaces, procfs, private markers;
 #          a pidfd of another app, a shared user id (isoshare, isoshare2)
 #          both ways, the broker's side with an app killed, its pid held by a process of no app, stopped and started again (AHL
@@ -48,7 +56,7 @@
 #   env FP_APKS: the test apps (the broker directory of the bau tree the Flatpak was built from; the product has none of them)
 O=$(mkdir -p $1 && readlink -f $1); C=$2; F=$(cd $(dirname $0) && pwd -P); S=$F/../tests/smoke
 REF=${FP_REF:-io.github.Jimbambuli.ApkStarter//test099}; ID=${REF%//*} BR=${REF#*//}
-mkdir -p $O/apk; for a in hello gamepad systest web ststarter isoapp isoapp2 isoshare isoshare2 prov; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
+mkdir -p $O/apk; for a in hello gamepad systest web ststarter isoapp isoapp2 isoshare isoshare2 prov hellooverlay; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
 [ -n "$FP_STARTER_APK" ] && cp $FP_STARTER_APK $O/apk/starter.apk
 [ $C = update ] && [ -z "$FP_UPDATE_COMMIT" ] && { echo "devcase.sh update: FP_UPDATE_COMMIT, the commit to update to" >&2; exit 2; }
 [ $C = win ] && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh win: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
@@ -56,12 +64,16 @@ COMP=${FP_COMPOSITOR:-kwin}; case $COMP in kwin|mutter) ;; *) echo "devcase.sh: 
 cp $F/devcase-in.sh $O/in.sh; cp $S/pidns.sh $S/nspid.py $O/; HT=$(mktemp -d /tmp/ahl-dev.XXXXXX)
 rm -f $O/shot-now $O/shot-done $O/shot.png $O/areas.txt $O/portal-end-now $O/world-ended $O/reuse-want $O/reuse.txt $O/in-done   # an earlier run's in the same directory
 [ $C = pidns ] && { bash $O/pidns.sh host $O & }   # outside the Flatpak: the pid the probe names, held in the world's pid namespace
+HS=; if [ $C = download ]; then   # outside the Flatpak: the local HTTP server (the network the manifest shares), its port in OUTDIR/port
+  mkdir -p $O/www; echo "AHL download $$-$RANDOM" > $O/www/file.txt
+  python3 -I -u -m http.server 0 --bind 127.0.0.1 --directory $O/www > $O/http.log 2>&1 & HS=$!
+  for i in $(seq 50); do sed -n 's/.* port \([0-9]*\).*/\1/p' $O/http.log | head -1 > $O/port; [ -s $O/port ] && break; sleep 0.1; done; fi
 # olddata, devall: apk-starter's own data directory, under a home short enough for its socket paths (at most 78 bytes)
 RH=; if [ $C = olddata ] || [ $C = devall ]; then RH=$(mktemp -d /tmp/ahlh.XXXXXX); export HOME=$RH; fi
 [ $C = devall ] && flatpak override --user --device=all $ID
 t0=$(date +%s)
 timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
-  if [ '$C' = net ]; then   # a fake NetworkManager on a test system bus (sysnet.sh), which Flatpak proxies as the system bus
+  if [ '$C' = net ] || [ '$C' = download ]; then   # a fake NetworkManager on a test system bus (sysnet.sh), which Flatpak proxies as the system bus
     python3 -I '$S'/nmfake.py '$O'/nm.ctl host > '$O'/nmfake.log 2>&1 &
     for i in $(seq 50); do grep -q "^bus " '$O'/nmfake.log && break; sleep 0.1; done
     export DBUS_SYSTEM_BUS_ADDRESS=$(sed -n "s/^bus //p" '$O'/nmfake.log); fi
@@ -102,7 +114,7 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
   [ '$C' = entries ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' entries2   # the next start
   [ '$C' = keep ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' keep2   # the next start on the same data
   kill $(jobs -p) 2>/dev/null; true' > $O/run.txt 2>&1
-echo "flatpak run rc=$? $(( $(date +%s)-t0 )) s" >> $O/run.txt; sleep 6   # sub-sandboxes end with their spawn (box.sh, render-server.sh)
+echo "flatpak run rc=$? $(( $(date +%s)-t0 )) s" >> $O/run.txt; [ -n "$HS" ] && { kill $HS; wait $HS; } 2>/dev/null; sleep 6   # sub-sandboxes end with their spawn (box.sh, render-server.sh)
 [ $C = devall ] && flatpak override --user --reset $ID
 # the Flatpak's processes of this branch, and every process naming the case's data dir (portal sub-sandboxes)
 L=$(for p in $(pgrep -u $(id -u)); do { grep -qs "name=$ID" /proc/$p/root/.flatpak-info && grep -qs "branch=$BR" /proc/$p/root/.flatpak-info; } \
@@ -156,6 +168,8 @@ case $C in
     chk "audioserver starts as a native service of the list (uid audioserver)" "grep -q 'hals: started audioserver (/system/bin/audioserver) as uid 1041' $O/broker.log"
     chk "AudioService runs as the list's step audio, no stand-in audio" "grep -q 'system services: step audio ok' $O/broker.log && ! grep -q 'stand-in: audio ' $O/broker.log"
     chk "audioserver reaches the audio HAL on the private PipeWire (its modules)" "grep -q 'hals: started vendor.audio-hal-aidl' $O/broker.log && grep -q 'IModule/default added by uid 1041' $O/broker.log"
+    chk "the audio HAL's pid is one the broker sees (its portal sub-sandbox with --expose-pids): its uid by its start (getUidForPid)" "grep -qE 'IModule/default added by uid 1041 pid [1-9][0-9]* \(getUidForPid 1041\)' $O/broker.log"
+    chk "SchedulingPolicyService runs (the list's step schedulingpolicy)" "grep -q 'system services: step schedulingpolicy ok' $O/broker.log"
     chk "with a Realtime portal that never answers, AudioService's step is done within apk-starter's 30 s" "grep -q '^owned' $O/portalhung.log && grep -qE 'system services: step audio ok [0-9]{1,4} ms|system services: step audio ok [12][0-9]{4} ms' $O/broker.log"
     chk "the audio HAL is one client of the sound server (its streams and the graph's clock)" "[ \"\$(python3 -I -c 'import json,sys; print(sum(1 for o in json.load(open(sys.argv[1])) if o.get(\"type\") == \"PipeWire:Interface:Client\" and o[\"info\"][\"props\"].get(\"application.process.binary\") == \"ahl_audio_hal\"))' $O/pwdump.json)\" = 1 ]"
     chk "the app's uid gets a bus of the HAL (AOSP's dynamic audio policy, ahl.AppAudio)" "[ -n '$U' ] && grep -q 'app audio: uid $U on bus[0-9]*' $O/broker.log && grep -q 'setVendorParameters: bus[0-9]* is app uid $U' $O/log/vendor.audio-hal-aidl.log"
@@ -185,8 +199,26 @@ case $C in
     chk "... its package cache under the new fingerprint (the packages parsed anew)" "[ -s $O/cache.txt ] && ! cmp -s $O/cache.txt $O/cache2.txt && cmp -s $O/cache2.txt $O/cache3.txt"
     chk "the starter app's new certificate: a system app's signature changed, its data retained (ReconcilePackageUtils)" "grep -aq 'System package $P signature changed; retaining data' $O/logcat2.txt && changed sig"
     chk "... the file of its data is kept after the update and at the next start" "grep -qx kept $O/marker2.txt && grep -qx kept $O/marker3.txt"
+    # SystemServer's boot dexopt (UpdatePackagesIfNeeded) as on a device after an OTA: at the first start (first-boot: the starter
+    # app compiled into the global dalvik-cache) and after the update (boot-after-ota: every app checked again, the starter app's
+    # new APK too; its code stays valid where its dex files are the same, as between the two builds here, which differ in their
+    # key only), without a failure; none at the next start
+    bd() { grep -ac "Starting boot dexopt for reason $1" $O/logcat$2.txt; }
+    nofail() { ! grep -aqE 'ArtService: (Unexpected package-level exception|Failed to dexopt|Dexopt result: .*status=FAILED)' $O/logcat$1.txt; }
+    chk "the boot dexopt at the first start (first-boot, the starter app compiled) and after the update (boot-after-ota, its new APK checked), without a failure; none at the next start" "[ \$(bd first-boot) = 1 ] && [ \$(bd boot-after-ota 2) = 1 ] && [ \$(grep -ac 'Starting boot dexopt' $O/logcat3.txt) = 0 ] && nofail && nofail 2 && grep -aq 'Dexopt result: \[packageName = $P\].*status=PERFORMED' $O/logcat.txt && grep -aqE 'Dexopt result: \[packageName = $P\].*status=(PERFORMED|SKIPPED)' $O/logcat2.txt"
     chk "its lastUpdateTime stays its first scan's, as AOSP's for a system app (InstallPackageHelper: the boot scan's time, no SCAN_UPDATE_TIME)" "[ -n \"\$(lut)\" ] && [ \"\$(lut)\" = \"\$(lut 2)\" ] && [ \"\$(lut 2)\" = \"\$(lut 3)\" ]"
     for n in '' 2 3; do echo "start ${n:-1}: $(fp $n) $(lut $n) $(sig $n)"; done >> $O/summary.txt;;
+  zygend)
+    chk "hello installed and started (AOSP's zygote in its portal sub-sandbox)" "grep -q '^Success' $O/install.txt && grep -q '^Status: ok' $O/start.txt"
+    chk "hello stopped: its zygote and portal sub-sandbox end after the grace period" "grep -q 'AOSP.s zygote of uid [0-9]* ended: no process of its app left' $O/broker.log && [ \$(cat $O/zc2.txt) = \$(( \$(cat $O/zc1.txt) - 1 )) ]"
+    chk "... the next start: a new zygote forks hello" "grep -q '^Status: ok' $O/start2.txt && [ \$(grep -c 'system zygote: AOSP.s zygote of io.github.jimbambuli.ahl.hello uid' $O/broker.log) = 2 ]"
+    chk "the WebView app: its renderer forked by its zygote; stopped, its zygote ends as well" "grep -q 'isolated uid 99[0-9]* of io.github.jimbambuli.ahl.web' $O/broker.log && [ \$(grep -c 'ended: no process of its app left' $O/broker.log) -ge 2 ]"
+    chk "an overlay of hello installed: idmap2d (its portal sub-sandbox) made its idmap, it never failed" "grep -q '^\[.\] io.github.jimbambuli.ahl.hello.overlay' $O/overlays.txt && ! grep -q 'Executable: /system/bin/idmap2d' $O/logcat.txt && ! grep -q 'idmap2d.*will not write' $O/logcat.txt"
+    chk "no provider of the world reported as crashing (ContentProviderHelper: its process' uid the recorded one)" "! grep -q 'is crashing' $O/logcat.txt";;
+  download)
+    chk "DownloadProvider: the app's download successful (status 8), ACTION_DOWNLOAD_COMPLETE, the server's content read through the provider" "grep -q 'SYS download status 8 reason 0 bytes [1-9][0-9]* uri [^ ]*/Download/ahl-download.txt broadcast true' $O/app.txt && grep -q 'SYS download complete id ' $O/app.txt && grep -q \"SYS download content \$(cat $O/www/file.txt)\$\" $O/app.txt"
+    chk "... the file in the world's shared storage, Download/; fetched from the local server" "[ \"\$(cat $O/dl-file.txt)\" = \"\$(cat $O/www/file.txt)\" ] && grep -q 'GET /file.txt HTTP/1.1\" 200' $O/http.log"
+    chk "no provider of the world reported as crashing" "! grep -q 'is crashing' $O/logcat.txt";;
   starter)
     chk "the PackageManagerService comes up with the starter app (one uninstaller: AOSP's PackageInstaller)" "grep -q 'system services: step pms ok' $O/broker.log"
     chk "every step of the system services ok" "grep -q 'system services: step' $O/broker.log && ! grep -q 'system services: step .* FAILED' $O/broker.log"
@@ -198,6 +230,8 @@ case $C in
     chk "the shell installs hello, ActivityManagerService starts it and waits for its window (am start -W: Status ok)" "grep -q '^Success' $O/install.txt && grep -q '^Status: ok' $O/start.txt"
     chk "hello's task is an xdg_toplevel of the desktop named as the app (app id = the package)" "[ -n '$T1' ] && grep -q 'hwc3-wayland: task $T1: xdg_toplevel \"Hello\" app id io.github.jimbambuli.ahl.hello ' $O/logcat.txt"
     chk "... and shown" "grep -qE 'hwc3-wayland: -> broker: shown $T1( |\$)' $O/logcat.txt"
+    chk "... its window bar (the default: back) is the world's: the window decorates itself (KWin grants client side, Mutter has no xdg-decoration), with the bridge's shadow and resize band" "grep -q 'desktop tasks: task $T1 (io.github.jimbambuli.ahl.hello) window bar back: decoration client' $O/broker.log && grep -q 'desktop tasks: decoration $T1 client' $O/broker.log && grep -q 'hwc3-wayland: task $T1: decorates itself' $O/logcat.txt"
+    chk "... the world's caption with Back over it (ahl.WindowBar, an overlay of the task), hello's insets: captionBar at the top" "grep -qE 'window bar: task $T1 \\(bar back, decoration client\\): caption [0-9]+ px with Back' $O/broker.log && grep -q 'HELLO insets captionBar Insets{left=0, top=[1-9][0-9]*, right=0, bottom=0}' $O/logcat.txt"
     T2=$(grep -oE 'hwc3-wayland: task [0-9]+: app io.github.jimbambuli.ahl.gamepad ' $O/logcat.txt | head -1 | awk '{print $3}' | tr -d :)
     chk "$COMP's screenshot shows hello's pixels (#2a7f62)" "awk '\$1 == \"area\" && \$4 >= 64 && \$5 >= 64 {f = 1} END {exit !f}' $O/areas.txt"
     read -r X1 W1 < <(grep -oE "hwc3-wayland: task $T1 at [0-9]+,[0-9]+ [0-9]+x[0-9]+" $O/logcat.txt | tail -1 | awk '{split($5, p, ","); split($6, s, "x"); print p[1], s[1]}')

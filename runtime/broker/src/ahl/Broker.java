@@ -198,6 +198,8 @@ final class Broker {
     static void run(String sockDir, long t0) throws Throwable {
         sm = new Sm(); Broker.sockDir = sockDir;
         SERVICES.put("apexservice", new ApexService("/apex/apex-info-list.xml"));
+        // the audio HAL's report of the desktop's audio devices that come and go (AudioDevices), before it starts
+        SERVICES.put("ahl.audio_devices", new AudioDevices());
         // an app thread's priority the kernel refuses (its setpriority, jni/ahlprio.c, asks here): libahl_d_prio's ahl_raise
         // keeps it without effect (draft 7.2 §5); without the service HandlerThread.run throws in the app
         LAZY.put("ahl.thread_priority", Priority::new);
@@ -206,6 +208,12 @@ final class Broker {
         D.setServiceManager(sm);
         Rpc.setServiceManager(sm);   // and for its native code (InProcessServiceManager: no Parcel within the process)
         SystemZygote.reportProtection();   // before any app's process
+        // the kernel reports the uid of a process' sandbox, not the one it was started for: Process.getUidForPid (AMS:
+        // ContentProviderHelper.isProcessAliveLocked, a provider's process still the one of its record; SchedulingPolicyService
+        // on a device: a thread of audioserver) takes the broker's record of the start (Rpc.uidOf: the zygote's forks of app
+        // processes, the socket a native service was started with), from before the native services start
+        android.os.Process.setRecordedUidOfPid(Rpc::uidOf);
+        Hals.serveControl();   // init's control messages, before the native services start
         SystemServices.boot(System.getenv("AHL_B") + "/system-services.txt");
         serveAt(sockDir + "/shell.sock", Process.SHELL_UID, 0);
         Files.deleteIfExists(Paths.get(SHELL));

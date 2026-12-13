@@ -67,6 +67,22 @@ public class Main extends Activity {
                 throw new IllegalStateException("HELLO crash asked by the test");
             }
         }, new android.content.IntentFilter("io.github.jimbambuli.ahl.hello.CRASH"), RECEIVER_EXPORTED);
+        // Back as the app gets it (windowbar.sh): asked by the shell's broadcast, an OnBackInvokedCallback (the window stays)
+        registerReceiver(new android.content.BroadcastReceiver() {
+            @Override public void onReceive(android.content.Context c, android.content.Intent in) {
+                getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                        () -> log("back invoked task " + getTaskId()));
+                log("back callback registered task " + getTaskId());
+            }
+        }, new android.content.IntentFilter("io.github.jimbambuli.ahl.hello.BACK_CALLBACK"), RECEIVER_EXPORTED);
+        // the insets of the window's bars (windowbar.sh: the world's caption and navigation bar) whenever they change
+        final String[] insets = {null};
+        getWindow().getDecorView().setOnApplyWindowInsetsListener((v, in) -> {
+            String now = "captionBar " + in.getInsets(android.view.WindowInsets.Type.captionBar()) + " navigationBars "
+                    + in.getInsets(android.view.WindowInsets.Type.navigationBars());
+            if (!now.equals(insets[0])) { insets[0] = now; log("insets " + now + " task " + getTaskId()); }
+            return v.onApplyWindowInsets(in);
+        });
         // the window's bounds on the display whenever its size changes (a desktop's resize: no relaunch below the app's size buckets)
         getWindow().getDecorView().addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
             if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop)
@@ -226,6 +242,11 @@ public class Main extends Activity {
         });
         d.show();
         log("dialog shown task " + getTaskId());
+    }
+
+    @Override protected void onStop() {
+        super.onStop();
+        log("onStop task " + getTaskId());
     }
 
     @Override protected void onResume() {

@@ -35,19 +35,28 @@ import java.nio.charset.StandardCharsets;
  * product's place among the start interceptors) is the app of the task the desktop has active. The bridge turns that into
  * an activation the compositor decides on; Android's own choice (the started task is in front) is not the desktop's.
  * Resizing (as WMShell's drag of a caption's edge, DragPositioningCallback: the task takes the bounds of the drag's latest
- * position): the desktop sends a size for each step of a drag; a size that a newer one replaced before it was applied is
- * not applied any more, so the task follows the drag instead of every step it made.
+ * position): the bridge tells one size at a time, the next (the desktop's latest) once the window shows the size or this
+ * class kept it ("kept"), so the task follows the drag instead of every step it made; a size that a newer one replaced
+ * before it was applied is not applied any more.
  * The display's density is the desktop's scale (the bridge's "scale", 1/120): 160 dpi per logical pixel of the desktop, so a
  * dp is a logical pixel of the desktop, through WindowManager's forced density (the user's display size, as Settings sets it).
  * Lines on /dev/socket/desktop/tasks (the bridge's connection): in "close ID", "focus ID", "blur ID", "refused ID ACTIVE",
- * "resize ID W H" (display pixels), "scale S" (others are only reported: "gone", "shown", "decoration"); out "kept ID" (a resize
+ * "resize ID W H" (display pixels), "scale S", "decoration ID client|server" (what the compositor does with the window) and
+ * "state ID [maximized] [fullscreen] [tiled]" (both for the world's bars, WindowBar; others are only reported: "gone",
+ * "shown"); out "kept ID" (a resize
  * left the task's size as it was: the bridge answers the desktop's configure with the window as it is), "pointer ID touch|mouse"
  * (after "app": the pointer over its window is a finger, the app's setting "mouse", or the mouse), "app ID APPID TITLE" (again when
- * the title changes), "bar ID back|system|nav|aosp" (after "app" and when the starter changes it: the window bar the user chose
- * for the app, AppConfig.bar), "back swipe on|off" and "back key NONE|KEY" (at the connection and when changed: what else is
- * Back, AppConfig backswipe, backkey), "home ID", "removed ID", "activate ID TOKEN" (started from the launcher with TOKEN), "launched ID BY"
- * (started by the app of task BY, the desktop's active one), "system APPID TITLE" (at the connection: the windows of the
- * system's dialogs of no task, which the bridge shows without a word on each, AHL draft 7.3 §8).
+ * the title changes), "decoration ID client|server" (before "app" and when the starter changes it: the decoration of the
+ * window the user's window bar asks for, AppConfig.bar: "back" is drawn by the world, client side; "system" and "nav" are the
+ * desktop's, server side, where the compositor has them), "home ID", "removed ID", "activate ID TOKEN"
+ * (started from the launcher with TOKEN), "launched ID BY" (started by the app of task BY, the desktop's active one),
+ * "system APPID TITLE" (at the connection: the windows of the system's dialogs of no task, which the bridge shows without a
+ * word on each, AHL draft 7.3 §8); and what a window's bar asks of the desktop (request): "move ID", "edge ID EDGES",
+ * "menu ID X Y", "minimize ID", "maximize ID on|off" (and "close": the task removed as the bridge's "close").
+ * The world's bars of the windows (caption, navigation bar) are WindowBar's; it hears the bar, the decoration, the state, the
+ * title and the desktop's active window from here.
+ * The shell's "cmd ahl.desktop_tasks request ID move|edge|menu|minimize|maximize|close [ARGS]" asks the same (tests,
+ * debugging: the window bar of the world is the caller in the product).
  */
 final class DesktopTasks {
     private DesktopTasks() {}
@@ -95,6 +104,8 @@ final class DesktopTasks {
         LocalSocket l = listening = new LocalSocket(LocalSocket.SOCKET_STREAM);
         l.bind(new LocalSocketAddress(SOCKET, LocalSocketAddress.Namespace.FILESYSTEM));
         LocalServerSocket srv = new LocalServerSocket(l.getFileDescriptor());
+        Broker.SERVICES.put(COMMANDS, new Commands());   // apps do not find it (Broker.Sm.canFind: "ahl.")
+        WindowBar.start(ctx);
         atm.registerTaskStackListener(new android.app.TaskStackListener() {
             @Override public void onTaskCreated(int id, ComponentName c) {
                 final long at = android.os.SystemClock.uptimeMillis();
@@ -115,6 +126,7 @@ final class DesktopTasks {
                 TASKS.execute(() -> {
                     untold.remove(id);
                     bars.remove(id);
+                    WindowBar.removed(id);
                     if (told.remove(id) != null) send("removed " + id);
                 });
             }
@@ -136,7 +148,7 @@ final class DesktopTasks {
                 D.log("desktop tasks: the Wayland bridge connected");
                 synchronized (DesktopTasks.class) { bridge = c.getOutputStream(); }
                 TASKS.execute(() -> send("system " + system(ctx)));   // the windows of the system's dialogs (no task)
-                TASKS.execute(() -> { bars.clear(); tellBack(); });   // Back of every window (the starter's settings)
+                TASKS.execute(() -> { bars.clear(); logBack(); });   // the decoration of every window is told again (tell)
                 TASKS.execute(() -> {   // every task there is, once: the bridge may have layers of tasks it waits for
                     for (ActivityManager.RunningTaskInfo i : atm.getTasks(Integer.MAX_VALUE)) {
                         untold.remove(i.taskId);
@@ -161,10 +173,12 @@ final class DesktopTasks {
                 long token = Binder.clearCallingIdentity();
                 try {
                     if (w[0].equals("close")) {
-                        boolean removed = atm.removeTask(id);
-                        D.log("desktop tasks: task " + id + " removed: " + removed);
-                        // its window goes now: after the last task's layers SurfaceFlinger may compose no further frame
-                        if (removed) send("removed " + id);
+                        close(atm, id);
+                    } else if (w[0].equals("decoration") && w.length > 2) {
+                        WindowBar.decoration(id, w[2].equals("client"));
+                    } else if (w[0].equals("state")) {
+                        java.util.List<String> st = java.util.Arrays.asList(w);
+                        WindowBar.state(id, st.contains("maximized"), st.contains("fullscreen"));
                     } else if (w[0].equals("resize") && w.length > 3) {
                         final int task = id;
                         if (sizes.put(task, new int[] {Integer.parseInt(w[2]), Integer.parseInt(w[3])}) == null)
@@ -172,16 +186,21 @@ final class DesktopTasks {
                                 int[] size = sizes.remove(task);
                                 long t2 = Binder.clearCallingIdentity();
                                 try { if (size != null) resize(atm, task, size[0], size[1]); }
-                                catch (RuntimeException e) { D.log("desktop tasks: resize " + task + ": " + e); }
+                                catch (RuntimeException e) {   // the size stays: the bridge's resize is answered
+                                    D.log("desktop tasks: resize " + task + ": " + e);
+                                    send("kept " + task);
+                                }
                                 finally { Binder.restoreCallingIdentity(t2); }
                             });
                     } else if (w[0].equals("scale") && w.length > 1) {
                         density(id);
                     } else if (w[0].equals("focus")) {
                         active = id;
+                        WindowBar.focus(id, true);
                         atm.setFocusedTask(id);
                     } else if (w[0].equals("blur")) {
                         if (active == id) active = 0;
+                        WindowBar.focus(id, false);
                     } else if (w[0].equals("refused") && w.length > 2 && w[2].matches("[1-9][0-9]*")) {
                         // the desktop did not activate the task Android brought to the front: the active window keeps the focus
                         atm.setFocusedTask(Integer.parseInt(w[2]));
@@ -210,7 +229,7 @@ final class DesktopTasks {
     /** "home ID" or "app ID APPID TITLE" of a task (TASKS); a new one goes to a free place first, a told one again on a new title */
     private static void tell(com.android.server.wm.ActivityTaskManagerService atm, android.content.Context ctx,
                              ActivityManager.RunningTaskInfo i, boolean fresh) {
-        String line;
+        String line, title = null;
         if (kind(i) == WindowConfiguration.ACTIVITY_TYPE_HOME) {
             // the home task (the starter app's) is Android's, not the desktop's: no window (draft 7.2 §8)
             if (fresh) D.log("desktop tasks: task " + i.taskId + " is the home task: no window of the desktop");
@@ -220,41 +239,43 @@ final class DesktopTasks {
             if (app == null) return;
             if (fresh && !told.containsKey(i.taskId)) place(atm, i.taskId);
             line = "app " + i.taskId + " " + app;
+            title = app.substring(app.indexOf(' ') + 1);
         }
         if (line.equals(told.put(i.taskId, line)) && !fresh) return;
+        ComponentName base = i.baseActivity != null ? i.baseActivity : i.topActivity;
+        if (title != null) WindowBar.title(i.taskId, title);
+        if (line.startsWith("app ") && base != null) tellBar(i.taskId, base.getPackageName());   // its decoration with its window
         D.log("desktop tasks: told " + line + " at uptime " + android.os.SystemClock.uptimeMillis() + " ms");
         send(line);
-        ComponentName base = i.baseActivity != null ? i.baseActivity : i.topActivity;
-        if (line.startsWith("app ") && base != null) {   // the starter's setting "mouse as touch": the left button is a finger
+        if (line.startsWith("app ") && base != null)   // the starter's setting "mouse as touch": the left button is a finger
             send("pointer " + i.taskId + ("1".equals(AppConfig.get(base.getPackageName(), "mouse")) ? " touch" : " mouse"));
-            tellBar(i.taskId, base.getPackageName());
-        }
     }
 
     private static final java.util.Map<Integer, String> bars = new java.util.HashMap<>();   // the window bar told for a task (TASKS)
 
-    /** "bar ID back|system|nav|aosp": the window bar of the task's window, the starter's setting of its app (AppConfig.bar) */
+    /** "decoration ID client|server": the decoration of the task's window for the window bar the user chose for its app
+     *  (AppConfig.bar): the world's bar (back) is client side, the desktop's (system, nav) server side; WindowBar hears it */
     private static void tellBar(int id, String pkg) {
         String bar = AppConfig.bar(pkg);
         if (bar.equals(bars.put(id, bar))) return;
-        D.log("desktop tasks: task " + id + " (" + pkg + ") window bar " + bar);
-        send("bar " + id + " " + bar);
+        WindowBar.bar(id, bar);
+        String decoration = bar.equals("back") ? "client" : "server";
+        D.log("desktop tasks: task " + id + " (" + pkg + ") window bar " + bar + ": decoration " + decoration);
+        send("decoration " + id + " " + decoration);
     }
 
-    /** "back swipe on|off" and "back key NONE|KEY": what is Back besides the window bar's button, for all windows (the
-     *  starter's settings: AppConfig backswipe, backkey) */
-    private static void tellBack() {
+    /** Back besides the bar's button, for all windows (the starter's settings: AppConfig backswipe, backkey): logged at the
+     *  bridge's connection and when changed; nothing acts on it yet (the bridge does not: Back goes through AOSP's input) */
+    private static void logBack() {
         String key = AppConfig.get(AppConfig.STARTER, "backkey");
         D.log("desktop tasks: back swipe " + (AppConfig.get(AppConfig.STARTER, "backswipe") != null ? "on" : "off") + ", key " + (key == null ? "none" : key));
-        send("back swipe " + (AppConfig.get(AppConfig.STARTER, "backswipe") != null ? "on" : "off"));
-        send("back key " + (key == null ? "NONE" : key));
     }
 
     /** the starter changed the window bar of pkg (null: the default of all apps, or Back): the bridge hears it for the windows there are */
     static void settingsChanged(String pkg) {
         if (served == null) return;
         TASKS.execute(() -> {
-            if (pkg == null) tellBack();
+            if (pkg == null) logBack();
             for (ActivityManager.RunningTaskInfo i : served.getTasks(Integer.MAX_VALUE)) {
                 ComponentName base = i.baseActivity != null ? i.baseActivity : i.topActivity;
                 if (base != null && told.getOrDefault(i.taskId, "").startsWith("app ") && (pkg == null || base.getPackageName().equals(pkg)))
@@ -288,6 +309,85 @@ final class DesktopTasks {
         D.log("desktop tasks: task " + id + " started without the user: the focus stays with task " + by);
         atm.setFocusedTask(by);
     }
+
+    /**
+     * What the window bar of task id asks of the desktop, as WMShell's caption asks the shell (DragPositioningCallback, the
+     * window's menu): "move" and "edge EDGES" (xdg_toplevel resize_edge bits) from the user's press on the window, "menu X Y"
+     * (the desktop's window menu at task pixels X, Y), "minimize", "maximize on|off". The bridge does it with the serial of the
+     * last press on the window; the desktop decides. False: no window of the desktop is that task's, or not such a request.
+     */
+    static boolean request(int id, String what, String... args) {
+        String line;
+        try {
+            switch (what) {
+                case "move": case "minimize": case "close": line = what + " " + id; break;
+                case "edge": line = "edge " + id + " " + Integer.parseUnsignedInt(args[0]); break;
+                case "menu": line = "menu " + id + " " + Integer.parseInt(args[0]) + " " + Integer.parseInt(args[1]); break;
+                case "maximize":
+                    if (!args[0].equals("on") && !args[0].equals("off")) return false;
+                    line = "maximize " + id + " " + args[0];
+                    break;
+                default: return false;
+            }
+        } catch (RuntimeException e) { return false; }   // missing or malformed arguments
+        try {
+            return TASKS.submit(() -> {
+                if (!told.getOrDefault(id, "").startsWith("app ")) return false;
+                D.log("desktop tasks: task " + id + " asks the desktop: " + line);
+                if (what.equals("close")) {   // the window's close button: Android removes the task (the bridge's "close")
+                    long token = Binder.clearCallingIdentity();
+                    try { close(served, id); } finally { Binder.restoreCallingIdentity(token); }
+                } else send(line);
+                return true;
+            }).get(5, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) {
+            return false;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
+
+    static final String COMMANDS = "ahl.desktop_tasks";
+
+    /** The shell's commands of the desktop's tasks (Binder.shellCommand, as AOSP's services have theirs), for tests and
+     *  debugging: "request ID WHAT [ARGS]" (request). Only the shell and root. */
+    private static final class Commands extends Binder {
+        @Override public void onShellCommand(java.io.FileDescriptor in, java.io.FileDescriptor out, java.io.FileDescriptor err,
+                String[] args, android.os.ShellCallback callback, android.os.ResultReceiver result) {
+            int uid = Binder.getCallingUid();
+            java.io.PrintWriter pw = new java.io.PrintWriter(new java.io.FileOutputStream(out != null ? out : java.io.FileDescriptor.out), true);
+            int code;
+            if (uid != android.os.Process.SHELL_UID && uid != android.os.Process.ROOT_UID) {
+                pw.println("Error: uid " + uid + " is not the shell");
+                code = 255;
+            } else if (args.length >= 3 && args[0].equals("request")) {
+                boolean ok;
+                try { ok = request(Integer.parseInt(args[1]), args[2], java.util.Arrays.copyOfRange(args, 3, args.length)); }
+                catch (NumberFormatException e) { ok = false; }
+                pw.println(ok ? "Success" : "Failure");
+                code = ok ? 0 : 1;
+            } else {
+                pw.println("usage: request ID move|edge EDGES|menu X Y|minimize|maximize on|off|close");
+                code = 2;
+            }
+            pw.flush();
+            if (result != null) result.send(code, null);
+        }
+    }
+
+    /** the task removed (the desktop closed its window, or its bar's close button), as the caption's close button does */
+    private static void close(com.android.server.wm.ActivityTaskManagerService atm, int id) {
+        boolean removed = atm.removeTask(id);
+        D.log("desktop tasks: task " + id + " removed: " + removed);
+        // its window goes now: after the last task's layers SurfaceFlinger may compose no further frame
+        if (removed) send("removed " + id);
+    }
+
+    static com.android.server.wm.ActivityTaskManagerService served() { return served; }
+
+    /** the task id's info, null: no such task (any thread but under ATMS's lock) */
+    static ActivityManager.RunningTaskInfo task(int id) { return served == null ? null : info(served, id); }
 
     private static synchronized void send(String line) {
         if (bridge == null) return;

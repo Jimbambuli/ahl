@@ -164,23 +164,45 @@ bool statOf(pid_t pid, pid_t* parent, uint64_t* start) {
     return true;
 }
 
-// The uid pid or its nearest forked ancestor (a process an app started itself) was forked for. A process just forked
-// may connect before ahl.SystemZygote has its pid: waits for the entry. An entry of a pid that names another process now
-// (its start time differs) is dropped.
+// /proc/TID/status "Tgid:": the process of thread tid (as seen here), tid itself for a process' main thread; 0 if none
+pid_t processOf(pid_t tid) {
+    char name[64], line[256];
+    snprintf(name, sizeof name, "/proc/%d/status", tid);
+    FILE* f = fopen(name, "re");
+    if (f == nullptr) return 0;
+    pid_t r = 0;
+    while (fgets(line, sizeof line, f) != nullptr) if (strncmp(line, "Tgid:", 5) == 0) { r = atoi(line + 5); break; }
+    fclose(f);
+    return r;
+}
+
+// The uid pid or its nearest forked ancestor (a process an app started itself) was forked for, with gServersMutex held; a
+// thread's is its process' (Process.getUidForPid of a tid, as the kernel's Uid of /proc/TID/status). An entry of a pid that
+// names another process now (its start time differs) is dropped.
+bool recordedUid(pid_t pid, uid_t* uid) {
+    pid_t parent = -1;
+    uint64_t start = 0;
+    for (pid_t p = processOf(pid); p > 1 && statOf(p, &parent, &start); p = parent) {
+        auto it = gForkedUid.find(p);
+        if (it == gForkedUid.end()) continue;
+        if (it->second.start != start) { gForkedUid.erase(it); continue; }
+        *uid = it->second.uid;
+        return true;
+    }
+    return false;
+}
+
+// recordedUid; a process just forked may connect before ahl.SystemZygote has its pid: waits for the entry
 bool forkedUid(pid_t pid, uid_t* uid) {
     std::unique_lock<std::mutex> l(gServersMutex);
-    return gForked.wait_for(l, std::chrono::seconds(5), [pid, uid] {
-        pid_t parent = -1;
-        uint64_t start = 0;
-        for (pid_t p = pid; p > 1 && statOf(p, &parent, &start); p = parent) {
-            auto it = gForkedUid.find(p);
-            if (it == gForkedUid.end()) continue;
-            if (it->second.start != start) { gForkedUid.erase(it); continue; }
-            *uid = it->second.uid;
-            return true;
-        }
-        return false;
-    });
+    return gForked.wait_for(l, std::chrono::seconds(5), [pid, uid] { return recordedUid(pid, uid); });
+}
+
+// Process.getUidForPid in this process (frameworks-base-0022): the uid of the record, -1 without one
+jint rpcUidOf(JNIEnv*, jclass, jint pid) {
+    std::lock_guard<std::mutex> l(gServersMutex);
+    uid_t uid = 0;
+    return recordedUid(pid, &uid) ? static_cast<jint>(uid) : -1;
 }
 
 void rpcChecked(JNIEnv*, jclass, jint sandbox) {
@@ -264,10 +286,16 @@ jboolean rpcMayFind(JNIEnv* env, jclass, jstring context, jstring name) {
 
 // init's domain of a service whose rc file names no seclabel (system/core/init/service.cpp, ComputeContextFromExecutable): the
 // policy's type transition from init's domain on the label of its executable, which file_contexts gives (the device's files
-// carry it as their xattr; the world's files carry none). Null where there is no transition (init refuses to start such a
-// service) or the executable has no label here.
+// carry it as their xattr; the world's files carry none). A program of an APEX has the label its image gives it, which the
+// world records as file_contexts lines of its paths (/apex/apex_file_contexts, components/device.sh); the partitions'
+// file_contexts do not label APEX files. Null where there is no transition (init refuses to start such a service) or the
+// executable has no label here.
 jstring rpcExecDomain(JNIEnv* env, jclass, jstring path) {
     static selabel_handle* const handle = selinux_android_file_context_handle();
+    static selabel_handle* const apexHandle = [] {
+        const selinux_opt opts[] = {{SELABEL_OPT_PATH, "/apex/apex_file_contexts"}};
+        return selabel_open(SELABEL_CTX_FILE, opts, 1);
+    }();
     if (handle == nullptr || path == nullptr) return nullptr;
     constexpr const char* kInit = "u:r:init:s0";
     const char* p = env->GetStringUTFChars(path, nullptr);
@@ -276,7 +304,8 @@ jstring rpcExecDomain(JNIEnv* env, jclass, jstring path) {
     static std::mutex lock;   // init computes on one thread
     {
         std::lock_guard<std::mutex> l(lock);
-        if (selabel_lookup(handle, &fcon, p, S_IFREG) != 0) {
+        selabel_handle* const h = strncmp(p, "/apex/", 6) == 0 ? apexHandle : handle;
+        if (h == nullptr || selabel_lookup(h, &fcon, p, S_IFREG) != 0) {
             LOG(ERROR) << "SELinux: no label for " << p << " in file_contexts";
         } else if (security_compute_create(kInit, fcon, string_to_security_class("process"), &domain) != 0) {
             LOG(ERROR) << "SELinux: no domain for " << p << " (" << fcon << ")";
@@ -324,10 +353,19 @@ jboolean rpcServe(JNIEnv* env, jclass, jstring path, jobject root, jint uid, jin
             return sp<IBinder>();
         }
         session->setCallerIdentity(pid, uid);
+        // A socket of no app sandbox is one process' (ahl.Hals: a native service's, the shell's, the desktop bridge's), which
+        // the broker started with it: the uid of the socket is the process' (and its children's), its record of that
+        // start (Process.getUidForPid, frameworks-base-0022), as the zygote's forks are for an app's processes. A peer in a
+        // pid namespace this process does not see has no pid here (0): nothing to record, no pid to ask about either.
+        uint64_t start = 0;
+        pid_t parent = -1;
+        const bool record = sandbox == 0 && pid > 0 && statOf(pid, &parent, &start);
         {
             std::lock_guard<std::mutex> l(gServersMutex);
             gSandboxOfPid[pid] = sandbox;
+            if (record) gForkedUid[pid] = Forked{static_cast<uid_t>(uid), start};
         }
+        if (record) gForked.notify_all();
         return rootBinder;
     });
     std::lock_guard<std::mutex> l(gServersMutex);
@@ -599,6 +637,7 @@ const JNINativeMethod gRpc[] = {
         {"stop", "(Ljava/lang/String;)V", (void*)rpcStop},
         {"checked", "(I)V", (void*)rpcChecked},
         {"forked", "(II)V", (void*)rpcForked},
+        {"uidOf", "(I)I", (void*)rpcUidOf},
         {"endSessions", "(Ljava/lang/String;I)V", (void*)rpcEndSessions},
         {"setServiceManager", "(Landroid/os/IBinder;)V", (void*)rpcSetServiceManager},
         {"serviceAdded", "(Ljava/lang/String;Landroid/os/IBinder;)V", (void*)rpcServiceAdded},

@@ -20,9 +20,9 @@
 # Open: an echo canceller (AOSP's pre-processing of the effect HAL) leaves the far end in the recording as it is: the audio
 # HAL gives no echo reference. The alarm's EXTRA_ALARM_COUNT, which AlarmManagerService fills into the alarm's mutable
 # PendingIntent, is not in the intent the receiver gets (count -1); not explained yet.
-# Open: a device plugged in at PipeWire (a sink with the properties of a USB headset) does not reach AudioService's
-# AudioDeviceCallback: AHL's audio HAL has fixed ports, and no desktop side tells AudioService of a device's connection as
-# WiredAccessoryManager or UsbAlsaManager do on a device (AudioService.setWiredDeviceConnectionState).
+#  - a device plugged in at PipeWire and out again (a sink with the properties of a USB headset): the audio HAL reports it to
+#    the broker (ahl.AudioDevices), which connects it at AudioService as UsbAlsaManager does on a device; the app's
+#    AudioDeviceCallback gets a USB headset with its ALSA card and device as its address, then its removal.
 # Not here: network changes (part sysnet), an app's AudioTrack on its own PipeWire node and audioserver's restart (devaudio),
 # a played file through the codecs (media2), AAudio of the NDK (devaudio's apptone).
 # usage: sys.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
@@ -90,13 +90,15 @@ chk "systest is installed through PackageManagerService and started through Acti
 chk "NsdManager: discovery started and stopped, a service unregistered" "grep -q 'SYS nsd manager true' $A && grep -q 'SYS nsd discovery started _ahltest._tcp' $A && grep -q 'SYS nsd discovery stopped _ahltest._tcp' $A && grep -q 'SYS nsd unregistered ahl-systest' $A"
 chk "audio devices: the output and the input of the audio HAL" "grep -q 'SYS audio devices out \[.*sink.*\] in \[.*source.*\]' $A"
 chk "audio: an AudioDeviceCallback gets the devices there" "grep -q 'SYS audio devcb added \[2 sink' $A && grep -q 'SYS audio devcb registered' $A"
+chk "a USB headset plugged in at the sound server: the HAL reports it, AudioService connects it (its ALSA card and device its address)" "grep -q 'audio devices: connected type 22 out card=3;device=0 \"Plug\"' $O/broker.log && grep -q 'audio devices: disconnected type 22 out card=3;device=0' $O/broker.log"
+chk "... the app's AudioDeviceCallback gets it (TYPE_USB_HEADSET) and its removal" "grep -q \"SYS audio devcb added \\[22 sink 'Plug' addr 'card=3;device=0'\" $A && grep -q 'SYS audio devcb plug true unplug true' $A"
 chk "AudioTrack writes its 1.5 s" "grep -q 'SYS audio track wrote 72000' $A"
 chk "MediaPlayer plays the ogg and the mp3 to their end" "grep -q 'SYS audio player tone660.ogg completed true' $A && grep -q 'SYS audio player tone880.mp3 completed true' $A"
 chk "SoundPool loads and plays a sample" "grep -q 'SYS audio soundpool sample 1 loaded true status 0 stream [1-9][0-9]* unloaded-play 0' $A"
 chk "ToneGenerator starts its tone" "grep -q 'SYS audio tone started true session true' $A"
 chk "the sink has every player's sound: 440, 660, 880, 1320, 425 Hz" "grep -q 'OUT .*440Hz.*660Hz.*880Hz.*1320Hz.*4[23]0Hz' $O/out.txt"
 chk "audio effects: AOSP's effects of the effect HAL (noise suppressor, echo canceller), a Visualizer" "grep -q 'SYS audio effects [1-9][0-9]* ns true aec true agc [a-z]* visualizer created' $A"
-chk "... an Equalizer at its minimum lowers the level the Visualizer sees (by 2 dB at least)" "grep 'SYS audio effects equalizer bands 5 level -1500 rms' $A | awk '{ exit !(\$12 < \$10 - 200) }'"
+chk "... an Equalizer (on) at its minimum lowers the level the Visualizer sees, at its maximum raises it (by 10 dB at least each)" "grep 'SYS audio effects equalizer bands 5 level -1500 rms' $A | awk '{ exit !(\$12 < \$15 - 1000 && \$17 > \$15 + 1000) }'"
 chk "AudioRecord records the source's 330 Hz" "grep -q 'SYS audio record got 48000 rms [1-9][0-9]* zero-crossings 6[4-9][0-9]' $A"
 chk "... its recording configuration, gone after the stop" "grep -q 'SYS audio recording configs 1 mine 1 48000 session true' $A && grep -q 'SYS audio recording configs after stop 0 callbacks \[1, 0\]' $A"
 chk "... the microphone muted records silence" "grep -q 'SYS audio mic muted true then false rms 0' $A"

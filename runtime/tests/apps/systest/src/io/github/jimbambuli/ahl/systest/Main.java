@@ -59,6 +59,8 @@ public class Main extends Activity {
             if (st.contains("audio")) try { audio(app); } catch (Throwable e) { log("audio FAILED " + e); }
             try { localSocket(); } catch (Throwable e) { log("localsocket FAILED " + e); e.printStackTrace(); }
             if (st.contains("keystore")) try { keystore(); } catch (Throwable e) { log("keystore FAILED " + e); e.printStackTrace(); }
+            if (st.contains("download")) try { download(app, getIntent().getStringExtra("io.github.jimbambuli.ahl.url")); }
+            catch (Throwable e) { log("download FAILED " + e); e.printStackTrace(); }
             if (st.contains("audio")) try { ringtonePlayer(app); } catch (Throwable e) { log("ringtone FAILED " + e); e.printStackTrace(); }
             log("done");
         }, "systest").start();
@@ -374,12 +376,24 @@ public class Main extends Activity {
         for (int i = 0; i < 3; i++) et.write(k, 0, k.length);
         v.getMeasurementPeakRms(peakRms);
         int before = peakRms.mRms;
-        short low = eq.getBandLevelRange()[0];
-        for (short b = 0; b < eq.getNumberOfBands(); b++) eq.setBandLevel(b, low);
+        // the Equalizer on with its bands flat, all at their minimum, all at their maximum (bands set while it is off did
+        // not take effect when it was switched on: then only the level change of switching it on, about 4 dB)
         eq.setEnabled(true);
         for (int i = 0; i < 3; i++) et.write(k, 0, k.length);
         v.getMeasurementPeakRms(peakRms);
-        log("audio effects equalizer bands " + eq.getNumberOfBands() + " level " + low + " rms " + before + " -> " + peakRms.mRms + " mB");
+        int flat = peakRms.mRms;
+        short low = eq.getBandLevelRange()[0], high = eq.getBandLevelRange()[1];
+        for (short b = 0; b < eq.getNumberOfBands(); b++) eq.setBandLevel(b, low);
+        for (int i = 0; i < 3; i++) et.write(k, 0, k.length);
+        v.getMeasurementPeakRms(peakRms);
+        int lowest = peakRms.mRms;
+        for (short b = 0; b < eq.getNumberOfBands(); b++) eq.setBandLevel(b, high);
+        for (int i = 0; i < 3; i++) et.write(k, 0, k.length);
+        v.getMeasurementPeakRms(peakRms);
+        StringBuilder centers = new StringBuilder();
+        for (short b = 0; b < eq.getNumberOfBands(); b++) centers.append(b == 0 ? "" : ",").append(eq.getCenterFreq(b) / 1000);
+        log("audio effects equalizer bands " + eq.getNumberOfBands() + " level " + low + " rms " + before + " -> " + lowest + " mB flat "
+                + flat + " max " + peakRms.mRms + " (level " + high + ", band 2 at " + eq.getBandLevel((short) 2) + ") centers " + centers);
         et.stop(); v.release(); eq.release(); et.release();
         if (c.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
             AudioRecord er = new AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, rate, AudioFormat.CHANNEL_IN_MONO,
@@ -451,6 +465,35 @@ public class Main extends Activity {
         log("audio record lead silence " + lead + " frames");
         log("audio record got " + (end - lead) + " rms " + Math.round(Math.sqrt(sum / Math.max(1, end - lead))) + " zero-crossings " + zc);
         am.abandonAudioFocusRequest(fr);
+    }
+
+    /** DownloadManager (DownloadProvider): URL into the shared storage's Download folder; its end as the provider reports it
+     *  (the completion broadcast, the download's row) */
+    static void download(Context c, String url) throws Exception {
+        android.app.DownloadManager dm = c.getSystemService(android.app.DownloadManager.class);
+        java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+        c.registerReceiver(new android.content.BroadcastReceiver() {
+            @Override public void onReceive(Context x, Intent i) {
+                log("download complete id " + i.getLongExtra(android.app.DownloadManager.EXTRA_DOWNLOAD_ID, -1));
+                done.countDown();
+            }
+        }, new android.content.IntentFilter(android.app.DownloadManager.ACTION_DOWNLOAD_COMPLETE), Context.RECEIVER_EXPORTED);
+        long id = dm.enqueue(new android.app.DownloadManager.Request(android.net.Uri.parse(url))
+                .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, "ahl-download.txt"));
+        log("download enqueued id " + id);
+        boolean ended = done.await(90, java.util.concurrent.TimeUnit.SECONDS);
+        try (android.database.Cursor q = dm.query(new android.app.DownloadManager.Query().setFilterById(id))) {
+            if (!q.moveToFirst()) { log("download row none"); return; }
+            log("download status " + q.getInt(q.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS))
+                    + " reason " + q.getInt(q.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_REASON))
+                    + " bytes " + q.getLong(q.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                    + " uri " + q.getString(q.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_LOCAL_URI)) + " broadcast " + ended);
+        }
+        android.net.Uri file = dm.getUriForDownloadedFile(id);
+        if (file == null) { log("download content none"); return; }
+        try (java.io.InputStream in = c.getContentResolver().openInputStream(file)) {
+            log("download content " + new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).trim());
+        }
     }
 
     static void jobs(Context c) {

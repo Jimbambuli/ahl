@@ -92,8 +92,9 @@ starter --es cmd menu --es on 1; chk "menu entry made" 'swait $SL $SN "ST menu t
 # the window bar and Back: the desktop's side of a task's window, told to the Wayland bridge at once (DesktopTasks; the app's
 # window is there: started before)
 n=$(new $L); $CLI $P > /dev/null; swait $L $n "ST (create|newIntent)" 20
-n=$(new $BL); $CLI shell config put $P bar aosp > $O/bar.txt 2>&1
-chk "window bar of an app (AOSP's caption): told for its window at once" 'swait $BL $n "desktop tasks: task [0-9]+ \($P\) window bar aosp" 10'
+n=$(new $BL); $CLI shell config put $P bar system > $O/bar.txt 2>&1
+chk "window bar of an app (the desktop's): told for its window at once" 'swait $BL $n "desktop tasks: task [0-9]+ \($P\) window bar system" 10'
+chk "... AOSP's caption is no option any more: refused" '[ $(rc $CLI shell config put $P bar aosp) = 1 ] && grep -q "Error: bar: aosp" $O/last.txt'
 n=$(new $BL); $CLI shell config put $P bar >> $O/bar.txt 2>&1; $CLI shell config put $S bar nav >> $O/bar.txt 2>&1
 chk "... none of its own: the starter's, the default of all apps" 'swait $BL $n "desktop tasks: task [0-9]+ \($P\) window bar nav" 10'
 $CLI shell config put $S bar >> $O/bar.txt 2>&1
