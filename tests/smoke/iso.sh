@@ -41,10 +41,11 @@ run() {   # MODE ABI (empty: the kernel's)
   chk "$m: what it needs works" "grep -q 'need-apk-read=true' $f && grep -q 'need-memfd=true need-pair=true need-kill-own=true' $f"
   chk "$m: seccomp: no network, nothing written or changed, no program, no namespace" "grep -qE 'try tcp=e13' $f && grep -q 'try udp=e13' $f && grep -q 'try data-write=e13' $f && grep -q 'try data-unlinkat=e13' $f && grep -q 'try data-fchmodat=e1' $f && grep -q 'try execve=e1' $f && grep -q 'try unshare-user=e1' $f"
   chk "$m: the app's file is as it was" "grep -q 'ISO secret 6 dir .secret.' $f"
-  # AHL draft 8.3 §6.2: what an isolated process finds, as servicemanager decides on a device (isolated_app_all.te)
-  chk "$m: an isolated process finds what it finds on a device (activity, display, AHL's thread priority)" "[ \$(grep -cE '^ISO try service isolated[0-9]+ (activity|display|ahl.thread_priority) found\$' $f) -ge 5 ]"
-  chk "$m: ... and nothing an app alone or the system finds (package, audio, media, Codec2, keystore2, artd, KeyMint, ...), nor in listServices" \
-    "! grep -E '^ISO try service isolated[0-9]+ ' $f | grep -vE ' (activity|display|ahl.thread_priority) ' | grep -qv ' none\$' && [ \$(grep -cE '^ISO try service isolated[0-9]+ [^ ]+ none\$' $f) -ge 14 ] && grep -q '^ISO try services isolated' $f && ! grep '^ISO try services isolated' $f | grep -qvE 'listed [1-9][0-9]*, system-only: none\$'"
+  # AHL draft 8.3 §6.2: what an isolated process finds, as servicemanager decides on a device (isolated_app_all.te), and
+  # package, which ActivityManagerService hands an isolated process at its start (getCommonServicesLocked)
+  chk "$m: an isolated process finds what it finds on a device (activity, display, package, AHL's thread priority)" "[ \$(grep -cE '^ISO try service isolated[0-9]+ (activity|display|ahl.thread_priority) found\$' $f) -ge 5 ]"
+  chk "$m: ... and nothing an app alone or the system finds (audio, media, Codec2, keystore2, artd, KeyMint, ...), nor in listServices" \
+    "! grep -E '^ISO try service isolated[0-9]+ ' $f | grep -vE ' (activity|display|package|ahl.thread_priority) ' | grep -qv ' none\$' && [ \$(grep -cE '^ISO try service isolated[0-9]+ [^ ]+ none\$' $f) -ge 13 ] && grep -q '^ISO try services isolated' $f && ! grep '^ISO try services isolated' $f | grep -qvE 'listed [1-9][0-9]*, system-only: none\$'"
   case $m in
     kernel) chk "kernel: Landlock in force (the app's files, its broker socket); the report says what" "grep -q 'try data-read=e13' $f && grep -q 'try app-broker=e13' $f && grep -aqE 'isolated uid 99[0-9]{3}: its own broker socket, (full|reduced): seccomp, landlock [0-9]+' $O/kernel-logcat.txt"
       chk "kernel: the self-test's report (ro.ahl.isolated_protection) is the broker's" "p=\$(sed -n 's/^ISO protection //p' $f) && [ -n \"\$p\" ] && grep -qF \"system zygote: isolated processes: \$p\" $O/kernel-broker.log";;

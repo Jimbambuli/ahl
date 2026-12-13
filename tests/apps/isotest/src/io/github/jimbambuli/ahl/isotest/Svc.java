@@ -10,7 +10,8 @@ final class Svc {
     static final String[] APP = {"activity", "package", "window", "audio", "media.audio_flinger", "media.player",
             "android.hardware.media.c2.IComponentStore/software", "android.system.keystore2.IKeystoreService/default",
             "ahl.thread_priority"};
-    /** found by an isolated process on a device (isolated_app_all.te): activity, display; AHL's thread priority service */
+    /** found by an isolated process on a device (isolated_app_all.te): activity, display; package, which
+     *  ActivityManagerService hands it at its start (getCommonServicesLocked); AHL's thread priority service */
     static final String[] ISOLATED = {"activity", "display", "ahl.thread_priority"};
     /** not found by an app (the system's alone): artd_service, apex_service, hal_keymint_service, authorization_service,
      *  dnsresolver_service, hal_audio_service; AHL's desktop bridge */
