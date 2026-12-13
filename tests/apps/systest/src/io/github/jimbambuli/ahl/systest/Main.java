@@ -51,6 +51,7 @@ public class Main extends Activity {
         if (st.contains("hold")) Hold.start(app);
         if (st.contains("jobs")) jobs(app);   // first: they run while the other steps work
         new Thread(() -> {
+            if (st.contains("keep")) try { keep(app); } catch (Throwable e) { log("keep FAILED " + e); e.printStackTrace(); }
             if (("," + st + ",").contains(",net,")) try { net(app); } catch (Throwable e) { log("net FAILED " + e); }
             if (st.contains("multinet")) try { multinet(app); } catch (Throwable e) { log("multinet FAILED " + e); e.printStackTrace(); }
             if (st.contains("vpn")) try { vpn(app); } catch (Throwable e) { log("vpn FAILED " + e); e.printStackTrace(); }
@@ -120,6 +121,34 @@ public class Main extends Activity {
                 + " validated=" + nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
                 + " notMetered=" + nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
                 + (nc.getTransportInfo() instanceof android.net.wifi.WifiInfo ? " " + wifi((android.net.wifi.WifiInfo) nc.getTransportInfo()) : "");
+    }
+
+    /** A media file in the app's own storage (filesDir) and in its directory of the shared storage (getExternalFilesDir, as
+     *  an app keeps a download): written on the first start (the APK's tone880.mp3), then on every start found and opened
+     *  with MediaPlayer (smoke part keep: again after a restart of the world). */
+    static void keep(Context c) throws Exception {
+        log("keep external storage " + android.os.Environment.getExternalStorageState() + " " + android.os.Environment.getExternalStorageDirectory());
+        java.io.File[] dirs = {c.getFilesDir(), c.getExternalFilesDir(android.os.Environment.DIRECTORY_MOVIES)};
+        String[] names = {"internal", "external"};
+        for (int i = 0; i < dirs.length; i++) {
+            if (dirs[i] == null) { log("keep " + names[i] + " no directory"); continue; }
+            java.io.File f = new java.io.File(dirs[i], "keep.mp3");
+            if (!f.exists()) {
+                try (java.io.InputStream in = c.getAssets().open("tone880.mp3"); java.io.OutputStream out = new java.io.FileOutputStream(f)) {
+                    byte[] b = new byte[8192]; int r;
+                    while ((r = in.read(b)) > 0) out.write(b, 0, r);
+                }
+                log("keep " + names[i] + " wrote " + f + " " + f.length() + " bytes");
+            }
+            MediaPlayer mp = new MediaPlayer();
+            try {
+                mp.setDataSource(f.getPath());
+                mp.prepare();
+                log("keep " + names[i] + " opened " + f + " " + f.length() + " bytes duration " + mp.getDuration() + " ms");
+            } catch (java.io.IOException e) {
+                log("keep " + names[i] + " not opened " + f + " exists " + f.exists() + ": " + e);
+            } finally { mp.release(); }
+        }
     }
 
     /** A Wi-Fi network's WifiInfo as the app gets it (without a location permission: SSID and BSSID redacted). */
