@@ -234,15 +234,10 @@ final class StandIns {
                         int user = data.readInt(), fl = data.readInt();
                         if ((fl & 1) != 0) remove(user, pkg, false);   // FLAG_STORAGE_DE
                         if ((fl & 2) != 0) remove(user, pkg, true);    // FLAG_STORAGE_CE
-                        if ((fl & 4) != 0) for (String t : new String[] {"data", "media", "obb"}) deleteTree(external(user, t, pkg));   // FLAG_STORAGE_EXTERNAL
-                        // all of user 0's data: the app's place goes with it, the root of its sandbox's /data too (box.sh appzygote);
-                        // where it is a link (the data of the system's packages, of a shared user id's: box.sh), that too
+                        if ((fl & 4) != 0) for (String t : new String[] {"data", "media", "obb"}) deleteLinked(external(user, t, pkg));   // FLAG_STORAGE_EXTERNAL
+                        // all of user 0's data: the app's place goes with it, the root of its sandbox's /data too (box.sh appzygote)
                         if (user == 0 && (fl & 3) == 3) {
-                            java.nio.file.Path a = java.nio.file.Paths.get(System.getenv("AHL_APPS"), pkg);
-                            if (java.nio.file.Files.isSymbolicLink(a)) {
-                                if (java.nio.file.Files.exists(a)) deleteTree(a.toRealPath());
-                                java.nio.file.Files.delete(a);
-                            } else deleteTree(a);
+                            deleteLinked(java.nio.file.Paths.get(System.getenv("AHL_APPS"), pkg));
                         }
                         D.log("stand-in: installd destroyAppData " + pkg + " user " + user + " flags " + fl);
                         reply.writeNoException();
@@ -453,6 +448,14 @@ final class StandIns {
             if (java.nio.file.Files.isSymbolicLink(d)) java.nio.file.Files.delete(d); else deleteTree(d);
             if (user == 0) deleteTree(shared(pkg, ce));
         }
+    }
+
+    /** a directory with what is in it; where it is a link (box.sh appzygote: the data and the shared storage directories of
+     *  several packages in one directory, the system's, a shared user id's), the link and the directory it names */
+    static void deleteLinked(java.nio.file.Path d) throws java.io.IOException {
+        if (!java.nio.file.Files.isSymbolicLink(d)) { deleteTree(d); return; }
+        if (java.nio.file.Files.exists(d)) deleteTree(d.toRealPath());
+        java.nio.file.Files.delete(d);
     }
 
     /** a directory with what is in it, without following links */

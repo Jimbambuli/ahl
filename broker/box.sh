@@ -182,6 +182,11 @@ if [ "$role" = appzygote ]; then
   # the other installed packages of the app's uid (a shared user id; AHL_APP_PACKAGES from ahl.SystemZygote): their data beside
   # the app's, their code (AHL_APP_CODE: one directory per package), as a device gives the uid all of them
   UP=(); for p in $AHL_APP_PACKAGES; do [ "$p" != "$pkg" ] && UP+=($p); done
+  # an app's own directories of the shared storage, Android/TYPE/PKG of user 0's: those of a shared user id's packages
+  # are in one hidden directory of it, SG (Android/.uid-UID/TYPE/PKG, no media scan: .nomedia), with Android/TYPE/PKG a link
+  # there, so that a portal sub-sandbox shows them as one path (below)
+  SG=; [ ${#UP[@]} -gt 0 ] && SG=$AHL_STORE/0/Android/.uid-$uid
+  own() { if [ -n "$SG" ]; then echo $SG/$1/$2; else readlink -m $AHL_STORE/0/Android/$1/$2; fi; }   # (one that was a shared user id's)
   S=$base.dev
   ENV=(); while read -r k n v; do [ "$k" = export ] && ENV+=("$n=$v"); done < $DV/init.environ.rc
   while read -r k n v; do [ "$k" = export ] && ENV+=("$n=$v"); done < $WP/classpath.env
@@ -196,7 +201,7 @@ if [ "$role" = appzygote ]; then
     # device their view of it is the volume's), else the app's own directories of user 0's in an empty skeleton (below)
     mkdir -p /storage/self
     if [ ${#SH[@]} -gt 0 ]; then ln -sfn $AHL_STORE /storage/emulated
-    else for t in data media obb; do mkdir -p /storage/emulated/0/Android/$t; for p in $pkg "${UP[@]}"; do ln -sfn $AHL_STORE/0/Android/$t/$p /storage/emulated/0/Android/$t/$p; done; done
+    else for t in data media obb; do mkdir -p /storage/emulated/0/Android/$t; for p in $pkg "${UP[@]}"; do ln -sfn $(own $t $p) /storage/emulated/0/Android/$t/$p; done; done
       chmod 0555 /storage/emulated/0/Android/* /storage/emulated/0/Android /storage/emulated/0 /storage/emulated; fi
     ln -sfn /storage/emulated/0 /storage/self/primary; ln -sfn /storage/self/primary /sdcard; chmod 0555 /storage/self /storage; cd /
     for f in /proc/$$/fd/*; do n=${f##*/}; [ $n -gt 2 ] && [ $n != 200 ] && [ $n != 255 ] && [ -e $f ] && exec {n}>&-; done   # nothing inherited reaches the zygote
@@ -212,7 +217,9 @@ if [ "$role" = appzygote ]; then
   . $B/render-server.sh; render_server $DW/venus/app-$uid || exit 1
   # the app's own directories of the shared storage, of each package of its uid (made before its sandbox shows them; the
   # system's packages see all of it, below)
-  if [ ${#PK[@]} = 0 ]; then for t in data media obb; do for p in $pkg "${UP[@]}"; do mkdir -p $AHL_STORE/0/Android/$t/$p; done; done; fi
+  if [ ${#PK[@]} = 0 ]; then for t in data media obb; do for p in $pkg "${UP[@]}"; do e=$AHL_STORE/0/Android/$t/$p
+    if [ -n "$SG" ] && [ ! -L $e ]; then mkdir -p $e $SG/$t; mv -T $e $SG/$t/$p; ln -s ../.uid-$uid/$t/$p $e; fi
+    mkdir -p $(own $t $p); done; done; if [ -n "$SG" ]; then touch $SG/.nomedia; fi; fi
   if [ -n "$FP" ]; then
     # A portal call passes a descriptor per path (and per forwarded descriptor, and stdin, stdout and stderr), and dbus-daemon's
     # session bus takes 16 per message: the paths here are few, and their number does not grow with the packages. The data of
@@ -231,7 +238,8 @@ if [ "$role" = appzygote ]; then
     elif [ -n "$AHL_APP_CODE" ]; then V=$AHL_RUN/code/$uid; rm -rf $V; mkdir -p $V; fs+=(--sandbox-expose-path-ro=$V)
       for c in $AHL_APP_CODE; do mkdir -p $d/root/app/${c%/*} $V/${c%/*}; cp -al $AHL_REG/$c $V/$c; ln -sfn $V/$c $d/root/app/$c; done; fi
     if [ ${#UP[@]} -gt 0 ]; then G=$AHL_APPS/uid-$uid; group "${UP[@]}"; fs+=(--sandbox-expose-path=$G); fi
-    if [ ${#PK[@]} = 0 ]; then for t in data media obb; do for p in $pkg "${UP[@]}"; do fs+=(--sandbox-expose-path=$AHL_STORE/0/Android/$t/$p); done; done; fi
+    if [ -n "$SG" ]; then fs+=(--sandbox-expose-path=$SG)
+    elif [ ${#PK[@]} = 0 ]; then for t in data media obb; do fs+=(--sandbox-expose-path=$(own $t $pkg)); done; fi
     if [ -d $base.iso ]; then ln -s $base.iso $S/isolated; fs+=(--sandbox-expose-path=$base.iso); fi
     if [ "$AHL_APP_NET" = 1 ]; then [ -S $DW/socket/dnsproxyd ] && ln -L $DW/socket/dnsproxyd $S/dnsproxyd; else fs+=(--no-network); fi
     for v in $(compgen -e | grep '^AHL_'); do fs+=("--env=$v=${!v}"); done
