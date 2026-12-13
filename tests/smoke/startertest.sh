@@ -89,6 +89,36 @@ starter --es cmd config --es kv sdk=-,mouse=-,debug=debug
 chk "config for the starter" 'swait $SL $SN "ST config sdk null mouse null debug debug entry true" 10'
 starter --es cmd menu --es on 0; chk "menu entry removed" 'swait $SL $SN "ST menu false" 10 && [ ! -e $E ]'
 starter --es cmd menu --es on 1; chk "menu entry made" 'swait $SL $SN "ST menu true" 10 && grep -q "^Exec=" $E'
+# the storage an app takes, as App info's "Storage" (StorageStatsService through installd's getAppSize): its code (the APK),
+# its data with the cache, the cache; Clear cache as the system's settings (PackageManager.deleteApplicationCacheFiles)
+sizes() { since $SL $SN | sed -n 's/.*ST sizes app \([0-9]*\) data \([0-9]*\) cache \([0-9]*\).*/\1 \2 \3/p' | tail -1; }
+n=$(new $L); $CLI $P -- --es cmd cache > /dev/null; swait $L $n "ST cache written" 10
+starter --es cmd sizes; swait $SL $SN "ST sizes" 10; read SA SD SC <<< "$(sizes)"; echo "sizes app $SA data $SD cache $SC" >> $O/summary.txt
+chk "storage: the app's code (at least its APK), its cache (at least the 300000 bytes it wrote), data = files and cache" '[ "${SA:-0}" -ge $(stat -c %s $B/st.apk) ] && [ "${SC:-0}" -ge 300000 ] && [ "${SD:-0}" -ge $((SC + 100000)) ]'
+starter --es cmd clearcache
+chk "... Clear cache: emptied, its files stay" 'swait $SL $SN "ST cache cleared $P true" 10 && starter --es cmd sizes && swait $SL $SN "ST sizes" 10 && read SA SD SC <<< "$(sizes)" && [ "${SC:-1}" -lt 300000 ] && [ "${SD:-0}" -ge 100000 ] && [ -e $APPS/$P/ce/files/marker ] && [ ! -e $APPS/$P/ce/cache/cached ]'
+# the debug app (the developer options' "Select debug app"): ActivityManager's, kept in Settings.Global debug_app; one at a time
+starter --es cmd debugapp --es on 1; $CLI shell dumpsys activity processes > $O/debugapp.txt 2>&1
+chk "debug app: set in ActivityManager and kept (Settings.Global debug_app)" 'swait $SL $SN "ST debugapp $P\$" 10 && grep -q "mDebugApp=$P/" $O/debugapp.txt'
+n=$(new $L); $CLI $P > /dev/null
+chk "... the debug app starts (no waiting for a debugger)" 'swait $L $n "ST create" 20'
+starter --es cmd debugapp --es on 0; chk "... off again" 'swait $SL $SN "ST debugapp null" 10'
+# an app's permissions: PermissionController's page in the starter's own task (no NEW_TASK), Back returns to the starter
+tid() { grep -oE "ActivityRecord\{[^}]*$1[^}]* t[0-9]+\}" $2 | grep -oE "t[0-9]+\}$" | head -1; }
+starter --es cmd permpage; swait $SL $SN "ST permpage started" 10; sleep 3; $CLI shell dumpsys activity activities > $O/permpage.txt 2>&1
+chk "the permissions page of an app opens in the starter's task" 'T1=$(tid ManagePermissionsActivity $O/permpage.txt) && [ -n "$T1" ] && [ "$T1" = "$(tid ahl.st.Starter $O/permpage.txt)" ]'
+$CLI shell input keyevent 4 > /dev/null 2>&1; sleep 2; $CLI shell dumpsys activity activities > $O/permpage2.txt 2>&1
+chk "... Back closes it, the starter is there again" '[ -z "$(tid ManagePermissionsActivity $O/permpage2.txt)" ] && [ -n "$(tid ahl.st.Starter $O/permpage2.txt)" ]'
+# the window bar and Back: the desktop's side of a task's window, told to the Wayland bridge at once (DesktopTasks)
+n=$(new $BL); $CLI shell config put $P bar aosp > $O/bar.txt 2>&1
+chk "window bar of an app (AOSP's caption): told for its window at once" 'swait $BL $n "desktop tasks: task [0-9]+ \($P\) window bar aosp" 10'
+n=$(new $BL); $CLI shell config put $P bar >> $O/bar.txt 2>&1; $CLI shell config put $S bar nav >> $O/bar.txt 2>&1
+chk "... none of its own: the starter's, the default of all apps" 'swait $BL $n "desktop tasks: task [0-9]+ \($P\) window bar nav" 10'
+$CLI shell config put $S bar >> $O/bar.txt 2>&1
+n=$(new $BL); $CLI shell config put $S backkey ALT+DPAD_LEFT >> $O/bar.txt 2>&1; $CLI shell config put $S backswipe 1 >> $O/bar.txt 2>&1
+chk "Back: a key of the user's choice and the mouse's swipe, for all windows" 'swait $BL $n "desktop tasks: back swipe off, key ALT+DPAD_LEFT" 10 && swait $BL $n "desktop tasks: back swipe on, key ALT+DPAD_LEFT" 10'
+chk "... a key there is none of: refused" '[ $(rc $CLI shell config put $S backkey ALT+NOKEY) = 1 ] && grep -q "Error: backkey: ALT+NOKEY" $O/last.txt'
+$CLI shell config put $S backkey >> $O/bar.txt 2>&1; $CLI shell config put $S backswipe >> $O/bar.txt 2>&1
 $CLI $P -- --es cmd kill > /dev/null; sleep 2; $CLI $P > /dev/null; sleep 3
 SN=$(new $SL); $CLI $P -- --es cmd exit > /dev/null
 chk "APP_ENDED: exit code" 'swait $SL $SN "ST ended io.github.jimbambuli.ahl.st code 3 signal -1 logs true" 15'

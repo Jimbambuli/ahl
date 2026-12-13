@@ -28,6 +28,8 @@ AhlDesktopFiles
 # the file picker of the system (ACTION_OPEN_DOCUMENT, GET_CONTENT, CREATE_DOCUMENT; handheld_system.mk): AOSP's DocumentsUI with
 # the provider of the shared storage's root; without it an app's file picker finds no activity (ActivityNotFoundException)
 DocumentsUI ExternalStorageProvider
+# the overlays' idmaps (OverlayManagerService, data/system-services.txt: native idmap2d, step overlay)
+idmap2d
 # the system's settings (handheld_system_ext.mk): pages apps open by intent (APPLICATION_DETAILS_SETTINGS, MANAGE_UNKNOWN_APP_SOURCES,
 # APP_NOTIFICATION_SETTINGS, MANAGE_OVERLAY_PERMISSION ...); without it such a start finds no activity (ActivityNotFoundException)
 Settings

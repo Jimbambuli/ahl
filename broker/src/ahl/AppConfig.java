@@ -18,7 +18,13 @@ import java.util.concurrent.ConcurrentHashMap;
  *   sdk    the Android version the app sees (Build.VERSION.SDK_INT)      mouse  1: the left mouse button is a finger
  *   debug  debug | full: every start is recorded                         size   WxH (dp): of its windows; the last one the desktop gave
  *   menu   off: no desktop entry is made when it is installed
+ *   bar    the window bar: back (with a back button), system (the desktop's decoration), nav (the desktop's and a navigation bar),
+ *          aosp (the caption of AOSP's desktop mode); not set: the starter's own setting, the default of all apps (else back)
  *   background  1, for the starter itself: the broker stays when nothing is left to do, and starts with the desktop session
+ *   backswipe   1, for the starter itself: a horizontal swipe of the mouse is Back (for all apps)
+ *   backkey     for the starter itself: the key or mouse button that is Back (for all apps): KeyEvent names without KEYCODE_,
+ *               with modifiers before them (CTRL+ALT+SHIFT+META+), e.g. ALT+DPAD_LEFT; or BUTTON_BACK, BUTTON_FORWARD (mouse)
+ * The window bar and Back are the desktop's side of a task's window (DesktopTasks tells the Wayland bridge at once).
  * For the starter app (a system app) and the shell, as a content provider of the system (call()):
  *   get PACKAGE -> the keys, "menu_entry" (boolean; not there: unknown), "preparing" (its code is being compiled), "label"
  *   (the shell cannot read the APK)
@@ -76,6 +82,12 @@ final class AppConfig {
     /** Build.VERSION.RELEASE of an SDK level. */
     static String release(int sdk) { return String.valueOf(sdk >= 33 ? sdk - 20 : sdk >= 31 ? 12 : sdk >= 28 ? sdk - 19 : sdk >= 26 ? 8 : sdk >= 24 ? 7 : sdk == 23 ? 6 : 5); }
 
+    /** The window bar of pkg's windows: its own, else the starter's (the default of all apps), else back. */
+    static String bar(String pkg) {
+        String own = get(pkg, "bar"), all = get(STARTER, "bar");
+        return own != null ? own : all != null ? all : "back";
+    }
+
     /** Android services are kept ready: asked for often (DeviceLife), the map is in memory. */
     static boolean background() { return get(STARTER, "background") != null; }
 
@@ -87,7 +99,10 @@ final class AppConfig {
             case "debug": ok = v.equals("debug") || v.equals("full"); break;
             case "size": ok = v.matches("[1-9]\\d{1,3}x[1-9]\\d{1,3}"); break;
             case "menu": ok = v.equals("off"); break;
-            case "bar": ok = v.equals("back") || v.equals("system") || v.equals("nav"); break;   // window bar (A3): with Back, from the system, + navigation bar
+            case "bar": ok = v.equals("back") || v.equals("system") || v.equals("nav") || v.equals("aosp"); break;
+            case "backswipe": ok = v.equals("1") && pkg.equals(STARTER); break;
+            case "backkey": ok = pkg.equals(STARTER) && v.matches("((CTRL|ALT|SHIFT|META)\\+)*[A-Z][A-Z0-9_]*") && (v.startsWith("BUTTON_")
+                    ? v.equals("BUTTON_BACK") || v.equals("BUTTON_FORWARD") : android.view.KeyEvent.keyCodeFromString("KEYCODE_" + v.replaceAll(".*\\+", "")) != android.view.KeyEvent.KEYCODE_UNKNOWN); break;
             case "background": ok = v.equals("1") && pkg.equals(STARTER); break;
             default: ok = false;
         }
@@ -186,7 +201,7 @@ final class AppConfig {
             switch (method) {
                 case "get": {
                     Bundle r = new Bundle();
-                    for (String n : new String[] {"sdk", "mouse", "debug", "size", "menu", "bar", "background"}) r.putString(n, get(pkg, n));
+                    for (String n : new String[] {"sdk", "mouse", "debug", "size", "menu", "bar", "background", "backswipe", "backkey"}) r.putString(n, get(pkg, n));
                     Boolean e = DesktopEntries.has(pkg);
                     if (e != null) r.putBoolean("menu_entry", e);
                     r.putString("label", a.loadLabel(pm).toString());
@@ -200,6 +215,11 @@ final class AppConfig {
                         if (method.equals("put")) put(pkg, n, x.getString(n)); else if (x.getString(n) != null) ONCE.put(pkg + " " + n, x.getString(n));
                     }
                     if (x.containsKey("background")) return null;
+                    // the desktop's side of the windows: told to the bridge at once, nothing of the app's processes changes
+                    if (x.containsKey("bar") || x.containsKey("backswipe") || x.containsKey("backkey")) {
+                        DesktopTasks.settingsChanged(pkg.equals(STARTER) ? null : pkg);
+                        return null;
+                    }
                     // taken over when its processes start: for the next start it is stopped now, otherwise when none of it is seen
                     if (method.equals("once") || !visible(pkg)) {
                         // IActivityManager.forceStopPackage: not on the broker's compile class path

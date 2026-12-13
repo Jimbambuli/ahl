@@ -76,6 +76,9 @@ public class Main extends Activity {
             case "kill": v.postDelayed(() -> Process.killProcess(Process.myPid()), 500); break;
             case "clear": log("clear " + getSystemService(ActivityManager.class).clearApplicationUserData()); break;
             case "denied": denied(); break;
+            // what the app keeps in its cache (300000 bytes): the starter's storage sizes and its "Clear cache"
+            case "cache": try (java.io.FileOutputStream o = new java.io.FileOutputStream(new java.io.File(getCacheDir(), "cached"))) {
+                    o.write(new byte[300000]); log("cache written"); } catch (java.io.IOException e) { log("cache: " + e); } break;
             // a pid the app names is one of its own pid namespace: the system's number there is no pass (ActivityManagerService: its own pid is granted everything);
             // asked directly and through a service that asks for the app with its own identity (MediaSessionService.isTrusted: MEDIA_CONTENT_CONTROL of that pid)
             case "perm": { int pid = i.getIntExtra("pid", 0); log("perm pid " + pid + " camera " + (checkPermission("android.permission.CAMERA", pid, Process.myUid()) == 0)

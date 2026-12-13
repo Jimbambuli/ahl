@@ -55,6 +55,39 @@ public class Starter extends Activity {
                     log("storage " + getSystemService(StorageStatsManager.class).queryStatsForPackage(StorageManager.UUID_DEFAULT, APP, Process.myUserHandle()).getDataBytes());
                     break;
                 }
+                // the storage an app takes, as App info's "Storage" shows it: its code, its data with the cache, the cache
+                case "sizes": {
+                    android.app.usage.StorageStats s = getSystemService(StorageStatsManager.class).queryStatsForPackage(StorageManager.UUID_DEFAULT, APP, Process.myUserHandle());
+                    log("sizes app " + s.getAppBytes() + " data " + s.getDataBytes() + " cache " + s.getCacheBytes());
+                    break;
+                }
+                // its cache cleared as the system's settings clear it (PackageManager.deleteApplicationCacheFiles, DELETE_CACHE_FILES)
+                case "clearcache": {
+                    android.os.Binder done = new android.os.Binder() {   // IPackageDataObserver.onRemoveCompleted(String, boolean)
+                        @Override protected boolean onTransact(int code, android.os.Parcel d, android.os.Parcel r, int f) {
+                            if (code != FIRST_CALL_TRANSACTION) return false;
+                            d.enforceInterface("android.content.pm.IPackageDataObserver");
+                            log("cache cleared " + d.readString() + " " + (d.readInt() != 0));
+                            return true;
+                        }
+                    };
+                    Class<?> o = Class.forName("android.content.pm.IPackageDataObserver");
+                    Object observer = java.lang.reflect.Proxy.newProxyInstance(o.getClassLoader(), new Class<?>[] {o}, (x, m, a) -> m.getName().equals("asBinder") ? done : null);
+                    android.content.pm.PackageManager.class.getMethod("deleteApplicationCacheFiles", String.class, o).invoke(getPackageManager(), APP, observer);
+                    break;
+                }
+                // the debug app (the developer options' "Select debug app": IActivityManager.setDebugApp, SET_DEBUG_APP), kept
+                case "debugapp": {
+                    Object am = Class.forName("android.app.ActivityManager").getMethod("getService").invoke(null);
+                    am.getClass().getMethod("setDebugApp", String.class, boolean.class, boolean.class).invoke(am, "1".equals(i.getStringExtra("on")) ? APP : null, false, true);
+                    log("debugapp " + android.provider.Settings.Global.getString(getContentResolver(), android.provider.Settings.Global.DEBUG_APP));
+                    break;
+                }
+                // the app's page of PermissionController in this task (no NEW_TASK; LAUNCH_PERMISSION_SETTINGS): Back comes back here
+                case "permpage":
+                    startActivity(new Intent("android.settings.APP_PERMISSIONS_SETTINGS").putExtra(Intent.EXTRA_PACKAGE_NAME, APP));
+                    log("permpage started");
+                    break;
                 case "config": {
                     Bundle b = new Bundle();
                     for (String kv : i.getStringExtra("kv").split(",")) { String[] f = kv.split("=", 2); b.putString(f[0], f[1].equals("-") ? null : f[1]); }
