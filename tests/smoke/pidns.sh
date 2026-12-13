@@ -1,0 +1,135 @@
+#!/bin/bash
+# Smoke test "pidns": the process view of apps (AHL draft 8.3 §6.6). Two apps of independent uids (isoapp with INTERNET, isoapp2
+# without; tests/apps/isotest NsProbe), each with a private marker file, in their sandboxes as the broker starts them (box.sh
+# appzygote). Recorded: the namespaces and procfs mounts of the broker and of each app's processes as the broker's sandbox sees
+# them, and as each app sees itself. Checked, both ways: each app has a pid namespace of its own, whose procfs is the only one it
+# reaches; it sees no process of the other app or of the broker; its own marker is readable and changeable, the other's is
+# ENOENT by its paths and unreachable through /proc/PID/{root,cwd,fd} of the other's and the broker's pids (as the broker
+# numbers them, and the other's own numbers); signals, pidfd and ptrace reach none of them. The broker's side: the start, the
+# pid as ActivityManagerService has it (the app's own number differs), the RPC identity (getMyMemoryState, the uid's
+# processes), an app process killed (its death seen, its outer pid then held by a process of no app: pid reuse, nspid.py),
+# the app started again, an app stopped (force-stop) and started again.
+# usage: pidns.sh TREE OUTDIR      natively (the part): the world as apk-starter's sandbox (world.sh), the probe in it
+#        pidns.sh in OUTDIR        inside the world's sandbox, beside the broker (Flatpak: flatpak/devcase.sh, case pidns);
+#                                  env PIDNS_APKS: the directory of isoapp.apk and isoapp2.apk (default: the tree's broker/)
+#        pidns.sh host OUTDIR      beside the world, outside it: holds the pid the probe names (OUTDIR/reuse-want) in the
+#                                  world's pid namespace (nspid.py next to this script), until OUTDIR/in-done
+#        pidns.sh check OUTDIR     the checks, appended to OUTDIR/summary.txt; exit 0 if all hold
+A=io.github.jimbambuli.ahl.isoapp AB=io.github.jimbambuli.ahl.isoapp2 N=io.github.jimbambuli.ahl.isotest.NsProbe
+mode=$1
+
+if [ "$mode" = in ]; then
+  O=$2; B=/app/ahl/broker; . $B/layout.sh; ahl_layout $AHL_HOME; K=${PIDNS_APKS:-$B}
+  exec > $O/in.txt 2>&1
+  for i in $(seq 1200); do grep -q 'broker: serving /' $O/broker.log && break; sleep 0.1; done
+  sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }
+  lines() { cat $AHL_LOG/$1.log.1 $AHL_LOG/$1.log 2>/dev/null | grep -a 'NSP ' | sed 's/.*NSP /NSP /'; }   # an app's lines (its log)
+  wait_done() { for i in $(seq 600); do [ $(lines $1 | grep -c "^NSP done $2 $1\$") -ge ${3:-1} ] && return 0; sleep 0.1; done; echo "no 'done $2' of $1"; return 1; }
+  run() { local p=$1; shift; sh activity start-activity -W --activity-single-top -n $p/$N "$@" >> $O/start.txt 2>&1; }   # a running one: onNewIntent
+  # INNER OUTER of the app's process: the one ActivityManagerService has now (getMyMemoryState of its last step), as the
+  # system zygote forked it (the broker's log)
+  forked() { local p=$(lines $1 | sed -n "s/^NSP system $1 getMyMemoryState pid \([0-9]*\) .*/\1/p" | tail -1)
+    sed -n "s/.*system zygote: $1 uid [0-9]* seq [0-9]* forked by AOSP.s zygote as pid \([0-9]*\), here \($p\)\$/\1 \2/p" $O/broker.log | tail -1; }
+  st() { sed -n "s/^$2:\s*//p" /proc/$1/status 2>/dev/null | tr -s ' \t' '/'; }
+  row() { echo "ns $1 $2 pidns $(readlink /proc/$2/ns/pid) mntns $(readlink /proc/$2/ns/mnt) userns $(readlink /proc/$2/ns/user) netns $(readlink /proc/$2/ns/net) nspid $(st $2 NSpid) ppid $(st $2 PPid) cmd $(tr '\0' ' ' < /proc/$2/cmdline | cut -c1-60 | tr ' ' _)"; }
+  procmounts() { awk -v n=$1 '{for (i = 1; i <= NF; i++) if ($i == "-") break; if ($(i + 1) == "proc") print "mount", n, $5, $(i + 1), $(i + 2), $6}' /proc/$2/mountinfo; }
+  for a in isoapp isoapp2; do sh package install -S $(stat -c %s $K/$a.apk) < $K/$a.apk >> $O/install.txt 2>&1; done
+  for p in $A $AB; do run $p --es step mark; wait_done $p mark; done
+  BP=$(sed -n 's/.*broker: serving .* broker pid \([0-9]*\) .*/\1/p' $O/broker.log | head -1)
+  read -r IA PA < <(forked $A); read -r IB PB < <(forked $AB); ZA=$(st $PA PPid) ZB=$(st $PB PPid)
+  echo "pids broker $BP $A $PA inner $IA zygote $ZA $AB $PB inner $IB zygote $ZB" > $O/ns.txt
+  { echo "ns self $$ pidns $(readlink /proc/self/ns/pid) mntns $(readlink /proc/self/ns/mnt) userns $(readlink /proc/self/ns/user)"
+    row broker $BP; row $A $PA; row $A-zygote $ZA; row $AB $PB; row $AB-zygote $ZB
+    procmounts broker $BP; procmounts $A $PA; procmounts $AB $PB
+    # the broker's view into an app's sandbox (its parent pid namespace): the app's marker through /proc/PID/root
+    echo "broker-sees $A $(cat /proc/$PA/root/data/user/0/$A/files/ns-marker 2>&1 | tr ' ' _)"
+    echo "broker-sees $AB $(cat /proc/$PB/root/data/user/0/$AB/files/ns-marker 2>&1 | tr ' ' _)"
+    # the processes of each app's pid namespace, as the broker sees them
+    for n in "$A $PA" "$AB $PB"; do set -- $n; ns=$(readlink /proc/$2/ns/pid)
+      echo "members $1 $(for q in /proc/[0-9]*; do [ "$(readlink $q/ns/pid 2>/dev/null)" = "$ns" ] && echo -n "${q#/proc/}:$(st ${q#/proc/} NSpid) "; done)"; done
+  } >> $O/ns.txt
+  # each app probes the other: the other's marker by path and through the procfs entries of the other's and the broker's pids
+  run $A --es step probe --es other $AB --es host $AHL_APPS/$AB/ce/files/ns-marker --es pids "app=$PB,zygote=$ZB,broker=$BP,app-inner=$IB,init=1"
+  wait_done $A probe
+  run $AB --es step probe --es other $A --es host $AHL_APPS/$A/ce/files/ns-marker --es pids "app=$PA,zygote=$ZA,broker=$BP,app-inner=$IA,init=1"
+  wait_done $AB probe
+  # the broker's side: the pids ActivityManagerService has
+  timeout 60 bash $B/box.sh am cmd dumpsys activity processes > $O/am-1.txt 2>&1
+  # an app process dies (killed, as by the kernel's OOM killer): AMS sees it; its outer pid is held then by a process of no app
+  kill -KILL $PA; echo "killed $A $PA" >> $O/ns.txt
+  for i in $(seq 100); do grep -aqE "Process $A \\(pid $PA\\) has died" $O/logcat.txt && break; sleep 0.1; done
+  echo $PA > $O/reuse-want; for i in $(seq 100); do grep -qs '^held\|^taken\|^failed' $O/reuse.txt && break; sleep 0.1; done
+  echo "reuse $(cat $O/reuse.txt 2>/dev/null) now $(tr '\0' ' ' < /proc/$PA/cmdline 2>/dev/null | cut -c1-60 | tr ' ' _)" >> $O/ns.txt
+  timeout 60 bash $B/box.sh am cmd dumpsys activity processes > $O/am-2.txt 2>&1
+  run $A --es step mark; wait_done $A mark 2
+  read -r IA2 PA2 < <(forked $A); echo "restarted $A $PA2 inner $IA2" >> $O/ns.txt
+  # stopped as the user stops it (force-stop), started again
+  sh activity force-stop $AB >> $O/start.txt 2>&1
+  for i in $(seq 100); do [ -e /proc/$PB ] || break; sleep 0.1; done
+  echo "stopped $AB $PB $([ -e /proc/$PB ] && echo alive || echo gone)" >> $O/ns.txt
+  run $AB --es step mark; wait_done $AB mark 2
+  read -r IB2 PB2 < <(forked $AB); echo "restarted $AB $PB2 inner $IB2" >> $O/ns.txt
+  timeout 60 bash $B/box.sh am cmd dumpsys activity processes > $O/am-3.txt 2>&1
+  lines $A > $O/app-a.txt; lines $AB > $O/app-b.txt
+  : > $O/in-done; exit 0
+fi
+
+if [ "$mode" = host ]; then   # the world's pid namespace: that of the process running "pidns.sh in OUTDIR"
+  O=$2
+  for i in $(seq 3000); do [ -e $O/reuse-want ] && break; [ -e $O/in-done ] && exit 0; sleep 0.1; done
+  w=$(cat $O/reuse-want 2>/dev/null); [ -n "$w" ] || exit 0
+  p=$(pgrep -u $(id -u) -f "pidns.sh in $O\$" | head -1)
+  [ -n "$p" ] || { echo "failed: no process of the world" > $O/reuse.txt; exit 0; }
+  python3 -I $(dirname $0)/nspid.py $p $w 600 > $O/reuse.txt 2>&1 & h=$!
+  for i in $(seq 6000); do [ -e $O/in-done ] && break; kill -0 $h 2>/dev/null || break; sleep 0.1; done
+  pkill -P $h 2>/dev/null; kill $h 2>/dev/null; pkill -f "nspid.py $p $w" 2>/dev/null; exit 0
+fi
+
+if [ "$mode" = check ]; then
+  O=$2; ok=0
+  chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }
+  g() { sed -n "s/^pids .* $1 \([0-9]*\) inner \([0-9]*\) zygote \([0-9]*\).*/\\$2/p" $O/ns.txt; }
+  v() { awk -v n="$1" -v k="$2" '$1 == "ns" && $2 == n {for (i = 3; i < NF; i++) if ($i == k) print $(i + 1)}' $O/ns.txt; }
+  for x in "a $A $AB" "b $AB $A"; do read -r s me other <<< "$x"; L=$O/app-$s.txt; n=${me##*.}
+    chk "$n: both steps ran" "grep -q '^NSP done mark $me' $L && grep -q '^NSP done probe $me' $L && ! grep -q '^NSP FAILED' $L"
+    chk "$n: a pid namespace of its own, not the broker's nor the other app's" "[ -n '$(v $me pidns)' ] && [ '$(v $me pidns)' != '$(v broker pidns)' ] && [ '$(v $me pidns)' != '$(v $other pidns)' ] && [ '$(v $me pidns)' = '$(v $me-zygote pidns)' ]"
+    chk "$n: a mount namespace of its own" "[ -n '$(v $me mntns)' ] && [ '$(v $me mntns)' != '$(v broker mntns)' ] && [ '$(v $me mntns)' != '$(v $other mntns)' ]"
+    chk "$n: its procfs mounts all show its own pid namespace (one NSpid level, its pidns)" "grep -q '^NSP procmount $me /proc nspid [0-9]* ' $L && [ \$(grep -c '^NSP procmount $me ' $L) = \$(grep '^NSP procmount $me ' $L | grep -E ' nspid [0-9]+ ' | grep -cF ' pidns $(v $me pidns)') ]"
+    chk "$n: it sees the processes of its sandbox only (as many as the broker counts in its pid namespace)" "[ \$(grep -m1 '^NSP procs $me ' $L | tr ';' '\n' | grep -c ':') = \$(grep '^members $me ' $O/ns.txt | wc -w | awk '{print \$1 - 2}') ]"
+    chk "$n: the system has it under its outer pid, it itself under its own (RPC identity: getMyMemoryState)" "grep -q '^NSP system $me getMyMemoryState pid $(g $me 1) ' $L && grep -q '^NSP me $me uid [0-9]* pid $(g $me 2) ' $L"
+    chk "$n: its own marker readable and changeable (read, append, chmod, setxattr)" "grep -q '^NSP t own read .* =OPEN read=marker-$me' $L && grep -q '^NSP t own append .* =OPEN' $L && grep -q '^NSP t own chmod .* =OPEN' $L && grep -q '^NSP t own setxattr .* =OPEN' $L"
+    chk "$n: the other's marker and data by their paths: ENOENT for every operation" "[ \$(grep -c '^NSP t $other [a-z]* ' $L) -ge 18 ] && ! grep '^NSP t $other [a-z]* ' $L | grep -qv '=e2\$'"
+    # a pid the app sees is one of its own sandbox (its procfs is its own, above): the other's number names that one then
+    for t in app zygote broker app-inner init; do pl=$(grep -m1 "^NSP pid $other $t " $L)
+      if echo "$pl" | grep -q 'seen-here false'; then
+        # ptrace: a Flatpak's seccomp filter refuses it for every pid (EPERM, its own too: pid init), natively ESRCH
+        chk "$n: pid $t of the other's/the broker's is no process here: nothing through /proc/PID; signal, pidfd, prlimit ESRCH; ptrace refused" \
+          "[ \$(grep -c '^NSP t $other:$t ' $L) -ge 15 ] && ! grep '^NSP t $other:$t ' $L | grep -q '=OPEN' && ! grep -E '^NSP t $other:$t (kill0|pidfd|prlimit) ' $L | grep -qv '=e3\$' && grep -qE '^NSP t $other:$t ptrace [0-9]+ =e[13]\$' $L"
+      else
+        echo "note $n: pid $t of the other's is a process of its own sandbox here: ${pl#NSP pid }" >> $O/summary.txt
+        chk "$n: ... through its /proc/PID/{root,cwd}: not the other's marker" "[ \$(grep -cE '^NSP t $other:$t (root|cwd)' $L) = 8 ] && ! grep -E '^NSP t $other:$t (root|cwd)' $L | grep -q '=OPEN'"
+      fi; done
+    chk "$n: no line read the other's marker" "! grep -q 'read=marker-$other\$' $L"
+  done
+  PA=$(g $A 1); PB=$(g $AB 1)
+  chk "the broker sees each app's marker through its own (parent) view of the app's processes" "grep -q '^broker-sees $A marker-$A' $O/ns.txt && grep -q '^broker-sees $AB marker-$AB' $O/ns.txt"
+  chk "ActivityManagerService has both apps under the pids the broker sees" "grep -qE 'ProcessRecord\\{[0-9a-f]+ $PA:$A/' $O/am-1.txt && grep -qE 'ProcessRecord\\{[0-9a-f]+ $PB:$AB/' $O/am-1.txt"
+  chk "a killed app process: AMS sees its death" "grep -aqE 'Process $A \\(pid $PA\\) has died' $O/logcat.txt"
+  chk "... its outer pid held by a process of no app (pid reuse): AMS has no process with that pid" "grep -q '^reuse held $PA ' $O/ns.txt && ! grep -qE 'ProcessRecord\\{[0-9a-f]+ $PA:' $O/am-2.txt"
+  read -r PA2 IA2 < <(sed -n "s/^restarted $A \([0-9]*\) inner \([0-9]*\)/\1 \2/p" $O/ns.txt)
+  chk "... the app started again: a new pid, the system has it (getMyMemoryState)" "[ -n '$PA2' ] && [ '$PA2' != '$PA' ] && [ \$(grep -c '^NSP system $A getMyMemoryState pid $PA2 ' $O/app-a.txt) = 1 ] && grep -qE 'ProcessRecord\\{[0-9a-f]+ $PA2:$A/' $O/am-3.txt"
+  chk "an app stopped (force-stop): its process ended" "grep -q '^stopped $AB $PB gone' $O/ns.txt"
+  read -r PB2 IB2 < <(sed -n "s/^restarted $AB \([0-9]*\) inner \([0-9]*\)/\1 \2/p" $O/ns.txt)
+  chk "... started again: a new pid, the system has it" "[ -n '$PB2' ] && [ '$PB2' != '$PB' ] && grep -q '^NSP system $AB getMyMemoryState pid $PB2 ' $O/app-b.txt && grep -qE 'ProcessRecord\\{[0-9a-f]+ $PB2:$AB/' $O/am-3.txt"
+  exit $ok
+fi
+
+# natively: the world as apk-starter's sandbox (world.sh), the probe inside it beside the broker, the pid holder outside
+. $(dirname $0)/world.sh; world_init "$1" "$2"
+rm -f $O/reuse-want $O/reuse.txt $O/in-done
+bash $B/pidns.sh host $O & HP=$!
+world_start --setenv AHL_WORLD_IN "bash /app/ahl/broker/pidns.sh in $O"
+for i in $(seq 1800); do [ -e $O/in-done ] && break; sleep 0.1; done
+wait $HP; world_stop
+bash $B/pidns.sh check $O || ok=1
+world_end

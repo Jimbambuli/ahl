@@ -10,6 +10,8 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- the process view of an app (tests/smoke/pidns.sh) -->
+        <activity android:name="io.github.jimbambuli.ahl.isotest.NsProbe" android:exported="true" />
         <service android:name="io.github.jimbambuli.ahl.isotest.Iso" android:process=":iso" android:isolatedProcess="true" />
     </application>
 </manifest>

@@ -3,6 +3,17 @@
 O=$1; export AHL_TREE=/app/ahl AHL_HOME=$2; C=$3; B=/app/ahl/broker; A=$O/apk   # A: the test apps (devcase.sh)
 [ "$C" = starter ] || export AHL_STARTER_APK=$A/ststarter.apk   # the starter app: its stand-in, as the smoke parts (case starter: the real one)
 [ "$C" = starter ] && [ -f $A/starter.apk ] && export AHL_STARTER_APK=$A/starter.apk   # another real one (FP_STARTER_APK)
+# olddata, devall: the world as the user starts it, apk-starter in the Flatpak with its own data directory (~/.var/app/ID/data/ahl)
+if [ "$C" = olddata ] || [ "$C" = devall ]; then D=$XDG_DATA_HOME/ahl; unset AHL_HOME   # apk-starter's default
+  if [ $C = olddata ]; then   # the data of a version before 0.9.9: its registry, links into its run directory, an app's file
+    mkdir -p $D/reg $D/broker $D/apps/old.app/ce; : > $D/reg/packages.conf; ln -s /run/ahl/boot $D/broker/dalvik-cache
+    ln -s /run/ahl/resource-cache $D/broker/resource-cache; echo kept > $D/apps/old.app/ce/file; fi
+  t0=$(date +%s); timeout 120 apk-starter boot > $O/boot.txt 2>&1; echo "boot rc $? $(( $(date +%s)-t0 )) s" >> $O/boot.txt
+  timeout 60 apk-starter list > $O/list.txt 2>&1; echo "list rc $?" >> $O/list.txt
+  timeout 60 apk-starter stop > $O/stop.txt 2>&1; echo "stop rc $?" >> $O/stop.txt; sleep 2
+  { ls -la ${D%/*}; cat $D/layout; ls -la $D.earlier-1 $D.earlier-1/broker; cat $D.earlier-1/apps/old.app/ce/file; } > $O/datadir.txt 2>&1
+  cp $D/log/broker.log $O/broker.log 2>/dev/null; cp -r $D/log $O/ 2>/dev/null; exit 0
+fi
 bash $B/device-world.sh > $O/broker.log 2>&1 & w=$!
 for i in $(seq 300); do [ -S /dev/socket/logdr ] && break; sleep 0.1; done
 env -i /system/bin/logcat -b all > $O/logcat.txt 2>&1 &
@@ -52,6 +63,7 @@ case $C in
     sh activity task resize $t 0 0 600 700 > $O/resize.txt 2>&1
     for i in $(seq 100); do grep -qsE "hwc3-wayland: task $t at 0,0 600x700" $O/logcat.txt && break; sleep 0.1; done
     sleep 2; : > $O/shot-now; for i in $(seq 150); do [ -e $O/shot-done ] && break; sleep 0.1; done;;
+  pidns) PIDNS_APKS=$A bash $O/pidns.sh in $O;;   # the process view of two apps (tests/smoke/pidns.sh)
   starter) sleep 10;;   # the system services' steps (broker.log), the roles (logcat)
   dex)
     for a in hello; do p=io.github.jimbambuli.ahl.$a

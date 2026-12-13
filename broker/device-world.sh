@@ -19,7 +19,11 @@ V=$AHL_RUN/device; rm -rf $V; mkdir -p $V/props $V/socket/desktop $V/home $V/lin
 log() { echo "device-world: $*" >&2; }
 # Each of them is a directory (a mount point) on a device: the broker's AHL_PATHS (below, jni/ahlpath.c) names them all
 PATHS=
-world_link() { ln -s $1 $2 || { log "cannot make $2 (the root or /dev of this sandbox is not writable)"; exit 2; }; PATHS=$PATHS${PATHS:+:}$2=$(readlink -f $1); }
+# The world needs a root and /dev of its own sandbox, writable for these links. A Flatpak override with devices=all gives the
+# sandbox the host's /dev instead: then a clear error, nothing else is started
+world_link() { ln -s $1 $2 2> /dev/null || { local w="the root or /dev of this sandbox is not writable"
+  [ "${2#/dev/}" != "$2" ] && [ -f /.flatpak-info ] && grep -q '^devices=.*\ball\b' /.flatpak-info && w="this sandbox has the host's /dev: an override gives it all devices (devices=all; undo: flatpak override --user --nodevice=all $(sed -n 's/^name=//p' /.flatpak-info))"
+  log "cannot make $2: $w"; exit 2; }; PATHS=$PATHS${PATHS:+:}$2=$(readlink -f $1); }
 for l in "$DV/system /system" "$DV/vendor /vendor" "$DV/apex /apex" "$V/product /product" "$DV/system/system_ext /system_ext" \
          "$V/linkerconfig /linkerconfig" "$V/props /dev/__properties__" "$V/socket /dev/socket"; do world_link $l; done
 PATHS=$PATHS:/product=$(readlink -f $DV/system/product)   # /product's files are links into the system's (cp -rs below)
