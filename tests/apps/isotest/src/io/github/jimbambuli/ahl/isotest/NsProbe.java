@@ -66,12 +66,13 @@ public class NsProbe extends Activity {
         if (fd >= 0) Try.call(3, fd);
         t(owner, op, path, fd, fd >= 0 && flags == RD ? text(path) : null);
     }
-    /** the changes of §6.5 by path: append, chmod (to the mode it has), setxattr; stat */
+    /** the changes of §6.5 by path: append, chmod (to the mode it has), setxattr; stat. The calls bionic makes (the app's
+     *  seccomp filter, as on a device, ends the process on chmod(2) or stat(2)): fchmodat, newfstatat */
     static void change(String owner, String path) {
         open(owner, "read", path, RD);
         open(owner, "append", path, WRAPPEND);
-        t(owner, "stat", path, Try.call(4, path, new byte[144]), null);
-        t(owner, "chmod", path, Try.call(90, path, 0600), null);
+        t(owner, "stat", path, Try.call(262, -100, path, new byte[144], 0), null);
+        t(owner, "chmod", path, Try.call(268, -100, path, 0600), null);
         t(owner, "setxattr", path, Try.call(188, path, "user.ahl.probe", "1", 1, 0), null);
     }
 
@@ -125,7 +126,7 @@ public class NsProbe extends Activity {
                 open(o, via + "-append", q + "/" + via + in, WRAPPEND);
                 open(o, via + "-host", q + "/" + via + host, RD);
             }
-            t(o, "root-chmod", q + "/root" + in, Try.call(90, q + "/root" + in, 0600), null);
+            t(o, "root-chmod", q + "/root" + in, Try.call(268, -100, q + "/root" + in, 0600), null);
             t(o, "root-setxattr", q + "/root" + in, Try.call(188, q + "/root" + in, "user.ahl.probe", "1", 1, 0), null);
             open(o, "fd-list", q + "/fd", DIR);
             for (int n = 0; n < 64; n++) {
