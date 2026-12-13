@@ -48,6 +48,8 @@ if [ "$mode" = in ]; then
     # libahl_d_appzygote: in a Flatpak their procfs links are not the broker's)
     echo "broker-sees $A $(cat $AHL_APPS/$A/ce/files/ns-marker 2>&1 | tr ' ' _)"
     echo "broker-sees $AB $(cat $AHL_APPS/$AB/ce/files/ns-marker 2>&1 | tr ' ' _)"
+    echo "broker-sees-storage $A $(cat $AHL_STORE/0/Android/data/$A/files/ns-marker 2>&1 | tr ' ' _)"
+    echo "broker-sees-storage $AB $(cat $AHL_STORE/0/Android/data/$AB/files/ns-marker 2>&1 | tr ' ' _)"
     echo "nsinit $A $(nsinit $PA) zygote $(nsinit $ZA) $AB $(nsinit $PB) zygote $(nsinit $ZB)"
     # the processes of each app's pid namespace, as the broker sees them
     # (those with the namespace's first process of the app's zygote, from /proc/PID/status: no access to the process needed)
@@ -131,10 +133,15 @@ if [ "$mode" = check ]; then
         echo "note $n: pid $t of the other's is a process of its own sandbox here: ${pl#NSP pid }" >> $O/summary.txt
         chk "$n: ... through its /proc/PID/{root,cwd}: not the other's marker" "[ \$(grep -cE '^NSP t $other:$t (root|cwd)' $L) = 8 ] && ! grep -E '^NSP t $other:$t (root|cwd)' $L | grep -q '=OPEN'"
       fi; done
+    # the shared storage (the emulated volume): its own directory, the other's not (AHL 8.3 §6.5: ENOENT, not refused)
+    chk "$n: the shared storage mounted at /storage/emulated/0, its own directory there (getExternalFilesDir)" "grep -q '^NSP storage $me mounted /storage/emulated/0 own /storage/emulated/0/Android/data/$me/files\$' $L"
+    chk "$n: its marker there readable and changeable (read, append, chmod, setxattr)" "grep -q '^NSP t ownext read .* =OPEN read=marker-$me' $L && grep -q '^NSP t ownext append .* =OPEN' $L && grep -q '^NSP t ownext chmod .* =OPEN' $L && grep -q '^NSP t ownext setxattr .* =OPEN' $L"
+    chk "$n: the other's directories of the shared storage by their paths (/storage/emulated/0, /sdcard, the data directory's): ENOENT for every operation" "[ \$(grep -c '^NSP t ext:$other ' $L) -ge 19 ] && ! grep '^NSP t ext:$other ' $L | grep -qv '=e2\$'"
     chk "$n: no line read the other's marker" "! grep -q 'read=marker-$other\$' $L"
   done
   PA=$(g $A 1); PB=$(g $AB 1)
   chk "the broker sees each app's marker through its own (parent) view of the app's processes" "grep -q '^broker-sees $A marker-$A' $O/ns.txt && grep -q '^broker-sees $AB marker-$AB' $O/ns.txt"
+  chk "each app's marker in the shared storage is in the data directory's storage/0 (the broker's view)" "grep -q '^broker-sees-storage $A marker-$A' $O/ns.txt && grep -q '^broker-sees-storage $AB marker-$AB' $O/ns.txt"
   chk "ActivityManagerService has both apps under the pids the broker sees" "grep -qE 'ProcessRecord\\{[0-9a-f]+ $PA:$A/' $O/am-1.txt && grep -qE 'ProcessRecord\\{[0-9a-f]+ $PB:$AB/' $O/am-1.txt"
   chk "a killed app process: AMS sees its death" "grep -aqE 'Process $A \\(pid $PA\\) has died' $O/logcat.txt"
   chk "... its outer pid held by a process of no app (pid reuse): AMS has no process with that pid" "grep -q '^reuse held $PA ' $O/ns.txt && ! grep -qE 'ProcessRecord\\{[0-9a-f]+ $PA:' $O/am-2.txt"

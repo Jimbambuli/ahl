@@ -28,6 +28,11 @@
 #          moves it aside whole (ahl.earlier-1) and the world starts with a new one (apk-starter boot, list, stop)
 #   devall an override with devices=all (the host's /dev in the sandbox, made in this installation and undone after the case):
 #          apk-starter's start fails at once with the reason, nothing hangs or is left
+#   fds    the sandboxes of every kind (box.sh: the shell's, native services', the system's packages', an app's with an isolated
+#          process, a shared user id's two packages) start on dbus-daemon's standard session bus, which takes 16 descriptors per
+#          message (a portal call passes one per exposed path and forwarded descriptor, and stdin, stdout, stderr): no portal call
+#          fails, none passes more (AHL_BOX_TRACE: the calls in the roles' logs)
+#   The session bus of every case is dbus-daemon's standard one (dbus-run-session without a configuration of its own).
 #   session the session ends as KDE ends it (its services stop, flatpak-portal.service among them) while hello runs: the
 #          broker ends at once (ahl.SessionEnd: its sandboxes are gone) and starts no sandbox after it (AHL draft 7.3 §4)
 #   Results OUTDIR/summary.txt; exit 0 if all checks hold. Every process of the Flatpak must have ended afterwards.
@@ -45,7 +50,7 @@ rm -f $O/shot-now $O/shot-done $O/shot.png $O/areas.txt $O/portal-end-now $O/wor
 RH=; if [ $C = olddata ] || [ $C = devall ]; then RH=$(mktemp -d /tmp/ahlh.XXXXXX); export HOME=$RH; fi
 [ $C = devall ] && flatpak override --user --device=all $ID
 t0=$(date +%s)
-timeout -k 5 ${FMAX:-400} dbus-run-session --config-file=$F/devcase-bus.conf -- bash -c '
+timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
   if [ '$C' = net ]; then   # a fake NetworkManager on a test system bus (sysnet.sh), which Flatpak proxies as the system bus
     python3 -I '$S'/nmfake.py '$O'/nm.ctl host > '$O'/nmfake.log 2>&1 &
     for i in $(seq 50); do grep -q "^bus " '$O'/nmfake.log && break; sleep 0.1; done
@@ -120,6 +125,7 @@ case $C in
       chk "$w: the app writes the media file and MediaPlayer opens it" "grep -q 'SYS keep $w wrote ' $O/app.txt && grep -q 'SYS keep $w opened .* duration [1-9][0-9]* ms' $O/app.txt"
       chk "$w: after a restart of the world the app finds the file (not written again) and MediaPlayer opens it" "! grep -q 'SYS keep $w wrote ' $O/app2.txt && grep -q 'SYS keep $w opened .* duration [1-9][0-9]* ms' $O/app2.txt"
     done
+    chk "the shared storage is StorageManagerService's emulated volume, mounted at /storage/emulated/0 (both runs)" "grep -q 'SYS keep external storage mounted /storage/emulated/0\$' $O/app.txt && grep -q 'SYS keep external storage mounted /storage/emulated/0\$' $O/app2.txt"
     grep -h 'SYS keep' $O/app.txt $O/app2.txt >> $O/summary.txt;;
   audio)
     U=$(grep -o 'system zygote: io.github.jimbambuli.ahl.systest uid [0-9]*' $O/broker.log | head -1 | awk '{print $NF}')
@@ -169,6 +175,15 @@ case $C in
     chk "hello: started through ActivityManagerService" "grep -q '^Status: ok' $O/start-hello.txt"
     chk "artd started on its first lookup, dex2oat run by it" "grep -q 'hals: started artd' $O/broker.log && grep -aq 'artd *: Running dex2oat' $O/logcat.txt"
     chk "no dexopt failed" "! grep -aqE 'ArtService: (Unexpected package-level exception|Failed to dexopt)' $O/logcat.txt";;
+  fds)
+    # the portal calls of box.sh and render-server.sh, traced: descriptors = exposed paths + forwarded descriptors + 3 (stdio)
+    awk '/^\++ .*flatpak-spawn .*--sandbox/ {n = gsub(/--sandbox-expose-path|--forward-fd/, ""); print n + 3}' $O/home-log/*.log > $O/fds.txt 2>/dev/null
+    echo "portal calls $(grep -c . $O/fds.txt), descriptors per call at most $(sort -n $O/fds.txt | tail -1)" >> $O/summary.txt
+    chk "the system's packages' sandbox started (the WebView provider's process)" "grep -q 'system zygote: com.android.webview:webview_service uid [0-9]* seq [0-9]* forked by AOSP.s zygote' $O/broker.log"
+    chk "an app's sandbox with an isolated process (the WebView's renderer) started, the page drawn" "grep -q 'system zygote: com.android.webview:sandboxed_process0:[^ ]* isolated uid 99[0-9]* of io.github' $O/broker.log && grep -q 'WEB pixels .* background #e0f2f1' $O/app.txt"
+    chk "a shared user id's sandbox with both packages started" "[ \$(grep -c '^NSP done mark' $O/app.txt) -ge 2 ]"
+    chk "no portal call failed (the standard session bus: 16 descriptors per message)" "! grep -rq 'Portal call failed' $O/broker.log $O/home-log"
+    chk "every portal call passed at most 16 descriptors (traced calls of every kind: at least 8)" "[ \$(grep -c . $O/fds.txt) -ge 8 ] && [ \$(sort -n $O/fds.txt | tail -1) -le 16 ]";;
   pidns) bash $O/pidns.sh check $O || ok=1;;
   olddata)
     chk "apk-starter boot: the broker serves" "grep -q '^boot rc 0 ' $O/boot.txt && grep -q '^list rc 0' $O/list.txt"

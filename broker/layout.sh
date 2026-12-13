@@ -4,7 +4,8 @@
 #   AHL_REG    reg/       installed packages (Android's /data/app)
 #   AHL_APPS   apps/PKG/  an app's data: ce/ and de/ (its /data/user/0/PKG, /data/user_de/0/PKG), root/ (its /data)
 #   AHL_SYS    broker/    the Android world's /data (system/: the system services' state)
-#   AHL_STORE  storage/   the shared storage (/storage/emulated/0: Download, Android/data ...)
+#   AHL_STORE  storage/   the shared storage of each user: storage/N is user N's /storage/emulated/N (/data/media/N: Download,
+#                          Android/data ...)
 #   AHL_LOG    log/       broker.log, shell-CMD.log, PKG.log (an app's processes), system.log, the native services' logs.
 #                          An app's log over 4 MB becomes PKG.log.1, as logcat keeps its buffers (that one .2); broker.log
 #                          and shell-CMD.log begin anew with each broker and command

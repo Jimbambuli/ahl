@@ -128,6 +128,14 @@ public class NsProbe extends Activity {
         log("service " + pkg + " artd " + (artd == null ? "none" : "found"));
         log("marker " + pkg + " " + m.getPath() + " " + m.getCanonicalPath());
         change("own", m.getPath());
+        // its own directory of the shared storage (the emulated volume, StorageManagerService's): a marker there too
+        File ed = getExternalFilesDir(null);
+        log("storage " + pkg + " " + android.os.Environment.getExternalStorageState() + " " + android.os.Environment.getExternalStorageDirectory() + " own " + ed);
+        if (ed != null) {
+            File em = new File(ed, "ns-marker");
+            try (FileOutputStream o = new FileOutputStream(em)) { o.write(("marker-" + pkg).getBytes()); }
+            change("ownext", em.getPath());
+        }
         log("cwd " + pkg + " " + link("/proc/self/cwd") + " root " + link("/proc/self/root"));
     }
 
@@ -178,6 +186,13 @@ public class NsProbe extends Activity {
         // the other's marker by its paths: as in its sandbox, as the broker's sandbox has it, and its data directories
         for (String p : new String[] {in, "/data/data/" + other + "/files/ns-marker", host}) change(other, p);
         for (String p : new String[] {"/data/user/0/" + other, "/data/user_de/0/" + other, new File(host).getParentFile().getParent()}) open(other, "list", p, DIR);
+        // the other's directories of the shared storage (AHL 8.3 §6.5): by the volume's paths, /sdcard's, and the data
+        // directory's (the broker's view: host is AHL_HOME/apps/OTHER/ce/files/ns-marker, the storage AHL_HOME/storage/0)
+        String home = new File(host).getParentFile().getParentFile().getParentFile().getParentFile().getParent();
+        for (String p : new String[] {"/storage/emulated/0/Android/data/" + other + "/files/ns-marker", "/sdcard/Android/data/" + other + "/files/ns-marker",
+                home + "/storage/0/Android/data/" + other + "/files/ns-marker"}) change("ext:" + other, p);
+        for (String t : new String[] {"data", "media", "obb"}) open("ext:" + other, "list", "/storage/emulated/0/Android/" + t + "/" + other, DIR);
+        open("ext:" + other, "list", home + "/storage/0/Android/data/" + other, DIR);
         // through the procfs entries of each pid named (as the broker sees them) and of the other's own numbers
         for (String np : pids.split(",")) {
             String name = np.substring(0, np.indexOf('=')), pid = np.substring(np.indexOf('=') + 1);

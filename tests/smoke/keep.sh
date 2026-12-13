@@ -5,7 +5,8 @@
 #    directory of the shared storage (getExternalFilesDir(DIRECTORY_MOVIES): where an app such as a video library keeps
 #    its downloads) and opens each with MediaPlayer;
 #  - the world ends and starts again on its data (as the next start of apk-starter); the app, started again, finds both
-#    files and opens them as before.
+#    files and opens them as before. The shared storage is the world's emulated volume (StorageManagerService, the vold
+#    stand-in), user 0's at the data directory's storage/0.
 # usage: keep.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); ok=0; : > $O/summary.txt; B=$T/broker
 rm -f $O/done
@@ -53,6 +54,8 @@ for w in internal external; do
   chk "$w: the app writes the media file and MediaPlayer opens it" "grep -q 'SYS keep $w wrote ' $O/app1.log && grep -q 'SYS keep $w opened .* duration [1-9][0-9]* ms' $O/app1.log"
   chk "$w: after a restart of the world the app finds the file (not written again) and MediaPlayer opens it" "! grep -q 'SYS keep $w wrote ' $O/app2.log && grep -q 'SYS keep $w opened .* duration [1-9][0-9]* ms' $O/app2.log"
 done
+chk "the shared storage is StorageManagerService's emulated volume, mounted at /storage/emulated/0 (both starts)" "grep -q 'SYS keep external storage mounted /storage/emulated/0\$' $O/app1.log && grep -q 'SYS keep external storage mounted /storage/emulated/0\$' $O/app2.log"
+chk "the external file is in the data directory's shared storage of user 0 (storage/0/Android/data/PKG)" "[ -s $H/storage/0/Android/data/$P/files/Movies/keep.mp3 ]"
 grep -h 'SYS keep' $O/app1.log $O/app2.log >> $O/summary.txt
 chk "every process ended with the broker" "! pgrep -s $BW > /dev/null"
 mkdir -p $O/log; cp -r $H/log/. $O/log/ 2>/dev/null; findmnt -rn -o TARGET | grep -q "^$H" || rm -rf $H

@@ -26,6 +26,7 @@ world_end() {   # the world's processes: the broker ends, device-world.sh ends t
 }
 # keep2: the second start of case keep (devcase.sh runs the Flatpak again: the world's end ends this shell), its own logs
 WS=; [ "$C" = keep2 ] && WS=2
+[ "$C" = fds ] && export AHL_BOX_TRACE=1   # fds: every portal call of box.sh in the roles' logs (devcase.sh counts them)
 world $WS
 . $B/layout.sh; ahl_layout $AHL_HOME   # the shell finds the layout as apk-starter gives it
 sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }
@@ -67,6 +68,16 @@ case $C in
     for i in $(seq 600); do grep -qs 'WEB pixels' $O/logcat.txt && break; sleep 0.1; done
     grep -h 'WEB ' $O/logcat.txt > $O/web.txt
     ls /dev/socket/zygote_child > $O/zygote-child.txt 2>&1; grep -o '@com.android.internal.os.WebViewZygoteInit/[^ ]*' /proc/net/unix > $O/abstract.txt;;
+  fds)   # the sandboxes of every kind on the standard session bus (16 descriptors per message): the shell's, the native
+    # services', the system's packages' (the WebView provider's process), an app's with an isolated process (the WebView's
+    # renderer), a shared user id's two packages (isoshare, isoshare2)
+    app $A/web.apk io.github.jimbambuli.ahl.web
+    for i in $(seq 600); do grep -qs 'WEB pixels' $O/logcat.txt && break; sleep 0.1; done
+    for p in isoshare isoshare2; do sh package install -S $(stat -c %s $A/$p.apk) < $A/$p.apk >> $O/install.txt 2>&1; done
+    for p in isoshare isoshare2; do sh activity start-activity -W -n io.github.jimbambuli.ahl.$p/io.github.jimbambuli.ahl.isotest.NsProbe --es step mark >> $O/start.txt 2>&1; done
+    ns() { cat $AHL_LOG/io.github.jimbambuli.ahl.isoshare*.log 2> /dev/null | grep -a 'NSP ' | sed 's/.*NSP /NSP /'; }   # their lines (their logs)
+    for i in $(seq 300); do [ $(ns | grep -c '^NSP done mark') -ge 2 ] && break; sleep 0.1; done
+    { grep -h 'WEB ' $O/logcat.txt; ns; } > $O/app.txt;;
   session)   # the session ends as KDE ends it: its services stop, flatpak-portal among them (devcase.sh on portal-end-now)
     app $A/hello.apk io.github.jimbambuli.ahl.hello
     for i in $(seq 300); do grep -qs 'HELLO onResume' $O/logcat.txt && break; sleep 0.1; done
