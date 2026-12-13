@@ -157,7 +157,7 @@ fi
 # the device ART (app_process64 -Xzygote, AHL draft 7.2 §3, §4), unchanged; every process of the app is forked from it on
 # ActivityManagerService's requests, which ahl.SystemZygote hands on to /dev/socket/zygote of this sandbox. The device's
 # layout as for a native service (/system, /vendor, /apex, the linker configuration, the property area read only, logd),
-# the app's broker socket SOCK as its service manager, its data at /data (code as the PackageManagerService installed it:
+# the app's broker socket SOCK as its service manager, its data at /data (the world's global dalvik-cache in it read only, code as the PackageManagerService installed it:
 # AHL_APP_CODE; of a shared user id, every package's code and data: AHL_APP_PACKAGES), the world's app partition /product (the WebView provider, the starter app: device-world.sh) and /system_ext as the
 # link into /system it is in the world (the class loader of an app of the system's partitions asks for it), its own render server at /dev/socket/venus
 # (graphics: Venus, §11), only the app's uid mapped, no capabilities. The broker sockets of the app's isolated processes,
@@ -236,7 +236,15 @@ if [ "$role" = appzygote ]; then
     trap 'kill -KILL -1 2> /dev/null' EXIT INT TERM HUP
     wait -n; exit
   fi
-  mkdir -p $d/root/app $d/root/user/0 $d/root/user_de/0 $d/root/dalvik-cache $d/root/misc $d/ce $d/de
+  mkdir -p $d/root/app $d/root/user/0 $d/root/user_de/0 $d/root/misc $d/ce $d/de
+  # the world's global dalvik-cache (device-world.sh: the code artd compiles at the boot dexopt for the apps on read-only
+  # partitions, the APEXes' and /product's, the WebView provider's among them), read only at /data/dalvik-cache, as every
+  # app domain reads and runs it on a device (app.te: dalvikcache_data_file); app_process' maybeCreateDalvikCache finds it
+  # made (libahl_d_appzygote: its owner and mode kept). Natively a mount point, in a portal sub-sandbox a link to it; an
+  # app's own directory there of an earlier version goes (nothing ever wrote to it)
+  DC=$(readlink -f $AHL_SYS/dalvik-cache)
+  if [ -n "$FP" ]; then [ -L $d/root/dalvik-cache ] || rm -rf $d/root/dalvik-cache; ln -sfn $DC $d/root/dalvik-cache
+  else [ -L $d/root/dalvik-cache ] && rm $d/root/dalvik-cache; mkdir -p $d/root/dalvik-cache; fi
   . $B/render-server.sh; render_server $DW/venus/app-$uid || exit 1
   # the app's own directories of the shared storage, of each package of its uid (made before its sandbox shows them; the
   # system's packages see all of it, below)
@@ -252,7 +260,7 @@ if [ "$role" = appzygote ]; then
       mkdir -p $G/$p/ce $G/$p/de; ln -sfn $G/$p/ce $d/root/user/0/$p; ln -sfn $G/$p/de $d/root/user_de/0/$p; done; }
     [ ${#PK[@]} = 0 ] && for l in user/0 user_de/0; do t=$d/ce; [ $l = user_de/0 ] && t=$d/de; [ -d $d/root/$l/$pkg ] && [ ! -L $d/root/$l/$pkg ] && rmdir $d/root/$l/$pkg; ln -sfn $t $d/root/$l/$pkg; done
     fs=(--sandbox --watch-bus --expose-pids --forward-fd=200 --sandbox-expose-path=$S --sandbox-expose-path=$d
-        "${wpf[@]}" --sandbox-expose-path-ro=$PV)
+        "${wpf[@]}" --sandbox-expose-path-ro=$PV --sandbox-expose-path-ro=$DC)
     rm -rf $S; mkdir -p $S; ln $DW/venus/app-$uid/vtest $S/venus
     if [ ${#PK[@]} = 0 ]; then ln $sock $S/rpc_servicemanager; else ln -s $sock $S/uid; mkdir $S/rpc_servicemanager; fs+=(--sandbox-expose-path=$sock)
       G=$d/pkg group "${PK[@]}"; fs+=(--sandbox-expose-path=$AHL_STORE); fi
@@ -287,7 +295,7 @@ if [ "$role" = appzygote ]; then
   exec bwrap --die-with-parent --new-session --unshare-all --cap-drop ALL --unshare-user --uid $muid --gid $muid "${net[@]}" \
     --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $WP/product /product --ro-bind $DV/apex /apex --symlink system/system_ext /system_ext --ro-bind $WP/linkerconfig /linkerconfig \
     --proc /proc --dev /dev --dev-bind /dev/null /dev/hwbinder --dev-bind-try /dev/udmabuf /dev/udmabuf --ro-bind $PV /dev/__properties__ "${acb[@]}" \
-    --bind $d/root /data --ro-bind-try $d/root/system /data/system "${code[@]}" "${data[@]}" \
+    --bind $d/root /data --ro-bind-try $d/root/system /data/system --ro-bind $DC /data/dalvik-cache "${code[@]}" "${data[@]}" \
     "${sm[@]}" --bind-try $DW/socket/logdw /dev/socket/logdw --bind $DW/venus/app-$uid/vtest /dev/socket/venus "${dns[@]}" "${iso[@]}" "${st[@]}" \
     --chdir / --clearenv --setenv PATH /system/bin:/vendor/bin "${NE[@]}" --setenv LD_PRELOAD /system/lib64/libahl_d_appzygote.so \
     --setenv AHL_ZYGOTE_SOCKETS 1 ${AHL_APP_SHARED:+--setenv AHL_UIDS 1} ${AHL_SDK:+--setenv AHL_SDK $AHL_SDK --setenv AHL_RELEASE $AHL_RELEASE} /system/bin/app_process64 -Xzygote /system/bin --zygote --socket-name=zygote "${LP[@]}" < /dev/null > /dev/null 2>&1
