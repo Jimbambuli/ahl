@@ -29,11 +29,10 @@
     <string name="architecture">Architektura</string>
     <string name="installed">Nainstalováno</string>
     <string name="last_started">Naposledy spuštěno</string>
-    <string name="data_size">Velikost dat</string>
     <string name="status">Stav</string>
     <string name="never">nikdy</string>
     <string name="unknown">neznámý</string>
-    <string name="usage_access">Povolit přístup k využití pro zobrazení velikosti dat a posledního spuštění</string>
+    <string name="usage_access">Povolit přístup k využití pro zobrazení úložiště a posledního spuštění</string>
     <string name="permissions">Oprávnění</string>
     <string name="no_permissions">Tato aplikace nežádá žádná oprávnění.</string>
     <string name="change_permissions">Změnit v systému…</string>
@@ -42,15 +41,12 @@
     <string name="bar_back">S tlačítkem Zpět</string>
     <string name="bar_system">Ze systému</string>
     <string name="bar_nav">Ze systému + navigační lišta</string>
-    <string name="bar_next_start">Projeví se při příštím spuštění APK Starter.</string>
     <string name="android_version">Verze systému Android</string>
     <string name="sdk_standard">Výchozí</string>
     <string name="input">Vstup</string>
     <string name="mouse_as_touch">Myš jako dotyk</string>
     <string name="debug">Ladění</string>
-    <string name="debug_full">Debug úplný</string>
-    <string name="debug_hint">Dokud je Debug zapnutý, aplikace běží pomaleji.</string>
-    <string name="data">Data</string>
+    <string name="debug_hint">Vždy jen jedna aplikace, jako «Vybrat aplikaci k ladění» ve vývojářských možnostech Androidu. Android aplikaci ukončí; od dalšího spuštění běží jako ladicí aplikace.</string>
     <string name="installing">Instalace…</string>
     <string name="installed_app">%1$s nainstalována</string>
     <string name="cannot_install">%1$s nelze nainstalovat: %2$s</string>
@@ -129,4 +125,24 @@
     <string name="credman_credentials" msgid="2620352336624160642">"Další služby"</string>
     <string name="credman_enable_confirmation_message_title" msgid="1037501792652277829">"Použít %1$s?"</string>
     <string name="credman_enable_confirmation_message" msgid="8407841892310870169">"%1$s určuje údaje, které lze automaticky vyplnit, na základě obsahu obrazovky."</string>
+    <string name="storage_used">Využité úložiště</string>
+    <string name="storage_app">Aplikace</string>
+    <string name="storage_data">Data</string>
+    <string name="storage_cache">Mezipaměť</string>
+    <string name="storage_total">Celkem</string>
+    <string name="clear_cache">Vymazat mezipaměť</string>
+    <string name="clear_cache_failed">Mezipaměť aplikace %1$s nelze vymazat</string>
+    <string name="sort_size">Velikost</string>
+    <string name="bar_aosp">Záhlaví z AOSP</string>
+    <string name="bar_default">Jako pro všechny aplikace</string>
+    <string name="bar_all">Pro všechny aplikace. Volba v podrobnostech aplikace má přednost.</string>
+    <string name="back_swipe">Zpět gestem myši</string>
+    <string name="back_key">Klávesová zkratka nebo boční tlačítko myši: %1$s</string>
+    <string name="back_key_none">žádné</string>
+    <string name="back_key_press">Stiskněte klávesu, kombinaci kláves nebo boční tlačítko myši.</string>
+    <string name="back_key_remove">Odebrat</string>
+    <string name="mouse_back">Boční tlačítko myši (zpět)</string>
+    <string name="mouse_forward">Boční tlačítko myši (vpřed)</string>
+    <string name="debug_app">Ladicí aplikace</string>
+    <string name="debug_app_failed">Ladicí aplikaci nelze změnit (%1$s)</string>
 </resources>

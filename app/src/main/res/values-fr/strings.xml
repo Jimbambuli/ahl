@@ -29,11 +29,10 @@
     <string name="architecture">Architecture</string>
     <string name="installed">Installée le</string>
     <string name="last_started">Dernier lancement</string>
-    <string name="data_size">Taille des données</string>
     <string name="status">État</string>
     <string name="never">jamais</string>
     <string name="unknown">inconnu</string>
-    <string name="usage_access">Autoriser l\'accès à l\'utilisation pour afficher la taille des données et le dernier lancement</string>
+    <string name="usage_access">Autoriser l\'accès à l\'utilisation pour afficher le stockage et le dernier lancement</string>
     <string name="permissions">Autorisations</string>
     <string name="no_permissions">Cette application ne demande aucune autorisation.</string>
     <string name="change_permissions">Modifier dans le système…</string>
@@ -42,15 +41,12 @@
     <string name="bar_back">Avec bouton retour</string>
     <string name="bar_system">Du système</string>
     <string name="bar_nav">Du système + barre de navigation</string>
-    <string name="bar_next_start">S’applique au prochain démarrage d’APK Starter.</string>
     <string name="android_version">Version Android</string>
     <string name="sdk_standard">Par défaut</string>
     <string name="input">Saisie</string>
     <string name="mouse_as_touch">Souris comme toucher</string>
     <string name="debug">Débogage</string>
-    <string name="debug_full">Debug complet</string>
-    <string name="debug_hint">Tant que Debug est activé, l\'application est plus lente.</string>
-    <string name="data">Données</string>
+    <string name="debug_hint">Une application à la fois, comme « Sélectionner l\'application à déboguer » dans les options pour les développeurs d\'Android. Android arrête l\'application ; dès son prochain lancement, elle s\'exécute comme application à déboguer.</string>
     <string name="installing">Installation…</string>
     <string name="installed_app">%1$s installé</string>
     <string name="cannot_install">Impossible d\'installer %1$s : %2$s</string>
@@ -129,4 +125,24 @@
     <string name="credman_credentials" msgid="2620352336624160642">"Services supplémentaires"</string>
     <string name="credman_enable_confirmation_message_title" msgid="1037501792652277829">"Utiliser %1$s ?"</string>
     <string name="credman_enable_confirmation_message" msgid="8407841892310870169">"%1$s utilise ce qui est affiché à l\'écran pour déterminer ce qui peut être saisi automatiquement."</string>
+    <string name="storage_used">Stockage utilisé</string>
+    <string name="storage_app">Application</string>
+    <string name="storage_data">Données</string>
+    <string name="storage_cache">Cache</string>
+    <string name="storage_total">Total</string>
+    <string name="clear_cache">Vider le cache</string>
+    <string name="clear_cache_failed">Impossible de vider le cache de %1$s</string>
+    <string name="sort_size">Taille</string>
+    <string name="bar_aosp">Barre de titre d\'AOSP</string>
+    <string name="bar_default">Comme pour toutes les applications</string>
+    <string name="bar_all">Pour toutes les applications. Le choix fait dans les détails d\'une application a la priorité.</string>
+    <string name="back_swipe">Retour par un geste de la souris</string>
+    <string name="back_key">Raccourci clavier ou bouton latéral de la souris : %1$s</string>
+    <string name="back_key_none">aucun</string>
+    <string name="back_key_press">Appuyez sur une touche, une combinaison de touches ou un bouton latéral de la souris.</string>
+    <string name="back_key_remove">Supprimer</string>
+    <string name="mouse_back">Bouton latéral de la souris (précédent)</string>
+    <string name="mouse_forward">Bouton latéral de la souris (suivant)</string>
+    <string name="debug_app">Application à déboguer</string>
+    <string name="debug_app_failed">Impossible de changer l\'application à déboguer (%1$s)</string>
 </resources>

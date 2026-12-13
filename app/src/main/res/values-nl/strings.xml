@@ -29,11 +29,10 @@
     <string name="architecture">Architectuur</string>
     <string name="installed">Geïnstalleerd</string>
     <string name="last_started">Laatst gestart</string>
-    <string name="data_size">Gegevensgrootte</string>
     <string name="status">Status</string>
     <string name="never">nooit</string>
     <string name="unknown">onbekend</string>
-    <string name="usage_access">Toegang tot gebruik toestaan om gegevensgrootte en laatste start te tonen</string>
+    <string name="usage_access">Toegang tot gebruik toestaan om opslag en laatste start te tonen</string>
     <string name="permissions">Rechten</string>
     <string name="no_permissions">Deze app vraagt geen rechten.</string>
     <string name="change_permissions">Wijzigen in het systeem…</string>
@@ -42,15 +41,12 @@
     <string name="bar_back">Met terugknop</string>
     <string name="bar_system">Van het systeem</string>
     <string name="bar_nav">Van het systeem + navigatiebalk</string>
-    <string name="bar_next_start">Wordt toegepast bij de volgende start van APK Starter.</string>
     <string name="android_version">Android-versie</string>
     <string name="sdk_standard">Standaard</string>
     <string name="input">Invoer</string>
     <string name="mouse_as_touch">Muis als aanraking</string>
     <string name="debug">Debug</string>
-    <string name="debug_full">Debug volledig</string>
-    <string name="debug_hint">Zolang Debug aanstaat, draait de app langzamer.</string>
-    <string name="data">Gegevens</string>
+    <string name="debug_hint">Eén app tegelijk, zoals «Foutopsporingsapp selecteren» in de ontwikkelaarsopties van Android. Android stopt de app; vanaf de volgende start draait hij als foutopsporingsapp.</string>
     <string name="installing">Installeren…</string>
     <string name="installed_app">%1$s geïnstalleerd</string>
     <string name="cannot_install">%1$s kan niet worden geïnstalleerd: %2$s</string>
@@ -129,4 +125,24 @@
     <string name="credman_credentials" msgid="2620352336624160642">"Aanvullende services"</string>
     <string name="credman_enable_confirmation_message_title" msgid="1037501792652277829">"%1$s gebruiken?"</string>
     <string name="credman_enable_confirmation_message" msgid="8407841892310870169">"%1$s gebruikt wat er op je scherm staat om te bepalen wat automatisch kan worden ingevuld."</string>
+    <string name="storage_used">Gebruikte opslag</string>
+    <string name="storage_app">App</string>
+    <string name="storage_data">Gegevens</string>
+    <string name="storage_cache">Cache</string>
+    <string name="storage_total">Totaal</string>
+    <string name="clear_cache">Cache wissen</string>
+    <string name="clear_cache_failed">Kan de cache van %1$s niet wissen</string>
+    <string name="sort_size">Grootte</string>
+    <string name="bar_aosp">Titelbalk van AOSP</string>
+    <string name="bar_default">Zoals voor alle apps</string>
+    <string name="bar_all">Voor alle apps. Wat in de details van een app is gekozen, gaat voor.</string>
+    <string name="back_swipe">Terug met een veeggebaar van de muis</string>
+    <string name="back_key">Sneltoets of zijknop van de muis: %1$s</string>
+    <string name="back_key_none">geen</string>
+    <string name="back_key_press">Druk op een toets, een toetscombinatie of een zijknop van de muis.</string>
+    <string name="back_key_remove">Verwijderen</string>
+    <string name="mouse_back">Zijknop van de muis (terug)</string>
+    <string name="mouse_forward">Zijknop van de muis (vooruit)</string>
+    <string name="debug_app">Foutopsporingsapp</string>
+    <string name="debug_app_failed">Kan de foutopsporingsapp niet wijzigen (%1$s)</string>
 </resources>

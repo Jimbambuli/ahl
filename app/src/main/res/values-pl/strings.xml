@@ -29,11 +29,10 @@
     <string name="architecture">Architektura</string>
     <string name="installed">Zainstalowano</string>
     <string name="last_started">Ostatnio uruchomione</string>
-    <string name="data_size">Rozmiar danych</string>
     <string name="status">Stan</string>
     <string name="never">nigdy</string>
     <string name="unknown">nieznany</string>
-    <string name="usage_access">Zezwól na dostęp do użycia, aby pokazać rozmiar danych i ostatnie uruchomienie</string>
+    <string name="usage_access">Zezwól na dostęp do użycia, aby pokazać zajętą pamięć i ostatnie uruchomienie</string>
     <string name="permissions">Uprawnienia</string>
     <string name="no_permissions">Ta aplikacja nie prosi o żadne uprawnienia.</string>
     <string name="change_permissions">Zmień w systemie…</string>
@@ -42,15 +41,12 @@
     <string name="bar_back">Z przyciskiem Wstecz</string>
     <string name="bar_system">Systemowy</string>
     <string name="bar_nav">Systemowy + pasek nawigacji</string>
-    <string name="bar_next_start">Zostanie zastosowane przy następnym uruchomieniu APK Starter.</string>
     <string name="android_version">Wersja Androida</string>
     <string name="sdk_standard">Domyślnie</string>
     <string name="input">Wprowadzanie</string>
     <string name="mouse_as_touch">Mysz jako dotyk</string>
     <string name="debug">Debugowanie</string>
-    <string name="debug_full">Debug pełny</string>
-    <string name="debug_hint">Gdy Debug jest włączony, aplikacja działa wolniej.</string>
-    <string name="data">Dane</string>
+    <string name="debug_hint">Tylko jedna aplikacja naraz, jak «Wybierz aplikację do debugowania» w opcjach programisty Androida. Android zatrzymuje aplikację; od następnego uruchomienia działa jako aplikacja do debugowania.</string>
     <string name="installing">Instalowanie…</string>
     <string name="installed_app">Zainstalowano %1$s</string>
     <string name="cannot_install">Nie można zainstalować %1$s: %2$s</string>
@@ -129,4 +125,24 @@
     <string name="credman_credentials" msgid="2620352336624160642">"Usługi dodatkowe"</string>
     <string name="credman_enable_confirmation_message_title" msgid="1037501792652277829">"Użyć usługi %1$s?"</string>
     <string name="credman_enable_confirmation_message" msgid="8407841892310870169">"Usługa %1$s używa treści wyświetlanych na ekranie do określania, co można uzupełnić automatycznie."</string>
+    <string name="storage_used">Zajęta pamięć</string>
+    <string name="storage_app">Aplikacja</string>
+    <string name="storage_data">Dane</string>
+    <string name="storage_cache">Pamięć podręczna</string>
+    <string name="storage_total">Razem</string>
+    <string name="clear_cache">Wyczyść pamięć podręczną</string>
+    <string name="clear_cache_failed">Nie można wyczyścić pamięci podręcznej aplikacji %1$s</string>
+    <string name="sort_size">Rozmiar</string>
+    <string name="bar_aosp">Pasek tytułu z AOSP</string>
+    <string name="bar_default">Jak dla wszystkich aplikacji</string>
+    <string name="bar_all">Dla wszystkich aplikacji. Wybór w szczegółach aplikacji ma pierwszeństwo.</string>
+    <string name="back_swipe">Wstecz gestem myszy</string>
+    <string name="back_key">Skrót klawiszowy lub boczny przycisk myszy: %1$s</string>
+    <string name="back_key_none">brak</string>
+    <string name="back_key_press">Naciśnij klawisz, kombinację klawiszy lub boczny przycisk myszy.</string>
+    <string name="back_key_remove">Usuń</string>
+    <string name="mouse_back">Boczny przycisk myszy (wstecz)</string>
+    <string name="mouse_forward">Boczny przycisk myszy (dalej)</string>
+    <string name="debug_app">Aplikacja do debugowania</string>
+    <string name="debug_app_failed">Nie można zmienić aplikacji do debugowania (%1$s)</string>
 </resources>
