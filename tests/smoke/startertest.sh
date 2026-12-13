@@ -98,7 +98,7 @@ n=$(new $BL); $CLI shell config put $P bar >> $O/bar.txt 2>&1; $CLI shell config
 chk "... none of its own: the starter's, the default of all apps" 'swait $BL $n "desktop tasks: task [0-9]+ \($P\) window bar nav" 10'
 $CLI shell config put $S bar >> $O/bar.txt 2>&1
 n=$(new $BL); $CLI shell config put $S backkey ALT+DPAD_LEFT >> $O/bar.txt 2>&1; $CLI shell config put $S backswipe 1 >> $O/bar.txt 2>&1
-chk "Back: a key of the user's choice and the mouse's swipe, for all windows" 'swait $BL $n "desktop tasks: back swipe off, key ALT+DPAD_LEFT" 10 && swait $BL $n "desktop tasks: back swipe on, key ALT+DPAD_LEFT" 10'
+chk "Back: a key of the user's choice and the mouse's swipe, for all windows" 'swait $BL $n "desktop tasks: back swipe off, key ALT\+DPAD_LEFT" 10 && swait $BL $n "desktop tasks: back swipe on, key ALT\+DPAD_LEFT" 10'
 chk "... a key there is none of: refused" '[ $(rc $CLI shell config put $S backkey ALT+NOKEY) = 1 ] && grep -q "Error: backkey: ALT+NOKEY" $O/last.txt'
 $CLI shell config put $S backkey >> $O/bar.txt 2>&1; $CLI shell config put $S backswipe >> $O/bar.txt 2>&1
 # the storage an app takes, as App info's "Storage" (StorageStatsService through installd's getAppSize): its code (the APK),
