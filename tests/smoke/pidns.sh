@@ -41,6 +41,8 @@ if [ "$mode" = in ]; then
   # unlocked: LockSettingsService unwrapped its synthetic password (keystore2's locksettings keys)
   grep '^ro.debuggable=' $AHL_RUN/device/props.txt | sed 's/^/world-prop /' >> $O/props.txt
   echo "user-state 0 $(sh activity get-started-user-state 0 2>&1 | tr -d '\r' | tail -1)" >> $O/props.txt
+  # AHL's tasks' service of the desktop (the window bar's requests), which the system finds: the shell's request for no window
+  sh ahl.desktop_tasks request 0 move > $O/desktop-tasks.txt 2>&1
   for p in $A $AB; do run $p --es step mark; wait_done $p mark; done
   BP=$(sed -n 's/.*broker: serving .* broker pid \([0-9]*\) .*/\1/p' $O/broker.log | head -1)
   read -r IA PA < <(forked $A); read -r IB PB < <(forked $AB); ZA=$(st $PA PPid) ZB=$(st $PB PPid)
@@ -181,8 +183,9 @@ if [ "$mode" = check ]; then
     chk "$P reads the properties an app reads on a device: build_prop's area and its values (ro.build.version.sdk, ro.product.model)" "grep -q '^NSP props $P area [0-9]* files, build_prop true, userdebug_or_eng_prop false\$' $L && grep -qE '^NSP props $P get ro.build.version.sdk =[0-9]+\$' $L && grep -qE '^NSP props $P get ro.product.model =.+' $L"
     chk "... it finds no property of a context an app does not read (ro.debuggable, userdebug_or_eng_prop: \"\", its area file ENOENT), which the world has" "grep -q '^NSP props $P get ro.debuggable =\$' $L && grep -q '^NSP props $P open userdebug_or_eng_prop area ENOENT\$' $L && grep -q '^world-prop ro.debuggable=.' $O/props.txt"
     chk "... and sets none (SystemProperties.set refused)" "grep -q '^NSP props $P set debug.ahl.pidns refused ' $L"
-    chk "... and none the system alone finds (artd, apexservice, KeyMint, keystore2's authorization, dnsresolver, the audio HAL, AHL's desktop bridge), neither by name nor in listServices" "[ \$(grep -E '^NSP service $P ($(echo artd apexservice android.hardware.security.keymint.IKeyMintDevice/default android.security.authorization dnsresolver android.hardware.audio.core.IModule/default ahl.desktop | tr ' ' '|')) none\$' $L | sort -u | wc -l) = 7 ] && grep -qE '^NSP services $P listed [1-9][0-9]*, system-only: none\$' $L"
+    chk "... and none the system alone finds (artd, apexservice, KeyMint, keystore2's authorization, dnsresolver, the audio HAL, AHL's desktop bridge and its tasks' service), neither by name nor in listServices" "[ \$(grep -E '^NSP service $P ($(echo artd apexservice android.hardware.security.keymint.IKeyMintDevice/default android.security.authorization dnsresolver android.hardware.audio.core.IModule/default ahl.desktop ahl.desktop_tasks | tr ' ' '|')) none\$' $L | sort -u | wc -l) = 8 ] && grep -qE '^NSP services $P listed [1-9][0-9]*, system-only: none\$' $L"
   done
+  chk "the system finds ahl.desktop_tasks (the apps above do not): the shell's request for no window fails" "grep -q '^Failure' $O/desktop-tasks.txt && ! grep -q \"Can't find service\" $O/desktop-tasks.txt"
   chk "isoshare and isoshare2 (one shared user id) share one sandbox (pid and mount namespace)" "[ -n '$(v $S1 pidns)' ] && [ '$(v $S1 pidns)' = '$(v $S2 pidns)' ] && [ '$(v $S1 mntns)' = '$(v $S2 mntns)' ] && [ '$(v $S1 pidns)' != '$(v $A pidns)' ]"
   chk "... each reads and changes its own data and the other's (the uid's)" "grep -q '^NSP t own read .* =OPEN read=marker-$S1' $O/share-1.txt && grep -q '^NSP t own read .* =OPEN read=marker-$S2' $O/share-2.txt && grep -q '^NSP t shared read /data/user/0/$S1/.* =OPEN read=marker-$S1' $O/share-2.txt && grep -q '^NSP t shared read /data/user/0/$S2/.* =OPEN read=marker-$S2' $O/share-1.txt && grep -q '^NSP t shared append /data/user/0/$S1/.* =OPEN' $O/share-2.txt"
   chk "... an app of another uid reaches neither (ENOENT)" "[ \$(grep -c '^NSP t shared ' $O/app-a.txt) -ge 10 ] && ! grep '^NSP t shared ' $O/app-a.txt | grep -qv '=e2\$'"
