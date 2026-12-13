@@ -44,6 +44,11 @@ done
 # init.rc's directories of /data the services expect (post-fs-data: FontManagerService's updatable fonts)
 mkdir -p $AHL_REG $AHL_APPS $AHL_SYS/system $AHL_SYS/tombstones $AHL_SYS/dalvik-cache $AHL_SYS/fonts/files $AHL_SYS/fonts/config $AHL_STORE $AHL_LOG $AHL_RUN/sock $AHL_RUN/shell
 [ -e $AHL_SYS/app ] || ln -s $AHL_REG $AHL_SYS/app
+# the APEXes' data directories, which apexd (/data/misc/apexdata/NAME) and vold (user 0: /data/misc_de/0/apexdata/NAME,
+# /data/misc_ce/0/apexdata/NAME) make on a device for every active APEX: a module's service keeps its files there and makes
+# no parent directory (WifiService's configuration store: WifiConfigStore.createFile, mkdir)
+for a in $DV/apex/*/; do n=${a%/}; n=${n##*/}; [ "${n#*@}" = "$n" ] || continue
+  mkdir -p $AHL_SYS/misc/apexdata/$n $AHL_SYS/misc_de/0/apexdata/$n $AHL_SYS/misc_ce/0/apexdata/$n; done
 world_link $AHL_SYS /data
 # the linker configuration of the world, plus the real path of /data (the world's own real paths are in it already)
 cp -r $DV/linkerconfig/. $V/linkerconfig/; chmod -R u+w $V/linkerconfig
