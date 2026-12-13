@@ -246,7 +246,9 @@ for c in $COMPONENTS; do echo "$c ${KEY[$c]}"; done > $TREE/components.txt
 if [ $ARCH = x86_64 ]; then
   RC=${AHL_RUNTIME_COMMIT:-$([ -e $R/.git ] && git -C $R rev-parse --short=12 HEAD 2>/dev/null || echo unknown)}
   ART=$(grep -oP '<project [^>]*path="art" revision="\K[0-9a-f]{12}' $STORE/aosp-$ARCH/${KEY[aosp]}/.keytext || echo unknown)
-  printf 'ro.ahl.build.runtime=%s\nro.ahl.build.art=%s\n' $RC $ART > $TREE/data/build.prop
+  # ro.ahl.build.tree: the tree's content (its components' content-addressed keys), the world's build number derives from it
+  # (broker/device-world.sh); the same content, the same value, whatever commit or time it is built at
+  printf 'ro.ahl.build.runtime=%s\nro.ahl.build.art=%s\nro.ahl.build.tree=%s\n' $RC $ART $(sha256sum < $TREE/components.txt | cut -c1-16) > $TREE/data/build.prop
 fi
 echo "tree     $TREE"
 
