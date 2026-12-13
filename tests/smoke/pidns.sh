@@ -153,6 +153,13 @@ if [ "$mode" = check ]; then
   chk "... its outer pid held by a process of no app (pid reuse): AMS has no process with that pid" "grep -q '^reuse held $PA ' $O/ns.txt && ! grep -qE 'ProcessRecord\\{[0-9a-f]+ $PA:' $O/am-2.txt"
   read -r PA2 IA2 < <(sed -n "s/^restarted $A \([0-9]*\) inner \([0-9]*\)/\1 \2/p" $O/ns.txt)
   chk "... the app started again: a new pid, the system has it" "[ -n '$PA2' ] && [ '$PA2' != '$PA' ] && grep -qE 'ProcessRecord\\{[0-9a-f]+ $PA2:$A/' $O/am-3.txt"
+  IA=$(sed -n "s/^pids broker [0-9]* $A [0-9]* inner \([0-9]*\) .*/\1/p" $O/ns.txt)
+  # AHL draft 8.3 §5: the end of the killed process in the app's records with the pid the app knew it by (its own number)
+  chk "... its records of process ends name the killed one by the app's own pid ($IA), none by the broker's ($PA)" "[ -n '$IA' ] && grep -qE '^NSP exits $A (.*,)?$IA:[0-9]+,' $O/app-a.txt && ! grep -qE '^NSP exits $A (.*,)?$PA:' $O/app-a.txt"
+  # a performance hint session for the app's own thread (its number in its pid namespace): made where the power HAL has them
+  for P in $A $AB; do L=$O/app-a.txt; [ $P = $AB ] && L=$O/app-b.txt
+    if grep -q "^NSP hint $P unsupported" $L; then echo "note: $P: the power HAL has no hint sessions" >> $O/summary.txt
+    else chk "$P: a performance hint session for its own thread (HintManagerService takes the app's tid)" "! grep -q '^NSP hint $P FAILED' $L && grep -q '^NSP hint $P session made, threads set' $L"; fi; done
   # F2.1: no app process is dumpable (as on a device after the zygote's uid change); a pidfd of another app's process gives
   # none of its descriptors (pidfd_getfd) and no signal (pidfd_send_signal: not in an ancestor pid namespace)
   for L in $O/app-a.txt $O/app-b.txt $O/share-1.txt $O/share-2.txt; do

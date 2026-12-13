@@ -1,0 +1,152 @@
+diff --git a/services/core/java/com/android/server/am/ActivityManagerService.java b/services/core/java/com/android/server/am/ActivityManagerService.java
+index 5b827c4..b6ba82a 100644
+--- a/services/core/java/com/android/server/am/ActivityManagerService.java
++++ b/services/core/java/com/android/server/am/ActivityManagerService.java
+@@ -4619,6 +4619,9 @@ public class ActivityManagerService extends IActivityManager.Stub
+             app = null;
+         }
+ 
++        // AHL: the pid the process has in its own pid namespace, for its exit records (AppExitInfoTracker.noteInnerPid)
++        if (pid > 0 && pid != MY_PID) mProcessList.mAppExitInfoTracker.noteInnerPid(pid);
++
+         // It's possible that process called attachApplication before we got a chance to
+         // update the internal state.
+         if (app == null && startSeq > 0) {
+@@ -10286,21 +10289,26 @@ public class ActivityManagerService extends IActivityManager.Stub
+         NativeTombstoneManager tombstoneService = LocalServices.getService(
+                 NativeTombstoneManager.class);
+ 
+-        final ArrayList<ApplicationExitInfo> results = new ArrayList<ApplicationExitInfo>();
++        // AHL: a caller in a pid namespace of its own (an app) names the processes by their numbers there, and gets them so
++        // (AppExitInfoTracker.asSeenInside); the filter and the limit then apply to those
++        final boolean inner = PidNamespaces.innerPid(callingPid) != callingPid;
++        final int filterPid = inner ? 0 : pid, limit = inner ? 0 : maxNum;
++        ArrayList<ApplicationExitInfo> results = new ArrayList<ApplicationExitInfo>();
+         if (!TextUtils.isEmpty(packageName)) {
+             final int uid = enforceDumpPermissionForPackage(packageName, userId, callingUid,
+                       "getHistoricalProcessExitReasons");
+             if (uid != INVALID_UID) {
+                 mProcessList.mAppExitInfoTracker.getExitInfo(
+-                        packageName, uid, pid, maxNum, results);
+-                tombstoneService.collectTombstones(results, uid, pid, maxNum);
++                        packageName, uid, filterPid, limit, results);
++                tombstoneService.collectTombstones(results, uid, filterPid, limit);
+             }
+         } else {
+             // If no package name is given, use the caller's uid as the filter uid.
+             mProcessList.mAppExitInfoTracker.getExitInfo(
+-                    packageName, callingUid, pid, maxNum, results);
+-            tombstoneService.collectTombstones(results, callingUid, pid, maxNum);
++                    packageName, callingUid, filterPid, limit, results);
++            tombstoneService.collectTombstones(results, callingUid, filterPid, limit);
+         }
++        if (inner) results = mProcessList.mAppExitInfoTracker.asSeenInside(results, pid, maxNum);
+ 
+         return new ParceledListSlice<ApplicationExitInfo>(results);
+     }
+diff --git a/services/core/java/com/android/server/am/AppExitInfoTracker.java b/services/core/java/com/android/server/am/AppExitInfoTracker.java
+index e432b9e..87591ad 100644
+--- a/services/core/java/com/android/server/am/AppExitInfoTracker.java
++++ b/services/core/java/com/android/server/am/AppExitInfoTracker.java
+@@ -1025,6 +1025,48 @@ public final class AppExitInfoTracker {
+         });
+     }
+ 
++    // AHL: an app's process has a pid of its own in its pid namespace (Process.myPid() there), which the app knows it by.
++    // Noted while it lives (outer pid -> inner pid, from its attach), kept for its exit record (pid and timestamp -> inner
++    // pid, the latest records; not kept across a restart of the system); with mInnerPids
++    private final android.util.SparseIntArray mInnerPidOfLiving = new android.util.SparseIntArray();
++    private final java.util.LinkedHashMap<String, Integer> mInnerPidOfExit = new java.util.LinkedHashMap<>() {
++        @Override
++        protected boolean removeEldestEntry(java.util.Map.Entry<String, Integer> eldest) {
++            return size() > 2048;
++        }
++    };
++    private final Object mInnerPids = new Object();
++
++    void noteInnerPid(int pid) {
++        final int inner = PidNamespaces.innerPid(pid);
++        synchronized (mInnerPids) {
++            if (inner != pid) mInnerPidOfLiving.put(pid, inner);
++            else mInnerPidOfLiving.delete(pid);
++        }
++    }
++
++    private static String exitKey(ApplicationExitInfo info) {
++        return info.getPid() + "/" + info.getTimestamp();
++    }
++
++    /** AHL: copies of the records with the pids their processes had in their own pid namespace (where noted), those whose
++     *  pid there is filterPid (all for 0), the latest maxNum (all for 0 or less) */
++    ArrayList<ApplicationExitInfo> asSeenInside(List<ApplicationExitInfo> infos, int filterPid, int maxNum) {
++        final ArrayList<ApplicationExitInfo> r = new ArrayList<>();
++        for (ApplicationExitInfo info : infos) {
++            final Integer inner;
++            synchronized (mInnerPids) {
++                inner = mInnerPidOfExit.get(exitKey(info));
++            }
++            final ApplicationExitInfo copy = new ApplicationExitInfo(info);
++            if (inner != null) copy.setPid(inner);
++            if (filterPid <= 0 || copy.getPid() == filterPid) r.add(copy);
++        }
++        Collections.sort(r, (a, b) -> Long.compare(b.getTimestamp(), a.getTimestamp()));
++        while (maxNum > 0 && r.size() > maxNum) r.removeLast();
++        return r;
++    }
++
+     @VisibleForTesting
+     ApplicationExitInfo obtainRawRecord(ProcessRecord app, @CurrentTimeMillisLong long timestamp) {
+         ApplicationExitInfo info = mRawRecordsPool.acquire();
+@@ -1052,6 +1094,13 @@ public final class AppExitInfoTracker {
+             info.setTimestamp(timestamp);
+             info.setHasForegroundServices(app.mServices.hasReportedForegroundServices());
+         }
++        synchronized (mInnerPids) {
++            final int inner = mInnerPidOfLiving.get(info.getPid(), 0);
++            if (inner > 0) {
++                mInnerPidOfLiving.delete(info.getPid());
++                mInnerPidOfExit.put(exitKey(info), inner);
++            }
++        }
+ 
+         return info;
+     }
+diff --git a/services/core/java/com/android/server/power/hint/HintManagerService.java b/services/core/java/com/android/server/power/hint/HintManagerService.java
+index 9174855..9a939f6 100644
+--- a/services/core/java/com/android/server/power/hint/HintManagerService.java
++++ b/services/core/java/com/android/server/power/hint/HintManagerService.java
+@@ -1269,6 +1269,16 @@ public final class HintManagerService extends SystemService {
+         }
+     }
+ 
++    // AHL: the caller's threads by the numbers it names them in its own pid namespace (Process.myTid() there), as this process
++    // sees them (PidNamespaces.threadOfCaller); a number that names none of its threads stays and fails checkTidValid
++    private static int[] tidsOfCaller(int[] tids) {
++        if (tids == null) return null;
++        final int caller = Binder.getCallingPid();
++        final int[] r = tids.clone();
++        for (int i = 0; i < r.length; i++) r[i] = com.android.server.am.PidNamespaces.threadOfCaller(caller, r[i]);
++        return r;
++    }
++
+     // returns the first invalid tid or null if not found
+     private Integer checkTidValid(int uid, int tgid, int[] tids, IntArray nonIsolated) {
+         // Make sure all tids belongs to the same UID (including isolated UID),
+@@ -1340,7 +1350,7 @@ public final class HintManagerService extends SystemService {
+             java.util.Objects.requireNonNull(token);
+             java.util.Objects.requireNonNull(creationConfig.tids);
+ 
+-            final int[] tids = creationConfig.tids;
++            final int[] tids = tidsOfCaller(creationConfig.tids);
+             Preconditions.checkArgument(tids.length != 0, "tids should"
+                     + " not be empty.");
+ 
+@@ -2320,7 +2330,7 @@ public final class HintManagerService extends SystemService {
+         }
+ 
+         public void setThreads(@NonNull int[] tids) {
+-            setThreadsInternal(tids, true);
++            setThreadsInternal(tidsOfCaller(tids), true);
+         }
+ 
+         private void setThreadsInternal(int[] tids, boolean checkTid) {
