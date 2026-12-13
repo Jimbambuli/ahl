@@ -1,0 +1,19 @@
+diff --git a/artd/artd.cc b/artd/artd.cc
+--- a/artd/artd.cc
++++ b/artd/artd.cc
+@@ -1541,7 +1541,14 @@
+ 
+   OR_RETURN_FATAL(ValidateDexPath(in_dexFile));
+ 
+-  std::vector<FstabEntry> entries = OR_RETURN_NON_FATAL(GetProcMountsAncestorsOfPath(in_dexFile));
++  // AHL: the mounts above the file's real path. In AHL's sandboxes the device's paths (/apex, /product, /system) can be
++  // symbolic links into the device world, whose own mount is read only; on a device the path is the real one.
++  std::error_code ec;
++  std::string real_path = std::filesystem::canonical(in_dexFile, ec).string();
++  if (ec) {
++    real_path = in_dexFile;
++  }
++  std::vector<FstabEntry> entries = OR_RETURN_NON_FATAL(GetProcMountsAncestorsOfPath(real_path));
+   // The last one controls because `/proc/mounts` reflects the sequence of `mount`.
+   for (auto it = entries.rbegin(); it != entries.rend(); it++) {
+     if (it->fs_type == "overlay") {

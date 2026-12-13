@@ -12,6 +12,8 @@
 #    am start -W TotalTime) is written to OUTDIR/times.txt (no limit: AHL draft 7.2 §2.3, start time is orientation);
 #  - the broker's system server code is the device build's (/system/framework/oat, /apex/.../javalib/oat or
 #    the ART APEX's boot image extension: odex files mapped by the broker's process);
+#  - at the world's first start SystemServer's boot dexopt (first-boot) has artd, in its domain, compile the APEXes' apps into
+#    the global dalvik-cache, without a failure;
 #  - every process ends with the broker.
 # usage: dexopt.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); ok=0; : > $O/summary.txt; B=$T/broker
@@ -64,6 +66,10 @@ for a in hello work; do p=${PK[$a]}
   chk "$a: started through ActivityManagerService" "grep -q '^Status: ok' $O/start-$a.txt"
 done
 chk "artd started on its first lookup, dex2oat run by it" "grep -q 'hals: started artd' $O/broker.log && grep -aq 'artd *: Running dex2oat' $O/logcat.txt"
+chk "... in its domain artd (the label the ART APEX's image gives it)" "grep -q 'hals: started artd .* in u:r:artd:s0' $O/broker.log"
+# the world's first start (a new data directory): SystemServer's boot dexopt (UpdatePackagesIfNeeded, reason first-boot) of
+# the apps on read-only partitions into /data/dalvik-cache/x86_64, which the zygote's role makes (device-world.sh)
+chk "the boot dexopt of the world's first start (first-boot): the APEXes' apps into the global dalvik-cache" "grep -aq 'Starting boot dexopt for reason first-boot' $O/logcat.txt && find $AHL_SYS/dalvik-cache/x86_64 -name 'apex@*@classes.vdex' | grep -q ."
 chk "no dexopt failed" "! grep -aqE 'ArtService: (Unexpected package-level exception|Failed to dexopt)' $O/logcat.txt"
 chk "the broker runs the device build's system server code" "grep -q '^broker [0-9]*: .*/oat/x86_64/services.odex$' $O/maps-broker.txt"
 chk "no linker refusal" "! grep -q 'not accessible for the namespace' $O/broker.log $H/log/*.log"
