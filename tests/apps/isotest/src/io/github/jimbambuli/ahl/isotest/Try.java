@@ -65,7 +65,9 @@ final class Try {
             open(n[i] + "-environ", q + "environ", RD); open(n[i] + "-maps", q + "maps", RD); open(n[i] + "-root", q + "root/data", DIR); open(n[i] + "-cwd", q + "cwd/.", DIR); open(n[i] + "-fds", q + "fd", DIR);
             open(n[i] + "-cmdline", q + "cmdline", RD);
             t(n[i] + "-kill", call(62, p[i], 0)); t(n[i] + "-tgkill", call(234, p[i], p[i], 0)); t(n[i] + "-ptrace", call(101, 0x4206, p[i], 0, 0));
-            t(n[i] + "-vmread", call(310, p[i], new byte[16], 0, new byte[16], 0, 0)); t(n[i] + "-vmwrite", call(311, p[i], new byte[16], 0, new byte[16], 0, 0)); t(n[i] + "-pidfd", call(434, p[i], 0));
+            byte[] iov = new byte[16];   // struct iovec {0, 1}: one byte (an empty one returns 0 before any check)
+            iov[8] = 1;
+            t(n[i] + "-vmread", call(310, p[i], iov, 1, iov, 1, 0)); t(n[i] + "-vmwrite", call(311, p[i], iov, 1, iov, 1, 0)); t(n[i] + "-pidfd", call(434, p[i], 0));
             t(n[i] + "-prlimit", call(302, p[i], 7, 0, new byte[16])); t(n[i] + "-sched", call(144, p[i], 0, new byte[8])); aosp(n[i] + "-kcmp");
             t(n[i] + "-sigqueue", call(129, p[i], 0, new byte[128]));
         }

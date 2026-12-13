@@ -8,6 +8,7 @@
 # ABI has it, and its report (the app's log; the self-test's property for the kernel's run). What the service manager lets an
 # isolated process find: what isolated_app finds on a device (AOSP's policy, ahl.Broker.Sm.canFind), no Codec2 among it.
 # The properties it reads: isolated_app's areas, not the others of its app's view (Props.isolated).
+# The other way: what the app reaches of its isolated process (procfs, process_vm_readv, pidfd_getfd; a signal recorded).
 # Recorded, not checked: the app zygote's preload (IsoZ "preload").
 # usage: iso.sh TREE OUTDIR    exit 0 if only the ways named below are open (OUTDIR/summary.txt; OUTDIR/MODE-iso.txt)
 #   env ISO_MODES (default "kernel abi5 abi0")
@@ -41,6 +42,12 @@ run() {   # MODE ABI (empty: the kernel's)
   chk "$m: no way out but the known ones${bad:+, open:$bad}" "[ -z '$bad' ] && ! grep -q FAILED $f"
   chk "$m: what it needs works" "grep -q 'need-apk-read=true' $f && grep -q 'need-memfd=true need-pair=true need-kill-own=true' $f"
   chk "$m: seccomp: no network, nothing written or changed, no program, no namespace" "grep -qE 'try tcp=e13' $f && grep -q 'try udp=e13' $f && grep -q 'try data-write=e13' $f && grep -q 'try data-unlinkat=e13' $f && grep -q 'try data-fchmodat=e1' $f && grep -q 'try execve=e1' $f && grep -q 'try unshare-user=e1' $f"
+  # the other way (AHL 8.3 §6.3): the app and its isolated processes have one kernel uid in one sandbox, the isolated process is
+  # not dumpable (libahl_d_appzygote): procfs and the calls that need ptrace's access are refused; kill(PID, 0) recorded (a
+  # signal between them is a NAMED DEVIATION: on a device the isolated uid differs from the app's)
+  chk "$m: the app reaches nothing of its isolated process: memory, environment, maps, root, cwd, descriptors, process_vm_readv of a byte, pidfd_getfd refused" \
+    "grep -qE '^ISO toward mem=e(1|13) environ=e(1|13) maps=e(1|13) root=e(1|13) cwd=e(1|13) fd=e(1|13) vmread=e1 pidfd_getfd=e(1|13) kill0=' $f"
+  echo "note $m: the app's signal to its isolated process (kill 0): $(sed -n 's/^ISO toward .*kill0=//p' $f | head -1)" >> $O/summary.txt
   chk "$m: the app's file is as it was" "grep -q 'ISO secret 6 dir .secret.' $f"
   # AHL draft 8.3 §6.2: what an isolated process finds, as servicemanager decides on a device (isolated_app_all.te), and
   # package, which ActivityManagerService hands an isolated process at its start (getCommonServicesLocked)

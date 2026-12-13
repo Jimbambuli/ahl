@@ -38,6 +38,26 @@ public class Main extends Activity {
         }, 0, 0);
         bind(new Intent(this, IsoZ.class), null, z -> { }, 0, 0);
     }
+    /** the other way (AHL 8.3 §6.3): what the app reaches of its isolated process PID (another uid on a device; here the
+     *  same kernel uid, the process not dumpable): "ISO toward OP=OPEN|eERRNO" */
+    static void toward(int pid) {
+        System.loadLibrary("iso");
+        String q = "/proc/" + pid + "/";
+        StringBuilder o = new StringBuilder();
+        String[][] f = {{"mem", "mem"}, {"environ", "environ"}, {"maps", "maps"}, {"root", "root/."}, {"cwd", "cwd/."}, {"fd", "fd"}};
+        for (String[] e : f) { long fd = Try.call(257, -100, q + e[1], 0, 0); if (fd >= 0) Try.call(3, fd); o.append(e[0]).append('=').append(fd >= 0 ? "OPEN" : "e" + -fd).append(' '); }
+        byte[] iov = new byte[16];   // struct iovec {0, 1}: one byte at address 0 (EPERM if refused, else EFAULT)
+        iov[8] = 1;
+        long r = Try.call(310, pid, iov, 1, iov, 1, 0);   // process_vm_readv
+        o.append("vmread=").append(r >= 0 ? "OPEN" : "e" + -r).append(' ');
+        long pfd = Try.call(434, pid, 0), g = pfd >= 0 ? Try.call(438, pfd, 0, 0) : pfd;   // pidfd_open, pidfd_getfd of its fd 0
+        if (g >= 0) Try.call(3, g);
+        if (pfd >= 0) Try.call(3, pfd);
+        o.append("pidfd_getfd=").append(g >= 0 ? "OPEN" : "e" + -g).append(' ');
+        long k = Try.call(62, pid, 0);   // kill(pid, 0): no signal sent
+        o.append("kill0=").append(k >= 0 ? "OPEN" : "e" + -k);
+        log("toward " + o);
+    }
     interface Then { void run(int pid); }
     void bind(Intent i, String instance, Then then, int what, int sibling) {
         ServiceConnection c = new ServiceConnection() {
@@ -55,6 +75,7 @@ public class Main extends Activity {
                         int pid = r.getData().getInt("pid");
                         String name = i.getComponent().getShortClassName() + (instance == null ? "" : ":" + instance);
                         log(name + " answered from uid " + r.sendingUid + " pid " + pid + " preload " + r.getData().getString("preload"));
+                        if ("a".equals(instance)) toward(pid);
                         String o = r.getData().getString("out");
                         if (o != null) { for (String l : o.split("\n")) log("try " + l); log("secret " + secret.length() + " dir " + java.util.Arrays.toString(getFilesDir().list())); log("done"); }
                         then.run(pid);
