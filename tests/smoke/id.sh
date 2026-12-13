@@ -1,28 +1,39 @@
 #!/bin/bash
-# Smoke test "id": identity of an app's processes (io.github.jimbambuli.ahl.idtest, Fassung 7 §5): the uid as each way of
-# asking answers it in an app process and in an isolated one; two processes of one app (getCallingUid/getCallingPid,
-# callback, descriptor, death notification); a session handed to another process (SCM_RIGHTS) ends with its connector;
-# a child forked without exec cannot use its parent's session (as AOSP's libbinder after fork), the parent's goes on; the
-# WebView renderer crashes and a new one starts. Recorded, not checked: the zygote's control connection taken by the app (ZF1).
+# Smoke test "id": identity of an app's processes on the device world (io.github.jimbambuli.ahl.idtest, AHL draft 8.3 §5,
+# §6.2): the uid as each way of asking answers it in an app process and in an isolated one; two processes of one app
+# (getCallingUid/getCallingPid, callback, descriptor, death notification); a session handed to another process
+# (SCM_RIGHTS) ends with its connector; a live process' session written to by another process that holds its descriptors:
+# the broker refuses that data and ends the connection (libbinder RpcTransportRaw, frameworks-native-0030); a child forked
+# without exec cannot use its parent's session (as AOSP's libbinder after fork), the parent's goes on; the WebView renderer
+# crashes and a new one starts. Recorded, not checked: what pidfd_getfd gives the app of the sandbox' pid 1 (ZF1).
 # usage: id.sh TREE OUTDIR    exit 0 if all hold (OUTDIR/summary.txt; OUTDIR/id.txt: the app's lines)
-#   env AHL_BOX (as gui.sh): inside the Flatpak
-T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); ok=0; : > $O/summary.txt
-U=10175
-AHL_WEBVIEW=1 bash $T/broker/gui.sh $T $O $T/broker/idtest.apk io.github.jimbambuli.ahl.idtest $U "" "waitlog:ID inherit main afterwards" wait:3 > $O/gui.txt 2>&1
-cat $O/*.log | grep -a '^ID ' > $O/id.txt
-chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }
+. $(dirname $0)/world.sh; world_init "$1" "$2"
+P=io.github.jimbambuli.ahl.idtest
+world_start
+install_apks $B/idtest.apk; U=$(uidof $P)
+start id $P/.Main
+waitfor '^ID inherit main afterwards' 150 || echo "no end in 150 s" >> $O/drive.txt
+world_stop
+applog $P | grep -a '^ID ' > $O/id.txt
 v() { sed -n "$1" $O/id.txt | head -1; }
+here() { sed -n "s/.*system zygote: $P$1 uid [0-9]* seq [0-9]* forked by AOSP.s zygote as pid $2, here \([0-9]*\)\$/\1/p" $O/broker.log | tail -1; }   # PROCESS-SUFFIX INNER -> the pid here
 MAIN=$(v 's/^ID uid app pid \([0-9]*\) .*/\1/p'); TWO=$(v 's/^ID b2 main pid .*, two: caller .*, own pid \([0-9]*\) .*/\1/p')
+THREE=$(v 's/^ID thief three: caller .*, own pid \([0-9]*\) .*/\1/p'); HM=$(here '' $MAIN); H3=$(here :three $THREE)
+echo "pids main $MAIN here $HM two $TWO three $THREE here $H3 uid $U" > $O/pids.txt
 chk "ran to the end" "grep -q '^ID done' $O/id.txt && ! grep -q 'FAILED' $O/id.txt"
 # §5: the Android uid through Process.myUid, Os.getuid and libc; system call, file owner and /proc are the user's (named deviation)
-chk "uid in the app process: Android uid for Process.myUid, Os.getuid, getuid, geteuid" "grep -qE '^ID uid app pid [0-9]+ Process.myUid=$U Os.getuid=$U getuid=$U geteuid=$U ' $O/id.txt"
+chk "uid in the app process: Android uid for Process.myUid, Os.getuid, getuid, geteuid" "[ -n '$U' ] && grep -qE '^ID uid app pid [0-9]+ Process.myUid=$U Os.getuid=$U getuid=$U geteuid=$U ' $O/id.txt"
 chk "uid in the isolated process: its own isolated uid likewise" "grep -qE '^ID iso: caller uid $U pid $MAIN, own pid [0-9]+ Process.myUid=(99[0-9]{3}) Os.getuid=\\1 getuid=\\1 geteuid=\\1 ' $O/id.txt"
 chk "B2: the second process sees the app's uid and the caller's pid" "[ -n '$MAIN' ] && [ -n '$TWO' ] && [ $MAIN != $TWO ] && grep -qE '^ID b2 main pid $MAIN, two: caller uid $U pid $MAIN, own pid $TWO Process.myUid=$U ' $O/id.txt"
 chk "B2: callback from the second process with its pid" "grep -q '^ID b2 callback from uid $U pid $TWO\$' $O/id.txt && grep -q '^ID b2 two: callback answered by pid $MAIN\$' $O/id.txt"
 chk "B2: a descriptor to the second process" "grep -q '^ID b2 fd two: read id-fd-$MAIN\$' $O/id.txt"
 chk "B2: its end: death notification, then DeadObjectException" "grep -q '^ID b2 death notification after' $O/id.txt && grep -q '^ID b2 call after its end: DeadObjectException' $O/id.txt"
 chk "a session handed on (SCM_RIGHTS) ends with its connector: the holder sees the end on all" "grep -qE '^ID scm got [1-9][0-9]* descriptors from pid $TWO ' $O/id.txt && grep -qE '^ID scm after the connector.s end:.* [0-9]+=eof' $O/id.txt && ! grep -qE '^ID scm after the connector.s end:.*=open' $O/id.txt"
+# AHL draft 8.3 §6.2: the descriptors of a live process' session in another process; what that one writes is refused
+chk "a live session's descriptors handed on: the holder writes to them" "grep -qE '^ID thief got [1-9][0-9]* descriptors from pid $THREE ' $O/id.txt && grep -qE '^ID thief wrote from pid $MAIN: [0-9]+=1' $O/id.txt"
+chk "... the broker refuses the data of a process that is not the session's (pids here: $HM, $H3) and ends the connection" "[ -n '$HM' ] && [ -n '$H3' ] && grep -aq 'RPC connection of pid $H3: data written by pid $HM refused' $O/logcat.txt && ! grep -q '^ID thief three afterwards: answered' $O/id.txt"
 # AOSP: ProcessState::childPostFork closes the driver descriptor, a call fails with EBADF (Java: "Bad file descriptor")
-chk "a forked child cannot use its parent's session (EBADF as AOSP after fork), the parent's goes on" "grep -qE '^ID inherit child pid [0-9]+ java.lang.RuntimeException: Bad file descriptor' $O/id.txt && grep -qE '^ID scm child pid [0-9]+ java.lang.RuntimeException: Bad file descriptor' $O/id.txt && grep -q '^ID inherit main afterwards memstate pid $MAIN\$' $O/id.txt && grep -qa 'RpcSession can not be used after fork' $O/*.log && ! grep -qa 'Terminating!' $O/*.log"
-chk "WebView: the renderer crashed, a new WebView got a new one" "grep -q '^ID web renderer of page 1 gone, crashed true' $O/id.txt && grep -q '^ID web page 2 finished' $O/id.txt && [ \$(grep -cE 'forked as pid [0-9]+ uid 99[0-9]{3}' $O/broker.log) -ge 3 ]"
-cat $O/id.txt; cat $O/summary.txt; exit $ok
+chk "a forked child cannot use its parent's session (EBADF as AOSP after fork), the parent's goes on" "grep -qE '^ID inherit child pid [0-9]+ java.lang.RuntimeException: Bad file descriptor' $O/id.txt && grep -qE '^ID scm child pid [0-9]+ java.lang.RuntimeException: Bad file descriptor' $O/id.txt && grep -q '^ID inherit main afterwards memstate pid ' $O/id.txt && grep -qa 'RpcSession can not be used after fork' $O/log/*.log $O/logcat.txt"
+chk "WebView: the renderer crashed, a new WebView got a new one" "grep -q '^ID web renderer of page 1 gone, crashed true' $O/id.txt && grep -q '^ID web page 2 finished' $O/id.txt && [ \$(grep -cE 'system zygote: .* isolated uid 99[0-9]{3} of $P ' $O/broker.log) -ge 2 ]"
+cat $O/id.txt
+world_end

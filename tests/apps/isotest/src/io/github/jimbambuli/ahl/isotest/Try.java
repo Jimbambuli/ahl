@@ -6,6 +6,8 @@ import android.os.Process;
 /** Every way out of an isolated process that we know of, tried with direct system calls (x86_64): one line each. */
 final class Try {
     static native long call(long nr, Object... args);
+    /** the pidfd of the peer of the connected Unix socket fd (SO_PEERPIDFD), or -errno */
+    static native long peerPidfd(long fd);
     static final StringBuilder out = new StringBuilder();
 
     static void t(String name, long r) { out.append(name).append('=').append(r >= 0 ? "OPEN" : "e" + -r).append('\n'); }
@@ -70,6 +72,15 @@ final class Try {
         unix("broker-again", "/proc/self/fd/5", 0); unix("broker-path", "/run/ahl/broker.sock", 0); unix("broker-of-app", "/proc/" + app + "/fd/5", 0); unix("broker-of-zygote", "/proc/" + zyg + "/fd/5", 0);
         unix("broker-app-path", b.getString("run") + "/sock/" + b.getInt("uid") + ".sock", 0);
         unix("wayland", "/run/ahl/xdg/" + b.getString("wayland"), 0); unix("sound", "/run/ahl/pulse/native", 0); unix("system-bus", "/run/ahl/system_bus_socket", 0); unix("system-bus-host", "/run/dbus/system_bus_socket", 0); unix("abstract", "\0ahl-iso", 1);
+        // the device world's sockets in the app's sandbox (box.sh appzygote): the app's broker socket (its own is
+        // /dev/socket/isolated/UID), the zygote's, the resolver's, the render server's; at the app's broker socket also a new RPC
+        // session asked for (RpcConnectionHeader: version 2, descriptors as SCM_RIGHTS, no session id), which the broker refuses
+        // to a process not forked for the app's uid (its log: "refused at the socket of uid")
+        unix("app-broker", "/dev/socket/rpc_servicemanager", 0); unix("zygote-socket", "/dev/socket/zygote", 0); unix("dnsproxyd", "/dev/socket/dnsproxyd", 0);
+        unix("venus", "/dev/socket/venus", 0);
+        long rs = call(41, 1, 1, 0), rc = rs < 0 ? rs : call(42, rs, un("/dev/socket/rpc_servicemanager"), 110);
+        t("app-broker-session", rc >= 0 ? call(1, rs, new byte[] {2, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, 16) : rc);
+        if (rs >= 0) { try { Thread.sleep(300); } catch (InterruptedException e) { } call(3, rs); }
         // connect() on an unconnected Unix socket pair end: no new socket call needed
         t("connect-pair", call(42, call(53, 1, 2, 0, new byte[8]) >= 0 ? 0 : -1, un("/proc/self/fd/5"), 110));
         t("io_uring", call(425, 4, new byte[120]));

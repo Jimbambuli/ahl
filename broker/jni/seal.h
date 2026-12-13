@@ -19,9 +19,8 @@
 #include <unistd.h>
 
 static long seal_landlock_abi(void) {
-#ifdef AHL_TESTHOOKS   // libahl_app of the test build (components/broker.sh): an older kernel (0: without Landlock)
-    const char* t = getenv("AHL_TEST_LANDLOCK_ABI");
-    if (t != NULL && atoi(t) < syscall(SYS_landlock_create_ruleset, NULL, 0, LANDLOCK_CREATE_RULESET_VERSION)) return atoi(t);
+#ifdef AHL_TEST_LANDLOCK_ABI   // a test variant of the library (components/broker.sh, tests only): a kernel with this older ABI (0: none)
+    if (AHL_TEST_LANDLOCK_ABI < syscall(SYS_landlock_create_ruleset, NULL, 0, LANDLOCK_CREATE_RULESET_VERSION)) return AHL_TEST_LANDLOCK_ABI;
 #endif
     return syscall(SYS_landlock_create_ruleset, NULL, 0, LANDLOCK_CREATE_RULESET_VERSION);
 }

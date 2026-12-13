@@ -133,3 +133,6 @@ JNIEXPORT jint JNICALL FN(connectFd)(JNIEnv* env, jclass c, jint fd) {
     close(s);
     return r;
 }
+
+// one byte written to fd: 1, or -errno
+JNIEXPORT jint JNICALL FN(write)(JNIEnv* env, jclass c, jint fd) { (void)env; (void)c; ssize_t r = write(fd, "x", 1); return r < 0 ? -errno : (jint)r; }

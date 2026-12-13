@@ -16,6 +16,7 @@
 #                                  world's pid namespace (nspid.py next to this script), until OUTDIR/in-done
 #        pidns.sh check OUTDIR     the checks, appended to OUTDIR/summary.txt; exit 0 if all hold
 A=io.github.jimbambuli.ahl.isoapp AB=io.github.jimbambuli.ahl.isoapp2 N=io.github.jimbambuli.ahl.isotest.NsProbe
+S1=io.github.jimbambuli.ahl.isoshare S2=io.github.jimbambuli.ahl.isoshare2
 mode=$1
 
 if [ "$mode" = in ]; then
@@ -70,7 +71,18 @@ if [ "$mode" = in ]; then
   run $AB --es step mark; wait_done $AB mark 2
   read -r IB2 PB2 < <(forked $AB); echo "restarted $AB $PB2 inner $IB2" >> $O/ns.txt
   timeout 60 bash $B/box.sh am cmd dumpsys activity processes > $O/am-3.txt 2>&1
-  lines $A > $O/app-a.txt; lines $AB > $O/app-b.txt
+  # AHL draft 8.3 §6.2, §6.5 (F2.1): another app's process through a pidfd (a peer of a Unix socket: SO_PEERPIDFD), and a shared
+  # user id (isoshare, isoshare2: one uid, one sandbox, each its own data; with INTERNET as isoapp, in the host's network namespace)
+  for a in isoshare isoshare2; do sh package install -S $(stat -c %s $K/$a.apk) < $K/$a.apk >> $O/install.txt 2>&1; done
+  run $A --es step listen; wait_done $A listen
+  for p in $S1 $S2; do run $p --es step mark; wait_done $p mark; done
+  run $S1 --es step steal --es other $A; wait_done $S1 steal
+  run $S2 --es step share --es other $S1; wait_done $S2 share
+  run $S1 --es step share --es other $S2; wait_done $S1 share
+  run $A --es step share --es other $S1; wait_done $A share
+  read -r I1 P1 < <(forked $S1); read -r I2 P2 < <(forked $S2)
+  { row $S1 $P1; row $S2 $P2; } >> $O/ns.txt
+  lines $A > $O/app-a.txt; lines $AB > $O/app-b.txt; lines $S1 > $O/share-1.txt; lines $S2 > $O/share-2.txt
   : > $O/in-done; exit 0
 fi
 
@@ -118,6 +130,17 @@ if [ "$mode" = check ]; then
   chk "... its outer pid held by a process of no app (pid reuse): AMS has no process with that pid" "grep -q '^reuse held $PA ' $O/ns.txt && ! grep -qE 'ProcessRecord\\{[0-9a-f]+ $PA:' $O/am-2.txt"
   read -r PA2 IA2 < <(sed -n "s/^restarted $A \([0-9]*\) inner \([0-9]*\)/\1 \2/p" $O/ns.txt)
   chk "... the app started again: a new pid, the system has it (getMyMemoryState)" "[ -n '$PA2' ] && [ '$PA2' != '$PA' ] && [ \$(grep -c '^NSP system $A getMyMemoryState pid $PA2 ' $O/app-a.txt) = 1 ] && grep -qE 'ProcessRecord\\{[0-9a-f]+ $PA2:$A/' $O/am-3.txt"
+  # F2.1: no app process is dumpable (as on a device after the zygote's uid change); a pidfd of another app's process gives
+  # none of its descriptors (pidfd_getfd) and no signal (pidfd_send_signal: not in an ancestor pid namespace)
+  for L in $O/app-a.txt $O/app-b.txt $O/share-1.txt $O/share-2.txt; do
+    chk "${L##*/}: the app's process is not dumpable" "grep -q '^NSP me .* dumpable 0\$' $L && ! grep '^NSP me ' $L | grep -qv ' dumpable 0\$'"; done
+  L=$O/share-1.txt
+  chk "isoshare reaches isoapp's socket (both with INTERNET: the host's network namespace, AHL draft 8.3 §9) and gets its pidfd" "grep -q '^NSP t $A connect .* =OPEN' $L && grep -q '^NSP t $A peer-pidfd .* =OPEN' $L"
+  chk "... the pidfd gives none of isoapp's descriptors (pidfd_getfd: EPERM for each)" "grep -q '^NSP pidfd_getfd $A taken 0\$' $L && [ \$(grep -c '^NSP t $A pidfd_getfd ' $L) -ge 3 ] && ! grep '^NSP t $A pidfd_getfd ' $L | grep -qv '=e1\$'"
+  chk "... and no signal (pidfd_send_signal refused)" "grep -qE '^NSP t $A pidfd_send_signal 0 =e(1|3|22)\$' $L"
+  chk "isoshare and isoshare2 (one shared user id) share one sandbox (pid and mount namespace)" "[ -n '$(v $S1 pidns)' ] && [ '$(v $S1 pidns)' = '$(v $S2 pidns)' ] && [ '$(v $S1 mntns)' = '$(v $S2 mntns)' ] && [ '$(v $S1 pidns)' != '$(v $A pidns)' ]"
+  chk "... each reads and changes its own data and the other's (the uid's)" "grep -q '^NSP t own read .* =OPEN read=marker-$S1' $O/share-1.txt && grep -q '^NSP t own read .* =OPEN read=marker-$S2' $O/share-2.txt && grep -q '^NSP t shared read /data/user/0/$S1/.* =OPEN read=marker-$S1' $O/share-2.txt && grep -q '^NSP t shared read /data/user/0/$S2/.* =OPEN read=marker-$S2' $O/share-1.txt && grep -q '^NSP t shared append /data/user/0/$S1/.* =OPEN' $O/share-2.txt"
+  chk "... an app of another uid reaches neither (ENOENT)" "[ \$(grep -c '^NSP t shared ' $O/app-a.txt) -ge 10 ] && ! grep '^NSP t shared ' $O/app-a.txt | grep -qv '=e2\$'"
   chk "an app stopped (force-stop): its process ended" "grep -q '^stopped $AB $PB gone' $O/ns.txt"
   read -r PB2 IB2 < <(sed -n "s/^restarted $AB \([0-9]*\) inner \([0-9]*\)/\1 \2/p" $O/ns.txt)
   chk "... started again: a new pid, the system has it" "[ -n '$PB2' ] && [ '$PB2' != '$PB' ] && grep -q '^NSP system $AB getMyMemoryState pid $PB2 ' $O/app-b.txt && grep -qE 'ProcessRecord\\{[0-9a-f]+ $PB2:$AB/' $O/am-3.txt"
