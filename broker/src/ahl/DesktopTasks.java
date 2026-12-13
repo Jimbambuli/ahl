@@ -20,7 +20,7 @@ import java.nio.charset.StandardCharsets;
  * frameworks-native-0022) as an xdg_toplevel and tells this class what the desktop does with the window; this is the part
  * of WMShell's window decoration on a device with a caption: closing the window removes the task
  * (ActivityTaskManagerService.removeTask, as the caption's close button), activating it focuses the task (setFocusedTask),
- * resizing it resizes the task (resizeTask, as the caption's drag); and of WMShell's desktop mode: a new freeform task goes
+ * resizing it resizes the task (the bounds of a window container transaction, as the caption's drag); and of WMShell's desktop mode: a new freeform task goes
  * to a free place of the display (as large as the desktop's output, the bridge's display), because the bridge shows each
  * window's part of one composed display;
  * the desktop is right (§9): a task Android brought to the front whose activation the desktop refused gives the focus back
@@ -107,6 +107,7 @@ final class DesktopTasks {
         LocalServerSocket srv = new LocalServerSocket(l.getFileDescriptor());
         Broker.SERVICES.put(COMMANDS, new Commands());   // apps do not find it (Broker.Sm.canFind: "ahl.")
         WindowBar.start(ctx);
+        DesktopBack.start(ctx);
         atm.registerTaskStackListener(new android.app.TaskStackListener() {
             @Override public void onTaskCreated(int id, ComponentName c) {
                 final long at = android.os.SystemClock.uptimeMillis();
@@ -150,7 +151,7 @@ final class DesktopTasks {
                 D.log("desktop tasks: the Wayland bridge connected");
                 synchronized (DesktopTasks.class) { bridge = c.getOutputStream(); }
                 TASKS.execute(() -> send("system " + system(ctx)));   // the windows of the system's dialogs (no task)
-                TASKS.execute(() -> { bars.clear(); minSizes.clear(); logBack(); });   // every window's decoration and minimal size are told again (tell)
+                TASKS.execute(() -> { bars.clear(); minSizes.clear(); DesktopBack.settings(); });   // every window's decoration and minimal size are told again (tell)
                 TASKS.execute(() -> {   // every task there is, once: the bridge may have layers of tasks it waits for
                     for (ActivityManager.RunningTaskInfo i : atm.getTasks(Integer.MAX_VALUE)) {
                         untold.remove(i.taskId);
@@ -295,18 +296,11 @@ final class DesktopTasks {
         send("decoration " + id + " " + decoration);
     }
 
-    /** Back besides the bar's button, for all windows (the starter's settings: AppConfig backswipe, backkey): logged at the
-     *  bridge's connection and when changed; nothing acts on it yet (the bridge does not: Back goes through AOSP's input) */
-    private static void logBack() {
-        String key = AppConfig.get(AppConfig.STARTER, "backkey");
-        D.log("desktop tasks: back swipe " + (AppConfig.get(AppConfig.STARTER, "backswipe") != null ? "on" : "off") + ", key " + (key == null ? "none" : key));
-    }
-
     /** the starter changed the window bar of pkg (null: the default of all apps, or Back): the bridge hears it for the windows there are */
     static void settingsChanged(String pkg) {
         if (served == null) return;
         TASKS.execute(() -> {
-            if (pkg == null) logBack();
+            if (pkg == null) DesktopBack.settings();
             for (ActivityManager.RunningTaskInfo i : served.getTasks(Integer.MAX_VALUE)) {
                 ComponentName base = i.baseActivity != null ? i.baseActivity : i.topActivity;
                 if (base != null && told.getOrDefault(i.taskId, "").startsWith("app ") && (pkg == null || base.getPackageName().equals(pkg)))
@@ -481,7 +475,14 @@ final class DesktopTasks {
         to.offset(Math.min(0, max.right - to.right), Math.min(0, max.bottom - to.bottom));
         if (to.equals(b)) { send("kept " + id); return; }   // the window's answer to the desktop is its size as it is
         D.log("desktop tasks: task " + id + " " + b.toShortString() + " resized: " + to.toShortString());
-        atm.resizeTask(id, to, ActivityTaskManager.RESIZE_MODE_USER);
+        // the task's bounds as WMShell's drag of a caption's edge sets them (FluidResizeTaskPositioner: a transaction of
+        // setBounds applied without a transition); ActivityTaskManagerService.resizeTask makes a change transition of each
+        // size, whose screenshot of the task (Transition.ScreenshotFreezer) lies over the window for a frame: the window showed
+        // its content twice then, seen where the desktop draws it translucent while it is resized (pendency 3al)
+        android.window.WindowContainerTransaction wct = new android.window.WindowContainerTransaction();
+        wct.setBounds(me.token, to);
+        try { atm.getWindowOrganizerController().applyTransaction(wct); }
+        catch (android.os.RemoteException e) { throw e.rethrowAsRuntimeException(); }
     }
 
     /** the display's density from the desktop's scale (scale120: 1/120): 160 dpi per logical pixel, a dp is one of the desktop's */

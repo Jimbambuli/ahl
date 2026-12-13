@@ -266,6 +266,7 @@ struct WaylandFrameComposer::State {
         bool client = false;        // layers of it are in the client target (validateDisplay): its target surface shows its part of it
         bool dirty = true;          // its window has something to commit (commit)
         std::vector<int64_t> order;   // its planes as they are stacked, bottom to top
+        size_t subsurfaces = 0;       // of its planes, as last logged
         // the client target's part of the window: a subsurface over its planes (the toplevel's own surface is the window's
         // base: a transparent pixel, or the shadow and resize band of a window that decorates itself)
         wl_surface* target = nullptr;
@@ -1636,6 +1637,12 @@ void State::commit(Task* t) {
     std::vector<int64_t> ids;
     for (auto& [id, p] : order)
         if (p->surface != nullptr) ids.push_back(id);
+    if (ids.size() != t->subsurfaces) {   // a layer of the task came or went (all of them stacked, more than one: content twice)
+        std::string l;
+        for (int64_t id : ids) l += " " + std::to_string(id);
+        ALOGI("hwc3-wayland: task %d: %zu subsurfaces (layers%s)", t->id, ids.size(), l.c_str());
+        t->subsurfaces = ids.size();
+    }
     if (ids != t->order) {   // bottom to top over the base, each over the one before; the target surface over them all
         wl_surface* below = t->surface;
         for (auto& [id, p] : order) {

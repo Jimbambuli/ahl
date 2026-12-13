@@ -1,0 +1,11 @@
+# smoke part windowbackmutter: the part windowback (windowback.sh) in a test session of GNOME's compositor (libadwaita's look
+# from the Settings portal; no translucency effect there).
+# bau sources it in its group in the order of `order`; part() runs it under guard (limit: its bound in s, default 300)
+group=1
+order=272
+files="mutterseat.py portalfake.py windowback.sh windowshot.py"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-windowbackmutter
+  if ! command -v mutter > /dev/null; then echo "windowbackmutter FAILED (no mutter on this machine)"; failed windowbackmutter; return; fi
+  if guard $O env AHL_TEST_COMPOSITOR=mutter bash $TREE/broker/windowback.sh $TREE $O > $O.txt 2>&1; then echo "windowbackmutter ok $(( $(date +%s)-T0 )) s ($O)"; else echo "windowbackmutter FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed windowbackmutter; fi
+}
