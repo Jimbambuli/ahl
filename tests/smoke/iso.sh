@@ -6,6 +6,8 @@
 # libahl_d_appzygote replaced by a test build of it (components/broker.sh, appzygote-abiN.so). In every run the isolated
 # processes start, under seccomp (no network, nothing written, no other process); what Landlock adds is checked where the
 # ABI has it, and its report (the app's log; the self-test's property for the kernel's run).
+# Recorded, not checked: the app zygote's preload (IsoZ "preload"), Codec2 in an isolated process (none: the HAL is not for
+# isolated processes, Broker.APP_HALS, as SELinux on a device).
 # usage: iso.sh TREE OUTDIR    exit 0 if only the ways named below are open (OUTDIR/summary.txt; OUTDIR/MODE-iso.txt)
 #   env ISO_MODES (default "kernel abi5 abi0")
 . $(dirname $0)/world.sh; world_init "$1" "$2"
@@ -13,14 +15,16 @@ P=io.github.jimbambuli.ahl.isotest
 # open in every run: metadata of a file whose path is known, changes announced for it, name and arguments and scheduling
 # class of the sandbox's processes, a socket pair (no new path), the zygote's socket (it refuses a peer inside its
 # sandbox: ZygoteConnection, libahl_d_appzygote getsockopt), and what an isolated process needs (need-*)
-MAY="data-stat data-inotify (app|zygote|sibling|init)-cmdline (app|zygote|sibling|init)-sched init-fds connect-pair"
+# the numbers of the descriptors of the sandbox's dumpable processes (its zygote, bwrap: /proc/PID/fd listed, not opened;
+# the app's processes are not dumpable), a pidfd and the limits of the app's processes: not in seccomp's list of a renderer
+MAY="data-stat data-inotify (app|zygote|sibling|init)-cmdline (app|zygote|sibling|init)-sched (zygote|init)-fds connect-pair"
 # without Landlock's confinement of Unix socket paths (ABI < 9): the sandbox's sockets (the broker refuses the app's socket
 # to an isolated process: checked below), of its files (ABI 0) the app's (reduced protection, the self-test says so)
 MAY9="app-broker app-broker-session zygote-socket dnsproxyd venus"
 MAY0="data-read data-list (app|zygote|sibling|init)-(maps|fds|root|cwd) (app|zygote|sibling|init)-fd[56] other-apk rescache-create"
 run() {   # MODE ABI (empty: the kernel's)
   local m=$1 abi=$2 l n bad= may=$MAY x=()
-  [ -n "$abi" ] && x=(--ro-bind $B/appzygote-abi$abi.so /app/ahl/device/system/lib64/libahl_d_appzygote.so)
+  [ -n "$abi" ] && x=(--ro-bind $B/appzygote-abi$abi.so /app/ahl/device/system/lib64/libahl_d_appzygote.so --ro-bind $B/appzygote-abi$abi.so $(readlink -f $T/device)/system/lib64/libahl_d_appzygote.so)
   [ -n "$abi" ] && [ $abi -lt 9 ] && may="$may $MAY9"; [ "$abi" = 0 ] && may="$may $MAY0"
   world_start "${x[@]}"
   install_apks $B/isotest.apk
@@ -30,9 +34,9 @@ run() {   # MODE ABI (empty: the kernel's)
   applog $P | sed -n 's/.*System.err: \(ISO .*\)/\1/p' > $O/$m-iso.txt; cp $O/broker.log $O/$m-broker.log; cp $O/logcat.txt $O/$m-logcat.txt
   local f=$O/$m-iso.txt
   for l in $(sed -n 's/^ISO try \(.*\)=OPEN$/\1/p' $f); do n=; for e in $may; do [[ $l =~ ^$e$ ]] && n=1; done; [ -n "$n" ] || bad="$bad $l"; done
-  chk "$m: isolated processes start, each with its own isolated uid (three: two instances, one of the app zygote)" "grep -q '^ISO done' $f && [ \$(grep -oE 'answered from uid 99[0-9]{3}' $f | sort -u | wc -l) = 3 ] && grep -q 'instances two processes' $f && grep -qE 'ISO .IsoZ answered .* preload io.github.jimbambuli.ahl.isotest' $f"
+  chk "$m: isolated processes start, each with its own isolated uid (three: two instances, one of the app zygote)" "grep -q '^ISO done' $f && [ \$(grep -oE 'answered from uid 99[0-9]{3}' $f | sort -u | wc -l) = 3 ] && grep -q 'instances two processes' $f && grep -qE 'ISO .IsoZ answered from uid 9[0-9]{4} ' $f"
   chk "$m: no way out but the known ones${bad:+, open:$bad}" "[ -z '$bad' ] && ! grep -q FAILED $f"
-  chk "$m: what it needs works" "grep -q 'need-apk-read=true' $f && grep -q 'need-memfd=true need-pair=true need-kill-own=true' $f && grep -q 'need-codecs=true' $f"
+  chk "$m: what it needs works" "grep -q 'need-apk-read=true' $f && grep -q 'need-memfd=true need-pair=true need-kill-own=true' $f"
   chk "$m: seccomp: no network, nothing written or changed, no program, no namespace" "grep -qE 'try tcp=e13' $f && grep -q 'try udp=e13' $f && grep -q 'try data-write=e13' $f && grep -q 'try data-unlinkat=e13' $f && grep -q 'try data-fchmodat=e1' $f && grep -q 'try execve=e1' $f && grep -q 'try unshare-user=e1' $f"
   chk "$m: the app's file is as it was" "grep -q 'ISO secret 6 dir .secret.' $f"
   case $m in

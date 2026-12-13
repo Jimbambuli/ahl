@@ -27,10 +27,10 @@ if [ "$mode" = in ]; then
   lines() { cat $AHL_LOG/$1.log.1 $AHL_LOG/$1.log 2>/dev/null | grep -a 'NSP ' | sed 's/.*NSP /NSP /'; }   # an app's lines (its log)
   wait_done() { for i in $(seq 600); do [ $(lines $1 | grep -c "^NSP done $2 $1\$") -ge ${3:-1} ] && return 0; sleep 0.1; done; echo "no 'done $2' of $1"; return 1; }
   run() { local p=$1; shift; sh activity start-activity -W --activity-single-top -n $p/$N "$@" >> $O/start.txt 2>&1; }   # a running one: onNewIntent
-  # INNER OUTER of the app's process: the one ActivityManagerService has now (getMyMemoryState of its last step), as the
-  # system zygote forked it (the broker's log)
+  # INNER OUTER of the app's process: its own pid of its last step (getMyMemoryState gives it, frameworks-base-0020), as the
+  # system zygote forked it (the broker's log: the last fork with that number there)
   forked() { local p=$(lines $1 | sed -n "s/^NSP system $1 getMyMemoryState pid \([0-9]*\) .*/\1/p" | tail -1)
-    sed -n "s/.*system zygote: $1 uid [0-9]* seq [0-9]* forked by AOSP.s zygote as pid \([0-9]*\), here \($p\)\$/\1 \2/p" $O/broker.log | tail -1; }
+    sed -n "s/.*system zygote: $1 uid [0-9]* seq [0-9]* forked by AOSP.s zygote as pid \($p\), here \([0-9]*\)\$/\1 \2/p" $O/broker.log | tail -1; }
   st() { sed -n "s/^$2:\s*//p" /proc/$1/status 2>/dev/null | tr -s ' \t' '/'; }
   nsinit() { local p=$1 n k; for k in 1 2 3 4 5 6 7 8; do n=$(st $p NSpid); case $n in */*) ;; *) return;; esac; [ "${n##*/}" = 1 ] && { echo $p; return; }; p=$(st $p PPid); done; }
   row() { echo "ns $1 $2 pidns $(readlink /proc/$2/ns/pid) mntns $(readlink /proc/$2/ns/mnt) userns $(readlink /proc/$2/ns/user) netns $(readlink /proc/$2/ns/net) nspid $(st $2 NSpid) ppid $(st $2 PPid) cmd $(tr '\0' ' ' < /proc/$2/cmdline | cut -c1-60 | tr ' ' _)"; }
@@ -115,7 +115,7 @@ if [ "$mode" = check ]; then
     chk "$n: a mount namespace of its own" "[ -n '$(v $me mntns)' ] && [ '$(v $me mntns)' != '$(v broker mntns)' ] && [ '$(v $me mntns)' != '$(v $other mntns)' ]"
     chk "$n: its procfs mounts all show its own pid namespace (one NSpid level, its pidns)" "grep -q '^NSP procmount $me /proc nspid [0-9]* ' $L && [ \$(grep -c '^NSP procmount $me ' $L) = \$(grep '^NSP procmount $me ' $L | grep -E ' nspid [0-9]+ ' | grep -cF ' pidns $(v $me pidns)') ]"
     chk "$n: it sees the processes of its sandbox only (as many as the broker counts in its pid namespace)" "[ \$(grep -m1 '^NSP procs $me ' $L | tr ';' '\n' | grep -c ':') = \$(grep '^members $me ' $O/ns.txt | wc -w | awk '{print \$1 - 2}') ]"
-    chk "$n: the system has it under its outer pid, it itself under its own (RPC identity: getMyMemoryState)" "grep -q '^NSP system $me getMyMemoryState pid $(g $me 1) ' $L && grep -q '^NSP me $me uid [0-9]* pid $(g $me 2) ' $L"
+    chk "$n: the system has it under its outer pid, it itself and getMyMemoryState under its own (frameworks-base-0020)" "grep -qE 'ProcessRecord\\{[0-9a-f]+ $(g $me 1):$me/' $O/am-1.txt && grep -q '^NSP system $me getMyMemoryState pid $(g $me 2) ' $L && grep -q '^NSP me $me uid [0-9]* pid $(g $me 2) ' $L"
     chk "$n: its own marker readable and changeable (read, append, chmod, setxattr)" "grep -q '^NSP t own read .* =OPEN read=marker-$me' $L && grep -q '^NSP t own append .* =OPEN' $L && grep -q '^NSP t own chmod .* =OPEN' $L && grep -q '^NSP t own setxattr .* =OPEN' $L"
     chk "$n: the other's marker and data by their paths: ENOENT for every operation" "[ \$(grep -c '^NSP t $other [a-z]* ' $L) -ge 18 ] && ! grep '^NSP t $other [a-z]* ' $L | grep -qv '=e2\$'"
     # a pid the app sees is one of its own sandbox (its procfs is its own, above): the other's number names that one then
@@ -136,7 +136,7 @@ if [ "$mode" = check ]; then
   chk "a killed app process: AMS sees its death" "grep -aqE 'Process $A \\(pid $PA\\) has died' $O/logcat.txt"
   chk "... its outer pid held by a process of no app (pid reuse): AMS has no process with that pid" "grep -q '^reuse held $PA ' $O/ns.txt && ! grep -qE 'ProcessRecord\\{[0-9a-f]+ $PA:' $O/am-2.txt"
   read -r PA2 IA2 < <(sed -n "s/^restarted $A \([0-9]*\) inner \([0-9]*\)/\1 \2/p" $O/ns.txt)
-  chk "... the app started again: a new pid, the system has it (getMyMemoryState)" "[ -n '$PA2' ] && [ '$PA2' != '$PA' ] && [ \$(grep -c '^NSP system $A getMyMemoryState pid $PA2 ' $O/app-a.txt) = 1 ] && grep -qE 'ProcessRecord\\{[0-9a-f]+ $PA2:$A/' $O/am-3.txt"
+  chk "... the app started again: a new pid, the system has it" "[ -n '$PA2' ] && [ '$PA2' != '$PA' ] && grep -qE 'ProcessRecord\\{[0-9a-f]+ $PA2:$A/' $O/am-3.txt"
   # F2.1: no app process is dumpable (as on a device after the zygote's uid change); a pidfd of another app's process gives
   # none of its descriptors (pidfd_getfd) and no signal (pidfd_send_signal: not in an ancestor pid namespace)
   for L in $O/app-a.txt $O/app-b.txt $O/share-1.txt $O/share-2.txt; do
@@ -150,7 +150,7 @@ if [ "$mode" = check ]; then
   chk "... an app of another uid reaches neither (ENOENT)" "[ \$(grep -c '^NSP t shared ' $O/app-a.txt) -ge 10 ] && ! grep '^NSP t shared ' $O/app-a.txt | grep -qv '=e2\$'"
   chk "an app stopped (force-stop): its process ended" "grep -q '^stopped $AB $PB gone' $O/ns.txt"
   read -r PB2 IB2 < <(sed -n "s/^restarted $AB \([0-9]*\) inner \([0-9]*\)/\1 \2/p" $O/ns.txt)
-  chk "... started again: a new pid, the system has it" "[ -n '$PB2' ] && [ '$PB2' != '$PB' ] && grep -q '^NSP system $AB getMyMemoryState pid $PB2 ' $O/app-b.txt && grep -qE 'ProcessRecord\\{[0-9a-f]+ $PB2:$AB/' $O/am-3.txt"
+  chk "... started again: a new pid, the system has it" "[ -n '$PB2' ] && [ '$PB2' != '$PB' ] && grep -qE 'ProcessRecord\\{[0-9a-f]+ $PB2:$AB/' $O/am-3.txt"
   exit $ok
 fi
 

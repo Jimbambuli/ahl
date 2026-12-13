@@ -14,7 +14,7 @@ install_apks $B/idtest.apk; U=$(uidof $P)
 start id $P/.Main
 waitfor 'System.err: ID inherit main afterwards' 150 || echo "no end in 150 s" >> $O/drive.txt
 world_stop
-applog $P | sed -n 's/.*System.err: \(ID .*\)/\1/p' > $O/id.txt
+sed -n 's/.*System.err: \(ID .*\)/\1/p' $O/logcat.txt > $O/id.txt   # the world's logcat: also what a forked child of the app wrote
 v() { sed -n "$1" $O/id.txt | head -1; }
 here() { sed -n "s/.*system zygote: $P$1 uid [0-9]* seq [0-9]* forked by AOSP.s zygote as pid $2, here \([0-9]*\)\$/\1/p" $O/broker.log | tail -1; }   # PROCESS-SUFFIX INNER -> the pid here
 MAIN=$(v 's/^ID uid app pid \([0-9]*\) .*/\1/p'); TWO=$(v 's/^ID b2 main pid .*, two: caller .*, own pid \([0-9]*\) .*/\1/p')
