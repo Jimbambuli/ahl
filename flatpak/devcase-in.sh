@@ -4,7 +4,7 @@ O=$1; export AHL_TREE=/app/ahl AHL_HOME=$2; C=$3; B=/app/ahl/broker; A=$O/apk   
 [ "$C" = starter ] || export AHL_STARTER_APK=$A/ststarter.apk   # the starter app: its stand-in, as the smoke parts (case starter: the real one)
 [ "$C" = starter ] && [ -f $A/starter.apk ] && export AHL_STARTER_APK=$A/starter.apk   # another real one (FP_STARTER_APK)
 # olddata, devall: the world as the user starts it, apk-starter in the Flatpak with its own data directory (~/.var/app/ID/data/ahl)
-if [ "$C" = olddata ] || [ "$C" = devall ]; then D=$XDG_DATA_HOME/ahl
+if [ "$C" = olddata ] || [ "$C" = devall ]; then D=$XDG_DATA_HOME/ahl; unset AHL_HOME   # apk-starter's default
   if [ $C = olddata ]; then   # the data of a version before 0.9.9: its registry, links into its run directory, an app's file
     mkdir -p $D/reg $D/broker $D/apps/old.app/ce; : > $D/reg/packages.conf; ln -s /run/ahl/boot $D/broker/dalvik-cache
     ln -s /run/ahl/resource-cache $D/broker/resource-cache; echo kept > $D/apps/old.app/ce/file; fi

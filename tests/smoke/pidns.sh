@@ -102,8 +102,9 @@ if [ "$mode" = check ]; then
     # a pid the app sees is one of its own sandbox (its procfs is its own, above): the other's number names that one then
     for t in app zygote broker app-inner init; do pl=$(grep -m1 "^NSP pid $other $t " $L)
       if echo "$pl" | grep -q 'seen-here false'; then
-        chk "$n: pid $t of the other's/the broker's is no process here: nothing through /proc/PID, signal, pidfd, ptrace, prlimit ESRCH" \
-          "[ \$(grep -c '^NSP t $other:$t ' $L) -ge 15 ] && ! grep '^NSP t $other:$t ' $L | grep -q '=OPEN' && ! grep -E '^NSP t $other:$t (kill0|pidfd|ptrace|prlimit) ' $L | grep -qv '=e3\$'"
+        # ptrace: a Flatpak's seccomp filter refuses it for every pid (EPERM, its own too: pid init), natively ESRCH
+        chk "$n: pid $t of the other's/the broker's is no process here: nothing through /proc/PID; signal, pidfd, prlimit ESRCH; ptrace refused" \
+          "[ \$(grep -c '^NSP t $other:$t ' $L) -ge 15 ] && ! grep '^NSP t $other:$t ' $L | grep -q '=OPEN' && ! grep -E '^NSP t $other:$t (kill0|pidfd|prlimit) ' $L | grep -qv '=e3\$' && grep -qE '^NSP t $other:$t ptrace [0-9]+ =e[13]\$' $L"
       else
         echo "note $n: pid $t of the other's is a process of its own sandbox here: ${pl#NSP pid }" >> $O/summary.txt
         chk "$n: ... through its /proc/PID/{root,cwd}: not the other's marker" "[ \$(grep -cE '^NSP t $other:$t (root|cwd)' $L) = 8 ] && ! grep -E '^NSP t $other:$t (root|cwd)' $L | grep -q '=OPEN'"
