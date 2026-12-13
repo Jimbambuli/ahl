@@ -175,7 +175,7 @@ if [ "$mode" = check ]; then
     chk "... keystore2's listEntries of the app's namespace: its own keys only" "grep -q '^NSP keys $P list app ok [1-9]: .*ns-key-$P' $L && ! grep -qE '^NSP keys $P list app .*ns-key-$O2( |\$)' $L"
     # keystore2 decides with AOSP's policy in its domain (keystore): an app's (untrusted_app) listEntries of the namespaces of
     # the system's domains (keystore2_key_contexts: vold, wifi, locksettings) is PERMISSION_DENIED (6), as on a device
-    chk "... it finds no key of a system namespace (keystore2's listEntries of vold's, wifi's and locksettings' namespaces: PERMISSION_DENIED)" "[ \$(grep -cE '^NSP keys $P list selinux (100|102|103) error 6\$' $L) = 3 ]"
+    chk "... it finds no key of a system namespace (keystore2's listEntries of vold's, wifi's and locksettings' namespaces: PERMISSION_DENIED)" "[ \$(grep -E '^NSP keys $P list selinux (100|102|103) error 6\$' $L | sort -u | wc -l) = 3 ]"
     # the system's properties (property_contexts, AOSP's policy for untrusted_app): the areas it reads, a property of another
     # context is "" for it (bionic), it sets none
     chk "$P reads the properties an app reads on a device: build_prop's area and its values (ro.build.version.sdk, ro.product.model)" "grep -q '^NSP props $P area [0-9]* files, build_prop true, userdebug_or_eng_prop false\$' $L && grep -qE '^NSP props $P get ro.build.version.sdk =[0-9]+\$' $L && grep -qE '^NSP props $P get ro.product.model =.+' $L"
