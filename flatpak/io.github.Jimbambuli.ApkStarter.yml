@@ -20,6 +20,9 @@ finish-args:
   - --filesystem=xdg-run/pipewire-0
   # the desktop's networks (ahl.HostNetwork)
   - --system-talk-name=org.freedesktop.NetworkManager
+  # the battery and the charger (ahl.HealthHal: BatteryService, JobScheduler's constraints), the time zone (ahl.DesktopState)
+  - --system-talk-name=org.freedesktop.UPower
+  - --system-talk-name=org.freedesktop.timedate1
   # the desktop session's idle and lock state, which Android's display follows (ahl.DesktopIdle)
   - --system-talk-name=org.freedesktop.login1
   - --talk-name=org.freedesktop.ScreenSaver
