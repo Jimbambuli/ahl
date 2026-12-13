@@ -60,7 +60,6 @@ if [ "$mode" = in ]; then
   wait_done $AB probe
   # the broker's side: the pids ActivityManagerService has
   timeout 60 bash $B/box.sh am cmd dumpsys activity processes > $O/am-1.txt 2>&1
-  timeout 60 bash $B/box.sh am cmd cmd -l > $O/services.txt 2>&1   # the services of the world (recorded: AHL draft 8.3 §6.2)
   # an app process dies (killed, as by the kernel's OOM killer): AMS sees it; its outer pid is held then by a process of no app
   kill -KILL $PA; echo "killed $A $PA" >> $O/ns.txt
   for i in $(seq 100); do grep -aqE "Process $A \\(pid $PA\\) has died" $O/logcat.txt && break; sleep 0.1; done
@@ -148,6 +147,7 @@ if [ "$mode" = check ]; then
   chk "isoshare reaches isoapp's socket (both with INTERNET: the host's network namespace, AHL draft 8.3 §9) and gets its pidfd" "grep -q '^NSP t $A connect .* =OPEN' $L && grep -q '^NSP t $A peer-pidfd .* =OPEN' $L"
   chk "... the pidfd gives none of isoapp's descriptors (pidfd_getfd: EPERM for each)" "grep -q '^NSP pidfd_getfd $A taken 0\$' $L && [ \$(grep -c '^NSP t $A pidfd_getfd ' $L) -ge 3 ] && ! grep '^NSP t $A pidfd_getfd ' $L | grep -qv '=e1\$'"
   chk "... and no signal (pidfd_send_signal refused)" "grep -qE '^NSP t $A pidfd_send_signal 0 =e(1|3|22)\$' $L"
+  chk "an app finds no service only the system finds (artd: init's lazy native service)" "grep -q '^NSP service $A artd none\$' $O/app-a.txt && ! grep -q '^NSP service .* found' $O/app-a.txt $O/app-b.txt"
   chk "isoshare and isoshare2 (one shared user id) share one sandbox (pid and mount namespace)" "[ -n '$(v $S1 pidns)' ] && [ '$(v $S1 pidns)' = '$(v $S2 pidns)' ] && [ '$(v $S1 mntns)' = '$(v $S2 mntns)' ] && [ '$(v $S1 pidns)' != '$(v $A pidns)' ]"
   chk "... each reads and changes its own data and the other's (the uid's)" "grep -q '^NSP t own read .* =OPEN read=marker-$S1' $O/share-1.txt && grep -q '^NSP t own read .* =OPEN read=marker-$S2' $O/share-2.txt && grep -q '^NSP t shared read /data/user/0/$S1/.* =OPEN read=marker-$S1' $O/share-2.txt && grep -q '^NSP t shared read /data/user/0/$S2/.* =OPEN read=marker-$S2' $O/share-1.txt && grep -q '^NSP t shared append /data/user/0/$S1/.* =OPEN' $O/share-2.txt"
   chk "... an app of another uid reaches neither (ENOENT)" "[ \$(grep -c '^NSP t shared ' $O/app-a.txt) -ge 10 ] && ! grep '^NSP t shared ' $O/app-a.txt | grep -qv '=e2\$'"

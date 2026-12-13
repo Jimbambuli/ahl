@@ -73,8 +73,9 @@ final class Broker {
             // hal_graphics_allocator.te lets the allocator's clients find the mapper; an app's MediaCodec runs CCodec in its own
             // process, which allocates and maps its buffers)
             for (String h : APP_HALS) if (n.startsWith(h)) return !Process.isIsolated(uid);
-            // HAL instances: for the system, not for apps (on a device the SELinux check of servicemanager)
-            if (Hals.declared(n)) return UserHandle.getAppId(uid) < Process.FIRST_APPLICATION_UID;
+            // HAL instances and init's lazy native services (artd): for the system, not for apps (on a device the SELinux
+            // check of servicemanager)
+            if (Hals.declared(n) || Hals.lazyDeclared(n)) return UserHandle.getAppId(uid) < Process.FIRST_APPLICATION_UID;
             if (!SYSTEM_API.contains(n)) return true;
             if (UserHandle.getAppId(uid) < Process.FIRST_APPLICATION_UID) return true;
             return privileged(uid);

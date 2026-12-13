@@ -121,6 +121,11 @@ public class NsProbe extends Activity {
             if (d < 0 || !"proc".equals(w[d + 1])) continue;
             log("procmount " + pkg + " " + w[4] + " nspid " + field(w[4] + "/self/status", "NSpid") + " pidns " + link(w[4] + "/self/ns/pid"));
         }
+        // a service only the system finds (init's lazy artd, artd_service on a device): null for an app
+        Object artd;
+        try { artd = Class.forName("android.os.ServiceManager").getMethod("checkService", String.class).invoke(null, "artd"); }
+        catch (ReflectiveOperationException e) { artd = e; }
+        log("service " + pkg + " artd " + (artd == null ? "none" : "found"));
         log("marker " + pkg + " " + m.getPath() + " " + m.getCanonicalPath());
         change("own", m.getPath());
         log("cwd " + pkg + " " + link("/proc/self/cwd") + " root " + link("/proc/self/root"));
