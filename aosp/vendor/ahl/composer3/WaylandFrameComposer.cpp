@@ -145,6 +145,19 @@ uint32_t opaqueFormat(uint32_t format) {
     }
 }
 
+// a format of luma and chroma (YCbCr): its colours depend on the matrix and range of the layer's dataspace (BT.601 for a
+// video of standard definition), which core Wayland and linux-dmabuf do not tell the desktop: a compositor converts with
+// one of its own (KWin: BT.709, the media part's quadrants)
+bool isYcbcr(uint32_t format) {
+    switch (format) {
+        case DRM_FORMAT_NV12: case DRM_FORMAT_NV21: case DRM_FORMAT_NV16: case DRM_FORMAT_NV61: case DRM_FORMAT_P010:
+        case DRM_FORMAT_YUV420: case DRM_FORMAT_YVU420: case DRM_FORMAT_YUYV: case DRM_FORMAT_UYVY:
+            return true;
+        default:
+            return false;
+    }
+}
+
 // the signed distance of (x, y) to a rectangle with round corners (half sizes hw, hh, radius r) around (0, 0): < 0 inside
 double roundedDistance(double x, double y, double hw, double hh, double r) {
     const double qx = std::fabs(x) - hw + r, qy = std::fabs(y) - hh + r;
@@ -1438,7 +1451,8 @@ void State::layout(Display* display, int64_t now) {
 // window, so a window shows the layers of its task and nothing else, wherever the tasks lie on the display. A layer stays
 // in SurfaceFlinger's client target (the reason, else nullptr) when SurfaceFlinger composes it itself (shadows, blur and
 // the like), when a subsurface cannot show it the same on every desktop (core Wayland, wp_viewporter and linux-dmabuf only:
-// no plane alpha, no coverage blending, no buffer transform, no colour transform, a place off the desktop's logical
+// no plane alpha, no coverage blending, no buffer transform, no colour transform, no YCbCr buffer (its matrix and range,
+// AOSP's dataspace, are not told), a place off the desktop's logical
 // pixels at a fractional scale, a format the compositor does not take), or when it lies over such a layer of its task
 // (the client target is the window's top surface).
 const char* State::clientReason(Layer* layer, const std::array<int32_t, 5>& task, const std::vector<common::Rect>& below) const {
@@ -1465,6 +1479,7 @@ const char* State::clientReason(Layer* layer, const std::array<int32_t, 5>& task
     if (handle == nullptr) return "no buffer";
     const auto* ch = reinterpret_cast<const cros_gralloc_handle*>(handle);
     const uint32_t format = layer->getBlendMode() == common::BlendMode::NONE ? opaqueFormat(ch->format) : ch->format;
+    if (isYcbcr(ch->format)) return "a YCbCr buffer";
     if (formats.count({format, ch->format_modifier}) == 0) return "a format the compositor does not take";
     const common::FRect c = layer->getSourceCrop();
     if (c.left < 0 || c.top < 0 || c.right > ch->width || c.bottom > ch->height || c.right - c.left < 1 || c.bottom - c.top < 1)
