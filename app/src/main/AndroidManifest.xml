@@ -27,9 +27,7 @@
     <!-- an app's page of PermissionController in the starter's task (Settings.ACTION_APP_PERMISSIONS_SETTINGS) -->
     <uses-permission android:name="android.permission.LAUNCH_PERMISSION_SETTINGS"
         tools:ignore="ProtectedPermissions" />
-    <!-- an app's cache cleared, and the debug app (the developer options' «Select debug app»): as the system's settings -->
-    <uses-permission android:name="android.permission.DELETE_CACHE_FILES"
-        tools:ignore="ProtectedPermissions" />
+    <!-- the debug app (the developer options' «Select debug app»): as the system's settings -->
     <uses-permission android:name="android.permission.SET_DEBUG_APP"
         tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.INTERNET" />

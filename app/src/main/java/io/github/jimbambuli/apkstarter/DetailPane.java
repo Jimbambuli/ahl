@@ -223,14 +223,13 @@ final class DetailPane {
         if (usage) read.run();
         clear.setOnClickListener(v -> {
             clear.setEnabled(false);
-            boolean asked = Apps.clearCache(a, app.pkg(), done -> a.ui.post(() -> {
-                if (!done) a.message(a.getString(R.string.clear_cache_failed, app.label()));
-                if (usage) read.run(); else clear.setEnabled(true);
-            }));
-            if (!asked) {
-                a.message(a.getString(R.string.clear_cache_failed, app.label()));
-                clear.setEnabled(true);
-            }
+            a.config.execute(() -> {
+                Boolean done = a.settings.clearCache(app.pkg());
+                a.ui.post(() -> {
+                    if (!Boolean.TRUE.equals(done)) a.message(a.getString(R.string.clear_cache_failed, app.label()));
+                    if (usage) read.run(); else clear.setEnabled(true);
+                });
+            });
         });
     }
 

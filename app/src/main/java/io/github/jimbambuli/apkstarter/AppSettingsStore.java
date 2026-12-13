@@ -49,6 +49,13 @@ final class AppSettingsStore {
         return r == null ? null : (Boolean) r.get("menu_entry");
     }
 
+    /** Clears the app's cache as the system's settings do (PackageManager.deleteApplicationCacheFiles serves only the
+     *  platform's own apps: the system's provider does it for the starter); null: not here. */
+    Boolean clearCache(String pkg) {
+        Bundle r = call("clearcache", pkg, null);
+        return r == null ? null : r.getBoolean("cleared");
+    }
+
     /** What an app that may not install by itself wants to install: package, label, version, installer; null: nothing. */
     Bundle session(int id) {
         Bundle b = new Bundle();

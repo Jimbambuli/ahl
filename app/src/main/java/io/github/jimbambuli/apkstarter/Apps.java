@@ -84,44 +84,6 @@ final class Apps {
         return s == null ? -1 : s.getAppBytes() + s.getDataBytes();
     }
 
-    /** Clears the app's cache as the system's settings do (PackageManager.deleteApplicationCacheFiles, hidden;
-     *  DELETE_CACHE_FILES); done runs with the result on the system's call back (not the UI thread). Returns false if
-     *  the call is not there. */
-    static boolean clearCache(Context c, String pkg, java.util.function.Consumer<Boolean> done) {
-        try {
-            Class<?> observer = Class.forName("android.content.pm.IPackageDataObserver");
-            PackageManager.class.getMethod("deleteApplicationCacheFiles", String.class, observer)
-                    .invoke(c.getPackageManager(), pkg, dataObserver(observer, done));
-            return true;
-        } catch (ReflectiveOperationException e) {
-            android.util.Log.e("Apps", "deleteApplicationCacheFiles " + pkg, e);
-            return false;
-        }
-    }
-
-    /** An IPackageDataObserver (oneway onRemoveCompleted(String packageName, boolean succeeded)) for done. */
-    private static Object dataObserver(Class<?> observer, java.util.function.Consumer<Boolean> done) {
-        android.os.Binder binder = new android.os.Binder() {
-            @Override
-            protected boolean onTransact(int code, android.os.Parcel data, android.os.Parcel reply, int flags)
-                    throws android.os.RemoteException {
-                if (code != FIRST_CALL_TRANSACTION) return super.onTransact(code, data, reply, flags);
-                data.enforceInterface(observer.getName());
-                data.readString();
-                done.accept(data.readInt() != 0);
-                return true;
-            }
-        };
-        return java.lang.reflect.Proxy.newProxyInstance(observer.getClassLoader(), new Class<?>[]{observer},
-                (proxy, method, args) -> switch (method.getName()) {
-                    case "asBinder" -> binder;
-                    case "hashCode" -> System.identityHashCode(proxy);
-                    case "equals" -> proxy == args[0];
-                    case "toString" -> "IPackageDataObserver for the starter";
-                    default -> null;
-                });
-    }
-
     /** The debug app of ActivityManager (the developer options' «Select debug app»), kept in Settings.Global; null: none. */
     static String debugApp(Context c) {
         return android.provider.Settings.Global.getString(c.getContentResolver(), android.provider.Settings.Global.DEBUG_APP);
