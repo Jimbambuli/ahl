@@ -25,7 +25,7 @@ if [ "$mode" = in ]; then
   sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }
   lines() { cat $AHL_LOG/$1.log.1 $AHL_LOG/$1.log 2>/dev/null | grep -a 'NSP ' | sed 's/.*NSP /NSP /'; }   # an app's lines (its log)
   wait_done() { for i in $(seq 600); do [ $(lines $1 | grep -c "^NSP done $2 $1\$") -ge ${3:-1} ] && return 0; sleep 0.1; done; echo "no 'done $2' of $1"; return 1; }
-  run() { local p=$1; shift; sh activity start-activity -W -n $p/$N "$@" >> $O/start.txt 2>&1; }
+  run() { local p=$1; shift; sh activity start-activity -W --activity-single-top -n $p/$N "$@" >> $O/start.txt 2>&1; }   # a running one: onNewIntent
   # INNER OUTER of the app's process: the one ActivityManagerService has now (getMyMemoryState of its last step), as the
   # system zygote forked it (the broker's log)
   forked() { local p=$(lines $1 | sed -n "s/^NSP system $1 getMyMemoryState pid \([0-9]*\) .*/\1/p" | tail -1)
