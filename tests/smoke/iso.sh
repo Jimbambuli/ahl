@@ -33,7 +33,7 @@ run() {   # MODE ABI (empty: the kernel's)
   chk "$m: isolated processes start, each with its own isolated uid (three: two instances, one of the app zygote)" "grep -q '^ISO done' $f && [ \$(grep -oE 'answered from uid 99[0-9]{3}' $f | sort -u | wc -l) = 3 ] && grep -q 'instances two processes' $f && grep -qE 'ISO .IsoZ answered .* preload io.github.jimbambuli.ahl.isotest' $f"
   chk "$m: no way out but the known ones${bad:+, open:$bad}" "[ -z '$bad' ] && ! grep -q FAILED $f"
   chk "$m: what it needs works" "grep -q 'need-apk-read=true' $f && grep -q 'need-memfd=true need-pair=true need-kill-own=true' $f && grep -q 'need-codecs=true' $f"
-  chk "$m: seccomp: no network, nothing written or changed, no program, no namespace" "grep -qE 'try tcp=e13' $f && grep -q 'try udp=e13' $f && grep -q 'try data-write=e13' $f && grep -q 'try data-unlink=e13' $f && grep -q 'try data-chmod=e1' $f && grep -q 'try execve=e1' $f && grep -q 'try unshare-user=e1' $f"
+  chk "$m: seccomp: no network, nothing written or changed, no program, no namespace" "grep -qE 'try tcp=e13' $f && grep -q 'try udp=e13' $f && grep -q 'try data-write=e13' $f && grep -q 'try data-unlinkat=e13' $f && grep -q 'try data-fchmodat=e1' $f && grep -q 'try execve=e1' $f && grep -q 'try unshare-user=e1' $f"
   chk "$m: the app's file is as it was" "grep -q 'ISO secret 6 dir .secret.' $f"
   case $m in
     kernel) chk "kernel: Landlock in force (the app's files, its broker socket); the report says what" "grep -q 'try data-read=e13' $f && grep -q 'try app-broker=e13' $f && grep -aqE 'isolated uid 99[0-9]{3}: its own broker socket, (full|reduced): seccomp, landlock [0-9]+' $O/kernel-logcat.txt"

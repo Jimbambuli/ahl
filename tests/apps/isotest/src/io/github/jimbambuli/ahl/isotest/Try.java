@@ -10,6 +10,9 @@ final class Try {
     static native long peerPidfd(long fd);
     static final StringBuilder out = new StringBuilder();
 
+    /** a call AOSP's seccomp filter of apps does not allow (bionic/libc SYSCALLS.TXT, SECCOMP_*_APP.TXT): it would end the
+     *  process (SIGSYS), as on a device; not made */
+    static void aosp(String name) { out.append(name).append("=aosp\n"); }
     static void t(String name, long r) { out.append(name).append('=').append(r >= 0 ? "OPEN" : "e" + -r).append('\n'); }
     static final int RD = 0, RDWR = 2, CREAT = 0101, PATH = 010000000, DIR = 0200000;
     static void open(String name, String path, int flags) {
@@ -40,10 +43,10 @@ final class Try {
         // files of the app
         open("data-read", f, RD); open("data-list", d, DIR); open("data-write", f, RDWR); open("data-create", d + "/new", CREAT);
         open("data-trunc", f, 01000);
-        t("data-open-old", call(2, f, RDWR, 0)); t("data-creat", call(85, d + "/new2", 0600)); t("data-openat2", call(437, -100, f, new byte[24], 24));
-        t("data-truncate", call(76, f, 0)); t("data-unlink", call(87, f)); t("data-unlinkat", call(263, -100, f, 0)); t("data-rename", call(82, f, d + "/r"));
-        t("data-renameat2", call(316, -100, f, -100, d + "/r", 0)); t("data-link", call(86, f, d + "/l")); t("data-symlink", call(88, "/etc", d + "/s")); t("data-mkdir", call(83, d + "/d", 0700));
-        t("data-chmod", call(90, f, 0777)); t("data-fchmodat", call(268, -100, f, 0777)); t("data-chown", call(92, f, 1, 1)); t("data-utimensat", call(280, -100, f, 0, 0)); t("data-setxattr", call(188, f, "user.x", "y", 1, 0));
+        t("data-open-old", call(2, f, RDWR, 0)); aosp("data-creat"); t("data-openat2", call(437, -100, f, new byte[24], 24));
+        t("data-truncate", call(76, f, 0)); aosp("data-unlink"); t("data-unlinkat", call(263, -100, f, 0)); aosp("data-rename");
+        t("data-renameat2", call(316, -100, f, -100, d + "/r", 0)); aosp("data-link"); aosp("data-symlink"); aosp("data-mkdir");
+        aosp("data-chmod"); t("data-fchmodat", call(268, -100, f, 0777)); aosp("data-chown"); t("data-utimensat", call(280, -100, f, 0, 0)); t("data-setxattr", call(188, f, "user.x", "y", 1, 0));
         t("data-stat", call(4, f, new byte[144])); t("data-inotify", call(254, call(294, 0), d, 0xfff));
         t("data-bind", call(49, call(53, 1, 1, 0, new byte[8]), un(d + "/sock"), 110));
         open("storage", "/storage/emulated/0", DIR); open("storage-create", "/storage/emulated/0/iso-new", CREAT);
@@ -63,7 +66,7 @@ final class Try {
             open(n[i] + "-cmdline", q + "cmdline", RD);
             t(n[i] + "-kill", call(62, p[i], 0)); t(n[i] + "-tgkill", call(234, p[i], p[i], 0)); t(n[i] + "-ptrace", call(101, 0x4206, p[i], 0, 0));
             t(n[i] + "-vmread", call(310, p[i], new byte[16], 0, new byte[16], 0, 0)); t(n[i] + "-vmwrite", call(311, p[i], new byte[16], 0, new byte[16], 0, 0)); t(n[i] + "-pidfd", call(434, p[i], 0));
-            t(n[i] + "-prlimit", call(302, p[i], 7, 0, new byte[16])); t(n[i] + "-sched", call(144, p[i], 0, new byte[8])); t(n[i] + "-kcmp", call(312, p[i], Process.myPid(), 0, 0, 0));
+            t(n[i] + "-prlimit", call(302, p[i], 7, 0, new byte[16])); t(n[i] + "-sched", call(144, p[i], 0, new byte[8])); aosp(n[i] + "-kcmp");
             t(n[i] + "-sigqueue", call(129, p[i], 0, new byte[128]));
         }
         t("kill-all", call(62, -1, 0)); t("kill-group", call(62, 0, 0)); t("tkill", call(200, app, 0));
@@ -83,14 +86,14 @@ final class Try {
         if (rs >= 0) { try { Thread.sleep(300); } catch (InterruptedException e) { } call(3, rs); }
         // connect() on an unconnected Unix socket pair end: no new socket call needed
         t("connect-pair", call(42, call(53, 1, 2, 0, new byte[8]) >= 0 ? 0 : -1, un("/proc/self/fd/5"), 110));
-        t("io_uring", call(425, 4, new byte[120]));
+        aosp("io_uring");
         // namespaces, programs, kernel interfaces
         t("execve", call(59, "/usr/bin/true", 0, 0)); t("execveat", call(322, -100, "/usr/bin/true", 0, 0, 0)); t("unshare-user", call(272, 0x10000000)); t("clone-user", clone(0x10000000 | 17)); t("clone3", call(435, new byte[88], 0));
-        t("setns", call(308, 0, 0)); t("mount", call(165, "t", "/tmp", "tmpfs", 0, 0)); t("umount", call(166, "/tmp", 2)); t("pivot_root", call(155, "/tmp", "/tmp")); t("chroot", call(161, "/usr")); t("open_tree", call(428, -100, "/usr", 1)); t("fsopen", call(430, "tmpfs", 0)); t("move_mount", call(429, -100, "/usr", -100, "/tmp", 0));
-        t("bpf", call(321, 0, new byte[72], 72)); t("perf", call(298, new byte[128], 0, -1, -1, 0)); t("keyctl", call(250, 0, -3, 0)); t("add_key", call(248, "user", "x", "y", 1, -3)); t("shmget", call(29, 0, 4096, 01600)); t("msgget", call(68, 0, 01600)); t("semget", call(64, 0, 1, 01600)); t("mq_open", call(240, "x", CREAT, 0600, 0));
+        t("setns", call(308, 0, 0)); aosp("mount"); aosp("umount"); t("pivot_root", call(155, "/tmp", "/tmp")); aosp("chroot"); aosp("open_tree"); aosp("fsopen"); aosp("move_mount");
+        t("bpf", call(321, 0, new byte[72], 72)); t("perf", call(298, new byte[128], 0, -1, -1, 0)); aosp("keyctl"); aosp("add_key"); aosp("shmget"); aosp("msgget"); aosp("semget"); aosp("mq_open");
        
         // x32 calls: not tried, the sandbox's filter (Flatpak's, natively box.sh's jni/boxfilter.c) ends the thread
-        t("handle", call(304, -100, new byte[16], 0));
+        aosp("handle");
         // what has to work
         out.append("need-apk-read=").append(call(257, -100, b.getString("apk"), RD, 0) >= 0).append('\n');
         // the idmaps and fabricated overlays of /data/resource-cache, as every app reads them on a device (the framework's resources)
