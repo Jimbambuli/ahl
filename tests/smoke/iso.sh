@@ -21,7 +21,8 @@ MAY="data-stat data-inotify (app|zygote|sibling|init)-cmdline (app|zygote|siblin
 # without Landlock's confinement of Unix socket paths (ABI < 9): the sandbox's sockets (the broker refuses the app's socket
 # to an isolated process: checked below), of its files (ABI 0) the app's (reduced protection, the self-test says so)
 MAY9="app-broker app-broker-session zygote-socket dnsproxyd venus"
-MAY0="data-read data-list (app|zygote|sibling|init)-(maps|fds|root|cwd) (app|zygote|sibling|init)-fd[56] other-apk rescache-create"
+# (and the sandbox's bwrap, a program of the host, not the app's: its memory and environment, which hold no data of the app)
+MAY0="init-mem-read init-environ data-read data-list (app|zygote|sibling|init)-(maps|fds|root|cwd) (app|zygote|sibling|init)-fd[56] other-apk rescache-create"
 run() {   # MODE ABI (empty: the kernel's)
   local m=$1 abi=$2 l n bad= may=$MAY x=()
   [ -n "$abi" ] && x=(--ro-bind $B/appzygote-abi$abi.so /app/ahl/device/system/lib64/libahl_d_appzygote.so --ro-bind $B/appzygote-abi$abi.so $(readlink -f $T/device)/system/lib64/libahl_d_appzygote.so)

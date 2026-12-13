@@ -43,10 +43,11 @@ if [ "$mode" = in ]; then
   { echo "ns self $$ pidns $(readlink /proc/self/ns/pid) mntns $(readlink /proc/self/ns/mnt) userns $(readlink /proc/self/ns/user)"
     row broker $BP; row $A $PA; row $A-zygote $ZA; row $AB $PB; row $AB-zygote $ZB
     procmounts broker $BP; procmounts $A $PA; procmounts $AB $PB
-    # the broker's view into an app's sandbox (its parent pid namespace): the app's marker through /proc/PID/root
-    # through its zygote's: an app's process is not dumpable (libahl_d_appzygote), its procfs links are its own then
-    echo "broker-sees $A $(cat /proc/$ZA/root/data/user/0/$A/files/ns-marker 2>&1 | tr ' ' _)"
-    echo "broker-sees $AB $(cat /proc/$ZB/root/data/user/0/$AB/files/ns-marker 2>&1 | tr ' ' _)"
+    # the broker's view of an app's data: its directory of the app (the app's processes and its zygote are not dumpable,
+    # libahl_d_appzygote: in a Flatpak their procfs links are not the broker's)
+    echo "broker-sees $A $(cat $AHL_APPS/$A/ce/files/ns-marker 2>&1 | tr ' ' _)"
+    echo "broker-sees $AB $(cat $AHL_APPS/$AB/ce/files/ns-marker 2>&1 | tr ' ' _)"
+    echo "nsinit $A $(nsinit $PA) zygote $(nsinit $ZA) $AB $(nsinit $PB) zygote $(nsinit $ZB)"
     # the processes of each app's pid namespace, as the broker sees them
     # (those with the namespace's first process of the app's zygote, from /proc/PID/status: no access to the process needed)
     for n in "$A $ZA" "$AB $ZB"; do set -- $n; i=$(nsinit $2)
@@ -105,13 +106,15 @@ if [ "$mode" = check ]; then
   O=$2; ok=0
   chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }
   g() { sed -n "s/^pids .* $1 \([0-9]*\) inner \([0-9]*\) zygote \([0-9]*\).*/\\$2/p" $O/ns.txt; }
+  # the app's process and its zygote in one pid namespace (the same first process there, from /proc/PID/status)
+  zyg() { sed -n "s/^nsinit .*$1 \([0-9]*\) zygote \([0-9]*\).*/\1 \2/p" $O/ns.txt | { read x y; [ -n "$x" ] && [ "$x" = "$y" ] && echo ok; }; }
   # a namespace of process NAME as the broker sees it, else as the app's process reports it of itself (in a Flatpak the broker
   # does not read the links of a process that is not dumpable: the same user namespace, no capability there)
   v() { local r=$(awk -v n="$1" -v k="$2" '$1 == "ns" && $2 == n {for (i = 3; i < NF; i++) if ($i == k) print $(i + 1)}' $O/ns.txt)
     [ -n "$r" ] || r=$(cat $O/app-a.txt $O/app-b.txt $O/share-1.txt $O/share-2.txt 2>/dev/null | awk -v n="$1" -v k="$2" '$1 == "NSP" && $2 == "me" && $3 == n {for (i = 4; i < NF; i++) if ($i == k) r = $(i + 1)} END {print r}'); echo $r; }
   for x in "a $A $AB" "b $AB $A"; do read -r s me other <<< "$x"; L=$O/app-$s.txt; n=${me##*.}
     chk "$n: both steps ran" "grep -q '^NSP done mark $me' $L && grep -q '^NSP done probe $me' $L && ! grep -q '^NSP FAILED' $L"
-    chk "$n: a pid namespace of its own, not the broker's nor the other app's" "[ -n '$(v $me pidns)' ] && [ '$(v $me pidns)' != '$(v broker pidns)' ] && [ '$(v $me pidns)' != '$(v $other pidns)' ] && [ '$(v $me pidns)' = '$(v $me-zygote pidns)' ]"
+    chk "$n: a pid namespace of its own, not the broker's nor the other app's" "[ -n '$(v $me pidns)' ] && [ '$(v $me pidns)' != '$(v broker pidns)' ] && [ '$(v $me pidns)' != '$(v $other pidns)' ] && [ \"\$(zyg $me)\" = ok ]"
     chk "$n: a mount namespace of its own" "[ -n '$(v $me mntns)' ] && [ '$(v $me mntns)' != '$(v broker mntns)' ] && [ '$(v $me mntns)' != '$(v $other mntns)' ]"
     chk "$n: its procfs mounts all show its own pid namespace (one NSpid level, its pidns)" "grep -q '^NSP procmount $me /proc nspid [0-9]* ' $L && [ \$(grep -c '^NSP procmount $me ' $L) = \$(grep '^NSP procmount $me ' $L | grep -E ' nspid [0-9]+ ' | grep -cF ' pidns $(v $me pidns)') ]"
     chk "$n: it sees the processes of its sandbox only (as many as the broker counts in its pid namespace)" "[ \$(grep -m1 '^NSP procs $me ' $L | tr ';' '\n' | grep -c ':') = \$(grep '^members $me ' $O/ns.txt | wc -w | awk '{print \$1 - 2}') ]"

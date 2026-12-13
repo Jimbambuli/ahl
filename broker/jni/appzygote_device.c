@@ -367,6 +367,12 @@ __attribute__((constructor)) static void zygote_sockets(void) {
     unsetenv("AHL_SDK"); unsetenv("AHL_RELEASE");
     if (getenv("AHL_ZYGOTE_SOCKETS") == NULL) return;
     unsetenv("AHL_ZYGOTE_SOCKETS");   // the zygote's own, not its children's (they do not exec anyway)
+    // the zygote is not dumpable either (as on a device, where it runs as root): its memory and environment are the app's
+    // (its preloaded state), and the sandbox' isolated processes have the same uid (without Landlock they reach its /proc)
+    if (NEXT(prctl)(PR_SET_DUMPABLE, 0, 0, 0, 0) != 0) {
+        fprintf(stderr, "ahl-appzygote: PR_SET_DUMPABLE 0 failed\n");
+        _exit(1);
+    }
     init_socket("zygote");
     init_socket("usap_pool_primary");
 }
