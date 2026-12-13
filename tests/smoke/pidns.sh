@@ -32,6 +32,7 @@ if [ "$mode" = in ]; then
   forked() { local p=$(lines $1 | sed -n "s/^NSP system $1 getMyMemoryState pid \([0-9]*\) .*/\1/p" | tail -1)
     sed -n "s/.*system zygote: $1 uid [0-9]* seq [0-9]* forked by AOSP.s zygote as pid \([0-9]*\), here \($p\)\$/\1 \2/p" $O/broker.log | tail -1; }
   st() { sed -n "s/^$2:\s*//p" /proc/$1/status 2>/dev/null | tr -s ' \t' '/'; }
+  nsinit() { local p=$1 n k; for k in 1 2 3 4 5 6 7 8; do n=$(st $p NSpid); case $n in */*) ;; *) return;; esac; [ "${n##*/}" = 1 ] && { echo $p; return; }; p=$(st $p PPid); done; }
   row() { echo "ns $1 $2 pidns $(readlink /proc/$2/ns/pid) mntns $(readlink /proc/$2/ns/mnt) userns $(readlink /proc/$2/ns/user) netns $(readlink /proc/$2/ns/net) nspid $(st $2 NSpid) ppid $(st $2 PPid) cmd $(tr '\0' ' ' < /proc/$2/cmdline | cut -c1-60 | tr ' ' _)"; }
   procmounts() { awk -v n=$1 '{for (i = 1; i <= NF; i++) if ($i == "-") break; if ($(i + 1) == "proc") print "mount", n, $5, $(i + 1), $(i + 2), $6}' /proc/$2/mountinfo; }
   for a in isoapp isoapp2; do sh package install -S $(stat -c %s $K/$a.apk) < $K/$a.apk >> $O/install.txt 2>&1; done
@@ -43,11 +44,13 @@ if [ "$mode" = in ]; then
     row broker $BP; row $A $PA; row $A-zygote $ZA; row $AB $PB; row $AB-zygote $ZB
     procmounts broker $BP; procmounts $A $PA; procmounts $AB $PB
     # the broker's view into an app's sandbox (its parent pid namespace): the app's marker through /proc/PID/root
-    echo "broker-sees $A $(cat /proc/$PA/root/data/user/0/$A/files/ns-marker 2>&1 | tr ' ' _)"
-    echo "broker-sees $AB $(cat /proc/$PB/root/data/user/0/$AB/files/ns-marker 2>&1 | tr ' ' _)"
+    # through its zygote's: an app's process is not dumpable (libahl_d_appzygote), its procfs links are its own then
+    echo "broker-sees $A $(cat /proc/$ZA/root/data/user/0/$A/files/ns-marker 2>&1 | tr ' ' _)"
+    echo "broker-sees $AB $(cat /proc/$ZB/root/data/user/0/$AB/files/ns-marker 2>&1 | tr ' ' _)"
     # the processes of each app's pid namespace, as the broker sees them
-    for n in "$A $PA" "$AB $PB"; do set -- $n; ns=$(readlink /proc/$2/ns/pid)
-      echo "members $1 $(for q in /proc/[0-9]*; do [ "$(readlink $q/ns/pid 2>/dev/null)" = "$ns" ] && echo -n "${q#/proc/}:$(st ${q#/proc/} NSpid) "; done)"; done
+    # (those with the namespace's first process of the app's zygote, from /proc/PID/status: no access to the process needed)
+    for n in "$A $ZA" "$AB $ZB"; do set -- $n; i=$(nsinit $2)
+      echo "members $1 $(for q in /proc/[0-9]*; do q=${q#/proc/}; [ -n "$i" ] && [ "$(nsinit $q)" = "$i" ] && echo -n "$q:$(st $q NSpid) "; done)"; done
   } >> $O/ns.txt
   # each app probes the other: the other's marker by path and through the procfs entries of the other's and the broker's pids
   run $A --es step probe --es other $AB --es host $AHL_APPS/$AB/ce/files/ns-marker --es pids "app=$PB,zygote=$ZB,broker=$BP,app-inner=$IB,init=1"
@@ -102,7 +105,10 @@ if [ "$mode" = check ]; then
   O=$2; ok=0
   chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }
   g() { sed -n "s/^pids .* $1 \([0-9]*\) inner \([0-9]*\) zygote \([0-9]*\).*/\\$2/p" $O/ns.txt; }
-  v() { awk -v n="$1" -v k="$2" '$1 == "ns" && $2 == n {for (i = 3; i < NF; i++) if ($i == k) print $(i + 1)}' $O/ns.txt; }
+  # a namespace of process NAME as the broker sees it, else as the app's process reports it of itself (in a Flatpak the broker
+  # does not read the links of a process that is not dumpable: the same user namespace, no capability there)
+  v() { local r=$(awk -v n="$1" -v k="$2" '$1 == "ns" && $2 == n {for (i = 3; i < NF; i++) if ($i == k) print $(i + 1)}' $O/ns.txt)
+    [ -n "$r" ] || r=$(cat $O/app-a.txt $O/app-b.txt $O/share-1.txt $O/share-2.txt 2>/dev/null | awk -v n="$1" -v k="$2" '$1 == "NSP" && $2 == "me" && $3 == n {for (i = 4; i < NF; i++) if ($i == k) r = $(i + 1)} END {print r}'); echo $r; }
   for x in "a $A $AB" "b $AB $A"; do read -r s me other <<< "$x"; L=$O/app-$s.txt; n=${me##*.}
     chk "$n: both steps ran" "grep -q '^NSP done mark $me' $L && grep -q '^NSP done probe $me' $L && ! grep -q '^NSP FAILED' $L"
     chk "$n: a pid namespace of its own, not the broker's nor the other app's" "[ -n '$(v $me pidns)' ] && [ '$(v $me pidns)' != '$(v broker pidns)' ] && [ '$(v $me pidns)' != '$(v $other pidns)' ] && [ '$(v $me pidns)' = '$(v $me-zygote pidns)' ]"

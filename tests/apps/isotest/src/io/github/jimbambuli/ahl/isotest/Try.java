@@ -78,8 +78,8 @@ final class Try {
         // to a process not forked for the app's uid (its log: "refused at the socket of uid")
         unix("app-broker", "/dev/socket/rpc_servicemanager", 0); unix("zygote-socket", "/dev/socket/zygote", 0); unix("dnsproxyd", "/dev/socket/dnsproxyd", 0);
         unix("venus", "/dev/socket/venus", 0);
-        long rs = call(41, 1, 1, 0), rc = rs < 0 ? rs : call(42, rs, un("/dev/socket/rpc_servicemanager"), 110);
-        t("app-broker-session", rc >= 0 ? call(1, rs, new byte[] {2, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, 16) : rc);
+        long rs = call(41, 1, 1, 0), rsc = rs < 0 ? rs : call(42, rs, un("/dev/socket/rpc_servicemanager"), 110);
+        t("app-broker-session", rsc >= 0 ? call(1, rs, new byte[] {2, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, 16) : rsc);
         if (rs >= 0) { try { Thread.sleep(300); } catch (InterruptedException e) { } call(3, rs); }
         // connect() on an unconnected Unix socket pair end: no new socket call needed
         t("connect-pair", call(42, call(53, 1, 2, 0, new byte[8]) >= 0 ? 0 : -1, un("/proc/self/fd/5"), 110));

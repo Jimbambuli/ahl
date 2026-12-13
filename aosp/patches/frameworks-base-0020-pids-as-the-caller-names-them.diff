@@ -43,7 +43,7 @@ diff --git a/services/core/java/com/android/server/am/ActivityManagerService.jav
      }
  
      @Override
-@@ -10422,6 +10430,86 @@
+@@ -10422,6 +10430,106 @@
                  mProcessList.fillInProcMemInfoLOSP(proc, outState, clientTargetSdk);
              }
          }
@@ -73,12 +73,32 @@ diff --git a/services/core/java/com/android/server/am/ActivityManagerService.jav
 +        return null;
 +    }
 +
-+    private static String pidNamespace(int pid) {
-+        try {
-+            return android.system.Os.readlink("/proc/" + pid + "/ns/pid");
-+        } catch (android.system.ErrnoException e) {
-+            return null;
++    // AHL: the first process of the pid namespace process PID is in (its number there is 1), as this process sees it;
++    // -1 for this process' own namespace or no such process. From /proc/PID/status alone ("NSpid:", "PPid:"): its
++    // namespace link (/proc/PID/ns/pid) is not readable here for an app's process, which is not dumpable.
++    private static int namespaceInit(int pid) {
++        for (int p = pid, depth = 0; p > 0; ) {
++            final int[] n = nsPids("/proc/" + p + "/status");
++            if (n == null || n.length < 2 || (depth != 0 && n.length != depth)) return -1;
++            depth = n.length;
++            if (n[n.length - 1] == 1) return p;
++            p = parentPid(p);
 +        }
++        return -1;
++    }
++
++    private static int parentPid(int pid) {
++        final android.os.StrictMode.ThreadPolicy policy = android.os.StrictMode.allowThreadDiskReads();
++        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader("/proc/" + pid + "/status"))) {
++            for (String l = r.readLine(); l != null; l = r.readLine()) {
++                if (l.startsWith("PPid:")) return Integer.parseInt(l.substring(5).trim());
++            }
++        } catch (java.io.IOException | NumberFormatException e) {
++            // gone
++        } finally {
++            android.os.StrictMode.setThreadPolicy(policy);
++        }
++        return -1;
 +    }
 +
 +    // AHL: the number process PID (as this process sees it) has in the pid namespace of process CALLER: the same where the
@@ -88,8 +108,8 @@ diff --git a/services/core/java/com/android/server/am/ActivityManagerService.jav
 +        final int[] c = nsPids("/proc/" + caller + "/status");
 +        if (c == null || c.length < 2) return pid;
 +        final int[] p = nsPids("/proc/" + pid + "/status");
-+        final String ns = pidNamespace(caller);
-+        if (p == null || p.length != c.length || ns == null || !ns.equals(pidNamespace(pid))) return 0;
++        final int init = namespaceInit(caller);
++        if (p == null || p.length != c.length || init < 0 || init != namespaceInit(pid)) return 0;
 +        return p[p.length - 1];
 +    }
 +
