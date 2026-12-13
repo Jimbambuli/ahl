@@ -136,7 +136,8 @@ final class SystemServices {
         steps.put("sensorprivacy", () -> ssm.startService(new com.android.server.sensorprivacy.SensorPrivacyService(ctx)));
         steps.put("sensor", () -> ssm.startService("com.android.server.sensors.SensorService"));
         steps.put("sysconfig", () -> ssm.startService("com.android.server.SystemConfigService"));
-        steps.put("battery", () -> ssm.startService(com.android.server.BatteryService.class));
+        // AHL: the health HAL BatteryService asks for (IHealth/default) on the desktop's power state (ahl.HealthHal: UPower)
+        steps.put("battery", () -> { HealthHal.start(); ssm.startService(com.android.server.BatteryService.class); });
         steps.put("usage", () -> {
             ssm.startService(com.android.server.usage.UsageStatsService.class);
             ams.setUsageStatsManager(LocalServices.getService(android.app.usage.UsageStatsManagerInternal.class));

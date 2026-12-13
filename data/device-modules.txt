@@ -105,7 +105,7 @@ com.android.hardware.audio
 # declares the software Codec2 store), mediaextractor (media.extractor, the extractors of the APEX com.android.media); the
 # software codecs' service media.swcodec is in the APEX com.android.media.swcodec (above)
 mediaserver mediaextractor
-android.hardware.power-service.example android.hardware.health-service.example android.hardware.lights-service.example
+android.hardware.power-service.example android.hardware.lights-service.example
 # the APEX packages of the boot and system server class paths (P6b, FW1: 29 of them with files in use)
 com.android.adservices com.android.appsearch com.android.art com.android.bt com.android.configinfrastructure
 com.android.conscrypt com.android.crashrecovery com.android.devicelock com.android.extservices com.android.healthfitness
