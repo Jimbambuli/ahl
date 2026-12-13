@@ -33,7 +33,8 @@ if [ "$mode" = in ]; then
     sed -n "s/.*system zygote: $1 uid [0-9]* seq [0-9]* forked by AOSP.s zygote as pid \($p\), here \([0-9]*\)\$/\1 \2/p" $O/broker.log | tail -1; }
   st() { sed -n "s/^$2:\s*//p" /proc/$1/status 2>/dev/null | tr -s ' \t' '/'; }
   nsinit() { local p=$1 n k; for k in 1 2 3 4 5 6 7 8; do n=$(st $p NSpid); case $n in */*) ;; *) return;; esac; [ "${n##*/}" = 1 ] && { echo $p; return; }; p=$(st $p PPid); done; }
-  row() { echo "ns $1 $2 pidns $(readlink /proc/$2/ns/pid) mntns $(readlink /proc/$2/ns/mnt) userns $(readlink /proc/$2/ns/user) netns $(readlink /proc/$2/ns/net) nspid $(st $2 NSpid) ppid $(st $2 PPid) cmd $(tr '\0' ' ' < /proc/$2/cmdline | cut -c1-60 | tr ' ' _)"; }
+  nslink() { readlink /proc/$1/ns/$2 2>/dev/null || echo -; }   # "-": not readable here (a process that is not dumpable, in a Flatpak)
+  row() { echo "ns $1 $2 pidns $(nslink $2 pid) mntns $(nslink $2 mnt) userns $(nslink $2 user) netns $(nslink $2 net) nspid $(st $2 NSpid) ppid $(st $2 PPid) cmd $(tr '\0' ' ' < /proc/$2/cmdline | cut -c1-60 | tr ' ' _)"; }
   procmounts() { awk -v n=$1 '{for (i = 1; i <= NF; i++) if ($i == "-") break; if ($(i + 1) == "proc") print "mount", n, $5, $(i + 1), $(i + 2), $6}' /proc/$2/mountinfo; }
   for a in isoapp isoapp2; do sh package install -S $(stat -c %s $K/$a.apk) < $K/$a.apk >> $O/install.txt 2>&1; done
   for p in $A $AB; do run $p --es step mark; wait_done $p mark; done
@@ -109,7 +110,7 @@ if [ "$mode" = check ]; then
   zyg() { sed -n "s/^nsinit .*$1 \([0-9]*\) zygote \([0-9]*\).*/\1 \2/p" $O/ns.txt | { read x y; [ -n "$x" ] && [ "$x" = "$y" ] && echo ok; }; }
   # a namespace of process NAME as the broker sees it, else as the app's process reports it of itself (in a Flatpak the broker
   # does not read the links of a process that is not dumpable: the same user namespace, no capability there)
-  v() { local r=$(awk -v n="$1" -v k="$2" '$1 == "ns" && $2 == n {for (i = 3; i < NF; i++) if ($i == k) print $(i + 1)}' $O/ns.txt)
+  v() { local r=$(awk -v n="$1" -v k="$2" '$1 == "ns" && $2 == n {for (i = 3; i < NF; i++) if ($i == k && $(i + 1) != "-") print $(i + 1)}' $O/ns.txt)
     [ -n "$r" ] || r=$(cat $O/app-a.txt $O/app-b.txt $O/share-1.txt $O/share-2.txt 2>/dev/null | awk -v n="$1" -v k="$2" '$1 == "NSP" && $2 == "me" && $3 == n {for (i = 4; i < NF; i++) if ($i == k) r = $(i + 1)} END {print r}'); echo $r; }
   for x in "a $A $AB" "b $AB $A"; do read -r s me other <<< "$x"; L=$O/app-$s.txt; n=${me##*.}
     chk "$n: both steps ran" "grep -q '^NSP done mark $me' $L && grep -q '^NSP done probe $me' $L && ! grep -q '^NSP FAILED' $L"
