@@ -73,6 +73,21 @@ constexpr uint32_t kNoOpHz = 30;
 // BaseErrorDialog: TYPE_SYSTEM_ALERT, of a persistent process TYPE_SYSTEM_ERROR; TYPE_SYSTEM_DIALOG, TYPE_KEYGUARD_DIALOG)
 constexpr int32_t kTypeSystemAlert = 2003, kTypeSystemDialog = 2008, kTypeKeyguardDialog = 2009, kTypeSystemError = 2010;
 
+// A window that decorates itself (xdg-decoration client side, or a compositor without it): its shadow and the band around it
+// to resize it from, as the desktop's windows of that kind have them (GTK's client-side decorations: the toplevel's surface
+// is larger than the window, its window geometry the window). Neutral until the desktop's style comes from its Settings
+// portal (AHL 8.3 §13, stage 5): libadwaita's window.csd (its style sheet, libadwaita 1.10): corners of 15 px, box-shadows
+// 0 0 14px 5px 15 %, 0 0 5px 2px 10 %, 0 0 0 1px 5 % black focused, 0 0 10px 5px 8 %, 0 0 0 1px 5 % unfocused; the band
+// 12 px wide (logical pixels). The shadow lies outside the window's shape only; the window's own corners are its contents'.
+struct BoxShadow {
+    int32_t y, blur, spread;
+    uint8_t alpha;   // of black, 0..255
+};
+constexpr BoxShadow kShadowFocused[] = {{0, 14, 5, 38}, {0, 5, 2, 26}, {0, 0, 1, 13}};
+constexpr BoxShadow kShadowUnfocused[] = {{0, 10, 5, 20}, {0, 0, 1, 13}, {0, 0, 0, 0}};
+constexpr int32_t kCornerRadius = 15, kBand = 12;
+constexpr int32_t kMargin = 26;   // the shadow's margin around the window: as far as a shadow reaches (1.5 blur + spread), >= the band
+
 // the window of the desktop a layer belongs to: its task's (the task id, > 0), a system dialog's of no task (minus the id
 // of the layer that carries the dialog's window, < 0; frameworks-native-0022), or none (0: a layer of the display)
 int32_t windowOf(const Layer* layer) {
@@ -115,6 +130,29 @@ uint32_t opaqueFormat(uint32_t format) {
     }
 }
 
+// the signed distance of (x, y) to a rectangle with round corners (half sizes hw, hh, radius r) around (0, 0): < 0 inside
+double roundedDistance(double x, double y, double hw, double hh, double r) {
+    const double qx = std::fabs(x) - hw + r, qy = std::fabs(y) - hh + r;
+    const double ox = std::max(qx, 0.0), oy = std::max(qy, 0.0);
+    return std::sqrt(ox * ox + oy * oy) + std::min(std::max(qx, qy), 0.0) - r;
+}
+
+// the shadow's alpha at (x, y) from the window's centre (logical pixels) of a window of half sizes hw, hh: CSS box-shadows of
+// its shape (a blur as a Gaussian of sigma blur / 2, as GTK and browsers draw it), outside that shape only (anti-aliased)
+double shadowAlpha(double x, double y, double hw, double hh, const BoxShadow* shadows) {
+    const double outside = std::clamp(roundedDistance(x, y, hw, hh, kCornerRadius) + 0.5, 0.0, 1.0);
+    if (outside <= 0) return 0;
+    double keep = 1;   // 1 - the alpha of the shadows over each other
+    for (size_t i = 0; i < 3; i++) {
+        const BoxShadow& l = shadows[i];
+        if (l.alpha == 0) continue;
+        const double d = roundedDistance(x, y - l.y, hw + l.spread, hh + l.spread, std::max(kCornerRadius + l.spread, 0));
+        const double a = l.blur > 0 ? 0.5 * std::erfc(d / (l.blur / 2.0 * M_SQRT2)) : std::clamp(0.5 - d, 0.0, 1.0);
+        keep *= 1 - a * l.alpha / 255.0;
+    }
+    return (1 - keep) * outside;
+}
+
 int32_t connectUnix(const std::string& path, int32_t type) {
     ::android::base::unique_fd fd(socket(AF_UNIX, type | SOCK_CLOEXEC, 0));
     sockaddr_un a{};
@@ -137,6 +175,15 @@ struct WaylandFrameComposer::State {
     struct Pixel {
         wl_buffer* wl = nullptr;
         uint32_t* at = nullptr;
+    };
+    // the shadow of a window that decorates itself, as CSS box-shadows of its shape (wl_shm, premultiplied ARGB8888), drawn
+    // for one size, scale and focus
+    struct Shadow {
+        wl_buffer* wl = nullptr;
+        void* at = nullptr;
+        size_t size = 0;
+        int32_t w = 0, h = 0, scale = 0;   // the window's logical size, the buffer's pixels per logical pixel
+        bool focused = false;
     };
     // a layer of a task that the desktop composes (Composition DEVICE or SOLID_COLOR, validateDisplay): a wl_subsurface of
     // its task's toplevel, below the toplevel's own surface, showing the layer's buffer (the app's dma-buf, no copy) or its
@@ -181,10 +228,30 @@ struct WaylandFrameComposer::State {
         uint32_t configureSerial = 0;
         int32_t askedW = 0, askedH = 0;   // the size it asked for (logical)
         int32_t sinceW = 0, sinceH = 0;   // the task's size (pixels) when it came
+        // a size told to the broker ("resize") and not yet answered: the window has not shown another size since (fromW,
+        // fromH, pixels) and the broker did not keep the size ("kept"). The desktop's sizes meanwhile wait: the latest
+        // of them is told with the answer (resize), so the task follows a drag with the size of its end, not every step
+        bool resizing = false;
+        int32_t fromW = 0, fromH = 0;
         uint32_t inputSerial = 0;   // the serial of the desktop's last button or key release on its window (0: none yet)
-        bool client = false;        // layers of it are in the client target (validateDisplay): its surface shows its part of it
+        uint32_t pressSerial = 0;   // the serial of the last button press on its window: what move and resize start from
+        bool client = false;        // layers of it are in the client target (validateDisplay): its target surface shows its part of it
         bool dirty = true;          // its window has something to commit (commit)
         std::vector<int64_t> order;   // its planes as they are stacked, bottom to top
+        // the client target's part of the window: a subsurface over its planes (the toplevel's own surface is the window's
+        // base: a transparent pixel, or the shadow and resize band of a window that decorates itself)
+        wl_surface* target = nullptr;
+        wl_subsurface* targetSub = nullptr;
+        wp_viewport* targetViewport = nullptr;
+        // the decoration (xdg-decoration): the broker's wish ("decoration ID server|client", the user's window bar) and what
+        // the compositor does; a window it leaves to the client (or a compositor without the protocol) decorates itself:
+        // the bridge draws its shadow and the band to resize it from, the broker's side its bar
+        bool wantClient = false, framed = false;
+        bool maximized = false, fullscreen = false, tiled = false;   // the desktop's states of the window (xdg_toplevel)
+        std::string toldState;   // the states told to the broker last
+        Shadow shadow;
+        int32_t margin = 0;      // the window's place in its surface as committed last (logical): the shadow's margin, or 0
+        int32_t inset() const;   // the window's place in its surface (logical): the shadow's margin while it has one
     };
     // how a task's window may be activated (xdg-activation-v1), as the broker told it: a token of the desktop's launcher
     // (apk-starter's XDG_ACTIVATION_TOKEN), or "by" the app of the task the desktop had active, whose window got the user's
@@ -239,6 +306,7 @@ struct WaylandFrameComposer::State {
     std::map<int32_t, std::pair<std::string, std::string>> told;   // app id and title of tasks told before their first layers
     std::map<int32_t, Asked> asked;   // activations of windows not yet configured
     std::string systemAppId, systemTitle;   // the system dialogs' windows' (the broker's "system APPID TITLE")
+    std::map<int32_t, bool> wishes;   // the broker's decoration of a task's window ("decoration ID client|server"): client side
 
     std::string tasksPath, inputPath, lines;
     int32_t tasksFd = -1, inputFd = -1;
@@ -257,6 +325,7 @@ struct WaylandFrameComposer::State {
     // its left button touches, no hover, no other button, no wheel (the loop's thread, as the pointer's events)
     std::set<int32_t> fingers;
     bool finger() const { return pointerTask != nullptr && fingers.count(pointerTask->id) != 0; }
+    uint32_t band = 0;   // the pointer is on the resize band of pointerTask's window: its edges (xdg_toplevel resize_edge), 0: not
     int32_t keyboardTask = 0;   // the task whose window has the keyboard (wl_keyboard.enter)
 
     // an activation asked for (xdg_activation_v1.activate): whether the compositor grants it is known after a while
@@ -310,11 +379,18 @@ struct WaylandFrameComposer::State {
     int32_t logical(int32_t pixels) const { return std::max(1, static_cast<int32_t>(std::lround(pixels / scale))); }
     void touchAt() {   // the pointer's logical position on its window -> display pixels -> the touch screen's axes
         if (pointerTask == nullptr) return;
-        const double x = pointerTask->x + px * scale, y = pointerTask->y + py * scale;
+        const double x = pointerTask->x + (px - pointerTask->margin) * scale, y = pointerTask->y + (py - pointerTask->margin) * scale;
         input(kTouch, EV_ABS, ABS_X, static_cast<int32_t>(x * touchWidth / displayWidth));
         input(kTouch, EV_ABS, ABS_Y, static_cast<int32_t>(y * touchHeight / displayHeight));
     }
 
+    uint32_t bandEdges(const Task* t, double x, double y) const;
+    void pointerIn();
+    void pointerOut();
+    void request(Task* t, const char* what, int32_t a, int32_t b);
+    void tellState(Task* t);
+    void resize(Task* t);
+    bool drawShadow(Task* t, int32_t margin);
     void taskLine(const std::string& line);
     std::map<int32_t, std::array<int32_t, 5>> bounds(Display* display) const;
     void layout(Display* display, int64_t now);
@@ -351,6 +427,12 @@ void surfaceConfigure(void* data, xdg_surface* xs, uint32_t serial) {
         if (!resize) {
             t->configureSerial = 0;
             xdg_surface_ack_configure(xs, serial);
+            // the same size: a change of the decoration, focus or states shows now (the shadow, the window's place in its
+            // surface), not with the app's next frame
+            if (t->shown && (t->inset() != t->margin || (t->margin > 0 && t->shadow.focused != t->activated))) {
+                t->st->commit(t);
+                wl_display_flush(t->st->dpy);
+            }
             return;
         }
         if (t->configureSerial == 0) t->sinceW = t->w, t->sinceH = t->h;
@@ -372,22 +454,34 @@ const xdg_surface_listener kSurface = {surfaceConfigure};
 
 void toplevelConfigure(void* data, xdg_toplevel*, int32_t width, int32_t height, wl_array* states) {
     auto* t = static_cast<State::Task*>(data);
-    bool activated = false;
+    bool activated = false, maximized = false, fullscreen = false, tiled = false;
     const uint32_t* s = static_cast<const uint32_t*>(states->data);
-    for (size_t i = 0; i < states->size / sizeof(uint32_t); i++)
-        if (s[i] == XDG_TOPLEVEL_STATE_ACTIVATED) activated = true;
+    for (size_t i = 0; i < states->size / sizeof(uint32_t); i++) {
+        switch (s[i]) {
+            case XDG_TOPLEVEL_STATE_ACTIVATED: activated = true; break;
+            case XDG_TOPLEVEL_STATE_MAXIMIZED: maximized = true; break;
+            case XDG_TOPLEVEL_STATE_FULLSCREEN: fullscreen = true; break;
+            case XDG_TOPLEVEL_STATE_TILED_LEFT:
+            case XDG_TOPLEVEL_STATE_TILED_RIGHT:
+            case XDG_TOPLEVEL_STATE_TILED_TOP:
+            case XDG_TOPLEVEL_STATE_TILED_BOTTOM: tiled = true; break;
+            default: break;
+        }
+    }
     if (activated != t->activated) {
         t->activated = activated;
         if (!t->system()) t->st->tell("%s %d", activated ? "focus" : "blur", t->id);
         else ALOGI("hwc3-wayland: task %d: %s", t->id, activated ? "activated" : "not activated");
     }
-    {
+    {   // the states apply with the commit that answers this configure (surfaceConfigure)
         std::scoped_lock l(t->st->mu);
         t->askedW = width, t->askedH = height;
+        t->maximized = maximized, t->fullscreen = fullscreen, t->tiled = tiled;
+        if (!t->system()) {
+            t->st->tellState(t);
+            t->st->resize(t);
+        }
     }
-    // the desktop's size is logical; the task's is in the display's pixels
-    if (!t->system() && width > 0 && height > 0 && (width != t->st->logical(t->w) || height != t->st->logical(t->h)))
-        t->st->tell("resize %d %ld %ld", t->id, std::lround(width * t->st->scale), std::lround(height * t->st->scale));
 }
 void toplevelClose(void* data, xdg_toplevel*) {
     auto* t = static_cast<State::Task*>(data);
@@ -399,11 +493,20 @@ void toplevelClose(void* data, xdg_toplevel*) {
 }
 const xdg_toplevel_listener kToplevel = {.configure = toplevelConfigure, .close = toplevelClose};   // xdg_wm_base v3
 
+// what the compositor does (it may decorate a window that asked for client side, or leave one to it that asked for server
+// side): a window it leaves to the client draws its shadow and band (from the commit that answers the configure after this),
+// and the broker hears it (its side draws the bar)
 void decorationConfigure(void* data, zxdg_toplevel_decoration_v1*, uint32_t mode) {
     auto* t = static_cast<State::Task*>(data);
-    ALOGI("hwc3-wayland: task %d: decoration %s", t->id,
-          mode == ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE ? "server side (the compositor's)" : "client side");
-    if (!t->system()) t->st->tell("decoration %d %s", t->id, mode == ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE ? "server" : "client");
+    const bool client = mode == ZXDG_TOPLEVEL_DECORATION_V1_MODE_CLIENT_SIDE;
+    ALOGI("hwc3-wayland: task %d: decoration %s (asked for %s)", t->id, client ? "client side" : "server side (the compositor's)",
+          t->wantClient ? "client side" : "server side");
+    if (t->system()) return;
+    {
+        std::scoped_lock l(t->st->mu);
+        t->framed = client;
+    }
+    t->st->tell("decoration %d %s", t->id, client ? "client" : "server");
 }
 const zxdg_toplevel_decoration_v1_listener kDecoration = {decorationConfigure};
 
@@ -421,35 +524,36 @@ const wl_buffer_listener kBuffer = {bufferRelease};
 
 // ---- seat
 
+// The pointer on a window: over the task it hovers there (a mouse tool on the touch screen, or a finger); on the band around
+// a window that decorates itself it is the desktop's: a press there resizes the window from that edge (xdg_toplevel.resize,
+// as GTK's gtk_window_begin_resize_drag)
 void pointerEnter(void* data, wl_pointer*, uint32_t, wl_surface* s, wl_fixed_t x, wl_fixed_t y) {
     auto* st = static_cast<State*>(data);
     st->pointerTask = st->taskOf(s);
     st->px = wl_fixed_to_double(x);
     st->py = wl_fixed_to_double(y);
-    if (st->pointerTask == nullptr || st->finger()) return;
-    st->touchAt();
-    st->input(kTouch, EV_KEY, BTN_TOOL_MOUSE, 1);   // the mouse is over a window: it hovers there
-    st->sync(kTouch);
+    if (st->pointerTask == nullptr) return;
+    st->band = st->bandEdges(st->pointerTask, st->px, st->py);
+    if (st->band == 0) st->pointerIn();
 }
 void pointerLeave(void* data, wl_pointer*, uint32_t, wl_surface*) {
     auto* st = static_cast<State*>(data);
     if (st->pointerTask == nullptr) return;
-    if (st->finger()) {   // a touch ends where the pointer left
-        if (st->buttons) st->input(kTouch, EV_KEY, BTN_TOUCH, 0);
-    } else {   // a drag ends where the pointer left
-        for (uint32_t i = 0; i < 32; i++)
-            if (st->buttons & (1u << i)) st->input(kTouch, EV_KEY, static_cast<int32_t>(BTN_MOUSE + i), 0);
-        st->input(kTouch, EV_KEY, BTN_TOOL_MOUSE, 0);
-    }
-    st->buttons = 0;
-    st->sync(kTouch);
+    if (st->band == 0) st->pointerOut();
+    st->band = 0;
     st->pointerTask = nullptr;
 }
 void pointerMotion(void* data, wl_pointer*, uint32_t, wl_fixed_t x, wl_fixed_t y) {
     auto* st = static_cast<State*>(data);
     st->px = wl_fixed_to_double(x);
     st->py = wl_fixed_to_double(y);
-    if (st->pointerTask == nullptr || (st->finger() && st->buttons == 0)) return;
+    if (st->pointerTask == nullptr) return;
+    // a pressed button keeps the pointer where the press was (the window or the band), as the compositor's implicit grab
+    const uint32_t band = st->buttons != 0 ? st->band : st->bandEdges(st->pointerTask, st->px, st->py);
+    if (band != 0 && st->band == 0) st->pointerOut();   // from the window onto its band
+    if (band == 0 && st->band != 0) st->pointerIn();    // and back
+    st->band = band;
+    if (band != 0 || (st->finger() && st->buttons == 0)) return;
     st->touchAt();
     st->sync(kTouch);
 }
@@ -457,9 +561,17 @@ void pointerButton(void* data, wl_pointer*, uint32_t serial, uint32_t, uint32_t 
     auto* st = static_cast<State*>(data);
     if (st->pointerTask == nullptr || button < BTN_MOUSE || button >= BTN_MOUSE + 32) return;
     // the user's input on this window: its serial is what an activation it causes carries (xdg_activation_token_v1.set_serial;
-    // Mutter takes the last button event's serial, KWin any serial since the last press)
+    // Mutter takes the last button event's serial, KWin any serial since the last press); a press's starts a move or resize
     st->pointerTask->inputSerial = serial;
     const bool pressed = state == WL_POINTER_BUTTON_STATE_PRESSED;
+    if (pressed) st->pointerTask->pressSerial = serial;
+    if (st->band != 0) {
+        if (pressed && button == BTN_LEFT && st->seat != nullptr && st->pointerTask->toplevel != nullptr) {
+            ALOGI("hwc3-wayland: task %d: resize from the band, edges %u", st->pointerTask->id, st->band);
+            xdg_toplevel_resize(st->pointerTask->toplevel, st->seat, serial, st->band);
+        }
+        return;
+    }
     if (st->finger()) {   // the left button is a finger
         if (button != BTN_LEFT) return;
         st->buttons = pressed ? 1 : 0;
@@ -475,7 +587,8 @@ void pointerButton(void* data, wl_pointer*, uint32_t serial, uint32_t, uint32_t 
     st->input(kTouch, EV_KEY, static_cast<int32_t>(button), pressed ? 1 : 0);   // the mouse's buttons (CursorButtonAccumulator)
     st->sync(kTouch);
     ALOGI("hwc3-wayland: pointer button %u %s on task %d at %d,%d", button, pressed ? "down" : "up", st->pointerTask->id,
-          st->pointerTask->x + static_cast<int32_t>(st->px * st->scale), st->pointerTask->y + static_cast<int32_t>(st->py * st->scale));
+          st->pointerTask->x + static_cast<int32_t>((st->px - st->pointerTask->margin) * st->scale),
+          st->pointerTask->y + static_cast<int32_t>((st->py - st->pointerTask->margin) * st->scale));
 }
 // the wheel: the axis events of a pointer frame, as one event of the wheel's high resolution axes (1/120 detent, evdev's
 // REL_WHEEL_HI_RES: up is positive, Wayland's vertical axis: down is positive). A wheel's detents come as axis_value120
@@ -498,7 +611,7 @@ void pointerFrame(void* data, wl_pointer*) {
     const int32_t v = st->wheel120[0], h = st->wheel120[1];
     st->wheel120[0] = st->wheel120[1] = 0;
     st->wheelValue120 = false;
-    if (st->pointerTask == nullptr || st->finger() || (v == 0 && h == 0)) return;
+    if (st->pointerTask == nullptr || st->band != 0 || st->finger() || (v == 0 && h == 0)) return;
     if (v != 0) st->input(kTouch, EV_REL, REL_WHEEL_HI_RES, -v);
     if (h != 0) st->input(kTouch, EV_REL, REL_HWHEEL_HI_RES, h);
     st->sync(kTouch);
@@ -719,6 +832,141 @@ const xdg_activation_token_v1_listener kActivationToken = {activationDone};
 
 }  // namespace
 
+int32_t State::Task::inset() const { return framed && !maximized && !fullscreen && !tiled ? kMargin : 0; }
+
+// the edges of the band around a window that decorates itself at (x, y) of its surface (logical), 0 on the window or
+// beyond the band; within the corners' reach (band and radius) of an edge also the neighbouring one, as GTK
+uint32_t State::bandEdges(const Task* t, double x, double y) const {
+    if (t->margin == 0) return 0;
+    const double lw = logical(t->w), lh = logical(t->h), c = kBand + kCornerRadius;
+    x -= t->margin, y -= t->margin;
+    if (x < -kBand || y < -kBand || x >= lw + kBand || y >= lh + kBand) return 0;
+    uint32_t e = 0;
+    if (y < 0) e |= XDG_TOPLEVEL_RESIZE_EDGE_TOP; else if (y >= lh) e |= XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM;
+    if (x < 0) e |= XDG_TOPLEVEL_RESIZE_EDGE_LEFT; else if (x >= lw) e |= XDG_TOPLEVEL_RESIZE_EDGE_RIGHT;
+    if (e == XDG_TOPLEVEL_RESIZE_EDGE_TOP || e == XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM) {
+        if (x < c) e |= XDG_TOPLEVEL_RESIZE_EDGE_LEFT; else if (x >= lw - c) e |= XDG_TOPLEVEL_RESIZE_EDGE_RIGHT;
+    } else if (e == XDG_TOPLEVEL_RESIZE_EDGE_LEFT || e == XDG_TOPLEVEL_RESIZE_EDGE_RIGHT) {
+        if (y < c) e |= XDG_TOPLEVEL_RESIZE_EDGE_TOP; else if (y >= lh - c) e |= XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM;
+    }
+    return e;
+}
+
+// the pointer comes over the task's window (it hovers there) or leaves it (a drag ends where it left; a finger's touch ends)
+void State::pointerIn() {
+    if (finger()) return;
+    touchAt();
+    input(kTouch, EV_KEY, BTN_TOOL_MOUSE, 1);
+    sync(kTouch);
+}
+void State::pointerOut() {
+    if (finger()) {
+        if (buttons) input(kTouch, EV_KEY, BTN_TOUCH, 0);
+    } else {
+        for (uint32_t i = 0; i < 32; i++)
+            if (buttons & (1u << i)) input(kTouch, EV_KEY, static_cast<int32_t>(BTN_MOUSE + i), 0);
+        input(kTouch, EV_KEY, BTN_TOOL_MOUSE, 0);
+    }
+    buttons = 0;
+    sync(kTouch);
+}
+
+// "resize ID W H" (display pixels): the size the desktop asked for last (logical) for the task, unless the window has it or
+// a size told before is not answered yet (mu held). A window resizes as a Wayland client does: with the latest configure,
+// one size at a time; Android's resize of a task ends with the app's frame at that size, and sizes told faster than that
+// would queue in WindowManager, the window showing each of them after the drag (pendency 3r)
+void State::resize(Task* t) {
+    if (t->resizing || t->askedW <= 0 || t->askedH <= 0 || (t->askedW == logical(t->w) && t->askedH == logical(t->h))) return;
+    t->resizing = true;
+    t->fromW = t->w, t->fromH = t->h;
+    tell("resize %d %ld %ld", t->id, std::lround(t->askedW * scale), std::lround(t->askedH * scale));
+}
+
+// "state ID [maximized] [fullscreen] [tiled]": the desktop's states of the window, when they change (mu held)
+void State::tellState(Task* t) {
+    std::string states;
+    if (t->maximized) states += " maximized";
+    if (t->fullscreen) states += " fullscreen";
+    if (t->tiled) states += " tiled";
+    if (states == t->toldState) return;
+    t->toldState = states;
+    tell("state %d%s", t->id, states.c_str());
+}
+
+// What the broker's side of a window asks of the desktop (its window bar, as GTK's header bar asks it): a move or resize
+// from the press the user holds on the window (its serial), the desktop's window menu at a point of the window (task
+// pixels), minimizing, maximizing. The desktop decides (mu held).
+void State::request(Task* t, const char* what, int32_t a, int32_t b) {
+    if (t->toplevel == nullptr || seat == nullptr) {
+        ALOGW("hwc3-wayland: task %d: %s: no window or no seat", t->id, what);
+        return;
+    }
+    if (!strcmp(what, "move") || !strcmp(what, "edge") || !strcmp(what, "menu")) {
+        if (t->pressSerial == 0) {
+            ALOGW("hwc3-wayland: task %d: %s: no press of the user on the window", t->id, what);
+            return;
+        }
+        if (!strcmp(what, "move")) {
+            xdg_toplevel_move(t->toplevel, seat, t->pressSerial);
+        } else if (!strcmp(what, "edge")) {
+            xdg_toplevel_resize(t->toplevel, seat, t->pressSerial, static_cast<uint32_t>(a));
+        } else {
+            xdg_toplevel_show_window_menu(t->toplevel, seat, t->pressSerial,
+                                          t->margin + static_cast<int32_t>(std::lround(a / scale)),
+                                          t->margin + static_cast<int32_t>(std::lround(b / scale)));
+        }
+    } else if (!strcmp(what, "minimize")) {
+        xdg_toplevel_set_minimized(t->toplevel);
+    } else if (!strcmp(what, "maximize")) {
+        xdg_toplevel_set_maximized(t->toplevel);
+    } else if (!strcmp(what, "unmaximize")) {
+        xdg_toplevel_unset_maximized(t->toplevel);
+    }
+    ALOGI("hwc3-wayland: task %d: %s %d %d asked of the desktop (serial %u)", t->id, what, a, b, t->pressSerial);
+}
+
+// the window's shadow for its size, scale and focus into a new wl_shm buffer of its surface's size (the window and its
+// margin around it); false: it is as drawn (mu held). Along the straight part of an edge the shadow is the same: such a
+// row is the one above, such a part of a row the row's value there
+bool State::drawShadow(Task* t, int32_t margin) {
+    Shadow& d = t->shadow;
+    const int32_t lw = logical(t->w), lh = logical(t->h), sc = std::max(1, static_cast<int32_t>(std::ceil(scale - 1e-3)));
+    if (d.wl != nullptr && d.w == lw && d.h == lh && d.scale == sc && d.focused == t->activated) return false;
+    const int32_t bw = (lw + 2 * margin) * sc, bh = (lh + 2 * margin) * sc;
+    const size_t size = static_cast<size_t>(bw) * static_cast<size_t>(bh) * 4;
+    ::android::base::unique_fd fd(memfd_create("ahl-shadow", MFD_CLOEXEC));
+    if (!fd.ok() || ftruncate(fd.get(), static_cast<off_t>(size)) != 0) return false;
+    void* at = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd.get(), 0);
+    if (at == MAP_FAILED) return false;
+    const BoxShadow* shadows = t->activated ? kShadowFocused : kShadowUnfocused;
+    const double hw = lw / 2.0, hh = lh / 2.0, straight = kCornerRadius + margin;   // this far from a corner: an edge's straight part
+    auto* px = static_cast<uint32_t*>(at);
+    const auto straightRow = [&](int32_t py) { return std::fabs((py + 0.5) / sc - margin - hh) < hh - straight; };
+    for (int32_t py = 0; py < bh; py++) {
+        uint32_t* row = px + static_cast<size_t>(py) * static_cast<size_t>(bw);
+        if (py > 0 && straightRow(py) && straightRow(py - 1)) {   // along the left and right edges: as the row above
+            memcpy(row, row - bw, static_cast<size_t>(bw) * 4);
+            continue;
+        }
+        const double y = (py + 0.5) / sc - margin - hh;
+        const uint32_t middle = static_cast<uint32_t>(std::lround(shadowAlpha(0, y, hw, hh, shadows) * 255)) << 24;
+        for (int32_t x0 = 0; x0 < bw; x0++) {   // black, premultiplied: alpha only
+            const double x = (x0 + 0.5) / sc - margin - hw;
+            row[x0] = std::fabs(x) < hw - straight ? middle
+                                                   : static_cast<uint32_t>(std::lround(shadowAlpha(x, y, hw, hh, shadows) * 255)) << 24;
+        }
+    }
+    wl_shm_pool* pool = wl_shm_create_pool(shm, fd.get(), static_cast<int32_t>(size));
+    wl_buffer* wl = wl_shm_pool_create_buffer(pool, 0, bw, bh, bw * 4, WL_SHM_FORMAT_ARGB8888);
+    wl_shm_pool_destroy(pool);
+    if (d.wl != nullptr) {   // the surface has the new one next: the old one's storage is not written again (wl_surface.attach)
+        wl_buffer_destroy(d.wl);
+        munmap(d.at, d.size);
+    }
+    d.wl = wl, d.at = at, d.size = size, d.w = lw, d.h = lh, d.scale = sc, d.focused = t->activated;
+    return true;
+}
+
 void State::createToplevel(Task* t, const std::string& title, const std::string& appId) {
     t->surface = wl_compositor_create_surface(compositor);
     t->xsurface = xdg_wm_base_get_xdg_surface(wm, t->surface);
@@ -728,12 +976,27 @@ void State::createToplevel(Task* t, const std::string& title, const std::string&
     xdg_toplevel_add_listener(t->toplevel, &kToplevel, t);
     xdg_toplevel_set_title(t->toplevel, title.c_str());
     xdg_toplevel_set_app_id(t->toplevel, appId.c_str());
-    if (decorations != nullptr) {   // the compositor's decoration where it has one (§8)
+    // the decoration the broker asked for (the user's window bar; a system dialog's: the compositor's); without the
+    // protocol (Mutter) the window decorates itself
+    auto wish = wishes.find(t->id);
+    t->wantClient = !t->system() && wish != wishes.end() && wish->second;
+    if (decorations != nullptr) {
         t->decoration = zxdg_decoration_manager_v1_get_toplevel_decoration(decorations, t->toplevel);
         zxdg_toplevel_decoration_v1_add_listener(t->decoration, &kDecoration, t);
-        zxdg_toplevel_decoration_v1_set_mode(t->decoration, ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE);
+        zxdg_toplevel_decoration_v1_set_mode(t->decoration, t->wantClient ? ZXDG_TOPLEVEL_DECORATION_V1_MODE_CLIENT_SIDE
+                                                                          : ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE);
+    } else if (!t->system()) {
+        t->framed = true;
+        ALOGI("hwc3-wayland: task %d: decoration client side (the compositor has no xdg-decoration)", t->id);
+        tell("decoration %d client", t->id);
     }
     t->viewport = wp_viewporter_get_viewport(viewporter, t->surface);
+    t->target = wl_compositor_create_surface(compositor);   // over the planes (commit stacks them)
+    t->targetSub = wl_subcompositor_get_subsurface(subcompositor, t->target, t->surface);
+    t->targetViewport = wp_viewporter_get_viewport(viewporter, t->target);
+    wl_region* none = wl_compositor_create_region(compositor);   // the pointer is on the toplevel's surface
+    wl_surface_set_input_region(t->target, none);
+    wl_region_destroy(none);
     if (t->system()) {   // Android's size: the desktop is asked not to change it
         xdg_toplevel_set_min_size(t->toplevel, logical(t->w), logical(t->h));
         xdg_toplevel_set_max_size(t->toplevel, logical(t->w), logical(t->h));
@@ -754,11 +1017,19 @@ void State::createSystemToplevel(Task* t) {
 }
 
 void State::destroyToplevel(Task* t) {
-    if (pointerTask == t) pointerTask = nullptr;
+    if (pointerTask == t) pointerTask = nullptr, band = 0;
     for (auto& [id, p] : planes)
         if (p->task == t->id) dropSurface(p.get());
     t->order.clear();
     if (t->decoration) zxdg_toplevel_decoration_v1_destroy(t->decoration);
+    wp_viewport_destroy(t->targetViewport);
+    wl_subsurface_destroy(t->targetSub);
+    wl_surface_destroy(t->target);
+    if (t->shadow.wl != nullptr) {
+        wl_buffer_destroy(t->shadow.wl);
+        munmap(t->shadow.at, t->shadow.size);
+        t->shadow = {};
+    }
     wp_viewport_destroy(t->viewport);
     xdg_toplevel_destroy(t->toplevel);
     xdg_surface_destroy(t->xsurface);
@@ -812,7 +1083,11 @@ void State::refuse(int32_t id) {
 // launcher with this token; "launched ID BY", an activity was started into the task by the app of task BY, the task the
 // desktop had active (xdg-activation-v1, activateWith); "kept ID", the broker left the task's size as it was after the desktop's
 // "resize" (the open configure is acknowledged now); "pointer ID touch|mouse", the pointer over the task's window is a finger
-// (the app's setting "mouse as touch") or the mouse
+// (the app's setting "mouse as touch") or the mouse; "decoration ID client|server", before "app" and when the user changes
+// it: the decoration the window asks the compositor for (xdg-decoration; client: the window bar is the broker's side's, the
+// bridge draws the shadow and the band); "move ID", "edge ID EDGES", "menu ID X Y", "minimize ID", "maximize ID on|off": what
+// the window bar asks of the desktop (request). The bridge tells back "decoration ID client|server" (what the compositor
+// does; client also without the protocol) and "state ID [maximized] [fullscreen] [tiled]"
 void State::taskLine(const std::string& line) {
     int32_t id = 0, n = 0;
     char appId[256];
@@ -829,6 +1104,7 @@ void State::taskLine(const std::string& line) {
         told.erase(id);
         asked.erase(id);
         fingers.erase(id);
+        wishes.erase(id);
         auto it = tasks.find(id);
         if (!removed.insert(id).second && it == tasks.end()) return;   // told twice (the desktop's close, onTaskRemoved)
         if (it == tasks.end()) {
@@ -846,6 +1122,32 @@ void State::taskLine(const std::string& line) {
         return;
     }
     char how[16];
+    if (sscanf(line.c_str(), "decoration %d %15s", &id, how) == 2) {   // the decoration the broker asks for (the window bar)
+        std::unique_lock l(mu);
+        const bool client = !strcmp(how, "client");
+        wishes[id] = client;
+        auto it = tasks.find(id);
+        if (it == tasks.end() || it->second->toplevel == nullptr || it->second->wantClient == client) return;
+        it->second->wantClient = client;   // a window there is: the compositor answers (decorationConfigure, a configure)
+        if (it->second->decoration != nullptr)
+            zxdg_toplevel_decoration_v1_set_mode(it->second->decoration, client ? ZXDG_TOPLEVEL_DECORATION_V1_MODE_CLIENT_SIDE
+                                                                                : ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE);
+        return;
+    }
+    // what the broker's side of a window asks of the desktop (request): "move ID", "edge ID EDGES" (xdg_toplevel resize_edge),
+    // "menu ID X Y" (task pixels), "minimize ID", "maximize ID on|off"
+    int32_t a = 0, b = 0;
+    char what[16];
+    if (sscanf(line.c_str(), "move %d", &id) == 1 || sscanf(line.c_str(), "minimize %d", &id) == 1 ||
+        sscanf(line.c_str(), "edge %d %d", &id, &a) == 2 || sscanf(line.c_str(), "menu %d %d %d", &id, &a, &b) == 3 ||
+        sscanf(line.c_str(), "maximize %d %15s", &id, how) == 2) {
+        sscanf(line.c_str(), "%15s", what);
+        if (!strcmp(what, "maximize")) strcpy(what, strcmp(how, "off") ? "maximize" : "unmaximize");
+        std::unique_lock l(mu);
+        auto it = tasks.find(id);
+        if (it != tasks.end()) request(it->second.get(), what, a, b);
+        return;
+    }
     if (sscanf(line.c_str(), "pointer %d %15s", &id, how) == 2) {   // the app's pointer: "touch" (a finger) or "mouse"
         if (!strcmp(how, "touch")) fingers.insert(id); else fingers.erase(id);
         return;
@@ -853,10 +1155,16 @@ void State::taskLine(const std::string& line) {
     if (sscanf(line.c_str(), "kept %d", &id) == 1) {   // the broker left the task's size as it was: the configure's answer
         std::unique_lock l(mu);
         auto it = tasks.find(id);
-        if (it == tasks.end() || it->second->configureSerial == 0) return;
-        xdg_surface_ack_configure(it->second->xsurface, it->second->configureSerial);
-        it->second->configureSerial = 0;
-        if (it->second->shown) commit(it->second.get());
+        if (it == tasks.end()) return;
+        Task* t = it->second.get();
+        if (t->resizing) {   // answered: the desktop's latest size, if it asked for another one meanwhile
+            t->resizing = false;
+            resize(t);
+        }
+        if (t->configureSerial == 0 || t->resizing) return;   // (a newer size is under way: its frame answers the configure)
+        xdg_surface_ack_configure(t->xsurface, t->configureSerial);
+        t->configureSerial = 0;
+        if (t->shown) commit(t);
         return;
     }
     char token[256];
@@ -978,7 +1286,6 @@ void State::layout(Display* display, int64_t now) {
 const char* State::clientReason(Layer* layer, const std::array<int32_t, 5>& task, const std::vector<common::Rect>& below) const {
     const Composition type = layer->getCompositionType();
     if (type == Composition::CLIENT) return "SurfaceFlinger composes it";
-    if (subcompositor == nullptr || shm == nullptr || clear.wl == nullptr) return "the compositor has no subsurfaces or wl_shm";
     const common::Rect f = layer->getDisplayFrame();
     for (const common::Rect& c : below)
         if (f.left < c.right && c.left < f.right && f.top < c.bottom && c.top < f.bottom) return "over a layer in the client target";
@@ -1097,14 +1404,25 @@ void State::update(Plane* p, Layer* layer, std::vector<std::pair<int64_t, Buffer
     }
 }
 
-// a task's window as the last frame has it, in one commit of its toplevel (mu held; the window is configured): its planes
-// (subsurfaces, synchronised: their state applies with the toplevel's commit), below the toplevel's own surface, which
-// shows the task's part of the client target while layers of the task are in it, else nothing (a transparent pixel)
+// a task's window as the last frame has it, in one commit of its toplevel (mu held; the window is configured): the
+// toplevel's own surface is its base (a transparent pixel, or the shadow and band of a window that decorates itself), over it
+// its planes and the target surface with the task's part of the client target while layers of the task are in it
+// (subsurfaces, synchronised: their state applies with the toplevel's commit). The window lies in its surface at the margin
+// of its shadow, its window geometry
 void State::commit(Task* t) {
     if (t->configureSerial != 0 && (t->w != t->sinceW || t->h != t->sinceH)) {   // the configure's answer
         xdg_surface_ack_configure(t->xsurface, t->configureSerial);
         t->configureSerial = 0;
     }
+    if (t->resizing && (t->w != t->fromW || t->h != t->fromH)) {   // the broker's resize is answered: the next size, if any
+        t->resizing = false;
+        resize(t);
+    }
+    const int32_t m = t->inset();
+    const bool moved = m != t->margin;   // the window's place in its surface changed: every subsurface moves with it
+    if (moved)
+        ALOGI("hwc3-wayland: task %d: %s", t->id, m > 0 ? "decorates itself: a shadow and a resize band around it" : "no shadow");
+    t->margin = m;
     std::vector<std::pair<int64_t, Plane*>> order;
     for (auto& [id, p] : planes)
         if (p->task == t->id && (p->colour || p->current != nullptr)) order.emplace_back(id, p.get());
@@ -1119,7 +1437,7 @@ void State::commit(Task* t) {
             wl_region_destroy(none);
             p->dirty = true;
         }
-        if (!p->dirty) continue;
+        if (!p->dirty && !moved) continue;
         if (p->colour) {
             if (p->pixel.wl == nullptr && !makePixel(&p->pixel)) continue;
             *p->pixel.at = p->argb;
@@ -1137,36 +1455,63 @@ void State::commit(Task* t) {
                                    wl_fixed_from_double(p->crop.right - p->crop.left), wl_fixed_from_double(p->crop.bottom - p->crop.top));
         }
         wp_viewport_set_destination(p->viewport, logical(p->frame.right - p->frame.left), logical(p->frame.bottom - p->frame.top));
-        wl_subsurface_set_position(p->sub, static_cast<int32_t>(std::lround((p->frame.left - t->x) / scale)),
-                                   static_cast<int32_t>(std::lround((p->frame.top - t->y) / scale)));
+        wl_subsurface_set_position(p->sub, m + static_cast<int32_t>(std::lround((p->frame.left - t->x) / scale)),
+                                   m + static_cast<int32_t>(std::lround((p->frame.top - t->y) / scale)));
         wl_surface_commit(p->surface);
         p->dirty = false;
     }
     std::vector<int64_t> ids;
     for (auto& [id, p] : order)
         if (p->surface != nullptr) ids.push_back(id);
-    if (ids != t->order) {   // top to bottom, each below the one before; the top one below the toplevel's surface
-        wl_surface* above = t->surface;
-        for (auto it = order.rbegin(); it != order.rend(); ++it) {
-            if (it->second->surface == nullptr) continue;
-            wl_subsurface_place_below(it->second->sub, above);
-            above = it->second->surface;
+    if (ids != t->order) {   // bottom to top over the base, each over the one before; the target surface over them all
+        wl_surface* below = t->surface;
+        for (auto& [id, p] : order) {
+            if (p->surface == nullptr) continue;
+            wl_subsurface_place_above(p->sub, below);
+            below = p->surface;
         }
+        wl_subsurface_place_above(t->targetSub, below);
         t->order = ids;
     }
     Buffer* target = t->client ? last : nullptr;
     if (target != nullptr) {
-        wl_surface_attach(t->surface, target->wl, 0, 0);
-        wp_viewport_set_source(t->viewport, wl_fixed_from_int(t->x), wl_fixed_from_int(t->y), wl_fixed_from_int(t->w),
+        wl_surface_attach(t->target, target->wl, 0, 0);
+        wp_viewport_set_source(t->targetViewport, wl_fixed_from_int(t->x), wl_fixed_from_int(t->y), wl_fixed_from_int(t->w),
                                wl_fixed_from_int(t->h));
+        wp_viewport_set_destination(t->targetViewport, logical(t->w), logical(t->h));
+        wl_surface_damage_buffer(t->target, 0, 0, INT32_MAX, INT32_MAX);
         target->busy = true;
+    } else {
+        wl_surface_attach(t->target, nullptr, 0, 0);   // hidden
+    }
+    wl_subsurface_set_position(t->targetSub, m, m);
+    wl_surface_commit(t->target);
+    // the base; its commit carries the window's presentation feedback (presentDisplay): it is damaged with every commit, an
+    // unchanged shadow at its first pixel only (no upload of the whole)
+    if (m > 0) {
+        const bool drawn = drawShadow(t, m);
+        wl_surface_attach(t->surface, t->shadow.wl, 0, 0);
+        wp_viewport_set_source(t->viewport, wl_fixed_from_int(-1), wl_fixed_from_int(-1), wl_fixed_from_int(-1), wl_fixed_from_int(-1));
+        wp_viewport_set_destination(t->viewport, logical(t->w) + 2 * m, logical(t->h) + 2 * m);
+        if (drawn) wl_surface_damage_buffer(t->surface, 0, 0, INT32_MAX, INT32_MAX);
+        else wl_surface_damage_buffer(t->surface, 0, 0, 1, 1);
+        wl_region* in = wl_compositor_create_region(compositor);   // the window and the band around it
+        wl_region_add(in, m - kBand, m - kBand, logical(t->w) + 2 * kBand, logical(t->h) + 2 * kBand);
+        wl_surface_set_input_region(t->surface, in);
+        wl_region_destroy(in);
     } else {
         wl_surface_attach(t->surface, clear.wl, 0, 0);
         wp_viewport_set_source(t->viewport, wl_fixed_from_int(-1), wl_fixed_from_int(-1), wl_fixed_from_int(-1), wl_fixed_from_int(-1));
+        wp_viewport_set_destination(t->viewport, logical(t->w), logical(t->h));
+        wl_surface_damage_buffer(t->surface, 0, 0, INT32_MAX, INT32_MAX);
+        if (moved) wl_surface_set_input_region(t->surface, nullptr);   // all of it
+        if (t->shadow.wl != nullptr) {   // no shadow while maximized, fullscreen, tiled or decorated by the compositor
+            wl_buffer_destroy(t->shadow.wl);
+            munmap(t->shadow.at, t->shadow.size);
+            t->shadow = {};
+        }
     }
-    wp_viewport_set_destination(t->viewport, logical(t->w), logical(t->h));
-    xdg_surface_set_window_geometry(t->xsurface, 0, 0, logical(t->w), logical(t->h));
-    wl_surface_damage_buffer(t->surface, 0, 0, INT32_MAX, INT32_MAX);
+    xdg_surface_set_window_geometry(t->xsurface, m, m, logical(t->w), logical(t->h));
     wl_surface_commit(t->surface);
     t->dirty = false;
     if (t->shown) return;
@@ -1289,13 +1634,19 @@ HWC3::Error WaylandFrameComposer::init() {
     wl_registry_add_listener(wl_display_get_registry(s.dpy), &kRegistry, &s);
     wl_display_roundtrip(s.dpy);
     wl_display_roundtrip(s.dpy);
-    if (!s.compositor || !s.wm || !s.viewporter || !s.dmabuf) {
-        ALOGE("hwc3-wayland: the compositor lacks wl_compositor, xdg_wm_base, wp_viewporter or linux-dmabuf: no windows");
+    if (!s.compositor || !s.subcompositor || !s.shm || !s.wm || !s.viewporter || !s.dmabuf) {
+        ALOGE("hwc3-wayland: the compositor lacks wl_compositor, wl_subcompositor, wl_shm, xdg_wm_base, wp_viewporter or"
+              " linux-dmabuf: no windows");
         wl_display_disconnect(s.dpy);
         s.dpy = nullptr;
         return HWC3::Error::None;
     }
-    if (s.shm != nullptr && !s.makePixel(&s.clear)) ALOGE("hwc3-wayland: no wl_shm pixel: every layer stays in the client target");
+    if (!s.makePixel(&s.clear)) {   // a window's base without a shadow
+        ALOGE("hwc3-wayland: no wl_shm pixel: no windows");
+        wl_display_disconnect(s.dpy);
+        s.dpy = nullptr;
+        return HWC3::Error::None;
+    }
     if (s.xdgOutputs != nullptr) {   // the outputs' logical sizes
         for (auto& o : s.outputs) zxdg_output_v1_add_listener(zxdg_output_manager_v1_get_xdg_output(s.xdgOutputs, o->wl), &kXdgOutput, o.get());
         wl_display_roundtrip(s.dpy);

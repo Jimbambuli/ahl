@@ -25,7 +25,8 @@ import java.util.concurrent.ConcurrentHashMap;
  *   backswipe   1, for the starter itself: a horizontal swipe of the mouse is Back (for all apps)
  *   backkey     for the starter itself: the key or mouse button that is Back (for all apps): KeyEvent names without KEYCODE_,
  *               with modifiers before them (CTRL+ALT+SHIFT+META+), e.g. ALT+DPAD_LEFT; or BUTTON_BACK, BUTTON_FORWARD (mouse)
- * The window bar and Back are the desktop's side of a task's window (DesktopTasks tells the Wayland bridge at once).
+ * The window bar is the desktop's side of a task's window (DesktopTasks tells the Wayland bridge its decoration at once);
+ * backswipe and backkey are kept, nothing acts on them yet.
  * For the starter app (a system app) and the shell, as a content provider of the system (call()):
  *   get PACKAGE -> the keys, "menu_entry" (boolean; not there: unknown), "preparing" (its code is being compiled), "label"
  *   (the shell cannot read the APK)
