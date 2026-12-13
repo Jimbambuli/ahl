@@ -57,6 +57,7 @@ public final class D {
         if (err != null) log("broker: class loader namespace: " + err);
         System.loadLibrary("ahl_d_rt");     // the RPC binder natives (aosp/vendor/ahl/rpc)
         System.loadLibrary("ahl_d_lock");   // DeviceLife.nLock (jni/lock_device.c)
+        System.loadLibrary("ahl_d_seal");   // SystemZygote.nIsolatedProtection (jni/seal_device.c)
         // no preForkInit: RuntimeInit.main of app_process ran it (DDM handlers twice: "already registered")
         Looper.prepareMainLooper();
     }

@@ -10,6 +10,7 @@
 //   setgroups                       no supplementary groups exist for an app here
 //   setresuid/setresgid             to another uid than the sandbox's only one: the app's uid stays (one app per sandbox)
 //   setpriority                     a refused niceness (RLIMIT_NICE 0) keeps the current one
+//   prctl(PR_SET_DUMPABLE, 1)       after the specialization: the process stays not dumpable (below)
 //   capset                          capabilities the sandbox has none of (SetInheritable: CAP_SYS_NICE for the gid
 //                                   virtualmachine, com.android.shell; AOSP masks the others itself, CalculateCapabilities)
 //   chown/lchown/fchown             files stay the sandbox's uid's (app_process: /data/dalvik-cache to root)
@@ -25,10 +26,20 @@
 // zygote, ahl.SystemZygote) runs under its app's uid as well. What a device gives it by uid and SELinux (isolated_app),
 // it gets here at the same point, its setresuid: getuid() and geteuid() report the isolated uid (Process.myUid()); its
 // service manager is its own broker socket /dev/socket/isolated/UID (box.sh appzygote; connect() to
-// /dev/socket/rpc_servicemanager goes there: the broker knows the caller by the socket); and Landlock (jni/seal.h) leaves it
-// the device's read-only partitions, its app's code and no other UNIX socket than that one and logd's, no TCP/UDP, no abstract socket or
-// signal outside. Without the kernel's confinement of UNIX sockets (Landlock ABI 9) it could reach its app's broker
-// socket, so it does not run there (it ends before any of its code).
+// /dev/socket/rpc_servicemanager goes there: the broker knows the caller by the socket, and serves no other uid's socket
+// to it); and jni/seal.h confines it, always, with the best the kernel has (AHL draft 8.3 §6.3): seccomp (no network, no
+// socket to listen on, nothing written or changed on disk, no other process reached, no namespace, no program run) and
+// Landlock in the kernel's highest ABI (the device's read-only partitions, its app's code and no other UNIX socket than
+// that one and logd's, no TCP/UDP, no abstract socket or signal outside; what an older ABI lacks is left out). Without
+// Landlock it is in its app's sandbox (it reads what its app can). It starts in every case; the self-test shows what is
+// in effect (ro.ahl.isolated_protection, set by the broker: seal_report).
+// Not dumpable (NAMED DEVIATION in its means, as on a device in its effect): on a device the kernel resets the flag where the
+// specialized process changes its uid (setresuid from the zygote's root: /proc/sys/fs/suid_dumpable, 0), and with it
+// ptrace and the descriptors of the process (pidfd_getfd) for every other process. Here the uid does not change (every
+// process of the user has it), so the reset is done at that call; and AOSP's later PR_SET_DUMPABLE 1 (a debuggable app,
+// profiling from the shell, debuggerd's handler before crash_dump) is reported as done without effect: a dumpable process
+// would be open to any other app's process that holds a pidfd of it (a peer of a Unix socket, SO_PEERPIDFD), the uid
+// being the same. A debug way that keeps the isolation is not there yet (§6.3).
 // The sandbox of the system's packages (AHL_UIDS, box.sh appzygote with AHL_APP_SHARED: one zygote for all of them, as on a
 // device) holds processes of several uids under the sandbox's one. As for an isolated process, the refused setresuid and
 // setresgid are where a process gets what its uid gives it on a device: getuid()/geteuid() and getgid()/getegid() report
@@ -131,8 +142,10 @@ static char world[256];         // AHL_WORLD (Flatpak), or empty
 static size_t world_len;
 
 static int32_t is_isolated(uid_t u) { return u % 100000 >= 90000 && u % 100000 <= 99999; }   // AID_ISOLATED_START..END (app zygotes' and others)
+static int32_t specialized;   // the uid change of the zygote's specialization was made: not dumpable from then on (above)
 
-// an isolated process: the uid it reports, its broker socket, Landlock (above); single-threaded (the zygote's child)
+// an isolated process: the uid it reports, its broker socket, Landlock and seccomp (above); single-threaded (the zygote's
+// child). A confinement the kernel refuses ends the process: it never runs with less than the kernel offers.
 static void isolate(uid_t u) {
     char sock[64];
     snprintf(sock, sizeof(sock), "/dev/socket/isolated/%u", (uint32_t)u);
@@ -143,14 +156,18 @@ static void isolate(uid_t u) {
                         "/sys/devices/system/cpu", "/data/resource-cache", "/metadata/aconfig/maps", "/metadata/aconfig/boot", "/data/app"};
     const char* sockets[] = {sock, "/dev/socket/logdw"};
     size_t n = sizeof(ro) / sizeof(ro[0]) - (access("/data/app", F_OK) == 0 ? 0 : 1);
-    if (seal_landlock_abi() < 9 || seal_landlock(ro, n, NULL, sockets, 2) != 0) {
-        fprintf(stderr, "ahl-appzygote: isolated uid %u: no Landlock confinement of UNIX sockets (ABI %ld < 9) or it failed: ends\n",
-                (uint32_t)u, seal_landlock_abi());
+    if (seal_landlock_abi() >= 1 && seal_landlock(ro, n, NULL, sockets, 2) != 0) {
+        fprintf(stderr, "ahl-appzygote: isolated uid %u: Landlock ABI %ld refused: ends\n", (uint32_t)u, seal_landlock_abi());
+        _exit(127);
+    }
+    if (seal_seccomp() != 0) {
+        fprintf(stderr, "ahl-appzygote: isolated uid %u: seccomp refused: ends\n", (uint32_t)u);
         _exit(127);
     }
     isolated = (int32_t)u;
-    char m[96];
-    snprintf(m, sizeof(m), "isolated uid %u: its own broker socket, under Landlock ABI %ld", (uint32_t)u, seal_landlock_abi());
+    char m[200], r[150];
+    seal_report(r, sizeof(r));
+    snprintf(m, sizeof(m), "isolated uid %u: its own broker socket, %s", (uint32_t)u, r);
     tell(10, m);
 }
 
@@ -163,6 +180,12 @@ static void own_uid_is(uid_t r) {   // the shared sandbox: the uid this process 
 
 int setresuid(uid_t r, uid_t e, uid_t s) {
     int32_t rc = (int32_t)syscall(SYS_setresuid, r, e, s);   // bionic: a plain system call as well
+    // the kernel's reset of a device at the uid change (above), before any code of the app
+    if ((rc == 0 || refused(rc)) && NEXT(prctl)(PR_SET_DUMPABLE, 0, 0, 0, 0) != 0) {
+        fprintf(stderr, "ahl-appzygote: uid %u: PR_SET_DUMPABLE 0 failed: ends\n", (uint32_t)r);
+        _exit(127);
+    }
+    specialized = 1;
     // the shared sandbox runs as the system's uid: a process specialized to it (an app of android.uid.system: Settings,
     // KeyChain) gets it granted, and needs the broker socket of its uid all the same (its service manager)
     if (rc == 0 && shared && own_uid < 0 && !is_isolated(r)) own_uid_is(r);
@@ -235,6 +258,10 @@ int prctl(int op, ...) {
     unsigned long a2 = va_arg(ap, unsigned long), a3 = va_arg(ap, unsigned long), a4 = va_arg(ap, unsigned long), a5 = va_arg(ap, unsigned long);
     va_end(ap);
     int (*f)(int, ...) = NEXT(prctl);
+    if (op == PR_SET_DUMPABLE && a2 != 0 && specialized) {
+        tell(13, "prctl(PR_SET_DUMPABLE, 1) after the specialization: the process stays not dumpable, reported as done");
+        return 0;
+    }
     int32_t rc = f(op, a2, a3, a4, a5);
     if (rc == 0 || errno != EPERM || op != PR_CAPBSET_DROP) return rc;
     if (f(PR_CAPBSET_READ, a2, 0, 0, 0) == 0) tell(5, "prctl(PR_CAPBSET_DROP) of a capability not in the bounding set, reported as done");

@@ -192,6 +192,7 @@ final class Broker {
         LAZY.put("ahl.app_config", AppConfig.Service::new);
         D.setServiceManager(sm);
         Rpc.setServiceManager(sm);   // and for its native code (InProcessServiceManager: no Parcel within the process)
+        SystemZygote.reportProtection();   // before any app's process
         SystemServices.boot(System.getenv("AHL_B") + "/system-services.txt");
         serveAt(sockDir + "/shell.sock", Process.SHELL_UID, 0);
         Files.deleteIfExists(Paths.get(SHELL));
