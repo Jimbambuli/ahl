@@ -118,10 +118,31 @@ public class Main extends Activity {
         return "wifi=" + nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) + " ethernet=" + nc.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
                 + " internet=" + nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
                 + " validated=" + nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-                + " notMetered=" + nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED);
+                + " notMetered=" + nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+                + (nc.getTransportInfo() instanceof android.net.wifi.WifiInfo ? " " + wifi((android.net.wifi.WifiInfo) nc.getTransportInfo()) : "");
+    }
+
+    /** A Wi-Fi network's WifiInfo as the app gets it (without a location permission: SSID and BSSID redacted). */
+    static String wifi(android.net.wifi.WifiInfo w) {
+        return "wifiinfo ssid=" + w.getSSID() + " bssid=" + w.getBSSID() + " rssi=" + w.getRssi() + " freq=" + w.getFrequency()
+                + " speed=" + w.getLinkSpeed() + " security=" + w.getCurrentSecurityType();
+    }
+
+    /** WifiManager (WifiService): there with FEATURE_WIFI; a multicast lock held and released; the Wi-Fi state. */
+    static void wifiManager(Context c) {
+        android.net.wifi.WifiManager wm = c.getSystemService(android.net.wifi.WifiManager.class);
+        log("wifi manager " + (wm != null) + " feature " + c.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_WIFI));
+        if (wm == null) return;
+        android.net.wifi.WifiManager.MulticastLock l = wm.createMulticastLock("ahl-systest");
+        l.acquire();
+        boolean held = l.isHeld();
+        l.release();
+        log("wifi multicast lock held " + held + " released " + !l.isHeld());
+        log("wifi state " + wm.getWifiState() + " enabled " + wm.isWifiEnabled());
     }
 
     static void net(Context c) throws Exception {
+        wifiManager(c);
         ConnectivityManager cm = c.getSystemService(ConnectivityManager.class);
         Network n = cm.getActiveNetwork();
         log("net active " + n + " " + caps(cm.getNetworkCapabilities(n)));

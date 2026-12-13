@@ -214,6 +214,14 @@ final class SystemServices {
             networkPolicy = new com.android.server.net.NetworkPolicyManagerService(ctx, ams, networkManagement);
             android.os.ServiceManager.addService(android.content.Context.NETWORK_POLICY_SERVICE, networkPolicy);
         });
+        steps.put("wifi", () -> {
+            // SystemServer :2203-2213: WifiService first, then WifiScanningService, with FEATURE_WIFI (device-world.sh declares it
+            // when the desktop has a Wi-Fi device); RTT, Aware, Direct and USD only with their features, which are not declared
+            if (!ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_WIFI)) return;
+            String jar = "/apex/com.android.wifi/javalib/service-wifi.jar";
+            ssm.startServiceFromJar("com.android.server.wifi.WifiService", jar);
+            ssm.startServiceFromJar("com.android.server.wifi.scanner.WifiScanningService", jar);
+        });
         steps.put("connectivity", () -> {
             // ConnectivityService's BPF maps in memory, set in the class loader of its jar before startServiceFromJar
             // constructs it (the loader of the standalone jar, made in boot as ZygoteInit prefetches it)

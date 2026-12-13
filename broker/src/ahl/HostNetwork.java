@@ -24,6 +24,12 @@ final class HostNetwork {
         int mtu;
         int connectivity = -1;   // NetworkManager's NMConnectivityState for it (0 unknown .. 4 full); -1: from the kernel
         String checkUri;         // NetworkManager's ConnectivityCheckUri
+        // Wi-Fi: the access point NetworkManager's device is on (its ActiveAccessPoint): SSID (bytes), BSSID, signal strength
+        // (NetworkManager's percent), frequency (MHz), the device's bit rate (kbit/s), its security flags; else null / -1
+        byte[] ssid;
+        String bssid;
+        int strength = -1, frequency = -1, bitrate = -1;
+        int flags, wpaFlags, rsnFlags;   // NM80211ApFlags, NM80211ApSecurityFlags
         long metric = Long.MAX_VALUE;   // of its default route (netlink); the order of the networks that are not the default
         final List<String[]> addrs = new ArrayList<>();   // {address, prefix}
         final List<String> dns = new ArrayList<>(), domains = new ArrayList<>();
@@ -31,7 +37,7 @@ final class HostNetwork {
         @Override public String toString() {
             StringBuilder a = new StringBuilder();
             for (String[] x : addrs) a.append(x[0]).append('/').append(x[1]).append(' ');
-            return transport + " " + iface + (dflt ? " default" : "") + " internet=" + internet + " validated=" + validated + " portal=" + portal
+            return transport + " " + iface + (ssid != null ? " ssid=" + new String(ssid, java.nio.charset.StandardCharsets.UTF_8) + " bssid=" + bssid : "") + (dflt ? " default" : "") + " internet=" + internet + " validated=" + validated + " portal=" + portal
                     + " metered=" + metered + " addrs=" + a.toString().trim() + " gw=" + gateway4 + "," + gateway6 + " dns=" + dns + " mtu=" + mtu;
         }
     }
@@ -110,6 +116,7 @@ final class HostNetwork {
             s.mtu = num(dev.get("Mtu"));
             met = num(dev.get("Metered"));
             dc = Math.max(num(dev.get("Ip4Connectivity")), num(dev.get("Ip6Connectivity")));   // per device since NetworkManager 1.16
+            if (s.transport.equals("wifi")) wireless(s, (String) devs.get(0));
         }
         if (s.iface == null || s.iface.equals("lo") || "loopback".equals(type)) return null;
         for (String v : new String[] {"4", "6"}) {
@@ -138,6 +145,20 @@ final class HostNetwork {
         s.portal = c == 2;
         s.connectivity = c;
         return s;
+    }
+
+    /** The access point of a Wi-Fi device of NetworkManager (Device.Wireless ActiveAccessPoint, AccessPoint). */
+    private void wireless(State s, String dev) throws Dbus.Error {
+        Map<String, Object> w = bus.getAll(NM, dev, NM + ".Device.Wireless");
+        s.bitrate = num(w.get("Bitrate"));
+        String ap = str(w.get("ActiveAccessPoint"));
+        if (ap == null || ap.equals("/")) return;
+        Map<String, Object> a = bus.getAll(NM, ap, NM + ".AccessPoint");
+        if (a.get("Ssid") instanceof byte[]) s.ssid = (byte[]) a.get("Ssid");
+        s.bssid = str(a.get("HwAddress"));
+        s.strength = num(a.get("Strength"));
+        s.frequency = num(a.get("Frequency"));
+        s.flags = Math.max(num(a.get("Flags")), 0); s.wpaFlags = Math.max(num(a.get("WpaFlags")), 0); s.rsnFlags = Math.max(num(a.get("RsnFlags")), 0);
     }
 
     /** /proc/net/route, /proc/net/ipv6_route: interface -> {gateway, metric} of its default route with the lowest metric. */
