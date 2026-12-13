@@ -122,7 +122,7 @@ public class NsProbe extends Activity {
             log("procmount " + pkg + " " + w[4] + " nspid " + field(w[4] + "/self/status", "NSpid") + " pidns " + link(w[4] + "/self/ns/pid"));
         }
         // the services an app finds on a device, and some only the system finds (init's lazy artd among them)
-        for (String l : (Svc.probe(pkg, Svc.APP) + Svc.probe(pkg, Svc.SYSTEM) + Svc.list(pkg) + Keys.probe(pkg)).split("\n")) log(l);
+        for (String l : (Svc.probe(pkg, Svc.APP) + Svc.probe(pkg, Svc.SYSTEM) + Svc.list(pkg) + Keys.probe(pkg) + Props.probe(pkg)).split("\n")) log(l);
         log("marker " + pkg + " " + m.getPath() + " " + m.getCanonicalPath());
         change("own", m.getPath());
         // its own directory of the shared storage (the emulated volume, StorageManagerService's): a marker there too
