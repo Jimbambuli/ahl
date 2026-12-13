@@ -66,6 +66,7 @@
 #include <dirent.h>
 #include <dlfcn.h>
 #include <errno.h>
+#include <limits.h>
 #include <linux/capability.h>
 #include <sched.h>
 #include <stdarg.h>
@@ -188,6 +189,33 @@ int access(const char* path, int mode) {
     return NEXT(access)(path, mode);
 }
 
+// The places the app's code links resolve to: in a portal sub-sandbox /data/app/~~X/PKG-Y is a link into a view of the app's code
+// (box.sh appzygote: AHL_RUN/code/UID), and Landlock decides by the place a path resolves to (natively they are directories,
+// none is listed). Before the confinement, single-threaded.
+#define MAX_CODE 16
+static char code_targets[MAX_CODE][256];
+static size_t list_code_targets(void) {
+    size_t k = 0;
+    DIR* a = opendir("/data/app");
+    if (a == NULL) return 0;
+    for (struct dirent* e; k < MAX_CODE && (e = readdir(a)) != NULL;) {
+        if (e->d_name[0] == '.') continue;
+        char p[256];
+        if (snprintf(p, sizeof(p), "/data/app/%s", e->d_name) >= (int)sizeof(p)) continue;
+        DIR* b = opendir(p);
+        if (b == NULL) continue;
+        for (struct dirent* f; k < MAX_CODE && (f = readdir(b)) != NULL;) {
+            char q[512], r[PATH_MAX];
+            struct stat st;
+            if (f->d_name[0] == '.' || snprintf(q, sizeof(q), "%s/%s", p, f->d_name) >= (int)sizeof(q)) continue;
+            if (lstat(q, &st) == 0 && S_ISLNK(st.st_mode) && realpath(q, r) != NULL && strlen(r) < sizeof(code_targets[0])) strcpy(code_targets[k++], r);
+        }
+        closedir(b);
+    }
+    closedir(a);
+    return k;
+}
+
 // an isolated process: the uid it reports, its broker socket, Landlock and seccomp (above), the property areas of isolated_app;
 // single-threaded (the zygote's child). A confinement the kernel refuses ends the process: it never runs with less than the
 // kernel offers.
@@ -207,9 +235,11 @@ static void isolate(uid_t u) {
     const char* fixed[] = {"/system", "/vendor", "/product", "/apex", "/linkerconfig", "/proc",
                            "/sys/devices/system/cpu", "/data/resource-cache", "/data/dalvik-cache", "/metadata/aconfig/maps", "/metadata/aconfig/boot", "/data/app"};
     const size_t nf = sizeof(fixed) / sizeof(fixed[0]) - (access("/data/app", F_OK) == 0 ? 0 : 1);
-    static const char* ro[sizeof(fixed) / sizeof(fixed[0]) + MAX_PROPS];
+    static const char* ro[sizeof(fixed) / sizeof(fixed[0]) + MAX_CODE + MAX_PROPS];
     size_t n = 0;
     for (size_t i = 0; i < nf; i++) ro[n++] = fixed[i];
+    const size_t nc = nf == sizeof(fixed) / sizeof(fixed[0]) ? list_code_targets() : 0;   // the code's links' targets
+    for (size_t i = 0; i < nc; i++) ro[n++] = code_targets[i];
     for (size_t i = 0; i < n_isolated_props; i++) ro[n++] = isolated_props[i];
     const char* sockets[] = {sock, "/dev/socket/logdw"};
     if (seal_landlock_abi() >= 1 && seal_landlock(ro, n, NULL, sockets, 2) != 0) {
