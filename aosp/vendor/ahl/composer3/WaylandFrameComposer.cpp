@@ -1132,6 +1132,8 @@ void State::taskLine(const std::string& line) {
         if (it->second->decoration != nullptr)
             zxdg_toplevel_decoration_v1_set_mode(it->second->decoration, client ? ZXDG_TOPLEVEL_DECORATION_V1_MODE_CLIENT_SIDE
                                                                                 : ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE);
+        else if (!it->second->system())   // no xdg-decoration: the window still decorates itself, whatever was asked
+            tell("decoration %d client", id);
         return;
     }
     // what the broker's side of a window asks of the desktop (request): "move ID", "edge ID EDGES" (xdg_toplevel resize_edge),

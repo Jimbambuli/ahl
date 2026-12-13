@@ -19,13 +19,14 @@ import java.util.concurrent.ConcurrentHashMap;
  *   debug  debug | full: every start is recorded                         size   WxH (dp): of its windows; the last one the desktop gave
  *   menu   off: no desktop entry is made when it is installed
  *   offered  1: its desktop entry was offered in this installation (DesktopEntries: once per installation); not a setting
- *   bar    the window bar: back (with a back button), system (the desktop's decoration), nav (the desktop's and a navigation bar),
- *          aosp (the caption of AOSP's desktop mode); not set: the starter's own setting, the default of all apps (else back)
+ *   bar    the window bar: back (the world's bar with a back button), system (the desktop's decoration), nav (the desktop's and
+ *          a navigation bar); not set: the starter's own setting, the default of all apps (else back). A value kept from before
+ *          (aosp, the caption of AOSP's desktop mode, an option no more) reads as not set
  *   background  1, for the starter itself: the broker stays when nothing is left to do, and starts with the desktop session
  *   backswipe   1, for the starter itself: a horizontal swipe of the mouse is Back (for all apps)
  *   backkey     for the starter itself: the key or mouse button that is Back (for all apps): KeyEvent names without KEYCODE_,
  *               with modifiers before them (CTRL+ALT+SHIFT+META+), e.g. ALT+DPAD_LEFT; or BUTTON_BACK, BUTTON_FORWARD (mouse)
- * The window bar is the desktop's side of a task's window (DesktopTasks tells the Wayland bridge its decoration at once);
+ * The window bar acts at once on the windows there are (DesktopTasks: the decoration, ahl.WindowBar: the world's bars);
  * backswipe and backkey are kept, nothing acts on them yet.
  * For the starter app (a system app) and the shell, as a content provider of the system (call()):
  *   get PACKAGE -> the keys, "menu_entry" (boolean; not there: unknown), "preparing" (its code is being compiled), "label"
@@ -88,8 +89,13 @@ final class AppConfig {
 
     /** The window bar of pkg's windows: its own, else the starter's (the default of all apps), else back. */
     static String bar(String pkg) {
-        String own = get(pkg, "bar"), all = get(STARTER, "bar");
+        String own = ownBar(pkg), all = ownBar(STARTER);
         return own != null ? own : all != null ? all : "back";
+    }
+    /** pkg's own window bar, null: none (or one kept from before that is no option any more) */
+    private static String ownBar(String pkg) {
+        String v = get(pkg, "bar");
+        return "back".equals(v) || "system".equals(v) || "nav".equals(v) ? v : null;
     }
 
     /** Android services are kept ready: asked for often (DeviceLife), the map is in memory. */
@@ -103,7 +109,7 @@ final class AppConfig {
             case "debug": ok = v.equals("debug") || v.equals("full"); break;
             case "size": ok = v.matches("[1-9]\\d{1,3}x[1-9]\\d{1,3}"); break;
             case "menu": ok = v.equals("off"); break;
-            case "bar": ok = v.equals("back") || v.equals("system") || v.equals("nav") || v.equals("aosp"); break;
+            case "bar": ok = v.equals("back") || v.equals("system") || v.equals("nav"); break;
             case "backswipe": ok = v.equals("1") && pkg.equals(STARTER); break;
             case "backkey": ok = pkg.equals(STARTER) && v.matches("((CTRL|ALT|SHIFT|META)\\+)*[A-Z][A-Z0-9_]*") && (v.startsWith("BUTTON_")
                     ? v.equals("BUTTON_BACK") || v.equals("BUTTON_FORWARD") : android.view.KeyEvent.keyCodeFromString("KEYCODE_" + v.replaceAll(".*\\+", "")) != android.view.KeyEvent.KEYCODE_UNKNOWN); break;
@@ -205,7 +211,7 @@ final class AppConfig {
             switch (method) {
                 case "get": {
                     Bundle r = new Bundle();
-                    for (String n : new String[] {"sdk", "mouse", "debug", "size", "menu", "bar", "background", "backswipe", "backkey"}) r.putString(n, get(pkg, n));
+                    for (String n : new String[] {"sdk", "mouse", "debug", "size", "menu", "bar", "background", "backswipe", "backkey"}) r.putString(n, n.equals("bar") ? ownBar(pkg) : get(pkg, n));
                     Boolean e = DesktopEntries.has(pkg);
                     if (e != null) r.putBoolean("menu_entry", e);
                     r.putString("label", a.loadLabel(pm).toString());

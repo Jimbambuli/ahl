@@ -41,19 +41,22 @@ import java.nio.charset.StandardCharsets;
  * The display's density is the desktop's scale (the bridge's "scale", 1/120): 160 dpi per logical pixel of the desktop, so a
  * dp is a logical pixel of the desktop, through WindowManager's forced density (the user's display size, as Settings sets it).
  * Lines on /dev/socket/desktop/tasks (the bridge's connection): in "close ID", "focus ID", "blur ID", "refused ID ACTIVE",
- * "resize ID W H" (display pixels), "scale S" (others are only reported: "gone", "shown", "decoration"); out "kept ID" (a resize
+ * "resize ID W H" (display pixels), "scale S", "decoration ID client|server" (what the compositor does with the window) and
+ * "state ID [maximized] [fullscreen] [tiled]" (both for the world's bars, WindowBar; others are only reported: "gone",
+ * "shown"); out "kept ID" (a resize
  * left the task's size as it was: the bridge answers the desktop's configure with the window as it is), "pointer ID touch|mouse"
  * (after "app": the pointer over its window is a finger, the app's setting "mouse", or the mouse), "app ID APPID TITLE" (again when
  * the title changes), "decoration ID client|server" (before "app" and when the starter changes it: the decoration of the
- * window the user's window bar asks for, AppConfig.bar: "back" and "aosp" are drawn by the world, client side; "system" and
- * "nav" are the desktop's, server side, where the compositor has them), "home ID", "removed ID", "activate ID TOKEN"
+ * window the user's window bar asks for, AppConfig.bar: "back" is drawn by the world, client side; "system" and "nav" are the
+ * desktop's, server side, where the compositor has them), "home ID", "removed ID", "activate ID TOKEN"
  * (started from the launcher with TOKEN), "launched ID BY" (started by the app of task BY, the desktop's active one),
  * "system APPID TITLE" (at the connection: the windows of the system's dialogs of no task, which the bridge shows without a
  * word on each, AHL draft 7.3 §8); and what a window's bar asks of the desktop (request): "move ID", "edge ID EDGES",
- * "menu ID X Y", "minimize ID", "maximize ID on|off". In from the bridge, only reported: "decoration ID client|server" (what
- * the compositor does) and "state ID [maximized] [fullscreen] [tiled]".
- * The shell's "cmd ahl.desktop_tasks request ID move|edge|menu|minimize|maximize [ARGS]" asks the same (tests, debugging:
- * the window bar of the world is the caller in the product).
+ * "menu ID X Y", "minimize ID", "maximize ID on|off" (and "close": the task removed as the bridge's "close").
+ * The world's bars of the windows (caption, navigation bar) are WindowBar's; it hears the bar, the decoration, the state, the
+ * title and the desktop's active window from here.
+ * The shell's "cmd ahl.desktop_tasks request ID move|edge|menu|minimize|maximize|close [ARGS]" asks the same (tests,
+ * debugging: the window bar of the world is the caller in the product).
  */
 final class DesktopTasks {
     private DesktopTasks() {}
@@ -102,6 +105,7 @@ final class DesktopTasks {
         l.bind(new LocalSocketAddress(SOCKET, LocalSocketAddress.Namespace.FILESYSTEM));
         LocalServerSocket srv = new LocalServerSocket(l.getFileDescriptor());
         Broker.SERVICES.put(COMMANDS, new Commands());   // apps do not find it (Broker.Sm.canFind: "ahl.")
+        WindowBar.start(ctx);
         atm.registerTaskStackListener(new android.app.TaskStackListener() {
             @Override public void onTaskCreated(int id, ComponentName c) {
                 final long at = android.os.SystemClock.uptimeMillis();
@@ -122,6 +126,7 @@ final class DesktopTasks {
                 TASKS.execute(() -> {
                     untold.remove(id);
                     bars.remove(id);
+                    WindowBar.removed(id);
                     if (told.remove(id) != null) send("removed " + id);
                 });
             }
@@ -168,10 +173,12 @@ final class DesktopTasks {
                 long token = Binder.clearCallingIdentity();
                 try {
                     if (w[0].equals("close")) {
-                        boolean removed = atm.removeTask(id);
-                        D.log("desktop tasks: task " + id + " removed: " + removed);
-                        // its window goes now: after the last task's layers SurfaceFlinger may compose no further frame
-                        if (removed) send("removed " + id);
+                        close(atm, id);
+                    } else if (w[0].equals("decoration") && w.length > 2) {
+                        WindowBar.decoration(id, w[2].equals("client"));
+                    } else if (w[0].equals("state")) {
+                        java.util.List<String> st = java.util.Arrays.asList(w);
+                        WindowBar.state(id, st.contains("maximized"), st.contains("fullscreen"));
                     } else if (w[0].equals("resize") && w.length > 3) {
                         final int task = id;
                         if (sizes.put(task, new int[] {Integer.parseInt(w[2]), Integer.parseInt(w[3])}) == null)
@@ -189,9 +196,11 @@ final class DesktopTasks {
                         density(id);
                     } else if (w[0].equals("focus")) {
                         active = id;
+                        WindowBar.focus(id, true);
                         atm.setFocusedTask(id);
                     } else if (w[0].equals("blur")) {
                         if (active == id) active = 0;
+                        WindowBar.focus(id, false);
                     } else if (w[0].equals("refused") && w.length > 2 && w[2].matches("[1-9][0-9]*")) {
                         // the desktop did not activate the task Android brought to the front: the active window keeps the focus
                         atm.setFocusedTask(Integer.parseInt(w[2]));
@@ -220,7 +229,7 @@ final class DesktopTasks {
     /** "home ID" or "app ID APPID TITLE" of a task (TASKS); a new one goes to a free place first, a told one again on a new title */
     private static void tell(com.android.server.wm.ActivityTaskManagerService atm, android.content.Context ctx,
                              ActivityManager.RunningTaskInfo i, boolean fresh) {
-        String line;
+        String line, title = null;
         if (kind(i) == WindowConfiguration.ACTIVITY_TYPE_HOME) {
             // the home task (the starter app's) is Android's, not the desktop's: no window (draft 7.2 §8)
             if (fresh) D.log("desktop tasks: task " + i.taskId + " is the home task: no window of the desktop");
@@ -230,9 +239,11 @@ final class DesktopTasks {
             if (app == null) return;
             if (fresh && !told.containsKey(i.taskId)) place(atm, i.taskId);
             line = "app " + i.taskId + " " + app;
+            title = app.substring(app.indexOf(' ') + 1);
         }
         if (line.equals(told.put(i.taskId, line)) && !fresh) return;
         ComponentName base = i.baseActivity != null ? i.baseActivity : i.topActivity;
+        if (title != null) WindowBar.title(i.taskId, title);
         if (line.startsWith("app ") && base != null) tellBar(i.taskId, base.getPackageName());   // its decoration with its window
         D.log("desktop tasks: told " + line + " at uptime " + android.os.SystemClock.uptimeMillis() + " ms");
         send(line);
@@ -243,11 +254,12 @@ final class DesktopTasks {
     private static final java.util.Map<Integer, String> bars = new java.util.HashMap<>();   // the window bar told for a task (TASKS)
 
     /** "decoration ID client|server": the decoration of the task's window for the window bar the user chose for its app
-     *  (AppConfig.bar): the world's bar (back, aosp) is client side, the desktop's (system, nav) server side */
+     *  (AppConfig.bar): the world's bar (back) is client side, the desktop's (system, nav) server side; WindowBar hears it */
     private static void tellBar(int id, String pkg) {
         String bar = AppConfig.bar(pkg);
         if (bar.equals(bars.put(id, bar))) return;
-        String decoration = bar.equals("back") || bar.equals("aosp") ? "client" : "server";
+        WindowBar.bar(id, bar);
+        String decoration = bar.equals("back") ? "client" : "server";
         D.log("desktop tasks: task " + id + " (" + pkg + ") window bar " + bar + ": decoration " + decoration);
         send("decoration " + id + " " + decoration);
     }
@@ -308,7 +320,7 @@ final class DesktopTasks {
         String line;
         try {
             switch (what) {
-                case "move": case "minimize": line = what + " " + id; break;
+                case "move": case "minimize": case "close": line = what + " " + id; break;
                 case "edge": line = "edge " + id + " " + Integer.parseUnsignedInt(args[0]); break;
                 case "menu": line = "menu " + id + " " + Integer.parseInt(args[0]) + " " + Integer.parseInt(args[1]); break;
                 case "maximize":
@@ -322,7 +334,10 @@ final class DesktopTasks {
             return TASKS.submit(() -> {
                 if (!told.getOrDefault(id, "").startsWith("app ")) return false;
                 D.log("desktop tasks: task " + id + " asks the desktop: " + line);
-                send(line);
+                if (what.equals("close")) {   // the window's close button: Android removes the task (the bridge's "close")
+                    long token = Binder.clearCallingIdentity();
+                    try { close(served, id); } finally { Binder.restoreCallingIdentity(token); }
+                } else send(line);
                 return true;
             }).get(5, java.util.concurrent.TimeUnit.SECONDS);
         } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) {
@@ -353,13 +368,26 @@ final class DesktopTasks {
                 pw.println(ok ? "Success" : "Failure");
                 code = ok ? 0 : 1;
             } else {
-                pw.println("usage: request ID move|edge EDGES|menu X Y|minimize|maximize on|off");
+                pw.println("usage: request ID move|edge EDGES|menu X Y|minimize|maximize on|off|close");
                 code = 2;
             }
             pw.flush();
             if (result != null) result.send(code, null);
         }
     }
+
+    /** the task removed (the desktop closed its window, or its bar's close button), as the caption's close button does */
+    private static void close(com.android.server.wm.ActivityTaskManagerService atm, int id) {
+        boolean removed = atm.removeTask(id);
+        D.log("desktop tasks: task " + id + " removed: " + removed);
+        // its window goes now: after the last task's layers SurfaceFlinger may compose no further frame
+        if (removed) send("removed " + id);
+    }
+
+    static com.android.server.wm.ActivityTaskManagerService served() { return served; }
+
+    /** the task id's info, null: no such task (any thread but under ATMS's lock) */
+    static ActivityManager.RunningTaskInfo task(int id) { return served == null ? null : info(served, id); }
 
     private static synchronized void send(String line) {
         if (bridge == null) return;

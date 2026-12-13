@@ -12,6 +12,10 @@
 #    maximized", no shadow), unmaximize, minimize;
 #  - the user changes the window bar while the app runs (KWin): "system" asks for the compositor's decoration (server side,
 #    no shadow), "back" again for the world's; Mutter keeps the window's own;
+#  - the world's bars (ahl.WindowBar, overlays of the task): the caption with Back of the bar "back" (its height, hello's
+#    captionBar insets; a click on Back is KEYCODE_BACK at hello's OnBackInvokedCallback; a drag on the title moves the
+#    window; its maximize button maximizes and restores; it follows the window's size), "system" (KWin: none; Mutter: the
+#    caption without Back), "nav" (the navigation bar at the bottom: Back, Home minimizes); one process of hello all along;
 #  - resizing (pendency 3r): a drag of the window's edge, 60 steps of 16 ms (a pointer at 60 Hz) on the compositor's border
 #    (KWin, bar "system") and on the bridge's band (bar "back", KWin and Mutter): the desktop's sizes, the sizes hello's
 #    window showed, the sizes shown per second during the drag and the time from the last size asked for to it on the window
@@ -71,7 +75,7 @@ seat() { local n=$(grep -c '^done' $O/seat.txt); printf '%s\n' "$@" >&7
 input() { if [ $C = kwin ]; then $F "$@"; else local a=(); while [ $# -gt 0 ]; do case $1 in abs|btn|key) a+=("$1 $2 $3"); shift 3;; sleep) a+=("sleep $2"); shift 2;; esac; done; seat "${a[@]}"; fi; }
 shot() { if [ $C = kwin ]; then spectacle -b -n -f -o $O/shot-$1.png > /dev/null 2>&1; else seat "shot $O/shot-$1.png"; fi
   python3 -I $B/windowshot.py $O/shot-$1.png 2a7f62 > $O/areas-$1.txt 2>&1; }
-area() { grep -m1 '^area ' $O/areas-$1.txt 2>/dev/null | awk '{print $2, $3, $4, $5}'; }   # hello's pixels: X Y W H
+area() { awk '$1 == "area" && $4 * $5 > m {m = $4 * $5; a = $2 " " $3 " " $4 " " $5} END {if (m) print a}' $O/areas-$1.txt 2>/dev/null; }   # hello's largest pixels: X Y W H
 at() { grep -oE -- "hwc3-wayland: task $1 at [0-9]+,[0-9]+ [0-9]+x[0-9]+" $L | tail -1 | awk '{split($6, s, "x"); print s[1], s[2]}'; }
 sh package install -S $(stat -c %s $B/hello.apk) < $B/hello.apk > $O/install.txt 2>&1
 shell start $P > $O/start.txt 2>&1
@@ -84,6 +88,27 @@ read -r X Y W Hh < <(area one)
 waitfor "HELLO touch ACTION_UP at [0-9]+,[0-9]+ task $T1" 5
 read -r TW TH < <(at $T1)
 TX=$(grep -oE "HELLO touch ACTION_DOWN at [0-9]+,[0-9]+ task $T1" $L | tail -1 | awk '{split($5, p, ","); print p[1], p[2]}')
+
+# the world's caption (ahl.WindowBar): its height from the broker; hello's insets; Back, a drag, maximize and restore on it
+bwait() { for i in $(seq $(( $2 * 10 ))); do [ $(grep -cE "$1" $O/broker.log) -ge ${3:-1} ] && return 0; sleep 0.1; done; return 1; }
+click() { input abs $1 $2 sleep 80 btn 272 1 sleep 60 btn 272 0 sleep 300; }
+bwait "window bar: task $T1 \(bar back, decoration [a-z?]+\): caption [0-9]+ px with Back" 10
+CAP=$(grep -oE "window bar: task $T1 \(bar back, decoration [a-z?]+\): caption [0-9]+ px with Back" $O/broker.log | head -1 | grep -oE '[0-9]+ px' | cut -d' ' -f1)
+read -r X Y W Hh < <(area one); X0=$X Y0=$Y Hh0=$Hh
+sh activity broadcast -a io.github.jimbambuli.ahl.hello.BACK_CALLBACK -p $P > $O/back-callback.txt 2>&1; waitfor "HELLO back callback registered" 10
+# the caption's middle line on the screen: hello's colour spans the window's width and reaches its bottom (the task's height above it)
+cy() { local tw th; read -r tw th < <(at $T1); echo $((Y + Hh - th + CAP / 2)); }
+if [ -n "$CAP" ] && [ -n "$Hh" ]; then
+  click $((X + CAP / 2)) $(cy); waitfor "HELLO back invoked task $T1" 5   # Back
+  a=(abs $((X + W / 2)) $(cy) sleep 80 btn 272 1 sleep 60); for i in $(seq 25); do a+=(abs $((X + W / 2 - 4 * i)) $(( $(cy) - 2 * i)) sleep 16); done
+  input "${a[@]}" btn 272 0 sleep 300; sleep 1; shot capmoved   # the title: a drag by -100,-50 moves the window
+  read -r X Y W Hh < <(area capmoved)
+  click $((X + W - 3 * CAP / 2)) $(cy)   # maximize
+  waitfor "hwc3-wayland: -> broker: state $T1 maximized" 10; sleep 2; shot capmax
+  read -r X Y W Hh < <(area capmax)
+  click $((X + W - 3 * CAP / 2)) $(cy)   # restore
+  waitfor "hwc3-wayland: -> broker: state $T1\$" 10; sleep 2
+fi
 
 # a resize of the window: NAME MODE: "edge" a drag of its right edge, 60 steps of 16 ms (+4 px each; KWin: 2 px right of its
 # window geometry, by scripting; Mutter: 6 px right of hello's pixels in the screenshot, within the band); "keys" Mutter's
@@ -132,9 +157,15 @@ if [ $C = kwin ]; then   # the compositor's border first (the bar "system": KWin
   drag sys edge
   shell config put $P bar back > $O/config-2.txt 2>&1
   waitfor "hwc3-wayland: task $T1: decoration client side" 10 2; sleep 1
+else   # Mutter "system": the world's caption without Back (no xdg-decoration)
+  shell config put $P bar system > $O/config-1.txt 2>&1
+  bwait "window bar: task $T1 \(bar system, decoration client\): caption [0-9]+ px without Back" 10
+  shell config put $P bar back > $O/config-2.txt 2>&1
+  bwait "window bar: task $T1 \(bar back, decoration client\): caption [0-9]+ px with Back" 10 2; sleep 1
 fi
 [ $C = mutter ] && { shot keys; drag keys keys; }   # Mutter's own resize (no band before FL1: the comparison)
 shot band; drag band edge   # on the bridge's band, right of the window
+read -r BW BH < <(at $T1); CW=$(grep -oE "window bar: task $T1: caption [0-9]+x" $O/broker.log | tail -1 | grep -oE '[0-9]+x' | tr -d x)
 sleep 1; shot req
 # the window bar's requests, from a press the user holds in the window (its serial): move by 100,50, resize by 100 to the right
 read -r X Y W Hh < <(area req)
@@ -163,6 +194,17 @@ sh ahl.desktop_tasks request $T1 maximize on >> $O/requests.txt 2>&1
 waitfor "hwc3-wayland: -> broker: state $T1 maximized" 10; sleep 2; shot max
 sh ahl.desktop_tasks request $T1 maximize off >> $O/requests.txt 2>&1
 waitfor "hwc3-wayland: -> broker: state $T1\$" 10; sleep 2; shot unmax
+# the navigation bar (the window bar "nav"): its height, hello's insets, Back and Home on it
+shell config put $P bar nav > $O/config-3.txt 2>&1
+bwait "window bar: task $T1 \(bar nav, decoration [a-z?]+\): .*navigation bar [0-9]+ px" 10; sleep 2; shot nav
+NAV=$(grep -oE "window bar: task $T1 \(bar nav, decoration [a-z?]+\): .*navigation bar [0-9]+ px" $O/broker.log | head -1 | grep -oE '[0-9]+ px$' | cut -d' ' -f1)
+read -r X Y W Hh < <(area nav)
+sh activity broadcast -a io.github.jimbambuli.ahl.hello.BACK_CALLBACK -p $P >> $O/back-callback.txt 2>&1   # (maximized: hello was made again)
+waitfor "HELLO back callback registered" 10 2
+if [ -n "$NAV" ] && [ -n "$Hh" ]; then   # the keys: Back in the middle of the left part (weights .5, 1; Home 70 dp wide), Home in the middle
+  click $((X + (W - 70) / 3)) $((Y + Hh - NAV / 2)); waitfor "HELLO back invoked task $T1" 5 2
+  click $((X + W / 2)) $((Y + Hh - NAV / 2)); waitfor "HELLO onStop task $T1" 5
+fi
 sh ahl.desktop_tasks request $T1 minimize >> $O/requests.txt 2>&1; sleep 2; shot min
 sh ahl.desktop_tasks request 99999 move >> $O/requests.txt 2>&1   # no such window
 sh ahl.desktop_tasks request $T1 fly >> $O/requests.txt 2>&1      # no such request
@@ -194,7 +236,7 @@ read -r _ _ EW _ < <(area edged); read -r _ _ MW _ < <(area moved)
 LE=$(sed -n '/edge 8 0 asked of the desktop/,/menu 10 10 asked/p' $L | grep -oE "hwc3-wayland: -> broker: resize $T1 [0-9]+ [0-9]+" | tail -1 | awk '{print $6"x"$7}')
 chk "the bar's request edge 8 (right), from the held press: the desktop resizes the window, the task follows to the desktop's last size $LE (hello's colour $MW -> $EW wide)" "grep -q 'hwc3-wayland: task $T1: edge 8 0 asked of the desktop' $L && [ \$(grep -c 'hwc3-wayland: -> broker: resize $T1 ' $L) -gt $nr ] && [ -n '$LE' ] && sed -n '/edge 8 0 asked of the desktop/,\$p' $L | grep -q 'hwc3-wayland: task $T1 at [0-9]*,[0-9]* $LE' && [ -n '$EW' ] && [ -n '$MW' ] && [ '$EW' -gt '$MW' ]"
 echo "info the request edge: the pointer moved 100 px right; the window grew from $MW to $EW (hello's colour)" >> $O/summary.txt
-chk "the bar's request menu: the desktop's window menu at 10,10, the connection holds" "grep -q 'hwc3-wayland: task $T1: menu 10 10 asked of the desktop' $L && ! grep -q 'the compositor.s connection broke' $L"
+chk "the bar's request menu: the desktop's window menu at 10,10, the connection holds" "grep -q 'hwc3-wayland: task $T1: menu 10 10 asked of the desktop' $L && ! sed -n '/menu 10 10 asked of the desktop/,/minimize 0 0 asked of the desktop/p' $L | grep -q 'the compositor.s connection broke'"
 chk "the bar's request maximize on: the desktop maximizes, the state comes back to the broker, no shadow" "grep -q 'desktop tasks: state $T1 maximized' $O/broker.log && sed -n '/broker: state $T1 maximized/,\$p' $L | grep -q 'hwc3-wayland: task $T1: no shadow'"
 chk "... maximize off: restored, the shadow again" "grep -qE 'desktop tasks: state $T1\$' $O/broker.log && sed -n '/broker: state $T1\$/,\$p' $L | grep -q 'hwc3-wayland: task $T1: decorates itself'"
 chk "the bar's request minimize: the window is not shown any more" "grep -q 'hwc3-wayland: task $T1: minimize 0 0 asked of the desktop' $L && [ -s $O/areas-unmax.txt ] && grep -q '^area ' $O/areas-unmax.txt && ! grep -q '^area ' $O/areas-min.txt"
@@ -202,6 +244,24 @@ chk "requests for no window or of no kind fail (the shell's Failure)" "[ \$(grep
 if [ $C = kwin ]; then
   chk "the user's change of the bar while hello runs: system asks KWin to decorate (server side, no shadow), back again for the world's (client side, the shadow)" "grep -q 'desktop tasks: task $T1 ($P) window bar system: decoration server' $O/broker.log && grep -q 'desktop tasks: decoration $T1 server' $O/broker.log && grep -q 'desktop tasks: task $T1 ($P) window bar back: decoration client' $O/broker.log && [ \$(grep -c 'desktop tasks: decoration $T1 client' $O/broker.log) -ge 2 ] && grep -q 'hwc3-wayland: task $T1: no shadow' $L"
 fi
+CAPL="window bar: task $T1 \\(bar back, decoration client\\): caption $CAP px with Back"
+chk "the world's caption ($CAP px, AOSP's desktop header) with Back over hello's window: the bar back, the compositor's decoration client" "[ -n '$CAP' ] && grep -qE '$CAPL' $O/broker.log"
+chk "... hello's insets: captionBar $CAP at the top (force-consumed: its content below)" "grep -q 'HELLO insets captionBar Insets{left=0, top=$CAP, right=0, bottom=0}' $L"
+chk "... a click on its Back is KEYCODE_BACK at hello (OnBackInvokedCallback), not a touch of hello" "grep -q 'window bar: task $T1: Back (caption)' $O/broker.log && grep -q 'HELLO back invoked task $T1' $L && ! sed -n '/HELLO back callback registered/,/HELLO back invoked/p' $L | grep -q 'HELLO touch'"
+read -r MX MY _ _ < <(area capmoved)
+chk "... a drag on its title moves the window by -100,-50 (less the touch slop where the desktop takes the pointer later; from $X0,$Y0 to $MX,$MY)" "grep -q 'window bar: task $T1: move' $O/broker.log && [ -n '$MY' ] && [ -n '$Y0' ] && awk -v d=\$(( MX - X0 )) -v e=\$(( MY - Y0 )) 'BEGIN {exit !(d < -80 && d > -110 && e < -35 && e > -60)}'"
+chk "... its maximize button maximizes the window, the same button restores it" "grep -q 'window bar: task $T1: maximize on' $O/broker.log && grep -q 'window bar: task $T1: maximize off' $O/broker.log && grep -q 'desktop tasks: state $T1 maximized' $O/broker.log"
+chk "... it follows the window's size: its width the task's after the drag on the band ($CW, task $BW)" "[ -n '$CW' ] && [ '$CW' = '$BW' ]"
+if [ $C = kwin ]; then
+  chk "the bar system on KWin: no caption of the world (KWin decorates), hello's captionBar 0; back: the caption again" "grep -q 'window bar: task $T1 (bar system, decoration server): no caption' $O/broker.log && grep -q 'HELLO insets captionBar Insets{left=0, top=0, right=0, bottom=0}' $L && [ \$(grep -cE '$CAPL' $O/broker.log) -ge 2 ]"
+else
+  chk "the bar system on Mutter (no xdg-decoration): the world's caption without Back; back: with Back again" "grep -qE 'window bar: task $T1 \\(bar system, decoration client\\): caption $CAP px without Back' $O/broker.log && [ \$(grep -cE '$CAPL' $O/broker.log) -ge 2 ]"
+fi
+chk "the bar nav: a navigation bar of $NAV px over the window's bottom" "[ -n '$NAV' ]"
+# AOSP gives a floating (freeform) window no navigationBars insets (InsetsPolicy.adjustInsetsForWindow keeps captionBar and ime)
+echo "info the navigation bar's insets at hello: $(grep -oE 'HELLO insets .* navigationBars Insets\{[^}]*\}' $L | tail -1 | sed 's/.*navigationBars //')" >> $O/summary.txt
+chk "... its Back is KEYCODE_BACK at hello, its Home minimizes the window (hello onStop)" "grep -q 'window bar: task $T1: Back (navigation bar)' $O/broker.log && [ \$(grep -c 'HELLO back invoked task $T1' $L) -ge 2 ] && grep -q 'window bar: task $T1: Home (navigation bar): minimize' $O/broker.log && grep -q 'HELLO onStop task $T1' $L"
+chk "the bar changed while hello runs: one process of hello all along" "[ \$(grep -a 'HELLO ' $L | awk '{print \$3}' | sort -u | wc -l) = 1 ]"
 chk "every process ended with the test: the world's and the compositor" "! pgrep -s $BW > /dev/null && ! kill -0 $KP 2>/dev/null"
 mkdir -p $O/log; cp -r $H/log/. $O/log/ 2>/dev/null; findmnt -rn -o TARGET | grep -q "^$H" || rm -rf $H
 cat $O/summary.txt
