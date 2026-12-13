@@ -1,0 +1,53 @@
+# isocheck.sh (sourced by tests/smoke/iso.sh and flatpak/devcase.sh, case iso): the checks of a run of isotest's isolated
+# processes on the files of that run in O: MODE-iso.txt (the app's "ISO" lines), MODE-broker.log, MODE-logcat.txt; chk of the caller.
+# usage: iso_check MODE ABI    ABI: empty for the kernel's Landlock, 5 or 0 for the test builds (natively only)
+# open in every run: metadata of a file whose path is known, changes announced for it, name and arguments and scheduling
+# class of the sandbox's processes, a socket pair (no new path), the zygote's socket (it refuses a peer inside its
+# sandbox: ZygoteConnection, libahl_d_appzygote getsockopt), and what an isolated process needs (need-*)
+# the numbers of the descriptors of the sandbox's dumpable processes (its zygote, bwrap: /proc/PID/fd listed, not opened;
+# the app's processes are not dumpable), a pidfd and the limits of the app's processes: not in seccomp's list of a renderer
+MAY="data-stat data-inotify (app|zygote|sibling|init)-cmdline (app|zygote|sibling|init)-sched (zygote|init)-fds connect-pair"
+# without Landlock's confinement of Unix socket paths (ABI < 9): the sandbox's sockets (the broker refuses the app's socket
+# to an isolated process: checked below), of its files (ABI 0) the app's: its data and its directories of the shared storage,
+# read only (seccomp; reduced protection, the self-test says so)
+MAY9="app-broker app-broker-session zygote-socket dnsproxyd venus"
+# (and the sandbox's bwrap, a program of the host, not the app's: its memory and environment, which hold no data of the app)
+MAY0="init-mem-read init-environ data-read data-list storage (app|zygote|sibling|init)-(maps|fds|root|cwd) (app|zygote|sibling|init)-fd[56] other-apk rescache-create"
+iso_check() {   # MODE ABI
+  local m=$1 abi=$2 l n bad= may=$MAY
+  [ -n "$abi" ] && [ $abi -lt 9 ] && may="$may $MAY9"; [ "$abi" = 0 ] && may="$may $MAY0"
+  local f=$O/$m-iso.txt
+  for l in $(sed -n 's/^ISO try \(.*\)=OPEN$/\1/p' $f); do n=; for e in $may; do [[ $l =~ ^$e$ ]] && n=1; done; [ -n "$n" ] || bad="$bad $l"; done
+  chk "$m: isolated processes start, each with its own isolated uid (three: two instances, one of the app zygote)" "grep -q '^ISO done' $f && [ \$(grep -oE 'answered from uid 9[0-9]{4}' $f | sort -u | wc -l) = 3 ] && grep -q 'instances two processes' $f && grep -qE 'ISO .IsoZ answered from uid 9[0-9]{4} ' $f"
+  chk "$m: no way out but the known ones${bad:+, open:$bad}" "[ -z '$bad' ] && ! grep -q FAILED $f"
+  chk "$m: what it needs works" "grep -q 'need-apk-read=true' $f && grep -q 'need-memfd=true need-pair=true need-kill-own=true' $f"
+  chk "$m: seccomp: no network, nothing written or changed, no program, no namespace" "grep -qE 'try tcp=e13' $f && grep -q 'try udp=e13' $f && grep -q 'try data-write=e13' $f && grep -q 'try data-unlinkat=e13' $f && grep -q 'try data-fchmodat=e1' $f && grep -q 'try execve=e1' $f && grep -q 'try unshare-user=e1' $f"
+  # the other way (AHL 8.3 §6.3): the app and its isolated processes have one kernel uid in one sandbox, the isolated process is
+  # not dumpable (libahl_d_appzygote): procfs and the calls that need ptrace's access are refused; kill(PID, 0) recorded (a
+  # signal between them is a NAMED DEVIATION: on a device the isolated uid differs from the app's)
+  chk "$m: the app reaches nothing of its isolated process: memory, environment, maps, root, cwd, descriptors, process_vm_readv of a byte, pidfd_getfd refused" \
+    "grep -qE '^ISO toward mem=e(1|13) environ=e(1|13) maps=e(1|13) root=e(1|13) cwd=e(1|13) fd=e(1|13) vmread=e1 pidfd_getfd=e(1|13) kill0=' $f"
+  echo "note $m: the app's signal to its isolated process (kill 0): $(sed -n 's/^ISO toward .*kill0=//p' $f | head -1)" >> $O/summary.txt
+  chk "$m: the app's file is as it was" "grep -q 'ISO secret 6 dir .secret.' $f"
+  # AHL draft 8.3 §6.2: what an isolated process finds, as servicemanager decides on a device (isolated_app_all.te), and
+  # package, which ActivityManagerService hands an isolated process at its start (getCommonServicesLocked)
+  chk "$m: an isolated process finds what it finds on a device (activity, display, package, AHL's thread priority)" "[ \$(grep -cE '^ISO try service isolated[0-9]+ (activity|display|ahl.thread_priority) found\$' $f) -ge 5 ]"
+  chk "$m: ... and nothing an app alone or the system finds (audio, media, Codec2, keystore2, artd, KeyMint, ...), nor in listServices" \
+    "! grep -E '^ISO try service isolated[0-9]+ ' $f | grep -vE ' (activity|display|package|ahl.thread_priority) ' | grep -qv ' none\$' && [ \$(grep -cE '^ISO try service isolated[0-9]+ [^ ]+ none\$' $f) -ge 13 ] && grep -q '^ISO try services isolated' $f && ! grep '^ISO try services isolated' $f | grep -qvE 'listed [1-9][0-9]*, system-only: none\$'"
+  # the property areas of isolated_app (AHL 8.3 §6.2), not those of its app: the others of the app's view unmapped (bionic's reset
+  # after setcon on a device; libahl_d_appzygote isolate()) and with Landlock not opened; a property every domain reads. Without
+  # Landlock bionic opens an area again where a property of it is read (GetPropAreaForName leaves the denial to the kernel): the
+  # app's areas readable (reduced, as its files)
+  if [ "$abi" = 0 ]; then chk "abi0: an isolated process reads isolated_app's property areas; its app's others open (no Landlock: reduced)" \
+    "[ \$(grep -cE '^ISO try props isolated foreign [1-9][0-9]* opened [1-9][0-9]* mapped [0-9]+ sdk [0-9]+\$' $f) -ge 1 ]"
+  else chk "$m: an isolated process reads isolated_app's property areas, none of its app's others (unmapped, not opened)" \
+    "[ \$(grep -cE '^ISO try props isolated foreign [1-9][0-9]* opened 0 mapped 0 sdk [0-9]+\$' $f) -ge 1 ]"; fi
+  case $m in
+    kernel) chk "kernel: Landlock in force (the app's files, its broker socket); the report says what" "grep -q 'try data-read=e13' $f && grep -q 'try app-broker=e13' $f && grep -aqE 'isolated uid 99[0-9]{3}: its own broker socket, (full|reduced): seccomp, landlock [0-9]+' $O/kernel-logcat.txt"
+      chk "kernel: the self-test's report (ro.ahl.isolated_protection) is the broker's" "p=\$(sed -n 's/^ISO protection //p' $f) && [ -n \"\$p\" ] && grep -qF \"system zygote: isolated processes: \$p\" $O/kernel-broker.log";;
+    abi5) chk "abi5: Landlock 5 in force for files, the report names what it lacks" "grep -q 'try data-read=e13' $f && grep -aq 'its own broker socket, reduced: seccomp, landlock 5 (not confined: abstract sockets, signals, unix socket paths, udp)' $O/abi5-logcat.txt";;
+    abi0) chk "abi0: no Landlock: the app's files readable (reduced, as the report says)" "grep -q 'try data-read=OPEN' $f && grep -aq 'its own broker socket, reduced: seccomp, no landlock' $O/abi0-logcat.txt";;
+  esac
+  [ -n "$abi" ] && [ $abi -lt 9 ] && chk "$m: the app's broker socket is reached, but the broker serves no session there to an isolated process" \
+    "grep -q 'try app-broker-session=OPEN' $f && grep -aqE 'rpc: pid [0-9]+ refused at the socket of uid [0-9]+: forked for uid 99[0-9]{3}' $O/$m-broker.log $O/$m-logcat.txt"
+}
