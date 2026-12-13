@@ -15,9 +15,8 @@ T=${AHL_TREE:?}; DV=$(readlink -f $T/device); B=$(readlink -f $T/broker)
 # 2 x RpcSession::kConnections descriptors per process)
 ulimit -Sn $(h=$(ulimit -Hn); [ "$h" = unlimited ] || [ $h -gt 32768 ] && echo 32768 || echo $h)
 . $B/layout.sh; ahl_layout ${AHL_HOME:?}
-V=$AHL_RUN/device; rm -rf $V; WP=$V/pub; mkdir -p $WP/props $V/socket/desktop $V/home $WP/linkerconfig $WP/product; chmod 700 $V
-# WP: what of the world every sandbox reads (box.sh: one portal path, read only, however many there are): the property
-# area, the linker configuration, /product, init's environment and derive_classpath's, aconfigd's flag maps and boot copies
+V=$AHL_RUN/device; rm -rf $V; WP=$V/pub; mkdir -p $V/props $V/socket/desktop $V/home $WP/linkerconfig $WP/product; chmod 700 $V
+# WP: what of the world every sandbox reads (box.sh: one portal path, read only, however many there are): the linker configuration, /product, init's environment and derive_classpath's, aconfigd's flag maps and boot copies
 log() { echo "device-world: $*" >&2; }
 # Each of them is a directory (a mount point) on a device: the broker's AHL_PATHS (below, jni/ahlpath.c) names them all
 PATHS=
@@ -27,7 +26,7 @@ world_link() { ln -s $1 $2 2> /dev/null || { local w="the root or /dev of this s
   [ "${2#/dev/}" != "$2" ] && [ -f /.flatpak-info ] && grep -q '^devices=.*\ball\b' /.flatpak-info && w="this sandbox has the host's /dev: an override gives it all devices (devices=all; undo: flatpak override --user --nodevice=all $(sed -n 's/^name=//p' /.flatpak-info))"
   log "cannot make $2: $w"; exit 2; }; PATHS=$PATHS${PATHS:+:}$2=$(readlink -f $1); }
 for l in "$DV/system /system" "$DV/vendor /vendor" "$DV/apex /apex" "$WP/product /product" "$DV/system/system_ext /system_ext" \
-         "$WP/linkerconfig /linkerconfig" "$WP/props /dev/__properties__" "$V/socket /dev/socket"; do world_link $l; done
+         "$WP/linkerconfig /linkerconfig" "$V/props /dev/__properties__" "$V/socket /dev/socket"; do world_link $l; done
 PATHS=$PATHS:/product=$(readlink -f $DV/system/product)   # /product's files are links into the system's (cp -rs below)
 # /product as the device build's, plus the starter app as a privileged app of it (a device's own installer and launcher):
 # the PackageManager scans it with the system's apps, its privileged permissions from its privapp-permissions file. The
@@ -130,7 +129,11 @@ tz=${TZ#:}; [[ $tz = */* && $tz != /* ]] || { tz=$(readlink -f /etc/localtime 2>
   [ -n "$f" ] && echo "ro.vendor.api_level=$f"; } >> $V/props1.txt
 awk -F= '/^[^#].*=/{k=$1; if(!(k in v)) o[++n]=k; v[k]=$0} END{for(i=1;i<=n;i++) print v[o[i]]}' $V/props1.txt > $V/props.txt
 cd /
-env -i PATH=/system/bin /system/bin/ahl_property_area serve < $V/props.txt 2>> $AHL_LOG/device.log & PS=$!
+# The property area (the world's and the system's, V/props) and the views of it that an app's sandbox shows (box.sh appzygote:
+# V/propviews/DOMAIN, the domains seapp_contexts gives an app, ahl.Broker.appDomain): what AOSP's policy lets the domain read
+# (external-selinux-0001, in init's domain)
+env -i PATH=/system/bin AHL_SELINUX_POLICY=/vendor/etc/selinux/precompiled_sepolicy AHL_SELINUX_CONTEXT=u:r:init:s0 \
+  /system/bin/ahl_property_area serve $V/propviews untrusted_app priv_app platform_app < $V/props.txt 2>> $AHL_LOG/device.log & PS=$!
 for i in $(seq 50); do [ -S /dev/socket/property_service ] && break; sleep 0.1; done
 [ -S /dev/socket/property_service ] || { log "no property service"; exit 1; }
 ln -s property_service /dev/socket/property_service_for_system

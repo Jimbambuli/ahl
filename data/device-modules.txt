@@ -84,6 +84,8 @@ platform-bootclasspath platform-systemserverclasspath
 precompiled_sepolicy libsepol plat_service_contexts system_ext_service_contexts product_service_contexts vendor_service_contexts
 # the files' labels, from which the native services' domains follow (ahl.Hals: init's transition on its executable's label)
 plat_file_contexts system_ext_file_contexts product_file_contexts vendor_file_contexts
+# the properties' contexts: one area per context, as init makes them (ahl_property_area), and what an app's domain reads of them
+plat_property_contexts system_ext_property_contexts product_property_contexts vendor_property_contexts
 # native services and HALs (AHL draft 7.1 §3): SurfaceFlinger, audioserver, keystore2 with their reference HALs, gpuservice, cameraserver
 surfaceflinger audioserver mediametrics keystore2 gpuservice cameraserver plat_keystore2_key_contexts vendor_keystore2_key_contexts android.hardware.security.keymint-service.nonsecure android.hardware.graphics.allocator-service.minigbm gralloc.minigbm mapper.minigbm libahl_eventhub
 # the key layouts, character maps and input device configurations of a device (frameworks/base/data/keyboards/keyboards.mk):

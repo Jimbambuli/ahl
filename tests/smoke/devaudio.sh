@@ -98,7 +98,7 @@ wait $DUMP
 V=$H/run/device; X=$(find $AHL_REG -name libahl_apptone.so | head -1); T0=$(date +%s%N)
 [ -n "$X" ] && timeout 60 bwrap --die-with-parent --new-session --unshare-all --cap-drop ALL \
   --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $DV/apex /apex --ro-bind $V/pub/linkerconfig /linkerconfig \
-  --proc /proc --dev /dev --ro-bind $V/pub/props /dev/__properties__ --bind $H/run/sock/$U.sock /dev/socket/rpc_servicemanager \
+  --proc /proc --dev /dev --ro-bind $V/props /dev/__properties__ --bind $H/run/sock/$U.sock /dev/socket/rpc_servicemanager \
   --bind-try $V/socket/logdw /dev/socket/logdw --dev-bind /dev/null /dev/hwbinder --tmpfs /data --ro-bind $X /data/local/tmp/apptone \
   --unshare-user --uid $U --gid $U --clearenv --setenv PATH /system/bin /data/local/tmp/apptone 1 440 > $O/outsider.txt 2>&1
 echo "rc $? after $(( ($(date +%s%N) - T0) / 1000000 )) ms" >> $O/outsider.txt
