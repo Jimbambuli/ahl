@@ -21,6 +21,10 @@
 #   pidns  the process view of two apps of independent uids (isoapp, isoapp2): pid and mount namespaces, procfs, private markers
 #          both ways, the broker's side with an app killed, its pid held by a process of no app, stopped and started again (AHL
 #          draft 8.3 §6.6; tests/smoke/pidns.sh, natively the part pidns)
+#   olddata the data directory of a version before 0.9.9 (its registry reg/packages.conf, links into its run directory): apk-starter
+#          moves it aside whole (ahl.earlier-1) and the world starts with a new one (apk-starter boot, list, stop)
+#   devall an override with devices=all (the host's /dev in the sandbox, made in this installation and undone after the case):
+#          apk-starter's start fails at once with the reason, nothing hangs or is left
 #   session the session ends as KDE ends it (its services stop, flatpak-portal.service among them) while hello runs: the
 #          broker ends at once (ahl.SessionEnd: its sandboxes are gone) and starts no sandbox after it (AHL draft 7.3 §4)
 #   Results OUTDIR/summary.txt; exit 0 if all checks hold. Every process of the Flatpak must have ended afterwards.
@@ -34,6 +38,9 @@ COMP=${FP_COMPOSITOR:-kwin}; case $COMP in kwin|mutter) ;; *) echo "devcase.sh: 
 cp $F/devcase-in.sh $O/in.sh; cp $S/pidns.sh $S/nspid.py $O/; HT=$(mktemp -d /tmp/ahl-dev.XXXXXX)
 rm -f $O/shot-now $O/shot-done $O/shot.png $O/areas.txt $O/portal-end-now $O/world-ended $O/reuse-want $O/reuse.txt $O/in-done   # an earlier run's in the same directory
 [ $C = pidns ] && { bash $O/pidns.sh host $O & }   # outside the Flatpak: the pid the probe names, held in the world's pid namespace
+# olddata, devall: apk-starter's own data directory, under a home short enough for its socket paths (at most 78 bytes)
+RH=; if [ $C = olddata ] || [ $C = devall ]; then RH=$(mktemp -d /tmp/ahlh.XXXXXX); export HOME=$RH; fi
+[ $C = devall ] && flatpak override --user --device=all $ID
 t0=$(date +%s)
 timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
   if [ '$C' = net ]; then   # a fake NetworkManager on a test system bus (sysnet.sh), which Flatpak proxies as the system bus
@@ -70,15 +77,17 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
   flatpak run --user --die-with-parent --branch='$BR' --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' '$C'
   kill $(jobs -p) 2>/dev/null; true' > $O/run.txt 2>&1
 echo "flatpak run rc=$? $(( $(date +%s)-t0 )) s" >> $O/run.txt; sleep 6   # sub-sandboxes end with their spawn (box.sh, render-server.sh)
+[ $C = devall ] && flatpak override --user --reset $ID
 # the Flatpak's processes of this branch, and every process naming the case's data dir (portal sub-sandboxes)
 L=$(for p in $(pgrep -u $(id -u)); do { grep -qs "name=$ID" /proc/$p/root/.flatpak-info && grep -qs "branch=$BR" /proc/$p/root/.flatpak-info; } \
   || tr '\0' ' ' < /proc/$p/cmdline 2>/dev/null | grep -q "$HT" && echo "$p $(tr '\0' ' ' < /proc/$p/cmdline | cut -c1-120)"; done)
 echo "$L" | grep . > $O/left.txt; cp -r $HT/log $O/home-log 2>/dev/null
 findmnt -rn -o TARGET | grep -q "^$HT" || rm -rf $HT
+[ -n "$RH" ] && { findmnt -rn -o TARGET | grep -q "^$RH" || rm -rf $RH; }
 echo "leftover processes $(grep -c . $O/left.txt)" >> $O/run.txt
 ok=0; : > $O/summary.txt
 chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }
-chk "the broker serves in the device ART (Flatpak main sandbox)" "grep -q 'broker: serving /' $O/broker.log"
+[ $C = devall ] || chk "the broker serves in the device ART (Flatpak main sandbox)" "grep -q 'broker: serving /' $O/broker.log"
 case $C in
   zyg)
     chk "the shell installs hello through PackageManagerService" "grep -q '^Success' $O/install.txt"
@@ -141,8 +150,18 @@ case $C in
     chk "artd started on its first lookup, dex2oat run by it" "grep -q 'hals: started artd' $O/broker.log && grep -aq 'artd *: Running dex2oat' $O/logcat.txt"
     chk "no dexopt failed" "! grep -aqE 'ArtService: (Unexpected package-level exception|Failed to dexopt)' $O/logcat.txt";;
   pidns) bash $O/pidns.sh check $O || ok=1;;
+  olddata)
+    chk "apk-starter boot: the broker serves" "grep -q '^boot rc 0 ' $O/boot.txt && grep -q '^list rc 0' $O/list.txt"
+    chk "... and says where the earlier version's data is kept" "grep -q 'the data of an earlier version of APK Starter is kept unchanged in .*/data/ahl.earlier-1' $O/boot.txt"
+    chk "the earlier data moved whole: its registry, its links, an app's file" "grep -q 'dalvik-cache -> /run/ahl/boot' $O/datadir.txt && grep -q 'resource-cache -> /run/ahl/resource-cache' $O/datadir.txt && grep -qx kept $O/datadir.txt"
+    chk "the new data directory has this layout" "grep -qx 'AHL 0.9.9 device world' $O/datadir.txt"
+    chk "apk-starter stop: stopped, no error message of the instance's end (kill -1)" "grep -q '^stopped' $O/stop.txt && ! grep -q 'kill: (-1)' $O/broker.log $O/boot.txt $O/stop.txt";;
+  devall)
+    chk "with the host's /dev (override devices=all) the start fails within 30 s" "grep -qE '^boot rc [1-9][0-9]* ([0-9]|[12][0-9]|30) s' $O/boot.txt"
+    chk "... with the reason, named to the user" "grep -q 'cannot make /dev/__properties__: this sandbox has the host.s /dev: an override gives it all devices (devices=all' $O/broker.log && grep -q 'devices=all' $O/boot.txt"
+    chk "... and nothing of the world started" "! grep -q 'broker: serving\|property service' $O/broker.log";;
 esac
-[ $C = session ] || chk "the Codec2 HAL stays up: its VA-API helper links the runtime's FFmpeg" "grep -q 'hals: started vendor.media.c2-ahl' $O/broker.log && ! grep -q 'vendor.media.c2-ahl exited' $O/broker.log"
+case $C in session|olddata|devall) ;; *) chk "the Codec2 HAL stays up: its VA-API helper links the runtime's FFmpeg" "grep -q 'hals: started vendor.media.c2-ahl' $O/broker.log && ! grep -q 'vendor.media.c2-ahl exited' $O/broker.log";; esac
 chk "no linker refusal" "! grep -q 'not accessible for the namespace' $O/broker.log $O/logcat.txt"
 chk "every process ended with the sandbox" "[ ! -s $O/left.txt ]"
 cat $O/summary.txt; exit $ok
