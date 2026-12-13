@@ -61,21 +61,8 @@ public class Starter extends Activity {
                     log("sizes app " + s.getAppBytes() + " data " + s.getDataBytes() + " cache " + s.getCacheBytes());
                     break;
                 }
-                // its cache cleared as the system's settings clear it (PackageManager.deleteApplicationCacheFiles, DELETE_CACHE_FILES)
-                case "clearcache": {
-                    android.os.Binder done = new android.os.Binder() {   // IPackageDataObserver.onRemoveCompleted(String, boolean)
-                        @Override protected boolean onTransact(int code, android.os.Parcel d, android.os.Parcel r, int f) {
-                            if (code != FIRST_CALL_TRANSACTION) return false;
-                            d.enforceInterface("android.content.pm.IPackageDataObserver");
-                            log("cache cleared " + d.readString() + " " + (d.readInt() != 0));
-                            return true;
-                        }
-                    };
-                    Class<?> o = Class.forName("android.content.pm.IPackageDataObserver");
-                    Object observer = java.lang.reflect.Proxy.newProxyInstance(o.getClassLoader(), new Class<?>[] {o}, (x, m, a) -> m.getName().equals("asBinder") ? done : null);
-                    android.content.pm.PackageManager.class.getMethod("deleteApplicationCacheFiles", String.class, o).invoke(getPackageManager(), APP, observer);
-                    break;
-                }
+                // its cache cleared as the system's settings clear it: through the system's provider (only for the starter)
+                case "clearcache": log("cache cleared " + APP + " " + call("clearcache", null).getBoolean("cleared")); break;
                 // the debug app (the developer options' "Select debug app": IActivityManager.setDebugApp, SET_DEBUG_APP), kept
                 case "debugapp": {
                     Object am = Class.forName("android.app.ActivityManager").getMethod("getService").invoke(null);

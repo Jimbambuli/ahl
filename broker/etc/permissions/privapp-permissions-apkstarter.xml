@@ -11,8 +11,6 @@
         <permission name="android.permission.WRITE_SECURE_SETTINGS"/>
         <!-- an app's page in PermissionController (Settings.ACTION_APP_PERMISSIONS_SETTINGS), in the starter's task -->
         <permission name="android.permission.LAUNCH_PERMISSION_SETTINGS"/>
-        <!-- an app's cache cleared (PackageManager.deleteApplicationCacheFiles, as the system's settings) -->
-        <permission name="android.permission.DELETE_CACHE_FILES"/>
         <!-- the debug app (ActivityManager setDebugApp, as the developer options' "Select debug app") -->
         <permission name="android.permission.SET_DEBUG_APP"/>
     </privapp-permissions>

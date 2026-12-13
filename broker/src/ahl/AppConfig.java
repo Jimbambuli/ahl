@@ -31,6 +31,8 @@ import java.util.concurrent.ConcurrentHashMap;
  *   put PACKAGE {KEY: VALUE, null removes}    once PACKAGE {sdk, debug}: the next start only, the app is stopped
  *   session {id} -> package, label, version, installer of a session that waits for the user's answer
  *   menu PACKAGE {on: boolean}   makes or removes the desktop entry
+ *   clearcache PACKAGE -> cleared (boolean): its cache cleared as the system's settings clear it (App info, Storage: PackageManager
+ *   deleteApplicationCacheFiles, which serves only holders of INTERNAL_DELETE_CACHE_FILES, a permission of the platform's signature)
  *   activation PACKAGE {token}   the desktop launcher's activation token of the next start of PACKAGE by the shell (none:
  *   no more), for its window (DesktopTasks)
  *   file PACKAGE {fd, name} -> uri, type: an open file of the desktop for PACKAGE: a document of AhlDesktopFiles' provider
@@ -228,6 +230,18 @@ final class AppConfig {
                         catch (ReflectiveOperationException e) { throw new IllegalStateException("forceStopPackage: " + e, e); }
                     }
                     return null;
+                case "clearcache": {
+                    java.util.concurrent.CompletableFuture<Boolean> done = new java.util.concurrent.CompletableFuture<>();
+                    pm.deleteApplicationCacheFiles(pkg, new android.content.pm.IPackageDataObserver.Stub() {
+                        @Override public void onRemoveCompleted(String p, boolean ok) { done.complete(ok); }
+                    });
+                    Bundle r = new Bundle();
+                    try { r.putBoolean("cleared", done.get(30, java.util.concurrent.TimeUnit.SECONDS)); }
+                    catch (InterruptedException | java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) {
+                        throw new IllegalStateException("clearcache " + pkg + ": " + e, e);
+                    }
+                    return r;
+                }
                 case "activation":
                     DesktopTasks.launcherToken(pkg, x == null ? null : x.getString("token"));
                     return null;
