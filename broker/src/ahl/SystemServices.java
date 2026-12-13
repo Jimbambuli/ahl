@@ -158,6 +158,7 @@ final class SystemServices {
         // SystemServer starts it under the flag enhancedConfirmationModeApisEnabled, whose class is not on the system server's
         // class path here; the flag is on in this release (PermissionController, under the same flag, asks for the service)
         steps.put("ecm", () -> ssm.startService("com.android.ecm.EnhancedConfirmationService"));
+        steps.put("hint", () -> ssm.startService(com.android.server.power.hint.HintManagerService.class));
         steps.put("role", () -> {
             com.android.server.LocalManagerRegistry.addManager(com.android.server.role.RoleServicePlatformHelper.class,
                     new com.android.server.policy.role.RoleServicePlatformHelperImpl(ctx));
