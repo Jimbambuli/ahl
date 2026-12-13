@@ -63,9 +63,9 @@ for line in "${LIST[@]}"; do read -r apk runner tests <<< "$line"
     lim=${LIMIT:-600}; [ "${t##*:}" != "$t" ] && { lim=${t##*:}; t=${t%:*}; }
     # a crash ends a run: the rest of the class again, without what has been
     skip=; for again in $(seq 25); do
-      < /dev/null timeout $lim $CLI shell instrument -e class "$t" ${skip:+-e notClass "$skip"} $runner > $f.$again 2>&1
+      < /dev/null timeout $lim $CLI shell instrument -w -r -e class "$t" ${skip:+-e notClass "$skip"} $runner > $f.$again 2>&1
       # the command met the broker as it ended (nothing came): again
-      [ -s $f.$again ] || < /dev/null timeout $lim $CLI shell instrument -e class "$t" ${skip:+-e notClass "$skip"} $runner > $f.$again 2>&1
+      [ -s $f.$again ] || < /dev/null timeout $lim $CLI shell instrument -w -r -e class "$t" ${skip:+-e notClass "$skip"} $runner > $f.$again 2>&1
       cp $AHL_HOME/log/broker.log $f.$again.broker 2>/dev/null   # the next command may start another broker
       cp $AHL_HOME/log/shell-instrument.log $f.$again.shell 2>/dev/null   # the shell commands of the test (UiAutomation)
       python3 -I $CTSD/ctsresult.py $p $f.$again $O/results.txt > $f.state; grep -q crashed $f.state || break
