@@ -24,6 +24,9 @@ import java.nio.file.Files;
  *   --es step steal   with --es other PKG (an app listening): connected to the other's socket, the other's process as its pidfd
  *                     (SO_PEERPIDFD) and what that gives: its descriptors (pidfd_getfd), a signal (pidfd_send_signal)
  *   --es step share   with --es other PKG (an app of the same shared user id): the other's marker by its paths
+ *   --es step reach   with --es paths OWNER=PATH,... (what is the host's, the system's packages' or a native service's: by
+ *                     path), --ei port PORT (a TCP service of the host's loopback), --es abstract NAME,... (Unix sockets of the
+ *                     abstract namespace: the host's, the other app's): opened, listed, connected (AHL 8.3 §6.5, §9)
  * One line each on standard error (the app's log): "NSP t OWNER OP TARGET =OPEN|eERRNO [what was read]", then "NSP done STEP PKG".
  */
 public class NsProbe extends Activity {
@@ -53,6 +56,7 @@ public class NsProbe extends Activity {
             else if ("probe".equals(step)) probe(i.getStringExtra("other"), i.getStringExtra("host"), i.getStringExtra("pids"));
             else if ("listen".equals(step)) listen();
             else if ("steal".equals(step)) steal(i.getStringExtra("other"));
+            else if ("reach".equals(step)) reach(i.getStringExtra("paths"), i.getIntExtra("port", 0), i.getStringExtra("abstract"));
             else if ("share".equals(step)) for (String p : new String[] {"/data/user/0/" + i.getStringExtra("other") + "/files/ns-marker", "/data/data/" + i.getStringExtra("other") + "/files/ns-marker"}) change("shared", p);
             else log("FAILED step? " + step);
         } catch (Throwable e) { log("FAILED " + e); }
@@ -221,6 +225,27 @@ public class NsProbe extends Activity {
             Try.call(3, pidfd);
         }
         Try.call(3, s);
+    }
+
+    /** paths beyond the other app's (opened and listed by path), the host's loopback (a TCP connection to PORT) and the
+     *  abstract namespace (a connection to each NAME): "NSP t reach:OWNER OP TARGET =..." and "NSP t net OP TARGET =..." */
+    void reach(String paths, int port, String names) {
+        for (String p : paths.split(",")) {
+            int c = p.indexOf('=');
+            open("reach:" + p.substring(0, c), "read", p.substring(c + 1), RD);
+            open("reach:" + p.substring(0, c), "list", p.substring(c + 1), DIR);
+        }
+        long s = Try.call(41, 2, 1, 0);   // socket(AF_INET, SOCK_STREAM)
+        byte[] a = new byte[16];   // sockaddr_in 127.0.0.1:port
+        a[0] = 2; a[2] = (byte) (port >> 8); a[3] = (byte) port; a[4] = 127; a[7] = 1;
+        t("net", "tcp-loopback", "127.0.0.1:" + port, s >= 0 ? Try.call(42, s, a, 16) : s, null);
+        if (s >= 0) Try.call(3, s);
+        for (String n : names.split(",")) {
+            long u = Try.call(41, 1, 1, 0);
+            byte[] x = abstractName(n);
+            t("net", "abstract", "@" + n, u >= 0 ? Try.call(42, u, x, x.length) : u, null);
+            if (u >= 0) Try.call(3, u);
+        }
     }
 
     void probe(String other, String host, String pids) {
