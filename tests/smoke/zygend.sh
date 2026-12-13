@@ -9,7 +9,7 @@
 #  - a background start (a broadcast to prov's manifest receiver, as BOOT_COMPLETED): its process starts the zygote anew, the
 #    receiver runs each time;
 #  - idmap2d as on a device: OverlayManagerService's IdmapDaemon stops it 10 s after its last use (ctl.stop, init.svc.idmap2d
-#    stopped) and starts it again when an overlay needs it (a fabricated overlay through `cmd overlay fabricate`).
+#    stopped) and starts it again when an overlay needs it (the install of an overlay of hello).
 # usage: zygend.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.hello; PW=io.github.jimbambuli.ahl.web; PV=io.github.jimbambuli.ahl.prov
@@ -31,7 +31,7 @@ sh activity force-stop $PV; waitend $UV 1
 sh activity broadcast -n $PV/io.github.jimbambuli.ahl.hello.Rcv -a $PV.WAKE > $O/bc2.txt 2>&1; waitfor "RCV $PV got $PV.WAKE" 30 2
 ZV=$(zyg $PV); RV=$(applog $PV | grep -c "RCV $PV got $PV.WAKE")
 for i in $(seq 300); do grep -q 'hals: idmap2d stopped' $O/broker.log && break; sleep 0.1; done
-sh overlay fabricate --target android --name ahlzygend android:integer/config_mediumAnimTime 0x10 100 > $O/fabricate.txt 2>&1
+install_apks $B/hellooverlay.apk; sh overlay list $P > $O/overlays.txt 2>&1   # OverlayManagerService has idmap2d make its idmap
 for i in $(seq 100); do sed -n '/hals: idmap2d stopped/,$p' $O/broker.log | grep -q 'hals: started idmap2d' && break; sleep 0.1; done
 world_stop
 chk "hello started again within the grace period: the same zygote forks it" "grep -q '^Status: ok' $O/start-main2.txt && [ '$Z2' = 1 ]"
@@ -40,5 +40,5 @@ chk "... the next start starts a new zygote, which forks hello" "grep -q '^Statu
 chk "the WebView app's renderer, an isolated process of the app, forked by its zygote; the app stopped: its zygote ends" "[ '$RW' -ge 1 ] && [ '$EW' = 1 ]"
 chk "a background start (a broadcast to prov's receiver) after its zygote ended: a new zygote, the receiver ran each time" "[ '$ZV' = 2 ] && [ '$RV' -ge 2 ] && [ \$(ended $UV) -ge 1 ]"
 chk "idmap2d stopped by IdmapDaemon after its last use (ctl.stop)" "grep -q 'hals: idmap2d stopped' $O/broker.log"
-chk "... started again for a fabricated overlay (ctl.start)" "sed -n '/hals: idmap2d stopped/,\$p' $O/broker.log | grep -q 'hals: started idmap2d'"
+chk "... started again for the idmap of an overlay installed (ctl.start)" "grep -q '$P.overlay' $O/overlays.txt && sed -n '/hals: idmap2d stopped/,\$p' $O/broker.log | grep -q 'hals: started idmap2d'"
 world_end

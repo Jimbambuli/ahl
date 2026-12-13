@@ -16,8 +16,9 @@ native mediametrics    audioserver asks for media.metrics at its start and waits
 native audioserver     AudioService (step audio) talks to AudioFlinger and AudioPolicyService; AHL's audio HAL (ahl_audio_hal, glibc,
 #                       on PipeWire) starts when audioserver asks for it
 native idmap2d         OverlayManagerService (step overlay) asks it for the idmaps of overlays and the fabricated overlays
-#                       (IdmapDaemon: the service "idmap"); init starts it with class main (idmap2d.rc). Its ctl.start and
-#                       ctl.stop are only logged here (ahl_property_area): it stays while the world runs
+#                       (IdmapDaemon: the service "idmap"); init starts it with class main (idmap2d.rc). As on a device
+#                       IdmapDaemon stops it 10 s after its last use and starts it again when it needs it (ctl.stop, ctl.start
+#                       through the property service to ahl.Hals; init.svc.idmap2d its state)
 native mediaextractor  an app's MediaExtractor reads a file in it (media.extractor; MediaExtractorFactory: remote by default)
 native media           mediaserver: media.player (MediaCodecList.getInstance waits for it: the codec list), media.resource_manager
 native media.swcodec   AOSP's software codecs as the Codec2 store IComponentStore/software (APEX com.android.media.swcodec)

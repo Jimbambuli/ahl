@@ -51,6 +51,7 @@ final class Hals {
         long started;         // SystemClock.uptimeMillis() of its last start
         boolean restarting;   // exited, its next start is due (init's SVC_RESTARTING)
         boolean restart;      // killed by a restart command: it starts again even if oneshot (init's SVC_RESTART)
+        boolean stopped;      // ended by ctl.stop: not started again until ctl.start (init's SVC_DISABLED)
         Rc(String name, List<String> argv, int uid) { this.name = name; this.argv = argv; this.uid = uid; }
     }
     /** the device build's composer3 service (device/generic/goldfish hals/hwc3/hwc3.rc): AHL's Wayland bridge (AHL draft 7.2 §8) */
@@ -205,13 +206,15 @@ final class Hals {
         s.process = null;
         boolean commanded = s.restart;
         s.restart = false;
-        if (s.oneshot && !commanded) { D.log("hals: " + s.name + " exited"); return; }
+        if (s.stopped) { status(s, "stopped"); D.log("hals: " + s.name + " stopped"); return; }
+        if (s.oneshot && !commanded) { status(s, "stopped"); D.log("hals: " + s.name + " exited"); return; }
         s.restarting = true;
+        status(s, "restarting");
         D.log("hals: " + s.name + " exited, restarting");
         for (String name : s.onrestart) restart(name);
         RESTARTS.schedule(() -> {
             synchronized (Hals.class) {
-                if (!s.restarting) return;   // started meanwhile (a lookup, a restart command)
+                if (!s.restarting || s.stopped) return;   // started meanwhile (a lookup, a restart command), or stopped
                 try { LAUNCHER.submit(() -> { launch(s); return null; }).get(); }
                 catch (InterruptedException | java.util.concurrent.ExecutionException e) {
                     D.log("hals: cannot restart " + s.name + ": " + (e.getCause() != null ? e.getCause() : e));
@@ -236,6 +239,70 @@ final class Hals {
         reaped(s, p);
     }
 
+    /** init's property of a service's state, init.svc.NAME (Service::NotifyStateChange), which AOSP reads (SystemService.isRunning:
+     *  OverlayManagerService's IdmapDaemon starts idmap2d only when it is not running, and stops it after 10 s without use) */
+    private static void status(Rc s, String state) {
+        try { android.os.SystemProperties.set("init.svc." + s.name, state); }
+        catch (RuntimeException e) { D.log("hals: init.svc." + s.name + "=" + state + ": " + e); }
+    }
+
+    /** The control messages of init (ctl.start, ctl.stop, ctl.restart NAME: SystemService.start/stop), which the property
+     *  service hands on (ahl_property_area: one line NAME=VALUE per connection) for the native services of this world (those
+     *  it started at least once); another service's is only logged, as before. Handled one after another on a thread of
+     *  their own: the property service does not wait for them, as init queues them for its main loop. */
+    private static android.net.LocalSocket control;   // kept: its descriptor is the listening socket's
+
+    static void serveControl() throws java.io.IOException {
+        android.net.LocalSocket l = control = new android.net.LocalSocket(android.net.LocalSocket.SOCKET_STREAM);
+        l.bind(new android.net.LocalSocketAddress("/dev/socket/ahl_control", android.net.LocalSocketAddress.Namespace.FILESYSTEM));
+        android.net.LocalServerSocket srv = new android.net.LocalServerSocket(l.getFileDescriptor());
+        java.util.concurrent.ExecutorService handler = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "hals-control"); t.setDaemon(true); return t;
+        });
+        Thread t = new Thread(() -> {
+            for (;;) {
+                android.net.LocalSocket c;
+                try { c = srv.accept(); } catch (java.io.IOException e) { D.log("hals: control: accept: " + e); return; }
+                try (android.net.LocalSocket cc = c;
+                        java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(cc.getInputStream()))) {
+                    String m = r.readLine();
+                    int eq = m == null ? -1 : m.indexOf('=');
+                    if (eq > 0) handler.execute(() -> control(m.substring(0, eq), m.substring(eq + 1)));
+                } catch (java.io.IOException e) { D.log("hals: control: " + e); }
+            }
+        }, "hals-control-accept");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private static synchronized void control(String msg, String name) {
+        Rc s = STARTED.get(name);
+        if (s == null) { D.log("hals: control message " + msg + "=" + name + " not handled: no service of this world"); return; }
+        Process p = s.process;
+        switch (msg) {
+            case "ctl.start":   // Service::Start: a running one is left as it is
+                if (p != null && p.isAlive()) return;
+                s.stopped = false; s.restarting = false;
+                try { LAUNCHER.submit(() -> { launch(s); return null; }).get(); }
+                catch (InterruptedException | java.util.concurrent.ExecutionException e) {
+                    D.log("hals: cannot start " + s.name + ": " + (e.getCause() != null ? e.getCause() : e));
+                }
+                return;
+            case "ctl.stop":   // Service::Stop: ended, and not started again (its sandbox ends with its launcher)
+                s.stopped = true; s.restarting = false;
+                if (p == null || !p.isAlive()) { status(s, "stopped"); return; }
+                p.destroyForcibly();
+                try { p.waitFor(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return; }
+                reaped(s, p);
+                return;
+            case "ctl.restart":   // Service::Restart: a stopped one starts
+                if (p != null && p.isAlive()) restart(name); else control("ctl.start", name);
+                return;
+            default:
+                D.log("hals: control message " + msg + "=" + name + " not handled");
+        }
+    }
+
     private static void launch(Rc s) throws java.io.IOException {
         // init starts no service while it shuts down (its main loop skips HandleProcessActions)
         if (!SessionEnd.mayStart()) throw new java.io.IOException("the session ends: no sandbox for " + s.name);
@@ -256,7 +323,8 @@ final class Hals {
         String domain = domain(s);
         if (domain != null) pb.environment().put("AHL_HAL_DOMAIN", domain);   // box.sh hal: AOSP's policy decides its SELinux checks
         Process p = s.process = pb.start();
-        s.started = android.os.SystemClock.uptimeMillis(); s.restarting = false; STARTED.put(s.name, s);
+        s.started = android.os.SystemClock.uptimeMillis(); s.restarting = false; s.stopped = false; STARTED.put(s.name, s);
+        status(s, "running");
         Thread reaper = new Thread(() -> { try { p.waitFor(); reaped(s, p); } catch (InterruptedException e) { } }, "hals-reap-" + s.name);
         reaper.setDaemon(true); reaper.start();
         D.log("hals: started " + s.name + " (" + String.join(" ", s.argv) + ") as uid " + s.uid + (domain != null ? " in " + domain : ", no domain"));
