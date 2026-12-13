@@ -25,8 +25,9 @@
 #          -W: Status ok), its task is an xdg_toplevel named as the app and shown, the screenshot shows hello's pixels (AHL
 #          draft 7.3 §8, §18)
 #   zygend hello's zygote and portal sub-sandbox end after its process ended (am force-stop) and the grace period, its next
-#          start starts a new one; the WebView app's zygote ends as well (AHL 8.3 §6.4, ahl.SystemZygote AppZygote.idle); no
-#          provider of the world reported as crashing (ContentProviderHelper, frameworks-base-0022)
+#          start starts a new one; the WebView app's zygote ends as well (AHL 8.3 §6.4, ahl.SystemZygote AppZygote.idle); an
+#          overlay of hello installed: idmap2d in its portal sub-sandbox makes its idmap in /data/resource-cache; no provider of
+#          the world reported as crashing (ContentProviderHelper, frameworks-base-0022)
 #   pidns  the process view of two apps of independent uids (isoapp, isoapp2): pid and mount namespaces, procfs, private markers;
 #          a pidfd of another app, a shared user id (isoshare, isoshare2)
 #          both ways, the broker's side with an app killed, its pid held by a process of no app, stopped and started again (AHL
@@ -51,7 +52,7 @@
 #   env FP_APKS: the test apps (the broker directory of the bau tree the Flatpak was built from; the product has none of them)
 O=$(mkdir -p $1 && readlink -f $1); C=$2; F=$(cd $(dirname $0) && pwd -P); S=$F/../tests/smoke
 REF=${FP_REF:-io.github.Jimbambuli.ApkStarter//test099}; ID=${REF%//*} BR=${REF#*//}
-mkdir -p $O/apk; for a in hello gamepad systest web ststarter isoapp isoapp2 isoshare isoshare2 prov; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
+mkdir -p $O/apk; for a in hello gamepad systest web ststarter isoapp isoapp2 isoshare isoshare2 prov hellooverlay; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
 [ -n "$FP_STARTER_APK" ] && cp $FP_STARTER_APK $O/apk/starter.apk
 [ $C = update ] && [ -z "$FP_UPDATE_COMMIT" ] && { echo "devcase.sh update: FP_UPDATE_COMMIT, the commit to update to" >&2; exit 2; }
 [ $C = win ] && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh win: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
@@ -195,6 +196,7 @@ case $C in
     chk "hello stopped: its zygote and portal sub-sandbox end after the grace period" "grep -q 'AOSP.s zygote of uid [0-9]* ended: no process of its app left' $O/broker.log && [ \$(cat $O/zc2.txt) = \$(( \$(cat $O/zc1.txt) - 1 )) ]"
     chk "... the next start: a new zygote forks hello" "grep -q '^Status: ok' $O/start2.txt && [ \$(grep -c 'system zygote: AOSP.s zygote of io.github.jimbambuli.ahl.hello uid' $O/broker.log) = 2 ]"
     chk "the WebView app: its renderer forked by its zygote; stopped, its zygote ends as well" "grep -q 'isolated uid 99[0-9]* of io.github.jimbambuli.ahl.web' $O/broker.log && [ \$(grep -c 'ended: no process of its app left' $O/broker.log) -ge 2 ]"
+    chk "an overlay of hello installed: idmap2d (its portal sub-sandbox) made its idmap, it never failed" "grep -q '^\[.\] io.github.jimbambuli.ahl.hello.overlay' $O/overlays.txt && ! grep -q 'Executable: /system/bin/idmap2d' $O/logcat.txt && ! grep -q 'idmap2d.*will not write' $O/logcat.txt"
     chk "no provider of the world reported as crashing (ContentProviderHelper: its process' uid the recorded one)" "! grep -q 'is crashing' $O/logcat.txt";;
   starter)
     chk "the PackageManagerService comes up with the starter app (one uninstaller: AOSP's PackageInstaller)" "grep -q 'system services: step pms ok' $O/broker.log"

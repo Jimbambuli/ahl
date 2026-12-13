@@ -103,7 +103,9 @@ case $C in
     sh activity start-activity -W -n io.github.jimbambuli.ahl.hello/.Main > $O/start2.txt 2>&1
     app $A/web.apk io.github.jimbambuli.ahl.web; for i in $(seq 600); do grep -qs 'WEB pixels' $O/logcat.txt && break; sleep 0.1; done
     sh activity force-stop io.github.jimbambuli.ahl.web
-    for i in $(seq 300); do [ $(grep -c 'ended: no process of its app left' $O/broker.log) -ge 2 ] && break; sleep 0.1; done;;
+    for i in $(seq 300); do [ $(grep -c 'ended: no process of its app left' $O/broker.log) -ge 2 ] && break; sleep 0.1; done
+    sh package install -S $(stat -c %s $A/hellooverlay.apk) < $A/hellooverlay.apk >> $O/install.txt 2>&1   # idmap2d makes its idmap
+    sh overlay list io.github.jimbambuli.ahl.hello > $O/overlays.txt 2>&1;;
   pidns) PIDNS_APKS=$A bash $O/pidns.sh in $O;;   # the process view of two apps (tests/smoke/pidns.sh)
   starter) sleep 10;;   # the system services' steps (broker.log), the roles (logcat)
   update|update2|update3)   # the starter app of the world's /product before the Flatpak's update, after it and at the next start

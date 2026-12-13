@@ -33,6 +33,10 @@ final class Hals {
     /** uids of the rc files' users (system/core/libcutils/include/private/android_filesystem_config.h) */
     private static final Map<String, Integer> AID = Map.of("system", 1000, "media", 1013, "keystore", 1017, "mediaex", 1040, "audioserver", 1041,
             "mediacodec", 1046, "cameraserver", 1047, "gpu_service", 1072, "artd", 1082, "nobody", 9999);
+    /** What of /data a service's domain uses on a device that its rc file does not name (system/sepolicy), by service:
+     *  idmap2d writes the overlays' idmaps to /data/resource-cache, which init.rc makes for it (mkdir 0771 system system;
+     *  idmap.te: resource_cache_data_file), and reads the overlays and their targets installed in /data/app (apk_data_file) */
+    private static final Map<String, String> DATA = Map.of("idmap2d", "/data/resource-cache /data/app");
 
     private static final class Rc {
         final String name; final List<String> argv; final int uid;
@@ -314,6 +318,7 @@ final class Hals {
         cmd.addAll(s.argv);
         ProcessBuilder pb = new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.appendTo(D.logFile(s.name)));
         if (s.allData) pb.environment().put("AHL_HAL_ALL_DATA", "1");   // box.sh hal: the world's /data
+        if (DATA.containsKey(s.name)) pb.environment().put("AHL_HAL_DATA", DATA.get(s.name));   // box.sh hal: those of /data
         if (s.chown) pb.environment().put("AHL_HAL_CHOWN", "1");         // box.sh hal: libahl_d_owner
         if (s.gpu) pb.environment().put("AHL_HAL_GPU", "1");            // box.sh hal: Vulkan over its own render server
         if (s.net) pb.environment().put("AHL_HAL_NET", "1");            // box.sh hal: the network

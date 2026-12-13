@@ -55,8 +55,10 @@ if [ "$role" = hal ]; then
     . $B/render-server.sh; VS=$DW/venus/$(basename $sock .sock); render_server $VS || exit 1; export AHL_VENUS_SOCK=$VS/vtest
   fi
   # a native service's directory under /data that init.rc makes for it and that its command line names (keystore2's
-  # /data/misc/keystore): its own, kept in the world's /data
-  hd=(); for a in "$@"; do [ "${a#/data/}" != "$a" ] && mkdir -p $AHL_SYS${a#/data} && hd+=($a); done
+  # /data/misc/keystore) or AHL_HAL_DATA from ahl.Hals (idmap2d's /data/resource-cache): its own, kept in the world's /data;
+  # /data/app in AHL_HAL_DATA: the installed apps' code, read only (the registry)
+  hd=(); for a in "$@" $AHL_HAL_DATA; do [ "${a#/data/}" != "$a" ] && [ $a != /data/app ] && mkdir -p $AHL_SYS${a#/data} && hd+=($a); done
+  hc=; [ "${AHL_HAL_DATA/\/data\/app/}" != "$AHL_HAL_DATA" ] && hc=$(readlink -f $AHL_REG)
   # a service init lets reach all of /data (capabilities DAC_OVERRIDE: artd, AHL_HAL_ALL_DATA from ahl.Hals): the world's /data
   # and the registry its /data/app points to
   ad=(); [ -n "$AHL_HAL_ALL_DATA" ] && ad=($(readlink -f $AHL_SYS) $(readlink -f $AHL_REG))
@@ -91,7 +93,7 @@ if [ "$role" = hal ]; then
   fi
   if [ -z "$FP" ]; then
     hb=(--ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --proc /proc --dev /dev); [ -n "$sd" ] && hb+=(--bind $sd /dev/socket)
-    for a in "${hd[@]}"; do hb+=(--bind $AHL_SYS${a#/data} $a); done
+    for a in "${hd[@]}"; do hb+=(--bind $AHL_SYS${a#/data} $a); done; [ -n "$hc" ] && hb+=(--ro-bind $hc /data/app)
     [ -n "${ad[*]}" ] && hb+=(--bind ${ad[0]} /data --bind ${ad[1]} ${ad[1]})
     # /dev/hwbinder as on a device without HIDL services (hwservicemanager.disabled): libhidl only checks it is there and
     # then answers with no HIDL instances (ServiceManagement.cpp defaultServiceManager1_2: without it a null manager,
@@ -114,7 +116,7 @@ if [ "$role" = hal ]; then
     [ -n "$VS" ] && fs+=(--sandbox-expose-path=$VS)
     [ -n "$AHL_HAL_DISPLAY" ] && fs+=(--sandbox-expose-path=$DW/socket/desktop)
     [ -n "$wl" ] && fs+=(--sandbox-flag=share-display "--env=WAYLAND_DISPLAY=$wl")
-    for a in "${hd[@]}"; do fs+=(--sandbox-expose-path=$AHL_SYS${a#/data}); done
+    for a in "${hd[@]}"; do fs+=(--sandbox-expose-path=$AHL_SYS${a#/data}); done; [ -n "$hc" ] && fs+=(--sandbox-expose-path-ro=$hc)
     for a in "${ad[@]}"; do fs+=(--sandbox-expose-path=$a); done
     for v in $(compgen -e | grep '^AHL_'); do fs+=("--env=$v=${!v}"); done
     [ -n "${va[*]}" ] && fs+=(--forward-fd=9)
@@ -124,7 +126,11 @@ if [ "$role" = hal ]; then
   ulimit -Sn $(h=$(ulimit -Hn); [ "$h" = unlimited ] || [ $h -gt 32768 ] && echo 32768 || echo $h)   # init.rc's, as device-world.sh (the portal's limits, not the broker's)
   ln -sfn $DV/system /system; ln -sfn $DV/vendor /vendor; ln -sfn $P /dev/__properties__; acl
   ln -sfn $DV/apex /apex; ln -sfn $WP/linkerconfig /linkerconfig
-  for a in "${hd[@]}"; do mkdir -p ${a%/*} && ln -sfn $AHL_SYS${a#/data} $a; done
+  # those of /data as symlinks; to the service mount points, as they are on a device (AHL_PATHS, jni/ahlpath.c: idmap2d
+  # writes only where the realpath is /data/resource-cache)
+  hp=; for a in "${hd[@]}"; do mkdir -p ${a%/*} && ln -sfn $AHL_SYS${a#/data} $a; hp+=:$a=$AHL_SYS${a#/data}; done
+  [ -n "$hc" ] && mkdir -p /data && ln -sfn $hc /data/app && hp+=:/data/app=$hc
+  [ -n "$hp" ] && [ "${1#/vendor/}" = "$1" ] && ie+=(AHL_PATHS=${hp#:})
   [ -n "${ad[*]}" ] && ln -sfn ${ad[0]} /data
   # the HAL dies with the broker, as natively (--die-with-parent): fd 200 ends once the broker's spawn is gone; this
   # shell then ends the HAL (and, if the HAL ended first, the read). The shell's end alone does not: the sandbox's init
