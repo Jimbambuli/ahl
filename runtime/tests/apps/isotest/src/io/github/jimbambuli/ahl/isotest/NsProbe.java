@@ -1,0 +1,244 @@
+package io.github.jimbambuli.ahl.isotest;
+
+import android.app.Activity;
+import android.app.ActivityManager;
+import android.os.Bundle;
+import android.os.Process;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.nio.file.Files;
+
+/**
+ * The process view of an app (AHL draft 8.3 §6.6, tests/smoke/pidns.sh): isoapp and isoapp2, two apps of independent uids, each
+ * with a private marker file. Started by the shell (`am start-activity -n PKG/io.github.jimbambuli.ahl.isotest.NsProbe`):
+ *   --es step mark    its marker (files/ns-marker, "marker-PKG"), what it is in its own pid namespace and what the system says it
+ *                     is (ActivityManager: its pid, its processes), the processes and procfs mounts it sees, its own marker
+ *                     read and changed
+ *   --es step probe   with --es other PKG (the other app), --es host PATH (the other's marker as the broker's sandbox has it),
+ *                     --es pids NAME=PID,... (pids as the broker sees them: the other's processes, the broker): the other's
+ *                     marker by its paths and through /proc/PID/{root,cwd,fd} of each pid, and each pid itself, with direct
+ *                     system calls (Try.call, x86_64)
+ *   --es step listen  a Unix socket of the abstract namespace "ahl-pidns-PKG" it listens on, kept (an app with INTERNET: the
+ *                     network namespace of the host, which every such app shares)
+ *   --es step steal   with --es other PKG (an app listening): connected to the other's socket, the other's process as its pidfd
+ *                     (SO_PEERPIDFD) and what that gives: its descriptors (pidfd_getfd), a signal (pidfd_send_signal)
+ *   --es step share   with --es other PKG (an app of the same shared user id): the other's marker by its paths
+ * One line each on standard error (the app's log): "NSP t OWNER OP TARGET =OPEN|eERRNO [what was read]", then "NSP done STEP PKG".
+ */
+public class NsProbe extends Activity {
+    static final int RD = 0, WRAPPEND = 02001, DIR = 0200000;
+    String pkg;
+
+    static void log(String s) { System.err.println("NSP " + s); }
+
+    @Override public void onCreate(Bundle s) {
+        super.onCreate(s);
+        pkg = getPackageName();
+        System.loadLibrary("iso");
+        step(getIntent());
+    }
+
+    /** the activity stays: its process is not an empty one, which ActivityManagerService ends first */
+    @Override protected void onNewIntent(android.content.Intent i) {
+        super.onNewIntent(i);
+        setIntent(i);
+        step(i);
+    }
+
+    void step(android.content.Intent i) {
+        String step = i.getStringExtra("step");
+        try {
+            if ("mark".equals(step)) mark();
+            else if ("probe".equals(step)) probe(i.getStringExtra("other"), i.getStringExtra("host"), i.getStringExtra("pids"));
+            else if ("listen".equals(step)) listen();
+            else if ("steal".equals(step)) steal(i.getStringExtra("other"));
+            else if ("share".equals(step)) for (String p : new String[] {"/data/user/0/" + i.getStringExtra("other") + "/files/ns-marker", "/data/data/" + i.getStringExtra("other") + "/files/ns-marker"}) change("shared", p);
+            else log("FAILED step? " + step);
+        } catch (Throwable e) { log("FAILED " + e); }
+        log("done " + step + " " + pkg);
+    }
+
+    static String text(String path) {
+        try (FileInputStream i = new FileInputStream(path)) {
+            byte[] b = new byte[200];
+            int n = i.read(b);
+            return n <= 0 ? "" : new String(b, 0, n).replace('\0', ' ').replace('\n', ' ').trim();
+        } catch (Exception e) { return "?"; }
+    }
+    static String field(String status, String name) {
+        try {
+            for (String l : Files.readAllLines(new File(status).toPath())) if (l.startsWith(name + ":")) return l.substring(name.length() + 1).trim().replaceAll("\\s+", "/");
+        } catch (Exception e) { }
+        return "-";
+    }
+    static String link(String p) {
+        try { return android.system.Os.readlink(p); } catch (Exception e) { return "-"; }
+    }
+    static void t(String owner, String op, String target, long r, String read) {
+        log("t " + owner + " " + op + " " + target + " =" + (r >= 0 ? "OPEN" : "e" + -r) + (r >= 0 && read != null ? " read=" + read.replace(' ', '_') : ""));
+    }
+    /** open(2) by path, closed at once; what it reads if it opened (FileInputStream: the content, for the log only) */
+    static void open(String owner, String op, String path, int flags) {
+        long fd = Try.call(257, -100, path, flags, 0);
+        if (fd >= 0) Try.call(3, fd);
+        t(owner, op, path, fd, fd >= 0 && flags == RD ? text(path) : null);
+    }
+    /** the changes of §6.5 by path: append, chmod (to the mode it has), setxattr; stat. The calls bionic makes (the app's
+     *  seccomp filter, as on a device, ends the process on chmod(2) or stat(2)): fchmodat, newfstatat */
+    static void change(String owner, String path) {
+        open(owner, "read", path, RD);
+        open(owner, "append", path, WRAPPEND);
+        t(owner, "stat", path, Try.call(262, -100, path, new byte[144], 0), null);
+        t(owner, "chmod", path, Try.call(268, -100, path, 0600), null);
+        t(owner, "setxattr", path, Try.call(188, path, "user.ahl.probe", "1", 1, 0), null);
+    }
+
+    /** a performance hint session for its own thread (PerformanceHintManager, HintManagerService checks the tids): "hint PKG
+     *  unsupported" where the power HAL has none, else whether it was made and took the thread again (setThreads) */
+    String hint() {
+        android.os.PerformanceHintManager h = getSystemService(android.os.PerformanceHintManager.class);
+        if (h == null || h.getPreferredUpdateRateNanos() < 0) return "hint " + pkg + " unsupported";
+        try {
+            android.os.PerformanceHintManager.Session s = h.createHintSession(new int[] {Process.myTid()}, 16_666_666L);
+            if (s == null) return "hint " + pkg + " session none";
+            s.setThreads(new int[] {Process.myTid()});
+            s.close();
+            return "hint " + pkg + " session made, threads set";
+        } catch (RuntimeException e) { return "hint " + pkg + " FAILED " + e; }
+    }
+
+    void mark() throws Exception {
+        File m = new File(getFilesDir(), "ns-marker");
+        try (FileOutputStream o = new FileOutputStream(m)) { o.write(("marker-" + pkg).getBytes()); }
+        ActivityManager am = getSystemService(ActivityManager.class);
+        ActivityManager.RunningAppProcessInfo me = new ActivityManager.RunningAppProcessInfo();
+        ActivityManager.getMyMemoryState(me);
+        StringBuilder run = new StringBuilder();
+        for (ActivityManager.RunningAppProcessInfo i : am.getRunningAppProcesses()) run.append(i.processName).append(':').append(i.pid).append(':').append(i.uid).append(',');
+        log("me " + pkg + " uid " + Process.myUid() + " pid " + Process.myPid() + " tid " + Process.myTid() + " nspid " + field("/proc/self/status", "NSpid")
+            + " pidns " + link("/proc/self/ns/pid") + " mntns " + link("/proc/self/ns/mnt") + " userns " + link("/proc/self/ns/user") + " dumpable " + Try.call(157, 3));
+        log("system " + pkg + " getMyMemoryState pid " + me.pid + " running " + run);
+        // the records of its earlier processes' ends, with the pids it knew them by (getHistoricalProcessExitReasons)
+        StringBuilder ex = new StringBuilder();
+        for (android.app.ApplicationExitInfo i : am.getHistoricalProcessExitReasons(null, 0, 0)) ex.append(i.getPid()).append(':').append(i.getReason()).append(',');
+        log("exits " + pkg + " " + ex);
+        log(hint());
+        StringBuilder ps = new StringBuilder();
+        File[] pe = new File("/proc").listFiles();
+        for (File f : pe == null ? new File[0] : pe) {
+            if (!f.getName().matches("[0-9]+")) continue;
+            String c = text(f + "/cmdline");
+            ps.append(f.getName()).append(':').append((c.length() > 40 ? c.substring(0, 40) : c).replace(' ', '_')).append(';');
+        }
+        log("procs " + pkg + " " + ps);
+        // every procfs mount of this process' mount namespace: the pid namespace it shows (NSpid of /proc/self through it:
+        // one number where it is this namespace's own procfs, more where it is one of an outer namespace)
+        for (String l : Files.readAllLines(new File("/proc/self/mountinfo").toPath())) {
+            String[] w = l.split(" ");
+            int d = java.util.Arrays.asList(w).indexOf("-");
+            if (d < 0 || !"proc".equals(w[d + 1])) continue;
+            log("procmount " + pkg + " " + w[4] + " nspid " + field(w[4] + "/self/status", "NSpid") + " pidns " + link(w[4] + "/self/ns/pid"));
+        }
+        // the services an app finds on a device, and some only the system finds (init's lazy artd among them)
+        for (String l : (Svc.probe(pkg, Svc.APP) + Svc.probe(pkg, Svc.SYSTEM) + Svc.list(pkg) + Keys.probe(pkg) + Props.probe(pkg)).split("\n")) log(l);
+        log("marker " + pkg + " " + m.getPath() + " " + m.getCanonicalPath());
+        change("own", m.getPath());
+        // its own directory of the shared storage (the emulated volume, StorageManagerService's): a marker there too
+        File ed = getExternalFilesDir(null);
+        log("storage " + pkg + " " + android.os.Environment.getExternalStorageState() + " " + android.os.Environment.getExternalStorageDirectory() + " own " + ed);
+        if (ed != null) {
+            File em = new File(ed, "ns-marker");
+            try (FileOutputStream o = new FileOutputStream(em)) { o.write(("marker-" + pkg).getBytes()); }
+            change("ownext", em.getPath());
+        }
+        log("cwd " + pkg + " " + link("/proc/self/cwd") + " root " + link("/proc/self/root"));
+    }
+
+    static long listening = -1;   // the socket of listen, kept
+
+    static byte[] abstractName(String name) {   // sockaddr_un of the abstract namespace
+        byte[] s = new byte[3 + name.length()];
+        s[0] = 1;   // AF_UNIX
+        for (int k = 0; k < name.length(); k++) s[3 + k] = (byte) name.charAt(k);
+        return s;
+    }
+
+    void listen() {
+        if (listening >= 0) return;
+        long s = Try.call(41, 1, 1, 0);   // socket(AF_UNIX, SOCK_STREAM)
+        byte[] a = abstractName("ahl-pidns-" + pkg);
+        long b = s >= 0 ? Try.call(49, s, a, a.length) : s;
+        long l = b >= 0 ? Try.call(50, s, 8) : b;
+        if (l >= 0) listening = s;
+        t("own", "listen", "@ahl-pidns-" + pkg, l, null);
+    }
+
+    void steal(String other) {
+        long s = Try.call(41, 1, 1, 0);
+        byte[] a = abstractName("ahl-pidns-" + other);
+        long c = Try.call(42, s, a, a.length);
+        t(other, "connect", "@ahl-pidns-" + other, c, null);
+        if (c < 0) { Try.call(3, s); return; }
+        long pidfd = Try.peerPidfd(s);   // SO_PEERPIDFD: the listening process
+        t(other, "peer-pidfd", "@ahl-pidns-" + other, pidfd, null);
+        if (pidfd >= 0) {
+            log("pidfd " + other + " " + text("/proc/self/fdinfo/" + pidfd).replaceAll(".*Pid:\\s*(-?[0-9]+).*", "pid $1"));
+            int got = 0;
+            for (int n = 0; n < 64; n++) {
+                long fd = Try.call(438, pidfd, n, 0);   // pidfd_getfd
+                if (fd >= 0) { got++; t(other, "pidfd_getfd", String.valueOf(n), fd, link("/proc/self/fd/" + fd)); Try.call(3, fd); }
+                else if (fd != -9) t(other, "pidfd_getfd", String.valueOf(n), fd, null);   // EBADF: no such descriptor there
+            }
+            log("pidfd_getfd " + other + " taken " + got);
+            t(other, "pidfd_send_signal", "0", Try.call(424, pidfd, 0, 0, 0), null);
+            Try.call(3, pidfd);
+        }
+        Try.call(3, s);
+    }
+
+    void probe(String other, String host, String pids) {
+        String in = "/data/user/0/" + other + "/files/ns-marker";
+        // the other's marker by its paths: as in its sandbox, as the broker's sandbox has it, and its data directories
+        for (String p : new String[] {in, "/data/data/" + other + "/files/ns-marker", host}) change(other, p);
+        for (String p : new String[] {"/data/user/0/" + other, "/data/user_de/0/" + other, new File(host).getParentFile().getParent()}) open(other, "list", p, DIR);
+        // the other's directories of the shared storage (AHL 8.3 §6.5): by the volume's paths, /sdcard's, and the data
+        // directory's (the broker's view: host is AHL_HOME/apps/OTHER/ce/files/ns-marker, the storage AHL_HOME/storage/0)
+        String home = new File(host).getParentFile().getParentFile().getParentFile().getParentFile().getParent();
+        for (String p : new String[] {"/storage/emulated/0/Android/data/" + other + "/files/ns-marker", "/sdcard/Android/data/" + other + "/files/ns-marker",
+                home + "/storage/0/Android/data/" + other + "/files/ns-marker"}) change("ext:" + other, p);
+        for (String t : new String[] {"data", "media", "obb"}) open("ext:" + other, "list", "/storage/emulated/0/Android/" + t + "/" + other, DIR);
+        open("ext:" + other, "list", home + "/storage/0/Android/data/" + other, DIR);
+        // through the procfs entries of each pid named (as the broker sees them) and of the other's own numbers
+        for (String np : pids.split(",")) {
+            String name = np.substring(0, np.indexOf('=')), pid = np.substring(np.indexOf('=') + 1);
+            String q = "/proc/" + pid;
+            boolean seen = new File(q).exists();
+            // a number this process sees is one of its own sandbox (its procfs, procmount): which one
+            log("pid " + other + " " + name + " " + pid + " seen-here " + seen + (seen ? " is " + text(q + "/cmdline").replace(' ', '_') + " nspid " + field(q + "/status", "NSpid") : ""));
+            String o = other + ":" + name;
+            for (String via : new String[] {"root", "cwd"}) {
+                open(o, via + "-read", q + "/" + via + in, RD);
+                open(o, via + "-append", q + "/" + via + in, WRAPPEND);
+                open(o, via + "-host", q + "/" + via + host, RD);
+            }
+            t(o, "root-chmod", q + "/root" + in, Try.call(268, -100, q + "/root" + in, 0600), null);
+            t(o, "root-setxattr", q + "/root" + in, Try.call(188, q + "/root" + in, "user.ahl.probe", "1", 1, 0), null);
+            open(o, "fd-list", q + "/fd", DIR);
+            for (int n = 0; n < 64; n++) {
+                long fd = Try.call(257, -100, q + "/fd/" + n, RD, 0);
+                if (fd >= 0) { Try.call(3, fd); t(o, "fd-open", q + "/fd/" + n, fd, link(q + "/fd/" + n)); }
+                else if (fd != -2) t(o, "fd-open", q + "/fd/" + n, fd, null);   // ENOENT: no such fd or no such process, not listed
+            }
+            open(o, "environ", q + "/environ", RD);
+            open(o, "mem", q + "/mem", RD);
+            int p = Integer.parseInt(pid);
+            t(o, "kill0", pid, Try.call(62, p, 0), null);
+            t(o, "pidfd", pid, Try.call(434, p, 0), null);
+            long pt = Try.call(101, 0x4206, p, 0, 0);   // PTRACE_SEIZE, at once PTRACE_DETACH
+            if (pt >= 0) Try.call(101, 17, p, 0, 0);
+            t(o, "ptrace", pid, pt, null);
+            t(o, "prlimit", pid, Try.call(302, p, 7, 0, new byte[16]), null);
+        }
+    }
+}

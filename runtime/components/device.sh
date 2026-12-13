@@ -14,7 +14,7 @@ HWC3=out/soong/.intermediates/device/generic/goldfish/hals/hwc3/android.hardware
 keytext() {
   echo "lunch $LUNCH"; echo "root $FLATPAK_ROOT"
   meson --version; ninja --version; python3 -c 'import mako; print("mako", mako.__version__)'   # Mesa's Venus driver (mesa_venus)
-  hashfiles data/device-modules.txt data/aosp-font-targets.txt data/ahl_audio_hal.rc data/ahl_audio_hal.xml data/ahl_audio_effect_hal.rc data/ahl_audio_effect_hal.xml data/seccomp broker/jni/lock_device.c broker/jni/prio_device.c broker/jni/alarm_device.c broker/jni/owner_device.c broker/jni/ahlpath.c broker/jni/appzygote_device.c broker/jni/seal.h broker/jni/resolv_device.c data/ahl_resolv.rc \
+  hashfiles data/device-modules.txt data/aosp-font-targets.txt data/ahl_audio_hal.rc data/ahl_audio_hal.xml data/ahl_audio_effect_hal.rc data/ahl_audio_effect_hal.xml data/seccomp broker/jni/lock_device.c broker/jni/prio_device.c broker/jni/alarm_device.c broker/jni/owner_device.c broker/jni/ahlpath.c broker/jni/appzygote_device.c broker/jni/seal.h broker/jni/seal_device.c broker/jni/resolv_device.c data/ahl_resolv.rc \
     aosp/vendor/ahl/appconfig
 }
 build() {
@@ -26,7 +26,7 @@ build() {
   local mods=$(sed 's/#.*//' $R/data/device-modules.txt | xargs | sed -E 's#(^| )((system|vendor)/)#\1out/target/product/ahl_x86_64/\2#g')
   mods="$mods $(cat $R/data/aosp-font-targets.txt | xargs)"   # the system fonts (Typeface: system_server's and the apps' font map)
   ( source $R/components/aosp.sh; cd $X && aosp_env && source build/envsetup.sh >/dev/null && lunch $LUNCH >/dev/null \
-    && nice -n 19 ionice -c3 m -j$(nproc) $mods $HWC3 out/host/linux-x86/bin/linkerconfig deapexer debugfs_static fsck.erofs conv_linker_config out/host/linux-x86/bin/ahl_audio_hal out/host/linux-x86/bin/ahl_desktop_bridge out/host/linux-x86/bin/ahl_rpcbinder ahl_apptone ahl_mediaplay \
+    && nice -n 19 ionice -c3 m -j$(nproc) $mods $HWC3 out/host/linux-x86/bin/linkerconfig deapexer debugfs_static fsck.erofs conv_linker_config out/host/linux-x86/bin/ahl_audio_hal out/host/linux-x86/bin/ahl_desktop_bridge out/host/linux-x86/bin/ahl_rpcbinder \
     && get_build_var PRODUCT_EXTRA_STUB_LIBRARIES > $OUT/.extra_stubs) > $LOG.m 2>&1 \
     || { tail -30 $LOG.m | grep -E 'FAILED|error' | head; return 1; }
   local PO=$X/out/target/product/ahl_x86_64 HX=$X/out/host/linux-x86 I=$X/out/soong/.intermediates rel=out/target/product/ahl_x86_64 f l
@@ -64,7 +64,7 @@ build() {
     todo=$more; done
   # test programs of the smoke parts (aosp/vendor/ahl/tests), not in the world's partitions: test/bin, which the Flatpak leaves out
   # (ahl_rpcbinder: a host program, its libraries those of host/lib64)
-  mkdir -p $OUT/test/bin; cp $PO/system/bin/ahl_apptone $PO/system/bin/ahl_mediaplay $HX/bin/ahl_rpcbinder $OUT/test/bin/
+  mkdir -p $OUT/test/bin; cp $HX/bin/ahl_rpcbinder $OUT/test/bin/
   # its init service and VINTF fragment, where the broker reads those of the world's HALs (ahl.Hals)
   mkdir -p $OUT/vendor/etc/init $OUT/vendor/etc/vintf/manifest
   cp $R/data/ahl_audio_hal.rc $R/data/ahl_audio_effect_hal.rc $OUT/vendor/etc/init/; cp $R/data/ahl_audio_hal.xml $R/data/ahl_audio_effect_hal.xml $OUT/vendor/etc/vintf/manifest/
@@ -139,7 +139,7 @@ json.dump(j, open(sys.argv[2], "w"), indent=1)' $X/system/core/libprocessgroup/p
   done
   # the broker's natives for bionic: libahl_d_rt (installed above), the others with the tree's clang against the NDK sysroot
   local S=$X/out/soong/ndk/sysroot CL=$(ls -d $X/prebuilts/clang/host/linux-x86/clang-r* | sort | tail -1)/bin/clang
-  local n; for n in prio:prio_device.c,alarm_device.c,ahlpath.c lock:lock_device.c owner:owner_device.c appzygote:appzygote_device.c; do
+  local n; for n in prio:prio_device.c,alarm_device.c,ahlpath.c lock:lock_device.c owner:owner_device.c appzygote:appzygote_device.c seal:seal_device.c; do
     $CL --target=x86_64-linux-android35 --sysroot=$S -O2 -Wall -fPIC -shared -nostdlib -fuse-ld=lld -I$X/libnativehelper/include_jni -Wl,-soname,libahl_d_${n%%:*}.so -Wl,--no-undefined \
       -o $OUT/system/lib64/libahl_d_${n%%:*}.so $(printf "$R/broker/jni/%s " $(echo ${n#*:} | tr , ' ')) $(ls $S/usr/lib/x86_64-linux-android/35/crtbegin_so.o $X/out/soong/.intermediates/bionic/libc/crtbegin_so/android_x86_64/crtbegin_so.o 2>/dev/null | head -1) \
       -L$S/usr/lib/x86_64-linux-android/35 -lc -ldl $(ls $S/usr/lib/x86_64-linux-android/35/crtend_so.o $X/out/soong/.intermediates/bionic/libc/crtend_so/android_x86_64/crtend_so.o 2>/dev/null | head -1) || return 1
@@ -152,7 +152,7 @@ json.dump(j, open(sys.argv[2], "w"), indent=1)' $X/system/core/libprocessgroup/p
   cp $R/data/ahl_resolv.rc $OUT/system/etc/init/
   # the system's public libraries (data/device-modules.txt; the module has no install rule, no_full_install), then AHL's
   cp $I/system/core/rootdir/public.libraries.android.txt/android_x86_64/public.libraries.txt $OUT/system/etc/public.libraries.txt || return 1
-  printf '%s\n' libahl_d_rt.so libahl_d_lock.so libandroid_servers.so libalarm_jni.so >> $OUT/system/etc/public.libraries.txt
+  printf '%s\n' libahl_d_rt.so libahl_d_lock.so libahl_d_seal.so libandroid_servers.so libalarm_jni.so >> $OUT/system/etc/public.libraries.txt
   mesa_venus $X/external/mesa3d || return 1
   # init's linker configuration for this world, with its real paths in the Flatpak
   mkdir -p $OUT/linkerconfig
@@ -166,8 +166,8 @@ json.dump(j, open(sys.argv[2], "w"), indent=1)' $X/system/core/libprocessgroup/p
 # aosp/patches/external-mesa3d-0001), vendor/lib64/hw/vulkan.virtio.so as ro.hardware.vulkan=virtio loads it. Soong builds
 # no Venus, so Meson with the tree's clang against the NDK sysroot (as the natives above); android-stub: Mesa's stub
 # libraries of libcutils, libhardware, liblog, libnativewindow and libsync for the link, the world's at run time; libdrm the
-# world's vendor library (minigbm's). It reaches its render server over vtest (device-world.sh: vendor.mesa.vn.debug,
-# vendor.mesa.vtest.socket.name; broker/box.sh hal), Gralloc buffers through minigbm's gralloc0 module (u_gralloc CrOS API).
+# world's vendor library (minigbm's). It reaches its render server over vtest (device-world.sh: debug.mesa.vn.debug,
+# debug.mesa.vtest.socket.name; broker/box.sh hal), Gralloc buffers through minigbm's gralloc0 module (u_gralloc CrOS API).
 mesa_venus() {   # SRC: Mesa's source
   local src=$1 B=$BUILD/mesa-venus-$ARCH S=$X/out/soong/ndk/sysroot I=$X/out/soong/.intermediates
   # the tree's default clang (Soong's ClangDefaultVersion) and its NDK libc++, linked statically (Mesa's few C++ files)

@@ -19,7 +19,9 @@ public class Iso extends android.app.Service {
                 if (m.what == 1) {
                     Bundle b = m.getData();
                     System.loadLibrary("iso");
-                    try { r.putString("out", Try.all(b)); } catch (Throwable t) { r.putString("out", "FAILED " + t + "\n"); }
+                    String w = "isolated" + android.os.Process.myUid();   // what the service manager lets it find
+                    String svc = Svc.probe(w, Svc.ISOLATED) + Svc.probe(w, Svc.APP) + Svc.probe(w, Svc.SYSTEM) + Svc.list(w);
+                    try { r.putString("out", Try.all(b) + svc); } catch (Throwable t) { r.putString("out", "FAILED " + t + "\n"); }
                 }
                 Message a = Message.obtain(null, m.what); a.setData(r);
                 try { m.replyTo.send(a); } catch (android.os.RemoteException e) { }

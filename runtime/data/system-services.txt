@@ -15,6 +15,9 @@ native keystore2       LockSettingsService's synthetic password at "ready" (KeyS
 native mediametrics    audioserver asks for media.metrics at its start and waits 5 s for it (AudioFlinger's and AudioService's metrics)
 native audioserver     AudioService (step audio) talks to AudioFlinger and AudioPolicyService; AHL's audio HAL (ahl_audio_hal, glibc,
 #                       on PipeWire) starts when audioserver asks for it
+native idmap2d         OverlayManagerService (step overlay) asks it for the idmaps of overlays and the fabricated overlays
+#                       (IdmapDaemon: the service "idmap"); init starts it with class main (idmap2d.rc). Its ctl.start and
+#                       ctl.stop are only logged here (ahl_property_area): it stays while the world runs
 native mediaextractor  an app's MediaExtractor reads a file in it (media.extractor; MediaExtractorFactory: remote by default)
 native media           mediaserver: media.player (MediaCodecList.getInstance waits for it: the codec list), media.resource_manager
 native media.swcodec   AOSP's software codecs as the Codec2 store IComponentStore/software (APEX com.android.media.swcodec)
@@ -46,6 +49,8 @@ step phase_display      :1345 PHASE_WAIT_FOR_DEFAULT_DISPLAY
 step pms                :1357-1382 DomainVerificationService, PackageManagerService, DexUseManagerLocal
 step users              :1397 UserManagerService
 step setsys             :1403, :1408 AttributeCache, setSystemProcess
+step overlay            :1425-1426 OverlayManagerService (getSystemService(OverlayManager): DocumentsUI asks it for its theme
+#                       overlays when its process starts, ThemeOverlayManager; without the service it crashes)
 step sensorprivacy      :1437 SensorPrivacyService
 step sensor             startBootstrapServices SensorService
 step sysconfig          startOtherServices SystemConfigService
@@ -64,6 +69,8 @@ step settingsupgrade    AHL: the product's upgrade steps of the settings (Settin
 #                       is installed): ahl.SettingsUpgrade; before the services that read settings when they start (AudioService)
 step dropbox            startCoreServices DropBoxManagerService (after providers: its settings)
 step ecm                :1659-1663 EnhancedConfirmationService (service-permission.jar; PermissionController's dialog asks it)
+step hint               :1666-1668 HintManagerService: the service "performance_hint" of an app's PerformanceHintManager
+#                       (ADPF, APerformanceHint; getSystemService waits for it); its sessions on the power HAL (power-default)
 step role               :1671-1678 RoleServicePlatformHelper, RoleService, SupervisionService
 step alarm              :1704 AlarmManagerService
 step input              :1709 InputManagerService
@@ -92,6 +99,11 @@ step fonts              :2164-2165 FontManagerService: the system font map an ap
 step textservices       :2168-2172 TextServicesManagerService (not on a watch without the text service): an app's spell checker
 #                       (TextServicesManager: every EditText with spell checking asks it)
 step netpolicy          :2192-2196 NetworkPolicyManagerService
+step wifi               :2203-2213 WifiService and WifiScanningService (service-wifi.jar of the APEX com.android.wifi) with FEATURE_WIFI,
+#                       which device-world.sh declares when the desktop has a Wi-Fi device: an app's WifiManager (MulticastLock,
+#                       the Wi-Fi state); the desktop's NetworkManager runs the device, the world has no wificond, supplicant or
+#                       Wi-Fi HAL (AHL 8.3 §8: no hardware feigned), so WifiService has no interface of its own; the network NetworkManager
+#                       has on the device is the agent of step network, with its WifiInfo
 step connectivity       :2263-2269 ConnectivityService (service-connectivity.jar, libservice-connectivity with
 #                       packages-modules-Connectivity-0001), its 8 BPF maps in memory (ahl.BpfMapsInMemory), bindConnectivityManager
 step network            the network_stack counterpart (named exception, draft 7.2 §7 c: each network's monitor reports
@@ -142,7 +154,7 @@ step sessionend         AHL: the world ends with the desktop session (logind Pre
 # what is not implemented fails); each method is logged once. Those with a class of their own answer some calls (ahl.StandIns).
 # The zero lists hold the calls the services make in the smoke runs (broker.log "stand-in: NAME METHOD").
 standin installd android.os.IInstalld zero:invalidateMounts,migrateAppData,fixupAppData,cleanupInvalidPackageDirs,createUserData,setFirstBoot   no installd: app data without chown, in the place the app sees (draft 7.2 §4); StandIns.Installd
-standin vold android.os.IVold zero:setListener,supportsCheckpoint,needsCheckpoint,commitChanges,reset,onUserAdded,onUserStarted,setCeStorageProtection,fixupAppDir,onSecureKeyguardStateChanged   no vold until CTS asks for it (draft 7.1 §4); StandIns.Vold
+standin vold android.os.IVold zero:supportsCheckpoint,needsCheckpoint,commitChanges,onUserAdded,setCeStorageProtection,fixupAppDir,onSecureKeyguardStateChanged   no vold until CTS asks for it (draft 7.1 §4); StandIns.Vold (also the emulated volume of the shared storage: setListener, reset, onUserStarted/Stopped, mount, unmount, setupAppDir)
 standin android.system.suspend.ISystemSuspend/default android.system.suspend.ISystemSuspend zero:*   Android never suspends the computer (draft 7.1 §4 energy)
 standin suspend_control android.system.suspend.ISuspendControlService zero:*   as above
 standin suspend_control_internal android.system.suspend.internal.ISuspendControlServiceInternal zero:*   as above (PowerManagerService's

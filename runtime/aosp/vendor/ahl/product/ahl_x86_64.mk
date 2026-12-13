@@ -60,8 +60,9 @@ PRODUCT_COPY_FILES += \
 # product sets them. Vendor side: no kernel binder, no HIDL, ashmem over memfd, logd without kernel log and audit readers
 # (no CAP_SYSLOG/AUDIT_CONTROL, logd main.cpp:91-106); graphics (AHL draft 7.2 §11): buffers from minigbm (memfd + udmabuf;
 # Mesa finds them through its gralloc0 module), GLES over ANGLE, Vulkan from Mesa's Venus over vtest to the process's own
-# render server at /dev/socket/venus (Mesa reads VN_DEBUG and VTEST_SOCKET_NAME from vendor.mesa.*, os_misc.c; broker/box.sh
-# hal), composer3 (ranchu) with the Wayland bridge as its frame composer (AHL draft 7.2 §8: every task a window of the desktop) on
+# render server at /dev/socket/venus (Mesa reads VN_DEBUG and VTEST_SOCKET_NAME from debug.mesa.*, os_misc.c, in every process
+# that draws: an app's domain reads debug_prop, not vendor_default_prop's vendor.mesa.*; broker/box.sh hal), composer3 (ranchu)
+# with the Wayland bridge as its frame composer (AHL draft 7.2 §8: every task a window of the desktop) on
 # a display as large as the desktop's output (the bridge's display finder); the bridge's sockets to the broker in
 # /dev/socket/desktop: the seat's input to the input reader on AHL's event source (vendor/ahl/input, §9; a touch screen with
 # axes of 0..32767, which the reader maps onto the display) and the desktop's actions on a task (ahl.DesktopTasks);
@@ -79,8 +80,8 @@ PRODUCT_VENDOR_PROPERTIES += \
     ro.hardware.egl=angle \
     ro.hardware.vulkan=virtio \
     debug.renderengine.backend=skiaglthreaded \
-    vendor.mesa.vn.debug=vtest \
-    vendor.mesa.vtest.socket.name=/dev/socket/venus \
+    debug.mesa.vn.debug=vtest \
+    debug.mesa.vtest.socket.name=/dev/socket/venus \
     ro.vendor.hwcomposer.mode=wayland \
     ro.vendor.hwcomposer.wayland.tasks=/dev/socket/desktop/tasks \
     ro.input.event_hub_library=libahl_eventhub.so \

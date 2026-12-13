@@ -1,12 +1,35 @@
 # devcase-in.sh O HOME CASE: (inside the Flatpak's main sandbox, devcase.sh) the device-ART broker as apk-starter starts it (device-world.sh),
 # the world's log, then the steps of CASE through the shell (box.sh am: its own portal sub-sandbox); then every process ends
 O=$1; export AHL_TREE=/app/ahl AHL_HOME=$2; C=$3; B=/app/ahl/broker; A=$O/apk   # A: the test apps (devcase.sh)
-[ "$C" = starter ] || export AHL_STARTER_APK=$A/ststarter.apk   # the starter app: its stand-in, as the smoke parts (case starter: the real one)
+case $C in starter|update*) ;; *) export AHL_STARTER_APK=$A/ststarter.apk;; esac   # the starter app: its stand-in, as the smoke parts (cases starter, update: the real one)
 [ "$C" = starter ] && [ -f $A/starter.apk ] && export AHL_STARTER_APK=$A/starter.apk   # another real one (FP_STARTER_APK)
-bash $B/device-world.sh > $O/broker.log 2>&1 & w=$!
-for i in $(seq 300); do [ -S /dev/socket/logdr ] && break; sleep 0.1; done
-env -i /system/bin/logcat -b all > $O/logcat.txt 2>&1 &
-for i in $(seq 1200); do grep -q 'broker: serving /' $O/broker.log && break; kill -0 $w || break; sleep 0.1; done
+# olddata, devall: the world as the user starts it, apk-starter in the Flatpak with its own data directory (~/.var/app/ID/data/ahl)
+if [ "$C" = olddata ] || [ "$C" = devall ]; then D=$XDG_DATA_HOME/ahl; unset AHL_HOME   # apk-starter's default
+  if [ $C = olddata ]; then   # the data of a version before 0.9.9: its registry, links into its run directory, an app's file
+    mkdir -p $D/reg $D/broker $D/apps/old.app/ce; : > $D/reg/packages.conf; ln -s /run/ahl/boot $D/broker/dalvik-cache
+    ln -s /run/ahl/resource-cache $D/broker/resource-cache; echo kept > $D/apps/old.app/ce/file; fi
+  t0=$(date +%s); timeout 120 apk-starter boot > $O/boot.txt 2>&1; echo "boot rc $? $(( $(date +%s)-t0 )) s" >> $O/boot.txt
+  timeout 60 apk-starter list > $O/list.txt 2>&1; echo "list rc $?" >> $O/list.txt
+  timeout 60 apk-starter stop > $O/stop.txt 2>&1; echo "stop rc $?" >> $O/stop.txt; sleep 2
+  { ls -la ${D%/*}; cat $D/layout; ls -la $D.earlier-1 $D.earlier-1/broker; cat $D.earlier-1/apps/old.app/ce/file; } > $O/datadir.txt 2>&1
+  cp $D/log/broker.log $O/broker.log 2>/dev/null; cp -r $D/log $O/ 2>/dev/null; exit 0
+fi
+world() {   # world [N]: the broker as apk-starter starts it, its log and the world's log (N: their suffix), until it serves
+  bash $B/device-world.sh > $O/broker$1.log 2>&1 & w=$!
+  for i in $(seq 300); do [ -S /dev/socket/logdr ] && break; sleep 0.1; done
+  env -i /system/bin/logcat -b all > $O/logcat$1.txt 2>&1 &
+  for i in $(seq 1200); do grep -q 'broker: serving /' $O/broker$1.log && break; kill -0 $w || break; sleep 0.1; done
+}
+world_end() {   # the world's processes: the broker ends, device-world.sh ends the sandbox as with apk-starter
+  kill $(cat /proc/$w/task/$w/children)
+  for i in $(seq 100); do kill -0 $w 2> /dev/null || break; sleep 0.1; done
+}
+# keep2: the second start of case keep (devcase.sh runs the Flatpak again: the world's end ends this shell), its own logs
+# update2, update3: the starts of case update after the Flatpak's update and once more (devcase.sh)
+WS=; case $C in keep2|update2|entries2) WS=2;; update3) WS=3;; esac
+case $C in entries*) export AHL_DESKTOP_DATA=portal;; esac   # as apk-starter in a Flatpak: the DynamicLauncher portal (devcase.sh: a fake one)
+[ "$C" = fds ] && export AHL_BOX_TRACE=1   # fds: every portal call of box.sh in the roles' logs (devcase.sh counts them)
+world $WS
 . $B/layout.sh; ahl_layout $AHL_HOME   # the shell finds the layout as apk-starter gives it
 sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }
 app() {   # app APK PACKAGE: installed through PackageManagerService, started through ActivityManagerService
@@ -25,6 +48,16 @@ case $C in
     sh activity start-activity -W -n io.github.jimbambuli.ahl.systest/.Main --es io.github.jimbambuli.ahl.steps net > $O/start.txt 2>&1
     for i in $(seq 600); do grep -qs 'SYS net https' $O/logcat.txt && break; sleep 0.1; done
     grep -h 'SYS ' $O/logcat.txt > $O/app.txt;;
+  keep)   # systest's step keep: a media file in the app's own storage and in its directory of the shared storage; then
+    # (keep2, the next start of the Flatpak on the same data) the app finds and opens both (tests/smoke/keep.sh)
+    sh package install -S $(stat -c %s $A/systest.apk) < $A/systest.apk > $O/install.txt 2>&1
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.systest/.Main --es io.github.jimbambuli.ahl.steps keep > $O/start.txt 2>&1
+    for i in $(seq 600); do grep -qs 'SYS done' $O/logcat.txt && break; sleep 0.1; done
+    grep -h 'SYS ' $O/logcat.txt > $O/app.txt;;
+  keep2)
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.systest/.Main --es io.github.jimbambuli.ahl.steps keep > $O/start2.txt 2>&1
+    for i in $(seq 600); do grep -qs 'SYS done' $O/logcat2.txt && break; sleep 0.1; done
+    grep -h 'SYS ' $O/logcat2.txt > $O/app2.txt;;
   audio)   # systest's step audio: an AudioTrack plays 1.5 s; the PipeWire graph while it plays (devcase.sh)
     sh package install -S $(stat -c %s $A/systest.apk) < $A/systest.apk > $O/install.txt 2>&1
     sh activity start-activity -W -n io.github.jimbambuli.ahl.systest/.Main --es io.github.jimbambuli.ahl.steps audio > $O/start.txt 2>&1
@@ -37,6 +70,16 @@ case $C in
     for i in $(seq 600); do grep -qs 'WEB pixels' $O/logcat.txt && break; sleep 0.1; done
     grep -h 'WEB ' $O/logcat.txt > $O/web.txt
     ls /dev/socket/zygote_child > $O/zygote-child.txt 2>&1; grep -o '@com.android.internal.os.WebViewZygoteInit/[^ ]*' /proc/net/unix > $O/abstract.txt;;
+  fds)   # the sandboxes of every kind on the standard session bus (16 descriptors per message): the shell's, the native
+    # services', the system's packages' (the WebView provider's process), an app's with an isolated process (the WebView's
+    # renderer), a shared user id's two packages (isoshare, isoshare2)
+    app $A/web.apk io.github.jimbambuli.ahl.web
+    for i in $(seq 600); do grep -qs 'WEB pixels' $O/logcat.txt && break; sleep 0.1; done
+    for p in isoshare isoshare2; do sh package install -S $(stat -c %s $A/$p.apk) < $A/$p.apk >> $O/install.txt 2>&1; done
+    for p in isoshare isoshare2; do sh activity start-activity -W -n io.github.jimbambuli.ahl.$p/io.github.jimbambuli.ahl.isotest.NsProbe --es step mark >> $O/start.txt 2>&1; done
+    ns() { cat $AHL_LOG/io.github.jimbambuli.ahl.isoshare*.log 2> /dev/null | grep -a 'NSP ' | sed 's/.*NSP /NSP /'; }   # their lines (their logs)
+    for i in $(seq 300); do [ $(ns | grep -c '^NSP done mark') -ge 2 ] && break; sleep 0.1; done
+    { grep -h 'WEB ' $O/logcat.txt; ns; } > $O/app.txt;;
   session)   # the session ends as KDE ends it: its services stop, flatpak-portal among them (devcase.sh on portal-end-now)
     app $A/hello.apk io.github.jimbambuli.ahl.hello
     for i in $(seq 300); do grep -qs 'HELLO onResume' $O/logcat.txt && break; sleep 0.1; done
@@ -52,7 +95,28 @@ case $C in
     sh activity task resize $t 0 0 600 700 > $O/resize.txt 2>&1
     for i in $(seq 100); do grep -qsE "hwc3-wayland: task $t at 0,0 600x700" $O/logcat.txt && break; sleep 0.1; done
     sleep 2; : > $O/shot-now; for i in $(seq 150); do [ -e $O/shot-done ] && break; sleep 0.1; done;;
+  pidns) PIDNS_APKS=$A bash $O/pidns.sh in $O;;   # the process view of two apps (tests/smoke/pidns.sh)
   starter) sleep 10;;   # the system services' steps (broker.log), the roles (logcat)
+  update|update2|update3)   # the starter app of the world's /product before the Flatpak's update, after it and at the next start
+    P=io.github.jimbambuli.apkstarter
+    grep -E '^ro\.(product\.)?build\.(fingerprint|version\.incremental)=' $AHL_RUN/device/props.txt > $O/props$WS.txt   # what the property service serves
+    timeout 60 bash $B/box.sh am cmd dumpsys package $P > $O/pkg$WS.txt 2>&1
+    ls $AHL_SYS/system/package_cache > $O/cache$WS.txt 2>&1
+    [ $C = update ] && echo kept > $AHL_APPS/$P/ce/update-marker   # a file of the app's own data
+    cat $AHL_APPS/$P/ce/update-marker > $O/marker$WS.txt 2>&1;;
+  entries)   # desktop entries through the session's DynamicLauncher portal (devcase.sh: tests/smoke/portalfake.py): hello and prov
+    # (no launcher activity) installed; the portal hangs on Gamepad's PrepareInstall (15 s) while systest is installed; then it
+    # has no DynamicLauncher while web is installed
+    for a in hello prov; do sh package install -S $(stat -c %s $A/$a.apk) < $A/$a.apk >> $O/install.txt 2>&1; done
+    for i in $(seq 100); do grep -qs '^Install ' $O/launcher.log && break; sleep 0.1; done; sleep 1
+    touch $O/pf.menu-hang
+    for a in gamepad systest; do sh package install -S $(stat -c %s $A/$a.apk) < $A/$a.apk >> $O/install.txt 2>&1; done
+    for i in $(seq 300); do grep -qs 'desktop portal answers again' $O/broker.log && break; sleep 0.1; done; rm -f $O/pf.menu-hang
+    for i in $(seq 200); do grep -qs 'desktop entry of io.github.jimbambuli.ahl.systest' $O/broker.log && break; sleep 0.1; done
+    touch $O/pf.menu-gone; sh package install -S $(stat -c %s $A/web.apk) < $A/web.apk >> $O/install.txt 2>&1
+    for i in $(seq 200); do grep -qs 'desktop entry of io.github.jimbambuli.ahl.web not written' $O/broker.log && break; sleep 0.1; done; rm -f $O/pf.menu-gone
+    grep '^PrepareInstall [^ ]' $O/launcher.log > $O/prepare1.txt;;
+  entries2) sleep 8;;   # the next start (devcase.sh): what is offered then
   dex)
     for a in hello; do p=io.github.jimbambuli.ahl.$a
       sh package install -S $(stat -c %s $A/$a.apk) < $A/$a.apk > $O/install-$a.txt 2>&1
@@ -60,7 +124,6 @@ case $C in
       find $AHL_HOME -path '*/oat/x86_64/base.*' -printf '%p %s\n' > $O/oat-$a.txt 2>&1
       sh activity start-activity -W -n $p/.Main > $O/start-$a.txt 2>&1; done;;
 esac
-grep -h 'HELLO on' $O/logcat.txt > $O/hello.txt
+grep -h 'HELLO on' $O/logcat$WS.txt > $O/hello$WS.txt
 cp -r $AHL_HOME/log $O/ 2>/dev/null; ps -eo pid,args > $O/ps.txt 2>&1
-kill $(cat /proc/$w/task/$w/children)   # the world's processes: the broker ends, device-world.sh ends the sandbox as with apk-starter
-for i in $(seq 100); do kill -0 $w 2> /dev/null || break; sleep 0.1; done; kill -KILL -1
+world_end; kill -KILL -1

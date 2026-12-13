@@ -4,13 +4,14 @@
 #   AHL_REG    reg/       installed packages (Android's /data/app)
 #   AHL_APPS   apps/PKG/  an app's data: ce/ and de/ (its /data/user/0/PKG, /data/user_de/0/PKG), root/ (its /data)
 #   AHL_SYS    broker/    the Android world's /data (system/: the system services' state)
-#   AHL_STORE  storage/   the shared storage (/storage/emulated/0: Download, Android/data ...)
+#   AHL_STORE  storage/   the shared storage of each user: storage/N is user N's /storage/emulated/N (/data/media/N: Download,
+#                          Android/data ...)
 #   AHL_LOG    log/       broker.log, shell-CMD.log, PKG.log (an app's processes), system.log, the native services' logs.
 #                          An app's log over 4 MB becomes PKG.log.1, as logcat keeps its buffers (that one .2); broker.log
 #                          and shell-CMD.log begin anew with each broker and command
 #   AHL_RUN    run/       only what lives while the broker runs (sockets, locks, the sandboxes' views): no data
-# All of them in one file system: the broker makes hard links between reg/ and run/. The data of a version before 0.9.9
-# (under run/ and HOME) is neither taken over nor touched.
+#   layout     the layout of the data directory (AHL_LAYOUT)
+# All of them in one file system: the broker makes hard links between reg/ and run/.
 ahl_layout() {   # HOME [RUN: tests name another one]
   export AHL_HOME=$1 AHL_REG=$1/reg AHL_APPS=$1/apps AHL_SYS=$1/broker AHL_STORE=$1/storage AHL_LOG=$1/log AHL_RUN=${2:-$1/run}
 }
@@ -18,4 +19,19 @@ ahl_layout() {   # HOME [RUN: tests name another one]
 ahl_rotate() {
   [ "$(stat -c %s "$1" 2>/dev/null || echo 0)" -gt 4194304 ] || return 0
   mv -f "$1.1" "$1.2" 2>/dev/null || true; mv -f "$1" "$1.1"
+}
+# The data directory of another layout is not this one's: a version before 0.9.9 had its own registry (reg/packages.conf) and
+# links into its run directory (broker/dalvik-cache -> /run/ahl/boot, broker/resource-cache), the world would neither read
+# its packages nor make its own directories over those links. ahl_settle HOME (no broker running) moves such a directory
+# aside whole, to HOME.earlier-N, and prints that path; nothing of it is deleted or taken over. A directory of this layout,
+# a new one, and one of 0.9.9 before the file layout get the file.
+AHL_LAYOUT="AHL 0.9.9 device world"
+ahl_settle() {
+  local h=$1 n=1
+  [ "$(cat $h/layout 2>/dev/null)" = "$AHL_LAYOUT" ] && return 0
+  if [ -f $h/layout ] || [ -e $h/reg/packages.conf ] || [ -L $h/broker/dalvik-cache ] || [ -L $h/broker/resource-cache ]; then
+    while [ -e $h.earlier-$n ]; do n=$((n+1)); done
+    mv $h $h.earlier-$n && echo $h.earlier-$n
+  fi
+  mkdir -p $h && echo "$AHL_LAYOUT" > $h/layout
 }

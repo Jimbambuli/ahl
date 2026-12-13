@@ -249,7 +249,14 @@ EXPORT ahl_pw_stream* ahl_pw_open(uint8_t is_input, uint32_t rate, uint32_t chan
             PW_KEY_MEDIA_NAME, name,
             PW_KEY_NODE_LATENCY, latency,
             NULL);
-    if (package != NULL) pw_properties_setf(props, "android.uid", "%.*s", (int)(package - app), app);
+    if (package != NULL) {
+        pw_properties_setf(props, "android.uid", "%.*s", (int)(package - app), app);
+        // the app's desktop entry (ahl.DesktopEntries: its id, and natively its icon's name in the icon theme); the icon's
+        // name under PipeWire's key and under PulseAudio's, which the desktops' mixers read (through pipewire-pulse)
+        pw_properties_setf(props, PW_KEY_APP_ID, "io.github.Jimbambuli.ApkStarter.%s", package + 1);
+        pw_properties_setf(props, PW_KEY_APP_ICON_NAME, "io.github.Jimbambuli.ApkStarter.%s", package + 1);
+        pw_properties_setf(props, "application.icon_name", "io.github.Jimbambuli.ApkStarter.%s", package + 1);
+    }
     pw_thread_loop_lock(s->loop);
     int32_t r = client_connect();
     if (r < 0) { pw_thread_loop_unlock(s->loop); pw_properties_free(props); ahl_pw_close(s); return NULL; }

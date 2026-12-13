@@ -58,26 +58,24 @@ final class Broker {
         @Override public boolean onTransact(int code, android.os.Parcel d, android.os.Parcel r, int f) throws android.os.RemoteException {
             try { return super.onTransact(code, d, r, f); } catch (AbstractMethodError e) { throw unimplemented(this, code); }
         }
-        /** Services whose SELinux type is only a system_api_service (system/sepolicy service.te, service_contexts): servicemanager
-         *  lets the system's domains and privileged/platform apps find them (priv_app.te, platform_app.te: system_api_service
-         *  find), not untrusted_app. Of these the broker serves overlay (an app's OverlayManager then works on its own
-         *  self-targeting overlays, OverlayManager.commit with no service). */
-        static final Set<String> SYSTEM_API = Set.of("overlay");
-        static final List<String> APP_HALS = List.of("android.hardware.media.c2.IComponentStore/", "android.hardware.graphics.allocator.IAllocator/",
-                "mapper/");
-        /** servicemanager's Access::canFind for the calling uid */
+        /** AHL's own services, which AOSP's policy does not know (on a device the product's policy would give them a type):
+         *  the thread priority service for every process of an app, isolated ones too (libahl_d_rt: setpriority), the starter's
+         *  settings for apps (AppConfig checks its callers itself); the others (ahl.desktop) for the system only. */
+        static final Map<String, Boolean> OWN_FOR_ISOLATED = Map.of("ahl.thread_priority", true, "ahl.app_config", false);
+        /** servicemanager's Access::canFind for the calling uid. The system's uids (system_server, the native services, the
+         *  shell) find every service: their domains are not modelled here (a named deviation: no domain per native service).
+         *  An app's process is checked as servicemanager checks it: its SELinux context (appContext) against the service's in
+         *  service_contexts, by AOSP's compiled policy (AHL 8.3 §6.2). */
         static boolean canFind(String n) {
             int uid = Binder.getCallingUid();
-            // the Codec2 stores, the graphics allocator and its mapper: for apps too, not for isolated processes (system/sepolicy
-            // technical_debt.cil: hal_codec2_client and hal_graphics_allocator_client are appdomain without isolated_app, and
-            // hal_graphics_allocator.te lets the allocator's clients find the mapper; an app's MediaCodec runs CCodec in its own
-            // process, which allocates and maps its buffers)
-            for (String h : APP_HALS) if (n.startsWith(h)) return !Process.isIsolated(uid);
-            // HAL instances: for the system, not for apps (on a device the SELinux check of servicemanager)
-            if (Hals.declared(n)) return UserHandle.getAppId(uid) < Process.FIRST_APPLICATION_UID;
-            if (!SYSTEM_API.contains(n)) return true;
             if (UserHandle.getAppId(uid) < Process.FIRST_APPLICATION_UID) return true;
-            return privileged(uid);
+            Boolean own = OWN_FOR_ISOLATED.get(n);
+            if (own != null) return own || !Process.isIsolated(uid);
+            if (n.startsWith("ahl.")) return false;
+            String ctx = appContext(uid);
+            boolean r = Rpc.mayFind(ctx, n);
+            if (!r && SEEN.add("denied/" + n + "/" + uid)) D.log("broker: servicemanager: uid " + uid + " (" + ctx + ") may not find " + n);
+            return r;
         }
         public IBinder getService(String n) { who("servicemanager.getService"); return canFind(n) ? serviceOrStart(n) : null; }
         /** a declared HAL instance not added yet: its process starts (servicemanager's tryStartService), null meanwhile */
@@ -146,20 +144,35 @@ final class Broker {
         }
     }
 
-    /** A privileged or platform-signed app (priv_app.te, platform_app.te), as the PackageManager has the uid's packages. */
-    static boolean privileged(int uid) {
+    /** The SELinux context of an app's process as seapp_contexts gives it (the level as libselinux' android_seapp.c computes
+     *  it; frameworks-native-0016 derives the same for RPC calls, without platform_app and priv_app): isolated_app
+     *  (levelFrom=user), platform_app and priv_app (appDomain, levelFrom=user), else untrusted_app (levelFrom=all). */
+    static String appContext(int uid) {
+        int user = UserHandle.getUserId(uid), app = UserHandle.getAppId(uid) - Process.FIRST_APPLICATION_UID;
+        String level = "c" + (512 + (user & 0xff)) + ",c" + (768 + ((user >> 8) & 0xff));
+        if (Process.isIsolated(uid)) return "u:r:isolated_app:s0:" + level;
+        String domain = appDomain(uid);
+        if (domain != null) return "u:r:" + domain + ":s0:" + level;
+        return "u:r:untrusted_app:s0:c" + (app & 0xff) + ",c" + (256 + ((app >> 8) & 0xff)) + "," + level;
+    }
+
+    /** The domain seapp_contexts gives the uid's apps where it is not untrusted_app: platform_app for one signed with the
+     *  platform's key (seinfo platform), priv_app for a privileged one (isPrivApp); levelFrom=user for both. Null: untrusted_app. */
+    static String appDomain(int uid) {
         long id = Binder.clearCallingIdentity();
         try {
             android.content.pm.PackageManager pm = SystemServices.ctx.getPackageManager();
             String[] names = pm.getPackagesForUid(uid);
-            if (names == null) return false;
+            if (names == null) return null;
+            String r = null;
             for (String n : names) {
                 android.content.pm.ApplicationInfo ai = pm.getApplicationInfo(n, 0);
-                if (ai.isPrivilegedApp() || ai.isSignedWithPlatformKey()) return true;
+                if (ai.isSignedWithPlatformKey()) return "platform_app";
+                if (ai.isPrivilegedApp()) r = "priv_app";
             }
-        } catch (android.content.pm.PackageManager.NameNotFoundException e) { /* removed meanwhile */ }
+            return r;
+        } catch (android.content.pm.PackageManager.NameNotFoundException e) { return null; }   // removed meanwhile
         finally { Binder.restoreCallingIdentity(id); }
-        return false;
     }
 
     static Sm sm; static String sockDir;
@@ -192,6 +205,7 @@ final class Broker {
         LAZY.put("ahl.app_config", AppConfig.Service::new);
         D.setServiceManager(sm);
         Rpc.setServiceManager(sm);   // and for its native code (InProcessServiceManager: no Parcel within the process)
+        SystemZygote.reportProtection();   // before any app's process
         SystemServices.boot(System.getenv("AHL_B") + "/system-services.txt");
         serveAt(sockDir + "/shell.sock", Process.SHELL_UID, 0);
         Files.deleteIfExists(Paths.get(SHELL));

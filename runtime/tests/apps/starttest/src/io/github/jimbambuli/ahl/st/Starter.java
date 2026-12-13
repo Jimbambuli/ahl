@@ -55,6 +55,26 @@ public class Starter extends Activity {
                     log("storage " + getSystemService(StorageStatsManager.class).queryStatsForPackage(StorageManager.UUID_DEFAULT, APP, Process.myUserHandle()).getDataBytes());
                     break;
                 }
+                // the storage an app takes, as App info's "Storage" shows it: its code, its data with the cache, the cache
+                case "sizes": {
+                    android.app.usage.StorageStats s = getSystemService(StorageStatsManager.class).queryStatsForPackage(StorageManager.UUID_DEFAULT, APP, Process.myUserHandle());
+                    log("sizes app " + s.getAppBytes() + " data " + s.getDataBytes() + " cache " + s.getCacheBytes());
+                    break;
+                }
+                // its cache cleared as the system's settings clear it: through the system's provider (only for the starter)
+                case "clearcache": log("cache cleared " + APP + " " + call("clearcache", null).getBoolean("cleared")); break;
+                // the debug app (the developer options' "Select debug app": IActivityManager.setDebugApp, SET_DEBUG_APP), kept
+                case "debugapp": {
+                    Object am = Class.forName("android.app.ActivityManager").getMethod("getService").invoke(null);
+                    am.getClass().getMethod("setDebugApp", String.class, boolean.class, boolean.class).invoke(am, "1".equals(i.getStringExtra("on")) ? APP : null, false, true);
+                    log("debugapp " + android.provider.Settings.Global.getString(getContentResolver(), android.provider.Settings.Global.DEBUG_APP));
+                    break;
+                }
+                // the app's page of PermissionController in this task (no NEW_TASK; LAUNCH_PERMISSION_SETTINGS): Back comes back here
+                case "permpage":
+                    startActivity(new Intent("android.settings.APP_PERMISSIONS_SETTINGS").putExtra(Intent.EXTRA_PACKAGE_NAME, APP));
+                    log("permpage started");
+                    break;
                 case "config": {
                     Bundle b = new Bundle();
                     for (String kv : i.getStringExtra("kv").split(",")) { String[] f = kv.split("=", 2); b.putString(f[0], f[1].equals("-") ? null : f[1]); }
@@ -75,8 +95,8 @@ public class Starter extends Activity {
                     String uid = i.getStringExtra("uid");
                     if (uid != null) pb.environment().put("AHL_OWN_UID", uid);
                     java.lang.Process p = pb.start();
-                    // a refused program waits for its service manager without end (libbinder tries again): ended here
-                    boolean ended = p.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+                    // a refused program ends at once (libbinder, frameworks-native-0031: abort); one that hangs is ended here
+                    boolean ended = p.waitFor(15, java.util.concurrent.TimeUnit.SECONDS);
                     String out = ended ? new String(p.getInputStream().readAllBytes()) : "";
                     if (!ended) p.destroyForcibly();
                     log("socket uid " + (uid == null ? "own" : uid) + " exit " + (ended ? String.valueOf(p.waitFor()) : "none") + " " + out.replace('\n', ' ').trim());

@@ -155,8 +155,14 @@ build() {
     -isystem $BI/kernel/android/uapi -isystem $X/libnativehelper/include_jni -o $W/iapk/lib/x86_64/libiso.so $R/tests/apps/isotest/jni/iso.c
   (cd $W/iapk && $JDK/bin/jar -u -M -f $W/isotest.apk lib)
   # isolation between apps (io.github.jimbambuli.ahl.isoapp, isoapp2: dex and library of isotest; tests/smoke/isoapp.sh)
-  for a in isoapp isoapp2; do $AAPT2 link --manifest $R/tests/apps/isotest/$a/AndroidManifest.xml -I $S/android.jar -o $W/$a.apk
+  for a in isoapp isoapp2 isoshare isoshare2; do $AAPT2 link --manifest $R/tests/apps/isotest/$a/AndroidManifest.xml -I $S/android.jar -o $W/$a.apk
     (cd $W/idex && $JDK/bin/jar -u -M -f $W/$a.apk classes.dex); (cd $W/iapk && $JDK/bin/jar -u -M -f $W/$a.apk lib); done
+  # the app sandbox' preload as on a kernel with an older Landlock (ABI 5) and without it (0), for tests only
+  # (tests/smoke/isoprot.sh binds one over the device world's libahl_d_appzygote): built as components/device.sh builds it
+  local NS=$X/out/soong/ndk/sysroot NL=$X/out/soong/ndk/sysroot/usr/lib/x86_64-linux-android/35 CI=$X/out/soong/.intermediates/bionic/libc v
+  for v in 0 5; do $CL --target=x86_64-linux-android35 --sysroot=$NS -O2 -Wall -fPIC -shared -nostdlib -fuse-ld=lld -DAHL_TEST_LANDLOCK_ABI=$v \
+    -I$X/libnativehelper/include_jni -Wl,-soname,libahl_d_appzygote.so -Wl,--no-undefined -o $W/appzygote-abi$v.so $R/broker/jni/appzygote_device.c \
+    $(ls $NL/crtbegin_so.o $CI/crtbegin_so/android_x86_64/crtbegin_so.o 2>/dev/null | head -1) -L$NL -lc -ldl $(ls $NL/crtend_so.o $CI/crtend_so/android_x86_64/crtend_so.o 2>/dev/null | head -1) || return 1; done
   # a process with the broker's pid in the app's pid namespace (io.github.jimbambuli.ahl.pidtest, tests/smoke/pid.sh): JNI library with vfork/execve
   mkdir -p $W/pcls $W/pdex $W/papk/lib/x86_64
   $JDK/bin/javac --release 11 -nowarn -cp $S/android.jar -d $W/pcls $(find $R/tests/apps/pidtest/src -name '*.java')
@@ -166,6 +172,19 @@ build() {
   $CL --target=x86_64-linux-android29 -O2 -fPIC -shared -nostdlib -nostdlibinc -fuse-ld=lld -isystem $BI/include -isystem $BI/kernel/uapi -isystem $BI/kernel/uapi/asm-x86 \
     -isystem $BI/kernel/android/uapi -isystem $X/libnativehelper/include_jni -o $W/papk/lib/x86_64/libpidtest.so $R/tests/apps/pidtest/jni/pid.c -L$W/lib/x86_64 -lc
   (cd $W/papk && $JDK/bin/jar -u -M -f $W/pidtest.apk lib)
+  # native test programs of the smoke parts devaudio and media2 as processes of an app (io.github.jimbambuli.ahl.apprun): executables
+  # in the APK's lib/x86_64 as libNAME.so against the NDK (API 36), which the app runs from its native library directory
+  mkdir -p $W/rcls $W/rdex $W/rapk/lib/x86_64
+  $JDK/bin/javac --release 11 -nowarn -cp $S/android.jar -d $W/rcls $(find $R/tests/apps/apprun/src -name '*.java')
+  $JDK/bin/java -cp $S/r8.jar com.android.tools.r8.D8 --min-api 29 --lib $S/android.jar --output $W/rdex $(find $W/rcls -name '*.class')
+  $AAPT2 link --manifest $R/tests/apps/apprun/AndroidManifest.xml -I $S/android.jar -o $W/apprun.apk
+  (cd $W/rdex && $JDK/bin/jar -u -M -f $W/apprun.apk classes.dex)
+  local NL36=$NS/usr/lib/x86_64-linux-android/36 p
+  for p in apptone mediaplay; do
+    $CL --target=x86_64-linux-android36 --sysroot=$NS -O2 -Wall -Werror -fPIE -pie -nostdlib -fuse-ld=lld -Wl,--no-undefined -o $W/rapk/lib/x86_64/libahl_$p.so \
+      $R/tests/apps/apprun/jni/$p.c $(ls $NL36/crtbegin_dynamic.o $CI/crtbegin_dynamic/android_x86_64/crtbegin_dynamic.o 2>/dev/null | head -1) -L$NL36 -lmediandk -laaudio -lm -lc -ldl $(ls $NL36/crtend_android.o $CI/crtend_android/android_x86_64/crtend_android.o 2>/dev/null | head -1) || return 1
+  done
+  (cd $W/rapk && $JDK/bin/jar -u -M -f $W/apprun.apk lib)
   # what apps expect of the system beside their window (io.github.jimbambuli.ahl.contract, tests/smoke/contract.sh): public SDK only
   mkdir -p $W/ctcls $W/ctdex
   $JDK/bin/javac --release 11 -nowarn -cp $S/android.jar -d $W/ctcls $(find $R/tests/apps/contracttest/src -name '*.java')
@@ -275,7 +294,7 @@ build() {
     [ "$n" = 3 ] && sed -i -e 's/package="io.github.jimbambuli.ahl.dev3"/package="io.github.jimbambuli.ahl.dev03"/' -e 's/android:label="Devtest"/android:label="Devthree"/' -e 's/ahldev"/ahldev3"/' $W/dev$n.xml
     $AAPT2 link --manifest $W/dev$n.xml -I $S/android.jar -o $W/dev$n.apk $W/vres.zip; (cd $W/vdex && $JDK/bin/jar -u -M -f $W/dev$n.apk classes.dex)
   done
-  for a in hello prov systest evtest screentest mediatest camtest casttest textest gamepad permtest gmstest hwtest sharetest isotest isoapp isoapp2 pidtest contract idtest ndktest nattest surf surf2 win mod mod2 files files2 pim pim2 af a11y bt bt2 bt3 dev dev2 dev3 st st2 st3 ststarter st_arm st_old; do   # signed (AOSP test key): the PackageManager verifies certificates as at install
+  for a in hello prov systest evtest screentest mediatest camtest casttest textest gamepad permtest gmstest hwtest sharetest isotest isoapp isoapp2 isoshare isoshare2 pidtest apprun contract idtest ndktest nattest surf surf2 win mod mod2 files files2 pim pim2 af a11y bt bt2 bt3 dev dev2 dev3 st st2 st3 ststarter st_arm st_old; do   # signed (AOSP test key): the PackageManager verifies certificates as at install
     $JDK/bin/java -jar $APKSIGNER sign --key $TESTKEY.pk8 --cert $TESTKEY.x509.pem $W/$a.apk; done
   for a in st_key st2_key; do $JDK/bin/java -jar $APKSIGNER sign --key $PLATKEY.pk8 --cert $PLATKEY.x509.pem $W/$a.apk; done
   # WebView test app (web.apk)
@@ -302,7 +321,7 @@ build() {
   for a in m o; do $AAPT2 link --manifest $W/x$a.xml -I $S/android.jar -o $W/x$a.apk --split $W/x${a}_de.apk:de $W/xres.zip; (cd $W/xdex && $JDK/bin/jar -u -M -f $W/x$a.apk classes.dex); mv $W/x$a.apk $W/split_$a.apk; done
   for a in split split_de split_m split_o; do $JDK/bin/java -jar $APKSIGNER sign --key $TESTKEY.pk8 --cert $TESTKEY.x509.pem $W/$a.apk; done
   mv $W/split.apk $W/split_{de,m,o}.apk $OUT/
-  mv $W/surf.apk $W/surf2.apk $W/win.apk $W/hello.apk $W/prov.apk $W/systest.apk $W/evtest.apk $W/screentest.apk $W/mediatest.apk $W/work.apk $W/camtest.apk $W/casttest.apk $W/textest.apk $W/gamepad.apk $W/permtest.apk $W/gmstest.apk $W/web.apk $W/hwtest.apk $W/sharetest.apk $W/isotest.apk $W/isoapp.apk $W/isoapp2.apk $W/pidtest.apk $W/contract.apk $W/idtest.apk $W/ndktest.apk $W/nattest.apk $W/st.apk $W/st2.apk $W/st3.apk $W/ststarter.apk $W/st_arm.apk $W/st_old.apk $W/st_key.apk $W/st2_key.apk $W/mod.apk $W/mod2.apk $W/files.apk $W/files2.apk $W/pim.apk $W/pim2.apk $W/af.apk $W/a11y.apk $W/bt.apk $W/bt2.apk $W/bt3.apk $W/dev.apk $W/dev2.apk $W/dev3.apk $OUT/
+  mv $W/surf.apk $W/surf2.apk $W/win.apk $W/hello.apk $W/prov.apk $W/systest.apk $W/evtest.apk $W/screentest.apk $W/mediatest.apk $W/work.apk $W/camtest.apk $W/casttest.apk $W/textest.apk $W/gamepad.apk $W/permtest.apk $W/gmstest.apk $W/web.apk $W/hwtest.apk $W/sharetest.apk $W/isotest.apk $W/isoapp.apk $W/isoapp2.apk $W/isoshare.apk $W/isoshare2.apk $W/appzygote-abi0.so $W/appzygote-abi5.so $W/pidtest.apk $W/apprun.apk $W/contract.apk $W/idtest.apk $W/ndktest.apk $W/nattest.apk $W/st.apk $W/st2.apk $W/st3.apk $W/ststarter.apk $W/st_arm.apk $W/st_old.apk $W/st_key.apk $W/st2_key.apk $W/mod.apk $W/mod2.apk $W/files.apk $W/files2.apk $W/pim.apk $W/pim2.apk $W/af.apk $W/a11y.apk $W/bt.apk $W/bt2.apk $W/bt3.apk $W/dev.apk $W/dev2.apk $W/dev3.apk $OUT/
   cp $R/broker/box.sh $R/broker/device-world.sh $R/broker/render-server.sh $R/tests/smoke/device.sh $R/broker/layout.sh $R/tests/smoke/dexopt.sh $R/broker/apk-starter $R/tests/smoke/microgtest.sh $R/data/system-services.txt $OUT/
   # the smoke parts' scripts and helpers (files= of tests/smoke/parts/*.part); device and dexopt run before the parts
   cp $(sed -n 's/^files="\(.*\)"/\1/p' $R/tests/smoke/parts/*.part | tr ' ' '\n' | grep . | LC_ALL=C sort -u | sed "s#^#$R/tests/smoke/#") $OUT/

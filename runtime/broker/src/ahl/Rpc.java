@@ -18,10 +18,11 @@ final class Rpc {
      * processes of one sandbox carry the caller's pid of that namespace, others pid 0.
      */
     static native boolean serve(String socketPath, android.os.IBinder root, int uid, int sandbox);
-    /** The sockets of sandbox serve only a process forked for their uid (forked) and its descendants: a sandbox that
-     *  holds processes of several uids (ahl.SystemZygote: the system's packages). Before its first socket. */
+    /** The sockets of sandbox serve only a process forked for their uid (forked) and its descendants (ahl.SystemZygote:
+     *  every app sandbox; the one of the system's packages holds processes of several uids). Before its first socket. */
     static native void checked(int sandbox);
-    /** The system zygote forked pid (as this process sees it) for uid; uid -1: the process ended. */
+    /** The system zygote forked pid (as this process sees it) for uid; uid -1: the process ended. A pid names the
+     *  recorded process only while its start time is the recorded one (pid reuse). */
     static native void forked(int pid, int uid);
     /** sm as defaultServiceManager() of this process' native code (the broker's own service manager). */
     static native void setServiceManager(android.os.IBinder sm);
@@ -29,11 +30,18 @@ final class Rpc {
     static native void serviceAdded(String n, android.os.IBinder b);
     /** Ends serving: the socket is gone when it returns, its sessions end. */
     static native void stop(String socketPath);
-    /** Ends the sessions of socketPath whose peer is pid (as this process sees it), also those whose descriptors another process holds. */
+    /** Ends the sessions of socketPath (null: of every socket) whose peer is pid (as this process sees it), also those
+     *  whose descriptors another process holds. */
     static native void endSessions(String socketPath, int pid);
     /** The pid that process pid (as seen here, Binder.getCallingPid()) has in its own pid namespace (Process.myPid() there). */
     static native int innerPid(int pid);
     /** Thread priority (Priority): thread tid of process pid (both as seen here) to niceness prio; what happened, "error ..."
      *  (no such thread), or null (jni/prio.c not preloaded). */
     static native String raise(int pid, int tid, int prio);
+    /** servicemanager's Access::canFind for a caller of SELinux context ctx: the context of service name (service_contexts)
+     *  and AOSP's compiled policy (the broker's AHL_SELINUX_POLICY, external-selinux-0001). */
+    static native boolean mayFind(String ctx, String name);
+    /** init's SELinux domain of a service started from executable path without a seclabel: the policy's transition from init's
+     *  domain on the path's label (file_contexts); null where there is none. */
+    static native String execDomain(String path);
 }

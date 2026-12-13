@@ -43,7 +43,9 @@ import java.nio.charset.StandardCharsets;
  * "resize ID W H" (display pixels), "scale S" (others are only reported: "gone", "shown", "decoration"); out "kept ID" (a resize
  * left the task's size as it was: the bridge answers the desktop's configure with the window as it is), "pointer ID touch|mouse"
  * (after "app": the pointer over its window is a finger, the app's setting "mouse", or the mouse), "app ID APPID TITLE" (again when
- * the title changes), "home ID", "removed ID", "activate ID TOKEN" (started from the launcher with TOKEN), "launched ID BY"
+ * the title changes), "bar ID back|system|nav|aosp" (after "app" and when the starter changes it: the window bar the user chose
+ * for the app, AppConfig.bar), "back swipe on|off" and "back key NONE|KEY" (at the connection and when changed: what else is
+ * Back, AppConfig backswipe, backkey), "home ID", "removed ID", "activate ID TOKEN" (started from the launcher with TOKEN), "launched ID BY"
  * (started by the app of task BY, the desktop's active one), "system APPID TITLE" (at the connection: the windows of the
  * system's dialogs of no task, which the bridge shows without a word on each, AHL draft 7.3 §8).
  */
@@ -112,6 +114,7 @@ final class DesktopTasks {
             @Override public void onTaskRemoved(int id) {
                 TASKS.execute(() -> {
                     untold.remove(id);
+                    bars.remove(id);
                     if (told.remove(id) != null) send("removed " + id);
                 });
             }
@@ -133,6 +136,7 @@ final class DesktopTasks {
                 D.log("desktop tasks: the Wayland bridge connected");
                 synchronized (DesktopTasks.class) { bridge = c.getOutputStream(); }
                 TASKS.execute(() -> send("system " + system(ctx)));   // the windows of the system's dialogs (no task)
+                TASKS.execute(() -> { bars.clear(); tellBack(); });   // Back of every window (the starter's settings)
                 TASKS.execute(() -> {   // every task there is, once: the bridge may have layers of tasks it waits for
                     for (ActivityManager.RunningTaskInfo i : atm.getTasks(Integer.MAX_VALUE)) {
                         untold.remove(i.taskId);
@@ -221,8 +225,42 @@ final class DesktopTasks {
         D.log("desktop tasks: told " + line + " at uptime " + android.os.SystemClock.uptimeMillis() + " ms");
         send(line);
         ComponentName base = i.baseActivity != null ? i.baseActivity : i.topActivity;
-        if (line.startsWith("app ") && base != null)   // the starter's setting "mouse as touch": the left button is a finger
+        if (line.startsWith("app ") && base != null) {   // the starter's setting "mouse as touch": the left button is a finger
             send("pointer " + i.taskId + ("1".equals(AppConfig.get(base.getPackageName(), "mouse")) ? " touch" : " mouse"));
+            tellBar(i.taskId, base.getPackageName());
+        }
+    }
+
+    private static final java.util.Map<Integer, String> bars = new java.util.HashMap<>();   // the window bar told for a task (TASKS)
+
+    /** "bar ID back|system|nav|aosp": the window bar of the task's window, the starter's setting of its app (AppConfig.bar) */
+    private static void tellBar(int id, String pkg) {
+        String bar = AppConfig.bar(pkg);
+        if (bar.equals(bars.put(id, bar))) return;
+        D.log("desktop tasks: task " + id + " (" + pkg + ") window bar " + bar);
+        send("bar " + id + " " + bar);
+    }
+
+    /** "back swipe on|off" and "back key NONE|KEY": what is Back besides the window bar's button, for all windows (the
+     *  starter's settings: AppConfig backswipe, backkey) */
+    private static void tellBack() {
+        String key = AppConfig.get(AppConfig.STARTER, "backkey");
+        D.log("desktop tasks: back swipe " + (AppConfig.get(AppConfig.STARTER, "backswipe") != null ? "on" : "off") + ", key " + (key == null ? "none" : key));
+        send("back swipe " + (AppConfig.get(AppConfig.STARTER, "backswipe") != null ? "on" : "off"));
+        send("back key " + (key == null ? "NONE" : key));
+    }
+
+    /** the starter changed the window bar of pkg (null: the default of all apps, or Back): the bridge hears it for the windows there are */
+    static void settingsChanged(String pkg) {
+        if (served == null) return;
+        TASKS.execute(() -> {
+            if (pkg == null) tellBack();
+            for (ActivityManager.RunningTaskInfo i : served.getTasks(Integer.MAX_VALUE)) {
+                ComponentName base = i.baseActivity != null ? i.baseActivity : i.topActivity;
+                if (base != null && told.getOrDefault(i.taskId, "").startsWith("app ") && (pkg == null || base.getPackageName().equals(pkg)))
+                    tellBar(i.taskId, base.getPackageName());
+            }
+        });
     }
 
     /**

@@ -20,6 +20,7 @@ final class N {
     static native int grab(int pid, int fd);
     static native String recvCmd(int fd, int ms, int[] fds);
     static native int connectFd(int fd);
+    static native int write(int fd);
 
     /** Process.myUid, Os.getuid, libc, system call, owner of an own file (C: null for an isolated process), /proc/self/status */
     static String describe(Context c) {

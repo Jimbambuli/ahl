@@ -8,7 +8,7 @@ mkdir -p $RUN/xdg $RUN/home/.config $O/hooks; chmod 700 $RUN/xdg; rm -f $O/*.log
 export HOME=$RUN/home XDG_RUNTIME_DIR=$RUN/xdg XDG_DATA_HOME=$RUN/home/.local/share XDG_CONFIG_HOME=$RUN/home/.config
 . $F/../tests/smoke/docguard.sh; doc_guard || exit 2   # the document portal below: never the session's
 export XDG_CACHE_HOME=$RUN/home/.cache LANG=de_CH.UTF-8 AHL_HOME=$RUN/ahl AHL_OUT=$O/hooks
-mkdir -p $AHL_HOME/storage/Download; cp $APK $AHL_HOME/storage/Download/   # the shared storage in the Flatpak
+mkdir -p $AHL_HOME/storage/0/Download; cp $APK $AHL_HOME/storage/0/Download/   # the shared storage in the Flatpak
 PKG=${FP_PKG:-com.marktka.calculatorYou}
 mkdir -p $O/else; cp $T/broker/mod.apk $O/else/   # outside every directory the Flatpak gets
 cat > $RUN/inner.sh <<IN

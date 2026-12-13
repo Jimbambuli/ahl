@@ -28,6 +28,8 @@ AhlDesktopFiles
 # the file picker of the system (ACTION_OPEN_DOCUMENT, GET_CONTENT, CREATE_DOCUMENT; handheld_system.mk): AOSP's DocumentsUI with
 # the provider of the shared storage's root; without it an app's file picker finds no activity (ActivityNotFoundException)
 DocumentsUI ExternalStorageProvider
+# the overlays' idmaps (OverlayManagerService, data/system-services.txt: native idmap2d, step overlay)
+idmap2d
 # the system's settings (handheld_system_ext.mk): pages apps open by intent (APPLICATION_DETAILS_SETTINGS, MANAGE_UNKNOWN_APP_SOURCES,
 # APP_NOTIFICATION_SETTINGS, MANAGE_OVERLAY_PERMISSION ...); without it such a start finds no activity (ActivityNotFoundException)
 Settings
@@ -77,6 +79,13 @@ llndk.libraries.txt sanitizer.libraries.txt
 system/etc/init/netbpfload.rc com.android.adbd
 # derive_classpath's platform fragments: BOOTCLASSPATH and SYSTEMSERVERCLASSPATH of /system (framework.jar, core-icu4j ...)
 platform-bootclasspath platform-systemserverclasspath
+# AOSP's SELinux policy for the decisions of the service manager's role (ahl.Broker.Sm.canFind, servicemanager's Access): the
+# compiled policy, read through libsepol (external-selinux-0001, AHL_SELINUX_POLICY), and the services' contexts
+precompiled_sepolicy libsepol plat_service_contexts system_ext_service_contexts product_service_contexts vendor_service_contexts
+# the files' labels, from which the native services' domains follow (ahl.Hals: init's transition on its executable's label)
+plat_file_contexts system_ext_file_contexts product_file_contexts vendor_file_contexts
+# the properties' contexts: one area per context, as init makes them (ahl_property_area), and what an app's domain reads of them
+plat_property_contexts system_ext_property_contexts product_property_contexts vendor_property_contexts
 # native services and HALs (AHL draft 7.1 §3): SurfaceFlinger, audioserver, keystore2 with their reference HALs, gpuservice, cameraserver
 surfaceflinger audioserver mediametrics keystore2 gpuservice cameraserver plat_keystore2_key_contexts vendor_keystore2_key_contexts android.hardware.security.keymint-service.nonsecure android.hardware.graphics.allocator-service.minigbm gralloc.minigbm mapper.minigbm libahl_eventhub
 # the key layouts, character maps and input device configurations of a device (frameworks/base/data/keyboards/keyboards.mk):

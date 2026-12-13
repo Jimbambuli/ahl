@@ -29,10 +29,11 @@ FP_FORWARD=1 \$CLI --uri @@u file://$O/else/notiz.txt @@ io.github.jimbambuli.ah
 \$CLI --install $RUN/apk/st2.apk > $O/update.txt 2>&1; echo "rc \$?" >> $O/update.txt
 \$CLI --remove io.github.jimbambuli.ahl.st > $O/remove.txt 2>&1
 has '^Uninstall .*st.desktop'
-# an entry that did not come at the installation (the portal's dialog ended another way) is offered at the next start; the
-# user's no (dialog cancelled) is kept as the switch "menu" off; the windows' app id names the entry there is
+# an entry is offered once per installation: the portal's dialog ended another way, it is not offered at the next start; the
+# user's no (dialog cancelled, here at the switch "menu" on) is kept as the switch "menu" off; the windows' app id names the entry there is
 touch $O/no.menu-fail; \$CLI $RUN/apk/st.apk > $O/open2.txt 2>&1; rm $O/no.menu-fail; \$CLI stop > $O/stop1.txt 2>&1
-touch $O/no.menu-no; \$CLI --uri ahlst://again io.github.jimbambuli.ahl.st > $O/uri2.txt 2>&1
+touch $O/no.menu-no; \$CLI --uri ahlst://again io.github.jimbambuli.ahl.st > $O/uri2.txt 2>&1; sleep 2; grep -c '^PrepareInstall Start' $O/portal.log > $O/again.txt
+\$CLI shell config menu io.github.jimbambuli.ahl.st on > $O/on2.txt 2>&1
 for i in \$(seq 100); do [ \$(grep -c '^PrepareInstall Start' $O/portal.log) = 4 ] && break; sleep 0.1; done; sleep 2
 \$CLI shell config get io.github.jimbambuli.ahl.st > $O/get2.txt 2>&1; rm $O/no.menu-no; \$CLI stop > $O/stop2.txt 2>&1
 \$CLI --uri ahlst://third io.github.jimbambuli.ahl.st > $O/uri3.txt 2>&1; sleep 3
@@ -56,6 +57,6 @@ chk "an update asks nothing" "grep -qx 'rc 0' $O/update.txt && [ \$(grep -c '^Pr
 chk "--remove: entry gone" "[ \$(grep -c '^Uninstall .*$ID' $O/portal.log) = 2 ] && [ ! -s $O/list.txt ]"
 BL=$AHL_HOME/log/broker.log
 chk "the window's app id is the entry's id (PREFIX + package, as StartupWMClass)" "grep -q 'told app [0-9]* ${ID%.desktop} ' $O/broker-1.log && grep '^Install .*$ID' $O/portal.log | grep -qF 'StartupWMClass=${ID%.desktop}'"
-chk "the dialog ended another way: no entry, offered again at the next start" "[ \$(grep -c '^PrepareInstall Start' $O/portal.log) = 4 ] && grep -q 'io.github.jimbambuli.ahl.st has no desktop entry: offered again' $BL"
+chk "the dialog ended another way: no entry, not offered again at the next start (once per installation)" "[ \$(cat $O/again.txt) = 3 ] && ! grep -q 'has no desktop entry: offered' $BL"
 chk "the user's no is kept (menu off), not asked again; the window has the Flatpak's id" "grep -q 'menu=off' $O/get2.txt && [ \$(grep -c '^PrepareInstall Start' $O/portal.log) = 4 ] && grep -q 'data ahlst://third' $L && grep -q 'told app [0-9]* io.github.Jimbambuli.ApkStarter Start test' $BL"
 cat $R; [ $ok = 0 ]

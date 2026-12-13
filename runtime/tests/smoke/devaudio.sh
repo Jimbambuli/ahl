@@ -5,11 +5,11 @@
 # default sink is a null sink "out", named to the broker as AHL_PIPEWIRE:
 #  - audioserver starts unchanged as a native service of the list before its steps, AudioService unchanged as its step audio
 #    (data/system-services.txt), no stand-in "audio";
-#  - the shell installs and starts the app hello through PackageManagerService and ActivityManagerService; AHL gives its uid an
+#  - the shell installs and starts the test app apprun through PackageManagerService and ActivityManagerService; AHL gives its uid an
 #    app bus of the audio HAL (ahl.AppAudio: AOSP's dynamic audio policy, RULE_MATCH_UID, the uid through the HAL's vendor
 #    extension);
-#  - a process of that app (uid and broker socket of hello's sandbox) plays 440 Hz through AAudio of the NDK, which is
-#    AudioTrack in the process (device/test/bin/ahl_apptone): AudioTrack -> audioserver (AudioFlinger) -> AHL's audio HAL ->
+#  - a process of that app (a child of its main process) plays 440 Hz through AAudio of the NDK, which is
+#    AudioTrack in the process (tests/apps/apprun: libahl_apptone.so): AudioTrack -> audioserver (AudioFlinger) -> AHL's audio HAL ->
 #    PipeWire, all frames out without underrun;
 #  - PipeWire has the app's own node android.app.UID (application.name: the app's package) linked to the sink while it plays;
 #    the recording of the sink's monitor has the tone (440 Hz) in the seconds it plays, at the product's default media index
@@ -20,7 +20,7 @@
 #  - every process ends with the broker.
 # usage: devaudio.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); ok=0; : > $O/summary.txt; B=$T/broker; DV=$(readlink -f $T/device)
-PKG=io.github.jimbambuli.ahl.hello
+PKG=io.github.jimbambuli.ahl.apprun
 rm -f $O/done
 H=$(mktemp -d /tmp/ahl-devaudio.XXXXXX)   # short: its sockets' paths have at most 108 bytes
 mkdir -p $O/xdg $O/home $O/cfg/wireplumber/wireplumber.conf.d; chmod 700 $O/xdg
@@ -68,29 +68,40 @@ stacks() {
 ( for i in $(seq 1800); do [ -e $O/done ] && break; grep -aq 'TimeCheck timeout' $O/logcat.txt 2>/dev/null && { stacks "TimeCheck"; break; }; sleep 0.1; done ) & TC=$!
 export AHL_B=$B; . $B/layout.sh; ahl_layout $H
 sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS (Shell: cmd)
-sh package install -S $(stat -c %s $B/hello.apk) < $B/hello.apk > $O/install.txt 2>&1
-sh activity start-activity -W -n $PKG/.Main > $O/start.txt 2>&1
+sh package install -S $(stat -c %s $B/apprun.apk) < $B/apprun.apk > $O/install.txt 2>&1
+sh activity start-activity -W -n $PKG/.Run > $O/start.txt 2>&1
 U=$(sed -n "s/.*system zygote: $PKG uid \([0-9]*\) seq .*/\1/p" $O/broker.log | head -1)
 for i in $(seq 300); do grep -q "app audio: uid $U on bus" $O/broker.log && break; sleep 0.1; done
-# a process of the app: its uid, its sandbox's broker socket, the world's /system, /vendor, /apex, linker configuration,
-# property area and log (as box.sh gives a native process of the world), the test program at /data/local/tmp
-V=$H/run/device
+AF=$AHL_APPS/$PKG/ce/files; mkdir -p $AF   # the app's files directory (its /data/user/0/PKG/files)
 parecord -d out.monitor --file-format=wav $O/out.wav & REC=$!
 ( sleep 3; pw-cli ls Node > $O/nodes.txt 2>&1; pw-link -l > $O/links.txt 2>&1 ) & DUMP=$!
-tone() { [ -n "$U" ] && [ -S $H/run/sock/$U.sock ] && timeout 60 bwrap --die-with-parent --new-session --unshare-all --cap-drop ALL \
-  --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $DV/apex /apex --ro-bind $V/linkerconfig /linkerconfig \
-  --proc /proc --dev /dev --ro-bind $V/props /dev/__properties__ --bind $H/run/sock/$U.sock /dev/socket/rpc_servicemanager \
-  --bind-try $V/socket/logdw /dev/socket/logdw --dev-bind /dev/null /dev/hwbinder --tmpfs /data --ro-bind $DV/test/bin/ahl_apptone /data/local/tmp/ahl_apptone \
-  --unshare-user --uid $U --gid $U --clearenv --setenv PATH /system/bin /data/local/tmp/ahl_apptone $1 440; echo "rc $?"; }   # tone SECONDS
-tone 8 > $O/apptone.txt 2>&1
+apprun() {   # apprun NAME BOUND PROG ARGS...: the test program libPROG.so as a process of the app (tests/apps/apprun: a child of
+  # its main process, as an app runs an executable it ships), in the app's files directory AF; its output and "rc N" to
+  # $O/NAME.txt (rc 124: not done in BOUND s)
+  local n=$1 b=$2 p=$3 i; shift 3; rm -f $AF/$n.rc
+  sh activity start-activity -W --activity-single-top -n $PKG/.Run --es prog $p --es name $n --esa args "$(IFS=,; echo "$*")" >> $O/run.txt 2>&1
+  for i in $(seq $((b * 10))); do [ -e $AF/$n.rc ] && break; sleep 0.1; done
+  { cat $AF/$n.txt 2>/dev/null; cat $AF/$n.rc 2>/dev/null || echo "rc 124"; } > $O/$n.txt
+}
+apprun apptone 60 ahl_apptone 8 440
 grep -qx 'rc 0' $O/apptone.txt || stacks "the app's tone failed"
 wait $DUMP; sleep 1; kill $REC; wait $REC 2>/dev/null
 # audioserver's end and what init does then
 for p in $(pgrep -x audioserver); do ours $p && kill -KILL $p; done
 for i in $(seq 300); do grep -q "app audio: uid $U on bus[0-9]* again" $O/broker.log && break; sleep 0.1; done
 ( sleep 2; pw-cli ls Node > $O/nodes2.txt 2>&1 ) & DUMP=$!
-tone 4 > $O/apptone2.txt 2>&1
+apprun apptone2 60 ahl_apptone 4 440
 wait $DUMP
+# AHL draft 8.3 §6.2: the same program started beside the app's processes at the app's socket (not by the system zygote, nor
+# a child of an app process): the broker refuses it, and it ends at once (frameworks-native-0031) instead of waiting for a
+# service manager that never answers it
+V=$H/run/device; X=$(find $AHL_REG -name libahl_apptone.so | head -1); T0=$(date +%s%N)
+[ -n "$X" ] && timeout 60 bwrap --die-with-parent --new-session --unshare-all --cap-drop ALL \
+  --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $DV/apex /apex --ro-bind $V/pub/linkerconfig /linkerconfig \
+  --proc /proc --dev /dev --ro-bind $V/props /dev/__properties__ --bind $H/run/sock/$U.sock /dev/socket/rpc_servicemanager \
+  --bind-try $V/socket/logdw /dev/socket/logdw --dev-bind /dev/null /dev/hwbinder --tmpfs /data --ro-bind $X /data/local/tmp/apptone \
+  --unshare-user --uid $U --gid $U --clearenv --setenv PATH /system/bin /data/local/tmp/apptone 1 440 > $O/outsider.txt 2>&1
+echo "rc $? after $(( ($(date +%s%N) - T0) / 1000000 )) ms" >> $O/outsider.txt
 python3 -I - $O/out.wav > $O/freq.txt <<'PY'
 import sys, wave, struct, math, cmath
 w = wave.open(sys.argv[1]); r = w.getframerate(); ch = w.getnchannels(); d = w.readframes(w.getnframes())
@@ -115,6 +126,8 @@ chk "the app's own PipeWire node android.app.UID named after its package" "grep 
 chk "the app's node is linked to the sink while it plays" "grep -A1 '^android.app.$U:output_F[LR]' $O/links.txt | grep -q 'out:playback_F[LR]'"
 chk "the recording has the tone: 440 Hz in at least 5 seconds" "[ \$(grep -c 'peak frequency 440$' $O/freq.txt) -ge 5 ]"
 chk "at the default media volume (15 of 15) the level is unchanged, 0 dB (RMS 4200 to 5100)" "[ \$(awk '\$7 == 440 && \$4 >= 4200 && \$4 <= 5100' $O/freq.txt | wc -l) -ge 5 ]"
+chk "a process at the app's socket that the system zygote did not start: refused, it ends at once (abort, under 10 s)" \
+  "grep -aq 'refused at the socket of uid $U: not forked by the system zygote' $O/logcat.txt && grep -aq 'refused this process. Terminating' $O/logcat.txt && [ \$(sed -n 's/^rc 134 after \\([0-9]*\\) ms\$/\\1/p' $O/outsider.txt) -lt 10000 ]"
 started() { [ "$(grep -c "hals: started $1 " $O/broker.log)" = 2 ]; }
 chk "audioserver killed: started again, with the audio HALs its rc file names" "grep -q 'hals: audioserver exited, restarting' $O/broker.log && started audioserver && started vendor.audio-hal-aidl && started vendor.audio-effect-hal-aidl"
 chk "... the new HAL learns the app of the bus" "grep -q 'app audio: uid $U on bus[0-9]* again' $O/broker.log"

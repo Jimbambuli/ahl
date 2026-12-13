@@ -132,6 +132,7 @@ final class SystemServices {
             call("com.android.internal.policy.AttributeCache", "init", new Class<?>[] {android.content.Context.class}, ctx);
             ams.setSystemProcess();
         });
+        steps.put("overlay", () -> ssm.startService(new com.android.server.om.OverlayManagerService(ctx)));
         steps.put("sensorprivacy", () -> ssm.startService(new com.android.server.sensorprivacy.SensorPrivacyService(ctx)));
         steps.put("sensor", () -> ssm.startService("com.android.server.sensors.SensorService"));
         steps.put("sysconfig", () -> ssm.startService("com.android.server.SystemConfigService"));
@@ -157,6 +158,7 @@ final class SystemServices {
         // SystemServer starts it under the flag enhancedConfirmationModeApisEnabled, whose class is not on the system server's
         // class path here; the flag is on in this release (PermissionController, under the same flag, asks for the service)
         steps.put("ecm", () -> ssm.startService("com.android.ecm.EnhancedConfirmationService"));
+        steps.put("hint", () -> ssm.startService(com.android.server.power.hint.HintManagerService.class));
         steps.put("role", () -> {
             com.android.server.LocalManagerRegistry.addManager(com.android.server.role.RoleServicePlatformHelper.class,
                     new com.android.server.policy.role.RoleServicePlatformHelperImpl(ctx));
@@ -212,6 +214,14 @@ final class SystemServices {
             call("android.net.TrafficStats", "init", new Class<?>[] {android.content.Context.class}, ctx);
             networkPolicy = new com.android.server.net.NetworkPolicyManagerService(ctx, ams, networkManagement);
             android.os.ServiceManager.addService(android.content.Context.NETWORK_POLICY_SERVICE, networkPolicy);
+        });
+        steps.put("wifi", () -> {
+            // SystemServer :2203-2213: WifiService first, then WifiScanningService, with FEATURE_WIFI (device-world.sh declares it
+            // when the desktop has a Wi-Fi device); RTT, Aware, Direct and USD only with their features, which are not declared
+            if (!ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_WIFI)) return;
+            String jar = "/apex/com.android.wifi/javalib/service-wifi.jar";
+            ssm.startServiceFromJar("com.android.server.wifi.WifiService", jar);
+            ssm.startServiceFromJar("com.android.server.wifi.scanner.WifiScanningService", jar);
         });
         steps.put("connectivity", () -> {
             // ConnectivityService's BPF maps in memory, set in the class loader of its jar before startServiceFromJar

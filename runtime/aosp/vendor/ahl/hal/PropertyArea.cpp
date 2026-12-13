@@ -3,7 +3,11 @@
 // (system/core/init/property_service.cpp): the property info trie first, then the areas, then the properties. The
 // properties come as NAME=VALUE lines on stdin (build.prop syntax: comments, blank lines and import lines skipped; a
 // later value of a name replaces an earlier one, as init's load order does).
-// Without SELinux there is one property context.
+// The property contexts are the device's (property_contexts of each partition, as init's CreateSerializedPropertyInfo):
+// one area file per context. An app reads the areas its SELinux domain may read on a device, its sandbox (box.sh
+// appzygote) shows it a view: with "serve VIEWDIR DOMAIN...", VIEWDIR/DOMAIN holds hard links of the files that AOSP's
+// compiled policy lets a process of DOMAIN open, read and map (AHL_SELINUX_POLICY, external-selinux-0001), the files the
+// kernel lets it read on a device; the property service updates them in place, so a view shows every later value too.
 // With the argument "serve" it then stays and is init's property service: it sets properties at run time for the
 // processes that share the area, on /dev/socket/PROP_SERVICE_NAME (bionic's PROP_MSG_SETPROP2 protocol,
 // system/core/init/property_service.cpp): ro. properties are set once, ctl. messages are only logged (no init here).
@@ -17,10 +21,12 @@
 #include <unistd.h>
 #include <sys/system_properties.h>
 #include <sys/_system_properties.h>
+#include <selinux/selinux.h>
 
 #include <cstdint>
 #include <iostream>
 #include <string>
+#include <vector>
 
 #include <android-base/file.h>
 #include <android-base/strings.h>
@@ -28,6 +34,11 @@
 
 namespace {
 constexpr const char* kContext = "u:object_r:default_prop:s0";
+// init's order (CreateSerializedPropertyInfo); a partition without the file has no properties of its own
+constexpr const char* kContextFiles[] = {
+        "/system/etc/selinux/plat_property_contexts", "/system_ext/etc/selinux/system_ext_property_contexts",
+        "/vendor/etc/selinux/vendor_property_contexts", "/product/etc/selinux/product_property_contexts",
+        "/odm/etc/selinux/odm_property_contexts"};
 
 int32_t fail(const std::string& what) {
     std::cerr << "ahl_property_area: " << what << std::endl;
@@ -68,6 +79,58 @@ uint32_t setProperty(const std::string& name, const std::string& value) {
     return PROP_SUCCESS;
 }
 
+// init's LoadPropertyInfoFromFile (a vendor of Android R or later: prefix or exact entries only)
+std::vector<android::properties::PropertyInfoEntry> propertyInfos() {
+    std::vector<android::properties::PropertyInfoEntry> infos;
+    for (const char* f : kContextFiles) {
+        std::string contents;
+        if (!android::base::ReadFileToString(f, &contents)) continue;
+        std::vector<std::string> errors;
+        android::properties::ParsePropertyInfoFile(contents, true, &infos, &errors);
+        for (const auto& e : errors) std::cerr << "ahl_property_area: " << f << ": " << e << std::endl;
+    }
+    return infos;
+}
+
+// The label a file of the area has on a device (init's restorecon of /dev/__properties__: file_contexts): its context for a
+// context's area, property_info and properties_serial their own
+std::string label(const std::string& file) {
+    if (file == "property_info" || file == "properties_serial") return "u:object_r:" + file + ":s0";
+    return file;
+}
+
+// VIEWDIR/DOMAIN for each domain: the area files a process of the domain may read (get_prop: open, read, map)
+int32_t makeViews(const std::string& dir, const std::vector<std::string>& domains) {
+    mkdir(dir.c_str(), 0755);
+    for (const std::string& d : domains) {
+        const std::string view = dir + "/" + d, scon = "u:r:" + d + ":s0";
+        if (DIR* v = opendir(view.c_str())) {   // anew each time, as the area
+            while (const dirent* e = readdir(v)) if (e->d_name[0] != '.') unlinkat(dirfd(v), e->d_name, 0);
+            closedir(v);
+        }
+        mkdir(view.c_str(), 0755);
+        DIR* a = opendir(PROP_DIRNAME);
+        if (a == nullptr) return fail("cannot read " + std::string(PROP_DIRNAME));
+        uint32_t shown = 0, hidden = 0;
+        while (const dirent* e = readdir(a)) {
+            if (e->d_name[0] == '.') continue;
+            const std::string f = e->d_name, tcon = label(f);
+            bool may = true;
+            for (const char* perm : {"open", "read", "map"})
+                may = may && selinux_check_access(scon.c_str(), tcon.c_str(), "file", perm, nullptr) == 0;
+            if (!may) { hidden++; continue; }
+            if (link((std::string(PROP_DIRNAME) + "/" + f).c_str(), (view + "/" + f).c_str()) != 0) {
+                closedir(a);
+                return fail("cannot link " + f + " into " + view);
+            }
+            shown++;
+        }
+        closedir(a);
+        std::cerr << "ahl_property_area: " << d << " reads " << shown << " of " << shown + hidden << " area files" << std::endl;
+    }
+    return 0;
+}
+
 int32_t serve(const std::string& path) {
     const int32_t s = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
     sockaddr_un addr{};
@@ -98,7 +161,7 @@ int32_t serve(const std::string& path) {
 
 int main(int argc, char** argv) {
     std::string trie, error;
-    if (!android::properties::BuildTrie({}, kContext, "string", &trie, &error)) return fail("property info: " + error);
+    if (!android::properties::BuildTrie(propertyInfos(), kContext, "string", &trie, &error)) return fail("property info: " + error);
     // anew each time: the area files are made exclusively (prop_area.cpp: O_EXCL)
     if (DIR* d = opendir(PROP_DIRNAME)) {
         while (const dirent* e = readdir(d)) if (e->d_name[0] != '.') unlinkat(dirfd(d), e->d_name, 0);
@@ -108,7 +171,7 @@ int main(int argc, char** argv) {
     const std::string info = std::string(PROP_DIRNAME) + "/property_info";
     if (!android::base::WriteStringToFile(trie, info) || chmod(info.c_str(), 0444) != 0) return fail("cannot write " + info);
     // its result is also -1 when only the SELinux labels of the files could not be set (system_property_api.cpp); without
-    // SELinux that is always so. Whether the area is there shows the first property added below.
+    // SELinux in the kernel that is always so. Whether the area is there shows the first property added below.
     __system_property_area_init();
 
     uint32_t added = 0;
@@ -126,6 +189,7 @@ int main(int argc, char** argv) {
         added++;
     }
     std::cerr << "ahl_property_area: " << added << " properties in " << PROP_DIRNAME << std::endl;
+    if (argc > 2 && makeViews(argv[2], std::vector<std::string>(argv + 3, argv + argc)) != 0) return 1;
     if (argc > 1 && std::string(argv[1]) == "serve") return serve(std::string("/dev/socket/") + PROP_SERVICE_NAME);
     return 0;
 }

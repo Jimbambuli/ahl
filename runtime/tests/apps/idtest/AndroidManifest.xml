@@ -12,6 +12,7 @@
             </intent-filter>
         </activity>
         <service android:name=".Two" android:process=":two" android:exported="false" />
+        <service android:name=".Three" android:process=":three" android:exported="false" />
         <service android:name=".IsoId" android:process=":iso" android:isolatedProcess="true" android:exported="false" />
         <service android:name=".IsoId2" android:process=":iso2" android:isolatedProcess="true" android:exported="false" />
     </application>

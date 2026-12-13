@@ -28,6 +28,9 @@ public class Main extends Activity {
                 + " host " + new File(System.getenv("AHL_REG") + "/io.github.jimbambuli.ahl.prov/base.apk").exists() + "," + new File(System.getenv("AHL_APPS") + "/io.github.jimbambuli.ahl.prov").exists()
                 + "," + new File(System.getenv("AHL_RUN") + "/sock").exists() + " packages " + java.util.Arrays.toString(new File("/data/app").list()));
         } catch (java.io.IOException e) { log("FAILED " + e); }
+        // what confines its isolated processes with this kernel (the self-test's report, AHL draft 8.3 §6.3)
+        try { log("protection " + Class.forName("android.os.SystemProperties").getMethod("get", String.class).invoke(null, "ro.ahl.isolated_protection")); }
+        catch (ReflectiveOperationException e) { log("protection ? " + e); }
         // two instances of one isolated service (bindIsolatedService), then one with useAppZygote
         bind(new Intent(this, Iso.class), "a", x -> {
             int sib = x;
