@@ -55,8 +55,10 @@ if [ "$role" = hal ]; then
     . $B/render-server.sh; VS=$DW/venus/$(basename $sock .sock); render_server $VS || exit 1; export AHL_VENUS_SOCK=$VS/vtest
   fi
   # a native service's directory under /data that init.rc makes for it and that its command line names (keystore2's
-  # /data/misc/keystore): its own, kept in the world's /data
-  hd=(); for a in "$@"; do [ "${a#/data/}" != "$a" ] && mkdir -p $AHL_SYS${a#/data} && hd+=($a); done
+  # /data/misc/keystore) or AHL_HAL_DATA from ahl.Hals (idmap2d's /data/resource-cache): its own, kept in the world's /data;
+  # /data/app in AHL_HAL_DATA: the installed apps' code, read only (the registry)
+  hd=(); for a in "$@" $AHL_HAL_DATA; do [ "${a#/data/}" != "$a" ] && [ $a != /data/app ] && mkdir -p $AHL_SYS${a#/data} && hd+=($a); done
+  hc=; [ "${AHL_HAL_DATA/\/data\/app/}" != "$AHL_HAL_DATA" ] && hc=$(readlink -f $AHL_REG)
   # a service init lets reach all of /data (capabilities DAC_OVERRIDE: artd, AHL_HAL_ALL_DATA from ahl.Hals): the world's /data
   # and the registry its /data/app points to
   ad=(); [ -n "$AHL_HAL_ALL_DATA" ] && ad=($(readlink -f $AHL_SYS) $(readlink -f $AHL_REG))
@@ -91,7 +93,7 @@ if [ "$role" = hal ]; then
   fi
   if [ -z "$FP" ]; then
     hb=(--ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --proc /proc --dev /dev); [ -n "$sd" ] && hb+=(--bind $sd /dev/socket)
-    for a in "${hd[@]}"; do hb+=(--bind $AHL_SYS${a#/data} $a); done
+    for a in "${hd[@]}"; do hb+=(--bind $AHL_SYS${a#/data} $a); done; [ -n "$hc" ] && hb+=(--ro-bind $hc /data/app)
     [ -n "${ad[*]}" ] && hb+=(--bind ${ad[0]} /data --bind ${ad[1]} ${ad[1]})
     # /dev/hwbinder as on a device without HIDL services (hwservicemanager.disabled): libhidl only checks it is there and
     # then answers with no HIDL instances (ServiceManagement.cpp defaultServiceManager1_2: without it a null manager,
@@ -114,7 +116,7 @@ if [ "$role" = hal ]; then
     [ -n "$VS" ] && fs+=(--sandbox-expose-path=$VS)
     [ -n "$AHL_HAL_DISPLAY" ] && fs+=(--sandbox-expose-path=$DW/socket/desktop)
     [ -n "$wl" ] && fs+=(--sandbox-flag=share-display "--env=WAYLAND_DISPLAY=$wl")
-    for a in "${hd[@]}"; do fs+=(--sandbox-expose-path=$AHL_SYS${a#/data}); done
+    for a in "${hd[@]}"; do fs+=(--sandbox-expose-path=$AHL_SYS${a#/data}); done; [ -n "$hc" ] && fs+=(--sandbox-expose-path-ro=$hc)
     for a in "${ad[@]}"; do fs+=(--sandbox-expose-path=$a); done
     for v in $(compgen -e | grep '^AHL_'); do fs+=("--env=$v=${!v}"); done
     [ -n "${va[*]}" ] && fs+=(--forward-fd=9)
@@ -124,7 +126,11 @@ if [ "$role" = hal ]; then
   ulimit -Sn $(h=$(ulimit -Hn); [ "$h" = unlimited ] || [ $h -gt 32768 ] && echo 32768 || echo $h)   # init.rc's, as device-world.sh (the portal's limits, not the broker's)
   ln -sfn $DV/system /system; ln -sfn $DV/vendor /vendor; ln -sfn $P /dev/__properties__; acl
   ln -sfn $DV/apex /apex; ln -sfn $WP/linkerconfig /linkerconfig
-  for a in "${hd[@]}"; do mkdir -p ${a%/*} && ln -sfn $AHL_SYS${a#/data} $a; done
+  # those of /data as symlinks; to the service mount points, as they are on a device (AHL_PATHS, jni/ahlpath.c: idmap2d
+  # writes only where the realpath is /data/resource-cache)
+  hp=; for a in "${hd[@]}"; do mkdir -p ${a%/*} && ln -sfn $AHL_SYS${a#/data} $a; hp+=:$a=$AHL_SYS${a#/data}; done
+  [ -n "$hc" ] && mkdir -p /data && ln -sfn $hc /data/app && hp+=:/data/app=$hc
+  [ -n "$hp" ] && [ "${1#/vendor/}" = "$1" ] && ie+=(AHL_PATHS=${hp#:})
   [ -n "${ad[*]}" ] && ln -sfn ${ad[0]} /data
   # the HAL dies with the broker, as natively (--die-with-parent): fd 200 ends once the broker's spawn is gone; this
   # shell then ends the HAL (and, if the HAL ended first, the read). The shell's end alone does not: the sandbox's init
@@ -208,14 +214,18 @@ if [ "$role" = appzygote ]; then
     ln -sfn $WP/linkerconfig /linkerconfig; ln -sfn $PV /dev/__properties__; ln -sfn /dev/null /dev/hwbinder; acl
     ln -sfn $S /dev/socket; ln -sfn $d/root /data
     # the shared storage: all of it for the system's packages (MediaProvider, ExternalStorageProvider, DownloadProvider: on a
-    # device their view of it is the volume's), else the app's own directories of user 0's in an empty skeleton (below)
-    mkdir -p /storage/self
+    # device their view of it is the volume's), else the app's own directories of user 0's in an empty skeleton (below). For
+    # the system's packages /storage/emulated is a symlink here, natively a mount point: AHL_PATHS (jni/ahlpath.c, its own
+    # library libahl_d_path after libahl_d_appzygote) makes it one, as their code expects (DownloadProvider takes a download's
+    # canonical path only under /storage/emulated/USER, "Unsupported path")
+    mkdir -p /storage/self; PL=/system/lib64/libahl_d_appzygote.so AP=()
     if [ ${#SH[@]} -gt 0 ]; then ln -sfn $AHL_STORE /storage/emulated
+      PL+=:/system/lib64/libahl_d_path.so AP=(AHL_PATHS=/storage/emulated=$(readlink -f $AHL_STORE))
     else for t in data media obb; do mkdir -p /storage/emulated/0/Android/$t; for p in $pkg "${UP[@]}"; do ln -sfn $(own $t $p) /storage/emulated/0/Android/$t/$p; done; done
       chmod 0555 /storage/emulated/0/Android/* /storage/emulated/0/Android /storage/emulated/0 /storage/emulated; fi
     ln -sfn /storage/emulated/0 /storage/self/primary; ln -sfn /storage/self/primary /sdcard; chmod 0555 /storage/self /storage; cd /
     for f in /proc/$$/fd/*; do n=${f##*/}; [ $n -gt 2 ] && [ $n != 200 ] && [ $n != 255 ] && [ -e $f ] && exec {n}>&-; done   # nothing inherited reaches the zygote
-    $B/spawn - - env -i PATH=/system/bin:/vendor/bin "${ENV[@]}" "${SDKV[@]}" "${SH[@]}" LD_PRELOAD=/system/lib64/libahl_d_appzygote.so AHL_ZYGOTE_SOCKETS=1 \
+    $B/spawn - - env -i PATH=/system/bin:/vendor/bin "${ENV[@]}" "${SDKV[@]}" "${SH[@]}" "${AP[@]}" LD_PRELOAD=$PL AHL_ZYGOTE_SOCKETS=1 \
       AHL_UID=$muid AHL_WORLD=$DV /system/bin/app_process64 -Xzygote /system/bin --zygote --socket-name=zygote "${LP[@]}" < /dev/null > /dev/null 2>&1 200>&- &
     read -r -u 200 &   # it ends with the broker (box.sh hal)
     # then the app's processes as well: forked by the zygote, they would keep the sub-sandbox (its bwrap) alive; this

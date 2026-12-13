@@ -1,0 +1,41 @@
+diff --git a/core/java/android/os/Process.java b/core/java/android/os/Process.java
+25:import android.annotation.Nullable;
+--- a/core/java/android/os/Process.java
++++ b/core/java/android/os/Process.java
+@@ -1056,6 +1056,16 @@
+      */
+     @UnsupportedAppUsage
+     public static final int getUidForPid(int pid) {
++        // AHL: the kernel reports the uid of a process' sandbox, the desktop user's or the one uid
++        // all the system's packages share, not the Android uid the process was started for. The
++        // process that starts them, the system server, answers from its record of each start.
++        final java.util.function.IntUnaryOperator recorded = sRecordedUidOfPid;
++        if (recorded != null) {
++            final int uid = recorded.applyAsInt(pid);
++            if (uid >= 0) {
++                return uid;
++            }
++        }
+         String[] procStatusLabels = { "Uid:" };
+         long[] procStatusValues = new long[1];
+         procStatusValues[0] = -1;
+@@ -1063,6 +1073,19 @@
+         return (int) procStatusValues[0];
+     }
+ 
++    private static volatile java.util.function.IntUnaryOperator sRecordedUidOfPid;
++
++    /**
++     * AHL: the uid of a process this process started, for {@link #getUidForPid}: the record answers
++     * a pid with the uid the process was started for, or -1 for a process it has no record of
++     * (then the kernel's answer stands).
++     *
++     * @hide
++     */
++    public static void setRecordedUidOfPid(@Nullable java.util.function.IntUnaryOperator record) {
++        sRecordedUidOfPid = record;
++    }
++
+     /**
+      * Returns the parent process id for a currently running process.
+      * @param pid the process id

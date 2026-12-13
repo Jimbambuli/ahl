@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- hello's resource as its overlay replaces it (overlay.xml) -->
+<resources>
+    <string name="overlaid">hello overlaid</string>
+</resources>

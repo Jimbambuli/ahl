@@ -24,6 +24,9 @@ final class Rpc {
     /** The system zygote forked pid (as this process sees it) for uid; uid -1: the process ended. A pid names the
      *  recorded process only while its start time is the recorded one (pid reuse). */
     static native void forked(int pid, int uid);
+    /** The uid the system zygote forked pid (as this process sees it) or its nearest forked ancestor for, -1 if none
+     *  (forked): Process.getUidForPid in this process (frameworks-base-0022). */
+    static native int uidOf(int pid);
     /** sm as defaultServiceManager() of this process' native code (the broker's own service manager). */
     static native void setServiceManager(android.os.IBinder sm);
     /** The service manager has added service n: the callbacks of this process' native code waiting for it. */

@@ -26,7 +26,8 @@ build() {
   mkdir -p $OUT/flatpak-src/jni; cp $R/broker/jni/dbus_bridge.c $OUT/flatpak-src/jni/
   $JDK/bin/javac --release 11 -nowarn -cp $S/android.jar -d $W/hcls $(find $R/tests/apps/hello/src -name '*.java')
   $JDK/bin/java -cp $S/r8.jar com.android.tools.r8.D8 --min-api 26 --lib $S/android.jar --output $W/hdex $(find $W/hcls -name '*.class')
-  $AAPT2 link --manifest $R/tests/apps/hello/AndroidManifest.xml -I $S/android.jar -o $W/hello.apk
+  $AAPT2 compile -o $W/hres.zip --dir $R/tests/apps/hello/res   # its resource, which its overlay replaces (below)
+  $AAPT2 link --manifest $R/tests/apps/hello/AndroidManifest.xml -I $S/android.jar -o $W/hello.apk $W/hres.zip
   $AAPT2 link --manifest $R/tests/apps/prov/AndroidManifest.xml -I $S/android.jar -o $W/prov.apk   # same dex
   (cd $W/hdex && $JDK/bin/jar -u -M -f $W/hello.apk classes.dex && $JDK/bin/jar -u -M -f $W/prov.apk classes.dex)
   # hello's JNI test library for x86_64 and arm64-v8a, against bionic (AOSP clang, stub libc.so as the NDK's)
@@ -266,7 +267,8 @@ build() {
   $AAPT2 link --manifest $W/st3.xml -I $S/android.jar --version-code 3 --version-name 3.0 --replace-version -o $W/st3.apk
   $AAPT2 link --manifest $R/tests/apps/starttest/starter.xml -I $S/android.jar -o $W/ststarter.apk
   # an overlay of hello (tests/smoke/zygend.sh: at its install OverlayManagerService has idmap2d make its idmap)
-  $AAPT2 link --manifest $R/tests/apps/hello/overlay.xml -I $S/android.jar -o $W/hellooverlay.apk
+  $AAPT2 compile -o $W/hores.zip --dir $R/tests/apps/hello/overlay-res
+  $AAPT2 link --manifest $R/tests/apps/hello/overlay.xml -I $S/android.jar -o $W/hellooverlay.apk $W/hores.zip
   sed 's/package="io.github.jimbambuli.ahl.st"/package="io.github.jimbambuli.ahl.starm"/' $R/tests/apps/starttest/AndroidManifest.xml > $W/starm.xml
   $AAPT2 link --manifest $W/starm.xml -I $S/android.jar -o $W/st_arm.apk; echo x > $W/stapk/lib/armeabi-v7a/libx.so
   sed -e 's/package="io.github.jimbambuli.ahl.st"/package="io.github.jimbambuli.ahl.stold"/; s/minSdkVersion="26" android:targetSdkVersion="36"/minSdkVersion="21" android:targetSdkVersion="22"/; s/label="Start test"/label="Old test"/' $R/tests/apps/starttest/AndroidManifest.xml > $W/stold.xml

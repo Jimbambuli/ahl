@@ -185,12 +185,24 @@ final class StandIns {
     /** netstats (NetworkStatsService lives in service-connectivity, whose native library needs BPF: C1) as far as TrafficStats
      *  needs it: getRateLimitCacheConfig a config with the cache off (its defaults), get*Stats a StatsResult of
      *  TrafficStats.UNSUPPORTED (-1, no traffic accounting without BPF), getUidStatsForTransport an empty NetworkStats (no
-     *  traffic counted: BatteryStats asks for the Wi-Fi uids' traffic when the device has Wi-Fi). Every other call as a stand-in */
+     *  traffic counted: BatteryStats asks for the Wi-Fi uids' traffic when the device has Wi-Fi), incrementOperationCount
+     *  with NetworkStatsService's checks and nothing counted (DownloadProvider's DownloadThread counts each download: the
+     *  counts would only show in the stats, which there are none of). Every other call as a stand-in */
     static final class Netstats extends StandIn {
         private final String descriptor;
         Netstats(String descriptor, java.util.Set<String> zero) { super("netstats", descriptor, zero); this.descriptor = descriptor; }
         @Override protected boolean onTransact(int code, android.os.Parcel data, android.os.Parcel reply, int flags) throws android.os.RemoteException {
             String m = method(descriptor, code);
+            if (m.equals("incrementOperationCount")) {   // NetworkStatsService.incrementOperationCount's checks
+                data.enforceInterface(descriptor);
+                int uid = data.readInt(), tag = data.readInt(), count = data.readInt();
+                if (android.os.Binder.getCallingUid() != uid)
+                    SystemServices.ctx.enforceCallingOrSelfPermission(android.Manifest.permission.UPDATE_DEVICE_STATS, "NetworkStats");
+                if (count < 0) throw new IllegalArgumentException("operation count can only be incremented");
+                if (tag == 0) throw new IllegalArgumentException("operation count must have specific tag");   // TrafficStats.TAG_NONE
+                reply.writeNoException();
+                return true;
+            }
             if (!m.equals("getRateLimitCacheConfig") && !m.equals("getUidStatsForTransport") && !(m.startsWith("get") && m.endsWith("Stats") && !m.equals("getDataLayerSnapshotForUid")))
                 return super.onTransact(code, data, reply, flags);
             try {
