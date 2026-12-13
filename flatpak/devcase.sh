@@ -26,7 +26,8 @@
 #          the session) on the caller's runtime directory, which must be a private one (never the user's session); the
 #          Flatpak's composer3 with the Wayland bridge is the world's display, ActivityManagerService starts hello (am start
 #          -W: Status ok), its task is an xdg_toplevel named as the app and shown, decorated by itself (the default window bar back: the
-#          bridge's shadow and resize band, the world's caption with Back and its insets), the screenshot shows hello's pixels (AHL
+#          bridge's shadow and resize band, the world's caption with Back and its insets), the screenshot shows hello's pixels, the
+#          pointer over hello's text field has the desktop's shapes (devpointer.sh: the default at the enter, then text) (AHL
 #          draft 7.3 §8, §18)
 #   zygend hello's zygote and portal sub-sandbox end after its process ended (am force-stop) and the grace period, its next
 #          start starts a new one; the WebView app's zygote ends as well (AHL 8.3 §6.4, ahl.SystemZygote AppZygote.idle); an
@@ -98,9 +99,14 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlwin ] && break; sleep 0.2; done; export WAYLAND_DISPLAY=ahlwin
     ( for i in $(seq 1200); do [ -e '$O'/shot-now ] && break; sleep 0.25; done
       if [ '$COMP' = kwin ]; then QT_QPA_PLATFORM=wayland spectacle -b -n -f -o '$O'/shot.png > /dev/null 2>&1
-      else { echo "shot '$O'/shot.png"; for i in $(seq 150); do grep -qs "^done shot" '$O'/seat.txt && break; sleep 0.1; done; } \
+        python3 -I '$S'/windowshot.py '$O'/shot.png 2a7f62 > '$O'/areas.txt 2>&1
+        bash '$F'/devpointer.sh '$O' kwin '${FP_APKS%/broker}'/own/bin/fakein
+      else { echo "shot '$O'/shot.png"; for i in $(seq 150); do grep -qs "^done shot" '$O'/seat.txt && break; sleep 0.1; done
+          python3 -I '$S'/windowshot.py '$O'/shot.png 2a7f62 > '$O'/areas.txt 2>&1
+          bash '$F'/devpointer.sh '$O' mutter > '$O'/pointer-steps.txt; cat '$O'/pointer-steps.txt; n=$(wc -l < '$O'/pointer-steps.txt)
+          for i in $(seq 50); do [ $(grep -c "^done" '$O'/seat.txt) -gt $n ] && break; sleep 0.1; done; } \
         | AHL_SEAT_SCREEN=1 python3 -I '$S'/mutterseat.py > '$O'/seat.txt 2>&1; fi
-      python3 -I '$S'/windowshot.py '$O'/shot.png 2a7f62 > '$O'/areas.txt 2>&1; : > '$O'/shot-done ) & fi
+      : > '$O'/shot-done ) & fi
   if [ '$C' = entries ]; then   # the session'"'"'s DynamicLauncher portal: a fake one (it writes nothing; ARG.menu-hang: it hangs 15 s)
     python3 -I '$S'/portalfake.py '$O'/pf > '$O'/launcher.log 2>&1 &
     for i in $(seq 50); do dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Desktop 2>/dev/null | grep -q "boolean true" && break; sleep 0.1; done; fi
@@ -231,6 +237,7 @@ case $C in
     chk "hello's task is an xdg_toplevel of the desktop named as the app (app id = the package)" "[ -n '$T1' ] && grep -q 'hwc3-wayland: task $T1: xdg_toplevel \"Hello\" app id io.github.jimbambuli.ahl.hello ' $O/logcat.txt"
     chk "... and shown" "grep -qE 'hwc3-wayland: -> broker: shown $T1( |\$)' $O/logcat.txt"
     chk "... its window bar (the default: back) is the world's: the window decorates itself (KWin grants client side, Mutter has no xdg-decoration), with the bridge's shadow and resize band" "grep -q 'desktop tasks: task $T1 (io.github.jimbambuli.ahl.hello) window bar back: decoration client' $O/broker.log && grep -q 'desktop tasks: decoration $T1 client' $O/broker.log && grep -q 'hwc3-wayland: task $T1: decorates itself' $O/logcat.txt"
+    chk "the pointer from the desktop onto hello's text field: the desktop's default arrow at the enter, then Android's text icon (cursor-shape-v1)" "grep -q 'hwc3-wayland: pointer default on task $T1' $O/logcat.txt && sed -n '/hwc3-wayland: pointer default on task $T1/,\$p' $O/logcat.txt | grep -q 'hwc3-wayland: pointer text on task $T1'"
     chk "... the world's caption with Back over it (ahl.WindowBar, an overlay of the task), hello's insets: captionBar at the top" "grep -qE 'window bar: task $T1 \\(bar back, decoration client\\): caption [0-9]+ px with Back' $O/broker.log && grep -q 'HELLO insets captionBar Insets{left=0, top=[1-9][0-9]*, right=0, bottom=0}' $O/logcat.txt"
     T2=$(grep -oE 'hwc3-wayland: task [0-9]+: app io.github.jimbambuli.ahl.gamepad ' $O/logcat.txt | head -1 | awk '{print $3}' | tr -d :)
     chk "$COMP's screenshot shows hello's pixels (#2a7f62)" "awk '\$1 == \"area\" && \$4 >= 64 && \$5 >= 64 {f = 1} END {exit !f}' $O/areas.txt"

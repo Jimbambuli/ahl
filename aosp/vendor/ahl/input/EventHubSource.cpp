@@ -7,22 +7,33 @@
 // there, its wheel (REL_WHEEL_HI_RES, REL_HWHEEL_HI_RES) scrolls there (patch frameworks-native-0029, §9). Like AOSP's EventHub it also reports the
 // virtual keyboard (VIRTUAL_KEYBOARD_ID, Virtual.kcm) that KeyCharacterMap.load(VIRTUAL_KEYBOARD) and key injection use.
 // Nothing here needs /dev/input, epoll wake ups or CAP_BLOCK_SUSPEND: AOSP's EventHub is never made.
+// The mouse tool is an absolute mouse (frameworks-native-0032): PointerChoreographer gives it a pointer, whose controller this
+// library makes (createPointerController, by the same property). The desktop draws that pointer: the controller sends the icon
+// the window under it chose to the bridge on the same socket, as a shape of the desktop's pointer theme (cursor-shape-v1), or
+// as an app's own bitmap (PointerIcon.create). Android's pointer images are never drawn.
 #include <EventHub.h>
+#include <PointerControllerInterface.h>
+#include <SpriteIcon.h>
 #include <android-base/logging.h>
 #include <android-base/properties.h>
+#include <android-base/stringprintf.h>
 #include <android-base/unique_fd.h>
 #include <input/InputDevice.h>
 #include <input/KeyCharacterMap.h>
 #include <input/KeyLayoutMap.h>
 #include <input/Keyboard.h>
+#include <fcntl.h>
 #include <linux/input.h>
 #include <poll.h>
 #include <sys/eventfd.h>
+#include <sys/mman.h>
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <unistd.h>
 #include <utils/Timers.h>
 
+#include <cmath>
+#include <cstring>
 #include <mutex>
 
 namespace android {
@@ -36,6 +47,44 @@ struct WireEvent {
 };
 
 constexpr int32_t kTouch = 1, kKeyboard = 2, kVirtual = ReservedInputDeviceId::VIRTUAL_KEYBOARD_ID;
+
+// the pointer the bridge shows over Android's windows (the other way on the socket, one message each): a shape of
+// wp_cursor_shape_device_v1 (1 default ... 34 zoom_out), kHidden, or kOwnBitmap: an app's own bitmap, whose pixels come with
+// the message as a memfd (SCM_RIGHTS; premultiplied ARGB8888, width * 4 bytes a row, display pixels)
+struct WirePointer {
+    int32_t shape;
+    int32_t width, height, hotX, hotY;
+};
+constexpr int32_t kHidden = 0, kDefault = 1, kOwnBitmap = -1;
+
+// PointerIcon's types as the desktop's shapes (the names of cursor-shape-v1, as CSS cursors). Types without a shape of their
+// own (HANDWRITING) are the default pointer.
+int32_t shapeOf(PointerIconStyle style) {
+    switch (style) {
+        case PointerIconStyle::TYPE_NULL: return kHidden;
+        case PointerIconStyle::TYPE_CONTEXT_MENU: return 2;
+        case PointerIconStyle::TYPE_HELP: return 3;
+        case PointerIconStyle::TYPE_HAND: return 4;   // pointer
+        case PointerIconStyle::TYPE_WAIT: return 6;
+        case PointerIconStyle::TYPE_CELL: return 7;
+        case PointerIconStyle::TYPE_CROSSHAIR: return 8;
+        case PointerIconStyle::TYPE_TEXT: return 9;
+        case PointerIconStyle::TYPE_VERTICAL_TEXT: return 10;
+        case PointerIconStyle::TYPE_ALIAS: return 11;
+        case PointerIconStyle::TYPE_COPY: return 12;
+        case PointerIconStyle::TYPE_NO_DROP: return 14;
+        case PointerIconStyle::TYPE_GRAB: return 16;
+        case PointerIconStyle::TYPE_GRABBING: return 17;
+        case PointerIconStyle::TYPE_HORIZONTAL_DOUBLE_ARROW: return 26;   // ew_resize
+        case PointerIconStyle::TYPE_VERTICAL_DOUBLE_ARROW: return 27;     // ns_resize
+        case PointerIconStyle::TYPE_TOP_RIGHT_DOUBLE_ARROW: return 28;    // nesw_resize
+        case PointerIconStyle::TYPE_TOP_LEFT_DOUBLE_ARROW: return 29;     // nwse_resize
+        case PointerIconStyle::TYPE_ALL_SCROLL: return 32;
+        case PointerIconStyle::TYPE_ZOOM_IN: return 33;
+        case PointerIconStyle::TYPE_ZOOM_OUT: return 34;
+        default: return kDefault;   // ARROW, NOT_SPECIFIED, HANDWRITING
+    }
+}
 
 class EventHubSource : public EventHubInterface {
 public:
@@ -121,14 +170,17 @@ public:
         if (poll(p, mClient.ok() ? 3 : 2, timeoutMillis) <= 0) return events;
         if (p[0].revents) { uint64_t v; (void)read(mWake.get(), &v, sizeof(v)); }
         if (p[1].revents & POLLIN) {
+            std::scoped_lock l(mClientLock);
             mClient.reset(accept4(mListen.get(), nullptr, nullptr, SOCK_CLOEXEC | SOCK_NONBLOCK));
             LOG(INFO) << "event hub source: the bridge connected";
+            sendPointerLocked();
         }
         if (!mClient.ok() || !(p[2].revents & (POLLIN | POLLHUP))) return events;
         WireEvent w[64];
         const ssize_t n = recv(mClient.get(), w, sizeof(w), 0);
         if (n <= 0) {
             LOG(INFO) << "event hub source: the bridge went";
+            std::scoped_lock l(mClientLock);
             mClient.reset();
             return events;
         }
@@ -213,6 +265,15 @@ public:
         dump += mClient.ok() ? "  bridge connected\n" : "  bridge not connected\n";
     }
     void monitor() const override {}
+
+    // the pointer the bridge shows (the pointer controller): sent now and to a bridge that connects later
+    void pointer(const WirePointer& w, base::unique_fd pixels) {
+        std::scoped_lock l(mClientLock);
+        mPointer = w;
+        mPixels = std::move(pixels);
+        sendPointerLocked();
+    }
+
     bool isDeviceEnabled(RawDeviceId id) const override { return id == kTouch || id == kKeyboard || id == kVirtual; }
     status_t enableDevice(RawDeviceId) override { return OK; }
     status_t disableDevice(RawDeviceId) override { return OK; }
@@ -225,8 +286,30 @@ private:
         return id == kKeyboard ? &mKeyMap : id == kVirtual ? &mVirtualMap : nullptr;
     }
 
+    void sendPointerLocked() {
+        if (!mClient.ok()) return;
+        iovec v{.iov_base = &mPointer, .iov_len = sizeof(mPointer)};
+        alignas(cmsghdr) char control[CMSG_SPACE(sizeof(int))] = {};
+        msghdr m{.msg_iov = &v, .msg_iovlen = 1};
+        if (mPointer.shape == kOwnBitmap && mPixels.ok()) {
+            m.msg_control = control;
+            m.msg_controllen = sizeof(control);
+            cmsghdr* c = CMSG_FIRSTHDR(&m);
+            c->cmsg_level = SOL_SOCKET;
+            c->cmsg_type = SCM_RIGHTS;
+            c->cmsg_len = CMSG_LEN(sizeof(int));
+            const int fd = mPixels.get();
+            memcpy(CMSG_DATA(c), &fd, sizeof(fd));
+        }
+        if (sendmsg(mClient.get(), &m, MSG_NOSIGNAL) < 0) PLOG(WARNING) << "event hub source: the pointer to the bridge";
+    }
+
     int32_t mWidth, mHeight;
-    base::unique_fd mWake, mListen, mClient;
+    base::unique_fd mWake, mListen;
+    std::mutex mClientLock;   // the connection (the reader's thread accepts, the pointer controller sends)
+    base::unique_fd mClient;
+    WirePointer mPointer{.shape = kDefault};
+    base::unique_fd mPixels;
     InputDeviceIdentifier mKeyboardId, mTouchId, mVirtualId;
     KeyMap mKeyMap, mVirtualMap;
     PropertyMap mTouchConfig;
@@ -235,9 +318,133 @@ private:
     std::set<int32_t> mDown;   // scan codes of keys held
 };
 
+EventHubSource* gSource = nullptr;   // the one InputManager made
+
+// The mouse's pointer, which the desktop draws (PointerChoreographer's controller of the absolute mouse): it follows the icon
+// the window under it chose, hides when it fades (an app's TYPE_NULL, typing) and shows again. Its position is the mouse's,
+// which the desktop moved there; no sprite.
+class DesktopPointer : public PointerControllerInterface {
+public:
+    std::string dump() override {
+        std::scoped_lock l(mLock);
+        return base::StringPrintf("DesktopPointer: at %.1f,%.1f display %d, shape %d%s\n", mX, mY,
+                                  mViewport.displayId.val(), mShape.shape, mVisible ? "" : " (faded)");
+    }
+    vec2 move(float deltaX, float deltaY) override {
+        std::scoped_lock l(mLock);
+        mX += deltaX;
+        mY += deltaY;
+        return {0, 0};
+    }
+    void setPosition(float x, float y) override {
+        std::scoped_lock l(mLock);
+        mX = x;
+        mY = y;
+    }
+    vec2 getPosition() const override {
+        std::scoped_lock l(mLock);
+        return {mX, mY};
+    }
+    vec2 getPositionInLogicalDisplay() const override { return getPosition(); }
+    void fade(Transition) override { visible(false); }
+    void unfade(Transition) override { visible(true); }
+    void setPresentation(Presentation) override {}
+    void setSpots(const PointerCoords*, const uint32_t*, BitSet32, ui::LogicalDisplayId) override {}
+    void clearSpots() override {}
+    ui::LogicalDisplayId getDisplayId() const override {
+        std::scoped_lock l(mLock);
+        return mViewport.displayId;
+    }
+    void setDisplayViewport(const DisplayViewport& viewport) override {
+        std::scoped_lock l(mLock);
+        mViewport = viewport;
+    }
+    void updatePointerIcon(PointerIconStyle style) override {
+        std::scoped_lock l(mLock);
+        mShape = {.shape = shapeOf(style)};
+        mPixels.reset();
+        sendLocked();
+    }
+    void setCustomPointerIcon(const SpriteIcon& icon) override {
+        std::scoped_lock l(mLock);
+        mShape = {.shape = kDefault};
+        mPixels.reset();
+        const AndroidBitmapInfo info = icon.isValid() ? icon.bitmap.getInfo() : AndroidBitmapInfo{};
+        const auto* from = static_cast<const uint8_t*>(icon.isValid() ? icon.bitmap.getPixels() : nullptr);
+        const bool rgba = info.format == ANDROID_BITMAP_FORMAT_RGBA_8888;
+        if (from == nullptr || (!rgba && info.format != ANDROID_BITMAP_FORMAT_BGRA_8888)) {
+            LOG(WARNING) << "desktop pointer: an app's icon not in RGBA_8888 or BGRA_8888 (format " << info.format
+                         << "): the default pointer";
+            sendLocked();
+            return;
+        }
+        const size_t size = size_t{info.width} * info.height * 4;
+        base::unique_fd fd(memfd_create("pointer", MFD_CLOEXEC | MFD_ALLOW_SEALING));
+        void* at = fd.ok() && ftruncate(fd.get(), static_cast<off_t>(size)) == 0
+                ? mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd.get(), 0)
+                : MAP_FAILED;
+        if (at == MAP_FAILED) {
+            PLOG(WARNING) << "desktop pointer: an app's icon " << info.width << "x" << info.height;
+            sendLocked();
+            return;
+        }
+        // RGBA or BGRA bytes -> ARGB8888 words (wl_shm), premultiplied
+        const bool premultiplied = (info.flags & ANDROID_BITMAP_FLAGS_ALPHA_MASK) != ANDROID_BITMAP_FLAGS_ALPHA_UNPREMUL;
+        auto* to = static_cast<uint32_t*>(at);
+        for (uint32_t y = 0; y < info.height; y++) {
+            const uint8_t* p = from + size_t{y} * info.stride;
+            for (uint32_t x = 0; x < info.width; x++, p += 4) {
+                uint32_t r = p[rgba ? 0 : 2], g = p[1], b = p[rgba ? 2 : 0];
+                const uint32_t a = p[3];
+                if (!premultiplied) r = r * a / 255, g = g * a / 255, b = b * a / 255;
+                to[size_t{y} * info.width + x] = a << 24 | r << 16 | g << 8 | b;
+            }
+        }
+        munmap(at, size);
+        // its size fixed (the compositor maps the pool writable: no F_SEAL_WRITE)
+        (void)fcntl(fd.get(), F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL);
+        mShape = {.shape = kOwnBitmap, .width = static_cast<int32_t>(info.width), .height = static_cast<int32_t>(info.height),
+                  .hotX = static_cast<int32_t>(std::lround(icon.hotSpotX)),
+                  .hotY = static_cast<int32_t>(std::lround(icon.hotSpotY))};
+        mPixels = std::move(fd);
+        sendLocked();
+    }
+    void setSkipScreenshotFlagForDisplay(ui::LogicalDisplayId) override {}
+    void clearSkipScreenshotFlags() override {}
+    ui::Transform getDisplayTransform() const override { return {}; }
+
+private:
+    void visible(bool on) {
+        std::scoped_lock l(mLock);
+        if (mVisible == on) return;
+        mVisible = on;
+        sendLocked();
+    }
+    void sendLocked() {
+        if (gSource == nullptr) return;
+        base::unique_fd pixels;
+        if (mVisible && mShape.shape == kOwnBitmap) pixels.reset(dup(mPixels.get()));
+        gSource->pointer(mVisible ? mShape : WirePointer{.shape = kHidden}, std::move(pixels));
+    }
+
+    mutable std::mutex mLock;
+    float mX = 0, mY = 0;
+    DisplayViewport mViewport;
+    bool mVisible = true;
+    WirePointer mShape{.shape = kDefault};
+    base::unique_fd mPixels;
+};
+
 } // namespace
 } // namespace android
 
 extern "C" __attribute__((visibility("default"))) android::EventHubInterface* createEventHub() {
-    return new android::EventHubSource();
+    android::gSource = new android::EventHubSource();
+    return android::gSource;
+}
+
+// The mouse's pointer is the desktop's; touch spots and a stylus's pointer stay the policy's (frameworks-native-0032)
+extern "C" __attribute__((visibility("default"))) void createPointerController(
+        android::PointerControllerInterface::ControllerType type, std::shared_ptr<android::PointerControllerInterface>* out) {
+    if (type == android::PointerControllerInterface::ControllerType::MOUSE) *out = std::make_shared<android::DesktopPointer>();
 }

@@ -46,7 +46,8 @@ import java.nio.charset.StandardCharsets;
  * "shown"); out "kept ID" (a resize
  * left the task's size as it was: the bridge answers the desktop's configure with the window as it is), "pointer ID touch|mouse"
  * (after "app": the pointer over its window is a finger, the app's setting "mouse", or the mouse), "app ID APPID TITLE" (again when
- * the title changes), "decoration ID client|server" (before "app" and when the starter changes it: the decoration of the
+ * the title changes), "minsize ID W H" (after "app" and when it changes: the task's minimal size in display pixels, which
+ * the desktop's window keeps), "decoration ID client|server" (before "app" and when the starter changes it: the decoration of the
  * window the user's window bar asks for, AppConfig.bar: "back" is drawn by the world, client side; "system" and "nav" are the
  * desktop's, server side, where the compositor has them), "home ID", "removed ID", "activate ID TOKEN"
  * (started from the launcher with TOKEN), "launched ID BY" (started by the app of task BY, the desktop's active one),
@@ -117,7 +118,7 @@ final class DesktopTasks {
                 });
             }
             // a new task's activity type is known once its activity is in it: after it is created, by the next change
-            @Override public void onTaskStackChanged() { TASKS.execute(() -> tellUntold(atm, ctx)); }
+            @Override public void onTaskStackChanged() { TASKS.execute(() -> { tellUntold(atm, ctx); tellMinSizes(atm); }); }
             @Override public void onTaskMovedToFront(ActivityManager.RunningTaskInfo i) { TASKS.execute(() -> tellUntold(atm, ctx)); }
             @Override public void onTaskDescriptionChanged(ActivityManager.RunningTaskInfo i) {
                 TASKS.execute(() -> { if (told.containsKey(i.taskId)) tell(atm, ctx, i, false); else tellUntold(atm, ctx); });
@@ -126,6 +127,7 @@ final class DesktopTasks {
                 TASKS.execute(() -> {
                     untold.remove(id);
                     bars.remove(id);
+                    minSizes.remove(id);
                     WindowBar.removed(id);
                     if (told.remove(id) != null) send("removed " + id);
                 });
@@ -148,7 +150,7 @@ final class DesktopTasks {
                 D.log("desktop tasks: the Wayland bridge connected");
                 synchronized (DesktopTasks.class) { bridge = c.getOutputStream(); }
                 TASKS.execute(() -> send("system " + system(ctx)));   // the windows of the system's dialogs (no task)
-                TASKS.execute(() -> { bars.clear(); logBack(); });   // the decoration of every window is told again (tell)
+                TASKS.execute(() -> { bars.clear(); minSizes.clear(); logBack(); });   // every window's decoration and minimal size are told again (tell)
                 TASKS.execute(() -> {   // every task there is, once: the bridge may have layers of tasks it waits for
                     for (ActivityManager.RunningTaskInfo i : atm.getTasks(Integer.MAX_VALUE)) {
                         untold.remove(i.taskId);
@@ -194,6 +196,7 @@ final class DesktopTasks {
                             });
                     } else if (w[0].equals("scale") && w.length > 1) {
                         density(id);
+                        TASKS.execute(() -> tellMinSizes(atm));   // in display pixels: other ones at the new density
                     } else if (w[0].equals("focus")) {
                         active = id;
                         WindowBar.focus(id, true);
@@ -245,6 +248,7 @@ final class DesktopTasks {
         ComponentName base = i.baseActivity != null ? i.baseActivity : i.topActivity;
         if (title != null) WindowBar.title(i.taskId, title);
         if (line.startsWith("app ") && base != null) tellBar(i.taskId, base.getPackageName());   // its decoration with its window
+        if (line.startsWith("app ")) tellMinSize(i);
         D.log("desktop tasks: told " + line + " at uptime " + android.os.SystemClock.uptimeMillis() + " ms");
         send(line);
         if (line.startsWith("app ") && base != null)   // the starter's setting "mouse as touch": the left button is a finger
@@ -252,6 +256,33 @@ final class DesktopTasks {
     }
 
     private static final java.util.Map<Integer, String> bars = new java.util.HashMap<>();   // the window bar told for a task (TASKS)
+    private static final java.util.Map<Integer, String> minSizes = new java.util.HashMap<>();   // the minimal size told for a task (TASKS)
+
+    /** the task's minimal size (display pixels), as WindowManager keeps it when it resizes the task (Task
+     *  .adjustForMinimalTaskDimensions): its root activity's (ActivityInfo.WindowLayout minWidth, minHeight), else the display's
+     *  default minimal size of a resizeable task */
+    private static int[] minSize(ActivityManager.RunningTaskInfo i) {
+        int fallback = (int) (i.defaultMinSize * (float) i.configuration.densityDpi / android.util.DisplayMetrics.DENSITY_DEFAULT);
+        return new int[] {i.minWidth >= 0 ? i.minWidth : fallback, i.minHeight >= 0 ? i.minHeight : fallback};
+    }
+
+    /** "minsize ID W H" (display pixels): the desktop does not make the task's window smaller (xdg_toplevel.set_min_size), as
+     *  WMShell's resize of a caption's edge stops there (DragPositioningCallbackUtility); told with "app" and when it changes (TASKS) */
+    private static void tellMinSize(ActivityManager.RunningTaskInfo i) {
+        int[] m = minSize(i);
+        String line = "minsize " + i.taskId + " " + m[0] + " " + m[1];
+        if (line.equals(minSizes.put(i.taskId, line))) return;
+        D.log("desktop tasks: task " + i.taskId + " minimal size " + m[0] + "x" + m[1]);
+        send(line);
+    }
+
+    /** the minimal sizes of the tasks told as apps, where one changed (its activities, the density) (TASKS) */
+    private static void tellMinSizes(com.android.server.wm.ActivityTaskManagerService atm) {
+        for (ActivityManager.RunningTaskInfo i : atm.getTasks(Integer.MAX_VALUE)) {
+            String line = told.get(i.taskId);
+            if (line != null && line.startsWith("app ")) tellMinSize(i);
+        }
+    }
 
     /** "decoration ID client|server": the decoration of the task's window for the window bar the user chose for its app
      *  (AppConfig.bar): the world's bar (back) is client side, the desktop's (system, nav) server side; WindowBar hears it */
@@ -444,7 +475,9 @@ final class DesktopTasks {
         ActivityManager.RunningTaskInfo me = info(atm, id);
         if (!freeform(me)) { send("kept " + id); return; }
         Rect b = me.configuration.windowConfiguration.getBounds(), max = me.configuration.windowConfiguration.getMaxBounds();
-        Rect to = new Rect(b.left, b.top, b.left + Math.min(width, max.width()), b.top + Math.min(height, max.height()));
+        int[] min = minSize(me);   // WindowManager keeps it (the desktop may ask for less, if it does not take set_min_size)
+        Rect to = new Rect(b.left, b.top, b.left + Math.max(min[0], Math.min(width, max.width())),
+                b.top + Math.max(min[1], Math.min(height, max.height())));
         to.offset(Math.min(0, max.right - to.right), Math.min(0, max.bottom - to.bottom));
         if (to.equals(b)) { send("kept " + id); return; }   // the window's answer to the desktop is its size as it is
         D.log("desktop tasks: task " + id + " " + b.toShortString() + " resized: " + to.toShortString());

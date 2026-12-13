@@ -50,8 +50,28 @@ public class Main extends Activity {
         Button vk = new Button(this);
         vk.setText("Vulkan");
         vk.setOnClickListener(v -> startActivity(new android.content.Intent(this, Vk.class)));
+        // the hand over Notify, as a view chooses it (cursor.sh; AOSP 16's buttons keep the arrow: enableArrowIconOnHoverWhenClickable)
+        note.setPointerIcon(android.view.PointerIcon.getSystemIcon(this, android.view.PointerIcon.TYPE_HAND));
+        // an app's own pointer over Vulkan (cursor.sh): a 24x24 bitmap, red with a white top-left quarter, hot spot 2,2
+        android.graphics.Bitmap own = android.graphics.Bitmap.createBitmap(24, 24, android.graphics.Bitmap.Config.ARGB_8888);
+        own.eraseColor(0xffcc0000);
+        for (int y = 0; y < 12; y++) for (int x = 0; x < 12; x++) own.setPixel(x, y, 0xffffffff);
+        vk.setPointerIcon(android.view.PointerIcon.create(own, 2, 2));
         l.addView(label); l.addView(edit); l.addView(button); l.addView(note); l.addView(gl); l.addView(vk);
         setContentView(l);
+        // where the views lie in the window (cursor.sh: the pointer over each of them), whenever the layout changes
+        l.addOnLayoutChangeListener((v, l0, t0, r0, b0, l1, t1, r1, b1) -> {
+            StringBuilder at = new StringBuilder();
+            String[] names = {"label", "edit", "button", "note", "vk"};
+            android.view.View[] views = {label, edit, button, note, vk};
+            for (int i = 0; i < views.length; i++) {
+                int[] p = new int[2];
+                views[i].getLocationInWindow(p);
+                at.append(' ').append(names[i]).append(' ').append(p[0]).append(',').append(p[1]).append(' ')
+                        .append(views[i].getWidth()).append('x').append(views[i].getHeight());
+            }
+            log("views" + at + " task " + getTaskId());
+        });
         // a start without the user's input (window.sh): asked by the shell's broadcast, a task of its own (not the active one)
         registerReceiver(new android.content.BroadcastReceiver() {
             @Override public void onReceive(android.content.Context c, android.content.Intent in) {

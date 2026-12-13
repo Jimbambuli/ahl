@@ -2,17 +2,18 @@ diff --git a/hals/hwc3/Android.bp b/hals/hwc3/Android.bp
 index f956d5a..14a54d5 100644
 --- a/hals/hwc3/Android.bp
 +++ b/hals/hwc3/Android.bp
-@@ -53,6 +53,9 @@ cc_binary {
+@@ -53,6 +53,10 @@ cc_binary {
      static_libs: [
          "libaidlcommonsupport",
          "libyuv_static",
 +        "libwayland_client_static",
 +        "libwayland_extension_client_protocols",
++        "libahl_wayland_protocols",
 +        "libffi",
      ],
  
      header_libs: [
-@@ -91,7 +94,10 @@ cc_binary {
+@@ -91,7 +95,10 @@ cc_binary {
          "Main.cpp",
          "NoOpFrameComposer.cpp",
          "VsyncThread.cpp",
