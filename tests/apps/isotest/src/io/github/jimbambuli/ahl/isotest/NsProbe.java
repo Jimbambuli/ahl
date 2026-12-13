@@ -121,11 +121,8 @@ public class NsProbe extends Activity {
             if (d < 0 || !"proc".equals(w[d + 1])) continue;
             log("procmount " + pkg + " " + w[4] + " nspid " + field(w[4] + "/self/status", "NSpid") + " pidns " + link(w[4] + "/self/ns/pid"));
         }
-        // a service only the system finds (init's lazy artd, artd_service on a device): null for an app
-        Object artd;
-        try { artd = Class.forName("android.os.ServiceManager").getMethod("checkService", String.class).invoke(null, "artd"); }
-        catch (ReflectiveOperationException e) { artd = e; }
-        log("service " + pkg + " artd " + (artd == null ? "none" : "found"));
+        // the services an app finds on a device, and some only the system finds (init's lazy artd among them)
+        for (String l : (Svc.probe(pkg, Svc.APP) + Svc.probe(pkg, Svc.SYSTEM) + Svc.list(pkg) + Keys.probe(pkg)).split("\n")) log(l);
         log("marker " + pkg + " " + m.getPath() + " " + m.getCanonicalPath());
         change("own", m.getPath());
         // its own directory of the shared storage (the emulated volume, StorageManagerService's): a marker there too
