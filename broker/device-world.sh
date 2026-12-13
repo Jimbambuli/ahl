@@ -32,8 +32,12 @@ PATHS=$PATHS:/product=$(readlink -f $DV/system/product)   # /product's files are
 # /product as the device build's, plus the starter app as a privileged app of it (a device's own installer and launcher):
 # the PackageManager scans it with the system's apps, its privileged permissions from its privapp-permissions file. The
 # links name the files by their device path (/system/product), so an app's sandbox (box.sh appzygote) shows this /product too
-cp -rs /system/product/. $WP/product/; S=${AHL_STARTER_APK:-$T/starter/apk-starter.apk}
-if [ -f $S ]; then mkdir -p $WP/product/priv-app/ApkStarter $WP/product/etc/permissions; cp -p $S $WP/product/priv-app/ApkStarter/ApkStarter.apk   # -p: its time stays (PackageManager takes another time for a changed package and collects its certificates again)
+cp -rs /system/product/. $WP/product/; S=${AHL_STARTER_APK:-$T/starter/apk-starter.apk}; SI=
+if [ -f $S ]; then mkdir -p $WP/product/priv-app/ApkStarter $WP/product/etc/permissions
+  # -p: its time is the same at every start, as a file of an image (ScanPackageUtils, PackageCacher: another time makes the
+  # PackageManager collect its certificates again and its package cache entry stale at every start). Its digest is part of
+  # the world's build number (below): another starter app is a system update
+  cp -p $S $WP/product/priv-app/ApkStarter/ApkStarter.apk; SI=$(sha256sum < $S | cut -c1-16)
   cp $B/etc/permissions/privapp-permissions-apkstarter.xml $WP/product/etc/permissions/; fi
 # Wi-Fi (AHL 8.3 §8, §9): the hardware feature android.hardware.wifi (frameworks/native/data/etc/android.hardware.wifi.xml)
 # when the desktop has a Wi-Fi device (a wireless interface, as HostNetwork tells Wi-Fi from Ethernet), else none, as a device
@@ -84,12 +88,24 @@ d=; c=; for f in $WP/linkerconfig/*/ld.config.txt; do [ -f "$f" ] || continue
   printf '%s\n' ro.property_service.version=2 servicemanager.ready=true; } > $V/props0.txt
 { cat $V/props0.txt; for k in cpu.abilist cpu.abilist32 cpu.abilist64 brand device manufacturer model name; do
   for part in product odm vendor system_ext system; do v=$(sed -n "s/^ro.$part.product.$k=//p" $V/props0.txt | tail -1); [ -n "$v" ] && { echo "ro.product.$k=$v"; break; }; done; done; } > $V/props1.txt
-# init's fingerprints (property_service.cpp: ro.build.fingerprint and ro.<partition>.build.fingerprint, where the build.prop
-# has none, from brand/name/device:release/id/incremental:type/tags of that partition)
+# The world's build number, ro.build.version.incremental and every partition's (as an AOSP build's BUILD_NUMBER, one for all
+# partitions), from what the world is made of: the tree's content (ro.ahl.build.tree, bau) and the starter app (its digest,
+# above). A world of other content has other fingerprints, as a device after a system update; the same content the same ones,
+# whenever it was built or started. The PackageManager compares their digest (PackagePartitions.FINGERPRINT) with that of the
+# last start (packages.xml, ver.fingerprint) and takes its upgrade path on a change: its package cache, the system apps'
+# certificates, permissions and code caches. A tree without ro.ahl.build.tree: the device build's number.
+# Then init's fingerprints (property_service.cpp: ro.build.fingerprint and ro.<partition>.build.fingerprint, where the
+# build.prop has none, from brand/name/device:release/id/incremental:type/tags of that partition), each with the world's
+# build number in place of the build's (the rest as built: Build.isBuildConsistent compares the system's with the vendor's)
 g() { sed -n "s/^$1=//p" $V/props1.txt | tail -1; }
+inc=; [ -n "$(g ro.ahl.build.tree)" ] && inc=$(echo "$(g ro.ahl.build.tree) $SI" | sha256sum | cut -c1-16)
 for part in "" system vendor product system_ext odm; do p=${part:+$part.}
-  [ -n "$(g ro.${p}build.fingerprint)" ] || [ -z "$(g ro.${p}build.id)" ] && continue
-  echo "ro.${p}build.fingerprint=$(g ro.product.${p}brand)/$(g ro.product.${p}name)/$(g ro.product.${p}device):$(g ro.${p}build.version.release_or_codename)/$(g ro.${p}build.id)/$(g ro.${p}build.version.incremental):$(g ro.${p}build.type)/$(g ro.${p}build.tags)"
+  [ -z "$(g ro.${p}build.id)" ] && continue
+  f=$(g ro.${p}build.fingerprint)
+  if [ -z "$f" ]; then f="$(g ro.product.${p}brand)/$(g ro.product.${p}name)/$(g ro.product.${p}device):$(g ro.${p}build.version.release_or_codename)/$(g ro.${p}build.id)/$(g ro.${p}build.version.incremental):$(g ro.${p}build.type)/$(g ro.${p}build.tags)"
+  elif [ -z "$inc" ]; then continue; fi
+  [ -n "$inc" ] && { echo "ro.${p}build.version.incremental=$inc"; f=$(echo "$f" | awk -F/ -v OFS=/ -v i=$inc '{sub(/^[^:]*/, i, $5); print}'); }
+  echo "ro.${p}build.fingerprint=$f"
 done >> $V/props1.txt
 # the system's language is the desktop's (AndroidRuntime's readLocale: persist.sys.locale, which init loads on a device from
 # the persistent properties): LANGUAGE's first entry where LC_ALL, LC_MESSAGES or LANG name a locale, else that locale; none
