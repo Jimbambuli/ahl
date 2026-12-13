@@ -24,7 +24,8 @@ import java.util.Map;
  * What UPower does not give (charge counter, currents, cycle count, storage, hinges, charging policy) is unsupported, as a
  * HAL without the hardware answers (EX_UNSUPPORTED_OPERATION); BatteryService then leaves those values out.
  * The HAL is a service of the broker on its own service manager, not a process: it has no device of its own to open, and
- * the desktop's D-Bus is the broker's (the desktop bridge); its callbacks reach BatteryService as on a device.
+ * the desktop's D-Bus is the broker's (the desktop bridge); its callbacks reach BatteryService as on a device. Only the
+ * broker's own process calls it (see the constructor): other processes (dumpsys, lshal) do not reach it.
  */
 final class HealthHal extends IHealth.Stub {
     static final String NAME = IHealth.DESCRIPTOR + "/default";
@@ -35,6 +36,16 @@ final class HealthHal extends IHealth.Stub {
     private final RemoteCallbackList<IHealthInfoCallback> callbacks = new RemoteCallbackList<>();
     private HealthInfo info = read(null);
     private Dbus bus;
+
+    /** The services.jar of the device build has IHealth.Stub only for its Proxy (no server of it in system_server), and R8
+     *  left out what a server needs: its constructor leaves the interface unattached (getInterfaceDescriptor() null,
+     *  measured), so asInterface would give BatteryService a Proxy of this local object, and asBinder is gone
+     *  (AbstractMethodError, measured). Both here as the Stub's source has them (aidl: attachInterface(this, DESCRIPTOR),
+     *  asBinder() returns this). Its onTransact is gone as well: the HAL serves the broker's own process only. */
+    private HealthHal() {
+        if (getInterfaceDescriptor() == null) attachInterface(this, DESCRIPTOR);
+    }
+    @Override public android.os.IBinder asBinder() { return this; }
 
     /** Adds the HAL to the service manager (before BatteryService asks for it, step battery) and follows UPower. */
     static void start() {
