@@ -170,7 +170,10 @@ final class Hals {
         try {
             b.linkToDeath(() -> { Broker.SERVICES.remove(name, b); PIDS.remove(name); D.log("hals: " + name + " died"); }, 0);
         } catch (android.os.RemoteException e) { Broker.SERVICES.remove(name, b); return true; }
-        D.log("hals: " + name + " added by uid " + uid);
+        // the pid as servicemanager's debugPid, and the uid the system server finds for it (Process.getUidForPid: the broker's
+        // record of the process' start, Rpc.serve: its socket's uid; the kernel would answer the sandbox's)
+        int pid = Binder.getCallingPid();
+        D.log("hals: " + name + " added by uid " + uid + " pid " + pid + " (getUidForPid " + android.os.Process.getUidForPid(pid) + ")");
         notifyAdded(name, b);
         return true;
     }

@@ -164,12 +164,25 @@ bool statOf(pid_t pid, pid_t* parent, uint64_t* start) {
     return true;
 }
 
-// The uid pid or its nearest forked ancestor (a process an app started itself) was forked for, with gServersMutex held.
-// An entry of a pid that names another process now (its start time differs) is dropped.
+// /proc/TID/status "Tgid:": the process of thread tid (as seen here), tid itself for a process' main thread; 0 if none
+pid_t processOf(pid_t tid) {
+    char name[64], line[256];
+    snprintf(name, sizeof name, "/proc/%d/status", tid);
+    FILE* f = fopen(name, "re");
+    if (f == nullptr) return 0;
+    pid_t r = 0;
+    while (fgets(line, sizeof line, f) != nullptr) if (strncmp(line, "Tgid:", 5) == 0) { r = atoi(line + 5); break; }
+    fclose(f);
+    return r;
+}
+
+// The uid pid or its nearest forked ancestor (a process an app started itself) was forked for, with gServersMutex held; a
+// thread's is its process' (Process.getUidForPid of a tid, as the kernel's Uid of /proc/TID/status). An entry of a pid that
+// names another process now (its start time differs) is dropped.
 bool recordedUid(pid_t pid, uid_t* uid) {
     pid_t parent = -1;
     uint64_t start = 0;
-    for (pid_t p = pid; p > 1 && statOf(p, &parent, &start); p = parent) {
+    for (pid_t p = processOf(pid); p > 1 && statOf(p, &parent, &start); p = parent) {
         auto it = gForkedUid.find(p);
         if (it == gForkedUid.end()) continue;
         if (it->second.start != start) { gForkedUid.erase(it); continue; }
@@ -340,10 +353,19 @@ jboolean rpcServe(JNIEnv* env, jclass, jstring path, jobject root, jint uid, jin
             return sp<IBinder>();
         }
         session->setCallerIdentity(pid, uid);
+        // A socket of no app sandbox is one process' (ahl.Hals: a native service's, the shell's, the desktop bridge's), which
+        // the broker started with it: the uid of the socket is the process' (and its children's), its record of that
+        // start (Process.getUidForPid, frameworks-base-0022), as the zygote's forks are for an app's processes. A peer in a
+        // pid namespace this process does not see has no pid here (0): nothing to record, no pid to ask about either.
+        uint64_t start = 0;
+        pid_t parent = -1;
+        const bool record = sandbox == 0 && pid > 0 && statOf(pid, &parent, &start);
         {
             std::lock_guard<std::mutex> l(gServersMutex);
             gSandboxOfPid[pid] = sandbox;
+            if (record) gForkedUid[pid] = Forked{static_cast<uid_t>(uid), start};
         }
+        if (record) gForked.notify_all();
         return rootBinder;
     });
     std::lock_guard<std::mutex> l(gServersMutex);
