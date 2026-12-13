@@ -95,8 +95,8 @@ public class Starter extends Activity {
                     String uid = i.getStringExtra("uid");
                     if (uid != null) pb.environment().put("AHL_OWN_UID", uid);
                     java.lang.Process p = pb.start();
-                    // a refused program waits for its service manager without end (libbinder tries again): ended here
-                    boolean ended = p.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+                    // a refused program ends at once (libbinder, frameworks-native-0031: abort); one that hangs is ended here
+                    boolean ended = p.waitFor(15, java.util.concurrent.TimeUnit.SECONDS);
                     String out = ended ? new String(p.getInputStream().readAllBytes()) : "";
                     if (!ended) p.destroyForcibly();
                     log("socket uid " + (uid == null ? "own" : uid) + " exit " + (ended ? String.valueOf(p.waitFor()) : "none") + " " + out.replace('\n', ' ').trim());

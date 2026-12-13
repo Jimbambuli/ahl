@@ -1,4 +1,4 @@
-// ahl_mediaplay FILE OUTDIR [VIDEO_CODEC|- [p010]]: decodes the first video and the first audio track of FILE with the NDK's
+// libahl_mediaplay.so FILE OUTDIR [VIDEO_CODEC|- [p010]]: decodes the first video and the first audio track of FILE with the NDK's
 // media API, as an app does: AMediaExtractor for the samples, an AMediaCodec decoder by MIME type (the video one by name if
 // VIDEO_CODEC is given and not -) in ByteBuffer mode (no surface); with p010 the video decoder is asked for
 // COLOR_FormatYUVP010. The video frames go to OUTDIR/video.i420 (planes without padding, for a comparison with a reference
@@ -184,7 +184,7 @@ static int32_t play(const struct pcm* pcm) {
 }
 
 int main(int argc, char** argv) {
-    if (argc < 3) { fprintf(stderr, "usage: ahl_mediaplay FILE OUTDIR [VIDEO_CODEC|- [p010]]\n"); return 2; }
+    if (argc < 3) { fprintf(stderr, "usage: libahl_mediaplay.so FILE OUTDIR [VIDEO_CODEC|- [p010]]\n"); return 2; }
     video_codec = argc > 3 && strcmp(argv[3], "-") != 0 ? argv[3] : NULL;
     p010 = argc > 4 && strcmp(argv[4], "p010") == 0;
     const int32_t fd = open(argv[1], O_RDONLY | O_CLOEXEC);

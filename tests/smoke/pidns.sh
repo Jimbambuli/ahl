@@ -155,7 +155,18 @@ if [ "$mode" = check ]; then
   chk "isoshare reaches isoapp's socket (both with INTERNET: the host's network namespace, AHL draft 8.3 §9) and gets its pidfd" "grep -q '^NSP t $A connect .* =OPEN' $L && grep -q '^NSP t $A peer-pidfd .* =OPEN' $L"
   chk "... the pidfd gives none of isoapp's descriptors (pidfd_getfd: EPERM for each)" "grep -q '^NSP pidfd_getfd $A taken 0\$' $L && [ \$(grep -c '^NSP t $A pidfd_getfd ' $L) -ge 3 ] && ! grep '^NSP t $A pidfd_getfd ' $L | grep -qv '=e1\$'"
   chk "... and no signal (pidfd_send_signal refused)" "grep -qE '^NSP t $A pidfd_send_signal 0 =e(1|3|22)\$' $L"
-  chk "an app finds no service only the system finds (artd: init's lazy native service)" "grep -q '^NSP service $A artd none\$' $O/app-a.txt && ! grep -q '^NSP service .* found' $O/app-a.txt $O/app-b.txt"
+  # AHL draft 8.3 §6.2: what an app finds, as servicemanager decides on a device (service_contexts, AOSP's policy for untrusted_app);
+  # each name found in one of the app's probes at least (a native service that restarts meanwhile is not there for a moment)
+  for P in $A $AB; do L=$O/app-a.txt; [ $P = $AB ] && L=$O/app-b.txt
+    chk "$P finds what an app finds on a device (activity, package, audio, media, Codec2, keystore2, AHL's thread priority)" "[ \$(grep -E '^NSP service $P ($(echo activity package window audio media.audio_flinger media.player android.hardware.media.c2.IComponentStore/software android.system.keystore2.IKeystoreService/default ahl.thread_priority | tr ' ' '|')) found\$' $L | sort -u | wc -l) = 9 ]"
+    O2=$A; [ $P = $A ] && O2=$AB
+    chk "$P: a key of its own in AndroidKeyStore (keystore2): it sees its own alias, not the other app's" "grep -qE '^NSP keys $P aliases \\[.*ns-key-$P' $L && ! grep -qE '^NSP keys $P aliases .*ns-key-$O2[],]' $L"
+    chk "... keystore2's listEntries of the app's namespace: its own keys only" "grep -q '^NSP keys $P list app ok [1-9]: .*ns-key-$P' $L && ! grep -qE '^NSP keys $P list app .*ns-key-$O2( |\$)' $L"
+    # open (a finding of round F2.1b): keystore2 decides without AOSP's policy, so an app lists the namespaces of the system's domains
+    # (keystore2_key_contexts: vold, wifi, locksettings), which a device refuses (PERMISSION_DENIED); recorded, not checked
+    grep -E "^NSP keys $P list selinux " $L | sort -u | sed 's/^NSP /open: /' >> $O/summary.txt
+    chk "... and none the system alone finds (artd, apexservice, KeyMint, keystore2's authorization, dnsresolver, the audio HAL, AHL's desktop bridge), neither by name nor in listServices" "[ \$(grep -E '^NSP service $P ($(echo artd apexservice android.hardware.security.keymint.IKeyMintDevice/default android.security.authorization dnsresolver android.hardware.audio.core.IModule/default ahl.desktop | tr ' ' '|')) none\$' $L | sort -u | wc -l) = 7 ] && grep -qE '^NSP services $P listed [1-9][0-9]*, system-only: none\$' $L"
+  done
   chk "isoshare and isoshare2 (one shared user id) share one sandbox (pid and mount namespace)" "[ -n '$(v $S1 pidns)' ] && [ '$(v $S1 pidns)' = '$(v $S2 pidns)' ] && [ '$(v $S1 mntns)' = '$(v $S2 mntns)' ] && [ '$(v $S1 pidns)' != '$(v $A pidns)' ]"
   chk "... each reads and changes its own data and the other's (the uid's)" "grep -q '^NSP t own read .* =OPEN read=marker-$S1' $O/share-1.txt && grep -q '^NSP t own read .* =OPEN read=marker-$S2' $O/share-2.txt && grep -q '^NSP t shared read /data/user/0/$S1/.* =OPEN read=marker-$S1' $O/share-2.txt && grep -q '^NSP t shared read /data/user/0/$S2/.* =OPEN read=marker-$S2' $O/share-1.txt && grep -q '^NSP t shared append /data/user/0/$S1/.* =OPEN' $O/share-2.txt"
   chk "... an app of another uid reaches neither (ENOENT)" "[ \$(grep -c '^NSP t shared ' $O/app-a.txt) -ge 10 ] && ! grep '^NSP t shared ' $O/app-a.txt | grep -qv '=e2\$'"

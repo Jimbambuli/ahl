@@ -1,0 +1,15 @@
+diff --git a/libs/binder/BackendUnifiedServiceManager.cpp b/libs/binder/BackendUnifiedServiceManager.cpp
+--- a/libs/binder/BackendUnifiedServiceManager.cpp
++++ b/libs/binder/BackendUnifiedServiceManager.cpp
+@@ -559,6 +559,11 @@ static sp<AidlServiceManager> getUdsServiceManager() {
+         // target (Parcel::markForBinder), and those of Parcel.obtain() in AIDL proxies compiled into apps.
+         Parcel::setDefaultRpcSession(session);
+         gUdsServiceManagerRoot = session->getRootObject();
++        // A process the service manager does not serve (AHL: one the system zygote did not start for the socket's uid,
++        // nor a child of one) gets a session without a root object. Like a process that cannot open the kernel's binder
++        // (ProcessState), it ends here instead of waiting for a service manager that never answers it.
++        LOG_ALWAYS_FATAL_IF(gUdsServiceManagerRoot == nullptr, "The service manager at %s refused this process. Terminating.",
++                            kUdsServiceManagerName);
+         gHasUdsServiceManagerSession = true;
+         return interface_cast<AidlServiceManager>(gUdsServiceManagerRoot);
+     }
