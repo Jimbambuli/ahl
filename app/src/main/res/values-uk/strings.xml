@@ -133,7 +133,6 @@
     <string name="clear_cache">Очистити кеш</string>
     <string name="clear_cache_failed">Не вдається очистити кеш %1$s</string>
     <string name="sort_size">Розмір</string>
-    <string name="bar_aosp">Заголовок вікна AOSP</string>
     <string name="bar_default">Як для всіх застосунків</string>
     <string name="bar_all">Для всіх застосунків. Вибір у відомостях про застосунок має перевагу.</string>
     <string name="back_swipe">Назад жестом миші</string>

@@ -133,7 +133,6 @@
     <string name="clear_cache">Cache wissen</string>
     <string name="clear_cache_failed">Kan de cache van %1$s niet wissen</string>
     <string name="sort_size">Grootte</string>
-    <string name="bar_aosp">Titelbalk van AOSP</string>
     <string name="bar_default">Zoals voor alle apps</string>
     <string name="bar_all">Voor alle apps. Wat in de details van een app is gekozen, gaat voor.</string>
     <string name="back_swipe">Terug met een veeggebaar van de muis</string>

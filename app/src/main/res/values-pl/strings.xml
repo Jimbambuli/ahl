@@ -133,7 +133,6 @@
     <string name="clear_cache">Wyczyść pamięć podręczną</string>
     <string name="clear_cache_failed">Nie można wyczyścić pamięci podręcznej aplikacji %1$s</string>
     <string name="sort_size">Rozmiar</string>
-    <string name="bar_aosp">Pasek tytułu z AOSP</string>
     <string name="bar_default">Jak dla wszystkich aplikacji</string>
     <string name="bar_all">Dla wszystkich aplikacji. Wybór w szczegółach aplikacji ma pierwszeństwo.</string>
     <string name="back_swipe">Wstecz gestem myszy</string>
