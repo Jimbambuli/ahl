@@ -24,7 +24,9 @@ world_end() {   # the world's processes: the broker ends, device-world.sh ends t
   kill $(cat /proc/$w/task/$w/children)
   for i in $(seq 100); do kill -0 $w 2> /dev/null || break; sleep 0.1; done
 }
-world
+# keep2: the second start of case keep (devcase.sh runs the Flatpak again: the world's end ends this shell), its own logs
+WS=; [ "$C" = keep2 ] && WS=2
+world $WS
 . $B/layout.sh; ahl_layout $AHL_HOME   # the shell finds the layout as apk-starter gives it
 sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }
 app() {   # app APK PACKAGE: installed through PackageManagerService, started through ActivityManagerService
@@ -43,13 +45,13 @@ case $C in
     sh activity start-activity -W -n io.github.jimbambuli.ahl.systest/.Main --es io.github.jimbambuli.ahl.steps net > $O/start.txt 2>&1
     for i in $(seq 600); do grep -qs 'SYS net https' $O/logcat.txt && break; sleep 0.1; done
     grep -h 'SYS ' $O/logcat.txt > $O/app.txt;;
-  keep)   # systest's step keep: a media file in the app's own storage and in its directory of the shared storage, then the
-    # world again on the same data (as the next start of apk-starter) and the app finds and opens both (tests/smoke/keep.sh)
+  keep)   # systest's step keep: a media file in the app's own storage and in its directory of the shared storage; then
+    # (keep2, the next start of the Flatpak on the same data) the app finds and opens both (tests/smoke/keep.sh)
     sh package install -S $(stat -c %s $A/systest.apk) < $A/systest.apk > $O/install.txt 2>&1
     sh activity start-activity -W -n io.github.jimbambuli.ahl.systest/.Main --es io.github.jimbambuli.ahl.steps keep > $O/start.txt 2>&1
     for i in $(seq 600); do grep -qs 'SYS done' $O/logcat.txt && break; sleep 0.1; done
-    grep -h 'SYS ' $O/logcat.txt > $O/app.txt
-    world_end; sleep 1; world 2
+    grep -h 'SYS ' $O/logcat.txt > $O/app.txt;;
+  keep2)
     sh activity start-activity -W -n io.github.jimbambuli.ahl.systest/.Main --es io.github.jimbambuli.ahl.steps keep > $O/start2.txt 2>&1
     for i in $(seq 600); do grep -qs 'SYS done' $O/logcat2.txt && break; sleep 0.1; done
     grep -h 'SYS ' $O/logcat2.txt > $O/app2.txt;;
@@ -89,6 +91,6 @@ case $C in
       find $AHL_HOME -path '*/oat/x86_64/base.*' -printf '%p %s\n' > $O/oat-$a.txt 2>&1
       sh activity start-activity -W -n $p/.Main > $O/start-$a.txt 2>&1; done;;
 esac
-grep -h 'HELLO on' $O/logcat.txt > $O/hello.txt
+grep -h 'HELLO on' $O/logcat$WS.txt > $O/hello$WS.txt
 cp -r $AHL_HOME/log $O/ 2>/dev/null; ps -eo pid,args > $O/ps.txt 2>&1
 world_end; kill -KILL -1
