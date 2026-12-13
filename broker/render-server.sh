@@ -2,7 +2,7 @@
 # The GPU of the Android world (AHL draft 7.2 §11): its processes have no /dev/dri; their Vulkan (Mesa's Venus,
 # ro.hardware.vulkan=virtio) goes over vtest to a render server of their own (virglrenderer, components/venus.sh), a glibc
 # process of the desktop's side and the only one with the GPU. Each process has its server's socket at /dev/socket/venus
-# (vendor.mesa.vtest.socket.name, device-world.sh). The shader cache is kept in the run directory (AHL_RUN/venus-cache).
+# (debug.mesa.vtest.socket.name, device-world.sh). The shader cache is kept in the run directory (AHL_RUN/venus-cache).
 # render_server DIR: the server with its socket DIR/vtest and its log DIR/server.log, in the background; it ends with the
 # calling process (natively bwrap's --die-with-parent, in a Flatpak spawn's descriptor 200). 1 if no socket.
 render_server() {

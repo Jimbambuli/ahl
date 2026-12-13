@@ -262,6 +262,37 @@ jboolean rpcMayFind(JNIEnv* env, jclass, jstring context, jstring name) {
     return allowed ? JNI_TRUE : JNI_FALSE;
 }
 
+// init's domain of a service whose rc file names no seclabel (system/core/init/service.cpp, ComputeContextFromExecutable): the
+// policy's type transition from init's domain on the label of its executable, which file_contexts gives (the device's files
+// carry it as their xattr; the world's files carry none). Null where there is no transition (init refuses to start such a
+// service) or the executable has no label here.
+jstring rpcExecDomain(JNIEnv* env, jclass, jstring path) {
+    static selabel_handle* const handle = selinux_android_file_context_handle();
+    if (handle == nullptr || path == nullptr) return nullptr;
+    constexpr const char* kInit = "u:r:init:s0";
+    const char* p = env->GetStringUTFChars(path, nullptr);
+    char* fcon = nullptr;
+    char* domain = nullptr;
+    static std::mutex lock;   // init computes on one thread
+    {
+        std::lock_guard<std::mutex> l(lock);
+        if (selabel_lookup(handle, &fcon, p, S_IFREG) != 0) {
+            LOG(ERROR) << "SELinux: no label for " << p << " in file_contexts";
+        } else if (security_compute_create(kInit, fcon, string_to_security_class("process"), &domain) != 0) {
+            LOG(ERROR) << "SELinux: no domain for " << p << " (" << fcon << ")";
+        } else if (strcmp(domain, kInit) == 0) {
+            LOG(ERROR) << "SELinux: " << p << " (labeled " << fcon << ") has no domain transition from " << kInit;
+            freecon(domain);
+            domain = nullptr;
+        }
+    }
+    env->ReleaseStringUTFChars(path, p);
+    jstring r = domain != nullptr ? env->NewStringUTF(domain) : nullptr;
+    freecon(fcon);
+    freecon(domain);
+    return r;
+}
+
 jboolean rpcServe(JNIEnv* env, jclass, jstring path, jobject root, jint uid, jint sandbox) {
     RpcSession::setForwardForeignBinders(true);   // binders of one app handed to another go through us (broker)
     RpcSession::setForwardedPidMapper(forwardedPid);
@@ -574,6 +605,7 @@ const JNINativeMethod gRpc[] = {
         {"innerPid", "(I)I", (void*)rpcInnerPid},
         {"raise", "(III)Ljava/lang/String;", (void*)rpcRaise},
         {"mayFind", "(Ljava/lang/String;Ljava/lang/String;)Z", (void*)rpcMayFind},
+        {"execDomain", "(Ljava/lang/String;)Ljava/lang/String;", (void*)rpcExecDomain},
 };
 const JNINativeMethod gServiceManager[] = {
         {"waitForServiceNative", "(Ljava/lang/String;)Landroid/os/IBinder;", (void*)serviceManagerWaitForService},

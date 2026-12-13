@@ -1,7 +1,8 @@
 diff --git a/services/core/java/com/android/server/am/ActivityManagerService.java b/services/core/java/com/android/server/am/ActivityManagerService.java
+index e74c966..5b827c4 100644
 --- a/services/core/java/com/android/server/am/ActivityManagerService.java
 +++ b/services/core/java/com/android/server/am/ActivityManagerService.java
-@@ -4009,6 +4009,7 @@
+@@ -4009,6 +4009,7 @@ public class ActivityManagerService extends IActivityManager.Stub
      @Override
      public Debug.MemoryInfo[] getProcessMemoryInfo(int[] pids) {
          enforceNotIsolatedCaller("getProcessMemoryInfo");
@@ -9,7 +10,7 @@ diff --git a/services/core/java/com/android/server/am/ActivityManagerService.jav
  
          final long now = SystemClock.uptimeMillis();
          final long lastNow = now - mConstants.MEMORY_INFO_THROTTLE_TIME;
-@@ -4101,6 +4102,7 @@
+@@ -4101,6 +4102,7 @@ public class ActivityManagerService extends IActivityManager.Stub
      @Override
      public long[] getProcessPss(int[] pids) {
          enforceNotIsolatedCaller("getProcessPss");
@@ -17,15 +18,15 @@ diff --git a/services/core/java/com/android/server/am/ActivityManagerService.jav
  
          final int callingPid = Binder.getCallingPid();
          final int callingUid = Binder.getCallingUid();
-@@ -8424,6 +8426,7 @@
+@@ -8424,6 +8426,7 @@ public class ActivityManagerService extends IActivityManager.Stub
                  proc = mPidsSelfLocked.get(pid);
              }
              if (proc != null && proc.getRenderThreadTid() == 0 && tid > 0) {
-+                tid = threadOfCaller(pid, tid);
++                tid = PidNamespaces.threadOfCaller(pid, tid);
                  // ensure the tid belongs to the process
                  if (!isThreadInProcess(pid, tid)) {
                      throw new IllegalArgumentException(
-@@ -10116,11 +10119,16 @@
+@@ -10116,11 +10119,16 @@ public class ActivityManagerService extends IActivityManager.Stub
          final boolean allUids = mAtmInternal.isGetTasksAllowed(
                  "getRunningAppProcesses", Binder.getCallingPid(), callingUid);
  
@@ -36,26 +37,69 @@ diff --git a/services/core/java/com/android/server/am/ActivityManagerService.jav
 +            r = mProcessList.getRunningAppProcessesLOSP(allUsers, userId, allUids,
                      callingUid, clientTargetSdk);
          }
-+        // AHL: the pids as the caller names them (pidSeenBy)
++        // AHL: the pids as the caller names them (PidNamespaces.pidSeenBy)
 +        final int callingPid = Binder.getCallingPid();
-+        for (int i = 0; r != null && i < r.size(); i++) r.get(i).pid = pidSeenBy(callingPid, r.get(i).pid);
++        for (int i = 0; r != null && i < r.size(); i++) r.get(i).pid = PidNamespaces.pidSeenBy(callingPid, r.get(i).pid);
 +        return r;
      }
  
      @Override
-@@ -10422,6 +10430,106 @@
+@@ -10422,8 +10430,34 @@ public class ActivityManagerService extends IActivityManager.Stub
                  mProcessList.fillInProcMemInfoLOSP(proc, outState, clientTargetSdk);
              }
          }
-+        // AHL: its pid as the caller names it (pidSeenBy)
-+        outState.pid = pidSeenBy(Binder.getCallingPid(), outState.pid);
++        // AHL: its pid as the caller names it (PidNamespaces.pidSeenBy)
++        outState.pid = PidNamespaces.pidSeenBy(Binder.getCallingPid(), outState.pid);
 +    }
 +
-+    // AHL: an app runs in a pid namespace of its own and names processes and threads by their numbers there (Process.myPid(),
-+    // Process.myTid()); this process has the numbers of its own namespace, the parent of the apps' (AHL draft 8.3 §5: the
-+    // translation where a pid or tid is an argument or a result). /proc/PID/status "NSpid:" lists a process' numbers from
-+    // this process' namespace inwards, the last one its own namespace's.
-+    private static int[] nsPids(String status) {
++    // AHL: the processes PIDS of the caller's pid namespace as this process sees them (PidNamespaces.pidSeenBy, inverse; only processes
++    // of the system's record are named): a number that names none of them stays as it is
++    private int[] pidsOfCaller(int caller, int[] pids) {
++        if (pids == null || caller == MY_PID) return pids;
++        final int[] c = PidNamespaces.nsPids("/proc/" + caller + "/status");
++        if (c == null || c.length < 2) return pids;
++        final int[] r = pids.clone();
++        final int[] known;
++        synchronized (mPidsSelfLocked) {
++            known = new int[mPidsSelfLocked.size()];
++            for (int i = 0; i < known.length; i++) known[i] = mPidsSelfLocked.keyAt(i);
++        }
++        for (int i = 0; i < r.length; i++) {
++            for (int k : known) {
++                if (PidNamespaces.pidSeenBy(caller, k) == pids[i]) {
++                    r[i] = k;
++                    break;
++                }
++            }
++        }
++        return r;
+     }
+ 
++
+     @Override
+     public @MemFactor int getMemoryTrimLevel() {
+         enforceNotIsolatedCaller("getMyMemoryState");
+diff --git a/services/core/java/com/android/server/am/PidNamespaces.java b/services/core/java/com/android/server/am/PidNamespaces.java
+new file mode 100644
+index 0000000..7ebaacf
+--- /dev/null
++++ b/services/core/java/com/android/server/am/PidNamespaces.java
+@@ -0,0 +1,91 @@
++package com.android.server.am;
++
++import android.os.Process;
++
++/**
++ * AHL: an app runs in a pid namespace of its own and names processes and threads by their numbers there (Process.myPid(),
++ * Process.myTid()); the system server has the numbers of its own namespace, the parent of the apps' (AHL draft 8.3 §5: the
++ * translation where a pid or tid is an argument or a result). From /proc alone, for the system services that take or give
++ * an app's pids and tids.
++ */
++public final class PidNamespaces {
++    private PidNamespaces() {}
++
++    // /proc/PID/status "NSpid:": a process' numbers from this process' namespace inwards, the last one its own namespace's
++    static int[] nsPids(String status) {
 +        final android.os.StrictMode.ThreadPolicy policy = android.os.StrictMode.allowThreadDiskReads();
 +        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader(status))) {
 +            for (String l = r.readLine(); l != null; l = r.readLine()) {
@@ -103,8 +147,8 @@ diff --git a/services/core/java/com/android/server/am/ActivityManagerService.jav
 +
 +    // AHL: the number process PID (as this process sees it) has in the pid namespace of process CALLER: the same where the
 +    // caller shares this process' namespace, its own namespace's where both are in one, else 0 (no process there).
-+    static int pidSeenBy(int caller, int pid) {
-+        if (pid <= 0 || caller == MY_PID) return pid;
++    public static int pidSeenBy(int caller, int pid) {
++        if (pid <= 0 || caller == Process.myPid()) return pid;
 +        final int[] c = nsPids("/proc/" + caller + "/status");
 +        if (c == null || c.length < 2) return pid;
 +        final int[] p = nsPids("/proc/" + pid + "/status");
@@ -113,32 +157,9 @@ diff --git a/services/core/java/com/android/server/am/ActivityManagerService.jav
 +        return p[p.length - 1];
 +    }
 +
-+    // AHL: the processes PIDS of the caller's pid namespace as this process sees them (pidSeenBy, inverse; only processes
-+    // of the system's record are named): a number that names none of them stays as it is
-+    private int[] pidsOfCaller(int caller, int[] pids) {
-+        if (pids == null || caller == MY_PID) return pids;
-+        final int[] c = nsPids("/proc/" + caller + "/status");
-+        if (c == null || c.length < 2) return pids;
-+        final int[] r = pids.clone();
-+        final int[] known;
-+        synchronized (mPidsSelfLocked) {
-+            known = new int[mPidsSelfLocked.size()];
-+            for (int i = 0; i < known.length; i++) known[i] = mPidsSelfLocked.keyAt(i);
-+        }
-+        for (int i = 0; i < r.length; i++) {
-+            for (int k : known) {
-+                if (pidSeenBy(caller, k) == pids[i]) {
-+                    r[i] = k;
-+                    break;
-+                }
-+            }
-+        }
-+        return r;
-+    }
-+
 +    // AHL: thread TID as process PID (as this process sees it) names it in its own pid namespace, as this process sees it;
 +    // TID itself if the process has no such thread
-+    private static int threadOfCaller(int pid, int tid) {
++    public static int threadOfCaller(int pid, int tid) {
 +        final int[] c = nsPids("/proc/" + pid + "/status");
 +        if (c == null || c.length < 2) return tid;
 +        final String[] tasks = new java.io.File("/proc/" + pid + "/task").list();
@@ -147,6 +168,11 @@ diff --git a/services/core/java/com/android/server/am/ActivityManagerService.jav
 +            if (n != null && n[n.length - 1] == tid) return Integer.parseInt(t);
 +        }
 +        return tid;
-     }
- 
-     @Override
++    }
++
++    // AHL: the number process PID (as this process sees it) has in its own (innermost) pid namespace
++    public static int innerPid(int pid) {
++        final int[] n = nsPids("/proc/" + pid + "/status");
++        return n == null ? pid : n[n.length - 1];
++    }
++}

@@ -37,6 +37,10 @@ if [ "$mode" = in ]; then
   row() { echo "ns $1 $2 pidns $(nslink $2 pid) mntns $(nslink $2 mnt) userns $(nslink $2 user) netns $(nslink $2 net) nspid $(st $2 NSpid) ppid $(st $2 PPid) cmd $(tr '\0' ' ' < /proc/$2/cmdline | cut -c1-60 | tr ' ' _)"; }
   procmounts() { awk -v n=$1 '{for (i = 1; i <= NF; i++) if ($i == "-") break; if ($(i + 1) == "proc") print "mount", n, $5, $(i + 1), $(i + 2), $6}' /proc/$2/mountinfo; }
   for a in isoapp isoapp2; do sh package install -S $(stat -c %s $K/$a.apk) < $K/$a.apk >> $O/install.txt 2>&1; done
+  # a property of a context no app reads (userdebug_or_eng_prop: ro.debuggable), which the world has; the system user
+  # unlocked: LockSettingsService unwrapped its synthetic password (keystore2's locksettings keys)
+  grep '^ro.debuggable=' $AHL_RUN/device/props.txt | sed 's/^/world-prop /' >> $O/props.txt
+  echo "user-state 0 $(sh activity get-started-user-state 0 2>&1 | tr -d '\r' | tail -1)" >> $O/props.txt
   for p in $A $AB; do run $p --es step mark; wait_done $p mark; done
   BP=$(sed -n 's/.*broker: serving .* broker pid \([0-9]*\) .*/\1/p' $O/broker.log | head -1)
   read -r IA PA < <(forked $A); read -r IB PB < <(forked $AB); ZA=$(st $PA PPid) ZB=$(st $PB PPid)
@@ -147,6 +151,13 @@ if [ "$mode" = check ]; then
   chk "... its outer pid held by a process of no app (pid reuse): AMS has no process with that pid" "grep -q '^reuse held $PA ' $O/ns.txt && ! grep -qE 'ProcessRecord\\{[0-9a-f]+ $PA:' $O/am-2.txt"
   read -r PA2 IA2 < <(sed -n "s/^restarted $A \([0-9]*\) inner \([0-9]*\)/\1 \2/p" $O/ns.txt)
   chk "... the app started again: a new pid, the system has it" "[ -n '$PA2' ] && [ '$PA2' != '$PA' ] && grep -qE 'ProcessRecord\\{[0-9a-f]+ $PA2:$A/' $O/am-3.txt"
+  IA=$(sed -n "s/^pids broker [0-9]* $A [0-9]* inner \([0-9]*\) .*/\1/p" $O/ns.txt)
+  # AHL draft 8.3 §5: the end of the killed process in the app's records with the pid the app knew it by (its own number)
+  chk "... its records of process ends name the killed one by the app's own pid ($IA), none by the broker's ($PA)" "[ -n '$IA' ] && grep -qE '^NSP exits $A (.*,)?$IA:[0-9]+,' $O/app-a.txt && ! grep -qE '^NSP exits $A (.*,)?$PA:' $O/app-a.txt"
+  # a performance hint session for the app's own thread (its number in its pid namespace): made where the power HAL has them
+  for P in $A $AB; do L=$O/app-a.txt; [ $P = $AB ] && L=$O/app-b.txt
+    if grep -q "^NSP hint $P unsupported" $L; then echo "note: $P: the power HAL has no hint sessions" >> $O/summary.txt
+    else chk "$P: a performance hint session for its own thread (HintManagerService takes the app's tid)" "! grep -q '^NSP hint $P FAILED' $L && grep -q '^NSP hint $P session made, threads set' $L"; fi; done
   # F2.1: no app process is dumpable (as on a device after the zygote's uid change); a pidfd of another app's process gives
   # none of its descriptors (pidfd_getfd) and no signal (pidfd_send_signal: not in an ancestor pid namespace)
   for L in $O/app-a.txt $O/app-b.txt $O/share-1.txt $O/share-2.txt; do
@@ -162,14 +173,20 @@ if [ "$mode" = check ]; then
     O2=$A; [ $P = $A ] && O2=$AB
     chk "$P: a key of its own in AndroidKeyStore (keystore2): it sees its own alias, not the other app's" "grep -qE '^NSP keys $P aliases \\[.*ns-key-$P' $L && ! grep -qE '^NSP keys $P aliases .*ns-key-$O2[],]' $L"
     chk "... keystore2's listEntries of the app's namespace: its own keys only" "grep -q '^NSP keys $P list app ok [1-9]: .*ns-key-$P' $L && ! grep -qE '^NSP keys $P list app .*ns-key-$O2( |\$)' $L"
-    # open (a finding of round F2.1b): keystore2 decides without AOSP's policy, so an app lists the namespaces of the system's domains
-    # (keystore2_key_contexts: vold, wifi, locksettings), which a device refuses (PERMISSION_DENIED); recorded, not checked
-    grep -E "^NSP keys $P list selinux " $L | sort -u | sed 's/^NSP /open: /' >> $O/summary.txt
+    # keystore2 decides with AOSP's policy in its domain (keystore): an app's (untrusted_app) listEntries of the namespaces of
+    # the system's domains (keystore2_key_contexts: vold, wifi, locksettings) is PERMISSION_DENIED (6), as on a device
+    chk "... it finds no key of a system namespace (keystore2's listEntries of vold's, wifi's and locksettings' namespaces: PERMISSION_DENIED)" "[ \$(grep -E '^NSP keys $P list selinux (100|102|103) error 6\$' $L | sort -u | wc -l) = 3 ]"
+    # the system's properties (property_contexts, AOSP's policy for untrusted_app): the areas it reads, a property of another
+    # context is "" for it (bionic), it sets none
+    chk "$P reads the properties an app reads on a device: build_prop's area and its values (ro.build.version.sdk, ro.product.model)" "grep -q '^NSP props $P area [0-9]* files, build_prop true, userdebug_or_eng_prop false\$' $L && grep -qE '^NSP props $P get ro.build.version.sdk =[0-9]+\$' $L && grep -qE '^NSP props $P get ro.product.model =.+' $L"
+    chk "... it finds no property of a context an app does not read (ro.debuggable, userdebug_or_eng_prop: \"\", its area file ENOENT), which the world has" "grep -q '^NSP props $P get ro.debuggable =\$' $L && grep -q '^NSP props $P open userdebug_or_eng_prop area ENOENT\$' $L && grep -q '^world-prop ro.debuggable=.' $O/props.txt"
+    chk "... and sets none (SystemProperties.set refused)" "grep -q '^NSP props $P set debug.ahl.pidns refused ' $L"
     chk "... and none the system alone finds (artd, apexservice, KeyMint, keystore2's authorization, dnsresolver, the audio HAL, AHL's desktop bridge), neither by name nor in listServices" "[ \$(grep -E '^NSP service $P ($(echo artd apexservice android.hardware.security.keymint.IKeyMintDevice/default android.security.authorization dnsresolver android.hardware.audio.core.IModule/default ahl.desktop | tr ' ' '|')) none\$' $L | sort -u | wc -l) = 7 ] && grep -qE '^NSP services $P listed [1-9][0-9]*, system-only: none\$' $L"
   done
   chk "isoshare and isoshare2 (one shared user id) share one sandbox (pid and mount namespace)" "[ -n '$(v $S1 pidns)' ] && [ '$(v $S1 pidns)' = '$(v $S2 pidns)' ] && [ '$(v $S1 mntns)' = '$(v $S2 mntns)' ] && [ '$(v $S1 pidns)' != '$(v $A pidns)' ]"
   chk "... each reads and changes its own data and the other's (the uid's)" "grep -q '^NSP t own read .* =OPEN read=marker-$S1' $O/share-1.txt && grep -q '^NSP t own read .* =OPEN read=marker-$S2' $O/share-2.txt && grep -q '^NSP t shared read /data/user/0/$S1/.* =OPEN read=marker-$S1' $O/share-2.txt && grep -q '^NSP t shared read /data/user/0/$S2/.* =OPEN read=marker-$S2' $O/share-1.txt && grep -q '^NSP t shared append /data/user/0/$S1/.* =OPEN' $O/share-2.txt"
   chk "... an app of another uid reaches neither (ENOENT)" "[ \$(grep -c '^NSP t shared ' $O/app-a.txt) -ge 10 ] && ! grep '^NSP t shared ' $O/app-a.txt | grep -qv '=e2\$'"
+  chk "keystore2 with AOSP's policy: the system user is unlocked (LockSettingsService's synthetic password, keystore2's locksettings namespace)" "grep -q '^user-state 0 RUNNING_UNLOCKED' $O/props.txt"
   chk "an app stopped (force-stop): its process ended" "grep -q '^stopped $AB $PB gone' $O/ns.txt"
   read -r PB2 IB2 < <(sed -n "s/^restarted $AB \([0-9]*\) inner \([0-9]*\)/\1 \2/p" $O/ns.txt)
   chk "... started again: a new pid, the system has it" "[ -n '$PB2' ] && [ '$PB2' != '$PB' ] && grep -qE 'ProcessRecord\\{[0-9a-f]+ $PB2:$AB/' $O/am-3.txt"

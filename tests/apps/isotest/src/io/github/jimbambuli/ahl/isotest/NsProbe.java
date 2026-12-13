@@ -94,6 +94,20 @@ public class NsProbe extends Activity {
         t(owner, "setxattr", path, Try.call(188, path, "user.ahl.probe", "1", 1, 0), null);
     }
 
+    /** a performance hint session for its own thread (PerformanceHintManager, HintManagerService checks the tids): "hint PKG
+     *  unsupported" where the power HAL has none, else whether it was made and took the thread again (setThreads) */
+    String hint() {
+        android.os.PerformanceHintManager h = getSystemService(android.os.PerformanceHintManager.class);
+        if (h == null || h.getPreferredUpdateRateNanos() < 0) return "hint " + pkg + " unsupported";
+        try {
+            android.os.PerformanceHintManager.Session s = h.createHintSession(new int[] {Process.myTid()}, 16_666_666L);
+            if (s == null) return "hint " + pkg + " session none";
+            s.setThreads(new int[] {Process.myTid()});
+            s.close();
+            return "hint " + pkg + " session made, threads set";
+        } catch (RuntimeException e) { return "hint " + pkg + " FAILED " + e; }
+    }
+
     void mark() throws Exception {
         File m = new File(getFilesDir(), "ns-marker");
         try (FileOutputStream o = new FileOutputStream(m)) { o.write(("marker-" + pkg).getBytes()); }
@@ -105,6 +119,11 @@ public class NsProbe extends Activity {
         log("me " + pkg + " uid " + Process.myUid() + " pid " + Process.myPid() + " tid " + Process.myTid() + " nspid " + field("/proc/self/status", "NSpid")
             + " pidns " + link("/proc/self/ns/pid") + " mntns " + link("/proc/self/ns/mnt") + " userns " + link("/proc/self/ns/user") + " dumpable " + Try.call(157, 3));
         log("system " + pkg + " getMyMemoryState pid " + me.pid + " running " + run);
+        // the records of its earlier processes' ends, with the pids it knew them by (getHistoricalProcessExitReasons)
+        StringBuilder ex = new StringBuilder();
+        for (android.app.ApplicationExitInfo i : am.getHistoricalProcessExitReasons(null, 0, 0)) ex.append(i.getPid()).append(':').append(i.getReason()).append(',');
+        log("exits " + pkg + " " + ex);
+        log(hint());
         StringBuilder ps = new StringBuilder();
         File[] pe = new File("/proc").listFiles();
         for (File f : pe == null ? new File[0] : pe) {
@@ -122,7 +141,7 @@ public class NsProbe extends Activity {
             log("procmount " + pkg + " " + w[4] + " nspid " + field(w[4] + "/self/status", "NSpid") + " pidns " + link(w[4] + "/self/ns/pid"));
         }
         // the services an app finds on a device, and some only the system finds (init's lazy artd among them)
-        for (String l : (Svc.probe(pkg, Svc.APP) + Svc.probe(pkg, Svc.SYSTEM) + Svc.list(pkg) + Keys.probe(pkg)).split("\n")) log(l);
+        for (String l : (Svc.probe(pkg, Svc.APP) + Svc.probe(pkg, Svc.SYSTEM) + Svc.list(pkg) + Keys.probe(pkg) + Props.probe(pkg)).split("\n")) log(l);
         log("marker " + pkg + " " + m.getPath() + " " + m.getCanonicalPath());
         change("own", m.getPath());
         // its own directory of the shared storage (the emulated volume, StorageManagerService's): a marker there too
