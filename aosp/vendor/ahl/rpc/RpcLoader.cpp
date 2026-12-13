@@ -273,10 +273,16 @@ jboolean rpcMayFind(JNIEnv* env, jclass, jstring context, jstring name) {
 
 // init's domain of a service whose rc file names no seclabel (system/core/init/service.cpp, ComputeContextFromExecutable): the
 // policy's type transition from init's domain on the label of its executable, which file_contexts gives (the device's files
-// carry it as their xattr; the world's files carry none). Null where there is no transition (init refuses to start such a
-// service) or the executable has no label here.
+// carry it as their xattr; the world's files carry none). A program of an APEX has the label its image gives it, which the
+// world records as file_contexts lines of its paths (/apex/apex_file_contexts, components/device.sh); the partitions'
+// file_contexts do not label APEX files. Null where there is no transition (init refuses to start such a service) or the
+// executable has no label here.
 jstring rpcExecDomain(JNIEnv* env, jclass, jstring path) {
     static selabel_handle* const handle = selinux_android_file_context_handle();
+    static selabel_handle* const apexHandle = [] {
+        const selinux_opt opts[] = {{SELABEL_OPT_PATH, "/apex/apex_file_contexts"}};
+        return selabel_open(SELABEL_CTX_FILE, opts, 1);
+    }();
     if (handle == nullptr || path == nullptr) return nullptr;
     constexpr const char* kInit = "u:r:init:s0";
     const char* p = env->GetStringUTFChars(path, nullptr);
@@ -285,7 +291,8 @@ jstring rpcExecDomain(JNIEnv* env, jclass, jstring path) {
     static std::mutex lock;   // init computes on one thread
     {
         std::lock_guard<std::mutex> l(lock);
-        if (selabel_lookup(handle, &fcon, p, S_IFREG) != 0) {
+        selabel_handle* const h = strncmp(p, "/apex/", 6) == 0 ? apexHandle : handle;
+        if (h == nullptr || selabel_lookup(h, &fcon, p, S_IFREG) != 0) {
             LOG(ERROR) << "SELinux: no label for " << p << " in file_contexts";
         } else if (security_compute_create(kInit, fcon, string_to_security_class("process"), &domain) != 0) {
             LOG(ERROR) << "SELinux: no domain for " << p << " (" << fcon << ")";

@@ -45,6 +45,7 @@ final class Rpc {
      *  and AOSP's compiled policy (the broker's AHL_SELINUX_POLICY, external-selinux-0001). */
     static native boolean mayFind(String ctx, String name);
     /** init's SELinux domain of a service started from executable path without a seclabel: the policy's transition from init's
-     *  domain on the path's label (file_contexts); null where there is none. */
+     *  domain on the path's label (file_contexts; an APEX's program: its image's label, /apex/apex_file_contexts); null where
+     *  there is none. */
     static native String execDomain(String path);
 }

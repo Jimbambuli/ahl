@@ -336,7 +336,8 @@ final class Hals {
     }
 
     /** The SELinux domain init gives the service (system/core/init/service.cpp Start): its seclabel, else the transition from
-     *  init's domain on its executable's label (Rpc.execDomain). Null for a glibc program of the world's host/ part (no
+     *  init's domain on its executable's label (Rpc.execDomain: the partitions' file_contexts, AHL's own vendor programs in
+     *  aosp/vendor/ahl/sepolicy, an APEX's programs as its image labels them). Null for a glibc program of the world's host/ part (no
      *  libselinux of AOSP) and where AOSP's policy has none for it: the service then makes its SELinux checks without the
      *  policy (external-selinux-0001: the kernel decides). */
     private static String domain(Rc s) {

@@ -1,0 +1,12 @@
+# The device's own programs (vendor_file_contexts), labeled with the types AOSP's policy gives the default implementations of
+# their HALs (system/sepolicy/vendor), as AOSP's devices with these HALs label them (device/generic/goldfish,
+# device/google/cuttlefish): init starts each in the domain of its label (ahl.Hals, Rpc.execDomain)
+# the composer3 service with the Wayland bridge (goldfish's hwc3: hal_graphics_composer_default)
+/vendor/bin/hw/android\.hardware\.graphics\.composer3-service\.ranchu   u:object_r:hal_graphics_composer_default_exec:s0
+# minigbm's allocator (goldfish: hal_graphics_allocator_default)
+/vendor/bin/hw/android\.hardware\.graphics\.allocator-service\.minigbm  u:object_r:hal_graphics_allocator_default_exec:s0
+# the non-secure reference KeyMint (system/sepolicy/vendor labels the reference service hal_keymint_default)
+/vendor/bin/hw/android\.hardware\.security\.keymint-service\.nonsecure  u:object_r:hal_keymint_default_exec:s0
+# AHL's Codec2 HAL (aosp/vendor/ahl/hal/codec2): a Codec2 service runs in mediacodec, as AOSP's example service
+# (android.hardware.media.c2-default-service) and goldfish's
+/vendor/bin/hw/ahl_codec2_hal                                            u:object_r:mediacodec_exec:s0
