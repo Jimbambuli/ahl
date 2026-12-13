@@ -5,6 +5,9 @@
 #   zyg    hello installed through PackageManagerService, started through ActivityManagerService: AOSP's zygote in the app's portal
 #          sub-sandbox (box.sh appzygote) forks it, onResume, its window has a buffer in SurfaceFlinger (Venus render servers)
 #   net    systest's step net on a fake NetworkManager (tests/smoke/nmfake.py) as the system bus: DnsResolver in ahl_resolv, https
+#   download systest's step download on the fake NetworkManager: AOSP's DownloadProvider in the system's packages' portal
+#          sub-sandbox fetches a file of a local HTTP server (outside the Flatpak, the shared network's loopback) into Download/
+#          (tests/smoke/download.sh, natively the part download)
 #   keep   systest's step keep: a media file in the app's own storage and in its directory of the shared storage, found and
 #          opened by MediaPlayer again in a second run of the Flatpak on the same data (tests/smoke/keep.sh, natively the part keep)
 #   web    the WebView test app: AOSP's WebView provider, its renderer an isolated process of the app
@@ -60,12 +63,16 @@ COMP=${FP_COMPOSITOR:-kwin}; case $COMP in kwin|mutter) ;; *) echo "devcase.sh: 
 cp $F/devcase-in.sh $O/in.sh; cp $S/pidns.sh $S/nspid.py $O/; HT=$(mktemp -d /tmp/ahl-dev.XXXXXX)
 rm -f $O/shot-now $O/shot-done $O/shot.png $O/areas.txt $O/portal-end-now $O/world-ended $O/reuse-want $O/reuse.txt $O/in-done   # an earlier run's in the same directory
 [ $C = pidns ] && { bash $O/pidns.sh host $O & }   # outside the Flatpak: the pid the probe names, held in the world's pid namespace
+HS=; if [ $C = download ]; then   # outside the Flatpak: the local HTTP server (the network the manifest shares), its port in OUTDIR/port
+  mkdir -p $O/www; echo "AHL download $$-$RANDOM" > $O/www/file.txt
+  python3 -I -u -m http.server 0 --bind 127.0.0.1 --directory $O/www > $O/http.log 2>&1 & HS=$!
+  for i in $(seq 50); do sed -n 's/.* port \([0-9]*\).*/\1/p' $O/http.log | head -1 > $O/port; [ -s $O/port ] && break; sleep 0.1; done; fi
 # olddata, devall: apk-starter's own data directory, under a home short enough for its socket paths (at most 78 bytes)
 RH=; if [ $C = olddata ] || [ $C = devall ]; then RH=$(mktemp -d /tmp/ahlh.XXXXXX); export HOME=$RH; fi
 [ $C = devall ] && flatpak override --user --device=all $ID
 t0=$(date +%s)
 timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
-  if [ '$C' = net ]; then   # a fake NetworkManager on a test system bus (sysnet.sh), which Flatpak proxies as the system bus
+  if [ '$C' = net ] || [ '$C' = download ]; then   # a fake NetworkManager on a test system bus (sysnet.sh), which Flatpak proxies as the system bus
     python3 -I '$S'/nmfake.py '$O'/nm.ctl host > '$O'/nmfake.log 2>&1 &
     for i in $(seq 50); do grep -q "^bus " '$O'/nmfake.log && break; sleep 0.1; done
     export DBUS_SYSTEM_BUS_ADDRESS=$(sed -n "s/^bus //p" '$O'/nmfake.log); fi
@@ -106,7 +113,7 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
   [ '$C' = entries ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' entries2   # the next start
   [ '$C' = keep ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' keep2   # the next start on the same data
   kill $(jobs -p) 2>/dev/null; true' > $O/run.txt 2>&1
-echo "flatpak run rc=$? $(( $(date +%s)-t0 )) s" >> $O/run.txt; sleep 6   # sub-sandboxes end with their spawn (box.sh, render-server.sh)
+echo "flatpak run rc=$? $(( $(date +%s)-t0 )) s" >> $O/run.txt; [ -n "$HS" ] && { kill $HS; wait $HS; } 2>/dev/null; sleep 6   # sub-sandboxes end with their spawn (box.sh, render-server.sh)
 [ $C = devall ] && flatpak override --user --reset $ID
 # the Flatpak's processes of this branch, and every process naming the case's data dir (portal sub-sandboxes)
 L=$(for p in $(pgrep -u $(id -u)); do { grep -qs "name=$ID" /proc/$p/root/.flatpak-info && grep -qs "branch=$BR" /proc/$p/root/.flatpak-info; } \
@@ -198,6 +205,10 @@ case $C in
     chk "the WebView app: its renderer forked by its zygote; stopped, its zygote ends as well" "grep -q 'isolated uid 99[0-9]* of io.github.jimbambuli.ahl.web' $O/broker.log && [ \$(grep -c 'ended: no process of its app left' $O/broker.log) -ge 2 ]"
     chk "an overlay of hello installed: idmap2d (its portal sub-sandbox) made its idmap, it never failed" "grep -q '^\[.\] io.github.jimbambuli.ahl.hello.overlay' $O/overlays.txt && ! grep -q 'Executable: /system/bin/idmap2d' $O/logcat.txt && ! grep -q 'idmap2d.*will not write' $O/logcat.txt"
     chk "no provider of the world reported as crashing (ContentProviderHelper: its process' uid the recorded one)" "! grep -q 'is crashing' $O/logcat.txt";;
+  download)
+    chk "DownloadProvider: the app's download successful (status 8), ACTION_DOWNLOAD_COMPLETE, the server's content read through the provider" "grep -q 'SYS download status 8 reason 0 bytes [1-9][0-9]* uri [^ ]*/Download/ahl-download.txt broadcast true' $O/app.txt && grep -q 'SYS download complete id ' $O/app.txt && grep -q \"SYS download content \$(cat $O/www/file.txt)\$\" $O/app.txt"
+    chk "... the file in the world's shared storage, Download/; fetched from the local server" "[ \"\$(cat $O/dl-file.txt)\" = \"\$(cat $O/www/file.txt)\" ] && grep -q 'GET /file.txt HTTP/1.1\" 200' $O/http.log"
+    chk "no provider of the world reported as crashing" "! grep -q 'is crashing' $O/logcat.txt";;
   starter)
     chk "the PackageManagerService comes up with the starter app (one uninstaller: AOSP's PackageInstaller)" "grep -q 'system services: step pms ok' $O/broker.log"
     chk "every step of the system services ok" "grep -q 'system services: step' $O/broker.log && ! grep -q 'system services: step .* FAILED' $O/broker.log"

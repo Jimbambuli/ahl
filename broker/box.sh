@@ -214,14 +214,18 @@ if [ "$role" = appzygote ]; then
     ln -sfn $WP/linkerconfig /linkerconfig; ln -sfn $PV /dev/__properties__; ln -sfn /dev/null /dev/hwbinder; acl
     ln -sfn $S /dev/socket; ln -sfn $d/root /data
     # the shared storage: all of it for the system's packages (MediaProvider, ExternalStorageProvider, DownloadProvider: on a
-    # device their view of it is the volume's), else the app's own directories of user 0's in an empty skeleton (below)
-    mkdir -p /storage/self
+    # device their view of it is the volume's), else the app's own directories of user 0's in an empty skeleton (below). For
+    # the system's packages /storage/emulated is a symlink here, natively a mount point: AHL_PATHS (jni/ahlpath.c, its own
+    # library libahl_d_path after libahl_d_appzygote) makes it one, as their code expects (DownloadProvider takes a download's
+    # canonical path only under /storage/emulated/USER, "Unsupported path")
+    mkdir -p /storage/self; PL=/system/lib64/libahl_d_appzygote.so AP=()
     if [ ${#SH[@]} -gt 0 ]; then ln -sfn $AHL_STORE /storage/emulated
+      PL+=:/system/lib64/libahl_d_path.so AP=(AHL_PATHS=/storage/emulated=$(readlink -f $AHL_STORE))
     else for t in data media obb; do mkdir -p /storage/emulated/0/Android/$t; for p in $pkg "${UP[@]}"; do ln -sfn $(own $t $p) /storage/emulated/0/Android/$t/$p; done; done
       chmod 0555 /storage/emulated/0/Android/* /storage/emulated/0/Android /storage/emulated/0 /storage/emulated; fi
     ln -sfn /storage/emulated/0 /storage/self/primary; ln -sfn /storage/self/primary /sdcard; chmod 0555 /storage/self /storage; cd /
     for f in /proc/$$/fd/*; do n=${f##*/}; [ $n -gt 2 ] && [ $n != 200 ] && [ $n != 255 ] && [ -e $f ] && exec {n}>&-; done   # nothing inherited reaches the zygote
-    $B/spawn - - env -i PATH=/system/bin:/vendor/bin "${ENV[@]}" "${SDKV[@]}" "${SH[@]}" LD_PRELOAD=/system/lib64/libahl_d_appzygote.so AHL_ZYGOTE_SOCKETS=1 \
+    $B/spawn - - env -i PATH=/system/bin:/vendor/bin "${ENV[@]}" "${SDKV[@]}" "${SH[@]}" "${AP[@]}" LD_PRELOAD=$PL AHL_ZYGOTE_SOCKETS=1 \
       AHL_UID=$muid AHL_WORLD=$DV /system/bin/app_process64 -Xzygote /system/bin --zygote --socket-name=zygote "${LP[@]}" < /dev/null > /dev/null 2>&1 200>&- &
     read -r -u 200 &   # it ends with the broker (box.sh hal)
     # then the app's processes as well: forked by the zygote, they would keep the sub-sandbox (its bwrap) alive; this

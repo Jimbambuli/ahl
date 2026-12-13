@@ -59,6 +59,8 @@ public class Main extends Activity {
             if (st.contains("audio")) try { audio(app); } catch (Throwable e) { log("audio FAILED " + e); }
             try { localSocket(); } catch (Throwable e) { log("localsocket FAILED " + e); e.printStackTrace(); }
             if (st.contains("keystore")) try { keystore(); } catch (Throwable e) { log("keystore FAILED " + e); e.printStackTrace(); }
+            if (st.contains("download")) try { download(app, getIntent().getStringExtra("io.github.jimbambuli.ahl.url")); }
+            catch (Throwable e) { log("download FAILED " + e); e.printStackTrace(); }
             if (st.contains("audio")) try { ringtonePlayer(app); } catch (Throwable e) { log("ringtone FAILED " + e); e.printStackTrace(); }
             log("done");
         }, "systest").start();
@@ -451,6 +453,35 @@ public class Main extends Activity {
         log("audio record lead silence " + lead + " frames");
         log("audio record got " + (end - lead) + " rms " + Math.round(Math.sqrt(sum / Math.max(1, end - lead))) + " zero-crossings " + zc);
         am.abandonAudioFocusRequest(fr);
+    }
+
+    /** DownloadManager (DownloadProvider): URL into the shared storage's Download folder; its end as the provider reports it
+     *  (the completion broadcast, the download's row) */
+    static void download(Context c, String url) throws Exception {
+        android.app.DownloadManager dm = c.getSystemService(android.app.DownloadManager.class);
+        java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+        c.registerReceiver(new android.content.BroadcastReceiver() {
+            @Override public void onReceive(Context x, Intent i) {
+                log("download complete id " + i.getLongExtra(android.app.DownloadManager.EXTRA_DOWNLOAD_ID, -1));
+                done.countDown();
+            }
+        }, new android.content.IntentFilter(android.app.DownloadManager.ACTION_DOWNLOAD_COMPLETE), Context.RECEIVER_EXPORTED);
+        long id = dm.enqueue(new android.app.DownloadManager.Request(android.net.Uri.parse(url))
+                .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, "ahl-download.txt"));
+        log("download enqueued id " + id);
+        boolean ended = done.await(90, java.util.concurrent.TimeUnit.SECONDS);
+        try (android.database.Cursor q = dm.query(new android.app.DownloadManager.Query().setFilterById(id))) {
+            if (!q.moveToFirst()) { log("download row none"); return; }
+            log("download status " + q.getInt(q.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS))
+                    + " reason " + q.getInt(q.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_REASON))
+                    + " bytes " + q.getLong(q.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                    + " uri " + q.getString(q.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_LOCAL_URI)) + " broadcast " + ended);
+        }
+        android.net.Uri file = dm.getUriForDownloadedFile(id);
+        if (file == null) { log("download content none"); return; }
+        try (java.io.InputStream in = c.getContentResolver().openInputStream(file)) {
+            log("download content " + new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).trim());
+        }
     }
 
     static void jobs(Context c) {

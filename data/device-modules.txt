@@ -28,6 +28,10 @@ AhlDesktopFiles
 # the file picker of the system (ACTION_OPEN_DOCUMENT, GET_CONTENT, CREATE_DOCUMENT; handheld_system.mk): AOSP's DocumentsUI with
 # the provider of the shared storage's root; without it an app's file picker finds no activity (ActivityNotFoundException)
 DocumentsUI ExternalStorageProvider
+# the downloads of the system (base_system.mk): AOSP's DownloadProvider, which an app's DownloadManager hands its downloads to
+# (privileged, shared uid android.media, its permissions in privapp-permissions-platform.xml); without it DownloadManager has
+# no provider ("Failed to find provider info for downloads")
+DownloadProvider
 # the overlays' idmaps (OverlayManagerService, data/system-services.txt: native idmap2d, step overlay)
 idmap2d
 # the system's settings (handheld_system_ext.mk): pages apps open by intent (APPLICATION_DETAILS_SETTINGS, MANAGE_UNKNOWN_APP_SOURCES,
