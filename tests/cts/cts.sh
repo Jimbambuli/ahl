@@ -35,7 +35,14 @@ if [ "$3" = netns ]; then   # inside: a user namespace of our own (our uid, its 
   kill $NM; wait $NM
   exit $r
 fi
-AHL_HWUI_RENDERER=${AHL_HWUI_RENDERER-skiagl} bash $T/broker/pkg.sh $T $O $CTSD/ctstest.sh > $O.txt 2>&1; r=$?
+# A run that is ended (its watchdog, timeout, ^C) ends its device worlds too: apk-starter starts a broker in a session of its
+# own, which the run's process group does not reach. Detached, as the group's end would end the stop as well.
+stop_worlds() { local w; for w in $O/run/ahl $O-netns/run/ahl; do
+  [ -e $w/broker.lock ] && AHL_HOME=$w setsid timeout 60 bash $T/broker/apk-starter stop < /dev/null > /dev/null 2>&1 & done; }
+trap 'stop_worlds; exit 143' TERM INT HUP
+exec 3>&1   # each test as it starts (ctstest.sh progress), for the caller's log
+# (in the background: a signal's trap runs at once, not after the command)
+AHL_HWUI_RENDERER=${AHL_HWUI_RENDERER-skiagl} bash $T/broker/pkg.sh $T $O $CTSD/ctstest.sh > $O.txt 2>&1 & wait $!; r=$?
 grep -E "^(FAIL|cts:)" $O.txt
 if grep -q '^netns ' ${CTSLIST:-$CTSD/../../data/cts.txt}; then
   unshare -n -U --map-user=$(id -u) --map-group=$(id -g) --keep-caps bash $0 $T $O-netns netns > $O-netns.txt 2>&1 & NS=$!
