@@ -45,9 +45,10 @@ for line in "${LIST[@]}"; do read -r apk runner tests <<< "$line"
   if [ "$apk" = netns ]; then [ -n "$AHL_TEST_TAPS" ] || continue; read -r apk runner tests <<< "$runner $tests"
   elif [ -n "$AHL_TEST_TAPS" ]; then continue; fi
   [ -n "$ONLY" ] && [[ " $ONLY " != *" $apk "* ]] && continue
-  # push DIR APK...: helper APKs the module's AndroidTest.xml pushes, for the shell's `pm install DIR/APK.apk` (the
-  # shell's commands run in the broker: its /data)
-  [ "$apk" = push ] && { d=$O/run/ahl/broker${runner#/data}; mkdir -p $d; for a in $tests; do cp $CTS/$a.apk $d/; done; continue; }
+  # push DIR APK...: helper APKs the module's AndroidTest.xml pushes, for the shell's `pm install DIR/APK.apk`: a test's shell
+  # command (UiAutomation.executeShellCommand) runs in the instrumentation's `am`, the shell's sandbox (box.sh am: its /data
+  # is AHL_RUN/shell), where cmd opens the file it names (ShellCommand.openFileForSystem)
+  [ "$apk" = push ] && { d=$AHL_HOME/run/shell${runner#/data}; mkdir -p $d; for a in $tests; do cp $CTS/$a.apk $d/; done; continue; }
   # only an APK: what the next one's tests are about
   [ -z "$runner" ] && { install $apk || echo "FAIL $apk install" >> $O/results.txt; continue; }
   p=${runner%%/*}; install $apk || { echo "FAIL $p install" >> $O/results.txt; continue; }
