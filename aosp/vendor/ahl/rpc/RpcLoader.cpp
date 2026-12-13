@@ -24,8 +24,6 @@
 // and android.os.ServiceManager.waitForServiceNative for a service manager in the process (serviceManagerWaitForService)
 //   int innerPid(int pid)   the pid that process PID (as this process sees it) has in its own pid namespace, PID if unknown
 //   String raise(int pid, int tid, int prio)   thread priority (ahl.Priority): jni/prio.c's ahl_raise, null without it
-//   String callingSid()   the SELinux context of the current binder call's caller (frameworks-native-0016: from its uid),
-//       null outside a call
 //   boolean mayFind(String context, String name)   servicemanager's Access::canFind for a caller of that context: the
 //       service's context from service_contexts, the decision from AOSP's compiled policy (AHL_SELINUX_POLICY,
 //       external-selinux-0001)
@@ -34,7 +32,6 @@
 #include <android-base/logging.h>
 #include <android/os/BnServiceManager.h>
 #include <android/os/IServiceManager.h>
-#include <binder/IPCThreadState.h>
 #include <binder/IServiceManager.h>
 #include <binder/Parcel.h>
 #include <binder/RpcServer.h>
@@ -244,11 +241,6 @@ jstring rpcRaise(JNIEnv* env, jclass, jint pid, jint tid, jint prio) {
     return env->NewStringUTF(r == 0 ? msg : (std::string("error ") + msg).c_str());
 }
 
-jstring rpcCallingSid(JNIEnv* env, jclass) {
-    const char* sid = IPCThreadState::self()->getCallingSid();
-    return sid != nullptr ? env->NewStringUTF(sid) : nullptr;
-}
-
 // frameworks/native/cmds/servicemanager/Access.cpp: actionAllowedFromLookup(ctx, name, "find")
 jboolean rpcMayFind(JNIEnv* env, jclass, jstring context, jstring name) {
     static selabel_handle* const handle = selinux_android_service_context_handle();
@@ -257,6 +249,8 @@ jboolean rpcMayFind(JNIEnv* env, jclass, jstring context, jstring name) {
     const char* n = env->GetStringUTFChars(name, nullptr);
     char* tctx = nullptr;
     bool allowed = false;
+    static std::mutex lock;   // servicemanager decides on one thread; the label handle is not shared across threads there
+    std::lock_guard<std::mutex> l(lock);
     if (selabel_lookup(handle, &tctx, n, SELABEL_CTX_ANDROID_SERVICE) != 0) {
         LOG(ERROR) << "SELinux: No match for " << n << " in service_contexts.";
     } else {
@@ -579,7 +573,6 @@ const JNINativeMethod gRpc[] = {
         {"serviceAdded", "(Ljava/lang/String;Landroid/os/IBinder;)V", (void*)rpcServiceAdded},
         {"innerPid", "(I)I", (void*)rpcInnerPid},
         {"raise", "(III)Ljava/lang/String;", (void*)rpcRaise},
-        {"callingSid", "()Ljava/lang/String;", (void*)rpcCallingSid},
         {"mayFind", "(Ljava/lang/String;Ljava/lang/String;)Z", (void*)rpcMayFind},
 };
 const JNINativeMethod gServiceManager[] = {

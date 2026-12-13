@@ -64,21 +64,15 @@ final class Broker {
         static final Map<String, Boolean> OWN_FOR_ISOLATED = Map.of("ahl.thread_priority", true, "ahl.app_config", false);
         /** servicemanager's Access::canFind for the calling uid. The system's uids (system_server, the native services, the
          *  shell) find every service: their domains are not modelled here (a named deviation: no domain per native service).
-         *  An app's process is checked as servicemanager checks it: its SELinux context (frameworks-native-0016 from its uid:
-         *  untrusted_app, isolated_app; platform_app and priv_app here from its packages, seapp_contexts) against the service's
-         *  in service_contexts, by AOSP's compiled policy (AHL 8.3 §6.2). */
+         *  An app's process is checked as servicemanager checks it: its SELinux context (appContext) against the service's in
+         *  service_contexts, by AOSP's compiled policy (AHL 8.3 §6.2). */
         static boolean canFind(String n) {
             int uid = Binder.getCallingUid();
             if (UserHandle.getAppId(uid) < Process.FIRST_APPLICATION_UID) return true;
             Boolean own = OWN_FOR_ISOLATED.get(n);
             if (own != null) return own || !Process.isIsolated(uid);
             if (n.startsWith("ahl.")) return false;
-            String ctx = Rpc.callingSid();
-            if (ctx == null) return false;
-            if (!Process.isIsolated(uid)) {
-                String domain = appDomain(uid);
-                if (domain != null) ctx = "u:r:" + domain + ctx.substring(ctx.indexOf(":s0"));
-            }
+            String ctx = appContext(uid);
             boolean r = Rpc.mayFind(ctx, n);
             if (!r && SEEN.add("denied/" + n + "/" + uid)) D.log("broker: servicemanager: uid " + uid + " (" + ctx + ") may not find " + n);
             return r;
@@ -148,6 +142,18 @@ final class Broker {
             }
             return r.toArray(new android.os.ServiceDebugInfo[0]);
         }
+    }
+
+    /** The SELinux context of an app's process as seapp_contexts gives it (the level as libselinux' android_seapp.c computes
+     *  it; frameworks-native-0016 derives the same for RPC calls, without platform_app and priv_app): isolated_app
+     *  (levelFrom=user), platform_app and priv_app (appDomain, levelFrom=user), else untrusted_app (levelFrom=all). */
+    static String appContext(int uid) {
+        int user = UserHandle.getUserId(uid), app = UserHandle.getAppId(uid) - Process.FIRST_APPLICATION_UID;
+        String level = "c" + (512 + (user & 0xff)) + ",c" + (768 + ((user >> 8) & 0xff));
+        if (Process.isIsolated(uid)) return "u:r:isolated_app:s0:" + level;
+        String domain = appDomain(uid);
+        if (domain != null) return "u:r:" + domain + ":s0:" + level;
+        return "u:r:untrusted_app:s0:c" + (app & 0xff) + ",c" + (256 + ((app >> 8) & 0xff)) + "," + level;
     }
 
     /** The domain seapp_contexts gives the uid's apps where it is not untrusted_app: platform_app for one signed with the
