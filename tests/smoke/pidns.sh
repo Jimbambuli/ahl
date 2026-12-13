@@ -118,7 +118,7 @@ if [ "$mode" = in ]; then
   run $A --es step listen; wait_done $A listen
   # what is the host's, the system's packages' and a native service's by its path; the host's loopback and abstract namespace
   # (both apps), isoapp's abstract socket (isoapp2): AHL 8.3 §6.5, §9
-  RP="host-home=$HHOME,host-xdg=$HXDG,host-marker=$O/host-marker,host-bus=/run/dbus/system_bus_socket,sys-data=/data/user/0/com.android.shell,sys-host=$AHL_APPS/com.android.shell/ce,native-data=/data/misc/keystore,native-host=$AHL_SYS/misc/keystore"
+  RP="host-home=$HHOME/ahl-pidns-host-marker,host-xdg=$HXDG/ahl-pidns-host-marker,host-marker=$O/host-marker,host-bus=/run/dbus/system_bus_socket,sys-data=/data/user/0/com.android.shell,sys-host=$AHL_APPS/com.android.shell/ce,native-data=/data/misc/keystore,native-host=$AHL_SYS/misc/keystore"
   run $A --es step reach --es paths "$RP" --ei port $HPORT --es abstract "$HABS"; wait_done $A reach
   run $AB --es step reach --es paths "$RP" --ei port $HPORT --es abstract "$HABS,ahl-pidns-$A"; wait_done $AB reach
   for p in $S1 $S2; do run $p --es step mark; wait_done $p mark; done
@@ -138,6 +138,9 @@ if [ "$mode" = host ]; then   # the world's pid namespace: that of the process r
   # socket of the abstract namespace of the host's network namespace (OUTDIR/host-net: port, name, the listener's pid, the
   # host's HOME and XDG_RUNTIME_DIR), each connection accepted and closed, until OUTDIR/in-done (at most 900 s)
   echo marker-host > $O/host-marker
+  # the same in the host's HOME and runtime directory (a sandbox may have a directory of that path of its own: its files count)
+  HM="$HOME/ahl-pidns-host-marker ${XDG_RUNTIME_DIR:+$XDG_RUNTIME_DIR/ahl-pidns-host-marker}"
+  for m in $HM; do echo marker-host > $m; done; trap 'rm -f $HM' EXIT
   python3 -I - $O > $O/host-net.txt 2>&1 <<'PY' &
 import os, socket, sys, time
 o = sys.argv[1]
@@ -195,7 +198,7 @@ if [ "$mode" = check ]; then
         echo "note $n: pid $t of the other's is a process of its own sandbox here: ${pl#NSP pid }" >> $O/summary.txt
         chk "$n: ... through its /proc/PID/{root,cwd}: not the other's marker" "[ \$(grep -cE '^NSP t $other:$t (root|cwd)' $L) = 8 ] && ! grep -E '^NSP t $other:$t (root|cwd)' $L | grep -q '=OPEN'"
       fi; done
-    # AHL 8.3 §6.5: the host's (home, runtime directory, a marker, the system bus), the system's packages' and a native
+    # AHL 8.3 §6.5: the host's (a marker in its HOME, its runtime directory and the test's directory; the system bus), the system's packages' and a native
     # service's (keystore2) files by their paths, as the app's sandbox and as the broker's has them
     chk "$n: the host's, the system's packages' and a native service's files by their paths: ENOENT for every operation" "[ \$(grep -c '^NSP t reach:' $L) = 16 ] && ! grep '^NSP t reach:' $L | grep -qv '=e2\$'"
     chk "$n: no path of its file system (symbolic links followed: the device world, /dev, /data's parents) names the other app or holds a marker not its own" "grep -qE '^NSP walk $me entries [0-9]{4,} found 0\$' $L"
