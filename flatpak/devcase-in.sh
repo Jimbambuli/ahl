@@ -26,7 +26,8 @@ world_end() {   # the world's processes: the broker ends, device-world.sh ends t
 }
 # keep2: the second start of case keep (devcase.sh runs the Flatpak again: the world's end ends this shell), its own logs
 # update2, update3: the starts of case update after the Flatpak's update and once more (devcase.sh)
-WS=; case $C in keep2|update2) WS=2;; update3) WS=3;; esac
+WS=; case $C in keep2|update2|entries2) WS=2;; update3) WS=3;; esac
+case $C in entries*) export AHL_DESKTOP_DATA=portal;; esac   # as apk-starter in a Flatpak: the DynamicLauncher portal (devcase.sh: a fake one)
 [ "$C" = fds ] && export AHL_BOX_TRACE=1   # fds: every portal call of box.sh in the roles' logs (devcase.sh counts them)
 world $WS
 . $B/layout.sh; ahl_layout $AHL_HOME   # the shell finds the layout as apk-starter gives it
@@ -103,6 +104,19 @@ case $C in
     ls $AHL_SYS/system/package_cache > $O/cache$WS.txt 2>&1
     [ $C = update ] && echo kept > $AHL_APPS/$P/ce/update-marker   # a file of the app's own data
     cat $AHL_APPS/$P/ce/update-marker > $O/marker$WS.txt 2>&1;;
+  entries)   # desktop entries through the session's DynamicLauncher portal (devcase.sh: tests/smoke/portalfake.py): hello and prov
+    # (no launcher activity) installed; the portal hangs on Gamepad's PrepareInstall (15 s) while systest is installed; then it
+    # has no DynamicLauncher while web is installed
+    for a in hello prov; do sh package install -S $(stat -c %s $A/$a.apk) < $A/$a.apk >> $O/install.txt 2>&1; done
+    for i in $(seq 100); do grep -qs '^Install ' $O/launcher.log && break; sleep 0.1; done; sleep 1
+    touch $O/pf.menu-hang
+    for a in gamepad systest; do sh package install -S $(stat -c %s $A/$a.apk) < $A/$a.apk >> $O/install.txt 2>&1; done
+    for i in $(seq 300); do grep -qs 'desktop portal answers again' $O/broker.log && break; sleep 0.1; done; rm -f $O/pf.menu-hang
+    for i in $(seq 200); do grep -qs 'desktop entry of io.github.jimbambuli.ahl.systest' $O/broker.log && break; sleep 0.1; done
+    touch $O/pf.menu-gone; sh package install -S $(stat -c %s $A/web.apk) < $A/web.apk >> $O/install.txt 2>&1
+    for i in $(seq 200); do grep -qs 'desktop entry of io.github.jimbambuli.ahl.web not written' $O/broker.log && break; sleep 0.1; done; rm -f $O/pf.menu-gone
+    grep '^PrepareInstall [^ ]' $O/launcher.log > $O/prepare1.txt;;
+  entries2) sleep 8;;   # the next start (devcase.sh): what is offered then
   dex)
     for a in hello; do p=io.github.jimbambuli.ahl.$a
       sh package install -S $(stat -c %s $A/$a.apk) < $A/$a.apk > $O/install-$a.txt 2>&1

@@ -18,6 +18,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *   sdk    the Android version the app sees (Build.VERSION.SDK_INT)      mouse  1: the left mouse button is a finger
  *   debug  debug | full: every start is recorded                         size   WxH (dp): of its windows; the last one the desktop gave
  *   menu   off: no desktop entry is made when it is installed
+ *   offered  1: its desktop entry was offered in this installation (DesktopEntries: once per installation); not a setting
  *   bar    the window bar: back (with a back button), system (the desktop's decoration), nav (the desktop's and a navigation bar),
  *          aosp (the caption of AOSP's desktop mode); not set: the starter's own setting, the default of all apps (else back)
  *   background  1, for the starter itself: the broker stays when nothing is left to do, and starts with the desktop session
@@ -249,7 +250,7 @@ final class AppConfig {
                     boolean on = x != null && x.getBoolean("on");
                     put(pkg, "menu", on ? null : "off");
                     if (!on) DesktopEntries.removed(pkg);
-                    else PackageEvents.run(() -> DesktopEntries.installed(pkg, SystemServices.ctx));   // its thread has a Looper
+                    else PackageEvents.run(() -> DesktopEntries.installed(pkg, SystemServices.ctx, true));   // its thread has a Looper
                     Bundle r = new Bundle();
                     Boolean e = DesktopEntries.has(pkg);
                     if (e != null) r.putBoolean("menu_entry", e);

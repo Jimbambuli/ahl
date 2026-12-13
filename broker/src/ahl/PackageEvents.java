@@ -40,9 +40,10 @@ final class PackageEvents extends BroadcastReceiver {
         boolean replacing = i.getBooleanExtra(Intent.EXTRA_REPLACING, false);
         Context sys = SystemServices.ctx;
         if (Intent.ACTION_PACKAGE_REMOVED.equals(i.getAction())) {
-            if (!replacing) DesktopEntries.removed(pkg);
+            if (!replacing) { DesktopEntries.removed(pkg); AppConfig.put(pkg, "offered", null); }
             return;
         }
+        if (!replacing) AppConfig.put(pkg, "offered", null);   // a new installation: its entry is offered
         PackageManager pm = sys.getPackageManager();
         String by = null;
         long version = -1;
@@ -52,6 +53,6 @@ final class PackageEvents extends BroadcastReceiver {
         } catch (PackageManager.NameNotFoundException e) { /* removed meanwhile */ }
         D.log("broker: installed " + pkg + " uid " + i.getIntExtra(Intent.EXTRA_UID, -1) + " versionCode " + version + " by " + by
                 + (replacing ? " (update)" : ""));
-        DesktopEntries.installed(pkg, sys);
+        DesktopEntries.installed(pkg, sys, false);
     }
 }
