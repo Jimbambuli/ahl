@@ -17,6 +17,7 @@ usage: appdrive.py OUTDIR APPLOG HOOKS FAKEIN RESOURCECLASS ACTION...
   tapxy:X,Y[,MS][=>LOGPATTERN]  press at a window-relative point in pixels (GL surfaces have no views), held MS (default 50)
   app:PACKAGE              later actions go to that package's windows, log and dump (e.g. a picker another app started)
   scale:F[=>LOGPATTERN]    the desktop's display scale becomes F (kscreen-doctor, as its display settings)
+  edge:N[,STEPS,MS]        the window's right edge (2 px right of its client area) dragged N to the right in STEPS steps MS apart
   resize:W,H[=>LOGPATTERN] the desktop resizes the app's newest window to a client area of W x H (KWin scripting)
   move:X,Y                 the desktop moves the app's newest window: its frame's top left to X, Y (KWin scripting)
   minimize:0|1             the desktop minimises (1) or shows the app's windows again
@@ -172,11 +173,11 @@ def main():
                 for k in range(1, 9): cmd += ["tmove", "0", str(c1[0] + (c2[0] - c1[0]) * k / 8), str(c1[1] + (c2[1] - c1[1]) * k / 8), "tframe", "sleep", "80"]
                 subprocess.run(cmd + ["sleep", "300", "tup", "0", "tframe", "sleep", "300"])
             step(a, bool(c1 and c2) and (not pat or wait_log(pat, since, 10.0)))
-        elif kind == "edge":   # N: the window's right edge dragged by N logical pixels, in steps
-            n = int(arg); geo = geometry()
+        elif kind == "edge":   # N[,STEPS,MS]: the window's right edge dragged by N logical pixels, in STEPS steps MS apart (30, 25)
+            v = [int(x) for x in arg.split(",")]; n = v[0]; steps, ms = (v[1], v[2]) if len(v) > 2 else (30, 25); geo = geometry()
             if geo:
                 gx, gy, gw, gh = geo[-1]; cmd = [FAKEIN, "abs", str(gx + gw + 2), str(gy + gh / 2), "sleep", "200", "btn", "272", "1", "sleep", "100"]
-                for i in range(1, 31): cmd += ["abs", str(gx + gw + 2 + n * i / 30), str(gy + gh / 2), "sleep", "25"]
+                for i in range(1, steps + 1): cmd += ["abs", str(gx + gw + 2 + n * i / steps), str(gy + gh / 2), "sleep", str(ms)]
                 subprocess.run(cmd + ["btn", "272", "0", "sleep", "300"])
             step(a, bool(geo))
         elif kind == "dclick":   # double click (DocumentsUI with a mouse: a click selects, a double click opens)

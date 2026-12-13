@@ -1,0 +1,538 @@
+package ahl;
+
+import android.app.ActivityManager;
+import android.content.Context;
+import android.content.res.ColorStateList;
+import android.content.res.Configuration;
+import android.content.res.Resources;
+import android.graphics.Insets;
+import android.graphics.PixelFormat;
+import android.graphics.Rect;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
+import android.graphics.drawable.ShapeDrawable;
+import android.graphics.drawable.shapes.PathShape;
+import android.hardware.input.InputManager;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.view.Gravity;
+import android.view.InputDevice;
+import android.view.InsetsSource;
+import android.view.KeyCharacterMap;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.SurfaceControl;
+import android.view.SurfaceControlViewHost;
+import android.view.View;
+import android.view.ViewConfiguration;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.WindowManager.LayoutParams;
+import android.view.WindowlessWindowManager;
+import android.widget.FrameLayout;
+import android.widget.ImageButton;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.window.WindowContainerTransaction;
+
+/**
+ * The world's bars of a task's window (AHL 8.3 §7, decision 13.12.2026 variant A), as WMShell's window decoration of a
+ * device in desktop mode shows its caption: a view hierarchy of the desktop's role (this system process) in a
+ * SurfaceControlViewHost, an overlay of the task (WindowManagerInternal.addTrustedTaskOverlay: above all windows of the
+ * task, in its coordinates, the task's own layer in SurfaceFlinger, so the Wayland bridge shows it in the task's window) and
+ * a source of the task's insets (WindowContainerTransaction.addInsetsSource, as WindowDecorationInsets; no task organizer).
+ * <ul>
+ * <li>The caption (the user's window bar "back", or wherever the desktop does not decorate the window: the bridge tells
+ *     "decoration ID client", e.g. Mutter, which has no xdg-decoration): at the top, AOSP's desktop header height
+ *     (SystemBarUtils), the insets captionBar (force-consumed: the app's content below it, as WMShell's caption of an app
+ *     that does not ask for a transparent one) and mandatorySystemGestures. With "back" a Back button at its start, a click
+ *     is KEYCODE_BACK down and up as SystemUI's KeyButtonView injects it (through InputDispatcher and the policy to the
+ *     focused window: onBackPressed, OnBackInvokedCallback); the title; minimize, maximize/restore and close, which ask the
+ *     desktop through DesktopTasks.request; a drag moves the window (the desktop takes the pointer), a double click
+ *     maximizes or restores it, the secondary button opens the desktop's window menu. No keyboard focus (FLAG_NOT_FOCUSABLE).
+ *     Its colours are those of WMShell's themed header (light or dark as the system's night mode; the desktop's own style
+ *     comes with the Settings portal, AHL 8.3 §13 stage 5), dimmed while the window is not the desktop's active one.</li>
+ * <li>The navigation bar (the window bar "nav"): at the bottom, SystemUI's three-button navigation bar as NavigationBar
+ *     shows it (navigation_bar_height, navigation_key_width, the keys' icons and their tint from the app's
+ *     APPEARANCE_LIGHT_NAVIGATION_BARS; transparent: the app draws its background), the insets navigationBars,
+ *     tappableElement and mandatorySystemGestures. Back as the caption's; Home minimizes the window (there is no launcher
+ *     to come in front of it); Recents is invisible (no overview, as NavigationBarView with isRecentsButtonDisabled). A
+ *     named deviation from AOSP (8.3 §7): SystemUI's NavigationBar is a window of the display, not of a task.</li>
+ * </ul>
+ * Without either (KWin decorates the window: "system", "nav" without the caption) the task has no overlay and no insets of
+ * this class. Fullscreen: no bars, as WMShell. A change of the window bar acts at once on the windows there are (the app
+ * keeps running). The bars follow the task's size: WMS sends the overlay the task's configuration (TrustedOverlayHost), its
+ * bounds lay the bars out again (and at a new density they are made again). The content's round corners are not cut: a
+ * corner radius on the task's surface makes SurfaceFlinger compose all of the task itself (OutputLayer
+ * isClientCompositionForced), every frame in its client target instead of the app's buffers on the desktop.
+ * All on a thread of its own ("window-bar"); an exception of the bars' views is logged and the bars are made again, the
+ * system process goes on.
+ */
+final class WindowBar {
+    private WindowBar() {}
+
+    private static final android.os.IBinder OWNER = new android.os.Binder();   // of the insets sources (index 0 caption, 1 navigation bar)
+    private static Handler handler;
+    private static Context context;
+    private static final java.util.Map<Integer, Bars> TASKS = new java.util.HashMap<>();   // on the thread
+
+    /** The desktop's role (DesktopTasks.serve) with the system's context. */
+    static synchronized void start(Context ctx) {
+        if (handler != null) return;
+        context = ctx;
+        final Looper[] looper = new Looper[1];
+        Thread t = new Thread(() -> {
+            Looper.prepare();
+            synchronized (looper) { looper[0] = Looper.myLooper(); looper.notifyAll(); }
+            for (;;) try {
+                Looper.loop();
+                return;
+            } catch (RuntimeException e) {   // of a bar's view: the bars again, the system goes on
+                D.log("window bar: " + android.util.Log.getStackTraceString(e));
+                handler.post(WindowBar::again);
+            }
+        }, "window-bar");
+        t.setDaemon(true);
+        t.start();
+        synchronized (looper) {
+            while (looper[0] == null) try { looper.wait(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return; }
+        }
+        handler = new Handler(looper[0]);
+    }
+
+    private static void on(int task, java.util.function.Consumer<Bars> what) {
+        Handler h = handler;
+        if (h == null) return;
+        h.post(() -> {
+            Bars b = TASKS.computeIfAbsent(task, Bars::new);
+            what.accept(b);
+            update(b);
+        });
+    }
+
+    /** The user's window bar of the task's app (AppConfig.bar: back, system, nav). */
+    static void bar(int task, String bar) {
+        on(task, b -> {   // another decoration asked of the desktop: its answer (the bridge's) is to come
+            if (b.bar != null && b.bar.equals("back") != bar.equals("back")) b.client = null;
+            b.bar = bar;
+        });
+    }
+    /** What the desktop does with the window (the bridge's "decoration ID client|server"). */
+    static void decoration(int task, boolean client) { on(task, b -> b.client = client); }
+    /** The window's state (the bridge's "state ID [maximized] [fullscreen] [tiled]"). */
+    static void state(int task, boolean maximized, boolean fullscreen) { on(task, b -> { b.maximized = maximized; b.fullscreen = fullscreen; }); }
+    /** The desktop's active window ("focus", "blur"). */
+    static void focus(int task, boolean focused) { on(task, b -> b.focused = focused); }
+    /** The window's title (the task description's label, else the app's) and the app's light navigation bar. */
+    static void title(int task, String title) { on(task, b -> b.title = title); }
+
+    static void removed(int task) {
+        Handler h = handler;
+        if (h != null) h.post(() -> { Bars b = TASKS.remove(task); if (b != null) b.drop(null); });
+    }
+
+    /** after an exception of the bars' views: every bar made again */
+    private static void again() {
+        for (Bars b : TASKS.values()) { b.drop(null); update(b); }
+    }
+
+    private static void update(Bars b) {
+        if (b.bar == null) return;   // not told yet (an app's task: DesktopTasks.tellBar)
+        ActivityManager.RunningTaskInfo i = DesktopTasks.task(b.task);
+        if (i == null) return;
+        boolean caption = !b.fullscreen && (b.bar.equals("back") || Boolean.TRUE.equals(b.client));
+        boolean back = b.bar.equals("back"), nav = !b.fullscreen && b.bar.equals("nav");
+        int dpi = i.configuration.densityDpi;
+        if (b.caption != null && (!caption || b.caption.back != back || b.caption.dpi != dpi)) { b.caption.remove(i); b.caption = null; }
+        if (b.nav != null && (!nav || b.nav.dpi != dpi)) { b.nav.remove(i); b.nav = null; }
+        try {
+            if (caption && b.caption == null) b.caption = new Caption(b, back, i);
+            if (nav && b.nav == null) b.nav = new Nav(b, i);
+        } catch (RuntimeException e) {   // the task went meanwhile (no window of WMS any more): nothing to show
+            D.log("window bar: task " + b.task + ": " + e);
+        }
+        if (b.caption != null) b.caption.colors();
+        if (b.nav != null) b.nav.colors(i);
+        String shown = (b.caption != null ? "caption " + b.caption.height + " px" + (b.caption.back ? " with Back" : " without Back") : "no caption")
+                + (b.nav != null ? ", navigation bar " + b.nav.height + " px" : "");
+        shown = "(bar " + b.bar + ", decoration " + (b.client == null ? "?" : b.client ? "client" : "server") + (b.fullscreen ? ", fullscreen" : "") + "): " + shown;
+        if (!shown.equals(b.shown)) {
+            b.shown = shown;
+            D.log("window bar: task " + b.task + " " + shown);
+        }
+    }
+
+    /** The bars of a task and what decides them (the thread's). */
+    private static final class Bars {
+        final int task;
+        String bar, title = "", shown;
+        Boolean client;   // what the desktop does with the window, null: not told yet
+        boolean maximized, fullscreen, focused;
+        Caption caption;
+        Nav nav;
+        Bars(int task) { this.task = task; }
+        void drop(ActivityManager.RunningTaskInfo i) {
+            if (caption != null) caption.remove(i);
+            if (nav != null) nav.remove(i);
+            caption = null; nav = null; shown = null;
+        }
+    }
+
+    /**
+     * A bar: a SurfaceControlViewHost whose root the task's overlay host takes; its windowless window manager hears the task's
+     * configuration (TrustedOverlayHost.dispatchConfigurationChanged), whose bounds lay it out again.
+     */
+    private abstract static class Bar {
+        final Bars bars;
+        final int dpi, height, index;
+        final Context ctx;
+        final SurfaceControl root;
+        final SurfaceControlViewHost host;
+        View view;
+        SurfaceControlViewHost.SurfacePackage pkg;   // the task's overlay
+        LayoutParams lp;
+        int width, taskHeight;
+
+        Bar(Bars bars, ActivityManager.RunningTaskInfo i, int index, int heightDp, String name) {
+            this.bars = bars;
+            this.index = index;
+            dpi = i.configuration.densityDpi;
+            height = Math.round(heightDp * dpi / 160f);
+            Rect r = i.configuration.windowConfiguration.getBounds();
+            width = r.width(); taskHeight = r.height();
+            android.view.Display d = context.getSystemService(android.hardware.display.DisplayManager.class).getDisplay(i.displayId);
+            Configuration c = new Configuration(i.configuration);
+            ctx = new android.view.ContextThemeWrapper(context.createDisplayContext(d).createConfigurationContext(c),
+                    android.R.style.Theme_DeviceDefault_DayNight);
+            root = new SurfaceControl.Builder().setName(name + " of Task=" + bars.task).setContainerLayer().setCallsite("ahl.WindowBar").build();
+            WindowlessWindowManager wwm = new WindowlessWindowManager(c, root, null) {
+                @Override public void setConfiguration(Configuration n) {   // the task's (the view root's thread: ours)
+                    super.setConfiguration(n);
+                    bounds(n);
+                }
+            };
+            host = new SurfaceControlViewHost(ctx, d, wwm, "ahl.WindowBar");
+        }
+
+        /** shows the view as the task's overlay and adds its insets */
+        void show(View v, ActivityManager.RunningTaskInfo i, String title) {
+            view = v;
+            lp = new LayoutParams(width, height, LayoutParams.TYPE_APPLICATION, LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
+            lp.setTitle(title + " of Task=" + bars.task);
+            lp.setTrustedOverlay();
+            try {
+                host.setView(v, lp);
+                place();
+                WindowContainerTransaction wct = new WindowContainerTransaction();
+                insets(wct, i, true);
+                apply(wct);
+                pkg = host.getSurfacePackage();
+                com.android.server.LocalServices.getService(com.android.server.wm.WindowManagerInternal.class).addTrustedTaskOverlay(bars.task, pkg);
+            } catch (RuntimeException e) {   // (the task went meanwhile)
+                host.release();
+                throw e;
+            }
+        }
+
+        abstract void insets(WindowContainerTransaction wct, ActivityManager.RunningTaskInfo i, boolean add);
+        void place() {}
+
+        /** the task's configuration: its bounds' width (and height: the navigation bar at its bottom); a new density makes the bars again */
+        private void bounds(Configuration c) {
+            if (view == null) return;   // (the window manager's own setting while it is made)
+            if (c.densityDpi != dpi) { handler.post(() -> { Bars b = TASKS.get(bars.task); if (b != null) update(b); }); return; }
+            Rect r = c.windowConfiguration.getBounds();
+            if (r.width() == width && r.height() == taskHeight) return;
+            width = r.width(); taskHeight = r.height();
+            lp.width = width;   // (relayout(W, H) would make it a focusable window: a tap on it took the app's focus)
+            host.relayout(lp);
+            place();
+            D.log("window bar: task " + bars.task + ": " + getClass().getSimpleName().toLowerCase() + " " + width + "x" + height + " at the task's "
+                    + (index == 0 ? "top" : "bottom") + " (task " + width + "x" + taskHeight + ")");
+        }
+
+        void remove(ActivityManager.RunningTaskInfo i) {
+            ActivityManager.RunningTaskInfo t = i != null ? i : DesktopTasks.task(bars.task);
+            if (pkg != null && t != null) {   // (a task that went released its overlays itself)
+                com.android.server.LocalServices.getService(com.android.server.wm.WindowManagerInternal.class).removeTrustedTaskOverlay(bars.task, pkg);
+                WindowContainerTransaction wct = new WindowContainerTransaction();
+                insets(wct, t, false);
+                apply(wct);
+            }
+            host.release();
+            view = null; pkg = null;
+        }
+
+        private static void apply(WindowContainerTransaction wct) {
+            try { DesktopTasks.served().getWindowOrganizerController().applyTransaction(wct); }
+            catch (android.os.RemoteException e) { throw e.rethrowAsRuntimeException(); }
+        }
+
+        /** KEYCODE_BACK as SystemUI's KeyButtonView injects it (down at the press, up at its end; canceled: FLAG_CANCELED) */
+        private long downTime;
+        boolean back(View v, MotionEvent e, String where) {
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    downTime = SystemClock.uptimeMillis();
+                    v.setPressed(true);
+                    key(KeyEvent.ACTION_DOWN, 0);
+                    break;
+                case MotionEvent.ACTION_UP:
+                    v.setPressed(false);
+                    D.log("window bar: task " + bars.task + ": Back (" + where + ")");
+                    key(KeyEvent.ACTION_UP, 0);
+                    break;
+                case MotionEvent.ACTION_CANCEL:
+                    v.setPressed(false);
+                    key(KeyEvent.ACTION_UP, KeyEvent.FLAG_CANCELED);
+                    break;
+                default:
+            }
+            return true;
+        }
+        private void key(int action, int flags) {
+            KeyEvent k = new KeyEvent(downTime, SystemClock.uptimeMillis(), action, KeyEvent.KEYCODE_BACK, 0, 0, KeyCharacterMap.VIRTUAL_KEYBOARD, 0,
+                    flags | KeyEvent.FLAG_FROM_SYSTEM | KeyEvent.FLAG_VIRTUAL_HARD_KEY, InputDevice.SOURCE_KEYBOARD);
+            k.setDisplayId(ctx.getDisplayId());
+            context.getSystemService(InputManager.class).injectInputEvent(k, InputManager.INJECT_INPUT_EVENT_MODE_ASYNC);
+        }
+        /** a click of the keyboard's or an accessibility service's (the touch listener has the pointer's): Back down and up */
+        void backClick(String where) {
+            downTime = SystemClock.uptimeMillis();
+            D.log("window bar: task " + bars.task + ": Back (" + where + ")");
+            key(KeyEvent.ACTION_DOWN, 0);
+            key(KeyEvent.ACTION_UP, 0);
+        }
+
+        int px(float dp) { return Math.round(dp * dpi / 160f); }
+
+        /** the framework's text of that name in the user's language (not among its symbols), else the English one */
+        String text(String name, String english) {
+            int id = ctx.getResources().getIdentifier(name, "string", "android");
+            return id != 0 ? ctx.getResources().getString(id) : english;
+        }
+
+        /** a vector outline of viewport size v as a drawable of sizeDp (filled, tinted by its button) */
+        Drawable icon(String path, float v, int sizeDp) {
+            ShapeDrawable d = new ShapeDrawable(new PathShape(android.util.PathParser.createPathFromPathData(path), v, v));
+            d.setIntrinsicWidth(px(sizeDp));
+            d.setIntrinsicHeight(px(sizeDp));
+            return d;
+        }
+
+        ImageButton button(Drawable icon, String description) {
+            ImageButton b = new ImageButton(ctx);
+            b.setImageDrawable(icon);
+            b.setScaleType(android.widget.ImageView.ScaleType.CENTER);
+            b.setContentDescription(description);
+            b.setFocusable(false);   // the pointer's, as the desktop's title bar buttons
+            return b;
+        }
+    }
+
+    private static final int MAXIMIZED = 1;
+
+    /** The caption at the top of the task. */
+    private static final class Caption extends Bar {
+        final boolean back;
+        private TextView title;
+        private ImageButton maximize;
+        private final java.util.List<ImageButton> buttons = new java.util.ArrayList<>();
+        private String shownColors;
+
+        Caption(Bars b, boolean back, ActivityManager.RunningTaskInfo i) {
+            super(b, i, 0, dp(com.android.internal.policy.SystemBarUtils.getDesktopViewAppHeaderHeightId()), "Caption");
+            this.back = back;
+            LinearLayout row = new LinearLayout(ctx);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            Resources r = ctx.getResources();
+            if (back) {
+                ImageButton bk = button(icon(ARROW_BACK, 24, 20), text("back_button_label", "Back"));
+                bk.setOnTouchListener((v, e) -> back(v, e, "caption"));
+                bk.setOnClickListener(v -> backClick("caption"));
+                row.addView(bk, new LinearLayout.LayoutParams(height, height));
+                buttons.add(bk);
+            }
+            title = new TextView(ctx);
+            title.setSingleLine(true);
+            title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14);
+            title.setPaddingRelative(back ? px(4) : px(16), 0, px(8), 0);
+            title.setText(b.title);
+            row.addView(title, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            ImageButton min = button(icon(MINIMIZE, 960, 20), "Minimize");
+            min.setOnClickListener(v -> ask("minimize"));
+            maximize = button(icon(MAXIMIZE, 24, 16), "");
+            maximize.setOnClickListener(v -> ask("maximize", bars.maximized ? "off" : "on"));
+            ImageButton close = button(icon(CLOSE, 24, 20), text("close_button_text", "Close"));
+            close.setOnClickListener(v -> ask("close"));
+            for (ImageButton x : new ImageButton[] {min, maximize, close}) { row.addView(x, new LinearLayout.LayoutParams(height, height)); buttons.add(x); }
+            row.setOnTouchListener((v, e) -> drag(e));
+            row.setOnGenericMotionListener((v, e) -> {   // the secondary button of a mouse: the desktop's window menu there
+                if (e.getActionMasked() == MotionEvent.ACTION_BUTTON_PRESS && e.getActionButton() == MotionEvent.BUTTON_SECONDARY) {
+                    ask("menu", String.valueOf((int) e.getX()), String.valueOf((int) e.getY()));
+                    return true;
+                }
+                return false;
+            });
+            colors();
+            show(row, i, "Caption");
+        }
+
+        @Override void insets(WindowContainerTransaction wct, ActivityManager.RunningTaskInfo i, boolean add) {
+            for (int type : new int[] {WindowInsets.Type.captionBar(), WindowInsets.Type.mandatorySystemGestures()}) {
+                if (!add) { wct.removeInsetsSource(i.token, OWNER, index, type); continue; }
+                // an app's content below the caption, as WMShell's for an app that does not ask for a transparent caption
+                int flags = type == WindowInsets.Type.captionBar() ? InsetsSource.FLAG_FORCE_CONSUMING | InsetsSource.FLAG_FORCE_CONSUMING_OPAQUE_CAPTION_BAR : 0;
+                wct.addInsetsSource(i.token, OWNER, index, type, Insets.of(0, height, 0, 0), null, flags);
+            }
+        }
+
+        private void ask(String what, String... args) {
+            D.log("window bar: task " + bars.task + ": " + what + (args.length > 0 ? " " + String.join(" ", args) : ""));
+            if (!DesktopTasks.request(bars.task, what, args)) D.log("window bar: task " + bars.task + ": " + what + " not asked (no window of the desktop)");
+        }
+
+        private float downX, downY;
+        private long lastUp;
+        private boolean moving;
+        /** a drag beyond the touch slop moves the window (the desktop takes the pointer); a double click maximizes or restores */
+        private boolean drag(MotionEvent e) {
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    downX = e.getRawX(); downY = e.getRawY(); moving = false;
+                    break;
+                case MotionEvent.ACTION_MOVE:
+                    if (!moving && Math.hypot(e.getRawX() - downX, e.getRawY() - downY) > ViewConfiguration.get(ctx).getScaledTouchSlop()) {
+                        moving = true;
+                        ask("move");
+                    }
+                    break;
+                case MotionEvent.ACTION_UP:
+                    if (moving) break;
+                    if (e.getEventTime() - lastUp < ViewConfiguration.getDoubleTapTimeout()) { lastUp = 0; ask("maximize", bars.maximized ? "off" : "on"); }
+                    else lastUp = e.getEventTime();
+                    break;
+                default:
+            }
+            return true;
+        }
+
+        /** WMShell's themed header (AppHeaderViewHolder) of the system's night mode; the title and maximize's icon and description */
+        void colors() {
+            boolean dark = (ctx.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+            boolean focused = bars.focused;
+            Resources r = ctx.getResources();
+            int bg = r.getColor(dark ? (focused ? android.R.color.system_surface_container_high_dark : android.R.color.system_surface_dim_dark)
+                    : (focused ? android.R.color.system_secondary_container_light : android.R.color.system_surface_container_low_light), null);
+            int fg = r.getColor(dark ? android.R.color.system_on_surface_dark : android.R.color.system_on_secondary_container_light, null);
+            int alpha = focused ? 255 : dark ? 140 : 166;   // WMShell's OPACITY_100, OPACITY_55, OPACITY_65
+            ColorStateList fgs = ColorStateList.valueOf(fg).withAlpha(alpha);
+            String key = String.format("%s, %s, background #%08x, foreground #%08x, %s, %s", dark ? "dark" : "light", focused ? "active" : "inactive",
+                    bg, fg, bars.maximized ? "restore" : "maximize", bars.title);
+            if (key.equals(shownColors)) return;
+            shownColors = key;
+            view().setBackgroundColor(bg);
+            title.setTextColor(fgs);
+            title.setText(bars.title);
+            maximize.setImageDrawable(bars.maximized ? icon(RESTORE, 24, 16) : icon(MAXIMIZE, 24, 16));
+            maximize.setContentDescription(bars.maximized ? "Restore" : text("maximize_button_text", "Maximize"));
+            int inset = px(6);
+            for (ImageButton b : buttons) {   // ButtonBackgroundDrawableUtils: the text colour at 11 % hovered, 15 % pressed
+                b.setImageTintList(fgs);
+                GradientDrawable o = new GradientDrawable();
+                o.setShape(GradientDrawable.OVAL);
+                o.setColor(new ColorStateList(new int[][] {{android.R.attr.state_pressed}, {android.R.attr.state_hovered}, {}},
+                        new int[] {withAlpha(fg, 38), withAlpha(fg, 28), 0}));
+                b.setBackground(new InsetDrawable(o, inset));
+            }
+        }
+        private View view() { return view != null ? view : title.getRootView(); }
+    }
+
+    /** The navigation bar at the bottom of the task. */
+    private static final class Nav extends Bar {
+        private final ImageButton back, home, recents;
+        private String shownTint;
+
+        Nav(Bars b, ActivityManager.RunningTaskInfo i) {
+            super(b, i, 1, dp(com.android.internal.R.dimen.navigation_bar_height), "NavigationBar");
+            int keyW = px(70);   // SystemUI's navigation_key_width
+            LinearLayout bar = new LinearLayout(ctx);
+            bar.setOrientation(LinearLayout.HORIZONTAL);
+            back = button(icon(SYSBAR_BACK, 20, 20), text("back_button_label", "Back"));
+            back.setOnTouchListener((v, e) -> back(v, e, "navigation bar"));
+            back.setOnClickListener(v -> backClick("navigation bar"));
+            home = button(icon(SYSBAR_HOME, 20, 20), "Home");
+            home.setOnClickListener(v -> {   // no launcher comes in front of the app: its window goes from the desktop (onStop)
+                D.log("window bar: task " + bars.task + ": Home (navigation bar): minimize");
+                DesktopTasks.request(bars.task, "minimize");
+            });
+            recents = button(icon(SYSBAR_RECENT, 20, 20), "Overview");
+            recents.setVisibility(View.INVISIBLE);   // isRecentsButtonDisabled: no overview
+            for (ImageButton k : new ImageButton[] {back, home, recents}) { k.setBackground(null); k.setPadding(0, 0, 0, 0); }
+            // config_navBarLayout: left[.5W],back[1WC];home;recent[1WC],right[.5W]
+            bar.addView(new View(ctx), new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, .5f));
+            bar.addView(centered(back, keyW), new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
+            bar.addView(home, new LinearLayout.LayoutParams(keyW, LinearLayout.LayoutParams.MATCH_PARENT));
+            bar.addView(centered(recents, keyW), new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
+            bar.addView(new View(ctx), new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, .5f));
+            colors(i);
+            show(bar, i, "NavigationBar");
+        }
+
+        private View centered(View key, int w) {
+            FrameLayout f = new FrameLayout(ctx);
+            f.addView(key, new FrameLayout.LayoutParams(w, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER));
+            return f;
+        }
+
+        @Override void place() { new SurfaceControl.Transaction().setPosition(root, 0, taskHeight - height).apply(); }
+
+        @Override void insets(WindowContainerTransaction wct, ActivityManager.RunningTaskInfo i, boolean add) {
+            // NavigationBar.getInsetsFrameProvider for button navigation (no gesture handler: no systemGestures at the sides)
+            for (int type : new int[] {WindowInsets.Type.navigationBars(), WindowInsets.Type.tappableElement(), WindowInsets.Type.mandatorySystemGestures()}) {
+                if (add) wct.addInsetsSource(i.token, OWNER, index, type, Insets.of(0, 0, 0, height), null, 0);
+                else wct.removeInsetsSource(i.token, OWNER, index, type);
+            }
+        }
+
+        /** LightBarController's single-tone tint: dark over a light navigation bar the app asks for, else light */
+        void colors(ActivityManager.RunningTaskInfo i) {
+            boolean light = i.taskDescription != null
+                    && (i.taskDescription.getSystemBarsAppearance() & WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS) != 0;
+            String k = light ? "dark icons (a light navigation bar)" : "light icons";
+            if (k.equals(shownTint)) return;
+            shownTint = k;
+            for (ImageButton b : new ImageButton[] {back, home, recents}) b.setImageTintList(ColorStateList.valueOf(light ? 0x99000000 : 0xffffffff));
+            if (view != null) D.log("window bar: task " + bars.task + ": navigation bar with " + k);
+        }
+    }
+
+    /** a dimension of the framework in dp */
+    private static int dp(int id) {
+        Resources s = Resources.getSystem();
+        return Math.round(s.getDimension(id) / s.getDisplayMetrics().density);
+    }
+
+    private static int withAlpha(int c, int a) { return (c & 0xffffff) | a << 24; }
+
+    // the icons' outlines (pathData of the vector drawables; viewport size): WMShell's header (desktop_mode_header_ic_*,
+    // decor_*_button_dark), SystemUI's navigation bar (ic_sysbar_*), Material's arrow_back (WMShell's caption Back)
+    private static final String ARROW_BACK = "M20,11H7.83l5.59,-5.59L12,4l-8,8 8,8 1.41,-1.41L7.83,13H20v-2z";
+    private static final String MINIMIZE = "M160,800L160,720L800,720L800,800L160,800Z";
+    private static final String MAXIMIZE = "M23.0,1.0v22.0H1V1h22zm-3,19H4V4h16v16z";
+    private static final String RESTORE = "M23,16H8V1h15v15zm-12,-3V4h9v9h-9zM4,8H1v15h15v-3H4V8z";
+    private static final String CLOSE = "M19,6.41L17.59,5 12,10.59 6.41,5 5,6.41 10.59,12 5,17.59 6.41,19 12,13.41 17.59,19 19,17.59 13.41,12z";
+    private static final String SYSBAR_BACK = "M15.5417 1.66669C15.1833 1.66669 14.8417 1.76669 14.5333 1.94169L3.21667 8.74169C2.775 9.00002 2.5 9.48335 2.5 10"
+            + "C2.5 10.5167 2.775 11 3.21667 11.2584L14.5333 18.05C14.8417 18.2334 15.1833 18.325 15.5417 18.325C16.625 18.325 17.5 17.45 17.5 16.3667"
+            + "V3.62502C17.5 2.54169 16.625 1.66669 15.5417 1.66669Z";
+    private static final String SYSBAR_HOME = "M10.0001 18.3334C5.40008 18.3334 1.66675 14.6 1.66675 10C1.66675 5.40002 5.40008 1.66669 10.0001 1.66669"
+            + "C14.6001 1.66669 18.3334 5.40002 18.3334 10C18.3334 14.6 14.6001 18.3334 10.0001 18.3334Z";
+    private static final String SYSBAR_RECENT = "M4.47634 2.5H15.5241C16.6164 2.5 17.5002 3.38382 17.5002 4.4761V15.5239C17.5002 16.6162 16.6164 17.5 15.5241 17.5"
+            + "H4.47634C3.38407 17.5 2.50024 16.6162 2.50024 15.5239V4.4761C2.50024 3.38382 3.38407 2.5 4.47634 2.5Z";
+
+}
