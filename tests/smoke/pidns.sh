@@ -163,7 +163,7 @@ if [ "$mode" = check ]; then
     chk "... keystore2's listEntries of the app's namespace: its own keys only" "grep -q '^NSP keys $P list app ok [1-9]: .*ns-key-$P' $L && ! grep -qE '^NSP keys $P list app .*ns-key-$O2( |\$)' $L"
     # open (a finding of round F2.1b): keystore2 decides without AOSP's policy, so an app lists the namespaces of the system's domains
     # (keystore2_key_contexts: vold, wifi, locksettings), which a device refuses (PERMISSION_DENIED); recorded, not checked
-    grep -E '^NSP keys $P list selinux ' $L | sort -u | sed 's/^NSP /open: /' >> $O/summary.txt
+    grep -E "^NSP keys $P list selinux " $L | sort -u | sed 's/^NSP /open: /' >> $O/summary.txt
     chk "... and none the system alone finds (artd, apexservice, KeyMint, keystore2's authorization, dnsresolver, the audio HAL, AHL's desktop bridge), neither by name nor in listServices" "[ \$(grep -E '^NSP service $P ($(echo artd apexservice android.hardware.security.keymint.IKeyMintDevice/default android.security.authorization dnsresolver android.hardware.audio.core.IModule/default ahl.desktop | tr ' ' '|')) none\$' $L | sort -u | wc -l) = 7 ] && grep -qE '^NSP services $P listed [1-9][0-9]*, system-only: none\$' $L"
   done
   chk "isoshare and isoshare2 (one shared user id) share one sandbox (pid and mount namespace)" "[ -n '$(v $S1 pidns)' ] && [ '$(v $S1 pidns)' = '$(v $S2 pidns)' ] && [ '$(v $S1 mntns)' = '$(v $S2 mntns)' ] && [ '$(v $S1 pidns)' != '$(v $A pidns)' ]"
