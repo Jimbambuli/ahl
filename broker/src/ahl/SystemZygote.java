@@ -29,9 +29,6 @@ final class SystemZygote {
     private static android.net.LocalSocket zygote;   // kept: its descriptor is the listening socket's
 
     static void serveZygote() throws java.io.IOException {
-        // the kernel reports the uid of a process' sandbox, not the one AMS started it for: Process.getUidForPid (AMS:
-        // ContentProviderHelper.isProcessAliveLocked, a provider's process still the one of its record) takes the record's
-        android.os.Process.setRecordedUidOfPid(Rpc::uidOf);
         android.net.LocalSocket l = zygote = new android.net.LocalSocket(android.net.LocalSocket.SOCKET_STREAM);
         l.bind(new android.net.LocalSocketAddress("/dev/socket/zygote", android.net.LocalSocketAddress.Namespace.FILESYSTEM));
         android.net.LocalServerSocket srv = new android.net.LocalServerSocket(l.getFileDescriptor());

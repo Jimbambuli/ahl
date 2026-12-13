@@ -19,8 +19,8 @@
 #          PackageManagerService comes up beside AOSP's PackageInstaller, the starter holds the role HOME
 #   update an update of the Flatpak (to the commit FP_UPDATE_COMMIT of its branch: a build with another starter app, signed
 #          with another key) as a system update of the world: its fingerprints change and the PackageManager takes its upgrade
-#          path once (package cache, the starter app's new certificate with its data kept); at the next start without a change
-#          the same fingerprints and no upgrade
+#          path once (package cache, the starter app's new certificate with its data kept, the boot dexopt boot-after-ota);
+#          at the next start without a change the same fingerprints, no upgrade and no boot dexopt
 #   win    hello's window on a desktop: a test session of KWin (kwin_wayland --virtual) or, with FP_COMPOSITOR=mutter, of
 #          Mutter (mutter --headless, its screenshot a frame of its screen cast: tests/smoke/mutterseat.py over a PipeWire of
 #          the session) on the caller's runtime directory, which must be a private one (never the user's session); the
@@ -196,6 +196,13 @@ case $C in
     chk "... its package cache under the new fingerprint (the packages parsed anew)" "[ -s $O/cache.txt ] && ! cmp -s $O/cache.txt $O/cache2.txt && cmp -s $O/cache2.txt $O/cache3.txt"
     chk "the starter app's new certificate: a system app's signature changed, its data retained (ReconcilePackageUtils)" "grep -aq 'System package $P signature changed; retaining data' $O/logcat2.txt && changed sig"
     chk "... the file of its data is kept after the update and at the next start" "grep -qx kept $O/marker2.txt && grep -qx kept $O/marker3.txt"
+    # SystemServer's boot dexopt (UpdatePackagesIfNeeded) as on a device after an OTA: at the first start (first-boot: the starter
+    # app compiled into the global dalvik-cache) and after the update (boot-after-ota: every app checked again, the starter app's
+    # new APK too; its code stays valid where its dex files are the same, as between the two builds here, which differ in their
+    # key only), without a failure; none at the next start
+    bd() { grep -ac "Starting boot dexopt for reason $1" $O/logcat$2.txt; }
+    nofail() { ! grep -aqE 'ArtService: (Unexpected package-level exception|Failed to dexopt|Dexopt result: .*status=FAILED)' $O/logcat$1.txt; }
+    chk "the boot dexopt at the first start (first-boot, the starter app compiled) and after the update (boot-after-ota, its new APK checked), without a failure; none at the next start" "[ \$(bd first-boot) = 1 ] && [ \$(bd boot-after-ota 2) = 1 ] && [ \$(grep -ac 'Starting boot dexopt' $O/logcat3.txt) = 0 ] && nofail && nofail 2 && grep -aq 'Dexopt result: \[packageName = $P\].*status=PERFORMED' $O/logcat.txt && grep -aqE 'Dexopt result: \[packageName = $P\].*status=(PERFORMED|SKIPPED)' $O/logcat2.txt"
     chk "its lastUpdateTime stays its first scan's, as AOSP's for a system app (InstallPackageHelper: the boot scan's time, no SCAN_UPDATE_TIME)" "[ -n \"\$(lut)\" ] && [ \"\$(lut)\" = \"\$(lut 2)\" ] && [ \"\$(lut 2)\" = \"\$(lut 3)\" ]"
     for n in '' 2 3; do echo "start ${n:-1}: $(fp $n) $(lut $n) $(sig $n)"; done >> $O/summary.txt;;
   zygend)

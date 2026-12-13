@@ -83,6 +83,10 @@ chk "installd: pm clear empties it" "grep -qx Success $O/clear.txt && grep -q 's
 chk "a stand-in's method not implemented fails (installd freeCache)" "grep -q 'stand-in: installd freeCache from uid [0-9]*: unsupported' $O/broker.log"
 chk "apexservice: a vendor APEX in the vendor partition" "grep -q 'apexservice with [0-9]* active packages.*, com.android.hardware.audio VENDOR' $O/broker.log"
 chk "DeviceLockService runs (FEATURE_DEVICE_LOCK of its APEX): its controller app does not crash" "grep -q 'system services: step devicelock ok' $O/broker.log && ! grep -qs 'FATAL EXCEPTION' $H/log/com.android.devicelockcontroller.log"
+# init's domains (AHL 8.3 §6.2): the vendor HALs of the device (aosp/vendor/ahl/sepolicy: vendor_file_contexts) in those of
+# AOSP's default implementations, as goldfish labels them; none of the world's bionic services without one
+chk "the device's HALs in their SELinux domains (composer, allocator, KeyMint: their labels in vendor_file_contexts)" "grep -q 'hals: started vendor.hwcomposer-3 .* in u:r:hal_graphics_composer_default:s0' $O/broker.log && grep -q 'hals: started vendor.graphics.allocator .* in u:r:hal_graphics_allocator_default:s0' $O/broker.log && grep -q 'hals: started vendor.keymint-default .* in u:r:hal_keymint_default:s0' $O/broker.log"
+chk "no service of /system, /vendor or an APEX without a domain (the audio HAL is a glibc program, ahl_resolv AHL's own)" "! grep 'hals: started .*, no domain' $O/broker.log | grep -v ' (/host/bin/ahl_audio_hal)\| (/system/bin/ahl_resolv '"
 chk "no linker refusal" "! grep -q 'not accessible for the namespace' $O/broker.log $H/log/*.log"
 touch $O/done; for i in $(seq 100); do kill -0 $BW 2>/dev/null || break; sleep 0.1; done
 grep -o 'stand-in: [^ ]* [^ ]*' $O/broker.log | sort -u > $O/standins.txt

@@ -47,6 +47,7 @@ public class Main extends Activity {
                 d.putInt("app", Process.myPid()); d.putInt("uid", Process.myUid()); d.putInt("zygote", android.system.Os.getppid()); d.putInt("sibling", sibling);
                 d.putString("file", secret.getPath()); d.putString("apk", getPackageCodePath());
                 d.putString("run", System.getenv("AHL_RUN")); d.putString("apps", System.getenv("AHL_APPS")); d.putString("reg", System.getenv("AHL_REG")); d.putString("home", "" + System.getenv("HOME"));
+                d.putStringArray("props_foreign", Props.foreign());
                 d.putString("xdg", "" + System.getenv("XDG_RUNTIME_DIR")); d.putString("wayland", "" + System.getenv("WAYLAND_DISPLAY"));
                 m.setData(d);
                 m.replyTo = new Messenger(new Handler(getMainLooper()) {

@@ -8,6 +8,7 @@
 // appzygote) shows it a view: with "serve VIEWDIR DOMAIN...", VIEWDIR/DOMAIN holds hard links of the files that AOSP's
 // compiled policy lets a process of DOMAIN open, read and map (AHL_SELINUX_POLICY, external-selinux-0001), the files the
 // kernel lets it read on a device; the property service updates them in place, so a view shows every later value too.
+// Each view holds in VIEWDIR/DOMAIN/isolated_app those of its files that an isolated process (isolated_app) reads.
 // With the argument "serve" it then stays and is init's property service: it sets properties at run time for the
 // processes that share the area, on /dev/socket/PROP_SERVICE_NAME (bionic's PROP_MSG_SETPROP2 protocol,
 // system/core/init/property_service.cpp): ro. properties are set once; ctl. messages (ctl.start, ctl.stop, ctl.restart NAME)
@@ -169,34 +170,66 @@ std::string label(const std::string& file) {
     return file;
 }
 
-// VIEWDIR/DOMAIN for each domain: the area files a process of the domain may read (get_prop: open, read, map)
+// A process of domain d may read area file f (get_prop: open, read, map)
+bool mayRead(const std::string& d, const std::string& f) {
+    const std::string scon = "u:r:" + d + ":s0", tcon = label(f);
+    for (const char* perm : {"open", "read", "map"})
+        if (selinux_check_access(scon.c_str(), tcon.c_str(), "file", perm, nullptr) != 0) return false;
+    return true;
+}
+
+// The domain of an app's isolated processes (seapp_contexts: isolatedComputeApp, whatever the app's own domain)
+constexpr const char* kIsolated = "isolated_app";
+
+// Directory view anew (as the area): hard links of the files of PROP_DIRNAME that domain d and every domain of also may read
+int32_t makeView(const std::string& view, const std::string& d, const std::vector<std::string>& also) {
+    if (DIR* v = opendir(view.c_str())) {
+        while (const dirent* e = readdir(v)) if (e->d_name[0] != '.') unlinkat(dirfd(v), e->d_name, 0);
+        closedir(v);
+    }
+    mkdir(view.c_str(), 0755);
+    DIR* a = opendir(PROP_DIRNAME);
+    if (a == nullptr) return fail("cannot read " + std::string(PROP_DIRNAME));
+    uint32_t shown = 0, hidden = 0;
+    while (const dirent* e = readdir(a)) {
+        if (e->d_name[0] == '.' || e->d_type == DT_DIR) continue;   // the area's files (not the directory isolated_app below)
+        const std::string f = e->d_name;
+        bool may = mayRead(d, f);
+        for (const std::string& o : also) may = may && mayRead(o, f);
+        if (!may) { hidden++; continue; }
+        if (link((std::string(PROP_DIRNAME) + "/" + f).c_str(), (view + "/" + f).c_str()) != 0) {
+            closedir(a);
+            return fail("cannot link " + f + " into " + view);
+        }
+        shown++;
+    }
+    closedir(a);
+    std::cerr << "ahl_property_area: " << d << (also.empty() ? "" : " (of " + also[0] + ")") << " reads " << shown << " of "
+              << shown + hidden << " area files" << std::endl;
+    return 0;
+}
+
+// Directory dir anew: those of the area's files that the isolated processes of an app of domain d read (d empty: of the
+// system's packages, which see the whole area)
+int32_t makeIsolatedView(const std::string& dir, const std::string& d) {
+    if (DIR* v = opendir(dir.c_str())) {
+        while (const dirent* e = readdir(v)) if (e->d_name[0] != '.') unlinkat(dirfd(v), e->d_name, 0);
+        closedir(v);
+        rmdir(dir.c_str());
+    }
+    return makeView(dir, kIsolated, d.empty() ? std::vector<std::string>() : std::vector<std::string>{d});
+}
+
+// VIEWDIR/DOMAIN for each domain: the area files a process of the domain may read; in it, and in the area itself for the
+// system's packages, the directory isolated_app with those of them the app's isolated processes read (they are forked in the
+// app's sandbox and drop the others at their start, as bionic does after the zygote's setcon on a device: libahl_d_appzygote
+// isolate())
 int32_t makeViews(const std::string& dir, const std::vector<std::string>& domains) {
     mkdir(dir.c_str(), 0755);
+    if (makeIsolatedView(std::string(PROP_DIRNAME) + "/" + kIsolated, "") != 0) return 1;
     for (const std::string& d : domains) {
-        const std::string view = dir + "/" + d, scon = "u:r:" + d + ":s0";
-        if (DIR* v = opendir(view.c_str())) {   // anew each time, as the area
-            while (const dirent* e = readdir(v)) if (e->d_name[0] != '.') unlinkat(dirfd(v), e->d_name, 0);
-            closedir(v);
-        }
-        mkdir(view.c_str(), 0755);
-        DIR* a = opendir(PROP_DIRNAME);
-        if (a == nullptr) return fail("cannot read " + std::string(PROP_DIRNAME));
-        uint32_t shown = 0, hidden = 0;
-        while (const dirent* e = readdir(a)) {
-            if (e->d_name[0] == '.') continue;
-            const std::string f = e->d_name, tcon = label(f);
-            bool may = true;
-            for (const char* perm : {"open", "read", "map"})
-                may = may && selinux_check_access(scon.c_str(), tcon.c_str(), "file", perm, nullptr) == 0;
-            if (!may) { hidden++; continue; }
-            if (link((std::string(PROP_DIRNAME) + "/" + f).c_str(), (view + "/" + f).c_str()) != 0) {
-                closedir(a);
-                return fail("cannot link " + f + " into " + view);
-            }
-            shown++;
-        }
-        closedir(a);
-        std::cerr << "ahl_property_area: " << d << " reads " << shown << " of " << shown + hidden << " area files" << std::endl;
+        const std::string view = dir + "/" + d;
+        if (makeView(view, d, {}) != 0 || makeIsolatedView(view + "/" + kIsolated, d) != 0) return 1;
     }
     return 0;
 }

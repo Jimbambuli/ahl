@@ -106,6 +106,7 @@ json.dump(j, open(sys.argv[2], "w"), indent=1)' $X/system/core/libprocessgroup/p
   # APEX packages, unpacked as apexd activates them (flattened, apex-info-list.xml)
   mkdir -p $OUT/apex; local a info n v m
   { echo '<?xml version="1.0" encoding="utf-8"?>'; echo '<apex-info-list>'; } > $OUT/apex/apex-info-list.xml
+  : > $OUT/apex/apex_file_contexts
   # The package files stay where the system image has them (PackageManagerService parses every active one, InstallPackageHelper
   # scanApexPackages); a compressed one also decompressed, as apexd keeps it in /data/apex/decompressed (its active path).
   # Their paths as apexd writes them (/system/apex/..., /vendor/apex/...): the broker sees /system and /vendor as the mount points
@@ -118,6 +119,13 @@ json.dump(j, open(sys.argv[2], "w"), indent=1)' $X/system/core/libprocessgroup/p
     info=$($HX/bin/deapexer info $a); n=$(echo "$info" | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["name"])')
     v=$(echo "$info" | python3 -I -c 'import json,sys; print(json.load(sys.stdin).get("version",0))')
     $HX/bin/deapexer --debugfs_path $HX/bin/debugfs_static --fsckerofs_path $HX/bin/fsck.erofs extract $a $OUT/apex/$n > /dev/null
+    # the labels its image gives its programs (their security.selinux, from the APEX's file_contexts at build time), which init
+    # reads from the file when it starts one as a service: the unpacked files carry none, so as file_contexts lines of their
+    # paths under /apex (the broker's init role: Rpc.execDomain)
+    $HX/bin/deapexer --debugfs_path $HX/bin/debugfs_static --fsckerofs_path $HX/bin/fsck.erofs list -Z $a | python3 -I -c 'import re, sys
+for l in sys.stdin:
+    p, _, c = l.rstrip("\n").rpartition(" ")
+    if p.startswith("./bin/") and not p.endswith("/"): print(re.escape("/apex/" + sys.argv[1] + p[1:]), c)' $n >> $OUT/apex/apex_file_contexts
     rm -rf $OUT/apex/$n/lib   # no 32 bit
     m=/$f; if [[ $f = *.capex ]]; then m=/system/apex/decompressed/$n@$v.decompressed.apex; mv $a $OUT$m; fi
     echo "  <apex-info moduleName=\"$n\" modulePath=\"$m\" preinstalledModulePath=\"/$f\" versionCode=\"$v\" versionName=\"\" isFactory=\"true\" isActive=\"true\" lastUpdateMillis=\"0\" provideSharedApexLibs=\"false\" partition=\"$(echo ${f%/apex/*} | sed 's|.*/||' | tr a-z A-Z)\"/>" >> $OUT/apex/apex-info-list.xml

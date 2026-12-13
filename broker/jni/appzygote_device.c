@@ -60,6 +60,7 @@
 //               descriptor under /proc/self/fd/ gives the path below it as on a device (/system/..., /apex/...); the
 //               zygote's descriptor check before each fork (fd_utils.cpp) knows only those
 #define _GNU_SOURCE
+#include <dirent.h>
 #include <dlfcn.h>
 #include <errno.h>
 #include <linux/capability.h>
@@ -102,6 +103,8 @@ static struct {
     void (*property_read_callback)(const prop_info*, void (*)(void*, const char*, const char*, uint32_t), void*);
     int (*property_get)(const char*, char*);
     int (*log_print)(int, const char*, const char*, ...);   // liblog's, when the program has it
+    int (*access)(const char*, int);
+    int (*properties_init)(void);   // bionic's __system_properties_init (not in the NDK's libc)
 } next;
 
 static int32_t resolved;
@@ -122,6 +125,8 @@ static void resolve_next(void) {
                                   dlsym(RTLD_NEXT, "__system_property_read_callback");
     next.property_get = (int (*)(const char*, char*))dlsym(RTLD_NEXT, "__system_property_get");
     next.log_print = (int (*)(int, const char*, const char*, ...))dlsym(RTLD_DEFAULT, "__android_log_print");
+    next.access = (int (*)(const char*, int))dlsym(RTLD_NEXT, "access");
+    next.properties_init = (int (*)(void))dlsym(RTLD_NEXT, "__system_properties_init");
     __atomic_store_n(&resolved, 1, __ATOMIC_RELEASE);
 }
 #define NEXT(f) (__atomic_load_n(&resolved, __ATOMIC_ACQUIRE) != 0 ? next.f : (resolve_next(), next.f))
@@ -144,18 +149,61 @@ static size_t world_len;
 static int32_t is_isolated(uid_t u) { return u % 100000 >= 90000 && u % 100000 <= 99999; }   // AID_ISOLATED_START..END (app zygotes' and others)
 static int32_t specialized;   // the uid change of the zygote's specialization was made: not dumpable from then on (above)
 
-// an isolated process: the uid it reports, its broker socket, Landlock and seccomp (above); single-threaded (the zygote's
-// child). A confinement the kernel refuses ends the process: it never runs with less than the kernel offers.
+// The property areas of isolated_app (seapp_contexts: an app's isolated processes, whatever its own domain): the app's view of
+// the area holds those it reads in its directory isolated_app (aosp/vendor/ahl/hal/PropertyArea.cpp), hard links of the same
+// files. On a device bionic drops the areas the new domain cannot read after the zygote's setcon (selinux_android_setcon:
+// __system_properties_init, ContextNode::ResetAccess, by access(2)); the zygote has mapped those its preload read.
+#define PROPS "/dev/__properties__/"
+#define ISOLATED_PROPS PROPS "isolated_app/"
+#define MAX_PROPS 512
+static char isolated_props[MAX_PROPS][96];   // the paths in ISOLATED_PROPS of its area files
+static size_t n_isolated_props;
+static int32_t list_isolated_props(void) {
+    DIR* d = opendir(ISOLATED_PROPS);
+    if (d == NULL) return -1;
+    for (struct dirent* e; (e = readdir(d)) != NULL;) {
+        if (e->d_name[0] == '.') continue;
+        if (n_isolated_props == MAX_PROPS || snprintf(isolated_props[n_isolated_props], sizeof(isolated_props[0]), "%s%s", ISOLATED_PROPS,
+                                                      e->d_name) >= (int)sizeof(isolated_props[0])) { closedir(d); return -1; }
+        n_isolated_props++;
+    }
+    closedir(d);
+    return 0;
+}
+// what access(2) answers an isolated process for an area file of the app's view, as SELinux on a device: only isolated_app's
+static int32_t isolated_may_read(const char* path) {
+    if (strncmp(path, PROPS, sizeof(PROPS) - 1) != 0) return 1;
+    for (size_t i = 0; i < n_isolated_props; i++)
+        if (strcmp(path + sizeof(PROPS) - 1, isolated_props[i] + sizeof(ISOLATED_PROPS) - 1) == 0) return 1;
+    return 0;
+}
+int access(const char* path, int mode) {
+    if (isolated >= 0 && path != NULL && !isolated_may_read(path)) { errno = EACCES; return -1; }
+    return NEXT(access)(path, mode);
+}
+
+// an isolated process: the uid it reports, its broker socket, Landlock and seccomp (above), the property areas of isolated_app;
+// single-threaded (the zygote's child). A confinement the kernel refuses ends the process: it never runs with less than the
+// kernel offers.
 static void isolate(uid_t u) {
     char sock[64];
     snprintf(sock, sizeof(sock), "/dev/socket/isolated/%u", (uint32_t)u);
+    if (list_isolated_props() != 0) {
+        fprintf(stderr, "ahl-appzygote: isolated uid %u: no list of isolated_app's property areas (%s): ends\n", (uint32_t)u, ISOLATED_PROPS);
+        _exit(127);
+    }
     // /data/app: the code of its app, the only one the sandbox shows (box.sh appzygote), as SELinux lets every app domain
     // read and run apk_data_file (app.te); last in the list, left out where the sandbox has none. /metadata/aconfig/maps and boot: the flag
-    // storage, which every domain reads (domain.te: r_dir_file(domain, aconfig_storage_metadata_file); box.sh)
-    const char* ro[] = {"/system", "/vendor", "/product", "/apex", "/linkerconfig", "/dev/__properties__", "/proc",
-                        "/sys/devices/system/cpu", "/data/resource-cache", "/metadata/aconfig/maps", "/metadata/aconfig/boot", "/data/app"};
+    // storage, which every domain reads (domain.te: r_dir_file(domain, aconfig_storage_metadata_file); box.sh). Of the
+    // property area only isolated_app's files (their inodes: the names in /dev/__properties__ are the same files)
+    const char* fixed[] = {"/system", "/vendor", "/product", "/apex", "/linkerconfig", "/proc",
+                           "/sys/devices/system/cpu", "/data/resource-cache", "/metadata/aconfig/maps", "/metadata/aconfig/boot", "/data/app"};
+    const size_t nf = sizeof(fixed) / sizeof(fixed[0]) - (access("/data/app", F_OK) == 0 ? 0 : 1);
+    static const char* ro[sizeof(fixed) / sizeof(fixed[0]) + MAX_PROPS];
+    size_t n = 0;
+    for (size_t i = 0; i < nf; i++) ro[n++] = fixed[i];
+    for (size_t i = 0; i < n_isolated_props; i++) ro[n++] = isolated_props[i];
     const char* sockets[] = {sock, "/dev/socket/logdw"};
-    size_t n = sizeof(ro) / sizeof(ro[0]) - (access("/data/app", F_OK) == 0 ? 0 : 1);
     if (seal_landlock_abi() >= 1 && seal_landlock(ro, n, NULL, sockets, 2) != 0) {
         fprintf(stderr, "ahl-appzygote: isolated uid %u: Landlock ABI %ld refused: ends\n", (uint32_t)u, seal_landlock_abi());
         _exit(127);
@@ -165,6 +213,11 @@ static void isolate(uid_t u) {
         _exit(127);
     }
     isolated = (int32_t)u;
+    // the areas isolated_app does not read are unmapped (access above), as after setcon
+    if (NEXT(properties_init) == NULL || next.properties_init() != 0) {
+        fprintf(stderr, "ahl-appzygote: isolated uid %u: the property areas not reset: ends\n", (uint32_t)u);
+        _exit(127);
+    }
     char m[200], r[150];
     seal_report(r, sizeof(r));
     snprintf(m, sizeof(m), "isolated uid %u: its own broker socket, %s", (uint32_t)u, r);

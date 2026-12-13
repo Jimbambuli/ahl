@@ -7,6 +7,7 @@
 # processes start, under seccomp (no network, nothing written, no other process); what Landlock adds is checked where the
 # ABI has it, and its report (the app's log; the self-test's property for the kernel's run). What the service manager lets an
 # isolated process find: what isolated_app finds on a device (AOSP's policy, ahl.Broker.Sm.canFind), no Codec2 among it.
+# The properties it reads: isolated_app's areas, not the others of its app's view (Props.isolated).
 # Recorded, not checked: the app zygote's preload (IsoZ "preload").
 # usage: iso.sh TREE OUTDIR    exit 0 if only the ways named below are open (OUTDIR/summary.txt; OUTDIR/MODE-iso.txt)
 #   env ISO_MODES (default "kernel abi5 abi0")
@@ -46,6 +47,14 @@ run() {   # MODE ABI (empty: the kernel's)
   chk "$m: an isolated process finds what it finds on a device (activity, display, package, AHL's thread priority)" "[ \$(grep -cE '^ISO try service isolated[0-9]+ (activity|display|ahl.thread_priority) found\$' $f) -ge 5 ]"
   chk "$m: ... and nothing an app alone or the system finds (audio, media, Codec2, keystore2, artd, KeyMint, ...), nor in listServices" \
     "! grep -E '^ISO try service isolated[0-9]+ ' $f | grep -vE ' (activity|display|package|ahl.thread_priority) ' | grep -qv ' none\$' && [ \$(grep -cE '^ISO try service isolated[0-9]+ [^ ]+ none\$' $f) -ge 13 ] && grep -q '^ISO try services isolated' $f && ! grep '^ISO try services isolated' $f | grep -qvE 'listed [1-9][0-9]*, system-only: none\$'"
+  # the property areas of isolated_app (AHL 8.3 §6.2), not those of its app: the others of the app's view unmapped (bionic's reset
+  # after setcon on a device; libahl_d_appzygote isolate()) and with Landlock not opened; a property every domain reads. Without
+  # Landlock bionic opens an area again where a property of it is read (GetPropAreaForName leaves the denial to the kernel): the
+  # app's areas readable (reduced, as its files)
+  if [ "$abi" = 0 ]; then chk "abi0: an isolated process reads isolated_app's property areas; its app's others open (no Landlock: reduced)" \
+    "[ \$(grep -cE '^ISO try props isolated foreign [1-9][0-9]* opened [1-9][0-9]* mapped [0-9]+ sdk [0-9]+\$' $f) -ge 1 ]"
+  else chk "$m: an isolated process reads isolated_app's property areas, none of its app's others (unmapped, not opened)" \
+    "[ \$(grep -cE '^ISO try props isolated foreign [1-9][0-9]* opened 0 mapped 0 sdk [0-9]+\$' $f) -ge 1 ]"; fi
   case $m in
     kernel) chk "kernel: Landlock in force (the app's files, its broker socket); the report says what" "grep -q 'try data-read=e13' $f && grep -q 'try app-broker=e13' $f && grep -aqE 'isolated uid 99[0-9]{3}: its own broker socket, (full|reduced): seccomp, landlock [0-9]+' $O/kernel-logcat.txt"
       chk "kernel: the self-test's report (ro.ahl.isolated_protection) is the broker's" "p=\$(sed -n 's/^ISO protection //p' $f) && [ -n \"\$p\" ] && grep -qF \"system zygote: isolated processes: \$p\" $O/kernel-broker.log";;

@@ -31,7 +31,7 @@ wpf=(--sandbox-expose-path-ro=$WP)                                              
 acl() { mkdir -p /metadata/aconfig; ln -sfn $AC/maps /metadata/aconfig/maps; ln -sfn $AC/boot /metadata/aconfig/boot; }   # ... and its paths
 # box.sh hal SOCK UID PROGRAM ARG...   a native process of the Android world (ahl.Hals): an unchanged program of the
 # x86_64 device build (bionic) as uid UID (in a Flatpak: the user's), in a sandbox of its own with the device's layout:
-# /system, /vendor and /apex of the device world, its linker configuration, its property area read only at
+# /system, /vendor, /product, /system_ext and /apex of the device world (artd's dexopt of their apps), its linker configuration, its property area read only at
 # /dev/__properties__, its log daemon, the broker's service manager socket SOCK for the process at
 # /dev/socket/rpc_servicemanager; no network, nothing of the user.
 if [ "$role" = hal ]; then
@@ -92,7 +92,8 @@ if [ "$role" = hal ]; then
     if [ -S "$wl" ]; then [ -z "$FP" ] && ie+=(WAYLAND_DISPLAY=/run/ahl/wayland) || ie+=(WAYLAND_DISPLAY=$wl); else wl=; fi
   fi
   if [ -z "$FP" ]; then
-    hb=(--ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --proc /proc --dev /dev); [ -n "$sd" ] && hb+=(--bind $sd /dev/socket)
+    hb=(--ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $WP/product /product --symlink system/system_ext /system_ext --proc /proc --dev /dev)
+    [ -n "$sd" ] && hb+=(--bind $sd /dev/socket)
     for a in "${hd[@]}"; do hb+=(--bind $AHL_SYS${a#/data} $a); done; [ -n "$hc" ] && hb+=(--ro-bind $hc /data/app)
     [ -n "${ad[*]}" ] && hb+=(--bind ${ad[0]} /data --bind ${ad[1]} ${ad[1]})
     # /dev/hwbinder as on a device without HIDL services (hwservicemanager.disabled): libhidl only checks it is there and
@@ -124,8 +125,8 @@ if [ "$role" = hal ]; then
   fi
   echo >&200   # it began (spawn --retry); the device's paths as symlinks in the sub-sandbox's own root and /dev
   ulimit -Sn $(h=$(ulimit -Hn); [ "$h" = unlimited ] || [ $h -gt 32768 ] && echo 32768 || echo $h)   # init.rc's, as device-world.sh (the portal's limits, not the broker's)
-  ln -sfn $DV/system /system; ln -sfn $DV/vendor /vendor; ln -sfn $P /dev/__properties__; acl
-  ln -sfn $DV/apex /apex; ln -sfn $WP/linkerconfig /linkerconfig
+  ln -sfn $DV/system /system; ln -sfn $DV/vendor /vendor; ln -sfn $WP/product /product; ln -sfn $DV/system/system_ext /system_ext
+  ln -sfn $P /dev/__properties__; acl; ln -sfn $DV/apex /apex; ln -sfn $WP/linkerconfig /linkerconfig
   # those of /data as symlinks; to the service mount points, as they are on a device (AHL_PATHS, jni/ahlpath.c: idmap2d
   # writes only where the realpath is /data/resource-cache)
   hp=; for a in "${hd[@]}"; do mkdir -p ${a%/*} && ln -sfn $AHL_SYS${a#/data} $a; hp+=:$a=$AHL_SYS${a#/data}; done

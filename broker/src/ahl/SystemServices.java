@@ -194,6 +194,7 @@ final class SystemServices {
         steps.put("hibernation", () -> ssm.startService(com.android.server.apphibernation.AppHibernationService.class));
         steps.put("artmanager", () -> call("com.android.server.pm.DexOptHelper", "initializeArtManagerLocal",
                 new Class<?>[] {android.content.Context.class, com.android.server.pm.PackageManagerService.class}, ctx, pms));
+        steps.put("updatepackages", () -> pms.updatePackagesIfNeeded());
         steps.put("locksettings", () -> ssm.startService("com.android.server.locksettings.LockSettingsService$Lifecycle"));
         steps.put("devicepolicy", () -> ssm.startService("com.android.server.devicepolicy.DevicePolicyManagerService$Lifecycle"));
         steps.put("statusbar", () -> {

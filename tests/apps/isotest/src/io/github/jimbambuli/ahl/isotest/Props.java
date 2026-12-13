@@ -23,6 +23,36 @@ final class Props {
         return r.toString();
     }
 
+    /** The area files of the app's view that its isolated processes do not read: those not in /dev/__properties__/isolated_app
+     *  (aosp/vendor/ahl/hal/PropertyArea.cpp; isolated_app's on a device) */
+    static String[] foreign() {
+        java.util.Set<String> own = new java.util.HashSet<>();
+        String[] iso = new java.io.File("/dev/__properties__/isolated_app").list();
+        if (iso != null) own.addAll(java.util.Arrays.asList(iso));
+        java.util.List<String> r = new java.util.ArrayList<>();
+        java.io.File[] all = new java.io.File("/dev/__properties__").listFiles();
+        for (java.io.File f : all == null ? new java.io.File[0] : all) if (f.isFile() && !own.contains(f.getName())) r.add(f.getName());
+        return r.toArray(new String[0]);
+    }
+
+    /** In an isolated process (isolated_app on a device): of the app's areas it does not read (foreign), how many it opens and how
+     *  many are mapped (bionic drops them at its start, as after the zygote's setcon); a property every domain reads. One line. */
+    static String isolated(android.os.Bundle b) {
+        String[] foreign = b.getStringArray("props_foreign");
+        if (foreign == null) foreign = new String[0];
+        String maps;
+        try { maps = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("/proc/self/maps"))); }
+        catch (java.io.IOException e) { maps = "error " + e; }
+        int opened = 0, mapped = 0;
+        StringBuilder which = new StringBuilder();
+        for (String f : foreign) {
+            if (open("/dev/__properties__/" + f).equals("=OPEN")) opened++;
+            for (String l : maps.split("\n")) if (l.endsWith("/" + f)) { mapped++; which.append(' ').append(l); break; }
+        }
+        return "props isolated foreign " + foreign.length + " opened " + opened + " mapped " + mapped + " sdk " + get("ro.build.version.sdk") + "\n"
+                + (mapped > 0 ? "props isolated mapped:" + which + "\n" : "");
+    }
+
     static String open(String path) {
         try (java.io.FileInputStream in = new java.io.FileInputStream(path)) { return "=OPEN"; }
         catch (java.io.IOException e) {

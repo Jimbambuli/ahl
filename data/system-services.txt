@@ -90,6 +90,9 @@ step uimode             :1933 UiModeManagerService
 step locale             :1936-1942 LocaleManagerService (an app's LocaleManager: its own languages; Settings' page of an app)
 step hibernation        :1963 AppHibernationService
 step artmanager         :1967 DexOptHelper.initializeArtManagerLocal
+step updatepackages     :1970-1978 PackageManagerService.updatePackagesIfNeeded: ART Service's boot dexopt at the first start of
+#                       the world and at the first after an update of it (DexOptHelper: reasons first-boot, boot-after-ota; the
+#                       world's fingerprints, device-world.sh), by artd into /data/dalvik-cache for the apps of read-only partitions
 step locksettings       :1999 LockSettingsService
 step devicepolicy       startOtherServices DevicePolicyManagerService
 step statusbar          :2048-2057 StatusBarManagerService: the system's side of the status bar; with no SystemUI no bar registers

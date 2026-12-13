@@ -170,7 +170,10 @@ final class Hals {
         try {
             b.linkToDeath(() -> { Broker.SERVICES.remove(name, b); PIDS.remove(name); D.log("hals: " + name + " died"); }, 0);
         } catch (android.os.RemoteException e) { Broker.SERVICES.remove(name, b); return true; }
-        D.log("hals: " + name + " added by uid " + uid);
+        // the pid as servicemanager's debugPid, and the uid the system server finds for it (Process.getUidForPid: the broker's
+        // record of the process' start, Rpc.serve: its socket's uid; the kernel would answer the sandbox's)
+        int pid = Binder.getCallingPid();
+        D.log("hals: " + name + " added by uid " + uid + " pid " + pid + " (getUidForPid " + android.os.Process.getUidForPid(pid) + ")");
         notifyAdded(name, b);
         return true;
     }
@@ -336,7 +339,8 @@ final class Hals {
     }
 
     /** The SELinux domain init gives the service (system/core/init/service.cpp Start): its seclabel, else the transition from
-     *  init's domain on its executable's label (Rpc.execDomain). Null for a glibc program of the world's host/ part (no
+     *  init's domain on its executable's label (Rpc.execDomain: the partitions' file_contexts, AHL's own vendor programs in
+     *  aosp/vendor/ahl/sepolicy, an APEX's programs as its image labels them). Null for a glibc program of the world's host/ part (no
      *  libselinux of AOSP) and where AOSP's policy has none for it: the service then makes its SELinux checks without the
      *  policy (external-selinux-0001: the kernel decides). */
     private static String domain(Rc s) {
