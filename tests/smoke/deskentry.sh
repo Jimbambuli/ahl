@@ -3,9 +3,12 @@
 # draft 7.3 §8 "App-ID der Fenster", ahl.DesktopEntries, ahl.DesktopTasks), on the device world (world.sh) as in the Flatpak
 # (AHL_DESKTOP_DATA=portal) with tests/smoke/portalfake.py on a session bus of the test's own, never the desktop's.
 # Checked: an app's installation asks the portal (PrepareInstall, Install of PREFIX + package with StartupWMClass the same);
-# its window's app id is that entry's id; the starter app's window has the Flatpak's own id; an entry that did not come (the
-# dialog ended another way) is offered again at the next start; the user's no (dialog cancelled) is kept as the switch
-# "menu" off and not asked again, and that app's window keeps its own id (no entry: no icon of its own, named limit).
+# its window's app id is that entry's id; the starter app's window has the Flatpak's own id; the user's no (dialog cancelled)
+# is kept as the switch "menu" off and that app's window keeps its own id (no entry: no icon of its own, named limit); a portal
+# that hangs on PrepareInstall (as xdg-desktop-portal 1.22.1 did, pendency 3aa) is not called again until it answers, the next
+# app's offer is not made then; an app without a launcher activity costs the portal nothing. At the next starts the entry is
+# offered once per installation: not again when the desktop lost it, nor after the dialog ended another way (response 2) or
+# hung on it; an offer that did not reach the portal is made then, once.
 # usage: deskentry.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $0)/world.sh; world_init "$1" "$2"
 PRODUCT=io.github.Jimbambuli.ApkStarter ST=io.github.jimbambuli.ahl.st HE=io.github.jimbambuli.ahl.hello
@@ -24,20 +27,27 @@ chk "installed: the portal asked and wrote PREFIX + package, StartupWMClass the 
 chk "its window's app id is the entry's id" "told $PRODUCT.$ST"
 sh activity start-activity -W -f 0x18000000 -n io.github.jimbambuli.apkstarter/io.github.jimbambuli.ahl.st.Starter > $O/start-starter.txt 2>&1; sleep 1
 chk "the starter app's window has the Flatpak's own id" "told $PRODUCT"
-# the portal forgets its entries (a new one), the next start offers the missing entry again; the dialog ends another way (2)
-touch $O/pf.menu-fail; kill $PF; wait $PF 2>/dev/null; fake
-cp $O/broker.log $O/broker-1.log; WKEEP=1 world_stop; WH=$H world_start --setenv AHL_DESKTOP_DATA portal
-for i in $(seq 100); do [ $(n 'PrepareInstall Start test') = 2 ] && break; sleep 0.1; done
-chk "an entry that is not there is offered again at the next start" "[ \$(n 'PrepareInstall Start test') = 2 ] && grep -q '$ST has no desktop entry: offered again' $O/broker.log"
-rm $O/pf.menu-fail; touch $O/pf.menu-no
+touch $O/pf.menu-no
 install_apks $B/hello.apk
 for i in $(seq 100); do [ $(n 'PrepareInstall Hello') = 1 ] && break; sleep 0.1; done; sleep 1
 timeout 120 bash $B/box.sh am cmd config get $HE > $O/config-hello.txt 2>&1
 chk "the dialog cancelled: the user's no is kept (menu off)" "[ \$(n 'PrepareInstall Hello') = 1 ] && grep -q 'menu=off' $O/config-hello.txt"
 start hello $HE/.Main; sleep 1
 chk "... its window keeps its own id (PREFIX + package), not the starter's" "told '$PRODUCT.$HE Hello'"
-rm $O/pf.menu-no; cp $O/broker.log $O/broker-2.log; WKEEP=1 world_stop; WH=$H world_start --setenv AHL_DESKTOP_DATA portal; sleep 5
-chk "... and is not asked again at the next start (the other entry is: it ended another way)" "[ \$(n 'PrepareInstall Hello') = 1 ] && [ \$(n 'PrepareInstall Start test') = 3 ]"
+rm $O/pf.menu-no
+# the portal hangs on Gamepad's PrepareInstall (15 s, the broker's call ends after 10 s); Systest's installation comes meanwhile
+touch $O/pf.menu-hang; install_apks $B/gamepad.apk $B/systest.apk $B/prov.apk
+for i in $(seq 300); do grep -q 'desktop portal answers again' $O/broker.log && break; sleep 0.1; done; rm $O/pf.menu-hang
+chk "a portal that hangs on PrepareInstall is not called again until it answers: the next offer is not made" "[ \$(n 'PrepareInstall Gamepad') = 1 ] && [ \$(n 'PrepareInstall Systest') = 0 ] && grep -q 'desktop portal does not answer (PrepareInstall' $O/broker.log && grep -q 'desktop entry of io.github.jimbambuli.ahl.systest not written: .*not called' $O/broker.log && grep -q 'desktop portal answers again' $O/broker.log"
+# the portal forgets its entries (a new one); the next start offers only what did not reach it, its dialog ends another way (2)
+touch $O/pf.menu-fail; kill $PF; wait $PF 2>/dev/null; fake
+cp $O/broker.log $O/broker-1.log; WKEEP=1 world_stop; WH=$H world_start --setenv AHL_DESKTOP_DATA portal
+for i in $(seq 100); do [ $(n 'PrepareInstall Systest') = 1 ] && break; sleep 0.1; done; sleep 3
+chk "the next start offers the entry that did not reach the portal, once" "[ \$(n 'PrepareInstall Systest') = 1 ] && grep -q 'io.github.jimbambuli.ahl.systest has no desktop entry: offered' $O/broker.log"
+chk "... not the one the desktop lost, the user's no, nor the one the portal hung on (once per installation)" "[ \$(n 'PrepareInstall Start test') = 1 ] && [ \$(n 'PrepareInstall Hello') = 1 ] && [ \$(n 'PrepareInstall Gamepad') = 1 ]"
+chk "an app without a launcher activity: no entry, no call of the portal for it" "! grep -q 'ahl.prov' $O/portal.log && ! grep -q 'prov.*not removed' $O/broker-1.log $O/broker.log"
+rm $O/pf.menu-fail; cp $O/broker.log $O/broker-2.log; WKEEP=1 world_stop; WH=$H world_start --setenv AHL_DESKTOP_DATA portal; sleep 5
+chk "the dialog ended another way: not offered again at the next start" "[ \$(n PrepareInstall) = 4 ] && ! grep -q 'has no desktop entry: offered' $O/broker.log"
 world_stop
 kill $PF $BD 2>/dev/null; wait $PF $BD 2>/dev/null
 world_end

@@ -37,13 +37,17 @@
 #          message (a portal call passes one per exposed path and forwarded descriptor, and stdin, stdout, stderr): no portal call
 #          fails, none passes more (AHL_BOX_TRACE: the calls in the roles' logs)
 #   The session bus of every case is dbus-daemon's standard one (dbus-run-session without a configuration of its own).
+#   entries desktop entries through the session's DynamicLauncher portal (a fake one, tests/smoke/portalfake.py): an installation
+#          offers its entry (PrepareInstall, Install), an app without a launcher activity costs the portal no call, a portal that
+#          hangs on PrepareInstall (as xdg-desktop-portal 1.22.1, pendency 3aa) is not called again until it answers; at the
+#          next start (a second run of the Flatpak) only the offer that did not reach the portal is made (once per installation)
 #   session the session ends as KDE ends it (its services stop, flatpak-portal.service among them) while hello runs: the
 #          broker ends at once (ahl.SessionEnd: its sandboxes are gone) and starts no sandbox after it (AHL draft 7.3 §4)
 #   Results OUTDIR/summary.txt; exit 0 if all checks hold. Every process of the Flatpak must have ended afterwards.
 #   env FP_APKS: the test apps (the broker directory of the bau tree the Flatpak was built from; the product has none of them)
 O=$(mkdir -p $1 && readlink -f $1); C=$2; F=$(cd $(dirname $0) && pwd -P); S=$F/../tests/smoke
 REF=${FP_REF:-io.github.Jimbambuli.ApkStarter//test099}; ID=${REF%//*} BR=${REF#*//}
-mkdir -p $O/apk; for a in hello gamepad systest web ststarter isoapp isoapp2 isoshare isoshare2; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
+mkdir -p $O/apk; for a in hello gamepad systest web ststarter isoapp isoapp2 isoshare isoshare2 prov; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
 [ -n "$FP_STARTER_APK" ] && cp $FP_STARTER_APK $O/apk/starter.apk
 [ $C = update ] && [ -z "$FP_UPDATE_COMMIT" ] && { echo "devcase.sh update: FP_UPDATE_COMMIT, the commit to update to" >&2; exit 2; }
 [ $C = win ] && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh win: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
@@ -84,6 +88,9 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
       else { echo "shot '$O'/shot.png"; for i in $(seq 150); do grep -qs "^done shot" '$O'/seat.txt && break; sleep 0.1; done; } \
         | AHL_SEAT_SCREEN=1 python3 -I '$S'/mutterseat.py > '$O'/seat.txt 2>&1; fi
       python3 -I '$S'/windowshot.py '$O'/shot.png 2a7f62 > '$O'/areas.txt 2>&1; : > '$O'/shot-done ) & fi
+  if [ '$C' = entries ]; then   # the session'"'"'s DynamicLauncher portal: a fake one (it writes nothing; ARG.menu-hang: it hangs 15 s)
+    python3 -I '$S'/portalfake.py '$O'/pf > '$O'/launcher.log 2>&1 &
+    for i in $(seq 50); do dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Desktop 2>/dev/null | grep -q "boolean true" && break; sleep 0.1; done; fi
   /usr/libexec/flatpak-portal > '$O'/portal.log 2>&1 & PP=$!
   [ '$C' = session ] && ( for i in $(seq 1200); do [ -e '$O'/portal-end-now ] && break; sleep 0.25; done; kill $PP ) &
   for i in $(seq 50); do dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Flatpak 2>/dev/null | grep -q "boolean true" && break; sleep 0.1; done
@@ -91,6 +98,7 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
   if [ '$C' = update ]; then   # the update between two starts (no world runs), then a start without a change
     flatpak update --user -y --noninteractive --commit='"$FP_UPDATE_COMMIT"' '$ID'//'$BR' > '$O'/update.txt 2>&1; echo "update rc $?" >> '$O'/update.txt
     for n in 2 3; do flatpak run --user --die-with-parent --branch='$BR' --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' update$n; done; fi
+  [ '$C' = entries ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' entries2   # the next start
   [ '$C' = keep ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' keep2   # the next start on the same data
   kill $(jobs -p) 2>/dev/null; true' > $O/run.txt 2>&1
 echo "flatpak run rc=$? $(( $(date +%s)-t0 )) s" >> $O/run.txt; sleep 6   # sub-sandboxes end with their spawn (box.sh, render-server.sh)
@@ -106,6 +114,12 @@ ok=0; : > $O/summary.txt
 chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }
 [ $C = devall ] || chk "the broker serves in the device ART (Flatpak main sandbox)" "grep -q 'broker: serving /' $O/broker.log"
 case $C in
+  entries)
+    PI() { grep -c "^PrepareInstall $1" $O/launcher.log; }
+    chk "an installation offers its entry through the session's portal (PrepareInstall, Install of $ID.PACKAGE)" "[ \$(PI Hello) = 1 ] && grep '^Install ' $O/launcher.log | grep -qF \"'$ID.io.github.jimbambuli.ahl.hello.desktop'\""
+    chk "an app without a launcher activity: no call of the portal for it" "! grep -q 'ahl.prov' $O/launcher.log"
+    chk "the portal hangs on Gamepad's PrepareInstall: not called again until it answers, systest's offer not made" "grep -q '^PrepareInstall Gamepad' $O/prepare1.txt && ! grep -q '^PrepareInstall Systest' $O/prepare1.txt && grep -q 'desktop portal does not answer (PrepareInstall' $O/broker.log && grep -q 'desktop portal answers again' $O/broker.log"
+    chk "the next start offers systest's entry (it did not reach the portal), nothing else again" "[ \$(PI Systest) = 1 ] && [ \$(PI Hello) = 1 ] && [ \$(PI Gamepad) = 1 ] && grep -q 'io.github.jimbambuli.ahl.systest has no desktop entry: offered' $O/broker2.log";;
   zyg)
     chk "the shell installs hello through PackageManagerService" "grep -q '^Success' $O/install.txt"
     chk "AMS starts its process through AHL's zygote socket, AOSP's zygote in a portal sub-sandbox forks it" "grep -q 'system zygote: io.github.jimbambuli.ahl.hello uid [0-9]* seq [0-9]* forked by AOSP.s zygote' $O/broker.log"
@@ -144,7 +158,8 @@ case $C in
     chk "the audio HAL is one client of the sound server (its streams and the graph's clock)" "[ \"\$(python3 -I -c 'import json,sys; print(sum(1 for o in json.load(open(sys.argv[1])) if o.get(\"type\") == \"PipeWire:Interface:Client\" and o[\"info\"][\"props\"].get(\"application.process.binary\") == \"ahl_audio_hal\"))' $O/pwdump.json)\" = 1 ]"
     chk "the app's uid gets a bus of the HAL (AOSP's dynamic audio policy, ahl.AppAudio)" "[ -n '$U' ] && grep -q 'app audio: uid $U on bus[0-9]*' $O/broker.log && grep -q 'setVendorParameters: bus[0-9]* is app uid $U' $O/log/vendor.audio-hal-aidl.log"
     chk "the app's AudioTrack plays (1.5 s written, its head moved)" "grep -qE 'SYS audio track wrote 72000 head [1-9]' $O/app.txt"
-    chk "while it plays, the app's own PipeWire node android.app.UID" "[ -n '$U' ] && grep -q '\"node.name\": \"android.app.$U\"' $O/pwdump.json";;
+    chk "while it plays, the app's own PipeWire node android.app.UID" "[ -n '$U' ] && grep -q '\"node.name\": \"android.app.$U\"' $O/pwdump.json"
+    chk "... named as its desktop entry (application.id, application.icon_name), the client still the Flatpak's (portal app id)" "python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); p=[o[\"info\"][\"props\"] for o in d if o.get(\"type\")==\"PipeWire:Interface:Node\" and o[\"info\"][\"props\"].get(\"node.name\")==\"android.app.$U\"][0]; c=[o[\"info\"][\"props\"] for o in d if o.get(\"id\")==p[\"client.id\"]][0]; e=\"$ID.io.github.jimbambuli.ahl.systest\"; sys.exit(not (p.get(\"application.id\")==e and p.get(\"application.icon_name\")==e and c.get(\"pipewire.access.portal.app_id\")==\"$ID\"))' $O/pwdump.json";;
   web)
     chk "the provider is AOSP's WebView of /product" "grep -qx 'package:/product/app/webview/webview.apk=com.android.webview' $O/provider.txt"
     chk "the shell installs the app through PackageManagerService" "grep -q '^Success' $O/install.txt"

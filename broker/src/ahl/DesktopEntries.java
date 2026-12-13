@@ -22,7 +22,11 @@ import java.util.Locale;
  * StartupWMClass is the xdg_toplevel app_id of the app's windows (the package, in a Flatpak PREFIX + package), so the desktop groups the windows with it.
  * MimeType: the link schemes its activities take (VIEW + BROWSABLE, exported); the link comes with %u. In a Flatpak
  * (AHL_DESKTOP_DATA=portal) the DynamicLauncher portal asks the user and writes the entry. The user can have none (AppConfig "menu";
- * the portal's dialog cancelled is the same). An entry that did not come at the installation is offered again at the next start (missing).
+ * the portal's dialog cancelled is the same). The entry is offered once per installation (AppConfig "offered"), as a desktop
+ * asks once: not again after the dialog ended without one or the entry was removed on the desktop; an offer that did not reach
+ * the portal (none there, or known not to answer) is made at the next start (missing). The starter's switch makes it at any time.
+ * The portal's calls are made one at a time; one that ran into its timeout marks the portal as not answering (portalSlow), and
+ * until it answers again only GetDesktopEntry asks it (in the background).
  * Name follows the desktop's language (desktopLocale): Name from the app's default resources, Name[ll] from the first desktop language's.
  */
 final class DesktopEntries {
@@ -42,26 +46,28 @@ final class DesktopEntries {
     /** A value on one line (the spec's escapes for newline and backslash). */
     static String value(CharSequence s) { return s.toString().replace("\\", "\\\\").replace("\n", " ").replace("\r", " ").strip(); }
 
-    /** A package of the PackageManager (PackageManagerInternal.getPackage: its parsed activities). */
-    static void installed(String pkg, Context sys) {
+    /** A package of the PackageManager (PackageManagerInternal.getPackage: its parsed activities). asked: the user's switch
+     *  (AppConfig "menu" on), else the offer of an installation or update. */
+    static void installed(String pkg, Context sys, boolean asked) {
         com.android.server.pm.pkg.AndroidPackage p = com.android.server.LocalServices.getService(android.content.pm.PackageManagerInternal.class).getPackage(pkg);
         if (p == null) return;
         java.util.List<android.content.IntentFilter> f = new java.util.ArrayList<>();
         for (com.android.internal.pm.pkg.component.ParsedActivity a : p.getActivities())
             if (a.isExported()) for (com.android.internal.pm.pkg.component.ParsedIntentInfo i : a.getIntents()) f.add(i.getIntentFilter());
-        installed(pkg, sys, f);
+        installed(pkg, sys, f, asked);
     }
     /** filters: the intent filters of its exported activities */
-    private static void installed(String pkg, Context sys, java.util.List<android.content.IntentFilter> filters) {
+    private static void installed(String pkg, Context sys, java.util.List<android.content.IntentFilter> filters, boolean asked) {
         File data = data();
         if (data == null && !PORTAL || AppConfig.get(pkg, "menu") != null) return;
-        if (PORTAL && Boolean.TRUE.equals(has(pkg))) return;   // an update: no dialog again, the entry stays
-        if (sys.getPackageManager().queryIntentActivities(new android.content.Intent(android.content.Intent.ACTION_MAIN)
-                        .addCategory(android.content.Intent.CATEGORY_LAUNCHER).setPackage(pkg), 0).isEmpty()) {
+        if (!launchable(pkg, sys)) {
             D.log("broker: " + pkg + " has no launcher activity: no desktop entry");   // as a launcher shows it
-            removed(pkg);
+            if (offered(pkg) && Boolean.TRUE.equals(has(pkg))) removed(pkg);   // an update without one: its entry goes
             return;
         }
+        Boolean has = has(pkg);
+        if (!asked && PORTAL && Boolean.TRUE.equals(has)) return;   // an update: no dialog again, the entry stays
+        if (!asked && offered(pkg) && !Boolean.TRUE.equals(has)) return;   // once per installation
         try {
             Context ctx = sys.createPackageContext(pkg, 0);
             ApplicationInfo ai = ctx.getApplicationInfo();
@@ -75,9 +81,20 @@ final class DesktopEntries {
             Drawable d = ai.loadIcon(ctx.getPackageManager());
             String links = links(filters) + fileTypes(filters);   // the desktop gives a link or a file (file:// Uri, Shell.startFile) with %u
             write(data, pkg, pkg, name, local, desk, d, (links.isEmpty() ? "start " : "--uri %u ") + quote(pkg), links);
+            AppConfig.put(pkg, "offered", "1");
         } catch (Throwable e) {
             D.log("broker: desktop entry of " + pkg + " not written: " + (e.getCause() != null ? e.getCause() : e));
+            if (e instanceof Dbus.Error && slow((Dbus.Error) e)) AppConfig.put(pkg, "offered", "1");   // it reached the portal, which hung on it
         }
+    }
+
+    /** Its entry was offered in this installation (AppConfig "offered", gone with the package). */
+    static boolean offered(String pkg) { return AppConfig.get(pkg, "offered") != null; }
+
+    /** It has an activity a launcher shows (MAIN, LAUNCHER). */
+    static boolean launchable(String pkg, Context sys) {
+        return !sys.getPackageManager().queryIntentActivities(new android.content.Intent(android.content.Intent.ACTION_MAIN)
+                .addCategory(android.content.Intent.CATEGORY_LAUNCHER).setPackage(pkg), 0).isEmpty();
     }
 
     /** The entry KEY (PREFIX + KEY + ".desktop") of package pkg: name (local: in the desktop's language desk), icon d, the
@@ -152,15 +169,18 @@ final class DesktopEntries {
         return b.toString();
     }
 
-    /** The installed apps (not the system's) without an entry and without the user's no (AppConfig "menu"): their entry, as at
-     *  their installation. An entry that did not come then (a portal that did not answer, the world ended before the user did)
-     *  is offered again; asked only where the entries can be told (the portal answered, or natively the file). */
+    /** The installed apps (not the system's) with a launcher activity, without an entry and without the user's no (AppConfig
+     *  "menu") whose entry was not offered in their installation (no portal then, or one known not to answer): offered now.
+     *  Asked only where the entries can be told (the portal answered, or natively the file). */
     static void missing(Context sys) {
-        for (android.content.pm.ApplicationInfo a : sys.getPackageManager().getInstalledApplications(0))
-            if ((a.flags & ApplicationInfo.FLAG_SYSTEM) == 0 && AppConfig.get(a.packageName, "menu") == null && Boolean.FALSE.equals(has(a.packageName))) {
-                D.log("broker: " + a.packageName + " has no desktop entry: offered again");
-                installed(a.packageName, sys);
+        for (android.content.pm.ApplicationInfo a : sys.getPackageManager().getInstalledApplications(0)) {
+            String pkg = a.packageName;
+            if ((a.flags & ApplicationInfo.FLAG_SYSTEM) == 0 && AppConfig.get(pkg, "menu") == null && !offered(pkg)
+                    && launchable(pkg, sys) && Boolean.FALSE.equals(has(pkg))) {
+                D.log("broker: " + pkg + " has no desktop entry: offered");
+                installed(pkg, sys, false);
             }
+        }
     }
 
     /** The portal's dialog (name editable, as every menu entry of a Flatpak app); what it decides comes later. */
@@ -169,14 +189,40 @@ final class DesktopEntries {
         java.util.Map<String, Object> o = new java.util.HashMap<>();
         o.put("launcher_type", new Dbus.Var("u", 1L)); o.put("editable_name", true); o.put("editable_icon", false);
         try {
-            Portal.request(bus, ITF, "PrepareInstall", "ssva{sv}", new Object[] {"", name, new Dbus.Var("(sv)", new Object[] {"bytes", new Dbus.Var("ay", png)})}, o, (r, m) -> {
+            call("PrepareInstall", () -> Portal.request(bus, ITF, "PrepareInstall", "ssva{sv}", new Object[] {"", name, new Dbus.Var("(sv)", new Object[] {"bytes", new Dbus.Var("ay", png)})}, o, (r, m) -> {
                 try {
-                    if (r == 0 && m.get("token") != null) { bus.call(Portal.NAME, Portal.PATH, ITF, "Install", "sssa{sv}", m.get("token"), PREFIX + pkg + ".desktop", entry, new java.util.HashMap<>()); ENTRIES.put(pkg, true); DesktopTasks.retell(pkg); }
+                    if (r == 0 && m.get("token") != null) {
+                        call("Install", () -> bus.call(Portal.NAME, Portal.PATH, ITF, "Install", "sssa{sv}", m.get("token"), PREFIX + pkg + ".desktop", entry, new java.util.HashMap<>()));
+                        ENTRIES.put(pkg, true); DesktopTasks.retell(pkg);
+                    }
                     else if (r == 1) AppConfig.put(pkg, "menu", "off");   // the user said no: as the starter's switch "menu" off
                     D.log("broker: desktop entry of " + pkg + ": portal response " + r);
                 } finally { bus.close(); }
-            });
+            }));
         } catch (Dbus.Error e) { bus.close(); throw e; }
+    }
+
+    interface Call { void run() throws Dbus.Error; }
+    private static final Object CALLS = new Object();
+    /** A call of the portal's DynamicLauncher: one at a time; not made while the portal is known not to answer (only
+     *  GetDesktopEntry asks it then); one that runs into its timeout marks it so. */
+    private static void call(String method, Call c) throws Dbus.Error {
+        synchronized (CALLS) {
+            if (portalSlow && !method.equals("GetDesktopEntry"))
+                throw new Dbus.Error("org.freedesktop.DBus.Error.NoServer", method + " not called: the desktop portal does not answer");
+            try { c.run(); }
+            catch (Dbus.Error e) {
+                if (slow(e)) {
+                    if (!portalSlow) D.log("broker: desktop portal does not answer (" + method + ": " + e.getMessage() + "): not called again until it answers");
+                    portalSlow = true;
+                }
+                throw e;
+            }
+        }
+    }
+    /** a call's timeout (GDBus: NoReply, or its own "Timeout was reached") */
+    static boolean slow(Dbus.Error e) {
+        return e.name.contains("NoReply") || e.name.contains("Timeout") || String.valueOf(e.getMessage()).contains("Timeout was reached");
     }
 
     /** The portal's answers on the entries (GetDesktopEntry, and what Install and Uninstall did), kept: the settings
@@ -212,13 +258,10 @@ final class DesktopEntries {
     private static Boolean ask(String pkg) {
         try {
             Dbus bus = Dbus.session();
-            try { bus.call(Portal.NAME, Portal.PATH, ITF, "GetDesktopEntry", "s", PREFIX + pkg + ".desktop"); return known(pkg, true); }
+            try { call("GetDesktopEntry", () -> bus.call(Portal.NAME, Portal.PATH, ITF, "GetDesktopEntry", "s", PREFIX + pkg + ".desktop")); return known(pkg, true); }
             catch (Dbus.Error e) {
                 if (e.name.contains("ServiceUnknown") || e.name.contains("UnknownMethod") || e.name.contains("UnknownInterface")) { portalSlow = false; return null; }
-                if (e.name.contains("NoReply") || e.name.contains("Timeout") || e.getMessage().contains("Timeout was reached")) {
-                    if (!portalSlow) D.log("broker: desktop portal does not answer (" + e.getMessage() + "): its answers are not waited for");
-                    portalSlow = true; return ENTRIES.get(pkg);
-                }
+                if (slow(e)) return ENTRIES.get(pkg);
                 return known(pkg, false);
             }
             finally { bus.close(); }
@@ -255,7 +298,7 @@ final class DesktopEntries {
         File data = data();
         if (PORTAL) try {
             Dbus bus = Dbus.session();
-            try { bus.call(Portal.NAME, Portal.PATH, ITF, "Uninstall", "sa{sv}", PREFIX + pkg + ".desktop", new java.util.HashMap<>()); ENTRIES.put(pkg, false); D.log("broker: desktop entry of " + pkg + " removed"); }
+            try { call("Uninstall", () -> bus.call(Portal.NAME, Portal.PATH, ITF, "Uninstall", "sa{sv}", PREFIX + pkg + ".desktop", new java.util.HashMap<>())); ENTRIES.put(pkg, false); D.log("broker: desktop entry of " + pkg + " removed"); }
             finally { bus.close(); }
         } catch (Dbus.Error e) { D.log("broker: desktop entry of " + pkg + " not removed: " + e); }
         if (data == null) return;

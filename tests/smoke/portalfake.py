@@ -2,11 +2,12 @@
 """Fake xdg-desktop-portal for share.sh on the session bus: OpenURI (OpenURI, OpenFile) and Email (ComposeEmail); FileChooser
 (OpenFile: the Uri of env AHL_FAKE_CHOOSE, cancelled without it) for files.sh; for
 flatpak/life.sh Background (refused while the file given as argument exists); for flatpak/menu.sh DynamicLauncher (kept in
-memory; PrepareInstall cancelled while ARG.menu-no exists, ended with response 2 while ARG.menu-fail exists); with env AHL_FAKE_LOOK (a file of
+memory; PrepareInstall cancelled while ARG.menu-no exists, ended with response 2 while ARG.menu-fail exists, and while ARG.menu-hang
+exists it hangs as a deadlocked xdg-desktop-portal does: nothing is answered for 15 s, then it goes on); with env AHL_FAKE_LOOK (a file of
 "NAMESPACE KEY TYPE VALUE" lines) Settings (ReadAll, ReadOne) for win.sh, a change of the file emitted as SettingChanged.
 Calls go to stdout (a file by its path as the
 portal would find it, and its bytes); every other request answers 0 (done)."""
-import os, sys
+import os, sys, time
 from gi.repository import Gio, GLib
 XML = '''<node><interface name="org.freedesktop.portal.OpenURI">
 <method name="OpenURI"><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="a{sv}" direction="in"/><arg type="o" direction="out"/></method>
@@ -42,6 +43,7 @@ def call(c, sender, path, itf, m, p, inv):
         elif a[0] not in entries: inv.return_dbus_error('org.freedesktop.portal.Error.NotFound', a[0]); return
         inv.return_value(GLib.Variant('(s)', (entries[a[0]],)) if m == 'GetDesktopEntry' else None); return
     if m == 'PrepareInstall': print(m, a[1], a[2][0], bytes(a[2][1][:4]), flush=True)
+    if m == 'PrepareInstall' and os.path.exists(sys.argv[1] + '.menu-hang'): time.sleep(15)   # its main loop blocked
     o = a[-1]
     if 'attachment_fds' in o: o['attachment_fds'] = [f(h) for h in o['attachment_fds']]
     chooser = itf.endswith('FileChooser')
