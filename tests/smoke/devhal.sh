@@ -94,6 +94,8 @@ chk "RPC binder: a Parcel of no session (a process without the kernel's binder a
   "grep -q '^rpcbinder without session: .*: read back and appended in the process: as written; sent to two sessions and to the first again: arrived, arrived, arrived; appended to another Parcel and sent: arrived; the target.s own proxy in it: arrived; ' $O/rpcbinder.txt"
 chk "... and carries a proxy of another session into the target's session only from a process that forwards: as its forwarder" \
   "grep -q '^rpcbinder without session: .*; a proxy of the other session in it: refused; from a process that forwards: the target reaches that session.s service\$' $O/rpcbinder.txt"
+chk "RPC binder: data appended into the bytes of an object of a Parcel (a file descriptor, a binder) is refused, after it the object stays (CTS BinderAcquireObjectTest, written for the kernel's 24-byte objects)" \
+  "grep -q '^rpcbinder objects: .*: 5 of 5 refused; appended after a file descriptor: the descriptor and the data read back\$' $O/rpcbinder.txt"
 chk "no linker refusal" "! grep -q 'not accessible for the namespace' $O/broker.log $H/log/*.log"
 # the HAL processes: their launchers (bwrap, spawn) name their socket (the world's /dev/socket/hal-NAME.sock), and what runs under those
 tree() { local p; for p in "$@"; do echo $p; tree $(pgrep -P $p); done; }

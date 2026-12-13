@@ -1,0 +1,23 @@
+hwui: a bitmap blob of ashmem within its region
+
+A Bitmap read from a Parcel maps the size the Parcel names. ashmem refuses a mapping beyond the region; a memfd maps it,
+and a read past its end raises SIGBUS in the receiver. The size is checked against the region (CTS BitmapTest
+test_ashmem_213169612).
+
+diff --git a/libs/hwui/jni/Bitmap.cpp b/libs/hwui/jni/Bitmap.cpp
+--- a/libs/hwui/jni/Bitmap.cpp
++++ b/libs/hwui/jni/Bitmap.cpp
+@@ -943,6 +943,13 @@
+                     android_errorWriteLog(0x534e4554, "213169612");
+                     return STATUS_BAD_VALUE;
+                 }
++                // AHL: the region must hold the size the parcel names. ashmem refuses a mapping beyond its region; a memfd
++                // (ashmem on memfd, bitmap_use_memfd) maps it and the receiver gets SIGBUS where it reads past the end
++                const int32_t regionSize = ashmem_get_size_region(fd.get());
++                if (regionSize < 0 || size > regionSize) {
++                    android_errorWriteLog(0x534e4554, "213169612");
++                    return STATUS_BAD_VALUE;
++                }
+                 int flags = PROT_READ;
+                 if (isMutable) {
+                     flags |= PROT_WRITE;

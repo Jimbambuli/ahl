@@ -112,6 +112,10 @@ case $C in
       --es io.github.jimbambuli.ahl.url http://127.0.0.1:$(cat $O/port)/file.txt > $O/start.txt 2>&1
     for i in $(seq 1200); do grep -qsE 'SYS download (content|FAILED|row)' $O/logcat.txt && break; sleep 0.1; done
     grep -h 'SYS ' $O/logcat.txt > $O/app.txt; cat $AHL_STORE/0/Download/ahl-download.txt > $O/dl-file.txt 2>&1;;
+  iso)   # isotest's isolated processes try every way to what is the app's (tests/smoke/iso.sh, its run with the kernel's Landlock)
+    app $A/isotest.apk io.github.jimbambuli.ahl.isotest
+    for i in $(seq 1200); do grep -qs 'System.err: ISO done' $AHL_LOG/io.github.jimbambuli.ahl.isotest*.log && break; sleep 0.1; done
+    cat $AHL_LOG/io.github.jimbambuli.ahl.isotest*.log | sed -n 's/.*System.err: \(ISO .*\)/\1/p' > $O/kernel-iso.txt;;
   pidns) PIDNS_APKS=$A bash $O/pidns.sh in $O;;   # the process view of two apps (tests/smoke/pidns.sh)
   starter) sleep 10;;   # the system services' steps (broker.log), the roles (logcat)
   update|update2|update3)   # the starter app of the world's /product before the Flatpak's update, after it and at the next start

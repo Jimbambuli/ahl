@@ -146,6 +146,16 @@ final class SystemZygote {
                 String dir = SystemServices.ctx.getPackageManager().getApplicationInfo(uidPkgs[k], 0).sourceDir;
                 codes.append(k == 0 ? "" : " ").append(new java.io.File(dir).getParent().substring("/data/app/".length()));
             }
+            // and the code of each installed instrumentation of the app (another package): ActivityManagerService runs it in
+            // the app's process (startInstrumentation: the target's class loader has the instrumentation's APK), and only
+            // when both are signed alike (its check of the signatures); on a device every app reads an APK by its path
+            for (android.content.pm.InstrumentationInfo ii : installed
+                    ? SystemServices.ctx.getPackageManager().queryInstrumentation(pkg, 0) : java.util.List.<android.content.pm.InstrumentationInfo>of()) {
+                if (ii.sourceDir == null || !ii.sourceDir.startsWith("/data/app/") || java.util.Arrays.asList(uidPkgs).contains(ii.packageName)
+                        || SystemServices.ctx.getPackageManager().checkSignatures(pkg, ii.packageName) < 0) continue;
+                String dir = new java.io.File(ii.sourceDir).getParent().substring("/data/app/".length());
+                if (!(" " + codes + " ").contains(" " + dir + " ")) codes.append(' ').append(dir);
+            }
             String code = installed ? codes.toString() : null;
             final String names = installed ? String.join(" ", uidPkgs) : null;
             final String p = pkg; final int u = ai.uid; final boolean n = inet || child != null && appInet(pkg);

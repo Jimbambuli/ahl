@@ -443,6 +443,41 @@ bool withoutSession(const std::string& dir) {
     return readBack && first && second && again && afterAppend && own && refused && reaches && plainMarked > 0 &&
             plainNone > 0 && binderMarked > 0 && binderNone > 0;
 }
+
+// The bytes of a Parcel's objects are not overwritten (CTS BinderAcquireObjectTest, b/402319736: appendFrom into an object
+// refused): data appended where an object's bytes are is refused in the RPC format too (Parcel::validateRpcReadData), whose
+// objects are smaller than the kernel's flat_binder_object (24 bytes): a file descriptor 8 (its type, its index), a binder
+// 12 (its type, its address). Appended after an object, the object stays as it was.
+bool objectsKept() {
+    Pipe pipe;
+    Parcel src;
+    if (!pipe.make(1) || src.writeInt32(kNumber) != OK) return false;
+    uint32_t tried = 0, refused = 0;
+    for (uint32_t at = 0; at < 8; at += 4) {
+        Parcel p;
+        if (p.writeDupFileDescriptor(pipe.in.get()) != OK || !p.isForRpc()) return false;
+        p.setDataPosition(at);
+        tried++;
+        if (p.appendFrom(&src, 0, src.dataSize()) != OK) refused++;
+    }
+    for (uint32_t at = 0; at < 12; at += 4) {
+        Parcel p;
+        if (p.writeStrongBinder(sp<Callback>::make(nullptr)) != OK) return false;
+        p.setDataPosition(at);
+        tried++;
+        if (p.appendFrom(&src, 0, src.dataSize()) != OK) refused++;
+    }
+    Parcel after;
+    if (after.writeDupFileDescriptor(pipe.in.get()) != OK) return false;
+    after.setDataPosition(8);
+    const bool appended = after.appendFrom(&src, 0, src.dataSize()) == OK;
+    after.setDataPosition(0);
+    const bool kept = appended && after.readFileDescriptor() >= 0 && after.readInt32() == kNumber;
+    printf("rpcbinder objects: data appended into the bytes of a file descriptor or a binder (RPC format): %u of %u refused; "
+           "appended after a file descriptor: %s\n",
+           refused, tried, kept ? "the descriptor and the data read back" : "failed");
+    return refused == tried && kept;
+}
 }  // namespace
 
 int main() {
@@ -466,6 +501,7 @@ int main() {
     const bool single = nested(dir, "single", 1);   // tells the difference: one incoming thread does not take them
     const bool handWrittenOk = handWritten(dir, early, earlyObjects);
     const bool withoutSessionOk = withoutSession(dir);
+    const bool objectsOk = objectsKept();
     rmdir(dir);
-    return onewayOk && nestedOk && !single && handWrittenOk && withoutSessionOk ? 0 : 1;
+    return onewayOk && nestedOk && !single && handWrittenOk && withoutSessionOk && objectsOk ? 0 : 1;
 }

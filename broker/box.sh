@@ -189,6 +189,7 @@ fi
 # an empty skeleton it cannot write to, none of another app's (AHL 8.3 §6.5); the shared folders through MediaProvider and
 # the file picker. /storage/self/primary and /sdcard as on a device.
 if [ "$role" = appzygote ]; then
+  umask 077   # init's (init.cpp), which a device's zygote and every app process inherit: new files 0600, directories 0700
   pkg=$1 uid=$2 sock=$3; d=$AHL_APPS/$pkg; base=${sock%.sock}; muid=$uid; SH=(); PK=()
   if [ -n "$AHL_APP_SHARED" ]; then base=${sock%.uid}; muid=1000; SH=(AHL_UIDS=1); [ -n "$IN" ] || mapfile -t PK < "$AHL_APP_SHARED"; fi   # the list: outside (the sub-sandbox does not show it)
   # the other installed packages of the app's uid (a shared user id; AHL_APP_PACKAGES from ahl.SystemZygote): their data beside
@@ -215,6 +216,7 @@ if [ "$role" = appzygote ]; then
     ulimit -Sn $(h=$(ulimit -Hn); [ "$h" = unlimited ] || [ $h -gt 32768 ] && echo 32768 || echo $h)   # init.rc's, as device-world.sh (the portal's limits, not the broker's)
     ln -sfn $DV/system /system; ln -sfn $DV/vendor /vendor; ln -sfn $WP/product /product; ln -sfn $DV/apex /apex; ln -sfn $DV/system/system_ext /system_ext
     ln -sfn $WP/linkerconfig /linkerconfig; ln -sfn $PV /dev/__properties__; ln -sfn /dev/null /dev/hwbinder; acl
+    ln -sfn $DV/odm /odm; ln -sfn $DV/oem /oem
     ln -sfn $S /dev/socket; ln -sfn $d/root /data
     # the shared storage: all of it for the system's packages (MediaProvider, ExternalStorageProvider, DownloadProvider: on a
     # device their view of it is the volume's), else the app's own directories of user 0's in an empty skeleton (below). For
@@ -245,6 +247,12 @@ if [ "$role" = appzygote ]; then
   DC=$(readlink -f $AHL_SYS/dalvik-cache)
   if [ -n "$FP" ]; then [ -L $d/root/dalvik-cache ] || rm -rf $d/root/dalvik-cache; ln -sfn $DC $d/root/dalvik-cache
   else [ -L $d/root/dalvik-cache ] && rm $d/root/dalvik-cache; mkdir -p $d/root/dalvik-cache; fi
+  # the world's /data/misc/keychain, read only: the certificate blocklists (CertBlocklister writes them from the settings)
+  # and the user's CA certificates, which every app's Conscrypt reads by their path, as every app domain on a device
+  # (app.te: keychain_data_file)
+  KC=$(readlink -f $AHL_SYS)/misc/keychain; mkdir -p $KC
+  if [ -n "$FP" ]; then [ -L $d/root/misc/keychain ] || rm -rf $d/root/misc/keychain; ln -sfn $KC $d/root/misc/keychain
+  else [ -L $d/root/misc/keychain ] && rm $d/root/misc/keychain; mkdir -p $d/root/misc/keychain; fi
   . $B/render-server.sh; render_server $DW/venus/app-$uid || exit 1
   # the app's own directories of the shared storage, of each package of its uid (made before its sandbox shows them; the
   # system's packages see all of it, below)
@@ -260,7 +268,7 @@ if [ "$role" = appzygote ]; then
       mkdir -p $G/$p/ce $G/$p/de; ln -sfn $G/$p/ce $d/root/user/0/$p; ln -sfn $G/$p/de $d/root/user_de/0/$p; done; }
     [ ${#PK[@]} = 0 ] && for l in user/0 user_de/0; do t=$d/ce; [ $l = user_de/0 ] && t=$d/de; [ -d $d/root/$l/$pkg ] && [ ! -L $d/root/$l/$pkg ] && rmdir $d/root/$l/$pkg; ln -sfn $t $d/root/$l/$pkg; done
     fs=(--sandbox --watch-bus --expose-pids --forward-fd=200 --sandbox-expose-path=$S --sandbox-expose-path=$d
-        "${wpf[@]}" --sandbox-expose-path-ro=$PV --sandbox-expose-path-ro=$DC)
+        "${wpf[@]}" --sandbox-expose-path-ro=$PV --sandbox-expose-path-ro=$DC --sandbox-expose-path-ro=$KC)
     rm -rf $S; mkdir -p $S; ln $DW/venus/app-$uid/vtest $S/venus
     if [ ${#PK[@]} = 0 ]; then ln $sock $S/rpc_servicemanager; else ln -s $sock $S/uid; mkdir $S/rpc_servicemanager; fs+=(--sandbox-expose-path=$sock)
       G=$d/pkg group "${PK[@]}"; fs+=(--sandbox-expose-path=$AHL_STORE); fi
@@ -294,8 +302,8 @@ if [ "$role" = appzygote ]; then
   NE=(); for v in "${ENV[@]}"; do NE+=(--setenv "${v%%=*}" "${v#*=}"); done
   exec bwrap --die-with-parent --new-session --unshare-all --cap-drop ALL --unshare-user --uid $muid --gid $muid "${net[@]}" \
     --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $WP/product /product --ro-bind $DV/apex /apex --symlink system/system_ext /system_ext --ro-bind $WP/linkerconfig /linkerconfig \
-    --proc /proc --dev /dev --dev-bind /dev/null /dev/hwbinder --dev-bind-try /dev/udmabuf /dev/udmabuf --ro-bind $PV /dev/__properties__ "${acb[@]}" \
-    --bind $d/root /data --ro-bind-try $d/root/system /data/system --ro-bind $DC /data/dalvik-cache "${code[@]}" "${data[@]}" \
+    --ro-bind $DV/odm /odm --ro-bind $DV/oem /oem --proc /proc --dev /dev --dev-bind /dev/null /dev/hwbinder --dev-bind-try /dev/udmabuf /dev/udmabuf --ro-bind $PV /dev/__properties__ "${acb[@]}" \
+    --bind $d/root /data --ro-bind-try $d/root/system /data/system --ro-bind $DC /data/dalvik-cache --ro-bind $KC /data/misc/keychain "${code[@]}" "${data[@]}" \
     "${sm[@]}" --bind-try $DW/socket/logdw /dev/socket/logdw --bind $DW/venus/app-$uid/vtest /dev/socket/venus "${dns[@]}" "${iso[@]}" "${st[@]}" \
     --chdir / --clearenv --setenv PATH /system/bin:/vendor/bin "${NE[@]}" --setenv LD_PRELOAD /system/lib64/libahl_d_appzygote.so \
     --setenv AHL_ZYGOTE_SOCKETS 1 ${AHL_APP_SHARED:+--setenv AHL_UIDS 1} ${AHL_SDK:+--setenv AHL_SDK $AHL_SDK --setenv AHL_RELEASE $AHL_RELEASE} /system/bin/app_process64 -Xzygote /system/bin --zygote --socket-name=zygote "${LP[@]}" < /dev/null > /dev/null 2>&1

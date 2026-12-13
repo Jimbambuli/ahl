@@ -254,6 +254,7 @@ final class SystemServices {
         });
         steps.put("jobscheduler", () -> ssm.startService("com.android.server.job.JobSchedulerService"));
         steps.put("trust", () -> ssm.startService("com.android.server.trust.TrustManagerService"));
+        steps.put("certblocklister", () -> new com.android.server.CertBlocklister(ctx));
         steps.put("mediasession", () -> ssm.startService(com.android.server.media.MediaSessionService.class));
         steps.put("mediarouter", () -> {
             mediaRouter = new com.android.server.media.MediaRouterService(ctx);

@@ -10,6 +10,7 @@ frameworks/base frameworks-base-0021-exit-records-and-hint-threads-as-the-app-na
 frameworks/base frameworks-base-0022-uid-of-a-process-as-recorded-at-its-start.diff
 frameworks/base frameworks-base-0023-scheduling-policy-pids-as-the-caller-names-them.diff
 frameworks/base frameworks-base-0024-navigation-bar-of-a-floating-window-s-task.diff
+frameworks/base frameworks-base-0025-bitmap-blob-within-its-region.diff
 frameworks/native frameworks-native-0001-rpc-binder.diff
 frameworks/native frameworks-native-0006-rpc-append-fd-index.diff
 system/core system-core-0002-host-ashmem-memfd.diff
