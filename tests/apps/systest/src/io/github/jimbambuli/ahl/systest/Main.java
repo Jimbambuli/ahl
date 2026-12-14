@@ -183,6 +183,37 @@ public class Main extends Activity {
         android.net.wifi.WifiNetworkSuggestion sug = new android.net.wifi.WifiNetworkSuggestion.Builder().setSsid("ahl-suggested")
                 .setWpa2Passphrase("ahl-suggested-pass").build();
         log("wifi suggestion add " + wm.addNetworkSuggestions(java.util.List.of(sug)) + " state " + wm.getWifiState());
+        wifiForged(wm);
+    }
+
+    /** An app cannot report Wi-Fi state or scan results of its own: the externally managed Wi-Fi's calls of IWifiManager
+     *  (packages-modules-Wifi-0001: the last three transactions) need the network stack permission. Their codes from a probe
+     *  with empty parcels, which every stub refuses before a method runs (no interface token): the highest code a stub knows. */
+    static void wifiForged(android.net.wifi.WifiManager wm) {
+        try {
+            android.os.IBinder b = (android.os.IBinder) Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, "wifi");
+            int max = 0;
+            for (int code = android.os.IBinder.FIRST_CALL_TRANSACTION; code < android.os.IBinder.FIRST_CALL_TRANSACTION + 1000; code++) {
+                android.os.Parcel d = android.os.Parcel.obtain(), r = android.os.Parcel.obtain();
+                try { if (b.transact(code, d, r, 0)) max = code; } catch (Exception e) { max = code; }
+                finally { d.recycle(); r.recycle(); }
+            }
+            String state = forged(b, max - 1, true), scans = forged(b, max, false);
+            log("wifi forged state " + state + " scans " + scans + " after: state " + wm.getWifiState());
+        } catch (Throwable e) { log("wifi forged FAILED " + e); }
+    }
+    static String forged(android.os.IBinder b, int code, boolean state) throws android.os.RemoteException {
+        android.os.Parcel d = android.os.Parcel.obtain(), r = android.os.Parcel.obtain();
+        try {
+            d.writeInterfaceToken("android.net.wifi.IWifiManager");
+            if (state) { d.writeInt(android.net.wifi.WifiManager.WIFI_STATE_DISABLED); d.writeInt(0); d.writeInt(0); }   // no WifiInfo, no DhcpInfo
+            else { d.writeInt(0); d.writeBoolean(false); }   // an empty list, a failed scan
+            b.transact(code, d, r, 0);
+            r.readException();
+            return "accepted";
+        } catch (SecurityException e) { return "SecurityException";
+        } catch (RuntimeException e) { return e.getClass().getSimpleName();
+        } finally { d.recycle(); r.recycle(); }
     }
 
     /** The Wi-Fi broadcasts and the state listener: each one a line, as long as the app runs. */

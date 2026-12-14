@@ -96,6 +96,8 @@ if [ $W = true ]; then
   chk "without location permission: no scan results, no scan (as AOSP)" "grep -qx 'SYS wifi nolocation results:' $O/app.log && grep -q 'SYS wifi nolocation startScan false' $O/app.log"
   chk "changes refused as on a managed device: the user restrictions, setWifiEnabled false, a suggestion RESTRICTED_BY_ADMIN (8)" \
     "grep -q 'SYS wifi restrictions change true config true add true setWifiEnabled false' $O/app.log && grep -q 'SYS wifi suggestion add 8 state 3' $O/app.log"
+  chk "an app cannot report Wi-Fi state or scan results (IWifiManager's calls of the externally managed Wi-Fi: SecurityException), the state stays" \
+    "grep -q 'SYS wifi forged state SecurityException scans SecurityException after: state 3' $O/app.log"
   chk "NetworkManager's Wi-Fi network connects and goes: NETWORK_STATE_CHANGED CONNECTED, RSSI_CHANGED, DISCONNECTED" \
     "grep -q 'SYS wifi broadcast network CONNECTED' $O/app.log && grep -q 'SYS wifi broadcast rssi -52' $O/app.log && grep -q 'SYS wifi broadcast network DISCONNECTED' $O/app.log"
   chk "the desktop's radio switch off: WIFI_STATE_CHANGED 1 (disabled), the listener; on again: 3" \
