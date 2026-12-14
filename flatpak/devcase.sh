@@ -47,7 +47,8 @@
 #   arm64  arm64 code of apps through the Flatpak's native bridge (Berberis with Digitalis' arm64 guest, in the device world
 #          as on an x86_64 device with one): nbtest as x86_64 and as arm64 code gives the same lines (JNI, thread-local
 #          storage, signals, direct system calls, code written at run time), a system call the seccomp filter of apps does
-#          not allow ends the process from both alike, hello installed with --abi arm64-v8a loads its arm64 library; and
+#          not allow ends the process from both alike, a program it runs (execve, Runtime.exec; arm64 through the bridge's
+#          program runner) has the app's uid and reaches no more than the app, hello installed with --abi arm64-v8a loads its arm64 library; and
 #          isotest installed with that ABI: its isolated processes under seccomp and Landlock, every known way tried by
 #          arm64 code (tests/smoke/arm64check.sh, isocheck.sh; natively the parts arm64 and iso)
 #   nblibs the libraries of an app kept in its APK (extractNativeLibs=false): an x86_64 one stays there, an arm64 one (code
