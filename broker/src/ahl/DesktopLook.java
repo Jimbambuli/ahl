@@ -28,7 +28,9 @@ import java.util.TreeMap;
  *     Its buttons are Breeze's drawn symbols (WindowBar), hovered a circle of the title color with the symbol in the bar's
  *     color, close a red circle (#ff98a2, measured).</li>
  * <li>GNOME, and any desktop whose Settings portal is GTK's (org.gnome.desktop.interface): libadwaita's header bar (its
- *     style sheet, 1.10, measured on a libadwaita window under Mutter in round W2c): 47 px high, flat; light #fafafb with
+ *     style sheet, 1.10, measured on a libadwaita window under Mutter in round W2c): 46 px high as a window's title bar
+ *     (min-height of window > headerbar.titlebar and of toolbarview > .top-bar headerbar; an AdwHeaderBar there is 46 px at
+ *     any title font up to 20 pt, measured in round SF1), flat; light #fafafb with
  *     the text rgb(0 0 6 / 80 %), dark #222226 with white; unfocused the same background, its contents at half opacity;
  *     window buttons 34 px, a 24 px circle of the text color at 10 % (15 % hovered, 30 % pressed), 3 px apart, 7 px from
  *     the edges; Back a flat button of 32 px with corners of 6 px; the title bold in font-name (default Adwaita Sans 11).
@@ -69,8 +71,8 @@ final class DesktopLook {
 
         @Override public String toString() {
             if (kind.isEmpty()) return "none (WMShell's themed header)";
-            return String.format("%s %s, bar %.0f dp, buttons %.0f dp %.0f apart %.0f from the edges, Back %.0f dp, title %s %.1f dp%s,"
-                    + " font %s, colors #%08x on #%08x, inactive #%08x on #%08x, buttons %s", kind, dark ? "dark" : "light", height, button, spacing, edge,
+            return String.format("%s %s, bar %.0f dp, buttons %.0f dp %.0f apart %.0f from the edges, Back %.0f dp, title %s %.1f dp%s (%s),"
+                    + " colors #%08x on #%08x, inactive #%08x on #%08x, buttons %s", kind, dark ? "dark" : "light", height, button, spacing, edge,
                     back, family, titleSize, bold ? " bold" : "", fontFile != null ? fontFile : "Android's sans-serif", fg, bg, fg2, bg2, layout);
         }
     }
@@ -190,7 +192,7 @@ final class DesktopLook {
             l.bg = l.bg2 = l.dark ? 0xff222226 : 0xfffafafb;
             l.fg = l.dark ? 0xffffffff : 0xcc000006;
             l.fg2 = l.dark ? 0x80ffffff : 0x66000006;
-            l.height = 47; l.button = 34; l.spacing = 3; l.edge = 7; l.back = 32;
+            l.height = 46; l.button = 34; l.spacing = 3; l.edge = 7; l.back = 32;
             Title t = title(all);
             l.family = t.family;
             l.titleSize = t.pt * 96f / 72f;

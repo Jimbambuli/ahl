@@ -162,13 +162,13 @@ LOOK=$(grep -oE "desktop look \(read\): .*" $O/broker.log | head -1)
 STYLE=$(grep -oE "$CAPL [a-z]+ \(light, buttons [0-9]+ px: [a-z]+(,[a-z]+)*" $O/broker.log | head -1 | sed 's/.*style //')
 echo "info $LOOK" >> $O/summary.txt
 if [ $C = kwin ]; then
-  chk "the desktop's look from the Settings portal: KDE (Breeze), light, Noto Sans 10, the order of button-layout" "grep -qE 'desktop look \(read\): kde light, bar [0-9]+ dp, .* title Noto Sans 13.3 dp font /usr/[^,]+, colors #ff232629 on #ffdee0e2, inactive #ff232629 on #ffeff0f1, buttons icon,close:minimize,maximize' $O/broker.log"
+  chk "the desktop's look from the Settings portal: KDE (Breeze), light, Noto Sans 10, the order of button-layout" "grep -qE 'desktop look \(read\): kde light, bar [0-9]+ dp, .* title Noto Sans 13.3 dp \\(/usr/[^)]+\\), colors #ff232629 on #ffdee0e2, inactive #ff232629 on #ffeff0f1, buttons icon,close:minimize,maximize' $O/broker.log"
   KH=$(grep -oE 'kde light, bar [0-9]+ dp' $O/broker.log | head -1 | grep -oE '[0-9]+')
   chk "... the caption in Breeze's style, as high as Breeze computes it ($CAP px, $KH dp): Back and close at the start, minimize and maximize at the end ($STYLE)" "[ -n '$CAP' ] && [ '$CAP' = '$KH' ] && grep -qE '^kde \(light, buttons [0-9]+ px: back,close,minimize,maximize\$' <<< '$STYLE'"
   chk "... its colour on the screen is the scheme's header: light #dee0e2 ($LIGHT), dark #292c30 at once after the change ($DARK)" "near '$LIGHT' dee0e2 && near '$DARK' 292c30"
 else
-  chk "the desktop's look from the Settings portal: GNOME (libadwaita), light, Adwaita Sans 11 bold, the order of button-layout" "grep -qE 'desktop look \(read\): gnome light, bar 47 dp, buttons 34 dp 3 apart 7 from the edges, Back 32 dp, title Adwaita Sans 14.7 dp bold font /usr/[^,]+, colors #cc000006 on #fffafafb, inactive #66000006 on #fffafafb, buttons appmenu:minimize,close' $O/broker.log"
-  chk "... the caption as libadwaita's header bar: 47 px ($CAP), Back at the start, minimize and close at the end ($STYLE)" "[ '$CAP' = 47 ] && [ '$STYLE' = 'gnome (light, buttons 34 px: back,minimize,close' ]"
+  chk "the desktop's look from the Settings portal: GNOME (libadwaita), light, Adwaita Sans 11 bold, the order of button-layout" "grep -qE 'desktop look \(read\): gnome light, bar 46 dp, buttons 34 dp 3 apart 7 from the edges, Back 32 dp, title Adwaita Sans 14.7 dp bold \\(/usr/[^)]+\\), colors #cc000006 on #fffafafb, inactive #66000006 on #fffafafb, buttons appmenu:minimize,close' $O/broker.log"
+  chk "... the caption as libadwaita's header bar of a window: 46 px ($CAP), Back at the start, minimize and close at the end ($STYLE)" "[ '$CAP' = 46 ] && [ '$STYLE' = 'gnome (light, buttons 34 px: back,minimize,close' ]"
   chk "... its colour on the screen: light #fafafb ($LIGHT), dark #222226 at once after color-scheme 1 ($DARK)" "near '$LIGHT' fafafb && near '$DARK' 222226"
 fi
 # the title's font: the desktop's family as fontconfig matches it (the desktop's own fonts, /usr of the host here), loaded by the
