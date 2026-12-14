@@ -213,6 +213,17 @@ if [ "$role" = appzygote ]; then
   # one asks to preload later here): a variant for measuring what the preload costs and gives (tests/smoke/zygcost.sh, AHL 8.3
   # F2.2), not a product setting
   LP=(); [ "$AHL_ZYGOTE_PRELOAD" = lazy ] && LP=(--enable-lazy-preload)
+  # /sys as an app domain reads it on a device (system/sepolicy genfs_contexts and the rules of domain, appdomain,
+  # untrusted_app_all: sysfs_devices_system_cpu, sysfs_transparent_hugepage, sysfs_hwrandom, sysfs_fs_fuse_features,
+  # sysfs_fs_incfs_features, sysfs_pgsize_migration): SY, those parts where the kernel has them, and nothing else of it (no
+  # devices, network interfaces, firmware tables); the rest of a device's /sys an app may only traverse, not list or read
+  # (sysfs: dir search). Natively the sandbox' /sys is a mount of those parts, read only. A portal sub-sandbox has Flatpak's
+  # own /sys (the machine's block, bus, class, dev, devices), which no mount in it may cover: there the zygote's Landlock
+  # layer (libahl_d_appzygote AHL_SYS, jni/seal.h seal_sys_view) leaves only those parts to read; it is set natively as
+  # well, one way for both. For that layer the zygote gets a descriptor of the shared storage's directory, AHL_STORE_FD
+  # (closed by it before it forks): a file of the shared storage handed to the app as a descriptor opens again by
+  # /proc/self/fd/N, as on a device, without a path to the storage in the sandbox
+  SY=devices/system/cpu:kernel/mm/transparent_hugepage:devices/virtual/misc/hw_random:fs/fuse/features:fs/incremental-fs/features:kernel/mm/pgsize_migration
   if [ -n "$IN" ]; then   # the portal sub-sandbox (below): its paths, then the zygote as natively
     echo >&200   # it began (spawn --retry)
     ulimit -Sn $(h=$(ulimit -Hn); [ "$h" = unlimited ] || [ $h -gt 32768 ] && echo 32768 || echo $h)   # init.rc's, as device-world.sh (the portal's limits, not the broker's)
@@ -231,9 +242,10 @@ if [ "$role" = appzygote ]; then
     else for t in data media obb; do mkdir -p /storage/emulated/0/Android/$t; for p in $pkg "${UP[@]}"; do ln -sfn $(own $t $p) /storage/emulated/0/Android/$t/$p; done; done
       chmod 0555 /storage/emulated/0/Android/* /storage/emulated/0/Android /storage/emulated/0 /storage/emulated; fi
     ln -sfn /storage/emulated/0 /storage/self/primary; ln -sfn /storage/self/primary /sdcard; chmod 0555 /storage/self /storage; cd /
-    for f in /proc/$$/fd/*; do n=${f##*/}; [ $n -gt 2 ] && [ $n != 200 ] && [ $n != 255 ] && [ -e $f ] && exec {n}>&-; done   # nothing inherited reaches the zygote
+    [ ${#SH[@]} -gt 0 ] && exec {AHL_STORE_FD}< $AHL_STORE   # the system's packages have its path; an app's sandbox got the descriptor (below)
+    for f in /proc/$$/fd/*; do n=${f##*/}; [ $n -gt 2 ] && [ $n != 200 ] && [ $n != 255 ] && [ $n != "$AHL_STORE_FD" ] && [ -e $f ] && exec {n}>&-; done   # nothing else inherited reaches the zygote
     $B/spawn - - env -i PATH=/system/bin:/vendor/bin "${ENV[@]}" "${SDKV[@]}" "${SH[@]}" "${AP[@]}" LD_PRELOAD=$PL AHL_ZYGOTE_SOCKETS=1 \
-      AHL_UID=$muid AHL_WORLD=$DV /system/bin/app_process64 -Xzygote /system/bin --zygote --socket-name=zygote "${LP[@]}" < /dev/null > /dev/null 2>&1 200>&- &
+      AHL_UID=$muid AHL_WORLD=$DV AHL_SYS=$SY AHL_STORE_FD=$AHL_STORE_FD /system/bin/app_process64 -Xzygote /system/bin --zygote --socket-name=zygote "${LP[@]}" < /dev/null > /dev/null 2>&1 200>&- &
     read -r -u 200 &   # it ends with the broker (box.sh hal)
     # then the app's processes as well: forked by the zygote, they would keep the sub-sandbox (its bwrap) alive; this
     # sandbox's pid namespace is the app's alone. Also when the portal's --watch-bus signals this shell alone (FLAT2)
@@ -284,6 +296,7 @@ if [ "$role" = appzygote ]; then
     elif [ ${#PK[@]} = 0 ]; then for t in data media obb; do fs+=(--sandbox-expose-path=$(own $t $pkg)); done; fi
     if [ -d $base.iso ]; then ln -s $base.iso $S/isolated; fs+=(--sandbox-expose-path=$base.iso); fi
     if [ "$AHL_APP_NET" = 1 ]; then [ -S $DW/socket/dnsproxyd ] && ln -L $DW/socket/dnsproxyd $S/dnsproxyd; else fs+=(--no-network); fi
+    if [ ${#PK[@]} = 0 ]; then exec {AHL_STORE_FD}< $AHL_STORE; export AHL_STORE_FD; fs+=(--forward-fd=$AHL_STORE_FD); fi   # for the zygote's rule (above)
     for v in $(compgen -e | grep '^AHL_'); do fs+=("--env=$v=${!v}"); done
     exec $B/spawn - - --retry flatpak-spawn "${fs[@]}" /bin/bash $B/box.sh appzygote-in "${ARGS[@]}"
   fi
@@ -302,14 +315,9 @@ if [ "$role" = appzygote ]; then
   else for t in data media obb; do st+=(--dir /storage/emulated/0/Android/$t); for p in $pkg "${UP[@]}"; do st+=(--bind $AHL_STORE/0/Android/$t/$p /storage/emulated/0/Android/$t/$p); done; done
     st+=(--chmod 0555 /storage/emulated/0/Android/data --chmod 0555 /storage/emulated/0/Android/media --chmod 0555 /storage/emulated/0/Android/obb)
     st+=(--chmod 0555 /storage/emulated/0/Android --chmod 0555 /storage/emulated/0 --chmod 0555 /storage/emulated); fi
-  # /sys as an app domain reads it on a device (system/sepolicy genfs_contexts and the rules of domain, appdomain,
-  # untrusted_app_all: sysfs_devices_system_cpu, sysfs_transparent_hugepage, sysfs_hwrandom, sysfs_fs_fuse_features,
-  # sysfs_fs_incfs_features, sysfs_pgsize_migration): those parts of the machine's, read only, where the kernel has them; nothing
-  # else of it (no devices, network interfaces, firmware tables). The rest of a device's /sys an app may only traverse, not list
-  # or read (sysfs: dir search)
-  sys=(--tmpfs /sys); for p in devices/system/cpu kernel/mm/transparent_hugepage devices/virtual/misc/hw_random fs/fuse/features \
-    fs/incremental-fs/features kernel/mm/pgsize_migration; do [ -e /sys/$p ] && sys+=(--ro-bind /sys/$p /sys/$p); done
-  sys+=(--remount-ro /sys)
+  # /sys (above): the parts an app reads, read only
+  sys=(--tmpfs /sys); for p in ${SY//:/ }; do [ -e /sys/$p ] && sys+=(--ro-bind /sys/$p /sys/$p); done
+  sys+=(--remount-ro /sys); exec {SF}< $AHL_STORE
   NE=(); for v in "${ENV[@]}"; do NE+=(--setenv "${v%%=*}" "${v#*=}"); done
   exec bwrap --die-with-parent --new-session --unshare-all --cap-drop ALL --unshare-user --uid $muid --gid $muid "${net[@]}" \
     --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $WP/product /product --ro-bind $DV/apex /apex --symlink system/system_ext /system_ext --ro-bind $WP/linkerconfig /linkerconfig \
@@ -317,7 +325,7 @@ if [ "$role" = appzygote ]; then
     --bind $d/root /data --ro-bind-try $d/root/system /data/system --ro-bind $DC /data/dalvik-cache --ro-bind $KC /data/misc/keychain "${code[@]}" "${data[@]}" \
     "${sm[@]}" --bind-try $DW/socket/logdw /dev/socket/logdw ${AHL_APP_SMAPS:+--bind-try $AHL_APP_SMAPS /dev/socket/ahl_smaps} --bind $DW/venus/app-$uid/vtest /dev/socket/venus "${dns[@]}" "${iso[@]}" "${st[@]}" \
     --chdir / --clearenv --setenv PATH /system/bin:/vendor/bin "${NE[@]}" --setenv LD_PRELOAD /system/lib64/libahl_d_appzygote.so \
-    --setenv AHL_ZYGOTE_SOCKETS 1 ${AHL_APP_SHARED:+--setenv AHL_UIDS 1} ${AHL_SDK:+--setenv AHL_SDK $AHL_SDK --setenv AHL_RELEASE $AHL_RELEASE} /system/bin/app_process64 -Xzygote /system/bin --zygote --socket-name=zygote "${LP[@]}" < /dev/null > /dev/null 2>&1
+    --setenv AHL_ZYGOTE_SOCKETS 1 --setenv AHL_SYS $SY --setenv AHL_STORE_FD $SF ${AHL_APP_SHARED:+--setenv AHL_UIDS 1} ${AHL_SDK:+--setenv AHL_SDK $AHL_SDK --setenv AHL_RELEASE $AHL_RELEASE} /system/bin/app_process64 -Xzygote /system/bin --zygote --socket-name=zygote "${LP[@]}" < /dev/null > /dev/null 2>&1
 fi
 # box.sh am [cmd] COMMAND...   the shell client (ahl.Shell, AHL draft 7.2 §4): app_process64 of the device world with
 # broker.dex, in a sandbox of its own with the device's layout as a native service has it (/system, /vendor, /apex, the

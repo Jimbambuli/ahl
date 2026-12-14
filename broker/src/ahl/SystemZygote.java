@@ -96,11 +96,18 @@ final class SystemZygote {
      *  "reduced: ..." with what is not confined. Isolated processes start in either case (AHL draft 8.3 §6.3). */
     static native String nIsolatedProtection();
 
-    /** The self-test's report of the isolation (the starter app shows it): ro.ahl.isolated_protection, set once at boot. */
+    /** What an app's sandbox reads of /sys with this kernel (libahl_d_appzygote, jni/seal.h seal_sys_view): "device: ..."
+     *  (what an app domain reads on a device) or "reduced: ..." (a kernel without Landlock ABI 2: in a Flatpak the
+     *  machine's). Apps start in either case (AHL draft 8.3 §6.3). */
+    static native String nSysView();
+
+    /** The self-test's reports (the starter app shows them): ro.ahl.isolated_protection and ro.ahl.sys_view, set once at boot. */
     static void reportProtection() {
-        String p = nIsolatedProtection();
+        String p = nIsolatedProtection(), v = nSysView();
         android.os.SystemProperties.set("ro.ahl.isolated_protection", p);
+        android.os.SystemProperties.set("ro.ahl.sys_view", v);
         D.log("system zygote: isolated processes: " + p);
+        D.log("system zygote: an app's /sys: " + v);
     }
 
     /** the pid of the started process (as this process sees it), or -1 */

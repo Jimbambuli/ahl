@@ -48,6 +48,12 @@
 // datagram on the broker's socket of its sandbox, /dev/socket/ahl_smaps, sent without waiting (a full queue refuses it at
 // once: the process is then measured as 0); the broker reads the process' memory there, where the kernel does not let it
 // open that file (a Flatpak: the process is not dumpable). A process opens its own smaps only.
+// What the sandbox' processes read of /sys (jni/seal.h seal_sys_view, AHL 8.3 §6.3): a Landlock layer the zygote sets on
+// itself before anything else, so every process forked from it and every program they run has it; AHL_SYS names the parts
+// of /sys an app domain reads on a device, AHL_STORE_FD a descriptor of the shared storage's directory, for that rule only
+// and closed here (box.sh appzygote). An isolated process gets seal.h's own layer on top (isolate()): the kernel allows
+// what both do. Without Landlock, or with ABI 1, the zygote starts without the layer (ro.ahl.sys_view, set by the broker:
+// seal_sys_report); a kernel that has it and refuses it ends the zygote.
 // The sandbox of the system's packages (AHL_UIDS, box.sh appzygote with AHL_APP_SHARED: one zygote for all of them, as on a
 // device) holds processes of several uids under the sandbox's one. As for an isolated process, the refused setresuid and
 // setresgid are where a process gets what its uid gives it on a device: getuid()/geteuid() and getgid()/getegid() report
@@ -504,6 +510,18 @@ __attribute__((constructor)) static void zygote_sockets(void) {
     if (getenv("AHL_ZYGOTE_SOCKETS") == NULL) return;
     unsetenv("AHL_ZYGOTE_SOCKETS");   // the zygote's own, not its children's (they do not exec anyway)
     zygote_process = 1;
+    // the sandbox' view of /sys (above), single-threaded and before any descriptor or code of the app; the descriptor of
+    // the shared storage's directory is closed whatever the kernel has
+    char* parts = getenv("AHL_SYS");
+    v = getenv("AHL_STORE_FD");
+    const int32_t store = v != NULL ? (int32_t)strtol(v, NULL, 10) : -1;
+    const int32_t view = seal_sys_view(parts != NULL ? parts : "", store);
+    if (store >= 0) close(store);
+    unsetenv("AHL_SYS"); unsetenv("AHL_STORE_FD");
+    if (view < 0) {
+        fprintf(stderr, "ahl-appzygote: the view of /sys: Landlock ABI %ld refused\n", seal_landlock_abi());
+        _exit(1);
+    }
     // the zygote is not dumpable either (as on a device, where it runs as root): its memory and environment are the app's
     // (its preloaded state), and the sandbox' isolated processes have the same uid (without Landlock they reach its /proc)
     if (NEXT(prctl)(PR_SET_DUMPABLE, 0, 0, 0, 0) != 0) {

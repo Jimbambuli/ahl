@@ -78,6 +78,7 @@ mkdir -p $O/apk; for a in hello gamepad systest web ststarter isoapp isoapp2 iso
 [ $C = win ] && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh win: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
 COMP=${FP_COMPOSITOR:-kwin}; case $COMP in kwin|mutter) ;; *) echo "devcase.sh: FP_COMPOSITOR kwin or mutter" >&2; exit 2;; esac
 cp $F/devcase-in.sh $O/in.sh; cp $S/pidns.sh $S/nspid.py $O/; HT=$(mktemp -d /tmp/ahl-dev.XXXXXX)
+DD=; [ $C = pidns ] && DD=$(mktemp -d /tmp/ahl-doc.XXXXXX)
 rm -f $O/shot-now $O/shot-done $O/shot.png $O/areas.txt $O/portal-end-now $O/world-ended $O/reuse-want $O/reuse.txt $O/in-done   # an earlier run's in the same directory
 [ $C = pidns ] && { bash $O/pidns.sh host $O & }   # outside the Flatpak: the pid the probe names, held in the world's pid namespace
 HS=; if [ $C = download ]; then   # outside the Flatpak: the local HTTP server (the network the manifest shares), its port in OUTDIR/port
@@ -140,6 +141,9 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
   /usr/libexec/flatpak-portal > '$O'/portal.log 2>&1 & PP=$!
   [ '$C' = session ] && ( for i in $(seq 1200); do [ -e '$O'/portal-end-now ] && break; sleep 0.25; done; kill $PP ) &
   for i in $(seq 50); do dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Flatpak 2>/dev/null | grep -q "boolean true" && break; sleep 0.1; done
+  if [ '$C' = pidns ]; then   # a file of the desktop the Flatpak does not see, for it through the session'"'"'s document portal (OUTDIR/doc-path: its place in the portal'"'"'s mount)
+    echo "hallo dokument" > '$DD'/reopen-doc.txt; timeout 30 flatpak document-export -r -a '$ID' '$DD'/reopen-doc.txt > '$O'/doc.txt 2>&1
+    sed -n "s|.*/doc/\\([^/]*/reopen-doc.txt\\)$|\\1|p" '$O'/doc.txt > '$O'/doc-path; fi
   flatpak run --user --die-with-parent --branch='$BR' --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' '$C'
   if [ '$C' = update ]; then   # the update between two starts (no world runs), then a start without a change
     flatpak update --user -y --noninteractive --commit='"$FP_UPDATE_COMMIT"' '$ID'//'$BR' > '$O'/update.txt 2>&1; echo "update rc $?" >> '$O'/update.txt
@@ -155,6 +159,7 @@ L=$(for p in $(pgrep -u $(id -u)); do { grep -qs "name=$ID" /proc/$p/root/.flatp
 echo "$L" | grep . > $O/left.txt; cp -r $HT/log $O/home-log 2>/dev/null
 findmnt -rn -o TARGET | grep -q "^$HT" || rm -rf $HT
 [ -n "$RH" ] && { findmnt -rn -o TARGET | grep -q "^$RH" || rm -rf $RH; }
+[ -n "$DD" ] && rm -rf $DD
 echo "leftover processes $(grep -c . $O/left.txt)" >> $O/run.txt
 ok=0; : > $O/summary.txt
 chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }

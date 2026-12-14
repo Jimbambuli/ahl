@@ -31,6 +31,8 @@ public class Main extends Activity {
         // what confines its isolated processes with this kernel (the self-test's report, AHL draft 8.3 §6.3)
         try { log("protection " + Class.forName("android.os.SystemProperties").getMethod("get", String.class).invoke(null, "ro.ahl.isolated_protection")); }
         catch (ReflectiveOperationException e) { log("protection ? " + e); }
+        // the Landlock layer of the sandbox' view of /sys (jni/seal.h seal_sys_view): under it / is not listed, as on a device
+        log("root " + (new File("/").list() == null ? "refused" : "listed"));
         // two instances of one isolated service (bindIsolatedService), then one with useAppZygote
         bind(new Intent(this, Iso.class), "a", x -> {
             int sib = x;
