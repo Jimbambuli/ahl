@@ -178,7 +178,11 @@ case $C in
     if [ $W = true ]; then
       chk "WifiService runs unchanged (step wifi): the app's WifiManager is there with FEATURE_WIFI" "grep -q 'system services: step wifi ok' $O/broker.log && grep -q 'SYS wifi manager true feature true' $O/app.txt"
       chk "a multicast lock of the app is held and released (WifiMulticastLockManager)" "grep -q 'SYS wifi multicast lock held true released true' $O/app.txt"
-      chk "Wi-Fi off in WifiService: no Wi-Fi interface of the world's own (state 1 disabled)" "grep -q 'SYS wifi state 1 enabled false' $O/app.txt"
+      chk "Wi-Fi on as the fake NetworkManager's radio and device (externally managed Wi-Fi, ahl.HostWifi; state 3, its sticky broadcast)" \
+        "grep -q 'SYS wifi state 3 enabled true' $O/app.txt && grep -q 'SYS wifi broadcast state 3 previous 1 enabled true' $O/app.txt"
+      chk "without location permission no scan results and no scan; changes refused by the user restrictions (suggestion: 8)" \
+        "grep -qx 'SYS wifi nolocation results:' $O/app.txt && grep -q 'SYS wifi nolocation startScan false' $O/app.txt \
+         && grep -q 'SYS wifi restrictions change true config true add true setWifiEnabled false' $O/app.txt && grep -q 'SYS wifi suggestion add 8 state 3' $O/app.txt"
     else
       chk "no Wi-Fi device: no FEATURE_WIFI, no WifiManager (as on a device without Wi-Fi)" "grep -q 'system services: step wifi ok' $O/broker.log && grep -q 'SYS wifi manager false feature false' $O/app.txt"
     fi;;
