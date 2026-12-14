@@ -53,6 +53,7 @@ public class Main extends Activity {
         new Thread(() -> {
             if (st.contains("keep")) try { keep(app); } catch (Throwable e) { log("keep FAILED " + e); e.printStackTrace(); }
             if (("," + st + ",").contains(",net,")) try { net(app); } catch (Throwable e) { log("net FAILED " + e); }
+            if (st.contains("wifiloc")) try { wifiLocation(app); } catch (Throwable e) { log("wifiloc FAILED " + e); e.printStackTrace(); }
             if (st.contains("multinet")) try { multinet(app); } catch (Throwable e) { log("multinet FAILED " + e); e.printStackTrace(); }
             if (st.contains("vpn")) try { vpn(app); } catch (Throwable e) { log("vpn FAILED " + e); e.printStackTrace(); }
             if (st.contains("nsd")) try { nsd(app); } catch (Throwable e) { log("nsd FAILED " + e); e.printStackTrace(); }
@@ -171,6 +172,79 @@ public class Main extends Activity {
         l.release();
         log("wifi multicast lock held " + held + " released " + !l.isHeld());
         log("wifi state " + wm.getWifiState() + " enabled " + wm.isWifiEnabled());
+        wifiWatch(c, wm);
+        wifiView(c, wm, "nolocation");
+        // changes are refused as on a managed device (the broker's user restrictions); an app targeting Q or later gets
+        // false from setWifiEnabled anyway
+        android.os.UserManager um = c.getSystemService(android.os.UserManager.class);
+        log("wifi restrictions change " + um.hasUserRestriction(android.os.UserManager.DISALLOW_CHANGE_WIFI_STATE)
+                + " config " + um.hasUserRestriction(android.os.UserManager.DISALLOW_CONFIG_WIFI)
+                + " add " + um.hasUserRestriction(android.os.UserManager.DISALLOW_ADD_WIFI_CONFIG) + " setWifiEnabled " + wm.setWifiEnabled(false));
+        android.net.wifi.WifiNetworkSuggestion sug = new android.net.wifi.WifiNetworkSuggestion.Builder().setSsid("ahl-suggested")
+                .setWpa2Passphrase("ahl-suggested-pass").build();
+        log("wifi suggestion add " + wm.addNetworkSuggestions(java.util.List.of(sug)) + " state " + wm.getWifiState());
+    }
+
+    /** The Wi-Fi broadcasts and the state listener: each one a line, as long as the app runs. */
+    static void wifiWatch(Context c, android.net.wifi.WifiManager wm) {
+        android.content.BroadcastReceiver r = new android.content.BroadcastReceiver() {
+            @Override public void onReceive(Context x, android.content.Intent i) {
+                String a = i.getAction();
+                if (android.net.wifi.WifiManager.WIFI_STATE_CHANGED_ACTION.equals(a))
+                    log("wifi broadcast state " + i.getIntExtra(android.net.wifi.WifiManager.EXTRA_WIFI_STATE, -1) + " previous "
+                            + i.getIntExtra(android.net.wifi.WifiManager.EXTRA_PREVIOUS_WIFI_STATE, -1) + " enabled " + wm.isWifiEnabled());
+                else if (android.net.wifi.WifiManager.NETWORK_STATE_CHANGED_ACTION.equals(a)) {
+                    android.net.NetworkInfo ni = i.getParcelableExtra(android.net.wifi.WifiManager.EXTRA_NETWORK_INFO, android.net.NetworkInfo.class);
+                    log("wifi broadcast network " + (ni == null ? null : ni.getDetailedState()));
+                } else if (android.net.wifi.WifiManager.RSSI_CHANGED_ACTION.equals(a))
+                    log("wifi broadcast rssi " + i.getIntExtra(android.net.wifi.WifiManager.EXTRA_NEW_RSSI, 0));
+                else if (android.net.wifi.WifiManager.SCAN_RESULTS_AVAILABLE_ACTION.equals(a))
+                    log("wifi broadcast scan updated " + i.getBooleanExtra(android.net.wifi.WifiManager.EXTRA_RESULTS_UPDATED, false));
+            }
+        };
+        android.content.IntentFilter f = new android.content.IntentFilter();
+        for (String a : new String[] {android.net.wifi.WifiManager.WIFI_STATE_CHANGED_ACTION, android.net.wifi.WifiManager.NETWORK_STATE_CHANGED_ACTION,
+                android.net.wifi.WifiManager.RSSI_CHANGED_ACTION, android.net.wifi.WifiManager.SCAN_RESULTS_AVAILABLE_ACTION}) f.addAction(a);
+        c.registerReceiver(r, f, Context.RECEIVER_EXPORTED);
+        // WifiManager.addWifiStateChangedListener (API 36, a flagged API: not in every SDK this is compiled against)
+        try {
+            Class<?> l = Class.forName("android.net.wifi.WifiManager$WifiStateChangedListener");
+            Object o = java.lang.reflect.Proxy.newProxyInstance(l.getClassLoader(), new Class<?>[] {l}, (p, m, a) -> {
+                if (m.getName().equals("onWifiStateChanged")) log("wifi listener state " + wm.getWifiState());
+                return null;
+            });
+            wm.getClass().getMethod("addWifiStateChangedListener", java.util.concurrent.Executor.class, l).invoke(wm, c.getMainExecutor(), o);
+        } catch (ReflectiveOperationException e) { log("wifi listener none " + e); }
+    }
+
+    /** What WifiManager tells the app: connection info, DHCP info, scan results, a scan request. */
+    static void wifiView(Context c, android.net.wifi.WifiManager wm, String tag) {
+        android.net.wifi.WifiInfo i = wm.getConnectionInfo();
+        log("wifi " + tag + " info ssid " + i.getSSID() + " bssid " + i.getBSSID() + " rssi " + i.getRssi() + " freq " + i.getFrequency()
+                + " speed " + i.getLinkSpeed() + " ip " + v4(i.getIpAddress()) + " id " + i.getNetworkId() + " supplicant " + i.getSupplicantState()
+                + " mac " + i.getMacAddress());
+        android.net.DhcpInfo d = wm.getDhcpInfo();
+        log("wifi " + tag + " dhcp ip " + v4(d.ipAddress) + " gw " + v4(d.gateway) + " dns " + v4(d.dns1) + " server " + v4(d.serverAddress)
+                + " lease " + d.leaseDuration);
+        StringBuilder b = new StringBuilder();
+        try {
+            java.util.List<android.net.wifi.ScanResult> rs = new java.util.ArrayList<>(wm.getScanResults());
+            rs.sort((x, y) -> String.valueOf(x.BSSID).compareTo(String.valueOf(y.BSSID)));
+            for (android.net.wifi.ScanResult r : rs)
+                b.append(" [").append(r.getWifiSsid()).append(' ').append(r.BSSID).append(' ').append(r.level).append(' ').append(r.frequency)
+                 .append(' ').append(r.capabilities).append(" width ").append(r.channelWidth).append(']');
+        } catch (SecurityException e) { b.append(" denied"); }
+        log("wifi " + tag + " results:" + b);
+        log("wifi " + tag + " startScan " + wm.startScan());
+    }
+
+    /** With the location permission and the location on: the SSID, the scan results and a scan of the desktop's Wi-Fi. */
+    static void wifiLocation(Context c) throws Exception {
+        android.net.wifi.WifiManager wm = c.getSystemService(android.net.wifi.WifiManager.class);
+        wifiWatch(c, wm);
+        log("wifiloc location " + c.getSystemService(android.location.LocationManager.class).isLocationEnabled() + " permission "
+                + (c.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED));
+        wifiView(c, wm, "location");
     }
 
     static void net(Context c) throws Exception {

@@ -16,8 +16,14 @@
 #    (NetworkManager's Metered changed) -> behind a captive portal (NetworkManager's connectivity check: PORTAL; as
 #    NetworkMonitor's result, the network has CAPTIVE_PORTAL and is not validated) -> ethernet;
 #  - a Wi-Fi network has its WifiInfo from NetworkManager's access point (as TransportInfo, redacted for an app without location);
-#  - WifiService (step wifi) runs unchanged where the machine has a Wi-Fi device (FEATURE_WIFI): the app's WifiManager, a
-#    multicast lock, Wi-Fi off (no Wi-Fi interface of the world's own); without one there is no WifiManager;
+#  - WifiService (step wifi) runs where the machine has a Wi-Fi device (FEATURE_WIFI), with the Wi-Fi module's externally
+#    managed Wi-Fi (packages-modules-Wifi-0001, ahl.HostWifi): the app's WifiManager and a multicast lock; the state follows
+#    NetworkManager's radio switch (WIFI_STATE_CHANGED, the state listener), the connection NetworkManager's Wi-Fi network
+#    (NETWORK_STATE_CHANGED, RSSI_CHANGED, connection and DHCP info), the scan results its access points; without the
+#    location permission SSID and BSSID are redacted and there are no scan results and no scans; with it and the location on
+#    the app sees the SSID, the scan results with their capabilities, and its scan is NetworkManager's RequestScan
+#    (SCAN_RESULTS_AVAILABLE); changes are refused with the user restrictions of a managed device (setWifiEnabled, a network
+#    suggestion: RESTRICTED_BY_ADMIN); without a Wi-Fi device there is no WifiManager;
 #  - every process ends with the broker.
 # usage: sysnet.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); ok=0; : > $O/summary.txt; B=$T/broker
@@ -53,6 +59,13 @@ AL=$H/log/$P.log
 for i in $(seq 600); do grep -qs 'SYS done' $AL $O/logcat.txt && break; sleep 0.1; done
 # NetworkManager's changes: ethernet and metered Wi-Fi beside it -> Wi-Fi alone -> no network -> ethernet -> metered -> portal -> ethernet
 for s in both wifi-metered none ethernet ethernet+metered ethernet+portal ethernet; do echo $s > $H/nm.ctl; sleep 2; done
+# the desktop's radio switch off and on (with the Wi-Fi network), then the app again with the location permission and the
+# location on: the SSID, the scan results and a scan (NetworkManager's RequestScan)
+for s in both+radiooff both; do echo $s > $H/nm.ctl; sleep 2; done
+sh package grant $P android.permission.ACCESS_FINE_LOCATION > $O/grant.txt 2>&1
+sh location set-location-enabled true >> $O/grant.txt 2>&1
+sh activity start-activity -W -n $P/.Main --es io.github.jimbambuli.ahl.steps wifiloc > $O/start2.txt 2>&1
+for i in $(seq 100); do grep -qs 'SYS wifi broadcast scan updated true' $AL && grep -qs 'SYS wifi location startScan' $AL && break; sleep 0.1; done; sleep 1
 { cat $AL 2>/dev/null; sed -n 's/.* System\.\(out\|err\): \(SYS .*\)$/\2/p' $O/logcat.txt; } > $O/app.log
 sed -n 's/.*system services: step \([a-z_]*\) \(ok\|FAILED\) \([0-9]*\) ms.*/\1 \2 \3/p' $O/broker.log > $O/steps.txt
 chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }
@@ -77,7 +90,22 @@ echo "this machine has a Wi-Fi device: $W" >> $O/summary.txt
 if [ $W = true ]; then
   chk "WifiService runs unchanged (step wifi, no stand-in): the app's WifiManager is there with FEATURE_WIFI" "grep -qx 'wifi ok [0-9]*' $O/steps.txt && grep -q 'SYS wifi manager true feature true' $O/app.log"
   chk "a multicast lock of the app is held and released (WifiMulticastLockManager)" "grep -q 'SYS wifi multicast lock held true released true' $O/app.log"
-  chk "Wi-Fi off in WifiService: no Wi-Fi interface of the world's own (state 1 disabled)" "grep -q 'SYS wifi state 1 enabled false' $O/app.log"
+  chk "Wi-Fi on as NetworkManager's radio and device (state 3 enabled; WIFI_STATE_CHANGED as sticky broadcast, the state listener)" \
+    "grep -q 'SYS wifi state 3 enabled true' $O/app.log && grep -q 'SYS wifi broadcast state 3 previous 1 enabled true' $O/app.log && grep -q 'SYS wifi listener state 3' $O/app.log"
+  chk "not connected at first: connection info DISCONNECTED, no DHCP info" "grep -q 'SYS wifi nolocation info .* supplicant DISCONNECTED' $O/app.log && grep -q 'SYS wifi nolocation dhcp ip 0.0.0.0 ' $O/app.log"
+  chk "without location permission: no scan results, no scan (as AOSP)" "grep -qx 'SYS wifi nolocation results:' $O/app.log && grep -q 'SYS wifi nolocation startScan false' $O/app.log"
+  chk "changes refused as on a managed device: the user restrictions, setWifiEnabled false, a suggestion RESTRICTED_BY_ADMIN (8)" \
+    "grep -q 'SYS wifi restrictions change true config true add true setWifiEnabled false' $O/app.log && grep -q 'SYS wifi suggestion add 8 state 3' $O/app.log"
+  chk "NetworkManager's Wi-Fi network connects and goes: NETWORK_STATE_CHANGED CONNECTED, RSSI_CHANGED, DISCONNECTED" \
+    "grep -q 'SYS wifi broadcast network CONNECTED' $O/app.log && grep -q 'SYS wifi broadcast rssi -52' $O/app.log && grep -q 'SYS wifi broadcast network DISCONNECTED' $O/app.log"
+  chk "the desktop's radio switch off: WIFI_STATE_CHANGED 1 (disabled), the listener; on again: 3" \
+    "grep -q 'SYS wifi broadcast state 1 previous 3 enabled false' $O/app.log && grep -q 'SYS wifi listener state 1' $O/app.log && grep -q 'SYS wifi broadcast state 3 previous 1 enabled true' $O/app.log"
+  chk "with location permission and location: connection info of NetworkManager's access point (SSID, BSSID, RSSI, frequency, speed, IPv4, saved network, no MAC)" \
+    "grep -q 'SYS wifiloc location true permission true' $O/app.log && grep -q 'SYS wifi location info ssid \"ahl-test\" bssid 02:00:00:00:01:01 rssi -52 freq 5180 speed 433 ip 198.51.100.20 id 2 supplicant COMPLETED mac 02:00:00:00:00:00' $O/app.log"
+  chk "... the DHCP info (address, gateway, DNS, DHCP server, lease)" "grep -q 'SYS wifi location dhcp ip 198.51.100.20 gw 198.51.100.1 dns [1-9][0-9.]* server 198.51.100.1 lease 86400' $O/app.log"
+  chk "... the scan results with the capabilities as the Wi-Fi module builds them" \
+    "grep -q 'SYS wifi location results: \[\"ahl-test\" 02:00:00:00:01:01 -52 5180 \[WPA2-PSK-CCMP-128\]\[RSN-PSK-CCMP-128\]\[ESS\] width 2\] \[\"ahl-offen\" 02:00:00:00:01:02 -76 2437 \[ESS\] width 0\]' $O/app.log"
+  chk "... a scan: NetworkManager's RequestScan, SCAN_RESULTS_AVAILABLE updated" "grep -q 'SYS wifi location startScan true' $O/app.log && grep -q '^scan requested' $O/nmfake.log && grep -q 'SYS wifi broadcast scan updated true' $O/app.log"
 else
   chk "no Wi-Fi device: no FEATURE_WIFI, no WifiManager (as on a device without Wi-Fi)" "grep -qx 'wifi ok [0-9]*' $O/steps.txt && grep -q 'SYS wifi manager false feature false' $O/app.log"
 fi

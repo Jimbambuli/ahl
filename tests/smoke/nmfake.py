@@ -4,9 +4,11 @@ the NetworkManager objects ConnectivityService reads (manager, active connection
 PropertiesChanged on the manager when the state named in the control file changes: ethernet | wifi-metered | both
 (ethernet the primary connection, wifi-metered active beside it) | none | wifi (the CTS setup's Wi-Fi alone). Its devices
 (GetDevices, GetDeviceByIpIface) with type and state; wlan0 a Wi-Fi device (WifiService: its wireless properties, an access
-point "ahl-test"); a saved connection for each device (Settings), ActivateConnection; the radio switch WirelessEnabled
-(Set): off, the Wi-Fi connection ends, on again, it is active again. A state may carry "+portal" (NetworkManager's
-connectivity check finds a captive portal: Connectivity 2) and "+metered" (the active devices metered: Metered 1).
+point "ahl-test" and an open one, "ahl-offen"; RequestScan: a scan that ends after 0.5 s, LastScan anew); a saved
+connection for each device (Settings), ActivateConnection; the radio switch WirelessEnabled (Set): off, the Wi-Fi
+connection ends, on again, it is active again. A state may carry "+portal" (NetworkManager's connectivity check finds a
+captive portal: Connectivity 2), "+metered" (the active devices metered: Metered 1) and "+radiooff" (WirelessEnabled off
+from the desktop's switch; a state without it turns it on again). An active connection has a DHCPv4 lease (DHCP4Config).
 usage: nmfake.py CONTROLFILE [host]"""
 import os, socket, subprocess, sys
 from gi.repository import Gio, GLib
@@ -63,7 +65,7 @@ def st():
 
 def mgr_props():
     s = st()
-    return {'WirelessEnabled': GLib.Variant('b', radio[0]), 'State': GLib.Variant('u', 70 if s else 20), 'Connectivity': GLib.Variant('u', (2 if 'portal' in flags() else 4) if s else 1),
+    return {'WirelessEnabled': GLib.Variant('b', radio[0]), 'WirelessHardwareEnabled': GLib.Variant('b', True), 'State': GLib.Variant('u', 70 if s else 20), 'Connectivity': GLib.Variant('u', (2 if 'portal' in flags() else 4) if s else 1),
             'Metered': GLib.Variant('u', (1 if 'metered' in flags() else s['metered']) if s else 0), 'PrimaryConnection': GLib.Variant('o', s['ac'] if s else '/'),
             'PrimaryConnectionType': GLib.Variant('s', s['type'] if s else ''),
             'ConnectivityCheckUri': GLib.Variant('s', 'http://nmcheck.example.test/check_network_status.txt'),
@@ -79,7 +81,7 @@ def props(path, iface):
         n = s['n']
         if path == s['ac']:
             return {'Type': GLib.Variant('s', s['type']), 'Devices': GLib.Variant('ao', [P + '/Devices/%d' % n]),
-                    'Connection': GLib.Variant('o', saved(s)),
+                    'Connection': GLib.Variant('o', saved(s)), 'Dhcp4Config': GLib.Variant('o', P + '/DHCP4Config/%d' % n),
                     'Ip4Config': GLib.Variant('o', P + '/IP4Config/%d' % n), 'Ip6Config': GLib.Variant('o', P + '/IP6Config/%d' % n)}
         if path == P + '/Devices/%d' % n:
             on = any(STATES[k] is s for k in active())
@@ -91,13 +93,16 @@ def props(path, iface):
             if s['type'] == '802-11-wireless':   # the wireless properties too (one dictionary for all interfaces of the object)
                 d.update({'HwAddress': GLib.Variant('s', '02:00:00:00:00:%02d' % n), 'Bitrate': GLib.Variant('u', 433300),
                           'ActiveAccessPoint': GLib.Variant('o', AP if on else '/'), 'WirelessCapabilities': GLib.Variant('u', 1792),
-                          'AccessPoints': GLib.Variant('ao', [AP]), 'LastScan': GLib.Variant('x', 1000)})
+                          'AccessPoints': GLib.Variant('ao', [AP, AP2]), 'LastScan': GLib.Variant('x', last_scan[0])})
             return d
         if path == P + '/IP4Config/%d' % n:
             return {'AddressData': GLib.Variant('aa{sv}', [{'address': GLib.Variant('s', s['addr']), 'prefix': GLib.Variant('u', 24)}]),
                     'Gateway': GLib.Variant('s', s['gw']),
                     'NameserverData': GLib.Variant('aa{sv}', [{'address': GLib.Variant('s', s['dns'])}]),
                     'Domains': GLib.Variant('as', ['example.test']), 'Searches': GLib.Variant('as', [])}
+        if path == P + '/DHCP4Config/%d' % n:   # NetworkManager's option names, string values
+            return {'Options': GLib.Variant('a{sv}', {'ip_address': GLib.Variant('s', s['addr']), 'dhcp_server_identifier': GLib.Variant('s', s['gw']),
+                                                      'dhcp_lease_time': GLib.Variant('s', '86400')})}
         if path == P + '/IP6Config/%d' % n:
             return {'AddressData': GLib.Variant('aa{sv}', [{'address': GLib.Variant('s', '2001:db8::%d' % n), 'prefix': GLib.Variant('u', 64)}]),
                     'Gateway': GLib.Variant('s', 'fe80::1'),
@@ -106,9 +111,17 @@ def props(path, iface):
     if path == AP:
         return {'Ssid': GLib.Variant('ay', b'ahl-test'), 'HwAddress': GLib.Variant('s', '02:00:00:00:01:01'), 'Strength': GLib.Variant('y', 80),
                 'Frequency': GLib.Variant('u', 5180), 'Flags': GLib.Variant('u', 1), 'WpaFlags': GLib.Variant('u', 0),
-                'RsnFlags': GLib.Variant('u', 0x188), 'LastSeen': GLib.Variant('i', 1000), 'Mode': GLib.Variant('u', 2), 'MaxBitrate': GLib.Variant('u', 866000)}
+                'RsnFlags': GLib.Variant('u', 0x188), 'LastSeen': GLib.Variant('i', 1000), 'Mode': GLib.Variant('u', 2), 'MaxBitrate': GLib.Variant('u', 866000),
+                'Bandwidth': GLib.Variant('u', 80)}
+    if path == AP2:
+        return {'Ssid': GLib.Variant('ay', b'ahl-offen'), 'HwAddress': GLib.Variant('s', '02:00:00:00:01:02'), 'Strength': GLib.Variant('y', 40),
+                'Frequency': GLib.Variant('u', 2437), 'Flags': GLib.Variant('u', 0), 'WpaFlags': GLib.Variant('u', 0),
+                'RsnFlags': GLib.Variant('u', 0), 'LastSeen': GLib.Variant('i', 1000), 'Mode': GLib.Variant('u', 2), 'MaxBitrate': GLib.Variant('u', 144000),
+                'Bandwidth': GLib.Variant('u', 20)}
     return {}
 AP = P + '/AccessPoint/1'
+AP2 = P + '/AccessPoint/2'
+last_scan = [1000]   # Device.Wireless LastScan (ms, CLOCK_BOOTTIME)
 
 PROPS_XML = Gio.DBusNodeInfo.new_for_xml('''<node><interface name="org.freedesktop.DBus.Properties">
 <method name="GetAll"><arg type="s" direction="in"/><arg type="a{sv}" direction="out"/></method>
@@ -139,9 +152,26 @@ def call(c, sender, path, iface, method, params, inv):
     else:
         inv.return_dbus_error('org.freedesktop.DBus.Error.InvalidArgs', 'no such property')
 
-paths = [P] + [x for s in STATES.values() for x in (s['ac'], P + '/Devices/%d' % s['n'], P + '/IP4Config/%d' % s['n'], P + '/IP6Config/%d' % s['n'])]
-for path in paths + [AP]:
+paths = [P] + [x for s in STATES.values() for x in (s['ac'], P + '/Devices/%d' % s['n'], P + '/IP4Config/%d' % s['n'], P + '/IP6Config/%d' % s['n'],
+                                                     P + '/DHCP4Config/%d' % s['n'])]
+for path in paths + [AP, AP2]:
     conn.register_object(path, PROPS_XML, call, None, None)
+
+# Device.Wireless RequestScan (polkit would ask; here it is allowed): the scan ends after 0.5 s with a new LastScan
+WIRELESS_XML = Gio.DBusNodeInfo.new_for_xml('''<node><interface name="org.freedesktop.NetworkManager.Device.Wireless">
+<method name="RequestScan"><arg type="a{sv}" direction="in"/></method></interface></node>''').interfaces[0]
+def scanned(d):
+    last_scan[0] += 1000
+    conn.emit_signal(None, d, 'org.freedesktop.DBus.Properties', 'PropertiesChanged',
+                     GLib.Variant('(sa{sv}as)', (NM + '.Device.Wireless', {'LastScan': GLib.Variant('x', last_scan[0])}, [])))
+    return False
+def wireless_call(c, sender, path, iface, method, params, inv):
+    print('scan requested', path, flush=True)
+    inv.return_value(None)
+    GLib.timeout_add(500, scanned, path)
+for s in STATES.values():
+    if s['type'] == '802-11-wireless':
+        conn.register_object(P + '/Devices/%d' % s['n'], WIRELESS_XML, wireless_call, None, None)
 
 def devices():   # the devices of the state's setup
     return [STATES[k] for k in (['wifi'] if cur[0] == 'wifi' else ['ethernet', 'wifi-metered'])]
@@ -190,6 +220,7 @@ def poll():
         return True
     if want and want != cur[0]:
         cur[0] = want
+        radio[0] = 'radiooff' not in flags()
         changed()
         print('state', want, flush=True)
     return True
