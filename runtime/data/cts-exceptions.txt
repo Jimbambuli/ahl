@@ -137,13 +137,11 @@ android.app.uiautomation.cts.UiAutomationShellTest#testExecuteShellCommand_stdin
 [IntentTests (one parameterized test, ctsresult.py compares its cases as one name): 7 of 96 cases fail. resetTaskIfNeeded reset-task_reparent_affinity_in, reset-task_reparent_affinity_in_and_out, test-1, test-3, test-4, test-5: FLAG_ACTIVITY_RESET_TASK_IF_NEEDED does not reparent activities with allowTaskReparenting into the task of their affinity (ResetTargetTaskHelper), on the desktop that would move an activity's window from one toplevel to another, not built; forResult/test-15: not examined yet]
 android.server.wm.intent.IntentTests#verify
 
-[named deviation (AHL 8.3 §6.1, §10): the root, /dev and the /data skeleton an app sees are its own sandbox's (a portal sub-sandbox makes the device's paths as links in a root of its own, which stays writable to it; natively the same layout); nothing in them is another app's or the world's, the device world's partitions are read only (testSystemMountedRO, testVendorMountedRO, testOdmMountedRO, testOemMountedRO pass)]
-android.permission.cts.FileSystemPermissionTest#testRootDirectoryNotWritable
+[named deviation (AHL 8.3 §6.1, §10): the root, /dev and the /data skeleton an app sees are its own sandbox's (a portal sub-sandbox makes the device's paths as links in a root of its own, which stays writable to it; natively the same layout); nothing in them is another app's or the world's, the device world's partitions are read only (testSystemMountedRO, testVendorMountedRO, testOdmMountedRO, testOemMountedRO pass); testRootDirectoryNotWritable and testAllOtherDirectoriesNotWritable pass since the sandbox' Landlock layer for /sys (jni/seal.h seal_sys_view), not because the root is read only: their probe creates a file open for reading too, which the layer refuses in / itself, and / is not listed (a file opened for writing only or a directory can still be made there)]
 android.permission.cts.FileSystemPermissionTest#testRootMountedRO
 android.permission.cts.FileSystemPermissionTest#testDevDirectoryNotWritable
 android.permission.cts.FileSystemPermissionTest#testDataDirectoryNotWritable
 android.permission.cts.FileSystemPermissionTest#testApplicationParentDirectoryNotWritable
-android.permission.cts.FileSystemPermissionTest#testAllOtherDirectoriesNotWritable
 android.permission.cts.FileSystemPermissionTest#testOtherRandomDirectoriesNotWritable
 
 [named deviation (AHL 8.3 §6.1: no SELinux): the kernel's procfs, which SELinux closes to apps on a device: /proc/stat, /proc/interrupts, /proc/net]

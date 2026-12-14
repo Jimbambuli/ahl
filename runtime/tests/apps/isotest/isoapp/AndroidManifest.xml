@@ -13,7 +13,16 @@
             </intent-filter>
         </activity>
         <!-- the process view of an app (tests/smoke/pidns.sh) -->
-        <activity android:name="io.github.jimbambuli.ahl.isotest.NsProbe" android:exported="true" />
+        <activity android:name="io.github.jimbambuli.ahl.isotest.NsProbe" android:exported="true">
+            <!-- a file of the desktop (ahl.Shell.startFile): NsProbe's step reopen -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+        <!-- its private marker as a descriptor for another app (NsProbe's step reopen) -->
+        <provider android:name="io.github.jimbambuli.ahl.isotest.Marker" android:authorities="io.github.jimbambuli.ahl.isoapp.marker" android:exported="true" />
         <service android:name="io.github.jimbambuli.ahl.isotest.Iso" android:process=":iso" android:isolatedProcess="true" />
     </application>
 </manifest>
