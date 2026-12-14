@@ -110,14 +110,29 @@ public class Main extends Activity {
         });
     }
 
-    /** A notification whose click opens Hidden (PendingIntent of this app). */
+    /** A notification whose click opens Hidden (PendingIntent of this app); a second one with an action (a broadcast of this
+     *  app) on a channel of low importance, which the app cancels when the shell asks (CANCEL_ACTION). */
     void notifyDesktop() {
         android.app.NotificationManager nm = getSystemService(android.app.NotificationManager.class);
         nm.createNotificationChannel(new android.app.NotificationChannel("hello", "Hello", android.app.NotificationManager.IMPORTANCE_DEFAULT));
+        nm.createNotificationChannel(new android.app.NotificationChannel("quiet", "Quiet", android.app.NotificationManager.IMPORTANCE_LOW));
         android.app.PendingIntent pi = android.app.PendingIntent.getActivity(this, 0, new android.content.Intent(this, Hidden.class),
                 android.app.PendingIntent.FLAG_IMMUTABLE);
         nm.notify(1, new android.app.Notification.Builder(this, "hello").setSmallIcon(android.R.drawable.ic_dialog_info)
                 .setContentTitle("Hello note").setContentText("Click to open").setContentIntent(pi).setAutoCancel(true).build());
+        String ping = getPackageName() + ".PING_ACTION";
+        android.content.Context app = getApplicationContext();
+        app.registerReceiver(new android.content.BroadcastReceiver() {
+            @Override public void onReceive(android.content.Context c, android.content.Intent in) { log("notification action " + in.getStringExtra("x")); }
+        }, new android.content.IntentFilter(ping), RECEIVER_NOT_EXPORTED);
+        app.registerReceiver(new android.content.BroadcastReceiver() {
+            @Override public void onReceive(android.content.Context c, android.content.Intent in) { nm.cancel(2); log("cancelled 2"); }
+        }, new android.content.IntentFilter(getPackageName() + ".CANCEL_ACTION"), RECEIVER_EXPORTED);
+        android.app.PendingIntent action = android.app.PendingIntent.getBroadcast(this, 1, new android.content.Intent(ping).setPackage(getPackageName())
+                .putExtra("x", "ping"), android.app.PendingIntent.FLAG_IMMUTABLE);
+        nm.notify(2, new android.app.Notification.Builder(this, "quiet").setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setContentTitle("Hello action").setContentText("With a button")
+                .addAction(new android.app.Notification.Action.Builder(null, "Ping", action).build()).build());
         log("notified");
     }
 
