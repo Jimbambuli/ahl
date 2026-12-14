@@ -46,8 +46,9 @@ for n in /sys/class/net/*; do
   if [ -d $n/wireless ] || grep -qx DEVTYPE=wlan $n/uevent 2> /dev/null; then mkdir -p $WP/product/etc/permissions
     printf '<permissions>\n    <feature name="android.hardware.wifi" />\n</permissions>\n' > $WP/product/etc/permissions/android.hardware.wifi.xml; break; fi
 done
-# init.rc's directories of /data the services expect (post-fs-data: FontManagerService's updatable fonts)
-mkdir -p $AHL_REG $AHL_APPS $AHL_SYS/system $AHL_SYS/tombstones $AHL_SYS/dalvik-cache $AHL_SYS/fonts/files $AHL_SYS/fonts/config $AHL_STORE $AHL_LOG $AHL_RUN/sock $AHL_RUN/shell
+# init.rc's directories of /data the services expect (post-fs-data: FontManagerService's updatable fonts, CompatConfig's
+# overrides of compatibility changes, which it keeps over a restart)
+mkdir -p $AHL_REG $AHL_APPS $AHL_SYS/system $AHL_SYS/tombstones $AHL_SYS/dalvik-cache $AHL_SYS/fonts/files $AHL_SYS/fonts/config $AHL_SYS/misc/appcompat $AHL_STORE $AHL_LOG $AHL_RUN/sock $AHL_RUN/shell
 [ -e $AHL_SYS/app ] || ln -s $AHL_REG $AHL_SYS/app
 # the zygote's start (app_process maybeCreateDalvikCache, before it forks the system server): the global dalvik-cache of its ISA,
 # where ART Service has artd write the code of the apps on read-only partitions (APEXes, /product); the broker is the system
