@@ -3,6 +3,9 @@
 # tree's broker directory), O (the output directory), L (the world's logcat file) and, for the checks, chk.
 # lwait REGEX K S: the K-th line matching in the world's logcat, within S seconds
 lwait() { for i in $(seq $(( $3 * 10 ))); do [ $(grep -acE "$1" $L) -ge $2 ] && return 0; sleep 0.1; done; return 1; }
+# sigsys ARCH: a process of nbtest with code of ARCH was ended by the seccomp filter (the cause in its crash dump: the
+# process' own call, swapoff, x86_64's 168)
+sigsys() { grep -a 'System.err: NB abi \|DEBUG *: Cause: seccomp prevented call' $L | awk -v a="NB abi $1 " 'index($0, a) {p[$3] = 1} /disallowed x86_64 system call 168/ && p[$3] {f = 1} END {exit !f}'; }
 # arm64_nb APKDIR: nbtest installed with each ABI and started: its checks' lines; then a new process of it that makes a
 # system call the seccomp filter of apps does not allow, the world's exit record of it (exit-ABI.txt), and the app stopped
 # (ActivityManagerService starts a crashed top activity again)
@@ -14,13 +17,11 @@ arm64_nb() {
     sh activity start-activity -W -n $N/.Main > $O/start-nb-$abi.txt 2>&1; lwait 'System.err: NB done' $((c + 1)) 90
     sh activity force-stop $N >> $O/drive.txt 2>&1
     sh activity start-activity -n $N/.Main --ez forbidden true > $O/start-forbidden-$abi.txt 2>&1   # it ends before a first frame: not -W
-    for i in $(seq 40); do timeout 60 bash $B/box.sh am cmd dumpsys activity exit-info $N > $O/exit-$abi.txt 2>&1; grep -q 'process=.* reason=[0-9]' $O/exit-$abi.txt && break; sleep 0.2; done
+    for i in $(seq 100); do sigsys ${abi%-v8a} && break; sleep 0.2; done; sleep 1   # its crash dump, then the world's record
+    timeout 60 bash $B/box.sh am cmd dumpsys activity exit-info $N > $O/exit-$abi.txt 2>&1
     sh activity force-stop $N >> $O/drive.txt 2>&1; sh package uninstall $N >> $O/drive.txt 2>&1
   done
 }
-# sigsys ARCH: a process of nbtest with code of ARCH was ended by the seccomp filter (the cause in its crash dump: the
-# process' own call, swapoff, x86_64's 168)
-sigsys() { grep -a 'System.err: NB abi \|DEBUG *: Cause: seccomp prevented call' $L | awk -v a="NB abi $1 " 'index($0, a) {p[$3] = 1} /disallowed x86_64 system call 168/ && p[$3] {f = 1} END {exit !f}'; }
 # arm64_nb_check [norecord]: norecord: without the world's exit record of the ended process (reason SIGNALED, status 31)
 arm64_nb_check() {
   local abi rec="grep -q 'reason=2 (SIGNALED) .*status=31' $O/exit-"; [ "$1" = norecord ] && rec=": "
