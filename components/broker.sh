@@ -308,7 +308,7 @@ build() {
     [ "$n" = 3 ] && sed -i -e 's/package="io.github.jimbambuli.ahl.dev3"/package="io.github.jimbambuli.ahl.dev03"/' -e 's/android:label="Devtest"/android:label="Devthree"/' -e 's/ahldev"/ahldev3"/' $W/dev$n.xml
     $AAPT2 link --manifest $W/dev$n.xml -I $S/android.jar -o $W/dev$n.apk $W/vres.zip; (cd $W/vdex && $JDK/bin/jar -u -M -f $W/dev$n.apk classes.dex)
   done
-  for a in hello prov systest evtest screentest mediatest camtest casttest textest gamepad permtest gmstest hwtest sharetest isotest isoapp isoapp2 isoshare isoshare2 pidtest apprun contract idtest ndktest nattest surf surf2 win mod mod2 files files2 pim pim2 af a11y bt bt2 bt3 dev dev2 dev3 st st2 st3 ststarter st_arm st_old hellooverlay; do   # signed (AOSP test key): the PackageManager verifies certificates as at install
+  for a in hello prov systest evtest screentest mediatest camtest casttest textest gamepad permtest gmstest hwtest sharetest isotest isoapp isoapp2 isoshare isoshare2 pidtest apprun contract idtest ndktest nattest surf surf2 win mod mod2 shell shell2 files files2 pim pim2 af a11y bt bt2 bt3 dev dev2 dev3 st st2 st3 ststarter st_arm st_old hellooverlay; do   # signed (AOSP test key): the PackageManager verifies certificates as at install
     $JDK/bin/java -jar $APKSIGNER sign --key $TESTKEY.pk8 --cert $TESTKEY.x509.pem $W/$a.apk; done
   for a in st_key st2_key; do $JDK/bin/java -jar $APKSIGNER sign --key $PLATKEY.pk8 --cert $PLATKEY.x509.pem $W/$a.apk; done
   # WebView test app (web.apk)
