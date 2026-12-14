@@ -14,6 +14,9 @@
 #   (ahl.TestNetworks: TestNetworkManager).
 # usage: AHL_CTS=DIR cts.sh TREE OUTDIR    env ONLY="APK ...", CTSLIST, LIMIT (s for a class)
 T=$(readlink -f $1); mkdir -p $2; O=$(readlink -f $2); export CTSD=$(cd "$(dirname "$0")" && pwd -P)
+# the device's language as CTS sets it up (source.android.com, CTS setup: English (United States)); the world takes the desktop's
+# (device-world.sh: LANGUAGE, LC_ALL, LC_MESSAGES, LANG), and tests look for English texts of the system's UI
+export LANG=en_US.UTF-8 LANGUAGE=en_US; unset LC_ALL LC_MESSAGES
 # the starter app is the home screen (HOME role; tests go home with `am start -c HOME`): in a tree without it (no Flatpak) its stand-in
 export AHL_STARTER_APK=${AHL_STARTER_APK-$T/broker/ststarter.apk}
 if [ "$3" = netns ]; then   # inside: a user namespace of our own (our uid, its capabilities until setpriv below) with its network namespace
