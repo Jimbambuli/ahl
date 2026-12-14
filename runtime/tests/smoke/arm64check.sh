@@ -23,13 +23,13 @@ arm64_nb() {
   done
 }
 # arm64_nb_check [norecord]: norecord (the Flatpak's case): without the world's exit record of the ended process (reason
-# SIGNALED, status 31), and with the arm64 program the app runs recorded as open (below)
+# SIGNALED, status 31)
 arm64_nb_check() {
-  local abi fp= rec="grep -q 'reason=2 (SIGNALED) .*status=31' $O/exit-"; [ "$1" = norecord ] && { rec=": "; fp=1; }
+  local abi rec="grep -q 'reason=2 (SIGNALED) .*status=31' $O/exit-"; [ "$1" = norecord ] && rec=": "
   # nbtest's lines of the first process of each ABI (the checks; its later processes make the forbidden call), without the ABI's own
   for abi in x86_64:x86_64 arm64-v8a:arm64; do
     grep -a 'System.err: NB ' $L | awk -v a="NB abi ${abi#*:} " '!p && index($0, a) {p = $3} p && $3 == p' | sed 's/.*System.err: \(NB .*\)/\1/' > $O/nb-${abi%:*}.txt
-    grep -vE "^NB (abi|ids|done${fp:+|exec})" $O/nb-${abi%:*}.txt > $O/nb-${abi%:*}-checks.txt
+    grep -vE "^NB (abi|ids|done)" $O/nb-${abi%:*}.txt > $O/nb-${abi%:*}-checks.txt
   done
   chk "nbtest as x86_64 code: every check ok (jni, mixed, tls, signals, syscalls, code; main thread and a Java thread)" \
     "grep -q '^NB abi x86_64 dir /data/app/.*/lib/x86_64' $O/nb-x86_64.txt && [ \$(grep -cE '^NB (jni|tls|signals|syscalls|code) (main|thread) ok ' $O/nb-x86_64-checks.txt) = 10 ] && [ \$(grep -c '^NB mixed ' $O/nb-x86_64-checks.txt) = 2 ] && ! grep -q FAIL $O/nb-x86_64.txt"
@@ -40,25 +40,22 @@ arm64_nb_check() {
   chk "... and from arm64 code alike" "${rec}arm64-v8a.txt && sigsys arm64"
   # the Android uid (AHL 8.3 §5: libc's answer, for compatibility): getuid() and geteuid() are Process.myUid(), from x86_64
   # code (libahl_d_appzygote in front of the host's libc) and from arm64 code (the guest's libc makes the system call, which
-  # the translator answers with the host libc's function: frameworks-libs-binary_translation-0001). The same natively,
-  # where the sandbox maps the uid, and in a Flatpak, where the portal maps none. Recorded with them: the direct system
-  # call's answer and the ids of a program the app runs (it has the kernel's: the zygote's view is not in its environment)
-  for abi in x86_64 arm64-v8a; do
-    chk "${abi%-v8a} code's getuid() and geteuid() are the Android uid ($(sed -n 's/^NB ids //p' $O/nb-$abi.txt))" "grep -qE '^NB ids java ([0-9]+) libc \\1 \\1 ' $O/nb-$abi.txt"
+  # the translator answers with the host libc's function: frameworks-libs-binary_translation-0001), and in a program the app
+  # runs (in a Flatpak libahl_d_appzygote hands the zygote's views on to it in its environment). The same natively, where
+  # the sandbox maps the uid, and in a Flatpak, where the portal maps none. Recorded with them: the direct system call's answer
+  for abi in x86_64:x86_64 arm64-v8a:arm64; do
+    chk "${abi#*:} code's getuid() and geteuid() are the Android uid, and a program it runs reports it ($(sed -n 's/^NB ids //p' $O/nb-${abi%:*}.txt))" \
+      "grep -qE '^NB ids java ([0-9]+) libc \\1 \\1 \\1 \\1 call [0-9]+ exec ${abi#*:} uid \\1 gid \\1\$' $O/nb-${abi%:*}.txt"
   done
   # a program of the app's native library directory, run by execve from the app's native code and by Runtime.exec: an arm64
   # one through the bridge's program runner, as the kernel of a device runs it (binfmt_misc; libahl_d_appzygote applies the
-  # world's entries); a file without the right to execute and an ELF file of an unknown machine are refused as the kernel
-  # refuses them (the lines are among those compared above)
-  # In a portal sub-sandbox the arm64 program does not start yet (open, tests/smoke/new-path-open.txt arm64exec): the
-  # app's code lies in a view the sandbox links from /data/app, the runner names the program by its real path, and the
-  # guest linker's configuration (ld.config.arm64.txt: /system, /data) has no section for that place.
-  if [ -z "$fp" ]; then
-    chk "a program the app runs (execve, Runtime.exec), as x86_64 and as arm64 code: its arguments, environment and exit status; EACCES and ENOEXEC kept" \
-      "[ \$(grep -cE '^NB exec (native|java) ok run ' $O/nb-x86_64-checks.txt) = 2 ] && [ \$(grep -cE '^NB exec (native|java) ok run ' $O/nb-arm64-v8a-checks.txt) = 2 ] && grep -q 'exec arm64 uid' $O/nb-arm64-v8a.txt && grep -q 'exec x86_64 uid' $O/nb-x86_64.txt"
-  else
-    chk "a program the app runs (execve, Runtime.exec), as x86_64 code: its arguments, environment and exit status; EACCES and ENOEXEC kept" \
-      "[ \$(grep -cE '^NB exec (native|java) ok run ' $O/nb-x86_64.txt) = 2 ]"
-    echo "note arm64: a program the app runs, in a portal sub-sandbox: OPEN ($(grep -m1 '^NB exec native' $O/nb-arm64-v8a.txt | cut -c1-200))" >> $O/summary.txt
-  fi
+  # world's entries; in a portal sub-sandbox the runner and the guest's linker know the program by its device path,
+  # libahl_d_appzygote's view of the app's code); a file without the right to execute and an ELF file of an unknown machine
+  # are refused as the kernel refuses them (the lines are among those compared above)
+  chk "a program the app runs (execve, Runtime.exec), as x86_64 and as arm64 code: its arguments, environment and exit status; EACCES and ENOEXEC kept" \
+    "[ \$(grep -cE '^NB exec (native|java) ok run ' $O/nb-x86_64-checks.txt) = 2 ] && [ \$(grep -cE '^NB exec (native|java) ok run ' $O/nb-arm64-v8a-checks.txt) = 2 ]"
+  # negative: the program is in the app's sandbox and reaches what the app reaches, no more (another app's data, the
+  # system's, the sandbox' first process: the same answers in both; tests/apps/nbtest/jni/reach.h)
+  chk "a program the app runs reaches nothing the app does not, as x86_64 and as arm64 code ($(sed -n 's/^NB reach //p' $O/nb-arm64-v8a.txt))" \
+    "grep -q '^NB reach same ' $O/nb-x86_64.txt && grep -q '^NB reach same ' $O/nb-arm64-v8a.txt"
 }

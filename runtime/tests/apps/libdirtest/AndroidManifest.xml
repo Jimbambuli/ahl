@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Where an app's native library is when the app asks to load it from its APK (extractNativeLibs=false, the library
+     uncompressed and page aligned): tests/smoke/nblibs.sh. components/broker.sh builds it with an arm64 library only
+     (as base and ABI split, and a newer version) and as .libdirx with an x86_64 library only -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.jimbambuli.ahl.libdir"
+    android:versionCode="1" android:versionName="1.0">
+    <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="36" />
+    <application android:label="Libdir" android:hasCode="true" android:extractNativeLibs="false">
+        <activity android:name="io.github.jimbambuli.ahl.libdir.Main" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

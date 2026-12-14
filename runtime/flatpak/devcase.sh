@@ -47,9 +47,13 @@
 #   arm64  arm64 code of apps through the Flatpak's native bridge (Berberis with Digitalis' arm64 guest, in the device world
 #          as on an x86_64 device with one): nbtest as x86_64 and as arm64 code gives the same lines (JNI, thread-local
 #          storage, signals, direct system calls, code written at run time), a system call the seccomp filter of apps does
-#          not allow ends the process from both alike, hello installed with --abi arm64-v8a loads its arm64 library; and
+#          not allow ends the process from both alike, a program it runs (execve, Runtime.exec; arm64 through the bridge's
+#          program runner) has the app's uid and reaches no more than the app, hello installed with --abi arm64-v8a loads its arm64 library; and
 #          isotest installed with that ABI: its isolated processes under seccomp and Landlock, every known way tried by
 #          arm64 code (tests/smoke/arm64check.sh, isocheck.sh; natively the parts arm64 and iso)
+#   nblibs the libraries of an app kept in its APK (extractNativeLibs=false): an x86_64 one stays there, an arm64 one (code
+#          through the native bridge) is extracted into the app's native library directory at its install as an ABI split
+#          added to its base and at its update, and loads from there in the app's portal sub-sandbox (natively the part nblibs)
 #   arm64win windows of arm64 code on a desktop (a test session of KWin or, with FP_COMPOSITOR=mutter, of Mutter, on the
 #          caller's private runtime directory, as win): a native app (nattest installed with --abi arm64-v8a: NativeActivity
 #          with the NDK's glue) draws 120 frames in an EGL window on its task's toplevel and gets a key from its input
@@ -83,7 +87,7 @@
 #   env FP_APKS: the test apps (the broker directory of the bau tree the Flatpak was built from; the product has none of them)
 O=$(mkdir -p $1 && readlink -f $1); C=$2; F=$(cd $(dirname $0) && pwd -P); S=$F/../tests/smoke
 REF=${FP_REF:-io.github.Jimbambuli.ApkStarter//test099}; ID=${REF%//*} BR=${REF#*//}
-mkdir -p $O/apk; for a in hello gamepad systest web ststarter isoapp isoapp2 isoshare isoshare2 isotest prov hellooverlay evtest shell shell2 nbtest nattest; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
+mkdir -p $O/apk; for a in hello gamepad systest web ststarter isoapp isoapp2 isoshare isoshare2 isotest prov hellooverlay evtest shell shell2 nbtest nattest libdirx libdir_base libdir_arm64 libdir2_base libdir2_arm64; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
 [ -n "$FP_STARTER_APK" ] && cp $FP_STARTER_APK $O/apk/starter.apk
 [ $C = update ] && [ -z "$FP_UPDATE_COMMIT" ] && { echo "devcase.sh update: FP_UPDATE_COMMIT, the commit to update to" >&2; exit 2; }
 { [ $C = win ] || [ $C = arm64win ]; } && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh $C: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
@@ -347,6 +351,14 @@ case $C in
       "grep -q '^Success' $O/install-hello.txt && grep -aqE 'HELLO native arm64 via snprintf add 42 dir /data/app/.*/lib/arm64' $O/logcat.txt && grep -aqE 'HELLO vulkan .* 30 frames' $O/logcat.txt"
     chk "the native bridge ran both (Initialized Berberis)" "[ \$(grep -ac 'berberis: Initialized Berberis' $O/logcat.txt) -ge 2 ]"
     [ $COMP = kwin ] && chk "KWin's screenshot with the native app's window is there" "[ -s $O/shot.png ]";;
+  nblibs)   # as tests/smoke/nblibs.sh: extracted where the code runs through the native bridge, kept in the APK where not;
+    # /proc/self/maps names the file by its place in the Flatpak (the code's view), not by its device path
+    chk "an x86_64 library the app keeps in its APK stays there and loads from it: $(cat $O/x86.txt)" \
+      "grep -qE '^flag keep abis x86_64,arm64-v8a dir /data/app/[^ ]+/lib/x86_64 files none build x86_64 v1 from /[^ ]+/base.apk$' $O/x86.txt"
+    chk "an arm64 library the app keeps in its ABI split (added to its base) is extracted into its native library directory and loads from there: $(cat $O/v1.txt)" \
+      "grep -q '^Success' $O/install-split.txt && grep -qE '^flag keep abis x86_64,arm64-v8a dir /data/app/[^ ]+/lib/arm64 files liblibdir.so build arm64 v1 from /[^ ]+/lib/arm64/liblibdir.so$' $O/v1.txt && grep -q liblibdir.so $O/v1-lib.txt"
+    chk "an update (base and split of version 2): its library extracted and loaded: $(cat $O/v2.txt)" \
+      "grep -q '^Success' $O/install-update.txt && grep -qE '^flag keep abis x86_64,arm64-v8a dir /data/app/[^ ]+/lib/arm64 files liblibdir.so build arm64 v2 from /[^ ]+/lib/arm64/liblibdir.so$' $O/v2.txt";;
   arm64) L=$O/logcat.txt; . $S/arm64check.sh; arm64_nb_check norecord
     chk "hello installed with --abi arm64-v8a and started: its arm64 JNI library from its native library directory" \
       "grep -q '^Success' $O/install-hello.txt && grep -q '^Status: ok' $O/start-hello.txt && grep -aqE 'HELLO native arm64 via snprintf add 42 dir /data/app/.*/lib/arm64' $O/logcat.txt"
