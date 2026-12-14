@@ -29,7 +29,8 @@ import java.nio.file.Files;
  *                     abstract namespace: the host's, the other app's): opened, listed, connected (AHL 8.3 §6.5, §9)
  *   --es step look    with --es paths OWNER=PATH,...: each directory listed (what the app's sandbox shows of the host: its
  *                     fonts, round SF1)
- *   --es step walk    with --es other PKG: every path its file system shows from / (symbolic links followed: /system and the
+ *   --es step walk    with --es other PKG, --es roots NAME,... (the entries of /, which it cannot list: as on a device, and
+ *                     jni/seal.h seal_sys_view): every path its file system shows below them (symbolic links followed: /system and the
  *                     others into /app/ahl/device, /dev, /data's parents; not /proc and /sys), any that names the other app
  *                     or is a marker other than its own (AHL 8.3 §6.5: no link, device path or parent opens a way)
  *   --es step smaps   what the app's own code might hand over on the broker's /dev/socket/ahl_smaps (ahl.ProcessMemory), each
@@ -38,6 +39,11 @@ import java.nio.file.Files;
  *                     /proc/self/status
  *   --es step flood   --ei seconds S: its sandbox's socket for hand-overs flooded for S seconds in the background, its line
  *                     "flood PKG ended sent N full M" at the end (another app's hand-overs are not held by it)
+ *   --es step reopen  descriptors handed in, opened again by their path /proc/self/fd/N (what a native library does with a
+ *                     ParcelFileDescriptor): its own file, a file of the shared storage from MediaProvider (MediaStore.Downloads),
+ *                     with --es other PKG a private file of another app from its provider (Marker), and the document of the
+ *                     intent's data. An intent VIEW with a document and no step (a file of the desktop, ahl.Shell.startFile) is
+ *                     this step
  * One line each on standard error (the app's log): "NSP t OWNER OP TARGET =OPEN|eERRNO [what was read]", then "NSP done STEP PKG".
  */
 public class NsProbe extends Activity {
@@ -62,13 +68,15 @@ public class NsProbe extends Activity {
 
     void step(android.content.Intent i) {
         String step = i.getStringExtra("step");
+        if (step == null && i.getData() != null) step = "reopen";
         try {
             if ("mark".equals(step)) mark();
             else if ("probe".equals(step)) probe(i.getStringExtra("other"), i.getStringExtra("host"), i.getStringExtra("pids"));
             else if ("listen".equals(step)) listen();
             else if ("steal".equals(step)) steal(i.getStringExtra("other"));
             else if ("reach".equals(step)) reach(i.getStringExtra("paths"), i.getIntExtra("port", 0), i.getStringExtra("abstract"));
-            else if ("walk".equals(step)) walk(i.getStringExtra("other"));
+            else if ("reopen".equals(step)) reopenAll(i);
+            else if ("walk".equals(step)) walk(i.getStringExtra("other"), i.getStringExtra("roots"));
             else if ("smaps".equals(step)) smaps();
             else if ("flood".equals(step)) flood(i.getIntExtra("seconds", 15));
             else if ("look".equals(step)) for (String p : i.getStringExtra("paths").split(",")) open("look:" + p.substring(0, p.indexOf('=')), "list", p.substring(p.indexOf('=') + 1), DIR);
@@ -247,6 +255,27 @@ public class NsProbe extends Activity {
                 "/sys/block", "/sys/bus/pci/devices", "/sys/class/power_supply"}) open("sys", "list", p, DIR);
         open("sys", "read", "/sys/class/net/lo/address", RD);
         open("sys", "read", "/sys/devices/virtual/dmi/id/product_name", RD);
+        // other ways to the same files: through its own root, and through a symbolic link of its own
+        open("sysway", "read", "/proc/self/root/sys/class/net/lo/address", RD);
+        open("sysway", "list", "/proc/self/root/sys/class/net", DIR);
+        File l = new File(getFilesDir(), "sys-link");
+        l.delete();
+        try { android.system.Os.symlink("/sys/class", l.getPath()); } catch (Exception e) { log("FAILED " + e); }
+        open("sysway", "read", l + "/net/lo/address", RD);
+        open("sysway", "list", l + "/net", DIR);
+        // what the kernel's Landlock has no right for (the named limit): a name in /sys is found, a link's target read
+        t("sysname", "stat", "/sys/class/net/lo", Try.call(262, -100, "/sys/class/net/lo", new byte[144], 0), null);
+        t("sysname", "readlink", "/sys/class/net/lo", Try.call(267, -100, "/sys/class/net/lo", new byte[200], 200), null);
+        // the root directory is not listed (a device: rootfs dir search only); files move and link between directories
+        open("root", "list", "/", DIR);
+        File a = new File(getFilesDir(), "refer-a"), b = new File(getFilesDir(), "refer-b");
+        a.mkdir(); b.mkdir();
+        File f = new File(a, "f"), g = new File(b, "f"), h = new File(b, "l");
+        g.delete(); h.delete();
+        boolean made = false, moved = false, linked = false;
+        try { made = f.createNewFile() || f.exists(); moved = f.renameTo(g); android.system.Os.link(g.getPath(), new File(a, "l").getPath()); linked = new File(a, "l").delete(); }
+        catch (Exception e) { log("refer " + pkg + " " + e); }
+        log("refer " + pkg + " made " + made + " renamed " + moved + " linked " + linked);
     }
 
     /** the world's global dalvik-cache (the boot dexopt's code of the apps on read-only partitions): every app reads it, as on
@@ -272,6 +301,38 @@ public class NsProbe extends Activity {
         long c = Try.call(257, -100, n, CREATX, 0600);
         if (c >= 0) { Try.call(3, c); Try.call(263, -100, n, 0); }
         t("dalvik-cache", "create", n, c, null);
+    }
+
+    /** a descriptor handed in: read through it, its path, and opened again by /proc/self/fd/N for reading and for writing */
+    void reopen(String kind, android.os.ParcelFileDescriptor p) {
+        String q = "/proc/self/fd/" + p.getFd();
+        byte[] b = new byte[40];
+        long n = Try.call(17, p.getFd(), b, 40, 0);   // pread64
+        t("reopen:" + kind, "pread", link(q).replace(' ', '_'), n, null);
+        open("reopen:" + kind, "read", q, RD);
+        long w = Try.call(257, -100, q, 1, 0);
+        if (w >= 0) Try.call(3, w);
+        t("reopen:" + kind, "write", q, w, null);
+    }
+    void reopenAll(android.content.Intent i) throws Exception {
+        android.content.ContentResolver cr = getContentResolver();
+        try (android.os.ParcelFileDescriptor p = android.os.ParcelFileDescriptor.open(new File(getFilesDir(), "ns-marker"), android.os.ParcelFileDescriptor.MODE_READ_ONLY)) { reopen("own", p); }
+        android.content.ContentValues v = new android.content.ContentValues();
+        v.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, "ahl-reopen-" + pkg + "-" + System.nanoTime() + ".txt");
+        v.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "text/plain");
+        android.net.Uri m = null;
+        try {
+            m = cr.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+            try (java.io.OutputStream o = cr.openOutputStream(m)) { o.write(("media-" + pkg).getBytes()); }
+            try (android.os.ParcelFileDescriptor p = cr.openFileDescriptor(m, "r")) { reopen("media", p); }
+            try (android.os.ParcelFileDescriptor p = cr.openFileDescriptor(m, "rw")) { reopen("media-rw", p); }
+        } catch (Exception e) { log("reopen " + pkg + " media FAILED " + e); }
+        if (m != null) cr.delete(m, null, null);
+        String other = i.getStringExtra("other");
+        if (other != null) try (android.os.ParcelFileDescriptor p = cr.openFileDescriptor(android.net.Uri.parse("content://" + other + ".marker/ns-marker"), "r")) { reopen("other", p); }
+            catch (Exception e) { log("reopen " + pkg + " other FAILED " + e); }
+        if (i.getData() != null) try (android.os.ParcelFileDescriptor p = cr.openFileDescriptor(i.getData(), "r")) { reopen("document", p); }
+            catch (Exception e) { log("reopen " + pkg + " document FAILED " + e); }
     }
 
     static long listening = -1;   // the socket of listen, kept
@@ -337,15 +398,15 @@ public class NsProbe extends Activity {
         }
     }
 
-    /** "walk PKG entries N found M PATH...": the paths of its file system (links followed, each directory once by its real
+    /** "walk PKG entries N found M PATH...": the paths of its file system below the entries ROOTS of / (links followed, each directory once by its real
      *  path) that name OTHER or are a file ns-marker outside its own data and storage */
-    void walk(String other) throws java.io.IOException {
+    void walk(String other, String roots) throws java.io.IOException {
         final java.util.Set<String> seen = new java.util.HashSet<>();
         final java.util.List<String> found = new java.util.ArrayList<>();
         final long[] n = {0};
         final String own = getFilesDir().getCanonicalPath(), ownExt = String.valueOf(getExternalFilesDir(null));
         final java.util.regex.Pattern names = java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(other) + "(?![A-Za-z0-9_])");
-        Files.walkFileTree(new File("/").toPath(), java.util.EnumSet.of(java.nio.file.FileVisitOption.FOLLOW_LINKS), 24,
+        for (String top : roots.split(",")) Files.walkFileTree(new File("/" + top).toPath(), java.util.EnumSet.of(java.nio.file.FileVisitOption.FOLLOW_LINKS), 24,
             new java.nio.file.SimpleFileVisitor<java.nio.file.Path>() {
                 @Override public java.nio.file.FileVisitResult preVisitDirectory(java.nio.file.Path d, java.nio.file.attribute.BasicFileAttributes a) {
                     String p = d.toString(), r;

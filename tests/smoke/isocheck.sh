@@ -42,11 +42,13 @@ iso_check() {   # MODE ABI
     "[ \$(grep -cE '^ISO try props isolated foreign [1-9][0-9]* opened [1-9][0-9]* mapped [0-9]+ sdk [0-9]+\$' $f) -ge 1 ]"
   else chk "$m: an isolated process reads isolated_app's property areas, none of its app's others (unmapped, not opened)" \
     "[ \$(grep -cE '^ISO try props isolated foreign [1-9][0-9]* opened 0 mapped 0 sdk [0-9]+\$' $f) -ge 1 ]"; fi
+  [ "$abi" != 0 ] && chk "$m: the Landlock layer of the sandbox' view of /sys is set (the app does not list /)" "grep -q '^ISO root refused' $f"
   case $m in
     kernel) chk "kernel: Landlock in force (the app's files, its broker socket); the report says what" "grep -q 'try data-read=e13' $f && grep -q 'try app-broker=e13' $f && grep -aqE 'isolated uid 99[0-9]{3}: its own broker socket, (full|reduced): seccomp, landlock [0-9]+' $O/kernel-logcat.txt"
       chk "kernel: the self-test's report (ro.ahl.isolated_protection) is the broker's" "p=\$(sed -n 's/^ISO protection //p' $f) && [ -n \"\$p\" ] && grep -qF \"system zygote: isolated processes: \$p\" $O/kernel-broker.log";;
     abi5) chk "abi5: Landlock 5 in force for files, the report names what it lacks" "grep -q 'try data-read=e13' $f && grep -aq 'its own broker socket, reduced: seccomp, landlock 5 (not confined: abstract sockets, signals, unix socket paths, udp)' $O/abi5-logcat.txt";;
-    abi0) chk "abi0: no Landlock: the app's files readable (reduced, as the report says)" "grep -q 'try data-read=OPEN' $f && grep -aq 'its own broker socket, reduced: seccomp, no landlock' $O/abi0-logcat.txt";;
+    abi0) chk "abi0: no Landlock: the app starts without the layer of its sandbox' view of /sys (it lists /)" "grep -q '^ISO root listed' $f"
+      chk "abi0: no Landlock: the app's files readable (reduced, as the report says)" "grep -q 'try data-read=OPEN' $f && grep -aq 'its own broker socket, reduced: seccomp, no landlock' $O/abi0-logcat.txt";;
   esac
   [ -n "$abi" ] && [ $abi -lt 9 ] && chk "$m: the app's broker socket is reached, but the broker serves no session there to an isolated process" \
     "grep -q 'try app-broker-session=OPEN' $f && grep -aqE 'rpc: pid [0-9]+ refused at the socket of uid [0-9]+: forked for uid 99[0-9]{3}' $O/$m-broker.log $O/$m-logcat.txt"

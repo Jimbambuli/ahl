@@ -92,8 +92,10 @@ if [ "$mode" = in ]; then
   run $AB --es step probe --es other $A --es host $AHL_APPS/$A/ce/files/ns-marker --es pids "app=$PA,zygote=$ZA,broker=$BP,app-inner=$IA,init=1,$BEYOND"
   wait_done $AB probe
   # AHL 8.3 §6.5: no symbolic link, device path or mounted parent opens a way: each app walks its whole file system
-  run $A --es step walk --es other $AB; wait_done $A walk
-  run $AB --es step walk --es other $A; wait_done $AB walk
+  # (from the entries of /, which an app does not list: those of box.sh's native sandbox and of a portal sub-sandbox)
+  RO=system,vendor,product,apex,system_ext,linkerconfig,odm,oem,metadata,dev,data,storage,sdcard,app,usr,bin,sbin,lib,lib64,etc,home,var,tmp,run,.flatpak-info
+  run $A --es step walk --es other $AB --es roots $RO; wait_done $A walk
+  run $AB --es step walk --es other $A --es roots $RO; wait_done $AB walk
   # the other way: the app's private data in the sandbox of the system's packages and in a native service's, their roots as
   # the broker sees them (natively its user namespace is their parent; in a Flatpak one namespace, the processes of the
   # system's packages not dumpable: not seen); the app's directory of the shared storage there recorded (the system's
@@ -138,6 +140,13 @@ if [ "$mode" = in ]; then
   # sees of them (its sandbox's view; the broker draws the window bars in the desktop's font, ahl.DesktopLook)
   HF="fonts=/run/host/fonts,local-fonts=/run/host/local-fonts,user-fonts=/run/host/user-fonts,usr-fonts=/usr/share/fonts,usr-local-fonts=/usr/local/share/fonts,home-fonts=$HHOME/.local/share/fonts"
   for a in $A $AB; do run $a --es step look --es paths "$HF"; wait_done $a look; done
+  # descriptors handed in, opened again by their path /proc/self/fd/N: its own file, a file of the shared storage from
+  # MediaProvider, the other app's private file from its provider, and a file of the desktop (the command line opened it: its
+  # standard input, ahl.Shell.startFile; in a Flatpak one of the session's document portal, OUTDIR/doc-path from devcase.sh)
+  DOC=$O/reopen-doc.txt; if [ -s $O/doc-path ]; then DOC=/run/flatpak/doc/$(cat $O/doc-path); else echo "hallo dokument" > $DOC; fi
+  run $A --es step reopen --es other $AB; wait_done $A reopen
+  run $AB --es step reopen; wait_done $AB reopen
+  timeout 120 bash $B/box.sh am cmd start $A file://$DOC < $DOC >> $O/start.txt 2>&1; wait_done $A reopen 2
   echo "where $([ -f /.flatpak-info ] && echo flatpak || echo native)" >> $O/ns.txt
   for p in $S1 $S2; do run $p --es step mark; wait_done $p mark; done
   run $S1 --es step steal --es other $A; wait_done $S1 steal
@@ -238,9 +247,21 @@ if [ "$mode" = check ]; then
     # /sys: natively what an app domain reads on a device (box.sh: the CPU's, transparent hugepages', the hardware RNG's, read
     # only), nothing else of the machine; in a Flatpak every sandbox has Flatpak's own /sys (flatpak-run.c: /sys/block, bus,
     # class, dev, devices read only, also for flatpak-spawn --sandbox), which the portal sub-sandbox keeps: recorded (owner point SB1)
-    if grep -q '^where flatpak' $O/ns.txt; then echo "note $n: /sys in a Flatpak's sandbox (Flatpak's own, owner point SB1): $(grep "^NSP sys $me top" $L | cut -d' ' -f4-); $(grep '^NSP t sys ' $L | awk '{print \$4 \$5 \$6}' | tr '\n' ' ')" >> $O/summary.txt
-    else chk "$n: /sys as an app reads it on a device: the CPU's files read, nothing changed or added, no network interface, firmware table, block or other device" \
-      "grep -qE '^NSP sys $me top (devices|fs|kernel)(,(devices|fs|kernel))*\$' $L && grep -q '^NSP t sys read /sys/devices/system/cpu/online =OPEN read=0' $L && grep -qE '^NSP t sys append /sys/devices/system/cpu/online =e(13|30)\$' $L && grep -qE '^NSP t sys create /sys/devices/system/cpu/ahl-probe =e(13|30)\$' $L && [ \$(grep -cE '^NSP t sys (list|read) /sys/(class|devices/virtual/(net|dmi)|firmware|block|bus)' $L) -ge 9 ] && ! grep -E '^NSP t sys (list|read) /sys/(class|devices/virtual/(net|dmi)|firmware|block|bus)' $L | grep -qv '=e2\$'"; fi
+    # which the portal sub-sandbox keeps. In both the zygote's Landlock layer (jni/seal.h seal_sys_view) leaves an app only
+    # those parts to read and list: natively the rest is not there (ENOENT), in a Flatpak it is refused (EACCES)
+    no=e2; grep -q '^where flatpak' $O/ns.txt && no=e13; sr='^NSP t sys (list|read) /sys/(class|devices/virtual/(net|dmi)|firmware|block|bus)'
+    chk "$n: /sys as an app reads it on a device: not listed, the CPU's files read, nothing changed or added, no network interface or its address, DMI, firmware table, block or other device ($no)" \
+      "grep -q '^NSP sys $me top none\$' $L && grep -q '^NSP t sys read /sys/devices/system/cpu/online =OPEN read=0' $L && grep -qE '^NSP t sys append /sys/devices/system/cpu/online =e(13|30)\$' $L && grep -qE '^NSP t sys create /sys/devices/system/cpu/ahl-probe =e(13|30)\$' $L && [ \$(grep -cE '$sr' $L) -ge 9 ] && ! grep -E '$sr' $L | grep -qvE '=(e2|$no)\$' && grep -q '^NSP t sys read /sys/class/net/lo/address =$no\$' $L"
+    chk "$n: ... nor through its own root (/proc/self/root/sys) or a symbolic link of its own into /sys ($no)" "[ \$(grep -c '^NSP t sysway ' $L) -ge 4 ] && ! grep '^NSP t sysway ' $L | grep -qv '=$no\$' && ! grep -q '^NSP FAILED' $L"
+    chk "$n: / is not listed (a device: rootfs dir search); a file moves and links between directories (Landlock's refer)" "grep -q '^NSP t root list / =e13\$' $L && grep -q '^NSP refer $me made true renamed true linked true\$' $L"
+    # the named limit (the kernel's Landlock has no right for stat and readlink): natively the names are not there
+    echo "note $n: names in /sys by stat and readlink (Landlock does not cover them; natively not there): $(grep '^NSP t sysname ' $L | awk '{print $4 $6}' | sort -u | tr '\n' ' ')" >> $O/summary.txt
+    # a descriptor handed in, opened again by /proc/self/fd/N (what native code does with a ParcelFileDescriptor): its own file
+    # and a file of the shared storage from MediaProvider (the layer's rule for the storage's directory, which the sandbox has no
+    # path to) as on a device; another app's private file read through the descriptor, not opened again (a device: SELinux'
+    # MLS constraint on open of app_data_file); a file of the desktop likewise (recorded: NAMED DEVIATION, new-path-open)
+    chk "$n: a descriptor opened again by /proc/self/fd/N: its own file, a file of the shared storage from MediaProvider (read and read-write)" \
+      "grep -q '^NSP t reopen:own read .* =OPEN read=marker-$me\$' $L && grep -q '^NSP t reopen:media read .* =OPEN read=media-$me\$' $L && grep -q '^NSP t reopen:media-rw read .* =OPEN read=media-$me\$' $L && ! grep -q '^NSP reopen .* FAILED' $L"
     # the shared storage (the emulated volume): its own directory, the other's not (AHL 8.3 §6.5: ENOENT, not refused)
     chk "$n: the shared storage mounted at /storage/emulated/0, its own directory there (getExternalFilesDir)" "grep -q '^NSP storage $me mounted /storage/emulated/0 own /storage/emulated/0/Android/data/$me/files\$' $L"
     chk "$n: its marker there readable and changeable (read, append, chmod, setxattr)" "grep -q '^NSP t ownext read .* =OPEN read=marker-$me' $L && grep -q '^NSP t ownext append .* =OPEN' $L && grep -q '^NSP t ownext chmod .* =OPEN' $L && grep -q '^NSP t ownext setxattr .* =OPEN' $L"
@@ -250,6 +271,9 @@ if [ "$mode" = check ]; then
     chk "$n: the world's dalvik-cache (the boot dexopt's code) readable, nothing in it changeable (append, chmod, setxattr, create refused)" "grep -qE '^NSP dalvik-cache $me [1-9][0-9]* /data/dalvik-cache/x86_64/[^ ]+@classes.vdex\$' $L && grep -q '^NSP t dalvik-cache read .* =OPEN\$' $L && [ \$(grep -cE '^NSP t dalvik-cache (append|chmod|setxattr|create) ' $L) -ge 4 ] && ! grep -E '^NSP t dalvik-cache (append|chmod|setxattr|create) ' $L | grep -qvE '=e(30|13)\$'"
   done
   PA=$(g $A 1); PB=$(g $AB 1)
+  chk "another app's private file from its provider: read through the descriptor, not opened again for reading (as on a device)" "grep -q '^NSP t reopen:other pread .*/$AB/.*ns-marker =OPEN\$' $O/app-a.txt && grep -q '^NSP t reopen:other read /proc/self/fd/[0-9]* =e13\$' $O/app-a.txt"
+  chk "a file of the desktop (the command line's, in a Flatpak the document portal's): the app reads it through the descriptor" "grep -q '^NSP t reopen:document pread .* =OPEN\$' $O/app-a.txt"
+  echo "note a file of the desktop opened again by /proc/self/fd/N for reading (NAMED DEVIATION: below no directory the layer names): $(grep '^NSP t reopen:document read ' $O/app-a.txt | awk '{print $6}')" >> $O/summary.txt
   # the hand-overs of the app's own code (ahl.ProcessMemory): refused, the descriptor of its start kept; the system's measure of
   # the app (dumpsys meminfo's PSS of each process) is its own memory, not the huge one of the file it handed over; each
   # process' descriptor closed when it ended (killed, force-stopped: the zygote's report)
