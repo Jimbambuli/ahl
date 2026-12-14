@@ -127,6 +127,8 @@ com.android.compos
 # AHL's Codec2 HAL (aosp/vendor/ahl/hal/codec2): AOSP's AIDL ComponentStore with the hardware decoders c2.ahl.* on VA-API, and
 # the vendor codec list that ranks them
 ahl_codec2_hal ahl_media_codecs.xml
+# the device's recording capabilities (MediaProfiles: the software encoders' limits; aosp/vendor/ahl/hal/codec2/media_profiles.xml)
+ahl_media_profiles.xml
 # the camera HAL (AHL 8.3 §8): AOSP's external camera HAL, unchanged, with the provider's VINTF fragment, its configuration
 # and the V4L2 capture devices AHL gives it from the desktop's cameras (aosp/vendor/ahl/hal/camera)
 android.hardware.camera.provider-V1-external-service ahl_camera_provider.xml ahl_external_camera_config.xml libahl_v4l2

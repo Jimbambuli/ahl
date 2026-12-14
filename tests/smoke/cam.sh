@@ -106,6 +106,8 @@ d = open(sys.argv[1], 'rb').read(); w, h = 640, 480
 print('clip frame bars ' + ' '.join(''.join('1' if v > 128 else '0' for v in d[(h // 4 * w + w * (2 * i + 1) // 14) * 3:][:3]) for i in range(7)))" $O/frame.rgb > $O/frame.txt 2>&1
 chk "... a frame of the clip has the test picture" "grep -q 'clip frame bars 111 110 011 010 101 100 001' $O/frame.txt"
 chk "every size of the camera as a YUV_420_888 stream at its rate and as a JPEG with its Exif data (orientation, size, date)" "grep -qE 'CAM yuv 640x480 frames [0-9]+ fps (2[0-9]|3[01])\.[0-9] .* pattern ok' $O/sizes.log && grep -qE 'CAM jpeg 640x480 bytes [0-9]+ decoded 640x480 .* exif orientation 6 size 640x480 date true pattern ok' $O/sizes.log"
+chk "the recorder's clip with sound from the desktop's microphone (H.264 and AAC)" "grep -qE 'CAM recorded clip-av.mp4 640x480 in [0-9]+ ms bytes [1-9][0-9]+' $O/av.log && ffprobe -v error -show_entries stream=codec_name -of csv=p=0 $O/clip-av.mp4 2>&1 | tr '\\n' ' ' | grep -q 'h264 aac'"
+chk "the old camera API (android.hardware.Camera) on the camera: preview frames with the test picture, a picture, a clip" "grep -qE 'CAM cam1 preview frames [3-9][0-9] pattern ok' $O/cam1.log && grep -qE 'CAM cam1 picture shutter 1 bytes [0-9]+ decoded 640x480 .* pattern ok' $O/cam1.log && grep -qE 'CAM cam1 recorded bytes [1-9][0-9]{4}' $O/cam1.log && ! grep -q 'CAM FAIL' $O/cam1.log"
 chk "no camera extensions (none of a vendor)" "grep -q 'CAM extensions \[\]' $G"
 chk "no step of the run failed" "! grep -q 'CAM FAIL' $G"
 chk "a camera that goes while it is used: the app's device ends, the list is empty" "grep -qE 'CAM held (disconnected|error 4) frames after 0 ids \[\]' $O/gone.log && grep -qE 'CAM device (CameraAccessException|IllegalStateException)' $O/gone.log"
