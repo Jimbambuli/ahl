@@ -21,6 +21,13 @@ PRODUCT_BRAND := Android
 PRODUCT_MODEL := AOSP on x86_64
 PRODUCT_NO_BIONIC_PAGE_SIZE_MACRO := true
 
+# arm64 code of apps (AHL draft 8.3 §13 step 8): Berberis with Digitalis' arm64 guest as the device's native bridge, as an
+# x86_64 device with a native bridge has it (aosp/local_manifests: frameworks/libs/binary_translation is DigitalisX64's).
+# Its product file sets ro.dalvik.vm.native.bridge and ro.dalvik.vm.isa.arm64 and names the packages: the translator, its
+# proxies of the NDK's libraries and the guest's side (bionic, linker and the NDK's libraries as arm64 code in
+# /system/lib64/arm64, /system/bin/arm64); the board names the guest architecture, which adds arm64-v8a to the ABI list.
+$(call inherit-product, frameworks/libs/binary_translation/enable_arm64_to_x86_64.mk)
+
 # The device's VINTF metadata (/vendor/etc/vintf: manifest.xml, compatibility_matrix.xml), as a device's product sets it:
 # without them VintfObject.verifyBuildAtBoot fails (no device manifest, no device matrix) and ActivityTaskManagerService shows
 # the dialog of an inconsistent build at boot (Build.isBuildConsistent)

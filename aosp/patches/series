@@ -49,3 +49,4 @@ system/memory/libmeminfo system-memory-libmeminfo-0001-gpu-usage-without-bpf-map
 system/memory/libmeminfo system-memory-libmeminfo-0002-statistics-from-a-descriptor.diff
 art art-0001-dalvik-cache-by-the-real-path-of-the-dex-file.diff
 packages/modules/Wifi packages-modules-Wifi-0001-externally-managed-wifi.diff
+frameworks/libs/native_bridge_support frameworks-libs-native_bridge_support-0001-ndk-names-of-egl-and-mediandk.diff
