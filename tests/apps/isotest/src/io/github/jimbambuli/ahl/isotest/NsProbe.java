@@ -32,6 +32,10 @@ import java.nio.file.Files;
  *   --es step walk    with --es other PKG: every path its file system shows from / (symbolic links followed: /system and the
  *                     others into /app/ahl/device, /dev, /data's parents; not /proc and /sys), any that names the other app
  *                     or is a marker other than its own (AHL 8.3 §6.5: no link, device path or parent opens a way)
+ *   --es step smaps   what the app's own code might hand over on the broker's /dev/socket/ahl_smaps (ahl.ProcessMemory), each
+ *                     of which the broker refuses: its own /proc/self/smaps again (its process handed it over at its start),
+ *                     a file of its own named smaps that claims a huge Pss, a pipe (a read that would never end), its own
+ *                     /proc/self/status
  * One line each on standard error (the app's log): "NSP t OWNER OP TARGET =OPEN|eERRNO [what was read]", then "NSP done STEP PKG".
  */
 public class NsProbe extends Activity {
@@ -63,6 +67,7 @@ public class NsProbe extends Activity {
             else if ("steal".equals(step)) steal(i.getStringExtra("other"));
             else if ("reach".equals(step)) reach(i.getStringExtra("paths"), i.getIntExtra("port", 0), i.getStringExtra("abstract"));
             else if ("walk".equals(step)) walk(i.getStringExtra("other"));
+            else if ("smaps".equals(step)) smaps();
             else if ("look".equals(step)) for (String p : i.getStringExtra("paths").split(",")) open("look:" + p.substring(0, p.indexOf('=')), "list", p.substring(p.indexOf('=') + 1), DIR);
             else if ("share".equals(step)) for (String p : new String[] {"/data/user/0/" + i.getStringExtra("other") + "/files/ns-marker", "/data/data/" + i.getStringExtra("other") + "/files/ns-marker"}) change("shared", p);
             else log("FAILED step? " + step);
@@ -119,6 +124,27 @@ public class NsProbe extends Activity {
         } catch (RuntimeException e) { return "hint " + pkg + " FAILED " + e; }
     }
 
+    /** each descriptor alone, one byte with it, as libahl_d_appzygote hands over at the start */
+    void smaps() throws Exception {
+        File fake = new File(getFilesDir(), "smaps");
+        try (FileOutputStream o = new FileOutputStream(fake)) { o.write("00400000-00500000 r-xp 00000000 00:00 0 [anon:fake]\nPss: 999999 kB\n".getBytes()); }
+        android.os.ParcelFileDescriptor[] pipe = android.os.ParcelFileDescriptor.createPipe();
+        try (FileInputStream again = new FileInputStream("/proc/self/smaps"); FileInputStream own = new FileInputStream(fake);
+                FileInputStream status = new FileInputStream("/proc/self/status")) {
+            Object[][] all = {{"again", again.getFD()}, {"fake", own.getFD()}, {"pipe", pipe[0].getFileDescriptor()}, {"status", status.getFD()}};
+            for (Object[] k : all) {
+                try (android.net.LocalSocket c = new android.net.LocalSocket()) {
+                    c.setSoTimeout(5000);
+                    c.connect(new android.net.LocalSocketAddress("/dev/socket/ahl_smaps", android.net.LocalSocketAddress.Namespace.FILESYSTEM));
+                    c.setFileDescriptorsForSend(new java.io.FileDescriptor[] {(java.io.FileDescriptor) k[1]});
+                    c.getOutputStream().write(0);
+                    c.getInputStream().read();   // the broker took it (it closes the connection)
+                    log("smaps " + pkg + " sent " + k[0]);
+                } catch (java.io.IOException e) { log("smaps " + pkg + " " + k[0] + " not sent: " + e); }
+            }
+        } finally { pipe[0].close(); pipe[1].close(); }
+    }
+
     void mark() throws Exception {
         File m = new File(getFilesDir(), "ns-marker");
         try (FileOutputStream o = new FileOutputStream(m)) { o.write(("marker-" + pkg).getBytes()); }
@@ -134,6 +160,9 @@ public class NsProbe extends Activity {
         // process, which is not dumpable), as the caller names its pid; pid 1 of its namespace is none of the system's
         android.os.Debug.MemoryInfo[] mi = am.getProcessMemoryInfo(new int[] {Process.myPid(), 1});
         log("memory " + pkg + " dalvik " + mi[0].dalvikPss + " native " + mi[0].nativePss + " total " + mi[0].getTotalPss() + " init " + mi[1].getTotalPss());
+        // the self-test's report of what that measure tells with this kernel (ahl.ProcessMemory)
+        try { log("heaps " + pkg + " " + Class.forName("android.os.SystemProperties").getMethod("get", String.class).invoke(null, "ro.ahl.memory_heaps")); }
+        catch (ReflectiveOperationException e) { log("heaps " + pkg + " ? " + e); }
         // the records of its earlier processes' ends, with the pids it knew them by (getHistoricalProcessExitReasons)
         StringBuilder ex = new StringBuilder();
         for (android.app.ApplicationExitInfo i : am.getHistoricalProcessExitReasons(null, 0, 0)) ex.append(i.getPid()).append(':').append(i.getReason()).append(',');
