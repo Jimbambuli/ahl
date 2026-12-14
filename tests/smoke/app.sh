@@ -24,6 +24,8 @@ waitfor "hwc3-wayland: -> broker: shown $TK( |\$)" 20
 tap EditText "$P/" && text abc; waitfor 'HELLO text "abc"' 10
 tap Button#1 "$P/"; waitfor 'HELLO click 1' 10
 tap Button#2 "$P/"; waitfor 'HELLO notified' 10; sleep 1
+views "$P/" > $O/views.txt 2>&1
+dumpsys notification --noredact > $O/notification.txt 2>&1   # (before the desktop's side clicks and cancels them)
 if [ "$MODE" = notify ]; then   # the desktop's side
   td() { gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications --method io.github.jimbambuli.ahl.TestNotify."$@" >> $O/drive.txt 2>&1; }
   nid() { grep "^NOTIFY .*|$1|" $O/notify.log | sed -n "${2:-1}p" | awk '{print $2}'; }
@@ -46,8 +48,6 @@ if [ "$MODE" = notify ]; then   # the desktop's side
   td Click ${NI:-0}; waitfor 'HELLO Hidden onCreate' 10
   for i in $(seq 50); do grep -q "^CLOSE ${NI:-x}\$" $O/notify.log && break; sleep 0.1; done
 fi
-views "$P/" > $O/views.txt 2>&1
-dumpsys notification --noredact > $O/notification.txt 2>&1
 F=$(frames $P)
 world_stop
 { applog $P; grep -a "HELLO " $L; } > $O/app.log
