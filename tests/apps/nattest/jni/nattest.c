@@ -1,5 +1,5 @@
 /* io.github.jimbambuli.ahl.nattest: NativeActivity with the NDK's android_native_app_glue: life cycle, window (EGL), input queue, choreographer,
- * configuration and assets of a native app, x86_64 and arm64 (tests/smoke/native.sh). Output on stderr, "NAT ...". */
+ * configuration and assets of a native app, x86_64 and arm64 (tests/smoke/native.sh). Output in the log (tag nattest), "NAT ...". */
 #include <EGL/egl.h>
 #include <GLES2/gl2.h>
 #include <android/choreographer.h>
@@ -7,6 +7,7 @@
 #include <android/window.h>
 #include <stdarg.h>
 #include <stdbool.h>
+#include <android/log.h>
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -22,9 +23,8 @@ static void say(const char *fmt, ...)
 	va_end(a);
 	if (n > (int)sizeof b - 2)
 		n = sizeof b - 2;
-	b[n++] = '\n';
-	if (write(2, b, n) < 0)
-		return;
+	b[n] = 0;
+	__android_log_write(ANDROID_LOG_INFO, "nattest", b);   /* a device's log: an app's stderr goes nowhere there */
 }
 
 static struct android_app *app;
