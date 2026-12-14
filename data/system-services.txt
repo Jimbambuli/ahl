@@ -112,7 +112,8 @@ step wifi               :2203-2213 WifiService and WifiScanningService (service-
 #                       which device-world.sh declares when the desktop has a Wi-Fi device: an app's WifiManager (MulticastLock,
 #                       the Wi-Fi state); the desktop's NetworkManager runs the device, the world has no wificond, supplicant or
 #                       Wi-Fi HAL (AHL 8.3 §8: no hardware feigned), so WifiService has no interface of its own; the network NetworkManager
-#                       has on the device is the agent of step network, with its WifiInfo
+#                       has on the device is the agent of step network, with its WifiInfo; WifiService reports NetworkManager's state,
+#                       connection and scans as externally managed Wi-Fi (packages-modules-Wifi-0001, ahl.HostWifi of step network)
 step connectivity       :2263-2269 ConnectivityService (service-connectivity.jar, libservice-connectivity with
 #                       packages-modules-Connectivity-0001), its 8 BPF maps in memory (ahl.BpfMapsInMemory), bindConnectivityManager
 step network            the network_stack counterpart (named exception, draft 7.2 §7 c: each network's monitor reports
