@@ -111,4 +111,5 @@ NotificationPressure06
 NotificationPressure07
 CtsAppTestStubs
 CtsNotificationTestCases android.app.notification.current.cts/androidx.test.runner.AndroidJUnitRunner android.app.notification.current.cts.NotificationManagerTest:1500 android.app.notification.current.cts.NotificationTest android.app.notification.current.cts.NotificationChannelTest android.app.notification.current.cts.StatusBarNotificationTest
+CtsWidgetApp
 CtsWidgetTestCases android.widget.cts/android.widget.cts.runner.WidgetRunner android.widget.cts.ToastTest
