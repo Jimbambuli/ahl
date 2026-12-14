@@ -20,6 +20,8 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include "reach.h"
+
 #define FAIL(...) do { snprintf(out, sizeof out, "FAIL " __VA_ARGS__); goto end; } while (0)
 static JavaVM* vm;
 
@@ -316,6 +318,7 @@ static int32_t put(const char* from, const char* to, size_t bytes, uint16_t mach
     return rc;
 }
 static char exec_ids[96] = "none";
+static char exec_reach[160] = "none";   // line 3 of what the program wrote: what it reaches (reach.h)
 // The program of the native library directory run with execve (line 1 of what it writes, its exit status 7); refused as
 // the kernel refuses them: a copy without the right to execute it (EACCES) and an ELF file of a machine nobody runs (ENOEXEC)
 static jstring exec(JNIEnv* env, jclass c, jstring jlib, jstring jfiles) {
@@ -328,7 +331,9 @@ static jstring exec(JNIEnv* env, jclass c, jstring jlib, jstring jfiles) {
     char* line2 = strchr(text, '\n');
     if (e != 0 || line2 == NULL) FAIL("execve %s: errno %d status %d text %s", prog, e, status, text);
     *line2++ = '\0';
-    line2[strcspn(line2, "\n")] = '\0';
+    char* line3 = strchr(line2, '\n');
+    if (line3 != NULL) *line3++ = '\0';
+    if (line3 != NULL && strncmp(line3, "reach ", 6) == 0) snprintf(exec_reach, sizeof exec_reach, "%.*s", (int)strcspn(line3 + 6, "\n"), line3 + 6);
     snprintf(exec_ids, sizeof exec_ids, "%s", line2);
     snprintf(copy, sizeof copy, "%s/nbexec-noexec", files);
     if (put(prog, copy, 0, 0, 0600) != 0) FAIL("copy %s: %s", copy, strerror(errno));
@@ -356,6 +361,15 @@ static jstring ids(JNIEnv* env, jclass c) {
     return (*env)->NewStringUTF(env, out);
 }
 
+// What the app reaches (reach.h) and what the program exec ran reaches: "same ..." where they are the same
+static jstring reached(JNIEnv* env, jclass c) {
+    char own[160], out[400];
+    reach(own, sizeof own);
+    if (strcmp(own, exec_reach) == 0) snprintf(out, sizeof out, "same %s", own);
+    else snprintf(out, sizeof out, "FAIL app %s program %s", own, exec_reach);
+    return (*env)->NewStringUTF(env, out);
+}
+
 // swapoff: not on the list of AOSP's seccomp filter of apps (bionic/libc/SECCOMP_*.TXT); the kernel ends the process
 static jlong forbidden(JNIEnv* env, jclass c) { return sys(SYS_swapoff, (int64_t)(intptr_t)"/nonexistent", 0, 0, 0, 0, 0); }
 
@@ -367,7 +381,7 @@ JNIEXPORT jint JNI_OnLoad(JavaVM* v, void* reserved) {
     static const JNINativeMethod m[] = {
         {"abi", "()Ljava/lang/String;", (void*)abi}, {"jni", "(Lio/github/jimbambuli/ahl/nbtest/Main;)Ljava/lang/String;", (void*)jni},
         {"mixed", "(IJFDBCSZJDIIIFFFFFFD)D", (void*)mixed}, {"tls", "()Ljava/lang/String;", (void*)tls}, {"signals", "()Ljava/lang/String;", (void*)signals},
-        {"syscalls", "()Ljava/lang/String;", (void*)syscalls}, {"code", "()Ljava/lang/String;", (void*)code}, {"ids", "()Ljava/lang/String;", (void*)ids}, {"exec", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", (void*)exec}, {"forbidden", "()J", (void*)forbidden}};
+        {"syscalls", "()Ljava/lang/String;", (void*)syscalls}, {"code", "()Ljava/lang/String;", (void*)code}, {"ids", "()Ljava/lang/String;", (void*)ids}, {"reach", "()Ljava/lang/String;", (void*)reached}, {"exec", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", (void*)exec}, {"forbidden", "()J", (void*)forbidden}};
     if (!k || (*env)->RegisterNatives(env, k, m, sizeof m / sizeof m[0])) return JNI_ERR;
     return JNI_VERSION_1_6;
 }
