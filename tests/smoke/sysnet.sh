@@ -64,7 +64,7 @@ for s in both wifi-metered none ethernet ethernet+metered ethernet+portal ethern
 for s in both+radiooff both; do echo $s > $H/nm.ctl; sleep 2; done
 sh package grant $P android.permission.ACCESS_FINE_LOCATION > $O/grant.txt 2>&1
 sh location set-location-enabled true >> $O/grant.txt 2>&1
-sh activity start-activity -W -n $P/.Main --es io.github.jimbambuli.ahl.steps wifiloc > $O/start2.txt 2>&1
+sh activity start-activity -W --activity-clear-top -n $P/.Main --es io.github.jimbambuli.ahl.steps wifiloc > $O/start2.txt 2>&1   # a new instance (onCreate)
 for i in $(seq 100); do grep -qs 'SYS wifi location startScan' $AL $O/logcat.txt && break; sleep 0.1; done; sleep 2   # the scan: 0.5 s
 { cat $AL 2>/dev/null; sed -n 's/.* System\.\(out\|err\): \(SYS .*\)$/\2/p' $O/logcat.txt; } > $O/app.log
 sed -n 's/.*system services: step \([a-z_]*\) \(ok\|FAILED\) \([0-9]*\) ms.*/\1 \2 \3/p' $O/broker.log > $O/steps.txt

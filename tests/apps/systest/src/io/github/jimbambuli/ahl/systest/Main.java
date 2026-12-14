@@ -67,15 +67,6 @@ public class Main extends Activity {
         }, "systest").start();
     }
 
-    // a later start of the running app with the step wifiloc (sysnet: after the location permission was granted)
-    @Override protected void onNewIntent(android.content.Intent i) {
-        super.onNewIntent(i);
-        String st = i.getStringExtra("io.github.jimbambuli.ahl.steps");
-        if (st != null && st.contains("wifiloc")) new Thread(() -> {
-            try { wifiLocation(getApplicationContext()); } catch (Throwable e) { log("wifiloc FAILED " + e); e.printStackTrace(); }
-        }, "systest-wifiloc").start();
-    }
-
     @Override protected void onResume() {
         super.onResume();
         if (getIntent().getBooleanExtra("io.github.jimbambuli.ahl.headless", false)) finish();
