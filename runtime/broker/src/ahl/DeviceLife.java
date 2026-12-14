@@ -197,6 +197,7 @@ final class DeviceLife {
     }
     /** the broker ends at once: its sockets for commands and the desktop bridge gone first; device-world.sh ends the rest */
     static void halt() {
+        DesktopNotifications.endAll();   // NMS ends with the broker: so do its notifications on the desktop
         String bridge = Broker.sockDir + "/desktop.sock";   // the desktop bridge's (DesktopBridge), beside the shell's
         Rpc.stop(bridge);
         new java.io.File(bridge).delete();

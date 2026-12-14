@@ -141,6 +141,18 @@ case $C in
     ls $AHL_SYS/system/package_cache > $O/cache$WS.txt 2>&1
     [ $C = update ] && echo kept > $AHL_APPS/$P/ce/update-marker   # a file of the app's own data
     cat $AHL_APPS/$P/ce/update-marker > $O/marker$WS.txt 2>&1;;
+  notify)   # notifications through the session's Notification portal (devcase.sh: tests/smoke/portalfake.py; a click there: a
+    # line in OUTDIR/pf.click): hello's two (its broadcast NOTIFY: no desktop to tap on)
+    app $A/hello.apk io.github.jimbambuli.ahl.hello; sh package grant io.github.jimbambuli.ahl.hello android.permission.POST_NOTIFICATIONS >> $O/post.txt 2>&1
+    sh activity broadcast -a io.github.jimbambuli.ahl.hello.NOTIFY >> $O/post.txt 2>&1
+    click() { echo "$1 $2" > $O/pf.click.new; mv $O/pf.click.new $O/pf.click; }
+    pid() { sed -n "s/^AddNotification \([^ ]*\) .*'$1'.*/\1/p" $O/notify-portal.log | head -1; }
+    for i in $(seq 100); do [ -n "$(pid 'Hello note')" ] && [ -n "$(pid 'Hello action')" ] && break; sleep 0.1; done
+    NI=$(pid 'Hello note'); NA=$(pid 'Hello action'); echo "$NI $NA" > $O/notify-id
+    click nope default; for i in $(seq 50); do grep -qs 'notification nope: action' $O/broker.log && break; sleep 0.1; done
+    click "$NA" action0; for i in $(seq 100); do grep -qs 'HELLO notification action ping' $O/logcat.txt $AHL_HOME/log/*.log && break; sleep 0.1; done
+    click "$NI" default; for i in $(seq 100); do grep -qs "^RemoveNotification $NI " $O/notify-portal.log && break; sleep 0.1; done
+    for i in $(seq 50); do grep -qs 'HELLO Hidden onCreate' $O/logcat.txt $AHL_HOME/log/*.log && break; sleep 0.1; done;;
   entries)   # desktop entries through the session's DynamicLauncher portal (devcase.sh: tests/smoke/portalfake.py): hello and prov
     # (no launcher activity) installed; the portal hangs on Gamepad's PrepareInstall (15 s) while systest is installed; then it
     # has no DynamicLauncher while web is installed

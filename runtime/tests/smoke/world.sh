@@ -45,6 +45,14 @@ world_pipewire() {   # a private PipeWire in the test's runtime directory (no de
   pactl load-module module-null-sink sink_name=out rate=48000 channels=2 > /dev/null; pactl set-default-sink out
 }
 
+world_bus() {   # a session bus of the test's own with its socket in OUTDIR, which the world's sandbox binds (the test session's bus
+  # of dbus-run-session has its socket in the host's /tmp, which the sandbox does not see): for desktop services a part fakes on it
+  # (before world_start); it ends in world_stop
+  dbus-daemon --session --nofork --print-address=1 --address=unix:path=$O/bus > $O/bus.txt 2>&1 & WBD=$!
+  for i in $(seq 50); do [ -s $O/bus.txt ] && break; sleep 0.1; done
+  export DBUS_SESSION_BUS_ADDRESS=$(head -1 $O/bus.txt)
+}
+
 world_start() {   # [BWRAP-ARGS...]: the world (and the desktop session's KWin); returns when the broker serves; it ends after
   # WORLD_MAX_S seconds at the latest (default 180)
   H=${WH:-$(mktemp -d /tmp/ahl-world.XXXXXX)}   # short: its sockets' paths have at most 108 bytes; WH: the data of a world before (a restart)
@@ -107,6 +115,7 @@ world_stop() {   # the world ends, and with it every process of the test (the de
   kill -KILL -- -$BW 2>/dev/null; for i in $(seq 100); do pgrep -s $BW > /dev/null || break; sleep 0.1; done
   [ -n "$KP" ] && { kill $KP 2>/dev/null; wait $KP 2>/dev/null; }; rm -f $O/done
   [ -n "$PWS" ] && { kill $PWS 2>/dev/null; wait $PWS 2>/dev/null; }
+  [ -n "$WBD" ] && { kill $WBD 2>/dev/null; wait $WBD 2>/dev/null; }
   chk "every process ended with the world" "! pgrep -s $BW > /dev/null && { [ -z '$KP' ] || ! kill -0 $KP 2>/dev/null; }"
   mkdir -p $O/log; cp -r $H/log/. $O/log/ 2>/dev/null; [ "$WKEEP" = 1 ] || { findmnt -rn -o TARGET | grep -q "^$H" || rm -rf $H; }; WL=$O/log
 }

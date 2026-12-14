@@ -95,3 +95,23 @@ AlarmTestApp30
 AlarmTestAppWithPolicyPermissionSdk32
 AlarmTestAppWithUserPermissionSdk32
 CtsAlarmManagerTestCases android.alarmmanager.cts/androidx.test.runner.AndroidJUnitRunner android.alarmmanager.cts.BasicApiTests android.alarmmanager.cts.ExactAlarmsTest android.alarmmanager.cts.TimeChangeTests android.alarmmanager.cts.AppStandbyTests android.alarmmanager.cts.UidCapTests
+# notifications and the system's surfaces of SystemUI on the desktop (N1): AOSP's notification and toast tests (their helper apps
+# as tradefed installs them: AndroidTest.xml of cts/tests/tests/notification)
+NotificationApp
+NotificationProvider
+NotificationListener
+NotificationTrampoline
+NotificationTrampolineApi30
+NotificationTrampolineApi32
+NotificationPressure00
+NotificationPressure01
+NotificationPressure02
+NotificationPressure03
+NotificationPressure04
+NotificationPressure05
+NotificationPressure06
+NotificationPressure07
+CtsAppTestStubs
+CtsNotificationTestCases android.app.notification.current.cts/androidx.test.runner.AndroidJUnitRunner android.app.notification.current.cts.NotificationManagerTest:1500 android.app.notification.current.cts.NotificationTest android.app.notification.current.cts.NotificationChannelTest android.app.notification.current.cts.StatusBarNotificationTest
+CtsWidgetApp
+CtsWidgetTestCases android.widget.cts/android.widget.cts.runner.WidgetRunner android.widget.cts.ToastTest

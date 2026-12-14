@@ -1,7 +1,9 @@
 #!/usr/bin/python3 -I
 """Test notification service on a private session bus (gui.sh): org.freedesktop.Notifications that logs every Notify /
-CloseNotification as one line to LOG ("NOTIFY id app|summary|body|icon|actions|hints"), plus io.github.jimbambuli.ahl.TestNotify.Click(id)
-which emits ActionInvoked(id, "default") as a click on the desktop would (appdrive.py notify-click).
+CloseNotification as one line to LOG ("NOTIFY id app|summary|body|icon|actions|hints": the hints as name=value, image-data as
+WxH), plus the user's side in io.github.jimbambuli.ahl.TestNotify: Click(id) emits ActionInvoked(id, "default") as a click on
+the desktop would (appdrive.py notify-click), Action(id, name) ActionInvoked(id, name) as a button, Dismiss(id)
+NotificationClosed(id, 2) as the user's dismissal.
 usage: notifyd.py LOG"""
 import sys
 from gi.repository import Gio, GLib
@@ -17,7 +19,9 @@ XML = """<node>
   <signal name="ActionInvoked"><arg type="u"/><arg type="s"/></signal>
   <signal name="NotificationClosed"><arg type="u"/><arg type="u"/></signal>
  </interface>
- <interface name="io.github.jimbambuli.ahl.TestNotify"><method name="Click"><arg type="u" direction="in"/></method></interface>
+ <interface name="io.github.jimbambuli.ahl.TestNotify"><method name="Click"><arg type="u" direction="in"/></method>
+  <method name="Action"><arg type="u" direction="in"/><arg type="s" direction="in"/></method>
+  <method name="Dismiss"><arg type="u" direction="in"/></method></interface>
 </node>"""
 LOG = open(sys.argv[1], "a", buffering=1)
 state = {"next": 1}
@@ -26,7 +30,8 @@ def call(conn, sender, path, iface, method, args, inv):
     if method == "Notify":
         app, rep, icon, summary, body, actions, hints, _ = args.unpack()
         nid = rep or state["next"]; state["next"] = max(state["next"], nid + 1)
-        LOG.write("NOTIFY %d %s|%s|%s|%s|%s|%s\n" % (nid, app, summary, body, icon, ",".join(actions), ",".join(sorted(hints))))
+        hv = ["%s=%s" % (k, "%dx%d" % (v[0], v[1]) if k == "image-data" else v) for k, v in sorted(hints.items())]
+        LOG.write("NOTIFY %d %s|%s|%s|%s|%s|%s\n" % (nid, app, summary, body, icon, ",".join(actions), ",".join(hv)))
         inv.return_value(GLib.Variant("(u)", (nid,)))
     elif method == "CloseNotification":
         nid = args.unpack()[0]; LOG.write("CLOSE %d\n" % nid)
@@ -37,6 +42,14 @@ def call(conn, sender, path, iface, method, args, inv):
     elif method == "Click":
         nid = args.unpack()[0]; LOG.write("CLICK %d\n" % nid)
         conn.emit_signal(None, "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "ActionInvoked", GLib.Variant("(us)", (nid, "default")))
+        inv.return_value(None)
+    elif method == "Action":
+        nid, name = args.unpack(); LOG.write("ACTION %d %s\n" % (nid, name))
+        conn.emit_signal(None, "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "ActionInvoked", GLib.Variant("(us)", (nid, name)))
+        inv.return_value(None)
+    elif method == "Dismiss":
+        nid = args.unpack()[0]; LOG.write("DISMISS %d\n" % nid)
+        conn.emit_signal(None, "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "NotificationClosed", GLib.Variant("(uu)", (nid, 2)))
         inv.return_value(None)
 
 def acquired(conn, name):

@@ -5,15 +5,18 @@
 #    draws (dumpsys gfxinfo);
 #  - a tap into its text field and typed text arrive (InputManager: cmd input tap, cmd input text), a tap on its button too;
 #  - its JNI library is loaded from its native library directory (x86_64);
-#  - its notification reaches NotificationManagerService (dumpsys notification). The desktop's notification service and a
-#    click there: with the argument notify (part notify) the notification reaches the desktop's notification service (a test
-#    one on the session bus, notifyd.py) and a click on it there opens the activity it names (Hidden).
+#  - its notification reaches NotificationManagerService (dumpsys notification). With the argument notify (part notify) the
+#    desktop's side (a test notification service on the session bus, notifyd.py; ahl.DesktopNotifications): its two
+#    notifications there with the app's name, icon, importance and button; the button sends the action's PendingIntent; the
+#    user's dismissal clears it in NMS, the app's cancel closes it on the desktop; a click opens the activity it names (Hidden)
+#    and NMS's auto-cancel closes it. Refused: an ActionInvoked of another client of the bus than the notification service,
+#    an action of an id the world did not show; another app (prov) does not see hello's notifications.
 # usage: app.sh TREE OUTDIR [notify]    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.hello; MODE=$3
-[ "$MODE" = notify ] && { python3 -I $B/notifyd.py $O/notify.log > $O/notifyd.log 2>&1 & NP=$!; }   # the desktop's notification service
+[ "$MODE" = notify ] && { world_bus; python3 -I $B/notifyd.py $O/notify.log > $O/notifyd.log 2>&1 & NP=$!; }   # the desktop's notification service
 world_start
-install_apks $B/hello.apk; sh package grant $P android.permission.POST_NOTIFICATIONS > $O/grant.txt 2>&1   # the user's decision
+install_apks $B/hello.apk; [ "$MODE" = notify ] && install_apks $B/prov.apk; sh package grant $P android.permission.POST_NOTIFICATIONS > $O/grant.txt 2>&1   # the user's decision
 start main $P/.Main
 waitfor 'HELLO onResume' 30
 TK=$(grep -oE "hwc3-wayland: task [0-9]+: app $P " $L | head -1 | awk '{print $3}' | tr -d :)
@@ -21,14 +24,30 @@ waitfor "hwc3-wayland: -> broker: shown $TK( |\$)" 20
 tap EditText "$P/" && text abc; waitfor 'HELLO text "abc"' 10
 tap Button#1 "$P/"; waitfor 'HELLO click 1' 10
 tap Button#2 "$P/"; waitfor 'HELLO notified' 10; sleep 1
-if [ "$MODE" = notify ]; then   # a click on it on the desktop
-  for i in $(seq 100); do grep -q '^NOTIFY .*Hello note' $O/notify.log 2>/dev/null && break; sleep 0.1; done
-  NI=$(grep -m1 '^NOTIFY .*Hello note' $O/notify.log | awk '{print $2}')
-  [ -n "$NI" ] && gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications --method io.github.jimbambuli.ahl.TestNotify.Click $NI > /dev/null 2>&1
-  waitfor 'HELLO Hidden onCreate' 10
-fi
 views "$P/" > $O/views.txt 2>&1
-dumpsys notification --noredact > $O/notification.txt 2>&1
+dumpsys notification --noredact > $O/notification.txt 2>&1   # (before the desktop's side clicks and cancels them)
+if [ "$MODE" = notify ]; then   # the desktop's side
+  td() { gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications --method io.github.jimbambuli.ahl.TestNotify."$@" >> $O/drive.txt 2>&1; }
+  nid() { grep "^NOTIFY .*|$1|" $O/notify.log | sed -n "${2:-1}p" | awk '{print $2}'; }
+  blog() { cat $O/broker.log $L 2>/dev/null | grep -c "$1"; }
+  for i in $(seq 100); do [ -n "$(nid 'Hello action')" ] && [ -n "$(nid 'Hello note')" ] && break; sleep 0.1; done
+  NI=$(nid 'Hello note'); NA=$(nid 'Hello action')
+  # refused: the signal of another client of the bus (gdbus emit: its own name, not the notification service's)
+  gdbus emit --session --object-path /org/freedesktop/Notifications --signal org.freedesktop.Notifications.ActionInvoked "${NI:-0}" default >> $O/drive.txt 2>&1
+  sleep 2; SPOOF=$(cat $WL/*.log 2>/dev/null | grep -c 'HELLO Hidden onCreate')
+  td Action 4242 default; for i in $(seq 50); do [ $(blog 'notification 4242: action default of none shown here') -ge 1 ] && break; sleep 0.1; done
+  td Action ${NA:-0} action0; waitfor 'HELLO notification action ping' 10
+  sh activity broadcast -n io.github.jimbambuli.ahl.prov/io.github.jimbambuli.ahl.hello.Rcv -a io.github.jimbambuli.ahl.ACTIVE >> $O/drive.txt 2>&1
+  waitfor 'RCV io.github.jimbambuli.ahl.prov active notifications' 10
+  td Dismiss ${NA:-0}; for i in $(seq 50); do [ $(blog "notification $NA dismissed by the user") -ge 1 ] && break; sleep 0.1; done
+  dumpsys notification --noredact > $O/notification-dismissed.txt 2>&1
+  tap Button#2 "$P/"; waitfor 'HELLO notified' 10 2   # again: the app cancels its second one
+  for i in $(seq 100); do [ -n "$(nid 'Hello action' 2)" ] && break; sleep 0.1; done; NA2=$(nid 'Hello action' 2)
+  sh activity broadcast -a $P.CANCEL_ACTION >> $O/drive.txt 2>&1; waitfor 'HELLO cancelled 2' 10
+  for i in $(seq 50); do grep -q "^CLOSE ${NA2:-x}\$" $O/notify.log && break; sleep 0.1; done
+  td Click ${NI:-0}; waitfor 'HELLO Hidden onCreate' 10
+  for i in $(seq 50); do grep -q "^CLOSE ${NI:-x}\$" $O/notify.log && break; sleep 0.1; done
+fi
 F=$(frames $P)
 world_stop
 { applog $P; grep -a "HELLO " $L; } > $O/app.log
@@ -42,7 +61,14 @@ chk "its JNI library (x86_64) from its native library directory" "grep -qE 'HELL
 chk "its notification reaches NotificationManagerService" "grep -q 'HELLO notified' $O/app.log && grep -qE 'NotificationRecord.*pkg=$P' $O/notification.txt"
 if [ "$MODE" = notify ]; then
   kill $NP 2>/dev/null
-  chk "... and the desktop's notification service" "grep -q '^NOTIFY .*Hello note' $O/notify.log"
-  chk "... a click on it there opens the activity it names" "grep -q 'HELLO Hidden onCreate' $O/app.log"
+  chk "... and the desktop's notification service: named as the app, its icon, normal urgency, a click (default), removed when clicked" "grep '^NOTIFY $NI ' $O/notify.log | head -1 | grep -E '^NOTIFY [0-9]+ Hello\\|Hello note\\|Click to open\\|\\|default,Hello\\|' | grep 'image-data=128x128' | grep 'urgency=1' | grep -vq resident"
+  chk "... the second (channel of low importance): low urgency, its button, kept after an action (resident)" "grep '^NOTIFY $NA ' $O/notify.log | head -1 | grep -E '\\|With a button\\|\\|action0,Ping\\|' | grep 'urgency=0' | grep -q 'resident=True'"
+  chk "the button on the desktop sends the action's PendingIntent (the app's broadcast)" "grep -q 'HELLO notification action ping' $O/app.log"
+  chk "refused: ActionInvoked from another client of the bus than the notification service" "[ '$SPOOF' = 0 ]"
+  chk "refused: an action of a notification the world did not show" "[ \$(blog 'notification 4242: action default of none shown here') -ge 1 ] && ! grep -q 'notification 4242.*clicked' $O/broker.log"
+  chk "another app does not see hello's notifications (NotificationManager.getActiveNotifications)" "applog io.github.jimbambuli.ahl.prov | grep -q 'RCV io.github.jimbambuli.ahl.prov active notifications none'"
+  chk "the user's dismissal on the desktop clears it in NotificationManagerService" "[ \$(blog 'notification $NA dismissed by the user') -ge 1 ] && ! grep -qE 'NotificationRecord.*pkg=$P.* id=2 ' $O/notification-dismissed.txt && grep -qE 'NotificationRecord.*pkg=$P.* id=1 ' $O/notification-dismissed.txt"
+  chk "the app's cancel closes it on the desktop" "[ -n '$NA2' ] && grep -q '^CLOSE $NA2\$' $O/notify.log"
+  chk "a click on it there opens the activity it names, NMS's auto-cancel closes it there" "grep -q 'HELLO Hidden onCreate' $O/app.log && grep -q '^CLOSE $NI\$' $O/notify.log"
 fi
 world_end
