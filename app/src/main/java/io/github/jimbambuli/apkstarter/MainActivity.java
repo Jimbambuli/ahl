@@ -339,7 +339,7 @@ public class MainActivity extends AppCompatActivity {
             windowBar();
         } else if (id == R.id.about) {
             new MaterialAlertDialogBuilder(this).setTitle(R.string.app_name)
-                    .setMessage(getString(R.string.about_text) + "\n\n" + versions())
+                    .setMessage(getString(R.string.about_text) + "\n\n" + versions() + "\n\n" + selfTest())
                     .setPositiveButton(android.R.string.ok, null).show();
         } else {
             return false;
@@ -372,6 +372,31 @@ public class MainActivity extends AppCompatActivity {
             // not this runtime
         }
         return getString(R.string.unknown);
+    }
+
+    /** The runtime's self-test: its system properties ro.ahl.* (but ro.ahl.build.*, the versions), one line "NAME: VALUE" each
+     *  with the value as the runtime reports it, all there are (a new one shows without a change here). Listed by AOSP's
+     *  getprop, as an app runs it on a device: no API of the platform lists system properties. */
+    private String selfTest() {
+        StringBuilder b = new StringBuilder(getString(R.string.self_test));
+        int n = b.length();
+        try {
+            Process p = new ProcessBuilder("/system/bin/getprop").start();
+            try (java.io.BufferedReader r = new java.io.BufferedReader(
+                    new java.io.InputStreamReader(p.getInputStream(), java.nio.charset.StandardCharsets.UTF_8))) {
+                for (String l; (l = r.readLine()) != null;) {      // [NAME]: [VALUE]
+                    int e = l.indexOf("]: [");
+                    if (!l.startsWith("[ro.ahl.") || l.startsWith("[ro.ahl.build.") || e < 0 || !l.endsWith("]")) continue;
+                    b.append('\n').append(l, 8, e).append(": ").append(l, e + 4, l.length() - 1);
+                }
+            }
+            p.waitFor();
+        } catch (java.io.IOException e) {
+            // no getprop: not this runtime
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        return b.length() > n ? b.toString() : b.append('\n').append(getString(R.string.self_test_none)).toString();
     }
 
     /** The switch that keeps the Android services ready (off unless the user wants it). */

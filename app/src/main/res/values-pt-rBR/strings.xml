@@ -18,6 +18,8 @@
     <string name="about">Sobre o APK Starter</string>
     <string name="about_text">Execute apps Android no desktop Linux.\nGPL-3.0-or-later. Este programa não oferece nenhuma garantia.</string>
     <string name="about_versions">Versões\nApp inicializador: %1$s (%2$s)\nAmbiente de execução: %3$s\nDigitalis: %4$s\nART: %5$s</string>
+    <string name="self_test">Autoteste</string>
+    <string name="self_test_none">nenhum valor informado</string>
     <string name="empty">Obtenha apps com a Aurora Store ou abra um arquivo APK: eles iniciam como programas normais.</string>
     <string name="empty_drop">Ou solte um arquivo APK nesta janela, ou abra-o com o APK Starter no gerenciador de arquivos.</string>
     <string name="no_match">Nenhum aplicativo corresponde.</string>
