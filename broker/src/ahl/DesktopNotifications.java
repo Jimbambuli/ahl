@@ -47,7 +47,9 @@ import java.util.Map;
  * name, the Notification portal (org.freedesktop.portal.Notification). The portal names the Flatpak, not the Android app, and
  * tells no dismissal (its version 2 has no such signal): there a notification dismissed on the desktop stays in NMS.
  * The broker's end (DeviceLife) takes its notifications off the desktop: NMS's end with it ends them.
- * The text toasts of StatusBarManagerService's bar (DesktopStatusBar) use the same desktop side (show, close).
+ * The text toasts of StatusBarManagerService's bar (DesktopStatusBar) use the same desktop side (post, close) from a thread of
+ * their own: a toast is not held up by the notifications waiting before it (CtsNotificationTestCases' pressure apps post
+ * hundreds), as SystemUI's ToastUI does not wait for its notification list.
  */
 final class DesktopNotifications extends NotificationListenerService {
     static final String SERVICE = "org.freedesktop.Notifications", PATH = "/org/freedesktop/Notifications";
@@ -73,7 +75,7 @@ final class DesktopNotifications extends NotificationListenerService {
     private static Context ctx;
     private static IStatusBarService bar;
     private static final Map<String, Shown> BY_ID = new HashMap<>(), BY_KEY = new HashMap<>();   // only on handler
-    private static Dbus bus;
+    private static Dbus bus;   // the notifications' and the toasts' thread: bus(), post and close are synchronized
     private static int portalIds;
     private static boolean noService;   // logged once
 
@@ -202,7 +204,7 @@ final class DesktopNotifications extends NotificationListenerService {
      * Shows or replaces (replace: its id) one; returns its id, null if the desktop has no notification service. transientHint:
      * not kept in the desktop's list (a toast); persistent: the user cannot dismiss it; resident: an action does not remove it.
      */
-    static String post(String replace, String pkg, CharSequence app, CharSequence title, CharSequence body, Bitmap image, int urgency,
+    static synchronized String post(String replace, String pkg, CharSequence app, CharSequence title, CharSequence body, Bitmap image, int urgency,
             boolean click, List<String[]> buttons, boolean transientHint, boolean persistent, boolean resident) {
         try {
             Dbus b = bus();
@@ -249,7 +251,7 @@ final class DesktopNotifications extends NotificationListenerService {
             return null;
         }
     }
-    static void close(String id) {
+    static synchronized void close(String id) {
         try {
             if (PORTAL) bus().call(Portal.NAME, Portal.PATH, PORTAL_ITF, "RemoveNotification", "s", id);
             else bus().call(SERVICE, PATH, SERVICE, "CloseNotification", "u", Long.parseLong(id));
@@ -268,7 +270,7 @@ final class DesktopNotifications extends NotificationListenerService {
     }
 
     /** The connection, opened with its signals: only those of the desktop's service (a match on its bus name: its owner). */
-    private static Dbus bus() throws Dbus.Error {
+    private static synchronized Dbus bus() throws Dbus.Error {
         if (bus != null) return bus;
         Dbus b = Dbus.session();
         if (PORTAL) {
@@ -291,7 +293,7 @@ final class DesktopNotifications extends NotificationListenerService {
         bus = b;
         return b;
     }
-    private static void closed(Dbus.Error e) {
+    private static synchronized void closed(Dbus.Error e) {
         if (bus != null && (e.name.contains("Disconnected") || String.valueOf(e.getMessage()).contains("is closed"))) { bus.close(); bus = null; }
     }
 

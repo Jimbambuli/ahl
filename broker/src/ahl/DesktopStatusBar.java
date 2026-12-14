@@ -48,7 +48,8 @@ final class DesktopStatusBar extends com.android.internal.statusbar.IStatusBar.S
     private final Context ctx;
     private final INotificationManager nm;
     private final IAccessibilityManager am;
-    /** the toast shown (on DesktopNotifications.handler) */
+    /** the toasts' thread ("desktop toasts"), and the toast shown (on it) */
+    private final android.os.Handler handler;
     private String toastPkg, toastId;
     private IBinder toastToken;
     private ITransientNotificationCallback toastCallback;
@@ -57,6 +58,9 @@ final class DesktopStatusBar extends com.android.internal.statusbar.IStatusBar.S
         this.ctx = ctx;
         nm = INotificationManager.Stub.asInterface(android.os.ServiceManager.getService(Context.NOTIFICATION_SERVICE));
         am = IAccessibilityManager.Stub.asInterface(android.os.ServiceManager.getService(Context.ACCESSIBILITY_SERVICE));
+        android.os.HandlerThread t = new android.os.HandlerThread("desktop toasts");
+        t.start();
+        handler = t.getThreadHandler();
     }
     static void register(Context ctx, IStatusBarService service) throws RemoteException {
         service.registerStatusBar(new DesktopStatusBar(ctx));
@@ -65,7 +69,7 @@ final class DesktopStatusBar extends com.android.internal.statusbar.IStatusBar.S
     // ---- toasts (ToastUI)
     @Override public void showToast(int uid, String pkg, IBinder token, CharSequence text, IBinder windowToken, int duration,
             ITransientNotificationCallback callback, int displayId) {
-        DesktopNotifications.handler.post(() -> {
+        handler.post(() -> {
             if (toastToken != null) hide();
             Context pc = DesktopNotifications.packageContext(pkg, UserHandle.getUserHandleForUid(uid));
             CharSequence label = DesktopNotifications.label(pc, pkg);
@@ -82,7 +86,7 @@ final class DesktopStatusBar extends com.android.internal.statusbar.IStatusBar.S
         });
     }
     @Override public void hideToast(String pkg, IBinder token) {
-        DesktopNotifications.handler.post(() -> {
+        handler.post(() -> {
             if (toastToken == null || !toastToken.equals(token) || !pkg.equals(toastPkg)) return;
             hide();
         });
