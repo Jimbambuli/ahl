@@ -39,6 +39,9 @@ import java.nio.file.Files;
  *                     /proc/self/status
  *   --es step flood   --ei seconds S: its sandbox's socket for hand-overs flooded for S seconds in the background, its line
  *                     "flood PKG ended sent N full M" at the end (another app's hand-overs are not held by it)
+ *   --es step fds     the directories among its open descriptors and the zygote's variables in its environment (Fds), of
+ *                     this process ("fds app ...") and of an isolated process of the app (the service Iso: "fds isolated
+ *                     ..."), then "fdsdone PKG"
  *   --es step reopen  descriptors handed in, opened again by their path /proc/self/fd/N (what a native library does with a
  *                     ParcelFileDescriptor): its own file, a file of the shared storage from MediaProvider (MediaStore.Downloads),
  *                     with --es other PKG a private file of another app from its provider (Marker), and the document of the
@@ -76,6 +79,7 @@ public class NsProbe extends Activity {
             else if ("steal".equals(step)) steal(i.getStringExtra("other"));
             else if ("reach".equals(step)) reach(i.getStringExtra("paths"), i.getIntExtra("port", 0), i.getStringExtra("abstract"));
             else if ("reopen".equals(step)) reopenAll(i);
+            else if ("fds".equals(step)) fds();
             else if ("walk".equals(step)) walk(i.getStringExtra("other"), i.getStringExtra("roots"));
             else if ("smaps".equals(step)) smaps();
             else if ("flood".equals(step)) flood(i.getIntExtra("seconds", 15));
@@ -333,6 +337,25 @@ public class NsProbe extends Activity {
             catch (Exception e) { log("reopen " + pkg + " other FAILED " + e); }
         if (i.getData() != null) try (android.os.ParcelFileDescriptor p = cr.openFileDescriptor(i.getData(), "r")) { reopen("document", p); }
             catch (Exception e) { log("reopen " + pkg + " document FAILED " + e); }
+    }
+
+    void fds() {
+        for (String l : Fds.report("app").split("\n")) log(l);
+        final android.os.Messenger reply = new android.os.Messenger(new android.os.Handler(android.os.Looper.getMainLooper()) {
+            @Override public void handleMessage(android.os.Message m) {
+                for (String l : String.valueOf(m.getData().getString("out")).split("\n")) log(l);
+                log("fdsdone " + pkg);
+            }
+        });
+        boolean b = bindService(new android.content.Intent(this, Iso.class), new android.content.ServiceConnection() {
+            @Override public void onServiceConnected(android.content.ComponentName n, android.os.IBinder s) {
+                android.os.Message m = android.os.Message.obtain(null, 2);
+                m.replyTo = reply;
+                try { new android.os.Messenger(s).send(m); } catch (android.os.RemoteException e) { log("FAILED " + e); }
+            }
+            @Override public void onServiceDisconnected(android.content.ComponentName n) { }
+        }, BIND_AUTO_CREATE);
+        if (!b) log("FAILED no isolated service");
     }
 
     static long listening = -1;   // the socket of listen, kept

@@ -140,6 +140,10 @@ if [ "$mode" = in ]; then
   # sees of them (its sandbox's view; the broker draws the window bars in the desktop's font, ahl.DesktopLook)
   HF="fonts=/run/host/fonts,local-fonts=/run/host/local-fonts,user-fonts=/run/host/user-fonts,usr-fonts=/usr/share/fonts,usr-local-fonts=/usr/local/share/fonts,home-fonts=$HHOME/.local/share/fonts"
   for a in $A $AB; do run $a --es step look --es paths "$HF"; wait_done $a look; done
+  # what the zygote had for its Landlock rule only (box.sh appzygote: a descriptor of the shared storage's directory,
+  # AHL_STORE_FD, and AHL_SYS) is in no process it forked: an app's process and an isolated one of the app
+  echo "store $(readlink -f $AHL_STORE)" >> $O/ns.txt
+  for p in $A $AB; do run $p --es step fds; for i in $(seq 300); do lines $p | grep -q "^NSP fdsdone $p\$" && break; sleep 0.1; done; done
   # descriptors handed in, opened again by their path /proc/self/fd/N: its own file, a file of the shared storage from
   # MediaProvider, the other app's private file from its provider, and a file of the desktop (the command line opened it: its
   # standard input, ahl.Shell.startFile; in a Flatpak one of the session's document portal, OUTDIR/doc-path from devcase.sh)
@@ -256,6 +260,12 @@ if [ "$mode" = check ]; then
     chk "$n: / is not listed (a device: rootfs dir search); a file moves and links between directories (Landlock's refer)" "grep -q '^NSP t root list / =e13\$' $L && grep -q '^NSP refer $me made true renamed true linked true\$' $L"
     # the named limit (the kernel's Landlock has no right for stat and readlink): natively the names are not there
     echo "note $n: names in /sys by stat and readlink (Landlock does not cover them; natively not there): $(grep '^NSP t sysname ' $L | awk '{print $4 $6}' | sort -u | tr '\n' ' ')" >> $O/summary.txt
+    # the zygote's descriptor of the shared storage's directory (for its Landlock rule, closed before it forks) and its
+    # variables: in no process of the app, an isolated one included; no directory at all is among their descriptors (as before
+    # that descriptor existed: main 0408b2a6 measured the same)
+    chk "$n: no descriptor of a directory in its process nor in its isolated process (none of the shared storage's directory: the zygote closed it)" \
+      "grep -q '^NSP fds app dirs 0\$' $L && grep -q '^NSP fds isolated dirs 0\$' $L && grep -q '^NSP fdsdone $me\$' $L && ! grep '^NSP fds ' $L | grep -qF \"\$(sed -n 's/^store //p' $O/ns.txt | sed 's|.*/||')\""
+    chk "$n: ... and the zygote's AHL_STORE_FD and AHL_SYS in neither's environment" "[ \$(grep -c '^NSP fds [a-z]* env AHL_STORE_FD=null AHL_SYS=null\$' $L) = 2 ]"
     # a descriptor handed in, opened again by /proc/self/fd/N (what native code does with a ParcelFileDescriptor): its own file
     # and a file of the shared storage from MediaProvider (the layer's rule for the storage's directory, which the sandbox has no
     # path to) as on a device; another app's private file read through the descriptor, not opened again (a device: SELinux'

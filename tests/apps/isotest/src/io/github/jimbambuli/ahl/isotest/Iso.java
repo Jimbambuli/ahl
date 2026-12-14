@@ -8,7 +8,7 @@ import android.os.Looper;
 import android.os.Message;
 import android.os.Messenger;
 
-/** An isolated service: "pid" answers its pid, "try" the results of Try.all. */
+/** An isolated service: "pid" answers its pid, "try" (1) the results of Try.all, 2 those of Fds.report. */
 public class Iso extends android.app.Service {
     @Override public IBinder onBind(Intent i) {
         return new Messenger(new Handler(Looper.getMainLooper()) {
@@ -23,6 +23,7 @@ public class Iso extends android.app.Service {
                     String svc = Svc.probe(w, Svc.ISOLATED) + Svc.probe(w, Svc.APP) + Svc.probe(w, Svc.SYSTEM) + Svc.list(w);
                     try { r.putString("out", Try.all(b) + svc + Props.isolated(b)); } catch (Throwable t) { r.putString("out", "FAILED " + t + "\n"); }
                 }
+                if (m.what == 2) r.putString("out", Fds.report("isolated"));
                 Message a = Message.obtain(null, m.what); a.setData(r);
                 try { m.replyTo.send(a); } catch (android.os.RemoteException e) { }
             }
