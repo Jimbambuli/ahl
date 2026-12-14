@@ -70,7 +70,7 @@
 // execve for guest code): a file the caller may execute whose head matches an entry is run by the entry's interpreter,
 // with the arguments the kernel gives it (the file's path, with the flag P the caller's argv[0] after it). Decided before
 // the call, not on the kernel's refusal: a registration of the desktop for the same files (qemu-user) would run them with
-// another translator. Not covered: execveat and fexecve, a direct system call, and a program run without this library.
+// another translator. Not covered: execveat and fexecve, and a direct system call (they do not pass libc's execve).
 // The Android version the app sees (the starter's setting "sdk", ahl.AppConfig), when the broker names one: AHL_SDK and
 // AHL_RELEASE give ro.build.version.sdk, and ro.build.version.release and release_or_codename, to every reader in the
 // zygote and its children (Build.VERSION, preloaded in the zygote: before its <clinit>); the property area stays the world's.
@@ -605,10 +605,13 @@ static const struct format* format_of(const char* path) {
     }
     return NULL;
 }
-// LD_PRELOAD as this process was started with it names host libraries (this one). The bridge's execve for guest code
-// hands the process' linker variables on as the guest's (frameworks/libs/binary_translation kernel_api/exec_emulation.cc:
-// BERBERIS_GUEST_LD_PRELOAD, which the program runner gives the guest's linker): this one stays the host's, for the
-// program run (an arm64 one: the runner's) as it is when host code runs it.
+// LD_PRELOAD as this process was started with it names host libraries (this one). The bridge keeps the host's linker
+// variables apart from the guest's (frameworks/libs/binary_translation kernel_api/exec_emulation.cc): guest code does not
+// see the host's LD_PRELOAD, and its execve hands on the guest's own as BERBERIS_GUEST_LD_PRELOAD, which the program
+// runner gives the guest's linker. This library is the host's LD_PRELOAD of every program a process here runs (an arm64
+// one: the runner's), whoever runs it, in front of one the caller names: what it gives a process (the views, the
+// sandbox' answers) a program has as well, as on a device the kernel gives them to every process. A guest entry naming
+// this library is the host's (the bridge would hand a host library to the guest's linker).
 // The views of the Flatpak (above) for the program, as entries of its environment; made in the constructor (a vfork
 // child's exec shares its parent's memory): the program's own entries of these names are left out
 #define GUEST_PRELOAD "BERBERIS_GUEST_"
@@ -620,16 +623,33 @@ static uint32_t n_views;
 static int32_t is_view(const char* e) {
     return strncmp(e, "AHL_UID=", 8) == 0 || strncmp(e, "AHL_WORLD=", 10) == 0 || strncmp(e, "AHL_CODE=", 9) == 0 || strncmp(e, "AHL_DATA=", 9) == 0;
 }
+#define PRELOAD "LD_PRELOAD="
 int execve(const char* path, char* const argv[], char* const envp[]) {
-    size_t ne = 0, guests = SIZE_MAX;
-    while ((preload[0] != '\0' || n_views != 0) && envp != NULL && envp[ne] != NULL) {
-        if (preload[0] != '\0' && strncmp(envp[ne], GUEST_PRELOAD, sizeof(GUEST_PRELOAD) - 1) == 0 && strcmp(envp[ne] + sizeof(GUEST_PRELOAD) - 1, preload) == 0) guests = ne;
-        ne++;
-    }
-    char* env[guests != SIZE_MAX || n_views != 0 ? ne + n_views + 1 : 1];
-    if (guests != SIZE_MAX || n_views != 0) {
+    char both[sizeof(preload) + PATH_MAX];   // this library in front of the caller's LD_PRELOAD
+    size_t ne = 0;
+    while (envp != NULL && envp[ne] != NULL) ne++;
+    char* env[ne + n_views + 2];
+    if (preload[0] != '\0' || n_views != 0) {
+        const size_t own = strlen(preload + sizeof(PRELOAD) - 1);
         size_t k = 0;
-        for (size_t i = 0; i < ne; i++) if (!is_view(envp[i]) || n_views == 0) env[k++] = i == guests ? preload : envp[i];
+        int32_t host = 0;   // the host's LD_PRELOAD is in env
+        for (size_t i = 0; i < ne; i++) {
+            char* e = envp[i];
+            if (n_views != 0 && is_view(e)) continue;
+            if (preload[0] != '\0' && strncmp(e, GUEST_PRELOAD, sizeof(GUEST_PRELOAD) - 1) == 0 && strcmp(e + sizeof(GUEST_PRELOAD) - 1, preload) == 0) {
+                if (host) continue;
+                e = preload;
+                host = 1;
+            } else if (preload[0] != '\0' && strncmp(e, PRELOAD, sizeof(PRELOAD) - 1) == 0) {
+                const char* theirs = e + sizeof(PRELOAD) - 1;
+                const int32_t in_front = strncmp(theirs, preload + sizeof(PRELOAD) - 1, own) == 0 && (theirs[own] == '\0' || theirs[own] == ':' || theirs[own] == ' ');
+                if (host) continue;
+                if (!in_front && (size_t)snprintf(both, sizeof(both), "%s:%s", preload, theirs) < sizeof(both)) e = both;
+                host = 1;
+            }
+            env[k++] = e;
+        }
+        if (preload[0] != '\0' && !host) env[k++] = preload;
         for (uint32_t i = 0; i < n_views; i++) env[k++] = views[i];
         env[k] = NULL;
         envp = env;
