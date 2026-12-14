@@ -261,7 +261,7 @@ end:
 }
 
 // A program run by this process. run: fork and execve(path, {arg0, "one", "two"}) with NB_MARK in its environment; what it
-// wrote (text), its exit status, and execve's errno if it failed (0 otherwise).
+// wrote (text: its output and error output), its exit status, and execve's errno if it failed (0 otherwise).
 extern char** environ;
 static int32_t run(const char* path, const char* arg0, char* text, size_t size, int32_t* status) {
     int out[2], err[2];
@@ -275,6 +275,7 @@ static int32_t run(const char* path, const char* arg0, char* text, size_t size, 
     if (pid == 0) {
         char* const argv[] = {(char*)arg0, "one", "two", NULL};
         dup2(out[1], 1);
+        dup2(out[1], 2);   // what a failed start says (the linker, the bridge's program runner)
         execve(path, argv, environ);
         failed = errno;
         if (write(err[1], &failed, sizeof failed) < 0) _exit(126);
