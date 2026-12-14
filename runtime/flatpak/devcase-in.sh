@@ -124,7 +124,13 @@ case $C in
     app $A/isotest.apk io.github.jimbambuli.ahl.isotest
     for i in $(seq 1200); do grep -qs 'System.err: ISO done' $AHL_LOG/io.github.jimbambuli.ahl.isotest*.log && break; sleep 0.1; done
     cat $AHL_LOG/io.github.jimbambuli.ahl.isotest*.log | sed -n 's/.*System.err: \(ISO .*\)/\1/p' > $O/kernel-iso.txt;;
-  pidns) PIDNS_APKS=$A bash $O/pidns.sh in $O;;   # the process view of two apps (tests/smoke/pidns.sh)
+  pidns) PIDNS_APKS=$A bash $O/pidns.sh in $O;;
+  shell)   # a test's shell commands through its UiAutomation, another app's (tests/smoke/shell.sh)
+    for a in shell shell2; do sh package install -S $(stat -c %s $A/$a.apk) < $A/$a.apk >> $O/install.txt 2>&1; done
+    timeout 120 bash $B/box.sh am cmd instrument -w --no-hidden-api-checks io.github.jimbambuli.ahl.shell/.Shell > $O/instrument.txt 2>&1
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.shell2/io.github.jimbambuli.ahl.shell.Main >> $O/start.txt 2>&1
+    for i in $(seq 600); do grep -qs 'SHELLTEST app done' $O/logcat.txt && break; sleep 0.1; done
+    sh settings get global ahl_shell_test > $O/set.txt;;   # the process view of two apps (tests/smoke/pidns.sh)
   starter) sleep 10;;   # the system services' steps (broker.log), the roles (logcat)
   update|update2|update3)   # the starter app of the world's /product before the Flatpak's update, after it and at the next start
     P=io.github.jimbambuli.apkstarter

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A test's shell commands (tests/smoke/shell.sh): an instrumentation's UiAutomation.executeShellCommand runs as the shell;
+     the same dex as io.github.jimbambuli.ahl.shell2, another app, which gets the instrumentation's connection to the shell
+     (Other) and runs commands itself (Main) -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.jimbambuli.ahl.shell"
+    android:versionCode="1" android:versionName="1.0">
+    <uses-sdk android:minSdkVersion="31" android:targetSdkVersion="36" />
+    <queries><package android:name="io.github.jimbambuli.ahl.shell2" /></queries>
+    <application android:label="Shelltest" android:hasCode="true">
+        <activity android:name=".Main" android:exported="true" />
+        <service android:name=".Other" android:exported="true" />
+    </application>
+    <instrumentation android:name=".Shell" android:targetPackage="io.github.jimbambuli.ahl.shell" />
+</manifest>

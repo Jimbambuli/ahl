@@ -9,6 +9,11 @@ telephony-common voip-common ims-common framework-ondeviceintelligence-platform.
 com.android.virt SettingsProvider PackageInstaller ExtShared Shell ModuleMetadata
 # AOSP's am command: the shell client runs its `am instrument` (ahl.Shell)
 am
+# the shell's commands (base_system.mk), which a shell command runs as on a device: an instrumentation's
+# UiAutomation.executeShellCommand has the shell client that started it (`am instrument`, ahl.Shell) run the command line
+# (UiAutomationConnection: Runtime.exec, uid 2000); cmd and dumpsys reach the services over the shell's socket (libbinder's
+# service manager without kernel binder), the others are AOSP's scripts over cmd
+cmd dumpsys pm settings device_config appops input wm ime locksettings
 # an app's zygote (AOSP's, box.sh appzygote): what ZygoteInit.preloadSharedLibraries loads that the world lacks
 libcompiler_rt
 # JNI libraries of the system image that classes of a module's app load (base_system.mk): android.drm.DrmManagerClient in
