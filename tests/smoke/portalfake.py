@@ -5,7 +5,9 @@ flatpak/life.sh Background (refused while the file given as argument exists); fo
 memory, each call's line with its sender; PrepareInstall cancelled while ARG.menu-no exists, ended with response 2 while ARG.menu-fail exists, and while ARG.menu-hang
 exists it hangs as a deadlocked xdg-desktop-portal does: nothing is answered for 15 s, then it goes on; while ARG.menu-gone exists
 it has no DynamicLauncher, as an older portal); with env AHL_FAKE_LOOK (a file of
-"NAMESPACE KEY TYPE VALUE" lines) Settings (ReadAll, ReadOne) for win.sh, a change of the file emitted as SettingChanged.
+"NAMESPACE KEY TYPE VALUE" lines) Settings (ReadAll, ReadOne) for win.sh, a change of the file emitted as SettingChanged; for
+flatpak/devcase.sh notify Notification (AddNotification, RemoveNotification: their lines; the user's click or button: a line
+"ID ACTION" in the file ARG.click, emitted as ActionInvoked).
 Calls go to stdout (a file by its path as the
 portal would find it, and its bytes); every other request answers 0 (done)."""
 import os, sys, time
@@ -23,6 +25,10 @@ XML = '''<node><interface name="org.freedesktop.portal.OpenURI">
 <method name="OpenFile"><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="a{sv}" direction="in"/><arg type="o" direction="out"/></method></interface>
 <interface name="org.freedesktop.portal.Email">
 <method name="ComposeEmail"><arg type="s" direction="in"/><arg type="a{sv}" direction="in"/><arg type="o" direction="out"/></method></interface>
+<interface name="org.freedesktop.portal.Notification">
+<method name="AddNotification"><arg type="s" direction="in"/><arg type="a{sv}" direction="in"/></method>
+<method name="RemoveNotification"><arg type="s" direction="in"/></method>
+<signal name="ActionInvoked"><arg type="s"/><arg type="s"/><arg type="av"/></signal></interface>
 <interface name="org.freedesktop.portal.Background">
 <method name="RequestBackground"><arg type="s" direction="in"/><arg type="a{sv}" direction="in"/><arg type="o" direction="out"/></method></interface>%s</node>'''
 LOOK = os.environ.get('AHL_FAKE_LOOK')
@@ -90,8 +96,25 @@ def poll():
             c.emit_signal(None, '/org/freedesktop/portal/desktop', 'org.freedesktop.portal.Settings', 'SettingChanged', GLib.Variant('(ssv)', (ns, k, v)))
     seen[0] = new
     return True
+def notification(c, sender, path, itf, m, p, inv):
+    a = p.unpack()
+    if m == 'AddNotification':
+        o = {k: ('%s %d bytes' % (v[0], len(v[1])) if k == 'icon' else v) for k, v in a[1].items()}
+        print(m, a[0], dict(sorted(o.items())), 'from', sender, flush=True)
+    else: print(m, a[0], 'from', sender, flush=True)
+    inv.return_value(None)
+def clicks():
+    try: lines = open(sys.argv[1] + '.click').read().splitlines(); os.unlink(sys.argv[1] + '.click')
+    except OSError: return True
+    for l in lines:
+        if len(l.split()) != 2: print('click?', l, flush=True); continue
+        nid, action = l.split()
+        print('ActionInvoked', nid, action, flush=True)
+        c.emit_signal(None, '/org/freedesktop/portal/desktop', 'org.freedesktop.portal.Notification', 'ActionInvoked', GLib.Variant('(ssav)', (nid, action, [])))
+    return True
 c = Gio.bus_get_sync(Gio.BusType.SESSION, None)
-for i in N.interfaces: c.register_object('/org/freedesktop/portal/desktop', i, settings if i.name.endswith('Settings') else call, None, None)
+for i in N.interfaces: c.register_object('/org/freedesktop/portal/desktop', i, settings if i.name.endswith('Settings') else notification if i.name.endswith('Notification') else call, None, None)
+GLib.timeout_add(200, clicks)
 if LOOK: GLib.timeout_add(200, poll)
 Gio.bus_own_name_on_connection(c, 'org.freedesktop.portal.Desktop', 0, None, None)
 GLib.MainLoop().run()
