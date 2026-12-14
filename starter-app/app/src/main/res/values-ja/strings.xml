@@ -18,6 +18,8 @@
     <string name="about">APK Starter について</string>
     <string name="about_text">LinuxデスクトップでAndroidアプリを実行します。\nGPL-3.0-or-later。このプログラムには一切の保証がありません。</string>
     <string name="about_versions">バージョン\nスターターアプリ: %1$s (%2$s)\nランタイム: %3$s\nDigitalis: %4$s\nART: %5$s</string>
+    <string name="self_test">セルフテスト</string>
+    <string name="self_test_none">報告された値はありません</string>
     <string name="empty">Aurora Store でアプリを入手するか、APK ファイルを開いてください。通常のプログラムと同じように起動します。</string>
     <string name="empty_drop">または、APKファイルをこのウィンドウにドロップするか、ファイルマネージャーでAPK Starterで開いてください。</string>
     <string name="no_match">一致するアプリはありません。</string>
@@ -135,13 +137,13 @@
     <string name="sort_size">サイズ</string>
     <string name="bar_default">すべてのアプリと同じ</string>
     <string name="bar_all">すべてのアプリに適用されます。アプリの詳細で選んだ設定が優先されます。</string>
-    <string name="back_swipe">マウスのスワイプで戻る</string>
-    <string name="back_key">キーボードショートカットまたはマウスのサイドボタン: %1$s</string>
+    <string name="back_swipe">ウィンドウの端からスワイプして戻る</string>
+    <string name="back_key">キーボードショートカット: %1$s</string>
     <string name="back_key_none">なし</string>
-    <string name="back_key_press">キー、キーの組み合わせ、またはマウスのサイドボタンを押してください。</string>
+    <string name="back_key_press">キーまたはキーの組み合わせを押してください。</string>
     <string name="back_key_remove">削除</string>
-    <string name="mouse_back">マウスのサイドボタン（戻る）</string>
-    <string name="mouse_forward">マウスのサイドボタン（進む）</string>
+    <string name="back_side_button">マウスの戻るサイドボタンは常に「戻る」として働きます。</string>
+    <string name="back_key_taken">このショートカットは予約済みか、すでに使われています。</string>
     <string name="debug_app">デバッグアプリ</string>
     <string name="debug_app_failed">デバッグアプリを変更できません（%1$s）</string>
 </resources>

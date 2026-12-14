@@ -18,6 +18,8 @@
     <string name="about">Acerca de APK Starter</string>
     <string name="about_text">Ejecuta aplicaciones Android en el escritorio Linux.\nGPL-3.0-or-later. Este programa no ofrece ninguna garantía.</string>
     <string name="about_versions">Versiones\nAplicación de inicio: %1$s (%2$s)\nEntorno de ejecución: %3$s\nDigitalis: %4$s\nART: %5$s</string>
+    <string name="self_test">Autoprueba</string>
+    <string name="self_test_none">no se ha informado ningún valor</string>
     <string name="empty">Consigue apps con Aurora Store o abre un archivo APK: se inician como programas normales.</string>
     <string name="empty_drop">O suelta un archivo APK en esta ventana, o ábrelo con APK Starter en el gestor de archivos.</string>
     <string name="no_match">Ninguna aplicación coincide.</string>
@@ -135,13 +137,13 @@
     <string name="sort_size">Tamaño</string>
     <string name="bar_default">Como para todas las aplicaciones</string>
     <string name="bar_all">Para todas las aplicaciones. Lo elegido en los detalles de una aplicación tiene prioridad.</string>
-    <string name="back_swipe">Atrás con un gesto del ratón</string>
-    <string name="back_key">Atajo de teclado o botón lateral del ratón: %1$s</string>
+    <string name="back_swipe">Atrás deslizando desde el borde de la ventana</string>
+    <string name="back_key">Atajo de teclado: %1$s</string>
     <string name="back_key_none">ninguno</string>
-    <string name="back_key_press">Pulsa una tecla, una combinación de teclas o un botón lateral del ratón.</string>
+    <string name="back_key_press">Pulsa una tecla o una combinación de teclas.</string>
     <string name="back_key_remove">Quitar</string>
-    <string name="mouse_back">Botón lateral del ratón (atrás)</string>
-    <string name="mouse_forward">Botón lateral del ratón (adelante)</string>
+    <string name="back_side_button">El botón lateral de retroceso del ratón siempre es Atrás.</string>
+    <string name="back_key_taken">Este atajo está reservado o ya está en uso.</string>
     <string name="debug_app">Aplicación de depuración</string>
     <string name="debug_app_failed">No se puede cambiar la aplicación de depuración (%1$s)</string>
 </resources>

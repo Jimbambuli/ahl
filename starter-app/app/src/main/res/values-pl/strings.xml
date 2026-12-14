@@ -18,6 +18,8 @@
     <string name="about">O programie APK Starter</string>
     <string name="about_text">Uruchamiaj aplikacje Androida na pulpicie Linuksa.\nGPL-3.0-or-later. Ten program jest dostarczany bez jakiejkolwiek gwarancji.</string>
     <string name="about_versions">Wersje\nAplikacja startowa: %1$s (%2$s)\nŚrodowisko uruchomieniowe: %3$s\nDigitalis: %4$s\nART: %5$s</string>
+    <string name="self_test">Autotest</string>
+    <string name="self_test_none">brak zgłoszonych wartości</string>
     <string name="empty">Pobierz aplikacje przez Aurora Store lub otwórz plik APK, uruchamiają się jak zwykłe programy.</string>
     <string name="empty_drop">Albo upuść plik APK w tym oknie, albo otwórz go w APK Starter z poziomu menedżera plików.</string>
     <string name="no_match">Brak pasujących aplikacji.</string>
@@ -135,13 +137,13 @@
     <string name="sort_size">Rozmiar</string>
     <string name="bar_default">Jak dla wszystkich aplikacji</string>
     <string name="bar_all">Dla wszystkich aplikacji. Wybór w szczegółach aplikacji ma pierwszeństwo.</string>
-    <string name="back_swipe">Wstecz gestem myszy</string>
-    <string name="back_key">Skrót klawiszowy lub boczny przycisk myszy: %1$s</string>
+    <string name="back_swipe">Wstecz przesunięciem od krawędzi okna</string>
+    <string name="back_key">Skrót klawiszowy: %1$s</string>
     <string name="back_key_none">brak</string>
-    <string name="back_key_press">Naciśnij klawisz, kombinację klawiszy lub boczny przycisk myszy.</string>
+    <string name="back_key_press">Naciśnij klawisz lub kombinację klawiszy.</string>
     <string name="back_key_remove">Usuń</string>
-    <string name="mouse_back">Boczny przycisk myszy (wstecz)</string>
-    <string name="mouse_forward">Boczny przycisk myszy (dalej)</string>
+    <string name="back_side_button">Boczny przycisk myszy „wstecz” zawsze działa jako Wstecz.</string>
+    <string name="back_key_taken">Ten skrót jest zarezerwowany lub już zajęty.</string>
     <string name="debug_app">Aplikacja do debugowania</string>
     <string name="debug_app_failed">Nie można zmienić aplikacji do debugowania (%1$s)</string>
 </resources>

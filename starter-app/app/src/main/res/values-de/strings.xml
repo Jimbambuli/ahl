@@ -18,6 +18,8 @@
     <string name="about">Über APK Starter</string>
     <string name="about_text">Android-Apps auf dem Linux-Desktop ausführen.\nGPL-3.0-or-later. Für dieses Programm besteht keinerlei Garantie.</string>
     <string name="about_versions">Versionen\nStarter-App: %1$s (%2$s)\nLaufzeit: %3$s\nDigitalis: %4$s\nART: %5$s</string>
+    <string name="self_test">Selbsttest</string>
+    <string name="self_test_none">keine Werte gemeldet</string>
     <string name="empty">Apps mit Aurora Store holen oder eine APK-Datei öffnen, sie starten wie normale Programme.</string>
     <string name="empty_drop">Oder eine APK-Datei in dieses Fenster ziehen oder sie im Dateimanager mit APK Starter öffnen.</string>
     <string name="no_match">Keine App passt.</string>
@@ -135,13 +137,13 @@
     <string name="sort_size">Grösse</string>
     <string name="bar_default">Wie für alle Apps</string>
     <string name="bar_all">Für alle Apps. Was in den Details einer App gewählt ist, geht vor.</string>
-    <string name="back_swipe">Zurück mit Maus-Wischgeste</string>
-    <string name="back_key">Tastenkürzel oder Maus-Seitentaste: %1$s</string>
+    <string name="back_swipe">Zurück mit Wischen vom Fensterrand</string>
+    <string name="back_key">Tastenkürzel: %1$s</string>
     <string name="back_key_none">keines</string>
-    <string name="back_key_press">Eine Taste, Tastenkombination oder Maus-Seitentaste drücken.</string>
+    <string name="back_key_press">Eine Taste oder Tastenkombination drücken.</string>
     <string name="back_key_remove">Entfernen</string>
-    <string name="mouse_back">Maus-Seitentaste (zurück)</string>
-    <string name="mouse_forward">Maus-Seitentaste (vorwärts)</string>
+    <string name="back_side_button">Die Zurück-Seitentaste der Maus wirkt immer.</string>
+    <string name="back_key_taken">Dieses Kürzel ist reserviert oder schon vergeben.</string>
     <string name="debug_app">Debug-App</string>
     <string name="debug_app_failed">Die Debug-App lässt sich nicht ändern (%1$s)</string>
 </resources>

@@ -18,6 +18,8 @@
     <string name="about">Про APK Starter</string>
     <string name="about_text">Запускайте застосунки Android на стільниці Linux.\nGPL-3.0-or-later. Ця програма постачається без жодних гарантій.</string>
     <string name="about_versions">Версії\nЗастосунок запуску: %1$s (%2$s)\nСередовище виконання: %3$s\nDigitalis: %4$s\nART: %5$s</string>
+    <string name="self_test">Самоперевірка</string>
+    <string name="self_test_none">значення не повідомлено</string>
     <string name="empty">Отримуйте застосунки через Aurora Store або відкрийте файл APK, вони запускаються як звичайні програми.</string>
     <string name="empty_drop">Або перетягніть файл APK у це вікно, або відкрийте його через APK Starter у файловому менеджері.</string>
     <string name="no_match">Немає відповідних застосунків.</string>
@@ -135,13 +137,13 @@
     <string name="sort_size">Розмір</string>
     <string name="bar_default">Як для всіх застосунків</string>
     <string name="bar_all">Для всіх застосунків. Вибір у відомостях про застосунок має перевагу.</string>
-    <string name="back_swipe">Назад жестом миші</string>
-    <string name="back_key">Сполучення клавіш або бічна кнопка миші: %1$s</string>
+    <string name="back_swipe">Назад проведенням від краю вікна</string>
+    <string name="back_key">Сполучення клавіш: %1$s</string>
     <string name="back_key_none">немає</string>
-    <string name="back_key_press">Натисніть клавішу, сполучення клавіш або бічну кнопку миші.</string>
+    <string name="back_key_press">Натисніть клавішу або сполучення клавіш.</string>
     <string name="back_key_remove">Видалити</string>
-    <string name="mouse_back">Бічна кнопка миші (назад)</string>
-    <string name="mouse_forward">Бічна кнопка миші (вперед)</string>
+    <string name="back_side_button">Бічна кнопка миші «назад» завжди працює як «Назад».</string>
+    <string name="back_key_taken">Це сполучення зарезервоване або вже зайняте.</string>
     <string name="debug_app">Застосунок для налагодження</string>
     <string name="debug_app_failed">Не вдається змінити застосунок для налагодження (%1$s)</string>
 </resources>
