@@ -20,19 +20,8 @@
 P=io.github.jimbambuli.ahl.hello; N=io.github.jimbambuli.ahl.nbtest; NT=io.github.jimbambuli.ahl.nattest
 world_start
 inst() { local abi=$1 a; shift; for a; do sh package install --abi $abi -S $(stat -c %s $a) < $a; done > $O/install-$abi-$(basename $1 .apk).txt 2>&1; }
-exitinfo() { dumpsys activity exit-info $N > $O/exit-$1.txt 2>&1; }
-# lwait REGEX K S: the K-th line matching in the world's logcat, within S seconds (nbtest and nattest run once per ABI)
-lwait() { for i in $(seq $(( $3 * 10 ))); do [ $(grep -acE "$1" $L) -ge $2 ] && return 0; sleep 0.1; done; return 1; }
-for abi in x86_64 arm64-v8a; do
-  inst $abi $B/nbtest.apk; c=$(grep -ac 'System.err: NB done' $L)
-  start nb-$abi $N/.Main; lwait 'System.err: NB done' $((c + 1)) 90
-  # the process that makes the forbidden call: a new one (it ends before a first frame: not -W). The world's exit record of
-  # it, then the app stopped (ActivityManagerService starts a crashed top activity again)
-  sh activity force-stop $N >> $O/drive.txt 2>&1
-  sh activity start-activity -n $N/.Main --ez forbidden true > $O/start-forbidden-$abi.txt 2>&1
-  for i in $(seq 40); do exitinfo $abi; grep -q 'status=31' $O/exit-$abi.txt && break; sleep 0.2; done
-  sh activity force-stop $N >> $O/drive.txt 2>&1; sh package uninstall $N >> $O/drive.txt 2>&1
-done
+. $(dirname $(readlink -f $0))/arm64check.sh || exit 1   # arm64_nb, arm64_nb_check, lwait
+arm64_nb $B
 k=0
 for abi in x86_64 arm64-v8a; do
   inst $abi $B/nattest.apk; k=$((k + 1))
@@ -48,21 +37,7 @@ waitfor 'HELLO onResume' 30
 tap Button#4 "$P/"; waitfor 'HELLO vulkan ' 60
 world_stop
 { applog $P; grep -a "HELLO " $L; } > $O/app.log
-# nbtest's lines of the first process of each ABI (the checks; its later processes make the forbidden call), without the ABI's own
-for abi in x86_64:x86_64 arm64-v8a:arm64; do
-  grep -a 'System.err: NB ' $L | awk -v a="NB abi ${abi#*:} " '!p && index($0, a) {p = $3} p && $3 == p' | sed 's/.*System.err: \(NB .*\)/\1/' > $O/nb-${abi%:*}.txt
-  grep -vE '^NB (abi|done)' $O/nb-${abi%:*}.txt > $O/nb-${abi%:*}-checks.txt
-done
-chk "nbtest as x86_64 code: every check ok (jni, mixed, tls, signals, syscalls, code; main thread and a Java thread)" \
-  "grep -q '^NB abi x86_64 dir /data/app/.*/lib/x86_64' $O/nb-x86_64.txt && [ \$(grep -cE '^NB (jni|tls|signals|syscalls|code) (main|thread) ok ' $O/nb-x86_64-checks.txt) = 10 ] && [ \$(grep -c '^NB mixed ' $O/nb-x86_64-checks.txt) = 2 ] && ! grep -q FAIL $O/nb-x86_64.txt"
-chk "nbtest as arm64 code (installed --abi arm64-v8a, its library from lib/arm64): the same lines" \
-  "grep -q '^Success' $O/install-arm64-v8a-nbtest.txt && grep -q '^NB abi arm64 dir /data/app/.*/lib/arm64' $O/nb-arm64-v8a.txt && [ -s $O/nb-arm64-v8a-checks.txt ] && cmp -s $O/nb-x86_64-checks.txt $O/nb-arm64-v8a-checks.txt"
-# sigsys ARCH: a process of nbtest with code of ARCH was ended by the seccomp filter (the cause in its crash dump: the
-# process' own call, swapoff, x86_64's 168)
-sigsys() { grep -a 'System.err: NB abi \|DEBUG *: Cause: seccomp prevented call' $L | awk -v a="NB abi $1 " 'index($0, a) {p[$3] = 1} /disallowed x86_64 system call 168/ && p[$3] {f = 1} END {exit !f}'; }
-chk "a system call AOSP's seccomp filter of apps does not allow ends the process with SIGSYS, from x86_64 code" \
-  "grep -q 'reason=2 (SIGNALED) .*status=31' $O/exit-x86_64.txt && sigsys x86_64 && ! grep -aq 'NB forbidden returned' $L"
-chk "... and from arm64 code alike" "grep -q 'reason=2 (SIGNALED) .*status=31' $O/exit-arm64-v8a.txt && sigsys arm64"
+arm64_nb_check
 grep -a 'nattest *: NAT ' $L | sed 's/.*nattest *: \(NAT .*\)/\1/' | awk -v o=$O '/^NAT start / {k++} {print > (o "/nat-" (k == 1 ? "x86_64" : "arm64-v8a") ".txt")}'
 for abi in x86_64:x86_64 arm64-v8a:arm64; do f=$O/nat-${abi%:*}.txt; touch $f
   chk "a native app (NativeActivity) as ${abi#*:} code: android_main with its data directory and asset, an EGL window, 120 frames, a pointer and a key from its input queue" \
@@ -72,5 +47,6 @@ chk "no 32-bit ARM: an APK with armeabi-v7a code only is not installed" "grep -q
 chk "hello installed with --abi arm64-v8a and started: its arm64 JNI library from its native library directory" \
   "grep -q '^Success' $O/install-arm64-v8a-hello.txt && grep -q '^Status: ok' $O/start-hello.txt && grep -qE 'HELLO native arm64 via snprintf add 42 dir /data/app/.*/lib/arm64' $O/app.log"
 chk "Vulkan from arm64 code on a SurfaceView: 30 frames ($(grep -ao 'HELLO vulkan .*' $O/app.log | head -1))" "grep -qE 'HELLO vulkan .* 30 frames' $O/app.log"
-chk "the native bridge starts in the arm64 processes only" "grep -aq 'Initialized Berberis' $L && [ \$(grep -ac 'Initialized Berberis' $L) -le 4 ]"
+# the processes whose native code is x86_64 (by their own lines) have no line of the translator's start
+chk "the native bridge starts in the arm64 processes only" "grep -aq 'berberis: Initialized Berberis' $L && grep -a 'System.err: NB abi \|nattest *: NAT start \|berberis: Initialized Berberis' $L | awk '/NB abi x86_64|NAT start x86_64/ {x[\$3] = 1} /Initialized Berberis/ {b[\$3] = 1} END {for (p in x) if (p in b) exit 1}'"
 world_end

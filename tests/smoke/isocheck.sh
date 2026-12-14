@@ -47,12 +47,16 @@ iso_check() {   # MODE ABI
   case $m in
     arm64) chk "arm64: the library's code is arm64, its calls made through the native bridge" "grep -q '^ISO try arch=arm64' $f && ! grep -q '=e9998' $f"
       chk "arm64: Landlock in force (the app's files, its broker socket)" "grep -q 'try data-read=e13' $f && grep -q 'try app-broker=e13' $f"
-      # every way's result as in the run kernel (same world, same kernel); the lines with a number of their own left out
-      # (the pids in uid=, the descriptors listed in fds)
+      # every way's result as in the run kernel (same world, same kernel), without the lines with a number of their own.
+      # A call the translator does not pass on to the kernel at all (it answers ENOSYS, e38) is refused to arm64 code too,
+      # by other means than the filter's: allowed where x86_64 code is refused, and named
       if [ -s $O/kernel-iso.txt ]; then
-        for r in kernel arm64; do grep -E '^ISO try [a-z0-9-]+=' $O/$r-iso.txt | grep -vE '^ISO try (uid|arch)=' | sort > $O/$r-try.txt; done
-        chk "arm64: every way gives arm64 code what it gives x86_64 code (the run kernel)$(diff $O/kernel-try.txt $O/arm64-try.txt | grep '^[<>]' | head -6 | tr '\n' ' ' | sed 's/^/: /')" \
-          "[ -s $O/arm64-try.txt ] && cmp -s $O/kernel-try.txt $O/arm64-try.txt"
+        for r in kernel arm64; do grep -E '^ISO try [a-z0-9-]+=' $O/$r-iso.txt | grep -vE '^ISO try (uid|arch)=' | sed 's/^ISO try //' | sort > $O/$r-try.txt; done
+        join -t= -a1 -a2 -e none -o 0,1.2,2.2 $O/kernel-try.txt $O/arm64-try.txt | awk -F= '$2 != $3 {print $1 "=" $2 "/" $3 > (($2 != "OPEN" && $2 != "none" && $3 == "e38") ? o "/arm64-nosys.txt" : o "/arm64-differ.txt")}' o=$O
+        touch $O/arm64-nosys.txt $O/arm64-differ.txt
+        chk "arm64: every way gives arm64 code what it gives x86_64 code (the run kernel)$(sed 's/^/ /' $O/arm64-differ.txt | head -6 | tr -d '\n' | sed 's/^/; x86_64\/arm64:/')" \
+          "[ -s $O/arm64-try.txt ] && [ ! -s $O/arm64-differ.txt ]"
+        echo "note arm64: refused to x86_64 code by the filter, not passed on to the kernel by the translator (ENOSYS):$(sed 's/=.*//; s/^/ /' $O/arm64-nosys.txt | tr -d '\n')" >> $O/summary.txt
       fi;;
     kernel) chk "kernel: Landlock in force (the app's files, its broker socket); the report says what" "grep -q 'try data-read=e13' $f && grep -q 'try app-broker=e13' $f && grep -aqE 'isolated uid 99[0-9]{3}: its own broker socket, (full|reduced): seccomp, landlock [0-9]+' $O/kernel-logcat.txt"
       chk "kernel: the self-test's report (ro.ahl.isolated_protection) is the broker's" "p=\$(sed -n 's/^ISO protection //p' $f) && [ -n \"\$p\" ] && grep -qF \"system zygote: isolated processes: \$p\" $O/kernel-broker.log";;

@@ -44,6 +44,12 @@
 #          under seccomp and Landlock, every known way to the app's files, sockets, processes and the broker as the app tried
 #          with direct system calls, and the app's way to them; the checks of tests/smoke/iso.sh's run with the kernel's Landlock
 #          (AHL 8.3 §6.3, §6.5)
+#   arm64  arm64 code of apps through the Flatpak's native bridge (Berberis with Digitalis' arm64 guest, in the device world
+#          as on an x86_64 device with one): nbtest as x86_64 and as arm64 code gives the same lines (JNI, thread-local
+#          storage, signals, direct system calls, code written at run time), a system call the seccomp filter of apps does
+#          not allow ends the process from both alike, hello installed with --abi arm64-v8a loads its arm64 library; and
+#          isotest installed with that ABI: its isolated processes under seccomp and Landlock, every known way tried by
+#          arm64 code (tests/smoke/arm64check.sh, isocheck.sh; natively the parts arm64 and iso)
 #   shell  a test's shell commands (io.github.jimbambuli.ahl.shell's instrumentation, `am instrument`): UiAutomation's
 #          executeShellCommand and executeShellCommandRwe run in the shell's portal sub-sandbox as the shell (uid 2000), the
 #          connection handed to another app (io.github.jimbambuli.ahl.shell2) is refused, that app's own commands run as itself
@@ -72,12 +78,12 @@
 #   env FP_APKS: the test apps (the broker directory of the bau tree the Flatpak was built from; the product has none of them)
 O=$(mkdir -p $1 && readlink -f $1); C=$2; F=$(cd $(dirname $0) && pwd -P); S=$F/../tests/smoke
 REF=${FP_REF:-io.github.Jimbambuli.ApkStarter//test099}; ID=${REF%//*} BR=${REF#*//}
-mkdir -p $O/apk; for a in hello gamepad systest web ststarter isoapp isoapp2 isoshare isoshare2 isotest prov hellooverlay evtest shell shell2; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
+mkdir -p $O/apk; for a in hello gamepad systest web ststarter isoapp isoapp2 isoshare isoshare2 isotest prov hellooverlay evtest shell shell2 nbtest; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
 [ -n "$FP_STARTER_APK" ] && cp $FP_STARTER_APK $O/apk/starter.apk
 [ $C = update ] && [ -z "$FP_UPDATE_COMMIT" ] && { echo "devcase.sh update: FP_UPDATE_COMMIT, the commit to update to" >&2; exit 2; }
 [ $C = win ] && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh win: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
 COMP=${FP_COMPOSITOR:-kwin}; case $COMP in kwin|mutter) ;; *) echo "devcase.sh: FP_COMPOSITOR kwin or mutter" >&2; exit 2;; esac
-cp $F/devcase-in.sh $O/in.sh; cp $S/pidns.sh $S/nspid.py $O/; HT=$(mktemp -d /tmp/ahl-dev.XXXXXX)
+cp $F/devcase-in.sh $O/in.sh; cp $S/pidns.sh $S/nspid.py $S/arm64check.sh $O/; HT=$(mktemp -d /tmp/ahl-dev.XXXXXX)
 DD=; [ $C = pidns ] && DD=$(mktemp -d /tmp/ahl-doc.XXXXXX)
 rm -f $O/shot-now $O/shot-done $O/shot.png $O/areas.txt $O/portal-end-now $O/world-ended $O/reuse-want $O/reuse.txt $O/in-done   # an earlier run's in the same directory
 [ $C = pidns ] && { bash $O/pidns.sh host $O & }   # outside the Flatpak: the pid the probe names, held in the world's pid namespace
@@ -316,6 +322,12 @@ case $C in
     # Landlock ABIs replace a file of the device world: natively only)
     cp $O/broker.log $O/kernel-broker.log; cp $O/logcat.txt $O/kernel-logcat.txt; . $S/isocheck.sh; iso_check kernel "";;
   shell) . $S/shellcheck.sh; shell_check;;
+  arm64) L=$O/logcat.txt; . $S/arm64check.sh; arm64_nb_check
+    chk "hello installed with --abi arm64-v8a and started: its arm64 JNI library from its native library directory" \
+      "grep -q '^Success' $O/install-hello.txt && grep -q '^Status: ok' $O/start-hello.txt && grep -aqE 'HELLO native arm64 via snprintf add 42 dir /data/app/.*/lib/arm64' $O/logcat.txt"
+    # isotest's isolated processes with arm64 code: the checks of tests/smoke/iso.sh's run arm64 (without its comparison
+    # with a run of x86_64 code in the same world: case iso is that run)
+    cp $O/broker.log $O/arm64-broker.log; cp $O/logcat.txt $O/arm64-logcat.txt; . $S/isocheck.sh; iso_check arm64 "";;
   notify)
     read NI NA < $O/notify-id
     chk "hello's notifications reach the session's Notification portal (AddNotification: title, body, icon; a click, a button)" "[ -n '$NI' ] && grep '^AddNotification $NI ' $O/notify-portal.log | grep \"'body': 'Click to open'\" | grep \"'default-action': 'default'\" | grep -q \"'icon': 'bytes\" && grep '^AddNotification $NA ' $O/notify-portal.log | grep \"'priority': 'low'\" | grep -q \"'label': 'Ping'\""
