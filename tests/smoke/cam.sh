@@ -15,6 +15,7 @@
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.camtest
 world_pipewire
+pactl load-module module-null-sink media.class=Audio/Source/Virtual sink_name=mic channel_map=mono > /dev/null; pactl set-default-source mic   # a microphone (silence)
 # A test camera drops frames it could not send in time, as a camera does (max-lateness): without, a sink that was held up
 # sends its backlog at once and stops for good when its pool runs empty.
 SINK='pipewiresink mode=provide max-lateness=100000000 stream-properties=props,media.class=Video/Source,media.role=Camera'
@@ -45,6 +46,9 @@ sh package grant $P android.permission.CAMERA > $O/grant.txt 2>&1; sh package gr
 run granted
 wait $SP
 run list list
+run sizes sizes
+run av av
+run cam1 cam1
 # the camera goes while it is used, and one comes: the Motion-JPEG camera
 ( for i in $(seq 300); do applog $P | grep -q 'CAM holding' && break; sleep 0.1; done; sleep 0.3; kill $CAM_raw
   for i in $(seq 300); do applog $P | grep -q 'CAM held' && break; sleep 0.1; done; cam mjpg smpte $MJPG ) & GP=$!
@@ -63,7 +67,7 @@ kill $CAM_mjpg $CAM_two 2>/dev/null; pkill -f 'node.name=ahl-(mjpg|two)' 2>/dev/
 for i in $(seq 100); do pw-cli ls Node 2>/dev/null | grep -q 'ahl-mjpg\|ahl-two' || break; sleep 0.1; done; sleep 1
 run none list
 dumpsys media.camera > $O/dumpsys-camera.txt 2>&1
-find $H -path "*$P/files/*" \( -name still.jpg -o -name clip.mp4 \) -exec cp {} $O/ \; 2>/dev/null
+find $H -path "*$P/files/*" \( -name still.jpg -o -name 'clip*.mp4' \) -exec cp {} $O/ \; 2>/dev/null
 world_stop
 kill $CAM_raw $CAM_mjpg $CAM_two 2>/dev/null; pkill -f "client-name=ahl-(raw|mjpg|two)" 2>/dev/null
 cp $WL/vendor.camera.provider-ext.log $O/hal.log 2>/dev/null
@@ -95,6 +99,13 @@ print('screen bars not found')" $O/shot.rgb "$(ffprobe -v error -show_entries st
 chk "the preview in the SurfaceView is on the screen (the compositor's screenshot has the bars)" "grep -q 'CAM surfaceview ready' $G && grep -q 'screen bars at row' $O/shot.txt"
 ffprobe -v error -count_frames -select_streams v:0 -show_entries stream=codec_name,width,height,nb_read_frames:format=duration -of default=nw=1 $O/clip.mp4 2>&1 | tr '\n' ' ' > $O/clip.probe
 chk "a MediaRecorder clip of the camera's record stream (H.264, 640x480, about 3 s)" "grep -qE 'CAM recorded [0-9]+ ms frames [0-9]+ .* bytes [1-9][0-9]*' $G && grep -qE 'codec_name=h264 width=640 height=480 nb_read_frames=[0-9]+ duration=(2\.[5-9]|3\.[0-4])' $O/clip.probe"
+ffmpeg -v error -y -ss 1.5 -i $O/clip.mp4 -frames:v 1 -f rawvideo -pix_fmt rgb24 $O/frame.rgb 2> $O/frame.err
+python3 -I -c "
+import sys
+d = open(sys.argv[1], 'rb').read(); w, h = 640, 480
+print('clip frame bars ' + ' '.join(''.join('1' if v > 128 else '0' for v in d[(h // 4 * w + w * (2 * i + 1) // 14) * 3:][:3]) for i in range(7)))" $O/frame.rgb > $O/frame.txt 2>&1
+chk "... a frame of the clip has the test picture" "grep -q 'clip frame bars 111 110 011 010 101 100 001' $O/frame.txt"
+chk "every size of the camera as a YUV_420_888 stream at its rate and as a JPEG with its Exif data (orientation, size, date)" "grep -qE 'CAM yuv 640x480 frames [0-9]+ fps (2[0-9]|3[01])\.[0-9] .* pattern ok' $O/sizes.log && grep -qE 'CAM jpeg 640x480 bytes [0-9]+ decoded 640x480 .* exif orientation 6 size 640x480 date true pattern ok' $O/sizes.log"
 chk "no camera extensions (none of a vendor)" "grep -q 'CAM extensions \[\]' $G"
 chk "no step of the run failed" "! grep -q 'CAM FAIL' $G"
 chk "a camera that goes while it is used: the app's device ends, the list is empty" "grep -qE 'CAM held (disconnected|error 4) frames after 0 ids \[\]' $O/gone.log && grep -qE 'CAM device (CameraAccessException|IllegalStateException)' $O/gone.log"

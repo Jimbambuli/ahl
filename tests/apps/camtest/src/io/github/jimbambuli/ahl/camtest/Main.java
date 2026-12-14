@@ -33,7 +33,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 /** Camera test (public SDK only): Camera2 preview (SurfaceView and a YUV_420_888 ImageReader checked against the
  *  SMPTE bars of the test source), a JPEG still through ImageReader, a 3 s MediaRecorder clip (VideoSource.SURFACE,
- *  H.264, MPEG-4). Other runs by the words of the start intent's extra "mode" (Modes). Every result is a "CAM ..." line on stderr. */
+ *  H.264, MPEG-4, no sound). Other runs by the words of the start intent's extra "mode" (Modes). Every result is a "CAM ..." line on stderr. */
 public class Main extends Activity {
     static void log(String s) { System.err.println("CAM " + s); }
 
@@ -164,16 +164,12 @@ public class Main extends Activity {
         s.stopRepeating();
         s.close();
 
-        // video: MediaRecorder with a surface input, the camera's record stream into it
+        // video: MediaRecorder with a surface input, the camera's record stream into it (with sound: Modes, "av")
         File mp4 = new File(getExternalFilesDir(null), "clip.mp4");
         MediaRecorder mr = new MediaRecorder(this);
-        mr.setAudioSource(MediaRecorder.AudioSource.CAMCORDER);
         mr.setVideoSource(MediaRecorder.VideoSource.SURFACE);
         mr.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
         mr.setVideoEncoder(MediaRecorder.VideoEncoder.H264);
-        mr.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
-        mr.setAudioSamplingRate(44100);
-        mr.setAudioEncodingBitRate(96000);
         mr.setVideoSize(640, 480);
         mr.setVideoFrameRate(30);
         mr.setVideoEncodingBitRate(2000000);
