@@ -299,10 +299,18 @@ if [ "$role" = appzygote ]; then
   else for t in data media obb; do st+=(--dir /storage/emulated/0/Android/$t); for p in $pkg "${UP[@]}"; do st+=(--bind $AHL_STORE/0/Android/$t/$p /storage/emulated/0/Android/$t/$p); done; done
     st+=(--chmod 0555 /storage/emulated/0/Android/data --chmod 0555 /storage/emulated/0/Android/media --chmod 0555 /storage/emulated/0/Android/obb)
     st+=(--chmod 0555 /storage/emulated/0/Android --chmod 0555 /storage/emulated/0 --chmod 0555 /storage/emulated); fi
+  # /sys as an app domain reads it on a device (system/sepolicy genfs_contexts and the rules of domain, appdomain,
+  # untrusted_app_all: sysfs_devices_system_cpu, sysfs_transparent_hugepage, sysfs_hwrandom, sysfs_fs_fuse_features,
+  # sysfs_fs_incfs_features, sysfs_pgsize_migration): those parts of the machine's, read only, where the kernel has them; nothing
+  # else of it (no devices, network interfaces, firmware tables). The rest of a device's /sys an app may only traverse, not list
+  # or read (sysfs: dir search)
+  sys=(--tmpfs /sys); for p in devices/system/cpu kernel/mm/transparent_hugepage devices/virtual/misc/hw_random fs/fuse/features \
+    fs/incremental-fs/features kernel/mm/pgsize_migration; do [ -e /sys/$p ] && sys+=(--ro-bind /sys/$p /sys/$p); done
+  sys+=(--remount-ro /sys)
   NE=(); for v in "${ENV[@]}"; do NE+=(--setenv "${v%%=*}" "${v#*=}"); done
   exec bwrap --die-with-parent --new-session --unshare-all --cap-drop ALL --unshare-user --uid $muid --gid $muid "${net[@]}" \
     --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $WP/product /product --ro-bind $DV/apex /apex --symlink system/system_ext /system_ext --ro-bind $WP/linkerconfig /linkerconfig \
-    --ro-bind $DV/odm /odm --ro-bind $DV/oem /oem --proc /proc --dev /dev --dev-bind /dev/null /dev/hwbinder --dev-bind-try /dev/udmabuf /dev/udmabuf --ro-bind $PV /dev/__properties__ "${acb[@]}" \
+    --ro-bind $DV/odm /odm --ro-bind $DV/oem /oem --proc /proc "${sys[@]}" --dev /dev --dev-bind /dev/null /dev/hwbinder --dev-bind-try /dev/udmabuf /dev/udmabuf --ro-bind $PV /dev/__properties__ "${acb[@]}" \
     --bind $d/root /data --ro-bind-try $d/root/system /data/system --ro-bind $DC /data/dalvik-cache --ro-bind $KC /data/misc/keychain "${code[@]}" "${data[@]}" \
     "${sm[@]}" --bind-try $DW/socket/logdw /dev/socket/logdw --bind $DW/venus/app-$uid/vtest /dev/socket/venus "${dns[@]}" "${iso[@]}" "${st[@]}" \
     --chdir / --clearenv --setenv PATH /system/bin:/vendor/bin "${NE[@]}" --setenv LD_PRELOAD /system/lib64/libahl_d_appzygote.so \
