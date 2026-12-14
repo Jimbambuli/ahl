@@ -26,7 +26,7 @@ sess() {
 # run NAME PACKAGE: the app started, its line in OUTDIR/NAME.txt; its code directory (on the host, AHL_REG) in OUTDIR/NAME.dir
 run() {
   local k=$(applog $2 | grep -ac 'LIBDIR ')
-  start $1 $2/.Main
+  start $1 $2/io.github.jimbambuli.ahl.libdir.Main   # the same class in both packages
   for i in $(seq 300); do [ $(applog $2 | grep -ac 'LIBDIR ') -gt $k ] && break; sleep 0.1; done
   applog $2 | grep -a 'LIBDIR ' | tail -1 | sed 's/.*LIBDIR //' > $O/$1.txt
   codedir $2 > $O/$1.dir; cp -r $(cat $O/$1.dir)/lib $O/$1-lib 2>/dev/null
