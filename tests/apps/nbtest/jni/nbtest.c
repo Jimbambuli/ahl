@@ -13,7 +13,11 @@
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/syscall.h>
+#include <poll.h>
+#include <stdlib.h>
+#include <sys/stat.h>
 #include <sys/time.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #define FAIL(...) do { snprintf(out, sizeof out, "FAIL " __VA_ARGS__); goto end; } while (0)
@@ -256,10 +260,98 @@ end:
     return (*env)->NewStringUTF(env, out);
 }
 
-// the uid as libc's getuid() and as the kernel answer it (the Android uid is libc's where the kernel has another)
+// A program run by this process. run: fork and execve(path, {arg0, "one", "two"}) with NB_MARK in its environment; what it
+// wrote (text), its exit status, and execve's errno if it failed (0 otherwise).
+extern char** environ;
+static int32_t run(const char* path, const char* arg0, char* text, size_t size, int32_t* status) {
+    int out[2], err[2];
+    int32_t failed = 0;
+    size_t got = 0;
+    text[0] = '\0';
+    *status = -1;
+    if (pipe2(out, O_CLOEXEC) != 0 || pipe2(err, O_CLOEXEC) != 0) return errno;
+    setenv("NB_MARK", "set", 1);
+    const pid_t pid = fork();
+    if (pid == 0) {
+        char* const argv[] = {(char*)arg0, "one", "two", NULL};
+        dup2(out[1], 1);
+        execve(path, argv, environ);
+        failed = errno;
+        if (write(err[1], &failed, sizeof failed) < 0) _exit(126);
+        _exit(127);
+    }
+    close(out[1]);
+    close(err[1]);
+    struct pollfd p = {.fd = out[0], .events = POLLIN};
+    while (pid > 0 && got + 1 < size && poll(&p, 1, 20000) > 0) {
+        const ssize_t n = read(out[0], text + got, size - 1 - got);
+        if (n <= 0) break;
+        got += (size_t)n;
+    }
+    text[got] = '\0';
+    if (pid > 0 && read(err[0], &failed, sizeof failed) < 0) failed = errno;
+    close(out[0]);
+    close(err[0]);
+    if (pid < 0) return errno;
+    int st = 0;
+    if (waitpid(pid, &st, 0) == pid && WIFEXITED(st)) *status = WEXITSTATUS(st);
+    return failed;
+}
+// a file of the app's own: the program's head (BYTES of it; 0: all), with MACHINE as its ELF machine if not 0
+static int32_t put(const char* from, const char* to, size_t bytes, uint16_t machine, mode_t mode) {
+    uint8_t buf[4096];
+    const int32_t in = open(from, O_RDONLY | O_CLOEXEC), o = open(to, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    int32_t rc = in >= 0 && o >= 0 ? 0 : -1;
+    size_t done = 0;
+    for (ssize_t n; rc == 0 && (n = read(in, buf, sizeof buf)) > 0; done += (size_t)n) {
+        if (done == 0 && machine != 0 && n >= 20) memcpy(buf + 18, &machine, 2);   // e_machine
+        if (bytes != 0 && done + (size_t)n > bytes) n = (ssize_t)(bytes - done);
+        if (n == 0) break;
+        if (write(o, buf, (size_t)n) != n) rc = -1;
+    }
+    if (o >= 0 && fchmod(o, mode) != 0) rc = -1;
+    if (in >= 0) close(in);
+    if (o >= 0) close(o);
+    return rc;
+}
+static char exec_ids[96] = "none";
+// The program of the native library directory run with execve (line 1 of what it writes, its exit status 7); refused as
+// the kernel refuses them: a copy without the right to execute it (EACCES) and an ELF file of a machine nobody runs (ENOEXEC)
+static jstring exec(JNIEnv* env, jclass c, jstring jlib, jstring jfiles) {
+    char out[512], prog[512], copy[512], text[256];
+    const char* lib = (*env)->GetStringUTFChars(env, jlib, NULL);
+    const char* files = (*env)->GetStringUTFChars(env, jfiles, NULL);
+    int32_t status;
+    snprintf(prog, sizeof prog, "%s/libnbexec.so", lib);
+    int32_t e = run(prog, "nbexec", text, sizeof text, &status);
+    char* line2 = strchr(text, '\n');
+    if (e != 0 || line2 == NULL) FAIL("execve %s: errno %d status %d text %s", prog, e, status, text);
+    *line2++ = '\0';
+    line2[strcspn(line2, "\n")] = '\0';
+    snprintf(exec_ids, sizeof exec_ids, "%s", line2);
+    snprintf(copy, sizeof copy, "%s/nbexec-noexec", files);
+    if (put(prog, copy, 0, 0, 0600) != 0) FAIL("copy %s: %s", copy, strerror(errno));
+    int32_t st2, st3;
+    char none[16];
+    const int32_t noexec = run(copy, "nbexec", none, sizeof none, &st2);
+    snprintf(copy, sizeof copy, "%s/nbexec-machine", files);
+    if (put(prog, copy, 4096, 0xfffe, 0700) != 0) FAIL("copy %s: %s", copy, strerror(errno));
+    const int32_t machine = run(copy, "nbexec", none, sizeof none, &st3);
+    if (status != 7 || noexec != EACCES || machine != ENOEXEC) FAIL("status %d, not executable: errno %d, unknown machine: errno %d (%s)", status, noexec, machine, text);
+    snprintf(out, sizeof out, "ok %s status %d, not executable EACCES, unknown machine ENOEXEC", text, status);
+end:
+    (*env)->ReleaseStringUTFChars(env, jlib, lib);
+    (*env)->ReleaseStringUTFChars(env, jfiles, files);
+    return (*env)->NewStringUTF(env, out);
+}
+
+// The ids as libc reports them (the Android uid, where the kernel has another: a sandbox that maps no uid), the uid as a
+// direct system call answers (x86_64 code: the kernel; arm64 code: the translator, which asks the host's libc), and the
+// ids of the program exec ran
 static jstring ids(JNIEnv* env, jclass c) {
-    char out[64];
-    snprintf(out, sizeof out, "libc %u kernel %ld", (uint32_t)getuid(), (long)sys(SYS_getuid, 0, 0, 0, 0, 0, 0));
+    char out[256];
+    snprintf(out, sizeof out, "libc %u %u %u %u call %ld exec %s", (uint32_t)getuid(), (uint32_t)geteuid(), (uint32_t)getgid(), (uint32_t)getegid(),
+             (long)sys(SYS_getuid, 0, 0, 0, 0, 0, 0), exec_ids);
     return (*env)->NewStringUTF(env, out);
 }
 
@@ -274,7 +366,7 @@ JNIEXPORT jint JNI_OnLoad(JavaVM* v, void* reserved) {
     static const JNINativeMethod m[] = {
         {"abi", "()Ljava/lang/String;", (void*)abi}, {"jni", "(Lio/github/jimbambuli/ahl/nbtest/Main;)Ljava/lang/String;", (void*)jni},
         {"mixed", "(IJFDBCSZJDIIIFFFFFFD)D", (void*)mixed}, {"tls", "()Ljava/lang/String;", (void*)tls}, {"signals", "()Ljava/lang/String;", (void*)signals},
-        {"syscalls", "()Ljava/lang/String;", (void*)syscalls}, {"code", "()Ljava/lang/String;", (void*)code}, {"ids", "()Ljava/lang/String;", (void*)ids}, {"forbidden", "()J", (void*)forbidden}};
+        {"syscalls", "()Ljava/lang/String;", (void*)syscalls}, {"code", "()Ljava/lang/String;", (void*)code}, {"ids", "()Ljava/lang/String;", (void*)ids}, {"exec", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", (void*)exec}, {"forbidden", "()J", (void*)forbidden}};
     if (!k || (*env)->RegisterNatives(env, k, m, sizeof m / sizeof m[0])) return JNI_ERR;
     return JNI_VERSION_1_6;
 }

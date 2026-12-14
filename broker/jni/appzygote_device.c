@@ -63,6 +63,14 @@
 // The zygote's init sockets (init.zygote64.rc: socket zygote, socket usap_pool_primary): made here, at their fixed paths
 // (the zygote's descriptor check before each fork knows /dev/socket/ only), when AHL_ZYGOTE_SOCKETS is set; init passes
 // them as ANDROID_SOCKET_<name> as well. Every first use of a deviation is logged once per process (tag ahl-appzygote).
+// Programs of the native bridge's guest: on a device init registers the bridge's program runner with the kernel for them
+// (binfmt_misc: berberis.rc writes the entries of /system/etc/binfmt_misc when ro.enable.native.bridge.exec is 1), and an
+// execve of an arm64 program runs it. No process of the world may register with the kernel. The world's entries are
+// applied here instead, at libc's execve (bionic's other exec functions and posix_spawn end in it, as does the bridge's
+// execve for guest code): a file the caller may execute whose head matches an entry is run by the entry's interpreter,
+// with the arguments the kernel gives it (the file's path, with the flag P the caller's argv[0] after it). Decided before
+// the call, not on the kernel's refusal: a registration of the desktop for the same files (qemu-user) would run them with
+// another translator. Not covered: execveat and fexecve, a direct system call, and a program run without this library.
 // The Android version the app sees (the starter's setting "sdk", ahl.AppConfig), when the broker names one: AHL_SDK and
 // AHL_RELEASE give ro.build.version.sdk, and ro.build.version.release and release_or_codename, to every reader in the
 // zygote and its children (Build.VERSION, preloaded in the zygote: before its <clinit>); the property area stays the world's.
@@ -79,6 +87,7 @@
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <inttypes.h>
 #include <limits.h>
 #include <linux/capability.h>
 #include <sched.h>
@@ -124,6 +133,7 @@ static struct {
     int (*log_print)(int, const char*, const char*, ...);   // liblog's, when the program has it
     int (*access)(const char*, int);
     int (*properties_init)(void);   // bionic's __system_properties_init (not in the NDK's libc)
+    int (*execve)(const char*, char* const*, char* const*);
 } next;
 
 static int32_t resolved;
@@ -147,6 +157,7 @@ static void resolve_next(void) {
     next.log_print = (int (*)(int, const char*, const char*, ...))dlsym(RTLD_DEFAULT, "__android_log_print");
     next.access = (int (*)(const char*, int))dlsym(RTLD_NEXT, "access");
     next.properties_init = (int (*)(void))dlsym(RTLD_NEXT, "__system_properties_init");
+    next.execve = (int (*)(const char*, char* const*, char* const*))dlsym(RTLD_NEXT, "execve");
     __atomic_store_n(&resolved, 1, __ATOMIC_RELEASE);
 }
 #define NEXT(f) (__atomic_load_n(&resolved, __ATOMIC_ACQUIRE) != 0 ? next.f : (resolve_next(), next.f))
@@ -475,6 +486,105 @@ int __system_property_get(const char* name, char* value) {
     return NEXT(property_get)(name, value);
 }
 
+// The kernel's binfmt_misc for the native bridge's guest (above). An entry is a line of the kernel's register file,
+// ":name:M:offset:magic:mask:interpreter:flags" (Documentation/admin-guide/binfmt-misc.rst); the magic and the mask with
+// \xHH for a byte. Read once, in the constructor: an exec may be a vfork child's, which shares its parent's memory.
+#define BINFMT_DIR "/system/etc/binfmt_misc"
+#define BINFMT_HEAD 128   // the kernel's bound for offset + length of a magic
+#define MAX_FORMATS 8
+static struct format {
+    uint8_t magic[BINFMT_HEAD], mask[BINFMT_HEAD];
+    uint32_t offset, len;
+    uint8_t argv0;   // flag P: the caller's argv[0] is kept, after the path
+    char interpreter[128];
+} formats[MAX_FORMATS];
+static uint32_t n_formats;
+
+// the bytes of an entry's field with its \xHH escapes; the count, or -1 if they do not fit
+static int32_t format_bytes(const char* from, const char* to, uint8_t* out) {
+    uint32_t n = 0;
+    while (from < to) {
+        if (n == BINFMT_HEAD) return -1;
+        uint32_t byte;
+        if (to - from >= 4 && from[0] == '\\' && from[1] == 'x' && sscanf(from + 2, "%2" SCNx32, &byte) == 1) { out[n++] = (uint8_t)byte; from += 4; }
+        else out[n++] = (uint8_t)*from++;
+    }
+    return (int32_t)n;
+}
+static void read_format(const char* file) {
+    char line[1024];
+    const int32_t fd = open(file, O_RDONLY | O_CLOEXEC);
+    const ssize_t got = fd >= 0 ? read(fd, line, sizeof(line) - 1) : -1;
+    if (fd >= 0) close(fd);
+    if (got < 8 || n_formats == MAX_FORMATS) return;
+    line[got] = '\0';
+    line[strcspn(line, "\n")] = '\0';
+    char* field[8];   // the text between the delimiters (the line's first character): empty, name, type, offset, magic, mask, interpreter, flags
+    uint32_t n = 0;
+    for (char* at = line; n < 8; n++) {
+        field[n] = at;
+        char* end = strchr(at, line[0]);
+        if (end == NULL) { n++; break; }
+        if (n > 0) *end = '\0';
+        at = end + 1;
+    }
+    if (n != 8 || strcmp(field[2], "M") != 0 || field[6][0] != '/' || strlen(field[6]) >= sizeof(formats[0].interpreter)) return;
+    struct format* f = &formats[n_formats];
+    memset(f, 0, sizeof(*f));
+    f->offset = (uint32_t)strtoul(field[3], NULL, 10);
+    const int32_t len = format_bytes(field[4], field[4] + strlen(field[4]), f->magic);
+    const int32_t mask = format_bytes(field[5], field[5] + strlen(field[5]), f->mask);
+    if (len <= 0 || f->offset + (uint32_t)len > BINFMT_HEAD || (mask != 0 && mask != len)) return;
+    if (mask == 0) memset(f->mask, 0xff, (size_t)len);
+    f->len = (uint32_t)len;
+    f->argv0 = strchr(field[7], 'P') != NULL;
+    strcpy(f->interpreter, field[6]);
+    n_formats++;
+}
+static void read_formats(void) {
+    char on[PROP_VALUE_MAX] = "";
+    if (next.property_get == NULL || next.property_get("ro.enable.native.bridge.exec", on) <= 0 || strcmp(on, "1") != 0) return;
+    DIR* d = opendir(BINFMT_DIR);
+    if (d == NULL) return;
+    for (struct dirent* e = readdir(d); e != NULL; e = readdir(d)) {
+        char file[sizeof(BINFMT_DIR) + 1 + sizeof(e->d_name)];
+        if (e->d_name[0] == '.') continue;
+        snprintf(file, sizeof(file), BINFMT_DIR "/%s", e->d_name);
+        read_format(file);
+    }
+    closedir(d);
+}
+// the entry for a file the caller may execute, or NULL
+static const struct format* format_of(const char* path) {
+    uint8_t head[BINFMT_HEAD] = {0};
+    if (NEXT(access)(path, X_OK) != 0) return NULL;
+    const int32_t fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return NULL;
+    const ssize_t got = pread(fd, head, sizeof(head), 0);
+    close(fd);
+    if (got <= 0) return NULL;
+    for (uint32_t i = 0; i < n_formats; i++) {
+        const struct format* f = &formats[i];
+        uint32_t k = 0;
+        while (k < f->len && (head[f->offset + k] & f->mask[k]) == f->magic[k]) k++;
+        if (k == f->len) return f;
+    }
+    return NULL;
+}
+int execve(const char* path, char* const argv[], char* const envp[]) {
+    const struct format* f = n_formats != 0 && path != NULL ? format_of(path) : NULL;
+    if (f == NULL) return NEXT(execve)(path, argv, envp);
+    size_t n = 0;
+    while (argv != NULL && argv[n] != NULL) n++;
+    const char* run[n + 3];
+    size_t k = 0;
+    run[k++] = f->interpreter;
+    run[k++] = path;
+    for (size_t i = f->argv0 || n == 0 ? 0 : 1; i < n; i++) run[k++] = argv[i];
+    run[k] = NULL;
+    return NEXT(execve)(f->interpreter, (char* const*)run, envp);
+}
+
 // init's part of init.zygote64.rc: a listening socket NAME at /dev/socket/NAME, its descriptor in ANDROID_SOCKET_NAME
 static void init_socket(const char* name) {
     int32_t fd = socket(AF_UNIX, SOCK_STREAM, 0);   // not close-on-exec, as init hands it on
@@ -492,6 +602,7 @@ static void init_socket(const char* name) {
 }
 __attribute__((constructor)) static void zygote_sockets(void) {
     resolve_next();
+    read_formats();
     // the views of the Flatpak (above): a zygote's are kept by its children (forks), not in their environment; the shell
     // client's (box.sh am) by the programs it runs as well (a test's shell command: UiAutomationConnection, Runtime.exec)
     const char* v = getenv("AHL_UID");

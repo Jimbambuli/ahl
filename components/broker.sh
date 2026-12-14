@@ -216,6 +216,16 @@ build() {
     $CL --target=$t-linux-android29 -O2 -Wall -fPIC -shared -nostdlib -nostdlibinc -fuse-ld=lld -isystem $BI/include -isystem $BI/kernel/uapi -isystem $BI/kernel/uapi/asm-$k \
       -isystem $BI/kernel/android/uapi -isystem $X/libnativehelper/include_jni -o $W/nbapk/lib/$a/libnbtest.so $R/tests/apps/nbtest/jni/nbtest.c -L$W/lib/$t -lc
   done
+  # its program (libnbexec.so, run by execve): an executable of each ABI, with bionic's start files; the arm64 one against the
+  # native bridge's guest libc
+  local GC=$X/out/soong/.intermediates/frameworks/libs/native_bridge_support/android_api/libc/libnative_bridge_guest_libc/android_native_bridge_arm64_armv8-a_shared
+  $CL --target=x86_64-linux-android36 --sysroot=$NS -O2 -Wall -Werror -fPIE -pie -nostdlib -fuse-ld=lld -Wl,--no-undefined -o $W/nbapk/lib/x86_64/libnbexec.so \
+    $R/tests/apps/nbtest/jni/nbexec.c $(ls $NL36/crtbegin_dynamic.o $CI/crtbegin_dynamic/android_x86_64/crtbegin_dynamic.o 2>/dev/null | head -1) -L$NL36 -lc -ldl \
+    $(ls $NL36/crtend_android.o $CI/crtend_android/android_x86_64/crtend_android.o 2>/dev/null | head -1) || return 1
+  $CL --target=aarch64-linux-android36 -O2 -Wall -Werror -fPIE -pie -nostdlib -nostdlibinc -fuse-ld=lld -Wl,--no-undefined -Wl,--allow-shlib-undefined \
+    -isystem $BI/include -isystem $BI/kernel/uapi -isystem $BI/kernel/uapi/asm-arm64 -isystem $BI/kernel/android/uapi -o $W/nbapk/lib/arm64-v8a/libnbexec.so \
+    $R/tests/apps/nbtest/jni/nbexec.c $CI/crtbegin_dynamic/android_native_bridge_arm64_armv8-a/crtbegin_dynamic.o -L$GC -lc \
+    $CI/crtend_android/android_native_bridge_arm64_armv8-a/crtend_android.o || return 1
   (cd $W/nbapk && $JDK/bin/jar -u -M -f $W/nbtest.apk lib)
   # a test's shell commands (io.github.jimbambuli.ahl.shell, its instrumentation; io.github.jimbambuli.ahl.shell2, another app:
   # the same dex; tests/smoke/shell.sh): public SDK only
