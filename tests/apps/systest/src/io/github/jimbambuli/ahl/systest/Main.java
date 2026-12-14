@@ -307,6 +307,7 @@ public class Main extends Activity {
     /** With the location permission and the location on: the SSID, the scan results and a scan of the desktop's Wi-Fi. */
     static void wifiLocation(Context c) throws Exception {
         android.net.wifi.WifiManager wm = c.getSystemService(android.net.wifi.WifiManager.class);
+        if (wm == null) { log("wifiloc manager null"); return; }   // no Wi-Fi device
         wifiWatch(c, wm);
         log("wifiloc location " + c.getSystemService(android.location.LocationManager.class).isLocationEnabled() + " permission "
                 + (c.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED));
