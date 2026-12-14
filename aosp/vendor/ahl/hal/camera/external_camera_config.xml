@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The configuration of AOSP's external camera HAL (hardware/interfaces/camera/device/default/ExternalCameraUtils.cpp).
+     The cameras are the desktop's (libahl_v4l2): every /dev/videoN is one, none is an internal device to leave out. Frames
+     arrive compressed (Motion-JPEG), so a size's frame rate is not bounded by a bus: up to 60 frames per second each. -->
+<ExternalCamera>
+    <Provider>
+        <ignore>
+        </ignore>
+    </Provider>
+    <Device>
+        <MaxJpegBufferSize bytes="5242880"/>
+        <NumVideoBuffers count="4"/>
+        <NumStillBuffers count="2"/>
+        <FpsList>
+            <Limit width="640" height="480" fpsBound="60.0"/>
+            <Limit width="1280" height="720" fpsBound="60.0"/>
+            <Limit width="1920" height="1080" fpsBound="60.0"/>
+            <Limit width="3840" height="2160" fpsBound="60.0"/>
+        </FpsList>
+    </Device>
+</ExternalCamera>

@@ -6,8 +6,8 @@
 #   box.sh hal SOCK UID PROGRAM ARG...   a native process of the Android world (ahl.Hals), see below
 #   box.sh appzygote PACKAGE UID SOCK    an app's sandbox with AOSP's zygote (ahl.SystemZygote), see below
 #   box.sh am [cmd] COMMAND...           the shell client (ahl.Shell), uid 2000, only the shell's socket, see below
-# env: AHL_TREE (the tree, default: the directory above this script), AHL_B (broker component, default: this script's), AHL_N (native component: libahl_pipewire),
-#   AHL_RUN or AHL_HOME (the data directory, layout.sh), AHL_PIPEWIRE (the desktop's PipeWire for the audio HAL)
+# env: AHL_TREE (the tree, default: the directory above this script), AHL_B (broker component, default: this script's), AHL_N (native component: libahl_pipewire, ahl_vaapi, ahl_camera),
+#   AHL_RUN or AHL_HOME (the data directory, layout.sh), AHL_PIPEWIRE (the desktop's PipeWire for the audio HAL and the camera helper)
 set -e; [ -n "$AHL_BOX_TRACE" ] && set -x   # AHL_BOX_TRACE=1: every role traced into its log (debugging)
 role=$1; shift; IN= FP= ARGS=("$@")
 if [ -f /.flatpak-info ]; then FP=1 W=/app/ahl
@@ -74,6 +74,13 @@ if [ "$role" = hal ]; then
   # codec2/ahl_vaapi.h) and ends with it. Without the variables of the device world (a bionic preload in a glibc process);
   # without the helper (AHL built without FFmpeg or libva) the HAL lists no decoders.
   va=(); [ -n "$AHL_HAL_VAAPI" ] && [ -z "$IN" ] && [ -x $AHL_N/bin/ahl_vaapi ] && va=(env -u LD_PRELOAD -u LD_LIBRARY_PATH $AHL_N/bin/ahl_vaapi 9)
+  # the camera HAL (AHL_HAL_CAMERA from ahl.Hals: AOSP's external camera HAL): its camera helper (native/camera.c, glibc, outside
+  # the HAL's sandbox: the desktop's PipeWire where the launcher names it, AHL_PIPEWIRE, never a guessed one, and the session
+  # bus of the camera portal) is the cameras' side; it starts the HAL with the socket of its capture devices at fd 9
+  # (AHL_CAMERA_FD, aosp/vendor/ahl/hal/camera/ahl_camera.h) and ends with it. libahl_v4l2 in the HAL's process makes the V4L2
+  # devices the HAL reads from it (v4l2.c). Without the helper (AHL built without PipeWire, GIO or libjpeg) the HAL has no cameras.
+  [ -n "$AHL_HAL_CAMERA" ] && [ -z "$IN" ] && [ -x $AHL_N/bin/ahl_camera ] &&
+    va=(env -u LD_PRELOAD -u LD_LIBRARY_PATH -u PIPEWIRE_REMOTE ${AHL_PIPEWIRE:+PIPEWIRE_REMOTE=$AHL_PIPEWIRE} $AHL_N/bin/ahl_camera 9)
   # init's environment of its services (device-world.sh: init.environ.rc's exports and derive_classpath's, init.rc load_exports):
   # artd and the dex2oat it runs read BOOTCLASSPATH and DEX2OATBOOTCLASSPATH from it
   ie=(); mapfile -t ie < $WP/environ
@@ -84,6 +91,7 @@ if [ "$role" = hal ]; then
   # also a change of owner the sandbox cannot represent succeeds without effect (jni/owner_device.c). System programs only: a
   # vendor process' linker namespace does not reach /system/lib64
   [ "${1#/vendor/}" = "$1" ] && ie+=(LD_PRELOAD=/system/lib64/libahl_d_prio.so${AHL_HAL_CHOWN:+:/system/lib64/libahl_d_owner.so})
+  [ -n "$AHL_HAL_CAMERA" ] && ie+=(LD_PRELOAD=/vendor/lib64/libahl_v4l2.so)   # its capture devices (above)
   # the composer (AHL_HAL_DISPLAY from ahl.Hals): its display is the desktop (AHL draft 7.2 §8), the Wayland socket the broker
   # has (absent: no windows, as a display that is not connected), and the broker's sockets for the seat's input and the
   # desktop's actions on tasks (/dev/socket/desktop, device-world.sh)

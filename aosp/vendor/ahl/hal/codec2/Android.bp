@@ -45,3 +45,13 @@ prebuilt_etc {
     src: "media_codecs.xml",
     filename: "media_codecs.xml",
 }
+
+// The device's recording capabilities (MediaProfiles reads /vendor/etc/media_profiles_V1_0.xml; without the file it has
+// built-in ones that end at 352x288): what MediaRecorder's encoders take whatever the GPU, i.e. the software encoders'
+// limits. cameraserver bounds the video sizes of the old camera API by them.
+prebuilt_etc {
+    name: "ahl_media_profiles.xml",
+    vendor: true,
+    src: "media_profiles.xml",
+    filename: "media_profiles_V1_0.xml",
+}
