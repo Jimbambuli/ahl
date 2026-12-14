@@ -69,7 +69,8 @@ final class SystemZygote {
                 List<String> args = new ArrayList<>();
                 for (int i = Integer.parseInt(n.trim()); i > 0; i--) args.add(r.readLine());
                 if (args.contains("--query-abi-list")) {
-                    byte[] b = android.os.Build.SUPPORTED_64_BIT_ABIS[0].getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+                    // as AOSP's 64-bit zygote answers (app_main.cpp: ro.product.cpu.abilist64): with the native bridge's ABI
+                    byte[] b = String.join(",", android.os.Build.SUPPORTED_64_BIT_ABIS).getBytes(java.nio.charset.StandardCharsets.US_ASCII);
                     o.writeInt(b.length);
                     o.write(b);
                 } else if (child != null && args.contains("--preload-app")) {
