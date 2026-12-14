@@ -134,8 +134,8 @@ public class NsProbe extends Activity {
             Object[][] all = {{"again", again.getFD()}, {"fake", own.getFD()}, {"pipe", pipe[0].getFileDescriptor()}, {"status", status.getFD()}};
             for (Object[] k : all) {
                 try (android.net.LocalSocket c = new android.net.LocalSocket()) {
-                    c.setSoTimeout(5000);
                     c.connect(new android.net.LocalSocketAddress("/dev/socket/ahl_smaps", android.net.LocalSocketAddress.Namespace.FILESYSTEM));
+                    c.setSoTimeout(5000);
                     c.setFileDescriptorsForSend(new java.io.FileDescriptor[] {(java.io.FileDescriptor) k[1]});
                     c.getOutputStream().write(0);
                     c.getInputStream().read();   // the broker took it (it closes the connection)
