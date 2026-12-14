@@ -152,6 +152,11 @@ case $C in
     sess x86 $A/libdirx.apk; run x86 io.github.jimbambuli.ahl.libdirx
     sess base $A/libdir_base.apk; sess split -p $P $A/libdir_arm64.apk; run v1 $P
     sess update $A/libdir2_base.apk $A/libdir2_arm64.apk; run v2 $P;;
+  microg)   # microG installed by the user, signature spoofing for it alone, its self-check page (tests/smoke/microgcheck.sh)
+    VD=$O/viewdump.py MG=$O/microg; . $O/microgcheck.sh
+    mglog() { cat $AHL_LOG/$P.log $AHL_LOG/$P.*.log 2>/dev/null; }
+    mgshot() { : > $O/shot-now; for i in $(seq 150); do [ -e $O/shot-done ] && break; sleep 0.1; done; }
+    microg_steps;;
   arm64win)   # windows of arm64 code on the test session's desktop: a native app's EGL window, hello's Vulkan on a SurfaceView
     L=$O/logcat.txt; . $O/arm64check.sh; NT=io.github.jimbambuli.ahl.nattest; P=io.github.jimbambuli.ahl.hello
     sh package install --abi arm64-v8a -S $(stat -c %s $A/nattest.apk) < $A/nattest.apk > $O/install-nattest.txt 2>&1

@@ -5,6 +5,8 @@ place on the display in pixels (the window's place plus each ancestor's offset, 
 (visibility VISIBLE up to the root) are listed.
 usage: viewdump.py ZIP [WINDOW-REGEX]          the lines
        viewdump.py --pick SELECTOR < LINES     "X Y" of the selected view's middle; exit 1 if there is none
+       viewdump.py --prop NAME ZIP [WINDOW-REGEX]   "WINDOW CLASS ID VALUE" of the shown views that have the exported property
+                                               NAME (ViewDebug.ExportedProperty, e.g. checked of a CompoundButton)
 SELECTOR: id/NAME or PACKAGE:id/NAME (its resource id; the last match), or CLASS[#N] (the N-th view, default 1, whose class
 name ends with .CLASS or is CLASS, in the window's order)."""
 import re, struct, sys, zipfile
@@ -41,15 +43,17 @@ def parse(data):
     named = lambda m: {names.get(k, k): (named(v) if isinstance(v, dict) else v) for k, v in m.items()}
     return named(top), named(maps[0])
 
-def walk(win, v, x, y, out):
+def walk(win, v, x, y, out, prop=None):
     if v.get("misc:visibility", 0) not in (0, "VISIBLE"): return
     left = x + v.get("layout:left", 0) + v.get("drawing:translationX", 0)
     top = y + v.get("layout:top", 0) + v.get("drawing:translationY", 0)
     w, h = v.get("layout:width", 0), v.get("layout:height", 0)
-    out.append("%s %s %s %d %d %d %d" % (win, v.get("meta:__name__", "?"), v.get("id", "NO_ID") or "NO_ID", left, top, w, h))
+    name, vid = v.get("meta:__name__", "?"), v.get("id", "NO_ID") or "NO_ID"
+    if prop is None: out.append("%s %s %s %d %d %d %d" % (win, name, vid, left, top, w, h))
+    elif prop in v: out.append("%s %s %s %s" % (win, name, vid, v[prop]))
     cx, cy = left - v.get("scrolling:scrollX", 0), top - v.get("scrolling:scrollY", 0)
     for k in sorted((k for k in v if isinstance(k, str) and k.startswith("meta:__child__")), key=lambda k: int(k[14:])):
-        walk(win, v[k], cx, cy, out)
+        walk(win, v[k], cx, cy, out, prop)
 
 def pick(sel, lines):
     rows = [l.split() for l in lines if len(l.split()) == 7]
@@ -67,12 +71,13 @@ if __name__ == "__main__":
         p = pick(sys.argv[2], sys.stdin.read().splitlines())
         if p is None: sys.exit(1)
         print(p); sys.exit(0)
-    out = []
+    out, prop = [], None
+    if sys.argv[1] == "--prop": prop = sys.argv[2]; del sys.argv[1:3]
     try: z = zipfile.ZipFile(sys.argv[1])
     except (zipfile.BadZipFile, OSError) as e: print("no dump: %s" % e, file=sys.stderr); sys.exit(1)
     for e in z.namelist():
         if not re.search(sys.argv[2] if len(sys.argv) > 2 else ".", e): continue
         try: top, root = parse(z.read(e))
         except Exception as ex: print("%s: %s" % (e, ex), file=sys.stderr); continue
-        walk(e.replace(" ", "_"), root, top.get("window:left", 0), top.get("window:top", 0), out)
+        walk(e.replace(" ", "_"), root, top.get("window:left", 0), top.get("window:top", 0), out, prop)
     print("\n".join(out))
