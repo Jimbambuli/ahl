@@ -219,7 +219,19 @@ end:
     return (*env)->NewStringUTF(env, out);
 }
 
-// code written at run time, run, changed and run again (a JIT compiler's steps: map writable, write, make executable)
+// code written at run time, run, changed and run again (a JIT compiler's steps: map writable, write, make executable,
+// and on arm64 tell the processor, as the compiler's __clear_cache does: the library links no compiler runtime)
+static void written(uint8_t* from, uint8_t* to) {
+#if defined(__aarch64__)
+    uint64_t ctr;
+    __asm__("mrs %0, ctr_el0" : "=r"(ctr));
+    const uintptr_t d = (uintptr_t)4 << ((ctr >> 16) & 15), i = (uintptr_t)4 << (ctr & 15);
+    for (uintptr_t a = (uintptr_t)from & ~(d - 1); a < (uintptr_t)to; a += d) __asm__ volatile("dc cvau, %0" : : "r"(a));
+    __asm__ volatile("dsb ish");
+    for (uintptr_t a = (uintptr_t)from & ~(i - 1); a < (uintptr_t)to; a += i) __asm__ volatile("ic ivau, %0" : : "r"(a));
+    __asm__ volatile("dsb ish\n isb");
+#endif
+}
 static jstring code(JNIEnv* env, jclass c) {
     static char out[256];
 #if defined(__aarch64__)
@@ -231,12 +243,12 @@ static jstring code(JNIEnv* env, jclass c) {
     if (m == MAP_FAILED) FAIL("mmap %d", errno);
     memcpy(m, f42, sizeof f42);
     if (mprotect(m, 4096, PROT_READ | PROT_EXEC) != 0) FAIL("mprotect exec %d", errno);
-    __builtin___clear_cache((char*)m, (char*)m + sizeof f42);
+    written(m, (uint8_t*)m + sizeof f42);
     int32_t a = ((int32_t (*)(void))m)();
     if (mprotect(m, 4096, PROT_READ | PROT_WRITE) != 0) FAIL("mprotect write %d", errno);
     memcpy(m, f43, sizeof f43);
     if (mprotect(m, 4096, PROT_READ | PROT_EXEC) != 0) FAIL("mprotect exec again %d", errno);
-    __builtin___clear_cache((char*)m, (char*)m + sizeof f43);
+    written(m, (uint8_t*)m + sizeof f43);
     int32_t b = ((int32_t (*)(void))m)();
     munmap(m, 4096);
     snprintf(out, sizeof out, "ok first %d changed %d", a, b);
