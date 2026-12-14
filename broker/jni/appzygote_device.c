@@ -58,7 +58,8 @@
 // Inside a Flatpak (box.sh appzygote in a portal sub-sandbox, AHL draft 7.2 §18) two more views, set by the sandbox:
 //   AHL_UID     the portal maps no uid, every process has the user's: getuid()/geteuid()/getgid()/getegid() report the app's
 //               uid, and a peer inside the sandbox (SO_PEERCRED pid != 0) has the app's credentials, so that
-//               ZygoteConnection refuses the app's own processes as on a device (the user's uid may be 1000, the system's)
+//               ZygoteConnection refuses the app's own processes as on a device (the user's uid may be 1000, the system's); in the shell
+//               client (box.sh am) the shell's uid, for the programs it runs too
 //   AHL_WORLD   the device world's real directory (/app/ahl/device): its paths are symlinks there, so readlink() of a
 //               descriptor under /proc/self/fd/ gives the path below it as on a device (/system/..., /apex/...); the
 //               zygote's descriptor check before each fork (fd_utils.cpp) knows only those
@@ -452,8 +453,10 @@ static void init_socket(const char* name) {
 }
 __attribute__((constructor)) static void zygote_sockets(void) {
     resolve_next();
-    const char* v = getenv("AHL_UID");   // the zygote's views (Flatpak, above), kept by its children (forks), not in their environment
-    if (v != NULL) { app_uid = (int32_t)strtol(v, NULL, 10); unsetenv("AHL_UID"); }
+    // the views of the Flatpak (above): a zygote's are kept by its children (forks), not in their environment; the shell
+    // client's (box.sh am) by the programs it runs as well (a test's shell command: UiAutomationConnection, Runtime.exec)
+    const char* v = getenv("AHL_UID");
+    if (v != NULL) { app_uid = (int32_t)strtol(v, NULL, 10); if (getenv("AHL_ZYGOTE_SOCKETS") != NULL) unsetenv("AHL_UID"); }
     if (getenv("AHL_UIDS") != NULL) { shared = 1; unsetenv("AHL_UIDS"); }
     v = getenv("AHL_OWN_UID");   // a program run by a process of the shared sandbox: that process' uid
     if (v != NULL) { shared = 1; own_uid = own_gid = (int32_t)strtol(v, NULL, 10); }
