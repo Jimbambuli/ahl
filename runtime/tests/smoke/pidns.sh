@@ -51,6 +51,10 @@ if [ "$mode" = in ]; then
   for p in $A $AB; do run $p --es step mark; wait_done $p mark; done
   BP=$(sed -n 's/.*broker: serving .* broker pid \([0-9]*\) .*/\1/p' $O/broker.log | head -1)
   read -r IA PA < <(forked $A); read -r IB PB < <(forked $AB); ZA=$(st $PA PPid) ZB=$(st $PB PPid)
+  # what the app's own code might hand over on the broker's socket for its memory (ahl.ProcessMemory), each refused; then the
+  # system's measure of every process (dumpsys meminfo: Debug.getMemoryInfo in the broker, from the descriptor of the start)
+  run $A --es step smaps; wait_done $A smaps
+  timeout 120 bash $B/box.sh am cmd dumpsys meminfo > $O/meminfo.txt 2>&1
   echo "pids broker $BP $A $PA inner $IA zygote $ZA $AB $PB inner $IB zygote $ZB" > $O/ns.txt
   { echo "ns self $$ pidns $(readlink /proc/self/ns/pid) mntns $(readlink /proc/self/ns/mnt) userns $(readlink /proc/self/ns/user)"
     row broker $BP; row $A $PA; row $A-zygote $ZA; row $AB $PB; row $AB-zygote $ZB
@@ -109,12 +113,17 @@ if [ "$mode" = in ]; then
   timeout 60 bash $B/box.sh am cmd dumpsys activity processes > $O/am-2.txt 2>&1
   run $A --es step mark; wait_done $A mark 2
   read -r IA2 PA2 < <(forked $A); echo "restarted $A $PA2 inner $IA2" >> $O/ns.txt
-  # stopped as the user stops it (force-stop), started again
+  # stopped as the user stops it (force-stop), started again; meanwhile isoapp floods its sandbox's socket for the hand-overs of
+  # smaps (ahl.ProcessMemory): isoapp2's new process hands over its own all the same, and its start is not held (it ends
+  # before the flood does)
+  run $A --es step flood --ei seconds 20; wait_done $A flood
   sh activity force-stop $AB >> $O/start.txt 2>&1
   for i in $(seq 100); do [ -e /proc/$PB ] || break; sleep 0.1; done
   echo "stopped $AB $PB $([ -e /proc/$PB ] && echo alive || echo gone)" >> $O/ns.txt
   run $AB --es step mark; wait_done $AB mark 2
+  echo "flood-during-restart $(lines $A | grep -q '^NSP flood .* ended ' && echo ended || echo running)" >> $O/ns.txt
   read -r IB2 PB2 < <(forked $AB); echo "restarted $AB $PB2 inner $IB2" >> $O/ns.txt
+  for i in $(seq 300); do lines $A | grep -q '^NSP flood .* ended ' && break; sleep 0.1; done
   timeout 60 bash $B/box.sh am cmd dumpsys activity processes > $O/am-3.txt 2>&1
   # AHL draft 8.3 §6.2, §6.5 (F2.1): another app's process through a pidfd (a peer of a Unix socket: SO_PEERPIDFD), and a shared
   # user id (isoshare, isoshare2: one uid, one sandbox, each its own data; with INTERNET as isoapp, in the host's network namespace)
@@ -188,6 +197,7 @@ if [ "$mode" = check ]; then
   # does not read the links of a process that is not dumpable: the same user namespace, no capability there)
   v() { local r=$(awk -v n="$1" -v k="$2" '$1 == "ns" && $2 == n {for (i = 3; i < NF; i++) if ($i == k && $(i + 1) != "-") print $(i + 1)}' $O/ns.txt)
     [ -n "$r" ] || r=$(cat $O/app-a.txt $O/app-b.txt $O/share-1.txt $O/share-2.txt 2>/dev/null | awk -v n="$1" -v k="$2" '$1 == "NSP" && $2 == "me" && $3 == n {for (i = 4; i < NF; i++) if ($i == k) r = $(i + 1)} END {print r}'); echo $r; }
+  hp=$([ "$(grep -m1 '^anon-vma-names ' $O/ns.txt | cut -d' ' -f2)" = yes ] && echo full || echo reduced)   # the kernel's (below)
   for x in "a $A $AB" "b $AB $A"; do read -r s me other <<< "$x"; L=$O/app-$s.txt; n=${me##*.}
     chk "$n: both steps ran" "grep -q '^NSP done mark $me' $L && grep -q '^NSP done probe $me' $L && ! grep -q '^NSP FAILED' $L"
     chk "$n: a pid namespace of its own, not the broker's nor the other app's" "[ -n '$(v $me pidns)' ] && [ '$(v $me pidns)' != '$(v broker pidns)' ] && [ '$(v $me pidns)' != '$(v $other pidns)' ] && [ \"\$(zyg $me)\" = ok ]"
@@ -196,12 +206,15 @@ if [ "$mode" = check ]; then
     chk "$n: it sees the processes of its sandbox only (as many as the broker counts in its pid namespace)" "[ \$(grep -m1 '^NSP procs $me ' $L | tr ';' '\n' | grep -c ':') = \$(grep '^members $me ' $O/ns.txt | wc -w | awk '{print \$1 - 2}') ]"
     chk "$n: the system has it under its outer pid, it itself and getMyMemoryState under its own (frameworks-base-0020)" "grep -qE 'ProcessRecord\\{[0-9a-f]+ $(g $me 1):$me/' $O/am-1.txt && grep -q '^NSP system $me getMyMemoryState pid $(g $me 2) ' $L && grep -q '^NSP me $me uid [0-9]* pid $(g $me 2) ' $L"
     # AHL 8.3 §6.4 (RAM over PSS): ActivityManagerService measures the app's process as system_server does on a device
-    # (Debug.getMemoryInfo: /proc/PID/smaps of a process that is not dumpable; natively the broker owns the parent of the app's
-    # user namespace), for the app's own pid; pid 1 of its namespace is no process of the system's. Its Dalvik and native parts
-    # are the mappings ART and the allocator name (prctl PR_SET_VMA_ANON_NAME), which a kernel without CONFIG_ANON_VMA_NAME
-    # does not keep: recorded. In a Flatpak the broker has no such right in the portal's sub-sandbox: recorded (owner point SB1)
+    # (Debug.getMemoryInfo of the process' smaps), for the app's own pid; pid 1 of its namespace is no process of the system's.
+    # The process is not dumpable, and in a Flatpak the broker may not open its /proc/PID/smaps: the process handed over a
+    # descriptor of its own at its start (ahl.ProcessMemory, libahl_d_appzygote, frameworks-base-0026), natively the same way.
+    # Its Dalvik and native parts are the mappings ART and the allocator name (prctl PR_SET_VMA_ANON_NAME), which a kernel
+    # without CONFIG_ANON_VMA_NAME does not keep (a limit of the target system): recorded, and the self-test says so
     echo "note $n: getProcessMemoryInfo: $(grep -m1 "^NSP memory $me " $L | cut -d' ' -f4-) (anon VMA names: $(grep -m1 '^anon-vma-names ' $O/ns.txt | cut -d' ' -f2))" >> $O/summary.txt
-    grep -q '^where flatpak' $O/ns.txt || chk "$n: getProcessMemoryInfo of its own pid: its PSS (> 0), none for its namespace's pid 1" "grep -qE '^NSP memory $me dalvik [0-9]+ native [0-9]+ total [1-9][0-9]* init 0\$' $L"
+    chk "$n: its process handed over its own smaps at its start, the broker keeps it" "grep -aq 'process memory: pid $(g $me 1): its smaps kept\$' $O/logcat.txt"
+    chk "$n: getProcessMemoryInfo of its own pid: its PSS (> 0), none for its namespace's pid 1" "grep -qE '^NSP memory $me dalvik [0-9]+ native [0-9]+ total [1-9][0-9]* init 0\$' $L"
+    chk "$n: the self-test reports the heaps as the kernel keeps them (ro.ahl.memory_heaps: full with anonymous VMA names, else reduced)" "grep -q '^NSP heaps $me $hp: ' $L"
     chk "$n: its own marker readable and changeable (read, append, chmod, setxattr)" "grep -q '^NSP t own read .* =OPEN read=marker-$me' $L && grep -q '^NSP t own append .* =OPEN' $L && grep -q '^NSP t own chmod .* =OPEN' $L && grep -q '^NSP t own setxattr .* =OPEN' $L"
     chk "$n: the other's marker and data by their paths: ENOENT for every operation" "[ \$(grep -c '^NSP t $other [a-z]* ' $L) -ge 18 ] && ! grep '^NSP t $other [a-z]* ' $L | grep -qv '=e2\$'"
     # a pid the app sees is one of its own sandbox (its procfs is its own, above): the other's number names that one then
@@ -237,6 +250,20 @@ if [ "$mode" = check ]; then
     chk "$n: the world's dalvik-cache (the boot dexopt's code) readable, nothing in it changeable (append, chmod, setxattr, create refused)" "grep -qE '^NSP dalvik-cache $me [1-9][0-9]* /data/dalvik-cache/x86_64/[^ ]+@classes.vdex\$' $L && grep -q '^NSP t dalvik-cache read .* =OPEN\$' $L && [ \$(grep -cE '^NSP t dalvik-cache (append|chmod|setxattr|create) ' $L) -ge 4 ] && ! grep -E '^NSP t dalvik-cache (append|chmod|setxattr|create) ' $L | grep -qvE '=e(30|13)\$'"
   done
   PA=$(g $A 1); PB=$(g $AB 1)
+  # the hand-overs of the app's own code (ahl.ProcessMemory): refused, the descriptor of its start kept; the system's measure of
+  # the app (dumpsys meminfo's PSS of each process) is its own memory, not the huge one of the file it handed over; each
+  # process' descriptor closed when it ended (killed, force-stopped: the zygote's report)
+  refused() { grep -ac "process memory: pid $PA: its smaps refused: $1\$" $O/logcat.txt; }
+  chk "its own code's hand-overs refused: its smaps again, a file of its own and a pipe (not procfs), its status (not its smaps)" \
+    "[ \$(grep -c '^NSP smaps $A sent ' $O/app-a.txt) = 4 ] && [ \$(refused 'it handed one over already') = 1 ] && [ \$(refused 'not a file of procfs') = 2 ] && [ \$(refused 'not its own smaps') = 1 ]"
+  pss() { awk '/^Total PSS by process/ {p = 1; next} p && /^$/ {p = 0} p' $O/meminfo.txt | sed -n "s/^ *\([0-9,]*\)K: $A (pid $PA[ )].*/\1/p" | tr -d ,; }
+  chk "dumpsys meminfo: the app's PSS as the system measures it, more than 0 and not the file's 999999 kB" "p=\$(pss) && [ -n \"\$p\" ] && [ \"\$p\" -gt 0 ] && [ \"\$p\" -lt 999999 ]"
+  # a flood of another sandbox's socket (isoapp: four threads for 20 s, its queue full) holds no hand-over and no start of isoapp2
+  PB2=$(sed -n "s/^restarted $AB \([0-9]*\) .*/\1/p" $O/ns.txt)
+  echo "note flood: $(grep -m1 '^NSP flood .* ended ' $O/app-a.txt | cut -d' ' -f4-)" >> $O/summary.txt
+  chk "isoapp floods its sandbox's socket (its queue full: hand-overs refused at once), meanwhile isoapp2 started again: its new process' smaps kept, its start done before the flood ended" \
+    "grep -qE '^NSP flood $A ended sent [0-9]+ full [1-9][0-9]*\$' $O/app-a.txt && grep -q '^flood-during-restart running\$' $O/ns.txt && [ -n '$PB2' ] && grep -aq 'process memory: pid $PB2: its smaps kept\$' $O/logcat.txt"
+  chk "the descriptor of each ended process closed (killed, force-stopped)" "grep -aq 'smaps of pid $PA: closed, the process ended' $O/logcat.txt && grep -aq 'smaps of pid $PB: closed, the process ended' $O/logcat.txt"
   chk "the broker sees each app's marker through its own (parent) view of the app's processes" "grep -q '^broker-sees $A marker-$A' $O/ns.txt && grep -q '^broker-sees $AB marker-$AB' $O/ns.txt"
   chk "each app's marker in the shared storage is in the data directory's storage/0 (the broker's view)" "grep -q '^broker-sees-storage $A marker-$A' $O/ns.txt && grep -q '^broker-sees-storage $AB marker-$AB' $O/ns.txt"
   chk "ActivityManagerService has both apps under the pids the broker sees" "grep -qE 'ProcessRecord\\{[0-9a-f]+ $PA:$A/' $O/am-1.txt && grep -qE 'ProcessRecord\\{[0-9a-f]+ $PB:$AB/' $O/am-1.txt"

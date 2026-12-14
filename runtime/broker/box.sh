@@ -163,6 +163,8 @@ fi
 # (graphics: Venus, §11), only the app's uid mapped, no capabilities. The broker sockets of the app's isolated processes,
 # one per isolated uid, at /dev/socket/isolated/UID (ahl.SystemZygote: SOCK without .sock, .iso). libahl_d_appzygote: what
 # the sandbox refuses of the zygote's specialization, init's sockets, and an isolated process' confinement.
+# /dev/socket/ahl_smaps: the broker's datagram socket of this sandbox alone (AHL_APP_SMAPS from ahl.SystemZygote), where each
+# process the zygote forks hands over a descriptor of its own /proc/self/smaps (ahl.ProcessMemory, libahl_d_appzygote).
 # /data/system holds the broker's socket unsolzygotesocket (ahl.SystemZygote reportExits: the zygote's reports of its
 # children's ends), read only for the app natively.
 # A privileged or platform-signed app (AHL_APP_STAGED=1 from ahl.SystemZygote) sees /data/app read only, the sessions' staging
@@ -179,7 +181,7 @@ fi
 # Inside a Flatpak (AHL draft 7.2 §18) the sandbox is a portal sub-sandbox (flatpak-spawn --sandbox --expose-pids: its pid
 # namespace inside the broker's), in which this role runs again (appzygote-in): the device's paths are symlinks in its own root
 # and /dev, /data is the app's root directory with its data and code as symlinks in it. Its /dev/socket is the directory
-# SOCK.dev (without .sock), exposed alone: hard links of the app's broker socket, logd's, its render server's and
+# SOCK.dev (without .sock), exposed alone: hard links of the app's broker socket, logd's, its ahl_smaps, its render server's and
 # dnsproxyd (group inet), the isolated processes' directory as a symlink; the zygote makes its sockets there, where the broker
 # connects (ahl.SystemZygote). The portal maps no uid: libahl_d_appzygote reports the app's (AHL_UID) and the device paths of
 # descriptors in the world (AHL_WORLD) for the zygote's descriptor check.
@@ -273,6 +275,7 @@ if [ "$role" = appzygote ]; then
     if [ ${#PK[@]} = 0 ]; then ln $sock $S/rpc_servicemanager; else ln -s $sock $S/uid; mkdir $S/rpc_servicemanager; fs+=(--sandbox-expose-path=$sock)
       G=$d/pkg group "${PK[@]}"; fs+=(--sandbox-expose-path=$AHL_STORE); fi
     [ -S $DW/socket/logdw ] && ln -L $DW/socket/logdw $S/logdw
+    [ -S "$AHL_APP_SMAPS" ] && ln $AHL_APP_SMAPS $S/ahl_smaps
     if [ "$AHL_APP_STAGED" = 1 ]; then rm -rf $d/root/app; ln -sfn $AHL_REG $d/root/app; fs+=(--sandbox-expose-path-ro=$AHL_REG)
     elif [ -n "$AHL_APP_CODE" ]; then V=$AHL_RUN/code/$uid; rm -rf $V; mkdir -p $V; fs+=(--sandbox-expose-path-ro=$V)
       for c in $AHL_APP_CODE; do mkdir -p $d/root/app/${c%/*} $V/${c%/*}; cp -al $AHL_REG/$c $V/$c; ln -sfn $V/$c $d/root/app/$c; done; fi
@@ -312,7 +315,7 @@ if [ "$role" = appzygote ]; then
     --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $WP/product /product --ro-bind $DV/apex /apex --symlink system/system_ext /system_ext --ro-bind $WP/linkerconfig /linkerconfig \
     --ro-bind $DV/odm /odm --ro-bind $DV/oem /oem --proc /proc "${sys[@]}" --dev /dev --dev-bind /dev/null /dev/hwbinder --dev-bind-try /dev/udmabuf /dev/udmabuf --ro-bind $PV /dev/__properties__ "${acb[@]}" \
     --bind $d/root /data --ro-bind-try $d/root/system /data/system --ro-bind $DC /data/dalvik-cache --ro-bind $KC /data/misc/keychain "${code[@]}" "${data[@]}" \
-    "${sm[@]}" --bind-try $DW/socket/logdw /dev/socket/logdw --bind $DW/venus/app-$uid/vtest /dev/socket/venus "${dns[@]}" "${iso[@]}" "${st[@]}" \
+    "${sm[@]}" --bind-try $DW/socket/logdw /dev/socket/logdw ${AHL_APP_SMAPS:+--bind-try $AHL_APP_SMAPS /dev/socket/ahl_smaps} --bind $DW/venus/app-$uid/vtest /dev/socket/venus "${dns[@]}" "${iso[@]}" "${st[@]}" \
     --chdir / --clearenv --setenv PATH /system/bin:/vendor/bin "${NE[@]}" --setenv LD_PRELOAD /system/lib64/libahl_d_appzygote.so \
     --setenv AHL_ZYGOTE_SOCKETS 1 ${AHL_APP_SHARED:+--setenv AHL_UIDS 1} ${AHL_SDK:+--setenv AHL_SDK $AHL_SDK --setenv AHL_RELEASE $AHL_RELEASE} /system/bin/app_process64 -Xzygote /system/bin --zygote --socket-name=zygote "${LP[@]}" < /dev/null > /dev/null 2>&1
 fi

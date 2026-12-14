@@ -32,6 +32,12 @@ import java.nio.file.Files;
  *   --es step walk    with --es other PKG: every path its file system shows from / (symbolic links followed: /system and the
  *                     others into /app/ahl/device, /dev, /data's parents; not /proc and /sys), any that names the other app
  *                     or is a marker other than its own (AHL 8.3 §6.5: no link, device path or parent opens a way)
+ *   --es step smaps   what the app's own code might hand over on the broker's /dev/socket/ahl_smaps (ahl.ProcessMemory), each
+ *                     of which the broker refuses: its own /proc/self/smaps again (its process handed it over at its start),
+ *                     a file of its own named smaps that claims a huge Pss, a pipe (a read that would never end), its own
+ *                     /proc/self/status
+ *   --es step flood   --ei seconds S: its sandbox's socket for hand-overs flooded for S seconds in the background, its line
+ *                     "flood PKG ended sent N full M" at the end (another app's hand-overs are not held by it)
  * One line each on standard error (the app's log): "NSP t OWNER OP TARGET =OPEN|eERRNO [what was read]", then "NSP done STEP PKG".
  */
 public class NsProbe extends Activity {
@@ -63,6 +69,8 @@ public class NsProbe extends Activity {
             else if ("steal".equals(step)) steal(i.getStringExtra("other"));
             else if ("reach".equals(step)) reach(i.getStringExtra("paths"), i.getIntExtra("port", 0), i.getStringExtra("abstract"));
             else if ("walk".equals(step)) walk(i.getStringExtra("other"));
+            else if ("smaps".equals(step)) smaps();
+            else if ("flood".equals(step)) flood(i.getIntExtra("seconds", 15));
             else if ("look".equals(step)) for (String p : i.getStringExtra("paths").split(",")) open("look:" + p.substring(0, p.indexOf('=')), "list", p.substring(p.indexOf('=') + 1), DIR);
             else if ("share".equals(step)) for (String p : new String[] {"/data/user/0/" + i.getStringExtra("other") + "/files/ns-marker", "/data/data/" + i.getStringExtra("other") + "/files/ns-marker"}) change("shared", p);
             else log("FAILED step? " + step);
@@ -119,6 +127,54 @@ public class NsProbe extends Activity {
         } catch (RuntimeException e) { return "hint " + pkg + " FAILED " + e; }
     }
 
+    /** one datagram with descriptor fd on the broker's socket of its sandbox, as libahl_d_appzygote hands over at the start;
+     *  false: refused at once (the queue full, timeout ms) */
+    static boolean handOver(java.io.FileDescriptor fd, int timeout) throws java.io.IOException {
+        try (android.net.LocalSocket c = new android.net.LocalSocket(android.net.LocalSocket.SOCKET_DGRAM)) {
+            c.connect(new android.net.LocalSocketAddress("/dev/socket/ahl_smaps", android.net.LocalSocketAddress.Namespace.FILESYSTEM));
+            c.setSoTimeout(timeout);
+            c.setFileDescriptorsForSend(new java.io.FileDescriptor[] {fd});
+            try { c.getOutputStream().write(0); return true; }
+            catch (java.io.IOException e) { return false; }
+        }
+    }
+
+    void smaps() throws Exception {
+        File fake = new File(getFilesDir(), "smaps");
+        try (FileOutputStream o = new FileOutputStream(fake)) { o.write("00400000-00500000 r-xp 00000000 00:00 0 [anon:fake]\nPss: 999999 kB\n".getBytes()); }
+        android.os.ParcelFileDescriptor[] pipe = android.os.ParcelFileDescriptor.createPipe();
+        try (FileInputStream again = new FileInputStream("/proc/self/smaps"); FileInputStream own = new FileInputStream(fake);
+                FileInputStream status = new FileInputStream("/proc/self/status")) {
+            Object[][] all = {{"again", again.getFD()}, {"fake", own.getFD()}, {"pipe", pipe[0].getFileDescriptor()}, {"status", status.getFD()}};
+            for (Object[] k : all) {
+                try { log("smaps " + pkg + (handOver((java.io.FileDescriptor) k[1], 5000) ? " sent " : " full ") + k[0]); }
+                catch (java.io.IOException e) { log("smaps " + pkg + " " + k[0] + " not sent: " + e); }
+            }
+        } finally { pipe[0].close(); pipe[1].close(); }
+    }
+
+    /** its sandbox's socket flooded for seconds by four threads (a pipe with each datagram, every one refused), in the
+     *  background: what another app's hand-overs meet meanwhile; then "flood PKG ended sent N full M" (M: refused at once) */
+    void flood(int seconds) {
+        java.util.concurrent.atomic.AtomicLong sent = new java.util.concurrent.atomic.AtomicLong(), full = new java.util.concurrent.atomic.AtomicLong();
+        long end = android.os.SystemClock.uptimeMillis() + seconds * 1000L;
+        Thread[] t = new Thread[4];
+        for (int i = 0; i < t.length; i++) {
+            t[i] = new Thread(() -> {
+                try {
+                    android.os.ParcelFileDescriptor[] pipe = android.os.ParcelFileDescriptor.createPipe();
+                    while (android.os.SystemClock.uptimeMillis() < end) (handOver(pipe[0].getFileDescriptor(), 1) ? sent : full).incrementAndGet();
+                    pipe[0].close(); pipe[1].close();
+                } catch (java.io.IOException e) { log("flood " + pkg + " " + e); }
+            });
+            t[i].start();
+        }
+        new Thread(() -> {
+            for (Thread x : t) try { x.join(); } catch (InterruptedException e) { }
+            log("flood " + pkg + " ended sent " + sent.get() + " full " + full.get());
+        }).start();
+    }
+
     void mark() throws Exception {
         File m = new File(getFilesDir(), "ns-marker");
         try (FileOutputStream o = new FileOutputStream(m)) { o.write(("marker-" + pkg).getBytes()); }
@@ -134,6 +190,9 @@ public class NsProbe extends Activity {
         // process, which is not dumpable), as the caller names its pid; pid 1 of its namespace is none of the system's
         android.os.Debug.MemoryInfo[] mi = am.getProcessMemoryInfo(new int[] {Process.myPid(), 1});
         log("memory " + pkg + " dalvik " + mi[0].dalvikPss + " native " + mi[0].nativePss + " total " + mi[0].getTotalPss() + " init " + mi[1].getTotalPss());
+        // the self-test's report of what that measure tells with this kernel (ahl.ProcessMemory)
+        try { log("heaps " + pkg + " " + Class.forName("android.os.SystemProperties").getMethod("get", String.class).invoke(null, "ro.ahl.memory_heaps")); }
+        catch (ReflectiveOperationException e) { log("heaps " + pkg + " ? " + e); }
         // the records of its earlier processes' ends, with the pids it knew them by (getHistoricalProcessExitReasons)
         StringBuilder ex = new StringBuilder();
         for (android.app.ApplicationExitInfo i : am.getHistoricalProcessExitReasons(null, 0, 0)) ex.append(i.getPid()).append(':').append(i.getReason()).append(',');
