@@ -2,7 +2,7 @@
 # titlebars.sh OUT kwin|mutter [FONT]: the desktop's own title bars, for comparing the world's window bars (ahl.DesktopLook,
 # round SF1), in a private test session (its own runtime directory and session bus, never the user's):
 #   kwin    KCalc with KWin's Breeze decoration in a KDE session's environment, kdeglobals [WM] activeFont FONT (QFont's string,
-#           default Noto Sans 10): its frame and client geometry from a KWin script (the title bar: client y - frame y) in
+#           default Noto Sans 10) and windowback.sh's header colours: its frame and client geometry from a KWin script (the title bar: client y - frame y) in
 #           OUT/kwin.log ("REFGEO"), a screenshot OUT/shot.png
 #   mutter  a libadwaita window (AdwToolbarView with an AdwHeaderBar) and a GTK window with an AdwHeaderBar as its title bar,
 #           gtk-font-name FONT (default the desktop's): the header bars' allocated heights in OUT/adw.txt ("REFADW"), a
@@ -18,7 +18,8 @@ if [ -z "$REF_IN" ]; then
 fi
 [ "$XDG_RUNTIME_DIR" = $O/xdg ] || exit 2
 if [ $C = kwin ]; then
-  printf '[WM]\nactiveFont=%s\n' "$FONT" > $XDG_CONFIG_HOME/kdeglobals
+  # the colours of windowback.sh's look (Breeze light's header)
+  printf '[WM]\nactiveFont=%s\n\n[Colors:Header]\nBackgroundNormal=222,224,226\nForegroundNormal=35,38,41\n\n[Colors:Header][Inactive]\nBackgroundNormal=239,240,241\nForegroundNormal=112,125,138\n' "$FONT" > $XDG_CONFIG_HOME/kdeglobals
   XDG_CURRENT_DESKTOP=KDE KDE_FULL_SESSION=true KDE_SESSION_VERSION=6 QT_FORCE_STDERR_LOGGING=1 QT_LOGGING_RULES="kwin_scripting.debug=true;js.debug=true" KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen --socket ahlref --width 1600 --height 1400 > $O/kwin.log 2>&1 & KP=$!
   for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlref ] && break; sleep 0.2; done; export WAYLAND_DISPLAY=ahlref
   XDG_CURRENT_DESKTOP=KDE KDE_FULL_SESSION=true KDE_SESSION_VERSION=6 kcalc > $O/app.log 2>&1 & AP=$!; sleep 4
@@ -30,7 +31,7 @@ JS
   dbus-send --session --print-reply --dest=org.kde.KWin /Scripting/Script$id org.kde.kwin.Script.run >> $O/load.txt 2>&1
   sleep 1; spectacle -b -n -f -o $O/shot.png > /dev/null 2>&1
   grep -o 'REFGEO.*' $O/kwin.log | head -3 > $O/geo.txt
-  kill $AP; sleep 0.5; kill $KP; wait $KP 2>/dev/null
+  kill $AP; sleep 0.5; kill $KP; wait $KP 2>/dev/null; true
 else
   GSETTINGS_BACKEND=memory mutter --headless --wayland --no-x11 --wayland-display ahlref --virtual-monitor 1600x1400@60 > $O/mutter.log 2>&1 & KP=$!
   for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlref ] && break; sleep 0.2; done; export WAYLAND_DISPLAY=ahlref
