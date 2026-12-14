@@ -13,8 +13,11 @@
  *    the helper, which gets the file's descriptor with the stream's start, writes the frames there.
  * Every other ioctl() goes to the kernel.
  *
- * What a kernel driver has and this has not: the end of a stream when its file is closed (the HAL stops the stream before
- * it closes), a stream owner per open file (one stream per camera, whichever descriptor asks), controls, poll().
+ * A camera's format, buffers and stream belong to the open file that set them up, as with a driver: another open file of
+ * the device gets EBUSY, and they end with that file. Nothing tells this library of a close(); it knows the owning file by
+ * its position, which is the open file's own and of no other use on a device (owner_mark), and sees that it is closed at
+ * the next call on the camera: until then a stream of a file closed without VIDIOC_STREAMOFF goes on (the HAL stops its
+ * stream before it closes). What a kernel driver has and this has not: controls, poll().
  */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -54,6 +57,8 @@ struct camera {
     uint32_t n_buffers, buffer_size;            /* VIDIOC_REQBUFS */
     bool streaming;
     bool refused;                               /* the user refused the camera for this format's stream (until VIDIOC_S_FMT) */
+    int32_t owner_fd; off_t owner_mark;         /* the open file the format, the buffers and the stream belong to: a descriptor of
+                                                   it and its position; mark 0: none */
     uint8_t state[AHL_CAMERA_BUFFERS];
     struct frame filled[AHL_CAMERA_BUFFERS];    /* the frames to dequeue, oldest first */
     uint32_t n_filled, sequence;
@@ -185,6 +190,20 @@ static struct camera* device_of(int32_t fd) {
     return NULL;
 }
 
+static void release(struct camera* c) {   /* with lock: no stream, no buffers, no owner; the format stays the device's */
+    c->streaming = false; c->refused = false; c->n_buffers = 0; c->n_filled = 0; c->owner_mark = 0;
+    memset(c->state, BUF_CALLER, sizeof c->state);
+    pthread_cond_broadcast(&changed);
+}
+
+/* The open file fd is the one the camera's stream state belongs to, taking it if it belongs to none; with lock */
+static bool owns(struct camera* c, int32_t fd) {
+    static off_t marks = (off_t)1 << 40;
+    if (c->owner_mark != 0) return lseek(fd, 0, SEEK_CUR) == c->owner_mark;
+    c->owner_fd = fd; c->owner_mark = ++marks;
+    return lseek(fd, c->owner_mark, SEEK_SET) == c->owner_mark;
+}
+
 static bool first_of_size(const struct camera* c, uint32_t j) {
     for (uint32_t k = 0; k < j; k++)
         if (c->modes[k].width == c->modes[j].width && c->modes[k].height == c->modes[j].height) return false;
@@ -271,7 +290,7 @@ static int32_t device_ioctl(struct camera* c, int32_t fd, uint32_t request, void
         case VIDIOC_S_FMT: {
             struct v4l2_format* f = arg;
             if (f->type != V4L2_BUF_TYPE_VIDEO_CAPTURE) return fail(EINVAL);
-            if (c->n_buffers != 0) return fail(EBUSY);
+            if (!owns(c, fd) || c->n_buffers != 0) return fail(EBUSY);
             /* the size asked for, at the rate so far if it is the size so far, else at its fastest; for a size it does not
                have a driver takes its nearest: here the camera's first mode */
             const bool same = f->fmt.pix.width == c->width && f->fmt.pix.height == c->height;
@@ -293,7 +312,7 @@ static int32_t device_ioctl(struct camera* c, int32_t fd, uint32_t request, void
             if (p->type != V4L2_BUF_TYPE_VIDEO_CAPTURE) return fail(EINVAL);
             if (c->width == 0) { const struct mode* m = mode_for(c, c->modes[0].width, c->modes[0].height, 0, 1); c->width = m->width; c->height = m->height; c->fps_num = m->fps_num; c->fps_den = m->fps_den; }
             if (request == VIDIOC_S_PARM) {
-                if (c->streaming) return fail(EBUSY);
+                if (!owns(c, fd) || c->streaming) return fail(EBUSY);
                 const struct v4l2_fract t = p->parm.capture.timeperframe;   /* the time per frame: the rate is its inverse */
                 const struct mode* m = mode_for(c, c->width, c->height, t.numerator == 0 ? 0 : t.denominator, t.numerator);
                 c->fps_num = m->fps_num; c->fps_den = m->fps_den;
@@ -306,12 +325,14 @@ static int32_t device_ioctl(struct camera* c, int32_t fd, uint32_t request, void
         case VIDIOC_REQBUFS: {
             struct v4l2_requestbuffers* r = arg;
             if (r->type != V4L2_BUF_TYPE_VIDEO_CAPTURE || r->memory != V4L2_MEMORY_MMAP) return fail(EINVAL);
-            if (c->streaming) return fail(EBUSY);
+            if (r->count == 0 && c->owner_mark == 0) return 0;
+            if (!owns(c, fd) || c->streaming) return fail(EBUSY);
             if (r->count != 0 && c->buffer_size == 0) return fail(EINVAL);   /* no format set */
             const uint32_t count = r->count < AHL_CAMERA_BUFFERS ? r->count : AHL_CAMERA_BUFFERS;
             if (ftruncate(fd, (off_t)count * c->buffer_size) != 0) return fail(ENOMEM);
-            c->n_buffers = count; c->n_filled = 0;
-            memset(c->state, BUF_CALLER, sizeof c->state);
+            release(c);   /* without buffers the device is any open file's again */
+            if (count != 0 && !owns(c, fd)) return fail(EBUSY);
+            c->n_buffers = count;
             r->count = count; r->capabilities = V4L2_BUF_CAP_SUPPORTS_MMAP;
             return 0;
         }
@@ -325,6 +346,7 @@ static int32_t device_ioctl(struct camera* c, int32_t fd, uint32_t request, void
         }
         case VIDIOC_QBUF: {
             struct v4l2_buffer* b = arg;
+            if (c->owner_mark == 0 || !owns(c, fd)) return fail(EBUSY);
             if (b->type != V4L2_BUF_TYPE_VIDEO_CAPTURE || b->memory != V4L2_MEMORY_MMAP || b->index >= c->n_buffers ||
                 c->state[b->index] != BUF_CALLER) return fail(EINVAL);
             c->state[b->index] = BUF_QUEUED;
@@ -338,6 +360,7 @@ static int32_t device_ioctl(struct camera* c, int32_t fd, uint32_t request, void
         case VIDIOC_DQBUF: {
             struct v4l2_buffer* b = arg;
             if (b->type != V4L2_BUF_TYPE_VIDEO_CAPTURE || b->memory != V4L2_MEMORY_MMAP) return fail(EINVAL);
+            if (c->owner_mark == 0 || !owns(c, fd)) return fail(EBUSY);
             for (;;) {   /* waits for a frame, as a device opened without O_NONBLOCK */
                 if (!c->present) return fail(ENODEV);
                 if (!c->streaming) return fail(EINVAL);
@@ -355,6 +378,7 @@ static int32_t device_ioctl(struct camera* c, int32_t fd, uint32_t request, void
         }
         case VIDIOC_STREAMON: {
             if (*(const uint32_t*)arg != V4L2_BUF_TYPE_VIDEO_CAPTURE) return fail(EINVAL);
+            if (c->owner_mark == 0 || !owns(c, fd)) return fail(EBUSY);
             if (c->streaming) return 0;
             if (c->n_buffers == 0) return fail(EINVAL);
             if (c->refused) return fail(EACCES);
@@ -375,6 +399,8 @@ static int32_t device_ioctl(struct camera* c, int32_t fd, uint32_t request, void
         }
         case VIDIOC_STREAMOFF: {
             if (*(const uint32_t*)arg != V4L2_BUF_TYPE_VIDEO_CAPTURE) return fail(EINVAL);
+            if (c->owner_mark == 0) return 0;
+            if (!owns(c, fd)) return fail(EBUSY);
             const bool was = c->streaming;
             c->streaming = false; c->n_filled = 0;   /* every buffer is the caller's again */
             memset(c->state, BUF_CALLER, sizeof c->state);
@@ -401,6 +427,16 @@ int ioctl(int fd, int request, ...) {   /* libc's prototype */
         pthread_mutex_lock(&lock);
         struct camera* c = device_of(fd);
         if (c != NULL) {
+            if (c->owner_mark != 0 && lseek(c->owner_fd, 0, SEEK_CUR) != c->owner_mark) {   /* its owner was closed: released, as at a file's release */
+                const bool was = c->streaming;
+                release(c);
+                if (was) {
+                    const struct ahl_camera_msg m = {.type = AHL_CAMERA_STOP, .camera = (uint32_t)(c - cameras)};
+                    pthread_mutex_unlock(&lock);
+                    call(&m, -1);
+                    pthread_mutex_lock(&lock);
+                }
+            }
             const int32_t r = device_ioctl(c, fd, (uint32_t)request, arg);
             const int32_t e = errno;
             pthread_mutex_unlock(&lock);
