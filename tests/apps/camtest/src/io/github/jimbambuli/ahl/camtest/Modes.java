@@ -38,10 +38,10 @@ final class Modes {
     Modes(Main a) { this.a = a; cm = a.getSystemService(CameraManager.class); h = a.h; }
 
     static boolean run(Main a) throws Exception {
-        File f = new File(a.getExternalFilesDir(null), "mode");
-        if (!f.exists()) return false;
+        String words = a.getIntent().getStringExtra("mode");
+        if (words == null) return false;
         Modes m = new Modes(a);
-        for (String w : new String(java.nio.file.Files.readAllBytes(f.toPath())).trim().split("\\s+")) switch (w) {
+        for (String w : words.trim().split("\\s+")) switch (w) {
             case "ask": m.ask(); break;
             case "ask0": m.denied(); break;
             case "sizes": m.sizes(); break;

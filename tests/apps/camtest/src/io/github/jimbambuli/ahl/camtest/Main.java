@@ -4,8 +4,6 @@ import android.app.Activity;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.ImageFormat;
-import android.graphics.PixelFormat;
-import android.hardware.HardwareBuffer;
 import android.hardware.camera2.CameraAccessException;
 import android.hardware.camera2.CameraCaptureSession;
 import android.hardware.camera2.CameraCharacteristics;
@@ -33,9 +31,9 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
-/** Camera test (public SDK only): Camera2 preview (SurfaceView and a texture-like ImageReader checked against the
+/** Camera test (public SDK only): Camera2 preview (SurfaceView and a YUV_420_888 ImageReader checked against the
  *  SMPTE bars of the test source), a JPEG still through ImageReader, a 3 s MediaRecorder clip (VideoSource.SURFACE,
- *  H.264, MPEG-4). Other runs by the word in the app's external files/mode (Modes). Every result is a "CAM ..." line on stderr. */
+ *  H.264, MPEG-4). Other runs by the words of the start intent's extra "mode" (Modes). Every result is a "CAM ..." line on stderr. */
 public class Main extends Activity {
     static void log(String s) { System.err.println("CAM " + s); }
 
@@ -107,8 +105,8 @@ public class Main extends Activity {
         boolean haveSv = svReady.await(3, TimeUnit.SECONDS);
         Surface svs = haveSv ? sv.getHolder().getSurface() : null;
         log("surfaceview " + (haveSv ? "ready" : "none (no SurfaceView layer in this build)"));
-        // a texture-like consumer of the preview stream (GPU_SAMPLED_IMAGE: as a SurfaceTexture), read back by the CPU
-        ImageReader tex = ImageReader.newInstance(640, 480, PixelFormat.RGBA_8888, 3, HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE | HardwareBuffer.USAGE_CPU_READ_OFTEN);
+        // a second consumer of the preview stream, read by the CPU
+        ImageReader tex = ImageReader.newInstance(640, 480, ImageFormat.YUV_420_888, 3);
         ImageReader jpeg = ImageReader.newInstance(640, 480, ImageFormat.JPEG, 2);
         List<Surface> outs = new ArrayList<>(Arrays.asList(tex.getSurface(), jpeg.getSurface()));
         if (svs != null) outs.add(svs);
@@ -132,16 +130,8 @@ public class Main extends Activity {
         synchronized (latest) { img = latest[0]; latest[0] = null; }
         if (img == null) log("FAIL preview: no image (results " + completed.get() + ")");
         else {
-            Image.Plane p = img.getPlanes()[0];
-            ByteBuffer bb = p.getBuffer();
-            int[][] rgb = new int[7][];
-            for (int i = 0; i < 7; i++) {
-                int x = img.getWidth() * (2 * i + 1) / 14, y = img.getHeight() / 4, o = y * p.getRowStride() + x * p.getPixelStride();
-                rgb[i] = new int[] {bb.get(o) & 0xff, bb.get(o + 1) & 0xff, bb.get(o + 2) & 0xff};
-            }
-            String c = classify(rgb);
             log("preview results " + completed.get() + " (" + String.format("%.1f", fps) + " fps) image " + img.getWidth() + "x" + img.getHeight()
-                    + " ts " + img.getTimestamp() + " bars " + c + (c.equals(BARS) ? " pattern ok" : " pattern WRONG") + " rgb0 " + Arrays.toString(rgb[0]) + " rgb1 " + Arrays.toString(rgb[1]));
+                    + " ts " + img.getTimestamp() + " " + Modes.yuv(img));
             img.close();
         }
         // still: JPEG
