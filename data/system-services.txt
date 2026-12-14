@@ -100,8 +100,8 @@ step updatepackages     :1970-1978 PackageManagerService.updatePackagesIfNeeded:
 #                       world's fingerprints, device-world.sh), by artd into /data/dalvik-cache for the apps of read-only partitions
 step locksettings       :1999 LockSettingsService
 step devicepolicy       startOtherServices DevicePolicyManagerService
-step statusbar          :2048-2057 StatusBarManagerService: the system's side of the status bar; with no SystemUI no bar registers
-#                       with it (its calls to the bar do nothing); BiometricService's context needs it (BiometricContextProvider)
+step statusbar          :2048-2057 StatusBarManagerService: the system's side of the status bar; its bar is the desktop's (step
+#                       desktopnotify: text toasts; no Android status bar); BiometricService's context needs it (BiometricContextProvider)
 step deviceidle         :2032 DeviceIdleController
 step netmanagement      :2155-2158 NetworkManagementService
 step fonts              :2164-2165 FontManagerService: the system font map an app gets at bindApplication (AMS attachApplicationLocked)
@@ -165,6 +165,12 @@ step desktopidle        AHL: Android's display follows the desktop session (logi
 #                       and keeps it awake while Android keeps its display on (portal Inhibit, org.freedesktop.ScreenSaver.Inhibit): ahl.DesktopIdle
 step desktopstate       AHL: the desktop's time zone (timedated), dark theme (Settings portal color-scheme) and language, set through
 #                       TimeManager, UiModeManager and updatePersistentConfiguration as Settings sets them: ahl.DesktopState
+step desktopnotify      AHL: what SystemUI shows of NotificationManagerService and StatusBarManagerService, on the desktop (AHL 8.3 §7, §8):
+#                       the notifications through a NotificationListenerService of the system (registerAsSystemService, as SystemUI's
+#                       NotificationListener), their clicks, actions and dismissals back through IStatusBarService as SystemUI sends
+#                       them (ahl.DesktopNotifications); the text toasts of StatusBarManagerService's bar (IStatusBar registered as
+#                       SystemUI's CommandQueue registers it, ahl.DesktopStatusBar) as transient desktop notifications; natively
+#                       org.freedesktop.Notifications, in the Flatpak the Notification portal
 step sessionend         AHL: the world ends with the desktop session (logind PrepareForShutdown under a delay inhibitor, the end of the
 #                       session's Flatpak portal): AOSP's shutdown, no sandbox starts after it: ahl.SessionEnd
 #
