@@ -64,6 +64,8 @@ if [ "$mode" = in ]; then
     echo "nsinit $A $(nsinit $PA) zygote $(nsinit $ZA) $AB $(nsinit $PB) zygote $(nsinit $ZB)"
     # the broker's reading of an app process' memory (/proc/PID/smaps_rollup, as ActivityManagerService's Debug.getMemoryInfo)
     echo "broker-memory $A $(grep -m1 '^Pss:' /proc/$PA/smaps_rollup 2>&1 | tr -s ' ' _)"
+    # whether the kernel keeps the names ART and the allocator give their mappings (CONFIG_ANON_VMA_NAME): the broker's own
+    echo "anon-vma-names $(grep -q '\[anon:' /proc/$BP/maps && echo yes || echo no)"
     # the processes of each app's pid namespace, as the broker sees them
     # (those with the namespace's first process of the app's zygote, from /proc/PID/status: no access to the process needed)
     for n in "$A $ZA" "$AB $ZB"; do set -- $n; i=$(nsinit $2)
@@ -193,9 +195,13 @@ if [ "$mode" = check ]; then
     chk "$n: its procfs mounts all show its own pid namespace (one NSpid level, its pidns)" "grep -q '^NSP procmount $me /proc nspid [0-9]* ' $L && [ \$(grep -c '^NSP procmount $me ' $L) = \$(grep '^NSP procmount $me ' $L | grep -E ' nspid [0-9]+ ' | grep -cF ' pidns $(v $me pidns)') ]"
     chk "$n: it sees the processes of its sandbox only (as many as the broker counts in its pid namespace)" "[ \$(grep -m1 '^NSP procs $me ' $L | tr ';' '\n' | grep -c ':') = \$(grep '^members $me ' $O/ns.txt | wc -w | awk '{print \$1 - 2}') ]"
     chk "$n: the system has it under its outer pid, it itself and getMyMemoryState under its own (frameworks-base-0020)" "grep -qE 'ProcessRecord\\{[0-9a-f]+ $(g $me 1):$me/' $O/am-1.txt && grep -q '^NSP system $me getMyMemoryState pid $(g $me 2) ' $L && grep -q '^NSP me $me uid [0-9]* pid $(g $me 2) ' $L"
-    # AHL 8.3 §6.4 (RAM over PSS): ActivityManagerService measures the app's process as on a device (system_server reads
-    # /proc/PID/smaps of a process that is not dumpable), for the app's own pid; pid 1 of its namespace is no process of the system's
-    chk "$n: getProcessMemoryInfo of its own pid: its Dalvik and native PSS (> 0), none for its namespace's pid 1" "grep -qE '^NSP memory $me dalvik [1-9][0-9]* native [1-9][0-9]* total [1-9][0-9]* init 0\$' $L"
+    # AHL 8.3 §6.4 (RAM over PSS): ActivityManagerService measures the app's process as system_server does on a device
+    # (Debug.getMemoryInfo: /proc/PID/smaps of a process that is not dumpable; natively the broker owns the parent of the app's
+    # user namespace), for the app's own pid; pid 1 of its namespace is no process of the system's. Its Dalvik and native parts
+    # are the mappings ART and the allocator name (prctl PR_SET_VMA_ANON_NAME), which a kernel without CONFIG_ANON_VMA_NAME
+    # does not keep: recorded. In a Flatpak the broker has no such right in the portal's sub-sandbox: recorded (owner point SB1)
+    echo "note $n: getProcessMemoryInfo: $(grep -m1 "^NSP memory $me " $L | cut -d' ' -f4-) (anon VMA names: $(grep -m1 '^anon-vma-names ' $O/ns.txt | cut -d' ' -f2))" >> $O/summary.txt
+    grep -q '^where flatpak' $O/ns.txt || chk "$n: getProcessMemoryInfo of its own pid: its PSS (> 0), none for its namespace's pid 1" "grep -qE '^NSP memory $me dalvik [0-9]+ native [0-9]+ total [1-9][0-9]* init 0\$' $L"
     chk "$n: its own marker readable and changeable (read, append, chmod, setxattr)" "grep -q '^NSP t own read .* =OPEN read=marker-$me' $L && grep -q '^NSP t own append .* =OPEN' $L && grep -q '^NSP t own chmod .* =OPEN' $L && grep -q '^NSP t own setxattr .* =OPEN' $L"
     chk "$n: the other's marker and data by their paths: ENOENT for every operation" "[ \$(grep -c '^NSP t $other [a-z]* ' $L) -ge 18 ] && ! grep '^NSP t $other [a-z]* ' $L | grep -qv '=e2\$'"
     # a pid the app sees is one of its own sandbox (its procfs is its own, above): the other's number names that one then
