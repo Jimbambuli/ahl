@@ -257,8 +257,10 @@ final class DesktopLook {
                 String home = System.getenv("AHL_DESKTOP_HOME");   // the user's fonts and fontconfig configuration (natively)
                 if (home != null) pb.environment().put("HOME", home);
                 Process p = pb.start();
-                String[] out = new String(p.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).split("\n");
-                if (p.waitFor(5, java.util.concurrent.TimeUnit.SECONDS) && p.exitValue() == 0 && out.length >= 3 && out[0].startsWith("/")) m = out;
+                // its few lines fit the pipe: wait first, so that the limit holds when fc-match hangs
+                boolean done = p.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+                String[] out = done ? new String(p.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).split("\n") : new String[0];
+                if (done && p.exitValue() == 0 && out.length >= 3 && out[0].startsWith("/")) m = out;
                 else { p.destroyForcibly(); D.log("desktop look: fontconfig has no font for " + pattern); }
             } catch (java.io.IOException | InterruptedException e) {
                 D.log("desktop look: no fontconfig (" + e.getMessage() + "): Android's sans-serif for " + family);
