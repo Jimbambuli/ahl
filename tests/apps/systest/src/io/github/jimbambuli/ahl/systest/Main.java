@@ -187,20 +187,55 @@ public class Main extends Activity {
     }
 
     /** An app cannot report Wi-Fi state or scan results of its own: the externally managed Wi-Fi's calls of IWifiManager
-     *  (packages-modules-Wifi-0001: the last three transactions) need the network stack permission. Their codes from a probe
-     *  with empty parcels, which every stub refuses before a method runs (no interface token): the highest code a stub knows. */
+     *  (packages-modules-Wifi-0001) need the network stack permission. A raw transaction, as any app can send one; its codes
+     *  are the stub's constants in the Wi-Fi module's framework jar (read from its dex: the class is not in the SDK). */
     static void wifiForged(android.net.wifi.WifiManager wm) {
         try {
             android.os.IBinder b = (android.os.IBinder) Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, "wifi");
-            int max = 0;
-            for (int code = android.os.IBinder.FIRST_CALL_TRANSACTION; code < android.os.IBinder.FIRST_CALL_TRANSACTION + 1000; code++) {
-                android.os.Parcel d = android.os.Parcel.obtain(), r = android.os.Parcel.obtain();
-                try { if (b.transact(code, d, r, 0)) max = code; } catch (Exception e) { max = code; }
-                finally { d.recycle(); r.recycle(); }
-            }
-            String state = forged(b, max - 1, true), scans = forged(b, max, false);
+            String jar = "/apex/com.android.wifi/javalib/framework-wifi.jar", stub = "Landroid/net/wifi/IWifiManager$Stub;";
+            String state = forged(b, dexInt(jar, stub, "TRANSACTION_updateExternalWifiState"), true);
+            String scans = forged(b, dexInt(jar, stub, "TRANSACTION_updateExternalScanResults"), false);
             log("wifi forged state " + state + " scans " + scans + " after: state " + wm.getWifiState());
         } catch (Throwable e) { log("wifi forged FAILED " + e); }
+    }
+    /** The value of a static final int field of a class in a jar's dex files (class_data's static fields, static_values). */
+    static int dexInt(String jar, String cls, String field) throws Exception {
+        try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(jar)) {
+            for (java.util.Enumeration<? extends java.util.zip.ZipEntry> en = z.entries(); en.hasMoreElements(); ) {
+                java.util.zip.ZipEntry e = en.nextElement();
+                if (!e.getName().matches("classes[0-9]*\\.dex")) continue;
+                java.nio.ByteBuffer d = java.nio.ByteBuffer.wrap(z.getInputStream(e).readAllBytes()).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+                int types = d.getInt(0x44), fields = d.getInt(0x54), ncls = d.getInt(0x60), classes = d.getInt(0x64);
+                for (int k = 0; k < ncls; k++) {
+                    int c = classes + 32 * k;
+                    if (!dexString(d, d.getInt(types + 4 * d.getInt(c))).equals(cls)) continue;
+                    int[] o = {d.getInt(c + 24)}, v = {d.getInt(c + 28)};
+                    int nstatic = uleb(d, o); uleb(d, o); uleb(d, o); uleb(d, o);
+                    int nvalues = uleb(d, v), idx = 0;
+                    for (int i = 0; i < nstatic && i < nvalues; i++) {
+                        idx += uleb(d, o); uleb(d, o);
+                        int h = d.get(v[0]++) & 0xff, type = h & 0x1f, size = (h >> 5) + 1;
+                        if (type == 0x1c || type == 0x1d) break;   // an array or annotation: not among the constants sought
+                        long x = 0;
+                        if (type != 0x1e && type != 0x1f) { for (int j = 0; j < size; j++) x |= (long) (d.get(v[0] + j) & 0xff) << (8 * j); v[0] += size; }
+                        if (type == 0x04 && dexString(d, d.getInt(fields + 8 * idx + 4)).equals(field)) return (int) x;
+                    }
+                }
+            }
+        }
+        throw new NoSuchFieldException(field);
+    }
+    static int uleb(java.nio.ByteBuffer d, int[] o) {
+        int r = 0, s = 0, b;
+        do { b = d.get(o[0]++) & 0xff; r |= (b & 0x7f) << s; s += 7; } while (b >= 0x80);
+        return r;
+    }
+    static String dexString(java.nio.ByteBuffer d, int i) {
+        int[] o = {d.getInt(d.getInt(0x3c) + 4 * i)};
+        uleb(d, o);
+        StringBuilder b = new StringBuilder();
+        for (int x; (x = d.get(o[0]++)) != 0; ) b.append((char) (x & 0xff));
+        return b.toString();
     }
     static String forged(android.os.IBinder b, int code, boolean state) throws android.os.RemoteException {
         android.os.Parcel d = android.os.Parcel.obtain(), r = android.os.Parcel.obtain();
