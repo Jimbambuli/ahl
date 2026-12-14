@@ -15,4 +15,12 @@
          second. One of this and config_defaultPeakRefreshRate must be set (DisplayModeDirector); 1000 Hz is above
          every monitor's rate, so nothing is capped. -->
     <integer name="config_defaultRefreshRate">1000</integer>
+    <!-- Signature spoofing (frameworks-base-0028) for microG alone: the SHA-256 digest of the certificate microG signs
+         its packages with (GmsCore com.google.android.gms and its companion com.android.vending, from
+         microg.org/fdroid/repo). Only a package of this signer obtains android.permission.FAKE_PACKAGE_SIGNATURE and is
+         reported with the certificate its manifest names (Google's), so that apps built with Google Play Services
+         take microG for them. Nothing else is spoofed: no device identifiers, no Play Integrity, no Widevine. -->
+    <string-array name="config_fakePackageSignatureKnownSigners" translatable="false">
+        <item>9BD06727E62796C0130EB6DAB39B73157451582CBD138E86C468ACC395D14165</item>
+    </string-array>
 </resources>
