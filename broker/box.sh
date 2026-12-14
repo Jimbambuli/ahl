@@ -184,8 +184,8 @@ fi
 # SOCK.dev (without .sock), exposed alone: hard links of the app's broker socket, logd's, its ahl_smaps, its render server's and
 # dnsproxyd (group inet), the isolated processes' directory as a symlink; the zygote makes its sockets there, where the broker
 # connects (ahl.SystemZygote). The portal maps no uid: libahl_d_appzygote reports the app's (AHL_UID), the device paths of
-# descriptors in the world (AHL_WORLD) for the zygote's descriptor check and those of the app's code (AHL_CODE: /data/app/...,
-# for realpath() and the native bridge's guest linker), to the app's processes and the programs they run.
+# descriptors in the world (AHL_WORLD) for the zygote's descriptor check and those of /data and the app's code in it (AHL_DATA,
+# AHL_CODE: /data/..., for realpath() and the native bridge's guest linker), to the app's processes and the programs they run.
 # The shared storage (device-world.sh: the emulated volume, user 0's at AHL_STORE/0): the system's packages see all of it
 # at /storage/emulated (MediaProvider, ExternalStorageProvider, DownloadProvider; a device gives them the volume itself),
 # any other app its own Android/data, Android/media and Android/obb directories of user 0 (of each package of its uid) in
@@ -245,7 +245,7 @@ if [ "$role" = appzygote ]; then
     ln -sfn /storage/emulated/0 /storage/self/primary; ln -sfn /storage/self/primary /sdcard; chmod 0555 /storage/self /storage; cd /
     [ ${#SH[@]} -gt 0 ] && exec {AHL_STORE_FD}< $AHL_STORE   # the system's packages have its path; an app's sandbox got the descriptor (below)
     for f in /proc/$$/fd/*; do n=${f##*/}; [ $n -gt 2 ] && [ $n != 200 ] && [ $n != 255 ] && [ $n != "$AHL_STORE_FD" ] && [ -e $f ] && exec {n}>&-; done   # nothing else inherited reaches the zygote
-    CV=(); [ -n "$AHL_CODE_VIEW" ] && CV=(AHL_CODE=$AHL_CODE_VIEW)
+    CV=(AHL_DATA=$d/root); [ -n "$AHL_CODE_VIEW" ] && CV+=(AHL_CODE=$AHL_CODE_VIEW)   # libahl_d_appzygote's views of /data
     $B/spawn - - env -i PATH=/system/bin:/vendor/bin "${ENV[@]}" "${SDKV[@]}" "${SH[@]}" "${AP[@]}" "${CV[@]}" LD_PRELOAD=$PL AHL_ZYGOTE_SOCKETS=1 \
       AHL_UID=$muid AHL_WORLD=$DV AHL_SYS=$SY AHL_STORE_FD=$AHL_STORE_FD /system/bin/app_process64 -Xzygote /system/bin --zygote --socket-name=zygote "${LP[@]}" < /dev/null > /dev/null 2>&1 200>&- &
     read -r -u 200 &   # it ends with the broker (box.sh hal)

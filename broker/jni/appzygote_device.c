@@ -84,9 +84,12 @@
 //               zygote's descriptor check before each fork (fd_utils.cpp) knows only those
 //   AHL_CODE    the real directory of the app's code (box.sh appzygote: AHL_RUN/code/UID, or the registry for an app that
 //               sees all of /data/app), whose directories /data/app/~~X/PKG-Y link to: readlink() of a descriptor there
-//               gives /data/app/..., the path the app's code has on a device. realpath() asks so (bionic), and so does the
-//               native bridge for guest code (readlinkat): the guest linker finds the section of its configuration for a
-//               program of the app's (ld.config.arm64.txt: /data) by that path
+//               gives /data/app/..., the path the app's code has on a device
+//   AHL_DATA    the real directory /data links to (the app's root directory): readlink() of a descriptor there gives
+//               /data/...
+//               realpath() asks so (bionic), and so does the native bridge for guest code (readlinkat): the guest linker
+//               of a program of the app's finds the section of its configuration (ld.config.arm64.txt: dir.system = /data,
+//               which it resolves with realpath) by the program's device path
 // A program a process of the sandbox runs (execve, below) gets these views in its environment, AHL_UID as the app's uid:
 // what the zygote's children report, the program reports, as a program an app runs on a device has the app's uid. They
 // are what it reports, not what it may: it is in the app's sandbox, with the app's kernel credentials.
@@ -188,6 +191,8 @@ static char world[256];         // AHL_WORLD (Flatpak), or empty
 static size_t world_len;
 static char code[256];          // AHL_CODE (Flatpak), or empty
 static size_t code_len;
+static char data[256];          // AHL_DATA (Flatpak), or empty
+static size_t data_len;
 
 static int32_t is_isolated(uid_t u) { return u % 100000 >= 90000 && u % 100000 <= 99999; }   // AID_ISOLATED_START..END (app zygotes' and others)
 static int32_t specialized;   // the uid change of the zygote's specialization was made: not dumpable from then on (above)
@@ -366,12 +371,15 @@ static ssize_t device_path(const char* p, char* buf, ssize_t r) {
         tell(11, "readlink of a descriptor in the device world gives its device path");
         return r - (ssize_t)world_len;
     }
-    static const char app[] = "/data/app";
-    if (code_len >= sizeof(app) - 1 && (size_t)r > code_len && strncmp(buf, code, code_len) == 0 && buf[code_len] == '/') {
-        memcpy(buf, app, sizeof(app) - 1);
-        memmove(buf + sizeof(app) - 1, buf + code_len, (size_t)r - code_len);
-        tell(15, "readlink of a descriptor in the app's code gives its device path");
-        return r - (ssize_t)(code_len - (sizeof(app) - 1));
+    // the app's code, then the rest of /data (the code's directory is not below it); the device path is never longer
+    const struct { const char* real; size_t len; const char* dev; } dirs[] = {{code, code_len, "/data/app"}, {data, data_len, "/data"}};
+    for (size_t i = 0; i < sizeof(dirs) / sizeof(dirs[0]); i++) {
+        const size_t len = dirs[i].len, dev = strlen(dirs[i].dev);
+        if (len < dev || (size_t)r < len || strncmp(buf, dirs[i].real, len) != 0 || ((size_t)r > len && buf[len] != '/')) continue;
+        memmove(buf + dev, buf + len, (size_t)r - len);
+        memcpy(buf, dirs[i].dev, dev);
+        tell(15, "readlink of a descriptor in the app's code or data gives its device path");
+        return r - (ssize_t)(len - dev);
     }
     return r;
 }
@@ -605,10 +613,13 @@ static const struct format* format_of(const char* path) {
 // child's exec shares its parent's memory): the program's own entries of these names are left out
 #define GUEST_PRELOAD "BERBERIS_GUEST_"
 static char preload[sizeof("LD_PRELOAD=") + PATH_MAX];   // the entry "LD_PRELOAD=...", or empty
-static char view_uid[24], view_world[sizeof("AHL_WORLD=") + sizeof(world)], view_code[sizeof("AHL_CODE=") + sizeof(code)];
-static char* views[4];   // those of them that are set, then NULL
+static char view_uid[24], view_world[sizeof("AHL_WORLD=") + sizeof(world)], view_code[sizeof("AHL_CODE=") + sizeof(code)],
+            view_data[sizeof("AHL_DATA=") + sizeof(data)];
+static char* views[5];   // those of them that are set, then NULL
 static uint32_t n_views;
-static int32_t is_view(const char* e) { return strncmp(e, "AHL_UID=", 8) == 0 || strncmp(e, "AHL_WORLD=", 10) == 0 || strncmp(e, "AHL_CODE=", 9) == 0; }
+static int32_t is_view(const char* e) {
+    return strncmp(e, "AHL_UID=", 8) == 0 || strncmp(e, "AHL_WORLD=", 10) == 0 || strncmp(e, "AHL_CODE=", 9) == 0 || strncmp(e, "AHL_DATA=", 9) == 0;
+}
 int execve(const char* path, char* const argv[], char* const envp[]) {
     size_t ne = 0, guests = SIZE_MAX;
     while ((preload[0] != '\0' || n_views != 0) && envp != NULL && envp[ne] != NULL) {
@@ -667,10 +678,13 @@ __attribute__((constructor)) static void zygote_sockets(void) {
     if (v != NULL && strlen(v) < sizeof(world)) { strcpy(world, v); world_len = strlen(world); unsetenv("AHL_WORLD"); }
     v = getenv("AHL_CODE");
     if (v != NULL && strlen(v) < sizeof(code)) { strcpy(code, v); code_len = strlen(code); unsetenv("AHL_CODE"); }
+    v = getenv("AHL_DATA");
+    if (v != NULL && strlen(v) < sizeof(data)) { strcpy(data, v); data_len = strlen(data); unsetenv("AHL_DATA"); }
     // the views a program run by a process here gets (execve)
     if (app_uid >= 0) { snprintf(view_uid, sizeof(view_uid), "AHL_UID=%d", app_uid); views[n_views++] = view_uid; }
     if (world_len != 0) { snprintf(view_world, sizeof(view_world), "AHL_WORLD=%s", world); views[n_views++] = view_world; }
     if (code_len != 0) { snprintf(view_code, sizeof(view_code), "AHL_CODE=%s", code); views[n_views++] = view_code; }
+    if (data_len != 0) { snprintf(view_data, sizeof(view_data), "AHL_DATA=%s", data); views[n_views++] = view_data; }
     const char* sdk = getenv("AHL_SDK");
     const char* release = getenv("AHL_RELEASE");
     if (sdk != NULL && release != NULL && strlen(sdk) < PROP_VALUE_MAX && strlen(release) < PROP_VALUE_MAX) {
