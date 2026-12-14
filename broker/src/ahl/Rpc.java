@@ -38,6 +38,11 @@ final class Rpc {
     static native void endSessions(String socketPath, int pid);
     /** The pid that process pid (as seen here, Binder.getCallingPid()) has in its own pid namespace (Process.myPid() there). */
     static native int innerPid(int pid);
+    /** A descriptor process pid (as seen here) handed over of its own /proc/self/smaps (ProcessMemory), owned from here on:
+     *  kept for Debug.getMemoryInfo and Debug.getPss of this process while the record of its fork (forked) names that
+     *  process, closed when it ends. null: kept; else why it was refused (closed then): not its own smaps, one handed over
+     *  already, ... */
+    static native String smaps(int pid, int fd);
     /** Thread priority (Priority): thread tid of process pid (both as seen here) to niceness prio; what happened, "error ..."
      *  (no such thread), or null (jni/prio.c not preloaded). */
     static native String raise(int pid, int tid, int prio);

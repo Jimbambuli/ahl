@@ -43,6 +43,10 @@
 // profiling from the shell, debuggerd's handler before crash_dump) is reported as done without effect: a dumpable process
 // would be open to any other app's process that holds a pidfd of it (a peer of a Unix socket, SO_PEERPIDFD), the uid
 // being the same. A debug way that keeps the isolation is not there yet (§6.3).
+// Its memory as ActivityManagerService measures it (ahl.ProcessMemory): each process forked by the zygote hands over a
+// descriptor of its own /proc/self/smaps on the broker's /dev/socket/ahl_smaps at its specialization (its uid change,
+// below), before any code of the app; the broker reads the process' memory there, where the kernel does not let it open
+// that file (a Flatpak: the process is not dumpable). A process opens its own smaps only; nothing is waited for.
 // The sandbox of the system's packages (AHL_UIDS, box.sh appzygote with AHL_APP_SHARED: one zygote for all of them, as on a
 // device) holds processes of several uids under the sandbox's one. As for an isolated process, the refused setresuid and
 // setresgid are where a process gets what its uid gives it on a device: getuid()/geteuid() and getgid()/getegid() report
@@ -67,6 +71,7 @@
 #include <dirent.h>
 #include <dlfcn.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <limits.h>
 #include <linux/capability.h>
 #include <sched.h>
@@ -156,6 +161,30 @@ static size_t world_len;
 
 static int32_t is_isolated(uid_t u) { return u % 100000 >= 90000 && u % 100000 <= 99999; }   // AID_ISOLATED_START..END (app zygotes' and others)
 static int32_t specialized;   // the uid change of the zygote's specialization was made: not dumpable from then on (above)
+static int32_t zygote_process;   // the zygote (AHL_ZYGOTE_SOCKETS) or a process it forked
+static pid_t smaps_handed_over;  // the process that handed over its smaps (a fork has another pid)
+
+// one byte with the descriptor of its own /proc/self/smaps on the broker's socket (above)
+static void hand_over_smaps(void) {
+    int32_t m = open("/proc/self/smaps", O_RDONLY | O_CLOEXEC);
+    int32_t s = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    struct sockaddr_un a = {.sun_family = AF_UNIX, .sun_path = "/dev/socket/ahl_smaps"};
+    char b = 0;
+    struct iovec v = {.iov_base = &b, .iov_len = 1};
+    union { struct cmsghdr h; char c[CMSG_SPACE(sizeof(int32_t))]; } u;
+    memset(&u, 0, sizeof(u));
+    struct msghdr msg = {.msg_iov = &v, .msg_iovlen = 1, .msg_control = u.c, .msg_controllen = sizeof(u.c)};
+    struct cmsghdr* c = CMSG_FIRSTHDR(&msg);
+    c->cmsg_level = SOL_SOCKET;
+    c->cmsg_type = SCM_RIGHTS;
+    c->cmsg_len = CMSG_LEN(sizeof(int32_t));
+    memcpy(CMSG_DATA(c), &m, sizeof(m));
+    if (m < 0 || s < 0 || NEXT(connect)(s, (const struct sockaddr*)&a, sizeof(a)) != 0 || sendmsg(s, &msg, MSG_NOSIGNAL) != 1)
+        tell(14, "no descriptor of its smaps handed over to the broker");
+    if (m >= 0) close(m);
+    if (s >= 0) close(s);
+    smaps_handed_over = getpid();
+}
 
 // The property areas of isolated_app (seapp_contexts: an app's isolated processes, whatever its own domain): the app's view of
 // the area holds those it reads in its directory isolated_app (aosp/vendor/ahl/hal/PropertyArea.cpp), hard links of the same
@@ -277,6 +306,7 @@ int setresuid(uid_t r, uid_t e, uid_t s) {
         fprintf(stderr, "ahl-appzygote: uid %u: PR_SET_DUMPABLE 0 failed: ends\n", (uint32_t)r);
         _exit(127);
     }
+    if (zygote_process && smaps_handed_over != getpid()) hand_over_smaps();
     specialized = 1;
     // the shared sandbox runs as the system's uid: a process specialized to it (an app of android.uid.system: Settings,
     // KeyChain) gets it granted, and needs the broker socket of its uid all the same (its service manager)
@@ -470,6 +500,7 @@ __attribute__((constructor)) static void zygote_sockets(void) {
     unsetenv("AHL_SDK"); unsetenv("AHL_RELEASE");
     if (getenv("AHL_ZYGOTE_SOCKETS") == NULL) return;
     unsetenv("AHL_ZYGOTE_SOCKETS");   // the zygote's own, not its children's (they do not exec anyway)
+    zygote_process = 1;
     // the zygote is not dumpable either (as on a device, where it runs as root): its memory and environment are the app's
     // (its preloaded state), and the sandbox' isolated processes have the same uid (without Landlock they reach its /proc)
     if (NEXT(prctl)(PR_SET_DUMPABLE, 0, 0, 0, 0) != 0) {

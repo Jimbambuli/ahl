@@ -23,6 +23,9 @@
 //   void setServiceManager(IBinder sm)   sm (the broker's) as the process's C++ service manager
 // and android.os.ServiceManager.waitForServiceNative for a service manager in the process (serviceManagerWaitForService)
 //   int innerPid(int pid)   the pid that process PID (as this process sees it) has in its own pid namespace, PID if unknown
+//   String smaps(int pid, int fd)   a descriptor process PID (as seen here) handed over of its own /proc/self/smaps (ahl.ProcessMemory),
+//       kept with the record of its fork for Debug.getMemoryInfo and Debug.getPss of this process (frameworks-base-0026);
+//       null when kept, else why it was refused (closed)
 //   String raise(int pid, int tid, int prio)   thread priority (ahl.Priority): jni/prio.c's ahl_raise, null without it
 //   boolean mayFind(String context, String name)   servicemanager's Access::canFind for a caller of that context: the
 //       service's context from service_contexts, the decision from AOSP's compiled policy (AHL_SELINUX_POLICY,
@@ -30,6 +33,7 @@
 // and, once connected (an app process), the thread priority request to the broker for setpriority() of libahluid.so
 // (jni/ahlprio.c): service "ahl.thread_priority" (ahl.Priority), transaction 1 (tid, niceness) -> 0 or an errno.
 #include <android-base/logging.h>
+#include <android-base/unique_fd.h>
 #include <android/os/BnServiceManager.h>
 #include <android/os/IServiceManager.h>
 #include <binder/IServiceManager.h>
@@ -38,7 +42,10 @@
 #include <binder/RpcSession.h>
 #include <dlfcn.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <jni.h>
+#include <limits.h>
+#include <linux/magic.h>
 #include <log/log.h>
 #include <selinux/android.h>
 #include <selinux/label.h>
@@ -48,6 +55,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/statfs.h>
 #include <unistd.h>
 #include <chrono>
 #include <condition_variable>
@@ -65,6 +73,8 @@ extern jobject javaObjectForIBinder(JNIEnv* env, const sp<IBinder>& val);
 extern sp<IBinder> ibinderForJavaObject(JNIEnv* env, jobject obj);
 // libs/binder/IServiceManager.cpp: the C++ service manager API on an AIDL one
 extern sp<IServiceManager> getServiceManagerShimFromAidlServiceManagerForTests(const sp<os::IServiceManager>& sm);
+// core/jni/android_os_Debug.cpp (frameworks-base-0026): where Debug reads the memory of a process this one may not open
+extern void setHandedOverSmaps(int (*source)(pid_t pid));
 } // namespace android
 
 using namespace android;
@@ -210,6 +220,80 @@ void rpcChecked(JNIEnv*, jclass, jint sandbox) {
     gCheckedSandboxes.insert(sandbox);
 }
 
+// The descriptors processes handed over of their own /proc/self/smaps (ahl.ProcessMemory): libahl_d_appzygote opens and
+// sends it at the zygote's specialization, before any code of the app, so the first one of a process the system zygote
+// forked is its own (it can open no other process' smaps: its processes are not dumpable). Each is kept with the process'
+// start time; it is read for that process only while the record of its fork names the same process (pid reuse), and
+// closed when the process ends: its end reported (rpcForked), or found at the next hand-over. A process' later one comes
+// from the app's own code and is refused; so is one of a process not (yet) recorded as forked beyond kMaxUnforkedSmaps.
+struct HandedOver {
+    uint64_t start;
+    android::base::unique_fd fd;
+};
+std::map<pid_t, HandedOver> gSmaps;   // with gServersMutex: pid (as seen here) -> its smaps
+constexpr size_t kMaxUnforkedSmaps = 64;
+
+// Drops the descriptors of processes that ended (their pid gone or another process' now), with gServersMutex held.
+void dropEndedSmaps() {
+    for (auto it = gSmaps.begin(); it != gSmaps.end();) {
+        pid_t parent = -1;
+        uint64_t start = 0;
+        if (statOf(it->first, &parent, &start) && start == it->second.start) { ++it; continue; }
+        LOG(INFO) << "smaps of pid " << it->first << ": closed, the process ended";
+        it = gSmaps.erase(it);
+    }
+}
+
+// A descriptor of a /proc/PID/smaps file of procfs, read only, of the process inner (its pid in its own pid namespace):
+// the path the kernel gives for it ends in /INNER/smaps (opened as /proc/self/smaps by that process). Else why not.
+const char* notOwnSmaps(int fd, pid_t inner) {
+    struct statfs fs;
+    struct stat st;
+    if (fstatfs(fd, &fs) != 0 || fs.f_type != PROC_SUPER_MAGIC) return "not a file of procfs";
+    const int flags = fcntl(fd, F_GETFL);
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || flags < 0 || (flags & O_ACCMODE) != O_RDONLY) return "not a file opened for reading";
+    char link[64], path[PATH_MAX];
+    snprintf(link, sizeof link, "/proc/self/fd/%d", fd);
+    const ssize_t n = readlink(link, path, sizeof path - 1);
+    if (n <= 0) return "no path";
+    path[n] = '\0';
+    const std::string own = "/" + std::to_string(inner) + "/smaps";
+    if (static_cast<size_t>(n) < own.size() || strcmp(path + n - own.size(), own.c_str()) != 0) return "not its own smaps";
+    return nullptr;
+}
+
+jstring rpcSmaps(JNIEnv* env, jclass, jint pid, jint fd) {
+    android::base::unique_fd f(fd);
+    pid_t parent = -1;
+    uint64_t start = 0;
+    const char* why = notOwnSmaps(f.get(), innermostPid(pid));
+    if (why == nullptr && !statOf(pid, &parent, &start)) why = "the process ended";
+    if (why == nullptr) {
+        std::lock_guard<std::mutex> l(gServersMutex);
+        dropEndedSmaps();
+        auto forked = gForkedUid.find(pid);
+        size_t unforked = 0;
+        for (const auto& [p, h] : gSmaps) {
+            auto r = gForkedUid.find(p);
+            if (r == gForkedUid.end() || r->second.start != h.start) unforked++;
+        }
+        if (gSmaps.count(pid) != 0) why = "it handed one over already";
+        else if ((forked == gForkedUid.end() || forked->second.start != start) && unforked >= kMaxUnforkedSmaps) why = "too many of processes not forked";
+        else gSmaps.emplace(pid, HandedOver{start, std::move(f)});
+    }
+    return why == nullptr ? nullptr : env->NewStringUTF(why);
+}
+
+// setHandedOverSmaps' source: a duplicate of the descriptor pid handed over, while the record of its fork names the
+// same process; -1 for any other
+int handedOverSmaps(pid_t pid) {
+    std::lock_guard<std::mutex> l(gServersMutex);
+    auto h = gSmaps.find(pid);
+    auto forked = gForkedUid.find(pid);
+    if (h == gSmaps.end() || forked == gForkedUid.end() || forked->second.start != h->second.start) return -1;
+    return fcntl(h->second.fd.get(), F_DUPFD_CLOEXEC, 0);
+}
+
 void rpcForked(JNIEnv*, jclass, jint pid, jint uid) {
     pid_t parent = -1;
     uint64_t start = 0;
@@ -217,6 +301,7 @@ void rpcForked(JNIEnv*, jclass, jint pid, jint uid) {
     {
         std::lock_guard<std::mutex> l(gServersMutex);
         if (alive) gForkedUid[pid] = Forked{static_cast<uid_t>(uid), start}; else gForkedUid.erase(pid);
+        if (!alive && gSmaps.erase(pid) != 0) LOG(INFO) << "smaps of pid " << pid << ": closed, the process ended";
     }
     gForked.notify_all();
 }
@@ -642,6 +727,7 @@ const JNINativeMethod gRpc[] = {
         {"setServiceManager", "(Landroid/os/IBinder;)V", (void*)rpcSetServiceManager},
         {"serviceAdded", "(Ljava/lang/String;Landroid/os/IBinder;)V", (void*)rpcServiceAdded},
         {"innerPid", "(I)I", (void*)rpcInnerPid},
+        {"smaps", "(II)Ljava/lang/String;", (void*)rpcSmaps},
         {"raise", "(III)Ljava/lang/String;", (void*)rpcRaise},
         {"mayFind", "(Ljava/lang/String;Ljava/lang/String;)Z", (void*)rpcMayFind},
         {"execDomain", "(Ljava/lang/String;)Ljava/lang/String;", (void*)rpcExecDomain},
@@ -657,5 +743,6 @@ JNIEXPORT jint JNI_OnLoad(JavaVM* vm, void*) {
     if (vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) != JNI_OK) return JNI_ERR;
     if (env->RegisterNatives(env->FindClass("ahl/Rpc"), gRpc, sizeof gRpc / sizeof gRpc[0]) != 0) return JNI_ERR;
     if (env->RegisterNatives(env->FindClass("android/os/ServiceManager"), gServiceManager, 1) != 0) return JNI_ERR;
+    setHandedOverSmaps(handedOverSmaps);
     return JNI_VERSION_1_6;
 }
