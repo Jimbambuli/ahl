@@ -11,6 +11,7 @@ frameworks/base frameworks-base-0022-uid-of-a-process-as-recorded-at-its-start.d
 frameworks/base frameworks-base-0023-scheduling-policy-pids-as-the-caller-names-them.diff
 frameworks/base frameworks-base-0024-navigation-bar-of-a-floating-window-s-task.diff
 frameworks/base frameworks-base-0025-bitmap-blob-within-its-region.diff
+frameworks/base frameworks-base-0026-debug-memory-of-a-process-from-its-handed-over-smaps.diff
 frameworks/native frameworks-native-0001-rpc-binder.diff
 frameworks/native frameworks-native-0006-rpc-append-fd-index.diff
 system/core system-core-0002-host-ashmem-memfd.diff
@@ -45,5 +46,6 @@ system/core system-core-0006-no-process-group-without-cgroup-v2.diff
 external/mesa3d external-mesa3d-0001-venus-vtest-dmabuf-import-fence-export.diff
 hardware/interfaces hardware-interfaces-0003-bufferpool2-connection-id-pid-namespace.diff
 system/memory/libmeminfo system-memory-libmeminfo-0001-gpu-usage-without-bpf-map.diff
+system/memory/libmeminfo system-memory-libmeminfo-0002-statistics-from-a-descriptor.diff
 art art-0001-dalvik-cache-by-the-real-path-of-the-dex-file.diff
 packages/modules/Wifi packages-modules-Wifi-0001-externally-managed-wifi.diff
