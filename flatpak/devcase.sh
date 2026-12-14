@@ -181,8 +181,10 @@ case $C in
       chk "Wi-Fi on as the fake NetworkManager's radio and device (externally managed Wi-Fi, ahl.HostWifi; state 3, its sticky broadcast)" \
         "grep -q 'SYS wifi state 3 enabled true' $O/app.txt && grep -q 'SYS wifi broadcast state 3 previous 1 enabled true' $O/app.txt"
       chk "without location permission no scan results and no scan; changes refused by the user restrictions (suggestion: 8)" \
-        "grep -qx 'SYS wifi nolocation results:' $O/app.txt && grep -q 'SYS wifi nolocation startScan false' $O/app.txt \
+        "grep -q 'SYS wifi nolocation results:\$' $O/app.txt && grep -q 'SYS wifi nolocation startScan false' $O/app.txt \
          && grep -q 'SYS wifi restrictions change true config true add true setWifiEnabled false' $O/app.txt && grep -q 'SYS wifi suggestion add 8 state 3' $O/app.txt"
+      chk "an app cannot report Wi-Fi state or scan results (IWifiManager's calls of the externally managed Wi-Fi: SecurityException)" \
+        "grep -q 'SYS wifi forged state SecurityException scans SecurityException after: state 3' $O/app.txt"
     else
       chk "no Wi-Fi device: no FEATURE_WIFI, no WifiManager (as on a device without Wi-Fi)" "grep -q 'system services: step wifi ok' $O/broker.log && grep -q 'SYS wifi manager false feature false' $O/app.txt"
     fi;;
