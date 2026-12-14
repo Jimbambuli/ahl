@@ -205,7 +205,7 @@ static jstring syscalls(JNIEnv* env, jclass c) {
     static char out[256];
     int32_t fds[2];
     char buf[8] = {0};
-    int64_t pid = sys(SYS_getpid, 0, 0, 0, 0, 0, 0), tid = sys(SYS_gettid, 0, 0, 0, 0, 0, 0), uid = sys(SYS_getuid, 0, 0, 0, 0, 0, 0);
+    int64_t pid = sys(SYS_getpid, 0, 0, 0, 0, 0, 0), tid = sys(SYS_gettid, 0, 0, 0, 0, 0, 0);
     if (sys(SYS_pipe2, (int64_t)(intptr_t)fds, O_CLOEXEC, 0, 0, 0, 0) != 0) FAIL("pipe2");
     int64_t w = sys(SYS_write, fds[1], (int64_t)(intptr_t)"bridge", 6, 0, 0, 0), r = sys(SYS_read, fds[0], (int64_t)(intptr_t)buf, 7, 0, 0, 0);
     sys(SYS_close, fds[0], 0, 0, 0, 0, 0); sys(SYS_close, fds[1], 0, 0, 0, 0, 0);
@@ -213,7 +213,7 @@ static jstring syscalls(JNIEnv* env, jclass c) {
     if (fd >= 0) sys(SYS_close, fd, 0, 0, 0, 0, 0);
     int64_t m = sys(SYS_mmap, 0, 65536, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     int32_t mapped = m > 0 && (*(volatile int32_t*)(intptr_t)m = 5) == 5 && sys(SYS_munmap, m, 65536, 0, 0, 0, 0) == 0;
-    snprintf(out, sizeof out, "ok pid %d tid %d uid %d pipe %ld %ld %s status %d mmap %d bad fd %ld", pid == getpid(), tid == gettid(), uid == getuid(),
+    snprintf(out, sizeof out, "ok pid %d tid %d pipe %ld %ld %s status %d mmap %d bad fd %ld", pid == getpid(), tid == gettid(),
              (long)w, (long)r, buf, fd >= 0, mapped, (long)sys(SYS_close, 1000000, 0, 0, 0, 0, 0));
 end:
     return (*env)->NewStringUTF(env, out);
@@ -256,6 +256,13 @@ end:
     return (*env)->NewStringUTF(env, out);
 }
 
+// the uid as libc's getuid() and as the kernel answer it (the Android uid is libc's where the kernel has another)
+static jstring ids(JNIEnv* env, jclass c) {
+    char out[64];
+    snprintf(out, sizeof out, "libc %u kernel %ld", (uint32_t)getuid(), (long)sys(SYS_getuid, 0, 0, 0, 0, 0, 0));
+    return (*env)->NewStringUTF(env, out);
+}
+
 // swapoff: not on the list of AOSP's seccomp filter of apps (bionic/libc/SECCOMP_*.TXT); the kernel ends the process
 static jlong forbidden(JNIEnv* env, jclass c) { return sys(SYS_swapoff, (int64_t)(intptr_t)"/nonexistent", 0, 0, 0, 0, 0); }
 
@@ -267,7 +274,7 @@ JNIEXPORT jint JNI_OnLoad(JavaVM* v, void* reserved) {
     static const JNINativeMethod m[] = {
         {"abi", "()Ljava/lang/String;", (void*)abi}, {"jni", "(Lio/github/jimbambuli/ahl/nbtest/Main;)Ljava/lang/String;", (void*)jni},
         {"mixed", "(IJFDBCSZJDIIIFFFFFFD)D", (void*)mixed}, {"tls", "()Ljava/lang/String;", (void*)tls}, {"signals", "()Ljava/lang/String;", (void*)signals},
-        {"syscalls", "()Ljava/lang/String;", (void*)syscalls}, {"code", "()Ljava/lang/String;", (void*)code}, {"forbidden", "()J", (void*)forbidden}};
+        {"syscalls", "()Ljava/lang/String;", (void*)syscalls}, {"code", "()Ljava/lang/String;", (void*)code}, {"ids", "()Ljava/lang/String;", (void*)ids}, {"forbidden", "()J", (void*)forbidden}};
     if (!k || (*env)->RegisterNatives(env, k, m, sizeof m / sizeof m[0])) return JNI_ERR;
     return JNI_VERSION_1_6;
 }

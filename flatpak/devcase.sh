@@ -322,7 +322,9 @@ case $C in
     # Landlock ABIs replace a file of the device world: natively only)
     cp $O/broker.log $O/kernel-broker.log; cp $O/logcat.txt $O/kernel-logcat.txt; . $S/isocheck.sh; iso_check kernel "";;
   shell) . $S/shellcheck.sh; shell_check;;
-  arm64) L=$O/logcat.txt; . $S/arm64check.sh; arm64_nb_check
+  # (norecord: in a Flatpak the world's exit record of a process a signal ended has no reason and status, x86_64 code's as
+  # well; open, not the bridge's: the crash dump of the process names the filter)
+  arm64) L=$O/logcat.txt; . $S/arm64check.sh; arm64_nb_check norecord
     chk "hello installed with --abi arm64-v8a and started: its arm64 JNI library from its native library directory" \
       "grep -q '^Success' $O/install-hello.txt && grep -q '^Status: ok' $O/start-hello.txt && grep -aqE 'HELLO native arm64 via snprintf add 42 dir /data/app/.*/lib/arm64' $O/logcat.txt"
     # isotest's isolated processes with arm64 code: the checks of tests/smoke/iso.sh's run arm64 (without its comparison

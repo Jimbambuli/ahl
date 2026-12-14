@@ -1,7 +1,7 @@
 package io.github.jimbambuli.ahl.nbtest;
 
 /** Runs the native checks of libnbtest (jni/nbtest.c) on the main thread and on a Java thread: one line "NB NAME THREAD
- *  RESULT" each, the same for x86_64 and arm64 code but the line "NB abi". With the extra "forbidden" it then makes a
+ *  RESULT" each, the same for x86_64 and arm64 code but the lines "NB abi" and "NB ids" (the uid as Java, libc and the kernel name it). With the extra "forbidden" it then makes a
  *  system call AOSP's seccomp filter of apps does not allow (swapoff): the kernel ends the process (SIGSYS), as on a device. */
 public final class Main extends android.app.Activity {
     static native String abi();
@@ -12,6 +12,7 @@ public final class Main extends android.app.Activity {
     static native String signals();
     static native String syscalls();
     static native String code();
+    static native String ids();
     static native long forbidden();
 
     int twice(int x) { return 2 * x; }
@@ -37,6 +38,7 @@ public final class Main extends android.app.Activity {
         try {
             System.loadLibrary("nbtest");
             log("abi " + abi() + " dir " + getApplicationInfo().nativeLibraryDir);
+            log("ids java " + android.os.Process.myUid() + " " + ids());
             all("main");
             Thread t = new Thread(() -> all("thread"), "nb");
             t.start(); t.join();

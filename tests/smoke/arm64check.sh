@@ -14,25 +14,31 @@ arm64_nb() {
     sh activity start-activity -W -n $N/.Main > $O/start-nb-$abi.txt 2>&1; lwait 'System.err: NB done' $((c + 1)) 90
     sh activity force-stop $N >> $O/drive.txt 2>&1
     sh activity start-activity -n $N/.Main --ez forbidden true > $O/start-forbidden-$abi.txt 2>&1   # it ends before a first frame: not -W
-    for i in $(seq 40); do timeout 60 bash $B/box.sh am cmd dumpsys activity exit-info $N > $O/exit-$abi.txt 2>&1; grep -q 'status=31' $O/exit-$abi.txt && break; sleep 0.2; done
+    for i in $(seq 40); do timeout 60 bash $B/box.sh am cmd dumpsys activity exit-info $N > $O/exit-$abi.txt 2>&1; grep -q 'process=.* reason=[0-9]' $O/exit-$abi.txt && break; sleep 0.2; done
     sh activity force-stop $N >> $O/drive.txt 2>&1; sh package uninstall $N >> $O/drive.txt 2>&1
   done
 }
 # sigsys ARCH: a process of nbtest with code of ARCH was ended by the seccomp filter (the cause in its crash dump: the
 # process' own call, swapoff, x86_64's 168)
 sigsys() { grep -a 'System.err: NB abi \|DEBUG *: Cause: seccomp prevented call' $L | awk -v a="NB abi $1 " 'index($0, a) {p[$3] = 1} /disallowed x86_64 system call 168/ && p[$3] {f = 1} END {exit !f}'; }
+# arm64_nb_check [norecord]: norecord: without the world's exit record of the ended process (reason SIGNALED, status 31)
 arm64_nb_check() {
-  local abi
+  local abi rec="grep -q 'reason=2 (SIGNALED) .*status=31' $O/exit-"; [ "$1" = norecord ] && rec=": "
   # nbtest's lines of the first process of each ABI (the checks; its later processes make the forbidden call), without the ABI's own
   for abi in x86_64:x86_64 arm64-v8a:arm64; do
     grep -a 'System.err: NB ' $L | awk -v a="NB abi ${abi#*:} " '!p && index($0, a) {p = $3} p && $3 == p' | sed 's/.*System.err: \(NB .*\)/\1/' > $O/nb-${abi%:*}.txt
-    grep -vE '^NB (abi|done)' $O/nb-${abi%:*}.txt > $O/nb-${abi%:*}-checks.txt
+    grep -vE '^NB (abi|ids|done)' $O/nb-${abi%:*}.txt > $O/nb-${abi%:*}-checks.txt
   done
   chk "nbtest as x86_64 code: every check ok (jni, mixed, tls, signals, syscalls, code; main thread and a Java thread)" \
     "grep -q '^NB abi x86_64 dir /data/app/.*/lib/x86_64' $O/nb-x86_64.txt && [ \$(grep -cE '^NB (jni|tls|signals|syscalls|code) (main|thread) ok ' $O/nb-x86_64-checks.txt) = 10 ] && [ \$(grep -c '^NB mixed ' $O/nb-x86_64-checks.txt) = 2 ] && ! grep -q FAIL $O/nb-x86_64.txt"
   chk "nbtest as arm64 code (installed --abi arm64-v8a, its library from lib/arm64): the same lines" \
     "grep -q '^Success' $O/install-arm64-v8a-nbtest.txt && grep -q '^NB abi arm64 dir /data/app/.*/lib/arm64' $O/nb-arm64-v8a.txt && [ -s $O/nb-arm64-v8a-checks.txt ] && cmp -s $O/nb-x86_64-checks.txt $O/nb-arm64-v8a-checks.txt"
   chk "a system call AOSP's seccomp filter of apps does not allow ends the process with SIGSYS, from x86_64 code" \
-    "grep -q 'reason=2 (SIGNALED) .*status=31' $O/exit-x86_64.txt && sigsys x86_64 && ! grep -aq 'NB forbidden returned' $L"
-  chk "... and from arm64 code alike" "grep -q 'reason=2 (SIGNALED) .*status=31' $O/exit-arm64-v8a.txt && sigsys arm64"
+    "${rec}x86_64.txt && sigsys x86_64 && ! grep -aq 'NB forbidden returned' $L"
+  chk "... and from arm64 code alike" "${rec}arm64-v8a.txt && sigsys arm64"
+  # the Android uid (AHL 8.3 §5: libc's answer, for compatibility): x86_64 code's getuid() is Process.myUid(). arm64 code's
+  # is the kernel's answer (the guest's libc makes the call itself): the same where the sandbox maps the uid (natively),
+  # the desktop user's in a Flatpak (the portal maps none; open: tests/smoke/new-path-open.txt arm64uid). Recorded.
+  chk "x86_64 code's getuid() is the Android uid ($(sed -n 's/^NB ids //p' $O/nb-x86_64.txt))" "grep -qE '^NB ids java ([0-9]+) libc \\1 ' $O/nb-x86_64.txt"
+  echo "note arm64 code's uid: $(sed -n 's/^NB ids //p' $O/nb-arm64-v8a.txt)" >> $O/summary.txt
 }
