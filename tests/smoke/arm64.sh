@@ -17,7 +17,7 @@
 # Isolated processes with arm64 code: part iso (its run arm64).
 # usage: arm64.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
-H=io.github.jimbambuli.ahl.hello; N=io.github.jimbambuli.ahl.nbtest; NT=io.github.jimbambuli.ahl.nattest
+P=io.github.jimbambuli.ahl.hello; N=io.github.jimbambuli.ahl.nbtest; NT=io.github.jimbambuli.ahl.nattest
 world_start
 inst() { local abi=$1 a; shift; for a; do sh package install --abi $abi -S $(stat -c %s $a) < $a; done > $O/install-$abi-$(basename $1 .apk).txt 2>&1; }
 exitinfo() { dumpsys activity exit-info $N > $O/exit-$1.txt 2>&1; }
@@ -43,11 +43,11 @@ for abi in x86_64 arm64-v8a; do
 done
 sh package install -S $(stat -c %s $B/st_arm.apk) < $B/st_arm.apk > $O/install-arm.txt 2>&1
 inst arm64-v8a $B/hello.apk
-start hello $H/.Main
+start hello $P/.Main
 waitfor 'HELLO onResume' 30
-tap Button#4 "$H/"; waitfor 'HELLO vulkan ' 60
+tap Button#4 "$P/"; waitfor 'HELLO vulkan ' 60
 world_stop
-{ applog $H; grep -a "HELLO " $L; } > $O/app.log
+{ applog $P; grep -a "HELLO " $L; } > $O/app.log
 # nbtest's lines of the first process of each ABI (the checks; its later processes make the forbidden call), without the ABI's own
 for abi in x86_64:x86_64 arm64-v8a:arm64; do
   grep -a 'System.err: NB ' $L | awk -v a="NB abi ${abi#*:} " '!p && index($0, a) {p = $3} p && $3 == p' | sed 's/.*System.err: \(NB .*\)/\1/' > $O/nb-${abi%:*}.txt
