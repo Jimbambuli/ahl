@@ -66,6 +66,17 @@ case $C in
     sh activity start-activity -W -n io.github.jimbambuli.ahl.systest/.Main --es io.github.jimbambuli.ahl.steps keep > $O/start2.txt 2>&1
     for i in $(seq 600); do grep -qs 'SYS done' $O/logcat2.txt && break; sleep 0.1; done
     grep -h 'SYS ' $O/logcat2.txt > $O/app2.txt;;
+  camera)   # camtest (tests/smoke/cam.sh): the camera listed, a stream refused by the portal, a stream allowed (devcase.sh: the test camera, the fake portal)
+    K=io.github.jimbambuli.ahl.camtest
+    sh package install -S $(stat -c %s $A/camtest.apk) < $A/camtest.apk > $O/install.txt 2>&1
+    sh package grant $K android.permission.CAMERA > $O/grant.txt 2>&1   # the user's decision in the Android world
+    camrun() {   # camrun NAME [INTENT-ARGS]: the app started anew, its lines of this run in OUTDIR/app-NAME.txt when it is done, the portal's calls so far
+      local n=$1 b=$(grep -c . $O/logcat.txt); shift
+      sh activity force-stop $K >> $O/start.txt 2>&1; sh activity start-activity -W -n $K/.Main "$@" >> $O/start.txt 2>&1
+      for i in $(seq 600); do tail -n +$((b + 1)) $O/logcat.txt | grep -qs 'CAM done' && break; sleep 0.1; done
+      tail -n +$((b + 1)) $O/logcat.txt | grep 'CAM ' > $O/app-$n.txt; cp $O/camportal.log $O/camportal-$n.log
+    }
+    camrun list --es mode list; camrun refused; camrun allowed;;
   audio)   # systest's step audio: an AudioTrack plays 1.5 s; the PipeWire graph while it plays (devcase.sh)
     sh package install -S $(stat -c %s $A/systest.apk) < $A/systest.apk > $O/install.txt 2>&1
     sh activity start-activity -W -n io.github.jimbambuli.ahl.systest/.Main --es io.github.jimbambuli.ahl.steps audio > $O/start.txt 2>&1
