@@ -10,6 +10,13 @@
 #   a kernel without CONFIG_ANON_VMA_NAME (Fedora 45's) keeps no names of anonymous mappings: Debug.MemoryInfo
 #   (getProcessMemoryInfo, dumpsys meminfo) has no Dalvik and native heaps there, their memory counts as unknown; the
 #   total is right. ro.ahl.memory_heaps says "reduced" then (ahl.ProcessMemory); part pidns records the kernel's state.
+# Named deviations from AOSP's behaviour (decided, not open; the parts check them):
+#   nblibs-extract (decision 14.12.2026): the PackageManager extracts the native libraries of an ABI that runs through the
+#   native bridge (ro.dalvik.vm.isa.<isa> set) into the app's native library directory even where the app keeps them in its
+#   APK or ABI split (extractNativeLibs=false); AOSP loads them from the APK there. An app that looks for its libraries in
+#   the APK under Build.SUPPORTED_ABIS[0] (SoLoader, React Native: Reolink) finds them so. Build.SUPPORTED_ABIS and the
+#   app's ApplicationInfo stay AOSP's; costs the extracted files' space for such apps (aosp/patches frameworks-base-0027,
+#   part nblibs).
 gl a GLSurfaceView's frames and its crop when the window moves; the start is gui.sh, the check reads the removed window layer's "SURFACE ... cropped to" line; a SurfaceView's layer on the Wayland bridge is not checked by another part
 ndkworks what the removed path's ndk.sh checked besides the NDK's names (part ndk): the native methods of the boot class path nothing is registered for, the managers and binder services of Context.getSystemService compared with data/system-services.txt, that what is there works (ndktest's part works: fonts, image decoder, bitmap, shared memory, binder, hints, RenderScript and others, as x86_64 and arm64), the display's vsync at 60 and 144 Hz; the start was gui.sh, the expected lines are the removed path's; not moved onto the device world's start (the system services' contract: part contract)
 cast MediaProjection with the consent of xdg-desktop-portal's ScreenCast and its PipeWire stream in a virtual display; the start is gui.sh; MediaProjectionManagerService is in data/system-services.txt (step mediaprojection); missing: the consent dialog (createScreenCaptureIntent names SystemUI's MediaProjectionPermissionActivity, config_mediaProjectionPermissionDialogComponent, not in the device world) and the bridge to the ScreenCast portal
