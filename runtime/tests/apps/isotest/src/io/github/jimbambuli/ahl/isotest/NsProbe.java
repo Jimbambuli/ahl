@@ -130,6 +130,10 @@ public class NsProbe extends Activity {
         log("me " + pkg + " uid " + Process.myUid() + " pid " + Process.myPid() + " tid " + Process.myTid() + " nspid " + field("/proc/self/status", "NSpid")
             + " pidns " + link("/proc/self/ns/pid") + " mntns " + link("/proc/self/ns/mnt") + " userns " + link("/proc/self/ns/user") + " dumpable " + Try.call(157, 3));
         log("system " + pkg + " getMyMemoryState pid " + me.pid + " running " + run);
+        // its own memory as the system measures it (ActivityManagerService.getProcessMemoryInfo: /proc/PID/smaps of the
+        // process, which is not dumpable), as the caller names its pid; pid 1 of its namespace is none of the system's
+        android.os.Debug.MemoryInfo[] mi = am.getProcessMemoryInfo(new int[] {Process.myPid(), 1});
+        log("memory " + pkg + " dalvik " + mi[0].dalvikPss + " native " + mi[0].nativePss + " total " + mi[0].getTotalPss() + " init " + mi[1].getTotalPss());
         // the records of its earlier processes' ends, with the pids it knew them by (getHistoricalProcessExitReasons)
         StringBuilder ex = new StringBuilder();
         for (android.app.ApplicationExitInfo i : am.getHistoricalProcessExitReasons(null, 0, 0)) ex.append(i.getPid()).append(':').append(i.getReason()).append(',');
@@ -165,6 +169,25 @@ public class NsProbe extends Activity {
         }
         log("cwd " + pkg + " " + link("/proc/self/cwd") + " root " + link("/proc/self/root"));
         dalvikCache();
+        sysView();
+    }
+
+    /** /sys as an app domain reads it on a device (system/sepolicy: sysfs_devices_system_cpu, sysfs_transparent_hugepage, ...):
+     *  "sys PKG top NAMES" (what /sys lists), then "t sys OP PATH": the CPU's files read, none changed or added, and nothing of the
+     *  machine beyond them (network interfaces and their addresses, firmware tables, block devices, other devices) */
+    void sysView() {
+        String[] top = new File("/sys").list();
+        java.util.Arrays.sort(top == null ? new String[0] : top);
+        log("sys " + pkg + " top " + (top == null ? "none" : String.join(",", top)));
+        open("sys", "read", "/sys/devices/system/cpu/online", RD);
+        open("sys", "append", "/sys/devices/system/cpu/online", WRAPPEND);
+        long c = Try.call(257, -100, "/sys/devices/system/cpu/ahl-probe", CREATX, 0600);
+        if (c >= 0) Try.call(3, c);
+        t("sys", "create", "/sys/devices/system/cpu/ahl-probe", c, null);
+        for (String p : new String[] {"/sys/class/net", "/sys/devices/virtual/net", "/sys/devices/virtual/dmi/id", "/sys/firmware",
+                "/sys/block", "/sys/bus/pci/devices", "/sys/class/power_supply"}) open("sys", "list", p, DIR);
+        open("sys", "read", "/sys/class/net/lo/address", RD);
+        open("sys", "read", "/sys/devices/virtual/dmi/id/product_name", RD);
     }
 
     /** the world's global dalvik-cache (the boot dexopt's code of the apps on read-only partitions): every app reads it, as on
