@@ -6,6 +6,7 @@
 // signals from 6; the paths of Unix sockets from 9; UDP from 10). What an older ABI does not cover is left out; without
 // Landlock the process can read what its app can (its data files) and reach the Unix sockets of its sandbox, no more: the
 // broker serves no other uid's socket to it (aosp/vendor/ahl/rpc, Rpc.checked). seal_report names what is in effect.
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/audit.h>
@@ -16,6 +17,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/prctl.h>
 #include <sys/stat.h>
 #include <stdio.h>
@@ -30,15 +32,81 @@ static long seal_landlock_abi(void) {
     return syscall(SYS_landlock_create_ruleset, NULL, 0, LANDLOCK_CREATE_RULESET_VERSION);
 }
 
+// a rule for what fd names (a file: without the rights only a directory has); a symbolic link itself (O_NOFOLLOW) gets none
+static int32_t seal_rule_fd(int32_t rs, int32_t fd, uint64_t access) {
+    struct landlock_path_beneath_attr b = {.allowed_access = access, .parent_fd = fd};
+    struct stat st;
+    if (fstat(fd, &st) != 0) return -1;
+    if (S_ISLNK(st.st_mode)) return 0;
+    if (!S_ISDIR(st.st_mode)) b.allowed_access &= ~(uint64_t)(LANDLOCK_ACCESS_FS_READ_DIR | LANDLOCK_ACCESS_FS_REFER);
+    return (int32_t)syscall(SYS_landlock_add_rule, rs, LANDLOCK_RULE_PATH_BENEATH, &b, 0);
+}
+
 static int32_t seal_rule(int32_t rs, const char* path, uint64_t access) {
     int32_t fd = path ? open(path, O_PATH | O_CLOEXEC) : -1;
     if (fd < 0) return 0;   // not there: nothing to allow
-    struct landlock_path_beneath_attr b = {.allowed_access = access, .parent_fd = fd};
-    struct stat st;
-    if (fstat(fd, &st) == 0 && !S_ISDIR(st.st_mode)) b.allowed_access &= ~(uint64_t)LANDLOCK_ACCESS_FS_READ_DIR;
-    int32_t r = (int32_t)syscall(SYS_landlock_add_rule, rs, LANDLOCK_RULE_PATH_BENEATH, &b, 0);
+    int32_t r = seal_rule_fd(rs, fd, access);
     close(fd);
     return r;
+}
+
+// The /sys of an app's sandbox (AHL 8.3 §6.3): a Landlock layer of its own, set once by the sandbox' zygote before it forks
+// (libahl_d_appzygote; single-threaded), so that every process of the sandbox has it: the kernel hands it on at fork and
+// exec, and none can loosen it. It is the same natively and in a Flatpak. Its only purpose is what an app reads of /sys:
+// the parts an app domain reads on a device (parts: names below /sys, ':' between them; box.sh appzygote has the list) and
+// nothing else. Natively the sandbox' mount shows no more anyway; a portal sub-sandbox has Flatpak's own /sys (the
+// machine's block, bus, class, dev and devices: network interfaces with their addresses, DMI, serial numbers), which no
+// option of Flatpak leaves out and no mount inside the sandbox may cover. It is no boundary between apps and replaces no
+// mount (AHL 8.3 §6.1).
+// Landlock only allows: the ruleset handles reading a file and listing a directory, and the right to rename or link into
+// another directory (refer, ABI 2), which the kernel refuses under every ruleset of file rights that does not handle and
+// allow it. Allowed are all three below every entry of / but sys (a symbolic link there gets no rule: what it names is below
+// another entry), below each of parts, and below store, a descriptor of the shared storage's directory or -1: a file of it
+// that MediaProvider or the file picker handed over as a descriptor opens again by /proc/self/fd/N, as on a device, though
+// the sandbox has no path to it (a rule names a directory, not a path; the caller closes store).
+// What follows from it, each as on a device unless said: / itself is not listed (rootfs: dir search only). A descriptor of a
+// file that is below none of these (another app's private file from its provider; here also a file of the desktop the
+// broker handed over, NAMED DEVIATION) is read and written through itself, opens again for writing, not for reading. Not
+// covered, the kernel has no right for it (NAMED DEVIATION): stat, access and readlink of a name in /sys; and what is
+// refused is EACCES where the native mount gives ENOENT.
+// 0: set. 1: the kernel has no Landlock, or ABI 1 (without refer no app could rename across directories): nothing is set and
+// the sandbox starts all the same, in a Flatpak with Flatpak's /sys (seal_sys_report). -1: the kernel refused it.
+static int32_t seal_sys_view(char* parts, int32_t store) {
+    if (seal_landlock_abi() < 2) return 1;
+    const uint64_t R = LANDLOCK_ACCESS_FS_READ_FILE | LANDLOCK_ACCESS_FS_READ_DIR | LANDLOCK_ACCESS_FS_REFER;
+    struct landlock_ruleset_attr a = {.handled_access_fs = R};
+    int32_t rs = (int32_t)syscall(SYS_landlock_create_ruleset, &a, sizeof(a.handled_access_fs), 0);
+    DIR* root = opendir("/");
+    if (rs < 0 || root == NULL) return -1;
+    int32_t e = 0;
+    for (struct dirent* d; (d = readdir(root)) != NULL;) {
+        if (strcmp(d->d_name, ".") == 0 || strcmp(d->d_name, "..") == 0 || strcmp(d->d_name, "sys") == 0) continue;
+        int32_t fd = openat(dirfd(root), d->d_name, O_PATH | O_NOFOLLOW | O_CLOEXEC);
+        if (fd < 0) { e = -1; continue; }
+        e |= seal_rule_fd(rs, fd, R);
+        close(fd);
+    }
+    closedir(root);
+    int32_t sys = open("/sys", O_PATH | O_DIRECTORY | O_CLOEXEC);
+    for (char* p = strtok(parts, ":"); p != NULL && sys >= 0; p = strtok(NULL, ":")) {
+        int32_t fd = openat(sys, p, O_PATH | O_NOFOLLOW | O_CLOEXEC);
+        if (fd < 0) continue;   // not in this kernel, or not in this sandbox
+        e |= seal_rule_fd(rs, fd, R);
+        close(fd);
+    }
+    if (sys >= 0) close(sys);
+    if (store >= 0) e |= seal_rule_fd(rs, store, R);
+    e |= prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0);
+    e |= (int32_t)syscall(SYS_landlock_restrict_self, rs, 0);
+    close(rs);
+    return e == 0 ? 0 : -1;
+}
+
+// What seal_sys_view gives with this kernel, for the self-test (ro.ahl.sys_view)
+static void seal_sys_report(char* out, size_t n) {
+    const long abi = seal_landlock_abi();
+    if (abi >= 2) snprintf(out, n, "device: landlock %ld", abi);
+    else snprintf(out, n, "reduced: %s (in a Flatpak an app reads the machine's /sys: network interfaces, DMI, devices)", abi < 1 ? "no landlock" : "landlock 1");
 }
 
 // single-threaded only. ro: paths readable (and executable) with everything below them; devs: a directory of devices to use, or NULL;
