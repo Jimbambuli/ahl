@@ -113,12 +113,17 @@ if [ "$mode" = in ]; then
   timeout 60 bash $B/box.sh am cmd dumpsys activity processes > $O/am-2.txt 2>&1
   run $A --es step mark; wait_done $A mark 2
   read -r IA2 PA2 < <(forked $A); echo "restarted $A $PA2 inner $IA2" >> $O/ns.txt
-  # stopped as the user stops it (force-stop), started again
+  # stopped as the user stops it (force-stop), started again; meanwhile isoapp floods its sandbox's socket for the hand-overs of
+  # smaps (ahl.ProcessMemory): isoapp2's new process hands over its own all the same, and its start is not held (it ends
+  # before the flood does)
+  run $A --es step flood --ei seconds 20; wait_done $A flood
   sh activity force-stop $AB >> $O/start.txt 2>&1
   for i in $(seq 100); do [ -e /proc/$PB ] || break; sleep 0.1; done
   echo "stopped $AB $PB $([ -e /proc/$PB ] && echo alive || echo gone)" >> $O/ns.txt
   run $AB --es step mark; wait_done $AB mark 2
+  echo "flood-during-restart $(lines $A | grep -q '^NSP flood .* ended ' && echo ended || echo running)" >> $O/ns.txt
   read -r IB2 PB2 < <(forked $AB); echo "restarted $AB $PB2 inner $IB2" >> $O/ns.txt
+  for i in $(seq 300); do lines $A | grep -q '^NSP flood .* ended ' && break; sleep 0.1; done
   timeout 60 bash $B/box.sh am cmd dumpsys activity processes > $O/am-3.txt 2>&1
   # AHL draft 8.3 §6.2, §6.5 (F2.1): another app's process through a pidfd (a peer of a Unix socket: SO_PEERPIDFD), and a shared
   # user id (isoshare, isoshare2: one uid, one sandbox, each its own data; with INTERNET as isoapp, in the host's network namespace)
@@ -207,7 +212,7 @@ if [ "$mode" = check ]; then
     # Its Dalvik and native parts are the mappings ART and the allocator name (prctl PR_SET_VMA_ANON_NAME), which a kernel
     # without CONFIG_ANON_VMA_NAME does not keep (a limit of the target system): recorded, and the self-test says so
     echo "note $n: getProcessMemoryInfo: $(grep -m1 "^NSP memory $me " $L | cut -d' ' -f4-) (anon VMA names: $(grep -m1 '^anon-vma-names ' $O/ns.txt | cut -d' ' -f2))" >> $O/summary.txt
-    chk "$n: its process handed over its own smaps at its start, the broker keeps it" "grep -q 'process memory: pid $(g $me 1): its smaps kept\$' $O/broker.log"
+    chk "$n: its process handed over its own smaps at its start, the broker keeps it" "grep -aq 'process memory: pid $(g $me 1): its smaps kept\$' $O/logcat.txt"
     chk "$n: getProcessMemoryInfo of its own pid: its PSS (> 0), none for its namespace's pid 1" "grep -qE '^NSP memory $me dalvik [0-9]+ native [0-9]+ total [1-9][0-9]* init 0\$' $L"
     chk "$n: the self-test reports the heaps as the kernel keeps them (ro.ahl.memory_heaps: full with anonymous VMA names, else reduced)" "grep -q '^NSP heaps $me $hp: ' $L"
     chk "$n: its own marker readable and changeable (read, append, chmod, setxattr)" "grep -q '^NSP t own read .* =OPEN read=marker-$me' $L && grep -q '^NSP t own append .* =OPEN' $L && grep -q '^NSP t own chmod .* =OPEN' $L && grep -q '^NSP t own setxattr .* =OPEN' $L"
@@ -248,11 +253,16 @@ if [ "$mode" = check ]; then
   # the hand-overs of the app's own code (ahl.ProcessMemory): refused, the descriptor of its start kept; the system's measure of
   # the app (dumpsys meminfo's PSS of each process) is its own memory, not the huge one of the file it handed over; each
   # process' descriptor closed when it ended (killed, force-stopped: the zygote's report)
-  refused() { grep -c "process memory: pid $PA: its smaps refused: $1\$" $O/broker.log; }
+  refused() { grep -ac "process memory: pid $PA: its smaps refused: $1\$" $O/logcat.txt; }
   chk "its own code's hand-overs refused: its smaps again, a file of its own and a pipe (not procfs), its status (not its smaps)" \
     "[ \$(grep -c '^NSP smaps $A sent ' $O/app-a.txt) = 4 ] && [ \$(refused 'it handed one over already') = 1 ] && [ \$(refused 'not a file of procfs') = 2 ] && [ \$(refused 'not its own smaps') = 1 ]"
   pss() { awk '/^Total PSS by process/ {p = 1; next} p && /^$/ {p = 0} p' $O/meminfo.txt | sed -n "s/^ *\([0-9,]*\)K: $A (pid $PA[ )].*/\1/p" | tr -d ,; }
   chk "dumpsys meminfo: the app's PSS as the system measures it, more than 0 and not the file's 999999 kB" "p=\$(pss) && [ -n \"\$p\" ] && [ \"\$p\" -gt 0 ] && [ \"\$p\" -lt 999999 ]"
+  # a flood of another sandbox's socket (isoapp: four threads for 20 s, its queue full) holds no hand-over and no start of isoapp2
+  PB2=$(sed -n "s/^restarted $AB \([0-9]*\) .*/\1/p" $O/ns.txt)
+  echo "note flood: $(grep -m1 '^NSP flood .* ended ' $O/app-a.txt | cut -d' ' -f4-)" >> $O/summary.txt
+  chk "isoapp floods its sandbox's socket (its queue full: hand-overs refused at once), meanwhile isoapp2 started again: its new process' smaps kept, its start done before the flood ended" \
+    "grep -qE '^NSP flood $A ended sent [0-9]+ full [1-9][0-9]*\$' $O/app-a.txt && grep -q '^flood-during-restart running\$' $O/ns.txt && [ -n '$PB2' ] && grep -aq 'process memory: pid $PB2: its smaps kept\$' $O/logcat.txt"
   chk "the descriptor of each ended process closed (killed, force-stopped)" "grep -aq 'smaps of pid $PA: closed, the process ended' $O/logcat.txt && grep -aq 'smaps of pid $PB: closed, the process ended' $O/logcat.txt"
   chk "the broker sees each app's marker through its own (parent) view of the app's processes" "grep -q '^broker-sees $A marker-$A' $O/ns.txt && grep -q '^broker-sees $AB marker-$AB' $O/ns.txt"
   chk "each app's marker in the shared storage is in the data directory's storage/0 (the broker's view)" "grep -q '^broker-sees-storage $A marker-$A' $O/ns.txt && grep -q '^broker-sees-storage $AB marker-$AB' $O/ns.txt"

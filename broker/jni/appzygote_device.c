@@ -44,9 +44,10 @@
 // would be open to any other app's process that holds a pidfd of it (a peer of a Unix socket, SO_PEERPIDFD), the uid
 // being the same. A debug way that keeps the isolation is not there yet (§6.3).
 // Its memory as ActivityManagerService measures it (ahl.ProcessMemory): each process forked by the zygote hands over a
-// descriptor of its own /proc/self/smaps on the broker's /dev/socket/ahl_smaps at its specialization (its uid change,
-// below), before any code of the app; the broker reads the process' memory there, where the kernel does not let it open
-// that file (a Flatpak: the process is not dumpable). A process opens its own smaps only; nothing is waited for.
+// descriptor of its own /proc/self/smaps at its specialization (its uid change, below), before any code of the app: one
+// datagram on the broker's socket of its sandbox, /dev/socket/ahl_smaps, sent without waiting (a full queue refuses it at
+// once: the process is then measured as 0); the broker reads the process' memory there, where the kernel does not let it
+// open that file (a Flatpak: the process is not dumpable). A process opens its own smaps only.
 // The sandbox of the system's packages (AHL_UIDS, box.sh appzygote with AHL_APP_SHARED: one zygote for all of them, as on a
 // device) holds processes of several uids under the sandbox's one. As for an isolated process, the refused setresuid and
 // setresgid are where a process gets what its uid gives it on a device: getuid()/geteuid() and getgid()/getegid() report
@@ -164,22 +165,24 @@ static int32_t specialized;   // the uid change of the zygote's specialization w
 static int32_t zygote_process;   // the zygote (AHL_ZYGOTE_SOCKETS) or a process it forked
 static pid_t smaps_handed_over;  // the process that handed over its smaps (a fork has another pid)
 
-// one byte with the descriptor of its own /proc/self/smaps on the broker's socket (above)
+// one byte with the descriptor of its own /proc/self/smaps on the broker's socket (above); the sender is the kernel's
+// credentials of the datagram (the broker's SO_PASSCRED)
 static void hand_over_smaps(void) {
     int32_t m = open("/proc/self/smaps", O_RDONLY | O_CLOEXEC);
-    int32_t s = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    int32_t s = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0);
     struct sockaddr_un a = {.sun_family = AF_UNIX, .sun_path = "/dev/socket/ahl_smaps"};
     char b = 0;
     struct iovec v = {.iov_base = &b, .iov_len = 1};
     union { struct cmsghdr h; char c[CMSG_SPACE(sizeof(int32_t))]; } u;
     memset(&u, 0, sizeof(u));
-    struct msghdr msg = {.msg_iov = &v, .msg_iovlen = 1, .msg_control = u.c, .msg_controllen = sizeof(u.c)};
+    struct msghdr msg = {.msg_name = &a, .msg_namelen = sizeof(a), .msg_iov = &v, .msg_iovlen = 1, .msg_control = u.c,
+                         .msg_controllen = sizeof(u.c)};
     struct cmsghdr* c = CMSG_FIRSTHDR(&msg);
     c->cmsg_level = SOL_SOCKET;
     c->cmsg_type = SCM_RIGHTS;
     c->cmsg_len = CMSG_LEN(sizeof(int32_t));
     memcpy(CMSG_DATA(c), &m, sizeof(m));
-    if (m < 0 || s < 0 || NEXT(connect)(s, (const struct sockaddr*)&a, sizeof(a)) != 0 || sendmsg(s, &msg, MSG_NOSIGNAL) != 1)
+    if (m < 0 || s < 0 || sendmsg(s, &msg, MSG_DONTWAIT | MSG_NOSIGNAL) != 1)
         tell(14, "no descriptor of its smaps handed over to the broker");
     if (m >= 0) close(m);
     if (s >= 0) close(s);

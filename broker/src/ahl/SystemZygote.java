@@ -327,6 +327,7 @@ final class SystemZygote {
         String socket;     // its /dev/socket/zygote, seen from here
         android.os.ParcelFileDescriptor dev;   // in a Flatpak: its /dev/socket, open (socket is below it)
         String isolated;   // the broker sockets of its isolated processes, one per uid (box.sh appzygote: /dev/socket/isolated)
+        String smaps;      // the socket its processes hand over their smaps on (ProcessMemory), or null
         int sandbox;       // the number of its sandbox for Rpc.serve: the app's uid, SYSTEM for the shared one
         String uids;       // the shared sandbox: the broker sockets of its uids, one per uid (/dev/socket/uid), else null
         private final java.util.Set<Integer> served = new java.util.HashSet<>();   // the uids with a socket in uids
@@ -399,6 +400,7 @@ final class SystemZygote {
                 if (uids == null) Broker.stopUid(sandbox);
                 for (int u : served) Rpc.stop(uids + "/" + u);
                 for (String i : isolatedServed) Rpc.stop(i);
+                ProcessMemory.stop(smaps);
             }
             D.log("system zygote: AOSP's zygote of " + (uids == null ? "uid " + sandbox : "the system's packages") + " ended: " + why);
         }
@@ -497,12 +499,15 @@ final class SystemZygote {
             reportExits(pkg, z);
             z.isolated = Broker.sockDir + "/" + (shared != null ? pkg : String.valueOf(uid)) + ".iso";
             new java.io.File(z.isolated).mkdirs();
+            ProcessMemory.stop(z.smaps);
+            z.smaps = ProcessMemory.serve(shared != null ? pkg : String.valueOf(uid));   // its processes' smaps
             ProcessBuilder pb = new ProcessBuilder("/bin/bash", System.getenv("AHL_B") + "/box.sh", "appzygote", pkg, String.valueOf(uid),
                     shared != null ? z.uids : Broker.sockDir + "/" + uid + ".sock");
             if (code != null) pb.environment().put("AHL_APP_CODE", code); else pb.environment().remove("AHL_APP_CODE");
             if (packages != null) pb.environment().put("AHL_APP_PACKAGES", packages); else pb.environment().remove("AHL_APP_PACKAGES");
             if (inet) pb.environment().put("AHL_APP_NET", "1"); else pb.environment().remove("AHL_APP_NET");
             if (staged) pb.environment().put("AHL_APP_STAGED", "1"); else pb.environment().remove("AHL_APP_STAGED");
+            if (z.smaps != null) pb.environment().put("AHL_APP_SMAPS", z.smaps); else pb.environment().remove("AHL_APP_SMAPS");
             if (shared != null) pb.environment().put("AHL_APP_SHARED", shared); else pb.environment().remove("AHL_APP_SHARED");
             // the SELinux domain seapp_contexts gives the app (Broker.appDomain): its view of the property area (box.sh)
             String domain = shared != null ? null : Broker.appDomain(uid);

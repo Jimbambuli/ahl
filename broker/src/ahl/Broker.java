@@ -209,7 +209,6 @@ final class Broker {
         Rpc.setServiceManager(sm);   // and for its native code (InProcessServiceManager: no Parcel within the process)
         SystemZygote.reportProtection();   // before any app's process
         ProcessMemory.reportHeaps();
-        ProcessMemory.serve();   // each process' smaps, from the first app's process on
         // the kernel reports the uid of a process' sandbox, not the one it was started for: Process.getUidForPid (AMS:
         // ContentProviderHelper.isProcessAliveLocked, a provider's process still the one of its record; SchedulingPolicyService
         // on a device: a thread of audioserver) takes the broker's record of the start (Rpc.uidOf: the zygote's forks of app

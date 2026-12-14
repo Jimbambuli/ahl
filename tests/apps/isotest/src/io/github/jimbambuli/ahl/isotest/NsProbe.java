@@ -36,6 +36,8 @@ import java.nio.file.Files;
  *                     of which the broker refuses: its own /proc/self/smaps again (its process handed it over at its start),
  *                     a file of its own named smaps that claims a huge Pss, a pipe (a read that would never end), its own
  *                     /proc/self/status
+ *   --es step flood   --ei seconds S: its sandbox's socket for hand-overs flooded for S seconds in the background, its line
+ *                     "flood PKG ended sent N full M" at the end (another app's hand-overs are not held by it)
  * One line each on standard error (the app's log): "NSP t OWNER OP TARGET =OPEN|eERRNO [what was read]", then "NSP done STEP PKG".
  */
 public class NsProbe extends Activity {
@@ -68,6 +70,7 @@ public class NsProbe extends Activity {
             else if ("reach".equals(step)) reach(i.getStringExtra("paths"), i.getIntExtra("port", 0), i.getStringExtra("abstract"));
             else if ("walk".equals(step)) walk(i.getStringExtra("other"));
             else if ("smaps".equals(step)) smaps();
+            else if ("flood".equals(step)) flood(i.getIntExtra("seconds", 15));
             else if ("look".equals(step)) for (String p : i.getStringExtra("paths").split(",")) open("look:" + p.substring(0, p.indexOf('=')), "list", p.substring(p.indexOf('=') + 1), DIR);
             else if ("share".equals(step)) for (String p : new String[] {"/data/user/0/" + i.getStringExtra("other") + "/files/ns-marker", "/data/data/" + i.getStringExtra("other") + "/files/ns-marker"}) change("shared", p);
             else log("FAILED step? " + step);
@@ -124,7 +127,18 @@ public class NsProbe extends Activity {
         } catch (RuntimeException e) { return "hint " + pkg + " FAILED " + e; }
     }
 
-    /** each descriptor alone, one byte with it, as libahl_d_appzygote hands over at the start */
+    /** one datagram with descriptor fd on the broker's socket of its sandbox, as libahl_d_appzygote hands over at the start;
+     *  false: refused at once (the queue full, timeout ms) */
+    static boolean handOver(java.io.FileDescriptor fd, int timeout) throws java.io.IOException {
+        try (android.net.LocalSocket c = new android.net.LocalSocket(android.net.LocalSocket.SOCKET_DGRAM)) {
+            c.connect(new android.net.LocalSocketAddress("/dev/socket/ahl_smaps", android.net.LocalSocketAddress.Namespace.FILESYSTEM));
+            c.setSoTimeout(timeout);
+            c.setFileDescriptorsForSend(new java.io.FileDescriptor[] {fd});
+            try { c.getOutputStream().write(0); return true; }
+            catch (java.io.IOException e) { return false; }
+        }
+    }
+
     void smaps() throws Exception {
         File fake = new File(getFilesDir(), "smaps");
         try (FileOutputStream o = new FileOutputStream(fake)) { o.write("00400000-00500000 r-xp 00000000 00:00 0 [anon:fake]\nPss: 999999 kB\n".getBytes()); }
@@ -133,16 +147,32 @@ public class NsProbe extends Activity {
                 FileInputStream status = new FileInputStream("/proc/self/status")) {
             Object[][] all = {{"again", again.getFD()}, {"fake", own.getFD()}, {"pipe", pipe[0].getFileDescriptor()}, {"status", status.getFD()}};
             for (Object[] k : all) {
-                try (android.net.LocalSocket c = new android.net.LocalSocket()) {
-                    c.connect(new android.net.LocalSocketAddress("/dev/socket/ahl_smaps", android.net.LocalSocketAddress.Namespace.FILESYSTEM));
-                    c.setSoTimeout(5000);
-                    c.setFileDescriptorsForSend(new java.io.FileDescriptor[] {(java.io.FileDescriptor) k[1]});
-                    c.getOutputStream().write(0);
-                    c.getInputStream().read();   // the broker took it (it closes the connection)
-                    log("smaps " + pkg + " sent " + k[0]);
-                } catch (java.io.IOException e) { log("smaps " + pkg + " " + k[0] + " not sent: " + e); }
+                try { log("smaps " + pkg + (handOver((java.io.FileDescriptor) k[1], 5000) ? " sent " : " full ") + k[0]); }
+                catch (java.io.IOException e) { log("smaps " + pkg + " " + k[0] + " not sent: " + e); }
             }
         } finally { pipe[0].close(); pipe[1].close(); }
+    }
+
+    /** its sandbox's socket flooded for seconds by four threads (a pipe with each datagram, every one refused), in the
+     *  background: what another app's hand-overs meet meanwhile; then "flood PKG ended sent N full M" (M: refused at once) */
+    void flood(int seconds) {
+        java.util.concurrent.atomic.AtomicLong sent = new java.util.concurrent.atomic.AtomicLong(), full = new java.util.concurrent.atomic.AtomicLong();
+        long end = android.os.SystemClock.uptimeMillis() + seconds * 1000L;
+        Thread[] t = new Thread[4];
+        for (int i = 0; i < t.length; i++) {
+            t[i] = new Thread(() -> {
+                try {
+                    android.os.ParcelFileDescriptor[] pipe = android.os.ParcelFileDescriptor.createPipe();
+                    while (android.os.SystemClock.uptimeMillis() < end) (handOver(pipe[0].getFileDescriptor(), 1) ? sent : full).incrementAndGet();
+                    pipe[0].close(); pipe[1].close();
+                } catch (java.io.IOException e) { log("flood " + pkg + " " + e); }
+            });
+            t[i].start();
+        }
+        new Thread(() -> {
+            for (Thread x : t) try { x.join(); } catch (InterruptedException e) { }
+            log("flood " + pkg + " ended sent " + sent.get() + " full " + full.get());
+        }).start();
     }
 
     void mark() throws Exception {

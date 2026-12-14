@@ -38,11 +38,14 @@ final class Rpc {
     static native void endSessions(String socketPath, int pid);
     /** The pid that process pid (as seen here, Binder.getCallingPid()) has in its own pid namespace (Process.myPid() there). */
     static native int innerPid(int pid);
-    /** A descriptor process pid (as seen here) handed over of its own /proc/self/smaps (ProcessMemory), owned from here on:
-     *  kept for Debug.getMemoryInfo and Debug.getPss of this process while the record of its fork (forked) names that
-     *  process, closed when it ends. null: kept; else why it was refused (closed then): not its own smaps, one handed over
-     *  already, ... */
-    static native String smaps(int pid, int fd);
+    /** The datagram socket at path (ProcessMemory) on which the processes of one app sandbox hand over a descriptor of
+     *  their own /proc/self/smaps, served from now on (false: it cannot be): each one kept for Debug.getMemoryInfo and
+     *  Debug.getPss of this process while the record of its fork (forked) names that process, closed when it ends; refused
+     *  (logged) when it is not the sender's own smaps or the sender handed one over already. The sender is the kernel's
+     *  credentials of the message. A socket of the same path served before is replaced. */
+    static native boolean serveSmaps(String path);
+    /** Ends serving that socket (its sandbox ended); the descriptors kept stay with their processes. */
+    static native void stopSmaps(String path);
     /** Thread priority (Priority): thread tid of process pid (both as seen here) to niceness prio; what happened, "error ..."
      *  (no such thread), or null (jni/prio.c not preloaded). */
     static native String raise(int pid, int tid, int prio);

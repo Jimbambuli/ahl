@@ -23,9 +23,9 @@
 //   void setServiceManager(IBinder sm)   sm (the broker's) as the process's C++ service manager
 // and android.os.ServiceManager.waitForServiceNative for a service manager in the process (serviceManagerWaitForService)
 //   int innerPid(int pid)   the pid that process PID (as this process sees it) has in its own pid namespace, PID if unknown
-//   String smaps(int pid, int fd)   a descriptor process PID (as seen here) handed over of its own /proc/self/smaps (ahl.ProcessMemory),
-//       kept with the record of its fork for Debug.getMemoryInfo and Debug.getPss of this process (frameworks-base-0026);
-//       null when kept, else why it was refused (closed)
+//   boolean serveSmaps(String path), void stopSmaps(String path)   the datagram socket of an app sandbox on which its processes
+//       hand over a descriptor of their own /proc/self/smaps (ahl.ProcessMemory), kept with the record of each one's fork for
+//       Debug.getMemoryInfo and Debug.getPss of this process (frameworks-base-0026); each kept or refused one logged
 //   String raise(int pid, int tid, int prio)   thread priority (ahl.Priority): jni/prio.c's ahl_raise, null without it
 //   boolean mayFind(String context, String name)   servicemanager's Access::canFind for a caller of that context: the
 //       service's context from service_contexts, the decision from AOSP's compiled policy (AHL_SELINUX_POLICY,
@@ -54,8 +54,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/epoll.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/statfs.h>
+#include <sys/un.h>
 #include <unistd.h>
 #include <chrono>
 #include <condition_variable>
@@ -225,10 +228,12 @@ void rpcChecked(JNIEnv*, jclass, jint sandbox) {
 // forked is its own (it can open no other process' smaps: its processes are not dumpable). Each is kept with the process'
 // start time; it is read for that process only while the record of its fork names the same process (pid reuse), and
 // closed when the process ends: its end reported (rpcForked), or found at the next hand-over. A process' later one comes
-// from the app's own code and is refused; so is one of a process not (yet) recorded as forked beyond kMaxUnforkedSmaps.
+// from the app's own code and is refused; so is one of a process not (yet) recorded as forked beyond kMaxUnforkedSmaps of
+// its sandbox (a sandbox fills its own share only).
 struct HandedOver {
     uint64_t start;
     android::base::unique_fd fd;
+    uint32_t sandbox;   // the socket it came on (serveSmaps)
 };
 std::map<pid_t, HandedOver> gSmaps;   // with gServersMutex: pid (as seen here) -> its smaps
 constexpr size_t kMaxUnforkedSmaps = 64;
@@ -262,26 +267,119 @@ const char* notOwnSmaps(int fd, pid_t inner) {
     return nullptr;
 }
 
-jstring rpcSmaps(JNIEnv* env, jclass, jint pid, jint fd) {
-    android::base::unique_fd f(fd);
+// The descriptor process pid (as seen here, from the kernel's credentials of the message) handed over on the socket of
+// sandbox: kept (nullptr), else why not (closed).
+const char* takeSmaps(pid_t pid, android::base::unique_fd f, uint32_t sandbox) {
     pid_t parent = -1;
     uint64_t start = 0;
     const char* why = notOwnSmaps(f.get(), innermostPid(pid));
     if (why == nullptr && !statOf(pid, &parent, &start)) why = "the process ended";
-    if (why == nullptr) {
-        std::lock_guard<std::mutex> l(gServersMutex);
-        dropEndedSmaps();
-        auto forked = gForkedUid.find(pid);
-        size_t unforked = 0;
-        for (const auto& [p, h] : gSmaps) {
-            auto r = gForkedUid.find(p);
-            if (r == gForkedUid.end() || r->second.start != h.start) unforked++;
-        }
-        if (gSmaps.count(pid) != 0) why = "it handed one over already";
-        else if ((forked == gForkedUid.end() || forked->second.start != start) && unforked >= kMaxUnforkedSmaps) why = "too many of processes not forked";
-        else gSmaps.emplace(pid, HandedOver{start, std::move(f)});
+    if (why != nullptr) return why;
+    std::lock_guard<std::mutex> l(gServersMutex);
+    dropEndedSmaps();
+    auto isForked = [](pid_t p, uint64_t s) { auto r = gForkedUid.find(p); return r != gForkedUid.end() && r->second.start == s; };
+    size_t unforked = 0;
+    for (const auto& [p, h] : gSmaps) if (h.sandbox == sandbox && !isForked(p, h.start)) unforked++;
+    if (gSmaps.count(pid) != 0) return "it handed one over already";
+    if (!isForked(pid, start) && unforked >= kMaxUnforkedSmaps) return "too many of processes not forked";
+    gSmaps.emplace(pid, HandedOver{start, std::move(f), sandbox});
+    return nullptr;
+}
+
+// The sockets the hand-overs come on, one per app sandbox (ahl.ProcessMemory; box.sh appzygote: /dev/socket/ahl_smaps):
+// datagrams, so that no sender waits (libahl_d_appzygote sends without blocking; a full queue refuses it at once) and one
+// sandbox's messages fill its own queue only. The sender is the kernel's credentials of each message (SO_PASSCRED), its pid
+// as seen here. One thread takes one message of each ready socket in turn: a sandbox that sends without end delays no other.
+std::mutex gSmapsSocketsMutex;
+std::map<std::string, std::pair<int, uint32_t>> gSmapsSockets;   // with gSmapsSocketsMutex: path -> its socket, its number
+uint32_t gSmapsSandboxes;                                         // with gSmapsSocketsMutex: numbers given
+int gSmapsEpoll = -1;
+std::map<pid_t, uint32_t> gSmapsRefusals;   // the receiving thread's: refusals logged per pid (the first ones only)
+
+void receiveSmaps(int sock, uint32_t sandbox) {
+    char byte;
+    struct iovec v = {.iov_base = &byte, .iov_len = 1};
+    union { struct cmsghdr h; char c[CMSG_SPACE(sizeof(struct ucred)) + CMSG_SPACE(sizeof(int) * 4)]; } u;
+    struct msghdr m = {};
+    m.msg_iov = &v;
+    m.msg_iovlen = 1;
+    m.msg_control = u.c;
+    m.msg_controllen = sizeof u.c;
+    if (recvmsg(sock, &m, MSG_DONTWAIT | MSG_CMSG_CLOEXEC) < 0) return;
+    pid_t pid = 0;
+    std::vector<android::base::unique_fd> fds;
+    for (struct cmsghdr* c = CMSG_FIRSTHDR(&m); c != nullptr; c = CMSG_NXTHDR(&m, c)) {
+        if (c->cmsg_level != SOL_SOCKET) continue;
+        if (c->cmsg_type == SCM_CREDENTIALS) { struct ucred cr; memcpy(&cr, CMSG_DATA(c), sizeof cr); pid = cr.pid; }
+        if (c->cmsg_type == SCM_RIGHTS)
+            for (size_t i = 0; i < (c->cmsg_len - CMSG_LEN(0)) / sizeof(int); i++) {
+                int fd;
+                memcpy(&fd, CMSG_DATA(c) + i * sizeof(int), sizeof fd);
+                fds.emplace_back(fd);
+            }
     }
-    return why == nullptr ? nullptr : env->NewStringUTF(why);
+    const char* why = pid <= 0 ? "no sender" : fds.size() != 1 || (m.msg_flags & MSG_CTRUNC) != 0 ? "not one descriptor"
+                                                                                                  : takeSmaps(pid, std::move(fds[0]), sandbox);
+    if (why == nullptr) { LOG(INFO) << "process memory: pid " << pid << ": its smaps kept"; return; }
+    if (gSmapsRefusals.size() > 1024) gSmapsRefusals.clear();
+    const uint32_t n = ++gSmapsRefusals[pid];
+    if (n <= 16) LOG(INFO) << "process memory: pid " << pid << ": its smaps refused: " << why;
+    if (n == 16) LOG(INFO) << "process memory: pid " << pid << ": further refusals not logged";
+}
+
+void receiveSmapsLoop() {
+    for (;;) {
+        struct epoll_event e[16];
+        const int n = epoll_wait(gSmapsEpoll, e, 16, -1);
+        for (int i = 0; i < n; i++) {
+            std::lock_guard<std::mutex> l(gSmapsSocketsMutex);   // the socket is still served (stopSmaps)
+            for (const auto& [path, s] : gSmapsSockets) {
+                if (s.first == e[i].data.fd) { receiveSmaps(s.first, s.second); break; }
+            }
+        }
+    }
+}
+
+jboolean rpcServeSmaps(JNIEnv* env, jclass, jstring path) {
+    const char* c = env->GetStringUTFChars(path, nullptr);
+    const std::string p(c);
+    env->ReleaseStringUTFChars(path, c);
+    struct sockaddr_un a = {.sun_family = AF_UNIX};
+    if (p.size() >= sizeof a.sun_path) return JNI_FALSE;
+    strcpy(a.sun_path, p.c_str());
+    std::lock_guard<std::mutex> l(gSmapsSocketsMutex);
+    if (gSmapsEpoll < 0) {
+        gSmapsEpoll = epoll_create1(EPOLL_CLOEXEC);
+        if (gSmapsEpoll < 0) return JNI_FALSE;
+        std::thread(receiveSmapsLoop).detach();
+    }
+    auto old = gSmapsSockets.find(p);   // a sandbox started again under its name
+    if (old != gSmapsSockets.end()) { close(old->second.first); gSmapsSockets.erase(old); }
+    unlink(a.sun_path);
+    const int on = 1;
+    const int s = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
+    struct epoll_event e = {.events = EPOLLIN};
+    e.data.fd = s;
+    if (s < 0 || setsockopt(s, SOL_SOCKET, SO_PASSCRED, &on, sizeof on) != 0 || bind(s, reinterpret_cast<sockaddr*>(&a), sizeof a) != 0 ||
+        epoll_ctl(gSmapsEpoll, EPOLL_CTL_ADD, s, &e) != 0) {
+        PLOG(ERROR) << "smaps socket " << p;
+        if (s >= 0) close(s);
+        return JNI_FALSE;
+    }
+    gSmapsSockets[p] = {s, ++gSmapsSandboxes};
+    return JNI_TRUE;
+}
+
+void rpcStopSmaps(JNIEnv* env, jclass, jstring path) {
+    const char* c = env->GetStringUTFChars(path, nullptr);
+    const std::string p(c);
+    env->ReleaseStringUTFChars(path, c);
+    std::lock_guard<std::mutex> l(gSmapsSocketsMutex);
+    auto it = gSmapsSockets.find(p);
+    if (it == gSmapsSockets.end()) return;
+    close(it->second.first);   // also leaves the epoll set
+    gSmapsSockets.erase(it);
+    unlink(p.c_str());
 }
 
 // setHandedOverSmaps' source: a duplicate of the descriptor pid handed over, while the record of its fork names the
@@ -727,7 +825,8 @@ const JNINativeMethod gRpc[] = {
         {"setServiceManager", "(Landroid/os/IBinder;)V", (void*)rpcSetServiceManager},
         {"serviceAdded", "(Ljava/lang/String;Landroid/os/IBinder;)V", (void*)rpcServiceAdded},
         {"innerPid", "(I)I", (void*)rpcInnerPid},
-        {"smaps", "(II)Ljava/lang/String;", (void*)rpcSmaps},
+        {"serveSmaps", "(Ljava/lang/String;)Z", (void*)rpcServeSmaps},
+        {"stopSmaps", "(Ljava/lang/String;)V", (void*)rpcStopSmaps},
         {"raise", "(III)Ljava/lang/String;", (void*)rpcRaise},
         {"mayFind", "(Ljava/lang/String;Ljava/lang/String;)Z", (void*)rpcMayFind},
         {"execDomain", "(Ljava/lang/String;)Ljava/lang/String;", (void*)rpcExecDomain},
