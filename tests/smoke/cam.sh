@@ -13,16 +13,16 @@
 #    rule for clients of one uid), the first is disconnected; with no camera the list is empty.
 # usage: cam.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
-P=io.github.jimbambuli.ahl.camtest
+P=io.github.jimbambuli.ahl.camtest; rm -f $O/cam-*.pid
 world_pipewire
 pactl load-module module-null-sink media.class=Audio/Source/Virtual sink_name=mic channel_map=mono > /dev/null; pactl set-default-source mic   # a microphone (silence)
 # A test camera drops frames it could not send in time, as a camera does (max-lateness): without, a sink that was held up
 # sends its backlog at once and stops for good when its pool runs empty.
 SINK='pipewiresink mode=provide max-lateness=100000000 stream-properties=props,media.class=Video/Source,media.role=Camera'
-cam() {   # cam NAME PATTERN CAPS...: a test camera; its pid in CAM_NAME
+cam() {   # cam NAME PATTERN CAPS...: a test camera; its pid in OUTDIR/cam-NAME.pid
   local n=$1 p=$2; shift 2
   gst-launch-1.0 -q videotestsrc is-live=true pattern=$p ! "$@" ! $SINK,node.name=ahl-$n,node.description=AHL-$n client-name=ahl-$n >> $O/gst-$n.log 2>&1 &
-  eval "CAM_$n=$!"
+  echo $! > $O/cam-$n.pid
   for i in $(seq 100); do pw-cli ls Node 2>/dev/null | grep -q "ahl-$n" && break; sleep 0.1; done
 }
 RAW="video/x-raw,format=YUY2,width=640,height=480,framerate=30/1"
@@ -50,11 +50,10 @@ run sizes sizes
 run av av
 run cam1 cam1
 # the camera goes while it is used, and one comes: the Motion-JPEG camera
-( for i in $(seq 300); do applog $P | grep -q 'CAM holding' && break; sleep 0.1; done; sleep 0.3; kill $CAM_raw
+( for i in $(seq 300); do applog $P | grep -q 'CAM holding' && break; sleep 0.1; done; sleep 0.3; kill $(cat $O/cam-raw.pid)
   for i in $(seq 300); do applog $P | grep -q 'CAM held' && break; sleep 0.1; done; cam mjpg smpte $MJPG ) & GP=$!
 run gone gone
 wait $GP
-CAM_mjpg=$(pgrep -f 'node.name=ahl-mjpg' | head -1)
 run mjpg
 # a second process of the app opens the camera in use
 run evict evict
@@ -63,13 +62,13 @@ cam two ball video/x-raw,format=YUY2,width=320,height=240,framerate=30/1
 for i in $(seq 100); do [ $(grep -ac 'ahl_camera: camera [0-9]*: AHL-' $WL/vendor.camera.provider-ext.log 2>/dev/null) -ge 3 ] && break; sleep 0.1; done; sleep 1
 run two list
 # no camera
-kill $CAM_mjpg $CAM_two 2>/dev/null; pkill -f 'node.name=ahl-(mjpg|two)' 2>/dev/null
+kill $(cat $O/cam-mjpg.pid $O/cam-two.pid) 2>/dev/null
 for i in $(seq 100); do pw-cli ls Node 2>/dev/null | grep -q 'ahl-mjpg\|ahl-two' || break; sleep 0.1; done; sleep 1
 run none list
 dumpsys media.camera > $O/dumpsys-camera.txt 2>&1
 find $H -path "*$P/files/*" \( -name still.jpg -o -name 'clip*.mp4' \) -exec cp {} $O/ \; 2>/dev/null
 world_stop
-kill $CAM_raw $CAM_mjpg $CAM_two 2>/dev/null; pkill -f "client-name=ahl-(raw|mjpg|two)" 2>/dev/null
+kill $(cat $O/cam-*.pid) 2>/dev/null
 cp $WL/vendor.camera.provider-ext.log $O/hal.log 2>/dev/null
 G=$O/granted.log
 chk "cameraserver's cameras are those of AOSP's external camera HAL, started through the camera helper" "grep -q 'hals: started vendor.camera.provider-ext ' $O/broker.log && grep -aq 'ahl_camera: camera 0: AHL-raw' $O/hal.log"

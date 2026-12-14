@@ -62,6 +62,7 @@ struct camera {
     struct spa_video_info_raw raw;   /* the raw format negotiated */
     bool failed;
     uint8_t* map; size_t map_size;
+    uint8_t* row;              /* a line of a raw frame as the encoder takes it */
     uint32_t n_buffers, buffer_size;
     uint32_t queued;           /* bit i: buffer i is ours (frames_lock) */
 };
@@ -328,9 +329,7 @@ static void on_process(void* data) {
             }
         } else if (c->raw.size.width == c->streaming.width && c->raw.size.height == c->streaming.height) {
             struct plane planes[3];
-            uint8_t* row = malloc((size_t)c->raw.size.width * 3);
-            if (row != NULL && planes_of(&c->raw, b->buffer, planes)) size = encode(&c->raw, planes, out, c->buffer_size, row);
-            free(row);
+            if (planes_of(&c->raw, b->buffer, planes)) size = encode(&c->raw, planes, out, c->buffer_size, c->row);
         }
     }
     pw_stream_queue_buffer(c->stream, b);
@@ -367,6 +366,7 @@ static const struct pw_stream_events stream_events = {PW_VERSION_STREAM_EVENTS, 
 static void stop_stream(struct camera* c) {
     if (c->stream != NULL) { spa_hook_remove(&c->stream_listener); pw_stream_destroy(c->stream); c->stream = NULL; }
     if (c->map != NULL) { munmap(c->map, c->map_size); c->map = NULL; }
+    free(c->row); c->row = NULL;
     pthread_mutex_lock(&frames_lock);
     c->queued = 0;
     pthread_mutex_unlock(&frames_lock);
@@ -394,6 +394,7 @@ static int32_t start_stream(struct camera* c, const struct ahl_camera_msg* m, in
     c->map_size = (size_t)m->index * m->size;
     c->map = mmap(NULL, c->map_size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
     if (c->map == MAP_FAILED) { c->map = NULL; return -ENOMEM; }
+    if ((c->row = malloc((size_t)mode->width * 3)) == NULL) { stop_stream(c); return -ENOMEM; }
     c->n_buffers = m->index; c->buffer_size = m->size; c->streaming = *mode; c->failed = false;
     memset(&c->raw, 0, sizeof c->raw);
     uint8_t buffer[512];
