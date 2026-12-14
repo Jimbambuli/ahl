@@ -143,10 +143,10 @@ case $C in
       sid=$(sh package install-create "${x[@]}" -S $t 2>&1 | tee $O/install-$n.txt | sed -n 's/.*\[\([0-9]*\)\].*/\1/p')
       for a; do sh package install-write -S $(stat -c %s $a) $sid $(basename $a) - < $a; done >> $O/install-$n.txt 2>&1
       sh package install-commit $sid >> $O/install-$n.txt 2>&1; }
-    run() { local k=$(cat $AHL_LOG/$2*.log 2>/dev/null | grep -ac 'LIBDIR ')
+    run() { local k=$(cat $AHL_LOG/$2.log $AHL_LOG/$2.*.log 2>/dev/null | grep -ac 'LIBDIR ')
       sh activity start-activity -W -n $2/io.github.jimbambuli.ahl.libdir.Main > $O/start-$1.txt 2>&1
-      for i in $(seq 300); do [ $(cat $AHL_LOG/$2*.log 2>/dev/null | grep -ac 'LIBDIR ') -gt $k ] && break; sleep 0.1; done
-      cat $AHL_LOG/$2*.log | grep -a 'LIBDIR ' | tail -1 | sed 's/.*LIBDIR //' > $O/$1.txt
+      for i in $(seq 300); do [ $(cat $AHL_LOG/$2.log $AHL_LOG/$2.*.log 2>/dev/null | grep -ac 'LIBDIR ') -gt $k ] && break; sleep 0.1; done
+      cat $AHL_LOG/$2.log $AHL_LOG/$2.*.log 2>/dev/null | grep -a 'LIBDIR ' | tail -1 | sed 's/.*LIBDIR //' > $O/$1.txt
       d=$(sh package path $2 | sed -n 's#^package:/data/app/\(.*\)/base.apk$#\1#p'); ls -lR $AHL_REG/$d/lib > $O/$1-lib.txt 2>&1; }
     P=io.github.jimbambuli.ahl.libdir
     sess x86 $A/libdirx.apk; run x86 io.github.jimbambuli.ahl.libdirx

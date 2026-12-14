@@ -350,13 +350,14 @@ case $C in
       "grep -q '^Success' $O/install-hello.txt && grep -aqE 'HELLO native arm64 via snprintf add 42 dir /data/app/.*/lib/arm64' $O/logcat.txt && grep -aqE 'HELLO vulkan .* 30 frames' $O/logcat.txt"
     chk "the native bridge ran both (Initialized Berberis)" "[ \$(grep -ac 'berberis: Initialized Berberis' $O/logcat.txt) -ge 2 ]"
     [ $COMP = kwin ] && chk "KWin's screenshot with the native app's window is there" "[ -s $O/shot.png ]";;
-  nblibs)   # as tests/smoke/nblibs.sh: extracted where the code runs through the native bridge, kept in the APK where not
+  nblibs)   # as tests/smoke/nblibs.sh: extracted where the code runs through the native bridge, kept in the APK where not;
+    # /proc/self/maps names the file by its place in the Flatpak (the code's view), not by its device path
     chk "an x86_64 library the app keeps in its APK stays there and loads from it: $(cat $O/x86.txt)" \
-      "grep -qE '^flag keep abis x86_64,arm64-v8a dir /data/app/[^ ]+/lib/x86_64 files none build x86_64 v1 from /data/app/[^ ]+/base.apk$' $O/x86.txt"
+      "grep -qE '^flag keep abis x86_64,arm64-v8a dir /data/app/[^ ]+/lib/x86_64 files none build x86_64 v1 from /[^ ]+/base.apk$' $O/x86.txt"
     chk "an arm64 library the app keeps in its ABI split (added to its base) is extracted into its native library directory and loads from there: $(cat $O/v1.txt)" \
-      "grep -q '^Success' $O/install-split.txt && grep -qE '^flag keep abis x86_64,arm64-v8a dir (/data/app/[^ ]+/lib/arm64) files liblibdir.so build arm64 v1 from \\1/liblibdir.so$' $O/v1.txt && grep -q liblibdir.so $O/v1-lib.txt"
+      "grep -q '^Success' $O/install-split.txt && grep -qE '^flag keep abis x86_64,arm64-v8a dir /data/app/[^ ]+/lib/arm64 files liblibdir.so build arm64 v1 from /[^ ]+/lib/arm64/liblibdir.so$' $O/v1.txt && grep -q liblibdir.so $O/v1-lib.txt"
     chk "an update (base and split of version 2): its library extracted and loaded: $(cat $O/v2.txt)" \
-      "grep -q '^Success' $O/install-update.txt && grep -qE '^flag keep abis x86_64,arm64-v8a dir (/data/app/[^ ]+/lib/arm64) files liblibdir.so build arm64 v2 from \\1/liblibdir.so$' $O/v2.txt";;
+      "grep -q '^Success' $O/install-update.txt && grep -qE '^flag keep abis x86_64,arm64-v8a dir /data/app/[^ ]+/lib/arm64 files liblibdir.so build arm64 v2 from /[^ ]+/lib/arm64/liblibdir.so$' $O/v2.txt";;
   arm64) L=$O/logcat.txt; . $S/arm64check.sh; arm64_nb_check norecord
     chk "hello installed with --abi arm64-v8a and started: its arm64 JNI library from its native library directory" \
       "grep -q '^Success' $O/install-hello.txt && grep -q '^Status: ok' $O/start-hello.txt && grep -aqE 'HELLO native arm64 via snprintf add 42 dir /data/app/.*/lib/arm64' $O/logcat.txt"
