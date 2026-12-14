@@ -107,6 +107,7 @@ def clicks():
     try: lines = open(sys.argv[1] + '.click').read().splitlines(); os.unlink(sys.argv[1] + '.click')
     except OSError: return True
     for l in lines:
+        if len(l.split()) != 2: print('click?', l, flush=True); continue
         nid, action = l.split()
         print('ActionInvoked', nid, action, flush=True)
         c.emit_signal(None, '/org/freedesktop/portal/desktop', 'org.freedesktop.portal.Notification', 'ActionInvoked', GLib.Variant('(ssav)', (nid, action, [])))

@@ -63,10 +63,9 @@
 #          next start (a second run of the Flatpak) only the offer that did not reach the portal (one without DynamicLauncher)
 #          is made (once per installation)
 #   notify notifications through the session's Notification portal (a fake one, tests/smoke/portalfake.py; the manifest has no
-#          right on org.freedesktop.Notifications): a notification the shell posts (`cmd notification post`, a broadcast to prov
-#          as its contentIntent) reaches the portal (AddNotification); a click there (ActionInvoked of the portal) sends its
-#          contentIntent (prov's receiver gets it); an action of an id the world did not add is refused; removed in
-#          NotificationManagerService (snoozed): removed at the portal (RemoveNotification)
+#          right on org.freedesktop.Notifications): hello's two reach the portal (AddNotification); its button there sends the
+#          action's PendingIntent, a click (ActionInvoked of the portal) opens the activity the notification names and NMS's
+#          auto-cancel removes it at the portal (RemoveNotification); an action of an id the world did not add is refused
 #   session the session ends as KDE ends it (its services stop, flatpak-portal.service among them) while hello runs: the
 #          broker ends at once (ahl.SessionEnd: its sandboxes are gone) and starts no sandbox after it (AHL draft 7.3 §4)
 #   Results OUTDIR/summary.txt; exit 0 if all checks hold. Every process of the Flatpak must have ended afterwards.
@@ -313,11 +312,11 @@ case $C in
     cp $O/broker.log $O/kernel-broker.log; cp $O/logcat.txt $O/kernel-logcat.txt; . $S/isocheck.sh; iso_check kernel "";;
   shell) . $S/shellcheck.sh; shell_check;;
   notify)
-    NI=$(cat $O/notify-id 2>/dev/null)
-    chk "a notification of the world reaches the session's Notification portal (AddNotification: title, body, icon, a click)" "[ -n '$NI' ] && grep '^AddNotification $NI ' $O/notify-portal.log | grep \"'title': 'Flatpak note'\" | grep \"'body': 'Text one'\" | grep \"'default-action': 'default'\" | grep -q \"'icon': 'bytes\""
-    chk "a click at the portal sends its contentIntent (prov's receiver gets the broadcast)" "grep -q 'RCV io.github.jimbambuli.ahl.prov got io.github.jimbambuli.ahl.ACTIVE' $O/logcat.txt $O/log/*.log 2>/dev/null"
-    chk "refused: an action of an id the world did not add" "grep -q 'notification nope: action default of none shown here, ignored' $O/broker.log"
-    chk "removed in NotificationManagerService (snoozed): removed at the portal" "grep -q '^RemoveNotification $NI ' $O/notify-portal.log";;
+    read NI NA < $O/notify-id
+    chk "hello's notifications reach the session's Notification portal (AddNotification: title, body, icon; a click, a button)" "[ -n '$NI' ] && grep '^AddNotification $NI ' $O/notify-portal.log | grep \"'body': 'Click to open'\" | grep \"'default-action': 'default'\" | grep -q \"'icon': 'bytes\" && grep '^AddNotification $NA ' $O/notify-portal.log | grep \"'priority': 'low'\" | grep -q \"'label': 'Ping'\""
+    chk "the button at the portal sends the action's PendingIntent (hello's broadcast)" "grep -q 'HELLO notification action ping' $O/logcat.txt $O/log/*.log 2>/dev/null"
+    chk "a click at the portal opens the activity it names (Hidden), NMS's auto-cancel removes it at the portal" "grep -q 'HELLO Hidden onCreate' $O/logcat.txt $O/log/*.log 2>/dev/null && grep -q '^RemoveNotification $NI ' $O/notify-portal.log"
+    chk "refused: an action of an id the world did not add" "grep -q 'notification nope: action default of none shown here, ignored' $O/broker.log";;
   olddata)
     chk "apk-starter boot: the broker serves" "grep -q '^boot rc 0 ' $O/boot.txt && grep -q '^list rc 0' $O/list.txt"
     chk "... and says where the earlier version's data is kept" "grep -q 'the data of an earlier version of APK Starter is kept unchanged in .*/data/ahl.earlier-1' $O/boot.txt"

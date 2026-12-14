@@ -80,6 +80,10 @@ public class Main extends Activity {
                         | android.content.Intent.FLAG_ACTIVITY_MULTIPLE_TASK));
             }
         }, new android.content.IntentFilter("io.github.jimbambuli.ahl.hello.START_HIDDEN"), RECEIVER_EXPORTED);
+        // its notifications asked by the shell's broadcast (flatpak/devcase.sh notify: no desktop to tap on)
+        registerReceiver(new android.content.BroadcastReceiver() {
+            @Override public void onReceive(android.content.Context c, android.content.Intent in) { notifyDesktop(); }
+        }, new android.content.IntentFilter("io.github.jimbambuli.ahl.hello.NOTIFY"), RECEIVER_EXPORTED);
         // a crash of the app with its window shown (window.sh): the system's crash dialog (AppErrorDialog), a window of no task
         registerReceiver(new android.content.BroadcastReceiver() {
             @Override public void onReceive(android.content.Context c, android.content.Intent in) {
