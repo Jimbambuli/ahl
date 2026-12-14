@@ -44,6 +44,7 @@ final class NetworkAgents {
     private final Handler handler;
     private final NetworkProvider provider;
     private final HostNetwork host = new HostNetwork();
+    private final HostWifi wifi;   // null: no WifiService
     private final Map<String, Net> nets = new HashMap<>();   // by HostNetwork.State.path, on the handler's thread
 
     private static final class Net { NetworkAgent agent; String state; }
@@ -61,6 +62,7 @@ final class NetworkAgents {
             @Override public void onLinkPropertiesChanged(Network n, LinkProperties lp) { publish(cm); }
             @Override public void onLost(Network n) { publish(cm); }
         }, handler);
+        wifi = HostWifi.start(ctx);
         host.start(s -> handler.post(() -> apply(s)));
         List<HostNetwork.State> first = host.nets;
         handler.post(() -> apply(first));
@@ -68,10 +70,13 @@ final class NetworkAgents {
 
     private void apply(List<HostNetwork.State> states) {
         Map<String, HostNetwork.State> now = new HashMap<>();
+        HostNetwork.State w = null;
         for (HostNetwork.State s : states) {
             if (s.transport.equals("vpn")) continue;
             now.put(s.path, s);
+            if (w == null && s.transport.equals("wifi")) w = s;
         }
+        if (wifi != null) wifi.connection(w);   // WifiService's connection: the (first) Wi-Fi network
         for (String path : new ArrayList<>(nets.keySet())) if (!now.containsKey(path)) {
             Net n = nets.remove(path);
             D.log("broker: net: agent gone: " + n.agent.getNetwork() + " " + path);
@@ -131,10 +136,12 @@ final class NetworkAgents {
         return b.build();
     }
 
-    /** A Wi-Fi network's WifiInfo, as a device's Wi-Fi agent gives it as the network's TransportInfo (ClientModeImpl), from
-     *  NetworkManager's access point: SSID, BSSID, RSSI, frequency, link speed, security type. ConnectivityService redacts it
-     *  for each app as on a device (location: SSID, BSSID). RSSI from NetworkManager's strength (percent; its
-     *  nm_wifi_utils_level_to_quality maps -100..-40 dBm linearly to 0..100). */
+    /** A Wi-Fi network's WifiInfo, as a device's Wi-Fi agent gives it as the network's TransportInfo (ClientModeImpl) and
+     *  WifiService as the connection info (HostWifi), from NetworkManager's access point: SSID, BSSID, RSSI, frequency, link
+     *  speed, security type; the supplicant state COMPLETED, the IPv4 address, the network id the saved connection's number in
+     *  NetworkManager's settings. ConnectivityService and WifiService redact it for each app as on a device (location: SSID,
+     *  BSSID, network id). RSSI from NetworkManager's strength (percent; its nm_wifi_utils_level_to_quality maps -100..-40 dBm
+     *  linearly to 0..100). The setters beyond the builder's are the Wi-Fi service's (@hide, in framework-wifi). */
     static android.net.wifi.WifiInfo wifiInfo(HostNetwork.State s) {
         android.net.wifi.WifiInfo.Builder b = new android.net.wifi.WifiInfo.Builder();
         if (s.ssid != null) b.setSsid(s.ssid);
@@ -146,12 +153,12 @@ final class NetworkAgents {
                 : (km & 0x100) != 0 ? android.net.wifi.WifiInfo.SECURITY_TYPE_PSK
                 : (km & 0x800) != 0 ? android.net.wifi.WifiInfo.SECURITY_TYPE_OWE
                 : (s.flags & 1) != 0 ? android.net.wifi.WifiInfo.SECURITY_TYPE_WEP : android.net.wifi.WifiInfo.SECURITY_TYPE_OPEN);
+        if (s.savedId >= 0) b.setNetworkId(s.savedId);
         android.net.wifi.WifiInfo w = b.build();
-        // frequency and link speed: WifiInfo's setters for the Wi-Fi service (@hide, not in the SDK this is compiled against)
-        try {
-            if (s.frequency > 0) android.net.wifi.WifiInfo.class.getMethod("setFrequency", int.class).invoke(w, s.frequency);
-            if (s.bitrate > 0) android.net.wifi.WifiInfo.class.getMethod("setLinkSpeed", int.class).invoke(w, s.bitrate / 1000);
-        } catch (ReflectiveOperationException e) { D.log("broker: net: WifiInfo: " + e); }
+        if (s.frequency > 0) w.setFrequency(s.frequency);
+        if (s.bitrate > 0) w.setLinkSpeed(s.bitrate / 1000);
+        w.setSupplicantState(android.net.wifi.SupplicantState.COMPLETED);
+        for (String[] a : s.addrs) if (!a[0].contains(":")) { w.setInetAddress(InetAddresses.parseNumericAddress(a[0])); break; }
         return w;
     }
 
