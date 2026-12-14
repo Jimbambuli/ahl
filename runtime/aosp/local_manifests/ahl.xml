@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Projects of the tree that are not AOSP's (components/aosp.sh sync_manifest puts this file into .repo/local_manifests).
+     Digitalis: Berberis with an arm64 guest (AOSP's has riscv64 only), the device world's native bridge for the arm64
+     code of apps (aosp/vendor/ahl/product/ahl_x86_64.mk). DigitalisX64's branch android16, pinned. -->
+<manifest>
+  <remote name="digitalis" fetch="https://github.com/DigitalisX64" />
+  <remove-project name="platform/frameworks/libs/binary_translation" />
+  <project path="frameworks/libs/binary_translation" name="platform_frameworks_libs_binary_translation" remote="digitalis"
+           revision="a9749e0ab28e3ca1825e8bfa848e4081888f328c" upstream="android16" />
+</manifest>

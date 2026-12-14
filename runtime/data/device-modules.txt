@@ -127,3 +127,8 @@ com.android.compos
 # AHL's Codec2 HAL (aosp/vendor/ahl/hal/codec2): AOSP's AIDL ComponentStore with the hardware decoders c2.ahl.* on VA-API, and
 # the vendor codec list that ranks them
 ahl_codec2_hal ahl_media_codecs.xml
+# the native bridge (the product's packages: components/device.sh takes them from the product's list): the guest linker's
+# configuration, a required module of a phony one of that list (berberis_prebuilt_arm64), which is no input of its target.
+# Its other required modules are left out: berberis.rc and the binfmt_misc entries (arm64_dyn, arm64_exe), with which init
+# registers arm64 programs with the kernel on a device; no process of the world may write /proc/sys/fs/binfmt_misc
+ld.config.arm64.txt

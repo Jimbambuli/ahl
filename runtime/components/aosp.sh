@@ -18,9 +18,31 @@ aosp_env() {
 }
 keytext() {
   echo "lunch $LUNCH"; echo "targets $TARGETS"
-  (cd $X && HOME=$C/home $C/bin/repo manifest -r -o -)   # pinned revision of every project
+  # pinned revision of every project; those of aosp/local_manifests are pinned there (hashfiles aosp below) and left out
+  # here, so that the key is the same before and after sync_manifest
+  (cd $X && HOME=$C/home $C/bin/repo manifest --no-local-manifests -r -o -) | grep -v -F -f <(local_projects | sed 's/ .*//; s/.*/ path="&"/')
   (cd $R && find aosp -type l -printf "%p %l\n" | LC_ALL=C sort)
   hashfiles aosp
+}
+# The projects of aosp/local_manifests: "PATH REVISION" each
+local_projects() {
+  cat $R/aosp/local_manifests/*.xml | tr '\n' ' ' | grep -oP '<project [^>]*>' | sed -E 's/.* path="([^"]+)".* revision="([0-9a-f]{40})".*/\1 \2/'
+}
+# The tree's projects that are not AOSP's: aosp/local_manifests is the tree's .repo/local_manifests, and a project that is
+# not at its pinned revision is synced (the only step of a build that needs the network, once per revision)
+sync_manifest() {
+  local p rev todo=
+  mkdir -p $X/.repo/local_manifests
+  rsync -rc --delete $R/aosp/local_manifests/ $X/.repo/local_manifests/
+  while read -r p rev; do
+    [ "$(git -C $X/$p rev-parse HEAD 2> /dev/null)" = "$rev" ] || todo="$todo $p"
+  done < <(local_projects)
+  [ -z "$todo" ] && return 0
+  echo "manifest: sync$todo"
+  (cd $X && HOME=$C/home $C/bin/repo sync -c --no-tags --force-sync -j1 $todo) || return 1
+  while read -r p rev; do
+    [ "$(git -C $X/$p rev-parse HEAD)" = "$rev" ] || { echo "manifest: $p is not at $rev"; return 1; }
+  done < <(local_projects)
 }
 # Bring the tree to "HEAD + our series" per project, rewriting only files that differ (keeps mtimes -> no needless rebuild).
 # Projects another branch's series patched ($X-patched-projects, kept on the build machine) go back to HEAD.
@@ -59,6 +81,7 @@ sync_vendor() {
 build() {
   # the AOSP tree is shared by every build of it: patches, vendor sync, m and the output copy under one lock
   [ -n "${TREELOCK:-}" ] || tree_lock   # bau's queue has taken it
+  sync_manifest || return 1
   apply_series
   check_no_aosp_sed || return 1
   sync_vendor
