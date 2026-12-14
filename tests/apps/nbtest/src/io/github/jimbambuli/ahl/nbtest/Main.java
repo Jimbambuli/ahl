@@ -3,7 +3,8 @@ package io.github.jimbambuli.ahl.nbtest;
 /** Runs the native checks of libnbtest (jni/nbtest.c) on the main thread and on a Java thread: one line "NB NAME THREAD
  *  RESULT" each, the same for x86_64 and arm64 code but the lines "NB abi" and "NB ids" (the uid as Java, libc, a direct
  *  system call and a program the app runs name it). Before them a program of the native library directory, run by execve
- *  and by Runtime.exec. With the extra "forbidden" it then makes a
+ *  and by Runtime.exec, and "NB reach": what the app and that program reach outside the app's files, the same. With the
+ *  extra "forbidden" it then makes a
  *  system call AOSP's seccomp filter of apps does not allow (swapoff): the kernel ends the process (SIGSYS), as on a device. */
 public final class Main extends android.app.Activity {
     static native String abi();
@@ -16,6 +17,7 @@ public final class Main extends android.app.Activity {
     static native String code();
     static native String exec(String libDir, String filesDir);
     static native String ids();
+    static native String reach();
     static native long forbidden();
 
     int twice(int x) { return 2 * x; }
@@ -54,6 +56,7 @@ public final class Main extends android.app.Activity {
             log("exec native " + exec(lib, getFilesDir().getPath()));
             log("exec java " + javaExec(lib + "/libnbexec.so"));
             log("ids java " + android.os.Process.myUid() + " " + ids());
+            log("reach " + reach());
             all("main");
             Thread t = new Thread(() -> all("thread"), "nb");
             t.start(); t.join();

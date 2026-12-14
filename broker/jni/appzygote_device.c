@@ -70,7 +70,7 @@
 // execve for guest code): a file the caller may execute whose head matches an entry is run by the entry's interpreter,
 // with the arguments the kernel gives it (the file's path, with the flag P the caller's argv[0] after it). Decided before
 // the call, not on the kernel's refusal: a registration of the desktop for the same files (qemu-user) would run them with
-// another translator. Not covered: execveat and fexecve, a direct system call, and a program run without this library.
+// another translator. Not covered: execveat and fexecve, and a direct system call (they do not pass libc's execve).
 // The Android version the app sees (the starter's setting "sdk", ahl.AppConfig), when the broker names one: AHL_SDK and
 // AHL_RELEASE give ro.build.version.sdk, and ro.build.version.release and release_or_codename, to every reader in the
 // zygote and its children (Build.VERSION, preloaded in the zygote: before its <clinit>); the property area stays the world's.
@@ -82,6 +82,17 @@
 //   AHL_WORLD   the device world's real directory (/app/ahl/device): its paths are symlinks there, so readlink() of a
 //               descriptor under /proc/self/fd/ gives the path below it as on a device (/system/..., /apex/...); the
 //               zygote's descriptor check before each fork (fd_utils.cpp) knows only those
+//   AHL_CODE    the real directory of the app's code (box.sh appzygote: AHL_RUN/code/UID, or the registry for an app that
+//               sees all of /data/app), whose directories /data/app/~~X/PKG-Y link to: readlink() of a descriptor there
+//               gives /data/app/..., the path the app's code has on a device
+//   AHL_DATA    the real directory /data links to (the app's root directory): readlink() of a descriptor there gives
+//               /data/...
+//               realpath() asks so (bionic), and so does the native bridge for guest code (readlinkat): the guest linker
+//               of a program of the app's finds the section of its configuration (ld.config.arm64.txt: dir.system = /data,
+//               which it resolves with realpath) by the program's device path
+// A program a process of the sandbox runs (execve, below) gets these views in its environment, AHL_UID as the app's uid:
+// what the zygote's children report, the program reports, as a program an app runs on a device has the app's uid. They
+// are what it reports, not what it may: it is in the app's sandbox, with the app's kernel credentials.
 #define _GNU_SOURCE
 #include <dirent.h>
 #include <dlfcn.h>
@@ -117,6 +128,7 @@ static uint32_t told;   // one bit per deviation already reported
 // app's RenderThread and every thread that allocated after it, before the app's first frame).
 static struct {
     ssize_t (*readlink)(const char*, char*, size_t);
+    ssize_t (*readlinkat)(int, const char*, char*, size_t);
     int (*connect)(int, const struct sockaddr*, socklen_t);
     int (*unshare)(int);
     int (*mount)(const char*, const char*, const char*, unsigned long, const void*);
@@ -140,6 +152,7 @@ static int32_t resolved;
 
 static void resolve_next(void) {
     next.readlink = (ssize_t (*)(const char*, char*, size_t))dlsym(RTLD_NEXT, "readlink");
+    next.readlinkat = (ssize_t (*)(int, const char*, char*, size_t))dlsym(RTLD_NEXT, "readlinkat");
     next.connect = (int (*)(int, const struct sockaddr*, socklen_t))dlsym(RTLD_NEXT, "connect");
     next.unshare = (int (*)(int))dlsym(RTLD_NEXT, "unshare");
     next.mount = (int (*)(const char*, const char*, const char*, unsigned long, const void*))dlsym(RTLD_NEXT, "mount");
@@ -176,6 +189,10 @@ static int32_t own_uid = -1;    // there: the uid this process was specialized t
 static int32_t own_gid = -1;
 static char world[256];         // AHL_WORLD (Flatpak), or empty
 static size_t world_len;
+static char code[256];          // AHL_CODE (Flatpak), or empty
+static size_t code_len;
+static char data[256];          // AHL_DATA (Flatpak), or empty
+static size_t data_len;
 
 static int32_t is_isolated(uid_t u) { return u % 100000 >= 90000 && u % 100000 <= 99999; }   // AID_ISOLATED_START..END (app zygotes' and others)
 static int32_t specialized;   // the uid change of the zygote's specialization was made: not dumpable from then on (above)
@@ -346,13 +363,30 @@ uid_t geteuid(void) { return isolated >= 0 ? (uid_t)isolated : own_uid >= 0 ? (u
 gid_t getgid(void) { return own_gid >= 0 ? (gid_t)own_gid : app_uid >= 0 ? (gid_t)app_uid : (gid_t)syscall(SYS_getgid); }
 gid_t getegid(void) { return own_gid >= 0 ? (gid_t)own_gid : app_uid >= 0 ? (gid_t)app_uid : (gid_t)syscall(SYS_getegid); }
 
-ssize_t readlink(const char* p, char* buf, size_t n) {
-    ssize_t r = NEXT(readlink)(p, buf, n);
-    if (r <= 0 || world_len == 0 || strncmp(p, "/proc/self/fd/", 14) != 0 || (size_t)r <= world_len ||
-        strncmp(buf, world, world_len) != 0 || buf[world_len] != '/') return r;
-    memmove(buf, buf + world_len, (size_t)r - world_len);
-    tell(11, "readlink of a descriptor in the device world gives its device path");
-    return r - (ssize_t)world_len;
+// the device path of a descriptor (readlink of /proc/self/fd/N: the R bytes in BUF) in the world, the app's code or /data (above)
+static ssize_t device_path(const char* p, char* buf, ssize_t r) {
+    if (r <= 0 || strncmp(p, "/proc/self/fd/", 14) != 0) return r;
+    if (world_len != 0 && (size_t)r > world_len && strncmp(buf, world, world_len) == 0 && buf[world_len] == '/') {
+        memmove(buf, buf + world_len, (size_t)r - world_len);
+        tell(11, "readlink of a descriptor in the device world gives its device path");
+        return r - (ssize_t)world_len;
+    }
+    // the app's code, then the rest of /data (the code's directory is not below it); the device path is never longer
+    const struct { const char* real; size_t len; const char* dev; } dirs[] = {{code, code_len, "/data/app"}, {data, data_len, "/data"}};
+    for (size_t i = 0; i < sizeof(dirs) / sizeof(dirs[0]); i++) {
+        const size_t len = dirs[i].len, dev = strlen(dirs[i].dev);
+        if (len < dev || (size_t)r < len || strncmp(buf, dirs[i].real, len) != 0 || ((size_t)r > len && buf[len] != '/')) continue;
+        memmove(buf + dev, buf + len, (size_t)r - len);
+        memcpy(buf, dirs[i].dev, dev);
+        tell(15, "readlink of a descriptor in the app's code or data gives its device path");
+        return r - (ssize_t)(len - dev);
+    }
+    return r;
+}
+ssize_t readlink(const char* p, char* buf, size_t n) { return device_path(p, buf, NEXT(readlink)(p, buf, n)); }
+ssize_t readlinkat(int dir, const char* p, char* buf, size_t n) {
+    const ssize_t r = NEXT(readlinkat)(dir, p, buf, n);
+    return r > 0 && (dir == AT_FDCWD || p[0] == '/') ? device_path(p, buf, r) : r;
 }
 
 int connect(int fd, const struct sockaddr* a, socklen_t len) {
@@ -571,22 +605,53 @@ static const struct format* format_of(const char* path) {
     }
     return NULL;
 }
-// LD_PRELOAD as this process was started with it names host libraries (this one). The bridge's execve for guest code
-// hands the process' linker variables on as the guest's (frameworks/libs/binary_translation kernel_api/exec_emulation.cc:
-// BERBERIS_GUEST_LD_PRELOAD, which the program runner gives the guest's linker): this one stays the host's, for the
-// program run (an arm64 one: the runner's) as it is when host code runs it.
+// LD_PRELOAD as this process was started with it names host libraries (this one). The bridge keeps the host's linker
+// variables apart from the guest's (frameworks/libs/binary_translation kernel_api/exec_emulation.cc): guest code does not
+// see the host's LD_PRELOAD, and its execve hands on the guest's own as BERBERIS_GUEST_LD_PRELOAD, which the program
+// runner gives the guest's linker. This library is the host's LD_PRELOAD of every program a process here runs (an arm64
+// one: the runner's), whoever runs it, in front of one the caller names: what it gives a process (the views, the
+// sandbox' answers) a program has as well, as on a device the kernel gives them to every process. A guest entry naming
+// this library is the host's (the bridge would hand a host library to the guest's linker).
+// The views of the Flatpak (above) for the program, as entries of its environment; made in the constructor (a vfork
+// child's exec shares its parent's memory): the program's own entries of these names are left out
 #define GUEST_PRELOAD "BERBERIS_GUEST_"
 static char preload[sizeof("LD_PRELOAD=") + PATH_MAX];   // the entry "LD_PRELOAD=...", or empty
+static char view_uid[24], view_world[sizeof("AHL_WORLD=") + sizeof(world)], view_code[sizeof("AHL_CODE=") + sizeof(code)],
+            view_data[sizeof("AHL_DATA=") + sizeof(data)];
+static char* views[5];   // those of them that are set, then NULL
+static uint32_t n_views;
+static int32_t is_view(const char* e) {
+    return strncmp(e, "AHL_UID=", 8) == 0 || strncmp(e, "AHL_WORLD=", 10) == 0 || strncmp(e, "AHL_CODE=", 9) == 0 || strncmp(e, "AHL_DATA=", 9) == 0;
+}
+#define PRELOAD "LD_PRELOAD="
 int execve(const char* path, char* const argv[], char* const envp[]) {
-    size_t ne = 0, guests = SIZE_MAX;
-    while (preload[0] != '\0' && envp != NULL && envp[ne] != NULL) {
-        if (strncmp(envp[ne], GUEST_PRELOAD, sizeof(GUEST_PRELOAD) - 1) == 0 && strcmp(envp[ne] + sizeof(GUEST_PRELOAD) - 1, preload) == 0) guests = ne;
-        ne++;
-    }
-    char* env[guests != SIZE_MAX ? ne + 1 : 1];
-    if (guests != SIZE_MAX) {
-        memcpy(env, envp, (ne + 1) * sizeof(char*));
-        env[guests] = preload;
+    char both[sizeof(preload) + PATH_MAX];   // this library in front of the caller's LD_PRELOAD
+    size_t ne = 0;
+    while (envp != NULL && envp[ne] != NULL) ne++;
+    char* env[ne + n_views + 2];
+    if (preload[0] != '\0' || n_views != 0) {
+        const size_t ours = strlen(preload + sizeof(PRELOAD) - 1);
+        size_t k = 0;
+        int32_t host = 0;   // the host's LD_PRELOAD is in env
+        for (size_t i = 0; i < ne; i++) {
+            char* e = envp[i];
+            if (n_views != 0 && is_view(e)) continue;
+            if (preload[0] != '\0' && strncmp(e, GUEST_PRELOAD, sizeof(GUEST_PRELOAD) - 1) == 0 && strcmp(e + sizeof(GUEST_PRELOAD) - 1, preload) == 0) {
+                if (host) continue;
+                e = preload;
+                host = 1;
+            } else if (preload[0] != '\0' && strncmp(e, PRELOAD, sizeof(PRELOAD) - 1) == 0) {
+                const char* theirs = e + sizeof(PRELOAD) - 1;
+                const int32_t in_front = strncmp(theirs, preload + sizeof(PRELOAD) - 1, ours) == 0 && (theirs[ours] == '\0' || theirs[ours] == ':' || theirs[ours] == ' ');
+                if (host) continue;
+                if (!in_front && (size_t)snprintf(both, sizeof(both), "%s:%s", preload, theirs) < sizeof(both)) e = both;
+                host = 1;
+            }
+            env[k++] = e;
+        }
+        if (preload[0] != '\0' && !host) env[k++] = preload;
+        for (uint32_t i = 0; i < n_views; i++) env[k++] = views[i];
+        env[k] = NULL;
         envp = env;
     }
     const struct format* f = n_formats != 0 && path != NULL ? format_of(path) : NULL;
@@ -631,6 +696,15 @@ __attribute__((constructor)) static void zygote_sockets(void) {
     if (v != NULL) { shared = 1; own_uid = own_gid = (int32_t)strtol(v, NULL, 10); }
     v = getenv("AHL_WORLD");
     if (v != NULL && strlen(v) < sizeof(world)) { strcpy(world, v); world_len = strlen(world); unsetenv("AHL_WORLD"); }
+    v = getenv("AHL_CODE");
+    if (v != NULL && strlen(v) < sizeof(code)) { strcpy(code, v); code_len = strlen(code); unsetenv("AHL_CODE"); }
+    v = getenv("AHL_DATA");
+    if (v != NULL && strlen(v) < sizeof(data)) { strcpy(data, v); data_len = strlen(data); unsetenv("AHL_DATA"); }
+    // the views a program run by a process here gets (execve)
+    if (app_uid >= 0) { snprintf(view_uid, sizeof(view_uid), "AHL_UID=%d", app_uid); views[n_views++] = view_uid; }
+    if (world_len != 0) { snprintf(view_world, sizeof(view_world), "AHL_WORLD=%s", world); views[n_views++] = view_world; }
+    if (code_len != 0) { snprintf(view_code, sizeof(view_code), "AHL_CODE=%s", code); views[n_views++] = view_code; }
+    if (data_len != 0) { snprintf(view_data, sizeof(view_data), "AHL_DATA=%s", data); views[n_views++] = view_data; }
     const char* sdk = getenv("AHL_SDK");
     const char* release = getenv("AHL_RELEASE");
     if (sdk != NULL && release != NULL && strlen(sdk) < PROP_VALUE_MAX && strlen(release) < PROP_VALUE_MAX) {

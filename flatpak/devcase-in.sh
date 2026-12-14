@@ -136,6 +136,22 @@ case $C in
     sh activity start-activity -W -n io.github.jimbambuli.ahl.isotest/.Main >> $O/start.txt 2>&1
     for i in $(seq 1200); do grep -qs 'System.err: ISO done' $AHL_LOG/io.github.jimbambuli.ahl.isotest*.log && break; sleep 0.1; done
     cat $AHL_LOG/io.github.jimbambuli.ahl.isotest*.log | sed -n 's/.*System.err: \(ISO .*\)/\1/p' > $O/arm64-iso.txt;;
+  nblibs)   # libraries of an app kept in its APK (tests/smoke/nblibs.sh): libdirx (x86_64), libdir's base, its arm64 split
+    # added by a session that inherits it, then its version 2; each started (its line LIBDIR), the code directories listed
+    sess() { local n=$1 a t=0 sid x=(); shift; [ "$1" = -p ] && { x=(-p $2); shift 2; }
+      for a; do t=$((t + $(stat -c %s $a))); done
+      sid=$(sh package install-create "${x[@]}" -S $t 2>&1 | tee $O/install-$n.txt | sed -n 's/.*\[\([0-9]*\)\].*/\1/p')
+      for a; do sh package install-write -S $(stat -c %s $a) $sid $(basename $a) - < $a; done >> $O/install-$n.txt 2>&1
+      sh package install-commit $sid >> $O/install-$n.txt 2>&1; }
+    run() { local k=$(cat $AHL_LOG/$2.log $AHL_LOG/$2.*.log 2>/dev/null | grep -ac 'LIBDIR ')
+      sh activity start-activity -W -n $2/io.github.jimbambuli.ahl.libdir.Main > $O/start-$1.txt 2>&1
+      for i in $(seq 300); do [ $(cat $AHL_LOG/$2.log $AHL_LOG/$2.*.log 2>/dev/null | grep -ac 'LIBDIR ') -gt $k ] && break; sleep 0.1; done
+      cat $AHL_LOG/$2.log $AHL_LOG/$2.*.log 2>/dev/null | grep -a 'LIBDIR ' | tail -1 | sed 's/.*LIBDIR //' > $O/$1.txt
+      d=$(sh package path $2 | sed -n 's#^package:/data/app/\(.*\)/base.apk$#\1#p'); ls -lR $AHL_REG/$d/lib > $O/$1-lib.txt 2>&1; }
+    P=io.github.jimbambuli.ahl.libdir
+    sess x86 $A/libdirx.apk; run x86 io.github.jimbambuli.ahl.libdirx
+    sess base $A/libdir_base.apk; sess split -p $P $A/libdir_arm64.apk; run v1 $P
+    sess update $A/libdir2_base.apk $A/libdir2_arm64.apk; run v2 $P;;
   arm64win)   # windows of arm64 code on the test session's desktop: a native app's EGL window, hello's Vulkan on a SurfaceView
     L=$O/logcat.txt; . $O/arm64check.sh; NT=io.github.jimbambuli.ahl.nattest; P=io.github.jimbambuli.ahl.hello
     sh package install --abi arm64-v8a -S $(stat -c %s $A/nattest.apk) < $A/nattest.apk > $O/install-nattest.txt 2>&1

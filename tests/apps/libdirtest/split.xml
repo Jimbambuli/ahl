@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The ABI split of libdir (config.arm64_v8a, as an app bundle's): its library only -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.jimbambuli.ahl.libdir"
+    split="config.arm64_v8a" android:versionCode="1" android:versionName="1.0">
+    <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="36" />
+    <application android:hasCode="false" android:extractNativeLibs="false" />
+</manifest>
