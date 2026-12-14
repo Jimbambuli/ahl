@@ -73,6 +73,9 @@ vendor/etc/permissions/android.software.freeform_window_management.xml vendor/et
 vendor/etc/permissions/android.software.autofill.xml vendor/etc/permissions/android.software.credentials.xml
 # init's role (device-world.sh): property area, linker configuration at run time is the built one, the log daemon
 ahl_property_area logd logcat sh toybox
+# AOSP's toolbox (base_system.mk): getprop, setprop, start, stop, getevent, modprobe in /system/bin, which an app runs as on a
+# device (app.te: toolbox_exec); the starter app's self-test lists the runtime's ro.ahl.* with getprop
+toolbox
 # the property files init loads; system/... and vendor/... are files of the make part of the build (no module installs them)
 system-build.prop product-build.prop system_ext-build.prop vendor/build.prop
 # the partitions' aconfig flag storage (aconfigd-system platform-init; flags of framework-res permissions: RANGING)
