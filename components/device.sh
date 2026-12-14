@@ -14,7 +14,7 @@ HWC3=out/soong/.intermediates/device/generic/goldfish/hals/hwc3/android.hardware
 keytext() {
   echo "lunch $LUNCH"; echo "root $FLATPAK_ROOT"
   meson --version; ninja --version; python3 -c 'import mako; print("mako", mako.__version__)'   # Mesa's Venus driver (mesa_venus)
-  hashfiles data/device-modules.txt data/aosp-font-targets.txt data/ahl_audio_hal.rc data/ahl_audio_hal.xml data/ahl_audio_effect_hal.rc data/ahl_audio_effect_hal.xml data/primary_audio_policy_configuration.xml data/seccomp broker/jni/lock_device.c broker/jni/prio_device.c broker/jni/alarm_device.c broker/jni/owner_device.c broker/jni/ahlpath.c broker/jni/appzygote_device.c broker/jni/seal.h broker/jni/seal_device.c broker/jni/resolv_device.c data/ahl_resolv.rc \
+  hashfiles data/device-modules.txt data/aosp-font-targets.txt data/ahl_audio_hal.rc data/ahl_audio_hal.xml data/ahl_audio_effect_hal.rc data/ahl_audio_effect_hal.xml data/ahl_health.xml data/primary_audio_policy_configuration.xml data/seccomp broker/jni/lock_device.c broker/jni/prio_device.c broker/jni/alarm_device.c broker/jni/owner_device.c broker/jni/ahlpath.c broker/jni/appzygote_device.c broker/jni/seal.h broker/jni/seal_device.c broker/jni/resolv_device.c data/ahl_resolv.rc \
     aosp/vendor/ahl/appconfig
 }
 build() {
@@ -71,6 +71,8 @@ build() {
   # its init service and VINTF fragment, where the broker reads those of the world's HALs (ahl.Hals)
   mkdir -p $OUT/vendor/etc/init $OUT/vendor/etc/vintf/manifest
   cp $R/data/ahl_audio_hal.rc $R/data/ahl_audio_effect_hal.rc $OUT/vendor/etc/init/; cp $R/data/ahl_audio_hal.xml $R/data/ahl_audio_effect_hal.xml $OUT/vendor/etc/vintf/manifest/
+  # the health HAL's instance: a service of the broker on UPower (ahl.HealthHal), declared as a device declares its health HAL
+  cp $R/data/ahl_health.xml $OUT/vendor/etc/vintf/manifest/
   # the device's additions to the seccomp policies of the media services (minijail reads them after the APEX's own)
   mkdir -p $OUT/vendor/etc/seccomp_policy; cp $R/data/seccomp/*.policy $OUT/vendor/etc/seccomp_policy/
   # the audio policy configuration of a generic device, as its prebuilt_etc modules install it (frameworks/av/services/audiopolicy/

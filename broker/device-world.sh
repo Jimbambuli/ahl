@@ -115,7 +115,11 @@ done >> $V/props1.txt
 # for C/POSIX (the device build's ro.product.locale then)
 posix_tag() { local v=${1%%[.@]*}; [ -n "$v" ] && [ "$v" != C ] && [ "$v" != POSIX ] && echo ${v//_/-}; }
 loc=$(posix_tag "${LC_ALL:-${LC_MESSAGES:-$LANG}}") || loc=
-if [ -n "$loc" ]; then for l in ${LANGUAGE//:/ }; do t=$(posix_tag $l) && { loc=$t; break; }; done; echo persist.sys.locale=$loc >> $V/props1.txt; fi
+if [ -n "$loc" ]; then for l in ${LANGUAGE//:/ }; do t=$(posix_tag $l) && { loc=$t; break; }; done; fi
+# a world of an earlier run starts in its language of then (/data/system/ahl_locale), and the broker changes it to the
+# desktop's as a device's user changes it (ahl.DesktopState: ACTION_LOCALE_CHANGED when the desktop's language changed)
+w=$(cat $AHL_SYS/system/ahl_locale 2>/dev/null) && [ -n "$loc" ] && [ -n "$w" ] && loc=$w
+[ -n "$loc" ] && echo persist.sys.locale=$loc >> $V/props1.txt
 # the system's time zone is the desktop's (bionic's tzset and AOSP's time zone detector read persist.sys.timezone, which init
 # loads on a device from the persistent properties): an Olson name in TZ, else the zone /etc/localtime links to; none: GMT
 tz=${TZ#:}; [[ $tz = */* && $tz != /* ]] || { tz=$(readlink -f /etc/localtime 2>/dev/null) && tz=${tz#*/zoneinfo/}; } || tz=

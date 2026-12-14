@@ -5,16 +5,19 @@ PropertiesChanged on the manager when the state named in the control file change
 (ethernet the primary connection, wifi-metered active beside it) | none | wifi (the CTS setup's Wi-Fi alone). Its devices
 (GetDevices, GetDeviceByIpIface) with type and state; wlan0 a Wi-Fi device (WifiService: its wireless properties, an access
 point "ahl-test"); a saved connection for each device (Settings), ActivateConnection; the radio switch WirelessEnabled
-(Set): off, the Wi-Fi connection ends, on again, it is active again.
+(Set): off, the Wi-Fi connection ends, on again, it is active again. A state may carry "+portal" (NetworkManager's
+connectivity check finds a captive portal: Connectivity 2) and "+metered" (the active devices metered: Metered 1).
 usage: nmfake.py CONTROLFILE [host]"""
 import os, socket, subprocess, sys
 from gi.repository import Gio, GLib
 
 ctl = sys.argv[1]
 open(ctl, 'w').write('ethernet\n')
-bus = subprocess.Popen(['dbus-daemon', '--session', '--nofork', '--print-address=1', '--address=unix:path=' + ctl + '.bus'],
-                       stdout=subprocess.PIPE, text=True)
-addr = bus.stdout.readline().strip()
+# AHL_FAKE_BUS: on that bus (the system bus of another fake), else on a bus of its own
+addr = os.environ.get('AHL_FAKE_BUS')
+bus = None if addr else subprocess.Popen(['dbus-daemon', '--session', '--nofork', '--print-address=1', '--address=unix:path=' + ctl + '.bus'],
+                                         stdout=subprocess.PIPE, text=True)
+addr = addr or bus.stdout.readline().strip()
 conn = Gio.DBusConnection.new_for_address_sync(addr, Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT
                                                | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION, None, None)
 conn.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'RequestName',
@@ -48,8 +51,11 @@ if sys.argv[2:] == ['host']:
 ACTIVE = {'ethernet': ['ethernet'], 'wifi-metered': ['wifi-metered'], 'both': ['ethernet', 'wifi-metered'], 'wifi': ['wifi']}
 radio = [True]   # WirelessEnabled: off, no Wi-Fi connection is active; on again, NetworkManager connects the saved one (autoconnect)
 
+def flags():
+    return cur[0].split('+')[1:]
+
 def active():
-    return [k for k in ACTIVE.get(cur[0], []) if radio[0] or STATES[k]['type'] != '802-11-wireless']
+    return [k for k in ACTIVE.get(cur[0].split('+')[0], []) if radio[0] or STATES[k]['type'] != '802-11-wireless']
 
 def st():
     a = active()
@@ -57,9 +63,10 @@ def st():
 
 def mgr_props():
     s = st()
-    return {'WirelessEnabled': GLib.Variant('b', radio[0]), 'State': GLib.Variant('u', 70 if s else 20), 'Connectivity': GLib.Variant('u', 4 if s else 1),
-            'Metered': GLib.Variant('u', s['metered'] if s else 0), 'PrimaryConnection': GLib.Variant('o', s['ac'] if s else '/'),
+    return {'WirelessEnabled': GLib.Variant('b', radio[0]), 'State': GLib.Variant('u', 70 if s else 20), 'Connectivity': GLib.Variant('u', (2 if 'portal' in flags() else 4) if s else 1),
+            'Metered': GLib.Variant('u', (1 if 'metered' in flags() else s['metered']) if s else 0), 'PrimaryConnection': GLib.Variant('o', s['ac'] if s else '/'),
             'PrimaryConnectionType': GLib.Variant('s', s['type'] if s else ''),
+            'ConnectivityCheckUri': GLib.Variant('s', 'http://nmcheck.example.test/check_network_status.txt'),
             'ActiveConnections': GLib.Variant('ao', [STATES[k]['ac'] for k in active()])}
 
 def saved(s):   # its saved connection (Settings.Connection)
@@ -78,7 +85,7 @@ def props(path, iface):
             on = any(STATES[k] is s for k in active())
             wifi = s['type'] == '802-11-wireless'
             d = {'Interface': GLib.Variant('s', s['iface']), 'IpInterface': GLib.Variant('s', s['iface']), 'Mtu': GLib.Variant('u', 1500),
-                 'Metered': GLib.Variant('u', s['metered']), 'State': GLib.Variant('u', 100 if on else 20 if wifi and not radio[0] else 30),
+                 'Metered': GLib.Variant('u', 1 if on and 'metered' in flags() else s['metered']), 'State': GLib.Variant('u', 100 if on else 20 if wifi and not radio[0] else 30),
                  'ActiveConnection': GLib.Variant('o', s['ac'] if on else '/'),
                  'DeviceType': GLib.Variant('u', 2 if wifi else 1)}
             if s['type'] == '802-11-wireless':   # the wireless properties too (one dictionary for all interfaces of the object)
@@ -114,7 +121,7 @@ def changed():   # the manager's and the devices' properties
     for s in STATES.values():
         d = P + '/Devices/%d' % s['n']
         conn.emit_signal(None, d, 'org.freedesktop.DBus.Properties', 'PropertiesChanged',
-                         GLib.Variant('(sa{sv}as)', (NM + '.Device', {k: props(d, '')[k] for k in ('State', 'ActiveConnection')}, [])))
+                         GLib.Variant('(sa{sv}as)', (NM + '.Device', {k: props(d, '')[k] for k in ('State', 'ActiveConnection', 'Metered')}, [])))
 
 def call(c, sender, path, iface, method, params, inv):
     if method == 'Set':   # only the radio switch (polkit would ask; here it is allowed)
@@ -183,8 +190,7 @@ def poll():
         return True
     if want and want != cur[0]:
         cur[0] = want
-        conn.emit_signal(None, P, 'org.freedesktop.DBus.Properties', 'PropertiesChanged',
-                         GLib.Variant('(sa{sv}as)', (NM, mgr_props(), [])))
+        changed()
         print('state', want, flush=True)
     return True
 
@@ -194,4 +200,4 @@ GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, 15, loop.quit)   # SIGTERM: stop the
 try:
     loop.run()
 finally:
-    bus.terminate()
+    if bus: bus.terminate()

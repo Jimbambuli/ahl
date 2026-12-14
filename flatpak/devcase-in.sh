@@ -43,6 +43,14 @@ case $C in
     sleep 2; timeout 60 bash $B/box.sh am cmd dumpsys SurfaceFlinger > $O/sf.txt 2>&1
     ls -la $AHL_HOME/run/sock/ > $O/sock.txt 2>&1; ls -la $AHL_HOME/run/sock/*.dev >> $O/sock.txt 2>&1
     for p in /proc/[0-9]*; do tr '\0' ' ' < $p/cmdline | grep -q '^zygote64' && grep -E '^(Uid|NSpid|CapEff)' $p/status > $O/zygote-status.txt; done;;
+  events)   # the desktop's battery and time zone from evfake.py (devcase.sh) through the manifest's rights
+    sh package install -S $(stat -c %s $A/evtest.apk) < $A/evtest.apk > $O/install.txt 2>&1
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.evtest/.Main --ez io.github.jimbambuli.ahl.headless true > $O/start.txt 2>&1
+    for i in $(seq 600); do grep -qs 'EV alarm set' $O/logcat.txt && break; sleep 0.1; done
+    echo 'set /org/freedesktop/UPower/devices/DisplayDevice org.freedesktop.UPower.Device Percentage 15.0' > $O/ev.ctl
+    echo 'set /org/freedesktop/timedate1 org.freedesktop.timedate1 Timezone "Asia/Tokyo"' > $O/ev.ctl
+    for i in $(seq 300); do grep -qs 'EV registered android.intent.action.TIMEZONE_CHANGED' $O/logcat.txt && break; sleep 0.1; done
+    grep -h 'EV ' $O/logcat.txt > $O/app.txt;;
   net)
     sh package install -S $(stat -c %s $A/systest.apk) < $A/systest.apk > $O/install.txt 2>&1
     sh activity start-activity -W -n io.github.jimbambuli.ahl.systest/.Main --es io.github.jimbambuli.ahl.steps net > $O/start.txt 2>&1
