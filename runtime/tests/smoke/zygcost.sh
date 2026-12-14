@@ -7,8 +7,12 @@
 #                  after their stop), surf (an app of two
 #                  processes: its :remote service started by the shell), jw (the JW-APK, if given, started), end (every app
 #                  stopped, 20 s later)
+#   procs-STEP.txt, lru-STEP.txt   ActivityManager's processes (dumpsys activity processes, lru) after the steps idle, jw, end
 #   starts.txt     the time to the first frame (am start -W TotalTime) of hello, 5 each: warm (its zygote stands: the app was
-#                  force-stopped), new (its zygote starts anew: the app installed again, a new code path)
+#                  force-stopped), new (its zygote starts anew: the app installed again, a new code path); and cold starts
+#                  (a new process, its zygote standing; with am start -W's LaunchState), 5 each, of apps of the system's
+#                  sandbox whose code the boot dexopt compiled into the global dalvik-cache (photopicker: the MediaProvider
+#                  APEX's photo picker; starter: the starter app of /product, with ZC_STARTER) and of the JW-APK (jw)
 #   zygotes.txt    the broker's lines of each app zygote's start (its socket N ms after its sandbox' start) and of each
 #                  process forked (in N ms from the request), the zygotes' own timing of their preload (logcat Zygote*Timing)
 # env AHL_ZYGOTE_PRELOAD=lazy: the zygotes without their preload (box.sh), the same steps; AHL_ZYGCOST_WAIT: seconds after the
@@ -19,8 +23,10 @@ WA=(); [ -n "$AHL_ZYGOTE_PRELOAD" ] && WA+=(--setenv AHL_ZYGOTE_PRELOAD $AHL_ZYG
 [ -n "$ZC_STARTER" ] && WA+=(--ro-bind $(readlink -f $ZC_STARTER) /tmp/starter.apk --setenv AHL_STARTER_APK /tmp/starter.apk)
 WORLD_MAX_S=1500 world_start "${WA[@]}"
 snap() { sleep ${2:-5}; python3 -I $S/memstat.py $BW > $O/mem-$1.tsv 2>&1; grep '^#sum' $O/mem-$1.tsv | sed "s/^#sum/$1/" >> $O/sums.txt; }
+# AMS' view of its processes after a snap (why each runs: its adj, state, bindings, providers and their clients)
+procs() { dumpsys activity processes > $O/procs-$1.txt 2>&1; dumpsys activity lru > $O/lru-$1.txt 2>&1; }
 P=io.github.jimbambuli.ahl
-sleep 20; snap idle 0
+sleep 20; snap idle 0; procs idle
 install_apks $B/hello.apk $B/isoapp.apk $B/isoapp2.apk $B/gamepad.apk $B/web.apk $B/surf.apk
 start hello $P.hello/.Main; snap hello
 sh activity force-stop $P.hello; snap hello-stopped
@@ -28,15 +34,21 @@ for i in 1 2 3 4 5; do sh activity force-stop $P.hello; sleep 2; start warm$i $P
   echo "warm $i $(sed -n 's/^TotalTime: //p' $O/start-warm$i.txt)" >> $O/starts.txt; done
 for i in 1 2 3 4 5; do install_apks $B/hello.apk; sleep 2; start new$i $P.hello/.Main
   echo "new  $i $(sed -n 's/^TotalTime: //p' $O/start-new$i.txt)" >> $O/starts.txt; done
+# cold starts: the app force-stopped (its process ends, its sandbox' zygote stands), then started; "NAME N TotalTime LaunchState"
+coldstart() { local n=$1 p=$2 i; shift 2; for i in 1 2 3 4 5; do sh activity force-stop $p; sleep 2; sh activity start-activity -W "$@" > $O/start-$n$i.txt 2>&1
+  echo "$n $i $(sed -n 's/^TotalTime: //p' $O/start-$n$i.txt) $(sed -n 's/^LaunchState: //p' $O/start-$n$i.txt)" >> $O/starts.txt; done; sh activity force-stop $p; }
+PP=$(sh package query-activities --brief -a android.provider.action.PICK_IMAGES | grep '^com.android.photopicker/' | head -1)
+echo "photopicker $PP" >> $O/starts.txt; [ -n "$PP" ] && coldstart photopicker com.android.photopicker -n $PP
+[ -n "$ZC_STARTER" ] && coldstart starter io.github.jimbambuli.apkstarter -n io.github.jimbambuli.apkstarter/.MainActivity
 start isoapp $P.isoapp/io.github.jimbambuli.ahl.isotest.AppMain; start isoapp2 $P.isoapp2/io.github.jimbambuli.ahl.isotest.AppMain
 start gamepad $P.gamepad/.Main; start web $P.web/.Main; waitfor 'WEB TARGET link' 60; snap five
 for a in hello isoapp isoapp2 gamepad web; do sh activity force-stop $P.$a; done; snap five-stopped; snap five-idle 15
 start surf $P.surf/io.github.jimbambuli.ahl.surf.Main; sh activity start-service -n $P.surf/io.github.jimbambuli.ahl.surf.Draw > $O/surf-service.txt 2>&1
 for i in $(seq 300); do grep -q "system zygote: $P.surf:remote uid" $O/broker.log && break; sleep 0.1; done; snap surf
 sh activity force-stop $P.surf
-if [ -n "$JW" ]; then install_apks $JW; start jw $(sh package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER org.jw.jwlibrary.mobile | tail -1)
-  snap jw 30; sh activity force-stop org.jw.jwlibrary.mobile; fi
-snap end ${AHL_ZYGCOST_WAIT:-20}
+if [ -n "$JW" ]; then install_apks $JW; JA=$(sh package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER org.jw.jwlibrary.mobile | tail -1)
+  start jw $JA; snap jw 30; procs jw; coldstart jw org.jw.jwlibrary.mobile -n $JA; fi
+snap end ${AHL_ZYGCOST_WAIT:-20}; procs end
 world_stop
 { grep -h "system zygote: AOSP's zygote of\|forked by AOSP's zygote\|system zygote: .*ended" $O/log/*.log $O/broker.log 2>/dev/null | sort -u
   grep -E "Zygote(64)?Timing|ZygoteInit" $L; } > $O/zygotes.txt

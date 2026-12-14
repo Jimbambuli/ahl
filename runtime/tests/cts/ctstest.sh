@@ -32,6 +32,12 @@ CTS=${AHL_CTS:?directory with the CTS APKs}; : > $O/results.txt
 # tradefed starts only on a booted device, whose user start granted the default roles (RoleService.onUserStarting): the
 # starter holds HOME before the first test package can be a home screen of the same priority (HomeRoleBehavior's fallback)
 for i in $(seq 60); do [ -n "$(< /dev/null timeout 10 $CLI shell cmd role get-role-holders android.app.role.HOME 2>/dev/null)" ] && break; sleep 1; done
+# installed as tradefed (TestAppInstallSetup) does: pm install with the bypass of the low target SDK block, and -t, which
+# allows a package marked testOnly (the install-arg of a module's AndroidTest.xml, e.g. CtsKeystoreTestCases)
+install() { < $CTS/$1.apk timeout 300 $CLI shell cmd package install -r -t --bypass-low-target-sdk-block -S $(stat -c %s $CTS/$1.apk) > $O/$1-install.txt 2>&1 \
+  && grep -q '^Success' $O/$1-install.txt; }
+# progress for the caller's log (cts.sh: descriptor 3; a watchdog sees each test start): "cts: PACKAGE CLASS#METHOD"
+progress() { awk -v p="$1" '/^INSTRUMENTATION_STATUS: (class|test)=/ { sub(/^INSTRUMENTATION_STATUS: /, ""); if ($0 ~ /^class=/) c = substr($0, 7); else if (c != "") { l = c "#" substr($0, 6); if (l != last) { print "cts: " p " " l; fflush() }; last = l; c = "" } }' >&3 2> /dev/null || cat > /dev/null; }
 mapfile -t LIST < ${CTSLIST:-$CTSD/../../data/cts.txt}
 for line in "${LIST[@]}"; do read -r apk runner tests <<< "$line"
   case $apk in ''|\#*) continue;; esac
@@ -39,13 +45,13 @@ for line in "${LIST[@]}"; do read -r apk runner tests <<< "$line"
   if [ "$apk" = netns ]; then [ -n "$AHL_TEST_TAPS" ] || continue; read -r apk runner tests <<< "$runner $tests"
   elif [ -n "$AHL_TEST_TAPS" ]; then continue; fi
   [ -n "$ONLY" ] && [[ " $ONLY " != *" $apk "* ]] && continue
-  # push DIR APK...: helper APKs the module's AndroidTest.xml pushes, for the shell's `pm install DIR/APK.apk` (the
-  # shell's commands run in the broker: its /data)
-  [ "$apk" = push ] && { d=$O/run/ahl/broker${runner#/data}; mkdir -p $d; for a in $tests; do cp $CTS/$a.apk $d/; done; continue; }
-  # installed as tradefed (TestAppInstallSetup) does: with the bypass of the low target SDK block
+  # push DIR APK...: helper APKs the module's AndroidTest.xml pushes, for the shell's `pm install DIR/APK.apk`: a test's shell
+  # command (UiAutomation.executeShellCommand) runs in the instrumentation's `am`, the shell's sandbox (box.sh am: its /data
+  # is AHL_RUN/shell), where cmd opens the file it names (ShellCommand.openFileForSystem)
+  [ "$apk" = push ] && { d=$AHL_HOME/run/shell${runner#/data}; mkdir -p $d; for a in $tests; do cp $CTS/$a.apk $d/; done; continue; }
   # only an APK: what the next one's tests are about
-  [ -z "$runner" ] && { $CLI install --allow-old-target $CTS/$apk.apk > $O/$apk-install.txt 2>&1 || echo "FAIL $apk install" >> $O/results.txt; continue; }
-  p=${runner%%/*}; $CLI install --allow-old-target $CTS/$apk.apk > $O/$apk-install.txt 2>&1 || { echo "FAIL $p install" >> $O/results.txt; continue; }
+  [ -z "$runner" ] && { install $apk || echo "FAIL $apk install" >> $O/results.txt; continue; }
+  p=${runner%%/*}; install $apk || { echo "FAIL $p install" >> $O/results.txt; continue; }
   # the window bar "from the system" (A3): a test device's form factor, no app header of ours over the test's window (the
   # CTS read pixels of the window at fixed places, as on a device whose activities have no caption)
   < /dev/null timeout 10 $CLI shell config put $p bar system > /dev/null 2>&1
@@ -63,9 +69,9 @@ for line in "${LIST[@]}"; do read -r apk runner tests <<< "$line"
     lim=${LIMIT:-600}; [ "${t##*:}" != "$t" ] && { lim=${t##*:}; t=${t%:*}; }
     # a crash ends a run: the rest of the class again, without what has been
     skip=; for again in $(seq 25); do
-      < /dev/null timeout $lim $CLI shell instrument -e class "$t" ${skip:+-e notClass "$skip"} $runner > $f.$again 2>&1
+      < /dev/null timeout $lim $CLI shell instrument -w -r -e class "$t" ${skip:+-e notClass "$skip"} $runner 2>&1 | tee $f.$again | progress $p
       # the command met the broker as it ended (nothing came): again
-      [ -s $f.$again ] || < /dev/null timeout $lim $CLI shell instrument -e class "$t" ${skip:+-e notClass "$skip"} $runner > $f.$again 2>&1
+      [ -s $f.$again ] || < /dev/null timeout $lim $CLI shell instrument -w -r -e class "$t" ${skip:+-e notClass "$skip"} $runner 2>&1 | tee $f.$again | progress $p
       cp $AHL_HOME/log/broker.log $f.$again.broker 2>/dev/null   # the next command may start another broker
       cp $AHL_HOME/log/shell-instrument.log $f.$again.shell 2>/dev/null   # the shell commands of the test (UiAutomation)
       python3 -I $CTSD/ctsresult.py $p $f.$again $O/results.txt > $f.state; grep -q crashed $f.state || break

@@ -4,6 +4,9 @@
 #   starts it (broker/device-world.sh, AHL_HOME a short /tmp dir: socket paths), then devcase-in.sh's steps of CASE (AHL draft 7.2 §13, §18):
 #   zyg    hello installed through PackageManagerService, started through ActivityManagerService: AOSP's zygote in the app's portal
 #          sub-sandbox (box.sh appzygote) forks it, onResume, its window has a buffer in SurfaceFlinger (Venus render servers)
+#   events the desktop's battery (UPower) and time zone (timedated) through the manifest's rights, from fakes on a test system
+#          bus (tests/smoke/evfake.py): BatteryService's sticky BATTERY_CHANGED from the health HAL, TIMEZONE_CHANGED with the
+#          desktop's new zone (natively the part events)
 #   net    systest's step net on a fake NetworkManager (tests/smoke/nmfake.py) as the system bus: DnsResolver in ahl_resolv, https
 #   download systest's step download on the fake NetworkManager: AOSP's DownloadProvider in the system's packages' portal
 #          sub-sandbox fetches a file of a local HTTP server (outside the Flatpak, the shared network's loopback) into Download/
@@ -26,7 +29,8 @@
 #          the session) on the caller's runtime directory, which must be a private one (never the user's session); the
 #          Flatpak's composer3 with the Wayland bridge is the world's display, ActivityManagerService starts hello (am start
 #          -W: Status ok), its task is an xdg_toplevel named as the app and shown, decorated by itself (the default window bar back: the
-#          bridge's shadow and resize band, the world's caption with Back and its insets), the screenshot shows hello's pixels (AHL
+#          bridge's shadow and resize band, the world's caption with Back and its insets), the screenshot shows hello's pixels, the
+#          pointer over hello's text field has the desktop's shapes (devpointer.sh: the default at the enter, then text) (AHL
 #          draft 7.3 §8, §18)
 #   zygend hello's zygote and portal sub-sandbox end after its process ended (am force-stop) and the grace period, its next
 #          start starts a new one; the WebView app's zygote ends as well (AHL 8.3 §6.4, ahl.SystemZygote AppZygote.idle); an
@@ -36,6 +40,10 @@
 #          a pidfd of another app, a shared user id (isoshare, isoshare2)
 #          both ways, the broker's side with an app killed, its pid held by a process of no app, stopped and started again (AHL
 #          draft 8.3 §6.6; tests/smoke/pidns.sh, natively the part pidns)
+#   iso    isotest's isolated processes (android:isolatedProcess, an app zygote's, two instances): each in its own isolated uid
+#          under seccomp and Landlock, every known way to the app's files, sockets, processes and the broker as the app tried
+#          with direct system calls, and the app's way to them; the checks of tests/smoke/iso.sh's run with the kernel's Landlock
+#          (AHL 8.3 §6.3, §6.5)
 #   olddata the data directory of a version before 0.9.9 (its registry reg/packages.conf, links into its run directory): apk-starter
 #          moves it aside whole (ahl.earlier-1) and the world starts with a new one (apk-starter boot, list, stop)
 #   devall an override with devices=all (the host's /dev in the sandbox, made in this installation and undone after the case):
@@ -56,7 +64,7 @@
 #   env FP_APKS: the test apps (the broker directory of the bau tree the Flatpak was built from; the product has none of them)
 O=$(mkdir -p $1 && readlink -f $1); C=$2; F=$(cd $(dirname $0) && pwd -P); S=$F/../tests/smoke
 REF=${FP_REF:-io.github.Jimbambuli.ApkStarter//test099}; ID=${REF%//*} BR=${REF#*//}
-mkdir -p $O/apk; for a in hello gamepad systest web ststarter isoapp isoapp2 isoshare isoshare2 prov hellooverlay; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
+mkdir -p $O/apk; for a in hello gamepad systest web ststarter isoapp isoapp2 isoshare isoshare2 isotest prov hellooverlay evtest; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
 [ -n "$FP_STARTER_APK" ] && cp $FP_STARTER_APK $O/apk/starter.apk
 [ $C = update ] && [ -z "$FP_UPDATE_COMMIT" ] && { echo "devcase.sh update: FP_UPDATE_COMMIT, the commit to update to" >&2; exit 2; }
 [ $C = win ] && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh win: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
@@ -77,6 +85,10 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     python3 -I '$S'/nmfake.py '$O'/nm.ctl host > '$O'/nmfake.log 2>&1 &
     for i in $(seq 50); do grep -q "^bus " '$O'/nmfake.log && break; sleep 0.1; done
     export DBUS_SYSTEM_BUS_ADDRESS=$(sed -n "s/^bus //p" '$O'/nmfake.log); fi
+  if [ '$C' = events ]; then   # UPower, timedated and logind of evfake.py as the system bus (events.sh); in.sh writes its commands to OUTDIR/ev.ctl
+    mkfifo '$O'/ev.ctl; python3 -I '$S'/evfake.py '$O'/bus < '$O'/ev.ctl > '$O'/evfake.log 2>&1 & exec 7<> '$O'/ev.ctl
+    for i in $(seq 50); do grep -q "^system " '$O'/evfake.log && break; sleep 0.1; done
+    export DBUS_SYSTEM_BUS_ADDRESS=$(sed -n "s/^system //p" '$O'/evfake.log); fi
   if [ '$C' = audio ]; then   # a private PipeWire (devaudio.sh) in the private runtime dir, which the manifest shares (xdg-run/pipewire-0)
     export PIPEWIRE_RUNTIME_DIR=$XDG_RUNTIME_DIR XDG_CONFIG_HOME='$O'/cfg PULSE_RUNTIME_PATH=$XDG_RUNTIME_DIR/pulse; mkdir -p '$O'/cfg
     pipewire > '$O'/pipewire.log 2>&1 & for i in $(seq 100); do [ -S $XDG_RUNTIME_DIR/pipewire-0 ] && break; sleep 0.1; done
@@ -98,9 +110,19 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlwin ] && break; sleep 0.2; done; export WAYLAND_DISPLAY=ahlwin
     ( for i in $(seq 1200); do [ -e '$O'/shot-now ] && break; sleep 0.25; done
       if [ '$COMP' = kwin ]; then QT_QPA_PLATFORM=wayland spectacle -b -n -f -o '$O'/shot.png > /dev/null 2>&1
-      else { echo "shot '$O'/shot.png"; for i in $(seq 150); do grep -qs "^done shot" '$O'/seat.txt && break; sleep 0.1; done; } \
+        python3 -I '$S'/windowshot.py '$O'/shot.png 2a7f62 > '$O'/areas.txt 2>&1
+        bash '$F'/devpointer.sh '$O' kwin '${FP_APKS%/broker}'/own/bin/fakein
+      else { echo "shot '$O'/shot.png"; for i in $(seq 150); do grep -qs "^done shot" '$O'/seat.txt && break; sleep 0.1; done
+          python3 -I '$S'/windowshot.py '$O'/shot.png 2a7f62 > '$O'/areas.txt 2>&1
+          bash '$F'/devpointer.sh '$O' mutter > '$O'/pointer-steps.txt; cat '$O'/pointer-steps.txt; n=$(wc -l < '$O'/pointer-steps.txt)
+          for i in $(seq 50); do [ $(grep -c "^done" '$O'/seat.txt) -gt $n ] && break; sleep 0.1; done; } \
         | AHL_SEAT_SCREEN=1 python3 -I '$S'/mutterseat.py > '$O'/seat.txt 2>&1; fi
-      python3 -I '$S'/windowshot.py '$O'/shot.png 2a7f62 > '$O'/areas.txt 2>&1; : > '$O'/shot-done ) & fi
+      : > '$O'/shot-done ) & fi
+  if [ '$C' = win ]; then   # the session'"'"'s Settings portal: a fake one with the desktop'"'"'s look (KDE under KWin, GNOME under Mutter)
+    if [ '$COMP' = kwin ]; then printf "%s\n" "org.kde.kdeglobals.Colors:Header BackgroundNormal s 222,224,226" "org.kde.kdeglobals.Colors:Header ForegroundNormal s 35,38,41"
+    else printf "%s\n" "org.freedesktop.appearance color-scheme u 0" "org.gnome.desktop.interface font-name s Adwaita Sans 11"; fi > '$O'/look.txt
+    AHL_FAKE_LOOK='$O'/look.txt python3 -I '$S'/portalfake.py '$O'/pf > '$O'/settings-portal.log 2>&1 &
+    for i in $(seq 50); do dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Desktop 2>/dev/null | grep -q "boolean true" && break; sleep 0.1; done; fi
   if [ '$C' = entries ]; then   # the session'"'"'s DynamicLauncher portal: a fake one (it writes nothing; ARG.menu-hang: it hangs 15 s)
     python3 -I '$S'/portalfake.py '$O'/pf > '$O'/launcher.log 2>&1 &
     for i in $(seq 50); do dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Desktop 2>/dev/null | grep -q "boolean true" && break; sleep 0.1; done; fi
@@ -139,6 +161,10 @@ case $C in
     chk "AMS starts its process through AHL's zygote socket, AOSP's zygote in a portal sub-sandbox forks it" "grep -q 'system zygote: io.github.jimbambuli.ahl.hello uid [0-9]* seq [0-9]* forked by AOSP.s zygote' $O/broker.log"
     chk "the activity reaches onResume" "grep -q 'HELLO onResume' $O/hello.txt"
     chk "the app's window has a buffer in SurfaceFlinger" "grep -A1 -E 'Layer \\[[0-9]+\\] .*io.github.jimbambuli.ahl.hello/io.github.jimbambuli.ahl.hello.Main#' $O/sf.txt | grep -qE '^ *visible reason=.*buffer=[0-9]+ frame=[1-9]'";;
+  events)
+    chk "the health HAL reads UPower through the manifest's right: the battery at 80 %, charging" "grep -q 'broker: health: battery present=true level=80 status=2 ac=true' $O/broker.log"
+    chk "the app's sticky BATTERY_CHANGED, then the level UPower changed (15 %)" "grep -q 'registered android.intent.action.BATTERY_CHANGED level 80 status 2 plugged 1 present true low false sticky' $O/app.txt && grep -q 'registered android.intent.action.BATTERY_CHANGED level 15 ' $O/app.txt"
+    chk "timedated's new zone through the manifest's right: TIMEZONE_CHANGED, the app's default zone the new one" "grep -q 'registered android.intent.action.TIMEZONE_CHANGED extra Asia/Tokyo default Asia/Tokyo' $O/app.txt";;
   net)
     chk "the shell installs the app through PackageManagerService, ActivityManagerService starts it (AOSP's zygote)" "grep -q '^Success' $O/install.txt && grep -q 'system zygote: io.github.jimbambuli.ahl.systest uid [0-9]* seq [0-9]* forked' $O/broker.log"
     chk "NetworkManager's network is an agent, validated by its result" "grep -q 'broker: net: agent up: [0-9]* ethernet fake-eth0 default' $O/broker.log"
@@ -231,7 +257,9 @@ case $C in
     chk "hello's task is an xdg_toplevel of the desktop named as the app (app id = the package)" "[ -n '$T1' ] && grep -q 'hwc3-wayland: task $T1: xdg_toplevel \"Hello\" app id io.github.jimbambuli.ahl.hello ' $O/logcat.txt"
     chk "... and shown" "grep -qE 'hwc3-wayland: -> broker: shown $T1( |\$)' $O/logcat.txt"
     chk "... its window bar (the default: back) is the world's: the window decorates itself (KWin grants client side, Mutter has no xdg-decoration), with the bridge's shadow and resize band" "grep -q 'desktop tasks: task $T1 (io.github.jimbambuli.ahl.hello) window bar back: decoration client' $O/broker.log && grep -q 'desktop tasks: decoration $T1 client' $O/broker.log && grep -q 'hwc3-wayland: task $T1: decorates itself' $O/logcat.txt"
+    chk "the pointer from the desktop onto hello's text field: the desktop's default arrow at the enter, then Android's text icon (cursor-shape-v1)" "grep -q 'hwc3-wayland: pointer default on task $T1' $O/logcat.txt && sed -n '/hwc3-wayland: pointer default on task $T1/,\$p' $O/logcat.txt | grep -q 'hwc3-wayland: pointer text on task $T1'"
     chk "... the world's caption with Back over it (ahl.WindowBar, an overlay of the task), hello's insets: captionBar at the top" "grep -qE 'window bar: task $T1 \\(bar back, decoration client\\): caption [0-9]+ px with Back' $O/broker.log && grep -q 'HELLO insets captionBar Insets{left=0, top=[1-9][0-9]*, right=0, bottom=0}' $O/logcat.txt"
+    chk "... in the desktop's style from the Settings portal, which the Flatpak reaches without a right of its manifest (org.freedesktop.portal.*): $COMP's look" "grep -q '^ReadAll ' $O/settings-portal.log && grep -qE 'desktop look \\(read\\): (kde|gnome) light' $O/broker.log && grep -qE 'window bar: task $T1 \\(bar back, decoration client\\): caption [0-9]+ px with Back in the desktop.s style (kde|gnome)' $O/broker.log"
     T2=$(grep -oE 'hwc3-wayland: task [0-9]+: app io.github.jimbambuli.ahl.gamepad ' $O/logcat.txt | head -1 | awk '{print $3}' | tr -d :)
     chk "$COMP's screenshot shows hello's pixels (#2a7f62)" "awk '\$1 == \"area\" && \$4 >= 64 && \$5 >= 64 {f = 1} END {exit !f}' $O/areas.txt"
     read -r X1 W1 < <(grep -oE "hwc3-wayland: task $T1 at [0-9]+,[0-9]+ [0-9]+x[0-9]+" $O/logcat.txt | tail -1 | awk '{split($5, p, ","); split($6, s, "x"); print p[1], s[1]}')
@@ -260,6 +288,9 @@ case $C in
     chk "no portal call failed (the standard session bus: 16 descriptors per message)" "! grep -rq 'Portal call failed' $O/broker.log $O/home-log"
     chk "every portal call passed at most 16 descriptors (traced calls of every kind: at least 8)" "[ \$(grep -c . $O/fds.txt) -ge 8 ] && [ \$(sort -n $O/fds.txt | tail -1) -le 16 ]";;
   pidns) bash $O/pidns.sh check $O || ok=1;;
+  iso)   # the checks of tests/smoke/iso.sh's run with the kernel's Landlock (its runs with test builds of the library for older
+    # Landlock ABIs replace a file of the device world: natively only)
+    cp $O/broker.log $O/kernel-broker.log; cp $O/logcat.txt $O/kernel-logcat.txt; . $S/isocheck.sh; iso_check kernel "";;
   olddata)
     chk "apk-starter boot: the broker serves" "grep -q '^boot rc 0 ' $O/boot.txt && grep -q '^list rc 0' $O/list.txt"
     chk "... and says where the earlier version's data is kept" "grep -q 'the data of an earlier version of APK Starter is kept unchanged in .*/data/ahl.earlier-1' $O/boot.txt"

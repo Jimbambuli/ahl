@@ -52,11 +52,15 @@ import android.window.WindowContainerTransaction;
  *     focused window: onBackPressed, OnBackInvokedCallback); the title; minimize, maximize/restore and close, which ask the
  *     desktop through DesktopTasks.request; a drag moves the window (the desktop takes the pointer), a double click
  *     maximizes or restores it, the secondary button opens the desktop's window menu. No keyboard focus (FLAG_NOT_FOCUSABLE).
- *     Its colours are those of WMShell's themed header (light or dark as the system's night mode; the desktop's own style
- *     comes with the Settings portal, AHL 8.3 §13 stage 5), dimmed while the window is not the desktop's active one.</li>
+ *     In the desktop's style where the desktop's Settings portal gives one (DesktopLook: KWin's Breeze title bar under KDE,
+ *     libadwaita's header bar under GNOME: height, button size and spacing, Breeze's drawn symbols or libadwaita's symbolic
+ *     icons, the title's size and weight, the colours active and inactive, light or dark, the buttons' order of
+ *     button-layout; a change of the desktop's look makes the bars again at once); else WMShell's themed header (light or
+ *     dark as the system's night mode), dimmed while the window is not the desktop's active one.</li>
  * <li>The navigation bar (the window bar "nav"): at the bottom, SystemUI's three-button navigation bar as NavigationBar
- *     shows it (navigation_bar_height, navigation_key_width, the keys' icons and their tint from the app's
- *     APPEARANCE_LIGHT_NAVIGATION_BARS; transparent: the app draws its background), the insets navigationBars,
+ *     lays it out, narrow as a bar of a desktop's window (decision 13.12.2026): in the desktop's style as high as its title
+ *     bar with its colours and symbols, else 40 dp with SystemUI's keys tinted after the app's
+ *     APPEARANCE_LIGHT_NAVIGATION_BARS over the app's background; the insets navigationBars,
  *     tappableElement and mandatorySystemGestures. Back as the caption's; Home minimizes the window (there is no launcher
  *     to come in front of it); Recents is invisible (no overview, as NavigationBarView with isRecentsButtonDisabled). A
  *     named deviation from AOSP (8.3 §7): SystemUI's NavigationBar is a window of the display, not of a task.</li>
@@ -77,6 +81,11 @@ final class WindowBar {
     private static Handler handler;
     private static Context context;
     private static final java.util.Map<Integer, Bars> TASKS = new java.util.HashMap<>();   // on the thread
+    // the caption's and the navigation bar's height of a task in pixels, for others (DesktopBack: no swipe on the bars)
+    private static final java.util.Map<Integer, int[]> HEIGHTS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** the heights of the task's caption and navigation bar in pixels (0: none) */
+    static int[] heights(int task) { int[] h = HEIGHTS.get(task); return h != null ? h : new int[2]; }
 
     /** The desktop's role (DesktopTasks.serve) with the system's context. */
     static synchronized void start(Context ctx) {
@@ -100,6 +109,10 @@ final class WindowBar {
             while (looper[0] == null) try { looper.wait(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return; }
         }
         handler = new Handler(looper[0]);
+        DesktopLook.start(() -> {   // a new look: the bars again, once for the keys the portal changes together
+            Handler h = handler;
+            if (h != null) { h.removeCallbacks(RESTYLE); h.postDelayed(RESTYLE, 100); }
+        });
     }
 
     private static void on(int task, java.util.function.Consumer<Bars> what) {
@@ -130,10 +143,12 @@ final class WindowBar {
 
     static void removed(int task) {
         Handler h = handler;
-        if (h != null) h.post(() -> { Bars b = TASKS.remove(task); if (b != null) b.drop(null); });
+        if (h != null) h.post(() -> { Bars b = TASKS.remove(task); if (b != null) b.drop(null); HEIGHTS.remove(task); });
     }
 
-    /** after an exception of the bars' views: every bar made again */
+    private static final Runnable RESTYLE = WindowBar::again;
+
+    /** after an exception of the bars' views or with a new look of the desktop: every bar made again */
     private static void again() {
         for (Bars b : TASKS.values()) { b.drop(null); update(b); }
     }
@@ -155,7 +170,8 @@ final class WindowBar {
         }
         if (b.caption != null) b.caption.colors();
         if (b.nav != null) b.nav.colors(i);
-        String shown = (b.caption != null ? "caption " + b.caption.height + " px" + (b.caption.back ? " with Back" : " without Back") : "no caption")
+        HEIGHTS.put(b.task, new int[] {b.caption != null ? b.caption.height : 0, b.nav != null ? b.nav.height : 0});
+        String shown = (b.caption != null ? "caption " + b.caption.height + " px" + (b.caption.back ? " with Back" : " without Back") + b.caption.style() : "no caption")
                 + (b.nav != null ? ", navigation bar " + b.nav.height + " px" : "");
         shown = "(bar " + b.bar + ", decoration " + (b.client == null ? "?" : b.client ? "client" : "server") + (b.fullscreen ? ", fullscreen" : "") + "): " + shown;
         if (!shown.equals(b.shown)) {
@@ -195,7 +211,7 @@ final class WindowBar {
         LayoutParams lp;
         int width, taskHeight;
 
-        Bar(Bars bars, ActivityManager.RunningTaskInfo i, int index, int heightDp, String name) {
+        Bar(Bars bars, ActivityManager.RunningTaskInfo i, int index, float heightDp, String name) {
             this.bars = bars;
             this.index = index;
             dpi = i.configuration.densityDpi;
@@ -292,12 +308,7 @@ final class WindowBar {
             }
             return true;
         }
-        private void key(int action, int flags) {
-            KeyEvent k = new KeyEvent(downTime, SystemClock.uptimeMillis(), action, KeyEvent.KEYCODE_BACK, 0, 0, KeyCharacterMap.VIRTUAL_KEYBOARD, 0,
-                    flags | KeyEvent.FLAG_FROM_SYSTEM | KeyEvent.FLAG_VIRTUAL_HARD_KEY, InputDevice.SOURCE_KEYBOARD);
-            k.setDisplayId(ctx.getDisplayId());
-            context.getSystemService(InputManager.class).injectInputEvent(k, InputManager.INJECT_INPUT_EVENT_MODE_ASYNC);
-        }
+        private void key(int action, int flags) { DesktopBack.inject(ctx.getDisplayId(), downTime, action, flags); }
         /** a click of the keyboard's or an accessibility service's (the touch listener has the pointer's): Back down and up */
         void backClick(String where) {
             downTime = SystemClock.uptimeMillis();
@@ -332,46 +343,69 @@ final class WindowBar {
         }
     }
 
-    private static final int MAXIMIZED = 1;
-
-    /** The caption at the top of the task. */
+    /**
+     * The caption at the top of the task: Back at its start (bar "back"), the title, the window buttons. In the desktop's style
+     * where the desktop gives one (DesktopLook: Breeze's title bar under KDE, libadwaita's header bar under GNOME: height,
+     * buttons, symbols, title font, colors active and inactive, the buttons' order), else WMShell's themed header.
+     */
     private static final class Caption extends Bar {
         final boolean back;
-        private TextView title;
+        final DesktopLook.Look look;
+        private final TextView title;
         private ImageButton maximize;
-        private final java.util.List<ImageButton> buttons = new java.util.ArrayList<>();
+        private final java.util.Map<String, ImageButton> buttons = new java.util.LinkedHashMap<>();
         private String shownColors;
 
         Caption(Bars b, boolean back, ActivityManager.RunningTaskInfo i) {
-            super(b, i, 0, dp(com.android.internal.policy.SystemBarUtils.getDesktopViewAppHeaderHeightId()), "Caption");
+            this(b, back, i, DesktopLook.current());
+        }
+        private Caption(Bars b, boolean back, ActivityManager.RunningTaskInfo i, DesktopLook.Look l) {
+            super(b, i, 0, l.kind.isEmpty() ? dp(com.android.internal.policy.SystemBarUtils.getDesktopViewAppHeaderHeightId()) : l.height, "Caption");
             this.back = back;
-            LinearLayout row = new LinearLayout(ctx);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            Resources r = ctx.getResources();
+            look = l;
+            boolean desk = !l.kind.isEmpty();
+            int size = desk ? px(l.button) : height, gap = desk ? px(l.spacing) : 0, edge = desk ? px(l.edge) : 0;
+            FrameLayout root = new FrameLayout(ctx);
+            LinearLayout start = new LinearLayout(ctx), end = new LinearLayout(ctx);
+            for (LinearLayout x : new LinearLayout[] {start, end}) { x.setGravity(Gravity.CENTER_VERTICAL); x.setPadding(edge, 0, edge, 0); }
             if (back) {
-                ImageButton bk = button(icon(ARROW_BACK, 24, 20), text("back_button_label", "Back"));
+                ImageButton bk = button("back", desk ? px(l.back) : height, gap, start, text("back_button_label", "Back"));
                 bk.setOnTouchListener((v, e) -> back(v, e, "caption"));
                 bk.setOnClickListener(v -> backClick("caption"));
-                row.addView(bk, new LinearLayout.LayoutParams(height, height));
-                buttons.add(bk);
             }
+            String[] sides = (desk ? l.layout : ":minimize,maximize,close").split(":", -1);
+            for (int s = 0; s < Math.min(2, sides.length); s++)
+                for (String n : sides[s].split(",")) {
+                    LinearLayout into = s == 0 ? start : end;
+                    switch (n.trim()) {
+                        case "minimize": button("minimize", size, gap, into, "Minimize").setOnClickListener(v -> ask("minimize")); break;
+                        case "maximize": maximize = button("maximize", size, gap, into, ""); maximize.setOnClickListener(v -> ask("maximize", bars.maximized ? "off" : "on")); break;
+                        case "close": button("close", size, gap, into, text("close_button_text", "Close")).setOnClickListener(v -> ask("close")); break;
+                        default:   // appmenu, icon, spacer: none here
+                    }
+                }
             title = new TextView(ctx);
             title.setSingleLine(true);
             title.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14);
-            title.setPaddingRelative(back ? px(4) : px(16), 0, px(8), 0);
             title.setText(b.title);
-            row.addView(title, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-            ImageButton min = button(icon(MINIMIZE, 960, 20), "Minimize");
-            min.setOnClickListener(v -> ask("minimize"));
-            maximize = button(icon(MAXIMIZE, 24, 16), "");
-            maximize.setOnClickListener(v -> ask("maximize", bars.maximized ? "off" : "on"));
-            ImageButton close = button(icon(CLOSE, 24, 20), text("close_button_text", "Close"));
-            close.setOnClickListener(v -> ask("close"));
-            for (ImageButton x : new ImageButton[] {min, maximize, close}) { row.addView(x, new LinearLayout.LayoutParams(height, height)); buttons.add(x); }
-            row.setOnTouchListener((v, e) -> drag(e));
-            row.setOnGenericMotionListener((v, e) -> {   // the secondary button of a mouse: the desktop's window menu there
+            FrameLayout.LayoutParams tl = new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL);
+            if (desk) {   // centered, clear of the buttons on both sides
+                title.setTypeface(l.font);
+                title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, l.titleSize);
+                title.setGravity(Gravity.CENTER);
+                int side = Math.max(width(start, gap), width(end, gap)) + gap;
+                tl.leftMargin = tl.rightMargin = side;
+            } else {
+                title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14);
+                title.setPaddingRelative(back ? px(4) : px(16), 0, px(8), 0);
+                tl.setMarginStart(width(start, gap));
+                tl.setMarginEnd(width(end, gap));
+            }
+            root.addView(title, tl);
+            root.addView(start, new FrameLayout.LayoutParams(-2, -1, Gravity.START));
+            root.addView(end, new FrameLayout.LayoutParams(-2, -1, Gravity.END));
+            root.setOnTouchListener((v, e) -> drag(e));
+            root.setOnGenericMotionListener((v, e) -> {   // the secondary button of a mouse: the desktop's window menu there
                 if (e.getActionMasked() == MotionEvent.ACTION_BUTTON_PRESS && e.getActionButton() == MotionEvent.BUTTON_SECONDARY) {
                     ask("menu", String.valueOf((int) e.getX()), String.valueOf((int) e.getY()));
                     return true;
@@ -379,7 +413,27 @@ final class WindowBar {
                 return false;
             });
             colors();
-            show(row, i, "Caption");
+            show(root, i, "Caption");
+        }
+
+        private ImageButton button(String name, int size, int gap, LinearLayout into, String description) {
+            ImageButton x = button(glyph(look, name, false), description);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
+            if (into.getChildCount() > 0) lp.leftMargin = gap;
+            into.addView(x, lp);
+            buttons.put(name, x);
+            return x;
+        }
+        private static int width(LinearLayout l, int gap) {
+            int w = l.getPaddingLeft() + l.getPaddingRight();
+            for (int i = 0; i < l.getChildCount(); i++) w += l.getChildAt(i).getLayoutParams().width + (i > 0 ? gap : 0);
+            return l.getChildCount() > 0 ? w : 0;
+        }
+
+        /** for the log: the style and the buttons in their order */
+        String style() {
+            return look.kind.isEmpty() ? "" : " in the desktop's style " + look.kind + " (" + (look.dark ? "dark" : "light") + ", buttons "
+                    + px(look.button) + " px: " + String.join(",", buttons.keySet()) + ", title " + px(look.titleSize) + " px)";
         }
 
         @Override void insets(WindowContainerTransaction wct, ActivityManager.RunningTaskInfo i, boolean add) {
@@ -421,52 +475,144 @@ final class WindowBar {
             return true;
         }
 
-        /** WMShell's themed header (AppHeaderViewHolder) of the system's night mode; the title and maximize's icon and description */
+        /** the colors of the window's state (active or not, maximized: the restore symbol), the title */
         void colors() {
-            boolean dark = (ctx.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
             boolean focused = bars.focused;
-            Resources r = ctx.getResources();
-            int bg = r.getColor(dark ? (focused ? android.R.color.system_surface_container_high_dark : android.R.color.system_surface_dim_dark)
-                    : (focused ? android.R.color.system_secondary_container_light : android.R.color.system_surface_container_low_light), null);
-            int fg = r.getColor(dark ? android.R.color.system_on_surface_dark : android.R.color.system_on_secondary_container_light, null);
-            int alpha = focused ? 255 : dark ? 140 : 166;   // WMShell's OPACITY_100, OPACITY_55, OPACITY_65
-            ColorStateList fgs = ColorStateList.valueOf(fg).withAlpha(alpha);
-            String key = String.format("%s, %s, background #%08x, foreground #%08x, %s, %s", dark ? "dark" : "light", focused ? "active" : "inactive",
-                    bg, fg, bars.maximized ? "restore" : "maximize", bars.title);
+            int bg, fg;
+            boolean dark;
+            if (look.kind.isEmpty()) {   // WMShell's themed header (AppHeaderViewHolder) of the system's night mode
+                dark = (ctx.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+                Resources r = ctx.getResources();
+                bg = r.getColor(dark ? (focused ? android.R.color.system_surface_container_high_dark : android.R.color.system_surface_dim_dark)
+                        : (focused ? android.R.color.system_secondary_container_light : android.R.color.system_surface_container_low_light), null);
+                fg = r.getColor(dark ? android.R.color.system_on_surface_dark : android.R.color.system_on_secondary_container_light, null);
+                fg = withAlpha(fg, focused ? 255 : dark ? 140 : 166);   // WMShell's OPACITY_100, OPACITY_55, OPACITY_65
+            } else {
+                dark = look.dark;
+                bg = focused ? look.bg : look.bg2;
+                fg = focused ? look.fg : look.fg2;
+            }
+            String key = String.format("%s, %s, %s, background #%08x, foreground #%08x, %s, %s", look.kind.isEmpty() ? "WMShell's header" : look.kind,
+                    dark ? "dark" : "light", focused ? "active" : "inactive", bg, fg, bars.maximized ? "restore" : "maximize", bars.title);
             if (key.equals(shownColors)) return;
             shownColors = key;
             view().setBackgroundColor(bg);
-            title.setTextColor(fgs);
+            title.setTextColor(fg);
             title.setText(bars.title);
-            maximize.setImageDrawable(bars.maximized ? icon(RESTORE, 24, 16) : icon(MAXIMIZE, 24, 16));
-            maximize.setContentDescription(bars.maximized ? "Restore" : text("maximize_button_text", "Maximize"));
-            int inset = px(6);
-            for (ImageButton b : buttons) {   // ButtonBackgroundDrawableUtils: the text colour at 11 % hovered, 15 % pressed
-                b.setImageTintList(fgs);
-                GradientDrawable o = new GradientDrawable();
-                o.setShape(GradientDrawable.OVAL);
-                o.setColor(new ColorStateList(new int[][] {{android.R.attr.state_pressed}, {android.R.attr.state_hovered}, {}},
-                        new int[] {withAlpha(fg, 38), withAlpha(fg, 28), 0}));
-                b.setBackground(new InsetDrawable(o, inset));
+            if (maximize != null) {
+                maximize.setImageDrawable(glyph(look, "maximize", bars.maximized));
+                maximize.setContentDescription(bars.maximized ? "Restore" : text("maximize_button_text", "Maximize"));
             }
+            int[][] states = {{android.R.attr.state_pressed}, {android.R.attr.state_hovered}, {}};
+            for (java.util.Map.Entry<String, ImageButton> e : buttons.entrySet()) {
+                ImageButton b = e.getValue();
+                GradientDrawable o = new GradientDrawable();
+                int size = b.getLayoutParams().height;
+                if (look.kind.equals("kde")) {   // Breeze: hovered a circle 1 px inside the button in the title color, the symbol in the bar's
+                    int hot = e.getKey().equals("close") ? look.closeHot : fg;
+                    o.setShape(GradientDrawable.OVAL);
+                    o.setColor(new ColorStateList(states, new int[] {hot, hot, 0}));
+                    b.setBackground(new InsetDrawable(o, Math.max(1, px(1))));
+                    b.setImageTintList(new ColorStateList(states, new int[] {bg, bg, fg}));
+                } else if (look.kind.equals("gnome")) {   // libadwaita: window buttons a 24 px circle, Back a flat rounded button
+                    int a = fg >>> 24;
+                    b.setImageTintList(ColorStateList.valueOf(fg));
+                    if (e.getKey().equals("back")) {
+                        o.setCornerRadius(px(6));
+                        o.setColor(new ColorStateList(states, new int[] {withAlpha(fg, a * 16 / 100), withAlpha(fg, a * 7 / 100), 0}));
+                        b.setBackground(o);
+                    } else {
+                        o.setShape(GradientDrawable.OVAL);
+                        o.setColor(new ColorStateList(states, new int[] {withAlpha(fg, a * 30 / 100), withAlpha(fg, a * 15 / 100), withAlpha(fg, a * 10 / 100)}));
+                        b.setBackground(new InsetDrawable(o, Math.max(0, (size - px(24)) / 2)));
+                    }
+                } else {   // ButtonBackgroundDrawableUtils: the text colour at 11 % hovered, 15 % pressed
+                    b.setImageTintList(ColorStateList.valueOf(fg));
+                    o.setShape(GradientDrawable.OVAL);
+                    o.setColor(new ColorStateList(states, new int[] {withAlpha(fg, 38), withAlpha(fg, 28), 0}));
+                    b.setBackground(new InsetDrawable(o, px(6)));
+                }
+            }
+            D.log("window bar: task " + bars.task + ": caption " + key);
         }
         private View view() { return view != null ? view : title.getRootView(); }
+
+        /** a symbol of the look: WMShell's icons (filled outlines), Breeze's drawn symbols, libadwaita's symbolic icons (strokes) */
+        Drawable glyph(DesktopLook.Look l, String name, boolean restore) {
+            switch (l.kind) {
+                case "kde": {   // Breeze's DecorationButton::paint: an 18 px viewport (+1), a pen of 1.01 px at 20 px buttons and up
+                    float pen = 1.01f * Math.max(1f, 20f / l.button);
+                    switch (name) {
+                        case "close": return strokes(dpi / 160f, 20, pen, l.button, false, new float[] {6, 6, 14, 14}, new float[] {14, 6, 6, 14});
+                        case "maximize": return restore ? strokes(dpi / 160f, 20, pen, l.button, true, new float[] {5, 10, 10, 5, 15, 10, 10, 15})
+                                : strokes(dpi / 160f, 20, pen, l.button, false, new float[] {5, 12, 10, 7, 15, 12});
+                        case "minimize": return strokes(dpi / 160f, 20, pen, l.button, false, new float[] {5, 8, 10, 13, 15, 8});
+                        default: return strokes(dpi / 160f, 20, pen, l.button, false, new float[] {12, 5, 7, 10, 12, 15});   // back: as the others, to the start
+                    }
+                }
+                case "gnome":   // 16 px symbolic icons (window-*-symbolic, go-previous-symbolic), drawn after Adwaita's
+                    switch (name) {
+                        case "close": return strokes(dpi / 160f, 16, 1.5f, 16, false, new float[] {4.5f, 4.5f, 11.5f, 11.5f}, new float[] {11.5f, 4.5f, 4.5f, 11.5f});
+                        case "maximize": return restore ? strokes(dpi / 160f, 16, 1.5f, 16, true, new float[] {5.25f, 5.25f, 10.75f, 5.25f, 10.75f, 10.75f, 5.25f, 10.75f})
+                                : strokes(dpi / 160f, 16, 1.5f, 16, true, new float[] {3.75f, 3.75f, 12.25f, 3.75f, 12.25f, 12.25f, 3.75f, 12.25f});
+                        case "minimize": return strokes(dpi / 160f, 16, 1.5f, 16, false, new float[] {4, 11.25f, 12, 11.25f});
+                        default: return strokes(dpi / 160f, 16, 2f, 16, false, new float[] {10, 3, 5, 8, 10, 13});
+                    }
+                default:
+                    switch (name) {
+                        case "close": return icon(CLOSE, 24, 20);
+                        case "maximize": return restore ? icon(RESTORE, 24, 16) : icon(MAXIMIZE, 24, 16);
+                        case "minimize": return icon(MINIMIZE, 960, 20);
+                        default: return icon(ARROW_BACK, 24, 20);
+                    }
+            }
+        }
     }
 
-    /** The navigation bar at the bottom of the task. */
+    /** lines through the points of each polyline (x, y, x, y ...; closed: a polygon) in a viewport of size v, a pen of width
+     *  pen (viewport units), round caps; sizeDp large at density; tinted by its button */
+    private static Drawable strokes(float density, float v, float pen, float sizeDp, boolean closed, float[]... lines) {
+        android.graphics.Path path = new android.graphics.Path();
+        for (float[] l : lines) {
+            path.moveTo(l[0], l[1]);
+            for (int i = 2; i + 1 < l.length; i += 2) path.lineTo(l[i], l[i + 1]);
+            if (closed) path.close();
+        }
+        ShapeDrawable d = new ShapeDrawable(new PathShape(path, v, v));
+        d.getPaint().setStyle(android.graphics.Paint.Style.STROKE);
+        d.getPaint().setStrokeWidth(pen);
+        d.getPaint().setStrokeCap(android.graphics.Paint.Cap.ROUND);
+        d.getPaint().setStrokeJoin(closed ? android.graphics.Paint.Join.ROUND : android.graphics.Paint.Join.MITER);
+        d.getPaint().setAntiAlias(true);
+        int px = Math.round(sizeDp * density);
+        d.setIntrinsicWidth(px);
+        d.setIntrinsicHeight(px);
+        return d;
+    }
+
+    /**
+     * The navigation bar at the bottom of the task. In the desktop's style a narrow bar as the desktop's title bar (its height,
+     * buttons, colors and symbols, DesktopLook), else 40 dp with SystemUI's keys over the app's background: a bar of a window
+     * of the desktop, not the 48 dp bar of a phone (decision 13.12.2026).
+     */
     private static final class Nav extends Bar {
+        final DesktopLook.Look look;
         private final ImageButton back, home, recents;
         private String shownTint;
 
-        Nav(Bars b, ActivityManager.RunningTaskInfo i) {
-            super(b, i, 1, dp(com.android.internal.R.dimen.navigation_bar_height), "NavigationBar");
-            int keyW = px(70);   // SystemUI's navigation_key_width
+        Nav(Bars b, ActivityManager.RunningTaskInfo i) { this(b, i, DesktopLook.current()); }
+        private Nav(Bars b, ActivityManager.RunningTaskInfo i, DesktopLook.Look l) {
+            super(b, i, 1, l.kind.isEmpty() ? 40 : l.height, "NavigationBar");
+            look = l;
+            boolean desk = !l.kind.isEmpty();
+            int key = desk ? px(l.button) : height, keyW = Math.round(key * 70f / 48f);   // SystemUI's navigation_key_width to its height
             LinearLayout bar = new LinearLayout(ctx);
             bar.setOrientation(LinearLayout.HORIZONTAL);
-            back = button(icon(SYSBAR_BACK, 20, 20), text("back_button_label", "Back"));
+            bar.setGravity(Gravity.CENTER_VERTICAL);
+            back = button(desk ? glyphOf("back") : icon(SYSBAR_BACK, 20, 20), text("back_button_label", "Back"));
             back.setOnTouchListener((v, e) -> back(v, e, "navigation bar"));
             back.setOnClickListener(v -> backClick("navigation bar"));
-            home = button(icon(SYSBAR_HOME, 20, 20), "Home");
+            home = button(desk ? glyphOf("home") : icon(SYSBAR_HOME, 20, 20), "Home");
             home.setOnClickListener(v -> {   // no launcher comes in front of the app: its window goes from the desktop (onStop)
                 D.log("window bar: task " + bars.task + ": Home (navigation bar): minimize");
                 DesktopTasks.request(bars.task, "minimize");
@@ -476,17 +622,31 @@ final class WindowBar {
             for (ImageButton k : new ImageButton[] {back, home, recents}) { k.setBackground(null); k.setPadding(0, 0, 0, 0); }
             // config_navBarLayout: left[.5W],back[1WC];home;recent[1WC],right[.5W]
             bar.addView(new View(ctx), new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, .5f));
-            bar.addView(centered(back, keyW), new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
-            bar.addView(home, new LinearLayout.LayoutParams(keyW, LinearLayout.LayoutParams.MATCH_PARENT));
-            bar.addView(centered(recents, keyW), new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
+            bar.addView(centered(back, keyW, key), new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
+            bar.addView(centered(home, keyW, key), new LinearLayout.LayoutParams(keyW, LinearLayout.LayoutParams.MATCH_PARENT));
+            bar.addView(centered(recents, keyW, key), new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
             bar.addView(new View(ctx), new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, .5f));
             colors(i);
             show(bar, i, "NavigationBar");
         }
 
-        private View centered(View key, int w) {
+        private Drawable glyphOf(String name) {
+            if (name.equals("home"))   // a ring, as SystemUI's home key, in the look's pen
+                return look.kind.equals("kde") ? ring(20, 1.01f * Math.max(1f, 20f / look.button), 5, look.button) : ring(16, 1.5f, 4.5f, 16);
+            return look.kind.equals("kde") ? strokes(dpi / 160f, 20, 1.01f * Math.max(1f, 20f / look.button), look.button, false, new float[] {12, 5, 7, 10, 12, 15})
+                    : strokes(dpi / 160f, 16, 2f, 16, false, new float[] {10, 3, 5, 8, 10, 13});
+        }
+        private Drawable ring(float v, float pen, float r, float sizeDp) {
+            android.graphics.Path p = new android.graphics.Path();
+            p.addCircle(v / 2, v / 2, r, android.graphics.Path.Direction.CW);
+            ShapeDrawable d = (ShapeDrawable) strokes(dpi / 160f, v, pen, sizeDp, false);
+            d.setShape(new PathShape(p, v, v));
+            return d;
+        }
+
+        private View centered(View key, int w, int h) {
             FrameLayout f = new FrameLayout(ctx);
-            f.addView(key, new FrameLayout.LayoutParams(w, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER));
+            f.addView(key, new FrameLayout.LayoutParams(look.kind.isEmpty() ? w : h, h, Gravity.CENTER));
             return f;
         }
 
@@ -500,14 +660,33 @@ final class WindowBar {
             }
         }
 
-        /** LightBarController's single-tone tint: dark over a light navigation bar the app asks for, else light */
+        /** the desktop's style: the colors of its title bar (active or not); else LightBarController's single-tone tint: dark
+         *  over a light navigation bar the app asks for, else light */
         void colors(ActivityManager.RunningTaskInfo i) {
-            boolean light = i.taskDescription != null
-                    && (i.taskDescription.getSystemBarsAppearance() & WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS) != 0;
-            String k = light ? "dark icons (a light navigation bar)" : "light icons";
-            if (k.equals(shownTint)) return;
-            shownTint = k;
-            for (ImageButton b : new ImageButton[] {back, home, recents}) b.setImageTintList(ColorStateList.valueOf(light ? 0x99000000 : 0xffffffff));
+            String k;
+            if (!look.kind.isEmpty()) {
+                int bg = bars.focused ? look.bg : look.bg2, fg = bars.focused ? look.fg : look.fg2;
+                k = String.format("the desktop's colors #%08x on #%08x", fg, bg);
+                if (k.equals(shownTint)) return;
+                shownTint = k;
+                (view != null ? view : back.getRootView()).setBackgroundColor(bg);
+                int[][] states = {{android.R.attr.state_pressed}, {android.R.attr.state_hovered}, {}};
+                for (ImageButton b : new ImageButton[] {back, home}) {
+                    GradientDrawable o = new GradientDrawable();
+                    o.setShape(GradientDrawable.OVAL);
+                    int a = fg >>> 24;
+                    o.setColor(new ColorStateList(states, look.kind.equals("kde") ? new int[] {fg, fg, 0} : new int[] {withAlpha(fg, a * 30 / 100), withAlpha(fg, a * 15 / 100), 0}));
+                    b.setBackground(o);
+                    b.setImageTintList(look.kind.equals("kde") ? new ColorStateList(states, new int[] {bg, bg, fg}) : ColorStateList.valueOf(fg));
+                }
+            } else {
+                boolean light = i.taskDescription != null
+                        && (i.taskDescription.getSystemBarsAppearance() & WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS) != 0;
+                k = light ? "dark icons (a light navigation bar)" : "light icons";
+                if (k.equals(shownTint)) return;
+                shownTint = k;
+                for (ImageButton b : new ImageButton[] {back, home, recents}) b.setImageTintList(ColorStateList.valueOf(light ? 0x99000000 : 0xffffffff));
+            }
             if (view != null) D.log("window bar: task " + bars.task + ": navigation bar with " + k);
         }
     }

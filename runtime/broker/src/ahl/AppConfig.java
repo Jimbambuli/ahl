@@ -23,11 +23,15 @@ import java.util.concurrent.ConcurrentHashMap;
  *          a navigation bar); not set: the starter's own setting, the default of all apps (else back). A value kept from before
  *          (aosp, the caption of AOSP's desktop mode, an option no more) reads as not set
  *   background  1, for the starter itself: the broker stays when nothing is left to do, and starts with the desktop session
- *   backswipe   1, for the starter itself: a horizontal swipe of the mouse is Back (for all apps)
- *   backkey     for the starter itself: the key or mouse button that is Back (for all apps): KeyEvent names without KEYCODE_,
- *               with modifiers before them (CTRL+ALT+SHIFT+META+), e.g. ALT+DPAD_LEFT; or BUTTON_BACK, BUTTON_FORWARD (mouse)
- * The window bar acts at once on the windows there are (DesktopTasks: the decoration, ahl.WindowBar: the world's bars);
- * backswipe and backkey are kept, nothing acts on them yet.
+ *   backswipe   1, for the starter itself: Android's back gesture at the edge of a window, a finger's or the mouse's with
+ *               its primary button held, is Back (for all apps; DesktopBack)
+ *   backkey     for the starter itself: the keyboard shortcut that is Back (for all apps; DesktopBack: AOSP's custom input
+ *               gesture Back): a KeyEvent name without KEYCODE_, with modifiers before it (CTRL+ALT+SHIFT+META+), e.g.
+ *               ALT+DPAD_LEFT. One that AOSP refuses (reserved, a system key, another gesture's) is refused here, the one
+ *               before stays. The mouse's back side button is Back without a setting (AOSP's InputReader); a value of the
+ *               mouse's buttons kept from before (BUTTON_BACK, BUTTON_FORWARD) reads as not set
+ * The window bar and Back act at once on the windows there are (DesktopTasks: the decoration, ahl.WindowBar: the world's
+ * bars, DesktopBack: the shortcut and the swipe).
  * For the starter app (a system app) and the shell, as a content provider of the system (call()):
  *   get PACKAGE -> the keys, "menu_entry" (boolean; not there: unknown), "preparing" (its code is being compiled), "label"
  *   (the shell cannot read the APK)
@@ -98,6 +102,12 @@ final class AppConfig {
         return "back".equals(v) || "system".equals(v) || "nav".equals(v) ? v : null;
     }
 
+    /** The starter's keyboard shortcut for Back, null: none (or the mouse's button of before, no setting any more). */
+    static String backKey() {
+        String v = get(STARTER, "backkey");
+        return v == null || v.startsWith("BUTTON_") ? null : v;
+    }
+
     /** Android services are kept ready: asked for often (DeviceLife), the map is in memory. */
     static boolean background() { return get(STARTER, "background") != null; }
 
@@ -111,8 +121,8 @@ final class AppConfig {
             case "menu": ok = v.equals("off"); break;
             case "bar": ok = v.equals("back") || v.equals("system") || v.equals("nav"); break;
             case "backswipe": ok = v.equals("1") && pkg.equals(STARTER); break;
-            case "backkey": ok = pkg.equals(STARTER) && v.matches("((CTRL|ALT|SHIFT|META)\\+)*[A-Z][A-Z0-9_]*") && (v.startsWith("BUTTON_")
-                    ? v.equals("BUTTON_BACK") || v.equals("BUTTON_FORWARD") : android.view.KeyEvent.keyCodeFromString("KEYCODE_" + v.replaceAll(".*\\+", "")) != android.view.KeyEvent.KEYCODE_UNKNOWN); break;
+            case "backkey": ok = pkg.equals(STARTER) && v.matches("((CTRL|ALT|SHIFT|META)\\+)*[A-Z][A-Z0-9_]*") && !v.contains("BUTTON_")
+                    && android.view.KeyEvent.keyCodeFromString("KEYCODE_" + v.replaceAll(".*\\+", "")) != android.view.KeyEvent.KEYCODE_UNKNOWN; break;
             case "background": ok = v.equals("1") && pkg.equals(STARTER); break;
             default: ok = false;
         }
@@ -211,7 +221,7 @@ final class AppConfig {
             switch (method) {
                 case "get": {
                     Bundle r = new Bundle();
-                    for (String n : new String[] {"sdk", "mouse", "debug", "size", "menu", "bar", "background", "backswipe", "backkey"}) r.putString(n, n.equals("bar") ? ownBar(pkg) : get(pkg, n));
+                    for (String n : new String[] {"sdk", "mouse", "debug", "size", "menu", "bar", "background", "backswipe", "backkey"}) r.putString(n, n.equals("bar") ? ownBar(pkg) : n.equals("backkey") ? (pkg.equals(STARTER) ? backKey() : null) : get(pkg, n));
                     Boolean e = DesktopEntries.has(pkg);
                     if (e != null) r.putBoolean("menu_entry", e);
                     r.putString("label", a.loadLabel(pm).toString());
@@ -221,6 +231,7 @@ final class AppConfig {
                 case "put": case "once":
                     if (x == null) x = new Bundle();
                     for (String n : x.keySet()) check(pkg, n, x.getString(n));
+                    if (method.equals("put") && x.containsKey("backkey")) DesktopBack.shortcut(x.getString("backkey"));   // AOSP's answer first
                     for (String n : x.keySet()) {
                         if (method.equals("put")) put(pkg, n, x.getString(n)); else if (x.getString(n) != null) ONCE.put(pkg + " " + n, x.getString(n));
                     }

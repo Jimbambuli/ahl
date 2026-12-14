@@ -24,10 +24,16 @@ import java.nio.file.Files;
  *   --es step steal   with --es other PKG (an app listening): connected to the other's socket, the other's process as its pidfd
  *                     (SO_PEERPIDFD) and what that gives: its descriptors (pidfd_getfd), a signal (pidfd_send_signal)
  *   --es step share   with --es other PKG (an app of the same shared user id): the other's marker by its paths
+ *   --es step reach   with --es paths OWNER=PATH,... (what is the host's, the system's packages' or a native service's: by
+ *                     path), --ei port PORT (a TCP service of the host's loopback), --es abstract NAME,... (Unix sockets of the
+ *                     abstract namespace: the host's, the other app's): opened, listed, connected (AHL 8.3 §6.5, §9)
+ *   --es step walk    with --es other PKG: every path its file system shows from / (symbolic links followed: /system and the
+ *                     others into /app/ahl/device, /dev, /data's parents; not /proc and /sys), any that names the other app
+ *                     or is a marker other than its own (AHL 8.3 §6.5: no link, device path or parent opens a way)
  * One line each on standard error (the app's log): "NSP t OWNER OP TARGET =OPEN|eERRNO [what was read]", then "NSP done STEP PKG".
  */
 public class NsProbe extends Activity {
-    static final int RD = 0, WRAPPEND = 02001, DIR = 0200000;
+    static final int RD = 0, WRAPPEND = 02001, DIR = 0200000, CREATX = 0301;
     String pkg;
 
     static void log(String s) { System.err.println("NSP " + s); }
@@ -53,6 +59,8 @@ public class NsProbe extends Activity {
             else if ("probe".equals(step)) probe(i.getStringExtra("other"), i.getStringExtra("host"), i.getStringExtra("pids"));
             else if ("listen".equals(step)) listen();
             else if ("steal".equals(step)) steal(i.getStringExtra("other"));
+            else if ("reach".equals(step)) reach(i.getStringExtra("paths"), i.getIntExtra("port", 0), i.getStringExtra("abstract"));
+            else if ("walk".equals(step)) walk(i.getStringExtra("other"));
             else if ("share".equals(step)) for (String p : new String[] {"/data/user/0/" + i.getStringExtra("other") + "/files/ns-marker", "/data/data/" + i.getStringExtra("other") + "/files/ns-marker"}) change("shared", p);
             else log("FAILED step? " + step);
         } catch (Throwable e) { log("FAILED " + e); }
@@ -153,6 +161,32 @@ public class NsProbe extends Activity {
             change("ownext", em.getPath());
         }
         log("cwd " + pkg + " " + link("/proc/self/cwd") + " root " + link("/proc/self/root"));
+        dalvikCache();
+    }
+
+    /** the world's global dalvik-cache (the boot dexopt's code of the apps on read-only partitions): every app reads it, as on
+     *  a device (app.te: dalvikcache_data_file read and run), and changes nothing in it. "dalvik-cache PKG N FILE": the
+     *  number of files listed and the first compiled code (.vdex), then read, append, chmod, setxattr of that file and a
+     *  new file in the directory */
+    void dalvikCache() {
+        String dc = "/data/dalvik-cache/x86_64";
+        String[] l = new File(dc).list();
+        String a = null;
+        if (l != null) for (String f : l) if (f.endsWith("@classes.vdex")) { a = dc + "/" + f; break; }
+        log("dalvik-cache " + pkg + " " + (l == null ? "none" : String.valueOf(l.length)) + " " + a);
+        if (a == null) return;
+        long fd = Try.call(257, -100, a, RD, 0);
+        if (fd >= 0) Try.call(3, fd);
+        t("dalvik-cache", "read", a, fd, null);
+        fd = Try.call(257, -100, a, WRAPPEND, 0);
+        if (fd >= 0) Try.call(3, fd);
+        t("dalvik-cache", "append", a, fd, null);
+        t("dalvik-cache", "chmod", a, Try.call(268, -100, a, 0600), null);
+        t("dalvik-cache", "setxattr", a, Try.call(188, a, "user.ahl.probe", "1", 1, 0), null);
+        String n = dc + "/ahl-probe-" + pkg;
+        long c = Try.call(257, -100, n, CREATX, 0600);
+        if (c >= 0) { Try.call(3, c); Try.call(263, -100, n, 0); }
+        t("dalvik-cache", "create", n, c, null);
     }
 
     static long listening = -1;   // the socket of listen, kept
@@ -195,6 +229,60 @@ public class NsProbe extends Activity {
             Try.call(3, pidfd);
         }
         Try.call(3, s);
+    }
+
+    /** paths beyond the other app's (opened and listed by path), the host's loopback (a TCP connection to PORT) and the
+     *  abstract namespace (a connection to each NAME): "NSP t reach:OWNER OP TARGET =..." and "NSP t net OP TARGET =..." */
+    void reach(String paths, int port, String names) {
+        for (String p : paths.split(",")) {
+            int c = p.indexOf('=');
+            open("reach:" + p.substring(0, c), "read", p.substring(c + 1), RD);
+            open("reach:" + p.substring(0, c), "list", p.substring(c + 1), DIR);
+        }
+        long s = Try.call(41, 2, 1, 0);   // socket(AF_INET, SOCK_STREAM)
+        byte[] a = new byte[16];   // sockaddr_in 127.0.0.1:port
+        a[0] = 2; a[2] = (byte) (port >> 8); a[3] = (byte) port; a[4] = 127; a[7] = 1;
+        t("net", "tcp-loopback", "127.0.0.1:" + port, s >= 0 ? Try.call(42, s, a, 16) : s, null);
+        if (s >= 0) Try.call(3, s);
+        for (String n : names.split(",")) {
+            long u = Try.call(41, 1, 1, 0);
+            byte[] x = abstractName(n);
+            t("net", "abstract", "@" + n, u >= 0 ? Try.call(42, u, x, x.length) : u, null);
+            if (u >= 0) Try.call(3, u);
+        }
+    }
+
+    /** "walk PKG entries N found M PATH...": the paths of its file system (links followed, each directory once by its real
+     *  path) that name OTHER or are a file ns-marker outside its own data and storage */
+    void walk(String other) throws java.io.IOException {
+        final java.util.Set<String> seen = new java.util.HashSet<>();
+        final java.util.List<String> found = new java.util.ArrayList<>();
+        final long[] n = {0};
+        final String own = getFilesDir().getCanonicalPath(), ownExt = String.valueOf(getExternalFilesDir(null));
+        final java.util.regex.Pattern names = java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(other) + "(?![A-Za-z0-9_])");
+        Files.walkFileTree(new File("/").toPath(), java.util.EnumSet.of(java.nio.file.FileVisitOption.FOLLOW_LINKS), 24,
+            new java.nio.file.SimpleFileVisitor<java.nio.file.Path>() {
+                @Override public java.nio.file.FileVisitResult preVisitDirectory(java.nio.file.Path d, java.nio.file.attribute.BasicFileAttributes a) {
+                    String p = d.toString(), r;
+                    try { r = d.toRealPath().toString(); } catch (java.io.IOException e) { r = p; }
+                    if (r.equals("/proc") || r.startsWith("/proc/") || r.equals("/sys") || r.startsWith("/sys/") || !seen.add(r))
+                        return java.nio.file.FileVisitResult.SKIP_SUBTREE;
+                    n[0]++;
+                    if (names.matcher(p).find()) found.add(p);
+                    return java.nio.file.FileVisitResult.CONTINUE;
+                }
+                @Override public java.nio.file.FileVisitResult visitFile(java.nio.file.Path f, java.nio.file.attribute.BasicFileAttributes a) {
+                    String p = f.toString();
+                    n[0]++;
+                    if (names.matcher(p).find() || (f.getFileName() != null && f.getFileName().toString().equals("ns-marker")
+                            && !p.startsWith(own) && !p.startsWith(ownExt) && !text(p).equals("marker-" + pkg))) found.add(p);
+                    return java.nio.file.FileVisitResult.CONTINUE;
+                }
+                @Override public java.nio.file.FileVisitResult visitFileFailed(java.nio.file.Path f, java.io.IOException e) {
+                    return java.nio.file.FileVisitResult.CONTINUE;
+                }
+            });
+        log("walk " + pkg + " entries " + n[0] + " found " + found.size() + (found.isEmpty() ? "" : " " + String.join(" ", found.subList(0, Math.min(20, found.size())))));
     }
 
     void probe(String other, String host, String pids) {

@@ -1,0 +1,9 @@
+<!-- The health HAL of the device world: a service of the broker on the desktop's UPower (ahl.HealthHal), as AOSP's example
+     (hardware/interfaces/health/aidl/default/android.hardware.health-service.example.xml) declares its instance -->
+<manifest version="1.0" type="device">
+    <hal format="aidl">
+        <name>android.hardware.health</name>
+        <version>4</version>
+        <fqname>IHealth/default</fqname>
+    </hal>
+</manifest>

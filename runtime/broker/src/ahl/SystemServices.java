@@ -136,7 +136,8 @@ final class SystemServices {
         steps.put("sensorprivacy", () -> ssm.startService(new com.android.server.sensorprivacy.SensorPrivacyService(ctx)));
         steps.put("sensor", () -> ssm.startService("com.android.server.sensors.SensorService"));
         steps.put("sysconfig", () -> ssm.startService("com.android.server.SystemConfigService"));
-        steps.put("battery", () -> ssm.startService(com.android.server.BatteryService.class));
+        // AHL: the health HAL BatteryService asks for (IHealth/default) on the desktop's power state (ahl.HealthHal: UPower)
+        steps.put("battery", () -> { HealthHal.start(); ssm.startService(com.android.server.BatteryService.class); });
         steps.put("usage", () -> {
             ssm.startService(com.android.server.usage.UsageStatsService.class);
             ams.setUsageStatsManager(LocalServices.getService(android.app.usage.UsageStatsManagerInternal.class));
@@ -242,7 +243,10 @@ final class SystemServices {
             new NetworkAgents(ctx);
         });
         steps.put("notification", () -> ssm.startService(com.android.server.notification.NotificationManagerService.class));
+        steps.put("devicestorage", () -> ssm.startService("com.android.server.storage.DeviceStorageMonitorService"));
+        steps.put("timedetector", () -> ssm.startService("com.android.server.timedetector.TimeDetectorService$Lifecycle"));
         steps.put("location", () -> ssm.startService("com.android.server.location.LocationManagerService$Lifecycle"));
+        steps.put("timezonedetector", () -> ssm.startService("com.android.server.timezonedetector.TimeZoneDetectorService$Lifecycle"));
         steps.put("search", () -> {
             if (!ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_WATCH))
                 ssm.startService(com.android.server.search.SearchManagerService.Lifecycle.class);
@@ -254,6 +258,7 @@ final class SystemServices {
         });
         steps.put("jobscheduler", () -> ssm.startService("com.android.server.job.JobSchedulerService"));
         steps.put("trust", () -> ssm.startService("com.android.server.trust.TrustManagerService"));
+        steps.put("certblocklister", () -> new com.android.server.CertBlocklister(ctx));
         steps.put("mediasession", () -> ssm.startService(com.android.server.media.MediaSessionService.class));
         steps.put("mediarouter", () -> {
             mediaRouter = new com.android.server.media.MediaRouterService(ctx);
@@ -365,6 +370,8 @@ final class SystemServices {
         // AHL: Android's display follows the desktop session (idle, screen saver, locked, the machine's sleep), PowerManagerService's
         // goToSleep and wakeUp; while Android keeps its display on, the desktop does not go idle
         steps.put("desktopidle", () -> DesktopIdle.start(ctx));
+        // AHL: the desktop's time zone, dark theme and language, set as a device's user sets them in Settings
+        steps.put("desktopstate", () -> DesktopState.start(ctx));
         // AHL: the world ends with the desktop session (logind's PrepareForShutdown, the end of the session's Flatpak portal):
         // AOSP's shutdown, and no sandbox starts any more
         steps.put("sessionend", () -> SessionEnd.start(ctx));

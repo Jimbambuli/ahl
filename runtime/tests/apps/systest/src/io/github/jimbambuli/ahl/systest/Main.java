@@ -122,6 +122,7 @@ public class Main extends Activity {
                 + " internet=" + nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
                 + " validated=" + nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
                 + " notMetered=" + nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+                + " portal=" + nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL)
                 + (nc.getTransportInfo() instanceof android.net.wifi.WifiInfo ? " " + wifi((android.net.wifi.WifiInfo) nc.getTransportInfo()) : "");
     }
 

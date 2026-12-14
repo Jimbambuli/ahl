@@ -132,3 +132,26 @@ android.app.uiautomation.cts.UiAutomationShellTest#testExecuteShellCommand_stdin
 
 [IntentTests (one parameterized test, ctsresult.py compares its cases as one name): 7 of 96 cases fail. resetTaskIfNeeded reset-task_reparent_affinity_in, reset-task_reparent_affinity_in_and_out, test-1, test-3, test-4, test-5: FLAG_ACTIVITY_RESET_TASK_IF_NEEDED does not reparent activities with allowTaskReparenting into the task of their affinity (ResetTargetTaskHelper), on the desktop that would move an activity's window from one toplevel to another, not built; forResult/test-15: not examined yet]
 android.server.wm.intent.IntentTests#verify
+
+[named deviation (AHL 8.3 §6.1, §10): the root, /dev and the /data skeleton an app sees are its own sandbox's (a portal sub-sandbox makes the device's paths as links in a root of its own, which stays writable to it; natively the same layout); nothing in them is another app's or the world's, the device world's partitions are read only (testSystemMountedRO, testVendorMountedRO, testOdmMountedRO, testOemMountedRO pass)]
+android.permission.cts.FileSystemPermissionTest#testRootDirectoryNotWritable
+android.permission.cts.FileSystemPermissionTest#testRootMountedRO
+android.permission.cts.FileSystemPermissionTest#testDevDirectoryNotWritable
+android.permission.cts.FileSystemPermissionTest#testDataDirectoryNotWritable
+android.permission.cts.FileSystemPermissionTest#testApplicationParentDirectoryNotWritable
+android.permission.cts.FileSystemPermissionTest#testAllOtherDirectoriesNotWritable
+android.permission.cts.FileSystemPermissionTest#testOtherRandomDirectoriesNotWritable
+
+[named deviation (AHL 8.3 §6.1: no SELinux): the kernel's procfs, which SELinux closes to apps on a device: /proc/stat, /proc/interrupts, /proc/net]
+android.permission.cts.FileSystemPermissionTest#testProcStatNotReadable
+android.permission.cts.FileSystemPermissionTest#testProcInterruptsNotReadable
+android.permission.cts.FileSystemPermissionTest#testProcNetSane
+
+[named deviation (AHL 8.3 §6.3): an app's processes are not dumpable until a debug way is released, so /proc/self/pagemap is not the process' own (EACCES)]
+android.permission.cts.FileSystemPermissionTest#testProcSelfPagemapSane
+
+[deliberately not supported: run-as, the shell's way into a debuggable app's uid (file capabilities CAP_SETUID/CAP_SETGID), does not exist in the device world]
+android.permission.cts.FileSystemPermissionTest#testRunAsHasCorrectCapabilities
+
+[not applicable (AHL 8.3 §5): the test writes at byte 8 of a Parcel with a file descriptor, inside the kernel's 24-byte flat_binder_object; an app's Parcel has the RPC format (no kernel binder), whose file descriptor object is 8 bytes, so byte 8 is past it. Appending into an object's bytes is refused there as well (Parcel::validateRpcReadData; tests/smoke/devhal.sh "the bytes of an object of a Parcel")]
+android.security.cts.BinderAcquireObjectTest#testBinderAcquireObjectTest

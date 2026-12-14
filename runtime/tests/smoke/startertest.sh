@@ -101,6 +101,7 @@ $CLI shell config put $S bar >> $O/bar.txt 2>&1
 n=$(new $BL); $CLI shell config put $S backkey ALT+DPAD_LEFT >> $O/bar.txt 2>&1; $CLI shell config put $S backswipe 1 >> $O/bar.txt 2>&1
 chk "Back: a key of the user's choice and the mouse's swipe, for all windows" 'swait $BL $n "desktop tasks: back swipe off, key ALT\+DPAD_LEFT" 10 && swait $BL $n "desktop tasks: back swipe on, key ALT\+DPAD_LEFT" 10'
 chk "... a key there is none of: refused" '[ $(rc $CLI shell config put $S backkey ALT+NOKEY) = 1 ] && grep -q "Error: backkey: ALT+NOKEY" $O/last.txt'
+chk "... the mouse's side buttons are no setting (AOSP makes BUTTON_BACK Back): refused" '[ $(rc $CLI shell config put $S backkey BUTTON_BACK) = 1 ] && grep -q "Error: backkey: BUTTON_BACK" $O/last.txt'
 $CLI shell config put $S backkey >> $O/bar.txt 2>&1; $CLI shell config put $S backswipe >> $O/bar.txt 2>&1
 # the storage an app takes, as App info's "Storage" (StorageStatsService through installd's getAppSize): its code (the APK),
 # its data with the cache, the cache; Clear cache as the system's settings (PackageManager.deleteApplicationCacheFiles)

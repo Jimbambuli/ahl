@@ -20,7 +20,12 @@ for d in os.listdir("/proc"):
     cmd = (read(f"/proc/{d}/cmdline") or "").replace("\0", " ").strip() or "[" + s.get("Name", "").strip() + "]"
     try: ns = os.readlink(f"/proc/{d}/ns/pid")
     except OSError: ns = None
-    procs[int(d)] = {"ppid": int(s["PPid"]), "threads": s.get("Threads", "-").strip(), "cmd": cmd, "ns": ns}
+    # a render server's working directory names whose it is (render-server.sh: DW/venus/hal-SERVICE or app-UID)
+    cwd = ""
+    if "virgl_" in cmd:
+        try: cwd = " cwd=" + os.path.basename(os.readlink(f"/proc/{d}/cwd"))
+        except OSError: pass
+    procs[int(d)] = {"ppid": int(s["PPid"]), "threads": s.get("Threads", "-").strip(), "cmd": cmd, "ns": ns, "cwd": cwd}
 
 roots = {int(a) for a in sys.argv[1:]}
 below = set()
@@ -58,7 +63,7 @@ for p in sorted(below):
     while q in procs and q not in zyg and q > 1: q = procs[q]["ppid"]
     # app: forked by the zygote (or below such a process); sandbox: the sandbox' own launcher processes in its namespace
     role = "zygote" if p in zyg else "app" if q in zyg else "sandbox" if i["ns"] in name else "world"
-    print("\t".join(map(str, [g, p, i["ppid"], i["threads"], fds] + v + [role + " " + i["cmd"][:90]])))
+    print("\t".join(map(str, [g, p, i["ppid"], i["threads"], fds] + v + [role + " " + i["cmd"][:90] + i["cwd"]])))
     sums = groups.setdefault(g, [0] * 7)
     sums[0] += 1
     if m is not None:

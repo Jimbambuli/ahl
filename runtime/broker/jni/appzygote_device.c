@@ -13,7 +13,10 @@
 //   prctl(PR_SET_DUMPABLE, 1)       after the specialization: the process stays not dumpable (below)
 //   capset                          capabilities the sandbox has none of (SetInheritable: CAP_SYS_NICE for the gid
 //                                   virtualmachine, com.android.shell; AOSP masks the others itself, CalculateCapabilities)
-//   chown/lchown/fchown             files stay the sandbox's uid's (app_process: /data/dalvik-cache to root)
+//   chown/lchown/fchown             files stay the sandbox's uid's (app_process: /data/dalvik-cache to root); a file of a
+//                                   read-only mount keeps the owner it has (the world's global dalvik-cache, box.sh appzygote)
+//   chmod                           of a file of a read-only mount to the mode it has (app_process: the world's global
+//                                   dalvik-cache, which init and the world's zygote role gave its owner and mode 0711)
 // and one view (NAMED DEVIATION): the credentials of a peer outside the sandbox's pid namespace (SO_PEERCRED pid 0) are
 // the system's (uid 1000). The sandbox's user namespace maps one uid, so the kernel reports every peer of the user as the
 // app's uid; this is the inverse of that mapping for the peers the sandbox itself keeps apart: outside its pid namespace
@@ -63,6 +66,7 @@
 #include <dirent.h>
 #include <dlfcn.h>
 #include <errno.h>
+#include <limits.h>
 #include <linux/capability.h>
 #include <sched.h>
 #include <stdarg.h>
@@ -75,6 +79,7 @@
 #include <sys/prctl.h>
 #include <sys/resource.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/un.h>
 #include <unistd.h>
@@ -97,6 +102,7 @@ static struct {
     int (*chown)(const char*, uid_t, gid_t);
     int (*lchown)(const char*, uid_t, gid_t);
     int (*fchown)(int, uid_t, gid_t);
+    int (*chmod)(const char*, mode_t);
     int (*setpriority)(int, id_t, int);
     int (*getsockopt)(int, int, int, void*, socklen_t*);
     const prop_info* (*property_find)(const char*);
@@ -118,6 +124,7 @@ static void resolve_next(void) {
     next.chown = (int (*)(const char*, uid_t, gid_t))dlsym(RTLD_NEXT, "chown");
     next.lchown = (int (*)(const char*, uid_t, gid_t))dlsym(RTLD_NEXT, "lchown");
     next.fchown = (int (*)(int, uid_t, gid_t))dlsym(RTLD_NEXT, "fchown");
+    next.chmod = (int (*)(const char*, mode_t))dlsym(RTLD_NEXT, "chmod");
     next.setpriority = (int (*)(int, id_t, int))dlsym(RTLD_NEXT, "setpriority");
     next.getsockopt = (int (*)(int, int, int, void*, socklen_t*))dlsym(RTLD_NEXT, "getsockopt");
     next.property_find = (const prop_info* (*)(const char*))dlsym(RTLD_NEXT, "__system_property_find");
@@ -182,6 +189,33 @@ int access(const char* path, int mode) {
     return NEXT(access)(path, mode);
 }
 
+// The places the app's code links resolve to: in a portal sub-sandbox /data/app/~~X/PKG-Y is a link into a view of the app's code
+// (box.sh appzygote: AHL_RUN/code/UID), and Landlock decides by the place a path resolves to (natively they are directories,
+// none is listed). Before the confinement, single-threaded.
+#define MAX_CODE 16
+static char code_targets[MAX_CODE][256];
+static size_t list_code_targets(void) {
+    size_t k = 0;
+    DIR* a = opendir("/data/app");
+    if (a == NULL) return 0;
+    for (struct dirent* e; k < MAX_CODE && (e = readdir(a)) != NULL;) {
+        if (e->d_name[0] == '.') continue;
+        char p[256];
+        if (snprintf(p, sizeof(p), "/data/app/%s", e->d_name) >= (int)sizeof(p)) continue;
+        DIR* b = opendir(p);
+        if (b == NULL) continue;
+        for (struct dirent* f; k < MAX_CODE && (f = readdir(b)) != NULL;) {
+            char q[512], r[PATH_MAX];
+            struct stat st;
+            if (f->d_name[0] == '.' || snprintf(q, sizeof(q), "%s/%s", p, f->d_name) >= (int)sizeof(q)) continue;
+            if (lstat(q, &st) == 0 && S_ISLNK(st.st_mode) && realpath(q, r) != NULL && strlen(r) < sizeof(code_targets[0])) strcpy(code_targets[k++], r);
+        }
+        closedir(b);
+    }
+    closedir(a);
+    return k;
+}
+
 // an isolated process: the uid it reports, its broker socket, Landlock and seccomp (above), the property areas of isolated_app;
 // single-threaded (the zygote's child). A confinement the kernel refuses ends the process: it never runs with less than the
 // kernel offers.
@@ -193,15 +227,19 @@ static void isolate(uid_t u) {
         _exit(127);
     }
     // /data/app: the code of its app, the only one the sandbox shows (box.sh appzygote), as SELinux lets every app domain
-    // read and run apk_data_file (app.te); last in the list, left out where the sandbox has none. /metadata/aconfig/maps and boot: the flag
+    // read and run apk_data_file (app.te); last in the list, left out where the sandbox has none. /data/dalvik-cache: the
+    // world's compiled code of the apps on read-only partitions (box.sh appzygote), which every app domain reads and runs
+    // (app.te: dalvikcache_data_file), the WebView provider's among it. /metadata/aconfig/maps and boot: the flag
     // storage, which every domain reads (domain.te: r_dir_file(domain, aconfig_storage_metadata_file); box.sh). Of the
     // property area only isolated_app's files (their inodes: the names in /dev/__properties__ are the same files)
     const char* fixed[] = {"/system", "/vendor", "/product", "/apex", "/linkerconfig", "/proc",
-                           "/sys/devices/system/cpu", "/data/resource-cache", "/metadata/aconfig/maps", "/metadata/aconfig/boot", "/data/app"};
+                           "/sys/devices/system/cpu", "/data/resource-cache", "/data/dalvik-cache", "/metadata/aconfig/maps", "/metadata/aconfig/boot", "/data/app"};
     const size_t nf = sizeof(fixed) / sizeof(fixed[0]) - (access("/data/app", F_OK) == 0 ? 0 : 1);
-    static const char* ro[sizeof(fixed) / sizeof(fixed[0]) + MAX_PROPS];
+    static const char* ro[sizeof(fixed) / sizeof(fixed[0]) + MAX_CODE + MAX_PROPS];
     size_t n = 0;
     for (size_t i = 0; i < nf; i++) ro[n++] = fixed[i];
+    const size_t nc = nf == sizeof(fixed) / sizeof(fixed[0]) ? list_code_targets() : 0;   // the code's links' targets
+    for (size_t i = 0; i < nc; i++) ro[n++] = code_targets[i];
     for (size_t i = 0; i < n_isolated_props; i++) ro[n++] = isolated_props[i];
     const char* sockets[] = {sock, "/dev/socket/logdw"};
     if (seal_landlock_abi() >= 1 && seal_landlock(ro, n, NULL, sockets, 2) != 0) {
@@ -324,14 +362,23 @@ int prctl(int op, ...) {
     return 0;
 }
 static int32_t owner_kept(int32_t rc) {
-    if (!refused(rc)) return rc;
-    tell(7, "chown refused by the sandbox, owner kept, reported as done");
+    if (!refused(rc) && !(rc != 0 && errno == EROFS)) return rc;
+    tell(7, "chown refused by the sandbox or a read-only mount, owner kept, reported as done");
     errno = 0;
     return 0;
 }
 int chown(const char* p, uid_t u, gid_t g) { return owner_kept(NEXT(chown)(p, u, g)); }
 int lchown(const char* p, uid_t u, gid_t g) { return owner_kept(NEXT(lchown)(p, u, g)); }
 int fchown(int fd, uid_t u, gid_t g) { return owner_kept(NEXT(fchown)(fd, u, g)); }
+int chmod(const char* p, mode_t m) {
+    int32_t rc = NEXT(chmod)(p, m);
+    if (rc == 0 || errno != EROFS) return rc;
+    struct stat s;
+    if (stat(p, &s) != 0 || (s.st_mode & 07777) != (m & 07777)) { errno = EROFS; return rc; }
+    tell(13, "chmod of a read-only mount's file to the mode it has, reported as done");
+    errno = 0;
+    return 0;
+}
 int capset(cap_user_header_t h, const cap_user_data_t d) {
     int32_t rc = (int32_t)syscall(SYS_capset, h, d);   // bionic: a plain system call as well
     if (rc == 0 || errno != EPERM) return rc;

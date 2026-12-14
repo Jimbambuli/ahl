@@ -24,8 +24,10 @@ F=$(frames $P)
 $CLI shell dumpsys activity top > $O/top.txt 2>&1
 dumpsys window windows > $O/windows.txt 2>&1
 $CLI shell cmd window dump-visible-window-views > $O/views.zip 2> $O/views.err
-WP=$(winpos $P); set -- $WP
-$CLI shell input tap $((${1:-0} + 10)) $((${2:-0} + 12)) > $O/input.txt 2>&1; $CLI shell input keyevent A >> $O/input.txt 2>&1
+# a tap in the middle of the app's window (its top is the world's caption with Back since FL1: frameworks-base' caption overlay)
+WF=$(dumpsys window windows | awk -v p="$P/" 'index($0, "Window #") {f = index($0, p) > 0} f && match($0, / frame=\[-?[0-9]+,-?[0-9]+\]\[-?[0-9]+,-?[0-9]+\]/) {s = substr($0, RSTART + 7, RLENGTH - 7); gsub(/[][,]/, " ", s); print s; exit}')
+set -- $WF; TX=$(( (${3:-20} - ${1:-0}) / 2 )) TY=$(( (${4:-24} - ${2:-0}) / 2 )); echo "frame $WF tap $TX $TY in the window" > $O/input.txt
+$CLI shell input tap $((${1:-0} + TX)) $((${2:-0} + TY)) >> $O/input.txt 2>&1; $CLI shell input keyevent A >> $O/input.txt 2>&1
 waitlog $APPSLOG/$P.log 'SPLIT key KEYCODE_A' 10 > /dev/null
 cp $APPSLOG/$P.log $O/app.log 2>/dev/null
 $CLI install $T/broker/web.apk > $O/web.txt 2>&1; $CLI start io.github.jimbambuli.ahl.web >> $O/web.txt 2>&1
@@ -52,7 +54,7 @@ chk "started by the entry: its first frame (am start -W), its frames ($F, dumpsy
 chk "label from the language split, desktop language de-CH" "grep -q 'SPLIT label Teilungstest locale \[de_CH.*splits \[config.de\]' $O/app.log"
 chk "shell: dumpsys activity top (the app's own dump, view hierarchy)" "grep -q '^  ACTIVITY io.github.jimbambuli.ahl.split/' $O/top.txt && grep -q 'View Hierarchy:' $O/top.txt"
 chk "shell: cmd window dump-visible-window-views (encoded views of its window)" "unzip -l $O/views.zip | grep -q ' io.github.jimbambuli.ahl.split/' && unzip -p $O/views.zip | grep -qa DecorView"
-chk "shell: input tap/keyevent reach the app's window" "grep -q 'SPLIT touch 10 12' $O/app.log && grep -q 'SPLIT key KEYCODE_A' $O/app.log"
+chk "shell: input tap/keyevent reach the app's window" "grep -q 'SPLIT touch $TX $TY\$' $O/app.log && grep -q 'SPLIT key KEYCODE_A' $O/app.log"
 chk "a WebView app: its page loaded, its frames ($FW, dumpsys gfxinfo)" "grep -q 'WEB page_finished file:///android_asset/test.html' $APPSLOG/io.github.jimbambuli.ahl.web.log && [ '${FW:-0}' -gt 0 ]"
 chk "uninstalled" "grep -qx Success $O/uninstall.txt && ! grep -q '^io.github.jimbambuli.ahl.split ' $O/list-after.txt"
 chk "entry, icon and data removed" "[ ! -e $E ] && [ ! -e $I ] && [ ! -e $APPS/io.github.jimbambuli.ahl.split ]"

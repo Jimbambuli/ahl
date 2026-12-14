@@ -117,25 +117,31 @@ final class Hals {
         }
     }
 
-    /** init's start of a native service of /system/etc/init or of an APEX's etc (init reads both; media.swcodec of the APEX
-     *  com.android.media.swcodec), e.g. surfaceflinger: its process, before the system services that wait for it (AHL draft
-     *  7.2 §3: native services unchanged as bionic processes) */
-    static synchronized void startNative(String name) throws java.io.IOException {
-        List<File> dirs = new ArrayList<>(List.of(new File("/system/etc/init")));
+    /** init's directories of the system's rc files (system/core/init/init.cpp LoadBootScripts: /system/etc/init, then
+     *  /system_ext/etc/init) and of the APEXes (their etc) */
+    private static List<File> systemRcDirs() {
+        List<File> dirs = new ArrayList<>(List.of(new File("/system/etc/init"), new File("/system_ext/etc/init")));
         File[] apexes = new File("/apex").listFiles(File::isDirectory);
         if (apexes != null) for (File a : apexes) dirs.add(new File(a, "etc"));
-        for (File d : dirs) for (Rc s : readRcFiles(d, name)) {
+        return dirs;
+    }
+
+    /** init's start of a native service of the system's rc files or of an APEX's etc (init reads both; media.swcodec of the
+     *  APEX com.android.media.swcodec), e.g. surfaceflinger: its process, before the system services that wait for it (AHL
+     *  draft 7.2 §3: native services unchanged as bionic processes) */
+    static synchronized void startNative(String name) throws java.io.IOException {
+        for (File d : systemRcDirs()) for (Rc s : readRcFiles(d, name)) {
             try { LAUNCHER.submit(() -> { launch(s); return null; }).get(); }
             catch (InterruptedException | java.util.concurrent.ExecutionException e) { throw new java.io.IOException("cannot start " + name, e); }
             NATIVE_UIDS.add(s.uid);
             return;
         }
-        throw new java.io.IOException("no init service " + name + " in " + "/system/etc/init or an APEX's etc");
+        throw new java.io.IOException("no init service " + name + " in /system/etc/init, /system_ext/etc/init or an APEX's etc");
     }
 
     private static Map<String, Rc> lazy;
     /** servicemanager's tryStartService for a name no one added: init's ctl.interface_start of the service whose rc file
-     *  declares it (interface aidl NAME) in the world's /system/etc/init or an APEX's etc (ART's artd); started once while it lives */
+     *  declares it (interface aidl NAME) in the world's system rc files or an APEX's etc (ART's artd); started once while it lives */
     static synchronized void startLazy(String name) {
         Rc s = lazyRc(name);
         if (s == null || (s.process != null && s.process.isAlive())) return;
@@ -148,10 +154,7 @@ final class Hals {
     private static Rc lazyRc(String name) {
         if (lazy == null) {
             lazy = new HashMap<>();
-            List<File> dirs = new ArrayList<>(List.of(new File("/system/etc/init")));
-            File[] apexes = new File("/apex").listFiles(File::isDirectory);
-            if (apexes != null) for (File a : apexes) dirs.add(new File(a, "etc"));
-            for (File d : dirs) for (Rc s : readRcFiles(d, "")) if (s.aidl != null) lazy.putIfAbsent(s.aidl, s);
+            for (File d : systemRcDirs()) for (Rc s : readRcFiles(d, "")) if (s.aidl != null) lazy.putIfAbsent(s.aidl, s);
         }
         return lazy.get(name);
     }

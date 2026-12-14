@@ -40,6 +40,7 @@
 #include "Display.h"
 #include "Layer.h"
 #include "Time.h"
+#include "cursor-shape-v1-client-protocol.h"
 #include "linux-dmabuf-unstable-v1-client-protocol.h"
 #include "presentation-time-client-protocol.h"
 #include "viewporter-client-protocol.h"
@@ -112,6 +113,20 @@ struct WireEvent {   // as EventHubSource.cpp reads it
     int32_t device;
     int32_t type, code, value;
 };
+// the pointer Android's window under it chose, from EventHubSource.cpp (its pointer controller, frameworks-native-0032): a
+// shape of cursor-shape-v1, kPointerHidden, or kPointerOwnBitmap, an app's own bitmap (PointerIcon.create) whose pixels come
+// as a memfd with the message (premultiplied ARGB8888, width * 4 bytes a row, display pixels)
+struct WirePointer {
+    int32_t shape;
+    int32_t width, height, hotX, hotY;
+};
+constexpr int32_t kPointerHidden = 0, kPointerOwnBitmap = -1;
+// wp_cursor_shape_device_v1.shape (version 1) by name, for the log
+constexpr const char* kShapeNames[] = {"hidden", "default", "context_menu", "help", "pointer", "progress", "wait", "cell",
+        "crosshair", "text", "vertical_text", "alias", "copy", "move", "no_drop", "not_allowed", "grab", "grabbing", "e_resize",
+        "n_resize", "ne_resize", "nw_resize", "s_resize", "se_resize", "sw_resize", "w_resize", "ew_resize", "ns_resize",
+        "nesw_resize", "nwse_resize", "col_resize", "row_resize", "all_scroll", "zoom_in", "zoom_out"};
+constexpr int32_t kShapes = static_cast<int32_t>(sizeof(kShapeNames) / sizeof(kShapeNames[0]));
 
 int64_t nowNs() {
     timespec t;
@@ -127,6 +142,19 @@ uint32_t opaqueFormat(uint32_t format) {
         case DRM_FORMAT_ABGR2101010: return DRM_FORMAT_XBGR2101010;
         case DRM_FORMAT_ABGR16161616F: return DRM_FORMAT_XBGR16161616F;
         default: return format;
+    }
+}
+
+// a format of luma and chroma (YCbCr): its colours depend on the matrix and range of the layer's dataspace (BT.601 for a
+// video of standard definition), which core Wayland and linux-dmabuf do not tell the desktop: a compositor converts with
+// one of its own (KWin: BT.709, the media part's quadrants)
+bool isYcbcr(uint32_t format) {
+    switch (format) {
+        case DRM_FORMAT_NV12: case DRM_FORMAT_NV21: case DRM_FORMAT_NV16: case DRM_FORMAT_NV61: case DRM_FORMAT_P010:
+        case DRM_FORMAT_YUV420: case DRM_FORMAT_YVU420: case DRM_FORMAT_YUYV: case DRM_FORMAT_UYVY:
+            return true;
+        default:
+            return false;
     }
 }
 
@@ -238,6 +266,7 @@ struct WaylandFrameComposer::State {
         bool client = false;        // layers of it are in the client target (validateDisplay): its target surface shows its part of it
         bool dirty = true;          // its window has something to commit (commit)
         std::vector<int64_t> order;   // its planes as they are stacked, bottom to top
+        size_t subsurfaces = 0;       // of its planes, as last logged
         // the client target's part of the window: a subsurface over its planes (the toplevel's own surface is the window's
         // base: a transparent pixel, or the shadow and resize band of a window that decorates itself)
         wl_surface* target = nullptr;
@@ -272,6 +301,7 @@ struct WaylandFrameComposer::State {
     xdg_activation_v1* activation = nullptr;
     wl_seat* seat = nullptr;
     wl_pointer* pointer = nullptr;
+    wp_cursor_shape_manager_v1* cursorShapes = nullptr;
     wl_keyboard* keyboard = nullptr;
     wp_presentation* presentation = nullptr;
     zxdg_output_manager_v1* xdgOutputs = nullptr;
@@ -306,6 +336,9 @@ struct WaylandFrameComposer::State {
     std::map<int32_t, std::pair<std::string, std::string>> told;   // app id and title of tasks told before their first layers
     std::map<int32_t, Asked> asked;   // activations of windows not yet configured
     std::string systemAppId, systemTitle;   // the system dialogs' windows' (the broker's "system APPID TITLE")
+    // the tasks' minimal sizes (the broker's "minsize ID W H", display pixels): their windows' (xdg_toplevel.set_min_size)
+    std::map<int32_t, std::pair<int32_t, int32_t>> minSizes;
+    void setMinSize(Task* t);
     std::map<int32_t, bool> wishes;   // the broker's decoration of a task's window ("decoration ID client|server"): client side
 
     std::string tasksPath, inputPath, lines;
@@ -326,6 +359,14 @@ struct WaylandFrameComposer::State {
     std::set<int32_t> fingers;
     bool finger() const { return pointerTask != nullptr && fingers.count(pointerTask->id) != 0; }
     uint32_t band = 0;   // the pointer is on the resize band of pointerTask's window: its edges (xdg_toplevel resize_edge), 0: not
+    // the pointer's look over a window: the desktop draws it. A window sets it when the pointer enters (the default, the
+    // resize band's arrows), Android's window under it then its icon (EventHubSource's WirePointer): a shape of the desktop's
+    // theme (cursor-shape-v1), or an app's own bitmap on a surface of the pointer (wl_pointer.set_cursor)
+    uint32_t enterSerial = 0;
+    wp_cursor_shape_device_v1* cursorShape = nullptr;
+    wl_surface* cursorSurface = nullptr;
+    wp_viewport* cursorViewport = nullptr;
+    wl_buffer* cursorBuffer = nullptr;
     int32_t keyboardTask = 0;   // the task whose window has the keyboard (wl_keyboard.enter)
 
     // an activation asked for (xdg_activation_v1.activate): whether the compositor grants it is known after a while
@@ -385,6 +426,9 @@ struct WaylandFrameComposer::State {
     }
 
     uint32_t bandEdges(const Task* t, double x, double y) const;
+    void showPointer(int32_t shape);
+    void showOwnBitmap(int32_t fd, const WirePointer& w);
+    void pointerFromAndroid();
     void pointerIn();
     void pointerOut();
     void request(Task* t, const char* what, int32_t a, int32_t b);
@@ -524,16 +568,36 @@ const wl_buffer_listener kBuffer = {bufferRelease};
 
 // ---- seat
 
+// the resize band's pointer: the arrow of its edge or corner (as GTK's client-side decorations)
+int32_t bandShape(uint32_t edges) {
+    switch (edges) {
+        case XDG_TOPLEVEL_RESIZE_EDGE_TOP: return WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_N_RESIZE;
+        case XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM: return WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_S_RESIZE;
+        case XDG_TOPLEVEL_RESIZE_EDGE_LEFT: return WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_W_RESIZE;
+        case XDG_TOPLEVEL_RESIZE_EDGE_RIGHT: return WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_E_RESIZE;
+        case XDG_TOPLEVEL_RESIZE_EDGE_TOP_LEFT: return WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NW_RESIZE;
+        case XDG_TOPLEVEL_RESIZE_EDGE_TOP_RIGHT: return WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NE_RESIZE;
+        case XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM_LEFT: return WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_SW_RESIZE;
+        case XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM_RIGHT: return WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_SE_RESIZE;
+        default: return WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT;
+    }
+}
+
 // The pointer on a window: over the task it hovers there (a mouse tool on the touch screen, or a finger); on the band around
 // a window that decorates itself it is the desktop's: a press there resizes the window from that edge (xdg_toplevel.resize,
 // as GTK's gtk_window_begin_resize_drag)
-void pointerEnter(void* data, wl_pointer*, uint32_t, wl_surface* s, wl_fixed_t x, wl_fixed_t y) {
+void pointerEnter(void* data, wl_pointer*, uint32_t serial, wl_surface* s, wl_fixed_t x, wl_fixed_t y) {
     auto* st = static_cast<State*>(data);
+    st->enterSerial = serial;   // the pointer's look is set with it, until the next enter
     st->pointerTask = st->taskOf(s);
     st->px = wl_fixed_to_double(x);
     st->py = wl_fixed_to_double(y);
-    if (st->pointerTask == nullptr) return;
+    if (st->pointerTask == nullptr) {
+        st->showPointer(WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT);
+        return;
+    }
     st->band = st->bandEdges(st->pointerTask, st->px, st->py);
+    st->showPointer(st->band != 0 ? bandShape(st->band) : WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT);
     if (st->band == 0) st->pointerIn();
 }
 void pointerLeave(void* data, wl_pointer*, uint32_t, wl_surface*) {
@@ -550,8 +614,9 @@ void pointerMotion(void* data, wl_pointer*, uint32_t, wl_fixed_t x, wl_fixed_t y
     if (st->pointerTask == nullptr) return;
     // a pressed button keeps the pointer where the press was (the window or the band), as the compositor's implicit grab
     const uint32_t band = st->buttons != 0 ? st->band : st->bandEdges(st->pointerTask, st->px, st->py);
+    if (band != st->band) st->showPointer(band != 0 ? bandShape(band) : WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT);
     if (band != 0 && st->band == 0) st->pointerOut();   // from the window onto its band
-    if (band == 0 && st->band != 0) st->pointerIn();    // and back
+    if (band == 0 && st->band != 0) st->pointerIn();    // and back (Android's window chooses its icon again)
     st->band = band;
     if (band != 0 || (st->finger() && st->buttons == 0)) return;
     st->touchAt();
@@ -804,6 +869,8 @@ void global(void* data, wl_registry* r, uint32_t name, const char* iface, uint32
         o->wl = static_cast<wl_output*>(bind(&wl_output_interface, 2));
         wl_output_add_listener(o->wl, &kOutput, o.get());
         st->outputs.push_back(std::move(o));
+    } else if (!strcmp(iface, wp_cursor_shape_manager_v1_interface.name)) {
+        st->cursorShapes = static_cast<wp_cursor_shape_manager_v1*>(bind(&wp_cursor_shape_manager_v1_interface, 1));
     } else if (!strcmp(iface, wl_seat_interface.name) && st->seat == nullptr) {
         st->seat = static_cast<wl_seat*>(bind(&wl_seat_interface, 8));   // 8: axis_value120
         wl_seat_add_listener(st->seat, &kSeat, st);
@@ -852,6 +919,86 @@ uint32_t State::bandEdges(const Task* t, double x, double y) const {
     return e;
 }
 
+// The pointer's look (enterSerial's): a shape of the desktop's theme (cursor-shape-v1), or none. A compositor without
+// cursor-shape-v1 keeps the pointer it shows (a named limit: the bridge draws no pointer images of its own)
+void State::showPointer(int32_t shape) {
+    if (pointer == nullptr) return;
+    if (shape < 0 || shape >= kShapes) shape = WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT;
+    if (shape == kPointerHidden) {
+        wl_pointer_set_cursor(pointer, enterSerial, nullptr, 0, 0);
+    } else if (cursorShapes != nullptr) {
+        if (cursorShape == nullptr) cursorShape = wp_cursor_shape_manager_v1_get_pointer(cursorShapes, pointer);
+        wp_cursor_shape_device_v1_set_shape(cursorShape, enterSerial, static_cast<uint32_t>(shape));
+    }
+    ALOGI("hwc3-wayland: pointer %s on task %d%s", kShapeNames[shape], pointerTask != nullptr ? pointerTask->id : 0,
+          cursorShapes == nullptr && shape != kPointerHidden ? " (no cursor-shape-v1: the compositor's)" : "");
+}
+
+// an app's own pointer (PointerIcon.create): its bitmap on the pointer's surface, display pixels at the desktop's scale, as a
+// desktop program's own pointer
+void State::showOwnBitmap(int32_t fd, const WirePointer& w) {
+    struct stat st{};
+    const int64_t size = int64_t{w.width} * w.height * 4;
+    // the compositor maps the pool writable: a memfd sealed against writing would end the connection (a protocol error)
+    const int32_t seals = fd >= 0 ? fcntl(fd, F_GET_SEALS) : -1;
+    if (fd < 0 || w.width <= 0 || w.height <= 0 || w.width > 1024 || w.height > 1024 || fstat(fd, &st) != 0 || st.st_size < size ||
+        (seals > 0 && (seals & F_SEAL_WRITE) != 0)) {
+        ALOGE("hwc3-wayland: an app's pointer %dx%d without its pixels: the default", w.width, w.height);
+        showPointer(WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT);
+        return;
+    }
+    wl_shm_pool* pool = wl_shm_create_pool(shm, fd, static_cast<int32_t>(size));
+    wl_buffer* b = wl_shm_pool_create_buffer(pool, 0, w.width, w.height, w.width * 4, WL_SHM_FORMAT_ARGB8888);
+    wl_shm_pool_destroy(pool);
+    if (cursorSurface == nullptr) {
+        cursorSurface = wl_compositor_create_surface(compositor);
+        if (viewporter != nullptr) cursorViewport = wp_viewporter_get_viewport(viewporter, cursorSurface);
+    }
+    wl_surface_attach(cursorSurface, b, 0, 0);
+    if (cursorViewport != nullptr) wp_viewport_set_destination(cursorViewport, logical(w.width), logical(w.height));
+    wl_surface_damage_buffer(cursorSurface, 0, 0, w.width, w.height);
+    wl_surface_commit(cursorSurface);
+    const double s = cursorViewport != nullptr ? scale : 1.0;
+    wl_pointer_set_cursor(pointer, enterSerial, cursorSurface, static_cast<int32_t>(std::lround(w.hotX / s)),
+                          static_cast<int32_t>(std::lround(w.hotY / s)));
+    if (cursorBuffer != nullptr) wl_buffer_destroy(cursorBuffer);
+    cursorBuffer = b;
+    ALOGI("hwc3-wayland: pointer own bitmap %dx%d hot spot %d,%d on task %d", w.width, w.height, w.hotX, w.hotY,
+          pointerTask != nullptr ? pointerTask->id : 0);
+}
+
+// the icon Android's window under the pointer chose (EventHubSource): shown while the pointer hovers over a window of a task
+// (not on its band, not as a finger, where the window's own look holds)
+void State::pointerFromAndroid() {
+    WirePointer w{};
+    iovec v{.iov_base = &w, .iov_len = sizeof(w)};
+    alignas(cmsghdr) char control[CMSG_SPACE(sizeof(int32_t))] = {};
+    msghdr m{};
+    m.msg_iov = &v;
+    m.msg_iovlen = 1;
+    m.msg_control = control;
+    m.msg_controllen = sizeof(control);
+    const ssize_t n = recvmsg(inputFd, &m, MSG_CMSG_CLOEXEC | MSG_DONTWAIT);
+    ::android::base::unique_fd pixels;
+    for (cmsghdr* c = n >= 0 ? CMSG_FIRSTHDR(&m) : nullptr; c != nullptr; c = CMSG_NXTHDR(&m, c)) {
+        if (c->cmsg_level != SOL_SOCKET || c->cmsg_type != SCM_RIGHTS) continue;
+        int32_t fd;
+        memcpy(&fd, CMSG_DATA(c), sizeof(fd));
+        pixels.reset(fd);
+    }
+    if (n == 0) {   // the EventHub source went: connected again later
+        close(inputFd);
+        inputFd = -1;
+        return;
+    }
+    if (n != static_cast<ssize_t>(sizeof(w)) || pointerTask == nullptr || band != 0 || finger()) return;
+    if (w.shape == kPointerOwnBitmap) {
+        showOwnBitmap(pixels.get(), w);
+    } else {
+        showPointer(w.shape);
+    }
+}
+
 // the pointer comes over the task's window (it hovers there) or leaves it (a drag ends where it left; a finger's touch ends)
 void State::pointerIn() {
     if (finger()) return;
@@ -880,6 +1027,16 @@ void State::resize(Task* t) {
     t->resizing = true;
     t->fromW = t->w, t->fromH = t->h;
     tell("resize %d %ld %ld", t->id, std::lround(t->askedW * scale), std::lround(t->askedH * scale));
+}
+
+// the task's minimal size as its window's (mu held): the desktop's resize stops there, as Android's does; without it a window
+// would take a size its task does not (logical pixels, rounded up)
+void State::setMinSize(Task* t) {
+    auto it = minSizes.find(t->id);
+    if (it == minSizes.end() || t->toplevel == nullptr) return;
+    const int32_t w = static_cast<int32_t>(std::ceil(it->second.first / scale)), h = static_cast<int32_t>(std::ceil(it->second.second / scale));
+    xdg_toplevel_set_min_size(t->toplevel, w, h);
+    ALOGI("hwc3-wayland: task %d: minimal size %dx%d", t->id, w, h);
 }
 
 // "state ID [maximized] [fullscreen] [tiled]": the desktop's states of the window, when they change (mu held)
@@ -1000,6 +1157,8 @@ void State::createToplevel(Task* t, const std::string& title, const std::string&
     if (t->system()) {   // Android's size: the desktop is asked not to change it
         xdg_toplevel_set_min_size(t->toplevel, logical(t->w), logical(t->h));
         xdg_toplevel_set_max_size(t->toplevel, logical(t->w), logical(t->h));
+    } else {
+        setMinSize(t);
     }
     wl_surface_commit(t->surface);   // no buffer: asks for the first configure
     ALOGI("hwc3-wayland: task %d: xdg_toplevel \"%s\" app id %s for %d,%d %dx%d, %.1f ms after its first layers", t->id,
@@ -1150,6 +1309,17 @@ void State::taskLine(const std::string& line) {
         if (it != tasks.end()) request(it->second.get(), what, a, b);
         return;
     }
+    int32_t w = 0, h = 0;
+    if (sscanf(line.c_str(), "minsize %d %d %d", &id, &w, &h) == 3) {   // the task's minimal size: its window's
+        std::unique_lock l(mu);
+        minSizes[id] = {w, h};
+        auto it = tasks.find(id);
+        if (it != tasks.end() && it->second->toplevel != nullptr) {
+            setMinSize(it->second.get());
+            if (it->second->configured) wl_surface_commit(it->second->surface);   // (double-buffered state)
+        }
+        return;
+    }
     if (sscanf(line.c_str(), "pointer %d %15s", &id, how) == 2) {   // the app's pointer: "touch" (a finger) or "mouse"
         if (!strcmp(how, "touch")) fingers.insert(id); else fingers.erase(id);
         return;
@@ -1282,7 +1452,8 @@ void State::layout(Display* display, int64_t now) {
 // window, so a window shows the layers of its task and nothing else, wherever the tasks lie on the display. A layer stays
 // in SurfaceFlinger's client target (the reason, else nullptr) when SurfaceFlinger composes it itself (shadows, blur and
 // the like), when a subsurface cannot show it the same on every desktop (core Wayland, wp_viewporter and linux-dmabuf only:
-// no plane alpha, no coverage blending, no buffer transform, no colour transform, a place off the desktop's logical
+// no plane alpha, no coverage blending, no buffer transform, no colour transform, no YCbCr buffer (its matrix and range,
+// AOSP's dataspace, are not told), a place off the desktop's logical
 // pixels at a fractional scale, a format the compositor does not take), or when it lies over such a layer of its task
 // (the client target is the window's top surface).
 const char* State::clientReason(Layer* layer, const std::array<int32_t, 5>& task, const std::vector<common::Rect>& below) const {
@@ -1309,6 +1480,7 @@ const char* State::clientReason(Layer* layer, const std::array<int32_t, 5>& task
     if (handle == nullptr) return "no buffer";
     const auto* ch = reinterpret_cast<const cros_gralloc_handle*>(handle);
     const uint32_t format = layer->getBlendMode() == common::BlendMode::NONE ? opaqueFormat(ch->format) : ch->format;
+    if (isYcbcr(ch->format)) return "a YCbCr buffer";
     if (formats.count({format, ch->format_modifier}) == 0) return "a format the compositor does not take";
     const common::FRect c = layer->getSourceCrop();
     if (c.left < 0 || c.top < 0 || c.right > ch->width || c.bottom > ch->height || c.right - c.left < 1 || c.bottom - c.top < 1)
@@ -1465,6 +1637,12 @@ void State::commit(Task* t) {
     std::vector<int64_t> ids;
     for (auto& [id, p] : order)
         if (p->surface != nullptr) ids.push_back(id);
+    if (ids.size() != t->subsurfaces) {   // a layer of the task came or went (all of them stacked, more than one: content twice)
+        std::string l;
+        for (int64_t id : ids) l += " " + std::to_string(id);
+        ALOGI("hwc3-wayland: task %d: %zu subsurfaces (layers%s)", t->id, ids.size(), l.c_str());
+        t->subsurfaces = ids.size();
+    }
     if (ids != t->order) {   // bottom to top over the base, each over the one before; the target surface over them all
         wl_surface* below = t->surface;
         for (auto& [id, p] : order) {
@@ -1584,8 +1762,8 @@ void State::loop() {
         }
         while (wl_display_prepare_read(dpy) != 0) wl_display_dispatch_pending(dpy);
         wl_display_flush(dpy);
-        pollfd p[3] = {{wl_display_get_fd(dpy), POLLIN, 0}, {wake[0], POLLIN, 0}, {tasksFd, POLLIN, 0}};
-        const int32_t r = poll(p, static_cast<nfds_t>(tasksFd >= 0 ? 3 : 2), 100);
+        pollfd p[4] = {{wl_display_get_fd(dpy), POLLIN, 0}, {wake[0], POLLIN, 0}, {tasksFd, POLLIN, 0}, {inputFd, POLLIN, 0}};
+        const int32_t r = poll(p, 4, 100);   // (a closed socket's -1 is not polled)
         if (r > 0 && (p[0].revents & POLLIN)) {
             wl_display_read_events(dpy);
         } else {
@@ -1598,6 +1776,10 @@ void State::loop() {
         if (r > 0 && (p[1].revents & POLLIN)) {
             char c[16];
             (void)read(wake[0], c, sizeof(c));
+        }
+        if (r > 0 && inputFd >= 0 && (p[3].revents & (POLLIN | POLLHUP))) {
+            pointerFromAndroid();
+            wl_display_flush(dpy);
         }
         if (r > 0 && tasksFd >= 0 && (p[2].revents & (POLLIN | POLLHUP))) {
             char buf[1024];
