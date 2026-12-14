@@ -82,7 +82,7 @@ final class Modes {
     /** Without the permission. */
     void denied() throws Exception {
         try { cm.openCamera(cm.getCameraIdList()[0], new Cb(), h); log("FAIL open without permission"); }
-        catch (SecurityException e) { log("open without permission: SecurityException"); }
+        catch (SecurityException e) { log("open without permission: SecurityException: " + e.getMessage()); }
     }
 
     static class Cb extends CameraDevice.StateCallback {

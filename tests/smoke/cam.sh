@@ -71,7 +71,7 @@ G=$O/granted.log
 chk "cameraserver's cameras are those of AOSP's external camera HAL, started through the camera helper" "grep -q 'hals: started vendor.camera.provider-ext ' $O/broker.log && grep -aq 'ahl_camera: camera 0: AHL-raw' $O/hal.log"
 chk "the app lists the camera (id 100, the features camera.any and camera.external)" "grep -q 'CAM feature camera.any true ids \[100\]' $G && grep -q 'CAM feature camera.external true' $O/list.log"
 chk "its characteristics: an external camera with the test camera's size as JPEG and YUV_420_888" "grep -qE 'CAM characteristics level 4 facing 2 jpeg \[640x480.* yuv \[640x480' $G"
-chk "without the permission CAMERA the app opens no camera (SecurityException)" "grep -q 'CAM open without permission: SecurityException' $O/denied.log && ! grep -q 'FAIL' $O/denied.log"
+chk "without the permission CAMERA the app opens no camera (CameraService's SecurityException)" "grep -qE 'CAM open without permission: SecurityException: .*cannot open camera \"100\" without camera permission' $O/denied.log && ! grep -q 'CAM FAIL' $O/denied.log"
 chk "the camera opens, a session with three outputs is configured" "grep -q 'CAM opened 100' $G && grep -q 'CAM session configured 3 outputs' $G"
 chk "the preview's frames arrive at the camera's rate with the test picture (YUV_420_888)" "grep -qE 'CAM preview results [0-9]+ \((2[0-9]|3[0-2])\.[0-9] fps\) image 640x480 .* pattern ok' $G"
 chk "a JPEG still with the test picture" "grep -qE 'CAM jpeg [0-9]+ bytes image 640x480 .* decoded 640x480 bars 111 110 011 010 101 100 001 pattern ok' $G"
@@ -95,6 +95,7 @@ print('screen bars not found')" $O/shot.rgb "$(ffprobe -v error -show_entries st
 chk "the preview in the SurfaceView is on the screen (the compositor's screenshot has the bars)" "grep -q 'CAM surfaceview ready' $G && grep -q 'screen bars at row' $O/shot.txt"
 ffprobe -v error -count_frames -select_streams v:0 -show_entries stream=codec_name,width,height,nb_read_frames:format=duration -of default=nw=1 $O/clip.mp4 2>&1 | tr '\n' ' ' > $O/clip.probe
 chk "a MediaRecorder clip of the camera's record stream (H.264, 640x480, about 3 s)" "grep -qE 'CAM recorded [0-9]+ ms frames [0-9]+ .* bytes [1-9][0-9]*' $G && grep -qE 'codec_name=h264 width=640 height=480 nb_read_frames=[0-9]+ duration=(2\.[5-9]|3\.[0-4])' $O/clip.probe"
+chk "no camera extensions (none of a vendor)" "grep -q 'CAM extensions \[\]' $G"
 chk "no step of the run failed" "! grep -q 'CAM FAIL' $G"
 chk "a camera that goes while it is used: the app's device ends, the list is empty" "grep -qE 'CAM held (disconnected|error 4) frames after 0 ids \[\]' $O/gone.log && grep -qE 'CAM device (CameraAccessException|IllegalStateException)' $O/gone.log"
 chk "... and the camera that comes is listed" "grep -qE 'CAM ids later \[10[0-9]\]' $O/gone.log"
