@@ -199,7 +199,8 @@ end:
     return (*env)->NewStringUTF(env, out);
 }
 
-// direct system calls: the kernel's answers are the same as libc's; one the kernel does not have
+// direct system calls: the kernel's answers are the same as libc's, an error is the kernel's (a call the kernel does not
+// have is not among them: the seccomp filter of apps ends the process for every number it does not list, see forbidden)
 static jstring syscalls(JNIEnv* env, jclass c) {
     static char out[256];
     int32_t fds[2];
@@ -212,8 +213,8 @@ static jstring syscalls(JNIEnv* env, jclass c) {
     if (fd >= 0) sys(SYS_close, fd, 0, 0, 0, 0, 0);
     int64_t m = sys(SYS_mmap, 0, 65536, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     int32_t mapped = m > 0 && (*(volatile int32_t*)(intptr_t)m = 5) == 5 && sys(SYS_munmap, m, 65536, 0, 0, 0, 0) == 0;
-    snprintf(out, sizeof out, "ok pid %d tid %d uid %d pipe %ld %ld %s status %d mmap %d bad fd %ld no such call %ld", pid == getpid(), tid == gettid(), uid == getuid(),
-             (long)w, (long)r, buf, fd >= 0, mapped, (long)sys(SYS_close, 1000000, 0, 0, 0, 0, 0), (long)sys(1000, 0, 0, 0, 0, 0, 0));
+    snprintf(out, sizeof out, "ok pid %d tid %d uid %d pipe %ld %ld %s status %d mmap %d bad fd %ld", pid == getpid(), tid == gettid(), uid == getuid(),
+             (long)w, (long)r, buf, fd >= 0, mapped, (long)sys(SYS_close, 1000000, 0, 0, 0, 0, 0));
 end:
     return (*env)->NewStringUTF(env, out);
 }
