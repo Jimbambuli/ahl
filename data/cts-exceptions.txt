@@ -41,11 +41,15 @@ android.net.cts.DnsResolverTest#testRawQueryNXDomainInlineWithPrivateDns
 android.net.cts.DnsResolverTest#testRawQueryNXDomainWithPrivateDns
 android.net.cts.MultinetworkApiTest#testResNApiNXDomainPrivateDns
 
-[after the shell identity: UsbPortStatusApiTest finds no port after the shell command add-port, NetworkWatchlistTest a broken pipe, PacProxyManagerTest no PROXY_CHANGE_ACTION broadcast; not investigated (CTS groundwork round)]
+[technically open, services not started (re-evaluated with the real shell, SB1: the shell commands work, the services they address are not there): NetworkWatchlistService (cmd network_watchlist set-test-config: no service "network_watchlist", the output lacks "Success"), PacProxyService (Context.PAC_PROXY_SERVICE: PacProxyManager null) and UsbService (Context.USB_SERVICE: UsbManager null in setUp, every test of the class; its host side on the kernel's devices went with the old path) are not in data/system-services.txt]
 android.net.cts.NetworkWatchlistTest#testGetWatchlistConfigHash
 android.net.cts.PacProxyManagerTest#testSetCurrentProxyScriptUrl
+android.usb.cts.UsbPortStatusApiTest#test_UsbApiDataStatusDisabledDockCheck
+android.usb.cts.UsbPortStatusApiTest#test_UsbApiDataStatusGadgetModeCheck
+android.usb.cts.UsbPortStatusApiTest#test_UsbApiDataStatusHostModeCheck
 android.usb.cts.UsbPortStatusApiTest#test_UsbApiForDisplayPortAltModeHotPlugDetect
 android.usb.cts.UsbPortStatusApiTest#test_UsbApiForDisplayPortAltModeLinkTrainingStatus
+android.usb.cts.UsbPortStatusApiTest#test_UsbApiForGetComplianceWarnings
 android.usb.cts.UsbPortStatusApiTest#test_UsbApiForGetPlugState
 android.usb.cts.UsbPortStatusApiTest#test_UsbApiForDisplayPortAltMode
 
@@ -149,6 +153,9 @@ android.permission.cts.FileSystemPermissionTest#testProcNetSane
 
 [named deviation (AHL 8.3 §6.3): an app's processes are not dumpable until a debug way is released, so /proc/self/pagemap is not the process' own (EACCES)]
 android.permission.cts.FileSystemPermissionTest#testProcSelfPagemapSane
+
+[named deviation (AHL 8.3 §9: no netd): /sys/class/xt_idletimer is the class of the kernel's netfilter target IDLETIMER, which netd's idle timers of the network interfaces load on a device; the desktop's kernel has it only while a rule of its firewall uses the target, and an app's /sys shows only the parts an app reads on a device (broker/box.sh)]
+android.permission.cts.FileSystemPermissionTest#testIdletimerDirectoryExistsAndSane
 
 [deliberately not supported: run-as, the shell's way into a debuggable app's uid (file capabilities CAP_SETUID/CAP_SETGID), does not exist in the device world]
 android.permission.cts.FileSystemPermissionTest#testRunAsHasCorrectCapabilities
