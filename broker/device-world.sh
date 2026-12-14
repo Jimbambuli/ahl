@@ -173,10 +173,11 @@ printf '%s\n' "${ENV[@]}" "${CP[@]}" > $WP/environ
 # SELinux decisions of its service manager role by AOSP's compiled policy, in system_server's domain (AHL_SELINUX_*,
 # external-selinux-0001); the processes it starts do not inherit them (their environment is made anew).
 # PATH: the broker starts glibc helpers (box.sh: app sandboxes, native services), which use the host's or runtime's /usr/bin.
+# AHL_DESKTOP_HOME: the desktop user's home, where fontconfig finds the user's fonts and configuration (ahl.DesktopLook).
 # the GPU of system_server's own windows (hwui's RenderThread, as in group graphics on a device): a render server of its own
 # (render-server.sh), at /dev/socket/venus
 . $B/render-server.sh; render_server $V/venus || exit 1; ln -s $V/venus/vtest /dev/socket/venus
-env -u LD_LIBRARY_PATH LD_PRELOAD=/system/lib64/libahl_d_prio.so AHL_PRELOAD_ONCE=1 AHL_PATHS=$PATHS:/data/app=$(readlink -f $AHL_REG) HOME=$V/home "${ENV[@]}" "${CP[@]}" \
+env -u LD_LIBRARY_PATH LD_PRELOAD=/system/lib64/libahl_d_prio.so AHL_PRELOAD_ONCE=1 AHL_PATHS=$PATHS:/data/app=$(readlink -f $AHL_REG) AHL_DESKTOP_HOME=$HOME HOME=$V/home "${ENV[@]}" "${CP[@]}" \
   PATH=/usr/bin:/system/bin AHL_B=$B AHL_N=$(readlink -f $T/own) \
   AHL_SELINUX_POLICY=/vendor/etc/selinux/precompiled_sepolicy AHL_SELINUX_CONTEXT=u:r:system_server:s0 \
   /system/bin/app_process64 -Djava.class.path=$B/broker.dex /system/bin ahl.D broker $AHL_RUN/sock 5< $V/marker &

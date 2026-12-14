@@ -3,7 +3,8 @@
 # 13.12.2026; pendencies 3u, 3ak, 3al), in a test session of its own as windowbar.sh (KWin, or Mutter with
 # AHL_TEST_COMPOSITOR=mutter), with a Settings portal of the test (portalfake.py):
 #  - the world's caption in the desktop's style (ahl.DesktopLook, WindowBar): KDE's Breeze under KWin, libadwaita's header
-#    bar under Mutter: its height, the buttons in the order of button-layout, its colour on the screen; a change of the
+#    bar under Mutter: its height, the buttons in the order of button-layout, its colour on the screen; its title in the
+#    desktop's font (the family as fontconfig resolves it, the file mapped in the broker, which draws the bars); a change of the
 #    desktop's look (dark) acts at once; the navigation bar (bar "nav") as narrow as the caption, hello's insets the same;
 #  - Back (ahl.DesktopBack): the mouse's back side buttons (AOSP's input reader); the starter's keyboard shortcut (AOSP's
 #    custom input gesture Back with the desktop role's handler): Back at hello, the key not; another key arrives; a reserved
@@ -55,6 +56,8 @@ setsid nice -n 19 "${SB[@]}" bash -c 'bash /app/ahl/broker/device-world.sh & w=$
   for i in $(seq 300); do [ -S /dev/socket/logdr ] && break; sleep 0.1; done
   env -i /system/bin/logcat -b all > '$O'/logcat.txt 2>&1 &
   for i in $(seq 1800); do [ -e '$O'/done ] && break; kill -0 $w || break; sleep 0.1; done
+  for p in /proc/[0-9]*; do [ "$(readlink $p/exe)" = /app/ahl/device/system/bin/app_process64 ] && tr "\0" " " < $p/cmdline | grep -q "ahl.D broker" \
+    && grep -oE "/usr/[^ ]+[.](ttf|otf|ttc)$" $p/maps | LC_ALL=C sort -u > '$O'/broker-fonts.txt; done   # the host fonts the broker has mapped
   kill $w; wait $w' > $O/broker.log 2>&1 & BW=$!
 for i in $(seq 1200); do grep -q 'broker: serving /' $O/broker.log && break; kill -0 $BW 2>/dev/null || break; sleep 0.1; done
 export AHL_B=$B; . $B/layout.sh; ahl_layout $H
@@ -159,15 +162,21 @@ LOOK=$(grep -oE "desktop look \(read\): .*" $O/broker.log | head -1)
 STYLE=$(grep -oE "$CAPL [a-z]+ \(light, buttons [0-9]+ px: [a-z]+(,[a-z]+)*" $O/broker.log | head -1 | sed 's/.*style //')
 echo "info $LOOK" >> $O/summary.txt
 if [ $C = kwin ]; then
-  chk "the desktop's look from the Settings portal: KDE (Breeze), light, Noto Sans 10, the order of button-layout" "grep -qE 'desktop look \(read\): kde light, bar [0-9]+ dp, .* title Noto Sans 13.3 dp, colors #ff232629 on #ffdee0e2, inactive #ff232629 on #ffeff0f1, buttons icon,close:minimize,maximize' $O/broker.log"
+  chk "the desktop's look from the Settings portal: KDE (Breeze), light, Noto Sans 10, the order of button-layout" "grep -qE 'desktop look \(read\): kde light, bar [0-9]+ dp, .* title Noto Sans 13.3 dp \\(/usr/[^)]+\\), colors #ff232629 on #ffdee0e2, inactive #ff232629 on #ffeff0f1, buttons icon,close:minimize,maximize' $O/broker.log"
   KH=$(grep -oE 'kde light, bar [0-9]+ dp' $O/broker.log | head -1 | grep -oE '[0-9]+')
   chk "... the caption in Breeze's style, as high as Breeze computes it ($CAP px, $KH dp): Back and close at the start, minimize and maximize at the end ($STYLE)" "[ -n '$CAP' ] && [ '$CAP' = '$KH' ] && grep -qE '^kde \(light, buttons [0-9]+ px: back,close,minimize,maximize\$' <<< '$STYLE'"
   chk "... its colour on the screen is the scheme's header: light #dee0e2 ($LIGHT), dark #292c30 at once after the change ($DARK)" "near '$LIGHT' dee0e2 && near '$DARK' 292c30"
 else
-  chk "the desktop's look from the Settings portal: GNOME (libadwaita), light, Adwaita Sans 11 bold, the order of button-layout" "grep -qE 'desktop look \(read\): gnome light, bar 47 dp, buttons 34 dp 3 apart 7 from the edges, Back 32 dp, title Adwaita Sans 14.7 dp bold, colors #cc000006 on #fffafafb, inactive #66000006 on #fffafafb, buttons appmenu:minimize,close' $O/broker.log"
-  chk "... the caption as libadwaita's header bar: 47 px ($CAP), Back at the start, minimize and close at the end ($STYLE)" "[ '$CAP' = 47 ] && [ '$STYLE' = 'gnome (light, buttons 34 px: back,minimize,close' ]"
+  chk "the desktop's look from the Settings portal: GNOME (libadwaita), light, Adwaita Sans 11 bold, the order of button-layout" "grep -qE 'desktop look \(read\): gnome light, bar 46 dp, buttons 34 dp 3 apart 7 from the edges, Back 32 dp, title Adwaita Sans 14.7 dp bold \\(/usr/[^)]+\\), colors #cc000006 on #fffafafb, inactive #66000006 on #fffafafb, buttons appmenu:minimize,close' $O/broker.log"
+  chk "... the caption as libadwaita's header bar of a window: 46 px ($CAP), Back at the start, minimize and close at the end ($STYLE)" "[ '$CAP' = 46 ] && [ '$STYLE' = 'gnome (light, buttons 34 px: back,minimize,close' ]"
   chk "... its colour on the screen: light #fafafb ($LIGHT), dark #222226 at once after color-scheme 1 ($DARK)" "near '$LIGHT' fafafb && near '$DARK' 222226"
 fi
+# the title's font: the desktop's family as fontconfig matches it (the desktop's own fonts, /usr of the host here), loaded by the
+# process that draws the bars (the broker: the file in its mappings)
+FONTL=$(grep -oE "desktop look: font [^ ]+ .* is .* /usr/[^ ]+ \(index [0-9]+\)" $O/broker.log | head -1); FONTF=$(sed 's/.* \(\/usr\/[^ ]*\) (index.*/\1/' <<< "$FONTL")
+echo "info $FONTL; the broker maps $(tr '\n' ' ' < $O/broker-fonts.txt 2>/dev/null)" >> $O/summary.txt
+if [ $C = kwin ]; then FAM='Noto Sans:weight=regular is Noto Sans'; else FAM='Adwaita Sans:weight=bold is Adwaita Sans'; fi
+chk "the title in the desktop's font: fontconfig matches the family ($FAM), the broker, which draws the bars, has that file mapped ($FONTF)" "grep -qF 'desktop look: font $FAM ' <<< '$FONTL' && [ -n '$FONTF' ] && grep -qxF '$FONTF' $O/broker-fonts.txt"
 chk "the navigation bar as narrow as the caption ($NAV px, caption $CAP px), hello's navigationBars insets the same ($NB)" "[ -n '$NAV' ] && [ '$NAV' = '$CAP' ] && [ '$NB' = '$NAV' ]"
 chk "the mouse's back side buttons (BTN_SIDE, BTN_BACK) are Back at hello (AOSP's input reader)" "[ $B1 -ge $((B0 + 2)) ]"
 chk "the shortcut Alt+Left (AOSP's custom input gesture Back, the desktop role's handler): Back at hello, the key not at hello" "grep -q 'desktop back: key gesture Back' $O/broker.log && [ $B2 -gt $B1 ] && [ $KL = 0 ]"
