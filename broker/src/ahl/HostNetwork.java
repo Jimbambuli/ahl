@@ -30,6 +30,10 @@ final class HostNetwork {
         String bssid;
         int strength = -1, frequency = -1, bitrate = -1;
         int flags, wpaFlags, rsnFlags;   // NM80211ApFlags, NM80211ApSecurityFlags
+        // the saved connection's number in NetworkManager's settings (.../Settings/N), the DHCPv4 server and lease (seconds):
+        // WifiManager's network id and DhcpInfo (HostWifi); -1 / null if none
+        int savedId = -1, lease = -1;
+        String dhcpServer;
         long metric = Long.MAX_VALUE;   // of its default route (netlink); the order of the networks that are not the default
         final List<String[]> addrs = new ArrayList<>();   // {address, prefix}
         final List<String> dns = new ArrayList<>(), domains = new ArrayList<>();
@@ -135,6 +139,15 @@ final class HostNetwork {
             for (String k : new String[] {"Searches", "Domains"}) for (Object dom : list(ip.get(k))) if (!s.domains.contains(dom)) s.domains.add((String) dom);
         }
         if (s.addrs.isEmpty()) return null;
+        String saved = str(ac.get("Connection")), dhcp = str(ac.get("Dhcp4Config"));
+        if (saved != null && saved.matches(".*/Settings/[0-9]+")) s.savedId = Integer.parseInt(saved.substring(saved.lastIndexOf('/') + 1));
+        if (dhcp != null && !dhcp.equals("/")) try {   // DHCP4Config Options: NetworkManager's dhcp_* option names
+            @SuppressWarnings("unchecked") Map<String, Object> o = (Map<String, Object>) bus.getAll(NM, dhcp, NM + ".DHCP4Config").get("Options");
+            if (o != null) {
+                s.dhcpServer = str(o.get("dhcp_server_identifier"));
+                try { s.lease = Integer.parseInt(String.valueOf(o.get("dhcp_lease_time"))); } catch (NumberFormatException e) {}
+            }
+        } catch (Dbus.Error e) {}   // gone just now (a lease ends): without server and lease
         if (met < 0 && primary) met = managerMetered;
         s.metered = met == 1 || met == 3;                                    // NM_METERED_YES / GUESS_YES
         // internet: a gateway while NetworkManager is CONNECTED_SITE or CONNECTED_GLOBAL. Validated: NM_CONNECTIVITY_FULL of the

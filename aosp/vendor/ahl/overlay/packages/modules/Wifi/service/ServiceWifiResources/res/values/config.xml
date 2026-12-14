@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AHL's values of the Wi-Fi module's resources (the product's PRODUCT_PACKAGE_OVERLAYS, ahl_x86_64.mk). -->
+<resources>
+    <!-- The desktop's NetworkManager runs the Wi-Fi radio (AHL 8.3 §8, §9): WifiService has no interface of its own and
+         reports the desktop's Wi-Fi state, connection and scan results, which the broker gives it (ahl.HostWifi); a scan
+         request of an app goes to NetworkManager (RequestScan). Changes are refused with the user restrictions the broker
+         sets, as on a managed device (packages-modules-Wifi-0001). -->
+    <bool name="config_wifiExternallyManaged">true</bool>
+</resources>
