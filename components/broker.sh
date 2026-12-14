@@ -201,6 +201,16 @@ build() {
   $CL --target=x86_64-linux-android29 -O2 -fPIC -shared -nostdlib -nostdlibinc -fuse-ld=lld -isystem $BI/include -isystem $BI/kernel/uapi -isystem $BI/kernel/uapi/asm-x86 \
     -isystem $BI/kernel/android/uapi -isystem $X/libnativehelper/include_jni -o $W/idapk/lib/x86_64/libidtest.so $R/tests/apps/idtest/jni/id.c -L$W/lib/x86_64 -lc
   (cd $W/idapk && $JDK/bin/jar -u -M -f $W/idtest.apk lib)
+  # a test's shell commands (io.github.jimbambuli.ahl.shell, its instrumentation; io.github.jimbambuli.ahl.shell2, another app:
+  # the same dex; tests/smoke/shell.sh): public SDK only
+  mkdir -p $W/shcls $W/shdex
+  $JDK/bin/javac --release 11 -nowarn -cp $S/android.jar -d $W/shcls $(find $R/tests/apps/shelltest/src -name '*.java')
+  $JDK/bin/java -cp $S/r8.jar com.android.tools.r8.D8 --min-api 31 --lib $S/android.jar --output $W/shdex $(find $W/shcls -name '*.class')
+  $AAPT2 link --manifest $R/tests/apps/shelltest/AndroidManifest.xml -I $S/android.jar -o $W/shell.apk
+  sed -e 's/package="io.github.jimbambuli.ahl.shell"/package="io.github.jimbambuli.ahl.shell2"/' -e 's/android:name="\.\([A-Z]\)/android:name="io.github.jimbambuli.ahl.shell.\1/' \
+    $R/tests/apps/shelltest/AndroidManifest.xml > $W/shell2.xml
+  $AAPT2 link --manifest $W/shell2.xml -I $S/android.jar -o $W/shell2.apk
+  (cd $W/shdex && $JDK/bin/jar -u -M -f $W/shell.apk classes.dex && $JDK/bin/jar -u -M -f $W/shell2.apk classes.dex)
   # broker modules and life cycle (io.github.jimbambuli.ahl.mod, io.github.jimbambuli.ahl.mod2: the same dex; tests/smoke/modules.sh): public SDK only
   mkdir -p $W/vcls $W/vdex; $AAPT2 compile --dir $R/tests/apps/devtest/res -o $W/vres.zip
   $JDK/bin/javac --release 11 -nowarn -cp $S/android.jar -d $W/vcls $(find $R/tests/apps/modtest/src -name '*.java')
@@ -325,7 +335,7 @@ build() {
   for a in m o; do $AAPT2 link --manifest $W/x$a.xml -I $S/android.jar -o $W/x$a.apk --split $W/x${a}_de.apk:de $W/xres.zip; (cd $W/xdex && $JDK/bin/jar -u -M -f $W/x$a.apk classes.dex); mv $W/x$a.apk $W/split_$a.apk; done
   for a in split split_de split_m split_o; do $JDK/bin/java -jar $APKSIGNER sign --key $TESTKEY.pk8 --cert $TESTKEY.x509.pem $W/$a.apk; done
   mv $W/split.apk $W/split_{de,m,o}.apk $OUT/
-  mv $W/surf.apk $W/surf2.apk $W/win.apk $W/hello.apk $W/prov.apk $W/systest.apk $W/evtest.apk $W/screentest.apk $W/mediatest.apk $W/work.apk $W/camtest.apk $W/casttest.apk $W/textest.apk $W/gamepad.apk $W/permtest.apk $W/gmstest.apk $W/web.apk $W/hwtest.apk $W/sharetest.apk $W/isotest.apk $W/isoapp.apk $W/isoapp2.apk $W/isoshare.apk $W/isoshare2.apk $W/appzygote-abi0.so $W/appzygote-abi5.so $W/pidtest.apk $W/apprun.apk $W/contract.apk $W/idtest.apk $W/ndktest.apk $W/nattest.apk $W/st.apk $W/st2.apk $W/st3.apk $W/ststarter.apk $W/st_arm.apk $W/st_old.apk $W/st_key.apk $W/st2_key.apk $W/mod.apk $W/mod2.apk $W/files.apk $W/files2.apk $W/pim.apk $W/pim2.apk $W/af.apk $W/a11y.apk $W/bt.apk $W/bt2.apk $W/bt3.apk $W/dev.apk $W/dev2.apk $W/dev3.apk $W/hellooverlay.apk $OUT/
+  mv $W/surf.apk $W/surf2.apk $W/win.apk $W/hello.apk $W/prov.apk $W/systest.apk $W/evtest.apk $W/screentest.apk $W/mediatest.apk $W/work.apk $W/camtest.apk $W/casttest.apk $W/textest.apk $W/gamepad.apk $W/permtest.apk $W/gmstest.apk $W/web.apk $W/hwtest.apk $W/sharetest.apk $W/isotest.apk $W/isoapp.apk $W/isoapp2.apk $W/isoshare.apk $W/isoshare2.apk $W/appzygote-abi0.so $W/appzygote-abi5.so $W/pidtest.apk $W/apprun.apk $W/contract.apk $W/idtest.apk $W/ndktest.apk $W/nattest.apk $W/st.apk $W/st2.apk $W/st3.apk $W/ststarter.apk $W/st_arm.apk $W/st_old.apk $W/st_key.apk $W/st2_key.apk $W/mod.apk $W/mod2.apk $W/shell.apk $W/shell2.apk $W/files.apk $W/files2.apk $W/pim.apk $W/pim2.apk $W/af.apk $W/a11y.apk $W/bt.apk $W/bt2.apk $W/bt3.apk $W/dev.apk $W/dev2.apk $W/dev3.apk $W/hellooverlay.apk $OUT/
   cp $R/broker/box.sh $R/broker/device-world.sh $R/broker/render-server.sh $R/tests/smoke/device.sh $R/broker/layout.sh $R/tests/smoke/dexopt.sh $R/broker/apk-starter $R/tests/smoke/microgtest.sh $R/data/system-services.txt $OUT/
   # the smoke parts' scripts and helpers (files= of tests/smoke/parts/*.part); device and dexopt run before the parts
   cp $(sed -n 's/^files="\(.*\)"/\1/p' $R/tests/smoke/parts/*.part | tr ' ' '\n' | grep . | LC_ALL=C sort -u | sed "s#^#$R/tests/smoke/#") $OUT/
