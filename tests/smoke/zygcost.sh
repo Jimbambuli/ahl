@@ -19,7 +19,7 @@
 #   zygotes.txt    the broker's lines of each app zygote's start (its socket N ms after its sandbox' start) and of each
 #                  process forked (in N ms from the request), the zygotes' own timing of their preload (logcat Zygote*Timing)
 # env AHL_ZYGOTE_PRELOAD=lazy: the zygotes without their preload (box.sh), the same steps; AHL_ZYGCOST_WAIT: seconds after the
-# last stop before the step "end" (default 20); ZC_STARTER: the starter app (an APK) instead of its stand-in
+# last stop before the step "end" (default 20); ZC_SHELL: see below; ZC_STARTER: the starter app (an APK) instead of its stand-in
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 S=$(dirname $(readlink -f $0)); JW=$3
 WA=(); [ -n "$AHL_ZYGOTE_PRELOAD" ] && WA+=(--setenv AHL_ZYGOTE_PRELOAD $AHL_ZYGOTE_PRELOAD)
@@ -28,6 +28,8 @@ WORLD_MAX_S=1500 world_start "${WA[@]}"
 # a command's lock as box.sh am holds it: the broker stays between the steps, also where no app runs for 30 s at the
 # broker's polls (ahl.DeviceLife; the loops below stop and start apps every few seconds)
 exec 9> $H/run/cmd.lock; flock -s 9
+# ZC_SHELL: a variant of the world set at runtime by the shell's cmd before the steps (e.g. "device_config put NS KEY VALUE")
+[ -n "$ZC_SHELL" ] && sh $ZC_SHELL > $O/zc-shell.txt 2>&1
 snap() { sleep ${2:-5}; local k=; case $1 in idle|jw|end) k=$O/ksm-$1.tsv;; esac
   MEMSTAT_KSM=$k MEMSTAT_THREADS=$O/threads-$1.tsv MEMSTAT_MAPS=$O/maps-$1.tsv python3 -I $S/memstat.py $BW > $O/mem-$1.tsv 2>&1; grep '^#sum' $O/mem-$1.tsv | sed "s/^#sum/$1/" >> $O/sums.txt; }
 # AMS' view of its processes after a snap (why each runs: its adj, state, bindings, providers and their clients)
