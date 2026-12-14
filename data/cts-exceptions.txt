@@ -96,11 +96,8 @@ android.media.player.cts.MediaPlayerTest#testSeekModes
 [MediaPlayer: OnMediaTimeDiscontinuityListener (MediaPlayerTest.java:1549); not investigated (F2f5 rest)]
 android.media.player.cts.MediaPlayerTest#testMediaTimeDiscontinuity
 
-[the camera service sends no onCameraOpened notices (for holders of CAMERA_OPEN_CLOSE_LISTENER); the parameter without it: not every camera's initial availability seen, not investigated (F2f5 rest)]
-android.hardware.camera2.cts.CameraManagerTest#testCameraManagerListenerCallbacks
-
-[ACameraMetadata_fromCameraCharacteristics of the second camera: SIGSEGV in CameraMetadata::find (ACameraMetadata::filterUnsupportedFeatures); not investigated further (F2f5 rest)]
-android.hardware.camera2.cts.CameraManagerTest#testCameraCharacteristicsNdkFromSdk
+[cameraserver runs in a pid namespace of its own: every caller has pid 0 there (frameworks-av-0001), so the old camera API's lock, which is a process' by its pid (Camera2Client::checkPid), does not keep mediaserver's recorder from a camera the app has locked; open with the pids of callers at native services (round HW1)]
+android.hardware.cts.CameraTest#testLockUnlock
 
 [ContextTest: broadcasts that require an app op of the receiver (appOp of sendBroadcast) are not delivered/filtered as the test expects; not investigated further (CTS groundwork round)]
 android.content.cts.ContextTest#testSendBroadcast_requireAppOpPermission_receiverHasPermissionAndAllowedAppOp

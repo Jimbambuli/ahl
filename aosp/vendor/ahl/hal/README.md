@@ -36,3 +36,16 @@ of the device world.
 
 A HAL that needs Linux libraries (glibc: PipeWire, D-Bus) is not an unchanged device binary; it is AHL's own
 implementation of the AIDL interface and needs its own decision on how it is built.
+
+## A HAL that reads a kernel device: the camera
+
+AOSP's external camera HAL (`android.hardware.camera.provider-V1-external-service`) is such an unchanged device binary; what
+it needs from Linux is the kernel's V4L2 capture devices `/dev/videoN`. The cameras here are the desktop's (PipeWire, the
+camera portal), so AHL provides those devices instead of the kernel (`hal/camera`):
+
+| On a device | In AHL |
+|---|---|
+| the kernel's driver of a USB camera: `/dev/videoN`, the V4L2 calls, Motion-JPEG frames in memory-mapped buffers | `libahl_v4l2` in the HAL's process (`LD_PRELOAD`, `box.sh hal`): a file `/dev/videoN` per camera in the HAL's own `/dev`, `ioctl()` on it answered as a capture driver does, the buffers parts of that file |
+| the camera itself | the camera helper `ahl_camera` (glibc, `native/camera.c`) outside the HAL's sandbox, which starts the HAL with a socket (as the Codec2 HAL's VA-API helper): the desktop's PipeWire nodes with `media.role` Camera, their frames as Motion-JPEG; in a Flatpak a stream starts with the user's consent through the camera portal |
+| a camera plugged in and out (the HAL's inotify on `/dev`) | the node's file made and removed as PipeWire's registry names the camera |
+
