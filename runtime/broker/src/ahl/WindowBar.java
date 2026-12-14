@@ -54,7 +54,7 @@ import android.window.WindowContainerTransaction;
  *     maximizes or restores it, the secondary button opens the desktop's window menu. No keyboard focus (FLAG_NOT_FOCUSABLE).
  *     In the desktop's style where the desktop's Settings portal gives one (DesktopLook: KWin's Breeze title bar under KDE,
  *     libadwaita's header bar under GNOME: height, button size and spacing, Breeze's drawn symbols or libadwaita's symbolic
- *     icons, the title's size and weight, the colours active and inactive, light or dark, the buttons' order of
+ *     icons, the title in the desktop's font, the colours active and inactive, light or dark, the buttons' order of
  *     button-layout; a change of the desktop's look makes the bars again at once); else WMShell's themed header (light or
  *     dark as the system's night mode), dimmed while the window is not the desktop's active one.</li>
  * <li>The navigation bar (the window bar "nav"): at the bottom, SystemUI's three-button navigation bar as NavigationBar
@@ -392,6 +392,7 @@ final class WindowBar {
             if (desk) {   // centered, clear of the buttons on both sides
                 title.setTypeface(l.font);
                 title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, l.titleSize);
+                title.setIncludeFontPadding(false);   // its line as Qt (Breeze) and Pango (libadwaita) center it: ascent and descent
                 title.setGravity(Gravity.CENTER);
                 int side = Math.max(width(start, gap), width(end, gap)) + gap;
                 tl.leftMargin = tl.rightMargin = side;

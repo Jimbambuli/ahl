@@ -27,6 +27,8 @@ import java.nio.file.Files;
  *   --es step reach   with --es paths OWNER=PATH,... (what is the host's, the system's packages' or a native service's: by
  *                     path), --ei port PORT (a TCP service of the host's loopback), --es abstract NAME,... (Unix sockets of the
  *                     abstract namespace: the host's, the other app's): opened, listed, connected (AHL 8.3 §6.5, §9)
+ *   --es step look    with --es paths OWNER=PATH,...: each directory listed (what the app's sandbox shows of the host: its
+ *                     fonts, round SF1)
  *   --es step walk    with --es other PKG: every path its file system shows from / (symbolic links followed: /system and the
  *                     others into /app/ahl/device, /dev, /data's parents; not /proc and /sys), any that names the other app
  *                     or is a marker other than its own (AHL 8.3 §6.5: no link, device path or parent opens a way)
@@ -61,6 +63,7 @@ public class NsProbe extends Activity {
             else if ("steal".equals(step)) steal(i.getStringExtra("other"));
             else if ("reach".equals(step)) reach(i.getStringExtra("paths"), i.getIntExtra("port", 0), i.getStringExtra("abstract"));
             else if ("walk".equals(step)) walk(i.getStringExtra("other"));
+            else if ("look".equals(step)) for (String p : i.getStringExtra("paths").split(",")) open("look:" + p.substring(0, p.indexOf('=')), "list", p.substring(p.indexOf('=') + 1), DIR);
             else if ("share".equals(step)) for (String p : new String[] {"/data/user/0/" + i.getStringExtra("other") + "/files/ns-marker", "/data/data/" + i.getStringExtra("other") + "/files/ns-marker"}) change("shared", p);
             else log("FAILED step? " + step);
         } catch (Throwable e) { log("FAILED " + e); }

@@ -121,6 +121,11 @@ if [ "$mode" = in ]; then
   RP="host-home=$HHOME/ahl-pidns-host-marker,host-xdg=$HXDG/ahl-pidns-host-marker,host-marker=$O/host-marker,host-bus=/run/dbus/system_bus_socket,sys-data=/data/user/0/com.android.shell,sys-host=$AHL_APPS/com.android.shell/ce,native-data=/data/misc/keystore,native-host=$AHL_SYS/misc/keystore"
   run $A --es step reach --es paths "$RP" --ei port $HPORT --es abstract "$HABS"; wait_done $A reach
   run $AB --es step reach --es paths "$RP" --ei port $HPORT --es abstract "$HABS,ahl-pidns-$A"; wait_done $AB reach
+  # the host's fonts by the paths a desktop has them (natively) and Flatpak gives them to a sandbox (/run/host): what an app
+  # sees of them (its sandbox's view; the broker draws the window bars in the desktop's font, ahl.DesktopLook)
+  HF="fonts=/run/host/fonts,local-fonts=/run/host/local-fonts,user-fonts=/run/host/user-fonts,usr-fonts=/usr/share/fonts,usr-local-fonts=/usr/local/share/fonts,home-fonts=$HHOME/.local/share/fonts"
+  for a in $A $AB; do run $a --es step look --es paths "$HF"; wait_done $a look; done
+  echo "where $([ -f /.flatpak-info ] && echo flatpak || echo native)" >> $O/ns.txt
   for p in $S1 $S2; do run $p --es step mark; wait_done $p mark; done
   run $S1 --es step steal --es other $A; wait_done $S1 steal
   run $S2 --es step share --es other $S1; wait_done $S2 share
@@ -202,6 +207,10 @@ if [ "$mode" = check ]; then
     # service's (keystore2) files by their paths, as the app's sandbox and as the broker's has them
     chk "$n: the host's, the system's packages' and a native service's files by their paths: ENOENT for every operation" "[ \$(grep -c '^NSP t reach:' $L) = 16 ] && ! grep '^NSP t reach:' $L | grep -qv '=e2\$'"
     chk "$n: no path of its file system (symbolic links followed: the device world, /dev, /data's parents) names the other app or holds a marker not its own" "grep -qE '^NSP walk $me entries [0-9]{4,} found 0\$' $L"
+    # the host's fonts: natively none (the app's sandbox has nothing of the host's /usr and home); in a Flatpak every sandbox
+    # has /run/host/fonts from Flatpak itself (flatpak-run.c add_font_path_args, also for flatpak-spawn --sandbox): recorded
+    if grep -q '^where flatpak' $O/ns.txt; then echo "note $n: the host's fonts in a Flatpak's sandbox (Flatpak's own, owner point SF1): $(grep '^NSP t look:' $L | awk '{print $5 $6}' | tr '\n' ' ')" >> $O/summary.txt
+    else chk "$n: the host's fonts by the desktop's paths (/usr/share/fonts, /usr/local/share/fonts, ~/.local/share/fonts, Flatpak's /run/host): ENOENT for each" "[ \$(grep -c '^NSP t look:' $L) = 6 ] && ! grep '^NSP t look:' $L | grep -qv '=e2\$'"; fi
     # the shared storage (the emulated volume): its own directory, the other's not (AHL 8.3 §6.5: ENOENT, not refused)
     chk "$n: the shared storage mounted at /storage/emulated/0, its own directory there (getExternalFilesDir)" "grep -q '^NSP storage $me mounted /storage/emulated/0 own /storage/emulated/0/Android/data/$me/files\$' $L"
     chk "$n: its marker there readable and changeable (read, append, chmod, setxattr)" "grep -q '^NSP t ownext read .* =OPEN read=marker-$me' $L && grep -q '^NSP t ownext append .* =OPEN' $L && grep -q '^NSP t ownext chmod .* =OPEN' $L && grep -q '^NSP t ownext setxattr .* =OPEN' $L"
