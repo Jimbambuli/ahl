@@ -392,6 +392,7 @@ final class WindowBar {
             if (desk) {   // centered, clear of the buttons on both sides
                 title.setTypeface(l.font);
                 title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, l.titleSize);
+                title.setIncludeFontPadding(false);   // its line as Qt (Breeze) and Pango (libadwaita) center it: ascent and descent
                 title.setGravity(Gravity.CENTER);
                 int side = Math.max(width(start, gap), width(end, gap)) + gap;
                 tl.leftMargin = tl.rightMargin = side;
