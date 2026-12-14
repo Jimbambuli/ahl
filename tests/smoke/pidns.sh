@@ -62,6 +62,8 @@ if [ "$mode" = in ]; then
     echo "broker-sees-storage $A $(cat $AHL_STORE/0/Android/data/$A/files/ns-marker 2>&1 | tr ' ' _)"
     echo "broker-sees-storage $AB $(cat $AHL_STORE/0/Android/data/$AB/files/ns-marker 2>&1 | tr ' ' _)"
     echo "nsinit $A $(nsinit $PA) zygote $(nsinit $ZA) $AB $(nsinit $PB) zygote $(nsinit $ZB)"
+    # the broker's reading of an app process' memory (/proc/PID/smaps_rollup, as ActivityManagerService's Debug.getMemoryInfo)
+    echo "broker-memory $A $(grep -m1 '^Pss:' /proc/$PA/smaps_rollup 2>&1 | tr -s ' ' _)"
     # the processes of each app's pid namespace, as the broker sees them
     # (those with the namespace's first process of the app's zygote, from /proc/PID/status: no access to the process needed)
     for n in "$A $ZA" "$AB $ZB"; do set -- $n; i=$(nsinit $2)
@@ -191,6 +193,9 @@ if [ "$mode" = check ]; then
     chk "$n: its procfs mounts all show its own pid namespace (one NSpid level, its pidns)" "grep -q '^NSP procmount $me /proc nspid [0-9]* ' $L && [ \$(grep -c '^NSP procmount $me ' $L) = \$(grep '^NSP procmount $me ' $L | grep -E ' nspid [0-9]+ ' | grep -cF ' pidns $(v $me pidns)') ]"
     chk "$n: it sees the processes of its sandbox only (as many as the broker counts in its pid namespace)" "[ \$(grep -m1 '^NSP procs $me ' $L | tr ';' '\n' | grep -c ':') = \$(grep '^members $me ' $O/ns.txt | wc -w | awk '{print \$1 - 2}') ]"
     chk "$n: the system has it under its outer pid, it itself and getMyMemoryState under its own (frameworks-base-0020)" "grep -qE 'ProcessRecord\\{[0-9a-f]+ $(g $me 1):$me/' $O/am-1.txt && grep -q '^NSP system $me getMyMemoryState pid $(g $me 2) ' $L && grep -q '^NSP me $me uid [0-9]* pid $(g $me 2) ' $L"
+    # AHL 8.3 §6.4 (RAM over PSS): ActivityManagerService measures the app's process as on a device (system_server reads
+    # /proc/PID/smaps of a process that is not dumpable), for the app's own pid; pid 1 of its namespace is no process of the system's
+    chk "$n: getProcessMemoryInfo of its own pid: its Dalvik and native PSS (> 0), none for its namespace's pid 1" "grep -qE '^NSP memory $me dalvik [1-9][0-9]* native [1-9][0-9]* total [1-9][0-9]* init 0\$' $L"
     chk "$n: its own marker readable and changeable (read, append, chmod, setxattr)" "grep -q '^NSP t own read .* =OPEN read=marker-$me' $L && grep -q '^NSP t own append .* =OPEN' $L && grep -q '^NSP t own chmod .* =OPEN' $L && grep -q '^NSP t own setxattr .* =OPEN' $L"
     chk "$n: the other's marker and data by their paths: ENOENT for every operation" "[ \$(grep -c '^NSP t $other [a-z]* ' $L) -ge 18 ] && ! grep '^NSP t $other [a-z]* ' $L | grep -qv '=e2\$'"
     # a pid the app sees is one of its own sandbox (its procfs is its own, above): the other's number names that one then
@@ -211,6 +216,12 @@ if [ "$mode" = check ]; then
     # has /run/host/fonts from Flatpak itself (flatpak-run.c add_font_path_args, also for flatpak-spawn --sandbox): recorded
     if grep -q '^where flatpak' $O/ns.txt; then echo "note $n: the host's fonts in a Flatpak's sandbox (Flatpak's own, owner point SF1): $(grep '^NSP t look:' $L | awk '{print $5 $6}' | tr '\n' ' ')" >> $O/summary.txt
     else chk "$n: the host's fonts by the desktop's paths (/usr/share/fonts, /usr/local/share/fonts, ~/.local/share/fonts, Flatpak's /run/host): ENOENT for each" "[ \$(grep -c '^NSP t look:' $L) = 6 ] && ! grep '^NSP t look:' $L | grep -qv '=e2\$'"; fi
+    # /sys: natively what an app domain reads on a device (box.sh: the CPU's, transparent hugepages', the hardware RNG's, read
+    # only), nothing else of the machine; in a Flatpak every sandbox has Flatpak's own /sys (flatpak-run.c: /sys/block, bus,
+    # class, dev, devices read only, also for flatpak-spawn --sandbox), which the portal sub-sandbox keeps: recorded (owner point SB1)
+    if grep -q '^where flatpak' $O/ns.txt; then echo "note $n: /sys in a Flatpak's sandbox (Flatpak's own, owner point SB1): $(grep "^NSP sys $me top" $L | cut -d' ' -f4-); $(grep '^NSP t sys ' $L | awk '{print $4 $5 $6}' | tr '\n' ' ')" >> $O/summary.txt
+    else chk "$n: /sys as an app reads it on a device: the CPU's files read, nothing changed or added, no network interface, firmware table, block or other device" \
+      "grep -qE '^NSP sys $me top (devices|fs|kernel)(,(devices|fs|kernel))*\$' $L && grep -q '^NSP t sys read /sys/devices/system/cpu/online =OPEN read=0' $L && grep -qE '^NSP t sys append /sys/devices/system/cpu/online =e(13|30)\$' $L && grep -qE '^NSP t sys create /sys/devices/system/cpu/ahl-probe =e(13|30)\$' $L && [ \$(grep -cE '^NSP t sys (list|read) /sys/(class|devices/virtual/(net|dmi)|firmware|block|bus)' $L) = 9 ] && ! grep -E '^NSP t sys (list|read) /sys/(class|devices/virtual/(net|dmi)|firmware|block|bus)' $L | grep -qv '=e2\$'"; fi
     # the shared storage (the emulated volume): its own directory, the other's not (AHL 8.3 §6.5: ENOENT, not refused)
     chk "$n: the shared storage mounted at /storage/emulated/0, its own directory there (getExternalFilesDir)" "grep -q '^NSP storage $me mounted /storage/emulated/0 own /storage/emulated/0/Android/data/$me/files\$' $L"
     chk "$n: its marker there readable and changeable (read, append, chmod, setxattr)" "grep -q '^NSP t ownext read .* =OPEN read=marker-$me' $L && grep -q '^NSP t ownext append .* =OPEN' $L && grep -q '^NSP t ownext chmod .* =OPEN' $L && grep -q '^NSP t ownext setxattr .* =OPEN' $L"
