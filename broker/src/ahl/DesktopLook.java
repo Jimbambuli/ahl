@@ -3,6 +3,9 @@ package ahl;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.Typeface;
+import android.graphics.fonts.Font;
+import android.graphics.fonts.FontFamily;
+import java.io.File;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -35,8 +38,15 @@ import java.util.TreeMap;
  *     portal's gtk backend gives it out. Without it the desktop's default: KDE ":minimize,maximize,close", GNOME
  *     "appmenu:close".</li>
  * </ul>
- * Fonts: the broker has Android's fonts, not the desktop's (the device world has no view of the host's fonts and no
- * fontconfig): a family Android has is taken, else Android's sans-serif at the desktop's size and weight. A named deviation.
+ * The title's font is the desktop's: its family, size and weight as the portal names it (KDE: QFont's string, its weight;
+ * GNOME: font-name, the weight libadwaita's title has), resolved as the desktop resolves it, by fontconfig (fc-match, a host
+ * program of the broker's sandbox, as the desktop's toolkits match a font: its aliases, the closest family when the named one
+ * is not installed), and loaded from that file into this process alone, which draws the bars (WindowBar: this system
+ * process' views); Android's font list (SystemFonts, FontManagerService) stays the device's. The host's fonts are in the
+ * broker's sandbox already: in a Flatpak as Flatpak gives them to every sandbox (read only at /run/host/fonts,
+ * /run/host/local-fonts and /run/host/user-fonts, the runtime's fontconfig configuration names them), natively in the
+ * host's /usr and the user's home (apk-starter's world_sandbox; fontconfig with the desktop user's home, AHL_DESKTOP_HOME,
+ * for the user's fonts and configuration). Without fontconfig or the file: Android's sans-serif at that size and weight.
  * Without a portal or with none of these namespaces: no desktop style, WindowBar keeps WMShell's themed header.
  * Sizes are in the desktop's logical pixels, which are the world's dp (DesktopTasks: the density is the desktop's scale).
  */
@@ -53,15 +63,15 @@ final class DesktopLook {
         int bg, fg, bg2, fg2;              // active bar and text, inactive bar and text (ARGB)
         float height, button, spacing, edge, back, titleSize;   // dp
         Typeface font = Typeface.DEFAULT;
-        String family = "sans-serif", layout = "";
+        String family = "sans-serif", layout = "", fontFile;   // fontFile: the desktop's font file, null: Android's sans-serif
         boolean bold;
         int closeHot;                      // KDE: the close button's hovered circle
 
         @Override public String toString() {
             if (kind.isEmpty()) return "none (WMShell's themed header)";
             return String.format("%s %s, bar %.0f dp, buttons %.0f dp %.0f apart %.0f from the edges, Back %.0f dp, title %s %.1f dp%s,"
-                    + " colors #%08x on #%08x, inactive #%08x on #%08x, buttons %s", kind, dark ? "dark" : "light", height, button, spacing, edge,
-                    back, family, titleSize, bold ? " bold" : "", fg, bg, fg2, bg2, layout);
+                    + " font %s, colors #%08x on #%08x, inactive #%08x on #%08x, buttons %s", kind, dark ? "dark" : "light", height, button, spacing, edge,
+                    back, family, titleSize, bold ? " bold" : "", fontFile != null ? fontFile : "Android's sans-serif", fg, bg, fg2, bg2, layout);
         }
     }
 
@@ -123,6 +133,9 @@ final class DesktopLook {
 
     /** what the portal gave changed: the look is made again when it is asked for next, its users hear it */
     private static void make(String what) {
+        Title t;
+        synchronized (DesktopLook.class) { t = title(ALL); }
+        if (t != null) resolve(t.family, t.weight);   // here, not on the bars' thread: fontconfig may scan the fonts first
         synchronized (DesktopLook.class) { why = why == null ? what : why + ", " + what; }
         Runnable r = changed;
         if (r != null) r.run();
@@ -150,12 +163,11 @@ final class DesktopLook {
             l.kind = "kde";
             l.bg = bg; l.fg = fg; l.bg2 = bg2 != null ? bg2 : bg; l.fg2 = fg;
             l.dark = luminance(bg) < 0.5;
-            String font = str(wm.get("activeFont"), str(general.get("font"), "Noto Sans,10"));
-            float pt = points(font);
-            l.family = font.split(",")[0];
-            l.titleSize = (pt > 0 ? pt : 10f) * 96f / 72f;
-            l.bold = false;
-            l.font = typeface(l.family, false);
+            Title t = title(all);
+            l.family = t.family;
+            l.titleSize = t.pt * 96f / 72f;
+            l.bold = t.weight >= 600;
+            typeface(l, t.weight);
             Paint p = new Paint();
             p.setTypeface(l.font);
             p.setTextSize(l.titleSize);
@@ -179,33 +191,112 @@ final class DesktopLook {
             l.fg = l.dark ? 0xffffffff : 0xcc000006;
             l.fg2 = l.dark ? 0x80ffffff : 0x66000006;
             l.height = 47; l.button = 34; l.spacing = 3; l.edge = 7; l.back = 32;
-            String font = str(gnome.get("font-name"), "Adwaita Sans 11");
-            int sp = font.lastIndexOf(' ');
-            l.family = sp > 0 ? font.substring(0, sp) : font;
-            float pt;
-            try { pt = Float.parseFloat(font.substring(sp + 1)); } catch (NumberFormatException | StringIndexOutOfBoundsException e) { pt = 11f; }
-            l.titleSize = pt * 96f / 72f;
+            Title t = title(all);
+            l.family = t.family;
+            l.titleSize = t.pt * 96f / 72f;
             l.bold = true;
-            l.font = typeface(l.family, true);
+            typeface(l, t.weight);
             l.layout = layout != null ? layout : "appmenu:close";
         }
         return l;
     }
 
-    /** Android's family of that name if it has one (fonts.xml), else sans-serif; the weight as asked. */
-    private static Typeface typeface(String family, boolean bold) {
-        Typeface t = Typeface.create(family.toLowerCase(java.util.Locale.ROOT), Typeface.NORMAL);
-        if (t == null || t.equals(Typeface.DEFAULT)) t = Typeface.SANS_SERIF;
-        return Typeface.create(t, bold ? 700 : 400, false);
+    /** The title's font as the desktop names it: family, size in points, weight (OpenType's 1..1000). */
+    private static final class Title {
+        final String family; final float pt; final int weight;
+        Title(String family, float pt, int weight) { this.family = family; this.pt = pt; this.weight = weight; }
+    }
+
+    /** The title's font of the desktop's look (look: KDE or GNOME), null if the portal gives neither */
+    private static Title title(Map<String, Map<String, Object>> all) {
+        if (all.keySet().stream().anyMatch(n -> n.startsWith(KDE))) {   // KWin's title font: [WM] activeFont, QFont::toString
+            String[] f = str(ns(all, KDE + "WM").get("activeFont"), str(ns(all, KDE + "General").get("font"), "Noto Sans,10")).split(",");
+            float pt = f.length > 1 ? number(f[1], 10f) : 10f;
+            int w = f.length > 4 ? (int) number(f[4], -1f) : -1;
+            // Qt 6 writes 16 fields or more with OpenType's weight; Qt 5's 10 or 11 have its own scale (QFont::fromString converts it)
+            if (w >= 0 && f.length < 16) w = legacyWeight(w);
+            return new Title(f[0], pt > 0 ? pt : 10f, w > 0 ? w : 400);
+        }
+        Map<String, Object> gnome = ns(all, GNOME);
+        if (gnome.isEmpty()) return null;
+        String font = str(gnome.get("font-name"), "Adwaita Sans 11");   // Pango's "FAMILY SIZE"
+        int sp = font.lastIndexOf(' ');
+        float pt = sp > 0 ? number(font.substring(sp + 1), 11f) : 11f;
+        return new Title(sp > 0 ? font.substring(0, sp) : font, pt > 0 ? pt : 11f, 700);   // libadwaita's title: font-weight bold
+    }
+
+    /** Qt 5's weight (0..99) as Qt 6 converts it: the closest of its named weights */
+    private static int legacyWeight(int w) {
+        int[][] map = {{0, 100}, {12, 200}, {25, 300}, {50, 400}, {57, 500}, {63, 600}, {75, 700}, {81, 800}, {87, 900}};
+        int[] best = map[0];
+        for (int[] m : map) if (Math.abs(m[0] - w) < Math.abs(best[0] - w)) best = m;
+        return best[1];
+    }
+
+    /** family and weight -> {file, face index, family, variable} as fontconfig matches them; an empty array: none */
+    private static final Map<String, String[]> MATCHED = new TreeMap<>();
+    private static final Map<String, Typeface> LOADED = new TreeMap<>();
+
+    /** The desktop's font for that family and weight as fontconfig matches it (fc-match), once per family and weight. */
+    private static String[] resolve(String family, int weight) {
+        String key = family + "\0" + weight;
+        synchronized (MATCHED) {
+            String[] m = MATCHED.get(key);
+            if (m != null) return m;
+            // fontconfig's pattern: the family escaped (\ - : , are its syntax), the weight by its name
+            String[] names = {"thin", "extralight", "light", "regular", "medium", "demibold", "bold", "extrabold", "black"};
+            String pattern = family.replaceAll("([\\\\:,-])", "\\\\$1") + ":weight=" + names[Math.max(1, Math.min(9, Math.round(weight / 100f))) - 1];
+            m = new String[0];
+            try {
+                ProcessBuilder pb = new ProcessBuilder("fc-match", "-f", "%{file}\\n%{index}\\n%{family[0]}\\n%{variable}\\n", pattern)
+                        .redirectError(ProcessBuilder.Redirect.to(new File("/dev/null")));
+                pb.environment().remove("LD_PRELOAD");   // a glibc program of the host or the runtime
+                pb.environment().remove("LD_LIBRARY_PATH");
+                String home = System.getenv("AHL_DESKTOP_HOME");   // the user's fonts and fontconfig configuration (natively)
+                if (home != null) pb.environment().put("HOME", home);
+                Process p = pb.start();
+                String[] out = new String(p.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).split("\n");
+                if (p.waitFor(5, java.util.concurrent.TimeUnit.SECONDS) && p.exitValue() == 0 && out.length >= 3 && out[0].startsWith("/")) m = out;
+                else { p.destroyForcibly(); D.log("desktop look: fontconfig has no font for " + pattern); }
+            } catch (java.io.IOException | InterruptedException e) {
+                D.log("desktop look: no fontconfig (" + e.getMessage() + "): Android's sans-serif for " + family);
+            }
+            if (m.length > 0) D.log("desktop look: font " + pattern + " is " + m[2] + " " + m[0] + " (index " + m[1] + ")");
+            MATCHED.put(key, m);
+            return m;
+        }
+    }
+
+    /** The look's title font: the desktop's file at that weight (a variable font's instance through its axis wght, a static
+     *  one as it is, made bolder by Android when it is lighter than asked), Android's sans-serif for what it lacks; without
+     *  it Android's sans-serif. On the bars' thread (Android's fonts ready). */
+    private static void typeface(Look l, int weight) {
+        String[] m = resolve(l.family, weight);
+        Typeface t = null;
+        if (m.length > 0) {
+            String key = m[0] + "\0" + m[1] + "\0" + weight;
+            synchronized (LOADED) {
+                t = LOADED.get(key);
+                if (t == null) {
+                    try {
+                        long index = Long.parseLong(m[1]);
+                        Font.Builder b = new Font.Builder(new File(m[0])).setTtcIndex((int) (index & 0xffff));
+                        if ((index >> 16) != 0 || (m.length > 3 && "True".equals(m[3]))) b.setFontVariationSettings("'wght' " + weight).setWeight(weight);
+                        t = new Typeface.CustomFallbackBuilder(new FontFamily.Builder(b.build()).build()).setSystemFallback("sans-serif").build();
+                        LOADED.put(key, t);
+                    } catch (java.io.IOException | RuntimeException e) {
+                        D.log("desktop look: font " + m[0] + " not loaded (" + e + "): Android's sans-serif");
+                    }
+                }
+            }
+        }
+        if (t != null) l.fontFile = m[0];
+        l.font = Typeface.create(t != null ? t : Typeface.SANS_SERIF, weight, false);
     }
 
     private static Map<String, Object> ns(Map<String, Map<String, Object>> all, String n) { Map<String, Object> m = all.get(n); return m != null ? m : Map.of(); }
     private static String str(Object v, String def) { return v instanceof String && !((String) v).isEmpty() ? (String) v : def; }
-    /** QFont::toString "family,pointSize,...": the point size, -1 if none */
-    private static float points(String font) {
-        String[] f = font.split(",");
-        try { return f.length > 1 ? Float.parseFloat(f[1]) : -1f; } catch (NumberFormatException e) { return -1f; }
-    }
+    private static float number(String s, float def) { try { return Float.parseFloat(s.trim()); } catch (NumberFormatException e) { return def; } }
     /** a KDE color "r,g,b" or "r,g,b,a": ARGB, null if none */
     static Integer rgb(Object v) {
         if (!(v instanceof String)) return null;

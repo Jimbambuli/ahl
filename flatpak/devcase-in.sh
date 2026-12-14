@@ -102,7 +102,9 @@ case $C in
     t=$(task io.github.jimbambuli.ahl.gamepad)
     sh activity task resize $t 0 0 600 700 > $O/resize.txt 2>&1
     for i in $(seq 100); do grep -qsE "hwc3-wayland: task $t at 0,0 600x700" $O/logcat.txt && break; sleep 0.1; done
-    sleep 2; : > $O/shot-now; for i in $(seq 150); do [ -e $O/shot-done ] && break; sleep 0.1; done;;
+    sleep 2; : > $O/shot-now; for i in $(seq 150); do [ -e $O/shot-done ] && break; sleep 0.1; done
+    grep -oE "/run/host/[^ ]+[.](ttf|otf|ttc)$" /proc/$(cat /proc/$w/task/$w/children | tr ' ' '\n' | while read c; do tr '\0' ' ' < /proc/$c/cmdline 2>/dev/null | grep -q 'ahl.D broker' && echo $c; done | head -1)/maps \
+      | LC_ALL=C sort -u > $O/broker-fonts.txt;;   # the host's fonts the broker (it draws the bars) has mapped
   zygend)   # an app's zygote and portal sub-sandbox end with its last process, the next start starts them anew (AHL 8.3 §6.4)
     zc() { for p in /proc/[0-9]*; do tr '\0' ' ' < $p/cmdline 2> /dev/null | grep -q '^zygote64' && echo $p; done | wc -l; }   # zygotes
     app $A/hello.apk io.github.jimbambuli.ahl.hello; zc > $O/zc1.txt
