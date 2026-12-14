@@ -363,7 +363,7 @@ uid_t geteuid(void) { return isolated >= 0 ? (uid_t)isolated : own_uid >= 0 ? (u
 gid_t getgid(void) { return own_gid >= 0 ? (gid_t)own_gid : app_uid >= 0 ? (gid_t)app_uid : (gid_t)syscall(SYS_getgid); }
 gid_t getegid(void) { return own_gid >= 0 ? (gid_t)own_gid : app_uid >= 0 ? (gid_t)app_uid : (gid_t)syscall(SYS_getegid); }
 
-// the device path of a descriptor (readlink of /proc/self/fd/N: the R bytes in BUF) in the world or in the app's code (above)
+// the device path of a descriptor (readlink of /proc/self/fd/N: the R bytes in BUF) in the world, the app's code or /data (above)
 static ssize_t device_path(const char* p, char* buf, ssize_t r) {
     if (r <= 0 || strncmp(p, "/proc/self/fd/", 14) != 0) return r;
     if (world_len != 0 && (size_t)r > world_len && strncmp(buf, world, world_len) == 0 && buf[world_len] == '/') {
@@ -630,7 +630,7 @@ int execve(const char* path, char* const argv[], char* const envp[]) {
     while (envp != NULL && envp[ne] != NULL) ne++;
     char* env[ne + n_views + 2];
     if (preload[0] != '\0' || n_views != 0) {
-        const size_t own = strlen(preload + sizeof(PRELOAD) - 1);
+        const size_t ours = strlen(preload + sizeof(PRELOAD) - 1);
         size_t k = 0;
         int32_t host = 0;   // the host's LD_PRELOAD is in env
         for (size_t i = 0; i < ne; i++) {
@@ -642,7 +642,7 @@ int execve(const char* path, char* const argv[], char* const envp[]) {
                 host = 1;
             } else if (preload[0] != '\0' && strncmp(e, PRELOAD, sizeof(PRELOAD) - 1) == 0) {
                 const char* theirs = e + sizeof(PRELOAD) - 1;
-                const int32_t in_front = strncmp(theirs, preload + sizeof(PRELOAD) - 1, own) == 0 && (theirs[own] == '\0' || theirs[own] == ':' || theirs[own] == ' ');
+                const int32_t in_front = strncmp(theirs, preload + sizeof(PRELOAD) - 1, ours) == 0 && (theirs[ours] == '\0' || theirs[ours] == ':' || theirs[ours] == ' ');
                 if (host) continue;
                 if (!in_front && (size_t)snprintf(both, sizeof(both), "%s:%s", preload, theirs) < sizeof(both)) e = both;
                 host = 1;
