@@ -1,0 +1,3 @@
+# NDK names (tools/ndk-symbols.py: the version scripts' names for apps) that arm64 code of an app does not find on the
+# device world: missing in the native bridge's guest libraries (/system/lib64/arm64: the stubs whose names Berberis'
+# proxies answer on the host), and why (tests/smoke/ndk.sh). Format: "[reason]", below it "missing LIBRARY: NAME NAME ..."

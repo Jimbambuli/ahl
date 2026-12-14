@@ -1,43 +1,52 @@
 #!/bin/bash
-# Smoke test "native": a native app (io.github.jimbambuli.ahl.nattest, NativeActivity with the NDK's android_native_app_glue) on an assembled tree:
-#   x86_64, arm64   life cycle, window (EGL on the window's own surface), input queue (pointer, keyboard), choreographer, resize, end
-#   idle            no vsync and no CPU time while nobody waits; hidden (minimised): nearly the same, frames again afterwards; a hidden window can be closed
-# usage: native.sh TREE OUTDIR [PART...]   exit 0 if all pass; OUTDIR/summary.txt
-T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); shift 2; PARTS=${*:-x86_64 arm64 idle}
-B=$(readlink -f $T/broker); X=$(dirname $(readlink -f $0)); P=io.github.jimbambuli.ahl.nattest
-export AHL_HWUI_RENDERER=skiagl; : > $O/summary.txt
-chk() { if grep -aqE "NAT $2" $O/$N/app.log; then echo "ok   $N: $1"; else echo "FAIL $N: $1   ($2)"; fi >> $O/summary.txt; }
-ok() { if [ "$1" = 1 ]; then echo "ok   $N: $2"; else echo "FAIL $N: $2"; fi >> $O/summary.txt; }
-run() { local p=$1; shift; timeout 150 bash $X/gui.sh $T $O/$N $B/nattest.apk $P 10151 "$p" "$@" > $O/$N.txt 2>&1; }
-life() {
-  run "$1" "waitlog:NAT frames 120" "tapxy:100,120=>NAT motion action 1 .*" "type:a=>NAT key up code 29" "scroll:2=>NAT motion action 8" \
-    "type:f=>NAT flags set" "resize:640,500=>NAT surface 640x" "type:r=>NAT key up code 46" wait:3 "color:ff8040=25" shot:native "type:q=>NAT destroyed"
-  grep -a '^FAIL' $O/$N.txt | sed "s/^FAIL/FAIL $N:/" >> $O/summary.txt
-  chk "android_main, data directory, asset, ANativeActivity" "start $2 sdk [0-9]+ data writable asset asset of the native app vm ok"
-  for c in START RESUME "INPUT_CHANGED queue" INIT_WINDOW GAINED_FOCUS WINDOW_RESIZED PAUSE TERM_WINDOW STOP DESTROY; do chk "command $c" "cmd $c"; done
-  chk "window and EGL" "window [0-9]+x[0-9]+ egl ok"
-  chk "choreographer: own thread, frame timelines" "vsync thread own timelines ok id ok deadline ok shown ok"
-  chk "refresh rate callback" "refresh period 1666666[67]"
-  chk "key with scan code" "key down code 29 scan 30 meta 0 repeat 0 dev [0-9]+ source 101"
-  chk "pointer down with position" "motion action 0 source [0-9a-f]+ pointers 1 x 100 y 120 "
-  chk "wheel" "motion action 8 source 2002 .* scroll -[12] "
-  chk "the window got its size" "surface 640x[0-9]+ window 640x"
-  # as on Android (emulator, freeform window): AConfiguration from the activity's AssetManager keeps the start's values
-  chk "configuration change: AConfiguration as at the start" "config 480x640 dp density 160"
-  ok $(sed -n '/^NAT cmd CONFIG_CHANGED/,$p' $O/$N/app.log | grep -ac '^NAT cmd WINDOW_REDRAW_NEEDED' | awk '{print ($1 > 0) ? 1 : 0}') "resize: the window is to be drawn again (WINDOW_REDRAW_NEEDED)"
-  ok $(grep -a 'NAT frames 120 in' $O/$N/app.log | sed -n 's/.* in \([0-9.]*\) periods, left out \([0-9]*\),.*/\1 \2/p' | head -1 | awk '{print ($1 >= 118 && $1 <= 135) ? 1 : 0}') "120 frames, one per period"
-}
-for N in $PARTS; do case $N in
-  x86_64) life "" x86_64;;
-  arm64) life "abi=arm64-v8a" arm64;;
-  idle) run "" "waitlog:NAT frames 120" "type:p=>NAT still" wait:1 "quiet:5,30,1" "type:r=>NAT frames 120" \
-      "minimize:1" wait:3 "quiet:5,100,20" "minimize:0" wait:1 "type:r=>NAT frames 120" \
-      "minimize:1" wait:1 "close:=>NAT destroyed"
-    grep -aE '^(FAIL|PASS) *(quiet|type|minimize|close|waitlog)' $O/$N.txt | sed "s/^PASS/ok   $N:/; s/^FAIL/FAIL $N:/" >> $O/summary.txt
-    # a window hwui draws in: the compositor's frame callback of the hidden one stays out, a vsync a second
-    AHL_AM_URL=draw timeout 100 bash $X/gui.sh $T $O/draw $B/ndktest.apk io.github.jimbambuli.ahl.ndktest 10150 "" "waitlog:NDKT drawn 120" \
-      "minimize:1" wait:2 "quiet:5,150,20" "minimize:0" "tapxy:50,50=>NDKT drawn" > $O/draw.txt 2>&1
-    grep -aE '^(FAIL|PASS)' $O/draw.txt | sed "s/^PASS/ok   $N: drawing view:/; s/^FAIL/FAIL $N: drawing view:/" >> $O/summary.txt;;
-  *) echo "part? $N"; exit 2;;
-esac; done
-! grep -q '^FAIL' $O/summary.txt && grep -q '^ok' $O/summary.txt
+# Smoke test "native": a native app (nattest: android.app.NativeActivity with the NDK's glue, no Java code) on the device
+# world in a desktop session of the test's own (world.sh), as x86_64 code and as arm64 code (through the native bridge):
+#  - the desktop resizes its window: the task follows, the app's surface and ANativeWindow get the size (WINDOW_RESIZED
+#    and WINDOW_REDRAW_NEEDED from the glue), and it draws 120 frames again;
+#  - it finishes itself (ANativeActivity_finish): PAUSE, TERM_WINDOW, STOP, DESTROY;
+#  - at rest (x86_64): once it asks for no frame it uses no CPU time (no vsync wakes it); the same while the desktop has
+#    its window minimised; shown again it draws again; a minimised window closed by the desktop ends the activity.
+# Its start up to a drawn EGL window, 120 frames and input from its queue are in the part arm64. The desktop's steps are
+# KWin's scripting (appdrive.py); the app's keys go through InputManager.
+# usage: native.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
+. $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
+NT=io.github.jimbambuli.ahl.nattest
+world_start
+drive() { python3 -I $B/appdrive.py $O $L $O $T/own/bin/fakein $NT "$@" >> $O/drive.txt 2>&1; }
+cnt() { grep -acE "nattest *: NAT $1" $L; }
+# after CMD...: one more line "NAT REGEX" than before it, within S seconds
+after() { local re=$1 s=$2 c i; shift 2; c=$(cnt "$re"); "$@"; for i in $(seq $(( s * 10 ))); do [ $(cnt "$re") -gt $c ] && return 0; sleep 0.1; done; echo "no line NAT $re after: $*" >> $O/drive.txt; return 1; }
+lines() { grep -a 'nattest *: NAT ' $L | sed 's/.*nattest *: \(NAT .*\)/\1/'; }
+# cpu: the CPU time in ms the app's process uses in 5 s (the host's /proc: utime and stime)
+cpu() { local p a b; p=$(pgrep -s $BW -f "^$NT" | head -1); [ -n "$p" ] || { echo -1; return; }
+  a=$(awk '{print $14 + $15}' /proc/$p/stat); sleep 5; b=$(awk '{print $14 + $15}' /proc/$p/stat); echo $(( (b - a) * 1000 / $(getconf CLK_TCK) )); }
+for abi in arm64-v8a x86_64; do
+  sh package install --abi $abi -S $(stat -c %s $B/nattest.apk) < $B/nattest.apk > $O/install-$abi.txt 2>&1
+  after 'frames 120' 60 start nat-$abi $NT/android.app.NativeActivity
+  after 'surface 640x' 20 drive "resize:640,500"
+  after 'frames 120' 30 key 46   # R: counts again
+  after 'destroyed' 20 key 45    # Q: ANativeActivity_finish
+  lines > $O/all.txt; tail -n +$(( ${seen:-0} + 1 )) $O/all.txt > $O/nat-$abi.txt; seen=$(wc -l < $O/all.txt)
+  [ $abi = x86_64 ] || { sh activity force-stop $NT >> $O/drive.txt 2>&1; sh package uninstall $NT >> $O/drive.txt 2>&1; }
+done
+# at rest and minimised (x86_64, a new activity)
+after 'frames 120' 60 start nat-rest $NT/android.app.NativeActivity
+after 'still' 10 key 44; sleep 1; REST=$(cpu)   # P: no frame and no vsync asked for from here on
+after 'frames 120' 30 key 46
+drive "minimize:1"; sleep 3; HIDDEN=$(cpu)
+drive "minimize:0"; sleep 1
+after 'frames 120' 30 key 46; SHOWN=$?
+drive "minimize:1"; sleep 1
+after 'destroyed' 20 drive "close:"; CLOSED=$?
+lines > $O/all.txt; tail -n +$(( seen + 1 )) $O/all.txt > $O/nat-rest.txt
+world_stop
+for abi in x86_64:x86_64 arm64-v8a:arm64; do f=$O/nat-${abi%:*}.txt; touch $f
+  chk "a native app as ${abi#*:} code: the desktop resizes its window, its surface and window get the size ($(grep -m1 '^NAT surface 640x' $f)), to be drawn again" \
+    "grep -q '^Success' $O/install-${abi%:*}.txt && grep -qE '^NAT start ${abi#*:} ' $f && grep -qE '^NAT surface 640x[0-9]+ window 640x' $f && grep -q '^NAT cmd WINDOW_RESIZED' $f && sed -n '/^NAT surface 640x/,\$p' $f | grep -q '^NAT frames 120'"
+  chk "... it finishes itself: PAUSE, TERM_WINDOW, STOP, DESTROY" "for c in PAUSE TERM_WINDOW STOP DESTROY; do grep -q \"^NAT cmd \$c\" $f || exit 1; done; grep -q '^NAT destroyed' $f"
+done
+chk "at rest (no frame asked for): $REST ms of CPU time in 5 s" "[ $REST -ge 0 ] && [ $REST -le 30 ]"
+chk "minimised by the desktop: $HIDDEN ms of CPU time in 5 s" "[ $HIDDEN -ge 0 ] && [ $HIDDEN -le 100 ]"
+chk "shown again it draws 120 frames again" "[ $SHOWN = 0 ]"
+chk "a minimised window closed by the desktop ends the activity" "[ $CLOSED = 0 ] && grep -q '^NAT destroyed' $O/nat-rest.txt"
+world_end

@@ -1,0 +1,2 @@
+# NDK names (tools/ndk-symbols.py: the version scripts' names for apps) that x86_64 code of an app does not find on the
+# device world, and why (tests/smoke/ndk.sh). Format: "[reason]", below it "missing LIBRARY: NAME NAME ..."

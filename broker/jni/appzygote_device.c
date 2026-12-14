@@ -571,7 +571,24 @@ static const struct format* format_of(const char* path) {
     }
     return NULL;
 }
+// LD_PRELOAD as this process was started with it names host libraries (this one). The bridge's execve for guest code
+// hands the process' linker variables on as the guest's (frameworks/libs/binary_translation kernel_api/exec_emulation.cc:
+// BERBERIS_GUEST_LD_PRELOAD, which the program runner gives the guest's linker): this one stays the host's, for the
+// program run (an arm64 one: the runner's) as it is when host code runs it.
+#define GUEST_PRELOAD "BERBERIS_GUEST_"
+static char preload[sizeof("LD_PRELOAD=") + PATH_MAX];   // the entry "LD_PRELOAD=...", or empty
 int execve(const char* path, char* const argv[], char* const envp[]) {
+    size_t ne = 0, guests = SIZE_MAX;
+    while (preload[0] != '\0' && envp != NULL && envp[ne] != NULL) {
+        if (strncmp(envp[ne], GUEST_PRELOAD, sizeof(GUEST_PRELOAD) - 1) == 0 && strcmp(envp[ne] + sizeof(GUEST_PRELOAD) - 1, preload) == 0) guests = ne;
+        ne++;
+    }
+    char* env[guests != SIZE_MAX ? ne + 1 : 1];
+    if (guests != SIZE_MAX) {
+        memcpy(env, envp, (ne + 1) * sizeof(char*));
+        env[guests] = preload;
+        envp = env;
+    }
     const struct format* f = n_formats != 0 && path != NULL ? format_of(path) : NULL;
     if (f == NULL) return NEXT(execve)(path, argv, envp);
     size_t n = 0;
@@ -603,6 +620,8 @@ static void init_socket(const char* name) {
 __attribute__((constructor)) static void zygote_sockets(void) {
     resolve_next();
     read_formats();
+    const char* pre = getenv("LD_PRELOAD");
+    if (pre != NULL && strlen(pre) < PATH_MAX) snprintf(preload, sizeof(preload), "LD_PRELOAD=%s", pre);
     // the views of the Flatpak (above): a zygote's are kept by its children (forks), not in their environment; the shell
     // client's (box.sh am) by the programs it runs as well (a test's shell command: UiAutomationConnection, Runtime.exec)
     const char* v = getenv("AHL_UID");
