@@ -62,6 +62,11 @@
 #          hangs on PrepareInstall (as xdg-desktop-portal 1.22.1, pendency 3aa) is not called again until it answers; at the
 #          next start (a second run of the Flatpak) only the offer that did not reach the portal (one without DynamicLauncher)
 #          is made (once per installation)
+#   notify notifications through the session's Notification portal (a fake one, tests/smoke/portalfake.py; the manifest has no
+#          right on org.freedesktop.Notifications): a notification the shell posts (`cmd notification post`, a broadcast to prov
+#          as its contentIntent) reaches the portal (AddNotification); a click there (ActionInvoked of the portal) sends its
+#          contentIntent (prov's receiver gets it); an action of an id the world did not add is refused; removed in
+#          NotificationManagerService (snoozed): removed at the portal (RemoveNotification)
 #   session the session ends as KDE ends it (its services stop, flatpak-portal.service among them) while hello runs: the
 #          broker ends at once (ahl.SessionEnd: its sandboxes are gone) and starts no sandbox after it (AHL draft 7.3 §4)
 #   Results OUTDIR/summary.txt; exit 0 if all checks hold. Every process of the Flatpak must have ended afterwards.
@@ -126,6 +131,9 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     if [ '$COMP' = kwin ]; then printf "%s\n" "org.kde.kdeglobals.Colors:Header BackgroundNormal s 222,224,226" "org.kde.kdeglobals.Colors:Header ForegroundNormal s 35,38,41"
     else printf "%s\n" "org.freedesktop.appearance color-scheme u 0" "org.gnome.desktop.interface font-name s Adwaita Sans 11"; fi > '$O'/look.txt
     AHL_FAKE_LOOK='$O'/look.txt python3 -I '$S'/portalfake.py '$O'/pf > '$O'/settings-portal.log 2>&1 &
+    for i in $(seq 50); do dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Desktop 2>/dev/null | grep -q "boolean true" && break; sleep 0.1; done; fi
+  if [ '$C' = notify ]; then   # the session'"'"'s Notification portal: a fake one (clicks: in.sh writes OUTDIR/pf.click)
+    python3 -I '$S'/portalfake.py '$O'/pf > '$O'/notify-portal.log 2>&1 &
     for i in $(seq 50); do dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Desktop 2>/dev/null | grep -q "boolean true" && break; sleep 0.1; done; fi
   if [ '$C' = entries ]; then   # the session'"'"'s DynamicLauncher portal: a fake one (it writes nothing; ARG.menu-hang: it hangs 15 s)
     python3 -I '$S'/portalfake.py '$O'/pf > '$O'/launcher.log 2>&1 &
@@ -304,6 +312,12 @@ case $C in
     # Landlock ABIs replace a file of the device world: natively only)
     cp $O/broker.log $O/kernel-broker.log; cp $O/logcat.txt $O/kernel-logcat.txt; . $S/isocheck.sh; iso_check kernel "";;
   shell) . $S/shellcheck.sh; shell_check;;
+  notify)
+    NI=$(cat $O/notify-id 2>/dev/null)
+    chk "a notification of the world reaches the session's Notification portal (AddNotification: title, body, icon, a click)" "[ -n '$NI' ] && grep '^AddNotification $NI ' $O/notify-portal.log | grep \"'title': 'Flatpak note'\" | grep \"'body': 'Text one'\" | grep \"'default-action': 'default'\" | grep -q \"'icon': 'bytes\""
+    chk "a click at the portal sends its contentIntent (prov's receiver gets the broadcast)" "grep -q 'RCV io.github.jimbambuli.ahl.prov got io.github.jimbambuli.ahl.ACTIVE' $O/logcat.txt $O/log/*.log 2>/dev/null"
+    chk "refused: an action of an id the world did not add" "grep -q 'notification nope: action default of none shown here, ignored' $O/broker.log"
+    chk "removed in NotificationManagerService (snoozed): removed at the portal" "grep -q '^RemoveNotification $NI ' $O/notify-portal.log";;
   olddata)
     chk "apk-starter boot: the broker serves" "grep -q '^boot rc 0 ' $O/boot.txt && grep -q '^list rc 0' $O/list.txt"
     chk "... and says where the earlier version's data is kept" "grep -q 'the data of an earlier version of APK Starter is kept unchanged in .*/data/ahl.earlier-1' $O/boot.txt"

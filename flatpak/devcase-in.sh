@@ -141,6 +141,16 @@ case $C in
     ls $AHL_SYS/system/package_cache > $O/cache$WS.txt 2>&1
     [ $C = update ] && echo kept > $AHL_APPS/$P/ce/update-marker   # a file of the app's own data
     cat $AHL_APPS/$P/ce/update-marker > $O/marker$WS.txt 2>&1;;
+  notify)   # notifications through the session's Notification portal (devcase.sh: tests/smoke/portalfake.py)
+    sh package install -S $(stat -c %s $A/prov.apk) < $A/prov.apk >> $O/install.txt 2>&1
+    sh notification post -t "Flatpak note" -c broadcast -a io.github.jimbambuli.ahl.ACTIVE -n io.github.jimbambuli.ahl.prov/io.github.jimbambuli.ahl.hello.Rcv fp1 "Text one" > $O/post.txt 2>&1
+    for i in $(seq 100); do grep -qs "^AddNotification .*Flatpak note" $O/notify-portal.log && break; sleep 0.1; done
+    NI=$(sed -n "s/^AddNotification \([^ ]*\) .*Flatpak note.*/\1/p" $O/notify-portal.log | head -1); echo "$NI" > $O/notify-id
+    echo "nope default" > $O/pf.click; for i in $(seq 50); do grep -qs 'notification nope: action' $O/broker.log && break; sleep 0.1; done
+    echo "$NI default" > $O/pf.click; for i in $(seq 100); do grep -qs 'RCV io.github.jimbambuli.ahl.prov got io.github.jimbambuli.ahl.ACTIVE' $O/logcat.txt $AHL_HOME/log/*.log && break; sleep 0.1; done
+    K=$(sh notification list | grep '|com.android.shell|.*|fp1|' | head -1); echo "key $K" >> $O/post.txt
+    sh notification snooze --for 60000 "$K" >> $O/post.txt 2>&1
+    for i in $(seq 50); do grep -qs "^RemoveNotification $NI " $O/notify-portal.log && break; sleep 0.1; done;;
   entries)   # desktop entries through the session's DynamicLauncher portal (devcase.sh: tests/smoke/portalfake.py): hello and prov
     # (no launcher activity) installed; the portal hangs on Gamepad's PrepareInstall (15 s) while systest is installed; then it
     # has no DynamicLauncher while web is installed
