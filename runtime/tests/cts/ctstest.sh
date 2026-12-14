@@ -34,7 +34,9 @@ CTS=${AHL_CTS:?directory with the CTS APKs}; : > $O/results.txt
 for i in $(seq 60); do [ -n "$(< /dev/null timeout 10 $CLI shell cmd role get-role-holders android.app.role.HOME 2>/dev/null)" ] && break; sleep 1; done
 # installed as tradefed (TestAppInstallSetup) does: pm install with the bypass of the low target SDK block, and -t, which
 # allows a package marked testOnly (the install-arg of a module's AndroidTest.xml, e.g. CtsKeystoreTestCases)
-install() { < $CTS/$1.apk timeout 300 $CLI shell cmd package install -r -t --bypass-low-target-sdk-block -S $(stat -c %s $CTS/$1.apk) > $O/$1-install.txt 2>&1 \
+# CTS_ABI (e.g. arm64-v8a): the ABI the packages are installed with (pm install --abi: APKs with that ABI's libraries, as
+# Google's CTS package for arm has them; their native code then runs through the native bridge)
+install() { < $CTS/$1.apk timeout 300 $CLI shell cmd package install -r -t --bypass-low-target-sdk-block ${CTS_ABI:+--abi $CTS_ABI} -S $(stat -c %s $CTS/$1.apk) > $O/$1-install.txt 2>&1 \
   && grep -q '^Success' $O/$1-install.txt; }
 # progress for the caller's log (cts.sh: descriptor 3; a watchdog sees each test start): "cts: PACKAGE CLASS#METHOD"
 progress() { awk -v p="$1" '/^INSTRUMENTATION_STATUS: (class|test)=/ { sub(/^INSTRUMENTATION_STATUS: /, ""); if ($0 ~ /^class=/) c = substr($0, 7); else if (c != "") { l = c "#" substr($0, 6); if (l != last) { print "cts: " p " " l; fflush() }; last = l; c = "" } }' >&3 2> /dev/null || cat > /dev/null; }
