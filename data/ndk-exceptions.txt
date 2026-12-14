@@ -1,2 +1,11 @@
 # NDK names (tools/ndk-symbols.py: the version scripts' names for apps) that x86_64 code of an app does not find on the
 # device world, and why (tests/smoke/ndk.sh). Format: "[reason]", below it "missing LIBRARY: NAME NAME ..."
+
+[named by AOSP's version script, defined by no AOSP library (libEGL.map.txt names it since API 24; eglApi.cpp has eglGetNativeClientBufferANDROID only): the same on a device]
+missing EGL: eglCreateNativeClientBufferANDROID
+
+[named by AOSP's version script (libvulkan.map.txt), not exported by AOSP's libvulkan: the same on a device]
+missing vulkan: vkGetImageSubresourceLayout2EXT
+
+[zlib's internals: named by libz.map.txt, not exported by AOSP's libz: the same on a device]
+missing z: _dist_code _length_code _tr_align _tr_flush_bits _tr_flush_block _tr_init _tr_stored_block _tr_tally
