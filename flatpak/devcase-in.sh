@@ -136,6 +136,19 @@ case $C in
     sh activity start-activity -W -n io.github.jimbambuli.ahl.isotest/.Main >> $O/start.txt 2>&1
     for i in $(seq 1200); do grep -qs 'System.err: ISO done' $AHL_LOG/io.github.jimbambuli.ahl.isotest*.log && break; sleep 0.1; done
     cat $AHL_LOG/io.github.jimbambuli.ahl.isotest*.log | sed -n 's/.*System.err: \(ISO .*\)/\1/p' > $O/arm64-iso.txt;;
+  arm64win)   # windows of arm64 code on the test session's desktop: a native app's EGL window, hello's Vulkan on a SurfaceView
+    L=$O/logcat.txt; . $O/arm64check.sh; NT=io.github.jimbambuli.ahl.nattest; P=io.github.jimbambuli.ahl.hello
+    sh package install --abi arm64-v8a -S $(stat -c %s $A/nattest.apk) < $A/nattest.apk > $O/install-nattest.txt 2>&1
+    sh activity start-activity -W -n $NT/android.app.NativeActivity > $O/start-nattest.txt 2>&1; lwait 'nattest *: NAT frames 120' 1 60
+    sh input keyevent 29 >> $O/drive.txt 2>&1; lwait 'nattest *: NAT key up code 29' 1 10
+    : > $O/shot-now; for i in $(seq 150); do [ -e $O/shot-done ] && break; sleep 0.1; done
+    sh activity force-stop $NT >> $O/drive.txt 2>&1
+    sh package install --abi arm64-v8a -S $(stat -c %s $A/hello.apk) < $A/hello.apk > $O/install-hello.txt 2>&1
+    sh activity start-activity -W -n $P/.Main > $O/start-hello.txt 2>&1; lwait 'HELLO onResume' 1 30
+    # the button "Vulkan": the fourth of hello's window (WindowManager's view dump, tests/smoke/world.sh tap)
+    for i in $(seq 50); do sh window dump-visible-window-views > $O/views.zip 2>/dev/null
+      v=$(python3 -I $O/viewdump.py $O/views.zip "$P/" | python3 -I $O/viewdump.py --pick "Button#4") && break; sleep 0.2; done
+    echo "tap Button#4 at $v" >> $O/drive.txt; sh input tap $v >> $O/drive.txt 2>&1; lwait 'HELLO vulkan ' 1 60;;
   shell)   # a test's shell commands through its UiAutomation, another app's (tests/smoke/shell.sh)
     for a in shell shell2; do sh package install -S $(stat -c %s $A/$a.apk) < $A/$a.apk >> $O/install.txt 2>&1; done
     timeout 120 bash $B/box.sh am cmd instrument -w --no-hidden-api-checks io.github.jimbambuli.ahl.shell/.Shell > $O/instrument.txt 2>&1

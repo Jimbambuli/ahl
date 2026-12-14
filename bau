@@ -238,7 +238,7 @@ if [ $ARCH = x86_64 ]; then
   link $STORE/venus-$ARCH/${KEY[venus]} venus       # its render server (box.sh hal)
   link $STORE/webview-$ARCH/${KEY[webview]} webview
   link $STORE/broker-$ARCH/${KEY[broker]} broker
-  cp $R/data/bus.conf $TREE/data/
+  cp $R/data/bus.conf $R/data/ndk-exceptions.txt $R/data/ndk-arm64-exceptions.txt $TREE/data/   # the test bus, the smoke part ndk's lists
 fi
 for c in $COMPONENTS; do echo "$c ${KEY[$c]}"; done > $TREE/components.txt
 # what the tree is built from: the runtime's commit (AHL_RUNTIME_COMMIT, else git) and the revision of AOSP's art (the repo

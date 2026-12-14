@@ -1,0 +1,12 @@
+# NDK names (tools/ndk-symbols.py: the version scripts' names for apps) that arm64 code of an app does not find on the
+# device world: missing in the native bridge's guest libraries (/system/lib64/arm64: the stubs whose names Berberis'
+# proxies answer on the host), and why (tests/smoke/ndk.sh). Format: "[reason]", below it "missing LIBRARY: NAME NAME ..."
+
+[introduced=37 in libaaudio.map.txt, after the device's API level (36); the host's libaaudio has them, the bridge's guest stub of libaaudio (frameworks/libs/native_bridge_support) not yet]
+missing aaudio: AAudioStreamBuilder_setPartialDataCallback AAudioStream_flushFromFrame AAudioStream_getPlaybackParameters AAudioStream_setPlaybackParameters
+
+[named by AOSP's version script (libvulkan.map.txt), not exported by AOSP's libvulkan, x86_64 neither (ndk-exceptions.txt)]
+missing vulkan: vkGetImageSubresourceLayout2EXT
+
+[zlib's internals: named by libz.map.txt, not exported by AOSP's libz, x86_64 neither (ndk-exceptions.txt)]
+missing z: _dist_code _length_code _tr_align _tr_flush_bits _tr_flush_block _tr_init _tr_stored_block _tr_tally

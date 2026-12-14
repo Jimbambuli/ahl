@@ -1,7 +1,9 @@
 package io.github.jimbambuli.ahl.nbtest;
 
 /** Runs the native checks of libnbtest (jni/nbtest.c) on the main thread and on a Java thread: one line "NB NAME THREAD
- *  RESULT" each, the same for x86_64 and arm64 code but the lines "NB abi" and "NB ids" (the uid as Java, libc and the kernel name it). With the extra "forbidden" it then makes a
+ *  RESULT" each, the same for x86_64 and arm64 code but the lines "NB abi" and "NB ids" (the uid as Java, libc, a direct
+ *  system call and a program the app runs name it). Before them a program of the native library directory, run by execve
+ *  and by Runtime.exec. With the extra "forbidden" it then makes a
  *  system call AOSP's seccomp filter of apps does not allow (swapoff): the kernel ends the process (SIGSYS), as on a device. */
 public final class Main extends android.app.Activity {
     static native String abi();
@@ -12,6 +14,7 @@ public final class Main extends android.app.Activity {
     static native String signals();
     static native String syscalls();
     static native String code();
+    static native String exec(String libDir, String filesDir);
     static native String ids();
     static native long forbidden();
 
@@ -22,6 +25,15 @@ public final class Main extends android.app.Activity {
         return a + b + c + d + e + f + g + (h ? 1 : 0) + i + j;
     }
     static void log(String s) { System.err.println("NB " + s); }
+
+    /** The program run by Runtime.exec's way (libcore's fork and exec: host code in a process whose app code is arm64). */
+    private static String javaExec(String program) throws Exception {
+        ProcessBuilder b = new ProcessBuilder(program, "one");
+        b.environment().put("NB_MARK", "java");
+        Process p = b.start();
+        String line = new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream())).readLine();
+        return (line != null && p.waitFor() == 7 ? "ok " : "FAIL ") + line + " status " + p.waitFor();
+    }
 
     private void all(String thread) {
         log("jni " + thread + " " + jni(this));
@@ -38,6 +50,9 @@ public final class Main extends android.app.Activity {
         try {
             System.loadLibrary("nbtest");
             log("abi " + abi() + " dir " + getApplicationInfo().nativeLibraryDir);
+            String lib = getApplicationInfo().nativeLibraryDir;
+            log("exec native " + exec(lib, getFilesDir().getPath()));
+            log("exec java " + javaExec(lib + "/libnbexec.so"));
             log("ids java " + android.os.Process.myUid() + " " + ids());
             all("main");
             Thread t = new Thread(() -> all("thread"), "nb");
