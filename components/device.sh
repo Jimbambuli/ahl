@@ -20,11 +20,15 @@ keytext() {
 build() {
   # the tree: bau's AOSP queue holds its lock (queue_enter)
   # the tree as the aosp component leaves it (another branch may have built in between): series and vendor/ahl
-  ( source $R/components/aosp.sh; apply_series )
+  ( source $R/components/aosp.sh; sync_manifest && apply_series )
   ( source $R/components/aosp.sh; sync_vendor )
   # modules, and files of the make part of the build that no module's install brings (system/..., vendor/...: the product's paths)
   local mods=$(sed 's/#.*//' $R/data/device-modules.txt | xargs | sed -E 's#(^| )((system|vendor)/)#\1out/target/product/ahl_x86_64/\2#g')
   mods="$mods $(cat $R/data/aosp-font-targets.txt | xargs)"   # the system fonts (Typeface: system_server's and the apps' font map)
+  # the native bridge's packages, as the product names them (frameworks/libs/binary_translation/berberis_config.mk)
+  local nb; nb=$( source $R/components/aosp.sh; cd $X && aosp_env && source build/envsetup.sh >/dev/null && lunch $LUNCH >/dev/null \
+    && get_build_var BERBERIS_PRODUCT_PACKAGES_ARM64_TO_X86_64 ) && [ -n "$nb" ] || { echo "device: no native bridge packages in the product"; return 1; }
+  mods="$mods $nb"
   ( source $R/components/aosp.sh; cd $X && aosp_env && source build/envsetup.sh >/dev/null && lunch $LUNCH >/dev/null \
     && nice -n 19 ionice -c3 m -j$(nproc) $mods $HWC3 out/host/linux-x86/bin/linkerconfig deapexer debugfs_static fsck.erofs conv_linker_config out/host/linux-x86/bin/ahl_audio_hal out/host/linux-x86/bin/ahl_desktop_bridge out/host/linux-x86/bin/ahl_rpcbinder \
     && get_build_var PRODUCT_EXTRA_STUB_LIBRARIES > $OUT/.extra_stubs) > $LOG.m 2>&1 \

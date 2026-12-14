@@ -1,5 +1,9 @@
 // libiso: direct system calls (no libc in between) for io.github.jimbambuli.ahl.isotest: call(nr, a..f) -> result or -errno. A String
 // argument is passed as its UTF-8 bytes, a byte[] as a pointer to a copy of it, a Number as it is.
+// The callers name a call as x86_64 does: its number there, open flags with x86_64's bits. Built as arm64 code (which runs
+// translated, through the device's native bridge) the library makes the same call as arm64 code makes it (as_arm64): by
+// arm64's number, with arm64's bits; a call arm64 does not have (open, stat, unlink) as the call arm64's libc makes in its
+// place. A number without an entry is not made (-9998): the caller's check of what is open fails on it.
 #include <jni.h>
 #include <stdint.h>
 
@@ -13,6 +17,37 @@ static int64_t sys(int64_t n, int64_t a, int64_t b, int64_t c, int64_t d, int64_
     register int64_t x8 __asm__("x8") = n, x0 __asm__("x0") = a, x1 __asm__("x1") = b, x2 __asm__("x2") = c, x3 __asm__("x3") = d, x4 __asm__("x4") = e, x5 __asm__("x5") = f;
     __asm__ volatile("svc #0" : "+r"(x0) : "r"(x8), "r"(x1), "r"(x2), "r"(x3), "r"(x4), "r"(x5) : "memory");
     return x0;
+#endif
+}
+
+#if defined(__aarch64__)
+// the open flags whose bits differ: O_DIRECT, O_LARGEFILE, O_DIRECTORY, O_NOFOLLOW
+static int64_t open_flags(int64_t f) {
+    return (f & ~(int64_t)0740000) | (f & 040000 ? 0200000 : 0) | (f & 0100000 ? 0400000 : 0) | (f & 0200000 ? 040000 : 0) | (f & 0400000 ? 0100000 : 0);
+}
+static int64_t as_arm64(int64_t n, int64_t* v) {
+    static const int16_t same[][2] = {{1, 64}, {3, 57}, {5, 80}, {17, 67}, {41, 198}, {42, 203}, {49, 200}, {50, 201}, {53, 199}, {55, 209}, {59, 221}, {62, 129}, {76, 45},
+        {101, 117}, {129, 138}, {140, 141}, {141, 140}, {144, 119}, {145, 120}, {155, 41}, {157, 167}, {188, 5}, {200, 130}, {234, 131}, {254, 27}, {262, 79},
+        {263, 35}, {267, 78}, {268, 53}, {272, 97}, {280, 88}, {294, 26}, {298, 241}, {302, 261}, {308, 268}, {310, 270}, {311, 271}, {316, 276}, {319, 279},
+        {321, 280}, {322, 281}};
+    switch (n) {
+    case 2: v[3] = v[2]; v[2] = open_flags(v[1]); v[1] = v[0]; v[0] = -100; return 56;   // open: openat(AT_FDCWD, ...)
+    case 4: v[2] = v[1]; v[1] = v[0]; v[0] = -100; v[3] = 0; return 79;                  // stat: newfstatat(AT_FDCWD, ..., 0)
+    case 87: v[1] = v[0]; v[0] = -100; v[2] = 0; return 35;                              // unlink: unlinkat(AT_FDCWD, ..., 0)
+    case 257: v[2] = open_flags(v[2]); return 56;                                        // openat
+    case 56: { int64_t tls = v[4]; v[4] = v[3]; v[3] = tls; return 220; }                // clone: tls before the child's tid
+    }
+    if (n >= 424) return n;   // the numbers both have in common (pidfd_send_signal and later)
+    for (uint32_t i = 0; i < sizeof same / sizeof same[0]; i++) if (same[i][0] == n) return same[i][1];
+    return -1;
+}
+#endif
+
+JNIEXPORT jstring JNICALL Java_io_github_jimbambuli_ahl_isotest_Try_arch(JNIEnv* env, jclass c) {
+#if defined(__aarch64__)
+    return (*env)->NewStringUTF(env, "arm64");
+#else
+    return (*env)->NewStringUTF(env, "x86_64");
 #endif
 }
 
@@ -37,12 +72,21 @@ JNIEXPORT jlong JNICALL Java_io_github_jimbambuli_ahl_isotest_Try_call(JNIEnv* e
         }
         v[i] = (int64_t)(intptr_t)buf[i];
     }
+#if defined(__aarch64__)
+    nr = as_arm64(nr, v);
+    if (nr < 0) return -9998;
+#endif
     return sys(nr, v[0], v[1], v[2], v[3], v[4], v[5]);
 }
 
 JNIEXPORT jlong JNICALL Java_io_github_jimbambuli_ahl_isotest_Try_peerPidfd(JNIEnv* env, jclass c, jlong fd) {
     int32_t pidfd = -1;
     uint32_t len = sizeof(pidfd);
-    int64_t r = sys(55, fd, 1 /* SOL_SOCKET */, 77 /* SO_PEERPIDFD */, (int64_t)(intptr_t)&pidfd, (int64_t)(intptr_t)&len, 0);
+#if defined(__aarch64__)
+    const int64_t getsockopt_nr = 209;
+#else
+    const int64_t getsockopt_nr = 55;
+#endif
+    int64_t r = sys(getsockopt_nr, fd, 1 /* SOL_SOCKET */, 77 /* SO_PEERPIDFD */, (int64_t)(intptr_t)&pidfd, (int64_t)(intptr_t)&len, 0);
     return r < 0 ? r : pidfd;
 }

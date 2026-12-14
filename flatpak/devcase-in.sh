@@ -127,6 +127,15 @@ case $C in
     for i in $(seq 1200); do grep -qs 'System.err: ISO done' $AHL_LOG/io.github.jimbambuli.ahl.isotest*.log && break; sleep 0.1; done
     cat $AHL_LOG/io.github.jimbambuli.ahl.isotest*.log | sed -n 's/.*System.err: \(ISO .*\)/\1/p' > $O/kernel-iso.txt;;
   pidns) PIDNS_APKS=$A bash $O/pidns.sh in $O;;
+  arm64)   # arm64 code through the native bridge (tests/smoke/arm64.sh, iso.sh's run arm64)
+    L=$O/logcat.txt; . $O/arm64check.sh; arm64_nb $A
+    sh package install --abi arm64-v8a -S $(stat -c %s $A/hello.apk) < $A/hello.apk > $O/install-hello.txt 2>&1
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.hello/.Main > $O/start-hello.txt 2>&1
+    lwait 'HELLO native ' 1 30; sh activity force-stop io.github.jimbambuli.ahl.hello > /dev/null 2>&1
+    sh package install --abi arm64-v8a -S $(stat -c %s $A/isotest.apk) < $A/isotest.apk >> $O/install.txt 2>&1
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.isotest/.Main >> $O/start.txt 2>&1
+    for i in $(seq 1200); do grep -qs 'System.err: ISO done' $AHL_LOG/io.github.jimbambuli.ahl.isotest*.log && break; sleep 0.1; done
+    cat $AHL_LOG/io.github.jimbambuli.ahl.isotest*.log | sed -n 's/.*System.err: \(ISO .*\)/\1/p' > $O/arm64-iso.txt;;
   shell)   # a test's shell commands through its UiAutomation, another app's (tests/smoke/shell.sh)
     for a in shell shell2; do sh package install -S $(stat -c %s $A/$a.apk) < $A/$a.apk >> $O/install.txt 2>&1; done
     timeout 120 bash $B/box.sh am cmd instrument -w --no-hidden-api-checks io.github.jimbambuli.ahl.shell/.Shell > $O/instrument.txt 2>&1
