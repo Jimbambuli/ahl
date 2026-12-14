@@ -9,9 +9,12 @@
 # isolated process find: what isolated_app finds on a device (AOSP's policy, ahl.Broker.Sm.canFind), no Codec2 among it.
 # The properties it reads: isolated_app's areas, not the others of its app's view (Props.isolated).
 # The other way: what the app reaches of its isolated process (procfs, process_vm_readv, pidfd_getfd; a signal recorded).
+# A fourth run, arm64: the app installed with --abi arm64-v8a, so that every call is made by arm64 code through the native
+# bridge (jni/iso.c); with the kernel's Landlock. Its isolated processes reach what those of the run kernel reach, no more:
+# every way gives the same result (AHL 8.3 §13 step 8: identical security regressions).
 # Recorded, not checked: the app zygote's preload (IsoZ "preload").
 # usage: iso.sh TREE OUTDIR    exit 0 if only the ways named below are open (OUTDIR/summary.txt; OUTDIR/MODE-iso.txt)
-#   env ISO_MODES (default "kernel abi5 abi0")
+#   env ISO_MODES (default "kernel abi5 abi0 arm64")
 . $(dirname $0)/world.sh; world_init "$1" "$2"
 P=io.github.jimbambuli.ahl.isotest
 . $(dirname $0)/isocheck.sh || exit 1   # MAY*, iso_check
@@ -19,12 +22,12 @@ run() {   # MODE ABI (empty: the kernel's)
   local m=$1 abi=$2 x=()
   [ -n "$abi" ] && x=(--ro-bind $B/appzygote-abi$abi.so /app/ahl/device/system/lib64/libahl_d_appzygote.so --ro-bind $B/appzygote-abi$abi.so $(readlink -f $T/device)/system/lib64/libahl_d_appzygote.so)
   world_start "${x[@]}"
-  install_apks $B/isotest.apk
+  INSTALL_ARGS=$([ $m = arm64 ] && echo "--abi arm64-v8a") install_apks $B/isotest.apk
   start $m $P/.Main
   waitfor 'System.err: ISO done' 120 || echo "$m: no end in 120 s" >> $O/drive.txt
   world_stop
   applog $P | sed -n 's/.*System.err: \(ISO .*\)/\1/p' > $O/$m-iso.txt; cp $O/broker.log $O/$m-broker.log; cp $O/logcat.txt $O/$m-logcat.txt
   iso_check $m "$abi"
 }
-for m in ${ISO_MODES:-kernel abi5 abi0}; do case $m in kernel) run kernel "";; abi*) run $m ${m#abi};; esac; done
+for m in ${ISO_MODES:-kernel abi5 abi0 arm64}; do case $m in kernel|arm64) run $m "";; abi*) run $m ${m#abi};; esac; done
 world_end

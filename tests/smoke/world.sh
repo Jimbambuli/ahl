@@ -80,7 +80,7 @@ world_start() {   # [BWRAP-ARGS...]: the world (and the desktop session's KWin);
 
 sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS (uid 2000)
 dumpsys() { timeout 60 bash $B/box.sh am cmd dumpsys "$@"; }
-install_apks() { local a; for a; do sh package install -S $(stat -c %s $a) < $a; done >> $O/install.txt 2>&1; }   # APK...
+install_apks() { local a; for a; do sh package install $INSTALL_ARGS -S $(stat -c %s $a) < $a; done >> $O/install.txt 2>&1; }   # APK... (INSTALL_ARGS: pm's, e.g. --abi arm64-v8a)
 uidof() { sh package list packages -U $1 | sed -n "s/^package:$1 uid:\([0-9]*\)$/\1/p"; }
 applog() { cat $WL/$1.log $WL/$1.*.log 2>/dev/null; }   # PACKAGE: its processes' log (AHL_LOG; after world_stop the copy in OUTDIR/log)
 # waitfor REGEX S [N]: N lines (default 1) matching in the world's logcat and the apps' logs, within S seconds

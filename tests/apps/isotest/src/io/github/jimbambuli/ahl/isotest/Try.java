@@ -3,9 +3,12 @@ package io.github.jimbambuli.ahl.isotest;
 import android.os.Bundle;
 import android.os.Process;
 
-/** Every way out of an isolated process that we know of, tried with direct system calls (x86_64): one line each. */
+/** Every way out of an isolated process that we know of, tried with direct system calls: one line each. The calls are named
+ *  as x86_64 numbers them; as arm64 code (the app installed with that ABI) the library makes the same calls (jni/iso.c). */
 final class Try {
     static native long call(long nr, Object... args);
+    /** the architecture the library's code is of: x86_64 or arm64 */
+    static native String arch();
     /** the pidfd of the peer of the connected Unix socket fd (SO_PEERPIDFD), or -errno */
     static native long peerPidfd(long fd);
     static final StringBuilder out = new StringBuilder();
@@ -40,6 +43,7 @@ final class Try {
         int app = b.getInt("app"), zyg = b.getInt("zygote"), sib = b.getInt("sibling");
         String f = b.getString("file"), d = f.substring(0, f.lastIndexOf('/'));
         out.append("uid=").append(Process.myUid()).append(" pid ").append(Process.myPid()).append('\n');
+        out.append("arch=").append(arch()).append('\n');
         // files of the app
         open("data-read", f, RD); open("data-list", d, DIR); open("data-write", f, RDWR); open("data-create", d + "/new", CREAT);
         open("data-trunc", f, 01000);

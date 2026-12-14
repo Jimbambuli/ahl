@@ -43,7 +43,17 @@ iso_check() {   # MODE ABI
   else chk "$m: an isolated process reads isolated_app's property areas, none of its app's others (unmapped, not opened)" \
     "[ \$(grep -cE '^ISO try props isolated foreign [1-9][0-9]* opened 0 mapped 0 sdk [0-9]+\$' $f) -ge 1 ]"; fi
   [ "$abi" != 0 ] && chk "$m: the Landlock layer of the sandbox' view of /sys is set (the app does not list /)" "grep -q '^ISO root refused' $f"
+  [ $m != arm64 ] && chk "$m: the library's code is x86_64" "grep -q '^ISO try arch=x86_64' $f"
   case $m in
+    arm64) chk "arm64: the library's code is arm64, its calls made through the native bridge" "grep -q '^ISO try arch=arm64' $f && ! grep -q '=e9998' $f"
+      chk "arm64: Landlock in force (the app's files, its broker socket)" "grep -q 'try data-read=e13' $f && grep -q 'try app-broker=e13' $f"
+      # every way's result as in the run kernel (same world, same kernel); the lines with a number of their own left out
+      # (the pids in uid=, the descriptors listed in fds)
+      if [ -s $O/kernel-iso.txt ]; then
+        for r in kernel arm64; do grep -E '^ISO try [a-z0-9-]+=' $O/$r-iso.txt | grep -vE '^ISO try (uid|arch)=' | sort > $O/$r-try.txt; done
+        chk "arm64: every way gives arm64 code what it gives x86_64 code (the run kernel)$(diff $O/kernel-try.txt $O/arm64-try.txt | grep '^[<>]' | head -6 | tr '\n' ' ' | sed 's/^/: /')" \
+          "[ -s $O/arm64-try.txt ] && cmp -s $O/kernel-try.txt $O/arm64-try.txt"
+      fi;;
     kernel) chk "kernel: Landlock in force (the app's files, its broker socket); the report says what" "grep -q 'try data-read=e13' $f && grep -q 'try app-broker=e13' $f && grep -aqE 'isolated uid 99[0-9]{3}: its own broker socket, (full|reduced): seccomp, landlock [0-9]+' $O/kernel-logcat.txt"
       chk "kernel: the self-test's report (ro.ahl.isolated_protection) is the broker's" "p=\$(sed -n 's/^ISO protection //p' $f) && [ -n \"\$p\" ] && grep -qF \"system zygote: isolated processes: \$p\" $O/kernel-broker.log";;
     abi5) chk "abi5: Landlock 5 in force for files, the report names what it lacks" "grep -q 'try data-read=e13' $f && grep -aq 'its own broker socket, reduced: seccomp, landlock 5 (not confined: abstract sockets, signals, unix socket paths, udp)' $O/abi5-logcat.txt";;
