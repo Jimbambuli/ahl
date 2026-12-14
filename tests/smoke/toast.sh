@@ -7,7 +7,7 @@
 # usage: toast.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.permtest
-python3 -I $B/notifyd.py $O/notify.log > $O/notifyd.log 2>&1 & NP=$!   # the desktop's notification service
+world_bus; python3 -I $B/notifyd.py $O/notify.log > $O/notifyd.log 2>&1 & NP=$!   # the desktop's notification service
 world_start
 install_apks $B/permtest.apk
 start main $P/.Main; waitfor 'PT check' 30; sleep 1

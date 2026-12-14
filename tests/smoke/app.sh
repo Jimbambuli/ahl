@@ -14,7 +14,7 @@
 # usage: app.sh TREE OUTDIR [notify]    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.hello; MODE=$3
-[ "$MODE" = notify ] && { python3 -I $B/notifyd.py $O/notify.log > $O/notifyd.log 2>&1 & NP=$!; }   # the desktop's notification service
+[ "$MODE" = notify ] && { world_bus; python3 -I $B/notifyd.py $O/notify.log > $O/notifyd.log 2>&1 & NP=$!; }   # the desktop's notification service
 world_start
 install_apks $B/hello.apk; [ "$MODE" = notify ] && install_apks $B/prov.apk; sh package grant $P android.permission.POST_NOTIFICATIONS > $O/grant.txt 2>&1   # the user's decision
 start main $P/.Main
