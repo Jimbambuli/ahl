@@ -51,3 +51,4 @@ art art-0001-dalvik-cache-by-the-real-path-of-the-dex-file.diff
 packages/modules/Wifi packages-modules-Wifi-0001-externally-managed-wifi.diff
 frameworks/libs/native_bridge_support frameworks-libs-native_bridge_support-0001-ndk-names-of-egl-and-mediandk.diff
 frameworks/libs/binary_translation frameworks-libs-binary_translation-0001-ids-as-the-host-libc-reports-them.diff
+frameworks/libs/binary_translation frameworks-libs-binary_translation-0002-program-runner-the-path-apart-from-argv0.diff

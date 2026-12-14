@@ -21,7 +21,7 @@ for abi in x86_64 arm64-v8a; do
 done
 world_stop
 # the lines of each run: the first process' (x86_64), then the second's (arm64)
-grep -a 'System.err: NDKT ' $L | awk -v o=$O '!($3 in k) {k[$3] = ++n} {sub(/.*System.err: /, ""); print > (o "/" (k[$3] == 1 ? "x86_64" : "arm64-v8a") ".lines")}'
+grep -a 'System.err: NDKT ' $L | awk -v o=$O '{p = $3; if (!(p in k)) k[p] = ++n; sub(/.*System.err: /, ""); print > (o "/" (k[p] == 1 ? "x86_64" : "arm64-v8a") ".lines")}'
 for abi in x86_64:ndk-exceptions.txt arm64-v8a:ndk-arm64-exceptions.txt; do f=$O/${abi%:*}.lines; touch $f
   libs=$(grep -c '^NDKT library ' $f); names=$(sed -n 's/^NDKT library [^ ]* \([0-9]*\) names.*/\1/p' $f | awk '{s += $1} END {print s + 0}')
   chk "ndktest as ${abi%:*} code: every table library loaded ($libs libraries, $names names, $(grep -c '^NDKT missing ' $f) not found)" \

@@ -18,7 +18,9 @@ cnt() { grep -acE "nattest *: NAT $1" $L; }
 after() { local re=$1 s=$2 c i; shift 2; c=$(cnt "$re"); "$@"; for i in $(seq $(( s * 10 ))); do [ $(cnt "$re") -gt $c ] && return 0; sleep 0.1; done; echo "no line NAT $re after: $*" >> $O/drive.txt; return 1; }
 lines() { grep -a 'nattest *: NAT ' $L | sed 's/.*nattest *: \(NAT .*\)/\1/'; }
 # cpu: the CPU time in ms the app's process uses in 5 s (the host's /proc: utime and stime)
-cpu() { local p a b; p=$(pgrep -s $BW -f "^$NT" | head -1); [ -n "$p" ] || { echo -1; return; }
+# (the process named as the package among the world's: a descendant of its sandbox)
+ours() { local q=$1; while [ "${q:-1}" -gt 1 ]; do [ $q = $BW ] && return 0; q=$(ps -o ppid= -p $q | tr -d ' '); done; return 1; }
+cpu() { local p= q a b; for q in $(pgrep -f "^$NT"); do ours $q && p=$q; done; [ -n "$p" ] || { echo -1; return; }
   a=$(awk '{print $14 + $15}' /proc/$p/stat); sleep 5; b=$(awk '{print $14 + $15}' /proc/$p/stat); echo $(( (b - a) * 1000 / $(getconf CLK_TCK) )); }
 for abi in arm64-v8a x86_64; do
   sh package install --abi $abi -S $(stat -c %s $B/nattest.apk) < $B/nattest.apk > $O/install-$abi.txt 2>&1
@@ -29,7 +31,8 @@ for abi in arm64-v8a x86_64; do
   lines > $O/all.txt; tail -n +$(( ${seen:-0} + 1 )) $O/all.txt > $O/nat-$abi.txt; seen=$(wc -l < $O/all.txt)
   [ $abi = x86_64 ] || { sh activity force-stop $NT >> $O/drive.txt 2>&1; sh package uninstall $NT >> $O/drive.txt 2>&1; }
 done
-# at rest and minimised (x86_64, a new activity)
+# at rest and minimised (x86_64, a new process)
+sh activity force-stop $NT >> $O/drive.txt 2>&1
 after 'frames 120' 60 start nat-rest $NT/android.app.NativeActivity
 after 'still' 10 key 44; sleep 1; REST=$(cpu)   # P: no frame and no vsync asked for from here on
 after 'frames 120' 30 key 46
@@ -45,6 +48,7 @@ for abi in x86_64:x86_64 arm64-v8a:arm64; do f=$O/nat-${abi%:*}.txt; touch $f
     "grep -q '^Success' $O/install-${abi%:*}.txt && grep -qE '^NAT start ${abi#*:} ' $f && grep -qE '^NAT surface 640x[0-9]+ window 640x' $f && grep -q '^NAT cmd WINDOW_RESIZED' $f && sed -n '/^NAT surface 640x/,\$p' $f | grep -q '^NAT frames 120'"
   chk "... it finishes itself: PAUSE, TERM_WINDOW, STOP, DESTROY" "for c in PAUSE TERM_WINDOW STOP DESTROY; do grep -q \"^NAT cmd \$c\" $f || exit 1; done; grep -q '^NAT destroyed' $f"
 done
+chk "every step got the app's line" "! grep -q '^no line NAT' $O/drive.txt"
 chk "at rest (no frame asked for): $REST ms of CPU time in 5 s" "[ $REST -ge 0 ] && [ $REST -le 30 ]"
 chk "minimised by the desktop: $HIDDEN ms of CPU time in 5 s" "[ $HIDDEN -ge 0 ] && [ $HIDDEN -le 100 ]"
 chk "shown again it draws 120 frames again" "[ $SHOWN = 0 ]"
