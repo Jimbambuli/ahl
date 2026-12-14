@@ -13,6 +13,7 @@ frameworks/base frameworks-base-0024-navigation-bar-of-a-floating-window-s-task.
 frameworks/base frameworks-base-0025-bitmap-blob-within-its-region.diff
 frameworks/base frameworks-base-0026-debug-memory-of-a-process-from-its-handed-over-smaps.diff
 frameworks/base frameworks-base-0027-libraries-of-a-translated-abi-extracted.diff
+frameworks/base frameworks-base-0028-signature-spoofing-for-known-signers.diff
 frameworks/native frameworks-native-0001-rpc-binder.diff
 frameworks/native frameworks-native-0006-rpc-append-fd-index.diff
 system/core system-core-0002-host-ashmem-memfd.diff
