@@ -1,0 +1,42 @@
+// The service ahl.bluetooth (AHL 8.3 §8, named exception Bluetooth): between AHL's Bluetooth stack app
+// (vendor/ahl/bluetooth, a process of the system's packages, no descriptor of the helper) and the Bluetooth helper
+// (native/bluetooth.c, glibc, on the desktop's BlueZ), which starts this service with its socket (ahl_bluetooth.h). A
+// process in a sandbox of its own, no bus; it hands the messages on for callers of the Bluetooth uid alone.
+
+aidl_interface {
+    name: "ahl.bluetooth",
+    unstable: true,
+    system_ext_specific: true,
+    srcs: ["aidl/ahl/bluetooth/*.aidl"],
+    local_include_dir: "aidl",
+    backend: {
+        java: {
+            enabled: true,
+            sdk_version: "module_current",
+        },
+        ndk: {
+            enabled: true,
+        },
+        cpp: {
+            enabled: false,
+        },
+    },
+}
+
+cc_binary {
+    name: "ahl_bluetooth_service",
+    system_ext_specific: true,
+    init_rc: ["ahl_bluetooth_service.rc"],
+    srcs: ["service.cpp"],
+    header_libs: ["libcutils_headers"],
+    shared_libs: [
+        "libbase",
+        "libbinder_ndk",
+        "liblog",
+    ],
+    static_libs: ["ahl.bluetooth-ndk"],
+    cflags: [
+        "-Wall",
+        "-Werror",
+    ],
+}

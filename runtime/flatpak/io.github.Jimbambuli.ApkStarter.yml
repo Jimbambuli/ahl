@@ -29,6 +29,9 @@ finish-args:
   - --system-talk-name=org.freedesktop.timedate1
   # the desktop's light, proximity and orientation sensors (the sensors HAL's helper, aosp/vendor/ahl/hal/sensors)
   - --system-talk-name=net.hadess.SensorProxy
+  # the desktop's Bluetooth adapter and devices, which BlueZ runs (the Bluetooth stack's helper, native/bluetooth.c: the only
+  # process that talks to it; no app reaches the bus). No --allow=bluetooth: no process opens a Bluetooth socket
+  - --system-talk-name=org.bluez
   # the desktop session's idle and lock state, which Android's display follows (ahl.DesktopIdle)
   - --system-talk-name=org.freedesktop.login1
   - --talk-name=org.freedesktop.ScreenSaver

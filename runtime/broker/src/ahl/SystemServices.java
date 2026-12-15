@@ -227,6 +227,19 @@ final class SystemServices {
             ssm.startServiceFromJar("com.android.server.wifi.WifiService", jar);
             ssm.startServiceFromJar("com.android.server.wifi.scanner.WifiScanningService", jar);
         });
+        steps.put("bluetooth", () -> {
+            // SystemServer :1767-1776: with FEATURE_BLUETOOTH (device-world.sh declares it when the desktop's BlueZ has an
+            // adapter), else none, as a device without Bluetooth
+            if (!ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_BLUETOOTH)) {
+                D.log("broker: no Bluetooth service (the desktop had no Bluetooth adapter at the world's start)");
+                return;
+            }
+            // Android's Bluetooth follows the desktop's adapter: BluetoothManagerService switches on at the user's start
+            // when the setting says so (handleOnBootPhase), which is when the adapter is on now (device-world.sh)
+            boolean powered = java.nio.file.Files.readAllLines(java.nio.file.Paths.get(System.getenv("AHL_RUN"), "device", "bluetooth")).contains("powered");
+            android.provider.Settings.Global.putInt(ctx.getContentResolver(), android.provider.Settings.Global.BLUETOOTH_ON, powered ? 1 : 0);
+            ssm.startServiceFromJar("com.android.server.bluetooth.BluetoothService", "/apex/com.android.bt/javalib/service-bluetooth.jar");
+        });
         steps.put("connectivity", () -> {
             // ConnectivityService's BPF maps in memory, set in the class loader of its jar before startServiceFromJar
             // constructs it (the loader of the standalone jar, made in boot as ZygoteInit prefetches it)

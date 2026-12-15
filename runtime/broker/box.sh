@@ -6,7 +6,7 @@
 #   box.sh hal SOCK UID PROGRAM ARG...   a native process of the Android world (ahl.Hals), see below
 #   box.sh appzygote PACKAGE UID SOCK    an app's sandbox with AOSP's zygote (ahl.SystemZygote), see below
 #   box.sh am [cmd] COMMAND...           the shell client (ahl.Shell), uid 2000, only the shell's socket, see below
-# env: AHL_TREE (the tree, default: the directory above this script), AHL_B (broker component, default: this script's), AHL_N (native component: libahl_pipewire, ahl_vaapi, ahl_camera, ahl_sensors),
+# env: AHL_TREE (the tree, default: the directory above this script), AHL_B (broker component, default: this script's), AHL_N (native component: libahl_pipewire, ahl_vaapi, ahl_camera, ahl_sensors, ahl_bluetooth),
 #   AHL_RUN or AHL_HOME (the data directory, layout.sh), AHL_PIPEWIRE (the desktop's PipeWire for the audio HAL and the camera helper)
 set -e; [ -n "$AHL_BOX_TRACE" ] && set -x   # AHL_BOX_TRACE=1: every role traced into its log (debugging)
 role=$1; shift; IN= FP= ARGS=("$@")
@@ -88,6 +88,13 @@ if [ "$role" = hal ]; then
   # Without the helper (AHL built without GIO) the HAL has no sensors.
   [ -n "$AHL_HAL_SENSORS" ] && [ -z "$IN" ] && [ -x $AHL_N/bin/ahl_sensors ] &&
     va=(env -u LD_PRELOAD -u LD_LIBRARY_PATH $AHL_N/bin/ahl_sensors 9 "$(cat $DW/sensors 2> /dev/null)")
+  # AHL's service ahl.bluetooth (AHL_HAL_BLUETOOTH from ahl.Hals: aosp/vendor/ahl/hal/bluetooth, which the Bluetooth stack app of
+  # the world talks to): its Bluetooth helper (native/bluetooth.c, glibc, outside the service's sandbox: the system bus of
+  # the desktop's BlueZ) is the adapter's side; it starts the service with its socket at fd 9 (AHL_BLUETOOTH_FD,
+  # ahl_bluetooth.h) and ends with it. Without the helper (AHL built without GIO) the world has no Bluetooth
+  # (device-world.sh: no feature), and nothing asks for the service.
+  [ -n "$AHL_HAL_BLUETOOTH" ] && [ -z "$IN" ] && [ -x $AHL_N/bin/ahl_bluetooth ] &&
+    va=(env -u LD_PRELOAD -u LD_LIBRARY_PATH $AHL_N/bin/ahl_bluetooth 9)
   # init's environment of its services (device-world.sh: init.environ.rc's exports and derive_classpath's, init.rc load_exports):
   # artd and the dex2oat it runs read BOOTCLASSPATH and DEX2OATBOOTCLASSPATH from it
   ie=(); mapfile -t ie < $WP/environ
@@ -351,8 +358,9 @@ if [ "$role" = appzygote ]; then
   # /sys (above): the parts an app reads, read only
   sys=(--tmpfs /sys); for p in ${SY//:/ }; do [ -e /sys/$p ] && sys+=(--ro-bind /sys/$p /sys/$p); done
   sys+=(--remount-ro /sys); exec {SF}< $AHL_STORE
+  exec {SC}< $DW/app-seccomp.bpf   # the socket families of the product's sandbox (device-world.sh)
   NE=(); for v in "${ENV[@]}"; do NE+=(--setenv "${v%%=*}" "${v#*=}"); done
-  exec bwrap --die-with-parent --new-session --unshare-all --cap-drop ALL --unshare-user --uid $muid --gid $muid "${net[@]}" \
+  exec bwrap --die-with-parent --new-session --unshare-all --cap-drop ALL --unshare-user --uid $muid --gid $muid "${net[@]}" --seccomp $SC \
     --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $WP/product /product --ro-bind $DV/apex /apex --symlink system/system_ext /system_ext --ro-bind $WP/linkerconfig /linkerconfig \
     --ro-bind $DV/odm /odm --ro-bind $DV/oem /oem --proc /proc "${sys[@]}" --dev /dev --dev-bind /dev/null /dev/hwbinder --dev-bind-try /dev/udmabuf /dev/udmabuf --ro-bind $PV /dev/__properties__ "${acb[@]}" \
     --bind $d/root /data --ro-bind-try $d/root/system /data/system --ro-bind $DC /data/dalvik-cache --ro-bind $KC /data/misc/keychain "${code[@]}" "${data[@]}" \

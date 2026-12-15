@@ -29,6 +29,11 @@ public class Main extends Activity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         bm = getApplicationContext().getSystemService(BluetoothManager.class); ad = bm == null ? null : bm.getAdapter();
+        commands();
+    }
+    /** A start of the app while this activity is in front: its commands */
+    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); commands(); }
+    void commands() {
         String cmd = getIntent().getStringExtra("url");
         log(getPackageName() + " pid " + Process.myPid() + " cmd " + cmd);
         new Thread(() -> {
@@ -70,6 +75,8 @@ public class Main extends Activity {
             case "enable": runOnUiThread(() -> startActivityForResult(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE), 1)); break;
             case "discoverable": runOnUiThread(() -> startActivityForResult(new Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE).putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 120), 2)); break;
             case "legacy": log("legacy enable " + ad.enable() + " disable " + ad.disable()); break;
+            case "legacyon": log("legacy enable " + ad.enable()); break;
+            case "reach": reach(); break;
             case "kill": Process.killProcess(Process.myPid()); break;
             case "finish": runOnUiThread(this::finish); break;
             default: Thread.sleep(Integer.parseInt(c));
@@ -165,6 +172,12 @@ public class Main extends Activity {
             @Override public void onInterruptData(BluetoothDevice d, byte id, byte[] data) { log("hid data " + id + " " + Arrays.toString(data)); }
             @Override public void onVirtualCableUnplug(BluetoothDevice d) { log("hid unplug " + d.getAddress()); }
         }));
+    }
+    /** What of the desktop's Bluetooth an app reaches besides the Bluetooth API: the paths of the extra "paths" (the system
+     *  bus), the service of the stack's helper */
+    void reach() {
+        for (String p : getIntent().getStringExtra("paths").split(":")) log("reach " + p + " " + new java.io.File(p).exists());
+        try_("reach service", () -> Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, "ahl.bluetooth"));
     }
     void perm() {
         for (int p : new int[] {0, 3}) try_("socket " + p, () -> android.system.Os.socket(31 /* AF_BLUETOOTH */, p == 0 ? android.system.OsConstants.SOCK_SEQPACKET : android.system.OsConstants.SOCK_STREAM, p));
