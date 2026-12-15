@@ -93,10 +93,10 @@ case $C in
     sh package install -g -S $(stat -c %s $A/bt.apk) < $A/bt.apk >> $O/install.txt 2>&1
     sh activity start-activity -W -n io.github.jimbambuli.ahl.bt/.Main --es url state >> $O/start.txt 2>&1
     for i in $(seq 300); do grep -aqs 'BT done state' $O/logcat.txt && break; sleep 0.1; done
-    grep -ah 'BT ' $O/logcat.txt | sed 's/.*\(BT .*\)/\1/' > $O/app.txt; timeout 60 bash $B/box.sh am cmd dumpsys -l > $O/services.txt 2>&1;;
+    grep -ah 'BT ' $O/logcat.txt | sed 's/.*\(BT .*\)/\1/' > $O/app.txt; timeout 60 bash $B/box.sh am cmd dumpsys bluetooth_manager > $O/manager.txt 2>&1;;
   bt2)   # the next start, with the manifest's rights
     L=$O/logcat2.txt; lwait() { for i in $(seq $(( $2 * 10 ))); do grep -aqE "$1" $L && return 0; sleep 0.1; done; return 1; }
-    timeout 60 bash $B/box.sh am cmd dumpsys -l > $O/services2.txt 2>&1
+    timeout 60 bash $B/box.sh am cmd dumpsys bluetooth_manager > $O/manager2.txt 2>&1
     sh activity start-activity -W -n io.github.jimbambuli.ahl.bt/.Main --es url state > $O/start2.txt 2>&1; lwait 'BT done state' 40
     sh activity start-activity -W -n io.github.jimbambuli.ahl.bt/.Main --es url scan,3000,scanstop >> $O/start2.txt 2>&1; lwait 'BT done scanstop' 30
     sh activity start-activity -W -n io.github.jimbambuli.ahl.bt/.Main --es url reach,perm --es paths "$O/sysbus:/run/dbus/system_bus_socket:/var/run/dbus/system_bus_socket" >> $O/start2.txt 2>&1; lwait 'BT done perm' 30
