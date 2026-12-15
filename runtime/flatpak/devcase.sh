@@ -96,11 +96,11 @@
 #          outside the Flatpak) is listed, its button reaches the app in the test session's KWin, a pad made meanwhile
 #          comes and goes, the desktop's test keyboard is closed unread (natively the part input)
 #   sensors the desktop's sensors (AHL 8.3 §8): a fake iio-sensor-proxy (tests/smoke/sensorfake.py) with a light, a proximity
-#          and an orientation sensor on a test bus, which Flatpak proxies as the system bus. The manifest has not got the
-#          right to talk to it: the world starts as a device without sensors (none listed but the dynamic sensors' meta
-#          sensor, no feature, nothing fails). Then the same installation started with the right for this run alone
-#          (flatpak run --system-talk-name=net.hadess.SensorProxy, no override kept): the app senstest lists the sensors
-#          and gets their readings and changes (natively the part sensors)
+#          and an orientation sensor on a test bus, which Flatpak proxies as the system bus. The manifest has the right to
+#          talk to it; started without it for this run alone (flatpak run --system-no-talk-name=net.hadess.SensorProxy, as
+#          a user's override would) the world is a device without sensors (none listed but the dynamic sensors' meta sensor,
+#          no feature, nothing fails). Then the same installation started with the manifest's rights: the app senstest
+#          lists the sensors and gets their readings and changes (natively the part sensors)
 #   camera the desktop's cameras (AHL 8.3 §8): a test camera on a private PipeWire (through the manifest right xdg-run/pipewire-0,
 #          as audio) and a fake camera portal on the session bus (camportal.py) that refuses the first request and allows the
 #          second: camtest lists the camera and reads its characteristics without a call of the portal; its first stream asks
@@ -212,14 +212,14 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
   if [ '$C' = pidns ]; then   # a file of the desktop the Flatpak does not see, for it through the session'"'"'s document portal (OUTDIR/doc-path: its place in the portal'"'"'s mount)
     echo "hallo dokument" > '$DD'/reopen-doc.txt; timeout 30 flatpak document-export -r -a '$ID' '$DD'/reopen-doc.txt > '$O'/doc.txt 2>&1
     sed -n "s|.*/doc/\\([^/]*/reopen-doc.txt\\)$|\\1|p" '$O'/doc.txt > '$O'/doc-path; fi
-  flatpak run --user --die-with-parent --branch='$BR' --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' '$C'
+  flatpak run --user --die-with-parent --branch='$BR' $([ '$C' = sensors ] && echo --system-no-talk-name=net.hadess.SensorProxy) --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' '$C'
   if [ '$C' = update ]; then   # the update between two starts (no world runs), then a start without a change
     flatpak update --user -y --noninteractive --commit='"$FP_UPDATE_COMMIT"' '$ID'//'$BR' > '$O'/update.txt 2>&1; echo "update rc $?" >> '$O'/update.txt
     for n in 2 3; do flatpak run --user --die-with-parent --branch='$BR' --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' update$n; done; fi
   [ '$C' = entries ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' entries2   # the next start
   [ '$C' = keep ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' keep2   # the next start on the same data
   [ '$C' = gamepad ] && flatpak run --user --die-with-parent --branch='$BR' --device=input --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' gamepad2   # the next start, with /dev/input
-  [ '$C' = sensors ] && flatpak run --user --die-with-parent --branch='$BR' --system-talk-name=net.hadess.SensorProxy --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' sensors2   # the next start, with the right to talk to the service
+  [ '$C' = sensors ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' sensors2   # the next start, with the rights of the manifest
   kill $(jobs -p) 2>/dev/null; true' > $O/run.txt 2>&1
 echo "flatpak run rc=$? $(( $(date +%s)-t0 )) s" >> $O/run.txt; [ -n "$HS" ] && { kill $HS; wait $HS; } 2>/dev/null; sleep 6   # sub-sandboxes end with their spawn (box.sh, render-server.sh)
 [ $C = devall ] && flatpak override --user --reset $ID
@@ -396,9 +396,9 @@ case $C in
   shell) . $S/shellcheck.sh; shell_check;;
   sensors)
     HL=$(ls $O/log/vendor.sensors-hal-multihal.log $O/home-log/vendor.sensors-hal-multihal.log 2>/dev/null | head -1)
-    chk "the manifest has not got the right to talk to net.hadess.SensorProxy" "! grep -q 'net.hadess.SensorProxy' $O/permissions.txt"
-    chk "... the world is a device without sensors: none listed but the dynamic sensors' meta sensor, no feature, nothing claimed, nothing fails" "grep -q 'SENS sensors 1\$' $O/app.txt && grep -q 'SENS default light null' $O/app.txt && grep -q 'SENS feature light false proximity false accelerometer false' $O/app.txt && ! grep -q '^call ' $O/sensorfake-1.log && ! grep -aqE 'FATAL EXCEPTION|Fatal signal' $O/logcat.txt"
-    chk "started with --system-talk-name=net.hadess.SensorProxy: SensorService's sensors are those of AOSP's sensors multi-HAL, started through the sensors helper (the Flatpak's, built against its runtime)" "grep -q 'hals: started vendor.sensors-hal-multihal ' $O/broker2.log && grep -aq 'ahl_sensors: light claimed' '$HL'"
+    chk "the manifest has the right to talk to net.hadess.SensorProxy" "grep -q 'net.hadess.SensorProxy' $O/permissions.txt"
+    chk "started with --system-no-talk-name=net.hadess.SensorProxy: the world is a device without sensors: none listed but the dynamic sensors' meta sensor, no feature, nothing claimed, nothing fails" "grep -q 'SENS sensors 1\$' $O/app.txt && grep -q 'SENS default light null' $O/app.txt && grep -q 'SENS feature light false proximity false accelerometer false' $O/app.txt && ! grep -q '^call ' $O/sensorfake-1.log && ! grep -aqE 'FATAL EXCEPTION|Fatal signal' $O/logcat.txt"
+    chk "started with the manifest's rights: SensorService's sensors are those of AOSP's sensors multi-HAL, started through the sensors helper (the Flatpak's, built against its runtime)" "grep -q 'hals: started vendor.sensors-hal-multihal ' $O/broker2.log && grep -aq 'ahl_sensors: light claimed' '$HL'"
     chk "... the app lists the light, the proximity and the device orientation sensor, the features follow" "grep -q 'SENS sensors 4\$' $O/app2.txt && grep -q 'SENS default light 5 ' $O/app2.txt && grep -q 'SENS default proximity 8 .* wakeup true' $O/app2.txt && grep -q 'SENS default orientation 27 ' $O/app2.txt && grep -q 'SENS feature light true proximity true accelerometer false' $O/app2.txt"
     chk "... its listener gets the readings of now and the changes" "grep -q 'SENS event 5 120.0 age ok' $O/app2.txt && grep -q 'SENS event 8 5.0 age ok' $O/app2.txt && grep -q 'SENS event 27 0.0 age ok' $O/app2.txt && grep -q 'SENS event 5 300.5 age ok' $O/app2.txt && grep -q 'SENS event 8 0.0 age ok' $O/app2.txt && grep -q 'SENS event 27 3.0 age ok' $O/app2.txt";;
   gamepad) TG=$(sed -n 's/.*"ahl test gamepad \(fp[0-9]*\)".*/\1/p' $O/app2.txt | head -1)
