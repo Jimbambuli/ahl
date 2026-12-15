@@ -99,6 +99,22 @@ android.media.player.cts.MediaPlayerTest#testMediaTimeDiscontinuity
 [cameraserver runs in a pid namespace of its own: every caller has pid 0 there (frameworks-av-0001), so the old camera API's lock, which is a process' by its pid (Camera2Client::checkPid), does not keep mediaserver's recorder from a camera the app has locked; open with the pids of callers at native services (round HW1)]
 android.hardware.cts.CameraTest#testLockUnlock
 
+[cameraserver takes its clients' priorities from their pids (ProcessInfoService), and every caller has pid 0 there (frameworks-av-0001, provisional): one client does not outrank another, and the callbacks for a change of the priorities do not come; open with the pids of callers at native services (round HW1, own round)]
+android.hardware.multiprocess.camera.cts.CameraEvictionTest#testBasicCamera2ActivityEviction
+android.hardware.multiprocess.camera.cts.CameraEvictionTest#testBasicCamera2ActivityEvictionOomScoreOffset
+android.hardware.multiprocess.camera.cts.CameraEvictionTest#testCamera1ActivityEviction
+android.hardware.multiprocess.camera.cts.CameraEvictionTest#testCamera2AccessCallback
+android.hardware.multiprocess.camera.cts.CameraEvictionTest#testCamera2AccessCallbackInSplitMode
+android.hardware.multiprocess.camera.cts.CameraEvictionTest#testCamera2NativeAccessCallback
+android.hardware.multiprocess.camera.cts.CameraEvictionTest#testMediaRecorderCameraActivityEviction
+
+[the desktop's camera is the device's back and front camera (a named deviation, decision 15.12.2026) with what AOSP's external camera HAL knows of a camera: its level is EXTERNAL, it names no sensor size and no focal length (SENSOR_INFO_PHYSICAL_SIZE), which the performance class checks read of a primary camera without asking for its level (NullPointerException in the test); not supported]
+android.hardware.camera2.cts.ExtendedCameraCharacteristicsTest#testCameraPerfClassCharacteristics
+android.hardware.camera2.cts.FeatureCombinationTest#testVPerfClassRequirements
+
+[the sizes are the camera's own: the test camera has one, 640x480, and a back camera must have 2 megapixels and the sizes the CDD lists (before the round, as an external camera: "Required QVGA size not found"); technically open: not run with a camera that has them]
+android.hardware.camera2.cts.ExtendedCameraCharacteristicsTest#testAvailableStreamConfigs
+
 [ContextTest: broadcasts that require an app op of the receiver (appOp of sendBroadcast) are not delivered/filtered as the test expects; not investigated further (CTS groundwork round)]
 android.content.cts.ContextTest#testSendBroadcast_requireAppOpPermission_receiverHasPermissionAndAllowedAppOp
 android.content.cts.ContextTest#testSendBroadcast_requireAppOpPermission_receiverHasPermissionAndDefaultAppOp

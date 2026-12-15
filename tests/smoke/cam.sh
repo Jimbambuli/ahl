@@ -8,14 +8,19 @@
 #  - the app camtest (public SDK): the camera's id and characteristics, a preview into a SurfaceView (the compositor's
 #    screenshot shows the bars) and a YUV_420_888 ImageReader, a JPEG still, a MediaRecorder clip;
 #  - without the permission CAMERA the app opens no camera (SecurityException);
+#  - the camera is the device's camera on the back (id 0) and on the front (id 1), for camera2 and the old camera API; the
+#    front camera's preview is mirrored on the screen as AOSP mirrors it, its frames are not; one of the two is open at a time;
 #  - a camera that goes while it is used ends the app's device (onDisconnected or onError) and leaves the list, one that
-#    comes is listed; with two cameras the app lists both; a second process that opens a camera in use takes it (AOSP's
-#    rule for clients of one uid), the first is disconnected; with no camera the list is empty.
+#    comes is listed; a second camera is an external one, which takes the first one's place when that goes; a second
+#    process that opens a camera in use takes it (AOSP's rule for clients of one uid), the first is disconnected, and so
+#    with another app (camtest2, the same code as another package) that opens the camera in use; with no camera the
+#    list is empty;
+#  - the features of a back and a front camera are those of a world that starts with a camera; one that starts without has
+#    neither.
 # usage: cam.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
-P=io.github.jimbambuli.ahl.camtest; rm -f $O/cam-*.pid
+P=io.github.jimbambuli.ahl.camtest; P2=${P}2; rm -f $O/cam-*.pid
 world_pipewire
-pactl load-module module-null-sink media.class=Audio/Source/Virtual sink_name=mic channel_map=mono > /dev/null; pactl set-default-source mic   # a microphone (silence)
 # A test camera drops frames it could not send in time, as a camera does (max-lateness): without, a sink that was held up
 # sends its backlog at once and stops for good when its pool runs empty.
 SINK='pipewiresink mode=provide max-lateness=100000000 stream-properties=props,media.class=Video/Source,media.role=Camera'
@@ -27,16 +32,24 @@ cam() {   # cam NAME PATTERN CAPS...: a test camera; its pid in OUTDIR/cam-NAME.
 }
 RAW="video/x-raw,format=YUY2,width=640,height=480,framerate=30/1"
 MJPG="video/x-raw,width=640,height=480,framerate=30/1 ! jpegenc ! image/jpeg"
-cam raw smpte $RAW
+# a world that starts without a camera of the desktop: no camera features
 world_start --setenv AHL_PIPEWIRE $XDG_RUNTIME_DIR/pipewire-0
-install_apks $B/camtest.apk
-run() {   # run NAME [MODE-WORDS]: the app started anew; its lines of this run in OUTDIR/NAME.log when it is done (60 s)
+install_apks $B/camtest.apk $B/camtest2.apk
+run() {   # [CAM=ID] run NAME [MODE-WORDS]: the app started anew (on the camera ID); its lines of this run in OUTDIR/NAME.log when it is done (60 s)
   local n=$1 before=$(applog $P | wc -l); shift
   sh activity force-stop $P >> $O/drive.txt 2>&1
-  if [ -n "$1" ]; then start $n $P/.Main --es mode "$*"; else start $n $P/.Main; fi
+  start $n $P/.Main ${1:+--es mode "$*"} ${CAM:+--es camera $CAM}
   for i in $(seq 600); do applog $P | tail -n +$((before + 1)) | grep -q 'CAM done' && break; sleep 0.1; done
   applog $P | tail -n +$((before + 1)) > $O/$n.log
 }
+run nocam list
+WKEEP=1 world_stop
+# the world of the test: it starts with a camera
+world_pipewire
+pactl load-module module-null-sink media.class=Audio/Source/Virtual sink_name=mic channel_map=mono > /dev/null; pactl set-default-source mic   # a microphone (silence)
+cam raw smpte $RAW
+WH=$H world_start --setenv AHL_PIPEWIRE $XDG_RUNTIME_DIR/pipewire-0
+sh package grant $P2 android.permission.CAMERA > $O/grant2.txt 2>&1
 shot() { spectacle -b -n -f -o $O/shot-$1.png > /dev/null 2>&1; }
 # without the permission
 run denied ask0
@@ -49,21 +62,51 @@ run list list
 run sizes sizes
 run av av
 run cam1 cam1
+# the front camera: camera2 and the old API, the screen while their previews run
+shot_at() { ( for i in $(seq 300); do applog $P | tail -n +$(($2 + 1)) | grep -q "$3" && break; sleep 0.1; done; sleep 1.5; shot $1 ) & SP=$!; }
+shot_at front $(applog $P | wc -l) 'CAM session configured 3 outputs'
+CAM=1 run front
+wait $SP
+shot_at cam1-front $(applog $P | wc -l) 'CAM cam1 preview started'
+CAM=1 run cam1-front cam1
+wait $SP
+run both both
 # the camera goes while it is used, and one comes: the Motion-JPEG camera
-( for i in $(seq 300); do applog $P | grep -q 'CAM holding' && break; sleep 0.1; done; sleep 0.3; kill $(cat $O/cam-raw.pid)
-  for i in $(seq 300); do applog $P | grep -q 'CAM held' && break; sleep 0.1; done; cam mjpg smpte $MJPG ) & GP=$!
+N0=$(applog $P | wc -l)
+( for i in $(seq 300); do applog $P | tail -n +$((N0 + 1)) | grep -q 'CAM holding' && break; sleep 0.1; done; sleep 0.3; kill $(cat $O/cam-raw.pid)
+  for i in $(seq 300); do applog $P | tail -n +$((N0 + 1)) | grep -q 'CAM held' && break; sleep 0.1; done; cam mjpg smpte $MJPG ) & GP=$!
 run gone gone
 wait $GP
 run mjpg
 # a second process of the app opens the camera in use
 run evict evict
+# another app opens the camera this one holds
+N0=$(applog $P | wc -l)
+( for i in $(seq 300); do applog $P | tail -n +$((N0 + 1)) | grep -q 'CAM holding' && break; sleep 0.1; done; sleep 0.3
+  start uid-other $P2/$P.Main --es mode stay ) & GP=$!
+run uid gone
+wait $GP
+for i in $(seq 150); do applog $P2 | grep -q 'CAM done' && break; sleep 0.1; done
+applog $P2 > $O/uid-other.log; echo "$(uidof $P) $(uidof $P2)" > $O/uids.txt
+# ... and the camera's other side (told in the summary, no check: see there)
+sh activity force-stop $P2 >> $O/drive.txt 2>&1; N0=$(applog $P | wc -l); N2=$(applog $P2 | wc -l)
+( for i in $(seq 300); do applog $P | tail -n +$((N0 + 1)) | grep -q 'CAM holding' && break; sleep 0.1; done; sleep 0.3
+  start side-other $P2/$P.Main --es mode stay --es camera 1 ) & GP=$!
+run side stay
+wait $GP
+for i in $(seq 150); do applog $P2 | tail -n +$((N2 + 1)) | grep -q 'CAM done' && break; sleep 0.1; done
+applog $P2 | tail -n +$((N2 + 1)) > $O/side-other.log; sh activity force-stop $P2 >> $O/drive.txt 2>&1
 # two cameras
 cam two ball video/x-raw,format=YUY2,width=320,height=240,framerate=30/1
-for i in $(seq 100); do [ $(grep -ac 'ahl_camera: camera [0-9]*: AHL-' $WL/vendor.camera.provider-ext.log 2>/dev/null) -ge 3 ] && break; sleep 0.1; done; sleep 1
+for i in $(seq 100); do grep -aq 'ahl_camera: camera 3: AHL-two' $WL/vendor.camera.provider-ext.log 2>/dev/null && break; sleep 0.1; done; sleep 1
 run two list
+# the first camera goes: the second takes its place
+kill $(cat $O/cam-mjpg.pid) 2>/dev/null
+for i in $(seq 100); do grep -aq 'ahl_camera: camera 1: AHL-two' $WL/vendor.camera.provider-ext.log 2>/dev/null && break; sleep 0.1; done; sleep 1
+run moved list
 # no camera
-kill $(cat $O/cam-mjpg.pid $O/cam-two.pid) 2>/dev/null
-for i in $(seq 100); do pw-cli ls Node 2>/dev/null | grep -q 'ahl-mjpg\|ahl-two' || break; sleep 0.1; done; sleep 1
+kill $(cat $O/cam-two.pid) 2>/dev/null
+for i in $(seq 100); do pw-cli ls Node 2>/dev/null | grep -q 'ahl-two' || break; sleep 0.1; done; sleep 1
 run none list
 dumpsys media.camera > $O/dumpsys-camera.txt 2>&1
 find $H -path "*$P/files/*" \( -name still.jpg -o -name 'clip*.mp4' \) -exec cp {} $O/ \; 2>/dev/null
@@ -71,18 +114,22 @@ world_stop
 kill $(cat $O/cam-*.pid) 2>/dev/null
 cp $WL/vendor.camera.provider-ext.log $O/hal.log 2>/dev/null
 G=$O/granted.log
-chk "cameraserver's cameras are those of AOSP's external camera HAL, started through the camera helper" "grep -q 'hals: started vendor.camera.provider-ext ' $O/broker.log && grep -aq 'ahl_camera: camera 0: AHL-raw' $O/hal.log"
-chk "the app lists the camera (id 100, the features camera.any and camera.external)" "grep -q 'CAM feature camera.any true ids \[100\]' $G && grep -q 'CAM feature camera.external true' $O/list.log"
-chk "its characteristics: an external camera with the test camera's size as JPEG and YUV_420_888" "grep -qE 'CAM characteristics level 4 facing 2 jpeg \[640x480.* yuv \[640x480' $G"
-chk "without the permission CAMERA the app opens no camera (CameraService's SecurityException)" "grep -qE 'CAM open without permission: SecurityException: .*cannot open camera \"100\" without camera permission' $O/denied.log && ! grep -q 'CAM FAIL' $O/denied.log"
-chk "the camera opens, a session with three outputs is configured" "grep -q 'CAM opened 100' $G && grep -q 'CAM session configured 3 outputs' $G"
+chk "cameraserver's cameras are those of AOSP's external camera HAL, started through the camera helper" "grep -q 'hals: started vendor.camera.provider-ext ' $O/broker.log && grep -aq 'ahl_camera: camera 0: AHL-raw' $O/hal.log && grep -aq 'ahl_camera: camera 1: AHL-raw' $O/hal.log"
+chk "a world that starts without a camera has no camera of its own: no feature camera or camera.front, none listed (camera.external and camera.any: the device takes cameras)" "grep -q 'CAM feature camera false' $O/nocam.log && grep -q 'CAM feature camera.front false' $O/nocam.log && grep -q 'CAM feature camera.external true' $O/nocam.log && grep -q 'CAM feature camera.any true' $O/nocam.log && ! grep -q 'CAM id ' $O/nocam.log && grep -q 'CAM done' $O/nocam.log"
+chk "the app lists the camera as two, ids 0 and 1 (the world started with it: the features camera, camera.front, camera.any and camera.external)" "grep -q 'CAM feature camera.any true ids \[0, 1\]' $G && grep -q 'CAM feature camera.external true' $O/list.log && grep -q 'CAM feature camera true' $O/list.log && grep -q 'CAM feature camera.front true' $O/list.log"
+chk "camera 0 faces back, camera 1 front, both with the test camera's size" "grep -q 'CAM id 0 facing 1 sizes \[640x480\]' $O/list.log && grep -q 'CAM id 1 facing 0 sizes \[640x480\]' $O/list.log"
+chk "... and so for the old camera API: index 0 back, index 1 front, each with recording profiles" "grep -q 'CAM index 0 facing 0 orientation 0 profile 480p true' $O/list.log && grep -q 'CAM index 1 facing 1 orientation 0 profile 480p true' $O/list.log"
+chk "its characteristics: the level of AOSP's external camera HAL, facing back, the test camera's size as JPEG and YUV_420_888" "grep -qE 'CAM characteristics level 4 facing 1 jpeg \[640x480.* yuv \[640x480' $G"
+chk "without the permission CAMERA the app opens no camera (CameraService's SecurityException)" "grep -qE 'CAM open without permission: SecurityException: .*cannot open camera \"0\" without camera permission' $O/denied.log && ! grep -q 'CAM FAIL' $O/denied.log"
+chk "the camera opens, a session with three outputs is configured" "grep -q 'CAM opened 0' $G && grep -q 'CAM session configured 3 outputs' $G"
 chk "the preview's frames arrive at the camera's rate with the test picture (YUV_420_888)" "grep -qE 'CAM preview results [0-9]+ \((2[0-9]|3[0-2])\.[0-9] fps\) image 640x480 .* pattern ok' $G"
 chk "a JPEG still with the test picture" "grep -qE 'CAM jpeg [0-9]+ bytes image 640x480 .* decoded 640x480 bars 111 110 011 010 101 100 001 pattern ok' $G"
 ffprobe -v error -show_entries stream=codec_name,width,height -of csv=p=0 $O/still.jpg > $O/still.probe 2>&1
 chk "... a JPEG file (ffprobe)" "grep -q 'mjpeg,640,480' $O/still.probe"
-# the preview on the screen: the SMPTE bars white to red in order, each at least 20 px wide, on a row of the compositor's screenshot
-ffmpeg -v error -y -i $O/shot-preview.png -f rawvideo -pix_fmt rgb24 $O/shot.rgb 2> /dev/null
-python3 -I -c "
+# the preview on the screen: the SMPTE bars white to red in order (mirrored: red to white), each at least 20 px wide, on a row of the compositor's screenshot
+bars() {   # bars NAME: OUTDIR/shot-NAME.txt says "screen bars at row ..." or "screen bars mirrored at row ..."
+  ffmpeg -v error -y -i $O/shot-$1.png -f rawvideo -pix_fmt rgb24 $O/shot.rgb 2> /dev/null
+  python3 -I -c "
 import sys
 d = open(sys.argv[1], 'rb').read(); w = int(sys.argv[2]); h = len(d) // (3 * w); want = '111 110 011 010 101 100'.split()
 for y in range(0, h, 4):
@@ -94,8 +141,11 @@ for y in range(0, h, 4):
     seq = [c for c, n in runs if n >= 20]
     for i in range(len(seq) - 5):
         if seq[i:i + 6] == want: print('screen bars at row %d of %dx%d' % (y, w, h)); sys.exit(0)
-print('screen bars not found')" $O/shot.rgb "$(ffprobe -v error -show_entries stream=width -of csv=p=0 $O/shot-preview.png 2>/dev/null)" > $O/shot.txt 2>&1
-chk "the preview in the SurfaceView is on the screen (the compositor's screenshot has the bars)" "grep -q 'CAM surfaceview ready' $G && grep -q 'screen bars at row' $O/shot.txt"
+        if seq[i:i + 6] == want[::-1]: print('screen bars mirrored at row %d of %dx%d' % (y, w, h)); sys.exit(0)
+print('screen bars not found')" $O/shot.rgb "$(ffprobe -v error -show_entries stream=width -of csv=p=0 $O/shot-$1.png 2>/dev/null)" > $O/shot-$1.txt 2>&1
+}
+bars preview; bars front; bars cam1-front
+chk "the preview in the SurfaceView is on the screen (the compositor's screenshot has the bars)" "grep -q 'CAM surfaceview ready' $G && grep -q 'screen bars at row' $O/shot-preview.txt"
 ffprobe -v error -count_frames -select_streams v:0 -show_entries stream=codec_name,width,height,nb_read_frames:format=duration -of default=nw=1 $O/clip.mp4 2>&1 | tr '\n' ' ' > $O/clip.probe
 chk "a MediaRecorder clip of the camera's record stream (H.264, 640x480, about 3 s)" "grep -qE 'CAM recorded [0-9]+ ms frames [0-9]+ .* bytes [1-9][0-9]*' $G && grep -qE 'codec_name=h264 width=640 height=480 nb_read_frames=[0-9]+ duration=(2\.[5-9]|3\.[0-4])' $O/clip.probe"
 ffmpeg -v error -y -ss 1.5 -i $O/clip.mp4 -frames:v 1 -f rawvideo -pix_fmt rgb24 $O/frame.rgb 2> $O/frame.err
@@ -107,12 +157,24 @@ chk "... a frame of the clip has the test picture" "grep -q 'clip frame bars 111
 chk "every size of the camera as a YUV_420_888 stream at its rate and as a JPEG with its Exif data (orientation, size, date)" "grep -qE 'CAM yuv 640x480 frames [0-9]+ fps (2[0-9]|3[01])\.[0-9] .* pattern ok' $O/sizes.log && grep -qE 'CAM jpeg 640x480 bytes [0-9]+ decoded 640x480 .* exif orientation 6 size 640x480 date true pattern ok' $O/sizes.log"
 chk "the recorder's clip with sound from the desktop's microphone (H.264 and AAC)" "grep -qE 'CAM recorded clip-av.mp4 640x480 in [0-9]+ ms bytes [1-9][0-9]+' $O/av.log && ffprobe -v error -show_entries stream=codec_name -of csv=p=0 $O/clip-av.mp4 2>&1 | tr '\\n' ' ' | grep -q 'h264 aac'"
 chk "the old camera API (android.hardware.Camera) on the camera: preview frames with the test picture, a picture, a clip" "grep -qE 'CAM cam1 preview frames [3-9][0-9] pattern ok' $O/cam1.log && grep -qE 'CAM cam1 picture shutter 1 bytes [0-9]+ decoded 640x480 .* pattern ok' $O/cam1.log && grep -qE 'CAM cam1 recorded bytes [1-9][0-9]{4}' $O/cam1.log && ! grep -q 'CAM FAIL' $O/cam1.log"
+F=$O/front.log
+chk "the front camera (id 1): opens, its frames and its JPEG have the test picture as it is" "grep -q 'CAM opened 1' \$F && grep -qE 'CAM characteristics level 4 facing 0 ' \$F && grep -qE 'CAM preview results [0-9]+ .* pattern ok' \$F && grep -qE 'CAM jpeg [0-9]+ bytes image 640x480 .* pattern ok' \$F && ! grep -q 'CAM FAIL' \$F"
+chk "... its preview in the SurfaceView is mirrored on the screen (AOSP's mirror mode of a front camera's output)" "grep -q 'screen bars mirrored at row' $O/shot-front.txt"
+chk "the old camera API on the front camera (index 1): preview frames with the test picture, mirrored on the screen, a picture, a clip" "grep -q 'CAM cam1 cameras 2 index 1 facing 1' $O/cam1-front.log && grep -qE 'CAM cam1 preview frames [3-9][0-9] pattern ok' $O/cam1-front.log && grep -q 'screen bars mirrored at row' $O/shot-cam1-front.txt && grep -qE 'CAM cam1 picture shutter 1 bytes [0-9]+ decoded 640x480 .* pattern ok' $O/cam1-front.log && grep -qE 'CAM cam1 recorded bytes [1-9][0-9]{4}' $O/cam1-front.log && ! grep -q 'CAM FAIL' $O/cam1-front.log"
+chk "back and front are one camera, conflicting devices: an app that holds one is refused the other (onError ERROR_MAX_CAMERAS_IN_USE), the one it holds streams on" "grep -q 'CAM front error 2' $O/both.log && grep -qE 'CAM back still open frames after [1-9][0-9]' $O/both.log"
 chk "no camera extensions (none of a vendor)" "grep -q 'CAM extensions \[\]' $G"
 chk "no step of the run failed" "! grep -q 'CAM FAIL' $G"
 chk "a camera that goes while it is used: the app's device ends, the list is empty" "grep -qE 'CAM held (disconnected|error 4) frames after 0 ids \[\]' $O/gone.log && grep -qE 'CAM device (CameraAccessException|IllegalStateException)' $O/gone.log"
-chk "... and the camera that comes is listed" "grep -qE 'CAM ids later \[10[0-9]\]' $O/gone.log"
+chk "... and the camera that comes is listed" "grep -q 'CAM ids later \[0, 1\]' $O/gone.log"
 chk "a camera with Motion-JPEG frames (as USB cameras): preview and still with the test picture" "grep -qE 'CAM preview results [0-9]+ .* pattern ok' $O/mjpg.log && grep -qE 'CAM jpeg [0-9]+ bytes image 640x480 .* pattern ok' $O/mjpg.log && grep -aq 'streams 640x480 at 30/1 as Motion-JPEG' $O/hal.log"
-chk "a second process that opens the camera in use gets it, the first is disconnected" "grep -qE 'CAM other opened 10[0-9]' $O/evict.log && grep -q 'CAM held disconnected frames after 0' $O/evict.log"
-chk "two cameras: the app lists both with their sizes" "[ \$(grep -cE 'CAM id 10[0-9] facing 2 sizes ' $O/two.log) = 2 ] && grep -q 'sizes \[320x240\]' $O/two.log && grep -q 'sizes \[640x480\]' $O/two.log"
+chk "a second process that opens the camera in use gets it, the first is disconnected" "grep -q 'CAM other opened 0' $O/evict.log && grep -q 'CAM held disconnected frames after 0' $O/evict.log"
+chk "another app (another uid) that opens the camera in use gets it, the holder is disconnected" "grep -qE '^([0-9]+) [0-9]+\$' $O/uids.txt && ! grep -qE '^([0-9]+) \1\$' $O/uids.txt && grep -qE 'CAM holding 0 frames [1-9]' $O/uid-other.log && grep -q 'CAM closed, still running' $O/uid-other.log && grep -q 'CAM held disconnected frames after 0' $O/uid.log"
+# Another app that opens the camera's other side: AOSP decides between the two clients by their processes' priority. Every
+# client's pid is 0 in cameraserver here (frameworks-av-0001, provisional), so it takes them for one owner, whose second
+# device of a camera is refused (error 2, ERROR_MAX_CAMERAS_IN_USE): told, not checked, until cameraserver knows its
+# clients' pids.
+echo "info   another app opens the front camera while the back camera is held: $(grep -ao 'CAM holding 1 frames [0-9]*\|CAM state error [0-9]*' $O/side-other.log | head -1), the holder: $(grep -ao 'CAM state disconnected\|CAM closed, still running' $O/side.log | head -1)" >> $O/summary.txt
+chk "two cameras: the first stays cameras 0 and 1, the second is an external camera with its sizes" "grep -q 'CAM id 0 facing 1 sizes \[640x480\]' $O/two.log && grep -q 'CAM id 1 facing 0 sizes \[640x480\]' $O/two.log && grep -q 'CAM id 3 facing 2 sizes \[320x240\]' $O/two.log && [ \$(grep -c 'CAM id ' $O/two.log) = 3 ]"
+chk "the first camera goes: the second is cameras 0 and 1 now, back and front" "grep -q 'CAM id 0 facing 1 sizes \[320x240\]' $O/moved.log && grep -q 'CAM id 1 facing 0 sizes \[320x240\]' $O/moved.log && [ \$(grep -c 'CAM id ' $O/moved.log) = 2 ]"
 chk "no camera: the list is empty, the features stay (a device that takes external cameras)" "! grep -q 'CAM id ' $O/none.log && grep -q 'CAM feature camera.external true' $O/none.log && grep -q 'CAM done' $O/none.log"
 world_end

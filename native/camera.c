@@ -5,10 +5,16 @@
  *
  *   ahl_camera FD PROGRAM ARG...   starts PROGRAM (box.sh hal: the HAL's sandbox) with one end of a socket pair at FD and
  *                                  serves the other end until PROGRAM's side closes
+ *   ahl_camera                     prints the names of the desktop's cameras now, one per line (device-world.sh: the
+ *                                  world's camera features at its start)
  *
  * - A camera is a node of the desktop's PipeWire (PIPEWIRE_REMOTE, named by the launcher) with media.class Video/Source
  *   and media.role Camera, as xdg-desktop-portal defines one. Its modes are the sizes and frame rates of its formats
  *   (Motion-JPEG and the raw formats below). Cameras that come and go are named as they do.
+ * - Devices: the first camera is the device's camera on the back and on the front, two devices (0 and 1) of one camera
+ *   (apps ask for a camera by where it faces; a desktop's camera serves as either). Every further camera is an external
+ *   one. When the first camera goes, the oldest of the others takes its place: its external device goes, it comes as the
+ *   two.
  * - A stream takes the camera's Motion-JPEG frames as they are, where it has the mode in that format; else raw frames,
  *   which are encoded here (libjpeg), since Motion-JPEG is what the HAL reads from a camera.
  * - Consent: listing the cameras needs none (as an Android app lists cameras without a permission). In a Flatpak a stream
@@ -42,12 +48,14 @@
 #include "ahl_camera.h"
 
 #define MAX_MODES 2048u
+#define MAX_CAMERAS (AHL_CAMERA_MAX - 2u)   /* the first camera has two devices */
 #define START_SECONDS 10   /* a stream that neither runs nor fails within this time has failed */
 
 struct mode { uint32_t subtype, format, width, height, fps_num, fps_den; bool rate; };   /* rate: the camera names frame rates */
 
 struct camera {
     bool used, announced;
+    uint64_t arrival;          /* its place in the order the cameras came in */
     uint32_t id;               /* the node's global id */
     char serial[32], name[32];
     struct pw_proxy* node;
@@ -57,6 +65,7 @@ struct camera {
     uint32_t n_modes;
     /* the stream */
     struct pw_stream* stream;
+    uint32_t device;           /* the device it streams for */
     struct spa_hook stream_listener;
     struct mode streaming;     /* the mode asked for */
     struct spa_video_info_raw raw;   /* the raw format negotiated */
@@ -74,7 +83,11 @@ static struct pw_core* core;           /* the desktop's PipeWire: the cameras */
 static struct pw_core* stream_core;    /* the connection streams are made on: core, in a Flatpak the portal's */
 static struct spa_hook core_listener, stream_core_listener, registry_listener;
 static struct pw_registry* registry;
-static struct camera cameras[AHL_CAMERA_MAX];
+static struct camera cameras[MAX_CAMERAS];
+static struct camera* first;           /* the camera of the devices 0 (back) and 1 (front); set in the loop thread with frames_lock */
+static uint64_t arrivals;              /* counts the cameras as they come */
+static bool listing;                   /* the cameras are printed, not named to a HAL */
+static int32_t done_seq = -1;          /* the core sync answered last */
 static pthread_mutex_t frames_lock = PTHREAD_MUTEX_INITIALIZER;
 static uint8_t expand_luma[256], expand_chroma[256];   /* limited range (16..235, 16..240) to JPEG's full range */
 
@@ -134,14 +147,76 @@ static const struct pw_node_events node_events = {PW_VERSION_NODE_EVENTS, .param
 
 static void stop_stream(struct camera* c);
 
-static void forget(struct camera* c) {
-    const uint32_t index = (uint32_t)(c - cameras);
+/* the external device of a camera that is not the first */
+static uint32_t external_device(const struct camera* c) { return (uint32_t)(c - cameras) + 2; }
+
+/* the camera of a device, or NULL (loop thread, or with the loop's lock or frames_lock) */
+static struct camera* camera_of(uint32_t device) {
+    if (device < 2) return first;
+    return device < AHL_CAMERA_MAX && &cameras[device - 2] != first ? &cameras[device - 2] : NULL;
+}
+
+/* a device of the camera, named to the HAL's side with the camera's modes, each size and rate once */
+static void add_device(const struct camera* c, uint32_t device, uint32_t location) {
+    struct ahl_camera_msg m = {.type = AHL_CAMERA_ADDED, .camera = device, .location = location, .index = (uint32_t)(c - cameras)};
+    memcpy(m.name, c->name, sizeof m.name);
+    send_msg(&m);
+    uint32_t sent = 0;
+    for (uint32_t j = 0; j < c->n_modes && sent < AHL_CAMERA_MODES; j++) {
+        const struct mode* a = &c->modes[j];
+        bool seen = false;
+        for (uint32_t k = 0; k < j && !seen; k++) {
+            const struct mode* b = &c->modes[k];
+            seen = a->width == b->width && a->height == b->height && (uint64_t)a->fps_num * b->fps_den == (uint64_t)b->fps_num * a->fps_den;
+        }
+        if (seen) continue;
+        send_msg(&(struct ahl_camera_msg){.type = AHL_CAMERA_MODE, .camera = device, .width = a->width, .height = a->height, .fps_num = a->fps_num, .fps_den = a->fps_den});
+        sent++;
+    }
+    send_msg(&(struct ahl_camera_msg){.type = AHL_CAMERA_READY, .camera = device});
+    fprintf(stderr, "ahl_camera: camera %u: %s (node %u), %u modes%s\n", device, c->name, c->id, sent,
+            location == AHL_CAMERA_BACK ? ", back" : location == AHL_CAMERA_FRONT ? ", front" : "");
+}
+
+/* the camera's devices: those of the first camera if there is none, else its external one */
+static void announce(struct camera* c) {
+    if (listing) { printf("%s\n", c->name); c->announced = true; return; }
+    if (first == NULL) {
+        pthread_mutex_lock(&frames_lock);
+        first = c;
+        pthread_mutex_unlock(&frames_lock);
+        add_device(c, 0, AHL_CAMERA_BACK);
+        add_device(c, 1, AHL_CAMERA_FRONT);
+    } else add_device(c, external_device(c), AHL_CAMERA_EXTERNAL);
+    c->announced = true;
+}
+
+/* the camera's devices go, and its stream with them */
+static void withdraw(struct camera* c) {
     stop_stream(c);
-    if (c->announced) send_msg(&(struct ahl_camera_msg){.type = AHL_CAMERA_REMOVED, .camera = index});
+    if (!c->announced) return;
+    if (c == first) {
+        pthread_mutex_lock(&frames_lock);
+        first = NULL;
+        pthread_mutex_unlock(&frames_lock);
+        send_msg(&(struct ahl_camera_msg){.type = AHL_CAMERA_REMOVED, .camera = 0});
+        send_msg(&(struct ahl_camera_msg){.type = AHL_CAMERA_REMOVED, .camera = 1});
+    } else send_msg(&(struct ahl_camera_msg){.type = AHL_CAMERA_REMOVED, .camera = external_device(c)});
+    c->announced = false;
+}
+
+static void forget(struct camera* c) {
+    const bool was_first = c == first;
+    withdraw(c);
     spa_hook_remove(&c->node_listener);
     pw_proxy_destroy(c->node);
     free(c->modes);
     memset(c, 0, sizeof *c);
+    if (!was_first) return;
+    struct camera* next = NULL;   /* the oldest of the others is the first camera now */
+    for (uint32_t i = 0; i < MAX_CAMERAS; i++)
+        if (cameras[i].announced && (next == NULL || cameras[i].arrival < next->arrival)) next = &cameras[i];
+    if (next != NULL) { withdraw(next); announce(next); }
 }
 
 static void on_global(void* data, uint32_t id, uint32_t permissions, const char* type, uint32_t version, const struct spa_dict* props) {
@@ -151,15 +226,15 @@ static void on_global(void* data, uint32_t id, uint32_t permissions, const char*
     const char* serial = spa_dict_lookup(props, PW_KEY_OBJECT_SERIAL);
     if (class == NULL || role == NULL || serial == NULL || strcmp(class, "Video/Source") != 0 || strcmp(role, "Camera") != 0) return;
     struct camera* c = NULL;
-    for (uint32_t i = 0; i < AHL_CAMERA_MAX && c == NULL; i++) if (!cameras[i].used) c = &cameras[i];
-    if (c == NULL) { fprintf(stderr, "ahl_camera: more than %u cameras: node %u left out\n", AHL_CAMERA_MAX, id); return; }
+    for (uint32_t i = 0; i < MAX_CAMERAS && c == NULL; i++) if (!cameras[i].used) c = &cameras[i];
+    if (c == NULL) { fprintf(stderr, "ahl_camera: more than %u cameras: node %u left out\n", MAX_CAMERAS, id); return; }
     const char* name = spa_dict_lookup(props, PW_KEY_NODE_DESCRIPTION);
     if (name == NULL) name = spa_dict_lookup(props, PW_KEY_NODE_NICK);
     if (name == NULL) name = spa_dict_lookup(props, PW_KEY_NODE_NAME);
     c->modes = calloc(MAX_MODES, sizeof *c->modes);
     c->node = c->modes == NULL ? NULL : pw_registry_bind(registry, id, type, PW_VERSION_NODE, 0);
     if (c->node == NULL) { free(c->modes); c->modes = NULL; return; }
-    c->used = true; c->id = id;
+    c->used = true; c->id = id; c->arrival = ++arrivals;
     snprintf(c->serial, sizeof c->serial, "%s", serial);
     snprintf(c->name, sizeof c->name, "%s", name != NULL ? name : "Camera");
     pw_proxy_add_object_listener(c->node, &c->node_listener, &node_events, c);
@@ -168,43 +243,29 @@ static void on_global(void* data, uint32_t id, uint32_t permissions, const char*
 }
 
 static void on_global_remove(void* data, uint32_t id) {
-    for (uint32_t i = 0; i < AHL_CAMERA_MAX; i++) if (cameras[i].used && cameras[i].id == id) forget(&cameras[i]);
+    for (uint32_t i = 0; i < MAX_CAMERAS; i++) if (cameras[i].used && cameras[i].id == id) forget(&cameras[i]);
 }
 
 static const struct pw_registry_events registry_events = {PW_VERSION_REGISTRY_EVENTS, .global = on_global, .global_remove = on_global_remove};
 
-/* a camera's modes are complete: named to the device, each size and rate once */
+/* a camera's modes are complete: its devices are named */
 static void on_core_done(void* data, uint32_t id, int seq) {
-    for (uint32_t i = 0; i < AHL_CAMERA_MAX; i++) {
+    for (uint32_t i = 0; i < MAX_CAMERAS; i++) {
         struct camera* c = &cameras[i];
         if (!c->used || c->announced || c->sync != seq) continue;
+        c->sync = -1;   /* asked once: a camera that takes the first one's place is announced by forget() */
         if (c->n_modes == 0) { fprintf(stderr, "ahl_camera: %s: no format this helper reads, left out\n", c->name); continue; }
-        struct ahl_camera_msg m = {.type = AHL_CAMERA_ADDED, .camera = i};
-        memcpy(m.name, c->name, sizeof m.name);
-        send_msg(&m);
-        uint32_t sent = 0;
-        for (uint32_t j = 0; j < c->n_modes && sent < AHL_CAMERA_MODES; j++) {
-            const struct mode* a = &c->modes[j];
-            bool seen = false;
-            for (uint32_t k = 0; k < j && !seen; k++) {
-                const struct mode* b = &c->modes[k];
-                seen = a->width == b->width && a->height == b->height && (uint64_t)a->fps_num * b->fps_den == (uint64_t)b->fps_num * a->fps_den;
-            }
-            if (seen) continue;
-            send_msg(&(struct ahl_camera_msg){.type = AHL_CAMERA_MODE, .camera = i, .width = a->width, .height = a->height, .fps_num = a->fps_num, .fps_den = a->fps_den});
-            sent++;
-        }
-        send_msg(&(struct ahl_camera_msg){.type = AHL_CAMERA_READY, .camera = i});
-        c->announced = true;
-        fprintf(stderr, "ahl_camera: camera %u: %s (node %u), %u modes\n", i, c->name, c->id, sent);
+        announce(c);
     }
+    done_seq = seq;
+    pw_thread_loop_signal(loop, false);
 }
 
 /* the desktop's PipeWire ended: its cameras are gone */
 static void on_core_error(void* data, uint32_t id, int seq, int res, const char* message) {
     fprintf(stderr, "ahl_camera: PipeWire: %s (object %u)\n", message, id);
     if (id != PW_ID_CORE || res != -EPIPE) return;
-    for (uint32_t i = 0; i < AHL_CAMERA_MAX; i++) if (cameras[i].used) forget(&cameras[i]);
+    for (uint32_t i = 0; i < MAX_CAMERAS; i++) if (cameras[i].used) forget(&cameras[i]);
 }
 
 static const struct pw_core_events core_events = {PW_VERSION_CORE_EVENTS, .done = on_core_done, .error = on_core_error};
@@ -334,7 +395,7 @@ static void on_process(void* data) {
     }
     pw_stream_queue_buffer(c->stream, b);
     if (size != 0)
-        send_msg(&(struct ahl_camera_msg){.type = AHL_CAMERA_FRAME, .camera = (uint32_t)(c - cameras), .index = index, .size = (uint32_t)size,
+        send_msg(&(struct ahl_camera_msg){.type = AHL_CAMERA_FRAME, .camera = c->device, .index = index, .size = (uint32_t)size,
                 .timestamp = (uint64_t)now.tv_sec * 1000000000u + (uint64_t)now.tv_nsec});
     else if (index != UINT32_MAX) {   /* no frame written: the buffer stays ours */
         pthread_mutex_lock(&frames_lock);
@@ -395,7 +456,7 @@ static int32_t start_stream(struct camera* c, const struct ahl_camera_msg* m, in
     c->map = mmap(NULL, c->map_size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
     if (c->map == MAP_FAILED) { c->map = NULL; return -ENOMEM; }
     if ((c->row = malloc((size_t)mode->width * 3)) == NULL) { stop_stream(c); return -ENOMEM; }
-    c->n_buffers = m->index; c->buffer_size = m->size; c->streaming = *mode; c->failed = false;
+    c->n_buffers = m->index; c->buffer_size = m->size; c->streaming = *mode; c->failed = false; c->device = m->camera;
     memset(&c->raw, 0, sizeof c->raw);
     uint8_t buffer[512];
     struct spa_pod_builder b = SPA_POD_BUILDER_INIT(buffer, sizeof buffer);
@@ -492,11 +553,8 @@ static int32_t consent(void) {
 
 /* ---- the device's requests (main thread) ---- */
 
-static void serve(void) {
-    for (uint32_t i = 0; i < 256; i++) {
-        const int32_t y = ((int32_t)i - 16) * 255 / 219, c = ((int32_t)i - 128) * 255 / 224 + 128;
-        expand_luma[i] = (uint8_t)(y < 0 ? 0 : y > 255 ? 255 : y); expand_chroma[i] = (uint8_t)(c < 0 ? 0 : c > 255 ? 255 : c);
-    }
+/* the desktop's PipeWire and its cameras, as they come and go (core: NULL without) */
+static void desktop(void) {
     pw_init(NULL, NULL);
     loop = pw_thread_loop_new("ahl-camera", NULL);
     context = loop == NULL ? NULL : pw_context_new(pw_thread_loop_get_loop(loop), NULL, 0);
@@ -511,6 +569,31 @@ static void serve(void) {
         } else fprintf(stderr, "ahl_camera: no PipeWire at %s: no cameras\n", getenv("PIPEWIRE_REMOTE"));
         pw_thread_loop_unlock(loop);
     } else fprintf(stderr, "ahl_camera: no PipeWire named: no cameras\n");
+}
+
+/* The cameras the desktop has now, printed. A first round trip brings the nodes there are, a second one their modes
+   (asked for as the nodes came). */
+static int32_t list(void) {
+    listing = true;
+    desktop();
+    if (core == NULL) return 0;
+    int32_t result = 0;
+    pw_thread_loop_lock(loop);
+    for (uint32_t round = 0; round < 2 && result == 0; round++) {
+        const int32_t seq = pw_core_sync(core, PW_ID_CORE, 0);
+        while (done_seq != seq && result == 0) if (pw_thread_loop_timed_wait(loop, 5) != 0) result = 1;
+    }
+    pw_thread_loop_unlock(loop);
+    fflush(stdout);
+    return result;
+}
+
+static void serve(void) {
+    for (uint32_t i = 0; i < 256; i++) {
+        const int32_t y = ((int32_t)i - 16) * 255 / 219, c = ((int32_t)i - 128) * 255 / 224 + 128;
+        expand_luma[i] = (uint8_t)(y < 0 ? 0 : y > 255 ? 255 : y); expand_chroma[i] = (uint8_t)(c < 0 ? 0 : c > 255 ? 255 : c);
+    }
+    desktop();
     for (;;) {
         struct ahl_camera_msg m;
         union { char buf[CMSG_SPACE(sizeof(int32_t))]; struct cmsghdr align; } u;
@@ -522,25 +605,28 @@ static void serve(void) {
         int32_t fd = -1;
         const struct cmsghdr* cm = CMSG_FIRSTHDR(&h);
         if (cm != NULL && cm->cmsg_level == SOL_SOCKET && cm->cmsg_type == SCM_RIGHTS) memcpy(&fd, CMSG_DATA(cm), sizeof fd);
-        struct camera* c = m.camera < AHL_CAMERA_MAX ? &cameras[m.camera] : NULL;
+        struct camera* c;   /* the device's camera; its stream is the device's if it runs for it */
         struct ahl_camera_msg done = {.type = AHL_CAMERA_DONE, .camera = m.camera, .status = -EINVAL};
-        if (c != NULL && core != NULL) switch (m.type) {
+        if (core != NULL) switch (m.type) {
             case AHL_CAMERA_START:
                 done.status = consent();
                 if (done.status == 0) {
                     pw_thread_loop_lock(loop);
-                    done.status = start_stream(c, &m, fd);
+                    c = camera_of(m.camera);
+                    done.status = c != NULL ? start_stream(c, &m, fd) : -ENODEV;
                     pw_thread_loop_unlock(loop);
                 }
                 break;
             case AHL_CAMERA_QUEUE:
                 pthread_mutex_lock(&frames_lock);
-                if (c->map != NULL && m.index < c->n_buffers) c->queued |= 1u << m.index;
+                c = camera_of(m.camera);
+                if (c != NULL && c->map != NULL && c->device == m.camera && m.index < c->n_buffers) c->queued |= 1u << m.index;
                 pthread_mutex_unlock(&frames_lock);
                 break;
             case AHL_CAMERA_STOP:
                 pw_thread_loop_lock(loop);
-                stop_stream(c);
+                c = camera_of(m.camera);
+                if (c != NULL && c->device == m.camera) stop_stream(c);
                 pw_thread_loop_unlock(loop);
                 done.status = 0;
                 break;
@@ -552,6 +638,7 @@ static void serve(void) {
 }
 
 int main(int argc, char** argv) {
+    if (argc == 1) return list();
     if (argc < 3) { fprintf(stderr, "usage: ahl_camera FD PROGRAM ARG...\n"); return 2; }
     const int32_t fd = atoi(argv[1]);
     int32_t sv[2];

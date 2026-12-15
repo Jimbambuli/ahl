@@ -33,7 +33,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 /** Camera test (public SDK only): Camera2 preview (SurfaceView and a YUV_420_888 ImageReader checked against the
  *  SMPTE bars of the test source), a JPEG still through ImageReader, a 3 s MediaRecorder clip (VideoSource.SURFACE,
- *  H.264, MPEG-4, no sound). Other runs by the words of the start intent's extra "mode" (Modes). Every result is a "CAM ..." line on stderr. */
+ *  H.264, MPEG-4, no sound). Other runs by the words of the start intent's extra "mode" (Modes); the camera is the first
+ *  of the list, or the one of the extra "camera". Every result is a "CAM ..." line on stderr. */
 public class Main extends Activity {
     static void log(String s) { System.err.println("CAM " + s); }
 
@@ -60,6 +61,9 @@ public class Main extends Activity {
         }, "camtest").start();
     }
 
+    /** The camera of the run: the start intent's, else the first. */
+    String camera(String[] ids) { String id = getIntent().getStringExtra("camera"); return id != null ? id : ids[0]; }
+
     /** SMPTE bars (top part, 7 bars at 75 %): white yellow cyan green magenta red blue as RGB bits. */
     static final String BARS = "111 110 011 010 101 100 001";
     static String classify(int[][] rgb) {
@@ -73,7 +77,7 @@ public class Main extends Activity {
         String[] ids = cm.getCameraIdList();
         log("feature camera.any " + getPackageManager().hasSystemFeature("android.hardware.camera.any") + " ids " + Arrays.toString(ids));
         if (ids.length == 0) return;
-        String id = ids[0];
+        String id = camera(ids);
         CameraCharacteristics cc = cm.getCameraCharacteristics(id);
         // camera extensions: none without a vendor's (ro.camerax.extensions.enabled unset)
         log("extensions " + cm.getCameraExtensionCharacteristics(id).getSupportedExtensions());

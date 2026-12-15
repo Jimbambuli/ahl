@@ -38,7 +38,7 @@ world_end() {   # the world's processes: the broker ends, device-world.sh ends t
 }
 # keep2: the second start of case keep (devcase.sh runs the Flatpak again: the world's end ends this shell), its own logs
 # update2, update3: the starts of case update after the Flatpak's update and once more (devcase.sh)
-WS=; case $C in keep2|update2|entries2|gamepad2|sensors2) WS=2;; update3) WS=3;; esac
+WS=; case $C in keep2|update2|entries2|gamepad2|sensors2|camdialog2) WS=2;; update3) WS=3;; esac
 case $C in entries*) export AHL_DESKTOP_DATA=portal;; esac   # as apk-starter in a Flatpak: the DynamicLauncher portal (devcase.sh: a fake one)
 [ "$C" = fds ] && export AHL_BOX_TRACE=1   # fds: every portal call of box.sh in the roles' logs (devcase.sh counts them)
 world $WS
@@ -108,17 +108,24 @@ case $C in
     sh activity start-activity -W -n io.github.jimbambuli.ahl.systest/.Main --es io.github.jimbambuli.ahl.steps keep > $O/start2.txt 2>&1
     for i in $(seq 600); do grep -qs 'SYS done' $O/logcat2.txt && break; sleep 0.1; done
     grep -h 'SYS ' $O/logcat2.txt > $O/app2.txt;;
-  camera)   # camtest (tests/smoke/cam.sh): the camera listed, a stream refused by the portal, a stream allowed (devcase.sh: the test camera, the fake portal)
+  camera|camdialog|camdialog2)   # camtest (tests/smoke/cam.sh). camera: the camera listed, a stream refused by the portal, a stream allowed (devcase.sh: the test
+    # camera, the fake portal). camdialog: the same with the desktop's own portal and dialog (devcase.sh: denied, refused again, reset, allowed), camdialog2: the next start
     K=io.github.jimbambuli.ahl.camtest
-    sh package install -S $(stat -c %s $A/camtest.apk) < $A/camtest.apk > $O/install.txt 2>&1
-    sh package grant $K android.permission.CAMERA > $O/grant.txt 2>&1   # the user's decision in the Android world
-    camrun() {   # camrun NAME [INTENT-ARGS]: the app started anew, its lines of this run in OUTDIR/app-NAME.txt when it is done, the portal's calls so far
-      local n=$1 b=$(grep -c . $O/logcat.txt); shift
+    camrun() {   # camrun NAME [INTENT-ARGS]: the app started anew, its lines of this run in OUTDIR/app-NAME.txt when it is done, the portal's calls or dialogs so far
+      local n=$1 b=$(grep -c . $O/logcat$WS.txt); shift
       sh activity force-stop $K >> $O/start.txt 2>&1; sh activity start-activity -W -n $K/.Main "$@" >> $O/start.txt 2>&1
-      for i in $(seq 600); do tail -n +$((b + 1)) $O/logcat.txt | grep -qs 'CAM done' && break; sleep 0.1; done
-      tail -n +$((b + 1)) $O/logcat.txt | grep 'CAM ' > $O/app-$n.txt; cp $O/camportal.log $O/camportal-$n.log
+      for i in $(seq 600); do tail -n +$((b + 1)) $O/logcat$WS.txt | grep -qs 'CAM done' && break; sleep 0.1; done
+      tail -n +$((b + 1)) $O/logcat$WS.txt | grep 'CAM ' > $O/app-$n.txt; for f in camportal camdialog; do [ -e $O/$f.log ] && cp $O/$f.log $O/$f-$n.log; done
     }
-    camrun list --es mode list; camrun refused; camrun allowed;;
+    if [ $C = camdialog2 ]; then camrun next
+    else
+      sh package install -S $(stat -c %s $A/camtest.apk) < $A/camtest.apk > $O/install.txt 2>&1
+      sh package grant $K android.permission.CAMERA > $O/grant.txt 2>&1   # the user's decision in the Android world
+      if [ $C = camera ]; then camrun list --es mode list; camrun refused; camrun allowed
+      else camrun list --es mode list; camrun denied; camrun again
+        : > $O/reset-want; for i in $(seq 100); do [ -e $O/reset-done ] && break; sleep 0.1; done
+        camrun allowed; camrun on; fi
+    fi;;
   audio)   # systest's step audio: an AudioTrack plays 1.5 s; the PipeWire graph while it plays (devcase.sh)
     sh package install -S $(stat -c %s $A/systest.apk) < $A/systest.apk > $O/install.txt 2>&1
     sh activity start-activity -W -n io.github.jimbambuli.ahl.systest/.Main --es io.github.jimbambuli.ahl.steps audio > $O/start.txt 2>&1
