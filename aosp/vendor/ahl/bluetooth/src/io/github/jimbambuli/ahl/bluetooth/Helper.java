@@ -6,7 +6,6 @@ import ahl.bluetooth.IBluetoothHelperCallback;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.RemoteException;
-import android.os.ServiceManager;
 import android.util.Log;
 import android.util.SparseArray;
 
@@ -16,9 +15,9 @@ import java.util.function.Consumer;
  * The stack app's side of the Bluetooth helper: the service ahl.bluetooth hands the protocol's messages on to it and
  * back (vendor/ahl/hal/bluetooth). Everything of it runs on the handler's thread.
  */
-final class Helper {
+public final class Helper {
     private static final String TAG = "AhlBluetooth";
-    static final String SERVICE = "ahl.bluetooth";
+    public static final String SERVICE = "ahl.bluetooth";
 
     /** The helper's events, and its end */
     interface Listener {
@@ -42,8 +41,16 @@ final class Helper {
 
     Helper(Handler handler, Listener listener) { mHandler = handler; mListener = listener; }
 
+    private static java.util.function.Supplier<IBinder> sLookup;
+
+    /**
+     * How this process finds the service ahl.bluetooth: the service manager is no API of a module (which this code is
+     * built against, as the Bluetooth app's sources in it), so the app's own class gives the lookup (StackApplication).
+     */
+    public static void setServiceLookup(java.util.function.Supplier<IBinder> lookup) { sLookup = lookup; }
+
     /** The service ahl.bluetooth; it starts with the first who asks for it. Null: the world has none */
-    static IBluetoothHelper service() { return IBluetoothHelper.Stub.asInterface(ServiceManager.waitForService(SERVICE)); }
+    static IBluetoothHelper service() { return IBluetoothHelper.Stub.asInterface(sLookup.get()); }
 
     /** This process is the helper's client from now on. False: no service */
     boolean open() {
@@ -84,8 +91,9 @@ final class Helper {
     }
 
     private void answer(int seq, int type, int status) {
-        Consumer<Protocol.Message> reply = mPending.removeReturnOld(seq);
+        Consumer<Protocol.Message> reply = mPending.get(seq);
         if (reply == null) return;
+        mPending.remove(seq);
         byte[] m = Protocol.request(type, seq);
         java.nio.ByteBuffer.wrap(m).order(java.nio.ByteOrder.LITTLE_ENDIAN).putInt(8, status);
         reply.accept(new Protocol.Message(m));
@@ -95,8 +103,10 @@ final class Helper {
         Protocol.Message m;
         try { m = new Protocol.Message(bytes); } catch (IllegalArgumentException e) { Log.e(TAG, "helper: " + e.getMessage()); return; }
         if (m.seq == 0) { mListener.onEvent(m); return; }
-        Consumer<Protocol.Message> reply = mPending.removeReturnOld(m.seq);
-        if (reply != null) reply.accept(m);   // else: a reply to a session before this one
+        Consumer<Protocol.Message> reply = mPending.get(m.seq);
+        if (reply == null) return;   // a reply to a session before this one
+        mPending.remove(m.seq);
+        reply.accept(m);
     }
 
     private void fail() {

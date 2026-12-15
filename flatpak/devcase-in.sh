@@ -38,7 +38,7 @@ world_end() {   # the world's processes: the broker ends, device-world.sh ends t
 }
 # keep2: the second start of case keep (devcase.sh runs the Flatpak again: the world's end ends this shell), its own logs
 # update2, update3: the starts of case update after the Flatpak's update and once more (devcase.sh)
-WS=; case $C in keep2|update2|entries2|gamepad2|sensors2|camdialog2) WS=2;; update3) WS=3;; esac
+WS=; case $C in keep2|update2|entries2|gamepad2|sensors2|bt2|camdialog2) WS=2;; update3) WS=3;; esac
 case $C in entries*) export AHL_DESKTOP_DATA=portal;; esac   # as apk-starter in a Flatpak: the DynamicLauncher portal (devcase.sh: a fake one)
 [ "$C" = fds ] && export AHL_BOX_TRACE=1   # fds: every portal call of box.sh in the roles' logs (devcase.sh counts them)
 world $WS
@@ -89,6 +89,18 @@ case $C in
     c 2 key 304 1; c 2 key 304 0; lwait 'PAD key up KEYCODE_BUTTON_A' 2 10
     c del 2; lwait 'PAD removed id' 1 10
     grep -ah 'PAD ' $L | sed 's/.*\(PAD .*\)/\1/' > $O/app2.txt;;
+  bt)   # without the right to talk to BlueZ (devcase.sh: --system-no-talk-name): what an app has of Bluetooth
+    sh package install -g -S $(stat -c %s $A/bt.apk) < $A/bt.apk >> $O/install.txt 2>&1
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.bt/.Main --es url state >> $O/start.txt 2>&1
+    for i in $(seq 300); do grep -aqs 'BT done state' $O/logcat.txt && break; sleep 0.1; done
+    grep -ah 'BT ' $O/logcat.txt | sed 's/.*\(BT .*\)/\1/' > $O/app.txt; timeout 60 bash $B/box.sh am cmd dumpsys -l > $O/services.txt 2>&1;;
+  bt2)   # the next start, with the manifest's rights
+    L=$O/logcat2.txt; lwait() { for i in $(seq $(( $2 * 10 ))); do grep -aqE "$1" $L && return 0; sleep 0.1; done; return 1; }
+    timeout 60 bash $B/box.sh am cmd dumpsys -l > $O/services2.txt 2>&1
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.bt/.Main --es url state > $O/start2.txt 2>&1; lwait 'BT done state' 40
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.bt/.Main --es url scan,3000,scanstop >> $O/start2.txt 2>&1; lwait 'BT done scanstop' 30
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.bt/.Main --es url reach,perm --es paths "$O/sysbus:/run/dbus/system_bus_socket:/var/run/dbus/system_bus_socket" >> $O/start2.txt 2>&1; lwait 'BT done perm' 30
+    grep -ah 'BT ' $L | sed 's/.*\(BT .*\)/\1/' > $O/app2.txt; sleep 1;;
   sensors)   # without the right to talk to the service (devcase.sh: --system-no-talk-name): the sensors the app lists
     sh package install -S $(stat -c %s $A/senstest.apk) < $A/senstest.apk >> $O/install.txt 2>&1
     sh activity start-activity -W -n io.github.jimbambuli.ahl.senstest/.Main --es mode list >> $O/start.txt 2>&1

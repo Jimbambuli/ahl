@@ -12,7 +12,7 @@ aidl_interface {
     backend: {
         java: {
             enabled: true,
-            platform_apis: true,
+            sdk_version: "module_current",
         },
         ndk: {
             enabled: true,
