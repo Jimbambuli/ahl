@@ -89,6 +89,12 @@
 #          are reported with Google's certificate), what an app with Play Services gets (account authenticator, push
 #          registration, licensing, location service) and microG's self-check page (tests/smoke/microgcheck.sh, natively the
 #          part microg)
+#   gamepad game controllers (AHL 8.3 §7): AOSP's EventHub reads /dev/input, which the Flatpak has only with the right
+#          --device=input. The manifest has not got it: the world starts as a device without game controllers (no
+#          /dev/input, the app lists the seat's devices alone, nothing fails). Then the same installation started with the
+#          right for this run alone (flatpak run --device=input, no override kept): the test pad (tests/smoke/uinput.py,
+#          outside the Flatpak) is listed, its button reaches the app in the test session's KWin, a pad made meanwhile
+#          comes and goes, the desktop's test keyboard is closed unread (natively the part input)
 #   camera the desktop's cameras (AHL 8.3 §8): a test camera on a private PipeWire (through the manifest right xdg-run/pipewire-0,
 #          as audio) and a fake camera portal on the session bus (camportal.py) that refuses the first request and allows the
 #          second: camtest lists the camera and reads its characteristics without a call of the portal; its first stream asks
@@ -102,7 +108,7 @@ REF=${FP_REF:-io.github.Jimbambuli.ApkStarter//test099}; ID=${REF%//*} BR=${REF#
 mkdir -p $O/apk; for a in hello gamepad systest web camtest ststarter isoapp isoapp2 isoshare isoshare2 isotest prov hellooverlay evtest shell shell2 nbtest nattest libdirx libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
 [ -n "$FP_STARTER_APK" ] && cp $FP_STARTER_APK $O/apk/starter.apk
 [ $C = update ] && [ -z "$FP_UPDATE_COMMIT" ] && { echo "devcase.sh update: FP_UPDATE_COMMIT, the commit to update to" >&2; exit 2; }
-{ [ $C = win ] || [ $C = arm64win ] || [ $C = microg ]; } && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh $C: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
+{ [ $C = win ] || [ $C = arm64win ] || [ $C = microg ] || [ $C = gamepad ]; } && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh $C: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
 COMP=${FP_COMPOSITOR:-kwin}; case $COMP in kwin|mutter) ;; *) echo "devcase.sh: FP_COMPOSITOR kwin or mutter" >&2; exit 2;; esac
 cp $F/devcase-in.sh $O/in.sh; cp $S/pidns.sh $S/nspid.py $S/arm64check.sh $S/microgcheck.sh $S/viewdump.py $O/; HT=$(mktemp -d /tmp/ahl-dev.XXXXXX)
 [ $C = microg ] && { mkdir -p $O/microg; cp ${FP_MICROG:?the directory with the APKs of microG}/*.apk $O/microg/ || exit 2; }   # into the Flatpak with OUTDIR
@@ -144,7 +150,7 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     export AHL_PIPEWIRE=$XDG_RUNTIME_DIR/pipewire-0
     python3 -I '$F'/camportal.py $XDG_RUNTIME_DIR/pipewire-0 1,0 > '$O'/camportal.log 2>&1 &
     for i in $(seq 50); do dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Desktop 2>/dev/null | grep -q "boolean true" && break; sleep 0.1; done; fi
-  if [ '$C' = arm64win ] || [ '$C' = microg ]; then   # the desktop: the compositor of this session; KWin'"'"'s screenshot when in.sh asks (the native app, microG'"'"'s self-check page shown)
+  if [ '$C' = arm64win ] || [ '$C' = microg ] || [ '$C' = gamepad ]; then   # the desktop: the compositor of this session; KWin'"'"'s screenshot when in.sh asks (the native app, microG'"'"'s self-check page shown)
     if [ '$COMP' = kwin ]; then
       KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen --socket ahlwin --width 1600 --height 1400 > '$O'/compositor.log 2>&1 &
     else GSETTINGS_BACKEND=memory mutter --headless --wayland --no-x11 --wayland-display ahlwin --virtual-monitor 1600x1400@60 > '$O'/compositor.log 2>&1 & fi
@@ -183,6 +189,11 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
   if [ '$C' = entries ]; then   # the session'"'"'s DynamicLauncher portal: a fake one (it writes nothing; ARG.menu-hang: it hangs 15 s)
     python3 -I '$S'/portalfake.py '$O'/pf > '$O'/launcher.log 2>&1 &
     for i in $(seq 50); do dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Desktop 2>/dev/null | grep -q "boolean true" && break; sleep 0.1; done; fi
+  if [ '$C' = gamepad ]; then   # the test pad and a keyboard that is the desktop'"'"'s (uinput.py: nothing is written to that one); in.sh writes its lines to OUTDIR/pad.ctl
+    rm -f '$O'/pad.ctl; mkfifo '$O'/pad.ctl; exec 7<> '$O'/pad.ctl
+    python3 -I '$S'/uinput.py '$O'/nodes "ahl test gamepad fp$$:045e:028e" "ahl test keyboard fp$$:1209:7a7a" < '$O'/pad.ctl > '$O'/uinput.log 2>&1 &
+    for i in $(seq 100); do [ $(wc -l < '$O'/nodes 2>/dev/null || echo 0) -ge 2 ] && break; sleep 0.1; done
+    flatpak info --user --show-permissions '$ID'//'$BR' > '$O'/permissions.txt 2>&1; fi
   /usr/libexec/flatpak-portal > '$O'/portal.log 2>&1 & PP=$!
   [ '$C' = session ] && ( for i in $(seq 1200); do [ -e '$O'/portal-end-now ] && break; sleep 0.25; done; kill $PP ) &
   for i in $(seq 50); do dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Flatpak 2>/dev/null | grep -q "boolean true" && break; sleep 0.1; done
@@ -195,6 +206,7 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     for n in 2 3; do flatpak run --user --die-with-parent --branch='$BR' --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' update$n; done; fi
   [ '$C' = entries ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' entries2   # the next start
   [ '$C' = keep ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' keep2   # the next start on the same data
+  [ '$C' = gamepad ] && flatpak run --user --die-with-parent --branch='$BR' --device=input --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' gamepad2   # the next start, with /dev/input
   kill $(jobs -p) 2>/dev/null; true' > $O/run.txt 2>&1
 echo "flatpak run rc=$? $(( $(date +%s)-t0 )) s" >> $O/run.txt; [ -n "$HS" ] && { kill $HS; wait $HS; } 2>/dev/null; sleep 6   # sub-sandboxes end with their spawn (box.sh, render-server.sh)
 [ $C = devall ] && flatpak override --user --reset $ID
@@ -369,6 +381,15 @@ case $C in
     # Landlock ABIs replace a file of the device world: natively only)
     cp $O/broker.log $O/kernel-broker.log; cp $O/logcat.txt $O/kernel-logcat.txt; . $S/isocheck.sh; iso_check kernel "";;
   shell) . $S/shellcheck.sh; shell_check;;
+  gamepad) TG=$(sed -n 's/.*"ahl test gamepad \(fp[0-9]*\)".*/\1/p' $O/app2.txt | head -1)
+    chk "the Flatpak's permissions have no input devices (the manifest's), and the sandbox no /dev/input" "grep -q '^devices=' $O/permissions.txt && ! grep '^devices=' $O/permissions.txt | grep -qE 'input|all' && grep -qx 'no /dev/input' $O/devinput.txt"
+    chk "... the world is a device without game controllers: the app lists the seat's devices alone, nothing fails" "grep -q 'PAD list id [0-9]* \"AHL Wayland pointer\"' $O/app.txt && ! grep -qE 'gamepad=true|joystick=true|ahl test' $O/app.txt && ! grep -aqE 'FATAL EXCEPTION|Fatal signal' $O/logcat.txt"
+    chk "started with --device=input: the pad of /dev/input is listed with its identity and sources (AOSP's EventHub and key layout)" "[ -n '$TG' ] && grep -qE 'PAD list id [0-9]+ \"ahl test gamepad $TG\" 045e:028e desc [0-9a-f]{40} sources 0x1000511 gamepad=true joystick=true controller [0-9]+ external true' $O/app2.txt"
+    chk "... its button and stick reach the app whose window has the seat's keyboard focus ($COMP)" "grep -q \"event hub source: the seat's keyboard focus on a window\" $O/logcat2.txt && grep -q 'PAD key down KEYCODE_BUTTON_A scan 304 dev [0-9]* source 0x501' $O/app2.txt && grep -qE 'PAD motion ACTION_MOVE dev [0-9]+ source 0x1000010 X=1.000' $O/app2.txt"
+    chk "... its rumble reaches the device" "grep -q 'ff 0 strong 32768 weak 32768 ms 300' $O/uinput.log"
+    chk "... a pad made meanwhile comes, its button arrives, it goes" "grep -qE 'PAD added id [0-9]+ \"ahl test gamepad late $TG\" 1209:7a7d' $O/app2.txt && [ \$(grep -c 'PAD key down KEYCODE_BUTTON_A' $O/app2.txt) = 2 ] && grep -q 'PAD removed id' $O/app2.txt"
+    chk "... the desktop's keyboard is no device of Android's: closed unread" "grep -q '\"ahl test keyboard $TG\" is the desktop.s: closed' $O/logcat2.txt && ! grep -q 'ahl test keyboard' $O/app2.txt"
+    chk "no crash with the right" "! grep -aqE 'FATAL EXCEPTION|Fatal signal' $O/logcat2.txt";;
   # (norecord: in a Flatpak the world's exit record of a process a signal ended has no reason and status, x86_64 code's as
   # well; open, not the bridge's: the crash dump of the process names the filter)
   arm64win) NT=io.github.jimbambuli.ahl.nattest

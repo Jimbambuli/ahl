@@ -11,6 +11,15 @@
 // library makes (createPointerController, by the same property). The desktop draws that pointer: the controller sends the icon
 // the window under it chose to the bridge on the same socket, as a shape of the desktop's pointer theme (cursor-shape-v1), or
 // as an app's own bitmap (PointerIcon.create). Android's pointer images are never drawn.
+// Game controllers are no part of a Wayland seat: they are the kernel's evdev devices, and AOSP's EventHub reads them from
+// /dev/input as on a device (its key layouts, axes, vibrators, batteries and lights; frameworks-native-0033). This source owns
+// one and hands on its game controllers alone, beside the two devices of the seat: a keyboard, a pointer or a touch device
+// there is the desktop's and reaches Android through the bridge, so EventHub's device of it is disabled (closed) as soon as it
+// is known, before anything is read from it. A sandbox without /dev/input is a device without game controllers. As a keyboard's
+// keys, a controller's events are an app's only while a window of Android's has the seat's keyboard focus, which the bridge
+// tells (on a seat without a keyboard: while the desktop shows a window of Android's active): what comes while the focus is
+// elsewhere is dropped, and the reader told so (SYN_DROPPED: it lets go of the buttons held and centres the axes,
+// frameworks-native-0034).
 #include <EventHub.h>
 #include <PointerControllerInterface.h>
 #include <SpriteIcon.h>
@@ -35,6 +44,8 @@
 #include <cmath>
 #include <cstring>
 #include <mutex>
+#include <set>
+#include <thread>
 
 namespace android {
 namespace {
@@ -47,6 +58,11 @@ struct WireEvent {
 };
 
 constexpr int32_t kTouch = 1, kKeyboard = 2, kVirtual = ReservedInputDeviceId::VIRTUAL_KEYBOARD_ID;
+// the seat itself: its keyboard focus is on a window of Android's (type kSeatFocus, value 1) or elsewhere (0)
+constexpr int32_t kSeat = 0, kSeatFocus = 1;
+// the devices of AOSP's EventHub (game controllers): its ids from here on
+constexpr int32_t kEvdev = 0x100;
+constexpr bool evdev(int32_t id) { return id >= kEvdev; }
 
 // the pointer the bridge shows over Android's windows (the other way on the socket, one message each): a shape of
 // wp_cursor_shape_device_v1 (1 default ... 34 zoom_out), kHidden, or kOwnBitmap: an app's own bitmap, whose pixels come with
@@ -111,11 +127,15 @@ public:
         if (mVirtualMap.load(mVirtualId, nullptr) != OK) LOG(ERROR) << "event hub source: no key map (Virtual.kcm)";
         mTouchConfig.addProperty("touch.deviceType", "touchScreen");
         LOG(INFO) << "event hub source: " << path << ", touch screen " << mWidth << "x" << mHeight << " and a keyboard";
+        mEvdev = std::make_unique<EventHub>();
+        std::thread([this] { readControllers(); }).detach();   // for the life of the process, as the reader
     }
 
     void setTracer(std::shared_ptr<InputReaderTracer>) override {}
 
+    // A device of AOSP's EventHub (evdev(id)) answers for itself; below it the seat's devices
     ftl::Flags<InputDeviceClass> getDeviceClasses(RawDeviceId id) const override {
+        if (evdev(id)) return mEvdev->getDeviceClasses(id - kEvdev);
         if (id == kTouch) return InputDeviceClass::TOUCH;
         if (id == kKeyboard) return ftl::Flags<InputDeviceClass>(InputDeviceClass::KEYBOARD) | InputDeviceClass::ALPHAKEY;
         if (id == kVirtual)
@@ -124,27 +144,41 @@ public:
         return {};
     }
     InputDeviceIdentifier getDeviceIdentifier(RawDeviceId id) const override {
+        if (evdev(id)) return mEvdev->getDeviceIdentifier(id - kEvdev);
         return id == kTouch ? mTouchId : id == kKeyboard ? mKeyboardId : id == kVirtual ? mVirtualId : InputDeviceIdentifier();
     }
-    int32_t getDeviceControllerNumber(RawDeviceId) const override { return 0; }
+    int32_t getDeviceControllerNumber(RawDeviceId id) const override {
+        return evdev(id) ? mEvdev->getDeviceControllerNumber(id - kEvdev) : 0;
+    }
     std::optional<PropertyMap> getConfiguration(RawDeviceId id) const override {
+        if (evdev(id)) return mEvdev->getConfiguration(id - kEvdev);
         if (id == kTouch) return mTouchConfig;
         return std::nullopt;
     }
     std::optional<RawAbsoluteAxisInfo> getAbsoluteAxisInfo(RawDeviceId id, int axis) const override {
+        if (evdev(id)) return mEvdev->getAbsoluteAxisInfo(id - kEvdev, axis);
         if (id != kTouch) return std::nullopt;
         if (axis == ABS_X) return RawAbsoluteAxisInfo{.minValue = 0, .maxValue = mWidth - 1};
         if (axis == ABS_Y) return RawAbsoluteAxisInfo{.minValue = 0, .maxValue = mHeight - 1};
         return std::nullopt;
     }
     bool hasRelativeAxis(RawDeviceId id, int axis) const override {   // the pointer's wheel (CursorScrollAccumulator)
+        if (evdev(id)) return mEvdev->hasRelativeAxis(id - kEvdev, axis);
         return id == kTouch && (axis == REL_WHEEL || axis == REL_HWHEEL || axis == REL_WHEEL_HI_RES || axis == REL_HWHEEL_HI_RES);
     }
-    bool hasInputProperty(RawDeviceId id, int property) const override { return id == kTouch && property == INPUT_PROP_DIRECT; }
-    bool hasMscEvent(RawDeviceId, int) const override { return false; }
-    void setKeyRemapping(RawDeviceId, const std::map<int32_t, int32_t>&) const override {}
+    bool hasInputProperty(RawDeviceId id, int property) const override {
+        if (evdev(id)) return mEvdev->hasInputProperty(id - kEvdev, property);
+        return id == kTouch && property == INPUT_PROP_DIRECT;
+    }
+    bool hasMscEvent(RawDeviceId id, int mscEvent) const override {
+        return evdev(id) && mEvdev->hasMscEvent(id - kEvdev, mscEvent);
+    }
+    void setKeyRemapping(RawDeviceId id, const std::map<int32_t, int32_t>& keyRemapping) const override {
+        if (evdev(id)) mEvdev->setKeyRemapping(id - kEvdev, keyRemapping);
+    }
     status_t mapKey(RawDeviceId id, int32_t scanCode, int32_t usageCode, int32_t metaState, int32_t* outKeycode,
                     int32_t* outMetaState, uint32_t* outFlags) const override {
+        if (evdev(id)) return mEvdev->mapKey(id - kEvdev, scanCode, usageCode, metaState, outKeycode, outMetaState, outFlags);
         // as EventHub::mapKey: the key layout, then the character map's key behavior
         const KeyMap* map = keyMap(id);
         if (map == nullptr || !map->haveKeyLayout()) return NAME_NOT_FOUND;
@@ -153,8 +187,10 @@ public:
         if (map->keyCharacterMap) std::tie(*outKeycode, *outMetaState) = map->keyCharacterMap->applyKeyBehavior(*outKeycode, metaState);
         return OK;
     }
-    status_t mapAxis(RawDeviceId, int32_t, AxisInfo*) const override { return NAME_NOT_FOUND; }
-    void setExcludedDevices(const std::vector<std::string>&) override {}
+    status_t mapAxis(RawDeviceId id, int32_t scanCode, AxisInfo* outAxisInfo) const override {
+        return evdev(id) ? mEvdev->mapAxis(id - kEvdev, scanCode, outAxisInfo) : NAME_NOT_FOUND;
+    }
+    void setExcludedDevices(const std::vector<std::string>& devices) override { mEvdev->setExcludedDevices(devices); }
 
     std::vector<RawEvent> getEvents(int timeoutMillis) override {
         std::vector<RawEvent> events;
@@ -166,6 +202,7 @@ public:
             events.push_back({.when = now, .deviceId = kVirtual, .type = DEVICE_ADDED});
             return events;
         }
+        if (takeControllers(events)) return events;
         pollfd p[3] = {{mWake.get(), POLLIN, 0}, {mListen.get(), POLLIN, 0}, {mClient.get(), POLLIN, 0}};
         if (poll(p, mClient.ok() ? 3 : 2, timeoutMillis) <= 0) return events;
         if (p[0].revents) { uint64_t v; (void)read(mWake.get(), &v, sizeof(v)); }
@@ -175,60 +212,90 @@ public:
             LOG(INFO) << "event hub source: the bridge connected";
             sendPointerLocked();
         }
-        if (!mClient.ok() || !(p[2].revents & (POLLIN | POLLHUP))) return events;
-        WireEvent w[64];
-        const ssize_t n = recv(mClient.get(), w, sizeof(w), 0);
-        if (n <= 0) {
-            LOG(INFO) << "event hub source: the bridge went";
-            std::scoped_lock l(mClientLock);
-            mClient.reset();
-            return events;
-        }
-        const nsecs_t read = systemTime(SYSTEM_TIME_MONOTONIC);
-        for (size_t i = 0; i < static_cast<size_t>(n) / sizeof(WireEvent); i++) {
-            if (w[i].device != kTouch && w[i].device != kKeyboard) continue;
-            if (w[i].type == EV_KEY && w[i].device == kKeyboard) {
-                std::scoped_lock l(mLock);
-                if (w[i].value) mDown.insert(w[i].code); else mDown.erase(w[i].code);
+        if (mClient.ok() && (p[2].revents & (POLLIN | POLLHUP))) {
+            WireEvent w[64];
+            const ssize_t n = recv(mClient.get(), w, sizeof(w), 0);
+            if (n <= 0) {
+                LOG(INFO) << "event hub source: the bridge went";
+                std::scoped_lock l(mClientLock);
+                mClient.reset();
+                seatFocus(false);   // with it the seat
             }
-            events.push_back({.when = w[i].when, .readTime = read, .deviceId = w[i].device, .type = w[i].type,
-                              .code = w[i].code, .value = w[i].value});
+            const nsecs_t read = systemTime(SYSTEM_TIME_MONOTONIC);
+            for (size_t i = 0; n > 0 && i < static_cast<size_t>(n) / sizeof(WireEvent); i++) {
+                if (w[i].device == kSeat && w[i].type == kSeatFocus) seatFocus(w[i].value != 0);
+                if (w[i].device != kTouch && w[i].device != kKeyboard) continue;
+                if (w[i].type == EV_KEY && w[i].device == kKeyboard) {
+                    std::scoped_lock l(mLock);
+                    if (w[i].value) mDown.insert(w[i].code); else mDown.erase(w[i].code);
+                }
+                events.push_back({.when = w[i].when, .readTime = read, .deviceId = w[i].device, .type = w[i].type,
+                                  .code = w[i].code, .value = w[i].value});
+            }
         }
+        takeControllers(events);
         return events;
     }
     std::vector<TouchVideoFrame> getVideoFrames(RawDeviceId) override { return {}; }
-    base::Result<std::pair<InputDeviceSensorType, int32_t>> mapSensor(RawDeviceId, int32_t) const override {
+    base::Result<std::pair<InputDeviceSensorType, int32_t>> mapSensor(RawDeviceId id, int32_t absCode) const override {
+        if (evdev(id)) return mEvdev->mapSensor(id - kEvdev, absCode);
         return base::ResultError("no sensors", NAME_NOT_FOUND);
     }
-    std::vector<int32_t> getRawBatteryIds(RawDeviceId) const override { return {}; }
-    std::optional<RawBatteryInfo> getRawBatteryInfo(RawDeviceId, int32_t) const override { return std::nullopt; }
-    std::vector<int32_t> getRawLightIds(RawDeviceId) const override { return {}; }
-    std::optional<RawLightInfo> getRawLightInfo(RawDeviceId, int32_t) const override { return std::nullopt; }
-    std::optional<int32_t> getLightBrightness(RawDeviceId, int32_t) const override { return std::nullopt; }
-    void setLightBrightness(RawDeviceId, int32_t, int32_t) override {}
-    std::optional<std::unordered_map<LightColor, int32_t>> getLightIntensities(RawDeviceId, int32_t) const override {
-        return std::nullopt;
+    std::vector<int32_t> getRawBatteryIds(RawDeviceId id) const override {
+        return evdev(id) ? mEvdev->getRawBatteryIds(id - kEvdev) : std::vector<int32_t>();
     }
-    void setLightIntensities(RawDeviceId, int32_t, std::unordered_map<LightColor, int32_t>) override {}
-    std::optional<RawLayoutInfo> getRawLayoutInfo(RawDeviceId) const override { return std::nullopt; }
+    std::optional<RawBatteryInfo> getRawBatteryInfo(RawDeviceId id, int32_t batteryId) const override {
+        return evdev(id) ? mEvdev->getRawBatteryInfo(id - kEvdev, batteryId) : std::nullopt;
+    }
+    std::vector<int32_t> getRawLightIds(RawDeviceId id) const override {
+        return evdev(id) ? mEvdev->getRawLightIds(id - kEvdev) : std::vector<int32_t>();
+    }
+    std::optional<RawLightInfo> getRawLightInfo(RawDeviceId id, int32_t lightId) const override {
+        return evdev(id) ? mEvdev->getRawLightInfo(id - kEvdev, lightId) : std::nullopt;
+    }
+    std::optional<int32_t> getLightBrightness(RawDeviceId id, int32_t lightId) const override {
+        return evdev(id) ? mEvdev->getLightBrightness(id - kEvdev, lightId) : std::nullopt;
+    }
+    void setLightBrightness(RawDeviceId id, int32_t lightId, int32_t brightness) override {
+        if (evdev(id)) mEvdev->setLightBrightness(id - kEvdev, lightId, brightness);
+    }
+    std::optional<std::unordered_map<LightColor, int32_t>> getLightIntensities(RawDeviceId id, int32_t lightId) const override {
+        return evdev(id) ? mEvdev->getLightIntensities(id - kEvdev, lightId) : std::nullopt;
+    }
+    void setLightIntensities(RawDeviceId id, int32_t lightId, std::unordered_map<LightColor, int32_t> intensities) override {
+        if (evdev(id)) mEvdev->setLightIntensities(id - kEvdev, lightId, std::move(intensities));
+    }
+    std::optional<RawLayoutInfo> getRawLayoutInfo(RawDeviceId id) const override {
+        return evdev(id) ? mEvdev->getRawLayoutInfo(id - kEvdev) : std::nullopt;
+    }
     int32_t getScanCodeState(RawDeviceId id, int32_t scanCode) const override {
+        if (evdev(id)) return mEvdev->getScanCodeState(id - kEvdev, scanCode);
         std::scoped_lock l(mLock);
         return id == kKeyboard && mDown.count(scanCode) ? AKEY_STATE_DOWN : AKEY_STATE_UP;
     }
     int32_t getKeyCodeState(RawDeviceId id, int32_t keyCode) const override {
+        if (evdev(id)) return mEvdev->getKeyCodeState(id - kEvdev, keyCode);
         if (id != kKeyboard || !mKeyMap.haveKeyLayout()) return AKEY_STATE_UNKNOWN;
         std::scoped_lock l(mLock);
         for (int32_t s : mKeyMap.keyLayoutMap->findScanCodesForKey(keyCode))
             if (mDown.count(s)) return AKEY_STATE_DOWN;
         return AKEY_STATE_UP;
     }
-    int32_t getSwitchState(RawDeviceId, int32_t) const override { return AKEY_STATE_UNKNOWN; }
-    std::optional<int32_t> getAbsoluteAxisValue(RawDeviceId, int32_t) const override { return std::nullopt; }
-    base::Result<std::vector<int32_t>> getMtSlotValues(RawDeviceId, int32_t, size_t) const override {
+    int32_t getSwitchState(RawDeviceId id, int32_t sw) const override {
+        return evdev(id) ? mEvdev->getSwitchState(id - kEvdev, sw) : AKEY_STATE_UNKNOWN;
+    }
+    std::optional<int32_t> getAbsoluteAxisValue(RawDeviceId id, int32_t axis) const override {
+        return evdev(id) ? mEvdev->getAbsoluteAxisValue(id - kEvdev, axis) : std::nullopt;
+    }
+    base::Result<std::vector<int32_t>> getMtSlotValues(RawDeviceId id, int32_t axis, size_t slotCount) const override {
+        if (evdev(id)) return mEvdev->getMtSlotValues(id - kEvdev, axis, slotCount);
         return base::ResultError("no multi-touch", NAME_NOT_FOUND);
     }
-    int32_t getKeyCodeForKeyLocation(RawDeviceId, int32_t locationKeyCode) const override { return locationKeyCode; }
+    int32_t getKeyCodeForKeyLocation(RawDeviceId id, int32_t locationKeyCode) const override {
+        return evdev(id) ? mEvdev->getKeyCodeForKeyLocation(id - kEvdev, locationKeyCode) : locationKeyCode;
+    }
     bool markSupportedKeyCodes(RawDeviceId id, const std::vector<int32_t>& keyCodes, uint8_t* outFlags) const override {
+        if (evdev(id)) return mEvdev->markSupportedKeyCodes(id - kEvdev, keyCodes, outFlags);
         const KeyMap* map = keyMap(id);
         if (map == nullptr || !map->haveKeyLayout()) return false;
         for (size_t i = 0; i < keyCodes.size(); i++)
@@ -236,35 +303,62 @@ public:
         return true;
     }
     bool hasScanCode(RawDeviceId id, int32_t scanCode) const override {
+        if (evdev(id)) return mEvdev->hasScanCode(id - kEvdev, scanCode);
         // the touch screen's: BTN_TOUCH (SingleTouchInputMapper), the mouse tool and the mouse's buttons (TouchButtonAccumulator,
         // CursorButtonAccumulator)
         if (id == kTouch) return scanCode == BTN_TOUCH || scanCode == BTN_TOOL_MOUSE || (scanCode >= BTN_MOUSE && scanCode <= BTN_TASK);
         return id == kKeyboard && scanCode > 0 && scanCode < BTN_MISC;
     }
     bool hasKeyCode(RawDeviceId id, int32_t keyCode) const override {
+        if (evdev(id)) return mEvdev->hasKeyCode(id - kEvdev, keyCode);
         const KeyMap* map = keyMap(id);
         return map != nullptr && map->haveKeyLayout() && !map->keyLayoutMap->findScanCodesForKey(keyCode).empty();
     }
-    bool hasLed(RawDeviceId, int32_t) const override { return false; }
-    void setLedState(RawDeviceId, int32_t, bool) override {}
-    void getVirtualKeyDefinitions(RawDeviceId, std::vector<VirtualKeyDefinition>&) const override {}
+    bool hasLed(RawDeviceId id, int32_t led) const override { return evdev(id) && mEvdev->hasLed(id - kEvdev, led); }
+    void setLedState(RawDeviceId id, int32_t led, bool on) override {
+        if (evdev(id)) mEvdev->setLedState(id - kEvdev, led, on);
+    }
+    void getVirtualKeyDefinitions(RawDeviceId id, std::vector<VirtualKeyDefinition>& outVirtualKeys) const override {
+        if (evdev(id)) mEvdev->getVirtualKeyDefinitions(id - kEvdev, outVirtualKeys);
+    }
     const std::shared_ptr<KeyCharacterMap> getKeyCharacterMap(RawDeviceId id) const override {
+        if (evdev(id)) return mEvdev->getKeyCharacterMap(id - kEvdev);
         const KeyMap* map = keyMap(id);
         return map != nullptr ? map->keyCharacterMap : nullptr;
     }
-    bool setKeyboardLayoutOverlay(RawDeviceId, std::shared_ptr<KeyCharacterMap>) override { return false; }
-    void vibrate(RawDeviceId, const VibrationElement&) override {}
-    void cancelVibrate(RawDeviceId) override {}
-    std::vector<int32_t> getVibratorIds(RawDeviceId) const override { return {}; }
-    std::optional<int32_t> getBatteryCapacity(RawDeviceId, int32_t) const override { return std::nullopt; }
-    std::optional<int32_t> getBatteryStatus(RawDeviceId, int32_t) const override { return std::nullopt; }
-    void requestReopenDevices() override {}
+    bool setKeyboardLayoutOverlay(RawDeviceId id, std::shared_ptr<KeyCharacterMap> map) override {
+        return evdev(id) && mEvdev->setKeyboardLayoutOverlay(id - kEvdev, std::move(map));
+    }
+    void vibrate(RawDeviceId id, const VibrationElement& effect) override {
+        if (evdev(id)) mEvdev->vibrate(id - kEvdev, effect);
+    }
+    void cancelVibrate(RawDeviceId id) override {
+        if (evdev(id)) mEvdev->cancelVibrate(id - kEvdev);
+    }
+    std::vector<int32_t> getVibratorIds(RawDeviceId id) const override {
+        return evdev(id) ? mEvdev->getVibratorIds(id - kEvdev) : std::vector<int32_t>();
+    }
+    std::optional<int32_t> getBatteryCapacity(RawDeviceId id, int32_t batteryId) const override {
+        return evdev(id) ? mEvdev->getBatteryCapacity(id - kEvdev, batteryId) : std::nullopt;
+    }
+    std::optional<int32_t> getBatteryStatus(RawDeviceId id, int32_t batteryId) const override {
+        return evdev(id) ? mEvdev->getBatteryStatus(id - kEvdev, batteryId) : std::nullopt;
+    }
+    void requestReopenDevices() override { mEvdev->requestReopenDevices(); }
     void wake() override { uint64_t one = 1; (void)write(mWake.get(), &one, sizeof(one)); }
     void dump(std::string& dump) const override {
         dump += "Event Hub State (AHL Wayland bridge):\n";
         dump += mClient.ok() ? "  bridge connected\n" : "  bridge not connected\n";
+        {
+            std::scoped_lock l(mEvdevLock);
+            dump += base::StringPrintf("  seat's keyboard focus on a window of Android's: %s\n  game controllers (devices below):",
+                                       mSeatFocus ? "yes" : "no");
+            for (RawDeviceId id : mControllers) dump += base::StringPrintf(" %d", id);
+            dump += "\n";
+        }
+        mEvdev->dump(dump);
     }
-    void monitor() const override {}
+    void monitor() const override { mEvdev->monitor(); }
 
     // the pointer the bridge shows (the pointer controller): sent now and to a bridge that connects later
     void pointer(const WirePointer& w, base::unique_fd pixels) {
@@ -274,16 +368,91 @@ public:
         sendPointerLocked();
     }
 
-    bool isDeviceEnabled(RawDeviceId id) const override { return id == kTouch || id == kKeyboard || id == kVirtual; }
-    status_t enableDevice(RawDeviceId) override { return OK; }
-    status_t disableDevice(RawDeviceId) override { return OK; }
-    std::filesystem::path getSysfsRootPath(RawDeviceId) const override { return {}; }
-    void sysfsNodeChanged(const std::string&) override {}
-    bool setKernelWakeEnabled(RawDeviceId, bool) override { return false; }
+    bool isDeviceEnabled(RawDeviceId id) const override {
+        if (evdev(id)) return mEvdev->isDeviceEnabled(id - kEvdev);
+        return id == kTouch || id == kKeyboard || id == kVirtual;
+    }
+    status_t enableDevice(RawDeviceId id) override { return evdev(id) ? mEvdev->enableDevice(id - kEvdev) : OK; }
+    status_t disableDevice(RawDeviceId id) override { return evdev(id) ? mEvdev->disableDevice(id - kEvdev) : OK; }
+    std::filesystem::path getSysfsRootPath(RawDeviceId id) const override {
+        return evdev(id) ? mEvdev->getSysfsRootPath(id - kEvdev) : std::filesystem::path();
+    }
+    void sysfsNodeChanged(const std::string& sysfsNodePath) override { mEvdev->sysfsNodeChanged(sysfsNodePath); }
+    bool setKernelWakeEnabled(RawDeviceId id, bool enabled) override {
+        return evdev(id) && mEvdev->setKernelWakeEnabled(id - kEvdev, enabled);
+    }
 
 private:
     const KeyMap* keyMap(RawDeviceId id) const {
         return id == kKeyboard ? &mKeyMap : id == kVirtual ? &mVirtualMap : nullptr;
+    }
+
+    // A game controller among EventHub's devices (id: EventHub's own): a device with a gamepad's buttons, or a joystick without a
+    // keyboard's keys (a keyboard's media keys with a volume axis and numbered buttons are a joystick to EventHub, and the
+    // desktop's all the same). Never a keyboard with letters, a pointer or a touch device.
+    bool isGameController(RawDeviceId id) const {
+        const ftl::Flags<InputDeviceClass> classes = mEvdev->getDeviceClasses(id);
+        if (classes.any(ftl::Flags<InputDeviceClass>(InputDeviceClass::ALPHAKEY) | InputDeviceClass::CURSOR |
+                        InputDeviceClass::TOUCH | InputDeviceClass::TOUCH_MT | InputDeviceClass::TOUCHPAD))
+            return false;
+        if (classes.test(InputDeviceClass::GAMEPAD)) return true;
+        if (!classes.test(InputDeviceClass::JOYSTICK)) return false;
+        for (int32_t code = 1; code <= KEY_MAX; code++) {   // the keys EventHub counts as a keyboard's (openDeviceLocked)
+            if (code == BTN_MISC) code = BTN_WHEEL;
+            if (mEvdev->hasScanCode(id, code)) return false;
+        }
+        return true;
+    }
+
+    // EventHub's thread: its devices and events, the game controllers' for the reader (getEvents)
+    void readControllers() {
+        for (;;) {
+            std::vector<RawEvent> in = mEvdev->getEvents(-1);
+            std::scoped_lock l(mEvdevLock);
+            for (RawEvent& e : in) {
+                if (e.type == DEVICE_ADDED) {
+                    const InputDeviceIdentifier identifier = mEvdev->getDeviceIdentifier(e.deviceId);
+                    if (!isGameController(e.deviceId)) {
+                        if (e.deviceId != kVirtual) {   // (EventHub's own virtual keyboard: this source has its own)
+                            mEvdev->disableDevice(e.deviceId);
+                            LOG(INFO) << "event hub source: \"" << identifier.name << "\" is the desktop's: closed, nothing read";
+                        }
+                        continue;
+                    }
+                    mControllers.insert(e.deviceId);
+                    LOG(INFO) << "event hub source: game controller \"" << identifier.name << "\"";
+                } else if (e.type == DEVICE_REMOVED) {
+                    if (mControllers.erase(e.deviceId) == 0) continue;
+                } else if (!mSeatFocus || mControllers.count(e.deviceId) == 0) {
+                    continue;
+                }
+                e.deviceId += kEvdev;
+                mPending.push_back(e);
+            }
+            if (!mPending.empty()) wake();
+        }
+    }
+    // what readControllers has for the reader, after events; whether there was something
+    bool takeControllers(std::vector<RawEvent>& events) {
+        std::scoped_lock l(mEvdevLock);
+        if (mPending.empty()) return false;
+        events.insert(events.end(), mPending.begin(), mPending.end());
+        mPending.clear();
+        return true;
+    }
+    // The seat's keyboard focus came to a window of Android's or left them: the controllers' events from then on are dropped,
+    // as the kernel tells of events it dropped (the reader resets the device at the next report: InputDevice::process)
+    void seatFocus(bool focus) {
+        std::scoped_lock l(mEvdevLock);
+        if (focus == mSeatFocus) return;
+        mSeatFocus = focus;
+        LOG(INFO) << "event hub source: the seat's keyboard focus " << (focus ? "on a window of Android's" : "elsewhere");
+        if (focus) return;
+        const nsecs_t now = systemTime(SYSTEM_TIME_MONOTONIC);
+        for (RawDeviceId id : mControllers) {
+            mPending.push_back({.when = now, .readTime = now, .deviceId = id + kEvdev, .type = EV_SYN, .code = SYN_DROPPED});
+            mPending.push_back({.when = now, .readTime = now, .deviceId = id + kEvdev, .type = EV_SYN, .code = SYN_REPORT});
+        }
     }
 
     void sendPointerLocked() {
@@ -316,6 +485,11 @@ private:
     bool mAdded = false;
     mutable std::mutex mLock;
     std::set<int32_t> mDown;   // scan codes of keys held
+    std::unique_ptr<EventHub> mEvdev;   // AOSP's, on /dev/input
+    mutable std::mutex mEvdevLock;
+    std::set<RawDeviceId> mControllers;   // its devices the reader has (EventHub's ids)
+    std::vector<RawEvent> mPending;       // their events for the reader
+    bool mSeatFocus = false;
 };
 
 EventHubSource* gSource = nullptr;   // the one InputManager made

@@ -67,6 +67,10 @@ constexpr int64_t kGoneAfterNs = 500000000;   // a task without layers for this 
 // connection made after the task's first frame and a broker busy at boot
 constexpr int64_t kToldWithinNs = 1000000000;
 constexpr int32_t kTouch = 1, kKeyboard = 2;   // devices of the EventHub source (vendor/ahl/input/EventHubSource.cpp)
+// ... and the seat itself: whether its keyboard focus is on a window of Android's (type kSeatFocus, value 1 or 0). Game
+// controllers are no part of the seat; the source reads them and hands their events on only while the focus is here. A seat
+// without a keyboard has no keyboard focus to tell: there the window the desktop shows active (xdg_toplevel's state) has it
+constexpr int32_t kSeatDevice = 0, kSeatFocus = 1;
 constexpr int32_t kNoOpWidth = 720, kNoOpHeight = 1280, kNoOpDpi = 320;   // as findNoOpDisplays (DisplayFinder.cpp)
 constexpr uint32_t kNoOpHz = 30;
 // WindowManager's types of the system's dialogs (WindowManager.LayoutParams): a window of no task of one of them is a
@@ -368,6 +372,10 @@ struct WaylandFrameComposer::State {
     wp_viewport* cursorViewport = nullptr;
     wl_buffer* cursorBuffer = nullptr;
     int32_t keyboardTask = 0;   // the task whose window has the keyboard (wl_keyboard.enter)
+    bool keyboardFocus = false;   // a surface of Android's has it (a task's window or a system dialog's)
+    int32_t activeTask = 0;       // the task whose window the desktop shows active (xdg_toplevel's state activated)
+    std::mutex seatMu;            // seatFocusTold and its message
+    bool seatFocusTold = false;
 
     // an activation asked for (xdg_activation_v1.activate): whether the compositor grants it is known after a while
     // (Wayland is right, §9)
@@ -410,6 +418,14 @@ struct WaylandFrameComposer::State {
         input(device, EV_SYN, SYN_REPORT, 0);
         if (inputFd >= 0) (void)send(inputFd, pending.data(), pending.size() * sizeof(WireEvent), MSG_NOSIGNAL);
         pending.clear();
+    }
+    void seatFocus(bool again = false) {   // to the EventHub source: when it changed, and again when the source connects
+        const bool focus = keyboard != nullptr ? keyboardFocus : activeTask != 0;
+        std::scoped_lock l(seatMu);
+        if (focus == seatFocusTold && !again) return;
+        seatFocusTold = focus;
+        const WireEvent w{nowNs(), kSeatDevice, kSeatFocus, 0, focus ? 1 : 0};
+        if (inputFd >= 0) (void)send(inputFd, &w, sizeof(w), MSG_NOSIGNAL);
     }
     Task* taskOf(wl_surface* s) {
         std::scoped_lock l(mu);
@@ -514,6 +530,9 @@ void toplevelConfigure(void* data, xdg_toplevel*, int32_t width, int32_t height,
     }
     if (activated != t->activated) {
         t->activated = activated;
+        if (activated) t->st->activeTask = t->id;
+        else if (t->st->activeTask == t->id) t->st->activeTask = 0;
+        t->st->seatFocus();
         if (!t->system()) t->st->tell("%s %d", activated ? "focus" : "blur", t->id);
         else ALOGI("hwc3-wayland: task %d: %s", t->id, activated ? "activated" : "not activated");
     }
@@ -695,9 +714,16 @@ void keyboardEnter(void* data, wl_keyboard*, uint32_t, wl_surface* s, wl_array*)
     auto* st = static_cast<State*>(data);
     State::Task* t = st->taskOf(s);
     st->keyboardTask = t ? t->id : 0;
+    st->keyboardFocus = true;
+    st->seatFocus();
     ALOGI("hwc3-wayland: keyboard focus on task %d", t ? t->id : -1);
 }
-void keyboardLeave(void* data, wl_keyboard*, uint32_t, wl_surface*) { static_cast<State*>(data)->keyboardTask = 0; }
+void keyboardLeave(void* data, wl_keyboard*, uint32_t, wl_surface*) {
+    auto* st = static_cast<State*>(data);
+    st->keyboardTask = 0;
+    st->keyboardFocus = false;
+    st->seatFocus();
+}
 void keyboardKey(void* data, wl_keyboard*, uint32_t serial, uint32_t, uint32_t key, uint32_t state) {
     auto* st = static_cast<State*>(data);
     if (state == WL_KEYBOARD_KEY_STATE_RELEASED) {   // as a button (Mutter takes the last key release's serial)
@@ -723,6 +749,7 @@ void seatCapabilities(void* data, wl_seat* seat, uint32_t caps) {
     if ((caps & WL_SEAT_CAPABILITY_KEYBOARD) && st->keyboard == nullptr) {
         st->keyboard = wl_seat_get_keyboard(seat);
         wl_keyboard_add_listener(st->keyboard, &kKeyboardL, st);
+        st->seatFocus();   // from now on the keyboard's
     }
 }
 void seatName(void*, wl_seat*, const char*) {}
@@ -1177,6 +1204,10 @@ void State::createSystemToplevel(Task* t) {
 
 void State::destroyToplevel(Task* t) {
     if (pointerTask == t) pointerTask = nullptr, band = 0;
+    if (activeTask == t->id) {
+        activeTask = 0;
+        seatFocus();
+    }
     for (auto& [id, p] : planes)
         if (p->task == t->id) dropSurface(p.get());
     t->order.clear();
@@ -1715,7 +1746,10 @@ void State::loop() {
                 ALOGI("hwc3-wayland: the broker's desktop tasks %s (they tell every task now)", tasksPath.c_str());
                 tell("scale %ld", std::lround(scale * 120));   // the desktop's scale, in 1/120 (as wp_fractional_scale_v1)
             }
-            if (inputFd < 0 && (inputFd = connectUnix(inputPath, SOCK_SEQPACKET)) >= 0) ALOGI("hwc3-wayland: EventHub source %s", inputPath.c_str());
+            if (inputFd < 0 && (inputFd = connectUnix(inputPath, SOCK_SEQPACKET)) >= 0) {
+                ALOGI("hwc3-wayland: EventHub source %s", inputPath.c_str());
+                seatFocus(true);
+            }
             nextConnect = now + 500000000;
         }
         {
