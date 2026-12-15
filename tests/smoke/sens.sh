@@ -13,7 +13,7 @@
 # usage: sens.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.senstest; HL=vendor.sensors-hal-multihal.log
-rm -f $O/steps.txt $O/fake*.log $O/[ab]-*.txt
+rm -rf $O/steps.txt $O/fake*.log $O/[ab]-*.txt $O/a-log
 fake() {   # LOG ARGS...: the fake service (sensorfake.py ARGS) on the bus OUTDIR/sysbus; its commands through c
   rm -f $O/ctl $O/sysbus; mkfifo $O/ctl; FL=$O/$1; shift
   python3 -I $B/sensorfake.py $O/sysbus "$@" < $O/ctl > $FL 2>&1 & FP=$!
@@ -23,7 +23,7 @@ fake() {   # LOG ARGS...: the fake service (sensorfake.py ARGS) on the bus OUTDI
 c() { local n=$(grep -c '^done ' $FL); echo "$*" >&7; for i in $(seq 50); do [ $(grep -c '^done ' $FL) -gt $n ] && break; sleep 0.1; done; }   # a command, done
 calls() { grep -c "^call $1\$" $FL; }
 mark() { N0=$(applog $P | wc -l); }
-since() { applog $P | tail -n +$((N0 + 1)); }
+since() { applog $P | tail -n +$((N0 + 1)) | grep -a 'SENS '; }
 step() {   # NAME REGEX [S]: a line of the app since mark comes within S seconds (default 10); the result in OUTDIR/steps.txt
   for i in $(seq $(( ${3:-10} * 10 ))); do since | grep -qE "$2" && { echo "$1 ok" >> $O/steps.txt; return 0; }; sleep 0.1; done
   echo "$1 missing" >> $O/steps.txt; return 1
@@ -47,6 +47,13 @@ echo "before $(rotation)" > $O/a-rotation.txt
 c set AccelerometerOrientation '"left-up"'; step left-up 'SENS event 27 3.0 age ok'
 sleep 2; app --es do mark --es name left-up; step mark-left-up 'SENS mark left-up'; echo "left-up $(rotation)" >> $O/a-rotation.txt
 c set AccelerometerOrientation '"normal"'; step normal 'SENS event 27 0.0 age ok'
+# the display's rotation with Android's auto-rotate setting on (off by default, SettingsProvider's def_accelerometer_rotation)
+echo "setting $(sh settings get system accelerometer_rotation)" >> $O/a-rotation.txt
+sh settings put system accelerometer_rotation 1 >> $O/drive.txt 2>&1; sleep 1
+c set AccelerometerOrientation '"left-up"'; sleep 3; app --es do mark --es name auto-left-up; step mark-auto-left-up 'SENS mark auto-left-up'
+echo "auto left-up $(rotation)" >> $O/a-rotation.txt; dumpsys sensorservice > $O/a-dumpsys-auto.txt 2>&1; dumpsys window displays > $O/a-displays-auto.txt 2>&1
+c set AccelerometerOrientation '"normal"'; sleep 3; echo "auto normal $(rotation)" >> $O/a-rotation.txt
+sh settings put system accelerometer_rotation 0 >> $O/drive.txt 2>&1; sleep 1
 mark; app --es do flush; step flush-light 'SENS flush complete 5$'; step flush-proximity 'SENS flush complete 8$'; step flush-orientation 'SENS flush complete 27$'
 # a sensor of the list goes and comes back
 mark; c set HasProximity false; c set ProximityNear false; none gone-silent 'SENS event 8 '
@@ -55,12 +62,13 @@ c set HasProximity true; step back-proximity 'SENS event 8 5.0 age ok'
 mark; c drop; c set LightLevel 50.0; none dropped-silent 'SENS event 5 '
 c own; step back-light 'SENS event 5 50.0 age ok'
 # the app's uid idle: SensorService sends it no events
-mark; app --es do back; step back 'SENS back true'
-start hello io.github.jimbambuli.ahl.hello/.Main; sleep 1
-sh activity make-uid-idle $P > $O/idle.txt 2>&1; sleep 1
-dumpsys sensorservice > $O/a-dumpsys-idle.txt 2>&1
+# (its activity finished, its process cached and its listener still registered; `am make-uid-idle` instead of the minute
+# ActivityManager waits)
+mark; app --es do finish; step finish 'SENS finish'; sleep 2
+sh activity make-uid-idle $P > $O/idle.txt 2>&1
+for i in $(seq 50); do dumpsys sensorservice > $O/a-dumpsys-idle.txt 2>&1; grep -q 'has sensor access: false' $O/a-dumpsys-idle.txt && break; sleep 0.1; done
 mark; c set LightLevel 77.0; none idle-silent 'SENS event 5 77.0'
-app --es do mark --es name front; step front 'SENS mark front'
+start front $P/.Main; step front 'SENS done'
 c set LightLevel 88.0; step active-light 'SENS event 5 88.0 age ok'
 r0=$(calls ReleaseLight); mark; app --es do stop; step unregistered 'SENS unregistered'
 for i in $(seq 50); do [ $(calls ReleaseLight) -gt $r0 ] && [ $(calls ReleaseProximity) -ge 1 ] && [ $(calls ReleaseAccelerometer) -ge 1 ] && break; sleep 0.1; done
@@ -98,7 +106,7 @@ chk "the sensors are claimed from the service while the app listens" "[ $(grep -
 chk "a flush completes for each sensor" "stepped flush-light && stepped flush-proximity && stepped flush-orientation"
 chk "a sensor of the list that goes is silent, and reports again when it is back (claimed anew)" "stepped gone-silent && stepped back-proximity && [ $(grep -c '^call ClaimProximity$' $O/fake1.log) -ge 2 ]"
 chk "the service goes and comes back: the light reports again" "stepped dropped-silent && stepped back-light"
-chk "an app whose uid is idle gets no events (SensorService's rule), again when it is in front" "grep -q 'Idle' $O/idle.txt || true; stepped back && stepped idle-silent && stepped front && stepped active-light"
+chk "an app whose uid is idle gets no events (SensorService's rule), again when it is in front" "stepped finish && grep -q 'senstest.* has sensor access: false' $O/a-dumpsys-idle.txt && stepped idle-silent && stepped front && stepped active-light"
 chk "the claims are released when the app unregisters" "stepped unregistered && [ $(grep -c '^call ReleaseLight$' $O/fake1.log) -ge 1 ] && [ $(grep -c '^call ReleaseProximity$' $O/fake1.log) -ge 1 ] && [ $(grep -c '^call ReleaseAccelerometer$' $O/fake1.log) -ge 1 ]"
 chk "no service at the start: no sensor but the dynamic sensors' meta sensor, no feature" "grep -q 'SENS sensors 1$' $B2 && grep -q 'SENS sensor 32 android.sensor.dynamic_sensor_meta' $B2 && grep -q 'SENS default light null' $B2 && grep -q 'SENS feature light false proximity false accelerometer false' $B2 && grep -q 'SENS dynamic discovery true dynamic sensors 0' $B2"
 chk "the service comes: its light sensor is a dynamic sensor with the reading of now and its changes" "stepped dynamic-light && stepped dynamic-light-first && stepped dynamic-light-change"

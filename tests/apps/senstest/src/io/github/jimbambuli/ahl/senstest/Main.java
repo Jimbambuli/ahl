@@ -7,6 +7,7 @@ import android.content.res.Configuration;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener2;
+import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
 import android.os.Bundle;
 import android.os.SystemClock;
@@ -16,27 +17,32 @@ import android.widget.TextView;
 /** The sensors as an app sees them (public SDK only). Every step is a line "SENS ..." in the log. Started with the extra
  *  "mode": "list" names the sensors, the default sensors and the features; without it the app listens to the light, the
  *  proximity and the device orientation sensor and to every dynamic sensor that comes, and names the display's rotation.
- *  A new intent with "do": "flush" flushes the listener, "stop" unregisters it, "mark" writes a line, "back" moves the
- *  app's task to the back. */
-public class Main extends Activity implements SensorEventListener2 {
+ *  The listener is the process's, not the activity's: it stays registered when the activity is finished.
+ *  A new intent with "do": "flush" flushes the listener, "stop" unregisters it, "mark" writes a line, "finish" finishes
+ *  the activity. */
+public class Main extends Activity {
     static final String TAG = "senstest";
     static final int TYPE_DEVICE_ORIENTATION = 27;   // Sensor.TYPE_DEVICE_ORIENTATION, not in the SDK
+    static final SensorEventListener LISTENER = new SensorEventListener2() {
+        @Override public void onSensorChanged(SensorEvent e) {
+            long age = (SystemClock.elapsedRealtimeNanos() - e.timestamp) / 1000000;
+            out("event " + e.sensor.getType() + " " + e.values[0] + " age " + (age >= 0 && age < 1000 ? "ok" : age + " ms"));
+        }
+        @Override public void onAccuracyChanged(Sensor s, int accuracy) { }
+        @Override public void onFlushCompleted(Sensor s) { out("flush complete " + s.getType()); }
+    };
+    static boolean listening;
     SensorManager sm;
-    TextView text;
 
-    void out(String s) {
-        Log.i(TAG, "SENS " + s);
-        text.append(s + "\n");
-    }
+    static void out(String s) { Log.i(TAG, "SENS " + s); }
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
-        text = new TextView(this);
-        setContentView(text);
-        sm = getSystemService(SensorManager.class);
+        setContentView(new TextView(this));
+        sm = getApplicationContext().getSystemService(SensorManager.class);
         if ("list".equals(getIntent().getStringExtra("mode"))) list();
-        else listen();
-        out("done");
+        else if (!listening) listen();
+        out("done rotation " + getDisplay().getRotation());
     }
 
     String name(Sensor s) {
@@ -62,26 +68,26 @@ public class Main extends Activity implements SensorEventListener2 {
     void listen() {
         for (int type : new int[] {Sensor.TYPE_LIGHT, Sensor.TYPE_PROXIMITY, TYPE_DEVICE_ORIENTATION}) {
             Sensor s = sm.getDefaultSensor(type);
-            out("register " + type + " " + (s != null && sm.registerListener(this, s, SensorManager.SENSOR_DELAY_NORMAL)));
+            out("register " + type + " " + (s != null && sm.registerListener(LISTENER, s, SensorManager.SENSOR_DELAY_NORMAL)));
         }
         sm.registerDynamicSensorCallback(new SensorManager.DynamicSensorCallback() {
             @Override public void onDynamicSensorConnected(Sensor s) {
                 out("dynamic connected " + name(s) + " listed " + sm.getDynamicSensorList(s.getType()).contains(s)
-                        + " register " + sm.registerListener(Main.this, s, SensorManager.SENSOR_DELAY_NORMAL));
+                        + " register " + sm.registerListener(LISTENER, s, SensorManager.SENSOR_DELAY_NORMAL));
             }
             @Override public void onDynamicSensorDisconnected(Sensor s) {
                 out("dynamic disconnected " + s.getType() + " listed " + sm.getDynamicSensorList(s.getType()).contains(s));
             }
         });
-        out("rotation " + getDisplay().getRotation());
+        listening = true;
     }
 
     @Override protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
         String d = i.getStringExtra("do");
-        if ("flush".equals(d)) out("flush " + sm.flush(this));
-        else if ("stop".equals(d)) { sm.unregisterListener(this); out("unregistered"); }
-        else if ("back".equals(d)) out("back " + moveTaskToBack(true));
+        if ("flush".equals(d)) out("flush " + sm.flush(LISTENER));
+        else if ("stop".equals(d)) { sm.unregisterListener(LISTENER); out("unregistered"); }
+        else if ("finish".equals(d)) { out("finish"); finish(); }
         else if ("mark".equals(d)) out("mark " + i.getStringExtra("name") + " rotation " + getDisplay().getRotation());
     }
 
@@ -89,11 +95,4 @@ public class Main extends Activity implements SensorEventListener2 {
         super.onConfigurationChanged(c);
         out("configuration orientation " + c.orientation + " rotation " + getDisplay().getRotation());
     }
-
-    @Override public void onSensorChanged(SensorEvent e) {
-        long age = (SystemClock.elapsedRealtimeNanos() - e.timestamp) / 1000000;
-        out("event " + e.sensor.getType() + " " + e.values[0] + " age " + (age >= 0 && age < 1000 ? "ok" : age + " ms"));
-    }
-    @Override public void onAccuracyChanged(Sensor s, int accuracy) { }
-    @Override public void onFlushCompleted(Sensor s) { out("flush complete " + s.getType()); }
 }
