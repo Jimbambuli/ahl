@@ -61,6 +61,10 @@ public class Main extends Activity {
                 @Override public void onConnectionStateChange(BluetoothGatt g, int status, int state) { log("auto state " + status + " " + state); } }); break;
             case "bond": log("createBond " + ad.getRemoteDevice(CLASSIC).createBond()); break;
             case "unbond": log("removeBond " + BluetoothDevice.class.getMethod("removeBond").invoke(ad.getRemoteDevice(CLASSIC))); break;
+            case "unbondle": log("removeBond le " + BluetoothDevice.class.getMethod("removeBond").invoke(ad.getRemoteDevice(LE)) + " state " + ad.getRemoteDevice(LE).getBondState()); break;
+            case "pin": pin(); break;
+            case "relay": relay(); break;
+            case "foreign": foreign(); break;
             case "spp": spp(SPP); break;
             case "sppfail": spp(u(0x1199)); break;
             case "srv": srv(); break;
@@ -178,6 +182,29 @@ public class Main extends Activity {
     void reach() {
         for (String p : getIntent().getStringExtra("paths").split(":")) log("reach " + p + " " + new java.io.File(p).exists());
         try_("reach service", () -> Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, "ahl.bluetooth"));
+    }
+    /** Pairing is answered in the desktop's dialog alone: nothing an app answers is taken */
+    void pin() {
+        BluetoothDevice d = ad.getRemoteDevice(CLASSIC);
+        log("bond state " + d.getBondState());
+        try_("setPin", () -> d.setPin(new byte[] {'0', '0', '0', '0'}));
+        try_("setPairingConfirmation", () -> d.setPairingConfirmation(true));
+    }
+    /** As an app of the Bluetooth uid (signed with the platform's key: bt.sh): the binder of the stack's helper service, handed
+     *  to the app of another uid */
+    void relay() throws Exception {
+        android.os.IBinder b = (android.os.IBinder) Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, "ahl.bluetooth");
+        Bundle e = new Bundle();
+        e.putBinder("helper", b);
+        log("relay uid " + Process.myUid() + " service " + (b != null));
+        startActivity(new Intent().setClassName("io.github.jimbambuli.ahl.bt", Main.class.getName()).putExtra("url", "foreign").putExtra("binder", e).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+    }
+    /** A call of the helper service (IBluetoothHelper.close, its third method) from this app's uid */
+    void foreign() {
+        android.os.IBinder b = getIntent().getBundleExtra("binder").getBinder("helper");
+        android.os.Parcel d = android.os.Parcel.obtain(), r = android.os.Parcel.obtain();
+        d.writeInterfaceToken("ahl.bluetooth.IBluetoothHelper");
+        try_("foreign uid " + Process.myUid(), () -> { b.transact(android.os.IBinder.FIRST_CALL_TRANSACTION + 2, d, r, 0); r.readException(); return "taken"; });
     }
     void perm() {
         for (int p : new int[] {0, 3}) try_("socket " + p, () -> android.system.Os.socket(31 /* AF_BLUETOOTH */, p == 0 ? android.system.OsConstants.SOCK_SEQPACKET : android.system.OsConstants.SOCK_STREAM, p));

@@ -100,6 +100,10 @@ case $C in
     sh activity start-activity -W -n io.github.jimbambuli.ahl.bt/.Main --es url state > $O/start2.txt 2>&1; lwait 'BT done state' 40
     sh activity start-activity -W -n io.github.jimbambuli.ahl.bt/.Main --es url scan,3000,scanstop >> $O/start2.txt 2>&1; lwait 'BT done scanstop' 30
     sh activity start-activity -W -n io.github.jimbambuli.ahl.bt/.Main --es url reach,perm --es paths "$O/sysbus:/run/dbus/system_bus_socket:/var/run/dbus/system_bus_socket" >> $O/start2.txt 2>&1; lwait 'BT done perm' 30
+    # pairing by BlueZ (the fake's agent), then that pairing removed; a GATT client on the world's own link
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.bt/.Main --es url recv,bond >> $O/start2.txt 2>&1; lwait 'recv BOND_STATE_CHANGED 00:00:00:00:00:02 11 12' 30
+    cp $AHL_HOME/broker/misc/ahl_bluetooth/bonds $O/bonds.txt 2> /dev/null
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.bt/.Main --es url gatt >> $O/start2.txt 2>&1; lwait 'BT done gatt' 60
     grep -ah 'BT ' $L | sed 's/.*\(BT .*\)/\1/' > $O/app2.txt; sleep 1;;
   sensors)   # without the right to talk to the service (devcase.sh: --system-no-talk-name): the sensors the app lists
     sh package install -S $(stat -c %s $A/senstest.apk) < $A/senstest.apk >> $O/install.txt 2>&1

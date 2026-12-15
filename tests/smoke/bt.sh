@@ -11,13 +11,18 @@
 #    filter, with a PendingIntent, the beacons an app without location does not get; what the desktop changes as broadcasts;
 #    without the permissions; without location; no way to the system bus or the helper for an app or the shell, no
 #    Bluetooth socket; an app that ends in the middle of its scan; the adapter switched off and on by the desktop, bluetoothd
-#    gone and back, Android's own off and on (the desktop's adapter stays on);
+#    gone and back, Android's own off and on (the desktop's adapter stays on); pairing by BlueZ with the desktop's agent,
+#    refused and accepted, nothing of it answered by an app, a pairing of the world removed and one of the desktop not; a
+#    GATT client (services, MTU, reads, writes, notifications, an attribute's error, a restricted service), on the world's
+#    own link and on one the desktop had (which stays when the app goes), two apps on one device, a device that never appears;
 #  - world b, no BlueZ at the start: no feature, no service, no adapter for an app;
 #  - world c, the adapter off at the start: Android's Bluetooth is off; it follows the desktop's switch; an app of a target
 #    SDK before 33 may switch it on, as on a device (decision of 15.12.2026), and the user's answer to ACTION_REQUEST_ENABLE
-#    does; nothing ever switches the desktop's adapter off.
+#    does; nothing ever switches the desktop's adapter off. A companion device: CompanionDeviceManagerService and the
+#    dialog of an association request, which searches with the world's Bluetooth. The stack's helper service serves the
+#    Bluetooth uid alone: an app of another uid that is handed its binder (by .bt4, an app of the Bluetooth uid) is refused.
 # usage: bt.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
-export WORLD_MAX_S=280
+export WORLD_MAX_S=420
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.bt; P2=$P"2"; P3=$P"3"; N=android.permission
 HCI=/org/bluez/hci0; AD=org.bluez.Adapter1; DEV=org.bluez.Device1; LE=$HCI/dev_C0_00_00_00_00_01; CL=$HCI/dev_00_00_00_00_00_02
@@ -71,6 +76,37 @@ run a-scanpi $P scanpi,3000,pistop; since > $O/a-scanpi.txt
 s0=$(fakecalls StopDiscovery); sleep 1; c state; grep '^state ' $FL | tail -1 > $O/a-state-after-scans.txt
 # an app of a target SDK before 31, with the permissions of then
 run a-legacy $P3 state 30; since > $O/a-legacy.txt
+# pairing: BlueZ pairs and the desktop's agent asks (the fake: "agent asks"); refused once, then accepted; nothing an app
+# answers is taken. An app removes the world's own pairing; not the desktop's (the LE device's), nor one the world made and
+# the desktop then removed and made anew
+BONDS=$H/broker/misc/ahl_bluetooth/bonds
+mark $P; c reject; run a-bond-refused $P bond; step bond-bonding 'recv BOND_STATE_CHANGED 00:00:00:00:00:02 10 11$'; step bond-refused 'recv BOND_STATE_CHANGED 00:00:00:00:00:02 11 10 2$'
+mark $P; n0=$N0; run a-bond $P bond,pin; since > $O/a-bond.txt; remark $P $n0; step bond-bonded 'recv BOND_STATE_CHANGED 00:00:00:00:00:02 11 12$'; cp $BONDS $O/a-bonds-own.txt 2> /dev/null
+r0=$(grep -c ' RemoveDevice' $FL); run a-unbond-desktop $P3 unbondle; since > $O/a-unbond-desktop.txt; r1=$(grep -c ' RemoveDevice' $FL)
+mark $P; n0=$N0; run a-unbond $P3 unbond; since > $O/a-unbond.txt; remark $P $n0; step unbonded-own 'recv BOND_STATE_CHANGED 00:00:00:00:00:02 12 10 9$'; r2=$(grep -c ' RemoveDevice' $FL); cp $BONDS $O/a-bonds-removed.txt 2> /dev/null
+mark $P; n0=$N0; run a-bond-again $P bond; remark $P $n0; step bond-again 'recv BOND_STATE_CHANGED 00:00:00:00:00:02 11 12$'
+mark $P; c set $CL $DEV Bonded false; c set $CL $DEV Paired false; step desktop-unpaired 'recv BOND_STATE_CHANGED 00:00:00:00:00:02 12 10 9$'
+mark $P; c set $CL $DEV Paired true; c set $CL $DEV Bonded true; step desktop-paired 'recv BOND_STATE_CHANGED 00:00:00:00:00:02 10 12$'
+run a-unbond-foreign $P3 unbond; since > $O/a-unbond-foreign.txt; r3=$(grep -c ' RemoveDevice' $FL); cp $BONDS $O/a-bonds-foreign.txt 2> /dev/null
+c set $CL $DEV Bonded false; c set $CL $DEV Paired false
+# GATT. Meanwhile an app waits for a device that never appears (a direct connection: given up after 30 s)
+mark $P3; g0=$N0; start a-gone $P3/$P.Main --es url gattgone
+# the world's own link: BlueZ connects for the app and disconnects with it
+k0=$(grep -c ' Connect /' $FL); run a-gatt $P gatt 60; since > $O/a-gatt.txt; sleep 0.5; c state; grep '^state ' $FL | tail -1 > $O/a-gatt-after.txt; k1=$(grep -c ' Connect /' $FL)
+# a link the desktop has: an app uses it, subscribes, and ends; the device stays connected, the subscription ends
+c link $LE true; sleep 0.5; d0=$(grep -c ' Disconnect /' $FL)
+run a-desk $P2 gattkeep 30; since > $O/a-desk.txt; mark $P2; step desk-notify 'BT notify count' 10; c state; grep '^state ' $FL | tail -1 > $O/a-desk-used.txt
+n0=$(grep -c ' StopNotify' $FL); start a-desk-kill $P2/$P.Main --es url kill
+for i in $(seq 100); do [ $(grep -c ' StopNotify' $FL) -gt $n0 ] && break; sleep 0.1; done
+sleep 0.5; c state; grep '^state ' $FL | tail -1 > $O/a-desk-after.txt; d1=$(grep -c ' Disconnect /' $FL); k2=$(grep -c ' Connect /' $FL)
+c link $LE false; sleep 0.5
+# two apps on one device: one link of the world, one subscription; one app ends, the other keeps both; it ends, both end
+run a-two1 $P gattkeep 30; run a-two2 $P2 gattkeep 30; c state; grep '^state ' $FL | tail -1 > $O/a-two-both.txt; k3=$(grep -c ' Connect /' $FL)
+start a-two-kill1 $P/$P.Main --es url kill; sleep 2; mark $P2; step two-still 'BT notify count' 10; since > $O/a-two-other.txt; c state; grep '^state ' $FL | tail -1 > $O/a-two-one.txt
+d2=$(grep -c ' Disconnect /' $FL); start a-two-kill2 $P2/$P.Main --es url kill
+for i in $(seq 100); do [ $(grep -c ' Disconnect /' $FL) -gt $d2 ] && break; sleep 0.1; done
+sleep 0.5; c state; grep '^state ' $FL | tail -1 > $O/a-two-none.txt
+remark $P3 $g0; step gone 'BT gatt gone 147 0' 45; since > $O/a-gone.txt; sleep 1; c state; grep '^state ' $FL | tail -1 > $O/a-gone-after.txt
 # no way around the Bluetooth API: the system bus, the helper's service, a Bluetooth socket
 run a-reach $P reach 20 --es paths "$O/sysbus:/run/dbus/system_bus_socket:/var/run/dbus/system_bus_socket"; since > $O/a-reach.txt
 # without location (and without neverForLocation): no results
@@ -133,6 +169,17 @@ mark $P; c set $HCI $AD Powered false; step c-desktop-off2 'recv STATE_CHANGED 1
 run c-finish $P3 finish; sleep 1
 mark $P; start c-enable $P/$P.Main --es url enable; sleep 2; dumpsys activity activities 2> /dev/null | grep -m3 -E 'ResumedActivity|topResumedActivity' > $O/c-enable-activity.txt
 tap id/button1 >> $O/drive.txt 2>&1; step c-enable-result 'BT result 1 -1' 20; step c-enable-on 'recv STATE_CHANGED 11 12' 20
+# a companion device: the association request is CompanionDeviceManagerService's, its dialog (the system app
+# CompanionDeviceManager) searches with the world's Bluetooth; the user leaves it
+sh package list features > $O/c-features.txt 2>&1; dumpsys companiondevice > $O/c-dumpsys-companion.txt 2>&1
+s0=$(fakecalls StartDiscovery); run c-cdm $P cdm 20; step cdm-pending 'BT cdm pending' 10
+for i in $(seq 100); do [ $(fakecalls StartDiscovery) -gt $s0 ] && break; sleep 0.1; done; s1=$(fakecalls StartDiscovery)
+dumpsys activity activities 2> /dev/null | grep -m3 -E 'ResumedActivity|topResumedActivity' > $O/c-cdm-activity.txt
+key 4; step cdm-left 'BT result 3 0' 10; since > $O/c-cdm.txt
+# the helper's service: an app of the Bluetooth uid finds it and hands its binder to an app of another uid, whose call the
+# service refuses
+INSTALL_ARGS=-g install_apks $B/bt4.apk
+mark $P; start c-relay ${P}4/$P.Main --es url relay; step c-foreign 'BT try foreign uid' 20; since > $O/c-foreign.txt; applog ${P}4 | grep -a 'BT relay' > $O/c-relay.txt
 world_stop
 cp $O/logcat.txt $O/c-logcat.txt; cp $O/broker.log $O/c-broker.log; mv $O/log $O/c-log
 fake_end
@@ -156,6 +203,21 @@ chk "an app reaches no system bus (no socket of it in its sandbox) and not the h
 chk "an app opens no Bluetooth socket (AF_BLUETOOTH)" "[ $(grep -cE 'BT try socket [03] = ErrnoException' $O/a-perm.txt) = 2 ]"
 chk "without location and without neverForLocation: discovery is refused, the scan has no results" "grep -q 'BT startDiscovery false' $O/a-nolocation.txt && ! grep -q 'BT scan C0' $O/a-nolocation.txt && ! grep -q 'recv FOUND' $O/a-nolocation.txt"
 chk "without the Bluetooth permissions: SecurityException for the name, the bonded devices, discovery and a scan" "grep -q 'BT try getName = SecurityException' $O/a-perm.txt && grep -q 'BT try bonded = SecurityException' $O/a-perm.txt && grep -q 'BT try startDiscovery = SecurityException' $O/a-perm.txt && grep -q 'BT try scan = SecurityException' $O/a-perm.txt"
+chk "pairing: BlueZ pairs with the desktop's agent; refused there, the app has BOND_BONDING and BOND_NONE with the reason; accepted, BOND_BONDED" "stepped bond-bonding && stepped bond-refused && stepped bond-bonded && grep -q 'BT createBond true' $O/a-bond.txt && [ \$(grep -c 'agent asks' $FL) -ge 3 ]"
+chk "... nothing an app answers of a pairing is taken: setPin false, setPairingConfirmation not for an app; no agent of the world at BlueZ" "grep -q 'BT try setPin = false' $O/a-bond.txt && grep -q 'BT try setPairingConfirmation = SecurityException' $O/a-bond.txt && ! grep -q 'RegisterAgent' $FL"
+chk "the world's own pairing is kept as such, and an app removes it (BOND_NONE, removed at BlueZ)" "grep -qx '00:00:00:00:00:02' $O/a-bonds-own.txt && grep -q 'BT removeBond true' $O/a-unbond.txt && stepped unbonded-own && [ $r2 -gt $r1 ] && ! grep -q . $O/a-bonds-removed.txt"
+chk "a pairing of the desktop is not removed: removeBond false, the device stays bonded, BlueZ is not asked" "grep -q 'BT removeBond le false state 12' $O/a-unbond-desktop.txt && [ $r1 = $r0 ]"
+chk "... nor one the world made and the desktop removed and made anew" "stepped bond-again && stepped desktop-unpaired && stepped desktop-paired && grep -q 'BT removeBond false' $O/a-unbond-foreign.txt && [ $r3 = $r2 ] && ! grep -q . $O/a-bonds-foreign.txt"
+G=$O/a-gatt.txt
+chk "a GATT client: connected (BlueZ connects for the world), the services BlueZ resolved with their properties, the link's MTU" "grep -q 'BT gatt state 0 2' $G && grep -q 'BT gatt services 0 3' $G && grep -q 'BT gatt properties 18 14' $G && grep -q 'BT gatt mtu 185 0' $G && [ $k1 -gt $k0 ]"
+chk "... a read, a write with a response and one without, each read back; an attribute's error as its status; no RSSI of a link" "grep -q 'BT gatt read alt 0' $G && grep -q 'BT gatt write 0' $G && grep -q 'BT gatt read neu 0' $G && grep -q 'BT gatt read cmd 0' $G && grep -q 'BT gatt read  15' $G && grep -q 'BT gatt rssi 0 133' $G && grep -q \"WriteValue .*b'cmd' {'type': 'command'}\" $FL && grep -q \"WriteValue .*b'neu' {'type': 'request'}\" $FL"
+chk "... notifications through the client configuration (BlueZ's StartNotify), stopped through it" "[ \$(grep -c 'BT gatt descriptor 0' $G) = 2 ] && grep -q 'BT notify 00002a37-0000-1000-8000-00805f9b34fb \[0, 7[01]\]' $G && grep -q 'BT gatt notifications true' $G"
+chk "... disconnected by the app and connected again; a restricted service (FIDO) is not read by an app; the world's link and subscription are gone with it" "grep -q 'BT gatt state 0 0' $G && grep -qE 'BT gatt reconnect after [0-9]+ refusals' $G && [ \$(grep -c 'BT gatt state 0 2' $G) = 2 ] && grep -q 'BT try restricted = SecurityException' $G && grep -q \"notify 0 .* connected \[\]\" $O/a-gatt-after.txt"
+chk "a link the desktop has: an app uses it without BlueZ connecting anew, and gets notifications" "grep -q 'BT gatt state 0 2' $O/a-desk.txt && grep -q 'BT gatt services 0 3' $O/a-desk.txt && stepped desk-notify && grep -q \"notify 1 .* connected \['01'\]\" $O/a-desk-used.txt && [ $k2 = $k1 ]"
+chk "... the app ends: its subscription ends, the device stays connected (BlueZ is not asked to disconnect)" "grep -q \"notify 0 .* connected \['01'\]\" $O/a-desk-after.txt && [ $d1 = $d0 ]"
+chk "two apps on one device: one link of the world and one subscription at BlueZ" "grep -q \"notify 1 .* connected \['01'\]\" $O/a-two-both.txt && [ $k3 = $((k2 + 1)) ]"
+chk "... one ends: the other keeps the link and its notifications; it ends: the world's link and subscription end" "stepped two-still && ! grep -q 'kept state' $O/a-two-other.txt && grep -q \"notify 1 .* connected \['01'\]\" $O/a-two-one.txt && grep -q \"notify 0 .* connected \[\]\" $O/a-two-none.txt"
+chk "a device that never appears: the direct connection is given up after 30 s (GATT_CONNECTION_TIMEOUT), the world's search for it ends" "stepped gone && grep -q '^state discovery 0 ' $O/a-gone-after.txt"
 chk "an app ends in the middle of its scan: the world's discovery at BlueZ ends, another client's goes on" "stepped kill-scanning && grep -q '^state discovery 1 ' $O/a-other-before.txt && [ $s2 -gt $s1 ] && grep -q '^state discovery 1 ' $O/a-other-after.txt"
 chk "the desktop switches the adapter off: Android's Bluetooth goes off (STATE_OFF, broadcast); on: on again" "stepped desktop-off && grep -q 'BT state 10 enabled false' $O/a-off.txt && stepped desktop-on"
 chk "bluetoothd ends and comes back: off, then on with name and devices again; no crash of the stack, the system or the helper" "stepped bluez-gone && stepped bluez-back && grep -q 'BT state 12 enabled true' $O/a-back.txt && grep -q 'BT try bonded = \[C0:00:00:00:00:01 ' $O/a-back.txt && ! grep -aqE 'FATAL EXCEPTION|hals: ahl_bluetooth exited' $O/a-logcat.txt $O/a-broker.log"
@@ -165,4 +227,7 @@ chk "the adapter off at the start: the feature and the adapter are there, Androi
 chk "... the desktop switches it on: Android's Bluetooth goes on; off: off" "stepped c-desktop-on && stepped c-desktop-off"
 chk "an app of a target SDK before 33 switches Bluetooth on as on a device: the desktop's adapter goes on (decision of 15.12.2026)" "grep -q 'BT legacy enable true' $O/c-legacy.txt && stepped c-legacy-on && [ \"\$(cat $O/c-legacy-set.txt)\" -ge 1 ] && [ \"\$(cat $O/c-legacy-sets.txt)\" = \"\$(cat $O/c-legacy-set.txt)\" ]"
 chk "ACTION_REQUEST_ENABLE: the Settings app's dialog, and the user's answer switches the desktop's adapter and Android's Bluetooth on" "grep -q 'com.android.settings' $O/c-enable-activity.txt && stepped c-enable-result && stepped c-enable-on && [ \"\$(grep -c '^Set $HCI Powered True' $O/fake-c.log)\" -ge 2 ]"
+chk "companion devices: the feature and CompanionDeviceManagerService; an app has no association" "grep -q 'feature:android.software.companion_device_setup' $O/c-features.txt && ! grep -q \"Can't find service\" $O/c-dumpsys-companion.txt && grep -q 'BT cdm true associations 0' $O/c-cdm.txt"
+chk "... an association request: the dialog of the system app CompanionDeviceManager, which searches with the world's Bluetooth; the user leaves it" "stepped cdm-pending && grep -q 'com.android.companiondevicemanager' $O/c-cdm-activity.txt && [ $s1 -gt $s0 ] && stepped cdm-left"
+chk "the helper's service serves the Bluetooth uid alone: an app of that uid finds it; an app of another uid with its binder is refused by the service" "grep -q 'BT relay uid 1002 service true' $O/c-relay.txt && grep -qE 'BT try foreign uid 1[0-9]{4} = SecurityException' $O/c-foreign.txt && grep -aqE 'ahl_bluetooth *: refused: uid 1[0-9]{4} ' $O/c-logcat.txt"
 world_end
