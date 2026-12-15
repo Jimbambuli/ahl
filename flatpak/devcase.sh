@@ -40,6 +40,10 @@
 #          a pidfd of another app, a shared user id (isoshare, isoshare2)
 #          both ways, the broker's side with an app killed, its pid held by a process of no app, stopped and started again (AHL
 #          draft 8.3 §6.6; tests/smoke/pidns.sh, natively the part pidns)
+#   datapath an app's own data by the device's paths (/data/user/0/PKG, /storage/emulated/0/Android/...), which are symbolic
+#          links in a portal sub-sandbox: as the app resolves them and as the framework does in its process (the volume of a
+#          path, the space to allocate), for an app of its own uid, a shared user id and the system's packages; no path of
+#          an app of another uid (tests/smoke/datapath.sh, natively the part datapath)
 #   iso    isotest's isolated processes (android:isolatedProcess, an app zygote's, two instances): each in its own isolated uid
 #          under seccomp and Landlock, every known way to the app's files, sockets, processes and the broker as the app tried
 #          with direct system calls, and the app's way to them; the checks of tests/smoke/iso.sh's run with the kernel's Landlock
@@ -124,7 +128,7 @@ mkdir -p $O/apk; for a in hello gamepad senstest systest web camtest ststarter i
 [ $C = update ] && [ -z "$FP_UPDATE_COMMIT" ] && { echo "devcase.sh update: FP_UPDATE_COMMIT, the commit to update to" >&2; exit 2; }
 { [ $C = win ] || [ $C = arm64win ] || [ $C = microg ] || [ $C = gamepad ] || [ $C = setup ] || [ $C = setupneg ]; } && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh $C: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
 COMP=${FP_COMPOSITOR:-kwin}; case $COMP in kwin|mutter) ;; *) echo "devcase.sh: FP_COMPOSITOR kwin or mutter" >&2; exit 2;; esac
-cp $F/devcase-in.sh $O/in.sh; cp $S/pidns.sh $S/nspid.py $S/arm64check.sh $S/microgcheck.sh $S/viewdump.py $O/; HT=$(mktemp -d /tmp/ahl-dev.XXXXXX)
+cp $F/devcase-in.sh $O/in.sh; cp $S/pidns.sh $S/datapath.sh $S/nspid.py $S/arm64check.sh $S/microgcheck.sh $S/viewdump.py $O/; HT=$(mktemp -d /tmp/ahl-dev.XXXXXX)
 case $C in setup*) cp $F/../tests/probes/setup/setupcheck.sh $O/; rm -f $O/apk/gapp.apk $O/shot-want; [ -z "$FP_GAPP" ] || cp $FP_GAPP $O/apk/gapp.apk; echo "$FP_GPKG" > $O/gpkg
   [ $C = setup ] || [ -n "$FP_STARTER_APK" ] || { echo "devcase.sh setupneg: FP_STARTER_APK, the variant of the starter app" >&2; exit 2; };; esac
 [ $C = microg ] && { mkdir -p $O/microg; cp ${FP_MICROG:?the directory with the APKs of microG}/*.apk $O/microg/ || exit 2; }   # into the Flatpak with OUTDIR
@@ -404,6 +408,7 @@ case $C in
     chk "no portal call failed (the standard session bus: 16 descriptors per message)" "! grep -rq 'Portal call failed' $O/broker.log $O/home-log"
     chk "every portal call passed at most 16 descriptors (traced calls of every kind: at least 8)" "[ \$(grep -c . $O/fds.txt) -ge 8 ] && [ \$(sort -n $O/fds.txt | tail -1) -le 16 ]";;
   pidns) bash $O/pidns.sh check $O || ok=1;;
+  datapath) bash $O/datapath.sh check $O || ok=1;;
   iso)   # the checks of tests/smoke/iso.sh's run with the kernel's Landlock (its runs with test builds of the library for older
     # Landlock ABIs replace a file of the device world: natively only)
     cp $O/broker.log $O/kernel-broker.log; cp $O/logcat.txt $O/kernel-logcat.txt; . $S/isocheck.sh; iso_check kernel "";;

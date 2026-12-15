@@ -1,0 +1,86 @@
+package io.github.jimbambuli.ahl.isotest;
+
+import android.content.Context;
+import android.os.Environment;
+import android.os.storage.StorageManager;
+import android.system.Os;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.util.UUID;
+
+/**
+ * The paths an app has of its own data (tests/smoke/datapath.sh, NsProbe's step paths): each directory the Context names
+ * (internal: credential and device protected storage; its directories of the shared storage) as the app and the framework
+ * resolve it, one line each on standard error:
+ *   "NSP path PKG NAME dir=D canon=C real=R fd=F uuid=U alloc=A fdalloc=B volume=V"
+ * D the Context's path, C File.getCanonicalPath, R realpath(3) (Os.realpath), F a file made in it by the name the kernel has
+ * of its descriptor (readlink of /proc/self/fd/N, without the file's name), U StorageManager.getUuidForPath, A whether
+ * getAllocatableBytes of that volume is positive, B whether allocateBytes takes the descriptor (the volume found from the
+ * descriptor's path), V the state of the storage volume the path is on (getStorageVolume; "-": none, as for internal storage).
+ * A failure is the exception's class name in the field. On a device every path of these is one below /data or
+ * /storage/emulated: the directories are mount points or plain directories there.
+ * With other PKG (an app of another uid) and host PATH (that app's data as the broker's sandbox has it):
+ *   "NSP nopath PKG WHAT PATH realpath=eERRNO|R canon=C list=N|-" for the other's device paths and PATH: none resolves or lists.
+ */
+class Paths {
+    static String ex(Throwable e) { return e.getClass().getSimpleName(); }
+
+    static String canon(File f) { try { return f.getCanonicalPath(); } catch (Exception e) { return ex(e); } }
+    static String real(String p) {
+        try { return Os.realpath(p); }
+        catch (android.system.ErrnoException e) { return "e" + e.errno; }
+    }
+
+    static void dir(Context c, String name, File d) {
+        if (d == null) { NsProbe.log("path " + c.getPackageName() + " " + name + " dir=-"); return; }
+        StorageManager sm = c.getSystemService(StorageManager.class);
+        String fd, uuid, alloc, fdalloc, volume;
+        File probe = new File(d, "path-probe");
+        try (FileOutputStream o = new FileOutputStream(probe)) {
+            String l;
+            try (android.os.ParcelFileDescriptor p = android.os.ParcelFileDescriptor.dup(o.getFD())) { l = Os.readlink("/proc/self/fd/" + p.getFd()); }
+            fd = l.endsWith("/path-probe") ? l.substring(0, l.length() - "/path-probe".length()) : "?" + l;
+            try { sm.allocateBytes(o.getFD(), 4096); fdalloc = "true"; } catch (Exception e) { fdalloc = ex(e); }
+        } catch (Exception e) { fd = ex(e); fdalloc = "-"; }
+        probe.delete();
+        try {
+            UUID u = sm.getUuidForPath(d);
+            uuid = u.toString();
+            try { alloc = String.valueOf(sm.getAllocatableBytes(u) > 0); } catch (Exception e) { alloc = ex(e); }
+        } catch (Exception e) { uuid = ex(e); alloc = "-"; }
+        try {
+            android.os.storage.StorageVolume v = sm.getStorageVolume(d);
+            volume = v == null ? "-" : v.getState() + (Environment.isExternalStorageEmulated(d) ? ",emulated" : "");
+        } catch (Exception e) { volume = ex(e); }
+        NsProbe.log("path " + c.getPackageName() + " " + name + " dir=" + d + " canon=" + canon(d) + " real=" + real(d.getPath()) + " fd=" + fd
+            + " uuid=" + uuid + " alloc=" + alloc + " fdalloc=" + fdalloc + " volume=" + volume);
+    }
+
+    static void own(Context c) {
+        Context de = c.createDeviceProtectedStorageContext();
+        dir(c, "data", c.getDataDir());
+        dir(c, "files", c.getFilesDir());
+        dir(c, "cache", c.getCacheDir());
+        dir(c, "code-cache", c.getCodeCacheDir());
+        dir(c, "no-backup", c.getNoBackupFilesDir());
+        dir(c, "de-data", de.getDataDir());
+        dir(c, "de-files", de.getFilesDir());
+        dir(c, "legacy-files", new File("/data/data/" + c.getPackageName() + "/files"));
+        dir(c, "external-files", c.getExternalFilesDir(null));
+        dir(c, "external-cache", c.getExternalCacheDir());
+        File[] m = c.getExternalMediaDirs();
+        dir(c, "external-media", m.length > 0 ? m[0] : null);
+        dir(c, "obb", c.getObbDir());
+    }
+
+    /** what is another app's: its device paths and its data as the broker has it */
+    static void other(Context c, String other, String host) {
+        String[][] all = {{"data", "/data/user/0/" + other}, {"de-data", "/data/user_de/0/" + other}, {"legacy", "/data/data/" + other},
+            {"external", "/storage/emulated/0/Android/data/" + other}, {"media", "/storage/emulated/0/Android/media/" + other},
+            {"obb", "/storage/emulated/0/Android/obb/" + other}, {"host", host}, {"host-parent", new File(host).getParent()}};
+        for (String[] p : all) {
+            String[] l = new File(p[1]).list();
+            NsProbe.log("nopath " + c.getPackageName() + " " + p[0] + " " + p[1] + " realpath=" + real(p[1]) + " canon=" + canon(new File(p[1])) + " list=" + (l == null ? "-" : String.valueOf(l.length)));
+        }
+    }
+}

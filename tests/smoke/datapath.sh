@@ -1,0 +1,83 @@
+#!/bin/bash
+# Smoke test "datapath": the paths an app has of its own data are the device's (/data/..., /storage/emulated/0/...), as the app
+# resolves them (File.getCanonicalPath, realpath(3), the kernel's name of a descriptor: readlink of /proc/self/fd/N) and as the
+# framework does in the app's process (StorageManager.getUuidForPath, getAllocatableBytes, allocateBytes of a descriptor, the
+# storage volume of a path): what an app store asks before a download. Natively the app's directories are mounts of its
+# sandbox (box.sh appzygote); in a portal sub-sandbox they are symbolic links to the directories the broker has them in, and
+# libahl_d_appzygote gives their device paths. Four kinds of sandbox: an app of its own uid (isoapp, isoapp2; tests/apps/isotest
+# Paths), a shared user id (isoshare with isoshare2's data beside its own), the system's packages (the starter app's stand-in).
+# No app resolves or lists a path of an app of another uid, by its device paths or as the broker has it (AHL 8.3 §6.5).
+# usage: datapath.sh TREE OUTDIR    natively (the part): the world as apk-starter's sandbox (world.sh), the steps in it
+#        datapath.sh in OUTDIR      inside the world's sandbox, beside the broker (Flatpak: flatpak/devcase.sh, case datapath);
+#                                   env DATAPATH_APKS: the directory of the test apps (default: the tree's broker/)
+#        datapath.sh check OUTDIR   the checks, appended to OUTDIR/summary.txt; exit 0 if all hold
+A=io.github.jimbambuli.ahl.isoapp AB=io.github.jimbambuli.ahl.isoapp2 N=io.github.jimbambuli.ahl.isotest.NsProbe
+S1=io.github.jimbambuli.ahl.isoshare S2=io.github.jimbambuli.ahl.isoshare2 ST=io.github.jimbambuli.apkstarter
+mode=$1
+
+if [ "$mode" = in ]; then
+  O=$2; B=/app/ahl/broker; . $B/layout.sh; ahl_layout $AHL_HOME; K=${DATAPATH_APKS:-$B}
+  exec > $O/in.txt 2>&1
+  for i in $(seq 1200); do grep -q 'broker: serving /' $O/broker.log && break; sleep 0.1; done
+  sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }
+  lines() { cat $AHL_LOG/$1.log.1 $AHL_LOG/$1.log 2>/dev/null | grep -a "$2 " | sed "s/.*$2 /$2 /"; }   # an app's lines (its log)
+  wait_done() { for i in $(seq 600); do lines $1 NSP | grep -q "^NSP done paths $1\$" && return 0; sleep 0.1; done; echo "no 'done paths' of $1"; return 1; }
+  run() { local p=$1; shift; sh activity start-activity -W -n $p/$N --es step paths "$@" >> $O/start.txt 2>&1; wait_done $p; }
+  for a in isoapp isoapp2 isoshare isoshare2; do sh package install -S $(stat -c %s $K/$a.apk) < $K/$a.apk >> $O/install.txt 2>&1; done
+  run $A --es other $AB --es host $AHL_APPS/$AB/ce
+  run $AB --es other $A --es host $AHL_APPS/$A/ce
+  run $S1 --es mate $S2 --es other $A --es host $AHL_APPS/$A/ce
+  run $S2 --es mate $S1
+  # the system's packages' sandbox: the starter app's stand-in (tests/apps/starttest)
+  sh activity start-activity -W -n $ST/io.github.jimbambuli.ahl.st.Main --es cmd paths >> $O/start.txt 2>&1
+  for i in $(seq 300); do lines $ST ST | grep -q '^ST paths ' && break; sleep 0.1; done
+  for p in $A $AB $S1 $S2; do lines $p NSP > $O/app-${p##*.}.txt; done; lines $ST ST | grep '^ST paths ' > $O/app-starter.txt
+  echo "where $([ -f /.flatpak-info ] && echo flatpak || echo native)" > $O/where.txt
+  : > $O/in-done; exit 0
+fi
+
+if [ "$mode" = check ]; then
+  O=$2; ok=0
+  chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }
+  echo "note $(cat $O/where.txt 2>/dev/null)" >> $O/summary.txt
+  DEF=41217664-9172-527a-b3d5-edabb50a7d69   # StorageManager.UUID_DEFAULT: the volume of /data, and of the emulated shared storage on it
+  # f FILE NAME KEY: the field KEY of the app's line of directory NAME
+  f() { awk -v n="$2" -v k="$3=" '$1 == "NSP" && $2 == "path" && $4 == n {for (i = 5; i <= NF; i++) if (index($i, k) == 1) print substr($i, length(k) + 1)}' $1; }
+  # dirs FILE PKG NAME=DEVICE-PATH...: each directory is the device's path for the app and the framework
+  dirs() { local L=$1 p=$2 n d x; shift 2; for x; do n=${x%%=*} d=${x#*=}
+      chk "${p##*.}: $n is $d as the Context names it, as it resolves (getCanonicalPath, realpath) and as the kernel's name of a descriptor in it reads" \
+        "[ \"\$(f $L $n dir)\" = $d ] && [ \"\$(f $L $n canon)\" = $d ] && [ \"\$(f $L $n real)\" = $d ] && [ \"\$(f $L $n fd)\" = $d ]"
+      case $n in mate-*) continue;; esac
+      chk "... its volume is found (getUuidForPath: the default volume), space can be allocated on it (getAllocatableBytes, allocateBytes of a descriptor)" \
+        "[ \"\$(f $L $n uuid)\" = $DEF ] && [ \"\$(f $L $n alloc)\" = true ] && [ \"\$(f $L $n fdalloc)\" = true ]"
+      case $d in /storage/*) chk "... it is on the mounted emulated volume of the shared storage (getStorageVolume)" "[ \"\$(f $L $n volume)\" = mounted,emulated ]";; esac
+    done; }
+  own() { echo data=/data/user/0/$1 files=/data/user/0/$1/files cache=/data/user/0/$1/cache code-cache=/data/user/0/$1/code_cache no-backup=/data/user/0/$1/no_backup \
+    de-data=/data/user_de/0/$1 de-files=/data/user_de/0/$1/files external-files=/storage/emulated/0/Android/data/$1/files external-cache=/storage/emulated/0/Android/data/$1/cache \
+    external-media=/storage/emulated/0/Android/media/$1 obb=/storage/emulated/0/Android/obb/$1; }
+  for p in $A $AB $S1 $S2; do L=$O/app-${p##*.}.txt
+    chk "${p##*.}: the step ran" "grep -q '^NSP done paths $p\$' $L && ! grep -q '^NSP FAILED' $L"
+    dirs $L $p $(own $p); done
+  # a shared user id: the other package's data is the uid's as well, by its device paths
+  dirs $O/app-isoshare.txt $S1 mate-data=/data/user/0/$S2 mate-de-data=/data/user_de/0/$S2 mate-external=/storage/emulated/0/Android/data/$S2
+  dirs $O/app-isoshare2.txt $S2 mate-data=/data/user/0/$S1 mate-de-data=/data/user_de/0/$S1 mate-external=/storage/emulated/0/Android/data/$S1
+  # an app of another uid: nothing resolves (ENOENT: no such path in the sandbox), nothing lists; the canonical path of a
+  # path that does not exist is the path itself
+  for x in "isoapp $AB" "isoapp2 $A" "isoshare $A"; do read -r s other <<< "$x"; L=$O/app-$s.txt
+    chk "$s: no path of ${other##*.} resolves or lists: its device paths, its data as the broker has it and that one's parent (8 paths, each ENOENT)" \
+      "[ \$(grep -c '^NSP nopath ' $L) = 8 ] && ! grep '^NSP nopath ' $L | grep -qv ' realpath=e2 canon=[^ ]* list=-\$' && ! grep '^NSP nopath ' $L | awk '{split(\$6, c, \"=\"); if (c[2] != \$5) print}' | grep -q ."
+    chk "... and no line of it names where the broker has an app's data" "! grep -q '/apps/' $L"; done
+  L=$O/app-starter.txt; g() { sed -n "s/.* $1=\([^ ]*\).*/\1/p" $L | tail -1; }
+  chk "the system's packages' sandbox (the starter app's stand-in): its cache and its directory of the shared storage resolve to the device's paths, the cache's volume is found" \
+    "[ \"\$(g cache)\" = /data/user/0/$ST/cache ] && [ \"\$(g external)\" = /storage/emulated/0/Android/data/$ST/files ] && [ \"\$(g uuid)\" = $DEF ]"
+  exit $ok
+fi
+
+# natively: the world as apk-starter's sandbox (world.sh), the steps inside it beside the broker
+. $(dirname $0)/world.sh; world_init "$1" "$2"
+rm -f $O/in-done
+world_start --setenv AHL_WORLD_IN "bash /app/ahl/broker/datapath.sh in $O"
+for i in $(seq 1500); do [ -e $O/in-done ] && break; sleep 0.1; done
+world_stop
+bash $B/datapath.sh check $O || ok=1
+world_end
