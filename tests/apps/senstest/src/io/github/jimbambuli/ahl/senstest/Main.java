@@ -3,11 +3,10 @@ package io.github.jimbambuli.ahl.senstest;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.content.res.Configuration;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
-import android.hardware.SensorEventListener2;
 import android.hardware.SensorEventListener;
+import android.hardware.SensorEventListener2;
 import android.hardware.SensorManager;
 import android.os.Bundle;
 import android.os.SystemClock;
@@ -16,10 +15,9 @@ import android.widget.TextView;
 
 /** The sensors as an app sees them (public SDK only). Every step is a line "SENS ..." in the log. Started with the extra
  *  "mode": "list" names the sensors, the default sensors and the features; without it the app listens to the light, the
- *  proximity and the device orientation sensor and to every dynamic sensor that comes, and names the display's rotation.
+ *  proximity and the device orientation sensor and to every dynamic sensor that comes.
  *  The listener is the process's, not the activity's: it stays registered when the activity is finished.
- *  A new intent with "do": "flush" flushes the listener, "stop" unregisters it, "mark" writes a line, "finish" finishes
- *  the activity. */
+ *  A new intent with "do": "flush" flushes the listener, "stop" unregisters it, "finish" finishes the activity. */
 public class Main extends Activity {
     static final String TAG = "senstest";
     static final int TYPE_DEVICE_ORIENTATION = 27;   // Sensor.TYPE_DEVICE_ORIENTATION, not in the SDK
@@ -42,7 +40,7 @@ public class Main extends Activity {
         sm = getApplicationContext().getSystemService(SensorManager.class);
         if ("list".equals(getIntent().getStringExtra("mode"))) list();
         else if (!listening) listen();
-        out("done rotation " + getDisplay().getRotation());
+        out("done");
     }
 
     String name(Sensor s) {
@@ -88,11 +86,5 @@ public class Main extends Activity {
         if ("flush".equals(d)) out("flush " + sm.flush(LISTENER));
         else if ("stop".equals(d)) { sm.unregisterListener(LISTENER); out("unregistered"); }
         else if ("finish".equals(d)) { out("finish"); finish(); }
-        else if ("mark".equals(d)) out("mark " + i.getStringExtra("name") + " rotation " + getDisplay().getRotation());
-    }
-
-    @Override public void onConfigurationChanged(Configuration c) {
-        super.onConfigurationChanged(c);
-        out("configuration orientation " + c.orientation + " rotation " + getDisplay().getRotation());
     }
 }

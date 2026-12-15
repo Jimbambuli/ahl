@@ -237,7 +237,10 @@ void SubHal::onPresent(uint32_t kind, bool present) {
         } else {
             handle = s.handle;
             s.handle = -1;
-            s.active = false;
+            if (s.active) {   // the service does not deactivate a sensor that is gone
+                s.active = false;
+                tell(AHL_SENSORS_ACTIVATE, kind, 0);
+            }
         }
     }
     // the service knows the sensor from the callback before its meta event names it (SensorDevice waits for it)

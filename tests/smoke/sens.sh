@@ -30,30 +30,26 @@ step() {   # NAME REGEX [S]: a line of the app since mark comes within S seconds
 }
 none() { sleep ${3:-2}; if since | grep -qE "$2"; then echo "$1 came" >> $O/steps.txt; else echo "$1 ok" >> $O/steps.txt; fi; }   # NAME REGEX [S]: no such line
 app() { sh activity start-activity -n $P/.Main "$@" >> $O/drive.txt 2>&1; }   # the running app's commands (a new intent)
-rotation() { dumpsys window displays 2> /dev/null | grep -m1 -oE 'mCurrentRotation=[A-Z_0-9]+|mRotation=[A-Z_0-9]+' ; }
+rotation() { dumpsys window displays 2> /dev/null | grep -m1 -oE 'mRotation=ROTATION_[0-9]+'; }   # the display's
 stepped() { grep -qx "$1 ok" $O/steps.txt; }
 
 # ---- world 1: the sensors there at the start
 fake fake1.log own HasAmbientLight=true LightLevel=120.0 HasProximity=true HasAccelerometer=true 'AccelerometerOrientation="normal"'
 world_start --setenv DBUS_SYSTEM_BUS_ADDRESS unix:path=$O/sysbus
-install_apks $B/senstest.apk $B/hello.apk
+install_apks $B/senstest.apk
 mark; start list $P/.Main --es mode list; step list 'SENS done' 30; since > $O/a-list.txt
 sh activity force-stop $P >> $O/drive.txt 2>&1
 mark; start listen $P/.Main; step first-light 'SENS event 5 120.0 age ok' 30; step first-proximity 'SENS event 8 5.0 age ok'; step first-orientation 'SENS event 27 0.0 age ok'
 since > $O/a-listen.txt
 mark; c set LightLevel 300.5; step light 'SENS event 5 300.5 age ok'
 c set ProximityNear true; step near 'SENS event 8 0.0 age ok'
-echo "before $(rotation)" > $O/a-rotation.txt
+# the display's rotation with the device on its side, Android's auto-rotate setting on (off by default)
+echo "auto-rotate $(sh settings get system accelerometer_rotation) $(rotation)" > $O/a-rotation.txt
+sh settings put system accelerometer_rotation 1 >> $O/drive.txt 2>&1
 c set AccelerometerOrientation '"left-up"'; step left-up 'SENS event 27 3.0 age ok'
-sleep 2; app --es do mark --es name left-up; step mark-left-up 'SENS mark left-up'; echo "left-up $(rotation)" >> $O/a-rotation.txt
+sleep 2; echo "auto-rotate $(sh settings get system accelerometer_rotation) left-up $(rotation)" >> $O/a-rotation.txt; dumpsys window displays > $O/a-displays.txt 2>&1
+sh settings put system accelerometer_rotation 0 >> $O/drive.txt 2>&1
 c set AccelerometerOrientation '"normal"'; step normal 'SENS event 27 0.0 age ok'
-# the display's rotation with Android's auto-rotate setting on (off by default, SettingsProvider's def_accelerometer_rotation)
-echo "setting $(sh settings get system accelerometer_rotation)" >> $O/a-rotation.txt
-sh settings put system accelerometer_rotation 1 >> $O/drive.txt 2>&1; sleep 1
-c set AccelerometerOrientation '"left-up"'; sleep 3; app --es do mark --es name auto-left-up; step mark-auto-left-up 'SENS mark auto-left-up'
-echo "auto left-up $(rotation)" >> $O/a-rotation.txt; dumpsys sensorservice > $O/a-dumpsys-auto.txt 2>&1; dumpsys window displays > $O/a-displays-auto.txt 2>&1
-c set AccelerometerOrientation '"normal"'; sleep 3; echo "auto normal $(rotation)" >> $O/a-rotation.txt
-sh settings put system accelerometer_rotation 0 >> $O/drive.txt 2>&1; sleep 1
 mark; app --es do flush; step flush-light 'SENS flush complete 5$'; step flush-proximity 'SENS flush complete 8$'; step flush-orientation 'SENS flush complete 27$'
 # a sensor of the list goes and comes back
 mark; c set HasProximity false; c set ProximityNear false; none gone-silent 'SENS event 8 '
@@ -102,6 +98,7 @@ chk "... the proximity sensor (on change, wake-up, as an app's default one)" "gr
 chk "... the device orientation sensor, and no accelerometer made up from it" "grep -qE 'SENS default orientation 27 android.sensor.device_orientation .* mode 1 ' $A && grep -q 'SENS default accelerometer null' $A"
 chk "the listener gets the readings of now when it registers (light in lux, far, the device as built)" "stepped first-light && stepped first-proximity && stepped first-orientation"
 chk "... and every change as a SensorEvent with the time of now: light, near, the left side up, as built again" "stepped light && stepped near && stepped left-up && stepped normal"
+chk "the display does not rotate with the device, also with auto-rotate on: AOSP's rule for a PC device (DisplayRotation is fixed to the user's rotation, its orientation listener off)" "grep -q '^auto-rotate 1 left-up mRotation=ROTATION_0\$' $O/a-rotation.txt && grep -A12 '^  DisplayRotation' $O/a-displays.txt | grep -q 'mEnabled=false'"
 chk "the sensors are claimed from the service while the app listens" "[ $(grep -c '^call ClaimLight$' $O/fake1.log) -ge 1 ] && [ $(grep -c '^call ClaimProximity$' $O/fake1.log) -ge 1 ] && [ $(grep -c '^call ClaimAccelerometer$' $O/fake1.log) -ge 1 ]"
 chk "a flush completes for each sensor" "stepped flush-light && stepped flush-proximity && stepped flush-orientation"
 chk "a sensor of the list that goes is silent, and reports again when it is back (claimed anew)" "stepped gone-silent && stepped back-proximity && [ $(grep -c '^call ClaimProximity$' $O/fake1.log) -ge 2 ]"
