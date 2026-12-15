@@ -13,7 +13,7 @@ import java.util.UUID;
  * (internal: credential and device protected storage; its directories of the shared storage) as the app and the framework
  * resolve it, one line each on standard error:
  *   "NSP path PKG NAME dir=D canon=C real=R fd=F uuid=U alloc=A fdalloc=B volume=V"
- * D the Context's path, C File.getCanonicalPath, R realpath(3) (Os.realpath), F a file made in it by the name the kernel has
+ * D the Context's path, C File.getCanonicalPath, R realpath(3) (Path.toRealPath), F a file made in it by the name the kernel has
  * of its descriptor (readlink of /proc/self/fd/N, without the file's name), U StorageManager.getUuidForPath, A whether
  * getAllocatableBytes of that volume is positive, B whether allocateBytes takes the descriptor (the volume found from the
  * descriptor's path), V the state of the storage volume the path is on (getStorageVolume; "-": none, as for internal storage).
@@ -27,8 +27,9 @@ class Paths {
 
     static String canon(File f) { try { return f.getCanonicalPath(); } catch (Exception e) { return ex(e); } }
     static String real(String p) {
-        try { return Os.realpath(p); }
-        catch (android.system.ErrnoException e) { return "e" + e.errno; }
+        try { return new File(p).toPath().toRealPath().toString(); }
+        catch (java.nio.file.NoSuchFileException e) { return "e2"; }
+        catch (Exception e) { return ex(e); }
     }
 
     static void dir(Context c, String name, File d) {
