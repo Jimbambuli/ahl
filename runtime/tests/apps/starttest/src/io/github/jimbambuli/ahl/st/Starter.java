@@ -49,10 +49,12 @@ public class Starter extends Activity {
         if (c == null) return;
         try {
             switch (c) {
-                // its own directories as they resolve, and the volume of its cache (the system's packages' sandbox; tests/smoke/datapath.sh)
+                // its own directories as they resolve, and the volume of its cache (the system's packages' sandbox; tests/smoke/datapath.sh);
+                // probe: a path of the shared storage as this sandbox, which sees all of it, resolves it
                 case "paths": {
                     android.os.storage.StorageManager sm = getSystemService(android.os.storage.StorageManager.class);
-                    log("paths cache=" + getCacheDir().getCanonicalPath() + " external=" + getExternalFilesDir(null).getCanonicalPath() + " uuid=" + sm.getUuidForPath(getCacheDir()));
+                    log("paths cache=" + getCacheDir().getCanonicalPath() + " external=" + getExternalFilesDir(null).getCanonicalPath() + " uuid=" + sm.getUuidForPath(getCacheDir())
+                        + (i.hasExtra("probe") ? " probe=" + new java.io.File(i.getStringExtra("probe")).getCanonicalPath() : ""));
                     break;
                 }
                 case "usage": {

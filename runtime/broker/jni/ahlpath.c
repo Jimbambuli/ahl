@@ -9,6 +9,12 @@
  *   - realpath() of a path under REAL names it under ANDROID (the longest REAL that matches),
  *   - lstat()/fstatat(AT_SYMLINK_NOFOLLOW)/statx(AT_SYMLINK_NOFOLLOW) of ANDROID itself report the directory,
  *   - readlink() of ANDROID itself: EINVAL (not a symlink).
+ * The directories of the shared storage of a shared user id's packages are such mount points as well, made while the
+ * process runs: box.sh appzygote keeps them in one directory per uid, USER/Android/.uid-UID/TYPE/PKG, so that a portal
+ * sub-sandbox shows them as one path, with USER/Android/TYPE/PKG a symbolic link there. On a device that path is the
+ * directory itself (in the app's mount namespace a mount of it: Zygote BindMountStorageDirs), and the system checks an
+ * app's paths by it (StorageManagerService.mkdirs: KNOWN_APP_DIR_PATHS of the canonical path; DownloadProvider). So
+ *   - realpath() of a path in USER/Android/.uid-UID/TYPE/PKG under a mount point names it in USER/Android/TYPE/PKG.
  * Everything else is the C library's. Only absolute paths; a process without AHL_PATHS is not affected. */
 #define _GNU_SOURCE
 #include <dlfcn.h>
@@ -72,6 +78,20 @@ static void to_android(char* r) {
     if (map[best].al + rest + 1 > PATH_MAX) return;
     memmove(r + map[best].al, r + map[best].rl, rest + 1);
     memcpy(r, map[best].android, map[best].al);
+    /* below the mount point: /USER/Android/.uid-UID/TYPE/PKG[/...] is /USER/Android/TYPE/PKG[/...] (above) */
+    char* p = r + map[best].al;
+    if (*p++ != '/' || *p < '0' || *p > '9') return;
+    while (*p >= '0' && *p <= '9') p++;
+    if (strncmp(p, "/Android/.uid-", 14) != 0) return;
+    char* g = p + 9;   /* the group directory's name */
+    p += 14;
+    if (*p < '0' || *p > '9') return;
+    while (*p >= '0' && *p <= '9') p++;
+    if (*p++ != '/') return;
+    const char* type = p;
+    while (*p != 0 && *p != '/') p++;
+    if (p == type || *p != '/' || p[1] == 0 || p[1] == '/') return;   /* TYPE and a package's name in it */
+    memmove(g, type, strlen(type) + 1);
 }
 
 char* realpath(const char* path, char* resolved) {
