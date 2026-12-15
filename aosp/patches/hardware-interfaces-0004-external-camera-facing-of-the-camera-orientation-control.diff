@@ -1,0 +1,25 @@
+diff --git a/camera/device/default/ExternalCameraDevice.cpp b/camera/device/default/ExternalCameraDevice.cpp
+--- a/camera/device/default/ExternalCameraDevice.cpp
++++ b/camera/device/default/ExternalCameraDevice.cpp
+@@ -583,7 +583,20 @@
+ }
+ 
+ status_t ExternalCameraDevice::initCameraControlsCharsKeys(
+-        int, ::android::hardware::camera::common::V1_0::helper::CameraMetadata* metadata) {
++        int fd, ::android::hardware::camera::common::V1_0::helper::CameraMetadata* metadata) {
++    // android.lens.facing: a camera whose driver names where it is mounted on the device
++    // (V4L2_CID_CAMERA_ORIENTATION, a camera built into the device) faces as it says; one
++    // without that control is an external camera.
++    struct v4l2_control location = {.id = V4L2_CID_CAMERA_ORIENTATION};
++    if (TEMP_FAILURE_RETRY(ioctl(fd, VIDIOC_G_CTRL, &location)) == 0 &&
++        (location.value == V4L2_CAMERA_ORIENTATION_FRONT ||
++         location.value == V4L2_CAMERA_ORIENTATION_BACK)) {
++        const uint8_t facing = location.value == V4L2_CAMERA_ORIENTATION_FRONT
++                                       ? ANDROID_LENS_FACING_FRONT
++                                       : ANDROID_LENS_FACING_BACK;
++        UPDATE(ANDROID_LENS_FACING, &facing, 1);
++    }
++
+     // android.sensor.info.sensitivityRange   -> V4L2_CID_ISO_SENSITIVITY
+     // android.sensor.info.exposureTimeRange  -> V4L2_CID_EXPOSURE_ABSOLUTE
+     // android.sensor.info.maxFrameDuration   -> TBD

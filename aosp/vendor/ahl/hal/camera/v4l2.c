@@ -17,7 +17,11 @@
  * the device gets EBUSY, and they end with that file. Nothing tells this library of a close(); it knows the owning file by
  * its position, which is the open file's own and of no other use on a device (owner_mark), and sees that it is closed at
  * the next call on the camera: until then a stream of a file closed without VIDIOC_STREAMOFF goes on (the HAL stops its
- * stream before it closes). What a kernel driver has and this has not: controls, poll().
+ * stream before it closes).
+ *
+ * A device on the back or the front names that as the driver of a camera built into a device does, in the read-only
+ * control V4L2_CID_CAMERA_ORIENTATION; an external camera has no such control (as a USB camera's driver has none). What a
+ * kernel driver has and this has not: the other controls, poll().
  */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -51,6 +55,7 @@ struct camera {
     bool present;                /* between READY and REMOVED: its file is in /dev */
     dev_t dev; ino_t ino;        /* its file, also after REMOVED: descriptors of a camera that is gone answer ENODEV */
     char name[32];
+    uint32_t location;           /* enum ahl_camera_location */
     struct mode modes[AHL_CAMERA_MODES];
     uint32_t n_modes;
     uint32_t width, height, fps_num, fps_den;   /* the format (VIDIOC_S_FMT, VIDIOC_S_PARM); width 0: none set */
@@ -125,6 +130,7 @@ static void* reader(void* unused) {
                 remove_camera(c, m.camera);
                 memset(c, 0, sizeof *c);
                 memcpy(c->name, m.name, sizeof c->name); c->name[sizeof c->name - 1] = 0;
+                c->location = m.location;
                 break;
             case AHL_CAMERA_MODE:
                 if (c != NULL && !c->present && c->n_modes < AHL_CAMERA_MODES && m.width != 0 && m.height != 0 && m.fps_num != 0 && m.fps_den != 0)
@@ -413,8 +419,34 @@ static int32_t device_ioctl(struct camera* c, int32_t fd, uint32_t request, void
             }
             return 0;
         }
+        case VIDIOC_QUERYCTRL: {   /* the one control: a menu, read-only, as the kernel's */
+            struct v4l2_queryctrl* q = arg;
+            if (q->id != V4L2_CID_CAMERA_ORIENTATION || c->location == AHL_CAMERA_EXTERNAL) return fail(EINVAL);
+            memset(q, 0, sizeof *q);
+            q->id = V4L2_CID_CAMERA_ORIENTATION;
+            q->type = V4L2_CTRL_TYPE_MENU;
+            strlcpy((char*)q->name, "Camera Orientation", sizeof q->name);
+            q->minimum = V4L2_CAMERA_ORIENTATION_FRONT; q->maximum = V4L2_CAMERA_ORIENTATION_EXTERNAL; q->step = 1;
+            q->default_value = c->location == AHL_CAMERA_FRONT ? V4L2_CAMERA_ORIENTATION_FRONT : V4L2_CAMERA_ORIENTATION_BACK;
+            q->flags = V4L2_CTRL_FLAG_READ_ONLY;
+            return 0;
+        }
+        case VIDIOC_QUERYMENU: {
+            static const char* const names[] = {"Front", "Back", "External"};
+            struct v4l2_querymenu* q = arg;
+            if (q->id != V4L2_CID_CAMERA_ORIENTATION || c->location == AHL_CAMERA_EXTERNAL || q->index > V4L2_CAMERA_ORIENTATION_EXTERNAL) return fail(EINVAL);
+            strlcpy((char*)q->name, names[q->index], sizeof q->name);
+            q->reserved = 0;
+            return 0;
+        }
+        case VIDIOC_G_CTRL: {
+            struct v4l2_control* v = arg;
+            if (v->id != V4L2_CID_CAMERA_ORIENTATION || c->location == AHL_CAMERA_EXTERNAL) return fail(EINVAL);
+            v->value = c->location == AHL_CAMERA_FRONT ? V4L2_CAMERA_ORIENTATION_FRONT : V4L2_CAMERA_ORIENTATION_BACK;
+            return 0;
+        }
         default:
-            return fail(ENOTTY);   /* no controls and nothing else of the V4L2 API */
+            return fail(ENOTTY);   /* no other controls and nothing else of the V4L2 API */
     }
 }
 

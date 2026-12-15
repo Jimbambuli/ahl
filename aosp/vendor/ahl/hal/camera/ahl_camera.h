@@ -7,6 +7,11 @@
  * V4L2 calls on it, with Motion-JPEG frames (the one format the HAL reads) that the helper writes into the buffers of
  * the device, which are parts of that file.
  *
+ * A device has a location, as the kernel names where a camera is mounted (V4L2_CID_CAMERA_ORIENTATION): on
+ * the back or the front of the device, or external. The desktop's first camera is two devices, /dev/video0 on the back
+ * and /dev/video1 on the front (apps ask for a camera by where it faces, and a desktop's camera serves as either); they
+ * are one camera, which streams for one of them at a time (the other's start: -EBUSY). Further cameras are external.
+ *
  * The helper starts the HAL (box.sh hal: `ahl_camera FD PROGRAM ARG...`) and hands it one end of a socket pair at fd
  * AHL_CAMERA_FD; it ends with the HAL. The socket is SOCK_SEQPACKET: one ahl_camera_msg per message, a file descriptor in
  * SCM_RIGHTS where the message type says so. The device sends requests, one at a time, each answered by DONE; the helper
@@ -16,13 +21,16 @@
 #include <stdint.h>
 
 #define AHL_CAMERA_FD 9         /* the HAL's end of the socket */
-#define AHL_CAMERA_MAX 16u      /* cameras at a time: /dev/video0 ... /dev/video15 */
+#define AHL_CAMERA_MAX 16u      /* devices at a time: /dev/video0 ... /dev/video15 */
 #define AHL_CAMERA_MODES 256u   /* modes of a camera that are kept */
 #define AHL_CAMERA_BUFFERS 32u  /* buffers of a device (VIDIOC_REQBUFS) */
 
+enum ahl_camera_location { AHL_CAMERA_EXTERNAL = 0, AHL_CAMERA_BACK = 1, AHL_CAMERA_FRONT = 2 };
+
+/* camera: the device's number, the N of /dev/videoN */
 enum ahl_camera_type {
     /* helper: */
-    AHL_CAMERA_ADDED = 1,   /* a camera: its number (camera), its name. Its modes follow, then READY */
+    AHL_CAMERA_ADDED = 1,   /* a device: its number, its name, its location. Its modes follow, then READY */
     AHL_CAMERA_MODE = 2,    /* a mode of the camera: width, height and frames per second as fps_num / fps_den */
     AHL_CAMERA_READY = 3,   /* the camera's modes are complete: the device appears */
     AHL_CAMERA_REMOVED = 4, /* the camera is gone: the device disappears, its stream has ended */
@@ -45,7 +53,7 @@ struct ahl_camera_msg {
     uint32_t width, height;
     uint32_t fps_num, fps_den;
     uint32_t size;
-    uint32_t reserved;
+    uint32_t location;   /* ADDED: enum ahl_camera_location */
     uint64_t timestamp;
     char name[32];   /* ADDED: the camera's name (UTF-8, cut to fit, with a final 0), as V4L2's card name */
 };

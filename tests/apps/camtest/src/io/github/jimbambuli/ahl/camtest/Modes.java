@@ -54,7 +54,7 @@ final class Modes {
             case "gone": m.hold(0); break;
             case "idle": m.hold(1); break;
             case "evict": m.hold(2); break;
-            case "two": m.hold(5); break;
+            case "both": m.hold(5); break;
             case "fg": m.foreground(); break;
             case "list": m.list(); break;
             case "stay": m.hold(3); break;
@@ -256,12 +256,13 @@ final class Modes {
     /** android.hardware.Camera. */
     void camera1() throws Exception {
         int n = Camera.getNumberOfCameras();
+        int index = Integer.parseInt(a.camera(new String[] {"0"}));
         Camera.CameraInfo ci = new Camera.CameraInfo();
-        Camera.getCameraInfo(0, ci);
-        log("cam1 cameras " + n + " facing " + ci.facing + " orientation " + ci.orientation);
+        Camera.getCameraInfo(index, ci);
+        log("cam1 cameras " + n + " index " + index + " facing " + ci.facing + " orientation " + ci.orientation);
         Camera[] got = new Camera[1]; Exception[] ex = new Exception[1];
         CountDownLatch l = new CountDownLatch(1);
-        h.post(() -> { try { got[0] = Camera.open(0); } catch (RuntimeException e) { ex[0] = e; } l.countDown(); });   // its callbacks on this looper
+        h.post(() -> { try { got[0] = Camera.open(index); } catch (RuntimeException e) { ex[0] = e; } l.countDown(); });   // its callbacks on this looper
         l.await();
         if (got[0] == null) { log("cam1 open " + ex[0]); return; }
         Camera c = got[0];
@@ -288,6 +289,7 @@ final class Modes {
             x.addCallbackBuffer(b);
         });
         c.startPreview();
+        log("cam1 preview started");
         Thread.sleep(2000);
         CountDownLatch af = new CountDownLatch(1); boolean[] ok = new boolean[1];
         c.autoFocus((s, x) -> { ok[0] = s; af.countDown(); });
@@ -319,10 +321,10 @@ final class Modes {
     }
 
     /** Camera held open with a preview: 0 until its end is told (camera gone), 1 the activity finishes (idle uid), 2 another
-     *  process of the app opens it too, 3 is closed later, 4 (killed meanwhile), 5 the same webcam's other camera is opened by
-     *  this process (refused) and by another one (evicts). */
+     *  process of the app opens it too, 3 is closed later, 4 (killed meanwhile), 5 the camera's other device (camera 1, the same
+     *  camera on the front) is opened by this process too: one of the two is open at a time. */
     void hold(int what) throws Exception {
-        String id = cm.getCameraIdList()[0];
+        String id = a.camera(cm.getCameraIdList());
         cm.registerAvailabilityCallback(new CameraManager.AvailabilityCallback() {
             public void onCameraAvailable(String i) { log("available " + i); }
             public void onCameraUnavailable(String i) { log("unavailable " + i); }
@@ -343,9 +345,25 @@ final class Modes {
         if (what == 1) a.runOnUiThread(a::finish);
         if (what == 2) a.startService(new Intent(a, Other.class));
         if (what == 5) {
-            try { Cb o = new Cb(); cm.openCamera("1", o, h); o.opened.await(5, TimeUnit.SECONDS); log("other id " + o.end); }
-            catch (Exception e) { log("other id " + e); }
-            a.startService(new Intent(a, Other.class).putExtra("id", "1"));
+            Cb o = new Cb();
+            try { cm.openCamera("1", o, h); o.opened.await(5, TimeUnit.SECONDS); log("front " + (o.d != null && o.end == null ? "opened " + o.d.getId() : o.end)); }
+            catch (Exception e) { log("front " + e); }
+            boolean ended = c.ended.await(5, TimeUnit.SECONDS);
+            log("back " + (ended ? c.end : "still open") + " frames " + n.get());
+            if (o.d != null && o.end == null) {   // the front camera streams now
+                ImageReader fr = ImageReader.newInstance(640, 480, ImageFormat.YUV_420_888, 3);
+                AtomicInteger fn = new AtomicInteger();
+                fr.setOnImageAvailableListener(x -> { Image i = x.acquireLatestImage(); if (i != null) { fn.incrementAndGet(); i.close(); } }, h);
+                CameraCaptureSession fs = a.session(o.d, Arrays.asList(fr.getSurface()));
+                CaptureRequest.Builder fb = o.d.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
+                fb.addTarget(fr.getSurface());
+                fs.setRepeatingRequest(fb.build(), null, h);
+                Thread.sleep(1500);
+                log("front frames " + fn.get());
+                o.d.close(); fr.close();
+            }
+            c.d.close(); r.close();
+            return;
         }
         if (what == 3) { Thread.sleep(3000); log("closing"); c.d.close(); r.close(); Thread.sleep(1500); log("closed, still running"); Thread.sleep(1000); return; }
         boolean ended = c.ended.await(20, TimeUnit.SECONDS);
@@ -353,7 +371,7 @@ final class Modes {
         Thread.sleep(1500);
         log("held " + (ended ? c.end : "until the end") + " frames after " + (n.get() - at) + " ids " + Arrays.toString(cm.getCameraIdList()));
         try { c.d.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW); log("device still usable"); } catch (Exception e) { log("device " + e.getClass().getSimpleName()); }
-        if (what == 0) for (int i = 0; i < 100 && cm.getCameraIdList().length == 0; i++) Thread.sleep(100);
+        if (what == 0) for (int i = 0; i < 100 && cm.getCameraIdList().length < 2; i++) Thread.sleep(100);   // the camera that comes is two
         if (what == 0) log("ids later " + Arrays.toString(cm.getCameraIdList()));
         c.d.close(); r.close();
     }
