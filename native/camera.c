@@ -5,6 +5,8 @@
  *
  *   ahl_camera FD PROGRAM ARG...   starts PROGRAM (box.sh hal: the HAL's sandbox) with one end of a socket pair at FD and
  *                                  serves the other end until PROGRAM's side closes
+ *   ahl_camera                     prints the names of the desktop's cameras now, one per line (device-world.sh: the
+ *                                  world's camera features at its start)
  *
  * - A camera is a node of the desktop's PipeWire (PIPEWIRE_REMOTE, named by the launcher) with media.class Video/Source
  *   and media.role Camera, as xdg-desktop-portal defines one. Its modes are the sizes and frame rates of its formats
@@ -84,6 +86,8 @@ static struct pw_registry* registry;
 static struct camera cameras[MAX_CAMERAS];
 static struct camera* first;           /* the camera of the devices 0 (back) and 1 (front); set in the loop thread with frames_lock */
 static uint64_t arrivals;              /* counts the cameras as they come */
+static bool listing;                   /* the cameras are printed, not named to a HAL */
+static int32_t done_seq = -1;          /* the core sync answered last */
 static pthread_mutex_t frames_lock = PTHREAD_MUTEX_INITIALIZER;
 static uint8_t expand_luma[256], expand_chroma[256];   /* limited range (16..235, 16..240) to JPEG's full range */
 
@@ -176,6 +180,7 @@ static void add_device(const struct camera* c, uint32_t device, uint32_t locatio
 
 /* the camera's devices: those of the first camera if there is none, else its external one */
 static void announce(struct camera* c) {
+    if (listing) { printf("%s\n", c->name); c->announced = true; return; }
     if (first == NULL) {
         pthread_mutex_lock(&frames_lock);
         first = c;
@@ -252,6 +257,8 @@ static void on_core_done(void* data, uint32_t id, int seq) {
         if (c->n_modes == 0) { fprintf(stderr, "ahl_camera: %s: no format this helper reads, left out\n", c->name); continue; }
         announce(c);
     }
+    done_seq = seq;
+    pw_thread_loop_signal(loop, false);
 }
 
 /* the desktop's PipeWire ended: its cameras are gone */
@@ -546,11 +553,8 @@ static int32_t consent(void) {
 
 /* ---- the device's requests (main thread) ---- */
 
-static void serve(void) {
-    for (uint32_t i = 0; i < 256; i++) {
-        const int32_t y = ((int32_t)i - 16) * 255 / 219, c = ((int32_t)i - 128) * 255 / 224 + 128;
-        expand_luma[i] = (uint8_t)(y < 0 ? 0 : y > 255 ? 255 : y); expand_chroma[i] = (uint8_t)(c < 0 ? 0 : c > 255 ? 255 : c);
-    }
+/* the desktop's PipeWire and its cameras, as they come and go (core: NULL without) */
+static void desktop(void) {
     pw_init(NULL, NULL);
     loop = pw_thread_loop_new("ahl-camera", NULL);
     context = loop == NULL ? NULL : pw_context_new(pw_thread_loop_get_loop(loop), NULL, 0);
@@ -565,6 +569,31 @@ static void serve(void) {
         } else fprintf(stderr, "ahl_camera: no PipeWire at %s: no cameras\n", getenv("PIPEWIRE_REMOTE"));
         pw_thread_loop_unlock(loop);
     } else fprintf(stderr, "ahl_camera: no PipeWire named: no cameras\n");
+}
+
+/* The cameras the desktop has now, printed. A first round trip brings the nodes there are, a second one their modes
+   (asked for as the nodes came). */
+static int32_t list(void) {
+    listing = true;
+    desktop();
+    if (core == NULL) return 0;
+    int32_t result = 0;
+    pw_thread_loop_lock(loop);
+    for (uint32_t round = 0; round < 2 && result == 0; round++) {
+        const int32_t seq = pw_core_sync(core, PW_ID_CORE, 0);
+        while (done_seq != seq && result == 0) if (pw_thread_loop_timed_wait(loop, 5) != 0) result = 1;
+    }
+    pw_thread_loop_unlock(loop);
+    fflush(stdout);
+    return result;
+}
+
+static void serve(void) {
+    for (uint32_t i = 0; i < 256; i++) {
+        const int32_t y = ((int32_t)i - 16) * 255 / 219, c = ((int32_t)i - 128) * 255 / 224 + 128;
+        expand_luma[i] = (uint8_t)(y < 0 ? 0 : y > 255 ? 255 : y); expand_chroma[i] = (uint8_t)(c < 0 ? 0 : c > 255 ? 255 : c);
+    }
+    desktop();
     for (;;) {
         struct ahl_camera_msg m;
         union { char buf[CMSG_SPACE(sizeof(int32_t))]; struct cmsghdr align; } u;
@@ -609,6 +638,7 @@ static void serve(void) {
 }
 
 int main(int argc, char** argv) {
+    if (argc == 1) return list();
     if (argc < 3) { fprintf(stderr, "usage: ahl_camera FD PROGRAM ARG...\n"); return 2; }
     const int32_t fd = atoi(argv[1]);
     int32_t sv[2];

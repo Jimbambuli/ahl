@@ -13,13 +13,14 @@
 #  - a camera that goes while it is used ends the app's device (onDisconnected or onError) and leaves the list, one that
 #    comes is listed; a second camera is an external one, which takes the first one's place when that goes; a second
 #    process that opens a camera in use takes it (AOSP's rule for clients of one uid), the first is disconnected, and so
-#    with another app (camtest2, the same code as another package) that opens the camera's other side; with no camera the
-#    list is empty.
+#    with another app (camtest2, the same code as another package) that opens the camera in use; with no camera the
+#    list is empty;
+#  - the features of a back and a front camera are those of a world that starts with a camera; one that starts without has
+#    neither.
 # usage: cam.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.camtest; P2=${P}2; rm -f $O/cam-*.pid
 world_pipewire
-pactl load-module module-null-sink media.class=Audio/Source/Virtual sink_name=mic channel_map=mono > /dev/null; pactl set-default-source mic   # a microphone (silence)
 # A test camera drops frames it could not send in time, as a camera does (max-lateness): without, a sink that was held up
 # sends its backlog at once and stops for good when its pool runs empty.
 SINK='pipewiresink mode=provide max-lateness=100000000 stream-properties=props,media.class=Video/Source,media.role=Camera'
@@ -31,10 +32,9 @@ cam() {   # cam NAME PATTERN CAPS...: a test camera; its pid in OUTDIR/cam-NAME.
 }
 RAW="video/x-raw,format=YUY2,width=640,height=480,framerate=30/1"
 MJPG="video/x-raw,width=640,height=480,framerate=30/1 ! jpegenc ! image/jpeg"
-cam raw smpte $RAW
+# a world that starts without a camera of the desktop: no camera features
 world_start --setenv AHL_PIPEWIRE $XDG_RUNTIME_DIR/pipewire-0
 install_apks $B/camtest.apk $B/camtest2.apk
-sh package grant $P2 android.permission.CAMERA > $O/grant2.txt 2>&1
 run() {   # [CAM=ID] run NAME [MODE-WORDS]: the app started anew (on the camera ID); its lines of this run in OUTDIR/NAME.log when it is done (60 s)
   local n=$1 before=$(applog $P | wc -l); shift
   sh activity force-stop $P >> $O/drive.txt 2>&1
@@ -42,6 +42,14 @@ run() {   # [CAM=ID] run NAME [MODE-WORDS]: the app started anew (on the camera 
   for i in $(seq 600); do applog $P | tail -n +$((before + 1)) | grep -q 'CAM done' && break; sleep 0.1; done
   applog $P | tail -n +$((before + 1)) > $O/$n.log
 }
+run nocam list
+WKEEP=1 world_stop
+# the world of the test: it starts with a camera
+world_pipewire
+pactl load-module module-null-sink media.class=Audio/Source/Virtual sink_name=mic channel_map=mono > /dev/null; pactl set-default-source mic   # a microphone (silence)
+cam raw smpte $RAW
+WH=$H world_start --setenv AHL_PIPEWIRE $XDG_RUNTIME_DIR/pipewire-0
+sh package grant $P2 android.permission.CAMERA > $O/grant2.txt 2>&1
 shot() { spectacle -b -n -f -o $O/shot-$1.png > /dev/null 2>&1; }
 # without the permission
 run denied ask0
@@ -107,7 +115,8 @@ kill $(cat $O/cam-*.pid) 2>/dev/null
 cp $WL/vendor.camera.provider-ext.log $O/hal.log 2>/dev/null
 G=$O/granted.log
 chk "cameraserver's cameras are those of AOSP's external camera HAL, started through the camera helper" "grep -q 'hals: started vendor.camera.provider-ext ' $O/broker.log && grep -aq 'ahl_camera: camera 0: AHL-raw' $O/hal.log && grep -aq 'ahl_camera: camera 1: AHL-raw' $O/hal.log"
-chk "the app lists the camera as two, ids 0 and 1 (the features camera, camera.front, camera.any and camera.external)" "grep -q 'CAM feature camera.any true ids \[0, 1\]' $G && grep -q 'CAM feature camera.external true' $O/list.log && grep -q 'CAM feature camera true' $O/list.log && grep -q 'CAM feature camera.front true' $O/list.log"
+chk "a world that starts without a camera has no camera of its own: no feature camera or camera.front, none listed (camera.external and camera.any: the device takes cameras)" "grep -q 'CAM feature camera false' $O/nocam.log && grep -q 'CAM feature camera.front false' $O/nocam.log && grep -q 'CAM feature camera.external true' $O/nocam.log && grep -q 'CAM feature camera.any true' $O/nocam.log && ! grep -q 'CAM id ' $O/nocam.log && grep -q 'CAM done' $O/nocam.log"
+chk "the app lists the camera as two, ids 0 and 1 (the world started with it: the features camera, camera.front, camera.any and camera.external)" "grep -q 'CAM feature camera.any true ids \[0, 1\]' $G && grep -q 'CAM feature camera.external true' $O/list.log && grep -q 'CAM feature camera true' $O/list.log && grep -q 'CAM feature camera.front true' $O/list.log"
 chk "camera 0 faces back, camera 1 front, both with the test camera's size" "grep -q 'CAM id 0 facing 1 sizes \[640x480\]' $O/list.log && grep -q 'CAM id 1 facing 0 sizes \[640x480\]' $O/list.log"
 chk "... and so for the old camera API: index 0 back, index 1 front, each with recording profiles" "grep -q 'CAM index 0 facing 0 orientation 0 profile 480p true' $O/list.log && grep -q 'CAM index 1 facing 1 orientation 0 profile 480p true' $O/list.log"
 chk "its characteristics: the level of AOSP's external camera HAL, facing back, the test camera's size as JPEG and YUV_420_888" "grep -qE 'CAM characteristics level 4 facing 1 jpeg \[640x480.* yuv \[640x480' $G"
