@@ -71,6 +71,9 @@ framework_compatibility_matrix.8.xml framework_compatibility_matrix.202404.xml f
 vendor/etc/permissions/android.software.freeform_window_management.xml vendor/etc/permissions/ahl_desktop.xml
 # the features of autofill and Credential Manager (the product's PRODUCT_COPY_FILES: SystemServer starts their services with them)
 vendor/etc/permissions/android.software.autofill.xml vendor/etc/permissions/android.software.credentials.xml
+# companion devices (media_system.mk): the feature CompanionDeviceManagerService starts with (data/system-services.txt, step
+# companion) and the system app with the dialog of an association request, which CompanionDeviceManagerService starts
+vendor/etc/permissions/android.software.companion_device_setup.xml CompanionDeviceManager
 # init's role (device-world.sh): property area, linker configuration at run time is the built one, the log daemon
 ahl_property_area logd logcat sh toybox
 # AOSP's toolbox (base_system.mk): getprop, setprop, start, stop, getevent, modprobe in /system/bin, which an app runs as on a

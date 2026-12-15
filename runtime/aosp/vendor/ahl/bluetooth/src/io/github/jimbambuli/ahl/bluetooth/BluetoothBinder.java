@@ -23,6 +23,7 @@ import android.bluetooth.IBluetoothQualityReportReadyCallback;
 import android.bluetooth.IBluetoothSocketManager;
 import android.bluetooth.IncomingRfcommSocketInfo;
 import android.bluetooth.OobData;
+import android.companion.CompanionDeviceManager;
 import android.content.AttributionSource;
 import android.os.Bundle;
 import android.os.IBinder;
@@ -62,6 +63,25 @@ final class BluetoothBinder extends IBluetooth.Stub {
         return Utils.callerIsSystemOrActiveOrManagedUser(mService, TAG, method) && Utils.checkAdvertisePermissionForDataDelivery(mService, source, TAG + "." + method + "()");
     }
     private void privileged() { mService.enforceCallingOrSelfPermission(BLUETOOTH_PRIVILEGED, null); }
+    private boolean bonded(BluetoothDevice device) { return mService.bondState(device) == BluetoothDevice.BOND_BONDED; }
+
+    /** The checks of the Bluetooth app for a privileged call about a bonded device's audio, in its order (the bond before the
+     *  caller's permissions); what such a call asks for is the desktop's (PipeWire), so a bonded device has it not either */
+    private int ofBonded(BluetoothDevice device, AttributionSource source, String method) {
+        java.util.Objects.requireNonNull(device);
+        if (!bonded(device)) return BluetoothStatusCodes.ERROR_DEVICE_NOT_BONDED;
+        if (!Utils.checkConnectPermissionForDataDelivery(mService, source, TAG, method)) return BluetoothStatusCodes.ERROR_MISSING_BLUETOOTH_CONNECT_PERMISSION;
+        privileged();
+        return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
+    }
+
+    /** The checks of the Bluetooth app for a privileged setting it keeps of a bonded device; none is kept here */
+    private int setting(BluetoothDevice device, AttributionSource source, String method) {
+        if (!Utils.callerIsSystemOrActiveOrManagedUser(mService, TAG, method)) return BluetoothStatusCodes.ERROR_BLUETOOTH_NOT_ALLOWED;
+        if (!Utils.checkConnectPermissionForDataDelivery(mService, source, TAG, method)) return BluetoothStatusCodes.ERROR_MISSING_BLUETOOTH_CONNECT_PERMISSION;
+        privileged();
+        return bonded(device) ? BluetoothStatusCodes.FEATURE_NOT_SUPPORTED : BluetoothStatusCodes.ERROR_DEVICE_NOT_BONDED;
+    }
 
     @Override public List<ParcelUuid> getUuids(AttributionSource attributionSource) {
         if (!connect(attributionSource, "getUuids")) return null;
@@ -144,10 +164,10 @@ final class BluetoothBinder extends IBluetooth.Stub {
         for (Protocol.Device d : mService.devices()) if (d.bondState() == BluetoothDevice.BOND_BONDED) r.add(mService.remote(d));
         return r;
     }
-    /** Not built yet: pairing is the desktop's (its agent has the dialog) */
+    /** BlueZ pairs, with the desktop's agent and its dialog */
     @Override public boolean createBond(BluetoothDevice device, int transport, AttributionSource attributionSource) {
         if (!connect(attributionSource, "createBond")) return false;
-        return false;
+        return mService.createBond(device, attributionSource.getPackageName());
     }
     /** No out-of-band pairing in BlueZ's D-Bus interface */
     @Override public boolean createBondOutOfBand(BluetoothDevice device, int transport, OobData p192Data, OobData p256Data,
@@ -156,30 +176,29 @@ final class BluetoothBinder extends IBluetooth.Stub {
         privileged();
         return false;
     }
-    /** As createBond */
     @Override public boolean cancelBondProcess(BluetoothDevice device, AttributionSource attributionSource) {
         if (!connect(attributionSource, "cancelBondProcess")) return false;
         privileged();
-        return false;
+        return mService.cancelBond(device);
     }
-    /** As createBond: no pairing of the desktop is removed */
+    /** A pairing this world made alone: no pairing of the desktop is removed */
     @Override public boolean removeBond(BluetoothDevice device, AttributionSource attributionSource) {
         if (!connect(attributionSource, "removeBond")) return false;
-        return false;
+        return mService.removeBond(device);
     }
     @Override public int getBondState(BluetoothDevice device, AttributionSource attributionSource) {
         if (!connect(attributionSource, "getBondState")) return BluetoothDevice.BOND_NONE;
-        Protocol.Device d = mService.device(device); return d == null ? BluetoothDevice.BOND_NONE : d.bondState();
+        return mService.bondState(device);
     }
     @Override public boolean isBondingInitiatedLocally(BluetoothDevice device, AttributionSource attributionSource) {
         if (!connect(attributionSource, "isBondingInitiatedLocally")) return false;
-        return false;
+        return mService.isBondingInitiatedLocally(device);
     }
-    /** No profile services (getProfile) */
+    /** GATT (getBluetoothGatt); no other profile service (getProfile) */
     @Override public int[] getSupportedProfiles(AttributionSource attributionSource) {
         if (!connect(attributionSource, "getSupportedProfiles")) return new int[0];
         privileged();
-        return new int[0];
+        return new int[] {BluetoothProfile.GATT};
     }
     @Override public int getConnectionState(BluetoothDevice device, AttributionSource attributionSource) {
         if (!connect(attributionSource, "getConnectionState")) return BluetoothDevice.CONNECTION_STATE_DISCONNECTED;
@@ -206,9 +225,13 @@ final class BluetoothBinder extends IBluetooth.Stub {
     }
     /** A device's alias is the desktop's */
     @Override public int setRemoteAlias(BluetoothDevice device, String name, AttributionSource attributionSource) {
-        if (!connect(attributionSource, "setRemoteAlias")) return BluetoothStatusCodes.ERROR_UNKNOWN;
-        privileged();
-        return BluetoothStatusCodes.ERROR_UNKNOWN;
+        if (!Utils.callerIsSystemOrActiveOrManagedUser(mService, TAG, "setRemoteAlias")) return BluetoothStatusCodes.ERROR_BLUETOOTH_NOT_ALLOWED;
+        if (name != null && name.isEmpty()) throw new IllegalArgumentException("alias cannot be the empty string");
+        if (!Utils.checkConnectPermissionForDataDelivery(mService, attributionSource, TAG, "setRemoteAlias")) {
+            return BluetoothStatusCodes.ERROR_MISSING_BLUETOOTH_CONNECT_PERMISSION;
+        }
+        Utils.enforceCdmAssociationIfNotBluetoothPrivileged(mService, mService.getSystemService(CompanionDeviceManager.class), attributionSource, device);
+        return bonded(device) ? BluetoothStatusCodes.ERROR_UNKNOWN : BluetoothStatusCodes.ERROR_DEVICE_NOT_BONDED;
     }
     @Override public int getRemoteClass(BluetoothDevice device, AttributionSource attributionSource) {
         if (!connect(attributionSource, "getRemoteClass")) return 0;
@@ -222,7 +245,8 @@ final class BluetoothBinder extends IBluetooth.Stub {
     @Override public boolean fetchRemoteUuids(BluetoothDevice device, int transport, AttributionSource attributionSource) {
         if (!connect(attributionSource, "fetchRemoteUuids")) return false;
         if (transport != BluetoothDevice.TRANSPORT_AUTO) privileged();
-        return mService.sendUuids(device);
+        mService.sendUuids(device);
+        return true;
     }
     /** No SDP search in BlueZ's D-Bus interface */
     @Override public boolean sdpSearch(BluetoothDevice device, ParcelUuid uuid, AttributionSource attributionSource) {
@@ -415,7 +439,7 @@ final class BluetoothBinder extends IBluetooth.Stub {
     @Override public String getPackageNameOfBondingApplication(BluetoothDevice device, AttributionSource attributionSource) {
         if (!connect(attributionSource, "getPackageNameOfBondingApplication")) return null;
         privileged();
-        return null;
+        return mService.packageOfBondingApplication(device);
     }
     /** As createBondOutOfBand */
     @Override public void generateLocalOobData(int transport, IBluetoothOobDataCallback callback, AttributionSource attributionSource) {
@@ -428,15 +452,19 @@ final class BluetoothBinder extends IBluetooth.Stub {
         privileged();
         return false;
     }
+    /** As a stack without the hands-free client profile answers */
     @Override public int isRequestAudioPolicyAsSinkSupported(BluetoothDevice device, AttributionSource attributionSource) {
-        if (!connect(attributionSource, "isRequestAudioPolicyAsSinkSupported")) return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
+        if (!connect(attributionSource, "isRequestAudioPolicyAsSinkSupported")) return BluetoothStatusCodes.FEATURE_NOT_CONFIGURED;
         privileged();
-        return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
+        return BluetoothStatusCodes.FEATURE_NOT_CONFIGURED;
     }
     @Override public int requestAudioPolicyAsSink(BluetoothDevice device, BluetoothSinkAudioPolicy policies, AttributionSource attributionSource) {
-        if (!connect(attributionSource, "requestAudioPolicyAsSink")) return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
+        if (!Utils.callerIsSystemOrActiveOrManagedUser(mService, TAG, "requestAudioPolicyAsSink")) return BluetoothStatusCodes.ERROR_BLUETOOTH_NOT_ALLOWED;
+        if (!Utils.checkConnectPermissionForDataDelivery(mService, attributionSource, TAG, "requestAudioPolicyAsSink")) {
+            return BluetoothStatusCodes.ERROR_MISSING_BLUETOOTH_CONNECT_PERMISSION;
+        }
         privileged();
-        return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
+        return bonded(device) ? BluetoothStatusCodes.ERROR_PROFILE_NOT_CONNECTED : BluetoothStatusCodes.ERROR_DEVICE_NOT_BONDED;
     }
     @Override public BluetoothSinkAudioPolicy getRequestedAudioPolicyAsSink(BluetoothDevice device, AttributionSource attributionSource) {
         if (!connect(attributionSource, "getRequestedAudioPolicyAsSink")) return null;
@@ -460,12 +488,14 @@ final class BluetoothBinder extends IBluetooth.Stub {
         return null;
     }
     @Override public int setPreferredAudioProfiles(BluetoothDevice device, Bundle modeToProfileBundle, AttributionSource source) {
-        if (!connect(source, "setPreferredAudioProfiles")) return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
-        privileged();
-        return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
+        if (!Utils.callerIsSystemOrActiveOrManagedUser(mService, TAG, "setPreferredAudioProfiles")) return BluetoothStatusCodes.ERROR_BLUETOOTH_NOT_ALLOWED;
+        java.util.Objects.requireNonNull(modeToProfileBundle);
+        return ofBonded(device, source, "setPreferredAudioProfiles");
     }
     @Override public Bundle getPreferredAudioProfiles(BluetoothDevice device, AttributionSource source) {
-        if (!connect(source, "getPreferredAudioProfiles")) return Bundle.EMPTY;
+        if (!Utils.callerIsSystemOrActiveOrManagedUser(mService, TAG, "getPreferredAudioProfiles")) return Bundle.EMPTY;
+        java.util.Objects.requireNonNull(device);
+        if (!bonded(device) || !Utils.checkConnectPermissionForDataDelivery(mService, source, TAG, "getPreferredAudioProfiles")) return Bundle.EMPTY;
         privileged();
         return Bundle.EMPTY;
     }
@@ -487,9 +517,8 @@ final class BluetoothBinder extends IBluetooth.Stub {
         return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
     }
     @Override public int notifyActiveDeviceChangeApplied(BluetoothDevice device, AttributionSource attributionSource) {
-        if (!connect(attributionSource, "notifyActiveDeviceChangeApplied")) return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
-        privileged();
-        return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
+        if (!Utils.callerIsSystem(TAG, "notifyActiveDeviceChangeApplied")) return BluetoothStatusCodes.ERROR_BLUETOOTH_NOT_ALLOWED;
+        return ofBonded(device, attributionSource, "notifyActiveDeviceChangeApplied");
     }
     @Override public int registerBluetoothQualityReportReadyCallback(IBluetoothQualityReportReadyCallback callback,
             AttributionSource attributionSource) {
@@ -521,7 +550,7 @@ final class BluetoothBinder extends IBluetooth.Stub {
         return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
     }
     /** No GATT yet: BluetoothDevice.connectGatt returns null, as without LE */
-    @Override public IBinder getBluetoothGatt() { return null; }
+    @Override public IBinder getBluetoothGatt() { return mService.gattBinder(); }
     @Override public IBinder getBluetoothScan() { return mService.scanBinder(); }
     /** No profile services: a profile proxy's listener is not called, as for a profile the device has not enabled */
     @Override public IBinder getProfile(int profile) { return null; }
@@ -529,9 +558,7 @@ final class BluetoothBinder extends IBluetooth.Stub {
         try { callback.getProfileReply(null); } catch (RemoteException e) { Log.w(TAG, "getProfileOneway: " + e); }
     }
     @Override public int setActiveAudioDevicePolicy(BluetoothDevice device, int activeAudioDevicePolicy, AttributionSource source) {
-        if (!connect(source, "setActiveAudioDevicePolicy")) return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
-        privileged();
-        return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
+        return setting(device, source, "setActiveAudioDevicePolicy");
     }
     @Override public int getActiveAudioDevicePolicy(BluetoothDevice device, AttributionSource source) {
         if (!connect(source, "getActiveAudioDevicePolicy")) return BluetoothDevice.ACTIVE_AUDIO_DEVICE_POLICY_DEFAULT;
@@ -539,14 +566,13 @@ final class BluetoothBinder extends IBluetooth.Stub {
         return BluetoothDevice.ACTIVE_AUDIO_DEVICE_POLICY_DEFAULT;
     }
     @Override public int setMicrophonePreferredForCalls(BluetoothDevice device, boolean enabled, AttributionSource source) {
-        if (!connect(source, "setMicrophonePreferredForCalls")) return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
-        privileged();
-        return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
+        return setting(device, source, "setMicrophonePreferredForCalls");
     }
+    /** The Bluetooth app's value of a device nothing was set for */
     @Override public boolean isMicrophonePreferredForCalls(BluetoothDevice device, AttributionSource source) {
-        if (!connect(source, "isMicrophonePreferredForCalls")) return false;
+        if (!connect(source, "isMicrophonePreferredForCalls")) return true;
         privileged();
-        return false;
+        return true;
     }
     @Override public int setOnHeadDetectionEnabled(BluetoothDevice device, int enableState, AttributionSource source) {
         if (!connect(source, "setOnHeadDetectionEnabled")) return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
@@ -570,9 +596,10 @@ final class BluetoothBinder extends IBluetooth.Stub {
     @Override public IBinder getBluetoothAdvertise() { return null; }
     /** No channel sounding */
     @Override public IBinder getDistanceMeasurement() { return null; }
+    /** BlueZ tells no loss of a bond's keys: none of a bonded device, -1 of any other as the Bluetooth app answers */
     @Override public int getKeyMissingCount(BluetoothDevice device, AttributionSource source) {
-        if (!connect(source, "getKeyMissingCount")) return 0;
-        return 0;
+        if (!connect(source, "getKeyMissingCount")) return -1;
+        return bonded(device) ? 0 : -1;
     }
     /** BlueZ tells no key size of a link */
     @Override public EncryptionStatus.InnerParcel getEncryptionStatus(BluetoothDevice device, AttributionSource source, int transport) {

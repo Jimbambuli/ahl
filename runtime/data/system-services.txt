@@ -144,6 +144,10 @@ step sensornotification :2589-2591 SensorNotificationService: the broadcast DYNA
 #                       names a dynamic sensor that came or went (an app's DynamicSensorCallback and getDynamicSensorList)
 step certblocklister    :2625-2627 CertBlocklister: the certificate blocklists of the settings (pubkey_blacklist, serial_blacklist)
 #                       written to /data/misc/keychain, which every app's Conscrypt reads (broker/box.sh shows it read only)
+step companion          :2670-2674 CompanionDeviceManagerService (FEATURE_COMPANION_DEVICE_SETUP: the product's
+#                       android.software.companion_device_setup.xml): an app's CompanionDeviceManager; the dialog of an
+#                       association request is the system app CompanionDeviceManager's, which finds the devices with the
+#                       world's Bluetooth (and Wi-Fi) as any app does
 step mediasession       startOtherServices MediaSessionService
 step mediarouter        :2744-2751 MediaRouterService (MediaProjectionManagerService's constructor registers with it), its systemRunning at "ready" (:3538-3542)
 step biometric          :2754-2787 BiometricService and AuthService (BiometricManager, BiometricPrompt, KeyguardManager's checks);

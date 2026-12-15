@@ -117,7 +117,8 @@
 #          (flatpak run --system-no-talk-name=org.bluez, as a user's override would) the world is a device without Bluetooth
 #          (no feature, no service, no adapter for an app, nothing fails). Then the same installation started with the
 #          manifest's rights: the app has the adapter (on, the desktop's name, its bonded device), an LE scan finds the
-#          device with the filter's service, the app reaches no system bus and opens no Bluetooth socket (natively the part bt)
+#          device with the filter's service, the app reaches no system bus and opens no Bluetooth socket; BlueZ pairs for
+#          it (the world's own pairing, kept in its data) and it is a GATT client of a device (natively the part bt)
 #   camera the desktop's cameras (AHL 8.3 §8): a test camera on a private PipeWire (through the manifest right xdg-run/pipewire-0,
 #          as audio) and a fake camera portal on the session bus (camportal.py) that refuses the first request and allows the
 #          second: camtest lists the camera and reads its characteristics without a call of the portal; its first stream asks
@@ -483,6 +484,8 @@ case $C in
     chk "... an app has the adapter: on, the desktop's name, its bonded device" "grep -q 'BT features true true adapter true' $O/app2.txt && grep -q 'BT state 12 enabled true' $O/app2.txt && grep -q 'BT try name = Rechner' $O/app2.txt && grep -q 'BT try bonded = \[C0:00:00:00:00:01 Puls ' $O/app2.txt"
     chk "... an LE scan with a filter finds the device with the service, BlueZ discovered for it and stopped" "grep -qE 'BT scan C0:00:00:00:00:01 rssi -6[01] name Puls ' $O/app2.txt && grep -q \"SetDiscoveryFilter  {'Transport': 'le', 'DuplicateData': True}\" $O/btfake.log && grep -q ' StopDiscovery' $O/btfake.log"
     chk "... the app reaches no system bus and not the helper's service, and opens no Bluetooth socket (AF_BLUETOOTH)" "[ \$(grep -c 'BT reach /.* false' $O/app2.txt) = 3 ] && ! grep -q 'BT reach /.* true' $O/app2.txt && grep -q 'BT try reach service = null' $O/app2.txt && [ \$(grep -cE 'BT try socket [03] = ErrnoException' $O/app2.txt) = 2 ]"
+    chk "... pairing: BlueZ pairs with the desktop's agent, the pairing is kept as the world's own in its data" "grep -q 'BT createBond true' $O/app2.txt && grep -q 'recv BOND_STATE_CHANGED 00:00:00:00:00:02 11 12' $O/app2.txt && grep -q 'agent asks' $O/btfake.log && grep -qx '00:00:00:00:00:02' $O/bonds.txt"
+    chk "... a GATT client: connected, services, MTU, read, write, an attribute's error, notifications, disconnected and connected again" "grep -q 'BT gatt services 0 3' $O/app2.txt && grep -q 'BT gatt mtu 185 0' $O/app2.txt && grep -q 'BT gatt read neu 0' $O/app2.txt && grep -q 'BT gatt read  15' $O/app2.txt && grep -q 'BT gatt notifications true' $O/app2.txt && [ \$(grep -c 'BT gatt state 0 2' $O/app2.txt) = 2 ] && grep -q 'BT try restricted = SecurityException' $O/app2.txt"
     chk "the desktop's adapter is never switched by the world" "! grep -q '^Set .* Powered' $O/btfake.log";;
   gamepad) TG=$(sed -n 's/.*"ahl test gamepad \(fp[0-9]*\)".*/\1/p' $O/app2.txt | head -1)
     chk "the manifest has the right to the input devices, and no other device but the GPU" "grep -qx 'devices=dri;input;' $O/permissions.txt"
