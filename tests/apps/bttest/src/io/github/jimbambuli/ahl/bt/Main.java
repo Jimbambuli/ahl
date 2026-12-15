@@ -19,7 +19,9 @@ import java.util.concurrent.TimeUnit;
 /** Bluetooth as apps see it (public SDK only); extra "url": commands, run one after the other. Results as "BT ..." lines. */
 public class Main extends Activity {
     static void log(String s) { System.err.println("BT " + s); }
-    static final String LE = "C0:00:00:00:00:01", CLASSIC = "00:00:00:00:00:02", GONE = "00:00:00:00:00:99";
+    /** The LE device: the fake BlueZ's (bt.sh), or the one the extra "le" names (tests/hardware/bt-hardware.sh) */
+    static String LE = "C0:00:00:00:00:01";
+    static final String CLASSIC = "00:00:00:00:00:02", GONE = "00:00:00:00:00:99";
     static final UUID SPP = u(0x1101), HEART = u(0x180d), RATE = u(0x2a37), CCCD = u(0x2902), OWN = UUID.fromString("12345678-0000-4000-8000-000000000001"),
             OWN_CHAR = UUID.fromString("12345678-0000-4000-8000-000000000002"), SECRET = UUID.fromString("12345678-0000-4000-8000-000000000003");
     static UUID u(int x) { return UUID.fromString(String.format("%08x-0000-1000-8000-00805f9b34fb", x)); }
@@ -34,7 +36,8 @@ public class Main extends Activity {
     /** A start of the app while this activity is in front: its commands */
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); commands(); }
     void commands() {
-        String cmd = getIntent().getStringExtra("url");
+        String cmd = getIntent().getStringExtra("url"), le = getIntent().getStringExtra("le");
+        if (le != null) LE = le;
         log(getPackageName() + " pid " + Process.myPid() + " cmd " + cmd);
         new Thread(() -> {
             for (String c : cmd == null ? new String[0] : cmd.split(",")) {
@@ -62,6 +65,7 @@ public class Main extends Activity {
             case "bond": log("createBond " + ad.getRemoteDevice(CLASSIC).createBond()); break;
             case "unbond": log("removeBond " + BluetoothDevice.class.getMethod("removeBond").invoke(ad.getRemoteDevice(CLASSIC))); break;
             case "unbondle": log("removeBond le " + BluetoothDevice.class.getMethod("removeBond").invoke(ad.getRemoteDevice(LE)) + " state " + ad.getRemoteDevice(LE).getBondState()); break;
+            case "bondle": log("createBond le " + ad.getRemoteDevice(LE).createBond()); break;
             case "pin": pin(); break;
             case "relay": relay(); break;
             case "foreign": foreign(); break;
