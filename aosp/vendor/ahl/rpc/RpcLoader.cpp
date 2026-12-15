@@ -14,8 +14,9 @@
 //       namespace: every sandbox counts from 1 there, so that pid may be this process' own (ActivityManagerService
 //       grants MY_PID everything) or another app's. Binders of one session handed to another are forwarded
 //       (RpcSession::setForwardForeignBinders) with the original caller's uid, and with its pid as the kernel's binder
-//       gives it: the one of its own pid namespace when the receiver is in the same app sandbox (sandbox, the same
-//       non-zero number for the sockets of one sandbox), else 0. RPC threads are attached to the VM by libbinder (patch frameworks/native).
+//       gives it where the receiver is an app's process: the one of its own pid namespace when the receiver is in the
+//       same app sandbox (sandbox, the same non-zero number for the sockets of one sandbox), else 0; a native service
+//       (sandbox 0) gets the pid as this process sees it (forwardedPid). RPC threads are attached to the VM by libbinder (patch frameworks/native).
 //   void stop(String socketPath)   ends serving: the socket is removed at once, its sessions and threads end
 //   void endSessions(String socketPath, int pid)   ends the sessions of the socket whose peer is PID (as this process sees
 //       it), of every socket for socketPath null: a process' session ends with the process, also where another process holds
@@ -122,15 +123,15 @@ jobject rpcConnect(JNIEnv* env, jclass, jstring path, jint peerUid, jboolean thr
     return javaObjectForIBinder(env, root);
 }
 
-// The pid a process has in its own (innermost) pid namespace, from /proc/PID/status "NSpid:" (pid as seen here first):
-// apps run in their own pid namespace and know themselves by that pid (Process.myPid()).
-pid_t innermostPid(pid_t pid) {
+// The pid a process has in its own (innermost) pid namespace, from /proc/PID/status "NSpid:" (pid as seen here first),
+// -1 if that is not readable.
+pid_t ownNamespacePid(pid_t pid) {
     char name[64];
     snprintf(name, sizeof name, "/proc/%d/status", pid);
     FILE* f = fopen(name, "re");
-    if (f == nullptr) return pid;
+    if (f == nullptr) return -1;
     char line[256];
-    pid_t r = pid;
+    pid_t r = -1;
     while (fgets(line, sizeof line, f) != nullptr) {
         if (strncmp(line, "NSpid:", 6) != 0) continue;
         char* save = nullptr;
@@ -139,6 +140,12 @@ pid_t innermostPid(pid_t pid) {
     }
     fclose(f);
     return r;
+}
+
+// ... PID if unknown: apps run in their own pid namespace and know themselves by that pid (Process.myPid()).
+pid_t innermostPid(pid_t pid) {
+    const pid_t r = ownNamespacePid(pid);
+    return r > 0 ? r : pid;
 }
 
 std::mutex gServersMutex;
@@ -413,23 +420,31 @@ bool inOwnPidNamespace(pid_t pid) {
            own.st_ino == other.st_ino;
 }
 
-// RpcSession::setForwardedPidMapper: one pid namespace per app sandbox, so a caller has a pid in the receiver's
-// namespace only in the same sandbox, or when the receiver is in this process' namespace, the parent of the app
-// sandboxes' (there the caller's pid is the one seen here). A pid's entry is that of the last session it opened: a
-// process that reuses a pid replaces it with its first session, before it can call or be called.
+// RpcSession::setForwardedPidMapper: the pid a forwarded call's receiver gets for its caller (AHL 8.3 §5: the kernel's pid
+// of the peer, never what the caller says). Every sandbox has a pid namespace of its own inside this process' one.
+//  - The receiver is a process of no app sandbox (ahl.Hals: a native service, in its own pid namespace or in this one):
+//    the caller's pid as this process sees it, the one ActivityManagerService knows the process by (a native service
+//    asks it about its clients: ProcessInfoService). In a pid namespace of its own the receiver has that number for one
+//    process only, itself (AOSP's services take a call with their own pid for their own): a caller whose number is the
+//    receiver's own pid there has pid 0, and so has every caller of a receiver whose own pid is not known.
+//  - The receiver is a process of an app sandbox: the caller's pid of that sandbox' namespace if it is in the same one,
+//    else 0, as the kernel's binder gives a caller without a pid in the receiver's namespace.
+// A pid's entry is that of the last session it opened: a process that reuses a pid replaces it with its first session,
+// before it can call or be called.
 pid_t forwardedPid(pid_t callerPid, pid_t receiverPid) {
+    bool service;
     {
         std::lock_guard<std::mutex> l(gServersMutex);
         auto caller = gSandboxOfPid.find(callerPid);
         auto receiver = gSandboxOfPid.find(receiverPid);
-        if (callerPid > 0 && receiverPid > 0 && caller != gSandboxOfPid.end() && receiver != gSandboxOfPid.end() &&
-            receiver->second == 0 && inOwnPidNamespace(receiverPid)) {
-            return callerPid;
-        }
-        if (caller == gSandboxOfPid.end() || receiver == gSandboxOfPid.end() || caller->second == 0 ||
-            caller->second != receiver->second) {
-            return 0;
-        }
+        if (callerPid <= 0 || receiverPid <= 0 || caller == gSandboxOfPid.end() || receiver == gSandboxOfPid.end()) return 0;
+        service = receiver->second == 0;
+        if (!service && (caller->second == 0 || caller->second != receiver->second)) return 0;
+    }
+    if (service) {
+        if (inOwnPidNamespace(receiverPid)) return callerPid;
+        const pid_t own = ownNamespacePid(receiverPid);
+        return own > 0 && own != callerPid ? callerPid : 0;
     }
     // an app sandbox always has a pid namespace of its own: the same pid means NSpid was not readable
     const pid_t inner = innermostPid(callerPid);
