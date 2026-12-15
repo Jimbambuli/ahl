@@ -49,3 +49,14 @@ camera portal), so AHL provides those devices instead of the kernel (`hal/camera
 | the camera itself | the camera helper `ahl_camera` (glibc, `native/camera.c`) outside the HAL's sandbox, which starts the HAL with a socket (as the Codec2 HAL's VA-API helper): the desktop's PipeWire nodes with `media.role` Camera, their frames as Motion-JPEG; in a Flatpak a stream starts with the user's consent through the camera portal |
 | a camera plugged in and out (the HAL's inotify on `/dev`) | the node's file made and removed as PipeWire's registry names the camera |
 
+## A HAL of AOSP with a part of its own: the sensors
+
+AOSP's sensors multi-HAL (`android.hardware.sensors-service.multihal`) is the unchanged device binary too; a vendor's part of
+it is a sub-HAL library it loads (`/vendor/etc/sensors/hals.conf`). The sensors here are the desktop's (iio-sensor-proxy
+on the system bus), so AHL's part is such a sub-HAL (`hal/sensors`):
+
+| On a device | In AHL |
+|---|---|
+| the vendor's sub-HAL on its sensor hub or kernel drivers | `libahl_sensors_subhal`: a light, a proximity and a device orientation sensor, as far as the desktop has them; no sensor made up from another |
+| the sensors themselves | the sensors helper `ahl_sensors` (glibc, `native/sensors.c`) outside the HAL's sandbox, which starts the HAL with a socket: the service's properties, a sensor claimed while it is active |
+| the sensors of a device are fixed, its features with them | the sensors the desktop has when the world starts are the HAL's list and the world's features (`device-world.sh`); a sensor that comes later is a dynamic sensor (the meta sensor, `SensorNotificationService`) |

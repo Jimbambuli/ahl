@@ -95,6 +95,12 @@
 #          right for this run alone (flatpak run --device=input, no override kept): the test pad (tests/smoke/uinput.py,
 #          outside the Flatpak) is listed, its button reaches the app in the test session's KWin, a pad made meanwhile
 #          comes and goes, the desktop's test keyboard is closed unread (natively the part input)
+#   sensors the desktop's sensors (AHL 8.3 §8): a fake iio-sensor-proxy (tests/smoke/sensorfake.py) with a light, a proximity
+#          and an orientation sensor on a test bus, which Flatpak proxies as the system bus. The manifest has not got the
+#          right to talk to it: the world starts as a device without sensors (none listed but the dynamic sensors' meta
+#          sensor, no feature, nothing fails). Then the same installation started with the right for this run alone
+#          (flatpak run --system-talk-name=net.hadess.SensorProxy, no override kept): the app senstest lists the sensors
+#          and gets their readings and changes (natively the part sensors)
 #   camera the desktop's cameras (AHL 8.3 §8): a test camera on a private PipeWire (through the manifest right xdg-run/pipewire-0,
 #          as audio) and a fake camera portal on the session bus (camportal.py) that refuses the first request and allows the
 #          second: camtest lists the camera and reads its characteristics without a call of the portal; its first stream asks
@@ -105,7 +111,7 @@
 #   env FP_APKS: the test apps (the broker directory of the bau tree the Flatpak was built from; the product has none of them)
 O=$(mkdir -p $1 && readlink -f $1); C=$2; F=$(cd $(dirname $0) && pwd -P); S=$F/../tests/smoke
 REF=${FP_REF:-io.github.Jimbambuli.ApkStarter//test099}; ID=${REF%//*} BR=${REF#*//}
-mkdir -p $O/apk; for a in hello gamepad systest web camtest ststarter isoapp isoapp2 isoshare isoshare2 isotest prov hellooverlay evtest shell shell2 nbtest nattest libdirx libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
+mkdir -p $O/apk; for a in hello gamepad senstest systest web camtest ststarter isoapp isoapp2 isoshare isoshare2 isotest prov hellooverlay evtest shell shell2 nbtest nattest libdirx libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
 [ -n "$FP_STARTER_APK" ] && cp $FP_STARTER_APK $O/apk/starter.apk
 [ $C = update ] && [ -z "$FP_UPDATE_COMMIT" ] && { echo "devcase.sh update: FP_UPDATE_COMMIT, the commit to update to" >&2; exit 2; }
 { [ $C = win ] || [ $C = arm64win ] || [ $C = microg ] || [ $C = gamepad ]; } && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh $C: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
@@ -189,6 +195,12 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
   if [ '$C' = entries ]; then   # the session'"'"'s DynamicLauncher portal: a fake one (it writes nothing; ARG.menu-hang: it hangs 15 s)
     python3 -I '$S'/portalfake.py '$O'/pf > '$O'/launcher.log 2>&1 &
     for i in $(seq 50); do dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Desktop 2>/dev/null | grep -q "boolean true" && break; sleep 0.1; done; fi
+  if [ '$C' = sensors ]; then   # the fake iio-sensor-proxy as the system bus; in.sh writes its commands to OUTDIR/sensors.ctl
+    rm -f '$O'/sensors.ctl '$O'/sysbus; mkfifo '$O'/sensors.ctl; exec 7<> '$O'/sensors.ctl
+    python3 -I '$S'/sensorfake.py '$O'/sysbus own HasAmbientLight=true LightLevel=120.0 HasProximity=true HasAccelerometer=true "AccelerometerOrientation=\"normal\"" < '$O'/sensors.ctl > '$O'/sensorfake.log 2>&1 &
+    for i in $(seq 50); do grep -q "^bus " '$O'/sensorfake.log && break; sleep 0.1; done
+    export DBUS_SYSTEM_BUS_ADDRESS=$(sed -n "s/^bus //p" '$O'/sensorfake.log)
+    flatpak info --user --show-permissions '$ID'//'$BR' > '$O'/permissions.txt 2>&1; fi
   if [ '$C' = gamepad ]; then   # the test pad and a keyboard that is the desktop'"'"'s (uinput.py: nothing is written to that one); in.sh writes its lines to OUTDIR/pad.ctl
     rm -f '$O'/pad.ctl; mkfifo '$O'/pad.ctl; exec 7<> '$O'/pad.ctl
     python3 -I '$S'/uinput.py '$O'/nodes "ahl test gamepad fp$$:045e:028e" "ahl test keyboard fp$$:1209:7a7a" < '$O'/pad.ctl > '$O'/uinput.log 2>&1 &
@@ -207,6 +219,7 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
   [ '$C' = entries ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' entries2   # the next start
   [ '$C' = keep ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' keep2   # the next start on the same data
   [ '$C' = gamepad ] && flatpak run --user --die-with-parent --branch='$BR' --device=input --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' gamepad2   # the next start, with /dev/input
+  [ '$C' = sensors ] && flatpak run --user --die-with-parent --branch='$BR' --system-talk-name=net.hadess.SensorProxy --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' sensors2   # the next start, with the right to talk to the service
   kill $(jobs -p) 2>/dev/null; true' > $O/run.txt 2>&1
 echo "flatpak run rc=$? $(( $(date +%s)-t0 )) s" >> $O/run.txt; [ -n "$HS" ] && { kill $HS; wait $HS; } 2>/dev/null; sleep 6   # sub-sandboxes end with their spawn (box.sh, render-server.sh)
 [ $C = devall ] && flatpak override --user --reset $ID
@@ -381,6 +394,13 @@ case $C in
     # Landlock ABIs replace a file of the device world: natively only)
     cp $O/broker.log $O/kernel-broker.log; cp $O/logcat.txt $O/kernel-logcat.txt; . $S/isocheck.sh; iso_check kernel "";;
   shell) . $S/shellcheck.sh; shell_check;;
+  sensors)
+    HL=$(ls $O/log/vendor.sensors-hal-multihal.log $O/home-log/vendor.sensors-hal-multihal.log 2>/dev/null | head -1)
+    chk "the manifest has not got the right to talk to net.hadess.SensorProxy" "! grep -q 'net.hadess.SensorProxy' $O/permissions.txt"
+    chk "... the world is a device without sensors: none listed but the dynamic sensors' meta sensor, no feature, nothing claimed, nothing fails" "grep -q 'SENS sensors 1\$' $O/app.txt && grep -q 'SENS default light null' $O/app.txt && grep -q 'SENS feature light false proximity false accelerometer false' $O/app.txt && ! grep -q '^call ' $O/sensorfake-1.log && ! grep -aqE 'FATAL EXCEPTION|Fatal signal' $O/logcat.txt"
+    chk "started with --system-talk-name=net.hadess.SensorProxy: SensorService's sensors are those of AOSP's sensors multi-HAL, started through the sensors helper (the Flatpak's, built against its runtime)" "grep -q 'hals: started vendor.sensors-hal-multihal ' $O/broker2.log && grep -aq 'ahl_sensors: light claimed' '$HL'"
+    chk "... the app lists the light, the proximity and the device orientation sensor, the features follow" "grep -q 'SENS sensors 4\$' $O/app2.txt && grep -q 'SENS default light 5 ' $O/app2.txt && grep -q 'SENS default proximity 8 .* wakeup true' $O/app2.txt && grep -q 'SENS default orientation 27 ' $O/app2.txt && grep -q 'SENS feature light true proximity true accelerometer false' $O/app2.txt"
+    chk "... its listener gets the readings of now and the changes" "grep -q 'SENS event 5 120.0 age ok' $O/app2.txt && grep -q 'SENS event 8 5.0 age ok' $O/app2.txt && grep -q 'SENS event 27 0.0 age ok' $O/app2.txt && grep -q 'SENS event 5 300.5 age ok' $O/app2.txt && grep -q 'SENS event 8 0.0 age ok' $O/app2.txt && grep -q 'SENS event 27 3.0 age ok' $O/app2.txt";;
   gamepad) TG=$(sed -n 's/.*"ahl test gamepad \(fp[0-9]*\)".*/\1/p' $O/app2.txt | head -1)
     chk "the Flatpak's permissions have no input devices (the manifest's), and the sandbox no /dev/input" "grep -q '^devices=' $O/permissions.txt && ! grep '^devices=' $O/permissions.txt | grep -qE 'input|all' && grep -qx 'no /dev/input' $O/devinput.txt"
     chk "... the world is a device without game controllers: the app lists the seat's devices alone, nothing fails" "grep -q 'PAD list id [0-9]* \"AHL Wayland pointer\"' $O/app.txt && ! grep -qE 'gamepad=true|joystick=true|ahl test' $O/app.txt && ! grep -aqE 'FATAL EXCEPTION|Fatal signal' $O/logcat.txt"

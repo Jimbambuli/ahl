@@ -7,8 +7,10 @@
 #     the Platform's FFmpeg, whose decoders and encoders of every codec come with the Platform's extension
 #     org.freedesktop.Platform.codecs-extra (installed with the runtime, on its library path)
 #   - the camera HAL's camera helper (ahl_camera: PipeWire, GIO, libjpeg) from own/flatpak-src
+#   - the sensors HAL's sensors helper (ahl_sensors: GIO) from own/flatpak-src
 set -e
 A=$1
 cc -O2 -shared -fPIC -Wall $(pkg-config --cflags gio-unix-2.0) -o $A/broker/libahl_dbusbridge.so $A/broker/flatpak-src/jni/dbus_bridge.c $(pkg-config --libs gio-unix-2.0)
 cc -O2 -Wall -pthread $(pkg-config --cflags libavcodec libavutil libva) -I$A/own/flatpak-src -o $A/own/bin/ahl_vaapi $A/own/flatpak-src/vaapi.c $(pkg-config --libs libavcodec libavutil libva)
 cc -O2 -Wall -pthread $(pkg-config --cflags libpipewire-0.3 gio-unix-2.0 libjpeg) -I$A/own/flatpak-src -o $A/own/bin/ahl_camera $A/own/flatpak-src/camera.c $(pkg-config --libs libpipewire-0.3 gio-unix-2.0 libjpeg)
+cc -O2 -Wall $(pkg-config --cflags gio-unix-2.0) -I$A/own/flatpak-src -o $A/own/bin/ahl_sensors $A/own/flatpak-src/sensors.c $(pkg-config --libs gio-unix-2.0)

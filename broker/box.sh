@@ -6,7 +6,7 @@
 #   box.sh hal SOCK UID PROGRAM ARG...   a native process of the Android world (ahl.Hals), see below
 #   box.sh appzygote PACKAGE UID SOCK    an app's sandbox with AOSP's zygote (ahl.SystemZygote), see below
 #   box.sh am [cmd] COMMAND...           the shell client (ahl.Shell), uid 2000, only the shell's socket, see below
-# env: AHL_TREE (the tree, default: the directory above this script), AHL_B (broker component, default: this script's), AHL_N (native component: libahl_pipewire, ahl_vaapi, ahl_camera),
+# env: AHL_TREE (the tree, default: the directory above this script), AHL_B (broker component, default: this script's), AHL_N (native component: libahl_pipewire, ahl_vaapi, ahl_camera, ahl_sensors),
 #   AHL_RUN or AHL_HOME (the data directory, layout.sh), AHL_PIPEWIRE (the desktop's PipeWire for the audio HAL and the camera helper)
 set -e; [ -n "$AHL_BOX_TRACE" ] && set -x   # AHL_BOX_TRACE=1: every role traced into its log (debugging)
 role=$1; shift; IN= FP= ARGS=("$@")
@@ -81,6 +81,13 @@ if [ "$role" = hal ]; then
   # devices the HAL reads from it (v4l2.c). Without the helper (AHL built without PipeWire, GIO or libjpeg) the HAL has no cameras.
   [ -n "$AHL_HAL_CAMERA" ] && [ -z "$IN" ] && [ -x $AHL_N/bin/ahl_camera ] &&
     va=(env -u LD_PRELOAD -u LD_LIBRARY_PATH -u PIPEWIRE_REMOTE ${AHL_PIPEWIRE:+PIPEWIRE_REMOTE=$AHL_PIPEWIRE} $AHL_N/bin/ahl_camera 9)
+  # the sensors HAL (AHL_HAL_SENSORS from ahl.Hals: AOSP's sensors multi-HAL with AHL's sub-HAL, aosp/vendor/ahl/hal/sensors): its
+  # sensors helper (native/sensors.c, glibc, outside the HAL's sandbox: the system bus of iio-sensor-proxy) is the sensors'
+  # side; it starts the HAL with the socket of its sensors at fd 9 (AHL_SENSORS_FD, ahl_sensors.h) and ends with it. The
+  # sensors of the HAL's list are those the world started with (device-world.sh: DW/sensors, as its hardware features).
+  # Without the helper (AHL built without GIO) the HAL has no sensors.
+  [ -n "$AHL_HAL_SENSORS" ] && [ -z "$IN" ] && [ -x $AHL_N/bin/ahl_sensors ] &&
+    va=(env -u LD_PRELOAD -u LD_LIBRARY_PATH $AHL_N/bin/ahl_sensors 9 "$(cat $DW/sensors 2> /dev/null)")
   # init's environment of its services (device-world.sh: init.environ.rc's exports and derive_classpath's, init.rc load_exports):
   # artd and the dex2oat it runs read BOOTCLASSPATH and DEX2OATBOOTCLASSPATH from it
   ie=(); mapfile -t ie < $WP/environ
