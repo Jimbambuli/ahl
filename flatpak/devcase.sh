@@ -182,14 +182,15 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
       for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlwin ] && break; sleep 0.2; done; export WAYLAND_DISPLAY=ahlwin
       bash '$S'/atspibus.sh /usr/libexec/at-spi-bus-launcher > '$O'/atspi-bus.log 2>&1 &
       for i in $(seq 100); do grep -q "^atspi bus" '$O'/atspi-bus.log && break; sleep 0.1; done
+      # xdg-desktop-portal, its permission store and the backend start as in a desktop session: activated by the bus, with the session'"'"'s environment
       mkdir -p '$O'/cfg/xdg-desktop-portal; printf "[preferred]\ndefault=%s\n" $([ '$COMP' = kwin ] && echo kde || echo gtk) > '$O'/cfg/xdg-desktop-portal/portals.conf
-      /usr/libexec/xdg-permission-store > '$O'/permission-store.log 2>&1 &
-      if [ '$COMP' = kwin ]; then LANG=en_US.UTF-8 XDG_CURRENT_DESKTOP=KDE QT_QPA_PLATFORM=wayland QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1 /usr/libexec/xdg-desktop-portal-kde > '$O'/portal-backend.log 2>&1 &
-      else LANG=en_US.UTF-8 XDG_CURRENT_DESKTOP=GNOME GDK_BACKEND=wayland GSETTINGS_BACKEND=memory /usr/libexec/xdg-desktop-portal-gtk > '$O'/portal-backend.log 2>&1 & fi
-      XDG_CURRENT_DESKTOP=$([ '$COMP' = kwin ] && echo KDE || echo GNOME) /usr/libexec/xdg-desktop-portal --verbose > '$O'/xdp.log 2>&1 &
+      dbus-update-activation-environment WAYLAND_DISPLAY XDG_CONFIG_HOME LANG=en_US.UTF-8 GSETTINGS_BACKEND=memory XDG_CURRENT_DESKTOP=$([ '$COMP' = kwin ] && echo KDE || echo GNOME) \
+        $([ '$COMP' = kwin ] && echo QT_QPA_PLATFORM=wayland QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1 || echo GDK_BACKEND=wayland)
+      dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.StartServiceByName string:org.freedesktop.portal.Desktop uint32:0 > '$O'/xdp-start.txt 2>&1
+      flatpak permission-reset '$ID' > '$O'/permissions-start.txt 2>&1   # a user who was never asked (the test'"'"'s home keeps the store of an earlier run)
       python3 -I '$F'/camdialog.py deny allow > '$O'/camdialog.log 2>&1 &
       ( for i in $(seq 1200); do [ -e '$O'/reset-want ] && break; sleep 0.25; done   # the user takes the answer back
-        flatpak permissions devices > '$O'/permissions-denied.txt 2>&1; flatpak permission-reset '$ID' >> '$O'/permissions-denied.txt 2>&1; : > '$O'/reset-done ) & fi
+        flatpak permissions devices > '$O'/permissions-denied.txt 2>&1; flatpak permission-reset '$ID' > '$O'/permissions-reset.txt 2>&1; flatpak permissions devices >> '$O'/permissions-reset.txt 2>&1; : > '$O'/reset-done ) & fi
     for i in $(seq 100); do dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Desktop 2>/dev/null | grep -q "boolean true" && break; sleep 0.1; done; fi
   if [ '$C' = setup ] || [ '$C' = setupneg ]; then   # the desktop: KWin of this session; its screenshots as in.sh asks (OUTDIR/shot-want: the name)
     KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen --socket ahlwin --width 1600 --height 1400 > '$O'/compositor.log 2>&1 &
@@ -332,9 +333,9 @@ case $C in
   camdialog)
     D=$O/camdialog.log; HL=$(ls $O/log/vendor.camera.provider-ext.log $O/home-log/vendor.camera.provider-ext.log 2>/dev/null | head -1)
     chk "the desktop's portal runs with its backend ($COMP: $([ $COMP = kwin ] && echo KDE || echo GTK)), the app lists the camera without a dialog" "grep -q 'CAM id 0 facing 1 sizes \[640x480\]' $O/app-list.txt && ! grep -q '^dialog' $O/camdialog-list.log"
-    chk "the first stream asks: the desktop's dialog, answered by its button to deny; the stream does not start" "grep -qE '^dialog 1 of .*: pressed ' $D && grep -q 'CAM FAIL configure' $O/app-denied.txt && ! grep -q 'CAM preview results' $O/app-denied.txt && grep -aq 'the camera portal: access refused' ${HL:-/dev/null}"
+    chk "the first stream asks: the desktop's dialog, answered by its button to deny; the stream does not start" "grep -qE '^dialog 1 of .*: presses ' $D && grep -q 'CAM FAIL configure' $O/app-denied.txt && ! grep -q 'CAM preview results' $O/app-denied.txt && grep -aq 'the camera portal: access refused' ${HL:-/dev/null}"
     chk "the desktop keeps the no: the next stream is refused without a dialog" "grep -q 'CAM FAIL configure' $O/app-again.txt && [ \$(grep -c '^dialog' $O/camdialog-again.log) = 1 ] && grep -q \"$ID.*no\" $O/permissions-denied.txt"
-    chk "after the user's reset the next stream asks again: allowed by the dialog's button, preview and JPEG have the test picture" "grep -qE '^dialog 2 of .*: pressed ' $D && grep -qE 'CAM preview results [0-9]+ .* pattern ok' $O/app-allowed.txt && grep -qE 'CAM jpeg [0-9]+ bytes image 640x480 .* pattern ok' $O/app-allowed.txt"
+    chk "after the user's reset the next stream asks again: allowed by the dialog's button, preview and JPEG have the test picture" "grep -qE '^dialog 2 of .*: presses ' $D && grep -qE 'CAM preview results [0-9]+ .* pattern ok' $O/app-allowed.txt && grep -qE 'CAM jpeg [0-9]+ bytes image 640x480 .* pattern ok' $O/app-allowed.txt"
     chk "no further dialog: the next stream, and the first one of the Flatpak's next start (the desktop kept the yes)" "grep -qE 'CAM preview results [0-9]+ .* pattern ok' $O/app-on.txt && grep -qE 'CAM preview results [0-9]+ .* pattern ok' $O/app-next.txt && [ \$(grep -c '^dialog' $D) = 2 ] && grep -q \"$ID.*yes\" $O/permissions-allowed.txt"
     grep '^dialog' $D | cut -c1-400 | sed 's/^/info   /' >> $O/summary.txt;;
   audio)

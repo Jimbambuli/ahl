@@ -1,7 +1,7 @@
 #!/usr/bin/python3 -I
 """The user at the desktop's camera dialog (devcase.sh's case camdialog): an assistive technology (libatspi) on the test
 session's AT-SPI bus that answers the access dialogs of the portal's backend in turn as its arguments say (allow, deny),
-each by the dialog's own button. Prints "dialog N of APP: buttons [...] texts [...]: pressed NAME" for each; a dialog beyond
+each by the dialog's own button. Prints "dialog N of APP: buttons [...] texts [...]: presses NAME" for each; a dialog beyond
 the arguments is told and left alone.
 usage: camdialog.py ANSWER..."""
 import sys, time
@@ -10,7 +10,7 @@ import gi
 gi.require_version("Atspi", "2.0")
 from gi.repository import Atspi, GLib
 
-WORDS = {"allow": ("allow", "grant", "yes"), "deny": ("deny", "refuse", "cancel", "no")}
+WORDS = {"allow": ("allow", "grant", "yes", "ok"), "deny": ("deny", "refuse", "cancel", "no")}   # KDE names its two buttons OK and Cancel
 BUTTONS = ("push button", "button")
 
 
@@ -27,17 +27,26 @@ def says(node, answer):   # the button's label begins with a word of the answer 
     return bool(word) and word[0] in WORDS[answer]
 
 
-def dialog(desk):   # an app with a button for either answer: (app, nodes), or None
+seen = None
+
+
+def dialog(desk):   # an app with a button for either answer: (app, nodes, buttons), or None; what is on the desktop is told as it changes
+    global seen
+    found, now = None, []
     for i in range(desk.get_child_count()):
         try:
             app = desk.get_child_at_index(i)
             nodes = [n for n in walk(app)]
             buttons = [n for n in nodes if n.get_role_name() in BUTTONS and n.get_name()]
-            if any(says(b, "allow") for b in buttons) and any(says(b, "deny") for b in buttons):
-                return app, nodes, buttons
+            now.append("%s (%d nodes, buttons %s)" % (app.get_name(), len(nodes), [b.get_name() for b in buttons]))
+            if found is None and any(says(b, "allow") for b in buttons) and any(says(b, "deny") for b in buttons):
+                found = app, nodes, buttons
         except GLib.Error:   # an app that goes while it is read
             pass
-    return None
+    if now != seen:
+        seen = now
+        print("desktop: " + "; ".join(now), flush=True)
+    return found
 
 
 def main():
@@ -63,7 +72,9 @@ def main():
             time.sleep(1)   # the user reads the question first
             button = next(b for b in buttons if says(b, answer))
             act = button.get_action_iface()
-            print(line + ": pressed %s (%s)" % (button.get_name(), act.do_action(0) if act else "no action"), flush=True)
+            print(line + ": presses %s" % button.get_name(), flush=True)
+            if act is None or not act.do_action(0):
+                print("dialog %d: the button has no action" % n, flush=True)
         for _ in range(600):   # until it is gone
             if dialog(desk) is None:
                 break
