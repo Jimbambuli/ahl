@@ -107,6 +107,7 @@ $CLI shell config put $S backkey >> $O/bar.txt 2>&1; $CLI shell config put $S ba
 # its data with the cache, the cache; Clear cache as the system's settings (PackageManager.deleteApplicationCacheFiles)
 sizes() { since $SL $SN | sed -n 's/.*ST sizes app \([0-9]*\) data \([0-9]*\) cache \([0-9]*\).*/\1 \2 \3/p' | tail -1; }
 n=$(new $L); $CLI $P -- --es cmd cache > /dev/null; swait $L $n "ST cache written" 10
+chk "the space an app may allocate in its storage (StorageManager.getAllocatableBytes, as an app store asks before a download)" 'swait $L $n "ST space true" 10'
 starter --es cmd sizes; swait $SL $SN "ST sizes" 10; read SA SD SC <<< "$(sizes)"; echo "sizes app $SA data $SD cache $SC" >> $O/summary.txt
 chk "storage: the app's code (at least its APK), its cache (at least the 300000 bytes it wrote), data = files and cache" '[ "${SA:-0}" -ge $(stat -c %s $B/st.apk) ] && [ "${SC:-0}" -ge 300000 ] && [ "${SD:-0}" -ge $((SC + 100000)) ]'
 starter --es cmd clearcache
