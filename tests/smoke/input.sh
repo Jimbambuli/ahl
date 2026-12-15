@@ -76,12 +76,12 @@ world_stop
 mv $O/logcat.txt $O/a-logcat.txt; mv $O/broker.log $O/a-broker.log; mv $O/log $O/a-log
 A=$O/a-both.txt; LA=$O/a-logcat.txt
 has() { grep -qE -- "$2" $1; }
-chk "no game controller: the app lists the seat's devices alone, none of the desktop's evdev devices" "has $O/a-none.txt 'PAD list id [0-9]+ \"AHL Wayland keyboard\"' && ! has $O/a-none.txt 'gamepad=true|joystick=true|ahl test'"
+chk "no game controller: the app lists the seat's devices alone, none of the desktop's evdev devices" "has $O/a-none.txt 'PAD list id [0-9]+ \"AHL Wayland pointer\"' && ! has $O/a-none.txt 'gamepad=true|joystick=true|ahl test'"
 chk "... which EventHub closed before it read anything (the keyboard, the mouse, the media keys: a joystick to EventHub)" "has $LA '\"ahl test keyboard $TAG\" is the desktop.s: closed' && has $LA '\"ahl test mouse $TAG\" is the desktop.s: closed' && has $LA '\"ahl test media keys $TAG\" is the desktop.s: closed'"
 chk "... and the world has their nodes not open, the pad's it has" "has $O/a-fds.txt \"^$(basename $(node 0))\\\$\" && ! has $O/a-fds.txt \"^($(basename $(node 2))|$(basename $(node 3))|$(basename $(node 4)))\\\$\""
 chk "a pad comes while the app runs: onInputDeviceAdded with its identity" "has $O/a-plug.txt 'PAD added id [0-9]+ \"ahl test gamepad $TAG\" 045e:028e desc [0-9a-f]{40} sources 0x1000511 gamepad=true joystick=true controller 1 external true'"
 chk "a second pad comes: controller 2, the axes of Generic.kl (flat from evdev)" "has $O/a-plug.txt 'PAD added id [0-9]+ \"ahl test gamepad generic $TAG\" 1209:7a77 .* controller 2 .* X\[-1.000..1.000 flat 0.0039'"
-chk "both pads there at the app's start: the Xbox pad's sources, buttons and axes of its key layout (X flat 4096, ABS_Z as LTRIGGER 0..1)" "has $A 'PAD list id $P0 \"ahl test gamepad $TAG\" 045e:028e desc [0-9a-f]{40} sources 0x1000511 gamepad=true joystick=true controller [12] external true kbdtype 1 A=true.* X\[-1.000..1.000 flat 0.1250 fuzz 0.0005\].* LTRIGGER\[0.000..1.000 flat 0.0000' && has $A 'PAD list id $P1 \"ahl test gamepad generic $TAG\" 1209:7a77'"
+chk "both pads there at the app's start: the Xbox pad's sources, buttons and axes of its key layout (X flat 4096, ABS_Z as LTRIGGER 0..1)" "has $A 'PAD list id $P0 \"ahl test gamepad $TAG\" 045e:028e desc [0-9a-f]{40} sources 0x1000511 gamepad=true joystick=true controller [12] external true kbdtype 1 A=true' && has $A 'PAD list id $P0 .* X\[-1.000..1.000 flat 0.1250 fuzz 0.0005\]' && has $A 'PAD list id $P0 .* LTRIGGER\[0.000..1.000 flat 0.0000' && has $A 'PAD list id $P1 \"ahl test gamepad generic $TAG\" 1209:7a77'"
 chk "a button: KeyEvent BUTTON_A down and up (gamepad source, FLAG_FROM_SYSTEM)" "has $A 'PAD key down KEYCODE_BUTTON_A scan 304 dev $P0 source 0x501 flags 0x8' && has $A 'PAD key up KEYCODE_BUTTON_A scan 304 dev $P0'"
 chk "a stick: MotionEvent of the joystick source, X 1.0 (normalised), ABS_RX as Z -1.0" "has $A 'PAD motion ACTION_MOVE dev $P0 source 0x1000010 X=1.000' && has $A 'PAD motion ACTION_MOVE dev $P0 source 0x1000010( .*)? Z=-1.000'"
 chk "the triggers: ABS_Z as LTRIGGER 1.0, ABS_RZ as RTRIGGER 1.0" "has $A 'PAD motion ACTION_MOVE dev $P0 source 0x1000010 .*LTRIGGER=1.000' && has $A 'PAD motion ACTION_MOVE dev $P0 source 0x1000010 .*RTRIGGER=1.000'"
@@ -89,6 +89,7 @@ chk "the hat: HAT_X 1.0, HAT_Y -1.0, and the D-pad keys ViewRootImpl makes of it
 chk "the second pad's own events (Generic.kl: ABS_Z as Z, ABS_RX as RX)" "has $A 'PAD key down KEYCODE_BUTTON_A scan 304 dev $P1' && has $A 'PAD motion ACTION_MOVE dev $P1 source 0x1000010( .*)? Z=1.000' && has $A 'PAD motion ACTION_MOVE dev $P1 source 0x1000010 .*RX=-1.000'"
 chk "rumble: two vibrators, a one shot with amplitude 128, both motors apart, a waveform cancelled" "has $A 'PAD vibrators id $P0 \[0, 1\] default true amplitude true' && has $O/uinput.log 'ff 0 strong 32768 weak 32768 ms 300' && has $O/uinput.log 'ff 0 strong 65280 weak 16384 ms 200' && has $O/uinput.log 'ff 0 stop'"
 chk "the seat's keyboard focus leaves Android's windows: the button held is cancelled (FLAG_CANCELED), the stick centred" "has $O/a-elsewhere.txt 'PAD key up KEYCODE_BUTTON_B scan 305 dev $P0 source 0x501 flags 0x28' && has $O/a-elsewhere.txt 'PAD motion ACTION_MOVE dev $P0 source 0x1000010\$'"
+chk "... the D-pad keys ViewRootImpl repeats for the stick held end with it" "[ \$(grep -c 'PAD key down KEYCODE_DPAD_DOWN' $O/a-elsewhere.txt) -le 1 ]"
 chk "... and a button and a stick used meanwhile reach no app" "! has $A 'KEYCODE_BUTTON_X| RZ='"
 chk "... the next button after the focus is back does" "has $A 'PAD key down KEYCODE_BUTTON_Y scan 308 dev $P0'"
 chk "a pad goes: onInputDeviceRemoved" "has $A 'PAD removed id $P1'"
@@ -111,7 +112,7 @@ world_stop
 A=$O/b-app.txt
 chk "the machine's /dev/input: the pad there at the start is listed" "has $A 'PAD list id [0-9]+ \"ahl test gamepad $TAG\" 045e:028e .* gamepad=true joystick=true'"
 chk "... a pad made while the app runs comes (its node's permissions come after its creation), its button arrives, it goes" "has $A 'PAD added id $P2 \"ahl test gamepad late $TAG\" 1209:7a7d' && has $A 'PAD key down KEYCODE_BUTTON_A scan 304 dev $P2' && has $A 'PAD removed id $P2'"
-chk "... none of the machine's keyboards and pointers is a device of Android's (beside the seat's two and the virtual keyboard: game controllers only)" "[ \$(grep -E 'PAD (list|added) id' $A | grep -vE 'gamepad=true|joystick=true' | grep -cvE '\"(AHL Wayland keyboard|AHL Wayland pointer|Virtual)\"') = 0 ] && ! has $A 'ahl test (keyboard|mouse|media keys)'"
+chk "... none of the machine's keyboards and pointers is a device of Android's (beside the seat's and the virtual keyboard: game controllers only)" "[ \$(grep -E 'PAD (list|added) id' $A | grep -vE 'gamepad=true|joystick=true' | grep -cvE '\"(AHL Wayland pointer|Virtual)\"') = 0 ] && ! has $A 'ahl test (keyboard|mouse|media keys)'"
 chk "... and the desktop's test devices are not open in the world, the pads are" "has $O/b-fds.txt \"^$(basename $(node 0))\\\$\" && has $O/b-fds.txt \"^$(basename $(node 5))\\\$\" && ! has $O/b-fds.txt \"^($(basename $(node 2))|$(basename $(node 3))|$(basename $(node 4)))\\\$\""
 chk "no crash (world 2)" "! grep -aqE 'FATAL EXCEPTION|Fatal signal' $L"
 echo quit >&7; exec 7>&-; wait $UP; cat $O/uinput.log >> $O/drive.txt
