@@ -64,8 +64,9 @@ CAM=1 run cam1-front cam1
 wait $SP
 run both both
 # the camera goes while it is used, and one comes: the Motion-JPEG camera
-( for i in $(seq 300); do applog $P | grep -q 'CAM holding' && break; sleep 0.1; done; sleep 0.3; kill $(cat $O/cam-raw.pid)
-  for i in $(seq 300); do applog $P | grep -q 'CAM held' && break; sleep 0.1; done; cam mjpg smpte $MJPG ) & GP=$!
+N0=$(applog $P | wc -l)
+( for i in $(seq 300); do applog $P | tail -n +$((N0 + 1)) | grep -q 'CAM holding' && break; sleep 0.1; done; sleep 0.3; kill $(cat $O/cam-raw.pid)
+  for i in $(seq 300); do applog $P | tail -n +$((N0 + 1)) | grep -q 'CAM held' && break; sleep 0.1; done; cam mjpg smpte $MJPG ) & GP=$!
 run gone gone
 wait $GP
 run mjpg
@@ -151,7 +152,7 @@ F=$O/front.log
 chk "the front camera (id 1): opens, its frames and its JPEG have the test picture as it is" "grep -q 'CAM opened 1' \$F && grep -qE 'CAM characteristics level 4 facing 0 ' \$F && grep -qE 'CAM preview results [0-9]+ .* pattern ok' \$F && grep -qE 'CAM jpeg [0-9]+ bytes image 640x480 .* pattern ok' \$F && ! grep -q 'CAM FAIL' \$F"
 chk "... its preview in the SurfaceView is mirrored on the screen (AOSP's mirror mode of a front camera's output)" "grep -q 'screen bars mirrored at row' $O/shot-front.txt"
 chk "the old camera API on the front camera (index 1): preview frames with the test picture, mirrored on the screen, a picture, a clip" "grep -q 'CAM cam1 cameras 2 index 1 facing 1' $O/cam1-front.log && grep -qE 'CAM cam1 preview frames [3-9][0-9] pattern ok' $O/cam1-front.log && grep -q 'screen bars mirrored at row' $O/shot-cam1-front.txt && grep -qE 'CAM cam1 picture shutter 1 bytes [0-9]+ decoded 640x480 .* pattern ok' $O/cam1-front.log && grep -qE 'CAM cam1 recorded bytes [1-9][0-9]{4}' $O/cam1-front.log && ! grep -q 'CAM FAIL' $O/cam1-front.log"
-chk "back and front are one camera, conflicting devices: an app that holds one is refused the other (CAMERA_IN_USE), the one it holds streams on" "grep -q 'CAM front android.hardware.camera2.CameraAccessException: CAMERA_IN_USE' $O/both.log && grep -qE 'CAM back still open frames after [1-9][0-9]' $O/both.log"
+chk "back and front are one camera, conflicting devices: an app that holds one is refused the other (onError ERROR_MAX_CAMERAS_IN_USE), the one it holds streams on" "grep -q 'CAM front error 2' $O/both.log && grep -qE 'CAM back still open frames after [1-9][0-9]' $O/both.log"
 chk "no camera extensions (none of a vendor)" "grep -q 'CAM extensions \[\]' $G"
 chk "no step of the run failed" "! grep -q 'CAM FAIL' $G"
 chk "a camera that goes while it is used: the app's device ends, the list is empty" "grep -qE 'CAM held (disconnected|error 4) frames after 0 ids \[\]' $O/gone.log && grep -qE 'CAM device (CameraAccessException|IllegalStateException)' $O/gone.log"
@@ -161,8 +162,9 @@ chk "a second process that opens the camera in use gets it, the first is disconn
 chk "another app (another uid) that opens the camera in use gets it, the holder is disconnected" "grep -qE '^([0-9]+) [0-9]+\$' $O/uids.txt && ! grep -qE '^([0-9]+) \1\$' $O/uids.txt && grep -qE 'CAM holding 0 frames [1-9]' $O/uid-other.log && grep -q 'CAM closed, still running' $O/uid-other.log && grep -q 'CAM held disconnected frames after 0' $O/uid.log"
 # Another app that opens the camera's other side: AOSP decides between the two clients by their processes' priority. Every
 # client's pid is 0 in cameraserver here (frameworks-av-0001, provisional), so it takes them for one owner, whose second
-# device of a camera is refused: told, not checked, until cameraserver knows its clients' pids.
-echo "info   another app opens the front camera while the back camera is held: $(grep -ao 'CAM holding 1 frames [0-9]*\|CAM FAIL [a-zA-Z.0-9]*: [A-Z_]*' $O/side-other.log | head -1), the holder: $(grep -ao 'CAM state disconnected\|CAM closed, still running' $O/side.log | head -1)" >> $O/summary.txt
+# device of a camera is refused (error 2, ERROR_MAX_CAMERAS_IN_USE): told, not checked, until cameraserver knows its
+# clients' pids.
+echo "info   another app opens the front camera while the back camera is held: $(grep -ao 'CAM holding 1 frames [0-9]*\|CAM state error [0-9]*' $O/side-other.log | head -1), the holder: $(grep -ao 'CAM state disconnected\|CAM closed, still running' $O/side.log | head -1)" >> $O/summary.txt
 chk "two cameras: the first stays cameras 0 and 1, the second is an external camera with its sizes" "grep -q 'CAM id 0 facing 1 sizes \[640x480\]' $O/two.log && grep -q 'CAM id 1 facing 0 sizes \[640x480\]' $O/two.log && grep -q 'CAM id 3 facing 2 sizes \[320x240\]' $O/two.log && [ \$(grep -c 'CAM id ' $O/two.log) = 3 ]"
 chk "the first camera goes: the second is cameras 0 and 1 now, back and front" "grep -q 'CAM id 0 facing 1 sizes \[320x240\]' $O/moved.log && grep -q 'CAM id 1 facing 0 sizes \[320x240\]' $O/moved.log && [ \$(grep -c 'CAM id ' $O/moved.log) = 2 ]"
 chk "no camera: the list is empty, the features stay (a device that takes external cameras)" "! grep -q 'CAM id ' $O/none.log && grep -q 'CAM feature camera.external true' $O/none.log && grep -q 'CAM done' $O/none.log"

@@ -346,7 +346,7 @@ final class Modes {
         if (what == 2) a.startService(new Intent(a, Other.class));
         if (what == 5) {
             Cb o = new Cb();
-            try { cm.openCamera("1", o, h); o.opened.await(5, TimeUnit.SECONDS); log("front " + (o.d != null && o.end == null ? "opened " + o.d.getId() : o.end)); }
+            try { cm.openCamera("1", o, h); o.opened.await(5, TimeUnit.SECONDS); log("front " + (o.d != null ? "opened " + o.d.getId() : o.end)); }
             catch (Exception e) { log("front " + e); }
             int at = n.get();
             boolean ended = c.ended.await(1500, TimeUnit.MILLISECONDS);
