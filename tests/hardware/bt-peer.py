@@ -96,22 +96,33 @@ AX = info('<interface name="%s.Agent1"><method name="Release"/><method name="Can
           '<method name="RequestConfirmation"><arg type="o" direction="in"/><arg type="u" direction="in"/></method></interface>' % B)
 conn.register_object(ROOT + '/agent', AX, on_agent, None, None)
 
+# BlueZ reads the objects above while it registers them: the calls are answered from the main loop, one after the other
 done = []
-def step(what, path, itf, meth, args):
-    try: call(path, itf, meth, args); done.append(what); out(what, 'registered')
-    except GLib.Error as e: out(what, 'NOT registered:', e.message)
-step('GATT server', A, B + '.GattManager1', 'RegisterApplication', GLib.Variant('(oa{sv})', (ROOT, {})))
-step('advertisement', A, B + '.LEAdvertisingManager1', 'RegisterAdvertisement', GLib.Variant('(oa{sv})', (ROOT + '/advertisement', {})))
-step('agent', '/org/bluez', B + '.AgentManager1', 'RegisterAgent', GLib.Variant('(os)', (ROOT + '/agent', 'NoInputNoOutput')))
-if 'agent' in done: step('default agent', '/org/bluez', B + '.AgentManager1', 'RequestDefaultAgent', GLib.Variant('(o)', (ROOT + '/agent',)))
+STEPS = [('GATT server', A, B + '.GattManager1', 'RegisterApplication', GLib.Variant('(oa{sv})', (ROOT, {}))),
+         ('advertisement', A, B + '.LEAdvertisingManager1', 'RegisterAdvertisement', GLib.Variant('(oa{sv})', (ROOT + '/advertisement', {}))),
+         ('agent', '/org/bluez', B + '.AgentManager1', 'RegisterAgent', GLib.Variant('(os)', (ROOT + '/agent', 'NoInputNoOutput'))),
+         ('default agent', '/org/bluez', B + '.AgentManager1', 'RequestDefaultAgent', GLib.Variant('(o)', (ROOT + '/agent',)))]
+def register(i):
+    if i == len(STEPS): out('ready: start bt-hardware.sh on the desktop now; end this with Ctrl-C when it is done'); return
+    what, path, itf, meth, args = STEPS[i]
+    def answered(c, r):
+        try: c.call_finish(r); done.append(what); out(what, 'registered')
+        except GLib.Error as e: out(what, 'NOT registered:', e.message)
+        register(i + 1)
+    conn.call(B, path, itf, meth, args, None, 0, 10000, None, answered)
 def on_device(c, sender, path, itf, sig, p):
     name, changed, _ = p.unpack()
     if name == B + '.Device1' and ('Connected' in changed or 'Paired' in changed): out('device', path.rsplit('/', 1)[1], {k: changed[k] for k in ('Connected', 'Paired') if k in changed})
 conn.signal_subscribe(B, PROPS, 'PropertiesChanged', None, None, 0, on_device)
-out('ready: start bt-hardware.sh on the desktop now; end this with Ctrl-C when it is done')
+register(0)
 
 loop = GLib.MainLoop()
-for s in (2, 15): GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, s, loop.quit)
+try:
+    from gi.repository import GLibUnix
+    signal_add = GLibUnix.signal_add
+except ImportError:   # PyGObject before 3.50
+    signal_add = GLib.unix_signal_add
+for s in (2, 15): signal_add(GLib.PRIORITY_DEFAULT, s, loop.quit)
 try: loop.run()
 finally:
     for what, path, itf, meth, args in (('agent', '/org/bluez', B + '.AgentManager1', 'UnregisterAgent', GLib.Variant('(o)', (ROOT + '/agent',))),

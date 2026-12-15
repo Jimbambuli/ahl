@@ -22,12 +22,12 @@ P=io.github.jimbambuli.ahl.bt; P3=$P"3"; DP=/org/bluez/hci0/dev_${PEER//:/_}
 rm -rf $O/steps.txt $O/hw-*.txt
 bz() { busctl --address=unix:path=$SB "$@"; }                    # BlueZ, read only but for the removal at the end
 paired() { bz get-property org.bluez $DP org.bluez.Device1 Paired 2> /dev/null | grep -q 'b true'; }
-others() {   # the machine's devices but the peer: path, paired, connected
+others() {   # the desktop's devices (paired or connected ones; not what a discovery has merely seen) but the peer: path, paired, connected
   bz call org.bluez / org.freedesktop.DBus.ObjectManager GetManagedObjects --json=short 2> /dev/null | python3 -I -c '
 import json, sys
 for p, d in sorted(json.load(sys.stdin)["data"][0].items()):
     x = d.get("org.bluez.Device1")
-    if x and p != sys.argv[1]: print(p, x["Paired"]["data"], x["Connected"]["data"])' $DP
+    if x and p != sys.argv[1] and (x["Paired"]["data"] or x["Connected"]["data"]): print(p, x["Paired"]["data"], x["Connected"]["data"])' $DP
 }
 bt() { applog $1 | grep -a 'BT ' | sed 's/.*\(BT .*\)/\1/'; }
 mark() { MP=$1; N0=$(bt $1 | wc -l); }
