@@ -111,6 +111,13 @@
 #          the portal (AccessCamera), is refused and does not start; its next is allowed and runs on the PipeWire connection
 #          the portal hands out (OpenPipeWireRemote): preview and JPEG with the test picture, a recorder's clip; the portal
 #          is asked once for the streams after its yes (natively the part camera, without a portal)
+#   camdialog (a probe: it needs the machine's xdg-desktop-portal with KDE's or GTK's backend and AT-SPI) the case camera with the
+#          desktop's own camera portal instead of the fake: xdg-desktop-portal and its permission store on the test session's
+#          bus, the backend of the session's desktop (KDE's under KWin, GTK's under Mutter: FP_COMPOSITOR), whose dialog an
+#          assistive technology answers by its buttons (camdialog.py). The first stream asks (the dialog): denied, it does
+#          not start, and the next one is refused without a dialog (the desktop keeps a no as it keeps a yes); after the
+#          user's reset of that answer (flatpak permission-reset) the next stream asks again: allowed, it runs, with no
+#          further dialog, also at the next start of the Flatpak
 #   setup  (needs the internet; a probe, tests/probes/setup) the world as the user starts it (apk-starter in the Flatpak, the
 #          broker an instance of its own) with the Flatpak's starter app on a test session's desktop with a fake
 #          NetworkManager whose network is the machine's: «Get apps (Aurora Store)» (Aurora Store installed, an anonymous
@@ -126,14 +133,14 @@ REF=${FP_REF:-io.github.Jimbambuli.ApkStarter//test099}; ID=${REF%//*} BR=${REF#
 mkdir -p $O/apk; for a in hello gamepad senstest systest web camtest ststarter isoapp isoapp2 isoshare isoshare2 isotest prov hellooverlay evtest shell shell2 nbtest nattest libdirx libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
 [ -n "$FP_STARTER_APK" ] && cp $FP_STARTER_APK $O/apk/starter.apk
 [ $C = update ] && [ -z "$FP_UPDATE_COMMIT" ] && { echo "devcase.sh update: FP_UPDATE_COMMIT, the commit to update to" >&2; exit 2; }
-{ [ $C = win ] || [ $C = arm64win ] || [ $C = microg ] || [ $C = gamepad ] || [ $C = setup ] || [ $C = setupneg ]; } && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh $C: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
+{ [ $C = win ] || [ $C = camdialog ] || [ $C = arm64win ] || [ $C = microg ] || [ $C = gamepad ] || [ $C = setup ] || [ $C = setupneg ]; } && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh $C: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
 COMP=${FP_COMPOSITOR:-kwin}; case $COMP in kwin|mutter) ;; *) echo "devcase.sh: FP_COMPOSITOR kwin or mutter" >&2; exit 2;; esac
 cp $F/devcase-in.sh $O/in.sh; cp $S/pidns.sh $S/datapath.sh $S/nspid.py $S/arm64check.sh $S/microgcheck.sh $S/viewdump.py $O/; HT=$(mktemp -d /tmp/ahl-dev.XXXXXX)
 case $C in setup*) cp $F/../tests/probes/setup/setupcheck.sh $O/; rm -f $O/apk/gapp.apk $O/shot-want; [ -z "$FP_GAPP" ] || cp $FP_GAPP $O/apk/gapp.apk; echo "$FP_GPKG" > $O/gpkg
   [ $C = setup ] || [ -n "$FP_STARTER_APK" ] || { echo "devcase.sh setupneg: FP_STARTER_APK, the variant of the starter app" >&2; exit 2; };; esac
 [ $C = microg ] && { mkdir -p $O/microg; cp ${FP_MICROG:?the directory with the APKs of microG}/*.apk $O/microg/ || exit 2; }   # into the Flatpak with OUTDIR
 DD=; [ $C = pidns ] && DD=$(mktemp -d /tmp/ahl-doc.XXXXXX)
-rm -f $O/shot-now $O/shot-done $O/shot.png $O/areas.txt $O/portal-end-now $O/world-ended $O/reuse-want $O/reuse.txt $O/in-done   # an earlier run's in the same directory
+rm -f $O/reset-want $O/reset-done $O/shot-now $O/shot-done $O/shot.png $O/areas.txt $O/portal-end-now $O/world-ended $O/reuse-want $O/reuse.txt $O/in-done   # an earlier run's in the same directory
 [ $C = pidns ] && { bash $O/pidns.sh host $O & }   # outside the Flatpak: the pid the probe names, held in the world's pid namespace
 HS=; if [ $C = download ]; then   # outside the Flatpak: the local HTTP server (the network the manifest shares), its port in OUTDIR/port
   mkdir -p $O/www; echo "AHL download $$-$RANDOM" > $O/www/file.txt
@@ -160,7 +167,7 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     python3 -I '$S'/portalhung.py > '$O'/portalhung.log 2>&1 &   # a Realtime portal that never answers (a hung xdg-desktop-portal)
     for i in $(seq 50); do grep -q "^owned" '$O'/portalhung.log && break; sleep 0.1; done
     ( for i in $(seq 1200); do [ -e '$O'/audio-now ] && break; sleep 0.25; done; pw-dump > '$O'/pwdump.json 2>/dev/null ) & fi   # while the app runs (in.sh)
-  if [ '$C' = camera ]; then   # a private PipeWire as for audio, a test camera on it (tests/smoke/cam.sh) and the session'"'"'s camera portal: a fake one
+  if [ '$C' = camera ] || [ '$C' = camdialog ]; then   # a private PipeWire as for audio, a test camera on it (tests/smoke/cam.sh) and the session'"'"'s camera portal: a fake one (camdialog: the desktop'"'"'s, below)
     export PIPEWIRE_RUNTIME_DIR=$XDG_RUNTIME_DIR XDG_CONFIG_HOME='$O'/cfg PULSE_RUNTIME_PATH=$XDG_RUNTIME_DIR/pulse; mkdir -p '$O'/cfg/wireplumber/wireplumber.conf.d
     echo "wireplumber.profiles = { main = { monitor.alsa = disabled, monitor.alsa-midi = disabled, monitor.bluez = disabled, monitor.bluez-midi = disabled, monitor.v4l2 = disabled, monitor.libcamera = disabled } }" > '$O'/cfg/wireplumber/wireplumber.conf.d/90-ahl.conf
     pipewire > '$O'/pipewire.log 2>&1 & for i in $(seq 100); do [ -S $XDG_RUNTIME_DIR/pipewire-0 ] && break; sleep 0.1; done
@@ -168,8 +175,22 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     gst-launch-1.0 -q videotestsrc is-live=true pattern=smpte ! video/x-raw,format=YUY2,width=640,height=480,framerate=30/1 ! pipewiresink mode=provide max-lateness=100000000 stream-properties=props,media.class=Video/Source,media.role=Camera,node.name=ahl-raw,node.description=AHL-raw client-name=ahl-raw > '$O'/gst.log 2>&1 &
     for i in $(seq 100); do pw-cli ls Node 2>/dev/null | grep -q ahl-raw && break; sleep 0.1; done
     export AHL_PIPEWIRE=$XDG_RUNTIME_DIR/pipewire-0
-    python3 -I '$F'/camportal.py $XDG_RUNTIME_DIR/pipewire-0 1,0 > '$O'/camportal.log 2>&1 &
-    for i in $(seq 50); do dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Desktop 2>/dev/null | grep -q "boolean true" && break; sleep 0.1; done; fi
+    if [ '$C' = camera ]; then python3 -I '$F'/camportal.py $XDG_RUNTIME_DIR/pipewire-0 1,0 > '$O'/camportal.log 2>&1 &
+    else   # the desktop: the compositor of this session, AT-SPI'"'"'s bus, the permission store, the desktop'"'"'s portal backend, xdg-desktop-portal
+      if [ '$COMP' = kwin ]; then kwin_wayland --virtual --no-lockscreen --socket ahlwin --width 1600 --height 1400 > '$O'/compositor.log 2>&1 &
+      else GSETTINGS_BACKEND=memory mutter --headless --wayland --no-x11 --wayland-display ahlwin --virtual-monitor 1600x1400@60 > '$O'/compositor.log 2>&1 & fi
+      for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlwin ] && break; sleep 0.2; done; export WAYLAND_DISPLAY=ahlwin
+      bash '$S'/atspibus.sh /usr/libexec/at-spi-bus-launcher > '$O'/atspi-bus.log 2>&1 &
+      for i in $(seq 100); do grep -q "^atspi bus" '$O'/atspi-bus.log && break; sleep 0.1; done
+      mkdir -p '$O'/cfg/xdg-desktop-portal; printf "[preferred]\ndefault=%s\n" $([ '$COMP' = kwin ] && echo kde || echo gtk) > '$O'/cfg/xdg-desktop-portal/portals.conf
+      /usr/libexec/xdg-permission-store > '$O'/permission-store.log 2>&1 &
+      if [ '$COMP' = kwin ]; then LANG=en_US.UTF-8 XDG_CURRENT_DESKTOP=KDE QT_QPA_PLATFORM=wayland QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1 /usr/libexec/xdg-desktop-portal-kde > '$O'/portal-backend.log 2>&1 &
+      else LANG=en_US.UTF-8 XDG_CURRENT_DESKTOP=GNOME GDK_BACKEND=wayland GSETTINGS_BACKEND=memory /usr/libexec/xdg-desktop-portal-gtk > '$O'/portal-backend.log 2>&1 & fi
+      XDG_CURRENT_DESKTOP=$([ '$COMP' = kwin ] && echo KDE || echo GNOME) /usr/libexec/xdg-desktop-portal --verbose > '$O'/xdp.log 2>&1 &
+      python3 -I '$F'/camdialog.py deny allow > '$O'/camdialog.log 2>&1 &
+      ( for i in $(seq 1200); do [ -e '$O'/reset-want ] && break; sleep 0.25; done   # the user takes the answer back
+        flatpak permissions devices > '$O'/permissions-denied.txt 2>&1; flatpak permission-reset '$ID' >> '$O'/permissions-denied.txt 2>&1; : > '$O'/reset-done ) & fi
+    for i in $(seq 100); do dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Desktop 2>/dev/null | grep -q "boolean true" && break; sleep 0.1; done; fi
   if [ '$C' = setup ] || [ '$C' = setupneg ]; then   # the desktop: KWin of this session; its screenshots as in.sh asks (OUTDIR/shot-want: the name)
     KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen --socket ahlwin --width 1600 --height 1400 > '$O'/compositor.log 2>&1 &
     for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlwin ] && break; sleep 0.2; done; export WAYLAND_DISPLAY=ahlwin
@@ -235,6 +256,7 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     flatpak update --user -y --noninteractive --commit='"$FP_UPDATE_COMMIT"' '$ID'//'$BR' > '$O'/update.txt 2>&1; echo "update rc $?" >> '$O'/update.txt
     for n in 2 3; do flatpak run --user --die-with-parent --branch='$BR' --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' update$n; done; fi
   [ '$C' = entries ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' entries2   # the next start
+  [ '$C' = camdialog ] && { flatpak permissions devices > '$O'/permissions-allowed.txt 2>&1; flatpak run --user --die-with-parent --branch='$BR' --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' camdialog2; }   # the next start: the desktop kept the yes
   [ '$C' = keep ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' keep2   # the next start on the same data
   [ '$C' = gamepad ] && flatpak run --user --die-with-parent --branch='$BR' --device=input --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' gamepad2   # the next start, with /dev/input
   [ '$C' = sensors ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' sensors2   # the next start, with the rights of the manifest
@@ -307,6 +329,14 @@ case $C in
     chk "its next stream asks again; allowed: it runs on the portal's PipeWire connection (OpenPipeWireRemote), preview and JPEG have the test picture" "grep -qE 'CAM preview results [0-9]+ .* pattern ok' $O/app-allowed.txt && grep -qE 'CAM jpeg [0-9]+ bytes image 640x480 .* pattern ok' $O/app-allowed.txt && [ \"\$(sed -n 2,3p $O/camportal.log | tr '\\n' ' ')\" = 'AccessCamera allowed OpenPipeWireRemote allowed ' ]"
     chk "... a recorder's clip of the camera" "grep -qE 'CAM recorded [0-9]+ ms frames [1-9][0-9]* .* bytes [1-9][0-9]*' $O/app-allowed.txt && ! grep -q 'CAM FAIL' $O/app-allowed.txt"
     chk "the portal is asked no more after its yes (three calls in all: refused, allowed, the connection)" "[ \$(grep -c . $O/camportal.log) = 3 ]";;
+  camdialog)
+    D=$O/camdialog.log; HL=$(ls $O/log/vendor.camera.provider-ext.log $O/home-log/vendor.camera.provider-ext.log 2>/dev/null | head -1)
+    chk "the desktop's portal runs with its backend ($COMP: $([ $COMP = kwin ] && echo KDE || echo GTK)), the app lists the camera without a dialog" "grep -q 'CAM id 0 facing 1 sizes \[640x480\]' $O/app-list.txt && ! grep -q '^dialog' $O/camdialog-list.log"
+    chk "the first stream asks: the desktop's dialog, answered by its button to deny; the stream does not start" "grep -qE '^dialog 1 of .*: pressed ' $D && grep -q 'CAM FAIL configure' $O/app-denied.txt && ! grep -q 'CAM preview results' $O/app-denied.txt && grep -aq 'the camera portal: access refused' ${HL:-/dev/null}"
+    chk "the desktop keeps the no: the next stream is refused without a dialog" "grep -q 'CAM FAIL configure' $O/app-again.txt && [ \$(grep -c '^dialog' $O/camdialog-again.log) = 1 ] && grep -q \"$ID.*no\" $O/permissions-denied.txt"
+    chk "after the user's reset the next stream asks again: allowed by the dialog's button, preview and JPEG have the test picture" "grep -qE '^dialog 2 of .*: pressed ' $D && grep -qE 'CAM preview results [0-9]+ .* pattern ok' $O/app-allowed.txt && grep -qE 'CAM jpeg [0-9]+ bytes image 640x480 .* pattern ok' $O/app-allowed.txt"
+    chk "no further dialog: the next stream, and the first one of the Flatpak's next start (the desktop kept the yes)" "grep -qE 'CAM preview results [0-9]+ .* pattern ok' $O/app-on.txt && grep -qE 'CAM preview results [0-9]+ .* pattern ok' $O/app-next.txt && [ \$(grep -c '^dialog' $D) = 2 ] && grep -q \"$ID.*yes\" $O/permissions-allowed.txt"
+    grep '^dialog' $D | cut -c1-400 | sed 's/^/info   /' >> $O/summary.txt;;
   audio)
     U=$(grep -o 'system zygote: io.github.jimbambuli.ahl.systest uid [0-9]*' $O/broker.log | head -1 | awk '{print $NF}')
     chk "audioserver starts as a native service of the list (uid audioserver)" "grep -q 'hals: started audioserver (/system/bin/audioserver) as uid 1041' $O/broker.log"
