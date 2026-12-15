@@ -75,9 +75,11 @@ PRODUCT_PACKAGE_OVERLAYS += vendor/ahl/product/overlay
 PRODUCT_ENFORCE_RRO_EXCLUDED_OVERLAYS += vendor/ahl/product/overlay
 
 # The software features of the desktop's services, as AOSP's PC device declares them (pc_core_hardware.xml) and a handheld
-# (handheld_core_hardware.xml): SystemServer starts AutofillManagerService and CredentialManagerService only with them
+# (handheld_core_hardware.xml): SystemServer starts AutofillManagerService, CompanionDeviceManagerService and
+# CredentialManagerService only with them
 PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.software.autofill.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.software.autofill.xml \
+    frameworks/native/data/etc/android.software.companion_device_setup.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.software.companion_device_setup.xml \
     frameworks/native/data/etc/android.software.credentials.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.software.credentials.xml
 
 # AHL's device: fixed values that init's property loading reads from build.prop (broker/device-world.sh), as a device's
@@ -139,3 +141,7 @@ PRODUCT_PRODUCT_PROPERTIES += \
 # curve's -32.5 dB, default_volume_tables.xml); Android's steps stay AOSP's. A world set up before: ahl.SettingsUpgrade 2.
 PRODUCT_PRODUCT_PROPERTIES += \
     ro.config.media_vol_default=15
+# Bluetooth (AHL 8.3 §8, named exception Bluetooth): the world's stack has no hearing aid profile (ASHA; a hearing aid's audio
+# is the desktop's), which a handheld is taken to have unless it says so (BluetoothManagerService.isHearingAidProfileSupported)
+PRODUCT_PRODUCT_PROPERTIES += \
+    bluetooth.profile.asha.central.enabled=false

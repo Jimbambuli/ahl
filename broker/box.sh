@@ -92,9 +92,10 @@ if [ "$role" = hal ]; then
   # the world talks to): its Bluetooth helper (native/bluetooth.c, glibc, outside the service's sandbox: the system bus of
   # the desktop's BlueZ) is the adapter's side; it starts the service with its socket at fd 9 (AHL_BLUETOOTH_FD,
   # ahl_bluetooth.h) and ends with it. Without the helper (AHL built without GIO) the world has no Bluetooth
-  # (device-world.sh: no feature), and nothing asks for the service.
-  [ -n "$AHL_HAL_BLUETOOTH" ] && [ -z "$IN" ] && [ -x $AHL_N/bin/ahl_bluetooth ] &&
-    va=(env -u LD_PRELOAD -u LD_LIBRARY_PATH $AHL_N/bin/ahl_bluetooth 9)
+  # (device-world.sh: no feature), and nothing asks for the service. The helper keeps the pairings this world made (the only
+  # ones an app may remove) in the world's data, AHL_BLUETOOTH_BONDS.
+  [ -n "$AHL_HAL_BLUETOOTH" ] && [ -z "$IN" ] && [ -x $AHL_N/bin/ahl_bluetooth ] && mkdir -p $AHL_SYS/misc/ahl_bluetooth &&
+    va=(env -u LD_PRELOAD -u LD_LIBRARY_PATH AHL_BLUETOOTH_BONDS=$AHL_SYS/misc/ahl_bluetooth/bonds $AHL_N/bin/ahl_bluetooth 9)
   # init's environment of its services (device-world.sh: init.environ.rc's exports and derive_classpath's, init.rc load_exports):
   # artd and the dex2oat it runs read BOOTCLASSPATH and DEX2OATBOOTCLASSPATH from it
   ie=(); mapfile -t ie < $WP/environ

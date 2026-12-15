@@ -24,7 +24,13 @@ final class Protocol {
     static final int HEADER = 16;
 
     static final int HELLO = 1, ADAPTER = 2, POWER_ON = 3, DISCOVERY_START = 4, DISCOVERY_STOP = 5, DEVICE = 6, DEVICE_GONE = 7,
-            DEVICE_LIST = 8;
+            DEVICE_LIST = 8, PAIR = 10, PAIR_CANCEL = 11, REMOVE = 12, CONNECT = 13, DISCONNECT = 14, GATT_DATABASE = 15, GATT_READ = 16,
+            GATT_WRITE = 17, GATT_SUBSCRIBE = 18, GATT_VALUE = 19;
+    static final int SERVICE = 1, CHARACTERISTIC = 2, DESCRIPTOR = 3;
+    static final int ATT_ERROR = 0x85;
+    /** errno values the helper answers with */
+    static final int EPERM = -1, ENOENT = -2, EAGAIN = -11, EEXIST = -17, EACCES = -13, ETIMEDOUT = -110, ECONNREFUSED = -111, ECANCELED = -125,
+            EKEYREJECTED = -129;
     static final int ADDRESS_BREDR = 0, ADDRESS_LE_PUBLIC = 1, ADDRESS_LE_RANDOM = 2;
     static final int TRANSPORT_AUTO = 0, TRANSPORT_BREDR = 1, TRANSPORT_LE = 2;
     static final int ROLE_CENTRAL = 1, ROLE_PERIPHERAL = 2;
@@ -42,6 +48,20 @@ final class Protocol {
     }
 
     static byte[] u32(int v) { return ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(v).array(); }
+
+    /** A request's body that begins with a device: its address ("AA:BB:CC:DD:EE:FF"; the helper finds the device by it alone), then more */
+    static byte[] device(String address, byte... more) {
+        ByteBuffer b = ByteBuffer.allocate(7 + more.length);
+        for (String x : address.split(":")) b.put((byte) Integer.parseInt(x, 16));
+        return b.put((byte) 0).put(more).array();
+    }
+
+    /** The rest of a GATT request's body after the device: the attribute, and for a write whether it is answered and the value */
+    static byte[] attribute(int handle, int kind) { return new byte[] {(byte) handle, (byte) (handle >> 8), (byte) kind}; }
+    static byte[] write(int handle, int kind, boolean response, byte[] value) {
+        return ByteBuffer.allocate(6 + value.length).order(ByteOrder.LITTLE_ENDIAN).putShort((short) handle).put((byte) kind).put((byte) (response ? 1 : 0))
+                .putShort((short) value.length).put(value).array();
+    }
 
     /** A message of the helper: its header, and its body to read field by field */
     static final class Message {
@@ -66,8 +86,25 @@ final class Protocol {
         String string() { return new String(bytes(), StandardCharsets.UTF_8); }
         ParcelUuid uuid() { ByteBuffer b = ByteBuffer.wrap(bytes(16)); return new ParcelUuid(new UUID(b.getLong(), b.getLong())); }
         List<ParcelUuid> uuids() { int n = u16(); List<ParcelUuid> r = new ArrayList<>(n); for (int i = 0; i < n; i++) r.add(uuid()); return r; }
+        boolean hasBody() { return body.hasRemaining(); }
         /** An address as BluetoothDevice writes it; its type is the next field */
         String address() { byte[] a = bytes(6); return String.format(Locale.ROOT, "%02X:%02X:%02X:%02X:%02X:%02X", a[0], a[1], a[2], a[3], a[4], a[5]); }
+    }
+
+    /** An attribute of a device's GATT server in the reply to GATT_DATABASE */
+    record Attribute(int handle, int parent, int kind, UUID uuid, int flags) {}
+
+    /** The reply to GATT_DATABASE: the link's MTU, the attributes, and which service includes which (handles) */
+    static final class Database {
+        final int mtu;
+        final List<Attribute> attributes = new ArrayList<>();
+        final List<int[]> includes = new ArrayList<>();
+
+        Database(Message m) {
+            mtu = m.u16();
+            for (int n = m.u16(); n > 0; n--) attributes.add(new Attribute(m.u16(), m.u16(), m.u8(), m.uuid().getUuid(), m.u16()));
+            for (int n = m.u16(); n > 0; n--) includes.add(new int[] {m.u16(), m.u16()});
+        }
     }
 
     /** The body of ADAPTER: the desktop's adapter as BlueZ has it */
