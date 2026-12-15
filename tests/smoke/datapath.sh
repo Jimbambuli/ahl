@@ -4,7 +4,10 @@
 # framework does in the app's process (StorageManager.getUuidForPath, getAllocatableBytes, allocateBytes of a descriptor, the
 # storage volume of a path, StorageStatsManager's sizes of that volume): what an app store asks before a download. Natively the app's directories are mounts of its
 # sandbox (box.sh appzygote); in a portal sub-sandbox they are symbolic links to the directories the broker has them in, and
-# libahl_d_appzygote gives their device paths. Four kinds of sandbox: an app of its own uid (isoapp, isoapp2; tests/apps/isotest
+# libahl_d_appzygote gives their device paths. /data/data is the directory of the credential protected data and /data/user/0 a
+# link to it, as in an app's mount namespace on a device: an app's data is its own by both paths, /data/data lists the packages
+# of its uid alone. The directories of the shared storage of a shared user id's packages are the device's paths for the system
+# as well (its services: the external cache directory, which only StorageManagerService makes; its packages). Four kinds of sandbox: an app of its own uid (isoapp, isoapp2; tests/apps/isotest
 # Paths), a shared user id (isoshare with isoshare2's data beside its own), the system's packages (the starter app's stand-in).
 # No app resolves or lists a path of an app of another uid, by its device paths or as the broker has it (AHL 8.3 §6.5).
 # usage: datapath.sh TREE OUTDIR    natively (the part): the world as apk-starter's sandbox (world.sh), the steps in it
@@ -21,7 +24,7 @@ if [ "$mode" = in ]; then
   for i in $(seq 1200); do grep -q 'broker: serving /' $O/broker.log && break; sleep 0.1; done
   sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }
   lines() { cat $AHL_LOG/$1.log.1 $AHL_LOG/$1.log 2>/dev/null | grep -a "$2 " | sed "s/.*$2 /$2 /"; }   # an app's lines (its log)
-  wait_done() { for i in $(seq 600); do lines $1 NSP | grep -q "^NSP done paths $1\$" && return 0; sleep 0.1; done; echo "no 'done paths' of $1"; return 1; }
+  wait_done() { for i in $(seq 600); do [ $(lines $1 NSP | grep -c "^NSP done paths $1\$") -ge ${2:-1} ] && return 0; sleep 0.1; done; echo "no 'done paths' of $1"; return 1; }   # PKG [the Nth]
   run() { local p=$1; shift; sh activity start-activity -W -n $p/$N --es step paths "$@" >> $O/start.txt 2>&1; wait_done $p; }
   for a in isoapp isoapp2 isoshare isoshare2; do sh package install -S $(stat -c %s $K/$a.apk) < $K/$a.apk >> $O/install.txt 2>&1; done
   run $A --es other $AB --es host $AHL_APPS/$AB/ce
@@ -29,9 +32,19 @@ if [ "$mode" = in ]; then
   run $S1 --es mate $S2 --es other $A --es host $AHL_APPS/$A/ce
   run $S2 --es mate $S1
   # the system's packages' sandbox: the starter app's stand-in (tests/apps/starttest)
-  sh activity start-activity -W -n $ST/io.github.jimbambuli.ahl.st.Starter --es cmd paths >> $O/start.txt 2>&1
+  sh activity start-activity -W -n $ST/io.github.jimbambuli.ahl.st.Starter --es cmd paths --es probe /storage/emulated/0/Android/data/$S1/files >> $O/start.txt 2>&1
   for i in $(seq 300); do lines $ST ST | grep -q '^ST paths ' && break; sleep 0.1; done
   for p in $A $AB $S1 $S2; do lines $p NSP > $O/app-${p##*.}.txt; done; lines $ST ST | grep '^ST paths ' > $O/app-starter.txt
+  # an app's root directory as a version before /data/data made it (its data's place in user/0, no data): isoapp2's, once its
+  # sandbox ended (its zygote, the grace period after its last process); the next start makes this version's of it
+  R=$AHL_APPS/$AB/root; U=$(sh package list packages -U $AB | sed -n "s/^package:$AB uid://p")
+  sh activity force-stop $AB
+  for i in $(seq 400); do grep -q "system zygote: AOSP's zygote of uid $U ended" $O/broker.log && break; sleep 0.1; done
+  if ! grep -q "system zygote: AOSP's zygote of uid $U ended" $O/broker.log; then echo "the zygote of uid $U did not end" > $O/old-root.txt
+  elif [ -L $R/user/0 ] && rm $R/user/0 && mv -T $R/data $R/user/0; then echo "old root made" > $O/old-root.txt; else echo "no root to turn back" > $O/old-root.txt; fi
+  sh activity start-activity -W -n $AB/$N --es step paths >> $O/start.txt 2>&1; wait_done $AB 2
+  lines $AB NSP | tail -n +$(( $(wc -l < $O/app-isoapp2.txt) + 1 )) > $O/app-isoapp2-again.txt
+  { [ -L $R/user/0 ] && [ -d $R/data ] && [ ! -L $R/data ] && echo "root now: user/0 -> $(readlink $R/user/0), data a directory" || echo "root now: not as expected"; } >> $O/old-root.txt
   echo "where $([ -f /.flatpak-info ] && echo flatpak || echo native)" > $O/where.txt
   : > $O/in-done; exit 0
 fi
@@ -43,10 +56,12 @@ if [ "$mode" = check ]; then
   DEF=41217664-9172-527a-b3d5-edabb50a7d69   # StorageManager.UUID_DEFAULT: the volume of /data, and of the emulated shared storage on it
   # f FILE NAME KEY: the field KEY of the app's line of directory NAME
   f() { awk -v n="$2" -v k="$3=" '$1 == "NSP" && $2 == "path" && $4 == n {for (i = 5; i <= NF; i++) if (index($i, k) == 1) print substr($i, length(k) + 1)}' $1; }
-  # dirs FILE PKG NAME=DEVICE-PATH...: each directory is the device's path for the app and the framework
-  dirs() { local L=$1 p=$2 n d x; shift 2; for x; do n=${x%%=*} d=${x#*=}
-      chk "${p##*.}: $n is $d as the Context names it, as it resolves (getCanonicalPath, realpath) and as the kernel's name of a descriptor in it reads" \
-        "[ \"\$(f $L $n dir)\" = $d ] && [ \"\$(f $L $n canon)\" = $d ] && [ \"\$(f $L $n real)\" = $d ] && [ \"\$(f $L $n fd)\" = $d ]"
+  # dirs FILE PKG NAME=DEVICE-PATH...: each directory is the device's path for the app and the framework; what is below
+  # /data/user/0 resolves below /data/data (the link of an app's mount namespace on a device)
+  dirs() { local L=$1 p=$2 n d c x; shift 2; for x; do n=${x%%=*} d=${x#*=}; c=$d
+      case $d in /data/user/0/*) c=/data/data/${d#/data/user/0/};; esac
+      chk "${p##*.}: $n is $d as the Context names it, $([ $c = $d ] && echo that || echo $c) as it resolves (getCanonicalPath, realpath) and as the kernel's name of a descriptor of a file made in it reads" \
+        "[ \"\$(f $L $n dir)\" = $d ] && [ \"\$(f $L $n canon)\" = $c ] && [ \"\$(f $L $n real)\" = $c ] && [ \"\$(f $L $n fd)\" = $c ]"
       case $n in mate-*) continue;; esac
       chk "... its volume is found (getUuidForPath: the default volume), space can be allocated on it (getAllocatableBytes, allocateBytes of a descriptor)" \
         "[ \"\$(f $L $n uuid)\" = $DEF ] && [ \"\$(f $L $n alloc)\" = true ] && [ \"\$(f $L $n fdalloc)\" = true ]"
@@ -59,24 +74,32 @@ if [ "$mode" = check ]; then
     chk "${p##*.}: the step ran" "grep -q '^NSP done paths $p\$' $L && ! grep -q '^NSP FAILED' $L"
     chk "... StorageStatsManager has the volume of its cache directory: free and total space, the package's own sizes" "grep -q '^NSP volume $p free=true total=true sizes=true ' $L"
     echo "note ${p##*.}: StorageStatsManager.queryStatsForUid of its own uid: $(sed -n 's/^NSP volume .* uid=//p' $L | tail -1)" >> $O/summary.txt
-    # a shared user id's directories of the shared storage are links in the storage itself (box.sh appzygote: Android/.uid-UID),
-    # which the system resolves to that hidden directory: StorageManagerService.mkdirs refuses the path, so the external
-    # cache directory, which only the system makes, is not made (open: new-path-open.txt datapath-shared-storage)
-    case $p in $S1|$S2) echo "note ${p##*.}: external-cache $(grep -m1 "^NSP path $p external-cache " $L | cut -d' ' -f5-6) (open: datapath-shared-storage)" >> $O/summary.txt
-      dirs $L $p $(own $p | tr ' ' '\n' | grep -v '^external-cache=');;
-    *) dirs $L $p $(own $p);; esac; done
+    # (a shared user id's directories of the shared storage are links in the storage itself, box.sh appzygote: the external
+    # cache directory is the one only the system makes, StorageManagerService.mkdirs by its canonical path)
+    dirs $L $p $(own $p)
+    case $p in $S1) m=$S1,$S2;; $S2) m=$S1,$S2;; *) m=$p;; esac
+    chk "... /data/user/0 is a link to /data/data, its files are the same by /data/data/${p##*.}/files, read and written, and /data/data lists the packages of its uid alone ($m)" \
+      "grep -q '^NSP legacy $p link=/data/data same=true canon=/data/data/$p/files list=$m kept=-\$' $L"; done
+  # a root directory of before /data/data (isoapp2's, turned back while its sandbox was down)
+  L=$O/app-isoapp2-again.txt
+  chk "isoapp2 started again on a root directory as it was before /data/data (the data's place in user/0): that directory is /data/data now, /data/user/0 the link to it" \
+    "grep -qx 'old root made' $O/old-root.txt && grep -qx 'root now: user/0 -> /data/data, data a directory' $O/old-root.txt"
+  chk "... its data is there by both paths, what it wrote before as well" \
+    "grep -q '^NSP done paths $AB\$' $L && ! grep -q '^NSP FAILED' $L && grep -q '^NSP legacy $AB link=/data/data same=true canon=/data/data/$AB/files list=$AB kept=kept\$' $L && [ \"\$(f $L files dir)\" = /data/user/0/$AB/files ] && [ \"\$(f $L files canon)\" = /data/data/$AB/files ] && [ \"\$(f $L files fd)\" = /data/data/$AB/files ]"
   # a shared user id: the other package's data is the uid's as well, by its device paths
   dirs $O/app-isoshare.txt $S1 mate-data=/data/user/0/$S2 mate-de-data=/data/user_de/0/$S2 mate-external=/storage/emulated/0/Android/data/$S2
   dirs $O/app-isoshare2.txt $S2 mate-data=/data/user/0/$S1 mate-de-data=/data/user_de/0/$S1 mate-external=/storage/emulated/0/Android/data/$S1
   # an app of another uid: nothing resolves (ENOENT: no such path in the sandbox), nothing lists; the canonical path of a
-  # path that does not exist is the path itself
+  # path that does not exist is the path itself (below /data/user/0: the same below /data/data, the link resolved)
   for x in "isoapp $AB" "isoapp2 $A" "isoshare $A"; do read -r s other <<< "$x"; L=$O/app-$s.txt
     chk "$s: no path of ${other##*.} resolves or lists: its device paths, its data as the broker has it and that one's parent (8 paths, each ENOENT)" \
-      "[ \$(grep -c '^NSP nopath ' $L) = 8 ] && ! grep '^NSP nopath ' $L | grep -qv ' realpath=e2 canon=[^ ]* list=-\$' && ! grep '^NSP nopath ' $L | awk '{split(\$7, c, \"=\"); if (c[2] != \$5) print}' | grep -q ."
+      "[ \$(grep -c '^NSP nopath ' $L) = 8 ] && ! grep '^NSP nopath ' $L | grep -qv ' realpath=e2 canon=[^ ]* list=-\$' && ! grep '^NSP nopath ' $L | awk '{split(\$7, c, \"=\"); p = \$5; sub(\"^/data/user/0/\", \"/data/data/\", p); if (c[2] != p) print}' | grep -q ."
     chk "... and none of its own directories' lines names where the broker has an app's data" "! grep '^NSP path ' $L | grep -q '/apps/'"; done
   L=$O/app-starter.txt; g() { sed -n "s/.* $1=\([^ ]*\).*/\1/p" $L | tail -1; }
   chk "the system's packages' sandbox (the starter app's stand-in): its cache and its directory of the shared storage resolve to the device's paths, the cache's volume is found" \
-    "[ \"\$(g cache)\" = /data/user/0/$ST/cache ] && [ \"\$(g external)\" = /storage/emulated/0/Android/data/$ST/files ] && [ \"\$(g uuid)\" = $DEF ]"
+    "[ \"\$(g cache)\" = /data/data/$ST/cache ] && [ \"\$(g external)\" = /storage/emulated/0/Android/data/$ST/files ] && [ \"\$(g uuid)\" = $DEF ]"
+  chk "... a shared user id's directory of the shared storage, which that sandbox sees with all of the storage, resolves to the device's path there" \
+    "[ \"\$(g probe)\" = /storage/emulated/0/Android/data/$S1/files ]"
   exit $ok
 fi
 

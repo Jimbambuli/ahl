@@ -92,7 +92,8 @@
 //               which it resolves with realpath) by the program's device path
 //   the links   what is a directory of its own under /data or the shared storage on a device (natively a mount of the
 //               sandbox) is a symbolic link here to where the broker has it, outside AHL_DATA: an app's data
-//               (/data/user/0/PKG, /data/user_de/0/PKG; of every package of the sandbox) and its directories of the shared
+//               (/data/data/PKG, which /data/user/0 is a link to as on a device, and /data/user_de/0/PKG; of every package
+//               of the sandbox) and its directories of the shared
 //               storage (/storage/emulated/0/Android/{data,media,obb}/PKG). The library lists them once at its start
 //               (the links the sandbox made, box.sh appzygote: no variable names them) and gives the link's path for a
 //               descriptor in its target: an app's own data resolves to the device's paths, for the app
@@ -765,7 +766,7 @@ __attribute__((constructor)) static void zygote_sockets(void) {
     v = getenv("AHL_DATA");
     if (v != NULL && strlen(v) < sizeof(data)) { strcpy(data, v); data_len = strlen(data); unsetenv("AHL_DATA"); }
     if (data_len != 0) {   // a portal sub-sandbox: its links where a device has directories (above)
-        static const char* const linked[] = {"/data/user/0", "/data/user_de/0", "/storage/emulated/0/Android/data", "/storage/emulated/0/Android/media",
+        static const char* const linked[] = {"/data/data", "/data/user_de/0", "/storage/emulated/0/Android/data", "/storage/emulated/0/Android/media",
                                              "/storage/emulated/0/Android/obb"};
         for (size_t i = 0; i < sizeof(linked) / sizeof(linked[0]); i++) list_links(linked[i]);
     }
