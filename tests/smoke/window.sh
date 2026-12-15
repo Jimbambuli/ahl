@@ -132,7 +132,9 @@ T2=$(task $E); waitfor "hwc3-wayland: -> broker: shown $T2( |\$)" 30; wait $SP
 for i in $(seq 100); do grep -q "desktop tasks: task $T2 started without the user" $O/broker.log && break; sleep 0.1; done; sleep 0.5
 key 46 > $O/input-0k.txt 2>&1
 waitfor 'HELLO key up KEYCODE_C' 5
-# a start by the app of the active window from the user's input: the key L in hello starts the start test app; its window
+# a start by the app of the active window from the user's input: the key L in hello starts the start test app, at an
+# activity without a window that goes on to its main one (as PackageInstaller's InstallStart: a start within the new task
+# by its own app, still the user's start); its window
 # takes the focus with a token for that key (DesktopTasks "launched", the bridge's xdg_activation_token_v1 with its serial)
 key 38 > $O/input-0l.txt 2>&1
 waitfor "hwc3-wayland: task [0-9]+: app $S " 30
@@ -288,6 +290,7 @@ chk "gamepad, started by the shell (no token) while hello is active, does not ta
 F3=$(ln1 "keyboard focus on task $T3\$"); F4=$(ln1 "keyboard focus on task $T4\$"); KD=$(ln1 'hwc3-wayland: key 32 up')
 chk "an app started by the app of the active window from the user's key (hello, key L): its window takes the focus with a token for that key" "[ -n '$T3' ] && grep -q 'desktop tasks: task $T3 ($S) started by uid' $O/broker.log && grep -q 'hwc3-wayland: task $T3: started by task $T1: a token for its input' $L && [ -n '$F3' ]"
 if [ $C = kwin ]; then KEPT4="[ -n '$KD' ] && { [ -z '$F4' ] || [ '$F4' -gt '$KD' ]; }"; else KEPT4="[ -z '$F4' ]"; fi
+chk "... its start activity goes on to its main one in the new task before the window is active: still the user's start, the focus is not taken back" "[ -n '$T3' ] && grep -aq 'ST create' $L && ! grep -q 'desktop tasks: task $T3 started without the user' $O/broker.log"
 chk "a start without the user's input (hello behind the active window, asked by a broadcast): its window comes without the focus, a key goes to the active window" "[ -n '$T4' ] && grep -q 'desktop tasks: task $T4 started without the user: the focus stays with task $T3' $O/broker.log && grep -q 'hwc3-wayland: -> broker: shown $T4' $L && ! grep -q 'hwc3-wayland: task $T4: started by task' $L && $KEPT4"
 chk "... its window appears after the user's click into hello (the staggered start)" "[ -n '$PD' ] && [ -n '$TL2' ] && [ '$PD' -lt '$TL2' ]"
 chk "... a key then goes to hello (C), not to gamepad" "grep -q 'HELLO key up KEYCODE_C task $T1' $L"

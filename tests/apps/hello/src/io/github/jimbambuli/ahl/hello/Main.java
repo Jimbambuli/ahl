@@ -237,11 +237,12 @@ public class Main extends Activity {
 
     @Override public boolean dispatchKeyEvent(android.view.KeyEvent e) {
         log("key " + (e.getAction() == android.view.KeyEvent.ACTION_DOWN ? "down " : "up ") + android.view.KeyEvent.keyCodeToString(e.getKeyCode()) + " task " + getTaskId());
-        // the user's key L starts another app (window.sh: a start by the app of the active window, from the user's input)
+        // the user's key L starts another app (window.sh: a start by the app of the active window, from the user's input),
+        // at an activity of it that goes on to its main one
         if (e.getAction() == android.view.KeyEvent.ACTION_UP && e.getKeyCode() == android.view.KeyEvent.KEYCODE_L) {
             log("start of io.github.jimbambuli.ahl.st");
             startActivity(new android.content.Intent(android.content.Intent.ACTION_MAIN)
-                    .setClassName("io.github.jimbambuli.ahl.st", "io.github.jimbambuli.ahl.st.Main")
+                    .setClassName("io.github.jimbambuli.ahl.st", "io.github.jimbambuli.ahl.st.Tramp")
                     .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
         }
         // G: a dialog, P: a popup window, each of a colour of its own; the same key again takes it away (window.sh: windows of
