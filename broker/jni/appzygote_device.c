@@ -90,6 +90,15 @@
 //               realpath() asks so (bionic), and so does the native bridge for guest code (readlinkat): the guest linker
 //               of a program of the app's finds the section of its configuration (ld.config.arm64.txt: dir.system = /data,
 //               which it resolves with realpath) by the program's device path
+//   the links   what is a directory of its own under /data or the shared storage on a device (natively a mount of the
+//               sandbox) is a symbolic link here to where the broker has it, outside AHL_DATA: an app's data
+//               (/data/user/0/PKG, /data/user_de/0/PKG; of every package of the sandbox) and its directories of the shared
+//               storage (/storage/emulated/0/Android/{data,media,obb}/PKG). The library lists them once at its start
+//               (the links the sandbox made, box.sh appzygote: no variable names them) and gives the link's path for a
+//               descriptor in its target: an app's own data resolves to the device's paths, for the app
+//               (File.getCanonicalPath, realpath) and for the framework in its process (StorageManager.getUuidForPath of
+//               a path or a descriptor's: the volume of /data, the emulated volume). Only the sandbox's own links: a
+//               package the sandbox does not show has none
 // A program a process of the sandbox runs (execve, below) gets these views in its environment, AHL_UID as the app's uid:
 // what the zygote's children report, the program reports, as a program an app runs on a device has the app's uid. They
 // are what it reports, not what it may: it is in the app's sandbox, with the app's kernel credentials.
@@ -363,30 +372,85 @@ uid_t geteuid(void) { return isolated >= 0 ? (uid_t)isolated : own_uid >= 0 ? (u
 gid_t getgid(void) { return own_gid >= 0 ? (gid_t)own_gid : app_uid >= 0 ? (gid_t)app_uid : (gid_t)syscall(SYS_getgid); }
 gid_t getegid(void) { return own_gid >= 0 ? (gid_t)own_gid : app_uid >= 0 ? (gid_t)app_uid : (gid_t)syscall(SYS_getegid); }
 
-// the device path of a descriptor (readlink of /proc/self/fd/N: the R bytes in BUF) in the world, the app's code or /data (above)
-static ssize_t device_path(const char* p, char* buf, ssize_t r) {
-    if (r <= 0 || strncmp(p, "/proc/self/fd/", 14) != 0) return r;
-    if (world_len != 0 && (size_t)r > world_len && strncmp(buf, world, world_len) == 0 && buf[world_len] == '/') {
-        memmove(buf, buf + world_len, (size_t)r - world_len);
-        tell(11, "readlink of a descriptor in the device world gives its device path");
-        return r - (ssize_t)world_len;
+// The links of the sandbox where a device has directories (above): REAL the kernel's name of the link's target, DEV the link
+struct dir_link { char* real; size_t real_len; char* dev; size_t dev_len; };
+static struct dir_link* links;
+static size_t n_links;
+
+static void list_links(const char* dir) {
+    DIR* d = opendir(dir);
+    if (d == NULL) return;
+    for (struct dirent* e; (e = readdir(d)) != NULL;) {
+        char dev[PATH_MAX], name[40], real[PATH_MAX];
+        struct stat st;
+        if (e->d_name[0] == '.' || snprintf(dev, sizeof(dev), "%s/%s", dir, e->d_name) >= (int)sizeof(dev)) continue;
+        if (e->d_type != DT_LNK && (e->d_type != DT_UNKNOWN || lstat(dev, &st) != 0 || !S_ISLNK(st.st_mode))) continue;
+        const int32_t fd = open(dev, O_PATH | O_CLOEXEC);   // what the link leads to, as the kernel names it
+        if (fd < 0) continue;
+        snprintf(name, sizeof(name), "/proc/self/fd/%d", fd);
+        const ssize_t r = NEXT(readlink)(name, real, sizeof(real) - 1);
+        close(fd);
+        if (r <= 1 || real[0] != '/') continue;
+        real[r] = 0;
+        struct dir_link* l = realloc(links, (n_links + 1) * sizeof(*links));
+        if (l == NULL) break;
+        links = l;
+        l += n_links;
+        l->real = strdup(real); l->real_len = (size_t)r; l->dev = strdup(dev); l->dev_len = strlen(dev);
+        if (l->real == NULL || l->dev == NULL) break;
+        n_links++;
     }
-    // the app's code, then the rest of /data (the code's directory is not below it); the device path is never longer
+    closedir(d);
+}
+
+// the device path of what the kernel names REAL (LEN bytes) in the world, the app's code, /data or the target of a link
+// (above), in OUT (PATH_MAX bytes): its length, or 0 if REAL is in none of them. The longest of the directories that holds it
+static size_t device_path(const char* real, size_t len, char* out) {
+    const char* dev = NULL;
+    size_t best = 0, dev_len = 0;
+    uint32_t what = 0;
+    if (world_len != 0 && len > world_len && memcmp(real, world, world_len) == 0 && real[world_len] == '/') { best = world_len; dev = ""; what = 11; }
+    // the app's code, the rest of /data (the code's directory is not below it)
     const struct { const char* real; size_t len; const char* dev; } dirs[] = {{code, code_len, "/data/app"}, {data, data_len, "/data"}};
     for (size_t i = 0; i < sizeof(dirs) / sizeof(dirs[0]); i++) {
-        const size_t len = dirs[i].len, dev = strlen(dirs[i].dev);
-        if (len < dev || (size_t)r < len || strncmp(buf, dirs[i].real, len) != 0 || ((size_t)r > len && buf[len] != '/')) continue;
-        memmove(buf + dev, buf + len, (size_t)r - len);
-        memcpy(buf, dirs[i].dev, dev);
-        tell(15, "readlink of a descriptor in the app's code or data gives its device path");
-        return r - (ssize_t)(len - dev);
+        const size_t l = dirs[i].len;
+        if (l <= best || len < l || memcmp(real, dirs[i].real, l) != 0 || (len > l && real[l] != '/')) continue;
+        best = l; dev = dirs[i].dev; dev_len = strlen(dev); what = 15;
     }
-    return r;
+    for (size_t i = 0; i < n_links; i++) {
+        const size_t l = links[i].real_len;
+        if (l <= best || len < l || memcmp(real, links[i].real, l) != 0 || (len > l && real[l] != '/')) continue;
+        best = l; dev = links[i].dev; dev_len = links[i].dev_len; what = 16;
+    }
+    if (dev == NULL || dev_len + (len - best) >= PATH_MAX) return 0;
+    memcpy(out, dev, dev_len);
+    memcpy(out + dev_len, real + best, len - best);
+    tell(what, what == 11 ? "readlink of a descriptor in the device world gives its device path"
+               : what == 15 ? "readlink of a descriptor in the app's code or data gives its device path"
+               : "readlink of a descriptor in a directory the sandbox links gives its device path");
+    return dev_len + (len - best);
 }
-ssize_t readlink(const char* p, char* buf, size_t n) { return device_path(p, buf, NEXT(readlink)(p, buf, n)); }
+// readlink of /proc/self/fd/N (the R bytes in BUF of N, the kernel's answer): the descriptor's device path. The whole name is
+// read again if BUF may have cut it; the device path is cut to BUF as the kernel cuts a name
+static ssize_t descriptor_path(const char* p, char* buf, size_t n, ssize_t r) {
+    if (r <= 0 || strncmp(p, "/proc/self/fd/", 14) != 0) return r;
+    char real[PATH_MAX], dev[PATH_MAX];
+    const char* name = buf;
+    if ((size_t)r == n) {
+        r = NEXT(readlink)(p, real, sizeof(real));
+        if (r <= 0) return r;
+        name = real;
+    }
+    size_t len = device_path(name, (size_t)r, dev);
+    if (len == 0) return (size_t)r < n ? r : (ssize_t)n;
+    if (len > n) len = n;
+    memcpy(buf, dev, len);
+    return (ssize_t)len;
+}
+ssize_t readlink(const char* p, char* buf, size_t n) { return descriptor_path(p, buf, n, NEXT(readlink)(p, buf, n)); }
 ssize_t readlinkat(int dir, const char* p, char* buf, size_t n) {
     const ssize_t r = NEXT(readlinkat)(dir, p, buf, n);
-    return r > 0 && (dir == AT_FDCWD || p[0] == '/') ? device_path(p, buf, r) : r;
+    return r > 0 && (dir == AT_FDCWD || p[0] == '/') ? descriptor_path(p, buf, n, r) : r;
 }
 
 int connect(int fd, const struct sockaddr* a, socklen_t len) {
@@ -700,6 +764,11 @@ __attribute__((constructor)) static void zygote_sockets(void) {
     if (v != NULL && strlen(v) < sizeof(code)) { strcpy(code, v); code_len = strlen(code); unsetenv("AHL_CODE"); }
     v = getenv("AHL_DATA");
     if (v != NULL && strlen(v) < sizeof(data)) { strcpy(data, v); data_len = strlen(data); unsetenv("AHL_DATA"); }
+    if (data_len != 0) {   // a portal sub-sandbox: its links where a device has directories (above)
+        static const char* const linked[] = {"/data/user/0", "/data/user_de/0", "/storage/emulated/0/Android/data", "/storage/emulated/0/Android/media",
+                                             "/storage/emulated/0/Android/obb"};
+        for (size_t i = 0; i < sizeof(linked) / sizeof(linked[0]); i++) list_links(linked[i]);
+    }
     // the views a program run by a process here gets (execve)
     if (app_uid >= 0) { snprintf(view_uid, sizeof(view_uid), "AHL_UID=%d", app_uid); views[n_views++] = view_uid; }
     if (world_len != 0) { snprintf(view_world, sizeof(view_world), "AHL_WORLD=%s", world); views[n_views++] = view_world; }

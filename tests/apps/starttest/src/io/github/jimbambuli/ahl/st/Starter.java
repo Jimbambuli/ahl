@@ -49,6 +49,12 @@ public class Starter extends Activity {
         if (c == null) return;
         try {
             switch (c) {
+                // its own directories as they resolve, and the volume of its cache (the system's packages' sandbox; tests/smoke/datapath.sh)
+                case "paths": {
+                    android.os.storage.StorageManager sm = getSystemService(android.os.storage.StorageManager.class);
+                    log("paths cache=" + getCacheDir().getCanonicalPath() + " external=" + getExternalFilesDir(null).getCanonicalPath() + " uuid=" + sm.getUuidForPath(getCacheDir()));
+                    break;
+                }
                 case "usage": {
                     UsageStats u = getSystemService(UsageStatsManager.class).queryAndAggregateUsageStats(0, System.currentTimeMillis()).get(APP);
                     log("usage " + (u == null ? null : "last " + (System.currentTimeMillis() - u.getLastTimeUsed() < 600000) + " foreground " + (u.getTotalTimeInForeground() > 0)));
