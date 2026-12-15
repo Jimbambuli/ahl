@@ -170,8 +170,10 @@ final class StandIns {
                 }
                 case "setupAppDir": {
                     // as VolumeManager::setupAppDir: an app's directory below Android/ of an emulated volume, made (no
-                    // owner here: the sandbox maps one uid); the path names the user's /storage/emulated/USER
+                    // owner here: the sandbox maps one uid); the path names the user's /storage/emulated/USER and ends with
+                    // a slash (StorageManagerService.mkdirs)
                     String path = data.readString();
+                    if (path.endsWith("/")) path = path.substring(0, path.length() - 1);
                     java.nio.file.Path p = java.nio.file.Paths.get(path).normalize();
                     if (!p.toString().equals(path) || !p.startsWith("/storage/emulated") || p.getNameCount() < 6 || !p.getName(3).toString().equals("Android")) return false;
                     new java.io.File(path).mkdirs();
