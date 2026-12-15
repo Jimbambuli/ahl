@@ -77,6 +77,7 @@ public class Main extends Activity {
             case "bind": bind(new ComponentName("io.github.jimbambuli.ahl.mod2", "io.github.jimbambuli.ahl.mod.Svc"), false); break;
             case "rem": bind(new ComponentName(pkg, "io.github.jimbambuli.ahl.mod.Rem"), false); break;
             case "sm": sm(); break;
+            case "lazy": lazy(); break;
             case "net": net(); break;
             case "svc": startService(new Intent().setComponent(new ComponentName(pkg, "io.github.jimbambuli.ahl.mod.Svc"))); break;
             case "alarm": alarm(40000); break;
@@ -195,6 +196,40 @@ public class Main extends Activity {
         Parcel d = Parcel.obtain(b);
         try { b.transact(IBinder.FIRST_CALL_TRANSACTION, d, null, IBinder.FLAG_ONEWAY); } catch (RemoteException e) { log("pass kill: " + e); }
         d.recycle();
+    }
+
+    /** A lazy service's calls of the service manager (libbinder's LazyServiceRegistrar: registerClientCallback,
+     *  tryUnregisterService) from an app, for a service it finds and one it does not: refused, as servicemanager refuses
+     *  them to a caller that may not add the service. Their methods are hidden from an app; sent as the transactions of
+     *  IServiceManager.aidl (its 14th and 15th method). */
+    void lazy() {
+        try {
+            Class<?> c = Class.forName("android.os.ServiceManager");
+            java.lang.reflect.Method g = c.getDeclaredMethod("getIServiceManager");
+            g.setAccessible(true);
+            IBinder sm = ((android.os.IInterface) g.invoke(null)).asBinder();
+            for (String n : new String[] {"activity", "artd"}) {
+                IBinder b = (IBinder) c.getDeclaredMethod("getService", String.class).invoke(null, n);
+                String r = "lazy " + n + " found " + (b != null);
+                if (b == null) b = new android.os.Binder();
+                r += " register " + smCall(sm, 13, n, b, new android.os.Binder()) + " unregister " + smCall(sm, 14, n, b, null);
+                log(r);
+            }
+        } catch (ReflectiveOperationException e) { log("lazy FAILED " + e); }
+        log("lazy done");
+    }
+    /** A transaction of the service manager (the method's number in IServiceManager.aidl, from 0) with a name and binders: "allowed" or its exception */
+    static String smCall(IBinder sm, int method, String name, IBinder... binders) {
+        Parcel d = Parcel.obtain(), r = Parcel.obtain();
+        try {
+            d.writeInterfaceToken("android.os.IServiceManager");
+            d.writeString(name);
+            for (IBinder b : binders) if (b != null) d.writeStrongBinder(b);
+            sm.transact(IBinder.FIRST_CALL_TRANSACTION + method, d, r, 0);
+            r.readException();
+            return "allowed";
+        } catch (RemoteException | RuntimeException e) { return e.getClass().getSimpleName(); }
+        finally { d.recycle(); r.recycle(); }
     }
 
     /** Service manager calls without their arguments: an answer as servicemanager gives it, and the system survives. */

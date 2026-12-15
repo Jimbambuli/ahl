@@ -32,6 +32,16 @@ final class Rpc {
     static native void setServiceManager(android.os.IBinder sm);
     /** The service manager has added service n: the callbacks of this process' native code waiting for it. */
     static native void serviceAdded(String n, android.os.IBinder b);
+    /** A reference of this process' native code to binder b, which no Java object stands for (ClientCallbacks: the service
+     *  manager's own to a service); died runs when b's process dies. The reference's handle; 0: b is dead already. */
+    static native long hold(android.os.IBinder b, Runnable died);
+    /** The binder of the reference: its Java proxy, the one of this process while it lives. */
+    static native android.os.IBinder held(long handle);
+    /** The strong references this process has to the reference's binder, this one included: one for its Java proxy
+     *  while that lives, one for its forwarder while a process of another session holds it, those of native code. */
+    static native int heldReferences(long handle);
+    /** Ends the reference: died does not run any more. */
+    static native void release(long handle);
     /** Ends serving: the socket is gone when it returns, its sessions end. */
     static native void stop(String socketPath);
     /** Ends the sessions of socketPath (null: of every socket) whose peer is pid (as this process sees it), also those
