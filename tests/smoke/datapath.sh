@@ -57,7 +57,12 @@ if [ "$mode" = check ]; then
     external-media=/storage/emulated/0/Android/media/$1 obb=/storage/emulated/0/Android/obb/$1; }
   for p in $A $AB $S1 $S2; do L=$O/app-${p##*.}.txt
     chk "${p##*.}: the step ran" "grep -q '^NSP done paths $p\$' $L && ! grep -q '^NSP FAILED' $L"
-    dirs $L $p $(own $p); done
+    # a shared user id's directories of the shared storage are links in the storage itself (box.sh appzygote: Android/.uid-UID),
+    # which the system resolves to that hidden directory: StorageManagerService.mkdirs refuses the path, so the external
+    # cache directory, which only the system makes, is not made (open: new-path-open.txt datapath-shared-storage)
+    case $p in $S1|$S2) echo "note ${p##*.}: external-cache $(grep -m1 "^NSP path $p external-cache " $L | cut -d' ' -f5-6) (open: datapath-shared-storage)" >> $O/summary.txt
+      dirs $L $p $(own $p | tr ' ' '\n' | grep -v '^external-cache=');;
+    *) dirs $L $p $(own $p);; esac; done
   # a shared user id: the other package's data is the uid's as well, by its device paths
   dirs $O/app-isoshare.txt $S1 mate-data=/data/user/0/$S2 mate-de-data=/data/user_de/0/$S2 mate-external=/storage/emulated/0/Android/data/$S2
   dirs $O/app-isoshare2.txt $S2 mate-data=/data/user/0/$S1 mate-de-data=/data/user_de/0/$S1 mate-external=/storage/emulated/0/Android/data/$S1
