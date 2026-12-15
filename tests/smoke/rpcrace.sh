@@ -1,0 +1,52 @@
+#!/bin/bash
+# Smoke test "rpcrace": a client that goes away while it sets up its RPC session ends its session, never the broker
+# (AHL 8.3 §5: the end of a session). A process connects each of its session's connections on its own (20 for its calls,
+# 20 for the calls into it); killed meanwhile (ActivityManagerService ends a process that has just started), the broker's
+# server finds connections of a session whose client is gone. rpcrace.py is such a client at the shell's socket, 25
+# times each way: a connection for the server's calls that takes no data (the server's init on it fails for certain), and
+# a process killed with its connections half set up. Each time the session ends, the broker serves the next one, and
+# at the end it is the same process and runs a command (frameworks-native-0036).
+# usage: rpcrace.sh TREE OUTDIR    natively (the part): the world as apk-starter's sandbox (world.sh), the steps in it
+#        rpcrace.sh in OUTDIR      inside the world's sandbox, beside the broker (Flatpak: flatpak/devcase.sh, case rpcrace)
+#        rpcrace.sh check OUTDIR   the checks, appended to OUTDIR/summary.txt; exit 0 if all hold
+N=25
+mode=$1
+
+if [ "$mode" = in ]; then
+  O=$2; B=/app/ahl/broker; . $B/layout.sh; ahl_layout $AHL_HOME
+  exec > $O/in.txt 2>&1
+  for i in $(seq 1200); do grep -q 'broker: serving /' $O/broker.log && break; sleep 0.1; done
+  sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }
+  exec 9> $AHL_RUN/cmd.lock; flock -s 9   # a command's lock as box.sh am holds it: the broker stays while no app runs (ahl.DeviceLife)
+  broker() { for p in /proc/[0-9]*; do case "$(readlink $p/exe)" in */system/bin/app_process64) tr '\0' ' ' < $p/cmdline 2>/dev/null | grep -q 'ahl.D broker' && echo ${p#/proc/};; esac; done | head -1; }
+  sh package list packages android > $O/cmd-before.txt 2>&1
+  echo "before $(broker)" > $O/race.txt
+  python3 -I $(dirname $0)/rpcrace.py $AHL_RUN/sock/shell.sock $N >> $O/race.txt 2>&1
+  echo "python $?" >> $O/race.txt
+  sh package list packages android > $O/cmd-after.txt 2>&1
+  echo "after $(broker)" >> $O/race.txt
+  : > $O/in-done; exit 0
+fi
+
+if [ "$mode" = check ]; then
+  O=$2; ok=0
+  chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }
+  chk "the broker runs a command before the clients (cmd package)" "grep -qx 'package:android' $O/cmd-before.txt"
+  chk "$N times a connection for the server's calls that takes no data: its session ended, the next one served" "[ \$(grep -c '^gone [0-9]*: session ended served\$' $O/race.txt) = $N ]"
+  chk "... the server's init failed on each and ended only that connection (libbinder's log)" "[ \$(grep -ac 'RpcServer: Could not add a connection for calls to the client of a session' $O/logcat.txt) -ge $N ]"
+  chk "$N times a process killed with its session's connections half set up: the next session served" "[ \$(grep -c '^killed [0-9]*: signal 9 served\$' $O/race.txt) = $N ]"
+  chk "the client's rounds all went through" "grep -qx 'python 0' $O/race.txt"
+  chk "the broker is the same process afterwards and runs a command" "[ -n \"\$(sed -n 's/^before //p' $O/race.txt)\" ] && [ \"\$(sed -n 's/^before //p' $O/race.txt)\" = \"\$(sed -n 's/^after //p' $O/race.txt)\" ] && grep -qx 'package:android' $O/cmd-after.txt"
+  chk "no abort of the server (libbinder), no crash of the broker" "! grep -aq 'server state must already be initialized\|Fatal signal.*app_process\|>>> /system/bin/app_process64 <<<' $O/logcat.txt"
+  sed 's/^/info /' $O/race.txt | grep -v ' served$' >> $O/summary.txt
+  exit $ok
+fi
+
+# natively: the world as apk-starter's sandbox (world.sh), the steps inside it beside the broker
+. $(dirname $0)/world.sh; world_init "$1" "$2"
+rm -f $O/in-done
+WORLD_MAX_S=240 world_start --setenv AHL_WORLD_IN "bash /app/ahl/broker/rpcrace.sh in $O"
+for i in $(seq 2400); do [ -e $O/in-done ] && break; kill -0 $BW 2>/dev/null || break; sleep 0.1; done
+world_stop
+bash $B/rpcrace.sh check $O || ok=1
+world_end
