@@ -55,3 +55,4 @@ frameworks/libs/native_bridge_support frameworks-libs-native_bridge_support-0001
 frameworks/libs/binary_translation frameworks-libs-binary_translation-0001-ids-as-the-host-libc-reports-them.diff
 frameworks/libs/binary_translation frameworks-libs-binary_translation-0002-program-runner-the-path-apart-from-argv0.diff
 frameworks/av frameworks-av-0001-camera-client-pid-of-another-pid-namespace.diff
+frameworks/native frameworks-native-0033-inputflinger-event-hub-beside-a-desktop.diff

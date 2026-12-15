@@ -1,12 +1,13 @@
 // The device build's InputReader reads from AHL's Wayland bridge instead of /dev/input (AHL draft §9): InputManager.cpp loads
 // this library by ro.input.event_hub_library (frameworks-native-0013), and the mouse's pointer controller from it
 // (frameworks-native-0032; an app's own icon is a SpriteIcon of libinputservice, its bitmap libhwui's).
+// AOSP's EventHub, which it owns for the game controllers of /dev/input, is libinputflinger's (the library that loads this one).
 cc_library_shared {
     name: "libahl_eventhub",
     srcs: ["EventHubSource.cpp"],
     header_libs: ["libbatteryservice_headers", "libinputreader_headers", "libinputflinger_headers"],
     include_dirs: ["frameworks/base/libs/input"],
     compile_multilib: "64",
-    shared_libs: ["libbase", "libgui", "libhwui", "libinput", "liblog", "libui", "libutils"],
+    shared_libs: ["libbase", "libgui", "libhwui", "libinput", "libinputflinger", "liblog", "libui", "libutils"],
     cflags: ["-Wall", "-Werror", "-Wno-unused-parameter"],
 }
