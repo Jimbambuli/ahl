@@ -102,7 +102,7 @@ final class Hals {
     static boolean nativeUid(int uid) { return NATIVE_UIDS.contains(uid); }
 
     private static final Map<String, Integer> PIDS = new ConcurrentHashMap<>();
-    /** the pid of the HAL process that added the instance, else orElse (servicemanager's debugPid) */
+    /** the pid of the process that added the service (a HAL's instance, a native service's), else orElse (servicemanager's debugPid) */
     static int pid(String name, int orElse) { return PIDS.getOrDefault(name, orElse); }
 
     /** The thread the HAL processes are started from: they end with the thread that started them (spawn's and bwrap's
@@ -147,7 +147,8 @@ final class Hals {
 
     private static Map<String, Rc> lazy;
     /** servicemanager's tryStartService for a name no one added: init's ctl.interface_start of the service whose rc file
-     *  declares it (interface aidl NAME) in the world's system rc files or an APEX's etc (ART's artd); started once while it lives */
+     *  declares it (interface aidl NAME) in the world's system rc files or an APEX's etc (ART's artd); started once while it
+     *  lives. A lazy service ends itself when it has no clients (ClientCallbacks), and is started again here when asked for. */
     static synchronized void startLazy(String name) {
         Rc s = lazyRc(name);
         if (s == null || (s.process != null && s.process.isAlive())) return;
@@ -174,11 +175,7 @@ final class Hals {
                     ? "no HAL process of that uid" : null;
             if (refused != null) { D.log("hals: " + name + " not added from uid " + uid + ": " + refused); return false; }
         }
-        Broker.SERVICES.put(name, b);
-        PIDS.put(name, Binder.getCallingPid());
-        try {
-            b.linkToDeath(() -> { Broker.SERVICES.remove(name, b); PIDS.remove(name); D.log("hals: " + name + " died"); }, 0);
-        } catch (android.os.RemoteException e) { Broker.SERVICES.remove(name, b); return true; }
+        if (!addRemote(name, b, "hals: ")) return true;
         // the pid as servicemanager's debugPid, and the uid the system server finds for it (Process.getUidForPid: the broker's
         // record of the process' start, Rpc.serve: its socket's uid; the kernel would answer the sandbox's)
         int pid = Binder.getCallingPid();
@@ -186,6 +183,38 @@ final class Hals {
         notifyAdded(name, b);
         return true;
     }
+
+    private static final Map<String, IBinder.DeathRecipient> DEATHS = new ConcurrentHashMap<>();   // of the services of other processes, by name
+
+    /** servicemanager's addService for a service of another process (the caller): kept with the pid that serves it and
+     *  handed out until that process dies (servicemanager's linkToDeath and binderDied, logged as "WHO NAME died"); one
+     *  whose name has client callbacks is kept by them (ClientCallbacks.added). False: it is dead already. */
+    static boolean addRemote(String name, IBinder b, String who) {
+        int pid = Binder.getCallingPid();
+        if (ClientCallbacks.added(name, b, pid, !CALLBACKS.getOrDefault(name, List.of()).isEmpty())) { PIDS.put(name, pid); return true; }
+        Broker.SERVICES.put(name, b);
+        PIDS.put(name, pid);
+        IBinder.DeathRecipient died = new IBinder.DeathRecipient() {
+            @Override public void binderDied() {
+                if (!Broker.SERVICES.remove(name, b)) return;   // added again meanwhile, or kept by its client callbacks
+                DEATHS.remove(name, this); PIDS.remove(name, pid); D.log(who + name + " died");
+            }
+        };
+        try { b.linkToDeath(died, 0); }
+        catch (android.os.RemoteException e) { Broker.SERVICES.remove(name, b); PIDS.remove(name, pid); return false; }
+        DEATHS.put(name, died);
+        return true;
+    }
+
+    /** The service is kept by its client callbacks from now on (ClientCallbacks), not as its Java proxy b */
+    static void forget(String name, IBinder b) {
+        IBinder.DeathRecipient died = DEATHS.remove(name);
+        if (died != null) b.unlinkToDeath(died, 0);
+        Broker.SERVICES.remove(name, b);
+    }
+
+    /** The service is not registered any more */
+    static void forgetPid(String name) { PIDS.remove(name); }
 
     /** servicemanager's notification of an added service to those registered for its name (also for the native services'
      *  own services: AudioService waits for media.audio_policy this way, DefaultAudioPolicyFacade) */
@@ -201,6 +230,7 @@ final class Hals {
     static void registerForNotifications(String name, IServiceCallback c) {
         CALLBACKS.computeIfAbsent(name, n -> new java.util.concurrent.CopyOnWriteArrayList<>()).add(c);
         IBinder b = Broker.SERVICES.get(name);
+        if (b == null) b = ClientCallbacks.get(name);
         if (b != null) { try { c.onRegistration(name, b); } catch (android.os.RemoteException e) { CALLBACKS.get(name).remove(c); } }
     }
 

@@ -22,7 +22,7 @@ final class Broker {
     static IBinder service(String n) {
         IBinder b = SERVICES.get(n);
         java.util.function.Supplier<IBinder> s = b == null ? LAZY.get(n) : null;
-        if (s == null) return b;
+        if (s == null) return b != null ? b : ClientCallbacks.get(n);   // or one kept by its client callbacks (a lazy service)
         long id = Binder.clearCallingIdentity();
         try {
             synchronized (s) {
@@ -101,20 +101,24 @@ final class Broker {
             // native services' own uids: keystore2) add theirs, as on a device (servicemanager: the SELinux contexts of
             // system_server and the native services)
             if (Binder.getCallingPid() == Process.myPid() || Binder.getCallingUid() == Process.SYSTEM_UID || Hals.nativeUid(Binder.getCallingUid())) {
-                SERVICES.put(n, b);
                 // servicemanager's binderDied: a dead process' service is not handed out any more (its next process adds it again)
-                if (Binder.getCallingPid() != Process.myPid()) {
-                    try { b.linkToDeath(() -> { if (SERVICES.remove(n, b)) D.log("broker: service " + n + " died"); }, 0); }
-                    catch (android.os.RemoteException e) { SERVICES.remove(n, b); return; }
-                }
+                if (Binder.getCallingPid() == Process.myPid()) SERVICES.put(n, b);
+                else if (!Hals.addRemote(n, b, "broker: service ")) return;
                 Rpc.serviceAdded(n, b); Hals.notifyAdded(n, b); return;
             }
             throw new SecurityException("addService not allowed for uid " + Binder.getCallingUid()); // servicemanager: SELinux denies apps
         }
-        /** a lazy service (LazyServiceRegistrar: ART's artd) registers its client callback; the broker never reports "no
-         *  clients", so the service stays as long as the broker */
-        public void registerClientCallback(String n, IBinder b, android.os.IClientCallback c) { mayFind(n); Objects.requireNonNull(c, "Null callback"); }
-        public String[] listServices(int prio) { Set<String> s = new TreeSet<>(SERVICES.keySet()); s.addAll(LAZY.keySet()); s.removeIf(n -> !canFind(n)); return s.toArray(new String[0]); }
+        /** servicemanager's canAddService as far as addService above has it: no app adds a service. Which of the system's
+         *  processes added the one named is checked by its pid (ClientCallbacks). */
+        private static void mayAdd() {
+            if (UserHandle.getAppId(Binder.getCallingUid()) >= Process.FIRST_APPLICATION_UID) throw new SecurityException("SELinux denied for service.");
+        }
+        /** a lazy service (LazyServiceRegistrar: ART's artd) hears whether it has clients, and unregisters before it exits */
+        public void registerClientCallback(String n, IBinder b, android.os.IClientCallback c) {
+            Objects.requireNonNull(c, "Callback null."); mayAdd(); ClientCallbacks.register(n, b, c);
+        }
+        public void tryUnregisterService(String n, IBinder b) { Objects.requireNonNull(b, "Null service."); mayAdd(); ClientCallbacks.tryUnregister(n, b); }
+        public String[] listServices(int prio) { Set<String> s = new TreeSet<>(SERVICES.keySet()); s.addAll(LAZY.keySet()); s.addAll(ClientCallbacks.names()); s.removeIf(n -> !canFind(n)); return s.toArray(new String[0]); }
         // as servicemanager (ServiceManager.cpp): what the caller may not find is refused (there: SELinux), a null callback too
         private static void mayFind(String n) { if (!canFind(n)) throw new SecurityException("SELinux"); }
         /** the VINTF manifests: the device's and the framework's fragments (Hals) */

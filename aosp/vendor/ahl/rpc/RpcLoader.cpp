@@ -28,6 +28,8 @@
 //       hand over a descriptor of their own /proc/self/smaps (ahl.ProcessMemory), kept with the record of each one's fork for
 //       Debug.getMemoryInfo and Debug.getPss of this process (frameworks-base-0026); each kept or refused one logged
 //   String raise(int pid, int tid, int prio)   thread priority (ahl.Priority): jni/prio.c's ahl_raise, null without it
+//   long hold(IBinder b, Runnable died), IBinder held(long), int heldReferences(long), void release(long)   the service
+//       manager's native reference to a service with client callbacks (ahl.ClientCallbacks), and the count of its clients
 //   boolean mayFind(String context, String name)   servicemanager's Access::canFind for a caller of that context: the
 //       service's context from service_contexts, the decision from AOSP's compiled policy (AHL_SELINUX_POLICY,
 //       external-selinux-0001)
@@ -655,8 +657,9 @@ public:
     binder::Status getUpdatableNames(const std::string& apex, std::vector<std::string>* out) override {
         return stringsCall(mGetUpdatableNames, apex, out);
     }
-    // No service is reached over a network (Broker.Sm: no accessor); lazy services and their client callbacks are not
-    // supported; access checks are the Java service manager's own (Broker.Sm.canFind)
+    // No service is reached over a network (Broker.Sm: no accessor); this process' native code registers no lazy service
+    // (the client callbacks of other processes' services: ahl.ClientCallbacks); access checks are the Java service
+    // manager's own (Broker.Sm.canFind)
     binder::Status getConnectionInfo(const std::string&, std::optional<os::ConnectionInfo>* out) override {
         *out = std::nullopt;
         return binder::Status::ok();
@@ -787,6 +790,50 @@ jobject serviceManagerWaitForService(JNIEnv* env, jclass clazz, jstring name) {
     return service == nullptr ? nullptr : javaObjectForIBinder(env, service);
 }
 
+// A reference of the broker's service manager to a service with client callbacks (ahl.ClientCallbacks), as servicemanager
+// holds one to every service: native, so that the binder's Java proxy lives only while this process uses the service or
+// hands it out. The strong references to the binder are then what servicemanager reads from the kernel for a node: this
+// one, and one per holder in this process (the Java proxy; the forwarder of the processes of other sessions, libbinder's
+// RpcForwarder; native code). The death of the binder's process runs the Java Runnable of the reference.
+struct HeldService : public IBinder::DeathRecipient {
+    sp<IBinder> binder;
+    jobject died = nullptr;   // global
+    ~HeldService() override { if (died != nullptr) attachedEnv()->DeleteGlobalRef(died); }
+    void binderDied(const wp<IBinder>&) override {
+        JNIEnv* env = attachedEnv();
+        env->CallVoidMethod(died, env->GetMethodID(env->FindClass("java/lang/Runnable"), "run", "()V"));
+        if (env->ExceptionCheck()) {
+            env->ExceptionDescribe();
+            env->ExceptionClear();
+        }
+    }
+};
+
+jlong rpcHold(JNIEnv* env, jclass, jobject binder, jobject died) {
+    auto* h = new sp<HeldService>(sp<HeldService>::make());
+    (*h)->binder = ibinderForJavaObject(env, binder);
+    (*h)->died = env->NewGlobalRef(died);
+    if ((*h)->binder == nullptr || (*h)->binder->linkToDeath(*h) != OK) {
+        delete h;
+        return 0;
+    }
+    return reinterpret_cast<jlong>(h);
+}
+
+jobject rpcHeld(JNIEnv* env, jclass, jlong handle) {
+    return javaObjectForIBinder(env, (*reinterpret_cast<sp<HeldService>*>(handle))->binder);
+}
+
+jint rpcHeldReferences(JNIEnv*, jclass, jlong handle) {
+    return (*reinterpret_cast<sp<HeldService>*>(handle))->binder->getStrongCount();
+}
+
+void rpcRelease(JNIEnv*, jclass, jlong handle) {
+    auto* h = reinterpret_cast<sp<HeldService>*>(handle);
+    (void)(*h)->binder->unlinkToDeath(*h, nullptr, 0);
+    delete h;
+}
+
 void rpcStop(JNIEnv* env, jclass, jstring path) {
     const char* c = env->GetStringUTFChars(path, nullptr);
     const std::string p(c);
@@ -838,6 +885,10 @@ const JNINativeMethod gRpc[] = {
         {"raise", "(III)Ljava/lang/String;", (void*)rpcRaise},
         {"mayFind", "(Ljava/lang/String;Ljava/lang/String;)Z", (void*)rpcMayFind},
         {"execDomain", "(Ljava/lang/String;)Ljava/lang/String;", (void*)rpcExecDomain},
+        {"hold", "(Landroid/os/IBinder;Ljava/lang/Runnable;)J", (void*)rpcHold},
+        {"held", "(J)Landroid/os/IBinder;", (void*)rpcHeld},
+        {"heldReferences", "(J)I", (void*)rpcHeldReferences},
+        {"release", "(J)V", (void*)rpcRelease},
 };
 const JNINativeMethod gServiceManager[] = {
         {"waitForServiceNative", "(Ljava/lang/String;)Landroid/os/IBinder;", (void*)serviceManagerWaitForService},
