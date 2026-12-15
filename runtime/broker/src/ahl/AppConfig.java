@@ -40,6 +40,9 @@ import java.util.concurrent.ConcurrentHashMap;
  *   menu PACKAGE {on: boolean}   makes or removes the desktop entry
  *   clearcache PACKAGE -> cleared (boolean): its cache cleared as the system's settings clear it (App info, Storage: PackageManager
  *   deleteApplicationCacheFiles, which serves only holders of INTERNAL_DELETE_CACHE_FILES, a permission of the platform's signature)
+ *   permissions PACKAGE -> groups, granted (lists of labels): the permission groups of the app as PermissionController shows
+ *   them on its page of the app, where the user changes them (its answer: PermissionControllerManager.getAppPermissions, for
+ *   holders of GET_RUNTIME_PERMISSIONS, a permission of the platform's signature), and those of them that are allowed
  *   activation PACKAGE {token}   the desktop launcher's activation token of the next start of PACKAGE by the shell (none:
  *   no more), for its window (DesktopTasks)
  *   file PACKAGE {fd, name} -> uri, type: an open file of the desktop for PACKAGE: a document of AhlDesktopFiles' provider
@@ -259,6 +262,22 @@ final class AppConfig {
                     catch (InterruptedException | java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) {
                         throw new IllegalStateException("clearcache " + pkg + ": " + e, e);
                     }
+                    return r;
+                }
+                case "permissions": {
+                    java.util.concurrent.CompletableFuture<java.util.List<android.permission.RuntimePermissionPresentationInfo>> got = new java.util.concurrent.CompletableFuture<>();
+                    SystemServices.ctx.getSystemService(android.permission.PermissionControllerManager.class).getAppPermissions(pkg, got::complete, null);
+                    java.util.ArrayList<String> groups = new java.util.ArrayList<>(), granted = new java.util.ArrayList<>();
+                    try {
+                        for (android.permission.RuntimePermissionPresentationInfo i : got.get(30, java.util.concurrent.TimeUnit.SECONDS)) {
+                            groups.add(i.getLabel().toString());
+                            if (i.isGranted()) granted.add(i.getLabel().toString());
+                        }
+                    } catch (InterruptedException | java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) {
+                        throw new IllegalStateException("permissions " + pkg + ": " + e, e);
+                    }
+                    Bundle r = new Bundle();
+                    r.putStringArrayList("groups", groups); r.putStringArrayList("granted", granted);
                     return r;
                 }
                 case "activation":

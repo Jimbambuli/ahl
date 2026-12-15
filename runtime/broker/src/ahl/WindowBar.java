@@ -47,7 +47,8 @@ import android.window.WindowContainerTransaction;
  * <li>The caption (the user's window bar "back", or wherever the desktop does not decorate the window: the bridge tells
  *     "decoration ID client", e.g. Mutter, which has no xdg-decoration): at the top, AOSP's desktop header height
  *     (SystemBarUtils), the insets captionBar (force-consumed: the app's content below it, as WMShell's caption of an app
- *     that does not ask for a transparent one) and mandatorySystemGestures. With "back" a Back button at its start, a click
+ *     that does not ask for a transparent one) and mandatorySystemGestures. With "back" the app's icon and a Back button at
+ *     its start (the icon first, as a desktop's title bar has it; decision 15.12.2026), a click on Back
  *     is KEYCODE_BACK down and up as SystemUI's KeyButtonView injects it (through InputDispatcher and the policy to the
  *     focused window: onBackPressed, OnBackInvokedCallback); the title; minimize, maximize/restore and close, which ask the
  *     desktop through DesktopTasks.request; a drag moves the window (the desktop takes the pointer), a double click
@@ -344,7 +345,7 @@ final class WindowBar {
     }
 
     /**
-     * The caption at the top of the task: Back at its start (bar "back"), the title, the window buttons. In the desktop's style
+     * The caption at the top of the task: the app's icon and Back at its start (bar "back"), the title, the window buttons. In the desktop's style
      * where the desktop gives one (DesktopLook: Breeze's title bar under KDE, libadwaita's header bar under GNOME: height,
      * buttons, symbols, title font, colors active and inactive, the buttons' order), else WMShell's themed header.
      */
@@ -369,7 +370,21 @@ final class WindowBar {
             LinearLayout start = new LinearLayout(ctx), end = new LinearLayout(ctx);
             for (LinearLayout x : new LinearLayout[] {start, end}) { x.setGravity(Gravity.CENTER_VERTICAL); x.setPadding(edge, 0, edge, 0); }
             if (back) {
-                ImageButton bk = button("back", desk ? px(l.back) : height, gap, start, text("back_button_label", "Back"));
+                // the app's icon before Back (decision 15.12.2026), where a desktop's title bar has it: in KDE's style as
+                // large as a button, in GNOME's 16 dp (as the buttons' symbols) in a button's place, else the 24 dp of
+                // WMShell's header (desktop_mode_caption_icon_radius); no button: the bar's own drag and window menu
+                Drawable ic = appIcon(i);
+                int backW = desk ? px(l.back) : height;
+                if (ic != null) {
+                    int box = desk ? size : height, pad = l.kind.equals("kde") ? 0 : (box - px(desk ? 16 : 24)) / 2;
+                    android.widget.ImageView iv = new android.widget.ImageView(ctx);
+                    iv.setImageDrawable(ic);
+                    iv.setPadding(pad, pad, pad, pad);
+                    start.addView(iv, new LinearLayout.LayoutParams(box, box));
+                    D.log("window bar: task " + b.task + ": caption: the app's icon " + (box - 2 * pad) + " px at " + (edge + pad) + ", Back "
+                            + backW + " px at " + (edge + box + gap));
+                }
+                ImageButton bk = button("back", backW, gap, start, text("back_button_label", "Back"));
                 bk.setOnTouchListener((v, e) -> back(v, e, "caption"));
                 bk.setOnClickListener(v -> backClick("caption"));
             }
@@ -415,6 +430,14 @@ final class WindowBar {
             });
             colors();
             show(root, i, "Caption");
+        }
+
+        /** the icon of the task's app (its base activity's, as WMShell's header shows it), null: none */
+        private Drawable appIcon(ActivityManager.RunningTaskInfo i) {
+            android.content.ComponentName base = i.baseActivity != null ? i.baseActivity : i.topActivity;
+            if (base == null) return null;
+            try { return ctx.getPackageManager().getActivityInfo(base, 0).loadIcon(ctx.getPackageManager()); }
+            catch (android.content.pm.PackageManager.NameNotFoundException e) { return null; }
         }
 
         private ImageButton button(String name, int size, int gap, LinearLayout into, String description) {
