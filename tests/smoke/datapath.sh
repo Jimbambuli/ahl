@@ -2,7 +2,7 @@
 # Smoke test "datapath": the paths an app has of its own data are the device's (/data/..., /storage/emulated/0/...), as the app
 # resolves them (File.getCanonicalPath, realpath(3), the kernel's name of a descriptor: readlink of /proc/self/fd/N) and as the
 # framework does in the app's process (StorageManager.getUuidForPath, getAllocatableBytes, allocateBytes of a descriptor, the
-# storage volume of a path): what an app store asks before a download. Natively the app's directories are mounts of its
+# storage volume of a path, StorageStatsManager's sizes of that volume): what an app store asks before a download. Natively the app's directories are mounts of its
 # sandbox (box.sh appzygote); in a portal sub-sandbox they are symbolic links to the directories the broker has them in, and
 # libahl_d_appzygote gives their device paths. Four kinds of sandbox: an app of its own uid (isoapp, isoapp2; tests/apps/isotest
 # Paths), a shared user id (isoshare with isoshare2's data beside its own), the system's packages (the starter app's stand-in).
@@ -57,6 +57,7 @@ if [ "$mode" = check ]; then
     external-media=/storage/emulated/0/Android/media/$1 obb=/storage/emulated/0/Android/obb/$1; }
   for p in $A $AB $S1 $S2; do L=$O/app-${p##*.}.txt
     chk "${p##*.}: the step ran" "grep -q '^NSP done paths $p\$' $L && ! grep -q '^NSP FAILED' $L"
+    chk "... StorageStatsManager has the volume of its cache directory: free and total space, the uid's own sizes" "grep -q '^NSP volume $p free=true total=true sizes=true\$' $L"
     # a shared user id's directories of the shared storage are links in the storage itself (box.sh appzygote: Android/.uid-UID),
     # which the system resolves to that hidden directory: StorageManagerService.mkdirs refuses the path, so the external
     # cache directory, which only the system makes, is not made (open: new-path-open.txt datapath-shared-storage)

@@ -17,6 +17,8 @@ import java.util.UUID;
  * of its descriptor (readlink of /proc/self/fd/N, without the file's name), U StorageManager.getUuidForPath, A whether
  * getAllocatableBytes of that volume is positive, B whether allocateBytes takes the descriptor (the volume found from the
  * descriptor's path), V the state of the storage volume the path is on (getStorageVolume; "-": none, as for internal storage).
+ * Then "NSP volume PKG free=true total=true sizes=true": StorageStatsManager's free and total space of the volume of its
+ * cache directory and the uid's own sizes on it (queryStatsForUid).
  * A failure is the exception's class name in the field. On a device every path of these is one below /data or
  * /storage/emulated: the directories are mount points or plain directories there.
  * With other PKG (an app of another uid) and host PATH (that app's data as the broker's sandbox has it):
@@ -71,6 +73,13 @@ class Paths {
         File[] m = c.getExternalMediaDirs();
         dir(c, "external-media", m.length > 0 ? m[0] : null);
         dir(c, "obb", c.getObbDir());
+        // the volume of its data for StorageStatsManager: its free and total space, the uid's own sizes
+        try {
+            android.app.usage.StorageStatsManager st = c.getSystemService(android.app.usage.StorageStatsManager.class);
+            UUID u = c.getSystemService(StorageManager.class).getUuidForPath(c.getCacheDir());
+            NsProbe.log("volume " + c.getPackageName() + " free=" + (st.getFreeBytes(u) > 0) + " total=" + (st.getTotalBytes(u) > 0)
+                + " sizes=" + (st.queryStatsForUid(u, android.os.Process.myUid()).getDataBytes() >= 0));
+        } catch (Exception e) { NsProbe.log("volume " + c.getPackageName() + " " + ex(e)); }
     }
 
     /** what is another app's: its device paths and its data as the broker has it */
