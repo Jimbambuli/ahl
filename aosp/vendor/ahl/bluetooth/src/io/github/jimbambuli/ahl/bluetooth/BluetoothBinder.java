@@ -493,7 +493,9 @@ final class BluetoothBinder extends IBluetooth.Stub {
         return ofBonded(device, source, "setPreferredAudioProfiles");
     }
     @Override public Bundle getPreferredAudioProfiles(BluetoothDevice device, AttributionSource source) {
-        if (!connect(source, "getPreferredAudioProfiles")) return Bundle.EMPTY;
+        if (!Utils.callerIsSystemOrActiveOrManagedUser(mService, TAG, "getPreferredAudioProfiles")) return Bundle.EMPTY;
+        java.util.Objects.requireNonNull(device);
+        if (!bonded(device) || !Utils.checkConnectPermissionForDataDelivery(mService, source, TAG, "getPreferredAudioProfiles")) return Bundle.EMPTY;
         privileged();
         return Bundle.EMPTY;
     }
