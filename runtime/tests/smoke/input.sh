@@ -114,6 +114,7 @@ chk "the machine's /dev/input: the pad there at the start is listed" "has $A 'PA
 chk "... a pad made while the app runs comes (its node's permissions come after its creation), its button arrives, it goes" "has $A 'PAD added id $P2 \"ahl test gamepad late $TAG\" 1209:7a7d' && has $A 'PAD key down KEYCODE_BUTTON_A scan 304 dev $P2' && has $A 'PAD removed id $P2'"
 chk "... none of the machine's keyboards and pointers is a device of Android's (beside the seat's and the virtual keyboard: game controllers only)" "[ \$(grep -E 'PAD (list|added) id' $A | grep -vE 'gamepad=true|joystick=true' | grep -cvE '\"(AHL Wayland pointer|Virtual)\"') = 0 ] && ! has $A 'ahl test (keyboard|mouse|media keys)'"
 chk "... and the desktop's test devices are not open in the world, the pads are" "has $O/b-fds.txt \"^$(basename $(node 0))\\\$\" && has $O/b-fds.txt \"^$(basename $(node 5))\\\$\" && ! has $O/b-fds.txt \"^($(basename $(node 2))|$(basename $(node 3))|$(basename $(node 4)))\\\$\""
+chk "... and the app's own sandbox has no /dev/input (the nodes are the input service's alone)" "has $A 'PAD sandbox /dev/input none' && ! has $A 'PAD sandbox /dev/input there'"
 chk "no crash (world 2)" "! grep -aqE 'FATAL EXCEPTION|Fatal signal' $L"
 echo quit >&7; exec 7>&-; wait $UP; cat $O/uinput.log >> $O/drive.txt
 chk "the test's devices are gone" "grep -q 'uinput: 6 devices destroyed' $O/uinput.log && ! grep -q 'ahl test .* $TAG' /proc/bus/input/devices"

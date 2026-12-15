@@ -74,12 +74,12 @@ case $C in
     sh activity start-activity -W -n io.github.jimbambuli.ahl.systest/.Main --es io.github.jimbambuli.ahl.steps keep > $O/start.txt 2>&1
     for i in $(seq 600); do grep -qs 'SYS done' $O/logcat.txt && break; sleep 0.1; done
     grep -h 'SYS ' $O/logcat.txt > $O/app.txt;;
-  gamepad)   # without /dev/input (the manifest's rights): the devices the app lists
+  gamepad)   # without /dev/input (devcase.sh: --nodevice=input): the devices the app lists
     [ -d /dev/input ] && ls /dev/input > $O/devinput.txt 2>&1 || echo "no /dev/input" > $O/devinput.txt
     app $A/gamepad.apk io.github.jimbambuli.ahl.gamepad
     for i in $(seq 300); do grep -qs 'PAD system vibrator' $O/logcat.txt && break; sleep 0.1; done; sleep 1
     grep -ah 'PAD ' $O/logcat.txt | sed 's/.*\(PAD .*\)/\1/' > $O/app.txt;;
-  gamepad2)   # the next start, with /dev/input (devcase.sh: --device=input, the test pads' control OUTDIR/pad.ctl)
+  gamepad2)   # the next start, with the manifest's rights: /dev/input (the test pads' control OUTDIR/pad.ctl)
     L=$O/logcat2.txt; lwait() { for i in $(seq $(( $3 * 10 ))); do [ $(grep -acE "$1" $L) -ge $2 ] && return 0; sleep 0.1; done; return 1; }
     c() { echo "$*" > $O/pad.ctl; sleep 0.15; }
     sh activity start-activity -W -n io.github.jimbambuli.ahl.gamepad/.Main > $O/start2.txt 2>&1
