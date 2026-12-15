@@ -87,6 +87,7 @@ setup_steps() {
   sh package dump $FOSS > $O/package-foss.txt 2>&1; alog $AU | grep -a 'AuthWorker\|DownloadWorker' | tail -20 > $O/aurora-log.txt
   sshot aurora-end; sh activity force-stop $AU >> $O/drive.txt 2>&1; sleep 1
   grep -a "installed .* by \|uninstall " $BLOG > $O/broker-packages.txt 2> /dev/null
+  grep -a 'desktop tasks: task [0-9]* .*started' $BLOG > $O/broker-tasks.txt 2> /dev/null
   third > $O/third-end.txt; alog $ST | grep -a 'FATAL EXCEPTION' > $O/starter-fatal.txt
 }
 
@@ -96,6 +97,7 @@ setup_checks() {
   chk "«Get apps (Aurora Store)»: installed by the starter app after its check of the download" "grep -q '$AU' $O/third-aurora.txt && grep -q 'installed $AU uid .* by $ST' $O/broker-packages.txt && grep -q 'installerPackageName=$ST' $O/package-aurora.txt"
   chk "Aurora Store: «install unknown apps» allowed on the system's page it opens" "grep -q 'REQUEST_INSTALL_PACKAGES: allow' $O/aurora-appops.txt"
   chk "Aurora Store: an anonymous session, a search, the first result installed after PackageInstaller's question, try $(grep -c . $O/aurora-tries.txt 2> /dev/null) ($(sed -n 's/^ *versionName=//p' $O/package-foss.txt | head -1))" "grep -q 'installed $FOSS uid .* by $AU' $O/broker-packages.txt && grep -q 'installerPackageName=$AU' $O/package-foss.txt && grep -q 'AuthWorker' $O/aurora-log.txt"
+  chk "... PackageInstaller's question is the user's start: its task keeps the focus Aurora Store's start gave it" "grep -q '(com.android.packageinstaller) started by uid' $O/broker-tasks.txt && ! awk '/\\(com.android.packageinstaller\\) started by uid/ {t[\$5] = 1} / started without the user/ && t[\$5] {bad = 1} END {exit !bad}' $O/broker-tasks.txt"
   chk "«Set up microG…»: the companion, then GmsCore, installed by the starter app" "grep -q '$VEN.*$GMS' $O/third-button.txt && [ \$(grep -c 'installed \\($VEN\\|$GMS\\) uid .* by $ST' $O/broker-packages.txt) -ge 2 ] && sed -n '/installed $VEN /,\$p' $O/broker-packages.txt | grep -q 'installed $GMS '"
   chk "apk-starter --setup-microg: rc 0, installs what is missing (the companion, uninstalled before), nothing else again" "grep -q '^Success' $O/uninstall-vending.txt && ! grep -q '$VEN' $O/third-uninstalled.txt && grep -q '^rc 0' $O/cli-setup-microg.txt && grep -q '$VEN' $O/third-cli.txt && [ \$(grep -c 'installed $VEN uid .* by $ST' $O/broker-packages.txt) = 2 ] && [ \$(grep -c 'installed $GMS uid ' $O/broker-packages.txt) = 1 ]"
   chk "microG holds the spoofing permission, both packages" "grep -q '$FAKE: granted=true' $O/package-gms.txt && grep -q '$FAKE: granted=true' $O/package-vending.txt"
