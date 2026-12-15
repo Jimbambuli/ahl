@@ -46,6 +46,16 @@ for n in /sys/class/net/*; do
   if [ -d $n/wireless ] || grep -qx DEVTYPE=wlan $n/uevent 2> /dev/null; then mkdir -p $WP/product/etc/permissions
     printf '<permissions>\n    <feature name="android.hardware.wifi" />\n</permissions>\n' > $WP/product/etc/permissions/android.hardware.wifi.xml; break; fi
 done
+# Sensors (AHL 8.3 §8): the sensors the desktop has now (iio-sensor-proxy, read by the sensors helper native/sensors.c) are
+# those the world starts with: the list of its sensors HAL (box.sh hal reads V/sensors) and the hardware features of the
+# light and the proximity sensor (frameworks/native/data/etc/android.hardware.sensor.light.xml, ...proximity.xml), else
+# none, as a device without them. The orientation sensor has no feature. A sensor that comes later is a dynamic sensor
+N=$(readlink -f $T/own); : > $V/sensors
+[ -x $N/bin/ahl_sensors ] && env -u LD_PRELOAD -u LD_LIBRARY_PATH timeout 10 $N/bin/ahl_sensors > $V/sensors 2>> $V/sensors.log || true
+for n in light proximity; do
+  if grep -qx $n $V/sensors; then mkdir -p $WP/product/etc/permissions
+    printf '<permissions>\n    <feature name="android.hardware.sensor.%s" />\n</permissions>\n' $n > $WP/product/etc/permissions/android.hardware.sensor.$n.xml; fi
+done
 # init.rc's directories of /data the services expect (post-fs-data: FontManagerService's updatable fonts, CompatConfig's
 # overrides of compatibility changes, which it keeps over a restart)
 mkdir -p $AHL_REG $AHL_APPS $AHL_SYS/system $AHL_SYS/tombstones $AHL_SYS/dalvik-cache $AHL_SYS/fonts/files $AHL_SYS/fonts/config $AHL_SYS/misc/appcompat $AHL_STORE $AHL_LOG $AHL_RUN/sock $AHL_RUN/shell

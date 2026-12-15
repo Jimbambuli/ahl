@@ -1,6 +1,6 @@
 project('ahl-native', 'c', default_options: ['buildtype=release', 'warning_level=1'])
 # Own C code of the runtime outside the AOSP tree: the audio HAL's PipeWire library, the Codec2 HAL's VA-API helper, the camera HAL's
-# camera helper and the test tools.
+# camera helper, the sensors HAL's sensors helper and the test tools.
 
 cc = meson.get_compiler('c')
 wl = dependency('wayland-client')
@@ -55,4 +55,11 @@ camera_deps = [pipewire, dependency('gio-unix-2.0', required: false), dependency
 if camera_deps[0].found() and camera_deps[1].found() and camera_deps[2].found()
   executable('ahl_camera', 'camera.c', include_directories: include_directories('../aosp/vendor/ahl/hal/camera'),
              dependencies: camera_deps, install: true)
+endif
+
+# the sensors helper of the sensors HAL (aosp/vendor/ahl/hal/sensors, protocol ahl_sensors.h): the desktop's sensors from
+# iio-sensor-proxy on the system bus (GIO); not built without it
+if camera_deps[1].found()
+  executable('ahl_sensors', 'sensors.c', include_directories: include_directories('../aosp/vendor/ahl/hal/sensors'),
+             dependencies: camera_deps[1], install: true)
 endif
