@@ -33,6 +33,7 @@
                 <data android:mimeType="image/png" />
             </intent-filter>
         </activity>
+        <activity android:name="io.github.jimbambuli.ahl.st.Tramp" android:exported="true" android:theme="@android:style/Theme.NoDisplay" />
         <activity-alias android:name="io.github.jimbambuli.ahl.st.Alias" android:targetActivity="io.github.jimbambuli.ahl.st.Main" android:exported="true" />
     </application>
 </manifest>
