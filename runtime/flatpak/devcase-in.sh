@@ -26,7 +26,7 @@ world_end() {   # the world's processes: the broker ends, device-world.sh ends t
 }
 # keep2: the second start of case keep (devcase.sh runs the Flatpak again: the world's end ends this shell), its own logs
 # update2, update3: the starts of case update after the Flatpak's update and once more (devcase.sh)
-WS=; case $C in keep2|update2|entries2) WS=2;; update3) WS=3;; esac
+WS=; case $C in keep2|update2|entries2|gamepad2) WS=2;; update3) WS=3;; esac
 case $C in entries*) export AHL_DESKTOP_DATA=portal;; esac   # as apk-starter in a Flatpak: the DynamicLauncher portal (devcase.sh: a fake one)
 [ "$C" = fds ] && export AHL_BOX_TRACE=1   # fds: every portal call of box.sh in the roles' logs (devcase.sh counts them)
 world $WS
@@ -62,6 +62,21 @@ case $C in
     sh activity start-activity -W -n io.github.jimbambuli.ahl.systest/.Main --es io.github.jimbambuli.ahl.steps keep > $O/start.txt 2>&1
     for i in $(seq 600); do grep -qs 'SYS done' $O/logcat.txt && break; sleep 0.1; done
     grep -h 'SYS ' $O/logcat.txt > $O/app.txt;;
+  gamepad)   # without /dev/input (the manifest's rights): the devices the app lists
+    [ -d /dev/input ] && ls /dev/input > $O/devinput.txt 2>&1 || echo "no /dev/input" > $O/devinput.txt
+    app $A/gamepad.apk io.github.jimbambuli.ahl.gamepad
+    for i in $(seq 300); do grep -qs 'PAD system vibrator' $O/logcat.txt && break; sleep 0.1; done; sleep 1
+    grep -ah 'PAD ' $O/logcat.txt | sed 's/.*\(PAD .*\)/\1/' > $O/app.txt;;
+  gamepad2)   # the next start, with /dev/input (devcase.sh: --device=input, the test pads' control OUTDIR/pad.ctl)
+    L=$O/logcat2.txt; lwait() { for i in $(seq $(( $3 * 10 ))); do [ $(grep -acE "$1" $L) -ge $2 ] && return 0; sleep 0.1; done; return 1; }
+    c() { echo "$*" > $O/pad.ctl; sleep 0.15; }
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.gamepad/.Main > $O/start2.txt 2>&1
+    lwait 'PAD cancelled' 1 30; lwait "event hub source: the seat's keyboard focus on a window" 1 20
+    c 0 key 304 1; c 0 key 304 0; c 0 abs 0 32767; c 0 abs 0 0; lwait 'PAD motion ACTION_MOVE dev [0-9]+ source 0x1000010 X=1.000' 1 10
+    c add "ahl test gamepad late $(sed -n 's/.*"ahl test gamepad \(fp[0-9]*\)".*/\1/p' $L | head -1):1209:7a7d"; lwait 'PAD added id' 1 10
+    c 2 key 304 1; c 2 key 304 0; lwait 'PAD key up KEYCODE_BUTTON_A' 2 10
+    c del 2; lwait 'PAD removed id' 1 10
+    grep -ah 'PAD ' $L | sed 's/.*\(PAD .*\)/\1/' > $O/app2.txt;;
   keep2)
     sh activity start-activity -W -n io.github.jimbambuli.ahl.systest/.Main --es io.github.jimbambuli.ahl.steps keep > $O/start2.txt 2>&1
     for i in $(seq 600); do grep -qs 'SYS done' $O/logcat2.txt && break; sleep 0.1; done
