@@ -330,6 +330,7 @@ final class Modes {
         cm.registerAvailabilityCallback(new CameraManager.AvailabilityCallback() {
             public void onCameraAvailable(String i) { log("available " + i); }
             public void onCameraUnavailable(String i) { log("unavailable " + i); }
+            public void onCameraAccessPrioritiesChanged() { log("priorities changed"); }
         }, h);
         Cb c = new Cb();
         cm.openCamera(id, c, h);
