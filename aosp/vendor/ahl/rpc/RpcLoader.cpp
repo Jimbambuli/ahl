@@ -150,7 +150,13 @@ pid_t innermostPid(pid_t pid) {
 
 std::mutex gServersMutex;
 std::map<std::string, sp<RpcServer>> gServers;   // by socket path
-std::map<pid_t, int32_t> gSandboxOfPid;          // with gServersMutex: a session's peer (pid as seen here) -> its sandbox
+// A session's peer: its sandbox (0: none, ahl.Rpc.serve), and its pid in its own pid namespace (ownNamespacePid), read
+// when it opens the session: a process keeps both for its life.
+struct Peer {
+    int32_t sandbox;
+    pid_t own;
+};
+std::map<pid_t, Peer> gPeers;                    // with gServersMutex: by the peer's pid as seen here
 
 // The sockets of an app sandbox serve the processes AOSP's zygote forked for their uid (ahl.SystemZygote): which uid a
 // process of the sandbox has is known from its fork alone. The kernel reports the sandbox's one uid for all of them
@@ -411,44 +417,30 @@ void rpcForked(JNIEnv*, jclass, jint pid, jint uid) {
     gForked.notify_all();
 }
 
-// The process shares this process' pid namespace (a service of the main sandbox, e.g. SurfaceFlinger).
-bool inOwnPidNamespace(pid_t pid) {
-    char name[64];
-    snprintf(name, sizeof name, "/proc/%d/ns/pid", pid);
-    struct stat own, other;
-    return stat("/proc/self/ns/pid", &own) == 0 && stat(name, &other) == 0 && own.st_dev == other.st_dev &&
-           own.st_ino == other.st_ino;
-}
-
 // RpcSession::setForwardedPidMapper: the pid a forwarded call's receiver gets for its caller (AHL 8.3 §5: the kernel's pid
 // of the peer, never what the caller says). Every sandbox has a pid namespace of its own inside this process' one.
 //  - The receiver is a process of no app sandbox (ahl.Hals: a native service, in its own pid namespace or in this one):
 //    the caller's pid as this process sees it, the one ActivityManagerService knows the process by (a native service
 //    asks it about its clients: ProcessInfoService). In a pid namespace of its own the receiver has that number for one
-//    process only, itself (AOSP's services take a call with their own pid for their own): a caller whose number is the
-//    receiver's own pid there has pid 0, and so has every caller of a receiver whose own pid is not known.
+//    process only, itself (AOSP's services take a call with their own pid for their own): another process whose number
+//    is the receiver's own pid there has pid 0, and so has every caller of a receiver whose own pid is not known.
 //  - The receiver is a process of an app sandbox: the caller's pid of that sandbox' namespace if it is in the same one,
 //    else 0, as the kernel's binder gives a caller without a pid in the receiver's namespace.
 // A pid's entry is that of the last session it opened: a process that reuses a pid replaces it with its first session,
 // before it can call or be called.
 pid_t forwardedPid(pid_t callerPid, pid_t receiverPid) {
-    bool service;
-    {
-        std::lock_guard<std::mutex> l(gServersMutex);
-        auto caller = gSandboxOfPid.find(callerPid);
-        auto receiver = gSandboxOfPid.find(receiverPid);
-        if (callerPid <= 0 || receiverPid <= 0 || caller == gSandboxOfPid.end() || receiver == gSandboxOfPid.end()) return 0;
-        service = receiver->second == 0;
-        if (!service && (caller->second == 0 || caller->second != receiver->second)) return 0;
+    std::lock_guard<std::mutex> l(gServersMutex);
+    auto caller = gPeers.find(callerPid);
+    auto receiver = gPeers.find(receiverPid);
+    if (callerPid <= 0 || receiverPid <= 0 || caller == gPeers.end() || receiver == gPeers.end()) return 0;
+    if (receiver->second.sandbox == 0) {
+        const pid_t own = receiver->second.own;
+        return own > 0 && (own != callerPid || callerPid == receiverPid) ? callerPid : 0;
     }
-    if (service) {
-        if (inOwnPidNamespace(receiverPid)) return callerPid;
-        const pid_t own = ownNamespacePid(receiverPid);
-        return own > 0 && own != callerPid ? callerPid : 0;
-    }
+    if (caller->second.sandbox != receiver->second.sandbox) return 0;
     // an app sandbox always has a pid namespace of its own: the same pid means NSpid was not readable
-    const pid_t inner = innermostPid(callerPid);
-    return inner != callerPid ? inner : 0;
+    const pid_t inner = caller->second.own;
+    return inner > 0 && inner != callerPid ? inner : 0;
 }
 
 jint rpcInnerPid(JNIEnv*, jclass, jint pid) { return innermostPid(static_cast<pid_t>(pid)); }
@@ -558,9 +550,10 @@ jboolean rpcServe(JNIEnv* env, jclass, jstring path, jobject root, jint uid, jin
         uint64_t start = 0;
         pid_t parent = -1;
         const bool record = sandbox == 0 && pid > 0 && statOf(pid, &parent, &start);
+        const pid_t own = pid > 0 ? ownNamespacePid(pid) : -1;
         {
             std::lock_guard<std::mutex> l(gServersMutex);
-            gSandboxOfPid[pid] = sandbox;
+            gPeers[pid] = Peer{sandbox, own};
             if (record) gForkedUid[pid] = Forked{static_cast<uid_t>(uid), start};
         }
         if (record) gForked.notify_all();
@@ -818,7 +811,7 @@ void rpcEndSessions(JNIEnv* env, jclass, jstring path, jint pid) {
             env->ReleaseStringUTFChars(path, c);
             if (it != gServers.end()) servers.push_back(it->second);
         }
-        gSandboxOfPid.erase(pid);
+        gPeers.erase(pid);
     }
     for (const sp<RpcServer>& server : servers) {
         for (const sp<RpcSession>& session : server->listSessions()) {
