@@ -77,12 +77,12 @@ case $C in
     c 2 key 304 1; c 2 key 304 0; lwait 'PAD key up KEYCODE_BUTTON_A' 2 10
     c del 2; lwait 'PAD removed id' 1 10
     grep -ah 'PAD ' $L | sed 's/.*\(PAD .*\)/\1/' > $O/app2.txt;;
-  sensors)   # without the right to talk to the service (the manifest's rights): the sensors the app lists
+  sensors)   # without the right to talk to the service (devcase.sh: --system-no-talk-name): the sensors the app lists
     sh package install -S $(stat -c %s $A/senstest.apk) < $A/senstest.apk >> $O/install.txt 2>&1
     sh activity start-activity -W -n io.github.jimbambuli.ahl.senstest/.Main --es mode list >> $O/start.txt 2>&1
     for i in $(seq 300); do grep -qs 'SENS done' $O/logcat.txt && break; sleep 0.1; done
     grep -ah 'SENS ' $O/logcat.txt | sed 's/.*\(SENS .*\)/\1/' > $O/app.txt; cp $O/sensorfake.log $O/sensorfake-1.log;;
-  sensors2)   # the next start, with the right (devcase.sh: --system-talk-name, the fake service's control OUTDIR/sensors.ctl)
+  sensors2)   # the next start, with the manifest's rights (the fake service's control OUTDIR/sensors.ctl)
     L=$O/logcat2.txt; lwait() { for i in $(seq $(( $2 * 10 ))); do grep -aqE "$1" $L && return 0; sleep 0.1; done; return 1; }
     c() { echo "$*" > $O/sensors.ctl; sleep 0.3; }
     sh activity start-activity -W -n io.github.jimbambuli.ahl.senstest/.Main --es mode list > $O/start2.txt 2>&1; lwait 'SENS done' 30
