@@ -40,7 +40,7 @@
 #          a pidfd of another app, a shared user id (isoshare, isoshare2)
 #          both ways, the broker's side with an app killed, its pid held by a process of no app, stopped and started again (AHL
 #          draft 8.3 §6.6; tests/smoke/pidns.sh, natively the part pidns)
-#   datapath an app's own data by the device's paths (/data/user/0/PKG, /storage/emulated/0/Android/...), which are symbolic
+#   datapath an app's own data by the device's paths (/data/data/PKG with /data/user/0 a link to it, /storage/emulated/0/Android/...), which are symbolic
 #          links in a portal sub-sandbox: as the app resolves them and as the framework does in its process (the volume of a
 #          path, the space to allocate), for an app of its own uid, a shared user id and the system's packages; no path of
 #          an app of another uid (tests/smoke/datapath.sh, natively the part datapath)

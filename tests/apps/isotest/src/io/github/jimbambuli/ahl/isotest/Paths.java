@@ -20,7 +20,11 @@ import java.util.UUID;
  * Then "NSP volume PKG free=true total=true sizes=true uid=U": StorageStatsManager's free and total space of the volume of
  * its cache directory, the package's own sizes on it (queryStatsForPackage) and whether the uid's are given (queryStatsForUid).
  * A failure is the exception's class name in the field. On a device every path of these is one below /data or
- * /storage/emulated: the directories are mount points or plain directories there.
+ * /storage/emulated: the directories are mount points or plain directories there; /data/user/0 is a symbolic link to
+ * /data/data in an app's mount namespace (Zygote isolateAppData), so the credential protected data resolves to /data/data/PKG.
+ * Then "NSP legacy PKG link=L same=S canon=C list=N,...": L what /data/user/0 is a link to, S whether a file written in the
+ * Context's files directory reads the same by /data/data/PKG/files and is written back by that path, C the canonical path of
+ * /data/data/PKG/files, N the names /data/data lists (the packages of the app's uid).
  * With other PKG (an app of another uid) and host PATH (that app's data as the broker's sandbox has it):
  *   "NSP nopath PKG WHAT PATH realpath=eERRNO|R canon=C list=N|-" for the other's device paths and PATH: none resolves or lists.
  */
@@ -84,6 +88,25 @@ class Paths {
             try { uid = String.valueOf(st.queryStatsForUid(u, android.os.Process.myUid()).getDataBytes() >= 0); } catch (Exception e) { uid = ex(e); }
         } catch (Exception e) { free = total = sizes = uid = ex(e); }
         NsProbe.log("volume " + c.getPackageName() + " free=" + free + " total=" + total + " sizes=" + sizes + " uid=" + uid);
+        legacy(c);
+    }
+
+    /** /data/data, the path of an app's data that apps and libraries have written down since the first devices */
+    static void legacy(Context c) {
+        String pkg = c.getPackageName(), link, same, list;
+        File old = new File("/data/data/" + pkg + "/files");
+        try { link = Os.readlink("/data/user/0"); } catch (Exception e) { link = ex(e); }
+        try {
+            File a = new File(c.getFilesDir(), "legacy-probe"), b = new File(old, "legacy-probe");
+            java.nio.file.Files.write(a.toPath(), "by-context".getBytes());
+            boolean read = new String(java.nio.file.Files.readAllBytes(b.toPath())).equals("by-context");
+            java.nio.file.Files.write(b.toPath(), "by-legacy".getBytes());
+            same = String.valueOf(read && new String(java.nio.file.Files.readAllBytes(a.toPath())).equals("by-legacy"));
+            a.delete();
+        } catch (Exception e) { same = ex(e); }
+        String[] l = new File("/data/data").list();
+        if (l == null) list = "-"; else { java.util.Arrays.sort(l); list = String.join(",", l); }
+        NsProbe.log("legacy " + pkg + " link=" + link + " same=" + same + " canon=" + canon(old) + " list=" + list);
     }
 
     /** what is another app's: its device paths and its data as the broker has it */

@@ -202,7 +202,7 @@ fi
 # descriptors in the world (AHL_WORLD) for the zygote's descriptor check and those of /data and the app's code in it (AHL_DATA,
 # AHL_CODE: /data/..., for realpath() and the native bridge's guest linker) and those of the links below (the packages' data
 # beside /data's directory, the app's directories of the shared storage: the library lists them itself, so that an app's own
-# data resolves to /data/user/0/PKG and /storage/emulated/0/Android/..., as natively, where they are mounts), to the app's
+# data resolves to /data/data/PKG and /storage/emulated/0/Android/..., as natively, where they are mounts), to the app's
 # processes and the programs they run.
 # The shared storage (device-world.sh: the emulated volume, user 0's at AHL_STORE/0): the system's packages see all of it
 # at /storage/emulated (MediaProvider, ExternalStorageProvider, DownloadProvider; a device gives them the volume itself),
@@ -218,7 +218,9 @@ if [ "$role" = appzygote ]; then
   UP=(); for p in $AHL_APP_PACKAGES; do [ "$p" != "$pkg" ] && UP+=($p); done
   # an app's own directories of the shared storage, Android/TYPE/PKG of user 0's: those of a shared user id's packages
   # are in one hidden directory of it, SG (Android/.uid-UID/TYPE/PKG, no media scan: .nomedia), with Android/TYPE/PKG a link
-  # there, so that a portal sub-sandbox shows them as one path (below)
+  # there, so that a portal sub-sandbox shows them as one path (below). Who sees the whole storage (the broker's system
+  # services, the system's packages) has the paths in them by the link's name, as the directory it is on a device
+  # (jni/ahlpath.c: StorageManagerService.mkdirs makes an app's directory only by its canonical path Android/TYPE/PKG)
   SG=; [ ${#UP[@]} -gt 0 ] && SG=$AHL_STORE/0/Android/.uid-$uid
   own() { if [ -n "$SG" ]; then echo $SG/$1/$2; else readlink -m $AHL_STORE/0/Android/$1/$2; fi; }   # (one that was a shared user id's)
   S=$base.dev
@@ -272,7 +274,13 @@ if [ "$role" = appzygote ]; then
     trap 'kill -KILL -1 2> /dev/null' EXIT INT TERM HUP
     wait -n; exit
   fi
-  mkdir -p $d/root/app $d/root/user/0 $d/root/user_de/0 $d/root/misc $d/ce $d/de
+  # /data/data holds the credential protected data of user 0, and /data/user/0 is a symbolic link to it, as in an app's
+  # mount namespace on a device (Zygote isolateAppData: the packages of the app's uid in /data/data, symlink("/data/data",
+  # "/data/user/0")): an app's data resolves to /data/data/PKG, and a path an app or a library wrote down as
+  # /data/data/PKG/... is the same file. A root directory of before that kept them in user/0: that directory becomes data
+  mkdir -p $d/root/app $d/root/user $d/root/user_de/0 $d/root/misc $d/ce $d/de
+  [ -d $d/root/user/0 ] && [ ! -L $d/root/user/0 ] && [ ! -e $d/root/data ] && mv -T $d/root/user/0 $d/root/data
+  mkdir -p $d/root/data; [ -L $d/root/user/0 ] || ln -s /data/data $d/root/user/0
   # the world's global dalvik-cache (device-world.sh: the code artd compiles at the boot dexopt for the apps on read-only
   # partitions, the APEXes' and /product's, the WebView provider's among them), read only at /data/dalvik-cache, as every
   # app domain reads and runs it on a device (app.te: dalvikcache_data_file); app_process' maybeCreateDalvikCache finds it
@@ -299,8 +307,8 @@ if [ "$role" = appzygote ]; then
     # several packages (the system's, a shared user id's other ones) is in one directory, G (AHL_APPS/PKG a link to it, the
     # broker's way: StandIns.Installd), an app's code in one view, AHL_RUN/code/UID (hard links of its files, read only)
     group() { local p; mkdir -p $G; for p; do [ -L $AHL_APPS/$p ] || { mkdir -p $AHL_APPS/$p; mv -T $AHL_APPS/$p $G/$p; ln -s ${G#$AHL_APPS/}/$p $AHL_APPS/$p; }
-      mkdir -p $G/$p/ce $G/$p/de; ln -sfn $G/$p/ce $d/root/user/0/$p; ln -sfn $G/$p/de $d/root/user_de/0/$p; done; }
-    [ ${#PK[@]} = 0 ] && for l in user/0 user_de/0; do t=$d/ce; [ $l = user_de/0 ] && t=$d/de; [ -d $d/root/$l/$pkg ] && [ ! -L $d/root/$l/$pkg ] && rmdir $d/root/$l/$pkg; ln -sfn $t $d/root/$l/$pkg; done
+      mkdir -p $G/$p/ce $G/$p/de; ln -sfn $G/$p/ce $d/root/data/$p; ln -sfn $G/$p/de $d/root/user_de/0/$p; done; }
+    [ ${#PK[@]} = 0 ] && for l in data user_de/0; do t=$d/ce; [ $l = user_de/0 ] && t=$d/de; [ -d $d/root/$l/$pkg ] && [ ! -L $d/root/$l/$pkg ] && rmdir $d/root/$l/$pkg; ln -sfn $t $d/root/$l/$pkg; done
     fs=(--sandbox --watch-bus --expose-pids --forward-fd=200 --sandbox-expose-path=$S --sandbox-expose-path=$d
         "${wpf[@]}" --sandbox-expose-path-ro=$PV --sandbox-expose-path-ro=$DC --sandbox-expose-path-ro=$KC)
     rm -rf $S; mkdir -p $S; ln $DW/venus/app-$uid/vtest $S/venus
@@ -321,13 +329,13 @@ if [ "$role" = appzygote ]; then
     for v in $(compgen -e | grep '^AHL_'); do fs+=("--env=$v=${!v}"); done
     exec $B/spawn - - --retry flatpak-spawn "${fs[@]}" /bin/bash $B/box.sh appzygote-in "${ARGS[@]}"
   fi
-  data=(--bind $d/ce /data/user/0/$pkg --bind $d/de /data/user_de/0/$pkg) sm=(--bind $sock /dev/socket/rpc_servicemanager)
-  if [ ${#PK[@]} = 0 ]; then mkdir -p $d/root/user/0/$pkg $d/root/user_de/0/$pkg
+  data=(--bind $d/ce /data/data/$pkg --bind $d/de /data/user_de/0/$pkg) sm=(--bind $sock /dev/socket/rpc_servicemanager)
+  if [ ${#PK[@]} = 0 ]; then mkdir -p $d/root/data/$pkg $d/root/user_de/0/$pkg
   else data=() sm=(--bind $sock /dev/socket/uid --dir /dev/socket/rpc_servicemanager)   # the name libbinder looks for (ProcessState::init: is there a service manager socket); each process connects to its uid's (libahl_d_appzygote)
-    for p in "${PK[@]}"; do mkdir -p $AHL_APPS/$p/ce $AHL_APPS/$p/de $d/root/user/0/$p $d/root/user_de/0/$p; data+=(--bind $AHL_APPS/$p/ce /data/user/0/$p --bind $AHL_APPS/$p/de /data/user_de/0/$p); done; fi
+    for p in "${PK[@]}"; do mkdir -p $AHL_APPS/$p/ce $AHL_APPS/$p/de $d/root/data/$p $d/root/user_de/0/$p; data+=(--bind $AHL_APPS/$p/ce /data/data/$p --bind $AHL_APPS/$p/de /data/user_de/0/$p); done; fi
   net=() dns=(); [ "$AHL_APP_NET" = 1 ] && net=(--share-net) dns=(--bind-try $DW/socket/dnsproxyd /dev/socket/dnsproxyd)
   code=(); for c in $AHL_APP_CODE; do mkdir -p $d/root/app/$c; code+=(--ro-bind $AHL_REG/$c /data/app/$c); done
-  for p in "${UP[@]}"; do mkdir -p $AHL_APPS/$p/ce $AHL_APPS/$p/de $d/root/user/0/$p $d/root/user_de/0/$p; data+=(--bind $AHL_APPS/$p/ce /data/user/0/$p --bind $AHL_APPS/$p/de /data/user_de/0/$p); done
+  for p in "${UP[@]}"; do mkdir -p $AHL_APPS/$p/ce $AHL_APPS/$p/de $d/root/data/$p $d/root/user_de/0/$p; data+=(--bind $AHL_APPS/$p/ce /data/data/$p --bind $AHL_APPS/$p/de /data/user_de/0/$p); done
   [ "$AHL_APP_STAGED" = 1 ] && code=(--ro-bind $AHL_REG /data/app)
   iso=(); [ -d $base.iso ] && iso=(--bind $base.iso /dev/socket/isolated)
   # the shared storage (above): the system's packages all of it, an app its own directories in an empty skeleton
@@ -336,6 +344,10 @@ if [ "$role" = appzygote ]; then
   else for t in data media obb; do st+=(--dir /storage/emulated/0/Android/$t); for p in $pkg "${UP[@]}"; do st+=(--bind $AHL_STORE/0/Android/$t/$p /storage/emulated/0/Android/$t/$p); done; done
     st+=(--chmod 0555 /storage/emulated/0/Android/data --chmod 0555 /storage/emulated/0/Android/media --chmod 0555 /storage/emulated/0/Android/obb)
     st+=(--chmod 0555 /storage/emulated/0/Android --chmod 0555 /storage/emulated/0 --chmod 0555 /storage/emulated); fi
+  # the system's packages see the directories of a shared user id's packages in the storage as the links they are there
+  # (above): libahl_d_path names what is in them by the device's paths (jni/ahlpath.c; the mount point is one already)
+  pl=/system/lib64/libahl_d_appzygote.so ap=()
+  [ ${#PK[@]} -gt 0 ] && pl+=:/system/lib64/libahl_d_path.so ap=(--setenv AHL_PATHS /storage/emulated=/storage/emulated)
   # /sys (above): the parts an app reads, read only
   sys=(--tmpfs /sys); for p in ${SY//:/ }; do [ -e /sys/$p ] && sys+=(--ro-bind /sys/$p /sys/$p); done
   sys+=(--remount-ro /sys); exec {SF}< $AHL_STORE
@@ -345,7 +357,7 @@ if [ "$role" = appzygote ]; then
     --ro-bind $DV/odm /odm --ro-bind $DV/oem /oem --proc /proc "${sys[@]}" --dev /dev --dev-bind /dev/null /dev/hwbinder --dev-bind-try /dev/udmabuf /dev/udmabuf --ro-bind $PV /dev/__properties__ "${acb[@]}" \
     --bind $d/root /data --ro-bind-try $d/root/system /data/system --ro-bind $DC /data/dalvik-cache --ro-bind $KC /data/misc/keychain "${code[@]}" "${data[@]}" \
     "${sm[@]}" --bind-try $DW/socket/logdw /dev/socket/logdw ${AHL_APP_SMAPS:+--bind-try $AHL_APP_SMAPS /dev/socket/ahl_smaps} --bind $DW/venus/app-$uid/vtest /dev/socket/venus "${dns[@]}" "${iso[@]}" "${st[@]}" \
-    --chdir / --clearenv --setenv PATH /system/bin:/vendor/bin "${NE[@]}" --setenv LD_PRELOAD /system/lib64/libahl_d_appzygote.so \
+    --chdir / --clearenv --setenv PATH /system/bin:/vendor/bin "${NE[@]}" --setenv LD_PRELOAD $pl "${ap[@]}" \
     --setenv AHL_ZYGOTE_SOCKETS 1 --setenv AHL_SYS $SY --setenv AHL_STORE_FD $SF ${AHL_APP_SHARED:+--setenv AHL_UIDS 1} ${AHL_SDK:+--setenv AHL_SDK $AHL_SDK --setenv AHL_RELEASE $AHL_RELEASE} /system/bin/app_process64 -Xzygote /system/bin --zygote --socket-name=zygote "${LP[@]}" < /dev/null > /dev/null 2>&1
 fi
 # box.sh am [cmd] COMMAND...   the shell client (ahl.Shell, AHL draft 7.2 §4): app_process64 of the device world with
