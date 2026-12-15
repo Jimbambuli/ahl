@@ -401,8 +401,8 @@ index 9574ea9..f9078c0 100644
  }
  
 +namespace {
-+// RpcWireTransaction::reserved[0] of a forwarded call; reserved[1], [2]: the original caller's uid, and its pid in the
-+// receiver's pid namespace (0: none there)
++// RpcWireTransaction::reserved[0] of a forwarded call; reserved[1], [2]: the original caller's uid, and its pid for the
++// receiver (RpcSession::setForwardedPidMapper; 0: none)
 +constexpr uint32_t kForwardedCallerMagic = 0x63676577; // "ahl"
 +std::atomic<bool> gForwardForeignBinders = false;
 +std::atomic<pid_t (*)(pid_t, pid_t)> gForwardedPidMapper = nullptr; // RpcSession::setForwardedPidMapper
@@ -477,7 +477,7 @@ index 9574ea9..f9078c0 100644
 +        d.markForBinder(mTarget);
 +        if (status_t st = d.appendFrom(&data, 0, data.dataSize()); st != OK) return st;
 +        IPCThreadState* ipc = IPCThreadState::self();
-+        // as the kernel's binder: the caller's pid in the receiver's pid namespace, 0 if it has none there
++        // the caller's pid for the receiver (setForwardedPidMapper), 0 if it has none
 +        pid_t pid = 0;
 +        pid_t receiverPid;
 +        uid_t receiverUid;
@@ -917,9 +917,9 @@ index f2af544..2b5589d 100644
 +    LIBBINDER_EXPORTED static void setForwardForeignBinders(bool enable);
 +    /**
 +     * Process-wide, for forwarded calls: the pid they carry is mapper(callerPid, receiverPid), both pids as this process
-+     * sees them (receiverPid: the caller identity of the target's session); the caller's pid in the receiver's pid
-+     * namespace, 0 if it has none there, as the kernel's binder reports it. Without a mapper (or without a caller
-+     * identity of the target's session) forwarded calls carry pid 0.
++     * sees them (receiverPid: the caller identity of the target's session): the pid the receiver knows the caller by,
++     * 0 for none, as the kernel's binder reports a caller without a pid for the receiver. Without a mapper (or without
++     * a caller identity of the target's session) forwarded calls carry pid 0.
 +     */
 +    LIBBINDER_EXPORTED static void setForwardedPidMapper(pid_t (*mapper)(pid_t callerPid, pid_t receiverPid));
 +    /**

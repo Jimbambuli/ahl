@@ -14,8 +14,9 @@ final class Rpc {
      * Serves root (a Java Binder) on the socket, each session with the connections its client makes (connect); listens when it returns (false:
      * it cannot). Every caller on this socket has Binder.getCallingUid() == uid and Binder.getCallingPid() == its pid as
      * this process sees it (SO_PEERCRED), never the one it has in its sandbox's own pid namespace. sandbox: the same
-     * non-zero number for all sockets of one app sandbox (one pid namespace), 0 for none: calls forwarded between
-     * processes of one sandbox carry the caller's pid of that namespace, others pid 0.
+     * non-zero number for all sockets of one app sandbox (one pid namespace), 0 for none (a native service's): calls
+     * forwarded between processes of one app sandbox carry the caller's pid of that namespace, calls forwarded to a native
+     * service the caller's pid as this process sees it (never the service's own pid in its namespace: 0 then), others pid 0.
      */
     static native boolean serve(String socketPath, android.os.IBinder root, int uid, int sandbox);
     /** The sockets of sandbox serve only a process forked for their uid (forked) and its descendants (ahl.SystemZygote:

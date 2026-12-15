@@ -69,7 +69,7 @@ build() {
   $JDK/bin/java -cp $S/r8.jar com.android.tools.r8.D8 --min-api 26 --lib $S/android.jar --output $W/mdex $(find $W/mcls -name '*.class')
   $AAPT2 link --manifest $R/tests/apps/mediatest/AndroidManifest.xml -I $S/android.jar -o $W/mediatest.apk
   (cd $W/mdex && $JDK/bin/jar -u -M -f $W/mediatest.apk classes.dex)
-  # camera test app (io.github.jimbambuli.ahl.camtest): public SDK only
+  # camera test app (io.github.jimbambuli.ahl.camtest): public SDK (mode spoof: CameraManager's hidden constructor by reflection)
   mkdir -p $W/ccls $W/cdex
   $JDK/bin/javac --release 11 -nowarn -cp $S/android.jar -d $W/ccls $(find $R/tests/apps/camtest/src -name '*.java')
   $JDK/bin/java -cp $S/r8.jar com.android.tools.r8.D8 --min-api 26 --lib $S/android.jar --output $W/cdex $(find $W/ccls -name '*.class')

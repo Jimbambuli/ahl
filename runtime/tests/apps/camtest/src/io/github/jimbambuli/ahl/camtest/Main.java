@@ -56,10 +56,14 @@ public class Main extends Activity {
         t.start();
         h = new Handler(t.getLooper());
         new Thread(() -> {
-            try { if (!Modes.run(this)) run(); } catch (Throwable e) { log("FAIL " + e); e.printStackTrace(); }
+            // the activity in front, its window with the desktop's focus: its process has the priority of the app in front
+            try { focused.await(10, TimeUnit.SECONDS); if (!Modes.run(this)) run(); } catch (Throwable e) { log("FAIL " + e); e.printStackTrace(); }
             log("done");
         }, "camtest").start();
     }
+
+    final CountDownLatch focused = new CountDownLatch(1);
+    @Override public void onWindowFocusChanged(boolean has) { super.onWindowFocusChanged(has); if (has) focused.countDown(); }
 
     /** The camera of the run: the start intent's, else the first. */
     String camera(String[] ids) { String id = getIntent().getStringExtra("camera"); return id != null ? id : ids[0]; }

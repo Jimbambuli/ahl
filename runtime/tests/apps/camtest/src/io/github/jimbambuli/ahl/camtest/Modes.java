@@ -59,6 +59,7 @@ final class Modes {
             case "list": m.list(); break;
             case "stay": m.hold(3); break;
             case "die": m.hold(4); break;
+            case "spoof": m.spoof(); break;
             default: log("unknown mode " + w);
         }
         return true;
@@ -325,9 +326,11 @@ final class Modes {
      *  camera on the front) is opened by this process too. */
     void hold(int what) throws Exception {
         String id = a.camera(cm.getCameraIdList());
+        log("own pid " + android.os.Process.myPid() + " of " + a.getPackageName());
         cm.registerAvailabilityCallback(new CameraManager.AvailabilityCallback() {
             public void onCameraAvailable(String i) { log("available " + i); }
             public void onCameraUnavailable(String i) { log("unavailable " + i); }
+            public void onCameraAccessPrioritiesChanged() { log("priorities changed"); }
         }, h);
         Cb c = new Cb();
         cm.openCamera(id, c, h);
@@ -364,6 +367,24 @@ final class Modes {
         if (what == 0) for (int i = 0; i < 100 && cm.getCameraIdList().length < 2; i++) Thread.sleep(100);   // the camera that comes is two
         if (what == 0) log("ids later " + Arrays.toString(cm.getCameraIdList()));
         c.d.close(); r.close();
+    }
+
+    /** The camera opened as a process the app is not: its CameraManager on a context whose AttributionSource names the pid of
+     *  the start intent's extra "pid" as the app's own (the hidden constructor: the test allows it, as AOSP's tests do). */
+    void spoof() throws Exception {
+        int pid = Integer.parseInt(a.getIntent().getStringExtra("pid"));
+        log("own pid " + android.os.Process.myPid() + " of " + a.getPackageName());
+        android.content.Context named = new android.content.ContextWrapper(a) {
+            @Override public android.content.AttributionSource getAttributionSource() {
+                return new android.content.AttributionSource.Builder(android.os.Process.myUid()).setPid(pid).setPackageName(getPackageName()).build();
+            }
+        };
+        CameraManager m = CameraManager.class.getConstructor(android.content.Context.class).newInstance(named);
+        Cb c = new Cb();
+        m.openCamera(a.camera(m.getCameraIdList()), c, h);
+        boolean opened = c.opened.await(10, TimeUnit.SECONDS) && c.d != null;
+        log("spoof named pid " + pid + ": " + (opened ? "opened " + c.d.getId() : c.end));
+        if (opened) { Thread.sleep(3000); c.d.close(); }
     }
 
     /** The cameras, camera2's and camera1's, and the profiles for them. */
