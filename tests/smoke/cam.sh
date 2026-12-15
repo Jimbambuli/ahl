@@ -92,7 +92,8 @@ for i in $(seq 150); do applog $P2 | grep -q 'CAM done' && break; sleep 0.1; don
 applog $P2 > $O/uid-other.log; echo "$(uidof $P) $(uidof $P2)" > $O/uids.txt
 # the pids of cameraserver's clients: two apps on the camera's two sides, an app under another's pid (campid.sh)
 sh activity force-stop $P2 >> $O/drive.txt 2>&1
-. $B/campid.sh; campid_steps $O; { applog $P; applog $P2; } > $O/campid-app.txt
+N0=$(applog $P | wc -l); N2=$(applog $P2 | wc -l)
+. $B/campid.sh; campid_steps $O; { applog $P | tail -n +$((N0 + 1)); applog $P2 | tail -n +$((N2 + 1)); } > $O/campid-app.txt
 # two cameras
 cam two ball video/x-raw,format=YUY2,width=320,height=240,framerate=30/1
 for i in $(seq 100); do grep -aq 'ahl_camera: camera 3: AHL-two' $WL/vendor.camera.provider-ext.log 2>/dev/null && break; sleep 0.1; done; sleep 1

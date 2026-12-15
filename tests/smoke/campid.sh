@@ -7,7 +7,7 @@
 #    number of the app's pid namespace);
 #  - AOSP's rule between two clients, by their processes' priorities: camtest holds the back camera, camtest2 starts in
 #    front of it and opens the front camera (the same camera of the desktop: conflicting devices); the app in front gets
-#    its camera, the holder is evicted;
+#    its camera, the holder hears of the changed priorities (onCameraAccessPrioritiesChanged) and is evicted;
 #  - an app that names another process' pid as its own (camtest, mode spoof: the AttributionSource its CameraManager sends
 #    names camtest2's pid) is to cameraserver the process it is.
 # campid_steps OUT: in a world with a camera, camtest and camtest2 installed with the permission CAMERA; needs B (the
@@ -46,6 +46,6 @@ campid_checks() {
   local o=$1 a b s
   a=$(cat $o/campid-a.pid 2> /dev/null); b=$(cat $o/campid-b.pid 2> /dev/null); s=$(cat $o/campid-s.pid 2> /dev/null)
   chk "cameraserver has each client by the pid the system has for its process (ActivityManagerService's: camtest ${a:-none}, camtest2 ${b:-none}), not by the app's own pid of its pid namespace" "[ -n '$a' ] && [ -n '$b' ] && [ '$a' != '$b' ] && grep -q 'CONNECT device 0 client for package $CP (PID $a)' $o/campid-side.txt && grep -q 'CONNECT device 1 client for package $CP2 (PID $b)' $o/campid-side.txt && grep -q 'CAM own pid [0-9]* of $CP\$' $o/campid-app.txt && ! grep -q 'CAM own pid $a of $CP\$' $o/campid-app.txt"
-  chk "two apps on the camera's two sides: the app in front has the higher priority (AOSP's rule by its clients' processes) and gets its camera, the holder behind it is evicted" "grep -q 'EVICT device 0 client held by package $CP (PID $a,' $o/campid-side.txt && grep -q 'CAM held disconnected' $o/campid-app.txt"
+  chk "two apps on the camera's two sides: the app in front has the higher priority (AOSP's rule by its clients' processes) and gets its camera, the holder behind it is told that the priorities changed and is evicted" "grep -q 'EVICT device 0 client held by package $CP (PID $a,' $o/campid-side.txt && grep -q 'CAM priorities changed' $o/campid-app.txt && grep -q 'CAM held disconnected' $o/campid-app.txt"
   chk "an app that names another process' pid as its own (camtest2's, $b) is to cameraserver the process it is (${s:-none})" "[ -n '$s' ] && [ '$s' != '$b' ] && grep -q 'CAM spoof named pid $b: opened 1' $o/campid-app.txt && grep -q 'CONNECT device 1 client for package $CP (PID $s)' $o/campid-spoof.txt && ! grep -q 'package $CP (PID $b[,)]' $o/campid-spoof.txt"
 }
