@@ -127,6 +127,13 @@ com.android.compos
 # AHL's Codec2 HAL (aosp/vendor/ahl/hal/codec2): AOSP's AIDL ComponentStore with the hardware decoders c2.ahl.* on VA-API, and
 # the vendor codec list that ranks them
 ahl_codec2_hal ahl_media_codecs.xml
+# the device's recording capabilities (MediaProfiles: the software encoders' limits; aosp/vendor/ahl/hal/codec2/media_profiles.xml)
+ahl_media_profiles.xml
+# the camera HAL (AHL 8.3 §8): AOSP's external camera HAL, unchanged, with the provider's VINTF fragment, its configuration
+# and the V4L2 capture devices AHL gives it from the desktop's cameras (aosp/vendor/ahl/hal/camera)
+android.hardware.camera.provider-V1-external-service ahl_camera_provider.xml ahl_external_camera_config.xml libahl_v4l2
+# a device that takes external cameras (the product's PRODUCT_COPY_FILES: the features camera.external and camera.any)
+vendor/etc/permissions/android.hardware.camera.external.xml
 # the native bridge (the product's packages: components/device.sh takes them from the product's list): the guest linker's
 # configuration, a required module of a phony one of that list (berberis_prebuilt_arm64), which is no input of its target.
 # Its binfmt_misc entries (arm64_dyn, arm64_exe) too: on a device init registers arm64 programs with the kernel by them

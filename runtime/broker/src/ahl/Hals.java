@@ -50,6 +50,7 @@ final class Hals {
         List<String> onrestart = List.of();   // "onrestart restart NAME": the services restarted with it
         boolean display;   // the composer: the display hardware a device gives it (/dev/dri) is the desktop here (box.sh hal: Wayland)
         boolean vaapi;     // the Codec2 HAL of AHL: started through its VA-API helper (box.sh hal), the GPU's side
+        boolean camera;    // AOSP's external camera HAL: started through the camera helper (box.sh hal), the side of the desktop's cameras
         String seclabel;   // "seclabel CONTEXT": its SELinux domain; without it the policy's transition from init's (domain())
         Process process;
         long started;         // SystemClock.uptimeMillis() of its last start
@@ -61,6 +62,8 @@ final class Hals {
     /** the device build's composer3 service (device/generic/goldfish hals/hwc3/hwc3.rc): AHL's Wayland bridge (AHL draft 7.2 §8) */
     private static final String COMPOSER = "vendor.hwcomposer-3";
     private static final String CODEC2 = "vendor.media.c2-ahl";   // aosp/vendor/ahl/hal/codec2/ahl_codec2_hal.rc
+    /** AOSP's external camera HAL (hardware/interfaces/camera/provider/default/android.hardware.camera.provider-V1-external-service.rc) */
+    private static final String CAMERA = "vendor.camera.provider-ext";
     private static Set<String> declared;
     private static Set<String> frameworkDeclared;
     private static List<Rc> services;
@@ -331,6 +334,7 @@ final class Hals {
         if (!s.sockets.isEmpty()) pb.environment().put("AHL_HAL_SOCKETS", s.sockets.trim());   // box.sh hal: its /dev/socket in the world's
         if (s.display) pb.environment().put("AHL_HAL_DISPLAY", "1");    // box.sh hal: the desktop's Wayland socket and the broker's desktop sockets
         if (s.vaapi) pb.environment().put("AHL_HAL_VAAPI", "1");        // box.sh hal: its VA-API helper (ahl_vaapi) with the control socket
+        if (s.camera) pb.environment().put("AHL_HAL_CAMERA", "1");      // box.sh hal: its camera helper (ahl_camera) and capture devices (libahl_v4l2)
         String domain = domain(s);
         if (domain != null) pb.environment().put("AHL_HAL_DOMAIN", domain);   // box.sh hal: AOSP's policy decides its SELinux checks
         Process p = s.process = pb.start();
@@ -425,7 +429,7 @@ final class Hals {
         Integer uid = AID.get(user);
         if (uid != null) {
             Rc s = new Rc(name, argv, uid); s.aidl = aidl; s.allData = allData; s.chown = chown; s.gpu = gpu; s.net = net; s.sockets = sockets;
-            s.display = name.equals(COMPOSER); s.vaapi = name.equals(CODEC2); s.oneshot = oneshot; s.onrestart = onrestart; s.seclabel = seclabel;
+            s.display = name.equals(COMPOSER); s.vaapi = name.equals(CODEC2); s.camera = name.equals(CAMERA); s.oneshot = oneshot; s.onrestart = onrestart; s.seclabel = seclabel;
             return s;
         }
         D.log("hals: " + name + " not started: its user " + user + " has no uid here");

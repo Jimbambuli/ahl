@@ -89,11 +89,17 @@
 #          are reported with Google's certificate), what an app with Play Services gets (account authenticator, push
 #          registration, licensing, location service) and microG's self-check page (tests/smoke/microgcheck.sh, natively the
 #          part microg)
+#   camera the desktop's cameras (AHL 8.3 §8): a test camera on a private PipeWire (through the manifest right xdg-run/pipewire-0,
+#          as audio) and a fake camera portal on the session bus (camportal.py) that refuses the first request and allows the
+#          second: camtest lists the camera and reads its characteristics without a call of the portal; its first stream asks
+#          the portal (AccessCamera), is refused and does not start; its next is allowed and runs on the PipeWire connection
+#          the portal hands out (OpenPipeWireRemote): preview and JPEG with the test picture, a recorder's clip; the portal
+#          is asked once for the streams after its yes (natively the part camera, without a portal)
 #   Results OUTDIR/summary.txt; exit 0 if all checks hold. Every process of the Flatpak must have ended afterwards.
 #   env FP_APKS: the test apps (the broker directory of the bau tree the Flatpak was built from; the product has none of them)
 O=$(mkdir -p $1 && readlink -f $1); C=$2; F=$(cd $(dirname $0) && pwd -P); S=$F/../tests/smoke
 REF=${FP_REF:-io.github.Jimbambuli.ApkStarter//test099}; ID=${REF%//*} BR=${REF#*//}
-mkdir -p $O/apk; for a in hello gamepad systest web ststarter isoapp isoapp2 isoshare isoshare2 isotest prov hellooverlay evtest shell shell2 nbtest nattest libdirx libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
+mkdir -p $O/apk; for a in hello gamepad systest web camtest ststarter isoapp isoapp2 isoshare isoshare2 isotest prov hellooverlay evtest shell shell2 nbtest nattest libdirx libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
 [ -n "$FP_STARTER_APK" ] && cp $FP_STARTER_APK $O/apk/starter.apk
 [ $C = update ] && [ -z "$FP_UPDATE_COMMIT" ] && { echo "devcase.sh update: FP_UPDATE_COMMIT, the commit to update to" >&2; exit 2; }
 { [ $C = win ] || [ $C = arm64win ] || [ $C = microg ]; } && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh $C: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
@@ -128,6 +134,16 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     python3 -I '$S'/portalhung.py > '$O'/portalhung.log 2>&1 &   # a Realtime portal that never answers (a hung xdg-desktop-portal)
     for i in $(seq 50); do grep -q "^owned" '$O'/portalhung.log && break; sleep 0.1; done
     ( for i in $(seq 1200); do [ -e '$O'/audio-now ] && break; sleep 0.25; done; pw-dump > '$O'/pwdump.json 2>/dev/null ) & fi   # while the app runs (in.sh)
+  if [ '$C' = camera ]; then   # a private PipeWire as for audio, a test camera on it (tests/smoke/cam.sh) and the session'"'"'s camera portal: a fake one
+    export PIPEWIRE_RUNTIME_DIR=$XDG_RUNTIME_DIR XDG_CONFIG_HOME='$O'/cfg PULSE_RUNTIME_PATH=$XDG_RUNTIME_DIR/pulse; mkdir -p '$O'/cfg/wireplumber/wireplumber.conf.d
+    echo "wireplumber.profiles = { main = { monitor.alsa = disabled, monitor.alsa-midi = disabled, monitor.bluez = disabled, monitor.bluez-midi = disabled, monitor.v4l2 = disabled, monitor.libcamera = disabled } }" > '$O'/cfg/wireplumber/wireplumber.conf.d/90-ahl.conf
+    pipewire > '$O'/pipewire.log 2>&1 & for i in $(seq 100); do [ -S $XDG_RUNTIME_DIR/pipewire-0 ] && break; sleep 0.1; done
+    wireplumber > '$O'/wireplumber.log 2>&1 & sleep 1
+    gst-launch-1.0 -q videotestsrc is-live=true pattern=smpte ! video/x-raw,format=YUY2,width=640,height=480,framerate=30/1 ! pipewiresink mode=provide max-lateness=100000000 stream-properties=props,media.class=Video/Source,media.role=Camera,node.name=ahl-raw,node.description=AHL-raw client-name=ahl-raw > '$O'/gst.log 2>&1 &
+    for i in $(seq 100); do pw-cli ls Node 2>/dev/null | grep -q ahl-raw && break; sleep 0.1; done
+    export AHL_PIPEWIRE=$XDG_RUNTIME_DIR/pipewire-0
+    python3 -I '$F'/camportal.py $XDG_RUNTIME_DIR/pipewire-0 1,0 > '$O'/camportal.log 2>&1 &
+    for i in $(seq 50); do dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Desktop 2>/dev/null | grep -q "boolean true" && break; sleep 0.1; done; fi
   if [ '$C' = arm64win ] || [ '$C' = microg ]; then   # the desktop: the compositor of this session; KWin'"'"'s screenshot when in.sh asks (the native app, microG'"'"'s self-check page shown)
     if [ '$COMP' = kwin ]; then
       KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen --socket ahlwin --width 1600 --height 1400 > '$O'/compositor.log 2>&1 &
@@ -240,6 +256,14 @@ case $C in
     done
     chk "the shared storage is StorageManagerService's emulated volume, mounted at /storage/emulated/0 (both runs)" "grep -q 'SYS keep external storage mounted /storage/emulated/0\$' $O/app.txt && grep -q 'SYS keep external storage mounted /storage/emulated/0\$' $O/app2.txt"
     grep -h 'SYS keep' $O/app.txt $O/app2.txt >> $O/summary.txt;;
+  camera)
+    HL=$(ls $O/log/vendor.camera.provider-ext.log $O/home-log/vendor.camera.provider-ext.log 2>/dev/null | head -1)
+    chk "cameraserver's cameras are those of AOSP's external camera HAL, started through the camera helper (the Flatpak's, built against its runtime)" "grep -q 'hals: started vendor.camera.provider-ext ' $O/broker.log && grep -aq 'ahl_camera: camera 0: AHL-raw' ${HL:-/dev/null}"
+    chk "the app lists the camera and reads its characteristics without a call of the camera portal" "grep -q 'CAM id 100 facing 2 sizes \[640x480\]' $O/app-list.txt && [ ! -s $O/camportal-list.log ]"
+    chk "its first stream asks the portal (AccessCamera); refused: the stream does not start (the session is not configured), no PipeWire connection of the portal" "grep -q 'CAM opened 100' $O/app-refused.txt && grep -q 'CAM FAIL configure' $O/app-refused.txt && ! grep -q 'CAM preview results' $O/app-refused.txt && [ \"\$(cat $O/camportal-refused.log)\" = 'AccessCamera not allowed' ] && grep -aq 'the camera portal: access refused' ${HL:-/dev/null}"
+    chk "its next stream asks again; allowed: it runs on the portal's PipeWire connection (OpenPipeWireRemote), preview and JPEG have the test picture" "grep -qE 'CAM preview results [0-9]+ .* pattern ok' $O/app-allowed.txt && grep -qE 'CAM jpeg [0-9]+ bytes image 640x480 .* pattern ok' $O/app-allowed.txt && [ \"\$(sed -n 2,3p $O/camportal.log | tr '\\n' ' ')\" = 'AccessCamera allowed OpenPipeWireRemote allowed ' ]"
+    chk "... a recorder's clip of the camera" "grep -qE 'CAM recorded [0-9]+ ms frames [1-9][0-9]* .* bytes [1-9][0-9]*' $O/app-allowed.txt && ! grep -q 'CAM FAIL' $O/app-allowed.txt"
+    chk "the portal is asked no more after its yes (three calls in all: refused, allowed, the connection)" "[ \$(grep -c . $O/camportal.log) = 3 ]";;
   audio)
     U=$(grep -o 'system zygote: io.github.jimbambuli.ahl.systest uid [0-9]*' $O/broker.log | head -1 | awk '{print $NF}')
     chk "audioserver starts as a native service of the list (uid audioserver)" "grep -q 'hals: started audioserver (/system/bin/audioserver) as uid 1041' $O/broker.log"

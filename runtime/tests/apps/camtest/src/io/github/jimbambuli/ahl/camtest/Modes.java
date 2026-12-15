@@ -38,14 +38,15 @@ final class Modes {
     Modes(Main a) { this.a = a; cm = a.getSystemService(CameraManager.class); h = a.h; }
 
     static boolean run(Main a) throws Exception {
-        File f = new File(a.getExternalFilesDir(null), "mode");
-        if (!f.exists()) return false;
+        String words = a.getIntent().getStringExtra("mode");
+        if (words == null) return false;
         Modes m = new Modes(a);
-        for (String w : new String(java.nio.file.Files.readAllBytes(f.toPath())).trim().split("\\s+")) switch (w) {
+        for (String w : words.trim().split("\\s+")) switch (w) {
             case "ask": m.ask(); break;
             case "ask0": m.denied(); break;
             case "sizes": m.sizes(); break;
             case "rec": m.recorder(); break;
+            case "av": m.record("clip-av.mp4", MediaRecorder.VideoEncoder.H264, true, null, x -> Thread.sleep(3000)); break;
             case "hevc": m.record("clip-hevc.mp4", MediaRecorder.VideoEncoder.HEVC, true, null, x -> Thread.sleep(3000)); break;
             case "mic": m.mic(); break;
             case "clip": m.clip(); break;
@@ -82,7 +83,7 @@ final class Modes {
     /** Without the permission. */
     void denied() throws Exception {
         try { cm.openCamera(cm.getCameraIdList()[0], new Cb(), h); log("FAIL open without permission"); }
-        catch (SecurityException e) { log("open without permission: SecurityException"); }
+        catch (SecurityException e) { log("open without permission: SecurityException: " + e.getMessage()); }
     }
 
     static class Cb extends CameraDevice.StateCallback {

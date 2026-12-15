@@ -1,0 +1,15 @@
+diff --git a/services/camera/libcameraservice/utils/AttributionAndPermissionUtils.cpp b/services/camera/libcameraservice/utils/AttributionAndPermissionUtils.cpp
+--- a/services/camera/libcameraservice/utils/AttributionAndPermissionUtils.cpp
++++ b/services/camera/libcameraservice/utils/AttributionAndPermissionUtils.cpp
+@@ -422,6 +422,11 @@
+     bool validPid = true;
+     if (clientPid == hardware::ICameraService::USE_CALLING_PID) {
+         clientPid = callingPid;
++    } else if (callingPid == 0 && !isTrustedCallingUid(callingUid)) {
++        // AHL: the caller runs in a pid namespace this process does not see (binder gives it no
++        // pid here: 0). The pid it names is its own in that namespace and names no process here:
++        // its pid is the calling pid, as with USE_CALLING_PID.
++        clientPid = callingPid;
+     } else {
+         validPid = isTrustedCallingUid(callingUid) || (clientPid == callingPid);
+     }

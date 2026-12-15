@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The device's recording capabilities (frameworks/av/media/libmedia/MediaProfiles.cpp, media_profiles.xsd).
+     The encoder limits are those of the software encoders of media.swcodec (c2.android.avc.encoder: up to 1920x1080 at 30
+     frames per second by its blocks per second, 12 Mbit/s; c2.android.h263.encoder; c2.android.mpeg4.encoder; the audio
+     encoders), which every machine has; the GPU's encoders (c2.ahl.*, media_codecs.xml) take more where there are any.
+     MediaProfiles takes a file only with camcorder profiles of at least one camera id (it aborts without). The cameras here
+     are external ones that come and go, with ids from 100 on (AOSP's external camera HAL), which have no profiles (an app
+     takes their sizes from the stream configurations); the profiles of camera id 0, the default camera of CamcorderProfile
+     as in MediaProfiles' built-in settings, are what the software encoders record. -->
+<MediaSettings>
+    <CamcorderProfiles cameraId="0">
+        <EncoderProfile quality="qcif" fileFormat="mp4" duration="60">
+            <Video codec="h264" bitRate="192000" width="176" height="144" frameRate="30" />
+            <Audio codec="aac" bitRate="48000" sampleRate="48000" channels="1" />
+        </EncoderProfile>
+        <EncoderProfile quality="cif" fileFormat="mp4" duration="60">
+            <Video codec="h264" bitRate="720000" width="352" height="288" frameRate="30" />
+            <Audio codec="aac" bitRate="96000" sampleRate="48000" channels="1" />
+        </EncoderProfile>
+        <EncoderProfile quality="480p" fileFormat="mp4" duration="60">
+            <Video codec="h264" bitRate="2000000" width="720" height="480" frameRate="30" />
+            <Audio codec="aac" bitRate="96000" sampleRate="48000" channels="1" />
+        </EncoderProfile>
+        <EncoderProfile quality="720p" fileFormat="mp4" duration="60">
+            <Video codec="h264" bitRate="4000000" width="1280" height="720" frameRate="30" />
+            <Audio codec="aac" bitRate="96000" sampleRate="48000" channels="1" />
+        </EncoderProfile>
+        <EncoderProfile quality="1080p" fileFormat="mp4" duration="60">
+            <Video codec="h264" bitRate="8000000" width="1920" height="1080" frameRate="30" />
+            <Audio codec="aac" bitRate="96000" sampleRate="48000" channels="1" />
+        </EncoderProfile>
+        <EncoderProfile quality="timelapseqcif" fileFormat="mp4" duration="60">
+            <Video codec="h264" bitRate="192000" width="176" height="144" frameRate="30" />
+            <Audio codec="aac" bitRate="48000" sampleRate="48000" channels="1" />
+        </EncoderProfile>
+        <EncoderProfile quality="timelapse1080p" fileFormat="mp4" duration="60">
+            <Video codec="h264" bitRate="8000000" width="1920" height="1080" frameRate="30" />
+            <Audio codec="aac" bitRate="96000" sampleRate="48000" channels="1" />
+        </EncoderProfile>
+        <ImageEncoding quality="95" />
+        <ImageEncoding quality="80" />
+        <ImageEncoding quality="70" />
+        <ImageDecoding memCap="20000000" />
+    </CamcorderProfiles>
+    <EncoderOutputFileFormat name="3gp" />
+    <EncoderOutputFileFormat name="mp4" />
+    <VideoEncoderCap name="h264" enabled="true"
+        minBitRate="64000" maxBitRate="12000000"
+        minFrameWidth="176" maxFrameWidth="1920"
+        minFrameHeight="144" maxFrameHeight="1080"
+        minFrameRate="1" maxFrameRate="30" />
+    <VideoEncoderCap name="h263" enabled="true"
+        minBitRate="64000" maxBitRate="128000"
+        minFrameWidth="176" maxFrameWidth="352"
+        minFrameHeight="144" maxFrameHeight="288"
+        minFrameRate="1" maxFrameRate="30" />
+    <VideoEncoderCap name="m4v" enabled="true"
+        minBitRate="64000" maxBitRate="64000"
+        minFrameWidth="176" maxFrameWidth="176"
+        minFrameHeight="144" maxFrameHeight="144"
+        minFrameRate="1" maxFrameRate="30" />
+    <AudioEncoderCap name="aac" enabled="true"
+        minBitRate="8000" maxBitRate="320000"
+        minSampleRate="8000" maxSampleRate="48000"
+        minChannels="1" maxChannels="2" />
+    <AudioEncoderCap name="heaac" enabled="true"
+        minBitRate="8000" maxBitRate="64000"
+        minSampleRate="16000" maxSampleRate="48000"
+        minChannels="1" maxChannels="2" />
+    <AudioEncoderCap name="aaceld" enabled="true"
+        minBitRate="16000" maxBitRate="192000"
+        minSampleRate="16000" maxSampleRate="48000"
+        minChannels="1" maxChannels="2" />
+    <AudioEncoderCap name="amrwb" enabled="true"
+        minBitRate="6600" maxBitRate="23850"
+        minSampleRate="16000" maxSampleRate="16000"
+        minChannels="1" maxChannels="1" />
+    <AudioEncoderCap name="amrnb" enabled="true"
+        minBitRate="4750" maxBitRate="12200"
+        minSampleRate="8000" maxSampleRate="8000"
+        minChannels="1" maxChannels="1" />
+    <VideoDecoderCap name="wmv" enabled="false" />
+    <AudioDecoderCap name="wma" enabled="false" />
+</MediaSettings>

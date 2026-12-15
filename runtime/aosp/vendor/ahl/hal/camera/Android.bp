@@ -1,0 +1,28 @@
+// AHL's camera HAL (AHL 8.3 §8): AOSP's external camera HAL (android.hardware.camera.provider-V1-external-service,
+// hardware/interfaces/camera/provider/default and device/default), the unchanged vendor process of the device build. What
+// the kernel gives it on a device, V4L2 capture devices /dev/videoN, libahl_v4l2 gives it here from the desktop's cameras
+// (v4l2.c, loaded into the HAL's process by box.sh hal), which the camera helper (glibc, native/camera.c; protocol
+// ahl_camera.h) reads from the desktop's PipeWire.
+cc_library_shared {
+    name: "libahl_v4l2",
+    vendor: true,
+    srcs: ["v4l2.c"],
+    shared_libs: ["liblog"],
+    cflags: ["-Wall", "-Werror"],
+}
+
+// The HAL's configuration (ExternalCameraConfig reads /vendor/etc/external_camera_config.xml): the frame rates it offers
+// per size. Its built-in bounds (7.5 frames per second at 1280x720, 5 at 1920x1080) are those of raw frames over USB 2.
+prebuilt_etc {
+    name: "ahl_external_camera_config.xml",
+    vendor: true,
+    src: "external_camera_config.xml",
+    filename: "external_camera_config.xml",
+}
+
+// The provider's instance (the HAL's module installs no manifest fragment: a device's manifest names it)
+vintf_fragment {
+    name: "ahl_camera_provider.xml",
+    src: "ahl_camera_provider.xml",
+    vendor: true,
+}
