@@ -57,7 +57,8 @@ if [ "$mode" = check ]; then
     external-media=/storage/emulated/0/Android/media/$1 obb=/storage/emulated/0/Android/obb/$1; }
   for p in $A $AB $S1 $S2; do L=$O/app-${p##*.}.txt
     chk "${p##*.}: the step ran" "grep -q '^NSP done paths $p\$' $L && ! grep -q '^NSP FAILED' $L"
-    chk "... StorageStatsManager has the volume of its cache directory: free and total space, the uid's own sizes" "grep -q '^NSP volume $p free=true total=true sizes=true\$' $L"
+    chk "... StorageStatsManager has the volume of its cache directory: free and total space, the package's own sizes" "grep -q '^NSP volume $p free=true total=true sizes=true ' $L"
+    echo "note ${p##*.}: StorageStatsManager.queryStatsForUid of its own uid: $(sed -n 's/^NSP volume .* uid=//p' $L | tail -1)" >> $O/summary.txt
     # a shared user id's directories of the shared storage are links in the storage itself (box.sh appzygote: Android/.uid-UID),
     # which the system resolves to that hidden directory: StorageManagerService.mkdirs refuses the path, so the external
     # cache directory, which only the system makes, is not made (open: new-path-open.txt datapath-shared-storage)
