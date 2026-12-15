@@ -82,6 +82,7 @@ run a-legacy $P3 state 30; since > $O/a-legacy.txt
 BONDS=$H/broker/misc/ahl_bluetooth/bonds
 mark $P; c reject; run a-bond-refused $P bond; step bond-bonding 'recv BOND_STATE_CHANGED 00:00:00:00:00:02 10 11$'; step bond-refused 'recv BOND_STATE_CHANGED 00:00:00:00:00:02 11 10 2$'
 mark $P; n0=$N0; run a-bond $P bond,pin; since > $O/a-bond.txt; remark $P $n0; step bond-bonded 'recv BOND_STATE_CHANGED 00:00:00:00:00:02 11 12$'; cp $BONDS $O/a-bonds-own.txt 2> /dev/null
+mark $P; run a-bond-gone $P bondgone; step bond-gone 'recv BOND_STATE_CHANGED 00:00:00:00:00:99 11 10 4$'; since > $O/a-bond-gone.txt
 r0=$(grep -c ' RemoveDevice' $FL); run a-unbond-desktop $P3 unbondle; since > $O/a-unbond-desktop.txt; r1=$(grep -c ' RemoveDevice' $FL)
 mark $P; n0=$N0; run a-unbond $P3 unbond; since > $O/a-unbond.txt; remark $P $n0; step unbonded-own 'recv BOND_STATE_CHANGED 00:00:00:00:00:02 12 10 9$'; r2=$(grep -c ' RemoveDevice' $FL); cp $BONDS $O/a-bonds-removed.txt 2> /dev/null
 mark $P; n0=$N0; run a-bond-again $P bond; remark $P $n0; step bond-again 'recv BOND_STATE_CHANGED 00:00:00:00:00:02 11 12$'
@@ -205,6 +206,7 @@ chk "without location and without neverForLocation: discovery is refused, the sc
 chk "without the Bluetooth permissions: SecurityException for the name, the bonded devices, discovery and a scan" "grep -q 'BT try getName = SecurityException' $O/a-perm.txt && grep -q 'BT try bonded = SecurityException' $O/a-perm.txt && grep -q 'BT try startDiscovery = SecurityException' $O/a-perm.txt && grep -q 'BT try scan = SecurityException' $O/a-perm.txt"
 chk "pairing: BlueZ pairs with the desktop's agent; refused there, the app has BOND_BONDING and BOND_NONE with the reason; accepted, BOND_BONDED" "stepped bond-bonding && stepped bond-refused && stepped bond-bonded && grep -q 'BT createBond true' $O/a-bond.txt && [ \$(grep -c 'agent asks' $O/fake-a.log) -ge 3 ]"
 chk "... nothing an app answers of a pairing is taken: setPin false, setPairingConfirmation not for an app; no agent of the world at BlueZ" "grep -q 'BT try setPin = false' $O/a-bond.txt && grep -q 'BT try setPairingConfirmation = SecurityException' $O/a-bond.txt && ! grep -q 'RegisterAgent' $O/fake-a.log"
+chk "... a device BlueZ does not know: the pairing begins and fails (BOND_NONE, the device does not answer)" "grep -q 'BT createBond gone true' $O/a-bond-gone.txt && stepped bond-gone"
 chk "the world's own pairing is kept as such, and an app removes it (BOND_NONE, removed at BlueZ)" "grep -qx '00:00:00:00:00:02' $O/a-bonds-own.txt && grep -q 'BT removeBond true' $O/a-unbond.txt && stepped unbonded-own && [ $r2 -gt $r1 ] && ! grep -q . $O/a-bonds-removed.txt"
 chk "a pairing of the desktop is not removed: removeBond false, the device stays bonded, BlueZ is not asked" "grep -q 'BT removeBond le false state 12' $O/a-unbond-desktop.txt && [ $r1 = $r0 ]"
 chk "... nor one the world made and the desktop removed and made anew" "stepped bond-again && stepped desktop-unpaired && stepped desktop-paired && grep -q 'BT removeBond false' $O/a-unbond-foreign.txt && [ $r3 = $r2 ] && ! grep -q . $O/a-bonds-foreign.txt"

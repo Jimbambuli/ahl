@@ -683,8 +683,11 @@ final class GattBinder extends IBluetoothGatt.Stub {
         if (allowed(source, "leConnectionUpdate")) Log.w(TAG, "leConnectionUpdate: not supported on BlueZ");
     }
     @Override public int subrateModeRequest(IBluetoothGattCallback callback, BluetoothDevice device, int subrateMode, AttributionSource source) {
-        if (!allowed(source, "subrateModeRequest")) return BluetoothStatusCodes.ERROR_PROFILE_SERVICE_NOT_BOUND;
-        mService.enforceCallingOrSelfPermission(BLUETOOTH_PRIVILEGED, null);
+        if (!allowed(source, "subrateModeRequest")) return BluetoothStatusCodes.ERROR_MISSING_BLUETOOTH_CONNECT_PERMISSION;
+        Utils.enforceCdmAssociationIfNotBluetoothPrivileged(mService, mService.getSystemService(android.companion.CompanionDeviceManager.class), source, device);
+        if (subrateMode < BluetoothGatt.SUBRATE_MODE_OFF || subrateMode > BluetoothGatt.SUBRATE_MODE_HIGH) {
+            throw new IllegalArgumentException("Subrate Mode not within valid range");
+        }
         return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
     }
 

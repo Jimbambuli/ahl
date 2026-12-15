@@ -65,6 +65,7 @@ public class Main extends Activity {
             case "bond": log("createBond " + ad.getRemoteDevice(CLASSIC).createBond()); break;
             case "unbond": log("removeBond " + BluetoothDevice.class.getMethod("removeBond").invoke(ad.getRemoteDevice(CLASSIC))); break;
             case "unbondle": log("removeBond le " + BluetoothDevice.class.getMethod("removeBond").invoke(ad.getRemoteDevice(LE)) + " state " + ad.getRemoteDevice(LE).getBondState()); break;
+            case "bondgone": log("createBond gone " + ad.getRemoteDevice(GONE).createBond()); break;
             case "bondle": log("createBond le " + ad.getRemoteDevice(LE).createBond()); break;
             case "pin": pin(); break;
             case "relay": relay(); break;

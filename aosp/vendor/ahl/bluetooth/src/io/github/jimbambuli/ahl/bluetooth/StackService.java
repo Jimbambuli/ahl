@@ -102,7 +102,7 @@ public class StackService extends Service implements Helper.Listener {
 
     /** The pairings under way that an app of the world began (createBond): the device's address -> the app's package */
     private final Map<String, String> mBonding = new ConcurrentHashMap<>();
-    /** The devices whose pairing an app of the world began, while this process lives: address -> package */
+    /** The app of the world that last began a pairing with a device, while this process lives: address -> package */
     private final Map<String, String> mBondedBy = new ConcurrentHashMap<>();
 
     @Override public void onCreate() {
@@ -289,7 +289,6 @@ public class StackService extends Service implements Helper.Listener {
                 : mBonding.containsKey(now.address) ? BluetoothDevice.BOND_BONDING : BluetoothDevice.BOND_NONE;
         if (now.bondState() == BluetoothDevice.BOND_BONDED) mBonding.remove(now.address);
         int is = bondState(now);
-        if (is == BluetoothDevice.BOND_NONE) mBondedBy.remove(now.address);
         if (on && was != is) bondStateChanged(device, was, is, BluetoothDevice.UNBOND_REASON_REMOVED);
         mGatt.deviceChanged(before, now);
         boolean connected = now.is(Protocol.DEVICE_CONNECTED);
@@ -325,7 +324,6 @@ public class StackService extends Service implements Helper.Listener {
         Protocol.Device before = mDevices.remove(address);
         if (before == null) return;
         mGatt.deviceGone(address);
-        mBondedBy.remove(address);
         BluetoothDevice device = remote(before);
         if (before.is(Protocol.DEVICE_CONNECTED)) connectionChanged(device, before, false);
         if (before.bondState() != BluetoothDevice.BOND_NONE && isOn()) {
@@ -349,27 +347,32 @@ public class StackService extends Service implements Helper.Listener {
         return d.bondState() == BluetoothDevice.BOND_BONDED ? BluetoothDevice.BOND_BONDED
                 : mBonding.containsKey(d.address) ? BluetoothDevice.BOND_BONDING : BluetoothDevice.BOND_NONE;
     }
+    int bondState(BluetoothDevice device) {
+        Protocol.Device d = device(device);
+        return d != null ? bondState(d) : device != null && mBonding.containsKey(device.getAddress()) ? BluetoothDevice.BOND_BONDING : BluetoothDevice.BOND_NONE;
+    }
 
     /**
      * BlueZ pairs with the device (Device1.Pair); what the user is asked, the desktop's agent asks in its own dialog. False:
-     * BlueZ does not know the device, or it is paired or pairing already.
+     * the device is paired or pairing already. A device BlueZ does not know (it has seen no advertisement and no inquiry
+     * response of it) cannot be paired with: the pairing begins and fails, as with a device that does not answer.
      */
     boolean createBond(BluetoothDevice device, String packageName) {
+        String address = device.getAddress();
         Protocol.Device d = device(device);
-        if (!isOn() || d == null || d.bondState() != BluetoothDevice.BOND_NONE || mBonding.putIfAbsent(d.address, packageName) != null) return false;
+        if (!isOn() || d != null && d.bondState() != BluetoothDevice.BOND_NONE || mBonding.putIfAbsent(address, packageName) != null) return false;
+        mBondedBy.put(address, packageName);
         mHandler.post(() -> {
-            if (!isOn()) { mBonding.remove(d.address); return; }
-            mBondedBy.put(d.address, packageName);
+            if (!isOn()) { mBonding.remove(address); return; }
             bondStateChanged(device, BluetoothDevice.BOND_NONE, BluetoothDevice.BOND_BONDING, 0);
             mHelper.request(Protocol.PAIR, reply -> {
-                Protocol.Device now = mDevices.get(d.address);
+                Protocol.Device now = mDevices.get(address);
                 boolean bonded = now != null && now.bondState() == BluetoothDevice.BOND_BONDED;
                 Log.i(TAG, "pairing with " + device + ": " + reply.status + (bonded ? ", bonded" : ""));
                 if (reply.status == 0 && !bonded) return;   // BlueZ tells the device as paired next (deviceChanged)
-                if (mBonding.remove(d.address) == null || bonded) return;
-                mBondedBy.remove(d.address);
+                if (mBonding.remove(address) == null || bonded) return;
                 if (isOn()) bondStateChanged(device, BluetoothDevice.BOND_BONDING, BluetoothDevice.BOND_NONE, unbondReason(reply.status));
-            }, Protocol.device(d.address));
+            }, Protocol.device(address));
         });
         return true;
     }
@@ -380,7 +383,7 @@ public class StackService extends Service implements Helper.Listener {
             case Protocol.EACCES -> BluetoothDevice.UNBOND_REASON_AUTH_REJECTED;
             case Protocol.ECANCELED -> BluetoothDevice.UNBOND_REASON_AUTH_CANCELED;
             case Protocol.ETIMEDOUT -> BluetoothDevice.UNBOND_REASON_AUTH_TIMEOUT;
-            case Protocol.ECONNREFUSED -> BluetoothDevice.UNBOND_REASON_REMOTE_DEVICE_DOWN;
+            case Protocol.ECONNREFUSED, Protocol.ENOENT -> BluetoothDevice.UNBOND_REASON_REMOTE_DEVICE_DOWN;
             default -> BluetoothDevice.UNBOND_REASON_AUTH_FAILED;
         };
     }
@@ -404,7 +407,9 @@ public class StackService extends Service implements Helper.Listener {
         return status == 0;
     }
 
-    boolean isBondingInitiatedLocally(BluetoothDevice device) { return mBondedBy.containsKey(device.getAddress()); }
+    boolean isBondingInitiatedLocally(BluetoothDevice device) {
+        return mBondedBy.containsKey(device.getAddress()) && bondState(device) != BluetoothDevice.BOND_NONE;
+    }
     String packageOfBondingApplication(BluetoothDevice device) { return mBondedBy.get(device.getAddress()); }
 
     /** A device's link to the adapter came or went (BlueZ's Connected: whoever connected it, the desktop or this world) */
@@ -454,14 +459,12 @@ public class StackService extends Service implements Helper.Listener {
         catch (InterruptedException | java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) { return -110; }
     }
 
-    /** BluetoothDevice.fetchUuidsWithSdp: ACTION_UUID with the services BlueZ has found of the device. False: no such device */
-    boolean sendUuids(BluetoothDevice device) {
+    /** BluetoothDevice.fetchUuidsWithSdp: ACTION_UUID with the services BlueZ has found of the device (none: a device it does not know) */
+    void sendUuids(BluetoothDevice device) {
         Protocol.Device d = device(device);
-        if (d == null) return false;
         mHandler.post(() -> sendBroadcast(new Intent(BluetoothDevice.ACTION_UUID).putExtra(BluetoothDevice.EXTRA_DEVICE, device)
-                .putExtra(BluetoothDevice.EXTRA_UUID, d.uuids.isEmpty() ? null : d.uuids.toArray(new android.os.ParcelUuid[0])),
+                .putExtra(BluetoothDevice.EXTRA_UUID, d == null || d.uuids.isEmpty() ? null : d.uuids.toArray(new android.os.ParcelUuid[0])),
                 BLUETOOTH_CONNECT, Utils.getTempBroadcastBundle()));
-        return true;
     }
 
     // What the Bluetooth app's permission checks (com.android.bluetooth.Utils) ask its AdapterService
