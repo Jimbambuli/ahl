@@ -129,6 +129,8 @@ remark $P $n0; step c-legacy-on 'recv STATE_CHANGED 11 12' 20
 grep -c "^Set $HCI Powered True" $FL > $O/c-legacy-set.txt; grep -c 'Powered' $FL > $O/c-legacy-sets.txt
 mark $P; c set $HCI $AD Powered false; step c-desktop-off2 'recv STATE_CHANGED 13 10' 20
 # ACTION_REQUEST_ENABLE: the Settings app asks the user; the answer "Allow" switches it on
+# (the other app's window, which may lie over the dialog, goes first: the tap is the display's)
+run c-finish $P3 finish; sleep 1
 mark $P; start c-enable $P/$P.Main --es url enable; sleep 2; dumpsys activity activities 2> /dev/null | grep -m3 -E 'ResumedActivity|topResumedActivity' > $O/c-enable-activity.txt
 tap id/button1 >> $O/drive.txt 2>&1; step c-enable-result 'BT result 1 -1' 20; step c-enable-on 'recv STATE_CHANGED 11 12' 20
 world_stop
@@ -162,5 +164,5 @@ chk "no BlueZ at the start: neither feature nor service, no adapter for an app, 
 chk "the adapter off at the start: the feature and the adapter are there, Android's Bluetooth is off (the setting follows the desktop)" "grep -q 'BT features true true adapter true' $O/c-state.txt && grep -q 'BT state 10 enabled false' $O/c-state.txt && grep -qx 0 $O/c-setting.txt"
 chk "... the desktop switches it on: Android's Bluetooth goes on; off: off" "stepped c-desktop-on && stepped c-desktop-off"
 chk "an app of a target SDK before 33 switches Bluetooth on as on a device: the desktop's adapter goes on (decision of 15.12.2026)" "grep -q 'BT legacy enable true' $O/c-legacy.txt && stepped c-legacy-on && [ \"\$(cat $O/c-legacy-set.txt)\" -ge 1 ] && [ \"\$(cat $O/c-legacy-sets.txt)\" = \"\$(cat $O/c-legacy-set.txt)\" ]"
-chk "ACTION_REQUEST_ENABLE: the Settings app's dialog, and the user's answer switches the desktop's adapter and Android's Bluetooth on" "grep -q 'com.android.settings' $O/c-enable-activity.txt && stepped c-enable-result && stepped c-enable-on && [ $(grep -c \"^Set $HCI Powered True\" $O/fake-c.log) -ge 2 ]"
+chk "ACTION_REQUEST_ENABLE: the Settings app's dialog, and the user's answer switches the desktop's adapter and Android's Bluetooth on" "grep -q 'com.android.settings' $O/c-enable-activity.txt && stepped c-enable-result && stepped c-enable-on && [ \"\$(grep -c '^Set $HCI Powered True' $O/fake-c.log)\" -ge 2 ]"
 world_end
