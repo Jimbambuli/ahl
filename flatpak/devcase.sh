@@ -107,7 +107,8 @@
 #          the portal (AccessCamera), is refused and does not start; its next is allowed and runs on the PipeWire connection
 #          the portal hands out (OpenPipeWireRemote): preview and JPEG with the test picture, a recorder's clip; the portal
 #          is asked once for the streams after its yes (natively the part camera, without a portal)
-#   setup  (needs the internet; a probe, tests/probes/setup) the Flatpak's starter app on a test session's desktop with a fake
+#   setup  (needs the internet; a probe, tests/probes/setup) the world as the user starts it (apk-starter in the Flatpak, the
+#          broker an instance of its own) with the Flatpak's starter app on a test session's desktop with a fake
 #          NetworkManager whose network is the machine's: «Get apps (Aurora Store)» (Aurora Store installed, an anonymous
 #          session, an app searched and installed), «Set up microG…», `apk-starter --setup-microg` for what is missing,
 #          signature spoofing, microG's services and self-check page, an app built with Google Play Services (FP_GAPP its

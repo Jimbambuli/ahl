@@ -14,6 +14,18 @@ if [ "$C" = olddata ] || [ "$C" = devall ]; then D=$XDG_DATA_HOME/ahl; unset AHL
   { ls -la ${D%/*}; cat $D/layout; ls -la $D.earlier-1 $D.earlier-1/broker; cat $D.earlier-1/apps/old.app/ce/file; } > $O/datadir.txt 2>&1
   cp $D/log/broker.log $O/broker.log 2>/dev/null; cp -r $D/log $O/ 2>/dev/null; exit 0
 fi
+# setup, setupneg: the world as the user starts it, apk-starter in the Flatpak (the broker an instance of its own), then the
+# starter app's setups of Aurora Store and microG (tests/probes/setup/setupcheck.sh); apk-starter stop ends it
+if [ "$C" = setup ] || [ "$C" = setupneg ]; then
+  VD=$O/viewdump.py SDATA=$AHL_HOME/apps/io.github.jimbambuli.apkstarter/ce BLOG=$AHL_HOME/log/broker.log GPKG=$(cat $O/gpkg) GAPP=; [ -f $A/gapp.apk ] && GAPP=$A/gapp.apk
+  cli() { timeout 120 apk-starter "$@"; }; sh() { cli shell cmd "$@"; }; dsys() { timeout 60 apk-starter shell dumpsys "$@"; }
+  alog() { cat $AHL_HOME/log/$1.log $AHL_HOME/log/$1.*.log 2>/dev/null; }
+  sshot() { echo $1 > $O/shot-name; mv $O/shot-name $O/shot-want; for i in $(seq 100); do [ -e $O/shot-want ] || break; sleep 0.1; done; }
+  . $O/setupcheck.sh; cli > $O/cli-start.txt 2>&1
+  if [ $C = setup ]; then setup_steps; else setup_neg_steps; fi
+  timeout 60 apk-starter stop > $O/stop.txt 2>&1; echo "stop rc $?" >> $O/stop.txt; sleep 2
+  cp $AHL_HOME/log/broker.log $O/broker.log 2>/dev/null; cp -r $AHL_HOME/log $O/ 2>/dev/null; exit 0
+fi
 world() {   # world [N]: the broker as apk-starter starts it, its log and the world's log (N: their suffix), until it serves
   bash $B/device-world.sh > $O/broker$1.log 2>&1 & w=$!
   for i in $(seq 300); do [ -S /dev/socket/logdr ] && break; sleep 0.1; done
@@ -193,13 +205,6 @@ case $C in
     sess x86 $A/libdirx.apk; run x86 io.github.jimbambuli.ahl.libdirx
     sess base $A/libdir_base.apk; sess split -p $P $A/libdir_arm64.apk; run v1 $P
     sess update $A/libdir2_base.apk $A/libdir2_arm64.apk; run v2 $P;;
-  setup|setupneg)   # the starter app's setups of Aurora Store and microG (tests/probes/setup/setupcheck.sh)
-    VD=$O/viewdump.py SDATA=$AHL_APPS/io.github.jimbambuli.apkstarter/ce BLOG=$O/broker.log GPKG=$(cat $O/gpkg) GAPP=; [ -f $A/gapp.apk ] && GAPP=$A/gapp.apk
-    cli() { timeout 120 apk-starter "$@"; }; dsys() { timeout 60 bash $B/box.sh am cmd dumpsys "$@"; }
-    alog() { cat $AHL_LOG/$1.log $AHL_LOG/$1.*.log 2>/dev/null; }
-    sshot() { echo $1 > $O/shot-name; mv $O/shot-name $O/shot-want; for i in $(seq 100); do [ -e $O/shot-want ] || break; sleep 0.1; done; }
-    . $O/setupcheck.sh; cli > $O/cli-start.txt 2>&1
-    if [ $C = setup ]; then setup_steps; else setup_neg_steps; fi;;
   microg)   # microG installed by the user, signature spoofing for it alone, its self-check page (tests/smoke/microgcheck.sh)
     VD=$O/viewdump.py MG=$O/microg; . $O/microgcheck.sh
     mglog() { cat $AHL_LOG/$P.log $AHL_LOG/$P.*.log 2>/dev/null; }
