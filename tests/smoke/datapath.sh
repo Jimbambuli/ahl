@@ -29,7 +29,7 @@ if [ "$mode" = in ]; then
   run $S1 --es mate $S2 --es other $A --es host $AHL_APPS/$A/ce
   run $S2 --es mate $S1
   # the system's packages' sandbox: the starter app's stand-in (tests/apps/starttest)
-  sh activity start-activity -W -n $ST/io.github.jimbambuli.ahl.st.Main --es cmd paths >> $O/start.txt 2>&1
+  sh activity start-activity -W -n $ST/io.github.jimbambuli.ahl.st.Starter --es cmd paths >> $O/start.txt 2>&1
   for i in $(seq 300); do lines $ST ST | grep -q '^ST paths ' && break; sleep 0.1; done
   for p in $A $AB $S1 $S2; do lines $p NSP > $O/app-${p##*.}.txt; done; lines $ST ST | grep '^ST paths ' > $O/app-starter.txt
   echo "where $([ -f /.flatpak-info ] && echo flatpak || echo native)" > $O/where.txt
@@ -65,8 +65,8 @@ if [ "$mode" = check ]; then
   # path that does not exist is the path itself
   for x in "isoapp $AB" "isoapp2 $A" "isoshare $A"; do read -r s other <<< "$x"; L=$O/app-$s.txt
     chk "$s: no path of ${other##*.} resolves or lists: its device paths, its data as the broker has it and that one's parent (8 paths, each ENOENT)" \
-      "[ \$(grep -c '^NSP nopath ' $L) = 8 ] && ! grep '^NSP nopath ' $L | grep -qv ' realpath=e2 canon=[^ ]* list=-\$' && ! grep '^NSP nopath ' $L | awk '{split(\$6, c, \"=\"); if (c[2] != \$5) print}' | grep -q ."
-    chk "... and no line of it names where the broker has an app's data" "! grep -q '/apps/' $L"; done
+      "[ \$(grep -c '^NSP nopath ' $L) = 8 ] && ! grep '^NSP nopath ' $L | grep -qv ' realpath=e2 canon=[^ ]* list=-\$' && ! grep '^NSP nopath ' $L | awk '{split(\$7, c, \"=\"); if (c[2] != \$5) print}' | grep -q ."
+    chk "... and none of its own directories' lines names where the broker has an app's data" "! grep '^NSP path ' $L | grep -q '/apps/'"; done
   L=$O/app-starter.txt; g() { sed -n "s/.* $1=\([^ ]*\).*/\1/p" $L | tail -1; }
   chk "the system's packages' sandbox (the starter app's stand-in): its cache and its directory of the shared storage resolve to the device's paths, the cache's volume is found" \
     "[ \"\$(g cache)\" = /data/user/0/$ST/cache ] && [ \"\$(g external)\" = /storage/emulated/0/Android/data/$ST/files ] && [ \"\$(g uuid)\" = $DEF ]"

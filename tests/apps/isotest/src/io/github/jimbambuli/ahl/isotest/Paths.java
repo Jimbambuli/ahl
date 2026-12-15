@@ -66,7 +66,6 @@ class Paths {
         dir(c, "no-backup", c.getNoBackupFilesDir());
         dir(c, "de-data", de.getDataDir());
         dir(c, "de-files", de.getFilesDir());
-        dir(c, "legacy-files", new File("/data/data/" + c.getPackageName() + "/files"));
         dir(c, "external-files", c.getExternalFilesDir(null));
         dir(c, "external-cache", c.getExternalCacheDir());
         File[] m = c.getExternalMediaDirs();

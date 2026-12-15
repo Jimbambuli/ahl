@@ -71,10 +71,6 @@ public class Main extends Activity {
         if (c == null) return;
         View v = getWindow().getDecorView();
         switch (c) {
-            // its own directories as they resolve, and the volume of its cache (tests/smoke/datapath.sh)
-            case "paths": try { StorageManager sm = getSystemService(StorageManager.class);
-                    log("paths cache=" + getCacheDir().getCanonicalPath() + " external=" + getExternalFilesDir(null).getCanonicalPath() + " uuid=" + sm.getUuidForPath(getCacheDir()));
-                } catch (Exception e) { log("paths " + e); } break;
             case "crash": v.postDelayed(() -> { throw new IllegalStateException("on purpose"); }, 500); break;
             case "exit": v.postDelayed(() -> System.exit(3), 500); break;
             case "kill": v.postDelayed(() -> Process.killProcess(Process.myPid()), 500); break;
