@@ -144,10 +144,10 @@ final class BluetoothBinder extends IBluetooth.Stub {
         for (Protocol.Device d : mService.devices()) if (d.bondState() == BluetoothDevice.BOND_BONDED) r.add(mService.remote(d));
         return r;
     }
-    /** Not built yet: pairing is the desktop's (its agent has the dialog) */
+    /** BlueZ pairs, with the desktop's agent and its dialog */
     @Override public boolean createBond(BluetoothDevice device, int transport, AttributionSource attributionSource) {
         if (!connect(attributionSource, "createBond")) return false;
-        return false;
+        return mService.createBond(device, attributionSource.getPackageName());
     }
     /** No out-of-band pairing in BlueZ's D-Bus interface */
     @Override public boolean createBondOutOfBand(BluetoothDevice device, int transport, OobData p192Data, OobData p256Data,
@@ -156,24 +156,23 @@ final class BluetoothBinder extends IBluetooth.Stub {
         privileged();
         return false;
     }
-    /** As createBond */
     @Override public boolean cancelBondProcess(BluetoothDevice device, AttributionSource attributionSource) {
         if (!connect(attributionSource, "cancelBondProcess")) return false;
         privileged();
-        return false;
+        return mService.cancelBond(device);
     }
-    /** As createBond: no pairing of the desktop is removed */
+    /** A pairing this world made alone: no pairing of the desktop is removed */
     @Override public boolean removeBond(BluetoothDevice device, AttributionSource attributionSource) {
         if (!connect(attributionSource, "removeBond")) return false;
-        return false;
+        return mService.removeBond(device);
     }
     @Override public int getBondState(BluetoothDevice device, AttributionSource attributionSource) {
         if (!connect(attributionSource, "getBondState")) return BluetoothDevice.BOND_NONE;
-        Protocol.Device d = mService.device(device); return d == null ? BluetoothDevice.BOND_NONE : d.bondState();
+        return mService.bondState(mService.device(device));
     }
     @Override public boolean isBondingInitiatedLocally(BluetoothDevice device, AttributionSource attributionSource) {
         if (!connect(attributionSource, "isBondingInitiatedLocally")) return false;
-        return false;
+        return mService.isBondingInitiatedLocally(device);
     }
     /** No profile services (getProfile) */
     @Override public int[] getSupportedProfiles(AttributionSource attributionSource) {
@@ -415,7 +414,7 @@ final class BluetoothBinder extends IBluetooth.Stub {
     @Override public String getPackageNameOfBondingApplication(BluetoothDevice device, AttributionSource attributionSource) {
         if (!connect(attributionSource, "getPackageNameOfBondingApplication")) return null;
         privileged();
-        return null;
+        return mService.packageOfBondingApplication(device);
     }
     /** As createBondOutOfBand */
     @Override public void generateLocalOobData(int transport, IBluetoothOobDataCallback callback, AttributionSource attributionSource) {
@@ -521,7 +520,7 @@ final class BluetoothBinder extends IBluetooth.Stub {
         return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
     }
     /** No GATT yet: BluetoothDevice.connectGatt returns null, as without LE */
-    @Override public IBinder getBluetoothGatt() { return null; }
+    @Override public IBinder getBluetoothGatt() { return mService.gattBinder(); }
     @Override public IBinder getBluetoothScan() { return mService.scanBinder(); }
     /** No profile services: a profile proxy's listener is not called, as for a profile the device has not enabled */
     @Override public IBinder getProfile(int profile) { return null; }
