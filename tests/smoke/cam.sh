@@ -12,9 +12,11 @@
 #    front camera's preview is mirrored on the screen as AOSP mirrors it, its frames are not; one of the two is open at a time;
 #  - a camera that goes while it is used ends the app's device (onDisconnected or onError) and leaves the list, one that
 #    comes is listed; a second camera is an external one, which takes the first one's place when that goes; a second
-#    process that opens a camera in use takes it (AOSP's rule for clients of one uid), the first is disconnected, and so
-#    with another app (camtest2, the same code as another package) that opens the camera in use; with no camera the
-#    list is empty;
+#    process of the app behind its activity (a service) is refused the camera the activity holds, another app in front
+#    (camtest2, the same code as another package) that opens the camera in use takes it, the holder is disconnected
+#    (AOSP's rule by the priorities of the clients' processes); with no camera the list is empty;
+#  - cameraserver has its clients by the pids the system has for their processes: between two apps on the camera's two
+#    sides the one in front wins, an app that names another's pid is the process it is (campid.sh);
 #  - the features of a back and a front camera are those of a world that starts with a camera; one that starts without has
 #    neither.
 # usage: cam.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
@@ -88,14 +90,10 @@ run uid gone
 wait $GP
 for i in $(seq 150); do applog $P2 | grep -q 'CAM done' && break; sleep 0.1; done
 applog $P2 > $O/uid-other.log; echo "$(uidof $P) $(uidof $P2)" > $O/uids.txt
-# ... and the camera's other side (told in the summary, no check: see there)
-sh activity force-stop $P2 >> $O/drive.txt 2>&1; N0=$(applog $P | wc -l); N2=$(applog $P2 | wc -l)
-( for i in $(seq 300); do applog $P | tail -n +$((N0 + 1)) | grep -q 'CAM holding' && break; sleep 0.1; done; sleep 0.3
-  start side-other $P2/$P.Main --es mode stay --es camera 1 ) & GP=$!
-run side stay
-wait $GP
-for i in $(seq 150); do applog $P2 | tail -n +$((N2 + 1)) | grep -q 'CAM done' && break; sleep 0.1; done
-applog $P2 | tail -n +$((N2 + 1)) > $O/side-other.log; sh activity force-stop $P2 >> $O/drive.txt 2>&1
+# the pids of cameraserver's clients: two apps on the camera's two sides, an app under another's pid (campid.sh)
+sh activity force-stop $P2 >> $O/drive.txt 2>&1
+N0=$(applog $P | wc -l); N2=$(applog $P2 | wc -l)
+. $B/campid.sh; campid_steps $O; { applog $P | tail -n +$((N0 + 1)); applog $P2 | tail -n +$((N2 + 1)); } > $O/campid-app.txt
 # two cameras
 cam two ball video/x-raw,format=YUY2,width=320,height=240,framerate=30/1
 for i in $(seq 100); do grep -aq 'ahl_camera: camera 3: AHL-two' $WL/vendor.camera.provider-ext.log 2>/dev/null && break; sleep 0.1; done; sleep 1
@@ -167,13 +165,9 @@ chk "no step of the run failed" "! grep -q 'CAM FAIL' $G"
 chk "a camera that goes while it is used: the app's device ends, the list is empty" "grep -qE 'CAM held (disconnected|error 4) frames after 0 ids \[\]' $O/gone.log && grep -qE 'CAM device (CameraAccessException|IllegalStateException)' $O/gone.log"
 chk "... and the camera that comes is listed" "grep -q 'CAM ids later \[0, 1\]' $O/gone.log"
 chk "a camera with Motion-JPEG frames (as USB cameras): preview and still with the test picture" "grep -qE 'CAM preview results [0-9]+ .* pattern ok' $O/mjpg.log && grep -qE 'CAM jpeg [0-9]+ bytes image 640x480 .* pattern ok' $O/mjpg.log && grep -aq 'streams 640x480 at 30/1 as Motion-JPEG' $O/hal.log"
-chk "a second process that opens the camera in use gets it, the first is disconnected" "grep -q 'CAM other opened 0' $O/evict.log && grep -q 'CAM held disconnected frames after 0' $O/evict.log"
+chk "a second process of the app, a service behind its activity, is refused the camera the activity's process holds (AOSP's rule by the clients' processes: CAMERA_IN_USE), the holder streams on" "grep -q 'CAM other .*CameraAccessException: CAMERA_IN_USE' $O/evict.log && grep -qE 'CAM held until the end frames after [1-9]' $O/evict.log"
 chk "another app (another uid) that opens the camera in use gets it, the holder is disconnected" "grep -qE '^([0-9]+) [0-9]+\$' $O/uids.txt && ! grep -qE '^([0-9]+) \1\$' $O/uids.txt && grep -qE 'CAM holding 0 frames [1-9]' $O/uid-other.log && grep -q 'CAM closed, still running' $O/uid-other.log && grep -q 'CAM held disconnected frames after 0' $O/uid.log"
-# Another app that opens the camera's other side: AOSP decides between the two clients by their processes' priority. Every
-# client's pid is 0 in cameraserver here (frameworks-av-0001, provisional), so it takes them for one owner, whose second
-# device of a camera is refused (error 2, ERROR_MAX_CAMERAS_IN_USE): told, not checked, until cameraserver knows its
-# clients' pids.
-echo "info   another app opens the front camera while the back camera is held: $(grep -ao 'CAM holding 1 frames [0-9]*\|CAM state error [0-9]*' $O/side-other.log | head -1), the holder: $(grep -ao 'CAM state disconnected\|CAM closed, still running' $O/side.log | head -1)" >> $O/summary.txt
+campid_checks $O
 chk "two cameras: the first stays cameras 0 and 1, the second is an external camera with its sizes" "grep -q 'CAM id 0 facing 1 sizes \[640x480\]' $O/two.log && grep -q 'CAM id 1 facing 0 sizes \[640x480\]' $O/two.log && grep -q 'CAM id 3 facing 2 sizes \[320x240\]' $O/two.log && [ \$(grep -c 'CAM id ' $O/two.log) = 3 ]"
 chk "the first camera goes: the second is cameras 0 and 1 now, back and front" "grep -q 'CAM id 0 facing 1 sizes \[320x240\]' $O/moved.log && grep -q 'CAM id 1 facing 0 sizes \[320x240\]' $O/moved.log && [ \$(grep -c 'CAM id ' $O/moved.log) = 2 ]"
 chk "no camera: the list is empty, the features stay (a device that takes external cameras)" "! grep -q 'CAM id ' $O/none.log && grep -q 'CAM feature camera.external true' $O/none.log && grep -q 'CAM done' $O/none.log"

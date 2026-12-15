@@ -122,6 +122,9 @@ case $C in
       sh package install -S $(stat -c %s $A/camtest.apk) < $A/camtest.apk > $O/install.txt 2>&1
       sh package grant $K android.permission.CAMERA > $O/grant.txt 2>&1   # the user's decision in the Android world
       if [ $C = camera ]; then camrun list --es mode list; camrun refused; camrun allowed
+        # the pids of cameraserver's clients (tests/smoke/campid.sh): camtest2, another uid
+        sh package install -S $(stat -c %s $A/camtest2.apk) < $A/camtest2.apk >> $O/install.txt 2>&1; sh package grant ${K}2 android.permission.CAMERA >> $O/grant.txt 2>&1
+        b=$(grep -c . $O/logcat$WS.txt); . $O/campid.sh; campid_steps $O; tail -n +$((b + 1)) $O/logcat$WS.txt | grep 'CAM ' | sed 's/.*\(CAM .*\)/\1/' > $O/campid-app.txt
       else camrun list --es mode list; camrun denied; camrun again
         : > $O/reset-want; for i in $(seq 100); do [ -e $O/reset-done ] && break; sleep 0.1; done
         camrun allowed; camrun on; fi

@@ -5,10 +5,10 @@ diff --git a/services/camera/libcameraservice/utils/AttributionAndPermissionUtil
      bool validPid = true;
      if (clientPid == hardware::ICameraService::USE_CALLING_PID) {
          clientPid = callingPid;
-+    } else if (callingPid == 0 && !isTrustedCallingUid(callingUid)) {
-+        // AHL: the caller runs in a pid namespace this process does not see (binder gives it no
-+        // pid here: 0). The pid it names is its own in that namespace and names no process here:
-+        // its pid is the calling pid, as with USE_CALLING_PID.
++    } else if (!isTrustedCallingUid(callingUid)) {
++        // AHL: an app runs in a pid namespace of its own and names itself by its pid there
++        // (Process.myPid()), a number that names no process or another one here. Binder's calling
++        // pid is the app's pid for this process, whatever pid the app names.
 +        clientPid = callingPid;
      } else {
          validPid = isTrustedCallingUid(callingUid) || (clientPid == callingPid);
