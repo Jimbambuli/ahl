@@ -1,8 +1,8 @@
 # devcase-in.sh O HOME CASE: (inside the Flatpak's main sandbox, devcase.sh) the device-ART broker as apk-starter starts it (device-world.sh),
 # the world's log, then the steps of CASE through the shell (box.sh am: its own portal sub-sandbox); then every process ends
 O=$1; export AHL_TREE=/app/ahl AHL_HOME=$2; C=$3; B=/app/ahl/broker; A=$O/apk   # A: the test apps (devcase.sh)
-case $C in starter|update*) ;; *) export AHL_STARTER_APK=$A/ststarter.apk;; esac   # the starter app: its stand-in, as the smoke parts (cases starter, update: the real one)
-[ "$C" = starter ] && [ -f $A/starter.apk ] && export AHL_STARTER_APK=$A/starter.apk   # another real one (FP_STARTER_APK)
+case $C in starter|update*|setup*) ;; *) export AHL_STARTER_APK=$A/ststarter.apk;; esac   # the starter app: its stand-in, as the smoke parts (cases starter, update, setup: the real one)
+case $C in starter|setupneg) [ -f $A/starter.apk ] && export AHL_STARTER_APK=$A/starter.apk;; esac   # another real one (FP_STARTER_APK)
 # olddata, devall: the world as the user starts it, apk-starter in the Flatpak with its own data directory (~/.var/app/ID/data/ahl)
 if [ "$C" = olddata ] || [ "$C" = devall ]; then D=$XDG_DATA_HOME/ahl; unset AHL_HOME   # apk-starter's default
   if [ $C = olddata ]; then   # the data of a version before 0.9.9: its registry, links into its run directory, an app's file
@@ -13,6 +13,18 @@ if [ "$C" = olddata ] || [ "$C" = devall ]; then D=$XDG_DATA_HOME/ahl; unset AHL
   timeout 60 apk-starter stop > $O/stop.txt 2>&1; echo "stop rc $?" >> $O/stop.txt; sleep 2
   { ls -la ${D%/*}; cat $D/layout; ls -la $D.earlier-1 $D.earlier-1/broker; cat $D.earlier-1/apps/old.app/ce/file; } > $O/datadir.txt 2>&1
   cp $D/log/broker.log $O/broker.log 2>/dev/null; cp -r $D/log $O/ 2>/dev/null; exit 0
+fi
+# setup, setupneg: the world as the user starts it, apk-starter in the Flatpak (the broker an instance of its own), then the
+# starter app's setups of Aurora Store and microG (tests/probes/setup/setupcheck.sh); apk-starter stop ends it
+if [ "$C" = setup ] || [ "$C" = setupneg ]; then
+  VD=$O/viewdump.py SDATA=$AHL_HOME/apps/io.github.jimbambuli.apkstarter/ce BLOG=$AHL_HOME/log/broker.log GPKG=$(cat $O/gpkg) GAPP=; [ -f $A/gapp.apk ] && GAPP=$A/gapp.apk
+  cli() { timeout 120 apk-starter "$@"; }; sh() { cli shell cmd "$@"; }; dsys() { timeout 60 apk-starter shell dumpsys "$@"; }
+  alog() { cat $AHL_HOME/log/$1.log $AHL_HOME/log/$1.*.log 2>/dev/null; }
+  sshot() { echo $1 > $O/shot-name; mv $O/shot-name $O/shot-want; for i in $(seq 100); do [ -e $O/shot-want ] || break; sleep 0.1; done; }
+  . $O/setupcheck.sh; cli > $O/cli-start.txt 2>&1
+  if [ $C = setup ]; then setup_steps; else setup_neg_steps; fi
+  timeout 60 apk-starter stop > $O/stop.txt 2>&1; echo "stop rc $?" >> $O/stop.txt; sleep 2
+  cp $AHL_HOME/log/broker.log $O/broker.log 2>/dev/null; cp -r $AHL_HOME/log $O/ 2>/dev/null; exit 0
 fi
 world() {   # world [N]: the broker as apk-starter starts it, its log and the world's log (N: their suffix), until it serves
   bash $B/device-world.sh > $O/broker$1.log 2>&1 & w=$!

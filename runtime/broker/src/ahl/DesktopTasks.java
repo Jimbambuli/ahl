@@ -76,6 +76,8 @@ final class DesktopTasks {
     // the desktop launcher's activation token of the start of a package that is under way (the shell's, AppConfig)
     private static final java.util.Map<String, String> launcherTokens = new java.util.concurrent.ConcurrentHashMap<>();
     private static volatile int active;   // the task whose window the desktop has active ("focus"), 0 for none
+    // the task a start the user wanted is bringing up ("activate", "launched"), until the desktop activates or refuses a window
+    private static volatile int wanted;
     // resizes of the desktop: the latest size of a task not yet applied (W, H), applied on RESIZE in the order they came
     private static final java.util.Map<Integer, int[]> sizes = new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.util.concurrent.ExecutorService RESIZE = java.util.concurrent.Executors.newSingleThreadExecutor(
@@ -130,6 +132,7 @@ final class DesktopTasks {
                     bars.remove(id);
                     minSizes.remove(id);
                     WindowBar.removed(id);
+                    if (wanted == id) wanted = 0;
                     if (told.remove(id) != null) send("removed " + id);
                 });
             }
@@ -200,6 +203,7 @@ final class DesktopTasks {
                         TASKS.execute(() -> tellMinSizes(atm));   // in display pixels: other ones at the new density
                     } else if (w[0].equals("focus")) {
                         active = id;
+                        wanted = 0;
                         WindowBar.focus(id, true);
                         atm.setFocusedTask(id);
                     } else if (w[0].equals("blur")) {
@@ -207,6 +211,7 @@ final class DesktopTasks {
                         WindowBar.focus(id, false);
                     } else if (w[0].equals("refused") && w.length > 2 && w[2].matches("[1-9][0-9]*")) {
                         // the desktop did not activate the task Android brought to the front: the active window keeps the focus
+                        wanted = 0;
                         atm.setFocusedTask(Integer.parseInt(w[2]));
                     }
                 } catch (RuntimeException e) {   // NumberFormatException among them
@@ -319,20 +324,27 @@ final class DesktopTasks {
         if (token != null) {
             D.log("desktop tasks: task " + id + " started from the launcher (its activation token)");
             send("activate " + id + " " + token);
+            wanted = id;
             return;
         }
         if (by == 0 || by == id) return;   // no window of the desktop active, or a start within the task
+        // the app that start brought up goes on to its next activity in the task before its window is active (PackageInstaller's
+        // InstallStart to its question): still the start the user wanted
+        if (id == wanted && caller == uid(ctx, pkg)) return;
         ActivityManager.RunningTaskInfo b = info(atm, by);
         ComponentName c = b != null ? b.topActivity : null;
-        int uid = -1;
-        try { if (c != null) uid = ctx.getPackageManager().getApplicationInfo(c.getPackageName(), 0).uid; }
-        catch (android.content.pm.PackageManager.NameNotFoundException e) { }
+        int uid = c != null ? uid(ctx, c.getPackageName()) : -1;
         D.log("desktop tasks: task " + id + " (" + pkg + ") started by uid " + caller + ", the active task " + by + " is uid " + uid);
-        if (uid == caller) { send("launched " + id + " " + by); return; }
+        if (uid == caller) { send("launched " + id + " " + by); wanted = id; return; }
         // nothing shows that the user wants it: Android's focus, which the start moved to the new task, stays with the
         // desktop's active window until the desktop activates the new one ("focus"); keys go where the user types
         D.log("desktop tasks: task " + id + " started without the user: the focus stays with task " + by);
         atm.setFocusedTask(by);
+    }
+
+    private static int uid(android.content.Context ctx, String pkg) {
+        try { return ctx.getPackageManager().getApplicationInfo(pkg, 0).uid; }
+        catch (android.content.pm.PackageManager.NameNotFoundException e) { return -1; }
     }
 
     /**
