@@ -123,6 +123,21 @@ starter --es cmd debugapp --es on 0; chk "... off again" 'swait $SL $SN "ST debu
 tid() { grep -oE "ActivityRecord\{[^}]*$1[^}]* t[0-9]+\}" $2 | grep -oE "t[0-9]+\}$" | head -1; }
 starter --es cmd permpage; swait $SL $SN "ST permpage started" 10; sleep 3; $CLI shell dumpsys activity activities > $O/permpage.txt 2>&1
 chk "the permissions page of an app opens in the starter's task" 'T1=$(tid ManagePermissionsActivity $O/permpage.txt) && [ -n "$T1" ] && [ "$T1" = "$(tid ahl.st.Starter $O/permpage.txt)" ]'
+# what the starter's details show of an app's permissions: the groups PermissionController shows on that page and their state,
+# its own answer (AppConfig permissions). The storage permissions of an app for Android 13 and later (st_files): the group
+# Files is none of them, although the app asks for WRITE_EXTERNAL_STORAGE and the PackageManager grants it; the same app
+# built for Android 9 (st_files28) has it. A group is allowed when PermissionController says so
+PF=io.github.jimbambuli.ahl.stfiles; FILES='Files|Dateien'; AUDIO='Music and audio|Musik und Audio'; CAMERA='Camera|Kamera'
+$CLI --install $B/st_files.apk > $O/install-files.txt 2>&1; $CLI --install $B/st_files28.apk >> $O/install-files.txt 2>&1
+perms() { $CLI shell config permissions $1 > $O/perms-$2.txt 2>&1; }
+perms $PF 36; perms ${PF}28 28
+chk "an app's permission groups as PermissionController shows them: camera and audio of an app for Android 16, nothing allowed ($(grep ^groups= $O/perms-36.txt))" 'grep -qE "^groups=\[.*($CAMERA).*\]" $O/perms-36.txt && grep -qE "^groups=\[.*($AUDIO).*\]" $O/perms-36.txt && grep -q "^granted=\[\]" $O/perms-36.txt'
+chk "... the group Files, which Android does not show for such an app, is not among them; the same app built for Android 9 has it ($(grep ^groups= $O/perms-28.txt))" '! grep -qE "$FILES" $O/perms-36.txt && grep -qE "^groups=\[.*($FILES).*\]" $O/perms-28.txt'
+$CLI shell grant $PF android.permission.READ_MEDIA_AUDIO; $CLI shell grant $PF android.permission.WRITE_EXTERNAL_STORAGE; perms $PF 36g
+$CLI shell dumpsys package $PF > $O/package-files.txt 2>&1
+chk "... a granted group is allowed (audio); WRITE_EXTERNAL_STORAGE granted by the PackageManager still shows no group Files ($(grep ^granted= $O/perms-36g.txt))" 'grep -qE "^granted=\[($AUDIO)\]" $O/perms-36g.txt && ! grep -qE "$FILES" $O/perms-36g.txt && grep -q "android.permission.WRITE_EXTERNAL_STORAGE: granted=true" $O/package-files.txt'
+chk "... an app that is not installed: an error, no list" '[ $(rc $CLI shell config permissions org.example.none) = 1 ] && grep -q "Error: not installed: org.example.none" $O/last.txt'
+$CLI uninstall $PF > /dev/null 2>&1; $CLI uninstall ${PF}28 > /dev/null 2>&1
 $CLI $P -- --es cmd kill > /dev/null; sleep 2; $CLI $P > /dev/null; sleep 3
 SN=$(new $SL); $CLI $P -- --es cmd exit > /dev/null
 chk "APP_ENDED: exit code" 'swait $SL $SN "ST ended io.github.jimbambuli.ahl.st code 3 signal -1 logs true" 15'

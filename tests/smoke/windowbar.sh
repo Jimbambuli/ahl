@@ -13,7 +13,8 @@
 #  - the user changes the window bar while the app runs (KWin): "system" asks for the compositor's decoration (server side,
 #    no shadow), "back" again for the world's; Mutter keeps the window's own;
 #  - the world's bars (ahl.WindowBar, overlays of the task): the caption with Back of the bar "back" (its height, hello's
-#    captionBar insets; a click on Back is KEYCODE_BACK at hello's OnBackInvokedCallback; a drag on the title moves the
+#    captionBar insets; the app's icon at its start, Back right of it, none in the caption without Back; a click on Back is
+#    KEYCODE_BACK at hello's OnBackInvokedCallback; a drag on the title moves the
 #    window; its maximize button maximizes and restores; it follows the window's size), "system" (KWin: none; Mutter: the
 #    caption without Back), "nav" (the navigation bar at the bottom: hello's navigationBars insets, none with the other
 #    bars; Back, Home minimizes); one process of hello all along;
@@ -96,11 +97,20 @@ click() { input abs $1 $2 sleep 80 btn 272 1 sleep 60 btn 272 0 sleep 300; }
 bwait "window bar: task $T1 \(bar back, decoration [a-z?]+\): caption [0-9]+ px with Back" 10
 CAP=$(grep -oE "window bar: task $T1 \(bar back, decoration [a-z?]+\): caption [0-9]+ px with Back" $O/broker.log | head -1 | grep -oE '[0-9]+ px' | cut -d' ' -f1)
 read -r X Y W Hh < <(area one); X0=$X Y0=$Y Hh0=$Hh
+# the app's icon at the caption's start, Back right of it (their places in the caption, from the broker)
+read -r IC IX BKW BKX < <(sed -n "s/.*window bar: task $T1: caption: the app's icon \([0-9]*\) px at \([0-9]*\), Back \([0-9]*\) px at \([0-9]*\)\$/\1 \2 \3 \4/p" $O/broker.log | head -1)
+# SHOT [ROWS]: the pixels of the icon's square in the caption (ROWS: of its upper rows only, above a title's letters) that are not
+# the caption's colour (its colour: 2 px below the window's top, in the middle)
+iconpx() { python3 -I -c 'import sys; from PIL import Image
+im = Image.open(sys.argv[1]).convert("RGB"); x, y, n, bx, by, rows = [int(a) for a in sys.argv[2:8]]; bg = im.getpixel((bx, by))
+print(sum(1 for i in range(n) for j in range(rows) if max(abs(a - b) for a, b in zip(im.getpixel((x + i, y + j)), bg)) > 24))' \
+  $O/shot-$1.png $((X + IX)) $(( $(cy) - IC / 2 )) $IC $((X + W / 2)) $(( $(cy) - CAP / 2 + 2 )) ${2:-$IC} 2>/dev/null; }
 sh activity broadcast -a io.github.jimbambuli.ahl.hello.BACK_CALLBACK -p $P > $O/back-callback.txt 2>&1; waitfor "HELLO back callback registered" 10
 # the caption's middle line on the screen: hello's colour spans the window's width and reaches its bottom (the task's height above it)
 cy() { local tw th; read -r tw th < <(at $T1); echo $((Y + Hh - th + CAP / 2)); }
-if [ -n "$CAP" ] && [ -n "$Hh" ]; then
-  click $((X + CAP / 2)) $(cy); waitfor "HELLO back invoked task $T1" 5   # Back
+if [ -n "$CAP" ] && [ -n "$Hh" ] && [ -n "$BKX" ]; then
+  input abs $((X + W / 2)) $((Y + Hh / 2)) sleep 300; shot cap; ICB=$(iconpx cap); ICT=$(iconpx cap $((IC / 4)))
+  click $((X + BKX + BKW / 2)) $(cy); waitfor "HELLO back invoked task $T1" 5   # Back
   a=(abs $((X + W / 2)) $(cy) sleep 80 btn 272 1 sleep 60); for i in $(seq 25); do a+=(abs $((X + W / 2 - 4 * i)) $(( $(cy) - 2 * i)) sleep 16); done
   input "${a[@]}" btn 272 0 sleep 300; sleep 1; shot capmoved   # the title: a drag by -100,-50 moves the window
   read -r X Y W Hh < <(area capmoved)
@@ -161,6 +171,7 @@ if [ $C = kwin ]; then   # the compositor's border first (the bar "system": KWin
 else   # Mutter "system": the world's caption without Back (no xdg-decoration)
   shell config put $P bar system > $O/config-1.txt 2>&1
   bwait "window bar: task $T1 \(bar system, decoration client\): caption [0-9]+ px without Back" 10
+  sleep 1; shot nobk; read -r X Y W Hh < <(area nobk); [ -n "$IC" ] && ICS=$(iconpx nobk $((IC / 4)))
   shell config put $P bar back > $O/config-2.txt 2>&1
   bwait "window bar: task $T1 \(bar back, decoration client\): caption [0-9]+ px with Back" 10 2; sleep 1
 fi
@@ -250,6 +261,8 @@ if [ $C = kwin ]; then
 fi
 CAPL="window bar: task $T1 \\(bar back, decoration client\\): caption $CAP px with Back"
 chk "the world's caption ($CAP px, AOSP's desktop header) with Back over hello's window: the bar back, the compositor's decoration client" "[ -n '$CAP' ] && grep -qE '$CAPL' $O/broker.log"
+chk "... the app's icon at its start ($IC px at $IX: $ICB of its pixels are not the caption's colour), Back right of it (at $BKX)" "[ -n '$IC' ] && [ '${BKX:-0}' -ge \$(( IX + IC )) ] && [ '${ICB:-0}' -gt \$(( IC * IC / 4 )) ]"
+[ $C = mutter ] && chk "... the caption without Back (the bar system) has no icon: the caption's colour in the upper rows of that square ($ICS other pixels; with Back $ICT)" "[ -n '$IC' ] && [ '${ICS:-999}' = 0 ] && [ '${ICT:-0}' -gt \$(( IC * (IC / 4) / 4 )) ]"
 chk "... hello's insets: captionBar $CAP at the top (force-consumed: its content below)" "grep -q 'HELLO insets captionBar Insets{left=0, top=$CAP, right=0, bottom=0}' $L"
 chk "... a click on its Back is KEYCODE_BACK at hello (OnBackInvokedCallback), not a touch of hello" "grep -q 'window bar: task $T1: Back (caption)' $O/broker.log && grep -q 'HELLO back invoked task $T1' $L && ! sed -n '/HELLO back callback registered/,/HELLO back invoked/p' $L | grep -q 'HELLO touch'"
 read -r MX MY _ _ < <(area capmoved)
