@@ -44,6 +44,9 @@
 #          links in a portal sub-sandbox: as the app resolves them and as the framework does in its process (the volume of a
 #          path, the space to allocate), for an app of its own uid, a shared user id and the system's packages; no path of
 #          an app of another uid (tests/smoke/datapath.sh, natively the part datapath)
+#   lazyend a lazy native service lives as long as it has clients: artd (its portal sub-sandbox) started by the boot dexopt and
+#          by an install ends each time after its last use and starts again when asked for, is not ended while in use; an app
+#          may not use the service manager's calls of a lazy service (tests/smoke/lazyend.sh, natively the part lazyend)
 #   iso    isotest's isolated processes (android:isolatedProcess, an app zygote's, two instances): each in its own isolated uid
 #          under seccomp and Landlock, every known way to the app's files, sockets, processes and the broker as the app tried
 #          with direct system calls, and the app's way to them; the checks of tests/smoke/iso.sh's run with the kernel's Landlock
@@ -131,12 +134,12 @@
 #   env FP_APKS: the test apps (the broker directory of the bau tree the Flatpak was built from; the product has none of them)
 O=$(mkdir -p $1 && readlink -f $1); C=$2; F=$(cd $(dirname $0) && pwd -P); S=$F/../tests/smoke
 REF=${FP_REF:-io.github.Jimbambuli.ApkStarter//test099}; ID=${REF%//*} BR=${REF#*//}
-mkdir -p $O/apk; for a in hello gamepad senstest systest web camtest camtest2 ststarter isoapp isoapp2 isoshare isoshare2 isotest prov hellooverlay evtest shell shell2 nbtest nattest libdirx libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
+mkdir -p $O/apk; for a in hello gamepad senstest systest web camtest camtest2 ststarter isoapp isoapp2 isoshare isoshare2 isotest prov hellooverlay evtest shell shell2 nbtest nattest libdirx libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms mod; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
 [ -n "$FP_STARTER_APK" ] && cp $FP_STARTER_APK $O/apk/starter.apk
 [ $C = update ] && [ -z "$FP_UPDATE_COMMIT" ] && { echo "devcase.sh update: FP_UPDATE_COMMIT, the commit to update to" >&2; exit 2; }
 { [ $C = win ] || [ $C = camdialog ] || [ $C = arm64win ] || [ $C = microg ] || [ $C = gamepad ] || [ $C = setup ] || [ $C = setupneg ]; } && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh $C: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
 COMP=${FP_COMPOSITOR:-kwin}; case $COMP in kwin|mutter) ;; *) echo "devcase.sh: FP_COMPOSITOR kwin or mutter" >&2; exit 2;; esac
-cp $F/devcase-in.sh $O/in.sh; cp $S/pidns.sh $S/datapath.sh $S/campid.sh $S/nspid.py $S/arm64check.sh $S/microgcheck.sh $S/viewdump.py $O/; HT=$(mktemp -d /tmp/ahl-dev.XXXXXX)
+cp $F/devcase-in.sh $O/in.sh; cp $S/pidns.sh $S/datapath.sh $S/lazyend.sh $S/campid.sh $S/nspid.py $S/arm64check.sh $S/microgcheck.sh $S/viewdump.py $O/; HT=$(mktemp -d /tmp/ahl-dev.XXXXXX)
 case $C in setup*) cp $F/../tests/probes/setup/setupcheck.sh $O/; rm -f $O/apk/gapp.apk $O/shot-want; [ -z "$FP_GAPP" ] || cp $FP_GAPP $O/apk/gapp.apk; echo "$FP_GPKG" > $O/gpkg
   [ $C = setup ] || [ -n "$FP_STARTER_APK" ] || { echo "devcase.sh setupneg: FP_STARTER_APK, the variant of the starter app" >&2; exit 2; };; esac
 [ $C = microg ] && { mkdir -p $O/microg; cp ${FP_MICROG:?the directory with the APKs of microG}/*.apk $O/microg/ || exit 2; }   # into the Flatpak with OUTDIR
@@ -443,6 +446,7 @@ case $C in
     chk "every portal call passed at most 16 descriptors (traced calls of every kind: at least 8)" "[ \$(grep -c . $O/fds.txt) -ge 8 ] && [ \$(sort -n $O/fds.txt | tail -1) -le 16 ]";;
   pidns) bash $O/pidns.sh check $O || ok=1;;
   datapath) bash $O/datapath.sh check $O || ok=1;;
+  lazyend) bash $O/lazyend.sh check $O || ok=1;;
   iso)   # the checks of tests/smoke/iso.sh's run with the kernel's Landlock (its runs with test builds of the library for older
     # Landlock ABIs replace a file of the device world: natively only)
     cp $O/broker.log $O/kernel-broker.log; cp $O/logcat.txt $O/kernel-logcat.txt; . $S/isocheck.sh; iso_check kernel "";;

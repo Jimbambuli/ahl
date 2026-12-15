@@ -191,6 +191,7 @@ case $C in
     cat $AHL_LOG/io.github.jimbambuli.ahl.isotest*.log | sed -n 's/.*System.err: \(ISO .*\)/\1/p' > $O/kernel-iso.txt;;
   pidns) PIDNS_APKS=$A bash $O/pidns.sh in $O;;
   datapath) DATAPATH_APKS=$A bash $O/datapath.sh in $O;;
+  lazyend) LAZYEND_APKS=$A bash $O/lazyend.sh in $O;;
   arm64)   # arm64 code through the native bridge (tests/smoke/arm64.sh, iso.sh's run arm64)
     L=$O/logcat.txt; . $O/arm64check.sh; arm64_nb $A
     sh package install --abi arm64-v8a -S $(stat -c %s $A/hello.apk) < $A/hello.apk > $O/install-hello.txt 2>&1
