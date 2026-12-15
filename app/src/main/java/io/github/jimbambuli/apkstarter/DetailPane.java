@@ -4,7 +4,6 @@ import android.app.ActivityManager;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
-import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.provider.Settings;
 import android.text.format.DateUtils;
@@ -90,14 +89,14 @@ final class DetailPane {
         if ((ai.flags & ApplicationInfo.FLAG_STOPPED) != 0) status += ", " + a.getString(R.string.status_stopped);
         TextView state = row(R.string.status, status);
 
-        // Permissions: Android keeps them (PermissionController); the switches show the state, changing opens
-        // PermissionController's page of the app
+        // Permissions: Android keeps them (PermissionController); the switches show the groups and the state its page of
+        // the app shows, changing opens that page
         section(R.string.permissions);
         LinearLayout permBox = new LinearLayout(a);
         permBox.setOrientation(LinearLayout.VERTICAL);
         root.addView(permBox);
         a.work.execute(() -> {
-            Map<String, Apps.Group> perms = Apps.permissions(a, app.pkg());
+            Map<String, Boolean> perms = a.settings.permissions(app.pkg());
             a.ui.post(() -> permissions(permBox, app.pkg(), perms));
         });
         // an app that may ask to install apps: the system's "install unknown apps" for it (the starter installs anyway)
@@ -251,39 +250,26 @@ final class DetailPane {
                 })).show();
     }
 
-    private void permissions(LinearLayout box, String pkg, Map<String, Apps.Group> perms) {
-        if (perms.isEmpty()) box.addView(secondary(a.getString(R.string.no_permissions)));
-        boolean own = a.checkSelfPermission("android.permission.GRANT_RUNTIME_PERMISSIONS") == PackageManager.PERMISSION_GRANTED;
-        for (Map.Entry<String, Apps.Group> e : perms.entrySet()) {
+    /** perms null: the system does not tell them (no such provider): the page alone */
+    private void permissions(LinearLayout box, String pkg, Map<String, Boolean> perms) {
+        if (perms != null && perms.isEmpty()) {
+            box.addView(secondary(a.getString(R.string.no_permissions)));
+            return;
+        }
+        if (perms != null) for (Map.Entry<String, Boolean> e : perms.entrySet()) {
             MaterialSwitch s = new MaterialSwitch(a);
             s.setText(e.getKey());
-            s.setChecked(e.getValue().granted());
-            s.setOnClickListener(v -> {
-                if (own) {
-                    boolean on = s.isChecked();
-                    s.setEnabled(false);
-                    a.work.execute(() -> {
-                        boolean done = Apps.grant(a, pkg, e.getValue().permissions(), on);
-                        Map<String, Apps.Group> now = Apps.permissions(a, pkg);   // the state the system keeps now
-                        a.ui.post(() -> {
-                            if (!done) a.message(a.getString(R.string.permission_failed, e.getKey()));
-                            box.removeAllViews();
-                            permissions(box, pkg, now);
-                        });
-                    });
-                } else {
-                    s.setChecked(e.getValue().granted());
-                    permissionsPage(pkg);
-                }
+            s.setChecked(e.getValue());
+            s.setOnClickListener(v -> {   // changed on PermissionController's page; back here the details are read again (onResume)
+                s.setChecked(e.getValue());
+                permissionsPage(pkg);
             });
             box.addView(s, new LinearLayout.LayoutParams(-1, -2));
         }
-        if (!perms.isEmpty() && !own) {
-            MaterialButton change = textButton(R.string.change_permissions);
-            change.setId(R.id.change_permissions);
-            change.setOnClickListener(v -> permissionsPage(pkg));
-            box.addView(change);
-        }
+        MaterialButton change = textButton(R.string.change_permissions);
+        change.setId(R.id.change_permissions);
+        change.setOnClickListener(v -> permissionsPage(pkg));
+        box.addView(change);
     }
 
     private void start(Apps.App app) {

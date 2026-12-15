@@ -14,12 +14,8 @@
         tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
-    <!-- deletes an app's data, changes its permissions: as the system's settings do -->
+    <!-- deletes an app's data: as the system's settings do -->
     <uses-permission android:name="android.permission.CLEAR_APP_USER_DATA"
-        tools:ignore="ProtectedPermissions" />
-    <uses-permission android:name="android.permission.GRANT_RUNTIME_PERMISSIONS"
-        tools:ignore="ProtectedPermissions" />
-    <uses-permission android:name="android.permission.REVOKE_RUNTIME_PERMISSIONS"
         tools:ignore="ProtectedPermissions" />
     <!-- an app's "install unknown apps" (app op REQUEST_INSTALL_PACKAGES): as the system's settings set it -->
     <uses-permission android:name="android.permission.MANAGE_APP_OPS_MODES"
