@@ -18,6 +18,7 @@ def main():
         if m:
             code = int(m[1]); name = '%s#%s' % (cur.get('class'), cur.get('test'))
             if code == 1: started = name
+            elif not cur: pass   # a status of its own without a record (a test's report log), no result of a test
             elif code in (-1, -2) and cur.get('test', 'null') == 'null': done.append(('FAIL', 'loading:' + cur.get('class', ''))); started = None   # a class that does not load
             elif 'test' in cur:
                 done.append(({0: 'ok', -3: 'skip', -4: 'skip'}.get(code, 'FAIL'), name)); started = None

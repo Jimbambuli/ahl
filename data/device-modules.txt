@@ -132,8 +132,11 @@ ahl_media_profiles.xml
 # the camera HAL (AHL 8.3 §8): AOSP's external camera HAL, unchanged, with the provider's VINTF fragment, its configuration
 # and the V4L2 capture devices AHL gives it from the desktop's cameras (aosp/vendor/ahl/hal/camera)
 android.hardware.camera.provider-V1-external-service ahl_camera_provider.xml ahl_external_camera_config.xml libahl_v4l2
-# a device that takes external cameras (the product's PRODUCT_COPY_FILES: the features camera.external and camera.any)
+# a device that takes external cameras, with a camera on the back and on the front (the product's PRODUCT_COPY_FILES: the
+# features camera.external, camera, camera.front and camera.any)
 vendor/etc/permissions/android.hardware.camera.external.xml
+vendor/etc/permissions/android.hardware.camera.xml
+vendor/etc/permissions/android.hardware.camera.front.xml
 # the sensors HAL (AHL 8.3 §8): AOSP's sensors multi-HAL, unchanged (ISensors/default, its VINTF fragment), with its list of
 # sub-HALs and AHL's sub-HAL, whose sensors are the desktop's (aosp/vendor/ahl/hal/sensors)
 android.hardware.sensors-service.multihal ahl_sensors_hals.conf libahl_sensors_subhal

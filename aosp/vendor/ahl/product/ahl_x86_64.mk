@@ -53,9 +53,14 @@ PRODUCT_COPY_FILES += \
 
 # Cameras (AHL 8.3 §8): the desktop's, which come and go as external cameras do (AOSP's external camera HAL). A device that
 # takes external cameras declares it so, with or without one connected (android.hardware.camera.external.xml: the features
-# camera.external and camera.any)
+# camera.external and camera.any). The desktop's first camera is the device's camera on the back and on the front
+# (hal/camera), and a device with such cameras has the features camera and camera.front: apps and CTS take a back camera
+# without the feature for an error. Features are fixed while cameras come and go: as with camera.external, they say what
+# the device takes, with or without a camera connected.
 PRODUCT_COPY_FILES += \
-    frameworks/native/data/etc/android.hardware.camera.external.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.camera.external.xml
+    frameworks/native/data/etc/android.hardware.camera.external.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.camera.external.xml \
+    frameworks/native/data/etc/android.hardware.camera.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.camera.xml \
+    frameworks/native/data/etc/android.hardware.camera.front.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.camera.front.xml
 
 # The desktop's values of aconfig flags (vendor/ahl/release: WindowManager's fallback transition player, since no SystemUI
 # registers one), a release configuration map of the product's as the car products add theirs (car_system.mk)

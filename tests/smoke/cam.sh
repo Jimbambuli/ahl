@@ -107,7 +107,7 @@ kill $(cat $O/cam-*.pid) 2>/dev/null
 cp $WL/vendor.camera.provider-ext.log $O/hal.log 2>/dev/null
 G=$O/granted.log
 chk "cameraserver's cameras are those of AOSP's external camera HAL, started through the camera helper" "grep -q 'hals: started vendor.camera.provider-ext ' $O/broker.log && grep -aq 'ahl_camera: camera 0: AHL-raw' $O/hal.log && grep -aq 'ahl_camera: camera 1: AHL-raw' $O/hal.log"
-chk "the app lists the camera as two, ids 0 and 1 (the features camera.any and camera.external)" "grep -q 'CAM feature camera.any true ids \[0, 1\]' $G && grep -q 'CAM feature camera.external true' $O/list.log"
+chk "the app lists the camera as two, ids 0 and 1 (the features camera, camera.front, camera.any and camera.external)" "grep -q 'CAM feature camera.any true ids \[0, 1\]' $G && grep -q 'CAM feature camera.external true' $O/list.log && grep -q 'CAM feature camera true' $O/list.log && grep -q 'CAM feature camera.front true' $O/list.log"
 chk "camera 0 faces back, camera 1 front, both with the test camera's size" "grep -q 'CAM id 0 facing 1 sizes \[640x480\]' $O/list.log && grep -q 'CAM id 1 facing 0 sizes \[640x480\]' $O/list.log"
 chk "... and so for the old camera API: index 0 back, index 1 front, each with recording profiles" "grep -q 'CAM index 0 facing 0 orientation 0 profile 480p true' $O/list.log && grep -q 'CAM index 1 facing 1 orientation 0 profile 480p true' $O/list.log"
 chk "its characteristics: the level of AOSP's external camera HAL, facing back, the test camera's size as JPEG and YUV_420_888" "grep -qE 'CAM characteristics level 4 facing 1 jpeg \[640x480.* yuv \[640x480' $G"
