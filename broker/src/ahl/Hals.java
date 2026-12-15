@@ -52,6 +52,7 @@ final class Hals {
         boolean vaapi;     // the Codec2 HAL of AHL: started through its VA-API helper (box.sh hal), the GPU's side
         boolean camera;    // AOSP's external camera HAL: started through the camera helper (box.sh hal), the side of the desktop's cameras
         boolean sensors;   // AOSP's sensors multi-HAL: started through the sensors helper (box.sh hal), the side of the desktop's sensors
+        boolean bluetooth; // AHL's service ahl.bluetooth: started through the Bluetooth helper (box.sh hal), the side of the desktop's BlueZ
         String seclabel;   // "seclabel CONTEXT": its SELinux domain; without it the policy's transition from init's (domain())
         Process process;
         long started;         // SystemClock.uptimeMillis() of its last start
@@ -67,6 +68,8 @@ final class Hals {
     private static final String CAMERA = "vendor.camera.provider-ext";
     /** AOSP's sensors multi-HAL (hardware/interfaces/sensors/aidl/multihal/android.hardware.sensors-service-multihal.rc) */
     private static final String SENSORS = "vendor.sensors-hal-multihal";
+    /** AHL's service ahl.bluetooth of the Bluetooth stack app (aosp/vendor/ahl/hal/bluetooth/ahl_bluetooth_service.rc) */
+    private static final String BLUETOOTH = "ahl_bluetooth";
     private static Set<String> declared;
     private static Set<String> frameworkDeclared;
     private static List<Rc> services;
@@ -369,6 +372,7 @@ final class Hals {
         if (s.vaapi) pb.environment().put("AHL_HAL_VAAPI", "1");        // box.sh hal: its VA-API helper (ahl_vaapi) with the control socket
         if (s.camera) pb.environment().put("AHL_HAL_CAMERA", "1");      // box.sh hal: its camera helper (ahl_camera) and capture devices (libahl_v4l2)
         if (s.sensors) pb.environment().put("AHL_HAL_SENSORS", "1");    // box.sh hal: its sensors helper (ahl_sensors)
+        if (s.bluetooth) pb.environment().put("AHL_HAL_BLUETOOTH", "1");   // box.sh hal: its Bluetooth helper (ahl_bluetooth)
         String domain = domain(s);
         if (domain != null) pb.environment().put("AHL_HAL_DOMAIN", domain);   // box.sh hal: AOSP's policy decides its SELinux checks
         Process p = s.process = pb.start();
@@ -463,7 +467,7 @@ final class Hals {
         Integer uid = AID.get(user);
         if (uid != null) {
             Rc s = new Rc(name, argv, uid); s.aidl = aidl; s.allData = allData; s.chown = chown; s.gpu = gpu; s.net = net; s.sockets = sockets;
-            s.display = name.equals(COMPOSER); s.vaapi = name.equals(CODEC2); s.camera = name.equals(CAMERA); s.sensors = name.equals(SENSORS); s.oneshot = oneshot; s.onrestart = onrestart; s.seclabel = seclabel;
+            s.display = name.equals(COMPOSER); s.vaapi = name.equals(CODEC2); s.camera = name.equals(CAMERA); s.sensors = name.equals(SENSORS); s.bluetooth = name.equals(BLUETOOTH); s.oneshot = oneshot; s.onrestart = onrestart; s.seclabel = seclabel;
             return s;
         }
         D.log("hals: " + name + " not started: its user " + user + " has no uid here");

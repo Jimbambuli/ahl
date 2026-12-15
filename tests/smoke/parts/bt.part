@@ -2,8 +2,10 @@
 # part() runs it under guard (limit: its bound in s, default 300); files: what of tests/smoke it needs in the tree (components/broker.sh)
 group=3
 order=210
-files="appdrive.py bt.sh btfake.py gui.sh notifyd.py"
+limit=600
+files="bt.sh btfake.py viewdump.py world.sh"
 part() {
-  T0=$(date +%s); O=$LOGD/smoke-bt       # Bluetooth with a fake BlueZ (btfake.py) on a private bus
-  open_part bt || if guard $O env bash $TREE/broker/bt.sh $TREE $O > $O.txt 2>&1; then echo "bt       ok $(( $(date +%s)-T0 )) s ($O)"; else echo "bt       FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed bt; fi
+  T0=$(date +%s); O=$LOGD/smoke-bt       # Bluetooth on the device world: AOSP's BluetoothManagerService with AHL's stack app on a fake BlueZ (btfake.py) as the system bus; state, name, bonded devices, discovery, LE scans, broadcasts, permissions, the adapter off and on, no adapter
+  if guard $O env bash $TREE/broker/bt.sh $TREE $O > $O.txt 2>&1; then echo "bt       ok $(( $(date +%s)-T0 )) s ($O)"
+  else echo "bt       FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed bt; fi
 }

@@ -62,12 +62,17 @@ final class Broker {
          *  the thread priority service for every process of an app, isolated ones too (libahl_d_rt: setpriority), the starter's
          *  settings for apps (AppConfig checks its callers itself); the others (ahl.desktop) for the system only. */
         static final Map<String, Boolean> OWN_FOR_ISOLATED = Map.of("ahl.thread_priority", true, "ahl.app_config", false);
+        /** AHL's service ahl.bluetooth (aosp/vendor/ahl/hal/bluetooth), the way to the desktop's BlueZ: for the Bluetooth stack
+         *  app alone (the Bluetooth uid), no other process of the system or of an app finds it; the service checks its
+         *  callers' uid itself as well. */
+        static final String BLUETOOTH_HELPER = "ahl.bluetooth";
         /** servicemanager's Access::canFind for the calling uid. The system's uids (system_server, the native services, the
          *  shell) find every service: their domains are not modelled here (a named deviation: no domain per native service).
          *  An app's process is checked as servicemanager checks it: its SELinux context (appContext) against the service's in
          *  service_contexts, by AOSP's compiled policy (AHL 8.3 §6.2). */
         static boolean canFind(String n) {
             int uid = Binder.getCallingUid();
+            if (n.equals(BLUETOOTH_HELPER)) return UserHandle.getAppId(uid) == Process.BLUETOOTH_UID;
             if (UserHandle.getAppId(uid) < Process.FIRST_APPLICATION_UID) return true;
             Boolean own = OWN_FOR_ISOLATED.get(n);
             if (own != null) return own || !Process.isIsolated(uid);

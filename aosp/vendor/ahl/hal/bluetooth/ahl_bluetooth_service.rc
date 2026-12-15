@@ -1,0 +1,7 @@
+# The service ahl.bluetooth (Android.bp): started by the broker when AHL's Bluetooth stack app first asks for it (ahl.Hals,
+# as init starts a lazy service), through the Bluetooth helper (box.sh hal: ahl_bluetooth, the side of the desktop's BlueZ).
+service ahl_bluetooth /system_ext/bin/ahl_bluetooth_service
+    interface aidl ahl.bluetooth
+    class main
+    user system
+    disabled

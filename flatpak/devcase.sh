@@ -111,6 +111,13 @@
 #          a user's override would) the world is a device without sensors (none listed but the dynamic sensors' meta sensor,
 #          no feature, nothing fails). Then the same installation started with the manifest's rights: the app senstest
 #          lists the sensors and gets their readings and changes (natively the part sensors)
+#   bt     the desktop's Bluetooth (AHL 8.3 §8, named exception Bluetooth): a fake BlueZ (tests/smoke/btfake.py) with an
+#          adapter that is on and its devices on a test bus, which Flatpak proxies as the system bus. The manifest has the
+#          right to talk to org.bluez and no Bluetooth sockets (--allow=bluetooth); started without the right for this run alone
+#          (flatpak run --system-no-talk-name=org.bluez, as a user's override would) the world is a device without Bluetooth
+#          (no feature, no service, no adapter for an app, nothing fails). Then the same installation started with the
+#          manifest's rights: the app has the adapter (on, the desktop's name, its bonded device), an LE scan finds the
+#          device with the filter's service, the app reaches no system bus and opens no Bluetooth socket (natively the part bt)
 #   camera the desktop's cameras (AHL 8.3 §8): a test camera on a private PipeWire (through the manifest right xdg-run/pipewire-0,
 #          as audio) and a fake camera portal on the session bus (camportal.py) that refuses the first request and allows the
 #          second: camtest lists the camera and reads its characteristics without a call of the portal; its first stream asks
@@ -136,7 +143,7 @@
 #   env FP_APKS: the test apps (the broker directory of the bau tree the Flatpak was built from; the product has none of them)
 O=$(mkdir -p $1 && readlink -f $1); C=$2; F=$(cd $(dirname $0) && pwd -P); S=$F/../tests/smoke
 REF=${FP_REF:-io.github.Jimbambuli.ApkStarter//test099}; ID=${REF%//*} BR=${REF#*//}
-mkdir -p $O/apk; for a in hello gamepad senstest systest web camtest camtest2 ststarter isoapp isoapp2 isoshare isoshare2 isotest prov hellooverlay evtest shell shell2 nbtest nattest libdirx libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms mod; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
+mkdir -p $O/apk; for a in hello gamepad senstest bt systest web camtest camtest2 ststarter isoapp isoapp2 isoshare isoshare2 isotest prov hellooverlay evtest shell shell2 nbtest nattest libdirx libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms mod; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
 [ -n "$FP_STARTER_APK" ] && cp $FP_STARTER_APK $O/apk/starter.apk
 [ $C = update ] && [ -z "$FP_UPDATE_COMMIT" ] && { echo "devcase.sh update: FP_UPDATE_COMMIT, the commit to update to" >&2; exit 2; }
 { [ $C = win ] || [ $C = camdialog ] || [ $C = arm64win ] || [ $C = microg ] || [ $C = gamepad ] || [ $C = setup ] || [ $C = setupneg ]; } && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh $C: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
@@ -247,6 +254,12 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     for i in $(seq 50); do grep -q "^bus " '$O'/sensorfake.log && break; sleep 0.1; done
     export DBUS_SYSTEM_BUS_ADDRESS=$(sed -n "s/^bus //p" '$O'/sensorfake.log)
     flatpak info --user --show-permissions '$ID'//'$BR' > '$O'/permissions.txt 2>&1; fi
+  if [ '$C' = bt ]; then   # the fake BlueZ as the system bus
+    rm -f '$O'/bt.ctl '$O'/sysbus; mkfifo '$O'/bt.ctl; exec 7<> '$O'/bt.ctl
+    python3 -I '$S'/btfake.py '$O'/sysbus < '$O'/bt.ctl > '$O'/btfake.log 2>&1 &
+    for i in $(seq 50); do grep -q "^bus " '$O'/btfake.log && break; sleep 0.1; done
+    export DBUS_SYSTEM_BUS_ADDRESS=$(sed -n "s/^bus //p" '$O'/btfake.log)
+    flatpak info --user --show-permissions '$ID'//'$BR' > '$O'/permissions.txt 2>&1; fi
   if [ '$C' = gamepad ]; then   # the test pad and a keyboard that is the desktop'"'"'s (uinput.py: nothing is written to that one); in.sh writes its lines to OUTDIR/pad.ctl
     rm -f '$O'/pad.ctl; mkfifo '$O'/pad.ctl; exec 7<> '$O'/pad.ctl
     python3 -I '$S'/uinput.py '$O'/nodes "ahl test gamepad fp$$:045e:028e" "ahl test keyboard fp$$:1209:7a7a" < '$O'/pad.ctl > '$O'/uinput.log 2>&1 &
@@ -258,7 +271,7 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
   if [ '$C' = pidns ]; then   # a file of the desktop the Flatpak does not see, for it through the session'"'"'s document portal (OUTDIR/doc-path: its place in the portal'"'"'s mount)
     echo "hallo dokument" > '$DD'/reopen-doc.txt; timeout 30 flatpak document-export -r -a '$ID' '$DD'/reopen-doc.txt > '$O'/doc.txt 2>&1
     sed -n "s|.*/doc/\\([^/]*/reopen-doc.txt\\)$|\\1|p" '$O'/doc.txt > '$O'/doc-path; fi
-  flatpak run --user --die-with-parent --branch='$BR' $([ '$C' = sensors ] && echo --system-no-talk-name=net.hadess.SensorProxy) $([ '$C' = gamepad ] && echo --nodevice=input) --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' '$C'
+  flatpak run --user --die-with-parent --branch='$BR' $([ '$C' = sensors ] && echo --system-no-talk-name=net.hadess.SensorProxy) $([ '$C' = bt ] && echo --system-no-talk-name=org.bluez) $([ '$C' = gamepad ] && echo --nodevice=input) --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' '$C'
   if [ '$C' = update ]; then   # the update between two starts (no world runs), then a start without a change
     flatpak update --user -y --noninteractive --commit='"$FP_UPDATE_COMMIT"' '$ID'//'$BR' > '$O'/update.txt 2>&1; echo "update rc $?" >> '$O'/update.txt
     for n in 2 3; do flatpak run --user --die-with-parent --branch='$BR' --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' update$n; done; fi
@@ -267,6 +280,7 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
   [ '$C' = keep ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' keep2   # the next start on the same data
   [ '$C' = gamepad ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' gamepad2   # the next start, with the rights of the manifest
   [ '$C' = sensors ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' sensors2   # the next start, with the rights of the manifest
+  [ '$C' = bt ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' bt2   # the next start, with the rights of the manifest
   kill $(jobs -p) 2>/dev/null; true' > $O/run.txt 2>&1
 echo "flatpak run rc=$? $(( $(date +%s)-t0 )) s" >> $O/run.txt; [ -n "$HS" ] && { kill $HS; wait $HS; } 2>/dev/null; sleep 6   # sub-sandboxes end with their spawn (box.sh, render-server.sh)
 [ $C = devall ] && flatpak override --user --reset $ID
@@ -462,6 +476,14 @@ case $C in
     chk "started with the manifest's rights: SensorService's sensors are those of AOSP's sensors multi-HAL, started through the sensors helper (the Flatpak's, built against its runtime)" "grep -q 'hals: started vendor.sensors-hal-multihal ' $O/broker2.log && grep -aq 'ahl_sensors: light claimed' '$HL'"
     chk "... the app lists the light, the proximity and the device orientation sensor, the features follow" "grep -q 'SENS sensors 4\$' $O/app2.txt && grep -q 'SENS default light 5 ' $O/app2.txt && grep -q 'SENS default proximity 8 .* wakeup true' $O/app2.txt && grep -q 'SENS default orientation 27 ' $O/app2.txt && grep -q 'SENS feature light true proximity true accelerometer false' $O/app2.txt"
     chk "... its listener gets the readings of now and the changes" "grep -q 'SENS event 5 120.0 age ok' $O/app2.txt && grep -q 'SENS event 8 5.0 age ok' $O/app2.txt && grep -q 'SENS event 27 0.0 age ok' $O/app2.txt && grep -q 'SENS event 5 300.5 age ok' $O/app2.txt && grep -q 'SENS event 8 0.0 age ok' $O/app2.txt && grep -q 'SENS event 27 3.0 age ok' $O/app2.txt";;
+  bt)
+    chk "the manifest has the right to talk to org.bluez, and no Bluetooth sockets" "grep -q 'org.bluez=talk' $O/permissions.txt && ! grep -qi 'features=.*bluetooth' $O/permissions.txt"
+    chk "started with --system-no-talk-name=org.bluez: the world is a device without Bluetooth: no feature, no service, no adapter for an app, no helper's service started" "grep -q 'BT features false false adapter false' $O/app.txt && grep -q \"Can't find service: bluetooth_manager\" $O/manager.txt && grep -q 'broker: no Bluetooth service' $O/broker.log && ! grep -q 'hals: started ahl_bluetooth' $O/broker.log"
+    chk "started with the manifest's rights: BluetoothManagerService binds AHL's stack app, which reaches BlueZ through the service ahl.bluetooth and the Bluetooth helper (the Flatpak's, built against its runtime)" "grep -q 'Bluetooth Status' $O/manager2.txt && grep -q 'hals: started ahl_bluetooth ' $O/broker2.log && grep -aq 'AhlBluetooth: state BLE_TURNING_ON -> BLE_ON' $O/logcat2.txt"
+    chk "... an app has the adapter: on, the desktop's name, its bonded device" "grep -q 'BT features true true adapter true' $O/app2.txt && grep -q 'BT state 12 enabled true' $O/app2.txt && grep -q 'BT try name = Rechner' $O/app2.txt && grep -q 'BT try bonded = \[C0:00:00:00:00:01 Puls ' $O/app2.txt"
+    chk "... an LE scan with a filter finds the device with the service, BlueZ discovered for it and stopped" "grep -qE 'BT scan C0:00:00:00:00:01 rssi -6[01] name Puls ' $O/app2.txt && grep -q \"SetDiscoveryFilter  {'Transport': 'le', 'DuplicateData': True}\" $O/btfake.log && grep -q ' StopDiscovery' $O/btfake.log"
+    chk "... the app reaches no system bus and not the helper's service, and opens no Bluetooth socket (AF_BLUETOOTH)" "[ \$(grep -c 'BT reach /.* false' $O/app2.txt) = 3 ] && ! grep -q 'BT reach /.* true' $O/app2.txt && grep -q 'BT try reach service = null' $O/app2.txt && [ \$(grep -cE 'BT try socket [03] = ErrnoException' $O/app2.txt) = 2 ]"
+    chk "the desktop's adapter is never switched by the world" "! grep -q '^Set .* Powered' $O/btfake.log";;
   gamepad) TG=$(sed -n 's/.*"ahl test gamepad \(fp[0-9]*\)".*/\1/p' $O/app2.txt | head -1)
     chk "the manifest has the right to the input devices, and no other device but the GPU" "grep -qx 'devices=dri;input;' $O/permissions.txt"
     chk "started with --nodevice=input: the sandbox has no /dev/input" "grep -qx 'no /dev/input' $O/devinput.txt"

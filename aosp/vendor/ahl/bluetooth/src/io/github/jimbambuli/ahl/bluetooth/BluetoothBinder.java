@@ -1,0 +1,586 @@
+package io.github.jimbambuli.ahl.bluetooth;
+
+import static android.Manifest.permission.BLUETOOTH_CONNECT;
+import static android.Manifest.permission.BLUETOOTH_PRIVILEGED;
+import static android.Manifest.permission.MODIFY_PHONE_STATE;
+
+import android.app.PendingIntent;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothProfile;
+import android.bluetooth.BluetoothSinkAudioPolicy;
+import android.bluetooth.BluetoothStatusCodes;
+import android.bluetooth.EncryptionStatus;
+import android.bluetooth.IBluetooth;
+import android.bluetooth.IBluetoothActivityEnergyInfoListener;
+import android.bluetooth.IBluetoothConnectionCallback;
+import android.bluetooth.IBluetoothHciVendorSpecificCallback;
+import android.bluetooth.IBluetoothMetadataListener;
+import android.bluetooth.IBluetoothOobDataCallback;
+import android.bluetooth.IBluetoothPreferredAudioProfilesCallback;
+import android.bluetooth.IBluetoothProfileCallback;
+import android.bluetooth.IBluetoothQualityReportReadyCallback;
+import android.bluetooth.IBluetoothSocketManager;
+import android.bluetooth.IncomingRfcommSocketInfo;
+import android.bluetooth.OobData;
+import android.content.AttributionSource;
+import android.os.Bundle;
+import android.os.IBinder;
+import android.os.ParcelUuid;
+import android.os.RemoteException;
+import android.util.Log;
+
+import com.android.bluetooth.Utils;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/**
+ * IBluetooth, the binder BluetoothManagerService hands every app's BluetoothAdapter (the Bluetooth app's
+ * AdapterServiceBinder), on what the desktop's BlueZ has (StackService). Each method checks its caller as the Bluetooth
+ * app does, with that app's own checks (com.android.bluetooth.Utils): the system or the user in front, the permission
+ * with the caller's attribution, BLUETOOTH_PRIVILEGED where the interface names it. What BlueZ's D-Bus interface has no
+ * counterpart for, or what is the desktop's to decide, answers as the interface says a failure: false, null, an error code;
+ * what a device without that capability answers is answered so.
+ */
+final class BluetoothBinder extends IBluetooth.Stub {
+    private static final String TAG = StackService.TAG;
+    private static final String NO_HCI = "no HCI: the adapter is run by the desktop's BlueZ";
+
+    private final StackService mService;
+
+    BluetoothBinder(StackService service) { mService = service; }
+
+    private boolean connect(AttributionSource source, String method) {
+        return Utils.callerIsSystemOrActiveOrManagedUser(mService, TAG, method) && Utils.checkConnectPermissionForDataDelivery(mService, source, TAG, method);
+    }
+    private boolean scan(AttributionSource source, String method) {
+        return Utils.callerIsSystemOrActiveOrManagedUser(mService, TAG, method) && Utils.checkScanPermissionForDataDelivery(mService, source, TAG, method);
+    }
+    private boolean advertise(AttributionSource source, String method) {
+        return Utils.callerIsSystemOrActiveOrManagedUser(mService, TAG, method) && Utils.checkAdvertisePermissionForDataDelivery(mService, source, TAG + "." + method + "()");
+    }
+    private void privileged() { mService.enforceCallingOrSelfPermission(BLUETOOTH_PRIVILEGED, null); }
+
+    @Override public List<ParcelUuid> getUuids(AttributionSource attributionSource) {
+        if (!connect(attributionSource, "getUuids")) return null;
+        Protocol.Adapter a = mService.adapter(); return a == null ? null : a.uuids;
+    }
+    /** The adapter's name is the desktop's */
+    @Override public boolean setName(String name, AttributionSource attributionSource) {
+        if (!connect(attributionSource, "setName")) return false;
+        return false;
+    }
+    @Override public String getIdentityAddress(String address) {
+        mService.enforceCallingOrSelfPermission(BLUETOOTH_CONNECT, null);
+        privileged();
+        return mService.getIdentityAddress(address);
+    }
+    @Override public BluetoothDevice.BluetoothAddress getIdentityAddressWithType(String address) {
+        mService.enforceCallingOrSelfPermission(BLUETOOTH_CONNECT, null);
+        privileged();
+        Protocol.Device d = mService.device(address);
+        return d == null ? new BluetoothDevice.BluetoothAddress(null, BluetoothDevice.ADDRESS_TYPE_UNKNOWN)
+                : new BluetoothDevice.BluetoothAddress(d.address, d.androidAddressType());
+    }
+    @Override public String getName(AttributionSource attributionSource) {
+        if (!connect(attributionSource, "getName")) return null;
+        Protocol.Adapter a = mService.adapter(); return a == null ? null : a.alias;
+    }
+    @Override public int getNameLengthForAdvertise(AttributionSource attributionSource) {
+        if (!advertise(attributionSource, "getNameLengthForAdvertise")) return 0;
+        Protocol.Adapter a = mService.adapter(); return a == null ? 0 : a.alias.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+    }
+    @Override public int getScanMode(AttributionSource attributionSource) {
+        if (!scan(attributionSource, "getScanMode")) return BluetoothAdapter.SCAN_MODE_NONE;
+        Protocol.Adapter a = mService.adapter(); return a == null ? BluetoothAdapter.SCAN_MODE_NONE : StackService.scanMode(a);
+    }
+    /** Whether the adapter is visible is the desktop's */
+    @Override public int setScanMode(int mode, AttributionSource attributionSource) {
+        if (!scan(attributionSource, "setScanMode")) return BluetoothStatusCodes.ERROR_UNKNOWN;
+        privileged();
+        return BluetoothStatusCodes.ERROR_UNKNOWN;
+    }
+    @Override public long getDiscoverableTimeout(AttributionSource attributionSource) {
+        if (!scan(attributionSource, "getDiscoverableTimeout")) return -1;
+        Protocol.Adapter a = mService.adapter(); return a == null ? -1 : a.discoverableTimeout;
+    }
+    /** As setScanMode */
+    @Override public int setDiscoverableTimeout(long timeout, AttributionSource attributionSource) {
+        if (!scan(attributionSource, "setDiscoverableTimeout")) return BluetoothStatusCodes.ERROR_UNKNOWN;
+        privileged();
+        return BluetoothStatusCodes.ERROR_UNKNOWN;
+    }
+    @Override public boolean startDiscovery(AttributionSource attributionSource) {
+        if (!scan(attributionSource, "startDiscovery")) return false;
+        return mService.startDiscovery(attributionSource);
+    }
+    @Override public boolean cancelDiscovery(AttributionSource attributionSource) {
+        if (!scan(attributionSource, "cancelDiscovery")) return false;
+        return mService.cancelDiscovery();
+    }
+    @Override public boolean isDiscovering(AttributionSource attributionSource) {
+        if (!scan(attributionSource, "isDiscovering")) return false;
+        return mService.isDiscovering();
+    }
+    @Override public long getDiscoveryEndMillis(AttributionSource attributionSource) {
+        if (!connect(attributionSource, "getDiscoveryEndMillis")) return -1;
+        privileged();
+        return mService.discoveryEndMillis();
+    }
+    @Override public int getAdapterConnectionState() {
+        for (Protocol.Device d : mService.devices()) if (d.is(Protocol.DEVICE_CONNECTED)) return BluetoothAdapter.STATE_CONNECTED;
+        return BluetoothAdapter.STATE_DISCONNECTED;
+    }
+    /** No profile of this stack connects: audio is the desktop's PipeWire */
+    @Override public int getProfileConnectionState(int profile, AttributionSource source) {
+        if (!connect(source, "getProfileConnectionState")) return BluetoothProfile.STATE_DISCONNECTED;
+        return BluetoothProfile.STATE_DISCONNECTED;
+    }
+    @Override public List<BluetoothDevice> getBondedDevices(AttributionSource attributionSource) {
+        if (!Utils.checkConnectPermissionForDataDelivery(mService, attributionSource, TAG, "getBondedDevices")) return Collections.emptyList();
+        List<BluetoothDevice> r = new ArrayList<>();
+        for (Protocol.Device d : mService.devices()) if (d.bondState() == BluetoothDevice.BOND_BONDED) r.add(mService.remote(d));
+        return r;
+    }
+    /** Not built yet: pairing is the desktop's (its agent has the dialog) */
+    @Override public boolean createBond(BluetoothDevice device, int transport, AttributionSource attributionSource) {
+        if (!connect(attributionSource, "createBond")) return false;
+        return false;
+    }
+    /** No out-of-band pairing in BlueZ's D-Bus interface */
+    @Override public boolean createBondOutOfBand(BluetoothDevice device, int transport, OobData p192Data, OobData p256Data,
+            AttributionSource attributionSource) {
+        if (!connect(attributionSource, "createBondOutOfBand")) return false;
+        privileged();
+        return false;
+    }
+    /** As createBond */
+    @Override public boolean cancelBondProcess(BluetoothDevice device, AttributionSource attributionSource) {
+        if (!connect(attributionSource, "cancelBondProcess")) return false;
+        privileged();
+        return false;
+    }
+    /** As createBond: no pairing of the desktop is removed */
+    @Override public boolean removeBond(BluetoothDevice device, AttributionSource attributionSource) {
+        if (!connect(attributionSource, "removeBond")) return false;
+        return false;
+    }
+    @Override public int getBondState(BluetoothDevice device, AttributionSource attributionSource) {
+        if (!connect(attributionSource, "getBondState")) return BluetoothDevice.BOND_NONE;
+        Protocol.Device d = mService.device(device); return d == null ? BluetoothDevice.BOND_NONE : d.bondState();
+    }
+    @Override public boolean isBondingInitiatedLocally(BluetoothDevice device, AttributionSource attributionSource) {
+        if (!connect(attributionSource, "isBondingInitiatedLocally")) return false;
+        return false;
+    }
+    /** No profile services (getProfile) */
+    @Override public int[] getSupportedProfiles(AttributionSource attributionSource) {
+        if (!connect(attributionSource, "getSupportedProfiles")) return new int[0];
+        privileged();
+        return new int[0];
+    }
+    @Override public int getConnectionState(BluetoothDevice device, AttributionSource attributionSource) {
+        if (!connect(attributionSource, "getConnectionState")) return BluetoothDevice.CONNECTION_STATE_DISCONNECTED;
+        Protocol.Device d = mService.device(device);
+        return d != null && d.is(Protocol.DEVICE_CONNECTED) ? BluetoothDevice.CONNECTION_STATE_CONNECTED : BluetoothDevice.CONNECTION_STATE_DISCONNECTED;
+    }
+    /** BlueZ hands out no HCI handle */
+    @Override public int getConnectionHandle(BluetoothDevice device, int transport, AttributionSource attributionSource) {
+        if (!connect(attributionSource, "getConnectionHandle")) return BluetoothDevice.ERROR;
+        privileged();
+        return BluetoothDevice.ERROR;
+    }
+    @Override public String getRemoteName(BluetoothDevice device, AttributionSource attributionSource) {
+        if (!connect(attributionSource, "getRemoteName")) return null;
+        Protocol.Device d = mService.device(device); return d == null || d.name.isEmpty() ? null : d.name;
+    }
+    @Override public int getRemoteType(BluetoothDevice device, AttributionSource attributionSource) {
+        if (!connect(attributionSource, "getRemoteType")) return BluetoothDevice.DEVICE_TYPE_UNKNOWN;
+        Protocol.Device d = mService.device(device); return d == null ? BluetoothDevice.DEVICE_TYPE_UNKNOWN : d.type();
+    }
+    @Override public String getRemoteAlias(BluetoothDevice device, AttributionSource attributionSource) {
+        if (!connect(attributionSource, "getRemoteAlias")) return null;
+        Protocol.Device d = mService.device(device); return d == null || d.alias.isEmpty() ? null : d.alias;
+    }
+    /** A device's alias is the desktop's */
+    @Override public int setRemoteAlias(BluetoothDevice device, String name, AttributionSource attributionSource) {
+        if (!connect(attributionSource, "setRemoteAlias")) return BluetoothStatusCodes.ERROR_UNKNOWN;
+        privileged();
+        return BluetoothStatusCodes.ERROR_UNKNOWN;
+    }
+    @Override public int getRemoteClass(BluetoothDevice device, AttributionSource attributionSource) {
+        if (!connect(attributionSource, "getRemoteClass")) return 0;
+        return mService.getRemoteClass(device);
+    }
+    @Override public List<ParcelUuid> getRemoteUuids(BluetoothDevice device, AttributionSource attributionSource) {
+        if (!connect(attributionSource, "getRemoteUuids")) return null;
+        Protocol.Device d = mService.device(device); return d == null || d.uuids.isEmpty() ? null : d.uuids;
+    }
+    /** BlueZ runs the service discovery itself: ACTION_UUID with what it has of the device */
+    @Override public boolean fetchRemoteUuids(BluetoothDevice device, int transport, AttributionSource attributionSource) {
+        if (!connect(attributionSource, "fetchRemoteUuids")) return false;
+        if (transport != BluetoothDevice.TRANSPORT_AUTO) privileged();
+        return mService.sendUuids(device);
+    }
+    /** No SDP search in BlueZ's D-Bus interface */
+    @Override public boolean sdpSearch(BluetoothDevice device, ParcelUuid uuid, AttributionSource attributionSource) {
+        if (!connect(attributionSource, "sdpSearch")) return false;
+        return false;
+    }
+    @Override public int getBatteryLevel(BluetoothDevice device, AttributionSource attributionSource) {
+        if (!connect(attributionSource, "getBatteryLevel")) return BluetoothDevice.BATTERY_LEVEL_UNKNOWN;
+        return StackService.batteryLevel(mService.device(device));
+    }
+    @Override public int getMaxConnectedAudioDevices(AttributionSource attributionSource) {
+        if (!connect(attributionSource, "getMaxConnectedAudioDevices")) return 1;
+        return 1;
+    }
+    /** Pairing is answered in the desktop's dialog alone */
+    @Override public boolean setPin(BluetoothDevice device, boolean accept, int len, byte[] pinCode, AttributionSource attributionSource) {
+        if (!connect(attributionSource, "setPin")) return false;
+        return false;
+    }
+    /** As setPin */
+    @Override public boolean setPasskey(BluetoothDevice device, boolean accept, int len, byte[] passkey, AttributionSource attributionSource) {
+        if (!connect(attributionSource, "setPasskey")) return false;
+        return false;
+    }
+    /** As setPin */
+    @Override public boolean setPairingConfirmation(BluetoothDevice device, boolean accept, AttributionSource attributionSource) {
+        if (!connect(attributionSource, "setPairingConfirmation")) return false;
+        privileged();
+        return false;
+    }
+    /** No phone book profile */
+    @Override public int getPhonebookAccessPermission(BluetoothDevice device, AttributionSource attributionSource) {
+        if (!connect(attributionSource, "getPhonebookAccessPermission")) return BluetoothDevice.ACCESS_UNKNOWN;
+        return BluetoothDevice.ACCESS_UNKNOWN;
+    }
+    @Override public boolean setSilenceMode(BluetoothDevice device, boolean silence, AttributionSource attributionSource) {
+        if (!connect(attributionSource, "setSilenceMode")) return false;
+        privileged();
+        return false;
+    }
+    @Override public boolean getSilenceMode(BluetoothDevice device, AttributionSource attributionSource) {
+        if (!connect(attributionSource, "getSilenceMode")) return false;
+        privileged();
+        return false;
+    }
+    @Override public boolean setPhonebookAccessPermission(BluetoothDevice device, int value, AttributionSource attributionSource) {
+        if (!connect(attributionSource, "setPhonebookAccessPermission")) return false;
+        privileged();
+        return false;
+    }
+    /** No message profile */
+    @Override public int getMessageAccessPermission(BluetoothDevice device, AttributionSource attributionSource) {
+        if (!connect(attributionSource, "getMessageAccessPermission")) return BluetoothDevice.ACCESS_UNKNOWN;
+        return BluetoothDevice.ACCESS_UNKNOWN;
+    }
+    @Override public boolean setMessageAccessPermission(BluetoothDevice device, int value, AttributionSource attributionSource) {
+        if (!connect(attributionSource, "setMessageAccessPermission")) return false;
+        privileged();
+        return false;
+    }
+    /** No SIM access profile */
+    @Override public int getSimAccessPermission(BluetoothDevice device, AttributionSource attributionSource) {
+        if (!connect(attributionSource, "getSimAccessPermission")) return BluetoothDevice.ACCESS_UNKNOWN;
+        return BluetoothDevice.ACCESS_UNKNOWN;
+    }
+    @Override public boolean setSimAccessPermission(BluetoothDevice device, int value, AttributionSource attributionSource) {
+        if (!connect(attributionSource, "setSimAccessPermission")) return false;
+        privileged();
+        return false;
+    }
+    /** A metric of the Bluetooth app */
+    @Override public void logL2capcocServerConnection(BluetoothDevice device, int port, boolean isSecured, int result, long socketCreationTimeMillis,
+            long socketCreationLatencyMillis, long socketConnectionTimeMillis, long timeoutMillis) {
+    }
+    /** No sockets yet: BluetoothSocket reports the missing manager as an IOException */
+    @Override public IBluetoothSocketManager getSocketManager() { return null; }
+    /** A metric of the Bluetooth app */
+    @Override public void logL2capcocClientConnection(BluetoothDevice device, int port, boolean isSecured, int result, long socketCreationTimeNanos,
+            long socketCreationLatencyNanos, long socketConnectionTimeNanos) {
+    }
+    /** No advertising yet (getBluetoothAdvertise) */
+    @Override public boolean isMultiAdvertisementSupported() { return false; }
+    /** BlueZ's advertisement monitors are experimental: the filters are ScanBinder's */
+    @Override public boolean isOffloadedFilteringSupported() { return false; }
+    @Override public boolean isOffloadedScanBatchingSupported() { return false; }
+    @Override public boolean isActivityAndEnergyReportingSupported() { return false; }
+    @Override public boolean isLe2MPhySupported() { Protocol.Adapter a = mService.adapter(); return a != null && (a.phys & Protocol.PHY_2M) != 0; }
+    @Override public boolean isLeCodedPhySupported() {
+        Protocol.Adapter a = mService.adapter(); return a != null && (a.phys & Protocol.PHY_CODED) != 0;
+    }
+    /** As isMultiAdvertisementSupported */
+    @Override public boolean isLeExtendedAdvertisingSupported() { return false; }
+    /** No periodic advertising in BlueZ's D-Bus interface */
+    @Override public boolean isLePeriodicAdvertisingSupported() { return false; }
+    /** Audio is the desktop's PipeWire */
+    @Override public boolean isLeAudioSupported() { return false; }
+    @Override public boolean isLeAudioBroadcastSourceSupported() { return false; }
+    @Override public boolean isLeAudioBroadcastAssistantSupported() { return false; }
+    @Override public int isDistanceMeasurementSupported(AttributionSource attributionSource) {
+        if (!connect(attributionSource, "isDistanceMeasurementSupported")) return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
+        privileged();
+        return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
+    }
+    @Override public int getLeMaximumAdvertisingDataLength() {
+        Protocol.Adapter a = mService.adapter(); return a == null || a.advertisingLength == 0 ? 31 : a.advertisingLength;
+    }
+    /** BlueZ keeps no device metadata */
+    @Override public boolean registerMetadataListener(IBluetoothMetadataListener listener, BluetoothDevice device,
+            AttributionSource attributionSource) {
+        if (!connect(attributionSource, "registerMetadataListener")) return false;
+        privileged();
+        return false;
+    }
+    @Override public boolean unregisterMetadataListener(IBluetoothMetadataListener listener, BluetoothDevice device,
+            AttributionSource attributionSource) {
+        if (!connect(attributionSource, "unregisterMetadataListener")) return false;
+        privileged();
+        return false;
+    }
+    @Override public boolean setMetadata(BluetoothDevice device, int key, byte[] value, AttributionSource attributionSource) {
+        if (!connect(attributionSource, "setMetadata")) return false;
+        privileged();
+        return false;
+    }
+    @Override public byte[] getMetadata(BluetoothDevice device, int key, AttributionSource attributionSource) {
+        if (!connect(attributionSource, "getMetadata")) return null;
+        privileged();
+        return null;
+    }
+    /** As a controller that reports none */
+    @Override public void requestActivityInfo(IBluetoothActivityEnergyInfoListener listener, AttributionSource attributionSource) {
+        if (!connect(attributionSource, "requestActivityInfo")) return;
+        privileged();
+        try { listener.onBluetoothActivityEnergyInfoAvailable(null); } catch (RemoteException e) { Log.w(TAG, "requestActivityInfo: " + e); }
+    }
+    /** A device's connections are the desktop's */
+    @Override public int connectAllEnabledProfiles(BluetoothDevice device, AttributionSource attributionSource) {
+        if (!connect(attributionSource, "connectAllEnabledProfiles")) return BluetoothStatusCodes.ERROR_UNKNOWN;
+        privileged();
+        mService.enforceCallingOrSelfPermission(MODIFY_PHONE_STATE, null);
+        return BluetoothStatusCodes.ERROR_UNKNOWN;
+    }
+    /** As connectAllEnabledProfiles */
+    @Override public int disconnectAllEnabledProfiles(BluetoothDevice device, AttributionSource attributionSource) {
+        if (!connect(attributionSource, "disconnectAllEnabledProfiles")) return BluetoothStatusCodes.ERROR_UNKNOWN;
+        privileged();
+        return BluetoothStatusCodes.ERROR_UNKNOWN;
+    }
+    /** The active audio device is chosen on the desktop */
+    @Override public boolean setActiveDevice(BluetoothDevice device, int profiles, AttributionSource attributionSource) {
+        if (!connect(attributionSource, "setActiveDevice")) return false;
+        privileged();
+        mService.enforceCallingOrSelfPermission(MODIFY_PHONE_STATE, null);
+        return false;
+    }
+    @Override public List<BluetoothDevice> getActiveDevices(int profile, AttributionSource attributionSource) {
+        if (!connect(attributionSource, "getActiveDevices")) return Collections.emptyList();
+        privileged();
+        return Collections.emptyList();
+    }
+    /** The devices connected now */
+    @Override public List<BluetoothDevice> getMostRecentlyConnectedDevices(AttributionSource attributionSource) {
+        if (!connect(attributionSource, "getMostRecentlyConnectedDevices")) return Collections.emptyList();
+        privileged();
+        List<BluetoothDevice> r = new ArrayList<>();
+        for (Protocol.Device d : mService.devices()) if (d.is(Protocol.DEVICE_CONNECTED)) r.add(mService.remote(d));
+        return r;
+    }
+    @Override public boolean removeActiveDevice(int profiles, AttributionSource attributionSource) {
+        if (!connect(attributionSource, "removeActiveDevice")) return false;
+        privileged();
+        mService.enforceCallingOrSelfPermission(MODIFY_PHONE_STATE, null);
+        return false;
+    }
+    @Override public void registerBluetoothConnectionCallback(IBluetoothConnectionCallback callback, AttributionSource attributionSource) {
+        if (!connect(attributionSource, "registerBluetoothConnectionCallback")) return;
+        privileged();
+        mService.mConnectionCallbacks.register(callback);
+    }
+    @Override public void unregisterBluetoothConnectionCallback(IBluetoothConnectionCallback callback, AttributionSource attributionSource) {
+        if (!connect(attributionSource, "unregisterBluetoothConnectionCallback")) return;
+        privileged();
+        mService.mConnectionCallbacks.unregister(callback);
+    }
+    @Override public boolean canBondWithoutDialog(BluetoothDevice device, AttributionSource attributionSource) {
+        if (!connect(attributionSource, "canBondWithoutDialog")) return false;
+        privileged();
+        return false;
+    }
+    @Override public String getPackageNameOfBondingApplication(BluetoothDevice device, AttributionSource attributionSource) {
+        if (!connect(attributionSource, "getPackageNameOfBondingApplication")) return null;
+        privileged();
+        return null;
+    }
+    /** As createBondOutOfBand */
+    @Override public void generateLocalOobData(int transport, IBluetoothOobDataCallback callback, AttributionSource attributionSource) {
+        if (!connect(attributionSource, "generateLocalOobData")) return;
+        privileged();
+        try { callback.onError(BluetoothStatusCodes.ERROR_UNKNOWN); } catch (RemoteException e) { Log.w(TAG, "generateLocalOobData: " + e); }
+    }
+    @Override public boolean allowLowLatencyAudio(boolean allowed, BluetoothDevice device) {
+        mService.enforceCallingOrSelfPermission(BLUETOOTH_CONNECT, null);
+        privileged();
+        return false;
+    }
+    @Override public int isRequestAudioPolicyAsSinkSupported(BluetoothDevice device, AttributionSource attributionSource) {
+        if (!connect(attributionSource, "isRequestAudioPolicyAsSinkSupported")) return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
+        privileged();
+        return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
+    }
+    @Override public int requestAudioPolicyAsSink(BluetoothDevice device, BluetoothSinkAudioPolicy policies, AttributionSource attributionSource) {
+        if (!connect(attributionSource, "requestAudioPolicyAsSink")) return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
+        privileged();
+        return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
+    }
+    @Override public BluetoothSinkAudioPolicy getRequestedAudioPolicyAsSink(BluetoothDevice device, AttributionSource attributionSource) {
+        if (!connect(attributionSource, "getRequestedAudioPolicyAsSink")) return null;
+        privileged();
+        return null;
+    }
+    /** No sockets yet (getSocketManager) */
+    @Override public int startRfcommListener(String name, ParcelUuid uuid, PendingIntent intent, AttributionSource attributionSource) {
+        if (!connect(attributionSource, "startRfcommListener")) return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
+        privileged();
+        return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
+    }
+    @Override public int stopRfcommListener(ParcelUuid uuid, AttributionSource attributionSource) {
+        if (!connect(attributionSource, "stopRfcommListener")) return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
+        privileged();
+        return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
+    }
+    @Override public IncomingRfcommSocketInfo retrievePendingSocketForServiceRecord(ParcelUuid uuid, AttributionSource attributionSource) {
+        if (!connect(attributionSource, "retrievePendingSocketForServiceRecord")) return null;
+        privileged();
+        return null;
+    }
+    @Override public int setPreferredAudioProfiles(BluetoothDevice device, Bundle modeToProfileBundle, AttributionSource source) {
+        if (!connect(source, "setPreferredAudioProfiles")) return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
+        privileged();
+        return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
+    }
+    @Override public Bundle getPreferredAudioProfiles(BluetoothDevice device, AttributionSource source) {
+        if (!connect(source, "getPreferredAudioProfiles")) return Bundle.EMPTY;
+        privileged();
+        return Bundle.EMPTY;
+    }
+    @Override public int isDualModeAudioEnabled(AttributionSource attributionSource) {
+        if (!connect(attributionSource, "isDualModeAudioEnabled")) return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
+        privileged();
+        return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
+    }
+    @Override public int registerPreferredAudioProfilesChangedCallback(IBluetoothPreferredAudioProfilesCallback callback,
+            AttributionSource attributionSource) {
+        if (!connect(attributionSource, "registerPreferredAudioProfilesChangedCallback")) return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
+        privileged();
+        return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
+    }
+    @Override public int unregisterPreferredAudioProfilesChangedCallback(IBluetoothPreferredAudioProfilesCallback callback,
+            AttributionSource attributionSource) {
+        if (!connect(attributionSource, "unregisterPreferredAudioProfilesChangedCallback")) return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
+        privileged();
+        return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
+    }
+    @Override public int notifyActiveDeviceChangeApplied(BluetoothDevice device, AttributionSource attributionSource) {
+        if (!connect(attributionSource, "notifyActiveDeviceChangeApplied")) return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
+        privileged();
+        return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
+    }
+    @Override public int registerBluetoothQualityReportReadyCallback(IBluetoothQualityReportReadyCallback callback,
+            AttributionSource attributionSource) {
+        if (!connect(attributionSource, "registerBluetoothQualityReportReadyCallback")) return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
+        privileged();
+        return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
+    }
+    @Override public int unregisterBluetoothQualityReportReadyCallback(IBluetoothQualityReportReadyCallback callback,
+            AttributionSource attributionSource) {
+        if (!connect(attributionSource, "unregisterBluetoothQualityReportReadyCallback")) return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
+        privileged();
+        return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
+    }
+    @Override public void registerHciVendorSpecificCallback(IBluetoothHciVendorSpecificCallback callback, int[] eventCodes) {
+        privileged();
+        throw new UnsupportedOperationException(NO_HCI);
+    }
+    @Override public void unregisterHciVendorSpecificCallback(IBluetoothHciVendorSpecificCallback callback) {
+        privileged();
+        throw new UnsupportedOperationException(NO_HCI);
+    }
+    @Override public void sendHciVendorSpecificCommand(int ocf, byte[] parameters, IBluetoothHciVendorSpecificCallback callback) {
+        privileged();
+        throw new UnsupportedOperationException(NO_HCI);
+    }
+    @Override public int getOffloadedTransportDiscoveryDataScanSupported(AttributionSource attributionSource) {
+        if (!scan(attributionSource, "getOffloadedTransportDiscoveryDataScanSupported")) return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
+        privileged();
+        return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
+    }
+    /** No GATT yet: BluetoothDevice.connectGatt returns null, as without LE */
+    @Override public IBinder getBluetoothGatt() { return null; }
+    @Override public IBinder getBluetoothScan() { return mService.scanBinder(); }
+    /** No profile services: a profile proxy's listener is not called, as for a profile the device has not enabled */
+    @Override public IBinder getProfile(int profile) { return null; }
+    @Override public void getProfileOneway(int profile, IBluetoothProfileCallback callback) {
+        try { callback.getProfileReply(null); } catch (RemoteException e) { Log.w(TAG, "getProfileOneway: " + e); }
+    }
+    @Override public int setActiveAudioDevicePolicy(BluetoothDevice device, int activeAudioDevicePolicy, AttributionSource source) {
+        if (!connect(source, "setActiveAudioDevicePolicy")) return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
+        privileged();
+        return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
+    }
+    @Override public int getActiveAudioDevicePolicy(BluetoothDevice device, AttributionSource source) {
+        if (!connect(source, "getActiveAudioDevicePolicy")) return BluetoothDevice.ACTIVE_AUDIO_DEVICE_POLICY_DEFAULT;
+        privileged();
+        return BluetoothDevice.ACTIVE_AUDIO_DEVICE_POLICY_DEFAULT;
+    }
+    @Override public int setMicrophonePreferredForCalls(BluetoothDevice device, boolean enabled, AttributionSource source) {
+        if (!connect(source, "setMicrophonePreferredForCalls")) return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
+        privileged();
+        return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
+    }
+    @Override public boolean isMicrophonePreferredForCalls(BluetoothDevice device, AttributionSource source) {
+        if (!connect(source, "isMicrophonePreferredForCalls")) return false;
+        privileged();
+        return false;
+    }
+    @Override public int setOnHeadDetectionEnabled(BluetoothDevice device, int enableState, AttributionSource source) {
+        if (!connect(source, "setOnHeadDetectionEnabled")) return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
+        privileged();
+        return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
+    }
+    @Override public int setOnHead(BluetoothDevice device, int state, AttributionSource source) {
+        if (!connect(source, "setOnHead")) return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
+        privileged();
+        return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
+    }
+    @Override public boolean isLeCocSocketOffloadSupported(AttributionSource source) {
+        privileged();
+        return false;
+    }
+    @Override public boolean isRfcommSocketOffloadSupported(AttributionSource source) {
+        privileged();
+        return false;
+    }
+    /** No advertising yet: BluetoothLeAdvertiser reports ADVERTISE_FAILED_INTERNAL_ERROR */
+    @Override public IBinder getBluetoothAdvertise() { return null; }
+    /** No channel sounding */
+    @Override public IBinder getDistanceMeasurement() { return null; }
+    @Override public int getKeyMissingCount(BluetoothDevice device, AttributionSource source) {
+        if (!connect(source, "getKeyMissingCount")) return 0;
+        return 0;
+    }
+    /** BlueZ tells no key size of a link */
+    @Override public EncryptionStatus.InnerParcel getEncryptionStatus(BluetoothDevice device, AttributionSource source, int transport) {
+        if (!connect(source, "getEncryptionStatus")) return null;
+        return null;
+    }
+    @Override public boolean isConnected(BluetoothDevice device, AttributionSource source, int transport) {
+        if (!connect(source, "isConnected")) return false;
+        Protocol.Device d = mService.device(device); return d != null && d.is(Protocol.DEVICE_CONNECTED);
+    }
+}

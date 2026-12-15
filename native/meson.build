@@ -1,6 +1,6 @@
 project('ahl-native', 'c', default_options: ['buildtype=release', 'warning_level=1'])
 # Own C code of the runtime outside the AOSP tree: the audio HAL's PipeWire library, the Codec2 HAL's VA-API helper, the camera HAL's
-# camera helper, the sensors HAL's sensors helper and the test tools.
+# camera helper, the sensors HAL's sensors helper, the Bluetooth helper and the test tools.
 
 cc = meson.get_compiler('c')
 wl = dependency('wayland-client')
@@ -61,5 +61,12 @@ endif
 # iio-sensor-proxy on the system bus (GIO); not built without it
 if camera_deps[1].found()
   executable('ahl_sensors', 'sensors.c', include_directories: include_directories('../aosp/vendor/ahl/hal/sensors'),
+             dependencies: camera_deps[1], install: true)
+endif
+
+# the Bluetooth helper of the Bluetooth stack (aosp/vendor/ahl/bluetooth, protocol aosp/vendor/ahl/hal/bluetooth/
+# ahl_bluetooth.h): the desktop's BlueZ on the system bus (GIO); not built without it
+if camera_deps[1].found()
+  executable('ahl_bluetooth', 'bluetooth.c', include_directories: include_directories('../aosp/vendor/ahl/hal/bluetooth'),
              dependencies: camera_deps[1], install: true)
 endif

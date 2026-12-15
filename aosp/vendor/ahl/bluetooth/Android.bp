@@ -1,0 +1,43 @@
+// AHL's Bluetooth stack (AHL 8.3 §8, named exception Bluetooth): the app BluetoothManagerService binds in the place of
+// AOSP's Bluetooth app (packages-modules-Bluetooth-0001 takes that out of the APEX com.android.bt). Linux has the adapter;
+// the desktop's BlueZ runs it, and this app is Android's view of it through the service ahl.bluetooth and the Bluetooth
+// helper (vendor/ahl/hal/bluetooth, native/bluetooth.c).
+
+// The stack: built as the Bluetooth app is, against the modules' API and the implementation of framework-bluetooth, whose
+// binders it implements (IAdapter, IBluetooth, IBluetoothScan); the checks of its callers are the Bluetooth app's own
+// source (BluetoothPermissionUtils).
+java_library {
+    name: "AhlBluetoothStack",
+    srcs: [
+        "src/**/*.java",
+        ":BluetoothPermissionUtils",
+    ],
+    libs: [
+        "framework-annotations-lib",
+        "framework-bluetooth.impl",
+        "framework-configinfrastructure.stubs.module_lib",
+        "framework-connectivity.stubs.module_lib",
+        "framework-location.stubs.module_lib",
+    ],
+    static_libs: ["ahl.bluetooth-java"],
+    sdk_version: "module_current",
+    installable: false,
+}
+
+// The app: the stack, and the lookup of the service ahl.bluetooth at the service manager (app/, the platform's API).
+// Signed with the platform's key, as the product's other system apps: its signature permissions.
+android_app {
+    name: "AhlBluetooth",
+    manifest: "AndroidManifest.xml",
+    srcs: ["app/**/*.java"],
+    static_libs: ["AhlBluetoothStack"],
+    platform_apis: true,
+    certificate: "platform",
+    system_ext_specific: true,
+    optimize: {
+        enabled: false,
+    },
+    dex_preopt: {
+        enabled: false,
+    },
+}

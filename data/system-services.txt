@@ -86,6 +86,12 @@ step cameraproxy        :1716-1720 CameraServiceProxy (not with config.disable_c
 step wms                :1724-1764 WindowManagerService, input start, windowManagerAndInputReady; AHL: the desktop's close and focus of a
 #                       task's window from the Wayland bridge (ahl.DesktopTasks, as WMShell's caption on a device); a floating
 #                       window keeps the navigation bar of its task (ahl.WindowBar) in its insets (frameworks-base-0024)
+step bluetooth          :1767-1776 BluetoothService (service-bluetooth.jar of the APEX com.android.bt: bluetooth_manager) with
+#                       FEATURE_BLUETOOTH, which device-world.sh declares when the desktop's BlueZ has an adapter; without it
+#                       no service, as a device without Bluetooth (BluetoothAdapter.getDefaultAdapter() is null). Its stack
+#                       is AHL's stack app on the desktop's BlueZ in the place of AOSP's Bluetooth app (AHL 8.3 §8, named
+#                       exception Bluetooth: aosp/vendor/ahl/bluetooth). Android's Bluetooth starts as the desktop's
+#                       adapter is, on or off (Settings.Global.BLUETOOTH_ON, which BluetoothManagerService reads)
 step pinner             :1787-1789 PinnerService (WebViewUpdateService pins the provider through it: SystemImpl.pinWebviewIfRequired)
 step inputmethod        startOtherServices InputMethodManagerService
 step accessibility      :1887-1889 AccessibilityManagerService (an app's accessibility service: window content, gestures, global actions)
