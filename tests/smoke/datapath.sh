@@ -24,7 +24,7 @@ if [ "$mode" = in ]; then
   for i in $(seq 1200); do grep -q 'broker: serving /' $O/broker.log && break; sleep 0.1; done
   sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }
   lines() { cat $AHL_LOG/$1.log.1 $AHL_LOG/$1.log 2>/dev/null | grep -a "$2 " | sed "s/.*$2 /$2 /"; }   # an app's lines (its log)
-  wait_done() { for i in $(seq 600); do lines $1 NSP | grep -q "^NSP done paths $1\$" && return 0; sleep 0.1; done; echo "no 'done paths' of $1"; return 1; }
+  wait_done() { for i in $(seq 600); do [ $(lines $1 NSP | grep -c "^NSP done paths $1\$") -ge ${2:-1} ] && return 0; sleep 0.1; done; echo "no 'done paths' of $1"; return 1; }   # PKG [the Nth]
   run() { local p=$1; shift; sh activity start-activity -W -n $p/$N --es step paths "$@" >> $O/start.txt 2>&1; wait_done $p; }
   for a in isoapp isoapp2 isoshare isoshare2; do sh package install -S $(stat -c %s $K/$a.apk) < $K/$a.apk >> $O/install.txt 2>&1; done
   run $A --es other $AB --es host $AHL_APPS/$AB/ce
@@ -35,6 +35,16 @@ if [ "$mode" = in ]; then
   sh activity start-activity -W -n $ST/io.github.jimbambuli.ahl.st.Starter --es cmd paths --es probe /storage/emulated/0/Android/data/$S1/files >> $O/start.txt 2>&1
   for i in $(seq 300); do lines $ST ST | grep -q '^ST paths ' && break; sleep 0.1; done
   for p in $A $AB $S1 $S2; do lines $p NSP > $O/app-${p##*.}.txt; done; lines $ST ST | grep '^ST paths ' > $O/app-starter.txt
+  # an app's root directory as a version before /data/data made it (its data's place in user/0, no data): isoapp2's, once its
+  # sandbox ended (its zygote, the grace period after its last process); the next start makes this version's of it
+  R=$AHL_APPS/$AB/root; U=$(sh package list packages -U $AB | sed -n "s/^package:$AB uid://p")
+  sh activity force-stop $AB
+  for i in $(seq 400); do grep -q "system zygote: AOSP's zygote of uid $U ended" $O/broker.log && break; sleep 0.1; done
+  if ! grep -q "system zygote: AOSP's zygote of uid $U ended" $O/broker.log; then echo "the zygote of uid $U did not end" > $O/old-root.txt
+  elif [ -L $R/user/0 ] && rm $R/user/0 && mv -T $R/data $R/user/0; then echo "old root made" > $O/old-root.txt; else echo "no root to turn back" > $O/old-root.txt; fi
+  sh activity start-activity -W -n $AB/$N --es step paths >> $O/start.txt 2>&1; wait_done $AB 2
+  lines $AB NSP | tail -n +$(( $(wc -l < $O/app-isoapp2.txt) + 1 )) > $O/app-isoapp2-again.txt
+  { [ -L $R/user/0 ] && [ -d $R/data ] && [ ! -L $R/data ] && echo "root now: user/0 -> $(readlink $R/user/0), data a directory" || echo "root now: not as expected"; } >> $O/old-root.txt
   echo "where $([ -f /.flatpak-info ] && echo flatpak || echo native)" > $O/where.txt
   : > $O/in-done; exit 0
 fi
@@ -69,7 +79,13 @@ if [ "$mode" = check ]; then
     dirs $L $p $(own $p)
     case $p in $S1) m=$S1,$S2;; $S2) m=$S1,$S2;; *) m=$p;; esac
     chk "... /data/user/0 is a link to /data/data, its files are the same by /data/data/${p##*.}/files, read and written, and /data/data lists the packages of its uid alone ($m)" \
-      "grep -q '^NSP legacy $p link=/data/data same=true canon=/data/data/$p/files list=$m\$' $L"; done
+      "grep -q '^NSP legacy $p link=/data/data same=true canon=/data/data/$p/files list=$m kept=-\$' $L"; done
+  # a root directory of before /data/data (isoapp2's, turned back while its sandbox was down)
+  L=$O/app-isoapp2-again.txt
+  chk "isoapp2 started again on a root directory as it was before /data/data (the data's place in user/0): that directory is /data/data now, /data/user/0 the link to it" \
+    "grep -qx 'old root made' $O/old-root.txt && grep -qx 'root now: user/0 -> /data/data, data a directory' $O/old-root.txt"
+  chk "... its data is there by both paths, what it wrote before as well" \
+    "grep -q '^NSP done paths $AB\$' $L && ! grep -q '^NSP FAILED' $L && grep -q '^NSP legacy $AB link=/data/data same=true canon=/data/data/$AB/files list=$AB kept=kept\$' $L && [ \"\$(f $L files dir)\" = /data/user/0/$AB/files ] && [ \"\$(f $L files canon)\" = /data/data/$AB/files ] && [ \"\$(f $L files fd)\" = /data/data/$AB/files ]"
   # a shared user id: the other package's data is the uid's as well, by its device paths
   dirs $O/app-isoshare.txt $S1 mate-data=/data/user/0/$S2 mate-de-data=/data/user_de/0/$S2 mate-external=/storage/emulated/0/Android/data/$S2
   dirs $O/app-isoshare2.txt $S2 mate-data=/data/user/0/$S1 mate-de-data=/data/user_de/0/$S1 mate-external=/storage/emulated/0/Android/data/$S1

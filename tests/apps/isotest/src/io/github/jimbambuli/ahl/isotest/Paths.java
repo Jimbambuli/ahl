@@ -22,9 +22,10 @@ import java.util.UUID;
  * A failure is the exception's class name in the field. On a device every path of these is one below /data or
  * /storage/emulated: the directories are mount points or plain directories there; /data/user/0 is a symbolic link to
  * /data/data in an app's mount namespace (Zygote isolateAppData), so the credential protected data resolves to /data/data/PKG.
- * Then "NSP legacy PKG link=L same=S canon=C list=N,...": L what /data/user/0 is a link to, S whether a file written in the
+ * Then "NSP legacy PKG link=L same=S canon=C list=N,... kept=K": L what /data/user/0 is a link to, S whether a file written in the
  * Context's files directory reads the same by /data/data/PKG/files and is written back by that path, C the canonical path of
- * /data/data/PKG/files, N the names /data/data lists (the packages of the app's uid).
+ * /data/data/PKG/files, N the names /data/data lists (the packages of the app's uid), K what an earlier run of the step left
+ * in its files directory ("kept", "-": nothing).
  * With other PKG (an app of another uid) and host PATH (that app's data as the broker's sandbox has it):
  *   "NSP nopath PKG WHAT PATH realpath=eERRNO|R canon=C list=N|-" for the other's device paths and PATH: none resolves or lists.
  */
@@ -93,7 +94,7 @@ class Paths {
 
     /** /data/data, the path of an app's data that apps and libraries have written down since the first devices */
     static void legacy(Context c) {
-        String pkg = c.getPackageName(), link, same, list;
+        String pkg = c.getPackageName(), link, same, list, kept;
         File old = new File("/data/data/" + pkg + "/files");
         try { link = Os.readlink("/data/user/0"); } catch (Exception e) { link = ex(e); }
         try {
@@ -106,7 +107,12 @@ class Paths {
         } catch (Exception e) { same = ex(e); }
         String[] l = new File("/data/data").list();
         if (l == null) list = "-"; else { java.util.Arrays.sort(l); list = String.join(",", l); }
-        NsProbe.log("legacy " + pkg + " link=" + link + " same=" + same + " canon=" + canon(old) + " list=" + list);
+        try {
+            File k = new File(old, "legacy-kept");
+            kept = k.exists() ? new String(java.nio.file.Files.readAllBytes(k.toPath())) : "-";
+            java.nio.file.Files.write(k.toPath(), "kept".getBytes());
+        } catch (Exception e) { kept = ex(e); }
+        NsProbe.log("legacy " + pkg + " link=" + link + " same=" + same + " canon=" + canon(old) + " list=" + list + " kept=" + kept);
     }
 
     /** what is another app's: its device paths and its data as the broker has it */
