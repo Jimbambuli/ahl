@@ -11,7 +11,7 @@ diff --git a/android/app/Android.bp b/android/app/Android.bp
 +filegroup {
 +    name: "BluetoothPermissionUtils",
 +    srcs: ["src/com/android/bluetooth/Utils.java"],
-+    visibility: ["//vendor/ahl/bluetooth"],
++    visibility: ["//vendor:__subpackages__"],
 +}
 +
  android_library {
@@ -46,8 +46,8 @@ diff --git a/framework/Android.bp b/framework/Android.bp
          "//packages/services/Car/car-builtin-lib",
          // TODO(240720385)
          "//packages/services/Car/tests/CarBuiltinLibUnitTest",
-+        // AHL: the product's stack app implements the module's binders (IAdapter, IBluetooth ...)
-+        "//vendor/ahl/bluetooth",
++        // AHL: the product's stack app (vendor/ahl/bluetooth) implements the module's binders
++        "//vendor:__subpackages__",
          ":__subpackages__",
      ],
  
