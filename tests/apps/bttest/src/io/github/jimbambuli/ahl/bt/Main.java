@@ -75,6 +75,7 @@ public class Main extends Activity {
             case "enable": runOnUiThread(() -> startActivityForResult(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE), 1)); break;
             case "discoverable": runOnUiThread(() -> startActivityForResult(new Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE).putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 120), 2)); break;
             case "legacy": log("legacy enable " + ad.enable() + " disable " + ad.disable()); break;
+            case "legacyon": log("legacy enable " + ad.enable()); break;
             case "reach": reach(); break;
             case "kill": Process.killProcess(Process.myPid()); break;
             case "finish": runOnUiThread(this::finish); break;

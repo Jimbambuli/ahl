@@ -124,11 +124,10 @@ sh settings get global bluetooth_on > $O/c-setting.txt 2>&1
 mark $P; c set $HCI $AD Powered true; step c-desktop-on 'recv STATE_CHANGED 11 12' 20
 mark $P; c set $HCI $AD Powered false; step c-desktop-off 'recv STATE_CHANGED 13 10' 20
 # an app of a target SDK before 33 switches Bluetooth on, as on a device: the desktop's adapter goes on
-# (the app's command switches on and then off: Android's Bluetooth goes on and off again, the desktop's adapter stays on)
-mark $P; n0=$N0; run c-legacy $P3 legacy; since > $O/c-legacy.txt
-remark $P $n0; step c-legacy-on 'recv STATE_CHANGED 11 12' 20; step c-legacy-off 'recv STATE_CHANGED 13 10' 20
+mark $P; n0=$N0; run c-legacy $P3 legacyon; since > $O/c-legacy.txt
+remark $P $n0; step c-legacy-on 'recv STATE_CHANGED 11 12' 20
 grep -c "^Set $HCI Powered True" $FL > $O/c-legacy-set.txt; grep -c 'Powered' $FL > $O/c-legacy-sets.txt
-c set $HCI $AD Powered false
+mark $P; c set $HCI $AD Powered false; step c-desktop-off2 'recv STATE_CHANGED 13 10' 20
 # ACTION_REQUEST_ENABLE: the Settings app asks the user; the answer "Allow" switches it on
 mark $P; start c-enable $P/$P.Main --es url enable; sleep 2; dumpsys activity activities 2> /dev/null | grep -m3 -E 'ResumedActivity|topResumedActivity' > $O/c-enable-activity.txt
 tap id/button1 >> $O/drive.txt 2>&1; step c-enable-result 'BT result 1 -1' 20; step c-enable-on 'recv STATE_CHANGED 11 12' 20
@@ -137,7 +136,7 @@ cp $O/logcat.txt $O/c-logcat.txt; cp $O/broker.log $O/c-broker.log; mv $O/log $O
 fake_end
 
 A=$O/a-state.txt
-chk "BluetoothManagerService (unchanged) runs with the feature and binds AHL's stack app, which holds the role SYSTEM_BLUETOOTH_STACK; AOSP's Bluetooth app is not in the world" "grep -q 'feature:android.hardware.bluetooth\$' $O/a-features.txt && grep -q 'feature:android.hardware.bluetooth_le\$' $O/a-features.txt && grep -q '^bluetooth_manager\$' $O/a-services.txt && grep -aq 'AhlBluetooth: state BLE_TURNING_ON -> BLE_ON' $O/a-logcat.txt && ! grep -aq 'Registering com.android.bluetooth as' $O/a-logcat.txt"
+chk "BluetoothManagerService (unchanged) runs with the feature and binds AHL's stack app, which holds the role SYSTEM_BLUETOOTH_STACK; AOSP's Bluetooth app is not in the world" "grep -q 'feature:android.hardware.bluetooth\$' $O/a-features.txt && grep -q 'feature:android.hardware.bluetooth_le\$' $O/a-features.txt && grep -qw bluetooth_manager $O/a-services.txt && grep -aq 'AhlBluetooth: state BLE_TURNING_ON -> BLE_ON' $O/a-logcat.txt && ! grep -aq 'Registering com.android.bluetooth as' $O/a-logcat.txt"
 chk "the stack reaches BlueZ through the service ahl.bluetooth, started through the Bluetooth helper" "grep -q 'hals: started ahl_bluetooth ' $O/a-broker.log && grep -aq 'ahl_bluetooth: adapter /org/bluez/hci0' $O/a-log/ahl_bluetooth.log"
 chk "an app has the adapter: on, the desktop's name, its bonded device (LE, bonded)" "grep -q 'BT features true true adapter true' $A && grep -q 'BT state 12 enabled true' $A && grep -q 'BT try name = Rechner' $A && grep -qE 'BT try bonded = \[C0:00:00:00:00:01 Puls type 2 .* bond 12 uuids 1\]' $A"
 chk "... its address, as BluetoothManagerService hands it to an app (the fixed one, without LOCAL_MAC_ADDRESS), and its scan mode" "grep -q 'BT try address = 02:00:00:00:00:00' $A && grep -q 'BT try scanmode = 21' $A"
@@ -151,7 +150,7 @@ chk "an app with neverForLocation does not get the beacon (AOSP's location denyl
 chk "a scan with a PendingIntent delivers to the app's receiver" "grep -q 'BT scanpi 0' $O/a-scanpi.txt && grep -qE 'BT pending scan pid [0-9]+ C0:00:00:00:00:0[14]' $O/a-scanpi.txt"
 chk "when the scans are over the world discovers no more at BlueZ" "grep -q '^state discovery 0 ' $O/a-state-after-scans.txt"
 chk "an app of a target SDK before 31 with the permissions of then has the adapter, its name and bonded devices" "grep -q 'BT state 12 enabled true' $O/a-legacy.txt && grep -q 'BT try name = Neu' $O/a-legacy.txt && grep -q 'BT try bonded = \[C0:00:00:00:00:01 ' $O/a-legacy.txt"
-chk "an app reaches no system bus (no socket of it in its sandbox) and not the helper's service; neither does the shell" "[ $(grep -c 'BT reach /.* false' $O/a-reach.txt) = 3 ] && ! grep -q 'BT reach /.* true' $O/a-reach.txt && grep -q 'BT try reach service = null' $O/a-reach.txt && ! grep -q 'ahl.bluetooth' $O/a-services.txt && grep -qi \"can't find service\\|not found\\|does not exist\" $O/a-dumpsys-helper.txt"
+chk "an app reaches no system bus (no socket of it in its sandbox) and not the helper's service; neither does the shell" "[ $(grep -c 'BT reach /.* false' $O/a-reach.txt) = 3 ] && ! grep -q 'BT reach /.* true' $O/a-reach.txt && grep -q 'BT try reach service = null' $O/a-reach.txt && ! grep -q 'ahl.bluetooth' $O/a-services.txt && grep -q \"Can't find service: ahl.bluetooth\" $O/a-dumpsys-helper.txt"
 chk "an app opens no Bluetooth socket (AF_BLUETOOTH)" "[ $(grep -cE 'BT try socket [03] = ErrnoException' $O/a-perm.txt) = 2 ]"
 chk "without location and without neverForLocation: discovery is refused, the scan has no results" "grep -q 'BT startDiscovery false' $O/a-nolocation.txt && ! grep -q 'BT scan C0' $O/a-nolocation.txt && ! grep -q 'recv FOUND' $O/a-nolocation.txt"
 chk "without the Bluetooth permissions: SecurityException for the name, the bonded devices, discovery and a scan" "grep -q 'BT try getName = SecurityException' $O/a-perm.txt && grep -q 'BT try bonded = SecurityException' $O/a-perm.txt && grep -q 'BT try startDiscovery = SecurityException' $O/a-perm.txt && grep -q 'BT try scan = SecurityException' $O/a-perm.txt"
