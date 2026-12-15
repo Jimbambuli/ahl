@@ -358,8 +358,9 @@ if [ "$role" = appzygote ]; then
   # /sys (above): the parts an app reads, read only
   sys=(--tmpfs /sys); for p in ${SY//:/ }; do [ -e /sys/$p ] && sys+=(--ro-bind /sys/$p /sys/$p); done
   sys+=(--remount-ro /sys); exec {SF}< $AHL_STORE
+  exec {SC}< $DW/app-seccomp.bpf   # the socket families of the product's sandbox (device-world.sh)
   NE=(); for v in "${ENV[@]}"; do NE+=(--setenv "${v%%=*}" "${v#*=}"); done
-  exec bwrap --die-with-parent --new-session --unshare-all --cap-drop ALL --unshare-user --uid $muid --gid $muid "${net[@]}" \
+  exec bwrap --die-with-parent --new-session --unshare-all --cap-drop ALL --unshare-user --uid $muid --gid $muid "${net[@]}" --seccomp $SC \
     --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $WP/product /product --ro-bind $DV/apex /apex --symlink system/system_ext /system_ext --ro-bind $WP/linkerconfig /linkerconfig \
     --ro-bind $DV/odm /odm --ro-bind $DV/oem /oem --proc /proc "${sys[@]}" --dev /dev --dev-bind /dev/null /dev/hwbinder --dev-bind-try /dev/udmabuf /dev/udmabuf --ro-bind $PV /dev/__properties__ "${acb[@]}" \
     --bind $d/root /data --ro-bind-try $d/root/system /data/system --ro-bind $DC /data/dalvik-cache --ro-bind $KC /data/misc/keychain "${code[@]}" "${data[@]}" \

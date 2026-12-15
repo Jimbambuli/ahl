@@ -79,6 +79,31 @@ if grep -qx adapter $V/bluetooth; then mkdir -p $WP/product/etc/permissions
 if [ -s $V/cameras ]; then mkdir -p $WP/product/etc/permissions
   for n in camera camera.front; do
     printf '<permissions>\n    <feature name="android.hardware.camera.any" />\n    <feature name="android.hardware.%s" />\n</permissions>\n' $n > $WP/product/etc/permissions/android.hardware.$n.xml; done; fi
+# The socket families of an app's sandbox (box.sh appzygote), natively: those the Flatpak's sandbox has, in which the product's
+# apps run (Flatpak's seccomp filter, flatpak-run.c: socket() of any family but AF_UNSPEC, AF_UNIX, AF_INET, AF_INET6 and
+# AF_NETLINK fails with EAFNOSUPPORT; the manifest allows neither Bluetooth nor CAN sockets). A device keeps such sockets from
+# an app by SELinux (no bluetooth_socket, packet_socket ... for an app's domain), which the world has not; bwrap alone would
+# leave an app with the network every family of the kernel, AF_BLUETOOTH with the desktop's adapter among them (AHL 8.3
+# §6.2, §8). The filter as bwrap takes it (--seccomp: a classic BPF program, struct sock_filter each: code, jt, jf, k):
+# x86_64 and aarch64 system calls only (no x32 calls, no call of another architecture: ENOSYS, as the world has no 32-bit code).
+if [ ! -f /.flatpak-info ]; then
+  ins() { printf "$(printf '\\x%02x\\x%02x\\x%02x\\x%02x\\x%02x\\x%02x\\x%02x\\x%02x' $(($1 & 255)) $(($1 >> 8)) $2 $3 $(($4 & 255)) $(($4 >> 8 & 255)) $(($4 >> 16 & 255)) $(($4 >> 24 & 255)))"; }
+  LD=0x20 JEQ=0x15 JGE=0x35 RET=0x06 ALLOW=0x7fff0000 ERRNO=0x00050000   # BPF_LD|BPF_W|BPF_ABS, BPF_JMP|BPF_JEQ|BPF_K, BPF_JMP|BPF_JGE|BPF_K, BPF_RET|BPF_K; SECCOMP_RET_*
+  { ins $LD 0 0 4                       #  0 the architecture (seccomp_data.arch)
+    ins $JEQ 1 0 0xc000003e             #  1 AUDIT_ARCH_X86_64: 3
+    ins $JEQ 3 12 0xc00000b7            #  2 AUDIT_ARCH_AARCH64: 6; another: 15
+    ins $LD 0 0 0                       #  3 x86_64: the call's number
+    ins $JGE 10 0 0x40000000            #  4 an x32 call: 15
+    ins $JEQ 2 10 41                    #  5 socket: 8; another call: 16
+    ins $LD 0 0 0                       #  6 aarch64: the call's number
+    ins $JEQ 0 8 198                    #  7 socket: 8; another call: 16
+    ins $LD 0 0 16                      #  8 the family (args[0])
+    ins $JEQ 6 0 0; ins $JEQ 5 0 1; ins $JEQ 4 0 2; ins $JEQ 3 0 10; ins $JEQ 2 0 16   # 9-13 AF_UNSPEC, AF_UNIX, AF_INET, AF_INET6, AF_NETLINK: 16
+    ins $RET 0 0 $((ERRNO | 97))        # 14 EAFNOSUPPORT
+    ins $RET 0 0 $((ERRNO | 38))        # 15 ENOSYS
+    ins $RET 0 0 $ALLOW                 # 16
+  } > $V/app-seccomp.bpf
+fi
 # init.rc's directories of /data the services expect (post-fs-data: FontManagerService's updatable fonts, CompatConfig's
 # overrides of compatibility changes, which it keeps over a restart)
 mkdir -p $AHL_REG $AHL_APPS $AHL_SYS/system $AHL_SYS/tombstones $AHL_SYS/dalvik-cache $AHL_SYS/fonts/files $AHL_SYS/fonts/config $AHL_SYS/misc/appcompat $AHL_STORE $AHL_LOG $AHL_RUN/sock $AHL_RUN/shell
