@@ -154,7 +154,7 @@ static struct camera* camera_of(uint32_t device) {
 
 /* a device of the camera, named to the HAL's side with the camera's modes, each size and rate once */
 static void add_device(const struct camera* c, uint32_t device, uint32_t location) {
-    struct ahl_camera_msg m = {.type = AHL_CAMERA_ADDED, .camera = device, .location = location};
+    struct ahl_camera_msg m = {.type = AHL_CAMERA_ADDED, .camera = device, .location = location, .index = (uint32_t)(c - cameras)};
     memcpy(m.name, c->name, sizeof m.name);
     send_msg(&m);
     uint32_t sent = 0;

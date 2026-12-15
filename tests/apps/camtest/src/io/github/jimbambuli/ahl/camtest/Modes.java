@@ -322,7 +322,7 @@ final class Modes {
 
     /** Camera held open with a preview: 0 until its end is told (camera gone), 1 the activity finishes (idle uid), 2 another
      *  process of the app opens it too, 3 is closed later, 4 (killed meanwhile), 5 the camera's other device (camera 1, the same
-     *  camera on the front) is opened by this process too: one of the two is open at a time. */
+     *  camera on the front) is opened by this process too. */
     void hold(int what) throws Exception {
         String id = a.camera(cm.getCameraIdList());
         cm.registerAvailabilityCallback(new CameraManager.AvailabilityCallback() {
@@ -348,20 +348,10 @@ final class Modes {
             Cb o = new Cb();
             try { cm.openCamera("1", o, h); o.opened.await(5, TimeUnit.SECONDS); log("front " + (o.d != null && o.end == null ? "opened " + o.d.getId() : o.end)); }
             catch (Exception e) { log("front " + e); }
-            boolean ended = c.ended.await(5, TimeUnit.SECONDS);
-            log("back " + (ended ? c.end : "still open") + " frames " + n.get());
-            if (o.d != null && o.end == null) {   // the front camera streams now
-                ImageReader fr = ImageReader.newInstance(640, 480, ImageFormat.YUV_420_888, 3);
-                AtomicInteger fn = new AtomicInteger();
-                fr.setOnImageAvailableListener(x -> { Image i = x.acquireLatestImage(); if (i != null) { fn.incrementAndGet(); i.close(); } }, h);
-                CameraCaptureSession fs = a.session(o.d, Arrays.asList(fr.getSurface()));
-                CaptureRequest.Builder fb = o.d.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
-                fb.addTarget(fr.getSurface());
-                fs.setRepeatingRequest(fb.build(), null, h);
-                Thread.sleep(1500);
-                log("front frames " + fn.get());
-                o.d.close(); fr.close();
-            }
+            int at = n.get();
+            boolean ended = c.ended.await(1500, TimeUnit.MILLISECONDS);
+            log("back " + (ended ? c.end : "still open") + " frames after " + (n.get() - at));
+            if (o.d != null) o.d.close();
             c.d.close(); r.close();
             return;
         }

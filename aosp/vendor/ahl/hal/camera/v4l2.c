@@ -20,7 +20,8 @@
  * stream before it closes).
  *
  * A device on the back or the front names that as the driver of a camera built into a device does, in the read-only
- * control V4L2_CID_CAMERA_ORIENTATION; an external camera has no such control (as a USB camera's driver has none). What a
+ * control V4L2_CID_CAMERA_ORIENTATION; an external camera has no such control (as a USB camera's driver has none).
+ * The devices of one camera have the same bus_info. What a
  * kernel driver has and this has not: the other controls, poll().
  */
 #define _GNU_SOURCE
@@ -56,6 +57,7 @@ struct camera {
     dev_t dev; ino_t ino;        /* its file, also after REMOVED: descriptors of a camera that is gone answer ENODEV */
     char name[32];
     uint32_t location;           /* enum ahl_camera_location */
+    uint32_t hardware;           /* the camera it is a device of */
     struct mode modes[AHL_CAMERA_MODES];
     uint32_t n_modes;
     uint32_t width, height, fps_num, fps_den;   /* the format (VIDIOC_S_FMT, VIDIOC_S_PARM); width 0: none set */
@@ -130,7 +132,7 @@ static void* reader(void* unused) {
                 remove_camera(c, m.camera);
                 memset(c, 0, sizeof *c);
                 memcpy(c->name, m.name, sizeof c->name); c->name[sizeof c->name - 1] = 0;
-                c->location = m.location;
+                c->location = m.location; c->hardware = m.index;
                 break;
             case AHL_CAMERA_MODE:
                 if (c != NULL && !c->present && c->n_modes < AHL_CAMERA_MODES && m.width != 0 && m.height != 0 && m.fps_num != 0 && m.fps_den != 0)
@@ -253,7 +255,7 @@ static int32_t device_ioctl(struct camera* c, int32_t fd, uint32_t request, void
             memset(cap, 0, sizeof *cap);
             strlcpy((char*)cap->driver, "ahl_camera", sizeof cap->driver);
             strlcpy((char*)cap->card, c->name, sizeof cap->card);
-            snprintf((char*)cap->bus_info, sizeof cap->bus_info, "pipewire:%u", camera);
+            snprintf((char*)cap->bus_info, sizeof cap->bus_info, "pipewire:%u", c->hardware);   /* the same for the devices of one camera */
             cap->version = LINUX_VERSION_CODE;
             cap->device_caps = V4L2_CAP_VIDEO_CAPTURE | V4L2_CAP_STREAMING;
             cap->capabilities = cap->device_caps | V4L2_CAP_DEVICE_CAPS;
