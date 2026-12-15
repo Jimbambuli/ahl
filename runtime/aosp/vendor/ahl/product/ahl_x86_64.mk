@@ -53,7 +53,8 @@ PRODUCT_COPY_FILES += \
 
 # Cameras (AHL 8.3 §8): the desktop's, which come and go as external cameras do (AOSP's external camera HAL). A device that
 # takes external cameras declares it so, with or without one connected (android.hardware.camera.external.xml: the features
-# camera.external and camera.any)
+# camera.external and camera.any). The features of a camera on the back and on the front are the world's at its start, if
+# the desktop has a camera then (broker/device-world.sh).
 PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.hardware.camera.external.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.camera.external.xml
 

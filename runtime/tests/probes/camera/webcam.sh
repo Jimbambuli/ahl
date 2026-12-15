@@ -35,7 +35,7 @@ find $H -path "*$P/files/*" \( -name still.jpg -o -name clip.mp4 \) -exec cp {} 
 world_stop
 cp $WL/vendor.camera.provider-ext.log $O/hal.log 2>/dev/null
 G=$O/granted.log
-chk "the machine's camera is a camera of the world (the HAL's log names it)" "grep -aqE 'ahl_camera: camera 0: .*, [1-9][0-9]* modes' $O/hal.log && grep -qE 'CAM feature camera.any true ids \[100' $G"
+chk "the machine's camera is a camera of the world (the HAL's log names it)" "grep -aqE 'ahl_camera: camera 0: .*, [1-9][0-9]* modes' $O/hal.log && grep -qE 'CAM feature camera.any true ids \[0, 1' $G"
 chk "its preview arrives (YUV_420_888, 640x480, at least 10 frames per second)" "grep -qE 'CAM preview results [0-9]+ \(([1-9][0-9])\.[0-9] fps\) image 640x480 ' $G"
 chk "a JPEG still (640x480, decoded)" "grep -qE 'CAM jpeg [0-9]+ bytes image 640x480 .* decoded 640x480 ' $G"
 chk "a recorder's clip" "grep -qE 'CAM recorded [0-9]+ ms frames [1-9][0-9]* .* bytes [1-9][0-9]*' $G"

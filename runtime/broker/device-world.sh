@@ -56,6 +56,16 @@ for n in light proximity; do
   if grep -qx $n $V/sensors; then mkdir -p $WP/product/etc/permissions
     printf '<permissions>\n    <feature name="android.hardware.sensor.%s" />\n</permissions>\n' $n > $WP/product/etc/permissions/android.hardware.sensor.$n.xml; fi
 done
+# Cameras (AHL 8.3 §8): the desktop's first camera is the device's camera on the back and on the front (hal/camera). With a
+# camera of the desktop now (the camera helper lists them, native/camera.c; no consent is asked for a list) the world
+# starts with the hardware features of both (frameworks/native/data/etc/android.hardware.camera.xml, ...camera.front.xml),
+# else with neither, as a device without them. A camera that comes later is there for apps at once; the features come
+# with the world's next start. camera.external is the device build's: the device takes cameras, with or without one
+: > $V/cameras
+[ -x $N/bin/ahl_camera ] && env -u LD_PRELOAD -u LD_LIBRARY_PATH -u PIPEWIRE_REMOTE ${AHL_PIPEWIRE:+PIPEWIRE_REMOTE=$AHL_PIPEWIRE} timeout 10 $N/bin/ahl_camera > $V/cameras 2>> $V/cameras.log || true
+if [ -s $V/cameras ]; then mkdir -p $WP/product/etc/permissions
+  for n in camera camera.front; do
+    printf '<permissions>\n    <feature name="android.hardware.camera.any" />\n    <feature name="android.hardware.%s" />\n</permissions>\n' $n > $WP/product/etc/permissions/android.hardware.$n.xml; done; fi
 # init.rc's directories of /data the services expect (post-fs-data: FontManagerService's updatable fonts, CompatConfig's
 # overrides of compatibility changes, which it keeps over a restart)
 mkdir -p $AHL_REG $AHL_APPS $AHL_SYS/system $AHL_SYS/tombstones $AHL_SYS/dalvik-cache $AHL_SYS/fonts/files $AHL_SYS/fonts/config $AHL_SYS/misc/appcompat $AHL_STORE $AHL_LOG $AHL_RUN/sock $AHL_RUN/shell

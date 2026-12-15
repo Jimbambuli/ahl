@@ -13,17 +13,17 @@ for i in $(seq 100); do [ -S $XDG_RUNTIME_DIR/pulse/native ] && pactl info > /de
 # monitor is no device of AudioManager.getDevices)
 pactl load-module module-null-sink sink_name=ahl-testmic > /dev/null; pactl set-default-sink ahl-testmic
 pactl load-module module-remap-source master=ahl-testmic.monitor source_name=ahl-mic > /dev/null; pactl set-default-source ahl-mic
-# The third is an external camera (FEATURE_CAMERA_EXTERNAL). As a camera, a test camera gives no old frames: with buffers of
+# The first is the device's camera on the back and on the front, the second an external camera (hal/camera). As a camera, a test camera gives no old frames: with buffers of
 # pipewiresink's pool the live source waits for one while no stream takes frames, and then makes all it missed within
 # milliseconds (after a 10 minute pause 14752 frames into a 3 s recording); with its own buffers and the leaky queue it
 # never waits, frames nobody takes are dropped.
-for c in 1 2 3; do
+for c in 1 2; do
 gst-launch-1.0 -q videotestsrc is-live=true pattern=smpte ! video/x-raw,format=YUY2,width=640,height=480,framerate=30/1 ! \
   queue leaky=downstream max-size-buffers=1 max-size-bytes=0 max-size-time=0 ! pipewiresink mode=provide use-bufferpool=false client-name=ahl-testcam$c \
   stream-properties=props,media.class=Video/Source,media.role=Camera,node.name=ahl-testcam$c,node.description=AHL-Testkamera$c >> $O/gst.log 2>&1 & DEV="$DEV $!"
 done
 gst-launch-1.0 -q audiotestsrc is-live=true wave=sine freq=660 volume=0.5 ! audio/x-raw,format=S16LE,rate=48000,channels=1 ! pulsesink device=ahl-testmic > $O/gst-mic.log 2>&1 & DEV="$DEV $!"
-for i in $(seq 50); do pw-cli ls Node 2>/dev/null | grep -q ahl-testcam3 && break; sleep 0.1; done
+for i in $(seq 50); do pw-cli ls Node 2>/dev/null | grep -q ahl-testcam2 && break; sleep 0.1; done
 export AHL_PIPEWIRE=$XDG_RUNTIME_DIR/pipewire-0 PULSE_SERVER=unix:$XDG_RUNTIME_DIR/pulse/native
 # A mouse, as a desktop has one: the headless KWin has a pointer on its seat only while a fake-input client is connected.
 # It rests in the middle of the screen (a locked pointer, Pointer Capture, needs it over the window).

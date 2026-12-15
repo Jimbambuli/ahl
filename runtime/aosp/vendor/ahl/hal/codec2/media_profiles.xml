@@ -3,12 +3,46 @@
      The encoder limits are those of the software encoders of media.swcodec (c2.android.avc.encoder: up to 1920x1080 at 30
      frames per second by its blocks per second, 12 Mbit/s; c2.android.h263.encoder; c2.android.mpeg4.encoder; the audio
      encoders), which every machine has; the GPU's encoders (c2.ahl.*, media_codecs.xml) take more where there are any.
-     MediaProfiles takes a file only with camcorder profiles of at least one camera id (it aborts without). The cameras here
-     are external ones that come and go, with ids from 100 on (AOSP's external camera HAL), which have no profiles (an app
-     takes their sizes from the stream configurations); the profiles of camera id 0, the default camera of CamcorderProfile
-     as in MediaProfiles' built-in settings, are what the software encoders record. -->
+     MediaProfiles takes a file only with camcorder profiles of at least one camera id (it aborts without). The profiles of
+     the camera ids 0 and 1, the desktop's first camera on the back and on the front (hal/camera), are what the software
+     encoders record; further cameras are external ones, which have no profiles (an app takes their sizes from the stream
+     configurations). -->
 <MediaSettings>
     <CamcorderProfiles cameraId="0">
+        <EncoderProfile quality="qcif" fileFormat="mp4" duration="60">
+            <Video codec="h264" bitRate="192000" width="176" height="144" frameRate="30" />
+            <Audio codec="aac" bitRate="48000" sampleRate="48000" channels="1" />
+        </EncoderProfile>
+        <EncoderProfile quality="cif" fileFormat="mp4" duration="60">
+            <Video codec="h264" bitRate="720000" width="352" height="288" frameRate="30" />
+            <Audio codec="aac" bitRate="96000" sampleRate="48000" channels="1" />
+        </EncoderProfile>
+        <EncoderProfile quality="480p" fileFormat="mp4" duration="60">
+            <Video codec="h264" bitRate="2000000" width="720" height="480" frameRate="30" />
+            <Audio codec="aac" bitRate="96000" sampleRate="48000" channels="1" />
+        </EncoderProfile>
+        <EncoderProfile quality="720p" fileFormat="mp4" duration="60">
+            <Video codec="h264" bitRate="4000000" width="1280" height="720" frameRate="30" />
+            <Audio codec="aac" bitRate="96000" sampleRate="48000" channels="1" />
+        </EncoderProfile>
+        <EncoderProfile quality="1080p" fileFormat="mp4" duration="60">
+            <Video codec="h264" bitRate="8000000" width="1920" height="1080" frameRate="30" />
+            <Audio codec="aac" bitRate="96000" sampleRate="48000" channels="1" />
+        </EncoderProfile>
+        <EncoderProfile quality="timelapseqcif" fileFormat="mp4" duration="60">
+            <Video codec="h264" bitRate="192000" width="176" height="144" frameRate="30" />
+            <Audio codec="aac" bitRate="48000" sampleRate="48000" channels="1" />
+        </EncoderProfile>
+        <EncoderProfile quality="timelapse1080p" fileFormat="mp4" duration="60">
+            <Video codec="h264" bitRate="8000000" width="1920" height="1080" frameRate="30" />
+            <Audio codec="aac" bitRate="96000" sampleRate="48000" channels="1" />
+        </EncoderProfile>
+        <ImageEncoding quality="95" />
+        <ImageEncoding quality="80" />
+        <ImageEncoding quality="70" />
+        <ImageDecoding memCap="20000000" />
+    </CamcorderProfiles>
+    <CamcorderProfiles cameraId="1">
         <EncoderProfile quality="qcif" fileFormat="mp4" duration="60">
             <Video codec="h264" bitRate="192000" width="176" height="144" frameRate="30" />
             <Audio codec="aac" bitRate="48000" sampleRate="48000" channels="1" />
