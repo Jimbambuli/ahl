@@ -29,6 +29,11 @@ public class Main extends Activity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         bm = getApplicationContext().getSystemService(BluetoothManager.class); ad = bm == null ? null : bm.getAdapter();
+        commands();
+    }
+    /** A start of the app while this activity is in front: its commands */
+    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); commands(); }
+    void commands() {
         String cmd = getIntent().getStringExtra("url");
         log(getPackageName() + " pid " + Process.myPid() + " cmd " + cmd);
         new Thread(() -> {

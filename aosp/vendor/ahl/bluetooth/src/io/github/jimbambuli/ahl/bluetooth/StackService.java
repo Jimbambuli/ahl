@@ -59,6 +59,10 @@ import java.util.function.Consumer;
  * <li>Discovery and LE scans are one discovery session of the helper with BlueZ, counted here for the apps of the world.
  * </ul>
  * State, devices and discovery change on the main thread alone; binder threads read snapshots.
+ * <p>What framework-bluetooth caches of a stack's answers in every process (IpcDataCache: bond state, connection states)
+ * is never invalidated here, so these caches stay off and every query reaches this service: the Bluetooth app invalidates
+ * them through system properties (cache_key.bluetooth.*), and the world's property service takes properties from the
+ * system server alone.
  */
 public class StackService extends Service implements Helper.Listener {
     static final String TAG = "AhlBluetooth";
@@ -97,18 +101,9 @@ public class StackService extends Service implements Helper.Listener {
         super.onCreate();
         mBluetoothAdapter = getSystemService(BluetoothManager.class).getAdapter();
         mAppOps = getSystemService(AppOpsManager.class);
-        invalidateCaches();
     }
 
     @Override public IBinder onBind(Intent intent) { return mAdapterBinder; }
-
-    /** What framework-bluetooth caches of this service's answers in every process (IpcDataCache) is asked anew */
-    private static void invalidateCaches() {
-        BluetoothAdapter.invalidateGetProfileConnectionStateCache();
-        BluetoothAdapter.invalidateIsOffloadedFilteringSupportedCache();
-        BluetoothDevice.invalidateBluetoothGetBondStateCache();
-        BluetoothAdapter.invalidateGetAdapterConnectionStateCache();
-    }
 
     // ---- the adapter's state, as BluetoothManagerService runs it (IAdapter)
 
@@ -183,7 +178,6 @@ public class StackService extends Service implements Helper.Listener {
             if (reply.status != 0) { off(); return; }
             Protocol.Adapter a = mAdapter;
             toSystemServer(c -> { c.onAdapterNameChange(a.alias); c.onAdapterAddressChange(a.address); });
-            invalidateCaches();
             setState(BluetoothAdapter.STATE_BLE_ON);
         });
     }
@@ -197,7 +191,6 @@ public class StackService extends Service implements Helper.Listener {
         mHelper.close();
         mSessionTransport = -1;
         mDevices.clear();
-        invalidateCaches();
         if (mState != BluetoothAdapter.STATE_OFF) setState(BluetoothAdapter.STATE_OFF);
     }
 
@@ -280,11 +273,8 @@ public class StackService extends Service implements Helper.Listener {
         Protocol.Device before = mDevices.put(now.address, now);
         boolean on = mState == BluetoothAdapter.STATE_ON;
         BluetoothDevice device = remote(now);
-        if (before == null || before.bondState() != now.bondState()) {
-            BluetoothDevice.invalidateBluetoothGetBondStateCache();
-            int was = before == null ? BluetoothDevice.BOND_NONE : before.bondState();
-            if (on && was != now.bondState()) bondStateChanged(device, was, now.bondState());
-        }
+        int was = before == null ? BluetoothDevice.BOND_NONE : before.bondState();
+        if (on && was != now.bondState()) bondStateChanged(device, was, now.bondState());
         boolean connected = now.is(Protocol.DEVICE_CONNECTED);
         if (connected != (before != null && before.is(Protocol.DEVICE_CONNECTED))) connectionChanged(device, now, connected);
         if (on && before != null) {
@@ -319,10 +309,7 @@ public class StackService extends Service implements Helper.Listener {
         if (before == null) return;
         BluetoothDevice device = remote(before);
         if (before.is(Protocol.DEVICE_CONNECTED)) connectionChanged(device, before, false);
-        if (before.bondState() != BluetoothDevice.BOND_NONE) {
-            BluetoothDevice.invalidateBluetoothGetBondStateCache();
-            if (mState == BluetoothAdapter.STATE_ON) bondStateChanged(device, before.bondState(), BluetoothDevice.BOND_NONE);
-        }
+        if (before.bondState() != BluetoothDevice.BOND_NONE && isOn()) bondStateChanged(device, before.bondState(), BluetoothDevice.BOND_NONE);
     }
 
     private void bondStateChanged(BluetoothDevice device, int from, int to) {
@@ -333,7 +320,6 @@ public class StackService extends Service implements Helper.Listener {
 
     /** A device's link to the adapter came or went (BlueZ's Connected: whoever connected it, the desktop or this world) */
     private void connectionChanged(BluetoothDevice device, Protocol.Device d, boolean connected) {
-        BluetoothAdapter.invalidateGetAdapterConnectionStateCache();
         if (mState != BluetoothAdapter.STATE_ON) return;
         int transport = d.is(Protocol.DEVICE_BREDR) ? BluetoothDevice.TRANSPORT_BREDR : BluetoothDevice.TRANSPORT_LE;
         sendBroadcast(new Intent(connected ? BluetoothDevice.ACTION_ACL_CONNECTED : BluetoothDevice.ACTION_ACL_DISCONNECTED)
