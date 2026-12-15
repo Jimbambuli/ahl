@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AHL's Bluetooth stack on the desktop's BlueZ, in the place of AOSP's Bluetooth app (AHL 8.3 §8, named exception
+     Bluetooth). The Bluetooth uid, as the framework expects of the stack (protected broadcasts); BluetoothManagerService
+     finds it by the intent android.bluetooth.IAdapter among the system's packages and binds it once it holds the role
+     SYSTEM_BLUETOOTH_STACK (the product's config_systemBluetoothStack names this package). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.jimbambuli.ahl.bluetooth"
+    android:sharedUserId="android.uid.bluetooth">
+    <!-- the stack's own -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.BLUETOOTH_PRIVILEGED" />
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" />
+    <uses-permission android:name="android.permission.BLUETOOTH_STACK" />
+    <!-- the checks of its callers (com.android.bluetooth.Utils): permissions with attribution, the user in front, the
+         location setting, the packages and their target SDK, DeviceConfig -->
+    <uses-permission android:name="android.permission.UPDATE_APP_OPS_STATS" />
+    <uses-permission android:name="android.permission.INTERACT_ACROSS_USERS" />
+    <uses-permission android:name="android.permission.MANAGE_USERS" />
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+    <uses-permission android:name="android.permission.READ_DEVICE_CONFIG" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- its broadcasts start a receiver's foreground service (Utils.getTempBroadcastOptions) -->
+    <uses-permission android:name="android.permission.START_FOREGROUND_SERVICES_FROM_BACKGROUND" />
+    <!-- PowerObserver starts with the world -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <application android:label="Bluetooth" android:directBootAware="true" android:defaultToDeviceProtectedStorage="true">
+        <service android:name="com.android.bluetooth.btservice.AdapterService" android:exported="true"
+            android:permission="android.permission.ACCESS_BLUETOOTH_SHARE">
+            <intent-filter>
+                <action android:name="android.bluetooth.IAdapter" />
+            </intent-filter>
+        </service>
+        <service android:name=".PowerObserver" android:process=":observer" android:exported="false" />
+        <receiver android:name=".BootReceiver" android:process=":observer" android:exported="true"
+            android:permission="android.permission.RECEIVE_BOOT_COMPLETED">
+            <intent-filter>
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

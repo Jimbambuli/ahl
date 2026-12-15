@@ -56,6 +56,19 @@ for n in light proximity; do
   if grep -qx $n $V/sensors; then mkdir -p $WP/product/etc/permissions
     printf '<permissions>\n    <feature name="android.hardware.sensor.%s" />\n</permissions>\n' $n > $WP/product/etc/permissions/android.hardware.sensor.$n.xml; fi
 done
+# Bluetooth (AHL 8.3 §8, named exception Bluetooth): the adapter is the desktop's, which BlueZ runs. With an adapter of
+# BlueZ now (the Bluetooth helper lists it, native/bluetooth.c) the world starts with the hardware feature
+# android.hardware.bluetooth (frameworks/native/data/etc/android.hardware.bluetooth.xml) and, where the adapter has the
+# role central, android.hardware.bluetooth_le; with the feature SystemServer starts the Bluetooth service
+# (data/system-services.txt, step bluetooth), whose stack is AHL's stack app on BlueZ (aosp/vendor/ahl/bluetooth). Without
+# an adapter, bluetoothd or the system bus (in a Flatpak: without the right to talk to org.bluez): neither feature nor
+# service, as a device without Bluetooth. An adapter that comes later is there with the world's next start. V/bluetooth
+# also tells the broker whether the adapter is on (powered): Android's Bluetooth starts as the desktop's is.
+: > $V/bluetooth
+[ -x $N/bin/ahl_bluetooth ] && env -u LD_PRELOAD -u LD_LIBRARY_PATH timeout 10 $N/bin/ahl_bluetooth > $V/bluetooth 2>> $V/bluetooth.log || true
+if grep -qx adapter $V/bluetooth; then mkdir -p $WP/product/etc/permissions
+  for n in bluetooth $(grep -qx le $V/bluetooth && echo bluetooth_le); do
+    printf '<permissions>\n    <feature name="android.hardware.%s" />\n</permissions>\n' $n > $WP/product/etc/permissions/android.hardware.$n.xml; done; fi
 # Cameras (AHL 8.3 §8): the desktop's first camera is the device's camera on the back and on the front (hal/camera). With a
 # camera of the desktop now (the camera helper lists them, native/camera.c; no consent is asked for a list) the world
 # starts with the hardware features of both (frameworks/native/data/etc/android.hardware.camera.xml, ...camera.front.xml),

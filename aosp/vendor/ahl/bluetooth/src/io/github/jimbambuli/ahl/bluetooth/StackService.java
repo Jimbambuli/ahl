@@ -1,0 +1,497 @@
+package io.github.jimbambuli.ahl.bluetooth;
+
+import static android.Manifest.permission.ACCESS_COARSE_LOCATION;
+import static android.Manifest.permission.ACCESS_FINE_LOCATION;
+import static android.Manifest.permission.BLUETOOTH_CONNECT;
+import static android.Manifest.permission.BLUETOOTH_PRIVILEGED;
+import static android.Manifest.permission.BLUETOOTH_SCAN;
+import static android.Manifest.permission.NETWORK_SETTINGS;
+import static android.Manifest.permission.NETWORK_SETUP_WIZARD;
+
+import android.app.AppOpsManager;
+import android.app.Service;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothClass;
+import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothManager;
+import android.bluetooth.IAdapter;
+import android.bluetooth.IBluetoothCallback;
+import android.bluetooth.IBluetoothConnectionCallback;
+import android.content.AttributionSource;
+import android.content.Intent;
+import android.os.Binder;
+import android.os.Build;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.os.RemoteCallbackList;
+import android.os.RemoteException;
+import android.os.UserHandle;
+import android.util.Log;
+
+import com.android.bluetooth.Utils;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+
+/**
+ * AHL's Bluetooth stack (AHL 8.3 §8, named exception Bluetooth): the service BluetoothManagerService binds in the place of
+ * AOSP's Bluetooth app (as com.android.bluetooth.btservice.AdapterService, the name it asks for). Linux has the adapter:
+ * the desktop's BlueZ runs it. This service is Android's view of that adapter, through the Bluetooth helper (Helper,
+ * Protocol), which alone talks to BlueZ:
+ * <ul>
+ * <li>Android's Bluetooth is on while the desktop's adapter is there and on. It is never switched off from here: "off"
+ *     ends this world's session with the helper. Switching on (BluetoothManagerService's offToBleOn: the user's answer to
+ *     ACTION_REQUEST_ENABLE, the Settings app, an app of a target SDK before 33) switches the desktop's adapter on.
+ * <li>The desktop switches the adapter off, or bluetoothd ends: this service has BluetoothManagerService switch
+ *     Android's Bluetooth off (BluetoothAdapter.disable, not persisted). PowerObserver, in a process of its own, switches
+ *     it on again with the desktop's adapter.
+ * <li>The devices are BlueZ's, with the desktop's pairings and connections; the name, the visibility and every setting of
+ *     the adapter are the desktop's and only read.
+ * <li>Discovery and LE scans are one discovery session of the helper with BlueZ, counted here for the apps of the world.
+ * </ul>
+ * State, devices and discovery change on the main thread alone; binder threads read snapshots.
+ */
+public class StackService extends Service implements Helper.Listener {
+    static final String TAG = "AhlBluetooth";
+    /** AdapterProperties.DEFAULT_DISCOVERY_TIMEOUT_MS: an inquiry of the Bluetooth app ends by itself after it */
+    private static final long DISCOVERY_MS = 12_800;
+    /** how long the desktop's adapter may take to be on after it was switched on */
+    private static final long POWER_ON_MS = 5_000;
+    /** how long a binder call waits for the helper's reply */
+    private static final long REPLY_MS = 5_000;
+
+    private final Handler mHandler = new Handler(Looper.getMainLooper());
+    private final Helper mHelper = new Helper(mHandler, this);
+    private final RemoteCallbackList<IBluetoothCallback> mCallbacks = new RemoteCallbackList<>();
+    final RemoteCallbackList<IBluetoothConnectionCallback> mConnectionCallbacks = new RemoteCallbackList<>();
+    private final Map<String, Protocol.Device> mDevices = new ConcurrentHashMap<>();
+    private final BluetoothBinder mBinder = new BluetoothBinder(this);
+    private final ScanBinder mScan = new ScanBinder(this);
+    private BluetoothAdapter mBluetoothAdapter;
+    private AppOpsManager mAppOps;
+
+    private volatile int mState = BluetoothAdapter.STATE_OFF;
+    private volatile Protocol.Adapter mAdapter;
+    private boolean mPoweringOn;   // BLE_TURNING_ON: the desktop's adapter was switched on, its state is awaited
+    private boolean mLeaving;      // the desktop's adapter went: BluetoothManagerService was asked to switch off
+
+    /** An app that discovers: its package, the location permission its results need (null: none), neverForLocation */
+    private record Discovering(String packageName, String permission, boolean disavowedLocation) {}
+    private final List<Discovering> mDiscovering = new ArrayList<>();
+    private final Set<String> mFound = new HashSet<>();   // the devices told in this discovery
+    private volatile boolean mDiscovery;
+    private volatile long mDiscoveryEnd;
+    private int mSessionTransport = -1;   // the helper's discovery session: its transport, -1: none
+    private boolean mSessionDuplicates;
+
+    @Override public void onCreate() {
+        super.onCreate();
+        mBluetoothAdapter = getSystemService(BluetoothManager.class).getAdapter();
+        mAppOps = getSystemService(AppOpsManager.class);
+        invalidateCaches();
+    }
+
+    @Override public IBinder onBind(Intent intent) { return mAdapterBinder; }
+
+    /** What framework-bluetooth caches of this service's answers in every process (IpcDataCache) is asked anew */
+    private static void invalidateCaches() {
+        BluetoothAdapter.invalidateGetProfileConnectionStateCache();
+        BluetoothAdapter.invalidateIsOffloadedFilteringSupportedCache();
+        BluetoothDevice.invalidateBluetoothGetBondStateCache();
+        BluetoothAdapter.invalidateGetAdapterConnectionStateCache();
+    }
+
+    // ---- the adapter's state, as BluetoothManagerService runs it (IAdapter)
+
+    private final IAdapter.Stub mAdapterBinder = new IAdapter.Stub() {
+        /** AdapterBinder of the Bluetooth app: BLUETOOTH_PRIVILEGED, and the system or the user in front */
+        private boolean allowed(String method) {
+            enforceCallingOrSelfPermission(BLUETOOTH_PRIVILEGED, null);
+            return Utils.callerIsSystemOrActiveOrManagedUser(StackService.this, TAG, method);
+        }
+        @Override public void offToBleOn(boolean quietMode, String hciInstanceName) { if (allowed("offToBleOn")) mHandler.post(StackService.this::offToBleOn); }
+        @Override public void onToBleOn() { if (allowed("onToBleOn")) mHandler.post(StackService.this::onToBleOn); }
+        @Override public void bleOnToOn() { if (allowed("bleOnToOn")) mHandler.post(StackService.this::bleOnToOn); }
+        @Override public void bleOnToOff() { if (allowed("bleOnToOff")) mHandler.post(StackService.this::bleOnToOff); }
+        @Override public void registerCallback(IBluetoothCallback callback) {
+            if (!allowed("registerCallback")) return;
+            mCallbacks.register(callback);
+            try { callback.setAdapterServiceBinder(mBinder); } catch (RemoteException e) { Log.w(TAG, "registerCallback: " + e); }
+        }
+        @Override public void unregisterCallback(IBluetoothCallback callback) { if (allowed("unregisterCallback")) mCallbacks.unregister(callback); }
+        @Override public void unregAllGattClient() { enforceCallingOrSelfPermission(BLUETOOTH_PRIVILEGED, null); }   // no GATT clients yet
+        @Override public void killBluetoothProcess() {
+            enforceCallingPermission(BLUETOOTH_PRIVILEGED, null);
+            Log.i(TAG, "killBluetoothProcess");
+            mHandler.post(() -> System.exit(0));   // on the main thread, after what is queued there
+        }
+    };
+
+    private interface CallbackCall { void run(IBluetoothCallback callback) throws RemoteException; }
+
+    private void toSystemServer(CallbackCall call) {
+        int n = mCallbacks.beginBroadcast();
+        for (int i = 0; i < n; i++) {
+            try { call.run(mCallbacks.getBroadcastItem(i)); } catch (RemoteException e) { Log.w(TAG, "callback: " + e); }
+        }
+        mCallbacks.finishBroadcast();
+    }
+
+    private void setState(int to) {
+        int from = mState;
+        mState = to;
+        Log.i(TAG, "state " + BluetoothAdapter.nameForState(from) + " -> " + BluetoothAdapter.nameForState(to));
+        toSystemServer(c -> c.onBluetoothStateChange(from, to));
+    }
+
+    private void offToBleOn() {
+        if (mState != BluetoothAdapter.STATE_OFF) return;
+        setState(BluetoothAdapter.STATE_BLE_TURNING_ON);
+        if (!mHelper.open()) { off(); return; }
+        mHelper.request(Protocol.HELLO, reply -> {
+            if (mState != BluetoothAdapter.STATE_BLE_TURNING_ON) return;
+            if (reply.status != 0) { Log.e(TAG, "the Bluetooth helper refused the session: " + reply.status); off(); return; }
+            mAdapter = new Protocol.Adapter(reply);
+            if (!mAdapter.present) { Log.w(TAG, "the desktop has no Bluetooth adapter"); off(); return; }
+            if (mAdapter.powered) { loadDevices(); return; }
+            Log.i(TAG, "switching the desktop's Bluetooth adapter on");
+            mPoweringOn = true;
+            mHandler.postDelayed(mPowerOnTimeout, POWER_ON_MS);
+            mHelper.request(Protocol.POWER_ON, on -> {
+                if (on.status != 0 && mPoweringOn) { Log.e(TAG, "the desktop's adapter was not switched on: " + on.status); off(); }
+            });
+        }, Protocol.u32(Protocol.VERSION));
+    }
+
+    private final Runnable mPowerOnTimeout = () -> { Log.e(TAG, "the desktop's adapter did not come on"); off(); };
+
+    /** BLE_TURNING_ON with the adapter on: BlueZ's devices, then BLE_ON */
+    private void loadDevices() {
+        mPoweringOn = false;
+        mHandler.removeCallbacks(mPowerOnTimeout);
+        mHelper.request(Protocol.DEVICE_LIST, reply -> {
+            if (mState != BluetoothAdapter.STATE_BLE_TURNING_ON) return;
+            if (reply.status != 0) { off(); return; }
+            Protocol.Adapter a = mAdapter;
+            toSystemServer(c -> { c.onAdapterNameChange(a.alias); c.onAdapterAddressChange(a.address); });
+            invalidateCaches();
+            setState(BluetoothAdapter.STATE_BLE_ON);
+        });
+    }
+
+    /** From any state to OFF: the session with the helper ends */
+    private void off() {
+        mPoweringOn = false;
+        mHandler.removeCallbacks(mPowerOnTimeout);
+        mScan.off();
+        endDiscovery(false);
+        mHelper.close();
+        mSessionTransport = -1;
+        mDevices.clear();
+        invalidateCaches();
+        if (mState != BluetoothAdapter.STATE_OFF) setState(BluetoothAdapter.STATE_OFF);
+    }
+
+    private void bleOnToOn() {
+        if (mState != BluetoothAdapter.STATE_BLE_ON) return;
+        setState(BluetoothAdapter.STATE_TURNING_ON);
+        setState(BluetoothAdapter.STATE_ON);
+    }
+
+    private void onToBleOn() {
+        if (mState != BluetoothAdapter.STATE_ON) return;
+        setState(BluetoothAdapter.STATE_TURNING_OFF);
+        mScan.off();
+        endDiscovery(true);
+        setState(BluetoothAdapter.STATE_BLE_ON);
+    }
+
+    private void bleOnToOff() {
+        if (mState != BluetoothAdapter.STATE_BLE_ON) return;
+        setState(BluetoothAdapter.STATE_BLE_TURNING_OFF);
+        off();
+    }
+
+    // ---- the helper's events
+
+    @Override public void onEvent(Protocol.Message event) {
+        switch (event.type) {
+            case Protocol.ADAPTER -> adapterChanged(new Protocol.Adapter(event));
+            case Protocol.DEVICE -> deviceChanged(new Protocol.Device(event));
+            case Protocol.DEVICE_GONE -> deviceGone(event.address());
+            default -> Log.w(TAG, "helper: event " + event.type);
+        }
+    }
+
+    /** Without the service there is no way to BlueZ: this process ends, as a stack that crashed; BluetoothManagerService starts it anew */
+    @Override public void onGone() { System.exit(1); }
+
+    private void adapterChanged(Protocol.Adapter now) {
+        Protocol.Adapter before = mAdapter;
+        mAdapter = now;
+        if (mState == BluetoothAdapter.STATE_OFF || before == null) return;
+        if (mPoweringOn) { if (now.usable()) loadDevices(); return; }
+        if (!now.usable()) { desktopOff(); return; }
+        if (!now.alias.equals(before.alias)) {
+            toSystemServer(c -> c.onAdapterNameChange(now.alias));
+            if (mState == BluetoothAdapter.STATE_ON) {
+                sendBroadcastAsUser(new Intent(BluetoothAdapter.ACTION_LOCAL_NAME_CHANGED).putExtra(BluetoothAdapter.EXTRA_LOCAL_NAME, now.alias)
+                        .addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY_BEFORE_BOOT), UserHandle.ALL, BLUETOOTH_CONNECT, Utils.getTempBroadcastBundle());
+            }
+        }
+        if (!now.address.equals(before.address)) toSystemServer(c -> c.onAdapterAddressChange(now.address));
+        if (scanMode(now) != scanMode(before) && mState == BluetoothAdapter.STATE_ON) {
+            sendBroadcast(new Intent(BluetoothAdapter.ACTION_SCAN_MODE_CHANGED).putExtra(BluetoothAdapter.EXTRA_SCAN_MODE, scanMode(now))
+                    .addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY_BEFORE_BOOT), BLUETOOTH_SCAN, Utils.getTempBroadcastBundle());
+        }
+    }
+
+    static int scanMode(Protocol.Adapter a) {
+        return a.discoverable ? BluetoothAdapter.SCAN_MODE_CONNECTABLE_DISCOVERABLE : a.connectable ? BluetoothAdapter.SCAN_MODE_CONNECTABLE
+                : BluetoothAdapter.SCAN_MODE_NONE;
+    }
+
+    /**
+     * The desktop switched its adapter off, or the adapter or bluetoothd went: Android's Bluetooth goes off as when its user
+     * switches it off, by BluetoothManagerService (which would start a stack that only reported OFF again), not persisted.
+     * PowerObserver switches it on again with the desktop's adapter.
+     */
+    private void desktopOff() {
+        if (mLeaving) return;
+        mLeaving = true;
+        Log.i(TAG, "the desktop's Bluetooth adapter is off or gone: Android's Bluetooth goes off");
+        mScan.off();
+        endDiscovery(true);
+        mSessionTransport = -1;
+        startService(new Intent(this, PowerObserver.class));
+        if (!mBluetoothAdapter.disable(false)) Log.e(TAG, "BluetoothManagerService did not take the switch-off");
+    }
+
+    private void deviceChanged(Protocol.Device now) {
+        Protocol.Device before = mDevices.put(now.address, now);
+        boolean on = mState == BluetoothAdapter.STATE_ON;
+        BluetoothDevice device = remote(now);
+        if (before == null || before.bondState() != now.bondState()) {
+            BluetoothDevice.invalidateBluetoothGetBondStateCache();
+            int was = before == null ? BluetoothDevice.BOND_NONE : before.bondState();
+            if (on && was != now.bondState()) bondStateChanged(device, was, now.bondState());
+        }
+        boolean connected = now.is(Protocol.DEVICE_CONNECTED);
+        if (connected != (before != null && before.is(Protocol.DEVICE_CONNECTED))) connectionChanged(device, now, connected);
+        if (on && before != null) {
+            if (!now.name.isEmpty() && !now.name.equals(before.name)) {
+                sendBroadcast(new Intent(BluetoothDevice.ACTION_NAME_CHANGED).putExtra(BluetoothDevice.EXTRA_DEVICE, device)
+                        .putExtra(BluetoothDevice.EXTRA_NAME, now.name).addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY_BEFORE_BOOT),
+                        BLUETOOTH_CONNECT, Utils.getTempBroadcastBundle());
+            }
+            if (!now.alias.equals(before.alias)) {
+                sendBroadcast(new Intent(BluetoothDevice.ACTION_ALIAS_CHANGED).putExtra(BluetoothDevice.EXTRA_DEVICE, device)
+                        .putExtra(BluetoothDevice.EXTRA_NAME, now.alias), BLUETOOTH_CONNECT, Utils.getTempBroadcastBundle());
+            }
+            if (now.deviceClass != before.deviceClass) {
+                sendBroadcast(new Intent(BluetoothDevice.ACTION_CLASS_CHANGED).putExtra(BluetoothDevice.EXTRA_DEVICE, device)
+                        .putExtra(BluetoothDevice.EXTRA_CLASS, new BluetoothClass(now.deviceClass))
+                        .addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY_BEFORE_BOOT), BLUETOOTH_CONNECT, Utils.getTempBroadcastBundle());
+            }
+            if (now.battery != before.battery) {
+                sendBroadcast(new Intent(BluetoothDevice.ACTION_BATTERY_LEVEL_CHANGED).putExtra(BluetoothDevice.EXTRA_DEVICE, device)
+                        .putExtra(BluetoothDevice.EXTRA_BATTERY_LEVEL, batteryLevel(now))
+                        .addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY_BEFORE_BOOT | Intent.FLAG_RECEIVER_INCLUDE_BACKGROUND),
+                        BLUETOOTH_CONNECT, Utils.getTempBroadcastBundle());
+            }
+        }
+        if (now.rssi == Protocol.NONE) return;   // not seen by a discovery now
+        if (mDiscovery) found(now);
+        if (now.is(Protocol.DEVICE_LE)) mScan.advertisement(now);
+    }
+
+    private void deviceGone(String address) {
+        Protocol.Device before = mDevices.remove(address);
+        if (before == null) return;
+        BluetoothDevice device = remote(before);
+        if (before.is(Protocol.DEVICE_CONNECTED)) connectionChanged(device, before, false);
+        if (before.bondState() != BluetoothDevice.BOND_NONE) {
+            BluetoothDevice.invalidateBluetoothGetBondStateCache();
+            if (mState == BluetoothAdapter.STATE_ON) bondStateChanged(device, before.bondState(), BluetoothDevice.BOND_NONE);
+        }
+    }
+
+    private void bondStateChanged(BluetoothDevice device, int from, int to) {
+        sendBroadcastAsUser(new Intent(BluetoothDevice.ACTION_BOND_STATE_CHANGED).putExtra(BluetoothDevice.EXTRA_DEVICE, device)
+                .putExtra(BluetoothDevice.EXTRA_BOND_STATE, to).putExtra(BluetoothDevice.EXTRA_PREVIOUS_BOND_STATE, from),
+                UserHandle.ALL, BLUETOOTH_CONNECT, Utils.getTempBroadcastBundle());
+    }
+
+    /** A device's link to the adapter came or went (BlueZ's Connected: whoever connected it, the desktop or this world) */
+    private void connectionChanged(BluetoothDevice device, Protocol.Device d, boolean connected) {
+        BluetoothAdapter.invalidateGetAdapterConnectionStateCache();
+        if (mState != BluetoothAdapter.STATE_ON) return;
+        int transport = d.is(Protocol.DEVICE_BREDR) ? BluetoothDevice.TRANSPORT_BREDR : BluetoothDevice.TRANSPORT_LE;
+        sendBroadcast(new Intent(connected ? BluetoothDevice.ACTION_ACL_CONNECTED : BluetoothDevice.ACTION_ACL_DISCONNECTED)
+                .putExtra(BluetoothDevice.EXTRA_DEVICE, device).putExtra(BluetoothDevice.EXTRA_TRANSPORT, transport)
+                .addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY_BEFORE_BOOT | Intent.FLAG_RECEIVER_INCLUDE_BACKGROUND),
+                BLUETOOTH_CONNECT, Utils.getTempBroadcastBundle());
+        int n = mConnectionCallbacks.beginBroadcast();
+        for (int i = 0; i < n; i++) {
+            try {
+                if (connected) mConnectionCallbacks.getBroadcastItem(i).onDeviceConnected(device);
+                else mConnectionCallbacks.getBroadcastItem(i).onDeviceDisconnected(device, android.bluetooth.BluetoothStatusCodes.ERROR_UNKNOWN);
+            } catch (RemoteException e) { Log.w(TAG, "connection callback: " + e); }
+        }
+        mConnectionCallbacks.finishBroadcast();
+    }
+
+    // ---- what the binders read
+
+    int state() { return mState; }
+    boolean isOn() { return mState == BluetoothAdapter.STATE_ON; }
+    /** The desktop's adapter as last told; null before the first start */
+    Protocol.Adapter adapter() { return mAdapter; }
+    Collection<Protocol.Device> devices() { return mDevices.values(); }
+    Protocol.Device device(String address) { return address == null ? null : mDevices.get(address); }
+    Protocol.Device device(BluetoothDevice device) { return device == null ? null : mDevices.get(device.getAddress()); }
+    BluetoothDevice remote(Protocol.Device d) {
+        return d.is(Protocol.DEVICE_BREDR) ? mBluetoothAdapter.getRemoteDevice(d.address) : mBluetoothAdapter.getRemoteLeDevice(d.address, d.androidAddressType());
+    }
+    IBinder scanBinder() { return mScan; }
+    static int batteryLevel(Protocol.Device d) { return d == null || d.battery > 100 ? BluetoothDevice.BATTERY_LEVEL_UNKNOWN : d.battery; }
+    void runOnMain(Runnable r) { mHandler.post(r); }
+
+    /** A request to the helper from a binder thread: its status, -ETIMEDOUT without a reply in time */
+    int requestAndWait(int type, byte... body) {
+        CompletableFuture<Integer> status = new CompletableFuture<>();
+        mHandler.post(() -> mHelper.request(type, reply -> status.complete(reply.status), body));
+        try { return status.get(REPLY_MS, TimeUnit.MILLISECONDS); }
+        catch (InterruptedException | java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) { return -110; }
+    }
+
+    /** BluetoothDevice.fetchUuidsWithSdp: ACTION_UUID with the services BlueZ has found of the device. False: no such device */
+    boolean sendUuids(BluetoothDevice device) {
+        Protocol.Device d = device(device);
+        if (d == null) return false;
+        mHandler.post(() -> sendBroadcast(new Intent(BluetoothDevice.ACTION_UUID).putExtra(BluetoothDevice.EXTRA_DEVICE, device)
+                .putExtra(BluetoothDevice.EXTRA_UUID, d.uuids.isEmpty() ? null : d.uuids.toArray(new android.os.ParcelUuid[0])),
+                BLUETOOTH_CONNECT, Utils.getTempBroadcastBundle()));
+        return true;
+    }
+
+    // What the Bluetooth app's permission checks (com.android.bluetooth.Utils) ask its AdapterService
+
+    public int getRemoteClass(BluetoothDevice device) { Protocol.Device d = device(device); return d == null ? 0 : d.deviceClass; }
+    /** No device metadata: BlueZ keeps none */
+    public byte[] getMetadata(BluetoothDevice device, int key) { return null; }
+    /** BlueZ names a device by its identity address */
+    public String getIdentityAddress(String address) { return device(address) == null ? null : address; }
+    public byte[] getByteIdentityAddress(BluetoothDevice device) { return device(device) == null ? null : Utils.getByteAddress(device); }
+
+    // ---- discovery (BluetoothAdapter.startDiscovery): BR/EDR and LE, for the apps that asked, 12.8 s
+
+    /** AdapterService.startDiscovery of the Bluetooth app: who gets the results, with which location permission */
+    boolean startDiscovery(AttributionSource source) {
+        UserHandle user = Binder.getCallingUserHandle();
+        String pkg = source.getPackageName();
+        mAppOps.checkPackage(Binder.getCallingUid(), pkg);
+        boolean isQApp = Utils.checkCallerTargetSdk(this, pkg, Build.VERSION_CODES.Q);
+        boolean disavowed = Utils.hasDisavowedLocationForScan(this, source, false);
+        String permission = null;
+        if (Utils.checkCallerHasNetworkSettingsPermission(this)) permission = NETWORK_SETTINGS;
+        else if (Utils.checkCallerHasNetworkSetupWizardPermission(this)) permission = NETWORK_SETUP_WIZARD;
+        else if (!disavowed) {
+            if (isQApp) {
+                if (!Utils.checkCallerHasFineLocation(this, source, user)) return false;
+                permission = ACCESS_FINE_LOCATION;
+            } else {
+                if (!Utils.checkCallerHasCoarseLocation(this, source, user)) return false;
+                permission = ACCESS_COARSE_LOCATION;
+            }
+        }
+        Discovering who = new Discovering(pkg, permission, disavowed);
+        CompletableFuture<Boolean> started = new CompletableFuture<>();
+        mHandler.post(() -> {
+            if (!isOn()) { started.complete(false); return; }
+            mDiscovering.add(who);
+            if (mDiscovery) { started.complete(true); return; }
+            mDiscovery = true;
+            mFound.clear();
+            updateSession(ok -> {
+                if (!ok) { mDiscovery = false; mDiscovering.clear(); started.complete(false); return; }
+                mDiscoveryEnd = System.currentTimeMillis() + DISCOVERY_MS;
+                mHandler.postDelayed(mDiscoveryTimeout, DISCOVERY_MS);
+                sendBroadcast(new Intent(BluetoothAdapter.ACTION_DISCOVERY_STARTED), BLUETOOTH_SCAN, Utils.getTempBroadcastBundle());
+                for (Protocol.Device d : mDevices.values()) if (d.rssi != Protocol.NONE) found(d);   // in range already
+                started.complete(true);
+            });
+        });
+        try { return started.get(REPLY_MS, TimeUnit.MILLISECONDS); }
+        catch (InterruptedException | java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) { return false; }
+    }
+
+    private final Runnable mDiscoveryTimeout = () -> endDiscovery(true);
+
+    boolean cancelDiscovery() { mHandler.post(() -> endDiscovery(true)); return true; }
+    boolean isDiscovering() { return mDiscovery; }
+    long discoveryEndMillis() { return mDiscoveryEnd; }
+
+    private void endDiscovery(boolean tell) {
+        if (!mDiscovery) return;
+        mDiscovery = false;
+        mHandler.removeCallbacks(mDiscoveryTimeout);
+        mDiscovering.clear();
+        mDiscoveryEnd = System.currentTimeMillis();
+        if (tell) updateSession(ok -> {});
+        android.app.BroadcastOptions options = Utils.getTempBroadcastOptions();
+        options.setDeliveryGroupPolicy(android.app.BroadcastOptions.DELIVERY_GROUP_POLICY_MOST_RECENT);
+        options.setDeferralPolicy(android.app.BroadcastOptions.DEFERRAL_POLICY_UNTIL_ACTIVE);
+        sendBroadcast(new Intent(BluetoothAdapter.ACTION_DISCOVERY_FINISHED), BLUETOOTH_SCAN, options.toBundle());
+    }
+
+    /** RemoteDevices.deviceFoundCallback of the Bluetooth app: ACTION_FOUND to each app that discovers, once per discovery */
+    private void found(Protocol.Device d) {
+        if (!mFound.add(d.address)) return;
+        BluetoothDevice device = remote(d);
+        Intent intent = new Intent(BluetoothDevice.ACTION_FOUND).putExtra(BluetoothDevice.EXTRA_DEVICE, device)
+                .putExtra(BluetoothDevice.EXTRA_CLASS, new BluetoothClass(d.deviceClass)).putExtra(BluetoothDevice.EXTRA_RSSI, (short) d.rssi)
+                .putExtra(BluetoothDevice.EXTRA_NAME, d.name.isEmpty() ? null : d.name)
+                .putExtra(BluetoothDevice.EXTRA_IS_COORDINATED_SET_MEMBER, false);
+        boolean beacon = ScanBinder.isLocationBeacon(d);
+        for (Discovering who : mDiscovering) {
+            if (who.disavowedLocation() && beacon) continue;
+            intent.setPackage(who.packageName());
+            if (who.permission() != null) {
+                sendBroadcastMultiplePermissions(intent, new String[] {BLUETOOTH_SCAN, who.permission()}, Utils.getTempBroadcastOptions());
+            } else {
+                sendBroadcast(intent, BLUETOOTH_SCAN, Utils.getTempBroadcastBundle());
+            }
+        }
+    }
+
+    /**
+     * The helper's one discovery session with BlueZ as the world needs it now: BR/EDR and LE while an app discovers, LE with
+     * every advertisement while only LE scans run, none else. BlueZ goes on discovering for the desktop and its other
+     * clients, whatever this session does. On the main thread; done hears whether BlueZ took it.
+     */
+    void updateSession(Consumer<Boolean> done) {
+        boolean scanning = mScan.scanning();
+        int transport = mDiscovery ? Protocol.TRANSPORT_AUTO : scanning ? Protocol.TRANSPORT_LE : -1;
+        if (transport == mSessionTransport && (transport == -1 || scanning == mSessionDuplicates)) { done.accept(true); return; }
+        if (transport == -1) {
+            mSessionTransport = -1;
+            mHelper.request(Protocol.DISCOVERY_STOP, reply -> done.accept(reply.status == 0));
+            return;
+        }
+        mHelper.request(Protocol.DISCOVERY_START, reply -> {
+            if (reply.status == 0) { mSessionTransport = transport; mSessionDuplicates = scanning; }
+            else Log.e(TAG, "BlueZ did not start the discovery: " + reply.status);
+            done.accept(reply.status == 0);
+        }, (byte) transport, (byte) (scanning ? 1 : 0));
+    }
+}
