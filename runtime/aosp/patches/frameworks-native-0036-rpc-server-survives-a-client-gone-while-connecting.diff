@@ -1,0 +1,21 @@
+diff --git a/libs/binder/RpcServer.cpp b/libs/binder/RpcServer.cpp
+--- a/libs/binder/RpcServer.cpp
++++ b/libs/binder/RpcServer.cpp
+@@ -609,8 +609,15 @@
+         }
+ 
+         if (incoming) {
+-            LOG_ALWAYS_FATAL_IF(OK != session->addOutgoingConnection(std::move(client), true),
+-                                "server state must already be initialized");
++            // The connection's init is sent to the client here. It fails when the client is gone
++            // or the session is shutting down (a client that died while it was connecting): that
++            // has shut the session down (RpcState::rpcSend) and ends this connection. It says
++            // nothing about the state of the server.
++            if (status_t addStatus = session->addOutgoingConnection(std::move(client), true);
++                addStatus != OK) {
++                ALOGE("Could not add a connection for calls to the client of a session: %s",
++                      statusToString(addStatus).c_str());
++            }
+             return;
+         }
+ 

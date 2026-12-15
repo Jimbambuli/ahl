@@ -59,3 +59,4 @@ frameworks/native frameworks-native-0033-inputflinger-event-hub-beside-a-desktop
 frameworks/native frameworks-native-0034-inputflinger-joystick-reset-tells-its-axes-centred.diff
 hardware/interfaces hardware-interfaces-0004-external-camera-facing-and-devices-of-one-camera.diff
 frameworks/native frameworks-native-0035-rpc-death-notice-with-the-thread-s-identity.diff
+frameworks/native frameworks-native-0036-rpc-server-survives-a-client-gone-while-connecting.diff
