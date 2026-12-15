@@ -25,6 +25,8 @@ public class Main extends Activity implements InputManager.InputDeviceListener {
         for (int id : im.getInputDeviceIds()) describe("list", InputDevice.getDevice(id));
         for (int id : im.getInputDeviceIds()) if (InputDevice.getDevice(id) != null && InputDevice.getDevice(id).supportsSource(InputDevice.SOURCE_GAMEPAD)) outputs(InputDevice.getDevice(id));
         for (int id : im.getInputDeviceIds()) if (InputDevice.getDevice(id) != null) sensors(InputDevice.getDevice(id));
+        // the evdev nodes are the input service's alone: an app's sandbox has none
+        log("sandbox /dev/input " + (new java.io.File("/dev/input").exists() ? "there" : "none"));
         Vibrator v = getSystemService(Vibrator.class);
         log("system vibrator " + v.hasVibrator() + " amplitude " + v.hasAmplitudeControl());
         v.vibrate(VibrationEffect.createOneShot(120, VibrationEffect.DEFAULT_AMPLITUDE));

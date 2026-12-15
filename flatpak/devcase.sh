@@ -93,12 +93,13 @@
 #          are reported with Google's certificate), what an app with Play Services gets (account authenticator, push
 #          registration, licensing, location service) and microG's self-check page (tests/smoke/microgcheck.sh, natively the
 #          part microg)
-#   gamepad game controllers (AHL 8.3 §7): AOSP's EventHub reads /dev/input, which the Flatpak has only with the right
-#          --device=input. The manifest has not got it: the world starts as a device without game controllers (no
-#          /dev/input, the app lists the seat's devices alone, nothing fails). Then the same installation started with the
-#          right for this run alone (flatpak run --device=input, no override kept): the test pad (tests/smoke/uinput.py,
-#          outside the Flatpak) is listed, its button reaches the app in the test session's KWin, a pad made meanwhile
-#          comes and goes, the desktop's test keyboard is closed unread (natively the part input)
+#   gamepad game controllers (AHL 8.3 §7): AOSP's EventHub reads /dev/input, which the Flatpak has with the manifest's right
+#          --device=input. Started without it for this run alone (flatpak run --nodevice=input, as a user's override
+#          would, and as a Flatpak before 1.15.6 starts it, which does not know the device) the world is a device without
+#          game controllers (no /dev/input, the app lists the seat's devices alone, nothing fails). Then the same
+#          installation started with the manifest's rights: the test pad (tests/smoke/uinput.py, outside the Flatpak) is
+#          listed, its button reaches the app in the test session's KWin, a pad made meanwhile comes and goes, the
+#          desktop's test keyboard is closed unread, the app's own sub-sandbox has no /dev/input (natively the part input)
 #   sensors the desktop's sensors (AHL 8.3 §8): a fake iio-sensor-proxy (tests/smoke/sensorfake.py) with a light, a proximity
 #          and an orientation sensor on a test bus, which Flatpak proxies as the system bus. The manifest has the right to
 #          talk to it; started without it for this run alone (flatpak run --system-no-talk-name=net.hadess.SensorProxy, as
@@ -252,14 +253,14 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
   if [ '$C' = pidns ]; then   # a file of the desktop the Flatpak does not see, for it through the session'"'"'s document portal (OUTDIR/doc-path: its place in the portal'"'"'s mount)
     echo "hallo dokument" > '$DD'/reopen-doc.txt; timeout 30 flatpak document-export -r -a '$ID' '$DD'/reopen-doc.txt > '$O'/doc.txt 2>&1
     sed -n "s|.*/doc/\\([^/]*/reopen-doc.txt\\)$|\\1|p" '$O'/doc.txt > '$O'/doc-path; fi
-  flatpak run --user --die-with-parent --branch='$BR' $([ '$C' = sensors ] && echo --system-no-talk-name=net.hadess.SensorProxy) --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' '$C'
+  flatpak run --user --die-with-parent --branch='$BR' $([ '$C' = sensors ] && echo --system-no-talk-name=net.hadess.SensorProxy) $([ '$C' = gamepad ] && echo --nodevice=input) --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' '$C'
   if [ '$C' = update ]; then   # the update between two starts (no world runs), then a start without a change
     flatpak update --user -y --noninteractive --commit='"$FP_UPDATE_COMMIT"' '$ID'//'$BR' > '$O'/update.txt 2>&1; echo "update rc $?" >> '$O'/update.txt
     for n in 2 3; do flatpak run --user --die-with-parent --branch='$BR' --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' update$n; done; fi
   [ '$C' = entries ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' entries2   # the next start
   [ '$C' = camdialog ] && { flatpak permissions devices > '$O'/permissions-allowed.txt 2>&1; flatpak run --user --die-with-parent --branch='$BR' --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' camdialog2; }   # the next start: the desktop kept the yes
   [ '$C' = keep ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' keep2   # the next start on the same data
-  [ '$C' = gamepad ] && flatpak run --user --die-with-parent --branch='$BR' --device=input --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' gamepad2   # the next start, with /dev/input
+  [ '$C' = gamepad ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' gamepad2   # the next start, with the rights of the manifest
   [ '$C' = sensors ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' sensors2   # the next start, with the rights of the manifest
   kill $(jobs -p) 2>/dev/null; true' > $O/run.txt 2>&1
 echo "flatpak run rc=$? $(( $(date +%s)-t0 )) s" >> $O/run.txt; [ -n "$HS" ] && { kill $HS; wait $HS; } 2>/dev/null; sleep 6   # sub-sandboxes end with their spawn (box.sh, render-server.sh)
@@ -454,13 +455,15 @@ case $C in
     chk "... the app lists the light, the proximity and the device orientation sensor, the features follow" "grep -q 'SENS sensors 4\$' $O/app2.txt && grep -q 'SENS default light 5 ' $O/app2.txt && grep -q 'SENS default proximity 8 .* wakeup true' $O/app2.txt && grep -q 'SENS default orientation 27 ' $O/app2.txt && grep -q 'SENS feature light true proximity true accelerometer false' $O/app2.txt"
     chk "... its listener gets the readings of now and the changes" "grep -q 'SENS event 5 120.0 age ok' $O/app2.txt && grep -q 'SENS event 8 5.0 age ok' $O/app2.txt && grep -q 'SENS event 27 0.0 age ok' $O/app2.txt && grep -q 'SENS event 5 300.5 age ok' $O/app2.txt && grep -q 'SENS event 8 0.0 age ok' $O/app2.txt && grep -q 'SENS event 27 3.0 age ok' $O/app2.txt";;
   gamepad) TG=$(sed -n 's/.*"ahl test gamepad \(fp[0-9]*\)".*/\1/p' $O/app2.txt | head -1)
-    chk "the Flatpak's permissions have no input devices (the manifest's), and the sandbox no /dev/input" "grep -q '^devices=' $O/permissions.txt && ! grep '^devices=' $O/permissions.txt | grep -qE 'input|all' && grep -qx 'no /dev/input' $O/devinput.txt"
+    chk "the manifest has the right to the input devices, and no other device but the GPU" "grep -qx 'devices=dri;input;' $O/permissions.txt"
+    chk "started with --nodevice=input: the sandbox has no /dev/input" "grep -qx 'no /dev/input' $O/devinput.txt"
     chk "... the world is a device without game controllers: the app lists the seat's devices alone, nothing fails" "grep -q 'PAD list id [0-9]* \"AHL Wayland pointer\"' $O/app.txt && ! grep -qE 'gamepad=true|joystick=true|ahl test' $O/app.txt && ! grep -aqE 'FATAL EXCEPTION|Fatal signal' $O/logcat.txt"
-    chk "started with --device=input: the pad of /dev/input is listed with its identity and sources (AOSP's EventHub and key layout)" "[ -n '$TG' ] && grep -qE 'PAD list id [0-9]+ \"ahl test gamepad $TG\" 045e:028e desc [0-9a-f]{40} sources 0x1000511 gamepad=true joystick=true controller [0-9]+ external true' $O/app2.txt"
+    chk "started with the manifest's rights: the pad of /dev/input is listed with its identity and sources (AOSP's EventHub and key layout)" "[ -n '$TG' ] && grep -qE 'PAD list id [0-9]+ \"ahl test gamepad $TG\" 045e:028e desc [0-9a-f]{40} sources 0x1000511 gamepad=true joystick=true controller [0-9]+ external true' $O/app2.txt"
     chk "... its button and stick reach the app whose window has the seat's keyboard focus ($COMP)" "grep -q \"event hub source: the seat's keyboard focus on a window\" $O/logcat2.txt && grep -q 'PAD key down KEYCODE_BUTTON_A scan 304 dev [0-9]* source 0x501' $O/app2.txt && grep -qE 'PAD motion ACTION_MOVE dev [0-9]+ source 0x1000010 X=1.000' $O/app2.txt"
     chk "... its rumble reaches the device" "grep -q 'ff 0 strong 32768 weak 32768 ms 300' $O/uinput.log"
     chk "... a pad made meanwhile comes, its button arrives, it goes" "grep -qE 'PAD added id [0-9]+ \"ahl test gamepad late $TG\" 1209:7a7d' $O/app2.txt && [ \$(grep -c 'PAD key down KEYCODE_BUTTON_A' $O/app2.txt) = 2 ] && grep -q 'PAD removed id' $O/app2.txt"
     chk "... the desktop's keyboard is no device of Android's: closed unread" "grep -q '\"ahl test keyboard $TG\" is the desktop.s: closed' $O/logcat2.txt && ! grep -q 'ahl test keyboard' $O/app2.txt"
+    chk "... the app's own sub-sandbox has no /dev/input (the nodes are the input service's alone)" "grep -q 'PAD sandbox /dev/input none' $O/app2.txt && ! grep -q 'PAD sandbox /dev/input there' $O/app2.txt"
     chk "no crash with the right" "! grep -aqE 'FATAL EXCEPTION|Fatal signal' $O/logcat2.txt";;
   # (norecord: in a Flatpak the world's exit record of a process a signal ended has no reason and status, x86_64 code's as
   # well; open, not the bridge's: the crash dump of the process names the filter)

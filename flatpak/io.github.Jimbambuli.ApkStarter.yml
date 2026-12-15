@@ -13,6 +13,10 @@ finish-args:
   - --socket=wayland
   # GPU: the render servers of the processes that draw (Venus); Mesa from the runtime's GL extension
   - --device=dri
+  # the desktop's game controllers: AOSP's EventHub reads /dev/input (aosp/vendor/ahl/input); devices that are not game
+  # controllers stay the desktop's (closed unread, they come through Wayland). Flatpak before 1.15.6 does not know the
+  # device and leaves it out: no game controllers there
+  - --device=input
   # the broker (ConnectivityService) and apps holding INTERNET; apps without it get --no-network
   - --share=network
   # the desktop's PipeWire: the audio HAL's streams (apk-starter names it to the broker as AHL_PIPEWIRE); thread priorities
