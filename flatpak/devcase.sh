@@ -107,6 +107,13 @@
 #          the portal (AccessCamera), is refused and does not start; its next is allowed and runs on the PipeWire connection
 #          the portal hands out (OpenPipeWireRemote): preview and JPEG with the test picture, a recorder's clip; the portal
 #          is asked once for the streams after its yes (natively the part camera, without a portal)
+#   setup  (needs the internet; a probe, tests/probes/setup) the Flatpak's starter app on a test session's desktop with a fake
+#          NetworkManager whose network is the machine's: «Get apps (Aurora Store)» (Aurora Store installed, an anonymous
+#          session, an app searched and installed), «Set up microG…», `apk-starter --setup-microg` for what is missing,
+#          signature spoofing, microG's services and self-check page, an app built with Google Play Services (FP_GAPP its
+#          APK, FP_GPKG its package) reaches GmsCore (setupcheck.sh, natively tests/probes/setup/setup.sh)
+#   setupneg the same with FP_STARTER_APK, a variant of the starter app built with other signers expected: every setup
+#          ends without an installation
 #   Results OUTDIR/summary.txt; exit 0 if all checks hold. Every process of the Flatpak must have ended afterwards.
 #   env FP_APKS: the test apps (the broker directory of the bau tree the Flatpak was built from; the product has none of them)
 O=$(mkdir -p $1 && readlink -f $1); C=$2; F=$(cd $(dirname $0) && pwd -P); S=$F/../tests/smoke
@@ -114,9 +121,11 @@ REF=${FP_REF:-io.github.Jimbambuli.ApkStarter//test099}; ID=${REF%//*} BR=${REF#
 mkdir -p $O/apk; for a in hello gamepad senstest systest web camtest ststarter isoapp isoapp2 isoshare isoshare2 isotest prov hellooverlay evtest shell shell2 nbtest nattest libdirx libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
 [ -n "$FP_STARTER_APK" ] && cp $FP_STARTER_APK $O/apk/starter.apk
 [ $C = update ] && [ -z "$FP_UPDATE_COMMIT" ] && { echo "devcase.sh update: FP_UPDATE_COMMIT, the commit to update to" >&2; exit 2; }
-{ [ $C = win ] || [ $C = arm64win ] || [ $C = microg ] || [ $C = gamepad ]; } && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh $C: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
+{ [ $C = win ] || [ $C = arm64win ] || [ $C = microg ] || [ $C = gamepad ] || [ $C = setup ] || [ $C = setupneg ]; } && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh $C: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
 COMP=${FP_COMPOSITOR:-kwin}; case $COMP in kwin|mutter) ;; *) echo "devcase.sh: FP_COMPOSITOR kwin or mutter" >&2; exit 2;; esac
 cp $F/devcase-in.sh $O/in.sh; cp $S/pidns.sh $S/nspid.py $S/arm64check.sh $S/microgcheck.sh $S/viewdump.py $O/; HT=$(mktemp -d /tmp/ahl-dev.XXXXXX)
+case $C in setup*) cp $F/../tests/probes/setup/setupcheck.sh $O/; rm -f $O/apk/gapp.apk $O/shot-want; [ -z "$FP_GAPP" ] || cp $FP_GAPP $O/apk/gapp.apk; echo "$FP_GPKG" > $O/gpkg
+  [ $C = setup ] || [ -n "$FP_STARTER_APK" ] || { echo "devcase.sh setupneg: FP_STARTER_APK, the variant of the starter app" >&2; exit 2; };; esac
 [ $C = microg ] && { mkdir -p $O/microg; cp ${FP_MICROG:?the directory with the APKs of microG}/*.apk $O/microg/ || exit 2; }   # into the Flatpak with OUTDIR
 DD=; [ $C = pidns ] && DD=$(mktemp -d /tmp/ahl-doc.XXXXXX)
 rm -f $O/shot-now $O/shot-done $O/shot.png $O/areas.txt $O/portal-end-now $O/world-ended $O/reuse-want $O/reuse.txt $O/in-done   # an earlier run's in the same directory
@@ -130,7 +139,7 @@ RH=; if [ $C = olddata ] || [ $C = devall ]; then RH=$(mktemp -d /tmp/ahlh.XXXXX
 [ $C = devall ] && flatpak override --user --device=all $ID
 t0=$(date +%s)
 timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
-  if [ '$C' = net ] || [ '$C' = download ]; then   # a fake NetworkManager on a test system bus (sysnet.sh), which Flatpak proxies as the system bus
+  if [ '$C' = net ] || [ '$C' = download ] || [ '$C' = setup ] || [ '$C' = setupneg ]; then   # a fake NetworkManager on a test system bus (sysnet.sh), which Flatpak proxies as the system bus
     python3 -I '$S'/nmfake.py '$O'/nm.ctl host > '$O'/nmfake.log 2>&1 &
     for i in $(seq 50); do grep -q "^bus " '$O'/nmfake.log && break; sleep 0.1; done
     export DBUS_SYSTEM_BUS_ADDRESS=$(sed -n "s/^bus //p" '$O'/nmfake.log); fi
@@ -156,6 +165,10 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     export AHL_PIPEWIRE=$XDG_RUNTIME_DIR/pipewire-0
     python3 -I '$F'/camportal.py $XDG_RUNTIME_DIR/pipewire-0 1,0 > '$O'/camportal.log 2>&1 &
     for i in $(seq 50); do dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Desktop 2>/dev/null | grep -q "boolean true" && break; sleep 0.1; done; fi
+  if [ '$C' = setup ] || [ '$C' = setupneg ]; then   # the desktop: KWin of this session; its screenshots as in.sh asks (OUTDIR/shot-want: the name)
+    KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen --socket ahlwin --width 1600 --height 1400 > '$O'/compositor.log 2>&1 &
+    for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlwin ] && break; sleep 0.2; done; export WAYLAND_DISPLAY=ahlwin
+    ( while :; do if [ -s '$O'/shot-want ]; then QT_QPA_PLATFORM=wayland spectacle -b -n -f -o '$O'/shot-$(cat '$O'/shot-want).png > /dev/null 2>&1; rm -f '$O'/shot-want; fi; sleep 0.2; done ) & fi
   if [ '$C' = arm64win ] || [ '$C' = microg ] || [ '$C' = gamepad ]; then   # the desktop: the compositor of this session; KWin'"'"'s screenshot when in.sh asks (the native app, microG'"'"'s self-check page shown)
     if [ '$COMP' = kwin ]; then
       KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen --socket ahlwin --width 1600 --height 1400 > '$O'/compositor.log 2>&1 &
@@ -423,6 +436,8 @@ case $C in
       "grep -q '^Success' $O/install-hello.txt && grep -aqE 'HELLO native arm64 via snprintf add 42 dir /data/app/.*/lib/arm64' $O/logcat.txt && grep -aqE 'HELLO vulkan .* 30 frames' $O/logcat.txt"
     chk "the native bridge ran both (Initialized Berberis)" "[ \$(grep -ac 'berberis: Initialized Berberis' $O/logcat.txt) -ge 2 ]"
     [ $COMP = kwin ] && chk "KWin's screenshot with the native app's window is there" "[ -s $O/shot.png ]";;
+  setup) GPKG=$FP_GPKG; . $O/setupcheck.sh; setup_checks;;
+  setupneg) . $O/setupcheck.sh; setup_neg_checks;;
   microg) MG=$O/microg; . $S/microgcheck.sh
     chk "microG's APKs are the repository's (SHA-256)" microg_apks
     microg_checks $O/logcat.txt

@@ -1,8 +1,8 @@
 # devcase-in.sh O HOME CASE: (inside the Flatpak's main sandbox, devcase.sh) the device-ART broker as apk-starter starts it (device-world.sh),
 # the world's log, then the steps of CASE through the shell (box.sh am: its own portal sub-sandbox); then every process ends
 O=$1; export AHL_TREE=/app/ahl AHL_HOME=$2; C=$3; B=/app/ahl/broker; A=$O/apk   # A: the test apps (devcase.sh)
-case $C in starter|update*) ;; *) export AHL_STARTER_APK=$A/ststarter.apk;; esac   # the starter app: its stand-in, as the smoke parts (cases starter, update: the real one)
-[ "$C" = starter ] && [ -f $A/starter.apk ] && export AHL_STARTER_APK=$A/starter.apk   # another real one (FP_STARTER_APK)
+case $C in starter|update*|setup*) ;; *) export AHL_STARTER_APK=$A/ststarter.apk;; esac   # the starter app: its stand-in, as the smoke parts (cases starter, update, setup: the real one)
+case $C in starter|setupneg) [ -f $A/starter.apk ] && export AHL_STARTER_APK=$A/starter.apk;; esac   # another real one (FP_STARTER_APK)
 # olddata, devall: the world as the user starts it, apk-starter in the Flatpak with its own data directory (~/.var/app/ID/data/ahl)
 if [ "$C" = olddata ] || [ "$C" = devall ]; then D=$XDG_DATA_HOME/ahl; unset AHL_HOME   # apk-starter's default
   if [ $C = olddata ]; then   # the data of a version before 0.9.9: its registry, links into its run directory, an app's file
@@ -193,6 +193,13 @@ case $C in
     sess x86 $A/libdirx.apk; run x86 io.github.jimbambuli.ahl.libdirx
     sess base $A/libdir_base.apk; sess split -p $P $A/libdir_arm64.apk; run v1 $P
     sess update $A/libdir2_base.apk $A/libdir2_arm64.apk; run v2 $P;;
+  setup|setupneg)   # the starter app's setups of Aurora Store and microG (tests/probes/setup/setupcheck.sh)
+    VD=$O/viewdump.py SDATA=$AHL_APPS/io.github.jimbambuli.apkstarter/ce BLOG=$O/broker.log GPKG=$(cat $O/gpkg) GAPP=; [ -f $A/gapp.apk ] && GAPP=$A/gapp.apk
+    cli() { timeout 120 apk-starter "$@"; }; dsys() { timeout 60 bash $B/box.sh am cmd dumpsys "$@"; }
+    alog() { cat $AHL_LOG/$1.log $AHL_LOG/$1.*.log 2>/dev/null; }
+    sshot() { echo $1 > $O/shot-name; mv $O/shot-name $O/shot-want; for i in $(seq 100); do [ -e $O/shot-want ] || break; sleep 0.1; done; }
+    . $O/setupcheck.sh; cli > $O/cli-start.txt 2>&1
+    if [ $C = setup ]; then setup_steps; else setup_neg_steps; fi;;
   microg)   # microG installed by the user, signature spoofing for it alone, its self-check page (tests/smoke/microgcheck.sh)
     VD=$O/viewdump.py MG=$O/microg; . $O/microgcheck.sh
     mglog() { cat $AHL_LOG/$P.log $AHL_LOG/$P.*.log 2>/dev/null; }
