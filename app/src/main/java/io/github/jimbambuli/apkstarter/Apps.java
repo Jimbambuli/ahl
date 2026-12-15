@@ -9,7 +9,6 @@ import android.content.Context;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
-import android.content.pm.PermissionInfo;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.os.Process;
@@ -18,14 +17,9 @@ import android.os.storage.StorageManager;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Enumeration;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.TreeSet;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -147,68 +141,5 @@ final class Apps {
             case "armeabi-v7a" -> "ARM";
             default -> abi;
         };
-    }
-
-    /** The runtime («dangerous») permissions the app asks for, by permission group as Android's settings show them
-     *  (Location, Camera …): group label -> granted if any permission of the group is. Read now from the system, not from
-     *  the list's PackageInfo (that is as when the list was loaded). Blocks; not on the UI thread. */
-    record Group(List<String> permissions, boolean granted) {
-    }
-
-    static Map<String, Group> permissions(Context c, String pkg) {
-        PackageManager pm = c.getPackageManager();
-        Map<String, Group> out = new LinkedHashMap<>();
-        PackageInfo p;
-        try {
-            p = pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(PackageManager.GET_PERMISSIONS));
-        } catch (PackageManager.NameNotFoundException e) {
-            return out;
-        }
-        if (p.requestedPermissions == null) return out;
-        for (int i = 0; i < p.requestedPermissions.length; i++) {
-            String name = p.requestedPermissions[i];
-            PermissionInfo pi;
-            try {
-                pi = pm.getPermissionInfo(name, 0);
-            } catch (PackageManager.NameNotFoundException e) {
-                continue;
-            }
-            if (pi.getProtection() != PermissionInfo.PROTECTION_DANGEROUS) continue;
-            boolean granted = (p.requestedPermissionsFlags[i] & PackageInfo.REQUESTED_PERMISSION_GRANTED) != 0;
-            out.merge(groupLabel(pm, pi), new Group(new ArrayList<>(List.of(name)), granted), (x, y) -> {
-                x.permissions().addAll(y.permissions());
-                return new Group(x.permissions(), x.granted() || y.granted());
-            });
-        }
-        return out;
-    }
-
-    /** PackageManager.grant/revokeRuntimePermission (hidden; GRANT/REVOKE_RUNTIME_PERMISSIONS, as the system's settings)
-     *  for every permission of the group. Returns false if one of them could not be changed. */
-    static boolean grant(Context c, String pkg, List<String> permissions, boolean on) {
-        boolean all = true;
-        for (String p : permissions) {
-            try {
-                PackageManager.class.getMethod(on ? "grantRuntimePermission" : "revokeRuntimePermission", String.class,
-                        String.class, android.os.UserHandle.class).invoke(c.getPackageManager(), pkg, p, Process.myUserHandle());
-            } catch (ReflectiveOperationException | RuntimeException e) {
-                android.util.Log.e("Apps", p, e);
-                all = false;
-            }
-        }
-        return all;
-    }
-
-    private static String groupLabel(PackageManager pm, PermissionInfo pi) {
-        CompletableFuture<String> group = new CompletableFuture<>();
-        pm.getGroupOfPlatformPermission(pi.name, Runnable::run, group::complete);
-        try {
-            String g = group.get(5, TimeUnit.SECONDS);
-            if (g != null) return pm.getPermissionGroupInfo(g, 0).loadLabel(pm).toString();
-        } catch (InterruptedException | ExecutionException | TimeoutException
-                 | PackageManager.NameNotFoundException ignored) {
-            // not a platform permission: its own label
-        }
-        return pi.loadLabel(pm).toString();
     }
 }

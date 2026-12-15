@@ -68,6 +68,19 @@ final class AppSettingsStore {
         return r == null ? null : r.getBoolean("cleared");
     }
 
+    /** The app's permission groups as PermissionController shows them on its page of the app, where the user changes them
+     *  (Location, Camera …; not every group of a permission the app asks for: Files of an app for Android 11 and later is
+     *  none), in its order: label -> allowed. PermissionController answers only the system (GET_RUNTIME_PERMISSIONS): the
+     *  system's provider asks it for the starter. null: not here. */
+    java.util.Map<String, Boolean> permissions(String pkg) {
+        Bundle r = call("permissions", pkg, null);
+        java.util.List<String> groups = r == null ? null : r.getStringArrayList("groups"), granted = r == null ? null : r.getStringArrayList("granted");
+        if (groups == null || granted == null) return null;
+        java.util.Map<String, Boolean> out = new java.util.LinkedHashMap<>();
+        for (String g : groups) out.put(g, granted.contains(g));
+        return out;
+    }
+
     /** What an app that may not install by itself wants to install: package, label, version, installer; null: nothing. */
     Bundle session(int id) {
         Bundle b = new Bundle();
