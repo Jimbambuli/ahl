@@ -200,7 +200,10 @@ fi
 # dnsproxyd (group inet), the isolated processes' directory as a symlink; the zygote makes its sockets there, where the broker
 # connects (ahl.SystemZygote). The portal maps no uid: libahl_d_appzygote reports the app's (AHL_UID), the device paths of
 # descriptors in the world (AHL_WORLD) for the zygote's descriptor check and those of /data and the app's code in it (AHL_DATA,
-# AHL_CODE: /data/..., for realpath() and the native bridge's guest linker), to the app's processes and the programs they run.
+# AHL_CODE: /data/..., for realpath() and the native bridge's guest linker) and those of the links below (the packages' data
+# beside /data's directory, the app's directories of the shared storage: the library lists them itself, so that an app's own
+# data resolves to /data/user/0/PKG and /storage/emulated/0/Android/..., as natively, where they are mounts), to the app's
+# processes and the programs they run.
 # The shared storage (device-world.sh: the emulated volume, user 0's at AHL_STORE/0): the system's packages see all of it
 # at /storage/emulated (MediaProvider, ExternalStorageProvider, DownloadProvider; a device gives them the volume itself),
 # any other app its own Android/data, Android/media and Android/obb directories of user 0 (of each package of its uid) in

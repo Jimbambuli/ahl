@@ -81,7 +81,8 @@ final class StandIns {
      *  (EmulatedVolume::doMount: internal path /data/media, path /storage/emulated, then mounted), unmounted, destroyed when
      *  the user stops; reset forgets them. There is no FUSE (no /dev/fuse, no mount in a sandbox): mount does not ask the
      *  callback (onVolumeChecking), so StorageManagerService starts no FUSE session of MediaProvider; the sandboxes show
-     *  the directory itself (device-world.sh, box.sh appzygote). setupAppDir makes an app's directory in it. Every other
+     *  the directory itself (device-world.sh, box.sh appzygote). setupAppDir makes an app's directory in it. getStorageSize
+     *  is the size of /data's file system. Every other
      *  call as a stand-in */
     static final class Vold extends StandIn {
         Vold(java.util.Set<String> zero) { super("vold", "android.os.IVold", zero); }
@@ -112,6 +113,14 @@ final class StandIns {
                 D.log("stand-in: vold getUnlockedUsers: [0] (no file-based encryption)");
                 reply.writeNoException();
                 reply.writeIntArray(new int[] {0});
+                return true;
+            }
+            if (m.equals("getStorageSize")) {
+                // vold's GetStorageSize is the size of the block device /data is on, which no sandbox reads: the size of
+                // /data's file system (StorageStatsService.getTotalBytes asks for it where that is above 512 GB)
+                data.enforceInterface("android.os.IVold");
+                reply.writeNoException();
+                reply.writeLong(new java.io.File("/data").getTotalSpace());
                 return true;
             }
             if (!m.equals("prepareUserStorage")) return super.onTransact(code, data, reply, flags);
@@ -170,8 +179,10 @@ final class StandIns {
                 }
                 case "setupAppDir": {
                     // as VolumeManager::setupAppDir: an app's directory below Android/ of an emulated volume, made (no
-                    // owner here: the sandbox maps one uid); the path names the user's /storage/emulated/USER
+                    // owner here: the sandbox maps one uid); the path names the user's /storage/emulated/USER and ends with
+                    // a slash (StorageManagerService.mkdirs)
                     String path = data.readString();
+                    if (path.endsWith("/")) path = path.substring(0, path.length() - 1);
                     java.nio.file.Path p = java.nio.file.Paths.get(path).normalize();
                     if (!p.toString().equals(path) || !p.startsWith("/storage/emulated") || p.getNameCount() < 6 || !p.getName(3).toString().equals("Android")) return false;
                     new java.io.File(path).mkdirs();

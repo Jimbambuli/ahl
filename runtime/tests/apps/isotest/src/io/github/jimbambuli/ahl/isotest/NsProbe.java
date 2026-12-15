@@ -47,6 +47,9 @@ import java.nio.file.Files;
  *                     with --es other PKG a private file of another app from its provider (Marker), and the document of the
  *                     intent's data. An intent VIEW with a document and no step (a file of the desktop, ahl.Shell.startFile) is
  *                     this step
+ *   --es step paths   its own data directories as it and the framework resolve them (Paths, tests/smoke/datapath.sh); with
+ *                     --es mate PKG an app of its shared user id: that one's too; with --es other PKG, --es host PATH (the
+ *                     other's data as the broker's sandbox has it): what resolves of an app of another uid
  * One line each on standard error (the app's log): "NSP t OWNER OP TARGET =OPEN|eERRNO [what was read]", then "NSP done STEP PKG".
  */
 public class NsProbe extends Activity {
@@ -84,10 +87,21 @@ public class NsProbe extends Activity {
             else if ("smaps".equals(step)) smaps();
             else if ("flood".equals(step)) flood(i.getIntExtra("seconds", 15));
             else if ("look".equals(step)) for (String p : i.getStringExtra("paths").split(",")) open("look:" + p.substring(0, p.indexOf('=')), "list", p.substring(p.indexOf('=') + 1), DIR);
+            else if ("paths".equals(step)) paths(i.getStringExtra("mate"), i.getStringExtra("other"), i.getStringExtra("host"));
             else if ("share".equals(step)) for (String p : new String[] {"/data/user/0/" + i.getStringExtra("other") + "/files/ns-marker", "/data/data/" + i.getStringExtra("other") + "/files/ns-marker"}) change("shared", p);
             else log("FAILED step? " + step);
         } catch (Throwable e) { log("FAILED " + e); }
         log("done " + step + " " + pkg);
+    }
+
+    void paths(String mate, String other, String host) throws Exception {
+        Paths.own(this);
+        if (mate != null) {
+            Paths.dir(this, "mate-data", new File("/data/user/0/" + mate));
+            Paths.dir(this, "mate-de-data", new File("/data/user_de/0/" + mate));
+            Paths.dir(this, "mate-external", new File("/storage/emulated/0/Android/data/" + mate));
+        }
+        if (other != null) Paths.other(this, other, host);
     }
 
     static String text(String path) {
