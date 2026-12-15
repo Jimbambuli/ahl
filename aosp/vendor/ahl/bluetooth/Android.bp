@@ -16,6 +16,7 @@ java_library {
         "framework-annotations-lib",
         "framework-bluetooth.impl",
         "framework-configinfrastructure.stubs.module_lib",
+        "framework-connectivity.stubs.module_lib",
         "framework-location.stubs.module_lib",
     ],
     static_libs: ["ahl.bluetooth-java"],

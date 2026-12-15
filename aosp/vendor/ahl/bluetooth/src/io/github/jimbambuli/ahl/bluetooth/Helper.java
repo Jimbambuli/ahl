@@ -37,9 +37,13 @@ public final class Helper {
     private final IBluetoothHelperCallback mCallback = new IBluetoothHelperCallback.Stub() {
         @Override public void onMessage(byte[] message) { mHandler.post(() -> received(message)); }
     };
-    private final IBinder.DeathRecipient mDeath = () -> mHandler.post(this::gone);
+    private final IBinder.DeathRecipient mDeath;
 
-    Helper(Handler handler, Listener listener) { mHandler = handler; mListener = listener; }
+    Helper(Handler handler, Listener listener) {
+        mHandler = handler;
+        mListener = listener;
+        mDeath = () -> handler.post(this::gone);
+    }
 
     private static java.util.function.Supplier<IBinder> sLookup;
 
