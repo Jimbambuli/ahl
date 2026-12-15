@@ -81,7 +81,8 @@ final class StandIns {
      *  (EmulatedVolume::doMount: internal path /data/media, path /storage/emulated, then mounted), unmounted, destroyed when
      *  the user stops; reset forgets them. There is no FUSE (no /dev/fuse, no mount in a sandbox): mount does not ask the
      *  callback (onVolumeChecking), so StorageManagerService starts no FUSE session of MediaProvider; the sandboxes show
-     *  the directory itself (device-world.sh, box.sh appzygote). setupAppDir makes an app's directory in it. Every other
+     *  the directory itself (device-world.sh, box.sh appzygote). setupAppDir makes an app's directory in it. getStorageSize
+     *  is the size of /data's file system. Every other
      *  call as a stand-in */
     static final class Vold extends StandIn {
         Vold(java.util.Set<String> zero) { super("vold", "android.os.IVold", zero); }
@@ -112,6 +113,14 @@ final class StandIns {
                 D.log("stand-in: vold getUnlockedUsers: [0] (no file-based encryption)");
                 reply.writeNoException();
                 reply.writeIntArray(new int[] {0});
+                return true;
+            }
+            if (m.equals("getStorageSize")) {
+                // vold's GetStorageSize is the size of the block device /data is on, which no sandbox reads: the size of
+                // /data's file system (StorageStatsService.getTotalBytes asks for it where that is above 512 GB)
+                data.enforceInterface("android.os.IVold");
+                reply.writeNoException();
+                reply.writeLong(new java.io.File("/data").getTotalSpace());
                 return true;
             }
             if (!m.equals("prepareUserStorage")) return super.onTransact(code, data, reply, flags);
