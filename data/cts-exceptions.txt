@@ -166,3 +166,34 @@ android.permission.cts.FileSystemPermissionTest#testRunAsHasCorrectCapabilities
 
 [not applicable (AHL 8.3 §5): the test writes at byte 8 of a Parcel with a file descriptor, inside the kernel's 24-byte flat_binder_object; an app's Parcel has the RPC format (no kernel binder), whose file descriptor object is 8 bytes, so byte 8 is past it. Appending into an object's bytes is refused there as well (Parcel::validateRpcReadData; tests/smoke/devhal.sh "the bytes of an object of a Parcel")]
 android.security.cts.BinderAcquireObjectTest#testBinderAcquireObjectTest
+
+[Bluetooth is the desktop's BlueZ (AHL 8.3 §8, named exception): no L2CAP or LE connection-oriented channels in its D-Bus interface, and no Bluetooth sockets of the kernel for the world]
+android.bluetooth.cts.BluetoothServerSocketTest#accept
+android.bluetooth.cts.BluetoothSocketSettingsTest#createListeningEncryptOnlyLeCocSocket
+android.bluetooth.cts.BluetoothSocketSettingsTest#createListeningEncryptedAndAuthenticatedLeCocSocket
+android.bluetooth.cts.BluetoothSocketSettingsTest#createListeningInsecureLeCocSocket
+android.bluetooth.cts.LeL2capSocketTest#openInsecureLeL2capServerSocket
+android.bluetooth.cts.LeL2capSocketTest#openSecureLeL2capServerSocket
+
+[Bluetooth is the desktop's BlueZ: no HCI for the world (vendor commands), no subrating, no out-of-band pairing data in its D-Bus interface]
+android.bluetooth.cts.BluetoothHciVendorSpecificTest#getVendorCapabilities
+android.bluetooth.cts.BluetoothHciVendorSpecificTest#register
+android.bluetooth.cts.BluetoothHciVendorSpecificTest#sendCommand
+android.bluetooth.cts.BluetoothHciVendorSpecificTest#unregister
+android.bluetooth.cts.BasicBluetoothGattTest#requestSubrateMode_verifyPermissionsAndParameters
+android.bluetooth.cts.SystemBluetoothTest#generateLocalOobData
+
+[Bluetooth is the desktop's BlueZ: the adapter's name and visibility are the desktop's, the world only reads them]
+android.bluetooth.cts.BluetoothAdapterTest#discoverableTimeout
+android.bluetooth.cts.BluetoothAdapterTest#setName_getName
+
+[Bluetooth is the desktop's BlueZ: an advertising set with an own address and a GATT server of its own has no counterpart in BlueZ's advertisements; the set is refused]
+android.bluetooth.cts.BluetoothLeAdvertiserTest#startAdvertisingSetWithDurationCallbackGattServerAndHandler
+
+[Bluetooth audio is the desktop's PipeWire: the world has no low latency audio and no silence mode of a device]
+android.bluetooth.cts.SystemBluetoothTest#setLowLatencyAudioAllowed
+android.bluetooth.cts.SystemBluetoothTest#silenceMode
+
+[open: the Bluetooth stack app keeps no metadata of a device (BlueZ has none)]
+android.bluetooth.cts.SystemBluetoothTest#setGetMetadata
+android.bluetooth.cts.SystemBluetoothTest#setGetMetadataZoomedInIcon
