@@ -1,0 +1,11 @@
+# smoke part btaudio: bau sources it in its group (group 0: after the groups) in the order of `order`;
+# part() runs it under guard (limit: its bound in s, default 300); files: what of tests/smoke it needs in the tree (components/broker.sh)
+group=3
+order=211
+limit=600
+files="btaudio.sh btfake.py viewdump.py world.sh"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-btaudio  # a Bluetooth headset of the desktop on the device world: a fake BlueZ (its A2DP transport) and a private PipeWire (its sink): the profiles A2DP and Headset as a state, the A2DP output device at AudioService, a tone at the headset, AUDIO_BECOMING_NOISY when it goes, nothing an app asks for changes the desktop, none without Bluetooth
+  if guard $O env bash $TREE/broker/btaudio.sh $TREE $O > $O.txt 2>&1; then echo "btaudio  ok $(( $(date +%s)-T0 )) s ($O)"
+  else echo "btaudio  FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed btaudio; fi
+}

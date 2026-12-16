@@ -194,6 +194,5 @@ android.bluetooth.cts.BluetoothLeAdvertiserTest#startAdvertisingSetWithDurationC
 android.bluetooth.cts.SystemBluetoothTest#setLowLatencyAudioAllowed
 android.bluetooth.cts.SystemBluetoothTest#silenceMode
 
-[open: the Bluetooth stack app keeps no metadata of a device (BlueZ has none)]
-android.bluetooth.cts.SystemBluetoothTest#setGetMetadata
-android.bluetooth.cts.SystemBluetoothTest#setGetMetadataZoomedInIcon
+[Bluetooth audio is the desktop's PipeWire: the A2DP stream is encoded by the desktop's sound server, Android has no encoder whose buffer it could set (setBufferLengthMillis is false)]
+android.bluetooth.cts.BluetoothA2dpTest#setBufferLengthMillis
