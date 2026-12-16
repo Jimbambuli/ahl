@@ -25,7 +25,7 @@ build() {
   DESTDIR=$OUT meson install -C $B --no-rebuild --quiet
   # the VA-API helper's, the camera helper's, the sensors helper's and the Bluetooth helper's sources for the Flatpak, which builds them against the
   # runtime's FFmpeg, PipeWire, GIO and libjpeg (flatpak/src/hostlibs.sh)
-  mkdir -p $OUT/flatpak-src; cp $R/native/vaapi.c $R/aosp/vendor/ahl/hal/codec2/ahl_vaapi.h $OUT/flatpak-src/
+  mkdir -p $OUT/flatpak-src; cp $R/native/vaapi.c $R/native/vaapi_helper.c $R/aosp/vendor/ahl/hal/codec2/ahl_vaapi.h $OUT/flatpak-src/
   cp $R/native/camera.c $R/aosp/vendor/ahl/hal/camera/ahl_camera.h $OUT/flatpak-src/
   cp $R/native/sensors.c $R/aosp/vendor/ahl/hal/sensors/ahl_sensors.h $OUT/flatpak-src/
   cp $R/native/bluetooth.c $R/aosp/vendor/ahl/hal/bluetooth/ahl_bluetooth.h $OUT/flatpak-src/

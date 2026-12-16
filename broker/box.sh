@@ -69,9 +69,9 @@ if [ "$role" = hal ]; then
   sd=; if [ -n "$AHL_HAL_SOCKETS" ]; then sv=$(basename $sock .sock); sd=$DW/socket/init-${sv#hal-}
     [ -z "$IN" ] && { mkdir -p $sd; for n in $AHL_HAL_SOCKETS; do ln -sfn ${sd##*/}/$n $DW/socket/$n; done; }; fi
   hn=(); [ -n "$AHL_HAL_NET" ] && hn=(--share-net)
-  # the Codec2 HAL (AHL_HAL_VAAPI from ahl.Hals): its VA-API helper (native/vaapi.c, glibc, outside the HAL's sandbox with this
-  # one's /dev/dri) is the GPU's side; it starts the HAL with the control socket at fd 9 (AHL_VAAPI_FD, aosp/vendor/ahl/hal/
-  # codec2/ahl_vaapi.h) and ends with it. Without the variables of the device world (a bionic preload in a glibc process);
+  # the Codec2 HAL (AHL_HAL_VAAPI from ahl.Hals): its VA-API helper (native/vaapi_helper.c and its codec process native/vaapi.c,
+  # glibc, outside the HAL's sandbox with this one's /dev/dri) is the GPU's side; it starts the HAL with the control socket at
+  # fd 9 (AHL_VAAPI_FD, aosp/vendor/ahl/hal/codec2/ahl_vaapi.h) and ends with it. Without the variables of the device world (a bionic preload in a glibc process);
   # without the helper (AHL built without FFmpeg or libva) the HAL lists no decoders.
   va=(); [ -n "$AHL_HAL_VAAPI" ] && [ -z "$IN" ] && [ -x $AHL_N/bin/ahl_vaapi ] && va=(env -u LD_PRELOAD -u LD_LIBRARY_PATH $AHL_N/bin/ahl_vaapi 9)
   # the camera HAL (AHL_HAL_CAMERA from ahl.Hals: AOSP's external camera HAL): its camera helper (native/camera.c, glibc, outside
