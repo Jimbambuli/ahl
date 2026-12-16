@@ -9,6 +9,10 @@
 #  - artd in use is not ended: an app compiled again and again for longer than ART Service's 15 s and five of the service
 #    manager's intervals, every time with success, by the same artd, which is never told that it has no client;
 #  - an app may neither register a client callback nor unregister a service (modtest's step lazy): SecurityException.
+# And the allocator's Vulkan device (AHL 8.3 §6.4: HALs and render servers as needed): minigbm's udmabuf backend asks the
+# process's Vulkan driver for the layout of each new buffer size (aosp/patches external-minigbm-0001) and closes the device
+# 10 s after the last query, with it the connection to its render server; a window of a new size (hello's task resized)
+# opens it again for that layout, and it closes again.
 # A proxy of the broker's Java code goes with a collection, as the system server's on a device, where artd likewise lives
 # until the system server's next one; the test asks the broker's runtime for one each second while it waits for an end
 # (SIGUSR1, ART's signal for a collection), so that it does not depend on when the world next fills its heap.
@@ -51,6 +55,16 @@ if [ "$mode" = in ]; then
   sh activity start-activity -W -n $PM/.Main --es url lazy > $O/start-mod.txt 2>&1
   for i in $(seq 300); do grep -qs 'MOD lazy done' $AHL_LOG/$PM.log && break; sleep 0.1; done
   grep -a 'MOD lazy ' $AHL_LOG/$PM.log | sed 's/.*MOD lazy /lazy /' > $O/app-lazy.txt
+  # the allocator's Vulkan device: the lines of minigbm in the world's logcat
+  mg() { grep -ac "minigbm:.*$1" $O/logcat.txt; }
+  closed() { local i; for i in $(seq 300); do [ $(mg 'closed: no layout asked') -ge $(mg 'linear layouts from') ] && break; sleep 0.1; done   # within 30 s
+    [ $(mg 'closed: no layout asked') = $(mg 'linear layouts from') ] && echo yes || echo no; }
+  sh activity start-activity -W -n $P/.Main > $O/start-hello.txt 2>&1
+  TK=$(timeout 60 bash $B/box.sh am cmd dumpsys activity activities | grep -oE "#[0-9]+ type=standard A=[0-9]+:$P" | head -1 | cut -d' ' -f1 | tr -d '#')
+  a="idle closed $(closed)"; o=$(mg 'linear layouts from')
+  sh activity task resize $TK 0 0 517 389 > $O/resize.txt 2>&1
+  for i in $(seq 100); do [ $(mg ' 517x389 in .* strides ') -ge 1 ] && break; sleep 0.1; done
+  echo "alloc: $a, a new size: layouts $(mg ' 517x389 in .* strides ') opened $(( $(mg 'linear layouts from') - o )), closed again $(closed)" >> $O/lazy.txt
   : > $O/in-done; exit 0
 fi
 
@@ -69,6 +83,7 @@ if [ "$mode" = check ]; then
   chk "an app may neither register a client callback nor unregister a service: SecurityException, for a service it finds and one it does not" "[ \"\$(cat $O/app-lazy.txt)\" = 'lazy activity found true register SecurityException unregister SecurityException
 lazy artd found false register SecurityException unregister SecurityException
 lazy done' ]"
+  chk "the allocator's Vulkan device is closed when no layout was asked for 10 s; a window of a new size opens it once for its layout, and it closes again" "line 'alloc: idle closed yes, a new size: layouts 1 opened 1, closed again yes' > /dev/null && grep -aq 'minigbm:.*linear layouts from' $O/logcat.txt"
   sed 's/^/info /' $O/lazy.txt >> $O/summary.txt
   exit $ok
 fi

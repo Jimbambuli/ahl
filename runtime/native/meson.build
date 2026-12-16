@@ -41,11 +41,13 @@ executable('testdnd', 'testdnd.c', proto['xdg-shell'], dependencies: gio.found()
 executable('testlaunch', 'testlaunch.c', proto['xdg-shell'], proto['xdg-activation-v1'], dependencies: wl, install: true)
 
 # the VA-API helper of the Codec2 HAL (aosp/vendor/ahl/hal/codec2, protocol ahl_vaapi.h): FFmpeg's decoders on VA-API of the
-# machine; not built without them
+# machine; not built without them. The helper itself (ahl_vaapi) links none of them: it stays for as long as the HAL, its
+# codec process (ahl_vaapi_codec) only while a codec is in use
 vaapi_deps = [dependency('libavcodec', required: false), dependency('libavutil', required: false), dependency('libva', required: false),
               dependency('threads')]
 if vaapi_deps[0].found() and vaapi_deps[1].found() and vaapi_deps[2].found()
-  executable('ahl_vaapi', 'vaapi.c', include_directories: include_directories('../aosp/vendor/ahl/hal/codec2'),
+  executable('ahl_vaapi', 'vaapi_helper.c', install: true)
+  executable('ahl_vaapi_codec', 'vaapi.c', include_directories: include_directories('../aosp/vendor/ahl/hal/codec2'),
              dependencies: vaapi_deps, install: true)
 endif
 
