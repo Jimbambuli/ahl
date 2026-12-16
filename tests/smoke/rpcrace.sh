@@ -10,6 +10,9 @@
 # again by nothing, called, or left with the call waiting): each ended its session, not the broker (frameworks-native-0037).
 # And a process that knows a session's id without being its client: its connections for that session are refused in
 # both directions, the session's own process adds them (frameworks-native-0038, AHL 8.3 §5: only the session's process).
+# And a session that holds a binder of one of the broker's Java services when the server ends it on the thread of a
+# connection being set up (the client gone, or a connection closed before its init): what a shell command that ends early
+# does to the broker. That thread releases the Java binder, so it has to be one of the Java VM's (frameworks-native-0039).
 # usage: rpcrace.sh TREE OUTDIR    natively (the part): the world as apk-starter's sandbox (world.sh), the steps in it
 #        rpcrace.sh in OUTDIR      inside the world's sandbox, beside the broker (Flatpak: flatpak/devcase.sh, case rpcrace)
 #        rpcrace.sh check OUTDIR   the checks, appended to OUTDIR/summary.txt; exit 0 if all hold
@@ -47,6 +50,8 @@ if [ "$mode" = check ]; then
   chk "... each of these was told and ended that session only (libbinder's log)" "[ \$(grep -ac 'requested decStrong for [0-9]* of 0. Terminating' $O/logcat.txt) -ge $N ] && [ \$(grep -ac 'Call on a binder the far side released' $O/logcat.txt) -ge $N ] && [ \$(grep -ac 'Binder released by the far side with 1 oneway calls waiting' $O/logcat.txt) -ge $N ]"
   chk "$N times further connections of a session, for its calls and for the server's: taken from its own process, refused from another one that knows its id; the session lives on" "[ \$(grep -c '^other [0-9]*: own process: taken taken, another process: refused refused, session alive served\$' $O/race.txt) = $N ]"
   chk "... each refusal told (libbinder's log)" "[ \$(grep -ac 'RpcServer: Connection of pid [0-9]* for the session of pid [0-9]* refused' $O/logcat.txt) -ge $(( 2 * N )) ]"
+  chk "$N times a session that holds a Java service's binder, ended on a connection for the server's calls that takes no data: the next one served" "[ \$(grep -c '^heldgone [0-9]*: session ended served\$' $O/race.txt) = $N ]"
+  chk "$N times ... ended on a connection for the client's calls closed before its init: the next one served" "[ \$(grep -c '^heldclosed [0-9]*: session ended served\$' $O/race.txt) = $N ]"
   chk "the client's rounds all went through" "grep -qx 'python 0' $O/race.txt"
   chk "the broker is the same process afterwards and runs a command" "[ -n \"\$(sed -n 's/^before //p' $O/race.txt)\" ] && [ \"\$(sed -n 's/^before //p' $O/race.txt)\" = \"\$(sed -n 's/^after //p' $O/race.txt)\" ] && grep -qx 'package:android' $O/cmd-after.txt"
   chk "no abort of the server (libbinder), no crash of the broker" "! grep -aq 'server state must already be initialized\|Fatal signal.*app_process\|>>> /system/bin/app_process64 <<<\| F libbinder' $O/logcat.txt"
