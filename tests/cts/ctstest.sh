@@ -164,6 +164,9 @@ for line in "${LIST[@]}"; do read -r apk runner tests <<< "$line"
       # the command met the broker as it ended (nothing came): again
       [ -s $f.$again ] || instrument $f.$again $lim $p "${flags[@]}" "${sel[@]}" "${eargs[@]}" $runner
       cp $AHL_HOME/log/broker.log $f.$again.broker 2>/dev/null   # the next command may start another broker
+      # the world ended before this attempt (in the test before: that one counts as crashed): the next one, the rest in it
+      if grep -q 'the Android services \(ended unexpectedly\|did not start\)' $f.$again; then
+        echo "cts: the world ended, the next one starts ($p)" >&3; echo world > $f.$again.state; $CLI stop > /dev/null 2>&1; skip=1; continue; fi
       cp $AHL_HOME/log/shell-instrument.log $f.$again.shell 2>/dev/null   # the shell commands of the test (UiAutomation)
       python3 -I $CTSD/ctsresult.py $p $f.$again $O/results.txt > $f.$again.state; grep -q crashed $f.$again.state || break
       skip=1
