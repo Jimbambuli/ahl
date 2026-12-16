@@ -23,7 +23,7 @@ if [ "$mode" = in ]; then
   broker() { for p in /proc/[0-9]*; do case "$(readlink $p/exe)" in */system/bin/app_process64) tr '\0' ' ' < $p/cmdline 2>/dev/null | grep -q 'ahl.D broker' && echo ${p#/proc/};; esac; done | head -1; }
   sh package list packages android > $O/cmd-before.txt 2>&1
   echo "before $(broker)" > $O/race.txt
-  python3 -I $(dirname $0)/rpcrace.py $AHL_RUN/sock/shell.sock $N >> $O/race.txt 2>&1
+  python3 -I $(dirname $0)/rpcrace.py $AHL_RUN/sock/shell.sock $N $RPCRACE_WAYS >> $O/race.txt 2>&1   # RPCRACE_WAYS: only these ways (to show one alone)
   echo "python $?" >> $O/race.txt
   # not a check: what a further connection of a session costs at the broker (rpcrace.py dial), wall clock in ms
   python3 -I $(dirname $0)/rpcrace.py $AHL_RUN/sock/shell.sock 2 dial 19 > $O/dial.txt 2>&1
