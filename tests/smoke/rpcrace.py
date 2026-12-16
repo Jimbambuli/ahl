@@ -86,7 +86,7 @@ def held(way):
     # the interface token as the product's libbinder writes it over RPC too (frameworks-native-0001: the StrictMode policy,
     # no work source, the system's header 'SYST', the descriptor)
     token = struct.pack("<iii", 0, -1, 0x53595354) + string16("android.os.IServiceManager")
-    transact(s, a, CHECK_SERVICE, data=token + string16("alarm")); status, parcel = reply(s)
+    transact(s, a, CHECK_SERVICE, data=token + string16("device_config")); status, parcel = reply(s)
     exception, kind = struct.unpack_from("<ii", parcel) if len(parcel) >= 8 else (-1, 0)
     if status != 0 or exception != 0 or kind != 1: raise ValueError(f"checkService: status {status} exception {exception} type {kind}")
     c = connect()

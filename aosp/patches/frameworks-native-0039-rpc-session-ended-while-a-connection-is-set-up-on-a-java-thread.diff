@@ -1,0 +1,47 @@
+diff --git a/libs/binder/RpcServer.cpp b/libs/binder/RpcServer.cpp
+--- a/libs/binder/RpcServer.cpp
++++ b/libs/binder/RpcServer.cpp
+@@ -33,6 +33,7 @@
+ 
+ #include "BuildFlags.h"
+ #include "FdTrigger.h"
++#include "JvmUtils.h"
+ #include "OS.h"
+ #include "RpcSocketAddress.h"
+ #include "RpcState.h"
+@@ -647,11 +648,19 @@
+             // or the session is shutting down (a client that died while it was connecting): that
+             // has shut the session down (RpcState::rpcSend) and ends this connection. It says
+             // nothing about the state of the server.
++            // AHL: That shutdown releases, on this thread, the binders the session held. One of
++            // Java's deletes its global reference there (JavaBBinder), so the thread is attached to
++            // the Java VM meanwhile, as the threads that serve a session are (RpcSession::join).
++            JNIEnv* env;
++            JavaVM* vm = isThreadAttachedToJVM() ? nullptr : getJavaVM();
++            if (vm != nullptr && vm->AttachCurrentThread(&env, nullptr) != JNI_OK) vm = nullptr;
+             if (status_t addStatus = session->addOutgoingConnection(std::move(client), true);
+                 addStatus != OK) {
+                 ALOGE("Could not add a connection for calls to the client of a session: %s",
+                       statusToString(addStatus).c_str());
+             }
++            session = nullptr;
++            if (vm != nullptr) vm->DetachCurrentThread();
+             return;
+         }
+ 
+diff --git a/libs/binder/RpcSession.cpp b/libs/binder/RpcSession.cpp
+--- a/libs/binder/RpcSession.cpp
++++ b/libs/binder/RpcSession.cpp
+@@ -495,9 +495,11 @@
+ void RpcSession::join(sp<RpcSession>&& session, PreJoinSetupResult&& setupResult) {
+     sp<RpcConnection>& connection = setupResult.connection;
+ 
++    // AHL: attached also when the setup failed: the shutdown below releases the binders the
++    // session held, Java's among them, on this thread
++    [[maybe_unused]] JavaThreadAttacher javaThreadAttacher;
+     if (setupResult.status == OK) {
+         LOG_ALWAYS_FATAL_IF(!connection, "must have connection if setup succeeded");
+-        [[maybe_unused]] JavaThreadAttacher javaThreadAttacher;
+         while (true) {
+             status_t status = session->state()->getAndExecuteCommand(connection, session,
+                                                                      RpcState::CommandType::ANY);
