@@ -2,8 +2,10 @@
 """Fake BlueZ for the Bluetooth smoke test (bt.sh) on its own bus (dbus-daemon, printed as "bus ADDRESS"): adapter hci0, a
 bonded LE device C0:..:01 (heart rate and an own service), a classic device 00:..:02 (SPP, A2DP sink; seen by discovery with
 transport auto), one and an iBeacon that appear in the scan (C0:..:03, :04). Every call is printed with its client's number. Commands on stdin:
-"set PATH IFACE PROP GVARIANT"; "link PATH true|false"; "reject" (the next pairing); "incoming UUID TEXT" (a peer connects to
-an app's RFCOMM server); "central read|write|notify|desc|offset" (a central uses an app's GATT server); "hid" (a host connects
+"set PATH IFACE PROP GVARIANT"; "link PATH true|false"; "reject" (the next pairing); "incoming UUID TEXT [PATH]" (a peer, the
+classic device or the one named, connects to an app's RFCOMM server); "central read|write|command|notify|unsubscribe|desc|offset" (a central, the LE device, uses the GATT
+service registered last: as BlueZ 5.88 calls it, a write without its kind, notifications through AcquireNotify); an
+advertisement with a timeout is released after it; "hid" (a host connects
 to an app's HID device: control and interrupt channel, then SET_PROTOCOL, GET_REPORT and an output report); "hidunplug"; "state" (what
 clients have: discovery, notifications, advertisements, profiles, applications); "die", "back" (the name). usage: btfake.py SOCKET"""
 import os, socket, subprocess, sys, threading
@@ -90,6 +92,7 @@ def gone(sender):
     upd()
 def upd():
     if OBJ[A][B + '.Adapter1']['Discovering'].unpack() != bool(discovery): changed(A, B + '.Adapter1', {'Discovering': b(bool(discovery))})
+    if OBJ[A][B + '.LEAdvertisingManager1']['ActiveInstances'].unpack() != len(adverts): changed(A, B + '.LEAdvertisingManager1', {'ActiveInstances': GLib.Variant('y', len(adverts))})
     for p, x in notify.items():
         if p in OBJ and OBJ[p][B + '.GattCharacteristic1']['Notifying'].unpack() != bool(x): changed(p, B + '.GattCharacteristic1', {'Notifying': b(bool(x))})
 rssi = [-60]
@@ -161,7 +164,7 @@ def call(c, sender, path, itf, meth, p, inv):
     elif meth == 'Pair': GLib.timeout_add(300, pair, path, inv); return
     elif meth == 'ConnectProfile':
         k = [k for k, v in profiles.items() if v[0] == a[0] and v[1].get('Role') == 'client']
-        if a[0] not in OBJ[path][D]['UUIDs'].unpack(): return err(inv, 'NotAvailable')
+        if a[0] not in OBJ[path][D]['UUIDs'].unpack() or not k: return err(inv, 'NotAvailable')
         newconn(k[0], path, '')
     elif meth == 'ReadValue':
         if path.endswith('0023'): return err(inv, 'Failed', 'Operation failed with ATT error: 0x0f')
@@ -184,27 +187,50 @@ def call(c, sender, path, itf, meth, p, inv):
         conn.call(sender, a[0], OM, 'GetManagedObjects', None, None, 0, 5000, None, got); return
     elif meth == 'UnregisterApplication': del apps[(sender, a[0])]
     elif meth == 'RegisterAdvertisement':
+        if len(adverts) >= OBJ[A][itf]['SupportedInstances'].unpack(): return err(inv, 'NotPermitted', 'Maximum advertisements reached')
+        def release(key):
+            if adverts.pop(key, None) is not None: out('advertisement released'); upd(); conn.call(key[0], key[1], B + '.LEAdvertisement1', 'Release', None, None, 0, 5000, None, None)
+            return False
         def got(c, r):
-            try: adverts[(sender, a[0])] = c.call_finish(r).unpack()[0]; out('advertisement', sorted(adverts[(sender, a[0])].items())); inv.return_value(None)
+            try:
+                adverts[(sender, a[0])] = d = c.call_finish(r).unpack()[0]; out('advertisement', sorted(d.items())); upd(); inv.return_value(None)
+                if d.get('Timeout'): GLib.timeout_add_seconds(d['Timeout'], release, (sender, a[0]))
             except GLib.Error as e: err(inv, 'Failed', e.message)
         conn.call(sender, a[0], PROPS, 'GetAll', GLib.Variant('(s)', (B + '.LEAdvertisement1',)), None, 0, 5000, None, got); return
-    elif meth == 'UnregisterAdvertisement': del adverts[(sender, a[0])]
+    elif meth == 'UnregisterAdvertisement': del adverts[(sender, a[0])]; upd()
     inv.return_value(None)
 def tree(c, sender, path, itf, meth, p, inv): out(num(sender), meth); inv.return_value(GLib.Variant('(a{oa{sa{sv}}})', (OBJ,)))
 conn.register_object('/', info(OM, m('GetManagedObjects', '', 'a{oa{sa{sv}}}')), tree, None, None)
 for path in list(OBJ): export(path)
 def name(m): conn.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', m, GLib.Variant('(su)', (B, 0)) if m == 'RequestName' else GLib.Variant('(s)', (B,)), None, 0, -1, None)
 name('RequestName')
-conn.signal_subscribe(None, PROPS, 'PropertiesChanged', None, B + '.GattCharacteristic1', 0, lambda c, sd, path, i, sg, p: path.startswith('/io/github/jimbambuli/ahl') and out('central notified', p.unpack()[1]))
 out('bus', 'unix:path=' + sys.argv[1])
+acquired = []   # the sockets of the central's subscriptions (AcquireNotify)
 def central(what):
-    (sender, root), objs = next(iter(apps.items()))
-    ch = next(p for p, d in objs.items() if B + '.GattCharacteristic1' in d); opt = {'device': GLib.Variant('o', LE), 'offset': GLib.Variant('q', 99 if what == 'offset' else 0)}
+    if what == 'unsubscribe': [(x.shutdown(socket.SHUT_RDWR), x.close()) for x in acquired]; acquired.clear(); return
+    if not apps: return out('central: no application')
+    (sender, root), objs = list(apps.items())[-1]
+    ch = next(p for p, d in objs.items() if B + '.GattCharacteristic1' in d); opt = {'device': GLib.Variant('o', LE), 'link': s('LE'), 'mtu': GLib.Variant('q', 185)}
+    if what == 'offset': opt['offset'] = GLib.Variant('q', 99)
     itf, meth, arg = B + '.GattCharacteristic1', 'ReadValue', GLib.Variant('(a{sv})', (opt,))
-    if what == 'write': meth, arg = 'WriteValue', GLib.Variant('(aya{sv})', (b'hin', dict(opt, type=s('request'))))
-    if what == 'command': meth, arg = 'WriteValue', GLib.Variant('(aya{sv})', (b'weg', dict(opt, type=s('command'))))
-    if what == 'notify': meth, arg = 'StartNotify', None
+    if what == 'write': meth, arg = 'WriteValue', GLib.Variant('(aya{sv})', (b'hin', opt))
+    if what == 'command': meth, arg = 'WriteValue', GLib.Variant('(aya{sv})', (b'weg', opt))
     if what == 'desc': ch, itf = next(p for p, d in objs.items() if B + '.GattDescriptor1' in d), B + '.GattDescriptor1'
+    if what == 'notify':   # as gatt-database.c: AcquireNotify where the characteristic has NotifyAcquired, a socket for this device
+        if 'NotifyAcquired' not in objs[ch][itf]: return out('central notify: no NotifyAcquired')
+        def got(c, r):
+            try:
+                v, fds = c.call_with_unix_fd_list_finish(r); x = socket.socket(fileno=fds.get(v.unpack()[0])); acquired.append(x); out('central notify acquired mtu', v.unpack()[1])
+            except GLib.Error as e: return out('central notify', e.message)
+            def read():
+                try:
+                    while True:
+                        d = x.recv(600)
+                        if not d: break
+                        GLib.idle_add(out, 'central notified', list(d))
+                except OSError: pass
+            threading.Thread(target=read, daemon=True).start()
+        return conn.call_with_unix_fd_list(sender, ch, itf, 'AcquireNotify', GLib.Variant('(a{sv})', (opt,)), None, 0, 8000, None, None, got)
     def done(c, r):
         try: x = c.call_finish(r).unpack(); out('central', what, bytes(x[0]) if x else 'ok')
         except GLib.Error as e: out('central', what, e.message)
@@ -246,8 +272,8 @@ def cmd(fd, cond):
     elif a[0] == 'link': link(a[1], a[2] == 'true')
     elif a[0] == 'reject': reject[0] = True
     elif a[0] == 'incoming':
-        k = [k for k, v in profiles.items() if v[0] == a[1] and v[1].get('Role') == 'server']
-        if k: newconn(k[0], CL, a[2])
+        k = [k for k, v in profiles.items() if v[0] == a[1] and v[1].get('Role') == 'server' and 'Channel' in v[1]]   # profile.c: no channel, no server
+        if k: newconn(k[0], a[3] if len(a) > 3 else CL, a[2])
         else: out('no server')
     elif a[0] == 'central': central(a[1])
     elif a[0] == 'hid': hid()

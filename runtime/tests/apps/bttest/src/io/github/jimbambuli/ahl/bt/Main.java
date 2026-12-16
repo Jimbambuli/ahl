@@ -21,7 +21,9 @@ public class Main extends Activity {
     static void log(String s) { System.err.println("BT " + s); }
     /** The LE device: the fake BlueZ's (bt.sh), or the one the extra "le" names (tests/hardware/bt-hardware.sh) */
     static String LE = "C0:00:00:00:00:01";
-    static final String CLASSIC = "00:00:00:00:00:02", GONE = "00:00:00:00:00:99";
+    /** The BR/EDR device: the fake BlueZ's, or the one the extra "classic" names */
+    static String CLASSIC = "00:00:00:00:00:02";
+    static final String GONE = "00:00:00:00:00:99";
     static final UUID SPP = u(0x1101), HEART = u(0x180d), RATE = u(0x2a37), CCCD = u(0x2902), OWN = UUID.fromString("12345678-0000-4000-8000-000000000001"),
             OWN_CHAR = UUID.fromString("12345678-0000-4000-8000-000000000002"), SECRET = UUID.fromString("12345678-0000-4000-8000-000000000003");
     static UUID u(int x) { return UUID.fromString(String.format("%08x-0000-1000-8000-00805f9b34fb", x)); }
@@ -36,8 +38,9 @@ public class Main extends Activity {
     /** A start of the app while this activity is in front: its commands */
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); commands(); }
     void commands() {
-        String cmd = getIntent().getStringExtra("url"), le = getIntent().getStringExtra("le");
+        String cmd = getIntent().getStringExtra("url"), le = getIntent().getStringExtra("le"), classic = getIntent().getStringExtra("classic");
         if (le != null) LE = le;
+        if (classic != null) CLASSIC = classic;
         log(getPackageName() + " pid " + Process.myPid() + " cmd " + cmd);
         new Thread(() -> {
             for (String c : cmd == null ? new String[0] : cmd.split(",")) {
@@ -70,8 +73,13 @@ public class Main extends Activity {
             case "pin": pin(); break;
             case "relay": relay(); break;
             case "foreign": foreign(); break;
-            case "spp": spp(SPP); break;
-            case "sppfail": spp(u(0x1199)); break;
+            case "spp": spp(SPP, true); break;
+            case "sppinsecure": spp(SPP, false); break;
+            case "sppfail": spp(u(0x1199), true); break;
+            case "sppclose": sppClose(); break;
+            case "nosock": noSocket(); break;
+            case "advset": advSet(); break;
+            case "serverclose": gs.close(); log("server closed"); break;
             case "srv": srv(); break;
             case "adv": adv(); break;
             case "advstop": ad.getBluetoothLeAdvertiser().stopAdvertising(ac); break;
@@ -318,8 +326,9 @@ public class Main extends Activity {
         }, BluetoothDevice.TRANSPORT_LE);
         log("gatt " + q.poll(40, TimeUnit.SECONDS));
     }
-    void spp(UUID uuid) {
-        try (BluetoothSocket s = ad.getRemoteDevice(CLASSIC).createRfcommSocketToServiceRecord(uuid)) {
+    void spp(UUID uuid, boolean secure) {
+        BluetoothDevice d = ad.getRemoteDevice(CLASSIC);
+        try (BluetoothSocket s = secure ? d.createRfcommSocketToServiceRecord(uuid) : d.createInsecureRfcommSocketToServiceRecord(uuid)) {
             s.connect();
             s.getOutputStream().write("hallo".getBytes());
             byte[] b = new byte[5];
@@ -328,6 +337,22 @@ public class Main extends Activity {
             s.getOutputStream().write("bye".getBytes());   // the peer closes
             int n = 0; try { while (s.getInputStream().read(b) >= 0) n++; log("spp eof"); } catch (IOException e) { log("spp end " + e.getMessage()); }
         } catch (IOException e) { log("spp IOException " + e.getMessage()); }
+    }
+    /** The app closes first: the peer sees the end */
+    void sppClose() throws IOException {
+        BluetoothSocket s = ad.getRemoteDevice(CLASSIC).createRfcommSocketToServiceRecord(SPP);
+        s.connect();
+        s.getOutputStream().write("hallo".getBytes());
+        byte[] b = new byte[5];
+        for (int n = 0; n < 5; ) n += s.getInputStream().read(b, n, 5 - n);
+        s.close();
+        log("sppclose " + new String(b) + " closed");
+    }
+    /** What BlueZ's D-Bus interface has no socket for: L2CAP channels, an RFCOMM channel by its number */
+    void noSocket() {
+        try_("l2cap", () -> { ad.getRemoteDevice(LE).createInsecureL2capChannel(0x81).connect(); return "connected"; });
+        try_("l2capserver", () -> ad.listenUsingInsecureL2capChannel());
+        try_("channel", () -> { ((BluetoothSocket) BluetoothDevice.class.getMethod("createRfcommSocket", int.class).invoke(ad.getRemoteDevice(CLASSIC), 5)).connect(); return "connected"; });
     }
     void srv() throws IOException {
         BluetoothServerSocket s = ad.listenUsingInsecureRfcommWithServiceRecord("AHL", OWN);
@@ -347,8 +372,26 @@ public class Main extends Activity {
             @Override public void onStartSuccess(AdvertiseSettings s) { log("adv started"); }
             @Override public void onStartFailure(int e) { log("adv failed " + e); }
         };
+        log("adv supported " + ad.isMultipleAdvertisementSupported());
         ad.getBluetoothLeAdvertiser().startAdvertising(new AdvertiseSettings.Builder().setConnectable(true).build(),
                 new AdvertiseData.Builder().addServiceUuid(new ParcelUuid(HEART)).addManufacturerData(0x1234, new byte[] {7, 8}).build(), new AdvertiseData.Builder().setIncludeDeviceName(true).build(), ac);
+    }
+    /** An advertising set of 2 s: new data while it runs, its end by itself, stopped */
+    void advSet() throws Exception {
+        SynchronousQueue<String> q = new SynchronousQueue<>();
+        AdvertisingSetCallback cb = new AdvertisingSetCallback() {
+            @Override public void onAdvertisingSetStarted(AdvertisingSet set, int tx, int status) {
+                log("advset started " + status + " tx " + tx + " set " + (set != null));
+                if (set != null) set.setAdvertisingData(new AdvertiseData.Builder().addServiceData(new ParcelUuid(HEART), new byte[] {5}).build());
+            }
+            @Override public void onAdvertisingDataSet(AdvertisingSet set, int status) { log("advset data " + status); }
+            @Override public void onAdvertisingEnabled(AdvertisingSet set, boolean enable, int status) { log("advset enabled " + enable + " " + status); q.offer("end"); }
+            @Override public void onAdvertisingSetStopped(AdvertisingSet set) { log("advset stopped"); }
+        };
+        ad.getBluetoothLeAdvertiser().startAdvertisingSet(new AdvertisingSetParameters.Builder().setLegacyMode(true).setConnectable(true).setScannable(true).build(),
+                new AdvertiseData.Builder().addServiceUuid(new ParcelUuid(HEART)).build(), null, null, null, 200, 0, cb);
+        log("advset end " + q.poll(15, TimeUnit.SECONDS));
+        ad.getBluetoothLeAdvertiser().stopAdvertisingSet(cb);
     }
     static BluetoothGattServer gs;
     void server() {

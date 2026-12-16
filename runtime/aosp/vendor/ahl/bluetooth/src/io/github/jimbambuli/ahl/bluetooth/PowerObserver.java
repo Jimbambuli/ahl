@@ -25,6 +25,8 @@ public class PowerObserver extends Service {
     private boolean mWatching;
 
     private final IBluetoothHelperCallback mCallback = new IBluetoothHelperCallback.Stub() {
+        /** Not for one that only watches the adapter */
+        @Override public void onConnection(byte[] message, android.os.ParcelFileDescriptor socket) { StackService.close(socket); }
         @Override public void onMessage(byte[] message) {
             Protocol.Adapter adapter;
             try { adapter = new Protocol.Adapter(new Protocol.Message(message)); }

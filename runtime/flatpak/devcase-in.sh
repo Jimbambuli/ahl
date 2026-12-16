@@ -104,6 +104,15 @@ case $C in
     sh activity start-activity -W -n io.github.jimbambuli.ahl.bt/.Main --es url recv,bond >> $O/start2.txt 2>&1; lwait 'recv BOND_STATE_CHANGED 00:00:00:00:00:02 11 12' 30
     cp $AHL_HOME/broker/misc/ahl_bluetooth/bonds $O/bonds.txt 2> /dev/null
     sh activity start-activity -W -n io.github.jimbambuli.ahl.bt/.Main --es url gatt >> $O/start2.txt 2>&1; lwait 'BT done gatt' 60
+    # what BlueZ calls the world for (through the Flatpak's bus proxy): an RFCOMM connection as a client and as a server, an
+    # advertisement, a GATT service a central reads and subscribes to (the fake's commands: OUTDIR/bt.ctl)
+    c() { echo "$*" > $O/bt.ctl; sleep 0.4; }
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.bt/.Main --es url spp >> $O/start2.txt 2>&1; lwait 'BT done spp' 30
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.bt/.Main --es url adv,server,srv >> $O/start2.txt 2>&1; lwait 'BT srv listening' 30; lwait 'BT server added' 10; lwait 'BT adv started' 10
+    c incoming 12345678-0000-4000-8000-000000000001 eins; lwait 'BT srv .* eins' 10; c incoming 12345678-0000-4000-8000-000000000001 zwei; lwait 'BT srv closed' 10
+    c link /org/bluez/hci0/dev_C0_00_00_00_00_01 true; lwait 'BT server state C0:00:00:00:00:01 2' 10; c central read; c central notify; lwait 'BT server sent 0' 10
+    c state; c link /org/bluez/hci0/dev_C0_00_00_00_00_01 false; sleep 0.5
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.bt/.Main --es url advstop,serverclose >> $O/start2.txt 2>&1; lwait 'BT done serverclose' 20; sleep 0.5; c state
     sh activity start-activity -W -n io.github.jimbambuli.ahl.bt/.Main --es url reach,perm --es paths "$O/sysbus:/run/dbus/system_bus_socket:/var/run/dbus/system_bus_socket" >> $O/start2.txt 2>&1; lwait 'BT done perm' 30
     grep -ah 'BT ' $L | sed 's/.*\(BT .*\)/\1/' > $O/app2.txt; sleep 1;;
   sensors)   # without the right to talk to the service (devcase.sh: --system-no-talk-name): the sensors the app lists

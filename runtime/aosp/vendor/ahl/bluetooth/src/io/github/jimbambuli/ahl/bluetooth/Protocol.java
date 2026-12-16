@@ -25,12 +25,17 @@ final class Protocol {
 
     static final int HELLO = 1, ADAPTER = 2, POWER_ON = 3, DISCOVERY_START = 4, DISCOVERY_STOP = 5, DEVICE = 6, DEVICE_GONE = 7,
             DEVICE_LIST = 8, PAIR = 10, PAIR_CANCEL = 11, REMOVE = 12, CONNECT = 13, DISCONNECT = 14, GATT_DATABASE = 15, GATT_READ = 16,
-            GATT_WRITE = 17, GATT_SUBSCRIBE = 18, GATT_VALUE = 19;
+            GATT_WRITE = 17, GATT_SUBSCRIBE = 18, GATT_VALUE = 19, PROFILE_REGISTER = 20, PROFILE_UNREGISTER = 21, PROFILE_CONNECT = 22,
+            PROFILE_CONNECTION = 23, PROFILE_DISCONNECT = 24, PROFILE_RELEASED = 25, ADVERTISE_REGISTER = 26, ADVERTISE_UNREGISTER = 27,
+            ADVERTISE_RELEASED = 28, GATT_SERVER_ADD = 29, GATT_SERVER_REMOVE = 30, GATT_SERVER_READ = 31, GATT_SERVER_WRITE = 32,
+            GATT_SERVER_RESPOND = 33, GATT_SERVER_SUBSCRIBED = 34, GATT_SERVER_NOTIFY = 35;
+    static final int ROLE_CLIENT = 0, ROLE_SERVER = 1;
+    static final int ADVERTISE_CONNECTABLE = 1, ADVERTISE_DISCOVERABLE = 2, ADVERTISE_NAME = 4, ADVERTISE_TX_POWER = 8;
     static final int SERVICE = 1, CHARACTERISTIC = 2, DESCRIPTOR = 3;
     static final int ATT_ERROR = 0x85;
     /** errno values the helper answers with */
-    static final int EPERM = -1, ENOENT = -2, EAGAIN = -11, EEXIST = -17, EACCES = -13, ETIMEDOUT = -110, ECONNREFUSED = -111, ECANCELED = -125,
-            EKEYREJECTED = -129;
+    static final int EPERM = -1, ENOENT = -2, E2BIG = -7, EAGAIN = -11, EEXIST = -17, EACCES = -13, EUSERS = -87, ETIMEDOUT = -110, ECONNREFUSED = -111,
+            ECANCELED = -125, EKEYREJECTED = -129;
     static final int ADDRESS_BREDR = 0, ADDRESS_LE_PUBLIC = 1, ADDRESS_LE_RANDOM = 2;
     static final int TRANSPORT_AUTO = 0, TRANSPORT_BREDR = 1, TRANSPORT_LE = 2;
     static final int ROLE_CENTRAL = 1, ROLE_PERIPHERAL = 2;
@@ -61,6 +66,22 @@ final class Protocol {
     static byte[] write(int handle, int kind, boolean response, byte[] value) {
         return ByteBuffer.allocate(6 + value.length).order(ByteOrder.LITTLE_ENDIAN).putShort((short) handle).put((byte) kind).put((byte) (response ? 1 : 0))
                 .putShort((short) value.length).put(value).array();
+    }
+
+    /** A request's body, written field by field */
+    static final class Body {
+        private final ByteArrayOutputStream out = new ByteArrayOutputStream();
+
+        Body u8(int v) { out.write(v); return this; }
+        Body u16(int v) { out.write(v); out.write(v >> 8); return this; }
+        Body u32(int v) { return u16(v).u16(v >> 16); }
+        Body raw(byte[] b) { out.write(b, 0, b.length); return this; }
+        Body bytes(byte[] b) { return u16(b.length).raw(b); }
+        Body string(String s) { return bytes(s == null ? new byte[0] : s.getBytes(StandardCharsets.UTF_8)); }
+        Body uuid(UUID u) { return raw(ByteBuffer.allocate(16).putLong(u.getMostSignificantBits()).putLong(u.getLeastSignificantBits()).array()); }
+        /** A device by its address ("AA:BB:CC:DD:EE:FF"), which the helper finds it by alone */
+        Body address(String address) { return raw(device(address)); }
+        byte[] done() { return out.toByteArray(); }
     }
 
     /** A message of the helper: its header, and its body to read field by field */
