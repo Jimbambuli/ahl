@@ -22,6 +22,8 @@ public final class Helper {
     /** The helper's events, and its end */
     interface Listener {
         void onEvent(Protocol.Message event);
+        /** The event that comes with a descriptor (PROFILE_CONNECTION): socket is the listener's to close */
+        void onConnection(Protocol.Message event, android.os.ParcelFileDescriptor socket);
         /** The service ended: the open requests were answered with -ENETDOWN before */
         void onGone();
     }
@@ -36,6 +38,12 @@ public final class Helper {
 
     private final IBluetoothHelperCallback mCallback = new IBluetoothHelperCallback.Stub() {
         @Override public void onMessage(byte[] message) { mHandler.post(() -> received(message)); }
+        @Override public void onConnection(byte[] message, android.os.ParcelFileDescriptor socket) {
+            mHandler.post(() -> {
+                try { mListener.onConnection(new Protocol.Message(message), socket); }
+                catch (IllegalArgumentException e) { Log.e(TAG, "helper: " + e.getMessage()); StackService.close(socket); }
+            });
+        }
     };
     private final IBinder.DeathRecipient mDeath;
 

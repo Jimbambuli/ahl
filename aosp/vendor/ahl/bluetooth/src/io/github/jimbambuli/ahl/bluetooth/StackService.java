@@ -58,7 +58,8 @@ import java.util.function.Consumer;
  *     the adapter are the desktop's and only read.
  * <li>Discovery and LE scans are one discovery session of the helper with BlueZ, counted here for the apps of the world.
  * <li>Pairing is BlueZ's, with the desktop's agent and its dialog; an app removes only a pairing this world made.
- * <li>GATT clients are BlueZ's (GattBinder).
+ * <li>GATT clients are BlueZ's (GattBinder), and so are the GATT services (GattServers), the advertisements (AdvertiseBinder) and
+ *     the RFCOMM sockets (SocketBinder) of the world's apps.
  * </ul>
  * State, devices and discovery change on the main thread alone; binder threads read snapshots.
  * <p>What framework-bluetooth caches of a stack's answers in every process (IpcDataCache: bond state, connection states)
@@ -83,6 +84,8 @@ public class StackService extends Service implements Helper.Listener {
     private final BluetoothBinder mBinder = new BluetoothBinder(this);
     private final ScanBinder mScan = new ScanBinder(this);
     private final GattBinder mGatt = new GattBinder(this);
+    private final SocketBinder mSockets = new SocketBinder(this);
+    private final AdvertiseBinder mAdvertise = new AdvertiseBinder(this);
     private BluetoothAdapter mBluetoothAdapter;
     private AppOpsManager mAppOps;
 
@@ -196,6 +199,8 @@ public class StackService extends Service implements Helper.Listener {
         mHandler.removeCallbacks(mPowerOnTimeout);
         mScan.off();
         mGatt.off();
+        mSockets.off();
+        mAdvertise.off();
         mBonding.clear();
         endDiscovery(false);
         mHelper.close();
@@ -214,6 +219,7 @@ public class StackService extends Service implements Helper.Listener {
         if (mState != BluetoothAdapter.STATE_ON) return;
         setState(BluetoothAdapter.STATE_TURNING_OFF);
         mScan.off();
+        mSockets.off();
         endDiscovery(true);
         setState(BluetoothAdapter.STATE_BLE_ON);
     }
@@ -232,8 +238,32 @@ public class StackService extends Service implements Helper.Listener {
             case Protocol.DEVICE -> deviceChanged(new Protocol.Device(event));
             case Protocol.DEVICE_GONE -> deviceGone(event.address());
             case Protocol.GATT_VALUE -> { String address = event.address(); event.u8(); mGatt.value(address, event.u16(), event.bytes()); }
+            case Protocol.PROFILE_DISCONNECT -> mSockets.disconnect(event.u32(), event.address());
+            case Protocol.PROFILE_RELEASED -> mSockets.released(event.u32());
+            case Protocol.ADVERTISE_RELEASED -> mAdvertise.released(event.u32());
+            case Protocol.GATT_SERVER_READ, Protocol.GATT_SERVER_WRITE -> {
+                int request = event.u32(), handle = event.u16();
+                String address = event.address();
+                event.u8();
+                mGatt.servers().request(request, handle, address, event.u16(), event.u16(), event.type == Protocol.GATT_SERVER_WRITE ? event.bytes() : null);
+            }
+            case Protocol.GATT_SERVER_SUBSCRIBED -> {
+                int handle = event.u16();
+                String address = event.address();
+                event.u8();
+                mGatt.servers().subscribed(handle, address, event.u8() != 0, event.u16());
+            }
             default -> Log.w(TAG, "helper: event " + event.type);
         }
+    }
+
+    @Override public void onConnection(Protocol.Message event, android.os.ParcelFileDescriptor socket) {
+        if (event.type != Protocol.PROFILE_CONNECTION) { Log.w(TAG, "helper: event " + event.type + " with a descriptor"); close(socket); return; }
+        mSockets.connection(event.u32(), event.address(), socket);
+    }
+
+    static void close(android.os.ParcelFileDescriptor fd) {
+        try { if (fd != null) fd.close(); } catch (java.io.IOException e) { Log.w(TAG, "close: " + e); }
     }
 
     /** Without the service there is no way to BlueZ: this process ends, as a stack that crashed; BluetoothManagerService starts it anew */
@@ -275,6 +305,8 @@ public class StackService extends Service implements Helper.Listener {
         Log.i(TAG, "the desktop's Bluetooth adapter is off or gone: Android's Bluetooth goes off");
         mScan.off();
         mGatt.off();
+        mSockets.off();
+        mAdvertise.off();
         endDiscovery(true);
         mSessionTransport = -1;
         startService(new Intent(this, PowerObserver.class));
@@ -292,7 +324,10 @@ public class StackService extends Service implements Helper.Listener {
         if (on && was != is) bondStateChanged(device, was, is, BluetoothDevice.UNBOND_REASON_REMOVED);
         mGatt.deviceChanged(before, now);
         boolean connected = now.is(Protocol.DEVICE_CONNECTED);
-        if (connected != (before != null && before.is(Protocol.DEVICE_CONNECTED))) connectionChanged(device, now, connected);
+        if (connected != (before != null && before.is(Protocol.DEVICE_CONNECTED))) {
+            connectionChanged(device, now, connected);
+            if (now.is(Protocol.DEVICE_LE)) mGatt.servers().connectionChanged(device, connected);
+        }
         if (on && before != null) {
             if (!now.name.isEmpty() && !now.name.equals(before.name)) {
                 sendBroadcast(new Intent(BluetoothDevice.ACTION_NAME_CHANGED).putExtra(BluetoothDevice.EXTRA_DEVICE, device)
@@ -325,7 +360,10 @@ public class StackService extends Service implements Helper.Listener {
         if (before == null) return;
         mGatt.deviceGone(address);
         BluetoothDevice device = remote(before);
-        if (before.is(Protocol.DEVICE_CONNECTED)) connectionChanged(device, before, false);
+        if (before.is(Protocol.DEVICE_CONNECTED)) {
+            connectionChanged(device, before, false);
+            if (before.is(Protocol.DEVICE_LE)) mGatt.servers().connectionChanged(device, false);
+        }
         if (before.bondState() != BluetoothDevice.BOND_NONE && isOn()) {
             bondStateChanged(device, before.bondState(), BluetoothDevice.BOND_NONE, BluetoothDevice.UNBOND_REASON_REMOVED);
         }
@@ -442,8 +480,14 @@ public class StackService extends Service implements Helper.Listener {
     BluetoothDevice remote(Protocol.Device d) {
         return d.is(Protocol.DEVICE_BREDR) ? mBluetoothAdapter.getRemoteDevice(d.address) : mBluetoothAdapter.getRemoteLeDevice(d.address, d.androidAddressType());
     }
+    /** A device by its address: BlueZ's if it has it */
+    BluetoothDevice remote(String address) { Protocol.Device d = mDevices.get(address); return d != null ? remote(d) : mBluetoothAdapter.getRemoteDevice(address); }
     IBinder scanBinder() { return mScan; }
     IBinder gattBinder() { return mGatt; }
+    android.bluetooth.IBluetoothSocketManager socketManager() { return mSockets; }
+    /** The binder of the world's advertisers; null: the desktop's adapter does not advertise (no role peripheral) */
+    IBinder advertiseBinder() { return advertises() ? mAdvertise : null; }
+    boolean advertises() { Protocol.Adapter a = mAdapter; return a != null && (a.roles & Protocol.ROLE_PERIPHERAL) != 0 && a.advertisingInstances > 0; }
     void runOnMainDelayed(Runnable r, long ms) { mHandler.postDelayed(r, ms); }
     void cancelOnMain(Runnable r) { mHandler.removeCallbacks(r); }
     /** A request to the helper, on the main thread; its reply comes there */

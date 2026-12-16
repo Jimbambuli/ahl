@@ -321,14 +321,13 @@ final class BluetoothBinder extends IBluetooth.Stub {
     @Override public void logL2capcocServerConnection(BluetoothDevice device, int port, boolean isSecured, int result, long socketCreationTimeMillis,
             long socketCreationLatencyMillis, long socketConnectionTimeMillis, long timeoutMillis) {
     }
-    /** No sockets yet: BluetoothSocket reports the missing manager as an IOException */
-    @Override public IBluetoothSocketManager getSocketManager() { return null; }
+    @Override public IBluetoothSocketManager getSocketManager() { return mService.socketManager(); }
     /** A metric of the Bluetooth app */
     @Override public void logL2capcocClientConnection(BluetoothDevice device, int port, boolean isSecured, int result, long socketCreationTimeNanos,
             long socketCreationLatencyNanos, long socketConnectionTimeNanos) {
     }
-    /** No advertising yet (getBluetoothAdvertise) */
-    @Override public boolean isMultiAdvertisementSupported() { return false; }
+    /** BlueZ advertises for the world where the adapter has the role peripheral (getBluetoothAdvertise) */
+    @Override public boolean isMultiAdvertisementSupported() { return mService.advertises(); }
     /** BlueZ's advertisement monitors are experimental: the filters are ScanBinder's */
     @Override public boolean isOffloadedFilteringSupported() { return false; }
     @Override public boolean isOffloadedScanBatchingSupported() { return false; }
@@ -337,8 +336,8 @@ final class BluetoothBinder extends IBluetooth.Stub {
     @Override public boolean isLeCodedPhySupported() {
         Protocol.Adapter a = mService.adapter(); return a != null && (a.phys & Protocol.PHY_CODED) != 0;
     }
-    /** As isMultiAdvertisementSupported */
-    @Override public boolean isLeExtendedAdvertisingSupported() { return false; }
+    /** BlueZ names the secondary channels of advertisements where the controller has extended advertising */
+    @Override public boolean isLeExtendedAdvertisingSupported() { Protocol.Adapter a = mService.adapter(); return mService.advertises() && a.phys != 0; }
     /** No periodic advertising in BlueZ's D-Bus interface */
     @Override public boolean isLePeriodicAdvertisingSupported() { return false; }
     /** Audio is the desktop's PipeWire */
@@ -471,7 +470,7 @@ final class BluetoothBinder extends IBluetooth.Stub {
         privileged();
         return null;
     }
-    /** No sockets yet (getSocketManager) */
+    /** A listener in the background for a privileged app: not built (no need shown) */
     @Override public int startRfcommListener(String name, ParcelUuid uuid, PendingIntent intent, AttributionSource attributionSource) {
         if (!connect(attributionSource, "startRfcommListener")) return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED;
         privileged();
@@ -592,8 +591,8 @@ final class BluetoothBinder extends IBluetooth.Stub {
         privileged();
         return false;
     }
-    /** No advertising yet: BluetoothLeAdvertiser reports ADVERTISE_FAILED_INTERNAL_ERROR */
-    @Override public IBinder getBluetoothAdvertise() { return null; }
+    /** Null without the role peripheral: BluetoothLeAdvertiser reports ADVERTISE_FAILED_INTERNAL_ERROR */
+    @Override public IBinder getBluetoothAdvertise() { return mService.advertiseBinder(); }
     /** No channel sounding */
     @Override public IBinder getDistanceMeasurement() { return null; }
     /** BlueZ tells no loss of a bond's keys: none of a bonded device, -1 of any other as the Bluetooth app answers */
