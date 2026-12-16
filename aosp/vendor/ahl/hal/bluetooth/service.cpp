@@ -79,7 +79,17 @@ class Helper : public BnBluetoothHelper {
         write(message(AHL_BT_ADAPTER, AHL_BT_SEQ_SERVICE));   // the adapter of now, for those who watch
         std::vector<uint8_t> packet(AHL_BT_MAX);
         for (;;) {
-            const ssize_t n = TEMP_FAILURE_RETRY(recv(AHL_BLUETOOTH_FD, packet.data(), packet.size(), 0));
+            char control[CMSG_SPACE(sizeof(int))];
+            iovec iov = {.iov_base = packet.data(), .iov_len = packet.size()};
+            msghdr msg = {.msg_iov = &iov, .msg_iovlen = 1, .msg_control = control, .msg_controllen = sizeof(control)};
+            const ssize_t n = TEMP_FAILURE_RETRY(recvmsg(AHL_BLUETOOTH_FD, &msg, MSG_CMSG_CLOEXEC));
+            ndk::ScopedFileDescriptor descriptor;   // the one that came with the message; closed here if nobody takes it
+            for (cmsghdr* c = CMSG_FIRSTHDR(&msg); c != nullptr; c = CMSG_NXTHDR(&msg, c)) {
+                if (c->cmsg_level != SOL_SOCKET || c->cmsg_type != SCM_RIGHTS) continue;
+                int fd;
+                memcpy(&fd, CMSG_DATA(c), sizeof(fd));
+                descriptor.set(fd);
+            }
             ahl_bt_header h;
             if (n < static_cast<ssize_t>(sizeof(h))) return;
             memcpy(&h, packet.data(), sizeof(h));
@@ -93,7 +103,9 @@ class Helper : public BnBluetoothHelper {
             } else if (h.seq == AHL_BT_SEQ_SERVICE) {
                 continue;
             }
-            if (mClient != nullptr) mClient->onMessage(m);
+            if (mClient == nullptr) continue;
+            if (descriptor.get() >= 0) mClient->onConnection(m, descriptor);
+            else mClient->onMessage(m);
         }
     }
 

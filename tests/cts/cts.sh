@@ -12,6 +12,9 @@
 #   (--no-netns-quit: it cannot watch the namespace from outside).
 # - persistent TAP devices testtap0-3 made beforehand for the broker's uid, which it attaches to without capabilities
 #   (ahl.TestNetworks: TestNetworkManager).
+# Lines "btfake APK RUNNER CLASS..." run in a session of their own with a fake BlueZ (tests/smoke/btfake.py: an adapter that
+# is on, its devices) on a bus of the test's own as the world's system bus, so the world has Bluetooth (AHL 8.3 §8, named
+# exception Bluetooth); never the machine's system bus or its adapter. Their results are added to OUTDIR/results.txt.
 # usage: AHL_CTS=DIR cts.sh TREE OUTDIR    env ONLY="APK ...", CTSLIST, LIMIT (s for a class)
 T=$(readlink -f $1); mkdir -p $2; O=$(readlink -f $2); export CTSD=$(cd "$(dirname "$0")" && pwd -P)
 # the device's language as CTS sets it up (source.android.com, CTS setup: English (United States)); the world takes the desktop's
@@ -38,9 +41,19 @@ if [ "$3" = netns ]; then   # inside: a user namespace of our own (our uid, its 
   kill $NM; wait $NM
   exit $r
 fi
+if [ "$3" = btfake ]; then   # inside: the fake BlueZ (its commands come from the FIFO, which this shell holds open)
+  rm -f $O/bt.ctl $O/sysbus; mkfifo $O/bt.ctl; exec 7<> $O/bt.ctl
+  python3 -I $T/broker/btfake.py $O/sysbus < $O/bt.ctl > $O/btfake.txt 2>&1 & BF=$!
+  for i in $(seq 100); do grep -q "^bus " $O/btfake.txt && break; sleep 0.1; done
+  grep -q "^bus " $O/btfake.txt || { echo "cts: no fake BlueZ"; kill $BF; exit 1; }
+  export AHL_SYSTEM_BUS=$(sed -n "s/^bus //p" $O/btfake.txt) AHL_CTS_BTFAKE=1
+  trap 'kill $BF 2>/dev/null' EXIT
+  exec 3>&1
+  AHL_HWUI_RENDERER=${AHL_HWUI_RENDERER-skiagl} bash $T/broker/pkg.sh $T $O $CTSD/ctstest.sh; exit $?
+fi
 # A run that is ended (its watchdog, timeout, ^C) ends its device worlds too: apk-starter starts a broker in a session of its
 # own, which the run's process group does not reach. Detached, as the group's end would end the stop as well.
-stop_worlds() { local w; for w in $O/run/ahl $O-netns/run/ahl; do
+stop_worlds() { local w; for w in $O/run/ahl $O-netns/run/ahl $O-btfake/run/ahl; do
   [ -e $w/broker.lock ] && AHL_HOME=$w setsid timeout 60 bash $T/broker/apk-starter stop < /dev/null > /dev/null 2>&1 & done; }
 trap 'stop_worlds; exit 143' TERM INT HUP
 exec 3>&1   # each test as it starts (ctstest.sh progress), for the caller's log
@@ -55,5 +68,9 @@ if grep -q '^netns ' ${CTSLIST:-$CTSD/../../data/cts.txt}; then
   wait $NS || r=1
   kill $PA 2>/dev/null; wait $PA 2>/dev/null
   grep -E "^(FAIL|cts:)" $O-netns.txt; cat $O-netns/results.txt >> $O/results.txt 2>/dev/null
+fi
+if grep -q '^btfake ' ${CTSLIST:-$CTSD/../../data/cts.txt}; then
+  bash $0 $T $O-btfake btfake > $O-btfake.txt 2>&1 & wait $! || r=1
+  grep -E "^(FAIL|cts:)" $O-btfake.txt; cat $O-btfake/results.txt >> $O/results.txt 2>/dev/null
 fi
 exit $r

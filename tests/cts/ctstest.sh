@@ -45,7 +45,9 @@ for line in "${LIST[@]}"; do read -r apk runner tests <<< "$line"
   case $apk in ''|\#*) continue;; esac
   # "netns APK ...": only in the session with test networks (cts.sh), which runs nothing else
   if [ "$apk" = netns ]; then [ -n "$AHL_TEST_TAPS" ] || continue; read -r apk runner tests <<< "$runner $tests"
-  elif [ -n "$AHL_TEST_TAPS" ]; then continue; fi
+  # "btfake APK ...": only in the session with the fake BlueZ (cts.sh), which runs nothing else
+  elif [ "$apk" = btfake ]; then [ -n "$AHL_CTS_BTFAKE" ] || continue; read -r apk runner tests <<< "$runner $tests"
+  elif [ -n "$AHL_TEST_TAPS$AHL_CTS_BTFAKE" ]; then continue; fi
   [ -n "$ONLY" ] && [[ " $ONLY " != *" $apk "* ]] && continue
   # push DIR APK...: helper APKs the module's AndroidTest.xml pushes, for the shell's `pm install DIR/APK.apk`: a test's shell
   # command (UiAutomation.executeShellCommand) runs in the instrumentation's `am`, the shell's sandbox (box.sh am: its /data

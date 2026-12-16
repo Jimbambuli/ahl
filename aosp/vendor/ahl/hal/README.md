@@ -61,3 +61,44 @@ on the system bus), so AHL's part is such a sub-HAL (`hal/sensors`):
 | the vendor's sub-HAL on its sensor hub or kernel drivers | `libahl_sensors_subhal`: a light, a proximity and a device orientation sensor, as far as the desktop has them; no sensor made up from another |
 | the sensors themselves | the sensors helper `ahl_sensors` (glibc, `native/sensors.c`) outside the HAL's sandbox, which starts the HAL with a socket: the service's properties, a sensor claimed while it is active |
 | the sensors of a device are fixed, its features with them | the sensors the desktop has when the world starts are the HAL's list and the world's features (`device-world.sh`); a sensor that comes later is a dynamic sensor (the meta sensor, `SensorNotificationService`) |
+
+## No HAL at all: Bluetooth (a named exception)
+
+AOSP's Bluetooth HALs are at the controller (HCI). On a desktop Linux has the adapter: the desktop's BlueZ runs it, with the
+desktop's devices, keys and pairing dialogs, and an Android stack on the same controller would take all of that away. So
+there is no HAL here. `BluetoothManagerService` and `framework-bluetooth` are AOSP's, unchanged; in the place of AOSP's
+Bluetooth app they bind AHL's stack app (`vendor/ahl/bluetooth`), which is Android's view of the desktop's BlueZ:
+
+| A device | Here |
+|---|---|
+| the Bluetooth app with its native stack on the HCI HAL | the stack app implements the app's binders (`IAdapter`, `IBluetooth`, `IBluetoothGatt`, `IBluetoothScan`, `IBluetoothAdvertise`, `IBluetoothSocketManager`); the checks of a caller are the Bluetooth app's own source (`Utils.java`) |
+| the stack talks to the controller | the stack app talks to the service `ahl.bluetooth` (`hal/bluetooth`, bionic, a sandbox of its own, for the Bluetooth uid alone), which the Bluetooth helper `ahl_bluetooth` (glibc, `native/bluetooth.c`) starts with a socket; the helper is the one process on `org.bluez` (protocol and the helper's rules towards the desktop: `hal/bluetooth/ahl_bluetooth.h`) |
+| Bluetooth is a feature of the device | the features are there when BlueZ has an adapter at the world's start (`device-world.sh`); Android's "on" follows the desktop's switch and never switches the adapter off |
+| the stack pairs and keeps the keys | BlueZ pairs, the desktop's agent asks the user; an app removes only a pairing this world made |
+| audio profiles | none: audio is the desktop's PipeWire |
+
+What BlueZ's D-Bus interface has no counterpart for fails as Android's interfaces say a failure (an `IOException`, `false`,
+an error status or the failure callback), never silently:
+
+- sockets: L2CAP and LE connection-oriented channels, an RFCOMM channel by its number (RFCOMM is by a service's UUID alone:
+  BlueZ's `Profile1`), any offload; the SDP search of an app; a UUID has one server socket in the world, and BlueZ goes on
+  listening for a closed server socket until the last connection it gave has ended (it closes a profile's connections with
+  the profile);
+- GATT client: the PHY, connection parameters, the RSSI of a link, subrating, reliable writes over several characteristics,
+  signed writes, a refresh of the cache; pairing with a device BlueZ has never seen;
+- GATT server: a service that includes another; a server that connects to a device itself; whether a write asked for a
+  response (every write does) and prepared writes (BlueZ puts them together); which of notifications and indications a
+  device asked for (BlueZ sends what the device subscribed to, and none to a device that has not subscribed);
+- advertising: periodic advertising, a set's own address (its type, reading it), directed and anonymous advertising, a
+  number of advertising events, a GATT server of a set's own; interval and tx power are BlueZ's to take; a scan response
+  holds each kind of data once; no advertising at all without the adapter's role peripheral;
+- the adapter: its name, its visibility and its settings are the desktop's (read only); no HCI commands, no device metadata,
+  no out-of-band pairing data; PIN, passkey and confirmation of a pairing never come from an app;
+- profiles: none of the audio, HID, MAP, PAN, PBAP and SAP profile proxies (`getProfileProxy` never connects).
+
+Two limits of the boundary to the desktop that BlueZ gives no means to close (decision of 16.12.2026):
+
+- A pairing this world made, which the desktop removes and makes anew while no world runs, still counts as the world's:
+  an app could remove that pairing of the desktop. While a world runs the helper sees the removal and forgets the pairing.
+- A link this world made is closed with the world's last use of it, also when the desktop has come to use the same link
+  meanwhile (BlueZ does not count the users of a device's link). A link the desktop made is never closed by the world.

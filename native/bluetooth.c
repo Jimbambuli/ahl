@@ -6,6 +6,11 @@
  * the one process of the world that talks to org.bluez on the system bus (protocol ahl_bluetooth.h, with the helper's
  * own rules towards the desktop). The pairings this world made are kept, one address per line, in the file the environment
  * names (AHL_BLUETOOTH_BONDS, box.sh); without it none is kept and so none is ever removed.
+ * Named limits of this boundary to the desktop (decision of 16.12.2026: not built, BlueZ gives no means to tell):
+ *   - a pairing of this world that the desktop removes and makes anew while no world runs stays in the list, and an app
+ *     of the world could remove that pairing of the desktop (bonds_prune sees a change only while a helper runs);
+ *   - a link this world made is closed with the world's last use of it, also when the desktop has come to use it
+ *     meanwhile (BlueZ does not count the users of a device's link).
  *
  *   ahl_bluetooth                    prints what the desktop has now, one word per line: adapter (BlueZ has one), le
  *                                    (its role central), peripheral (its role peripheral), powered (it is on): what a
@@ -30,11 +35,13 @@
 #include <unistd.h>
 
 #include <gio/gio.h>
+#include <gio/gunixfdlist.h>
 #include <glib-unix.h>
 
 #include "ahl_bluetooth.h"
 
 #define SERVICE "org.bluez"
+#define SERVICE_PATH "/org/bluez"
 #define ADAPTER SERVICE ".Adapter1"
 #define DEVICE SERVICE ".Device1"
 #define ADVERTISING SERVICE ".LEAdvertisingManager1"
@@ -106,13 +113,27 @@ static bool parse_uuid(const char* s, uint8_t uuid[16]) {
     return n == 16;
 }
 
-static void send_message(struct message* m, uint32_t type, uint32_t seq, int32_t status) {
+/* fd: a descriptor that goes with the message, -1: none */
+static void send_message_fd(struct message* m, uint32_t type, uint32_t seq, int32_t status, int32_t fd) {
     if (m->over) { fprintf(stderr, "ahl_bluetooth: message %u too long, not sent\n", type); return; }
     const struct ahl_bt_header h = {.type = GUINT32_TO_LE(type), .seq = GUINT32_TO_LE(seq), .status = GINT32_TO_LE(status),
                                     .length = GUINT32_TO_LE(m->length - (uint32_t)sizeof h)};
     memcpy(m->data, &h, sizeof h);
-    if (send(sock, m->data, m->length, MSG_NOSIGNAL) != (ssize_t)m->length) perror("ahl_bluetooth: send");
+    struct iovec iov = {.iov_base = m->data, .iov_len = m->length};
+    union { struct cmsghdr header; char space[CMSG_SPACE(sizeof fd)]; } control = {0};
+    struct msghdr message = {.msg_iov = &iov, .msg_iovlen = 1};
+    if (fd >= 0) {
+        message.msg_control = &control;
+        message.msg_controllen = sizeof control.space;
+        control.header.cmsg_level = SOL_SOCKET;
+        control.header.cmsg_type = SCM_RIGHTS;
+        control.header.cmsg_len = CMSG_LEN(sizeof fd);
+        memcpy(CMSG_DATA(&control.header), &fd, sizeof fd);
+    }
+    if (sendmsg(sock, &message, MSG_NOSIGNAL) != (ssize_t)m->length) perror("ahl_bluetooth: send");
 }
+
+static void send_message(struct message* m, uint32_t type, uint32_t seq, int32_t status) { send_message_fd(m, type, seq, status, -1); }
 
 static void reply(uint32_t type, uint32_t seq, int32_t status) {
     struct message m;
@@ -347,7 +368,7 @@ static int32_t status_of(const GError* error) {
         {"NotReady", -ENETDOWN}, {"InvalidArguments", -EINVAL}, {"NotSupported", -EOPNOTSUPP}, {"NotAuthorized", -EPERM}, {"NotPermitted", -EPERM},
         {"AlreadyExists", -EEXIST}, {"DoesNotExist", -ENOENT}, {"InProgress", -EINPROGRESS}, {"AuthenticationFailed", -EKEYREJECTED},
         {"AuthenticationRejected", -EACCES}, {"AuthenticationCanceled", -ECANCELED}, {"AuthenticationTimeout", -ETIMEDOUT},
-        {"ConnectionAttemptFailed", -ECONNREFUSED}};
+        {"ConnectionAttemptFailed", -ECONNREFUSED}, {"InvalidLength", -E2BIG}};
     if (!owned() || adapter_path == NULL) return -ENETDOWN;
     g_autofree gchar* remote = g_dbus_error_get_remote_error(error);
     if (remote != NULL && g_str_has_prefix(remote, SERVICE ".Error."))
@@ -357,7 +378,7 @@ static int32_t status_of(const GError* error) {
 }
 
 /* a request BlueZ is asked for: the session it is of, the object asked */
-typedef struct { uint32_t type; uint32_t seq; uint32_t generation; gchar* path; bool write; } Request;
+typedef struct { uint32_t type; uint32_t seq; uint32_t generation; gchar* path; bool write; uint32_t number; } Request;
 
 static void request_free(Request* r) { g_free(r->path); g_free(r); }
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(Request, request_free)
@@ -374,13 +395,13 @@ static Request* call_for(const char* path, const char* interface, const char* me
     return r;
 }
 
-static void call(const char* path, const char* interface, const char* method, GVariant* parameters, GAsyncReadyCallback done, uint32_t type, uint32_t seq) {
-    call_for(path, interface, method, parameters, done, type, seq, false);
+static Request* call(const char* path, const char* interface, const char* method, GVariant* parameters, GAsyncReadyCallback done, uint32_t type, uint32_t seq) {
+    return call_for(path, interface, method, parameters, done, type, seq, false);
 }
 
 /* a call nobody waits for */
-static void call_quietly(const char* path, const char* interface, const char* method) {
-    g_dbus_connection_call(connection(), SERVICE, path, interface, method, NULL, NULL, G_DBUS_CALL_FLAGS_NO_AUTO_START, -1, NULL, NULL, NULL);
+static void call_quietly(const char* path, const char* interface, const char* method, GVariant* parameters) {
+    g_dbus_connection_call(connection(), SERVICE, path, interface, method, parameters, NULL, G_DBUS_CALL_FLAGS_NO_AUTO_START, -1, NULL, NULL, NULL);
 }
 
 /* the call's result is the request's */
@@ -636,7 +657,7 @@ static void on_gatt(GObject* source, GAsyncResult* result, gpointer data) {
     g_autoptr(GVariant) v = g_dbus_connection_call_finish(G_DBUS_CONNECTION(source), result, &error);
     g_autoptr(GVariant) value = v != NULL && r->type == AHL_BT_GATT_READ ? g_variant_get_child_value(v, 0) : NULL;
     if (r->generation != generation) {
-        if (r->type == AHL_BT_GATT_SUBSCRIBE && r->write && v != NULL && owned()) call_quietly(r->path, GATT_CHARACTERISTIC, "StopNotify");
+        if (r->type == AHL_BT_GATT_SUBSCRIBE && r->write && v != NULL && owned()) call_quietly(r->path, GATT_CHARACTERISTIC, "StopNotify", NULL);
         return;
     }
     struct reading* reading_now = r->type == AHL_BT_GATT_READ ? g_hash_table_lookup(reading, r->path) : NULL;
@@ -660,7 +681,7 @@ static void on_connect(GObject* source, GAsyncResult* result, gpointer data) {
     g_autoptr(GVariant) v = g_dbus_connection_call_finish(G_DBUS_CONNECTION(source), result, &error);
     /* a link nobody waits for any more (the session ended, or it asked for AHL_BT_DISCONNECT meanwhile) is closed again */
     if (r->generation != generation || !g_hash_table_remove(connecting, r->path)) {
-        if (v != NULL) call_quietly(r->path, DEVICE, "Disconnect");
+        if (v != NULL) call_quietly(r->path, DEVICE, "Disconnect", NULL);
         if (r->generation == generation) reply(r->type, r->seq, -ECANCELED);
         return;
     }
@@ -694,21 +715,633 @@ static void on_remove(GObject* source, GAsyncResult* result, gpointer data) {
     if (r->generation == generation) reply(r->type, r->seq, v != NULL ? 0 : status_of(error));
 }
 
-/* what the session has at BlueZ besides its discovery ends: its notifications, its pairing under way, its links */
+/* ---- what the world offers at BlueZ: RFCOMM profiles, advertisements, GATT services. Each is an object of this process
+ * on the bus that BlueZ calls; only BlueZ's calls are taken. */
+#define OWN_PATH "/io/github/jimbambuli/ahl"
+#define PROFILE_MANAGER SERVICE ".ProfileManager1"
+#define GATT_MANAGER SERVICE ".GattManager1"
+#define UUID_CONFIGURATION "00002902-0000-1000-8000-00805f9b34fb"   /* client characteristic configuration */
+
+/* a request's body, read field by field; bad: a field was not there */
+struct reader { const uint8_t* p; uint32_t left; bool bad; };
+
+static const uint8_t* get(struct reader* r, uint32_t n) {
+    static const uint8_t zero[16];
+    if (r->bad || n > r->left) { r->bad = true; return zero; }
+    const uint8_t* p = r->p;
+    r->p += n; r->left -= n;
+    return p;
+}
+static uint8_t get_u8(struct reader* r) { return get(r, 1)[0]; }
+static uint16_t get_u16(struct reader* r) { const uint8_t* p = get(r, 2); return (uint16_t)(p[0] | p[1] << 8); }
+static uint32_t get_u32(struct reader* r) { const uint8_t* p = get(r, 4); return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
+static gchar* get_uuid(struct reader* r) {
+    const uint8_t* u = get(r, 16);
+    return g_strdup_printf("%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x", u[0], u[1], u[2], u[3], u[4], u[5], u[6], u[7], u[8], u[9],
+                           u[10], u[11], u[12], u[13], u[14], u[15]);
+}
+static GVariant* get_bytes(struct reader* r) {
+    const uint16_t n = get_u16(r);
+    return g_variant_new_fixed_array(G_VARIANT_TYPE_BYTE, get(r, n), r->bad ? 0 : n, 1);
+}
+static gchar* get_string(struct reader* r) { const uint16_t n = get_u16(r); return g_strndup((const char*)get(r, n), r->bad ? 0 : n); }
+/* the object path of the device a body names next (address, type) */
+static gchar* get_device(struct reader* r) {
+    const uint8_t* a = get(r, 7);
+    g_autofree gchar* address = g_strdup_printf("%02X:%02X:%02X:%02X:%02X:%02X", a[0], a[1], a[2], a[3], a[4], a[5]);
+    return device_path(address);
+}
+
+/* the address of a device BlueZ names by its object path: the device's if BlueZ shows it, else the path's */
+static void put_path_address(struct message* m, const char* path) {
+    g_autoptr(GDBusObject) device = g_dbus_object_manager_get_object(manager, path);
+    if (device != NULL && has_interface(device, DEVICE)) { put_device_address(m, device); return; }
+    const char* name = strrchr(path, '/');
+    g_autofree gchar* address = g_strdelimit(g_strdup(name != NULL && g_str_has_prefix(name, "/dev_") ? name + 5 : ""), "_", ':');
+    put_address(m, address, AHL_BT_ADDRESS_BREDR);
+}
+
+static bool from_bluez(GDBusMethodInvocation* invocation) {
+    g_autofree gchar* owner = g_dbus_object_manager_client_get_name_owner(G_DBUS_OBJECT_MANAGER_CLIENT(manager));
+    if (g_strcmp0(owner, g_dbus_method_invocation_get_sender(invocation)) == 0) return true;
+    g_dbus_method_invocation_return_dbus_error(invocation, SERVICE ".Error.NotPermitted", "not BlueZ");
+    return false;
+}
+
+/* An object of this process on the bus: one interface with the methods given and the properties of a dictionary, as
+ * BlueZ reads them (an object has only the properties it means to have, so its description is made for it) */
+typedef struct {
+    gchar* path;
+    gchar* interface;
+    GVariant* properties;   /* a{sv} */
+    GDBusNodeInfo* info;
+    guint registration;
+    GDBusInterfaceMethodCallFunc call;
+    gpointer data;   /* call's */
+} Exported;
+
+static void exported_call(GDBusConnection* c, const gchar* sender, const gchar* path, const gchar* interface, const gchar* method, GVariant* parameters,
+                          GDBusMethodInvocation* invocation, gpointer data) {
+    const Exported* e = data;
+    e->call(c, sender, path, interface, method, parameters, invocation, e->data);
+}
+
+static GVariant* exported_property(GDBusConnection* c, const gchar* sender, const gchar* path, const gchar* interface, const gchar* name, GError** error,
+                                   gpointer data) {
+    const Exported* e = data;
+    GVariant* v = g_variant_lookup_value(e->properties, name, NULL);
+    if (v == NULL) g_set_error(error, G_DBUS_ERROR, G_DBUS_ERROR_UNKNOWN_PROPERTY, "no property %s", name);
+    return v;
+}
+
+/* properties: a floating a{sv}; call: its methods (NULL: none). NULL: not exported */
+static Exported* export_object(const char* path, const char* interface, const char* methods, GVariant* properties, GDBusInterfaceMethodCallFunc call,
+                               gpointer data) {
+    const GDBusInterfaceVTable vtable = {.method_call = exported_call, .get_property = exported_property};   /* copied by GIO */
+    Exported* e = g_new0(Exported, 1);
+    e->call = call;
+    e->data = data;
+    e->path = g_strdup(path);
+    e->interface = g_strdup(interface);
+    e->properties = g_variant_ref_sink(properties);
+    g_autoptr(GString) xml = g_string_new(NULL);
+    g_string_append_printf(xml, "<node><interface name='%s'>%s", interface, methods);
+    GVariantIter i;
+    const gchar* name;
+    GVariant* value;
+    g_variant_iter_init(&i, e->properties);
+    while (g_variant_iter_next(&i, "{&sv}", &name, &value)) {
+        g_string_append_printf(xml, "<property name='%s' type='%s' access='read'/>", name, g_variant_get_type_string(value));
+        g_variant_unref(value);
+    }
+    g_string_append(xml, "</interface></node>");
+    g_autoptr(GError) error = NULL;
+    e->info = g_dbus_node_info_new_for_xml(xml->str, &error);
+    if (e->info != NULL) e->registration = g_dbus_connection_register_object(connection(), path, e->info->interfaces[0], &vtable, e, NULL, &error);
+    if (e->registration != 0) return e;
+    fprintf(stderr, "ahl_bluetooth: %s: %s\n", path, error->message);
+    g_variant_unref(e->properties); g_clear_pointer(&e->info, g_dbus_node_info_unref); g_free(e->path); g_free(e->interface); g_free(e);
+    return NULL;
+}
+
+static void unexport(Exported* e) {
+    if (e == NULL) return;
+    g_dbus_connection_unregister_object(connection(), e->registration);
+    g_variant_unref(e->properties); g_dbus_node_info_unref(e->info); g_free(e->path); g_free(e->interface); g_free(e);
+}
+
+/* -- RFCOMM by a service's UUID: org.bluez.Profile1 */
+typedef struct { uint32_t id; gchar* uuid; Exported* object; } Profile;
+static GHashTable* profiles;   /* the session's: number -> Profile */
+
+static void profile_free(gpointer data) { Profile* p = data; unexport(p->object); g_free(p->uuid); g_free(p); }
+
+static void on_profile_call(GDBusConnection* c, const gchar* sender, const gchar* path, const gchar* interface, const gchar* method, GVariant* parameters,
+                            GDBusMethodInvocation* invocation, gpointer data) {
+    if (!from_bluez(invocation)) return;
+    const uint32_t id = GPOINTER_TO_UINT(data);
+    struct message m;
+    message_begin(&m);
+    put_u32(&m, id);
+    if (strcmp(method, "Release") == 0) {
+        g_hash_table_remove(profiles, GUINT_TO_POINTER(id));
+        send_message(&m, AHL_BT_PROFILE_RELEASED, 0, 0);
+    } else if (strcmp(method, "RequestDisconnection") == 0) {
+        const gchar* device;
+        g_variant_get(parameters, "(&o)", &device);
+        put_path_address(&m, device);
+        send_message(&m, AHL_BT_PROFILE_DISCONNECT, 0, 0);
+    } else {   /* NewConnection */
+        const gchar* device;
+        gint32 index;
+        g_variant_get(parameters, "(&oh@a{sv})", &device, &index, NULL);
+        GUnixFDList* list = g_dbus_message_get_unix_fd_list(g_dbus_method_invocation_get_message(invocation));
+        const int32_t fd = list != NULL ? g_unix_fd_list_get(list, index, NULL) : -1;
+        if (fd < 0) { g_dbus_method_invocation_return_dbus_error(invocation, SERVICE ".Error.Rejected", "no socket"); return; }
+        fprintf(stderr, "ahl_bluetooth: profile %u: a connection with %s\n", id, device);
+        put_path_address(&m, device);
+        send_message_fd(&m, AHL_BT_PROFILE_CONNECTION, 0, 0, fd);
+        close(fd);
+    }
+    g_dbus_method_invocation_return_value(invocation, NULL);
+}
+
+/* -- an advertisement: org.bluez.LEAdvertisement1 */
+typedef struct { uint32_t id; Exported* object; } Advertisement;
+static GHashTable* advertisements;   /* the session's: number -> Advertisement */
+
+static void advertisement_free(gpointer data) { Advertisement* a = data; unexport(a->object); g_free(a); }
+
+static void on_advertisement_call(GDBusConnection* c, const gchar* sender, const gchar* path, const gchar* interface, const gchar* method,
+                                  GVariant* parameters, GDBusMethodInvocation* invocation, gpointer data) {
+    if (!from_bluez(invocation)) return;
+    const uint32_t id = GPOINTER_TO_UINT(data);   /* Release */
+    struct message m;
+    message_begin(&m);
+    put_u32(&m, id);
+    g_hash_table_remove(advertisements, GUINT_TO_POINTER(id));
+    send_message(&m, AHL_BT_ADVERTISE_RELEASED, 0, 0);
+    g_dbus_method_invocation_return_value(invocation, NULL);
+}
+
+/* AD structures by type, as BlueZ takes them (Data, ScanResponseData); NULL: a type twice */
+static GVariant* get_data(struct reader* r) {
+    GVariantBuilder b;
+    bool seen[256] = {false}, twice = false;
+    g_variant_builder_init(&b, G_VARIANT_TYPE("a{yv}"));
+    for (uint16_t n = get_u16(r); n > 0 && !r->bad; n--) {
+        const uint8_t type = get_u8(r);
+        twice |= seen[type];
+        seen[type] = true;
+        g_variant_builder_add(&b, "{yv}", type, get_bytes(r));
+    }
+    GVariant* v = g_variant_builder_end(&b);
+    if (!twice) return v;
+    g_variant_unref(g_variant_ref_sink(v));
+    return NULL;
+}
+
+/* the properties of the advertisement a body describes after its number; NULL: no such body */
+static GVariant* advertisement_properties(struct reader* r) {
+    static const char* const phys[] = {[AHL_BT_PHY_1M] = "1M", [AHL_BT_PHY_2M] = "2M", [AHL_BT_PHY_CODED] = "Coded"};
+    GVariantBuilder b, list;
+    g_variant_builder_init(&b, G_VARIANT_TYPE_VARDICT);
+    const uint8_t flags = get_u8(r);
+    const uint16_t timeout = get_u16(r);
+    const uint32_t shortest = get_u32(r), longest = get_u32(r);
+    const int16_t power = (int16_t)get_u16(r);
+    const uint8_t phy = get_u8(r);
+    g_variant_builder_add(&b, "{sv}", "Type", g_variant_new_string(flags & AHL_BT_ADVERTISE_CONNECTABLE ? "peripheral" : "broadcast"));
+    g_variant_builder_add(&b, "{sv}", "Discoverable", g_variant_new_boolean((flags & AHL_BT_ADVERTISE_DISCOVERABLE) != 0));
+    g_variant_builder_init(&list, G_VARIANT_TYPE_STRING_ARRAY);
+    if (flags & AHL_BT_ADVERTISE_NAME) g_variant_builder_add(&list, "s", "local-name");
+    if (flags & AHL_BT_ADVERTISE_TX_POWER) g_variant_builder_add(&list, "s", "tx-power");
+    g_variant_builder_add(&b, "{sv}", "Includes", g_variant_builder_end(&list));
+    if (timeout != 0) g_variant_builder_add(&b, "{sv}", "Timeout", g_variant_new_uint16(timeout));
+    if (shortest != 0) g_variant_builder_add(&b, "{sv}", "MinInterval", g_variant_new_uint32(shortest));
+    if (longest != 0) g_variant_builder_add(&b, "{sv}", "MaxInterval", g_variant_new_uint32(longest));
+    if (power != AHL_BT_NONE) g_variant_builder_add(&b, "{sv}", "TxPower", g_variant_new_int16(power));
+    if (phy < G_N_ELEMENTS(phys) && phys[phy] != NULL) g_variant_builder_add(&b, "{sv}", "SecondaryChannel", g_variant_new_string(phys[phy]));
+    for (uint32_t k = 0; k < 2; k++) {   /* the services, the solicited services */
+        g_variant_builder_init(&list, G_VARIANT_TYPE_STRING_ARRAY);
+        for (uint16_t n = get_u16(r); n > 0 && !r->bad; n--) { g_autofree gchar* uuid = get_uuid(r); g_variant_builder_add(&list, "s", uuid); }
+        g_variant_builder_add(&b, "{sv}", k == 0 ? "ServiceUUIDs" : "SolicitUUIDs", g_variant_builder_end(&list));
+    }
+    g_variant_builder_init(&list, G_VARIANT_TYPE("a{qv}"));
+    for (uint16_t n = get_u16(r); n > 0 && !r->bad; n--) { const uint16_t id = get_u16(r); g_variant_builder_add(&list, "{qv}", id, get_bytes(r)); }
+    g_variant_builder_add(&b, "{sv}", "ManufacturerData", g_variant_builder_end(&list));
+    g_variant_builder_init(&list, G_VARIANT_TYPE("a{sv}"));
+    for (uint16_t n = get_u16(r); n > 0 && !r->bad; n--) { g_autofree gchar* uuid = get_uuid(r); g_variant_builder_add(&list, "{sv}", uuid, get_bytes(r)); }
+    g_variant_builder_add(&b, "{sv}", "ServiceData", g_variant_builder_end(&list));
+    GVariant* data = get_data(r), *scan = get_data(r);
+    if (data != NULL) g_variant_builder_add(&b, "{sv}", "Data", data);
+    if (scan != NULL) g_variant_builder_add(&b, "{sv}", "ScanResponseData", scan);
+    GVariant* properties = g_variant_builder_end(&b);
+    if (data != NULL && scan != NULL && !r->bad && r->left == 0) return properties;
+    g_variant_unref(g_variant_ref_sink(properties));
+    return NULL;
+}
+
+/* -- a GATT service: an application of its own at org.bluez.GattManager1 */
+typedef struct Application Application;
+typedef struct {
+    Application* application;
+    uint16_t id;
+    Exported* object;
+    GHashTable* subscribers;   /* a characteristic's: device (object path) -> Subscriber */
+} Attribute;
+struct Application { uint32_t id; gchar* root; guint manager; GPtrArray* attributes; };
+typedef struct { Attribute* attribute; gchar* device; int32_t fd; guint source; } Subscriber;
+/* a device's read or write BlueZ waits for the answer to */
+typedef struct { uint32_t application; GDBusMethodInvocation* invocation; bool read; } ServerRequest;
+
+static GHashTable* applications;      /* the session's: number -> Application */
+static GHashTable* served;            /* the attributes of them: id -> Attribute */
+static GHashTable* server_requests;   /* number -> ServerRequest */
+static uint32_t server_request;
+
+static void tell_subscribed(const Subscriber* s, bool enable, uint16_t mtu) {
+    struct message m;
+    message_begin(&m);
+    put_u16(&m, s->attribute->id);
+    put_path_address(&m, s->device);
+    put_u8(&m, enable);
+    put_u16(&m, mtu);
+    send_message(&m, AHL_BT_GATT_SERVER_SUBSCRIBED, 0, 0);
+}
+
+static void subscriber_free(gpointer data) {
+    Subscriber* s = data;
+    g_source_remove(s->source);
+    close(s->fd);
+    g_free(s->device); g_free(s);
+}
+
+/* BlueZ closed its end: the device subscribes no more */
+static gboolean on_unsubscribed(gint fd, GIOCondition condition, gpointer data) {
+    Subscriber* s = data;
+    if (session) tell_subscribed(s, false, 0);
+    g_hash_table_remove(s->attribute->subscribers, s->device);
+    return G_SOURCE_CONTINUE;   /* removed with the subscriber */
+}
+
+static void attribute_free(gpointer data) {
+    Attribute* a = data;
+    g_hash_table_remove(served, GUINT_TO_POINTER(a->id));
+    g_clear_pointer(&a->subscribers, g_hash_table_unref);
+    unexport(a->object);
+    g_free(a);
+}
+
+static void server_request_free(gpointer data) {
+    ServerRequest* r = data;
+    g_dbus_method_invocation_return_dbus_error(r->invocation, SERVICE ".Error.Failed", "not answered");
+    g_free(r);
+}
+
+static gboolean of_application(gpointer key, gpointer value, gpointer data) { return ((ServerRequest*)value)->application == GPOINTER_TO_UINT(data); }
+
+static void application_free(gpointer data) {
+    Application* a = data;
+    g_hash_table_foreach_remove(server_requests, of_application, GUINT_TO_POINTER(a->id));
+    g_ptr_array_unref(a->attributes);
+    if (a->manager != 0) g_dbus_connection_unregister_object(connection(), a->manager);
+    g_free(a->root); g_free(a);
+}
+
+/* org.freedesktop.DBus.ObjectManager of an application: BlueZ reads its service from it */
+static void on_application_call(GDBusConnection* c, const gchar* sender, const gchar* path, const gchar* interface, const gchar* method, GVariant* parameters,
+                                GDBusMethodInvocation* invocation, gpointer data) {
+    const Application* a = data;
+    GVariantBuilder objects;
+    g_variant_builder_init(&objects, G_VARIANT_TYPE("a{oa{sa{sv}}}"));
+    for (uint32_t i = 0; i < a->attributes->len; i++) {
+        const Exported* e = ((Attribute*)g_ptr_array_index(a->attributes, i))->object;
+        GVariantBuilder interfaces;
+        g_variant_builder_init(&interfaces, G_VARIANT_TYPE("a{sa{sv}}"));
+        g_variant_builder_add(&interfaces, "{s@a{sv}}", e->interface, e->properties);
+        g_variant_builder_add(&objects, "{oa{sa{sv}}}", e->path, &interfaces);
+    }
+    g_dbus_method_invocation_return_value(invocation, g_variant_new("(a{oa{sa{sv}}})", &objects));
+}
+
+static void on_attribute_call(GDBusConnection* c, const gchar* sender, const gchar* path, const gchar* interface, const gchar* method, GVariant* parameters,
+                              GDBusMethodInvocation* invocation, gpointer data) {
+    if (!from_bluez(invocation)) return;
+    Attribute* a = data;
+    const bool read = strcmp(method, "ReadValue") == 0, write = strcmp(method, "WriteValue") == 0;
+    if (!read && !write && strcmp(method, "AcquireNotify") != 0) {   /* StartNotify, StopNotify: notifications go through AcquireNotify alone */
+        g_dbus_method_invocation_return_dbus_error(invocation, SERVICE ".Error.NotSupported", method);
+        return;
+    }
+    g_autoptr(GVariant) options = g_variant_get_child_value(parameters, write ? 1 : 0);
+    const gchar* device = NULL;
+    guint16 offset = 0, mtu = 0;
+    g_variant_lookup(options, "device", "&o", &device);
+    g_variant_lookup(options, "offset", "q", &offset);
+    g_variant_lookup(options, "mtu", "q", &mtu);
+    if (device == NULL || !session) { g_dbus_method_invocation_return_dbus_error(invocation, SERVICE ".Error.Failed", "no device"); return; }
+    if (!read && !write) {
+        int32_t sv[2];
+        if (g_hash_table_contains(a->subscribers, device) || socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv) != 0) {
+            g_dbus_method_invocation_return_dbus_error(invocation, SERVICE ".Error.Failed", "no socket");
+            return;
+        }
+        fcntl(sv[0], F_SETFL, O_NONBLOCK);   /* a device that does not take its notifications does not hold the helper */
+        Subscriber* s = g_new0(Subscriber, 1);
+        *s = (Subscriber){.attribute = a, .device = g_strdup(device), .fd = sv[0]};
+        s->source = g_unix_fd_add(sv[0], G_IO_HUP | G_IO_ERR, on_unsubscribed, s);
+        g_hash_table_insert(a->subscribers, s->device, s);
+        g_autoptr(GUnixFDList) list = g_unix_fd_list_new_from_array(&sv[1], 1);   /* takes the descriptor */
+        g_dbus_method_invocation_return_value_with_unix_fd_list(invocation, g_variant_new("(hq)", 0, mtu), list);
+        tell_subscribed(s, true, mtu);
+        return;
+    }
+    static struct message m;
+    ServerRequest* r = g_new0(ServerRequest, 1);
+    *r = (ServerRequest){.application = a->application->id, .invocation = invocation, .read = read};
+    if (++server_request == 0) server_request = 1;
+    g_hash_table_insert(server_requests, GUINT_TO_POINTER(server_request), r);
+    message_begin(&m);
+    put_u32(&m, server_request);
+    put_u16(&m, a->id);
+    put_path_address(&m, device);
+    put_u16(&m, offset);
+    put_u16(&m, mtu);
+    if (write) {
+        g_autoptr(GVariant) value = g_variant_get_child_value(parameters, 0);
+        gsize n;
+        const void* p = g_variant_get_fixed_array(value, &n, 1);
+        put_bytes(&m, p, n);
+    }
+    send_message(&m, read ? AHL_BT_GATT_SERVER_READ : AHL_BT_GATT_SERVER_WRITE, 0, 0);
+}
+
+/* the answer to a device's read or write as BlueZ takes it (gatt-database.c dbus_error_to_att_ecode) */
+static void server_respond(ServerRequest* r, uint8_t status, GVariant* value) {
+    static const struct { uint8_t status; const char* name; } errors[] = {
+        {0x02, "NotPermitted"}, {0x03, "NotPermitted"}, {0x06, "NotSupported"}, {0x07, "InvalidOffset"}, {0x08, "NotAuthorized"}, {0x0d, "InvalidValueLength"}};
+    GDBusMethodInvocation* invocation = r->invocation;
+    const bool read = r->read;
+    g_free(r);
+    if (status == 0) {
+        if (read) g_dbus_method_invocation_return_value(invocation, g_variant_new("(@ay)", value));
+        else { g_variant_unref(g_variant_ref_sink(value)); g_dbus_method_invocation_return_value(invocation, NULL); }
+        return;
+    }
+    g_variant_unref(g_variant_ref_sink(value));
+    for (uint32_t i = 0; i < G_N_ELEMENTS(errors); i++) {
+        if (errors[i].status != status) continue;
+        g_autofree gchar* name = g_strconcat(SERVICE ".Error.", errors[i].name, NULL);
+        g_dbus_method_invocation_return_dbus_error(invocation, name, errors[i].name);
+        return;
+    }
+    g_autofree gchar* code = g_strdup_printf("0x%02x", status);
+    g_dbus_method_invocation_return_dbus_error(invocation, status >= 0x80 && status <= 0x9f ? SERVICE ".Error.Failed" : SERVICE ".Error.Rejected", code);
+}
+
+/* an attribute's flags as BlueZ names them, of its properties (a characteristic's) and permissions */
+static GVariant* attribute_flags(uint16_t properties, uint16_t permissions, bool characteristic) {
+    GVariantBuilder b;
+    g_variant_builder_init(&b, G_VARIANT_TYPE_STRING_ARRAY);
+    const char* read = permissions & AHL_BT_PERMISSION_READ_ENCRYPTED_MITM ? "encrypt-authenticated-read" : permissions & AHL_BT_PERMISSION_READ_ENCRYPTED ? "encrypt-read"
+                       : permissions & AHL_BT_PERMISSION_READ ? "read" : NULL;
+    const char* write = permissions & AHL_BT_PERMISSION_WRITE_ENCRYPTED_MITM ? "encrypt-authenticated-write" : permissions & AHL_BT_PERMISSION_WRITE_ENCRYPTED ? "encrypt-write"
+                        : permissions & AHL_BT_PERMISSION_WRITE ? "write" : NULL;
+    if (read != NULL && (!characteristic || properties & AHL_BT_PROPERTY_READ)) g_variant_builder_add(&b, "s", read);
+    if (write != NULL && (!characteristic || properties & AHL_BT_PROPERTY_WRITE)) g_variant_builder_add(&b, "s", write);
+    if (characteristic) {
+        if (write != NULL && properties & AHL_BT_PROPERTY_WRITE_WITHOUT_RESPONSE) g_variant_builder_add(&b, "s", "write-without-response");
+        if (write != NULL && properties & AHL_BT_PROPERTY_SIGNED_WRITE) g_variant_builder_add(&b, "s", "authenticated-signed-writes");
+        if (properties & AHL_BT_PROPERTY_BROADCAST) g_variant_builder_add(&b, "s", "broadcast");
+        if (properties & AHL_BT_PROPERTY_NOTIFY) g_variant_builder_add(&b, "s", "notify");
+        if (properties & AHL_BT_PROPERTY_INDICATE) g_variant_builder_add(&b, "s", "indicate");
+    }
+    return g_variant_builder_end(&b);
+}
+
+/* The application a body describes after its number: its objects on the bus. NULL: no such body */
+static Application* application_new(uint32_t id, struct reader* r) {
+    static const char* const om = "<node><interface name='org.freedesktop.DBus.ObjectManager'><method name='GetManagedObjects'>"
+                                  "<arg type='a{oa{sa{sv}}}' direction='out'/></method></interface></node>";
+    static const char* const value_methods = "<method name='ReadValue'><arg type='a{sv}' direction='in'/><arg type='ay' direction='out'/></method>"
+                                             "<method name='WriteValue'><arg type='ay' direction='in'/><arg type='a{sv}' direction='in'/></method>";
+    static const char* const notify_methods = "<method name='AcquireNotify'><arg type='a{sv}' direction='in'/><arg type='h' direction='out'/>"
+                                              "<arg type='q' direction='out'/></method><method name='StartNotify'/><method name='StopNotify'/>";
+    static GDBusNodeInfo* om_info;
+    static const GDBusInterfaceVTable om_vtable = {.method_call = on_application_call};
+    if (om_info == NULL) om_info = g_dbus_node_info_new_for_xml(om, NULL);
+    Application* a = g_new0(Application, 1);
+    *a = (Application){.id = id, .root = g_strdup_printf(OWN_PATH "/gatt%u", id), .attributes = g_ptr_array_new_with_free_func(attribute_free)};
+    g_autofree gchar* service = g_strdup_printf("%s/service", a->root);
+    g_autofree gchar* characteristic = NULL;
+    bool ok = true;
+    for (uint16_t n = get_u16(r); n > 0 && ok && !r->bad; n--) {
+        const uint16_t attribute = get_u16(r);
+        const uint8_t kind = get_u8(r);
+        g_autofree gchar* uuid = get_uuid(r);
+        const uint16_t flags = get_u16(r), permissions = get_u16(r);
+        const bool first = a->attributes->len == 0;
+        if (r->bad || first != (kind == AHL_BT_SERVICE) || (kind == AHL_BT_DESCRIPTOR && characteristic == NULL) || kind < AHL_BT_SERVICE || kind > AHL_BT_DESCRIPTOR ||
+            g_hash_table_contains(served, GUINT_TO_POINTER(attribute))) { ok = false; break; }
+        if (kind == AHL_BT_DESCRIPTOR && strcmp(uuid, UUID_CONFIGURATION) == 0) continue;   /* BlueZ's own */
+        Attribute* x = g_new0(Attribute, 1);
+        *x = (Attribute){.application = a, .id = attribute};
+        GVariantBuilder b;
+        g_variant_builder_init(&b, G_VARIANT_TYPE_VARDICT);
+        g_variant_builder_add(&b, "{sv}", "UUID", g_variant_new_string(uuid));
+        if (kind == AHL_BT_SERVICE) {
+            g_variant_builder_add(&b, "{sv}", "Primary", g_variant_new_boolean(flags & 1));
+            x->object = export_object(service, GATT_SERVICE, "", g_variant_builder_end(&b), NULL, NULL);
+        } else if (kind == AHL_BT_CHARACTERISTIC) {
+            const bool notifies = (flags & (AHL_BT_PROPERTY_NOTIFY | AHL_BT_PROPERTY_INDICATE)) != 0;
+            g_free(characteristic);
+            characteristic = g_strdup_printf("%s/char%04x", service, attribute);
+            g_variant_builder_add(&b, "{sv}", "Service", g_variant_new_object_path(service));
+            g_variant_builder_add(&b, "{sv}", "Flags", attribute_flags(flags, permissions, true));
+            if (notifies) g_variant_builder_add(&b, "{sv}", "NotifyAcquired", g_variant_new_boolean(FALSE));
+            g_autofree gchar* methods = g_strconcat(value_methods, notifies ? notify_methods : "", NULL);
+            x->subscribers = g_hash_table_new_full(g_str_hash, g_str_equal, NULL, subscriber_free);
+            x->object = export_object(characteristic, GATT_CHARACTERISTIC, methods, g_variant_builder_end(&b), on_attribute_call, x);
+        } else {
+            g_autofree gchar* path = g_strdup_printf("%s/desc%04x", characteristic, attribute);
+            g_variant_builder_add(&b, "{sv}", "Characteristic", g_variant_new_object_path(characteristic));
+            g_variant_builder_add(&b, "{sv}", "Flags", attribute_flags(0, permissions, false));
+            x->object = export_object(path, GATT_DESCRIPTOR, value_methods, g_variant_builder_end(&b), on_attribute_call, x);
+        }
+        if (x->object == NULL) { g_clear_pointer(&x->subscribers, g_hash_table_unref); g_free(x); ok = false; break; }
+        g_hash_table_insert(served, GUINT_TO_POINTER(attribute), x);
+        g_ptr_array_add(a->attributes, x);
+    }
+    if (ok && !r->bad && r->left == 0 && a->attributes->len > 0)
+        a->manager = g_dbus_connection_register_object(connection(), a->root, om_info->interfaces[0], &om_vtable, a, NULL, NULL);
+    if (a->manager != 0) return a;
+    application_free(a);
+    return NULL;
+}
+
+/* BlueZ answered the registration of a profile, an advertisement or an application: one it refused is none */
+static void on_registered(GObject* source, GAsyncResult* result, gpointer data) {
+    g_autoptr(Request) r = data;
+    g_autoptr(GError) error = NULL;
+    g_autoptr(GVariant) v = g_dbus_connection_call_finish(G_DBUS_CONNECTION(source), result, &error);
+    if (r->generation != generation) return;   /* the session's end unregistered it */
+    int32_t status = v != NULL ? 0 : status_of(error);
+    if (v == NULL) {
+        fprintf(stderr, "ahl_bluetooth: request %u %s: %s\n", r->type, r->path, error->message);
+        if (r->type == AHL_BT_ADVERTISE_REGISTER && status == -EPERM) status = -EUSERS;   /* "Maximum advertisements reached" */
+        g_hash_table_remove(r->type == AHL_BT_PROFILE_REGISTER ? profiles : r->type == AHL_BT_ADVERTISE_REGISTER ? advertisements : applications,
+                            GUINT_TO_POINTER(r->number));
+    }
+    reply(r->type, r->seq, status);
+}
+
+/* a request for what the world offers; the body after its first number */
+static void offer(uint32_t type, uint32_t seq, uint32_t number, struct reader* r) {
+    static const char* const profile_methods = "<method name='Release'/><method name='NewConnection'><arg type='o' direction='in'/><arg type='h' direction='in'/>"
+                                               "<arg type='a{sv}' direction='in'/></method><method name='RequestDisconnection'><arg type='o' direction='in'/></method>";
+    const gpointer key = GUINT_TO_POINTER(number);
+    GVariantBuilder options;
+    g_variant_builder_init(&options, G_VARIANT_TYPE_VARDICT);
+    switch (type) {
+        case AHL_BT_PROFILE_REGISTER: {
+            g_autofree gchar* uuid = get_uuid(r);
+            const uint8_t role = get_u8(r), authentication = get_u8(r);
+            g_autofree gchar* name = get_string(r);
+            g_autofree gchar* path = g_strdup_printf(OWN_PATH "/profile%u", number);
+            if (r->bad || r->left != 0 || role > AHL_BT_ROLE_SERVER) { reply(type, seq, -EINVAL); break; }
+            if (g_hash_table_contains(profiles, key)) { reply(type, seq, -EEXIST); break; }
+            Profile* p = g_new0(Profile, 1);
+            *p = (Profile){.id = number, .uuid = g_strdup(uuid)};
+            p->object = export_object(path, SERVICE ".Profile1", profile_methods, g_variant_new("a{sv}", NULL), on_profile_call, key);
+            if (p->object == NULL) { profile_free(p); reply(type, seq, -EIO); break; }
+            g_hash_table_insert(profiles, key, p);
+            g_variant_builder_add(&options, "{sv}", "Role", g_variant_new_string(role == AHL_BT_ROLE_SERVER ? "server" : "client"));
+            g_variant_builder_add(&options, "{sv}", "RequireAuthentication", g_variant_new_boolean(authentication != 0));
+            g_variant_builder_add(&options, "{sv}", "RequireAuthorization", g_variant_new_boolean(FALSE));
+            g_variant_builder_add(&options, "{sv}", "AutoConnect", g_variant_new_boolean(FALSE));
+            if (role == AHL_BT_ROLE_SERVER) {   /* a channel of BlueZ's choice (profile.c: 0 is BTD_PROFILE_CHAN_AUTO; without it no server) */
+                g_variant_builder_add(&options, "{sv}", "Channel", g_variant_new_uint16(0));
+                if (name[0] != '\0') g_variant_builder_add(&options, "{sv}", "Name", g_variant_new_string(name));
+            }
+            call(SERVICE_PATH, PROFILE_MANAGER, "RegisterProfile", g_variant_new("(osa{sv})", path, uuid, &options), on_registered, type, seq)->number = number;
+            return;
+        }
+        case AHL_BT_PROFILE_UNREGISTER: {
+            const Profile* p = g_hash_table_lookup(profiles, key);
+            if (p == NULL) { reply(type, seq, -ENOENT); break; }
+            call(SERVICE_PATH, PROFILE_MANAGER, "UnregisterProfile", g_variant_new("(o)", p->object->path), on_done, type, seq);
+            g_hash_table_remove(profiles, key);
+            break;
+        }
+        case AHL_BT_PROFILE_CONNECT: {
+            const Profile* p = g_hash_table_lookup(profiles, key);
+            g_autofree gchar* device = get_device(r);
+            g_autoptr(GDBusObject) object = r->bad ? NULL : g_dbus_object_manager_get_object(manager, device);
+            if (p == NULL || object == NULL || !has_interface(object, DEVICE)) { reply(type, seq, r->bad ? -EINVAL : -ENOENT); break; }
+            call_for(device, DEVICE, "ConnectProfile", g_variant_new("(s)", p->uuid), on_done, type, seq, true);
+            break;
+        }
+        case AHL_BT_ADVERTISE_REGISTER: {
+            g_autofree gchar* path = g_strdup_printf(OWN_PATH "/advertisement%u", number);
+            GVariant* properties = advertisement_properties(r);
+            if (properties == NULL) { reply(type, seq, -EINVAL); break; }
+            if (g_hash_table_contains(advertisements, key)) { g_variant_unref(g_variant_ref_sink(properties)); reply(type, seq, -EEXIST); break; }
+            Advertisement* a = g_new0(Advertisement, 1);
+            a->id = number;
+            a->object = export_object(path, SERVICE ".LEAdvertisement1", "<method name='Release'/>", properties, on_advertisement_call, key);
+            if (a->object == NULL) { advertisement_free(a); reply(type, seq, -EIO); break; }
+            g_hash_table_insert(advertisements, key, a);
+            call(adapter_path, ADVERTISING, "RegisterAdvertisement", g_variant_new("(oa{sv})", path, &options), on_registered, type, seq)->number = number;
+            return;
+        }
+        case AHL_BT_ADVERTISE_UNREGISTER: {
+            const Advertisement* a = g_hash_table_lookup(advertisements, key);
+            if (a == NULL) { reply(type, seq, -ENOENT); break; }
+            call(adapter_path, ADVERTISING, "UnregisterAdvertisement", g_variant_new("(o)", a->object->path), on_done, type, seq);
+            g_hash_table_remove(advertisements, key);
+            break;
+        }
+        case AHL_BT_GATT_SERVER_ADD: {
+            if (g_hash_table_contains(applications, key)) { reply(type, seq, -EEXIST); break; }
+            Application* a = application_new(number, r);
+            if (a == NULL) { reply(type, seq, -EINVAL); break; }
+            g_hash_table_insert(applications, key, a);
+            call(adapter_path, GATT_MANAGER, "RegisterApplication", g_variant_new("(oa{sv})", a->root, &options), on_registered, type, seq)->number = number;
+            return;
+        }
+        case AHL_BT_GATT_SERVER_REMOVE: {
+            const Application* a = g_hash_table_lookup(applications, key);
+            if (a == NULL) { reply(type, seq, -ENOENT); break; }
+            call(adapter_path, GATT_MANAGER, "UnregisterApplication", g_variant_new("(o)", a->root), on_done, type, seq);
+            g_hash_table_remove(applications, key);
+            break;
+        }
+        case AHL_BT_GATT_SERVER_RESPOND: {
+            const uint8_t status = get_u8(r);
+            GVariant* value = get_bytes(r);
+            ServerRequest* request = NULL;
+            if (r->bad || r->left != 0 || !g_hash_table_steal_extended(server_requests, key, NULL, (gpointer*)&request)) {
+                g_variant_unref(g_variant_ref_sink(value));
+                reply(type, seq, r->bad || r->left != 0 ? -EINVAL : -ENOENT);
+                break;
+            }
+            server_respond(request, status, value);
+            reply(type, seq, 0);
+            break;
+        }
+    }
+    g_variant_builder_clear(&options);
+}
+
+/* AHL_BT_GATT_SERVER_NOTIFY: the value to the device, through the socket BlueZ acquired for it */
+static void server_notify(uint32_t seq, struct reader* r) {
+    const Attribute* a = g_hash_table_lookup(served, GUINT_TO_POINTER((uint32_t)get_u16(r)));
+    g_autofree gchar* device = get_device(r);
+    const uint16_t n = get_u16(r);
+    const uint8_t* value = get(r, n);
+    if (r->bad || r->left != 0) { reply(AHL_BT_GATT_SERVER_NOTIFY, seq, -EINVAL); return; }
+    const Subscriber* s = a != NULL && a->subscribers != NULL ? g_hash_table_lookup(a->subscribers, device) : NULL;
+    if (s == NULL) { reply(AHL_BT_GATT_SERVER_NOTIFY, seq, -ENOTCONN); return; }
+    reply(AHL_BT_GATT_SERVER_NOTIFY, seq, send(s->fd, value, n, MSG_NOSIGNAL) == (ssize_t)n ? 0 : -errno);
+}
+
+/* what the session offers at BlueZ ends */
+static void withdraw(void) {
+    GHashTableIter i;
+    gpointer value;
+    if (owned()) {
+        g_hash_table_iter_init(&i, profiles);
+        while (g_hash_table_iter_next(&i, NULL, &value))
+            call_quietly(SERVICE_PATH, PROFILE_MANAGER, "UnregisterProfile", g_variant_new("(o)", ((Profile*)value)->object->path));
+    }
+    if (owned() && adapter_path != NULL) {
+        g_hash_table_iter_init(&i, advertisements);
+        while (g_hash_table_iter_next(&i, NULL, &value))
+            call_quietly(adapter_path, ADVERTISING, "UnregisterAdvertisement", g_variant_new("(o)", ((Advertisement*)value)->object->path));
+        g_hash_table_iter_init(&i, applications);
+        while (g_hash_table_iter_next(&i, NULL, &value))
+            call_quietly(adapter_path, GATT_MANAGER, "UnregisterApplication", g_variant_new("(o)", ((Application*)value)->root));
+    }
+    g_hash_table_remove_all(profiles); g_hash_table_remove_all(advertisements); g_hash_table_remove_all(applications);
+}
+
+/* what the session has at BlueZ besides its discovery ends: what it offers, its notifications, its pairing under way, its links */
 static void release(bool wait) {
     GHashTableIter i;
     gpointer path;
     GHashTable* links[] = {connecting, linked};
+    withdraw();
     if (owned() && adapter_path != NULL) {
         g_hash_table_iter_init(&i, subscribed);
-        while (g_hash_table_iter_next(&i, &path, NULL)) call_quietly(path, GATT_CHARACTERISTIC, "StopNotify");
-        if (pairing != NULL) call_quietly(pairing, DEVICE, "CancelPairing");
+        while (g_hash_table_iter_next(&i, &path, NULL)) call_quietly(path, GATT_CHARACTERISTIC, "StopNotify", NULL);
+        if (pairing != NULL) call_quietly(pairing, DEVICE, "CancelPairing", NULL);
         for (uint32_t t = 0; t < G_N_ELEMENTS(links); t++) {
             g_hash_table_iter_init(&i, links[t]);
             while (g_hash_table_iter_next(&i, &path, NULL)) {
                 fprintf(stderr, "ahl_bluetooth: disconnecting %s\n", (const char*)path);
                 if (wait) { g_autoptr(GVariant) v = g_dbus_connection_call_sync(connection(), SERVICE, path, DEVICE, "Disconnect", NULL, NULL, G_DBUS_CALL_FLAGS_NO_AUTO_START, 2000, NULL, NULL); }
-                else call_quietly(path, DEVICE, "Disconnect");
+                else call_quietly(path, DEVICE, "Disconnect", NULL);
             }
         }
         if (wait) g_dbus_connection_flush_sync(connection(), NULL, NULL);
@@ -912,6 +1545,19 @@ static gboolean on_request(gint fd, GIOCondition condition, gpointer data) {
             }
             break;
         }
+        case AHL_BT_PROFILE_REGISTER: case AHL_BT_PROFILE_UNREGISTER: case AHL_BT_PROFILE_CONNECT: case AHL_BT_ADVERTISE_REGISTER:
+        case AHL_BT_ADVERTISE_UNREGISTER: case AHL_BT_GATT_SERVER_ADD: case AHL_BT_GATT_SERVER_REMOVE: case AHL_BT_GATT_SERVER_RESPOND: {
+            struct reader r = {.p = body, .left = length};
+            const uint32_t number = get_u32(&r);
+            if (r.bad) reply(type, seq, -EINVAL);
+            else offer(type, seq, number, &r);
+            break;
+        }
+        case AHL_BT_GATT_SERVER_NOTIFY: {
+            struct reader r = {.p = body, .left = length};
+            server_notify(seq, &r);
+            break;
+        }
         default:
             reply(type, seq, -EOPNOTSUPP);
     }
@@ -934,6 +1580,11 @@ static void serve(void) {
     linked = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
     subscribed = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
     reading = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, reading_free);
+    profiles = g_hash_table_new_full(NULL, NULL, NULL, profile_free);
+    advertisements = g_hash_table_new_full(NULL, NULL, NULL, advertisement_free);
+    served = g_hash_table_new(NULL, NULL);
+    server_requests = g_hash_table_new_full(NULL, NULL, NULL, server_request_free);
+    applications = g_hash_table_new_full(NULL, NULL, NULL, application_free);
     bonds_load();
     manager = bluez();
     if (manager != NULL) {
