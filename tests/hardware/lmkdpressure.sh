@@ -1,0 +1,40 @@
+#!/bin/bash
+# Memory pressure test "lmkdpressure" of lmkd alone (AHL 8.3 §6.4, named exception lmkd), for a TEST MACHINE ONLY, as
+# mempressure.sh: it drives the whole machine short of memory (tests/hardware/mempress.py). For a test machine without a
+# Vulkan GPU, on which the world does not come up to its apps: the world's real lmkd, started as always, with
+# lmkclient.py in ActivityManagerService's place and its processes in the apps' (cached 950, 920, 910, 900; previous 700,
+# service 500, perceptible 200, foreground 0).
+#  - 40 s from the world's start without pressure: lmkd ends nothing;
+#  - under pressure (until 15 s after the last cached process ended, at most 120 s): lmkd ends the four cached processes,
+#    the highest oom adj first, each for a breached watermark, and none of the others, however long the shortage lasts
+#    (the product's ro.lmk.*: aosp/vendor/ahl/product/ahl_x86_64.mk);
+#  - 20 s after it: no further kill.
+# Not checked here (no ActivityManagerService): its memory level and the exit records, see mempressure.sh.
+# usage: THIS_IS_A_TEST_MACHINE=1 bash lmkdpressure.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
+[ "$THIS_IS_A_TEST_MACHINE" = 1 ] || { echo "This test drives the whole machine short of memory: run it on a test machine only, with THIS_IS_A_TEST_MACHINE=1."; exit 3; }
+[ -d "$1" ] && [ -n "$2" ] || { sed -n '2,13p' "$0"; exit 2; }
+HERE=$(cd "$(dirname "$0")" && pwd)
+export WORLD_MAX_S=400
+. "$(readlink -f "$1")"/broker/world.sh; world_init "$1" "$2" -- "$@"
+rm -f $O/press-stop $O/client-stop $O/client.txt $O/press.txt
+world_start --ro-bind $HERE $HERE --setenv AHL_WORLD_IN "python3 -I $HERE/lmkclient.py $O"
+for i in $(seq 200); do grep -qs registered $O/client.txt && break; sleep 0.1; done
+kills() { grep -c 'LMKD-KILL' $O/client.txt; }
+sleep 40; K0=$(kills)
+echo "before: kills $K0; $(tail -1 $O/client.txt)" >> $O/summary.txt
+python3 -I $HERE/mempress.py $O 120 256 & GP=$!
+n=0; for i in $(seq 120); do sleep 1; kill -0 $GP 2>/dev/null || break
+  grep -q "LMKD-KILL \(previous\|service\|perceptible\|foreground\)" $O/client.txt && break
+  [ $(grep -c "LMKD-KILL cached" $O/client.txt) = 4 ] && { n=$((n + 1)); [ $n -ge 15 ] && break; }
+done
+touch $O/press-stop; wait $GP; echo "generator rc $? after $(tail -1 $O/press.txt); highest pressure $(awk '{for (i = 1; i < NF; i++) if ($i == "psi" && $(i + 1) > m) m = $(i + 1)} END {print m}' $O/press.txt) % (some avg10)" >> $O/summary.txt
+K1=$(kills); sleep 20; K2=$(kills); touch $O/client-stop; sleep 2
+grep 'registered\|LMKD-KILL\| end ' $O/client.txt >> $O/summary.txt
+grep -a 'lowmemorykiller: Kill ' $L | sed 's/.*lowmemorykiller: //' > $O/kills.txt; cat $O/kills.txt >> $O/summary.txt
+chk "from the world's start without pressure lmkd ended nothing" "[ '$K0' = 0 ]"
+chk "under pressure lmkd ended the four cached processes, the highest oom adj first" "[ \"\$(sed -n 's/.*LMKD-KILL \\([a-z0-9]*\\) .*/\\1/p' $O/client.txt | tr '\\n' ' ')\" = 'cached950 cached920 cached910 cached900 ' ]"
+chk "each for a breached watermark" "[ \$(grep -c . $O/kills.txt) = 4 ] && ! grep -qv 'watermark is breached' $O/kills.txt"
+chk "the previous app, the service, the perceptible and the foreground app are alive" "grep -q ' end killcount 4 alive previous700,service500,perceptible200,foreground0\$' $O/client.txt"
+chk "no further kill after the pressure ended" "[ '$K1' = 4 ] && [ '$K2' = 4 ]"
+world_stop
+world_end
