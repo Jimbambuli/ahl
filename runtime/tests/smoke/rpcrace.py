@@ -7,12 +7,30 @@
 #           init fails for certain. "gone N: session ended" when the server ended the session (the first connection's end)
 #   killed  a process with a session whose connections are half set up (some without their init, some for the
 #           server's calls) killed: "killed N: signal 9"
+# and a client that breaks the protocol of the reference counts on a binder of the server (the session's root object), on its
+# session's first connection (frameworks-native-0037):
+#   zero     a oneway call on the binder that waits for its turn (a number ahead: the server keeps it), the binder released
+#            (RPC_COMMAND_DEC_STRONG), then a release of nothing (amount 0)
+#   unsent   the same, then a call on the released binder
+#   pending  a oneway call that waits for its turn, a call with a reply (after it the server holds no count of the client's
+#            use any more), then the binder released with that oneway call still waiting
+#            each "WAY N: session ended": the server ended the session
+# and a process that knows a session's id without being its client (a session adds connections while it runs,
+# frameworks-native-0038: only its own process may):
+#   other    a session, a further connection for the client's calls and one for the server's calls from its own process
+#            ("own process: taken taken"), then the same from a child process ("another process: refused refused": the
+#            server ends each without serving it), and the session still answers ("session alive")
 # After each round a new session must get its id: "... served". Exit 0 if every round went so.
-import os, signal, socket, struct, sys
+#   dial K   no check, a measurement: K further connections of one session for the client's calls, each timed from
+#            connect() to the reply to its first call (the server's thread for it is up), and K for the server's calls,
+#            each to the server's init: "dial out|in: MS ..." (only when named)
+import os, signal, socket, struct, sys, time
 
 VERSION, UNIX_FDS, INCOMING = 2, 1, 1   # RPC_WIRE_PROTOCOL_VERSION, FileDescriptorTransportMode::UNIX, RPC_CONNECTION_OPTION_INCOMING
-TRANSACT, REPLY, GET_SESSION_ID = 0, 1, 2   # RPC_COMMAND_*, RPC_SPECIAL_TRANSACT_GET_SESSION_ID
-path, rounds = sys.argv[1], int(sys.argv[2]); ways = sys.argv[3:] or ["gone", "killed"]
+TRANSACT, REPLY, DEC_STRONG = 0, 1, 2   # RPC_COMMAND_*
+GET_ROOT, GET_MAX_THREADS, GET_SESSION_ID = 0, 1, 2   # RPC_SPECIAL_TRANSACT_*
+PING, ONEWAY = 0x5f504e47, 1   # IBinder::PING_TRANSACTION, FLAG_ONEWAY
+path, rounds = sys.argv[1], int(sys.argv[2]); ways = sys.argv[3:] or ["gone", "killed", "zero", "unsent", "pending", "other"]
 
 def connect():
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); s.settimeout(60); s.connect(path); return s
@@ -25,20 +43,73 @@ def read(s, n):
         if not d: raise EOFError("connection closed")
         b += d
     return b
+def transact(s, address, code, flags=0, number=0):   # RpcWireHeader, RpcWireTransaction with an empty parcel
+    s.sendall(struct.pack("<II8x", TRANSACT, 40) + struct.pack("<QIIQI12x", address, code, flags, number, 0))
+def reply(s):   # the reply's status and parcel; the server's own commands before it (its dec strong) are passed over
+    while True:
+        command, size = struct.unpack("<II8x", read(s, 16)); body = read(s, size)
+        if command == REPLY: return struct.unpack_from("<i", body)[0], body[20:]   # behind RpcWireReply
+def release(s, address, amount):   # RpcDecStrong
+    s.sendall(struct.pack("<II8x", DEC_STRONG, 16) + struct.pack("<QI4x", address, amount))
 def session():   # a new session: its first connection and its id
     s = connect(); s.sendall(header(b"", 0)); read(s, 8)   # RpcNewSessionResponse
     s.sendall(b"cci\0" + bytes(4))   # RpcOutgoingConnectionInit
-    s.sendall(struct.pack("<II8x", TRANSACT, 40) + struct.pack("<QIIQI12x", 0, GET_SESSION_ID, 0, 0, 0))   # RpcWireHeader, RpcWireTransaction
-    command, size = struct.unpack("<II8x", read(s, 16)); body = read(s, size)
-    status, n = struct.unpack_from("<i16xi", body)   # RpcWireReply, the parcel: a byte vector
-    if command != REPLY or status != 0 or n != 32: raise ValueError(f"session id: command {command} status {status} length {n}")
-    return s, body[24:56]
+    transact(s, 0, GET_SESSION_ID); status, parcel = reply(s)
+    n = struct.unpack_from("<i", parcel)[0] if len(parcel) >= 4 else -1   # a byte vector
+    if status != 0 or n != 32: raise ValueError(f"session id: status {status} length {n}")
+    return s, parcel[4:36]
+def root(s):   # the address of the session's root object, which the server then counts as sent once
+    transact(s, 0, GET_ROOT); status, parcel = reply(s)
+    kind, address = struct.unpack_from("<iQ", parcel) if len(parcel) >= 12 else (0, 0)   # RpcFields::TYPE_BINDER, its address
+    if status != 0 or kind != 1: raise ValueError(f"root object: status {status} type {kind}")
+    return address
+def ended(s):
+    try: return "session ended" if s.recv(1) == b"" else "data on the session"
+    except ConnectionResetError: return "session ended"
+    except OSError as e: return f"session not ended ({e})"
 
 def gone():
     first, sid = session()
     c = connect(); c.shutdown(socket.SHUT_RD); c.sendall(header(sid, INCOMING))
-    try: return "session ended" if first.recv(1) == b"" else "data on the session"
-    except OSError as e: return f"session not ended ({e})"
+    return ended(first)
+def refcount(way):
+    s, _ = session(); a = root(s)
+    transact(s, a, PING, ONEWAY, 5)   # waits at the server for the numbers before it
+    if way == "pending":
+        transact(s, a, PING); status, _ = reply(s)
+        if status != 0: raise ValueError(f"ping: status {status}")
+    release(s, a, 1)
+    if way == "zero": release(s, a, 0)
+    if way == "unsent": transact(s, a, PING)
+    return ended(s)
+def further(sid, keep):   # a further connection of the session each way: "taken" when the server serves it, "refused" when it ends it
+    r = []   # keep: the connections (one of a session that ends, ends the session)
+    for options in (0, INCOMING):
+        try:
+            c = connect(); keep.append(c); c.sendall(header(sid, options))
+            if options == 0: c.sendall(b"cci\0" + bytes(4)); transact(c, 0, GET_MAX_THREADS); reply(c)
+            else: read(c, 8)   # the server's RpcOutgoingConnectionInit
+            r.append("taken")
+        except (EOFError, ConnectionError): r.append("refused")
+    return " ".join(r)
+def other():
+    keep = []; first, sid = session(); own = further(sid, keep)
+    rd, wr = os.pipe(); p = os.fork()
+    if p == 0:
+        try: os.write(wr, further(sid, keep).encode())
+        finally: os._exit(0)
+    os.close(wr); os.waitpid(p, 0); theirs = os.read(rd, 100).decode(); os.close(rd)
+    transact(first, 0, GET_SESSION_ID); status, _ = reply(first)
+    return f"own process: {own}, another process: {theirs}, session {'alive' if status == 0 else 'broken'}"
+def dial(k):
+    first, sid = session(); keep = [first]; out = []; inc = []
+    for i in range(k):
+        t = time.monotonic(); c = connect(); c.sendall(header(sid, 0) + b"cci\0" + bytes(4)); transact(c, 0, GET_MAX_THREADS); reply(c)
+        out.append((time.monotonic() - t) * 1000); keep.append(c)
+    for i in range(k):
+        t = time.monotonic(); c = connect(); c.sendall(header(sid, INCOMING)); read(c, 8)
+        inc.append((time.monotonic() - t) * 1000); keep.append(c)
+    for name, v in (("out", out), ("in", inc)): print(f"dial {name}: " + " ".join(f"{x:.2f}" for x in v), flush=True)
 def killed():
     p = os.fork()
     if p == 0:
@@ -51,11 +122,14 @@ def killed():
     st = os.waitpid(p, 0)[1]
     return f"signal {os.WTERMSIG(st)}" if os.WIFSIGNALED(st) else f"exit {os.WEXITSTATUS(st)}"
 
+if ways[0] == "dial":
+    for i in range(rounds): dial(int(ways[1]))
+    sys.exit(0)
 bad = 0
 for i in range(1, rounds + 1):
     for way in ways:
         try:
-            r = gone() if way == "gone" else killed()
+            r = gone() if way == "gone" else killed() if way == "killed" else other() if way == "other" else refcount(way)
             session()[0].close(); r += " served"
         except (OSError, EOFError, ValueError) as e: r = f"FAILED {type(e).__name__} {e}"; bad = 1
         print(f"{way} {i}: {r}", flush=True)

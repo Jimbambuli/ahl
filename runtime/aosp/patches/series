@@ -61,3 +61,5 @@ hardware/interfaces hardware-interfaces-0004-external-camera-facing-and-devices-
 frameworks/native frameworks-native-0035-rpc-death-notice-with-the-thread-s-identity.diff
 frameworks/native frameworks-native-0036-rpc-server-survives-a-client-gone-while-connecting.diff
 packages/modules/Bluetooth packages-modules-Bluetooth-0001-stack-app-of-the-product.diff
+frameworks/native frameworks-native-0037-rpc-a-peer-breaking-the-reference-protocol-ends-its-session.diff
+frameworks/native frameworks-native-0038-rpc-connections-on-demand-from-the-session-s-process.diff

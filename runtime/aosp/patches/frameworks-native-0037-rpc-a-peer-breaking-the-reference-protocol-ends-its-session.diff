@@ -1,0 +1,116 @@
+diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
+--- a/libs/binder/RpcState.cpp
++++ b/libs/binder/RpcState.cpp
+@@ -442,13 +442,19 @@
+ 
+     auto it = mNodeForAddress.find(address);
+ 
+-    LOG_ALWAYS_FATAL_IF(it == mNodeForAddress.end(), "Can't be deleted while we hold sp<>");
++    // The far side tells how often it holds the binder (processDecStrong); one that says none
++    // while it still calls it breaks the protocol (the node then stays for this call, or is gone
++    // already once another thread's call has released the counts of both). That ends its
++    // session, not this process.
++    if (it == mNodeForAddress.end() || it->second.timesSent <= 0) {
++        ALOGE("Call on a binder the far side released, address %" PRIu64 ". Terminating!", address);
++        _l.unlock();
++        (void)session->shutdownAndWait(false);
++        return BAD_VALUE;
++    }
+     LOG_ALWAYS_FATAL_IF(it->second.binder != binder,
+                         "Caller of flushExcessBinderRefs using inconsistent arguments");
+ 
+-    LOG_ALWAYS_FATAL_IF(it->second.timesSent <= 0, "Local binder must have been sent %p",
+-                        binder.get());
+-
+     // For a local binder, we only need to know that we sent it. Now that we
+     // have an sp<> for this call, we don't need anything more. If the other
+     // process is done with this binder, it needs to know we received the
+@@ -1094,6 +1100,9 @@
+         RpcMutexUniqueLock _l(mNodeMutex);
+         if (mTerminated) return DEAD_OBJECT; // avoid fatal only, otherwise races
+         auto it = mNodeForAddress.find(addr);
++        // a local binder's counts (flushExcessBinderRefs, which looked without this lock held on):
++        // another thread's call on it released them meanwhile and the far side its last one
++        if (it == mNodeForAddress.end() && proxy == nullptr) return OK;
+         LOG_ALWAYS_FATAL_IF(it == mNodeForAddress.end(),
+                             "Sending dec strong on unknown address %" PRIu64, addr);
+         // a proxy that was replaced while it went (onBinderEntering): the refcounts are the new one's
+@@ -1237,10 +1246,13 @@
+             return DEAD_OBJECT;
+     }
+ 
+-    if (result != OK) {
+-        LOG_ALWAYS_FATAL_IF(!session->mShutdownTrigger->isTriggered(),
+-                            "Error during processing command must trigger shutdown! %s",
+-                            statusToString(result).c_str());
++    if (result != OK && !session->mShutdownTrigger->isTriggered()) {
++        // The one error without a shutdown: the state another thread has just terminated
++        // (tryEraseNode, DEAD_OBJECT), a moment before that thread shuts the session down. A far
++        // side can time a command into that moment; the session ends here as well.
++        ALOGE("Error during processing command without shutdown: %s. Terminating!",
++              statusToString(result).c_str());
++        (void)session->shutdownAndWait(false);
+     }
+     return result;
+ }
+@@ -1336,7 +1348,11 @@
+         } else if (oneway) {
+             RpcMutexUniqueLock _l(mNodeMutex);
+             auto it = mNodeForAddress.find(addr);
+-            if (transaction->asyncNumber == 0 && it->second.asyncNumber != 0) {
++            if (it == mNodeForAddress.end()) {
++                // released by the far side on another connection since onBinderEntering
++                ALOGE("Binder released during transaction. Bad client? %" PRIu64, addr);
++                replyStatus = BAD_VALUE;
++            } else if (transaction->asyncNumber == 0 && it->second.asyncNumber != 0) {
+                 // the sender numbers oneway calls per node of its own; number 0 again means its node is a new one (it
+                 // dropped its last reference while we sent the binder again, so ours lived on): count with it anew,
+                 // else its calls wait here for a number that never comes
+@@ -1344,7 +1360,9 @@
+                       it->second.asyncNumber, it->second.asyncTodo.size());
+                 it->second.asyncNumber = 0;
+             }
+-            if (it->second.binder.promote() != target) {
++            if (replyStatus != OK) {
++                // nothing to count
++            } else if (it->second.binder.promote() != target) {
+                 ALOGE("Binder became invalid during transaction. Bad client? %" PRIu64, addr);
+                 replyStatus = BAD_VALUE;
+             } else if (transaction->asyncNumber != it->second.asyncNumber) {
+@@ -1737,7 +1755,9 @@
+         return BAD_VALUE;
+     }
+ 
+-    if (it->second.timesSent < amount) {
++    // amount 0: nothing a far side sends (sendDecStrongToTarget), and the node may be one that was
++    // never sent or is released already, with no reference of ours to keep (below)
++    if (amount == 0 || it->second.timesSent < amount) {
+         ALOGE("Record of sending binder %zu times, but requested decStrong for %" PRIu64
+               " of %u. Terminating!",
+               it->second.timesSent, addr, amount);
+@@ -1826,13 +1846,23 @@
+     bool shouldShutdown = false;
+ 
+     sp<IBinder> ref;
++    // oneway calls of a node that goes: dropped after the unlock (they hold the binder)
++    decltype(it->second.asyncTodo) droppedCalls;
+ 
+     if (it->second.timesSent == 0) {
+         ref = std::move(it->second.sentRef);
+ 
+         if (it->second.timesRecd == 0) {
+-            LOG_ALWAYS_FATAL_IF(!it->second.asyncTodo.empty(),
+-                                "Can't delete binder w/ pending async transactions");
++            if (!it->second.asyncTodo.empty()) {
++                // The far side keeps a binder as long as calls it sent on it are not all
++                // handled; one that releases it before breaks the protocol. That ends its
++                // session, not this process.
++                ALOGE("Binder released by the far side with %zu oneway calls waiting for their "
++                      "turn. Terminating!",
++                      it->second.asyncTodo.size());
++                droppedCalls = std::move(it->second.asyncTodo);
++                shouldShutdown = true;
++            }
+             mNodeForAddress.erase(it);
+ 
+             if (mNodeForAddress.size() == 0) {

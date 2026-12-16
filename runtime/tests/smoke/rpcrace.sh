@@ -5,7 +5,11 @@
 # server finds connections of a session whose client is gone. rpcrace.py is such a client at the shell's socket, 25
 # times each way: a connection for the server's calls that takes no data (the server's init on it fails for certain), and
 # a process killed with its connections half set up. Each time the session ends, the broker serves the next one, and
-# at the end it is the same process and runs a command (frameworks-native-0036).
+# at the end it is the same process and runs a command (frameworks-native-0036). And a client that breaks the protocol of
+# the reference counts on the server's binder (released while a oneway call on it waits for its turn, then released
+# again by nothing, called, or left with the call waiting): each ended its session, not the broker (frameworks-native-0037).
+# And a process that knows a session's id without being its client: its connections for that session are refused in
+# both directions, the session's own process adds them (frameworks-native-0038, AHL 8.3 §5: only the session's process).
 # usage: rpcrace.sh TREE OUTDIR    natively (the part): the world as apk-starter's sandbox (world.sh), the steps in it
 #        rpcrace.sh in OUTDIR      inside the world's sandbox, beside the broker (Flatpak: flatpak/devcase.sh, case rpcrace)
 #        rpcrace.sh check OUTDIR   the checks, appended to OUTDIR/summary.txt; exit 0 if all hold
@@ -21,8 +25,10 @@ if [ "$mode" = in ]; then
   broker() { for p in /proc/[0-9]*; do case "$(readlink $p/exe)" in */system/bin/app_process64) tr '\0' ' ' < $p/cmdline 2>/dev/null | grep -q 'ahl.D broker' && echo ${p#/proc/};; esac; done | head -1; }
   sh package list packages android > $O/cmd-before.txt 2>&1
   echo "before $(broker)" > $O/race.txt
-  python3 -I $(dirname $0)/rpcrace.py $AHL_RUN/sock/shell.sock $N >> $O/race.txt 2>&1
+  python3 -I $(dirname $0)/rpcrace.py $AHL_RUN/sock/shell.sock $N $RPCRACE_WAYS >> $O/race.txt 2>&1   # RPCRACE_WAYS: only these ways (to show one alone)
   echo "python $?" >> $O/race.txt
+  # not a check: what a further connection of a session costs at the broker (rpcrace.py dial), wall clock in ms
+  python3 -I $(dirname $0)/rpcrace.py $AHL_RUN/sock/shell.sock 2 dial 19 > $O/dial.txt 2>&1
   sh package list packages android > $O/cmd-after.txt 2>&1
   echo "after $(broker)" >> $O/race.txt
   : > $O/in-done; exit 0
@@ -35,10 +41,17 @@ if [ "$mode" = check ]; then
   chk "$N times a connection for the server's calls that takes no data: its session ended, the next one served" "[ \$(grep -c '^gone [0-9]*: session ended served\$' $O/race.txt) = $N ]"
   chk "... the server's init failed on each and ended only that connection (libbinder's log)" "[ \$(grep -ac 'RpcServer: Could not add a connection for calls to the client of a session' $O/logcat.txt) -ge $N ]"
   chk "$N times a process killed with its session's connections half set up: the next session served" "[ \$(grep -c '^killed [0-9]*: signal 9 served\$' $O/race.txt) = $N ]"
+  chk "$N times a binder of the server released while a oneway call on it waits, then released by nothing: the session ended, the next one served" "[ \$(grep -c '^zero [0-9]*: session ended served\$' $O/race.txt) = $N ]"
+  chk "$N times ... then called: the session ended, the next one served" "[ \$(grep -c '^unsent [0-9]*: session ended served\$' $O/race.txt) = $N ]"
+  chk "$N times a binder of the server released with a oneway call on it still waiting for its turn: the session ended, the next one served" "[ \$(grep -c '^pending [0-9]*: session ended served\$' $O/race.txt) = $N ]"
+  chk "... each of these was told and ended that session only (libbinder's log)" "[ \$(grep -ac 'requested decStrong for [0-9]* of 0. Terminating' $O/logcat.txt) -ge $N ] && [ \$(grep -ac 'Call on a binder the far side released' $O/logcat.txt) -ge $N ] && [ \$(grep -ac 'Binder released by the far side with 1 oneway calls waiting' $O/logcat.txt) -ge $N ]"
+  chk "$N times further connections of a session, for its calls and for the server's: taken from its own process, refused from another one that knows its id; the session lives on" "[ \$(grep -c '^other [0-9]*: own process: taken taken, another process: refused refused, session alive served\$' $O/race.txt) = $N ]"
+  chk "... each refusal told (libbinder's log)" "[ \$(grep -ac 'RpcServer: Connection of pid [0-9]* for the session of pid [0-9]* refused' $O/logcat.txt) -ge $(( 2 * N )) ]"
   chk "the client's rounds all went through" "grep -qx 'python 0' $O/race.txt"
   chk "the broker is the same process afterwards and runs a command" "[ -n \"\$(sed -n 's/^before //p' $O/race.txt)\" ] && [ \"\$(sed -n 's/^before //p' $O/race.txt)\" = \"\$(sed -n 's/^after //p' $O/race.txt)\" ] && grep -qx 'package:android' $O/cmd-after.txt"
-  chk "no abort of the server (libbinder), no crash of the broker" "! grep -aq 'server state must already be initialized\|Fatal signal.*app_process\|>>> /system/bin/app_process64 <<<' $O/logcat.txt"
+  chk "no abort of the server (libbinder), no crash of the broker" "! grep -aq 'server state must already be initialized\|Fatal signal.*app_process\|>>> /system/bin/app_process64 <<<\| F libbinder' $O/logcat.txt"
   sed 's/^/info /' $O/race.txt | grep -v ' served$' >> $O/summary.txt
+  sed 's/^/info /' $O/dial.txt >> $O/summary.txt
   exit $ok
 fi
 
