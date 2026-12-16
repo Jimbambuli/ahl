@@ -15,6 +15,11 @@
 #   pending  a oneway call that waits for its turn, a call with a reply (after it the server holds no count of the client's
 #            use any more), then the binder released with that oneway call still waiting
 #            each "WAY N: session ended": the server ended the session
+# and a process that knows a session's id without being its client (a session adds connections while it runs,
+# frameworks-native-0038: only its own process may):
+#   other    a session, a further connection for the client's calls and one for the server's calls from its own process
+#            ("own process: taken taken"), then the same from a child process ("another process: refused refused": the
+#            server ends each without serving it), and the session still answers ("session alive")
 # After each round a new session must get its id: "... served". Exit 0 if every round went so.
 #   dial K   no check, a measurement: K further connections of one session for the client's calls, each timed from
 #            connect() to the reply to its first call (the server's thread for it is up), and K for the server's calls,
@@ -25,7 +30,7 @@ VERSION, UNIX_FDS, INCOMING = 2, 1, 1   # RPC_WIRE_PROTOCOL_VERSION, FileDescrip
 TRANSACT, REPLY, DEC_STRONG = 0, 1, 2   # RPC_COMMAND_*
 GET_ROOT, GET_MAX_THREADS, GET_SESSION_ID = 0, 1, 2   # RPC_SPECIAL_TRANSACT_*
 PING, ONEWAY = 0x5f504e47, 1   # IBinder::PING_TRANSACTION, FLAG_ONEWAY
-path, rounds = sys.argv[1], int(sys.argv[2]); ways = sys.argv[3:] or ["gone", "killed", "zero", "unsent", "pending"]
+path, rounds = sys.argv[1], int(sys.argv[2]); ways = sys.argv[3:] or ["gone", "killed", "zero", "unsent", "pending", "other"]
 
 def connect():
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); s.settimeout(60); s.connect(path); return s
@@ -77,6 +82,25 @@ def refcount(way):
     if way == "zero": release(s, a, 0)
     if way == "unsent": transact(s, a, PING)
     return ended(s)
+def further(sid, keep):   # a further connection of the session each way: "taken" when the server serves it, "refused" when it ends it
+    r = []   # keep: the connections (one of a session that ends, ends the session)
+    for options in (0, INCOMING):
+        try:
+            c = connect(); keep.append(c); c.sendall(header(sid, options))
+            if options == 0: c.sendall(b"cci\0" + bytes(4)); transact(c, 0, GET_MAX_THREADS); reply(c)
+            else: read(c, 8)   # the server's RpcOutgoingConnectionInit
+            r.append("taken")
+        except (EOFError, ConnectionError): r.append("refused")
+    return " ".join(r)
+def other():
+    keep = []; first, sid = session(); own = further(sid, keep)
+    rd, wr = os.pipe(); p = os.fork()
+    if p == 0:
+        try: os.write(wr, further(sid, keep).encode())
+        finally: os._exit(0)
+    os.close(wr); os.waitpid(p, 0); theirs = os.read(rd, 100).decode(); os.close(rd)
+    transact(first, 0, GET_SESSION_ID); status, _ = reply(first)
+    return f"own process: {own}, another process: {theirs}, session {'alive' if status == 0 else 'broken'}"
 def dial(k):
     first, sid = session(); keep = [first]; out = []; inc = []
     for i in range(k):
@@ -105,7 +129,7 @@ bad = 0
 for i in range(1, rounds + 1):
     for way in ways:
         try:
-            r = gone() if way == "gone" else killed() if way == "killed" else refcount(way)
+            r = gone() if way == "gone" else killed() if way == "killed" else other() if way == "other" else refcount(way)
             session()[0].close(); r += " served"
         except (OSError, EOFError, ValueError) as e: r = f"FAILED {type(e).__name__} {e}"; bad = 1
         print(f"{way} {i}: {r}", flush=True)

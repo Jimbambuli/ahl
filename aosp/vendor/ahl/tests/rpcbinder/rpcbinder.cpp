@@ -35,6 +35,24 @@
  *     through what it got.
  * And the time of a call whose Parcel is marked for the target against one of no session.
  *
+ * on demand (aosp/patches/frameworks-native-0038): a session starts with two steps of RpcSession::kConnectionStep
+ * connections for the client's calls and one for the server's, and adds a step when those of a kind are all in use, up to
+ * its limit and never beyond it.
+ *   - More calls with a reply at once than it has connections for (BLOCK, whose handler waits): 16 of 20 are in their
+ *     handlers at once, the session then has 20 connections for the client's calls, the other 4 calls wait and are
+ *     answered afterwards. The same for the server's calls into the client. The threads of the added connections have
+ *     the name and the nice value of the first ones, whatever thread made the calls.
+ *   - Calls nested deeper than the first step (RECURSE: service and callback call each other on the calling threads)
+ *     need no further connection.
+ *   - A chain over a process in the middle and back (CHAIN: the client's binder goes through a forwarding session to a
+ *     second server, which calls it), 10 at once from sessions at their start: all arrive.
+ *   - The oneway case above while the session grows; and a oneway call to another binder beside a held one is handled
+ *     at once, as with the kernel's binder (the session starts with two oneway connections for the client's calls).
+ *   - Connections that cannot be added (the socket's path removed; no descriptor left): the calls beyond the
+ *     connections wait and are answered when one is free; with descriptors again the session grows.
+ *   - A session shut down, and a process forked, while connections are being added: no abort, the child's call on the
+ *     inherited session is refused.
+ *
  * The program has to run where there is no /dev/binder, as the world's processes do.
  *
  * exit 0 if all of that holds; one line per case on stdout.
@@ -47,6 +65,11 @@
 
 #include <android-base/unique_fd.h>
 
+#include <dirent.h>
+#include <sys/prctl.h>
+#include <sys/resource.h>
+#include <sys/wait.h>
+
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -57,6 +80,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <vector>
 #include <time.h>
 #include <unistd.h>
 
@@ -64,8 +88,9 @@ using namespace android;
 using namespace std::chrono_literals;
 
 namespace {
-enum : uint32_t { HOLD = IBinder::FIRST_CALL_TRANSACTION, NOTE, COUNT, RELEASE, SET_CALLBACK, WAIT, ECHO };   // the service
-enum : uint32_t { CALLBACK = IBinder::FIRST_CALL_TRANSACTION, PING };                                   // the client's callback
+enum : uint32_t { HOLD = IBinder::FIRST_CALL_TRANSACTION, NOTE, COUNT, RELEASE, SET_CALLBACK, WAIT, ECHO,
+                  BLOCK, RECURSE, CHAIN, CHAIN_END, OTHER };                                             // the service
+enum : uint32_t { CALLBACK = IBinder::FIRST_CALL_TRANSACTION, PING, C_BLOCK, C_RECURSE };               // the client's callback
 constexpr auto kHold = 10s;         // a waiting handler waits for its release at most that long
 constexpr int32_t kRounds = 64;     // more than the session has connections
 constexpr int64_t kAtOnceMs = 1000; // answered "at once": far below kHold
@@ -73,6 +98,54 @@ constexpr int32_t kNumber = 7;      // ECHO's number
 const String16 kInterface("ahl.tests.IRpcBinder");
 
 bool send(const sp<IBinder>& binder, uint32_t code, int32_t number, uint32_t flags);
+
+// handlers that wait here until it opens, and how many are waiting
+class Gate {
+  public:
+    void block() {
+        std::unique_lock l(mLock);
+        ++mBlocked;
+        mCv.notify_all();
+        mCv.wait_for(l, kHold, [&] { return mOpen; });
+        --mBlocked;
+    }
+    // true: n handlers were waiting within ms
+    bool reached(int32_t n, int64_t ms) {
+        std::unique_lock l(mLock);
+        return mCv.wait_for(l, std::chrono::milliseconds(ms), [&] { return mBlocked >= n; });
+    }
+    int32_t blocked() {
+        std::lock_guard l(mLock);
+        return mBlocked;
+    }
+    void open() {
+        std::lock_guard l(mLock);
+        mOpen = true;
+        mCv.notify_all();
+    }
+
+  private:
+    std::mutex mLock;
+    std::condition_variable mCv;
+    int32_t mBlocked = 0;
+    bool mOpen = false;
+};
+
+// RECURSE, C_RECURSE: `left` more calls to and fro below this one, each from the handler of the one before; the reply:
+// how many handlers ran from here down
+status_t recurse(const sp<IBinder>& other, uint32_t code, const Parcel& data, Parcel* reply) {
+    const int32_t left = data.readInt32();
+    int32_t below = 0;
+    if (left > 0) {
+        if (other == nullptr) return UNEXPECTED_NULL;
+        Parcel down, up;
+        down.markForBinder(other);
+        down.writeInt32(left - 1);
+        if (status_t st = other->transact(code, down, &up); st != OK) return st;
+        below = up.readInt32();
+    }
+    return reply->writeInt32(below + 1);
+}
 
 class Service : public BBinder {
   public:
@@ -89,9 +162,36 @@ class Service : public BBinder {
         mReleased = true;
         mCv.notify_all();
     }
+    int32_t notes() {
+        std::lock_guard l(mLock);
+        return mNotes;
+    }
+
+    Gate gate;            // BLOCK's handlers
+    sp<IBinder> next;     // CHAIN: the service the caller's binder goes on to
+    sp<Service> other;    // OTHER: another binder of this server
 
   private:
     status_t onTransact(uint32_t code, const Parcel& data, Parcel* reply, uint32_t flags) override {
+        switch (code) {   // the ones that wait or call out, without mLock
+            case BLOCK:
+                gate.block();
+                return OK;
+            case RECURSE:
+                return recurse(callback(), C_RECURSE, data, reply);
+            case CHAIN: {
+                Parcel on, back;
+                on.markForBinder(next);
+                on.writeStrongBinder(data.readStrongBinder());
+                return next->transact(CHAIN_END, on, &back);
+            }
+            case CHAIN_END:
+                return send(data.readStrongBinder(), C_BLOCK, 0, 0) ? OK : UNKNOWN_ERROR;
+            case OTHER:
+                return reply->writeStrongBinder(other);
+            default:
+                break;
+        }
         std::unique_lock l(mLock);
         switch (code) {
             case HOLD:
@@ -159,9 +259,16 @@ class Callback : public BBinder {
   public:
     explicit Callback(const sp<IBinder>& service) : mService(service) {}
 
+    Gate gate;   // C_BLOCK's handlers
+
   private:
     status_t onTransact(uint32_t code, const Parcel& data, Parcel* reply, uint32_t flags) override {
         switch (code) {
+            case C_BLOCK:
+                gate.block();
+                return OK;
+            case C_RECURSE:
+                return recurse(mService, RECURSE, data, reply);
             case CALLBACK: {
                 Parcel again, answer;
                 again.markForBinder(mService);
@@ -201,6 +308,8 @@ int64_t msSince(std::chrono::steady_clock::time_point t) {
     return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t).count();
 }
 
+constexpr char kServerThreads[] = "rpcb-server", kClientThreads[] = "rpcb-client";
+
 // a server with a new service on a socket of its own, and a client's session to it with incomingThreads
 struct Pair {
     sp<Service> service = sp<Service>::make();
@@ -216,11 +325,19 @@ struct Pair {
         server->setMaxThreads(RpcSession::kConnections);
         server->setSupportedFileDescriptorTransportModes({RpcSession::FileDescriptorTransportMode::UNIX});
         if (server->setupUnixDomainServer(path.c_str()) != OK) return false;
+        // a thread has the name of the one that started it: the server's threads kServerThreads (the one that accepts,
+        // one per connection for the client's calls), the client's kClientThreads (one per connection for the server's calls)
+        prctl(PR_SET_NAME, kServerThreads);
         server->start();
         session->setMaxIncomingThreads(incomingThreads);
         session->setMaxOutgoingConnections(RpcSession::kConnections);
         session->setFileDescriptorTransportMode(RpcSession::FileDescriptorTransportMode::UNIX);
-        if (session->setupUnixDomainClient(path.c_str()) != OK) return false;
+        prctl(PR_SET_NAME, kClientThreads);
+        // as the world's processes: the calls into the client have the server's identity (aosp/vendor/ahl/rpc: Rpc.connect)
+        session->setCallerIdentity(0, getuid());
+        const status_t status = session->setupUnixDomainClient(path.c_str());
+        prctl(PR_SET_NAME, "ahl_rpcbinder");
+        if (status != OK) return false;
         connected = true;
         remote = session->getRootObject();
         return remote != nullptr;
@@ -232,15 +349,33 @@ struct Pair {
     }
 };
 
-bool oneway(const std::string& dir) {
+// more calls with a reply at once than a session has connections for at its start (8)
+constexpr int32_t kGrowingCallers = 9;
+
+// growing: with calls with a reply at once that make the session add connections meanwhile
+bool oneway(const std::string& dir, bool growing) {
     Pair p;
+    p.service->other = sp<Service>::make();
     bool ok = p.connect(dir, "oneway", RpcSession::kConnections) && send(p.remote, HOLD, 0, IBinder::FLAG_ONEWAY);
+    sp<IBinder> other;
+    {
+        Parcel data, reply;
+        data.markForBinder(p.remote);
+        ok = ok && p.remote->transact(OTHER, data, &reply) == OK && (other = reply.readStrongBinder()) != nullptr;
+    }
     Counts c;
     for (int32_t i = 0; ok && i < 500 && !c.held; ++i) {   // up to 5 s for HOLD's handler to begin
         ok = count(p.remote, &c);
         if (!c.held) std::this_thread::sleep_for(10ms);
     }
     ok = ok && c.held;
+    // a oneway call to another binder of the server beside the held one: the kernel's binder runs it at once; here it
+    // runs at once if it goes on another connection than the held call's
+    ok = ok && send(other, NOTE, 0, IBinder::FLAG_ONEWAY);
+    for (int32_t i = 0; ok && i < 20 && p.service->other->notes() == 0; ++i) std::this_thread::sleep_for(10ms);
+    const bool otherAtOnce = p.service->other->notes() == 1;
+    std::vector<std::thread> callers;
+    for (int32_t i = 0; ok && growing && i < kGrowingCallers; ++i) callers.emplace_back([&] { send(p.remote, BLOCK, 0, 0); });
     int64_t longest = 0;
     bool heldThroughout = ok;
     for (int32_t i = 0; ok && i < kRounds; ++i) {
@@ -254,11 +389,20 @@ bool oneway(const std::string& dir) {
         std::this_thread::sleep_for(10ms);
         ok = count(p.remote, &c);
     }
-    printf("rpcbinder oneway: %d calls with a reply beside a held oneway call, the longest %lld ms (held throughout: %s); "
+    const bool grown = !growing || p.service->gate.reached(kGrowingCallers, 5000);
+    p.service->gate.open();
+    for (std::thread& t : callers) t.join();
+    for (int32_t i = 0; ok && i < 500 && p.service->other->notes() == 0; ++i) std::this_thread::sleep_for(10ms);
+    printf("rpcbinder oneway%s: %d calls with a reply beside a held oneway call, the longest %lld ms (held throughout: %s); "
            "%d of %d notes, %s\n",
-           kRounds, static_cast<long long>(longest), heldThroughout ? "yes" : "no", c.notes, kRounds,
-           c.ordered ? "in order" : "out of order");
-    return ok && heldThroughout && longest < kAtOnceMs && c.notes == kRounds && c.ordered;
+           growing ? " while the session grows" : "", kRounds, static_cast<long long>(longest), heldThroughout ? "yes" : "no",
+           c.notes, kRounds, c.ordered ? "in order" : "out of order");
+    if (!growing) {
+        printf("rpcbinder oneway to another binder beside a held oneway call, in a session at its start: %s\n",
+               otherAtOnce ? "handled at once" : p.service->other->notes() == 1 ? "handled after the held call" : "lost");
+    }
+    return ok && grown && otherAtOnce && heldThroughout && longest < kAtOnceMs && c.notes == kRounds && c.ordered &&
+            p.service->other->notes() == 1;
 }
 
 // true: the client took a call with a reply and a oneway call while one of its threads was in CALLBACK
@@ -478,9 +622,256 @@ bool objectsKept() {
            refused, tried, kept ? "the descriptor and the data read back" : "failed");
     return refused == tried && kept;
 }
+// the threads of this process named `name`; nice (if not null): their nice value if all have the same, else INT32_MIN
+size_t threadsNamed(const char* name, int32_t* nice = nullptr) {
+    size_t n = 0;
+    DIR* d = opendir("/proc/self/task");
+    if (d == nullptr) return SIZE_MAX;
+    while (dirent* e = readdir(d)) {
+        if (e->d_name[0] == '.') continue;
+        char comm[32] = {}, stat[512] = {};
+        const std::string task = std::string("/proc/self/task/") + e->d_name;
+        FILE* f = fopen((task + "/comm").c_str(), "re");
+        if (f == nullptr) continue;   // ended meanwhile
+        const bool named = fgets(comm, sizeof(comm), f) != nullptr && std::string(comm) == std::string(name) + "\n";
+        fclose(f);
+        if (!named) continue;
+        ++n;
+        if (nice == nullptr || (f = fopen((task + "/stat").c_str(), "re")) == nullptr) continue;
+        long value = 0;   // field 19, behind the name in brackets
+        const char* behind = fgets(stat, sizeof(stat), f) != nullptr ? strrchr(stat, ')') : nullptr;
+        fclose(f);
+        if (behind == nullptr || sscanf(behind + 1, " %*c %*d %*d %*d %*d %*d %*u %*u %*u %*u %*u %*u %*u %*d %*d %*d %ld", &value) != 1) continue;
+        *nice = n == 1 || *nice == static_cast<int32_t>(value) ? static_cast<int32_t>(value) : INT32_MIN;
+    }
+    closedir(d);
+    return n;
+}
+
+// true: within 3 s the process has `server` threads of the servers and `client` threads of the clients, and still has 300 ms later
+bool settled(size_t server, size_t client) {
+    for (int32_t i = 0; i < 300; ++i) {
+        if (threadsNamed(kServerThreads) == server && threadsNamed(kClientThreads) == client) {
+            std::this_thread::sleep_for(300ms);
+            return threadsNamed(kServerThreads) == server && threadsNamed(kClientThreads) == client;
+        }
+        std::this_thread::sleep_for(10ms);
+    }
+    return false;
+}
+
+// n threads named "caller" with the nice value 10, each with one call `code` with a reply on `binder`
+struct Callers {
+    std::vector<std::thread> threads;
+    std::atomic<int32_t> answered = 0;
+    void start(int32_t n, const sp<IBinder>& binder, uint32_t code) {
+        for (int32_t i = 0; i < n; ++i) {
+            threads.emplace_back([this, binder, code] {
+                prctl(PR_SET_NAME, "caller");
+                setpriority(PRIO_PROCESS, 0, 10);   // on Linux: this thread
+                if (send(binder, code, 0, 0)) ++answered;
+            });
+        }
+    }
+    int32_t join() {
+        for (std::thread& t : threads) t.join();
+        threads.clear();
+        return answered;
+    }
+};
+
+constexpr size_t kStep = RpcSession::kConnectionStep, kAll = RpcSession::kConnections;
+constexpr size_t kFirstOut = RpcSession::kFirstOutgoingSteps * kStep;   // the client's connections for its calls at the start
+constexpr int32_t kFirstOutReplies = static_cast<int32_t>(kFirstOut - RpcSession::kFirstOutgoingSteps);   // those for calls with a reply
+constexpr int32_t kReplies = static_cast<int32_t>(RpcSession::kReplyConnections);
+
+// more calls with a reply at once than the session has connections for, in both directions; and the nesting
+bool onDemandGrows(const std::string& dir) {
+    int32_t mine = 0, nice = 0;
+    {
+        errno = 0;
+        mine = getpriority(PRIO_PROCESS, 0);
+    }
+    Pair p;
+    if (!p.connect(dir, "grow", kAll)) return false;
+    const sp<Callback> local = sp<Callback>::make(p.remote);
+    {
+        Parcel data, reply;
+        data.markForBinder(p.remote);
+        data.writeStrongBinder(local);
+        if (p.remote->transact(SET_CALLBACK, data, &reply) != OK) return false;
+    }
+    const sp<IBinder> callback = p.service->callback();   // the callback as the server has it
+    const bool first = settled(1 + kFirstOut, kStep);
+    printf("rpcbinder on demand: a session of at most %zu connections in each direction starts with %zu for the client's calls "
+           "and %zu for the server's: %s\n", kAll, kFirstOut, kStep, first ? "yes" : "no");
+
+    // nested deeper than the step has connections for calls with a reply, on the two calling threads
+    int32_t levels = 0;
+    {
+        Parcel data, reply;
+        data.markForBinder(p.remote);
+        data.writeInt32(11);
+        if (p.remote->transact(RECURSE, data, &reply) == OK) levels = reply.readInt32();
+    }
+    const bool nestedFlat = levels == 12 && settled(1 + kFirstOut, kStep);
+    printf("rpcbinder on demand: 12 calls nested in each other to and fro: %d handlers ran, %s\n", levels,
+           nestedFlat ? "no connection added" : "connections added");
+
+    // the client's calls
+    Callers out;
+    const auto t = std::chrono::steady_clock::now();
+    out.start(1, p.remote, BLOCK);
+    const bool one = p.service->gate.reached(1, 5000);
+    const int64_t withConnection = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - t).count();
+    out.start(kFirstOutReplies - 1, p.remote, BLOCK);
+    bool ok = one && p.service->gate.reached(kFirstOutReplies, 5000);
+    const auto t2 = std::chrono::steady_clock::now();
+    out.start(1, p.remote, BLOCK);   // the first one beyond the connections
+    ok = ok && p.service->gate.reached(kFirstOutReplies + 1, 5000);
+    const int64_t withStep = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - t2).count();
+    out.start(static_cast<int32_t>(kAll) - kFirstOutReplies - 1, p.remote, BLOCK);
+    const bool outReached = ok && p.service->gate.reached(kReplies, 5000);
+    const bool outGrown = settled(1 + kAll, kStep);   // and the client's side as it was
+    const int32_t outAtOnce = p.service->gate.blocked();
+    const bool outNice = threadsNamed(kServerThreads, &nice) == 1 + kAll && nice == mine;
+    p.service->gate.open();
+    const int32_t outAnswered = out.join();
+    const bool outKept = settled(1 + kAll, kStep);
+    printf("rpcbinder on demand: %zu calls with a reply at once: %d in their handlers at once, %zu connections for the client's calls then "
+           "(%s), their threads with the first ones' nice value (%s); all %d answered, the connections stay (%s)\n",
+           kAll, outAtOnce, kAll, outGrown ? "yes" : "no", outNice ? "yes" : "no", outAnswered, outKept ? "yes" : "no");
+    printf("rpcbinder cost: a call into its handler in %lld us with a connection free, in %lld us when a step of %zu connections "
+           "is added for it first (server in this process)\n",
+           static_cast<long long>(withConnection), static_cast<long long>(withStep), kStep);
+
+    // the server's calls into the client
+    Callers in;
+    in.start(static_cast<int32_t>(kAll), callback, C_BLOCK);
+    const bool inReached = local->gate.reached(kReplies, 5000);
+    const bool inGrown = settled(1 + kAll, kAll);
+    const int32_t inAtOnce = local->gate.blocked();
+    const bool inNice = threadsNamed(kClientThreads, &nice) == kAll && nice == mine;
+    local->gate.open();
+    const int32_t inAnswered = in.join();
+    printf("rpcbinder on demand: %zu calls of the server with a reply at once: %d in their handlers at once, %zu connections for the "
+           "server's calls then (%s), their threads with the first ones' name and nice value (%s); all %d answered\n",
+           kAll, inAtOnce, kAll, inGrown ? "yes" : "no", inNice ? "yes" : "no", inAnswered);
+    return first && nestedFlat && outReached && outGrown && outAtOnce == kReplies && outNice && outAnswered == static_cast<int32_t>(kAll) &&
+            outKept && inReached && inGrown && inAtOnce == kReplies && inNice && inAnswered == static_cast<int32_t>(kAll);
+}
+
+// 10 chains at once: client -> first server -> second server -> back through the first (its forwarder) -> the client's binder
+bool onDemandChain(const std::string& dir) {
+    constexpr int32_t kChains = 10;   // more than a session has connections for calls with a reply at its start, either way
+    Pair ab, bc;
+    if (!ab.connect(dir, "chain1", kAll) || !bc.connect(dir, "chain2", kAll)) return false;
+    RpcSession::setForwardForeignBinders(true);
+    ab.service->next = bc.remote;
+    const sp<Callback> local = sp<Callback>::make(nullptr);
+    std::vector<std::thread> chains;
+    std::atomic<int32_t> answered = 0;
+    for (int32_t i = 0; i < kChains; ++i) {
+        chains.emplace_back([&] {
+            Parcel data, reply;
+            data.markForBinder(ab.remote);
+            data.writeStrongBinder(local);
+            if (ab.remote->transact(CHAIN, data, &reply) == OK) ++answered;
+        });
+    }
+    const bool reached = local->gate.reached(kChains, 5000);
+    const int32_t atOnce = local->gate.blocked();
+    local->gate.open();
+    for (std::thread& t : chains) t.join();
+    RpcSession::setForwardForeignBinders(false);
+    ab.service->next = nullptr;
+    printf("rpcbinder on demand: %d chains at once over a forwarding process and back, from sessions at their start: %d arrived "
+           "at once, %d answered\n",
+           kChains, atOnce, answered.load());
+    return reached && atOnce == kChains && answered == kChains;
+}
+
+// connections that cannot be added: the socket's path is gone; no descriptor is left
+bool onDemandFails(const std::string& dir) {
+    constexpr int32_t kFree = kFirstOutReplies;   // the client's connections for calls with a reply at the start
+    bool gone;
+    int32_t goneAnswered;
+    {
+        Pair p;
+        if (!p.connect(dir, "gone", kAll)) return false;
+        unlink(p.path.c_str());
+        Callers c;
+        c.start(kFree + 2, p.remote, BLOCK);
+        gone = p.service->gate.reached(kFree, 5000) && !p.service->gate.reached(kFree + 1, 500) && settled(1 + kFirstOut, kStep);
+        p.service->gate.open();
+        goneAnswered = c.join();
+    }
+    printf("rpcbinder on demand: the socket's path removed, %d calls with a reply at once: %s, all %d answered\n", kFree + 2,
+           gone ? "the ones beyond the connections wait, none added" : "FAILED", goneAnswered);
+
+    Pair p;
+    if (!p.connect(dir, "nofd", kAll)) return false;
+    rlimit limit = {}, none = {};
+    const int next = dup(0);   // the lowest free descriptor: with it as the limit there is no new one
+    if (next < 0 || close(next) != 0 || getrlimit(RLIMIT_NOFILE, &limit) != 0) return false;
+    none = limit;
+    none.rlim_cur = static_cast<rlim_t>(next);
+    Callers c;
+    if (setrlimit(RLIMIT_NOFILE, &none) != 0) return false;
+    c.start(kFree + 1, p.remote, BLOCK);
+    const bool waits = p.service->gate.reached(kFree, 5000) && !p.service->gate.reached(kFree + 1, 500);
+    if (setrlimit(RLIMIT_NOFILE, &limit) != 0) return false;
+    std::this_thread::sleep_for(1100ms);   // a failed attempt is not repeated at once
+    c.start(1, p.remote, BLOCK);           // the next call that finds none free
+    const bool grows = p.service->gate.reached(kFree + 2, 5000);
+    p.service->gate.open();
+    const int32_t answered = c.join();
+    printf("rpcbinder on demand: no descriptor left, %d calls with a reply at once: %s; with descriptors again and one more "
+           "call: %s, all %d answered\n",
+           kFree + 1, waits ? "the one beyond the connections waits" : "FAILED", grows ? "connections added" : "FAILED", answered);
+    return gone && goneAnswered == kFree + 2 && waits && grows && answered == kFree + 2;
+}
+
+// a session shut down while it adds connections; a process forked while it adds them
+bool onDemandEnds(const std::string& dir) {
+    constexpr int32_t kTimes = 20;
+    for (int32_t i = 0; i < kTimes; ++i) {
+        Pair p;
+        if (!p.connect(dir, "end", kAll)) return false;
+        Callers c;
+        c.start(kFirstOutReplies + 3, p.remote, BLOCK);
+        if (i % 2 == 0) (void)p.service->gate.reached(1, 1000);
+        (void)p.session->shutdownAndWait(true);
+        p.connected = false;
+        p.service->gate.open();
+        (void)c.join();
+    }
+    Pair p;
+    if (!p.connect(dir, "fork", kAll)) return false;
+    Callers c;
+    c.start(kFirstOutReplies + 3, p.remote, BLOCK);
+    const pid_t child = fork();
+    if (child == 0) {   // the inherited session takes no call (aosp/patches/frameworks-native-0009)
+        Parcel data, reply;
+        data.markForBinder(p.remote);
+        _exit(p.remote->transact(COUNT, data, &reply) == OK ? 1 : 0);
+    }
+    int status = -1;
+    for (int32_t i = 0; child > 0 && i < 1000 && waitpid(child, &status, WNOHANG) == 0; ++i) std::this_thread::sleep_for(10ms);
+    const bool refused = WIFEXITED(status) && WEXITSTATUS(status) == 0;
+    if (!refused && child > 0) kill(child, SIGKILL);
+    const bool grown = p.service->gate.reached(kFirstOutReplies + 3, 5000);
+    p.service->gate.open();
+    const int32_t answered = c.join();
+    printf("rpcbinder on demand: %d sessions shut down while they add connections: no abort; a process forked meanwhile: the "
+           "child's call %s, the parent's session grows (%s), all %d answered\n",
+           kTimes, refused ? "refused" : "NOT refused", grown ? "yes" : "no", answered);
+    return refused && grown && answered == kFirstOutReplies + 3;
+}
 }  // namespace
 
 int main() {
+    setvbuf(stdout, nullptr, _IOLBF, 0);   // a case's line is out before the next case runs
     // Made before the process knows that it has no kernel binder (ProcessState, with the first interface token): Parcels of
     // the kernel's format. Every Parcel made afterwards has the RPC format.
     Parcel early, earlyObjects, later;
@@ -496,12 +887,13 @@ int main() {
     }
     char dir[] = "/tmp/ahl-rpcbinder.XXXXXX";
     if (mkdtemp(dir) == nullptr) { perror("mkdtemp"); return 1; }
-    const bool onewayOk = oneway(dir);
+    const bool onewayOk = oneway(dir, false) && oneway(dir, true);
+    const bool onDemandOk = onDemandGrows(dir) && onDemandChain(dir) && onDemandFails(dir) && onDemandEnds(dir);
     const bool nestedOk = nested(dir, "nested", RpcSession::kConnections);
     const bool single = nested(dir, "single", 1);   // tells the difference: one incoming thread does not take them
     const bool handWrittenOk = handWritten(dir, early, earlyObjects);
     const bool withoutSessionOk = withoutSession(dir);
     const bool objectsOk = objectsKept();
     rmdir(dir);
-    return onewayOk && nestedOk && !single && handWrittenOk && withoutSessionOk && objectsOk ? 0 : 1;
+    return onewayOk && onDemandOk && nestedOk && !single && handWrittenOk && withoutSessionOk && objectsOk ? 0 : 1;
 }
