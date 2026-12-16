@@ -20,7 +20,9 @@
 #    AAC frame; the app's AAudio stream reaches the private PipeWire on the app's own node
 #    (android.app.UID, as part devaudio) and the recording of the sink has 440 Hz at a level above silence;
 #  - every process ends with the broker; the same file plays a second time in the world, and again after a restart of the
-#    world on its data (as the next start of apk-starter), each time by the same decoder, bit-exact.
+#    world on its data (as the next start of apk-starter), each time by the same decoder, bit-exact;
+#  - the VA-API helper's codec process (native/vaapi_helper.c: FFmpeg, libva and the GPU's driver) runs only while a codec is
+#    in use: in the restarted world it has ended after the HAL's probe, the helper stays, and the play there starts a new one.
 # usage: media2.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); ok=0; : > $O/summary.txt; B=$T/broker
 PKG=io.github.jimbambuli.ahl.apprun
@@ -185,12 +187,20 @@ chk "every process ended with the broker" "! pgrep -s $BW > /dev/null"
 world 2
 sh activity start-activity -W -n $PKG/.Run > $O/start2.txt 2>&1
 for i in $(seq 300); do [ -S $H/run/sock/$U.sock ] && grep -q "app audio: uid $U on bus" $O/broker2.log && break; sleep 0.1; done
+# the helper's codec process: started by the HAL's probe, ended when idle (at the latest 20 s after it); the play starts one
+codecs() { pgrep -s $BW -x ahl_vaapi_codec | wc -l; }
+for i in $(seq 300); do grep -q 'VA-API helper: mask' $O/logcat2.txt && break; sleep 0.1; done
+for i in $(seq 300); do [ $(codecs) = 0 ] && break; sleep 0.1; done
+VC="idle $(codecs) helper $(pgrep -s $BW -x ahl_vaapi | wc -l)"
 play $O/a.mp4 restart
+VC="$VC played $(codecs)"; echo "VA-API helper's codec processes: $VC" >> $O/summary.txt
 world_end
 sha() { sha256sum < $O/$1/video.i420 2>/dev/null | cut -c1-64; }
 chk "a second play in the same world: $DEC again, all 90 frames bit-exact" "grep -q 'mediaplay: $DEC video/avc: 90 frames in' $O/again.txt && [ \"\$(sha again)\" = '$REF' ]"
 chk "after a restart of the world on its data: $DEC again, all 90 frames bit-exact, the Codec2 HAL up" \
   "grep -q 'mediaplay: $DEC video/avc: 90 frames in' $O/restart.txt && [ \"\$(sha restart)\" = '$REF' ] && ! grep -q 'hals: vendor.media.c2-ahl exited' $O/broker2.log"
+chk "the VA-API helper's codec process has ended when no codec is in use, the helper stays; the next hardware decoder starts one" \
+  "[ -z '$VA' ] || [ '$VC' = 'idle 0 helper 1 played $HW' ]"
 grep -h 'mediaplay: c2' $O/again.txt $O/restart.txt | sed 's/^/again or after the restart: /' >> $O/summary.txt
 kill $PW3 $PW2 $PW1 2>/dev/null; wait $PW3 $PW2 $PW1 2>/dev/null
 mkdir -p $O/log; cp -r $H/log/. $O/log/ 2>/dev/null; findmnt -rn -o TARGET | grep -q "^$H" || rm -rf $H
