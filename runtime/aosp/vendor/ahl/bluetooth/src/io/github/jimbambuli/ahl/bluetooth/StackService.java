@@ -58,6 +58,9 @@ import java.util.function.Consumer;
  *     the adapter are the desktop's and only read.
  * <li>Discovery and LE scans are one discovery session of the helper with BlueZ, counted here for the apps of the world.
  * <li>Pairing is BlueZ's, with the desktop's agent and its dialog; an app removes only a pairing this world made.
+ * <li>Bluetooth audio is the desktop's (PipeWire): the profiles A2DP and Headset are a state here (AudioProfiles), and
+ *     AudioService gets a connected A2DP device from it as from the Bluetooth app.
+ * <li>What Android keeps of a device besides what BlueZ has (BluetoothDevice.setMetadata) is kept by this app (Metadata).
  * <li>GATT clients are BlueZ's (GattBinder), and so are the GATT services (GattServers), the advertisements (AdvertiseBinder) and
  *     the RFCOMM sockets (SocketBinder) of the world's apps.
  * </ul>
@@ -86,6 +89,8 @@ public class StackService extends Service implements Helper.Listener {
     private final GattBinder mGatt = new GattBinder(this);
     private final SocketBinder mSockets = new SocketBinder(this);
     private final AdvertiseBinder mAdvertise = new AdvertiseBinder(this);
+    private final AudioProfiles mAudio = new AudioProfiles(this);
+    private Metadata mMetadata;
     private BluetoothAdapter mBluetoothAdapter;
     private AppOpsManager mAppOps;
 
@@ -112,6 +117,7 @@ public class StackService extends Service implements Helper.Listener {
         super.onCreate();
         mBluetoothAdapter = getSystemService(BluetoothManager.class).getAdapter();
         mAppOps = getSystemService(AppOpsManager.class);
+        mMetadata = new Metadata(new java.io.File(getFilesDir(), "metadata"));
     }
 
     @Override public IBinder onBind(Intent intent) { return mAdapterBinder; }
@@ -201,6 +207,7 @@ public class StackService extends Service implements Helper.Listener {
         mGatt.off();
         mSockets.off();
         mAdvertise.off();
+        mAudio.off();
         mBonding.clear();
         endDiscovery(false);
         mHelper.close();
@@ -213,6 +220,7 @@ public class StackService extends Service implements Helper.Listener {
         if (mState != BluetoothAdapter.STATE_BLE_ON) return;
         setState(BluetoothAdapter.STATE_TURNING_ON);
         setState(BluetoothAdapter.STATE_ON);
+        mAudio.on();
     }
 
     private void onToBleOn() {
@@ -322,7 +330,9 @@ public class StackService extends Service implements Helper.Listener {
         if (now.bondState() == BluetoothDevice.BOND_BONDED) mBonding.remove(now.address);
         int is = bondState(now);
         if (on && was != is) bondStateChanged(device, was, is, BluetoothDevice.UNBOND_REASON_REMOVED);
+        if (was == BluetoothDevice.BOND_BONDED && is == BluetoothDevice.BOND_NONE) mMetadata.forget(now.address);
         mGatt.deviceChanged(before, now);
+        mAudio.deviceChanged(before, now);
         boolean connected = now.is(Protocol.DEVICE_CONNECTED);
         if (connected != (before != null && before.is(Protocol.DEVICE_CONNECTED))) {
             connectionChanged(device, now, connected);
@@ -359,6 +369,8 @@ public class StackService extends Service implements Helper.Listener {
         Protocol.Device before = mDevices.remove(address);
         if (before == null) return;
         mGatt.deviceGone(address);
+        mAudio.deviceChanged(before, null);
+        if (before.bondState() != BluetoothDevice.BOND_NONE) mMetadata.forget(address);
         BluetoothDevice device = remote(before);
         if (before.is(Protocol.DEVICE_CONNECTED)) {
             connectionChanged(device, before, false);
@@ -482,6 +494,8 @@ public class StackService extends Service implements Helper.Listener {
     }
     /** A device by its address: BlueZ's if it has it */
     BluetoothDevice remote(String address) { Protocol.Device d = mDevices.get(address); return d != null ? remote(d) : mBluetoothAdapter.getRemoteDevice(address); }
+    AudioProfiles audio() { return mAudio; }
+    Metadata metadata() { return mMetadata; }
     IBinder scanBinder() { return mScan; }
     IBinder gattBinder() { return mGatt; }
     android.bluetooth.IBluetoothSocketManager socketManager() { return mSockets; }
@@ -514,8 +528,7 @@ public class StackService extends Service implements Helper.Listener {
     // What the Bluetooth app's permission checks (com.android.bluetooth.Utils) ask its AdapterService
 
     public int getRemoteClass(BluetoothDevice device) { Protocol.Device d = device(device); return d == null ? 0 : d.deviceClass; }
-    /** No device metadata: BlueZ keeps none */
-    public byte[] getMetadata(BluetoothDevice device, int key) { return null; }
+    public byte[] getMetadata(BluetoothDevice device, int key) { return mMetadata.get(device, key); }
     /** BlueZ names a device by its identity address */
     public String getIdentityAddress(String address) { return device(address) == null ? null : address; }
     public byte[] getByteIdentityAddress(BluetoothDevice device) { return device(device) == null ? null : Utils.getByteAddress(device); }

@@ -18,13 +18,15 @@
 #    RFCOMM by a service's UUID through BlueZ's profiles, as a client and as a server (data both ways, an end that closes
 #    closes the other; no L2CAP, no channel by its number); advertising (BlueZ's advertisement of an app's data, a set with
 #    a duration and new data, none without the adapter's role peripheral); a GATT server (a central's reads and writes
-#    answered by the app, its subscription and a notification); an app that ends leaves nothing of these at BlueZ;
+#    answered by the app, its subscription and a notification; the server's own connection to a device and its end); an app
+#    that ends leaves nothing of these at BlueZ; the profiles A2DP and Headset with nobody connected (a headset: part btaudio);
 #  - world b, no BlueZ at the start: no feature, no service, no adapter for an app;
 #  - world c, the adapter off at the start: Android's Bluetooth is off; it follows the desktop's switch; an app of a target
 #    SDK before 33 may switch it on, as on a device (decision of 15.12.2026), and the user's answer to ACTION_REQUEST_ENABLE
 #    does; nothing ever switches the desktop's adapter off. A companion device: CompanionDeviceManagerService and the
 #    dialog of an association request, which searches with the world's Bluetooth. The stack's helper service serves the
 #    Bluetooth uid alone: an app of another uid that is handed its binder (by .bt4, an app of the Bluetooth uid) is refused.
+#    A device's metadata (BluetoothDevice.setMetadata), kept by the stack app over Android's Bluetooth off and on.
 # usage: bt.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 export WORLD_MAX_S=600
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
@@ -138,6 +140,10 @@ c link $LE true; step server-connected 'BT server state C0:00:00:00:00:01 2'
 for x in read desc write command offset notify; do c central $x; sleep 0.4; done; step server-sent 'BT server sent 0'
 c central unsubscribe; step server-unsubscribed 'BT server config true \[0, 0\]'
 c link $LE false; step server-disconnected 'BT server state C0:00:00:00:00:01 0'; since > $O/a-server.txt
+# the server connects to the device itself: BlueZ connects for the world; it cancels: the world's link ends
+sc0=$(grep -c " Connect ${LE#$HCI}" $FL); mark $P; run a-serverconnect $P serverconnect; step server-own 'BT server state C0:00:00:00:00:01 2'; sc1=$(grep -c " Connect ${LE#$HCI}" $FL)
+since > $O/a-steps-server.txt
+sd0=$(grep -c " Disconnect ${LE#$HCI}" $FL); mark $P; run a-servercancel $P servercancel; step server-own-gone 'BT server state C0:00:00:00:00:01 0'; sd1=$(grep -c " Disconnect ${LE#$HCI}" $FL)
 run a-serverclose $P serverclose; sleep 0.5; c state; grep '^state ' $FL | tail -1 > $O/a-serverclose-state.txt
 # an app with an advertisement, a GATT service and a server socket ends: BlueZ is told to drop all three (by the helper, which lives on)
 mark $P; start a-all $P/$P.Main --es url adv,server,srv; step all-adv 'BT adv started'; step all-server 'BT server added 0 true'; step all-srv 'BT srv listening' 15
@@ -219,6 +225,12 @@ key 4; step cdm-left 'BT result 3 0' 10; since > $O/c-cdm.txt
 # service refuses
 INSTALL_ARGS=-g install_apks $B/bt4.apk
 mark $P; start c-relay ${P}4/$P.Main --es url relay; step c-foreign 'BT try foreign uid' 20; since > $O/c-foreign.txt; applog ${P}4 | grep -a 'BT relay' > $O/c-relay.txt
+# what Android keeps of a device (BluetoothDevice.setMetadata, for an app of the Bluetooth uid): set and read back; kept
+# over Android's Bluetooth off and on (the stack's process ends with it)
+run c-meta ${P}4 meta; since > $O/c-meta.txt
+mark $P; sh bluetooth_manager disable > $O/c-disable.txt 2>&1; step c-android-off 'recv STATE_CHANGED 13 10' 20
+mark $P; sh bluetooth_manager enable > $O/c-enable.txt 2>&1; step c-android-on 'recv STATE_CHANGED 11 12' 20
+run c-meta2 ${P}4 meta; since > $O/c-meta2.txt
 world_stop
 cp $O/logcat.txt $O/c-logcat.txt; cp $O/broker.log $O/c-broker.log; mv $O/log $O/c-log
 fake_end
@@ -228,7 +240,7 @@ chk "BluetoothManagerService (unchanged) runs with the feature and binds AHL's s
 chk "the stack reaches BlueZ through the service ahl.bluetooth, started through the Bluetooth helper" "grep -q 'hals: started ahl_bluetooth ' $O/a-broker.log && grep -aq 'ahl_bluetooth: adapter /org/bluez/hci0' $O/a-log/ahl_bluetooth.log"
 chk "an app has the adapter: on, the desktop's name, its bonded device (LE, bonded)" "grep -q 'BT features true true adapter true' $A && grep -q 'BT state 12 enabled true' $A && grep -q 'BT try name = Rechner' $A && grep -qE 'BT try bonded = \[C0:00:00:00:00:01 Puls type 2 .* bond 12 uuids 1\]' $A"
 chk "... its address, as BluetoothManagerService hands it to an app (the fixed one, without LOCAL_MAC_ADDRESS), and its scan mode" "grep -q 'BT try address = 02:00:00:00:00:00' $A && grep -q 'BT try scanmode = 21' $A"
-chk "... no profile proxies (audio is the desktop's), a profile's state is disconnected" "grep -q 'BT try proxy 2 = true' $A && grep -q 'BT try profile 2 = NullPointerException' $A && grep -q 'BT try profilestate = 0' $A"
+chk "... the profiles A2DP and Headset as a state (audio is the desktop's: part btaudio): their proxies, nobody connected" "grep -q 'BT try proxy 2 = true' $A && grep -q 'BT try profile 2 = \[\]' $A && grep -q 'BT try profile 1 = \[\]' $A && grep -q 'BT try profilestate = 0' $A"
 chk "discovery: ACTION_DISCOVERY_STARTED, ACTION_FOUND for the LE and the BR/EDR device in range (name, RSSI, class), ACTION_DISCOVERY_FINISHED by itself" "stepped disc-started && stepped disc-le && stepped disc-classic && stepped disc-finished"
 chk "... BlueZ discovered on both transports for it, and stopped" "grep -q \"SetDiscoveryFilter  {'Transport': 'auto', 'DuplicateData': False}\" $O/fake-a.log && [ $(grep -c ' StopDiscovery' $O/fake-a.log) -ge 1 ]"
 chk "what the desktop changes arrives as broadcasts: the adapter's name, a device connected and disconnected, unpaired and paired" "stepped name-changed && stepped acl-connected && stepped acl-disconnected && stepped unbonded && stepped bonded"
@@ -271,6 +283,7 @@ chk "an adapter without the role peripheral: no advertising for an app (the fail
 chk "a GATT server: the app's service is registered at BlueZ (the characteristic's flags; the client configuration is BlueZ's own)" "stepped server-added && grep -q 'BT server true true' \$S && grep -q \"application .*'UUID': '$OWN', 'Primary': True.*'Flags': \['read', 'write', 'notify'\], 'NotifyAcquired': False.*'UUID': '00002901-\" $O/fake-a.log && ! grep -q \"application .*00002902-\" $O/fake-a.log && grep -q '^state .* apps 1 ' $O/a-server-state.txt"
 chk "... a central connects; its reads of the characteristic and a descriptor and its writes are answered by the app, an error of the app is the central's" "stepped server-connected && grep -q 'BT server read C0:00:00:00:00:01 true offset 0' \$S && grep -q \"central read b'wert'\" $O/fake-a.log && grep -q \"central desc b'text'\" $O/fake-a.log && grep -q 'BT server write hin response true' \$S && grep -q 'central write ok' $O/fake-a.log && grep -q 'BT server write weg ' \$S && grep -q 'central offset .*InvalidOffset' $O/fake-a.log"
 chk "... its subscription is the write of the app's configuration descriptor, the app's notification reaches it, and so its unsubscribing; it disconnects" "grep -q 'BT server config true \[1, 0\]' \$S && grep -q 'central notified \[42\]' $O/fake-a.log && stepped server-sent && stepped server-unsubscribed && stepped server-disconnected"
+chk "... the server connects to a device itself: BlueZ connects for the world, the server has the device; it cancels: BlueZ disconnects" "grep -q 'BT server connect true' $O/a-steps-server.txt && stepped server-own && [ $sc1 = $((sc0 + 1)) ] && stepped server-own-gone && [ $sd1 = $((sd0 + 1)) ]"
 chk "... closed by the app: the service is unregistered at BlueZ" "grep -q '^state .* apps 0 ' $O/a-serverclose-state.txt"
 chk "an app with an advertisement, a GATT service and a server socket ends: all three are unregistered at BlueZ, by the helper, which lives on" "stepped all-adv && stepped all-server && stepped all-srv && grep -q '^state .* adverts 1 profiles 1 apps 1 ' $O/a-all-state.txt && grep -q '^state .* adverts 0 profiles 0 apps 0 ' $O/a-all-after.txt && [ \$(grep -c . $O/a-all-unregistered.txt) = 3 ] && [ $g1 = $g0 ]"
 chk "a device that never appears: the direct connection is given up after 30 s (GATT_CONNECTION_TIMEOUT), the world's search for it ends" "stepped gone && grep -q '^state discovery 0 ' $O/a-gone-after.txt"
@@ -286,4 +299,5 @@ chk "ACTION_REQUEST_ENABLE: the Settings app's dialog, and the user's answer swi
 chk "companion devices: the feature and CompanionDeviceManagerService; an app has no association" "grep -q 'feature:android.software.companion_device_setup' $O/c-features.txt && ! grep -q \"Can't find service\" $O/c-dumpsys-companion.txt && grep -q 'BT cdm true associations 0' $O/c-cdm.txt"
 chk "... an association request: the dialog of the system app CompanionDeviceManager, which searches with the world's Bluetooth; the user leaves it" "stepped cdm-pending && grep -q 'com.android.companiondevicemanager' $O/c-cdm-activity.txt && [ $s1 -gt $s0 ] && stepped cdm-left"
 chk "the helper's service serves the Bluetooth uid alone: an app of that uid finds it; an app of another uid with its binder is refused by the service" "grep -q 'BT relay uid 1002 service true' $O/c-relay.txt && grep -qE 'BT try foreign uid 1[0-9]{4} = SecurityException' $O/c-foreign.txt && grep -aqE 'ahl_bluetooth *: refused: uid 1[0-9]{4} ' $O/c-logcat.txt"
+chk "a device's metadata is kept by the stack as by the Bluetooth app: set and read back, another key empty; kept over Android's Bluetooth off and on" "grep -q 'BT meta before null' $O/c-meta.txt && grep -q 'BT meta set true get Modell 7 other null' $O/c-meta.txt && stepped c-android-off && stepped c-android-on && grep -q 'BT meta before Modell 7' $O/c-meta2.txt"
 world_end

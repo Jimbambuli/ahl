@@ -48,6 +48,8 @@
 #define BATTERY SERVICE ".Battery1"
 #define BEARER_BREDR SERVICE ".Bearer.BREDR1"
 #define BEARER_LE SERVICE ".Bearer.LE1"
+#define MEDIA_TRANSPORT SERVICE ".MediaTransport1"
+#define A2DP_SOURCE_UUID "0000110a-0000-1000-8000-00805f9b34fb"
 #define GATT_SERVICE SERVICE ".GattService1"
 #define GATT_CHARACTERISTIC SERVICE ".GattCharacteristic1"
 #define GATT_DESCRIPTOR SERVICE ".GattDescriptor1"
@@ -263,10 +265,31 @@ static uint16_t put_device_address(struct message* m, GDBusObject* device) {
     return (uint16_t)((bredr ? AHL_BT_DEVICE_BREDR : 0) | (le ? AHL_BT_DEVICE_LE : 0));
 }
 
+/* The device's A2DP stream with the desktop's sound server, as BlueZ shows it: a media transport of the device whose
+ * end here is the source (the device is the sink). BlueZ makes the transport when the stream is configured with the
+ * sound server's endpoint and marks it active while the sound server plays into it. Only read: the transport is the
+ * sound server's. */
+static uint16_t a2dp_flags(GDBusObject* device) {
+    const char* path = g_dbus_object_get_object_path(device);
+    uint16_t flags = 0;
+    GList* objects = g_dbus_object_manager_get_objects(manager);
+    for (GList* l = objects; l != NULL; l = l->next) {
+        g_autoptr(GVariant) of = property(l->data, MEDIA_TRANSPORT, "Device", G_VARIANT_TYPE_OBJECT_PATH);
+        g_autoptr(GVariant) uuid = property(l->data, MEDIA_TRANSPORT, "UUID", G_VARIANT_TYPE_STRING);
+        g_autoptr(GVariant) state = property(l->data, MEDIA_TRANSPORT, "State", G_VARIANT_TYPE_STRING);
+        if (of == NULL || uuid == NULL || strcmp(g_variant_get_string(of, NULL), path) != 0) continue;
+        if (g_ascii_strcasecmp(g_variant_get_string(uuid, NULL), A2DP_SOURCE_UUID) != 0) continue;
+        flags |= AHL_BT_DEVICE_A2DP;
+        if (state != NULL && strcmp(g_variant_get_string(state, NULL), "active") == 0) flags |= AHL_BT_DEVICE_A2DP_PLAYING;
+    }
+    g_list_free_full(objects, g_object_unref);
+    return flags;
+}
+
 static void send_device(GDBusObject* device) {
     static struct message m;
     message_begin(&m);
-    uint16_t flags = put_device_address(&m, device);
+    uint16_t flags = put_device_address(&m, device) | a2dp_flags(device);
     static const struct { const char* name; uint16_t flag; } bits[] = {
         {"Paired", AHL_BT_DEVICE_PAIRED}, {"Bonded", AHL_BT_DEVICE_BONDED}, {"Connected", AHL_BT_DEVICE_CONNECTED},
         {"ServicesResolved", AHL_BT_DEVICE_SERVICES_RESOLVED}, {"LegacyPairing", AHL_BT_DEVICE_LEGACY_PAIRING}};
@@ -1389,9 +1412,18 @@ static void tell_adapter(uint32_t type, uint32_t seq) {
     last = m;
 }
 
+/* a media transport came, went or changed: its device is told again */
+static void transport_changed(GDBusObject* transport) {
+    g_autoptr(GVariant) of = property(transport, MEDIA_TRANSPORT, "Device", G_VARIANT_TYPE_OBJECT_PATH);
+    if (!session || of == NULL) return;
+    g_autoptr(GDBusObject) device = g_dbus_object_manager_get_object(manager, g_variant_get_string(of, NULL));
+    if (device != NULL && is_device(device)) send_device(device);
+}
+
 static void on_object_added(GDBusObjectManager* om, GDBusObject* object, gpointer data) {
     tell_adapter(AHL_BT_ADAPTER, 0);
     if (session && is_device(object)) send_device(object);
+    transport_changed(object);
 }
 
 static void on_object_removed(GDBusObjectManager* om, GDBusObject* object, gpointer data) {
@@ -1405,12 +1437,14 @@ static void on_object_removed(GDBusObjectManager* om, GDBusObject* object, gpoin
         put_device_address(&m, object);
         send_message(&m, AHL_BT_DEVICE_GONE, 0, 0);
     }
+    transport_changed(object);
     tell_adapter(AHL_BT_ADAPTER, 0);
 }
 
 static void on_interface(GDBusObjectManager* om, GDBusObject* object, GDBusInterface* interface, gpointer data) {
     tell_adapter(AHL_BT_ADAPTER, 0);
     if (session && is_device(object)) send_device(object);
+    transport_changed(object);
 }
 
 static void on_properties(GDBusObjectManagerClient* om, GDBusObjectProxy* object, GDBusProxy* interface, GVariant* changed, const gchar* const* invalidated,
@@ -1425,6 +1459,7 @@ static void on_properties(GDBusObjectManagerClient* om, GDBusObjectProxy* object
         if (value != NULL && session && g_hash_table_contains(subscribed, path)) on_value(path, value);
         return;
     }
+    if (strcmp(name, MEDIA_TRANSPORT) == 0) { transport_changed(G_DBUS_OBJECT(object)); return; }
     if (strcmp(name, ADAPTER) == 0 || strcmp(name, ADVERTISING) == 0) tell_adapter(AHL_BT_ADAPTER, 0);
     else if (session && (strcmp(name, DEVICE) == 0 || strcmp(name, BATTERY) == 0) && is_device(G_DBUS_OBJECT(object))) send_device(G_DBUS_OBJECT(object));
 }

@@ -41,7 +41,7 @@ final class Protocol {
     static final int ROLE_CENTRAL = 1, ROLE_PERIPHERAL = 2;
     static final int PHY_1M = 1, PHY_2M = 2, PHY_CODED = 4;
     static final int DEVICE_PAIRED = 1, DEVICE_BONDED = 2, DEVICE_CONNECTED = 4, DEVICE_SERVICES_RESOLVED = 8, DEVICE_LEGACY_PAIRING = 16,
-            DEVICE_BREDR = 32, DEVICE_LE = 64;
+            DEVICE_BREDR = 32, DEVICE_LE = 64, DEVICE_A2DP = 128, DEVICE_A2DP_PLAYING = 256;
     static final int NONE = Short.MIN_VALUE;
 
     private Protocol() {}

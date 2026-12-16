@@ -81,7 +81,7 @@ final class GattBinder extends IBluetoothGatt.Stub {
 
     private final StackService mService;
 
-    GattBinder(StackService service) { mService = service; mServers = new GattServers(service); }
+    GattBinder(StackService service) { mService = service; mServers = new GattServers(service, binder -> serverGone(binder)); }
 
     /** An app's BluetoothGatt */
     private final class Client implements IBinder.DeathRecipient {
@@ -101,6 +101,15 @@ final class GattBinder extends IBluetoothGatt.Stub {
         @Override public void binderDied() { mService.runOnMain(() -> unregister(this)); }
     }
 
+    /** An app's GATT server that asked for the link to a device itself (BluetoothGattServer.connect) */
+    private final class ServerUse {
+        final IBluetoothGattServerCallback callback;
+        final BluetoothDevice device;
+        final Runnable timeout = () -> fail(this, BluetoothGatt.GATT_CONNECTION_TIMEOUT);
+
+        ServerUse(IBluetoothGattServerCallback callback, BluetoothDevice device) { this.callback = callback; this.device = device; }
+    }
+
     private enum LinkState { IDLE, ASKED, UP, CLOSING }
 
     /** A device the world's apps use: the helper's link to it, and what BlueZ has of its GATT server */
@@ -108,6 +117,8 @@ final class GattBinder extends IBluetoothGatt.Stub {
         final String address;
         LinkState state = LinkState.IDLE;
         final Set<Client> users = new HashSet<>();
+        final Map<IBinder, ServerUse> servers = new HashMap<>();   // the GATT servers that asked for it, by their callback
+        boolean used() { return !users.isEmpty() || !servers.isEmpty(); }
         volatile Attributes attributes;   // null: not loaded
         boolean loading;
         final List<Consumer<Attributes>> waiting = new ArrayList<>();
@@ -237,6 +248,7 @@ final class GattBinder extends IBluetoothGatt.Stub {
             if (reply.status == 0) {
                 link.state = LinkState.UP;
                 for (Client c : new ArrayList<>(link.users)) up(c);
+                for (ServerUse u : new ArrayList<>(link.servers.values())) up(u);
                 return;
             }
             Log.w(TAG, "gatt: no link to " + link.address + ": " + reply.status);
@@ -245,6 +257,7 @@ final class GattBinder extends IBluetoothGatt.Stub {
             for (Client c : new ArrayList<>(link.users)) {
                 if (c.direct) fail(c, GATT_ERROR); else again = true;
             }
+            for (ServerUse u : new ArrayList<>(link.servers.values())) fail(u, GATT_ERROR);
             if (again) mService.runOnMainDelayed(() -> { if (link.state == LinkState.IDLE && !link.users.isEmpty()) ask(link); }, RETRY_MS);
         }, Protocol.device(link.address));
     }
@@ -277,8 +290,39 @@ final class GattBinder extends IBluetoothGatt.Stub {
         link.reliable.remove(c);
         for (Integer handle : new ArrayList<>(link.subscriptions.keySet())) unsubscribe(link, c, handle, att -> {});
         Runnable done = () -> { if (!silent) tell(() -> c.callback.onClientConnectionState(BluetoothGatt.GATT_SUCCESS, false, c.device)); };
-        if (!link.users.isEmpty() || link.state == LinkState.IDLE || link.state == LinkState.CLOSING) { done.run(); return; }
+        if (link.used() || link.state == LinkState.IDLE || link.state == LinkState.CLOSING) { done.run(); return; }
         close(link, done);
+    }
+
+    // ---- a GATT server's own use of a link (BluetoothGattServer.connect and cancelConnection)
+
+    private void up(ServerUse u) {
+        mService.cancelOnMain(u.timeout);
+        mServers.connected(u.callback, u.device);
+    }
+
+    /** The link a server asked for did not come up */
+    private void fail(ServerUse u, int status) {
+        release(u);
+        tell(() -> u.callback.onServerConnectionState(status, false, u.device));
+    }
+
+    /** The server uses the link no more; the last of the world to let go ends the helper's use of it */
+    private void release(ServerUse u) {
+        mService.cancelOnMain(u.timeout);
+        Link link = mLinks.get(u.device.getAddress());
+        if (link == null || !link.servers.remove(u.callback.asBinder(), u)) return;
+        if (link.used() || link.state == LinkState.CLOSING) return;
+        if (link.state == LinkState.IDLE) mLinks.remove(link.address, link);
+        else close(link, () -> {});
+    }
+
+    /** GattServers: a server is unregistered, or its app is gone */
+    private void serverGone(IBinder callback) {
+        for (Link link : new ArrayList<>(mLinks.values())) {
+            ServerUse u = link.servers.get(callback);
+            if (u != null) release(u);
+        }
     }
 
     /** The helper is told that the world uses the link no more; then() after its answer */
@@ -289,7 +333,7 @@ final class GattBinder extends IBluetoothGatt.Stub {
             then.run();
             if (link.state != LinkState.CLOSING) return;
             link.state = LinkState.IDLE;
-            if (link.users.isEmpty()) mLinks.remove(link.address, link);
+            if (!link.used()) mLinks.remove(link.address, link);
             else ask(link);   // an app connected meanwhile
         }, Protocol.device(link.address));
     }
@@ -328,6 +372,8 @@ final class GattBinder extends IBluetoothGatt.Stub {
     private void lost(Link link, int status) {
         link.state = LinkState.IDLE;
         forget(link);
+        for (ServerUse u : link.servers.values()) mService.cancelOnMain(u.timeout);   // GattServers tells the servers that the device is gone
+        link.servers.clear();
         List<Client> users = new ArrayList<>(link.users);
         for (Client c : users) {
             boolean was = c.connected;
@@ -342,7 +388,11 @@ final class GattBinder extends IBluetoothGatt.Stub {
     /** StackService: Android's Bluetooth goes off, the session with the helper ends (and with it the world's links) */
     void off() {
         mServers.off();
-        for (Link link : mLinks.values()) { link.state = LinkState.IDLE; forget(link); link.users.clear(); }
+        for (Link link : mLinks.values()) {
+            link.state = LinkState.IDLE; forget(link); link.users.clear();
+            for (ServerUse u : link.servers.values()) mService.cancelOnMain(u.timeout);
+            link.servers.clear();
+        }
         mLinks.clear();
         mSearching.clear();
         for (Client c : mClients.values()) {
@@ -699,13 +749,36 @@ final class GattBinder extends IBluetoothGatt.Stub {
     @Override public void unregisterServer(IBluetoothGattServerCallback callback, AttributionSource source) {
         if (allowed(source, "unregisterServer")) mService.runOnMain(() -> mServers.unregister(callback));
     }
-    /** A server connects to no device itself: it serves the devices that connect to the adapter */
+    /** The server asks for a link to a device BlueZ knows: BlueZ connects it unless it is connected (one link for all of the world
+     *  that use the device). A direct connection that does not come up is given up as a client's; without isDirect the server waits. */
     @Override public void serverConnect(IBluetoothGattServerCallback callback, BluetoothDevice device, int addressType, boolean isDirect, int transport, AttributionSource source) {
-        if (!allowed(source, "serverConnect")) return;
-        if (mServers.registered(callback)) tell(() -> callback.onServerConnectionState(GATT_ERROR, false, device));
+        if (!allowed(source, "serverConnect") || !mServers.registered(callback)) return;
+        mService.runOnMain(() -> {
+            if (!mServers.registered(callback)) return;
+            if (mService.device(device) == null) {   // BlueZ connects no device it has not seen
+                tell(() -> callback.onServerConnectionState(GATT_ERROR, false, device));
+                return;
+            }
+            Link link = mLinks.computeIfAbsent(device.getAddress(), Link::new);
+            if (link.servers.containsKey(callback.asBinder())) return;
+            ServerUse u = new ServerUse(callback, device);
+            link.servers.put(callback.asBinder(), u);
+            if (isDirect) mService.runOnMainDelayed(u.timeout, DIRECT_MS);
+            switch (link.state) {
+                case UP -> up(u);
+                case IDLE -> ask(link);
+                default -> { }   // the helper's reply goes on
+            }
+        });
     }
+    /** The server lets go of the link it asked for. A link the world did not make stays (the desktop's, or a device's own). */
     @Override public void serverDisconnect(IBluetoothGattServerCallback callback, BluetoothDevice device, AttributionSource source) {
-        allowed(source, "serverDisconnect");
+        if (!allowed(source, "serverDisconnect")) return;
+        mService.runOnMain(() -> {
+            Link link = mLinks.get(device.getAddress());
+            ServerUse u = link == null ? null : link.servers.get(callback.asBinder());
+            if (u != null) release(u);
+        });
     }
     @Override public void serverSetPreferredPhy(IBluetoothGattServerCallback callback, BluetoothDevice device, int txPhy, int rxPhy, int phyOptions, AttributionSource source) {
         if (!allowed(source, "serverSetPreferredPhy")) return;
