@@ -15,6 +15,10 @@
 #    refused and accepted, nothing of it answered by an app, a pairing of the world removed and one of the desktop not; a
 #    GATT client (services, MTU, reads, writes, notifications, an attribute's error, a restricted service), on the world's
 #    own link and on one the desktop had (which stays when the app goes), two apps on one device, a device that never appears;
+#    RFCOMM by a service's UUID through BlueZ's profiles, as a client and as a server (data both ways, an end that closes
+#    closes the other; no L2CAP, no channel by its number); advertising (BlueZ's advertisement of an app's data, a set with
+#    a duration and new data, none without the adapter's role peripheral); a GATT server (a central's reads and writes
+#    answered by the app, its subscription and a notification); an app that ends leaves nothing of these at BlueZ;
 #  - world b, no BlueZ at the start: no feature, no service, no adapter for an app;
 #  - world c, the adapter off at the start: Android's Bluetooth is off; it follows the desktop's switch; an app of a target
 #    SDK before 33 may switch it on, as on a device (decision of 15.12.2026), and the user's answer to ACTION_REQUEST_ENABLE
@@ -22,7 +26,7 @@
 #    dialog of an association request, which searches with the world's Bluetooth. The stack's helper service serves the
 #    Bluetooth uid alone: an app of another uid that is handed its binder (by .bt4, an app of the Bluetooth uid) is refused.
 # usage: bt.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
-export WORLD_MAX_S=420
+export WORLD_MAX_S=600
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.bt; P2=$P"2"; P3=$P"3"; N=android.permission
 HCI=/org/bluez/hci0; AD=org.bluez.Adapter1; DEV=org.bluez.Device1; LE=$HCI/dev_C0_00_00_00_00_01; CL=$HCI/dev_00_00_00_00_00_02
@@ -108,6 +112,40 @@ d2=$(grep -c ' Disconnect /' $FL); start a-two-kill2 $P2/$P.Main --es url kill
 for i in $(seq 100); do [ $(grep -c ' Disconnect /' $FL) -gt $d2 ] && break; sleep 0.1; done
 sleep 0.5; c state; grep '^state ' $FL | tail -1 > $O/a-two-none.txt
 remark $P3 $g0; step gone 'BT gatt gone 147 0' 45; since > $O/a-gone.txt; sleep 1; c state; grep '^state ' $FL | tail -1 > $O/a-gone-after.txt
+# RFCOMM by a service's UUID: BlueZ connects and hands the socket over (the fake's peer answers in capitals and closes at "bye");
+# the app closes first; a service the device has not; what BlueZ has no socket for
+OWN=12345678-0000-4000-8000-000000000001
+run a-spp $P spp 30; since > $O/a-spp.txt; sleep 0.5; c state; grep '^state ' $FL | tail -1 > $O/a-spp-after.txt
+pc0=$(grep -c '^peer closed' $FL); run a-sppclose $P sppclose 30; since > $O/a-sppclose.txt
+for i in $(seq 50); do [ $(grep -c '^peer closed' $FL) -gt $pc0 ] && break; sleep 0.1; done; pc1=$(grep -c '^peer closed' $FL)
+run a-sppfail $P sppfail 30; since > $O/a-sppfail.txt
+run a-nosock $P nosock 30; since > $O/a-nosock.txt; sleep 0.5; c state; grep '^state ' $FL | tail -1 > $O/a-nosock-after.txt
+# a server socket: BlueZ publishes the record and listens; two peers, one after the other; closed
+mark $P; start a-srv $P/$P.Main --es url srv; step srv-listening 'BT srv listening' 15; c state; grep '^state ' $FL | tail -1 > $O/a-srv-state.txt
+c incoming $OWN eins; step srv-one 'BT srv 00:00:00:00:00:02 eins'; c incoming $OWN zwei; step srv-two 'BT srv 00:00:00:00:00:02 zwei'; step srv-closed 'BT srv closed'
+since > $O/a-srv.txt; sleep 1; c state; grep '^state ' $FL | tail -1 > $O/a-srv-after.txt
+# advertising: an app's advertisement at BlueZ, stopped; a set with a duration, new data while it runs, its end by itself
+run a-adv $P adv; step adv-started 'BT adv started'; since > $O/a-adv.txt; c state; grep '^state ' $FL | tail -1 > $O/a-adv-state.txt
+run a-advstop $P advstop; sleep 0.5; c state; grep '^state ' $FL | tail -1 > $O/a-advstop-state.txt
+run a-advset $P advset 30; step advset-stopped 'BT advset stopped'; since > $O/a-advset.txt; sleep 0.5; c state; grep '^state ' $FL | tail -1 > $O/a-advset-state.txt
+# an adapter without the role peripheral: no advertising (the failure callback)
+c set $HCI $AD Roles "['central']"; sleep 0.5; ra0=$(grep -c ' RegisterAdvertisement' $FL); run a-noadv $P adv; step noadv 'BT adv failed 4'; since > $O/a-noadv.txt
+ra1=$(grep -c ' RegisterAdvertisement' $FL); c set $HCI $AD Roles "['central', 'peripheral']"; sleep 0.5
+# a GATT server: its service at BlueZ; a central (the LE device) connects, reads, writes, reads past the end, subscribes and
+# is notified, unsubscribes, disconnects
+mark $P; start a-server $P/$P.Main --es url server; step server-added 'BT server added 0 true'; c state; grep '^state ' $FL | tail -1 > $O/a-server-state.txt
+c link $LE true; step server-connected 'BT server state C0:00:00:00:00:01 2'
+for x in read desc write command offset notify; do c central $x; sleep 0.4; done; step server-sent 'BT server sent 0'
+c central unsubscribe; step server-unsubscribed 'BT server config true \[0, 0\]'
+c link $LE false; step server-disconnected 'BT server state C0:00:00:00:00:01 0'; since > $O/a-server.txt
+run a-serverclose $P serverclose; sleep 0.5; c state; grep '^state ' $FL | tail -1 > $O/a-serverclose-state.txt
+# an app with an advertisement, a GATT service and a server socket ends: BlueZ is told to drop all three (by the helper, which lives on)
+mark $P; start a-all $P/$P.Main --es url adv,server,srv; step all-adv 'BT adv started'; step all-server 'BT server added 0 true'; step all-srv 'BT srv listening' 15
+c state; grep '^state ' $FL | tail -1 > $O/a-all-state.txt
+u0=$(grep -c ' UnregisterApplication' $FL); g0=$(grep -c '^client 1 gone' $FL); start a-all-kill $P/$P.Main --es url kill
+for i in $(seq 100); do [ $(grep -c ' UnregisterApplication' $FL) -gt $u0 ] && break; sleep 0.1; done
+sleep 1; c state; grep '^state ' $FL | tail -1 > $O/a-all-after.txt; g1=$(grep -c '^client 1 gone' $FL)
+grep -E ' Unregister(Profile|Advertisement|Application) ' $FL | tail -3 > $O/a-all-unregistered.txt
 # no way around the Bluetooth API: the system bus, the helper's service, a Bluetooth socket
 run a-reach $P reach 20 --es paths "$O/sysbus:/run/dbus/system_bus_socket:/var/run/dbus/system_bus_socket"; since > $O/a-reach.txt
 # without location (and without neverForLocation): no results
@@ -204,6 +242,7 @@ chk "an app reaches no system bus (no socket of it in its sandbox) and not the h
 chk "an app opens no Bluetooth socket (AF_BLUETOOTH)" "[ $(grep -cE 'BT try socket [03] = ErrnoException' $O/a-perm.txt) = 2 ]"
 chk "without location and without neverForLocation: discovery is refused, the scan has no results" "grep -q 'BT startDiscovery false' $O/a-nolocation.txt && ! grep -q 'BT scan C0' $O/a-nolocation.txt && ! grep -q 'recv FOUND' $O/a-nolocation.txt"
 chk "without the Bluetooth permissions: SecurityException for the name, the bonded devices, discovery and a scan" "grep -q 'BT try getName = SecurityException' $O/a-perm.txt && grep -q 'BT try bonded = SecurityException' $O/a-perm.txt && grep -q 'BT try startDiscovery = SecurityException' $O/a-perm.txt && grep -q 'BT try scan = SecurityException' $O/a-perm.txt"
+chk "... and for a socket, a server socket and advertising" "grep -q 'BT try socket = SecurityException' $O/a-perm.txt && grep -q 'BT try listen = SecurityException' $O/a-perm.txt && grep -q 'BT try advertise = SecurityException' $O/a-perm.txt"
 chk "pairing: BlueZ pairs with the desktop's agent; refused there, the app has BOND_BONDING and BOND_NONE with the reason; accepted, BOND_BONDED" "stepped bond-bonding && stepped bond-refused && stepped bond-bonded && grep -q 'BT createBond true' $O/a-bond.txt && [ \$(grep -c 'agent asks' $O/fake-a.log) -ge 3 ]"
 chk "... nothing an app answers of a pairing is taken: setPin false, setPairingConfirmation not for an app; no agent of the world at BlueZ" "grep -q 'BT try setPin = false' $O/a-bond.txt && grep -q 'BT try setPairingConfirmation = SecurityException' $O/a-bond.txt && ! grep -q 'RegisterAgent' $O/fake-a.log"
 chk "... a device BlueZ does not know: the pairing begins and fails (BOND_NONE, the device does not answer)" "grep -q 'BT createBond gone true' $O/a-bond-gone.txt && stepped bond-gone"
@@ -219,6 +258,21 @@ chk "a link the desktop has: an app uses it without BlueZ connecting anew, and g
 chk "... the app ends: its subscription ends, the device stays connected (BlueZ is not asked to disconnect)" "grep -q \"notify 0 .* connected \['01'\]\" $O/a-desk-after.txt && [ $d1 = $d0 ]"
 chk "two apps on one device: one link of the world and one subscription at BlueZ" "grep -q \"notify 1 .* connected \['01'\]\" $O/a-two-both.txt && [ $k3 = $((k2 + 1)) ]"
 chk "... one ends: the other keeps the link and its notifications; it ends: the world's link and subscription end" "stepped two-still && ! grep -q 'kept state' $O/a-two-other.txt && grep -q \"notify 1 .* connected \['01'\]\" $O/a-two-one.txt && grep -q \"notify 0 .* connected \[\]\" $O/a-two-none.txt"
+S=$O/a-server.txt
+chk "RFCOMM to a service's UUID: BlueZ connects (Profile1, ConnectProfile) and the app has the socket: data both ways, the peer's end ends the app's" "grep -q 'BT spp HALLO connected true to 00:00:00:00:00:02' $O/a-spp.txt && grep -qE 'BT spp (eof|end)' $O/a-spp.txt && grep -q \"RegisterProfile .* 00001101-0000-1000-8000-00805f9b34fb {'Role': 'client'\" $O/fake-a.log && grep -q 'ConnectProfile /dev_00_00_00_00_00_02 00001101' $O/fake-a.log && grep -q 'peer got hallo' $O/fake-a.log && grep -q '^state .* profiles 0 ' $O/a-spp-after.txt"
+chk "... the app closes: the peer's socket ends" "grep -q 'BT sppclose HALLO closed' $O/a-sppclose.txt && [ $pc1 -gt $pc0 ]"
+chk "... a service the device has not: IOException" "grep -q 'BT spp IOException' $O/a-sppfail.txt"
+chk "no socket where BlueZ's D-Bus interface has none: an L2CAP channel (client and server) and an RFCOMM channel by its number are an IOException, nothing reaches BlueZ" "grep -qE 'BT try l2cap = (IOException|BluetoothSocketException)' $O/a-nosock.txt && grep -qE 'BT try l2capserver = (IOException|BluetoothSocketException)' $O/a-nosock.txt && ! grep -q 'BT try channel = connected' $O/a-nosock.txt && grep -qE 'BT try channel = [A-Za-z]*Exception' $O/a-nosock.txt && grep -q '^state .* profiles 0 ' $O/a-nosock-after.txt"
+chk "an RFCOMM server by a service's UUID: BlueZ has its profile (record, a channel of its choice); two peers one after the other, data both ways" "stepped srv-listening && grep -q \"RegisterProfile .* $OWN {'Role': 'server'.*'Channel': 0, 'Name': 'AHL'}\" $O/fake-a.log && grep -q '^state .* profiles 1 ' $O/a-srv-state.txt && stepped srv-one && stepped srv-two && grep -q 'peer got antwort0' $O/fake-a.log && grep -q 'peer got antwort1' $O/fake-a.log"
+chk "... closed by the app: the profile is unregistered at BlueZ" "stepped srv-closed && grep -q '^state .* profiles 0 ' $O/a-srv-after.txt"
+chk "advertising: BlueZ has the app's advertisement (connectable, the service, the manufacturer data, the adapter's name), and has it no more when the app stops" "stepped adv-started && grep -q 'BT adv supported true' $O/a-adv.txt && grep -q \"advertisement .*'Includes', \['local-name'\].*'ManufacturerData', {4660: \[7, 8\]}.*'ServiceUUIDs', \['0000180d-0000-1000-8000-00805f9b34fb'\].*'Type', 'peripheral'\" $O/fake-a.log && grep -q '^state .* adverts 1 ' $O/a-adv-state.txt && grep -q '^state .* adverts 0 ' $O/a-advstop-state.txt"
+chk "an advertising set with a duration: started, new data registered at BlueZ while it runs, ended by BlueZ after the duration (disabled), stopped" "grep -q 'BT advset started 0 tx .* set true' $O/a-advset.txt && grep -q 'BT advset data 0' $O/a-advset.txt && grep -q \"advertisement .*'ServiceData', {'0000180d-0000-1000-8000-00805f9b34fb': \[5\]}.*'Timeout', 2\" $O/fake-a.log && grep -q 'BT advset enabled false 0' $O/a-advset.txt && grep -q '^advertisement released' $O/fake-a.log && stepped advset-stopped && grep -q '^state .* adverts 0 ' $O/a-advset-state.txt"
+chk "an adapter without the role peripheral: no advertising for an app (the failure callback), BlueZ is not asked" "grep -q 'BT adv supported false' $O/a-noadv.txt && stepped noadv && [ $ra1 = $ra0 ]"
+chk "a GATT server: the app's service is registered at BlueZ (the characteristic's flags; the client configuration is BlueZ's own)" "stepped server-added && grep -q 'BT server true true' \$S && grep -q \"application .*'UUID': '$OWN', 'Primary': True.*'Flags': \['read', 'write', 'notify'\], 'NotifyAcquired': False.*'UUID': '00002901-\" $O/fake-a.log && ! grep -q \"application .*00002902-\" $O/fake-a.log && grep -q '^state .* apps 1 ' $O/a-server-state.txt"
+chk "... a central connects; its reads of the characteristic and a descriptor and its writes are answered by the app, an error of the app is the central's" "stepped server-connected && grep -q 'BT server read C0:00:00:00:00:01 true offset 0' \$S && grep -q \"central read b'wert'\" $O/fake-a.log && grep -q \"central desc b'text'\" $O/fake-a.log && grep -q 'BT server write hin response true' \$S && grep -q 'central write ok' $O/fake-a.log && grep -q 'BT server write weg ' \$S && grep -q 'central offset .*InvalidOffset' $O/fake-a.log"
+chk "... its subscription is the write of the app's configuration descriptor, the app's notification reaches it, and so its unsubscribing; it disconnects" "grep -q 'BT server config true \[1, 0\]' \$S && grep -q 'central notified \[42\]' $O/fake-a.log && stepped server-sent && stepped server-unsubscribed && stepped server-disconnected"
+chk "... closed by the app: the service is unregistered at BlueZ" "grep -q '^state .* apps 0 ' $O/a-serverclose-state.txt"
+chk "an app with an advertisement, a GATT service and a server socket ends: all three are unregistered at BlueZ, by the helper, which lives on" "stepped all-adv && stepped all-server && stepped all-srv && grep -q '^state .* adverts 1 profiles 1 apps 1 ' $O/a-all-state.txt && grep -q '^state .* adverts 0 profiles 0 apps 0 ' $O/a-all-after.txt && [ \$(grep -c . $O/a-all-unregistered.txt) = 3 ] && [ $g1 = $g0 ]"
 chk "a device that never appears: the direct connection is given up after 30 s (GATT_CONNECTION_TIMEOUT), the world's search for it ends" "stepped gone && grep -q '^state discovery 0 ' $O/a-gone-after.txt"
 chk "an app ends in the middle of its scan: the world's discovery at BlueZ ends, another client's goes on" "stepped kill-scanning && grep -q '^state discovery 1 ' $O/a-other-before.txt && [ $s2 -gt $s1 ] && grep -q '^state discovery 1 ' $O/a-other-after.txt"
 chk "the desktop switches the adapter off: Android's Bluetooth goes off (STATE_OFF, broadcast); on: on again" "stepped desktop-off && grep -q 'BT state 10 enabled false' $O/a-off.txt && stepped desktop-on"
