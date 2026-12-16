@@ -1,16 +1,19 @@
 /*
- * ahl_vaapi FD PROGRAM ARG...: the VA-API helper of AHL's Codec2 HAL (aosp/vendor/ahl/hal/codec2, protocol ahl_vaapi.h).
- * It makes the control socket pair, runs PROGRAM (the HAL's sandbox, box.sh hal) with one end at fd FD and serves the other
- * in a child that ends with it. It decodes with FFmpeg's VA-API decoders (hardware only: a stream the GPU does not decode
+ * ahl_vaapi_codec FD PARENT: the codec process of the VA-API helper of AHL's Codec2 HAL (aosp/vendor/ahl/hal/codec2,
+ * protocol ahl_vaapi.h). The helper (vaapi_helper.c, process PARENT) starts it with the control socket at fd FD when a
+ * message waits there; it serves the control socket and its sessions, ends with the helper, and ends by itself when it
+ * had no session and no message for AHL_VAAPI_IDLE_MS (the helper starts the next one with the next message), so that
+ * FFmpeg, libva and the GPU's driver are loaded only while a codec is in use or was a moment ago. A new codec process
+ * probes the GPU again. It decodes with FFmpeg's VA-API decoders (hardware only: a stream the GPU does not decode
  * fails, there is no software path here) and copies a picture by the video processor into the dma-buf of the HAL's
  * graphic block (imported as a VA surface, DRM PRIME 2, linear NV12). It encodes with FFmpeg's VA-API encoders (H.264 and
  * HEVC): the video processor copies the dma-buf of the HAL's input block (NV12, planar YUV or RGBA, linear) into a picture
  * of the encoder, which converts RGB on the way; the bitstream goes back to the HAL in a memfd per packet.
  *
- * NAMED DEVIATION: each encoder session is a process of its own. The helper serves an OPEN of an encoder by spawning a
- * fresh instance of itself (`ahl_vaapi --encoder KIND PID`, /proc/self/exe) with the session's end of a socket pair at
- * fd AHL_VAAPI_SESSION_FD; it opens its own VA-API device, encodes one stream and ends with the socket or with the helper
- * (PR_SET_PDEATHSIG). The decoders stay sessions (threads) of the one helper. Reason: on AMD's VCN an encoder created in a
+ * NAMED DEVIATION: each encoder session is a process of its own. The codec process serves an OPEN of an encoder by spawning
+ * a fresh instance of itself (`ahl_vaapi_codec --encoder KIND PID`, /proc/self/exe) with the session's end of a socket pair
+ * at fd AHL_VAAPI_SESSION_FD; it opens its own VA-API device, encodes one stream and ends with the socket or with the codec
+ * process (PR_SET_PDEATHSIG). The decoders stay sessions (threads) of the one codec process. Reason: on AMD's VCN an encoder created in a
  * process after another one there was destroyed hangs the ring (MED6 probe C: picture 0 of the second session, "ring
  * vcn_unified_0 timeout", then every VA-API call of that process fails; one session per process clean, F1 to F5; VCN ENC
  * firmware 1.24 rev. 55). Mesa issue #16824 (open) reports the same and that a process per session avoids it; Mesa MR
@@ -21,6 +24,7 @@
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <pthread.h>
 #include <signal.h>
 #include <spawn.h>
@@ -50,6 +54,9 @@
  * the next codec of the type), as the codec list's concurrent-instances says */
 #define AHL_VAAPI_MAX_ENCODERS 8u
 #define AHL_VAAPI_SESSION_FD 3   /* an encoder instance's end of its session socket */
+/* the codec process ends when it had no session and no message for this long (checked at this interval: at the latest
+ * after twice the time) */
+#define AHL_VAAPI_IDLE_MS 10000
 
 extern char** environ;
 
@@ -446,6 +453,14 @@ end:
     return NULL;
 }
 
+static _Atomic uint32_t decoder_sessions;   /* the decoder sessions (threads) of this process */
+
+static void* serve_decoder(void* arg) {
+    serve_session(arg);
+    atomic_fetch_sub(&decoder_sessions, 1u);
+    return NULL;
+}
+
 static _Atomic uint32_t encoder_instances;
 
 /* waits for an encoder instance to end (no zombie) and frees its place */
@@ -464,7 +479,7 @@ static int32_t spawn_encoder(uint32_t kind, int32_t sv1) {
     char k[12], parent[12];
     snprintf(k, sizeof k, "%u", kind);
     snprintf(parent, sizeof parent, "%d", (int)getpid());
-    char* const args[] = {"ahl_vaapi", "--encoder", k, parent, NULL};
+    char* const args[] = {"ahl_vaapi_codec", "--encoder", k, parent, NULL};
     posix_spawn_file_actions_t fa;
     posix_spawn_file_actions_init(&fa);
     posix_spawn_file_actions_adddup2(&fa, sv1, AHL_VAAPI_SESSION_FD);   /* not close-on-exec there */
@@ -482,7 +497,8 @@ static int32_t spawn_encoder(uint32_t kind, int32_t sv1) {
 
 /* a session for a kind (an encoder with encoder): its socket to the HAL, or -errno */
 static int32_t open_session(uint32_t kind, int32_t encoder, int32_t* out) {
-    if (kind >= AHL_VAAPI_KINDS || device == NULL || !(probe() & (1u << ((encoder ? AHL_VAAPI_ENCODES : 0) + kind)))) return -ENOSYS;
+    const uint32_t mask = probe();   /* a codec process' first message may be an OPEN: the HAL probed an earlier one */
+    if (kind >= AHL_VAAPI_KINDS || device == NULL || !(mask & (1u << ((encoder ? AHL_VAAPI_ENCODES : 0) + kind)))) return -ENOSYS;
     int32_t sv[2];
     if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv) != 0) return -errno;
     if (encoder) {
@@ -496,15 +512,30 @@ static int32_t open_session(uint32_t kind, int32_t encoder, int32_t* out) {
     s->sock = sv[1]; s->kind = kind; s->vpp = VA_INVALID_ID;
     int32_t r = open_decoder(s);
     pthread_t t;
-    if (r == 0 && pthread_create(&t, NULL, serve_session, s) == 0) { pthread_detach(t); *out = sv[0]; return 0; }
+    atomic_fetch_add(&decoder_sessions, 1u);
+    if (r == 0 && pthread_create(&t, NULL, serve_decoder, s) == 0) { pthread_detach(t); *out = sv[0]; return 0; }
+    atomic_fetch_sub(&decoder_sessions, 1u);
     avcodec_free_context(&s->ctx); free(s); close(sv[0]); close(sv[1]);
     return r != 0 ? r : -EAGAIN;
 }
 
+/* serves the control socket until the HAL closes it or this process was idle (see AHL_VAAPI_IDLE_MS): it ends only here,
+ * between two messages, so what arrives later waits in the socket for the next codec process */
 static void serve(int32_t control) {
     ahl_vaapi_msg m;
-    int32_t fd;
-    while (recv_msg(control, &m, &fd) == 0) {
+    int32_t fd, idle = 0;
+    for (;;) {
+        struct pollfd p = {.fd = control, .events = POLLIN};
+        const int32_t n = poll(&p, 1, AHL_VAAPI_IDLE_MS);
+        if (n < 0 && errno == EINTR) continue;
+        if (n == 0) {
+            if (atomic_load(&decoder_sessions) != 0u || atomic_load(&encoder_instances) != 0u) { idle = 0; continue; }
+            if (!idle) { idle = 1; continue; }   /* a session may have ended just now */
+            LOG("idle: ends\n");
+            return;
+        }
+        idle = 0;
+        if (recv_msg(control, &m, &fd) != 0) return;
         if (fd >= 0) close(fd);
         ahl_vaapi_msg reply = {.type = AHL_VAAPI_DONE};
         int32_t session_fd = -1;
@@ -533,24 +564,11 @@ static int32_t encoder_main(uint32_t kind, pid_t parent) {
 
 int main(int argc, char** argv) {
     if (argc == 4 && strcmp(argv[1], "--encoder") == 0) return encoder_main((uint32_t)atoi(argv[2]), (pid_t)atoi(argv[3]));
-    if (argc < 3) { fprintf(stderr, "usage: ahl_vaapi FD PROGRAM ARG...\n"); return 2; }
-    const int32_t fd = atoi(argv[1]);
-    int32_t sv[2];
-    if (fd < 3 || socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv) != 0) { perror("ahl_vaapi"); return 1; }
-    const pid_t hal = getpid(), child = fork();
-    if (child < 0) { perror("ahl_vaapi: fork"); return 1; }
-    if (child == 0) {   /* the helper: ends with the HAL (the process that goes on as PROGRAM) */
-        close(sv[0]);
-        prctl(PR_SET_PDEATHSIG, SIGKILL);
-        if (getppid() != hal) _exit(0);
-        serve(sv[1]);
-        _exit(0);
-    }
-    close(sv[1]);
-    if (dup2(sv[0], fd) < 0) { perror("ahl_vaapi: dup2"); return 1; }   /* the copy at FD is not close-on-exec */
-    if (sv[0] != fd) close(sv[0]);
-    else fcntl(fd, F_SETFD, 0);
-    execvp(argv[2], argv + 2);
-    perror("ahl_vaapi: exec");
-    return 127;
+    if (argc != 3) { fprintf(stderr, "usage: ahl_vaapi_codec FD PARENT\n"); return 2; }
+    const int32_t control = atoi(argv[1]);
+    prctl(PR_SET_PDEATHSIG, SIGKILL);   /* ends with the helper */
+    if (getppid() != (pid_t)atoi(argv[2])) return 0;
+    fcntl(control, F_SETFD, FD_CLOEXEC);   /* not for the encoder instances */
+    serve(control);
+    return 0;
 }

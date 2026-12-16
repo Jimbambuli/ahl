@@ -35,7 +35,7 @@ U=$(uidof $P); UW=$(uidof $PW); UV=$(uidof $PV)
 zyg() { grep -c "system zygote: AOSP's zygote of $1 uid" $O/broker.log; }        # PACKAGE: its zygotes started
 ended() { grep -c "system zygote: AOSP's zygote of uid $1 ended: no process of its app left" $O/broker.log; }   # UID
 waitend() { for i in $(seq 300); do [ $(ended $1) -ge $2 ] && return 0; sleep 0.1; done; return 1; }   # UID N: within 30 s
-sbx() { pgrep -f -- "/$1/root /data " > /dev/null; }   # PACKAGE: its sandbox (bwrap, box.sh appzygote) is there
+sbx() { pgrep -f -- "--bind $AHL_APPS/$1/root /data " > /dev/null; }   # PACKAGE: its sandbox (bwrap, box.sh appzygote) of this world is there
 start main1 $P/.Main; sh activity force-stop $P; sleep 2; start main2 $P/.Main; Z2=$(zyg $P)
 sh activity force-stop $P; waitend $U 1; E1=$(ended $U); sleep 1; sbx $P; S1=$?
 start main3 $P/.Main; Z3=$(zyg $P); sbx $P; S3=$?

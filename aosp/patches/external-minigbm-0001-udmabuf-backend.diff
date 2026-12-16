@@ -123,10 +123,10 @@ index 337b58e..de515ea 100644
  			    BO_USE_SW_READ_OFTEN | BO_USE_SW_WRITE_OFTEN | BO_USE_SW_READ_RARELY | \
 diff --git a/udmabuf.c b/udmabuf.c
 new file mode 100644
-index 0000000..f3dbcb1
+index 0000000..bf4b9d6
 --- /dev/null
 +++ b/udmabuf.c
-@@ -0,0 +1,358 @@
+@@ -0,0 +1,361 @@
 +/*
 + * Copyright 2026 The Chromium OS Authors. All rights reserved.
 + * Use of this source code is governed by a BSD-style license that can be
@@ -297,6 +297,9 @@ index 0000000..f3dbcb1
 +
 +	if (!cached) {
 +		ret = udmabuf_layout_by_driver(bo, width, height, format, &planes);
++		/* The device is gone: logged there. A layout by the format is not its own. */
++		if (ret == -EIO)
++			return ret;
 +		if (ret == -EINVAL) {
 +			drv_loge("%.4s %ux%u: %s takes no layout of the format\n",
 +				 (const char *)&format, width, height, udmabuf_vk_device_name());
@@ -487,10 +490,10 @@ index 0000000..f3dbcb1
 +}
 diff --git a/udmabuf_vk.c b/udmabuf_vk.c
 new file mode 100644
-index 0000000..274bcbd
+index 0000000..85cd75f
 --- /dev/null
 +++ b/udmabuf_vk.c
-@@ -0,0 +1,276 @@
+@@ -0,0 +1,404 @@
 +/*
 + * Copyright 2026 The Chromium OS Authors. All rights reserved.
 + * Use of this source code is governed by a BSD-style license that can be
@@ -503,6 +506,11 @@ index 0000000..274bcbd
 + * so it asks the process's Vulkan driver, the one that imports the buffers later:
 + * VK_EXT_image_drm_format_modifier gives the planes of an image with DRM_FORMAT_MOD_LINEAR and
 + * tells whether an explicit layout is acceptable.
++ *
++ * The Vulkan device is open only while layouts are asked: an allocator asks for each new size of a
++ * buffer once (udmabuf.c keeps the answers) and then not for a long time, and an open device
++ * holds the driver's resources, with a remote driver a process of its own. It closes after
++ * VK_IDLE_MS without a query and opens again with the next one.
 + */
 +
 +#include <errno.h>
@@ -511,6 +519,7 @@ index 0000000..274bcbd
 +#include <stdint.h>
 +#include <stdlib.h>
 +#include <string.h>
++#include <time.h>
 +#include <vulkan/vulkan.h>
 +
 +#include "drv_helpers.h"
@@ -541,13 +550,33 @@ index 0000000..274bcbd
 +	{ DRM_FORMAT_YVU420_ANDROID, VK_FORMAT_G8_B8_R8_3PLANE_420_UNORM, true },
 +};
 +
++/* The device closes when no layout was asked for this long. */
++#define VK_IDLE_MS 10000
++
++enum vk_state {
++	/* Not looked for yet. */
++	VK_UNKNOWN,
++	/* The process has no Vulkan device with DRM format modifiers: not looked for again. */
++	VK_NONE,
++	/* It has one, open (device set) or closed. */
++	VK_FOUND,
++};
++
 +static struct {
-+	pthread_once_t once;
++	pthread_mutex_t lock;
++	enum vk_state state;
 +	VkInstance instance;
 +	VkPhysicalDevice physical_device;
 +	VkDevice device;
++	/* The queries that use the device now. */
++	uint32_t users;
++	/* The end of the last query. */
++	struct timespec last_use;
++	/* The thread that closes the idle device runs. */
++	bool closing;
++	/* The name of the device found first. */
 +	char name[VK_MAX_PHYSICAL_DEVICE_NAME_SIZE];
-+} vk = { .once = PTHREAD_ONCE_INIT };
++} vk = { .lock = PTHREAD_MUTEX_INITIALIZER };
 +
 +static bool vk_has_modifiers(VkPhysicalDevice physical_device)
 +{
@@ -570,8 +599,8 @@ index 0000000..274bcbd
 +	return found;
 +}
 +
-+/* The first device with DRM format modifiers; it lives as long as the process. */
-+static void vk_init(void)
++/* Opens the first device with DRM format modifiers. Called with the lock held. */
++static bool vk_open(void)
 +{
 +	static const char *const extensions[] = { VK_EXT_IMAGE_DRM_FORMAT_MODIFIER_EXTENSION_NAME };
 +	/* Vulkan 1.2 has the extension's dependencies in the core. */
@@ -593,12 +622,15 @@ index 0000000..274bcbd
 +	VkPhysicalDevice physical_devices[8];
 +	uint32_t count = ARRAY_SIZE(physical_devices);
 +	VkPhysicalDeviceProperties properties;
++	struct timespec start, end;
 +	VkResult result;
 +
++	clock_gettime(CLOCK_MONOTONIC, &start);
 +	result = vkCreateInstance(&instance_info, NULL, &vk.instance);
 +	if (result != VK_SUCCESS) {
-+		drv_logi("no Vulkan instance (%d): no GPU, layouts by format\n", result);
-+		return;
++		drv_logi("no Vulkan instance (%d)\n", result);
++		vk.instance = VK_NULL_HANDLE;
++		return false;
 +	}
 +	result = vkEnumeratePhysicalDevices(vk.instance, &count, physical_devices);
 +	if (result != VK_SUCCESS && result != VK_INCOMPLETE)
@@ -614,20 +646,110 @@ index 0000000..274bcbd
 +			continue;
 +		}
 +		vk.physical_device = physical_devices[i];
-+		memcpy(vk.name, properties.deviceName, sizeof(vk.name));
-+		drv_logi("linear layouts from %s\n", vk.name);
-+		return;
++		if (vk.state != VK_FOUND)
++			memcpy(vk.name, properties.deviceName, sizeof(vk.name));
++		clock_gettime(CLOCK_MONOTONIC, &end);
++		drv_logi("linear layouts from %s, opened in %lld ms\n", properties.deviceName,
++			 (long long)(end.tv_sec - start.tv_sec) * 1000 +
++			     (end.tv_nsec - start.tv_nsec) / 1000000);
++		return true;
 +	}
-+	drv_logi("no Vulkan device with DRM format modifiers (%u devices): layouts by format\n",
-+		 count);
++	drv_logi("no Vulkan device with DRM format modifiers (%u devices)\n", count);
 +	vkDestroyInstance(vk.instance, NULL);
 +	vk.instance = VK_NULL_HANDLE;
++	vk.device = VK_NULL_HANDLE;
++	return false;
++}
++
++static int64_t vk_idle_ms(void)
++{
++	struct timespec now;
++
++	clock_gettime(CLOCK_MONOTONIC, &now);
++	return (int64_t)(now.tv_sec - vk.last_use.tv_sec) * 1000 +
++	       (now.tv_nsec - vk.last_use.tv_nsec) / 1000000;
++}
++
++/* Closes the device once no query used it for VK_IDLE_MS; started by the query that found none. */
++static void *vk_close_idle(void *arg)
++{
++	(void)arg;
++	pthread_mutex_lock(&vk.lock);
++	for (;;) {
++		int64_t left = VK_IDLE_MS - vk_idle_ms();
++		struct timespec wait;
++
++		if (!vk.users && left <= 0)
++			break;
++		/* A query that runs at the end of the time: its end starts the time anew. */
++		if (left <= 0)
++			left = VK_IDLE_MS;
++		wait.tv_sec = left / 1000;
++		wait.tv_nsec = (left % 1000) * 1000000;
++		pthread_mutex_unlock(&vk.lock);
++		nanosleep(&wait, NULL);
++		pthread_mutex_lock(&vk.lock);
++	}
++	vkDestroyDevice(vk.device, NULL);
++	vkDestroyInstance(vk.instance, NULL);
++	vk.device = VK_NULL_HANDLE;
++	vk.instance = VK_NULL_HANDLE;
++	vk.closing = false;
++	drv_logi("%s closed: no layout asked for %d ms\n", vk.name, VK_IDLE_MS);
++	pthread_mutex_unlock(&vk.lock);
++	return NULL;
++}
++
++/*
++ * The device for a query, opened if it is closed. Returns 0, -ENODEV if the process has none, -EIO
++ * if the one it had does not open again.
++ */
++static int vk_acquire(void)
++{
++	int ret = 0;
++
++	pthread_mutex_lock(&vk.lock);
++	if (vk.state != VK_NONE && !vk.device) {
++		if (vk_open()) {
++			vk.state = VK_FOUND;
++		} else if (vk.state == VK_UNKNOWN) {
++			drv_logi("no GPU: layouts by format\n");
++			vk.state = VK_NONE;
++		} else {
++			drv_loge("%s does not open again\n", vk.name);
++		}
++	}
++	if (vk.device)
++		vk.users++;
++	else
++		ret = vk.state == VK_NONE ? -ENODEV : -EIO;
++	pthread_mutex_unlock(&vk.lock);
++	return ret;
++}
++
++static void vk_release(void)
++{
++	pthread_t thread;
++
++	pthread_mutex_lock(&vk.lock);
++	vk.users--;
++	clock_gettime(CLOCK_MONOTONIC, &vk.last_use);
++	/* Without the thread the device stays open until the next query's end. */
++	if (!vk.closing && !pthread_create(&thread, NULL, vk_close_idle, NULL)) {
++		pthread_detach(thread);
++		vk.closing = true;
++	}
++	pthread_mutex_unlock(&vk.lock);
 +}
 +
 +const char *udmabuf_vk_device_name(void)
 +{
-+	pthread_once(&vk.once, vk_init);
-+	return vk.device ? vk.name : NULL;
++	const char *name;
++
++	pthread_mutex_lock(&vk.lock);
++	name = vk.state == VK_FOUND ? vk.name : NULL;
++	pthread_mutex_unlock(&vk.lock);
++	return name;
 +}
 +
 +/* The number of memory planes of the format's linear images, 0 if the device has none. */
@@ -659,8 +781,9 @@ index 0000000..274bcbd
 +	return planes;
 +}
 +
-+int udmabuf_vk_layout(uint32_t format, uint32_t width, uint32_t height,
-+		      const struct udmabuf_vk_layout *wanted, struct udmabuf_vk_layout *layout)
++/* udmabuf_vk_layout() on the open device. */
++static int vk_layout(uint32_t format, uint32_t width, uint32_t height,
++		     const struct udmabuf_vk_layout *wanted, struct udmabuf_vk_layout *layout)
 +{
 +	const uint64_t linear = DRM_FORMAT_MOD_LINEAR;
 +	const VkPhysicalDeviceImageDrmFormatModifierInfoEXT modifier_info = {
@@ -706,10 +829,6 @@ index 0000000..274bcbd
 +	uint32_t num_planes, vk_plane[DRV_MAX_PLANES] = { 0, 1, 2, 3 };
 +	VkImage image;
 +	VkResult result;
-+
-+	pthread_once(&vk.once, vk_init);
-+	if (!vk.device)
-+		return -ENODEV;
 +
 +	for (uint32_t i = 0; i < ARRAY_SIZE(vk_formats) && !vk_format; i++) {
 +		if (vk_formats[i].drm_format == format)
@@ -767,12 +886,24 @@ index 0000000..274bcbd
 +	/* minigbm describes planes in 32 bits. */
 +	return layout->total_size > UINT32_MAX ? -ENOTSUP : 0;
 +}
++
++int udmabuf_vk_layout(uint32_t format, uint32_t width, uint32_t height,
++		      const struct udmabuf_vk_layout *wanted, struct udmabuf_vk_layout *layout)
++{
++	int ret = vk_acquire();
++
++	if (ret)
++		return ret;
++	ret = vk_layout(format, width, height, wanted, layout);
++	vk_release();
++	return ret;
++}
 diff --git a/udmabuf_vk.h b/udmabuf_vk.h
 new file mode 100644
-index 0000000..e52869e
+index 0000000..04c7e2d
 --- /dev/null
 +++ b/udmabuf_vk.h
-@@ -0,0 +1,35 @@
+@@ -0,0 +1,36 @@
 +/*
 + * Copyright 2026 The Chromium OS Authors. All rights reserved.
 + * Use of this source code is governed by a BSD-style license that can be
@@ -799,12 +930,13 @@ index 0000000..e52869e
 + * The layout of a linear image of this format and size in the process's Vulkan driver. Without
 + * wanted: the layout the driver chooses. With wanted: its strides and offsets, if the driver takes
 + * them. Returns 0, -ENODEV without a Vulkan device that has DRM format modifiers, -ENOTSUP if the
-+ * device has no linear image of this format and size, -EINVAL if it refuses the image it has.
++ * device has no linear image of this format and size, -EINVAL if it refuses the image it has, -EIO
++ * if the device the process had does not open again.
 + */
 +int udmabuf_vk_layout(uint32_t format, uint32_t width, uint32_t height,
 +		      const struct udmabuf_vk_layout *wanted, struct udmabuf_vk_layout *layout);
 +
-+/* The Vulkan device's name, NULL without one. */
++/* The name of the Vulkan device a layout was asked from, NULL without one. */
 +const char *udmabuf_vk_device_name(void);
 +
 +#endif
