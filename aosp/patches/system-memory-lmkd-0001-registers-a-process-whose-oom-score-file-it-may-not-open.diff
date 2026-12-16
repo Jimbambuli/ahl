@@ -1,0 +1,22 @@
+diff --git a/lmkd.cpp b/lmkd.cpp
+--- a/lmkd.cpp
++++ b/lmkd.cpp
+@@ -1242,12 +1242,17 @@
+     /* CAP_DAC_OVERRIDE required */
+     snprintf(path, sizeof(path), "/proc/%d/oom_score_adj", params.pid);
+     snprintf(val, sizeof(val), "%d", params.oomadj);
+-    if (!writefilestring(path, val, false)) {
++    if (!writefilestring(path, val, false) && errno != EACCES) {
+         ALOGW("Failed to open %s; errno=%d: process %d might have been killed", path, errno,
+               params.pid);
+         /* If this file does not exist the process is dead. */
+         return;
+     }
++    /*
++     * EACCES: the process is alive, but without CAP_DAC_OVERRIDE lmkd cannot open the file of
++     * a process that is not dumpable (it belongs to root). The kernel keeps its score then;
++     * the process is still registered, since lmkd selects its victims by its own records.
++     */
+ 
+     if (use_inkernel_interface) {
+         stats_store_taskname(params.pid, proc_get_name(params.pid, path, sizeof(path)));

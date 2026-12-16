@@ -85,7 +85,6 @@ final class SystemServices {
         Map<String, Step> steps = new HashMap<>();
         steps.put("ctx", SystemServices::context);
         steps.put("zygote", SystemZygote::serveZygote);
-        steps.put("lmkd", SystemZygote::serveLmkd);
         steps.put("art", () -> {
             Class<?> m = Class.forName("android.os.ArtModuleServiceManager");
             call("com.android.server.art.ArtModuleServiceInitializer", "setArtModuleServiceManager", new Class<?>[] {m}, m.getConstructor().newInstance());

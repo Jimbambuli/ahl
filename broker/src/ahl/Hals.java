@@ -31,8 +31,9 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 final class Hals {
     /** uids of the rc files' users (system/core/libcutils/include/private/android_filesystem_config.h) */
-    private static final Map<String, Integer> AID = Map.of("system", 1000, "media", 1013, "keystore", 1017, "mediaex", 1040, "audioserver", 1041,
-            "mediacodec", 1046, "cameraserver", 1047, "gpu_service", 1072, "artd", 1082, "nobody", 9999);
+    private static final Map<String, Integer> AID = Map.ofEntries(Map.entry("system", 1000), Map.entry("media", 1013), Map.entry("keystore", 1017),
+            Map.entry("mediaex", 1040), Map.entry("audioserver", 1041), Map.entry("mediacodec", 1046), Map.entry("cameraserver", 1047),
+            Map.entry("lmkd", 1069), Map.entry("gpu_service", 1072), Map.entry("artd", 1082), Map.entry("nobody", 9999));
     /** What of /data a service's domain uses on a device that its rc file does not name (system/sepolicy), by service:
      *  idmap2d writes the overlays' idmaps to /data/resource-cache, which init.rc makes for it (mkdir 0771 system system;
      *  idmap.te: resource_cache_data_file), and reads the overlays and their targets installed in /data/app (apk_data_file) */
@@ -43,9 +44,10 @@ final class Hals {
         String aidl;       // "interface aidl NAME": a lazy service, started when NAME is asked for
         boolean allData;   // "capabilities DAC_OVERRIDE": init lets it reach all of /data (artd)
         boolean chown;     // "capabilities CHOWN": it may give files to other uids (artd: compiled code); here without effect (box.sh hal)
+        boolean kill;      // "capabilities KILL": it may signal the processes of every uid (lmkd); here its sandbox has the world's processes (box.sh hal)
         boolean gpu;       // "group ... graphics": the GPU's group on a device (ueventd: /dev/dri); here a render server of its own (box.sh hal)
         boolean net;       // "group ... inet": sockets of the internet on a device (paranoid networking); here the network (box.sh hal)
-        String sockets = "";   // "socket NAME ...": init's sockets of the service, made by it at /dev/socket/NAME (box.sh hal)
+        String sockets = "";   // "socket NAME TYPE PERM ...": init's sockets of the service at /dev/socket/NAME, as NAME:TYPE:PERM (box.sh hal)
         boolean oneshot;   // "oneshot": not started again when it exits
         List<String> onrestart = List.of();   // "onrestart restart NAME": the services restarted with it
         boolean display;   // the composer: the display hardware a device gives it (/dev/dri) is the desktop here (box.sh hal: Wayland)
@@ -365,6 +367,7 @@ final class Hals {
         if (s.allData) pb.environment().put("AHL_HAL_ALL_DATA", "1");   // box.sh hal: the world's /data
         if (DATA.containsKey(s.name)) pb.environment().put("AHL_HAL_DATA", DATA.get(s.name));   // box.sh hal: those of /data
         if (s.chown) pb.environment().put("AHL_HAL_CHOWN", "1");         // box.sh hal: libahl_d_owner
+        if (s.kill) pb.environment().put("AHL_HAL_PIDS", "1");           // box.sh hal: the world's pid namespace
         if (s.gpu) pb.environment().put("AHL_HAL_GPU", "1");            // box.sh hal: Vulkan over its own render server
         if (s.net) pb.environment().put("AHL_HAL_NET", "1");            // box.sh hal: the network
         if (!s.sockets.isEmpty()) pb.environment().put("AHL_HAL_SOCKETS", s.sockets.trim());   // box.sh hal: its /dev/socket in the world's
@@ -431,42 +434,42 @@ final class Hals {
     }
 
     /** init services of class early_hal or hal, the one named only, or ("") those with an AIDL interface: "service NAME PATH ARGS", "class hal", "user USER",
-     *  "interface aidl NAME", "capabilities", "group", "socket NAME", "oneshot", "onrestart restart NAME", "seclabel" (init's service parser, those keywords) */
+     *  "interface aidl NAME", "capabilities", "group", "socket NAME TYPE PERM", "oneshot", "onrestart restart NAME", "seclabel" (init's service parser, those keywords) */
     private static List<Rc> readRcFiles(File dir, String only) {
         List<Rc> r = new ArrayList<>();
         File[] fs = dir.listFiles((d, n) -> n.endsWith(".rc"));
         if (fs == null) return r;
         for (File f : fs) try {
-            String name = null, user = "root", aidl = null, sockets = "", seclabel = null; List<String> argv = null, onrestart = new ArrayList<>(); boolean take = false, all = false, own = false, gpu = false, net = false, oneshot = false;
+            String name = null, user = "root", aidl = null, sockets = "", seclabel = null; List<String> argv = null, onrestart = new ArrayList<>(); boolean take = false, all = false, own = false, kill = false, gpu = false, net = false, oneshot = false;
             for (String line : Files.readAllLines(f.toPath())) {
                 String[] w = line.replaceAll("#.*", "").trim().split("\\s+");
                 if (w[0].equals("service") && w.length >= 3 || w[0].equals("on")) {
-                    if (name != null && take) r.add(rc(name, argv, user, aidl, all, own, gpu, net, sockets, oneshot, onrestart, seclabel));
+                    if (name != null && take) r.add(rc(name, argv, user, aidl, all, own, kill, gpu, net, sockets, oneshot, onrestart, seclabel));
                     name = null;
                 }
                 if (w[0].equals("service") && w.length >= 3) {
-                    name = w[1]; argv = List.of(w).subList(2, w.length); user = "root"; aidl = null; take = false; all = false; own = false; gpu = false; net = false; sockets = ""; oneshot = false; onrestart = new ArrayList<>(); seclabel = null;
+                    name = w[1]; argv = List.of(w).subList(2, w.length); user = "root"; aidl = null; take = false; all = false; own = false; kill = false; gpu = false; net = false; sockets = ""; oneshot = false; onrestart = new ArrayList<>(); seclabel = null;
                 } else if (name != null && w[0].equals("class"))
                     take = take || (only == null ? List.of(w).contains("hal") || List.of(w).contains("early_hal") : name.equals(only));
                 else if (name != null && w[0].equals("user") && w.length > 1) user = w[1];
                 else if (name != null && w[0].equals("interface") && w.length > 2 && w[1].equals("aidl")) { aidl = w[2]; take = take || "".equals(only); }
-                else if (name != null && w[0].equals("capabilities")) { all = List.of(w).contains("DAC_OVERRIDE"); own = List.of(w).contains("CHOWN"); }
+                else if (name != null && w[0].equals("capabilities")) { all = List.of(w).contains("DAC_OVERRIDE"); own = List.of(w).contains("CHOWN"); kill = List.of(w).contains("KILL"); }
                 else if (name != null && w[0].equals("group")) { gpu = List.of(w).subList(1, w.length).contains("graphics"); net = List.of(w).subList(1, w.length).contains("inet"); }
-                else if (name != null && w[0].equals("socket") && w.length > 1) sockets += " " + w[1];
+                else if (name != null && w[0].equals("socket") && w.length > 3) sockets += " " + w[1] + ":" + w[2] + ":" + w[3];
                 else if (name != null && w[0].equals("oneshot")) oneshot = true;
                 else if (name != null && w[0].equals("seclabel") && w.length > 1) seclabel = w[1];
                 else if (name != null && w[0].equals("onrestart") && w.length > 2 && w[1].equals("restart")) onrestart.add(w[w.length - 1]);   // the name, after "--only-if-running"
             }
-            if (name != null && take) r.add(rc(name, argv, user, aidl, all, own, gpu, net, sockets, oneshot, onrestart, seclabel));
+            if (name != null && take) r.add(rc(name, argv, user, aidl, all, own, kill, gpu, net, sockets, oneshot, onrestart, seclabel));
         } catch (java.io.IOException e) { D.log("hals: " + f + ": " + e); }
         r.removeIf(Objects::isNull);
         return r;
     }
-    private static Rc rc(String name, List<String> argv, String user, String aidl, boolean allData, boolean chown, boolean gpu, boolean net, String sockets,
+    private static Rc rc(String name, List<String> argv, String user, String aidl, boolean allData, boolean chown, boolean kill, boolean gpu, boolean net, String sockets,
             boolean oneshot, List<String> onrestart, String seclabel) {
         Integer uid = AID.get(user);
         if (uid != null) {
-            Rc s = new Rc(name, argv, uid); s.aidl = aidl; s.allData = allData; s.chown = chown; s.gpu = gpu; s.net = net; s.sockets = sockets;
+            Rc s = new Rc(name, argv, uid); s.aidl = aidl; s.allData = allData; s.chown = chown; s.kill = kill; s.gpu = gpu; s.net = net; s.sockets = sockets;
             s.display = name.equals(COMPOSER); s.vaapi = name.equals(CODEC2); s.camera = name.equals(CAMERA); s.sensors = name.equals(SENSORS); s.bluetooth = name.equals(BLUETOOTH); s.oneshot = oneshot; s.onrestart = onrestart; s.seclabel = seclabel;
             return s;
         }

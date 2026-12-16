@@ -21,8 +21,6 @@ import java.util.List;
  * its own (its pid is that of a placeholder the system may end: WebViewZygote kills it when the provider changes, which
  * closes its socket), and each renderer start is handed on to the calling app's zygote (AOSP's, as above): an isolated
  * process of that app, with a broker socket of its isolated uid and under Landlock (libahl_d_appzygote).</li>
- * <li>/dev/socket/lmkd (ProcessList's LmkdConnection): a protocol counterpart that kills nothing (draft 7.1 §4 lmkd); without
- * it ProcessList.writeLmkd waits 3 s under the ActivityManager lock, every second again.</li>
  * </ul>
  */
 final class SystemZygote {
@@ -37,19 +35,6 @@ final class SystemZygote {
                 android.net.LocalSocket c = srv.accept();
                 daemon("zygote-connection", () -> zygoteConnection(c, null));
             } catch (java.io.IOException e) { D.log("system zygote: accept: " + e); return; }
-        });
-    }
-
-    static void serveLmkd() throws Throwable {
-        java.io.FileDescriptor l = android.system.Os.socket(android.system.OsConstants.AF_UNIX, android.system.OsConstants.SOCK_SEQPACKET, 0);
-        android.system.Os.bind(l, (java.net.SocketAddress) SystemServices.call("android.system.UnixSocketAddress", "createFileSystem",
-                new Class<?>[] {String.class}, "/dev/socket/lmkd"));
-        android.system.Os.listen(l, 4);
-        daemon("lmkd", () -> {
-            for (;;) try {
-                java.io.FileDescriptor c = android.system.Os.accept(l, null);
-                daemon("lmkd-connection", () -> lmkdConnection(c));
-            } catch (android.system.ErrnoException | java.net.SocketException e) { D.log("system lmkd: accept: " + e); return; }
         });
     }
 
@@ -697,19 +682,5 @@ final class SystemZygote {
                 if (l.startsWith("PPid:")) return Long.parseLong(l.substring(5).trim());
         } catch (java.io.IOException e) { }
         return -1;
-    }
-
-    /** one connection of ProcessList's LmkdConnection: packets of big-endian ints, the first the command (ProcessList.LMK_*);
-     *  LMK_GETKILLCNT (4) and LMK_UPDATE_PROPS (7) expect a reply of the same command (count 0, result 0: success), the
-     *  others none */
-    private static void lmkdConnection(java.io.FileDescriptor c) {
-        byte[] b = new byte[4096];
-        try {
-            for (int n; (n = android.system.Os.read(c, b, 0, b.length)) >= 4; ) {
-                int cmd = java.nio.ByteBuffer.wrap(b, 0, n).getInt(0);
-                if (cmd == 4 || cmd == 7) android.system.Os.write(c, java.nio.ByteBuffer.allocate(8).putInt(cmd).putInt(0).array(), 0, 8);
-            }
-        } catch (android.system.ErrnoException | java.io.InterruptedIOException e) { D.log("system lmkd: connection: " + e); }
-        finally { try { android.system.Os.close(c); } catch (android.system.ErrnoException e) { } }
     }
 }
