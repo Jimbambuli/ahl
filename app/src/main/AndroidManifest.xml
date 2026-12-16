@@ -48,10 +48,13 @@
         <!-- the home screen (role android.app.role.HOME): what Home and `am start -c android.intent.category.HOME` open. Its
              own activity and task (taskAffinity ""): the desktop shows no window for the home task, the starter's
              MainActivity is a task with a window. directBootAware: ActivityManagerService starts the home activity when the
-             system is ready, before the user is unlocked; PackageManager resolves only direct boot aware components then -->
+             system is ready, before the user is unlocked; PackageManager resolves only direct boot aware components then.
+             Not hardware accelerated: it shows nothing, so its window needs no renderer and no GPU context that would stay
+             for as long as the system runs -->
         <activity
             android:name=".HomeActivity"
             android:exported="true"
+            android:hardwareAccelerated="false"
             android:directBootAware="true"
             android:launchMode="singleTask"
             android:taskAffinity=""
