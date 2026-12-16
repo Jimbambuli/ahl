@@ -11,10 +11,12 @@
 #    (LowMemDetector's level, taken after a kill that was not its own); the pressure ends with the first kill and a
 #    level seen, at the latest after 90 s;
 #  - after it: the app on top and the system are alive, the world answers; within 20 s no further kill.
+# The world needs the machine's Vulkan GPU to come up to its apps (SurfaceFlinger); on a test machine without one
+# lmkdpressure.sh checks lmkd alone.
 # usage: THIS_IS_A_TEST_MACHINE=1 bash mempressure.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 #   TREE: a built tree (bau), e.g. copied from the build machine with its links followed (tar -h).
 [ "$THIS_IS_A_TEST_MACHINE" = 1 ] || { echo "This test drives the whole machine short of memory: run it on a test machine only, with THIS_IS_A_TEST_MACHINE=1."; exit 3; }
-[ -d "$1" ] && [ -n "$2" ] || { sed -n '2,16p' "$0"; exit 2; }
+[ -d "$1" ] && [ -n "$2" ] || { sed -n '2,18p' "$0"; exit 2; }
 HERE=$(cd "$(dirname "$0")" && pwd)
 export WORLD_MAX_S=600
 . "$(readlink -f "$1")"/broker/world.sh; world_init "$1" "$2" -- "$@"
