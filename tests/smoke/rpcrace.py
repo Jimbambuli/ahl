@@ -22,7 +22,7 @@
 #            server ends each without serving it), and the session still answers ("session alive")
 # and a session that holds a binder of a Java service of the server (IServiceManager.checkService on the root object: the
 # node of the session is then the binder's only native reference), ended by the server on the thread of a connection that
-# is being set up, which is no thread of the Java VM by itself (frameworks-native-0039):
+# is being set up, which is no thread of the Java VM by itself (frameworks-native-0039: attached while it releases them):
 #   heldgone    then a connection for the server's calls that takes no data (as gone)
 #   heldclosed  then a connection for the client's calls closed before its init
 #            each "WAY N: session ended"
