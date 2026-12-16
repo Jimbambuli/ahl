@@ -32,9 +32,13 @@ native dnsresolver     ConnectivityService's constructor takes IDnsResolver (Con
 #                       the DnsResolver module unchanged in ahl_resolv (netd's part, data/ahl_resolv.rc), which also serves
 #                       bionic's resolver at /dev/socket/dnsproxyd; its uid check (the tethering APEX's dns_helper) without
 #                       BPF maps with packages-modules-Connectivity-0002
+native lmkd            AOSP's low memory killer daemon (init class core), unchanged but for one patch (system-memory-lmkd-0001): ProcessList's
+#                       /dev/socket/lmkd, where ActivityManagerService registers its processes with their oom adj. Under memory
+#                       pressure of the machine (/proc/pressure/memory) it ends cached apps first, as on a device, and reports
+#                       each kill (ApplicationExitInfo REASON_LOW_MEMORY); AHL 8.3 §6.4, named exception lmkd. Its settings:
+#                       ro.lmk.* of the product (ahl_x86_64.mk). In the world's pid namespace (capabilities KILL, box.sh hal)
 step ctx                run() :968-1031 (system context, SystemServiceManager, Perfetto :846, start count :851, fonts :990)
 step zygote             ZygoteProcess' socket /dev/socket/zygote: the app's process through AHL's app zygote (ahl.SystemZygote)
-step lmkd               ProcessList's lmkd socket: AHL's counterpart, kills nothing (draft 7.1 §4 lmkd)
 step art                startBootstrapServices :1187 ArtModuleServiceInitializer
 step compat             :1211-1215 PlatformCompat, PlatformCompatNative, AppCompatCallbacks
 step installer          :1229 Installer

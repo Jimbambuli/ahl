@@ -63,3 +63,6 @@ frameworks/native frameworks-native-0036-rpc-server-survives-a-client-gone-while
 packages/modules/Bluetooth packages-modules-Bluetooth-0001-stack-app-of-the-product.diff
 frameworks/native frameworks-native-0037-rpc-a-peer-breaking-the-reference-protocol-ends-its-session.diff
 frameworks/native frameworks-native-0038-rpc-connections-on-demand-from-the-session-s-process.diff
+frameworks/base frameworks-base-0029-low-memory-detector-psi-window-of-the-product.diff
+system/memory/lmkd system-memory-lmkd-0001-registers-a-process-whose-oom-score-file-it-may-not-open.diff
+system/memory/lmkd system-memory-lmkd-0002-no-memevents-without-their-ring-buffer.diff
