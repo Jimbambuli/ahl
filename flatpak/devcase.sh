@@ -119,7 +119,8 @@
 #          manifest's rights: the app has the adapter (on, the desktop's name, its bonded device), an LE scan finds the
 #          device with the filter's service, the app reaches no system bus and opens no Bluetooth socket; BlueZ pairs for
 #          it (the world's own pairing, kept in its data) and it is a GATT client of a device; BlueZ's calls reach the
-#          world through the bus proxy: RFCOMM connections handed over, an advertisement, a GATT service a central uses
+#          world through the bus proxy: RFCOMM connections handed over, an advertisement, a GATT service a central uses ; a
+#          headset the desktop connects is an audio device of Android's and in the profile A2DP, and goes with it
 #          (natively the part bt)
 #   camera the desktop's cameras (AHL 8.3 §8): a test camera on a private PipeWire (through the manifest right xdg-run/pipewire-0,
 #          as audio) and a fake camera portal on the session bus (camportal.py) that refuses the first request and allows the
@@ -490,6 +491,7 @@ case $C in
     chk "... a GATT client: connected, services, MTU, read, write, an attribute's error, notifications, disconnected and connected again" "grep -q 'BT gatt services 0 3' $O/app2.txt && grep -q 'BT gatt mtu 185 0' $O/app2.txt && grep -q 'BT gatt read neu 0' $O/app2.txt && grep -q 'BT gatt read  15' $O/app2.txt && grep -q 'BT gatt notifications true' $O/app2.txt && [ \$(grep -c 'BT gatt state 0 2' $O/app2.txt) = 2 ] && grep -q 'BT try restricted = SecurityException' $O/app2.txt"
     chk "... RFCOMM by a service's UUID, BlueZ handing the sockets over: as a client (data both ways) and as a server (two peers)" "grep -q 'BT spp HALLO connected true to 00:00:00:00:00:02' $O/app2.txt && grep -q 'BT srv 00:00:00:00:00:02 eins' $O/app2.txt && grep -q 'BT srv 00:00:00:00:00:02 zwei' $O/app2.txt && grep -q 'peer got antwort1' $O/btfake.log"
     chk "... an advertisement and a GATT service of an app at BlueZ; a central's read is answered by the app and the app's notification reaches it; both gone when the app stops them" "grep -q 'BT adv started' $O/app2.txt && grep -q \"central read b'wert'\" $O/btfake.log && grep -q 'central notified \[42\]' $O/btfake.log && grep -q '^state .* adverts 1 profiles 0 apps 1 ' $O/btfake.log && [ \"\$(grep '^state ' $O/btfake.log | tail -1 | grep -c ' adverts 0 profiles 0 apps 0 ')\" = 1 ]"
+    chk "... a headset the desktop has connected (BlueZ's A2DP transport) is an output device of Android's (TYPE_BLUETOOTH_A2DP, its name) and in the profile A2DP; gone when it goes" "grep -qE \"BT devcb added .*\[8 sink 'Kopfhörer'\" $O/app2.txt && grep -q 'BT audio a2dp connected \[00:00:00:00:00:02\] state 2' $O/app2.txt && grep -qE 'BT devcb removed .*\[8 sink' $O/app2.txt"
     chk "the desktop's adapter is never switched by the world" "! grep -q '^Set .* Powered' $O/btfake.log";;
   gamepad) TG=$(sed -n 's/.*"ahl test gamepad \(fp[0-9]*\)".*/\1/p' $O/app2.txt | head -1)
     chk "the manifest has the right to the input devices, and no other device but the GPU" "grep -qx 'devices=dri;input;' $O/permissions.txt"

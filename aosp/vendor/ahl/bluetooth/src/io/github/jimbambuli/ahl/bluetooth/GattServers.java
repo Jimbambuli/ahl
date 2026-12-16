@@ -33,8 +33,10 @@ import java.util.concurrent.ConcurrentHashMap;
  *     descriptor the app declared for it (notifications where the characteristic has them, else indications: BlueZ does not
  *     tell which a device asked for). A notification goes to a device that subscribed, as BlueZ sends it (an indication if
  *     the device asked for those); to a device that has not subscribed BlueZ sends none.
- * <li>A device is connected to the world's servers while BlueZ has an LE link with it, whoever made the link.
- * <li>Not here: a server that connects to a device itself, the PHY of a link.
+ * <li>A device is connected to the world's servers while BlueZ has an LE link with it, whoever made the link. A server that
+ *     connects to a device itself (BluetoothGattServer.connect) uses the link as a GATT client of the world does
+ *     (GattBinder: one link per device for all of them, cut when the last of them lets go and only if the world made it).
+ * <li>Not here: the PHY of a link.
  * </ul>
  * Everything of it changes on the main thread alone.
  */
@@ -45,12 +47,15 @@ final class GattServers {
 
     private final StackService mService;
 
-    GattServers(StackService service) { mService = service; }
+    private final java.util.function.Consumer<IBinder> mGone;   // GattBinder: a server is no more
+
+    GattServers(StackService service, java.util.function.Consumer<IBinder> gone) { mService = service; mGone = gone; }
 
     /** An app's BluetoothGattServer */
     private final class Server implements IBinder.DeathRecipient {
         final IBluetoothGattServerCallback callback;
         final Map<Integer, Integer> services = new HashMap<>();   // a service's handle -> its application at the helper
+        final java.util.Set<String> connected = new java.util.HashSet<>();   // the devices it was told are connected
 
         Server(IBluetoothGattServerCallback callback) { this.callback = callback; }
         @Override public void binderDied() { mService.runOnMain(() -> unregister(callback)); }
@@ -84,6 +89,7 @@ final class GattServers {
         if (s == null) return;
         callback.asBinder().unlinkToDeath(s, 0);
         clear(s);
+        mGone.accept(callback.asBinder());
     }
 
     private void clear(Server s) {
@@ -224,12 +230,22 @@ final class GattServers {
     /** StackService: a device's LE link came or went */
     void connectionChanged(BluetoothDevice device, boolean connected) {
         if (!connected) mMtu.remove(device.getAddress());
-        for (Server s : mServers.values()) tell(() -> s.callback.onServerConnectionState(BluetoothGatt.GATT_SUCCESS, connected, device));
+        for (Server s : mServers.values()) {
+            if (connected ? s.connected.add(device.getAddress()) : s.connected.remove(device.getAddress())) {
+                tell(() -> s.callback.onServerConnectionState(BluetoothGatt.GATT_SUCCESS, connected, device));
+            }
+        }
+    }
+
+    /** GattBinder: the link a server asked for is there; the server is told unless it knows already */
+    void connected(IBluetoothGattServerCallback callback, BluetoothDevice device) {
+        Server s = mServers.get(callback.asBinder());
+        if (s != null && s.connected.add(device.getAddress())) tell(() -> callback.onServerConnectionState(BluetoothGatt.GATT_SUCCESS, true, device));
     }
 
     /** StackService: Android's Bluetooth goes off, the session with the helper ends (and with it the world's services at BlueZ) */
     void off() {
-        for (Server s : mServers.values()) s.services.clear();
+        for (Server s : mServers.values()) { s.services.clear(); s.connected.clear(); }
         mAttributes.clear(); mRequests.clear(); mMtu.clear();
     }
 }

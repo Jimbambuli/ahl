@@ -153,10 +153,10 @@ final class BluetoothBinder extends IBluetooth.Stub {
         for (Protocol.Device d : mService.devices()) if (d.is(Protocol.DEVICE_CONNECTED)) return BluetoothAdapter.STATE_CONNECTED;
         return BluetoothAdapter.STATE_DISCONNECTED;
     }
-    /** No profile of this stack connects: audio is the desktop's PipeWire */
+    /** A2DP and Headset as the desktop has them (AudioProfiles); no other profile */
     @Override public int getProfileConnectionState(int profile, AttributionSource source) {
         if (!connect(source, "getProfileConnectionState")) return BluetoothProfile.STATE_DISCONNECTED;
-        return BluetoothProfile.STATE_DISCONNECTED;
+        return mService.audio().connectionState(profile);
     }
     @Override public List<BluetoothDevice> getBondedDevices(AttributionSource attributionSource) {
         if (!Utils.checkConnectPermissionForDataDelivery(mService, attributionSource, TAG, "getBondedDevices")) return Collections.emptyList();
@@ -194,11 +194,11 @@ final class BluetoothBinder extends IBluetooth.Stub {
         if (!connect(attributionSource, "isBondingInitiatedLocally")) return false;
         return mService.isBondingInitiatedLocally(device);
     }
-    /** GATT (getBluetoothGatt); no other profile service (getProfile) */
+    /** GATT (getBluetoothGatt), and A2DP and Headset as a state (getProfile: AudioProfiles) */
     @Override public int[] getSupportedProfiles(AttributionSource attributionSource) {
         if (!connect(attributionSource, "getSupportedProfiles")) return new int[0];
         privileged();
-        return new int[] {BluetoothProfile.GATT};
+        return new int[] {BluetoothProfile.HEADSET, BluetoothProfile.A2DP, BluetoothProfile.GATT};
     }
     @Override public int getConnectionState(BluetoothDevice device, AttributionSource attributionSource) {
         if (!connect(attributionSource, "getConnectionState")) return BluetoothDevice.CONNECTION_STATE_DISCONNECTED;
@@ -353,27 +353,34 @@ final class BluetoothBinder extends IBluetooth.Stub {
         Protocol.Adapter a = mService.adapter(); return a == null || a.advertisingLength == 0 ? 31 : a.advertisingLength;
     }
     /** BlueZ keeps no device metadata */
+    // a device's metadata, kept by this app as the Bluetooth app keeps it (Metadata); the checks are AdapterServiceBinder's
     @Override public boolean registerMetadataListener(IBluetoothMetadataListener listener, BluetoothDevice device,
             AttributionSource attributionSource) {
+        java.util.Objects.requireNonNull(device);
+        java.util.Objects.requireNonNull(listener);
         if (!connect(attributionSource, "registerMetadataListener")) return false;
         privileged();
-        return false;
+        mService.metadata().register(device, listener);
+        return true;
     }
     @Override public boolean unregisterMetadataListener(IBluetoothMetadataListener listener, BluetoothDevice device,
             AttributionSource attributionSource) {
+        java.util.Objects.requireNonNull(device);
+        java.util.Objects.requireNonNull(listener);
         if (!connect(attributionSource, "unregisterMetadataListener")) return false;
         privileged();
-        return false;
+        mService.metadata().unregister(device, listener);
+        return true;
     }
     @Override public boolean setMetadata(BluetoothDevice device, int key, byte[] value, AttributionSource attributionSource) {
         if (!connect(attributionSource, "setMetadata")) return false;
         privileged();
-        return false;
+        return mService.metadata().set(device, key, value);
     }
     @Override public byte[] getMetadata(BluetoothDevice device, int key, AttributionSource attributionSource) {
         if (!connect(attributionSource, "getMetadata")) return null;
         privileged();
-        return null;
+        return mService.metadata().get(device, key);
     }
     /** As a controller that reports none */
     @Override public void requestActivityInfo(IBluetoothActivityEnergyInfoListener listener, AttributionSource attributionSource) {
@@ -404,7 +411,7 @@ final class BluetoothBinder extends IBluetooth.Stub {
     @Override public List<BluetoothDevice> getActiveDevices(int profile, AttributionSource attributionSource) {
         if (!connect(attributionSource, "getActiveDevices")) return Collections.emptyList();
         privileged();
-        return Collections.emptyList();
+        return mService.audio().activeDevices(profile);
     }
     /** The devices connected now */
     @Override public List<BluetoothDevice> getMostRecentlyConnectedDevices(AttributionSource attributionSource) {
@@ -552,9 +559,10 @@ final class BluetoothBinder extends IBluetooth.Stub {
     @Override public IBinder getBluetoothGatt() { return mService.gattBinder(); }
     @Override public IBinder getBluetoothScan() { return mService.scanBinder(); }
     /** No profile services: a profile proxy's listener is not called, as for a profile the device has not enabled */
-    @Override public IBinder getProfile(int profile) { return null; }
+    /** A2DP and Headset (AudioProfiles); no binder of another profile: this stack has no such service, as a device that has the profile not enabled */
+    @Override public IBinder getProfile(int profile) { return mService.audio().binder(profile); }
     @Override public void getProfileOneway(int profile, IBluetoothProfileCallback callback) {
-        try { callback.getProfileReply(null); } catch (RemoteException e) { Log.w(TAG, "getProfileOneway: " + e); }
+        try { callback.getProfileReply(mService.audio().binder(profile)); } catch (RemoteException e) { Log.w(TAG, "getProfileOneway: " + e); }
     }
     @Override public int setActiveAudioDevicePolicy(BluetoothDevice device, int activeAudioDevicePolicy, AttributionSource source) {
         return setting(device, source, "setActiveAudioDevicePolicy");

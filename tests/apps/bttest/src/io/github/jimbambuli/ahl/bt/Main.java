@@ -50,6 +50,7 @@ public class Main extends Activity {
         }).start();
     }
     void run(String c) throws Exception {
+        if (c.matches("tone[0-9]+")) { Audio.tone(Integer.parseInt(c.substring(4))); return; }   // a tone of so many ms
         switch (c) {
             case "state": state(); break;
             case "perm": perm(); break;
@@ -94,12 +95,29 @@ public class Main extends Activity {
             case "legacy": log("legacy enable " + ad.enable() + " disable " + ad.disable()); break;
             case "legacyon": log("legacy enable " + ad.enable()); break;
             case "reach": reach(); break;
+            case "audio": Audio.state(this); break;
+            case "audiowatch": Audio.watch(this); break;
+            case "tone": Audio.tone(3000); break;
+            case "ask": Audio.ask(this); break;
+            case "meta": meta(); break;
+            case "serverconnect": log("server connect " + gs.connect(ad.getRemoteDevice(LE), false)); break;
+            case "servercancel": gs.cancelConnection(ad.getRemoteDevice(LE)); log("server cancel"); break;
             case "kill": Process.killProcess(Process.myPid()); break;
             case "finish": runOnUiThread(this::finish); break;
             default: Thread.sleep(Integer.parseInt(c));
         }
     }
     @Override protected void onActivityResult(int req, int res, Intent d) { log("result " + req + " " + res); }
+
+    /** A device's metadata (BluetoothDevice.setMetadata, a system API: for an app of the Bluetooth uid): set, read back, the
+     *  what was kept of an earlier run before */
+    void meta() throws Exception {
+        BluetoothDevice d = ad.getRemoteDevice(LE);
+        java.lang.reflect.Method get = BluetoothDevice.class.getMethod("getMetadata", int.class), set = BluetoothDevice.class.getMethod("setMetadata", int.class, byte[].class);
+        byte[] before = (byte[]) get.invoke(d, 1);
+        log("meta before " + (before == null ? "null" : new String(before)));
+        log("meta set " + set.invoke(d, 1, "Modell 7".getBytes()) + " get " + new String((byte[]) get.invoke(d, 1)) + " other " + get.invoke(d, 2));
+    }
 
     interface X { Object run() throws Exception; }
     void try_(String n, X x) { String r; try { r = String.valueOf(x.run()); } catch (Throwable e) { r = e.getClass().getSimpleName() + " " + e.getMessage(); } log("try " + n + " = " + r); }
@@ -122,7 +140,7 @@ public class Main extends Activity {
         try_("le", () -> ad.isMultipleAdvertisementSupported() + " 2m " + ad.isLe2MPhySupported() + " coded " + ad.isLeCodedPhySupported() + " batch " + ad.isOffloadedScanBatchingSupported() + " max " + ad.getLeMaximumAdvertisingDataLength());
         try_("gattdevices", () -> bm.getConnectedDevices(BluetoothProfile.GATT));
         for (int p : new int[] {BluetoothProfile.A2DP, BluetoothProfile.HEADSET}) {
-            SynchronousQueue<BluetoothProfile> q = new SynchronousQueue<>();
+            java.util.concurrent.BlockingQueue<BluetoothProfile> q = new java.util.concurrent.ArrayBlockingQueue<>(1);   // the listener may be called before the poll below
             try_("proxy " + p, () -> ad.getProfileProxy(this, new BluetoothProfile.ServiceListener() {
                 @Override public void onServiceConnected(int n, BluetoothProfile x) { q.offer(x); }
                 @Override public void onServiceDisconnected(int n) {}
@@ -133,7 +151,7 @@ public class Main extends Activity {
         try_("profilestate", () -> ad.getProfileConnectionState(BluetoothProfile.A2DP));
     }
     BluetoothProfile proxy(int p) throws Exception {
-        SynchronousQueue<BluetoothProfile> q = new SynchronousQueue<>();
+        java.util.concurrent.BlockingQueue<BluetoothProfile> q = new java.util.concurrent.ArrayBlockingQueue<>(1);   // the listener may be called before the poll below
         log("proxy " + p + " " + ad.getProfileProxy(this, new BluetoothProfile.ServiceListener() {
             @Override public void onServiceConnected(int n, BluetoothProfile x) { q.offer(x); }
             @Override public void onServiceDisconnected(int n) {}

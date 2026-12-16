@@ -113,6 +113,11 @@ case $C in
     c link /org/bluez/hci0/dev_C0_00_00_00_00_01 true; lwait 'BT server state C0:00:00:00:00:01 2' 10; c central read; c central notify; lwait 'BT server sent 0' 10
     c state; c link /org/bluez/hci0/dev_C0_00_00_00_00_01 false; sleep 0.5
     sh activity start-activity -W -n io.github.jimbambuli.ahl.bt/.Main --es url advstop,serverclose >> $O/start2.txt 2>&1; lwait 'BT done serverclose' 20; sleep 0.5; c state
+    # a headset the desktop connects (BlueZ's A2DP transport of it): an audio device of Android's, gone with it
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.bt/.Main --es url audiowatch >> $O/start2.txt 2>&1; lwait 'BT audio watching' 20
+    c link /org/bluez/hci0/dev_00_00_00_00_00_02 true; lwait 'BT devcb added .*\[8 sink' 20
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.bt/.Main --es url audio >> $O/start2.txt 2>&1; lwait 'BT done audio$' 30
+    c link /org/bluez/hci0/dev_00_00_00_00_00_02 false; lwait 'BT devcb removed .*\[8 sink' 20
     sh activity start-activity -W -n io.github.jimbambuli.ahl.bt/.Main --es url reach,perm --es paths "$O/sysbus:/run/dbus/system_bus_socket:/var/run/dbus/system_bus_socket" >> $O/start2.txt 2>&1; lwait 'BT done perm' 30
     grep -ah 'BT ' $L | sed 's/.*\(BT .*\)/\1/' > $O/app2.txt; sleep 1;;
   sensors)   # without the right to talk to the service (devcase.sh: --system-no-talk-name): the sensors the app lists

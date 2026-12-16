@@ -142,6 +142,10 @@ PRODUCT_PRODUCT_PROPERTIES += \
 PRODUCT_PRODUCT_PROPERTIES += \
     ro.config.media_vol_default=15
 # Bluetooth (AHL 8.3 §8, named exception Bluetooth): the world's stack has no hearing aid profile (ASHA; a hearing aid's audio
-# is the desktop's), which a handheld is taken to have unless it says so (BluetoothManagerService.isHearingAidProfileSupported)
+# is the desktop's), which a handheld is taken to have unless it says so (BluetoothManagerService.isHearingAidProfileSupported).
+# The profiles the stack app has a service for (its state of the desktop's headsets: A2DP source, the audio gateway of
+# Hands-Free and Headset), as a product names the profiles of its Bluetooth app.
 PRODUCT_PRODUCT_PROPERTIES += \
-    bluetooth.profile.asha.central.enabled=false
+    bluetooth.profile.asha.central.enabled=false \
+    bluetooth.profile.a2dp.source.enabled=true \
+    bluetooth.profile.hfp.ag.enabled=true

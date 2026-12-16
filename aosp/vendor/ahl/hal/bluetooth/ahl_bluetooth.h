@@ -215,6 +215,10 @@ enum ahl_bt_transport { AHL_BT_TRANSPORT_AUTO = 0, AHL_BT_TRANSPORT_BREDR = 1, A
 #define AHL_BT_DEVICE_LEGACY_PAIRING 16
 #define AHL_BT_DEVICE_BREDR 32
 #define AHL_BT_DEVICE_LE 64
+/* the device has an A2DP stream with the desktop's sound server (a media transport of BlueZ whose end here is the
+ * source); the sound server plays into it now (the transport is active) */
+#define AHL_BT_DEVICE_A2DP 128
+#define AHL_BT_DEVICE_A2DP_PLAYING 256
 
 #define AHL_BT_NONE INT16_MIN
 

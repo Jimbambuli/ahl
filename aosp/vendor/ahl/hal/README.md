@@ -75,7 +75,30 @@ Bluetooth app they bind AHL's stack app (`vendor/ahl/bluetooth`), which is Andro
 | the stack talks to the controller | the stack app talks to the service `ahl.bluetooth` (`hal/bluetooth`, bionic, a sandbox of its own, for the Bluetooth uid alone), which the Bluetooth helper `ahl_bluetooth` (glibc, `native/bluetooth.c`) starts with a socket; the helper is the one process on `org.bluez` (protocol and the helper's rules towards the desktop: `hal/bluetooth/ahl_bluetooth.h`) |
 | Bluetooth is a feature of the device | the features are there when BlueZ has an adapter at the world's start (`device-world.sh`); Android's "on" follows the desktop's switch and never switches the adapter off |
 | the stack pairs and keeps the keys | BlueZ pairs, the desktop's agent asks the user; an app removes only a pairing this world made |
-| audio profiles | none: audio is the desktop's PipeWire |
+| the stack keeps what Android stores of a device (`BluetoothDevice.setMetadata`) | the stack app keeps it, in a file of its data, until the device's pairing goes |
+| the stack runs the audio profiles and a Bluetooth audio HAL carries the sound | the sound is the desktop's (below) |
+
+### Bluetooth audio
+
+A headset's sound belongs to the desktop: BlueZ connects it, the desktop's sound server (PipeWire) holds the transport,
+picks the profile (A2DP or the call profile) and the default device. Android's sound reaches the headset as all sound of
+the world does, as streams of the audio HAL at the sound server; there is no Bluetooth audio provider
+(`hal/audio/BluetoothAudio.cpp`) and no second way for the sound. Android only sees the headset:
+
+- The profiles A2DP and Headset are a state in the stack app (`AudioProfiles.java`), read from BlueZ: a device is connected
+  in A2DP while BlueZ has a media transport for it whose end here is the source (`org.bluez.MediaTransport1`: the stream
+  is configured with the sound server), and it plays while that transport is active; a device is connected in Headset
+  while BlueZ has a link with it and it names the Hands-Free or Headset service. The profiles' proxies
+  (`BluetoothA2dp`, `BluetoothHeadset`), their broadcasts and `getProfileConnectionState` follow that.
+- The audio device: the stack app tells AudioService the A2DP device as AOSP's Bluetooth app does
+  (`AudioManager.handleBluetoothActiveDeviceChanged`, and `getActiveDevices` when AudioService asks). AudioService and the
+  audio policy do the rest unchanged: `AudioManager.getDevices` has a `TYPE_BLUETOOTH_A2DP` device with the headset's
+  name, `AUDIO_BECOMING_NOISY` is sent when it goes. Its port is one of the primary module
+  (`data/primary_audio_policy_configuration.xml`), as the USB and HDMI devices' ports.
+- Where the sound plays is the desktop's choice alone. Android's audio policy routes to the A2DP device by its own rules,
+  and an app may prefer it or another device for a track; the stream stays one stream at the sound server, which plays it
+  where the desktop says (its default sink, or where the user moved the app in the desktop's mixer). Nothing an app asks
+  for changes the headset's profile, the desktop's default device or a stream's target.
 
 What BlueZ's D-Bus interface has no counterpart for fails as Android's interfaces say a failure (an `IOException`, `false`,
 an error status or the failure callback), never silently:
@@ -86,15 +109,29 @@ an error status or the failure callback), never silently:
   the profile);
 - GATT client: the PHY, connection parameters, the RSSI of a link, subrating, reliable writes over several characteristics,
   signed writes, a refresh of the cache; pairing with a device BlueZ has never seen;
-- GATT server: a service that includes another; a server that connects to a device itself; whether a write asked for a
+- GATT server: a service that includes another; a server's own connection to a device BlueZ has never seen (to one it
+  knows BlueZ connects; cancelled, a link the world did not make stays); whether a write asked for a
   response (every write does) and prepared writes (BlueZ puts them together); which of notifications and indications a
   device asked for (BlueZ sends what the device subscribed to, and none to a device that has not subscribed);
 - advertising: periodic advertising, a set's own address (its type, reading it), directed and anonymous advertising, a
   number of advertising events, a GATT server of a set's own; interval and tx power are BlueZ's to take; a scan response
   holds each kind of data once; no advertising at all without the adapter's role peripheral;
-- the adapter: its name, its visibility and its settings are the desktop's (read only); no HCI commands, no device metadata,
-  no out-of-band pairing data; PIN, passkey and confirmation of a pairing never come from an app;
-- profiles: none of the audio, HID, MAP, PAN, PBAP and SAP profile proxies (`getProfileProxy` never connects).
+- the adapter: its name, its visibility and its settings are the desktop's (read only); switching: Android's Bluetooth
+  "off" ends the world's session with BlueZ and never switches the desktop's adapter off, "on" switches it on (the
+  dialog of `ACTION_REQUEST_ENABLE`, or an app of a target SDK before 33 as on a device); no HCI (vendor commands, a
+  link's handle), no out-of-band pairing data; PIN, passkey and confirmation of a pairing never come from an app
+  (`setPin` and its like are false: pairing is with the desktop's dialog);
+- audio: Android connects and disconnects no audio profile, chooses no active device and no codec, and sets no volume of
+  the headset (`connect`, `setActiveDevice`, `setConnectionPolicy`, the codec and buffer settings and the absolute volume
+  of the profiles fail or do nothing); no SCO audio of Android's: `startBluetoothSco` ends at once with the state
+  disconnected and there is no `TYPE_BLUETOOTH_SCO` device (a call's sound goes to the desktop's default devices, and the
+  desktop switches a headset to its call profile by its own rules); a headset is an A2DP device for Android while BlueZ
+  has its A2DP transport, also while the desktop uses it in its call profile or not at all; a headset with the call
+  profile alone or with LE Audio is no Bluetooth audio device for Android (it is the desktop's default device like any
+  other); the codec named for the device is SBC whatever the sound server uses; Headset's "connected" is the device's
+  link and its services, BlueZ shows no state of that profile;
+- profiles: no proxy of any other profile (`getProfileProxy` never connects): A2DP sink, AVRCP controller, HID host and
+  device (input devices are the desktop's), MAP, PAN, PBAP, SAP, OPP, hearing aids and LE Audio.
 
 Two limits of the boundary to the desktop that BlueZ gives no means to close (decision of 16.12.2026):
 
