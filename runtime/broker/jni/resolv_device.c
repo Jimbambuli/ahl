@@ -1,10 +1,10 @@
-// ahl_resolv SOCKET NETDIR: the host of AOSP's DnsResolver module (APEX com.android.resolv, libnetd_resolv.so, unchanged) as
+// ahl_resolv NETDIR: the host of AOSP's DnsResolver module (APEX com.android.resolv, libnetd_resolv.so, unchanged) as
 // netd hosts it on a device (system/netd/server/main.cpp: initDnsResolver), for the device world (AHL draft 7.2 §4 Netz;
 // data/ahl_resolv.rc, started by the broker as a native service, ahl.Hals). netd itself is not run: it programs the
 // kernel's routing, firewall and BPF, which a desktop's network belongs to (NetworkManager; netd is a stand-in in the
 // broker). What the module asks of netd here:
-//   init's part of netd.rc "socket dnsproxyd": a listening socket at SOCKET, its descriptor in ANDROID_SOCKET_dnsproxyd
-//     (DnsProxyListener: the resolver of every bionic process, getaddrinfo, gethostbyname, res_nsend over libnetd_client)
+//   (init's part of netd.rc "socket dnsproxyd", the socket of DnsProxyListener, the resolver of every bionic process
+//     (getaddrinfo, gethostbyname, res_nsend over libnetd_client): made as init's sockets of every service, ahl_init_sockets)
 //   get_network_context    netd's NetworkController::getNetworkContext without fwmarks: a lookup without a network
 //     (NETID_UNSET) goes to the default network, whose netId the broker writes as netd would know it from
 //     ConnectivityService (networkSetDefault): NETDIR/networks, first line "default NETID" (ahl.NetworkAgents). No marks:
@@ -17,15 +17,11 @@
 #include <android/binder_ibinder.h>
 #include <android/log.h>
 #include <dlfcn.h>
-#include <errno.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/socket.h>
-#include <sys/stat.h>
-#include <sys/un.h>
 #include <unistd.h>
 
 #define TAG "ahl_resolv"
@@ -89,20 +85,8 @@ static bool evaluate_domain_name(const struct android_net_context* c, const char
 }
 
 int main(int argc, char** argv) {
-    if (argc != 3) { fprintf(stderr, "usage: ahl_resolv SOCKET NETDIR\n"); return 2; }
-    snprintf(networks, sizeof(networks), "%s/networks", argv[2]);
-    int32_t fd = socket(AF_UNIX, SOCK_STREAM, 0);   // not close-on-exec, as init hands it on
-    struct sockaddr_un a = {.sun_family = AF_UNIX};
-    if (strlen(argv[1]) >= sizeof(a.sun_path)) { fprintf(stderr, "ahl_resolv: socket path too long\n"); return 1; }
-    strcpy(a.sun_path, argv[1]);
-    unlink(a.sun_path);
-    if (fd < 0 || bind(fd, (struct sockaddr*)&a, sizeof(a)) != 0 || chmod(a.sun_path, 0666) != 0) {
-        __android_log_print(ANDROID_LOG_ERROR, TAG, "socket %s: %s", a.sun_path, strerror(errno));
-        return 1;
-    }
-    char v[16];
-    snprintf(v, sizeof(v), "%d", fd);
-    setenv("ANDROID_SOCKET_dnsproxyd", v, 1);
+    if (argc != 2) { fprintf(stderr, "usage: ahl_resolv NETDIR\n"); return 2; }
+    snprintf(networks, sizeof(networks), "%s/networks", argv[1]);
     // the module's library through the linker namespace of the APEX (the system's default namespace links it)
     void* lib = dlopen("libnetd_resolv.so", RTLD_NOW);
     bool (*init)(const struct ResolverNetdCallbacks*) = lib != NULL ? (bool (*)(const struct ResolverNetdCallbacks*))dlsym(lib, "resolv_init") : NULL;
@@ -115,7 +99,7 @@ int main(int argc, char** argv) {
         .evaluate_domain_name = evaluate_domain_name,
     };
     if (!init(&callbacks)) { __android_log_write(ANDROID_LOG_ERROR, TAG, "resolv_init failed"); return 1; }
-    __android_log_print(ANDROID_LOG_INFO, TAG, "DnsResolver up: dnsresolver, %s", a.sun_path);
+    __android_log_print(ANDROID_LOG_INFO, TAG, "DnsResolver up: dnsresolver, /dev/socket/dnsproxyd");
     // the module started the binder thread pool (DnsResolverService::start); this thread joins it as netd's main does
     // (libbinder_ndk's ABinderProcess_joinThreadPool: not in the NDK's stubs, so looked up)
     void (*join)(void) = (void (*)(void))dlsym(RTLD_DEFAULT, "ABinderProcess_joinThreadPool");

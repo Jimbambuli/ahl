@@ -135,6 +135,20 @@ PRODUCT_PRODUCT_PROPERTIES += \
     persist.zygote.app_data_isolation=false \
     persist.sys.vold_app_data_isolation_enabled=false \
     pinner.pin_webview_size=0
+# Memory pressure (AHL 8.3 §6.4, named exception lmkd): lmkd and ActivityManagerService's LowMemDetector watch the machine's
+# (/proc/pressure/memory) without CAP_SYS_RESOURCE, and the kernel takes a trigger from such a process only with a window
+# that is a multiple of 2 s (kernel/sched/psi.c psi_trigger_create). lmkd's partial stall threshold is its default as the
+# same share of that window (70 ms of 1 s): on such an event it ends a process only if the machine is short of memory by
+# its watermarks, free swap or thrashing. No complete stall trigger (0: lmkd registers none): on its event lmkd ends a
+# process whatever the state of the memory ("device is not responding"), and here that event is no such sign. The kernel
+# reports the first events of an unprivileged process' trigger far below its threshold (Linux 7.3: at 4 ms and at 157 ms
+# of stall for a threshold of 1990 ms), which ended a cached process at each start of the world with most of the
+# machine's memory free; and on a desktop the complete stall is nearly the partial one (measured on a machine of 32
+# threads with little to do: 312 of 321 ms). Everything else stays lmkd's default of a device that is not low on RAM.
+PRODUCT_PRODUCT_PROPERTIES += \
+    ro.lmk.psi_window_size_ms=2000 \
+    ro.lmk.psi_partial_stall_ms=140 \
+    ro.lmk.psi_complete_stall_ms=0
 # Android's media volume starts at its full level (AHL draft 7.3 §7, Entscheid 9: bus volume = AOSP's behaviour plus the
 # desktop's mixer): an app's stream reaches its PipeWire node unchanged and the desktop's mixer sets how loud it is, as for
 # every other program of the desktop. AOSP's default is a phone's, a third of the steps (AudioService: 5 of 15, the volume

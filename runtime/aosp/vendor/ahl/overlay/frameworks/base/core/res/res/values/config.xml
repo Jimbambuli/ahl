@@ -6,8 +6,8 @@
     <bool name="config_enableWallpaperService">false</bool>
     <!-- A desktop runs one or two apps at a time, and what an app needed ends with it: ActivityManagerService keeps
          at most this many cached processes (ActivityManagerConstants: CUR_MAX_CACHED_PROCESSES, half of them empty
-         ones; OomAdjuster ends the others, "too many cached", "too many empty"). AOSP's default 1024 counts on lmkd,
-         which ends nothing here. Two empty ones stay for what is asked again at once (a provider, a bound service). -->
+         ones; OomAdjuster ends the others, "too many cached", "too many empty"). AOSP's default 1024 leaves it to lmkd,
+         which ends them only when the whole machine is short of memory. Two empty ones stay for what is asked again at once (a provider, a bound service). -->
     <integer name="config_customizedMaxCachedProcesses">4</integer>
     <!-- The desktop's monitor sets the display's rate (the composer takes it from the output, 60 Hz, 144 Hz, ...); apps
          render at it as on the desktop. AOSP's default 60 caps the render rate of every display at 60 Hz

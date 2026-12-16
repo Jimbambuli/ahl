@@ -3,7 +3,7 @@
 # (IDnsResolver "dnsresolver"), bionic's processes resolve through /dev/socket/dnsproxyd. The default network: netd's
 # directory /data/misc/net (ahl.NetworkAgents). Started by the broker before its steps (data/system-services.txt). A program
 # of the product's system_ext partition, labeled netd_exec there (aosp/vendor/ahl/sepolicy/system_ext): in netd's domain.
-service dnsresolver /system_ext/bin/ahl_resolv /dev/socket/dnsproxyd /data/misc/net
+service dnsresolver /system_ext/bin/ahl_resolv /data/misc/net
     class main
     user system
     group inet

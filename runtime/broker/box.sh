@@ -62,12 +62,20 @@ if [ "$role" = hal ]; then
   # a service init lets reach all of /data (capabilities DAC_OVERRIDE: artd, AHL_HAL_ALL_DATA from ahl.Hals): the world's /data
   # and the registry its /data/app points to
   ad=(); [ -n "$AHL_HAL_ALL_DATA" ] && ad=($(readlink -f $AHL_SYS) $(readlink -f $AHL_REG))
-  # init's sockets of a service (rc "socket NAME", AHL_HAL_SOCKETS from ahl.Hals: netd.rc's dnsproxyd for ahl_resolv): it makes
-  # them itself at /dev/socket/NAME (android_get_control_socket compares that path), so its /dev/socket is a directory of
-  # the world's (DW/socket/init-SERVICE), and the world's /dev/socket/NAME points there; a service of init's group inet
-  # (AHL_HAL_NET) has the network
-  sd=; if [ -n "$AHL_HAL_SOCKETS" ]; then sv=$(basename $sock .sock); sd=$DW/socket/init-${sv#hal-}
-    [ -z "$IN" ] && { mkdir -p $sd; for n in $AHL_HAL_SOCKETS; do ln -sfn ${sd##*/}/$n $DW/socket/$n; done; }; fi
+  # init's sockets of a service (rc "socket NAME TYPE PERM", AHL_HAL_SOCKETS from ahl.Hals as NAME:TYPE:PERM: netd.rc's
+  # dnsproxyd for ahl_resolv, lmkd's): made in the service's sandbox at /dev/socket/NAME before its program runs
+  # (ahl_init_sockets, jni/initsock_device.c; android_get_control_socket compares that path), so its /dev/socket is a
+  # directory of the world's (DW/socket/init-SERVICE), and the world's /dev/socket/NAME points there; a service of init's
+  # group inet (AHL_HAL_NET) has the network
+  sd=; is=(); if [ -n "$AHL_HAL_SOCKETS" ]; then sv=$(basename $sock .sock); sd=$DW/socket/init-${sv#hal-}; is=(/system/bin/ahl_init_sockets $AHL_HAL_SOCKETS --)
+    [ -z "$IN" ] && { mkdir -p $sd; for n in $AHL_HAL_SOCKETS; do ln -sfn ${sd##*/}/${n%%:*} $DW/socket/${n%%:*}; done; }; fi
+  # a service init lets signal the processes of every uid (rc "capabilities KILL", AHL_HAL_PIDS from ahl.Hals: lmkd, which
+  # ends apps) is in the world's pid namespace with the world's /proc, the broker's view of every process of the world;
+  # every other service in one of its own. In the world's namespaces the property service knows the service by its
+  # domain (aosp/vendor/ahl/hal/PropertyArea.cpp: the sender's environment), so it has the property service's socket
+  # and sets what AOSP's policy lets its domain set (lmkd: sys.lmk.*)
+  un=(--unshare-all) pr=(--proc /proc) fp=--expose-pids
+  [ -n "$AHL_HAL_PIDS" ] && un=(--unshare-ipc --unshare-uts --unshare-net --unshare-cgroup-try) pr=(--bind /proc /proc) fp=--share-pids
   hn=(); [ -n "$AHL_HAL_NET" ] && hn=(--share-net)
   # the Codec2 HAL (AHL_HAL_VAAPI from ahl.Hals): its VA-API helper (native/vaapi_helper.c and its codec process native/vaapi.c,
   # glibc, outside the HAL's sandbox with this one's /dev/dri) is the GPU's side; it starts the HAL with the control socket at
@@ -115,7 +123,7 @@ if [ "$role" = hal ]; then
     if [ -S "$wl" ]; then [ -z "$FP" ] && ie+=(WAYLAND_DISPLAY=/run/ahl/wayland) || ie+=(WAYLAND_DISPLAY=$wl); else wl=; fi
   fi
   if [ -z "$FP" ]; then
-    hb=(--ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $WP/product /product --symlink system/system_ext /system_ext --proc /proc --dev /dev)
+    hb=(--ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $WP/product /product --symlink system/system_ext /system_ext "${pr[@]}" --dev /dev)
     [ -n "$sd" ] && hb+=(--bind $sd /dev/socket)
     for a in "${hd[@]}"; do hb+=(--bind $AHL_SYS${a#/data} $a); done; [ -n "$hc" ] && hb+=(--ro-bind $hc /data/app)
     [ -n "${ad[*]}" ] && hb+=(--bind ${ad[0]} /data --bind ${ad[1]} ${ad[1]})
@@ -125,14 +133,16 @@ if [ "$role" = hal ]; then
     hb+=(--ro-bind $DV/apex /apex --ro-bind $WP/linkerconfig /linkerconfig --bind-try $DW/socket/logdw /dev/socket/logdw --dev-bind /dev/null /dev/hwbinder)
     hb+=("${acb[@]}" --ro-bind $P /dev/__properties__ --bind $sock /dev/socket/rpc_servicemanager --dev-bind-try /dev/udmabuf /dev/udmabuf --unshare-user --uid $uid --gid $uid)
     [ -n "$VS" ] && hb+=(--bind $VS/vtest /dev/socket/venus)
+    [ -n "$AHL_HAL_PIDS" ] && hb+=(--bind $DW/socket/property_service /dev/socket/property_service)
     [ -n "$AHL_HAL_DISPLAY" ] && hb+=(--bind $DW/socket/desktop /dev/socket/desktop)
     [ -n "$wl" ] && hb+=(--bind $wl /run/ahl/wayland)
     he=(); for v in "${ie[@]}"; do he+=(--setenv "${v%%=*}" "${v#*=}"); done   # after --clearenv (bwrap applies them in order)
-    exec "${va[@]}" bwrap --die-with-parent --new-session --unshare-all "${hn[@]}" --cap-drop ALL "${hb[@]}" --clearenv --setenv PATH /system/bin:/vendor/bin "${he[@]}" "$@"
+    exec "${va[@]}" bwrap --die-with-parent --new-session "${un[@]}" "${hn[@]}" --cap-drop ALL "${hb[@]}" --clearenv --setenv PATH /system/bin:/vendor/bin "${he[@]}" "${is[@]}" "$@"
   elif [ -z "$IN" ]; then   # a portal sub-sandbox, in which this role runs again
     # its pid namespace inside the broker's (--expose-pids), as natively: the broker sees the service's processes and
-    # threads (the peer of its socket, the start record for Process.getUidForPid, SchedulingPolicyService's tids)
-    fs=(--sandbox --watch-bus --expose-pids --forward-fd=200); [ -n "${hn[*]}" ] || fs+=(--no-network); [ -n "$sd" ] && fs+=(--sandbox-expose-path=$sd)
+    # threads (the peer of its socket, the start record for Process.getUidForPid, SchedulingPolicyService's tids); or the
+    # broker's itself (--share-pids, above)
+    fs=(--sandbox --watch-bus $fp --forward-fd=200); [ -n "${hn[*]}" ] || fs+=(--no-network); [ -n "$sd" ] && fs+=(--sandbox-expose-path=$sd)
     fs+=("${wpf[@]}" --sandbox-expose-path-ro=$P --forward-fd=5)
     # /dev/udmabuf (natively bound into each service): a portal sub-sandbox has no device but /dev/dri's with share-gpu, so
     # its descriptor, opened here (--device=dri gives the main sandbox the device), at /dev/udmabuf there (minigbm's buffers)
@@ -140,6 +150,8 @@ if [ "$role" = hal ]; then
     # logd's socket: a hard link in a directory of its own (the world's /dev/socket has the init sockets of every service)
     [ -S $DW/socket/logdw ] && mkdir -p $DW/logdw && { [ -S $DW/logdw/logdw ] || ln -L $DW/socket/logdw $DW/logdw/logdw; } && fs+=(--sandbox-expose-path=$DW/logdw)
     [ -n "$VS" ] && fs+=(--sandbox-expose-path=$VS)
+    # the property service's socket (above), as logd's: a hard link in a directory of its own
+    [ -n "$AHL_HAL_PIDS" ] && mkdir -p $DW/propsv && { [ -S $DW/propsv/property_service ] || ln -L $DW/socket/property_service $DW/propsv/property_service; } && fs+=(--sandbox-expose-path=$DW/propsv)
     [ -n "$AHL_HAL_DISPLAY" ] && fs+=(--sandbox-expose-path=$DW/socket/desktop)
     [ -n "$wl" ] && fs+=(--sandbox-flag=share-display "--env=WAYLAND_DISPLAY=$wl")
     for a in "${hd[@]}"; do fs+=(--sandbox-expose-path=$AHL_SYS${a#/data}); done; [ -n "$hc" ] && fs+=(--sandbox-expose-path-ro=$hc)
@@ -168,11 +180,13 @@ if [ "$role" = hal ]; then
   ln -sfn /dev/null /dev/hwbinder; [ -S $DW/logdw/logdw ] && ln -sfn $DW/logdw/logdw /dev/socket/logdw   # as above (no HIDL services); logd
   [ -e /proc/self/fd/7 ] && ln -sfn /proc/self/fd/7 /dev/udmabuf   # its descriptor (above)
   [ -n "$AHL_VENUS_SOCK" ] && ln -sfn $AHL_VENUS_SOCK /dev/socket/venus   # its render server (above)
+  [ -n "$AHL_HAL_PIDS" ] && ln -sfn $DW/propsv/property_service /dev/socket/property_service   # the property service (above)
   [ -n "$AHL_HAL_DISPLAY" ] && ln -sfn $DW/socket/desktop /dev/socket/desktop   # the composer's (above)
   # Every process of the sub-sandbox ends with this shell (kill -1 in its own pid namespace), also when the portal's
-  # --watch-bus signals the shell alone (FLAT2)
-  trap 'kill -KILL -1 2> /dev/null' EXIT INT TERM HUP
-  $B/spawn - - env -i PATH=/system/bin:/vendor/bin "${ie[@]}" "$@" 200>&- &
+  # --watch-bus signals the shell alone (FLAT2); in the world's pid namespace (above) this shell's own children
+  if [ -z "$AHL_HAL_PIDS" ]; then trap 'kill -KILL -1 2> /dev/null' EXIT INT TERM HUP
+  else trap 'kill -KILL $(jobs -p) 2> /dev/null' EXIT INT TERM HUP; fi
+  $B/spawn - - env -i PATH=/system/bin:/vendor/bin "${ie[@]}" "${is[@]}" "$@" 200>&- &
   read -r -u 200 &
   wait -n; exit
 fi

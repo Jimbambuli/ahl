@@ -47,6 +47,10 @@
 #   lazyend a lazy native service lives as long as it has clients: artd (its portal sub-sandbox) started by the boot dexopt and
 #          by an install ends each time after its last use and starts again when asked for, is not ended while in use; an app
 #          may not use the service manager's calls of a lazy service (tests/smoke/lazyend.sh, natively the part lazyend)
+#   lmkd   AOSP's lmkd in its portal sub-sandbox with the broker's pid namespace (flatpak-spawn --share-pids): its triggers on the
+#          machine's memory pressure and LowMemDetector's, ActivityManagerService's processes registered with it (its
+#          pidfds), no kill without pressure, an app without a path to its socket, its restart (tests/smoke/lmkd.sh, natively
+#          the part lmkd)
 #   rpcrace a client that goes away while it sets up its RPC session (a connection that takes no data, a process killed) ends
 #          its session, the broker serves on (tests/smoke/rpcrace.sh, natively the part rpcrace)
 #   iso    isotest's isolated processes (android:isolatedProcess, an app zygote's, two instances): each in its own isolated uid
@@ -152,7 +156,7 @@ mkdir -p $O/apk; for a in hello gamepad senstest bt systest web camtest camtest2
 [ $C = update ] && [ -z "$FP_UPDATE_COMMIT" ] && { echo "devcase.sh update: FP_UPDATE_COMMIT, the commit to update to" >&2; exit 2; }
 { [ $C = win ] || [ $C = camdialog ] || [ $C = arm64win ] || [ $C = microg ] || [ $C = gamepad ] || [ $C = setup ] || [ $C = setupneg ]; } && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh $C: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
 COMP=${FP_COMPOSITOR:-kwin}; case $COMP in kwin|mutter) ;; *) echo "devcase.sh: FP_COMPOSITOR kwin or mutter" >&2; exit 2;; esac
-cp $F/devcase-in.sh $O/in.sh; cp $S/pidns.sh $S/datapath.sh $S/lazyend.sh $S/rpcrace.sh $S/rpcrace.py $S/campid.sh $S/nspid.py $S/arm64check.sh $S/microgcheck.sh $S/viewdump.py $O/; HT=$(mktemp -d /tmp/ahl-dev.XXXXXX)
+cp $F/devcase-in.sh $O/in.sh; cp $S/pidns.sh $S/datapath.sh $S/lazyend.sh $S/lmkd.sh $S/rpcrace.sh $S/rpcrace.py $S/campid.sh $S/nspid.py $S/arm64check.sh $S/microgcheck.sh $S/viewdump.py $O/; HT=$(mktemp -d /tmp/ahl-dev.XXXXXX)
 case $C in setup*) cp $F/../tests/probes/setup/setupcheck.sh $O/; rm -f $O/apk/gapp.apk $O/shot-want; [ -z "$FP_GAPP" ] || cp $FP_GAPP $O/apk/gapp.apk; echo "$FP_GPKG" > $O/gpkg
   [ $C = setup ] || [ -n "$FP_STARTER_APK" ] || { echo "devcase.sh setupneg: FP_STARTER_APK, the variant of the starter app" >&2; exit 2; };; esac
 [ $C = microg ] && { mkdir -p $O/microg; cp ${FP_MICROG:?the directory with the APKs of microG}/*.apk $O/microg/ || exit 2; }   # into the Flatpak with OUTDIR
@@ -468,6 +472,7 @@ case $C in
   pidns) bash $O/pidns.sh check $O || ok=1;;
   datapath) bash $O/datapath.sh check $O || ok=1;;
   lazyend) bash $O/lazyend.sh check $O || ok=1;;
+  lmkd) bash $O/lmkd.sh check $O || ok=1;;
   rpcrace) bash $O/rpcrace.sh check $O || ok=1;;
   iso)   # the checks of tests/smoke/iso.sh's run with the kernel's Landlock (its runs with test builds of the library for older
     # Landlock ABIs replace a file of the device world: natively only)
