@@ -14,10 +14,11 @@ final class Svc {
      *  ActivityManagerService hands it at its start (getCommonServicesLocked); AHL's thread priority service */
     static final String[] ISOLATED = {"activity", "display", "ahl.thread_priority"};
     /** not found by an app (the system's alone): artd_service, apex_service, hal_keymint_service, authorization_service,
-     *  dnsresolver_service, hal_audio_service; AHL's desktop bridge and its tasks' service (the window bar's requests) */
+     *  dnsresolver_service, hal_audio_service, network_watchlist_service (which system_server looks up for an app:
+     *  ConnectivityService.getNetworkWatchlistConfigHash); AHL's desktop bridge and its tasks' service (the window bar's requests) */
     static final String[] SYSTEM = {"artd", "apexservice", "android.hardware.security.keymint.IKeyMintDevice/default",
-            "android.security.authorization", "dnsresolver", "android.hardware.audio.core.IModule/default", "ahl.desktop",
-            "ahl.desktop_tasks"};
+            "android.security.authorization", "dnsresolver", "android.hardware.audio.core.IModule/default", "network_watchlist",
+            "ahl.desktop", "ahl.desktop_tasks"};
 
     static String probe(String who, String... names) {
         StringBuilder r = new StringBuilder();
