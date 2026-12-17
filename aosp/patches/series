@@ -72,3 +72,4 @@ frameworks/native frameworks-native-0041-rpc-server-limits-the-connections-for-i
 frameworks/base frameworks-base-0030-exit-records-pids-kept-and-hint-threads-of-an-app-s-other-processes.diff
 system/memory/lmkd system-memory-lmkd-0003-a-score-it-has-no-right-to-lower-is-told-once.diff
 frameworks/base frameworks-base-0031-low-memory-detector-drops-an-event-the-stall-does-not-bear-out.diff
+frameworks/native frameworks-native-0042-rpc-a-unix-socket-whose-listener-s-queue-is-full-is-connected-again.diff
