@@ -37,7 +37,7 @@ if [ "$mode" = in ]; then
   # but never for a client whose own pid, in a pid namespace of its own, is that number (the client would take the call
   # for its own). Natively only: the client makes its pid namespace itself, which a Flatpak's sandbox does not allow.
   rm -f $O/callerpid.txt
-  if [ ! -e /.flatpak-info ]; then G=$(pgrep -x gpuservice | head -1); echo "gpu $G" > $O/callerpid.txt
+  if [ ! -e /.flatpak-info ]; then G=$(pgrep -f '^/system/bin/gpuservice' | head -1); echo "gpu $G" > $O/callerpid.txt
     for p in $G $(( G + 1 )); do timeout 60 python3 -I $(dirname $0)/rpcrace.py $AHL_RUN/sock/shell.sock 1 callerpid gpu $p >> $O/callerpid.txt 2>&1; done
   fi
   sh package list packages android > $O/cmd-after.txt 2>&1

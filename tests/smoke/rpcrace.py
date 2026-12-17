@@ -157,25 +157,25 @@ def binder(parcel):   # the address of the binder a reply holds
     return address
 def joined(sid):   # a further connection of the session for the client's calls, its thread at the server up
     c = connect(); c.sendall(header(sid, 0) + b"cci\0" + bytes(4)); transact(c, 0, GET_MAX_THREADS); reply(c); return c
-def late():
+def late(k):   # k: this round's first number (what the server lets go on stays so)
     s, sid = session(); a = root(s); second = joined(sid); third = joined(sid)
     x = binder(call(s, a, S_OTHER))
-    transact(s, x, S_WAIT, data=struct.pack("<i", 1)); transact(second, x, S_WAIT, data=struct.pack("<i", 2))
+    transact(s, x, S_WAIT, data=struct.pack("<i", k)); transact(second, x, S_WAIT, data=struct.pack("<i", k + 1))
     if struct.unpack_from("<i", call(third, a, S_WAITING, 2))[0] != 2: raise ValueError("the two calls are not both in their handlers")
-    call(third, a, S_LET, 1); status, _ = reply(s)   # the first returns: the server tells that it holds no count of the client's use
+    call(third, a, S_LET, k); status, _ = reply(s)   # the first returns: the server tells that it holds no count of the client's use
     if status != 0: raise ValueError(f"first call: status {status}")
-    release(third, x, 1); call(third, a, S_LET, 3)   # released; the call after it on this connection: the release is done
-    call(third, a, S_LET, 2)   # the second returns
+    release(third, x, 1); call(third, a, PING)   # released; the call after it on this connection: the release is done
+    call(third, a, S_LET, k + 1)   # the second returns
     return ended(s)
-def window():
+def window(k):
     s, sid = session(); a = root(s); second = joined(sid)
     b, _ = session(); other = root(b)
-    binder(call(s, a, S_MAKE, 4))   # a binder only this session holds: its destructor waits for 4
+    binder(call(s, a, S_MAKE, k))   # a binder only this session holds: its destructor waits for k
     transact(s, a, PING, ONEWAY, 5); call(s, a, PING); release(s, a, 1)   # as pending: the session's state ends, its binders go
     if struct.unpack_from("<i", call(b, other, S_WAITING, 1))[0] != 1: raise ValueError("the destructor is not waiting")
     release(second, a, 1)   # a command while the state is ended and the session not shut down yet
     r = ended(second)
-    call(b, other, S_LET, 4)   # the server is the same process: it answers on the other session
+    call(b, other, S_LET, k)   # the server is the same process: it answers on the other session
     if r != "session ended": return r
     return ended(s)
 def callerpid(name, own):
@@ -240,7 +240,7 @@ bad = 0
 for i in range(1, rounds + 1):
     for way in ways:
         try:
-            r = gone() if way == "gone" else killed() if way == "killed" else other() if way == "other" else full() if way == "full" else late() if way == "late" else window() if way == "window" else held(way) if way.startswith("held") else refcount(way)
+            r = gone() if way == "gone" else killed() if way == "killed" else other() if way == "other" else full() if way == "full" else late(4 * i) if way == "late" else window(4 * i + 2) if way == "window" else held(way) if way.startswith("held") else refcount(way)
             session()[0].close(); r += " served"
         except (OSError, EOFError, ValueError) as e: r = f"FAILED {type(e).__name__} {e}"; bad = 1
         print(f"{way} {i}: {r}", flush=True)
