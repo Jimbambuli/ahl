@@ -119,7 +119,7 @@ static void on_created(GObject* source, GAsyncResult* result, gpointer data) {
     }
     g_variant_get(reply, "(o)", &session);
     if (!wanted || started != interval) { close_session(); if (wanted) start_session(); return; }   /* changed meanwhile */
-    fixes = g_dbus_connection_signal_subscribe(bus, PORTAL, LOCATION, "LocationUpdated", OBJECT, session, G_DBUS_SIGNAL_FLAGS_NONE, on_fix, NULL, NULL);
+    fixes = g_dbus_connection_signal_subscribe(bus, PORTAL, LOCATION, "LocationUpdated", OBJECT, NULL, G_DBUS_SIGNAL_FLAGS_NONE, on_fix, NULL, NULL);
     g_autofree gchar* token = g_strdup_printf("ahl%u", ++serial);
     g_autofree gchar* req = request_path(token);
     response = g_dbus_connection_signal_subscribe(bus, PORTAL, "org.freedesktop.portal.Request", "Response", req, NULL, G_DBUS_SIGNAL_FLAGS_NONE, on_response, NULL, NULL);

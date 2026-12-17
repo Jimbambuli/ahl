@@ -33,7 +33,10 @@ app() { sh activity start-activity -n $P/.Main "$@" >> $O/drive.txt 2>&1; }   # 
 stepped() { grep -qx "$1 ok" $O/steps.txt; }
 
 # ---- world 1: the location portal of the test session, GeoClue there
-world_bus
+# the test's session bus as world_bus makes it, without service activation (data/bus.conf): nothing but the portal and the fake
+dbus-daemon --config-file=$T/data/bus.conf --nofork --print-address=1 --address=unix:path=$O/bus > $O/bus.txt 2>&1 & WBD=$!
+for i in $(seq 50); do [ -s $O/bus.txt ] && break; sleep 0.1; done
+export DBUS_SESSION_BUS_ADDRESS=$(head -1 $O/bus.txt)
 rm -f $O/ctl; mkfifo $O/ctl; FL=$O/fake.log
 python3 -I $B/geocluefake.py $O/sysbus session < $O/ctl > $FL 2>&1 & FP=$!
 exec 7> $O/ctl
@@ -87,7 +90,7 @@ install_apks $B/loctest.apk
 mark; start list2 $P/.Main --es mode list; step list2 'LOC done' 30; since > $O/b-list.txt
 world_stop
 cp $O/logcat.txt $O/b-logcat.txt; mv $O/log $O/b-log
-kill $FP 2>/dev/null; exec 7>&-; wait $FP 2>/dev/null
+exec 7>&-; for i in $(seq 50); do kill -0 $FP 2>/dev/null || break; sleep 0.1; done; kill $FP 2>/dev/null; wait $FP 2>/dev/null
 
 chk "world 1: features location and gps" "grep -q 'LOC feature location true gps true network false' $O/a-list.txt"
 chk "world 1: providers gps, fused, passive (no network)" "grep -q 'LOC providers .*gps' $O/a-list.txt && grep -q 'LOC providers .*fused' $O/a-list.txt && ! grep -q 'LOC providers .*network' $O/a-list.txt"

@@ -110,5 +110,7 @@ def cmd(*_):   # every whole line that has come (a write may carry several)
         out('done', l.decode())
     return True
 GLib.io_add_watch(0, GLib.IO_IN | GLib.IO_HUP, cmd)
+import signal
+for sg in (signal.SIGTERM, signal.SIGINT): GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, sg, lambda: loop.quit() or False)   # its bus ends with it
 loop.run()
 bus.terminate()

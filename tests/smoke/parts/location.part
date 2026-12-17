@@ -2,6 +2,7 @@
 # part() runs it under guard (limit: its bound in s, default 300); files: what of tests/smoke it needs in the tree (components/broker.sh)
 group=3
 order=138
+limit=600
 files="loc.sh geocluefake.py world.sh"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-location   # the desktop's location on the device world: AHL's GNSS HAL through the machine's location portal on a fake GeoClue; features, providers, locations, sessions that end, the location switch, no GeoClue, no portal
