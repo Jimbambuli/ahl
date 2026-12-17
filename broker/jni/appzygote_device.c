@@ -36,6 +36,9 @@
 // that one and logd's, no TCP/UDP, no abstract socket or signal outside; what an older ABI lacks is left out). Without
 // Landlock it is in its app's sandbox (it reads what its app can). It starts in every case; the self-test shows what is
 // in effect (ro.ahl.isolated_protection, set by the broker: seal_report).
+// An app's child zygote (android:useAppZygote: AppZygoteInit, forked by this zygote) is confined at the point a device gives it
+// the domain app_zygote (selinux_android_setcontext, below) with what an isolated process has, its own socket and its
+// reports: its preload and its isolated processes reach nothing more than an isolated process forked from this zygote.
 // Not dumpable (NAMED DEVIATION in its means, as on a device in its effect): on a device the kernel resets the flag where the
 // specialized process changes its uid (setresuid from the zygote's root: /proc/sys/fs/suid_dumpable, 0), and with it
 // ptrace and the descriptors of the process (pidfd_getfd) for every other process. Here the uid does not change (every
@@ -115,6 +118,7 @@
 #include <linux/capability.h>
 #include <sched.h>
 #include <stdarg.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -158,6 +162,9 @@ static struct {
     int (*access)(const char*, int);
     int (*properties_init)(void);   // bionic's __system_properties_init (not in the NDK's libc)
     int (*execve)(const char*, char* const*, char* const*);
+    int (*setcontext)(uid_t, bool, const char*, const char*);   // libselinux's selinux_android_setcontext
+    int (*open)(const char*, int, ...);
+    int (*open_2)(const char*, int);   // bionic's __open_2 (FORTIFY)
 } next;
 
 static int32_t resolved;
@@ -183,6 +190,9 @@ static void resolve_next(void) {
     next.access = (int (*)(const char*, int))dlsym(RTLD_NEXT, "access");
     next.properties_init = (int (*)(void))dlsym(RTLD_NEXT, "__system_properties_init");
     next.execve = (int (*)(const char*, char* const*, char* const*))dlsym(RTLD_NEXT, "execve");
+    next.setcontext = (int (*)(uid_t, bool, const char*, const char*))dlsym(RTLD_NEXT, "selinux_android_setcontext");
+    next.open = (int (*)(const char*, int, ...))dlsym(RTLD_NEXT, "open");
+    next.open_2 = (int (*)(const char*, int))dlsym(RTLD_NEXT, "__open_2");
     __atomic_store_n(&resolved, 1, __ATOMIC_RELEASE);
 }
 #define NEXT(f) (__atomic_load_n(&resolved, __ATOMIC_ACQUIRE) != 0 ? next.f : (resolve_next(), next.f))
@@ -195,6 +205,8 @@ static void tell(uint32_t bit, const char* what) {
 static int32_t refused(int32_t rc) { return rc != 0 && (errno == EPERM || errno == EINVAL); }
 
 static int32_t isolated = -1;   // the isolated uid of this process, or -1
+static int32_t child_zygote;    // an app's child zygote, confined (selinux_android_setcontext)
+static int32_t devnull = -1;    // there: /dev/null for reading and writing (null_again), or -1
 static int32_t app_uid = -1;    // AHL_UID (Flatpak), or -1
 static int32_t shared;          // AHL_UIDS: the sandbox of the system's packages
 static int32_t own_uid = -1;    // there: the uid this process was specialized to, or -1 (the zygote)
@@ -240,6 +252,7 @@ static void hand_over_smaps(void) {
 // files. On a device bionic drops the areas the new domain cannot read after the zygote's setcon (selinux_android_setcon:
 // __system_properties_init, ContextNode::ResetAccess, by access(2)); the zygote has mapped those its preload read.
 #define PROPS "/dev/__properties__/"
+#define CHILD_SOCKETS "/dev/socket/zygote_child"   // where an app's child zygote binds its socket (frameworks-base-0017)
 #define ISOLATED_PROPS PROPS "isolated_app/"
 #define MAX_PROPS 512
 static char isolated_props[MAX_PROPS][96];   // the paths in ISOLATED_PROPS of its area files
@@ -295,16 +308,11 @@ static size_t list_code_targets(void) {
     return k;
 }
 
-// an isolated process: the uid it reports, its broker socket, Landlock and seccomp (above), the property areas of isolated_app;
-// single-threaded (the zygote's child). A confinement the kernel refuses ends the process: it never runs with less than the
-// kernel offers.
-static void isolate(uid_t u) {
-    char sock[64];
-    snprintf(sock, sizeof(sock), "/dev/socket/isolated/%u", (uint32_t)u);
-    if (list_isolated_props() != 0) {
-        fprintf(stderr, "ahl-appzygote: isolated uid %u: no list of isolated_app's property areas (%s): ends\n", (uint32_t)u, ISOLATED_PROPS);
-        _exit(127);
-    }
+// Landlock and seccomp (jni/seal.h) of an isolated process or an app's child zygote (WHAT, for the log): what it reads (below),
+// the Unix sockets it reaches, where it binds one (sockdir, NULL: nowhere); props: the property areas it reads (isolated
+// processes: isolated_app's, listed first), or NULL for the sandbox' view of the area. Single-threaded (the zygote's child).
+// A confinement the kernel refuses ends the process: it never runs with less than the kernel offers.
+static void confine(const char* what, const char* const* sockets, size_t ns, const char* sockdir, const char* props) {
     // /data/app: the code of its app, the only one the sandbox shows (box.sh appzygote), as SELinux lets every app domain
     // read and run apk_data_file (app.te); last in the list, left out where the sandbox has none. /data/dalvik-cache: the
     // world's compiled code of the apps on read-only partitions (box.sh appzygote), which every app domain reads and runs
@@ -314,21 +322,35 @@ static void isolate(uid_t u) {
     const char* fixed[] = {"/system", "/vendor", "/product", "/apex", "/linkerconfig", "/proc",
                            "/sys/devices/system/cpu", "/data/resource-cache", "/data/dalvik-cache", "/metadata/aconfig/maps", "/metadata/aconfig/boot", "/data/app"};
     const size_t nf = sizeof(fixed) / sizeof(fixed[0]) - (access("/data/app", F_OK) == 0 ? 0 : 1);
-    static const char* ro[sizeof(fixed) / sizeof(fixed[0]) + MAX_CODE + MAX_PROPS];
+    static const char* ro[sizeof(fixed) / sizeof(fixed[0]) + MAX_CODE + MAX_PROPS + 1];
     size_t n = 0;
     for (size_t i = 0; i < nf; i++) ro[n++] = fixed[i];
     const size_t nc = nf == sizeof(fixed) / sizeof(fixed[0]) ? list_code_targets() : 0;   // the code's links' targets
     for (size_t i = 0; i < nc; i++) ro[n++] = code_targets[i];
-    for (size_t i = 0; i < n_isolated_props; i++) ro[n++] = isolated_props[i];
+    if (props != NULL) ro[n++] = props;
+    else for (size_t i = 0; i < n_isolated_props; i++) ro[n++] = isolated_props[i];
+    if (seal_landlock_abi() >= 1 && seal_landlock(ro, n, NULL, sockets, ns, sockdir) != 0) {
+        fprintf(stderr, "ahl-appzygote: %s: Landlock ABI %ld refused: ends\n", what, seal_landlock_abi());
+        _exit(127);
+    }
+    if (seal_seccomp(sockdir != NULL) != 0) {
+        fprintf(stderr, "ahl-appzygote: %s: seccomp refused: ends\n", what);
+        _exit(127);
+    }
+}
+
+// an isolated process: the uid it reports, its broker socket, Landlock and seccomp (above), the property areas of isolated_app
+static void isolate(uid_t u) {
+    char sock[64], what[40];
+    snprintf(sock, sizeof(sock), "/dev/socket/isolated/%u", (uint32_t)u);
+    snprintf(what, sizeof(what), "isolated uid %u", (uint32_t)u);
+    if (list_isolated_props() != 0) {
+        fprintf(stderr, "ahl-appzygote: isolated uid %u: no list of isolated_app's property areas (%s): ends\n", (uint32_t)u, ISOLATED_PROPS);
+        _exit(127);
+    }
     const char* sockets[] = {sock, "/dev/socket/logdw"};
-    if (seal_landlock_abi() >= 1 && seal_landlock(ro, n, NULL, sockets, 2) != 0) {
-        fprintf(stderr, "ahl-appzygote: isolated uid %u: Landlock ABI %ld refused: ends\n", (uint32_t)u, seal_landlock_abi());
-        _exit(127);
-    }
-    if (seal_seccomp() != 0) {
-        fprintf(stderr, "ahl-appzygote: isolated uid %u: seccomp refused: ends\n", (uint32_t)u);
-        _exit(127);
-    }
+    if (devnull >= 0) { close(devnull); devnull = -1; }   // forked from an app's child zygote (above)
+    confine(what, sockets, 2, NULL, NULL);
     isolated = (int32_t)u;
     // the areas isolated_app does not read are unmapped (access above), as after setcon
     if (NEXT(properties_init) == NULL || next.properties_init() != 0) {
@@ -339,6 +361,47 @@ static void isolate(uid_t u) {
     seal_report(r, sizeof(r));
     snprintf(m, sizeof(m), "isolated uid %u: its own broker socket, %s", (uint32_t)u, r);
     tell(10, m);
+}
+
+// An app's child zygote (ProcessList's AppZygote, android:useAppZygote: AppZygoteInit, forked by this zygote on the broker's
+// request, ahl.SystemZygote) is confined where a device gives it the domain app_zygote, at its SELinux context
+// (selinux_android_setcontext with seinfo app_zygote), before any code of the app (its preload, ZygotePreload.doPreload) and
+// before it forks the app's isolated processes: what an isolated process reads, the sandbox' view of the property area, no
+// file of the app's data (app_zygote.te: no app_data_file), no network, nothing written; the Unix sockets its isolated
+// processes reach (their broker sockets /dev/socket/isolated, logd's), its own reports (the broker's ahl_smaps and
+// unsolzygotesocket) and the one it binds and listens on, in /dev/socket/zygote_child (made by this zygote, below). So an
+// isolated process forked from it, and what its preload left open, reaches nothing more than one forked from this zygote;
+// each gets isolate() on top. No broker socket of the app serves it (ahl.SystemZygote; on a device it finds
+// activity and webviewupdate only, which an app's preload does not need).
+// /dev/null for reading and writing, opened before the confinement: what the child zygote's fork opens for itself, the
+// descriptors it detaches (fd_utils DetachDescriptors) and those it opens again (ReopenOrDetach, its standard ones),
+// which its seccomp would refuse (nothing opened for writing); a duplicate of it (open below), until isolate()
+static int32_t null_again(const char* p, int32_t flags) {
+    if (devnull < 0 || p == NULL || strcmp(p, "/dev/null") != 0) return -2;
+    return fcntl(devnull, (flags & O_CLOEXEC) != 0 ? F_DUPFD_CLOEXEC : F_DUPFD, 0);
+}
+int open(const char* p, int flags, ...) {
+    mode_t mode = 0;
+    if ((flags & (O_CREAT | O_TMPFILE)) != 0) { va_list ap; va_start(ap, flags); mode = (mode_t)va_arg(ap, int); va_end(ap); }
+    const int32_t fd = null_again(p, flags);
+    return fd != -2 ? fd : NEXT(open)(p, flags, mode);
+}
+int __open_2(const char* p, int flags) {
+    const int32_t fd = null_again(p, flags);
+    return fd != -2 ? fd : NEXT(open_2)(p, flags);
+}
+int selinux_android_setcontext(uid_t uid, bool system_server, const char* seinfo, const char* name) {
+    if (zygote_process && !child_zygote && seinfo != NULL && strncmp(seinfo, "app_zygote", 10) == 0 && (seinfo[10] == '\0' || seinfo[10] == ':')) {
+        const char* sockets[] = {"/dev/socket/isolated", "/dev/socket/logdw", "/dev/socket/ahl_smaps", "/data/system/unsolzygotesocket"};
+        devnull = NEXT(open)("/dev/null", O_RDWR | O_CLOEXEC);
+        confine("app zygote", sockets, 4, CHILD_SOCKETS, PROPS);
+        child_zygote = 1;
+        char m[200], r[150];
+        seal_report(r, sizeof(r));
+        snprintf(m, sizeof(m), "app zygote of uid %u: confined as its isolated processes, %s", (uint32_t)uid, r);
+        tell(17, m);
+    }
+    return NEXT(setcontext) != NULL ? next.setcontext(uid, system_server, seinfo, name) : 0;
 }
 
 static void own_uid_is(uid_t r) {   // the shared sandbox: the uid this process was specialized to, also for a program it runs (its environment)
@@ -846,4 +909,9 @@ __attribute__((constructor)) static void zygote_sockets(void) {
     }
     init_socket("zygote");
     init_socket("usap_pool_primary");
+    // the directory of the sockets of the app's child zygotes (selinux_android_setcontext above), which they cannot make
+    if (mkdir(CHILD_SOCKETS, 0700) != 0 && errno != EEXIST) {
+        fprintf(stderr, "ahl-appzygote: %s: %s\n", CHILD_SOCKETS, strerror(errno));
+        _exit(1);
+    }
 }

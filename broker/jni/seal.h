@@ -1,5 +1,6 @@
 // What confines an isolated process inside its app's sandbox, without namespaces and without privileges
-// (libahl_d_appzygote isolate(), AHL draft 8.3 §6.3), at its fork, before any of its code: seccomp, always (no socket but a
+// (libahl_d_appzygote isolate(), AHL draft 8.3 §6.3; and an app's child zygote, from which isolated processes fork, with the
+// same and its own socket), at its fork, before any of its code: seccomp, always (no socket but a
 // Unix one, no bind or listen, nothing opened for writing or changed on disk, no other process reached, no namespaces, no
 // programs run ...), and Landlock in the highest version (ABI) the kernel has (files: everything not named is unreachable;
 // no ptrace of, and no /proc/PID/{fd,mem,environ,root} of, any process outside; TCP from ABI 4; abstract sockets and
@@ -110,8 +111,9 @@ static void seal_sys_report(char* out, size_t n) {
 }
 
 // single-threaded only. ro: paths readable (and executable) with everything below them; devs: a directory of devices to use, or NULL;
-// sockets: the only pathname UNIX sockets to connect to (where the kernel can confine that: ABI 9), NULL for no confinement of them
-static int32_t seal_landlock(const char* const* ro, size_t n, const char* devs, const char* const* sockets, size_t ns) {
+// sockets: the only pathname UNIX sockets to connect to, each a socket or a directory of them (where the kernel can confine that:
+// ABI 9), NULL for no confinement of them; sockdir: the only directory to bind a UNIX socket in (an app's child zygote's own), or NULL
+static int32_t seal_landlock(const char* const* ro, size_t n, const char* devs, const char* const* sockets, size_t ns, const char* sockdir) {
     long abi = seal_landlock_abi();
     if (abi < 1) return -1;
     struct { uint64_t fs, net, scoped; } a = {0x1fff, 0, 0};   // ABI 1: the 13 rights of files and directories
@@ -131,6 +133,7 @@ static int32_t seal_landlock(const char* const* ro, size_t n, const char* devs, 
     for (size_t i = 0; i < sizeof dev / sizeof dev[0]; i++) e |= seal_rule(rs, dev[i], LANDLOCK_ACCESS_FS_READ_FILE | LANDLOCK_ACCESS_FS_WRITE_FILE);
     e |= seal_rule(rs, devs, R | LANDLOCK_ACCESS_FS_WRITE_FILE | (abi >= 5 ? 1u << 15 : 0));
     for (size_t i = 0; abi >= 9 && sockets != NULL && i < ns; i++) e |= seal_rule(rs, sockets[i], 1ull << 16);
+    if (sockdir != NULL) e |= seal_rule(rs, sockdir, LANDLOCK_ACCESS_FS_MAKE_SOCK);
     e |= prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0);
     e |= (int32_t)syscall(SYS_landlock_restrict_self, rs, 0);
     close(rs);
@@ -148,9 +151,12 @@ static void seal_report(char* out, size_t n) {
              abi < 9 ? " unix socket paths," : "", " udp");
 }
 
-// all threads (TSYNC); sockets: Unix ones only, which it may connect (Landlock ABI 9 confines their paths)
-static int32_t seal_seccomp(void) {
+// all threads (TSYNC); sockets: Unix ones only, which it may connect (Landlock ABI 9 confines their paths); listen: it may bind
+// one and listen on it (an app's child zygote: its own socket, which seal_landlock's sockdir confines), else neither
+static int32_t seal_seccomp(int32_t listen) {
     const uint32_t me = (uint32_t)getpid();
+    const uint32_t none = 0xffffffffu;   // no system call's number: a rule for it holds for none
+    const uint32_t bind_nr = listen ? none : SYS_bind, listen_nr = listen ? none : SYS_listen;
 #define NOT(nr, err) BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, nr, 0, 1), BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | err)
 // opening for writing (also creating: open flags in argument n)
 #define RDONLY(nr, n) BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, nr, 0, 4), BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[n])), \
@@ -185,7 +191,7 @@ static int32_t seal_seccomp(void) {
         NOT(SYS_renameat, EACCES),
 #endif
         // no network: Unix sockets only (its broker socket, logd), none to listen on
-        UNIXONLY(SYS_socket), NOT(SYS_bind, EACCES), NOT(SYS_listen, EACCES), NOT(SYS_io_uring_setup, EACCES),
+        UNIXONLY(SYS_socket), NOT(bind_nr, EACCES), NOT(listen_nr, EACCES), NOT(SYS_io_uring_setup, EACCES),
         // other processes
         NOT(SYS_ptrace, EPERM), NOT(SYS_process_vm_readv, EPERM), NOT(SYS_process_vm_writev, EPERM), NOT(SYS_pidfd_open, EPERM),
         NOT(SYS_pidfd_getfd, EPERM), NOT(SYS_pidfd_send_signal, EPERM), NOT(SYS_tkill, EPERM), NOT(SYS_rt_sigqueueinfo, EPERM), NOT(SYS_kcmp, EPERM), OWN0(SYS_prlimit64),
