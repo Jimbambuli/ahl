@@ -5,6 +5,8 @@
 #    with its trigger on the machine's pressure (/proc/pressure/memory: the partial stall of ro.lmk.psi_partial_stall_ms in
 #    the window of ro.lmk.psi_window_size_ms; none for the complete stall, ahl_x86_64.mk);
 #  - ActivityManagerService's LowMemDetector has its three triggers there, no error of either;
+#    an event of them that the machine's stall does not bear out is dropped (frameworks-base-0031): the system's memory
+#    level stays normal when a process ends right after the start;
 #  - ActivityManagerService talks to it over /dev/socket/lmkd (its kill counts: dumpsys activity lmk) and registers its
 #    processes (LMK_PROCPRIO): lmkd holds a pidfd of each, by which it would end it. The kernel's oom_score_adj of an app's
 #    process stays as it is: the process is not dumpable (appzygote_device.c), so its file belongs to root, and lmkd has no
@@ -51,6 +53,15 @@ if [ "$mode" = in ]; then
   echo "triggers: lmkd $(triggers $LP) broker $(triggers $BP)" >> $O/lmkd.txt
   for i in $(seq 100); do [ -n "$(env -i /system/bin/getprop persist.sys.lmk.reportkills)" ] && break; sleep 0.1; done
   echo "properties: reportkills $(env -i /system/bin/getprop sys.lmk.reportkills) persist $(env -i /system/bin/getprop persist.sys.lmk.reportkills)" >> $O/lmkd.txt
+  # LowMemDetector's level right after the start: the kernel reports events of its triggers (registered without rights)
+  # that no stall bears out; ActivityManagerService takes the detector's level when a process ended that it did not end
+  # itself. Four processes of the system's packages killed, 3 s apart: its level 0.6 s after each (0: normal), and how
+  # much the machine's memory stall grew meanwhile (frameworks-base-0031)
+  tot() { sed -n 's/^some .*total=//p' /proc/pressure/memory; }; T0=$(tot); LV=
+  for k in 1 2 3 4; do p=$(dumpsys activity processes | grep -oE 'ProcessRecord\{[0-9a-f]+ [0-9]+:[^/ ]+/u0a[0-9]+' | sed 's/.* \([0-9]*\):.*/\1/' | head -1)
+    [ -n "$p" ] && kill -KILL $p; sleep 0.6
+    LV="$LV$(dumpsys activity -a processes | sed -n 's/.* mLastMemoryLevel=\([0-9]*\) .*/\1/p' | head -1)"; sleep 2.4; done
+  echo "levels: after-kills ${LV:-none} stall-us $(( $(tot) - T0 ))" >> $O/lmkd.txt
   dumpsys activity lmk > $O/lmk-1.txt 2>&1
   for a in hello isoapp; do sh package install -S $(stat -c %s $K/$a.apk) < $K/$a.apk >> $O/install.txt 2>&1; done
   sh activity start-activity -W -n $P/.Main > $O/start-hello.txt 2>&1
@@ -90,6 +101,8 @@ if [ "$mode" = check ]; then
   chk "lmkd is in the world's pid namespace, its socket is the world's /dev/socket/lmkd" "[ '$(f start same-pidns)' = yes ] && [ '$(f start socket)' = yes ]"
   chk "lmkd has its trigger on the machine's memory pressure, no error of libpsi" "[ '$(f triggers lmkd)' = 1 ] && ! grep -aqE 'libpsi *:.*(failed|No kernel psi)' $L"
   chk "LowMemDetector has its three triggers, registered without an error" "[ '$(f triggers broker)' = 3 ] && ! grep -aq 'Failed to register psi trigger' $L"
+  chk "ActivityManagerService's memory level stays normal when processes end without memory pressure (no event of LowMemDetector's triggers without a stall behind it)" \
+    "[ '$(f levels after-kills)' = 0000 ] || [ '$(f levels stall-us)' -ge 30000 ]"
   chk "lmkd says that it reports its kills, the system has it (isLowMemoryKillReportSupported)" "[ '$(f properties reportkills)' = 1 ] && [ '$(f properties persist)' = true ] && ! grep -aq 'Unable to set property \"sys.lmk' $L"
   chk "ActivityManagerService has lmkd's kill counts" "grep -q 'Total number of kills: [0-9]' $O/lmk-1.txt && [ -n '$(f quiet counted)' ] && [ '$(f quiet counted)' = '$(f quiet logged)' ]"
   chk "every process of the system is registered: lmkd holds its pidfd (hello's among them)" "grep -q '^registered first: processes [1-9][0-9]* missing none' $O/lmkd.txt && [ '$(f hello held)' = 1 ]"
