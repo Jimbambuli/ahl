@@ -1,7 +1,8 @@
 #!/bin/bash
 # devcase.sh OUTDIR CASE: a case in the installed Flatpak (FP_REF, default io.github.Jimbambuli.ApkStarter//test099),
 #   with the manifest's permissions, on the caller's (private) session bus with its own flatpak-portal: the broker as apk-starter
-#   starts it (broker/device-world.sh, AHL_HOME a short /tmp dir: socket paths), then devcase-in.sh's steps of CASE (AHL draft 7.2 §13, §18):
+#   starts it (broker/device-world.sh, AHL_HOME the Flatpak's sandbox directory, ~/.var/app/<id>/sandbox, under a home of the
+#   case's own, short for the sockets' paths: /tmp/ahlh.X), then devcase-in.sh's steps of CASE (AHL draft 7.2 §13, §18):
 #   zyg    hello installed through PackageManagerService, started through ActivityManagerService: AOSP's zygote in the app's portal
 #          sub-sandbox (box.sh appzygote) forks it, onResume, its window has a buffer in SurfaceFlinger (Venus render servers)
 #   events the desktop's battery (UPower) and time zone (timedated) through the manifest's rights, from fakes on a test system
@@ -82,8 +83,13 @@
 #          executeShellCommand and executeShellCommandRwe run in the shell's portal sub-sandbox as the shell (uid 2000), the
 #          connection handed to another app (io.github.jimbambuli.ahl.shell2) is refused, that app's own commands run as itself
 #          (tests/smoke/shellcheck.sh, natively the part shell)
-#   olddata the data directory of a version before 0.9.9 (its registry reg/packages.conf, links into its run directory): apk-starter
-#          moves it aside whole (ahl.earlier-1) and the world starts with a new one (apk-starter boot, list, stop)
+#   olddata the data directory of a version before 0.9.9 where it was (~/.var/app/<id>/data/ahl: its registry reg/packages.conf,
+#          links into its run directory): apk-starter moves it aside whole (ahl.earlier-1) and the world starts with a new one in
+#          the sandbox directory (apk-starter boot, list, stop)
+#   move   the data of 0.9.9 where the Flatpak kept it before (~/.var/app/<id>/data/ahl, an app installed with its data):
+#          apk-starter moves it to the sandbox directory once (layout.sh: ahl_move), not while that is not empty (said, nothing
+#          moved, the next command again); then the app, its data and its directory of the shared storage are there, the
+#          world's links name the new place, the world and the app start
 #   docfile a file of the desktop the Flatpak does not see, opened with an app as its desktop entry does (Exec of the
 #          DynamicLauncher portal: flatpak run --file-forwarding --command=apk-starter ... --uri @@u %u @@ PACKAGE): a second
 #          instance of the Flatpak gets it through the session's document portal (/run/flatpak/doc), the world that runs
@@ -97,10 +103,12 @@
 #          next broker itself and is answered; no `apk-starter stop` in between (natively the part starter)
 #   devall an override with devices=all (the host's /dev in the sandbox, made in this installation and undone after the case):
 #          apk-starter's start fails at once with the reason, nothing hangs or is left
-#   fds    the sandboxes of every kind (box.sh: the shell's, native services', the system's packages', an app's with an isolated
-#          process, a shared user id's two packages) start on dbus-daemon's standard session bus, which takes 16 descriptors per
-#          message (a portal call passes one per exposed path and forwarded descriptor, and stdin, stdout, stderr): no portal call
-#          fails, none passes more (AHL_BOX_TRACE: the calls in the roles' logs)
+#   fds    the sandboxes of every kind (box.sh: the shell's, native services' (idmap2d's too), the system's packages', an app's
+#          with an isolated process, a shared user id's two packages) start on dbus-daemon's standard session bus, which takes
+#          16 descriptors per message (a portal call passes one per path and forwarded descriptor, and stdin, stdout, stderr;
+#          none for a view of the data directory given by its name, layout.sh): no portal call fails, an app's passes at most
+#          8, every other at most 7 (AHL_BOX_TRACE: the calls in the roles' logs); every socket path in the data directory
+#          has at most 107 bytes
 #   The session bus of every case is dbus-daemon's standard one (dbus-run-session without a configuration of its own).
 #   entries desktop entries through the session's DynamicLauncher portal (a fake one, tests/smoke/portalfake.py): an installation
 #          offers its entry (PrepareInstall, Install), an app without a launcher activity costs the portal no call, a portal that
@@ -174,7 +182,11 @@ mkdir -p $O/apk; for a in hello gamepad senstest bt systest web camtest camtest2
 [ $C = update ] && [ -z "$FP_UPDATE_COMMIT" ] && { echo "devcase.sh update: FP_UPDATE_COMMIT, the commit to update to" >&2; exit 2; }
 { [ $C = win ] || [ $C = camdialog ] || [ $C = arm64win ] || [ $C = microg ] || [ $C = gamepad ] || [ $C = setup ] || [ $C = setupneg ]; } && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh $C: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
 COMP=${FP_COMPOSITOR:-kwin}; case $COMP in kwin|mutter) ;; *) echo "devcase.sh: FP_COMPOSITOR kwin or mutter" >&2; exit 2;; esac
-cp $F/devcase-in.sh $O/in.sh; cp $S/pidns.sh $S/datapath.sh $S/lazyend.sh $S/lmkd.sh $S/rpcrace.sh $S/rpcrace.py $S/campid.sh $S/nspid.py $S/arm64check.sh $S/microgcheck.sh $S/viewdump.py $O/; HT=$(mktemp -d /tmp/ahl-dev.XXXXXX)
+cp $F/devcase-in.sh $O/in.sh; cp $S/pidns.sh $S/datapath.sh $S/lazyend.sh $S/lmkd.sh $S/rpcrace.sh $S/rpcrace.py $S/campid.sh $S/nspid.py $S/arm64check.sh $S/microgcheck.sh $S/viewdump.py $O/
+# every case under a home of its own, short enough for the sockets' paths (the data directory at most 78 bytes): the data
+# directory is the Flatpak's sandbox directory there, HT (apk-starter's default; layout.sh), where the portal finds the
+# directories it gives sub-sandboxes by name; nothing of it is a --filesystem of the run
+RH=$(mktemp -d /tmp/ahlh.XXXXXX); export HOME=$RH; HT=$RH/.var/app/$ID/sandbox; mkdir -p $HT
 case $C in setup*) cp $F/../tests/probes/setup/setupcheck.sh $O/; rm -f $O/apk/gapp.apk $O/shot-want; [ -z "$FP_GAPP" ] || cp $FP_GAPP $O/apk/gapp.apk; echo "$FP_GPKG" > $O/gpkg
   [ $C = setup ] || [ -n "$FP_STARTER_APK" ] || { echo "devcase.sh setupneg: FP_STARTER_APK, the variant of the starter app" >&2; exit 2; };; esac
 [ $C = microg ] && { mkdir -p $O/microg; cp ${FP_MICROG:?the directory with the APKs of microG}/*.apk $O/microg/ || exit 2; }   # into the Flatpak with OUTDIR
@@ -185,8 +197,6 @@ HS=; if [ $C = download ]; then   # outside the Flatpak: the local HTTP server (
   mkdir -p $O/www; echo "AHL download $$-$RANDOM" > $O/www/file.txt
   python3 -I -u -m http.server 0 --bind 127.0.0.1 --directory $O/www > $O/http.log 2>&1 & HS=$!
   for i in $(seq 50); do sed -n 's/.* port \([0-9]*\).*/\1/p' $O/http.log | head -1 > $O/port; [ -s $O/port ] && break; sleep 0.1; done; fi
-# olddata, devall: apk-starter's own data directory, under a home short enough for its socket paths (at most 78 bytes)
-RH=; if [ $C = olddata ] || [ $C = devall ] || [ $C = docfile ] || [ $C = crash ] || [ $C = jdwp ]; then RH=$(mktemp -d /tmp/ahlh.XXXXXX); export HOME=$RH; fi
 # crash: outside the Flatpak, the broker of this run (its data directory is below RH) killed when in.sh asks (OUTDIR/kill-want)
 [ $C = crash ] && { rm -f $O/kill-want $O/kill-done; ( for i in $(seq 3000); do [ -e $O/kill-want ] && break; sleep 0.1; done; [ -e $O/kill-want ] || exit 0
   p=$(pgrep -f "ahl.D broker $RH/" | head -1); [ -n "$p" ] && kill -KILL $p; echo "killed ${p:-none}" > $O/kill-done ) & }
@@ -305,16 +315,16 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     ( for i in $(seq 1200); do [ -e '$O'/docfile-want ] && break; sleep 0.25; done
       timeout 120 flatpak run --user --branch='$BR' --file-forwarding --command=apk-starter '$ID' --uri @@u file://'$DD'/notiz.txt @@ io.github.jimbambuli.ahl.st > '$O'/docfile.txt 2>&1
       echo "rc $?" >> '$O'/docfile.txt; touch '$O'/docfile-done ) & fi
-  flatpak run --user --die-with-parent --branch='$BR' $([ '$C' = sensors ] && echo --system-no-talk-name=net.hadess.SensorProxy) $([ '$C' = bt ] && echo --system-no-talk-name=org.bluez) $([ '$C' = gamepad ] && echo --nodevice=input) --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' '$C'
+  flatpak run --user --die-with-parent --branch='$BR' $([ '$C' = sensors ] && echo --system-no-talk-name=net.hadess.SensorProxy) $([ '$C' = bt ] && echo --system-no-talk-name=org.bluez) $([ '$C' = gamepad ] && echo --nodevice=input) --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' '$C'
   if [ '$C' = update ]; then   # the update between two starts (no world runs), then a start without a change
     flatpak update --user -y --noninteractive --commit='"$FP_UPDATE_COMMIT"' '$ID'//'$BR' > '$O'/update.txt 2>&1; echo "update rc $?" >> '$O'/update.txt
-    for n in 2 3; do flatpak run --user --die-with-parent --branch='$BR' --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' update$n; done; fi
-  [ '$C' = entries ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' entries2   # the next start
-  [ '$C' = camdialog ] && { flatpak permissions devices > '$O'/permissions-allowed.txt 2>&1; flatpak run --user --die-with-parent --branch='$BR' --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' camdialog2; }   # the next start: the desktop kept the yes
-  [ '$C' = keep ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' keep2   # the next start on the same data
-  [ '$C' = gamepad ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' gamepad2   # the next start, with the rights of the manifest
-  [ '$C' = sensors ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' sensors2   # the next start, with the rights of the manifest
-  [ '$C' = bt ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' bt2   # the next start, with the rights of the manifest
+    for n in 2 3; do flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' update$n; done; fi
+  [ '$C' = entries ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' entries2   # the next start
+  [ '$C' = camdialog ] && { flatpak permissions devices > '$O'/permissions-allowed.txt 2>&1; flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' camdialog2; }   # the next start: the desktop kept the yes
+  [ '$C' = keep ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' keep2   # the next start on the same data
+  [ '$C' = gamepad ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' gamepad2   # the next start, with the rights of the manifest
+  [ '$C' = sensors ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' sensors2   # the next start, with the rights of the manifest
+  [ '$C' = bt ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' bt2   # the next start, with the rights of the manifest
   kill $(jobs -p) 2>/dev/null; true' > $O/run.txt 2>&1
 echo "flatpak run rc=$? $(( $(date +%s)-t0 )) s" >> $O/run.txt; [ -n "$HS" ] && { kill $HS; wait $HS; } 2>/dev/null; sleep 6   # sub-sandboxes end with their spawn (box.sh, render-server.sh)
 [ $C = devall ] && flatpak override --user --reset $ID
@@ -322,8 +332,7 @@ echo "flatpak run rc=$? $(( $(date +%s)-t0 )) s" >> $O/run.txt; [ -n "$HS" ] && 
 L=$(for p in $(pgrep -u $(id -u)); do { grep -qs "name=$ID" /proc/$p/root/.flatpak-info && grep -qs "branch=$BR" /proc/$p/root/.flatpak-info; } \
   || tr '\0' ' ' < /proc/$p/cmdline 2>/dev/null | grep -q "$HT" && echo "$p $(tr '\0' ' ' < /proc/$p/cmdline | cut -c1-120)"; done)
 echo "$L" | grep . > $O/left.txt; cp -r $HT/log $O/home-log 2>/dev/null
-findmnt -rn -o TARGET | grep -q "^$HT" || rm -rf $HT
-[ -n "$RH" ] && { findmnt -rn -o TARGET | grep -q "^$RH" || rm -rf $RH; }
+findmnt -rn -o TARGET | grep -q "^$RH" || rm -rf $RH
 [ -n "$DD" ] && rm -rf $DD
 echo "leftover processes $(grep -c . $O/left.txt)" >> $O/run.txt
 ok=0; : > $O/summary.txt
@@ -506,14 +515,23 @@ case $C in
     chk "work: artd merges it into the reference profile; the background dexopt compiles it speed-profile (reason bg-dexopt)" \
       "grep -qE '/primary.prof [1-9][0-9]*\$' $O/ref-work.txt && grep -qE '\\[status=speed-profile\\] \\[reason=bg-dexopt' $O/status-bg-work.txt";;
   fds)
-    # the portal calls of box.sh and render-server.sh, traced: descriptors = exposed paths + forwarded descriptors + 3 (stdio)
-    awk '/^\++ .*flatpak-spawn .*--sandbox/ {n = gsub(/--sandbox-expose-path|--forward-fd/, ""); print n + 3}' $O/home-log/*.log > $O/fds.txt 2>/dev/null
-    echo "portal calls $(grep -c . $O/fds.txt), descriptors per call at most $(sort -n $O/fds.txt | tail -1)" >> $O/summary.txt
+    # the portal calls of box.sh and render-server.sh, traced: descriptors = exposed paths + forwarded descriptors + 3 (stdio);
+    # a view by its name (--sandbox-expose[-ro]=NAME) none. Per call its kind: an app's sandbox (appzygote-in), the system's
+    # packages' (sys), the shell's (am-in), a native service's (hal-in: its program), a render server's
+    awk '/^\++ .*flatpak-spawn .*--sandbox/ { t = "render-server"; if (match($0, /box\.sh (am|hal|appzygote)-in [^ ]*/)) { split(substr($0, RSTART, RLENGTH), w, " "); t = w[2] " " w[3] }
+      if (t ~ /^appzygote-in sys$/) t = "system-packages"; else if (t ~ /^appzygote-in/) t = "app"; else if (t ~ /^hal-in/) { if (match($0, /hal-in [^ ]* [0-9]* [^ ]*/)) { split(substr($0, RSTART, RLENGTH), w, " "); t = "hal " w[4] } }
+      n = gsub(/--sandbox-expose-path|--forward-fd/, ""); m = gsub(/--sandbox-expose(-ro)?=/, ""); print n + 3, t, "names", m }' $O/home-log/*.log > $O/fds.txt 2>/dev/null
+    sort -k2 -u $O/fds.txt | sort -k2 > $O/fds-kinds.txt
+    echo "portal calls $(grep -c . $O/fds.txt), descriptors per call at most $(sort -n $O/fds.txt | tail -1 | cut -d' ' -f1): app $(awk '$2 == "app"' $O/fds.txt | sort -n | tail -1 | cut -d' ' -f1), other $(awk '$2 != "app"' $O/fds.txt | sort -n | tail -1 | cut -d' ' -f1)" >> $O/summary.txt
+    # the longest socket path in the data directory (a Unix socket's path: at most 107 bytes and its end)
+    echo "longest socket path $(cat $O/sockmax.txt 2> /dev/null)" >> $O/summary.txt
     chk "the system's packages' sandbox started (the WebView provider's process)" "grep -q 'system zygote: com.android.webview:webview_service uid [0-9]* seq [0-9]* forked by AOSP.s zygote' $O/broker.log"
     chk "an app's sandbox with an isolated process (the WebView's renderer) started, the page drawn" "grep -q 'system zygote: com.android.webview:sandboxed_process0:[^ ]* isolated uid 99[0-9]* of io.github' $O/broker.log && grep -q 'WEB pixels .* background #e0f2f1' $O/app.txt"
     chk "a shared user id's sandbox with both packages started, each with its own directory of the shared storage (a marker there read and changed)" "[ \$(grep -c '^NSP done mark' $O/app.txt) -ge 2 ] && [ \$(grep -c '^NSP t ownext append .* =OPEN' $O/app.txt) -ge 2 ] && grep -q '^NSP t ownext read .*isoshare/files/ns-marker =OPEN' $O/app.txt && grep -q '^NSP t ownext read .*isoshare2/files/ns-marker =OPEN' $O/app.txt"
     chk "no portal call failed (the standard session bus: 16 descriptors per message)" "! grep -rq 'Portal call failed' $O/broker.log $O/home-log"
-    chk "every portal call passed at most 16 descriptors (traced calls of every kind: at least 8)" "[ \$(grep -c . $O/fds.txt) -ge 8 ] && [ \$(sort -n $O/fds.txt | tail -1) -le 16 ]";;
+    chk "every portal call passed at most 16 descriptors (traced calls of every kind: at least 8)" "[ \$(grep -c . $O/fds.txt) -ge 8 ] && [ \$(sort -n $O/fds.txt | tail -1 | cut -d' ' -f1) -le 16 ]"
+    chk "an app's sandbox at most 8 descriptors, every other at most 7; the views by name" "[ \$(awk '\$2 == \"app\"' $O/fds.txt | sort -n | tail -1 | cut -d' ' -f1) -le 8 ] && [ \$(awk '\$2 != \"app\"' $O/fds.txt | sort -n | tail -1 | cut -d' ' -f1) -le 7 ] && grep -q 'names [1-9]' $O/fds.txt"
+    chk "every socket path in the data directory has at most 107 bytes" "[ \$(cut -d' ' -f1 $O/sockmax.txt) -le 107 ]";;
   pidns) bash $O/pidns.sh check $O || ok=1;;
   datapath) bash $O/datapath.sh check $O || ok=1;;
   lazyend) bash $O/lazyend.sh check $O || ok=1;;
@@ -597,8 +615,16 @@ case $C in
     chk "apk-starter boot: the broker serves" "grep -q '^boot rc 0 ' $O/boot.txt && grep -q '^list rc 0' $O/list.txt"
     chk "... and says where the earlier version's data is kept" "grep -q 'the data of an earlier version of APK Starter is kept unchanged in .*/data/ahl.earlier-1' $O/boot.txt"
     chk "the earlier data moved whole: its registry, its links, an app's file" "grep -q 'dalvik-cache -> /run/ahl/boot' $O/datadir.txt && grep -q 'resource-cache -> /run/ahl/resource-cache' $O/datadir.txt && grep -qx kept $O/datadir.txt && ! grep -q ' broker.lock\$' $O/datadir.txt"
-    chk "the new data directory has this layout" "grep -qx 'AHL 0.9.9 device world' $O/datadir.txt"
+    chk "the new data directory has this layout; none made at the old place" "grep -qx 'AHL 0.9.9 device world' $O/datadir.txt && ! grep -qE ' ahl\$' $O/datadir.txt"
     chk "apk-starter stop: stopped, no error message of the instance's end (kill -1)" "grep -q '^stopped' $O/stop.txt && ! grep -q 'kill: (-1)' $O/broker.log $O/boot.txt $O/stop.txt";;
+  move)
+    chk "the data of 0.9.9 at the old place: hello installed and started there, links by that place's path, the shared directories in broker/" "grep -q Success $O/install0.txt && grep -q '^broker/data/io.github.jimbambuli.ahl.hello -> .*/data/ahl/apps/io.github.jimbambuli.ahl.hello/ce\$' $O/olddir.txt && grep -q ' dalvik-cache\$' $O/olddir.txt"
+    chk "a command while the sandbox directory is not empty: nothing moved, said so" "grep -q 'is not moved: .* is not empty' $O/move0.txt && grep -q 'move0 rc 1' $O/move0.txt && grep -qx io.github.jimbambuli.ahl.hello $O/after0.txt"
+    chk "the next one moves it, says so; the old place is gone" "grep -q 'the data of APK Starter (its apps and their data) moved from .*/data/ahl to .*/sandbox' $O/boot.txt && grep -q '^boot rc 0 ' $O/boot.txt && grep -q 'No such file' $O/datadir.txt"
+    chk "hello installed, its data and its directory of the shared storage kept" "grep -q 'io.github.jimbambuli.ahl.hello' $O/list.txt && grep -qx 'ce kept' $O/datadir.txt && grep -qx 'storage kept' $O/datadir.txt"
+    chk "the world's links name the new place, none the old one, none dangles in its /data" "grep -qx 'links to the old place 0' $O/datadir.txt && grep -qE '^links to the new place [1-9]' $O/datadir.txt && grep -qx 'dangling links in broker/ 0' $O/datadir.txt"
+    chk "dalvik-cache, keychain, resource-cache directly in the data directory, the world's /data links there" "[ \$(grep -c '^link .* /.*/sandbox/\(dalvik-cache\|keychain\|resource-cache\)\$' $O/datadir.txt) = 3 ]"
+    chk "the world starts on it; hello starts (onResume)" "grep -q '^start rc 0' $O/start.txt && ! grep -q 'resumed before \([0-9]*\) after \1\$' $O/start.txt && grep -q '^stopped' $O/stop.txt";;
   docfile)
     chk "apk-starter boot: the broker serves; the app installed" "grep -q '^boot rc 0 ' $O/boot.txt && grep -q 'Success' $O/install-st.txt"
     chk "a second instance with the desktop entry's command (--file-forwarding): the file through the document portal, the app started" "grep -qx 'rc 0' $O/docfile.txt"
