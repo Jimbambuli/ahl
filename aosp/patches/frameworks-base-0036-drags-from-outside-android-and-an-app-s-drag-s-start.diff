@@ -8,7 +8,8 @@ access to its URIs, granted on behalf of the uid the host names) of no window, w
 windows that may take it get DRAG_STARTED as from an app's drag. The host tells where it is (moveExternalDrag: its location
 to the window under it, DRAG_EXITED to the one before, as InputDispatcher sends them for a pointer's drag), its drop with
 the data (dropExternalDrag: the window's DROP as for a pointer's, with its DragAndDropPermissions) or that it left
-(cancelExternalDrag); its end callback hears whether a window consumed the drop. Without a surface there is no animation.
+(cancelExternalDrag); its end callback hears whether a window consumed the drop. Without a surface there is no animation;
+InputDispatcher's drop or motion of a pointer's drag that ended, whose input is not torn down yet, does not reach it.
 
 IDragDropCallback.dragStarted tells the host an app's drag after its start, with its flags (whether it may leave the app's
 window) and data; WindowManagerInternal.cancelDragAndDrop ends it when the host carries it on outside Android.
@@ -107,6 +108,32 @@ diff --git a/services/core/java/com/android/server/wm/DragDropController.java b/
      /**
       * This is called from the drop target window that received ACTION_DROP
       * (see DragState#reportDropWindowLock()).
+@@ -513,10 +581,11 @@ class DragDropController {
+      */
+     void handleMotionEvent(boolean keepHandling, int displayId, float newX, float newY) {
+         synchronized (mService.mGlobalLock) {
+-            if (!dragDropActiveLocked()) {
++            if (!dragDropActiveLocked() || mDragState.isExternal()) {
+                 // The drag has ended but the clean-up message has not been processed by
+                 // window manager. Drop events that occur after this until window manager
+                 // has a chance to clean-up the input handle.
++                // (An external drag has no input of its own: the events are an ended drag's.)
+                 return;
+             }
+ 
+@@ -572,6 +641,12 @@ class DragDropController {
+         }
+ 
+         synchronized (mService.mGlobalLock) {
++            if (mDragState == null || mDragState.isExternal()) {
++                // InputDispatcher's drop of a pointer's drag that ended (its input not torn down yet): an external
++                // drag's drop is the host's
++                Slog.w(TAG_WM, "Drop of an ended drag while an external drag is in progress.");
++                return;
++            }
+             mDragState.reportDropWindowLock(token, x, y);
+         }
+     }
 diff --git a/services/core/java/com/android/server/wm/DragState.java b/services/core/java/com/android/server/wm/DragState.java
 --- a/services/core/java/com/android/server/wm/DragState.java
 +++ b/services/core/java/com/android/server/wm/DragState.java
