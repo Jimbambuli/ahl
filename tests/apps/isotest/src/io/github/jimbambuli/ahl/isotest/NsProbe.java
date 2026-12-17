@@ -86,9 +86,12 @@ public class NsProbe extends Activity {
             else if ("walk".equals(step)) walk(i.getStringExtra("other"), i.getStringExtra("roots"));
             else if ("smaps".equals(step)) smaps();
             else if ("flood".equals(step)) flood(i.getIntExtra("seconds", 15));
-            else if ("die".equals(step)) {   // its task goes (nothing to start again), then its process ends by a signal, as the kernel ends one
-                finishAndRemoveTask();
-                new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> Process.sendSignal(Process.myPid(), 9), 1000);
+            else if ("die".equals(step)) {   // its process ends by a signal, as the kernel ends one, while the activity is resumed
+                // (after this step's line): the process of the top activity is no empty one, which ActivityManagerService may end
+                // first (a finished activity's, once the world has more than config_customizedMaxCachedProcesses leaves: "empty #3",
+                // a record of that kill, not of the signal). The activity has no saved state and goes with its process
+                // (ActivityRecord.handleAppDied), nothing starts again
+                new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> Process.sendSignal(Process.myPid(), 9));
             }
             else if ("look".equals(step)) for (String p : i.getStringExtra("paths").split(",")) open("look:" + p.substring(0, p.indexOf('=')), "list", p.substring(p.indexOf('=') + 1), DIR);
             else if ("paths".equals(step)) paths(i.getStringExtra("mate"), i.getStringExtra("other"), i.getStringExtra("host"));
