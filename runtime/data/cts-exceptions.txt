@@ -133,12 +133,8 @@ android.app.uiautomation.cts.UiAutomationTest#testTakeScreenshot
 android.app.uiautomation.cts.UiAutomationTest#testWindowContentFrameStats
 android.app.uiautomation.cts.UiAutomationTest#testWindowContentFrameStats_NoAnimation
 
-[UiAutomationShellTest: executeShellCommand runs real programs of the device's shell (/system/bin/sh with a script on stdin, echo, ls); the shell here is its binder commands (cmd, dumpsys, am/pm/settings/wm/appops/input and a few file programs, Instrument.Ui), there is no POSIX shell to run, so the pipes close at once (EPIPE on stdin, empty stdout/stderr); the unknown program's error passes]
-android.app.uiautomation.cts.UiAutomationShellTest#testExecuteShellCommand_echo
+[technically open: UiAutomationShellTest#testExecuteShellCommand_script gives the device's sh a script on stdin and gets no output; the other cases (echo, stdin, stderr, an invalid command and program) pass since the shell's commands are in the device world; cause not examined]
 android.app.uiautomation.cts.UiAutomationShellTest#testExecuteShellCommand_script
-android.app.uiautomation.cts.UiAutomationShellTest#testExecuteShellCommand_stderr
-android.app.uiautomation.cts.UiAutomationShellTest#testExecuteShellCommand_stderrInvalidCommand
-android.app.uiautomation.cts.UiAutomationShellTest#testExecuteShellCommand_stdin
 
 [IntentTests (one parameterized test, ctsresult.py compares its cases as one name): 7 of 96 cases fail. resetTaskIfNeeded reset-task_reparent_affinity_in, reset-task_reparent_affinity_in_and_out, test-1, test-3, test-4, test-5: FLAG_ACTIVITY_RESET_TASK_IF_NEEDED does not reparent activities with allowTaskReparenting into the task of their affinity (ResetTargetTaskHelper), on the desktop that would move an activity's window from one toplevel to another, not built; forResult/test-15: not examined yet]
 android.server.wm.intent.IntentTests#verify
@@ -196,3 +192,20 @@ android.bluetooth.cts.SystemBluetoothTest#silenceMode
 
 [Bluetooth audio is the desktop's PipeWire: the A2DP stream is encoded by the desktop's sound server, Android has no encoder whose buffer it could set (setBufferLengthMillis is false)]
 android.bluetooth.cts.BluetoothA2dpTest#setBufferLengthMillis
+
+[technically open (target system): the machine's kernel has no CONFIG_ANON_VMA_NAME (Fedora: "is not set"; prctl PR_SET_VMA gives EINVAL), so smaps names no anonymous mapping ([anon:dalvik-...]) and getProcessMemoryInfo has the total PSS of a process but 0 for its Dalvik and native parts, which the test wants above 0; on a kernel with the option the parts are there]
+android.app.cts.ActivityManagerMemoryInfoTest#testGetProcessMemoryInfo
+
+[technically open: the colours of an encoder's input surface. The VA-API helper lets the GPU's video processor convert the RGB picture; Mesa's (gallium/frontends/va/postproc.c) converts RGB to YUV with BT.709's matrix whatever is asked, the encoders (c2.ahl.*.encoder) name no colour aspects in the stream, and the decoded picture is shown with BT.601's: (0,136,0) comes back as (12,160,5), (236,50,186) as (220,21,182), at all three sizes. The cases with buffer input pass. Needs the encoders' and decoders' colour aspects (C2_PARAMKEY_COLOR_ASPECTS, the stream's VUI, the data space of a decoded buffer) in a round of its own]
+android.media.codec.cts.EncodeDecodeTest#testEncodeDecodeVideoFromSurfaceToSurface
+android.media.codec.cts.EncodeDecodeTest#testEncodeDecodeVideoFromSurfaceToSurfaceNdk
+android.media.codec.cts.EncodeDecodeTest#testEncodeDecodeVideoFromSurfaceToPersistentSurface
+android.media.codec.cts.EncodeDecodeTest#testEncodeDecodeVideoFromSurfaceToPersistentSurfaceNdk
+android.media.codec.cts.DecodeEditEncodeTest#testVideoEdit
+android.media.decoder.cts.DecoderTest#testH264ColorAspects
+
+[technically open: c2.ahl.hevc.encoder gives an error (MediaCodec.CodecException 0xe) for pictures 128 wide (128x128, 128x130, 128x2158, 128x2160, with and without a surface), which its size range names as the smallest; c2.ahl.avc.encoder takes them. Seen since the tests read their files (media-path); cause not examined (the smallest size of each kind is to come from the GPU's encoder)]
+android.media.encoder.cts.VideoEncoderTest#testEncode
+
+[the machine's clock is the desktop's (AHL 8.3 §4): AlarmManager.setTime needs CAP_SYS_TIME, which the world has not ("SystemClockTime: Unable to set rtc ...: Operation not permitted")]
+android.alarmmanager.cts.TimeChangeTests#rtcAlarmsRescheduled

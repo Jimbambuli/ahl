@@ -1,10 +1,11 @@
 #!/usr/bin/python3
-# mempress.py OUTDIR MAX_S FLOOR_MB: memory pressure of the whole machine, for tests/hardware/mempressure.sh (a test machine
-# only). Takes anonymous memory in steps until the machine's MemAvailable is at FLOOR_MB, then keeps giving back and taking
-# its oldest step, so that every allocation has the kernel reclaim. Ends when OUTDIR/press-stop appears or after MAX_S
+# mempress.py OUTDIR MAX_S FLOOR_MB: memory pressure of the whole machine, for tests/hardware/mempressure.sh and
+# lmkdpressure.sh (a test machine only). Takes anonymous memory in steps until the machine's MemAvailable is at FLOOR_MB
+# or half of its swap is used (clear of systemd-oomd's swap limit), then keeps giving back and taking its oldest step, so
+# that every allocation has the kernel reclaim. Ends when OUTDIR/press-stop appears or after MAX_S
 # seconds, and frees everything. The kernel's OOM killer takes this process first (oom_score_adj 1000), not the world.
-# One line each half second in OUTDIR/press.txt: seconds, MemAvailable and MemFree in MB, the machine's memory pressure
-# ("some" and "full" avg10), the MB held.
+# One line each half second in OUTDIR/press.txt: seconds, MemAvailable, MemFree and SwapFree in MB, the machine's memory
+# pressure ("some" and "full" avg10), the MB held.
 import os, sys, time
 O, MAX_S, FLOOR = sys.argv[1], float(sys.argv[2]), int(sys.argv[3])
 STEP = 64 << 20
@@ -24,11 +25,11 @@ held, t0, last = [], time.time(), 0.0
 log = open(O + "/press.txt", "w")
 while time.time() - t0 < MAX_S and not os.path.exists(O + "/press-stop"):
     m = mem()
-    if m["MemAvailable"] > FLOOR + (STEP >> 20): held.append(take(STEP))
+    if m["MemAvailable"] > FLOOR + (STEP >> 20) and m["SwapFree"] * 2 >= m["SwapTotal"]: held.append(take(STEP))
     elif held: held.pop(0); held.append(take(STEP))
     else: time.sleep(0.05)
     if time.time() - last >= 0.5:
         last = time.time()
-        print("%.1f avail %d free %d psi %s held %d" % (last - t0, m["MemAvailable"], m["MemFree"], psi(), len(held) * (STEP >> 20)), file=log, flush=True)
+        print("%.1f avail %d free %d swapfree %d psi %s held %d" % (last - t0, m["MemAvailable"], m["MemFree"], m["SwapFree"], psi(), len(held) * (STEP >> 20)), file=log, flush=True)
 held.clear()
 print("%.1f end%s" % (time.time() - t0, " (stopped)" if os.path.exists(O + "/press-stop") else " (time)"), file=log, flush=True)

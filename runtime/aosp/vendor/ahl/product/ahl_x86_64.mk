@@ -144,11 +144,23 @@ PRODUCT_PRODUCT_PROPERTIES += \
 # reports the first events of an unprivileged process' trigger far below its threshold (Linux 7.3: at 4 ms and at 157 ms
 # of stall for a threshold of 1990 ms), which ended a cached process at each start of the world with most of the
 # machine's memory free; and on a desktop the complete stall is nearly the partial one (measured on a machine of 32
-# threads with little to do: 312 of 321 ms). Everything else stays lmkd's default of a device that is not low on RAM.
+# threads with little to do: 312 of 321 ms).
+# lmkd ends the world's background only: its cached processes when the machine's free memory is below the watermarks
+# (lmkd's default, oom adj above the previous app's), and under thrashing nothing the user sees or hears (above the
+# perceptible apps'). On a desktop the memory is mostly taken by programs that are not the world's, which lmkd cannot
+# end: measured on a machine of 24 GB with a program taking all of it, lmkd with a device's settings ended every process
+# registered with it within a second, the foreground app last, and the shortage stayed. So no rule that goes down to the
+# foreground: none on low swap (0: with compressed swap in RAM, a desktop's default, lmkd counts the swap as low as soon
+# as the RAM is), the watermark still breached after a kill ends what a breached watermark does, and no thrashing is
+# critical. Beyond the world's background the desktop decides (the kernel, systemd-oomd). The rest: lmkd's defaults of a
+# device that is not low on RAM.
 PRODUCT_PRODUCT_PROPERTIES += \
     ro.lmk.psi_window_size_ms=2000 \
     ro.lmk.psi_partial_stall_ms=140 \
-    ro.lmk.psi_complete_stall_ms=0
+    ro.lmk.psi_complete_stall_ms=0 \
+    ro.lmk.swap_free_low_percentage=0 \
+    ro.lmk.pressure_after_kill_min_score=701 \
+    ro.lmk.thrashing_limit_critical=2147483647
 # Android's media volume starts at its full level (AHL draft 7.3 §7, Entscheid 9: bus volume = AOSP's behaviour plus the
 # desktop's mixer): an app's stream reaches its PipeWire node unchanged and the desktop's mixer sets how loud it is, as for
 # every other program of the desktop. AOSP's default is a phone's, a third of the steps (AudioService: 5 of 15, the volume
