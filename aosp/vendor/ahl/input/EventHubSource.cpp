@@ -399,10 +399,12 @@ private:
                         InputDeviceClass::TOUCH | InputDeviceClass::TOUCH_MT | InputDeviceClass::TOUCHPAD))
             return nullptr;
         if (classes.test(InputDeviceClass::GAMEPAD)) return "game controller";
-        const char* kind = classes.test(InputDeviceClass::JOYSTICK) ? "game controller"
-                : classes.test(InputDeviceClass::SENSOR)            ? "motion sensor"
-                : classes == ftl::Flags<InputDeviceClass>(InputDeviceClass::VIBRATOR) ? "vibrator"
-                                                                    : nullptr;
+        ftl::Flags<InputDeviceClass> own = classes;   // what the device does (EXTERNAL: where it is)
+        own.clear(InputDeviceClass::EXTERNAL);
+        const char* kind = own.test(InputDeviceClass::JOYSTICK)                         ? "game controller"
+                : own.test(InputDeviceClass::SENSOR)                                    ? "motion sensor"
+                : own == ftl::Flags<InputDeviceClass>(InputDeviceClass::VIBRATOR)       ? "vibrator"
+                                                                                        : nullptr;
         if (kind == nullptr) return nullptr;
         for (int32_t code = 1; code <= KEY_MAX; code++) {   // the keys EventHub counts as a keyboard's (openDeviceLocked)
             if (code == BTN_MISC) code = BTN_WHEEL;
