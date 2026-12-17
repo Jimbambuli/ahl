@@ -65,10 +65,13 @@ n=$(new $L); chk "the same file again: not installed again" '[ $(rc $CLI $B/st.a
 outer_pid() { local f p; for f in $(find /proc/[0-9]*/fd/7 -lname "$(readlink -f $AHL_HOME)/broker.lock" 2> /dev/null); do p=${f#/proc/}; p=${p%%/*}
   [ "$(awk '/^NSpid:/{print $NF}' /proc/$p/status 2> /dev/null)" = "$1" ] && { echo $p; return; }; done; }
 VM=$(outer_pid $(grep -oE "broker pid [0-9]+" $BL | tail -1 | cut -d" " -f3)); echo "broker outer pid ${VM:-none}" >> $O/summary.txt
-[ -z "$VM" ] || kill -STOP $VM
-$CLI start $P > $O/gone.txt 2>&1 < /dev/null & c=$!; sleep 1.5; [ -z "$VM" ] || kill -KILL $VM; wait $c; c=$?
+# a command the broker has taken and that stays with it (am monitor, until its input ends), then the broker is killed
+rm -f $O/hold; mkfifo $O/hold; $CLI shell cmd activity monitor > $O/gone.txt 2>&1 < $O/hold & c=$!; exec {HOLD}> $O/hold
+for i in $(seq 100); do grep -q "Monitoring activity manager" $O/gone.txt && break; sleep 0.1; done
+[ -z "$VM" ] || kill -KILL $VM; wait $c; c=$?; exec {HOLD}>&-; rm -f $O/hold
 chk "the broker dies meanwhile: said, with its log" '[ $c = 1 ] && grep -q "the Android services ended unexpectedly, see $BL" $O/gone.txt'
-# the next command, at once (the crashed broker's sandbox still ends): it waits for that end and starts the next broker itself
+# the next command, at once (the crashed broker's sandbox still ends, its sockets are still there): it reaches no broker,
+# waits for that end, starts the next broker itself and runs
 chk "... the next command starts the services anew by itself (no stop needed)" '[ -n "$VM" ] && [ $(rc $CLI --list) = 0 ] && grep -q "^$P" $O/last.txt && ! grep -q "ended unexpectedly" $O/last.txt'
 VM2=$(outer_pid $(grep -oE "broker pid [0-9]+" $BL | tail -1 | cut -d" " -f3)); echo "broker outer pid after the crash ${VM2:-none}" >> $O/summary.txt
 chk "... a new broker serves" '[ -n "$VM2" ] && [ "$VM2" != "$VM" ] && kill -0 $VM2'
