@@ -401,7 +401,7 @@ static void list_links(const char* dir) {
         const int32_t fd = open(dev, O_PATH | O_CLOEXEC);   // what the link leads to, as the kernel names it
         if (fd < 0) continue;
         snprintf(name, sizeof(name), "/proc/self/fd/%d", fd);
-        const ssize_t r = NEXT(readlink)(name, real, sizeof(real) - 1);
+        const ssize_t r = NEXT(readlinkat)(AT_FDCWD, name, real, sizeof(real) - 1);   // the kernel's name (descriptor_path)
         close(fd);
         if (r <= 1 || real[0] != '/') continue;
         if (add_link(real, (size_t)r, dev, strlen(dev)) != 0) break;
@@ -448,13 +448,15 @@ static size_t device_path(const char* real, size_t len, char* out) {
     return dev_len + (len - best);
 }
 // readlink of /proc/self/fd/N (the R bytes in BUF of N, the kernel's answer): the descriptor's device path. The whole name is
-// read again if BUF may have cut it; the device path is cut to BUF as the kernel cuts a name
+// read again if BUF may have cut it; the device path is cut to BUF as the kernel cuts a name. The kernel's names are read by
+// libc's readlinkat: its readlink calls readlinkat, which is this library's (below), and would give the device path already
+// (toybox's readlink, whose first buffer is 64 bytes, printed the start of the kernel's name with the device path's length)
 static ssize_t descriptor_path(const char* p, char* buf, size_t n, ssize_t r) {
     if (r <= 0 || strncmp(p, "/proc/self/fd/", 14) != 0) return r;
     char real[PATH_MAX], dev[PATH_MAX];
     const char* name = buf;
     if ((size_t)r == n) {
-        r = NEXT(readlink)(p, real, sizeof(real));
+        r = NEXT(readlinkat)(AT_FDCWD, p, real, sizeof(real));
         if (r <= 0) return r;
         name = real;
     }
