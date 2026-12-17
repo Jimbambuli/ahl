@@ -110,11 +110,12 @@ read -r TW TH < <(at $T1); TOP=$((Y + Hh - TH))   # the window's top on the scre
 input abs $((X + W / 2)) $((Y + Hh / 2)) sleep 300; shot light   # (the pointer off the caption's buttons)
 LIGHT=$(px light $((X + W / 2)) $((TOP + 2)))
 # GNOME: libadwaita's symbols as Adwaita's 16 px symbolic icons measure (window-minimize, window-close, go-previous): the box
-# of their dark pixels (darker than the middle of the header's #fafafb and the symbols' colour) in the buttons, light
-# SHOT X0 Y0 X1 Y1: "WxH" of the dark pixels there
+# of their ink (pixels darker than 220 of the header's 250: Adwaita's SVG at 16 px has the same boxes with alpha above 0.1;
+# the buttons' own circle is 230) in the buttons, light
+# SHOT X0 Y0 X1 Y1: "WxH" of the inked pixels there
 glyph() { python3 -I -c 'import sys; from PIL import Image
 im = Image.open(sys.argv[1]).convert("RGB"); x0, y0, x1, y1 = (int(v) for v in sys.argv[2:6])
-p = [(x, y) for x in range(x0, x1) for y in range(y0, y1) if sum(im.getpixel((x, y))) < 3 * 138]
+p = [(x, y) for x in range(x0, x1) for y in range(y0, y1) if sum(im.getpixel((x, y))) < 3 * 220]
 print("%dx%d" % (max(x for x, y in p) - min(x for x, y in p) + 1, max(y for x, y in p) - min(y for x, y in p) + 1) if p else "none")' $O/shot-$1.png $2 $3 $4 $5 2>/dev/null; }
 if [ $C = mutter ] && [ -n "$W" ]; then   # (46 px; buttons 34 px 3 apart, 7 from the edges; the app's icon in a button's place, Back 32 px)
   GC=$(glyph light $((X + W - 41)) $((TOP + 6)) $((X + W - 7)) $((TOP + 40))); GM=$(glyph light $((X + W - 78)) $((TOP + 6)) $((X + W - 44)) $((TOP + 40)))
