@@ -114,7 +114,8 @@ current() {
   if flock -n $W/run/next.lock true; then   # no broker of this version waits yet
     version > $W/run/update
     exec 9>&-; for i in $(seq 150); do running || break; sleep 0.1; done; exec 9> $W/run/cmd.lock; flock -s 9
-    running || return 1
+    # it ended (no app had work): this version takes over, its services start anew as after a boot
+    running || { echo "apk-starter: APK Starter was updated; the Android services start anew (as after a restart: background work, alarms and jobs too)" >&2; return 1; }
     launch broker-next   # in a Flatpak its instance outlives this one once it waits (next.lock), see serving_or_failed
     [ ! -f /.flatpak-info ] || { for i in $(seq 100); do flock -n $W/run/next.lock true || break; sleep 0.1; done; kill -9 $bp 2> /dev/null || true; }
   fi
