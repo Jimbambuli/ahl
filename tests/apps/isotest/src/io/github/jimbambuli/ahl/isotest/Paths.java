@@ -121,10 +121,10 @@ class Paths {
             + " program-list=" + plist + " program-real=" + preal + " kept=" + kept);
     }
 
-    /** a program run as an app runs one (Runtime.exec): the lines of its standard output, sorted, or null if it failed */
+    /** a program run as an app runs one (Runtime.exec): the lines of its output, sorted, or null if it failed */
     static String[] program(String... cmd) {
         try {
-            Process p = new ProcessBuilder(cmd).redirectError(ProcessBuilder.Redirect.DISCARD).start();
+            Process p = new ProcessBuilder(cmd).redirectErrorStream(true).start();
             String out = new String(p.getInputStream().readAllBytes()).trim();
             if (p.waitFor() != 0) return null;
             String[] r = out.isEmpty() ? new String[0] : out.split("\n");
