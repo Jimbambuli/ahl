@@ -84,6 +84,25 @@ int32_t VaapiControl::open(uint32_t kind, bool encoder) {
     return r != 0 ? r : fd;
 }
 
+bool VaapiControl::encoderLimits(uint32_t kind, Limits* out) {
+    if (kind >= AHL_VAAPI_KINDS || (mKinds >> (AHL_VAAPI_ENCODES + kind) & 1u) == 0u) return false;
+    std::lock_guard<std::mutex> l(mLock);
+    if (!mLimitsAsked[kind]) {
+        mLimitsAsked[kind] = true;
+        ahl_vaapi_msg m = {};
+        m.type = AHL_VAAPI_LIMITS;
+        m.status = static_cast<int32_t>(kind);
+        if (sendMsg(AHL_VAAPI_FD, m, -1) == 0 && recvMsg(AHL_VAAPI_FD, &m, nullptr) == 0 && m.type == AHL_VAAPI_DONE && m.status == 0) {
+            mLimits[kind] = {m.width, m.height, m.max_width, m.max_height};
+            ALOGI("encoder of kind %u: %ux%u to %ux%u", kind, m.width, m.height, m.max_width, m.max_height);
+        } else {
+            ALOGE("no picture sizes of the encoder of kind %u", kind);
+        }
+    }
+    *out = mLimits[kind];
+    return out->maxWidth != 0u;
+}
+
 VaapiSession::VaapiSession(uint32_t kind, bool encoder) {
     const int32_t fd = VaapiControl::get().open(kind, encoder);
     if (fd < 0) ALOGE("no VA-API %s session for kind %u: %s", encoder ? "encoder" : "decoder", kind, strerror(-fd));

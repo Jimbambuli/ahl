@@ -125,12 +125,26 @@ ndk::ScopedAStatus ModulePipeWire::populateConnectedDevicePort(AudioPort* audioP
     return ndk::ScopedAStatus::ok();
 }
 
-// The app buses as Automotive's configurations declare theirs: per bus a mix port with the primary output's PCM
+// The primary output's PCM profiles at the sound server's rate, as a sound card's HAL lists the rates of its card
+// (ModuleUsb): audio policy opens the output at that rate, AudioFlinger's mixer runs at the graph's rate, and a track at
+// the same rate needs no resampling. With the configuration's 44100 Hz on a graph of 48000 Hz a track of 48000 Hz had
+// 2 × (1028 + 2) frames (AudioSystem::calculateMinFrameCount); half of them, where ServerProxy::releaseBuffer wakes a
+// blocked writer, is more than the mixer takes in one cycle (1027.5), so an app's write and its head position moved
+// every second cycle. Without the sound server (no stream starts then) the configuration's rates.
+// Then the app buses as Automotive's configurations declare theirs: per bus a mix port with the primary output's PCM
 // profiles, an attached OUT_BUS device (no connection: attached, AudioPolicyConfig::loadFromAidl) with the address
 // "bus<i>" and the same profiles, and the route between them. Audio policy opens one output per bus at its start.
 std::unique_ptr<Module::Configuration> ModulePipeWire::withAppBuses(std::unique_ptr<Configuration>&& config) {
     if (config == nullptr) return std::move(config);
     Configuration& c = *config;
+    if (const int32_t rate = soundServerRate(); rate > 0) {
+        for (auto& p : c.ports) {
+            if (p.name != "primary output") continue;
+            for (auto& profile : p.profiles) {
+                if (profile.format.type == AudioFormatType::PCM) profile.sampleRates = {rate};
+            }
+        }
+    }
     std::vector<::aidl::android::media::audio::common::AudioProfile> profiles;
     for (const auto& p : c.ports) {
         if (p.name == "primary output") profiles = p.profiles;

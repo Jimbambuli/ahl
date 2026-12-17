@@ -301,17 +301,15 @@ EXPORT void ahl_pw_close(ahl_pw_stream* s) {
     free(s);
 }
 
-EXPORT int32_t ahl_pw_period(uint32_t rate, uint32_t* frames) {
+EXPORT int32_t ahl_pw_clock(uint32_t* quantum, uint32_t* rate) {
     if (!client()) return -ECONNREFUSED;
     pw_thread_loop_lock(pw.loop);
     int32_t r = client_connect();
-    const uint32_t quantum = pw.force_quantum != 0 ? pw.force_quantum : pw.quantum;
-    const uint32_t graph = pw.force_rate != 0 ? pw.force_rate : pw.rate;
+    *quantum = pw.force_quantum != 0 ? pw.force_quantum : pw.quantum;
+    *rate = pw.force_rate != 0 ? pw.force_rate : pw.rate;
     pw_thread_loop_unlock(pw.loop);
     if (r < 0) return r;
-    if (quantum == 0 || graph == 0) return -ENODATA;
-    *frames = (uint32_t)(((uint64_t)quantum * rate + graph - 1) / graph);
-    return 0;
+    return *quantum != 0 && *rate != 0 ? 0 : -ENODATA;
 }
 
 EXPORT ahl_pw_stream* ahl_pw_open(uint8_t is_input, uint32_t rate, uint32_t channels, uint32_t format,

@@ -28,7 +28,7 @@ struct PipeWire {
     ahl_pw_open_fn open = nullptr;
     ahl_pw_transfer_fn transfer = nullptr;
     ahl_pw_delay_fn delay = nullptr;
-    ahl_pw_period_fn period = nullptr;
+    ahl_pw_clock_fn clock = nullptr;
     ahl_pw_position_fn position = nullptr;
     ahl_pw_set_active_fn setActive = nullptr;
     ahl_pw_flush_fn flush = nullptr;
@@ -39,12 +39,12 @@ struct PipeWire {
         open = reinterpret_cast<ahl_pw_open_fn>(dlsym(l, "ahl_pw_open"));
         transfer = reinterpret_cast<ahl_pw_transfer_fn>(dlsym(l, "ahl_pw_transfer"));
         delay = reinterpret_cast<ahl_pw_delay_fn>(dlsym(l, "ahl_pw_delay"));
-        period = reinterpret_cast<ahl_pw_period_fn>(dlsym(l, "ahl_pw_period"));
+        clock = reinterpret_cast<ahl_pw_clock_fn>(dlsym(l, "ahl_pw_clock"));
         position = reinterpret_cast<ahl_pw_position_fn>(dlsym(l, "ahl_pw_position"));
         setActive = reinterpret_cast<ahl_pw_set_active_fn>(dlsym(l, "ahl_pw_set_active"));
         flush = reinterpret_cast<ahl_pw_flush_fn>(dlsym(l, "ahl_pw_flush"));
         close = reinterpret_cast<ahl_pw_close_fn>(dlsym(l, "ahl_pw_close"));
-        if (!open || !transfer || !delay || !period || !position || !setActive || !flush || !close) { LOG(ERROR) << "libahl_pipewire incomplete"; open = nullptr; }
+        if (!open || !transfer || !delay || !clock || !position || !setActive || !flush || !close) { LOG(ERROR) << "libahl_pipewire incomplete"; open = nullptr; }
     }
 };
 const PipeWire& pw() {
@@ -69,10 +69,16 @@ uint32_t bytesPerSample(uint32_t format) {
 }
 }  // namespace
 
+int32_t soundServerRate() {
+    uint32_t quantum = 0, rate = 0;
+    if (pw().open == nullptr || pw().clock(&quantum, &rate) != 0) return 0;
+    return static_cast<int32_t>(rate);
+}
+
 int32_t soundServerPeriodFrames(int32_t sampleRateHz) {
-    uint32_t frames = 0;
-    if (pw().open == nullptr || sampleRateHz <= 0 || pw().period(static_cast<uint32_t>(sampleRateHz), &frames) != 0) return 0;
-    return static_cast<int32_t>(frames);
+    uint32_t quantum = 0, rate = 0;
+    if (pw().open == nullptr || sampleRateHz <= 0 || pw().clock(&quantum, &rate) != 0) return 0;
+    return static_cast<int32_t>((static_cast<uint64_t>(quantum) * static_cast<uint32_t>(sampleRateHz) + rate - 1) / rate);
 }
 
 void setInputMuted(bool muted) {

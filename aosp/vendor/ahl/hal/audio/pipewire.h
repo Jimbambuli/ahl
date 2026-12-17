@@ -25,9 +25,9 @@ typedef ahl_pw_stream* (*ahl_pw_open_fn)(uint8_t is_input, uint32_t rate, uint32
 typedef int32_t (*ahl_pw_transfer_fn)(ahl_pw_stream* s, void* buf, uint32_t frames);
 /* the frames buffered between the HAL and the sound server's graph, and the graph's own delay */
 typedef int64_t (*ahl_pw_delay_fn)(ahl_pw_stream* s);
-/* the sound server's period (its graph's quantum, clock.quantum or clock.force-quantum of its settings) in frames at rate:
- * 0, or < 0 (-errno) if the sound server is not reached */
-typedef int32_t (*ahl_pw_period_fn)(uint32_t rate, uint32_t* frames);
+/* the sound server's clock: its graph's quantum in frames and its rate in Hz (clock.quantum and clock.rate of its settings,
+ * or clock.force-quantum and clock.force-rate): 0, or < 0 (-errno) if the sound server is not reached */
+typedef int32_t (*ahl_pw_clock_fn)(uint32_t* quantum, uint32_t* rate);
 /* the frames between the HAL and the device (playback: written, not yet presented; capture: captured, not yet read) at the
  * graph's last cycle, and that cycle's time (CLOCK_MONOTONIC, ns): 0, or -EAGAIN before the first cycle */
 typedef int32_t (*ahl_pw_position_fn)(ahl_pw_stream* s, int64_t* pending, int64_t* now_ns);

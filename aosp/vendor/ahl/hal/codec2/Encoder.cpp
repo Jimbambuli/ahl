@@ -20,6 +20,7 @@
 #include <media/stagefright/foundation/MediaDefs.h>
 #include <ui/GraphicBufferMapper.h>
 
+#include <algorithm>
 #include <cerrno>
 #include <cmath>
 #include <memory>
@@ -33,8 +34,19 @@ using ::aidl::android::hardware::graphics::common::PlaneLayoutComponentType;
 
 namespace {
 
-constexpr uint32_t kMinSize = 128;    // the smallest picture the GPU's encoder takes (VCN: 96x96 refused, 128x128 encoded)
+// the picture sizes the component offers: those the GPU's encoder takes (VaapiControl::encoderLimits: AMD's VCN takes
+// H.264 from 128x128, HEVC from 130x128), within 128x128 to 4096x2160 (media_codecs.xml)
+constexpr uint32_t kMinSize = 128;
 constexpr uint32_t kMaxWidth = 4096, kMaxHeight = 2160;
+uint32_t even(uint32_t v) { return (v + 1u) & ~1u; }   // the sizes are even (4:2:0)
+VaapiControl::Limits sizes(const EncoderKind& kind) {
+    VaapiControl::Limits l = {kMinSize, kMinSize, kMaxWidth, kMaxHeight}, gpu;
+    if (VaapiControl::get().encoderLimits(kind.kind, &gpu)) {
+        l = {even(std::max(kMinSize, gpu.minWidth)), even(std::max(kMinSize, gpu.minHeight)),
+             std::min(kMaxWidth, gpu.maxWidth & ~1u), std::min(kMaxHeight, gpu.maxHeight & ~1u)};
+    }
+    return l;
+}
 
 class Intf : public SimpleInterface<void>::BaseParams {
 public:
@@ -54,10 +66,11 @@ public:
         addParameter(DefineParam(mAttrib, C2_PARAMKEY_COMPONENT_ATTRIBUTES)
                 .withConstValue(new C2ComponentAttributesSetting(C2Component::ATTRIB_IS_TEMPORAL))
                 .build());
+        const VaapiControl::Limits l = sizes(kind);
         addParameter(DefineParam(mSize, C2_PARAMKEY_PICTURE_SIZE)
                 .withDefault(new C2StreamPictureSizeInfo::input(0u, 320, 240))
-                .withFields({C2F(mSize, width).inRange(kMinSize, kMaxWidth, 2),
-                             C2F(mSize, height).inRange(kMinSize, kMaxHeight, 2)})
+                .withFields({C2F(mSize, width).inRange(l.minWidth, l.maxWidth, 2),
+                             C2F(mSize, height).inRange(l.minHeight, l.maxHeight, 2)})
                 .withSetter(SizeSetter)
                 .build());
         addParameter(DefineParam(mFrameRate, C2_PARAMKEY_FRAME_RATE)

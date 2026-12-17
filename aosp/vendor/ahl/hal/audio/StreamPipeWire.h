@@ -9,6 +9,8 @@
 
 namespace aidl::android::hardware::audio::core {
 
+// the sound server's rate (its graph's) in Hz, 0 if it is not reached
+int32_t soundServerRate();
 // the sound server's period in frames at sampleRateHz, 0 if it is not reached
 int32_t soundServerPeriodFrames(int32_t sampleRateHz);
 

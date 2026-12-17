@@ -13,13 +13,13 @@
 #    communication device, Bluetooth SCO without a headset, the vibrate settings, the volume and the audio focus;
 #  - effects (AOSP's software effects of the effect HAL): an Equalizer measured by a Visualizer, an echo canceller;
 #  - recording: AudioRecord from the pipe source, its recording configuration, the microphone muted;
-#  - JobScheduler (a job with a network), AlarmManager (an alarm in 1.5 s), the AndroidKeyStore, local sockets, Doze;
+#  - MediaCodec: the first H.264 encoder and decoder of the codec list (the GPU's through VA-API where it has them);
+#  - JobScheduler (a job with a network), AlarmManager (an alarm in 1.5 s, its EXTRA_ALARM_COUNT), the AndroidKeyStore, local sockets, Doze;
 #  - WorkManager (the app io.github.jimbambuli.ahl.work): its requests reach JobScheduler (SystemJobService starts one), a
 #    OneTimeWorkRequest with a network and a delay runs (in the app's foreground WorkManager's GreedyScheduler may run it
 #    first, then without a network of JobParameters), a foreground worker posts its notification to NotificationManagerService.
 # Open: an echo canceller (AOSP's pre-processing of the effect HAL) leaves the far end in the recording as it is: the audio
-# HAL gives no echo reference. The alarm's EXTRA_ALARM_COUNT, which AlarmManagerService fills into the alarm's mutable
-# PendingIntent, is not in the intent the receiver gets (count -1); not explained yet.
+# HAL gives no echo reference.
 #  - a device plugged in at PipeWire and out again (a sink with the properties of a USB headset): the audio HAL reports it to
 #    the broker (ahl.AudioDevices), which connects it at AudioService as UsbAlsaManager does on a device; the app's
 #    AudioDeviceCallback gets a USB headset with its ALSA card and device as its address, then its removal.
@@ -60,7 +60,7 @@ AL=$WL/$P.log
 ( for i in $(seq 600); do grep -q 'SYS audio devcb registered' $AL 2>/dev/null && break; sleep 0.1; done
   m=$(pactl load-module module-null-sink sink_name=plug rate=44100 channels=2 sink_properties="device.bus=usb device.form_factor=headset alsa.card=3 alsa.device=0 device.description=Plug")
   sleep 3; pactl unload-module $m ) > $O/plug.log 2>&1 & PL=$!
-start systest $P/.Main --es io.github.jimbambuli.ahl.steps nsd,audio,jobs,keystore
+start systest $P/.Main --es io.github.jimbambuli.ahl.steps nsd,audio,codec,jobs,keystore
 waitfor 'SYS done' 120; waitfor 'SYS jobs job 7 finished' 20; waitfor 'SYS jobs alarm fired' 10
 wait $PL
 start work $W/.Main
@@ -105,8 +105,11 @@ chk "... the microphone muted records silence" "grep -q 'SYS audio mic muted tru
 chk "volume of the music stream set and read" "grep -qE 'SYS audio volume music [0-9]+/[0-9]+' $A"
 chk "audio focus granted" "grep -q 'SYS audio focus request 1' $A"
 chk "communication device (its clearing is asynchronous in AudioDeviceBroker: not read back), Bluetooth SCO without a headset, vibrate settings" "grep -q 'SYS audio comm types \[2[0-9,]*\] current 2 set true now 2 speaker true cleared ' $A && grep -q 'SYS audio sco states \[\(.*, \)\?0\] done true on false' $A && grep -q 'SYS audio vibrate ringer 0 should false surround ac3 false' $A"
+# the first H.264 encoder and decoder of the codec list (the GPU's c2.ahl.* where VA-API has them): 10 flat pictures of luma
+# 16 * (n + 1) through both, the decoded luma within 4 of it
+chk "MediaCodec: the first H.264 encoder and decoder ($(sed -n 's/.*SYS codec avc encoder \([^ ]*\) decoder \([^ ]*\).*/\1, \2/p' $A | head -1)) take 10 pictures from buffers through, their luma as written" "grep 'SYS codec packets' $A | awk '{ for (k = 1; k <= NF; k++) { if (\$k == \"frames\") f = \$(k + 1); if (\$k == \"luma\") l = k }; if (f != 10) exit 1; for (i = 0; i < 10; i++) { v = \$(l + 1 + i); if (v < 16 * (i + 1) - 4 || v > 16 * (i + 1) + 4) exit 1 } }'"
 chk "JobScheduler runs the job with a network" "grep -q 'SYS jobs job 7 started network [0-9]' $A && grep -q 'SYS jobs job 7 finished' $A"
-chk "AlarmManager fires the alarm" "grep -q 'SYS jobs alarm fired count' $A"
+chk "AlarmManager fires the alarm, its mutable PendingIntent filled in with EXTRA_ALARM_COUNT" "grep -q 'SYS jobs alarm fired count 1 ' $A"
 chk "AndroidKeyStore: AES-GCM, HMAC, EC, RSA, key info (the world's KeyMint: TRUSTED_ENVIRONMENT), a key with attestation answered" "grep -q \"SYS keystore aes-gcm iv 12 ct 28 decrypted 'ahl keystore' tamper-detected true\" $A && grep -q 'SYS keystore hmac 32' $A && grep -q 'SYS keystore ec sign [0-9]* verify true' $A && grep -q \"SYS keystore rsa decrypted 'z'\" $A && grep -q 'SYS keystore keyinfo size 256 securityLevel 1 ' $A && grep -qE 'SYS keystore attestation refused (true|false) done' $A"
 chk "local sockets: data, a descriptor, the peer's uid" "grep -q \"SYS localsocket got 'ahl local' fds 1 uid ok true eof -1\" $A"
 chk "Doze: the app is not exempt and cannot make itself so" "grep -qE 'SYS idle ignoring false mode false list (0|hidden)( (SecurityException|hidden)){4}$' $A"

@@ -132,6 +132,38 @@ static int32_t encodes(VAProfile profile) {
     return 0;
 }
 
+/* the picture sizes the driver's encoder of profile takes (the surface attributes of its configuration, as FFmpeg checks
+ * them when it opens the encoder): the smallest into m's width x height, the largest into max_width x max_height; 0 or
+ * -errno */
+static int32_t encode_limits(VAProfile profile, ahl_vaapi_msg* m) {
+    VAEntrypoint ep[32], use = (VAEntrypoint)0;
+    int32_t n = 0;
+    if (profile == VAProfileNone || vaMaxNumEntrypoints(display()) > 32
+            || vaQueryConfigEntrypoints(display(), profile, ep, &n) != VA_STATUS_SUCCESS) return -ENOSYS;
+    for (int32_t i = 0; i < n; i++) if (ep[i] == VAEntrypointEncSlice || (use == 0 && ep[i] == VAEntrypointEncSliceLP)) use = ep[i];
+    VAConfigID config;
+    if (use == 0 || vaCreateConfig(display(), profile, use, NULL, 0, &config) != VA_STATUS_SUCCESS) return -ENOSYS;
+    unsigned int count = 0;
+    VASurfaceAttrib* a = NULL;
+    int32_t r = -EIO;
+    if (vaQuerySurfaceAttributes(display(), config, NULL, &count) == VA_STATUS_SUCCESS && count > 0
+            && (a = calloc(count, sizeof *a)) != NULL && vaQuerySurfaceAttributes(display(), config, a, &count) == VA_STATUS_SUCCESS) {
+        m->width = m->height = 1; m->max_width = m->max_height = 0;
+        for (unsigned int i = 0; i < count; i++) {
+            const uint32_t v = (uint32_t)a[i].value.value.i;
+            if (a[i].type == VASurfaceAttribMinWidth) m->width = v;
+            else if (a[i].type == VASurfaceAttribMinHeight) m->height = v;
+            else if (a[i].type == VASurfaceAttribMaxWidth) m->max_width = v;
+            else if (a[i].type == VASurfaceAttribMaxHeight) m->max_height = v;
+        }
+        r = m->max_width != 0 && m->max_height != 0 ? 0 : -ENODATA;
+        LOG("encoder of profile %d: %ux%u to %ux%u\n", (int32_t)profile, m->width, m->height, m->max_width, m->max_height);
+    }
+    free(a);
+    vaDestroyConfig(display(), config);
+    return r;
+}
+
 static uint32_t probe(void) {
     static int32_t probed = 0;
     static uint32_t mask = 0;
@@ -540,6 +572,9 @@ static void serve(int32_t control) {
         ahl_vaapi_msg reply = {.type = AHL_VAAPI_DONE};
         int32_t session_fd = -1;
         if (m.type == AHL_VAAPI_PROBE) reply.status = (int32_t)probe();
+        else if (m.type == AHL_VAAPI_LIMITS)
+            reply.status = m.status >= 0 && m.status < AHL_VAAPI_KINDS && (probe() & (1u << (AHL_VAAPI_ENCODES + (uint32_t)m.status)))
+                         ? encode_limits(encoders[m.status].profile, &reply) : -EINVAL;
         else if (m.type == AHL_VAAPI_OPEN)
             reply.status = open_session((uint32_t)m.status, (m.flags & AHL_VAAPI_FLAG_OPEN_ENCODER) != 0, &session_fd);
         else reply.status = -EINVAL;
