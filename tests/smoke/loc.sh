@@ -57,7 +57,8 @@ mark; start listen $P/.Main; step listening 'LOC listening' 30; step gnss-starte
 fstep geoclue-started '^call Start client' 1 20
 c fix 47.3769 8.5417 30; step gps-first 'LOC location gps 47.3769 8.5417 acc 30 alt - speed - bearing - age ok' 20
 step fused-first 'LOC location fused 47.3769 8.5417 acc 30 .* age ok' 20
-c fix 47.3770 8.5420 12 410 1.5 90; step gps-full 'LOC location gps 47.3770 8.5420 acc 12 alt 410 speed 1.5 bearing 90 age ok' 20
+sleep 1.5; c fix 47.3770 8.5420 12 410 1.5 90;   # after the request's interval (1 s): AOSP drops what comes sooner
+ step gps-full 'LOC location gps 47.3770 8.5420 acc 12 alt 410 speed 1.5 bearing 90 age ok' 20
 none no-satellites 'LOC gnss satellites' 1
 since > $O/a-listen.txt
 # the requests removed: the session ends, GeoClue's client stops, no location after
