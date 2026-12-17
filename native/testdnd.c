@@ -112,9 +112,10 @@ static void s_send(void *d, struct wl_data_source *s, const char *mime, int32_t 
     LOG("sent %zu bytes as %s", off, mime);
 }
 static void s_cancelled(void *d, struct wl_data_source *s) { (void)d; LOG("cancelled"); wl_data_source_destroy(s); }
-static void s_performed(void *d, struct wl_data_source *s) { (void)d; (void)s; LOG("dropped"); }
+static uint32_t src_action;   // the action the target left the drag (the latest)
+static void s_performed(void *d, struct wl_data_source *s) { (void)d; (void)s; LOG("dropped, action %u", src_action); }
 static void s_finished(void *d, struct wl_data_source *s) { (void)d; LOG("finished"); wl_data_source_destroy(s); }
-static void s_action(void *d, struct wl_data_source *s, uint32_t a) { (void)d; (void)s; LOG("action %u", a); }
+static void s_action(void *d, struct wl_data_source *s, uint32_t a) { (void)d; (void)s; src_action = a; LOG("action %u", a); }
 static const struct wl_data_source_listener src_l = {s_target, s_send, s_cancelled, s_performed, s_finished, s_action};
 
 // as a target: the offer over us, whether it has text/plain;charset=utf-8 (and text/html: a selection's)
