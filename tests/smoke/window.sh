@@ -229,9 +229,16 @@ asked = [(i, m.group(1)) for i, l in enumerate(ls) for m in [re.search(r"hwc3-wa
 if not asked: print("sizes 0"); sys.exit(1)
 last, size = asked[-1]; w, h = size.split()
 at = next((l for l in ls[last:] if re.search(r"hwc3-wayland: task %s at \d+,\d+ %sx%s" % (sys.argv[2], w, h), l)), None)
-print("sizes %d last %sx%s after %s s" % (len(asked), w, h, "%.2f" % (t(at) - t(ls[last])) if at else "never"))
+# each size the bridge told: the time until the window showed it (the frame of the app at that size), the sizes shown per
+# second while dragging
+lat = sorted(t(s) - t(ls[i]) for i, z in asked for s in [next((l for l in ls[i:] if re.search(r"hwc3-wayland: task %s at \d+,\d+ %s\b" % (sys.argv[2], z.replace(" ", "x")), l)), None)] if s)
+span = t(ls[asked[-1][0]]) - t(ls[asked[0][0]])
+print("sizes %d last %sx%s after %s s; shown %d, median %.0f ms, max %.0f ms after told; %.1f sizes/s" % (len(asked), w, h, "%.2f" % (t(at) - t(ls[last])) if at else "never",
+      len(lat), lat[len(lat) // 2] * 1000 if lat else -1, lat[-1] * 1000 if lat else -1, (len(asked) - 1) / span if span > 0 else 0))
 PY
-read -r _ RN _ RS _ RT _ < $O/resize-drag.txt
+read -r _ RN _ RS _ RT _ _ _ _ RM _ _ RX _ _ _ RR _ < <(tr -d ';,' < $O/resize-drag.txt)
+# the same size told to the broker again and again (pendency R4a 2: the broker kept it, the bridge told it anew until the app's frame came)
+RP=$(grep -oE 'hwc3-wayland: -> broker: resize [0-9]+ [0-9]+ [0-9]+' $L | uniq -d -c | awk '{n += $1 - 1} END {print n + 0}')
 nf=$(grep -c "keyboard focus on task $T1\$" $L)
 if [ $C = kwin ]; then drive $P "close:=>HELLO onDestroy task $T1" >> $O/drive.txt 2>&1
 else waitfor "keyboard focus on task $T1\$" 5 $((nf + 1)) || waitfor "keyboard focus on task $T1\$" 1; combo 56 62 > /dev/null 2>&1; fi
@@ -270,6 +277,41 @@ sh activity start-activity -n $N/.Main --es url vsync > $O/start-vsync.txt 2>&1
 waitfor 'NDKT (done|FAILED) vsync' 60
 timeout 60 bash $B/box.sh am cmd dumpsys SurfaceFlinger > $O/sf-vsync.txt 2>&1
 sh activity force-stop $N > /dev/null 2>&1
+# a window of a living task that Android hides (pendency R4a 1): another app's window maximized over it (its task then
+# fills the display, AOSP's TaskFragment.getVisibility makes the tasks below it invisible: no layers, the bridge's window
+# goes). hello (a new task, TA) and gamepad (TB) are started; gamepad's window is maximized (its bar's request), hello's
+# goes; gamepad's window closed: hello's task is shown again and gets a window again. Again covered (gamepad anew, TC,
+# maximized), then hello started from the launcher with its activation token (as apk-starter): the hidden task comes to
+# the front with a new window that takes the focus
+newtask() { local n=$(wc -l < $L); sh activity start-activity -f 0x18000000 -n $1 > /dev/null 2>&1
+  for i in $(seq 300); do v=$(tail -n +$((n + 1)) $L | grep -oE "hwc3-wayland: task [0-9]+: app ${1%%/*} " | head -1 | awk '{print $3}' | tr -d :); [ -n "$v" ] && break; sleep 0.1; done; echo $v; }
+tops() { grep -c "hwc3-wayland: task $1: xdg_toplevel \"" $L; }
+TA=$(newtask $P/.Main); waitfor "hwc3-wayland: -> broker: shown $TA( |\$)" 20
+TB=$(newtask $E/.Main); waitfor "hwc3-wayland: -> broker: shown $TB( |\$)" 20
+sh ahl.desktop_tasks request $TB maximize on > $O/cover-1.txt 2>&1
+waitfor "hwc3-wayland: -> broker: gone $TA( |\$)" 10
+NA1=$(tops $TA); sh ahl.desktop_tasks request $TB close >> $O/cover-1.txt 2>&1
+waitfor "hwc3-wayland: -> broker: gone $TB( |\$)" 10; waitfor "hwc3-wayland: task $TA: xdg_toplevel \"" 10 $((NA1 + 1)); waitfor "hwc3-wayland: -> broker: shown $TA( |\$)" 10 2
+TC=$(newtask $E/.Main); waitfor "hwc3-wayland: -> broker: shown $TC( |\$)" 20
+sh ahl.desktop_tasks request $TC maximize on > $O/cover-2.txt 2>&1
+waitfor "hwc3-wayland: -> broker: gone $TA( |\$)" 10 2
+NA2=$(tops $TA); NF2=$(grep -c "keyboard focus on task $TA\$" $L)
+[ $C = mutter ] && { policy smart; sleep 1; }   # a new launcher window gets the focus (its token needs it)
+$T/own/bin/testlaunch $P > $O/launch-2.txt 2> $O/launch-2.log & LP2=$!
+for i in $(seq 100); do grep -q '^token ' $O/launch-2.txt && break; sleep 0.1; done
+if [ $C = kwin ] && ! grep -q '^token ' $O/launch-2.txt; then   # KWin's policy: the desktop activates the launcher's window
+  python3 -I $B/appdrive.py $O $L $O $F testlaunch minimize:0 >> $O/drive.txt 2>&1
+  for i in $(seq 100); do grep -q '^token ' $O/launch-2.txt && break; sleep 0.1; done
+fi
+TOK2=$(sed -n 's/^token //p' $O/launch-2.txt)
+[ $C = mutter ] && { policy strict; sleep 1; }
+NL2=$(grep -c 'started from the launcher' $O/broker.log)
+AHL_START_ACTIVATION=$TOK2 timeout 120 bash $B/box.sh am cmd start $P > $O/start-cover.txt 2>&1
+for i in $(seq 100); do [ $(grep -c 'started from the launcher' $O/broker.log) -gt $NL2 ] && break; sleep 0.1; done
+waitfor "hwc3-wayland: task $TA: xdg_toplevel \"" 10 $((NA2 + 1)); waitfor "keyboard focus on task $TA\$" 10 $((NF2 + 1))
+TL=$(grep -oE "desktop tasks: task [0-9]+ started from the launcher" $O/broker.log | tail -1 | awk '{print $4}')
+kill $LP2 2>/dev/null; wait $LP2 2>/dev/null
+sh ahl.desktop_tasks request $TC close > /dev/null 2>&1; sh ahl.desktop_tasks request $TA close > /dev/null 2>&1
 touch $O/done; for i in $(seq 100); do kill -0 $BW 2>/dev/null || break; sleep 0.1; done
 kill -KILL -- -$BW 2>/dev/null; for i in $(seq 100); do pgrep -s $BW > /dev/null || break; sleep 0.1; done
 kill $LP 2>/dev/null; wait $LP 2>/dev/null
@@ -313,6 +355,8 @@ chk "a dialog of hello (its dim layer and its window) is in hello's window, in n
 chk "a popup window of hello is in hello's window, in no other" "grep -q 'HELLO popup shown task $T1' $L && within $O/areas-popup.txt"
 chk "the desktop's wheel scrolls in hello's window where the pointer is: down (AXIS_VSCROLL < 0), then up" "grep -qE 'HELLO scroll v -[0-9.]+ h 0.0 at [0-9]+,[0-9]+ task $T1' $L && grep -qE 'HELLO scroll v [1-9][0-9.]* h 0.0 at [0-9]+,[0-9]+ task $T1' $L"
 chk "a drag of the window's size: $RN sizes from the desktop, the task at the last ($RS) $RT s after it (at most 1.5 s)" "[ '${RN:-0}' -ge 5 ] && awk -v t='$RT' 'BEGIN {exit !(t != \"never\" && t <= 1.5)}'"
+chk "... each size shown in the window (the app's frame) $RM ms after it was told (median, at most 100 ms; max $RX ms), $RR sizes/s" "awk -v m='$RM' 'BEGIN {exit !(m != \"\" && m >= 0 && m <= 100)}'"
+chk "no size told to the broker twice in a row: $RP repeats (the whole test)" "[ '$RP' = 0 ]"
 DPI=$(awk -v s=$SC 'BEGIN {printf "%d", 160 * s + 0.5}'); SCF=$(awk -v s=$SC 'BEGIN {printf "%.3f", s}')
 chk "the desktop's scale $SCF: the display has the output's pixels, the density is $DPI dpi (160 per logical pixel)" "grep -qE 'hwc3-wayland: connected; .*: display [0-9]+x[0-9]+, logical [0-9]+x[0-9]+, scale $SCF' $L && grep -qE 'desktop tasks: the desktop.s scale .*: density $DPI dpi' $O/broker.log && grep -q 'HELLO density $DPI task $T1' $L"
 chk "closing gamepad's window removes its task; hello's window stays and shows hello" "grep -q 'desktop tasks: task $T2 removed: true' $O/broker.log && grep -q 'hwc3-wayland: -> broker: gone $T2' $L && ! sed -n '/broker: gone $T2/,/broker: close $T1/p' $L | grep -q 'broker: gone $T1' && wide '$RW' $O/areas-four.txt"
@@ -335,6 +379,9 @@ PER=$(( 1000000000000 / ${MHZ:-1} ))   # the monitor's period (ns)
 R=$(awk '/^vsync display/ {print $3}' $O/vsync.txt); FPS=$(awk '/^vsync drawing/ {print $3}' $O/vsync.txt)
 echo "vsync  $(tr '\n' '|' < $O/vsync.txt)" >> $O/summary.txt
 chk "an app sees it: Display.getRefreshRate $R Hz; Choreographer's frame period (median of 300) main $P1, thread $P2, AChoreographer $P3 ns; drawing $FPS frames/s" "grep -q '^done vsync' <(grep -aoE 'NDKT .*' $L | sed 's/^NDKT //') && near '$R' $HZ && near '$P1' $PER && near '$P2' $PER && near '$P3' $PER"
+chk "a window of a living task (hello, $TA) goes while Android hides the task (gamepad's window maximized over it, $TB: its task fills the display)" "[ -n '$TA' ] && [ -n '$TB' ] && grep -q 'desktop tasks: state $TB maximized' $O/broker.log && grep -qE 'hwc3-wayland: -> broker: gone $TA( |\$)' $L"
+chk "... and comes again when gamepad's window closes: hello's task shown again gets a new window ($(tops $TA) toplevels)" "[ -n '$NA1' ] && [ $(tops $TA) -gt '$NA1' ] && [ \$(grep -cE 'hwc3-wayland: -> broker: shown $TA( |\$)' $L) -ge 2 ]"
+chk "... hidden again (gamepad anew, $TC, maximized), hello started from the launcher with its activation token (task $TL): a new window that takes the focus" "[ -n '$TOK2' ] && [ '$TL' = '$TA' ] && [ $(tops $TA) -gt '${NA2:-99}' ] && [ \$(grep -c 'keyboard focus on task $TA\$' $L) -gt '${NF2:-99}' ] && grep -q 'hwc3-wayland: task $TA: activation with the launcher.s token $TOK2' $L"
 chk "every process ended with the test: the world's and KWin" "! pgrep -s $BW > /dev/null && ! kill -0 $KP 2>/dev/null"
 # the time from the world's first log line to the first window shown (orientation, no bound)
 python3 -I - $L >> $O/summary.txt 2>/dev/null <<'PY'

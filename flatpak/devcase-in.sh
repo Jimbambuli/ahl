@@ -295,7 +295,9 @@ case $C in
     sh activity start-activity -W -n io.github.jimbambuli.ahl.shell2/io.github.jimbambuli.ahl.shell.Main >> $O/start.txt 2>&1
     for i in $(seq 600); do grep -qs 'SHELLTEST app done' $O/logcat.txt && break; sleep 0.1; done
     sh settings get global ahl_shell_test > $O/set.txt;;   # the process view of two apps (tests/smoke/pidns.sh)
-  starter) sleep 10;;   # the system services' steps (broker.log), the roles (logcat)
+  starter) sleep 10   # the system services' steps (broker.log), the roles (logcat)
+    # the starter's widget picker (its menu «Add widget»: AddWidgetActivity lists AppWidgetManager's providers)
+    sh activity start-activity -W -n io.github.jimbambuli.apkstarter/.AddWidgetActivity > $O/widgets.txt 2>&1; sleep 3;;
   update|update2|update3)   # the starter app of the world's /product before the Flatpak's update, after it and at the next start
     P=io.github.jimbambuli.apkstarter
     grep -E '^ro\.(product\.)?build\.(fingerprint|version\.incremental)=' $AHL_RUN/device/props.txt > $O/props$WS.txt   # what the property service serves

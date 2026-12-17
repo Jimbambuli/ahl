@@ -69,8 +69,9 @@ framework_compatibility_matrix.5.xml framework_compatibility_matrix.6.xml framew
 framework_compatibility_matrix.8.xml framework_compatibility_matrix.202404.xml framework_compatibility_matrix.202504.xml
 # a desktop device: the PC form factor and freeform window management (the product's PRODUCT_COPY_FILES)
 vendor/etc/permissions/android.software.freeform_window_management.xml vendor/etc/permissions/ahl_desktop.xml
-# the features of autofill and Credential Manager (the product's PRODUCT_COPY_FILES: SystemServer starts their services with them)
-vendor/etc/permissions/android.software.autofill.xml vendor/etc/permissions/android.software.credentials.xml
+# the features of app widgets, autofill and Credential Manager (the product's PRODUCT_COPY_FILES: SystemServer starts their
+# services with them)
+vendor/etc/permissions/android.software.app_widgets.xml vendor/etc/permissions/android.software.autofill.xml vendor/etc/permissions/android.software.credentials.xml
 # companion devices (media_system.mk): the feature CompanionDeviceManagerService starts with (data/system-services.txt, step
 # companion) and the system app with the dialog of an association request, which CompanionDeviceManagerService starts
 vendor/etc/permissions/android.software.companion_device_setup.xml CompanionDeviceManager

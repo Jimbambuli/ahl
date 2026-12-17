@@ -265,6 +265,10 @@ struct WaylandFrameComposer::State {
         // of them is told with the answer (resize), so the task follows a drag with the size of its end, not every step
         bool resizing = false;
         int32_t fromW = 0, fromH = 0;
+        // the size told last (pixels): not told again. Android has it (applied, or "kept": the task had it already) even
+        // while the window does not show it yet (an app's frame at the old size in the new bounds answers the resize):
+        // told again, the broker kept it at once, again and again until the app's frame at that size came (pendency R4a 2)
+        long toldW = 0, toldH = 0;
         uint32_t inputSerial = 0;   // the serial of the desktop's last button or key release on its window (0: none yet)
         uint32_t pressSerial = 0;   // the serial of the last button press on its window: what move and resize start from
         bool client = false;        // layers of it are in the client target (validateDisplay): its target surface shows its part of it
@@ -337,7 +341,10 @@ struct WaylandFrameComposer::State {
     std::set<int32_t> clientTasks;
     std::map<int64_t, const char*> why;
     std::set<int32_t> removed;   // tasks the broker removed or named home: their layers make no (new) window
-    std::map<int32_t, std::pair<std::string, std::string>> told;   // app id and title of tasks told before their first layers
+    // app id and title of the tasks the broker told as apps, until it removes them or names them home: a task whose layers
+    // come again after its window went (Android hid it: an opaque task above it fills the display, TaskFragment.getVisibility)
+    // gets a window again, without a new word from the broker (it tells "app" once, and again only on a new title)
+    std::map<int32_t, std::pair<std::string, std::string>> told;
     std::map<int32_t, Asked> asked;   // activations of windows not yet configured
     std::string systemAppId, systemTitle;   // the system dialogs' windows' (the broker's "system APPID TITLE")
     // the tasks' minimal sizes (the broker's "minsize ID W H", display pixels): their windows' (xdg_toplevel.set_min_size)
@@ -1051,9 +1058,12 @@ void State::pointerOut() {
 // would queue in WindowManager, the window showing each of them after the drag (pendency 3r)
 void State::resize(Task* t) {
     if (t->resizing || t->askedW <= 0 || t->askedH <= 0 || (t->askedW == logical(t->w) && t->askedH == logical(t->h))) return;
+    const long w = std::lround(t->askedW * scale), h = std::lround(t->askedH * scale);
+    if (w == t->toldW && h == t->toldH) return;
     t->resizing = true;
     t->fromW = t->w, t->fromH = t->h;
-    tell("resize %d %ld %ld", t->id, std::lround(t->askedW * scale), std::lround(t->askedH * scale));
+    t->toldW = w, t->toldH = h;
+    tell("resize %d %ld %ld", t->id, w, h);
 }
 
 // the task's minimal size as its window's (mu held): the desktop's resize stops there, as Android's does; without it a window
@@ -1387,10 +1397,10 @@ void State::taskLine(const std::string& line) {
         auto it = tasks.find(id);
         const std::string title = n > 0 ? line.c_str() + n : "";
         if (removed.count(id) != 0) return;
+        told[id] = {appId, title};
         if (it == tasks.end()) {   // its window is made with its first layers (layout)
             ALOGI("hwc3-wayland: task %d: app %s \"%s\" before its first layers, at monotonic %" PRId64 " ms", id, appId,
                   title.c_str(), nowNs() / 1000000);
-            told[id] = {appId, title};
             return;
         }
         Task* t = it->second.get();
@@ -1426,7 +1436,8 @@ std::map<int32_t, std::array<int32_t, 5>> State::bounds(Display* display) const 
 }
 
 // A task seen the first time gets its toplevel once the broker told its app (now, or later in taskLine), one without layers
-// in the frames of kGoneAfterNs loses it (loop). Android's top task is the one with the highest layer.
+// in the frames of kGoneAfterNs loses it (loop); its layers again (Android shows the task again: the task above it went,
+// or a start brought it to the front) make a new one with the name told. Android's top task is the one with the highest layer.
 void State::layout(Display* display, int64_t now) {
     const std::map<int32_t, std::array<int32_t, 5>> seen = bounds(display);
     for (auto& [id, t] : tasks)
@@ -1463,7 +1474,6 @@ void State::layout(Display* display, int64_t now) {
             } else if (named != told.end()) {
                 ALOGI("hwc3-wayland: task %d: first layers at monotonic %" PRId64 " ms, its app told before", id, now / 1000000);
                 createToplevel(t.get(), named->second.second, named->second.first);
-                told.erase(named);
             } else {
                 ALOGI("hwc3-wayland: task %d: first layers at monotonic %" PRId64 " ms, waiting for the broker to tell its app",
                       id, now / 1000000);
