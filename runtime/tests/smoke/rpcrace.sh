@@ -9,7 +9,8 @@
 # the reference counts on the server's binder (released while a oneway call on it waits for its turn, then released
 # again by nothing, called, or left with the call waiting): each ended its session, not the broker (frameworks-native-0037).
 # And a process that knows a session's id without being its client: its connections for that session are refused in
-# both directions, the session's own process adds them (frameworks-native-0038, AHL 8.3 §5: only the session's process).
+# both directions, the session's own process adds them (frameworks-native-0038, AHL 8.3 §5: only the session's process),
+# for the server's calls no more than a direction has (16 + 4; frameworks-native-0041).
 # And a session that holds a binder of one of the broker's Java services when the server ends it on the thread of a
 # connection being set up (the client gone, or a connection closed before its init): what a shell command that ends early
 # does to the broker. That thread releases the Java binder, so it has to be one of the Java VM's (frameworks-native-0039).
@@ -32,6 +33,13 @@ if [ "$mode" = in ]; then
   echo "python $?" >> $O/race.txt
   # not a check: what a further connection of a session costs at the broker (rpcrace.py dial), wall clock in ms
   python3 -I $(dirname $0)/rpcrace.py $AHL_RUN/sock/shell.sock 2 dial 19 > $O/dial.txt 2>&1
+  # The pid a native service's call carries to a client outside every app sandbox: the service's pid as the broker sees it,
+  # but never for a client whose own pid, in a pid namespace of its own, is that number (the client would take the call
+  # for its own). Natively only: the client makes its pid namespace itself, which a Flatpak's sandbox does not allow.
+  rm -f $O/callerpid.txt
+  if [ ! -e /.flatpak-info ]; then G=$(pgrep -f '^/system/bin/gpuservice' | head -1); echo "gpu $G" > $O/callerpid.txt
+    for p in $G $(( G + 1 )); do timeout 60 python3 -I $(dirname $0)/rpcrace.py $AHL_RUN/sock/shell.sock 1 callerpid gpu $p >> $O/callerpid.txt 2>&1; done
+  fi
   sh package list packages android > $O/cmd-after.txt 2>&1
   echo "after $(broker)" >> $O/race.txt
   : > $O/in-done; exit 0
@@ -49,9 +57,15 @@ if [ "$mode" = check ]; then
   chk "$N times a binder of the server released with a oneway call on it still waiting for its turn: the session ended, the next one served" "[ \$(grep -c '^pending [0-9]*: session ended served\$' $O/race.txt) = $N ]"
   chk "... each of these was told and ended that session only (libbinder's log)" "[ \$(grep -ac 'requested decStrong for [0-9]* of 0. Terminating' $O/logcat.txt) -ge $N ] && [ \$(grep -ac 'Call on a binder the far side released' $O/logcat.txt) -ge $N ] && [ \$(grep -ac 'Binder released by the far side with 1 oneway calls waiting' $O/logcat.txt) -ge $N ]"
   chk "$N times further connections of a session, for its calls and for the server's: taken from its own process, refused from another one that knows its id; the session lives on" "[ \$(grep -c '^other [0-9]*: own process: taken taken, another process: refused refused, session alive served\$' $O/race.txt) = $N ]"
+  chk "$N times 25 connections for the server's calls from the session's own process: 20 taken (16 + 4, AHL 8.3 §5), 5 refused; the session lives on" "[ \$(grep -c '^full [0-9]*: taken 20 refused 5, session alive served\$' $O/race.txt) = $N ]"
+  chk "... each of those refusals told (libbinder's log)" "[ \$(grep -ac 'RpcServer: Connection for calls to the client of a session that has 20 of them refused' $O/logcat.txt) -ge $(( 5 * N )) ]"
   chk "... each refusal told (libbinder's log)" "[ \$(grep -ac 'RpcServer: Connection of pid [0-9]* for the session of pid [0-9]* refused' $O/logcat.txt) -ge $(( 2 * N )) ]"
   chk "$N times a session that holds a Java service's binder, ended on a connection for the server's calls that takes no data: the next one served" "[ \$(grep -c '^heldgone [0-9]*: session ended served\$' $O/race.txt) = $N ]"
   chk "$N times ... ended on a connection for the client's calls closed before its init: the next one served" "[ \$(grep -c '^heldclosed [0-9]*: session ended served\$' $O/race.txt) = $N ]"
+  if [ -e $O/callerpid.txt ]; then G=$(sed -n 's/^gpu //p' $O/callerpid.txt)
+    chk "a native service's call (gpuservice, pid $G for the broker) to a client outside the app sandboxes carries the service's pid; to a client whose own pid in its pid namespace is that number, pid 0" \
+      "[ -n '$G' ] && grep -qE '^callerpid: own $(( G + 1 )) caller $G uid [0-9]+\$' $O/callerpid.txt && grep -qE '^callerpid: own $G caller 0 uid [0-9]+\$' $O/callerpid.txt"
+  fi
   chk "the client's rounds all went through" "grep -qx 'python 0' $O/race.txt"
   chk "the broker is the same process afterwards and runs a command" "[ -n \"\$(sed -n 's/^before //p' $O/race.txt)\" ] && [ \"\$(sed -n 's/^before //p' $O/race.txt)\" = \"\$(sed -n 's/^after //p' $O/race.txt)\" ] && grep -qx 'package:android' $O/cmd-after.txt"
   chk "no abort of the server (libbinder), no crash of the broker" "! grep -aq 'server state must already be initialized\|Fatal signal.*app_process\|>>> /system/bin/app_process64 <<<\| F libbinder' $O/logcat.txt"

@@ -227,6 +227,7 @@ if [ "$mode" = check ]; then
     echo "note $n: getProcessMemoryInfo: $(grep -m1 "^NSP memory $me " $L | cut -d' ' -f4-) (anon VMA names: $(grep -m1 '^anon-vma-names ' $O/ns.txt | cut -d' ' -f2))" >> $O/summary.txt
     chk "$n: its process handed over its own smaps at its start, the broker keeps it" "grep -aq 'process memory: pid $(g $me 1): its smaps kept\$' $O/logcat.txt"
     chk "$n: getProcessMemoryInfo of its own pid: its PSS (> 0), none for its namespace's pid 1" "grep -qE '^NSP memory $me dalvik [0-9]+ native [0-9]+ total [1-9][0-9]* init 0\$' $L"
+    chk "$n: its sandbox's first process (pid 1) takes none of the 64 signals the app may send it: the same process afterwards, not stopped" "grep -qE '^NSP initsig $me sent 64 same true state [SR]\$' $L"
     chk "$n: the self-test reports the heaps as the kernel keeps them (ro.ahl.memory_heaps: full with anonymous VMA names, else reduced)" "grep -q '^NSP heaps $me $hp: ' $L"
     chk "$n: its own marker readable and changeable (read, append, chmod, setxattr)" "grep -q '^NSP t own read .* =OPEN read=marker-$me' $L && grep -q '^NSP t own append .* =OPEN' $L && grep -q '^NSP t own chmod .* =OPEN' $L && grep -q '^NSP t own setxattr .* =OPEN' $L"
     chk "$n: the other's marker and data by their paths: ENOENT for every operation" "[ \$(grep -c '^NSP t $other [a-z]* ' $L) -ge 18 ] && ! grep '^NSP t $other [a-z]* ' $L | grep -qv '=e2\$'"

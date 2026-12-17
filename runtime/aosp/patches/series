@@ -67,3 +67,5 @@ frameworks/base frameworks-base-0029-low-memory-detector-psi-window-of-the-produ
 system/memory/lmkd system-memory-lmkd-0001-registers-a-process-whose-oom-score-file-it-may-not-open.diff
 system/memory/lmkd system-memory-lmkd-0002-no-memevents-without-their-ring-buffer.diff
 frameworks/native frameworks-native-0039-rpc-session-releases-its-binders-on-a-thread-of-the-java-vm.diff
+frameworks/native frameworks-native-0040-rpc-server-makes-a-session-s-root-object-without-its-lock.diff
+frameworks/native frameworks-native-0041-rpc-server-limits-the-connections-for-its-calls-to-a-client.diff

@@ -37,15 +37,17 @@ touch $O/results.txt; mkdir -p $O/done; rm -f $O/partial
 # tradefed starts only on a booted device, whose user start granted the default roles (RoleService.onUserStarting): the
 # starter holds HOME before the first test package can be a home screen of the same priority (HomeRoleBehavior's fallback)
 for i in $(seq 60); do [ -n "$(< /dev/null timeout 10 $CLI shell cmd role get-role-holders android.app.role.HOME 2>/dev/null)" ] && break; sleep 1; done
-# installed as tradefed (TestAppInstallSetup) does: pm install with the bypass of the low target SDK block, and -t, which
-# allows a package marked testOnly (the install-arg of a module's AndroidTest.xml, e.g. CtsKeystoreTestCases)
+# installed as tradefed (TestAppInstallSetup) does: pm install with the bypass of the low target SDK block, -t, which
+# allows a package marked testOnly (the install-arg of a module's AndroidTest.xml, e.g. CtsKeystoreTestCases), and -g: every
+# runtime and every development permission the package requests is granted (PermissionService: setRequestedPermissionStates;
+# ContextTest's broadcasts to a receiver with PACKAGE_USAGE_STATS rely on the latter)
 # CTS_ABI (e.g. arm64-v8a): the ABI the packages are installed with (pm install --abi: APKs with that ABI's libraries, as
 # Google's CTS package for arm has them; their native code then runs through the native bridge)
 # A world whose broker ended (a crash) leaves the commands after it without one ("ended unexpectedly"): what is left of it
 # is stopped, and the install starts the next world. Its log stays beside the install's.
 install() { local k
   for k in 1 2; do
-    < $CTS/$1.apk timeout 300 $CLI shell cmd package install -r -t --bypass-low-target-sdk-block ${CTS_ABI:+--abi $CTS_ABI} -S $(stat -c %s $CTS/$1.apk) > $O/$1-install.txt 2>&1 \
+    < $CTS/$1.apk timeout 300 $CLI shell cmd package install -r -t -g --bypass-low-target-sdk-block ${CTS_ABI:+--abi $CTS_ABI} -S $(stat -c %s $CTS/$1.apk) > $O/$1-install.txt 2>&1 \
       && grep -q '^Success' $O/$1-install.txt && return 0
     grep -q 'the Android services \(ended unexpectedly\|did not start\)' $O/$1-install.txt || return 1
     echo "cts: the world ended, the next one starts ($1)" >&3; cp $AHL_HOME/log/broker.log $O/$1-install.broker 2>/dev/null
@@ -132,9 +134,6 @@ for line in "${LIST[@]}"; do read -r apk runner tests <<< "$line"
   # the window bar "from the system" (A3): a test device's form factor, no app header of ours over the test's window (the
   # CTS read pixels of the window at fixed places, as on a device whose activities have no caption)
   < /dev/null timeout 10 $CLI shell config put $p bar system > /dev/null 2>&1
-  # as tradefed installs (pm install -g): every runtime permission the package requests; and the development permission
-  < /dev/null timeout 30 $CLI shell grant --all-permissions $p > /dev/null 2>&1
-  < /dev/null timeout 10 $CLI shell grant $p android.permission.WRITE_SECURE_SETTINGS > /dev/null 2>&1
   # "all files access" (MANAGE_EXTERNAL_STORAGE) for the modules that declare it: its app op, as the user allows it in the
   # settings (broker: only with the permission declared)
   < /dev/null timeout 10 $CLI shell cmd appops set $p MANAGE_EXTERNAL_STORAGE allow > /dev/null 2>&1

@@ -22,9 +22,15 @@ final class Rpc {
     /** The sockets of sandbox serve only a process forked for their uid (forked) and its descendants (ahl.SystemZygote:
      *  every app sandbox; the one of the system's packages holds processes of several uids). Before its first socket. */
     static native void checked(int sandbox);
+    /** The system zygote asks an app's zygote for a fork: until forkEnded with the number returned, a process without a
+     *  record (forked) that connects to a socket of a checked sandbox waits for it, as it may be that fork. Without such a
+     *  fork a process without a record is refused at once. */
+    static native long forking();
     /** The system zygote forked pid (as this process sees it) for uid; uid -1: the process ended. A pid names the
      *  recorded process only while its start time is the recorded one (pid reuse). */
     static native void forked(int pid, int uid);
+    /** The fork asked for with number (forking) is recorded (forked), or failed. */
+    static native void forkEnded(long number);
     /** The uid the system zygote forked pid (as this process sees it) or its nearest forked ancestor for, -1 if none
      *  (forked): Process.getUidForPid in this process (frameworks-base-0022). */
     static native int uidOf(int pid);

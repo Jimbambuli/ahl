@@ -52,10 +52,17 @@
  *     connections wait and are answered when one is free; with descriptors again the session grows.
  *   - A session shut down, and a process forked, while connections are being added: no abort, the child's call on the
  *     inherited session is refused.
+ *   - A session whose root object the server's factory is still making (RpcServer::setPerSessionRootObject; the broker's
+ *     waits for the record of a process' start): another client's session is set up meanwhile
+ *     (aosp/patches/frameworks-native-0040).
  *
  * The program has to run where there is no /dev/binder, as the world's processes do.
  *
  * exit 0 if all of that holds; one line per case on stdout.
+ *
+ * ahl_rpcbinder serve PATH: a server at PATH until its standard input ends, for a peer that breaks the protocol on purpose
+ * (tests/smoke/rpcrace.py, ways late and window): its handlers and the destructor of a binder it hands out wait until the
+ * peer lets them go on, so the peer's commands reach the server at moments that are otherwise a matter of timing.
  */
 #include <binder/Binder.h>
 #include <binder/Parcel.h>
@@ -72,12 +79,15 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cerrno>
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <fcntl.h>
 #include <mutex>
+#include <set>
 #include <string>
 #include <thread>
 #include <vector>
@@ -870,7 +880,138 @@ bool onDemandEnds(const std::string& dir) {
 }
 }  // namespace
 
-int main() {
+// a session whose root object the server's factory is still making, and another client that connects meanwhile
+bool rootWithoutLock(const std::string& dir) {
+    const std::string path = dir + "/root";
+    const sp<Service> service = sp<Service>::make();
+    const sp<RpcServer> server = RpcServer::make();
+    Gate gate;
+    std::atomic<int32_t> made = 0;
+    server->setPerSessionRootObject([&](wp<RpcSession>, const void*, size_t) -> sp<IBinder> {
+        if (++made == 1) gate.block();   // the first session's
+        return service;
+    });
+    server->setMaxThreads(RpcSession::kConnections);
+    server->setSupportedFileDescriptorTransportModes({RpcSession::FileDescriptorTransportMode::UNIX});
+    if (server->setupUnixDomainServer(path.c_str()) != OK) return false;
+    server->start();
+    auto connect = [&path](sp<RpcSession>* session) {
+        *session = RpcSession::make();
+        (*session)->setMaxIncomingThreads(0);
+        (*session)->setMaxOutgoingConnections(RpcSession::kConnections);
+        (*session)->setFileDescriptorTransportMode(RpcSession::FileDescriptorTransportMode::UNIX);
+        (*session)->setCallerIdentity(0, getuid());
+        return (*session)->setupUnixDomainClient(path.c_str()) == OK && (*session)->getRootObject() != nullptr;
+    };
+    sp<RpcSession> first, second;
+    bool firstOk = false;
+    std::thread waits([&] { firstOk = connect(&first); });
+    const bool reached = gate.reached(1, 3000);
+    const auto t = std::chrono::steady_clock::now();
+    const bool secondOk = connect(&second);
+    const int64_t ms = msSince(t);
+    const bool stillMaking = gate.blocked() == 1;
+    gate.open();
+    waits.join();
+    printf("rpcbinder root object: a session whose root object the server is still making (%s), another client's session "
+           "meanwhile: %s (%lld ms, the first still waiting: %s); the first one's then: %s\n",
+           reached ? "its factory waits" : "its factory not reached", secondOk && ms < kAtOnceMs ? "set up at once" : secondOk ? "set up late" : "failed",
+           static_cast<long long>(ms), stillMaking ? "yes" : "no", firstOk ? "set up" : "failed");
+    if (first != nullptr) (void)first->shutdownAndWait(true);
+    if (second != nullptr) (void)second->shutdownAndWait(true);
+    (void)server->shutdown();
+    unlink(path.c_str());
+    return reached && secondOk && ms < kAtOnceMs && stillMaking && firstOk;
+}
+
+// serve (above): what the peer lets go on, by number
+struct Latches {
+    void wait(int32_t key) {
+        std::unique_lock l(lock);
+        ++waiting;
+        cv.notify_all();
+        cv.wait_for(l, kHold, [&] { return open.count(key) != 0; });
+        --waiting;
+    }
+    void let(int32_t key) {
+        std::lock_guard l(lock);
+        open.insert(key);
+        cv.notify_all();
+    }
+    // returns when n wait (handlers and destructors), or after kHold: how many do
+    int32_t reached(int32_t n) {
+        std::unique_lock l(lock);
+        cv.wait_for(l, kHold, [&] { return waiting >= n; });
+        return waiting;
+    }
+    std::mutex lock;
+    std::condition_variable cv;
+    std::set<int32_t> open;
+    int32_t waiting = 0;
+};
+Latches gLatches;
+
+enum : uint32_t { S_WAIT = IBinder::FIRST_CALL_TRANSACTION, S_LET, S_WAITING, S_OTHER, S_MAKE };
+
+// a binder whose end waits: only the session it was handed to holds it
+class Ending : public BBinder {
+  public:
+    explicit Ending(int32_t key) : mKey(key) {}
+    ~Ending() override { gLatches.wait(mKey); }
+
+  private:
+    const int32_t mKey;
+};
+
+// S_WAIT key: returns when the peer lets key go on (S_LET key); S_WAITING n: returns when n handlers or destructors wait;
+// S_OTHER: another binder like this one, which this one holds; S_MAKE key: a new binder whose destructor is an S_WAIT key
+class Stage : public BBinder {
+  public:
+    sp<Stage> other;
+
+  private:
+    status_t onTransact(uint32_t code, const Parcel& data, Parcel* reply, uint32_t flags) override {
+        switch (code) {
+            case S_WAIT:
+                gLatches.wait(data.readInt32());
+                return OK;
+            case S_LET:
+                gLatches.let(data.readInt32());
+                return OK;
+            case S_WAITING:
+                return reply->writeInt32(gLatches.reached(data.readInt32()));
+            case S_OTHER:
+                return reply->writeStrongBinder(other);
+            case S_MAKE:
+                return reply->writeStrongBinder(sp<Ending>::make(data.readInt32()));
+            default:
+                return BBinder::onTransact(code, data, reply, flags);
+        }
+    }
+};
+
+int serve(const char* path) {
+    const sp<Stage> stage = sp<Stage>::make();
+    stage->other = sp<Stage>::make();
+    const sp<RpcServer> server = RpcServer::make();
+    server->setRootObject(stage);
+    server->setMaxThreads(RpcSession::kConnections);
+    server->setSupportedFileDescriptorTransportModes({RpcSession::FileDescriptorTransportMode::UNIX});
+    if (server->setupUnixDomainServer(path) != OK) return 1;
+    server->start();
+    printf("serving\n");
+    char c;
+    ssize_t n;
+    do {
+        n = read(STDIN_FILENO, &c, 1);
+    } while (n > 0 || (n < 0 && errno == EINTR));
+    (void)server->shutdown();
+    unlink(path);
+    printf("served\n");
+    return 0;
+}
+
+int main(int argc, char** argv) {
     setvbuf(stdout, nullptr, _IOLBF, 0);   // a case's line is out before the next case runs
     // Made before the process knows that it has no kernel binder (ProcessState, with the first interface token): Parcels of
     // the kernel's format. Every Parcel made afterwards has the RPC format.
@@ -885,6 +1026,7 @@ int main() {
         printf("rpcbinder: this process has the kernel's binder (/dev/binder): not the world's case\n");
         return 1;
     }
+    if (argc == 3 && strcmp(argv[1], "serve") == 0) return serve(argv[2]);
     char dir[] = "/tmp/ahl-rpcbinder.XXXXXX";
     if (mkdtemp(dir) == nullptr) { perror("mkdtemp"); return 1; }
     const bool onewayOk = oneway(dir, false) && oneway(dir, true);
@@ -894,6 +1036,7 @@ int main() {
     const bool handWrittenOk = handWritten(dir, early, earlyObjects);
     const bool withoutSessionOk = withoutSession(dir);
     const bool objectsOk = objectsKept();
+    const bool rootOk = rootWithoutLock(dir);
     rmdir(dir);
-    return onewayOk && onDemandOk && nestedOk && !single && handWrittenOk && withoutSessionOk && objectsOk ? 0 : 1;
+    return onewayOk && onDemandOk && nestedOk && !single && handWrittenOk && withoutSessionOk && objectsOk && rootOk ? 0 : 1;
 }
