@@ -7,6 +7,7 @@ import android.location.GnssStatus;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
+import android.location.LocationRequest;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -76,7 +77,9 @@ public class Main extends Activity {
         try {
             lm.registerGnssStatusCallback(STATUS, new Handler(main));
             lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000, 0, GPS, main);
-            lm.requestLocationUpdates(LocationManager.FUSED_PROVIDER, 1000, 0, FUSED, main);
+            // the fused provider with high accuracy: AOSP's FusedLocation takes the GNSS provider only for that (balanced: the network's)
+            lm.requestLocationUpdates(LocationManager.FUSED_PROVIDER, new LocationRequest.Builder(1000).setQuality(LocationRequest.QUALITY_HIGH_ACCURACY).build(),
+                    getMainExecutor(), FUSED);
             listening = true;
             out("listening");
         } catch (RuntimeException e) { out("listen failed " + e); }

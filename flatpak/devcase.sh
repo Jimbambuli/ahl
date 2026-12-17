@@ -572,11 +572,11 @@ case $C in
     HL=$(ls $O/log/vendor.gnss-ahl.log $O/home-log/vendor.gnss-ahl.log 2>/dev/null | head -1); FL=$O/geocluefake.log
     chk "no right of the manifest for the location (the portal's)" "! grep -qiE 'geoclue|location' $O/permissions.txt"
     chk "the features location and gps, the GNSS provider (the location portal at the world's start)" "grep -q 'LOC feature location true gps true network false' $O/app.txt && grep -q 'LOC providers .*gps' $O/app.txt"
-    chk "the first use: the portal asks the user for the Flatpak (its id), no: no location, the HAL logs the refusal" "grep -q '^access $ID no' $FL && grep -q 'listen1 none' $O/steps.txt && grep -aq \"the desktop's location refused\" '$HL'"
+    chk "the first use: the portal asks the user for the Flatpak (its id), no: no location, the HAL logs the refusal" "grep -q '^access $ID no' $FL && grep -q 'listen1 none' $O/steps.txt && grep -aq 'ahl_location: start refused' '$HL'"
     chk "... the desktop keeps the no: asked no more" "[ \$(grep -c '^access ' $FL) = 2 ] && grep -q 'listen2 none' $O/steps.txt"
     chk "the answer taken back and yes: GeoClue's locations reach the app through the GNSS HAL (started through the location helper, the Flatpak's)" "grep -q '^access $ID yes' $FL && grep -q 'LOC location gps 47.3769 8.5417 acc 30 alt - speed - bearing - age ok' $O/app.txt && grep -q 'hals: started vendor.gnss-ahl ' $O/broker.log"
     chk "... its requests removed: GeoClue's client stops" "grep -q 'stopped ok' $O/steps.txt"
-    chk "the HAL's log never names the place" "[ -s '$HL' ] && ! grep -aqE '47\\.37|8\\.54' '$HL'";;
+    chk "the helper's log never names the place" "[ -s '$HL' ] && ! grep -aqE '47\\.37|8\\.54' '$HL'";;
   bt)
     chk "the manifest has the right to talk to org.bluez, and no Bluetooth sockets" "grep -q 'org.bluez=talk' $O/permissions.txt && ! grep -qi 'features=.*bluetooth' $O/permissions.txt"
     chk "started with --system-no-talk-name=org.bluez: the world is a device without Bluetooth: no feature, no service, no adapter for an app, no helper's service started" "grep -q 'BT features false false adapter false' $O/app.txt && grep -q \"Can't find service: bluetooth_manager\" $O/manager.txt && grep -q 'broker: no Bluetooth service' $O/broker.log && ! grep -q 'hals: started ahl_bluetooth' $O/broker.log"

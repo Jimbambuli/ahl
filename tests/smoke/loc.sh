@@ -74,8 +74,8 @@ c fix 46.3 7.3 40; step switch-on 'LOC location gps 46.3000 7.3000 acc 40' 20
 mark; app --es do stop; step stopped2 'LOC stopped'
 # no GeoClue: the portal's start fails, no location; GeoClue back: the next request has one
 c drop; mark; app --es do listen; step listen-nogeoclue 'LOC listening'
-for i in $(seq 100); do grep -q "the desktop's location failed" $WL/$HL 2>/dev/null && break; sleep 0.1; done
-grep -c "the desktop's location failed" $WL/$HL > $O/a-failed.txt 2>&1
+for i in $(seq 100); do grep -q "ahl_location: start failed" $WL/$HL 2>/dev/null && break; sleep 0.1; done
+grep -c "ahl_location: start failed" $WL/$HL > $O/a-failed.txt 2>&1
 c fix 45.0 6.0 50; none silent-nogeoclue 'LOC location gps' 3
 app --es do stop; sleep 1; c own; mark; app --es do listen; c fix 45.1 6.1 50; step back-geoclue 'LOC location gps 45.1000 6.1000 acc 50' 20
 app --es do stop
@@ -100,8 +100,8 @@ for s in listening gnss-started geoclue-started gps-first fused-first gps-full n
 done
 chk "the portal session asked for exact accuracy and the interval as GeoClue's threshold" "grep -q '^set RequestedAccuracyLevel 8$' $FL && grep -qE '^set TimeThreshold [01]$' $FL"
 chk "the portal's client is xdg-desktop-portal's (no access dialog for a host program)" "grep -q \"^set DesktopId 'xdg-desktop-portal'\" $FL && ! grep -q '^access ' $FL"
-chk "no GeoClue: the HAL logs that the desktop failed" "[ \$(cat $O/a-failed.txt) -ge 1 ]"
-chk "the HAL's and the helper's log never name the place" "[ -s $O/a-hal.log ] && ! grep -qE '47\\.37|8\\.54|46\\.[0-3]|45\\.[01]' $O/a-hal.log"
+chk "no GeoClue: the helper logs that the portal's start failed" "[ \$(cat $O/a-failed.txt) -ge 1 ]"
+chk "the HAL's and the helper's logs never name the place" "[ -s $O/a-hal.log ] && grep -aq ' ahl_gnss: location (accuracy 30 m)' $O/a-logcat.txt && ! grep -aE 'ahl_gnss|ahl_location' $O/a-hal.log $O/a-logcat.txt | grep -qE '47\\.37|8\\.54|46\\.[0-3]|45\\.[01]'"
 chk "world 2: no location portal, no feature" "grep -q 'LOC feature location false gps false network false' $O/b-list.txt"
 chk "world 2: no GNSS provider" "grep -q 'LOC providers ' $O/b-list.txt && ! grep -q 'LOC providers .*gps' $O/b-list.txt"
 world_end
