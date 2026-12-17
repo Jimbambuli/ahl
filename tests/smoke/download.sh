@@ -44,11 +44,11 @@ kill $HS $NM 2>/dev/null; wait $HS $NM 2>/dev/null; rm -f $NMC $NMC.bus
 applog $P > $O/app2.log; sed -i "1,$(wc -l < $O/app.log)d" $O/app2.log
 ID2=$(sed -n 's/.*SYS download enqueued id \([0-9]*\).*/\1/p' $O/app2.log | tail -1)
 J2=$(grep -c "DownloadManager: \[${ID2:-x}\] Starting" $L)
-B2=$(grep -c 'BootBroadcastReceiver: refresh periodic job from action=android.intent.action.BOOT_COMPLETED' $L)
+B2=$(grep -oE 'UserController: Posting BOOT_COMPLETED' $L | head -1)
 chk "DownloadProvider is a package of the system's partitions (priv-app)" "grep -q '^package:/system/priv-app/DownloadProvider/DownloadProvider.apk=$PD$' $O/packages.txt"
 chk "the app's download: the provider reports it successful (status 8), the app got ACTION_DOWNLOAD_COMPLETE" "grep -q 'SYS download status 8 reason 0 bytes [1-9][0-9]* uri [^ ]*/Download/ahl-download.txt broadcast true' $O/app.log && grep -q 'SYS download complete id ' $O/app.log"
 chk "... the app reads the file through the provider: the server's content" "grep -q 'SYS download content $W$' $O/app.log"
 chk "... it is in the world's shared storage, Download/" "[ '$F' = '$W' ]"
 chk "... fetched from the local server" "grep -q 'GET /file.txt HTTP/1.1\" 200' $O/http.log"
-chk "a download at the world's start (an answer after 5 s, BOOT_COMPLETED meanwhile: $B2 lines of it): one job ran it ($J2 starts of download ${ID2:-?}), the provider reports success (status 8), the app read the content" "[ -n '$ID2' ] && [ '$J2' = 1 ] && grep -q 'SYS download status 8 reason 0 bytes [1-9][0-9]* uri .* broadcast true' $O/app2.log && grep -q 'SYS download content $W$' $O/app2.log"
+chk "a download at the world's start (an answer after 5 s, BOOT_COMPLETED meanwhile: ${B2:-not seen}): one job ran it ($J2 starts of download ${ID2:-?}), the provider reports success (status 8), the app read the content" "[ -n '$ID2' ] && [ '$J2' = 1 ] && grep -q 'SYS download status 8 reason 0 bytes [1-9][0-9]* uri .* broadcast true' $O/app2.log && grep -q 'SYS download content $W$' $O/app2.log"
 world_end
