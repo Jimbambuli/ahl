@@ -2,3 +2,6 @@
 # have: init starts each in the domain of its label (ahl.Hals, Rpc.execDomain)
 # ahl_resolv, the host of the DnsResolver module (APEX com.android.resolv), which netd hosts on a device (netd.rc): netd's
 /(system_ext|system/system_ext)/bin/ahl_resolv   u:object_r:netd_exec:s0
+# ahl_bluetooth_service, the service ahl.bluetooth (vendor/ahl/hal/bluetooth): the Bluetooth stack app's way to the desktop's
+# BlueZ, in the place of a device's Bluetooth HAL; a domain of its own (ahl_bluetooth_service.te)
+/(system_ext|system/system_ext)/bin/ahl_bluetooth_service   u:object_r:ahl_bluetooth_service_exec:s0

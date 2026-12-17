@@ -47,8 +47,8 @@ camera portal), so AHL provides those devices instead of the kernel (`hal/camera
 |---|---|
 | the kernel's driver of a USB camera: `/dev/videoN`, the V4L2 calls, Motion-JPEG frames in memory-mapped buffers | `libahl_v4l2` in the HAL's process (`LD_PRELOAD`, `box.sh hal`): a file `/dev/videoN` per camera in the HAL's own `/dev`, `ioctl()` on it answered as a capture driver does, the buffers parts of that file |
 | the camera itself | the camera helper `ahl_camera` (glibc, `native/camera.c`) outside the HAL's sandbox, which starts the HAL with a socket (as the Codec2 HAL's VA-API helper): the desktop's PipeWire nodes with `media.role` Camera, their frames as Motion-JPEG; in a Flatpak a stream starts with the user's consent through the camera portal |
-| where a built-in camera faces: the driver's control `V4L2_CID_CAMERA_ORIENTATION` (patch `hardware-interfaces-0004`: the HAL reads it, without it every camera is `LENS_FACING_EXTERNAL`; and it names capture devices of one piece of hardware, V4L2's `bus_info`, as conflicting devices) | the desktop's first camera is two devices of one camera, `/dev/video0` on the back and `/dev/video1` on the front (camera ids 0 and 1, `CameraIdOffset` 0): apps ask for a camera by its facing, and CameraX and the old camera API find none among external cameras only. A named deviation: a device has two sensors there. They conflict: cameraserver has one of the two open at a time (an app's own second one is refused, `CAMERA_IN_USE`), and one streams at a time (the other's `VIDIOC_STREAMON`: `EBUSY`). Further cameras are external ones |
-| a camera plugged in and out (the HAL's inotify on `/dev`) | the node's file made and removed as PipeWire's registry names the camera |
+| where a built-in camera faces: the driver's control `V4L2_CID_CAMERA_ORIENTATION` (patch `hardware-interfaces-0004`: the HAL reads it, without it every camera is `LENS_FACING_EXTERNAL`; and it names capture devices of one piece of hardware, V4L2's `bus_info`, as conflicting devices) | the desktop's default camera (PipeWire's metadata `default`, `default.video.source`; without one the camera that came first) is two devices of one camera, `/dev/video0` on the back and `/dev/video1` on the front (camera ids 0 and 1, `CameraIdOffset` 0): apps ask for a camera by its facing, and CameraX and the old camera API find none among external cameras only. A named deviation: a device has two sensors there. They conflict: cameraserver has one of the two open at a time (an app's own second one is refused, `CAMERA_IN_USE`), and one streams at a time (the other's `VIDIOC_STREAMON`: `EBUSY`). Further cameras are external ones |
+| a camera plugged in and out (the HAL's inotify on `/dev`) | the node's file made and removed as PipeWire's registry names the camera; when the desktop's PipeWire restarts, its cameras go and come again as the helper connects anew |
 
 ## A HAL of AOSP with a part of its own: the sensors
 
@@ -59,7 +59,7 @@ on the system bus), so AHL's part is such a sub-HAL (`hal/sensors`):
 | On a device | In AHL |
 |---|---|
 | the vendor's sub-HAL on its sensor hub or kernel drivers | `libahl_sensors_subhal`: a light, a proximity and a device orientation sensor, as far as the desktop has them; no sensor made up from another |
-| the sensors themselves | the sensors helper `ahl_sensors` (glibc, `native/sensors.c`) outside the HAL's sandbox, which starts the HAL with a socket: the service's properties, a sensor claimed while it is active |
+| the sensors themselves | the sensors helper `ahl_sensors` (glibc, `native/sensors.c`) outside the HAL's sandbox, which starts the HAL with a socket: the service's properties, a sensor claimed while it is active; a claim the desktop refuses (polkit) fails the sensor's activation, as a sensor that cannot be enabled (an app's `registerListener` is false) |
 | the sensors of a device are fixed, its features with them | the sensors the desktop has when the world starts are the HAL's list and the world's features (`device-world.sh`); a sensor that comes later is a dynamic sensor (the meta sensor, `SensorNotificationService`) |
 
 ## No HAL at all: Bluetooth (a named exception)
@@ -116,6 +116,8 @@ an error status or the failure callback), never silently:
 - advertising: periodic advertising, a set's own address (its type, reading it), directed and anonymous advertising, a
   number of advertising events, a GATT server of a set's own; interval and tx power are BlueZ's to take; a scan response
   holds each kind of data once; no advertising at all without the adapter's role peripheral;
+- a device's alias (`BluetoothDevice.setAlias`) is the desktop's: refused after AOSP's checks, also for an app with a
+  companion device association, which on a device may set it (a named rejection, decision of 17.12.2026);
 - the adapter: its name, its visibility and its settings are the desktop's (read only); switching: Android's Bluetooth
   "off" ends the world's session with BlueZ and never switches the desktop's adapter off, "on" switches it on (the
   dialog of `ACTION_REQUEST_ENABLE`, or an app of a target SDK before 33 as on a device); no HCI (vendor commands, a

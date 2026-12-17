@@ -18,7 +18,12 @@
 #  - cameraserver has its clients by the pids the system has for their processes: between two apps on the camera's two
 #    sides the one in front wins, an app that names another's pid is the process it is (campid.sh);
 #  - the features of a back and a front camera are those of a world that starts with a camera; one that starts without has
-#    neither.
+#    neither;
+#  - another app (another uid) in front that opens the external camera while the app streams camera 0 gets it, the app is
+#    disconnected: AOSP's rule with the resource cost of its external camera HAL (each camera 100 of 100: one at a time);
+#  - the first camera is the desktop's default camera (PipeWire's metadata "default", default.video.source): the user names
+#    another camera (wpctl set-default), it becomes cameras 0 and 1, the one before an external camera, and back;
+#  - the desktop's PipeWire restarts: the helper connects anew, and a camera that comes then streams.
 # usage: cam.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.camtest; P2=${P}2; rm -f $O/cam-*.pid
@@ -34,6 +39,7 @@ cam() {   # cam NAME PATTERN CAPS...: a test camera; its pid in OUTDIR/cam-NAME.
 }
 RAW="video/x-raw,format=YUY2,width=640,height=480,framerate=30/1"
 MJPG="video/x-raw,width=640,height=480,framerate=30/1 ! jpegenc ! image/jpeg"
+nodeid() { pw-dump 2>/dev/null | python3 -I -c "import json, sys; print(next(o['id'] for o in json.load(sys.stdin) if o.get('info', {}).get('props', {}).get('node.name') == sys.argv[1]))" $1; }
 # a world that starts without a camera of the desktop: no camera features
 world_start --setenv AHL_PIPEWIRE $XDG_RUNTIME_DIR/pipewire-0
 install_apks $B/camtest.apk $B/camtest2.apk
@@ -98,6 +104,24 @@ N0=$(applog $P | wc -l); N2=$(applog $P2 | wc -l)
 cam two ball video/x-raw,format=YUY2,width=320,height=240,framerate=30/1
 for i in $(seq 100); do grep -aq 'ahl_camera: camera 3: AHL-two' $WL/vendor.camera.provider-ext.log 2>/dev/null && break; sleep 0.1; done; sleep 1
 run two list
+pw-metadata -n default 0 default.video.source > $O/default-two.txt 2>&1
+# another app (another uid) opens the external camera while the app streams camera 0
+N0=$(applog $P | wc -l); N2=$(applog $P2 | wc -l)
+( for i in $(seq 300); do applog $P | tail -n +$((N0 + 1)) | grep -q 'CAM holding' && break; sleep 0.1; done
+  start share-other $P2/$P.Main --es mode share --es camera 3 ) & GP=$!
+CAM=0 run share share
+wait $GP
+for i in $(seq 150); do applog $P2 | tail -n +$((N2 + 1)) | grep -q 'CAM done' && break; sleep 0.1; done
+applog $P2 | tail -n +$((N2 + 1)) > $O/share-other.log
+sh activity force-stop $P2 >> $O/drive.txt 2>&1
+# the desktop's default camera: the user names the second, it is cameras 0 and 1; then the first again
+wpctl set-default $(nodeid ahl-two) >> $O/drive.txt 2>&1
+for i in $(seq 100); do grep -aq "the desktop's default camera AHL-two is the first" $WL/vendor.camera.provider-ext.log 2>/dev/null && break; sleep 0.1; done; sleep 1
+pw-metadata -n default 0 default.video.source > $O/default-set.txt 2>&1
+run default list
+wpctl set-default $(nodeid ahl-mjpg) >> $O/drive.txt 2>&1
+for i in $(seq 100); do grep -aq "the desktop's default camera AHL-mjpg is the first" $WL/vendor.camera.provider-ext.log 2>/dev/null && break; sleep 0.1; done; sleep 1
+run default-back list
 # the first camera goes: the second takes its place
 kill $(cat $O/cam-mjpg.pid) 2>/dev/null
 for i in $(seq 100); do grep -aq 'ahl_camera: camera 1: AHL-two' $WL/vendor.camera.provider-ext.log 2>/dev/null && break; sleep 0.1; done; sleep 1
@@ -106,6 +130,13 @@ run moved list
 kill $(cat $O/cam-two.pid) 2>/dev/null
 for i in $(seq 100); do pw-cli ls Node 2>/dev/null | grep -q 'ahl-two' || break; sleep 0.1; done; sleep 1
 run none list
+# the desktop's PipeWire restarts: the helper connects anew, a camera that comes then streams
+kill $PWS 2>/dev/null; wait $PWS 2>/dev/null
+for i in $(seq 100); do grep -aq 'PipeWire ended: connecting anew' $WL/vendor.camera.provider-ext.log 2>/dev/null && break; sleep 0.1; done
+world_pipewire
+cam back smpte $RAW
+for i in $(seq 100); do grep -aq 'ahl_camera: camera 0: AHL-back' $WL/vendor.camera.provider-ext.log 2>/dev/null && break; sleep 0.1; done; sleep 1
+run restarted
 dumpsys media.camera > $O/dumpsys-camera.txt 2>&1
 find $H -path "*$P/files/*" \( -name still.jpg -o -name 'clip*.mp4' \) -exec cp {} $O/ \; 2>/dev/null
 world_stop
@@ -169,6 +200,10 @@ chk "a second process of the app, a service behind its activity, is refused the 
 chk "another app (another uid) that opens the camera in use gets it, the holder is disconnected" "grep -qE '^([0-9]+) [0-9]+\$' $O/uids.txt && ! grep -qE '^([0-9]+) \1\$' $O/uids.txt && grep -qE 'CAM holding 0 frames [1-9]' $O/uid-other.log && grep -q 'CAM closed, still running' $O/uid-other.log && grep -q 'CAM held disconnected frames after 0' $O/uid.log"
 campid_checks $O
 chk "two cameras: the first stays cameras 0 and 1, the second is an external camera with its sizes" "grep -q 'CAM id 0 facing 1 sizes \[640x480\]' $O/two.log && grep -q 'CAM id 1 facing 0 sizes \[640x480\]' $O/two.log && grep -q 'CAM id 3 facing 2 sizes \[320x240\]' $O/two.log && [ \$(grep -c 'CAM id ' $O/two.log) = 3 ]"
+chk "another app (another uid) in front opens the external camera (3) while the app streams camera 0: it gets it, the app is disconnected (AOSP's rule: each external camera costs 100 of 100)" "grep -qE 'CAM holding 3 frames [1-9]' $O/share-other.log && grep -q 'CAM shared still open frames after [1-9]' $O/share-other.log && grep -q 'CAM shared disconnected' $O/share.log"
+chk "the desktop's default camera is the first: the user names the second, it is cameras 0 and 1, the one before the external camera 2" "grep -q 'ahl-two' $O/default-set.txt && grep -q 'CAM id 0 facing 1 sizes \[320x240\]' $O/default.log && grep -q 'CAM id 1 facing 0 sizes \[320x240\]' $O/default.log && grep -q 'CAM id 2 facing 2 sizes \[640x480\]' $O/default.log && [ \$(grep -c 'CAM id ' $O/default.log) = 3 ]"
+chk "... and the first again when the user names it" "grep -q 'CAM id 0 facing 1 sizes \[640x480\]' $O/default-back.log && grep -q 'CAM id 3 facing 2 sizes \[320x240\]' $O/default-back.log && [ \$(grep -c 'CAM id ' $O/default-back.log) = 3 ]"
 chk "the first camera goes: the second is cameras 0 and 1 now, back and front" "grep -q 'CAM id 0 facing 1 sizes \[320x240\]' $O/moved.log && grep -q 'CAM id 1 facing 0 sizes \[320x240\]' $O/moved.log && [ \$(grep -c 'CAM id ' $O/moved.log) = 2 ]"
 chk "no camera: the list is empty, the features stay (a device that takes external cameras)" "! grep -q 'CAM id ' $O/none.log && grep -q 'CAM feature camera.external true' $O/none.log && grep -q 'CAM done' $O/none.log"
+chk "the desktop's PipeWire restarts: the helper connects anew, the camera that comes then streams (preview and JPEG with the test picture)" "grep -aq 'PipeWire connected anew' $O/hal.log && grep -qE 'CAM preview results [0-9]+ .* pattern ok' $O/restarted.log && grep -qE 'CAM jpeg [0-9]+ bytes image 640x480 .* pattern ok' $O/restarted.log"
 world_end
