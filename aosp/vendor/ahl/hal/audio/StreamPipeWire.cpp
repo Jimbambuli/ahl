@@ -67,14 +67,15 @@ uint32_t pipeWireFormat(const StreamContext& c) {
 }
 
 // Where a stream goes at the sound server (ahl_pw_open). On a device that came (a USB device, an HDMI sink, a Bluetooth
-// headset): Android's address of it, whose node the stream targets; "" on the attached speaker and microphone (the
-// desktop's default ones) and on an app bus.
+// headset; a device with a connection): Android's address of it, whose node the stream targets; "" on the attached
+// devices (the speaker and microphone, the desktop's default ones, and the app buses).
 std::string deviceOf(const std::vector<AudioDevice>& devices) {
     std::string device;
     for (const auto& d : devices) {
+        if (d.type.connection.empty()) continue;   // attached (a bus, the speaker, the microphone): no device that came
         switch (d.address.getTag()) {
             case AudioDeviceAddress::Tag::id:
-                if (d.type.type != AudioDeviceType::OUT_BUS) device = d.address.get<AudioDeviceAddress::Tag::id>();
+                device = d.address.get<AudioDeviceAddress::Tag::id>();
                 break;
             case AudioDeviceAddress::Tag::alsa: {   // as UsbAlsaManager (and ahl_pw_devices) write it
                 const auto& a = d.address.get<AudioDeviceAddress::Tag::alsa>();
@@ -186,7 +187,8 @@ StreamPipeWire::~StreamPipeWire() {
         LOG(ERROR) << __func__ << ": no stream of the sound server";
         return ::android::NO_INIT;
     }
-    if (!device.empty()) LOG(INFO) << __func__ << ": " << (mIsInput ? "input" : "output") << " on device " << device;
+    LOG(INFO) << __func__ << ": " << (mIsInput ? "input" : "output") << (app.empty() ? "" : " of app " + app)
+              << (device.empty() ? "" : " on device " + device);
     return ::android::OK;
 }
 
