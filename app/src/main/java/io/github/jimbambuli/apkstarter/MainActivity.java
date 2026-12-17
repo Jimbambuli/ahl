@@ -523,16 +523,13 @@ public class MainActivity extends AppCompatActivity {
                 if (isDestroyed()) return;
                 if (text == null) { message(getString(R.string.report_none)); return; }
                 report = text;
-                TextView v = new TextView(this);
-                v.setText(text);
-                v.setTextIsSelectable(true);
-                v.setTypeface(android.graphics.Typeface.MONOSPACE);
-                v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 11);
-                int pad = Math.round(24 * getResources().getDisplayMetrics().density);
-                v.setPadding(pad, 0, pad, 0);
-                android.widget.ScrollView sv = new android.widget.ScrollView(this);
-                sv.addView(v);
-                new MaterialAlertDialogBuilder(this).setTitle(R.string.report).setMessage(R.string.report_text).setView(sv)
+                // the note, then the report itself in the dialog's message (it scrolls, the buttons stay in view)
+                android.text.SpannableStringBuilder m = new android.text.SpannableStringBuilder(getString(R.string.report_text)).append("\n\n");
+                int from = m.length();
+                m.append(text);
+                m.setSpan(new android.text.style.TypefaceSpan("monospace"), from, m.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                m.setSpan(new android.text.style.RelativeSizeSpan(0.8f), from, m.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                new MaterialAlertDialogBuilder(this).setTitle(R.string.report).setMessage(m)
                         .setNegativeButton(android.R.string.cancel, null)
                         .setPositiveButton(R.string.report_save, (d, w) -> saveReport.launch("apk-starter-report.txt")).show();
             });
