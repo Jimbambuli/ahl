@@ -217,8 +217,17 @@ final class DesktopDrag {
                         "RetrieveFiles", "sa{sv}", key.trim(), new java.util.HashMap<String, Object>());
                 List<String> uris = new ArrayList<>();
                 Object v = r != null && r.length > 0 ? r[0] : null;
-                if (v instanceof Object[]) for (Object o : (Object[]) v) uris.add(android.net.Uri.fromFile(new java.io.File(o.toString())).toString());
-                else if (v instanceof java.util.Collection) for (Object o : (java.util.Collection<?>) v) uris.add(android.net.Uri.fromFile(new java.io.File(o.toString())).toString());
+                List<Object> paths = new ArrayList<>();
+                if (v instanceof Object[]) paths.addAll(java.util.Arrays.asList((Object[]) v));
+                else if (v instanceof java.util.Collection) paths.addAll((java.util.Collection<?>) v);
+                // the portal names its documents by its mount on the host; the Flatpak's sandbox has the documents granted to it
+                // at /run/flatpak/doc (and at its runtime directory's doc/, which is the host's only where that is /run/user/UID)
+                String mount = Dbus.FLATPAK ? mountPoint(b) : null;
+                for (Object o : paths) {
+                    String f = o.toString();
+                    if (mount != null && f.startsWith(mount + "/")) f = "/run/flatpak/doc" + f.substring(mount.length());
+                    uris.add(android.net.Uri.fromFile(new java.io.File(f)).toString());
+                }
                 D.log("desktop drag: the desktop's drag " + n + ": " + uris.size() + " files of the document portal's transfer");
                 return uris.isEmpty() ? null : uris;
             } finally { b.close(); }
@@ -357,10 +366,7 @@ final class DesktopDrag {
         try {
             b = Dbus.session();
             final String P = "org.freedesktop.portal.Documents", O = "/org/freedesktop/portal/documents";
-            Object m = b.call(P, O, P, "GetMountPoint", "")[0];
-            String mount = m instanceof byte[] ? new String((byte[]) m, StandardCharsets.UTF_8) : null;
-            if (m instanceof java.util.List) { ByteArrayOutputStream o = new ByteArrayOutputStream(); for (Object x : (java.util.List<?>) m) o.write(((Number) x).intValue()); mount = o.toString(StandardCharsets.UTF_8); }
-            if (mount != null) mount = mount.replace("\0", "");
+            String mount = mountPoint(b);
             List<Integer> ns = new ArrayList<>();
             for (android.os.ParcelFileDescriptor f : fds) {
                 ns.add(f.getFd());
@@ -381,6 +387,17 @@ final class DesktopDrag {
         } finally {
             if (b != null) b.close();
         }
+    }
+
+    /** the document portal's mount on the host (GetMountPoint); null: not known */
+    private static String mountPoint(Dbus b) throws Dbus.Error {
+        Object m = b.call("org.freedesktop.portal.Documents", "/org/freedesktop/portal/documents", "org.freedesktop.portal.Documents", "GetMountPoint", "")[0];
+        ByteArrayOutputStream o = new ByteArrayOutputStream();
+        if (m instanceof byte[]) o.write((byte[]) m, 0, ((byte[]) m).length);
+        else if (m instanceof java.util.List) for (Object x : (java.util.List<?>) m) o.write(((Number) x).intValue());
+        else return null;
+        String s = o.toString(StandardCharsets.UTF_8).replace("\0", "");
+        return s.isEmpty() ? null : s;
     }
 
     /** the desktop's drag made of an app's drag ended (ONE): its files' transfer with it */
