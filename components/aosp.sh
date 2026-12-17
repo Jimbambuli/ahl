@@ -12,6 +12,12 @@ CONN_CLASSES=out/soong/.intermediates/packages/modules/Connectivity/framework/fr
 CONNT_CLASSES=out/soong/.intermediates/packages/modules/Connectivity/framework-t/framework-connectivity-t.impl/android_common_apex31/jarjar/framework-connectivity-t.jar
 WIFI_CLASSES=out/soong/.intermediates/packages/modules/Wifi/framework/framework-wifi.impl/android_common_apex31/jarjar/framework-wifi.jar
 TARGETS="$FRAMEWORK_CLASSES $SERVICES_CLASSES $CONN_CLASSES $CONNT_CLASSES $WIFI_CLASSES"
+# the jobs of an m: one per CPU, but no more than the free memory bears (about 3 GB a job: R8, metalava and javac take 3 to 4 GB
+# each); the machine's other work (test worlds of other builds) keeps its memory, the kernel's OOM killer does not end the m
+aosp_jobs() {
+  local a; a=$(awk '/^MemAvailable:/ {print int($2 / 3145728)}' /proc/meminfo)
+  [ "${a:-0}" -lt 2 ] && a=2; [ "$a" -gt "$(nproc)" ] && a=$(nproc); echo $a
+}
 # the environment of every m in the tree (FORCE_BUILD_LLVM_COMPONENTS: see build; CC_WRAPPER: ccache, if the machine has it)
 aosp_env() {
   export HOME=$C/home XDG_CACHE_HOME=$C/home/.cache FORCE_BUILD_LLVM_COMPONENTS=true
@@ -95,7 +101,7 @@ build() {
   # change rewrites compiles from the cache when its content was built before. Own cache dir and size (not native's).
   # CC_WRAPPER is part of Soong's analysis: every m in this tree has to set the same value (bau --cts too, aosp_env).
   (cd $X && aosp_env && source build/envsetup.sh >/dev/null && lunch $LUNCH >/dev/null \
-    && nice -n 19 ionice -c3 m -j$(nproc) $TARGETS) > $LOG.m 2>&1 || { tail -30 $LOG.m | grep -E 'FAILED|error' | head; return 1; }
+    && nice -n 19 ionice -c3 m -j$(aosp_jobs) $TARGETS) > $LOG.m 2>&1 || { tail -30 $LOG.m | grep -E 'FAILED|error' | head; return 1; }
   local cp="cp -a --reflink=auto"
   # compile-time classes (incl. @hide) and tools for our Java components
   mkdir -p $OUT/sdk
