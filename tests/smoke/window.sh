@@ -135,6 +135,16 @@ T2=$(task $E); waitfor "hwc3-wayland: -> broker: shown $T2( |\$)" 30; wait $SP
 for i in $(seq 100); do grep -q "desktop tasks: task $T2 started without the user" $O/broker.log && break; sleep 0.1; done; sleep 0.5
 key 46 > $O/input-0k.txt 2>&1
 waitfor 'HELLO key up KEYCODE_C' 5
+# Mutter: the seat loses its keyboard (the remote desktop session with its virtual keyboard ends) and gets one again (a new
+# session): the bridge takes the new keyboard, a key goes to hello again
+if [ $C = mutter ]; then
+  nk=$(grep -c 'hwc3-wayland: the seat has no keyboard' $L); nf=$(grep -c "hwc3-wayland: keyboard focus on task $T1\$" $L); exec 7>&-; wait $MS 2> /dev/null
+  waitfor 'hwc3-wayland: the seat has no keyboard' 5 $((nk + 1)); sleep 0.5
+  AHL_SEAT_SCREEN=1 python3 -I $B/mutterseat.py < $O/seat.in >> $O/seat.txt 2>&1 & MS=$!; exec 7> $O/seat.in
+  for i in $(seq 100); do [ $(grep -c '^ready' $O/seat.txt) -ge 2 ] && break; sleep 0.1; done
+  waitfor "hwc3-wayland: keyboard focus on task $T1\$" 10 $((nf + 1)); key 46 > $O/input-0k2.txt 2>&1
+  waitfor 'HELLO key up KEYCODE_C' 5 2
+fi
 # a start by the app of the active window from the user's input: the key L in hello starts the start test app, at an
 # activity without a window that goes on to its main one (as PackageInstaller's InstallStart: a start within the new task
 # by its own app, still the user's start); its window
@@ -363,6 +373,7 @@ chk "... its start activity goes on to its main one in the new task before the w
 chk "a start without the user's input (hello behind the active window, asked by a broadcast): its window comes without the focus, a key goes to the active window" "[ -n '$T4' ] && grep -q 'desktop tasks: task $T4 started without the user: the focus stays with task $T3' $O/broker.log && grep -q 'hwc3-wayland: -> broker: shown $T4' $L && ! grep -q 'hwc3-wayland: task $T4: started by task' $L && $KEPT4"
 chk "... its window appears after the user's click into hello (the staggered start)" "[ -n '$PD' ] && [ -n '$TL2' ] && [ '$PD' -lt '$TL2' ]"
 chk "... a key then goes to hello (C), not to gamepad" "grep -q 'HELLO key up KEYCODE_C task $T1' $L"
+[ $C = mutter ] && chk "... the seat loses its keyboard and gets one again (Mutter: a remote desktop session ends, a new one): the bridge takes the new keyboard, a key goes to hello again" "grep -q 'hwc3-wayland: the seat has no keyboard' $L && [ \$(grep -c 'HELLO key up KEYCODE_C task $T1' $L) -ge 2 ]"
 chk "... named as the app (ahl.DesktopTasks: app id = the package, the label) when it is made, after the broker's answer" "grep -q 'hwc3-wayland: task $T1: app $P \"Hello\"' $L && grep -q 'hwc3-wayland: task $T1: xdg_toplevel \"Hello\" app id $P ' $L && ! grep -q 'no answer from the broker' $L"
 chk "the home task (the starter app's) is no window of the desktop: no toplevel, never shown, never focused (draft 7.2 §8)" "[ -n '$TH' ] && grep -q 'desktop tasks: task $TH is the home task' $O/broker.log && grep -qE 'hwc3-wayland: task $TH: home $TH(, no window| before its first layers)' $L && ! grep -q 'hwc3-wayland: task $TH: xdg_toplevel' $L && ! grep -qE 'broker: shown $TH( |\$)' $L && ! grep -qE 'desktop tasks: focus $TH\$' $O/broker.log"
 chk "the screenshot shows hello's pixels (#2a7f62) across its task's width ($W1)" "[ -n '$W1' ] && wide $W1 $O/areas-one.txt"
