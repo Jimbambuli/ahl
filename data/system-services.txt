@@ -96,10 +96,10 @@ step bluetooth          :1767-1776 BluetoothService (service-bluetooth.jar of th
 #                       is AHL's stack app on the desktop's BlueZ in the place of AOSP's Bluetooth app (AHL 8.3 §8, named
 #                       exception Bluetooth: aosp/vendor/ahl/bluetooth). Android's Bluetooth starts as the desktop's
 #                       adapter is, on or off (Settings.Global.BLUETOOTH_ON, which BluetoothManagerService reads)
-step ipmetrics          :1779-1781 IpConnectivityMetrics ("connmetrics", "netd_listener"): the DnsResolver module (ahl_resolv) reports
-#                       its lookups to netd_listener as on a device; no netd here reports connects
+step ipmetrics          :1779-1781 IpConnectivityMetrics ("connmetrics", "netd_listener"), where NetworkWatchlistService registers
+#                       its listener of network events; no netd here reports connects
 step watchlist          :1783-1785 NetworkWatchlistService ("network_watchlist"; NetworkWatchlistManager, `cmd network_watchlist`):
-#                       its watchlist config and report; it sees the lookups netd_listener gets, no connects
+#                       its watchlist config, its hash and report
 step pinner             :1787-1789 PinnerService (WebViewUpdateService pins the provider through it: SystemImpl.pinWebviewIfRequired)
 step inputmethod        startOtherServices InputMethodManagerService
 step accessibility      :1887-1889 AccessibilityManagerService (an app's accessibility service: window content, gestures, global actions)
