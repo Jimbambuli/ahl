@@ -1908,7 +1908,12 @@ void State::loop() {
             }
             activateId = 0;
         }
-        while (wl_display_prepare_read(dpy) != 0) wl_display_dispatch_pending(dpy);
+        bool broken = false;   // after a protocol error prepare_read fails for good: no endless loop
+        while (!broken && wl_display_prepare_read(dpy) != 0) broken = wl_display_dispatch_pending(dpy) < 0;
+        if (broken) {
+            ALOGE("hwc3-wayland: the compositor's connection broke (error %d)", wl_display_get_error(dpy));
+            return;
+        }
         wl_display_flush(dpy);
         pollfd p[4] = {{wl_display_get_fd(dpy), POLLIN, 0}, {wake[0], POLLIN, 0}, {tasksFd, POLLIN, 0}, {inputFd, POLLIN, 0}};
         const int32_t r = poll(p, 4, 100);   // (a closed socket's -1 is not polled)
