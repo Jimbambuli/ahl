@@ -80,3 +80,4 @@ frameworks/av frameworks-av-0003-a-client-on-its-policy-mix-s-bus-is-not-moved-b
 external/minigbm external-minigbm-0002-gralloc0-dataspace-of-a-buffer.diff
 external/mesa3d external-mesa3d-0002-u-gralloc-cros-colour-of-a-buffer-from-its-dataspace.diff
 frameworks/base frameworks-base-0033-display-focus-with-a-window-outside-it.diff
+frameworks/native frameworks-native-0043-input-key-layout-without-the-kernel-s-configs.diff

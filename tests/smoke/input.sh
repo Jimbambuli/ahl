@@ -4,7 +4,8 @@
 # destroyed at its end): an Xbox 360 pad (045e:028e, AOSP's Vendor_045e_Product_028e.kl) and a pad without a key layout of
 # its own (Generic.kl); beside them devices that are the desktop's and never a reader's: a keyboard, a mouse and a
 # keyboard's media keys (a joystick to EventHub: a numbered button and a volume axis). No event is ever written to those.
-# A controller as the kernel's hid-playstation makes a DualSense (054c:0ce6, AOSP's key layout with its sensors): the pad, its
+# A controller as the kernel's hid-playstation makes a DualSense (054c:0ce6, AOSP's key layout with its sensors, which requires
+# that driver: without the kernel's configs it counts as there, frameworks-native-0043): the pad, its
 # motion sensors and its touchpad, three nodes of one device; its lights and battery are files of the device in sysfs, here a
 # directory of the test that the world's /sys/dev/char names for the pad's nodes (the LEDs and the battery as the driver names
 # them). And a device that only vibrates.
