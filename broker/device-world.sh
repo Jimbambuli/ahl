@@ -15,8 +15,11 @@ T=${AHL_TREE:?}; DV=$(readlink -f $T/device); B=$(readlink -f $T/broker)
 # 2 x RpcSession::kConnections descriptors per process)
 ulimit -Sn $(h=$(ulimit -Hn); [ "$h" = unlimited ] || [ $h -gt 32768 ] && echo 32768 || echo $h)
 . $B/layout.sh; ahl_layout ${AHL_HOME:?}
-V=$AHL_RUN/device; rm -rf $V; WP=$V/pub; mkdir -p $V/props $V/socket/desktop $V/home $WP/linkerconfig $WP/product; chmod 700 $V
-# WP: what of the world every sandbox reads (box.sh: one portal path, read only, however many there are): the linker configuration, /product, init's environment and derive_classpath's, aconfigd's flag maps and boot copies
+V=$AHL_RUN/device; rm -rf $V ${AHL_VIEW}*; WP=${AHL_VIEW}pub; mkdir -p $V/socket $V/home $V/propviews ${AHL_VIEW}props ${AHL_VIEW}desktop $WP/linkerconfig $WP/product; chmod 700 $V
+# WP: what of the world every sandbox reads (box.sh: one view, read only, however many there are): the linker configuration, /product, init's environment and derive_classpath's, aconfigd's flag maps and boot copies.
+# It, the property area (V/props, /dev/__properties__) and the broker's sockets for the composer (V/socket/desktop) are views
+# (layout.sh: AHL_VIEW), the world's paths links to them
+ln -s $WP $V/pub; ln -s ${AHL_VIEW}props $V/props; ln -s ${AHL_VIEW}desktop $V/socket/desktop
 log() { echo "device-world: $*" >&2; }
 # Each of them is a directory (a mount point) on a device: the broker's AHL_PATHS (below, jni/ahlpath.c) names them all
 PATHS=
@@ -26,7 +29,7 @@ world_link() { ln -s $1 $2 2> /dev/null || { local w="the root or /dev of this s
   [ "${2#/dev/}" != "$2" ] && [ -f /.flatpak-info ] && grep -q '^devices=.*\ball\b' /.flatpak-info && w="this sandbox has the host's /dev: an override gives it all devices (devices=all; undo: flatpak override --user --nodevice=all $(sed -n 's/^name=//p' /.flatpak-info))"
   log "cannot make $2: $w"; exit 2; }; PATHS=$PATHS${PATHS:+:}$2=$(readlink -f $1); }
 for l in "$DV/system /system" "$DV/vendor /vendor" "$DV/apex /apex" "$WP/product /product" "$DV/system/system_ext /system_ext" \
-         "$WP/linkerconfig /linkerconfig" "$V/props /dev/__properties__" "$V/socket /dev/socket"; do world_link $l; done
+         "$WP/linkerconfig /linkerconfig" "${AHL_VIEW}props /dev/__properties__" "$V/socket /dev/socket"; do world_link $l; done
 PATHS=$PATHS:/product=$(readlink -f $DV/system/product)   # /product's files are links into the system's (cp -rs below)
 # /product as the device build's, plus the starter app as a privileged app of it (a device's own installer and launcher):
 # the PackageManager scans it with the system's apps, its privileged permissions from its privapp-permissions file. The
@@ -107,7 +110,9 @@ fi
 # init.rc's directories of /data the services expect (post-fs-data: FontManagerService's updatable fonts, CompatConfig's
 # overrides of compatibility changes, which it keeps over a restart; NetworkWatchlistService's config) and the shell's /data/local/tmp (its /data: R/shell,
 # box.sh am), where a test's shell command writes a file for a service's shell command to read
-mkdir -p $AHL_REG $AHL_APPS $AHL_SYS/system $AHL_SYS/tombstones $AHL_SYS/dalvik-cache $AHL_SYS/fonts/files $AHL_SYS/fonts/config $AHL_SYS/misc/appcompat $AHL_SYS/misc/network_watchlist $AHL_STORE $AHL_LOG $AHL_RUN/sock $AHL_RUN/shell/local/tmp
+# (the directories the sandboxes get beside the broker: layout.sh, ahl_shared)
+ahl_shared
+mkdir -p $AHL_REG $AHL_APPS $AHL_SYS/system $AHL_SYS/tombstones $AHL_SYS/dalvik-cache $AHL_SYS/fonts/files $AHL_SYS/fonts/config $AHL_SYS/misc/appcompat $AHL_SYS/misc/network_watchlist $AHL_STORE $AHL_LOG $AHL_RUN/sock $AHL_SHELL/local/tmp
 [ -e $AHL_SYS/app ] || ln -s $AHL_REG $AHL_SYS/app
 # /data/resource-cache (init.rc post-fs-data: mkdir 0771 system system): idmap2d's idmaps, which every app reads (box.sh appzygote)
 mkdir -p $AHL_SYS/resource-cache
@@ -139,11 +144,13 @@ mkdir -p /storage/self; world_link $AHL_STORE /storage/emulated; ln -s /storage/
 # the linker configuration of the world, plus the real paths of /data and of /data/app, the registry (the world's own real
 # paths are in it already): where /data/app is a symlink (an app's portal sub-sandbox, box.sh appzygote) the linker checks an
 # installed app's files by their real path (ART's dlopen of the app's oat/x86_64/base.odex); there its code directories are the
-# sandbox's view of them (AHL_RUN/code, box.sh appzygote)
+# sandbox's view of them (a view of the data directory, box.sh appzygote), as the global dalvik-cache is a directory of it
+# (layout.sh: AHL_SHARED): where all of /data is permitted, the data directory is (on a device /data has the apps' code and
+# the shared storage too)
 cp -r $DV/linkerconfig/. $WP/linkerconfig/; chmod -R u+w $WP/linkerconfig
 for f in $WP/linkerconfig/ld.config.txt $WP/linkerconfig/*/ld.config.txt; do [ -f "$f" ] || continue
   sed -E -i 's#^(namespace\.[^ ]+\.permitted\.paths) *\+?= */data(/.*)?$#&\n\1 += '$(readlink -f /data)'\2#' $f
-  sed -E -i -e 's#^(namespace\.[^ ]+\.permitted\.paths) *\+?= */data(/app)?$#&\n\1 += '$(readlink -f $AHL_REG)'\n\1 += '$(readlink -f $AHL_RUN)/code'#' \
+  sed -E -i -e 's#^(namespace\.[^ ]+\.permitted\.paths) *\+?= */data$#&\n\1 += '$(readlink -f $AHL_HOME)'#' -e 's#^(namespace\.[^ ]+\.permitted\.paths) *\+?= */data/app$#&\n\1 += '$(readlink -f $AHL_REG)'#' \
     -e 's#^(namespace\.[^ ]+\.permitted\.paths) *\+?= */data/app(/.*)$#&\n\1 += '$(readlink -f $AHL_REG)'\2#' $f; done
 # An APEX's program finds its configuration (/linkerconfig/APEX/ld.config.txt) by its path under /apex, which the linker takes
 # from /proc/self/exe: in a sandbox whose /apex is a symlink (a portal sub-sandbox, box.sh hal) that is the world's real path,
@@ -211,8 +218,9 @@ cd /
 # The property area (the world's and the system's, V/props) and the views of it that an app's sandbox shows (box.sh appzygote:
 # V/propviews/DOMAIN, the domains seapp_contexts gives an app, ahl.Broker.appDomain): what AOSP's policy lets the domain read
 # (external-selinux-0001, in init's domain)
+PD="untrusted_app priv_app platform_app"; for d in $PD; do mkdir -p ${AHL_VIEW}props-$d; ln -s ${AHL_VIEW}props-$d $V/propviews/$d; done   # (views, as V/props)
 env -i PATH=/system/bin AHL_SELINUX_POLICY=/vendor/etc/selinux/precompiled_sepolicy AHL_SELINUX_CONTEXT=u:r:init:s0 \
-  /system/bin/ahl_property_area serve $V/propviews untrusted_app priv_app platform_app < $V/props.txt 2>> $AHL_LOG/device.log & PS=$!
+  /system/bin/ahl_property_area serve $V/propviews $PD < $V/props.txt 2>> $AHL_LOG/device.log & PS=$!
 for i in $(seq 50); do [ -S /dev/socket/property_service ] && break; sleep 0.1; done
 [ -S /dev/socket/property_service ] || { log "no property service"; exit 1; }
 ln -s property_service /dev/socket/property_service_for_system

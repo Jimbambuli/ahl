@@ -104,7 +104,7 @@ if [ "$mode" = check ]; then
     "[ \"\$(g probe)\" = /storage/emulated/0/Android/data/$S1/files ]"
   chk "... that directory is one there, not a link (lstat, readlink: EINVAL), as the directory it is on a device" \
     "[ \"\$(g probedir-link)\" = false ] && [ \"\$(g probedir-dir)\" = true ] && [ \"\$(g probedir-readlink)\" = notlink ]"
-  echo "note the names in Android/ there: $(g android) (a shared user id's directory .uid-UID: NAMED DEVIATION, hidden, .nomedia)" >> $O/summary.txt
+  echo "note the names in Android/ there: $(g android) (the directory .uid-UID of each app's uid: NAMED DEVIATION, hidden, .nomedia)" >> $O/summary.txt
   chk "the world's /data (the system services'): /data/data the directory of user 0's data, /data/user/0 a link to it, an app's data by both names" \
     "grep -qx 'user0 ../data' $O/world-data.txt && grep -qx 'data a directory' $O/world-data.txt && grep -q '^data .*$A ' $O/world-data.txt && grep -qx 'same yes' $O/world-data.txt"
   exit $ok
