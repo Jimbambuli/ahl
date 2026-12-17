@@ -50,6 +50,17 @@ camera portal), so AHL provides those devices instead of the kernel (`hal/camera
 | where a built-in camera faces: the driver's control `V4L2_CID_CAMERA_ORIENTATION` (patch `hardware-interfaces-0004`: the HAL reads it, without it every camera is `LENS_FACING_EXTERNAL`; and it names capture devices of one piece of hardware, V4L2's `bus_info`, as conflicting devices) | the desktop's default camera (PipeWire's metadata `default`, `default.video.source`; without one the camera that came first) is two devices of one camera, `/dev/video0` on the back and `/dev/video1` on the front (camera ids 0 and 1, `CameraIdOffset` 0): apps ask for a camera by its facing, and CameraX and the old camera API find none among external cameras only. A named deviation: a device has two sensors there. They conflict: cameraserver has one of the two open at a time (an app's own second one is refused, `CAMERA_IN_USE`), and one streams at a time (the other's `VIDIOC_STREAMON`: `EBUSY`). Further cameras are external ones |
 | a camera plugged in and out (the HAL's inotify on `/dev`) | the node's file made and removed as PipeWire's registry names the camera; when the desktop's PipeWire restarts, its cameras go and come again as the helper connects anew |
 
+Named limits of the camera (decisions of 17.12.2026):
+
+- One camera at a time over all apps together. AOSP's external camera HAL, unchanged, names the cost 100 for every camera
+  (`ExternalCameraDevice::getResourceCost`) and cameraserver allows 100 in all: two webcams are never used by two apps at
+  the same time (part `camera`: an app of another uid that opens the external camera while an app streams camera 0 gets
+  it, the first one's device is disconnected). No patch of the HAL's cost.
+- The desktop's no: in a Flatpak the desktop keeps the user's answer of the camera portal's dialog, also a no; every
+  further stream is refused without a dialog until the user allows the camera in the desktop's privacy settings. The helper
+  tells the user once by a desktop notification (Notification portal, in the desktop's language as far as the starter app
+  has it); the next refusal after an allowed stream is told again.
+
 ## A HAL of AOSP with a part of its own: the sensors
 
 AOSP's sensors multi-HAL (`android.hardware.sensors-service.multihal`) is the unchanged device binary too; a vendor's part of
@@ -134,6 +145,12 @@ an error status or the failure callback), never silently:
   link and its services, BlueZ shows no state of that profile;
 - profiles: no proxy of any other profile (`getProfileProxy` never connects): A2DP sink, AVRCP controller, HID host and
   device (input devices are the desktop's), MAP, PAN, PBAP, SAP, OPP, hearing aids and LE Audio.
+
+A named deviation of the stack app (decision of 17.12.2026): it has no access to the property service, as no app of the world
+has. On a device the Bluetooth app invalidates the caches of `framework-bluetooth` (`IpcDataCache`, the properties
+`cache_key.bluetooth.*`) through properties when its state changes; here those properties stay unchanged, the caches of the
+apps are never valid, and every query of the adapter's state goes to the stack app. The answers are the same, only slower;
+the property service's boundary stays as it is.
 
 Two limits of the boundary to the desktop that BlueZ gives no means to close (decision of 16.12.2026):
 
