@@ -1,0 +1,16 @@
+diff --git a/runtime_primitives/code_pool.cc b/runtime_primitives/code_pool.cc
+--- a/runtime_primitives/code_pool.cc
++++ b/runtime_primitives/code_pool.cc
+@@ -42,7 +42,11 @@
+ void ResetAllExecRegions() {
+   GetDefaultCodePoolInstance()->ResetExecRegion();
+   GetColdCodePoolInstance()->ResetExecRegion();
+-  GetFunctionWrapperCodePoolInstance()->ResetExecRegion();
++  // Not the function wrappers' pool: on bionic its region is ELF-backed (android_dlopen_ext), and
++  // this runs in the child of a fork, where the dynamic linker's lock stays held for ever if a
++  // thread of the parent was in dlopen at that moment (a guest program's fork, then execve, hung
++  // in the child). Its first install in this process gives it a fresh region (CodePool::Add: the
++  // pid changed).
+ }
+ 
+ CodePool<ExecRegionAnonymousFactory>* GetDefaultCodePoolInstance() {

@@ -442,7 +442,11 @@ KL=$(ln1 "ActivityManager: Killing [0-9]+:$P/[a-z0-9]+ \\(adj [0-9]+\\): crash")
 chk "a dialog of the system of no task (hello's crash dialog, AppErrorDialog) is a window of the desktop of its own: named as the system, with its pixels as a subsurface" "[ -n '$SW' ] && grep -q 'HELLO crash asked task $T5' $L && grep -qE 'hwc3-wayland: task $SW: xdg_toplevel \"[^\"]*\" app id android ' $L && grep -qE 'hwc3-wayland: layer [0-9]+ of task $SW: a subsurface of its window' $L && grep -q 'hwc3-wayland: task $SW: first frame' $L"
 chk "... activated over hello, the active window, with a token for the user's click there; it has the keyboard" "grep -q 'hwc3-wayland: task $SW: started by task $T5: a token for its input' $L && grep -q 'hwc3-wayland: keyboard focus on task $SW\$' $L"
 chk "... the user's click on its button Close app ($CB) closes it: hello's process ends, the dialog's window goes" "[ -n '$PC' ] && [ -n '$KL' ] && [ -n '$GONE' ] && [ '$PC' -lt '$KL' ] && [ '$KL' -lt '$GONE' ]"
-chk "no window timed out waiting for input (no ANR: the system dialog did not hold the focus unseen)" "! grep -q 'Input dispatching timed out' $L"
+# (an event for the window of an app that crashed, while its dialog waits for the answer, times out as on a device: AOSP's
+# ActivityManager reports no ANR of a crashing app, "Crashing app skipping ANR"; 17.12.: the pointer's HOVER_EXIT of
+# hello's window when it went to the dialog, the click on Close more than 5 s later under load)
+chk "no window timed out waiting for input but the crashed app's (no ANR: the system dialog did not hold the focus unseen)" \
+  "! grep -q 'ActivityManager: ANR in ' $L && [ \$(grep -c 'WindowManager: ANR in .*Input dispatching timed out' $L) = \$(grep -c 'ActivityManager: Crashing app skipping ANR: .*Input dispatching timed out' $L) ]"
 :
 MHZ=$(grep -oE 'hwc3-wayland: connected; .* [0-9]+ mHz: display' $L | head -1 | awk '{print $(NF-2)}')
 HZ=$(awk -v m="$MHZ" 'BEGIN {printf "%.2f", m / 1000}')

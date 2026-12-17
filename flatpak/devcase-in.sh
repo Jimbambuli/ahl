@@ -52,7 +52,13 @@ world() {   # world [N]: the broker as apk-starter starts it, its log and the wo
   for i in $(seq 1200); do grep -q 'broker: serving /' $O/broker$1.log && break; kill -0 $w || break; sleep 0.1; done
 }
 world_end() {   # the world's processes: the broker ends, device-world.sh ends the sandbox as with apk-starter
-  kill $(cat /proc/$w/task/$w/children)
+  # a world whose data the next start reads ends as apk-starter stop ends it: AOSP's shutdown (ShutdownThread), whose services
+  # write what they keep in memory first (the runtime permissions: Settings writes them up to 2 s after a change; 17.12.: case
+  # bt, its app's permissions granted at the install, the world ended 1 s later, gone at the next start)
+  case $C in bt|gamepad|sensors|keep|entries|camdialog|update|update2)
+    timeout 30 bash $B/box.sh am shutdown > $O/shutdown$WS.txt 2>&1; echo "shutdown rc $?" >> $O/shutdown$WS.txt
+    for i in $(seq 250); do kill -0 $w 2> /dev/null || break; sleep 0.1; done;; esac
+  kill $(cat /proc/$w/task/$w/children) 2> /dev/null
   for i in $(seq 100); do kill -0 $w 2> /dev/null || break; sleep 0.1; done
 }
 # keep2: the second start of case keep (devcase.sh runs the Flatpak again: the world's end ends this shell), its own logs
