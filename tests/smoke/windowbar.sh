@@ -16,7 +16,8 @@
 #    (bar "system") shows it, not its own icon of an app id without a desktop entry; Mutter has no such protocol;
 #  - the world's bars (ahl.WindowBar, overlays of the task): the caption with Back of the bar "back" (its height, hello's
 #    captionBar insets; the app's icon at its start, Back right of it, none in the caption without Back; a click on Back is
-#    KEYCODE_BACK at hello's OnBackInvokedCallback; a drag on the title moves the
+#    KEYCODE_BACK at hello's OnBackInvokedCallback; the secondary button on the title opens the desktop's window menu;
+#    a drag on the title moves the
 #    window; its maximize button maximizes and restores; it follows the window's size), "system" (KWin: none; Mutter: the
 #    caption without Back), "nav" (the navigation bar at the bottom: hello's navigationBars insets, none with the other
 #    bars; Back, Home minimizes); one process of hello all along;
@@ -129,6 +130,9 @@ cy() { local tw th; read -r tw th < <(at $T1); echo $((Y + Hh - th + CAP / 2)); 
 if [ -n "$CAP" ] && [ -n "$Hh" ] && [ -n "$BKX" ]; then
   input abs $((X + W / 2)) $((Y + Hh / 2)) sleep 300; shot cap; ICB=$(iconpx cap); ICT=$(iconpx cap $((IC / 4))); ICC=$(iconcol cap)
   click $((X + BKX + BKW / 2)) $(cy); waitfor "HELLO back invoked task $T1" 5   # Back
+  # the secondary button on the title: the desktop's window menu there (Escape closes it)
+  input abs $((X + W / 2)) $(cy) sleep 80 btn 273 1 sleep 60 btn 273 0 sleep 500 key 1 1 sleep 40 key 1 0 sleep 300
+  bwait "window bar: task $T1: menu [0-9]+ [0-9]+" 5
   a=(abs $((X + W / 2)) $(cy) sleep 80 btn 272 1 sleep 60); for i in $(seq 25); do a+=(abs $((X + W / 2 - 4 * i)) $(( $(cy) - 2 * i)) sleep 16); done
   input "${a[@]}" btn 272 0 sleep 300; sleep 1; shot capmoved   # the title: a drag by -100,-50 moves the window
   read -r X Y W Hh < <(area capmoved)
@@ -292,6 +296,8 @@ chk "... the app's icon at its start ($IC px at $IX: $ICB of its pixels are not 
 chk "... hello's insets: captionBar $CAP at the top (force-consumed: its content below)" "grep -q 'HELLO insets captionBar Insets{left=0, top=$CAP, right=0, bottom=0}' $L"
 chk "... a click on its Back is KEYCODE_BACK at hello (OnBackInvokedCallback), not a touch of hello" "grep -q 'window bar: task $T1: Back (caption)' $O/broker.log && grep -q 'HELLO back invoked task $T1' $L && ! sed -n '/HELLO back callback registered/,/HELLO back invoked/p' $L | grep -q 'HELLO touch'"
 read -r MX MY _ _ < <(area capmoved)
+RM=$(grep -oE "window bar: task $T1: menu [0-9]+ [0-9]+" $O/broker.log | head -1 | awk '{print $6, $7}')
+chk "... the secondary button on its title: the desktop's window menu at that point of the window (${RM:-none})" "[ -n '$RM' ] && grep -q 'hwc3-wayland: task $T1: menu $RM asked of the desktop' $L"
 chk "... a drag on its title moves the window by -100,-50 (less the touch slop where the desktop takes the pointer later; from $X0,$Y0 to $MX,$MY)" "grep -q 'window bar: task $T1: move' $O/broker.log && [ -n '$MY' ] && [ -n '$Y0' ] && awk -v d=\$(( MX - X0 )) -v e=\$(( MY - Y0 )) 'BEGIN {exit !(d < -80 && d > -110 && e < -35 && e > -60)}'"
 chk "... its maximize button maximizes the window, the same button restores it" "grep -q 'window bar: task $T1: maximize on' $O/broker.log && grep -q 'window bar: task $T1: maximize off' $O/broker.log && grep -q 'desktop tasks: state $T1 maximized' $O/broker.log"
 chk "... it follows the window's size: its width the task's after the drag on the band ($CW, task $BW)" "[ -n '$CW' ] && [ '$CW' = '$BW' ]"
