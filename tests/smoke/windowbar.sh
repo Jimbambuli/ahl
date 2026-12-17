@@ -122,7 +122,7 @@ print("%02x%02x%02x" % tuple(int(statistics.median(c[k] for c in p)) for k in ra
 titlepx() { python3 -I -c 'import sys; from PIL import Image
 im = Image.open(sys.argv[1]).convert("RGB"); x, y, w, c = int(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4]), sys.argv[5]
 col = tuple(int(c[k:k + 2], 16) for k in (0, 2, 4))
-print(sum(1 for i in range(max(x - 8, 0), x + w // 2) for j in range(max(y - 200, 0), y - 4) if max(abs(a - b) for a, b in zip(im.getpixel((i, j)), col)) <= 28))' \
+print(sum(1 for i in range(max(x - 8, 0), x + w // 2) for j in range(max(y - 400, 0), y - 4) if max(abs(a - b) for a, b in zip(im.getpixel((i, j)), col)) <= 28))' \
   $O/shot-$1.png $2 $3 $4 $5 2>/dev/null; }
 sh activity broadcast -a io.github.jimbambuli.ahl.hello.BACK_CALLBACK -p $P > $O/back-callback.txt 2>&1; waitfor "HELLO back callback registered" 10
 # the caption's middle line on the screen: hello's colour spans the window's width and reaches its bottom (the task's height above it)
