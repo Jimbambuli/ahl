@@ -39,10 +39,15 @@
 #            connection meanwhile
 #            each "WAY N: session ended": the server ended the session, and it answers on another session
 # After each round a new session must get its id: "... served". Exit 0 if every round went so.
+#   callerpid NAME PID   (only when named, not in a Flatpak: it makes a pid namespace of its own) a client whose pid in a pid
+#            namespace of its own is PID sends the native service NAME a shell command with its own binder as the result's
+#            receiver; the service calls that binder through the server's forwarder: "callerpid: own PID caller N uid U",
+#            the caller's pid the forwarder sent with that call (AHL 8.3 §5; RpcLoader.cpp forwardedPid: never the
+#            receiver's own pid in its namespace for another process, 0 then)
 #   dial K   no check, a measurement: K further connections of one session for the client's calls, each timed from
 #            connect() to the reply to its first call (the server's thread for it is up), and K for the server's calls,
 #            each to the server's init: "dial out|in: MS ..." (only when named)
-import os, signal, socket, struct, sys, time
+import array, os, select, signal, socket, struct, sys, time
 
 VERSION, UNIX_FDS, INCOMING = 2, 1, 1   # RPC_WIRE_PROTOCOL_VERSION, FileDescriptorTransportMode::UNIX, RPC_CONNECTION_OPTION_INCOMING
 TRANSACT, REPLY, DEC_STRONG = 0, 1, 2   # RPC_COMMAND_*
@@ -173,6 +178,39 @@ def window():
     call(b, other, S_LET, 4)   # the server is the same process: it answers on the other session
     if r != "session ended": return r
     return ended(s)
+def callerpid(name, own):
+    uid, gid = os.getuid(), os.getgid(); os.unshare(os.CLONE_NEWUSER | os.CLONE_NEWPID)
+    for f, v in (("setgroups", "deny"), ("uid_map", f"{uid} {uid} 1"), ("gid_map", f"{gid} {gid} 1")):
+        with open("/proc/self/" + f, "w") as m: m.write(v)
+    if os.fork() != 0: sys.exit(os.waitstatus_to_exitcode(os.wait()[1]))
+    while True:   # the namespace's first process: its children get the pids in turn, the one with PID is the client
+        p = os.fork()
+        if p == 0:
+            if os.getpid() == own: break
+            os._exit(0)
+        status = os.waitpid(p, 0)[1]
+        if p >= own: os._exit(os.waitstatus_to_exitcode(status) if p == own else 1)
+    s, sid = session(); transact(s, 0, GET_ROOT); status, parcel = reply(s); a = binder(parcel); stability = parcel[12:16]
+    incoming = []
+    for i in range(5): c = connect(); c.sendall(header(sid, INCOMING)); read(c, 8); incoming.append(c)
+    token = struct.pack("<iii", 0, -1, 0x53595354) + string16("android.os.IServiceManager")
+    transact(s, a, CHECK_SERVICE, data=token + string16(name)); status, parcel = reply(s)
+    if status != 0 or struct.unpack_from("<i", parcel)[0] != 0: raise ValueError(f"checkService {name}: status {status}")
+    service = binder(parcel[4:]); mine = 1 | 7 << 32   # RpcWireAddress: created by this side (options), its number
+    # BBinder's SHELL_COMMAND_TRANSACTION: three descriptors, no arguments, no shell callback, the result's receiver
+    data = b"".join(struct.pack("<ii", 2, i) for i in range(3)) + struct.pack("<i", 0) + struct.pack("<i", 0) + stability + struct.pack("<iQ", 1, mine) + stability
+    table = struct.pack("<4I", 0, 8, 16, 36); null = os.open("/dev/null", os.O_RDWR)
+    body = struct.pack("<QIIQI12x", service, 0x5f434d44, 0, 0, len(data)) + data + table
+    s.sendmsg([struct.pack("<II8x", TRANSACT, len(body)) + body], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, array.array("i", [null] * 3))])
+    end = time.monotonic() + 20
+    while time.monotonic() < end:
+        for c in select.select(incoming, [], [], 1)[0]:
+            command, size = struct.unpack("<II8x", read(c, 16)); b = read(c, size)
+            if command != TRANSACT: continue
+            address, code, flags, number, length, magic, cuid, cpid = struct.unpack_from("<QIIQI3I", b)
+            if address == mine:
+                print(f"callerpid: own {own} caller {cpid} uid {cuid}{'' if magic == 0x63676577 else ' not forwarded'}", flush=True); os._exit(0)
+    print("callerpid: no call came", flush=True); os._exit(1)
 def dial(k):
     first, sid = session(); keep = [first]; out = []; inc = []
     for i in range(k):
@@ -194,6 +232,7 @@ def killed():
     st = os.waitpid(p, 0)[1]
     return f"signal {os.WTERMSIG(st)}" if os.WIFSIGNALED(st) else f"exit {os.WEXITSTATUS(st)}"
 
+if ways[0] == "callerpid": callerpid(ways[1], int(ways[2]))
 if ways[0] == "dial":
     for i in range(rounds): dial(int(ways[1]))
     sys.exit(0)
