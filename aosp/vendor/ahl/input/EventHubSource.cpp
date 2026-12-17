@@ -220,10 +220,14 @@ public:
                 std::scoped_lock l(mClientLock);
                 mClient.reset();
                 seatFocus(false);   // with it the seat
+                keysLeft(events, systemTime(SYSTEM_TIME_MONOTONIC));
             }
             const nsecs_t read = systemTime(SYSTEM_TIME_MONOTONIC);
             for (size_t i = 0; n > 0 && i < static_cast<size_t>(n) / sizeof(WireEvent); i++) {
-                if (w[i].device == kSeat && w[i].type == kSeatFocus) seatFocus(w[i].value != 0);
+                if (w[i].device == kSeat && w[i].type == kSeatFocus) {
+                    seatFocus(w[i].value != 0);
+                    if (w[i].value == 0) keysLeft(events, w[i].when);
+                }
                 if (w[i].device != kTouch && w[i].device != kKeyboard) continue;
                 if (w[i].type == EV_KEY && w[i].device == kKeyboard) {
                     std::scoped_lock l(mLock);
@@ -453,6 +457,22 @@ private:
             mPending.push_back({.when = now, .readTime = now, .deviceId = id + kEvdev, .type = EV_SYN, .code = SYN_DROPPED});
             mPending.push_back({.when = now, .readTime = now, .deviceId = id + kEvdev, .type = EV_SYN, .code = SYN_REPORT});
         }
+    }
+
+    // The seat's keyboard focus left Android's windows: no key of the seat is held for Android from then on (wl_keyboard.leave:
+    // the client holds none; the release of a key held then goes elsewhere, e.g. Alt of the desktop's Alt+F8). Each key still
+    // down is let go here, so that it does not repeat and no modifier stays on for the next key (Alt+Escape: HOME). Not as
+    // dropped events (SYN_DROPPED): the reader's device of the seat has the pointer too, whose state that would reset.
+    void keysLeft(std::vector<RawEvent>& events, nsecs_t when) {
+        std::set<int32_t> down;
+        {
+            std::scoped_lock l(mLock);
+            down.swap(mDown);
+        }
+        if (down.empty()) return;
+        for (int32_t code : down)
+            events.push_back({.when = when, .readTime = when, .deviceId = kKeyboard, .type = EV_KEY, .code = code, .value = 0});
+        events.push_back({.when = when, .readTime = when, .deviceId = kKeyboard, .type = EV_SYN, .code = SYN_REPORT});
     }
 
     void sendPointerLocked() {
