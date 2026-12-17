@@ -230,7 +230,7 @@ sh settings put global ble_scan_always_enabled 1 >> $O/drive.txt 2>&1; sleep 1
 p0=$(grep -c "^Set $HCI Powered True" $FL); mark $P; n0=$N0; run c-ble ${P}4 ble; since > $O/c-ble-app.txt
 remark $P $n0; none c-ble-off 'recv STATE_CHANGED 11 12' 4
 echo "powered-on $(( $(grep -c "^Set $HCI Powered True" $FL) - p0 ))" > $O/c-ble.txt; sh settings get global bluetooth_on 2>&1 | tail -1 >> $O/c-ble.txt
-run c-bleoff ${P}4 bleoff; sh settings put global ble_scan_always_enabled 0 >> $O/drive.txt 2>&1
+run c-bleoff ${P}4 bleoff,finish; sh settings put global ble_scan_always_enabled 0 >> $O/drive.txt 2>&1
 # ACTION_REQUEST_ENABLE: the Settings app asks the user; the answer "Allow" switches it on
 # (the other app's window, which may lie over the dialog, goes first: the tap is the display's)
 run c-finish $P3 finish; sleep 1
