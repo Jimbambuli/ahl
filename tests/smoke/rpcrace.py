@@ -198,7 +198,7 @@ def callerpid(name, own):
     if status != 0 or struct.unpack_from("<i", parcel)[0] != 0: raise ValueError(f"checkService {name}: status {status}")
     service = binder(parcel[4:]); mine = 1 | 7 << 32   # RpcWireAddress: created by this side (options), its number
     # BBinder's SHELL_COMMAND_TRANSACTION: three descriptors, no arguments, no shell callback, the result's receiver
-    data = b"".join(struct.pack("<ii", 2, i) for i in range(3)) + struct.pack("<i", 0) + struct.pack("<i", 0) + stability + struct.pack("<iQ", 1, mine) + stability
+    data = b"".join(struct.pack("<ii", 2, i) for i in range(3)) + struct.pack("<i", 0) + struct.pack("<ii", 0, 0) + struct.pack("<iQ", 1, mine) + stability
     table = struct.pack("<4I", 0, 8, 16, 36); null = os.open("/dev/null", os.O_RDWR)
     body = struct.pack("<QIIQI12x", service, 0x5f434d44, 0, 0, len(data)) + data + table
     s.sendmsg([struct.pack("<II8x", TRANSACT, len(body)) + body], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, array.array("i", [null] * 3))])
