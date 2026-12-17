@@ -1,0 +1,28 @@
+diff --git a/PermissionController/src/com/android/permissioncontroller/permission/data/AppPermGroupUiInfoLiveData.kt b/PermissionController/src/com/android/permissioncontroller/permission/data/AppPermGroupUiInfoLiveData.kt
+--- a/PermissionController/src/com/android/permissioncontroller/permission/data/AppPermGroupUiInfoLiveData.kt
++++ b/PermissionController/src/com/android/permissioncontroller/permission/data/AppPermGroupUiInfoLiveData.kt
+@@ -81,16 +81,19 @@
+         if (job.isCancelled) {
+             return
+         }
++        // Whether the sources are initialized is read before their values: a source set on the
++        // main thread in between would otherwise count as initialized with the value it had
++        // before (null), and this would post null for a group whose data is there
++        val initialized =
++            packageInfoLiveData.isInitialized &&
++                permGroupLiveData.isInitialized &&
++                permissionStateLiveData.isInitialized
+         val packageInfo = packageInfoLiveData.value
+         val permissionGroup = permGroupLiveData.value
+         val permissionState = permissionStateLiveData.value
+ 
+         if (packageInfo == null || permissionGroup == null || permissionState == null) {
+-            if (
+-                packageInfoLiveData.isInitialized &&
+-                    permGroupLiveData.isInitialized &&
+-                    permissionStateLiveData.isInitialized
+-            ) {
++            if (initialized) {
+                 invalidateSingle(Triple(packageName, permGroupName, user))
+                 postValue(null)
+             }
