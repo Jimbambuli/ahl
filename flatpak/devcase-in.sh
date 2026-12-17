@@ -206,6 +206,28 @@ case $C in
     c link /org/bluez/hci0/dev_00_00_00_00_00_02 false; lwait 'BT devcb removed .*\[8 sink' 20
     sh activity start-activity -W -n io.github.jimbambuli.ahl.bt/.Main --es url reach,perm --es paths "$O/sysbus:/run/dbus/system_bus_socket:/var/run/dbus/system_bus_socket" >> $O/start2.txt 2>&1; lwait 'BT done perm' 30
     grep -ah 'BT ' $L | sed 's/.*\(BT .*\)/\1/' > $O/app2.txt; sleep 1;;
+  location)   # loctest's requests: the portal asks (devcase.sh: the fake's dialog says no), asked no more, the answer taken back, yes (OUTDIR/loc.ctl: the fake's commands)
+    K=io.github.jimbambuli.ahl.loctest; c() { echo "$*" > $O/loc.ctl; sleep 0.3; }; : > $O/steps.txt
+    sh package install -S $(stat -c %s $A/loctest.apk) < $A/loctest.apk >> $O/install.txt 2>&1
+    sh package grant $K android.permission.ACCESS_FINE_LOCATION >> $O/install.txt 2>&1
+    sh activity start-activity -W -n $K/.Main --es mode list >> $O/start.txt 2>&1
+    for i in $(seq 300); do grep -qs 'LOC done' $O/logcat.txt && break; sleep 0.1; done
+    sh activity force-stop $K >> $O/start.txt 2>&1
+    lstep() {   # NAME REGEX S: a new line of the app within S seconds, or none
+      for i in $(seq $(( $3 * 10 ))); do tail -n +$((n0 + 1)) $O/logcat.txt | grep -aqE "$2" && { echo "$1 came" >> $O/steps.txt; return; }; sleep 0.1; done
+      echo "$1 none" >> $O/steps.txt; }
+    for r in 1 2; do   # the first use (the dialog: no), the next (the desktop keeps the no)
+      n0=$(grep -c . $O/logcat.txt); sh activity start-activity -W -n $K/.Main --es do listen >> $O/start.txt 2>&1
+      for i in $(seq 200); do [ $(grep -c '^access ' $O/geocluefake.log) -ge $r ] && break; sleep 0.1; done; sleep 1
+      c fix 47.3769 8.5417 30; lstep listen$r 'LOC location gps' 5
+      sh activity start-activity -n $K/.Main --es do stop >> $O/start.txt 2>&1; sleep 1; done
+    : > $O/reset-want; for i in $(seq 300); do [ -e $O/reset-done ] && break; sleep 0.1; done
+    n0=$(grep -c . $O/logcat.txt); sh activity start-activity -n $K/.Main --es do listen >> $O/start.txt 2>&1
+    for i in $(seq 200); do grep -q '^call Start client' $O/geocluefake.log && break; sleep 0.1; done; sleep 0.5
+    c fix 47.3769 8.5417 30; lstep listen3 'LOC location gps 47.3769' 20
+    s0=$(grep -c '^call Stop client' $O/geocluefake.log); sh activity start-activity -n $K/.Main --es do stop >> $O/start.txt 2>&1
+    for i in $(seq 200); do [ $(grep -c '^call Stop client' $O/geocluefake.log) -gt $s0 ] && { echo "stopped ok" >> $O/steps.txt; break; }; sleep 0.1; done
+    grep -ah 'LOC ' $O/logcat.txt | sed 's/.*\(LOC .*\)/\1/' > $O/app.txt;;
   sensors)   # without the right to talk to the service (devcase.sh: --system-no-talk-name): the sensors the app lists
     sh package install -S $(stat -c %s $A/senstest.apk) < $A/senstest.apk >> $O/install.txt 2>&1
     sh activity start-activity -W -n io.github.jimbambuli.ahl.senstest/.Main --es mode list >> $O/start.txt 2>&1

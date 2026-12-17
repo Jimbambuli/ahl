@@ -73,6 +73,25 @@ on the system bus), so AHL's part is such a sub-HAL (`hal/sensors`):
 | the sensors themselves | the sensors helper `ahl_sensors` (glibc, `native/sensors.c`) outside the HAL's sandbox, which starts the HAL with a socket: the service's properties, a sensor claimed while it is active; a claim the desktop refuses (polkit) fails the sensor's activation, as a sensor that cannot be enabled (an app's `registerListener` is false) |
 | the sensors of a device are fixed, its features with them | the sensors the desktop has when the world starts are the HAL's list and the world's features (`device-world.sh`); a sensor that comes later is a dynamic sensor (the meta sensor, `SensorNotificationService`) |
 
+## A HAL of AHL's own on AOSP's interface: the location
+
+On a device LocationManagerService's GNSS provider (`GnssLocationProvider`, unchanged) talks to the GNSS HAL
+(`android.hardware.gnss`, `IGnss/default`), and AOSP's FusedLocation fuses its locations. The location here is the
+desktop's: GeoClue's, through xdg-desktop-portal's location portal, natively and in a Flatpak alike. AOSP's example HAL
+(`android.hardware.gnss-service.example`) makes up satellites and a location; so AHL's GNSS HAL is its own implementation of
+the interface (`hal/gnss`, bionic, a sandbox of its own):
+
+| On a device | In AHL |
+|---|---|
+| the vendor's GNSS HAL on its receiver | `android.hardware.gnss-service.ahl` (`IGnss` V6): `start` and `stop` as the provider calls them, a location with its accuracy, altitude, speed and bearing as far as the desktop has them, and the time it was determined; no capabilities, no satellites, no NMEA, no extension (measurements, navigation messages, batching, geofences, assistance data, power statistics, antenna: unsupported) |
+| the receiver itself | the location helper `ahl_location` (glibc, `native/location.c`) outside the HAL's sandbox, which starts the HAL with a socket (`ahl_location.h`): a session of the location portal while the HAL is started (exact accuracy asked, the provider's interval as GeoClue's time threshold), closed when it stops (GeoClue stops); in a Flatpak the portal asks the user at the first use and keeps the answer; never the place in a log |
+| a device has a receiver: the features `location` and `location.gps` | the features are there when the desktop has a location portal at the world's start (`device-world.sh`); whether GeoClue gives a location (there, the user's yes, the desktop's location services on) shows when an app asks: without it no location, as a receiver without a fix |
+
+Named deviations: the desktop's location is whatever GeoClue has (a phone's GNSS receiver, or Wi-Fi and the network): Android
+sees it as its GNSS provider's, without satellites (`GnssStatus` never reports any); no network provider (no
+`NETWORK_PROVIDER`); Android's location switch is Android's (the desktop's location services and the user's answer act at
+the portal).
+
 ## No HAL at all: Bluetooth (a named exception)
 
 AOSP's Bluetooth HALs are at the controller (HCI). On a desktop Linux has the adapter: the desktop's BlueZ runs it, with the
