@@ -293,10 +293,10 @@ case $C in
     # idmap2d's sandbox (its /data/resource-cache): an overlay of hello installed
     for p in hello hellooverlay; do sh package install -S $(stat -c %s $A/$p.apk) < $A/$p.apk >> $O/install.txt 2>&1; done
     for i in $(seq 100); do grep -qs 'hals: started idmap2d' $O/broker.log && break; sleep 0.1; done; sleep 2
-    # the longest path of a socket the broker serves by its path in the data directory: its socket directory (with its links
-    # to views, followed: the isolated processes' sockets) and the JDWP links (devcase.sh); the sandboxes' and the world's
-    # own sockets are bound by short paths (/dev/socket/..., relative)
-    find -L $AHL_RUN/sock $AHL_RUN/jdwp -type s -printf '%p\n' 2> /dev/null | awk '{print length($0), $0}' | sort -n | tail -1 > $O/sockmax.txt;;
+    # the longest path in the data directory a socket of this sandbox's network namespace (the broker's, the world's) is bound
+    # to (/proc/net/unix; the sub-sandboxes bind theirs by short paths, /dev/socket/..., or relative ones), and by how much it is
+    # longer than the data directory's (devcase.sh)
+    awk -v h=$AHL_HOME 'index($8, h "/") == 1 {print length($8), length($8) - length(h), $8}' /proc/net/unix | sort -n | tail -1 > $O/sockmax.txt;;
   session)   # the session ends as KDE ends it: its services stop, flatpak-portal among them (devcase.sh on portal-end-now)
     app $A/hello.apk io.github.jimbambuli.ahl.hello
     for i in $(seq 300); do grep -qs 'HELLO onResume' $O/logcat.txt && break; sleep 0.1; done
