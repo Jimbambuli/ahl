@@ -13,14 +13,21 @@
  *   (Motion-JPEG and the raw formats below). Cameras that come and go are named as they do.
  * - Devices: the first camera is the device's camera on the back and on the front, two devices (0 and 1) of one camera
  *   (apps ask for a camera by where it faces; a desktop's camera serves as either). Every further camera is an external
- *   one. When the first camera goes, the oldest of the others takes its place: its external device goes, it comes as the
- *   two.
+ *   one. The first camera is the desktop's default camera, as PipeWire names it (the metadata "default", its key
+ *   default.video.source, which the session manager keeps: the user's choice, else its own); without one, or before it
+ *   is there, the one that came first. When the first camera goes, the default one or the oldest of the others takes its
+ *   place: its external device goes, it comes as the two. When the default changes, the cameras change places as soon as
+ *   neither of the two streams (a stream is not taken from an app).
+ * - The desktop's PipeWire ends (a restart of the desktop's sound and video): its cameras go, the helper connects anew
+ *   every second until it is back, and names its cameras as they come.
  * - A stream takes the camera's Motion-JPEG frames as they are, where it has the mode in that format; else raw frames,
  *   which are encoded here (libjpeg), since Motion-JPEG is what the HAL reads from a camera.
  * - Consent: listing the cameras needs none (as an Android app lists cameras without a permission). In a Flatpak a stream
  *   starts only with the user's consent through the camera portal (AccessCamera: the desktop's dialog, asked once and
  *   kept by the desktop), on the PipeWire connection the portal hands out (OpenPipeWireRemote). A program of the host has
- *   the desktop's PipeWire itself; nothing is asked there.
+ *   the desktop's PipeWire itself; nothing is asked there. A refusal of the portal (the user's no, or the one the desktop
+ *   kept) is told to the user once as a desktop notification (Notification portal), in the desktop's language as far as
+ *   the starter app has it, until a stream is allowed again: then the next refusal is a new no (decision of 17.12.2026).
  */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -42,14 +49,18 @@
 #include <gio/gio.h>
 #include <gio/gunixfdlist.h>
 #include <jpeglib.h>
+#include <pipewire/extensions/metadata.h>
 #include <pipewire/pipewire.h>
 #include <spa/param/video/format-utils.h>
+#include <spa/utils/json.h>
 
 #include "ahl_camera.h"
 
 #define MAX_MODES 2048u
 #define MAX_CAMERAS (AHL_CAMERA_MAX - 2u)   /* the first camera has two devices */
 #define START_SECONDS 10   /* a stream that neither runs nor fails within this time has failed */
+#define RECONNECT_SECONDS 1   /* the desktop's PipeWire ended: the next try to connect after this time */
+#define DEFAULT_KEY "default.video.source"
 
 struct mode { uint32_t subtype, format, width, height, fps_num, fps_den; bool rate; };   /* rate: the camera names frame rates */
 
@@ -57,7 +68,7 @@ struct camera {
     bool used, announced;
     uint64_t arrival;          /* its place in the order the cameras came in */
     uint32_t id;               /* the node's global id */
-    char serial[32], name[32];
+    char serial[32], name[32], node_name[128];
     struct pw_proxy* node;
     struct spa_hook node_listener;
     int32_t sync;              /* the core sync after which its modes are complete */
@@ -83,6 +94,12 @@ static struct pw_core* core;           /* the desktop's PipeWire: the cameras */
 static struct pw_core* stream_core;    /* the connection streams are made on: core, in a Flatpak the portal's */
 static struct spa_hook core_listener, stream_core_listener, registry_listener;
 static struct pw_registry* registry;
+static struct pw_proxy* metadata;      /* PipeWire's metadata "default": the default camera */
+static struct spa_hook metadata_listener;
+static char default_name[128];         /* the node name of the desktop's default camera, or "" */
+static struct spa_source* retry;       /* the timer of the next connection to the desktop's PipeWire */
+static bool core_lost;                 /* the desktop's PipeWire ended: the connection is made anew */
+static bool stream_core_lost;          /* a Flatpak's stream connection (the portal's) ended: a new one is asked for */
 static struct camera cameras[MAX_CAMERAS];
 static struct camera* first;           /* the camera of the devices 0 (back) and 1 (front); set in the loop thread with frames_lock */
 static uint64_t arrivals;              /* counts the cameras as they come */
@@ -205,6 +222,13 @@ static void withdraw(struct camera* c) {
     c->announced = false;
 }
 
+/* the desktop's default camera if it is one of the cameras named, or NULL */
+static struct camera* default_camera(void) {
+    for (uint32_t i = 0; i < MAX_CAMERAS && default_name[0] != 0; i++)
+        if (cameras[i].announced && strcmp(cameras[i].node_name, default_name) == 0) return &cameras[i];
+    return NULL;
+}
+
 static void forget(struct camera* c) {
     const bool was_first = c == first;
     withdraw(c);
@@ -213,13 +237,59 @@ static void forget(struct camera* c) {
     free(c->modes);
     memset(c, 0, sizeof *c);
     if (!was_first) return;
-    struct camera* next = NULL;   /* the oldest of the others is the first camera now */
-    for (uint32_t i = 0; i < MAX_CAMERAS; i++)
-        if (cameras[i].announced && (next == NULL || cameras[i].arrival < next->arrival)) next = &cameras[i];
+    struct camera* next = default_camera();   /* the default camera, else the oldest of the others is the first camera now */
+    if (next == NULL)
+        for (uint32_t i = 0; i < MAX_CAMERAS; i++)
+            if (cameras[i].announced && (next == NULL || cameras[i].arrival < next->arrival)) next = &cameras[i];
     if (next != NULL) { withdraw(next); announce(next); }
 }
 
+/* The default camera becomes the first where it is not: it and the first change places, unless one of them streams (then
+   again when the stream ends) */
+static void settle(void) {
+    struct camera* want = default_camera();
+    if (listing || want == NULL || want == first || want->stream != NULL || (first != NULL && first->stream != NULL)) return;
+    struct camera* old = first;
+    withdraw(want);
+    if (old != NULL) withdraw(old);
+    announce(want);
+    if (old != NULL) announce(old);
+    fprintf(stderr, "ahl_camera: the desktop's default camera %s is the first\n", want->name);
+}
+
+/* PipeWire's metadata "default": the desktop's default camera, {"name": NODE-NAME} at the key default.video.source */
+static int on_metadata_property(void* data, uint32_t subject, const char* key, const char* type, const char* value) {
+    if (subject != PW_ID_CORE || (key != NULL && strcmp(key, DEFAULT_KEY) != 0)) return 0;
+    char name[sizeof default_name] = "", k[16];
+    struct spa_json it[2];
+    if (key != NULL && value != NULL) {
+        spa_json_init(&it[0], value, strlen(value));
+        if (spa_json_enter_object(&it[0], &it[1]) > 0)
+            while (spa_json_get_string(&it[1], k, sizeof k) > 0) {
+                const char* v;
+                if (strcmp(k, "name") == 0) { if (spa_json_get_string(&it[1], name, sizeof name) <= 0) name[0] = 0; break; }
+                if (spa_json_next(&it[1], &v) <= 0) break;
+            }
+    }
+    if (strcmp(name, default_name) == 0) return 0;
+    snprintf(default_name, sizeof default_name, "%s", name);
+    fprintf(stderr, "ahl_camera: the desktop's default camera: %s\n", name[0] != 0 ? name : "none");
+    settle();
+    return 0;
+}
+
+static const struct pw_metadata_events metadata_events = {PW_VERSION_METADATA_EVENTS, .property = on_metadata_property};
+
 static void on_global(void* data, uint32_t id, uint32_t permissions, const char* type, uint32_t version, const struct spa_dict* props) {
+    if (strcmp(type, PW_TYPE_INTERFACE_Metadata) == 0 && props != NULL && metadata == NULL) {
+        const char* name = spa_dict_lookup(props, PW_KEY_METADATA_NAME);
+        if (name == NULL || strcmp(name, "default") != 0 || (metadata = pw_registry_bind(registry, id, type, PW_VERSION_METADATA, 0)) == NULL) return;
+        pw_metadata_add_listener((struct pw_metadata*)metadata, &metadata_listener, &metadata_events, NULL);
+        /* cameras not named yet wait for the default: their modes and the metadata's properties come before this sync */
+        const int32_t seq = pw_core_sync(core, PW_ID_CORE, 0);
+        for (uint32_t i = 0; i < MAX_CAMERAS; i++) if (cameras[i].used && !cameras[i].announced && cameras[i].sync != -1) cameras[i].sync = seq;
+        return;
+    }
     if (strcmp(type, PW_TYPE_INTERFACE_Node) != 0 || props == NULL) return;
     const char* class = spa_dict_lookup(props, PW_KEY_MEDIA_CLASS);
     const char* role = spa_dict_lookup(props, PW_KEY_MEDIA_ROLE);
@@ -229,14 +299,16 @@ static void on_global(void* data, uint32_t id, uint32_t permissions, const char*
     for (uint32_t i = 0; i < MAX_CAMERAS && c == NULL; i++) if (!cameras[i].used) c = &cameras[i];
     if (c == NULL) { fprintf(stderr, "ahl_camera: more than %u cameras: node %u left out\n", MAX_CAMERAS, id); return; }
     const char* name = spa_dict_lookup(props, PW_KEY_NODE_DESCRIPTION);
+    const char* node_name = spa_dict_lookup(props, PW_KEY_NODE_NAME);
     if (name == NULL) name = spa_dict_lookup(props, PW_KEY_NODE_NICK);
-    if (name == NULL) name = spa_dict_lookup(props, PW_KEY_NODE_NAME);
+    if (name == NULL) name = node_name;
     c->modes = calloc(MAX_MODES, sizeof *c->modes);
     c->node = c->modes == NULL ? NULL : pw_registry_bind(registry, id, type, PW_VERSION_NODE, 0);
     if (c->node == NULL) { free(c->modes); c->modes = NULL; return; }
     c->used = true; c->id = id; c->arrival = ++arrivals;
     snprintf(c->serial, sizeof c->serial, "%s", serial);
     snprintf(c->name, sizeof c->name, "%s", name != NULL ? name : "Camera");
+    snprintf(c->node_name, sizeof c->node_name, "%s", node_name != NULL ? node_name : "");
     pw_proxy_add_object_listener(c->node, &c->node_listener, &node_events, c);
     pw_node_enum_params((struct pw_node*)c->node, 0, SPA_PARAM_EnumFormat, 0, UINT32_MAX, NULL);
     c->sync = pw_core_sync(core, PW_ID_CORE, 0);
@@ -244,28 +316,39 @@ static void on_global(void* data, uint32_t id, uint32_t permissions, const char*
 
 static void on_global_remove(void* data, uint32_t id) {
     for (uint32_t i = 0; i < MAX_CAMERAS; i++) if (cameras[i].used && cameras[i].id == id) forget(&cameras[i]);
+    if (metadata != NULL && pw_proxy_get_bound_id(metadata) == id) { spa_hook_remove(&metadata_listener); pw_proxy_destroy(metadata); metadata = NULL; }
 }
 
 static const struct pw_registry_events registry_events = {PW_VERSION_REGISTRY_EVENTS, .global = on_global, .global_remove = on_global_remove};
 
 /* a camera's modes are complete: its devices are named */
 static void on_core_done(void* data, uint32_t id, int seq) {
-    for (uint32_t i = 0; i < MAX_CAMERAS; i++) {
-        struct camera* c = &cameras[i];
-        if (!c->used || c->announced || c->sync != seq) continue;
+    for (uint32_t i = 0; i < 2 * MAX_CAMERAS; i++) {   /* the default camera first: it is the first camera */
+        struct camera* c = &cameras[i % MAX_CAMERAS];
+        if (!c->used || c->announced || c->sync != seq || (i < MAX_CAMERAS && strcmp(c->node_name, default_name) != 0)) continue;
         c->sync = -1;   /* asked once: a camera that takes the first one's place is announced by forget() */
         if (c->n_modes == 0) { fprintf(stderr, "ahl_camera: %s: no format this helper reads, left out\n", c->name); continue; }
         announce(c);
     }
+    settle();
     done_seq = seq;
     pw_thread_loop_signal(loop, false);
 }
 
-/* the desktop's PipeWire ended: its cameras are gone */
+/* the next try to connect to the desktop's PipeWire, after seconds (0: at once) */
+static void again(uint32_t seconds) {
+    struct timespec value = {.tv_sec = seconds, .tv_nsec = seconds == 0 ? 1 : 0};
+    pw_loop_update_timer(pw_thread_loop_get_loop(loop), retry, &value, NULL, false);
+}
+
+/* the desktop's PipeWire ended: its cameras are gone; the helper connects anew (listing: it does not) */
 static void on_core_error(void* data, uint32_t id, int seq, int res, const char* message) {
     fprintf(stderr, "ahl_camera: PipeWire: %s (object %u)\n", message, id);
     if (id != PW_ID_CORE || res != -EPIPE) return;
     for (uint32_t i = 0; i < MAX_CAMERAS; i++) if (cameras[i].used) forget(&cameras[i]);
+    if (listing || retry == NULL) return;
+    core_lost = true;
+    again(0);
 }
 
 static const struct pw_core_events core_events = {PW_VERSION_CORE_EVENTS, .done = on_core_done, .error = on_core_error};
@@ -489,10 +572,67 @@ static int32_t start_stream(struct camera* c, const struct ahl_camera_msg* m, in
 
 static void on_stream_core_error(void* data, uint32_t id, int seq, int res, const char* message) {
     fprintf(stderr, "ahl_camera: the portal's PipeWire: %s (object %u)\n", message, id);
+    if (id != PW_ID_CORE || res != -EPIPE || retry == NULL) return;
+    stream_core_lost = true;   /* the next stream asks the portal for a connection anew */
+    again(0);
 }
 static const struct pw_core_events stream_core_events = {PW_VERSION_CORE_EVENTS, .error = on_stream_core_error};
 
 struct answer { const char* path; bool done; uint32_t response; };
+
+/* The notification of a refusal: title and text in the languages of the starter app (its values-*), English otherwise */
+static const struct { const char *lang, *title, *body; } refused_texts[] = {
+    {"en", "Camera not allowed", "The desktop refuses APK Starter access to the camera. It can be allowed again in the desktop's privacy settings."},
+    {"cs", "Kamera není povolena", "Pracovní prostředí odepírá APK Starter přístup ke kameře. Lze jej znovu povolit v nastavení soukromí pracovního prostředí."},
+    {"de", "Kamera nicht erlaubt", "Der Desktop verweigert APK Starter den Zugriff auf die Kamera. Er lässt sich in den Datenschutz-Einstellungen des Desktops wieder erlauben."},
+    {"es", "Cámara no permitida", "El escritorio deniega a APK Starter el acceso a la cámara. Se puede volver a permitir en la configuración de privacidad del escritorio."},
+    {"fr", "Caméra non autorisée", "Le bureau refuse à APK Starter l'accès à la caméra. Il peut être autorisé à nouveau dans les paramètres de confidentialité du bureau."},
+    {"it", "Fotocamera non consentita", "Il desktop nega ad APK Starter l'accesso alla fotocamera. Può essere consentito di nuovo nelle impostazioni della privacy del desktop."},
+    {"ja", "カメラは許可されていません", "デスクトップが APK Starter のカメラへのアクセスを拒否しています。デスクトップのプライバシー設定で再び許可できます。"},
+    {"nl", "Camera niet toegestaan", "Het bureaublad weigert APK Starter toegang tot de camera. Dit kan opnieuw worden toegestaan in de privacyinstellingen van het bureaublad."},
+    {"pl", "Kamera niedozwolona", "Pulpit odmawia APK Starter dostępu do kamery. Dostęp można ponownie włączyć w ustawieniach prywatności pulpitu."},
+    {"pt", "Câmera não permitida", "A área de trabalho nega ao APK Starter o acesso à câmera. Ele pode ser permitido novamente nas configurações de privacidade da área de trabalho."},
+    {"ru", "Камера не разрешена", "Рабочий стол запрещает APK Starter доступ к камере. Его можно снова разрешить в настройках конфиденциальности рабочего стола."},
+    {"uk", "Камеру не дозволено", "Робочий стіл забороняє APK Starter доступ до камери. Його можна знову дозволити в налаштуваннях конфіденційності робочого столу."},
+    {"zh", "未允许使用相机", "桌面拒绝了 APK Starter 访问相机。可以在桌面的隐私设置中重新允许。"},
+};
+static bool refusal_told;   /* the refusal since the last allowed stream is told (main thread) */
+
+/* the desktop's language, as the world takes it (device-world.sh): LANGUAGE's first entry where LC_ALL, LC_MESSAGES or LANG
+   names a locale, else that locale; its language as the starter app has it (Portuguese: Brazil's, Chinese: simplified) */
+static size_t refused_text(void) {
+    const char* l = getenv("LC_ALL");
+    if (l == NULL || *l == 0) l = getenv("LC_MESSAGES");
+    if (l == NULL || *l == 0) l = getenv("LANG");
+    if (l == NULL || *l == 0 || strcmp(l, "C") == 0 || strncmp(l, "C.", 2) == 0 || strcmp(l, "POSIX") == 0) return 0;
+    const char* list = getenv("LANGUAGE");
+    if (list != NULL && *list != 0) l = list;
+    for (size_t i = 1; i < sizeof(refused_texts) / sizeof(refused_texts[0]); i++) {
+        const size_t n = strlen(refused_texts[i].lang);
+        if (strncmp(l, refused_texts[i].lang, n) == 0 && (l[n] == 0 || l[n] == '_' || l[n] == '.' || l[n] == '@' || l[n] == ':')) {
+            if (strcmp(refused_texts[i].lang, "zh") == 0 && strncmp(l, "zh_CN", 5) != 0 && strncmp(l, "zh_SG", 5) != 0 && l[2] != 0 && l[2] != ':') return 0;
+            return i;
+        }
+    }
+    return 0;
+}
+
+/* the portal refused: the user is told once (Notification portal, reachable from the Flatpak without a right) */
+static void tell_refusal(GDBusConnection* bus) {
+    if (refusal_told) return;
+    refusal_told = true;
+    const size_t t = refused_text();
+    GVariantBuilder o;
+    g_variant_builder_init(&o, G_VARIANT_TYPE("a{sv}"));
+    g_variant_builder_add(&o, "{sv}", "title", g_variant_new_string(refused_texts[t].title));
+    g_variant_builder_add(&o, "{sv}", "body", g_variant_new_string(refused_texts[t].body));
+    g_variant_builder_add(&o, "{sv}", "priority", g_variant_new_string("normal"));
+    GError* error = NULL;
+    GVariant* r = g_dbus_connection_call_sync(bus, "org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", "org.freedesktop.portal.Notification",
+            "AddNotification", g_variant_new("(sa{sv})", "camera-refused", &o), NULL, G_DBUS_CALL_FLAGS_NONE, 5000, NULL, &error);
+    if (r != NULL) { g_variant_unref(r); fprintf(stderr, "ahl_camera: the refusal told on the desktop (%s)\n", refused_texts[t].lang); }
+    else { fprintf(stderr, "ahl_camera: the refusal not told: %s\n", error->message); g_error_free(error); }
+}
 
 static void on_response(GDBusConnection* bus, const gchar* sender, const gchar* path, const gchar* interface, const gchar* signal, GVariant* args, gpointer data) {
     struct answer* a = data;
@@ -504,8 +644,11 @@ static void on_response(GDBusConnection* bus, const gchar* sender, const gchar* 
 /* In a Flatpak: the user's consent to the camera through the camera portal, and the portal's PipeWire connection for the
    streams. 0, or -EACCES: refused, or no portal to ask. */
 static int32_t consent(void) {
-    if (stream_core != NULL) return 0;
-    if (access("/.flatpak-info", F_OK) != 0) { stream_core = core; return 0; }
+    pw_thread_loop_lock(loop);
+    const bool flatpak = access("/.flatpak-info", F_OK) == 0, have = stream_core != NULL;
+    if (!have && !flatpak) stream_core = core;
+    pw_thread_loop_unlock(loop);
+    if (have || !flatpak) return 0;
     int32_t result = -EACCES, fd = -1;
     GError* error = NULL;
     GMainContext* ctx = g_main_context_new();
@@ -533,7 +676,10 @@ static int32_t consent(void) {
                     g_variant_unref(remote);
                     g_object_unref(fds);
                 }
-            } else fprintf(stderr, "ahl_camera: the camera portal: access refused (response %u)\n", answer.response);
+            } else {
+                fprintf(stderr, "ahl_camera: the camera portal: access refused (response %u)\n", answer.response);
+                tell_refusal(bus);
+            }
         }
         g_dbus_connection_signal_unsubscribe(bus, sub);
     }
@@ -541,7 +687,7 @@ static int32_t consent(void) {
     if (fd >= 0) {
         pw_thread_loop_lock(loop);
         stream_core = pw_context_connect_fd(context, fd, NULL, 0);   /* takes the descriptor */
-        if (stream_core != NULL) { pw_core_add_listener(stream_core, &stream_core_listener, &stream_core_events, NULL); result = 0; }
+        if (stream_core != NULL) { pw_core_add_listener(stream_core, &stream_core_listener, &stream_core_events, NULL); result = 0; refusal_told = false; }
         pw_thread_loop_unlock(loop);
     }
     if (reply != NULL) g_variant_unref(reply);
@@ -553,6 +699,36 @@ static int32_t consent(void) {
 
 /* ---- the device's requests (main thread) ---- */
 
+/* a connection to the desktop's PipeWire and its registry (loop thread, or with the loop's lock); false: none */
+static bool connect_desktop(void) {
+    core = pw_context_connect(context, pw_properties_new(PW_KEY_APP_NAME, "APK Starter", NULL), 0);
+    if (core == NULL) return false;
+    pw_core_add_listener(core, &core_listener, &core_events, NULL);
+    registry = pw_core_get_registry(core, PW_VERSION_REGISTRY, 0);
+    pw_registry_add_listener(registry, &registry_listener, &registry_events, NULL);
+    return true;
+}
+
+/* the connections that ended are closed, the desktop's PipeWire is connected anew (loop thread) */
+static void on_retry(void* data, uint64_t expirations) {
+    if (stream_core_lost || (core_lost && stream_core == core)) {
+        if (stream_core != NULL && stream_core != core) { spa_hook_remove(&stream_core_listener); pw_core_disconnect(stream_core); }
+        stream_core = NULL;
+        stream_core_lost = false;
+    }
+    if (core_lost) {
+        if (metadata != NULL) { spa_hook_remove(&metadata_listener); metadata = NULL; }
+        spa_hook_remove(&registry_listener);
+        spa_hook_remove(&core_listener);
+        pw_core_disconnect(core);   /* its proxies with it */
+        core = NULL; registry = NULL; core_lost = false;
+        fprintf(stderr, "ahl_camera: PipeWire ended: connecting anew\n");
+    }
+    if (core != NULL) return;
+    if (connect_desktop()) fprintf(stderr, "ahl_camera: PipeWire connected anew\n");
+    else again(RECONNECT_SECONDS);
+}
+
 /* the desktop's PipeWire and its cameras, as they come and go (core: NULL without) */
 static void desktop(void) {
     pw_init(NULL, NULL);
@@ -561,12 +737,11 @@ static void desktop(void) {
     if (context == NULL || pw_thread_loop_start(loop) != 0) { fprintf(stderr, "ahl_camera: no PipeWire loop\n"); context = NULL; }
     if (context != NULL && getenv("PIPEWIRE_REMOTE") != NULL) {   /* the desktop's PipeWire the launcher names, never a guessed one */
         pw_thread_loop_lock(loop);
-        core = pw_context_connect(context, pw_properties_new(PW_KEY_APP_NAME, "APK Starter", NULL), 0);
-        if (core != NULL) {
-            pw_core_add_listener(core, &core_listener, &core_events, NULL);
-            registry = pw_core_get_registry(core, PW_VERSION_REGISTRY, 0);
-            pw_registry_add_listener(registry, &registry_listener, &registry_events, NULL);
-        } else fprintf(stderr, "ahl_camera: no PipeWire at %s: no cameras\n", getenv("PIPEWIRE_REMOTE"));
+        if (!listing) retry = pw_loop_add_timer(pw_thread_loop_get_loop(loop), on_retry, NULL);
+        if (!connect_desktop()) {   /* none yet: cameras come with it */
+            fprintf(stderr, "ahl_camera: no PipeWire at %s: no cameras%s\n", getenv("PIPEWIRE_REMOTE"), listing ? "" : " until it is there");
+            if (retry != NULL) again(RECONNECT_SECONDS);
+        }
         pw_thread_loop_unlock(loop);
     } else fprintf(stderr, "ahl_camera: no PipeWire named: no cameras\n");
 }
@@ -607,7 +782,7 @@ static void serve(void) {
         if (cm != NULL && cm->cmsg_level == SOL_SOCKET && cm->cmsg_type == SCM_RIGHTS) memcpy(&fd, CMSG_DATA(cm), sizeof fd);
         struct camera* c;   /* the device's camera; its stream is the device's if it runs for it */
         struct ahl_camera_msg done = {.type = AHL_CAMERA_DONE, .camera = m.camera, .status = -EINVAL};
-        if (core != NULL) switch (m.type) {
+        if (context != NULL) switch (m.type) {
             case AHL_CAMERA_START:
                 done.status = consent();
                 if (done.status == 0) {
@@ -627,6 +802,7 @@ static void serve(void) {
                 pw_thread_loop_lock(loop);
                 c = camera_of(m.camera);
                 if (c != NULL && c->device == m.camera) stop_stream(c);
+                settle();   /* the default camera's place, if it waited for this stream */
                 pw_thread_loop_unlock(loop);
                 done.status = 0;
                 break;

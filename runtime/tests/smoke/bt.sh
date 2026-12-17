@@ -20,7 +20,9 @@
 #    a duration and new data, none without the adapter's role peripheral); a GATT server (a central's reads and writes
 #    answered by the app, its subscription and a notification; the server's own connection to a device and its end); an app
 #    that ends leaves nothing of these at BlueZ; the profiles A2DP and Headset with nobody connected (a headset: part btaudio);
-#  - world b, no BlueZ at the start: no feature, no service, no adapter for an app;
+#  - world b, no BlueZ at the start: no feature, no service, no adapter for an app; the same with bluetoothd there but no
+#    adapter (world b2);
+#  - world a also: a GATT client with autoConnect, whose link the device drops, is connected again by the stack;
 #  - world c, the adapter off at the start: Android's Bluetooth is off; it follows the desktop's switch; an app of a target
 #    SDK before 33 may switch it on, as on a device (decision of 15.12.2026), and the user's answer to ACTION_REQUEST_ENABLE
 #    does; nothing ever switches the desktop's adapter off. A companion device: CompanionDeviceManagerService and the
@@ -33,9 +35,9 @@ export WORLD_MAX_S=600
 P=io.github.jimbambuli.ahl.bt; P2=$P"2"; P3=$P"3"; N=android.permission
 HCI=/org/bluez/hci0; AD=org.bluez.Adapter1; DEV=org.bluez.Device1; LE=$HCI/dev_C0_00_00_00_00_01; CL=$HCI/dev_00_00_00_00_00_02
 rm -rf $O/steps.txt $O/fake*.log $O/[abc]-*.txt $O/[abc]-log
-fake() {   # LOG: the fake BlueZ on the bus OUTDIR/sysbus; its commands through c
+fake() {   # LOG [noadapter]: the fake BlueZ on the bus OUTDIR/sysbus; its commands through c
   rm -f $O/ctl $O/sysbus; mkfifo $O/ctl; FL=$O/$1
-  python3 -I $B/btfake.py $O/sysbus < $O/ctl > $FL 2>&1 & FP=$!
+  python3 -I $B/btfake.py $O/sysbus $2 < $O/ctl > $FL 2>&1 & FP=$!
   exec 7> $O/ctl
   for i in $(seq 100); do grep -q '^bus ' $FL && break; sleep 0.1; done
 }
@@ -80,6 +82,16 @@ run a-scan $P scan,3000,scanstop; since > $O/a-scan.txt
 run a-scan2 $P2 scan,3000,scanstop; since > $O/a-scan2.txt
 run a-scanpi $P scanpi,3000,pistop; since > $O/a-scanpi.txt
 s0=$(fakecalls StopDiscovery); sleep 1; c state; grep '^state ' $FL | tail -1 > $O/a-state-after-scans.txt
+# the scan timeout (AOSP's DeviceConfig bluetooth scan_timeout_millis, shortened to 3 s): a scan without a filter becomes
+# opportunistic and BlueZ's discovery for it ends while it is still registered; a scan with a filter goes on
+# (set by .bt4: the shell may not write the flag)
+INSTALL_ARGS=-g install_apks $B/bt4.apk; run a-timeout-set ${P}4 timeout3000; since > $O/a-timeout-set.txt
+mark $P; start a-timeout $P/$P.Main --es url scanall,6000,scanstop; step timeout-started 'BT scan started without a filter'
+sleep 1.5; c state; grep '^state ' $FL | tail -1 > $O/a-timeout-before.txt
+sleep 3; c state; grep '^state ' $FL | tail -1 > $O/a-timeout-after.txt; step timeout-done 'BT done scanstop' 10
+mark $P; start a-timeout2 $P/$P.Main --es url scan,6000,scanstop; step timeout2-started 'BT scan started$'
+sleep 4.5; c state; grep '^state ' $FL | tail -1 > $O/a-timeout2-after.txt; step timeout2-done 'BT done scanstop' 10
+run a-timeout-del ${P}4 timeoutdel,finish
 # an app of a target SDK before 31, with the permissions of then
 run a-legacy $P3 state 30; since > $O/a-legacy.txt
 # pairing: BlueZ pairs and the desktop's agent asks (the fake: "agent asks"); refused once, then accepted; nothing an app
@@ -157,6 +169,10 @@ run a-reach $P reach 20 --es paths "$O/sysbus:/run/dbus/system_bus_socket:/var/r
 # without location (and without neverForLocation): no results
 sh package revoke $P2 $N.ACCESS_FINE_LOCATION >> $O/drive.txt 2>&1; sh package revoke $P2 $N.ACCESS_COARSE_LOCATION >> $O/drive.txt 2>&1
 run a-nolocation $P2 recv,disc,scan,3000,scanstop; since > $O/a-nolocation.txt
+# ... but a companion app gets the devices it is associated with (an association by the shell, as CDM's tests make one)
+sh companiondevice associate 0 $P2 C0:00:00:00:00:01 > $O/a-associate.txt 2>&1
+run a-companion $P2 scanall,3000,scanstop; since > $O/a-companion.txt
+sh companiondevice disassociate 0 $P2 C0:00:00:00:00:01 >> $O/a-associate.txt 2>&1
 sh package grant $P2 $N.ACCESS_FINE_LOCATION >> $O/drive.txt 2>&1; sh package grant $P2 $N.ACCESS_COARSE_LOCATION >> $O/drive.txt 2>&1
 # without the Bluetooth permissions: SecurityException
 for p in BLUETOOTH_SCAN BLUETOOTH_CONNECT BLUETOOTH_ADVERTISE; do sh package revoke $P $N.$p >> $O/drive.txt 2>&1; done
@@ -174,6 +190,9 @@ s1=$(fakecalls StopDiscovery); mark $P; start a-kill $P/$P.Main --es url scan,15
 for i in $(seq 100); do [ $(fakecalls StopDiscovery) -gt $s1 ] && break; sleep 0.1; done
 s2=$(fakecalls StopDiscovery); c state; grep '^state ' $FL | tail -1 > $O/a-other-after.txt
 kill $OC 2> /dev/null; wait $OC 2> /dev/null
+# a GATT client with autoConnect: connected; the device drops the link (the peer's end, 0x13), the stack connects again
+run a-auto $P auto; step auto-up 'auto state 0 2' 15
+mark $P; c link $LE false; step auto-lost 'auto state 19 0' 10; step auto-again 'auto state 0 2' 15; since > $O/a-auto.txt
 # the desktop switches the adapter off and on; bluetoothd goes and comes back
 run a-recv2 $P2 recv; mark $P2
 c set $HCI $AD Powered false; step desktop-off 'recv STATE_CHANGED 13 10' 20; run a-off $P2 state 30; since > $O/a-off.txt
@@ -195,6 +214,15 @@ dumpsys bluetooth_manager > $O/b-dumpsys-manager.txt 2>&1
 world_stop
 cp $O/broker.log $O/b-broker.log; mv $O/log $O/b-log
 
+# ---- world b2: bluetoothd without an adapter at the start
+fake fake-b2.log noadapter
+world_start --setenv DBUS_SYSTEM_BUS_ADDRESS unix:path=$O/sysbus
+INSTALL_ARGS=-g install_apks $B/bt.apk
+run b2-state $P state 30; since > $O/b2-state.txt
+world_stop
+cp $O/broker.log $O/b2-broker.log; mv $O/log $O/b2-log
+fake_end
+
 # ---- world c: the adapter off at the start
 fake fake-c.log
 c set $HCI $AD Powered false
@@ -209,6 +237,14 @@ mark $P; n0=$N0; run c-legacy $P3 legacyon; since > $O/c-legacy.txt
 remark $P $n0; step c-legacy-on 'recv STATE_CHANGED 11 12' 20
 grep -c "^Set $HCI Powered True" $FL > $O/c-legacy-set.txt; grep -c 'Powered' $FL > $O/c-legacy-sets.txt
 mark $P; c set $HCI $AD Powered false; step c-desktop-off2 'recv STATE_CHANGED 13 10' 20
+# a switch-on for BLE alone (BluetoothAdapter.enableBLE with the setting ble_scan_always_enabled, by .bt4 of the Bluetooth
+# uid: a system API) with the desktop's adapter off: it stays off, and so does Android's Bluetooth
+INSTALL_ARGS=-g install_apks $B/bt4.apk
+sh settings put global ble_scan_always_enabled 1 >> $O/drive.txt 2>&1; sleep 1
+p0=$(grep -c "^Set $HCI Powered True" $FL); mark $P; n0=$N0; run c-ble ${P}4 ble; since > $O/c-ble-app.txt
+remark $P $n0; none c-ble-off 'recv STATE_CHANGED 11 12' 4
+echo "powered-on $(( $(grep -c "^Set $HCI Powered True" $FL) - p0 ))" > $O/c-ble.txt; sh settings get global bluetooth_on 2>&1 | tail -1 >> $O/c-ble.txt
+run c-bleoff ${P}4 bleoff,finish; sh settings put global ble_scan_always_enabled 0 >> $O/drive.txt 2>&1
 # ACTION_REQUEST_ENABLE: the Settings app asks the user; the answer "Allow" switches it on
 # (the other app's window, which may lie over the dialog, goes first: the tap is the display's)
 run c-finish $P3 finish; sleep 1
@@ -223,7 +259,6 @@ dumpsys activity activities 2> /dev/null | grep -m3 -E 'ResumedActivity|topResum
 key 4; step cdm-left 'BT result 3 0' 10; since > $O/c-cdm.txt
 # the helper's service: an app of the Bluetooth uid finds it and hands its binder to an app of another uid, whose call the
 # service refuses
-INSTALL_ARGS=-g install_apks $B/bt4.apk
 mark $P; start c-relay ${P}4/$P.Main --es url relay; step c-foreign 'BT try foreign uid' 20; since > $O/c-foreign.txt; applog ${P}4 | grep -a 'BT relay' > $O/c-relay.txt
 # what Android keeps of a device (BluetoothDevice.setMetadata, for an app of the Bluetooth uid): set and read back; kept
 # over Android's Bluetooth off and on (the stack's process ends with it)
@@ -238,6 +273,7 @@ fake_end
 A=$O/a-state.txt
 chk "BluetoothManagerService (unchanged) runs with the feature and binds AHL's stack app, which holds the role SYSTEM_BLUETOOTH_STACK; AOSP's Bluetooth app is not in the world" "grep -q 'feature:android.hardware.bluetooth\$' $O/a-features.txt && grep -q 'feature:android.hardware.bluetooth_le\$' $O/a-features.txt && grep -q 'Bluetooth Status' $O/a-dumpsys-manager.txt && grep -aq 'AhlBluetooth: state BLE_TURNING_ON -> BLE_ON' $O/a-logcat.txt && ! grep -aq 'Registering com.android.bluetooth as' $O/a-logcat.txt"
 chk "the stack reaches BlueZ through the service ahl.bluetooth, started through the Bluetooth helper" "grep -q 'hals: started ahl_bluetooth ' $O/a-broker.log && grep -aq 'ahl_bluetooth: adapter /org/bluez/hci0' $O/a-log/ahl_bluetooth.log"
+chk "... in a SELinux domain of its own, by init's rule on its executable's label (ahl_bluetooth_service)" "grep -qE 'hals: started ahl_bluetooth .* in u:r:ahl_bluetooth_service:s0' $O/a-broker.log && ! grep -aq 'ahl_bluetooth_service (labeled .*) has no domain transition' $O/a-logcat.txt $O/a-broker.log"
 chk "an app has the adapter: on, the desktop's name, its bonded device (LE, bonded)" "grep -q 'BT features true true adapter true' $A && grep -q 'BT state 12 enabled true' $A && grep -q 'BT try name = Rechner' $A && grep -qE 'BT try bonded = \[C0:00:00:00:00:01 Puls type 2 .* bond 12 uuids 1\]' $A"
 chk "... its address, as BluetoothManagerService hands it to an app (the fixed one, without LOCAL_MAC_ADDRESS), and its scan mode" "grep -q 'BT try address = 02:00:00:00:00:00' $A && grep -q 'BT try scanmode = 21' $A"
 chk "... the profiles A2DP and Headset as a state (audio is the desktop's: part btaudio): their proxies, nobody connected" "grep -q 'BT try proxy 2 = true' $A && grep -q 'BT try profile 2 = \[\]' $A && grep -q 'BT try profile 1 = \[\]' $A && grep -q 'BT try profilestate = 0' $A"
@@ -249,10 +285,13 @@ chk "... BlueZ discovered LE with every advertisement for it" "grep -q \"SetDisc
 chk "an app with neverForLocation does not get the beacon (AOSP's location denylist: iBeacon); an app with location does" "! grep -q 'BT scan C0:00:00:00:00:04' $O/a-scan.txt && grep -q 'BT scan C0:00:00:00:00:04' $O/a-scan2.txt && grep -q 'BT scan C0:00:00:00:00:01' $O/a-scan2.txt"
 chk "a scan with a PendingIntent delivers to the app's receiver" "grep -q 'BT scanpi 0' $O/a-scanpi.txt && grep -qE 'BT pending scan pid [0-9]+ C0:00:00:00:00:0[14]' $O/a-scanpi.txt"
 chk "when the scans are over the world discovers no more at BlueZ" "grep -q '^state discovery 0 ' $O/a-state-after-scans.txt"
+chk "the scan timeout (AOSP's, DeviceConfig scan_timeout_millis): a scan without a filter discovers at BlueZ, after the timeout it is opportunistic and the world's discovery ends while the scan is registered" "grep -q 'BT deviceconfig scan_timeout_millis 3000 true' $O/a-timeout-set.txt && stepped timeout-started && grep -q '^state discovery 1 ' $O/a-timeout-before.txt && grep -q '^state discovery 0 ' $O/a-timeout-after.txt && stepped timeout-done"
+chk "... a scan with a filter goes on past it (no scan modes at BlueZ for its downgrade)" "stepped timeout2-started && grep -q '^state discovery 1 ' $O/a-timeout2-after.txt && stepped timeout2-done"
 chk "an app of a target SDK before 31 with the permissions of then has the adapter, its name and bonded devices" "grep -q 'BT state 12 enabled true' $O/a-legacy.txt && grep -q 'BT try name = Neu' $O/a-legacy.txt && grep -q 'BT try bonded = \[C0:00:00:00:00:01 ' $O/a-legacy.txt"
 chk "an app reaches no system bus (no socket of it in its sandbox) and not the helper's service; neither does the shell" "[ $(grep -c 'BT reach /.* false' $O/a-reach.txt) = 3 ] && ! grep -q 'BT reach /.* true' $O/a-reach.txt && grep -q 'BT try reach service = null' $O/a-reach.txt && grep -q \"Can't find service: ahl.bluetooth\" $O/a-dumpsys-helper.txt"
 chk "an app opens no Bluetooth socket (AF_BLUETOOTH)" "[ $(grep -cE 'BT try socket [03] = ErrnoException' $O/a-perm.txt) = 2 ]"
 chk "without location and without neverForLocation: discovery is refused, the scan has no results" "grep -q 'BT startDiscovery false' $O/a-nolocation.txt && ! grep -q 'BT scan C0' $O/a-nolocation.txt && ! grep -q 'recv FOUND' $O/a-nolocation.txt"
+chk "... a companion app without location gets its associated device's results (ScanController), no other device's" "grep -q 'BT scan C0:00:00:00:00:01 ' $O/a-companion.txt && ! grep -qE 'BT scan C0:00:00:00:00:0[2-9]' $O/a-companion.txt"
 chk "without the Bluetooth permissions: SecurityException for the name, the bonded devices, discovery and a scan" "grep -q 'BT try getName = SecurityException' $O/a-perm.txt && grep -q 'BT try bonded = SecurityException' $O/a-perm.txt && grep -q 'BT try startDiscovery = SecurityException' $O/a-perm.txt && grep -q 'BT try scan = SecurityException' $O/a-perm.txt"
 chk "... and for a socket, a server socket and advertising" "grep -q 'BT try socket = SecurityException' $O/a-perm.txt && grep -q 'BT try listen = SecurityException' $O/a-perm.txt && grep -q 'BT try advertise = SecurityException' $O/a-perm.txt"
 chk "pairing: BlueZ pairs with the desktop's agent; refused there, the app has BOND_BONDING and BOND_NONE with the reason; accepted, BOND_BONDED" "stepped bond-bonding && stepped bond-refused && stepped bond-bonded && grep -q 'BT createBond true' $O/a-bond.txt && [ \$(grep -c 'agent asks' $O/fake-a.log) -ge 3 ]"
@@ -291,6 +330,9 @@ chk "an app ends in the middle of its scan: the world's discovery at BlueZ ends,
 chk "the desktop switches the adapter off: Android's Bluetooth goes off (STATE_OFF, broadcast); on: on again" "stepped desktop-off && grep -q 'BT state 10 enabled false' $O/a-off.txt && stepped desktop-on"
 chk "bluetoothd ends and comes back: off, then on with name and devices again; no crash of the stack, the system or the helper" "stepped bluez-gone && stepped bluez-back && grep -q 'BT state 12 enabled true' $O/a-back.txt && grep -q 'BT try bonded = \[C0:00:00:00:00:01 ' $O/a-back.txt && ! grep -aqE 'FATAL EXCEPTION|hals: ahl_bluetooth exited' $O/a-logcat.txt $O/a-broker.log"
 chk "Android's own off and on: the world's session ends and begins; the desktop's adapter is never switched off" "stepped android-off && stepped android-on && ! grep -qE '^Set $HCI Powered (False|false)' $O/fake-a.log $O/fake-c.log"
+chk "bluetoothd without an adapter at the start: neither feature nor service, no adapter for an app, no helper started" "grep -q 'BT features false false adapter false' $O/b2-state.txt && grep -q 'broker: no Bluetooth service' $O/b2-broker.log && ! grep -q 'hals: started ahl_bluetooth' $O/b2-broker.log && grep -q 'GetManagedObjects' $O/fake-b2.log"
+chk "a switch-on for BLE alone (enableBLE) with the desktop's adapter off: the adapter stays off, Android's Bluetooth too (its setting followed the desktop's switch-off)" "grep -q 'BT enableBLE true' $O/c-ble-app.txt && grep -qx 'powered-on 0' $O/c-ble.txt && grep -qx 0 $O/c-ble.txt && stepped c-ble-off && grep -aq 'a switch-on for BLE alone: the desktop.s Bluetooth adapter stays off' $O/c-logcat.txt"
+chk "a GATT client with autoConnect: connected; the device drops the link, the stack connects again" "stepped auto-up && stepped auto-lost && stepped auto-again"
 chk "no BlueZ at the start: neither feature nor service, no adapter for an app, no helper started" "grep -q 'BT features false false adapter false' $O/b-state.txt && grep -q \"Can't find service: bluetooth_manager\" $O/b-dumpsys-manager.txt && grep -q 'broker: no Bluetooth service' $O/b-broker.log && ! grep -q 'hals: started ahl_bluetooth' $O/b-broker.log"
 chk "the adapter off at the start: the feature and the adapter are there, Android's Bluetooth is off (the setting follows the desktop)" "grep -q 'BT features true true adapter true' $O/c-state.txt && grep -q 'BT state 10 enabled false' $O/c-state.txt && grep -qx 0 $O/c-setting.txt"
 chk "... the desktop switches it on: Android's Bluetooth goes on; off: off" "stepped c-desktop-on && stepped c-desktop-off"

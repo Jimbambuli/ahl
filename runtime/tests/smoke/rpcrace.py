@@ -165,7 +165,9 @@ def late(k):   # k: this round's first number (what the server lets go on stays 
     call(third, a, S_LET, k); status, _ = reply(s)   # the first returns: the server tells that it holds no count of the client's use
     if status != 0: raise ValueError(f"first call: status {status}")
     release(third, x, 1); call(third, a, PING)   # released; the call after it on this connection: the release is done
-    call(third, a, S_LET, k + 1)   # the second returns
+    # the second returns, let go on from another session: the server ends this one when it settles that call, at any
+    # moment after the let, so a reply on a connection of this session may never come
+    b, _ = session(); call(b, root(b), S_LET, k + 1)
     return ended(s)
 def window(k):
     s, sid = session(); a = root(s); second = joined(sid)

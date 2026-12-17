@@ -90,10 +90,8 @@ android.media.player.cts.MediaPlayerTest#testSeekModes
 [MediaPlayer: OnMediaTimeDiscontinuityListener (MediaPlayerTest.java:1549); not investigated (F2f5 rest)]
 android.media.player.cts.MediaPlayerTest#testMediaTimeDiscontinuity
 
-[the test presses HOME (testCamera2AccessCallback, testCamera2NativeAccessCallback) or taps between two activities in split screen (testCamera2AccessCallbackInSplitMode) and waits for onCameraAccessPrioritiesChanged, which cameraserver sends when ActivityManagerService reports another state of the uid. After HOME the test's activity stays in front here (it is paused when the test ends, not within the 2 s the test waits; the world's home screen is no window of the desktop), in split screen the remote activity's events after the tap do not come (TimeoutException); technically open with the windows. cameraserver has its clients' pids since round PID1, the group's other tests pass]
-android.hardware.multiprocess.camera.cts.CameraEvictionTest#testCamera2AccessCallback
+[the test taps between two activities in split screen (testCamera2AccessCallbackInSplitMode) and waits for onCameraAccessPrioritiesChanged, which cameraserver sends when ActivityManagerService reports another state of the uid: the remote activity's events after the tap do not come (TimeoutException); technically open with the windows. The tests that press HOME pass since HOME minimizes the apps' windows (R4b, G8c), the group's other tests pass]
 android.hardware.multiprocess.camera.cts.CameraEvictionTest#testCamera2AccessCallbackInSplitMode
-android.hardware.multiprocess.camera.cts.CameraEvictionTest#testCamera2NativeAccessCallback
 
 [the desktop's camera is the device's back and front camera (a named deviation, decision 15.12.2026) with what AOSP's external camera HAL knows of a camera: its level is EXTERNAL, it names no sensor size and no focal length (SENSOR_INFO_PHYSICAL_SIZE), which the performance class checks read of a primary camera without asking for its level (NullPointerException in the test); not supported]
 android.hardware.camera2.cts.ExtendedCameraCharacteristicsTest#testCameraPerfClassCharacteristics
@@ -184,13 +182,6 @@ android.bluetooth.cts.BluetoothA2dpTest#setBufferLengthMillis
 
 [technically open (target system): the machine's kernel has no CONFIG_ANON_VMA_NAME (Fedora: "is not set"; prctl PR_SET_VMA gives EINVAL), so smaps names no anonymous mapping ([anon:dalvik-...]) and getProcessMemoryInfo has the total PSS of a process but 0 for its Dalvik and native parts, which the test wants above 0; on a kernel with the option the parts are there]
 android.app.cts.ActivityManagerMemoryInfoTest#testGetProcessMemoryInfo
-
-[technically open: the colours of an encoder's input surface. The VA-API helper lets the GPU's video processor convert the RGB picture; Mesa's (gallium/frontends/va/postproc.c) converts RGB to YUV with BT.709's matrix whatever is asked. The encoders write that into the stream's VUI and the decoders report it (colour aspects, the data space of a decoded buffer), but the decoded picture is still sampled with BT.601's: (0,136,0) comes back as (12,160,5), (236,50,186) as (220,21,182). Mesa's Vulkan runtime takes a YUV buffer's model from u_gralloc's colour info, which its CrOS backend (the product's gralloc0) does not have. The cases with buffer input pass]
-android.media.codec.cts.EncodeDecodeTest#testEncodeDecodeVideoFromSurfaceToSurface
-android.media.codec.cts.EncodeDecodeTest#testEncodeDecodeVideoFromSurfaceToSurfaceNdk
-android.media.codec.cts.EncodeDecodeTest#testEncodeDecodeVideoFromSurfaceToPersistentSurface
-android.media.codec.cts.EncodeDecodeTest#testEncodeDecodeVideoFromSurfaceToPersistentSurfaceNdk
-android.media.codec.cts.DecodeEditEncodeTest#testVideoEdit
 
 [the machine's clock is the desktop's (AHL 8.3 §4): AlarmManager.setTime needs CAP_SYS_TIME, which the world has not ("SystemClockTime: Unable to set rtc ...: Operation not permitted")]
 android.alarmmanager.cts.TimeChangeTests#rtcAlarmsRescheduled

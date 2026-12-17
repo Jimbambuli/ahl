@@ -1,0 +1,3 @@
+# The product's own service names (system_ext_service_contexts)
+# ahl.bluetooth, the service of ahl_bluetooth_service (ahl_bluetooth_service.te)
+ahl.bluetooth    u:object_r:ahl_bluetooth_service_service:s0

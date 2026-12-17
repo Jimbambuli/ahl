@@ -119,6 +119,7 @@
 #include <sched.h>
 #include <stdarg.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -535,9 +536,25 @@ ssize_t readlinkat(int dir, const char* p, char* buf, size_t n) {
     return r > 0 && (dir == AT_FDCWD || p[0] == '/') ? descriptor_path(p, buf, n, r) : r;
 }
 
+// The world's JDWP transport (ahl.Jdwp, AHL 8.3 §6.3), in the sandbox of a debuggable app only: adbd's control socket
+// (libadbconnection_client: the abstract name "jdwp-control", in the host's network namespace here) is the broker's
+// /dev/socket/jdwp-control of the sandbox, its peer is adbd as on a device (uid shell: SocketPeerIsTrusted), and
+// init.svc.adbd is running there (WaitForProperty before the connection). The descriptor it connected, by its inode
+// (a descriptor number is used again after close).
+static const char jdwp_name[] = "\0jdwp-control";
+static int32_t jdwp_here;    // /dev/socket/jdwp-control is there (the constructor)
+static ino_t jdwp_ino;       // the socket connected there, or 0
+static ino_t ino_of(int fd) { struct stat st; return fstat(fd, &st) == 0 ? st.st_ino : 0; }
 int connect(int fd, const struct sockaddr* a, socklen_t len) {
     int (*f)(int, const struct sockaddr*, socklen_t) = NEXT(connect);
     const struct sockaddr_un* u = (const struct sockaddr_un*)a;
+    if (jdwp_here && isolated < 0 && a != NULL && a->sa_family == AF_UNIX && len == offsetof(struct sockaddr_un, sun_path) + sizeof(jdwp_name) - 1
+            && memcmp(u->sun_path, jdwp_name, sizeof(jdwp_name) - 1) == 0) {
+        struct sockaddr_un own = {.sun_family = AF_UNIX, .sun_path = "/dev/socket/jdwp-control"};
+        int32_t rc = f(fd, (const struct sockaddr*)&own, sizeof(own));
+        if (rc == 0) { jdwp_ino = ino_of(fd); tell(18, "the JDWP control socket is the world's (the broker's, as adbd)"); }
+        return rc;
+    }
     if ((isolated < 0 && own_uid < 0) || a == NULL || a->sa_family != AF_UNIX || strcmp(u->sun_path, "/dev/socket/rpc_servicemanager") != 0) return f(fd, a, len);
     struct sockaddr_un own = {.sun_family = AF_UNIX};
     if (isolated >= 0) snprintf(own.sun_path, sizeof(own.sun_path), "/dev/socket/isolated/%u", (uint32_t)isolated);
@@ -629,6 +646,7 @@ int getsockopt(int fd, int level, int name, void* value, socklen_t* len) {
     int32_t rc = NEXT(getsockopt)(fd, level, name, value, len);
     if (rc != 0 || level != SOL_SOCKET || name != SO_PEERCRED || len == NULL || *len < sizeof(struct ucred)) return rc;
     struct ucred* c = (struct ucred*)value;
+    if (c->pid == 0 && jdwp_ino != 0 && ino_of(fd) == jdwp_ino) { c->uid = 2000; c->gid = 2000; return rc; }   // AID_SHELL: adbd (above)
     if (c->pid != 0) {
         if (shared && own_uid < 0) { c->uid = 9999; c->gid = 9999; return rc; }   // the shared zygote: a peer inside is AID_NOBODY
         if (app_uid < 0) return rc;
@@ -643,11 +661,13 @@ int getsockopt(int fd, int level, int name, void* value, socklen_t* len) {
 }
 
 // the app's view of the build's version (above): name -> value, and the prop_info the world's area has for each name
-static const char* own_name[3] = {"ro.build.version.sdk", "ro.build.version.release", "ro.build.version.release_or_codename"};
-static char own_value[3][PROP_VALUE_MAX];
-static const prop_info* own_info[3];
+// and init.svc.adbd in the sandbox of a debuggable app (the JDWP transport, above)
+#define OWN_PROPS 4
+static const char* own_name[OWN_PROPS] = {"ro.build.version.sdk", "ro.build.version.release", "ro.build.version.release_or_codename", "init.svc.adbd"};
+static char own_value[OWN_PROPS][PROP_VALUE_MAX];
+static const prop_info* own_info[OWN_PROPS];
 static int32_t own(const char* name) {
-    for (uint32_t i = 0; i < 3; i++) if (own_value[i][0] != '\0' && strcmp(name, own_name[i]) == 0) return (int32_t)i;
+    for (uint32_t i = 0; i < OWN_PROPS; i++) if (own_value[i][0] != '\0' && strcmp(name, own_name[i]) == 0) return (int32_t)i;
     return -1;
 }
 const prop_info* __system_property_find(const char* name) {
@@ -657,7 +677,7 @@ const prop_info* __system_property_find(const char* name) {
     return pi;
 }
 void __system_property_read_callback(const prop_info* pi, void (*cb)(void*, const char*, const char*, uint32_t), void* cookie) {
-    for (uint32_t i = 0; i < 3; i++) if (pi != NULL && pi == own_info[i]) { cb(cookie, own_name[i], own_value[i], 0); return; }
+    for (uint32_t i = 0; i < OWN_PROPS; i++) if (pi != NULL && pi == own_info[i]) { cb(cookie, own_name[i], own_value[i], 0); return; }
     NEXT(property_read_callback)(pi, cb, cookie);
 }
 int __system_property_get(const char* name, char* value) {
@@ -881,6 +901,9 @@ __attribute__((constructor)) static void zygote_sockets(void) {
         strcpy(own_value[0], sdk); strcpy(own_value[1], release); strcpy(own_value[2], release);
     }
     unsetenv("AHL_SDK"); unsetenv("AHL_RELEASE");
+    struct stat js;
+    jdwp_here = stat("/dev/socket/jdwp-control", &js) == 0 && S_ISSOCK(js.st_mode);
+    if (jdwp_here) strcpy(own_value[3], "running");
     if (getenv("AHL_ZYGOTE_SOCKETS") == NULL) return;
     unsetenv("AHL_ZYGOTE_SOCKETS");   // the zygote's own, not its children's (they do not exec anyway)
     zygote_process = 1;

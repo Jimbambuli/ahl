@@ -8,6 +8,8 @@
 #    lists them with the features, gets the reading of now and every change as a SensorEvent, a flush; the display's
 #    rotation with the orientation; a sensor that goes and comes back, the service that goes and comes back; no events
 #    while the app's uid is idle (SensorService's rule), again after; the claims are released when the app unregisters;
+#    a claim the desktop refuses (polkit) fails the app's registerListener, the reason is in the HAL's log, and the sensor
+#    registers when the desktop allows it again;
 #  - world 2, no service at the start: no sensor and no feature; the service comes: its sensors are dynamic sensors
 #    (DynamicSensorCallback), with events; it goes: they are disconnected.
 # usage: sens.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
@@ -69,6 +71,10 @@ c set LightLevel 88.0; step active-light 'SENS event 5 88.0 age ok'
 r0=$(calls ReleaseLight); mark; app --es do stop; step unregistered 'SENS unregistered'
 for i in $(seq 50); do [ $(calls ReleaseLight) -gt $r0 ] && [ $(calls ReleaseProximity) -ge 1 ] && [ $(calls ReleaseAccelerometer) -ge 1 ] && break; sleep 0.1; done
 dumpsys sensorservice > $O/a-dumpsys.txt 2>&1
+# a claim the desktop refuses (polkit: no active session)
+c refuse Light; mark; app --es do register; step refused-light 'SENS register 5 false'; step refused-other 'SENS register 8 true'
+app --es do stop; step refused-stop 'SENS unregistered'
+c allow Light; mark; app --es do register; step allowed-light 'SENS register 5 true'; step allowed-reading 'SENS event 5 88.0 age ok'
 world_stop
 cp $WL/$HL $O/a-hal.log 2>/dev/null; cp $O/logcat.txt $O/a-logcat.txt; cp $O/broker.log $O/a-broker.log; mv $O/log $O/a-log
 kill $FP 2>/dev/null; exec 7>&-; wait $FP 2>/dev/null
@@ -105,6 +111,8 @@ chk "a sensor of the list that goes is silent, and reports again when it is back
 chk "the service goes and comes back: the light reports again" "stepped dropped-silent && stepped back-light"
 chk "an app whose uid is idle gets no events (SensorService's rule), again when it is in front" "stepped finish && grep -q 'senstest.* has sensor access: false' $O/a-dumpsys-idle.txt && stepped idle-silent && stepped front && stepped active-light"
 chk "the claims are released when the app unregisters" "stepped unregistered && [ $(grep -c '^call ReleaseLight$' $O/fake1.log) -ge 1 ] && [ $(grep -c '^call ReleaseProximity$' $O/fake1.log) -ge 1 ] && [ $(grep -c '^call ReleaseAccelerometer$' $O/fake1.log) -ge 1 ]"
+chk "a claim the desktop refuses: the app's registerListener is false (the sensor is not activated), the reason in the HAL's log; the other sensor registers" "stepped refused-light && stepped refused-other && grep -aq 'ClaimLight: .*Not authorized: the sensor is not activated' $O/a-hal.log"
+chk "... the desktop allows it again: the sensor registers, with the reading of now" "stepped allowed-light && stepped allowed-reading"
 chk "no service at the start: no sensor but the dynamic sensors' meta sensor, no feature" "grep -q 'SENS sensors 1$' $B2 && grep -q 'SENS sensor 32 android.sensor.dynamic_sensor_meta' $B2 && grep -q 'SENS default light null' $B2 && grep -q 'SENS feature light false proximity false accelerometer false' $B2 && grep -q 'SENS dynamic discovery true dynamic sensors 0' $B2"
 chk "the service comes: its light sensor is a dynamic sensor with the reading of now and its changes" "stepped dynamic-light && stepped dynamic-light-first && stepped dynamic-light-change"
 chk "... a second sensor of it comes: the proximity sensor" "stepped dynamic-proximity && stepped dynamic-proximity-first"

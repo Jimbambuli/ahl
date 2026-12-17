@@ -444,6 +444,7 @@ final class SystemZygote {
         android.os.ParcelFileDescriptor dev;   // in a Flatpak: its /dev/socket, open (socket is below it)
         String isolated;   // the broker sockets of its isolated processes, one per uid (box.sh appzygote: /dev/socket/isolated)
         String smaps;      // the socket its processes hand over their smaps on (ProcessMemory), or null
+        String jdwp;       // the JDWP control socket of a debuggable app's sandbox (Jdwp), else null
         int sandbox;       // the number of its sandbox for Rpc.serve: the app's uid, SYSTEM for the shared one
         String uids;       // the shared sandbox: the broker sockets of its uids, one per uid (/dev/socket/uid), else null
         private final java.util.Set<Integer> served = new java.util.HashSet<>();   // the uids with a socket in uids
@@ -520,6 +521,7 @@ final class SystemZygote {
                 for (int u : served) Rpc.stop(uids + "/" + u);
                 for (String i : isolatedServed) Rpc.stop(i);
                 ProcessMemory.stop(smaps);
+                Jdwp.stop(jdwp);
                 for (Runnable r : childEnds.values()) r.run();
                 childEnds.clear();
             }
@@ -620,6 +622,15 @@ final class SystemZygote {
 
         private long ready;   // ms from the start of its sandbox to its socket
 
+        /** a package of these (separated by spaces) has android:debuggable (ApplicationInfo.FLAG_DEBUGGABLE) */
+        private static boolean debuggable(String packages) {
+            if (packages == null) return false;
+            for (String p : packages.split(" ")) try {
+                if ((SystemServices.ctx.getPackageManager().getApplicationInfo(p, 0).flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) return true;
+            } catch (android.content.pm.PackageManager.NameNotFoundException e) { }
+            return false;
+        }
+
         /** starts the sandbox with the zygote (box.sh appzygote NAME UID SOCK) and waits for its socket; shared: the list
          *  of the shared sandbox' packages (a file), null for an app's own sandbox */
         private void launch(String pkg, int uid, String code, boolean inet, boolean staged, String shared) throws Exception {
@@ -638,6 +649,10 @@ final class SystemZygote {
             if (inet) pb.environment().put("AHL_APP_NET", "1"); else pb.environment().remove("AHL_APP_NET");
             if (staged) pb.environment().put("AHL_APP_STAGED", "1"); else pb.environment().remove("AHL_APP_STAGED");
             if (z.smaps != null) pb.environment().put("AHL_APP_SMAPS", z.smaps); else pb.environment().remove("AHL_APP_SMAPS");
+            // the debug way (Jdwp): only the sandbox of an app with android:debuggable has it, nothing else is loosened
+            Jdwp.stop(z.jdwp);
+            z.jdwp = shared == null && debuggable(packages) ? Jdwp.serve(String.valueOf(uid)) : null;
+            if (z.jdwp != null) pb.environment().put("AHL_APP_JDWP", z.jdwp); else pb.environment().remove("AHL_APP_JDWP");
             if (shared != null) pb.environment().put("AHL_APP_SHARED", shared); else pb.environment().remove("AHL_APP_SHARED");
             // the SELinux domain seapp_contexts gives the app (Broker.appDomain): its view of the property area (box.sh)
             String domain = shared != null ? null : Broker.appDomain(uid);

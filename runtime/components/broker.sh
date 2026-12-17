@@ -352,12 +352,16 @@ build() {
       -e 's|<uses-permission android:name="android.permission.CAMERA" />|&<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" /><uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" /><uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />|' \
       $R/tests/apps/starttest/AndroidManifest.xml > $W/stfiles$n.xml
     $AAPT2 link --manifest $W/stfiles$n.xml -I $S/android.jar -o $W/st_files$n.apk; done
-  for a in st st2 st3 ststarter st_arm st_old st_files st_files28; do (cd $W/stdex && $JDK/bin/jar -u -M -f $W/$a.apk classes.dex); done; (cd $W/stapk && $JDK/bin/jar -u -M -f $W/st_arm.apk lib)
+  # st_dbg: the same app with android:debuggable (tests/smoke/jdwptest.sh: the debug way)
+  sed -e 's/package="io.github.jimbambuli.ahl.st"/package="io.github.jimbambuli.ahl.stdbg"/; s/label="Start test"/label="Debug test" android:debuggable="true"/' $R/tests/apps/starttest/AndroidManifest.xml > $W/stdbg.xml
+  $AAPT2 link --manifest $W/stdbg.xml -I $S/android.jar -o $W/st_dbg.apk
+  for a in st st2 st3 ststarter st_arm st_old st_files st_files28 st_dbg; do (cd $W/stdex && $JDK/bin/jar -u -M -f $W/$a.apk classes.dex); done; (cd $W/stapk && $JDK/bin/jar -u -M -f $W/st_arm.apk lib)
   cp $W/st.apk $W/st_key.apk; cp $W/st2.apk $W/st2_key.apk
   # WorkManager test app (io.github.jimbambuli.ahl.work): androidx.work and its libraries from the tree's prebuilts, signed there
   bash $R/tests/apps/work/mkwork.sh $X $JDK $S $W/work.apk
   # Bluetooth test app (tests/smoke/bt.sh): io.github.jimbambuli.ahl.bt (neverForLocation), .bt2 (without it), .bt3 (targetSdk 30),
-  # .bt4 (of the Bluetooth uid, signed with the platform's key below: the one uid the stack's helper service serves), the same dex
+  # .bt4 (of the Bluetooth uid, signed with the platform's key below: the one uid the stack's helper service serves; it sets the
+  # stack's DeviceConfig, which the shell may not), the same dex
   mkdir -p $W/bcls $W/bdex
   $JDK/bin/javac --release 11 -nowarn -cp $S/android.jar -d $W/bcls $(find $R/tests/apps/bttest/src -name '*.java')
   $JDK/bin/java -cp $S/r8.jar com.android.tools.r8.D8 --min-api 26 --lib $S/android.jar --output $W/bdex $(find $W/bcls -name '*.class')
@@ -365,7 +369,8 @@ build() {
     sed -e "s/package=\"io.github.jimbambuli.ahl.bt\"/package=\"io.github.jimbambuli.ahl.bt$n\"/" -e 's/android:name="\.\([A-Z]\)/android:name="io.github.jimbambuli.ahl.bt.\1/' -e "s/label=\"Bttest\"/label=\"Bttest$n\"/" $R/tests/apps/bttest/AndroidManifest.xml > $W/bt$n.xml
     [ "$n" = 2 ] && sed -i 's/ android:usesPermissionFlags="neverForLocation"//' $W/bt$n.xml
     [ "$n" = 3 ] && sed -i -e 's/Version="36"/Version="30"/' -e 's/ android:maxSdkVersion="30"//' -e '/BLUETOOTH_\(SCAN\|CONNECT\|ADVERTISE\)/d' $W/bt$n.xml
-    [ "$n" = 4 ] && sed -i 's/package="io.github.jimbambuli.ahl.bt4"/& android:sharedUserId="android.uid.bluetooth"/' $W/bt$n.xml
+    [ "$n" = 4 ] && sed -i -e 's/package="io.github.jimbambuli.ahl.bt4"/& android:sharedUserId="android.uid.bluetooth"/' \
+      -e 's|<uses-permission android:name="android.permission.INTERNET" />|&\n    <uses-permission android:name="android.permission.WRITE_DEVICE_CONFIG" />|' $W/bt$n.xml   # (the stack's DeviceConfig, bt.sh)
     $AAPT2 link --manifest $W/bt$n.xml -I $S/android.jar -o $W/bt$n.apk; (cd $W/bdex && $JDK/bin/jar -u -M -f $W/bt$n.apk classes.dex)
   done
   # devices test app (tests/smoke/dev.sh): io.github.jimbambuli.ahl.dev, .dev2 (requests no permissions), .dev03 (a second SMS app,
@@ -379,7 +384,7 @@ build() {
     [ "$n" = 3 ] && sed -i -e 's/package="io.github.jimbambuli.ahl.dev3"/package="io.github.jimbambuli.ahl.dev03"/' -e 's/android:label="Devtest"/android:label="Devthree"/' -e 's/ahldev"/ahldev3"/' $W/dev$n.xml
     $AAPT2 link --manifest $W/dev$n.xml -I $S/android.jar -o $W/dev$n.apk $W/vres.zip; (cd $W/vdex && $JDK/bin/jar -u -M -f $W/dev$n.apk classes.dex)
   done
-  for a in hello prov systest evtest screentest mediatest camtest camtest2 casttest textest gamepad senstest permtest gmstest fakegms hwtest sharetest isotest isoapp isoapp2 isoshare isoshare2 pidtest apprun contract idtest nbtest libdir_base libdir_arm64 libdir2_base libdir2_arm64 libdirx ndktest nattest surf surf2 win mod mod2 shell shell2 files files2 pim pim2 af a11y bt bt2 bt3 dev dev2 dev3 st st2 st3 ststarter st_arm st_old st_files st_files28 hellooverlay systest28 wifioff; do   # signed (AOSP test key): the PackageManager verifies certificates as at install
+  for a in hello prov systest evtest screentest mediatest camtest camtest2 casttest textest gamepad senstest permtest gmstest fakegms hwtest sharetest isotest isoapp isoapp2 isoshare isoshare2 pidtest apprun contract idtest nbtest libdir_base libdir_arm64 libdir2_base libdir2_arm64 libdirx ndktest nattest surf surf2 win mod mod2 shell shell2 files files2 pim pim2 af a11y bt bt2 bt3 dev dev2 dev3 st st2 st3 ststarter st_arm st_old st_files st_files28 st_dbg hellooverlay systest28 wifioff; do   # signed (AOSP test key): the PackageManager verifies certificates as at install
     $JDK/bin/java -jar $APKSIGNER sign --key $TESTKEY.pk8 --cert $TESTKEY.x509.pem $W/$a.apk; done
   for a in st_key st2_key bt4; do $JDK/bin/java -jar $APKSIGNER sign --key $PLATKEY.pk8 --cert $PLATKEY.x509.pem $W/$a.apk; done
   # WebView test app (web.apk)
@@ -406,7 +411,7 @@ build() {
   for a in m o; do $AAPT2 link --manifest $W/x$a.xml -I $S/android.jar -o $W/x$a.apk --split $W/x${a}_de.apk:de $W/xres.zip; (cd $W/xdex && $JDK/bin/jar -u -M -f $W/x$a.apk classes.dex); mv $W/x$a.apk $W/split_$a.apk; done
   for a in split split_de split_m split_o; do $JDK/bin/java -jar $APKSIGNER sign --key $TESTKEY.pk8 --cert $TESTKEY.x509.pem $W/$a.apk; done
   mv $W/split.apk $W/split_{de,m,o}.apk $OUT/
-  mv $W/surf.apk $W/surf2.apk $W/win.apk $W/hello.apk $W/prov.apk $W/systest.apk $W/evtest.apk $W/screentest.apk $W/mediatest.apk $W/work.apk $W/camtest.apk $W/camtest2.apk $W/casttest.apk $W/textest.apk $W/gamepad.apk $W/senstest.apk $W/permtest.apk $W/gmstest.apk $W/fakegms.apk $W/web.apk $W/hwtest.apk $W/sharetest.apk $W/isotest.apk $W/isoapp.apk $W/isoapp2.apk $W/isoshare.apk $W/isoshare2.apk $W/appzygote-abi0.so $W/appzygote-abi5.so $W/pidtest.apk $W/apprun.apk $W/contract.apk $W/idtest.apk $W/nbtest.apk $W/libdir_base.apk $W/libdir_arm64.apk $W/libdir2_base.apk $W/libdir2_arm64.apk $W/libdirx.apk $W/ndktest.apk $W/nattest.apk $W/st.apk $W/st2.apk $W/st3.apk $W/ststarter.apk $W/st_arm.apk $W/st_old.apk $W/st_files.apk $W/st_files28.apk $W/st_key.apk $W/st2_key.apk $W/mod.apk $W/mod2.apk $W/shell.apk $W/shell2.apk $W/files.apk $W/files2.apk $W/pim.apk $W/pim2.apk $W/af.apk $W/a11y.apk $W/bt.apk $W/bt2.apk $W/bt3.apk $W/bt4.apk $W/dev.apk $W/dev2.apk $W/dev3.apk $W/hellooverlay.apk $W/systest28.apk $W/wifioff.apk $OUT/
+  mv $W/surf.apk $W/surf2.apk $W/win.apk $W/hello.apk $W/prov.apk $W/systest.apk $W/evtest.apk $W/screentest.apk $W/mediatest.apk $W/work.apk $W/camtest.apk $W/camtest2.apk $W/casttest.apk $W/textest.apk $W/gamepad.apk $W/senstest.apk $W/permtest.apk $W/gmstest.apk $W/fakegms.apk $W/web.apk $W/hwtest.apk $W/sharetest.apk $W/isotest.apk $W/isoapp.apk $W/isoapp2.apk $W/isoshare.apk $W/isoshare2.apk $W/appzygote-abi0.so $W/appzygote-abi5.so $W/pidtest.apk $W/apprun.apk $W/contract.apk $W/idtest.apk $W/nbtest.apk $W/libdir_base.apk $W/libdir_arm64.apk $W/libdir2_base.apk $W/libdir2_arm64.apk $W/libdirx.apk $W/ndktest.apk $W/nattest.apk $W/st.apk $W/st2.apk $W/st3.apk $W/ststarter.apk $W/st_arm.apk $W/st_old.apk $W/st_files.apk $W/st_files28.apk $W/st_dbg.apk $W/st_key.apk $W/st2_key.apk $W/mod.apk $W/mod2.apk $W/shell.apk $W/shell2.apk $W/files.apk $W/files2.apk $W/pim.apk $W/pim2.apk $W/af.apk $W/a11y.apk $W/bt.apk $W/bt2.apk $W/bt3.apk $W/bt4.apk $W/dev.apk $W/dev2.apk $W/dev3.apk $W/hellooverlay.apk $W/systest28.apk $W/wifioff.apk $OUT/
   cp $R/broker/box.sh $R/broker/device-world.sh $R/broker/render-server.sh $R/tests/smoke/device.sh $R/broker/layout.sh $R/tests/smoke/dexopt.sh $R/broker/apk-starter $R/data/system-services.txt $OUT/
   # the smoke parts' scripts and helpers (files= of tests/smoke/parts/*.part); device and dexopt run before the parts
   cp $(sed -n 's/^files="\(.*\)"/\1/p' $R/tests/smoke/parts/*.part | tr ' ' '\n' | grep . | LC_ALL=C sort -u | sed "s#^#$R/tests/smoke/#") $OUT/

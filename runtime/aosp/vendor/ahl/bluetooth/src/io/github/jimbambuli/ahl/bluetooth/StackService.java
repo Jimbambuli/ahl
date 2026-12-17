@@ -50,10 +50,13 @@ import java.util.function.Consumer;
  * <ul>
  * <li>Android's Bluetooth is on while the desktop's adapter is there and on. It is never switched off from here: "off"
  *     ends this world's session with the helper. Switching on (BluetoothManagerService's offToBleOn: the user's answer to
- *     ACTION_REQUEST_ENABLE, the Settings app, an app of a target SDK before 33) switches the desktop's adapter on.
+ *     ACTION_REQUEST_ENABLE, the Settings app, an app of a target SDK before 33) switches the desktop's adapter on. A
+ *     switch-on for BLE alone (enableBle: an app, or the setting ble_scan_always_enabled) does not: Android's Bluetooth
+ *     setting is off then (BluetoothManagerService persists it on before it binds the stack for any other switch-on), and
+ *     with the desktop's adapter off Android's Bluetooth stays off.
  * <li>The desktop switches the adapter off, or bluetoothd ends: this service has BluetoothManagerService switch
- *     Android's Bluetooth off (BluetoothAdapter.disable, not persisted). PowerObserver, in a process of its own, switches
- *     it on again with the desktop's adapter.
+ *     Android's Bluetooth off (BluetoothAdapter.disable, persisted: Android's setting follows the desktop's switch, as at the
+ *     world's start). PowerObserver, in a process of its own, switches it on again with the desktop's adapter.
  * <li>The devices are BlueZ's, with the desktop's pairings and connections; the name, the visibility and every setting of
  *     the adapter are the desktop's and only read.
  * <li>Discovery and LE scans are one discovery session of the helper with BlueZ, counted here for the apps of the world.
@@ -175,6 +178,11 @@ public class StackService extends Service implements Helper.Listener {
             mAdapter = new Protocol.Adapter(reply);
             if (!mAdapter.present) { Log.w(TAG, "the desktop has no Bluetooth adapter"); off(); return; }
             if (mAdapter.powered) { loadDevices(); return; }
+            if (android.provider.Settings.Global.getInt(getContentResolver(), android.provider.Settings.Global.BLUETOOTH_ON, 0) != 1) {
+                Log.i(TAG, "a switch-on for BLE alone: the desktop's Bluetooth adapter stays off");
+                off();
+                return;
+            }
             Log.i(TAG, "switching the desktop's Bluetooth adapter on");
             mPoweringOn = true;
             mHandler.postDelayed(mPowerOnTimeout, POWER_ON_MS);
@@ -304,8 +312,9 @@ public class StackService extends Service implements Helper.Listener {
 
     /**
      * The desktop switched its adapter off, or the adapter or bluetoothd went: Android's Bluetooth goes off as when its user
-     * switches it off, by BluetoothManagerService (which would start a stack that only reported OFF again), not persisted.
-     * PowerObserver switches it on again with the desktop's adapter.
+     * switches it off, by BluetoothManagerService (which would start a stack that only reported OFF again), persisted as the
+     * user's switch-off is: a switch-on for BLE alone then leaves the desktop's adapter off (offToBleOn). PowerObserver
+     * switches it on again with the desktop's adapter (enable: persisted on).
      */
     private void desktopOff() {
         if (mLeaving) return;
@@ -318,7 +327,7 @@ public class StackService extends Service implements Helper.Listener {
         endDiscovery(true);
         mSessionTransport = -1;
         startService(new Intent(this, PowerObserver.class));
-        if (!mBluetoothAdapter.disable(false)) Log.e(TAG, "BluetoothManagerService did not take the switch-off");
+        if (!mBluetoothAdapter.disable(true)) Log.e(TAG, "BluetoothManagerService did not take the switch-off");
     }
 
     private void deviceChanged(Protocol.Device now) {

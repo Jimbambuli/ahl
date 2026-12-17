@@ -29,11 +29,14 @@ enum ahl_sensors_type {
     AHL_SENSORS_READY = 2,      /* the sensors the world started with are complete */
     AHL_SENSORS_PRESENT = 3,    /* the desktop has the sensor (value 1) or has it no more (value 0); only after START */
     AHL_SENSORS_VALUE = 4,      /* a reading of an active sensor: value */
+    AHL_SENSORS_ACTIVATED = 5,  /* the answer to ACTIVATE value 1: value 1, the sensor is active (claimed from the desktop, or
+                                   silent until the desktop has it again); value 0, the desktop refused it (its claim
+                                   failed, e.g. polkit outside an active session): the sensor is not active */
     /* HAL: */
     AHL_SENSORS_START = 16,     /* the sensor service (re)initialized the HAL: no sensor is active; the helper names every
                                    sensor the desktop has with PRESENT */
-    AHL_SENSORS_ACTIVATE = 17,  /* readings of the sensor are wanted (value 1: the reading of now first, then every change)
-                                   or no more (value 0) */
+    AHL_SENSORS_ACTIVATE = 17,  /* readings of the sensor are wanted (value 1: the reading of now first, then every change;
+                                   answered with ACTIVATED) or no more (value 0) */
 };
 
 struct ahl_sensors_msg {

@@ -14,6 +14,8 @@
  * The sensors the world started with are the HAL's list; one the desktop gets later is a dynamic sensor (the list of a
  * running sensor service cannot grow), announced through the meta sensor as AOSP's own dynamic sensors sub-HAL does it.
  * A dynamic sensor that goes is disconnected; a sensor of the list that goes stays and is silent until it is back.
+ * Activating a sensor waits for the helper's claim at the desktop: a claim the desktop refuses fails the activation, as a
+ * device's sensor that cannot be enabled (SensorService does not enable it, the app's registerListener is false).
  * Without the helper (AHL built without GIO) the list is empty, as on a device without sensors.
  */
 #define LOG_TAG "ahl_sensors"
@@ -21,6 +23,8 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include <chrono>
+#include <condition_variable>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -146,6 +150,7 @@ class SubHal : public ISensorsSubHal {
         bool present = false;  // the desktop has it now
         bool active = false;
         int32_t handle = -1;   // its handle while it is a sensor of the service, else -1
+        int32_t answer = -1;   // the helper's answer to an activation (ACTIVATED), -1 while none has come
     };
 
     void read();
@@ -158,6 +163,8 @@ class SubHal : public ISensorsSubHal {
 
     bool mHelper = false;
     std::mutex mLock;
+    std::condition_variable mAnswered;   // with mLock: an answer to an activation has come, or the helper ended
+    bool mHelperEnded = false;
     State mStates[AHL_SENSOR_COUNT];
     int32_t mNextDynamicHandle = kFirstDynamicHandle;
     sp<IHalProxyCallback> mCallback;
@@ -196,8 +203,16 @@ void SubHal::read() {
         if (m.sensor >= AHL_SENSOR_COUNT) continue;
         if (m.type == AHL_SENSORS_PRESENT) onPresent(m.sensor, m.value != 0);
         else if (m.type == AHL_SENSORS_VALUE) onValue(m.sensor, m.value);
+        else if (m.type == AHL_SENSORS_ACTIVATED) {
+            std::lock_guard<std::mutex> lock(mLock);
+            mStates[m.sensor].answer = m.value != 0 ? 1 : 0;
+            mAnswered.notify_all();
+        }
     }
     ALOGE("the sensors helper ended: no more readings");
+    std::lock_guard<std::mutex> lock(mLock);
+    mHelperEnded = true;
+    mAnswered.notify_all();
 }
 
 int32_t SubHal::kindOf(int32_t handle) const {
@@ -285,12 +300,23 @@ Return<Result> SubHal::setOperationMode(OperationMode mode) {
 
 Return<Result> SubHal::activate(int32_t handle, bool enabled) {
     if (handle == kMetaHandle) return Result::OK;
-    std::lock_guard<std::mutex> lock(mLock);
+    std::unique_lock<std::mutex> lock(mLock);
     const int32_t kind = kindOf(handle);
     if (kind < 0) return Result::BAD_VALUE;
-    if (mStates[kind].active != enabled) {
-        mStates[kind].active = enabled;
-        tell(AHL_SENSORS_ACTIVATE, static_cast<uint32_t>(kind), enabled ? 1 : 0);
+    State& s = mStates[kind];
+    if (s.active == enabled) return Result::OK;
+    s.active = enabled;
+    s.answer = -1;
+    tell(AHL_SENSORS_ACTIVATE, static_cast<uint32_t>(kind), enabled ? 1 : 0);
+    if (!enabled) return Result::OK;
+    // the claim at the desktop (a D-Bus call and polkit's decision); no answer in time: active, silent until a reading comes
+    if (!mAnswered.wait_for(lock, std::chrono::seconds(5), [&] { return s.answer >= 0 || mHelperEnded; })) {
+        ALOGW("%s: no answer of the sensors helper to its activation", kKinds[kind].name);
+    }
+    if (s.answer == 0) {
+        s.active = false;
+        ALOGW("%s: the desktop refused the sensor: not activated", kKinds[kind].name);
+        return Result::PERMISSION_DENIED;
     }
     return Result::OK;
 }

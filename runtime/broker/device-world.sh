@@ -203,6 +203,9 @@ tz=${TZ#:}; [[ $tz = */* && $tz != /* ]] || { tz=$(readlink -f /etc/localtime 2>
   b=; [ -n "$(g ro.board.first_api_level)" ] && { b=$(g ro.board.api_level); b=${b:-$(g ro.board.first_api_level)}; }
   [ -n "$b" ] && { [ -z "$f" ] || [ "$b" -lt "$f" ]; } && f=$b
   [ -n "$f" ] && echo "ro.vendor.api_level=$f"; } >> $V/props1.txt
+# adbd's state as init has it (init.svc.adbd): the world has no adbd, so stopped; in the sandbox of a debuggable app it is
+# running (libahl_d_appzygote: the broker serves its JDWP role there, ahl.Jdwp), where ART's adbconnection waits for it
+echo init.svc.adbd=stopped >> $V/props1.txt
 awk -F= '/^[^#].*=/{k=$1; if(!(k in v)) o[++n]=k; v[k]=$0} END{for(i=1;i<=n;i++) print v[o[i]]}' $V/props1.txt > $V/props.txt
 cd /
 # The property area (the world's and the system's, V/props) and the views of it that an app's sandbox shows (box.sh appzygote:
@@ -244,6 +247,15 @@ printf '%s\n' "${ENV[@]}" "${CP[@]}" > $WP/environ
 # the GPU of system_server's own windows (hwui's RenderThread, as in group graphics on a device): a render server of its own
 # (render-server.sh), at /dev/socket/venus
 . $B/render-server.sh; render_server $V/venus || exit 1; ln -s $V/venus/vtest /dev/socket/venus
+# Vulkan (AHL 8.3 §7, §8): the hardware features android.hardware.vulkan.level, .version and .compute of what Vulkan in the
+# world has (Mesa's Venus over this render server: the desktop's GPU, as Venus offers it), asked in the world before the
+# PackageManager reads them (ahl_vulkan_features, as CTS's VulkanFeaturesTest derives them); none without a device or with
+# CPU devices only, as a device without Vulkan hardware
+timeout 20 "${E0[@]}" /system/bin/ahl_vulkan_features > $V/vulkan 2>> $AHL_LOG/device.log || log "vulkan: not asked (rc $?)"
+f=; for k in level version compute; do n=$(sed -n "s/^$k //p" $V/vulkan)
+  [ -n "$n" ] && [ "$n" -ge 0 ] && f="$f    <feature name=\"android.hardware.vulkan.$k\" version=\"$n\" />\n"; done
+[ -n "$f" ] && { mkdir -p $WP/product/etc/permissions; printf "<permissions>\n$f</permissions>\n" > $WP/product/etc/permissions/android.hardware.vulkan.xml; }
+log "vulkan: $(tr '\n' ';' < $V/vulkan)"
 # The broker's process alone holds the lock AHL_RUN/alive.lock (its fd 6; the processes it starts do not inherit it), as long
 # as it lives: its sockets stay behind when it crashes, and this sandbox takes a while to end then (below). A command of that
 # time sees that no broker serves, waits for the end and starts the next one (apk-starter start_broker).

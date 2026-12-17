@@ -33,6 +33,35 @@ if [ "$C" = docfile ]; then unset AHL_HOME; D=$XDG_DATA_HOME/ahl
   timeout 60 apk-starter stop > $O/stop.txt 2>&1; echo "stop rc $?" >> $O/stop.txt; sleep 2
   cp $D/log/broker.log $O/broker.log 2>/dev/null; cp -r $D/log $O/ 2>/dev/null; exit 0
 fi
+# jdwp: the world as the user starts it; apk-starter --debug of a debuggable app (st_dbg) and of one that is not (st), the
+# JDWP handshake and VirtualMachine.Version through the socket it names (ahl.Jdwp: the control socket a hard link in the
+# portal sub-sandbox's /dev/socket, no further path of the portal call)
+if [ "$C" = jdwp ]; then unset AHL_HOME; D=$XDG_DATA_HOME/ahl
+  t0=$(date +%s); timeout 120 apk-starter boot > $O/boot.txt 2>&1; echo "boot rc $? $(( $(date +%s)-t0 )) s" >> $O/boot.txt
+  timeout 120 apk-starter install $A/st.apk > $O/install-st.txt 2>&1; timeout 120 apk-starter install $A/st_dbg.apk >> $O/install-st.txt 2>&1
+  timeout 60 apk-starter --debug io.github.jimbambuli.ahl.st > $O/nodebug.txt 2>&1; echo "rc $?" >> $O/nodebug.txt
+  timeout 60 apk-starter --debug io.github.jimbambuli.ahl.stdbg > $O/debug.txt 2>&1; echo "rc $?" >> $O/debug.txt
+  S=$(sed -n 's/^JDWP of io.github.jimbambuli.ahl.stdbg (it waits for a debugger): //p' $O/debug.txt)
+  timeout 60 python3 -I -c 'import socket, struct, sys
+s = socket.socket(socket.AF_UNIX); s.settimeout(20); s.connect(sys.argv[1]); s.sendall(b"JDWP-Handshake")
+h = b""
+while len(h) < 14: h += s.recv(14 - len(h))
+def get(k):
+    b = b""
+    while len(b) < k: b += s.recv(k - len(b))
+    return b
+def reply(i):   # packets of the VM (its events: flags 0) before the reply to command i
+    while True:
+        n, j, f, e = struct.unpack(">IIBH", get(11)); get(n - 11)
+        if f == 0x80 and j == i: return f, e
+s.sendall(struct.pack(">IIBBB", 11, 1, 0, 1, 1)); f, e = reply(1)
+print("handshake", h.decode(), "version reply", 1, hex(f), e); s.sendall(struct.pack(">IIBBB", 11, 2, 0, 1, 9)); reply(2)
+import time; time.sleep(5)' "$S" > $O/jdwp.txt 2>&1
+  for i in $(seq 200); do grep -qs 'ST create' $D/log/io.github.jimbambuli.ahl.stdbg.log && break; sleep 0.1; done
+  ls $D/run/sock/ > $O/sock.txt 2>&1
+  timeout 60 apk-starter stop > $O/stop.txt 2>&1; echo "stop rc $?" >> $O/stop.txt; sleep 2
+  cp $D/log/broker.log $O/broker.log 2>/dev/null; cp -r $D/log $O/ 2>/dev/null; exit 0
+fi
 # setup, setupneg: the world as the user starts it, apk-starter in the Flatpak (the broker an instance of its own), then the
 # starter app's setups of Aurora Store and microG (tests/probes/setup/setupcheck.sh); apk-starter stop ends it
 if [ "$C" = setup ] || [ "$C" = setupneg ]; then
@@ -52,7 +81,13 @@ world() {   # world [N]: the broker as apk-starter starts it, its log and the wo
   for i in $(seq 1200); do grep -q 'broker: serving /' $O/broker$1.log && break; kill -0 $w || break; sleep 0.1; done
 }
 world_end() {   # the world's processes: the broker ends, device-world.sh ends the sandbox as with apk-starter
-  kill $(cat /proc/$w/task/$w/children)
+  # a world whose data the next start reads ends as apk-starter stop ends it: AOSP's shutdown (ShutdownThread), whose services
+  # write what they keep in memory first (the runtime permissions: Settings writes them up to 2 s after a change; 17.12.: case
+  # bt, its app's permissions granted at the install, the world ended 1 s later, gone at the next start)
+  case $C in bt|gamepad|sensors|keep|entries|camdialog|update|update2)
+    timeout 30 bash $B/box.sh am shutdown > $O/shutdown$WS.txt 2>&1; echo "shutdown rc $?" >> $O/shutdown$WS.txt
+    for i in $(seq 250); do kill -0 $w 2> /dev/null || break; sleep 0.1; done;; esac
+  kill $(cat /proc/$w/task/$w/children) 2> /dev/null
   for i in $(seq 100); do kill -0 $w 2> /dev/null || break; sleep 0.1; done
 }
 # keep2: the second start of case keep (devcase.sh runs the Flatpak again: the world's end ends this shell), its own logs
@@ -165,13 +200,13 @@ case $C in
       local n=$1 b=$(grep -c . $O/logcat$WS.txt); shift
       sh activity force-stop $K >> $O/start.txt 2>&1; sh activity start-activity -W -n $K/.Main "$@" >> $O/start.txt 2>&1
       for i in $(seq 600); do tail -n +$((b + 1)) $O/logcat$WS.txt | grep -qs 'CAM done' && break; sleep 0.1; done
-      tail -n +$((b + 1)) $O/logcat$WS.txt | grep 'CAM ' > $O/app-$n.txt; for f in camportal camdialog; do [ -e $O/$f.log ] && cp $O/$f.log $O/$f-$n.log; done
+      tail -n +$((b + 1)) $O/logcat$WS.txt | grep 'CAM ' > $O/app-$n.txt; for f in camportal camdialog notifications; do [ -e $O/$f.log ] && cp $O/$f.log $O/$f-$n.log; done
     }
     if [ $C = camdialog2 ]; then camrun next
     else
       sh package install -S $(stat -c %s $A/camtest.apk) < $A/camtest.apk > $O/install.txt 2>&1
       sh package grant $K android.permission.CAMERA > $O/grant.txt 2>&1   # the user's decision in the Android world
-      if [ $C = camera ]; then camrun list --es mode list; camrun refused; camrun allowed
+      if [ $C = camera ]; then camrun list --es mode list; camrun refused; camrun refused2; camrun allowed
         # the pids of cameraserver's clients (tests/smoke/campid.sh): camtest2, another uid
         sh package install -S $(stat -c %s $A/camtest2.apk) < $A/camtest2.apk >> $O/install.txt 2>&1; sh package grant ${K}2 android.permission.CAMERA >> $O/grant.txt 2>&1
         b=$(grep -c . $O/logcat$WS.txt); . $O/campid.sh; campid_steps $O; tail -n +$((b + 1)) $O/logcat$WS.txt | grep 'CAM ' | sed 's/.*\(CAM .*\)/\1/' > $O/campid-app.txt

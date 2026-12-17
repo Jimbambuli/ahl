@@ -242,6 +242,7 @@ final class DesktopEntries {
     private static final java.util.Map<String, Boolean> ENTRIES = new java.util.concurrent.ConcurrentHashMap<>();
     /** Its last question ran into the timeout: nobody waits for it until it answers again (asked in the background). */
     private static volatile boolean portalSlow;
+    static boolean portalSlow() { return portalSlow; }   // the self-test (AppConfig "selftest")
     private static final java.util.Map<String, java.util.concurrent.CompletableFuture<Boolean>> ASKING = new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.util.concurrent.ExecutorService ASK = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "desktop-entries"); t.setDaemon(true); return t;

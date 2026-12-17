@@ -54,6 +54,7 @@ packages/modules/Wifi packages-modules-Wifi-0001-externally-managed-wifi.diff
 frameworks/libs/native_bridge_support frameworks-libs-native_bridge_support-0001-ndk-names-of-egl-and-mediandk.diff
 frameworks/libs/binary_translation frameworks-libs-binary_translation-0001-ids-as-the-host-libc-reports-them.diff
 frameworks/libs/binary_translation frameworks-libs-binary_translation-0002-program-runner-the-path-apart-from-argv0.diff
+frameworks/libs/binary_translation frameworks-libs-binary_translation-0003-no-dlopen-in-the-child-of-a-guest-fork.diff
 frameworks/av frameworks-av-0001-camera-client-pid-is-the-calling-pid.diff
 frameworks/native frameworks-native-0033-inputflinger-event-hub-beside-a-desktop.diff
 frameworks/native frameworks-native-0034-inputflinger-joystick-reset-tells-its-axes-centred.diff
@@ -75,3 +76,9 @@ frameworks/base frameworks-base-0031-low-memory-detector-drops-an-event-the-stal
 frameworks/base frameworks-base-0032-zygote-drops-a-peer-it-refuses.diff
 frameworks/native frameworks-native-0042-rpc-a-unix-socket-whose-listener-s-queue-is-full-is-connected-again.diff
 frameworks/av frameworks-av-0002-bus-outputs-follow-the-volume-of-the-engine-s-device.diff
+frameworks/av frameworks-av-0003-a-client-on-its-policy-mix-s-bus-is-not-moved-by-the-engine-s-devices.diff
+external/minigbm external-minigbm-0002-gralloc0-dataspace-of-a-buffer.diff
+external/mesa3d external-mesa3d-0002-u-gralloc-cros-colour-of-a-buffer-from-its-dataspace.diff
+frameworks/base frameworks-base-0033-display-focus-with-a-window-outside-it.diff
+packages/providers/DownloadProvider packages-providers-DownloadProvider-0001-boot-schedules-only-downloads-without-a-job.diff
+packages/modules/Permission packages-modules-Permission-0001-app-permission-group-ui-info-reads-whether-its-sources-are-initialized-first.diff

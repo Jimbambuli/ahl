@@ -85,6 +85,12 @@ public class Main extends Activity {
         String d = i.getStringExtra("do");
         if ("flush".equals(d)) out("flush " + sm.flush(LISTENER));
         else if ("stop".equals(d)) { sm.unregisterListener(LISTENER); out("unregistered"); }
+        else if ("register".equals(d)) {
+            for (int type : new int[] {Sensor.TYPE_LIGHT, Sensor.TYPE_PROXIMITY}) {
+                Sensor s = sm.getDefaultSensor(type);
+                out("register " + type + " " + (s != null && sm.registerListener(LISTENER, s, SensorManager.SENSOR_DELAY_NORMAL)));
+            }
+        }
         else if ("finish".equals(d)) { out("finish"); finish(); }
     }
 }

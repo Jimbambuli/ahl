@@ -14,7 +14,7 @@ HWC3=out/soong/.intermediates/device/generic/goldfish/hals/hwc3/android.hardware
 keytext() {
   echo "lunch $LUNCH"; echo "root $FLATPAK_ROOT"
   meson --version; ninja --version; python3 -c 'import mako; print("mako", mako.__version__)'   # Mesa's Venus driver (mesa_venus)
-  hashfiles data/device-modules.txt data/aosp-font-targets.txt data/ahl_audio_hal.rc data/ahl_audio_hal.xml data/ahl_audio_effect_hal.rc data/ahl_audio_effect_hal.xml data/ahl_health.xml data/primary_audio_policy_configuration.xml data/seccomp broker/jni/lock_device.c broker/jni/prio_device.c broker/jni/alarm_device.c broker/jni/owner_device.c broker/jni/ahlpath.c broker/jni/appzygote_device.c broker/jni/seal.h broker/jni/seal_device.c broker/jni/resolv_device.c broker/jni/initsock_device.c broker/jni/preload_test.c data/ahl_resolv.rc \
+  hashfiles data/device-modules.txt data/aosp-font-targets.txt data/ahl_audio_hal.rc data/ahl_audio_hal.xml data/ahl_audio_effect_hal.rc data/ahl_audio_effect_hal.xml data/audio_effects_config.xml data/ahl_health.xml data/primary_audio_policy_configuration.xml data/seccomp broker/jni/lock_device.c broker/jni/prio_device.c broker/jni/alarm_device.c broker/jni/owner_device.c broker/jni/ahlpath.c broker/jni/appzygote_device.c broker/jni/seal.h broker/jni/seal_device.c broker/jni/resolv_device.c broker/jni/initsock_device.c broker/jni/preload_test.c data/ahl_resolv.rc \
     aosp/vendor/ahl/appconfig
 }
 build() {
@@ -87,9 +87,10 @@ build() {
   for f in r_submix_audio_policy_configuration audio_policy_volumes default_volume_tables surround_sound_configuration_5_0; do
     cp $ap/$f.xml $OUT/vendor/etc/; done
   cp $R/data/primary_audio_policy_configuration.xml $OUT/vendor/etc/   # AHL's primary module: the desktop's devices that come and go
-  # the effects HAL's configuration, as its prebuilt_etc module installs it (hardware/interfaces/audio/aidl/default/Android.bp
-  # audio_effects_config.xml: enabled only by a Soong config variable the product does not set; the APEX has none)
-  cp $X/hardware/interfaces/audio/aidl/default/audio_effects_config.xml $OUT/vendor/etc/
+  # the effects HAL's configuration where its prebuilt_etc module installs it (hardware/interfaces/audio/aidl/default/Android.bp
+  # audio_effects_config.xml: enabled only by a Soong config variable the product does not set; the APEX has none): AOSP's
+  # without the echo canceller (data/audio_effects_config.xml)
+  cp $R/data/audio_effects_config.xml $OUT/vendor/etc/
   # system/etc/linker.config.pb as the make part of the build writes it for the system image (build/make/core/Makefile,
   # SYSTEM_LINKER_CONFIG), over this world's system: the stub libraries it provides and what it requires from the APEXes
   # (libnativeloader of the ART APEX ...); without it linkerconfig links the default namespace to no APEX
@@ -192,11 +193,12 @@ for l in sys.stdin:
   du -sh $OUT/system $OUT/vendor $OUT/apex
 }
 # Vulkan of the world's bionic processes (AHL draft 7.2 §11): Mesa's Venus driver of the tree (external/mesa3d with
-# aosp/patches/external-mesa3d-0001), vendor/lib64/hw/vulkan.virtio.so as ro.hardware.vulkan=virtio loads it. Soong builds
+# aosp/patches/external-mesa3d-*), vendor/lib64/hw/vulkan.virtio.so as ro.hardware.vulkan=virtio loads it. Soong builds
 # no Venus, so Meson with the tree's clang against the NDK sysroot (as the natives above); android-stub: Mesa's stub
 # libraries of libcutils, libhardware, liblog, libnativewindow and libsync for the link, the world's at run time; libdrm the
 # world's vendor library (minigbm's). It reaches its render server over vtest (device-world.sh: debug.mesa.vn.debug,
-# debug.mesa.vtest.socket.name; broker/box.sh hal), Gralloc buffers through minigbm's gralloc0 module (u_gralloc CrOS API).
+# debug.mesa.vtest.socket.name; broker/box.sh hal), Gralloc buffers through minigbm's gralloc0 module (u_gralloc CrOS API;
+# a YUV buffer's model and range from its dataspace: external-minigbm-0002, external-mesa3d-0002).
 mesa_venus() {   # SRC: Mesa's source
   local src=$1 B=$BUILD/mesa-venus-$ARCH S=$X/out/soong/ndk/sysroot I=$X/out/soong/.intermediates
   # the tree's default clang (Soong's ClangDefaultVersion) and its NDK libc++, linked statically (Mesa's few C++ files)

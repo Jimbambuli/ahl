@@ -59,6 +59,7 @@ final class Modes {
             case "list": m.list(); break;
             case "stay": m.hold(3); break;
             case "die": m.hold(4); break;
+            case "share": m.hold(6); break;
             case "spoof": m.spoof(); break;
             default: log("unknown mode " + w);
         }
@@ -335,7 +336,8 @@ final class Modes {
         Cb c = new Cb();
         cm.openCamera(id, c, h);
         if (!c.opened.await(10, TimeUnit.SECONDS) || c.d == null) { log("FAIL hold: " + c.end); return; }
-        ImageReader r = ImageReader.newInstance(640, 480, ImageFormat.YUV_420_888, 3);
+        android.util.Size size = cm.getCameraCharacteristics(id).get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP).getOutputSizes(ImageFormat.YUV_420_888)[0];
+        ImageReader r = ImageReader.newInstance(size.getWidth(), size.getHeight(), ImageFormat.YUV_420_888, 3);
         AtomicInteger n = new AtomicInteger();
         r.setOnImageAvailableListener(x -> { Image i = x.acquireLatestImage(); if (i != null) { n.incrementAndGet(); i.close(); } }, h);
         CameraCaptureSession s = a.session(c.d, Arrays.asList(r.getSurface()));
@@ -343,7 +345,7 @@ final class Modes {
         b.addTarget(r.getSurface());
         s.setRepeatingRequest(b.build(), null, h);
         Thread.sleep(1500);
-        log("holding " + id + " frames " + n.get());
+        log("holding " + id + " frames " + n.get() + (what == 6 ? " at " + android.os.SystemClock.elapsedRealtime() : ""));
         Thread.sleep(500);   // cam.sh counts the streams now
         if (what == 1) a.runOnUiThread(a::finish);
         if (what == 2) a.startService(new Intent(a, Other.class));
@@ -355,6 +357,13 @@ final class Modes {
             boolean ended = c.ended.await(1500, TimeUnit.MILLISECONDS);
             log("back " + (ended ? c.end : "still open") + " frames after " + (n.get() - at));
             if (o.d != null) o.d.close();
+            c.d.close(); r.close();
+            return;
+        }
+        if (what == 6) {   // the camera held for 8 s, as another app may hold another camera meanwhile
+            int at = n.get();
+            boolean ended = c.ended.await(8, TimeUnit.SECONDS);
+            log("shared " + (ended ? c.end : "still open") + " frames after " + (n.get() - at) + " until " + android.os.SystemClock.elapsedRealtime());
             c.d.close(); r.close();
             return;
         }

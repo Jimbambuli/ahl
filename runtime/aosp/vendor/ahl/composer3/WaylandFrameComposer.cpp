@@ -70,6 +70,11 @@ constexpr int64_t kGoneAfterNs = 500000000;
 // window until it comes. The bridge connects every 500 ms (loop), the broker tells within milliseconds; one second covers a
 // connection made after the task's first frame and a broker busy at boot
 constexpr int64_t kToldWithinNs = 1000000000;
+// a start by the app of the active window is the user's (an activation with the serial of the user's input there) only within
+// AOSP's grace period after that input: ActivityTaskManagerService.ACTIVITY_BG_START_GRACE_PERIOD_MS, the time an app may still
+// start activities after its last one started or finished (owner's decision 17.12.2026, G8b). A start by a timer later comes
+// without the focus, as a start without the user's input
+constexpr int64_t kStartGraceNs = 10000000000;
 constexpr int32_t kTouch = 1, kKeyboard = 2;   // devices of the EventHub source (vendor/ahl/input/EventHubSource.cpp)
 // ... and the seat itself: whether its keyboard focus is on a window of Android's (type kSeatFocus, value 1 or 0). Game
 // controllers are no part of the seat; the source reads them and hands their events on only while the focus is here. A seat
@@ -294,6 +299,7 @@ struct WaylandFrameComposer::State {
         // told again, the broker kept it at once, again and again until the app's frame at that size came (pendency R4a 2)
         long toldW = 0, toldH = 0;
         uint32_t inputSerial = 0;   // the serial of the desktop's last button or key release on its window (0: none yet)
+        int64_t inputAt = 0;        // ... and when it came
         uint32_t pressSerial = 0;   // the serial of the last button press on its window: what move and resize start from
         bool client = false;        // layers of it are in the client target (validateDisplay): its target surface shows its part of it
         bool dirty = true;          // its window has something to commit (commit)
@@ -320,6 +326,7 @@ struct WaylandFrameComposer::State {
     struct Asked {
         std::string token;
         int32_t by = 0;
+        int64_t at = 0;   // when the start by the app of task by was told ("launched"; 0: a system dialog's, no grace period)
     };
 
     wl_display* dpy = nullptr;
@@ -427,6 +434,9 @@ struct WaylandFrameComposer::State {
     int32_t activeTask = 0;       // the task whose window the desktop shows active (xdg_toplevel's state activated)
     std::mutex seatMu;            // seatFocusTold and its message
     bool seatFocusTold = false;
+    // what the broker was told last: no window of Android's active ("outside"). At the start and at each connection as if told:
+    // nothing is taken from Android's focus before one of its windows was active on the desktop
+    bool outsideTold = true;
 
     // an activation asked for (xdg_activation_v1.activate): whether the compositor grants it is known after a while
     // (Wayland is right, §9)
@@ -469,6 +479,16 @@ struct WaylandFrameComposer::State {
         input(device, EV_SYN, SYN_REPORT, 0);
         if (inputFd >= 0) (void)send(inputFd, pending.data(), pending.size() * sizeof(WireEvent), MSG_NOSIGNAL);
         pending.clear();
+    }
+    // the desktop's focus is with a window that is not Android's (none of Android's windows active): the broker takes Android's
+    // focus from the display ("outside": the app's window loses it, frameworks-base-0033), and gives it back once one is active
+    // again ("inside"). Told after the compositor's events of a round (loop): the activation of one of Android's windows after
+    // another (deactivated, then activated) is no "outside"
+    void tellOutside() {
+        const bool out = activeTask == 0;
+        if (out == outsideTold) return;
+        outsideTold = out;
+        tell(out ? "outside" : "inside");
     }
     void seatFocus(bool again = false) {   // to the EventHub source: when it changed, and again when the source connects
         const bool focus = keyboard != nullptr ? keyboardFocus : activeTask != 0;
@@ -708,6 +728,7 @@ void pointerButton(void* data, wl_pointer*, uint32_t serial, uint32_t, uint32_t 
     // the user's input on this window: its serial is what an activation it causes carries (xdg_activation_token_v1.set_serial;
     // Mutter takes the last button event's serial, KWin any serial since the last press); a press's starts a move or resize
     st->pointerTask->inputSerial = serial;
+    st->pointerTask->inputAt = nowNs();
     const bool pressed = state == WL_POINTER_BUTTON_STATE_PRESSED;
     if (pressed) st->pointerTask->pressSerial = serial;
     if (st->band != 0) {
@@ -795,7 +816,7 @@ void keyboardKey(void* data, wl_keyboard*, uint32_t serial, uint32_t, uint32_t k
     if (state == WL_KEYBOARD_KEY_STATE_RELEASED) {   // as a button (Mutter takes the last key release's serial)
         std::scoped_lock l(st->mu);
         auto it = st->tasks.find(st->keyboardTask);
-        if (it != st->tasks.end()) it->second->inputSerial = serial;
+        if (it != st->tasks.end()) it->second->inputSerial = serial, it->second->inputAt = nowNs();
     }
     st->input(kKeyboard, EV_KEY, static_cast<int32_t>(key), state == WL_KEYBOARD_KEY_STATE_PRESSED ? 1 : 0);
     st->sync(kKeyboard);
@@ -816,6 +837,27 @@ void seatCapabilities(void* data, wl_seat* seat, uint32_t caps) {
         st->keyboard = wl_seat_get_keyboard(seat);
         wl_keyboard_add_listener(st->keyboard, &kKeyboardL, st);
         st->seatFocus();   // from now on the keyboard's
+    }
+    // the seat lost its pointer or its keyboard (its last one went): the object is released, a new one is taken when the
+    // seat has one again (wl_seat: a compositor need not send anything to the old one, Mutter does not)
+    if (!(caps & WL_SEAT_CAPABILITY_POINTER) && st->pointer != nullptr) {   // as the pointer leaving the window
+        if (st->pointerTask != nullptr && st->band == 0) st->pointerOut();
+        st->pointerTask = nullptr;
+        st->band = 0;
+        if (st->cursorShape != nullptr) wp_cursor_shape_device_v1_destroy(st->cursorShape);
+        st->cursorShape = nullptr;
+        wl_pointer_release(st->pointer);
+        st->pointer = nullptr;
+        ALOGI("hwc3-wayland: the seat has no pointer");
+    }
+    if (!(caps & WL_SEAT_CAPABILITY_KEYBOARD) && st->keyboard != nullptr) {   // the focus is the active window's until then,
+                                                                              // as on a seat without a keyboard
+        wl_keyboard_release(st->keyboard);
+        st->keyboard = nullptr;
+        st->keyboardTask = 0;
+        st->keyboardFocus = false;
+        st->seatFocus();
+        ALOGI("hwc3-wayland: the seat has no keyboard");
     }
 }
 void seatName(void*, wl_seat*, const char*) {}
@@ -1427,6 +1469,11 @@ void State::activateWith(Task* t) {
         ALOGI("hwc3-wayland: task %d: started by task %d, no input of the user there: no activation", t->id, how.by);
         return;
     }
+    if (how.at != 0 && how.at - by->second->inputAt >= kStartGraceNs) {
+        ALOGI("hwc3-wayland: task %d: started by task %d, no input of the user within %" PRId64 " s (the last %.1f s before): no "
+              "activation", t->id, how.by, kStartGraceNs / 1000000000, static_cast<double>(how.at - by->second->inputAt) / 1e9);
+        return;
+    }
     xdg_activation_token_v1* token = xdg_activation_v1_get_activation_token(activation);
     xdg_activation_token_v1_add_listener(token, &kActivationToken, new TokenFor{this, t->id});
     xdg_activation_token_v1_set_serial(token, by->second->inputSerial, seat);
@@ -1587,7 +1634,7 @@ void State::taskLine(const std::string& line) {
         std::unique_lock l(mu);
         if (removed.count(id) != 0) return;
         Asked& a = asked[id];
-        if (withToken) a.token = token; else if (a.token.empty()) a.by = by;   // the launcher's token is the stronger word
+        if (withToken) a.token = token; else if (a.token.empty()) a.by = by, a.at = nowNs();   // the launcher's token is the stronger word
         auto it = tasks.find(id);
         if (it != tasks.end() && it->second->configured) activateWith(it->second.get());   // a task brought to the front
         return;
@@ -1957,6 +2004,7 @@ void State::loop() {
                 ALOGI("hwc3-wayland: the broker's desktop tasks %s (they tell every task now)%s", tasksPath.c_str(),
                       icons != nullptr ? "" : "; the compositor has no xdg-toplevel-icon-v1: a window shows the icon the desktop has for its app id");
                 tell("scale %ld", std::lround(scale * 120));   // the desktop's scale, in 1/120 (as wp_fractional_scale_v1)
+                outsideTold = true;   // (as if told: the broker's focus is Android's own at its connection)
             }
             if (inputFd < 0 && (inputFd = connectUnix(inputPath, SOCK_SEQPACKET)) >= 0) {
                 ALOGI("hwc3-wayland: EventHub source %s", inputPath.c_str());
@@ -2033,6 +2081,7 @@ void State::loop() {
             ALOGE("hwc3-wayland: the compositor's connection broke");
             return;
         }
+        tellOutside();
         if (r > 0 && (p[1].revents & POLLIN)) {
             char c[16];
             (void)read(wake[0], c, sizeof(c));

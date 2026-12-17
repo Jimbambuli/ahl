@@ -1,0 +1,97 @@
+WindowManager: a display's focus with a window outside it
+
+A display whose windows are shown among the windows of another system (a desktop that shows each task as a window of its
+own) has the input focus only while its host's user works in one of them. When the user activates a window of the host
+that is not the display's, the focused window of the display keeps the focus: the app is not told
+(onWindowFocusChanged(false)), as it is on a device when the focus goes to another window or display.
+
+WindowManagerInternal.setDisplayFocusedOutside(displayId, outside) lets the host say so. While the focus is outside,
+DisplayContent finds no focused window (as for a display that is not the top focused one without its own focus), so the
+focused window loses the window focus and InputMonitor removes the input focus (the focused app stays); when the host
+gives the focus back, the display's focused window is found again. Nothing changes for a display whose host never calls
+it.
+
+diff --git a/services/core/java/com/android/server/wm/DisplayContent.java b/services/core/java/com/android/server/wm/DisplayContent.java
+--- a/services/core/java/com/android/server/wm/DisplayContent.java
++++ b/services/core/java/com/android/server/wm/DisplayContent.java
+@@ -3959,6 +3959,9 @@
+      * @return The focused window or null if there isn't any or no need to seek.
+      */
+     WindowState findFocusedWindowIfNeeded(int topFocusedDisplayId) {
++        if (mFocusedOutside) {
++            return null;
++        }
+         return (hasOwnFocus() || topFocusedDisplayId == INVALID_DISPLAY
+                 || (ENABLE_PRESENTATION_FOR_CONNECTED_DISPLAYS.isTrue()
+                 && mWmService.mPresentationController.isPresentationVisible(mDisplayId)))
+@@ -6725,6 +6728,12 @@
+     /**
+      * @return whether this display maintains its own focus and touch mode.
+      */
++    /**
++     * Whether the input focus is with a window outside this display, as its host decides
++     * ({@link WindowManagerInternal#setDisplayFocusedOutside}): no window of the display has it then.
++     */
++    boolean mFocusedOutside;
++
+     boolean hasOwnFocus() {
+         return mWmService.mPerDisplayFocusEnabled
+                 || (mDisplayInfo.flags & Display.FLAG_OWN_FOCUS) != 0;
+diff --git a/services/core/java/com/android/server/wm/InputMonitor.java b/services/core/java/com/android/server/wm/InputMonitor.java
+--- a/services/core/java/com/android/server/wm/InputMonitor.java
++++ b/services/core/java/com/android/server/wm/InputMonitor.java
+@@ -484,7 +484,8 @@
+             // mDisplayContent.mCurrentFocus. However, if more special cases are discovered that
+             // the input focus and mDisplayContent.mCurrentFocus are expected to mismatch,
+             // the whole logic of how and when to revoke focus needs to be checked.
+-            if (mDisplayContent.mFocusedApp != null && mInputFocus != null) {
++            if ((mDisplayContent.mFocusedApp != null || mDisplayContent.mFocusedOutside)
++                    && mInputFocus != null) {
+                 ProtoLog.v(WM_DEBUG_FOCUS_LIGHT, "App %s is focused,"
+                         + " but the window is not ready. Start a transaction to remove focus from"
+                         + " the window of non-focused apps.",
+diff --git a/services/core/java/com/android/server/wm/WindowManagerInternal.java b/services/core/java/com/android/server/wm/WindowManagerInternal.java
+--- a/services/core/java/com/android/server/wm/WindowManagerInternal.java
++++ b/services/core/java/com/android/server/wm/WindowManagerInternal.java
+@@ -862,6 +862,18 @@
+     public abstract int getTopFocusedDisplayId();
+ 
+     /**
++     * Sets whether the input focus of a display is with a window outside it, as the display's host decides: a display
++     * whose windows are shown among the windows of another system (a desktop), whose user activated one of those. While it
++     * is, no window of the display has the focus: the focused window loses it as when another window takes it
++     * ({@code onWindowFocusChanged(false)}), and the display's focused window has it again when its host gives the focus
++     * back.
++     *
++     * @param displayId The display.
++     * @param outside Whether the focus is with a window outside the display.
++     */
++    public abstract void setDisplayFocusedOutside(int displayId, boolean outside);
++
++    /**
+      * @return The UI context of top focused display.
+      */
+     public abstract Context getTopFocusedDisplayUiContext();
+diff --git a/services/core/java/com/android/server/wm/WindowManagerService.java b/services/core/java/com/android/server/wm/WindowManagerService.java
+--- a/services/core/java/com/android/server/wm/WindowManagerService.java
++++ b/services/core/java/com/android/server/wm/WindowManagerService.java
+@@ -8685,6 +8685,19 @@
+         }
+ 
+         @Override
++        public void setDisplayFocusedOutside(int displayId, boolean outside) {
++            synchronized (mGlobalLock) {
++                final DisplayContent dc = mRoot.getDisplayContent(displayId);
++                if (dc == null || dc.mFocusedOutside == outside) {
++                    return;
++                }
++                ProtoLog.v(WM_DEBUG_FOCUS_LIGHT, "Focus outside display %d: %b", displayId, outside);
++                dc.mFocusedOutside = outside;
++                updateFocusedWindowLocked(UPDATE_FOCUS_NORMAL, true /* updateInputWindows */);
++            }
++        }
++
++        @Override
+         public Context getTopFocusedDisplayUiContext() {
+             synchronized (mGlobalLock) {
+                 return mRoot.getTopFocusedDisplayContent().getDisplayUiContext();

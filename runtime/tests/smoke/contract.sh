@@ -14,6 +14,9 @@
 #    BiometricManager: BIOMETRIC_ERROR_NO_HARDWARE (12, not 1: no service), TextServicesManager;
 #  - AppWidgetManager: the feature android.software.app_widgets (as AOSP's PC device) and AppWidgetService, its providers
 #    listed (the starter's widget picker: pendency R4a 3);
+#  - the Vulkan hardware features (android.hardware.vulkan.level, .version, .compute) as the world asked Venus at its start
+#    (device-world.sh: ahl_vulkan_features, as CTS's VulkanFeaturesTest derives them): the app sees the same versions;
+#    without a Vulkan device of the desktop none;
 #  - the flag storage: AconfigPackage.load of a package of the system and of a mainline module (conscrypt) in the app;
 #  - PermissionController's page of the app's permissions (MANAGE_APP_PERMISSIONS, as Settings opens it; from the shell,
 #    which holds GRANT_RUNTIME_PERMISSIONS) is shown and its process does not crash (LocationManager);
@@ -57,6 +60,10 @@ chk "gpuservice there (GraphicsEnv)" "! grep -qE 'Failed to get gpu service|No G
 chk "BiometricManager: no hardware (BiometricService, AuthService)" "grep -q 'CONTRACT biometric true canAuthenticate 12' $O/app.log"
 chk "TextServicesManager there" "grep -q 'CONTRACT textservices true' $O/app.log"
 chk "AppWidgetManager: the feature app_widgets, AppWidgetService there, its providers listed" "grep -qE 'CONTRACT appwidget feature true manager true providers [0-9]+' $O/app.log"
+# what the world asked at its start: "device-world: vulkan: devices N;device ...;level L;version V;compute C;"
+VK=$(grep -m1 'device-world: vulkan: ' $O/broker.log); vk() { echo "$VK" | grep -oE ";$1 [0-9]+" | awk '{print $2}'; }
+VE="level $(vk level) version $(vk version) compute $(vk compute)"; VE=$(echo "$VE" | sed -E 's/(level|version|compute) ( |$)/\1 none\2/g')
+chk "the Vulkan hardware features from Venus in the world at its start ($(echo "$VK" | sed 's/.*vulkan: //' | cut -c1-160)): the app sees $VE" "echo '$VK' | grep -q 'vulkan: devices [1-9]' && grep -q 'CONTRACT vulkan $VE' $O/app.log && ! echo '$VE' | grep -q 'version none'"
 chk "flag storage: a package of the system" "grep -q 'CONTRACT aconfig android.permission.flags true' $O/app.log"
 chk "... and of a mainline module" "grep -q 'CONTRACT aconfig com.android.org.conscrypt.net.flags true' $O/app.log"
 chk "PermissionController's page of the app's permissions is shown" "grep -q 'Displayed com.android.permissioncontroller/' $L"

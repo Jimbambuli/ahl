@@ -24,22 +24,24 @@ final class Vsync {
         } catch (Exception e) { return -1; }
     }
 
-    /** one line: period (median interval of the frame times), frames left out, deviation of the frame times from the grid and of
+    /** one line: period (median interval of the frame times, each divided by the periods it spans: a frame the thread was too late
+     *  for leaves out a vsync, not the display's period), frames left out, deviation of the frame times from the grid and of
      *  the wake-ups (us), how long the thread waited on the run queue meanwhile (ms; a frame that the thread was too late for
      *  because the machine had no CPU for it is left out by the scheduler, not by the vsync) */
     static void report(String who, long[] frame, long[] wake, int n, double hz, long queued) {
-        long[] d = new long[n - 1], w = new long[n - 1];
+        long[] d = new long[n - 1], w = new long[n - 1], s = new long[n - 1];
         for (int i = 1; i < n; i++) d[i - 1] = frame[i] - frame[i - 1];
         double p = 1e9 / hz;
         int left = 0;
         long[] off = new long[n - 1];
         for (int i = 0; i < n - 1; i++) {
             long k = Math.max(1, Math.round(d[i] / p));
+            s[i] = d[i] / k;
             left += k - 1;
             off[i] = Math.abs(Math.round(d[i] - k * p));
             w[i] = Math.abs(Math.round(wake[i + 1] - wake[i] - k * p));
         }
-        long[] s = d.clone(); Arrays.sort(s); Arrays.sort(off); Arrays.sort(w);
+        Arrays.sort(s); Arrays.sort(off); Arrays.sort(w);
         Main.log(String.format("vsync %s: frames %d period %d left out %d; frame times off by median %.1f p95 %.1f max %.1f us, wake-ups by median %.1f p95 %.1f max %.1f us; run queue %s",
                 who, n, s[s.length / 2], left, off[off.length / 2] / 1e3, off[off.length * 95 / 100] / 1e3, off[off.length - 1] / 1e3, w[w.length / 2] / 1e3, w[w.length * 95 / 100] / 1e3, w[w.length - 1] / 1e3,
                 queued < 0 ? "unknown" : String.format("%.1f ms", queued / 1e6)));

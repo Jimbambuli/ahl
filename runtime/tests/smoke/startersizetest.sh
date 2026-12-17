@@ -9,6 +9,6 @@ new() { wc -l < $1 2> /dev/null || echo 0; }
 since() { tail -n +$(($2 + 1)) $1 2> /dev/null; }
 swait() { for i in $(seq $(($4 * 10))); do since $1 $2 | grep -qaE "$3" && return 0; sleep 0.1; done; echo "timeout: $3"; return 1; }
 $CLI $B/st.apk > $O/install.txt 2>&1; swait $L 0 "ST create" 20
-chk "--size: remembered" '[ $(rc $CLI --size 700x500 $P -- --es cmd kill) = 0 ]; sleep 2; n=$(new $L); $CLI $P > /dev/null; swait $L $n "ST create .*config 700x500" 20'
+chk "--size: remembered" '[ $(rc $CLI --size 700x500 $P -- --es cmd kill) = 0 ]; sleep 2; n=$(new $L); $CLI $P > /dev/null; swait $L $n "ST (create .*config|config) 700x500" 20'
 cat $O/summary.txt
 [ $ok = 0 ]
