@@ -14,10 +14,11 @@
 #    routes it to its shared output on the A2DP device, the audio HAL's stream targets that device's node, as the desktop's
 #    mixer moves a stream); a track without one plays at the desktop's default sink. The headset goes in the middle of a tone:
 #    AUDIO_BECOMING_NOISY, the device is removed, the track is written to its end, a new tone plays at the sink the
-#    desktop has then, audioserver neither hangs nor restarts. (How much of the interrupted tone is heard at that sink
-#    is recorded, not checked: AudioService mutes music while it takes the Bluetooth device away, as on a device, for
-#    an app to pause at AUDIO_BECOMING_NOISY. Open, the audio area's: the audio policy applies the end of that mute to
-#    an app's bus output only when it next computes the output's volumes, so a track that plays on can stay silent.) Android's own Bluetooth off: no Bluetooth audio device; on
+#    desktop has then, audioserver neither hangs nor restarts; the interrupted tone plays on at the sink the desktop has
+#    then (AudioService mutes music while it takes the Bluetooth device away, as on a device, for an app to pause at
+#    AUDIO_BECOMING_NOISY; the end of that mute reaches the app's bus output, which follows the volume of the device the
+#    engine selects, frameworks-av-0002). The media volume changed while a track plays reaches its app bus. Android's own
+#    Bluetooth off: no Bluetooth audio device; on
 #    again: there again.
 #  - world b, no BlueZ (no Bluetooth in the world), the same sink at the sound server: no Bluetooth audio device. A USB
 #    headset and an HDMI sink come (sinks with their properties): a track with one of them preferred plays at its sink, not
@@ -59,6 +60,18 @@ rec() { parec -d $2.monitor --format=s16le --rate=48000 --channels=1 --raw > $O/
 rec_end() { kill $REC 2> /dev/null; wait $REC 2> /dev/null; }
 recs() { local n=$1 k; shift; RECS=; for k; do parec -d $k.monitor --format=s16le --rate=48000 --channels=1 --raw > $O/$n-$k.raw & RECS="$RECS $!"; done; }   # NAME SINK...: NAME-SINK.raw each
 recs_end() { kill $RECS 2> /dev/null; wait $RECS 2> /dev/null; }
+levels() {   # RAW: the level (dB, RMS) of the tone's blocks of 100 ms in a row: 'loud' (the first blocks), the lowest run of
+  # at least 5 blocks after them, and whether it is loud again at the end
+  python3 -I -c "
+import sys, numpy as np
+a = np.fromfile(sys.argv[1], dtype='<i2').astype(float); r = 48000
+v = [20 * np.log10(max(np.sqrt((a[i:i + r // 10] ** 2).mean()), 1)) for i in range(0, len(a) - r // 10, r // 10)]
+t = [x for x in v if x >= 20]
+if len(t) < 20: print('levels too few blocks %d' % len(t)); sys.exit()
+loud = np.median(t[2:7]); low = min(max(t[i:i + 5]) for i in range(5, len(t) - 5)); end = np.median(t[-7:-2])
+print('levels loud %.1f low %.1f end %.1f dB' % (loud, low, end))
+" "$1"
+}
 tones() {   # RAW...: per recording the seconds of the app's tone in it: its 100 ms blocks that are loud, their strongest
   # frequency the tone's 440 Hz (420 to 460: a block with a gap in it, as at a stream's start, has its peak beside it)
   python3 -I -c "
@@ -128,9 +141,11 @@ step usb-added "devcb added .*\[22 sink 'Plug' addr 'card=3;device=0'\]" 15; ste
 recs b-usb plug hdmi-out out; run b-usb $P tone3000at22 30; since > $O/b-usb.txt; quiet; recs_end
 recs b-hdmi plug hdmi-out out; run b-hdmi $P tone3000at9 30; since > $O/b-hdmi.txt; quiet; recs_end
 pactl unload-module $UM; pactl unload-module $HM
+# the media volume changed while a track plays on its app bus: down to 5 of 15, then up again
+recs b-vol out; run b-vol $P tone6000,1500,vol5,2000,vol15 30; since > $O/b-vol.txt; quiet; recs_end
 world_stop
 cp $O/broker.log $O/b-broker.log; mv $O/log $O/b-log
-tones $O/b-headset.raw $O/b-out.raw $O/b-usb-*.raw $O/b-hdmi-*.raw > $O/b-tones.txt 2>&1
+tones $O/b-headset.raw $O/b-out.raw $O/b-usb-*.raw $O/b-hdmi-*.raw > $O/b-tones.txt 2>&1; levels $O/b-vol-out.raw > $O/b-levels.txt 2>&1
 
 A=$O/a-state.txt
 chk "without a headset: no Bluetooth audio device, nobody in the profiles A2DP and Headset" "grep -q 'BT audio outputs ' $O/a-before.txt && ! grep -qE 'BT audio (outputs|inputs) .*\[(7|8|26|27) ' $O/a-before.txt && grep -q 'BT audio a2dp connected \[\] state 0' $O/a-before.txt && grep -q 'BT audio headset connected \[\] state 0' $O/a-before.txt"
@@ -145,10 +160,12 @@ T=$O/a-tones.txt
 chk "the desktop's default sink another one: a track with the headset preferred (A2DP) plays at the headset's sink, not at the default one ($(grep -E '^a-(pref|plain)' $T | tr '\n' ' '))" "grep -qE \"BT tone preferred \[8 sink 'Kopfhörer' addr '00:00:00:00:00:02'\] true\" $O/a-pref.txt && grep -q 'BT tone done frames 144000 .* error 0' $O/a-pref.txt && awk '\$1 == \"a-pref-headset.raw\" { exit !(\$3 >= 2) }' $T && grep -qx 'a-pref-out.raw tone 0.0 s' $T"
 chk "... a track without one at the desktop's default sink, not at the headset's" "grep -q 'BT tone done frames 144000 .* error 0' $O/a-plain.txt && awk '\$1 == \"a-plain-out.raw\" { exit !(\$3 >= 2) }' $T && grep -qx 'a-plain-headset.raw tone 0.0 s' $T"
 chk "the headset goes in the middle of a tone: AUDIO_BECOMING_NOISY, the device removed, the profiles disconnected" "stepped long-started && stepped noisy && stepped device-removed && stepped a2dp-disconnected && stepped headset-disconnected"
+chk "... the interrupted track plays on at the sink the desktop has now, not silent after the mute (at least 4 of its last 6.5 s)" "awk '\$1 == \"a-long-out.raw\" { exit !(\$3 >= 4) }' $O/a-tones.txt"
 chk "... the track is written to its end without an error, a new tone of 3 s plays at the sink the desktop has now; audioserver did not hang or restart" "stepped long-done && grep -q 'BT tone done frames 144000 .* error 0' $O/a-after.txt && ! grep -qE 'BT audio outputs .*\[8 ' $O/a-after.txt && awk '\$1 == \"a-after-out.raw\" { exit !(\$3 >= 2) }' $O/a-tones.txt && ! grep -aqE 'TimeCheck|audioserver.*(died|restart)|AudioFlinger.*died' $O/a-logcat.txt"
 chk "Android's own Bluetooth off: no Bluetooth audio device; on again with the headset still connected: there again" "stepped device-again && stepped off-removed && stepped on-added"
 chk "no Bluetooth in the world (no BlueZ), the same sink at the sound server: no Bluetooth audio device; the tone plays at it ($(tr '\n' ' ' < $O/b-tones.txt))" "grep -q 'BT audio no adapter' $O/b-state.txt && grep -q 'BT audio outputs ' $O/b-state.txt && ! grep -qE 'BT audio (outputs|inputs) .*\[(7|8|26|27) ' $O/b-state.txt && awk '\$1 == \"b-headset.raw\" { exit !(\$3 >= 2) }' $O/b-tones.txt && grep -qx 'b-out.raw tone 0.0 s' $O/b-tones.txt"
 T=$O/b-tones.txt
 chk "a USB headset and an HDMI sink come: a track with the USB headset preferred plays at its sink only ($(grep -E '^b-(usb|hdmi)' $T | tr '\n' ' '))" "stepped usb-added && stepped hdmi-added && grep -q 'BT tone preferred \[22 sink' $O/b-usb.txt && awk '\$1 == \"b-usb-plug.raw\" { exit !(\$3 >= 2) }' $T && grep -qx 'b-usb-hdmi-out.raw tone 0.0 s' $T && grep -qx 'b-usb-out.raw tone 0.0 s' $T"
+chk "the media volume of a track on its app bus: down to 5 of 15 while it plays, at least 15 dB lower at the sink; up to 15 again, as loud as before ($(cat $O/b-levels.txt))" "grep -q 'BT vol now 5/15' $O/b-vol.txt && grep -q 'BT vol now 15/15' $O/b-vol.txt && awk '\$1 == \"levels\" { exit !(\$3 - \$5 >= 15 && \$3 - \$7 < 3) }' $O/b-levels.txt"
 chk "... one with the HDMI sink preferred at that sink only" "grep -q 'BT tone preferred \[9 sink' $O/b-hdmi.txt && awk '\$1 == \"b-hdmi-hdmi-out.raw\" { exit !(\$3 >= 2) }' $T && grep -qx 'b-hdmi-plug.raw tone 0.0 s' $T && grep -qx 'b-hdmi-out.raw tone 0.0 s' $T"
 world_end

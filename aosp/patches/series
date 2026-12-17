@@ -69,3 +69,4 @@ system/memory/lmkd system-memory-lmkd-0002-no-memevents-without-their-ring-buffe
 frameworks/native frameworks-native-0039-rpc-session-releases-its-binders-on-a-thread-of-the-java-vm.diff
 frameworks/native frameworks-native-0040-rpc-server-makes-a-session-s-root-object-without-its-lock.diff
 frameworks/native frameworks-native-0041-rpc-server-limits-the-connections-for-its-calls-to-a-client.diff
+frameworks/av frameworks-av-0002-bus-outputs-follow-the-volume-of-the-engine-s-device.diff

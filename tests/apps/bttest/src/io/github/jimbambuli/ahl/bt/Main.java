@@ -51,6 +51,12 @@ public class Main extends Activity {
     }
     void run(String c) throws Exception {
         if (c.matches("tone[0-9]+")) { Audio.tone(Integer.parseInt(c.substring(4))); return; }   // a tone of so many ms
+        if (c.matches("vol[0-9]+")) {   // the media volume (STREAM_MUSIC) to that index, as a volume slider of the app does
+            android.media.AudioManager am = getSystemService(android.media.AudioManager.class);
+            am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, Integer.parseInt(c.substring(3)), 0);
+            log("vol now " + am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) + "/" + am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC));
+            return;
+        }
         if (c.matches("tone[0-9]+at[0-9]+")) {   // ... on the output device of that type (AudioDeviceInfo.TYPE_*)
             String[] v = c.substring(4).split("at"); Audio.tone(this, Integer.parseInt(v[0]), Integer.parseInt(v[1])); return;
         }
