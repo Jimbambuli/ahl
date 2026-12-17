@@ -5,7 +5,9 @@
 #  - the world's caption in the desktop's style (ahl.DesktopLook, WindowBar): KDE's Breeze under KWin, libadwaita's header
 #    bar under Mutter: its height, the buttons in the order of button-layout, its colour on the screen; its title in the
 #    desktop's font (the family as fontconfig resolves it, the file mapped in the broker, which draws the bars); a change of the
-#    desktop's look (dark) acts at once; the navigation bar (bar "nav") as narrow as the caption, hello's insets the same;
+#    desktop's look (dark) acts at once; GNOME's font-name with one of Pango's style words ("Adwaita Sans Bold 11": the family
+#    Adwaita Sans); Plasma's accent colour on the active title bar (KWin); the navigation bar (bar "nav") as narrow as the
+#    caption, hello's insets the same;
 #  - Back (ahl.DesktopBack): the mouse's back side buttons (AOSP's input reader); the starter's keyboard shortcut (AOSP's
 #    custom input gesture Back with the desktop role's handler): Back at hello, the key not; another key arrives; a reserved
 #    one is refused; without it the key arrives; the swipe from the window's edge (off by default; on: from both edges Back,
@@ -35,8 +37,9 @@ look() { if [ $C = kwin ]; then local b=${1:-222,224,226} f=${2:-35,38,41} b2=${
     printf '%s\n' "org.kde.kdeglobals.Colors:Header BackgroundNormal s $b" "org.kde.kdeglobals.Colors:Header ForegroundNormal s $f" \
       "org.kde.kdeglobals.Colors:Header][Inactive BackgroundNormal s $b2" "org.kde.kdeglobals.Colors:Header][Inactive ForegroundNormal s $f2" \
       "org.kde.kdeglobals.WM activeFont s Noto Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1" "org.gnome.desktop.wm.preferences button-layout s icon,close:minimize,maximize"
-  else printf '%s\n' "org.freedesktop.appearance color-scheme u ${1:-0}" "org.gnome.desktop.interface font-name s Adwaita Sans 11" \
-      "org.gnome.desktop.wm.preferences button-layout s appmenu:minimize,close"; fi > $O/look.new; mv $O/look.new $O/look.txt; }
+  else printf '%s\n' "org.freedesktop.appearance color-scheme u ${1:-0}" "org.gnome.desktop.interface font-name s ${2:-Adwaita Sans 11}" \
+      "org.gnome.desktop.wm.preferences button-layout s appmenu:minimize,close"; fi > $O/look.new
+  [ -n "$LOOKX" ] && printf '%s\n' "$LOOKX" >> $O/look.new; mv $O/look.new $O/look.txt; }   # LOOKX: lines more
 if [ $C = kwin ]; then
   QT_LOGGING_RULES="kwin_core.debug=true" KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen --socket ahlwin --width 1600 --height 1400 > $O/kwin.log 2>&1 & KP=$!
 else
@@ -106,10 +109,16 @@ CAP=$(grep -oE "$CAPL" $O/broker.log | tail -1 | grep -oE '[0-9]+ px' | cut -d' 
 read -r TW TH < <(at $T1); TOP=$((Y + Hh - TH))   # the window's top on the screen: hello's colour reaches its bottom
 input abs $((X + W / 2)) $((Y + Hh / 2)) sleep 300; shot light   # (the pointer off the caption's buttons)
 LIGHT=$(px light $((X + W / 2)) $((TOP + 2)))
-if [ $C = kwin ]; then look 41,44,48 252,252,252 32,35,38 161,169,177; else look 1; fi
+# (GNOME: the font-name with one of Pango's style words, "Adwaita Sans Bold 11": the family is Adwaita Sans)
+if [ $C = kwin ]; then look 41,44,48 252,252,252 32,35,38 161,169,177; else look 1 "Adwaita Sans Bold 11"; fi
 bwait "desktop look \(changed .*\): (kde|gnome) dark" 10; bwait "$CAPL (kde|gnome) \(dark" 10; sleep 2; shot dark
 DARK=$(px dark $((X + W / 2)) $((TOP + 2)))
 look; bwait "desktop look \(changed .*\): (kde|gnome) light" 10; sleep 2
+if [ $C = kwin ]; then   # Plasma's accent colour on the active title bar ([General] accentActiveTitlebar, AccentColor): the caption's
+  LOOKX=$(printf '%s\n' "org.kde.kdeglobals.General accentActiveTitlebar s true" "org.kde.kdeglobals.General AccentColor s 61,174,233") look
+  bwait "desktop look \(changed .*\): kde light, .* on #ff3daee9" 10; sleep 2; shot accent; ACCENT=$(px accent $((X + W / 2)) $((TOP + 2)))
+  LOOKX= look; bwait "desktop look \(changed .*\): kde light, .* on #ffdee0e2" 10 2; sleep 2
+fi
 
 # the navigation bar as narrow as the caption
 shell config put $P bar nav > $O/config-nav.txt 2>&1
@@ -166,10 +175,12 @@ if [ $C = kwin ]; then
   KH=$(grep -oE 'kde light, bar [0-9]+ dp' $O/broker.log | head -1 | grep -oE '[0-9]+')
   chk "... the caption in Breeze's style, as high as Breeze computes it ($CAP px, $KH dp): Back and close at the start, minimize and maximize at the end ($STYLE)" "[ -n '$CAP' ] && [ '$CAP' = '$KH' ] && grep -qE '^kde \(light, buttons [0-9]+ px: back,close,minimize,maximize\$' <<< '$STYLE'"
   chk "... its colour on the screen is the scheme's header: light #dee0e2 ($LIGHT), dark #292c30 at once after the change ($DARK)" "near '$LIGHT' dee0e2 && near '$DARK' 292c30"
+  chk "... Plasma's accent colour on the active title bar (accentActiveTitlebar, AccentColor 61,174,233): the caption #3daee9 ($ACCENT), the title dark on the light accent (ahl.DesktopLook)" "grep -qE 'desktop look \(changed .*\): kde light, .* colors #ff000000 on #ff3daee9' $O/broker.log && near '$ACCENT' 3daee9"
 else
   chk "the desktop's look from the Settings portal: GNOME (libadwaita), light, Adwaita Sans 11 bold, the order of button-layout" "grep -qE 'desktop look \(read\): gnome light, bar 46 dp, buttons 34 dp 3 apart 7 from the edges, Back 32 dp, title Adwaita Sans 14.7 dp bold \\(/usr/[^)]+\\), colors #cc000006 on #fffafafb, inactive #66000006 on #fffafafb, buttons appmenu:minimize,close' $O/broker.log"
   chk "... the caption as libadwaita's header bar of a window: 46 px ($CAP), Back at the start, minimize and close at the end ($STYLE)" "[ '$CAP' = 46 ] && [ '$STYLE' = 'gnome (light, buttons 34 px: back,minimize,close' ]"
   chk "... its colour on the screen: light #fafafb ($LIGHT), dark #222226 at once after color-scheme 1 ($DARK)" "near '$LIGHT' fafafb && near '$DARK' 222226"
+  chk "... a font-name with Pango's style word (Adwaita Sans Bold 11): the family Adwaita Sans, the title bold as libadwaita's" "grep -qE 'desktop look \(changed .*\): gnome dark, .* title Adwaita Sans 14.7 dp bold \\(/usr/' $O/broker.log"
 fi
 # the title's font: the desktop's family as fontconfig matches it (the desktop's own fonts, /usr of the host here), loaded by the
 # process that draws the bars (the broker: the file in its mappings)

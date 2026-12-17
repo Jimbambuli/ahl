@@ -357,11 +357,20 @@ case $C in
     grep '^PrepareInstall [^ ]' $O/launcher.log > $O/prepare1.txt;;
   entries2) sleep 8;;   # the next start (devcase.sh): what is offered then
   dex)
-    for a in hello; do p=io.github.jimbambuli.ahl.$a
+    for a in hello work; do p=io.github.jimbambuli.ahl.$a
       sh package install -S $(stat -c %s $A/$a.apk) < $A/$a.apk > $O/install-$a.txt 2>&1
       sh package art dump $p > $O/status-$a.txt 2>&1
       find $AHL_HOME -path '*/oat/x86_64/base.*' -printf '%p %s\n' > $O/oat-$a.txt 2>&1
-      sh activity start-activity -W -n $p/.Main > $O/start-$a.txt 2>&1; done;;
+      sh activity start-activity -W -n $p/.Main > $O/start-$a.txt 2>&1
+      # its profile, saved now (ART: SIGUSR1), then ART Service's background dexopt job (as tests/smoke/dexopt.sh)
+      sleep 2; for q in /proc/[0-9]*; do [ "$(tr '\0' '\n' < $q/cmdline 2>/dev/null | head -1)" = "$p" ] && kill -USR1 ${q#/proc/}; done
+      for i in $(seq 100); do [ -s $AHL_APPS/$p/prof/primary.prof ] && break; sleep 0.1; done
+      stat -c '%n %s' $AHL_APPS/$p/prof/* > $O/prof-$a.txt 2>&1
+      sh activity force-stop $p > /dev/null 2>&1; done
+    sh jobscheduler run -f android 27873780 > $O/bgjob.txt 2>&1
+    for i in $(seq 900); do grep -aq 'ArtService: jobExecution took to complete' $O/logcat$WS.txt && break; sleep 0.1; done
+    for a in hello work; do sh package art dump io.github.jimbambuli.ahl.$a > $O/status-bg-$a.txt 2>&1; done
+    stat -c '%n %s' $AHL_SYS/misc/profiles/ref/io.github.jimbambuli.ahl.work/* > $O/ref-work.txt 2>&1;;
 esac
 grep -h 'HELLO on' $O/logcat$WS.txt > $O/hello$WS.txt
 cp -r $AHL_HOME/log $O/ 2>/dev/null; ps -eo pid,args > $O/ps.txt 2>&1

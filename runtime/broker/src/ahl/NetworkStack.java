@@ -1,7 +1,15 @@
 package ahl;
 
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.net.ConnectivityManager;
 import android.net.Network;
 import android.os.Binder;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.HandlerThread;
 import android.os.IBinder;
 import android.os.Parcel;
 import android.os.RemoteException;
@@ -17,6 +25,13 @@ import java.util.concurrent.ConcurrentHashMap;
  * for it: FULL valid, LIMITED partial, PORTAL a captive portal, NONE invalid; UNKNOWN (checking off, or no NetworkManager)
  * valid when the network reaches the internet (HostNetwork's rule). A portal's redirect URL is NetworkManager's connectivity
  * check URI: NetworkManager does not publish the portal's login page, and the portal redirects that URI to it.
+ * Behind a portal the monitor does what NetworkMonitor's CaptivePortalState does: ConnectivityService shows its sign-in
+ * notification (showProvisioningNotification with a broadcast to a receiver of this monitor; hidden again when the portal
+ * is gone), and the notification's click or launchCaptivePortalApp (ConnectivityManager.startCaptivePortalApp of Settings)
+ * starts the sign-in app the way NetworkMonitor starts it: ConnectivityService's startCaptivePortalApp with the network and
+ * the page (ACTION_CAPTIVE_PORTAL_SIGN_IN). The world has no CaptivePortalLogin: the desktop signs in (owner 17.12.2026),
+ * AhlDesktopFiles' "Desktop application" opens the page in the desktop's browser (OpenURI). Whether the login worked is
+ * NetworkManager's next check, which reaches ConnectivityService as a new result.
  * Raw transactions of networkstack-aidl-interfaces: INetworkStackConnector, INetworkMonitor, INetworkMonitorCallbacks.
  */
 final class NetworkStack extends Binder {
@@ -25,10 +40,15 @@ final class NetworkStack extends Binder {
     // INetworkStackConnector.makeNetworkMonitor; INetworkMonitor forceReevaluation, notifyNetworkConnected,
     // notifyNetworkDisconnected, notifyNetworkConnectedParcel; INetworkMonitorCallbacks onNetworkMonitorCreated,
     // notifyProbeStatusChanged, notifyNetworkTestedWithExtras
+    // INetworkMonitor launchCaptivePortalApp; INetworkMonitorCallbacks showProvisioningNotification, hideProvisioningNotification
     static final int MAKE_NETWORK_MONITOR = FIRST_CALL_TRANSACTION + 1, FORCE_REEVALUATION = FIRST_CALL_TRANSACTION + 4,
             NETWORK_CONNECTED = FIRST_CALL_TRANSACTION + 7, NETWORK_DISCONNECTED = FIRST_CALL_TRANSACTION + 8,
             NETWORK_CONNECTED_PARCEL = FIRST_CALL_TRANSACTION + 11, MONITOR_CREATED = FIRST_CALL_TRANSACTION,
-            PROBE_STATUS_CHANGED = FIRST_CALL_TRANSACTION + 5, NETWORK_TESTED = FIRST_CALL_TRANSACTION + 6;
+            PROBE_STATUS_CHANGED = FIRST_CALL_TRANSACTION + 5, NETWORK_TESTED = FIRST_CALL_TRANSACTION + 6,
+            LAUNCH_CAPTIVE_PORTAL_APP = FIRST_CALL_TRANSACTION + 1, SHOW_PROVISIONING = FIRST_CALL_TRANSACTION + 3,
+            HIDE_PROVISIONING = FIRST_CALL_TRANSACTION + 4;
+    /** NetworkMonitor's action of its sign-in notification's broadcast (with a random number) */
+    static final String ACTION_LAUNCH_CAPTIVE_PORTAL_APP = "android.net.netmon.launchCaptivePortalApp";
     static final int GET_INTERFACE_VERSION = 16777214, GET_INTERFACE_HASH = 16777213;
     // NetworkMonitorUtils / INetworkMonitor: validation results and probes
     static final int VALIDATION_VALID = 0x01, VALIDATION_PARTIAL = 0x02, PROBE_DNS = 0x04, PROBE_HTTP = 0x08, PROBE_HTTPS = 0x10;
@@ -36,6 +56,15 @@ final class NetworkStack extends Binder {
     /** The host's state of each network by netId, as its agent registered it (NetworkAgents). */
     static final Map<Integer, HostNetwork.State> STATES = new ConcurrentHashMap<>();
     private static final Map<Integer, Monitor> MONITORS = new ConcurrentHashMap<>();
+    private final Context ctx;
+    private final Handler handler;   // the monitors' sign-in side, off ConnectivityService's thread
+
+    NetworkStack(Context ctx) {
+        this.ctx = ctx;
+        HandlerThread t = new HandlerThread("NetworkStack");
+        t.start();
+        handler = new Handler(t.getLooper());
+    }
 
     @Override
     protected boolean onTransact(int code, Parcel data, Parcel reply, int flags) throws RemoteException {
@@ -73,10 +102,12 @@ final class NetworkStack extends Binder {
         if (m != null && m.connected) m.report();
     }
 
-    private static final class Monitor extends Binder {
+    private final class Monitor extends Binder {
         final Network network;
         final IBinder cb;
         volatile boolean connected;
+        volatile String portal;              // the page of the portal the last result named, or null
+        private BroadcastReceiver signIn;    // while ConnectivityService shows the sign-in notification (on handler)
 
         Monitor(Network network, IBinder cb) { this.network = network; this.cb = cb; }
 
@@ -96,8 +127,12 @@ final class NetworkStack extends Binder {
                     connected = false;
                     MONITORS.remove(network.getNetId());
                     STATES.remove(network.getNetId());
+                    handler.post(() -> signIn(null));
                     break;
-                default: break;   // start, captive portal app, private DNS, DNS responses, LinkProperties and capabilities
+                case LAUNCH_CAPTIVE_PORTAL_APP:
+                    handler.post(this::launch);
+                    break;
+                default: break;   // start, the sign-in app's answer, private DNS, DNS responses, LinkProperties and capabilities
             }
             return true;
         }
@@ -137,6 +172,52 @@ final class NetworkStack extends Binder {
             } catch (RemoteException e) {
                 D.log("broker: net: network monitor callbacks: " + e);
             } finally { d.recycle(); r.recycle(); }
+            String page = portal ? s.checkUri : null;
+            this.portal = page;
+            handler.post(() -> signIn(page));
+        }
+
+        /** ConnectivityService's sign-in notification while the network is behind a portal (page): shown once with a
+         *  receiver of its click, as CaptivePortalState shows it, hidden when the portal is gone or the network goes */
+        private void signIn(String page) {
+            if ((page != null) == (signIn != null)) return;
+            Parcel d = Parcel.obtain(), r = Parcel.obtain();
+            try {
+                d.writeInterfaceToken(CALLBACKS);
+                if (page != null) {
+                    String action = ACTION_LAUNCH_CAPTIVE_PORTAL_APP + new java.util.Random().nextInt();
+                    signIn = new BroadcastReceiver() {
+                        @Override public void onReceive(Context c, Intent i) { if (action.equals(i.getAction())) launch(); }
+                    };
+                    ctx.registerReceiver(signIn, new IntentFilter(action), null, handler, Context.RECEIVER_NOT_EXPORTED);
+                    d.writeString(action);
+                    d.writeString(ctx.getPackageName());
+                    cb.transact(SHOW_PROVISIONING, d, r, 0);
+                } else {
+                    ctx.unregisterReceiver(signIn);
+                    signIn = null;
+                    if (connected) cb.transact(HIDE_PROVISIONING, d, r, 0);
+                }
+                r.readException();
+                D.log("broker: net: network " + network + " sign-in notification " + (page != null ? "shown" : "hidden"));
+            } catch (RemoteException | RuntimeException e) {
+                D.log("broker: net: network " + network + " sign-in notification: " + e);
+            } finally { d.recycle(); r.recycle(); }
+        }
+
+        /** The sign-in app for the portal's page, started as NetworkMonitor starts it (CMD_LAUNCH_CAPTIVE_PORTAL_APP) */
+        private void launch() {
+            String page = portal;
+            if (page == null) { D.log("broker: net: network " + network + " sign-in: no portal"); return; }
+            Bundle x = new Bundle();
+            x.putParcelable(ConnectivityManager.EXTRA_NETWORK, network);
+            x.putString(ConnectivityManager.EXTRA_CAPTIVE_PORTAL_URL, page);
+            try {
+                ctx.getSystemService(ConnectivityManager.class).startCaptivePortalApp(network, x);
+                D.log("broker: net: network " + network + " sign-in app started for " + page);
+            } catch (RuntimeException e) {
+                D.log("broker: net: network " + network + " sign-in app: " + e);
+            }
         }
     }
 }

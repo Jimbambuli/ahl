@@ -30,6 +30,7 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <deque>
 #include <map>
 #include <mutex>
 #include <set>
@@ -48,6 +49,7 @@
 #include "xdg-decoration-unstable-v1-client-protocol.h"
 #include "xdg-output-unstable-v1-client-protocol.h"
 #include "xdg-shell-client-protocol.h"
+#include "xdg-toplevel-icon-v1-client-protocol.h"
 
 #ifndef DMA_BUF_IOCTL_EXPORT_SYNC_FILE   // Linux 6.0 uapi, if the headers are older
 struct dma_buf_export_sync_file {
@@ -329,6 +331,7 @@ struct WaylandFrameComposer::State {
     zwp_linux_dmabuf_v1* dmabuf = nullptr;
     zxdg_decoration_manager_v1* decorations = nullptr;
     xdg_activation_v1* activation = nullptr;
+    xdg_toplevel_icon_manager_v1* icons = nullptr;
     wl_seat* seat = nullptr;
     wl_pointer* pointer = nullptr;
     wp_cursor_shape_manager_v1* cursorShapes = nullptr;
@@ -348,6 +351,11 @@ struct WaylandFrameComposer::State {
     // without xdg-output wl_output's integer scale). The display has the mode's pixels; a window shows its part of the
     // client target at its logical size (wp_viewport), so the compositor shows the buffer's pixels one to one
     double scale = 1.0;
+    // the first output's scale as it changes while the world runs (the desktop's display settings): the density follows
+    // ("scale", ahl.DesktopTasks), the windows keep their logical size (their tasks get the pixels of it at the new scale),
+    // as a Wayland client keeps its window's size at another buffer scale; from the end of init (the scale it found)
+    bool outputsKnown = false;
+    void outputDone(Output* o);
 
     std::mutex mu;   // buffers, tasks, last; the event thread dispatches without it
     std::condition_variable released;
@@ -373,6 +381,17 @@ struct WaylandFrameComposer::State {
     std::map<int32_t, std::pair<int32_t, int32_t>> minSizes;
     void setMinSize(Task* t);
     std::map<int32_t, bool> wishes;   // the broker's decoration of a task's window ("decoration ID client|server"): client side
+    // the tasks' icons (the broker's "icon ID SIZE" with a memfd of SIZE x SIZE premultiplied ARGB8888 pixels, the icon of the
+    // task's app as its window bar shows it), until the broker removes the task or names it home: the icon of each toplevel
+    // of the task (xdg-toplevel-icon-v1), so the desktop's task bar and window switcher show the app's icon also where no
+    // desktop entry names the window's app id (the user declined one); a compositor without the protocol (Mutter) shows its own
+    struct Icon {
+        ::android::base::unique_fd fd;
+        int32_t size = 0;
+    };
+    std::map<int32_t, Icon> taskIcons;
+    void setIcon(Task* t);
+    std::deque<::android::base::unique_fd> received;   // descriptors that came with the broker's lines, in order (loop's thread)
 
     std::string tasksPath, inputPath, lines;
     int32_t tasksFd = -1, inputFd = -1;
@@ -810,7 +829,10 @@ void outputMode(void* data, wl_output*, uint32_t flags, int32_t width, int32_t h
     auto* o = static_cast<State::Output*>(data);
     if (flags & WL_OUTPUT_MODE_CURRENT) o->width = width, o->height = height, o->mhz = std::max(mhz, 0);
 }
-void outputDone(void*, wl_output*) {}
+void outputDone(void* data, wl_output*) {
+    auto* o = static_cast<State::Output*>(data);
+    if (o->st->xdgOutputs == nullptr) o->st->outputDone(o);   // (with xdg-output: its done, after its logical size)
+}
 void outputScale(void* data, wl_output*, int32_t factor) { static_cast<State::Output*>(data)->scale = std::max(factor, 1); }
 const wl_output_listener kOutput = {outputGeometry, outputMode, outputDone, outputScale};
 
@@ -819,7 +841,10 @@ void xdgOutputLogicalSize(void* data, zxdg_output_v1*, int32_t width, int32_t he
     auto* o = static_cast<State::Output*>(data);
     o->logicalWidth = width, o->logicalHeight = height;
 }
-void xdgOutputDone(void*, zxdg_output_v1*) {}
+void xdgOutputDone(void* data, zxdg_output_v1*) {
+    auto* o = static_cast<State::Output*>(data);
+    o->st->outputDone(o);
+}
 void xdgOutputName(void*, zxdg_output_v1*, const char*) {}
 void xdgOutputDescription(void*, zxdg_output_v1*, const char*) {}
 const zxdg_output_v1_listener kXdgOutput = {xdgOutputPosition, xdgOutputLogicalSize, xdgOutputDone, xdgOutputName,
@@ -932,6 +957,8 @@ void global(void* data, wl_registry* r, uint32_t name, const char* iface, uint32
         st->decorations = static_cast<zxdg_decoration_manager_v1*>(bind(&zxdg_decoration_manager_v1_interface, 1));
     } else if (!strcmp(iface, xdg_activation_v1_interface.name)) {
         st->activation = static_cast<xdg_activation_v1*>(bind(&xdg_activation_v1_interface, 1));
+    } else if (!strcmp(iface, xdg_toplevel_icon_manager_v1_interface.name)) {
+        st->icons = static_cast<xdg_toplevel_icon_manager_v1*>(bind(&xdg_toplevel_icon_manager_v1_interface, 1));
     } else if (!strcmp(iface, wp_presentation_interface.name)) {
         st->presentation = static_cast<wp_presentation*>(bind(&wp_presentation_interface, 1));
         wp_presentation_add_listener(st->presentation, &kPresentation, st);
@@ -1287,6 +1314,7 @@ void State::createToplevel(Task* t, const std::string& title, const std::string&
     } else {
         setMinSize(t);
     }
+    setIcon(t);
     wl_surface_commit(t->surface);   // no buffer: asks for the first configure
     ALOGI("hwc3-wayland: task %d: xdg_toplevel \"%s\" app id %s for %d,%d %dx%d, %.1f ms after its first layers", t->id,
           title.c_str(), appId.c_str(), t->x, t->y, t->w, t->h, static_cast<double>(nowNs() - t->seenAt) / 1e6);
@@ -1321,6 +1349,60 @@ void State::destroyToplevel(Task* t) {
     xdg_surface_destroy(t->xsurface);
     wl_surface_destroy(t->surface);
     ALOGI("hwc3-wayland: task %d: xdg_toplevel destroyed", t->id);
+}
+
+// The task's icon on its toplevel (mu held; applies with the toplevel's next commit): one buffer of the broker's pixels
+// (wl_shm, the size the broker drew, scale 1), destroyed with the icon object once it is set (the toplevel keeps its icon)
+void State::setIcon(Task* t) {
+    auto it = taskIcons.find(t->id);
+    if (icons == nullptr || t->toplevel == nullptr || it == taskIcons.end()) return;
+    const int32_t size = it->second.size;
+    wl_shm_pool* pool = wl_shm_create_pool(shm, it->second.fd.get(), size * size * 4);
+    wl_buffer* buffer = wl_shm_pool_create_buffer(pool, 0, size, size, size * 4, WL_SHM_FORMAT_ARGB8888);
+    xdg_toplevel_icon_v1* icon = xdg_toplevel_icon_manager_v1_create_icon(icons);
+    xdg_toplevel_icon_v1_add_buffer(icon, buffer, 1);
+    xdg_toplevel_icon_manager_v1_set_icon(icons, t->toplevel, icon);
+    xdg_toplevel_icon_v1_destroy(icon);
+    wl_buffer_destroy(buffer);
+    wl_shm_pool_destroy(pool);
+    ALOGI("hwc3-wayland: task %d: icon %dx%d (xdg-toplevel-icon-v1)", t->id, size, size);
+}
+
+// The first output told its state anew (done; the event thread): a new scale of it is the desktop's (init found the first),
+// the display keeps its pixels. The density follows ("scale"); each window keeps its logical size: its task is resized to
+// the pixels of that size at the new scale (resize, as the desktop's configure would ask), a system dialog's keeps Android's
+// size (its minimal and maximal size anew). A new mode of the output (its pixels, its rate) is not followed: the display's
+// size and rate are those init found (a display of another size or rate is not built)
+void State::outputDone(Output* o) {
+    std::scoped_lock l(mu);
+    if (!outputsKnown || outputs.empty() || outputs.front().get() != o || o->width <= 0) return;
+    if (o->width != displayWidth || o->height != displayHeight) {
+        ALOGW("hwc3-wayland: the first output's mode is %dx%d now, the display keeps %dx%d", o->width, o->height, displayWidth,
+              displayHeight);
+        return;
+    }
+    const double now = o->logicalWidth > 0 ? static_cast<double>(o->width) / o->logicalWidth : o->scale;
+    if (std::fabs(now - scale) < 1e-3) return;
+    const double before = scale;
+    ALOGI("hwc3-wayland: the desktop's scale %.3f -> %.3f (logical %dx%d): the density follows, the windows keep their size",
+          before, now, o->logicalWidth, o->logicalHeight);
+    scale = now;
+    tell("scale %ld", std::lround(scale * 120));
+    for (auto& [id, t] : tasks) {
+        if (t->toplevel == nullptr) continue;
+        t->dirty = true;
+        for (auto& [layer, p] : planes)
+            if (p->task == id) p->dirty = true;
+        if (t->system()) {
+            xdg_toplevel_set_min_size(t->toplevel, logical(t->w), logical(t->h));
+            xdg_toplevel_set_max_size(t->toplevel, logical(t->w), logical(t->h));
+        } else if (!t->maximized && !t->fullscreen && !t->tiled) {   // (the desktop's configure sizes those)
+            t->askedW = std::max(1, static_cast<int32_t>(std::lround(t->w / before)));
+            t->askedH = std::max(1, static_cast<int32_t>(std::lround(t->h / before)));
+            resize(t.get());
+        }
+        if (t->shown && t->configureSerial == 0) commit(t.get());   // the window at its new logical size now
+    }
 }
 
 // xdg-activation-v1 (Wayland is right, §9): the bridge asks the compositor to activate a window only with what shows that
@@ -1371,7 +1453,8 @@ void State::refuse(int32_t id) {
 // "resize" (the open configure is acknowledged now); "pointer ID touch|mouse", the pointer over the task's window is a finger
 // (the app's setting "mouse as touch") or the mouse; "decoration ID client|server", before "app" and when the user changes
 // it: the decoration the window asks the compositor for (xdg-decoration; client: the window bar is the broker's side's, the
-// bridge draws the shadow and the band); "move ID", "edge ID EDGES", "menu ID X Y", "minimize ID", "maximize ID on|off": what
+// bridge draws the shadow and the band); "icon ID SIZE" with a memfd of the pixels, the icon of the task's toplevels
+// (setIcon); "move ID", "edge ID EDGES", "menu ID X Y", "minimize ID", "maximize ID on|off": what
 // the window bar asks of the desktop (request). The bridge tells back "decoration ID client|server" (what the compositor
 // does; client also without the protocol) and "state ID [maximized] [fullscreen] [tiled]"
 void State::taskLine(const std::string& line) {
@@ -1391,6 +1474,7 @@ void State::taskLine(const std::string& line) {
         asked.erase(id);
         fingers.erase(id);
         wishes.erase(id);
+        taskIcons.erase(id);
         auto it = tasks.find(id);
         if (!removed.insert(id).second && it == tasks.end()) return;   // told twice (the desktop's close, onTaskRemoved)
         if (it == tasks.end()) {
@@ -1405,6 +1489,28 @@ void State::taskLine(const std::string& line) {
         }
         if (topTask == id) topTask = 0;
         tasks.erase(it);
+        return;
+    }
+    int32_t size = 0;
+    if (sscanf(line.c_str(), "icon %d %d", &id, &size) == 2) {   // the task's icon: its pixels came with the line (a memfd)
+        if (received.empty()) {
+            ALOGE("hwc3-wayland: task %d: icon without its pixels", id);
+            return;
+        }
+        ::android::base::unique_fd fd = std::move(received.front());
+        received.pop_front();
+        struct stat st;
+        if (size < 16 || size > 512 || fstat(fd.get(), &st) != 0 || st.st_size < static_cast<off_t>(size) * size * 4) {
+            ALOGE("hwc3-wayland: task %d: icon of %d px: not %d x %d pixels", id, size, size, size);
+            return;
+        }
+        std::unique_lock l(mu);
+        if (removed.count(id) != 0) return;
+        taskIcons[id] = Icon{std::move(fd), size};
+        auto it = tasks.find(id);
+        if (it == tasks.end() || it->second->toplevel == nullptr) return;   // its toplevel gets it when it is made
+        setIcon(it->second.get());
+        if (it->second->configured) wl_surface_commit(it->second->surface);   // (double-buffered state)
         return;
     }
     char how[16];
@@ -1848,7 +1954,8 @@ void State::loop() {
         const int64_t now = nowNs();
         if ((tasksFd < 0 || inputFd < 0) && now >= nextConnect) {   // the broker's desktop tasks and the EventHub source start later
             if (tasksFd < 0 && (tasksFd = connectUnix(tasksPath, SOCK_STREAM)) >= 0) {
-                ALOGI("hwc3-wayland: the broker's desktop tasks %s (they tell every task now)", tasksPath.c_str());
+                ALOGI("hwc3-wayland: the broker's desktop tasks %s (they tell every task now)%s", tasksPath.c_str(),
+                      icons != nullptr ? "" : "; the compositor has no xdg-toplevel-icon-v1: a window shows the icon the desktop has for its app id");
                 tell("scale %ld", std::lround(scale * 120));   // the desktop's scale, in 1/120 (as wp_fractional_scale_v1)
             }
             if (inputFd < 0 && (inputFd = connectUnix(inputPath, SOCK_SEQPACKET)) >= 0) {
@@ -1935,13 +2042,33 @@ void State::loop() {
             wl_display_flush(dpy);
         }
         if (r > 0 && tasksFd >= 0 && (p[2].revents & (POLLIN | POLLHUP))) {
+            // the lines, and the descriptors that come with some of them ("icon"): each is taken by its line, in order
             char buf[1024];
-            const ssize_t n = read(tasksFd, buf, sizeof(buf));
+            alignas(cmsghdr) char control[CMSG_SPACE(4 * sizeof(int))];
+            iovec v{buf, sizeof(buf)};
+            msghdr m{};
+            m.msg_iov = &v;
+            m.msg_iovlen = 1;
+            m.msg_control = control;
+            m.msg_controllen = sizeof(control);
+            const ssize_t n = recvmsg(tasksFd, &m, MSG_CMSG_CLOEXEC);
+            for (cmsghdr* c = n > 0 ? CMSG_FIRSTHDR(&m) : nullptr; c != nullptr; c = CMSG_NXTHDR(&m, c)) {
+                if (c->cmsg_level != SOL_SOCKET || c->cmsg_type != SCM_RIGHTS) continue;
+                const size_t k = (c->cmsg_len - CMSG_LEN(0)) / sizeof(int);
+                for (size_t i = 0; i < k; i++) {
+                    int fd;
+                    memcpy(&fd, CMSG_DATA(c) + i * sizeof(int), sizeof(fd));
+                    received.emplace_back(fd);
+                }
+            }
             if (n <= 0) {
                 close(tasksFd);
                 tasksFd = -1;
+                lines.clear();
+                received.clear();
                 continue;
             }
+            if (m.msg_flags & MSG_CTRUNC) ALOGE("hwc3-wayland: descriptors of the broker's lines cut off");
             lines.append(buf, static_cast<size_t>(n));
             for (size_t e; (e = lines.find('\n')) != std::string::npos; lines.erase(0, e + 1)) taskLine(lines.substr(0, e));
             wl_display_flush(dpy);
@@ -1995,6 +2122,7 @@ HWC3::Error WaylandFrameComposer::init() {
     }
     gOutputWidth = s.displayWidth, gOutputHeight = s.displayHeight;
     gOutputPeriod = first != nullptr ? periodOfMhz(first->mhz) : 0;
+    s.outputsKnown = true;
     s.touchWidth = ::android::base::GetIntProperty<int32_t>("ro.input.event_hub_width", kNoOpWidth);
     s.touchHeight = ::android::base::GetIntProperty<int32_t>("ro.input.event_hub_height", kNoOpHeight);
     ALOGI("hwc3-wayland: connected; decoration %s, activation %s, seat %s, presentation %s (clock %u); outputs %zu, the"

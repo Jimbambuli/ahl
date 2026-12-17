@@ -12,7 +12,8 @@
 #    VALIDATED from NetworkManager's check, LinkProperties, NetworkInfo), resolves names (InetAddress, Network,
 #    DnsResolver) and fetches https://example.org/ over Network.openConnection with 200;
 #  - NetworkManager's changes reach the app as ConnectivityService's callbacks: ethernet -> ethernet with metered Wi-Fi
-#    beside it -> Wi-Fi alone (the default network changes) -> no network (onLost) -> ethernet -> the same ethernet metered
+#    beside it (up for the app's request for a Wi-Fi network: a network that is not the default one is an offer until a
+#    request needs it) -> Wi-Fi alone (the default network changes) -> no network (onLost) -> ethernet -> the same ethernet metered
 #    (NetworkManager's Metered changed) -> behind a captive portal (NetworkManager's connectivity check: PORTAL; as
 #    NetworkMonitor's result, the network has CAPTIVE_PORTAL and is not validated) -> ethernet;
 #  - a Wi-Fi network has its WifiInfo from NetworkManager's access point (as TransportInfo, redacted for an app without location);
@@ -80,7 +81,7 @@ chk "DnsResolver runs unchanged in ahl_resolv: no stand-in dnsresolver" "grep -q
 chk "the app resolves names (InetAddress, the network's, DnsResolver)" "grep -q 'SYS net dns example.org -> [1-9][0-9]* addresses' $O/app.log && grep -q 'SYS net dns via network [1-9][0-9]* addresses' $O/app.log \
   && grep -q 'SYS net dnsresolver raw rcode 0 answer true [1-9]' $O/app.log && grep -q 'SYS net dnsresolver query rcode 0 [1-9][0-9]* addresses' $O/app.log"
 chk "the app fetches https://example.org/ over the network with 200" "grep -q 'SYS net https https://example.org/ -> 200 ' $O/app.log"
-chk "a Wi-Fi network beside the default one: the listen gets it" "grep -q 'SYS net listen onAvailable .* wifi=true .* all=2' $O/app.log"
+chk "a Wi-Fi network beside the default one, up for the app's request: the listen gets it" "grep -q 'SYS net listen onAvailable .* wifi=true .* all=2' $O/app.log"
 chk "the default network changes to the metered Wi-Fi" "grep -q 'SYS net callback onCapabilitiesChanged wifi=true ethernet=false internet=true validated=true notMetered=false' $O/app.log"
 chk "the Wi-Fi network's WifiInfo from NetworkManager's access point (TransportInfo; SSID and BSSID redacted for an app without location)" \
   "grep -q 'SYS net listen onAvailable .* wifi=true .* wifiinfo ssid=<unknown ssid> bssid=02:00:00:00:00:00 rssi=-52 freq=5180 speed=[0-9-]* security=2 all=2' $O/app.log"

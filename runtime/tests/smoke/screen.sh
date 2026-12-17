@@ -38,6 +38,7 @@ cnt() { applog $P | grep -cE "$1"; }
 untilc() { for i in $(seq $(( $3 * 10 ))); do [ $(cnt "$1") -ge $2 ] && return 0; sleep 0.1; done; return 1; }
 wake() { dumpsys power | sed -n 's/^ *mWakefulness=//p' | head -1; }
 OFF='SCREEN broadcast android.intent.action.SCREEN_OFF interactive false' ON='SCREEN broadcast android.intent.action.SCREEN_ON interactive true'
+UP='SCREEN broadcast android.intent.action.USER_PRESENT interactive true'
 start main $P/.Main
 untilc 'SCREEN first frame' 1 60
 chk "the app plays the video on its SurfaceView" "untilc 'SCREEN playing [0-9]+ s' 1 15"
@@ -53,6 +54,7 @@ for a in "${away[@]}"; do
   chk "$a: the display goes to sleep (SCREEN_OFF to the app, wakefulness Asleep)" "untilc '$OFF' $n 20 && [ \"\$(wake)\" = Asleep ]"
   desk $a false
   chk "$a over: the display wakes up (SCREEN_ON, wakefulness Awake), the video plays again" "untilc '$ON' $n 20 && [ \"\$(wake)\" = Awake ] && untilc 'SCREEN first frame' $((n + 1)) 30"
+  chk "... the user is present (USER_PRESENT to the app, as AOSP's keyguard sends it with the lock screen None)" "untilc '$UP' $n 20"
 done
 dcnt() { grep -cE "$1" $O/deskfake.log; }
 untildc() { for i in $(seq $(( $3 * 10 ))); do [ $(dcnt "$1") -ge $2 ] && return 0; sleep 0.1; done; return 1; }   # REGEX N S, in deskfake's log
@@ -63,7 +65,10 @@ if [ $DESK = gnome ]; then
   chk "after the machine's sleep with the session locked: the display stays asleep" "[ \"\$(wake)\" = Asleep ] && [ \$(cnt '$ON') = $((n - 1)) ]"
   desk lock false
   chk "... until the unlock" "untilc '$ON' $n 20 && [ \"\$(wake)\" = Awake ]"
+  chk "... no USER_PRESENT while locked, one at the unlock" "untilc '$UP' $n 20 && [ \$(cnt '$UP') = $n ]"
 fi
+chk "USER_PRESENT only at a wake: one per unlock or end of the screen saver, idle or sleep (the app had $(cnt "$UP"))" "[ \$(cnt '$UP') = $n ]"
+chk "the boot: the user present once while the session is active (ahl.DesktopIdle, before the app ran)" "[ \$(grep -c 'desktop idle: boot completed: the user is present (USER_PRESENT, user 0)' $O/broker.log) = 1 ]"
 src=logind; [ $DESK = kde ] && src='screen saver'
 chk "the state came from the desktop's $src and logind's PrepareForSleep (ahl.DesktopIdle)" \
   "grep -q 'desktop idle: $src.*: display to sleep' $O/broker.log && grep -q 'desktop idle: machine sleep: .*sleep=true: display to sleep' $O/broker.log && grep -q 'system services: step desktopidle ok' $O/broker.log"

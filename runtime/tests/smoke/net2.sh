@@ -8,10 +8,12 @@
 # ethernet (default) and metered Wi-Fi: NetworkAgents makes them ConnectivityService's networks, the DnsResolver module
 # (ahl_resolv) asks each network's server. A device in the Wi-Fi network announces _ahltest._tcp over mDNS (mdnsfake.py):
 # NsdManager (the tethering APEX's mDNS stack in system_server) finds it there.
+# The Wi-Fi network is not the default one: as on a device, NetworkAgents offers it (NetworkProvider, NetworkOffer) and it is
+# up only while a request needs it.
 # io.github.jimbambuli.ahl.systest (step multinet), installed through PackageManagerService and started through
-# ActivityManagerService, binds a socket, a lookup, a connection and its process to one network (Network.bindSocket and
-# getSocketFactory, getAllByName, openConnection, bindProcessToNetwork), requests the Wi-Fi network, browses mDNS on all and
-# on one network. Apps keep their sandbox and no capabilities: bionic's netd client sends a socket of a network to netd's
+# ActivityManagerService, requests the Wi-Fi network and, while the request holds, binds a socket, a lookup, a connection
+# and its process to it (Network.bindSocket and getSocketFactory, getAllByName, openConnection, bindProcessToNetwork) and
+# browses mDNS on all and on one network; the request released, the network goes; a new request brings it back. Apps keep their sandbox and no capabilities: bionic's netd client sends a socket of a network to netd's
 # fwmark server (ahl_resolv, broker/jni/resolv_device.c), which binds it to the network's interface with SO_BINDTOIFINDEX
 # (none needed on a socket not yet bound to an interface; a stream socket when it connects, not to an address of this
 # machine). Nothing of the machine's networks is touched.
@@ -28,8 +30,10 @@ if [ "$3" = world ]; then   # the world, without the capabilities of the namespa
   world_stop
   A=$O/app.log
   chk "the shell installs the app through PackageManagerService, ActivityManagerService starts it" "grep -q '^Success' $O/install.txt && grep -q '^Status: ok' $O/start-multinet.txt"
-  chk "NetworkManager's two networks are agents: ethernet (default) and Wi-Fi" "grep -q 'broker: net: agent up: [0-9]* ethernet eth0 default' $O/broker.log && grep -q 'broker: net: agent up: [0-9]* wifi wlan0' $O/broker.log"
-  chk "two networks" "grep -q 'SYS multinet networks wifi [0-9]* ethernet [0-9]* default ' $A"
+  chk "NetworkManager's two networks are offers (NetworkProvider), ethernet (the default) an agent" "grep -q 'broker: net: offer: ethernet eth0 default' $O/broker.log && grep -q 'broker: net: offer: wifi wlan0' $O/broker.log && grep -q 'broker: net: agent up: [0-9]* ethernet eth0 default' $O/broker.log"
+  chk "no request needs the Wi-Fi network: it is not up (ConnectivityService has the default network only)" "grep -q 'SYS multinet before request: networks \\[ethernet\\]\$' $A"
+  chk "requestNetwork Wi-Fi without INTERNET beside the default network: the Wi-Fi network comes up for it" "grep -q 'SYS multinet request wifi true peer 198.51.100.20\$' $A && grep -q 'broker: net: agent up: [0-9]* wifi wlan0 .*(needed for request' $O/broker.log"
+  chk "two networks" "grep -q 'SYS multinet networks wifi [0-9]* ethernet [0-9]* default [0-9]* all \\[ethernet, wifi\\]\$' $A"
   chk "each network's DNS server (Network.getAllByName)" "grep -q 'SYS multinet dns wifi 203.0.113.2 ethernet 203.0.113.1\$' $A"
   chk "an unbound socket over the default network" "grep -q 'SYS multinet default peer 192.0.2.10\$' $A"
   chk "Network.getSocketFactory/bindSocket: over the Wi-Fi network" "grep -q 'SYS multinet socket wifi peer 198.51.100.20\$' $A"
@@ -39,8 +43,9 @@ if [ "$3" = world ]; then   # the world, without the capabilities of the namespa
   chk "bindProcessToNetwork" "grep -q 'SYS multinet process bound true ' $A"
   chk "the process's sockets and lookups on the Wi-Fi network" "grep -q 'SYS multinet process wifi peer 198.51.100.20 lookup 203.0.113.2\$' $A"
   chk "unbound process: the default network again" "grep -q 'SYS multinet process none peer 192.0.2.10\$' $A"
-  chk "requestNetwork Wi-Fi without INTERNET beside the default network" "grep -q 'SYS multinet request wifi true peer 198.51.100.20\$' $A"
   chk "NsdManager: a device in the Wi-Fi network, found on all networks and on that one" "grep -q 'SYS multinet nsd all \\[ahl-far@[0-9]*\\] resolved \\[/198.51.100.1\\]:7000 ethernet \\[\\] wifi \\[ahl-far@[0-9]*\\]' $A"
+  chk "the request released: the Wi-Fi network goes (onLost; ConnectivityService has the default network only)" "grep -q 'SYS multinet released wifi lost true networks \\[ethernet\\]\$' $A"
+  chk "a new request brings it back as a new network, NsdManager finds the device on it" "grep -q 'SYS multinet again wifi true new true peer 198.51.100.20 nsd \\[ahl-far@[0-9]*\\] resolved \\[/198.51.100.1\\]:7000\$' $A"
   # WifiService (step wifi) only where the machine has a Wi-Fi device (device-world.sh declares FEATURE_WIFI then)
   W=false; for n in /sys/class/net/*; do { [ -d $n/wireless ] || grep -qx DEVTYPE=wlan $n/uevent 2> /dev/null; } && W=true && break; done
   echo "this machine has a Wi-Fi device: $W" >> $O/summary.txt

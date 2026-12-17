@@ -77,7 +77,7 @@ update) [ -n "$FP_UPDATE" ] || { echo "FAIL FP_UPDATE not set" >> $R; continue; 
   cli list > $O/u1.txt 2>&1; chk "update while an app runs: told, the previous one goes on" "grep -q 'was updated' $O/u1.txt && grep -q '^$P ' $O/u1.txt && [ '$v' = \$(cat $W/run/version) ]"
   for q in $(pgrep -u $(id -u) -f "zygote $P "); do ours $q || continue; case $BEFORE in *" $q "*) ;; *) kill -9 $q;; esac; done; sleep 2;   # the app crashed
   cli list > $O/u2.txt 2>&1
-  chk "no app has work: the new one at once" "! grep -q 'was updated' $O/u2.txt && grep -q '^$P ' $O/u2.txt && [ '$v' != \$(cat $W/run/version) ] && [ $(serving) = 1 ]"
+  chk "no app has work: the new one at once, said in one line" "[ \$(grep -c 'was updated; the Android services start anew' $O/u2.txt) = 1 ] && ! grep -q 'previous version goes on' $O/u2.txt && grep -q '^$P ' $O/u2.txt && [ '$v' != \$(cat $W/run/version) ] && [ $(serving) = 1 ]"
   cli stop > /dev/null 2>&1; chk "nothing is left" gone;;
 boot) cli stop > /dev/null 2>&1   # a broker without autostart
   python3 -I $F/../tests/smoke/portalfake.py $O/refuse > $O/bg.txt 2>&1 & BG=$!; export AHL_AUTOSTART=portal; sleep 1; n() { grep -c "RequestBackground.*'autostart': $1" $O/bg.txt; }

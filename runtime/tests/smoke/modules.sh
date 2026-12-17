@@ -7,7 +7,8 @@
 #          started; the persisted job comes back from JobStore and runs; an alarm fires on the kernel's timers without the
 #          wake-up (jni/alarm_device.c); alarm and job keep the broker without an app process; then it ends and the entry goes
 #   ready  "background" (the starter's switch): only 1, only of the starter; the entry at once, the broker stays; a new
-#          version replaces it at once when no app has work, else after the last one ends (broker-next); off: entry and broker go
+#          version replaces it at once when no app has work (the command says so in one line), else after the last one ends
+#          (broker-next); off: entry and broker go
 #   api    the app's calls: media libraries and SharedMemory, the shell's rights are not an app's, LauncherApps, accounts,
 #          usage observers, a binder handed between apps (its death reaches the receiver)
 # usage: modules.sh TREE OUTDIR [PART...]   exit 0 if all pass; OUTDIR/summary.txt
@@ -93,7 +94,8 @@ ready() {
   chk "background: only 1, only of the starter" "grep -q 'wrong value rc [1-9]' $O/out.txt && grep -q 'another package rc [1-9]' $O/out.txt"
   chk "on: the entry at once, the broker stays" "grep -qx 'on: entry 1' $O/out.txt && grep -qx 'on: runs yes' $O/out.txt"
   chk "a new version replaces it at once when no app has work, the entry stays" "grep -qx 'replaced idle: entry 1' $O/out.txt"
-  chk "... with an app at work the previous version goes on" "grep -qx 'busy: the previous version goes on' $O/out.txt"
+  chk "... and the command says so in one line (the services start anew)" "[ \$(grep -c 'the Android services start anew' $O/list1.err) = 1 ] && ! grep -q 'previous version goes on' $O/list1.err"
+  chk "... with an app at work the previous version goes on" "grep -qx 'busy: the previous version goes on' $O/out.txt && ! grep -q 'start anew' $O/list2.err"
   chk "... and the new one takes over after the last app" "grep -qx 'replaced after the last app' $O/out.txt"
   chk "off: the entry goes, the broker ends after 30 s" "grep -qx 'off: entry 0' $O/out.txt && grep -qE 'off: ended after [3-4][0-9] s' $O/out.txt"
 }
