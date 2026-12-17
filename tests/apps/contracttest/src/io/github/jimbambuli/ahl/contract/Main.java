@@ -18,6 +18,8 @@ import android.provider.Settings;
  *  - the system's page of this app (Settings.ACTION_APPLICATION_DETAILS_SETTINGS): an activity handles it, and it starts;
  *  - the services a device has without the hardware: LocationManager (its providers), CameraManager (its cameras),
  *    BiometricManager (no hardware, not "unavailable"), TextServicesManager (getSystemService(TEXT_SERVICES_MANAGER_SERVICE));
+ *  - AppWidgetManager with the feature android.software.app_widgets (AppWidgetService): its providers listed (a launcher's
+ *    widget picker asks so);
  *  - the flag storage of the new aconfig storage (AconfigPackage.load of a package of the system and of a mainline module).
  */
 public class Main extends Activity {
@@ -59,6 +61,13 @@ public class Main extends Activity {
             log("biometric failed " + e);
         }
         log("textservices " + (getSystemService(TEXT_SERVICES_MANAGER_SERVICE) != null));
+        try {
+            android.appwidget.AppWidgetManager widgets = android.appwidget.AppWidgetManager.getInstance(this);
+            log("appwidget feature " + getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_APP_WIDGETS)
+                    + " manager " + (widgets != null) + " providers " + (widgets != null ? widgets.getInstalledProviders().size() : -1));
+        } catch (RuntimeException e) {
+            log("appwidget failed " + e);
+        }
         for (String flags : new String[] {"android.permission.flags", "com.android.org.conscrypt.net.flags"}) {
             try {   // android.os.flagging.AconfigPackage (SDK 36): by reflection, the compile SDK may be older
                 Class.forName("android.os.flagging.AconfigPackage").getMethod("load", String.class).invoke(null, flags);

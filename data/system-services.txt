@@ -144,6 +144,8 @@ step search             :2408-2416 SearchManagerService (not on a watch; SearchM
 step audio              :2440-2442 AudioService (the app buses of AHL's audio HAL with it: ahl.AppAudio)
 step jobscheduler       :2548 JobSchedulerService
 step trust              :2555-2556 TrustManagerService (KeyguardManager: MediaProjectionManagerService's stop controller listens to it)
+step appwidget          :2565-2570 AppWidgetService (FEATURE_APP_WIDGETS: the product's android.software.app_widgets.xml, as AOSP's
+#                       PC and handheld devices declare it): an app's AppWidgetManager; the starter app is the widget host
 step sensornotification :2589-2591 SensorNotificationService: the broadcast DYNAMIC_SENSOR_CHANGED when the sensors HAL's meta sensor
 #                       names a dynamic sensor that came or went (an app's DynamicSensorCallback and getDynamicSensorList)
 step certblocklister    :2625-2627 CertBlocklister: the certificate blocklists of the settings (pubkey_blacklist, serial_blacklist)
