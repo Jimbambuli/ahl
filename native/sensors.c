@@ -15,7 +15,9 @@
  *   HasProximity: ProximityNear                                    near or not
  *   HasAccelerometer: AccelerometerOrientation                     the side that is up: normal, right-up, bottom-up, left-up
  * The service updates a reading only while a client has claimed the sensor: a sensor is claimed while the HAL has it
- * active, and released after. Its compass is GeoClue's alone and its heading alone is no Android sensor: not read.
+ * active, and released after. A claim the service refuses (polkit: no active session) is the answer to the HAL's
+ * activation: the sensor is not activated, as a device's sensor that cannot be enabled (the app's registerListener is
+ * false), and the reason is in the HAL's log. Its compass is GeoClue's alone and its heading alone is no Android sensor: not read.
  * Without the system bus or the service's name (in a Flatpak: without the right to talk to it) there is no sensor.
  */
 #define _GNU_SOURCE
@@ -56,6 +58,7 @@ struct sensor {
     bool wanted;     /* the HAL has it active */
     bool claiming;   /* a claim is on its way */
     bool claimed;
+    bool answer;     /* the HAL waits for the answer to its activation */
 };
 
 static int32_t sock = -1;
@@ -100,6 +103,13 @@ static void send_reading(uint32_t k, GVariant* v) {
     if (sensors[k].claimed && sensors[k].wanted && reading(k, v, &value)) send_msg(AHL_SENSORS_VALUE, k, value);
 }
 
+/* the answer to the HAL's activation, if it waits for one */
+static void answered(uint32_t k, bool active) {
+    if (!sensors[k].answer) return;
+    sensors[k].answer = false;
+    send_msg(AHL_SENSORS_ACTIVATED, k, active ? 1 : 0);
+}
+
 static void release(uint32_t k) {
     sensors[k].claimed = false;
     g_dbus_proxy_call(proxy, kinds[k].release, NULL, G_DBUS_CALL_FLAGS_NONE, -1, NULL, NULL, NULL);
@@ -121,8 +131,14 @@ static void on_claimed(GObject* source, GAsyncResult* result, gpointer data) {
     g_autoptr(GError) error = NULL;
     g_autoptr(GVariant) reply = g_dbus_proxy_call_finish(G_DBUS_PROXY(source), result, &error);
     sensors[k].claiming = false;
-    if (reply == NULL) { fprintf(stderr, "ahl_sensors: %s: %s\n", kinds[k].claim, error->message); return; }
+    if (reply == NULL) {   /* refused: an activation that waits fails; one before stays silent until the next activation */
+        fprintf(stderr, "ahl_sensors: %s: %s%s\n", kinds[k].claim, error->message, sensors[k].answer ? ": the sensor is not activated" : "");
+        if (sensors[k].answer) sensors[k].wanted = false;
+        answered(k, false);
+        return;
+    }
     sensors[k].claimed = true;
+    answered(k, true);
     if (!sensors[k].wanted || !sensors[k].present) { release(k); return; }
     fprintf(stderr, "ahl_sensors: %s claimed\n", kinds[k].name);
     g_dbus_connection_call(g_dbus_proxy_get_connection(proxy), SERVICE, OBJECT, "org.freedesktop.DBus.Properties", "Get",
@@ -173,8 +189,11 @@ static gboolean on_hal(gint fd, GIOCondition condition, gpointer data) {
     } else if (m.type == AHL_SENSORS_ACTIVATE && m.sensor < AHL_SENSOR_COUNT) {
         struct sensor* s = &sensors[m.sensor];
         s->wanted = m.value != 0;
-        if (s->wanted) update();
-        else if (s->claimed) { release(m.sensor); fprintf(stderr, "ahl_sensors: %s released\n", kinds[m.sensor].name); }
+        if (s->wanted) {
+            s->answer = true;
+            update();
+            if (!s->claiming) answered(m.sensor, true);   /* claimed already, or not there: silent until it is */
+        } else if (s->claimed) { release(m.sensor); fprintf(stderr, "ahl_sensors: %s released\n", kinds[m.sensor].name); }
     }
     return G_SOURCE_CONTINUE;
 }
