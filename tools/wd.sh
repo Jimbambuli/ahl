@@ -53,8 +53,9 @@ snapshot() {
       for t in /proc/$p/task/*; do echo "$(timeout 10 cat $t/comm) $(timeout 10 cat $t/wchan)"; done | sort | uniq -c; done
   } >"$1" 2>&1
   for p in $runps; do case "$(cat /proc/$p/comm 2>/dev/null)" in java|dalvikvm*|app_process*|ahl.*|*.*) kill -QUIT $p 2>/dev/null;; esac; done; sleep 3
+  # the world's log (one is enough: every process of a world writes to its logd), with those dumps
   for p in $runps; do [ "$(cat /proc/$p/comm 2>/dev/null)" = app_process64 ] && [ -x /proc/$p/root/system/bin/logcat ] &&
-    timeout 10 nsenter -t $p -U -m --preserve-credentials /system/bin/logcat -d -b all >"$1.logcat-$p" 2>&1; done
+    timeout 10 nsenter -t $p -U -m --preserve-credentials /system/bin/logcat -d -b all >"$1.logcat-$p" 2>&1 && [ -s "$1.logcat-$p" ] && break; done
 }
 diag() {
   runps=$(procs | sort -un)
@@ -62,15 +63,18 @@ diag() {
   finish
   echo "$1: no progress for ${stall}s or over ${max}s; diagnostics in $log.hang" | tee -a "$log"; exit 124
 }
-# WD_SLOW: a process of the run that matches and has been there for S seconds: its diagnostics, once
+# CMD's descendants, also those in a process group or session of their own (a step under timeout, a world's sandbox)
+below() { ps -e -o pid=,ppid= | awk -v r=$pid '{u[$1] = $2} END {for (q in u) for (x = q; x > 1 && x in u; x = u[x]) if (x == r) {print q; break}}'; }
+# WD_SLOW: a process of the run (or below CMD) that matches and has been there for S seconds: the diagnostics of the run's
+# processes and of every process below CMD (the device world's broker: its Java threads with their native frames, SIGQUIT), once
 slowones() {
   local p c
-  for p in $(procs | sort -un); do
+  for p in $({ procs; below; } | sort -un); do
     [ -z "${slow_told[$p]:-}" ] || continue
     c=$({ tr '\0' ' ' </proc/$p/cmdline; } 2>/dev/null) && grep -qE -- "$slow_re" <<<"$c" || continue
     [ -n "${slow_seen[$p]:-}" ] || slow_seen[$p]=$now
     [ $(( now - slow_seen[$p] )) -ge "$slow_s" ] || continue
-    slow_told[$p]=1; runps=$(procs | sort -un)
+    slow_told[$p]=1; runps=$({ procs; below; } | sort -un)
     snapshot "$log.slow-$p" "slow: process $p for over ${slow_s}s: ${c:0:200}"
     echo "slow: process $p for over ${slow_s}s (${c:0:120}); diagnostics in $log.slow-$p, the run goes on" >>"$log"
   done
