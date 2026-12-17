@@ -2,13 +2,13 @@
 # The GPU of the Android world (AHL draft 7.2 §11): its processes have no /dev/dri; their Vulkan (Mesa's Venus,
 # ro.hardware.vulkan=virtio) goes over vtest to a render server of their own (virglrenderer, components/venus.sh), a glibc
 # process of the desktop's side and the only one with the GPU. Each process has its server's socket at /dev/socket/venus
-# (debug.mesa.vtest.socket.name, device-world.sh). The shader cache is kept in the run directory (AHL_RUN/venus-cache).
+# (debug.mesa.vtest.socket.name, device-world.sh). The shader cache is kept in the data directory (AHL_HOME/venus-cache).
 # Venus only (--no-virgl): a client's GLES is ANGLE on its Vulkan, no client asks for virglrenderer's own GL renderer (vrend),
 # which would otherwise start with each connection (EGL and the desktop's GL driver in the server's per-client process).
-# render_server DIR: the server with its socket DIR/vtest and its log DIR/server.log, in the background; it ends with the
+# render_server DIR: the server with its socket DIR/vtest (in a Flatpak a view, layout.sh) and its log DIR/server.log, in the background; it ends with the
 # calling process (natively bwrap's --die-with-parent, in a Flatpak spawn's descriptor 200). 1 if no socket.
 render_server() {
-  local d=$1 vn=$(readlink -f $AHL_TREE/venus) vc=$AHL_RUN/venus-cache i ve
+  local d=$1 vn=$(readlink -f $AHL_TREE/venus) vc=$AHL_HOME/venus-cache i ve
   rm -rf $d; mkdir -p $d $vc
   ve=(LD_LIBRARY_PATH=$vn/lib RENDER_SERVER_EXEC_PATH=$vn/libexec/virgl_render_server XDG_CACHE_HOME=$vc
       vk_require_etc2=${vk_require_etc2:-true} vk_require_astc=${vk_require_astc:-true})
@@ -23,7 +23,7 @@ render_server() {
     # Every process of the sub-sandbox ends with its shell (kill -1 in its own pid namespace): the portal's --watch-bus
     # signals the shell alone, and the server outlived it (FLAT2 f1)
     $AHL_TREE/broker/spawn - - --retry flatpak-spawn --sandbox --watch-bus --no-network --sandbox-flag=share-gpu --forward-fd=200 \
-      --sandbox-expose-path=$d --sandbox-expose-path=$vc $(printf -- '--env=%s ' "${ve[@]}") /bin/bash -c "echo >&200; cd $d
+      $(ahl_expose $d) $(ahl_expose $vc) $(printf -- '--env=%s ' "${ve[@]}") /bin/bash -c "echo >&200; cd $d
         trap 'kill -KILL -1' EXIT INT TERM HUP; $AHL_TREE/broker/spawn - - $vn/bin/virgl_test_server --venus --no-virgl --socket-path=vtest 200>&- &
         read -r -u 200 & wait -n" > $d/server.log 2>&1 &
   fi

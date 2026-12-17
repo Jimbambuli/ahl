@@ -9,7 +9,7 @@
  *   - realpath() of a path under REAL names it under ANDROID (the longest REAL that matches),
  *   - lstat()/fstatat(AT_SYMLINK_NOFOLLOW)/statx(AT_SYMLINK_NOFOLLOW) of ANDROID itself report the directory,
  *   - readlink() of ANDROID itself: EINVAL (not a symlink).
- * The directories of the shared storage of a shared user id's packages are such mount points as well, made while the
+ * The directories of the shared storage of an app's packages (those of its uid) are such mount points as well, made while the
  * process runs: box.sh appzygote keeps them in one directory per uid, USER/Android/.uid-UID/TYPE/PKG, so that a portal
  * sub-sandbox shows them as one path, with USER/Android/TYPE/PKG a symbolic link there. On a device that path is the
  * directory itself (in the app's mount namespace a mount of it: Zygote BindMountStorageDirs), and the system checks an
@@ -114,7 +114,7 @@ char* __realpath_chk(const char* path, char* resolved, size_t len) {
 }
 char* canonicalize_file_name(const char* path) { return realpath(path, NULL); }
 
-/* is p (absolute) .../Android/TYPE/PKG and a link to ../.uid-UID/TYPE/PKG (box.sh appzygote: a shared user id's directory
+/* is p (absolute) .../Android/TYPE/PKG and a link to ../.uid-UID/TYPE/PKG (box.sh appzygote: an app's uid's directory
  * of the shared storage)? Only with mount points (AHL_PATHS) and only for a path of that form is the link read */
 static int32_t is_uid_group_link(const char* p) {
     if (nmap == 0 || p == NULL || p[0] != '/') return 0;

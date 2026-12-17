@@ -81,7 +81,7 @@ progress() { awk -v p="$1" '/^INSTRUMENTATION_STATUS: (class|test)=/ { sub(/^INS
 # nor has svc (the screen and the networks are the desktop's): ctsplan.py says which of them a list may have.
 # Anything else is not run (tests/cts/ctsplan.py keeps such a module out).
 adbsh() { local w=$1 a; shift
-  case $w in mkdir|rm) for a in "$@"; do [[ $a == -* ]] || { a=$AHL_HOME/run/shell${a#/data}; [[ $a == */run/shell/local/tmp/* ]] && { [ $w = mkdir ] && mkdir -p $a || weg $a > /dev/null 2>&1; }; }; done;;
+  case $w in mkdir|rm) for a in "$@"; do [[ $a == -* ]] || { a=$AHL_HOME/shell${a#/data}; [[ $a == */shell/local/tmp/* ]] && { [ $w = mkdir ] && mkdir -p $a || weg $a > /dev/null 2>&1; }; }; done;;
     sleep) sleep "$1";; setprop|svc) ;;
     cmd|dumpsys) < /dev/null timeout 60 $CLI shell $w "$@";; settings|device_config|appops|locksettings|input) < /dev/null timeout 60 $CLI shell cmd $w "$@";;
     pm) < /dev/null timeout 60 $CLI shell cmd package "$@";; am) < /dev/null timeout 60 $CLI shell cmd activity "$@";; wm) < /dev/null timeout 60 $CLI shell cmd window "$@";;
@@ -123,7 +123,7 @@ for line in "${LIST[@]}"; do read -r apk runner tests <<< "$line"
   # push DIR APK...: helper APKs the module's AndroidTest.xml pushes, for the shell's `pm install DIR/APK.apk`: a test's shell
   # command (UiAutomation.executeShellCommand) runs in the instrumentation's `am`, the shell's sandbox (box.sh am: its /data
   # is AHL_RUN/shell), where cmd opens the file it names (ShellCommand.openFileForSystem)
-  [ "$apk" = push ] && { d=$AHL_HOME/run/shell${runner#/data}; mkdir -p $d; for a in $tests; do cp $CTS/$a.apk $d/; done; continue; }
+  [ "$apk" = push ] && { d=$AHL_HOME/shell${runner#/data}; mkdir -p $d; for a in $tests; do cp $CTS/$a.apk $d/; done; continue; }
   # only an APK: what the next one's tests are about
   [ -z "$runner" ] && { install $apk || echo "FAIL $apk install" >> $O/results.txt; continue; }
   # behind the runner, before the classes, what the module's AndroidTest.xml says (tests/cts/ctsplan.py writes such lines):
@@ -135,7 +135,7 @@ for line in "${LIST[@]}"; do read -r apk runner tests <<< "$line"
   p=${runner%%/*}; helpers=(); eargs=(); flags=(); cls=(); why=
   for t in $tests; do case $t in
     @apk:*) helpers+=(${t#@apk:});;
-    @push:*) t=${t#@push:}; d=${t%%=*}; d=$AHL_HOME/run/shell${d#/data}; mkdir -p $(dirname $d); cp -r $CTS/${t#*=} $d;;
+    @push:*) t=${t#@push:}; d=${t%%=*}; d=$AHL_HOME/shell${d#/data}; mkdir -p $(dirname $d); cp -r $CTS/${t#*=} $d;;
     @feature:*) [ -n "$why" ] || [ "$(< /dev/null timeout 20 $CLI shell cmd package has-feature ${t#@feature:} 2> /dev/null)" = true ] || why="no-feature:${t#@feature:}";;
     @nofeature:*) [ -n "$why" ] || [ "$(< /dev/null timeout 20 $CLI shell cmd package has-feature ${t#@nofeature:} 2> /dev/null)" != true ] || why="feature:${t#@nofeature:}";;
     @e:*) t=${t#@e:}; eargs+=(-e "${t%%=*}" "${t#*=}");;

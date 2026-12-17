@@ -199,7 +199,7 @@ final class Broker {
 
     static Sm sm; static String sockDir;
     /** The shell's socket where its client sees it (box.sh am: its /data), so that a client can wait for it (D.await). */
-    static final String SHELL = System.getenv("AHL_RUN") + "/shell/broker.sock";
+    static final String SHELL = System.getenv("AHL_SHELL") + "/broker.sock";   // layout.sh
     /** The socket of an app's uid (its zygote's sandbox), listening when this returns. */
     static void serveUid(int uid) throws java.io.IOException { serveAt(sockDir + "/" + uid + ".sock", uid, uid); }
     static void stopUid(int uid) { Rpc.stop(sockDir + "/" + uid + ".sock"); }
