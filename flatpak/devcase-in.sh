@@ -165,13 +165,13 @@ case $C in
       local n=$1 b=$(grep -c . $O/logcat$WS.txt); shift
       sh activity force-stop $K >> $O/start.txt 2>&1; sh activity start-activity -W -n $K/.Main "$@" >> $O/start.txt 2>&1
       for i in $(seq 600); do tail -n +$((b + 1)) $O/logcat$WS.txt | grep -qs 'CAM done' && break; sleep 0.1; done
-      tail -n +$((b + 1)) $O/logcat$WS.txt | grep 'CAM ' > $O/app-$n.txt; for f in camportal camdialog; do [ -e $O/$f.log ] && cp $O/$f.log $O/$f-$n.log; done
+      tail -n +$((b + 1)) $O/logcat$WS.txt | grep 'CAM ' > $O/app-$n.txt; for f in camportal camdialog notifications; do [ -e $O/$f.log ] && cp $O/$f.log $O/$f-$n.log; done
     }
     if [ $C = camdialog2 ]; then camrun next
     else
       sh package install -S $(stat -c %s $A/camtest.apk) < $A/camtest.apk > $O/install.txt 2>&1
       sh package grant $K android.permission.CAMERA > $O/grant.txt 2>&1   # the user's decision in the Android world
-      if [ $C = camera ]; then camrun list --es mode list; camrun refused; camrun allowed
+      if [ $C = camera ]; then camrun list --es mode list; camrun refused; camrun refused2; camrun allowed
         # the pids of cameraserver's clients (tests/smoke/campid.sh): camtest2, another uid
         sh package install -S $(stat -c %s $A/camtest2.apk) < $A/camtest2.apk >> $O/install.txt 2>&1; sh package grant ${K}2 android.permission.CAMERA >> $O/grant.txt 2>&1
         b=$(grep -c . $O/logcat$WS.txt); . $O/campid.sh; campid_steps $O; tail -n +$((b + 1)) $O/logcat$WS.txt | grep 'CAM ' | sed 's/.*\(CAM .*\)/\1/' > $O/campid-app.txt
