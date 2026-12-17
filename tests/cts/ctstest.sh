@@ -2,16 +2,21 @@
 # (RESULT package class#method), RESULT: ok, FAIL, skip (assumption or ignored), crash (the process ended in it, or it hung:
 # O/hangs.txt); "skip PACKAGE module:REASON" for a package that does not run on this device, "FAIL PACKAGE install"
 # A camera and a microphone for them: a private PipeWire (no devices of the machine) with a test picture and a test tone.
-# CTS_CAMERA=libcamera: the first camera is one of libcamera instead (WirePlumber's libcamera monitor on libcamera's virtual
-# pipeline handler alone, without the machine's /dev; as tests/smoke/world.sh world_pipewire libcamera): the test picture at
-# the sizes of a camera of 2 megapixels the CDD names (1920x1080, 1280x720, 640x480, 320x240).
+# CTS_CAMERA=libcamera: the two cameras are libcamera's instead (WirePlumber's libcamera monitor on libcamera's virtual
+# pipeline handler alone, without the machine's /dev; as tests/smoke/world.sh world_pipewire libcamera), with the test
+# picture: the first at the sizes of a camera of 2 megapixels the CDD names (1920x1080, 1280x720, 640x480, 320x240), the
+# second, external, at 640x480 and 320x240.
 PWC=$XDG_CONFIG_HOME/wireplumber/wireplumber.conf.d; mkdir -p $PWC; LC=disabled; BW=
 if [ "$CTS_CAMERA" = libcamera ]; then
   LC="required, monitor.camera.seat-monitoring = disabled, support.logind = disabled"; mkdir -p $O/lcvirt
   ffmpeg -v error -y -f lavfi -i smptebars=size=1920x1080 -frames:v 1 $O/lcvirt/bars.jpg
-  { printf '%%YAML 1.1\n---\n"AHLVirtual0":\n  supported_formats:\n'
-    for z in 1920x1080 1280x720 640x480 320x240; do printf '  - width: %s\n    height: %s\n    frame_rates:\n    - 30\n' ${z%x*} ${z#*x}; done
-    printf '  frames:\n    path: "%s"\n  location: "CameraLocationBack"\n  model: "AHL test camera"\n' $O/lcvirt/bars.jpg; } > $O/lcvirt/virtual.yaml
+  vcam() {   # NAME LOCATION SIZE...: a camera of libcamera's virtual.yaml
+    printf '"%s":\n  supported_formats:\n' $1; local l=$2; shift 2
+    for z in "$@"; do printf '  - width: %s\n    height: %s\n    frame_rates:\n    - 30\n' ${z%x*} ${z#*x}; done
+    printf '  frames:\n    path: "%s"\n  location: "%s"\n  model: "AHL test camera"\n' $O/lcvirt/bars.jpg $l
+  }
+  { printf '%%YAML 1.1\n---\n'; vcam AHLVirtual0 CameraLocationBack 1920x1080 1280x720 640x480 320x240
+    vcam AHLVirtual1 CameraLocationExternal 640x480 320x240; } > $O/lcvirt/virtual.yaml
   BW="bwrap --dev-bind / / --dev /dev --bind /dev/shm /dev/shm --dev-bind-try /dev/dma_heap /dev/dma_heap --ro-bind $O/lcvirt /usr/share/libcamera/pipeline/virtual --die-with-parent --"
 fi
 echo "wireplumber.profiles = { main = { monitor.alsa = disabled, monitor.alsa-midi = disabled, monitor.bluez = disabled,
@@ -29,8 +34,8 @@ pactl load-module module-remap-source master=ahl-testmic.monitor source_name=ahl
 # pipewiresink's pool the live source waits for one while no stream takes frames, and then makes all it missed within
 # milliseconds (after a 10 minute pause 14752 frames into a 3 s recording); with its own buffers and the leaky queue it
 # never waits, frames nobody takes are dropped.
-[ "$CTS_CAMERA" = libcamera ] && for i in $(seq 100); do pw-cli ls Node 2>/dev/null | grep -q libcamera_input && break; sleep 0.1; done
-for c in $([ "$CTS_CAMERA" = libcamera ] || echo 1) 2; do
+[ "$CTS_CAMERA" = libcamera ] && for i in $(seq 100); do [ $(pw-cli ls Node 2>/dev/null | grep -c libcamera_input) = 2 ] && break; sleep 0.1; done
+for c in $([ "$CTS_CAMERA" = libcamera ] || echo 1 2); do
 gst-launch-1.0 -q videotestsrc is-live=true pattern=smpte ! video/x-raw,format=YUY2,width=640,height=480,framerate=30/1 ! \
   queue leaky=downstream max-size-buffers=1 max-size-bytes=0 max-size-time=0 ! pipewiresink mode=provide use-bufferpool=false client-name=ahl-testcam$c \
   stream-properties=props,media.class=Video/Source,media.role=Camera,node.name=ahl-testcam$c,node.description=AHL-Testkamera$c >> $O/gst.log 2>&1 & DEV="$DEV $!"
