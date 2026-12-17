@@ -35,13 +35,7 @@ public class Main extends Activity {
         label.setTextSize(24);
         EditText edit = new EditText(this);
         edit.setHint("Type here");
-        // what a click into the field does to its focus (R6d: Ctrl+V after a click of the desktop's pointer): the touches it
-        // gets, their source and tool, the window's touch mode; its focus
-        edit.setOnTouchListener((v, e) -> {
-            log("edit touch " + android.view.MotionEvent.actionToString(e.getActionMasked()) + " source 0x" + Integer.toHexString(e.getSource())
-                    + " tool " + e.getToolType(0) + " in touch mode " + v.isInTouchMode() + " focusable in touch mode " + v.isFocusableInTouchMode());
-            return false;
-        });
+        // its focus (clipboard.sh: a click of the desktop's pointer into it, then Ctrl+V)
         edit.setOnFocusChangeListener((v, f) -> log("edit focus " + f + " in touch mode " + v.isInTouchMode()));
         edit.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
@@ -258,11 +252,7 @@ public class Main extends Activity {
     @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) {
         if (e.getActionMasked() != android.view.MotionEvent.ACTION_MOVE)
             log("touch " + android.view.MotionEvent.actionToString(e.getActionMasked()) + " at " + (int) e.getX() + "," + (int) e.getY() + " task " + getTaskId());
-        boolean r = super.dispatchTouchEvent(e);
-        if (e.getActionMasked() != android.view.MotionEvent.ACTION_MOVE)   // whether a view took it, and what the event was
-            log("touch taken " + r + " source 0x" + Integer.toHexString(e.getSource()) + " tool " + e.getToolType(0) + " flags 0x" + Integer.toHexString(e.getFlags())
-                    + " buttons " + e.getButtonState() + " target " + getWindow().getDecorView().findFocus());
-        return r;
+        return super.dispatchTouchEvent(e);
     }
 
     @Override public boolean dispatchGenericMotionEvent(android.view.MotionEvent e) {   // the desktop's wheel (window.sh)

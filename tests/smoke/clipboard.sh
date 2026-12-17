@@ -99,11 +99,11 @@ read -r LY EX EY EW EH < <(grep -oE "HELLO views label [0-9]+,[0-9]+ [0-9]+x[0-9
 # (hello's colour: the largest area of it is below its views, down to the window's bottom: the window's top is that bottom less
 # the task's height; the views' places are the window's, its caption included)
 read -r TH < <(grep -oE "hwc3-wayland: task $T1 at [0-9]+,[0-9]+ [0-9]+x[0-9]+" $L | tail -1 | awk '{split($6, s, "x"); print s[2]}')
-[ -n "$Hh" ] && [ -n "$EH" ] && [ -n "$TH" ] && click $((X + EX + 40)) $((Y + Hh - TH + EY + EH / 2))
+# (its lower part: hello's action bar lies over the top of its content, AOSP's edge-to-edge for its target SDK: a click there
+# is the toolbar's and leaves the text field without the focus)
+[ -n "$Hh" ] && [ -n "$EH" ] && [ -n "$TH" ] && click $((X + EX + 40)) $((Y + Hh - TH + EY + EH * 3 / 4))
 waitfor "keyboard focus on task $T1\$" 5; bwait 'desktop clipboard: the desktop.s selection [0-9]+ is the clip: 16 chars of text and HTML' 10
-# (a key first: the text field has the keys then, also where the click of the desktop's pointer left it without the focus;
-# Ctrl+A selects what it typed, Ctrl+V replaces it)
-type 30; combo 30; combo 47; waitfor 'HELLO text "desktop clip one"' 5
+waitfor 'HELLO edit focus true' 3; combo 47; waitfor 'HELLO text "desktop clip one"' 5
 # 3. hello copies: " x" typed, Ctrl+A, Ctrl+C; a click on the desktop program: the text is its selection
 type 57 45; waitfor 'HELLO text "desktop clip one x"' 5; combo 30; combo 46
 bwait 'desktop clipboard: the clip to the desktop: 18 bytes of text' 5; waitfor 'hwc3-wayland: the world.s clip is the desktop.s selection: 18 bytes' 5
@@ -131,7 +131,7 @@ chk "hello without the focus reads nothing of the clip (ClipboardService: null)"
 chk "the desktop's selection is not read while no window of the world has the keyboard" "[ '$NB' = 0 ]"
 chk "... hello's clip set then is not the desktop's selection: no window of the world has the keyboard, the desktop program keeps its own" "grep -q 'hwc3-wayland: the world.s clip (15 bytes of text) is not the desktop.s: no window of the world has the keyboard' $L && [ '$DR' = 0 ]"
 chk "hello's window has the keyboard: the bridge tells the desktop's selection, the broker sets it as the clip (text and HTML)" "grep -qE 'hwc3-wayland: -> broker: clip offer [0-9]+ text/plain;charset=utf-8 .*text/html' $L && grep -qE 'desktop clipboard: the desktop.s selection [0-9]+ is the clip: 16 chars of text and HTML' $O/broker.log"
-chk "Ctrl+V in hello's text field pastes the desktop's text" "grep -q 'HELLO text \"desktop clip one\"' $L"
+chk "a click of the desktop's pointer into hello's text field gives it the focus, Ctrl+V right after pastes the desktop's text (no key before it)" "grep -q 'HELLO edit focus true' $L && grep -q 'HELLO text \"desktop clip one\"' $L && ! grep -q 'HELLO text \"[^d]' $L"
 chk "... ClipboardService's notice: Hello pasted from your clipboard" "grep -q 'ClipboardService: Hello pasted from your clipboard' $L"
 chk "Ctrl+A, Ctrl+C in hello: the clip goes to the desktop (the bridge's selection), the desktop program reads its text" "grep -q 'desktop clipboard: the clip to the desktop: 18 bytes of text' $O/broker.log && grep -q 'selection text desktop clip one x' $D"
 chk "... the broker does not take the world's own selection back" "grep -q 'hwc3-wayland: the desktop.s clipboard is the world.s clip' $L"
