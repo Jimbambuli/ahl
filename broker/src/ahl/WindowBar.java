@@ -402,6 +402,22 @@ final class WindowBar {
 
         int px(float dp) { return Math.round(dp * dpi / 160f); }
 
+        /**
+         * The starter app's text of that name, formatted with args: the texts of the bars that the framework does not have, in
+         * the starter's translations (owner's decision 17.12.2026, G11): in the starter's language (its resources for the
+         * system's), the English one where the starter app is not there.
+         */
+        String starterText(String name, String english, Object... args) {
+            try {
+                if (starter == null)   // (once a bar: its configuration is the bar's)
+                    starter = ctx.createPackageContext(AppConfig.STARTER, 0).createConfigurationContext(ctx.getResources().getConfiguration()).getResources();
+                int id = starter.getIdentifier(name, "string", AppConfig.STARTER);
+                if (id != 0) return starter.getString(id, args);
+            } catch (android.content.pm.PackageManager.NameNotFoundException | RuntimeException e) { }
+            return String.format(english, args);
+        }
+        private Resources starter;
+
         /** the framework's text of that name in the user's language (not among its symbols), else the English one */
         String text(String name, String english) {
             int id = ctx.getResources().getIdentifier(name, "string", "android");
@@ -476,9 +492,9 @@ final class WindowBar {
                 for (String n : sides[s].split(",")) {
                     LinearLayout into = s == 0 ? start : end;
                     switch (n.trim()) {
-                        case "minimize": button("minimize", size, gap, into, "Minimize").setOnClickListener(v -> ask("minimize")); break;
+                        case "minimize": button("minimize", size, gap, into, "").setOnClickListener(v -> ask("minimize")); break;
                         case "maximize": maximize = button("maximize", size, gap, into, ""); maximize.setOnClickListener(v -> ask("maximize", bars.maximized ? "off" : "on")); break;
-                        case "close": button("close", size, gap, into, text("close_button_text", "Close")).setOnClickListener(v -> ask("close")); break;
+                        case "close": button("close", size, gap, into, "").setOnClickListener(v -> ask("close")); break;
                         default:   // appmenu, icon, spacer: none here
                     }
                 }
@@ -611,9 +627,12 @@ final class WindowBar {
             view().setBackgroundColor(bg);
             title.setTextColor(fg);
             title.setText(bars.title);
-            if (maximize != null) {
-                maximize.setImageDrawable(glyph(look, "maximize", bars.maximized));
-                maximize.setContentDescription(bars.maximized ? "Restore" : text("maximize_button_text", "Maximize"));
+            if (maximize != null) maximize.setImageDrawable(glyph(look, "maximize", bars.maximized));
+            // the buttons' accessibility texts as WMShell's caption has them (the app's name in them), the starter's translations
+            for (java.util.Map.Entry<String, ImageButton> e : buttons.entrySet()) {
+                String n = e.getKey().equals("maximize") && bars.maximized ? "restore" : e.getKey();
+                if (n.equals("back")) continue;   // (the framework's: set when it is made)
+                e.getValue().setContentDescription(starterText("window_" + n, Character.toUpperCase(n.charAt(0)) + n.substring(1) + " %1$s", bars.title));
             }
             int[][] states = {{android.R.attr.state_pressed}, {android.R.attr.state_hovered}, {}};
             for (java.util.Map.Entry<String, ImageButton> e : buttons.entrySet()) {
@@ -646,6 +665,12 @@ final class WindowBar {
                 }
             }
             D.log("window bar: " + (bars.task < 0 ? "dialog " : "task ") + bars.task + ": caption " + key);
+            if (!buttons.isEmpty()) {
+                StringBuilder t = new StringBuilder();
+                for (java.util.Map.Entry<String, ImageButton> e : buttons.entrySet())
+                    t.append(t.length() > 0 ? ", " : "").append(e.getKey()).append(" \u00ab").append(e.getValue().getContentDescription()).append("\u00bb");
+                D.log("window bar: task " + bars.task + ": caption texts " + t);
+            }
         }
         private View view() { return view != null ? view : title.getRootView(); }
 
@@ -662,13 +687,13 @@ final class WindowBar {
                         default: return strokes(dpi / 160f, 20, pen, l.button, false, new float[] {12, 5, 7, 10, 12, 15});   // back: as the others, to the start
                     }
                 }
-                case "gnome":   // 16 px symbolic icons (window-*-symbolic, go-previous-symbolic), drawn after Adwaita's
+                case "gnome":   // 16 px symbolic icons (window-*-symbolic, go-previous-symbolic) as Adwaita's measure: 2 px
+                    // lines; the cross and the bar 8 px wide, the squares' outer edges 8 and 6 px, the chevron 8 x 14 px
                     switch (name) {
-                        case "close": return strokes(dpi / 160f, 16, 1.5f, 16, false, new float[] {4.5f, 4.5f, 11.5f, 11.5f}, new float[] {11.5f, 4.5f, 4.5f, 11.5f});
-                        case "maximize": return restore ? strokes(dpi / 160f, 16, 1.5f, 16, true, new float[] {5.25f, 5.25f, 10.75f, 5.25f, 10.75f, 10.75f, 5.25f, 10.75f})
-                                : strokes(dpi / 160f, 16, 1.5f, 16, true, new float[] {3.75f, 3.75f, 12.25f, 3.75f, 12.25f, 12.25f, 3.75f, 12.25f});
-                        case "minimize": return strokes(dpi / 160f, 16, 1.5f, 16, false, new float[] {4, 11.25f, 12, 11.25f});
-                        default: return strokes(dpi / 160f, 16, 2f, 16, false, new float[] {10, 3, 5, 8, 10, 13});
+                        case "close": return strokes(dpi / 160f, 16, 2f, 16, false, new float[] {5, 5, 11, 11}, new float[] {11, 5, 5, 11});
+                        case "maximize": return restore ? square(dpi / 160f, 5, 11, 2) : square(dpi / 160f, 4, 12, 2);
+                        case "minimize": return square(dpi / 160f, 4, 12, 0);
+                        default: return chevron(dpi / 160f);
                     }
                 default:
                     switch (name) {
@@ -702,6 +727,32 @@ final class WindowBar {
         return d;
     }
 
+    /** Adwaita's go-previous-symbolic (16 px): a 2 px chevron from 11,2 to 5,8 to 11,14, round */
+    private static Drawable chevron(float density) {
+        ShapeDrawable d = (ShapeDrawable) strokes(density, 16, 2f, 16, false, new float[] {11, 2, 5, 8, 11, 14});
+        d.getPaint().setStrokeJoin(android.graphics.Paint.Join.ROUND);
+        return d;
+    }
+
+    /** a filled square frame of Adwaita's window-maximize/restore-symbolic (16 px viewport): outer edges from to, a line of
+     *  width pen inside them; pen 0: the bar of window-minimize-symbolic (from, 10 to to, 12) */
+    private static Drawable square(float density, float from, float to, float pen) {
+        android.graphics.Path p = new android.graphics.Path();
+        if (pen == 0) {
+            p.addRect(from, 10, to, 12, android.graphics.Path.Direction.CW);
+        } else {
+            p.setFillType(android.graphics.Path.FillType.EVEN_ODD);
+            p.addRect(from, from, to, to, android.graphics.Path.Direction.CW);
+            p.addRect(from + pen, from + pen, to - pen, to - pen, android.graphics.Path.Direction.CW);
+        }
+        ShapeDrawable d = new ShapeDrawable(new PathShape(p, 16, 16));
+        d.getPaint().setAntiAlias(true);
+        int px = Math.round(16 * density);
+        d.setIntrinsicWidth(px);
+        d.setIntrinsicHeight(px);
+        return d;
+    }
+
     /**
      * The navigation bar at the bottom of the task. In the desktop's style a narrow bar as the desktop's title bar (its height,
      * buttons, colors and symbols, DesktopLook), else 40 dp with SystemUI's keys over the app's background: a bar of a window
@@ -724,12 +775,14 @@ final class WindowBar {
             back = button(desk ? glyphOf("back") : icon(SYSBAR_BACK, 20, 20), text("back_button_label", "Back"));
             back.setOnTouchListener((v, e) -> back(v, e, "navigation bar"));
             back.setOnClickListener(v -> backClick("navigation bar"));
-            home = button(desk ? glyphOf("home") : icon(SYSBAR_HOME, 20, 20), "Home");
+            home = button(desk ? glyphOf("home") : icon(SYSBAR_HOME, 20, 20), starterText("window_home", "Home"));
             home.setOnClickListener(v -> {   // no launcher comes in front of the app: its window goes from the desktop (onStop)
                 D.log("window bar: task " + bars.task + ": Home (navigation bar): minimize");
                 DesktopTasks.request(bars.task, "minimize");
             });
-            recents = button(icon(SYSBAR_RECENT, 20, 20), "Overview");
+            recents = button(icon(SYSBAR_RECENT, 20, 20), starterText("window_overview", "Overview"));
+            D.log("window bar: task " + b.task + ": navigation bar texts back \u00ab" + back.getContentDescription() + "\u00bb, home \u00ab"
+                    + home.getContentDescription() + "\u00bb, overview \u00ab" + recents.getContentDescription() + "\u00bb");
             recents.setVisibility(View.INVISIBLE);   // isRecentsButtonDisabled: no overview
             for (ImageButton k : new ImageButton[] {back, home, recents}) { k.setBackground(null); k.setPadding(0, 0, 0, 0); }
             // config_navBarLayout: left[.5W],back[1WC];home;recent[1WC],right[.5W]
@@ -746,7 +799,7 @@ final class WindowBar {
             if (name.equals("home"))   // a ring, as SystemUI's home key, in the look's pen
                 return look.kind.equals("kde") ? ring(20, 1.01f * Math.max(1f, 20f / look.button), 5, look.button) : ring(16, 1.5f, 4.5f, 16);
             return look.kind.equals("kde") ? strokes(dpi / 160f, 20, 1.01f * Math.max(1f, 20f / look.button), look.button, false, new float[] {12, 5, 7, 10, 12, 15})
-                    : strokes(dpi / 160f, 16, 2f, 16, false, new float[] {10, 3, 5, 8, 10, 13});
+                    : chevron(dpi / 160f);
         }
         private Drawable ring(float v, float pen, float r, float sizeDp) {
             android.graphics.Path p = new android.graphics.Path();
