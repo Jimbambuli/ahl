@@ -8,6 +8,7 @@
 #    the page drawn (View.draw into a bitmap: the page's background colour #e0f2f1);
 #  - the page's renderer is an isolated process of the app (AOSP: of the WebView zygote; here forked by the app's zygote,
 #    AOSP's, with its own broker socket and under Landlock, AHL draft 7.2 §3, §6), the provider's own process runs;
+#  - the WebView zygote's socket takes connections also after a garbage collection of the system process (pendency G1);
 #  - every process ends with the broker.
 # usage: webview.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); ok=0; : > $O/summary.txt; B=$T/broker
@@ -40,6 +41,12 @@ grep -rhos 'WEB .*' $H/log $O/logcat.txt > $O/web.txt
 ls $H/run/device/socket/zygote_child > $O/zygote-child.txt 2>&1; grep -o '@com.android.internal.os.WebViewZygoteInit/[^ ]*' /proc/net/unix > $O/abstract.txt
 # not drawn: the broker's threads (ART's dump on SIGQUIT goes to the log); the app logs its own after 20 s (tests/apps/web)
 grep -q 'WEB pixels' $O/web.txt || { pkill -QUIT -s $BW -f 'ahl.D broker'; sleep 3; }
+# the WebView zygote's socket after a garbage collection of the system process (ART collects on SIGUSR1, the finalizers run):
+# it still takes connections, one after another (pendency G1: a collected LocalSocket closed the listening socket, the
+# WebView zygote's connections were refused, no renderer started)
+Z=$(head -1 $O/zygote-child.txt); pkill -USR1 -s $BW -f 'ahl.D broker'; sleep 3
+zc() { python3 -I -c 'import socket, sys; s = socket.socket(socket.AF_UNIX); s.settimeout(3); s.connect(sys.argv[1]); s.close(); print("ok")' $H/run/device/socket/zygote_child/$Z 2>&1 | tail -1; }
+ZC1=$(zc); sleep 0.5; ZC2=$(zc); sleep 0.5; ZC3=$(zc)
 chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }
 chk "the broker serves in the device ART after the list's steps" "grep -q 'system services: [0-9]* steps after' $O/broker.log && ! grep -q 'system services: step [a-z_]* FAILED' $O/broker.log"
 chk "the provider is AOSP's WebView of /product, prepared by WebViewUpdateService" "grep -qx 'package:/product/app/webview/webview.apk=com.android.webview' $O/provider.txt && grep -q 'Started executing WebViewFactoryPreparation' $O/logcat.txt && ! grep -q 'error preparing webview provider' $O/logcat.txt"
@@ -49,6 +56,7 @@ chk "the local page loads (onPageFinished, its title)" "grep -q 'WEB page_finish
 chk "the page is drawn (its background colour)" "grep -q 'WEB pixels .* background #e0f2f1' $O/web.txt"
 chk "the renderer is an isolated process of the app, forked by its zygote (AOSP's) for the WebView zygote, under Landlock" "grep -q 'system zygote: com.android.webview:sandboxed_process0:[^ ]* isolated uid 99[0-9]* of io.github.jimbambuli.ahl.web (code com.android.webview) seq [0-9]* forked by AOSP.s zygote' $O/broker.log && grep -q 'ahl-appzygote: pid [0-9]*: isolated uid 99[0-9]*: its own broker socket, full: seccomp, landlock [0-9]*' $O/logcat.txt"
 chk "the WebView zygote's socket is a filesystem socket of the world (/dev/socket/zygote_child, the name ZygoteProcess gave), no abstract one" "grep -qE '^[0-9a-f-]{36}\$' $O/zygote-child.txt && grep -qE 'system zygote: child zygote /dev/socket/zygote_child/[0-9a-f-]{36} served here' $O/broker.log && [ ! -s $O/abstract.txt ]"
+chk "... after a garbage collection of the system process it takes connections, three in a row ($ZC1, $ZC2, $ZC3)" "grep -qE '^[0-9a-f-]{36}\$' <<< '$Z' && [ '$ZC1' = ok ] && [ '$ZC2' = ok ] && [ '$ZC3' = ok ]"
 chk "the provider's own process runs (its services)" "grep -q 'system zygote: com.android.webview:webview_service uid [0-9]* seq [0-9]* forked by AOSP.s zygote' $O/broker.log"
 chk "the broker did not end on the way (no tombstone)" "! grep -q ' F DEBUG ' $O/logcat.txt"
 chk "no linker refusal" "! grep -q 'not accessible for the namespace' $O/broker.log $H/log/*.log"

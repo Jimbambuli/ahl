@@ -231,6 +231,10 @@ final class SystemZygote {
         volatile android.content.pm.ApplicationInfo app;
         AppZygote z;
         String real;
+        // kept while the child zygote lives: its descriptor is the listening socket's. A collected LocalSocket closes it
+        // (LocalSocketImpl.finalize): the WebView zygote's connections were refused then, WebViewZygote waited 60 s for its
+        // socket under its lock and no renderer started (an app's WebView not drawn: JW Library's cold start, pendency G1)
+        android.net.LocalSocket socket;
 
         /** --preload-app handed on to the child zygote: its answer */
         int preload(List<String> args) throws java.io.IOException {
@@ -351,7 +355,7 @@ final class SystemZygote {
     private static void serveChild(Child child, int inner) throws java.io.IOException {
         java.io.File path = new java.io.File(child.name);
         path.getParentFile().mkdirs(); path.delete();
-        android.net.LocalSocket l = new android.net.LocalSocket();
+        android.net.LocalSocket l = child.socket = new android.net.LocalSocket();   // kept: see Child.socket
         l.bind(new android.net.LocalSocketAddress(path.getPath(), android.net.LocalSocketAddress.Namespace.FILESYSTEM));
         android.net.LocalServerSocket srv = new android.net.LocalServerSocket(l.getFileDescriptor());
         daemon("zygote-child", () -> {
@@ -381,7 +385,7 @@ final class SystemZygote {
                 throw new IllegalArgumentException("child zygote socket " + child.name + ": not " + CHILD_DIR + "UUID");
             java.io.File path = new java.io.File(child.name);
             path.getParentFile().mkdirs(); path.delete();
-            android.net.LocalSocket l = new android.net.LocalSocket();
+            android.net.LocalSocket l = child.socket = new android.net.LocalSocket();
             l.bind(new android.net.LocalSocketAddress(path.getPath(), android.net.LocalSocketAddress.Namespace.FILESYSTEM));
             android.net.LocalServerSocket srv = new android.net.LocalServerSocket(l.getFileDescriptor());
             Process holder = new ProcessBuilder("/system/bin/sleep", "2147483647").redirectErrorStream(true)
@@ -395,7 +399,7 @@ final class SystemZygote {
             daemon("zygote-child-holder", () -> {
                 for (;;) try { holder.waitFor(); break; } catch (InterruptedException e) { }
                 D.log("system zygote: child zygote " + child.name + " ended");
-                try { srv.close(); } catch (java.io.IOException e) { }
+                try { srv.close(); l.close(); } catch (java.io.IOException e) { }   // (the socket's descriptor is l's)
                 path.delete();
             });
             int pid = pid(holder);

@@ -6,7 +6,8 @@ filegroup {
 }
 
 // Wayland protocols the bridge uses that external/wayland-protocols does not have: cursor-shape-v1 (staging, from
-// wayland-protocols 1.44, MIT; its requests name zwp_tablet_tool_v2 of external/wayland-protocols' tablet-unstable-v2).
+// wayland-protocols 1.44, MIT; its requests name zwp_tablet_tool_v2 of external/wayland-protocols' tablet-unstable-v2) and
+// xdg-toplevel-icon-v1 (staging, from wayland-protocols 1.50, MIT).
 genrule {
     name: "ahl_wayland_protocols_client_headers",
     srcs: ["protocols/cursor-shape-v1.xml"],
@@ -23,13 +24,29 @@ genrule {
     out: ["cursor-shape-v1-protocol.c"],
 }
 
+genrule {
+    name: "ahl_wayland_protocols_icon_client_header",
+    srcs: ["protocols/xdg-toplevel-icon-v1.xml"],
+    tools: ["wayland_scanner"],
+    cmd: "$(location wayland_scanner) client-header < $(in) > $(out)",
+    out: ["xdg-toplevel-icon-v1-client-protocol.h"],
+}
+
+genrule {
+    name: "ahl_wayland_protocols_icon_code",
+    srcs: ["protocols/xdg-toplevel-icon-v1.xml"],
+    tools: ["wayland_scanner"],
+    cmd: "$(location wayland_scanner) private-code < $(in) > $(out)",
+    out: ["xdg-toplevel-icon-v1-protocol.c"],
+}
+
 cc_library_static {
     name: "libahl_wayland_protocols",
     vendor_available: true,
     cflags: ["-Wall", "-Wextra", "-Werror", "-fvisibility=hidden"],
-    generated_sources: ["ahl_wayland_protocols_code"],
-    generated_headers: ["ahl_wayland_protocols_client_headers"],
-    export_generated_headers: ["ahl_wayland_protocols_client_headers"],
+    generated_sources: ["ahl_wayland_protocols_code", "ahl_wayland_protocols_icon_code"],
+    generated_headers: ["ahl_wayland_protocols_client_headers", "ahl_wayland_protocols_icon_client_header"],
+    export_generated_headers: ["ahl_wayland_protocols_client_headers", "ahl_wayland_protocols_icon_client_header"],
     static_libs: ["libwayland_client_static"],
     compile_multilib: "64",
 }

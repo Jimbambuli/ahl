@@ -12,9 +12,12 @@
 #    maximized", no shadow), unmaximize, minimize;
 #  - the user changes the window bar while the app runs (KWin): "system" asks for the compositor's decoration (server side,
 #    no shadow), "back" again for the world's; Mutter keeps the window's own;
+#  - the window's icon (xdg-toplevel-icon-v1): the icon of the app's activity from the broker on each toplevel; KWin's title bar
+#    (bar "system") shows it, not its own icon of an app id without a desktop entry; Mutter has no such protocol;
 #  - the world's bars (ahl.WindowBar, overlays of the task): the caption with Back of the bar "back" (its height, hello's
 #    captionBar insets; the app's icon at its start, Back right of it, none in the caption without Back; a click on Back is
-#    KEYCODE_BACK at hello's OnBackInvokedCallback; a drag on the title moves the
+#    KEYCODE_BACK at hello's OnBackInvokedCallback; the secondary button on the title opens the desktop's window menu;
+#    a drag on the title moves the
 #    window; its maximize button maximizes and restores; it follows the window's size), "system" (KWin: none; Mutter: the
 #    caption without Back), "nav" (the navigation bar at the bottom: hello's navigationBars insets, none with the other
 #    bars; Back, Home minimizes); one process of hello all along;
@@ -22,6 +25,8 @@
 #    (KWin, bar "system") and on the bridge's band (bar "back", KWin and Mutter): the desktop's sizes, the sizes hello's
 #    window showed, the sizes shown per second during the drag and the time from the last size asked for to it on the window
 #    (summary "resize ..."; the check: the last size within 1.5 s, as window.sh).
+#  - the desktop's scale changed while the app runs (KWin, 1 -> 1.5): the density follows, the window keeps its logical size
+#    (its task gets the pixels of it at the new scale).
 # usage: windowbar.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); B=$T/broker; P=io.github.jimbambuli.ahl.hello
 C=${AHL_TEST_COMPOSITOR:-kwin}; case $C in kwin|mutter) ;; *) echo "windowbar.sh: AHL_TEST_COMPOSITOR kwin or mutter" >&2; exit 2;; esac
@@ -105,12 +110,29 @@ iconpx() { python3 -I -c 'import sys; from PIL import Image
 im = Image.open(sys.argv[1]).convert("RGB"); x, y, n, bx, by, rows = [int(a) for a in sys.argv[2:8]]; bg = im.getpixel((bx, by))
 print(sum(1 for i in range(n) for j in range(rows) if max(abs(a - b) for a, b in zip(im.getpixel((x + i, y + j)), bg)) > 24))' \
   $O/shot-$1.png $((X + IX)) $(( $(cy) - IC / 2 )) $IC $((X + W / 2)) $(( $(cy) - CAP / 2 + 2 )) ${2:-$IC} 2>/dev/null; }
+# SHOT: the icon's main colour in the caption (RRGGBB, the median of its pixels that are neither the caption's colour nor white)
+iconcol() { python3 -I -c 'import sys, statistics; from PIL import Image
+im = Image.open(sys.argv[1]).convert("RGB"); x, y, n, bx, by = [int(a) for a in sys.argv[2:7]]; bg = im.getpixel((bx, by))
+p = [im.getpixel((x + i, y + j)) for i in range(n) for j in range(n)]
+p = [c for c in p if max(abs(a - b) for a, b in zip(c, bg)) > 24 and sum(c) < 600]
+print("%02x%02x%02x" % tuple(int(statistics.median(c[k] for c in p)) for k in range(3)))' \
+  $O/shot-$1.png $((X + IX)) $(( $(cy) - IC / 2 )) $IC $((X + W / 2)) $(( $(cy) - CAP / 2 + 2 )) 2>/dev/null; }
+# SHOT X Y W RRGGBB: the pixels of that colour (+-28 each) in the title bar KWin draws (bar "system"): left of the middle of
+# hello's colour (X Y W), above it (hello's own bar and KWin's title bar there)
+titlepx() { python3 -I -c 'import sys; from PIL import Image
+im = Image.open(sys.argv[1]).convert("RGB"); x, y, w, c = int(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4]), sys.argv[5]
+col = tuple(int(c[k:k + 2], 16) for k in (0, 2, 4))
+print(sum(1 for i in range(max(x - 8, 0), x + w // 2) for j in range(max(y - 400, 0), y - 4) if max(abs(a - b) for a, b in zip(im.getpixel((i, j)), col)) <= 28))' \
+  $O/shot-$1.png $2 $3 $4 $5 2>/dev/null; }
 sh activity broadcast -a io.github.jimbambuli.ahl.hello.BACK_CALLBACK -p $P > $O/back-callback.txt 2>&1; waitfor "HELLO back callback registered" 10
 # the caption's middle line on the screen: hello's colour spans the window's width and reaches its bottom (the task's height above it)
 cy() { local tw th; read -r tw th < <(at $T1); echo $((Y + Hh - th + CAP / 2)); }
 if [ -n "$CAP" ] && [ -n "$Hh" ] && [ -n "$BKX" ]; then
-  input abs $((X + W / 2)) $((Y + Hh / 2)) sleep 300; shot cap; ICB=$(iconpx cap); ICT=$(iconpx cap $((IC / 4)))
+  input abs $((X + W / 2)) $((Y + Hh / 2)) sleep 300; shot cap; ICB=$(iconpx cap); ICT=$(iconpx cap $((IC / 4))); ICC=$(iconcol cap)
   click $((X + BKX + BKW / 2)) $(cy); waitfor "HELLO back invoked task $T1" 5   # Back
+  # the secondary button on the title: the desktop's window menu there (Escape closes it)
+  input abs $((X + W / 2)) $(cy) sleep 80 btn 273 1 sleep 60 btn 273 0 sleep 500 key 1 1 sleep 40 key 1 0 sleep 300
+  bwait "window bar: task $T1: menu [0-9]+ [0-9]+" 5
   a=(abs $((X + W / 2)) $(cy) sleep 80 btn 272 1 sleep 60); for i in $(seq 25); do a+=(abs $((X + W / 2 - 4 * i)) $(( $(cy) - 2 * i)) sleep 16); done
   input "${a[@]}" btn 272 0 sleep 300; sleep 1; shot capmoved   # the title: a drag by -100,-50 moves the window
   read -r X Y W Hh < <(area capmoved)
@@ -165,6 +187,7 @@ PY
 if [ $C = kwin ]; then   # the compositor's border first (the bar "system": KWin decorates)
   shell config put $P bar system > $O/config-1.txt 2>&1
   waitfor "hwc3-wayland: task $T1: decoration server side" 10; sleep 1; shot sys
+  read -r SX SY SW SH < <(area sys); [ -n "$SH" ] && [ -n "$ICC" ] && ICK=$(titlepx sys $SX $SY $SW $ICC)
   drag sys edge
   shell config put $P bar back > $O/config-2.txt 2>&1
   waitfor "hwc3-wayland: task $T1: decoration client side" 10 2; sleep 1
@@ -223,6 +246,12 @@ fi
 sh ahl.desktop_tasks request $T1 minimize >> $O/requests.txt 2>&1; sleep 2; shot min
 sh ahl.desktop_tasks request 99999 move >> $O/requests.txt 2>&1   # no such window
 sh ahl.desktop_tasks request $T1 fly >> $O/requests.txt 2>&1      # no such request
+if [ $C = kwin ]; then   # the desktop's scale changed while hello runs (KWin's display settings): 1 -> 1.5
+  drive "minimize:0" > $O/drive-scale.txt 2>&1; sleep 2; shot sc1; read -r _ _ SW1 _ < <(area sc1); read -r SP1 _ < <(at $T1)
+  NS=$(wc -l < $L); kscreen-doctor output.1.scale.1.5 > $O/scale.txt 2>&1
+  waitfor "HELLO density 240 task $T1" 20; for i in $(seq 100); do read -r SP2 _ < <(at $T1); [ "$SP2" != "$SP1" ] && break; sleep 0.1; done
+  sleep 2; shot sc2; read -r _ _ SW2 _ < <(area sc2); read -r SP2 SH2 < <(at $T1)
+fi
 
 touch $O/done; for i in $(seq 100); do kill -0 $BW 2>/dev/null || break; sleep 0.1; done
 kill -KILL -- -$BW 2>/dev/null; for i in $(seq 100); do pgrep -s $BW > /dev/null || break; sleep 0.1; done
@@ -262,14 +291,19 @@ fi
 CAPL="window bar: task $T1 \\(bar back, decoration client\\): caption $CAP px with Back"
 chk "the world's caption ($CAP px, AOSP's desktop header) with Back over hello's window: the bar back, the compositor's decoration client" "[ -n '$CAP' ] && grep -qE '$CAPL' $O/broker.log"
 chk "... the app's icon at its start ($IC px at $IX: $ICB of its pixels are not the caption's colour), Back right of it (at $BKX)" "[ -n '$IC' ] && [ '${BKX:-0}' -ge \$(( IX + IC )) ] && [ '${ICB:-0}' -gt \$(( IC * IC / 4 )) ]"
+[ $C = mutter ] && chk "the window's icon: Mutter has no xdg-toplevel-icon-v1, the bridge says so (the desktop's icon for the app id)" "grep -q 'the compositor has no xdg-toplevel-icon-v1' $L && ! grep -q 'hwc3-wayland: task $T1: icon ' $L"
 [ $C = mutter ] && chk "... the caption without Back (the bar system) has no icon: the caption's colour in the upper rows of that square ($ICS other pixels; with Back $ICT)" "[ -n '$IC' ] && [ '${ICS:-999}' = 0 ] && [ '${ICT:-0}' -gt \$(( IC * (IC / 4) / 4 )) ]"
 chk "... hello's insets: captionBar $CAP at the top (force-consumed: its content below)" "grep -q 'HELLO insets captionBar Insets{left=0, top=$CAP, right=0, bottom=0}' $L"
 chk "... a click on its Back is KEYCODE_BACK at hello (OnBackInvokedCallback), not a touch of hello" "grep -q 'window bar: task $T1: Back (caption)' $O/broker.log && grep -q 'HELLO back invoked task $T1' $L && ! sed -n '/HELLO back callback registered/,/HELLO back invoked/p' $L | grep -q 'HELLO touch'"
 read -r MX MY _ _ < <(area capmoved)
+RM=$(grep -oE "window bar: task $T1: menu [0-9]+ [0-9]+" $O/broker.log | head -1 | awk '{print $6, $7}')
+chk "... the secondary button on its title: the desktop's window menu at that point of the window (${RM:-none})" "[ -n '$RM' ] && grep -q 'hwc3-wayland: task $T1: menu $RM asked of the desktop' $L"
 chk "... a drag on its title moves the window by -100,-50 (less the touch slop where the desktop takes the pointer later; from $X0,$Y0 to $MX,$MY)" "grep -q 'window bar: task $T1: move' $O/broker.log && [ -n '$MY' ] && [ -n '$Y0' ] && awk -v d=\$(( MX - X0 )) -v e=\$(( MY - Y0 )) 'BEGIN {exit !(d < -80 && d > -110 && e < -35 && e > -60)}'"
 chk "... its maximize button maximizes the window, the same button restores it" "grep -q 'window bar: task $T1: maximize on' $O/broker.log && grep -q 'window bar: task $T1: maximize off' $O/broker.log && grep -q 'desktop tasks: state $T1 maximized' $O/broker.log"
 chk "... it follows the window's size: its width the task's after the drag on the band ($CW, task $BW)" "[ -n '$CW' ] && [ '$CW' = '$BW' ]"
 if [ $C = kwin ]; then
+  chk "the window's icon (xdg-toplevel-icon-v1): the bridge sets the icon of hello's activity, the broker drew it (256 px)" "grep -q 'desktop tasks: task $T1 icon of $P/.Main 256 px' $O/broker.log && grep -q 'hwc3-wayland: task $T1: icon 256x256 (xdg-toplevel-icon-v1)' $L"
+  chk "... KWin's title bar (bar system) shows it: ${ICK:-?} pixels of the icon's colour ${ICC:-?} (the world's caption) where KWin draws the window's icon" "[ '${ICK:-0}' -ge 60 ]"
   chk "the bar system on KWin: no caption of the world (KWin decorates), hello's captionBar 0; back: the caption again" "grep -q 'window bar: task $T1 (bar system, decoration server): no caption' $O/broker.log && grep -q 'HELLO insets captionBar Insets{left=0, top=0, right=0, bottom=0}' $L && [ \$(grep -cE '$CAPL' $O/broker.log) -ge 2 ]"
 else
   chk "the bar system on Mutter (no xdg-decoration): the world's caption without Back; back: with Back again" "grep -qE 'window bar: task $T1 \\(bar system, decoration client\\): caption $CAP px without Back' $O/broker.log && [ \$(grep -cE '$CAPL' $O/broker.log) -ge 2 ]"
@@ -279,6 +313,10 @@ chk "the bar nav: a navigation bar of $NAV px over the window's bottom" "[ -n '$
 NB=$(sed -n "$((NL + 1)),\$p" $L | grep -oE "HELLO insets .* navigationBars Insets\{left=0, top=0, right=0, bottom=[0-9]+\} task $T1" | grep -oE 'bottom=[0-9]+' | cut -d= -f2 | sort -n | tail -1)
 chk "... hello's insets: navigationBars ${NB:-?} at the bottom; with the bars back and system 0" "[ -n '$NB' ] && [ '$NB' -gt 0 ] && head -n $NL $L | grep -q 'HELLO insets .* task $T1' && ! head -n $NL $L | grep 'HELLO insets .* task $T1' | grep -qv 'navigationBars Insets{left=0, top=0, right=0, bottom=0}'"
 chk "... its Back is KEYCODE_BACK at hello, its Home minimizes the window (hello onStop)" "grep -q 'window bar: task $T1: Back (navigation bar)' $O/broker.log && [ \$(grep -c 'HELLO back invoked task $T1' $L) -ge 2 ] && grep -q 'window bar: task $T1: Home (navigation bar): minimize' $O/broker.log && grep -q 'HELLO onStop task $T1' $L"
+if [ $C = kwin ]; then
+  chk "the desktop's scale 1 -> 1.5 while hello runs: the bridge tells it (180/120), the density 240 dpi, hello's activity at 240 dpi" "sed -n '$((NS + 1)),\$p' $L | grep -q 'hwc3-wayland: -> broker: scale 180' && grep -qE 'desktop tasks: the desktop.s scale 1.5: density 240 dpi' $O/broker.log && grep -q 'HELLO density 240 task $T1' $L"
+  chk "... the window keeps its logical size: hello's task ${SP1:-?} -> ${SP2:-?} px wide (x 1.5), its colour on the screen ${SW1:-?} -> ${SW2:-?} px (x 1.5)" "[ -n '$SP2' ] && [ -n '$SW2' ] && awk -v a=$SP1 -v b=$SP2 -v c=$SW1 -v d=$SW2 'BEGIN {exit !(b / a > 1.47 && b / a < 1.53 && d / c > 1.44 && d / c < 1.56)}'"
+fi
 chk "the bar changed while hello runs: one process of hello all along" "[ \$(grep -a 'HELLO ' $L | awk '{print \$3}' | sort -u | wc -l) = 1 ]"
 chk "every process ended with the test: the world's and the compositor" "! pgrep -s $BW > /dev/null && ! kill -0 $KP 2>/dev/null"
 mkdir -p $O/log; cp -r $H/log/. $O/log/ 2>/dev/null; findmnt -rn -o TARGET | grep -q "^$H" || rm -rf $H
