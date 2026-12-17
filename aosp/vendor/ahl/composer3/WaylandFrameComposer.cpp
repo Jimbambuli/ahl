@@ -228,8 +228,9 @@ struct WaylandFrameComposer::State {
         wl_surface* surface[kPieces] = {};
         wl_subsurface* sub[kPieces] = {};
         wp_viewport* viewport[kPieces] = {};
+        bool on[kPieces] = {};            // a piece attached (an edge has none while the window is smaller than two corners)
         const ShadowSet* set = nullptr;   // the pieces attached
-        int32_t w = 0, h = 0;              // the window's logical size they are placed for
+        int32_t w = 0, h = 0, scale = 0;   // the window's logical size they are placed for, the pieces' scale
         bool focused = false;
     };
     // a layer of a task that the desktop composes (Composition DEVICE or SOLID_COLOR, validateDisplay): a wl_subsurface of
@@ -1210,7 +1211,8 @@ void State::placeShadow(Task* t, int32_t m) {
     if (set == nullptr) return;
     const int32_t lw = logical(t->w), lh = logical(t->h), c = kCornerRadius + 2 * kMargin;
     const int32_t sw = lw + 2 * m, sh = lh + 2 * m;   // the surface's size
-    if (d.set == set && d.w == lw && d.h == lh) return;
+    const bool fresh = d.set != set || d.scale != set->scale;   // other pieces (focus, or the scale drew them anew)
+    if (!fresh && d.w == lw && d.h == lh) return;
     const std::array<std::array<int32_t, 4>, kPieces> at = {{   // x, y, w, h of each piece on the surface (logical)
         {0, 0, c, c}, {sw - c, 0, c, c}, {0, sh - c, c, c}, {sw - c, sh - c, c, c},
         {c, 0, sw - 2 * c, m}, {c, sh - m, sw - 2 * c, m}, {0, c, m, sh - 2 * c}, {sw - m, c, m, sh - 2 * c}}};
@@ -1225,15 +1227,16 @@ void State::placeShadow(Task* t, int32_t m) {
             wl_subsurface_place_below(d.sub[i], t->surface);
         }
         const bool shown = at[i][2] > 0 && at[i][3] > 0;   // a window smaller than two corners has no edge piece
-        if (d.set != set || !shown) {
+        if (fresh || shown != d.on[i]) {
             wl_surface_attach(d.surface[i], shown ? set->parts[i] : nullptr, 0, 0);
             if (shown) wl_surface_damage_buffer(d.surface[i], 0, 0, INT32_MAX, INT32_MAX);
+            d.on[i] = shown;
         }
         if (shown) wp_viewport_set_destination(d.viewport[i], at[i][2], at[i][3]);
         wl_subsurface_set_position(d.sub[i], at[i][0], at[i][1]);
         wl_surface_commit(d.surface[i]);   // (synchronised: applies with the toplevel's commit)
     }
-    d.set = set, d.w = lw, d.h = lh, d.focused = t->activated;
+    d.set = set, d.w = lw, d.h = lh, d.scale = set->scale, d.focused = t->activated;
 }
 
 void State::dropShadow(Task* t) {
