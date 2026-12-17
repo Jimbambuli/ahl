@@ -1,0 +1,315 @@
+WindowManager: drags from outside Android, and an app's drag's start for the host
+
+A host that shows Android's windows on a desktop (each task a window of the desktop) carries drags both ways: a drag of the
+desktop over Android's windows, and an app's drag that leaves its window onto the desktop.
+
+WindowManagerInternal.startExternalDrag starts a drag from outside Android: a global drag (View.DRAG_FLAG_GLOBAL with read
+access to its URIs, granted on behalf of the uid the host names) of no window, with no surface and no input of its own; the
+windows that may take it get DRAG_STARTED as from an app's drag. The host tells where it is (moveExternalDrag: its location
+to the window under it, DRAG_EXITED to the one before, as InputDispatcher sends them for a pointer's drag), its drop with
+the data (dropExternalDrag: the window's DROP as for a pointer's, with its DragAndDropPermissions) or that it left
+(cancelExternalDrag); its end callback hears whether a window consumed the drop. Without a surface there is no animation.
+
+IDragDropCallback.dragStarted tells the host an app's drag after its start, with its flags (whether it may leave the app's
+window) and data; WindowManagerInternal.cancelDragAndDrop ends it when the host carries it on outside Android.
+
+Nothing changes for a system that does not call them.
+
+diff --git a/services/core/java/com/android/server/wm/DragDropController.java b/services/core/java/com/android/server/wm/DragDropController.java
+--- a/services/core/java/com/android/server/wm/DragDropController.java
++++ b/services/core/java/com/android/server/wm/DragDropController.java
+@@ -27,6 +27,7 @@ import static com.android.server.wm.WindowManagerDebugConfig.TAG_WM;
+ 
+ import android.annotation.NonNull;
+ import android.content.ClipData;
++import android.content.ClipDescription;
+ import android.content.Context;
+ import android.hardware.display.DisplayTopology;
+ import android.hardware.input.InputManagerGlobal;
+@@ -305,6 +306,7 @@ class DragDropController {
+                 if (SHOW_LIGHT_TRANSACTIONS) {
+                     Slog.i(TAG_WM, "<<< CLOSE TRANSACTION performDrag");
+                 }
++                mCallback.get().dragStarted(window, dragToken, flags, callerUid, mDragState.mData);
+             }
+             return dragToken;    // success!
+         } finally {
+@@ -312,6 +314,72 @@ class DragDropController {
+         }
+     }
+ 
++    /**
++     * A drag from outside Android (WindowManagerInternal#startExternalDrag): a global drag with read access to the URIs of
++     * sourceUid's providers, of no window and with no surface or input of its own; DRAG_STARTED goes to the windows that
++     * may take it as for an app's drag. The host tells where it is (moveExternalDrag), its drop with the data
++     * (dropExternalDrag) or that it left (cancelExternalDrag); ended hears its end once, whether a window consumed the drop.
++     */
++    IBinder startExternalDrag(int displayId, ClipDescription description, int sourceUid, float x, float y,
++            Consumer<Boolean> ended) {
++        synchronized (mService.mGlobalLock) {
++            if (dragDropActiveLocked()) {
++                Slog.w(TAG_WM, "Drag already in progress");
++                return null;
++            }
++            final DisplayContent displayContent = mService.mRoot.getDisplayContent(displayId);
++            if (displayContent == null) {
++                Slog.w(TAG_WM, "No display " + displayId + " for an external drag");
++                return null;
++            }
++            final IBinder token = new Binder();
++            mDragState = new DragState(mService, this, token, null /* surface */,
++                    View.DRAG_FLAG_GLOBAL | View.DRAG_FLAG_GLOBAL_URI_READ,
++                    new Binder() /* the local window: none of Android's */);
++            mDragState.mPid = -1;   // no process of Android's: no window gets the drop's place with DRAG_ENDED
++            mDragState.mUid = sourceUid;
++            mDragState.mStartDragAlpha = 1;
++            mDragState.mStartDragDisplayContent = displayContent;
++            mDragState.mCurrentDisplayContent = displayContent;
++            // its description now, its data with the drop
++            mDragState.mData = new ClipData(description, new ClipData.Item(""));
++            mDragState.mCallingTaskIdToHide = -1;
++            mDragState.mExternalToken = token;
++            mDragState.mExternalEnded = ended;
++            mDragState.broadcastDragStartedLocked(x, y);
++            return token;
++        }
++    }
++
++    /** An external drag's place: true if a window that takes drags lies under it (it has the drag's location). */
++    boolean moveExternalDrag(IBinder token, float x, float y) {
++        synchronized (mService.mGlobalLock) {
++            return externalDragLocked(token) && mDragState.moveExternalLocked(x, y) != null;
++        }
++    }
++
++    /** An external drag's drop with its data: to the window under it that takes drags, else its end unconsumed. */
++    void dropExternalDrag(IBinder token, ClipData data, float x, float y) {
++        synchronized (mService.mGlobalLock) {
++            if (externalDragLocked(token)) {
++                mDragState.dropExternalLocked(data, x, y);
++            }
++        }
++    }
++
++    /** An external drag left the display or was given up: its end unconsumed. */
++    void cancelExternalDrag(IBinder token) {
++        synchronized (mService.mGlobalLock) {
++            if (externalDragLocked(token)) {
++                mDragState.cancelDragLocked(true /* skipAnimation */);
++            }
++        }
++    }
++
++    private boolean externalDragLocked(IBinder token) {
++        return dragDropActiveLocked() && token != null && mDragState.mExternalToken == token;
++    }
++
+     /**
+      * This is called from the drop target window that received ACTION_DROP
+      * (see DragState#reportDropWindowLock()).
+diff --git a/services/core/java/com/android/server/wm/DragState.java b/services/core/java/com/android/server/wm/DragState.java
+--- a/services/core/java/com/android/server/wm/DragState.java
++++ b/services/core/java/com/android/server/wm/DragState.java
+@@ -144,6 +144,12 @@ class DragState {
+      */
+     DisplayContent mCurrentDisplayContent;
+ 
++    // a drag from outside Android (DragDropController#startExternalDrag): its token, the host's end callback and the window
++    // under it that had its location last
++    IBinder mExternalToken;
++    @Nullable java.util.function.Consumer<Boolean> mExternalEnded;
++    @Nullable private WindowState mExternalTarget;
++
+     @Nullable private ValueAnimator mAnimator;
+     private final Interpolator mCubicEaseOutInterpolator = new DecelerateInterpolator(1.5f);
+     private final Point mDisplaySize = new Point();
+@@ -228,6 +234,12 @@ class DragState {
+      */
+     void closeLocked() {
+         mIsClosing = true;
++        if (mExternalEnded != null) {   // the host hears the external drag's end (off the lock)
++            final java.util.function.Consumer<Boolean> ended = mExternalEnded;
++            final boolean consumed = mDragResult;
++            mExternalEnded = null;
++            mService.mH.post(() -> ended.accept(consumed));
++        }
+         // Unregister the input interceptor.
+         if (mInputInterceptor != null) {
+             if (DEBUG_DRAG) Slog.d(TAG_WM, "Unregistering drag input channel");
+@@ -691,7 +703,7 @@ class DragState {
+             return;
+         }
+         if (!mDragResult) {
+-            if (!isAccessibilityDragDrop() && !relinquishDragSurfaceToDragSource()) {
++            if (!isAccessibilityDragDrop() && !isExternal() && !relinquishDragSurfaceToDragSource()) {
+                 mAnimator = createReturnAnimationLocked();
+                 return;  // Will call closeLocked() when the animation is done.
+             }
+@@ -703,7 +715,7 @@ class DragState {
+         if (mAnimator != null) {
+             return;
+         }
+-        if (!mDragInProgress || skipAnimation || isAccessibilityDragDrop()) {
++        if (!mDragInProgress || skipAnimation || isAccessibilityDragDrop() || isExternal()) {
+             // mDragInProgress is false if an app invokes Session#cancelDragAndDrop before
+             // Session#performDrag. Reset the drag state without playing the cancel animation
+             // because H.DRAG_START_TIMEOUT may be sent to WindowManagerService, which will cause
+@@ -942,6 +954,62 @@ class DragState {
+         return (mFlags & View.DRAG_FLAG_ACCESSIBILITY_ACTION) != 0;
+     }
+ 
++    /** a drag from outside Android: no surface to animate */
++    boolean isExternal() {
++        return mExternalToken != null;
++    }
++
++    /**
++     * An external drag at (x, y) of its display: its location to the window under it that takes drags (one notified of
++     * its start), DRAG_EXITED to the one that had it before, as InputDispatcher's drag of a pointer does.
++     *
++     * @return the window under it that takes drags, null: none
++     */
++    @Nullable WindowState moveExternalLocked(float x, float y) {
++        mCurrentDisplayX = x;
++        mCurrentDisplayY = y;
++        WindowState win = mCurrentDisplayContent.getTouchableWinAtPointLocked(x, y);
++        if (win != null && !isWindowNotified(win)) {
++            win = null;
++        }
++        if (mExternalTarget != null && mExternalTarget != win) {
++            dispatchExternalLocked(mExternalTarget, DragEvent.ACTION_DRAG_EXITED, 0, 0);
++        }
++        mExternalTarget = win;
++        if (win != null) {
++            dispatchExternalLocked(win, DragEvent.ACTION_DRAG_LOCATION, win.translateToWindowX(x),
++                    win.translateToWindowY(y));
++        }
++        return win;
++    }
++
++    /** An external drag's drop at (x, y) with its data: to the window under it that takes drags, else its end. */
++    void dropExternalLocked(ClipData data, float x, float y) {
++        mData = data;
++        final WindowState win = moveExternalLocked(x, y);
++        mExternalTarget = null;
++        if (win == null) {
++            endDragLocked(false /* consumed */, false /* relinquishDragSurfaceToDropTarget */);
++            return;
++        }
++        reportDropWindowLock(win.mInputChannelToken, win.translateToWindowX(x), win.translateToWindowY(y));
++    }
++
++    private void dispatchExternalLocked(WindowState win, int action, float x, float y) {
++        final DragEvent event = obtainDragEvent(action, x, y, null /* description */, null /* data */,
++                false /* includeDragSurface */, false /* includeDragFlags */,
++                null /* dragAndDropPermissions */);
++        try {
++            win.mClient.dispatchDragEvent(event);
++        } catch (RemoteException e) {
++            Slog.w(TAG_WM, "Unable to send an external drag's event to " + win);
++        } finally {
++            if (MY_PID != win.mSession.mPid) {
++                event.recycle();
++            }
++        }
++    }
++
+     private boolean relinquishDragSurfaceToDragSource() {
+         return (mFlags & View.DRAG_FLAG_REQUEST_SURFACE_FOR_RETURN_ANIMATION) != 0;
+     }
+diff --git a/services/core/java/com/android/server/wm/WindowManagerInternal.java b/services/core/java/com/android/server/wm/WindowManagerInternal.java
+--- a/services/core/java/com/android/server/wm/WindowManagerInternal.java
++++ b/services/core/java/com/android/server/wm/WindowManagerInternal.java
+@@ -408,6 +408,14 @@ public abstract class WindowManagerInternal {
+          */
+         default void postPerformDrag() {}
+ 
++        /**
++         * Called when an app's drag started (its DRAG_STARTED went out), under the window manager's lock: the drag's
++         * token (prePerformDrag's), its flags (View.DRAG_FLAG_*: whether it may leave the app's window), the uid of the
++         * app and its data. A host that carries the drag on outside Android (the desktop's drag when it leaves the
++         * display) ends it with {@link WindowManagerInternal#cancelDragAndDrop}.
++         */
++        default void dragStarted(IWindow window, IBinder dragToken, int flags, int uid, ClipData data) {}
++
+         /**
+          * Called when drop result is being reported.
+          */
+@@ -777,6 +785,39 @@ public abstract class WindowManagerInternal {
+      */
+     public abstract void registerDragDropControllerCallback(IDragDropCallback callback);
+ 
++    /**
++     * Starts a drag from outside Android at (x, y) of the display (a host's, the drag of a desktop over the display): a
++     * global drag of the description's types with read access to the content URIs of sourceUid's providers (its grants
++     * are sourceUid's), of no window and with no surface or input of its own. DRAG_STARTED goes to the windows that may
++     * take it as for an app's drag; the host tells where it is ({@link #moveExternalDrag}), its drop with the data
++     * ({@link #dropExternalDrag}) or that it left ({@link #cancelExternalDrag}). ended hears the drag's end once, on the
++     * window manager's handler: whether a window consumed the drop.
++     *
++     * @return the drag's token, null if a drag is in progress or there is no such display
++     */
++    public abstract IBinder startExternalDrag(int displayId, android.content.ClipDescription description,
++            int sourceUid, float x, float y, java.util.function.Consumer<Boolean> ended);
++
++    /**
++     * An external drag at (x, y) of its display: its location to the window under it that takes drags, as a pointer's
++     * drag has it.
++     *
++     * @return whether a window that takes drags lies under it
++     */
++    public abstract boolean moveExternalDrag(IBinder token, float x, float y);
++
++    /** An external drag's drop at (x, y) with its data: to the window under it that takes drags, else the drag ends. */
++    public abstract void dropExternalDrag(IBinder token, ClipData data, float x, float y);
++
++    /** An external drag left the display or was given up: it ends, not consumed. */
++    public abstract void cancelExternalDrag(IBinder token);
++
++    /**
++     * Cancels the drag in progress whose token {@link IDragDropCallback#prePerformDrag} told (a host takes it over, an app's
++     * drag that leaves the display): it ends without a drop, not consumed.
++     */
++    public abstract void cancelDragAndDrop(IBinder dragToken);
++
+     /**
+      * @see android.view.IWindowManager#lockNow
+      */
+diff --git a/services/core/java/com/android/server/wm/WindowManagerService.java b/services/core/java/com/android/server/wm/WindowManagerService.java
+--- a/services/core/java/com/android/server/wm/WindowManagerService.java
++++ b/services/core/java/com/android/server/wm/WindowManagerService.java
+@@ -8515,6 +8515,34 @@ public class WindowManagerService extends IWindowManager.Stub
+             mDragDropController.registerCallback(callback);
+         }
+ 
++        @Override
++        public IBinder startExternalDrag(int displayId, android.content.ClipDescription description,
++                int sourceUid, float x, float y, java.util.function.Consumer<Boolean> ended) {
++            return mDragDropController.startExternalDrag(displayId, description, sourceUid, x, y,
++                    ended);
++        }
++
++        @Override
++        public boolean moveExternalDrag(IBinder token, float x, float y) {
++            return mDragDropController.moveExternalDrag(token, x, y);
++        }
++
++        @Override
++        public void dropExternalDrag(IBinder token, android.content.ClipData data, float x,
++                float y) {
++            mDragDropController.dropExternalDrag(token, data, x, y);
++        }
++
++        @Override
++        public void cancelExternalDrag(IBinder token) {
++            mDragDropController.cancelExternalDrag(token);
++        }
++
++        @Override
++        public void cancelDragAndDrop(IBinder dragToken) {
++            mDragDropController.cancelDragAndDrop(dragToken, true /* skipAnimation */);
++        }
++
+         @Override
+         public void lockNow() {
+             WindowManagerService.this.lockNow(null);

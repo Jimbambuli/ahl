@@ -206,6 +206,9 @@ step desktopmedia       AHL: the apps' media sessions (MediaSessionService's act
 step desktopclipboard   AHL: the desktop's clipboard as one more participant in ClipboardService's clip (AHL draft 7.3 §9): the desktop's
 #                       selection (the Wayland bridge's wl_data_device, while a window of the world has the keyboard) as a clip of
 #                       the system, an app's clip as the bridge's selection; text and HTML: ahl.DesktopClipboard
+step desktopdrag        AHL: drag and drop between the desktop and the world's windows (the Wayland bridge's wl_data_device): the
+#                       desktop's drag as WindowManager's external drag, an app's drag that leaves its window as the desktop's
+#                       (frameworks-base-0036); text, links, the desktop's files: ahl.DesktopDrag
 step sessionend         AHL: the world ends with the desktop session (logind PrepareForShutdown under a delay inhibitor, the end of the
 #                       session's Flatpak portal): AOSP's shutdown, no sandbox starts after it: ahl.SessionEnd
 #

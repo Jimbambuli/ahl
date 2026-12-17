@@ -33,6 +33,7 @@
 #include <deque>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <string>
 #include <thread>
@@ -445,13 +446,38 @@ struct WaylandFrameComposer::State {
     // receive N TYPE" (wl_data_offer.receive). An app's clip comes from the broker as "clip set T H" with a memfd of its text
     // (T bytes, UTF-8) and its HTML (H bytes after it): a selection of the bridge's (wl_data_source) with the serial of the
     // last input on a window of Android's; without the keyboard on one the compositor takes none (Wayland's rule), the clip
-    // stays in the world. When a program of the desktop replaces the bridge's selection, the broker hears "clip lost". Drag
-    // and drop (the same protocol's enter, motion and drop) is not built: a drag of the desktop over a window is not taken
+    // stays in the world. When a program of the desktop replaces the bridge's selection, the broker hears "clip lost".
+    // Drag and drop (the same protocol's enter, motion and drop; owner's decision 17.12.2026, B) through the broker's
+    // ahl.DesktopDrag: a drag of the desktop over a window of Android's is told as "drag enter N X Y TYPES", "drag move N X
+    // Y" (display pixels), "drag leave N", "drag drop N X Y"; the broker answers "drag accept N 1|0" (a window there takes
+    // drags: wl_data_offer.accept), reads with "drag receive N TYPE" and a pipe, ends it with "drag done N 1|0" (consumed:
+    // wl_data_offer.finish). An app's drag that may leave its window comes as "drag start T U" with a memfd of its text (T
+    // bytes) and text/uri-list (U bytes after it): when the pointer leaves the app's window with the button held, the bridge
+    // carries it on as the desktop's drag (wl_data_device.start_drag with the press's serial) and says "drag out"; the
+    // pointer's button stays held for Android until the broker ended Android's drag ("drag released")
     wl_data_device_manager* dataDevices = nullptr;
     wl_data_device* dataDevice = nullptr;
     std::map<wl_data_offer*, std::vector<std::string>> offers;   // the desktop's offers as announced (data_offer), their types
     wl_data_offer* selectionOffer = nullptr;   // the desktop's selection (wl_data_device.selection), as told
-    wl_data_offer* dragOffer = nullptr;        // a drag of the desktop over a window (not taken)
+    wl_data_offer* dragOffer = nullptr;        // a drag of the desktop over a window of Android's
+    uint32_t dragNo = 0;                       // ... its number, told with "drag enter" (0: none told)
+    uint32_t dragSerial = 0;                   // ... its enter's serial (accept)
+    std::string dragType;                      // ... the type accepted for it (the first one told)
+    int32_t dragTask = 0;                      // ... the window it is over
+    double dragX = 0, dragY = 0;               // ... where on it (logical)
+    std::map<uint32_t, wl_data_offer*> dropped;   // drags dropped on a window of Android's, until the broker's "drag done"
+    struct DragOut {   // an app's drag that may leave its window: its text and links in a memfd
+        std::shared_ptr<::android::base::unique_fd> fd;
+        size_t text = 0, uris = 0;
+        int32_t task = 0;   // the window the pointer's press is on
+    };
+    std::optional<DragOut> dragOut;            // armed while the press lasts ("drag start")
+    std::map<wl_data_source*, DragOut> dragSources;   // the desktop's drags made of apps' drags, until they end
+    bool dragHeld = false;                     // the pointer's buttons stay held for Android until "drag released"
+    bool heldFinger = false;                   // ... the left button as a finger (its window's app takes the pointer so)
+    void dragLine(const std::string& line);
+    void dragOutOf(Task* t);
+    void releaseHeld();
     uint32_t selectionNo = 0;                  // the number of the selection told last ("clip offer N")
     struct ClipOut {   // the world's clip as the bridge's selection: its text and HTML in a memfd
         std::shared_ptr<::android::base::unique_fd> fd;
@@ -534,6 +560,14 @@ struct WaylandFrameComposer::State {
             if (t->surface == s) return t.get();
         return nullptr;
     }
+    Task* taskById(int32_t id) {
+        std::scoped_lock l(mu);
+        auto it = tasks.find(id);
+        return it == tasks.end() ? nullptr : it->second.get();
+    }
+    // a logical position on a task's window -> display pixels (as touchAt)
+    int32_t displayX(const Task* t, double lx) const { return t->x + static_cast<int32_t>(std::lround((lx - t->margin) * scale)); }
+    int32_t displayY(const Task* t, double ly) const { return t->y + static_cast<int32_t>(std::lround((ly - t->margin) * scale)); }
     int32_t logical(int32_t pixels) const { return std::max(1, static_cast<int32_t>(std::lround(pixels / scale))); }
     void touchAt() {   // the pointer's logical position on its window -> display pixels -> the touch screen's axes
         if (pointerTask == nullptr) return;
@@ -723,6 +757,11 @@ void pointerEnter(void* data, wl_pointer*, uint32_t serial, wl_surface* s, wl_fi
 void pointerLeave(void* data, wl_pointer*, uint32_t, wl_surface*) {
     auto* st = static_cast<State*>(data);
     if (st->pointerTask == nullptr) return;
+    if (st->dragOut && st->buttons != 0 && st->band == 0) st->dragOutOf(st->pointerTask);   // (no implicit grab's motion outside)
+    if (st->dragHeld) {   // the app's drag went to the desktop: its button stays held for Android until "drag released"
+        st->pointerTask = nullptr;
+        return;
+    }
     if (st->band == 0) st->pointerOut();
     st->band = 0;
     st->pointerTask = nullptr;
@@ -748,6 +787,14 @@ void pointerMotion(void* data, wl_pointer*, uint32_t, wl_fixed_t x, wl_fixed_t y
         return;
     }
     if (st->finger() && st->buttons == 0) return;
+    if (st->dragOut && st->buttons != 0) {   // an app's drag that may leave its window: outside it, the desktop's
+        const State::Task* t = st->pointerTask;
+        const double m = t->margin;
+        if (st->px < m || st->py < m || st->px >= m + t->w / st->scale || st->py >= m + t->h / st->scale) {
+            st->dragOutOf(st->pointerTask);
+            return;
+        }
+    }
     st->touchAt();
     st->sync(kTouch);
 }
@@ -761,6 +808,10 @@ void pointerButton(void* data, wl_pointer*, uint32_t serial, uint32_t, uint32_t 
     st->seatSerial = serial;
     const bool pressed = state == WL_POINTER_BUTTON_STATE_PRESSED;
     if (pressed) st->pointerTask->pressSerial = serial;
+    if (!pressed && st->dragOut) {   // the app's drag ended in its window: Android's
+        ALOGI("hwc3-wayland: an app's drag ended in its window on task %d", st->pointerTask->id);
+        st->dragOut.reset();
+    }
     if (st->band != 0) {
         if (pressed && button == BTN_LEFT && st->seat != nullptr && st->pointerTask->toplevel != nullptr) {
             ALOGI("hwc3-wayland: task %d: resize from the band, edges %u", st->pointerTask->id, st->band);
@@ -885,26 +936,66 @@ void dataOffer(void* data, wl_data_device*, wl_data_offer* o) {
     st->offers[o];
     wl_data_offer_add_listener(o, &kOffer, st);
 }
-// a drag of the desktop over a window of Android's: not taken (drag and drop is not built), no type accepted
-void dataEnter(void* data, wl_data_device*, uint32_t serial, wl_surface* s, wl_fixed_t, wl_fixed_t, wl_data_offer* o) {
+// the types of a drag the broker takes: text (as the clipboard's) and links or files (text/uri-list)
+constexpr const char* kDragTypes[] = {"text/uri-list", "text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "TEXT", "STRING"};
+
+// a drag of the desktop over a window of Android's (DesktopDrag): told with its types and place (display pixels); nothing is
+// accepted before the broker says that a window there takes drags
+void dataEnter(void* data, wl_data_device*, uint32_t serial, wl_surface* s, wl_fixed_t x, wl_fixed_t y, wl_data_offer* o) {
     auto* st = static_cast<State*>(data);
     if (st->dragOffer != nullptr && st->dragOffer != o) forgetOffer(st, st->dragOffer);
     st->dragOffer = o;
-    if (o == nullptr) return;   // a drag of the bridge's own (none) or without data
-    wl_data_offer_accept(o, serial, nullptr);
+    st->dragNo = 0;
+    if (o == nullptr) return;   // a drag without data
     State::Task* t = st->taskOf(s);
-    ALOGI("hwc3-wayland: a drag of the desktop over task %d: not taken (drag and drop is not built)", t ? t->id : 0);
+    std::string types;
+    const std::vector<std::string>& offered = st->offers[o];
+    for (const char* k : kDragTypes)
+        if (std::find(offered.begin(), offered.end(), k) != offered.end()) types += std::string(" ") + k;
+    wl_data_offer_accept(o, serial, nullptr);
+    if (t == nullptr || t->covered() || types.empty()) {
+        ALOGI("hwc3-wayland: a drag of the desktop over task %d: not taken (%s)", t ? t->id : 0,
+              t == nullptr ? "no window of a task" : types.empty() ? "no text, links or files" : "its task is hidden");
+        return;
+    }
+    wl_data_offer_set_actions(o, WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY, WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY);
+    st->dragNo = ++st->selectionNo;   // (one count with the selections': a number names one offer)
+    st->dragSerial = serial;
+    st->dragType = types.substr(1, types.find(' ', 1) == std::string::npos ? std::string::npos : types.find(' ', 1) - 1);
+    st->dragTask = t->id;
+    st->dragX = wl_fixed_to_double(x);
+    st->dragY = wl_fixed_to_double(y);
+    ALOGI("hwc3-wayland: a drag of the desktop over task %d:%s", t->id, types.c_str());
+    st->tell("drag enter %u %d %d%s", st->dragNo, st->displayX(t, st->dragX), st->displayY(t, st->dragY), types.c_str());
 }
 void dataLeave(void* data, wl_data_device*) {
     auto* st = static_cast<State*>(data);
+    if (st->dragNo != 0) st->tell("drag leave %u", st->dragNo);
     forgetOffer(st, st->dragOffer);
     st->dragOffer = nullptr;
+    st->dragNo = 0;
 }
-void dataMotion(void*, wl_data_device*, uint32_t, wl_fixed_t, wl_fixed_t) {}
+void dataMotion(void* data, wl_data_device*, uint32_t, wl_fixed_t x, wl_fixed_t y) {
+    auto* st = static_cast<State*>(data);
+    if (st->dragNo == 0) return;
+    st->dragX = wl_fixed_to_double(x);
+    st->dragY = wl_fixed_to_double(y);
+    State::Task* t = st->taskById(st->dragTask);
+    if (t != nullptr) st->tell("drag move %u %d %d", st->dragNo, st->displayX(t, st->dragX), st->displayY(t, st->dragY));
+}
+// the drop: the offer stays until the broker tells the drag's end (it reads the data meanwhile)
 void dataDrop(void* data, wl_data_device*) {
     auto* st = static_cast<State*>(data);
-    forgetOffer(st, st->dragOffer);
+    State::Task* t = st->taskById(st->dragTask);
+    if (st->dragNo == 0 || t == nullptr) {
+        forgetOffer(st, st->dragOffer);
+    } else {
+        ALOGI("hwc3-wayland: a drag of the desktop dropped on task %d", t->id);
+        st->dropped[st->dragNo] = st->dragOffer;
+        st->tell("drag drop %u %d %d", st->dragNo, st->displayX(t, st->dragX), st->displayY(t, st->dragY));
+    }
     st->dragOffer = nullptr;
+    st->dragNo = 0;
 }
 // the desktop's selection, sent when a window of Android's gets the keyboard and whenever it changes while it has it: its
 // types to the broker, unless it is the bridge's own (the world's clip) or has none of them. An empty one leaves the world's
@@ -975,6 +1066,44 @@ void sourceDropFinished(void*, wl_data_source*) {}
 void sourceAction(void*, wl_data_source*, uint32_t) {}
 const wl_data_source_listener kSource = {sourceTarget, sourceSend, sourceCancelled, sourceDropPerformed, sourceDropFinished,
                                          sourceAction};
+
+// an app's drag carried on as the desktop's (State::dragOutOf): a program of the desktop reads its text or its links (a thread
+// of its own, as the clip's)
+void dragSourceSend(void* data, wl_data_source* s, const char* type, int32_t fd) {
+    auto* st = static_cast<State*>(data);
+    ::android::base::unique_fd out(fd);
+    auto it = st->dragSources.find(s);
+    if (it == st->dragSources.end()) return;
+    const bool uris = !strcmp(type, "text/uri-list");
+    const State::DragOut d = it->second;
+    const off_t from = uris ? static_cast<off_t>(d.text) : 0;
+    const size_t n = uris ? d.uris : d.text;
+    ALOGI("hwc3-wayland: the desktop reads an app's drag as %s: %zu bytes", type, n);
+    std::thread([d, from, n, out = std::move(out)] {
+        (void)fcntl(out.get(), F_SETFL, fcntl(out.get(), F_GETFL) & ~O_NONBLOCK);
+        char buf[16384];
+        for (size_t done = 0; done < n;) {
+            const ssize_t r = pread(d.fd->get(), buf, std::min(sizeof(buf), n - done), from + static_cast<off_t>(done));
+            if (r <= 0) return;
+            for (ssize_t w = 0; w < r;) {
+                const ssize_t k = write(out.get(), buf + w, static_cast<size_t>(r - w));
+                if (k <= 0) return;
+                w += k;
+            }
+            done += static_cast<size_t>(r);
+        }
+    }).detach();
+}
+void dragSourceEnd(State* st, wl_data_source* s, const char* how) {
+    ALOGI("hwc3-wayland: an app's drag on the desktop %s", how);
+    st->dragSources.erase(s);
+    wl_data_source_destroy(s);
+}
+void dragSourceCancelled(void* data, wl_data_source* s) { dragSourceEnd(static_cast<State*>(data), s, "ended: not taken"); }
+void dragSourceDropPerformed(void*, wl_data_source*) { ALOGI("hwc3-wayland: an app's drag on the desktop dropped"); }
+void dragSourceFinished(void* data, wl_data_source* s) { dragSourceEnd(static_cast<State*>(data), s, "taken"); }
+const wl_data_source_listener kDragSource = {sourceTarget, dragSourceSend, dragSourceCancelled, dragSourceDropPerformed,
+                                             dragSourceFinished, sourceAction};
 
 void seatCapabilities(void* data, wl_seat* seat, uint32_t caps) {
     auto* st = static_cast<State*>(data);
@@ -1710,6 +1839,109 @@ void State::clipLine(const std::string& line) {
     ALOGE("hwc3-wayland: %s?", line.c_str());
 }
 
+// the broker's lines of drag and drop (ahl.DesktopDrag; State::dragOffer): "drag accept N 1|0" (a window under the desktop's
+// drag N takes drags), "drag receive N TYPE" with the write end of a pipe (the drag's data in that type), "drag done N 1|0"
+// (its end: consumed or not); "drag start T U" with a memfd (an app's drag that may leave its window: T bytes of text, U of
+// text/uri-list), "drag released" (Android's drag that went to the desktop ended: the pointer's buttons go)
+void State::dragLine(const std::string& line) {
+    uint32_t no = 0, yes = 0;
+    char type[64];
+    size_t text = 0, uris = 0;
+    if (sscanf(line.c_str(), "drag accept %u %u", &no, &yes) == 2) {
+        if (no != dragNo || dragOffer == nullptr) return;   // (it left meanwhile)
+        wl_data_offer_accept(dragOffer, dragSerial, yes ? dragType.c_str() : nullptr);
+        ALOGI("hwc3-wayland: the desktop's drag %u: %s", no, yes ? "taken by the window under it" : "no window under it takes it");
+        return;
+    }
+    if (sscanf(line.c_str(), "drag receive %u %63s", &no, type) == 2) {
+        if (received.empty()) {
+            ALOGE("hwc3-wayland: %s without its pipe", line.c_str());
+            return;
+        }
+        ::android::base::unique_fd fd = std::move(received.front());
+        received.pop_front();
+        wl_data_offer* o = no == dragNo ? dragOffer : dropped.count(no) != 0 ? dropped[no] : nullptr;
+        if (o == nullptr) {
+            ALOGI("hwc3-wayland: the desktop's drag %u is gone: nothing to read", no);
+            return;
+        }
+        wl_data_offer_receive(o, type, fd.get());
+        ALOGI("hwc3-wayland: the broker reads the desktop's drag %u as %s", no, type);
+        return;
+    }
+    if (sscanf(line.c_str(), "drag done %u %u", &no, &yes) == 2) {
+        auto it = dropped.find(no);
+        if (it == dropped.end()) return;
+        if (yes) wl_data_offer_finish(it->second);
+        ALOGI("hwc3-wayland: the desktop's drag %u %s", no, yes ? "was taken: finished" : "was not taken");
+        forgetOffer(this, it->second);
+        dropped.erase(it);
+        return;
+    }
+    if (sscanf(line.c_str(), "drag start %zu %zu", &text, &uris) == 2) {
+        if (received.empty()) {
+            ALOGE("hwc3-wayland: %s without its memfd", line.c_str());
+            return;
+        }
+        auto fd = std::make_shared<::android::base::unique_fd>(std::move(received.front()));
+        received.pop_front();
+        struct stat sb;
+        if (fstat(fd->get(), &sb) != 0 || static_cast<size_t>(sb.st_size) < text + uris) {
+            ALOGE("hwc3-wayland: %s: the memfd has not that much", line.c_str());
+            return;
+        }
+        if (pointerTask == nullptr || buttons == 0 || dataDevice == nullptr) {   // (the press ended meanwhile)
+            ALOGI("hwc3-wayland: an app's drag: no press of the pointer on a window of Android's: it stays Android's");
+            return;
+        }
+        dragOut = DragOut{fd, text, uris, pointerTask->id};
+        ALOGI("hwc3-wayland: an app's drag on task %d may leave its window: %zu bytes of text, %zu of links", pointerTask->id,
+              text, uris);
+        return;
+    }
+    if (line == "drag released") {
+        if (dragHeld) releaseHeld();
+        return;
+    }
+    ALOGE("hwc3-wayland: %s?", line.c_str());
+}
+
+// the pointer with the button held leaves the window of the app's drag (dragOut): the desktop's drag from the press, with the
+// app's text and links; Android's drag ends without a drop (the broker, "drag out"), its button stays held until then
+void State::dragOutOf(Task* t) {
+    const DragOut d = *dragOut;
+    dragOut.reset();
+    if (t == nullptr || t->id != d.task || t->pressSerial == 0) return;
+    wl_data_source* s = wl_data_device_manager_create_data_source(dataDevices);
+    wl_data_source_add_listener(s, &kDragSource, this);
+    if (d.text > 0)
+        for (const char* k : kClipTextTypes) wl_data_source_offer(s, k);
+    if (d.uris > 0) wl_data_source_offer(s, "text/uri-list");
+    wl_data_source_set_actions(s, WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY);
+    dragSources[s] = d;
+    wl_data_device_start_drag(dataDevice, s, t->surface, nullptr, t->pressSerial);
+    dragHeld = true;
+    heldFinger = finger();
+    ALOGI("hwc3-wayland: an app's drag left its window on task %d: the desktop's drag (serial %u)", t->id, t->pressSerial);
+    tell("drag out");
+}
+
+// the buttons held for Android's drag that went to the desktop go (the pointer is elsewhere: no hover either)
+void State::releaseHeld() {
+    dragHeld = false;
+    if (heldFinger) {
+        input(kTouch, EV_KEY, BTN_TOUCH, 0);
+    } else {
+        for (uint32_t i = 0; i < 32; i++)
+            if (buttons & (1u << i)) input(kTouch, EV_KEY, static_cast<int32_t>(BTN_MOUSE + i), 0);
+        input(kTouch, EV_KEY, BTN_TOOL_MOUSE, 0);
+    }
+    sync(kTouch);
+    buttons = 0;
+    hovering = false;
+    ALOGI("hwc3-wayland: Android's drag that went to the desktop ended: the pointer's buttons released");
+}
+
 // the broker's lines (ahl.DesktopTasks), told as soon as Android knows a task, before or after its first layers: "app ID APPID
 // TITLE", the task's window is made named as its app (again: a new title); "home ID", the home task is no window of the
 // desktop (draft 7.2 §8): it gets none, its layers make none; "removed ID", the task is gone (its window goes without
@@ -1728,6 +1960,10 @@ void State::clipLine(const std::string& line) {
 void State::taskLine(const std::string& line) {
     if (line.rfind("clip ", 0) == 0) {
         clipLine(line);
+        return;
+    }
+    if (line.rfind("drag ", 0) == 0) {
+        dragLine(line);
         return;
     }
     int32_t id = 0, n = 0;

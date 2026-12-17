@@ -67,7 +67,8 @@ import java.nio.charset.StandardCharsets;
  * word on each but "dialog", AHL draft 7.3 §8); and what a window's bar asks of the desktop (request): "move ID" (also of a
  * system dialog's window), "edge ID EDGES",
  * "menu ID X Y", "minimize ID", "maximize ID on|off" (and "close": the task removed as the bridge's "close"); "clip receive N
- * TYPE" and "clip set T H" with a descriptor (the clipboard, DesktopClipboard).
+ * TYPE" and "clip set T H" with a descriptor (the clipboard, DesktopClipboard); "drag ..." both ways (drag and drop,
+ * DesktopDrag).
  * The world's bars of the windows (caption, navigation bar) are WindowBar's; it hears the bar, the decoration, the state, the
  * title and the desktop's active window from here.
  * The shell's "cmd ahl.desktop_tasks request ID move|edge|menu|minimize|maximize|close [ARGS]" asks the same (tests,
@@ -246,6 +247,8 @@ final class DesktopTasks {
                         atm.setFocusedTask(id);
                     } else if (w[0].equals("clip")) {
                         DesktopClipboard.line(w);
+                    } else if (w[0].equals("drag")) {
+                        DesktopDrag.line(w);
                     } else if (w[0].equals("outside") || w[0].equals("inside")) {
                         focusedOutside(w[0].equals("outside"));
                     } else if (w[0].equals("blur")) {
@@ -530,6 +533,9 @@ final class DesktopTasks {
 
     /** a line of the clipboard to the bridge, with its descriptor (DesktopClipboard) */
     static void clip(String line, java.io.FileDescriptor fd) { send(line, fd); }
+
+    /** a line of drag and drop to the bridge, with its descriptor or null (DesktopDrag) */
+    static void dragLine(String line, java.io.FileDescriptor fd) { send(line, fd); }
 
     /** the line, with the descriptor fd (null: none) in the same write (SCM_RIGHTS on its first byte) */
     private static synchronized void send(String line, java.io.FileDescriptor fd) {

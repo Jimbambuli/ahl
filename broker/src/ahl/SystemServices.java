@@ -412,6 +412,8 @@ final class SystemServices {
         steps.put("desktopmedia", () -> DesktopMedia.start(ctx));
         // AHL: the desktop's clipboard and ClipboardService's clip (the Wayland bridge's wl_data_device)
         steps.put("desktopclipboard", () -> DesktopClipboard.start(ctx));
+        // AHL: drag and drop between the desktop and the world's windows (the Wayland bridge's wl_data_device)
+        steps.put("desktopdrag", DesktopDrag::start);
         // AHL: the world ends with the desktop session (logind's PrepareForShutdown, the end of the session's Flatpak portal):
         // AOSP's shutdown, and no sandbox starts any more
         steps.put("sessionend", () -> SessionEnd.start(ctx));
