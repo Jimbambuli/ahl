@@ -1,0 +1,13 @@
+# AHL's service ahl.bluetooth (vendor/ahl/hal/bluetooth, ahl_bluetooth_service.rc): the Bluetooth stack app's way to the
+# desktop's BlueZ, in the place of a device's Bluetooth HAL (hal_bluetooth). init starts it as a lazy service in the domain
+# of its executable's label (ahl.Hals); its peer is the Bluetooth app's domain (bluetooth), as the HAL's on a device.
+type ahl_bluetooth_service, domain, coredomain;
+type ahl_bluetooth_service_exec, system_file_type, exec_type, file_type;
+init_daemon_domain(ahl_bluetooth_service)
+
+type ahl_bluetooth_service_service, service_manager_type;
+binder_use(ahl_bluetooth_service)
+add_service(ahl_bluetooth_service, ahl_bluetooth_service_service)
+allow bluetooth ahl_bluetooth_service_service:service_manager find;
+binder_call(bluetooth, ahl_bluetooth_service)
+binder_call(ahl_bluetooth_service, bluetooth)
