@@ -17,6 +17,7 @@ waitfor 'PIM done caldel' 120
 start deny ${PIM}2/$PIM.Main --es url deny; waitfor 'PIM done deny' 30
 applog $PIM > $O/api.log; applog ${PIM}2 > $O/api2.log
 # pick: ACTION_PICK in the Contacts app, the one contact tapped (its list item: the first ContactListItemView)
+sh activity force-stop $PIM   # a new instance takes the steps (a running one gets the intent as onNewIntent)
 start pick $PIM/.Main --es url cadd,pick; waitfor 'PIM done cadd' 30; sleep 4
 views com.android.contacts/ > $O/views-pick.txt 2>&1
 tap ContactListItemView#1 com.android.contacts/; waitfor 'PIM picked' 15

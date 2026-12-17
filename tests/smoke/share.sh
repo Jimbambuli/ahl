@@ -29,12 +29,14 @@ kill $PF $BD 2>/dev/null; wait $PF $BD 2>/dev/null
 applog $A > $O/app.log
 P=$O/portal.log X=$O/app.log
 c() { if grep -qE -- "$2" $3 2>/dev/null; then echo "ok   $1"; else echo "FAIL $1   ($2)"; ok=1; fi >> $O/summary.txt; }
-c "choosers list the desktop: a link (beside the app's viewer)" "^SH targets view-https .*$A/$A.Main\\\$Viewer=Share viewer.* $D/$D.DesktopOpen=Desktop application" $X
-c "... a file" "^SH targets view-file .*$D/$D.DesktopOpen=Desktop application" $X
-c "... shared text (beside the app's receiver): as an e-mail" "^SH targets send-text .*$D/$D.DesktopMail=E-mail \\(desktop\\)" $X
-c "... a shared file: a desktop program, an e-mail" "^SH targets send-file .*$D/$D.DesktopOpen=Desktop application.*$D/$D.DesktopMail=E-mail \\(desktop\\)|^SH targets send-file .*$D/$D.DesktopMail=E-mail \\(desktop\\).*$D/$D.DesktopOpen=Desktop application" $X
-c "... a mailto: link" "^SH targets sendto-mailto .*$D/$D.DesktopMail=E-mail \\(desktop\\)" $X
-no=$(grep -c '^SH FAILED' $X); c "every intent started" "^SH done" $X; [ "$no" = 0 ] || { echo "FAIL ... $no failed" >> $O/summary.txt; ok=1; }
+# (a link: the desktop's browser is the device's browser, which hides apps that handle links of no verified domain, the
+# app's viewer among them, as on a device with a browser: DomainVerificationService)
+c "choosers list the desktop: a link (its browser)" "SH targets view-https $D/$D.DesktopOpen=Desktop application" $X
+c "... a file" "SH targets view-file .*$D/$D.DesktopOpen=Desktop application" $X
+c "... shared text (beside the app's receiver): as an e-mail" "SH targets send-text .*$D/$D.DesktopMail=E-mail \\(desktop\\).*$A/$A.Main\\\$Receiver=Share receiver" $X
+c "... a shared file: a desktop program, an e-mail" "SH targets send-file .*$D/$D.DesktopOpen=Desktop application.*$D/$D.DesktopMail=E-mail \\(desktop\\)|SH targets send-file .*$D/$D.DesktopMail=E-mail \\(desktop\\).*$D/$D.DesktopOpen=Desktop application" $X
+c "... a mailto: link" "SH targets sendto-mailto .*$D/$D.DesktopMail=E-mail \\(desktop\\)" $X
+no=$(grep -c 'SH FAILED' $X); c "every intent started" "SH done" $X; [ "$no" = 0 ] || { echo "FAIL ... $no failed" >> $O/summary.txt; ok=1; }
 c "a link to the desktop (OpenURI)" "^OpenURI https://example.org/a\\?b=c \\{\\}" $P
 c "a file to the desktop: a copy with its name, its bytes, the desktop asks for the program" "^OpenFile /.*/desktop-open/[a-z0-9]+/bild.png same=True bytes=b'.x89PNG' \\{'ask': True\\}" $P
 c "... read with the target's grant" "broker: desktop open: OpenFile bild.png from uid" $O/broker.log
