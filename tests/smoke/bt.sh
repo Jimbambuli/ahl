@@ -223,6 +223,11 @@ mark $P; n0=$N0; run c-legacy $P3 legacyon; since > $O/c-legacy.txt
 remark $P $n0; step c-legacy-on 'recv STATE_CHANGED 11 12' 20
 grep -c "^Set $HCI Powered True" $FL > $O/c-legacy-set.txt; grep -c 'Powered' $FL > $O/c-legacy-sets.txt
 mark $P; c set $HCI $AD Powered false; step c-desktop-off2 'recv STATE_CHANGED 13 10' 20
+# a switch-on for BLE alone (enableBle: an app, or the setting ble_scan_always_enabled) with the desktop's adapter off: it
+# stays off, and so does Android's Bluetooth
+sleep 1; sh settings get global bluetooth_on > $O/c-ble.txt 2>&1
+p0=$(grep -c "^Set $HCI Powered True" $FL); mark $P; sh bluetooth_manager enableBle > $O/c-enableble.txt 2>&1; none c-ble-off 'recv STATE_CHANGED 11 12' 4
+echo "powered-on $(( $(grep -c "^Set $HCI Powered True" $FL) - p0 ))" >> $O/c-ble.txt; sh bluetooth_manager disableBle >> $O/c-enableble.txt 2>&1
 # ACTION_REQUEST_ENABLE: the Settings app asks the user; the answer "Allow" switches it on
 # (the other app's window, which may lie over the dialog, goes first: the tap is the display's)
 run c-finish $P3 finish; sleep 1
@@ -307,6 +312,7 @@ chk "the desktop switches the adapter off: Android's Bluetooth goes off (STATE_O
 chk "bluetoothd ends and comes back: off, then on with name and devices again; no crash of the stack, the system or the helper" "stepped bluez-gone && stepped bluez-back && grep -q 'BT state 12 enabled true' $O/a-back.txt && grep -q 'BT try bonded = \[C0:00:00:00:00:01 ' $O/a-back.txt && ! grep -aqE 'FATAL EXCEPTION|hals: ahl_bluetooth exited' $O/a-logcat.txt $O/a-broker.log"
 chk "Android's own off and on: the world's session ends and begins; the desktop's adapter is never switched off" "stepped android-off && stepped android-on && ! grep -qE '^Set $HCI Powered (False|false)' $O/fake-a.log $O/fake-c.log"
 chk "bluetoothd without an adapter at the start: neither feature nor service, no adapter for an app, no helper started" "grep -q 'BT features false false adapter false' $O/b2-state.txt && grep -q 'broker: no Bluetooth service' $O/b2-broker.log && ! grep -q 'hals: started ahl_bluetooth' $O/b2-broker.log && grep -q 'GetManagedObjects' $O/fake-b2.log"
+chk "a switch-on for BLE alone (enableBle) with the desktop's adapter off: the adapter stays off, Android's Bluetooth too (its setting followed the desktop's switch-off)" "grep -qx 0 $O/c-ble.txt && grep -qx 'powered-on 0' $O/c-ble.txt && stepped c-ble-off && grep -aq 'a switch-on for BLE alone: the desktop.s Bluetooth adapter stays off' $O/c-logcat.txt"
 chk "a GATT client with autoConnect: connected; the device drops the link, the stack connects again" "stepped auto-up && stepped auto-lost && stepped auto-again"
 chk "no BlueZ at the start: neither feature nor service, no adapter for an app, no helper started" "grep -q 'BT features false false adapter false' $O/b-state.txt && grep -q \"Can't find service: bluetooth_manager\" $O/b-dumpsys-manager.txt && grep -q 'broker: no Bluetooth service' $O/b-broker.log && ! grep -q 'hals: started ahl_bluetooth' $O/b-broker.log"
 chk "the adapter off at the start: the feature and the adapter are there, Android's Bluetooth is off (the setting follows the desktop)" "grep -q 'BT features true true adapter true' $O/c-state.txt && grep -q 'BT state 10 enabled false' $O/c-state.txt && grep -qx 0 $O/c-setting.txt"
