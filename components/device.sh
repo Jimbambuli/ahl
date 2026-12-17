@@ -193,11 +193,12 @@ for l in sys.stdin:
   du -sh $OUT/system $OUT/vendor $OUT/apex
 }
 # Vulkan of the world's bionic processes (AHL draft 7.2 §11): Mesa's Venus driver of the tree (external/mesa3d with
-# aosp/patches/external-mesa3d-0001), vendor/lib64/hw/vulkan.virtio.so as ro.hardware.vulkan=virtio loads it. Soong builds
+# aosp/patches/external-mesa3d-*), vendor/lib64/hw/vulkan.virtio.so as ro.hardware.vulkan=virtio loads it. Soong builds
 # no Venus, so Meson with the tree's clang against the NDK sysroot (as the natives above); android-stub: Mesa's stub
 # libraries of libcutils, libhardware, liblog, libnativewindow and libsync for the link, the world's at run time; libdrm the
 # world's vendor library (minigbm's). It reaches its render server over vtest (device-world.sh: debug.mesa.vn.debug,
-# debug.mesa.vtest.socket.name; broker/box.sh hal), Gralloc buffers through minigbm's gralloc0 module (u_gralloc CrOS API).
+# debug.mesa.vtest.socket.name; broker/box.sh hal), Gralloc buffers through minigbm's gralloc0 module (u_gralloc CrOS API;
+# a YUV buffer's model and range from its dataspace: external-minigbm-0002, external-mesa3d-0002).
 mesa_venus() {   # SRC: Mesa's source
   local src=$1 B=$BUILD/mesa-venus-$ARCH S=$X/out/soong/ndk/sysroot I=$X/out/soong/.intermediates
   # the tree's default clang (Soong's ClangDefaultVersion) and its NDK libc++, linked statically (Mesa's few C++ files)
