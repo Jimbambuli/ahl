@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A static overlay of the Wi-Fi module's resources (tests/smoke/wifi.sh) as a product's partition would have it: the
+     module's switch config_wifiExternallyManaged off. The part binds it into /product/overlay of a second start of the world. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.jimbambuli.ahl.wifioff"
+    android:versionCode="1" android:versionName="1.0">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36" />
+    <overlay android:targetPackage="com.android.wifi.resources" android:targetName="WifiCustomization"
+        android:isStatic="true" android:priority="100" />
+    <application android:hasCode="false" />
+</manifest>

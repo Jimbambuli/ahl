@@ -54,6 +54,8 @@ public class Main extends Activity {
             if (st.contains("keep")) try { keep(app); } catch (Throwable e) { log("keep FAILED " + e); e.printStackTrace(); }
             if (("," + st + ",").contains(",net,")) try { net(app); } catch (Throwable e) { log("net FAILED " + e); }
             if (st.contains("wifiloc")) try { wifiLocation(app); } catch (Throwable e) { log("wifiloc FAILED " + e); e.printStackTrace(); }
+            if (st.contains("wifiold")) try { wifiOld(app); } catch (Throwable e) { log("wifiold FAILED " + e); e.printStackTrace(); }
+            if (st.contains("wifispec")) try { wifiSpecifier(app); } catch (Throwable e) { log("wifispec FAILED " + e); e.printStackTrace(); }
             if (st.contains("multinet")) try { multinet(app); } catch (Throwable e) { log("multinet FAILED " + e); e.printStackTrace(); }
             if (st.contains("vpn")) try { vpn(app); } catch (Throwable e) { log("vpn FAILED " + e); e.printStackTrace(); }
             if (st.contains("nsd")) try { nsd(app); } catch (Throwable e) { log("nsd FAILED " + e); e.printStackTrace(); }
@@ -305,6 +307,40 @@ public class Main extends Activity {
     }
 
     /** With the location permission and the location on: the SSID, the scan results and a scan of the desktop's Wi-Fi. */
+    /** An app of an old target SDK (systest28, target 28: before Q an app may switch Wi-Fi and read the saved networks with
+     *  the location permission): its radio switch, the Wi-Fi state after it, and the saved networks it sees. */
+    static void wifiOld(Context c) throws Exception {
+        android.net.wifi.WifiManager wm = c.getSystemService(android.net.wifi.WifiManager.class);
+        if (wm == null) { log("wifiold manager null"); return; }
+        boolean off = wm.setWifiEnabled(false);
+        Thread.sleep(500);
+        StringBuilder b = new StringBuilder();
+        for (android.net.wifi.WifiConfiguration w : wm.getConfiguredNetworks()) b.append(' ').append(w.SSID).append('/').append(w.networkId);
+        log("wifiold target " + c.getApplicationInfo().targetSdkVersion + " setWifiEnabled " + off + " state " + wm.getWifiState() + " saved" + b);
+    }
+
+    /** A request for a local Wi-Fi network by its SSID (WifiNetworkSpecifier, e.g. an IoT device's setup): available,
+     *  unavailable or nothing within 10 s; the Wi-Fi state afterwards. */
+    static void wifiSpecifier(Context c) throws Exception {
+        ConnectivityManager cm = c.getSystemService(ConnectivityManager.class);
+        android.net.wifi.WifiManager wm = c.getSystemService(android.net.wifi.WifiManager.class);
+        if (wm == null) { log("wifispec manager null"); return; }
+        java.util.concurrent.LinkedBlockingQueue<String> got = new java.util.concurrent.LinkedBlockingQueue<>();
+        ConnectivityManager.NetworkCallback cb = new ConnectivityManager.NetworkCallback() {
+            @Override public void onAvailable(Network n) { got.add("available"); }
+            @Override public void onUnavailable() { got.add("unavailable"); }
+        };
+        android.net.NetworkRequest r = new android.net.NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .setNetworkSpecifier(new android.net.wifi.WifiNetworkSpecifier.Builder().setSsid("ahl-geraet").setWpa2Passphrase("ahl-test-1234").build())
+                .build();
+        long t0 = System.currentTimeMillis();
+        try { cm.requestNetwork(r, cb, 10000); } catch (RuntimeException e) { log("wifispec request " + e); return; }
+        String a = got.poll(12, java.util.concurrent.TimeUnit.SECONDS);
+        log("wifispec result " + a + " after " + ((System.currentTimeMillis() - t0) / 1000) + " s state " + wm.getWifiState());
+        try { cm.unregisterNetworkCallback(cb); } catch (RuntimeException e) { }
+    }
+
     static void wifiLocation(Context c) throws Exception {
         android.net.wifi.WifiManager wm = c.getSystemService(android.net.wifi.WifiManager.class);
         if (wm == null) { log("wifiloc manager null"); return; }   // no Wi-Fi device

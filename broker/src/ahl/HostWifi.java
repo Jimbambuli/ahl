@@ -4,6 +4,7 @@ import android.net.DhcpInfo;
 import android.net.wifi.IExternalWifiController;
 import android.net.wifi.IWifiManager;
 import android.net.wifi.ScanResult;
+import android.net.wifi.WifiConfiguration;
 import android.net.wifi.WifiManager;
 import android.net.wifi.WifiSsid;
 import java.net.Inet4Address;
@@ -20,28 +21,43 @@ import java.util.concurrent.Executors;
  * what NetworkManager has: the Wi-Fi state (enabled while its radio switch is on and it runs a Wi-Fi device), the connection
  * (the Wi-Fi network of NetworkAgents, the same WifiInfo as its TransportInfo) with its DHCP info, and the access points of
  * its Wi-Fi devices as scan results whenever a scan of NetworkManager's ends (LastScan); an app's scan request is a
- * RequestScan of NetworkManager. Without NetworkManager (the kernel's interfaces, HostNetwork): enabled while a Wi-Fi
+ * RequestScan of NetworkManager; its saved Wi-Fi connections are WifiService's saved networks (getConfiguredNetworks of a
+ * privileged caller, `cmd netpolicy list wifi-networks`). Without NetworkManager (the kernel's interfaces, HostNetwork): enabled while a Wi-Fi
  * interface is up, no scans. Changes from Android are refused as on a managed device: the user restrictions
- * DISALLOW_CHANGE_WIFI_STATE, DISALLOW_CONFIG_WIFI and DISALLOW_ADD_WIFI_CONFIG of the system user (set at every start, they
- * are persistent restrictions of UserManagerService).
+ * DISALLOW_CHANGE_WIFI_STATE, DISALLOW_CONFIG_WIFI and DISALLOW_ADD_WIFI_CONFIG of the system user (persistent restrictions
+ * of UserManagerService: set at every start while the module takes the desktop's Wi-Fi, cleared at a start without it).
  */
 final class HostWifi {
-    static final String NM = HostNetwork.NM, NMP = HostNetwork.NMP, WIRELESS = NM + ".Device.Wireless";
+    static final String NM = HostNetwork.NM, NMP = HostNetwork.NMP, WIRELESS = NM + ".Device.Wireless", SETTINGS = NM + ".Settings";
     private final IWifiManager wifi;
     private final ExecutorService exec = Executors.newSingleThreadExecutor(r -> new Thread(r, "HostWifi"));
     private Dbus bus;                       // NetworkManager's; null: the kernel's interfaces
     private HostNetwork.State connection;   // the Wi-Fi network (NetworkAgents), or null
-    private String sent = "", sentScan = "";
+    private String sent = "", sentScan = "", sentSaved;
 
-    /** null: no WifiService (no FEATURE_WIFI: the desktop has no Wi-Fi device). */
+    /** null: no WifiService (no FEATURE_WIFI: the desktop has no Wi-Fi device), or one that does not take the desktop's
+     *  Wi-Fi (config_wifiExternallyManaged off). The user restrictions follow the switch: set while it is on, cleared
+     *  when it is off (the restrictions of the system user's own, UserManager's base restrictions; a device policy's
+     *  are its own and stay). */
     static HostWifi start(android.content.Context ctx) {
         IWifiManager w = IWifiManager.Stub.asInterface(android.os.ServiceManager.getService(android.content.Context.WIFI_SERVICE));
         if (w == null) return null;
+        HostWifi h = new HostWifi(w);
+        boolean managed;
+        try {
+            w.setExternalWifiController(new IExternalWifiController.Stub() {
+                @Override public void startScan() { h.exec.execute(h::requestScan); }
+            });
+            managed = true;
+        } catch (android.os.RemoteException | UnsupportedOperationException e) {   // the module's switch is off
+            D.log("broker: wifi: WifiService does not take the desktop's Wi-Fi: " + e);
+            managed = false;
+        }
         android.os.UserManager um = ctx.getSystemService(android.os.UserManager.class);
         for (String r : new String[] {android.os.UserManager.DISALLOW_CHANGE_WIFI_STATE, android.os.UserManager.DISALLOW_CONFIG_WIFI,
                 android.os.UserManager.DISALLOW_ADD_WIFI_CONFIG})
-            um.setUserRestriction(r, true, android.os.UserHandle.SYSTEM);
-        HostWifi h = new HostWifi(w);
+            um.setUserRestriction(r, managed, android.os.UserHandle.SYSTEM);
+        if (!managed) return null;
         h.exec.execute(h::open);
         return h;
     }
@@ -57,18 +73,15 @@ final class HostWifi {
             if (bus != null) bus.close();
             bus = null;
         }
-        try {
-            wifi.setExternalWifiController(new IExternalWifiController.Stub() {
-                @Override public void startScan() { exec.execute(HostWifi.this::requestScan); }
-            });
-        } catch (android.os.RemoteException | UnsupportedOperationException e) {   // the module's overlay is not there
-            D.log("broker: wifi: WifiService does not take the desktop's Wi-Fi: " + e);
-            return;
-        }
         if (bus != null) bus.subscribe(NM, null, Dbus.PROPS, "PropertiesChanged", (p, i, m, a) -> {
             String itf = (String) a[0];
             if (itf.equals(NM) || itf.equals(NM + ".Device") || itf.equals(WIRELESS)) exec.execute(this::report);
         });
+        if (bus != null) bus.subscribe(NM, null, SETTINGS, null, (p, i, m, a) -> {
+            if (m.equals("NewConnection") || m.equals("ConnectionRemoved")) exec.execute(this::saved);
+        });
+        if (bus != null) bus.subscribe(NM, null, SETTINGS + ".Connection", "Updated", (p, i, m, a) -> exec.execute(this::saved));
+        saved();
         report();
     }
 
@@ -128,6 +141,59 @@ final class HostWifi {
                 sentScan = sk;
             } else if (state != WifiManager.WIFI_STATE_ENABLED) sentScan = "";
         } catch (android.os.RemoteException e) { D.log("broker: wifi: " + e); }
+    }
+
+    /** NetworkManager's saved Wi-Fi connections (Settings, type 802-11-wireless) to WifiService as its saved networks, if
+     *  they changed: none without NetworkManager. */
+    private void saved() {
+        List<WifiConfiguration> r = new ArrayList<>();
+        StringBuilder key = new StringBuilder();
+        if (bus != null) try {
+            for (Object c : (Object[]) toArray(bus.call(NM, NMP + "/Settings", SETTINGS, "ListConnections", "")[0])) {
+                @SuppressWarnings("unchecked") Map<String, Map<String, Object>> s =
+                        (Map<String, Map<String, Object>>) bus.call(NM, (String) c, SETTINGS + ".Connection", "GetSettings", "")[0];
+                WifiConfiguration w = configuration((String) c, s);
+                if (w == null) continue;
+                r.add(w);
+                key.append(c).append(' ').append(w.SSID).append(' ').append(s.get("802-11-wireless-security") == null ? null : s.get("802-11-wireless-security").get("key-mgmt"))
+                        .append(' ').append(w.meteredOverride).append(' ').append(w.hiddenSSID).append('\n');
+            }
+        } catch (Dbus.Error | RuntimeException e) { D.log("broker: wifi: saved networks: " + e); }   // changes just now: a signal follows
+        if (key.toString().equals(sentSaved)) return;
+        try {
+            wifi.updateExternalSavedNetworks(r);
+            D.log("broker: wifi: saved networks " + r.size());
+            sentSaved = key.toString();
+        } catch (android.os.RemoteException e) { D.log("broker: wifi: " + e); }
+    }
+
+    /** A saved connection of NetworkManager (GetSettings, no secrets) as WifiService's saved network, or null if it is no
+     *  Wi-Fi connection of a station (802-11-wireless mode infrastructure): the SSID, the network id its number in
+     *  NetworkManager's settings (.../Settings/N, as the connection's WifiInfo has it: NetworkAgents), the security type from
+     *  its key management (802-11-wireless-security key-mgmt: none WEP, wpa-psk PSK, sae SAE, owe OWE, wpa-eap and ieee8021x
+     *  EAP, wpa-eap-suite-b-192 EAP Suite B; no section: open), hidden, metered (connection.metered 1 yes, 2 no, else none). */
+    static WifiConfiguration configuration(String path, Map<String, Map<String, Object>> s) {
+        Map<String, Object> con = s.get("connection"), wl = s.get("802-11-wireless"), sec = s.get("802-11-wireless-security");
+        if (con == null || wl == null || !"802-11-wireless".equals(HostNetwork.str(con.get("type")))) return null;
+        String mode = HostNetwork.str(wl.get("mode"));
+        if (mode != null && !mode.equals("infrastructure")) return null;   // an access point or ad hoc network of the desktop's own
+        if (!(wl.get("ssid") instanceof byte[])) return null;
+        WifiConfiguration w = new WifiConfiguration();
+        w.SSID = WifiSsid.fromBytes((byte[]) wl.get("ssid")).toString();
+        if (path.matches(".*/Settings/[0-9]+")) w.networkId = Integer.parseInt(path.substring(path.lastIndexOf('/') + 1));
+        String km = sec == null ? null : HostNetwork.str(sec.get("key-mgmt"));
+        w.setSecurityParams(km == null ? WifiConfiguration.SECURITY_TYPE_OPEN
+                : km.equals("none") ? WifiConfiguration.SECURITY_TYPE_WEP
+                : km.equals("wpa-psk") ? WifiConfiguration.SECURITY_TYPE_PSK
+                : km.equals("sae") ? WifiConfiguration.SECURITY_TYPE_SAE
+                : km.equals("owe") ? WifiConfiguration.SECURITY_TYPE_OWE
+                : km.equals("wpa-eap-suite-b-192") ? WifiConfiguration.SECURITY_TYPE_EAP_WPA3_ENTERPRISE_192_BIT
+                : WifiConfiguration.SECURITY_TYPE_EAP);
+        w.hiddenSSID = Boolean.TRUE.equals(wl.get("hidden"));
+        int metered = HostNetwork.num(con.get("metered"));
+        w.meteredOverride = metered == 1 ? WifiConfiguration.METERED_OVERRIDE_METERED
+                : metered == 2 ? WifiConfiguration.METERED_OVERRIDE_NOT_METERED : WifiConfiguration.METERED_OVERRIDE_NONE;
+        return w;
     }
 
     /** An app's startScan (WifiService's throttling and permission checks passed): NetworkManager's RequestScan on its Wi-Fi
