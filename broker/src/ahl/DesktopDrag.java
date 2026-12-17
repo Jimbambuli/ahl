@@ -363,14 +363,20 @@ final class DesktopDrag {
      *  null: the portal took none). The transfer's connection is outBus. */
     private static String export(List<android.os.ParcelFileDescriptor> fds, List<String> docs, int uid) {
         Dbus b = null;
+        List<android.os.ParcelFileDescriptor> paths = new ArrayList<>();
         try {
             b = Dbus.session();
             final String P = "org.freedesktop.portal.Documents", O = "/org/freedesktop/portal/documents";
             String mount = mountPoint(b);
             List<Integer> ns = new ArrayList<>();
             for (android.os.ParcelFileDescriptor f : fds) {
-                ns.add(f.getFd());
-                String id = (String) b.call(P, O, P, "Add", "hbb", f.getFd(), true, false)[0];
+                // the portal takes a file by an O_PATH descriptor (Linux: 010000000; not in OsConstants)
+                FileDescriptor p = Os.open("/proc/self/fd/" + f.getFd(), 010000000 | OsConstants.O_CLOEXEC, 0);
+                android.os.ParcelFileDescriptor pp;
+                try { pp = android.os.ParcelFileDescriptor.dup(p); } finally { Os.close(p); }
+                paths.add(pp);
+                ns.add(pp.getFd());
+                String id = (String) b.call(P, O, P, "Add", "hbb", pp.getFd(), true, false)[0];
                 String name = Os.readlink("/proc/self/fd/" + f.getFd());
                 if (mount != null) docs.add(android.net.Uri.fromFile(new java.io.File(mount + "/" + id + "/" + name.substring(name.lastIndexOf('/') + 1))).toString());
             }
@@ -381,11 +387,12 @@ final class DesktopDrag {
             outBus = b; b = null;
             D.log("desktop drag: an app's drag (uid " + uid + "): " + fds.size() + " files as documents of the document portal and its transfer");
             return key;
-        } catch (Dbus.Error | ErrnoException | RuntimeException e) {
+        } catch (Dbus.Error | ErrnoException | java.io.IOException | RuntimeException e) {
             D.log("desktop drag: an app's drag (uid " + uid + "): its files through the document portal: " + e);
             return null;
         } finally {
             if (b != null) b.close();
+            for (android.os.ParcelFileDescriptor p : paths) try { p.close(); } catch (java.io.IOException e) { }
         }
     }
 
