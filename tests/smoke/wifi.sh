@@ -7,7 +7,8 @@
 #    as JobScheduler's CTS does), an app of target 28 with the location permission sees them (getConfiguredNetworks, as
 #    before Q); an app of target Q and later sees none (part net2);
 #  - an app of target 28 switches Wi-Fi off: refused (the user restrictions of a managed device), the state stays enabled;
-#  - a request for a local network by its SSID (WifiNetworkSpecifier, an IoT device's setup) is answered;
+#  - a request for a local network by its SSID (WifiNetworkSpecifier, an IoT device's setup): unavailable at once (AOSP's
+#    WifiNetworkFactory without a primary ClientModeManager: Android does not connect the desktop's Wi-Fi elsewhere);
 #  - the module's switch config_wifiExternallyManaged off (a static overlay of its resources in /product/overlay, as a
 #    product would set it, tests/apps/wifioff) at a second start of the same world: the broker clears the user restrictions
 #    it set while the switch was on, WifiService runs without the desktop's Wi-Fi.
@@ -21,6 +22,7 @@ export DBUS_SYSTEM_BUS_ADDRESS=$(sed -n 's/^bus //p' $O/nmfake.log)
 echo both > $O/nm.ctl; sleep 1
 W=false; for n in /sys/class/net/*; do { [ -d $n/wireless ] || grep -qx DEVTYPE=wlan $n/uevent 2> /dev/null; } && W=true && break; done
 echo "this machine has a Wi-Fi device: $W" >> $O/summary.txt
+urs() { sed -n '/^    Restrictions:/,/^    Device policy restrictions:/p' $1; }   # the system user's own restrictions (dumpsys user)
 app() { sed -n 's/.* System\.\(out\|err\): \(SYS .*\)$/\2/p' $L; applog $P; applog $P28; }
 world_start
 install_apks $B/systest.apk $B/systest28.apk
@@ -33,7 +35,7 @@ for i in $(seq 300); do grep -q 'broker: wifi: saved networks [0-9]' $O/broker.l
 sh netpolicy list wifi-networks > $O/netpolicy.txt 2>&1
 sh package grant $P28 android.permission.ACCESS_FINE_LOCATION > $O/grant.txt 2>&1
 sh location set-location-enabled true >> $O/grant.txt 2>&1
-start old $P28/.Main --es io.github.jimbambuli.ahl.steps wifiold
+start old $P28/$P.Main --es io.github.jimbambuli.ahl.steps wifiold
 waitfor 'SYS (done|wifiold FAILED)' 60
 start spec $P/.Main --es io.github.jimbambuli.ahl.steps wifispec
 waitfor 'SYS (wifispec|done)' 60; waitfor 'SYS wifispec (result|request)' 20
@@ -46,9 +48,9 @@ chk "NetworkManager's saved Wi-Fi connection is WifiService's saved network (cmd
 chk "an app of target 28 with the location permission sees the saved network (getConfiguredNetworks before Q: SSID, NetworkManager's number)" \
   "grep -q 'SYS wifiold target 28 .* saved \"ahl-test\"/2\$' $A"
 chk "an app of target 28 cannot switch Wi-Fi off (setWifiEnabled false: the user restriction), the state stays enabled (3)" "grep -q 'SYS wifiold target 28 setWifiEnabled false state 3 ' $A"
-chk "a request for a local network by its SSID (WifiNetworkSpecifier) is answered" "grep -q 'SYS wifispec result \(available\|unavailable\) ' $A"
+chk "a request for a local network by its SSID (WifiNetworkSpecifier): unavailable at once, as WifiNetworkFactory answers without a Wi-Fi interface of its own (Android connects the desktop's Wi-Fi to no other network)" "grep -q 'SYS wifispec result unavailable after [0-2] s state 3' $A"
 chk "while the module takes the desktop's Wi-Fi: the user restrictions DISALLOW_CHANGE_WIFI_STATE, CONFIG_WIFI, ADD_WIFI_CONFIG" \
-  "grep -q no_change_wifi_state $O/user1.txt && grep -q no_config_wifi $O/user1.txt && grep -q no_add_wifi_config $O/user1.txt"
+  "urs $O/user1.txt | grep -q no_change_wifi_state && urs $O/user1.txt | grep -q no_config_wifi && urs $O/user1.txt | grep -q no_add_wifi_config"
 # the same world again, the module's switch off (a static overlay of a product)
 mkdir -p $O/product; cp -rs $T/device/system/product/. $O/product/ 2>/dev/null || cp -rs $(readlink -f $T/device)/system/product/. $O/product/
 mkdir -p $O/product/overlay; cp $B/wifioff.apk $O/product/overlay/AhlTestWifiOff.apk
@@ -58,6 +60,6 @@ dumpsys user > $O/user2.txt 2>&1
 sh overlay list com.android.wifi.resources > $O/overlay2.txt 2>&1
 WKEEP=0 world_stop
 chk "the module's switch off (a product's overlay): WifiService does not take the desktop's Wi-Fi" "grep -q 'io.github.jimbambuli.ahl.wifioff' $O/overlay2.txt && grep -q \"broker: wifi: WifiService does not take the desktop's Wi-Fi\" $O/broker.log"
-chk "... and the user restrictions the broker set are gone" "! grep -q 'no_change_wifi_state\|no_config_wifi\|no_add_wifi_config' $O/user2.txt"
+chk "... and the user restrictions the broker set are gone" "urs $O/user2.txt | grep -q Restrictions && ! urs $O/user2.txt | grep -q 'no_change_wifi_state\|no_config_wifi\|no_add_wifi_config'"
 kill $NM; wait $NM 2>/dev/null
 world_end
