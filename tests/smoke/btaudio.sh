@@ -84,6 +84,7 @@ for name in sys.argv[1:]:
     print('%s tone %.1f s' % (name.rsplit('/', 1)[-1], n / 10))
 " "$@"
 }
+played() { step $1-played 'BT tone done frames' 15; quiet; }   # NAME: the marked app's tone is done, no sink plays any more
 quiet() { for i in $(seq 150); do pactl list short sinks | grep -q RUNNING || return 0; sleep 0.1; done; return 1; }   # no sink plays any more (15 s at most)
 desktop() { echo "default $(pactl get-default-sink) sinks $(pactl list short sinks | cut -f2 | sort | tr '\n' ' ')"; }   # what the sound server has
 calls() { grep -cE '^[0-9]+ ' $FL; }   # the calls of BlueZ's clients so far
@@ -108,8 +109,8 @@ k0=$(calls); desktop > $O/a-desktop-before.txt; rec a-ask-out.raw out
 run a-ask $P tone,1000,ask,2000 40; since > $O/a-ask.txt
 quiet; rec_end; k1=$(calls); desktop > $O/a-desktop-after.txt
 # the desktop plays at another sink while the headset is connected: a track with the headset preferred, then one without
-pactl set-default-sink out; recs a-pref headset out; run a-pref $P tone3000at8 30; since > $O/a-pref.txt; quiet; recs_end
-recs a-plain headset out; run a-plain $P tone3000 30; since > $O/a-plain.txt; quiet; recs_end; pactl set-default-sink headset
+pactl set-default-sink out; recs a-pref headset out; run a-pref $P tone3000at8 30; played a-pref; since > $O/a-pref.txt; recs_end
+recs a-plain headset out; run a-plain $P tone3000 30; played a-plain; since > $O/a-plain.txt; recs_end; pactl set-default-sink headset
 # the headset goes in the middle of a tone
 rec a-long-out.raw out; mark $P; start a-long $P/$P.Main --es url tone8000; step long-started 'tone routed' 10; sleep 1.5
 sink_off; c link $CL false
@@ -138,11 +139,11 @@ run b-watch $P audiowatch 20; mark $P
 UM=$(pactl load-module module-null-sink sink_name=plug rate=48000 channels=2 sink_properties="device.bus=usb device.form_factor=headset alsa.card=3 alsa.device=0 device.description=Plug")
 HM=$(pactl load-module module-null-sink sink_name=hdmi-out rate=48000 channels=2 sink_properties="device.description=Monitor")
 step usb-added "devcb added .*\[22 sink 'Plug' addr 'card=3;device=0'\]" 15; step hdmi-added "devcb added .*\[9 sink 'Monitor' addr 'hdmi-out'\]" 15
-recs b-usb plug hdmi-out out; run b-usb $P tone3000at22 30; since > $O/b-usb.txt; quiet; recs_end
-recs b-hdmi plug hdmi-out out; run b-hdmi $P tone3000at9 30; since > $O/b-hdmi.txt; quiet; recs_end
+recs b-usb plug hdmi-out out; run b-usb $P tone3000at22 30; played b-usb; since > $O/b-usb.txt; recs_end
+recs b-hdmi plug hdmi-out out; run b-hdmi $P tone3000at9 30; played b-hdmi; since > $O/b-hdmi.txt; recs_end
 pactl unload-module $UM; pactl unload-module $HM
 # the media volume changed while a track plays on its app bus: down to 5 of 15, then up again
-recs b-vol out; run b-vol $P tone6000,1500,vol5,2000,vol15 30; since > $O/b-vol.txt; quiet; recs_end
+recs b-vol out; run b-vol $P tone6000,1500,vol5,2000,vol15 30; played b-vol; since > $O/b-vol.txt; recs_end
 world_stop
 cp $O/broker.log $O/b-broker.log; mv $O/log $O/b-log
 tones $O/b-headset.raw $O/b-out.raw $O/b-usb-*.raw $O/b-hdmi-*.raw > $O/b-tones.txt 2>&1; levels $O/b-vol-out.raw > $O/b-levels.txt 2>&1
