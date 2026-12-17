@@ -35,6 +35,14 @@ public class Main extends Activity {
         label.setTextSize(24);
         EditText edit = new EditText(this);
         edit.setHint("Type here");
+        // what a click into the field does to its focus (R6d: Ctrl+V after a click of the desktop's pointer): the touches it
+        // gets, their source and tool, the window's touch mode; its focus
+        edit.setOnTouchListener((v, e) -> {
+            log("edit touch " + android.view.MotionEvent.actionToString(e.getActionMasked()) + " source 0x" + Integer.toHexString(e.getSource())
+                    + " tool " + e.getToolType(0) + " in touch mode " + v.isInTouchMode() + " focusable in touch mode " + v.isFocusableInTouchMode());
+            return false;
+        });
+        edit.setOnFocusChangeListener((v, f) -> log("edit focus " + f + " in touch mode " + v.isInTouchMode()));
         edit.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
             public void onTextChanged(CharSequence s, int a, int b, int c) {}
