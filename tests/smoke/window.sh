@@ -215,11 +215,13 @@ if [ -n "$h" ]; then
   else seat "abs $((x + w / 2)) $((y + h / 2))" "sleep 200" "axis 1" "sleep 300" "axis -1" "sleep 300"; fi
 fi > $O/input-wheel.txt 2>&1
 waitfor "HELLO scroll v [0-9.]+ h 0.0 at [0-9]+,[0-9]+ task $T1" 5
-# a drag of hello's window's size: a burst of sizes from the desktop (KWin: fake input drags its right edge in 30 steps of
-# 25 ms; Mutter: Alt+F8 and 30 presses of the arrow key right, 20 ms apart); the task follows to the last one
+# a drag of hello's window's size: a burst of sizes from the desktop (KWin: fake input drags its right edge in 60 steps of
+# 16 ms, as a mouse at the monitor's rate; Mutter: Alt+F8 and 30 presses of the arrow key right, 20 ms apart); the task
+# follows to the last one. KWin asks for a size with each step: the bridge tells each (the next once the broker applied the
+# one before, pendency R4 2), not every second one (the next only after the app's frame, two of the desktop's frames later)
 nr=$(grep -c "hwc3-wayland: -> broker: resize $T1 " $L)
 if [ $C = kwin ]; then
-  drive $P "edge:240" >> $O/drive.txt 2>&1
+  drive $P "edge:240,60,16" >> $O/drive.txt 2>&1
 else
   combo 56 66; a=(); for i in $(seq 30); do a+=("key 106 1" "key 106 0" "sleep 20"); done; seat "${a[@]}"; key 28
 fi > /dev/null 2>&1
@@ -375,6 +377,7 @@ chk "the desktop's wheel scrolls in hello's window where the pointer is: down (A
 chk "a drag of the window's size: $RN sizes from the desktop, the task at the last ($RS) $RT s after it (at most 1.5 s)" "[ '${RN:-0}' -ge 5 ] && awk -v t='$RT' 'BEGIN {exit !(t != \"never\" && t <= 1.5)}'"
 chk "... each size shown in the window (the app's frame) $RM ms after it was told (median, at most 100 ms; max $RX ms), $RR sizes/s" "awk -v m='$RM' 'BEGIN {exit !(m != \"\" && m >= 0 && m <= 100)}'"
 chk "no size told to the broker twice in a row: $RP repeats (the whole test)" "[ '$RP' = 0 ]"
+[ $C = kwin ] && chk "... KWin's sizes of the drag's 60 steps: $RN told to the broker (at least 48: one a step, the next once the size before is applied)" "[ '${RN:-0}' -ge 48 ]"
 DPI=$(awk -v s=$SC 'BEGIN {printf "%d", 160 * s + 0.5}'); SCF=$(awk -v s=$SC 'BEGIN {printf "%.3f", s}')
 chk "the desktop's scale $SCF: the display has the output's pixels, the density is $DPI dpi (160 per logical pixel)" "grep -qE 'hwc3-wayland: connected; .*: display [0-9]+x[0-9]+, logical [0-9]+x[0-9]+, scale $SCF' $L && grep -qE 'desktop tasks: the desktop.s scale .*: density $DPI dpi' $O/broker.log && grep -q 'HELLO density $DPI task $T1' $L"
 chk "closing gamepad's window removes its task; hello's window stays and shows hello" "grep -q 'desktop tasks: task $T2 removed: true' $O/broker.log && grep -q 'hwc3-wayland: -> broker: gone $T2' $L && ! sed -n '/broker: gone $T2/,/broker: close $T1/p' $L | grep -q 'broker: gone $T1' && wide '$RW' $O/areas-four.txt"
