@@ -7,7 +7,8 @@ classic device or the one named, connects to an app's RFCOMM server); "central r
 service registered last: as BlueZ 5.88 calls it, a write without its kind, notifications through AcquireNotify); an
 advertisement with a timeout is released after it; "hid" (a host connects
 to an app's HID device: control and interrupt channel, then SET_PROTOCOL, GET_REPORT and an output report); "hidunplug"; "state" (what
-clients have: discovery, notifications, advertisements, profiles, applications); "die", "back" (the name). usage: btfake.py SOCKET"""
+clients have: discovery, notifications, advertisements, profiles, applications); "die", "back" (the name).
+usage: btfake.py SOCKET [noadapter]   (noadapter: bluetoothd without an adapter, its objects below /org/bluez/hci0 are not there)"""
 import os, socket, subprocess, sys, threading
 from gi.repository import Gio, GLib
 
@@ -201,6 +202,8 @@ def call(c, sender, path, itf, meth, p, inv):
     inv.return_value(None)
 def tree(c, sender, path, itf, meth, p, inv): out(num(sender), meth); inv.return_value(GLib.Variant('(a{oa{sa{sv}}})', (OBJ,)))
 conn.register_object('/', info(OM, m('GetManagedObjects', '', 'a{oa{sa{sv}}}')), tree, None, None)
+if sys.argv[2:] == ['noadapter']:
+    for path in [p for p in OBJ if p.startswith(A)]: del OBJ[path]
 for path in list(OBJ): export(path)
 def name(m): conn.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', m, GLib.Variant('(su)', (B, 0)) if m == 'RequestName' else GLib.Variant('(s)', (B,)), None, 0, -1, None)
 name('RequestName')
