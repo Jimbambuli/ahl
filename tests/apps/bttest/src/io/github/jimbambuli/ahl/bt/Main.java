@@ -68,6 +68,8 @@ public class Main extends Activity {
             case "cancel": log("cancelDiscovery " + ad.cancelDiscovery()); break;
             case "scan": scan(); break;
             case "scanall": scan(false); break;   // without a filter
+            case "timeout3000": deviceConfig("3000"); break;   // the stack's scan timeout (.bt4: WRITE_DEVICE_CONFIG, a system API)
+            case "timeoutdel": deviceConfig(null); break;
             case "scanstop": if (cb != null) ad.getBluetoothLeScanner().stopScan(cb); break;
             case "scanpi": log("scanpi " + ad.getBluetoothLeScanner().startScan(null, null, pi())); break;
             case "pistop": ad.getBluetoothLeScanner().stopScan(pi()); break;
@@ -284,6 +286,12 @@ public class Main extends Activity {
             }
         }, f);
         log("receiver");
+    }
+    void deviceConfig(String value) throws Exception {
+        Class<?> dc = Class.forName("android.provider.DeviceConfig");
+        Object r = value != null ? dc.getMethod("setProperty", String.class, String.class, String.class, boolean.class).invoke(null, "bluetooth", "scan_timeout_millis", value, false)
+                : dc.getMethod("deleteProperty", String.class, String.class).invoke(null, "bluetooth", "scan_timeout_millis");
+        log("deviceconfig scan_timeout_millis " + value + " " + r);
     }
     static ScanCallback cb;
     void scan() { scan(true); }

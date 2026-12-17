@@ -357,7 +357,8 @@ build() {
   # WorkManager test app (io.github.jimbambuli.ahl.work): androidx.work and its libraries from the tree's prebuilts, signed there
   bash $R/tests/apps/work/mkwork.sh $X $JDK $S $W/work.apk
   # Bluetooth test app (tests/smoke/bt.sh): io.github.jimbambuli.ahl.bt (neverForLocation), .bt2 (without it), .bt3 (targetSdk 30),
-  # .bt4 (of the Bluetooth uid, signed with the platform's key below: the one uid the stack's helper service serves), the same dex
+  # .bt4 (of the Bluetooth uid, signed with the platform's key below: the one uid the stack's helper service serves; it sets the
+  # stack's DeviceConfig, which the shell may not), the same dex
   mkdir -p $W/bcls $W/bdex
   $JDK/bin/javac --release 11 -nowarn -cp $S/android.jar -d $W/bcls $(find $R/tests/apps/bttest/src -name '*.java')
   $JDK/bin/java -cp $S/r8.jar com.android.tools.r8.D8 --min-api 26 --lib $S/android.jar --output $W/bdex $(find $W/bcls -name '*.class')
@@ -365,7 +366,8 @@ build() {
     sed -e "s/package=\"io.github.jimbambuli.ahl.bt\"/package=\"io.github.jimbambuli.ahl.bt$n\"/" -e 's/android:name="\.\([A-Z]\)/android:name="io.github.jimbambuli.ahl.bt.\1/' -e "s/label=\"Bttest\"/label=\"Bttest$n\"/" $R/tests/apps/bttest/AndroidManifest.xml > $W/bt$n.xml
     [ "$n" = 2 ] && sed -i 's/ android:usesPermissionFlags="neverForLocation"//' $W/bt$n.xml
     [ "$n" = 3 ] && sed -i -e 's/Version="36"/Version="30"/' -e 's/ android:maxSdkVersion="30"//' -e '/BLUETOOTH_\(SCAN\|CONNECT\|ADVERTISE\)/d' $W/bt$n.xml
-    [ "$n" = 4 ] && sed -i 's/package="io.github.jimbambuli.ahl.bt4"/& android:sharedUserId="android.uid.bluetooth"/' $W/bt$n.xml
+    [ "$n" = 4 ] && sed -i -e 's/package="io.github.jimbambuli.ahl.bt4"/& android:sharedUserId="android.uid.bluetooth"/' \
+      -e 's|<uses-permission android:name="android.permission.INTERNET" />|&\n    <uses-permission android:name="android.permission.WRITE_DEVICE_CONFIG" />|' $W/bt$n.xml   # (the stack's DeviceConfig, bt.sh)
     $AAPT2 link --manifest $W/bt$n.xml -I $S/android.jar -o $W/bt$n.apk; (cd $W/bdex && $JDK/bin/jar -u -M -f $W/bt$n.apk classes.dex)
   done
   # devices test app (tests/smoke/dev.sh): io.github.jimbambuli.ahl.dev, .dev2 (requests no permissions), .dev03 (a second SMS app,

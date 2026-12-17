@@ -84,13 +84,14 @@ run a-scanpi $P scanpi,3000,pistop; since > $O/a-scanpi.txt
 s0=$(fakecalls StopDiscovery); sleep 1; c state; grep '^state ' $FL | tail -1 > $O/a-state-after-scans.txt
 # the scan timeout (AOSP's DeviceConfig bluetooth scan_timeout_millis, shortened to 3 s): a scan without a filter becomes
 # opportunistic and BlueZ's discovery for it ends while it is still registered; a scan with a filter goes on
-sh device_config put bluetooth scan_timeout_millis 3000 >> $O/drive.txt 2>&1
+# (set by .bt4: the shell may not write the flag)
+INSTALL_ARGS=-g install_apks $B/bt4.apk; run a-timeout-set ${P}4 timeout3000; since > $O/a-timeout-set.txt
 mark $P; start a-timeout $P/$P.Main --es url scanall,6000,scanstop; step timeout-started 'BT scan started without a filter'
 sleep 1.5; c state; grep '^state ' $FL | tail -1 > $O/a-timeout-before.txt
 sleep 3; c state; grep '^state ' $FL | tail -1 > $O/a-timeout-after.txt; step timeout-done 'BT done scanstop' 10
 mark $P; start a-timeout2 $P/$P.Main --es url scan,6000,scanstop; step timeout2-started 'BT scan started$'
 sleep 4.5; c state; grep '^state ' $FL | tail -1 > $O/a-timeout2-after.txt; step timeout2-done 'BT done scanstop' 10
-sh device_config delete bluetooth scan_timeout_millis >> $O/drive.txt 2>&1
+run a-timeout-del ${P}4 timeoutdel,finish
 # an app of a target SDK before 31, with the permissions of then
 run a-legacy $P3 state 30; since > $O/a-legacy.txt
 # pairing: BlueZ pairs and the desktop's agent asks (the fake: "agent asks"); refused once, then accepted; nothing an app
@@ -284,7 +285,7 @@ chk "... BlueZ discovered LE with every advertisement for it" "grep -q \"SetDisc
 chk "an app with neverForLocation does not get the beacon (AOSP's location denylist: iBeacon); an app with location does" "! grep -q 'BT scan C0:00:00:00:00:04' $O/a-scan.txt && grep -q 'BT scan C0:00:00:00:00:04' $O/a-scan2.txt && grep -q 'BT scan C0:00:00:00:00:01' $O/a-scan2.txt"
 chk "a scan with a PendingIntent delivers to the app's receiver" "grep -q 'BT scanpi 0' $O/a-scanpi.txt && grep -qE 'BT pending scan pid [0-9]+ C0:00:00:00:00:0[14]' $O/a-scanpi.txt"
 chk "when the scans are over the world discovers no more at BlueZ" "grep -q '^state discovery 0 ' $O/a-state-after-scans.txt"
-chk "the scan timeout (AOSP's, DeviceConfig scan_timeout_millis): a scan without a filter discovers at BlueZ, after the timeout it is opportunistic and the world's discovery ends while the scan is registered" "stepped timeout-started && grep -q '^state discovery 1 ' $O/a-timeout-before.txt && grep -q '^state discovery 0 ' $O/a-timeout-after.txt && stepped timeout-done"
+chk "the scan timeout (AOSP's, DeviceConfig scan_timeout_millis): a scan without a filter discovers at BlueZ, after the timeout it is opportunistic and the world's discovery ends while the scan is registered" "grep -q 'BT deviceconfig scan_timeout_millis 3000 true' $O/a-timeout-set.txt && stepped timeout-started && grep -q '^state discovery 1 ' $O/a-timeout-before.txt && grep -q '^state discovery 0 ' $O/a-timeout-after.txt && stepped timeout-done"
 chk "... a scan with a filter goes on past it (no scan modes at BlueZ for its downgrade)" "stepped timeout2-started && grep -q '^state discovery 1 ' $O/a-timeout2-after.txt && stepped timeout2-done"
 chk "an app of a target SDK before 31 with the permissions of then has the adapter, its name and bonded devices" "grep -q 'BT state 12 enabled true' $O/a-legacy.txt && grep -q 'BT try name = Neu' $O/a-legacy.txt && grep -q 'BT try bonded = \[C0:00:00:00:00:01 ' $O/a-legacy.txt"
 chk "an app reaches no system bus (no socket of it in its sandbox) and not the helper's service; neither does the shell" "[ $(grep -c 'BT reach /.* false' $O/a-reach.txt) = 3 ] && ! grep -q 'BT reach /.* true' $O/a-reach.txt && grep -q 'BT try reach service = null' $O/a-reach.txt && grep -q \"Can't find service: ahl.bluetooth\" $O/a-dumpsys-helper.txt"
