@@ -164,4 +164,10 @@
     <string name="back_key_taken">Ce raccourci est réservé ou déjà utilisé.</string>
     <string name="debug_app">Application à déboguer</string>
     <string name="debug_app_failed">Impossible de changer l\'application à déboguer (%1$s)</string>
+    <string name="window_minimize">Réduire %1$s</string>
+    <string name="window_maximize">Agrandir %1$s</string>
+    <string name="window_restore">Restaurer %1$s</string>
+    <string name="window_close">Fermer %1$s</string>
+    <string name="window_home">Accueil</string>
+    <string name="window_overview">Récents</string>
 </resources>

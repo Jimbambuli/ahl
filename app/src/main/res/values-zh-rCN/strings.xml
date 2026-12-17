@@ -164,4 +164,10 @@
     <string name="back_key_taken">此快捷键已被保留或已被占用。</string>
     <string name="debug_app">调试应用</string>
     <string name="debug_app_failed">无法更改调试应用（%1$s）</string>
+    <string name="window_minimize">将“%1$s”窗口最小化</string>
+    <string name="window_maximize">将“%1$s”窗口最大化</string>
+    <string name="window_restore">恢复“%1$s”窗口大小</string>
+    <string name="window_close">关闭“%1$s”</string>
+    <string name="window_home">主屏幕</string>
+    <string name="window_overview">概览</string>
 </resources>

@@ -164,4 +164,10 @@
     <string name="back_key_taken">Tato zkratka je vyhrazena nebo již použita.</string>
     <string name="debug_app">Ladicí aplikace</string>
     <string name="debug_app_failed">Ladicí aplikaci nelze změnit (%1$s)</string>
+    <string name="window_minimize">Minimalizovat aplikaci %1$s</string>
+    <string name="window_maximize">Maximalizovat aplikaci %1$s</string>
+    <string name="window_restore">Obnovit aplikaci %1$s</string>
+    <string name="window_close">Zavřít aplikaci %1$s</string>
+    <string name="window_home">Domů</string>
+    <string name="window_overview">Přehled</string>
 </resources>

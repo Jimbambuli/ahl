@@ -164,4 +164,10 @@
     <string name="back_key_taken">Este atalho é reservado ou já está em uso.</string>
     <string name="debug_app">App de depuração</string>
     <string name="debug_app_failed">Não é possível alterar o app de depuração (%1$s)</string>
+    <string name="window_minimize">Minimizar %1$s</string>
+    <string name="window_maximize">Maximizar %1$s</string>
+    <string name="window_restore">Restaurar %1$s</string>
+    <string name="window_close">Fechar %1$s</string>
+    <string name="window_home">Página inicial</string>
+    <string name="window_overview">Visão geral</string>
 </resources>

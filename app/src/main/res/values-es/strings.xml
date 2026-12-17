@@ -164,4 +164,10 @@
     <string name="back_key_taken">Este atajo está reservado o ya está en uso.</string>
     <string name="debug_app">Aplicación de depuración</string>
     <string name="debug_app_failed">No se puede cambiar la aplicación de depuración (%1$s)</string>
+    <string name="window_minimize">Minimizar %1$s</string>
+    <string name="window_maximize">Maximizar %1$s</string>
+    <string name="window_restore">Restaurar %1$s</string>
+    <string name="window_close">Cerrar %1$s</string>
+    <string name="window_home">Inicio</string>
+    <string name="window_overview">Aplicaciones recientes</string>
 </resources>

@@ -164,4 +164,10 @@
     <string name="back_key_taken">Ten skrót jest zarezerwowany lub już zajęty.</string>
     <string name="debug_app">Aplikacja do debugowania</string>
     <string name="debug_app_failed">Nie można zmienić aplikacji do debugowania (%1$s)</string>
+    <string name="window_minimize">Minimalizuj okno aplikacji %1$s</string>
+    <string name="window_maximize">Maksymalizuj okno aplikacji %1$s</string>
+    <string name="window_restore">Przywróć rozmiar okna aplikacji %1$s</string>
+    <string name="window_close">Zamknij %1$s</string>
+    <string name="window_home">Ekran główny</string>
+    <string name="window_overview">Przegląd</string>
 </resources>

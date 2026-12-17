@@ -164,4 +164,10 @@
     <string name="back_key_taken">Это сочетание зарезервировано или уже занято.</string>
     <string name="debug_app">Приложение для отладки</string>
     <string name="debug_app_failed">Не удаётся изменить приложение для отладки (%1$s)</string>
+    <string name="window_minimize">Свернуть окно приложения \"%1$s\"</string>
+    <string name="window_maximize">Развернуть окно приложения \"%1$s\"</string>
+    <string name="window_restore">Восстановить окно приложения \"%1$s\"</string>
+    <string name="window_close">Закрыть окно приложения \"%1$s\"</string>
+    <string name="window_home">Главный экран</string>
+    <string name="window_overview">Обзор.</string>
 </resources>
