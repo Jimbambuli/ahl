@@ -24,6 +24,8 @@
 #    (KWin, bar "system") and on the bridge's band (bar "back", KWin and Mutter): the desktop's sizes, the sizes hello's
 #    window showed, the sizes shown per second during the drag and the time from the last size asked for to it on the window
 #    (summary "resize ..."; the check: the last size within 1.5 s, as window.sh).
+#  - the desktop's scale changed while the app runs (KWin, 1 -> 1.5): the density follows, the window keeps its logical size
+#    (its task gets the pixels of it at the new scale).
 # usage: windowbar.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); B=$T/broker; P=io.github.jimbambuli.ahl.hello
 C=${AHL_TEST_COMPOSITOR:-kwin}; case $C in kwin|mutter) ;; *) echo "windowbar.sh: AHL_TEST_COMPOSITOR kwin or mutter" >&2; exit 2;; esac
@@ -240,6 +242,12 @@ fi
 sh ahl.desktop_tasks request $T1 minimize >> $O/requests.txt 2>&1; sleep 2; shot min
 sh ahl.desktop_tasks request 99999 move >> $O/requests.txt 2>&1   # no such window
 sh ahl.desktop_tasks request $T1 fly >> $O/requests.txt 2>&1      # no such request
+if [ $C = kwin ]; then   # the desktop's scale changed while hello runs (KWin's display settings): 1 -> 1.5
+  drive "minimize:0" > $O/drive-scale.txt 2>&1; sleep 2; shot sc1; read -r _ _ SW1 _ < <(area sc1); read -r SP1 _ < <(at $T1)
+  NS=$(wc -l < $L); kscreen-doctor output.1.scale.1.5 > $O/scale.txt 2>&1
+  waitfor "HELLO density 240 task $T1" 20; for i in $(seq 100); do read -r SP2 _ < <(at $T1); [ "$SP2" != "$SP1" ] && break; sleep 0.1; done
+  sleep 2; shot sc2; read -r _ _ SW2 _ < <(area sc2); read -r SP2 SH2 < <(at $T1)
+fi
 
 touch $O/done; for i in $(seq 100); do kill -0 $BW 2>/dev/null || break; sleep 0.1; done
 kill -KILL -- -$BW 2>/dev/null; for i in $(seq 100); do pgrep -s $BW > /dev/null || break; sleep 0.1; done
@@ -299,6 +307,10 @@ chk "the bar nav: a navigation bar of $NAV px over the window's bottom" "[ -n '$
 NB=$(sed -n "$((NL + 1)),\$p" $L | grep -oE "HELLO insets .* navigationBars Insets\{left=0, top=0, right=0, bottom=[0-9]+\} task $T1" | grep -oE 'bottom=[0-9]+' | cut -d= -f2 | sort -n | tail -1)
 chk "... hello's insets: navigationBars ${NB:-?} at the bottom; with the bars back and system 0" "[ -n '$NB' ] && [ '$NB' -gt 0 ] && head -n $NL $L | grep -q 'HELLO insets .* task $T1' && ! head -n $NL $L | grep 'HELLO insets .* task $T1' | grep -qv 'navigationBars Insets{left=0, top=0, right=0, bottom=0}'"
 chk "... its Back is KEYCODE_BACK at hello, its Home minimizes the window (hello onStop)" "grep -q 'window bar: task $T1: Back (navigation bar)' $O/broker.log && [ \$(grep -c 'HELLO back invoked task $T1' $L) -ge 2 ] && grep -q 'window bar: task $T1: Home (navigation bar): minimize' $O/broker.log && grep -q 'HELLO onStop task $T1' $L"
+if [ $C = kwin ]; then
+  chk "the desktop's scale 1 -> 1.5 while hello runs: the bridge tells it (180/120), the density 240 dpi, hello's activity at 240 dpi" "sed -n '$((NS + 1)),\$p' $L | grep -q 'hwc3-wayland: -> broker: scale 180' && grep -qE 'desktop tasks: the desktop.s scale 1.5: density 240 dpi' $O/broker.log && grep -q 'HELLO density 240 task $T1' $L"
+  chk "... the window keeps its logical size: hello's task ${SP1:-?} -> ${SP2:-?} px wide (x 1.5), its colour on the screen ${SW1:-?} -> ${SW2:-?} px (x 1.5)" "[ -n '$SP2' ] && [ -n '$SW2' ] && awk -v a=$SP1 -v b=$SP2 -v c=$SW1 -v d=$SW2 'BEGIN {exit !(b / a > 1.47 && b / a < 1.53 && d / c > 1.44 && d / c < 1.56)}'"
+fi
 chk "the bar changed while hello runs: one process of hello all along" "[ \$(grep -a 'HELLO ' $L | awk '{print \$3}' | sort -u | wc -l) = 1 ]"
 chk "every process ended with the test: the world's and the compositor" "! pgrep -s $BW > /dev/null && ! kill -0 $KP 2>/dev/null"
 mkdir -p $O/log; cp -r $H/log/. $O/log/ 2>/dev/null; findmnt -rn -o TARGET | grep -q "^$H" || rm -rf $H
