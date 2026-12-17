@@ -226,11 +226,13 @@ bool recordedUid(pid_t pid, uid_t* uid) {
 
 // recordedUid; a process just forked may connect before ahl.SystemZygote has its pid: waits for the entry while a fork
 // that was asked for before is not recorded yet (the process that connects exists, so a fork asked for later is not its
-// own). With none of those there is nothing to wait for: a process without an entry is no fork of the system zygote.
+// own), 5 s at most (an app's zygote that does not answer). With none of those there is nothing to wait for: a process
+// without an entry is no fork of the system zygote.
 bool forkedUid(pid_t pid, uid_t* uid) {
     std::unique_lock<std::mutex> l(gServersMutex);
     const uint64_t asked = gForkSeq;
-    gForked.wait(l, [pid, uid, asked] { return recordedUid(pid, uid) || gForking.empty() || *gForking.begin() > asked; });
+    gForked.wait_for(l, std::chrono::seconds(5),
+                     [pid, uid, asked] { return recordedUid(pid, uid) || gForking.empty() || *gForking.begin() > asked; });
     return recordedUid(pid, uid);
 }
 
