@@ -15,6 +15,7 @@ import android.bluetooth.le.ScanFilter;
 import android.bluetooth.le.ScanRecord;
 import android.bluetooth.le.ScanResult;
 import android.bluetooth.le.ScanSettings;
+import android.companion.CompanionDeviceManager;
 import android.content.AttributionSource;
 import android.content.Intent;
 import android.os.Binder;
@@ -24,6 +25,7 @@ import android.os.RemoteException;
 import android.os.SystemClock;
 import android.os.UserHandle;
 import android.os.WorkSource;
+import android.provider.DeviceConfig;
 import android.util.Log;
 
 import com.android.bluetooth.Utils;
@@ -35,6 +37,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 /**
  * LE scans (IBluetoothScan; the Bluetooth app's ScanBinder and ScanController) on BlueZ's discovery. BlueZ has no scan
@@ -43,12 +46,19 @@ import java.util.Objects;
  * advertisement as BlueZ reports it, at every change; its scan record is put together again from BlueZ's fields
  * (Protocol.Device.scanRecord). As a controller without offload: no batches, no first-match and match-lost callbacks, no
  * periodic sync (BluetoothLeScanner refuses the first two itself). The clients change on the main thread alone.
+ * As the Bluetooth app's ScanManager: a scan that runs longer than the scan timeout (DeviceConfig bluetooth
+ * scan_timeout_millis, 10 minutes) without a filter becomes opportunistic (it no longer makes BlueZ discover, it gets what
+ * other scans find); one with filters goes on (its downgrade to a lower duty cycle has no counterpart: BlueZ has no scan
+ * modes). A companion app gets the results of the devices it is associated with even without location (ScanController).
  */
 final class ScanBinder extends IBluetoothScan.Stub {
     private static final String TAG = StackService.TAG;
     /** AdapterService's scan quota of the Bluetooth app: more scans than this within the window is scanning too frequently */
     private static final int QUOTA_COUNT = 5;
     private static final long QUOTA_WINDOW_MS = 30_000;
+    /** AdapterService's scan timeout of the Bluetooth app (DeviceConfigListener: namespace bluetooth, its default) */
+    private static final String SCAN_TIMEOUT_MILLIS = "scan_timeout_millis";
+    private static final long DEFAULT_SCAN_TIMEOUT_MS = 10 * 60_000;
 
     private final class Client implements IBinder.DeathRecipient {
         int id;   // given when it is registered
@@ -60,7 +70,10 @@ final class ScanBinder extends IBluetoothScan.Stub {
         ScanSettings settings;
         List<ScanFilter> filters;
         boolean started, disavowedLocation, locationPermission, withoutLocation;
+        boolean timedOut;   // it scanned too long without a filter: opportunistic from then on (ScanManager.regularScanTimeout)
+        List<String> associated = List.of();   // the addresses of its companion devices (ScanController.getAssociatedDevices)
         long since;
+        final Runnable timeout = () -> timedOut(this);
 
         /** On the caller's binder thread */
         Client(AttributionSource source, IScannerCallback callback, PendingIntent intent) {
@@ -84,19 +97,27 @@ final class ScanBinder extends IBluetoothScan.Stub {
 
     /** A scan that makes BlueZ discover runs (an opportunistic one only listens to what others find) */
     boolean scanning() {
-        for (Client c : mClients.values()) if (c.started && c.settings.getScanMode() != ScanSettings.SCAN_MODE_OPPORTUNISTIC) return true;
+        for (Client c : mClients.values()) if (c.started && !opportunistic(c)) return true;
         return false;
+    }
+
+    private static boolean opportunistic(Client c) {
+        return c.settings.getScanMode() == ScanSettings.SCAN_MODE_OPPORTUNISTIC || c.timedOut;
     }
 
     /** Android's Bluetooth goes off: every scanner with it */
     void off() {
-        for (Client c : new ArrayList<>(mClients.values())) if (c.callback != null) c.callback.asBinder().unlinkToDeath(c, 0);
+        for (Client c : new ArrayList<>(mClients.values())) {
+            if (c.callback != null) c.callback.asBinder().unlinkToDeath(c, 0);
+            mService.cancelOnMain(c.timeout);
+        }
         mClients.clear();
     }
 
     private void ended(Client c) {
         if (!c.started) return;
         c.started = false;
+        mService.cancelOnMain(c.timeout);
         ArrayDeque<Long> starts = mEnded.computeIfAbsent(c.uid, uid -> new ArrayDeque<>());
         starts.add(c.since);
         if (starts.size() > QUOTA_COUNT) starts.remove();
@@ -170,18 +191,61 @@ final class ScanBinder extends IBluetoothScan.Stub {
         }
         c.withoutLocation = Utils.checkCallerHasNetworkSettingsPermission(mService) || Utils.checkCallerHasNetworkSetupWizardPermission(mService)
                 || Utils.checkCallerHasScanWithoutLocationPermission(mService);
+        c.associated = associatedDevices(c.packageName);
+    }
+
+    /** ScanController.getAssociatedDevices: the devices of the app's associations that are not self-managed */
+    private List<String> associatedDevices(String packageName) {
+        CompanionDeviceManager cdm = mService.getSystemService(CompanionDeviceManager.class);
+        if (cdm == null) return List.of();
+        long identity = Binder.clearCallingIdentity();
+        try {
+            return cdm.getAllAssociations().stream()
+                    .filter(info -> info.getPackageName().equals(packageName) && !info.isSelfManaged() && info.getDeviceMacAddress() != null)
+                    .map(info -> info.getDeviceMacAddress().toString()).collect(Collectors.toList());
+        } catch (SecurityException e) {
+            return List.of();   // not an app with associated devices
+        } catch (RuntimeException e) {
+            Log.e(TAG, "Cannot check device associations for " + packageName, e);
+            return List.of();
+        } finally {
+            Binder.restoreCallingIdentity(identity);
+        }
+    }
+
+    /** ScanManager.configureTimeout: an opportunistic scan has none (nor has a first-match scan, which there is not here) */
+    private void startTimeout(Client c) {
+        if (opportunistic(c)) return;
+        long ms = DeviceConfig.getLong(DeviceConfig.NAMESPACE_BLUETOOTH, SCAN_TIMEOUT_MILLIS, DEFAULT_SCAN_TIMEOUT_MS);
+        mService.runOnMainDelayed(c.timeout, ms);
+        Log.d(TAG, "Apply scan timeout (" + ms + " ms) to scanner " + c.id + " of " + c.packageName);
+    }
+
+    /** ScanManager.regularScanTimeout. On the main thread */
+    private void timedOut(Client c) {
+        if (!c.started || mClients.get(c.id) != c) return;
+        if (c.filters.isEmpty()) {
+            Log.w(TAG, "Moving unfiltered scan to opportunistic scan for scanner " + c.id + " of " + c.packageName);
+            c.timedOut = true;
+            mService.updateSession(ok -> {});
+        } else {
+            Log.w(TAG, "Moving filtered scan to downgraded scan for scanner " + c.id + " of " + c.packageName + " (BlueZ: no scan modes, it goes on)");
+        }
     }
 
     /** On the main thread */
     private void start(Client c) {
         if (!mService.isOn()) { remove(c); return; }
         c.started = true;
+        c.timedOut = false;
         c.since = SystemClock.elapsedRealtime();
+        startTimeout(c);
         mService.updateSession(ok -> {
             if (!ok && mClients.get(c.id) == c) {
                 try { if (c.callback != null) c.callback.onScanManagerErrorCallback(ScanCallback.SCAN_FAILED_INTERNAL_ERROR); }
                 catch (RemoteException e) { Log.w(TAG, "startScan: " + e); }
                 c.started = false;
+                mService.cancelOnMain(c.timeout);
                 return;
             }
             for (Protocol.Device d : mService.devices()) {   // in range already
@@ -200,7 +264,7 @@ final class ScanBinder extends IBluetoothScan.Stub {
             Client c = mine(scannerId, uid);
             if (c == null || c.started) return;
             c.settings = probe.settings; c.filters = probe.filters; c.disavowedLocation = probe.disavowedLocation;
-            c.locationPermission = probe.locationPermission; c.withoutLocation = probe.withoutLocation;
+            c.locationPermission = probe.locationPermission; c.withoutLocation = probe.withoutLocation; c.associated = probe.associated;
             start(c);
         });
     }
@@ -276,8 +340,10 @@ final class ScanBinder extends IBluetoothScan.Stub {
         ScanResult result = null;
         for (Client c : new ArrayList<>(clients)) {
             if (!c.started) continue;
-            // ScanController.hasScanResultPermission: looked at when the scan started, the location setting at every result
-            if (!(c.withoutLocation || c.disavowedLocation || c.locationPermission && !Utils.blockedByLocationOff(mService, c.user))) continue;
+            // ScanController.hasScanResultPermission: looked at when the scan started, the location setting at every result;
+            // without it the devices the app is associated with as a companion app
+            if (!(c.withoutLocation || c.disavowedLocation || c.locationPermission && !Utils.blockedByLocationOff(mService, c.user)
+                    || isAssociated(c, d.address))) continue;
             if (result == null) {
                 // as ScanResult(device, record, rssi, time): a legacy, connectable advertisement on 1M
                 result = new ScanResult(mService.remote(d), ScanResult.DATA_COMPLETE << 5 | 0x11, BluetoothDevice.PHY_LE_1M, ScanResult.PHY_UNUSED,
@@ -300,6 +366,11 @@ final class ScanBinder extends IBluetoothScan.Stub {
                 remove(c);
             }
         }
+    }
+
+    private static boolean isAssociated(Client c, String address) {
+        for (String a : c.associated) if (a.equalsIgnoreCase(address)) return true;
+        return false;
     }
 
     private static boolean matches(Client c, ScanResult result) {
