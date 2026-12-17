@@ -339,9 +339,9 @@ final class Shell {
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         // as `am start -W` (ActivityManagerShellCommand): the start and its WaitResult
         log("Starting: " + (launch.getComponent() != null ? launch.getComponent().flattenToShortString() : launch.toString()));
-        // what the command line says about this start: --size (kept), --sdk, --debug
+        // what the command line says about this start: --size (kept), --sdk
         android.os.Bundle put = new android.os.Bundle(), once = new android.os.Bundle();
-        for (String k : new String[] {"size", "sdk", "debug"}) {
+        for (String k : new String[] {"size", "sdk"}) {
             String v = System.getenv("AHL_START_" + k.toUpperCase(java.util.Locale.ROOT));
             if (v != null && !v.isEmpty()) (k.equals("size") ? put : once).putString(k, v);
         }
@@ -355,6 +355,27 @@ final class Shell {
         if (token != null && !token.isEmpty()) {
             activation.putString("token", token);
             config("activation", pkg, activation);
+        }
+        // --debug: as `am start -D` (ActivityManager's debug app for this start, waiting for a debugger), for an app with
+        // android:debuggable only: only its processes have JDWP (ahl.Jdwp), any other would wait for ever
+        if ("debug".equals(System.getenv("AHL_START_DEBUG"))) {
+            android.content.pm.ApplicationInfo ai;
+            try { ai = android.app.AppGlobals.getPackageManager().getApplicationInfo(pkg, 0, 0); }
+            catch (android.os.RemoteException e) { ai = null; }
+            if (ai == null || (ai.flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) == 0) {
+                log("Error: " + pkg + " is not debuggable (android:debuggable): no debugger can attach to it");
+                return 1;
+            }
+            int r;
+            try {
+                r = android.app.ActivityTaskManager.getService().startActivity(null, "com.android.shell", null, launch,
+                        launch.getType(), null, null, 0, android.app.ActivityManager.START_FLAG_DEBUG, null, null);
+            } finally {
+                if (!activation.isEmpty()) config("activation", pkg, new android.os.Bundle());
+            }
+            if (r < 0) { log("Error: startActivity " + r); return 1; }
+            log("Status: waiting for a debugger");
+            return 0;
         }
         android.app.WaitResult w;
         try {

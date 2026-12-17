@@ -203,6 +203,9 @@ tz=${TZ#:}; [[ $tz = */* && $tz != /* ]] || { tz=$(readlink -f /etc/localtime 2>
   b=; [ -n "$(g ro.board.first_api_level)" ] && { b=$(g ro.board.api_level); b=${b:-$(g ro.board.first_api_level)}; }
   [ -n "$b" ] && { [ -z "$f" ] || [ "$b" -lt "$f" ]; } && f=$b
   [ -n "$f" ] && echo "ro.vendor.api_level=$f"; } >> $V/props1.txt
+# adbd's state as init has it (init.svc.adbd): the world has no adbd, so stopped; in the sandbox of a debuggable app it is
+# running (libahl_d_appzygote: the broker serves its JDWP role there, ahl.Jdwp), where ART's adbconnection waits for it
+echo init.svc.adbd=stopped >> $V/props1.txt
 awk -F= '/^[^#].*=/{k=$1; if(!(k in v)) o[++n]=k; v[k]=$0} END{for(i=1;i<=n;i++) print v[o[i]]}' $V/props1.txt > $V/props.txt
 cd /
 # The property area (the world's and the system's, V/props) and the views of it that an app's sandbox shows (box.sh appzygote:

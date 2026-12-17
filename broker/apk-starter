@@ -7,7 +7,8 @@
 #          --uri URI                     open a link in the app
 #          --sdk N                       the Android version it sees (SDK level), this time
 #          --size WxH                    the size of its windows (remembered)
-#          --debug | --debug-full        record this start (see: apk-starter debug)
+#          --debug                       start it waiting for a debugger (an app with android:debuggable only): the
+#                                        path of its JDWP socket is printed (see: apk-starter debug)
 #          --allow-old-target            install it even when built for an old Android version (else asked at a terminal)
 #          ARGS                          an intent, as the arguments of Android's `am start`
 #        apk-starter [--allow-old-target] --install FILE... | --list | --remove PACKAGE [--purge] | --remove-all [--purge]   (--purge: the app data too)
@@ -182,6 +183,15 @@ usage() { sed -n '/^# usage:/,/^#        (the broker/p' "$0" | sed '$d; s/^# \?/
 wrong() { echo "apk-starter: $1" >&2; [ -n "$2" ] || usage >&2; exit 2; }
 # a start, with what this command says about it (ahl.Shell.launch); the desktop launcher's activation token: the app's
 # window may take the focus (xdg-activation-v1)
+# the JDWP socket of the app's process (ahl.Jdwp: AHL_RUN/jdwp/PROCESS links to it), once the process is there
+jdwp_of() {
+  local i s
+  for i in $(seq 200); do [ -S "$AHL_RUN/jdwp/$1" ] && break; sleep 0.1; done
+  s=$(readlink -f "$AHL_RUN/jdwp/$1") && [ -S "$s" ] || failed 1 "$1: no JDWP socket (its process did not start?)"
+  echo "JDWP of $1 (it waits for a debugger): $s"
+  echo "  e.g. socat TCP-LISTEN:8700,bind=127.0.0.1 UNIX-CONNECT:$s & jdb -attach localhost:8700"
+  echo "  (a TCP port of the host's loopback is open to every app with INTERNET)"
+}
 start_cmd() { AHL_START_SDK=$SDK AHL_START_SIZE=$SIZE AHL_START_DEBUG=$DEBUG AHL_START_ACTIVATION=$XDG_ACTIVATION_TOKEN cmd "$@"; }
 
 # install_files install|open FILE... [-- ARGS]: APK, its split APKs, or a bundle; the exit status says what failed
@@ -240,7 +250,6 @@ options() {
     --sdk) [[ $2 =~ ^[0-9][0-9]$ ]] || wrong "--sdk needs an SDK level"; SDK=$2; shift;;
     --size) [[ $2 =~ ^[1-9][0-9]{1,3}x[1-9][0-9]{1,3}$ ]] || wrong "--size needs WxH"; SIZE=$2; shift;;
     --debug) DEBUG=debug;;
-    --debug-full) DEBUG=full;;
     --allow-old-target) ALLOW_OLD=1;;
     --purge) purge=1;;
     --install|--remove) { [ -z "$mode" ] && [ $# -gt 1 ]; } || wrong "$1 needs one argument"; mode=$1 arg=$2; shift;;
@@ -279,6 +288,7 @@ options() {
           [ -f "$f" ] && [ -r "$f" ] || TELL=1 failed 3 "$f: no such file (in a Flatpak: flatpak run --file-forwarding ... @@u URI @@)"; fi
         export AHL_START=$t; start_broker
         if [ -n "$f" ]; then start_cmd start "$t" "$uri" -- "$@" < "$f"; else start_cmd start "$t" $uri -- "$@"; fi
+        [ -z "$DEBUG" ] || jdwp_of "$t"
       else wrong "not installed: $t" short; fi;;
   esac
 }
@@ -314,7 +324,9 @@ case $1 in
     echo "broker: $(running && echo running || echo 'not running'); log $AHL_LOG/broker.log"
     echo "apps: logs in $AHL_LOG/PACKAGE.log; data in $AHL_APPS/PACKAGE/"
     [ -n "$2" ] && [ -f $AHL_LOG/$2.log ] && { echo "--- $AHL_LOG/$2.log (end)"; tail -20 $AHL_LOG/$2.log; }
-    echo "recordings (Debug in the starter app's settings of the app, or --debug): $AHL_LOG/debug"; ls $AHL_LOG/debug 2> /dev/null || true
+    echo "recordings (Debug in the starter app's settings of the app): $AHL_LOG/debug"; ls $AHL_LOG/debug 2> /dev/null || true
+    echo "JDWP sockets of the processes of debuggable apps (process -> socket; apk-starter --debug PACKAGE):"
+    for l in $AHL_RUN/jdwp/*; do [ -L "$l" ] && echo "  ${l##*/} -> $(readlink -f "$l")"; done
     echo "recordings with steps, and comparing them: apk-starter-debug";;
   *) options "$@";;
 esac
