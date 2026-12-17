@@ -84,3 +84,4 @@ packages/providers/DownloadProvider packages-providers-DownloadProvider-0001-boo
 packages/modules/Permission packages-modules-Permission-0001-app-permission-group-ui-info-reads-whether-its-sources-are-initialized-first.diff
 frameworks/native frameworks-native-0043-input-key-layout-without-the-kernel-s-configs.diff
 frameworks/base frameworks-base-0034-the-system-reads-the-clipboard-in-the-background.diff
+frameworks/base frameworks-base-0035-a-trusted-overlay-of-a-window-of-no-task.diff

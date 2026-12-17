@@ -260,8 +260,9 @@ struct WaylandFrameComposer::State {
         bool dirty = true;    // something of it is not committed yet
         uint64_t seen = 0;    // the last frame that had it
     };
-    // a window of the desktop: a task's (id > 0), or a system dialog's of no task (id < 0, windowOf): the broker knows no
-    // such window (it is told nothing of it), and its size is Android's (the desktop's sizes are not asked for)
+    // a window of the desktop: a task's (id > 0), or a system dialog's of no task (id < 0, windowOf): the broker knows such
+    // a window only for its caption ("dialog", "decoration", "gone"; its "move"), and its size is Android's (the desktop's
+    // sizes are not asked for)
     struct Task {
         State* st = nullptr;
         int32_t id = 0, x = 0, y = 0, w = 0, h = 0;
@@ -661,8 +662,7 @@ void decorationConfigure(void* data, zxdg_toplevel_decoration_v1*, uint32_t mode
     const bool client = mode == ZXDG_TOPLEVEL_DECORATION_V1_MODE_CLIENT_SIDE;
     ALOGI("hwc3-wayland: task %d: decoration %s (asked for %s)", t->id, client ? "client side" : "server side (the compositor's)",
           t->wantClient ? "client side" : "server side");
-    if (t->system()) return;
-    {
+    if (!t->system()) {   // (a system dialog's: no shadow or band, Android's size; the broker's caption where client side)
         std::scoped_lock l(t->st->mu);
         t->framed = client;
     }
@@ -1489,6 +1489,9 @@ void State::createToplevel(Task* t, const std::string& title, const std::string&
         t->framed = true;
         ALOGI("hwc3-wayland: task %d: decoration client side (the compositor has no xdg-decoration)", t->id);
         tell("decoration %d client", t->id);
+    } else {   // a system dialog's: the broker's caption above it (no shadow or band: Android's size)
+        ALOGI("hwc3-wayland: task %d: decoration client side (the compositor has no xdg-decoration): the broker's caption", t->id);
+        tell("decoration %d client", t->id);
     }
     t->viewport = wp_viewporter_get_viewport(viewporter, t->surface);
     t->target = wl_compositor_create_surface(compositor);   // over the planes (commit stacks them)
@@ -1516,6 +1519,7 @@ void State::createSystemToplevel(Task* t) {
     if (systemAppId.empty()) return;   // until the broker told the system's app id
     for (auto& [id, other] : tasks)
         if (id > 0 && other->activated) asked[t->id].by = id;
+    tell("dialog %d %d %d", t->id, t->w, t->h);   // the broker's caption of it, where the compositor does not decorate it
     createToplevel(t, systemTitle, systemAppId);
 }
 
@@ -1714,7 +1718,9 @@ void State::clipLine(const std::string& line) {
 // bridge draws the shadow and the band); "icon ID SIZE" with a memfd of the pixels, the icon of the task's toplevels
 // (setIcon); "move ID", "edge ID EDGES", "menu ID X Y", "minimize ID", "maximize ID on|off": what
 // the window bar asks of the desktop (request). The bridge tells back "decoration ID client|server" (what the compositor
-// does; client also without the protocol) and "state ID [maximized] [fullscreen] [tiled]"
+// does; client also without the protocol) and "state ID [maximized] [fullscreen] [tiled]"; of a system dialog's window (ID
+// < 0) "dialog ID W H" (made, a new size: display pixels), "decoration ID client|server" and "gone ID", for its caption, which
+// asks "move ID"
 void State::taskLine(const std::string& line) {
     if (line.rfind("clip ", 0) == 0) {
         clipLine(line);
@@ -1932,6 +1938,7 @@ void State::layout(Display* display, int64_t now) {
         if (t->system() && t->toplevel != nullptr && resized) {   // Android's new size (createToplevel)
             xdg_toplevel_set_min_size(t->toplevel, logical(t->w), logical(t->h));
             xdg_toplevel_set_max_size(t->toplevel, logical(t->w), logical(t->h));
+            tell("dialog %d %d %d", id, t->w, t->h);
         }
         if (fresh) {   // no window before the broker told its app: the home task gets none (draft 7.2 §8)
             auto named = told.find(id);
@@ -2202,7 +2209,7 @@ void State::commit(Task* t) {
     t->shown = true;
     ALOGI("hwc3-wayland: task %d: first frame %.1f ms after its first layers", t->id,
           static_cast<double>(nowNs() - t->seenAt) / 1e6);
-    if (t->system()) return;   // the broker knows no such window
+    if (t->system()) return;   // the broker knows no such task
     tell("shown %d", t->id);
     // a new window the compositor did not activate (yet): Android's focus, which its start moved there, goes back to
     // the active window; the compositor's activation of it (configure, "focus") moves it again (§9)
@@ -2245,7 +2252,7 @@ void State::loop() {
                 }
                 if (it->second->toplevel != nullptr) {
                     destroyToplevel(it->second.get());
-                    if (!it->second->system()) tell("gone %d", it->first);
+                    tell("gone %d", it->first);   // (a system dialog's: its caption goes)
                 } else {
                     ALOGI("hwc3-wayland: task %d: gone before the broker told its app, no window", it->first);
                 }
@@ -2264,7 +2271,7 @@ void State::loop() {
         if (activateId != 0 && now >= activateDeadline) {   // Wayland is right: what the compositor did is what holds
             std::unique_lock l(mu);
             auto it = tasks.find(activateId);
-            if (it != tasks.end() && it->second->system()) {   // the broker knows no such window
+            if (it != tasks.end() && it->second->system()) {   // the broker knows no such task
                 ALOGI("hwc3-wayland: task %d: %s", activateId, it->second->activated ? "activated" : "activation refused");
             } else if (it != tasks.end()) {
                 if (it->second->activated) {

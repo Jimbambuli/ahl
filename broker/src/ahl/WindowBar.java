@@ -65,6 +65,12 @@ import android.window.WindowContainerTransaction;
  *     tappableElement and mandatorySystemGestures. Back as the caption's; Home minimizes the window (there is no launcher
  *     to come in front of it); Recents is invisible (no overview, as NavigationBarView with isRecentsButtonDisabled). A
  *     named deviation from AOSP (8.3 §7): SystemUI's NavigationBar is a window of the display, not of a task.</li>
+ * <li>The caption of a system's dialog of no task (a crash or ANR dialog, a window of the desktop of its own; the bridge's
+ *     "dialog ID W H", ID < 0) where the desktop does not decorate it (Mutter): the title (the system's name, as the
+ *     window's) and a drag that moves the window, nothing else (owner's decision 17.12.2026, G10 A); the dialog is answered
+ *     in it, as on a device. An overlay of the dialog's window (WindowManagerInternal.addTrustedWindowOverlay,
+ *     frameworks-base-0035) above its window's frame, as wide as it: its layers are the dialog's; it lies on the surface's
+ *     insets (the dialog's shadow), the desktop's window grows only where they are lower than the caption.</li>
  * </ul>
  * Without either (KWin decorates the window: "system", "nav" without the caption) the task has no overlay and no insets of
  * this class. Fullscreen: no bars, as WMShell. A change of the window bar acts at once on the windows there are (the app
@@ -142,6 +148,11 @@ final class WindowBar {
     /** The window's title (the task description's label, else the app's) and the app's light navigation bar. */
     static void title(int task, String title) { on(task, b -> b.title = title); }
 
+    /** A system dialog's window (id < 0, the bridge's "dialog ID W H"): its width in pixels and its title (the system's). */
+    static void dialog(int id, int width, String title) {
+        on(id, b -> { b.bar = "dialog"; b.focused = true; b.title = title; b.width = width; });
+    }
+
     static void removed(int task) {
         Handler h = handler;
         if (h != null) h.post(() -> { Bars b = TASKS.remove(task); if (b != null) b.drop(null); HEIGHTS.remove(task); });
@@ -156,6 +167,7 @@ final class WindowBar {
 
     private static void update(Bars b) {
         if (b.bar == null) return;   // not told yet (an app's task: DesktopTasks.tellBar)
+        if (b.task < 0) { dialog(b); return; }
         ActivityManager.RunningTaskInfo i = DesktopTasks.task(b.task);
         if (i == null) return;
         boolean caption = !b.fullscreen && (b.bar.equals("back") || Boolean.TRUE.equals(b.client));
@@ -181,12 +193,34 @@ final class WindowBar {
         }
     }
 
+    /** a system dialog's caption: where the desktop leaves the window's decoration to it (client side), at the dialog's width */
+    private static void dialog(Bars b) {
+        boolean caption = Boolean.TRUE.equals(b.client) && b.width > 0;
+        if (b.caption != null && (!caption || b.caption.dpi != dpi())) { b.caption.remove(null); b.caption = null; }
+        try {
+            if (caption && b.caption == null) b.caption = new Caption(b, false, null);
+            else if (b.caption != null) b.caption.width(b.width - b.caption.insetsWidth);   // (the surface's width, told by the bridge)
+        } catch (RuntimeException e) {   // the window or its surface went meanwhile
+            D.log("window bar: dialog " + b.task + ": " + e);
+        }
+        if (b.caption != null) b.caption.colors();
+        String shown = "(decoration " + (b.client == null ? "?" : b.client ? "client" : "server") + "): "
+                + (b.caption != null ? "caption " + b.caption.width + "x" + b.caption.height + " px above the dialog" + b.caption.style() : "no caption");
+        if (!shown.equals(b.shown)) {
+            b.shown = shown;
+            D.log("window bar: dialog " + b.task + " " + shown);
+        }
+    }
+    /** the density of the display the system's dialogs are on (the default one) */
+    private static int dpi() { return context.getResources().getConfiguration().densityDpi; }
+
     /** The bars of a task and what decides them (the thread's). */
     private static final class Bars {
         final int task;
         String bar, title = "", shown;
         Boolean client;   // what the desktop does with the window, null: not told yet
         boolean maximized, fullscreen, focused;
+        int width;   // a system dialog's (pixels)
         Caption caption;
         Nav nav;
         Bars(int task) { this.task = task; }
@@ -212,18 +246,24 @@ final class WindowBar {
         LayoutParams lp;
         int width, taskHeight;
 
+        /** i: the task's, null: a system dialog's (the default display, the dialog's width) */
         Bar(Bars bars, ActivityManager.RunningTaskInfo i, int index, float heightDp, String name) {
             this.bars = bars;
             this.index = index;
-            dpi = i.configuration.densityDpi;
+            Configuration c = new Configuration(i != null ? i.configuration : context.getResources().getConfiguration());
+            dpi = c.densityDpi;
             height = Math.round(heightDp * dpi / 160f);
-            Rect r = i.configuration.windowConfiguration.getBounds();
-            width = r.width(); taskHeight = r.height();
-            android.view.Display d = context.getSystemService(android.hardware.display.DisplayManager.class).getDisplay(i.displayId);
-            Configuration c = new Configuration(i.configuration);
+            if (i != null) {
+                Rect r = i.configuration.windowConfiguration.getBounds();
+                width = r.width(); taskHeight = r.height();
+            } else {
+                width = bars.width;
+            }
+            android.view.Display d = context.getSystemService(android.hardware.display.DisplayManager.class)
+                    .getDisplay(i != null ? i.displayId : android.view.Display.DEFAULT_DISPLAY);
             ctx = new android.view.ContextThemeWrapper(context.createDisplayContext(d).createConfigurationContext(c),
                     android.R.style.Theme_DeviceDefault_DayNight);
-            root = new SurfaceControl.Builder().setName(name + " of Task=" + bars.task).setContainerLayer().setCallsite("ahl.WindowBar").build();
+            root = new SurfaceControl.Builder().setName(name + " of " + of()).setContainerLayer().setCallsite("ahl.WindowBar").build();
             WindowlessWindowManager wwm = new WindowlessWindowManager(c, root, null) {
                 @Override public void setConfiguration(Configuration n) {   // the task's (the view root's thread: ours)
                     super.setConfiguration(n);
@@ -237,15 +277,23 @@ final class WindowBar {
         void show(View v, ActivityManager.RunningTaskInfo i, String title) {
             view = v;
             lp = new LayoutParams(width, height, LayoutParams.TYPE_APPLICATION, LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
-            lp.setTitle(title + " of Task=" + bars.task);
+            lp.setTitle(title + " of " + of());
             lp.setTrustedOverlay();
             try {
                 host.setView(v, lp);
                 place();
+                pkg = host.getSurfacePackage();
+                if (bars.task < 0) {   // a system dialog's window: the layer of its surface (the bridge's id); at its frame (not
+                    // over the surface's insets, the dialog's shadow), as wide as it
+                    frame = com.android.server.LocalServices.getService(com.android.server.wm.WindowManagerInternal.class).addTrustedWindowOverlay(-bars.task, pkg);
+                    insetsWidth = width - frame.width();
+                    place();
+                    width(frame.width());
+                    return;
+                }
                 WindowContainerTransaction wct = new WindowContainerTransaction();
                 insets(wct, i, true);
                 apply(wct);
-                pkg = host.getSurfacePackage();
                 com.android.server.LocalServices.getService(com.android.server.wm.WindowManagerInternal.class).addTrustedTaskOverlay(bars.task, pkg);
             } catch (RuntimeException e) {   // (the task went meanwhile)
                 host.release();
@@ -255,10 +303,35 @@ final class WindowBar {
 
         abstract void insets(WindowContainerTransaction wct, ActivityManager.RunningTaskInfo i, boolean add);
         void place() {}
+        /** for names and the log: "Task=ID" or "dialog ID" */
+        String of() { return bars.task < 0 ? "dialog " + bars.task : "Task=" + bars.task; }
+
+        Rect frame;   // a system dialog's: its window's frame in its surface (null: not yet known)
+        int insetsWidth;   // ... and the surface's insets left and right (the dialog's shadow)
+        private int shownWidth;   // (logged)
+
+        /** a system dialog's new width (its frame's) */
+        void width(int w) {
+            if (view == null) return;
+            if (w != width) {
+                width = w;
+                lp.width = width;
+                host.relayout(lp);
+            } else if (frame == null || shownWidth == w) {
+                return;
+            }
+            shownWidth = w;
+            D.log("window bar: dialog " + bars.task + ": caption " + width + "x" + height + " above the dialog's frame"
+                    + (frame != null ? " at " + frame.left + "," + (frame.top - height) + " of its surface" : ""));
+        }
 
         /** the task's configuration: its bounds' width (and height: the navigation bar at its bottom); a new density makes the bars again */
         private void bounds(Configuration c) {
             if (view == null) return;   // (the window manager's own setting while it is made)
+            if (bars.task < 0) {   // a system dialog's: the display's configuration, the width is the dialog's
+                if (c.densityDpi != dpi) handler.post(() -> { Bars b = TASKS.get(bars.task); if (b != null) update(b); });
+                return;
+            }
             if (c.densityDpi != dpi) { handler.post(() -> { Bars b = TASKS.get(bars.task); if (b != null) update(b); }); return; }
             Rect r = c.windowConfiguration.getBounds();
             if (r.width() == width && r.height() == taskHeight) return;
@@ -271,6 +344,15 @@ final class WindowBar {
         }
 
         void remove(ActivityManager.RunningTaskInfo i) {
+            if (bars.task < 0) {   // a dialog that went released its overlay itself
+                if (pkg != null) {
+                    try { com.android.server.LocalServices.getService(com.android.server.wm.WindowManagerInternal.class).removeTrustedWindowOverlay(-bars.task, pkg); }
+                    catch (RuntimeException e) { D.log("window bar: dialog " + bars.task + ": " + e); }
+                }
+                host.release();
+                view = null; pkg = null;
+                return;
+            }
             ActivityManager.RunningTaskInfo t = i != null ? i : DesktopTasks.task(bars.task);
             if (pkg != null && t != null) {   // (a task that went released its overlays itself)
                 com.android.server.LocalServices.getService(com.android.server.wm.WindowManagerInternal.class).removeTrustedTaskOverlay(bars.task, pkg);
@@ -388,7 +470,8 @@ final class WindowBar {
                 bk.setOnTouchListener((v, e) -> back(v, e, "caption"));
                 bk.setOnClickListener(v -> backClick("caption"));
             }
-            String[] sides = (desk ? l.layout : ":minimize,maximize,close").split(":", -1);
+            // a system dialog's caption: the title and its drag, no buttons (answered in the dialog)
+            String[] sides = (b.task < 0 ? ":" : desk ? l.layout : ":minimize,maximize,close").split(":", -1);
             for (int s = 0; s < Math.min(2, sides.length); s++)
                 for (String n : sides[s].split(",")) {
                     LinearLayout into = s == 0 ? start : end;
@@ -422,6 +505,7 @@ final class WindowBar {
             root.addView(end, new FrameLayout.LayoutParams(-2, -1, Gravity.END));
             root.setOnTouchListener((v, e) -> drag(e));
             root.setOnGenericMotionListener((v, e) -> {   // the secondary button of a mouse: the desktop's window menu there
+                if (b.task < 0) return false;   // (a system dialog's: the title and its drag only)
                 if (e.getActionMasked() == MotionEvent.ACTION_BUTTON_PRESS && e.getActionButton() == MotionEvent.BUTTON_SECONDARY) {
                     ask("menu", String.valueOf((int) e.getX()), String.valueOf((int) e.getY()));
                     return true;
@@ -430,6 +514,10 @@ final class WindowBar {
             });
             colors();
             show(root, i, "Caption");
+        }
+
+        @Override void place() {   // a system dialog's: above its window's frame (on the surface's insets, or the desktop's window grows by it)
+            if (bars.task < 0) new SurfaceControl.Transaction().setPosition(root, frame != null ? frame.left : 0, (frame != null ? frame.top : 0) - height).apply();
         }
 
         /** the icon of the task's app (its base activity's, as WMShell's header shows it), null: none */
@@ -470,8 +558,8 @@ final class WindowBar {
         }
 
         private void ask(String what, String... args) {
-            D.log("window bar: task " + bars.task + ": " + what + (args.length > 0 ? " " + String.join(" ", args) : ""));
-            if (!DesktopTasks.request(bars.task, what, args)) D.log("window bar: task " + bars.task + ": " + what + " not asked (no window of the desktop)");
+            D.log("window bar: " + (bars.task < 0 ? "dialog " : "task ") + bars.task + ": " + what + (args.length > 0 ? " " + String.join(" ", args) : ""));
+            if (!DesktopTasks.request(bars.task, what, args)) D.log("window bar: " + (bars.task < 0 ? "dialog " : "task ") + bars.task + ": " + what + " not asked (no window of the desktop)");
         }
 
         private float downX, downY;
@@ -490,7 +578,7 @@ final class WindowBar {
                     }
                     break;
                 case MotionEvent.ACTION_UP:
-                    if (moving) break;
+                    if (moving || bars.task < 0) break;   // (a system dialog: no maximize)
                     if (e.getEventTime() - lastUp < ViewConfiguration.getDoubleTapTimeout()) { lastUp = 0; ask("maximize", bars.maximized ? "off" : "on"); }
                     else lastUp = e.getEventTime();
                     break;
@@ -557,7 +645,7 @@ final class WindowBar {
                     b.setBackground(new InsetDrawable(o, px(6)));
                 }
             }
-            D.log("window bar: task " + bars.task + ": caption " + key);
+            D.log("window bar: " + (bars.task < 0 ? "dialog " : "task ") + bars.task + ": caption " + key);
         }
         private View view() { return view != null ? view : title.getRootView(); }
 
