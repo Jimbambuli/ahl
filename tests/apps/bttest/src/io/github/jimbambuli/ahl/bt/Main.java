@@ -67,6 +67,9 @@ public class Main extends Activity {
             case "disc": log("startDiscovery " + ad.startDiscovery()); break;
             case "cancel": log("cancelDiscovery " + ad.cancelDiscovery()); break;
             case "scan": scan(); break;
+            case "scanall": scan(false); break;   // without a filter
+            case "timeout3000": deviceConfig("3000"); break;   // the stack's scan timeout (.bt4: WRITE_DEVICE_CONFIG, a system API)
+            case "timeoutdel": deviceConfig(null); break;
             case "scanstop": if (cb != null) ad.getBluetoothLeScanner().stopScan(cb); break;
             case "scanpi": log("scanpi " + ad.getBluetoothLeScanner().startScan(null, null, pi())); break;
             case "pistop": ad.getBluetoothLeScanner().stopScan(pi()); break;
@@ -284,8 +287,15 @@ public class Main extends Activity {
         }, f);
         log("receiver");
     }
+    void deviceConfig(String value) throws Exception {
+        Class<?> dc = Class.forName("android.provider.DeviceConfig");
+        Object r = value != null ? dc.getMethod("setProperty", String.class, String.class, String.class, boolean.class).invoke(null, "bluetooth", "scan_timeout_millis", value, false)
+                : dc.getMethod("deleteProperty", String.class, String.class).invoke(null, "bluetooth", "scan_timeout_millis");
+        log("deviceconfig scan_timeout_millis " + value + " " + r);
+    }
     static ScanCallback cb;
-    void scan() {
+    void scan() { scan(true); }
+    void scan(boolean filtered) {
         Set<String> seen = new HashSet<>();
         cb = new ScanCallback() {
             @Override public void onScanResult(int type, ScanResult r) {
@@ -294,8 +304,9 @@ public class Main extends Activity {
             }
             @Override public void onScanFailed(int e) { log("scan failed " + e); }
         };
-        ad.getBluetoothLeScanner().startScan(List.of(new ScanFilter.Builder().setServiceUuid(new ParcelUuid(HEART)).build()), new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), cb);
-        log("scan started");
+        ad.getBluetoothLeScanner().startScan(filtered ? List.of(new ScanFilter.Builder().setServiceUuid(new ParcelUuid(HEART)).build()) : null,
+                new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), cb);
+        log("scan started" + (filtered ? "" : " without a filter"));
     }
     PendingIntent pi() { return PendingIntent.getBroadcast(this, 1, new Intent(this, Found.class), PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT); }
 
