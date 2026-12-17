@@ -140,6 +140,12 @@
 #          a user's override would) the world is a device without sensors (none listed but the dynamic sensors' meta sensor,
 #          no feature, nothing fails). Then the same installation started with the manifest's rights: the app senstest
 #          lists the sensors and gets their readings and changes (natively the part sensors)
+#   location the desktop's location (AHL 8.3 §8: GeoClue): the session's location portal is the machine's xdg-desktop-portal
+#          (unchanged; its permission store activated on the session bus) with a fake GeoClue (tests/smoke/geocluefake.py)
+#          on a test bus as its system bus and the fake's access dialog as its backend. No right of the manifest: the
+#          portal asks the user at the first use: no, and the app gets no location; asked no more while the desktop keeps
+#          the no; the answer taken back (flatpak permission-reset) and yes: the app gets GeoClue's locations through the
+#          GNSS HAL; its requests removed: GeoClue's client stops (natively the part location)
 #   bt     the desktop's Bluetooth (AHL 8.3 §8, named exception Bluetooth): a fake BlueZ (tests/smoke/btfake.py) with an
 #          adapter that is on and its devices on a test bus, which Flatpak proxies as the system bus. The manifest has the
 #          right to talk to org.bluez and no Bluetooth sockets (--allow=bluetooth); started without the right for this run alone
@@ -177,7 +183,7 @@
 #   env FP_APKS: the test apps (the broker directory of the bau tree the Flatpak was built from; the product has none of them)
 O=$(mkdir -p $1 && readlink -f $1); C=$2; F=$(cd $(dirname $0) && pwd -P); S=$F/../tests/smoke
 REF=${FP_REF:-io.github.Jimbambuli.ApkStarter//test099}; ID=${REF%//*} BR=${REF#*//}
-mkdir -p $O/apk; for a in hello gamepad senstest bt systest web camtest camtest2 ststarter st isoapp isoapp2 isoshare isoshare2 isotest prov work hellooverlay evtest shell shell2 nbtest nattest libdirx libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms mod st_dbg; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
+mkdir -p $O/apk; for a in hello gamepad senstest loctest bt systest web camtest camtest2 ststarter st isoapp isoapp2 isoshare isoshare2 isotest prov work hellooverlay evtest shell shell2 nbtest nattest libdirx libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms mod st_dbg; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
 [ -n "$FP_STARTER_APK" ] && cp $FP_STARTER_APK $O/apk/starter.apk
 [ $C = update ] && [ -z "$FP_UPDATE_COMMIT" ] && { echo "devcase.sh update: FP_UPDATE_COMMIT, the commit to update to" >&2; exit 2; }
 { [ $C = win ] || [ $C = camdialog ] || [ $C = arm64win ] || [ $C = microg ] || [ $C = gamepad ] || [ $C = setup ] || [ $C = setupneg ]; } && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh $C: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
@@ -292,6 +298,18 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     python3 -I '$S'/sensorfake.py '$O'/sysbus own HasAmbientLight=true LightLevel=120.0 HasProximity=true HasAccelerometer=true "AccelerometerOrientation=\"normal\"" < '$O'/sensors.ctl > '$O'/sensorfake.log 2>&1 &
     for i in $(seq 50); do grep -q "^bus " '$O'/sensorfake.log && break; sleep 0.1; done
     export DBUS_SYSTEM_BUS_ADDRESS=$(sed -n "s/^bus //p" '$O'/sensorfake.log)
+    flatpak info --user --show-permissions '$ID'//'$BR' > '$O'/permissions.txt 2>&1; fi
+  if [ '$C' = location ]; then   # the machine'"'"'s location portal on a fake GeoClue (its system bus) with the fake'"'"'s access dialog; in.sh writes the fake'"'"'s commands to OUTDIR/loc.ctl
+    rm -f '$O'/loc.ctl '$O'/sysbus; mkfifo '$O'/loc.ctl; exec 7<> '$O'/loc.ctl
+    python3 -I '$S'/geocluefake.py '$O'/sysbus session < '$O'/loc.ctl > '$O'/geocluefake.log 2>&1 &
+    for i in $(seq 100); do grep -q "^system " '$O'/geocluefake.log && break; sleep 0.1; done
+    mkdir -p '$O'/portals; printf "[portal]\nDBusName=org.freedesktop.impl.portal.desktop.ahltest\nInterfaces=org.freedesktop.impl.portal.Access\n" > '$O'/portals/ahltest.portal
+    printf "[preferred]\ndefault=ahltest\n" > '$O'/portals/portals.conf
+    DBUS_SYSTEM_BUS_ADDRESS=$(sed -n "s/^system //p" '$O'/geocluefake.log) XDG_DESKTOP_PORTAL_DIR='$O'/portals /usr/libexec/xdg-desktop-portal -v > '$O'/xdp.log 2>&1 &
+    for i in $(seq 100); do dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Desktop 2>/dev/null | grep -q "boolean true" && break; sleep 0.1; done
+    flatpak permission-reset '$ID' > '$O'/permissions-start.txt 2>&1; echo "answer no" >&7
+    ( for i in $(seq 1200); do [ -e '$O'/reset-want ] && break; sleep 0.25; done   # the user takes the answer back
+      flatpak permissions location > '$O'/permissions-denied.txt 2>&1; flatpak permission-reset '$ID' > '$O'/permissions-reset.txt 2>&1; echo "answer yes" >&7; : > '$O'/reset-done ) &
     flatpak info --user --show-permissions '$ID'//'$BR' > '$O'/permissions.txt 2>&1; fi
   if [ '$C' = bt ]; then   # the fake BlueZ as the system bus
     rm -f '$O'/bt.ctl '$O'/sysbus; mkfifo '$O'/bt.ctl; exec 7<> '$O'/bt.ctl
@@ -550,6 +568,15 @@ case $C in
     chk "started with the manifest's rights: SensorService's sensors are those of AOSP's sensors multi-HAL, started through the sensors helper (the Flatpak's, built against its runtime)" "grep -q 'hals: started vendor.sensors-hal-multihal ' $O/broker2.log && grep -aq 'ahl_sensors: light claimed' '$HL'"
     chk "... the app lists the light, the proximity and the device orientation sensor, the features follow" "grep -q 'SENS sensors 4\$' $O/app2.txt && grep -q 'SENS default light 5 ' $O/app2.txt && grep -q 'SENS default proximity 8 .* wakeup true' $O/app2.txt && grep -q 'SENS default orientation 27 ' $O/app2.txt && grep -q 'SENS feature light true proximity true accelerometer false' $O/app2.txt"
     chk "... its listener gets the readings of now and the changes" "grep -q 'SENS event 5 120.0 age ok' $O/app2.txt && grep -q 'SENS event 8 5.0 age ok' $O/app2.txt && grep -q 'SENS event 27 0.0 age ok' $O/app2.txt && grep -q 'SENS event 5 300.5 age ok' $O/app2.txt && grep -q 'SENS event 8 0.0 age ok' $O/app2.txt && grep -q 'SENS event 27 3.0 age ok' $O/app2.txt";;
+  location)
+    HL=$(ls $O/log/vendor.gnss-ahl.log $O/home-log/vendor.gnss-ahl.log 2>/dev/null | head -1); FL=$O/geocluefake.log
+    chk "no right of the manifest for the location (the portal's)" "! grep -qiE 'geoclue|location' $O/permissions.txt"
+    chk "the features location and gps, the GNSS provider (the location portal at the world's start)" "grep -q 'LOC feature location true gps true network false' $O/app.txt && grep -q 'LOC providers .*gps' $O/app.txt"
+    chk "the first use: the portal asks the user for the Flatpak (its id), no: no location, the HAL logs the refusal" "grep -q '^access $ID no' $FL && grep -q 'listen1 none' $O/steps.txt && grep -aq \"the desktop's location refused\" '$HL'"
+    chk "... the desktop keeps the no: asked no more" "[ \$(grep -c '^access ' $FL) = 2 ] && grep -q 'listen2 none' $O/steps.txt"
+    chk "the answer taken back and yes: GeoClue's locations reach the app through the GNSS HAL (started through the location helper, the Flatpak's)" "grep -q '^access $ID yes' $FL && grep -q 'LOC location gps 47.3769 8.5417 acc 30 alt - speed - bearing - age ok' $O/app.txt && grep -q 'hals: started vendor.gnss-ahl ' $O/broker.log"
+    chk "... its requests removed: GeoClue's client stops" "grep -q 'stopped ok' $O/steps.txt"
+    chk "the HAL's log never names the place" "[ -s '$HL' ] && ! grep -aqE '47\\.37|8\\.54' '$HL'";;
   bt)
     chk "the manifest has the right to talk to org.bluez, and no Bluetooth sockets" "grep -q 'org.bluez=talk' $O/permissions.txt && ! grep -qi 'features=.*bluetooth' $O/permissions.txt"
     chk "started with --system-no-talk-name=org.bluez: the world is a device without Bluetooth: no feature, no service, no adapter for an app, no helper's service started" "grep -q 'BT features false false adapter false' $O/app.txt && grep -q \"Can't find service: bluetooth_manager\" $O/manager.txt && grep -q 'broker: no Bluetooth service' $O/broker.log && ! grep -q 'hals: started ahl_bluetooth' $O/broker.log"
