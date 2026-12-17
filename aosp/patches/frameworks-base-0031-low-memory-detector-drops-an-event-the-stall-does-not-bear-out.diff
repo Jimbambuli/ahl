@@ -1,0 +1,140 @@
+diff --git a/services/core/jni/com_android_server_am_LowMemDetector.cpp b/services/core/jni/com_android_server_am_LowMemDetector.cpp
+index 097df4a..6753b94 100644
+--- a/services/core/jni/com_android_server_am_LowMemDetector.cpp
++++ b/services/core/jni/com_android_server_am_LowMemDetector.cpp
+@@ -19,8 +19,11 @@
+ #include <errno.h>
+ #include <cutils/properties.h>
+ #include <psi/psi.h>
++#include <stdio.h>
++#include <stdlib.h>
+ #include <string.h>
+ #include <sys/epoll.h>
++#include <time.h>
+ 
+ #include <jni.h>
+ #include <nativehelper/JNIHelp.h>
+@@ -48,10 +51,54 @@ static int psi_epollfd = -1;
+ // how long a pressure level is assumed to last without a new event
+ static int psi_hold_ms = PSI_WINDOW_SIZE_MS;
+ 
+-static int init_monitor(enum psi_stall_type stall_type, int stall_us, int window_ms) {
++// A trigger registered without CAP_SYS_RESOURCE reports events the stall counters do not bear out
++// (seen in the first seconds of such a trigger, on a machine without any stall). An event counts
++// only if the stall of its kind (the totals of /proc/pressure/memory) grew by its threshold since
++// a reading that is at least a window old: the stall within the window cannot be more than that.
++static bool psi_check_totals = false;
++static int psi_window_ms = PSI_WINDOW_SIZE_MS;
++// per pressure level: the kind of stall (0 some, 1 full) and its threshold in us per window
++static int psi_level_kind[PRESSURE_LEVEL_COUNT + 1];
++static int64_t psi_level_stall_us[PRESSURE_LEVEL_COUNT + 1];
++struct psi_reading {
++    int64_t at_ms;
++    int64_t total_us[2];
++};
++// the reading the events are checked against, and the latest one (younger than a window)
++static struct psi_reading psi_base, psi_latest;
++
++static int64_t now_ms() {
++    struct timespec ts;
++    clock_gettime(CLOCK_MONOTONIC, &ts);
++    return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
++}
++
++static bool read_totals(struct psi_reading* r) {
++    char line[256];
++    int found = 0;
++    FILE* f = fopen("/proc/pressure/memory", "re");
++    if (f == nullptr) {
++        return false;
++    }
++    while (fgets(line, sizeof(line), f) != nullptr) {
++        const char* total = strstr(line, "total=");
++        const int kind = strncmp(line, "some ", 5) == 0 ? 0 : strncmp(line, "full ", 5) == 0 ? 1 : -1;
++        if (total != nullptr && kind >= 0) {
++            r->total_us[kind] = strtoll(total + 6, nullptr, 10);
++            found |= 1 << kind;
++        }
++    }
++    fclose(f);
++    r->at_ms = now_ms();
++    return found == 3;
++}
++
++static int init_monitor(enum psi_stall_type stall_type, int stall_us, int window_ms, int level) {
+     // the same share of a window of another size
+-    return init_psi_monitor(stall_type, (int64_t)stall_us * window_ms / PSI_WINDOW_SIZE_MS,
+-                            window_ms * 1000);
++    const int64_t threshold_us = (int64_t)stall_us * window_ms / PSI_WINDOW_SIZE_MS;
++    psi_level_kind[level] = stall_type == PSI_SOME ? 0 : 1;
++    psi_level_stall_us[level] = threshold_us;
++    return init_psi_monitor(stall_type, threshold_us, window_ms * 1000);
+ }
+ 
+ static jint android_server_am_LowMemDetector_init(JNIEnv*, jobject) {
+@@ -71,6 +118,9 @@ static jint android_server_am_LowMemDetector_init(JNIEnv*, jobject) {
+         // averages, every 2s, and report once per window: under lasting pressure two events can
+         // be two evaluations apart.
+         psi_hold_ms = 2 * window_ms + window_ms / 4;
++        psi_window_ms = window_ms;
++        psi_check_totals = read_totals(&psi_base);
++        psi_latest = psi_base;
+     }
+ 
+     epollfd = epoll_create(PRESSURE_LEVEL_COUNT);
+@@ -79,19 +129,19 @@ static jint android_server_am_LowMemDetector_init(JNIEnv*, jobject) {
+         return -1;
+     }
+ 
+-    low_psi_fd = init_monitor(PSI_SOME, PSI_LOW_STALL_US, window_ms);
++    low_psi_fd = init_monitor(PSI_SOME, PSI_LOW_STALL_US, window_ms, PRESSURE_LOW);
+     if (low_psi_fd < 0 ||
+         register_psi_monitor(epollfd, low_psi_fd, (void*)PRESSURE_LOW) != 0) {
+         goto low_fail;
+     }
+ 
+-    medium_psi_fd = init_monitor(PSI_FULL, PSI_MEDIUM_STALL_US, window_ms);
++    medium_psi_fd = init_monitor(PSI_FULL, PSI_MEDIUM_STALL_US, window_ms, PRESSURE_MEDIUM);
+     if (medium_psi_fd < 0 || register_psi_monitor(epollfd, medium_psi_fd,
+                                                   (void*)PRESSURE_MEDIUM) != 0) {
+         goto medium_fail;
+     }
+ 
+-    high_psi_fd = init_monitor(PSI_FULL, PSI_HIGH_STALL_US, window_ms);
++    high_psi_fd = init_monitor(PSI_FULL, PSI_HIGH_STALL_US, window_ms, PRESSURE_HIGH);
+     if (high_psi_fd < 0 ||
+         register_psi_monitor(epollfd, high_psi_fd, (void*)PRESSURE_HIGH) != 0) {
+         goto high_fail;
+@@ -144,6 +194,13 @@ static jint android_server_am_LowMemDetector_waitForPressure(JNIEnv*, jobject) {
+         return -1;
+     }
+ 
++    struct psi_reading now = {};
++    const bool check = psi_check_totals && read_totals(&now);
++    if (check && now.at_ms - psi_latest.at_ms >= psi_window_ms) {
++        psi_base = psi_latest;
++        psi_latest = now;
++    }
++
+     // reset pressure_level and raise it based on received events
+     pressure_level = PRESSURE_NONE;
+     for (int i = 0; i < nevents; i++) {
+@@ -152,6 +209,18 @@ static jint android_server_am_LowMemDetector_waitForPressure(JNIEnv*, jobject) {
+             ALOGE("Memory pressure events are not available anymore");
+             return -1;
+         }
++        const uint32_t level = events[i].data.u32;
++        if (check && level >= PRESSURE_LOW && level <= PRESSURE_HIGH) {
++            const int kind = psi_level_kind[level];
++            const int64_t grown_us = now.total_us[kind] - psi_base.total_us[kind];
++            if (grown_us < psi_level_stall_us[level]) {
++                ALOGI("Pressure event of level %u dropped: the stall grew by %lld us in %lld ms, its "
++                      "threshold is %lld us",
++                      level, (long long)grown_us, (long long)(now.at_ms - psi_base.at_ms),
++                      (long long)psi_level_stall_us[level]);
++                continue;
++            }
++        }
+         // record the highest reported level
+         if (events[i].data.u32 > pressure_level) {
+             pressure_level = events[i].data.u32;

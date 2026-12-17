@@ -68,10 +68,14 @@ public final class D {
 
     /** Exit status of a shell command whose broker ended meanwhile (sysexits' EX_UNAVAILABLE; apk-starter). */
     static final int GONE = 69;
+    /** Exit status of a shell command that reached no broker: nothing of it was done (sysexits' EX_NOHOST; apk-starter
+     *  starts the services anew and runs it again). */
+    static final int NONE = 68;
     static android.os.IServiceManager brokerSm;
     static void connect(boolean threadPool) throws Throwable {
         long tc = System.nanoTime();
         IBinder root = Rpc.connect(SOCK, Process.SYSTEM_UID, threadPool);
+        if (root == null) throw new java.io.IOException("no session with the broker at " + SOCK + " (it does not serve, or refused this process)");
         log("connected in " + (System.nanoTime() - tc) / 1000 + " us, root " + root.getInterfaceDescriptor()
                 + ", Process.myUid " + Process.myUid() + " myPid " + Process.myPid());
         brokerSm = android.os.IServiceManager.Stub.asInterface(root);
@@ -96,7 +100,8 @@ public final class D {
     }
 
     /**
-     * usage: D broker SOCKDIR (the broker, device-world.sh) | D shell COMMAND... (the shell client, uid 2000: Shell, box.sh am)
+     * usage: D broker SOCKDIR (the broker, device-world.sh) | D shell COMMAND... (the shell client, uid 2000: Shell, box.sh am;
+     * exit status 68: no broker reached, 69: it ended meanwhile)
      */
     public static void main(String[] a) throws Throwable {
         long t0 = System.nanoTime();
@@ -130,8 +135,12 @@ public final class D {
         }
         init();
         int rc = 1;
+        try { connect(true); }   // the broker calls back (install/uninstall results)
+        catch (Throwable t) {
+            log("shell: " + t);
+            System.exit(NONE);
+        }
         try {
-            connect(true);   // the broker calls back (install/uninstall results)
             if (!a[1].equals("shutdown")) brokerSm.asBinder().linkToDeath(() -> System.exit(GONE), 0);   // it ended while this waits for it
             rc = Shell.run(systemContext(), java.util.Arrays.copyOfRange(a, 1, a.length));
         } catch (Throwable t) {

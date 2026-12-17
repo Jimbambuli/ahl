@@ -123,6 +123,7 @@ final class Broker {
                 else if (!Hals.addRemote(n, b, "broker: service ")) return;
                 Rpc.serviceAdded(n, b); Hals.notifyAdded(n, b); return;
             }
+            D.log("broker: service " + n + " not added from uid " + callerUid() + " pid " + callerPid() + ": no process of the system");
             throw new SecurityException("addService not allowed for uid " + callerUid()); // servicemanager: SELinux denies apps
         }
         /** servicemanager's canAddService as far as addService above has it: no app adds a service. Which of the system's

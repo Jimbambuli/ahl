@@ -35,16 +35,18 @@ import java.nio.charset.StandardCharsets;
  * product's place among the start interceptors) is the app of the task the desktop has active. The bridge turns that into
  * an activation the compositor decides on; Android's own choice (the started task is in front) is not the desktop's.
  * Resizing (as WMShell's drag of a caption's edge, DragPositioningCallback: the task takes the bounds of the drag's latest
- * position): the bridge tells one size at a time, the next (the desktop's latest) once the window shows the size or this
- * class kept it ("kept"), so the task follows the drag instead of every step it made; a size that a newer one replaced
- * before it was applied is not applied any more.
+ * position): the bridge tells one size at a time, the next (the desktop's latest) once this class applied it ("applied") or
+ * kept it ("kept") or the window shows it, so the task follows the drag with the latest size while the app draws the one
+ * before; a size that a newer one replaced before it was applied is not applied any more.
  * The display's density is the desktop's scale (the bridge's "scale", 1/120): 160 dpi per logical pixel of the desktop, so a
  * dp is a logical pixel of the desktop, through WindowManager's forced density (the user's display size, as Settings sets it).
  * Lines on /dev/socket/desktop/tasks (the bridge's connection): in "close ID", "focus ID", "blur ID", "refused ID ACTIVE",
  * "resize ID W H" (display pixels), "scale S", "decoration ID client|server" (what the compositor does with the window) and
  * "state ID [maximized] [fullscreen] [tiled]" (both for the world's bars, WindowBar; others are only reported: "gone",
- * "shown"); out "kept ID" (a resize
- * left the task's size as it was: the bridge answers the desktop's configure with the window as it is), "pointer ID touch|mouse"
+ * "shown", "hidden": Android hides the task, its window stays with its last frame until the task is shown again; the
+ * desktop's activation of it, "focus", brings the task to the front); out "kept ID" (a resize
+ * left the task's size as it was: the bridge answers the desktop's configure with the window as it is), "applied ID" (a
+ * resize applied to the task: the bridge may tell the next size), "pointer ID touch|mouse"
  * (after "app": the pointer over its window is a finger, the app's setting "mouse", or the mouse), "app ID APPID TITLE" (again when
  * the title changes), "minsize ID W H" (after "app" and when it changes: the task's minimal size in display pixels, which
  * the desktop's window keeps), "decoration ID client|server" (before "app" and when the starter changes it: the decoration of the
@@ -125,6 +127,16 @@ final class DesktopTasks {
             @Override public void onTaskMovedToFront(ActivityManager.RunningTaskInfo i) { TASKS.execute(() -> tellUntold(atm, ctx)); }
             @Override public void onTaskDescriptionChanged(ActivityManager.RunningTaskInfo i) {
                 TASKS.execute(() -> { if (told.containsKey(i.taskId)) tell(atm, ctx, i, false); else tellUntold(atm, ctx); });
+            }
+            // a task moved to the back (Activity.moveTaskToBack, the back key at a task's root activity): hidden by Android, it
+            // is minimized on the desktop, as AOSP's desktop mode minimizes a task the back key leaves; a task that another
+            // one covers keeps its window (the bridge's "hidden": its last frame) and is no minimized one
+            @Override public void onTaskMovedToBack(ActivityManager.RunningTaskInfo i) {
+                TASKS.execute(() -> {
+                    if (!told.getOrDefault(i.taskId, "").startsWith("app ")) return;
+                    D.log("desktop tasks: task " + i.taskId + " moved to the back: its window minimized");
+                    send("minimize " + i.taskId);
+                });
             }
             @Override public void onTaskRemoved(int id) {
                 TASKS.execute(() -> {
@@ -495,6 +507,10 @@ final class DesktopTasks {
         wct.setBounds(me.token, to);
         try { atm.getWindowOrganizerController().applyTransaction(wct); }
         catch (android.os.RemoteException e) { throw e.rethrowAsRuntimeException(); }
+        // the task has the size: the bridge may tell the desktop's next one while the app draws this one, so the task follows
+        // a drag with each of the desktop's frames, not every second one (pendency R4 2: the app's frame came two of the
+        // desktop's frames after its size, the next size only then)
+        send("applied " + id);
     }
 
     /** the display's density from the desktop's scale (scale120: 1/120): 160 dpi per logical pixel, a dp is one of the desktop's */

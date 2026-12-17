@@ -4,6 +4,10 @@
  */
 #pragma once
 
+#include <mutex>
+#include <string>
+#include <vector>
+
 #include "core-impl/Stream.h"
 #include "pipewire.h"
 
@@ -33,14 +37,20 @@ class StreamPipeWire : public StreamCommonImpl {
                                  int32_t* latencyMs) override;
     ::android::status_t refinePosition(StreamDescriptor::Position* position) override;
     void shutdown() override;
+    ndk::ScopedAStatus setConnectedDevices(
+            const std::vector<::aidl::android::media::audio::common::AudioDevice>& devices) override;
 
   private:
+    ::android::status_t open();   // mStream in the stream's place now
     const bool mIsInput;
     const uint32_t mSampleRate;
     const uint32_t mFormat;   // AHL_PW_*, 0 if not PCM the sound server takes
     const uint32_t mChannels;
     const size_t mBufferSizeFrames;
     ahl_pw_stream* mStream = nullptr;   // only used on the worker thread
+    std::mutex mDevicesLock;
+    std::vector<::aidl::android::media::audio::common::AudioDevice> mDevices;   // connected; guarded by mDevicesLock
+    bool mMoved = false;   // to another device since mStream was opened; guarded by mDevicesLock
 };
 
 class StreamInPipeWire final : public StreamIn, public StreamPipeWire {

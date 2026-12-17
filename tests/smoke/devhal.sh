@@ -16,7 +16,9 @@
 #    the far side handles a oneway call (the audio HAL's calls come through the broker's connections, which carry audioserver's
 #    oneway callbacks to AudioService too), and a process takes further calls while a thread of it is in a callback that calls back;
 #    a Parcel that a proxy written by hand filled without naming its target arrives as written (patches frameworks/native 0007, 0027),
-#    also from a process with many sessions and no default one, whose Parcels belong to no session (the broker; patch 0028).
+#    also from a process with many sessions and no default one, whose Parcels belong to no session (the broker; patch 0028);
+#  - the libraries preloaded into the broker and the native services (libahl_d_prio, libahl_d_owner) resolve the C library's
+#    functions they stand in front of at load, not at a call (device/test/bin/ahl_preload).
 # The sound itself through the audio HAL into PipeWire needs a client of IModule (audioserver: AHL draft 7.1 §4, Einschaltliste).
 # usage: devhal.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); ok=0; : > $O/summary.txt; B=$T/broker
@@ -81,12 +83,13 @@ chk "audio HAL: a glibc process of the world's host/ part (the runtime's libc, n
   "grep -q '/host/bin/ahl_audio_hal' $O/audio-hal.cmdline && grep -q '/libc.so.6' $O/audio-hal.maps && ! grep -q '/bionic/libc.so' $O/audio-hal.maps"
 chk "... thread priorities through libahlprio.so, the launcher's PipeWire, nothing of the device world's environment" \
   "grep -q '/libahlprio.so' $O/audio-hal.maps && grep -qx 'PIPEWIRE_REMOTE=$O/xdg/pipewire-0' $O/audio-hal.env && ! grep -qE '^(ANDROID_|BOOTCLASSPATH|AHL_)' $O/audio-hal.env"
-# with a /dev of its own: without /dev/binder, as the world's processes, whatever this machine has
-DV=$(readlink -f $T/device); LD_LIBRARY_PATH=$DV/host/lib64 timeout 60 bwrap --dev-bind / / --dev /dev $DV/test/bin/ahl_rpcbinder > $O/rpcbinder.txt 2>&1; echo "rc $?" >> $O/rpcbinder.txt
+# with a /dev of its own: without /dev/binder, as the world's processes, whatever this machine has. Its results (stdout) apart
+# from libbinder's log (stderr): a log line without its end would hide the start of the result written after it
+DV=$(readlink -f $T/device); LD_LIBRARY_PATH=$DV/host/lib64 timeout 60 bwrap --dev-bind / / --dev /dev $DV/test/bin/ahl_rpcbinder > $O/rpcbinder.txt 2> $O/rpcbinder.err; echo "rc $?" >> $O/rpcbinder.txt
 # a client that releases a binder of the server at moments that are a matter of timing otherwise (rpcrace.py, ways late and
 # window; frameworks-native-0037): the test program as the server whose handlers wait for the client (ahl_rpcbinder serve)
 RS=$O/rpcserve.sock; rm -f $RS $O/rpcserve.in; mkfifo $O/rpcserve.in
-LD_LIBRARY_PATH=$DV/host/lib64 timeout 120 bwrap --dev-bind / / --dev /dev $DV/test/bin/ahl_rpcbinder serve $RS < $O/rpcserve.in > $O/rpcserve.txt 2>&1 & RP=$!
+LD_LIBRARY_PATH=$DV/host/lib64 timeout 120 bwrap --dev-bind / / --dev /dev $DV/test/bin/ahl_rpcbinder serve $RS < $O/rpcserve.in > $O/rpcserve.txt 2> $O/rpcserve.err & RP=$!
 exec 8> $O/rpcserve.in; for i in $(seq 100); do grep -qx serving $O/rpcserve.txt && break; sleep 0.1; done
 timeout 100 python3 -I $(dirname $0)/rpcrace.py $RS 25 late window > $O/rpcpeer.txt 2>&1; echo "python $?" >> $O/rpcpeer.txt
 exec 8>&-; wait $RP; echo "rc $?" >> $O/rpcserve.txt; rm -f $O/rpcserve.in
@@ -105,9 +108,9 @@ chk "RPC binder: a session shut down and a process forked while connections are 
 chk "RPC binder: while a server's factory is still making a session's root object, another client's session is set up at once (the server's lock is not held meanwhile)" \
   "grep -q '^rpcbinder root object: a session whose root object the server is still making (its factory waits), another client.s session meanwhile: set up at once ([0-9]* ms, the first still waiting: yes); the first one.s then: set up\$' $O/rpcbinder.txt"
 chk "RPC binder: 25 times a binder released between the ends of two calls on it that ran at once: the session ended when the second call's reference was settled, the server went on (the next session served)" \
-  "[ \$(grep -c '^late [0-9]*: session ended served\$' $O/rpcpeer.txt) = 25 ] && [ \$(grep -c 'Call on a binder the far side released' $O/rpcserve.txt) -ge 25 ]"
+  "[ \$(grep -c '^late [0-9]*: session ended served\$' $O/rpcpeer.txt) = 25 ] && [ \$(grep -c 'Call on a binder the far side released' $O/rpcserve.err) -ge 25 ]"
 chk "RPC binder: 25 times a command on another connection between the end of a session's state and its shutdown: the session ended, the server answered on another session meanwhile and served the next one" \
-  "[ \$(grep -c '^window [0-9]*: session ended served\$' $O/rpcpeer.txt) = 25 ] && [ \$(grep -c 'Error during processing command without shutdown' $O/rpcserve.txt) -ge 25 ]"
+  "[ \$(grep -c '^window [0-9]*: session ended served\$' $O/rpcpeer.txt) = 25 ] && [ \$(grep -c 'Error during processing command without shutdown' $O/rpcserve.err) -ge 25 ]"
 chk "... the peer's rounds all went through, the server ended by itself afterwards (no abort)" "grep -qx 'python 0' $O/rpcpeer.txt && grep -qx served $O/rpcserve.txt && grep -qx 'rc 0' $O/rpcserve.txt"
 chk "RPC binder: a process takes further calls while a thread of it is in a callback that calls back (one incoming thread would not)" \
   "grep -q '^rpcbinder nested: 20 incoming .*: further calls taken at once' $O/rpcbinder.txt && grep -q '^rpcbinder nested: 1 incoming .*waiting there.*: further calls not taken' $O/rpcbinder.txt && grep -qx 'rc 0' $O/rpcbinder.txt"
@@ -122,6 +125,15 @@ chk "... and carries a proxy of another session into the target's session only f
 chk "RPC binder: data appended into the bytes of an object of a Parcel (a file descriptor, a binder) is refused, after it the object stays (CTS BinderAcquireObjectTest, written for the kernel's 24-byte objects)" \
   "grep -q '^rpcbinder objects: .*: 5 of 5 refused; appended after a file descriptor: the descriptor and the data read back\$' $O/rpcbinder.txt"
 chk "no linker refusal" "! grep -q 'not accessible for the namespace' $O/broker.log $H/log/*.log"
+# the preloaded libraries of the broker and the native services (libahl_d_prio, libahl_d_owner) in a bionic program of the
+# test (device/test/bin/ahl_preload: its dlsym is the one they call, and refuses as a sandbox' kernel does)
+timeout 30 bwrap --unshare-all --die-with-parent --cap-drop ALL --ro-bind $DV/system /system --ro-bind $DV/apex /apex --ro-bind $AHL_RUN/device/pub/linkerconfig /linkerconfig \
+  --proc /proc --dev /dev --ro-bind $AHL_RUN/device/props /dev/__properties__ --ro-bind $DV/test /test --clearenv \
+  --setenv LD_PRELOAD /system/lib64/libahl_d_prio.so:/system/lib64/libahl_d_owner.so /test/bin/ahl_preload > $O/preload.txt 2>&1; echo "rc $?" >> $O/preload.txt
+chk "the preloaded libraries resolve the C library's functions while the process has one thread, none at a call (dlsym takes the linker's lock)" \
+  "grep -qE '^dlsym: before main [1-9][0-9]*, after 0\$' $O/preload.txt && grep -qx 'rc 0' $O/preload.txt"
+chk "... and each call the kernel refuses succeeds without effect (niceness, scheduling policy, wake-up alarm clock, a file's owner)" \
+  "[ \$(grep -cE '^(setpriority|sched_setscheduler|timerfd_create|chown|lchown|fchown|fchownat): rc 0\$' $O/preload.txt) = 14 ]"
 # the HAL processes: their launchers (bwrap, spawn) name their socket (the world's /dev/socket/hal-NAME.sock), and what runs under those
 tree() { local p; for p in "$@"; do echo $p; tree $(pgrep -P $p); done; }
 HP=$(tree $(pgrep -s $BW -f "/dev/socket/hal-") | sort -u | xargs); echo "HAL processes: $HP" >> $O/lookup.txt
@@ -131,4 +143,4 @@ alive() { local p; for p in "$@"; do kill -0 $p 2>/dev/null && return 0; done; r
 chk "every HAL ended with the broker" "[ -n '$HP' ] && ! pgrep -s $BW > /dev/null && ! alive $HP"
 kill $PW 2>/dev/null; wait $PW 2>/dev/null
 cp -r $H/log $O/log 2>/dev/null; findmnt -rn -o TARGET | grep -q "^$H" || rm -rf $H
-cat $O/summary.txt $O/rpcbinder.txt; exit $ok
+cat $O/summary.txt $O/rpcbinder.txt $O/rpcbinder.err; exit $ok

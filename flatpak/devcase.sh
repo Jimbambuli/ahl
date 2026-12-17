@@ -89,6 +89,9 @@
 #          instance of the Flatpak gets it through the session's document portal (/run/flatpak/doc), the world that runs
 #          (apk-starter boot in the first) hands it to the app as a content Uri of AhlDesktopFiles' provider, read only; the
 #          data directory apk-starter's, under a short home as for olddata
+#   crash  the broker killed, as a crash ends it (apk-starter in the Flatpak with its own data directory, the broker an instance
+#          of its own): the next command, at once, reaches no broker, waits for the crashed one's instance to end, starts the
+#          next broker itself and is answered; no `apk-starter stop` in between (natively the part starter)
 #   devall an override with devices=all (the host's /dev in the sandbox, made in this installation and undone after the case):
 #          apk-starter's start fails at once with the reason, nothing hangs or is left
 #   fds    the sandboxes of every kind (box.sh: the shell's, native services', the system's packages', an app's with an isolated
@@ -179,7 +182,10 @@ HS=; if [ $C = download ]; then   # outside the Flatpak: the local HTTP server (
   python3 -I -u -m http.server 0 --bind 127.0.0.1 --directory $O/www > $O/http.log 2>&1 & HS=$!
   for i in $(seq 50); do sed -n 's/.* port \([0-9]*\).*/\1/p' $O/http.log | head -1 > $O/port; [ -s $O/port ] && break; sleep 0.1; done; fi
 # olddata, devall: apk-starter's own data directory, under a home short enough for its socket paths (at most 78 bytes)
-RH=; if [ $C = olddata ] || [ $C = devall ] || [ $C = docfile ]; then RH=$(mktemp -d /tmp/ahlh.XXXXXX); export HOME=$RH; fi
+RH=; if [ $C = olddata ] || [ $C = devall ] || [ $C = docfile ] || [ $C = crash ]; then RH=$(mktemp -d /tmp/ahlh.XXXXXX); export HOME=$RH; fi
+# crash: outside the Flatpak, the broker of this run (its data directory is below RH) killed when in.sh asks (OUTDIR/kill-want)
+[ $C = crash ] && { rm -f $O/kill-want $O/kill-done; ( for i in $(seq 3000); do [ -e $O/kill-want ] && break; sleep 0.1; done; [ -e $O/kill-want ] || exit 0
+  p=$(pgrep -f "ahl.D broker $RH/" | head -1); [ -n "$p" ] && kill -KILL $p; echo "killed ${p:-none}" > $O/kill-done ) & }
 [ $C = devall ] && flatpak override --user --device=all $ID
 t0=$(date +%s)
 timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
@@ -588,12 +594,19 @@ case $C in
     chk "... the app gets it as a content Uri of AhlDesktopFiles' provider (VIEW, text/plain) and reads it" "grep -qE 'ST file android.intent.action.VIEW text/plain content://io.github.jimbambuli.apkstarter.desktop.documents/document/f%3A[0-9]+ read hallo datei' $O/log/io.github.jimbambuli.ahl.st.log"
     chk "... read only, no other file of the provider" "grep -q 'ST file write denied' $O/log/io.github.jimbambuli.ahl.st.log && grep -q 'ST file other denied' $O/log/io.github.jimbambuli.ahl.st.log"
     chk "apk-starter stop: stopped" "grep -q '^stopped' $O/stop.txt";;
+  crash)
+    chk "apk-starter list: the broker serves" "grep -q '^list0 rc 0' $O/crash.txt && grep -q ' uid [0-9]* system' $O/list0.txt"
+    chk "the broker is killed (as a crash ends it); the next command, at once, starts the services anew by itself and is answered" \
+      "grep -q '^killed [0-9]' $O/kill-done && grep -q '^list1 rc 0' $O/crash.txt && grep -q ' uid [0-9]* system' $O/list1.txt && ! grep -q 'ended unexpectedly' $O/list1.txt"
+    chk "... by a new broker; the log of the one that crashed is kept (broker.log.1)" "grep -q '^brokers [0-9][0-9]* [0-9][0-9]* different' $O/crash.txt && grep -q 'broker: serving /' $O/log/broker.log.1"
+    chk "apk-starter stop: stopped" "grep -q '^stopped' $O/stop.txt";;
   devall)
     chk "with the host's /dev (override devices=all) the start fails within 30 s" "grep -qE '^boot rc [1-9][0-9]* ([0-9]|[12][0-9]|30) s' $O/boot.txt"
     chk "... with the reason, named to the user" "grep -q 'cannot make /dev/__properties__: this sandbox has the host.s /dev: an override gives it all devices (devices=all' $O/broker.log && grep -q 'devices=all' $O/boot.txt"
     chk "... and nothing of the world started" "! grep -q 'broker: serving\|property service' $O/broker.log";;
 esac
 case $C in session|olddata|devall|docfile) ;; *) chk "the Codec2 HAL stays up: its VA-API helper links the runtime's FFmpeg" "grep -q 'hals: started vendor.media.c2-ahl' $O/broker.log && ! grep -q 'vendor.media.c2-ahl exited' $O/broker.log";; esac
+case $C in session|olddata|devall|crash) ;; *) chk "the Codec2 HAL stays up: its VA-API helper links the runtime's FFmpeg" "grep -q 'hals: started vendor.media.c2-ahl' $O/broker.log && ! grep -q 'vendor.media.c2-ahl exited' $O/broker.log";; esac
 chk "no linker refusal (the broker, the world's log, the apps' logs: ART's dlopen of an app's odex by its real path)" "! grep -q 'not accessible for the namespace' $O/broker.log $O/logcat.txt $O/log/*.log"
 chk "every process ended with the sandbox" "[ ! -s $O/left.txt ]"
 cat $O/summary.txt; exit $ok

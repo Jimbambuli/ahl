@@ -1,0 +1,107 @@
+diff --git a/services/audiopolicy/managerdefault/AudioPolicyManager.cpp b/services/audiopolicy/managerdefault/AudioPolicyManager.cpp
+--- a/services/audiopolicy/managerdefault/AudioPolicyManager.cpp
++++ b/services/audiopolicy/managerdefault/AudioPolicyManager.cpp
+@@ -2689,7 +2689,8 @@
+         // apply volume rules for current stream and device if necessary
+         auto &curves = getVolumeCurves(client->attributes());
+         if (NO_ERROR != checkAndSetVolume(curves, client->volumeSource(),
+-                          curves.getVolumeIndex(outputDesc->devices().types()),
++                          curves.getVolumeIndex(getVolumeDeviceTypes(curves,
++                                                                     outputDesc->devices().types())),
+                           outputDesc, outputDesc->devices().types(), true /*adjustAttenuation*/,
+                           0 /*delay*/, outputDesc->useHwGain() /*force*/)) {
+             // request AudioService to reinitialize the volume curves asynchronously
+@@ -3854,7 +3855,10 @@
+     // - Only apply the volume if the requested device is the desired device for volume control.
+     for (size_t i = 0; i < mOutputs.size(); i++) {
+         sp<SwAudioOutputDescriptor> desc = mOutputs.valueAt(i);
+-        DeviceTypeSet curDevices = desc->devices().types();
++        const DeviceTypeSet outputDevices = desc->devices().types();
++        // an output on buses only follows the volume of the device the engine selects
++        DeviceTypeSet curDevices = getVolumeDeviceTypes(curves, outputDevices);
++        const bool followsEngine = curDevices != outputDevices;
+ 
+         if (curDevices.erase(AUDIO_DEVICE_OUT_SPEAKER_SAFE)) {
+             curDevices.insert(AUDIO_DEVICE_OUT_SPEAKER);
+@@ -3894,7 +3898,8 @@
+         // delayed volume change for system stream to be removed when the problem is
+         // handled by system UI
+         status_t volStatus = checkAndSetVolume(curves, vs, index, desc,
+-                                               curDevices, /*adjustAttenuation*/true,
++                                               followsEngine ? outputDevices : curDevices,
++                                               /*adjustAttenuation*/true,
+                                                ((vs == toVolumeSource(AUDIO_STREAM_SYSTEM, false)) ?
+                                                 TOUCH_SOUND_FIXED_DELAY_MS : 0));
+         if (volStatus != NO_ERROR) {
+@@ -8805,6 +8810,28 @@
+     return (int)(minDst + ((srcIndex - minSrc) * (maxDst - minDst)) / (maxSrc - minSrc));
+ }
+ 
++DeviceTypeSet AudioPolicyManager::getVolumeDeviceTypes(IVolumeCurves &curves,
++                                                    const DeviceTypeSet& deviceTypes)
++{
++    if (deviceTypes.empty() || !std::all_of(deviceTypes.begin(), deviceTypes.end(),
++            [](audio_devices_t type) { return type == AUDIO_DEVICE_OUT_BUS; })) {
++        return deviceTypes;
++    }
++    DeviceTypeSet engineDevices;
++    auto attributes = curves.getAttributes();
++    if (!attributes.empty() && attributes.front() != defaultAttr) {
++        engineDevices = mEngine->getOutputDevicesForAttributes(
++                attributes.front(), nullptr, false /*fromCache*/).types();
++    } else if (!curves.getStreamTypes().empty()) {
++        engineDevices = mEngine->getOutputDevicesForStream(
++                curves.getStreamTypes().front(), false /*fromCache*/).types();
++    }
++    if (engineDevices.empty() || engineDevices.count(AUDIO_DEVICE_OUT_BUS) != 0) {
++        return deviceTypes;
++    }
++    return engineDevices;
++}
++
+ status_t AudioPolicyManager::checkAndSetVolume(IVolumeCurves &curves,
+                                                VolumeSource volumeSource,
+                                                int index,
+@@ -8831,7 +8858,7 @@
+     updateVoiceBtScoVolumeSrcForCalls(volumeSource, isVoiceVolSrc, isBtScoVolSrc);
+     if (deviceTypes.empty()) {
+         deviceTypes = outputDesc->devices().types();
+-        index = curves.getVolumeIndex(deviceTypes);
++        index = curves.getVolumeIndex(getVolumeDeviceTypes(curves, deviceTypes));
+         ALOGV("%s if deviceTypes is change from none to device %s, need get index %d",
+                 __func__, dumpDeviceTypes(deviceTypes).c_str(), index);
+     }
+@@ -8918,7 +8945,8 @@
+     ALOGVV("applyStreamVolumes() for device %s", dumpDeviceTypes(deviceTypes).c_str());
+     for (const auto &volumeGroup : mEngine->getVolumeGroups()) {
+         auto &curves = getVolumeCurves(toVolumeSource(volumeGroup));
+-        checkAndSetVolume(curves, toVolumeSource(volumeGroup), curves.getVolumeIndex(deviceTypes),
++        checkAndSetVolume(curves, toVolumeSource(volumeGroup),
++                          curves.getVolumeIndex(getVolumeDeviceTypes(curves, deviceTypes)),
+                           outputDesc, deviceTypes, /*adjustAttenuation=*/true, delayMs, force);
+     }
+ }
+@@ -8978,7 +9006,7 @@
+         }
+         if (outputDesc->decMuteCount(volumeSource) == 0) {
+             checkAndSetVolume(curves, volumeSource,
+-                              curves.getVolumeIndex(deviceTypes),
++                              curves.getVolumeIndex(getVolumeDeviceTypes(curves, deviceTypes)),
+                               outputDesc,
+                               deviceTypes,
+                               /*adjustAttenuation=*/true,
+diff --git a/services/audiopolicy/managerdefault/AudioPolicyManager.h b/services/audiopolicy/managerdefault/AudioPolicyManager.h
+--- a/services/audiopolicy/managerdefault/AudioPolicyManager.h
++++ b/services/audiopolicy/managerdefault/AudioPolicyManager.h
+@@ -693,6 +693,11 @@
+         int rescaleVolumeIndex(int srcIndex,
+                                VolumeSource fromVolumeSource,
+                                VolumeSource toVolumeSource);
++        // the devices whose volume index applies to an output on deviceTypes: for an output on
++        // buses only (one rendering a dynamic policy mix, say) the devices the engine selects for
++        // the curves' attributes, unless the engine selects a bus itself; else deviceTypes
++        DeviceTypeSet getVolumeDeviceTypes(IVolumeCurves &curves,
++                                           const DeviceTypeSet& deviceTypes);
+         // check that volume change is permitted, compute and send new volume to audio hardware
+         virtual status_t checkAndSetVolume(IVolumeCurves &curves,
+                                            VolumeSource volumeSource, int index,

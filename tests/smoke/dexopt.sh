@@ -15,6 +15,9 @@
 #  - at the world's first start SystemServer's boot dexopt (first-boot) has artd, in its domain, compile the APEXes' apps into
 #    the global dalvik-cache, without a failure, and the apps of the system's sandbox run that code (their processes map it);
 #    an installed app runs the code of its install;
+#  - ART Service's background dexopt job (scheduled by the unchanged system at boot) runs when asked for and ends without an
+#    error. Not there yet: the apps' profiles do not reach artd (an app's /data/misc/profiles is its sandbox's own), so the
+#    job finds none and keeps verify (speed-profile needs one);
 #  - every process ends with the broker.
 # usage: dexopt.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); ok=0; : > $O/summary.txt; B=$T/broker
@@ -56,10 +59,16 @@ for a in hello work; do
   sleep 2; maps $a; [ $a = hello ] && maps broker
   sh activity force-stop $p > /dev/null 2>&1   # one app at a time
 done
+# ART Service's background dexopt job (BackgroundDexoptJobService, scheduled by the unchanged DexOptHelper at boot for an idle,
+# charging device), run now as JobScheduler's shell command runs a job: its pass over the packages, then artd's cleanup
+sh jobscheduler run -f android 27873780 > $O/bgjob.txt 2>&1
+for i in $(seq 900); do grep -aq 'ArtService: jobExecution took to complete' $O/logcat.txt && break; sleep 0.1; done; sleep 1
 grep -a 'ActivityTaskManager: Displayed' $O/logcat.txt | sed 's/.*Displayed //' >> $O/times.txt
 chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }
 chk "the broker serves in the device ART" "grep -q 'broker: serving /' $O/broker.log"
 chk "pm.dexopt.install is the device build's" "[ \"\$(sed -n 's/^pm.dexopt.install=//p' $AHL_RUN/device/props.txt)\" = \"\$(sed -n 's/^pm.dexopt.install=//p' $T/device/system/build.prop | tail -1)\" ] && grep -qx 'pm.dexopt.install=speed-profile' $AHL_RUN/device/props.txt"
+chk "ART Service's background dexopt job runs: its pass over the packages and artd's cleanup end without an error (the filter of each package is ART Service's: speed-profile with a profile, verify without)" \
+  "grep -q 'Running job' $O/bgjob.txt && grep -aqE 'ArtService: Dexopting [0-9]+ packages with reason=bg-dexopt' $O/logcat.txt && grep -aq 'ArtService: jobExecution took to complete' $O/logcat.txt && ! grep -aq 'ArtService: Fatal error' $O/logcat.txt"
 for a in hello work; do p=${PK[$a]}
   chk "$a: installed through PackageManagerService" "grep -q '^Success' $O/install-$a.txt && grep -qx 'package:$p' $O/packages-$a.txt"
   chk "$a: its code next to the APK (oat/x86_64/base.odex, base.vdex)" "grep -q '/oat/x86_64/base.odex [1-9]' $O/oat-$a.txt && grep -q '/oat/x86_64/base.vdex [1-9]' $O/oat-$a.txt"

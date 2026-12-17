@@ -81,6 +81,8 @@ $H/apps/io.github.jimbambuli.ahl.mod/de\" ]"
 chk "... and gone with the app" "grep -q '^Success' $O/uninstall.txt && ! grep -q '^/' $O/uninstall.txt"
 chk "installd: pm clear empties it" "grep -qx Success $O/clear.txt && grep -q 'stand-in: installd clearAppData io.github.jimbambuli.ahl.mod user 0 flags' $O/broker.log"
 chk "a stand-in's method not implemented fails (installd freeCache)" "grep -q 'stand-in: installd freeCache from uid [0-9]*: unsupported' $O/broker.log"
+chk "installd: the cache quotas StorageStatsService sets are taken as installd notes them (setAppQuota), CacheQuotaStrategy has no failure" \
+  "grep -q 'stand-in: installd setAppQuota from uid [0-9]*\$' $O/broker.log && ! grep -aq 'Failed to set cache quota\|setAppQuota is not implemented' $O/logcat.txt"
 chk "apexservice: a vendor APEX in the vendor partition" "grep -q 'apexservice with [0-9]* active packages.*, com.android.hardware.audio VENDOR' $O/broker.log"
 chk "DeviceLockService runs (FEATURE_DEVICE_LOCK of its APEX): its controller app does not crash" "grep -q 'system services: step devicelock ok' $O/broker.log && ! grep -qs 'FATAL EXCEPTION' $H/log/com.android.devicelockcontroller.log"
 # init's domains (AHL 8.3 §6.2): the vendor HALs of the device (aosp/vendor/ahl/sepolicy: vendor_file_contexts) in those of
@@ -91,7 +93,19 @@ chk "the device's HALs in their SELinux domains (composer, allocator, KeyMint: t
 chk "ahl_resolv (system_ext) in netd's domain, DnsResolver up in it" "grep -q 'hals: started dnsresolver (/system_ext/bin/ahl_resolv .* in u:r:netd:s0' $O/broker.log && grep -aq 'ahl_resolv: DnsResolver up' $O/logcat.txt"
 chk "no service of /system, /system_ext, /vendor or an APEX without a domain (the audio HAL is a glibc program)" "! grep 'hals: started .*, no domain' $O/broker.log | grep -v ' (/host/bin/ahl_audio_hal)'"
 chk "no linker refusal" "! grep -q 'not accessible for the namespace' $O/broker.log $H/log/*.log"
+# many clients of the shell at once (each session starts with 10 connections: more than the 50 the socket's queue holds
+# while the broker takes them): every one is answered (frameworks-native-0042). Three rounds of 24, each client asking
+# BatteryService for the battery level with an update of the health HAL first (`get -f`: IHealth.update, a thread of the
+# HAL each; at boot BatteryService and BatteryStats do the same at once): each update is read and told in turn (ahl.HealthHal)
+HN=$(grep -c 'broker: health: battery present=' $O/broker.log)
+for r in 1 2 3; do ps=; for k in $(seq 24); do ( sh battery get -f level > $O/many-$r-$k.txt 2>&1; echo "rc $?" >> $O/many-$r-$k.txt ) & ps="$ps $!"; done; wait $ps; done
+{ echo "clients $(cat $O/many-*-*.txt | grep '^rc ' | sort | uniq -c | tr '\n' ' ')"; echo "levels $(grep -hxE '[0-9]+' $O/many-*-*.txt | wc -l)"
+  echo "health updates $(( $(grep -c 'broker: health: battery present=' $O/broker.log) - HN ))"; } > $O/many.txt
+grep -h -v '^rc \|^[0-9]*$\|^D connected' $O/many-*-*.txt | sort | uniq -c | sort -rn | head -5 >> $O/many.txt; rm -f $O/many-*-*.txt
 touch $O/done; for i in $(seq 100); do kill -0 $BW 2>/dev/null || break; sleep 0.1; done
+chk "72 clients of the shell, 24 at once: every one gets its session and its answer" "grep -qE '^clients +72 rc 0 *\$' $O/many.txt && grep -qx 'levels 72' $O/many.txt"
+chk "... each with an update of the health HAL: every update is read and told, the broker serves on (no broadcast of its callbacks begun inside another)" \
+  "! grep -q 'beginBroadcast() called while already in a broadcast' $O/broker.log && grep -qE '^health updates (7[2-9]|[89][0-9]|[1-9][0-9][0-9])\$' $O/many.txt"
 grep -o 'stand-in: [^ ]* [^ ]*' $O/broker.log | sort -u > $O/standins.txt
 kill -KILL -- -$BW 2>/dev/null; for i in $(seq 100); do pgrep -s $BW > /dev/null || break; sleep 0.1; done   # up to 10 s: under load a killed process takes a while to end (A1-1)
 chk "every process ended with the broker" "! pgrep -s $BW > /dev/null"

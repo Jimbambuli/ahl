@@ -3,7 +3,16 @@
 O=$1; export AHL_TREE=/app/ahl AHL_HOME=$2; C=$3; B=/app/ahl/broker; A=$O/apk   # A: the test apps (devcase.sh)
 case $C in starter|update*|setup*) ;; *) export AHL_STARTER_APK=$A/ststarter.apk;; esac   # the starter app: its stand-in, as the smoke parts (cases starter, update, setup: the real one)
 case $C in starter|setupneg) [ -f $A/starter.apk ] && export AHL_STARTER_APK=$A/starter.apk;; esac   # another real one (FP_STARTER_APK)
-# olddata, devall: the world as the user starts it, apk-starter in the Flatpak with its own data directory (~/.var/app/ID/data/ahl)
+# olddata, devall, crash: the world as the user starts it, apk-starter in the Flatpak with its own data directory (~/.var/app/ID/data/ahl)
+if [ "$C" = crash ]; then D=$XDG_DATA_HOME/ahl; unset AHL_HOME   # apk-starter's default; devcase.sh kills the broker
+  bpid() { grep -oE 'broker pid [0-9]+' $D/log/broker.log | tail -1 | cut -d' ' -f3; }   # as it logs its pid (in its instance)
+  timeout 120 apk-starter list > $O/list0.txt 2>&1; echo "list0 rc $?" > $O/crash.txt; P0=$(bpid); S0=$(stat -c %i $D/log/broker.log)
+  touch $O/kill-want; for i in $(seq 100); do [ -e $O/kill-done ] && break; sleep 0.1; done
+  timeout 120 apk-starter list > $O/list1.txt 2>&1; echo "list1 rc $?" >> $O/crash.txt
+  echo "brokers ${P0:-0} $(bpid) $([ "$S0" != "$(stat -c %i $D/log/broker.log)" ] && echo different || echo same)" >> $O/crash.txt
+  timeout 60 apk-starter stop > $O/stop.txt 2>&1; echo "stop rc $?" >> $O/stop.txt; sleep 2
+  cp $D/log/broker.log $O/broker.log 2>/dev/null; cp -r $D/log $O/ 2>/dev/null; exit 0
+fi
 if [ "$C" = olddata ] || [ "$C" = devall ]; then D=$XDG_DATA_HOME/ahl; unset AHL_HOME   # apk-starter's default
   if [ $C = olddata ]; then   # the data of a version before 0.9.9: its registry, links into its run directory, an app's file
     mkdir -p $D/reg $D/broker $D/apps/old.app/ce; : > $D/reg/packages.conf; ln -s /run/ahl/boot $D/broker/dalvik-cache
