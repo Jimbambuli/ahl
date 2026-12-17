@@ -1,0 +1,110 @@
+libbinder: an RPC server makes a session's root object without its lock held
+
+RpcServer::establishConnection called the root object factory (setPerSessionRootObject) with the server's lock held. A
+factory that waits (AHL: the broker's, for the record of the start of the process that connects) kept every other
+connection to that server waiting with it: new sessions and the connections a session adds while it runs. The session of a
+new client and its root object are made before the lock is taken, on the connection's own thread, which the server waits
+for when it shuts down (mConnectingThreads); what the server keeps of the session is entered with the lock held as before.
+
+diff --git a/libs/binder/RpcServer.cpp b/libs/binder/RpcServer.cpp
+--- a/libs/binder/RpcServer.cpp
++++ b/libs/binder/RpcServer.cpp
+@@ -518,6 +518,56 @@
+ 
+     RpcMaybeThread thisThread;
+     sp<RpcSession> session;
++    // if null, falls back to server root
++    sp<IBinder> sessionSpecificRoot;
++    bool hasRootObjectFactory = false;
++    if (status == OK && requestingNewSession && !incoming) {
++        // AHL: A new session and its root object are made here, before the server's lock is
++        // taken. The factory may wait (AHL: for the record of the start of the process that
++        // connects), and with the lock held every other connection to this server would wait
++        // with it. This thread is one of mConnectingThreads until it has the lock, so the server
++        // does not shut down under it.
++        session = sp<RpcSession>::make(nullptr);
++        if (!session->setProtocolVersion(protocolVersion)) {
++            status = BAD_VALUE;
++        } else if (header.fileDescriptorTransportMode <
++                           server->mSupportedFileDescriptorTransportModes.size() &&
++                   server->mSupportedFileDescriptorTransportModes.test(
++                           header.fileDescriptorTransportMode)) {
++            session->setFileDescriptorTransportMode(
++                    static_cast<RpcSession::FileDescriptorTransportMode>(
++                            header.fileDescriptorTransportMode));
++        } else {
++            ALOGE("Rejecting connection: FileDescriptorTransportMode is not supported: %hhu",
++                  header.fileDescriptorTransportMode);
++            status = BAD_VALUE;
++        }
++    }
++    if (status == OK && session != nullptr) {
++#ifdef __linux__
++        if (hasPeerCred) {
++            session->setCallerIdentity(peerCred.pid, peerCred.uid);
++            // AHL: the process whose session this is (below)
++            session->mPeerPid = peerCred.pid;
++            int pidFd = -1;
++            socklen_t pidFdLen = sizeof(pidFd);
++            if (getsockopt(clientFdForLog, SOL_SOCKET, SO_PEERPIDFD, &pidFd, &pidFdLen) == 0) {
++                session->mPeerPidFd.reset(pidFd);
++            }
++        }
++#endif
++
++        std::function<sp<IBinder>(wp<RpcSession>, const void*, size_t)> factory;
++        {
++            RpcMutexLockGuard _l(server->mLock);
++            factory = server->mRootObjectFactory;
++        }
++        if (factory != nullptr) {
++            hasRootObjectFactory = true;
++            sessionSpecificRoot = factory(wp<RpcSession>(session), addr.data(), addrLen);
++        }
++    }
++
+     {
+         RpcMutexUniqueLock _l(server->mLock);
+ 
+@@ -563,40 +613,7 @@
+                 }
+             } while (server->mSessions.end() != server->mSessions.find(sessionId));
+ 
+-            session = sp<RpcSession>::make(nullptr);
+-            if (!session->setProtocolVersion(protocolVersion)) return;
+-
+-            if (header.fileDescriptorTransportMode <
+-                        server->mSupportedFileDescriptorTransportModes.size() &&
+-                server->mSupportedFileDescriptorTransportModes.test(
+-                        header.fileDescriptorTransportMode)) {
+-                session->setFileDescriptorTransportMode(
+-                        static_cast<RpcSession::FileDescriptorTransportMode>(
+-                                header.fileDescriptorTransportMode));
+-            } else {
+-                ALOGE("Rejecting connection: FileDescriptorTransportMode is not supported: %hhu",
+-                      header.fileDescriptorTransportMode);
+-                return;
+-            }
+-
+-#ifdef __linux__
+-            if (hasPeerCred) {
+-                session->setCallerIdentity(peerCred.pid, peerCred.uid);
+-                // AHL: the process whose session this is (below)
+-                session->mPeerPid = peerCred.pid;
+-                int pidFd = -1;
+-                socklen_t pidFdLen = sizeof(pidFd);
+-                if (getsockopt(clientFdForLog, SOL_SOCKET, SO_PEERPIDFD, &pidFd, &pidFdLen) == 0) {
+-                    session->mPeerPidFd.reset(pidFd);
+-                }
+-            }
+-#endif
+-
+-            // if null, falls back to server root
+-            sp<IBinder> sessionSpecificRoot;
+-            if (server->mRootObjectFactory != nullptr) {
+-                sessionSpecificRoot =
+-                        server->mRootObjectFactory(wp<RpcSession>(session), addr.data(), addrLen);
++            if (hasRootObjectFactory) {
+                 if (sessionSpecificRoot == nullptr) {
+                     ALOGE("Warning: server returned null from root object factory");
+                 } else {

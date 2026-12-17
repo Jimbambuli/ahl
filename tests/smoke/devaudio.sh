@@ -128,8 +128,8 @@ chk "the app's own PipeWire node android.app.UID named after its package" "grep 
 chk "the app's node is linked to the sink while it plays" "grep -A1 '^android.app.$U:output_F[LR]' $O/links.txt | grep -q 'out:playback_F[LR]'"
 chk "the recording has the tone: 440 Hz in at least 5 seconds" "[ \$(grep -c 'peak frequency 440$' $O/freq.txt) -ge 5 ]"
 chk "at the default media volume (15 of 15) the level is unchanged, 0 dB (RMS 4200 to 5100)" "[ \$(awk '\$7 == 440 && \$4 >= 4200 && \$4 <= 5100' $O/freq.txt | wc -l) -ge 5 ]"
-chk "a process at the app's socket that the system zygote did not start: refused, it ends at once (abort, under 10 s)" \
-  "grep -aq 'refused at the socket of uid $U: not forked by the system zygote' $O/logcat.txt && grep -aq 'refused this process. Terminating' $O/logcat.txt && [ \$(sed -n 's/^rc 134 after \\([0-9]*\\) ms\$/\\1/p' $O/outsider.txt) -lt 10000 ]"
+chk "a process at the app's socket that the system zygote did not start: refused without waiting for a fork that is not on its way, it ends at once (abort, under 4 s)" \
+  "grep -aq 'refused at the socket of uid $U: not forked by the system zygote' $O/logcat.txt && grep -aq 'refused this process. Terminating' $O/logcat.txt && [ \$(sed -n 's/^rc 134 after \\([0-9]*\\) ms\$/\\1/p' $O/outsider.txt) -lt 4000 ]"
 started() { [ "$(grep -c "hals: started $1 " $O/broker.log)" = 2 ]; }
 chk "audioserver killed: started again, with the audio HALs its rc file names" "grep -q 'hals: audioserver exited, restarting' $O/broker.log && started audioserver && started vendor.audio-hal-aidl && started vendor.audio-effect-hal-aidl"
 chk "... the new HAL learns the app of the bus" "grep -q 'app audio: uid $U on bus[0-9]* again' $O/broker.log"
