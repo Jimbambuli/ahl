@@ -426,7 +426,7 @@ case $C in
   zygend)
     chk "hello installed and started (AOSP's zygote in its portal sub-sandbox)" "grep -q '^Success' $O/install.txt && grep -q '^Status: ok' $O/start.txt"
     chk "hello stopped: its zygote and portal sub-sandbox end after the grace period" "grep -q 'AOSP.s zygote of uid [0-9]* ended: no process of its app left' $O/broker.log && [ \$(cat $O/zc2.txt) = \$(( \$(cat $O/zc1.txt) - 1 )) ]"
-    chk "... the next start: a new zygote forks hello" "grep -q '^Status: ok' $O/start2.txt && [ \$(grep -c 'system zygote: AOSP.s zygote of io.github.jimbambuli.ahl.hello uid' $O/broker.log) = 2 ]"
+    chk "... the next start: a new zygote forks hello" "grep -q '^Status: ok' $O/start2.txt && [ \$(grep -c 'system zygote: AOSP.s zygote of io.github.jimbambuli.ahl.hello uid' $O/broker.log) -ge 2 ]"   # (a third: the overlay's start below)
     chk "the WebView app: its renderer forked by its zygote; stopped, its zygote ends as well" "grep -q 'isolated uid 99[0-9]* of io.github.jimbambuli.ahl.web' $O/broker.log && [ \$(grep -c 'ended: no process of its app left' $O/broker.log) -ge 2 ]"
     chk "an overlay of hello installed: idmap2d (its portal sub-sandbox) made its idmap, it never failed" "grep -q '^\[.\] io.github.jimbambuli.ahl.hello.overlay' $O/overlays.txt && ! grep -q 'Executable: /system/bin/idmap2d' $O/logcat.txt && ! grep -q 'idmap2d.*will not write' $O/logcat.txt"
     chk "the overlay enabled: hello's resource is the overlay's at its next start, its own before" "grep -q '^\[x\] io.github.jimbambuli.ahl.hello.overlay' $O/overlays.txt && grep -qx 'HELLO resource overlaid=hello overlaid' $O/overlaid.txt && grep -qx 'HELLO resource overlaid=hello' $O/overlaid.txt"
