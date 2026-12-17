@@ -80,6 +80,13 @@ public class Main extends Activity {
                         | android.content.Intent.FLAG_ACTIVITY_MULTIPLE_TASK));
             }
         }, new android.content.IntentFilter("io.github.jimbambuli.ahl.hello.START_HIDDEN"), RECEIVER_EXPORTED);
+        // its task moved to the back by the app (Activity.moveTaskToBack, as an app does on Back at its root), asked by the
+        // shell's broadcast (window.sh: the desktop minimizes the window)
+        registerReceiver(new android.content.BroadcastReceiver() {
+            @Override public void onReceive(android.content.Context c, android.content.Intent in) {
+                log("moveTaskToBack " + moveTaskToBack(true) + " task " + getTaskId());
+            }
+        }, new android.content.IntentFilter("io.github.jimbambuli.ahl.hello.TO_BACK"), RECEIVER_EXPORTED);
         // its notifications asked by the shell's broadcast (flatpak/devcase.sh notify: no desktop to tap on)
         registerReceiver(new android.content.BroadcastReceiver() {
             @Override public void onReceive(android.content.Context c, android.content.Intent in) { notifyDesktop(); }
