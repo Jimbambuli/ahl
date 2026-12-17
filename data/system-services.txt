@@ -130,7 +130,8 @@ step wifi               :2203-2213 WifiService and WifiScanningService (service-
 #                       has on the device is the agent of step network, with its WifiInfo; WifiService reports NetworkManager's state,
 #                       connection and scans as externally managed Wi-Fi (packages-modules-Wifi-0001, ahl.HostWifi of step network)
 step pacproxy           :2254-2260 PacProxyService ("pac_proxy"; PacProxyManager): a PAC script's proxy, evaluated by AOSP's
-#                       PacProcessor app (com.android.pacprocessor, data/device-modules.txt) with the WebView's PacProcessor
+#                       PacProcessor app with the WebView's PacProcessor, served by its ProxyHandler app on a local port
+#                       (com.android.pacprocessor, com.android.proxyhandler: data/device-modules.txt)
 step connectivity       :2263-2269 ConnectivityService (service-connectivity.jar, libservice-connectivity with
 #                       packages-modules-Connectivity-0001), its 8 BPF maps in memory (ahl.BpfMapsInMemory), bindConnectivityManager
 step vpnmanager         :2282-2290 VpnManagerService ("vpn_management"; VpnService.prepare, VpnManager); its systemReady at
