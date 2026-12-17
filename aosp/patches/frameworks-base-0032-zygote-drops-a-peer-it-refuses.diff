@@ -1,0 +1,43 @@
+AHL only, not for upstream. The zygote's Java select loop (ZygoteServer.runSelectLoop) drops a new connection that
+ZygoteConnection refuses (a peer other than the system: ZygoteSecurityException), as its native fork loop does
+(ZygoteCommandBuffer: "Dropping new connection with a mismatched uid"), instead of ending the zygote. On a device
+SELinux (connectto) keeps every process but the system server from a zygote's socket; in AHL an app's zygote and an
+app's child zygote (AppZygoteInit) are in the app's sandbox, where its processes reach the socket's path (an isolated
+process where Landlock cannot confine Unix socket paths): one connecting while the zygote is in its Java loop (after a
+child zygote's start, for one) ended the zygote and the app's processes with it.
+
+diff --git a/core/java/com/android/internal/os/ZygoteServer.java b/core/java/com/android/internal/os/ZygoteServer.java
+--- a/core/java/com/android/internal/os/ZygoteServer.java
++++ b/core/java/com/android/internal/os/ZygoteServer.java
+@@ -215,8 +215,20 @@
+      * RuntimeException on failure.
+      */
+     private ZygoteConnection acceptCommandPeer(String abiList) {
++        LocalSocket socket = null;
+         try {
+-            return createNewConnection(mZygoteSocket.accept(), abiList);
++            socket = mZygoteSocket.accept();
++            return createNewConnection(socket, abiList);
++        } catch (ZygoteSecurityException ex) {
++            // AHL: a peer the connection refuses (not the system) is dropped, as the native fork loop drops one
++            // ("mismatched uid"); on a device SELinux keeps every other process from the socket.
++            Slog.w(TAG, "Dropping new connection: " + ex.getMessage());
++            try {
++                socket.close();
++            } catch (IOException e) {
++                // gone already
++            }
++            return null;
+         } catch (IOException ex) {
+             throw new RuntimeException(
+                     "IOException during accept()", ex);
+@@ -526,6 +538,9 @@
+                     if (pollIndex == 0) {
+                         // Zygote server socket
+                         ZygoteConnection newPeer = acceptCommandPeer(abiList);
++                        if (newPeer == null) {
++                            continue;   // AHL: refused (acceptCommandPeer)
++                        }
+                         peers.add(newPeer);
+                         socketFDs.add(newPeer.getFileDescriptor());
+                     } else if (pollIndex < usapPoolEventFDIndex) {

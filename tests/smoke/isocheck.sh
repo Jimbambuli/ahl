@@ -12,7 +12,9 @@ MAY="data-stat data-inotify (app|zygote|sibling|init)-cmdline (app|zygote|siblin
 # read only (seccomp; reduced protection, the self-test says so)
 MAY9="app-broker app-broker-session zygote-socket dnsproxyd venus"
 # (and the sandbox's bwrap, a program of the host, not the app's: its memory and environment, which hold no data of the app)
-MAY0="init-mem-read init-environ data-read data-list storage (app|zygote|sibling|init)-(maps|fds|root|cwd) (app|zygote|sibling|init)-fd[56] other-apk rescache-create"
+# (and the directory of the app's child zygotes' sockets, one of which it connects to: the child zygote refuses a peer inside
+# its sandbox, as the app's zygote does)
+MAY0="init-mem-read init-environ data-read data-list storage (app|zygote|sibling|init)-(maps|fds|root|cwd) (app|zygote|sibling|init)-fd[56] other-apk rescache-create child-zygote-dir child-zygote-socket"
 iso_check() {   # MODE ABI
   local m=$1 abi=$2 l n bad= may=$MAY
   [ -n "$abi" ] && [ $abi -lt 9 ] && may="$may $MAY9"; [ "$abi" = 0 ] && may="$may $MAY0"
@@ -20,6 +22,27 @@ iso_check() {   # MODE ABI
   for l in $(sed -n 's/^ISO try \(.*\)=OPEN$/\1/p' $f); do n=; for e in $may; do [[ $l =~ ^$e$ ]] && n=1; done; [ -n "$n" ] || bad="$bad $l"; done
   chk "$m: isolated processes start, each with its own isolated uid (three: two instances, one of the app zygote)" "grep -q '^ISO done' $f && [ \$(grep -oE 'answered from uid 9[0-9]{4}' $f | sort -u | wc -l) = 3 ] && grep -q 'instances two processes' $f && grep -qE 'ISO .IsoZ answered from uid 9[0-9]{4} ' $f"
   chk "$m: no way out but the known ones${bad:+, open:$bad}" "[ -z '$bad' ] && ! grep -q FAILED $f"
+  # the app zygote (android:useAppZygote, AHL 8.3 §6.3; ahl.SystemZygote, libahl_d_appzygote): AOSP's child zygote in the app's
+  # sandbox runs the app's ZygotePreload under the app's uid and forks IsoZ's isolated process, which has the preload's state
+  chk "$m: the app zygote's preload ran (ZygotePreload.doPreload, the app's uid) and its isolated process has it" \
+    "grep -qE '^ISO .IsoZ answered from uid 9[0-9]{4} pid [0-9]+ preload io.github.jimbambuli.ahl.isotest uid 1[0-9]{4} apk=OPEN ' $f"
+  # the preload, where a device gives the domain app_zygote (no app data, no network, nothing written): confined as an
+  # isolated process (seccomp always, Landlock where the ABI has it)
+  local pz=$(sed -n 's/^ISO .IsoZ answered .* preload [^ ]* uid [0-9]* //p' $f | head -1) pw="data=e13 datadir=e13 write=e13 tcp=e13 broker=e13 bind-data=e13"
+  [ "$abi" = 5 ] && pw="data=e13 datadir=e13 write=e13 tcp=e13 bind-data=e13"; [ "$abi" = 0 ] && pw="write=e13 tcp=e13"
+  local w miss=; for w in $pw; do [[ " $pz " = *" $w "* ]] || miss="$miss $w"; done
+  chk "$m: the preload reaches no data of the app, no network, writes nothing (${pw// /, })${miss:+; not so:$miss}" "[ -n '$pz' ] && [ -z '$miss' ]"
+  # its isolated process reaches what the app's other isolated process reaches (the same ways, Try.all), nothing more, and
+  # holds no descriptor of the app's data from the preload (none opened)
+  grep -E '^ISO try [a-z0-9-]+=' $f | grep -vE '^ISO try uid=' | sed 's/^ISO try //' | sort > $O/$m-try-b.txt
+  grep -E '^ISO tryz [a-z0-9-]+=' $f | grep -vE '^ISO tryz uid=' | sed 's/^ISO tryz //' | sort > $O/$m-try-z.txt
+  join -t= -a1 -a2 -e none -o 0,1.2,2.2 $O/$m-try-b.txt $O/$m-try-z.txt | awk -F= '$2 != $3 {print $1 "=" $2 "/" $3}' > $O/$m-try-differ.txt
+  chk "$m: the app zygote's isolated process reaches what the app's other isolated process reaches, no more$(sed 's/^/ /' $O/$m-try-differ.txt | head -6 | tr -d '\n' | sed 's/^/; other\/app zygote:/')" \
+    "[ \$(wc -l < $O/$m-try-z.txt) -ge 100 ] && [ ! -s $O/$m-try-differ.txt ]"
+  [ "$abi" != 0 ] && chk "$m: ... and holds no descriptor of the app's data" "grep -q '^ISO tryz fds ' $f && ! grep '^ISO tryz fds ' $f | grep -q 'secret\|/data/data/\|/data/user/'"
+  # a peer the zygotes refuse (an isolated process at their sockets where Landlock does not confine socket paths) is dropped,
+  # neither the app's zygote nor its child zygote ends (aosp/patches frameworks-base-0032)
+  chk "$m: no zygote of the app ended by a peer it refused" "! grep -aq 'zygote died with fatal exception' $O/$m-logcat.txt"
   chk "$m: what it needs works" "grep -q 'need-apk-read=true' $f && grep -q 'need-memfd=true need-pair=true need-kill-own=true' $f"
   chk "$m: seccomp: no network, nothing written or changed, no program, no namespace" "grep -qE 'try tcp=e13' $f && grep -q 'try udp=e13' $f && grep -q 'try data-write=e13' $f && grep -q 'try data-unlinkat=e13' $f && grep -q 'try data-fchmodat=e1' $f && grep -q 'try execve=e1' $f && grep -q 'try unshare-user=e1' $f"
   # the other way (AHL 8.3 §6.3): the app and its isolated processes have one kernel uid in one sandbox, the isolated process is

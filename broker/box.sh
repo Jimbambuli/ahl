@@ -61,7 +61,8 @@ if [ "$role" = hal ]; then
   hc=; [ "${AHL_HAL_DATA/\/data\/app/}" != "$AHL_HAL_DATA" ] && hc=$(readlink -f $AHL_REG)
   # a service init lets reach all of /data (capabilities DAC_OVERRIDE: artd, AHL_HAL_ALL_DATA from ahl.Hals): the world's /data
   # and the registry its /data/app points to
-  ad=(); [ -n "$AHL_HAL_ALL_DATA" ] && ad=($(readlink -f $AHL_SYS) $(readlink -f $AHL_REG))
+  # and the apps' data it points to (the links of user 0's data and current profiles, ahl.StandIns.Installd)
+  ad=(); [ -n "$AHL_HAL_ALL_DATA" ] && ad=($(readlink -f $AHL_SYS) $(readlink -f $AHL_REG) $(readlink -f $AHL_APPS))
   # init's sockets of a service (rc "socket NAME TYPE PERM", AHL_HAL_SOCKETS from ahl.Hals as NAME:TYPE:PERM: netd.rc's
   # dnsproxyd for ahl_resolv, lmkd's): made in the service's sandbox at /dev/socket/NAME before its program runs
   # (ahl_init_sockets, jni/initsock_device.c; android_get_control_socket compares that path), so its /dev/socket is a
@@ -126,7 +127,7 @@ if [ "$role" = hal ]; then
     hb=(--ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $WP/product /product --symlink system/system_ext /system_ext "${pr[@]}" --dev /dev)
     [ -n "$sd" ] && hb+=(--bind $sd /dev/socket)
     for a in "${hd[@]}"; do hb+=(--bind $AHL_SYS${a#/data} $a); done; [ -n "$hc" ] && hb+=(--ro-bind $hc /data/app)
-    [ -n "${ad[*]}" ] && hb+=(--bind ${ad[0]} /data --bind ${ad[1]} ${ad[1]} --dir /mnt/expand)   # /mnt/expand: init.rc's, empty (no adopted storage; artd's cleanup looks into it)
+    [ -n "${ad[*]}" ] && hb+=(--bind ${ad[0]} /data --bind ${ad[1]} ${ad[1]} --bind ${ad[2]} ${ad[2]} --dir /mnt/expand)   # /mnt/expand: init.rc's, empty (no adopted storage; artd's cleanup looks into it)
     # /dev/hwbinder as on a device without HIDL services (hwservicemanager.disabled): libhidl only checks it is there and
     # then answers with no HIDL instances (ServiceManagement.cpp defaultServiceManager1_2: without it a null manager,
     # keystore2's get_hidl_instances dereferences it); nothing opens it
@@ -249,6 +250,11 @@ if [ "$role" = appzygote ]; then
   # the property area as the app's SELinux domain reads it on a device (AHL_APP_DOMAIN from ahl.SystemZygote, device-world.sh:
   # the views); the system's packages the whole area
   PV=$DW/props; [ ${#SH[@]} = 0 ] && PV=$DW/propviews/${AHL_APP_DOMAIN:-untrusted_app}
+  # the current profiles of each package of the sandbox (ART's ProfileSaver in its processes writes primary.prof there), as
+  # installd prepares them on a device: AHL_APPS/PKG/prof (ahl.StandIns.Installd, which links the world's
+  # /data/misc/profiles/cur/0/PKG there for artd's merge before the background dexopt), at /data/misc/profiles/cur/0/PKG; no
+  # other package's (on a device another app's are not readable). No reference profile: artd's alone
+  CP=misc/profiles/cur/0
   ENV=(); while read -r k n v; do [ "$k" = export ] && ENV+=("$n=$v"); done < $DV/init.environ.rc
   while read -r k n v; do [ "$k" = export ] && ENV+=("$n=$v"); done < $WP/classpath.env
   SDKV=(); [ -n "$AHL_SDK" ] && SDKV=(AHL_SDK=$AHL_SDK AHL_RELEASE=$AHL_RELEASE)   # the Android version the app sees (ahl.SystemZygote)
@@ -300,7 +306,7 @@ if [ "$role" = appzygote ]; then
   # mount namespace on a device (Zygote isolateAppData: the packages of the app's uid in /data/data, symlink("/data/data",
   # "/data/user/0")): an app's data resolves to /data/data/PKG, and a path an app or a library wrote down as
   # /data/data/PKG/... is the same file. A root directory of before that kept them in user/0: that directory becomes data
-  mkdir -p $d/root/app $d/root/user $d/root/user_de/0 $d/root/misc $d/ce $d/de
+  mkdir -p $d/root/app $d/root/user $d/root/user_de/0 $d/root/misc $d/root/$CP $d/ce $d/de $d/prof
   [ -d $d/root/user/0 ] && [ ! -L $d/root/user/0 ] && [ ! -e $d/root/data ] && mv -T $d/root/user/0 $d/root/data
   mkdir -p $d/root/data; [ -L $d/root/user/0 ] || ln -s /data/data $d/root/user/0
   # an app does not list /data/data (a device's is a tmpfs of mode 0751, root's): natively the sandbox mounts one of mode 0111
@@ -343,8 +349,8 @@ if [ "$role" = appzygote ]; then
     # several packages (the system's, a shared user id's other ones) is in one directory, G (AHL_APPS/PKG a link to it, the
     # broker's way: StandIns.Installd), an app's code in one view, AHL_RUN/code/UID (hard links of its files, read only)
     group() { local p; mkdir -p $G; for p; do [ -L $AHL_APPS/$p ] || { mkdir -p $AHL_APPS/$p; mv -T $AHL_APPS/$p $G/$p; ln -s ${G#$AHL_APPS/}/$p $AHL_APPS/$p; }
-      mkdir -p $G/$p/ce $G/$p/de; ln -sfn $G/$p/ce $d/root/data/$p; ln -sfn $G/$p/de $d/root/user_de/0/$p; done; }
-    [ ${#PK[@]} = 0 ] && for l in data user_de/0; do t=$d/ce; [ $l = user_de/0 ] && t=$d/de; [ -d $d/root/$l/$pkg ] && [ ! -L $d/root/$l/$pkg ] && rmdir $d/root/$l/$pkg; ln -sfn $t $d/root/$l/$pkg; done
+      mkdir -p $G/$p/ce $G/$p/de $G/$p/prof; ln -sfn $G/$p/ce $d/root/data/$p; ln -sfn $G/$p/de $d/root/user_de/0/$p; ln -sfn $G/$p/prof $d/root/$CP/$p; done; }
+    [ ${#PK[@]} = 0 ] && for l in data user_de/0 $CP; do t=$d/ce; [ $l = user_de/0 ] && t=$d/de; [ $l = $CP ] && t=$d/prof; [ -d $d/root/$l/$pkg ] && [ ! -L $d/root/$l/$pkg ] && rmdir $d/root/$l/$pkg; ln -sfn $t $d/root/$l/$pkg; done
     fs=(--sandbox --watch-bus --expose-pids --forward-fd=200 --sandbox-expose-path=$S --sandbox-expose-path=$d
         "${wpf[@]}" --sandbox-expose-path-ro=$PV --sandbox-expose-path-ro=$DC --sandbox-expose-path-ro=$KC)
     rm -rf $S; mkdir -p $S; ln $DW/venus/app-$uid/vtest $S/venus
@@ -368,14 +374,16 @@ if [ "$role" = appzygote ]; then
     for v in $(compgen -e | grep '^AHL_'); do fs+=("--env=$v=${!v}"); done
     exec $B/spawn - - --retry flatpak-spawn "${fs[@]}" /bin/bash $B/box.sh appzygote-in "${ARGS[@]}"
   fi
-  data=(--bind $d/ce /data/data/$pkg --bind $d/de /data/user_de/0/$pkg) sm=(--bind $sock /dev/socket/rpc_servicemanager)
-  if [ ${#PK[@]} = 0 ]; then mkdir -p $d/root/data/$pkg $d/root/user_de/0/$pkg
+  data=(--bind $d/ce /data/data/$pkg --bind $d/de /data/user_de/0/$pkg --bind $d/prof /data/$CP/$pkg) sm=(--bind $sock /dev/socket/rpc_servicemanager)
+  if [ ${#PK[@]} = 0 ]; then mkdir -p $d/root/data/$pkg $d/root/user_de/0/$pkg $d/prof $d/root/$CP/$pkg
   else data=() sm=(--bind $sock /dev/socket/uid --dir /dev/socket/rpc_servicemanager)   # the name libbinder looks for (ProcessState::init: is there a service manager socket); each process connects to its uid's (libahl_d_appzygote)
-    for p in "${PK[@]}"; do mkdir -p $AHL_APPS/$p/ce $AHL_APPS/$p/de $d/root/data/$p $d/root/user_de/0/$p; data+=(--bind $AHL_APPS/$p/ce /data/data/$p --bind $AHL_APPS/$p/de /data/user_de/0/$p); done; fi
+    for p in "${PK[@]}"; do mkdir -p $AHL_APPS/$p/ce $AHL_APPS/$p/de $AHL_APPS/$p/prof $d/root/data/$p $d/root/user_de/0/$p $d/root/$CP/$p
+      data+=(--bind $AHL_APPS/$p/ce /data/data/$p --bind $AHL_APPS/$p/de /data/user_de/0/$p --bind $AHL_APPS/$p/prof /data/$CP/$p); done; fi
   net=() dns=(); [ "$AHL_APP_NET" = 1 ] && net=(--share-net) dns=(--bind-try $DW/socket/dnsproxyd /dev/socket/dnsproxyd --bind-try $DW/socket/fwmarkd /dev/socket/fwmarkd)
   code=(); for c in $AHL_APP_CODE $OC; do [ -d $AHL_REG/$c ] || continue; mkdir -p $d/root/app/$c; code+=(--ro-bind $AHL_REG/$c /data/app/$c); done
   [ ! -L $d/root/resource-cache ] || rm $d/root/resource-cache; [ ! -d $d/root/resource-cache ] || chmod u+w $d/root/resource-cache
-  for p in "${UP[@]}"; do mkdir -p $AHL_APPS/$p/ce $AHL_APPS/$p/de $d/root/data/$p $d/root/user_de/0/$p; data+=(--bind $AHL_APPS/$p/ce /data/data/$p --bind $AHL_APPS/$p/de /data/user_de/0/$p); done
+  for p in "${UP[@]}"; do mkdir -p $AHL_APPS/$p/ce $AHL_APPS/$p/de $AHL_APPS/$p/prof $d/root/data/$p $d/root/user_de/0/$p $d/root/$CP/$p
+    data+=(--bind $AHL_APPS/$p/ce /data/data/$p --bind $AHL_APPS/$p/de /data/user_de/0/$p --bind $AHL_APPS/$p/prof /data/$CP/$p); done
   [ "$AHL_APP_STAGED" = 1 ] && code=(--ro-bind $AHL_REG /data/app)
   iso=(); [ -d $base.iso ] && iso=(--bind $base.iso /dev/socket/isolated)
   # the shared storage (above): the system's packages all of it, an app its own directories in an empty skeleton

@@ -18,7 +18,7 @@ import java.nio.file.Files;
  *   --es step probe   with --es other PKG (the other app), --es host PATH (the other's marker as the broker's sandbox has it),
  *                     --es pids NAME=PID,... (pids as the broker sees them: the other's processes, the broker): the other's
  *                     marker by its paths and through /proc/PID/{root,cwd,fd} of each pid, and each pid itself, with direct
- *                     system calls (Try.call, x86_64)
+ *                     system calls (Try.call, x86_64); its own and the other's profiles (/data/misc/profiles)
  *   --es step listen  a Unix socket of the abstract namespace "ahl-pidns-PKG" it listens on, kept (an app with INTERNET: the
  *                     network namespace of the host, which every such app shares)
  *   --es step steal   with --es other PKG (an app listening): connected to the other's socket, the other's process as its pidfd
@@ -514,6 +514,14 @@ public class NsProbe extends Activity {
         // the other's marker by its paths: as in its sandbox, as the broker's sandbox has it, and its data directories
         for (String p : new String[] {in, "/data/data/" + other + "/files/ns-marker", host}) change(other, p);
         for (String p : new String[] {"/data/user/0/" + other, "/data/user_de/0/" + other, new File(host).getParentFile().getParent()}) open(other, "list", p, DIR);
+        // the profiles (installd's directories, ahl.StandIns, box.sh appzygote): its own current ones at
+        // /data/misc/profiles/cur/0/PKG, the only package there; the other's current and reference ones are not in its sandbox
+        String cur = "/data/misc/profiles/cur/0/", ref = "/data/misc/profiles/ref/";
+        open("prof:own", "list", cur + pkg, DIR);
+        String[] curs = new File(cur).list();
+        if (curs != null) java.util.Arrays.sort(curs);
+        log("profiles " + pkg + " cur " + java.util.Arrays.toString(curs) + " ref " + (new File(ref).exists() ? "there" : "none"));
+        for (String d : new String[] {cur + other, ref + other}) { open("prof:" + other, "list", d, DIR); change("prof:" + other, d + "/primary.prof"); }
         // the other's directories of the shared storage (AHL 8.3 §6.5): by the volume's paths, /sdcard's, and the data
         // directory's (the broker's view: host is AHL_HOME/apps/OTHER/ce/files/ns-marker, the storage AHL_HOME/storage/0)
         String home = new File(host).getParentFile().getParentFile().getParentFile().getParentFile().getParent();
