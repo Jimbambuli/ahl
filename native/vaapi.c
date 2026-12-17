@@ -230,7 +230,9 @@ static int32_t receive(session* s) {
         s->pictures[id] = f;
         const AVHWFramesContext* frames = (const AVHWFramesContext*)f->hw_frames_ctx->data;
         ahl_vaapi_msg m = {.type = AHL_VAAPI_FRAME, .tag = (uint64_t)f->pts, .id = id, .width = (uint32_t)f->width, .height = (uint32_t)f->height,
-                           .flags = frames->sw_format == AV_PIX_FMT_P010 ? AHL_VAAPI_FLAG_FRAME_10BIT : 0u};
+                           .flags = frames->sw_format == AV_PIX_FMT_P010 ? AHL_VAAPI_FLAG_FRAME_10BIT : 0u,
+                           .primaries = (uint8_t)f->color_primaries, .transfer = (uint8_t)f->color_trc,
+                           .matrix = (uint8_t)f->colorspace, .range = (uint8_t)f->color_range};
         if (send_msg(s->sock, &m, -1) != 0) return -EPIPE;
     }
 }
@@ -355,6 +357,11 @@ static int32_t open_encoder(session* s, const ahl_vaapi_msg* m) {
     if (m->rate == AHL_VAAPI_RATE_CQP) av_opt_set_int(x->priv_data, "qp", m->qp ? m->qp : 26, 0);
     else { x->bit_rate = m->bitrate; x->rc_max_rate = m->bitrate; }
     av_opt_set_int(x->priv_data, "async_depth", 1, 0);   /* each picture's packet before the next picture */
+    /* the VUI's colour description */
+    x->color_primaries = (enum AVColorPrimaries)m->primaries;
+    x->color_trc = (enum AVColorTransferCharacteristic)m->transfer;
+    x->colorspace = (enum AVColorSpace)m->matrix;
+    x->color_range = (enum AVColorRange)m->range;
     if (avcodec_open2(x, c, NULL) < 0) return -EINVAL;
     LOG("encoder %s %ux%u %u/%u fps, gop %d, %s %u bit/s, profile %d\n", c->name, m->width, m->height, x->framerate.num,
         x->framerate.den, x->gop_size, modes[m->rate <= AHL_VAAPI_RATE_CQP ? m->rate : 0], m->bitrate, x->profile);

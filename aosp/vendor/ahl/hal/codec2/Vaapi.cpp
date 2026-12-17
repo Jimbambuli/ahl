@@ -153,7 +153,8 @@ int32_t VaapiSession::decode(const uint8_t* data, uint32_t size, uint64_t tag, b
         if (int32_t r = recvMsg(mSock, &m, nullptr); r != 0) return r;
         if (m.type == AHL_VAAPI_DONE) return m.status;
         if (m.type != AHL_VAAPI_FRAME) return -EPROTO;
-        out->push_back({m.id, m.width, m.height, m.tag, (m.flags & AHL_VAAPI_FLAG_FRAME_10BIT) != 0u});
+        out->push_back({m.id, m.width, m.height, m.tag, (m.flags & AHL_VAAPI_FLAG_FRAME_10BIT) != 0u,
+                        {m.primaries, m.transfer, m.matrix, m.range}});
     }
 }
 
@@ -212,6 +213,10 @@ int32_t VaapiSession::encode(const Input* in, uint64_t tag, uint32_t flags, std:
         m.rate_den = in->rateDen;
         m.profile = in->profile;
         m.qp = in->qp;
+        m.primaries = in->colour.primaries;
+        m.transfer = in->colour.transfer;
+        m.matrix = in->colour.matrix;
+        m.range = in->colour.range;
     }
     if (int32_t r = sendMsg(mSock, m, in != nullptr ? in->fd : -1); r != 0) return r;
     for (;;) {

@@ -34,13 +34,19 @@ private:
 // with C2_CORRUPTED; there is no other codec behind it).
 class VaapiSession {
 public:
-    struct Picture { uint32_t id, width, height; uint64_t tag; bool tenBit; };
+    // a decoded picture; its colour description as the bitstream has it (ahl_vaapi_msg's FRAME)
+    struct Colour {
+        uint8_t primaries = 2, transfer = 2, matrix = 2, range = 0;
+        bool operator==(const Colour&) const = default;
+    };
+    struct Picture { uint32_t id, width, height; uint64_t tag; bool tenBit; Colour colour; };
     // an encoder's input picture (the dma-buf fd, the caller's) and the encoder's settings (ahl_vaapi_msg's ENCODE fields)
     struct Input {
         int32_t fd = -1;
         uint32_t fourcc = 0, width = 0, height = 0;
         uint32_t offset[3] = {}, pitch[3] = {};
         uint32_t bitrate = 0, rate = AHL_VAAPI_RATE_VBR, gop = 0, rateNum = 30, rateDen = 1, profile = 0, qp = 0;
+        Colour colour;   // what the stream's VUI says
     };
     struct Packet { std::vector<uint8_t> data; uint64_t tag; uint32_t flags; };
     VaapiSession(uint32_t kind, bool encoder);
