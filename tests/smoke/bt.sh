@@ -26,7 +26,8 @@
 #  - world c, the adapter off at the start: Android's Bluetooth is off; it follows the desktop's switch; an app of a target
 #    SDK before 33 may switch it on, as on a device (decision of 15.12.2026), and the user's answer to ACTION_REQUEST_ENABLE
 #    does; nothing ever switches the desktop's adapter off. A companion device: CompanionDeviceManagerService and the
-#    dialog of an association request, which searches with the world's Bluetooth. The stack's helper service serves the
+#    dialog of an association request, which searches with the world's Bluetooth; the user leaves it, picks a device of its
+#    list, allows the single device it asks for: the associations are the app's. The stack's helper service serves the
 #    Bluetooth uid alone: an app of another uid that is handed its binder (by .bt4, an app of the Bluetooth uid) is refused.
 #    A device's metadata (BluetoothDevice.setMetadata), kept by the stack app over Android's Bluetooth off and on.
 # usage: bt.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
@@ -257,6 +258,14 @@ s0=$(fakecalls StartDiscovery); run c-cdm $P cdm 20; step cdm-pending 'BT cdm pe
 for i in $(seq 100); do [ $(fakecalls StartDiscovery) -gt $s0 ] && break; sleep 0.1; done; s1=$(fakecalls StartDiscovery)
 dumpsys activity activities 2> /dev/null | grep -m3 -E 'ResumedActivity|topResumedActivity' > $O/c-cdm-activity.txt
 key 4; step cdm-left 'BT result 3 0' 10; since > $O/c-cdm.txt
+# ... to the end: a request without a profile, the user picks the device in the dialog's list (picking it is the consent); a
+# request for a single device, the dialog asks and the user allows; the app has both associations (CDM's store), and ends them
+run c-cdmlist $P cdmlist 20; step cdm-list-pending 'BT cdm pending' 10; tap id/list_item_device
+step cdm-list-created 'BT cdm created c0:00:00:00:00:03' 20; step cdm-list-result 'BT result 3 -1 device C0:00:00:00:00:03' 10; since > $O/c-cdmlist.txt
+run c-cdmone $P cdmone 20; step cdm-one-pending 'BT cdm pending' 10; tap id/btn_positive
+step cdm-one-created 'BT cdm created c0:00:00:00:00:04' 20; step cdm-one-result 'BT result 3 -1 device C0:00:00:00:00:04' 10; since > $O/c-cdmone.txt
+dumpsys companiondevice > $O/c-cdm-dumpsys.txt 2>&1
+run c-cdmmine $P cdmmine; since > $O/c-cdmmine.txt
 # the helper's service: an app of the Bluetooth uid finds it and hands its binder to an app of another uid, whose call the
 # service refuses
 mark $P; start c-relay ${P}4/$P.Main --es url relay; step c-foreign 'BT try foreign uid' 20; since > $O/c-foreign.txt; applog ${P}4 | grep -a 'BT relay' > $O/c-relay.txt
@@ -340,6 +349,9 @@ chk "an app of a target SDK before 33 switches Bluetooth on as on a device: the 
 chk "ACTION_REQUEST_ENABLE: the Settings app's dialog, and the user's answer switches the desktop's adapter and Android's Bluetooth on" "grep -q 'com.android.settings' $O/c-enable-activity.txt && stepped c-enable-result && stepped c-enable-on && [ \"\$(grep -c '^Set $HCI Powered True' $O/fake-c.log)\" -ge 2 ]"
 chk "companion devices: the feature and CompanionDeviceManagerService; an app has no association" "grep -q 'feature:android.software.companion_device_setup' $O/c-features.txt && ! grep -q \"Can't find service\" $O/c-dumpsys-companion.txt && grep -q 'BT cdm true associations 0' $O/c-cdm.txt"
 chk "... an association request: the dialog of the system app CompanionDeviceManager, which searches with the world's Bluetooth; the user leaves it" "stepped cdm-pending && grep -q 'com.android.companiondevicemanager' $O/c-cdm-activity.txt && [ $s1 -gt $s0 ] && stepped cdm-left"
+chk "... the user picks the device the search found in the dialog's list: the association (onAssociationCreated, the result with the device)" "stepped cdm-list-created && stepped cdm-list-result"
+chk "... a request for a single device: the dialog asks for the device the search found, the user allows: the association" "stepped cdm-one-created && stepped cdm-one-result"
+chk "... CompanionDeviceManagerService keeps both for the app, which ends them" "grep -q 'cdm mine \[c0:00:00:00:00:03, c0:00:00:00:00:04\]' $O/c-cdmmine.txt && grep -q 'cdm mine after 0' $O/c-cdmmine.txt"
 chk "the helper's service serves the Bluetooth uid alone: an app of that uid finds it; an app of another uid with its binder is refused by the service" "grep -q 'BT relay uid 1002 service true' $O/c-relay.txt && grep -qE 'BT try foreign uid 1[0-9]{4} = SecurityException' $O/c-foreign.txt && grep -aqE 'ahl_bluetooth *: refused: uid 1[0-9]{4} ' $O/c-logcat.txt"
 chk "a device's metadata is kept by the stack as by the Bluetooth app: set and read back, another key empty; kept over Android's Bluetooth off and on" "grep -q 'BT meta before null' $O/c-meta.txt && grep -q 'BT meta set true get Modell 7 other null' $O/c-meta.txt && stepped c-android-off && stepped c-android-on && grep -q 'BT meta before Modell 7' $O/c-meta2.txt"
 world_end
