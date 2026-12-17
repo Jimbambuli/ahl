@@ -216,12 +216,8 @@ final class AppConfig {
         android.os.ParcelFileDescriptor fd = x == null ? null : x.getParcelable("fd", android.os.ParcelFileDescriptor.class);
         String name = x == null ? null : x.getString("name");
         if (fd == null || name == null) throw new IllegalArgumentException("file: fd and name");
-        int dot = name.lastIndexOf('.');
-        String type = dot < 0 ? null : android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substring(dot + 1).toLowerCase(java.util.Locale.ROOT));
-        if (type == null) type = "application/octet-stream";
-        String id = "f:" + DOC_IDS.incrementAndGet();
-        DOCS.put(id, new Doc(fd, name, type));
-        android.net.Uri u = android.provider.DocumentsContract.buildDocumentUri(DOCUMENTS, id);
+        String type = typeOf(name);
+        android.net.Uri u = document(fd, name);
         android.content.pm.ApplicationInfo f = info(pm, DESKTOP_FILES);
         if (f == null) throw new IllegalStateException("no " + DESKTOP_FILES + " in the device world");
         try {
@@ -237,6 +233,27 @@ final class AppConfig {
         r.putString("uri", u.toString());
         r.putString("type", type);
         return r;
+    }
+
+    /** a file's MIME type by its name's extension (application/octet-stream: none known) */
+    static String typeOf(String name) {
+        int dot = name.lastIndexOf('.');
+        String type = dot < 0 ? null : android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substring(dot + 1).toLowerCase(java.util.Locale.ROOT));
+        return type == null ? "application/octet-stream" : type;
+    }
+
+    /** a file of the desktop, open, as a document of AhlDesktopFiles' provider (kept open while the broker runs): its URI,
+     *  which nobody may read before a grant on behalf of the provider's package (desktopFilesUid) */
+    static android.net.Uri document(android.os.ParcelFileDescriptor fd, String name) {
+        String id = "f:" + DOC_IDS.incrementAndGet();
+        DOCS.put(id, new Doc(fd, name, typeOf(name)));
+        return android.provider.DocumentsContract.buildDocumentUri(DOCUMENTS, id);
+    }
+
+    /** the uid of AhlDesktopFiles' package, whose provider's documents (document) it grants; -1: none in the world */
+    static int desktopFilesUid(android.content.pm.PackageManager pm) {
+        android.content.pm.ApplicationInfo f = info(pm, DESKTOP_FILES);
+        return f == null ? -1 : f.uid;
     }
 
     /** document and open: for the provider's package only */

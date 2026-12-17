@@ -34,6 +34,9 @@
 #    after it the window comes without the focus (owner's decision 17.12.2026, G8b);
 #  - HOME (the home key, then the intent HOME) minimizes every window of the world's apps on the desktop, as "show the
 #    desktop"; their activities stop behind the home screen, as on a device (owner's decision 17.12.2026, G8c);
+#  - a dialog of the system of no task (the crash dialog) is a window of its own: KWin decorates it; Mutter leaves it to the
+#    window: the world's caption above the dialog (the system's name; a drag on it moves the window), owner's decision
+#    17.12.2026 (G10 A);
 #  - the time from the world's start (its first log line) to the first window shown.
 # The default policies of both compositors give every new window the focus (KWin: Workspace::mayActivateOnMap at level Low;
 # Mutter: window_state_on_map for a window without a user time); the test sets the protecting ones, which decide by the token.
@@ -309,12 +312,49 @@ sh activity broadcast -a io.github.jimbambuli.ahl.hello.CRASH -p $P > $O/start-c
 waitfor "hwc3-wayland: task -[0-9]+: a system dialog of no task" 20
 SW=$(grep -oE "hwc3-wayland: task -[0-9]+: a system dialog of no task" $L | tail -1 | awk '{print $3}' | tr -d :)
 waitfor "hwc3-wayland: task $SW: first frame" 20; sleep 1; shot crash
+# the dialog's caption (owner's decision 17.12.2026, G10 A): KWin decorates the dialog's window itself (server side), the world
+# draws none; Mutter leaves the decoration to the window: the world's caption above the dialog's frame, the system's name and a
+# drag that moves the window (the caption's "move": the desktop's move from the press), found in the screenshot by its colour
+# (the broker's log) as about its width; the place of Close below follows from it
+# SHOT RRGGBB W Y0 Y1: X Y W ROWS of the first run of rows from Y0 to Y1 that have at least 60 % of W pixels of that colour
+# (+-3 each; hello's own caption, of the same colour, lies elsewhere)
+capat() { python3 -I -c 'import sys; from PIL import Image
+im = Image.open(sys.argv[1]).convert("RGB"); c = sys.argv[2]; w, y0, y1 = (int(v) for v in sys.argv[3:6]); W, H = im.size; d = list(im.getdata())
+col = tuple(int(c[k:k + 2], 16) for k in (0, 2, 4)); rows = []
+for y in range(max(y0, 0), min(y1, H)):
+    xs = [x for x in range(W) if max(abs(a - b) for a, b in zip(d[y * W + x], col)) <= 3]
+    if len(xs) >= w * 0.6 and (not rows or rows[-1][0] == y - 1): rows.append((y, min(xs), max(xs)))
+    elif rows: break
+if rows: print(min(r[1] for r in rows), rows[0][0], max(r[2] for r in rows) - min(r[1] for r in rows) + 1, len(rows))' \
+  $O/shot-$1.png $2 $3 $4 $5 2>/dev/null; }
+CAPL=; CA1=; CA2=
+if [ $C = mutter ] && [ -n "$SW" ]; then
+  for i in $(seq 100); do CAPL=$(grep -oE "window bar: dialog $SW: caption [0-9]+x[0-9]+ above the dialog's frame at -?[0-9]+,-?[0-9]+ of its surface" $O/broker.log | tail -1)
+    [ -n "$CAPL" ] && break; sleep 0.1; done
+  read -r CW CH FL FT <<< "$(echo "$CAPL" | sed -E 's/.*caption ([0-9]+)x([0-9]+) .* at (-?[0-9]+),(-?[0-9]+) of.*/\1 \2 \3 \4/')"
+  CBG=$(grep -oE "window bar: dialog $SW: caption [^,]*, [a-z]+, active, background #[0-9a-f]{8}" $O/broker.log | tail -1 | grep -oE '[0-9a-f]{6}$')
+  read -r _ _ _ SWH0 < <(at "$SW")   # the window centred (center-new-windows): its caption about its top
+  sleep 1; shot crashcap; CA1=$(capat crashcap "$CBG" "$CW" $(( (1400 - ${SWH0:-0}) / 2 - 60 )) $(( (1400 - ${SWH0:-0}) / 2 + 80 )))
+  read -r KX KY KW KR <<< "$CA1"
+  # the dialog stays where the desktop placed it (G10 b): Mutter centred the window as it came (its height H0 then), the
+  # dialog's frame FT + CH below its top; the caption that grows the window at its top moves the window up by as much (the
+  # bridge's attach offset with the new size). Android's animation of the dialog moves it on the display by some pixels; Mutter
+  # does not move a window by an offset without a new size ("Attach-initiated move without a new geometry ... unimplemented")
+  read -r Y0 H0 <<< "$(grep -oE "hwc3-wayland: task $SW: xdg_toplevel \"[^\"]*\" app id android for [0-9]+,[0-9]+ [0-9]+x[0-9]+" $L | head -1 | sed -E 's/.* [0-9]+,([0-9]+) [0-9]+x([0-9]+)$/\1 \2/')"
+  FEXP=$(( (1400 - ${H0:-0}) / 2 + ${FT:-0} + ${CH:-0} ))   # the dialog's frame on the screen
+  if [ -n "$KR" ]; then   # a drag on the caption by -100,-50 (25 steps of 16 ms)
+    a=("abs $((KX + 24)) $((KY + CH / 2))" "sleep 80" "btn 272 1" "sleep 60")
+    for i in $(seq 25); do a+=("abs $((KX + 24 - 4 * i)) $((KY + CH / 2 - 2 * i))" "sleep 16"); done
+    seat "${a[@]}" "btn 272 0" "sleep 300"; sleep 1; shot crashmoved; CA2=$(capat crashmoved "$CBG" "$CW" $((KY - 110)) $((KY + 10)))
+  fi
+fi
 read -r SX SY SWW SWH < <(at "$SW")
 for i in $(seq 50); do sh window dump-visible-window-views > $O/views-crash.zip 2> /dev/null
   CB=$(python3 -I $B/viewdump.py $O/views-crash.zip 'Application Error' 2> /dev/null | tee $O/views-crash.txt | python3 -I $B/viewdump.py --pick id/aerr_close) && break; sleep 0.2; done
 read -r BX BY <<< "$CB"
 if [ -n "$BY" ] && [ -n "$SWH" ]; then
   if [ $C = kwin ]; then drive android "tapxy:$(lg $((BX - SX))),$(lg $((BY - SY)))" >> $O/drive.txt 2>&1   # (logical)
+  elif [ -n "$CA2" ]; then read -r KX KY _ _ <<< "$CA2"; click $((KX + BX - SX - FL)) $((KY + BY - SY - (FT > 0 ? FT : 0))) >> $O/input-crash.txt 2>&1   # below the moved caption (the window's top: the caption's where it lies above the surface)
   else click $(( (1600 - SWW) / 2 + BX - SX )) $(( (1400 - SWH) / 2 + BY - SY )) >> $O/input-crash.txt 2>&1; fi
 fi
 waitfor "hwc3-wayland: task $SW: xdg_toplevel destroyed" 10
@@ -451,6 +491,14 @@ chk "closing hello's window removes its task: its activity ends, its window goes
 PC=$(ln1 "hwc3-wayland: pointer button 272 down on task $SW "); GONE=$(ln1 "hwc3-wayland: task $SW: xdg_toplevel destroyed")
 KL=$(ln1 "ActivityManager: Killing [0-9]+:$P/[a-z0-9]+ \\(adj [0-9]+\\): crash")   # the dialog's answer: the crashed app ends
 chk "a dialog of the system of no task (hello's crash dialog, AppErrorDialog) is a window of the desktop of its own: named as the system, with its pixels as a subsurface" "[ -n '$SW' ] && grep -q 'HELLO crash asked task $T5' $L && grep -qE 'hwc3-wayland: task $SW: xdg_toplevel \"[^\"]*\" app id android ' $L && grep -qE 'hwc3-wayland: layer [0-9]+ of task $SW: a subsurface of its window' $L && grep -q 'hwc3-wayland: task $SW: first frame' $L"
+read -r KX1 KY1 KW1 KR1 <<< "$CA1"; read -r KX2 KY2 _ KR2 <<< "$CA2"
+if [ $C = kwin ]; then
+  chk "... KWin decorates it (server side): no caption of the world" "grep -q 'hwc3-wayland: task $SW: decoration server side' $L && grep -qE 'window bar: dialog $SW \\(decoration server\\): no caption' $O/broker.log && ! grep -qE 'window bar: dialog $SW: caption [0-9]+x' $O/broker.log"
+else
+  chk "... Mutter leaves its decoration to it: the world's caption above the dialog's frame ($CW x $CH px at $FL,$FT of its surface), the system's name, no buttons; on the screen ${KW1:-0} x ${KR1:-0} px at ${KX1:-?},${KY1:-?}" "grep -q 'hwc3-wayland: task $SW: decoration client side (the compositor has no xdg-decoration): the broker.s caption' $L && [ -n \"\$CAPL\" ] && grep -qE 'window bar: dialog $SW: caption .*, active, background #[0-9a-f]{8}, foreground #[0-9a-f]{8}, maximize, Android System' $O/broker.log && [ '${KR1:-0}' -ge \$(( ${CH:-99} - 2 )) ] && [ '${KW1:-0}' -ge \$(( ${CW:-9999} * 9 / 10 )) ] && ! grep -qE 'window bar: dialog $SW: (menu|maximize|minimize|close)' $O/broker.log"
+  chk "... the dialog stays where the desktop placed it: its frame on the screen at y $(( ${KY1:-0} + ${CH:-0} )), where Mutter centred the window (its height ${H0:-?}) and the frame lay in it: y ${FEXP:-?} (+-6: Android's animation)" "[ -n '$KR1' ] && [ -n '$H0' ] && [ \$(( ${KY1:-0} + ${CH:-0} - ${FEXP:-0} )) -ge -6 ] && [ \$(( ${KY1:-0} + ${CH:-0} - ${FEXP:-0} )) -le 6 ]"
+  chk "... a drag on the caption moves the window (its request, the desktop's move from the press): ${KX1:-?},${KY1:-?} -> ${KX2:-?},${KY2:-?} (by -100,-50)" "grep -q 'window bar: dialog $SW: move' $O/broker.log && grep -q 'hwc3-wayland: task $SW: move 0 0 asked of the desktop' $L && [ -n '$KR2' ] && [ \$(( ${KX2:-0} - ${KX1:-0} + 100 )) -ge -12 ] && [ \$(( ${KX2:-0} - ${KX1:-0} + 100 )) -le 12 ] && [ \$(( ${KY2:-0} - ${KY1:-0} + 50 )) -ge -12 ] && [ \$(( ${KY2:-0} - ${KY1:-0} + 50 )) -le 12 ]"
+fi
 chk "... activated over hello, the active window, with a token for the user's click there; it has the keyboard" "grep -q 'hwc3-wayland: task $SW: started by task $T5: a token for its input' $L && grep -q 'hwc3-wayland: keyboard focus on task $SW\$' $L"
 chk "... the user's click on its button Close app ($CB) closes it: hello's process ends, the dialog's window goes" "[ -n '$PC' ] && [ -n '$KL' ] && [ -n '$GONE' ] && [ '$PC' -lt '$KL' ] && [ '$KL' -lt '$GONE' ]"
 # (an event for the window of an app that crashed, while its dialog waits for the answer, times out as on a device: AOSP's

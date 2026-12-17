@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the starter app's texts of the world's window bars (ahl.WindowBar), as in starter-app (its English and German) -->
+<resources>
+    <string name="window_minimize">Minimize %1$s</string>
+    <string name="window_maximize">Maximize %1$s</string>
+    <string name="window_restore">Restore %1$s</string>
+    <string name="window_close">Close %1$s</string>
+    <string name="window_home">Home</string>
+    <string name="window_overview">Overview</string>
+</resources>

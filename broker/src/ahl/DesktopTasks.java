@@ -48,7 +48,8 @@ import java.nio.charset.StandardCharsets;
  * the desktop's "show the desktop" (owner's decision 17.12.2026, G8c): the home screen is no window, the apps' activities
  * stop behind it as on a device.
  * Lines on /dev/socket/desktop/tasks (the bridge's connection): in "close ID", "focus ID", "blur ID", "outside", "inside",
- * "refused ID ACTIVE", "clip offer N TYPES" (the desktop's selection, DesktopClipboard),
+ * "refused ID ACTIVE", "clip offer N TYPES" (the desktop's selection, DesktopClipboard), "dialog ID W H" (a window of a system's
+ * dialog of no task, ID < 0: made, or its new size in display pixels; "gone ID" when it went: the dialog's caption, WindowBar),
  * "resize ID W H" (display pixels), "scale S", "decoration ID client|server" (what the compositor does with the window) and
  * "state ID [maximized] [fullscreen] [tiled]" (both for the world's bars, WindowBar; others are only reported: "gone",
  * "shown", "hidden": Android hides the task, its window stays with its last frame until the task is shown again; the
@@ -63,9 +64,11 @@ import java.nio.charset.StandardCharsets;
  * its pixels in a memfd with the line, tellIcon), "home ID", "removed ID", "activate ID TOKEN"
  * (started from the launcher with TOKEN), "launched ID BY" (started by the app of task BY, the desktop's active one),
  * "system APPID TITLE" (at the connection: the windows of the system's dialogs of no task, which the bridge shows without a
- * word on each, AHL draft 7.3 §8); and what a window's bar asks of the desktop (request): "move ID", "edge ID EDGES",
+ * word on each but "dialog", AHL draft 7.3 §8); and what a window's bar asks of the desktop (request): "move ID" (also of a
+ * system dialog's window), "edge ID EDGES",
  * "menu ID X Y", "minimize ID", "maximize ID on|off" (and "close": the task removed as the bridge's "close"); "clip receive N
- * TYPE" and "clip set T H" with a descriptor (the clipboard, DesktopClipboard).
+ * TYPE" and "clip set T H" with a descriptor (the clipboard, DesktopClipboard); "drag ..." both ways (drag and drop,
+ * DesktopDrag).
  * The world's bars of the windows (caption, navigation bar) are WindowBar's; it hears the bar, the decoration, the state, the
  * title and the desktop's active window from here.
  * The shell's "cmd ahl.desktop_tasks request ID move|edge|menu|minimize|maximize|close [ARGS]" asks the same (tests,
@@ -86,6 +89,8 @@ final class DesktopTasks {
     private static LocalSocket bridgeSocket;   // its socket: descriptors go with a line ("icon")
     private static final java.util.Set<Integer> untold = new java.util.HashSet<>();   // created, its kind (home or app) not yet known
     private static final java.util.Map<Integer, String> told = new java.util.HashMap<>();   // the line told for a task
+    private static final java.util.Set<Integer> dialogs = java.util.concurrent.ConcurrentHashMap.newKeySet();   // the bridge's system dialogs' windows
+    private static volatile String systemLabel = "android";   // the system's name: the title of its dialogs' windows
     // the desktop launcher's activation token of the start of a package that is under way (the shell's, AppConfig)
     private static final java.util.Map<String, String> launcherTokens = new java.util.concurrent.ConcurrentHashMap<>();
     private static volatile int active;   // the task whose window the desktop has active ("focus"), 0 for none
@@ -179,6 +184,8 @@ final class DesktopTasks {
                 D.log("desktop tasks: the Wayland bridge connected");
                 synchronized (DesktopTasks.class) { bridge = c.getOutputStream(); bridgeSocket = c; }
                 focusedOutside(false);   // the new bridge tells it when the desktop has none of the world's windows active
+                for (int d : dialogs) WindowBar.removed(d);   // a new bridge tells its dialogs' windows anew
+                dialogs.clear();
                 TASKS.execute(() -> send("system " + system(ctx)));   // the windows of the system's dialogs (no task)
                 TASKS.execute(() -> { bars.clear(); minSizes.clear(); icons.clear(); DesktopBack.settings(); });   // every window's decoration, minimal size and icon are told again (tell)
                 TASKS.execute(() -> {   // every task there is, once: the bridge may have layers of tasks it waits for
@@ -206,6 +213,12 @@ final class DesktopTasks {
                 try {
                     if (w[0].equals("close")) {
                         close(atm, id);
+                    } else if (w[0].equals("dialog") && w.length > 3 && id < 0) {   // a system dialog's window: its caption
+                        dialogs.add(id);
+                        WindowBar.dialog(id, Integer.parseInt(w[2]), systemLabel);
+                    } else if (w[0].equals("gone") && id < 0) {
+                        dialogs.remove(id);
+                        WindowBar.removed(id);
                     } else if (w[0].equals("decoration") && w.length > 2) {
                         WindowBar.decoration(id, w[2].equals("client"));
                     } else if (w[0].equals("state")) {
@@ -234,6 +247,8 @@ final class DesktopTasks {
                         atm.setFocusedTask(id);
                     } else if (w[0].equals("clip")) {
                         DesktopClipboard.line(w);
+                    } else if (w[0].equals("drag")) {
+                        DesktopDrag.line(w);
                     } else if (w[0].equals("outside") || w[0].equals("inside")) {
                         focusedOutside(w[0].equals("outside"));
                     } else if (w[0].equals("blur")) {
@@ -456,7 +471,8 @@ final class DesktopTasks {
         } catch (RuntimeException e) { return false; }   // missing or malformed arguments
         try {
             return TASKS.submit(() -> {
-                if (!told.getOrDefault(id, "").startsWith("app ")) return false;
+                // an app's task's window, or a system dialog's (its caption moves it)
+                if (!told.getOrDefault(id, "").startsWith("app ") && !(what.equals("move") && dialogs.contains(id))) return false;
                 D.log("desktop tasks: task " + id + " asks the desktop: " + line);
                 if (what.equals("close")) {   // the window's close button: Android removes the task (the bridge's "close")
                     long token = Binder.clearCallingIdentity();
@@ -517,6 +533,9 @@ final class DesktopTasks {
 
     /** a line of the clipboard to the bridge, with its descriptor (DesktopClipboard) */
     static void clip(String line, java.io.FileDescriptor fd) { send(line, fd); }
+
+    /** a line of drag and drop to the bridge, with its descriptor or null (DesktopDrag) */
+    static void dragLine(String line, java.io.FileDescriptor fd) { send(line, fd); }
 
     /** the line, with the descriptor fd (null: none) in the same write (SCM_RIGHTS on its first byte) */
     private static synchronized void send(String line, java.io.FileDescriptor fd) {
@@ -637,7 +656,8 @@ final class DesktopTasks {
         try {
             label = ctx.getPackageManager().getApplicationLabel(ctx.getPackageManager().getApplicationInfo("android", 0));
         } catch (android.content.pm.PackageManager.NameNotFoundException e) { }
-        return (DesktopEntries.PORTAL ? DesktopEntries.PRODUCT : "android") + " " + label.toString().replace('\n', ' ');
+        systemLabel = label.toString().replace('\n', ' ');
+        return (DesktopEntries.PORTAL ? DesktopEntries.PRODUCT : "android") + " " + systemLabel;
     }
 
     private static String app(android.content.Context ctx, ActivityManager.RunningTaskInfo i) {
