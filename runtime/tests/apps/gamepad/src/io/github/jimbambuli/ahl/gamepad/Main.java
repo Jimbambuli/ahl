@@ -23,7 +23,11 @@ public class Main extends Activity implements InputManager.InputDeviceListener {
         im = getSystemService(InputManager.class);
         im.registerInputDeviceListener(this, new Handler(getMainLooper()));
         for (int id : im.getInputDeviceIds()) describe("list", InputDevice.getDevice(id));
-        for (int id : im.getInputDeviceIds()) if (InputDevice.getDevice(id) != null && InputDevice.getDevice(id).supportsSource(InputDevice.SOURCE_GAMEPAD)) outputs(InputDevice.getDevice(id));
+        // the outputs of a pad and of a device that only vibrates
+        for (int id : im.getInputDeviceIds()) {
+            InputDevice d = InputDevice.getDevice(id);
+            if (d != null && (d.supportsSource(InputDevice.SOURCE_GAMEPAD) || d.getVibratorManager().getVibratorIds().length > 0)) outputs(d);
+        }
         for (int id : im.getInputDeviceIds()) if (InputDevice.getDevice(id) != null) sensors(InputDevice.getDevice(id));
         // the evdev nodes are the input service's alone: an app's sandbox has none
         log("sandbox /dev/input " + (new java.io.File("/dev/input").exists() ? "there" : "none"));
@@ -45,9 +49,9 @@ public class Main extends Activity implements InputManager.InputDeviceListener {
             s.requestLights(new LightsRequest.Builder().addLight(l, l.getType() == Light.LIGHT_TYPE_PLAYER_ID ? new LightState.Builder().setPlayerId(2).build()
                     : new LightState.Builder().setColor(0xffff8000).build()).build());
         }
-        log("lights" + b);
+        log("lights id " + d.getId() + b);
         android.hardware.BatteryState bs = d.getBatteryState();
-        log(String.format("battery present %b capacity %.2f status %d", bs.isPresent(), bs.getCapacity(), bs.getStatus()));
+        log(String.format("battery id %d present %b capacity %.2f status %d", d.getId(), bs.isPresent(), bs.getCapacity(), bs.getStatus()));
         new Handler().postDelayed(() -> {
             vm.vibrate(CombinedVibration.startParallel().addVibrator(0, VibrationEffect.createOneShot(200, 255)).addVibrator(1, VibrationEffect.createOneShot(200, 64)).combine());
             d.getVibrator().vibrate(VibrationEffect.createWaveform(new long[] {500, 100}, 0));   // repeats until cancelled

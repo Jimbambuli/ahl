@@ -109,6 +109,21 @@ public class Main extends Activity {
                 log("back callback registered task " + getTaskId());
             }
         }, new android.content.IntentFilter("io.github.jimbambuli.ahl.hello.BACK_CALLBACK"), RECEIVER_EXPORTED);
+        // the clipboard (clipboard.sh), asked by the shell's broadcast: what the app reads of it (ClipboardService: null while
+        // its window has no focus), or a clip of text and HTML it sets (extra "set")
+        registerReceiver(new android.content.BroadcastReceiver() {
+            @Override public void onReceive(android.content.Context c, android.content.Intent in) {
+                android.content.ClipboardManager cm = getSystemService(android.content.ClipboardManager.class);
+                String set = in.getStringExtra("set");
+                if (set != null) {
+                    cm.setPrimaryClip(android.content.ClipData.newHtmlText("hello", set, "<b>" + set + "</b>"));
+                    log("clip set \"" + set + "\" task " + getTaskId());
+                    return;
+                }
+                android.content.ClipData d = cm.getPrimaryClip();
+                log("clip read " + (d == null ? "null" : "\"" + d.getItemAt(0).getText() + "\" html " + d.getItemAt(0).getHtmlText()) + " task " + getTaskId());
+            }
+        }, new android.content.IntentFilter("io.github.jimbambuli.ahl.hello.CLIP"), RECEIVER_EXPORTED);
         // the insets of the window's bars (windowbar.sh: the world's caption and navigation bar) whenever they change
         final String[] insets = {null};
         getWindow().getDecorView().setOnApplyWindowInsetsListener((v, in) -> {

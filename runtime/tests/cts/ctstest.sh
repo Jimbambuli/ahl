@@ -2,13 +2,29 @@
 # (RESULT package class#method), RESULT: ok, FAIL, skip (assumption or ignored), crash (the process ended in it, or it hung:
 # O/hangs.txt); "skip PACKAGE module:REASON" for a package that does not run on this device, "FAIL PACKAGE install"
 # A camera and a microphone for them: a private PipeWire (no devices of the machine) with a test picture and a test tone.
-PWC=$XDG_CONFIG_HOME/wireplumber/wireplumber.conf.d; mkdir -p $PWC
-echo 'wireplumber.profiles = { main = { monitor.alsa = disabled, monitor.alsa-midi = disabled, monitor.bluez = disabled,
-  monitor.bluez-midi = disabled, monitor.v4l2 = disabled, monitor.libcamera = disabled } }' > $PWC/90-ahl.conf
+# CTS_CAMERA=libcamera: the two cameras are libcamera's instead (WirePlumber's libcamera monitor on libcamera's virtual
+# pipeline handler alone, without the machine's /dev; as tests/smoke/world.sh world_pipewire libcamera), with the test
+# picture: the first at the sizes of a camera of 2 megapixels the CDD names (1920x1080, 1280x720, 640x480, 320x240), the
+# second, external, at 640x480 and 320x240.
+PWC=$XDG_CONFIG_HOME/wireplumber/wireplumber.conf.d; mkdir -p $PWC; LC=disabled; BW=
+if [ "$CTS_CAMERA" = libcamera ]; then
+  LC="required, monitor.camera.seat-monitoring = disabled, support.logind = disabled"; mkdir -p $O/lcvirt
+  ffmpeg -v error -y -f lavfi -i smptebars=size=1920x1080 -frames:v 1 $O/lcvirt/bars.jpg
+  vcam() {   # NAME LOCATION SIZE...: a camera of libcamera's virtual.yaml
+    printf '"%s":\n  supported_formats:\n' $1; local l=$2; shift 2
+    for z in "$@"; do printf '  - width: %s\n    height: %s\n    frame_rates:\n    - 30\n' ${z%x*} ${z#*x}; done
+    printf '  frames:\n    path: "%s"\n  location: "%s"\n  model: "AHL test camera"\n' $O/lcvirt/bars.jpg $l
+  }
+  { printf '%%YAML 1.1\n---\n'; vcam AHLVirtual0 CameraLocationBack 1920x1080 1280x720 640x480 320x240
+    vcam AHLVirtual1 CameraLocationExternal 640x480 320x240; } > $O/lcvirt/virtual.yaml
+  BW="bwrap --dev-bind / / --dev /dev --bind /dev/shm /dev/shm --dev-bind-try /dev/dma_heap /dev/dma_heap --ro-bind $O/lcvirt /usr/share/libcamera/pipeline/virtual --die-with-parent --"
+fi
+echo "wireplumber.profiles = { main = { monitor.alsa = disabled, monitor.alsa-midi = disabled, monitor.bluez = disabled,
+  monitor.bluez-midi = disabled, monitor.v4l2 = disabled, monitor.libcamera = $LC } }" > $PWC/90-ahl.conf
 export PIPEWIRE_RUNTIME_DIR=$XDG_RUNTIME_DIR DBUS_SYSTEM_BUS_ADDRESS=$AHL_SYSTEM_BUS; unset PIPEWIRE_REMOTE PULSE_SERVER   # never the machine's system bus (Avahi)
 pipewire > $O/pipewire.log 2>&1 & DEV=$!
 for i in $(seq 100); do [ -S $XDG_RUNTIME_DIR/pipewire-0 ] && break; sleep 0.1; done
- wireplumber > $O/wireplumber.log 2>&1 & DEV="$DEV $!"; pipewire-pulse > $O/pipewire-pulse.log 2>&1 & DEV="$DEV $!"
+LIBCAMERA_PIPELINES_MATCH_LIST=virtual $BW wireplumber > $O/wireplumber.log 2>&1 & DEV="$DEV $!"; pipewire-pulse > $O/pipewire-pulse.log 2>&1 & DEV="$DEV $!"
 for i in $(seq 100); do [ -S $XDG_RUNTIME_DIR/pulse/native ] && pactl info > /dev/null 2>&1 && break; sleep 0.1; done
 # the test tone (below) into a sink; its monitor as a source of its own: a microphone as the server lists one (a sink's
 # monitor is no device of AudioManager.getDevices)
@@ -18,7 +34,11 @@ pactl load-module module-remap-source master=ahl-testmic.monitor source_name=ahl
 # pipewiresink's pool the live source waits for one while no stream takes frames, and then makes all it missed within
 # milliseconds (after a 10 minute pause 14752 frames into a 3 s recording); with its own buffers and the leaky queue it
 # never waits, frames nobody takes are dropped.
-for c in 1 2; do
+if [ "$CTS_CAMERA" = libcamera ]; then   # both there; the first is the desktop's default camera (the device's back and front)
+  for i in $(seq 100); do [ $(pw-cli ls Node 2>/dev/null | grep -c libcamera_input) = 2 ] && break; sleep 0.1; done
+  wpctl set-default $(pw-dump 2>/dev/null | python3 -I -c "import json, sys; print(next(o['id'] for o in json.load(sys.stdin) if o.get('info', {}).get('props', {}).get('node.name') == 'libcamera_input.AHLVirtual0'))") > $O/wpctl.log 2>&1
+fi
+for c in $([ "$CTS_CAMERA" = libcamera ] || echo 1 2); do
 gst-launch-1.0 -q videotestsrc is-live=true pattern=smpte ! video/x-raw,format=YUY2,width=640,height=480,framerate=30/1 ! \
   queue leaky=downstream max-size-buffers=1 max-size-bytes=0 max-size-time=0 ! pipewiresink mode=provide use-bufferpool=false client-name=ahl-testcam$c \
   stream-properties=props,media.class=Video/Source,media.role=Camera,node.name=ahl-testcam$c,node.description=AHL-Testkamera$c >> $O/gst.log 2>&1 & DEV="$DEV $!"
@@ -61,7 +81,7 @@ progress() { awk -v p="$1" '/^INSTRUMENTATION_STATUS: (class|test)=/ { sub(/^INS
 # nor has svc (the screen and the networks are the desktop's): ctsplan.py says which of them a list may have.
 # Anything else is not run (tests/cts/ctsplan.py keeps such a module out).
 adbsh() { local w=$1 a; shift
-  case $w in mkdir|rm) for a in "$@"; do [[ $a == -* ]] || { a=$AHL_HOME/run/shell${a#/data}; [[ $a == */run/shell/local/tmp/* ]] && { [ $w = mkdir ] && mkdir -p $a || weg $a > /dev/null 2>&1; }; }; done;;
+  case $w in mkdir|rm) for a in "$@"; do [[ $a == -* ]] || { a=$AHL_HOME/shell${a#/data}; [[ $a == */shell/local/tmp/* ]] && { [ $w = mkdir ] && mkdir -p $a || weg $a > /dev/null 2>&1; }; }; done;;
     sleep) sleep "$1";; setprop|svc) ;;
     cmd|dumpsys) < /dev/null timeout 60 $CLI shell $w "$@";; settings|device_config|appops|locksettings|input) < /dev/null timeout 60 $CLI shell cmd $w "$@";;
     pm) < /dev/null timeout 60 $CLI shell cmd package "$@";; am) < /dev/null timeout 60 $CLI shell cmd activity "$@";; wm) < /dev/null timeout 60 $CLI shell cmd window "$@";;
@@ -103,7 +123,7 @@ for line in "${LIST[@]}"; do read -r apk runner tests <<< "$line"
   # push DIR APK...: helper APKs the module's AndroidTest.xml pushes, for the shell's `pm install DIR/APK.apk`: a test's shell
   # command (UiAutomation.executeShellCommand) runs in the instrumentation's `am`, the shell's sandbox (box.sh am: its /data
   # is AHL_RUN/shell), where cmd opens the file it names (ShellCommand.openFileForSystem)
-  [ "$apk" = push ] && { d=$AHL_HOME/run/shell${runner#/data}; mkdir -p $d; for a in $tests; do cp $CTS/$a.apk $d/; done; continue; }
+  [ "$apk" = push ] && { d=$AHL_HOME/shell${runner#/data}; mkdir -p $d; for a in $tests; do cp $CTS/$a.apk $d/; done; continue; }
   # only an APK: what the next one's tests are about
   [ -z "$runner" ] && { install $apk || echo "FAIL $apk install" >> $O/results.txt; continue; }
   # behind the runner, before the classes, what the module's AndroidTest.xml says (tests/cts/ctsplan.py writes such lines):
@@ -115,7 +135,7 @@ for line in "${LIST[@]}"; do read -r apk runner tests <<< "$line"
   p=${runner%%/*}; helpers=(); eargs=(); flags=(); cls=(); why=
   for t in $tests; do case $t in
     @apk:*) helpers+=(${t#@apk:});;
-    @push:*) t=${t#@push:}; d=${t%%=*}; d=$AHL_HOME/run/shell${d#/data}; mkdir -p $(dirname $d); cp -r $CTS/${t#*=} $d;;
+    @push:*) t=${t#@push:}; d=${t%%=*}; d=$AHL_HOME/shell${d#/data}; mkdir -p $(dirname $d); cp -r $CTS/${t#*=} $d;;
     @feature:*) [ -n "$why" ] || [ "$(< /dev/null timeout 20 $CLI shell cmd package has-feature ${t#@feature:} 2> /dev/null)" = true ] || why="no-feature:${t#@feature:}";;
     @nofeature:*) [ -n "$why" ] || [ "$(< /dev/null timeout 20 $CLI shell cmd package has-feature ${t#@nofeature:} 2> /dev/null)" != true ] || why="feature:${t#@nofeature:}";;
     @e:*) t=${t#@e:}; eargs+=(-e "${t%%=*}" "${t#*=}");;

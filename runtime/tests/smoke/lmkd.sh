@@ -79,7 +79,7 @@ if [ "$mode" = in ]; then
   sh activity start-activity -W -n $P/.Main > $O/start-hello.txt 2>&1
   # an app cannot reach the socket (while hello is on top; then isoapp is, and hello a cached process)
   sh activity start-activity -W -n $A/$N --es step reach --ei port 9 --es abstract ahl-lmkd-none \
-    --es paths "lmkd=/dev/socket/lmkd,lmkd-world=$AHL_RUN/device/socket/lmkd,lmkd-own=$AHL_RUN/device/socket/init-lmkd/lmkd,props=/dev/socket/property_service,props-world=$AHL_RUN/device/socket/property_service,props-hal=$AHL_RUN/device/propsv/property_service" > $O/start-isoapp.txt 2>&1
+    --es paths "lmkd=/dev/socket/lmkd,lmkd-world=$AHL_RUN/device/socket/lmkd,lmkd-own=${AHL_VIEW}init-lmkd/lmkd,props=/dev/socket/property_service,props-world=$AHL_RUN/device/socket/property_service,props-hal=${AHL_VIEW}propsv/property_service" > $O/start-isoapp.txt 2>&1
   for i in $(seq 300); do lines $A | grep -q "^NSP done reach $A\$" && break; sleep 0.1; done
   lines $A | grep '^NSP t reach:lmkd' > $O/reach.txt; lines $A | grep '^NSP t reach:props' > $O/reach-props.txt
   registered first $LP

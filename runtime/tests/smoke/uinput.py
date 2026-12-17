@@ -9,17 +9,20 @@ usage: uinput.py OUTFILE NAME:VENDOR:PRODUCT...   writes "<index> /dev/input/eve
   quit
 Force feedback the devices get (FF_RUMBLE) is printed: "ff <index> strong <n> weak <n> ms <n>", "ff <index> stop".
 NAME may be "vibra": a device that only vibrates (FF_RUMBLE, no keys), as a phone's; "motion": a controller's motion
-sensor node (INPUT_PROP_ACCELEROMETER, ABS X Y Z -32768..32767).
+sensor node (INPUT_PROP_ACCELEROMETER, the accelerometer ABS X Y Z with 4096 per g, the gyroscope ABS RX RY RZ with 1024 per
+degree per second, as the kernel's hid-playstation has them).
 Devices that are the desktop's, for what a reader of game controllers must leave alone; they exist only, no event is ever
 written to them (the desktop's session sees them too): "keyboard" (letters, digits, function keys), "mouse" (three buttons,
 REL X Y WHEEL), "media keys" (volume and player keys, a numbered button BTN_0 and ABS_VOLUME, as a keyboard's consumer
-control: a joystick by its button and axis).
+control: a joystick by its button and axis), "touchpad" (a controller's touchpad as hid-playstation has it: INPUT_PROP_POINTER
+and BUTTONPAD, BTN_LEFT, BTN_TOUCH, BTN_TOOL_FINGER, two slots of ABS_MT X Y).
 Each device: an Xbox-360-like layout (buttons A B X Y TL TR SELECT START MODE THUMBL THUMBR, sticks X Y RX RY
 -32768..32767 fuzz 16 flat 128, triggers Z RZ 0..255, hat HAT0X HAT0Y -1..1) on BUS_USB."""
 import fcntl, os, select, struct, sys, time
 
 LIFETIME = 600
 UI_SET_EVBIT, UI_SET_KEYBIT, UI_SET_RELBIT, UI_SET_ABSBIT, UI_SET_PROPBIT, INPUT_PROP_ACCELEROMETER = 0x40045564, 0x40045565, 0x40045566, 0x40045567, 0x4004556E, 6
+INPUT_PROP_POINTER, INPUT_PROP_BUTTONPAD = 0, 2
 UI_DEV_SETUP, UI_ABS_SETUP, UI_DEV_CREATE, UI_DEV_DESTROY = 0x405C5503, 0x401C5504, 0x5501, 0x5502
 UI_GET_SYSNAME = lambda n: 0x80000000 | (n << 16) | (0x55 << 8) | 44
 UI_SET_FFBIT, UI_BEGIN_FF_UPLOAD, UI_END_FF_UPLOAD, UI_BEGIN_FF_ERASE, UI_END_FF_ERASE = 0x4004556B, 0xC06855C8, 0x406855C9, 0xC00C55CA, 0x400C55CB
@@ -27,9 +30,11 @@ EV_SYN, EV_KEY, EV_REL, EV_ABS, EV_FF, EV_UINPUT, BUS_USB, FF_RUMBLE = 0, 1, 2, 
 KEYS = [304, 305, 307, 308, 310, 311, 314, 315, 316, 317, 318]
 ABS = {0: (-32768, 32767, 16, 128), 1: (-32768, 32767, 16, 128), 3: (-32768, 32767, 16, 128), 4: (-32768, 32767, 16, 128),
        2: (0, 255, 0, 0), 5: (0, 255, 0, 0), 0x10: (-1, 1, 0, 0), 0x11: (-1, 1, 0, 0)}
-# the desktop's kinds: keys, relative axes, absolute axes
+# the desktop's kinds: keys, relative axes, absolute axes (min, max, fuzz, flat[, resolution])
 DESKTOP = {"keyboard": (list(range(1, 89)), [], {}), "mouse": ([0x110, 0x111, 0x112], [0, 1, 8], {}),
-           "media keys": ([113, 114, 115, 163, 164, 165, 0x100], [], {0x20: (0, 1023, 0, 0)})}
+           "media keys": ([113, 114, 115, 163, 164, 165, 0x100], [], {0x20: (0, 1023, 0, 0)}),
+           "touchpad": ([0x110, 0x14a, 0x145], [], {0: (0, 1919, 0, 0), 1: (0, 1079, 0, 0), 0x2f: (0, 1, 0, 0), 0x35: (0, 1919, 0, 0),
+                                                     0x36: (0, 1079, 0, 0), 0x39: (0, 65535, 0, 0)})}
 def desktop(name): return next((k for k in DESKTOP if k in name), None)
 
 
@@ -38,9 +43,13 @@ def create(name, vendor, product):
     vibra, motion = "vibra" in name, "motion" in name
     if desktop(name):
         keys, rel, axes, ff = DESKTOP[desktop(name)] + (False,)
+        if desktop(name) == "touchpad":
+            for prop in (INPUT_PROP_POINTER, INPUT_PROP_BUTTONPAD): fcntl.ioctl(fd, UI_SET_PROPBIT, prop)
     elif motion:
         fcntl.ioctl(fd, UI_SET_PROPBIT, INPUT_PROP_ACCELEROMETER)
-        keys, rel, axes, ff = [], [], {code: (-32768, 32767, 0, 0, 4096) for code in (0, 1, 2)}, False   # resolution: 4096 per g
+        axes = {code: (-32768, 32767, 0, 0, 4096) for code in (0, 1, 2)}   # resolution: 4096 per g
+        axes.update({code: (-32768, 32767, 0, 0, 1024) for code in (3, 4, 5)})   # 1024 per degree per second
+        keys, rel, ff = [], [], False
     else:
         keys, rel, axes, ff = ([], [], {}, True) if vibra else (KEYS, [], ABS, True)
     for t, on in ((EV_KEY, keys), (EV_REL, rel), (EV_ABS, axes), (EV_FF, ff)):

@@ -85,7 +85,7 @@
 //   AHL_WORLD   the device world's real directory (/app/ahl/device): its paths are symlinks there, so readlink() of a
 //               descriptor under /proc/self/fd/ gives the path below it as on a device (/system/..., /apex/...); the
 //               zygote's descriptor check before each fork (fd_utils.cpp) knows only those
-//   AHL_CODE    the real directory of the app's code (box.sh appzygote: AHL_RUN/code/UID, or the registry for an app that
+//   AHL_CODE    the real directory of the app's code (box.sh appzygote: a view, AHL_HOME/run-code-UID, or the registry for an app that
 //               sees all of /data/app), whose directories /data/app/~~X/PKG-Y link to: readlink() of a descriptor there
 //               gives /data/app/..., the path the app's code has on a device
 //   AHL_DATA    the real directory /data links to (the app's root directory): readlink() of a descriptor there gives
@@ -283,7 +283,7 @@ int access(const char* path, int mode) {
 }
 
 // The places the app's code links resolve to: in a portal sub-sandbox /data/app/~~X/PKG-Y is a link into a view of the app's code
-// (box.sh appzygote: AHL_RUN/code/UID), and Landlock decides by the place a path resolves to (natively they are directories,
+// (box.sh appzygote: AHL_HOME/run-code-UID), and Landlock decides by the place a path resolves to (natively they are directories,
 // none is listed). Before the confinement, single-threaded.
 #define MAX_CODE 16
 static char code_targets[MAX_CODE][256];
