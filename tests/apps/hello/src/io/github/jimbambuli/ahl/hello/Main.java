@@ -258,7 +258,11 @@ public class Main extends Activity {
     @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) {
         if (e.getActionMasked() != android.view.MotionEvent.ACTION_MOVE)
             log("touch " + android.view.MotionEvent.actionToString(e.getActionMasked()) + " at " + (int) e.getX() + "," + (int) e.getY() + " task " + getTaskId());
-        return super.dispatchTouchEvent(e);
+        boolean r = super.dispatchTouchEvent(e);
+        if (e.getActionMasked() != android.view.MotionEvent.ACTION_MOVE)   // whether a view took it, and what the event was
+            log("touch taken " + r + " source 0x" + Integer.toHexString(e.getSource()) + " tool " + e.getToolType(0) + " flags 0x" + Integer.toHexString(e.getFlags())
+                    + " buttons " + e.getButtonState() + " target " + getWindow().getDecorView().findFocus());
+        return r;
     }
 
     @Override public boolean dispatchGenericMotionEvent(android.view.MotionEvent e) {   // the desktop's wheel (window.sh)
