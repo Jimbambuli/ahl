@@ -103,6 +103,8 @@ public class Main extends Activity {
             case "discoverable": runOnUiThread(() -> startActivityForResult(new Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE).putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 120), 2)); break;
             case "legacy": log("legacy enable " + ad.enable() + " disable " + ad.disable()); break;
             case "legacyon": log("legacy enable " + ad.enable()); break;
+            case "ble": log("enableBLE " + BluetoothAdapter.class.getMethod("enableBLE").invoke(ad)); break;   // @SystemApi: .bt4, of the Bluetooth uid
+            case "bleoff": log("disableBLE " + BluetoothAdapter.class.getMethod("disableBLE").invoke(ad)); break;
             case "reach": reach(); break;
             case "audio": Audio.state(this); break;
             case "audiowatch": Audio.watch(this); break;
