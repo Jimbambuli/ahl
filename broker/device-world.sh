@@ -235,19 +235,18 @@ printf '%s\n' "${ENV[@]}" "${CP[@]}" > $WP/environ
 # the GPU of system_server's own windows (hwui's RenderThread, as in group graphics on a device): a render server of its own
 # (render-server.sh), at /dev/socket/venus
 . $B/render-server.sh; render_server $V/venus || exit 1; ln -s $V/venus/vtest /dev/socket/venus
-env -u LD_LIBRARY_PATH LD_PRELOAD=/system/lib64/libahl_d_prio.so AHL_PRELOAD_ONCE=1 AHL_PATHS=$PATHS:/data/app=$(readlink -f $AHL_REG) AHL_DESKTOP_HOME=$HOME HOME=$V/home "${ENV[@]}" "${CP[@]}" \
+# The broker's process alone holds the lock AHL_RUN/alive.lock (its fd 6; the processes it starts do not inherit it), as long
+# as it lives: its sockets stay behind when it crashes, and this sandbox takes a while to end then (below). A command of that
+# time sees that no broker serves, waits for the end and starts the next one (apk-starter start_broker).
+( flock 6; exec env -u LD_LIBRARY_PATH LD_PRELOAD=/system/lib64/libahl_d_prio.so AHL_PRELOAD_ONCE=1 AHL_PATHS=$PATHS:/data/app=$(readlink -f $AHL_REG) AHL_DESKTOP_HOME=$HOME HOME=$V/home "${ENV[@]}" "${CP[@]}" \
   PATH=/usr/bin:/system/bin AHL_B=$B AHL_N=$(readlink -f $T/own) \
   AHL_SELINUX_POLICY=/vendor/etc/selinux/precompiled_sepolicy AHL_SELINUX_CONTEXT=u:r:system_server:s0 \
-  /system/bin/app_process64 -Djava.class.path=$B/broker.dex /system/bin ahl.D broker $AHL_RUN/sock 5< $V/marker &
+  /system/bin/app_process64 -Djava.class.path=$B/broker.dex /system/bin ahl.D broker $AHL_RUN/sock 5< $V/marker ) 6> $AHL_RUN/alive.lock &
 bp=$!; wait -n $bp $PS || true
 # init's shutdown: the property service ends with sys.powerctl (ShutdownThread's last step, `apk-starter stop`); then the
 # broker gets SIGTERM, as init sends its services, and 5 s
 if kill -0 $bp 2> /dev/null; then log "sys.powerctl: the broker ends"; kill -TERM $bp; for i in $(seq 50); do kill -0 $bp 2> /dev/null || break; sleep 0.1; done; fi
 log "the broker ended, ending the sandbox"
-# its sockets go with it (ahl.Broker made them): to a command they say that a broker serves (apk-starter, box.sh am). The
-# sandbox takes a while to end (below), also after a broker that crashed; a command of that time waits for the end and
-# starts the next broker (apk-starter start_broker), in the place of failing at a socket no one listens on
-rm -f $AHL_RUN/sock/shell.sock $AHL_RUN/shell/broker.sock
 # A portal sub-sandbox with its pid namespace inside this one (flatpak-spawn --expose-pids: an app's, box.sh appzygote)
 # ends by itself now (its spawn is gone: fd 200), and its bwrap reports that to the bwrap outside that waits for it. Killed
 # from here, its bwrap cannot: the one outside waited for ever, an orphan of the user's session (FLAT2 f1, f2). At most 5 s

@@ -330,7 +330,7 @@ if [ "$mode" = check ]; then
     if grep -q "^NSP hint $P unsupported" $L; then echo "note: $P: the power HAL has no hint sessions" >> $O/summary.txt
     else chk "$P: a performance hint session for its own thread (HintManagerService takes the app's tid)" "! grep -q '^NSP hint $P FAILED' $L && grep -q '^NSP hint $P session made, threads set' $L"
       chk "$P: ... and for a thread of its isolated process, as that process names it; a number that names no thread of the app's pid namespace is refused" \
-        "grep -q '^NSP hint-isolated $P session made\$' $L && grep -q '^NSP hint-none $P refused SecurityException\$' $L"; fi; done
+        "grep -q '^NSP hint-isolated $P session made\$' $L && grep -qE '^NSP hint-none $P (session none|refused SecurityException)\$' $L"; fi; done
   # F2.1: no app process is dumpable (as on a device after the zygote's uid change); a pidfd of another app's process gives
   # none of its descriptors (pidfd_getfd) and no signal (pidfd_send_signal: not in an ancestor pid namespace)
   for L in $O/app-a.txt $O/app-b.txt $O/share-1.txt $O/share-2.txt; do

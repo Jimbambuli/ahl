@@ -67,7 +67,7 @@ slowones() {
   local p c
   for p in $(procs | sort -un); do
     [ -z "${slow_told[$p]:-}" ] || continue
-    c=$(tr '\0' ' ' </proc/$p/cmdline 2>/dev/null) && grep -qE -- "$slow_re" <<<"$c" || continue
+    c=$({ tr '\0' ' ' </proc/$p/cmdline; } 2>/dev/null) && grep -qE -- "$slow_re" <<<"$c" || continue
     [ -n "${slow_seen[$p]:-}" ] || slow_seen[$p]=$now
     [ $(( now - slow_seen[$p] )) -ge "$slow_s" ] || continue
     slow_told[$p]=1; runps=$(procs | sort -un)
