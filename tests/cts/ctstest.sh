@@ -34,7 +34,10 @@ pactl load-module module-remap-source master=ahl-testmic.monitor source_name=ahl
 # pipewiresink's pool the live source waits for one while no stream takes frames, and then makes all it missed within
 # milliseconds (after a 10 minute pause 14752 frames into a 3 s recording); with its own buffers and the leaky queue it
 # never waits, frames nobody takes are dropped.
-[ "$CTS_CAMERA" = libcamera ] && for i in $(seq 100); do [ $(pw-cli ls Node 2>/dev/null | grep -c libcamera_input) = 2 ] && break; sleep 0.1; done
+if [ "$CTS_CAMERA" = libcamera ]; then   # both there; the first is the desktop's default camera (the device's back and front)
+  for i in $(seq 100); do [ $(pw-cli ls Node 2>/dev/null | grep -c libcamera_input) = 2 ] && break; sleep 0.1; done
+  wpctl set-default $(pw-dump 2>/dev/null | python3 -I -c "import json, sys; print(next(o['id'] for o in json.load(sys.stdin) if o.get('info', {}).get('props', {}).get('node.name') == 'libcamera_input.AHLVirtual0'))") > $O/wpctl.log 2>&1
+fi
 for c in $([ "$CTS_CAMERA" = libcamera ] || echo 1 2); do
 gst-launch-1.0 -q videotestsrc is-live=true pattern=smpte ! video/x-raw,format=YUY2,width=640,height=480,framerate=30/1 ! \
   queue leaky=downstream max-size-buffers=1 max-size-bytes=0 max-size-time=0 ! pipewiresink mode=provide use-bufferpool=false client-name=ahl-testcam$c \
