@@ -336,6 +336,14 @@ if [ $C = mutter ] && [ -n "$SW" ]; then
   read -r _ _ _ SWH0 < <(at "$SW")   # the window centred (center-new-windows): its caption about its top
   sleep 1; shot crashcap; CA1=$(capat crashcap "$CBG" "$CW" $(( (1400 - ${SWH0:-0}) / 2 - 60 )) $(( (1400 - ${SWH0:-0}) / 2 + 80 )))
   read -r KX KY KW KR <<< "$CA1"
+  # the dialog stays where the desktop placed it (G10 b): Mutter centred the window as it came (its first place on the display
+  # Y0 and height H0); the window follows Android's place of the dialog since (its animation, the caption that grew it at the
+  # top): the dialog's frame on the screen is that place's on the display, from the window's first place. Its frame on the
+  # display: the window's top now (SYN), the caption above the frame where it lies above the surface (FT < 0)
+  read -r Y0 H0 <<< "$(grep -oE "hwc3-wayland: task $SW: xdg_toplevel \"[^\"]*\" app id android for [0-9]+,[0-9]+ [0-9]+x[0-9]+" $L | head -1 | sed -E 's/.* [0-9]+,([0-9]+) [0-9]+x([0-9]+)$/\1 \2/')"
+  read -r _ SYN _ _ < <(at "$SW")
+  FTD=$(( ${SYN:-0} - (${FT:-0} < 0 ? ${FT:-0} : 0) + ${FT:-0} + ${CH:-0} ))   # the dialog's frame's top on the display
+  FEXP=$(( (1400 - ${H0:-0}) / 2 + FTD - ${Y0:-0} ))   # ... where it is on the screen (+-2: the centre's rounding)
   if [ -n "$KR" ]; then   # a drag on the caption by -100,-50 (25 steps of 16 ms)
     a=("abs $((KX + 24)) $((KY + CH / 2))" "sleep 80" "btn 272 1" "sleep 60")
     for i in $(seq 25); do a+=("abs $((KX + 24 - 4 * i)) $((KY + CH / 2 - 2 * i))" "sleep 16"); done
@@ -348,7 +356,7 @@ for i in $(seq 50); do sh window dump-visible-window-views > $O/views-crash.zip 
 read -r BX BY <<< "$CB"
 if [ -n "$BY" ] && [ -n "$SWH" ]; then
   if [ $C = kwin ]; then drive android "tapxy:$(lg $((BX - SX))),$(lg $((BY - SY)))" >> $O/drive.txt 2>&1   # (logical)
-  elif [ -n "$CA2" ]; then read -r KX KY _ _ <<< "$CA2"; click $((KX + BX - SX - FL)) $((KY + BY - SY - FT)) >> $O/input-crash.txt 2>&1   # below the moved caption
+  elif [ -n "$CA2" ]; then read -r KX KY _ _ <<< "$CA2"; click $((KX + BX - SX - FL)) $((KY + BY - SY - (FT > 0 ? FT : 0))) >> $O/input-crash.txt 2>&1   # below the moved caption (the window's top: the caption's where it lies above the surface)
   else click $(( (1600 - SWW) / 2 + BX - SX )) $(( (1400 - SWH) / 2 + BY - SY )) >> $O/input-crash.txt 2>&1; fi
 fi
 waitfor "hwc3-wayland: task $SW: xdg_toplevel destroyed" 10
@@ -490,6 +498,7 @@ if [ $C = kwin ]; then
   chk "... KWin decorates it (server side): no caption of the world" "grep -q 'hwc3-wayland: task $SW: decoration server side' $L && grep -qE 'window bar: dialog $SW \\(decoration server\\): no caption' $O/broker.log && ! grep -qE 'window bar: dialog $SW: caption [0-9]+x' $O/broker.log"
 else
   chk "... Mutter leaves its decoration to it: the world's caption above the dialog's frame ($CW x $CH px at $FL,$FT of its surface), the system's name, no buttons; on the screen ${KW1:-0} x ${KR1:-0} px at ${KX1:-?},${KY1:-?}" "grep -q 'hwc3-wayland: task $SW: decoration client side (the compositor has no xdg-decoration): the broker.s caption' $L && [ -n '$CAPL' ] && grep -qE 'window bar: dialog $SW: caption .*, active, background #[0-9a-f]{8}, foreground #[0-9a-f]{8}, maximize, Android System' $O/broker.log && [ '${KR1:-0}' -ge \$(( ${CH:-99} - 2 )) ] && [ '${KW1:-0}' -ge \$(( ${CW:-9999} * 9 / 10 )) ] && ! grep -qE 'window bar: dialog $SW: (menu|maximize|minimize|close)' $O/broker.log"
+  chk "... the dialog stays where the desktop placed it: its frame on the screen at y $(( ${KY1:-0} + ${CH:-0} )), as on the display since the window came (centred at the height ${H0:-?}; the window's top on the display ${Y0:-?} then, ${SYN:-?} now): y ${FEXP:-?}" "[ -n '$KR1' ] && [ -n '$Y0' ] && [ \$(( ${KY1:-0} + ${CH:-0} - ${FEXP:-0} )) -ge -2 ] && [ \$(( ${KY1:-0} + ${CH:-0} - ${FEXP:-0} )) -le 2 ]"
   chk "... a drag on the caption moves the window (its request, the desktop's move from the press): ${KX1:-?},${KY1:-?} -> ${KX2:-?},${KY2:-?} (by -100,-50)" "grep -q 'window bar: dialog $SW: move' $O/broker.log && grep -q 'hwc3-wayland: task $SW: move 0 0 asked of the desktop' $L && [ -n '$KR2' ] && [ \$(( ${KX2:-0} - ${KX1:-0} + 100 )) -ge -12 ] && [ \$(( ${KX2:-0} - ${KX1:-0} + 100 )) -le 12 ] && [ \$(( ${KY2:-0} - ${KY1:-0} + 50 )) -ge -12 ] && [ \$(( ${KY2:-0} - ${KY1:-0} + 50 )) -le 12 ]"
 fi
 chk "... activated over hello, the active window, with a token for the user's click there; it has the keyboard" "grep -q 'hwc3-wayland: task $SW: started by task $T5: a token for its input' $L && grep -q 'hwc3-wayland: keyboard focus on task $SW\$' $L"
