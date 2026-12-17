@@ -3,6 +3,7 @@ package io.github.jimbambuli.ahl.desktopfiles;
 import android.app.Activity;
 import android.content.Intent;
 import android.database.Cursor;
+import android.net.ConnectivityManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.IBinder;
@@ -19,6 +20,8 @@ import java.util.ArrayList;
  * program for it. The intent's file is read here, with the rights this target got (the sender's Uri grant, as for any
  * other target of a chooser): without them nothing is opened. The broker hands it to the desktop's OpenURI portal
  * (ahl.app_config "desktop": OpenURI, OpenFile, where the desktop asks which program).
+ * The sign-in page of a captive portal (ACTION_CAPTIVE_PORTAL_SIGN_IN, which ConnectivityService starts for the network's
+ * monitor, ahl.NetworkStack): the desktop signs in, in its browser (OpenURI); this world has no CaptivePortalLogin.
  */
 public final class DesktopOpen extends Activity {
     static final String TAG = "AhlDesktop";
@@ -35,6 +38,11 @@ public final class DesktopOpen extends Activity {
         boolean send = Intent.ACTION_SEND.equals(i.getAction());
         Uri u = send ? i.getParcelableExtra(Intent.EXTRA_STREAM, Uri.class) : i.getData();
         Bundle x = new Bundle();
+        if (ConnectivityManager.ACTION_CAPTIVE_PORTAL_SIGN_IN.equals(i.getAction())) {
+            String p = i.getStringExtra(ConnectivityManager.EXTRA_CAPTIVE_PORTAL_URL);
+            u = p == null ? null : Uri.parse(p);
+            Log.i(TAG, "desktop open: sign-in page of a captive portal");
+        }
         if (u == null && send) {   // shared text: a link in it, as a link
             CharSequence t = i.getCharSequenceExtra(Intent.EXTRA_TEXT);
             Uri l = t == null ? null : Uri.parse(t.toString().trim());
