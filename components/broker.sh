@@ -52,9 +52,9 @@ build() {
   $AAPT2 link --manifest $R/tests/apps/systest/AndroidManifest.xml -I $S/android.jar -A $R/tests/apps/systest/assets -0 ogg -0 mp3 -o $W/systest.apk
   (cd $W/sdex && $JDK/bin/jar -u -M -f $W/systest.apk classes.dex)
   # the same app as an app of an old target SDK (systest28, target 28: tests/smoke/wifi.sh, an app before Q and Wi-Fi)
-  sed 's/package="io.github.jimbambuli.ahl.systest"/package="io.github.jimbambuli.ahl.systest28"/; s/android:targetSdkVersion="36"/android:targetSdkVersion="28"/' \
-    $R/tests/apps/systest/AndroidManifest.xml > $W/systest28.xml
-  $AAPT2 link --manifest $W/systest28.xml -I $S/android.jar -A $R/tests/apps/systest/assets -0 ogg -0 mp3 -o $W/systest28.apk
+  sed 's/android:targetSdkVersion="36"/android:targetSdkVersion="28"/' $R/tests/apps/systest/AndroidManifest.xml > $W/systest28.xml
+  $AAPT2 link --manifest $W/systest28.xml --rename-manifest-package io.github.jimbambuli.ahl.systest28 -I $S/android.jar \
+    -A $R/tests/apps/systest/assets -0 ogg -0 mp3 -o $W/systest28.apk
   (cd $W/sdex && $JDK/bin/jar -u -M -f $W/systest28.apk classes.dex)
   # a static overlay of the Wi-Fi module's resources with its switch config_wifiExternallyManaged off (tests/smoke/wifi.sh)
   $AAPT2 compile -o $W/wifioffres.zip --dir $R/tests/apps/wifioff/res
