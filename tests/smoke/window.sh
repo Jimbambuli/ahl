@@ -135,10 +135,10 @@ T2=$(task $E); waitfor "hwc3-wayland: -> broker: shown $T2( |\$)" 30; wait $SP
 for i in $(seq 100); do grep -q "desktop tasks: task $T2 started without the user" $O/broker.log && break; sleep 0.1; done; sleep 0.5
 key 46 > $O/input-0k.txt 2>&1
 waitfor 'HELLO key up KEYCODE_C' 5
-# Mutter: the seat loses its keyboard (the remote desktop session with its virtual keyboard ends) and gets one again (a new
+# Mutter: the seat loses its keyboard (the remote desktop session with its virtual keyboard ends with its client) and gets one again (a new
 # session): the bridge takes the new keyboard, a key goes to hello again
 if [ $C = mutter ]; then
-  nk=$(grep -c 'hwc3-wayland: the seat has no keyboard' $L); nf=$(grep -c "hwc3-wayland: keyboard focus on task $T1\$" $L); exec 7>&-; wait $MS 2> /dev/null
+  nk=$(grep -c 'hwc3-wayland: the seat has no keyboard' $L); nf=$(grep -c "hwc3-wayland: keyboard focus on task $T1\$" $L); kill $MS; wait $MS 2> /dev/null; exec 7>&-   # (the fifo has other writers: testlaunch)
   waitfor 'hwc3-wayland: the seat has no keyboard' 5 $((nk + 1)); sleep 0.5
   AHL_SEAT_SCREEN=1 python3 -I $B/mutterseat.py < $O/seat.in >> $O/seat.txt 2>&1 & MS=$!; exec 7> $O/seat.in
   for i in $(seq 100); do [ $(grep -c '^ready' $O/seat.txt) -ge 2 ] && break; sleep 0.1; done
