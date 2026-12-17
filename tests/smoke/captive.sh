@@ -32,7 +32,7 @@ world_stop
 kill $NM $PF $ND 2>/dev/null; wait $NM $PF $ND 2>/dev/null
 P=$O/portal.log BL=$O/broker.log
 chk "the world has no CaptivePortalLogin: the sign-in app is AhlDesktopFiles' \"Desktop application\"" \
-  "grep -qx 'io.github.jimbambuli.ahl.desktopfiles/.DesktopOpen' $O/signin-apps.txt && [ \$(grep -c / $O/signin-apps.txt) = 1 ]"
+  "grep -qx '1 activities found:' $O/signin-apps.txt && grep -qx ' *io.github.jimbambuli.ahl.desktopfiles/.DesktopOpen' $O/signin-apps.txt"
 chk "NetworkManager's portal is the monitor's result: CAPTIVE_PORTAL with the page" "grep -q 'NetworkManager connectivity 2 -> validation result 0 portal $PAGE' $BL"
 chk "ConnectivityService's sign-in notification on the desktop" "[ -n '$N' ] && grep -q 'sign-in notification shown' $BL"
 chk "its click starts the sign-in app as NetworkMonitor starts it (startCaptivePortalApp)" "grep -q '^CLICK $N\$' $O/notify.log && grep -q 'sign-in app started for $PAGE' $BL"
