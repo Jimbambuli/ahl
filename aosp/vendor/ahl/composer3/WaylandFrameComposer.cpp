@@ -817,6 +817,17 @@ void seatCapabilities(void* data, wl_seat* seat, uint32_t caps) {
         wl_keyboard_add_listener(st->keyboard, &kKeyboardL, st);
         st->seatFocus();   // from now on the keyboard's
     }
+    if (!(caps & WL_SEAT_CAPABILITY_KEYBOARD) && st->keyboard != nullptr) {
+        // the seat lost its keyboard (its last one went): the object is released, a new one is taken when the seat has a
+        // keyboard again (wl_seat: a compositor need not send anything to the old one, Mutter does not); until then the
+        // focus is the active window's, as on a seat without a keyboard
+        wl_keyboard_release(st->keyboard);
+        st->keyboard = nullptr;
+        st->keyboardTask = 0;
+        st->keyboardFocus = false;
+        st->seatFocus();
+        ALOGI("hwc3-wayland: the seat has no keyboard");
+    }
 }
 void seatName(void*, wl_seat*, const char*) {}
 const wl_seat_listener kSeat = {seatCapabilities, seatName};
