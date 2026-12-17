@@ -337,7 +337,10 @@ struct WaylandFrameComposer::State {
     std::set<int32_t> clientTasks;
     std::map<int64_t, const char*> why;
     std::set<int32_t> removed;   // tasks the broker removed or named home: their layers make no (new) window
-    std::map<int32_t, std::pair<std::string, std::string>> told;   // app id and title of tasks told before their first layers
+    // app id and title of the tasks the broker told as apps, until it removes them or names them home: a task whose layers
+    // come again after its window went (Android hid it: an opaque task above it fills the display, TaskFragment.getVisibility)
+    // gets a window again, without a new word from the broker (it tells "app" once, and again only on a new title)
+    std::map<int32_t, std::pair<std::string, std::string>> told;
     std::map<int32_t, Asked> asked;   // activations of windows not yet configured
     std::string systemAppId, systemTitle;   // the system dialogs' windows' (the broker's "system APPID TITLE")
     // the tasks' minimal sizes (the broker's "minsize ID W H", display pixels): their windows' (xdg_toplevel.set_min_size)
@@ -1387,10 +1390,10 @@ void State::taskLine(const std::string& line) {
         auto it = tasks.find(id);
         const std::string title = n > 0 ? line.c_str() + n : "";
         if (removed.count(id) != 0) return;
+        told[id] = {appId, title};
         if (it == tasks.end()) {   // its window is made with its first layers (layout)
             ALOGI("hwc3-wayland: task %d: app %s \"%s\" before its first layers, at monotonic %" PRId64 " ms", id, appId,
                   title.c_str(), nowNs() / 1000000);
-            told[id] = {appId, title};
             return;
         }
         Task* t = it->second.get();
@@ -1426,7 +1429,8 @@ std::map<int32_t, std::array<int32_t, 5>> State::bounds(Display* display) const 
 }
 
 // A task seen the first time gets its toplevel once the broker told its app (now, or later in taskLine), one without layers
-// in the frames of kGoneAfterNs loses it (loop). Android's top task is the one with the highest layer.
+// in the frames of kGoneAfterNs loses it (loop); its layers again (Android shows the task again: the task above it went,
+// or a start brought it to the front) make a new one with the name told. Android's top task is the one with the highest layer.
 void State::layout(Display* display, int64_t now) {
     const std::map<int32_t, std::array<int32_t, 5>> seen = bounds(display);
     for (auto& [id, t] : tasks)
@@ -1463,7 +1467,6 @@ void State::layout(Display* display, int64_t now) {
             } else if (named != told.end()) {
                 ALOGI("hwc3-wayland: task %d: first layers at monotonic %" PRId64 " ms, its app told before", id, now / 1000000);
                 createToplevel(t.get(), named->second.second, named->second.first);
-                told.erase(named);
             } else {
                 ALOGI("hwc3-wayland: task %d: first layers at monotonic %" PRId64 " ms, waiting for the broker to tell its app",
                       id, now / 1000000);
