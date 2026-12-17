@@ -221,10 +221,31 @@ final class DesktopLook {
         }
         Map<String, Object> gnome = ns(all, GNOME);
         if (gnome.isEmpty()) return null;
-        String font = str(gnome.get("font-name"), "Adwaita Sans 11");   // Pango's "FAMILY SIZE"
+        String font = str(gnome.get("font-name"), "Adwaita Sans 11");   // Pango's "FAMILY [STYLE-OPTIONS] SIZE"
         int sp = font.lastIndexOf(' ');
-        float pt = sp > 0 ? number(font.substring(sp + 1), 11f) : 11f;
-        return new Title(sp > 0 ? font.substring(0, sp) : font, pt > 0 ? pt : 11f, 700);   // libadwaita's title: font-weight bold
+        String size = sp > 0 ? font.substring(sp + 1) : "";
+        boolean sized = size.matches("[0-9]+([.][0-9]*)?(px)?");   // points, or pixels (px: at 96 dpi, as Pango has them)
+        float pt = !sized ? 11f : size.endsWith("px") ? number(size.substring(0, size.length() - 2), 14.67f) * 0.75f : number(size, 11f);
+        return new Title(pangoFamily(sized ? font.substring(0, sp) : font), pt > 0 ? pt : 11f, 700);   // libadwaita's title: font-weight bold
+    }
+
+    /** Pango's style options (pango_font_description_from_string: style, variant, weight, stretch, gravity), lower case */
+    private static final java.util.Set<String> PANGO_STYLES = java.util.Set.of("normal", "roman", "oblique", "italic",
+            "small-caps", "all-small-caps", "petite-caps", "all-petite-caps", "unicase", "title-caps",
+            "thin", "ultra-light", "ultralight", "extra-light", "extralight", "light", "semi-light", "semilight", "demi-light",
+            "demilight", "book", "regular", "medium", "semi-bold", "semibold", "demi-bold", "demibold", "bold", "ultra-bold",
+            "ultrabold", "extra-bold", "extrabold", "heavy", "black", "ultra-black", "ultrablack", "extra-black", "extrablack",
+            "ultra-condensed", "extra-condensed", "condensed", "semi-condensed", "semi-expanded", "expanded", "extra-expanded",
+            "ultra-expanded", "not-rotated", "south", "upside-down", "north", "rotated-left", "east", "rotated-right", "west");
+
+    /** The family of a Pango font description without its size: its style options at the end are no part of it, as Pango
+     *  takes them off ("Cantarell Bold" is Cantarell; libadwaita's title is bold anyway), the first family of a list */
+    static String pangoFamily(String d) {
+        String f = d.trim();
+        for (int sp; (sp = f.lastIndexOf(' ')) > 0 && PANGO_STYLES.contains(f.substring(sp + 1).toLowerCase(java.util.Locale.ROOT)); )
+            f = f.substring(0, sp).trim();
+        int comma = f.indexOf(',');
+        return (comma > 0 ? f.substring(0, comma) : f).trim();
     }
 
     /** Qt 5's weight (0..99) as Qt 6 converts it: the closest of its named weights */
