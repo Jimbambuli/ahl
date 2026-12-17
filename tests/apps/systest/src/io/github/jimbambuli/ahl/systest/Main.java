@@ -714,9 +714,9 @@ public class Main extends Activity {
                 + flat + " max " + peakRms.mRms + " (level " + high + ", band 2 at " + eq.getBandLevel((short) 2) + ") centers " + centers);
         et.stop(); v.release(); eq.release(); et.release();
         if (c.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            // a record session of VOICE_COMMUNICATION (the world's default pre-processing for it) from the source's 330 Hz:
-            // an echo canceller to be made on it (none: the world offers none), and its noise suppressor off and on, 4 s each,
-            // the last second counts (RMS, zero crossings)
+            // a record session of VOICE_COMMUNICATION from the source's 330 Hz: an echo canceller and a noise suppressor
+            // made on it (none where the world offers none); the noise suppressor off and on, 4 s each, the last second
+            // counts (RMS, zero crossings)
             AudioRecord er = new AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, rate, AudioFormat.CHANNEL_IN_MONO,
                     AudioFormat.ENCODING_PCM_16BIT, 9600);
             android.media.audiofx.AcousticEchoCanceler aec = android.media.audiofx.AcousticEchoCanceler.create(er.getAudioSessionId());
