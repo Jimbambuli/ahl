@@ -13,7 +13,8 @@
 # getSocketFactory, getAllByName, openConnection, bindProcessToNetwork), requests the Wi-Fi network, browses mDNS on all and
 # on one network. Apps keep their sandbox and no capabilities: bionic's netd client sends a socket of a network to netd's
 # fwmark server (ahl_resolv, broker/jni/resolv_device.c), which binds it to the network's interface with SO_BINDTOIFINDEX
-# (none needed on a socket not yet bound to an interface). Nothing of the machine's networks is touched.
+# (none needed on a socket not yet bound to an interface; a stream socket when it connects, not to an address of this
+# machine). Nothing of the machine's networks is touched.
 # usage: net2.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 if [ "$3" = world ]; then   # the world, without the capabilities of the namespace's setup, as apk-starter's
   . $(dirname $0)/world.sh; world_init "$1" "$2"
@@ -32,9 +33,7 @@ if [ "$3" = world ]; then   # the world, without the capabilities of the namespa
   chk "each network's DNS server (Network.getAllByName)" "grep -q 'SYS multinet dns wifi 203.0.113.2 ethernet 203.0.113.1\$' $A"
   chk "an unbound socket over the default network" "grep -q 'SYS multinet default peer 192.0.2.10\$' $A"
   chk "Network.getSocketFactory/bindSocket: over the Wi-Fi network" "grep -q 'SYS multinet socket wifi peer 198.51.100.20\$' $A"
-  # NAMED DEVIATION (broker/jni/resolv_device.c): Android binds an unconnected socket to another network again; the kernel
-  # wants CAP_NET_RAW to change a socket's interface
-  chk "an unconnected socket bound to one network is not bound to another one (named deviation: EPERM, CAP_NET_RAW)" "grep -q 'SYS multinet rebind .*EPERM' $A"
+  chk "an unconnected socket bound to another network again: over that one (Network.bindSocket allows it, as on Android)" "grep -q 'SYS multinet rebind allowed peer 192.0.2.10\$' $A"
   chk "a socket of the Wi-Fi network reaches 127.0.0.1 (Android: the local table before the networks' rules)" "grep -q 'SYS multinet loopback from wifi true\$' $A"
   chk "Network.openConnection: lookup and connection on the Wi-Fi network" "grep -q 'SYS multinet connection wifi peer 198.51.100.20\$' $A"
   chk "bindProcessToNetwork" "grep -q 'SYS multinet process bound true ' $A"

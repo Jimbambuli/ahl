@@ -15,11 +15,15 @@
 //   evaluate_domain_name   netd's: a uid may use the network (no per-uid network restrictions here)
 // and netd's fwmark server (system/netd/server/FwmarkServer.cpp; netd.rc "socket fwmarkd"), which bionic's netd client
 // (libnetd_client: Network.bindSocket, bindProcessToNetwork, every socket of a process bound to a network) sends a socket to.
-// Without fwmarks and netd's routing rules a socket of a network is bound to that network's interface (SO_BINDTOIFINDEX),
-// NETDIR/networks "NETID IFINDEX ...": what an app may do to its own socket itself (allowed without CAP_NET_RAW on a socket
-// not bound to an interface yet), so the server grants nothing an app has not. NAMED DEVIATION: a socket bound to one
-// network cannot be bound to another one or unbound (the kernel wants CAP_NET_RAW for that: EPERM), where netd changes its
-// mark. The other commands (connect and send reports, protect, tags) answer 0 as netd's do without traffic accounting.
+// Without fwmarks and netd's routing rules a socket of a network is bound to that network's interface (SO_BINDTOIFINDEX;
+// NETDIR/networks "NETID IFINDEX ..."): what an app may do to its own socket itself (allowed without CAP_NET_RAW on a socket
+// not bound to an interface yet), so the server grants nothing an app has not. A stream socket is bound when it connects
+// (the client's ON_CONNECT names the address), and not to an address of this machine: on Android those go through the local
+// table before any network's rules, so a socket of a network reaches 127.0.0.1 and the machine's own addresses; until then
+// it may be moved to another network, as on Android (the choice kept by the socket's cookie). Other sockets (datagrams:
+// sendto has no report to the server) are bound at once. NAMED DEVIATION: such a socket, once bound, is not bound to
+// another network or unbound (the kernel wants CAP_NET_RAW for that: EPERM), and reaches only addresses over its network.
+// The other commands (send reports, protect, tags) answer 0 as netd's do without traffic accounting.
 #define _GNU_SOURCE
 #include <android/binder_ibinder.h>
 #include <android/log.h>
@@ -28,7 +32,10 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <errno.h>
+#include <arpa/inet.h>
+#include <netinet/in.h>
 #include <pthread.h>
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
@@ -87,30 +94,103 @@ static int32_t network_ifindex(uint32_t netid) {
 }
 
 // system/netd/include/FwmarkCommand.h
-enum { FWMARK_SELECT_NETWORK = 2 };
+enum { FWMARK_ON_CONNECT = 1, FWMARK_SELECT_NETWORK = 2 };
 struct fwmark_command { int32_t cmd; uint32_t netid; uint32_t uid; uint32_t traffic_ctrl_info; };
+struct fwmark_connect_info { int32_t error; uint32_t latency_ms; union { struct sockaddr s; struct sockaddr_in sin; struct sockaddr_in6 sin6; } addr; };
 
-// a socket of the caller to the interface of network netid (NETID_UNSET: no network); 0 or -errno, as netd answers
-static int32_t select_network(int fd, uint32_t netid) {
-    struct stat st;
-    int32_t domain = 0;
-    socklen_t len = sizeof(domain);
-    if (fstat(fd, &st) != 0 || !S_ISSOCK(st.st_mode) || getsockopt(fd, SOL_SOCKET, SO_DOMAIN, &domain, &len) != 0) return -EBADF;
-    if (domain != AF_INET && domain != AF_INET6) return 0;   // netd's client sends only these (FwmarkCommand::isSupportedFamily)
-    int32_t ifindex = 0;
-    if (netid != NETID_UNSET && (ifindex = network_ifindex(netid)) < 0) return -ENONET;   // netd: an unknown network
+// stream sockets of a network not connected yet, by cookie (SO_COOKIE, unique while the machine runs): bound when they
+// connect. A ring: the oldest choice of a socket that never connected goes first
+#define CHOSEN 4096
+static struct { uint64_t cookie; uint32_t netid; } chosen[CHOSEN];
+static uint32_t chosen_next;
+static pthread_mutex_t chosen_lock = PTHREAD_MUTEX_INITIALIZER;
+
+static void choose(uint64_t cookie, uint32_t netid) {
+    pthread_mutex_lock(&chosen_lock);
+    uint32_t i = 0;
+    while (i < CHOSEN && chosen[i].cookie != cookie) i++;
+    if (i == CHOSEN && netid != NETID_UNSET) { i = chosen_next; chosen_next = (chosen_next + 1) % CHOSEN; }
+    if (i < CHOSEN) { chosen[i].cookie = netid != NETID_UNSET ? cookie : 0; chosen[i].netid = netid; }
+    pthread_mutex_unlock(&chosen_lock);
+}
+
+static uint32_t taken(uint64_t cookie) {   // the socket's network, and its entry gone
+    uint32_t r = NETID_UNSET;
+    pthread_mutex_lock(&chosen_lock);
+    for (uint32_t i = 0; i < CHOSEN; i++) if (chosen[i].cookie == cookie) { r = chosen[i].netid; chosen[i].cookie = 0; break; }
+    pthread_mutex_unlock(&chosen_lock);
+    return r;
+}
+
+// an address of this machine: loopback, or one a socket can bind to
+static bool local_address(const struct fwmark_connect_info* c) {
+    const int32_t f = c->addr.s.sa_family;
+    if (f == AF_INET && (ntohl(c->addr.sin.sin_addr.s_addr) >> 24) == 127) return true;
+    if (f == AF_INET6 && (IN6_IS_ADDR_LOOPBACK(&c->addr.sin6.sin6_addr)
+            || (IN6_IS_ADDR_V4MAPPED(&c->addr.sin6.sin6_addr) && c->addr.sin6.sin6_addr.s6_addr[12] == 127))) return true;
+    if (f != AF_INET && f != AF_INET6) return false;
+    const int t = socket(f, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+    if (t < 0) return false;
+    struct sockaddr_in6 a;
+    memcpy(&a, &c->addr, f == AF_INET ? sizeof(struct sockaddr_in) : sizeof(struct sockaddr_in6));
+    if (f == AF_INET) ((struct sockaddr_in*)&a)->sin_port = 0; else a.sin6_port = 0;
+    const bool r = bind(t, (struct sockaddr*)&a, f == AF_INET ? sizeof(struct sockaddr_in) : sizeof(struct sockaddr_in6)) == 0;
+    close(t);
+    return r;
+}
+
+// binds the socket to the interface of network netid; 0 or -errno, as netd answers
+static int32_t bind_network(int fd, uint32_t netid) {
+    const int32_t ifindex = network_ifindex(netid);
+    if (ifindex < 0) return -ENONET;   // netd: an unknown network
+    if (ifindex == 0) return 0;        // a network with no interface in this namespace
     int32_t now = 0;
-    len = sizeof(now);
+    socklen_t len = sizeof(now);
     if (getsockopt(fd, SOL_SOCKET, SO_BINDTOIFINDEX, &now, &len) == 0 && now == ifindex) return 0;
     return setsockopt(fd, SOL_SOCKET, SO_BINDTOIFINDEX, &ifindex, sizeof(ifindex)) == 0 ? 0 : -errno;
+}
+
+// SELECT_NETWORK: a socket of the caller to network netid (NETID_UNSET: no network)
+static int32_t select_network(int fd, uint32_t netid) {
+    struct stat st;
+    int32_t domain = 0, type = 0;
+    uint64_t cookie = 0;
+    socklen_t len = sizeof(domain), tlen = sizeof(type), clen = sizeof(cookie);
+    if (fstat(fd, &st) != 0 || !S_ISSOCK(st.st_mode) || getsockopt(fd, SOL_SOCKET, SO_DOMAIN, &domain, &len) != 0
+            || getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &tlen) != 0) return -EBADF;
+    if (domain != AF_INET && domain != AF_INET6) return 0;   // netd's client sends only these (FwmarkCommand::isSupportedFamily)
+    if (netid != NETID_UNSET && network_ifindex(netid) < 0) return -ENONET;
+    struct sockaddr_storage peer;
+    socklen_t plen = sizeof(peer);
+    if (type == SOCK_STREAM && getsockopt(fd, SOL_SOCKET, SO_COOKIE, &cookie, &clen) == 0
+            && getpeername(fd, (struct sockaddr*)&peer, &plen) != 0) {   // not connected: bound when it connects
+        choose(cookie, netid);
+        return 0;
+    }
+    if (netid == NETID_UNSET) {   // unbinding: only what is not bound already (CAP_NET_RAW)
+        int32_t now = 0;
+        len = sizeof(now);
+        return getsockopt(fd, SOL_SOCKET, SO_BINDTOIFINDEX, &now, &len) == 0 && now == 0 ? 0 : -EPERM;
+    }
+    return bind_network(fd, netid);
+}
+
+// ON_CONNECT: a stream socket of a network to its interface, unless it connects to an address of this machine
+static int32_t on_connect(int fd, const struct fwmark_connect_info* c, bool has_address) {
+    uint64_t cookie = 0;
+    socklen_t clen = sizeof(cookie);
+    if (getsockopt(fd, SOL_SOCKET, SO_COOKIE, &cookie, &clen) != 0) return 0;
+    const uint32_t netid = taken(cookie);
+    if (netid == NETID_UNSET || (has_address && local_address(c))) return 0;
+    return bind_network(fd, netid);
 }
 
 // one client's command (and its socket), the answer an int32 as FwmarkServer's
 static void* fwmark_client(void* arg) {
     const int c = (int)(intptr_t)arg;
     struct fwmark_command cmd;
-    char extra[256];   // FwmarkConnectInfo of ON_CONNECT_COMPLETE: not used
-    struct iovec iov[2] = {{&cmd, sizeof(cmd)}, {extra, sizeof(extra)}};
+    struct fwmark_connect_info info;
+    struct iovec iov[2] = {{&cmd, sizeof(cmd)}, {&info, sizeof(info)}};
     union { struct cmsghdr h; char b[CMSG_SPACE(sizeof(int))]; } cm;
     struct msghdr m = {.msg_iov = iov, .msg_iovlen = 2, .msg_control = cm.b, .msg_controllen = sizeof(cm.b)};
     int fd = -1;
@@ -118,7 +198,11 @@ static void* fwmark_client(void* arg) {
     const ssize_t n = recvmsg(c, &m, MSG_CMSG_CLOEXEC);
     for (struct cmsghdr* h = n > 0 ? CMSG_FIRSTHDR(&m) : NULL; h != NULL; h = CMSG_NXTHDR(&m, h))
         if (h->cmsg_level == SOL_SOCKET && h->cmsg_type == SCM_RIGHTS && h->cmsg_len == CMSG_LEN(sizeof(int))) memcpy(&fd, CMSG_DATA(h), sizeof(int));
-    if (n >= (ssize_t)sizeof(cmd)) error = cmd.cmd != FWMARK_SELECT_NETWORK ? 0 : fd < 0 ? -EBADF : select_network(fd, cmd.netid);
+    if (n >= (ssize_t)sizeof(cmd)) {
+        if (cmd.cmd == FWMARK_SELECT_NETWORK) error = fd < 0 ? -EBADF : select_network(fd, cmd.netid);
+        else if (cmd.cmd == FWMARK_ON_CONNECT) error = fd < 0 ? 0 : on_connect(fd, &info, n >= (ssize_t)(sizeof(cmd) + offsetof(struct fwmark_connect_info, addr) + sizeof(struct sockaddr_in)));
+        else error = 0;
+    }
     if (fd >= 0) close(fd);
     (void)!write(c, &error, sizeof(error));
     close(c);

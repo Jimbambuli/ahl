@@ -33,7 +33,7 @@ for i in $(seq 300); do grep -q 'broker: wifi: saved networks [0-9]' $O/broker.l
 sh netpolicy list wifi-networks > $O/netpolicy.txt 2>&1
 sh package grant $P28 android.permission.ACCESS_FINE_LOCATION > $O/grant.txt 2>&1
 sh location set-location-enabled true >> $O/grant.txt 2>&1
-start old $P28/$P.Main --es io.github.jimbambuli.ahl.steps wifiold
+start old $P28/.Main --es io.github.jimbambuli.ahl.steps wifiold
 waitfor 'SYS (done|wifiold FAILED)' 60
 start spec $P/.Main --es io.github.jimbambuli.ahl.steps wifispec
 waitfor 'SYS (wifispec|done)' 60; waitfor 'SYS wifispec (result|request)' 20

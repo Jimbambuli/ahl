@@ -91,7 +91,10 @@ CtsKeystoreTestCases android.keystore.cts/androidx.test.runner.AndroidJUnitRunne
 CtsAppTestStubs
 CtsAppTestCases android.app.cts/androidx.test.runner.AndroidJUnitRunner android.app.cts.ActivityManagerMemoryInfoTest android.app.cts.ActivityManagerProcessErrorStateInfoTest android.app.cts.ActivityManagerProcessStateTest android.app.cts.ActivityManager_RunningAppProcessInfoTest android.app.cts.ActivityManagerTest android.app.cts.ForceStopTest
 CtsJobTestApp
-CtsJobSchedulerTestCases android.jobscheduler.cts/androidx.test.runner.AndroidJUnitRunner android.jobscheduler.cts.BatteryConstraintTest android.jobscheduler.cts.StorageConstraintTest android.jobscheduler.cts.IdleConstraintTest android.jobscheduler.cts.TimingConstraintsTest android.jobscheduler.cts.ComponentConstraintTest android.jobscheduler.cts.JobInfoTest android.jobscheduler.cts.JobParametersTest android.jobscheduler.cts.JobSchedulingTest
+CtsJobSchedulerTestCases android.jobscheduler.cts/androidx.test.runner.AndroidJUnitRunner android.jobscheduler.cts.BatteryConstraintTest android.jobscheduler.cts.StorageConstraintTest android.jobscheduler.cts.IdleConstraintTest android.jobscheduler.cts.TimingConstraintsTest android.jobscheduler.cts.ComponentConstraintTest android.jobscheduler.cts.JobInfoTest
+# JobParametersTest, JobSchedulingTest: their NetworkingHelper wants a connected, saved Wi-Fi network (the netns: nmfake's, as NetworkManager's saved connection)
+netns CtsJobTestApp
+netns CtsJobSchedulerTestCases android.jobscheduler.cts/androidx.test.runner.AndroidJUnitRunner android.jobscheduler.cts.JobParametersTest android.jobscheduler.cts.JobSchedulingTest
 AlarmTestApp
 AlarmTestApp30
 AlarmTestAppWithPolicyPermissionSdk32
