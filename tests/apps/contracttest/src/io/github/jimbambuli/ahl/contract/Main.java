@@ -68,6 +68,15 @@ public class Main extends Activity {
         } catch (RuntimeException e) {
             log("appwidget failed " + e);
         }
+        // the Vulkan hardware features as an app sees them (their versions: PackageManager.getSystemAvailableFeatures)
+        StringBuilder vk = new StringBuilder();
+        for (String f : new String[] {"level", "version", "compute"}) {
+            String name = "android.hardware.vulkan." + f, value = "none";
+            for (android.content.pm.FeatureInfo i : getPackageManager().getSystemAvailableFeatures())
+                if (name.equals(i.name)) value = String.valueOf(i.version);
+            vk.append(" ").append(f).append(" ").append(value);
+        }
+        log("vulkan" + vk);
         for (String flags : new String[] {"android.permission.flags", "com.android.org.conscrypt.net.flags"}) {
             try {   // android.os.flagging.AconfigPackage (SDK 36): by reflection, the compile SDK may be older
                 Class.forName("android.os.flagging.AconfigPackage").getMethod("load", String.class).invoke(null, flags);

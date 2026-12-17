@@ -90,10 +90,8 @@ android.media.player.cts.MediaPlayerTest#testSeekModes
 [MediaPlayer: OnMediaTimeDiscontinuityListener (MediaPlayerTest.java:1549); not investigated (F2f5 rest)]
 android.media.player.cts.MediaPlayerTest#testMediaTimeDiscontinuity
 
-[the test presses HOME (testCamera2AccessCallback, testCamera2NativeAccessCallback) or taps between two activities in split screen (testCamera2AccessCallbackInSplitMode) and waits for onCameraAccessPrioritiesChanged, which cameraserver sends when ActivityManagerService reports another state of the uid. After HOME the test's activity stays in front here (it is paused when the test ends, not within the 2 s the test waits; the world's home screen is no window of the desktop), in split screen the remote activity's events after the tap do not come (TimeoutException); technically open with the windows. cameraserver has its clients' pids since round PID1, the group's other tests pass]
-android.hardware.multiprocess.camera.cts.CameraEvictionTest#testCamera2AccessCallback
+[the test taps between two activities in split screen (testCamera2AccessCallbackInSplitMode) and waits for onCameraAccessPrioritiesChanged, which cameraserver sends when ActivityManagerService reports another state of the uid: the remote activity's events after the tap do not come (TimeoutException); technically open with the windows. The tests that press HOME pass since HOME minimizes the apps' windows (R4b, G8c), the group's other tests pass]
 android.hardware.multiprocess.camera.cts.CameraEvictionTest#testCamera2AccessCallbackInSplitMode
-android.hardware.multiprocess.camera.cts.CameraEvictionTest#testCamera2NativeAccessCallback
 
 [the desktop's camera is the device's back and front camera (a named deviation, decision 15.12.2026) with what AOSP's external camera HAL knows of a camera: its level is EXTERNAL, it names no sensor size and no focal length (SENSOR_INFO_PHYSICAL_SIZE), which the performance class checks read of a primary camera without asking for its level (NullPointerException in the test); not supported]
 android.hardware.camera2.cts.ExtendedCameraCharacteristicsTest#testCameraPerfClassCharacteristics

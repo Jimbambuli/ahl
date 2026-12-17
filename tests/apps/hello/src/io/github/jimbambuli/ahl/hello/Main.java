@@ -255,6 +255,19 @@ public class Main extends Activity {
                     .setClassName("io.github.jimbambuli.ahl.st", "io.github.jimbambuli.ahl.st.Tramp")
                     .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
         }
+        // T and U: the same start by a timer of the app, 2 s and 12 s after the user's key (window.sh: whether its window takes
+        // the focus within AOSP's grace period of 10 s after the user's input)
+        if (e.getAction() == android.view.KeyEvent.ACTION_UP && (e.getKeyCode() == android.view.KeyEvent.KEYCODE_T
+                || e.getKeyCode() == android.view.KeyEvent.KEYCODE_U)) {
+            final long ms = e.getKeyCode() == android.view.KeyEvent.KEYCODE_T ? 2000 : 12000;
+            log("start of io.github.jimbambuli.ahl.st in " + ms + " ms");
+            getWindow().getDecorView().postDelayed(() -> {
+                log("start of io.github.jimbambuli.ahl.st after " + ms + " ms");
+                startActivity(new android.content.Intent(android.content.Intent.ACTION_MAIN)
+                        .setClassName("io.github.jimbambuli.ahl.st", "io.github.jimbambuli.ahl.st.Tramp")
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+            }, ms);
+        }
         // G: a dialog, P: a popup window, each of a colour of its own; the same key again takes it away (window.sh: windows of
         // the task other than the activity's are in the task's window on the desktop)
         if (e.getAction() == android.view.KeyEvent.ACTION_UP && e.getKeyCode() == android.view.KeyEvent.KEYCODE_G) dialog();
@@ -292,6 +305,12 @@ public class Main extends Activity {
         });
         d.show();
         log("dialog shown task " + getTaskId());
+    }
+
+    // the window's focus (window.sh: lost when the desktop activates a window that is not Android's, back with hello's)
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        log("window focus " + hasFocus + " task " + getTaskId());
     }
 
     @Override protected void onStop() {
