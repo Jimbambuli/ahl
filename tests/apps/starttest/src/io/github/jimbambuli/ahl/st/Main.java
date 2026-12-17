@@ -43,6 +43,15 @@ public class Main extends Activity {
         LinearLayout l = new LinearLayout(this);
         l.addView(v, new LinearLayout.LayoutParams(-1, -1));
         setContentView(l);
+        // what the app reads of the clipboard (clipboard.sh: a clip of another app; null while its window has no focus), asked
+        // by the shell's broadcast
+        registerReceiver(new android.content.BroadcastReceiver() {
+            @Override public void onReceive(android.content.Context c, Intent in) {
+                android.content.ClipData d = getSystemService(android.content.ClipboardManager.class).getPrimaryClip();
+                log("clip read " + (d == null ? "null" : "\"" + d.getItemAt(0).getText() + "\"") + " task " + getTaskId());
+            }
+        }, new android.content.IntentFilter("io.github.jimbambuli.ahl.st.CLIP"), RECEIVER_EXPORTED);
+        log("main task " + getTaskId());
         run(getIntent());
     }
     static String ev(MotionEvent e) { return MotionEvent.actionToString(e.getActionMasked()) + " tool " + e.getToolType(0) + " source 0x" + Integer.toHexString(e.getSource()); }
@@ -61,6 +70,8 @@ public class Main extends Activity {
 
     void run(Intent i) {
         log("intent " + i.getAction() + " data " + i.getData() + " cmd " + i.getStringExtra("cmd"));
+        // a window of its own colour (#6a2f8f) whose pixels a screenshot finds (clipboard.sh)
+        if ("clip".equals(i.getStringExtra("cmd"))) getWindow().getDecorView().setBackgroundColor(0xff6a2f8f);
         // a file given by the desktop: content:// with read access (its path is not readable: scoped storage)
         android.net.Uri f = Intent.ACTION_SEND.equals(i.getAction()) ? i.getParcelableExtra(Intent.EXTRA_STREAM, android.net.Uri.class) : i.getType() != null ? i.getData() : null;
         if (f != null) new Thread(() -> {

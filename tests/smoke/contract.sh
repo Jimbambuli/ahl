@@ -4,7 +4,7 @@
 # PackageManagerService and started through ActivityManagerService:
 #  - SearchManager: getSystemService(SEARCH_SERVICE) gives one (SearchManagerService, started where SystemServer starts it);
 #  - DropBoxManager: there and answering; the system's own entries reach DropBoxManagerService (dumpsys dropbox);
-#  - ClipboardManager: a clip the app sets is there (ClipboardService; the desktop's clipboard is not connected);
+#  - ClipboardManager: a clip the app sets is there (ClipboardService; the desktop's clipboard: part clipboard);
 #  - the system's page of the app (Settings.ACTION_APPLICATION_DETAILS_SETTINGS): AOSP's Settings handles it, the app starts
 #    it, Settings' activity is shown (its first frame) and its process does not crash;
 #  - KeyChainService (the KeyChain app): it resolves as DevicePolicyManagerService resolves it (no "could not resolve");

@@ -1,0 +1,11 @@
+# smoke part clipboardmutter: the part clipboard (clipboard.sh) in a test session of GNOME's compositor (Mutter: its seat a
+# remote desktop session, mutterseat.py).
+# bau sources it in its group in the order of `order`; part() runs it under guard (limit: its bound in s, default 300)
+group=1
+order=274
+files="clipboard.sh mutterseat.py windowshot.py"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-clipboardmutter
+  if ! command -v mutter > /dev/null; then echo "clipboardmutter FAILED (no mutter on this machine)"; failed clipboardmutter; return; fi
+  if guard $O env AHL_TEST_COMPOSITOR=mutter bash $TREE/broker/clipboard.sh $TREE $O > $O.txt 2>&1; then echo "clipboardmutter ok $(( $(date +%s)-T0 )) s ($O)"; else echo "clipboardmutter FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed clipboardmutter; fi
+}

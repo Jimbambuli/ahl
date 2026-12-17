@@ -1,0 +1,29 @@
+The system's package reads the clipboard in the background, without the access notice
+
+A host whose own clipboard is one more participant in ClipboardService's clip (AHL's desktop: ahl.DesktopClipboard, a
+client of ClipboardService in the system process, as SystemUI's ClipboardListener is) hears of each new clip and reads it
+(addPrimaryClipChangedListener, getPrimaryClip) without a focused window of its own: READ_CLIPBOARD_IN_BACKGROUND, which
+SystemUI and the shell hold. Reading an app's clip to hand it to the host is no paste by the system: no notice "Android
+System pasted from your clipboard" (SUPPRESS_CLIPBOARD_ACCESS_NOTIFICATION, which SystemUI holds). The package android
+requests both, as it requests other permissions it defines (INTERACT_ACROSS_USERS_FULL, POST_NOTIFICATIONS); they are
+the system uid's. An app that reads a clip of the system still gets ClipboardService's notice.
+
+diff --git a/core/res/AndroidManifest.xml b/core/res/AndroidManifest.xml
+--- a/core/res/AndroidManifest.xml
++++ b/core/res/AndroidManifest.xml
+@@ -8358,6 +8358,7 @@
+          @hide Not for use by third-party applications. -->
+     <permission android:name="android.permission.READ_CLIPBOARD_IN_BACKGROUND"
+         android:protectionLevel="signature|role" />
++    <uses-permission android:name="android.permission.READ_CLIPBOARD_IN_BACKGROUND" />
+ 
+     <!-- @SystemApi Permission that allows apps to disable the clipboard access notifications.
+          @hide
+@@ -8369,6 +8370,7 @@
+          <p>Not for use by third-party applications. -->
+     <permission android:name="android.permission.SUPPRESS_CLIPBOARD_ACCESS_NOTIFICATION"
+                 android:protectionLevel="signature" />
++    <uses-permission android:name="android.permission.SUPPRESS_CLIPBOARD_ACCESS_NOTIFICATION" />
+ 
+     <!-- @SystemApi Allows modifying accessibility state.
+         <p> The only approved role for this permission is COMPANION_DEVICE_APP_STREAMING.

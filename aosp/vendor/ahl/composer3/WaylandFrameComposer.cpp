@@ -431,6 +431,31 @@ struct WaylandFrameComposer::State {
     wl_buffer* cursorBuffer = nullptr;
     int32_t keyboardTask = 0;   // the task whose window has the keyboard (wl_keyboard.enter)
     bool keyboardFocus = false;   // a surface of Android's has it (a task's window or a system dialog's)
+    uint32_t seatSerial = 0;      // the serial of the seat's last event to a window of Android's: keyboard focus, key, button
+
+    // The desktop's clipboard (AHL draft 7.3 §9, AHL 8.3 §7: wl_data_device): ClipboardService's clip is the world's only
+    // one, the desktop's selection one more participant in it, through the broker's ahl.DesktopClipboard. The bridge gets the
+    // desktop's selection while a window of Android's has the keyboard (as AOSP lets only the focused app read the clip) and
+    // tells the broker its types ("clip offer N TYPES"); the broker reads what it takes through a pipe it gives with "clip
+    // receive N TYPE" (wl_data_offer.receive). An app's clip comes from the broker as "clip set T H" with a memfd of its text
+    // (T bytes, UTF-8) and its HTML (H bytes after it): a selection of the bridge's (wl_data_source) with the serial of the
+    // last input on a window of Android's; without the keyboard on one the compositor takes none (Wayland's rule), the clip
+    // stays in the world. When a program of the desktop replaces the bridge's selection, the broker hears "clip lost". Drag
+    // and drop (the same protocol's enter, motion and drop) is not built: a drag of the desktop over a window is not taken
+    wl_data_device_manager* dataDevices = nullptr;
+    wl_data_device* dataDevice = nullptr;
+    std::map<wl_data_offer*, std::vector<std::string>> offers;   // the desktop's offers as announced (data_offer), their types
+    wl_data_offer* selectionOffer = nullptr;   // the desktop's selection (wl_data_device.selection), as told
+    wl_data_offer* dragOffer = nullptr;        // a drag of the desktop over a window (not taken)
+    uint32_t selectionNo = 0;                  // the number of the selection told last ("clip offer N")
+    struct ClipOut {   // the world's clip as the bridge's selection: its text and HTML in a memfd
+        std::shared_ptr<::android::base::unique_fd> fd;
+        size_t text = 0, html = 0;
+    };
+    std::map<wl_data_source*, ClipOut> clipSources;   // made by "clip set", until cancelled
+    wl_data_source* clipSource = nullptr;              // the one set last, while the desktop's selection is it
+    uint32_t clipSerial = 0;                           // ... with this serial
+    void clipLine(const std::string& line);
     int32_t activeTask = 0;       // the task whose window the desktop shows active (xdg_toplevel's state activated)
     std::mutex seatMu;            // seatFocusTold and its message
     bool seatFocusTold = false;
@@ -729,6 +754,7 @@ void pointerButton(void* data, wl_pointer*, uint32_t serial, uint32_t, uint32_t 
     // Mutter takes the last button event's serial, KWin any serial since the last press); a press's starts a move or resize
     st->pointerTask->inputSerial = serial;
     st->pointerTask->inputAt = nowNs();
+    st->seatSerial = serial;
     const bool pressed = state == WL_POINTER_BUTTON_STATE_PRESSED;
     if (pressed) st->pointerTask->pressSerial = serial;
     if (st->band != 0) {
@@ -797,11 +823,12 @@ const wl_pointer_listener kPointer = {pointerEnter, pointerLeave, pointerMotion,
                                       pointerAxisValue120, pointerAxisRelativeDirection};
 
 void keyboardKeymap(void*, wl_keyboard*, uint32_t, int32_t fd, uint32_t) { close(fd); }
-void keyboardEnter(void* data, wl_keyboard*, uint32_t, wl_surface* s, wl_array*) {
+void keyboardEnter(void* data, wl_keyboard*, uint32_t serial, wl_surface* s, wl_array*) {
     auto* st = static_cast<State*>(data);
     State::Task* t = st->taskOf(s);
     st->keyboardTask = t ? t->id : 0;
     st->keyboardFocus = true;
+    st->seatSerial = serial;
     st->seatFocus();
     ALOGI("hwc3-wayland: keyboard focus on task %d", t ? t->id : -1);
 }
@@ -813,6 +840,7 @@ void keyboardLeave(void* data, wl_keyboard*, uint32_t, wl_surface*) {
 }
 void keyboardKey(void* data, wl_keyboard*, uint32_t serial, uint32_t, uint32_t key, uint32_t state) {
     auto* st = static_cast<State*>(data);
+    st->seatSerial = serial;
     if (state == WL_KEYBOARD_KEY_STATE_RELEASED) {   // as a button (Mutter takes the last key release's serial)
         std::scoped_lock l(st->mu);
         auto it = st->tasks.find(st->keyboardTask);
@@ -826,6 +854,123 @@ void keyboardModifiers(void*, wl_keyboard*, uint32_t, uint32_t, uint32_t, uint32
 void keyboardRepeat(void*, wl_keyboard*, int32_t, int32_t) {}
 const wl_keyboard_listener kKeyboardL = {keyboardKeymap, keyboardEnter, keyboardLeave, keyboardKey, keyboardModifiers,
                                          keyboardRepeat};
+
+// ---- the clipboard (State::selectionOffer): the desktop's offers, its selection, the bridge's selection
+
+// the types of a selection the broker takes: text (UTF-8 first, as GTK and Qt offer it; the X11 names Xwayland's programs
+// offer) and HTML; others are not told
+constexpr const char* kClipTypes[] = {"text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "TEXT", "STRING", "text/html"};
+constexpr const char* kClipTextTypes[] = {"text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "TEXT", "STRING"};
+
+void offerType(void* data, wl_data_offer* o, const char* type) {
+    auto* st = static_cast<State*>(data);
+    auto it = st->offers.find(o);
+    if (it != st->offers.end()) it->second.push_back(type);
+}
+void offerSourceActions(void*, wl_data_offer*, uint32_t) {}
+void offerAction(void*, wl_data_offer*, uint32_t) {}
+const wl_data_offer_listener kOffer = {offerType, offerSourceActions, offerAction};
+
+void forgetOffer(State* st, wl_data_offer* o) {
+    if (o == nullptr) return;
+    st->offers.erase(o);
+    wl_data_offer_destroy(o);
+}
+void dataOffer(void* data, wl_data_device*, wl_data_offer* o) {
+    auto* st = static_cast<State*>(data);
+    st->offers[o];
+    wl_data_offer_add_listener(o, &kOffer, st);
+}
+// a drag of the desktop over a window of Android's: not taken (drag and drop is not built), no type accepted
+void dataEnter(void* data, wl_data_device*, uint32_t serial, wl_surface* s, wl_fixed_t, wl_fixed_t, wl_data_offer* o) {
+    auto* st = static_cast<State*>(data);
+    if (st->dragOffer != nullptr && st->dragOffer != o) forgetOffer(st, st->dragOffer);
+    st->dragOffer = o;
+    if (o == nullptr) return;   // a drag of the bridge's own (none) or without data
+    wl_data_offer_accept(o, serial, nullptr);
+    State::Task* t = st->taskOf(s);
+    ALOGI("hwc3-wayland: a drag of the desktop over task %d: not taken (drag and drop is not built)", t ? t->id : 0);
+}
+void dataLeave(void* data, wl_data_device*) {
+    auto* st = static_cast<State*>(data);
+    forgetOffer(st, st->dragOffer);
+    st->dragOffer = nullptr;
+}
+void dataMotion(void*, wl_data_device*, uint32_t, wl_fixed_t, wl_fixed_t) {}
+void dataDrop(void* data, wl_data_device*) {
+    auto* st = static_cast<State*>(data);
+    forgetOffer(st, st->dragOffer);
+    st->dragOffer = nullptr;
+}
+// the desktop's selection, sent when a window of Android's gets the keyboard and whenever it changes while it has it: its
+// types to the broker, unless it is the bridge's own (the world's clip) or has none of them. An empty one leaves the world's
+// clip as it is
+void dataSelection(void* data, wl_data_device*, wl_data_offer* o) {
+    auto* st = static_cast<State*>(data);
+    if (st->selectionOffer != nullptr && st->selectionOffer != o) forgetOffer(st, st->selectionOffer);
+    st->selectionOffer = o;
+    if (o == nullptr) {
+        ALOGI("hwc3-wayland: the desktop's clipboard is empty: the world's clip stays");
+        return;
+    }
+    if (st->clipSource != nullptr) {   // (it is the bridge's own as long as that is not cancelled)
+        ALOGI("hwc3-wayland: the desktop's clipboard is the world's clip");
+        return;
+    }
+    std::string types;
+    const std::vector<std::string>& offered = st->offers[o];
+    for (const char* k : kClipTypes)
+        if (std::find(offered.begin(), offered.end(), k) != offered.end()) types += std::string(" ") + k;
+    if (types.empty()) {
+        ALOGI("hwc3-wayland: the desktop's clipboard has no text (%zu types): not taken", st->offers[o].size());
+        return;
+    }
+    st->tell("clip offer %u%s", ++st->selectionNo, types.c_str());
+}
+const wl_data_device_listener kDataDevice = {dataOffer, dataEnter, dataLeave, dataMotion, dataDrop, dataSelection};
+
+void sourceTarget(void*, wl_data_source*, const char*) {}
+// a program of the desktop reads the world's clip: its text or HTML from the memfd into the program's pipe (a thread of its
+// own: the reader may be slow, the pipe full)
+void sourceSend(void* data, wl_data_source* s, const char* type, int32_t fd) {
+    auto* st = static_cast<State*>(data);
+    ::android::base::unique_fd out(fd);
+    auto it = st->clipSources.find(s);
+    if (it == st->clipSources.end()) return;
+    const bool html = !strcmp(type, "text/html");
+    const State::ClipOut c = it->second;
+    const off_t from = html ? static_cast<off_t>(c.text) : 0;
+    const size_t n = html ? c.html : c.text;
+    ALOGI("hwc3-wayland: the desktop reads the world's clip as %s: %zu bytes", type, n);
+    std::thread([c, from, n, out = std::move(out)] {
+        (void)fcntl(out.get(), F_SETFL, fcntl(out.get(), F_GETFL) & ~O_NONBLOCK);   // (the reader's pipe may be non-blocking)
+        char buf[16384];
+        for (size_t done = 0; done < n;) {
+            const ssize_t r = pread(c.fd->get(), buf, std::min(sizeof(buf), n - done), from + static_cast<off_t>(done));
+            if (r <= 0) return;
+            for (ssize_t w = 0; w < r;) {
+                const ssize_t k = write(out.get(), buf + w, static_cast<size_t>(r - w));
+                if (k <= 0) return;   // the reader went
+                w += k;
+            }
+            done += static_cast<size_t>(r);
+        }
+    }).detach();
+}
+void sourceCancelled(void* data, wl_data_source* s) {   // another selection replaced it
+    auto* st = static_cast<State*>(data);
+    if (st->clipSource == s) {   // a program of the desktop made its selection: the broker takes it, also with the same text
+        st->clipSource = nullptr;
+        st->tell("clip lost");
+    }
+    st->clipSources.erase(s);
+    wl_data_source_destroy(s);
+}
+void sourceDropPerformed(void*, wl_data_source*) {}
+void sourceDropFinished(void*, wl_data_source*) {}
+void sourceAction(void*, wl_data_source*, uint32_t) {}
+const wl_data_source_listener kSource = {sourceTarget, sourceSend, sourceCancelled, sourceDropPerformed, sourceDropFinished,
+                                         sourceAction};
 
 void seatCapabilities(void* data, wl_seat* seat, uint32_t caps) {
     auto* st = static_cast<State*>(data);
@@ -1014,6 +1159,8 @@ void global(void* data, wl_registry* r, uint32_t name, const char* iface, uint32
         st->outputs.push_back(std::move(o));
     } else if (!strcmp(iface, wp_cursor_shape_manager_v1_interface.name)) {
         st->cursorShapes = static_cast<wp_cursor_shape_manager_v1*>(bind(&wp_cursor_shape_manager_v1_interface, 1));
+    } else if (!strcmp(iface, wl_data_device_manager_interface.name)) {
+        st->dataDevices = static_cast<wl_data_device_manager*>(bind(&wl_data_device_manager_interface, 3));
     } else if (!strcmp(iface, wl_seat_interface.name) && st->seat == nullptr) {
         st->seat = static_cast<wl_seat*>(bind(&wl_seat_interface, 8));   // 8: axis_value120
         wl_seat_add_listener(st->seat, &kSeat, st);
@@ -1491,6 +1638,70 @@ void State::refuse(int32_t id) {
     if (id > 0 && active != 0 && active != id) tell("refused %d %d", id, active);
 }
 
+// the broker's lines of the clipboard (ahl.DesktopClipboard; State::selectionOffer): "clip receive N TYPE" with the write end
+// of a pipe: the desktop's selection N in that type into it (wl_data_offer.receive; a selection replaced since: the pipe is
+// closed, the broker reads nothing); "clip set T H" with a memfd: the world's clip as the desktop's selection, text (T bytes)
+// and, if H > 0, HTML (H bytes after it)
+void State::clipLine(const std::string& line) {
+    uint32_t no = 0;
+    char type[64];
+    size_t text = 0, html = 0;
+    if (sscanf(line.c_str(), "clip receive %u %63s", &no, type) == 2) {
+        if (received.empty()) {
+            ALOGE("hwc3-wayland: %s without its pipe", line.c_str());
+            return;
+        }
+        ::android::base::unique_fd fd = std::move(received.front());
+        received.pop_front();
+        if (no != selectionNo || selectionOffer == nullptr || clipSource != nullptr) {
+            ALOGI("hwc3-wayland: the desktop's selection %u is not the clipboard's any more: nothing to read", no);
+            return;
+        }
+        wl_data_offer_receive(selectionOffer, type, fd.get());   // (the request carries a copy of the descriptor)
+        ALOGI("hwc3-wayland: the broker reads the desktop's selection %u as %s", no, type);
+        return;
+    }
+    if (sscanf(line.c_str(), "clip set %zu %zu", &text, &html) == 2) {
+        if (received.empty()) {
+            ALOGE("hwc3-wayland: %s without its memfd", line.c_str());
+            return;
+        }
+        auto fd = std::make_shared<::android::base::unique_fd>(std::move(received.front()));
+        received.pop_front();
+        struct stat sb;
+        if (fstat(fd->get(), &sb) != 0 || static_cast<size_t>(sb.st_size) < text + html) {
+            ALOGE("hwc3-wayland: %s: the memfd has not that much", line.c_str());
+            return;
+        }
+        if (dataDevice == nullptr || !keyboardFocus) {   // Wayland: only the client with the keyboard sets the selection
+            ALOGI("hwc3-wayland: the world's clip (%zu bytes of text) is not the desktop's: %s", text,
+                  dataDevice == nullptr ? "the compositor has no wl_data_device_manager" : "no window of the world has the keyboard");
+            return;
+        }
+        if (clipSource != nullptr && seatSerial == clipSerial && clipSources.count(clipSource) != 0 &&
+            (html > 0) == (clipSources[clipSource].html > 0)) {
+            // no input since the bridge's selection was set: a compositor takes a selection only with a newer serial (Mutter),
+            // so the selection there is gives the new clip
+            clipSources[clipSource] = ClipOut{fd, text, html};
+            ALOGI("hwc3-wayland: the world's clip is the desktop's selection: %zu bytes of text%s (its selection of serial %u)",
+                  text, html > 0 ? " and HTML" : "", seatSerial);
+            return;
+        }
+        wl_data_source* s = wl_data_device_manager_create_data_source(dataDevices);
+        wl_data_source_add_listener(s, &kSource, this);
+        for (const char* k : kClipTextTypes) wl_data_source_offer(s, k);
+        if (html > 0) wl_data_source_offer(s, "text/html");
+        clipSources[s] = ClipOut{fd, text, html};
+        wl_data_device_set_selection(dataDevice, s, seatSerial);   // (the one before: cancelled by the compositor)
+        clipSource = s;
+        clipSerial = seatSerial;
+        ALOGI("hwc3-wayland: the world's clip is the desktop's selection: %zu bytes of text%s (serial %u)", text,
+              html > 0 ? " and HTML" : "", seatSerial);
+        return;
+    }
+    ALOGE("hwc3-wayland: %s?", line.c_str());
+}
+
 // the broker's lines (ahl.DesktopTasks), told as soon as Android knows a task, before or after its first layers: "app ID APPID
 // TITLE", the task's window is made named as its app (again: a new title); "home ID", the home task is no window of the
 // desktop (draft 7.2 §8): it gets none, its layers make none; "removed ID", the task is gone (its window goes without
@@ -1505,6 +1716,10 @@ void State::refuse(int32_t id) {
 // the window bar asks of the desktop (request). The bridge tells back "decoration ID client|server" (what the compositor
 // does; client also without the protocol) and "state ID [maximized] [fullscreen] [tiled]"
 void State::taskLine(const std::string& line) {
+    if (line.rfind("clip ", 0) == 0) {
+        clipLine(line);
+        return;
+    }
     int32_t id = 0, n = 0;
     char appId[256];
     if (sscanf(line.c_str(), "system %255s %n", appId, &n) == 1) {   // the system dialogs' windows' app id and title
@@ -2159,6 +2374,10 @@ HWC3::Error WaylandFrameComposer::init() {
         wl_display_disconnect(s.dpy);
         s.dpy = nullptr;
         return HWC3::Error::None;
+    }
+    if (s.dataDevices != nullptr && s.seat != nullptr) {   // the clipboard (State::selectionOffer)
+        s.dataDevice = wl_data_device_manager_get_data_device(s.dataDevices, s.seat);
+        wl_data_device_add_listener(s.dataDevice, &kDataDevice, &s);
     }
     if (s.xdgOutputs != nullptr) {   // the outputs' logical sizes
         for (auto& o : s.outputs) zxdg_output_v1_add_listener(zxdg_output_manager_v1_get_xdg_output(s.xdgOutputs, o->wl), &kXdgOutput, o.get());
