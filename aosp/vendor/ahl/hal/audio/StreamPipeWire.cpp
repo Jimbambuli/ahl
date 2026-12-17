@@ -196,7 +196,12 @@ StreamPipeWire::~StreamPipeWire() {
 ndk::ScopedAStatus StreamPipeWire::setConnectedDevices(const std::vector<AudioDevice>& devices) {
     {
         std::lock_guard l(mDevicesLock);
-        if (deviceOf(devices) != deviceOf(mDevices)) mMoved = true;
+        if (deviceOf(devices) != deviceOf(mDevices)) {
+            mMoved = true;
+            std::string all;
+            for (const auto& d : devices) all += (all.empty() ? "" : ", ") + d.toString();
+            LOG(INFO) << __func__ << ": moved to " << all;
+        }
         mDevices = devices;
     }
     return StreamCommonImpl::setConnectedDevices(devices);
