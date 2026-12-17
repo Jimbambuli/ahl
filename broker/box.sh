@@ -203,6 +203,8 @@ fi
 # the sandbox refuses of the zygote's specialization, init's sockets, and an isolated process' confinement.
 # /dev/socket/ahl_smaps: the broker's datagram socket of this sandbox alone (AHL_APP_SMAPS from ahl.SystemZygote), where each
 # process the zygote forks hands over a descriptor of its own /proc/self/smaps (ahl.ProcessMemory, libahl_d_appzygote).
+# /dev/socket/jdwp-control: only in the sandbox of an app with android:debuggable (AHL_APP_JDWP from ahl.SystemZygote), the
+# world's JDWP transport (ahl.Jdwp: adbd's jdwp service; AHL 8.3 §6.3).
 # /data/system holds the broker's socket unsolzygotesocket (ahl.SystemZygote reportExits: the zygote's reports of its
 # children's ends), read only for the app natively.
 # A privileged or platform-signed app (AHL_APP_STAGED=1 from ahl.SystemZygote) sees /data/app read only, the sessions' staging
@@ -358,6 +360,7 @@ if [ "$role" = appzygote ]; then
       G=$d/pkg group "${PK[@]}"; fs+=(--sandbox-expose-path=$AHL_STORE); fi
     [ -S $DW/socket/logdw ] && ln -L $DW/socket/logdw $S/logdw
     [ -S "$AHL_APP_SMAPS" ] && ln $AHL_APP_SMAPS $S/ahl_smaps
+    [ -S "$AHL_APP_JDWP" ] && ln $AHL_APP_JDWP $S/jdwp-control
     # AHL_CODE_VIEW: the real directory /data/app's code links to there, for libahl_d_appzygote's view (AHL_CODE)
     if [ "$AHL_APP_STAGED" = 1 ]; then rm -rf $d/root/app; ln -sfn $AHL_REG $d/root/app; fs+=(--sandbox-expose-path-ro=$AHL_REG); export AHL_CODE_VIEW=$AHL_REG
     elif [ -n "$AHL_APP_CODE" ]; then V=$AHL_RUN/code/$uid; rm -rf $V; mkdir -p $V; fs+=(--sandbox-expose-path-ro=$V); export AHL_CODE_VIEW=$V
@@ -405,7 +408,7 @@ if [ "$role" = appzygote ]; then
     --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $WP/product /product --ro-bind $DV/apex /apex --symlink system/system_ext /system_ext --ro-bind $WP/linkerconfig /linkerconfig \
     --ro-bind $DV/odm /odm --ro-bind $DV/oem /oem --proc /proc "${sys[@]}" --dev /dev --dev-bind /dev/null /dev/hwbinder --dev-bind-try /dev/udmabuf /dev/udmabuf --ro-bind $PV /dev/__properties__ "${acb[@]}" \
     --bind $d/root /data --tmpfs /data/data --ro-bind-try $d/root/system /data/system --ro-bind $DC /data/dalvik-cache --ro-bind $KC /data/misc/keychain --ro-bind $RC /data/resource-cache "${code[@]}" "${data[@]}" --chmod 0111 /data/data \
-    "${sm[@]}" --bind-try $DW/socket/logdw /dev/socket/logdw ${AHL_APP_SMAPS:+--bind-try $AHL_APP_SMAPS /dev/socket/ahl_smaps} --bind $DW/venus/app-$uid/vtest /dev/socket/venus "${dns[@]}" "${iso[@]}" "${st[@]}" \
+    "${sm[@]}" --bind-try $DW/socket/logdw /dev/socket/logdw ${AHL_APP_SMAPS:+--bind-try $AHL_APP_SMAPS /dev/socket/ahl_smaps} ${AHL_APP_JDWP:+--bind-try $AHL_APP_JDWP /dev/socket/jdwp-control} --bind $DW/venus/app-$uid/vtest /dev/socket/venus "${dns[@]}" "${iso[@]}" "${st[@]}" \
     --chdir / --clearenv --setenv PATH /system/bin:/vendor/bin "${NE[@]}" --setenv LD_PRELOAD $pl "${ap[@]}" \
     --setenv AHL_ZYGOTE_SOCKETS 1 --setenv AHL_SYS $SY --setenv AHL_STORE_FD $SF ${AHL_APP_SHARED:+--setenv AHL_UIDS 1} ${AHL_SDK:+--setenv AHL_SDK $AHL_SDK --setenv AHL_RELEASE $AHL_RELEASE} /system/bin/app_process64 -Xzygote /system/bin --zygote --socket-name=zygote "${LP[@]}" < /dev/null > /dev/null 2>&1
 fi

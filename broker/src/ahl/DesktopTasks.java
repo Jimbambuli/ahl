@@ -543,7 +543,8 @@ final class DesktopTasks {
     private static void place(com.android.server.wm.ActivityTaskManagerService atm, int id) {
         ActivityManager.RunningTaskInfo me = info(atm, id);
         if (!freeform(me)) return;
-        Rect b = me.configuration.windowConfiguration.getBounds(), max = me.configuration.windowConfiguration.getMaxBounds();
+        Rect now = me.configuration.windowConfiguration.getBounds(), max = me.configuration.windowConfiguration.getMaxBounds();
+        Rect b = sized(me, now, max);
         java.util.List<Rect> others = new java.util.ArrayList<>();
         java.util.TreeSet<Integer> xs = new java.util.TreeSet<>(), ys = new java.util.TreeSet<>();
         xs.add(max.left);
@@ -560,12 +561,29 @@ final class DesktopTasks {
             boolean free = max.contains(to);
             for (Rect ob : others) free &= !Rect.intersects(ob, to);
             if (!free) continue;
-            if (to.equals(b)) return;
-            D.log("desktop tasks: task " + id + " " + b.toShortString() + " placed: " + to.toShortString());
+            if (to.equals(now)) return;
+            D.log("desktop tasks: task " + id + " " + now.toShortString() + " placed: " + to.toShortString());
             atm.resizeTask(id, to, ActivityTaskManager.RESIZE_MODE_SYSTEM);
             return;
         }
         D.log("desktop tasks: task " + id + " " + b.toShortString() + ": no free place on the display " + max.toShortString());
+        if (!b.equals(now)) atm.resizeTask(id, b, ActivityTaskManager.RESIZE_MODE_SYSTEM);   // its size where it is
+    }
+
+    /** the bounds of a new task: those WMS gave it, or with the size the command line gave its app (apk-starter --size,
+     *  AppConfig size, in dp), within the display */
+    private static Rect sized(ActivityManager.RunningTaskInfo me, Rect b, Rect max) {
+        android.content.ComponentName c = me.baseActivity != null ? me.baseActivity : me.topActivity;
+        String size = c == null ? null : AppConfig.get(c.getPackageName(), "size");
+        if (size == null || !size.matches("\\d+x\\d+")) return b;
+        float dp = me.configuration.densityDpi / (float) android.util.DisplayMetrics.DENSITY_DEFAULT;
+        int[] min = minSize(me);
+        String[] wh = size.split("x");
+        int w = Math.max(min[0], Math.min(max.width(), Math.round(Integer.parseInt(wh[0]) * dp)));
+        int h = Math.max(min[1], Math.min(max.height(), Math.round(Integer.parseInt(wh[1]) * dp)));
+        Rect r = new Rect(b.left, b.top, b.left + w, b.top + h);
+        r.offset(Math.min(0, max.right - r.right), Math.min(0, max.bottom - r.bottom));
+        return r;
     }
 
     /** the desktop's size of the window (W x H) is the task's, at its place on the display, within the display */

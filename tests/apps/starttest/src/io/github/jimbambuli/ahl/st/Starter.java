@@ -48,7 +48,11 @@ public class Starter extends Activity {
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); run(i); }
 
     void run(Intent i) {
-        if (i.getStringExtra("setup") != null) log("setup " + i.getStringExtra("setup"));
+        if (i.getStringExtra("setup") != null) {
+            log("setup " + i.getStringExtra("setup"));
+            // the outcome as the starter app logs it, which apk-starter --setup-* waits for (here nothing is downloaded)
+            android.util.Log.i("ApkStarter", "setup " + ("microg".equals(i.getStringExtra("setup")) ? "microG" : "Aurora Store") + ": done");
+        }
         if (i.hasCategory(Intent.CATEGORY_HOME)) log("home");   // as the home screen (HOME role)
         // an APK the desktop opens with the starter (double click): content:// with read access, as the starter app gets it
         if (Intent.ACTION_VIEW.equals(i.getAction()) && i.getData() != null) new Thread(() -> {
@@ -105,6 +109,16 @@ public class Starter extends Activity {
                     Bundle b = new Bundle();
                     b.putBoolean("on", i.getStringExtra("on").equals("1"));
                     log("menu " + call("menu", b).get("menu_entry"));
+                    break;
+                }
+                // the starter's self-test at its start and its error report (for the starter itself, as the starter app asks)
+                case "selftest": log("selftest limits " + getContentResolver().call(Uri.parse("content://io.github.jimbambuli.apkstarter.config"), "selftest", getPackageName(), null).getStringArrayList("limits")); break;
+                case "report": {
+                    android.os.ParcelFileDescriptor fd = getContentResolver().call(Uri.parse("content://io.github.jimbambuli.apkstarter.config"), "report", getPackageName(), null).getParcelable("fd", android.os.ParcelFileDescriptor.class);
+                    String t;
+                    try (java.io.InputStream in = new android.os.ParcelFileDescriptor.AutoCloseInputStream(fd)) { t = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8); }
+                    java.nio.file.Files.write(new java.io.File(getFilesDir(), "report.txt").toPath(), t.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    log("report lines " + t.split("\n").length);
                     break;
                 }
                 case "logs": logs.send(); log("logs sent"); break;
