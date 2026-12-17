@@ -27,7 +27,7 @@ N=$(sed -n 's/^NOTIFY \([0-9]*\) .*Sign in.*/\1/p' $O/notify.log | head -1)
 [ -n "$N" ] && dbus-send --session --print-reply --dest=org.freedesktop.Notifications /org/freedesktop/Notifications io.github.jimbambuli.ahl.TestNotify.Click uint32:$N > /dev/null
 for i in $(seq 600); do grep -q '^OpenURI ' $O/portal.log && break; sleep 0.1; done
 echo ethernet > $O/nm.ctl
-for i in $(seq 200); do grep -q "^CLOSE ${N:-x}\$" $O/notify.log && break; sleep 0.1; done
+for i in $(seq 200); do grep -q 'sign-in notification hidden' $O/broker.log && break; sleep 0.1; done   # (the click closed it already: auto-cancel)
 world_stop
 kill $NM $PF $ND 2>/dev/null; wait $NM $PF $ND 2>/dev/null
 P=$O/portal.log BL=$O/broker.log
@@ -37,5 +37,6 @@ chk "NetworkManager's portal is the monitor's result: CAPTIVE_PORTAL with the pa
 chk "ConnectivityService's sign-in notification on the desktop" "[ -n '$N' ] && grep -q 'sign-in notification shown' $BL"
 chk "its click starts the sign-in app as NetworkMonitor starts it (startCaptivePortalApp)" "grep -q '^CLICK $N\$' $O/notify.log && grep -q 'sign-in app started for $PAGE' $BL"
 chk "the page in the desktop's browser (OpenURI)" "grep -q '^OpenURI $PAGE {}' $P && grep -q 'desktop open: sign-in page of a captive portal' $L"
-chk "the portal gone: validated again, the notification goes" "grep -q 'NetworkManager connectivity 4 -> validation result 1' $BL && grep -q 'sign-in notification hidden' $BL && grep -q '^CLOSE $N\$' $O/notify.log"
+chk "the portal gone: validated again, the notification hidden (the click closed it: auto-cancel)" "grep -q 'NetworkManager connectivity 4 -> validation result 1' $BL && grep -q 'sign-in notification hidden' $BL && grep -q '^CLOSE $N\$' $O/notify.log \
+  && sed -n '/connectivity 2 -> validation result 0 portal/,\$p' $BL | grep -q 'connectivity 4 -> validation result 1'"
 world_end
