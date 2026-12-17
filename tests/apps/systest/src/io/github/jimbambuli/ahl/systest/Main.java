@@ -672,8 +672,8 @@ public class Main extends Activity {
         tg.release();
 
         // 2d. audio effects: AOSP's software effects as on a device (queryEffects, isAvailable). Measured: an Equalizer on a
-        // track's session with all bands at their minimum, as the Visualizer after it in the chain sees it (RMS in mB), and an
-        // echo canceller on a record session whose far end plays the source's own 330 Hz (RMS of the recording)
+        // track's session with all bands at their minimum, as the Visualizer after it in the chain sees it (RMS in mB), and the
+        // pre-processing of a record session
         android.media.audiofx.AudioEffect.Descriptor[] fx = android.media.audiofx.AudioEffect.queryEffects();
         String vis;
         try { new android.media.audiofx.Visualizer(0).release(); vis = "created"; } catch (Throwable e) { vis = e.getClass().getSimpleName(); }
@@ -714,27 +714,35 @@ public class Main extends Activity {
                 + flat + " max " + peakRms.mRms + " (level " + high + ", band 2 at " + eq.getBandLevel((short) 2) + ") centers " + centers);
         et.stop(); v.release(); eq.release(); et.release();
         if (c.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            // a record session of VOICE_COMMUNICATION from the source's 330 Hz: an echo canceller and a noise suppressor
+            // made on it (none where the world offers none); the noise suppressor off and on, 4 s each, the last second
+            // counts (RMS, zero crossings)
             AudioRecord er = new AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, rate, AudioFormat.CHANNEL_IN_MONO,
                     AudioFormat.ENCODING_PCM_16BIT, 9600);
             android.media.audiofx.AcousticEchoCanceler aec = android.media.audiofx.AcousticEchoCanceler.create(er.getAudioSessionId());
-            AudioTrack far = new AudioTrack.Builder().setAudioAttributes(attrs).setAudioFormat(mono).setBufferSizeInBytes(9600)
-                    .setTransferMode(AudioTrack.MODE_STREAM).build();
-            short[] tone = sine(rate, 330, 0.1), got = new short[rate / 10];
-            long[] rms = new long[2];
-            for (int pass = 0; pass < 2; pass++) {   // 4 s each, without and with the echo canceller; the last second counts
-                aec.setEnabled(pass == 1);
-                er.startRecording(); far.play();
-                double sum = 0; int n = 0;
+            android.media.audiofx.NoiseSuppressor ns = android.media.audiofx.NoiseSuppressor.create(er.getAudioSessionId());
+            short[] got = new short[rate / 10];
+            String[] pass = new String[2];
+            for (int p = 0; p < 2 && ns != null; p++) {
+                ns.setEnabled(p == 1);
+                er.startRecording();
+                double sum = 0; int n = 0, zc = 0; short last = 0;
                 for (int i = 0; i < 40; i++) {
-                    far.write(tone, 0, tone.length);
                     int r = er.read(got, 0, got.length);
-                    if (i >= 30) for (int j = 0; j < r; j++) { sum += (double) got[j] * got[j]; n++; }
+                    if (i >= 30) for (int j = 0; j < r; j++) {
+                        sum += (double) got[j] * got[j]; n++;
+                        if ((got[j] >= 0) != (last >= 0)) zc++;
+                        last = got[j];
+                    }
                 }
-                far.stop(); er.stop();
-                rms[pass] = Math.round(Math.sqrt(sum / Math.max(1, n)));
+                er.stop();
+                pass[p] = Math.round(Math.sqrt(sum / Math.max(1, n))) + " zc " + zc;
             }
-            log("audio effects echo canceller rms " + rms[0] + " -> " + rms[1]);
-            aec.release(); far.release(); er.release();
+            log("audio effects echo canceller " + (aec == null ? "none" : "made") + " noise suppressor "
+                    + (ns == null ? "none" : "off rms " + pass[0] + " on rms " + pass[1] + " enabled " + ns.getEnabled()));
+            if (aec != null) aec.release();
+            if (ns != null) ns.release();
+            er.release();
         }
 
         // 3. AudioRecord: 1 s from the default source, RMS of the samples (without RECORD_AUDIO: not initialized, as on Android)

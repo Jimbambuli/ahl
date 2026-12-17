@@ -84,6 +84,16 @@ for name in sys.argv[1:]:
     print('%s tone %.1f s' % (name.rsplit('/', 1)[-1], n / 10))
 " "$@"
 }
+gap() {   # RAW: the longest silence (blocks of 10 ms below RMS 50) between the first and the last sound in the recording, in s
+  python3 -I -c "
+import sys, numpy as np
+a = np.fromfile(sys.argv[1], dtype='<i2').astype(float); r = 480
+on = [np.sqrt((a[i:i + r] ** 2).mean()) >= 50 for i in range(0, len(a) - r, r)]
+i = [k for k, x in enumerate(on) if x]; g = n = 0
+for x in on[i[0]:i[-1] + 1] if i else []: n = 0 if x else n + 1; g = max(g, n)
+print('gap %.2f s' % (g / 100))
+" "$1"
+}
 played() { step $1-played 'BT tone done frames' 15; quiet; }   # NAME: the marked app's tone is done, no sink plays any more
 quiet() { for i in $(seq 150); do pactl list short sinks | grep -q RUNNING || return 0; sleep 0.1; done; return 1; }   # no sink plays any more (15 s at most)
 desktop() { echo "default $(pactl get-default-sink) sinks $(pactl list short sinks | cut -f2 | sort | tr '\n' ' ')"; }   # what the sound server has
@@ -133,6 +143,7 @@ world_pipewire; sink_on b-headset.raw; rec b-out.raw out
 world_start --setenv AHL_PIPEWIRE $XDG_RUNTIME_DIR/pipewire-0
 INSTALL_ARGS=-g install_apks $B/bt.apk
 run b-state $P audio,tone,3500 40; since > $O/b-state.txt; quiet
+grep -ac 'AudioTrack: restoreTrack_l' $O/logcat.txt > $O/b-first-restores.txt   # the world's first track: how often it was set up again
 sink_off; rec_end
 # a USB headset and an HDMI sink come (as sys.sh's); a track with each preferred
 run b-watch $P audiowatch 20; mark $P
@@ -146,7 +157,7 @@ pactl unload-module $UM; pactl unload-module $HM
 recs b-vol out; run b-vol $P tone6000,1500,vol5,2000,vol15 30; played b-vol; since > $O/b-vol.txt; recs_end
 world_stop
 cp $O/broker.log $O/b-broker.log; mv $O/log $O/b-log
-tones $O/b-headset.raw $O/b-out.raw $O/b-usb-*.raw $O/b-hdmi-*.raw > $O/b-tones.txt 2>&1; levels $O/b-vol-out.raw > $O/b-levels.txt 2>&1
+tones $O/b-headset.raw $O/b-out.raw $O/b-usb-*.raw $O/b-hdmi-*.raw > $O/b-tones.txt 2>&1; gap $O/b-headset.raw > $O/b-gap.txt 2>&1; levels $O/b-vol-out.raw > $O/b-levels.txt 2>&1
 
 A=$O/a-state.txt
 chk "without a headset: no Bluetooth audio device, nobody in the profiles A2DP and Headset" "grep -q 'BT audio outputs ' $O/a-before.txt && ! grep -qE 'BT audio (outputs|inputs) .*\[(7|8|26|27) ' $O/a-before.txt && grep -q 'BT audio a2dp connected \[\] state 0' $O/a-before.txt && grep -q 'BT audio headset connected \[\] state 0' $O/a-before.txt"
@@ -165,6 +176,7 @@ chk "... the interrupted track plays on at the sink the desktop has now, not sil
 chk "... the track is written to its end without an error, a new tone of 3 s plays at the sink the desktop has now; audioserver did not hang or restart" "stepped long-done && grep -q 'BT tone done frames 144000 .* error 0' $O/a-after.txt && ! grep -qE 'BT audio outputs .*\[8 ' $O/a-after.txt && awk '\$1 == \"a-after-out.raw\" { exit !(\$3 >= 2) }' $O/a-tones.txt && ! grep -aqE 'TimeCheck|audioserver.*(died|restart)|AudioFlinger.*died' $O/a-logcat.txt"
 chk "Android's own Bluetooth off: no Bluetooth audio device; on again with the headset still connected: there again" "stepped device-again && stepped off-removed && stepped on-added"
 chk "no Bluetooth in the world (no BlueZ), the same sink at the sound server: no Bluetooth audio device; the tone plays at it ($(tr '\n' ' ' < $O/b-tones.txt))" "grep -q 'BT audio no adapter' $O/b-state.txt && grep -q 'BT audio outputs ' $O/b-state.txt && ! grep -qE 'BT audio (outputs|inputs) .*\[(7|8|26|27) ' $O/b-state.txt && awk '\$1 == \"b-headset.raw\" { exit !(\$3 >= 2) }' $O/b-tones.txt && grep -qx 'b-out.raw tone 0.0 s' $O/b-tones.txt"
+chk "... the world's first track, while the apps of the world start (their app buses' rules come and go), is not set up again and plays whole: its 3 s at the sink, no gap in it ($(cat $O/b-gap.txt), set up again $(cat $O/b-first-restores.txt) times)" "[ \"\$(cat $O/b-first-restores.txt)\" = 0 ] && awk '\$1 == \"b-headset.raw\" { exit !(\$3 >= 2.9) }' $O/b-tones.txt && awk '\$1 == \"gap\" { exit !(\$2 < 0.05) }' $O/b-gap.txt"
 T=$O/b-tones.txt
 chk "a USB headset and an HDMI sink come: a track with the USB headset preferred plays at its sink only ($(grep -E '^b-(usb|hdmi)' $T | tr '\n' ' '))" "stepped usb-added && stepped hdmi-added && grep -q 'BT tone preferred \[22 sink' $O/b-usb.txt && awk '\$1 == \"b-usb-plug.raw\" { exit !(\$3 >= 2) }' $T && grep -qx 'b-usb-hdmi-out.raw tone 0.0 s' $T && grep -qx 'b-usb-out.raw tone 0.0 s' $T"
 chk "the media volume of a track on its app bus: down to 5 of 15 while it plays, at least 15 dB lower at the sink; up to 15 again, as loud as before ($(cat $O/b-levels.txt))" "grep -q 'BT vol now 5/15' $O/b-vol.txt && grep -q 'BT vol now 15/15' $O/b-vol.txt && awk '\$1 == \"levels\" { exit !(\$3 - \$5 >= 15 && \$3 - \$7 < 3) }' $O/b-levels.txt"
