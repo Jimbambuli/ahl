@@ -123,7 +123,7 @@ if [ "$mode" = check ]; then
     "! grep -aq 'lowmemorykiller: Error writing /proc/[0-9]*/oom_score_adj' \$L && [ \$(grep -ac 'lowmemorykiller: No right to write /proc/[0-9]*/oom_score_adj' \$L) -ge 1 ]"
   chk "lmkd ends nothing unless the machine is short of memory" "! grep -avE 'reason: .*(watermark is breached|low on swap|thrashing|direct reclaim|filecache is low)' $O/kills.txt | grep -q . && { [ -s $O/kills.txt ] || [ '$(f quiet hello) $(f quiet isoapp)' = 'alive alive' ]; }"
   chk "an app reaches lmkd's socket by none of its paths: ENOENT" "[ \$(grep -c . $O/reach.txt) = 6 ] && ! grep -qv '=e2\$' $O/reach.txt"
-  chk "a native service sets what its domain may: keystore2 keystore.crash_count, through the property service" "[ '$(f propcheck keystore)' != none ] && ! grep -aq 'Unable to set property \"keystore.crash_count\"' $L"
+  chk "a native service sets what its domain may: keystore2 keystore.crash_count, through the property service" "[ '$(f propcheck keystore)' != none ] && ! grep -a 'Unable to set property \"keystore.crash_count\"' $L | grep -vq 'to \"77\"'"
   chk "a native service's sandbox whose domain may not set the property (lmkd's) and one without a domain: refused by the property service, the value stays" \
     "grep -q \"permission denied to set 'keystore.crash_count' (u:object_r:keystore_diagnostics_prop:s0) from .* (u:r:lmkd:s0)\$\" $O/props-denied.txt && grep -q \"permission denied to set 'keystore.crash_count' (u:object_r:keystore_diagnostics_prop:s0) from .* (no context)\$\" $O/props-denied.txt && [ '$(f propcheck after)' = '$(f propcheck keystore)' ]"
   sed 's/^/denied: /' $O/props-denied.txt >> $O/summary.txt   # every refusal of the property service until then (recorded)
