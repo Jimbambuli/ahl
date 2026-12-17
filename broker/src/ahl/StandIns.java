@@ -482,12 +482,24 @@ final class StandIns {
         java.nio.file.Files.delete(d);
     }
 
-    /** a directory with what is in it, without following links */
+    /** a directory with what is in it, without following links. A directory its owner may not list or change (an app's
+     *  /data/data in a portal sub-sandbox while it runs, box.sh appzygote; one an app made so) is its owner's again first:
+     *  installd removes it as root on a device */
     static void deleteTree(java.nio.file.Path d) throws java.io.IOException {
         if (!java.nio.file.Files.exists(d, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return;
         java.nio.file.Files.walkFileTree(d, new java.nio.file.SimpleFileVisitor<java.nio.file.Path>() {
             @Override public java.nio.file.FileVisitResult visitFile(java.nio.file.Path f, java.nio.file.attribute.BasicFileAttributes x) throws java.io.IOException {
                 java.nio.file.Files.delete(f);
+                return java.nio.file.FileVisitResult.CONTINUE;
+            }
+            @Override public java.nio.file.FileVisitResult visitFileFailed(java.nio.file.Path f, java.io.IOException e) throws java.io.IOException {
+                if (!(e instanceof java.nio.file.AccessDeniedException)) throw e;
+                try {
+                    android.system.StructStat s = android.system.Os.lstat(f.toString());
+                    if (!android.system.OsConstants.S_ISDIR(s.st_mode) || (s.st_mode & 0700) == 0700) throw e;
+                    android.system.Os.chmod(f.toString(), 0700);
+                } catch (android.system.ErrnoException x) { throw e; }
+                deleteTree(f);
                 return java.nio.file.FileVisitResult.CONTINUE;
             }
             @Override public java.nio.file.FileVisitResult postVisitDirectory(java.nio.file.Path f, java.io.IOException e) throws java.io.IOException {

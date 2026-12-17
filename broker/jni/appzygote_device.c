@@ -94,12 +94,14 @@
 //               sandbox) is a symbolic link here to where the broker has it, outside AHL_DATA: an app's data
 //               (/data/data/PKG, which /data/user/0 is a link to as on a device, and /data/user_de/0/PKG; of every package
 //               of the sandbox) and its directories of the shared
-//               storage (/storage/emulated/0/Android/{data,media,obb}/PKG). The library lists them once at its start
-//               (the links the sandbox made, box.sh appzygote: no variable names them) and gives the link's path for a
-//               descriptor in its target: an app's own data resolves to the device's paths, for the app
+//               storage (/storage/emulated/0/Android/{data,media,obb}/PKG). The zygote lists them once at its start
+//               (the links the sandbox made, box.sh appzygote: no variable names them) and the library gives the link's
+//               path for a descriptor in its target: an app's own data resolves to the device's paths, for the app
 //               (File.getCanonicalPath, realpath) and for the framework in its process (StorageManager.getUuidForPath of
 //               a path or a descriptor's: the volume of /data, the emulated volume). Only the sandbox's own links: a
-//               package the sandbox does not show has none
+//               package the sandbox does not show has none. A program gets the zygote's list (AHL_LINKS: DEV=REAL, one
+//               per line), it does not list them again: the zygote leaves /data/data as an app has it on a device, not
+//               to be listed (mode 0111, below)
 // A program a process of the sandbox runs (execve, below) gets these views in its environment, AHL_UID as the app's uid:
 // what the zygote's children report, the program reports, as a program an app runs on a device has the app's uid. They
 // are what it reports, not what it may: it is in the app's sandbox, with the app's kernel credentials.
@@ -378,6 +380,16 @@ struct dir_link { char* real; size_t real_len; char* dev; size_t dev_len; };
 static struct dir_link* links;
 static size_t n_links;
 
+static int32_t add_link(const char* real, size_t real_len, const char* dev, size_t dev_len) {
+    struct dir_link* l = realloc(links, (n_links + 1) * sizeof(*links));
+    if (l == NULL) return -1;
+    links = l;
+    l += n_links;
+    l->real = strndup(real, real_len); l->real_len = real_len; l->dev = strndup(dev, dev_len); l->dev_len = dev_len;
+    if (l->real == NULL || l->dev == NULL) return -1;
+    n_links++;
+    return 0;
+}
 static void list_links(const char* dir) {
     DIR* d = opendir(dir);
     if (d == NULL) return;
@@ -392,16 +404,20 @@ static void list_links(const char* dir) {
         const ssize_t r = NEXT(readlink)(name, real, sizeof(real) - 1);
         close(fd);
         if (r <= 1 || real[0] != '/') continue;
-        real[r] = 0;
-        struct dir_link* l = realloc(links, (n_links + 1) * sizeof(*links));
-        if (l == NULL) break;
-        links = l;
-        l += n_links;
-        l->real = strdup(real); l->real_len = (size_t)r; l->dev = strdup(dev); l->dev_len = strlen(dev);
-        if (l->real == NULL || l->dev == NULL) break;
-        n_links++;
+        if (add_link(real, (size_t)r, dev, strlen(dev)) != 0) break;
     }
     closedir(d);
+}
+// the zygote's list as a program gets it (AHL_LINKS, above)
+static void read_links(const char* v) {
+    while (*v != '\0') {
+        const char* end = strchr(v, '\n');
+        const size_t n = end != NULL ? (size_t)(end - v) : strlen(v);
+        const char* eq = memchr(v, '=', n);
+        if (eq != NULL && eq != v && eq[1] == '/' && add_link(eq + 1, n - (size_t)(eq + 1 - v), v, (size_t)(eq - v)) != 0) return;
+        v += n;
+        if (*v == '\n') v++;
+    }
 }
 
 // the device path of what the kernel names REAL (LEN bytes) in the world, the app's code, /data or the target of a link
@@ -683,10 +699,12 @@ static const struct format* format_of(const char* path) {
 static char preload[sizeof("LD_PRELOAD=") + PATH_MAX];   // the entry "LD_PRELOAD=...", or empty
 static char view_uid[24], view_world[sizeof("AHL_WORLD=") + sizeof(world)], view_code[sizeof("AHL_CODE=") + sizeof(code)],
             view_data[sizeof("AHL_DATA=") + sizeof(data)];
-static char* views[5];   // those of them that are set, then NULL
+static char* view_links;   // "AHL_LINKS=..." of the links (above), or NULL
+static char* views[6];   // those of them that are set, then NULL
 static uint32_t n_views;
 static int32_t is_view(const char* e) {
-    return strncmp(e, "AHL_UID=", 8) == 0 || strncmp(e, "AHL_WORLD=", 10) == 0 || strncmp(e, "AHL_CODE=", 9) == 0 || strncmp(e, "AHL_DATA=", 9) == 0;
+    return strncmp(e, "AHL_UID=", 8) == 0 || strncmp(e, "AHL_WORLD=", 10) == 0 || strncmp(e, "AHL_CODE=", 9) == 0 || strncmp(e, "AHL_DATA=", 9) == 0
+        || strncmp(e, "AHL_LINKS=", 10) == 0;
 }
 #define PRELOAD "LD_PRELOAD="
 int execve(const char* path, char* const argv[], char* const envp[]) {
@@ -765,7 +783,9 @@ __attribute__((constructor)) static void zygote_sockets(void) {
     if (v != NULL && strlen(v) < sizeof(code)) { strcpy(code, v); code_len = strlen(code); unsetenv("AHL_CODE"); }
     v = getenv("AHL_DATA");
     if (v != NULL && strlen(v) < sizeof(data)) { strcpy(data, v); data_len = strlen(data); unsetenv("AHL_DATA"); }
-    if (data_len != 0) {   // a portal sub-sandbox: its links where a device has directories (above)
+    v = getenv("AHL_LINKS");   // a program run by a process of the sandbox: the zygote's list (above)
+    if (v != NULL) { read_links(v); unsetenv("AHL_LINKS"); }
+    else if (data_len != 0) {   // a portal sub-sandbox: its links where a device has directories (above)
         static const char* const linked[] = {"/data/data", "/data/user_de/0", "/storage/emulated/0/Android/data", "/storage/emulated/0/Android/media",
                                              "/storage/emulated/0/Android/obb"};
         for (size_t i = 0; i < sizeof(linked) / sizeof(linked[0]); i++) list_links(linked[i]);
@@ -775,6 +795,21 @@ __attribute__((constructor)) static void zygote_sockets(void) {
     if (world_len != 0) { snprintf(view_world, sizeof(view_world), "AHL_WORLD=%s", world); views[n_views++] = view_world; }
     if (code_len != 0) { snprintf(view_code, sizeof(view_code), "AHL_CODE=%s", code); views[n_views++] = view_code; }
     if (data_len != 0) { snprintf(view_data, sizeof(view_data), "AHL_DATA=%s", data); views[n_views++] = view_data; }
+    if (n_links != 0) {
+        size_t n = sizeof("AHL_LINKS=");
+        for (size_t i = 0; i < n_links; i++) n += links[i].dev_len + 1 + links[i].real_len + 1;
+        view_links = malloc(n);
+        if (view_links != NULL) {
+            char* p = stpcpy(view_links, "AHL_LINKS=");
+            for (size_t i = 0; i < n_links; i++) {
+                if (i != 0) *p++ = '\n';
+                memcpy(p, links[i].dev, links[i].dev_len); p += links[i].dev_len; *p++ = '=';
+                memcpy(p, links[i].real, links[i].real_len); p += links[i].real_len;
+            }
+            *p = '\0';
+            views[n_views++] = view_links;
+        }
+    }
     const char* sdk = getenv("AHL_SDK");
     const char* release = getenv("AHL_RELEASE");
     if (sdk != NULL && release != NULL && strlen(sdk) < PROP_VALUE_MAX && strlen(release) < PROP_VALUE_MAX) {
@@ -784,6 +819,11 @@ __attribute__((constructor)) static void zygote_sockets(void) {
     if (getenv("AHL_ZYGOTE_SOCKETS") == NULL) return;
     unsetenv("AHL_ZYGOTE_SOCKETS");   // the zygote's own, not its children's (they do not exec anyway)
     zygote_process = 1;
+    // /data/data as an app's mount namespace has it on a device (Zygote isolateAppData: a tmpfs of mode 0751, root's): the
+    // app passes through it to its packages' data, it does not list it. Natively the sandbox mounts it so (box.sh
+    // appzygote); in a portal sub-sandbox it is the app's directory of links, listed above: from now on mode 0111 (box.sh
+    // gives it back to its owner when the sandbox ends and before it makes the links again)
+    if (data_len != 0 && NEXT(chmod)("/data/data", 0111) != 0) fprintf(stderr, "ahl-appzygote: /data/data not made unlistable: %s\n", strerror(errno));
     // the sandbox' view of /sys (above), single-threaded and before any descriptor or code of the app; the descriptor of
     // the shared storage's directory is closed whatever the kernel has
     char* parts = getenv("AHL_SYS");
