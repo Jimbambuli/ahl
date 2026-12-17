@@ -83,7 +83,7 @@ final class Jdwp {
             String name = null;
             for (; n > 0; n = in.read(b)) {   // a ProcessEntry per message (updates: its name, its packages)
                 String now = field(b, n, 6);
-                if (now != null && !now.equals(name) && !now.contains("/") && !now.startsWith(".")) {
+                if (now != null && !now.isEmpty() && !now.equals(name) && !now.contains("/") && !now.startsWith(".")) {
                     // found by its process' name as well: AHL_RUN/jdwp/NAME links to it (apk-starter --debug)
                     if (link != null) link.delete();
                     link = new java.io.File(path.getParentFile(), now);

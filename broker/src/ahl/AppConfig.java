@@ -47,7 +47,8 @@ import java.util.concurrent.ConcurrentHashMap;
  *   selftest STARTER -> limits (list): what the world runs without, for the starter's sentence at its start (AHL 8.3 §6.3,
  *   PZ I7): sound (no PipeWire of the desktop named), gpu (no Vulkan: no GPU), portal (the desktop portal does not answer),
  *   isolated (isolated processes with reduced protection: ro.ahl.isolated_protection)
- *   report STARTER -> text: the error report the starter shows before the user saves it (report())
+ *   report STARTER -> fd: the error report the starter shows before the user saves it (report()), as a pipe to read (a
+ *   transaction's reply has no room for it)
  *   activation PACKAGE {token}   the desktop launcher's activation token of the next start of PACKAGE by the shell (none:
  *   no more), for its window (DesktopTasks)
  *   file PACKAGE {fd, name} -> uri, type: an open file of the desktop for PACKAGE: a document of AhlDesktopFiles' provider
@@ -69,7 +70,8 @@ final class AppConfig {
 
     /** The error report (PZ I6): what the broker knows of this world and its last minutes, without the user's personal data
      *  beyond what it needs: versions, the self-test's reports and limits, the installed apps' packages and versions, and the
-     *  lines of the last 10 minutes of the broker's log and of each app's log written in that time (at most 400 each). The
+     *  lines of the last 10 minutes of the broker's log and of each app's log written in that time (at most 200 each, 300
+     *  characters a line). The
      *  user's home directory reads as ~ and the user's name as USER. The starter shows it before it is saved anywhere. */
     static String report(android.content.pm.PackageManager pm) {
         StringBuilder b = new StringBuilder("APK Starter error report\n\n# versions\n");
@@ -94,7 +96,7 @@ final class AppConfig {
                 b.append("\n# ").append(f.getName()).append(" (last lines)\n");
                 java.util.ArrayDeque<String> last = new java.util.ArrayDeque<>();
                 try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader(f))) {
-                    for (String l; (l = r.readLine()) != null; ) { last.add(l); if (last.size() > 400) last.poll(); }
+                    for (String l; (l = r.readLine()) != null; ) { last.add(l.length() > 300 ? l.substring(0, 300) : l); if (last.size() > 200) last.poll(); }
                 } catch (java.io.IOException e) { last.add("(" + e + ")"); }
                 for (String l : last) b.append(l).append('\n');
             }
@@ -357,8 +359,18 @@ final class AppConfig {
                     return r;
                 }
                 case "report": {
+                    byte[] text = report(pm).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                    android.os.ParcelFileDescriptor[] p;
+                    try { p = android.os.ParcelFileDescriptor.createPipe(); }
+                    catch (java.io.IOException e) { throw new IllegalStateException("report: " + e, e); }
+                    Thread t = new Thread(() -> {
+                        try (java.io.OutputStream o = new android.os.ParcelFileDescriptor.AutoCloseOutputStream(p[1])) { o.write(text); }
+                        catch (java.io.IOException e) { D.log("app config: report: " + e); }
+                    }, "report");
+                    t.setDaemon(true);
+                    t.start();
                     Bundle r = new Bundle();
-                    r.putString("text", report(pm));
+                    r.putParcelable("fd", p[0]);
                     return r;
                 }
                 case "activation":

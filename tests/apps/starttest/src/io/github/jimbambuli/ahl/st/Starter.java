@@ -110,7 +110,9 @@ public class Starter extends Activity {
                 // the starter's self-test at its start and its error report (for the starter itself, as the starter app asks)
                 case "selftest": log("selftest limits " + getContentResolver().call(Uri.parse("content://io.github.jimbambuli.apkstarter.config"), "selftest", getPackageName(), null).getStringArrayList("limits")); break;
                 case "report": {
-                    String t = getContentResolver().call(Uri.parse("content://io.github.jimbambuli.apkstarter.config"), "report", getPackageName(), null).getString("text");
+                    android.os.ParcelFileDescriptor fd = getContentResolver().call(Uri.parse("content://io.github.jimbambuli.apkstarter.config"), "report", getPackageName(), null).getParcelable("fd", android.os.ParcelFileDescriptor.class);
+                    String t;
+                    try (java.io.InputStream in = new android.os.ParcelFileDescriptor.AutoCloseInputStream(fd)) { t = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8); }
                     java.nio.file.Files.write(new java.io.File(getFilesDir(), "report.txt").toPath(), t.getBytes(java.nio.charset.StandardCharsets.UTF_8));
                     log("report lines " + t.split("\n").length);
                     break;

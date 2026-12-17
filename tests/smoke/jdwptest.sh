@@ -15,13 +15,13 @@ $CLI --install $B/st_dbg.apk >> $O/install.txt 2>&1
 # --- an app without android:debuggable: refused, nothing started, no JDWP in its sandbox
 r=0; $CLI --debug $P > $O/nodebug.txt 2>&1 || r=$?
 chk "--debug of an app that is not debuggable: refused" '[ $r != 0 ] && grep -q "is not debuggable" $O/nodebug.txt'
-U=$(sed -n "s/^package:$P uid:\([0-9]*\).*/\1/p" <($CLI shell pm list packages -U 2>/dev/null))
+U=$(sed -n "s/^package:$P uid:\([0-9]*\).*/\1/p" <($CLI shell cmd package list packages -U 2>/dev/null))
 chk "... its sandbox has no JDWP control socket" '[ -n "$U" ] && [ ! -e $AHL_HOME/run/sock/$U.jdwp ] && ! grep -q "jdwp: process $P " $BL'
 # --- the debuggable app: waits, its socket takes a debugger, then it runs
 n=$(new $DL); r=0; timeout 60 $CLI --debug $DP > $O/debug.txt 2>&1 || r=$?
 S=$(sed -n "s/^JDWP of $DP (it waits for a debugger): //p" $O/debug.txt)
 chk "--debug of a debuggable app: its JDWP socket" '[ $r = 0 ] && [ -S "$S" ] && grep -q "jdwp: process $DP pid" $BL'
-DU=$(sed -n "s/^package:$DP uid:\([0-9]*\).*/\1/p" <($CLI shell pm list packages -U 2>/dev/null))
+DU=$(sed -n "s/^package:$DP uid:\([0-9]*\).*/\1/p" <($CLI shell cmd package list packages -U 2>/dev/null))
 chk "... its sandbox has the control socket, served by the broker" '[ -n "$DU" ] && [ -S $AHL_HOME/run/sock/$DU.jdwp ]'
 sleep 3
 chk "... it waits for the debugger" '! since $DL $n | grep -q "ST create"'
