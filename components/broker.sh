@@ -107,6 +107,12 @@ build() {
   $JDK/bin/java -cp $S/r8.jar com.android.tools.r8.D8 --min-api 26 --lib $S/android.jar --output $W/sedex $(find $W/secls -name '*.class')
   $AAPT2 link --manifest $R/tests/apps/senstest/AndroidManifest.xml -I $S/android.jar -o $W/senstest.apk
   (cd $W/sedex && $JDK/bin/jar -u -M -f $W/senstest.apk classes.dex)
+  # location test app (io.github.jimbambuli.ahl.loctest): public SDK only
+  mkdir -p $W/lccls $W/lcdex
+  $JDK/bin/javac --release 11 -nowarn -cp $S/android.jar -d $W/lccls $(find $R/tests/apps/loctest/src -name '*.java')
+  $JDK/bin/java -cp $S/r8.jar com.android.tools.r8.D8 --min-api 26 --lib $S/android.jar --output $W/lcdex $(find $W/lccls -name '*.class')
+  $AAPT2 link --manifest $R/tests/apps/loctest/AndroidManifest.xml -I $S/android.jar -o $W/loctest.apk
+  (cd $W/lcdex && $JDK/bin/jar -u -M -f $W/loctest.apk classes.dex)
   # chooser test app (io.github.jimbambuli.ahl.share): public SDK only
   mkdir -p $W/ocls $W/odex
   $JDK/bin/javac --release 11 -nowarn -cp $S/android.jar -d $W/ocls $(find $R/tests/apps/sharetest/src -name '*.java')
@@ -384,7 +390,7 @@ build() {
     [ "$n" = 3 ] && sed -i -e 's/package="io.github.jimbambuli.ahl.dev3"/package="io.github.jimbambuli.ahl.dev03"/' -e 's/android:label="Devtest"/android:label="Devthree"/' -e 's/ahldev"/ahldev3"/' $W/dev$n.xml
     $AAPT2 link --manifest $W/dev$n.xml -I $S/android.jar -o $W/dev$n.apk $W/vres.zip; (cd $W/vdex && $JDK/bin/jar -u -M -f $W/dev$n.apk classes.dex)
   done
-  for a in hello prov systest evtest screentest mediatest camtest camtest2 casttest textest gamepad senstest permtest gmstest fakegms hwtest sharetest isotest isoapp isoapp2 isoshare isoshare2 pidtest apprun contract idtest nbtest libdir_base libdir_arm64 libdir2_base libdir2_arm64 libdirx ndktest nattest surf surf2 win mod mod2 shell shell2 files files2 pim pim2 af a11y bt bt2 bt3 dev dev2 dev3 st st2 st3 ststarter st_arm st_old st_files st_files28 st_dbg hellooverlay systest28 wifioff; do   # signed (AOSP test key): the PackageManager verifies certificates as at install
+  for a in hello prov systest evtest screentest mediatest camtest camtest2 casttest textest gamepad senstest loctest permtest gmstest fakegms hwtest sharetest isotest isoapp isoapp2 isoshare isoshare2 pidtest apprun contract idtest nbtest libdir_base libdir_arm64 libdir2_base libdir2_arm64 libdirx ndktest nattest surf surf2 win mod mod2 shell shell2 files files2 pim pim2 af a11y bt bt2 bt3 dev dev2 dev3 st st2 st3 ststarter st_arm st_old st_files st_files28 st_dbg hellooverlay systest28 wifioff; do   # signed (AOSP test key): the PackageManager verifies certificates as at install
     $JDK/bin/java -jar $APKSIGNER sign --key $TESTKEY.pk8 --cert $TESTKEY.x509.pem $W/$a.apk; done
   for a in st_key st2_key bt4; do $JDK/bin/java -jar $APKSIGNER sign --key $PLATKEY.pk8 --cert $PLATKEY.x509.pem $W/$a.apk; done
   # WebView test app (web.apk)

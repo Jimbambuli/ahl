@@ -145,9 +145,9 @@ step devicestorage      :2349-2351 DeviceStorageMonitorService (DEVICE_STORAGE_L
 #                       shell's cmd devicestoragemonitor)
 step timedetector       :2353-2358 TimeDetectorService (TimeManager: the system clock's state; the world never sets the machine's clock)
 step location           :2361-2363 LocationManagerService (LocationManager: PermissionController asks it which packages are location
-#                       providers); AOSP's FusedLocation as its fused provider, no GNSS HAL and no network provider: no location, as a device
-#                       without them
-#                       (the desktop's location through the location portal (GeoClue) as a provider is a round of its own)
+#                       providers); its GNSS provider on AHL's GNSS HAL with the desktop's location (GeoClue through the location
+#                       portal; with the feature android.hardware.location, device-world.sh, aosp/vendor/ahl/hal/gnss) and AOSP's
+#                       FusedLocation as its fused provider; no network provider
 step timezonedetector   :2374-2379 TimeZoneDetectorService (TimeManager's time zone: the desktop's, ahl.DesktopState, as the manual zone;
 #                       no automatic detection: no telephony, no geolocation provider)
 step search             :2408-2416 SearchManagerService (not on a watch; SearchManager: an app's getSystemService(SEARCH_SERVICE))

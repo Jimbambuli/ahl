@@ -158,6 +158,9 @@ android.hardware.sensors-service.multihal ahl_sensors_hals.conf libahl_sensors_s
 # app (aosp/vendor/ahl/bluetooth; the APEX com.android.bt above keeps the framework's and the system server's part), and the
 # service ahl.bluetooth between it and the Bluetooth helper (aosp/vendor/ahl/hal/bluetooth, native/bluetooth.c)
 AhlBluetooth ahl_bluetooth_service
+# the GNSS HAL (AHL 8.3 §8: GeoClue): AHL's own implementation of AOSP's GNSS HAL interface (IGnss/default, its rc and VINTF
+# fragment), whose locations are the desktop's (aosp/vendor/ahl/hal/gnss)
+android.hardware.gnss-service.ahl
 # the native bridge (the product's packages: components/device.sh takes them from the product's list): the guest linker's
 # configuration, a required module of a phony one of that list (berberis_prebuilt_arm64), which is no input of its target.
 # Its binfmt_misc entries (arm64_dyn, arm64_exe) too: on a device init registers arm64 programs with the kernel by them

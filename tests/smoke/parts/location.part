@@ -1,0 +1,10 @@
+# smoke part location: bau sources it in its group (group 0: after the groups) in the order of `order`;
+# part() runs it under guard (limit: its bound in s, default 300); files: what of tests/smoke it needs in the tree (components/broker.sh)
+group=3
+order=138
+files="loc.sh geocluefake.py world.sh"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-location   # the desktop's location on the device world: AHL's GNSS HAL through the machine's location portal on a fake GeoClue; features, providers, locations, sessions that end, the location switch, no GeoClue, no portal
+  if guard $O env bash $TREE/broker/loc.sh $TREE $O > $O.txt 2>&1; then echo "location ok $(( $(date +%s)-T0 )) s ($O)"
+  else echo "location FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed location; fi
+}
