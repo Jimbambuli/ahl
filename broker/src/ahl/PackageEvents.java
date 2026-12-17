@@ -40,7 +40,9 @@ final class PackageEvents extends BroadcastReceiver {
         boolean replacing = i.getBooleanExtra(Intent.EXTRA_REPLACING, false);
         Context sys = SystemServices.ctx;
         if (Intent.ACTION_PACKAGE_REMOVED.equals(i.getAction())) {
-            if (!replacing) { DesktopEntries.removed(pkg); AppConfig.put(pkg, "offered", null); }
+            // removed with its data (not an update, not uninstall -k / DELETE_KEEP_DATA): the starter's settings of it go
+            // with it (AppConfig: the switch "menu" among them, a no to its entry; a new installation is offered one again)
+            if (!replacing) { DesktopEntries.removed(pkg); if (i.getBooleanExtra(Intent.EXTRA_DATA_REMOVED, false)) AppConfig.forget(pkg); else AppConfig.put(pkg, "offered", null); }
             return;
         }
         if (!replacing) AppConfig.put(pkg, "offered", null);   // a new installation: its entry is offered

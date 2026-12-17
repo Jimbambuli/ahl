@@ -315,6 +315,14 @@ if [ "$role" = appzygote ]; then
   # and the user's CA certificates, which every app's Conscrypt reads by their path, as every app domain on a device
   # (app.te: keychain_data_file)
   KC=$(readlink -f $AHL_SYS)/misc/keychain; mkdir -p $KC
+  # the overlays' idmaps (/data/resource-cache, idmap2d's; init.rc makes it), read only, as every app domain reads them on a
+  # device (app.te: resourcecache_data_file): ResourcesManager loads an enabled overlay of the app by its idmap there and the
+  # overlay's APK by its path (AHL_APP_OVERLAYS from ahl.SystemZygote: their paths; one in /data/app is shown with the app's
+  # code). Natively and for the system's packages the directory; in an app's portal sub-sandbox, whose portal call has no
+  # descriptor to spare (16 per message), a copy of the idmaps of its overlays in its own root, made at its start (NAMED
+  # DEVIATION: there the app could change that copy, which only its own process reads, and sees no other idmap)
+  RC=$(readlink -f $AHL_SYS)/resource-cache; mkdir -p $RC
+  OC=; for o in $AHL_APP_OVERLAYS; do [ "${o#/data/app/}" != "$o" ] && OC+=" $(dirname ${o#/data/app/})"; done
   if [ -n "$FP" ]; then [ -L $d/root/misc/keychain ] || rm -rf $d/root/misc/keychain; ln -sfn $KC $d/root/misc/keychain
   else [ -L $d/root/misc/keychain ] && rm $d/root/misc/keychain; mkdir -p $d/root/misc/keychain; fi
   . $B/render-server.sh; render_server $DW/venus/app-$uid || exit 1
@@ -341,7 +349,10 @@ if [ "$role" = appzygote ]; then
     # AHL_CODE_VIEW: the real directory /data/app's code links to there, for libahl_d_appzygote's view (AHL_CODE)
     if [ "$AHL_APP_STAGED" = 1 ]; then rm -rf $d/root/app; ln -sfn $AHL_REG $d/root/app; fs+=(--sandbox-expose-path-ro=$AHL_REG); export AHL_CODE_VIEW=$AHL_REG
     elif [ -n "$AHL_APP_CODE" ]; then V=$AHL_RUN/code/$uid; rm -rf $V; mkdir -p $V; fs+=(--sandbox-expose-path-ro=$V); export AHL_CODE_VIEW=$V
-      for c in $AHL_APP_CODE; do mkdir -p $d/root/app/${c%/*} $V/${c%/*}; cp -al $AHL_REG/$c $V/$c; ln -sfn $V/$c $d/root/app/$c; done; fi
+      for c in $AHL_APP_CODE $OC; do [ -d $AHL_REG/$c ] || continue; mkdir -p $d/root/app/${c%/*} $V/${c%/*}; [ -e $V/$c ] || cp -al $AHL_REG/$c $V/$c; ln -sfn $V/$c $d/root/app/$c; done; fi
+    if [ ${#PK[@]} -gt 0 ]; then rm -rf $d/root/resource-cache; ln -sfn $RC $d/root/resource-cache; fs+=(--sandbox-expose-path-ro=$RC)
+    else [ -L $d/root/resource-cache ] && rm $d/root/resource-cache; chmod -f u+w $d/root/resource-cache; rm -rf $d/root/resource-cache; mkdir -p $d/root/resource-cache
+      for o in $AHL_APP_OVERLAYS; do n=${o#/}; n=${n//\//@}@idmap; [ -f $RC/$n ] && cp $RC/$n $d/root/resource-cache/; done; chmod 0555 $d/root/resource-cache; fi
     if [ ${#UP[@]} -gt 0 ]; then G=$AHL_APPS/uid-$uid; group "${UP[@]}"; fs+=(--sandbox-expose-path=$G); fi
     if [ -n "$SG" ]; then fs+=(--sandbox-expose-path=$SG)
     elif [ ${#PK[@]} = 0 ]; then for t in data media obb; do fs+=(--sandbox-expose-path=$(own $t $pkg)); done; fi
@@ -356,7 +367,8 @@ if [ "$role" = appzygote ]; then
   else data=() sm=(--bind $sock /dev/socket/uid --dir /dev/socket/rpc_servicemanager)   # the name libbinder looks for (ProcessState::init: is there a service manager socket); each process connects to its uid's (libahl_d_appzygote)
     for p in "${PK[@]}"; do mkdir -p $AHL_APPS/$p/ce $AHL_APPS/$p/de $d/root/data/$p $d/root/user_de/0/$p; data+=(--bind $AHL_APPS/$p/ce /data/data/$p --bind $AHL_APPS/$p/de /data/user_de/0/$p); done; fi
   net=() dns=(); [ "$AHL_APP_NET" = 1 ] && net=(--share-net) dns=(--bind-try $DW/socket/dnsproxyd /dev/socket/dnsproxyd)
-  code=(); for c in $AHL_APP_CODE; do mkdir -p $d/root/app/$c; code+=(--ro-bind $AHL_REG/$c /data/app/$c); done
+  code=(); for c in $AHL_APP_CODE $OC; do [ -d $AHL_REG/$c ] || continue; mkdir -p $d/root/app/$c; code+=(--ro-bind $AHL_REG/$c /data/app/$c); done
+  [ -L $d/root/resource-cache ] && rm $d/root/resource-cache; [ -d $d/root/resource-cache ] && chmod u+w $d/root/resource-cache
   for p in "${UP[@]}"; do mkdir -p $AHL_APPS/$p/ce $AHL_APPS/$p/de $d/root/data/$p $d/root/user_de/0/$p; data+=(--bind $AHL_APPS/$p/ce /data/data/$p --bind $AHL_APPS/$p/de /data/user_de/0/$p); done
   [ "$AHL_APP_STAGED" = 1 ] && code=(--ro-bind $AHL_REG /data/app)
   iso=(); [ -d $base.iso ] && iso=(--bind $base.iso /dev/socket/isolated)
@@ -378,7 +390,7 @@ if [ "$role" = appzygote ]; then
   exec bwrap --die-with-parent --new-session --unshare-all --cap-drop ALL --unshare-user --uid $muid --gid $muid "${net[@]}" --seccomp $SC \
     --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $WP/product /product --ro-bind $DV/apex /apex --symlink system/system_ext /system_ext --ro-bind $WP/linkerconfig /linkerconfig \
     --ro-bind $DV/odm /odm --ro-bind $DV/oem /oem --proc /proc "${sys[@]}" --dev /dev --dev-bind /dev/null /dev/hwbinder --dev-bind-try /dev/udmabuf /dev/udmabuf --ro-bind $PV /dev/__properties__ "${acb[@]}" \
-    --bind $d/root /data --ro-bind-try $d/root/system /data/system --ro-bind $DC /data/dalvik-cache --ro-bind $KC /data/misc/keychain "${code[@]}" "${data[@]}" \
+    --bind $d/root /data --ro-bind-try $d/root/system /data/system --ro-bind $DC /data/dalvik-cache --ro-bind $KC /data/misc/keychain --ro-bind $RC /data/resource-cache "${code[@]}" "${data[@]}" \
     "${sm[@]}" --bind-try $DW/socket/logdw /dev/socket/logdw ${AHL_APP_SMAPS:+--bind-try $AHL_APP_SMAPS /dev/socket/ahl_smaps} --bind $DW/venus/app-$uid/vtest /dev/socket/venus "${dns[@]}" "${iso[@]}" "${st[@]}" \
     --chdir / --clearenv --setenv PATH /system/bin:/vendor/bin "${NE[@]}" --setenv LD_PRELOAD $pl "${ap[@]}" \
     --setenv AHL_ZYGOTE_SOCKETS 1 --setenv AHL_SYS $SY --setenv AHL_STORE_FD $SF ${AHL_APP_SHARED:+--setenv AHL_UIDS 1} ${AHL_SDK:+--setenv AHL_SDK $AHL_SDK --setenv AHL_RELEASE $AHL_RELEASE} /system/bin/app_process64 -Xzygote /system/bin --zygote --socket-name=zygote "${LP[@]}" < /dev/null > /dev/null 2>&1

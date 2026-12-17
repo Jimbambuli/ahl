@@ -15,6 +15,9 @@
  * directory itself (in the app's mount namespace a mount of it: Zygote BindMountStorageDirs), and the system checks an
  * app's paths by it (StorageManagerService.mkdirs: KNOWN_APP_DIR_PATHS of the canonical path; DownloadProvider). So
  *   - realpath() of a path in USER/Android/.uid-UID/TYPE/PKG under a mount point names it in USER/Android/TYPE/PKG.
+ *   - lstat()/fstatat(AT_SYMLINK_NOFOLLOW)/statx(AT_SYMLINK_NOFOLLOW) of USER/Android/TYPE/PKG, where it is such a link
+ *     (its target ../.uid-UID/TYPE/PKG, as box.sh makes it), report the directory, and its readlink() is EINVAL, as
+ *     for a mount point above (a scan that does not follow links, MediaProvider's, goes into it as on a device).
  * Everything else is the C library's. Only absolute paths; a process without AHL_PATHS is not affected. */
 #define _GNU_SOURCE
 #include <dlfcn.h>
@@ -111,8 +114,37 @@ char* __realpath_chk(const char* path, char* resolved, size_t len) {
 }
 char* canonicalize_file_name(const char* path) { return realpath(path, NULL); }
 
+/* is p (absolute) .../Android/TYPE/PKG and a link to ../.uid-UID/TYPE/PKG (box.sh appzygote: a shared user id's directory
+ * of the shared storage)? Only with mount points (AHL_PATHS) and only for a path of that form is the link read */
+static int32_t is_uid_group_link(const char* p) {
+    if (nmap == 0 || p == NULL || p[0] != '/') return 0;
+    size_t l = strlen(p);
+    while (l > 1 && p[l - 1] == '/') l--;
+    const char* end = p + l;
+    const char* name = end;
+    while (name > p && name[-1] != '/') name--;                 /* PKG */
+    if (name == end || name - p < 2) return 0;
+    const char* type = name - 1;
+    while (type > p && type[-1] != '/') type--;                 /* TYPE */
+    size_t tl = (size_t) (name - 1 - type);
+    if (!((tl == 4 && memcmp(type, "data", 4) == 0) || (tl == 5 && memcmp(type, "media", 5) == 0) || (tl == 3 && memcmp(type, "obb", 3) == 0))) return 0;
+    if (type - p < 9 || memcmp(type - 9, "/Android/", 9) != 0) return 0;
+    char path[PATH_MAX], t[PATH_MAX];
+    if (l >= sizeof(path)) return 0;
+    memcpy(path, p, l); path[l] = 0;
+    ssize_t n = syscall(SYS_readlinkat, AT_FDCWD, path, t, sizeof(t) - 1);
+    if (n <= 0) return 0;
+    t[n] = 0;
+    if (strncmp(t, "../.uid-", 8) != 0) return 0;
+    const char* q = t + 8;
+    if (*q < '0' || *q > '9') return 0;
+    while (*q >= '0' && *q <= '9') q++;
+    size_t nl = (size_t) (end - name);
+    return *q == '/' && strncmp(q + 1, type, tl) == 0 && q[1 + tl] == '/' && strlen(q + 2 + tl) == nl && memcmp(q + 2 + tl, name, nl) == 0;
+}
+
 static int32_t at(int dirfd, const char* p, struct stat* b, int flags) {
-    if ((flags & AT_SYMLINK_NOFOLLOW) && (dirfd == AT_FDCWD || p[0] == '/') && is_mount_point(p)) flags &= ~AT_SYMLINK_NOFOLLOW;
+    if ((flags & AT_SYMLINK_NOFOLLOW) && (dirfd == AT_FDCWD || p[0] == '/') && (is_mount_point(p) || is_uid_group_link(p))) flags &= ~AT_SYMLINK_NOFOLLOW;
     return (int32_t) syscall(SYS_newfstatat, dirfd, p, b, flags);
 }
 int lstat(const char* p, struct stat* b) { return at(AT_FDCWD, p, b, AT_SYMLINK_NOFOLLOW); }
@@ -126,14 +158,14 @@ int __lxstat64(int v, const char* p, struct stat64* b) { (void) v; return at(AT_
 int __fxstatat(int v, int d, const char* p, struct stat* b, int f) { (void) v; return at(d, p, b, f); }
 int __fxstatat64(int v, int d, const char* p, struct stat64* b, int f) { (void) v; return at(d, p, (struct stat*) b, f); }
 int statx(int d, const char* p, int f, unsigned int mask, struct statx* b) {
-    if ((f & AT_SYMLINK_NOFOLLOW) && (d == AT_FDCWD || p[0] == '/') && is_mount_point(p)) f &= ~AT_SYMLINK_NOFOLLOW;
+    if ((f & AT_SYMLINK_NOFOLLOW) && (d == AT_FDCWD || p[0] == '/') && (is_mount_point(p) || is_uid_group_link(p))) f &= ~AT_SYMLINK_NOFOLLOW;
     return (int) syscall(SYS_statx, d, p, f, mask, b);
 }
 ssize_t readlink(const char* p, char* buf, size_t n) {
-    if (is_mount_point(p)) { errno = EINVAL; return -1; }
+    if (is_mount_point(p) || is_uid_group_link(p)) { errno = EINVAL; return -1; }
     return syscall(SYS_readlinkat, AT_FDCWD, p, buf, n);
 }
 ssize_t readlinkat(int d, const char* p, char* buf, size_t n) {
-    if ((d == AT_FDCWD || p[0] == '/') && is_mount_point(p)) { errno = EINVAL; return -1; }
+    if ((d == AT_FDCWD || p[0] == '/') && (is_mount_point(p) || is_uid_group_link(p))) { errno = EINVAL; return -1; }
     return syscall(SYS_readlinkat, d, p, buf, n);
 }

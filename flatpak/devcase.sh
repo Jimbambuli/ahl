@@ -78,6 +78,11 @@
 #          (tests/smoke/shellcheck.sh, natively the part shell)
 #   olddata the data directory of a version before 0.9.9 (its registry reg/packages.conf, links into its run directory): apk-starter
 #          moves it aside whole (ahl.earlier-1) and the world starts with a new one (apk-starter boot, list, stop)
+#   docfile a file of the desktop the Flatpak does not see, opened with an app as its desktop entry does (Exec of the
+#          DynamicLauncher portal: flatpak run --file-forwarding --command=apk-starter ... --uri @@u %u @@ PACKAGE): a second
+#          instance of the Flatpak gets it through the session's document portal (/run/flatpak/doc), the world that runs
+#          (apk-starter boot in the first) hands it to the app as a content Uri of AhlDesktopFiles' provider, read only; the
+#          data directory apk-starter's, under a short home as for olddata
 #   devall an override with devices=all (the host's /dev in the sandbox, made in this installation and undone after the case):
 #          apk-starter's start fails at once with the reason, nothing hangs or is left
 #   fds    the sandboxes of every kind (box.sh: the shell's, native services', the system's packages', an app's with an isolated
@@ -151,7 +156,7 @@
 #   env FP_APKS: the test apps (the broker directory of the bau tree the Flatpak was built from; the product has none of them)
 O=$(mkdir -p $1 && readlink -f $1); C=$2; F=$(cd $(dirname $0) && pwd -P); S=$F/../tests/smoke
 REF=${FP_REF:-io.github.Jimbambuli.ApkStarter//test099}; ID=${REF%//*} BR=${REF#*//}
-mkdir -p $O/apk; for a in hello gamepad senstest bt systest web camtest camtest2 ststarter isoapp isoapp2 isoshare isoshare2 isotest prov hellooverlay evtest shell shell2 nbtest nattest libdirx libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms mod; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
+mkdir -p $O/apk; for a in hello gamepad senstest bt systest web camtest camtest2 ststarter st isoapp isoapp2 isoshare isoshare2 isotest prov hellooverlay evtest shell shell2 nbtest nattest libdirx libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms mod; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
 [ -n "$FP_STARTER_APK" ] && cp $FP_STARTER_APK $O/apk/starter.apk
 [ $C = update ] && [ -z "$FP_UPDATE_COMMIT" ] && { echo "devcase.sh update: FP_UPDATE_COMMIT, the commit to update to" >&2; exit 2; }
 { [ $C = win ] || [ $C = camdialog ] || [ $C = arm64win ] || [ $C = microg ] || [ $C = gamepad ] || [ $C = setup ] || [ $C = setupneg ]; } && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh $C: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
@@ -160,7 +165,7 @@ cp $F/devcase-in.sh $O/in.sh; cp $S/pidns.sh $S/datapath.sh $S/lazyend.sh $S/lmk
 case $C in setup*) cp $F/../tests/probes/setup/setupcheck.sh $O/; rm -f $O/apk/gapp.apk $O/shot-want; [ -z "$FP_GAPP" ] || cp $FP_GAPP $O/apk/gapp.apk; echo "$FP_GPKG" > $O/gpkg
   [ $C = setup ] || [ -n "$FP_STARTER_APK" ] || { echo "devcase.sh setupneg: FP_STARTER_APK, the variant of the starter app" >&2; exit 2; };; esac
 [ $C = microg ] && { mkdir -p $O/microg; cp ${FP_MICROG:?the directory with the APKs of microG}/*.apk $O/microg/ || exit 2; }   # into the Flatpak with OUTDIR
-DD=; [ $C = pidns ] && DD=$(mktemp -d /tmp/ahl-doc.XXXXXX)
+DD=; { [ $C = pidns ] || [ $C = docfile ]; } && DD=$(mktemp -d /tmp/ahl-doc.XXXXXX)
 rm -f $O/reset-want $O/reset-done $O/shot-now $O/shot-done $O/shot.png $O/areas.txt $O/portal-end-now $O/world-ended $O/reuse-want $O/reuse.txt $O/in-done   # an earlier run's in the same directory
 [ $C = pidns ] && { bash $O/pidns.sh host $O & }   # outside the Flatpak: the pid the probe names, held in the world's pid namespace
 HS=; if [ $C = download ]; then   # outside the Flatpak: the local HTTP server (the network the manifest shares), its port in OUTDIR/port
@@ -168,7 +173,7 @@ HS=; if [ $C = download ]; then   # outside the Flatpak: the local HTTP server (
   python3 -I -u -m http.server 0 --bind 127.0.0.1 --directory $O/www > $O/http.log 2>&1 & HS=$!
   for i in $(seq 50); do sed -n 's/.* port \([0-9]*\).*/\1/p' $O/http.log | head -1 > $O/port; [ -s $O/port ] && break; sleep 0.1; done; fi
 # olddata, devall: apk-starter's own data directory, under a home short enough for its socket paths (at most 78 bytes)
-RH=; if [ $C = olddata ] || [ $C = devall ]; then RH=$(mktemp -d /tmp/ahlh.XXXXXX); export HOME=$RH; fi
+RH=; if [ $C = olddata ] || [ $C = devall ] || [ $C = docfile ]; then RH=$(mktemp -d /tmp/ahlh.XXXXXX); export HOME=$RH; fi
 [ $C = devall ] && flatpak override --user --device=all $ID
 t0=$(date +%s)
 timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
@@ -279,6 +284,11 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
   if [ '$C' = pidns ]; then   # a file of the desktop the Flatpak does not see, for it through the session'"'"'s document portal (OUTDIR/doc-path: its place in the portal'"'"'s mount)
     echo "hallo dokument" > '$DD'/reopen-doc.txt; timeout 30 flatpak document-export -r -a '$ID' '$DD'/reopen-doc.txt > '$O'/doc.txt 2>&1
     sed -n "s|.*/doc/\\([^/]*/reopen-doc.txt\\)$|\\1|p" '$O'/doc.txt > '$O'/doc-path; fi
+  if [ '$C' = docfile ]; then   # once the first instance asks (OUTDIR/docfile-want): the desktop entry'"'"'s command, a second instance
+    echo "hallo datei" > '$DD'/notiz.txt
+    ( for i in $(seq 1200); do [ -e '$O'/docfile-want ] && break; sleep 0.25; done
+      timeout 120 flatpak run --user --branch='$BR' --file-forwarding --command=apk-starter '$ID' --uri @@u file://'$DD'/notiz.txt @@ io.github.jimbambuli.ahl.st > '$O'/docfile.txt 2>&1
+      echo "rc $?" >> '$O'/docfile.txt; touch '$O'/docfile-done ) & fi
   flatpak run --user --die-with-parent --branch='$BR' $([ '$C' = sensors ] && echo --system-no-talk-name=net.hadess.SensorProxy) $([ '$C' = bt ] && echo --system-no-talk-name=org.bluez) $([ '$C' = gamepad ] && echo --nodevice=input) --filesystem='$HT' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' '$C'
   if [ '$C' = update ]; then   # the update between two starts (no world runs), then a start without a change
     flatpak update --user -y --noninteractive --commit='"$FP_UPDATE_COMMIT"' '$ID'//'$BR' > '$O'/update.txt 2>&1; echo "update rc $?" >> '$O'/update.txt
@@ -554,12 +564,18 @@ case $C in
     chk "the earlier data moved whole: its registry, its links, an app's file" "grep -q 'dalvik-cache -> /run/ahl/boot' $O/datadir.txt && grep -q 'resource-cache -> /run/ahl/resource-cache' $O/datadir.txt && grep -qx kept $O/datadir.txt && ! grep -q ' broker.lock\$' $O/datadir.txt"
     chk "the new data directory has this layout" "grep -qx 'AHL 0.9.9 device world' $O/datadir.txt"
     chk "apk-starter stop: stopped, no error message of the instance's end (kill -1)" "grep -q '^stopped' $O/stop.txt && ! grep -q 'kill: (-1)' $O/broker.log $O/boot.txt $O/stop.txt";;
+  docfile)
+    chk "apk-starter boot: the broker serves; the app installed" "grep -q '^boot rc 0 ' $O/boot.txt && grep -q 'Success' $O/install-st.txt"
+    chk "a second instance with the desktop entry's command (--file-forwarding): the file through the document portal, the app started" "grep -qx 'rc 0' $O/docfile.txt"
+    chk "... the app gets it as a content Uri of AhlDesktopFiles' provider (VIEW, text/plain) and reads it" "grep -qE 'ST file android.intent.action.VIEW text/plain content://io.github.jimbambuli.apkstarter.desktop.documents/document/f%3A[0-9]+ read hallo datei' $O/log/io.github.jimbambuli.ahl.st.log"
+    chk "... read only, no other file of the provider" "grep -q 'ST file write denied' $O/log/io.github.jimbambuli.ahl.st.log && grep -q 'ST file other denied' $O/log/io.github.jimbambuli.ahl.st.log"
+    chk "apk-starter stop: stopped" "grep -q '^stopped' $O/stop.txt";;
   devall)
     chk "with the host's /dev (override devices=all) the start fails within 30 s" "grep -qE '^boot rc [1-9][0-9]* ([0-9]|[12][0-9]|30) s' $O/boot.txt"
     chk "... with the reason, named to the user" "grep -q 'cannot make /dev/__properties__: this sandbox has the host.s /dev: an override gives it all devices (devices=all' $O/broker.log && grep -q 'devices=all' $O/boot.txt"
     chk "... and nothing of the world started" "! grep -q 'broker: serving\|property service' $O/broker.log";;
 esac
-case $C in session|olddata|devall) ;; *) chk "the Codec2 HAL stays up: its VA-API helper links the runtime's FFmpeg" "grep -q 'hals: started vendor.media.c2-ahl' $O/broker.log && ! grep -q 'vendor.media.c2-ahl exited' $O/broker.log";; esac
+case $C in session|olddata|devall|docfile) ;; *) chk "the Codec2 HAL stays up: its VA-API helper links the runtime's FFmpeg" "grep -q 'hals: started vendor.media.c2-ahl' $O/broker.log && ! grep -q 'vendor.media.c2-ahl exited' $O/broker.log";; esac
 chk "no linker refusal (the broker, the world's log, the apps' logs: ART's dlopen of an app's odex by its real path)" "! grep -q 'not accessible for the namespace' $O/broker.log $O/logcat.txt $O/log/*.log"
 chk "every process ended with the sandbox" "[ ! -s $O/left.txt ]"
 cat $O/summary.txt; exit $ok

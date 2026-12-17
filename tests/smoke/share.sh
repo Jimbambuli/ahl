@@ -1,47 +1,47 @@
 #!/bin/bash
-# Smoke test "share": the "open with" chooser (framework ResolverActivity), the share sheet (AOSP IntentResolver) and the desktop
-# targets (ahl.DesktopOpen, a fake portal on the session bus: portalfake.py) with io.github.jimbambuli.ahl.share in gui.sh.
-# usage: share.sh TREE OUTDIR    exit 0 if every action passed and the portal got what it should (OUTDIR/summary.txt)
-T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); B=$(readlink -f $T/broker); ok=0
-rm -f $O/portal.log $O/summary.txt
-D=io.github.jimbambuli.apkstarter.desktop; C=com.android.intentresolver; A=io.github.jimbambuli.ahl.share
-export AHL_SYSAPPS=1 AHL_GUI_HELPER="python3 -I $B/portalfake.py"
-# SHARE_PORTAL=impl: a real xdg-desktop-portal on the test's session bus (portalimpl.sh) instead of the fake; what the
-# desktop opens is the test desktop's default program (OUTDIR/opened.log)
-[ "$SHARE_PORTAL" = impl ] && export AHL_GUI_HELPER="env AHL_IMPL_OPENED=$O/opened.log bash $B/portalimpl.sh $O/impl" && rm -f $O/opened.log
-bash $B/gui.sh $T $O/gui $B/sharetest.apk $A 10160 "" \
-  "click:Open link=>SH started Open link" wait:4 app:$D "see:Share viewer" "see:Desktop application" shot:resolver "click:Desktop application" wait:1 shot:selected "click:Just once" wait:2 app:$A \
-  "click:Open link" wait:4 app:$D shot:second "see:Use a different app" "click:Always" wait:2 app:$A \
-  "click:Open link=>SH started Open link" wait:2 \
-  "click:Open file=>SH started Open file" wait:2 "click:Open without grant" wait:2 "click:Write mail" wait:2 \
-  "click:Share text" wait:6 app:$C shot:chooser "see:Share receiver" "click:E-mail (desktop)" wait:3 app:$A \
-  "click:Share file" wait:4 app:$C "click:Desktop application" wait:3 app:$A \
-  "click:Share text" wait:4 app:$C "click:Share receiver" wait:2 app:$A "waitlog:SH receiver Hallo Welt" > $O/gui.txt 2>&1
-R=$?
-cp $O/gui/helper.log $O/portal.log 2>/dev/null
-chk() { if grep -qE -- "$2" $3; then echo "ok   $1: $(grep -oE -- "$2" $3 | head -1 | cut -c1-200)"; else echo "FAIL $1   ($2)"; ok=1; fi; }
-{
-if [ $R = 0 ]; then echo "ok   actions"; else echo "FAIL actions ($O/gui.txt)"; ok=1; fi
-chk "resolver" 'SH resolve https com.android.internal.app.ResolverActivity' $O/gui/app.log
-if [ "$SHARE_PORTAL" = impl ]; then   # what the real portal gave the test desktop (its program, its mail backend)
-I=$O/impl/impl.log; P=$O/opened.log
-chk "link to the desktop (real portal)" "OPENED https://example.org/a\\?b=c" $P
-chk "file to the desktop (real portal)" "OPENED (file://)?/.*/desktop-open/[a-z0-9]+/bild.png" $P
-chk "no file without a grant" "desktop open .*no access to content://io.github.jimbambuli.ahl.share.files/bild.png" $O/gui/broker.log
-chk "mail (real portal)" "ComposeEmail .*'addresses': .'a@example.org'.*'body': 'Text'.*'subject': 'Gruss'" $I
-chk "shared text as mail (real portal)" "ComposeEmail .*'body': 'Hallo Welt'" $I
-n=$(grep -c "OPENED https" $P)
-if [ $n = 3 ]; then echo "ok   always: the third link without a question"; else echo "FAIL always ($n links)"; ok=1; fi
-chk "shared file (real portal)" "ComposeEmail .*'attachments': \[.*/desktop-open/[a-z0-9]+/bild.png" $I
-else
-chk "link to the desktop" 'OpenURI https://example.org/a\?b=c' $O/portal.log
-chk "file to the desktop" "OpenFile .*/desktop-open/[a-z0-9]+/bild.png same=True bytes=b.*PNG.* .'ask': True" $O/portal.log
-chk "no file without a grant" 'desktop open .*no access to content://io.github.jimbambuli.ahl.share.files/bild.png' $O/gui/broker.log
-chk "mail" "ComposeEmail .*'addresses': .'a@example.org'.*'body': 'Text'.*'subject': 'Gruss'" $O/portal.log
-chk "shared text as mail" "ComposeEmail .*'body': 'Hallo Welt'.*'subject': 'Betreff'" $O/portal.log
-n=$(grep -c 'OpenURI https' $O/portal.log)
-if [ $n = 3 ]; then echo "ok   always: the third link without a question"; else echo "FAIL always ($n links)"; ok=1; fi
-chk "shared file" "ComposeEmail .*'attachment_fds': ..*bild.png same=True|OpenFile .*bild.png" $O/portal.log
-fi
-} > $O/summary.txt
-cat $O/summary.txt; exit $ok
+# Smoke test "share": the desktop's programs as targets of Android's choosers (AhlDesktopFiles' activities "Desktop
+# application" and "E-mail (desktop)", ahl.DesktopOpen) on the device world (world.sh) with tests/smoke/portalfake.py as the
+# OpenURI and Email portals on a session bus of the test's own, never the desktop's. io.github.jimbambuli.ahl.share (sharetest):
+#   targets  what Android's choosers list for its intents (queryIntentActivities): the desktop's targets beside the app's own
+#   link     a https link: OpenURI.OpenURI
+#   file     its file (a content Uri of its provider, with a read grant): OpenFile of a copy with the file's name, the
+#            desktop asks for the program (ask), the copy's bytes are the file's
+#   nogrant  the same file without a grant: the target may not read it, nothing goes to the desktop
+#   mail     a mailto: link with a text: ComposeEmail with address, subject, body
+#   sharetext, sharefile, mailfile  shared text as an e-mail; a shared file to a desktop program; a shared file as an
+#            attachment of an e-mail
+# The choosers' own windows (ResolverActivity, IntentResolver) are AOSP's and not driven here (world.sh's views carry no text).
+# usage: share.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
+. $(dirname $0)/world.sh; world_init "$1" "$2"
+A=io.github.jimbambuli.ahl.share D=io.github.jimbambuli.ahl.desktopfiles
+dbus-daemon --session --nofork --print-address=1 --address=unix:path=$O/ses > $O/bus.txt & BD=$!
+for i in $(seq 50); do [ -s $O/bus.txt ] && break; sleep 0.1; done
+export DBUS_SESSION_BUS_ADDRESS=$(head -1 $O/bus.txt)
+python3 -I $B/portalfake.py $O/pf > $O/portal.log 2>&1 & PF=$!
+for i in $(seq 50); do dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Desktop 2>/dev/null | grep -q true && break; sleep 0.1; done
+world_start
+install_apks $B/sharetest.apk
+start share $A/.Main --es go link,file,nogrant,mail,sharetext,sharefile,mailfile
+waitfor 'SH done' 60
+for i in $(seq 100); do [ $(grep -cE '^(OpenURI|OpenFile|ComposeEmail) ' $O/portal.log) -ge 6 ] && break; sleep 0.1; done; sleep 1
+world_stop
+kill $PF $BD 2>/dev/null; wait $PF $BD 2>/dev/null
+applog $A > $O/app.log
+P=$O/portal.log X=$O/app.log
+c() { if grep -qE -- "$2" $3 2>/dev/null; then echo "ok   $1"; else echo "FAIL $1   ($2)"; ok=1; fi >> $O/summary.txt; }
+c "choosers list the desktop: a link (beside the app's viewer)" "^SH targets view-https .*$A/$A.Main\\\$Viewer=Share viewer.* $D/$D.DesktopOpen=Desktop application" $X
+c "... a file" "^SH targets view-file .*$D/$D.DesktopOpen=Desktop application" $X
+c "... shared text (beside the app's receiver): as an e-mail" "^SH targets send-text .*$D/$D.DesktopMail=E-mail \\(desktop\\)" $X
+c "... a shared file: a desktop program, an e-mail" "^SH targets send-file .*$D/$D.DesktopOpen=Desktop application.*$D/$D.DesktopMail=E-mail \\(desktop\\)|^SH targets send-file .*$D/$D.DesktopMail=E-mail \\(desktop\\).*$D/$D.DesktopOpen=Desktop application" $X
+c "... a mailto: link" "^SH targets sendto-mailto .*$D/$D.DesktopMail=E-mail \\(desktop\\)" $X
+no=$(grep -c '^SH FAILED' $X); c "every intent started" "^SH done" $X; [ "$no" = 0 ] || { echo "FAIL ... $no failed" >> $O/summary.txt; ok=1; }
+c "a link to the desktop (OpenURI)" "^OpenURI https://example.org/a\\?b=c \\{\\}" $P
+c "a file to the desktop: a copy with its name, its bytes, the desktop asks for the program" "^OpenFile /.*/desktop-open/[a-z0-9]+/bild.png same=True bytes=b'.x89PNG' \\{'ask': True\\}" $P
+c "... read with the target's grant" "broker: desktop open: OpenFile bild.png from uid" $O/broker.log
+c "no file without a grant: the target may not read it" "desktop open: no access to content://$A.files/bild.png" $L
+c "a mailto: link as an e-mail" "^ComposeEmail  \\{'addresses': \\['a@example.org'\\], 'body': 'Text', 'subject': 'Gruss'\\}" $P
+c "shared text as an e-mail" "^ComposeEmail  \\{'body': 'Hallo Welt', 'subject': 'Betreff'\\}" $P
+c "a shared file to a desktop program" "^OpenFile /.*/desktop-open/[a-z0-9]+/bild.png same=True .*\\{'ask': True\\}" $P
+c "a shared file as an attachment of an e-mail" "^ComposeEmail  \\{'attachment_fds': \\[.*/desktop-open/[a-z0-9]+/bild.png same=True bytes=b'.*x89PNG'.*\\], 'body': 'Bild'\\}" $P
+n=$(grep -c '^OpenFile ' $P); [ "$n" = 2 ] && echo "ok   two files opened (not the one without a grant)" >> $O/summary.txt || { echo "FAIL files opened: $n, not 2" >> $O/summary.txt; ok=1; }
+world_end

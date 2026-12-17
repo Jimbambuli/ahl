@@ -35,6 +35,13 @@ chk "the dialog cancelled: the user's no is kept (menu off)" "[ \$(n 'PrepareIns
 start hello $HE/.Main; sleep 1
 chk "... its window keeps its own id (PREFIX + package), not the starter's" "told '$PRODUCT.$HE Hello'"
 rm $O/pf.menu-no
+# uninstalled (its data with it) and installed again: a new installation, its entry is offered again (the user's no went with
+# the app's settings)
+sh package uninstall $HE > $O/uninstall-hello.txt 2>&1; for i in $(seq 100); do grep -q "desktop entry of $HE removed\|desktop entry of $HE not removed" $O/broker.log && break; sleep 0.1; done
+install_apks $B/hello.apk
+for i in $(seq 100); do [ $(n 'PrepareInstall Hello') = 2 ] && break; sleep 0.1; done; sleep 1
+timeout 120 bash $B/box.sh am cmd config get $HE > $O/config-hello2.txt 2>&1
+chk "uninstalled and installed again: its entry is offered again, the user's no went with it" "grep -q '^Success' $O/uninstall-hello.txt && [ \$(n 'PrepareInstall Hello') = 2 ] && ! grep -q 'menu=off' $O/config-hello2.txt && grep '^Install ' $O/portal.log | grep -qF \"'$PRODUCT.$HE.desktop'\""
 # the portal hangs on Gamepad's PrepareInstall (15 s, the broker's call ends after 10 s); Systest's installation comes meanwhile
 touch $O/pf.menu-hang; install_apks $B/gamepad.apk $B/systest.apk $B/prov.apk
 # the hang ends once the broker has given up on Gamepad's call (its 10 s), before the fake's 15 s are over: the portal's next
@@ -51,10 +58,10 @@ touch $O/pf.menu-fail; kill $PF; wait $PF 2>/dev/null; fake
 cp $O/broker.log $O/broker-1.log; WKEEP=1 world_stop; WH=$H world_start --setenv AHL_DESKTOP_DATA portal
 for i in $(seq 100); do [ $(n 'PrepareInstall Web') = 1 ] && break; sleep 0.1; done; sleep 3
 chk "the next start offers the entry that did not reach the portal, once" "[ \$(n 'PrepareInstall Web') = 1 ] && grep -q 'io.github.jimbambuli.ahl.web has no desktop entry: offered' $O/broker.log"
-chk "... not the ones the desktop lost, the user's no, nor the one the portal hung on (once per installation)" "[ \$(n 'PrepareInstall Start test') = 1 ] && [ \$(n 'PrepareInstall Hello') = 1 ] && [ \$(n 'PrepareInstall Gamepad') = 1 ] && [ \$(n 'PrepareInstall Systest') = 1 ]"
+chk "... not the ones the desktop lost, the user's no, nor the one the portal hung on (once per installation)" "[ \$(n 'PrepareInstall Start test') = 1 ] && [ \$(n 'PrepareInstall Hello') = 2 ] && [ \$(n 'PrepareInstall Gamepad') = 1 ] && [ \$(n 'PrepareInstall Systest') = 1 ]"
 chk "an app without a launcher activity: no entry, no call of the portal for it" "! grep -q 'ahl.prov' $O/portal.log && ! grep -q 'prov.*not removed' $O/broker-1.log $O/broker.log"
 rm $O/pf.menu-fail; cp $O/broker.log $O/broker-2.log; WKEEP=1 world_stop; WH=$H world_start --setenv AHL_DESKTOP_DATA portal; sleep 5
-chk "the dialog ended another way: not offered again at the next start" "[ \$(n 'PrepareInstall [^ ]') = 5 ] && ! grep -q 'has no desktop entry: offered' $O/broker.log"
+chk "the dialog ended another way: not offered again at the next start" "[ \$(n 'PrepareInstall [^ ]') = 6 ] && ! grep -q 'has no desktop entry: offered' $O/broker.log"
 chk "the portal's calls come over one connection per world (xdg-desktop-portal 1.22.1 deadlocks on a peer's disconnect during PrepareInstall)" "[ \$(grep -o 'from :[0-9.]*' $O/portal.log | sort -u | wc -l) -le 3 ]"
 world_stop
 kill $PF $BD 2>/dev/null; wait $PF $BD 2>/dev/null

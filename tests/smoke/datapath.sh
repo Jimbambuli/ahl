@@ -46,6 +46,9 @@ if [ "$mode" = in ]; then
   lines $AB NSP | tail -n +$(( $(wc -l < $O/app-isoapp2.txt) + 1 )) > $O/app-isoapp2-again.txt
   { [ -L $R/user/0 ] && [ -d $R/data ] && [ ! -L $R/data ] && echo "root now: user/0 -> $(readlink $R/user/0), data a directory" || echo "root now: not as expected"; } >> $O/old-root.txt
   echo "where $([ -f /.flatpak-info ] && echo flatpak || echo native)" > $O/where.txt
+  # the world's /data as the system services have it: /data/data the directory of user 0's data, /data/user/0 a link to it
+  { echo "user0 $(readlink /data/user/0)"; [ -d /data/data ] && [ ! -L /data/data ] && echo "data a directory"
+    echo "data $(ls /data/data | tr '\n' ' ')"; echo "same $([ /data/data/$A -ef /data/user/0/$A ] && echo yes)"; } > $O/world-data.txt 2>&1
   : > $O/in-done; exit 0
 fi
 
@@ -100,6 +103,11 @@ if [ "$mode" = check ]; then
     "[ \"\$(g cache)\" = /data/data/$ST/cache ] && [ \"\$(g external)\" = /storage/emulated/0/Android/data/$ST/files ] && [ \"\$(g uuid)\" = $DEF ]"
   chk "... a shared user id's directory of the shared storage, which that sandbox sees with all of the storage, resolves to the device's path there" \
     "[ \"\$(g probe)\" = /storage/emulated/0/Android/data/$S1/files ]"
+  chk "... that directory is one there, not a link (lstat, readlink: EINVAL), as the directory it is on a device" \
+    "[ \"\$(g probedir-link)\" = false ] && [ \"\$(g probedir-dir)\" = true ] && [ \"\$(g probedir-readlink)\" = notlink ]"
+  echo "note the names in Android/ there: $(g android) (a shared user id's directory .uid-UID: NAMED DEVIATION, hidden, .nomedia)" >> $O/summary.txt
+  chk "the world's /data (the system services'): /data/data the directory of user 0's data, /data/user/0 a link to it, an app's data by both names" \
+    "grep -qx 'user0 ../data' $O/world-data.txt && grep -qx 'data a directory' $O/world-data.txt && grep -q '^data .*$A ' $O/world-data.txt && grep -qx 'same yes' $O/world-data.txt"
   exit $ok
 fi
 

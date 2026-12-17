@@ -14,6 +14,16 @@ if [ "$C" = olddata ] || [ "$C" = devall ]; then D=$XDG_DATA_HOME/ahl; unset AHL
   { ls -la ${D%/*}; cat $D/layout; ls -la $D.earlier-1 $D.earlier-1/broker; cat $D.earlier-1/apps/old.app/ce/file; } > $O/datadir.txt 2>&1
   cp $D/log/broker.log $O/broker.log 2>/dev/null; cp -r $D/log $O/ 2>/dev/null; exit 0
 fi
+# docfile: the world as the user starts it (apk-starter boot), the app st installed; then the desktop entry's command in a
+# second instance of the Flatpak (devcase.sh, once OUTDIR/docfile-want is there) opens a file of the desktop with it
+if [ "$C" = docfile ]; then unset AHL_HOME; D=$XDG_DATA_HOME/ahl
+  t0=$(date +%s); timeout 120 apk-starter boot > $O/boot.txt 2>&1; echo "boot rc $? $(( $(date +%s)-t0 )) s" >> $O/boot.txt
+  timeout 120 apk-starter install $A/st.apk > $O/install-st.txt 2>&1
+  touch $O/docfile-want; for i in $(seq 1200); do [ -e $O/docfile-done ] && break; sleep 0.1; done
+  for i in $(seq 100); do grep -qs 'ST file other' $D/log/io.github.jimbambuli.ahl.st.log && break; sleep 0.1; done
+  timeout 60 apk-starter stop > $O/stop.txt 2>&1; echo "stop rc $?" >> $O/stop.txt; sleep 2
+  cp $D/log/broker.log $O/broker.log 2>/dev/null; cp -r $D/log $O/ 2>/dev/null; exit 0
+fi
 # setup, setupneg: the world as the user starts it, apk-starter in the Flatpak (the broker an instance of its own), then the
 # starter app's setups of Aurora Store and microG (tests/probes/setup/setupcheck.sh); apk-starter stop ends it
 if [ "$C" = setup ] || [ "$C" = setupneg ]; then

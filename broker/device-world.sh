@@ -108,6 +108,14 @@ fi
 # overrides of compatibility changes, which it keeps over a restart)
 mkdir -p $AHL_REG $AHL_APPS $AHL_SYS/system $AHL_SYS/tombstones $AHL_SYS/dalvik-cache $AHL_SYS/fonts/files $AHL_SYS/fonts/config $AHL_SYS/misc/appcompat $AHL_STORE $AHL_LOG $AHL_RUN/sock $AHL_RUN/shell
 [ -e $AHL_SYS/app ] || ln -s $AHL_REG $AHL_SYS/app
+# /data/resource-cache (init.rc post-fs-data: mkdir 0771 system system): idmap2d's idmaps, which every app reads (box.sh appzygote)
+mkdir -p $AHL_SYS/resource-cache
+# /data/data holds the credential protected data of user 0 and /data/user/0 is a symbolic link to it, as vold makes them on a
+# device (FsCrypt.cpp: prepare_subdirs, symlink "/data/data" at /data/user/0): the system services find an app's data by
+# both names. The link is relative, so that the world's /data resolves alike outside the world's sandbox. A world of
+# before kept that data in user/0: that directory becomes data (the installd stand-in's links in it stay valid: absolute)
+[ -d $AHL_SYS/user/0 ] && [ ! -L $AHL_SYS/user/0 ] && [ ! -e $AHL_SYS/data ] && mv -T $AHL_SYS/user/0 $AHL_SYS/data
+mkdir -p $AHL_SYS/data $AHL_SYS/user; [ -L $AHL_SYS/user/0 ] || ln -s ../data $AHL_SYS/user/0
 # the zygote's start (app_process maybeCreateDalvikCache, before it forks the system server): the global dalvik-cache of its ISA,
 # where ART Service has artd write the code of the apps on read-only partitions (APEXes, /product); the broker is the system
 # server started without a zygote
