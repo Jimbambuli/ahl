@@ -101,6 +101,9 @@
 #   crash  the broker killed, as a crash ends it (apk-starter in the Flatpak with its own data directory, the broker an instance
 #          of its own): the next command, at once, reaches no broker, waits for the crashed one's instance to end, starts the
 #          next broker itself and is answered; no `apk-starter stop` in between (natively the part starter)
+#   home   AHL_HOME naming a data directory outside the sandbox directory, or one below it: apk-starter refuses it at once
+#          with the reason (any other directory than the sandbox directory itself would be given to sub-sandboxes by descriptors,
+#          more than a portal call takes), nothing is made there; the sandbox directory named through a link is its own
 #   devall an override with devices=all (the host's /dev in the sandbox, made in this installation and undone after the case):
 #          apk-starter's start fails at once with the reason, nothing hangs or is left
 #   fds    the sandboxes of every kind (box.sh: the shell's, native services' (idmap2d's too), the system's packages', an app's
@@ -627,6 +630,11 @@ case $C in
     chk "the world's links name the new place, none the old one, none dangles in its /data" "grep -qx 'links to the old place 0' $O/datadir.txt && grep -qE '^links to the new place [1-9]' $O/datadir.txt && grep -qx 'dangling links in broker/ 0' $O/datadir.txt"
     chk "dalvik-cache, keychain, resource-cache directly in the data directory, the world's /data links there" "[ \$(grep -c '^link .* /.*/sandbox/\(dalvik-cache\|keychain\|resource-cache\)\$' $O/datadir.txt) = 3 ]"
     chk "the world starts on it; hello starts (onResume)" "grep -q '^start rc 0' $O/start.txt && ! grep -q 'resumed before \([0-9]*\) after \1\$' $O/start.txt && grep -q '^stopped' $O/stop.txt";;
+  home)
+    chk "AHL_HOME outside the sandbox directory: refused at once with the reason, nothing made there" "grep -q 'apk-starter: AHL_HOME (.*) is not the Flatpak.s sandbox directory' $O/home-out.txt && grep -qx 'rc 1' $O/home-out.txt && grep -qx 'made 0' $O/home-out.txt"
+    chk "... a directory in it, below it: refused the same way" "grep -q 'apk-starter: AHL_HOME (.*) is not the Flatpak.s sandbox directory' $O/home-in.txt && grep -qx 'rc 1' $O/home-in.txt && grep -qx 'made 0' $O/home-in.txt"
+    chk "AHL_HOME naming the sandbox directory (through a link): the world starts on it" "grep -qx 'rc 0' $O/home-link.txt && grep -q ' uid [0-9]* system' $O/home-link.txt"
+    chk "apk-starter stop: stopped" "grep -q '^stopped' $O/stop.txt";;
   docfile)
     chk "apk-starter boot: the broker serves; the app installed" "grep -q '^boot rc 0 ' $O/boot.txt && grep -q 'Success' $O/install-st.txt"
     chk "a second instance with the desktop entry's command (--file-forwarding): the file through the document portal, the app started" "grep -qx 'rc 0' $O/docfile.txt"
@@ -651,8 +659,8 @@ case $C in
     chk "... with the reason, named to the user" "grep -q 'cannot make /dev/__properties__: this sandbox has the host.s /dev: an override gives it all devices (devices=all' $O/broker.log && grep -q 'devices=all' $O/boot.txt"
     chk "... and nothing of the world started" "! grep -q 'broker: serving\|property service' $O/broker.log";;
 esac
-case $C in session|olddata|devall|docfile|jdwp) ;; *) chk "the Codec2 HAL stays up: its VA-API helper links the runtime's FFmpeg" "grep -q 'hals: started vendor.media.c2-ahl' $O/broker.log && ! grep -q 'vendor.media.c2-ahl exited' $O/broker.log";; esac
-case $C in session|olddata|devall|crash) ;; *) chk "the Codec2 HAL stays up: its VA-API helper links the runtime's FFmpeg" "grep -q 'hals: started vendor.media.c2-ahl' $O/broker.log && ! grep -q 'vendor.media.c2-ahl exited' $O/broker.log";; esac
+case $C in session|olddata|devall|docfile|jdwp|home) ;; *) chk "the Codec2 HAL stays up: its VA-API helper links the runtime's FFmpeg" "grep -q 'hals: started vendor.media.c2-ahl' $O/broker.log && ! grep -q 'vendor.media.c2-ahl exited' $O/broker.log";; esac
+case $C in session|olddata|devall|crash|home) ;; *) chk "the Codec2 HAL stays up: its VA-API helper links the runtime's FFmpeg" "grep -q 'hals: started vendor.media.c2-ahl' $O/broker.log && ! grep -q 'vendor.media.c2-ahl exited' $O/broker.log";; esac
 chk "no linker refusal (the broker, the world's log, the apps' logs: ART's dlopen of an app's odex by its real path)" "! grep -q 'not accessible for the namespace' $O/broker.log $O/logcat.txt $O/log/*.log"
 chk "every process ended with the sandbox" "[ ! -s $O/left.txt ]"
 cat $O/summary.txt; exit $ok

@@ -24,7 +24,7 @@
 #        apk-starter boot                the broker, without a window
 # The broker is never part of the command that starts it: natively a session of its own, in a Flatpak an instance of its
 # own (flatpak-spawn), which outlives the command's instance.
-# Data: AHL_HOME (default natively $XDG_DATA_HOME/ahl, in a Flatpak ~/.var/app/<id>/sandbox): reg/ (installed packages), apps/
+# Data: AHL_HOME (default natively $XDG_DATA_HOME/ahl, in a Flatpak ~/.var/app/<id>/sandbox, there no other): reg/ (installed packages), apps/
 # (their data), broker/ (the broker's), storage/ (shared storage), log/ (broker.log, PACKAGE.log ...), run/ (sockets, locks:
 # nothing to keep), the sandboxes' views; layout.sh.
 # The broker gets from here what the Android world may use of the desktop, never more: PipeWire for the audio HAL
@@ -34,6 +34,13 @@ set -e
 T=${AHL_TREE:-$(cd "$(dirname "$0")/.." && pwd)}; export AHL_TREE=$T   # for the broker command, which runs the resolved $AHL_B/apk-starter
 D=${XDG_DATA_HOME:-$HOME/.local/share}
 . $T/broker/layout.sh; W=${AHL_HOME:-$(ahl_home)}; NAMED=${AHL_HOME:+1}; ahl_layout $W   # (NAMED: a data directory named by AHL_HOME)
+# In a Flatpak the data directory is the sandbox directory: the portal gives a sub-sandbox the directories in it by their
+# names (layout.sh: ahl_expose); those of any other directory each take a descriptor of the portal call, more than the
+# session bus takes for one message (16)
+if [ -f /.flatpak-info ] && [ -n "$NAMED" ]; then
+  [ "$(readlink -m "$W")" = "$(readlink -m "$(ahl_home)")" ] || { echo "apk-starter: AHL_HOME ($W) is not the Flatpak's sandbox directory $(ahl_home): in the Flatpak the data directory is that one (unset AHL_HOME)" >&2; exit 1; }
+  W=$(ahl_home); ahl_layout $W   # by that path (the sub-sandboxes have no other)
+fi
 export AHL_B=$(readlink -f $T/broker) AHL_N=$(readlink -f $T/own)
 STARTER=io.github.jimbambuli.apkstarter VERSION=0.9.9 ALLOW_OLD=
 running() { ! flock -n $W/broker.lock true; }

@@ -94,6 +94,16 @@ if [ "$C" = move ]; then unset AHL_HOME; D=$2; P=io.github.jimbambuli.ahl.hello
     cat $D/layout; } > $O/datadir.txt 2>&1
   cp $D/log/broker.log $O/broker.log 2>/dev/null; cp -r $D/log $O/ 2>/dev/null; exit 0
 fi
+# home: AHL_HOME in the Flatpak names a data directory outside the sandbox directory (OUTDIR), one in it below it, the
+# sandbox directory itself through a link: the first two refused at once, nothing made there; the third is apk-starter's own
+if [ "$C" = home ]; then D=$2
+  for h in out in; do x=$O/home-$h; [ $h = in ] && x=$D/home-in; mkdir -p $x
+    AHL_HOME=$x timeout 60 apk-starter list > $O/home-$h.txt 2>&1; echo "rc $?" >> $O/home-$h.txt; echo "made $(ls -A $x | wc -l)" >> $O/home-$h.txt; done
+  rmdir $D/home-in; ln -sfn $D $O/home-link
+  AHL_HOME=$O/home-link timeout 120 apk-starter list > $O/home-link.txt 2>&1; echo "rc $?" >> $O/home-link.txt
+  timeout 60 apk-starter stop > $O/stop.txt 2>&1; echo "stop rc $?" >> $O/stop.txt; sleep 2
+  cp $D/log/broker.log $O/broker.log 2>/dev/null; cp -r $D/log $O/ 2>/dev/null; exit 0
+fi
 # setup, setupneg: the world as the user starts it, apk-starter in the Flatpak (the broker an instance of its own), then the
 # starter app's setups of Aurora Store and microG (tests/probes/setup/setupcheck.sh); apk-starter stop ends it
 if [ "$C" = setup ] || [ "$C" = setupneg ]; then
