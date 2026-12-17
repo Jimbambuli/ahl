@@ -60,7 +60,9 @@ struct dma_buf_export_sync_file {
 namespace aidl::android::hardware::graphics::composer3::impl {
 namespace {
 
-constexpr int64_t kGoneAfterNs = 500000000;   // a task without layers for this long is gone (not between two of its frames)
+// a task without layers for this long is hidden, not between two of its frames: Android hides a living task (an opaque task
+// above it fills the display, TaskFragment.getVisibility; moved to the back), or removes it ("removed" comes then)
+constexpr int64_t kGoneAfterNs = 500000000;
 // a task with layers waits for the broker's word on it (ahl.DesktopTasks tells "app" or "home" as soon as Android knows the
 // task's kind, and every task when the bridge connects); none in this time is an error in the log, the task stays without a
 // window until it comes. The bridge connects every 500 ms (loop), the broker tells within milliseconds; one second covers a
@@ -251,6 +253,12 @@ struct WaylandFrameComposer::State {
         bool configured = false, activated = false, shown = false;
         int32_t z = 0;           // the highest z of its layers in the last frame
         int64_t missingSince = 0;   // the first frame without layers of it, 0 while it has some
+        // Android hides the task while it lives (no layers for kGoneAfterNs): its window stays with its last frame (its
+        // planes keep their buffers), in the desktop's task bar and window switcher, as AOSP's desktop mode keeps a hidden
+        // task in its task bar (owner's decision 17.12.2026, R4); the desktop's activation of it brings the task to the front
+        // ("focus": setFocusedTask). Its layers again show it again
+        bool hidden = false;
+        bool covered() const { return missingSince != 0; }   // no layers now: what the window shows is not on the display
         int64_t seenAt = 0;         // its first frame with layers; it has no toplevel until the broker told its app
         bool overdue = false;       // not told within kToldWithinNs (logged once)
         std::string appId;          // its xdg_toplevel's
@@ -370,6 +378,9 @@ struct WaylandFrameComposer::State {
     std::set<int32_t> fingers;
     bool finger() const { return pointerTask != nullptr && fingers.count(pointerTask->id) != 0; }
     uint32_t band = 0;   // the pointer is on the resize band of pointerTask's window: its edges (xdg_toplevel resize_edge), 0: not
+    // the pointer hovers over Android's window of pointerTask (BTN_TOOL_MOUSE told): not on the band, not over a window of a
+    // task without layers (its last frame: the display has another task's there, which must not get the pointer)
+    bool hovering = false;
     // the pointer's look over a window: the desktop draws it. A window sets it when the pointer enters (the default, the
     // resize band's arrows), Android's window under it then its icon (EventHubSource's WirePointer): a shape of the desktop's
     // theme (cursor-shape-v1), or an app's own bitmap on a surface of the pointer (wl_pointer.set_cursor)
@@ -644,7 +655,16 @@ void pointerMotion(void* data, wl_pointer*, uint32_t, wl_fixed_t x, wl_fixed_t y
     if (band != 0 && st->band == 0) st->pointerOut();   // from the window onto its band
     if (band == 0 && st->band != 0) st->pointerIn();    // and back (Android's window chooses its icon again)
     st->band = band;
-    if (band != 0 || (st->finger() && st->buttons == 0)) return;
+    if (band != 0) return;
+    if (st->pointerTask->covered()) {   // the task's last frame: nothing of the display is there
+        if (st->hovering) st->pointerOut();
+        return;
+    }
+    if (!st->hovering && !st->finger()) {   // the task shown again under the pointer
+        st->pointerIn();
+        return;
+    }
+    if (st->finger() && st->buttons == 0) return;
     st->touchAt();
     st->sync(kTouch);
 }
@@ -661,6 +681,11 @@ void pointerButton(void* data, wl_pointer*, uint32_t serial, uint32_t, uint32_t 
             ALOGI("hwc3-wayland: task %d: resize from the band, edges %u", st->pointerTask->id, st->band);
             xdg_toplevel_resize(st->pointerTask->toplevel, st->seat, serial, st->band);
         }
+        return;
+    }
+    if (st->pointerTask->covered()) {   // the desktop activates the window ("focus": the task comes to the front)
+        ALOGI("hwc3-wayland: pointer button %u %s on task %d, whose layers Android hides: not Android's", button,
+              pressed ? "down" : "up", st->pointerTask->id);
         return;
     }
     if (st->finger()) {   // the left button is a finger
@@ -702,7 +727,7 @@ void pointerFrame(void* data, wl_pointer*) {
     const int32_t v = st->wheel120[0], h = st->wheel120[1];
     st->wheel120[0] = st->wheel120[1] = 0;
     st->wheelValue120 = false;
-    if (st->pointerTask == nullptr || st->band != 0 || st->finger() || (v == 0 && h == 0)) return;
+    if (st->pointerTask == nullptr || st->band != 0 || st->finger() || (v == 0 && h == 0) || st->pointerTask->covered()) return;
     if (v != 0) st->input(kTouch, EV_REL, REL_WHEEL_HI_RES, -v);
     if (h != 0) st->input(kTouch, EV_REL, REL_HWHEEL_HI_RES, h);
     st->sync(kTouch);
@@ -1035,20 +1060,25 @@ void State::pointerFromAndroid() {
 
 // the pointer comes over the task's window (it hovers there) or leaves it (a drag ends where it left; a finger's touch ends)
 void State::pointerIn() {
-    if (finger()) return;
+    if (finger() || pointerTask->covered()) return;
     touchAt();
     input(kTouch, EV_KEY, BTN_TOOL_MOUSE, 1);
     sync(kTouch);
+    hovering = true;
 }
 void State::pointerOut() {
     if (finger()) {
         if (buttons) input(kTouch, EV_KEY, BTN_TOUCH, 0);
+    } else if (!hovering) {
+        buttons = 0;
+        return;
     } else {
         for (uint32_t i = 0; i < 32; i++)
             if (buttons & (1u << i)) input(kTouch, EV_KEY, static_cast<int32_t>(BTN_MOUSE + i), 0);
         input(kTouch, EV_KEY, BTN_TOOL_MOUSE, 0);
     }
     buttons = 0;
+    hovering = false;
     sync(kTouch);
 }
 
@@ -1213,7 +1243,7 @@ void State::createSystemToplevel(Task* t) {
 }
 
 void State::destroyToplevel(Task* t) {
-    if (pointerTask == t) pointerTask = nullptr, band = 0;
+    if (pointerTask == t) pointerTask = nullptr, band = 0, hovering = false;
     if (activeTask == t->id) {
         activeTask = 0;
         seatFocus();
@@ -1435,9 +1465,10 @@ std::map<int32_t, std::array<int32_t, 5>> State::bounds(Display* display) const 
     return seen;
 }
 
-// A task seen the first time gets its toplevel once the broker told its app (now, or later in taskLine), one without layers
-// in the frames of kGoneAfterNs loses it (loop); its layers again (Android shows the task again: the task above it went,
-// or a start brought it to the front) make a new one with the name told. Android's top task is the one with the highest layer.
+// A task seen the first time gets its toplevel once the broker told its app (now, or later in taskLine); one without layers
+// in the frames of kGoneAfterNs is hidden (loop): its window keeps its last frame until its layers come again (Android shows
+// the task again: the task above it went, or the desktop's activation or a start brought it to the front). A task hidden
+// before it had a window gets one with the name told when its layers come. Android's top task is the one with the highest layer.
 void State::layout(Display* display, int64_t now) {
     const std::map<int32_t, std::array<int32_t, 5>> seen = bounds(display);
     for (auto& [id, t] : tasks)
@@ -1461,6 +1492,11 @@ void State::layout(Display* display, int64_t now) {
         }
         const bool resized = b[2] - x != t->w || b[3] - y != t->h;
         t->x = x, t->y = y, t->w = b[2] - x, t->h = b[3] - y, t->z = b[4], t->missingSince = 0;
+        if (t->hidden) {   // Android shows the hidden task again: its window shows its frames again
+            t->hidden = false;
+            ALOGI("hwc3-wayland: task %d: layers again, its window shows them", id);
+            tell("shown %d", id);
+        }
         if (t->system() && t->toplevel != nullptr && resized) {   // Android's new size (createToplevel)
             xdg_toplevel_set_min_size(t->toplevel, logical(t->w), logical(t->h));
             xdg_toplevel_set_max_size(t->toplevel, logical(t->w), logical(t->h));
@@ -1765,7 +1801,16 @@ void State::loop() {
         {
             std::unique_lock l(mu);
             for (auto it = tasks.begin(); it != tasks.end();) {
-                if (it->second->missingSince == 0 || now - it->second->missingSince < kGoneAfterNs) {
+                Task* t = it->second.get();
+                if (t->missingSince == 0 || now - t->missingSince < kGoneAfterNs || t->hidden) {
+                    ++it;
+                    continue;
+                }
+                if (!t->system() && t->toplevel != nullptr) {   // Android hides a living task: its window stays (Task.hidden)
+                    t->hidden = true;
+                    ALOGI("hwc3-wayland: task %d: no layers for %" PRId64 " ms: Android hides it, its window stays with its"
+                          " last frame", t->id, (now - t->missingSince) / 1000000);
+                    tell("hidden %d", t->id);
                     ++it;
                     continue;
                 }
@@ -2019,11 +2064,12 @@ HWC3::Error WaylandFrameComposer::presentDisplay(
     }
     for (auto it = s.planes.begin(); it != s.planes.end();) {   // layers that are gone, or in the client target now
         State::Plane* p = it->second.get();
-        if (p->seen == s.frames) {
+        auto t = s.tasks.find(p->task);
+        // kept: the planes of a window whose task has no layers now (Android hides it: its window keeps its last frame)
+        if (p->seen == s.frames || (t != s.tasks.end() && t->second->toplevel != nullptr && t->second->covered())) {
             ++it;
             continue;
         }
-        auto t = s.tasks.find(p->task);
         if (t != s.tasks.end()) t->second->dirty = true, t->second->order.clear();
         s.dropSurface(p);
         s.dropBuffers(p);

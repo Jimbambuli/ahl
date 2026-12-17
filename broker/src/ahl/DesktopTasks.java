@@ -43,7 +43,8 @@ import java.nio.charset.StandardCharsets;
  * Lines on /dev/socket/desktop/tasks (the bridge's connection): in "close ID", "focus ID", "blur ID", "refused ID ACTIVE",
  * "resize ID W H" (display pixels), "scale S", "decoration ID client|server" (what the compositor does with the window) and
  * "state ID [maximized] [fullscreen] [tiled]" (both for the world's bars, WindowBar; others are only reported: "gone",
- * "shown"); out "kept ID" (a resize
+ * "shown", "hidden": Android hides the task, its window stays with its last frame until the task is shown again; the
+ * desktop's activation of it, "focus", brings the task to the front); out "kept ID" (a resize
  * left the task's size as it was: the bridge answers the desktop's configure with the window as it is), "pointer ID touch|mouse"
  * (after "app": the pointer over its window is a finger, the app's setting "mouse", or the mouse), "app ID APPID TITLE" (again when
  * the title changes), "minsize ID W H" (after "app" and when it changes: the task's minimal size in display pixels, which
@@ -125,6 +126,16 @@ final class DesktopTasks {
             @Override public void onTaskMovedToFront(ActivityManager.RunningTaskInfo i) { TASKS.execute(() -> tellUntold(atm, ctx)); }
             @Override public void onTaskDescriptionChanged(ActivityManager.RunningTaskInfo i) {
                 TASKS.execute(() -> { if (told.containsKey(i.taskId)) tell(atm, ctx, i, false); else tellUntold(atm, ctx); });
+            }
+            // a task moved to the back (Activity.moveTaskToBack, the back key at a task's root activity): hidden by Android, it
+            // is minimized on the desktop, as AOSP's desktop mode minimizes a task the back key leaves; a task that another
+            // one covers keeps its window (the bridge's "hidden": its last frame) and is no minimized one
+            @Override public void onTaskMovedToBack(ActivityManager.RunningTaskInfo i) {
+                TASKS.execute(() -> {
+                    if (!told.getOrDefault(i.taskId, "").startsWith("app ")) return;
+                    D.log("desktop tasks: task " + i.taskId + " moved to the back: its window minimized");
+                    send("minimize " + i.taskId);
+                });
             }
             @Override public void onTaskRemoved(int id) {
                 TASKS.execute(() -> {
