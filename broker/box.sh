@@ -320,7 +320,8 @@ if [ "$role" = appzygote ]; then
   # overlay's APK by its path (AHL_APP_OVERLAYS from ahl.SystemZygote: their paths; one in /data/app is shown with the app's
   # code). Natively and for the system's packages the directory; in an app's portal sub-sandbox, whose portal call has no
   # descriptor to spare (16 per message), a copy of the idmaps of its overlays in its own root, made at its start (NAMED
-  # DEVIATION: there the app could change that copy, which only its own process reads, and sees no other idmap)
+  # DEVIATION: there the app could change that copy, which only its own process reads, and sees no other idmap; the directory
+  # stays writable for its owner, so that the app's data goes whole when it is removed)
   RC=$(readlink -f $AHL_SYS)/resource-cache; mkdir -p $RC
   OC=; for o in $AHL_APP_OVERLAYS; do [ "${o#/data/app/}" = "$o" ] || OC+=" $(dirname ${o#/data/app/})"; done
   if [ -n "$FP" ]; then [ -L $d/root/misc/keychain ] || rm -rf $d/root/misc/keychain; ln -sfn $KC $d/root/misc/keychain
@@ -352,7 +353,7 @@ if [ "$role" = appzygote ]; then
       for c in $AHL_APP_CODE $OC; do [ -d $AHL_REG/$c ] || continue; mkdir -p $d/root/app/${c%/*} $V/${c%/*}; [ -e $V/$c ] || cp -al $AHL_REG/$c $V/$c; ln -sfn $V/$c $d/root/app/$c; done; fi
     if [ ${#PK[@]} -gt 0 ]; then rm -rf $d/root/resource-cache; ln -sfn $RC $d/root/resource-cache; fs+=(--sandbox-expose-path-ro=$RC)
     else [ ! -L $d/root/resource-cache ] || rm $d/root/resource-cache; [ ! -d $d/root/resource-cache ] || chmod u+w $d/root/resource-cache; rm -rf $d/root/resource-cache; mkdir -p $d/root/resource-cache
-      for o in $AHL_APP_OVERLAYS; do n=${o#/}; n=${n//\//@}@idmap; [ ! -f $RC/$n ] || cp $RC/$n $d/root/resource-cache/; done; chmod 0555 $d/root/resource-cache; fi
+      for o in $AHL_APP_OVERLAYS; do n=${o#/}; n=${n//\//@}@idmap; [ ! -f $RC/$n ] || cp $RC/$n $d/root/resource-cache/; done; fi
     if [ ${#UP[@]} -gt 0 ]; then G=$AHL_APPS/uid-$uid; group "${UP[@]}"; fs+=(--sandbox-expose-path=$G); fi
     if [ -n "$SG" ]; then fs+=(--sandbox-expose-path=$SG)
     elif [ ${#PK[@]} = 0 ]; then for t in data media obb; do fs+=(--sandbox-expose-path=$(own $t $pkg)); done; fi
