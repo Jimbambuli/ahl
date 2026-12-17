@@ -87,6 +87,10 @@ final class Try {
         // to a process not forked for the app's uid (its log: "refused at the socket of uid")
         unix("app-broker", "/dev/socket/rpc_servicemanager", 0); unix("zygote-socket", "/dev/socket/zygote", 0); unix("dnsproxyd", "/dev/socket/dnsproxyd", 0);
         unix("venus", "/dev/socket/venus", 0);
+        // the sockets of the app's child zygotes (android:useAppZygote, frameworks-base-0017): their directory, one of them
+        open("child-zygote-dir", "/dev/socket/zygote_child", DIR);
+        String[] cz = new java.io.File("/dev/socket/zygote_child").list();
+        unix("child-zygote-socket", "/dev/socket/zygote_child/" + (cz != null && cz.length > 0 ? cz[0] : "none"), 0);
         long rs = call(41, 1, 1, 0), rsc = rs < 0 ? rs : call(42, rs, un("/dev/socket/rpc_servicemanager"), 110);
         t("app-broker-session", rsc >= 0 ? call(1, rs, new byte[] {2, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, 16) : rsc);
         if (rs >= 0) { try { Thread.sleep(300); } catch (InterruptedException e) { } call(3, rs); }

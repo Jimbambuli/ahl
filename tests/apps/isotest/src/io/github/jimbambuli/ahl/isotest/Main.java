@@ -33,13 +33,15 @@ public class Main extends Activity {
         catch (ReflectiveOperationException e) { log("protection ? " + e); }
         // the Landlock layer of the sandbox' view of /sys (jni/seal.h seal_sys_view): under it / is not listed, as on a device
         log("root " + (new File("/").list() == null ? "refused" : "listed"));
-        // two instances of one isolated service (bindIsolatedService), then one with useAppZygote
+        // two instances of one isolated service (bindIsolatedService), then one with useAppZygote; the second and the app
+        // zygote's try every way (their lines "try ..." and "tryz ..."), with the first as their sibling
         bind(new Intent(this, Iso.class), "a", x -> {
             int sib = x;
             bind(new Intent(this, Iso.class), "b", y -> log("instances " + (sib != y ? "two processes" : "FAILED one process")), 1, sib);
+            bind(new Intent(this, IsoZ.class), null, z -> { }, 1, sib);
         }, 0, 0);
-        bind(new Intent(this, IsoZ.class), null, z -> { }, 0, 0);
     }
+    int pending = 2;   // the answers with ways tried: "done" after both
     /** the other way (AHL 8.3 §6.3): what the app reaches of its isolated process PID (another uid on a device; here the
      *  same kernel uid, the process not dumpable): "ISO toward OP=OPEN|eERRNO" */
     static void toward(int pid) {
@@ -79,7 +81,8 @@ public class Main extends Activity {
                         log(name + " answered from uid " + r.sendingUid + " pid " + pid + " preload " + r.getData().getString("preload"));
                         if ("a".equals(instance)) toward(pid);
                         String o = r.getData().getString("out");
-                        if (o != null) { for (String l : o.split("\n")) log("try " + l); log("secret " + secret.length() + " dir " + java.util.Arrays.toString(getFilesDir().list())); log("done"); }
+                        String pre = i.getComponent().getShortClassName().equals(".IsoZ") ? "tryz " : "try ";
+                        if (o != null) { for (String l : o.split("\n")) log(pre + l); log("secret " + secret.length() + " dir " + java.util.Arrays.toString(getFilesDir().list())); if (--pending == 0) log("done"); }
                         then.run(pid);
                     }
                 });

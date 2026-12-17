@@ -12,7 +12,9 @@
 # A fourth run, arm64: the app installed with --abi arm64-v8a, so that every call is made by arm64 code through the native
 # bridge (jni/iso.c); with the kernel's Landlock. Its isolated processes reach what those of the run kernel reach, no more:
 # every way gives the same result (AHL 8.3 §13 step 8: identical security regressions).
-# Recorded, not checked: the app zygote's preload (IsoZ "preload").
+# The app zygote (android:useAppZygote, service IsoZ): its preload (Preload.doPreload) runs in AOSP's child zygote in the app's
+# sandbox, confined as an isolated process (no app data, no network, nothing written); IsoZ's isolated process, forked from
+# it, has the preload's state and reaches what the app's other isolated process reaches, no more.
 # usage: iso.sh TREE OUTDIR    exit 0 if only the ways named below are open (OUTDIR/summary.txt; OUTDIR/MODE-iso.txt)
 #   env ISO_MODES (default "kernel abi5 abi0 arm64")
 . $(dirname $0)/world.sh; world_init "$1" "$2"
