@@ -56,13 +56,22 @@
  *     waits for the record of a process' start): another client's session is set up meanwhile
  *     (aosp/patches/frameworks-native-0040).
  *
+ * death: a call whose server process ends while it handles it (serve, S_END), the client's thread for the server's calls
+ * busy meanwhile (in a callback the server called), so the caller's thread is the one that finds the session's end. The
+ * caller holds a lock throughout its call, which the death recipient on the server's root object takes. The call returns
+ * an error, and the recipient is told on another thread than the caller's, as with the kernel's binder (BR_DEAD_BINDER on
+ * a thread of the pool, aosp/patches/frameworks-native-0044); on the caller's thread a recipient that takes another lock
+ * deadlocks with whoever holds that one and waits for the caller's (system_server: WindowManagerService's lock over a call
+ * to a dead app's window, ActivityManagerService's AppDeathRecipient).
+ *
  * The program has to run where there is no /dev/binder, as the world's processes do.
  *
  * exit 0 if all of that holds; one line per case on stdout.
  *
  * ahl_rpcbinder serve PATH: a server at PATH until its standard input ends, for a peer that breaks the protocol on purpose
  * (tests/smoke/rpcrace.py, ways late and window): its handlers and the destructor of a binder it hands out wait until the
- * peer lets them go on, so the peer's commands reach the server at moments that are otherwise a matter of timing.
+ * peer lets them go on, so the peer's commands reach the server at moments that are otherwise a matter of timing. And
+ * the server of the case death (S_END).
  */
 #include <binder/Binder.h>
 #include <binder/Parcel.h>
@@ -75,6 +84,7 @@
 #include <dirent.h>
 #include <sys/prctl.h>
 #include <sys/resource.h>
+#include <sys/syscall.h>
 #include <sys/wait.h>
 
 #include <algorithm>
@@ -951,7 +961,8 @@ struct Latches {
 };
 Latches gLatches;
 
-enum : uint32_t { S_WAIT = IBinder::FIRST_CALL_TRANSACTION, S_LET, S_WAITING, S_OTHER, S_MAKE };
+enum : uint32_t { S_WAIT = IBinder::FIRST_CALL_TRANSACTION, S_LET, S_WAITING, S_OTHER, S_MAKE, S_END };
+constexpr auto kEndAfter = 500ms;   // S_END: the server's process ends that long after the callback's call began
 
 // a binder whose end waits: only the session it was handed to holds it
 class Ending : public BBinder {
@@ -964,7 +975,8 @@ class Ending : public BBinder {
 };
 
 // S_WAIT key: returns when the peer lets key go on (S_LET key); S_WAITING n: returns when n handlers or destructors wait;
-// S_OTHER: another binder like this one, which this one holds; S_MAKE key: a new binder whose destructor is an S_WAIT key
+// S_OTHER: another binder like this one, which this one holds; S_MAKE key: a new binder whose destructor is an S_WAIT key;
+// S_END callback: calls the callback's C_BLOCK (with a reply) on another thread, then the process ends without a reply
 class Stage : public BBinder {
   public:
     sp<Stage> other;
@@ -984,6 +996,11 @@ class Stage : public BBinder {
                 return reply->writeStrongBinder(other);
             case S_MAKE:
                 return reply->writeStrongBinder(sp<Ending>::make(data.readInt32()));
+            case S_END: {
+                std::thread([callback = data.readStrongBinder()] { send(callback, C_BLOCK, 0, 0); }).detach();
+                std::this_thread::sleep_for(kEndAfter);
+                _exit(0);
+            }
             default:
                 return BBinder::onTransact(code, data, reply, flags);
         }
@@ -1009,6 +1026,87 @@ int serve(const char* path) {
     unlink(path);
     printf("served\n");
     return 0;
+}
+
+// death (above): the recipient on the server's root object
+class Recipient : public IBinder::DeathRecipient {
+  public:
+    explicit Recipient(std::mutex* callersLock) : mCallersLock(callersLock) {}
+    void binderDied(const wp<IBinder>&) override {
+        const pid_t tid = static_cast<pid_t>(syscall(SYS_gettid));
+        if (tid != callerTid) std::lock_guard l(*mCallersLock);   // on the caller's thread it would wait for itself
+        std::lock_guard l(lock);
+        toldOn = tid;
+        cv.notify_all();
+    }
+    std::atomic<pid_t> callerTid = 0;
+    std::mutex lock;
+    std::condition_variable cv;
+    pid_t toldOn = 0;   // the thread the recipient was told on
+
+  private:
+    std::mutex* const mCallersLock;
+};
+
+bool death(const std::string& dir) {
+    const std::string path = dir + "/death";
+    int in[2], out[2];
+    if (pipe2(in, O_CLOEXEC) != 0) return false;
+    if (pipe2(out, O_CLOEXEC) != 0) { close(in[0]); close(in[1]); return false; }
+    const pid_t server = fork();
+    if (server == 0) {   // the server: this program's serve, its standard input and output the pipes
+        dup2(in[0], STDIN_FILENO);
+        dup2(out[1], STDOUT_FILENO);
+        execl("/proc/self/exe", "ahl_rpcbinder", "serve", path.c_str(), static_cast<char*>(nullptr));
+        _exit(127);
+    }
+    close(in[0]);
+    close(out[1]);
+    android::base::unique_fd toServer(in[1]), fromServer(out[0]);
+    char line[16] = {};
+    const bool serving = server > 0 && read(fromServer.get(), line, sizeof(line) - 1) > 0 && strncmp(line, "serving", 7) == 0;
+    sp<RpcSession> session = RpcSession::make();
+    session->setMaxIncomingThreads(1);   // its one thread for the server's calls is in the callback when the server ends
+    session->setMaxOutgoingConnections(RpcSession::kConnections);
+    session->setFileDescriptorTransportMode(RpcSession::FileDescriptorTransportMode::UNIX);
+    session->setCallerIdentity(0, getuid());
+    sp<IBinder> root;
+    std::mutex callersLock;
+    const sp<Recipient> recipient = sp<Recipient>::make(&callersLock);
+    const bool linked = serving && session->setupUnixDomainClient(path.c_str()) == OK &&
+            (root = session->getRootObject()) != nullptr && root->linkToDeath(recipient) == OK;
+    const sp<Callback> callback = sp<Callback>::make(nullptr);
+    status_t status = OK;
+    bool busy = false;
+    if (linked) {
+        std::unique_lock held(callersLock);
+        recipient->callerTid = static_cast<pid_t>(syscall(SYS_gettid));
+        Parcel data, reply;
+        data.markForBinder(root);
+        data.writeStrongBinder(callback);
+        status = root->transact(S_END, data, &reply);
+        busy = callback->gate.blocked() == 1;
+        std::this_thread::sleep_for(200ms);   // still held: a recipient on another thread waits for it
+    }
+    bool told;
+    pid_t toldOn;
+    {
+        std::unique_lock l(recipient->lock);
+        told = recipient->cv.wait_for(l, 5s, [&] { return recipient->toldOn != 0; });
+        toldOn = recipient->toldOn;
+    }
+    callback->gate.open();
+    toServer.reset();
+    int st = 0;
+    for (int32_t i = 0; server > 0 && i < 500 && waitpid(server, &st, WNOHANG) == 0; ++i) std::this_thread::sleep_for(10ms);
+    if (server > 0 && waitpid(server, &st, WNOHANG) == 0) { kill(server, SIGKILL); waitpid(server, &st, 0); }
+    unlink(path.c_str());
+    const bool elsewhere = told && toldOn != recipient->callerTid;
+    printf("rpcbinder death: a call whose server's process ends while it handles it (%s; the client's thread for the server's "
+           "calls busy meanwhile: %s): %s; the death recipient %s\n",
+           linked ? "recipient linked" : "FAILED to link a recipient", busy ? "yes" : "no",
+           status == OK ? "returned OK" : "returned an error", !told ? "NOT told" : elsewhere ? "told on another thread than the caller's, after the caller let go of its lock" : "told on the caller's thread, inside its call");
+    return linked && busy && status != OK && elsewhere;
 }
 
 int main(int argc, char** argv) {
@@ -1037,6 +1135,7 @@ int main(int argc, char** argv) {
     const bool withoutSessionOk = withoutSession(dir);
     const bool objectsOk = objectsKept();
     const bool rootOk = rootWithoutLock(dir);
+    const bool deathOk = death(dir);
     rmdir(dir);
-    return onewayOk && onDemandOk && nestedOk && !single && handWrittenOk && withoutSessionOk && objectsOk && rootOk ? 0 : 1;
+    return onewayOk && onDemandOk && nestedOk && !single && handWrittenOk && withoutSessionOk && objectsOk && rootOk && deathOk ? 0 : 1;
 }
