@@ -6,7 +6,10 @@
 # process of the run ends. Exit 124 and "hang: ..." or "timeout: ..." on stdout and in LOG; otherwise CMD's exit code.
 # CMD's processes: its process group, plus with WD_MARK every process whose command line or environment contains WD_MARK
 # (a sandbox in a session of its own). Optional: WD_WATCH (paths whose newest file counts as progress), WD_KEEP_OUTPUT=1
-# (CMD keeps this script's stdout and stderr instead of appending them to LOG).
+# (CMD keeps this script's stdout and stderr instead of appending them to LOG), WD_SLOW="S REGEX" (a process of CMD whose
+# command line matches REGEX and that is still there S seconds after this script first saw it gets the same diagnostics once,
+# in LOG.slow-PID, and "slow: ..." in LOG; the run goes on: for a step that waits within its own bounds while what it waits for
+# ends before a stall is seen, e.g. a client of a device world that does not answer).
 # Run register: the outermost wd.sh of a run writes WD_RUNS/ID.run at its start (pid, start, limits, log, round, command) and
 # WD_RUNS/ID.rc at its end, whatever the end (rc, end time), for stall-check.sh. CMD gets WD_RUN=ID: a wd.sh
 # inside it (bau's smoke parts) watches, but does not register again. WD_RUNS: default ~/claude-arbeit/laeufe. WD_FINAL=1: the
@@ -14,7 +17,8 @@
 set -u
 stall=$1 max=$2 log=$3; shift 3; [ "${1:-}" = "--" ] && shift
 [ "$max" -gt 7200 ] && { echo "wd: MAX_S $max capped at 7200" >>"$log"; max=7200; }
-watch=${WD_WATCH:-} mark=${WD_MARK:-} keep=${WD_KEEP_OUTPUT:-}; final=${WD_FINAL:-0}; unset WD_WATCH WD_MARK WD_KEEP_OUTPUT WD_FINAL   # not for CMD
+watch=${WD_WATCH:-} mark=${WD_MARK:-} keep=${WD_KEEP_OUTPUT:-}; final=${WD_FINAL:-0}; slow=${WD_SLOW:-}; unset WD_WATCH WD_MARK WD_KEEP_OUTPUT WD_FINAL WD_SLOW   # not for CMD
+slow_s=${slow%% *} slow_re=${slow#* }; declare -A slow_seen=() slow_told=()
 start=$(date +%s)
 if [ -z "${WD_RUN:-}" ]; then
   runs=${WD_RUNS:-$HOME/claude-arbeit/laeufe}; id=$(date +%Y%m%d-%H%M%S -d @$start)-$$; mkdir -p "$runs"
@@ -40,18 +44,36 @@ newest() { [ -n "$watch" ] && find $watch -newermt "@$start" -printf '%T@\n' 2>/
 # ends the run: TERM, KILL, then waits at most 10 s (a process in D state cannot be killed; wait would block for good)
 finish() { local i; kill -TERM -$pg $runps 2>/dev/null; sleep 5; kill -KILL -$pg $runps 2>/dev/null
   for i in 1 2 3 4 5 6 7 8 9 10; do kill -0 $pid 2>/dev/null || break; sleep 1; done; kill -0 $pid 2>/dev/null || wait $pid 2>/dev/null; }
-diag() {
-  local p t; runps=$(procs | sort -un)
-  { echo "== $1 at $(date '+%F %T') after $(( $(date +%s) - start )) s"
+# snapshot FILE TITLE: the diagnostics of the run's processes (runps) as they are now; nothing ends
+snapshot() {
+  local p t
+  { echo "== $2 at $(date '+%F %T') after $(( $(date +%s) - start )) s"
     timeout 10 ps -o pid,ppid,stat,etime,wchan:24,args -p "$(echo $runps | tr ' ' ,)"
     for p in $runps; do echo "-- $p $(timeout 10 tr '\0' ' ' </proc/$p/cmdline | cut -c1-200)"; timeout 10 head -12 /proc/$p/stack
       for t in /proc/$p/task/*; do echo "$(timeout 10 cat $t/comm) $(timeout 10 cat $t/wchan)"; done | sort | uniq -c; done
-  } >"$log.hang" 2>&1
+  } >"$1" 2>&1
   for p in $runps; do case "$(cat /proc/$p/comm 2>/dev/null)" in java|dalvikvm*|app_process*|ahl.*|*.*) kill -QUIT $p 2>/dev/null;; esac; done; sleep 3
   for p in $runps; do [ "$(cat /proc/$p/comm 2>/dev/null)" = app_process64 ] && [ -x /proc/$p/root/system/bin/logcat ] &&
-    timeout 10 nsenter -t $p -U -m --preserve-credentials /system/bin/logcat -d -b all >"$log.hang.logcat-$p" 2>&1; done
+    timeout 10 nsenter -t $p -U -m --preserve-credentials /system/bin/logcat -d -b all >"$1.logcat-$p" 2>&1; done
+}
+diag() {
+  runps=$(procs | sort -un)
+  snapshot "$log.hang" "$1"
   finish
   echo "$1: no progress for ${stall}s or over ${max}s; diagnostics in $log.hang" | tee -a "$log"; exit 124
+}
+# WD_SLOW: a process of the run that matches and has been there for S seconds: its diagnostics, once
+slowones() {
+  local p c
+  for p in $(procs | sort -un); do
+    [ -z "${slow_told[$p]:-}" ] || continue
+    c=$(tr '\0' ' ' </proc/$p/cmdline 2>/dev/null) && grep -qE -- "$slow_re" <<<"$c" || continue
+    [ -n "${slow_seen[$p]:-}" ] || slow_seen[$p]=$now
+    [ $(( now - slow_seen[$p] )) -ge "$slow_s" ] || continue
+    slow_told[$p]=1; runps=$(procs | sort -un)
+    snapshot "$log.slow-$p" "slow: process $p for over ${slow_s}s: ${c:0:200}"
+    echo "slow: process $p for over ${slow_s}s (${c:0:120}); diagnostics in $log.slow-$p, the run goes on" >>"$log"
+  done
 }
 # killed itself (TERM, INT, HUP): the run ends too, and the register gets the end
 trap 'runps=$(procs | sort -un); finish; exit 143' TERM INT HUP
@@ -60,6 +82,7 @@ while kill -0 $pid 2>/dev/null; do
   # CPU since the previous round; a process that ended takes its time with it (c drops): that is no progress, but no debt either
   [ "$c" -gt "$prevcpu" ] && acc=$(( acc + c - prevcpu )); prevcpu=$c
   if [ "$size" != "$lastsize" ] || [ "$n" != "$lastnew" ] || [ $acc -gt 50 ]; then last=$now lastsize=$size lastnew=$n acc=0; fi
+  [ -z "$slow" ] || slowones
   [ $(( now - start )) -gt $max ] && diag timeout
   [ $(( now - last )) -gt $stall ] && diag hang
 done

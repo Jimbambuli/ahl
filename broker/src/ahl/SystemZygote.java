@@ -194,7 +194,7 @@ final class SystemZygote {
         } finally {
             Rpc.forkEnded(forking);
         }
-        if (child == null) z.forked.put(inner, pid);   // for its exit status (reportExits)
+        z.forked.put(inner, new int[] {pid, uid});   // for its exit status (reportExits)
         AppLogs.forked(pid, pkg);
         D.log("system zygote: " + nice + (child != null ? " isolated uid " + uid + " of " + pkg + " (code " + child.app.packageName + ")" : " uid " + uid)
                 + " seq " + seq + " forked by AOSP's zygote as pid " + inner + ", here " + pid + " (" + D.ms(t0) + " ms)");
@@ -335,7 +335,7 @@ final class SystemZygote {
         String sdk;        // the Android version its app sees (AppConfig "sdk"), null: the system's
         String packages;   // the installed packages of its uid (a shared user id: more than one), null: the shared sandbox
         String code;       // the code directories below /data/app its sandbox shows (each package of the uid), null: none
-        final java.util.Map<Integer, Integer> forked = new java.util.concurrent.ConcurrentHashMap<>();   // pid there -> pid here
+        final java.util.Map<Integer, int[]> forked = new java.util.concurrent.ConcurrentHashMap<>();   // pid there -> {pid here, the uid it was forked for}
         android.net.LocalSocket exits;   // the zygote's reports of its children's ends (reportExits)
 
         /** inet: the app's processes are in init's group inet (ActivityManagerService's --setgroups has AID_INET for an app
@@ -544,8 +544,12 @@ final class SystemZygote {
         /** AOSP's zygote reports each child's end (pid, uid, wait status) to system_server's socket
          *  /data/system/unsolzygotesocket (com_android_internal_os_Zygote.cpp sendSigChildStatus), from which
          *  ActivityManagerService records ApplicationExitInfo. In the app's sandbox that path is a socket of the broker
-         *  (the app's /data: AHL_APPS/PKG/root); the report goes on to system_server's socket with the pid AMS knows. The
-         *  sandbox has its own pid namespace: a pid not forked for AMS by this zygote is dropped. */
+         *  (the app's /data: AHL_APPS/PKG/root); the report goes on to system_server's socket with the pid AMS knows and
+         *  the uid AMS started the process with (AppExitInfoTracker finds the record by both). The zygote names the uid the
+         *  kernel has for the child (SIGCHLD's si_uid), which is the Android uid only where the sandbox maps it: not in
+         *  the shared sandbox of the system's packages (one uid mapped), for an isolated process (the app's) or in a portal
+         *  sub-sandbox (none mapped) (AHL 8.3 §5: the uid emulation is the broker's). The sandbox has its own pid
+         *  namespace: a pid not forked for AMS by this zygote is dropped. */
         private static void reportExits(String pkg, AppZygote z) {
             java.io.File dir = new java.io.File(System.getenv("AHL_APPS"), pkg + "/root/system");
             android.net.LocalSocket s = new android.net.LocalSocket(android.net.LocalSocket.SOCKET_DGRAM);
@@ -567,13 +571,14 @@ final class SystemZygote {
                         if (n != b.length) continue;
                         z.idleLater();   // a child of the zygote ended: an app process, an isolated one, a renderer
                         java.nio.ByteBuffer m = java.nio.ByteBuffer.wrap(b).order(java.nio.ByteOrder.nativeOrder());
-                        Integer here = z.forked.remove(m.getInt(4));
+                        int[] here = z.forked.remove(m.getInt(4));
                         if (here == null) continue;
-                        Rpc.forked(here, -1);
-                        Rpc.endSessions(null, here);   // also those whose descriptors another process holds
-                        m.putInt(4, here);
+                        Rpc.forked(here[0], -1);
+                        Rpc.endSessions(null, here[0]);   // also those whose descriptors another process holds
+                        m.putInt(4, here[0]);
+                        m.putInt(8, here[1]);
                         try { out.getOutputStream().write(b); }
-                        catch (java.io.IOException e) { D.log("system zygote: end of pid " + here + " not reported: " + e); }
+                        catch (java.io.IOException e) { D.log("system zygote: end of pid " + here[0] + " not reported: " + e); }
                     }
                 } catch (java.io.IOException e) { /* its zygote was replaced, or no socket of system_server */ }
             }, "zygote ends " + pkg);

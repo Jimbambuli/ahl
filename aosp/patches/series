@@ -69,3 +69,5 @@ system/memory/lmkd system-memory-lmkd-0002-no-memevents-without-their-ring-buffe
 frameworks/native frameworks-native-0039-rpc-session-releases-its-binders-on-a-thread-of-the-java-vm.diff
 frameworks/native frameworks-native-0040-rpc-server-makes-a-session-s-root-object-without-its-lock.diff
 frameworks/native frameworks-native-0041-rpc-server-limits-the-connections-for-its-calls-to-a-client.diff
+frameworks/base frameworks-base-0030-exit-records-pids-kept-and-hint-threads-of-an-app-s-other-processes.diff
+system/memory/lmkd system-memory-lmkd-0003-a-score-it-has-no-right-to-lower-is-told-once.diff
