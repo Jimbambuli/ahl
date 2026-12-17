@@ -265,6 +265,10 @@ struct WaylandFrameComposer::State {
         // of them is told with the answer (resize), so the task follows a drag with the size of its end, not every step
         bool resizing = false;
         int32_t fromW = 0, fromH = 0;
+        // the size told last (pixels): not told again. Android has it (applied, or "kept": the task had it already) even
+        // while the window does not show it yet (an app's frame at the old size in the new bounds answers the resize):
+        // told again, the broker kept it at once, again and again until the app's frame at that size came (pendency R4a 2)
+        long toldW = 0, toldH = 0;
         uint32_t inputSerial = 0;   // the serial of the desktop's last button or key release on its window (0: none yet)
         uint32_t pressSerial = 0;   // the serial of the last button press on its window: what move and resize start from
         bool client = false;        // layers of it are in the client target (validateDisplay): its target surface shows its part of it
@@ -1054,9 +1058,12 @@ void State::pointerOut() {
 // would queue in WindowManager, the window showing each of them after the drag (pendency 3r)
 void State::resize(Task* t) {
     if (t->resizing || t->askedW <= 0 || t->askedH <= 0 || (t->askedW == logical(t->w) && t->askedH == logical(t->h))) return;
+    const long w = std::lround(t->askedW * scale), h = std::lround(t->askedH * scale);
+    if (w == t->toldW && h == t->toldH) return;
     t->resizing = true;
     t->fromW = t->w, t->fromH = t->h;
-    tell("resize %d %ld %ld", t->id, std::lround(t->askedW * scale), std::lround(t->askedH * scale));
+    t->toldW = w, t->toldH = h;
+    tell("resize %d %ld %ld", t->id, w, h);
 }
 
 // the task's minimal size as its window's (mu held): the desktop's resize stops there, as Android's does; without it a window

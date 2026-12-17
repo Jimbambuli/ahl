@@ -229,9 +229,16 @@ asked = [(i, m.group(1)) for i, l in enumerate(ls) for m in [re.search(r"hwc3-wa
 if not asked: print("sizes 0"); sys.exit(1)
 last, size = asked[-1]; w, h = size.split()
 at = next((l for l in ls[last:] if re.search(r"hwc3-wayland: task %s at \d+,\d+ %sx%s" % (sys.argv[2], w, h), l)), None)
-print("sizes %d last %sx%s after %s s" % (len(asked), w, h, "%.2f" % (t(at) - t(ls[last])) if at else "never"))
+# each size the bridge told: the time until the window showed it (the frame of the app at that size), the sizes shown per
+# second while dragging
+lat = sorted(t(s) - t(ls[i]) for i, z in asked for s in [next((l for l in ls[i:] if re.search(r"hwc3-wayland: task %s at \d+,\d+ %s\b" % (sys.argv[2], z.replace(" ", "x")), l)), None)] if s)
+span = t(ls[asked[-1][0]]) - t(ls[asked[0][0]])
+print("sizes %d last %sx%s after %s s; shown %d, median %.0f ms, max %.0f ms after told; %.1f sizes/s" % (len(asked), w, h, "%.2f" % (t(at) - t(ls[last])) if at else "never",
+      len(lat), lat[len(lat) // 2] * 1000 if lat else -1, lat[-1] * 1000 if lat else -1, (len(asked) - 1) / span if span > 0 else 0))
 PY
-read -r _ RN _ RS _ RT _ < $O/resize-drag.txt
+read -r _ RN _ RS _ RT _ _ _ _ RM _ _ RX _ _ _ RR _ < <(tr -d ';,' < $O/resize-drag.txt)
+# the same size told to the broker again and again (pendency R4a 2: the broker kept it, the bridge told it anew until the app's frame came)
+RP=$(grep -oE 'hwc3-wayland: -> broker: resize [0-9]+ [0-9]+ [0-9]+' $L | uniq -d -c | awk '{n += $1 - 1} END {print n + 0}')
 nf=$(grep -c "keyboard focus on task $T1\$" $L)
 if [ $C = kwin ]; then drive $P "close:=>HELLO onDestroy task $T1" >> $O/drive.txt 2>&1
 else waitfor "keyboard focus on task $T1\$" 5 $((nf + 1)) || waitfor "keyboard focus on task $T1\$" 1; combo 56 62 > /dev/null 2>&1; fi
@@ -348,6 +355,8 @@ chk "a dialog of hello (its dim layer and its window) is in hello's window, in n
 chk "a popup window of hello is in hello's window, in no other" "grep -q 'HELLO popup shown task $T1' $L && within $O/areas-popup.txt"
 chk "the desktop's wheel scrolls in hello's window where the pointer is: down (AXIS_VSCROLL < 0), then up" "grep -qE 'HELLO scroll v -[0-9.]+ h 0.0 at [0-9]+,[0-9]+ task $T1' $L && grep -qE 'HELLO scroll v [1-9][0-9.]* h 0.0 at [0-9]+,[0-9]+ task $T1' $L"
 chk "a drag of the window's size: $RN sizes from the desktop, the task at the last ($RS) $RT s after it (at most 1.5 s)" "[ '${RN:-0}' -ge 5 ] && awk -v t='$RT' 'BEGIN {exit !(t != \"never\" && t <= 1.5)}'"
+chk "... each size shown in the window (the app's frame) $RM ms after it was told (median, at most 100 ms; max $RX ms), $RR sizes/s" "awk -v m='$RM' 'BEGIN {exit !(m != \"\" && m >= 0 && m <= 100)}'"
+chk "no size told to the broker twice in a row: $RP repeats (the whole test)" "[ '$RP' = 0 ]"
 DPI=$(awk -v s=$SC 'BEGIN {printf "%d", 160 * s + 0.5}'); SCF=$(awk -v s=$SC 'BEGIN {printf "%.3f", s}')
 chk "the desktop's scale $SCF: the display has the output's pixels, the density is $DPI dpi (160 per logical pixel)" "grep -qE 'hwc3-wayland: connected; .*: display [0-9]+x[0-9]+, logical [0-9]+x[0-9]+, scale $SCF' $L && grep -qE 'desktop tasks: the desktop.s scale .*: density $DPI dpi' $O/broker.log && grep -q 'HELLO density $DPI task $T1' $L"
 chk "closing gamepad's window removes its task; hello's window stays and shows hello" "grep -q 'desktop tasks: task $T2 removed: true' $O/broker.log && grep -q 'hwc3-wayland: -> broker: gone $T2' $L && ! sed -n '/broker: gone $T2/,/broker: close $T1/p' $L | grep -q 'broker: gone $T1' && wide '$RW' $O/areas-four.txt"
