@@ -139,3 +139,15 @@ Two limits of the boundary to the desktop that BlueZ gives no means to close (de
   an app could remove that pairing of the desktop. While a world runs the helper sees the removal and forgets the pairing.
 - A link this world made is closed with the world's last use of it, also when the desktop has come to use the same link
   meanwhile (BlueZ does not count the users of a device's link). A link the desktop made is never closed by the world.
+
+## Audio effects: no echo canceller (a named limit)
+
+The effects are AOSP's reference effects HAL with its software effects (`data/ahl_audio_effect_hal.rc`), configured by
+`data/audio_effects_config.xml`: AOSP's example configuration without the acoustic echo canceller. An echo canceller needs
+the sound that plays as its reference; on a device the audio HAL or its DSP gives it. Here the desktop's sound server mixes
+what plays (the world's streams and the desktop's own), and the audio HAL has no such reference; AOSP's canceller
+(`libpreprocessingaidl`) would take the recording itself as its far end. So the world offers none, as a device without one:
+`AcousticEchoCanceler.isAvailable()` is false, `create` gives null, VOICE_COMMUNICATION gets the noise suppressor alone as its
+pre-processing. Apps that cancel echo themselves (WebRTC in the app) are unaffected; an echo canceller of the desktop's sound
+server (PipeWire's echo-cancel module, if the user loads one) works below the world. Decision of 17.12.2026: no effect of
+AHL's own. Part `sys` checks it.
