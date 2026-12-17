@@ -32,14 +32,16 @@ s.sendall(b"JDWP-Handshake")
 h = b""
 while len(h) < 14: h += s.recv(14 - len(h))
 print("handshake", h.decode())
-def cmd(i, cs, c):
+def get(k):
+    b = b""
+    while len(b) < k: b += s.recv(k - len(b))
+    return b
+def cmd(i, cs, c):   # the reply to command i; packets of the VM before it (its events: flags 0) are skipped
     s.sendall(struct.pack(">IIBBB", 11, i, 0, cs, c))
-    r = b""
-    while len(r) < 11: r += s.recv(11 - len(r))
-    n, rid, flags, err = struct.unpack(">IIBH", r)
-    d = b""
-    while len(d) < n - 11: d += s.recv(n - 11 - len(d))
-    return rid, flags, err, d
+    while True:
+        n, rid, flags, err = struct.unpack(">IIBH", get(11))
+        d = get(n - 11)
+        if flags == 0x80 and rid == i: return rid, flags, err, d
 rid, flags, err, d = cmd(1, 1, 1)   # VirtualMachine.Version
 ln = struct.unpack(">I", d[:4])[0]
 print("version reply", rid, hex(flags), err, d[4:4 + ln].decode(errors="replace").splitlines()[0])

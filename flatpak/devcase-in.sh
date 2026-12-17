@@ -46,9 +46,17 @@ if [ "$C" = jdwp ]; then unset AHL_HOME; D=$XDG_DATA_HOME/ahl
 s = socket.socket(socket.AF_UNIX); s.settimeout(20); s.connect(sys.argv[1]); s.sendall(b"JDWP-Handshake")
 h = b""
 while len(h) < 14: h += s.recv(14 - len(h))
-s.sendall(struct.pack(">IIBBB", 11, 1, 0, 1, 1)); r = b""
-while len(r) < 11: r += s.recv(11 - len(r))
-n, i, f, e = struct.unpack(">IIBH", r); print("handshake", h.decode(), "version reply", i, hex(f), e); s.sendall(struct.pack(">IIBBB", 11, 2, 0, 1, 9))' "$S" > $O/jdwp.txt 2>&1
+def get(k):
+    b = b""
+    while len(b) < k: b += s.recv(k - len(b))
+    return b
+def reply(i):   # packets of the VM (its events: flags 0) before the reply to command i
+    while True:
+        n, j, f, e = struct.unpack(">IIBH", get(11)); get(n - 11)
+        if f == 0x80 and j == i: return f, e
+s.sendall(struct.pack(">IIBBB", 11, 1, 0, 1, 1)); f, e = reply(1)
+print("handshake", h.decode(), "version reply", 1, hex(f), e); s.sendall(struct.pack(">IIBBB", 11, 2, 0, 1, 9)); reply(2)
+import time; time.sleep(5)' "$S" > $O/jdwp.txt 2>&1
   for i in $(seq 200); do grep -qs 'ST create' $D/log/io.github.jimbambuli.ahl.stdbg.log && break; sleep 0.1; done
   ls $D/run/sock/ > $O/sock.txt 2>&1
   timeout 60 apk-starter stop > $O/stop.txt 2>&1; echo "stop rc $?" >> $O/stop.txt; sleep 2
