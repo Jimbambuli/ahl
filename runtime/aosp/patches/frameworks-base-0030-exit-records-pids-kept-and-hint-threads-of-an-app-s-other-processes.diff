@@ -1,0 +1,149 @@
+diff --git a/services/core/java/com/android/server/am/AppExitInfoTracker.java b/services/core/java/com/android/server/am/AppExitInfoTracker.java
+index 87591ad..fee8cbe 100644
+--- a/services/core/java/com/android/server/am/AppExitInfoTracker.java
++++ b/services/core/java/com/android/server/am/AppExitInfoTracker.java
+@@ -690,6 +690,7 @@ public final class AppExitInfoTracker {
+      */
+     @VisibleForTesting
+     void loadExistingProcessExitInfo() {
++        loadInnerPids();   // AHL
+         if (!mProcExitInfoFile.canRead()) {
+             mAppExitInfoLoaded.set(true);
+             return;
+@@ -786,6 +787,7 @@ public final class AppExitInfoTracker {
+             Slog.w(TAG, "Unable to write historical app exit info into persistent storage: " + e);
+             af.failWrite(out);
+         }
++        persistInnerPids();   // AHL
+         synchronized (mLock) {
+             mAppExitInfoPersistTask = null;
+         }
+@@ -1027,7 +1029,10 @@ public final class AppExitInfoTracker {
+ 
+     // AHL: an app's process has a pid of its own in its pid namespace (Process.myPid() there), which the app knows it by.
+     // Noted while it lives (outer pid -> inner pid, from its attach), kept for its exit record (pid and timestamp -> inner
+-    // pid, the latest records; not kept across a restart of the system); with mInnerPids
++    // pid, the latest records), and written and read with the records (INNER_PIDS_FILE beside them: lines "PID/TIMESTAMP
++    // INNERPID", oldest first), so that a record names its process to the app the same way after a restart of the
++    // system; with mInnerPids
++    private static final String INNER_PIDS_FILE = "ahl-inner-pids";
+     private final android.util.SparseIntArray mInnerPidOfLiving = new android.util.SparseIntArray();
+     private final java.util.LinkedHashMap<String, Integer> mInnerPidOfExit = new java.util.LinkedHashMap<>() {
+         @Override
+@@ -1049,6 +1054,47 @@ public final class AppExitInfoTracker {
+         return info.getPid() + "/" + info.getTimestamp();
+     }
+ 
++    private void loadInnerPids() {
++        if (mProcExitInfoFile == null) return;
++        final AtomicFile af = new AtomicFile(new File(mProcExitStoreDir, INNER_PIDS_FILE));
++        if (!af.exists()) return;
++        final java.util.LinkedHashMap<String, Integer> loaded = new java.util.LinkedHashMap<>();
++        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(
++                af.openRead(), java.nio.charset.StandardCharsets.US_ASCII))) {
++            for (String l = r.readLine(); l != null; l = r.readLine()) {
++                final int sp = l.indexOf(' ');
++                if (sp > 0) loaded.put(l.substring(0, sp), Integer.parseInt(l.substring(sp + 1)));
++            }
++        } catch (IOException | RuntimeException e) {
++            Slog.w(TAG, "Error in loading the pids of historical app exit info: " + e);
++        }
++        synchronized (mInnerPids) {   // those of this start after the loaded ones: the oldest go first
++            loaded.putAll(mInnerPidOfExit);
++            mInnerPidOfExit.clear();
++            mInnerPidOfExit.putAll(loaded);
++        }
++    }
++
++    private void persistInnerPids() {
++        if (mProcExitInfoFile == null) return;
++        final StringBuilder b = new StringBuilder();
++        synchronized (mInnerPids) {
++            for (java.util.Map.Entry<String, Integer> e : mInnerPidOfExit.entrySet()) {
++                b.append(e.getKey()).append(' ').append(e.getValue()).append('\n');
++            }
++        }
++        final AtomicFile af = new AtomicFile(new File(mProcExitStoreDir, INNER_PIDS_FILE));
++        FileOutputStream out = null;
++        try {
++            out = af.startWrite();
++            out.write(b.toString().getBytes(java.nio.charset.StandardCharsets.US_ASCII));
++            af.finishWrite(out);
++        } catch (IOException | RuntimeException e) {
++            Slog.w(TAG, "Unable to write the pids of historical app exit info: " + e);
++            af.failWrite(out);
++        }
++    }
++
+     /** AHL: copies of the records with the pids their processes had in their own pid namespace (where noted), those whose
+      *  pid there is filterPid (all for 0), the latest maxNum (all for 0 or less) */
+     ArrayList<ApplicationExitInfo> asSeenInside(List<ApplicationExitInfo> infos, int filterPid, int maxNum) {
+diff --git a/services/core/java/com/android/server/am/PidNamespaces.java b/services/core/java/com/android/server/am/PidNamespaces.java
+index f7091fa..c3cfce3 100644
+--- a/services/core/java/com/android/server/am/PidNamespaces.java
++++ b/services/core/java/com/android/server/am/PidNamespaces.java
+@@ -101,6 +101,29 @@ public final class PidNamespaces {
+         return tid;
+     }
+ 
++    // AHL: thread TID as the processes of process CALLER's pid namespace name it, as this process sees it: a thread of the
++    // caller, else of another process of that namespace (an app's other processes and its isolated ones share its
++    // sandbox' namespace); TID itself where the caller shares this process' namespace or its namespace has no such thread
++    public static int threadOfCallerNamespace(int caller, int tid) {
++        final int own = threadOfCaller(caller, tid);
++        if (own != tid) return own;
++        final int[] c = nsPids("/proc/" + caller + "/status");
++        if (c == null || c.length < 2) return tid;
++        final int init = namespaceInit(caller);
++        if (init < 0) return tid;
++        final String[] all = new java.io.File("/proc").list();
++        for (String e : all == null ? new String[0] : all) {
++            if (e.isEmpty() || !Character.isDigit(e.charAt(0))) continue;
++            final int p = Integer.parseInt(e);
++            if (p == caller) continue;
++            final int[] n = nsPids("/proc/" + p + "/status");
++            if (n == null || n.length != c.length || namespaceInit(p) != init) continue;
++            final int t = threadOfCaller(p, tid);
++            if (t != tid) return t;
++        }
++        return tid;
++    }
++
+     // AHL: the number process PID (as this process sees it) has in its own (innermost) pid namespace
+     public static int innerPid(int pid) {
+         final int[] n = nsPids("/proc/" + pid + "/status");
+diff --git a/services/core/java/com/android/server/power/hint/HintManagerService.java b/services/core/java/com/android/server/power/hint/HintManagerService.java
+index 9a939f6..0c218ab 100644
+--- a/services/core/java/com/android/server/power/hint/HintManagerService.java
++++ b/services/core/java/com/android/server/power/hint/HintManagerService.java
+@@ -1270,12 +1270,16 @@ public final class HintManagerService extends SystemService {
+     }
+ 
+     // AHL: the caller's threads by the numbers it names them in its own pid namespace (Process.myTid() there), as this process
+-    // sees them (PidNamespaces.threadOfCaller); a number that names none of its threads stays and fails checkTidValid
++    // sees them: its own and those of the other processes of its namespace, which are its app's (its other processes and
++    // its isolated ones, PidNamespaces.threadOfCallerNamespace); a number that names no thread there stays and fails
++    // checkTidValid
+     private static int[] tidsOfCaller(int[] tids) {
+         if (tids == null) return null;
+         final int caller = Binder.getCallingPid();
+         final int[] r = tids.clone();
+-        for (int i = 0; i < r.length; i++) r[i] = com.android.server.am.PidNamespaces.threadOfCaller(caller, r[i]);
++        for (int i = 0; i < r.length; i++) {
++            r[i] = com.android.server.am.PidNamespaces.threadOfCallerNamespace(caller, r[i]);
++        }
+         return r;
+     }
+ 
+@@ -1294,6 +1298,11 @@ public final class HintManagerService extends SystemService {
+             Process.readProcLines("/proc/" + tid + "/status", procStatusKeys, output);
+             int uidOfThreadId = (int) output[0];
+             int pidOfThreadId = (int) output[1];
++            // AHL: the uid the thread's process was started for (Process.getUidForPid: the system's record of the start);
++            // the kernel's is that of its sandbox
++            if (pidOfThreadId > 0) {
++                uidOfThreadId = Process.getUidForPid(pidOfThreadId);
++            }
+ 
+             // use PID check for non-isolated processes
+             if (nonIsolated != null && pidOfThreadId == tgid) {

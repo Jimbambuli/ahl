@@ -8,7 +8,10 @@ PRODUCT_OUT=out/target/product/ahl_x86_64
 # javac's class jars of framework-minus-apex and services, by their paths in the intermediates
 FRAMEWORK_CLASSES=out/soong/.intermediates/frameworks/base/framework-minus-apex/android_common/combined/framework.jar
 SERVICES_CLASSES=out/soong/.intermediates/frameworks/base/services/services/android_common/combined/services.jar
-TARGETS="$FRAMEWORK_CLASSES $SERVICES_CLASSES"
+CONN_CLASSES=out/soong/.intermediates/packages/modules/Connectivity/framework/framework-connectivity.impl/android_common_apex31/combined/framework-connectivity.jar
+CONNT_CLASSES=out/soong/.intermediates/packages/modules/Connectivity/framework-t/framework-connectivity-t.impl/android_common_apex31/jarjar/framework-connectivity-t.jar
+WIFI_CLASSES=out/soong/.intermediates/packages/modules/Wifi/framework/framework-wifi.impl/android_common_apex31/jarjar/framework-wifi.jar
+TARGETS="$FRAMEWORK_CLASSES $SERVICES_CLASSES $CONN_CLASSES $CONNT_CLASSES $WIFI_CLASSES"
 # the environment of every m in the tree (FORCE_BUILD_LLVM_COMPONENTS: see build; CC_WRAPPER: ccache, if the machine has it)
 aosp_env() {
   export HOME=$C/home XDG_CACHE_HOME=$C/home/.cache FORCE_BUILD_LLVM_COMPONENTS=true
@@ -99,5 +102,10 @@ build() {
   $cp $X/$FRAMEWORK_CLASSES $OUT/sdk/framework-classes.jar
   $cp $X/$SERVICES_CLASSES $OUT/sdk/services-classes.jar
   $cp $X/prebuilts/sdk/36/public/android.jar $X/prebuilts/r8/r8.jar $OUT/sdk/
+  # the modules' framework jars with their hidden API as their APEXes have them (the broker: NetworkAgents, ahl.HostWifi), kept
+  # with this build: the tree's out/ is shared and holds another build's jars later
+  $cp $X/$CONN_CLASSES $OUT/sdk/framework-connectivity.jar
+  $cp $X/$CONNT_CLASSES $OUT/sdk/framework-connectivity-t.jar
+  $cp $X/$WIFI_CLASSES $OUT/sdk/framework-wifi.jar
   lock_free $TREELOCK
 }

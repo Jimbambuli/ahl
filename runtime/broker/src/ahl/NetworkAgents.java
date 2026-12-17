@@ -34,7 +34,11 @@ import java.util.Map;
  * of its own: a new one appears -> a new agent (ConnectivityService gives it a new netId), one goes -> its agent
  * unregisters, a change -> the agent sends its LinkProperties, capabilities and score and its monitor reports
  * NetworkManager's result again (NetworkStack). Every agent declines clat: AHL runs no clatd, the host does NAT64 itself.
- * A VPN of the host is not registered: a VPN network belongs to a VPN owner in ConnectivityService (named gap).
+ * A VPN of the host (a TUN device, WireGuard; NetworkManager's vpn and wireguard connections) is a network of its own over
+ * its underlying network, as a VPN app's network is (Vpn.java's agent): TRANSPORT_VPN without NOT_VPN, VpnTransportInfo
+ * TYPE_VPN_PLATFORM, for every uid, its underlying network the first network that is no VPN and reaches the internet
+ * (ConnectivityService adds its transports and metered state). The host routes an app's sockets through it, as the host's
+ * rules say; ConnectivityService reports it as each app's default network.
  * What netd learns from ConnectivityService (the networks, their interface and DNS servers, the default network) goes to
  * the host of the DnsResolver module (ahl_resolv: a lookup without a network goes to the default one): /data/misc/net/networks
  * in the device world, netd's directory there.
@@ -72,7 +76,6 @@ final class NetworkAgents {
         Map<String, HostNetwork.State> now = new HashMap<>();
         HostNetwork.State w = null;
         for (HostNetwork.State s : states) {
-            if (s.transport.equals("vpn")) continue;
             now.put(s.path, s);
             if (w == null && s.transport.equals("wifi")) w = s;
         }
@@ -82,9 +85,17 @@ final class NetworkAgents {
             D.log("broker: net: agent gone: " + n.agent.getNetwork() + " " + path);
             n.agent.unregister();
         }
-        for (HostNetwork.State s : now.values()) {
+        // the networks that are no VPN first: a VPN names its underlying network
+        List<HostNetwork.State> order = new ArrayList<>();
+        for (HostNetwork.State s : states) if (!s.transport.equals("vpn")) order.add(s);
+        for (HostNetwork.State s : states) if (s.transport.equals("vpn")) order.add(s);
+        for (HostNetwork.State s : order) {
             Net n = nets.get(s.path);
             String text = s.toString() + " " + s.connectivity;
+            Network under = null;
+            if (s.transport.equals("vpn")) for (HostNetwork.State u : order)
+                if (!u.transport.equals("vpn") && u.internet && nets.containsKey(u.path)) { under = nets.get(u.path).agent.getNetwork(); break; }
+            text += " over " + under;
             if (n != null && text.equals(n.state)) continue;
             NetworkCapabilities nc = capabilities(s);
             LinkProperties lp = linkProperties(s);
@@ -96,11 +107,13 @@ final class NetworkAgents {
                 n.agent = new NetworkAgent(ctx, handler.getLooper(), "AHL-" + s.iface, nc, lp, score, cfg, provider) { };
                 Network network = n.agent.register();
                 NetworkStack.STATES.put(network.getNetId(), s);
+                if (s.transport.equals("vpn")) n.agent.setUnderlyingNetworks(under == null ? List.of() : List.of(under));
                 n.agent.markConnected();
                 nets.put(s.path, n);
                 D.log("broker: net: agent up: " + network + " " + s);
             } else {
                 NetworkStack.STATES.put(n.agent.getNetwork().getNetId(), s);
+                if (s.transport.equals("vpn")) n.agent.setUnderlyingNetworks(under == null ? List.of() : List.of(under));
                 n.agent.sendNetworkCapabilities(nc);
                 n.agent.sendLinkProperties(lp);
                 n.agent.sendNetworkScore(score);
@@ -116,11 +129,20 @@ final class NetworkAgents {
             case "wifi": return ConnectivityManager.TYPE_WIFI;
             case "cellular": return ConnectivityManager.TYPE_MOBILE;
             case "bluetooth": return ConnectivityManager.TYPE_BLUETOOTH;
+            case "vpn": return ConnectivityManager.TYPE_VPN;
             default: return ConnectivityManager.TYPE_ETHERNET;
         }
     }
 
     static NetworkCapabilities capabilities(HostNetwork.State s) {
+        if (s.transport.equals("vpn")) {   // as Vpn.java's agent: its underlying networks' transports come from ConnectivityService
+            NetworkCapabilities.Builder b = new NetworkCapabilities.Builder().addTransportType(NetworkCapabilities.TRANSPORT_VPN)
+                    .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+                    .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VCN_MANAGED)
+                    .setTransportInfo(new android.net.VpnTransportInfo(android.net.VpnManager.TYPE_VPN_PLATFORM, null, false, false));
+            if (s.internet) b.addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+            return b.build();
+        }
         int transport = s.transport.equals("wifi") ? NetworkCapabilities.TRANSPORT_WIFI
                 : s.transport.equals("cellular") ? NetworkCapabilities.TRANSPORT_CELLULAR
                 : s.transport.equals("bluetooth") ? NetworkCapabilities.TRANSPORT_BLUETOOTH : NetworkCapabilities.TRANSPORT_ETHERNET;

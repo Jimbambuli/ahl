@@ -8,13 +8,14 @@ import android.os.Looper;
 import android.os.Message;
 import android.os.Messenger;
 
-/** An isolated service: "pid" answers its pid, "try" (1) the results of Try.all, 2 those of Fds.report. */
+/** An isolated service: "pid" and "tid" answer its pid and its main thread's tid, "try" (1) the results of Try.all, 2 those of Fds.report. */
 public class Iso extends android.app.Service {
     @Override public IBinder onBind(Intent i) {
         return new Messenger(new Handler(Looper.getMainLooper()) {
             @Override public void handleMessage(Message m) {
                 Bundle r = new Bundle();
                 r.putInt("pid", android.os.Process.myPid());
+                r.putInt("tid", android.os.Process.myTid());
                 r.putString("preload", Preload.done);
                 if (m.what == 1) {
                     Bundle b = m.getData();

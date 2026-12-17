@@ -86,6 +86,10 @@ public class NsProbe extends Activity {
             else if ("walk".equals(step)) walk(i.getStringExtra("other"), i.getStringExtra("roots"));
             else if ("smaps".equals(step)) smaps();
             else if ("flood".equals(step)) flood(i.getIntExtra("seconds", 15));
+            else if ("die".equals(step)) {   // its task goes (nothing to start again), then its process ends by a signal, as the kernel ends one
+                finishAndRemoveTask();
+                new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> Process.sendSignal(Process.myPid(), 9), 1000);
+            }
             else if ("look".equals(step)) for (String p : i.getStringExtra("paths").split(",")) open("look:" + p.substring(0, p.indexOf('=')), "list", p.substring(p.indexOf('=') + 1), DIR);
             else if ("paths".equals(step)) paths(i.getStringExtra("mate"), i.getStringExtra("other"), i.getStringExtra("host"));
             else if ("share".equals(step)) for (String p : new String[] {"/data/user/0/" + i.getStringExtra("other") + "/files/ns-marker", "/data/data/" + i.getStringExtra("other") + "/files/ns-marker"}) change("shared", p);
@@ -151,6 +155,19 @@ public class NsProbe extends Activity {
             s.close();
             return "hint " + pkg + " session made, threads set";
         } catch (RuntimeException e) { return "hint " + pkg + " FAILED " + e; }
+    }
+
+    /** a performance hint session for its own thread and thread tid of another process: "WHAT PKG session made", or
+     *  "WHAT PKG refused EXCEPTION" (HintManagerService takes the threads of the caller's uid and of its isolated processes) */
+    String hintWith(String what, int tid) {
+        android.os.PerformanceHintManager h = getSystemService(android.os.PerformanceHintManager.class);
+        if (h == null || h.getPreferredUpdateRateNanos() < 0) return what + " " + pkg + " unsupported";
+        try {
+            android.os.PerformanceHintManager.Session s = h.createHintSession(new int[] {Process.myTid(), tid}, 16_666_666L);
+            if (s == null) return what + " " + pkg + " session none";
+            s.close();
+            return what + " " + pkg + " session made";
+        } catch (RuntimeException e) { return what + " " + pkg + " refused " + e.getClass().getSimpleName(); }
     }
 
     /** one datagram with descriptor fd on the broker's socket of its sandbox, as libahl_d_appzygote hands over at the start;
@@ -229,9 +246,9 @@ public class NsProbe extends Activity {
         // the self-test's report of what that measure tells with this kernel (ahl.ProcessMemory)
         try { log("heaps " + pkg + " " + Class.forName("android.os.SystemProperties").getMethod("get", String.class).invoke(null, "ro.ahl.memory_heaps")); }
         catch (ReflectiveOperationException e) { log("heaps " + pkg + " ? " + e); }
-        // the records of its earlier processes' ends, with the pids it knew them by (getHistoricalProcessExitReasons)
+        // the records of its earlier processes' ends, with the pids it knew them by (getHistoricalProcessExitReasons): PID:REASON:STATUS
         StringBuilder ex = new StringBuilder();
-        for (android.app.ApplicationExitInfo i : am.getHistoricalProcessExitReasons(null, 0, 0)) ex.append(i.getPid()).append(':').append(i.getReason()).append(',');
+        for (android.app.ApplicationExitInfo i : am.getHistoricalProcessExitReasons(null, 0, 0)) ex.append(i.getPid()).append(':').append(i.getReason()).append(':').append(i.getStatus()).append(',');
         log("exits " + pkg + " " + ex);
         log(hint());
         StringBuilder ps = new StringBuilder();
@@ -368,6 +385,10 @@ public class NsProbe extends Activity {
         final android.os.Messenger reply = new android.os.Messenger(new android.os.Handler(android.os.Looper.getMainLooper()) {
             @Override public void handleMessage(android.os.Message m) {
                 for (String l : String.valueOf(m.getData().getString("out")).split("\n")) log(l);
+                // a hint session with a thread of that isolated process of the app (its number in the app's pid namespace),
+                // and with a number that names no thread there
+                log(hintWith("hint-isolated", m.getData().getInt("tid")));
+                log(hintWith("hint-none", 4000000));
                 log("fdsdone " + pkg);
             }
         });

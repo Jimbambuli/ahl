@@ -105,9 +105,18 @@ if [ ! -f /.flatpak-info ]; then
   } > $V/app-seccomp.bpf
 fi
 # init.rc's directories of /data the services expect (post-fs-data: FontManagerService's updatable fonts, CompatConfig's
-# overrides of compatibility changes, which it keeps over a restart)
-mkdir -p $AHL_REG $AHL_APPS $AHL_SYS/system $AHL_SYS/tombstones $AHL_SYS/dalvik-cache $AHL_SYS/fonts/files $AHL_SYS/fonts/config $AHL_SYS/misc/appcompat $AHL_STORE $AHL_LOG $AHL_RUN/sock $AHL_RUN/shell
+# overrides of compatibility changes, which it keeps over a restart; NetworkWatchlistService's config) and the shell's /data/local/tmp (its /data: R/shell,
+# box.sh am), where a test's shell command writes a file for a service's shell command to read
+mkdir -p $AHL_REG $AHL_APPS $AHL_SYS/system $AHL_SYS/tombstones $AHL_SYS/dalvik-cache $AHL_SYS/fonts/files $AHL_SYS/fonts/config $AHL_SYS/misc/appcompat $AHL_SYS/misc/network_watchlist $AHL_STORE $AHL_LOG $AHL_RUN/sock $AHL_RUN/shell/local/tmp
 [ -e $AHL_SYS/app ] || ln -s $AHL_REG $AHL_SYS/app
+# /data/resource-cache (init.rc post-fs-data: mkdir 0771 system system): idmap2d's idmaps, which every app reads (box.sh appzygote)
+mkdir -p $AHL_SYS/resource-cache
+# /data/data holds the credential protected data of user 0 and /data/user/0 is a symbolic link to it, as vold makes them on a
+# device (FsCrypt.cpp: prepare_subdirs, symlink "/data/data" at /data/user/0): the system services find an app's data by
+# both names. The link is relative, so that the world's /data resolves alike outside the world's sandbox. A world of
+# before kept that data in user/0: that directory becomes data (the installd stand-in's links in it stay valid: absolute)
+[ -d $AHL_SYS/user/0 ] && [ ! -L $AHL_SYS/user/0 ] && [ ! -e $AHL_SYS/data ] && mv -T $AHL_SYS/user/0 $AHL_SYS/data
+mkdir -p $AHL_SYS/data $AHL_SYS/user; [ -L $AHL_SYS/user/0 ] || ln -s ../data $AHL_SYS/user/0
 # the zygote's start (app_process maybeCreateDalvikCache, before it forks the system server): the global dalvik-cache of its ISA,
 # where ART Service has artd write the code of the apps on read-only partitions (APEXes, /product); the broker is the system
 # server started without a zygote
@@ -235,10 +244,13 @@ printf '%s\n' "${ENV[@]}" "${CP[@]}" > $WP/environ
 # the GPU of system_server's own windows (hwui's RenderThread, as in group graphics on a device): a render server of its own
 # (render-server.sh), at /dev/socket/venus
 . $B/render-server.sh; render_server $V/venus || exit 1; ln -s $V/venus/vtest /dev/socket/venus
-env -u LD_LIBRARY_PATH LD_PRELOAD=/system/lib64/libahl_d_prio.so AHL_PRELOAD_ONCE=1 AHL_PATHS=$PATHS:/data/app=$(readlink -f $AHL_REG) AHL_DESKTOP_HOME=$HOME HOME=$V/home "${ENV[@]}" "${CP[@]}" \
+# The broker's process alone holds the lock AHL_RUN/alive.lock (its fd 6; the processes it starts do not inherit it), as long
+# as it lives: its sockets stay behind when it crashes, and this sandbox takes a while to end then (below). A command of that
+# time sees that no broker serves, waits for the end and starts the next one (apk-starter start_broker).
+( flock 6; exec env -u LD_LIBRARY_PATH LD_PRELOAD=/system/lib64/libahl_d_prio.so AHL_PRELOAD_ONCE=1 AHL_PATHS=$PATHS:/data/app=$(readlink -f $AHL_REG) AHL_DESKTOP_HOME=$HOME HOME=$V/home "${ENV[@]}" "${CP[@]}" \
   PATH=/usr/bin:/system/bin AHL_B=$B AHL_N=$(readlink -f $T/own) \
   AHL_SELINUX_POLICY=/vendor/etc/selinux/precompiled_sepolicy AHL_SELINUX_CONTEXT=u:r:system_server:s0 \
-  /system/bin/app_process64 -Djava.class.path=$B/broker.dex /system/bin ahl.D broker $AHL_RUN/sock 5< $V/marker &
+  /system/bin/app_process64 -Djava.class.path=$B/broker.dex /system/bin ahl.D broker $AHL_RUN/sock 5< $V/marker ) 6> $AHL_RUN/alive.lock &
 bp=$!; wait -n $bp $PS || true
 # init's shutdown: the property service ends with sys.powerctl (ShutdownThread's last step, `apk-starter stop`); then the
 # broker gets SIGTERM, as init sends its services, and 5 s

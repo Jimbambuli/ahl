@@ -37,6 +37,13 @@ DocumentsUI ExternalStorageProvider
 # (privileged, shared uid android.media, its permissions in privapp-permissions-platform.xml); without it DownloadManager has
 # no provider ("Failed to find provider info for downloads")
 DownloadProvider
+# contacts, call log and calendar (base_system.mk, handheld_system.mk, handheld_product.mk): AOSP's ContactsProvider (its
+# CallLogProvider and VoicemailContentProvider with it; privileged, shared uid android.uid.shared) and CalendarProvider
+# (privileged, shared uid android.uid.calendar), their compatibility changes, and the Contacts app (/product, privileged, its
+# privileged permissions: a required module, which is no input of its target), whose
+# activity answers ACTION_PICK of a contact; without them ContentResolver finds no provider ("Unknown authority
+# com.android.contacts") and a pick no activity
+ContactsProvider contacts-provider-platform-compat-config CalendarProvider calendar-provider-compat-config Contacts privapp_whitelist_com.android.contacts
 # the overlays' idmaps (OverlayManagerService, data/system-services.txt: native idmap2d, step overlay)
 idmap2d
 # the system's settings (handheld_system_ext.mk): pages apps open by intent (APPLICATION_DETAILS_SETTINGS, MANAGE_UNKNOWN_APP_SOURCES,
@@ -155,3 +162,7 @@ AhlBluetooth ahl_bluetooth_service
 # (berberis.rc, left out: no process of the world may write /proc/sys/fs/binfmt_misc); libahl_d_appzygote applies them at
 # an app's execve
 ld.config.arm64.txt arm64_dyn arm64_exe
+# a PAC script's proxy (handheld_system.mk): AOSP's PacProcessor and ProxyHandler, which PacProxyService binds
+# (com.android.pacprocessor evaluates the script with the WebView's PacProcessor, com.android.proxyhandler is the local proxy
+# whose port the PAC proxy has; data/system-services.txt step pacproxy)
+PacProcessor ProxyHandler

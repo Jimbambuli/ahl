@@ -101,17 +101,25 @@ final class HealthHal extends IHealth.Stub {
 
     private static long num(Object o) { return o instanceof Number ? ((Number) o).longValue() : -1; }
 
+    private final Object telling = new Object();   // one change at a time is read and told
+
+    /** UPower's values read anew and told to the callbacks. Called from the bus' thread (a change of UPower's) and from a
+     *  thread per update() (BatteryService and BatteryStats ask for it, at boot more than one at once): one at a time, a
+     *  RemoteCallbackList takes one broadcast at a time (a second beginBroadcast throws, which ended the broker), and the
+     *  callbacks get the values in the order they were read. */
     private void changed() {
-        HealthInfo h = read(bus);
-        synchronized (this) { info = h; }
-        D.log("broker: health: battery present=" + h.batteryPresent + " level=" + h.batteryLevel + " status=" + h.batteryStatus + " ac=" + h.chargerAcOnline);
-        int n = callbacks.beginBroadcast();
-        try {
-            for (int i = 0; i < n; i++) {
-                try { callbacks.getBroadcastItem(i).healthInfoChanged(h); }
-                catch (RemoteException e) { D.log("broker: health: a callback: " + e); }
-            }
-        } finally { callbacks.finishBroadcast(); }
+        synchronized (telling) {
+            HealthInfo h = read(bus);
+            synchronized (this) { info = h; }
+            D.log("broker: health: battery present=" + h.batteryPresent + " level=" + h.batteryLevel + " status=" + h.batteryStatus + " ac=" + h.chargerAcOnline);
+            int n = callbacks.beginBroadcast();
+            try {
+                for (int i = 0; i < n; i++) {
+                    try { callbacks.getBroadcastItem(i).healthInfoChanged(h); }
+                    catch (RemoteException e) { D.log("broker: health: a callback: " + e); }
+                }
+            } finally { callbacks.finishBroadcast(); }
+        }
     }
 
     private synchronized HealthInfo info() { return info; }

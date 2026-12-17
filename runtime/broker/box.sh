@@ -126,7 +126,7 @@ if [ "$role" = hal ]; then
     hb=(--ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $WP/product /product --symlink system/system_ext /system_ext "${pr[@]}" --dev /dev)
     [ -n "$sd" ] && hb+=(--bind $sd /dev/socket)
     for a in "${hd[@]}"; do hb+=(--bind $AHL_SYS${a#/data} $a); done; [ -n "$hc" ] && hb+=(--ro-bind $hc /data/app)
-    [ -n "${ad[*]}" ] && hb+=(--bind ${ad[0]} /data --bind ${ad[1]} ${ad[1]})
+    [ -n "${ad[*]}" ] && hb+=(--bind ${ad[0]} /data --bind ${ad[1]} ${ad[1]} --dir /mnt/expand)   # /mnt/expand: init.rc's, empty (no adopted storage; artd's cleanup looks into it)
     # /dev/hwbinder as on a device without HIDL services (hwservicemanager.disabled): libhidl only checks it is there and
     # then answers with no HIDL instances (ServiceManagement.cpp defaultServiceManager1_2: without it a null manager,
     # keystore2's get_hidl_instances dereferences it); nothing opens it
@@ -169,7 +169,7 @@ if [ "$role" = hal ]; then
   hp=; for a in "${hd[@]}"; do mkdir -p ${a%/*} && ln -sfn $AHL_SYS${a#/data} $a; hp+=:$a=$AHL_SYS${a#/data}; done
   [ -n "$hc" ] && mkdir -p /data && ln -sfn $hc /data/app && hp+=:/data/app=$hc
   [ -n "$hp" ] && [ "${1#/vendor/}" = "$1" ] && ie+=(AHL_PATHS=${hp#:})
-  [ -n "${ad[*]}" ] && ln -sfn ${ad[0]} /data
+  [ -n "${ad[*]}" ] && ln -sfn ${ad[0]} /data && mkdir -p /mnt/expand   # (/mnt/expand: as above)
   # the HAL dies with the broker, as natively (--die-with-parent): fd 200 ends once the broker's spawn is gone; this
   # shell then ends the HAL (and, if the HAL ended first, the read). The shell's end alone does not: the sandbox's init
   # (bwrap) stays while any process of it is left. The portal's --watch-bus does not do it either: it misses a spawn whose
@@ -213,13 +213,13 @@ fi
 # user 0, the network and /data/app as above. libahl_d_appzygote (AHL_UIDS) gives each process the uid it was forked for and
 # its socket. The packages in it are not kept apart from each other (NAMED DEVIATION, ahl.SystemZygote).
 # The network only for an app of init's group inet (INTERNET, AHL_APP_NET=1 from ahl.SystemZygote), as on a device: the
-# machine's network and the resolver of bionic's processes, DnsResolver's /dev/socket/dnsproxyd (ahl_resolv; netd.rc
-# makes it for group inet only).
+# machine's network and the resolver of bionic's processes, DnsResolver's /dev/socket/dnsproxyd, and netd's fwmark server
+# /dev/socket/fwmarkd (a socket bound to a network; both ahl_resolv's, netd.rc makes them for group inet only).
 # Inside a Flatpak (AHL draft 7.2 §18) the sandbox is a portal sub-sandbox (flatpak-spawn --sandbox --expose-pids: its pid
 # namespace inside the broker's), in which this role runs again (appzygote-in): the device's paths are symlinks in its own root
 # and /dev, /data is the app's root directory with its data and code as symlinks in it. Its /dev/socket is the directory
 # SOCK.dev (without .sock), exposed alone: hard links of the app's broker socket, logd's, its ahl_smaps, its render server's and
-# dnsproxyd (group inet), the isolated processes' directory as a symlink; the zygote makes its sockets there, where the broker
+# dnsproxyd and fwmarkd (group inet), the isolated processes' directory as a symlink; the zygote makes its sockets there, where the broker
 # connects (ahl.SystemZygote). The portal maps no uid: libahl_d_appzygote reports the app's (AHL_UID), the device paths of
 # descriptors in the world (AHL_WORLD) for the zygote's descriptor check and those of /data and the app's code in it (AHL_DATA,
 # AHL_CODE: /data/..., for realpath() and the native bridge's guest linker) and those of the links below (the packages' data
@@ -315,6 +315,15 @@ if [ "$role" = appzygote ]; then
   # and the user's CA certificates, which every app's Conscrypt reads by their path, as every app domain on a device
   # (app.te: keychain_data_file)
   KC=$(readlink -f $AHL_SYS)/misc/keychain; mkdir -p $KC
+  # the overlays' idmaps (/data/resource-cache, idmap2d's; init.rc makes it), read only, as every app domain reads them on a
+  # device (app.te: resourcecache_data_file): ResourcesManager loads an enabled overlay of the app by its idmap there and the
+  # overlay's APK by its path (AHL_APP_OVERLAYS from ahl.SystemZygote: their paths; one in /data/app is shown with the app's
+  # code). Natively and for the system's packages the directory; in an app's portal sub-sandbox, whose portal call has no
+  # descriptor to spare (16 per message), a copy of the idmaps of its overlays in its own root, made at its start (NAMED
+  # DEVIATION: there the app could change that copy, which only its own process reads, and sees no other idmap; the directory
+  # stays writable for its owner, so that the app's data goes whole when it is removed)
+  RC=$(readlink -f $AHL_SYS)/resource-cache; mkdir -p $RC
+  OC=; for o in $AHL_APP_OVERLAYS; do [ "${o#/data/app/}" = "$o" ] || OC+=" $(dirname ${o#/data/app/})"; done
   if [ -n "$FP" ]; then [ -L $d/root/misc/keychain ] || rm -rf $d/root/misc/keychain; ln -sfn $KC $d/root/misc/keychain
   else [ -L $d/root/misc/keychain ] && rm $d/root/misc/keychain; mkdir -p $d/root/misc/keychain; fi
   . $B/render-server.sh; render_server $DW/venus/app-$uid || exit 1
@@ -341,12 +350,15 @@ if [ "$role" = appzygote ]; then
     # AHL_CODE_VIEW: the real directory /data/app's code links to there, for libahl_d_appzygote's view (AHL_CODE)
     if [ "$AHL_APP_STAGED" = 1 ]; then rm -rf $d/root/app; ln -sfn $AHL_REG $d/root/app; fs+=(--sandbox-expose-path-ro=$AHL_REG); export AHL_CODE_VIEW=$AHL_REG
     elif [ -n "$AHL_APP_CODE" ]; then V=$AHL_RUN/code/$uid; rm -rf $V; mkdir -p $V; fs+=(--sandbox-expose-path-ro=$V); export AHL_CODE_VIEW=$V
-      for c in $AHL_APP_CODE; do mkdir -p $d/root/app/${c%/*} $V/${c%/*}; cp -al $AHL_REG/$c $V/$c; ln -sfn $V/$c $d/root/app/$c; done; fi
+      for c in $AHL_APP_CODE $OC; do [ -d $AHL_REG/$c ] || continue; mkdir -p $d/root/app/${c%/*} $V/${c%/*}; [ -e $V/$c ] || cp -al $AHL_REG/$c $V/$c; ln -sfn $V/$c $d/root/app/$c; done; fi
+    if [ ${#PK[@]} -gt 0 ]; then rm -rf $d/root/resource-cache; ln -sfn $RC $d/root/resource-cache; fs+=(--sandbox-expose-path-ro=$RC)
+    else [ ! -L $d/root/resource-cache ] || rm $d/root/resource-cache; [ ! -d $d/root/resource-cache ] || chmod u+w $d/root/resource-cache; rm -rf $d/root/resource-cache; mkdir -p $d/root/resource-cache
+      for o in $AHL_APP_OVERLAYS; do n=${o#/}; n=${n//\//@}@idmap; [ ! -f $RC/$n ] || cp $RC/$n $d/root/resource-cache/; done; fi
     if [ ${#UP[@]} -gt 0 ]; then G=$AHL_APPS/uid-$uid; group "${UP[@]}"; fs+=(--sandbox-expose-path=$G); fi
     if [ -n "$SG" ]; then fs+=(--sandbox-expose-path=$SG)
     elif [ ${#PK[@]} = 0 ]; then for t in data media obb; do fs+=(--sandbox-expose-path=$(own $t $pkg)); done; fi
     if [ -d $base.iso ]; then ln -s $base.iso $S/isolated; fs+=(--sandbox-expose-path=$base.iso); fi
-    if [ "$AHL_APP_NET" = 1 ]; then [ -S $DW/socket/dnsproxyd ] && ln -L $DW/socket/dnsproxyd $S/dnsproxyd; else fs+=(--no-network); fi
+    if [ "$AHL_APP_NET" = 1 ]; then for n in dnsproxyd fwmarkd; do [ -S $DW/socket/$n ] && ln -L $DW/socket/$n $S/$n; done; else fs+=(--no-network); fi
     if [ ${#PK[@]} = 0 ]; then exec {AHL_STORE_FD}< $AHL_STORE; export AHL_STORE_FD; fs+=(--forward-fd=$AHL_STORE_FD); fi   # for the zygote's rule (above)
     for v in $(compgen -e | grep '^AHL_'); do fs+=("--env=$v=${!v}"); done
     exec $B/spawn - - --retry flatpak-spawn "${fs[@]}" /bin/bash $B/box.sh appzygote-in "${ARGS[@]}"
@@ -355,8 +367,9 @@ if [ "$role" = appzygote ]; then
   if [ ${#PK[@]} = 0 ]; then mkdir -p $d/root/data/$pkg $d/root/user_de/0/$pkg
   else data=() sm=(--bind $sock /dev/socket/uid --dir /dev/socket/rpc_servicemanager)   # the name libbinder looks for (ProcessState::init: is there a service manager socket); each process connects to its uid's (libahl_d_appzygote)
     for p in "${PK[@]}"; do mkdir -p $AHL_APPS/$p/ce $AHL_APPS/$p/de $d/root/data/$p $d/root/user_de/0/$p; data+=(--bind $AHL_APPS/$p/ce /data/data/$p --bind $AHL_APPS/$p/de /data/user_de/0/$p); done; fi
-  net=() dns=(); [ "$AHL_APP_NET" = 1 ] && net=(--share-net) dns=(--bind-try $DW/socket/dnsproxyd /dev/socket/dnsproxyd)
-  code=(); for c in $AHL_APP_CODE; do mkdir -p $d/root/app/$c; code+=(--ro-bind $AHL_REG/$c /data/app/$c); done
+  net=() dns=(); [ "$AHL_APP_NET" = 1 ] && net=(--share-net) dns=(--bind-try $DW/socket/dnsproxyd /dev/socket/dnsproxyd --bind-try $DW/socket/fwmarkd /dev/socket/fwmarkd)
+  code=(); for c in $AHL_APP_CODE $OC; do [ -d $AHL_REG/$c ] || continue; mkdir -p $d/root/app/$c; code+=(--ro-bind $AHL_REG/$c /data/app/$c); done
+  [ ! -L $d/root/resource-cache ] || rm $d/root/resource-cache; [ ! -d $d/root/resource-cache ] || chmod u+w $d/root/resource-cache
   for p in "${UP[@]}"; do mkdir -p $AHL_APPS/$p/ce $AHL_APPS/$p/de $d/root/data/$p $d/root/user_de/0/$p; data+=(--bind $AHL_APPS/$p/ce /data/data/$p --bind $AHL_APPS/$p/de /data/user_de/0/$p); done
   [ "$AHL_APP_STAGED" = 1 ] && code=(--ro-bind $AHL_REG /data/app)
   iso=(); [ -d $base.iso ] && iso=(--bind $base.iso /dev/socket/isolated)
@@ -378,7 +391,7 @@ if [ "$role" = appzygote ]; then
   exec bwrap --die-with-parent --new-session --unshare-all --cap-drop ALL --unshare-user --uid $muid --gid $muid "${net[@]}" --seccomp $SC \
     --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $WP/product /product --ro-bind $DV/apex /apex --symlink system/system_ext /system_ext --ro-bind $WP/linkerconfig /linkerconfig \
     --ro-bind $DV/odm /odm --ro-bind $DV/oem /oem --proc /proc "${sys[@]}" --dev /dev --dev-bind /dev/null /dev/hwbinder --dev-bind-try /dev/udmabuf /dev/udmabuf --ro-bind $PV /dev/__properties__ "${acb[@]}" \
-    --bind $d/root /data --ro-bind-try $d/root/system /data/system --ro-bind $DC /data/dalvik-cache --ro-bind $KC /data/misc/keychain "${code[@]}" "${data[@]}" \
+    --bind $d/root /data --ro-bind-try $d/root/system /data/system --ro-bind $DC /data/dalvik-cache --ro-bind $KC /data/misc/keychain --ro-bind $RC /data/resource-cache "${code[@]}" "${data[@]}" \
     "${sm[@]}" --bind-try $DW/socket/logdw /dev/socket/logdw ${AHL_APP_SMAPS:+--bind-try $AHL_APP_SMAPS /dev/socket/ahl_smaps} --bind $DW/venus/app-$uid/vtest /dev/socket/venus "${dns[@]}" "${iso[@]}" "${st[@]}" \
     --chdir / --clearenv --setenv PATH /system/bin:/vendor/bin "${NE[@]}" --setenv LD_PRELOAD $pl "${ap[@]}" \
     --setenv AHL_ZYGOTE_SOCKETS 1 --setenv AHL_SYS $SY --setenv AHL_STORE_FD $SF ${AHL_APP_SHARED:+--setenv AHL_UIDS 1} ${AHL_SDK:+--setenv AHL_SDK $AHL_SDK --setenv AHL_RELEASE $AHL_RELEASE} /system/bin/app_process64 -Xzygote /system/bin --zygote --socket-name=zygote "${LP[@]}" < /dev/null > /dev/null 2>&1
@@ -389,7 +402,7 @@ fi
 # the portal maps no uid), no network, nothing of the user. Its /data is the directory R/shell, where the broker puts the
 # shell's socket (ahl.Broker: /data/broker.sock), the client's service manager at /dev/socket/rpc_servicemanager as for
 # every process of the world (libbinder without kernel binder). Standard input and output and the
-# exit status are the command's; 69: there is no broker, or it ended meanwhile (ahl.D).
+# exit status are the command's; 68: there is no broker, nothing of the command was done; 69: it ended meanwhile (ahl.D).
 if [ "$role" = am ]; then
   [ "$1" = cmd ] && shift
   SH=$R/shell; mapfile -t ie < <(cat $WP/environ 2> /dev/null)
@@ -401,7 +414,7 @@ if [ "$role" = am ]; then
     # the command that started the broker (apk-starter: AHL_WAIT): until that one serves, or failed
     if [ -n "$AHL_WAIT" ]; then for i in $(seq 600); do [ -S $SH/broker.sock ] || [ -e $SH/failed ] && break; sleep 0.05; done; fi
     [ -e $SH/failed ] && exit 1
-    [ -S $SH/broker.sock ] || { echo "box.sh: no broker ($SH/broker.sock)" >&2; exit 69; }
+    [ -S $SH/broker.sock ] || { echo "box.sh: no broker ($SH/broker.sock)" >&2; exit 68; }
     mapfile -t ie < $WP/environ
     if [ -n "$FP" ]; then
       fs=(--sandbox --watch-bus --no-network --forward-fd=200 --sandbox-expose-path=$SH "${wpf[@]}" --sandbox-expose-path-ro=$DW/props)

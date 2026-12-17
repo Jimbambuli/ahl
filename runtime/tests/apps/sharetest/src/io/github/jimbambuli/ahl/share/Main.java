@@ -21,6 +21,45 @@ public class Main extends Activity {
         button(l, "Write mail", new Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:a@example.org?subject=Gruss")).putExtra(Intent.EXTRA_TEXT, "Text"));
         setContentView(l);
         log("resolve https " + getPackageManager().resolveActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://example.org/")), 0).activityInfo.name);
+        String go = getIntent().getStringExtra("go");
+        if (go != null) new Thread(() -> go(go.split(","))).start();   // the steps one after the other, off the main thread
+    }
+
+    /** Without a chooser (tests/smoke/share.sh on the device world, whose views carry no text): the targets Android's
+     *  choosers would list for each intent (queryIntentActivities), then the intents named, each to the desktop's package
+     *  (its targets "Desktop application" and "E-mail (desktop)"): link, file, nogrant, mail, sharetext, sharefile */
+    void go(String[] steps) {
+        Intent[] q = {new Intent(Intent.ACTION_VIEW, Uri.parse("https://example.org/")), new Intent(Intent.ACTION_VIEW).setDataAndType(PIC, "image/png"),
+                new Intent(Intent.ACTION_SEND).setType("text/plain"), new Intent(Intent.ACTION_SEND).setType("image/png"),
+                new Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:a@example.org"))};
+        String[] n = {"view-https", "view-file", "send-text", "send-file", "sendto-mailto"};
+        for (int k = 0; k < q.length; k++) {
+            StringBuilder t = new StringBuilder();
+            for (android.content.pm.ResolveInfo r : getPackageManager().queryIntentActivities(q[k], android.content.pm.PackageManager.MATCH_DEFAULT_ONLY))
+                t.append(' ').append(r.activityInfo.packageName).append('/').append(r.activityInfo.name).append('=').append(r.loadLabel(getPackageManager()));
+            log("targets " + n[k] + t);
+        }
+        String D = "io.github.jimbambuli.ahl.desktopfiles";
+        for (String s : steps) {
+            Intent i;
+            switch (s) {
+                case "link": i = new Intent(Intent.ACTION_VIEW, Uri.parse("https://example.org/a?b=c")); break;
+                case "file": i = new Intent(Intent.ACTION_VIEW).setDataAndType(PIC, "image/png").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION); break;
+                case "nogrant": i = new Intent(Intent.ACTION_VIEW).setDataAndType(PIC, "image/png"); break;
+                case "mail": i = new Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:a@example.org?subject=Gruss")).putExtra(Intent.EXTRA_TEXT, "Text"); break;
+                case "sharetext": i = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Hallo Welt").putExtra(Intent.EXTRA_SUBJECT, "Betreff")
+                        .setComponent(new ComponentName(D, D + ".DesktopMail")); break;
+                case "sharefile": i = new Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, PIC).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        .setComponent(new ComponentName(D, D + ".DesktopOpen")); break;
+                case "mailfile": i = new Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, PIC).putExtra(Intent.EXTRA_TEXT, "Bild").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        .setComponent(new ComponentName(D, D + ".DesktopMail")); break;
+                default: log("FAILED step " + s); continue;
+            }
+            if (i.getComponent() == null) i.setPackage(D);
+            try { startActivity(i); log("started " + s); } catch (RuntimeException e) { log("FAILED " + s + " " + e); }
+            try { Thread.sleep(1500); } catch (InterruptedException e) { }
+        }
+        log("done");
     }
     void button(LinearLayout l, String t, Intent i) {
         Button b = new Button(this); b.setText(t); b.setAllCaps(false);

@@ -1,6 +1,7 @@
 # The DnsResolver module (APEX com.android.resolv) hosted as netd hosts it (system/netd/server/netd.rc: socket dnsproxyd for
 # group inet), without netd: broker/jni/resolv_device.c. ConnectivityService hands it the networks' DNS servers
-# (IDnsResolver "dnsresolver"), bionic's processes resolve through /dev/socket/dnsproxyd. The default network: netd's
+# (IDnsResolver "dnsresolver"), bionic's processes resolve through /dev/socket/dnsproxyd; their sockets of a network go to
+# netd's fwmark server, /dev/socket/fwmarkd (an app's socket bound to the network's interface). The default network: netd's
 # directory /data/misc/net (ahl.NetworkAgents). Started by the broker before its steps (data/system-services.txt). A program
 # of the product's system_ext partition, labeled netd_exec there (aosp/vendor/ahl/sepolicy/system_ext): in netd's domain.
 service dnsresolver /system_ext/bin/ahl_resolv /data/misc/net
@@ -8,3 +9,4 @@ service dnsresolver /system_ext/bin/ahl_resolv /data/misc/net
     user system
     group inet
     socket dnsproxyd stream 0666 root inet
+    socket fwmarkd stream 0660 root inet

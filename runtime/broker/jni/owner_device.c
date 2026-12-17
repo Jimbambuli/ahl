@@ -17,6 +17,30 @@
 
 static uint32_t reported;   /* one bit per function that had a refusal */
 
+/* The C library's functions this library stands in front of, resolved once while the process has one thread (the
+ * constructor below, or an earlier library's constructor calling one of them), never later at a call (jni/prio_device.c,
+ * jni/appzygote_device.c: dlsym takes the linker's lock). */
+static struct {
+    int (*chown)(const char *, uid_t, gid_t);
+    int (*lchown)(const char *, uid_t, gid_t);
+    int (*fchown)(int, uid_t, gid_t);
+    int (*fchownat)(int, const char *, uid_t, gid_t, int);
+} next;
+static int32_t resolved;
+
+static void resolve_next(void) {
+    next.chown = (int (*)(const char *, uid_t, gid_t))dlsym(RTLD_NEXT, "chown");
+    next.lchown = (int (*)(const char *, uid_t, gid_t))dlsym(RTLD_NEXT, "lchown");
+    next.fchown = (int (*)(int, uid_t, gid_t))dlsym(RTLD_NEXT, "fchown");
+    next.fchownat = (int (*)(int, const char *, uid_t, gid_t, int))dlsym(RTLD_NEXT, "fchownat");
+    __atomic_store_n(&resolved, 1, __ATOMIC_RELEASE);
+}
+#define NEXT(f) (__atomic_load_n(&resolved, __ATOMIC_ACQUIRE) != 0 ? next.f : (resolve_next(), next.f))
+
+__attribute__((constructor)) static void init(void) {
+    if (__atomic_load_n(&resolved, __ATOMIC_ACQUIRE) == 0) resolve_next();
+}
+
 static int32_t kept(int32_t r, uint32_t bit, const char *what, uid_t owner, gid_t group) {
     if (r == 0 || errno != EINVAL) return r;
     if ((__atomic_fetch_or(&reported, 1U << bit, __ATOMIC_RELAXED) & (1U << bit)) == 0)
@@ -27,25 +51,17 @@ static int32_t kept(int32_t r, uint32_t bit, const char *what, uid_t owner, gid_
 }
 
 int chown(const char *path, uid_t owner, gid_t group) {
-    static int (*real)(const char *, uid_t, gid_t);
-    if (real == NULL) real = (int (*)(const char *, uid_t, gid_t))dlsym(RTLD_NEXT, "chown");
-    return kept(real(path, owner, group), 0, "chown", owner, group);
+    return kept(NEXT(chown)(path, owner, group), 0, "chown", owner, group);
 }
 
 int lchown(const char *path, uid_t owner, gid_t group) {
-    static int (*real)(const char *, uid_t, gid_t);
-    if (real == NULL) real = (int (*)(const char *, uid_t, gid_t))dlsym(RTLD_NEXT, "lchown");
-    return kept(real(path, owner, group), 1, "lchown", owner, group);
+    return kept(NEXT(lchown)(path, owner, group), 1, "lchown", owner, group);
 }
 
 int fchown(int fd, uid_t owner, gid_t group) {
-    static int (*real)(int, uid_t, gid_t);
-    if (real == NULL) real = (int (*)(int, uid_t, gid_t))dlsym(RTLD_NEXT, "fchown");
-    return kept(real(fd, owner, group), 2, "fchown", owner, group);
+    return kept(NEXT(fchown)(fd, owner, group), 2, "fchown", owner, group);
 }
 
 int fchownat(int dirfd, const char *path, uid_t owner, gid_t group, int flags) {
-    static int (*real)(int, const char *, uid_t, gid_t, int);
-    if (real == NULL) real = (int (*)(int, const char *, uid_t, gid_t, int))dlsym(RTLD_NEXT, "fchownat");
-    return kept(real(dirfd, path, owner, group, flags), 3, "fchownat", owner, group);
+    return kept(NEXT(fchownat)(dirfd, path, owner, group, flags), 3, "fchownat", owner, group);
 }

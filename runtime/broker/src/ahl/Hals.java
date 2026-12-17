@@ -171,14 +171,17 @@ final class Hals {
         return lazy.get(name);
     }
 
-    /** servicemanager's addService from a HAL process: a declared instance, from a HAL process of the caller's uid */
+    /** servicemanager's addService from a HAL process: a declared instance, from a HAL process of the caller's uid. False:
+     *  the name is no instance of the device's manifest (a service of the system or of a native service: the caller's
+     *  matter, Broker.addService), or no HAL process has the caller's uid (logged, as servicemanager logs its refusals) */
     static boolean add(String name, IBinder b) {
         int uid = Binder.getCallingUid();
         synchronized (Hals.class) {
-            // as servicemanager logs its refusals (VINTF, SELinux)
-            String refused = !declared(name) ? "not declared" : services == null || services.stream().noneMatch(s -> s.uid == uid)
-                    ? "no HAL process of that uid" : null;
-            if (refused != null) { D.log("hals: " + name + " not added from uid " + uid + ": " + refused); return false; }
+            if (!declared(name)) return false;
+            if (services == null || services.stream().noneMatch(s -> s.uid == uid)) {
+                D.log("hals: " + name + " not added from uid " + uid + ": no HAL process of that uid");
+                return false;
+            }
         }
         if (!addRemote(name, b, "hals: ")) return true;
         // the pid as servicemanager's debugPid, and the uid the system server finds for it (Process.getUidForPid: the broker's

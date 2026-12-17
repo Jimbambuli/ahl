@@ -50,6 +50,11 @@ touch $O/ctl-go; for i in $(seq 100); do [ -e $O/ctl-done ] && break; sleep 0.1;
 CS=$(sed -n '/hals: idmap2d stopped/,$p' $O/broker.log | grep -c 'hals: started idmap2d')   # 0: none of them started it
 install_apks $B/hellooverlay.apk; sh overlay list $P > $O/overlays.txt 2>&1   # OverlayManagerService has idmap2d make its idmap
 for i in $(seq 100); do sed -n '/hals: idmap2d stopped/,$p' $O/broker.log | grep -q 'hals: started idmap2d' && break; sleep 0.1; done
+# the overlay enabled (OverlayManagerService): hello's next sandbox applies it (the idmap in /data/resource-cache, the
+# overlay's APK), its resource is the overlay's
+EH=$(ended $U); sh activity force-stop $P; sh overlay enable $P.overlay > $O/overlay-enable.txt 2>&1; sh overlay list $P >> $O/overlays.txt 2>&1
+waitend $U $((EH + 1))   # its zygote ends after the grace period (10 s): the next one starts with the overlay
+start main4 $P/.Main; waitfor 'HELLO resource overlaid=hello overlaid' 30
 world_stop
 chk "hello started again within the grace period: the same zygote forks it" "grep -q '^Status: ok' $O/start-main2.txt && [ '$Z2' = 1 ]"
 chk "... and gets prov's provider again: no existing provider 'is crashing' (its process' uid the recorded one)" "[ \$(applog $P | grep -c 'HELLO service provider call = ping') -ge 2 ] && ! grep -q 'is crashing' $L"
@@ -60,6 +65,8 @@ chk "a background start (a broadcast to prov's receiver) after its zygote ended:
 chk "idmap2d started without failing (its /data/resource-cache there)" "! grep -q 'Executable: /system/bin/idmap2d' $L && ! grep -q 'idmap2d.*will not write' $L"
 chk "idmap2d stopped by IdmapDaemon after its last use (ctl.stop)" "grep -q 'hals: idmap2d stopped' $O/broker.log"
 chk "... started again for the idmap of an overlay installed (ctl.start), the overlay has its idmap" "grep -q '^\[.\] $P.overlay' $O/overlays.txt && sed -n '/hals: idmap2d stopped/,\$p' $O/broker.log | grep -q 'hals: started idmap2d'"
+chk "the overlay enabled: hello's resource is the overlay's in its process (the idmap in /data/resource-cache and the overlay's APK in its sandbox)" "grep -q '^\[x\] $P.overlay' $O/overlays.txt && applog $P | grep -q 'HELLO resource overlaid=hello overlaid'"
+chk "... before: its own" "applog $P | grep -q 'HELLO resource overlaid=hello\$'"
 chk "ctl.stop from a sender in system_server's domain: taken" "grep -qx 'system_server stop: result 0' $O/ctl.txt"
 chk "ctl.start from a sender without a context, in untrusted_app or shell: refused (init's policy check: PROP_ERROR_HANDLE_CONTROL_MESSAGE), idmap2d not started" "[ \$(grep -c ': result 32$' $O/ctl.txt) = 3 ] && [ '$CS' = 0 ] && [ \$(grep -c \"invalid permissions to perform 'start' on 'idmap2d'\" $WL/device.log) = 3 ]"
 world_end

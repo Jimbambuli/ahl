@@ -17,6 +17,7 @@ waitfor 'PIM done caldel' 120
 start deny ${PIM}2/$PIM.Main --es url deny; waitfor 'PIM done deny' 30
 applog $PIM > $O/api.log; applog ${PIM}2 > $O/api2.log
 # pick: ACTION_PICK in the Contacts app, the one contact tapped (its list item: the first ContactListItemView)
+sh activity force-stop $PIM   # a new instance takes the steps (a running one gets the intent as onNewIntent)
 start pick $PIM/.Main --es url cadd,pick; waitfor 'PIM done cadd' 30; sleep 4
 views com.android.contacts/ > $O/views-pick.txt 2>&1
 tap ContactListItemView#1 com.android.contacts/; waitfor 'PIM picked' 15
@@ -40,7 +41,9 @@ for x in "contacts read" "contacts write" "calllog read" "calendar read" "calend
   c "without the permission: $x refused" "PIM deny $x = SecurityException" $L2
 done
 no "no failure" 'FAILED' $L; no "... in the other app" 'FAILED' $L2
-no "the providers run without a stand-in's method missing" 'stand-in: .* unsupported' $O/broker.log
+# (installd's setAppQuota, at every installation: pendency P12, not the providers')
+grep -v 'stand-in: installd setAppQuota ' $O/broker.log > $O/broker-nq.log
+no "the providers run without a stand-in's method missing" 'stand-in: .* unsupported' $O/broker-nq.log
 c "ACTION_PICK: the Contacts app lists the contact, the pick comes back" 'PIM result 1 -1 content://com.android.contacts/contacts/lookup/' $O/app.log
 c "... read through the returned Uri (its grant)" 'PIM picked content://com.android.contacts/[^ ]+ name Anna Muster' $O/app.log
 world_end

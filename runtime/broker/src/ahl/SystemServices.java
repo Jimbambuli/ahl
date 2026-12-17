@@ -25,6 +25,7 @@ final class SystemServices {
     private static com.android.server.wm.WindowManagerService wm;
     private static com.android.server.net.NetworkManagementService networkManagement;
     private static com.android.server.net.NetworkPolicyManagerService networkPolicy;
+    private static com.android.server.VpnManagerService vpnManager;
     private static com.android.server.webkit.WebViewUpdateService webView;
     private static com.android.server.media.MediaRouterService mediaRouter;
 
@@ -185,6 +186,8 @@ final class SystemServices {
             display.windowManagerAndInputReady();
             DesktopTasks.serve(atm, ctx);   // AHL: the desktop's close and focus of a task's window (the Wayland bridge)
         });
+        steps.put("ipmetrics", () -> ssm.startService(com.android.server.connectivity.IpConnectivityMetrics.class));
+        steps.put("watchlist", () -> ssm.startService(com.android.server.net.watchlist.NetworkWatchlistService.Lifecycle.class));
         steps.put("pinner", () -> ssm.startService(com.android.server.pinner.PinnerService.class));
         steps.put("inputmethod", () -> ssm.startService("com.android.server.inputmethod.InputMethodManagerService$Lifecycle"));
         steps.put("accessibility", () -> ssm.startService("com.android.server.accessibility.AccessibilityManagerService$Lifecycle"));
@@ -239,6 +242,8 @@ final class SystemServices {
             android.provider.Settings.Global.putInt(ctx.getContentResolver(), android.provider.Settings.Global.BLUETOOTH_ON, powered ? 1 : 0);
             ssm.startServiceFromJar("com.android.server.bluetooth.BluetoothService", "/apex/com.android.bt/javalib/service-bluetooth.jar");
         });
+        steps.put("pacproxy", () -> android.os.ServiceManager.addService(android.content.Context.PAC_PROXY_SERVICE,
+                new com.android.server.connectivity.PacProxyService(ctx)));
         steps.put("connectivity", () -> {
             // ConnectivityService's BPF maps in memory, set in the class loader of its jar before startServiceFromJar
             // constructs it (the loader of the standalone jar, made in boot as ZygoteInit prefetches it)
@@ -249,6 +254,10 @@ final class SystemServices {
             BpfMapsInMemory.install((ClassLoader) loader.invoke(null, jar, SystemService.class.getClassLoader(), false));
             ssm.startServiceFromJar("com.android.server.ConnectivityServiceInitializer", jar);
             networkPolicy.bindConnectivityManager();
+        });
+        steps.put("vpnmanager", () -> {
+            vpnManager = com.android.server.VpnManagerService.create(ctx);
+            android.os.ServiceManager.addService(android.content.Context.VPN_MANAGEMENT_SERVICE, vpnManager);
         });
         steps.put("network", () -> {
             android.os.ServiceManager.addService("network_stack", new NetworkStack());
@@ -360,6 +369,8 @@ final class SystemServices {
                     networkManagement.systemReady();
                     networkPolicy.systemReady(np);
                 } catch (Throwable e) { D.log("system services: network services ready: " + android.util.Log.getStackTraceString(e)); }
+                try { if (vpnManager != null) vpnManager.systemReady(); }   // :3445-3452
+                catch (Throwable e) { D.log("system services: VPN manager ready: " + android.util.Log.getStackTraceString(e)); }
                 if (webViewPrep != null) com.android.internal.util.ConcurrentUtils.waitForFutureNoInterrupt(webViewPrep, "WebViewFactoryPreparation");
                 ssm.startBootPhase(trace, SystemService.PHASE_THIRD_PARTY_APPS_CAN_START);
                 try { if (mediaRouter != null) mediaRouter.systemRunning(); }   // :3538-3542

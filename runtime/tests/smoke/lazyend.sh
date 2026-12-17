@@ -73,6 +73,7 @@ if [ "$mode" = check ]; then
   chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }
   line() { grep "^$1" $O/lazy.txt; }
   chk "the boot dexopt of the world's first start starts artd, the lazy service (interface aidl artd)" "line 'boot: started 1 processes [1-9]' > /dev/null && grep -aq 'Starting boot dexopt for reason first-boot' $O/logcat.txt"
+  chk "artd's service is added as a native service's (the broker names no refusal of it: it is no HAL's instance)" "grep -q 'servicemanager: .*artd' $O/broker.log && ! grep -q 'artd not added' $O/broker.log && ! grep -q 'hals: .* not added from uid .*: not declared' $O/broker.log"
   chk "artd registers its client callback and hears of its client (LazyServiceRegistrar, the broker's service manager)" "grep -q 'servicemanager: notifying artd they do (previously: don.t) have clients' $O/broker.log"
   chk "without a client it hears so at the service manager's interval, unregisters and exits; its sandbox ends, init.svc.artd is stopped" "line 'end 1: exited 1 unregistered 1 after [0-9]* s, processes 0, init.svc.artd stopped' > /dev/null && grep -q 'servicemanager: notifying artd they don.t (previously: do) have clients when we now have no record of a client' $O/broker.log"
   chk "an app installed: artd starts again, its dexopt succeeds (the code next to the APK)" "line 'install: started 2 ' > /dev/null && grep -q '^Success' $O/install-hello.txt && grep -q '/oat/x86_64/base.odex [1-9]' $O/oat-hello.txt"

@@ -1,0 +1,25 @@
+diff --git a/lmkd.cpp b/lmkd.cpp
+index 82defe8..0b06de9 100644
+--- a/lmkd.cpp
++++ b/lmkd.cpp
+@@ -1005,7 +1005,19 @@ static bool writefilestring(const char *path, const char *s,
+     }
+ 
+     ret = TEMP_FAILURE_RETRY(write(fd, s, len));
+-    if (ret < 0) {
++    if (ret < 0 && errno == EACCES) {
++        /*
++         * The file is this user's, the value is not lmkd's to set: lowering a process'
++         * oom_score_adj needs CAP_SYS_RESOURCE. The kernel keeps the value then, as for a file
++         * lmkd cannot open (apply_proc_prio). Told once, not as an error with every write.
++         */
++        static bool told = false;
++        if (!told) {
++            told = true;
++            ALOGI("No right to write %s (errno=%d): it keeps its value; not told again", path,
++                  errno);
++        }
++    } else if (ret < 0) {
+         ALOGE("Error writing %s; errno=%d", path, errno);
+     } else if (ret < len) {
+         ALOGE("Short write on %s; length=%zd", path, ret);

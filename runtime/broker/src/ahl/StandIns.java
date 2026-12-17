@@ -451,7 +451,8 @@ final class StandIns {
             java.nio.file.Files.createDirectories(real);
             if (!java.nio.file.Files.isSymbolicLink(d)) {
                 if (java.nio.file.Files.isDirectory(d)) deleteTree(d);   // an empty double of an earlier stand-in: the app never saw it
-                java.nio.file.Files.createDirectories(d.getParent());
+                // /data/user/0 is a link to /data/data (device-world.sh), which createDirectories takes for a file
+                if (!java.nio.file.Files.isDirectory(d.getParent())) java.nio.file.Files.createDirectories(d.getParent());
                 java.nio.file.Files.createSymbolicLink(d, real);
             }
             return inode(real);
