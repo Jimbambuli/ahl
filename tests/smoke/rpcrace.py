@@ -26,17 +26,35 @@
 #   heldgone    then a connection for the server's calls that takes no data (as gone)
 #   heldclosed  then a connection for the client's calls closed before its init
 #            each "WAY N: session ended"
+# and a session whose own process adds connections for the server's calls beyond those of a direction (16 + 4,
+# frameworks-native-0041):
+#   full     25 such connections: "taken 20 refused 5", and the session still answers ("session alive")
+# and, at the socket of a test server whose handlers wait until the client lets them go on (ahl_rpcbinder serve, part
+# devhal; only when named), a client that releases a binder of the server while its calls on it are being handled, at
+# moments that are a matter of timing otherwise (frameworks-native-0037, the cases without a test until now):
+#   late     two calls on the binder at once on two connections; the first returns, the binder released, then the second
+#            returns: the server finds the binder's node gone when it settles that call's reference
+#   window   the session's state ended by a release that breaks the protocol (as pending), and the thread that ended it
+#            kept from shutting the session down (it releases a binder whose destructor waits); a command on another
+#            connection meanwhile
+#            each "WAY N: session ended": the server ended the session, and it answers on another session
 # After each round a new session must get its id: "... served". Exit 0 if every round went so.
+#   callerpid NAME PID   (only when named, not in a Flatpak: it makes a pid namespace of its own) a client whose pid in a pid
+#            namespace of its own is PID sends the native service NAME a shell command with its own binder as the result's
+#            receiver; the service calls that binder through the server's forwarder: "callerpid: own PID caller N uid U",
+#            the caller's pid the forwarder sent with that call (AHL 8.3 §5; RpcLoader.cpp forwardedPid: never the
+#            receiver's own pid in its namespace for another process, 0 then)
 #   dial K   no check, a measurement: K further connections of one session for the client's calls, each timed from
 #            connect() to the reply to its first call (the server's thread for it is up), and K for the server's calls,
 #            each to the server's init: "dial out|in: MS ..." (only when named)
-import os, signal, socket, struct, sys, time
+import array, os, select, signal, socket, struct, sys, time
 
 VERSION, UNIX_FDS, INCOMING = 2, 1, 1   # RPC_WIRE_PROTOCOL_VERSION, FileDescriptorTransportMode::UNIX, RPC_CONNECTION_OPTION_INCOMING
 TRANSACT, REPLY, DEC_STRONG = 0, 1, 2   # RPC_COMMAND_*
 GET_ROOT, GET_MAX_THREADS, GET_SESSION_ID = 0, 1, 2   # RPC_SPECIAL_TRANSACT_*
 PING, ONEWAY = 0x5f504e47, 1   # IBinder::PING_TRANSACTION, FLAG_ONEWAY
-path, rounds = sys.argv[1], int(sys.argv[2]); ways = sys.argv[3:] or ["gone", "killed", "zero", "unsent", "pending", "other", "heldgone", "heldclosed"]
+path, rounds = sys.argv[1], int(sys.argv[2]); ways = sys.argv[3:] or ["gone", "killed", "zero", "unsent", "pending", "other", "full", "heldgone", "heldclosed"]
+S_WAIT, S_LET, S_WAITING, S_OTHER, S_MAKE = 1, 2, 3, 4, 5   # ahl_rpcbinder serve: its root object's calls (IBinder::FIRST_CALL_TRANSACTION on)
 CHECK_SERVICE = 3   # IServiceManager.aidl: the third method
 
 def connect():
@@ -122,6 +140,77 @@ def other():
     os.close(wr); os.waitpid(p, 0); theirs = os.read(rd, 100).decode(); os.close(rd)
     transact(first, 0, GET_SESSION_ID); status, _ = reply(first)
     return f"own process: {own}, another process: {theirs}, session {'alive' if status == 0 else 'broken'}"
+def full():
+    keep = []; first, sid = session(); taken = refused = 0
+    for i in range(25):
+        try: c = connect(); keep.append(c); c.sendall(header(sid, INCOMING)); read(c, 8); taken += 1
+        except (EOFError, ConnectionError): refused += 1
+    transact(first, 0, GET_SESSION_ID); status, _ = reply(first)
+    return f"taken {taken} refused {refused}, session {'alive' if status == 0 else 'broken'}"
+def call(s, address, code, number=None):   # a call of the test server with a reply, its number as the parcel
+    transact(s, address, code, data=b"" if number is None else struct.pack("<i", number)); status, parcel = reply(s)
+    if status != 0: raise ValueError(f"call {code}: status {status}")
+    return parcel
+def binder(parcel):   # the address of the binder a reply holds
+    kind, address = struct.unpack_from("<iQ", parcel) if len(parcel) >= 12 else (0, 0)
+    if kind != 1: raise ValueError(f"binder: type {kind}")
+    return address
+def joined(sid):   # a further connection of the session for the client's calls, its thread at the server up
+    c = connect(); c.sendall(header(sid, 0) + b"cci\0" + bytes(4)); transact(c, 0, GET_MAX_THREADS); reply(c); return c
+def late(k):   # k: this round's first number (what the server lets go on stays so)
+    s, sid = session(); a = root(s); second = joined(sid); third = joined(sid)
+    x = binder(call(s, a, S_OTHER))
+    transact(s, x, S_WAIT, data=struct.pack("<i", k)); transact(second, x, S_WAIT, data=struct.pack("<i", k + 1))
+    if struct.unpack_from("<i", call(third, a, S_WAITING, 2))[0] != 2: raise ValueError("the two calls are not both in their handlers")
+    call(third, a, S_LET, k); status, _ = reply(s)   # the first returns: the server tells that it holds no count of the client's use
+    if status != 0: raise ValueError(f"first call: status {status}")
+    release(third, x, 1); call(third, a, PING)   # released; the call after it on this connection: the release is done
+    call(third, a, S_LET, k + 1)   # the second returns
+    return ended(s)
+def window(k):
+    s, sid = session(); a = root(s); second = joined(sid)
+    b, _ = session(); other = root(b)
+    binder(call(s, a, S_MAKE, k))   # a binder only this session holds: its destructor waits for k
+    transact(s, a, PING, ONEWAY, 5); call(s, a, PING); release(s, a, 1)   # as pending: the session's state ends, its binders go
+    if struct.unpack_from("<i", call(b, other, S_WAITING, 1))[0] != 1: raise ValueError("the destructor is not waiting")
+    release(second, a, 1)   # a command while the state is ended and the session not shut down yet
+    r = ended(second)
+    call(b, other, S_LET, k)   # the server is the same process: it answers on the other session
+    if r != "session ended": return r
+    return ended(s)
+def callerpid(name, own):
+    uid, gid = os.getuid(), os.getgid(); os.unshare(os.CLONE_NEWUSER | os.CLONE_NEWPID)
+    for f, v in (("setgroups", "deny"), ("uid_map", f"{uid} {uid} 1"), ("gid_map", f"{gid} {gid} 1")):
+        with open("/proc/self/" + f, "w") as m: m.write(v)
+    if os.fork() != 0: sys.exit(os.waitstatus_to_exitcode(os.wait()[1]))
+    while True:   # the namespace's first process: its children get the pids in turn, the one with PID is the client
+        p = os.fork()
+        if p == 0:
+            if os.getpid() == own: break
+            os._exit(0)
+        status = os.waitpid(p, 0)[1]
+        if p >= own: os._exit(os.waitstatus_to_exitcode(status) if p == own else 1)
+    s, sid = session(); transact(s, 0, GET_ROOT); status, parcel = reply(s); a = binder(parcel); stability = parcel[12:16]
+    incoming = []
+    for i in range(5): c = connect(); c.sendall(header(sid, INCOMING)); read(c, 8); incoming.append(c)
+    token = struct.pack("<iii", 0, -1, 0x53595354) + string16("android.os.IServiceManager")
+    transact(s, a, CHECK_SERVICE, data=token + string16(name)); status, parcel = reply(s)
+    if status != 0 or struct.unpack_from("<i", parcel)[0] != 0: raise ValueError(f"checkService {name}: status {status}")
+    service = binder(parcel[4:]); mine = 1 | 7 << 32   # RpcWireAddress: created by this side (options), its number
+    # BBinder's SHELL_COMMAND_TRANSACTION: three descriptors, no arguments, no shell callback, the result's receiver
+    data = b"".join(struct.pack("<ii", 2, i) for i in range(3)) + struct.pack("<i", 0) + struct.pack("<ii", 0, 0) + struct.pack("<iQ", 1, mine) + stability
+    table = struct.pack("<4I", 0, 8, 16, 36); null = os.open("/dev/null", os.O_RDWR)
+    body = struct.pack("<QIIQI12x", service, 0x5f434d44, 0, 0, len(data)) + data + table
+    s.sendmsg([struct.pack("<II8x", TRANSACT, len(body)) + body], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, array.array("i", [null] * 3))])
+    end = time.monotonic() + 20
+    while time.monotonic() < end:
+        for c in select.select(incoming, [], [], 1)[0]:
+            command, size = struct.unpack("<II8x", read(c, 16)); b = read(c, size)
+            if command != TRANSACT: continue
+            address, code, flags, number, length, magic, cuid, cpid = struct.unpack_from("<QIIQI3I", b)
+            if address == mine:
+                print(f"callerpid: own {own} caller {cpid} uid {cuid}{'' if magic == 0x63676577 else ' not forwarded'}", flush=True); os._exit(0)
+    print("callerpid: no call came", flush=True); os._exit(1)
 def dial(k):
     first, sid = session(); keep = [first]; out = []; inc = []
     for i in range(k):
@@ -143,6 +232,7 @@ def killed():
     st = os.waitpid(p, 0)[1]
     return f"signal {os.WTERMSIG(st)}" if os.WIFSIGNALED(st) else f"exit {os.WEXITSTATUS(st)}"
 
+if ways[0] == "callerpid": callerpid(ways[1], int(ways[2]))
 if ways[0] == "dial":
     for i in range(rounds): dial(int(ways[1]))
     sys.exit(0)
@@ -150,7 +240,7 @@ bad = 0
 for i in range(1, rounds + 1):
     for way in ways:
         try:
-            r = gone() if way == "gone" else killed() if way == "killed" else other() if way == "other" else held(way) if way.startswith("held") else refcount(way)
+            r = gone() if way == "gone" else killed() if way == "killed" else other() if way == "other" else full() if way == "full" else late(4 * i) if way == "late" else window(4 * i + 2) if way == "window" else held(way) if way.startswith("held") else refcount(way)
             session()[0].close(); r += " served"
         except (OSError, EOFError, ValueError) as e: r = f"FAILED {type(e).__name__} {e}"; bad = 1
         print(f"{way} {i}: {r}", flush=True)

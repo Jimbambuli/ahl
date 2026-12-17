@@ -24,6 +24,7 @@ using namespace android;
 
 namespace {
 constexpr uint32_t kAttach = 1;   // the broker's binder: token, the bridge's binder
+constexpr uid_t kBrokerUid = 1000;   // AID_SYSTEM: the broker serves the bridge's socket as the system's
 
 typedef void (*EmitFn)(uint32_t code, const uint8_t* b, uint32_t n, const int32_t* fds, uint32_t nfds);
 void (*bridgeInit)(EmitFn);
@@ -96,6 +97,9 @@ int main(int argc, char** argv) {
         LOG(ERROR) << "no broker at " << argv[1] << ": " << statusToString(st);
         return 1;
     }
+    // the calls into the bridge are the broker's: every client session of the world names its peer (a handler that asks
+    // for its caller in a session without one aborts, IPCThreadState::checkContextIsBinderForUse)
+    session->setCallerIdentity(0, kBrokerUid);
     sp<os::IServiceManager> sm = os::IServiceManager::asInterface(session->getRootObject());
     if (sm == nullptr || !sm->getService("ahl.desktop", &broker).isOk() || broker == nullptr) {
         LOG(ERROR) << "the broker has no ahl.desktop";

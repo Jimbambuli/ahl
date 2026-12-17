@@ -216,6 +216,16 @@ public class NsProbe extends Activity {
         // process, which is not dumpable), as the caller names its pid; pid 1 of its namespace is none of the system's
         android.os.Debug.MemoryInfo[] mi = am.getProcessMemoryInfo(new int[] {Process.myPid(), 1});
         log("memory " + pkg + " dalvik " + mi[0].dalvikPss + " native " + mi[0].nativePss + " total " + mi[0].getTotalPss() + " init " + mi[1].getTotalPss());
+        // The first process of its sandbox (pid 1, the sandbox's own: bwrap) has the app's kernel uid, so the kernel lets
+        // the app signal it (kill(1, 0) is 0; a device's init is root's: EPERM). It keeps from a pid namespace's first
+        // process every signal of the namespace's own processes that this one has no handler for, SIGKILL and SIGSTOP
+        // among them: each signal sent, and it is the same process afterwards, not stopped (it ends the sandbox with it).
+        String[] st0 = text("/proc/1/stat").split(" ");
+        int sent = 0;
+        for (int sig = 1; sig <= 64; sig++) if (Try.call(62, 1, sig) == 0) sent++;
+        android.os.SystemClock.sleep(300);
+        String[] st1 = text("/proc/1/stat").split(" ");
+        log("initsig " + pkg + " sent " + sent + " same " + (st0.length > 21 && st1.length > 21 && st0[21].equals(st1[21])) + " state " + (st1.length > 2 ? st1[2] : "?"));
         // the self-test's report of what that measure tells with this kernel (ahl.ProcessMemory)
         try { log("heaps " + pkg + " " + Class.forName("android.os.SystemProperties").getMethod("get", String.class).invoke(null, "ro.ahl.memory_heaps")); }
         catch (ReflectiveOperationException e) { log("heaps " + pkg + " ? " + e); }

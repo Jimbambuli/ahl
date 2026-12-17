@@ -181,11 +181,19 @@ final class SystemZygote {
         // (MountEmulatedStorage bind-mounts /mnt/user/N; box.sh gives the app its storage view)
         List<String> fwd = new ArrayList<>();
         for (String a : args) if (!a.startsWith("--mount-external-")) fwd.add(a);
-        int inner = z.fork(fwd);
-        if (inner <= 0) { D.log("system zygote: " + nice + " uid " + uid + " seq " + seq + ": the app's zygote answered " + inner); return -1; }
-        // the zygote reports the pid in the app's own pid namespace; AMS needs the one Binder.getCallingPid gives here
-        int pid = outerPid(z.pid, inner);
-        Rpc.forked(pid, uid);   // whose socket this process may open (Rpc.checked: every sandbox)
+        // the new process may connect to the broker before its pid is known here: its connection waits for the record
+        // while this fork is on its way (Rpc.forking)
+        final long forking = Rpc.forking();
+        int inner, pid;
+        try {
+            inner = z.fork(fwd);
+            if (inner <= 0) { D.log("system zygote: " + nice + " uid " + uid + " seq " + seq + ": the app's zygote answered " + inner); return -1; }
+            // the zygote reports the pid in the app's own pid namespace; AMS needs the one Binder.getCallingPid gives here
+            pid = outerPid(z.pid, inner);
+            Rpc.forked(pid, uid);   // whose socket this process may open (Rpc.checked: every sandbox)
+        } finally {
+            Rpc.forkEnded(forking);
+        }
         if (child == null) z.forked.put(inner, pid);   // for its exit status (reportExits)
         AppLogs.forked(pid, pkg);
         D.log("system zygote: " + nice + (child != null ? " isolated uid " + uid + " of " + pkg + " (code " + child.app.packageName + ")" : " uid " + uid)

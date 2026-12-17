@@ -172,6 +172,10 @@ struct Forked {
 std::set<int32_t> gCheckedSandboxes;             // with gServersMutex
 std::map<pid_t, Forked> gForkedUid;              // with gServersMutex: pid (as seen here) -> its fork
 std::condition_variable gForked;
+// The forks the system zygote has asked an app's zygote for and not recorded yet (rpcForking, rpcForkEnded), with
+// gServersMutex: each has the number it was asked with, gForkSeq the last one given.
+uint64_t gForkSeq;
+std::set<uint64_t> gForking;
 
 // /proc/PID/stat: the parent and the start time, false when there is no such process
 bool statOf(pid_t pid, pid_t* parent, uint64_t* start) {
@@ -220,10 +224,30 @@ bool recordedUid(pid_t pid, uid_t* uid) {
     return false;
 }
 
-// recordedUid; a process just forked may connect before ahl.SystemZygote has its pid: waits for the entry
+// recordedUid; a process just forked may connect before ahl.SystemZygote has its pid: waits for the entry while a fork
+// that was asked for before is not recorded yet (the process that connects exists, so a fork asked for later is not its
+// own), 5 s at most (an app's zygote that does not answer). With none of those there is nothing to wait for: a process
+// without an entry is no fork of the system zygote.
 bool forkedUid(pid_t pid, uid_t* uid) {
     std::unique_lock<std::mutex> l(gServersMutex);
-    return gForked.wait_for(l, std::chrono::seconds(5), [pid, uid] { return recordedUid(pid, uid); });
+    const uint64_t asked = gForkSeq;
+    gForked.wait_for(l, std::chrono::seconds(5),
+                     [pid, uid, asked] { return recordedUid(pid, uid) || gForking.empty() || *gForking.begin() > asked; });
+    return recordedUid(pid, uid);
+}
+
+jlong rpcForking(JNIEnv*, jclass) {
+    std::lock_guard<std::mutex> l(gServersMutex);
+    gForking.insert(++gForkSeq);
+    return static_cast<jlong>(gForkSeq);
+}
+
+void rpcForkEnded(JNIEnv*, jclass, jlong seq) {
+    {
+        std::lock_guard<std::mutex> l(gServersMutex);
+        gForking.erase(static_cast<uint64_t>(seq));
+    }
+    gForked.notify_all();
 }
 
 // Process.getUidForPid in this process (frameworks-base-0022): the uid of the record, -1 without one
@@ -874,7 +898,9 @@ const JNINativeMethod gRpc[] = {
         {"serve", "(Ljava/lang/String;Landroid/os/IBinder;II)Z", (void*)rpcServe},
         {"stop", "(Ljava/lang/String;)V", (void*)rpcStop},
         {"checked", "(I)V", (void*)rpcChecked},
+        {"forking", "()J", (void*)rpcForking},
         {"forked", "(II)V", (void*)rpcForked},
+        {"forkEnded", "(J)V", (void*)rpcForkEnded},
         {"uidOf", "(I)I", (void*)rpcUidOf},
         {"endSessions", "(Ljava/lang/String;I)V", (void*)rpcEndSessions},
         {"setServiceManager", "(Landroid/os/IBinder;)V", (void*)rpcSetServiceManager},
