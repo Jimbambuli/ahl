@@ -336,7 +336,9 @@ build() {
   # st3: an update that asks for one more permission (the microphone; the starter app's details show it at once)
   sed 's|<uses-permission android:name="android.permission.CAMERA" />|&<uses-permission android:name="android.permission.RECORD_AUDIO" />|' $R/tests/apps/starttest/AndroidManifest.xml > $W/st3.xml
   $AAPT2 link --manifest $W/st3.xml -I $S/android.jar --version-code 3 --version-name 3.0 --replace-version -o $W/st3.apk
-  $AAPT2 link --manifest $R/tests/apps/starttest/starter.xml -I $S/android.jar -o $W/ststarter.apk
+  # (the starter app's texts of the window bars, English and German: WindowBar reads them from the starter app)
+  $AAPT2 compile -o $W/ststres.zip --dir $R/tests/apps/starttest/starter-res
+  $AAPT2 link --manifest $R/tests/apps/starttest/starter.xml -I $S/android.jar -o $W/ststarter.apk $W/ststres.zip
   # an overlay of hello (tests/smoke/zygend.sh: at its install OverlayManagerService has idmap2d make its idmap)
   $AAPT2 compile -o $W/hores.zip --dir $R/tests/apps/hello/overlay-res
   $AAPT2 link --manifest $R/tests/apps/hello/overlay.xml -I $S/android.jar -o $W/hellooverlay.apk $W/hores.zip

@@ -7,7 +7,7 @@
 #    desktop's font (the family as fontconfig resolves it, the file mapped in the broker, which draws the bars); a change of the
 #    desktop's look (dark) acts at once; GNOME's font-name with one of Pango's style words ("Adwaita Sans Bold 11": the family
 #    Adwaita Sans); Plasma's accent colour on the active title bar (KWin); the navigation bar (bar "nav") as narrow as the
-#    caption, hello's insets the same;
+#    caption, hello's insets the same; libadwaita's symbols as Adwaita's measure (owner's decision 17.12.2026, G11);
 #  - Back (ahl.DesktopBack): the mouse's back side buttons (AOSP's input reader); the starter's keyboard shortcut (AOSP's
 #    custom input gesture Back with the desktop role's handler): Back at hello, the key not; another key arrives; a reserved
 #    one is refused; without it the key arrives; the swipe from the window's edge (off by default; on: from both edges Back,
@@ -109,6 +109,17 @@ CAP=$(grep -oE "$CAPL" $O/broker.log | tail -1 | grep -oE '[0-9]+ px' | cut -d' 
 read -r TW TH < <(at $T1); TOP=$((Y + Hh - TH))   # the window's top on the screen: hello's colour reaches its bottom
 input abs $((X + W / 2)) $((Y + Hh / 2)) sleep 300; shot light   # (the pointer off the caption's buttons)
 LIGHT=$(px light $((X + W / 2)) $((TOP + 2)))
+# GNOME: libadwaita's symbols as Adwaita's 16 px symbolic icons measure (window-minimize, window-close, go-previous): the box
+# of their dark pixels (darker than the middle of the header's #fafafb and the symbols' colour) in the buttons, light
+# SHOT X0 Y0 X1 Y1: "WxH" of the dark pixels there
+glyph() { python3 -I -c 'import sys; from PIL import Image
+im = Image.open(sys.argv[1]).convert("RGB"); x0, y0, x1, y1 = (int(v) for v in sys.argv[2:6])
+p = [(x, y) for x in range(x0, x1) for y in range(y0, y1) if sum(im.getpixel((x, y))) < 3 * 138]
+print("%dx%d" % (max(x for x, y in p) - min(x for x, y in p) + 1, max(y for x, y in p) - min(y for x, y in p) + 1) if p else "none")' $O/shot-$1.png $2 $3 $4 $5 2>/dev/null; }
+if [ $C = mutter ] && [ -n "$W" ]; then   # (46 px; buttons 34 px 3 apart, 7 from the edges; the app's icon in a button's place, Back 32 px)
+  GC=$(glyph light $((X + W - 41)) $((TOP + 6)) $((X + W - 7)) $((TOP + 40))); GM=$(glyph light $((X + W - 78)) $((TOP + 6)) $((X + W - 44)) $((TOP + 40)))
+  GB=$(glyph light $((X + 44)) $((TOP + 7)) $((X + 76)) $((TOP + 39)))
+fi
 # (GNOME: the font-name with one of Pango's style words, "Adwaita Sans Bold 11": the family is Adwaita Sans)
 if [ $C = kwin ]; then look 41,44,48 252,252,252 32,35,38 161,169,177; else look 1 "Adwaita Sans Bold 11"; fi
 bwait "desktop look \(changed .*\): (kde|gnome) dark" 10; bwait "$CAPL (kde|gnome) \(dark" 10; sleep 2; shot dark
@@ -180,6 +191,7 @@ else
   chk "the desktop's look from the Settings portal: GNOME (libadwaita), light, Adwaita Sans 11 bold, the order of button-layout" "grep -qE 'desktop look \(read\): gnome light, bar 46 dp, buttons 34 dp 3 apart 7 from the edges, Back 32 dp, title Adwaita Sans 14.7 dp bold \\(/usr/[^)]+\\), colors #cc000006 on #fffafafb, inactive #66000006 on #fffafafb, buttons appmenu:minimize,close' $O/broker.log"
   chk "... the caption as libadwaita's header bar of a window: 46 px ($CAP), Back at the start, minimize and close at the end ($STYLE)" "[ '$CAP' = 46 ] && [ '$STYLE' = 'gnome (light, buttons 34 px: back,minimize,close' ]"
   chk "... its colour on the screen: light #fafafb ($LIGHT), dark #222226 at once after color-scheme 1 ($DARK)" "near '$LIGHT' fafafb && near '$DARK' 222226"
+  chk "... libadwaita's symbols as Adwaita's 16 px symbolic icons measure: minimize 8x2 ($GM), close 8x8 ($GC), Back 8x14 ($GB)" "[ '$GM' = 8x2 ] && [ '$GC' = 8x8 ] && [ '$GB' = 8x14 ]"
   chk "... a font-name with Pango's style word (Adwaita Sans Bold 11): the family Adwaita Sans, the title bold as libadwaita's" "grep -qE 'desktop look \(changed .*\): gnome dark, .* title Adwaita Sans 14.7 dp bold \\(/usr/' $O/broker.log"
 fi
 # the title's font: the desktop's family as fontconfig matches it (the desktop's own fonts, /usr of the host here), loaded by the
