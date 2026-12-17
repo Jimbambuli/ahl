@@ -83,6 +83,7 @@ frameworks/base frameworks-base-0033-display-focus-with-a-window-outside-it.diff
 packages/providers/DownloadProvider packages-providers-DownloadProvider-0001-boot-schedules-only-downloads-without-a-job.diff
 packages/modules/Permission packages-modules-Permission-0001-app-permission-group-ui-info-reads-whether-its-sources-are-initialized-first.diff
 frameworks/native frameworks-native-0043-input-key-layout-without-the-kernel-s-configs.diff
+frameworks/native frameworks-native-0044-rpc-death-notices-on-a-thread-of-their-own.diff
 frameworks/base frameworks-base-0034-the-system-reads-the-clipboard-in-the-background.diff
 frameworks/base frameworks-base-0035-a-trusted-overlay-of-a-window-of-no-task.diff
 frameworks/base frameworks-base-0036-drags-from-outside-android-and-an-app-s-drag-s-start.diff
