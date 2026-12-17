@@ -4,7 +4,12 @@
 // also as text/uri-list (the URI and CRLF). Logs what the target does with it. Also a drop target: text dropped on it is
 // taken as a copy and logged ("received TEXT"), as a text editor would. --ft first: the files also as a FileTransfer of the
 // document portal on the session bus (application/vnd.portal.filetransfer, its key), as Dolphin or Nautilus offer them.
-// usage: testdnd [--ft] TEXT   (log to stderr)
+// --clip first: a program with the clipboard, as a text editor (tests/smoke/clipboard.sh; a drag on it moves its window, no drag
+// and drop): when it gets the keyboard it makes
+// TEXT the selection (text/plain;charset=utf-8, text/plain, UTF8_STRING; text/html as <i>TEXT</i>), with the serial of that
+// focus, and whenever it has the keyboard it logs the selection of another program it gets ("selection text TEXT", "selection
+// html HTML", "selection none").
+// usage: testdnd [--ft|--clip] TEXT   (log to stderr)
 #define _GNU_SOURCE
 #include <stdint.h>
 #include <stdio.h>
@@ -89,14 +94,14 @@ static void s_finished(void *d, struct wl_data_source *s) { (void)d; LOG("finish
 static void s_action(void *d, struct wl_data_source *s, uint32_t a) { (void)d; (void)s; LOG("action %u", a); }
 static const struct wl_data_source_listener src_l = {s_target, s_send, s_cancelled, s_performed, s_finished, s_action};
 
-// as a target: the offer over us, whether it has text/plain;charset=utf-8
+// as a target: the offer over us, whether it has text/plain;charset=utf-8 (and text/html: a selection's)
 static struct wl_data_offer *in_offer;
-static int32_t in_text;
-static void o_offer(void *d, struct wl_data_offer *o, const char *m) { (void)d; if (o == in_offer || !in_offer) { if (!strcmp(m, "text/plain;charset=utf-8")) in_text = 1; } }
+static int32_t in_text, in_html;
+static void o_offer(void *d, struct wl_data_offer *o, const char *m) { (void)d; if (o == in_offer || !in_offer) { if (!strcmp(m, "text/plain;charset=utf-8")) in_text = 1; if (!strcmp(m, "text/html")) in_html = 1; } }
 static void o_actions(void *d, struct wl_data_offer *o, uint32_t a) { (void)d; (void)o; (void)a; }
 static void o_action(void *d, struct wl_data_offer *o, uint32_t a) { (void)d; (void)o; (void)a; }
 static const struct wl_data_offer_listener off_l = {o_offer, o_actions, o_action};
-static void d_offer(void *d, struct wl_data_device *dv, struct wl_data_offer *o) { (void)d; (void)dv; in_offer = o; in_text = 0; wl_data_offer_add_listener(o, &off_l, NULL); }
+static void d_offer(void *d, struct wl_data_device *dv, struct wl_data_offer *o) { (void)d; (void)dv; in_offer = o; in_text = in_html = 0; wl_data_offer_add_listener(o, &off_l, NULL); }
 static void d_enter(void *d, struct wl_data_device *dv, uint32_t s, struct wl_surface *sf, wl_fixed_t x, wl_fixed_t y, struct wl_data_offer *o) {
     (void)d; (void)dv; (void)sf; (void)x; (void)y;
     if (!o) return;
@@ -121,15 +126,75 @@ static void d_drop(void *d, struct wl_data_device *dv) {
     wl_data_offer_finish(in_offer);
     LOG("received %s", b);
 }
-static void d_selection(void *d, struct wl_data_device *dv, struct wl_data_offer *o) { (void)d; (void)dv; (void)o; }
+// --clip: the selection's TYPE from the offer, read to its end (its source writes it from another process)
+static struct wl_data_source *clip_src;   // our own selection, while it is the selection
+static int32_t clip_mode;
+static void clip_read(struct wl_data_offer *o, const char *type, const char *what) {
+    int32_t p[2];
+    if (pipe(p)) return;
+    wl_data_offer_receive(o, type, p[1]);
+    close(p[1]);
+    wl_display_flush(dpy);
+    static char b[65536]; size_t n = 0; ssize_t r;
+    while (n + 1 < sizeof b && (r = read(p[0], b + n, sizeof b - 1 - n)) > 0) n += (size_t)r;
+    close(p[0]); b[n] = 0;
+    LOG("selection %s %s", what, b);
+}
+static void d_selection(void *d, struct wl_data_device *dv, struct wl_data_offer *o) {
+    (void)d; (void)dv;
+    if (!clip_mode) return;
+    if (!o) { LOG("selection none"); return; }
+    if (clip_src) { wl_data_offer_destroy(o); return; }   // our own
+    if (o != in_offer) { LOG("selection of unknown types"); wl_data_offer_destroy(o); return; }
+    if (in_text) clip_read(o, "text/plain;charset=utf-8", "text");
+    if (in_html) clip_read(o, "text/html", "html");
+    if (!in_text && !in_html) LOG("selection without text");
+    wl_data_offer_destroy(o);
+    in_offer = NULL;
+}
 static const struct wl_data_device_listener dd_l = {d_offer, d_enter, d_leave, d_motion, d_drop, d_selection};
+
+static void c_send(void *d, struct wl_data_source *s, const char *mime, int32_t fd) {
+    (void)d; (void)s;
+    char html[4200];
+    const char *t = text;
+    if (!strcmp(mime, "text/html")) { snprintf(html, sizeof html, "<i>%s</i>", text); t = html; }
+    size_t n = strlen(t), off = 0;
+    while (off < n) { ssize_t w = write(fd, t + off, n - off); if (w <= 0) break; off += (size_t)w; }
+    close(fd);
+    LOG("selection read as %s", mime);
+}
+static void c_cancelled(void *d, struct wl_data_source *s) { (void)d; if (s == clip_src) clip_src = NULL; LOG("selection replaced"); wl_data_source_destroy(s); }
+static const struct wl_data_source_listener clip_l = {s_target, c_send, c_cancelled, s_performed, s_finished, s_action};
+static int32_t clip_set;   // made the selection once
+static void k_keymap(void *d, struct wl_keyboard *k, uint32_t f, int32_t fd, uint32_t sz) { (void)d; (void)k; (void)f; (void)sz; close(fd); }
+static void k_enter(void *d, struct wl_keyboard *k, uint32_t serial, struct wl_surface *sf, struct wl_array *keys) {
+    (void)d; (void)k; (void)sf; (void)keys;
+    LOG("keyboard");
+    if (!clip_mode || clip_set) return;
+    clip_set = 1;
+    clip_src = wl_data_device_manager_create_data_source(ddm);
+    wl_data_source_add_listener(clip_src, &clip_l, NULL);
+    wl_data_source_offer(clip_src, "text/plain;charset=utf-8");
+    wl_data_source_offer(clip_src, "text/plain");
+    wl_data_source_offer(clip_src, "UTF8_STRING");
+    wl_data_source_offer(clip_src, "text/html");
+    wl_data_device_set_selection(dd, clip_src, serial);
+    LOG("selection set %s", text);
+}
+static void k_leave(void *d, struct wl_keyboard *k, uint32_t serial, struct wl_surface *sf) { (void)d; (void)k; (void)serial; (void)sf; LOG("keyboard gone"); }
+static void k_key(void *d, struct wl_keyboard *k, uint32_t serial, uint32_t t, uint32_t key, uint32_t st) { (void)d; (void)k; (void)serial; (void)t; (void)key; (void)st; }
+static void k_mods(void *d, struct wl_keyboard *k, uint32_t serial, uint32_t a, uint32_t b, uint32_t c, uint32_t g) { (void)d; (void)k; (void)serial; (void)a; (void)b; (void)c; (void)g; }
+static const struct wl_keyboard_listener kbd_l = {k_keymap, k_enter, k_leave, k_key, k_mods, NULL};   // wl_seat version 1
 
 static void p_enter(void *d, struct wl_pointer *p, uint32_t s, struct wl_surface *sf, wl_fixed_t x, wl_fixed_t y) { (void)d; (void)p; (void)s; (void)sf; (void)x; (void)y; }
 static void p_leave(void *d, struct wl_pointer *p, uint32_t s, struct wl_surface *sf) { (void)d; (void)p; (void)s; (void)sf; }
 static void p_motion(void *d, struct wl_pointer *p, uint32_t t, wl_fixed_t x, wl_fixed_t y) { (void)d; (void)p; (void)t; (void)x; (void)y; }
+static struct xdg_toplevel *tl;
 static void p_button(void *d, struct wl_pointer *p, uint32_t serial, uint32_t t, uint32_t b, uint32_t st) {
     (void)d; (void)p; (void)t;
-    if (b != 0x110 || !st || !dd) return;   // BTN_LEFT pressed: the drag starts (its implicit grab)
+    if (b == 0x110 && st && clip_mode && tl) { xdg_toplevel_move(tl, seat, serial); LOG("move"); return; }   // --clip: a drag moves the window
+    if (b != 0x110 || !st || !dd || clip_mode) return;   // BTN_LEFT pressed: the drag starts (its implicit grab; --clip: none)
     struct wl_data_source *src = wl_data_device_manager_create_data_source(ddm);
     wl_data_source_add_listener(src, &src_l, NULL);
     if (ft_key) wl_data_source_offer(src, "application/vnd.portal.filetransfer");
@@ -146,6 +211,8 @@ static const struct wl_pointer_listener ptr_l = {p_enter, p_leave, p_motion, p_b
 static void seat_caps(void *d, struct wl_seat *s, uint32_t caps) {
     (void)d; static struct wl_pointer *ptr;
     if ((caps & WL_SEAT_CAPABILITY_POINTER) && !ptr) { ptr = wl_seat_get_pointer(s); wl_pointer_add_listener(ptr, &ptr_l, NULL); }
+    static struct wl_keyboard *kbd;
+    if ((caps & WL_SEAT_CAPABILITY_KEYBOARD) && !kbd) { kbd = wl_seat_get_keyboard(s); wl_keyboard_add_listener(kbd, &kbd_l, NULL); }
 }
 static void seat_name(void *d, struct wl_seat *s, const char *n) { (void)d; (void)s; (void)n; }
 static const struct wl_seat_listener seat_l = {seat_caps, seat_name};
@@ -185,6 +252,8 @@ static const struct xdg_toplevel_listener tl_l = {tl_configure, tl_close, NULL, 
 int main(int argc, char **argv) {
     int32_t ft = argc > 1 && !strcmp(argv[1], "--ft");
     if (ft) { argv++; argc--; }
+    clip_mode = argc > 1 && !strcmp(argv[1], "--clip");
+    if (clip_mode) { argv++; argc--; }
     text = argc > 1 ? argv[1] : "testdnd";
     static char all[4096];   // several arguments: one text, parted by spaces
     for (int32_t i = 2; i < argc && strlen(text) + strlen(argv[i]) + 2 < sizeof all; i++) { if (text != all) { snprintf(all, sizeof all, "%s", text); text = all; } strcat(all, " "); strcat(all, argv[i]); }
@@ -199,7 +268,7 @@ int main(int argc, char **argv) {
     surf = wl_compositor_create_surface(comp);
     struct xdg_surface *xs = xdg_wm_base_get_xdg_surface(wm, surf);
     xdg_surface_add_listener(xs, &xs_l, NULL);
-    struct xdg_toplevel *tl = xdg_surface_get_toplevel(xs);
+    tl = xdg_surface_get_toplevel(xs);
     xdg_toplevel_add_listener(tl, &tl_l, NULL);
     xdg_toplevel_set_app_id(tl, "testdnd");
     xdg_toplevel_set_title(tl, "testdnd");
