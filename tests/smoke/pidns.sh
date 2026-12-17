@@ -37,6 +37,7 @@ if [ "$mode" = in ]; then
   forked() { local p=$(lines $1 | sed -n "s/^NSP system $1 getMyMemoryState pid \([0-9]*\) .*/\1/p" | tail -1)
     sed -n "s/.*system zygote: $1 uid [0-9]* seq [0-9]* forked by AOSP.s zygote as pid \($p\), here \([0-9]*\) ([0-9]* ms)\$/\1 \2/p" $O/broker.log | tail -1; }
   st() { sed -n "s/^$2:\s*//p" /proc/$1/status 2>/dev/null | tr -s ' \t' '/'; }
+  started() { sed 's/.*) //' /proc/$1/stat 2>/dev/null | awk '{print $20}'; }   # PID's start time (ticks after boot): which process has it
   nsinit() { local p=$1 n k; for k in 1 2 3 4 5 6 7 8; do n=$(st $p NSpid); case $n in */*) ;; *) return;; esac; [ "${n##*/}" = 1 ] && { echo $p; return; }; p=$(st $p PPid); done; }
   nslink() { readlink /proc/$1/ns/$2 2>/dev/null || echo -; }   # "-": not readable here (a process that is not dumpable, in a Flatpak)
   row() { echo "ns $1 $2 pidns $(nslink $2 pid) mntns $(nslink $2 mnt) userns $(nslink $2 user) netns $(nslink $2 net) nspid $(st $2 NSpid) ppid $(st $2 PPid) cmd $(tr '\0' ' ' < /proc/$2/cmdline | cut -c1-60 | tr ' ' _)"; }
@@ -126,9 +127,11 @@ if [ "$mode" = in ]; then
   # smaps (ahl.ProcessMemory): isoapp2's new process hands over its own all the same, and its start is not held (it ends
   # before the flood does)
   run $A --es step flood --ei seconds 20; wait_done $A flood
-  sh activity force-stop $AB >> $O/start.txt 2>&1
-  for i in $(seq 100); do [ -e /proc/$PB ] || break; sleep 0.1; done
-  echo "stopped $AB $PB $([ -e /proc/$PB ] && echo alive || echo gone) $(awk '{print "state", $3, "parent", $4}' /proc/$PB/stat 2>/dev/null)" >> $O/ns.txt
+  # (ended: no process of that pid that started when it did; the pid holder above made this namespace's pids go round, so a
+  # new process may get the pid at once: 17.12., the pid was a running process of another parent right after the end)
+  sb=$(started $PB); sh activity force-stop $AB >> $O/start.txt 2>&1
+  for i in $(seq 100); do [ -n "$sb" ] && [ "$(started $PB)" = "$sb" ] || break; sleep 0.1; done
+  echo "stopped $AB $PB $([ -n "$sb" ] && [ "$(started $PB)" = "$sb" ] && echo alive || echo gone) $(awk '{print "state", $3, "parent", $4}' /proc/$PB/stat 2>/dev/null)" >> $O/ns.txt
   run $AB --es step mark; wait_done $AB mark 2
   echo "flood-during-restart $(lines $A | grep -q '^NSP flood .* ended ' && echo ended || echo running)" >> $O/ns.txt
   read -r IB2 PB2 < <(forked $AB); echo "restarted $AB $PB2 inner $IB2" >> $O/ns.txt
