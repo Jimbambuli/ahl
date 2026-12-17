@@ -129,6 +129,18 @@ chk "MediaPlayer plays the file on the SurfaceView to its end" "grep -q 'MEDIA p
 chk "MediaPlayer plays an http source to its end: mediaserver reads through the app's IMediaHTTPService and IMediaHTTPConnection over the RPC binder (frameworks-native-0027)" "grep -q 'MEDIA http prepared duration 3[0-9][0-9][0-9] video 640x480' $AL && grep -q 'MEDIA http completed true' $AL && grep -q 'GET /quad.mp4' $O/http.log"
 chk "MediaRecorder records the app's Surface (H.264 in MP4); its maximal duration comes back to the app (IMediaRecorderClient over the RPC binder, frameworks-native-0027)" "grep -q 'MEDIA recorder max duration reached true' $AL && grep -qE 'REC h264,[1-9][0-9]' $O/files.txt"
 chk "the MediaCodec + AudioTrack player shows the video by the audio clock" "grep -q 'MEDIA avplayer shown [5-9][0-9] ' $AL"
+# AudioFlinger's output runs at the sound server's rate, as a sound card's HAL lists its card's rates: no resampling between
+# AudioFlinger and PipeWire (the app's node has the driver's rate); an app's audio clock (the head position it reads after
+# each write) then moves by whole mixer cycles: a write that blocked returns once half of the track's minimal buffer
+# (2 x (cycle + 2) frames, AudioSystem::calculateMinFrameCount) is free, i.e. after two cycles, as on a device
+GRATE=$(awk '$NF == "out" && $1 == "R" { print $(NF - 1) }' $O/pw-top.txt | tail -1)
+ARATE=$(awk '$NF ~ /^android\.app\./ && $1 == "R" { print $(NF - 2) }' $O/pw-top.txt | tail -1)
+ORATE=$(sed -n 's/.*MEDIA avsync track buffer .* output [0-9]* frames per buffer at \([0-9]*\) Hz.*/\1/p' $AL | head -1)
+chk "AudioFlinger's output runs at the sound server's rate (output ${ORATE:-?} Hz, the app's node ${ARATE:-?} Hz, the graph ${GRATE:-?} Hz)" "[ -n '$GRATE' ] && [ '$ORATE' = '$GRATE' ] && [ '$ARATE' = '$GRATE' ]"
+STEP=$(grep -o 'MEDIA avsync clock steps (ms/frames).*' $AL | head -1 | cut -d')' -f2 | tr ' ' '\n' | sed -n 's,^[0-9]*/,,p' | sort | uniq -c | sort -rn | awk 'NR == 1 { print $2 }')
+CYCLE=$(sed -n 's/.*MEDIA avsync track buffer .* output \([0-9]*\) frames per buffer at .*/\1/p' $AL | head -1)
+TRATE=$(sed -n 's/.*MEDIA avplayer .* -> AudioTrack \([0-9]*\) Hz.*/\1/p' $AL | head -1)
+chk "... an app's audio clock at that rate moves by whole mixer cycles (${STEP:-?} frames, cycle ${CYCLE:-?} frames)" "[ '$TRATE' = '$ORATE' ] && [ -n '$STEP' ] && [ -n '$CYCLE' ] && [ \$(( $STEP % $CYCLE )) = 0 ]"
 Z=$(sed -n 's/.* zone \([^ ]*\) TZ=.*/\1/p' $O/clocks.txt)
 chk "the system's time zone is the desktop's (${Z:-?}), the world's clocks are the machine's (no time namespace)" "[ -n '$Z' ] && grep -q 'MEDIA avsync clocks .* zone $Z ' $AL && [ \$(wc -l < $O/clocks.txt) = 1 ]"
 chk "both are heard in the private PipeWire's sink: 520 Hz, then 780 Hz" "grep -q 'OUT .*520Hz.*780Hz' $O/check.txt"
