@@ -84,10 +84,16 @@ public class MainActivity extends AppCompatActivity {
     private OnBackPressedCallback closeDetail;
     private static final java.util.ArrayDeque<File> setupQueue = new java.util.ArrayDeque<>();
     private static File setupDir;      // the downloaded setup APKs while they are installed
+    private static String setupName;   // the setup under way (Aurora Store, microG), for its outcome
+    private static String setupFailure;   // why it failed (English, for the log), or null
+    private Runnable afterSetup;       // an install that waits for microG's setup (microgFirst)
     private static String openAfter;   // installed from outside (VIEW): Open is offered once it is installed
 
     private final ActivityResultLauncher<String[]> pick =
             registerForActivityResult(new ActivityResultContracts.OpenMultipleDocuments(), this::install);
+    private String report;   // the error report the user saw, until it is saved
+    private final ActivityResultLauncher<String> saveReport =
+            registerForActivityResult(new ActivityResultContracts.CreateDocument("text/plain"), this::saveReport);
 
     private final BroadcastReceiver installStatus = new BroadcastReceiver() {
         @Override
@@ -128,6 +134,7 @@ public class MainActivity extends AppCompatActivity {
         settings = new AppSettingsStore(getContentResolver());
         setContentView(R.layout.activity_main);
         if (state == null) Widgets.restore(this);   // the widgets of the last session, each in its window
+        if (state == null) selfTestAtStart();
         panes = findViewById(R.id.panes);
         ViewCompat.setOnApplyWindowInsetsListener(panes, (v, insets) -> {
             Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
@@ -337,6 +344,8 @@ public class MainActivity extends AppCompatActivity {
             background();
         } else if (id == R.id.window_bar) {
             windowBar();
+        } else if (id == R.id.report) {
+            createReport();
         } else if (id == R.id.about) {
             new MaterialAlertDialogBuilder(this).setTitle(R.string.app_name)
                     .setMessage(getString(R.string.about_text) + "\n\n" + versions() + "\n\n" + selfTest())
@@ -482,6 +491,66 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
+    /** The self-test at the start (PZ I7): what the world runs without, in one sentence, instead of failing silently. */
+    private void selfTestAtStart() {
+        work.execute(() -> {
+            List<String> limits = settings.limits(getPackageName());
+            if (limits == null || limits.isEmpty()) return;
+            List<String> parts = new ArrayList<>();
+            for (String l : limits) {
+                int r = l.equals("sound") ? R.string.limit_sound : l.equals("gpu") ? R.string.limit_gpu
+                        : l.equals("portal") ? R.string.limit_portal : l.equals("isolated") ? R.string.limit_isolated : 0;
+                if (r != 0) parts.add(getString(r));
+            }
+            if (parts.isEmpty()) return;
+            String text = getString(R.string.limits, String.join(", ", parts));
+            android.util.Log.i("ApkStarter", "self-test: " + limits);
+            ui.post(() -> {
+                if (isDestroyed() || shown == null) return;
+                Snackbar b = Snackbar.make(shown.panes, text, Snackbar.LENGTH_INDEFINITE).setAction(android.R.string.ok, v -> { });
+                TextView t = b.getView().findViewById(com.google.android.material.R.id.snackbar_text);
+                if (t != null) t.setMaxLines(6);   // the whole sentence
+                b.show();
+            });
+        });
+    }
+
+    /** The error report (PZ I6): the broker's report of this world and its last minutes, shown in full before it is saved. */
+    private void createReport() {
+        work.execute(() -> {
+            String text = settings.report(getPackageName());
+            ui.post(() -> {
+                if (isDestroyed()) return;
+                if (text == null) { message(getString(R.string.report_none)); return; }
+                report = text;
+                // the note, then the report itself in the dialog's message (it scrolls, the buttons stay in view)
+                android.text.SpannableStringBuilder m = new android.text.SpannableStringBuilder(getString(R.string.report_text)).append("\n\n");
+                int from = m.length();
+                m.append(text);
+                m.setSpan(new android.text.style.TypefaceSpan("monospace"), from, m.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                m.setSpan(new android.text.style.RelativeSizeSpan(0.8f), from, m.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                new MaterialAlertDialogBuilder(this).setTitle(R.string.report).setMessage(m)
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .setPositiveButton(R.string.report_save, (d, w) -> saveReport.launch("apk-starter-report.txt")).show();
+            });
+        });
+    }
+
+    private void saveReport(Uri to) {
+        String text = report;
+        report = null;
+        if (to == null || text == null) return;
+        work.execute(() -> {
+            try (java.io.OutputStream o = getContentResolver().openOutputStream(to, "wt")) {
+                if (o == null) throw new java.io.IOException(String.valueOf(to));
+                o.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                ui.post(() -> message(getString(R.string.report_saved)));
+            } catch (java.io.IOException | RuntimeException e) {
+                ui.post(() -> message(getString(R.string.report_not_saved, String.valueOf(e.getMessage()))));
+            }
+        });
+    }
+
     private void confirmSetup(int title, int text, String name, boolean microg) {
         new MaterialAlertDialogBuilder(this).setTitle(title).setMessage(text)
                 .setNegativeButton(R.string.not_now, null)
@@ -496,6 +565,8 @@ public class MainActivity extends AppCompatActivity {
         message(getString(R.string.setting_up));
         File dir = new File(getCacheDir(), "setup-" + System.nanoTime());
         setupDir = dir;
+        setupName = name;
+        setupFailure = null;
         work.execute(() -> {
             try {
                 if (!dir.mkdirs()) throw new java.io.IOException("cannot create " + dir);
@@ -512,11 +583,24 @@ public class MainActivity extends AppCompatActivity {
                 });
             } catch (java.io.IOException | RuntimeException e) {
                 ui.post(() -> {
-                    message(getString(R.string.cannot_setup, name, e.getMessage()));
+                    setupFailure = String.valueOf(e.getMessage());
+                    // the whole text, the reason in the starter's language; the details as they came (English)
+                    new MaterialAlertDialogBuilder(this).setTitle(getString(R.string.cannot_setup, name, getString(setupReason(e))))
+                            .setMessage(e.getMessage()).setPositiveButton(android.R.string.ok, null).show();
                     endSetup();
                 });
             }
         });
+    }
+
+    /** why a setup failed, in words of the starter (Setup's and the network's exceptions) */
+    private static int setupReason(Exception e) {
+        if (e instanceof java.net.UnknownHostException || e instanceof java.net.ConnectException
+                || e instanceof java.net.SocketTimeoutException || e instanceof javax.net.ssl.SSLException) return R.string.setup_reason_network;
+        String m = String.valueOf(e.getMessage());
+        if (m.contains("checksum") || m.contains("not signed") || m.contains("is not ")) return R.string.setup_reason_check;
+        if (m.contains("incompletely") || m.contains("ended early") || m.contains("larger than expected") || m.contains("HTTP")) return R.string.setup_reason_download;
+        return R.string.setup_reason_other;
     }
 
     private void commitNextSetup() {
@@ -531,6 +615,7 @@ public class MainActivity extends AppCompatActivity {
                 Installer.commit(this, List.of(apk), pkg, true, false);
             } catch (java.io.IOException | RuntimeException e) {
                 ui.post(() -> {
+                    if (setupFailure == null) setupFailure = pkg + ": " + e.getMessage();
                     message(getString(R.string.cannot_install, pkg, e.getMessage()));
                     commitNextSetup();
                 });
@@ -539,6 +624,13 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void endSetup() {
+        // its outcome in the log, where the command line waits for it (apk-starter --setup-microg, --setup-aurora)
+        if (setupName != null) android.util.Log.i("ApkStarter", "setup " + setupName + (setupFailure == null ? ": done" : ": failed: " + setupFailure));
+        if (setupName != null && setupFailure == null && "microG".equals(setupName)) offerReinstall();
+        setupName = null;
+        Runnable then = afterSetup;   // the app that waited for microG, after its setup (whatever came of it)
+        afterSetup = null;
+        if (then != null) then.run();
         setupQueue.clear();
         if (setupDir != null) {
             File dir = setupDir;
@@ -591,6 +683,9 @@ public class MainActivity extends AppCompatActivity {
                 } else if (p != null && Installer.old(p)) {
                     asking = true;
                     ui.post(() -> askOld(apks, dir, label));
+                } else if (Installer.usesGms(getPackageManager(), apks) && !installed(Setup.GMS)) {
+                    asking = true;
+                    ui.post(() -> microgFirst(() -> commitAsked(apks, dir, label, false), () -> Installer.deleteTree(dir)));
                 } else {
                     Installer.commit(this, apks, name, false, false);
                     ui.post(() -> message(getString(R.string.preparing)));
@@ -650,7 +745,8 @@ public class MainActivity extends AppCompatActivity {
                 }
                 android.graphics.drawable.Drawable icon = pm.getApplicationIcon(info.applicationInfo);
                 boolean update = installed(info.packageName);
-                ui.post(() -> askInstall(apks, dir, info, label.toString(), icon, update));
+                boolean gms = Installer.usesGms(pm, apks) && !installed(Setup.GMS);
+                ui.post(() -> askInstall(apks, dir, info, label.toString(), icon, update, gms));
             } catch (java.io.IOException | RuntimeException e) {
                 Installer.deleteTree(dir);
                 ui.post(() -> message(getString(R.string.cannot_install, name, e.getMessage())));
@@ -659,7 +755,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void askInstall(List<File> apks, File dir, PackageInfo p, String label, android.graphics.drawable.Drawable icon,
-            boolean update) {
+            boolean update, boolean gms) {
         boolean[] yes = {false};
         boolean old = Installer.old(p);   // built for an old Android version: said in the same question
         String version = p.versionName != null ? p.versionName : String.valueOf(p.getLongVersionCode());
@@ -670,18 +766,35 @@ public class MainActivity extends AppCompatActivity {
                 .setPositiveButton(old ? R.string.install_anyway : update ? R.string.update : R.string.install, (d, w) -> {
                     yes[0] = true;
                     openAfter = p.packageName;
-                    commitAsked(apks, dir, label, old);
+                    if (gms) microgFirst(() -> commitAsked(apks, dir, label, old), () -> work.execute(() -> Installer.deleteTree(dir)));
+                    else commitAsked(apks, dir, label, old);
                 })
                 .setOnDismissListener(d -> {
                     if (!yes[0]) work.execute(() -> Installer.deleteTree(dir));
                 }).show();
     }
 
+    /** An app that uses Google services, microG missing: asked before the app is installed, because an app gets the
+     *  permissions microG defines only when microG is there before it (AOSP grants a permission at an app's installation
+     *  only when it is defined then). Set up: microG first, then install; Not now: install. Cancel: nothing (dropped). */
+    private void microgFirst(Runnable install, Runnable dropped) {
+        boolean[] chosen = {false};
+        new MaterialAlertDialogBuilder(this).setTitle(R.string.microg_offer_q).setMessage(R.string.microg_first_text)
+                .setNegativeButton(R.string.not_now, (d, w) -> { chosen[0] = true; install.run(); })
+                .setPositiveButton(R.string.set_up, (d, w) -> {
+                    chosen[0] = true;
+                    if (setupDir != null) { install.run(); return; }   // a setup is still running
+                    afterSetup = install;
+                    setup("microG", true);
+                })
+                .setOnDismissListener(d -> { if (!chosen[0]) dropped.run(); }).show();
+    }
+
     /** After an install from outside: Done or Open (Android's InstallSuccess). */
-    private void offerOpen(String pkg, String label, Runnable then) {
+    private void offerOpen(String pkg, String label) {
         Intent launch = getPackageManager().getLaunchIntentForPackage(pkg);
         MaterialAlertDialogBuilder d = new MaterialAlertDialogBuilder(this).setTitle(getString(R.string.installed_app, label))
-                .setNegativeButton(R.string.done, null).setOnDismissListener(x -> then.run());
+                .setNegativeButton(R.string.done, null);
         if (launch != null) d.setPositiveButton(R.string.open, (x, w) -> startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)));
         d.show();
     }
@@ -739,7 +852,13 @@ public class MainActivity extends AppCompatActivity {
             }
             return;
         }
-        if (i.getBooleanExtra(Installer.EXTRA_SETUP, false)) ui.post(this::commitNextSetup);
+        if (i.getBooleanExtra(Installer.EXTRA_SETUP, false)) {
+            if (status != PackageInstaller.STATUS_SUCCESS && setupFailure == null) {
+                String r = i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
+                setupFailure = name + ": " + (status == PackageInstaller.STATUS_FAILURE_ABORTED ? "not confirmed" : r == null ? "status " + status : r);
+            }
+            ui.post(this::commitNextSetup);
+        }
         if (status == PackageInstaller.STATUS_SUCCESS) {
             String pkg = i.getStringExtra(PackageInstaller.EXTRA_PACKAGE_NAME);
             selected = pkg;
@@ -751,10 +870,18 @@ public class MainActivity extends AppCompatActivity {
             }
             message(getString(R.string.installed_app, label));
             reload();
+            // what it says it needs (uses-feature required) and this system lacks: Android installs it all the same (the
+            // stores filter by it), so it is said here
+            String missing = pkg == null ? null : missingFeatures(pkg);
+            if (missing != null) {
+                android.util.Log.i("ApkStarter", pkg + " needs features this system lacks: " + missing);
+                new MaterialAlertDialogBuilder(this).setTitle(getString(R.string.installed_app, label))
+                        .setMessage(getString(R.string.missing_features, label, missing)).setPositiveButton(android.R.string.ok, null).show();
+            }
             if (pkg != null && pkg.equals(openAfter)) {
                 openAfter = null;
-                offerOpen(pkg, label, () -> offerMicrog(pkg));
-            } else if (!i.getBooleanExtra(Installer.EXTRA_SETUP, false)) offerMicrog(pkg);
+                offerOpen(pkg, label);
+            }
             return;
         }
         String reason = i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
@@ -766,19 +893,43 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    /** Asked once, after a new app built with Google Play Services was installed and microG is missing. */
-    private void offerMicrog(String pkg) {
+    /** Apps that use Google services and were installed before microG: they lack the permissions microG defines (a
+     *  permission is granted at an app's installation only when it is defined then, AOSP), and get them when installed
+     *  again. Said once, after microG was set up. */
+    private void offerReinstall() {
+        long since;
         try {
-            PackageInfo p = getPackageManager().getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(PackageManager.GET_META_DATA));
-            boolean gms = p.applicationInfo != null && p.applicationInfo.metaData != null
-                    && p.applicationInfo.metaData.containsKey("com.google.android.gms.version");
-            if (!gms || p.firstInstallTime != p.lastUpdateTime || Setup.MICROG.contains(pkg) || installed(Setup.GMS)) return;
+            since = getPackageManager().getPackageInfo(Setup.GMS, 0).firstInstallTime;
         } catch (PackageManager.NameNotFoundException e) {
             return;
         }
-        new MaterialAlertDialogBuilder(this).setTitle(R.string.microg_offer_q).setMessage(R.string.microg_offer_text)
-                .setNegativeButton(R.string.not_now, null)
-                .setPositiveButton(R.string.set_up, (d, w) -> setup("microG", true)).show();
+        List<String> names = new ArrayList<>();
+        for (PackageInfo p : getPackageManager().getInstalledPackages(PackageManager.PackageInfoFlags.of(PackageManager.GET_META_DATA))) {
+            boolean gms = p.applicationInfo != null && p.applicationInfo.metaData != null
+                    && p.applicationInfo.metaData.containsKey("com.google.android.gms.version");
+            if (gms && !Setup.MICROG.contains(p.packageName) && p.firstInstallTime < since)
+                names.add(getPackageManager().getApplicationLabel(p.applicationInfo).toString());
+        }
+        if (names.isEmpty()) return;
+        android.util.Log.i("ApkStarter", "installed before microG: " + names);
+        new MaterialAlertDialogBuilder(this).setTitle(R.string.microg_reinstall_q)
+                .setMessage(getString(R.string.microg_reinstall_text, String.join(", ", names)))
+                .setPositiveButton(android.R.string.ok, null).show();
+    }
+
+    /** The features the app requires (uses-feature, required) that this system does not have, or null. */
+    private String missingFeatures(String pkg) {
+        try {
+            PackageInfo p = getPackageManager().getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(PackageManager.GET_CONFIGURATIONS));
+            List<String> m = new ArrayList<>();
+            if (p.reqFeatures != null) for (android.content.pm.FeatureInfo f : p.reqFeatures) {
+                if (f.name == null || (f.flags & android.content.pm.FeatureInfo.FLAG_REQUIRED) == 0) continue;   // a GL version or optional
+                if (!getPackageManager().hasSystemFeature(f.name, f.version)) m.add(f.name);
+            }
+            return m.isEmpty() ? null : String.join(", ", m);
+        } catch (PackageManager.NameNotFoundException e) {
+            return null;
+        }
     }
 
     /** What the end of an app means; null for a normal end (exit code 0, or ended by SIGTERM). Android's runtime ends an

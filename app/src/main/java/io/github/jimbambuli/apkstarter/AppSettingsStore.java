@@ -81,6 +81,24 @@ final class AppSettingsStore {
         return out;
     }
 
+    /** The self-test at the start (PZ I7): what the world runs without (sound, gpu, portal, isolated); null: not known. */
+    java.util.List<String> limits(String starter) {
+        Bundle r = call("selftest", starter, null);
+        return r == null ? null : r.getStringArrayList("limits");
+    }
+
+    /** The error report (PZ I6) as the broker writes it, shown to the user before it is saved; null: none. */
+    String report(String starter) {
+        Bundle r = call("report", starter, null);
+        android.os.ParcelFileDescriptor fd = r == null ? null : r.getParcelable("fd", android.os.ParcelFileDescriptor.class);
+        if (fd == null) return null;
+        try (java.io.InputStream in = new android.os.ParcelFileDescriptor.AutoCloseInputStream(fd)) {   // a pipe: the reply has no room for it
+            return new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        } catch (java.io.IOException e) {
+            return null;
+        }
+    }
+
     /** What an app that may not install by itself wants to install: package, label, version, installer; null: nothing. */
     Bundle session(int id) {
         Bundle b = new Bundle();

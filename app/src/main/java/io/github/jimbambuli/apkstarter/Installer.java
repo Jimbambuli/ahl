@@ -134,6 +134,16 @@ final class Installer {
         return null;
     }
 
+    /** The app uses Google Play Services (the meta-data its library puts in the manifest). */
+    static boolean usesGms(PackageManager pm, List<File> apks) {
+        for (File f : apks) {
+            PackageInfo p = pm.getPackageArchiveInfo(f.getPath(), PackageManager.PackageInfoFlags.of(PackageManager.GET_META_DATA));
+            if (p != null && p.applicationInfo != null && p.applicationInfo.metaData != null
+                    && p.applicationInfo.metaData.containsKey("com.google.android.gms.version")) return true;
+        }
+        return false;
+    }
+
     /** Built for an old Android version: below PackageManagerService.MIN_INSTALLABLE_TARGET_SDK, Android installs it only
      *  when the installer asks for it (INSTALL_BYPASS_LOW_TARGET_SDK_BLOCK), here after the user said so. */
     static boolean old(PackageInfo p) {
