@@ -60,7 +60,9 @@ struct dma_buf_export_sync_file {
 namespace aidl::android::hardware::graphics::composer3::impl {
 namespace {
 
-constexpr int64_t kGoneAfterNs = 500000000;   // a task without layers for this long is gone (not between two of its frames)
+// a task without layers for this long is hidden, not between two of its frames: Android hides a living task (an opaque task
+// above it fills the display, TaskFragment.getVisibility; moved to the back), or removes it ("removed" comes then)
+constexpr int64_t kGoneAfterNs = 500000000;
 // a task with layers waits for the broker's word on it (ahl.DesktopTasks tells "app" or "home" as soon as Android knows the
 // task's kind, and every task when the bridge connects); none in this time is an error in the log, the task stays without a
 // window until it comes. The bridge connects every 500 ms (loop), the broker tells within milliseconds; one second covers a
@@ -208,13 +210,27 @@ struct WaylandFrameComposer::State {
         wl_buffer* wl = nullptr;
         uint32_t* at = nullptr;
     };
-    // the shadow of a window that decorates itself, as CSS box-shadows of its shape (wl_shm, premultiplied ARGB8888), drawn
-    // for one size, scale and focus
-    struct Shadow {
-        wl_buffer* wl = nullptr;
+    // the shadow of a window that decorates itself, as CSS box-shadows of its shape (wl_shm, premultiplied ARGB8888), in
+    // pieces that do not depend on the window's size: four corners and four edges (a strip one logical pixel long, which
+    // its surface's viewport stretches along the edge, where the shadow is the same), cut from the shadow of a small window
+    // drawn once for a scale and a focus (one wl_shm pool, a wl_buffer per piece). A resize moves and stretches the pieces:
+    // no shadow of the window's size is drawn and uploaded with each size (pendency R4 2: 20 ms a size at 4K, scale 1.5)
+    static constexpr size_t kPieces = 8;   // corners top left, top right, bottom left, bottom right; edges top, bottom, left, right
+    struct ShadowSet {
+        wl_buffer* parts[kPieces] = {};
         void* at = nullptr;
         size_t size = 0;
-        int32_t w = 0, h = 0, scale = 0;   // the window's logical size, the buffer's pixels per logical pixel
+        int32_t scale = 0;   // pixels per logical pixel
+    };
+    ShadowSet shadows[2];   // unfocused, focused
+    const ShadowSet* shadowSet(bool focused);
+    struct Shadow {   // a window's pieces (subsurfaces below its base surface)
+        wl_surface* surface[kPieces] = {};
+        wl_subsurface* sub[kPieces] = {};
+        wp_viewport* viewport[kPieces] = {};
+        bool on[kPieces] = {};            // a piece attached (an edge has none while the window is smaller than two corners)
+        const ShadowSet* set = nullptr;   // the pieces attached
+        int32_t w = 0, h = 0, scale = 0;   // the window's logical size they are placed for, the pieces' scale
         bool focused = false;
     };
     // a layer of a task that the desktop composes (Composition DEVICE or SOLID_COLOR, validateDisplay): a wl_subsurface of
@@ -251,6 +267,12 @@ struct WaylandFrameComposer::State {
         bool configured = false, activated = false, shown = false;
         int32_t z = 0;           // the highest z of its layers in the last frame
         int64_t missingSince = 0;   // the first frame without layers of it, 0 while it has some
+        // Android hides the task while it lives (no layers for kGoneAfterNs): its window stays with its last frame (its
+        // planes keep their buffers), in the desktop's task bar and window switcher, as AOSP's desktop mode keeps a hidden
+        // task in its task bar (owner's decision 17.12.2026, R4); the desktop's activation of it brings the task to the front
+        // ("focus": setFocusedTask). Its layers again show it again
+        bool hidden = false;
+        bool covered() const { return missingSince != 0; }   // no layers now: what the window shows is not on the display
         int64_t seenAt = 0;         // its first frame with layers; it has no toplevel until the broker told its app
         bool overdue = false;       // not told within kToldWithinNs (logged once)
         std::string appId;          // its xdg_toplevel's
@@ -370,6 +392,9 @@ struct WaylandFrameComposer::State {
     std::set<int32_t> fingers;
     bool finger() const { return pointerTask != nullptr && fingers.count(pointerTask->id) != 0; }
     uint32_t band = 0;   // the pointer is on the resize band of pointerTask's window: its edges (xdg_toplevel resize_edge), 0: not
+    // the pointer hovers over Android's window of pointerTask (BTN_TOOL_MOUSE told): not on the band, not over a window of a
+    // task without layers (its last frame: the display has another task's there, which must not get the pointer)
+    bool hovering = false;
     // the pointer's look over a window: the desktop draws it. A window sets it when the pointer enters (the default, the
     // resize band's arrows), Android's window under it then its icon (EventHubSource's WirePointer): a shape of the desktop's
     // theme (cursor-shape-v1), or an app's own bitmap on a surface of the pointer (wl_pointer.set_cursor)
@@ -457,7 +482,8 @@ struct WaylandFrameComposer::State {
     void request(Task* t, const char* what, int32_t a, int32_t b);
     void tellState(Task* t);
     void resize(Task* t);
-    bool drawShadow(Task* t, int32_t margin);
+    void placeShadow(Task* t, int32_t margin);
+    void dropShadow(Task* t);
     void taskLine(const std::string& line);
     std::map<int32_t, std::array<int32_t, 5>> bounds(Display* display) const;
     void layout(Display* display, int64_t now);
@@ -644,7 +670,16 @@ void pointerMotion(void* data, wl_pointer*, uint32_t, wl_fixed_t x, wl_fixed_t y
     if (band != 0 && st->band == 0) st->pointerOut();   // from the window onto its band
     if (band == 0 && st->band != 0) st->pointerIn();    // and back (Android's window chooses its icon again)
     st->band = band;
-    if (band != 0 || (st->finger() && st->buttons == 0)) return;
+    if (band != 0) return;
+    if (st->pointerTask->covered()) {   // the task's last frame: nothing of the display is there
+        if (st->hovering) st->pointerOut();
+        return;
+    }
+    if (!st->hovering && !st->finger()) {   // the task shown again under the pointer
+        st->pointerIn();
+        return;
+    }
+    if (st->finger() && st->buttons == 0) return;
     st->touchAt();
     st->sync(kTouch);
 }
@@ -661,6 +696,11 @@ void pointerButton(void* data, wl_pointer*, uint32_t serial, uint32_t, uint32_t 
             ALOGI("hwc3-wayland: task %d: resize from the band, edges %u", st->pointerTask->id, st->band);
             xdg_toplevel_resize(st->pointerTask->toplevel, st->seat, serial, st->band);
         }
+        return;
+    }
+    if (st->pointerTask->covered()) {   // the desktop activates the window ("focus": the task comes to the front)
+        ALOGI("hwc3-wayland: pointer button %u %s on task %d, whose layers Android hides: not Android's", button,
+              pressed ? "down" : "up", st->pointerTask->id);
         return;
     }
     if (st->finger()) {   // the left button is a finger
@@ -702,7 +742,7 @@ void pointerFrame(void* data, wl_pointer*) {
     const int32_t v = st->wheel120[0], h = st->wheel120[1];
     st->wheel120[0] = st->wheel120[1] = 0;
     st->wheelValue120 = false;
-    if (st->pointerTask == nullptr || st->band != 0 || st->finger() || (v == 0 && h == 0)) return;
+    if (st->pointerTask == nullptr || st->band != 0 || st->finger() || (v == 0 && h == 0) || st->pointerTask->covered()) return;
     if (v != 0) st->input(kTouch, EV_REL, REL_WHEEL_HI_RES, -v);
     if (h != 0) st->input(kTouch, EV_REL, REL_HWHEEL_HI_RES, h);
     st->sync(kTouch);
@@ -1035,27 +1075,33 @@ void State::pointerFromAndroid() {
 
 // the pointer comes over the task's window (it hovers there) or leaves it (a drag ends where it left; a finger's touch ends)
 void State::pointerIn() {
-    if (finger()) return;
+    if (finger() || pointerTask->covered()) return;
     touchAt();
     input(kTouch, EV_KEY, BTN_TOOL_MOUSE, 1);
     sync(kTouch);
+    hovering = true;
 }
 void State::pointerOut() {
     if (finger()) {
         if (buttons) input(kTouch, EV_KEY, BTN_TOUCH, 0);
+    } else if (!hovering) {
+        buttons = 0;
+        return;
     } else {
         for (uint32_t i = 0; i < 32; i++)
             if (buttons & (1u << i)) input(kTouch, EV_KEY, static_cast<int32_t>(BTN_MOUSE + i), 0);
         input(kTouch, EV_KEY, BTN_TOOL_MOUSE, 0);
     }
     buttons = 0;
+    hovering = false;
     sync(kTouch);
 }
 
 // "resize ID W H" (display pixels): the size the desktop asked for last (logical) for the task, unless the window has it or
 // a size told before is not answered yet (mu held). A window resizes as a Wayland client does: with the latest configure,
-// one size at a time; Android's resize of a task ends with the app's frame at that size, and sizes told faster than that
-// would queue in WindowManager, the window showing each of them after the drag (pendency 3r)
+// one size at a time: the next once the broker applied the size ("applied": the app draws it meanwhile, and the next size
+// follows a frame of the desktop later, not after the app's frame two frames later, pendency R4 2), kept it, or the window
+// shows another size; the broker applies only the latest of sizes that come faster (pendency 3r)
 void State::resize(Task* t) {
     if (t->resizing || t->askedW <= 0 || t->askedH <= 0 || (t->askedW == logical(t->w) && t->askedH == logical(t->h))) return;
     const long w = std::lround(t->askedW * scale), h = std::lround(t->askedH * scale);
@@ -1119,46 +1165,90 @@ void State::request(Task* t, const char* what, int32_t a, int32_t b) {
     ALOGI("hwc3-wayland: task %d: %s %d %d asked of the desktop (serial %u)", t->id, what, a, b, t->pressSerial);
 }
 
-// the window's shadow for its size, scale and focus into a new wl_shm buffer of its surface's size (the window and its
-// margin around it); false: it is as drawn (mu held). Along the straight part of an edge the shadow is the same: such a
-// row is the one above, such a part of a row the row's value there
-bool State::drawShadow(Task* t, int32_t margin) {
-    Shadow& d = t->shadow;
-    const int32_t lw = logical(t->w), lh = logical(t->h), sc = std::max(1, static_cast<int32_t>(std::ceil(scale - 1e-3)));
-    if (d.wl != nullptr && d.w == lw && d.h == lh && d.scale == sc && d.focused == t->activated) return false;
-    const int32_t bw = (lw + 2 * margin) * sc, bh = (lh + 2 * margin) * sc;
-    const size_t size = static_cast<size_t>(bw) * static_cast<size_t>(bh) * 4;
+// The shadow's pieces for the desktop's scale and a focus (mu held): the shadow of a window just large enough to have a
+// straight part on each edge, drawn once into a wl_shm pool, a wl_buffer for each piece of it (an offset and the pool's
+// stride). A corner reaches as far into the window along its edges as the corner's radius and the shadow's margin
+// (kCornerRadius + kMargin: there the round corner's shadow differs from the edge's), plus the margin outside it
+const State::ShadowSet* State::shadowSet(bool focused) {
+    ShadowSet& d = shadows[focused ? 1 : 0];
+    const int32_t sc = std::max(1, static_cast<int32_t>(std::ceil(scale - 1e-3)));
+    if (d.at != nullptr && d.scale == sc) return &d;
+    const int32_t m = kMargin, c = kCornerRadius + 2 * kMargin, v = 2 * (kCornerRadius + kMargin) + 2;   // c: a corner piece's side
+    const int32_t bw = (v + 2 * m) * sc;
+    // one row more than drawn: a piece at the right is checked as offset + stride x height (wl_shm), past the last row's end
+    const size_t size = static_cast<size_t>(bw) * static_cast<size_t>(bw + 1) * 4;
     ::android::base::unique_fd fd(memfd_create("ahl-shadow", MFD_CLOEXEC));
-    if (!fd.ok() || ftruncate(fd.get(), static_cast<off_t>(size)) != 0) return false;
+    if (!fd.ok() || ftruncate(fd.get(), static_cast<off_t>(size)) != 0) return nullptr;
     void* at = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd.get(), 0);
-    if (at == MAP_FAILED) return false;
-    const BoxShadow* shadows = t->activated ? kShadowFocused : kShadowUnfocused;
-    const double hw = lw / 2.0, hh = lh / 2.0, straight = kCornerRadius + margin;   // this far from a corner: an edge's straight part
+    if (at == MAP_FAILED) return nullptr;
+    const BoxShadow* box = focused ? kShadowFocused : kShadowUnfocused;
     auto* px = static_cast<uint32_t*>(at);
-    const auto straightRow = [&](int32_t py) { return std::fabs((py + 0.5) / sc - margin - hh) < hh - straight; };
-    for (int32_t py = 0; py < bh; py++) {
-        uint32_t* row = px + static_cast<size_t>(py) * static_cast<size_t>(bw);
-        if (py > 0 && straightRow(py) && straightRow(py - 1)) {   // along the left and right edges: as the row above
-            memcpy(row, row - bw, static_cast<size_t>(bw) * 4);
-            continue;
-        }
-        const double y = (py + 0.5) / sc - margin - hh;
-        const uint32_t middle = static_cast<uint32_t>(std::lround(shadowAlpha(0, y, hw, hh, shadows) * 255)) << 24;
-        for (int32_t x0 = 0; x0 < bw; x0++) {   // black, premultiplied: alpha only
-            const double x = (x0 + 0.5) / sc - margin - hw;
-            row[x0] = std::fabs(x) < hw - straight ? middle
-                                                   : static_cast<uint32_t>(std::lround(shadowAlpha(x, y, hw, hh, shadows) * 255)) << 24;
-        }
-    }
-    wl_shm_pool* pool = wl_shm_create_pool(shm, fd.get(), static_cast<int32_t>(size));
-    wl_buffer* wl = wl_shm_pool_create_buffer(pool, 0, bw, bh, bw * 4, WL_SHM_FORMAT_ARGB8888);
-    wl_shm_pool_destroy(pool);
-    if (d.wl != nullptr) {   // the surface has the new one next: the old one's storage is not written again (wl_surface.attach)
-        wl_buffer_destroy(d.wl);
+    for (int32_t py = 0; py < bw; py++)   // black, premultiplied: alpha only (the row more stays transparent)
+        for (int32_t x0 = 0; x0 < bw; x0++)
+            px[static_cast<size_t>(py) * static_cast<size_t>(bw) + static_cast<size_t>(x0)] = static_cast<uint32_t>(std::lround(
+                    shadowAlpha((x0 + 0.5) / sc - m - v / 2.0, (py + 0.5) / sc - m - v / 2.0, v / 2.0, v / 2.0, box) * 255)) << 24;
+    if (d.at != nullptr) {   // another scale: the windows get the new pieces (placeShadow)
+        for (wl_buffer*& b : d.parts) wl_buffer_destroy(b);
         munmap(d.at, d.size);
     }
-    d.wl = wl, d.at = at, d.size = size, d.w = lw, d.h = lh, d.scale = sc, d.focused = t->activated;
-    return true;
+    const int32_t far = v + 2 * m - c;   // where the right and bottom corners begin (logical)
+    const std::array<std::array<int32_t, 4>, kPieces> rect = {{   // x, y, w, h of each piece in the drawn shadow (logical)
+        {0, 0, c, c}, {far, 0, c, c}, {0, far, c, c}, {far, far, c, c},
+        {c, 0, 1, m}, {c, v + m, 1, m}, {0, c, m, 1}, {v + m, c, m, 1}}};
+    wl_shm_pool* pool = wl_shm_create_pool(shm, fd.get(), static_cast<int32_t>(size));
+    for (size_t i = 0; i < kPieces; i++)
+        d.parts[i] = wl_shm_pool_create_buffer(pool, (rect[i][1] * sc * bw + rect[i][0] * sc) * 4, rect[i][2] * sc,
+                                               rect[i][3] * sc, bw * 4, WL_SHM_FORMAT_ARGB8888);
+    wl_shm_pool_destroy(pool);
+    d.at = at, d.size = size, d.scale = sc;
+    return &d;
+}
+
+// the window's shadow pieces around its window (logical size w x h, at the margin m of its surface), below its base surface
+// (mu held): made once, then moved and stretched with the window's size; the pieces of its focus
+void State::placeShadow(Task* t, int32_t m) {
+    Shadow& d = t->shadow;
+    const ShadowSet* set = shadowSet(t->activated);
+    if (set == nullptr) return;
+    const int32_t lw = logical(t->w), lh = logical(t->h), c = kCornerRadius + 2 * kMargin;
+    const int32_t sw = lw + 2 * m, sh = lh + 2 * m;   // the surface's size
+    const bool fresh = d.set != set || d.scale != set->scale;   // other pieces (focus, or the scale drew them anew)
+    if (!fresh && d.w == lw && d.h == lh) return;
+    const std::array<std::array<int32_t, 4>, kPieces> at = {{   // x, y, w, h of each piece on the surface (logical)
+        {0, 0, c, c}, {sw - c, 0, c, c}, {0, sh - c, c, c}, {sw - c, sh - c, c, c},
+        {c, 0, sw - 2 * c, m}, {c, sh - m, sw - 2 * c, m}, {0, c, m, sh - 2 * c}, {sw - m, c, m, sh - 2 * c}}};
+    for (size_t i = 0; i < kPieces; i++) {
+        if (d.surface[i] == nullptr) {
+            d.surface[i] = wl_compositor_create_surface(compositor);
+            d.sub[i] = wl_subcompositor_get_subsurface(subcompositor, d.surface[i], t->surface);
+            d.viewport[i] = wp_viewporter_get_viewport(viewporter, d.surface[i]);
+            wl_region* none = wl_compositor_create_region(compositor);   // the pointer is on the toplevel's surface
+            wl_surface_set_input_region(d.surface[i], none);
+            wl_region_destroy(none);
+            wl_subsurface_place_below(d.sub[i], t->surface);
+        }
+        const bool shown = at[i][2] > 0 && at[i][3] > 0;   // a window smaller than two corners has no edge piece
+        if (fresh || shown != d.on[i]) {
+            wl_surface_attach(d.surface[i], shown ? set->parts[i] : nullptr, 0, 0);
+            if (shown) wl_surface_damage_buffer(d.surface[i], 0, 0, INT32_MAX, INT32_MAX);
+            d.on[i] = shown;
+        }
+        if (shown) wp_viewport_set_destination(d.viewport[i], at[i][2], at[i][3]);
+        wl_subsurface_set_position(d.sub[i], at[i][0], at[i][1]);
+        wl_surface_commit(d.surface[i]);   // (synchronised: applies with the toplevel's commit)
+    }
+    d.set = set, d.w = lw, d.h = lh, d.scale = set->scale, d.focused = t->activated;
+}
+
+void State::dropShadow(Task* t) {
+    Shadow& d = t->shadow;
+    for (size_t i = 0; i < kPieces; i++) {
+        if (d.surface[i] == nullptr) continue;
+        wp_viewport_destroy(d.viewport[i]);
+        wl_subsurface_destroy(d.sub[i]);
+        wl_surface_destroy(d.surface[i]);
+    }
+    d = {};
 }
 
 void State::createToplevel(Task* t, const std::string& title, const std::string& appId) {
@@ -1213,7 +1303,7 @@ void State::createSystemToplevel(Task* t) {
 }
 
 void State::destroyToplevel(Task* t) {
-    if (pointerTask == t) pointerTask = nullptr, band = 0;
+    if (pointerTask == t) pointerTask = nullptr, band = 0, hovering = false;
     if (activeTask == t->id) {
         activeTask = 0;
         seatFocus();
@@ -1225,11 +1315,7 @@ void State::destroyToplevel(Task* t) {
     wp_viewport_destroy(t->targetViewport);
     wl_subsurface_destroy(t->targetSub);
     wl_surface_destroy(t->target);
-    if (t->shadow.wl != nullptr) {
-        wl_buffer_destroy(t->shadow.wl);
-        munmap(t->shadow.at, t->shadow.size);
-        t->shadow = {};
-    }
+    dropShadow(t);
     wp_viewport_destroy(t->viewport);
     xdg_toplevel_destroy(t->toplevel);
     xdg_surface_destroy(t->xsurface);
@@ -1365,6 +1451,14 @@ void State::taskLine(const std::string& line) {
         if (!strcmp(how, "touch")) fingers.insert(id); else fingers.erase(id);
         return;
     }
+    if (sscanf(line.c_str(), "applied %d", &id) == 1) {   // the task has the size told: the desktop's next one, if any
+        std::unique_lock l(mu);
+        auto it = tasks.find(id);
+        if (it == tasks.end() || !it->second->resizing) return;
+        it->second->resizing = false;   // the app's frame at that size answers the configure (commit)
+        resize(it->second.get());
+        return;
+    }
     if (sscanf(line.c_str(), "kept %d", &id) == 1) {   // the broker left the task's size as it was: the configure's answer
         std::unique_lock l(mu);
         auto it = tasks.find(id);
@@ -1435,9 +1529,10 @@ std::map<int32_t, std::array<int32_t, 5>> State::bounds(Display* display) const 
     return seen;
 }
 
-// A task seen the first time gets its toplevel once the broker told its app (now, or later in taskLine), one without layers
-// in the frames of kGoneAfterNs loses it (loop); its layers again (Android shows the task again: the task above it went,
-// or a start brought it to the front) make a new one with the name told. Android's top task is the one with the highest layer.
+// A task seen the first time gets its toplevel once the broker told its app (now, or later in taskLine); one without layers
+// in the frames of kGoneAfterNs is hidden (loop): its window keeps its last frame until its layers come again (Android shows
+// the task again: the task above it went, or the desktop's activation or a start brought it to the front). A task hidden
+// before it had a window gets one with the name told when its layers come. Android's top task is the one with the highest layer.
 void State::layout(Display* display, int64_t now) {
     const std::map<int32_t, std::array<int32_t, 5>> seen = bounds(display);
     for (auto& [id, t] : tasks)
@@ -1461,6 +1556,11 @@ void State::layout(Display* display, int64_t now) {
         }
         const bool resized = b[2] - x != t->w || b[3] - y != t->h;
         t->x = x, t->y = y, t->w = b[2] - x, t->h = b[3] - y, t->z = b[4], t->missingSince = 0;
+        if (t->hidden) {   // Android shows the hidden task again: its window shows its frames again
+            t->hidden = false;
+            ALOGI("hwc3-wayland: task %d: layers again, its window shows them", id);
+            tell("shown %d", id);
+        }
         if (t->system() && t->toplevel != nullptr && resized) {   // Android's new size (createToplevel)
             xdg_toplevel_set_min_size(t->toplevel, logical(t->w), logical(t->h));
             xdg_toplevel_set_max_size(t->toplevel, logical(t->w), logical(t->h));
@@ -1707,15 +1807,14 @@ void State::commit(Task* t) {
     }
     wl_subsurface_set_position(t->targetSub, m, m);
     wl_surface_commit(t->target);
-    // the base; its commit carries the window's presentation feedback (presentDisplay): it is damaged with every commit, an
-    // unchanged shadow at its first pixel only (no upload of the whole)
+    // the base (a transparent pixel as large as the surface); its commit carries the window's presentation feedback
+    // (presentDisplay): it is damaged with every commit. A window that decorates itself has its shadow's pieces below it
     if (m > 0) {
-        const bool drawn = drawShadow(t, m);
-        wl_surface_attach(t->surface, t->shadow.wl, 0, 0);
+        placeShadow(t, m);
+        wl_surface_attach(t->surface, clear.wl, 0, 0);
         wp_viewport_set_source(t->viewport, wl_fixed_from_int(-1), wl_fixed_from_int(-1), wl_fixed_from_int(-1), wl_fixed_from_int(-1));
         wp_viewport_set_destination(t->viewport, logical(t->w) + 2 * m, logical(t->h) + 2 * m);
-        if (drawn) wl_surface_damage_buffer(t->surface, 0, 0, INT32_MAX, INT32_MAX);
-        else wl_surface_damage_buffer(t->surface, 0, 0, 1, 1);
+        wl_surface_damage_buffer(t->surface, 0, 0, INT32_MAX, INT32_MAX);
         wl_region* in = wl_compositor_create_region(compositor);   // the window and the band around it
         wl_region_add(in, m - kBand, m - kBand, logical(t->w) + 2 * kBand, logical(t->h) + 2 * kBand);
         wl_surface_set_input_region(t->surface, in);
@@ -1726,11 +1825,7 @@ void State::commit(Task* t) {
         wp_viewport_set_destination(t->viewport, logical(t->w), logical(t->h));
         wl_surface_damage_buffer(t->surface, 0, 0, INT32_MAX, INT32_MAX);
         if (moved) wl_surface_set_input_region(t->surface, nullptr);   // all of it
-        if (t->shadow.wl != nullptr) {   // no shadow while maximized, fullscreen, tiled or decorated by the compositor
-            wl_buffer_destroy(t->shadow.wl);
-            munmap(t->shadow.at, t->shadow.size);
-            t->shadow = {};
-        }
+        dropShadow(t);   // no shadow while maximized, fullscreen, tiled or decorated by the compositor
     }
     xdg_surface_set_window_geometry(t->xsurface, m, m, logical(t->w), logical(t->h));
     wl_surface_commit(t->surface);
@@ -1765,7 +1860,16 @@ void State::loop() {
         {
             std::unique_lock l(mu);
             for (auto it = tasks.begin(); it != tasks.end();) {
-                if (it->second->missingSince == 0 || now - it->second->missingSince < kGoneAfterNs) {
+                Task* t = it->second.get();
+                if (t->missingSince == 0 || now - t->missingSince < kGoneAfterNs || t->hidden) {
+                    ++it;
+                    continue;
+                }
+                if (!t->system() && t->toplevel != nullptr) {   // Android hides a living task: its window stays (Task.hidden)
+                    t->hidden = true;
+                    ALOGI("hwc3-wayland: task %d: no layers for %" PRId64 " ms: Android hides it, its window stays with its"
+                          " last frame", t->id, (now - t->missingSince) / 1000000);
+                    tell("hidden %d", t->id);
                     ++it;
                     continue;
                 }
@@ -1804,7 +1908,12 @@ void State::loop() {
             }
             activateId = 0;
         }
-        while (wl_display_prepare_read(dpy) != 0) wl_display_dispatch_pending(dpy);
+        bool broken = false;   // after a protocol error prepare_read fails for good: no endless loop
+        while (!broken && wl_display_prepare_read(dpy) != 0) broken = wl_display_dispatch_pending(dpy) < 0;
+        if (broken) {
+            ALOGE("hwc3-wayland: the compositor's connection broke (error %d)", wl_display_get_error(dpy));
+            return;
+        }
         wl_display_flush(dpy);
         pollfd p[4] = {{wl_display_get_fd(dpy), POLLIN, 0}, {wake[0], POLLIN, 0}, {tasksFd, POLLIN, 0}, {inputFd, POLLIN, 0}};
         const int32_t r = poll(p, 4, 100);   // (a closed socket's -1 is not polled)
@@ -2019,11 +2128,12 @@ HWC3::Error WaylandFrameComposer::presentDisplay(
     }
     for (auto it = s.planes.begin(); it != s.planes.end();) {   // layers that are gone, or in the client target now
         State::Plane* p = it->second.get();
-        if (p->seen == s.frames) {
+        auto t = s.tasks.find(p->task);
+        // kept: the planes of a window whose task has no layers now (Android hides it: its window keeps its last frame)
+        if (p->seen == s.frames || (t != s.tasks.end() && t->second->toplevel != nullptr && t->second->covered())) {
             ++it;
             continue;
         }
-        auto t = s.tasks.find(p->task);
         if (t != s.tasks.end()) t->second->dirty = true, t->second->order.clear();
         s.dropSurface(p);
         s.dropBuffers(p);
