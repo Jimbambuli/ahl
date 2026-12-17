@@ -16,6 +16,7 @@ import java.io.FileDescriptor;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -33,13 +34,18 @@ import java.util.concurrent.Executors;
  *    AhlDesktopFiles' provider, which the drop's window reads with its DragAndDropPermissions, as a drag of
  *    that provider's package). The end: "drag done N 1|0" (a window consumed the drop: wl_data_offer.finish);
  *  - an app's drag that may leave its window (View.DRAG_FLAG_GLOBAL; WindowManager tells its start, IDragDropCallback
- *    .dragStarted, frameworks-base-0036): its text and links go to the bridge in a memfd with "drag start T U" (T bytes of
- *    text, U bytes of text/uri-list after it); when the pointer leaves the app's window with the button held, the bridge
+ *    .dragStarted, frameworks-base-0036): its text and links go to the bridge in a memfd with "drag start T U K" (T bytes of
+ *    text, U bytes of text/uri-list after it, then K bytes of a FileTransfer's key). Its files (content URIs the app grants
+ *    with View.DRAG_FLAG_GLOBAL_URI_READ, opened by the system as WMShell opens a drop's; regular files only) go out
+ *    through the session's document portal: each a document (Documents.Add, not persistent) whose place in the portal's
+ *    mount is a link of text/uri-list (a program of the desktop reads it there), all of them a FileTransfer (its key: a
+ *    sandboxed program retrieves them); the transfer's connection lives until the bridge says the desktop's drag ended
+ *    ("drag gone"). When the pointer leaves the app's window with the button held, the bridge
  *    carries the drag on as the desktop's (wl_data_device.start_drag, with the press's serial) and says "drag out": this
  *    class ends Android's drag without a drop (cancelDragAndDrop: the app hears DRAG_ENDED, not consumed); the bridge then
  *    lets the pointer's button go in Android ("drag released"). A drag of the app within its window stays Android's.
- * Files of an app (content URIs) do not leave the world (named, not built); a drag of the desktop with types of neither kind
- * is not taken. Sizes as the clipboard's (DesktopClipboard.MAX, WAIT_MS).
+ * The desktop's drop takes a copy (wl_data_offer.set_actions copy, both ways: Android's drags have no move). A drag of the
+ * desktop with types of no such kind is not taken. Sizes as the clipboard's (DesktopClipboard.MAX, WAIT_MS).
  */
 final class DesktopDrag {
     private DesktopDrag() {}
@@ -84,6 +90,7 @@ final class DesktopDrag {
                 case "drop": if (w.length >= 5) { float x = Float.parseFloat(w[3]), y = Float.parseFloat(w[4]); ONE.execute(() -> drop(w[2], x, y)); } break;
                 case "leave": ONE.execute(() -> leave(w[2])); break;
                 case "out": ONE.execute(DesktopDrag::out); break;
+                case "gone": ONE.execute(DesktopDrag::gone); break;
                 default: break;
             }
         } catch (NumberFormatException | ArrayIndexOutOfBoundsException e) {
@@ -261,20 +268,29 @@ final class DesktopDrag {
 
     private static IBinder outToken;   // the app's drag the bridge may carry on (ONE)
 
-    /** an app's drag started (ONE): one that may leave its window goes to the bridge with its text and links */
+    private static Dbus outBus;   // the FileTransfer of the app's drag's files lives as long as this connection (ONE)
+
+    /** an app's drag started (ONE): one that may leave its window goes to the bridge with its text, links and files */
     private static void appDrag(IBinder token, int flags, int uid, ClipData data) {
         outToken = null;
+        gone();
         if ((flags & View.DRAG_FLAG_GLOBAL) == 0) {
             D.log("desktop drag: an app's drag (uid " + uid + ") within its window: Android's");
             return;
         }
         if (data == null) return;
         StringBuilder text = new StringBuilder(), uris = new StringBuilder();
+        List<android.os.ParcelFileDescriptor> fds = new ArrayList<>();
         int files = 0;
         for (int i = 0; i < data.getItemCount(); i++) {
             ClipData.Item it = data.getItemAt(i);
             android.net.Uri u = it.getUri();
-            if (u != null && ("content".equals(u.getScheme()) || "file".equals(u.getScheme()))) { files++; continue; }
+            if (u != null && ("content".equals(u.getScheme()) || "file".equals(u.getScheme()))) {
+                files++;
+                android.os.ParcelFileDescriptor f = (flags & View.DRAG_FLAG_GLOBAL_URI_READ) != 0 && "content".equals(u.getScheme()) ? open(u, uid) : null;
+                if (f != null) fds.add(f);
+                continue;
+            }
             if (u != null) uris.append(u).append("\r\n");
             CharSequence t = it.getText() != null ? it.getText() : u != null ? u.toString() : null;
             if (t == null && it.getHtmlText() != null) t = android.text.Html.fromHtml(it.getHtmlText(), android.text.Html.FROM_HTML_MODE_LEGACY);
@@ -282,25 +298,87 @@ final class DesktopDrag {
             if (text.length() > 0) text.append('\n');
             text.append(t);
         }
+        String key = null;
+        if (!fds.isEmpty()) {
+            List<String> docs = new ArrayList<>();
+            key = export(fds, docs, uid);
+            for (String d : docs) { uris.append(d).append("\r\n"); if (text.length() > 0) text.append('\n'); text.append(d); }
+        }
+        for (android.os.ParcelFileDescriptor f : fds) try { f.close(); } catch (java.io.IOException e) { }
+        int out = key != null ? fds.size() : 0;
         if (text.length() == 0 && uris.length() == 0) {
             D.log("desktop drag: an app's drag (uid " + uid + ") has no text or links" + (files > 0 ? " (" + files + " files stay in the world)" : "") + ": not for the desktop");
             return;
         }
         byte[] t = text.toString().getBytes(StandardCharsets.UTF_8), u = uris.toString().getBytes(StandardCharsets.UTF_8);
+        byte[] k = key != null ? key.getBytes(StandardCharsets.UTF_8) : new byte[0];
         FileDescriptor fd = null;
         try {
             fd = Os.memfd_create("ahl-drag", 1);   // MFD_CLOEXEC
             for (int o = 0; o < t.length; ) o += Os.write(fd, t, o, t.length - o);
             for (int o = 0; o < u.length; ) o += Os.write(fd, u, o, u.length - o);
+            for (int o = 0; o < k.length; ) o += Os.write(fd, k, o, k.length - o);
             outToken = token;
             D.log("desktop drag: an app's drag (uid " + uid + ") may leave its window: " + t.length + " bytes of text, " + u.length + " of links"
-                    + (files > 0 ? " (" + files + " files stay in the world)" : ""));
-            DesktopTasks.dragLine("drag start " + t.length + " " + u.length, fd);
+                    + (out > 0 ? ", " + out + " files through the document portal" : "") + (files > out ? " (" + (files - out) + " files stay in the world)" : ""));
+            DesktopTasks.dragLine("drag start " + t.length + " " + u.length + " " + k.length, fd);
         } catch (ErrnoException | java.io.InterruptedIOException e) {
             D.log("desktop drag: an app's drag: " + e);
         } finally {
             if (fd != null) try { Os.close(fd); } catch (ErrnoException e) { }
         }
+    }
+
+    /** an app's file it grants with its drag (content URI), opened by the system for the desktop; null: none, or no regular file */
+    private static android.os.ParcelFileDescriptor open(android.net.Uri u, int uid) {
+        try {
+            android.os.ParcelFileDescriptor f = SystemServices.ctx.getContentResolver().openFileDescriptor(u, "r");
+            if (f != null && OsConstants.S_ISREG(Os.fstat(f.getFileDescriptor()).st_mode)) return f;
+            D.log("desktop drag: an app's drag (uid " + uid + "): " + u + " is no regular file: it stays in the world");
+            if (f != null) f.close();
+        } catch (java.io.IOException | ErrnoException | RuntimeException e) {
+            D.log("desktop drag: an app's drag (uid " + uid + "): " + u + ": " + e);
+        }
+        return null;
+    }
+
+    /** the files FDS as documents of the session's document portal (their links in DOCS) and a FileTransfer of them (its key;
+     *  null: the portal took none). The transfer's connection is outBus. */
+    private static String export(List<android.os.ParcelFileDescriptor> fds, List<String> docs, int uid) {
+        Dbus b = null;
+        try {
+            b = Dbus.session();
+            final String P = "org.freedesktop.portal.Documents", O = "/org/freedesktop/portal/documents";
+            Object m = b.call(P, O, P, "GetMountPoint", "")[0];
+            String mount = m instanceof byte[] ? new String((byte[]) m, StandardCharsets.UTF_8) : null;
+            if (m instanceof java.util.List) { ByteArrayOutputStream o = new ByteArrayOutputStream(); for (Object x : (java.util.List<?>) m) o.write(((Number) x).intValue()); mount = o.toString(StandardCharsets.UTF_8); }
+            if (mount != null) mount = mount.replace("\0", "");
+            List<Integer> ns = new ArrayList<>();
+            for (android.os.ParcelFileDescriptor f : fds) {
+                ns.add(f.getFd());
+                String id = (String) b.call(P, O, P, "Add", "hbb", f.getFd(), true, false)[0];
+                String name = Os.readlink("/proc/self/fd/" + f.getFd());
+                if (mount != null) docs.add(android.net.Uri.fromFile(new java.io.File(mount + "/" + id + "/" + name.substring(name.lastIndexOf('/') + 1))).toString());
+            }
+            Map<String, Object> o = new java.util.HashMap<>();
+            o.put("autostop", new Dbus.Var("b", false));
+            String key = (String) b.call(P, O, "org.freedesktop.portal.FileTransfer", "StartTransfer", "a{sv}", o)[0];
+            b.call(P, O, "org.freedesktop.portal.FileTransfer", "AddFiles", "saha{sv}", key, ns, new java.util.HashMap<String, Object>());
+            outBus = b; b = null;
+            D.log("desktop drag: an app's drag (uid " + uid + "): " + fds.size() + " files as documents of the document portal and its transfer");
+            return key;
+        } catch (Dbus.Error | ErrnoException | RuntimeException e) {
+            D.log("desktop drag: an app's drag (uid " + uid + "): its files through the document portal: " + e);
+            return null;
+        } finally {
+            if (b != null) b.close();
+        }
+    }
+
+    /** the desktop's drag made of an app's drag ended (ONE): its files' transfer with it */
+    private static void gone() {
+        if (outBus != null) outBus.close();
+        outBus = null;
     }
 
     /** the bridge carries the app's drag on as the desktop's: Android's ends without a drop, then the pointer's button goes */

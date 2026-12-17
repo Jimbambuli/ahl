@@ -451,10 +451,11 @@ struct WaylandFrameComposer::State {
     // ahl.DesktopDrag: a drag of the desktop over a window of Android's is told as "drag enter N X Y TYPES", "drag move N X
     // Y" (display pixels), "drag leave N", "drag drop N X Y"; the broker answers "drag accept N 1|0" (a window there takes
     // drags: wl_data_offer.accept), reads with "drag receive N TYPE" and a pipe, ends it with "drag done N 1|0" (consumed:
-    // wl_data_offer.finish). An app's drag that may leave its window comes as "drag start T U" with a memfd of its text (T
-    // bytes) and text/uri-list (U bytes after it): when the pointer leaves the app's window with the button held, the bridge
-    // carries it on as the desktop's drag (wl_data_device.start_drag with the press's serial) and says "drag out"; the
-    // pointer's button stays held for Android until the broker ended Android's drag ("drag released")
+    // wl_data_offer.finish). An app's drag that may leave its window comes as "drag start T U K" with a memfd of its text (T
+    // bytes), text/uri-list (U bytes after it) and its files' FileTransfer key (K bytes after those): when the pointer leaves
+    // the app's window with the button held, the bridge carries it on as the desktop's drag (wl_data_device.start_drag with
+    // the press's serial, copy) and says "drag out"; the pointer's button stays held for Android until the broker ended
+    // Android's drag ("drag released"); "drag gone" when the desktop's drag made of it ended
     wl_data_device_manager* dataDevices = nullptr;
     wl_data_device* dataDevice = nullptr;
     std::map<wl_data_offer*, std::vector<std::string>> offers;   // the desktop's offers as announced (data_offer), their types
@@ -466,9 +467,9 @@ struct WaylandFrameComposer::State {
     int32_t dragTask = 0;                      // ... the window it is over
     double dragX = 0, dragY = 0;               // ... where on it (logical)
     std::map<uint32_t, wl_data_offer*> dropped;   // drags dropped on a window of Android's, until the broker's "drag done"
-    struct DragOut {   // an app's drag that may leave its window: its text and links in a memfd
+    struct DragOut {   // an app's drag that may leave its window: its text, links and files' transfer key in a memfd
         std::shared_ptr<::android::base::unique_fd> fd;
-        size_t text = 0, uris = 0;
+        size_t text = 0, uris = 0, key = 0;
         int32_t task = 0;   // the window the pointer's press is on
     };
     std::optional<DragOut> dragOut;            // armed while the press lasts ("drag start")
@@ -916,6 +917,8 @@ const wl_keyboard_listener kKeyboardL = {keyboardKeymap, keyboardEnter, keyboard
 // offer) and HTML; others are not told
 constexpr const char* kClipTypes[] = {"text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "TEXT", "STRING", "text/html"};
 constexpr const char* kClipTextTypes[] = {"text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "TEXT", "STRING"};
+// the files of a drag as a FileTransfer of the document portal: its key (what a sandboxed program offers and takes)
+constexpr const char* kFileTransfer = "application/vnd.portal.filetransfer";
 
 void offerType(void* data, wl_data_offer* o, const char* type) {
     auto* st = static_cast<State*>(data);
@@ -1068,17 +1071,17 @@ void sourceAction(void*, wl_data_source*, uint32_t) {}
 const wl_data_source_listener kSource = {sourceTarget, sourceSend, sourceCancelled, sourceDropPerformed, sourceDropFinished,
                                          sourceAction};
 
-// an app's drag carried on as the desktop's (State::dragOutOf): a program of the desktop reads its text or its links (a thread
-// of its own, as the clip's)
+// an app's drag carried on as the desktop's (State::dragOutOf): a program of the desktop reads its text, its links or its
+// files' transfer key (a thread of its own, as the clip's)
 void dragSourceSend(void* data, wl_data_source* s, const char* type, int32_t fd) {
     auto* st = static_cast<State*>(data);
     ::android::base::unique_fd out(fd);
     auto it = st->dragSources.find(s);
     if (it == st->dragSources.end()) return;
-    const bool uris = !strcmp(type, "text/uri-list");
+    const bool uris = !strcmp(type, "text/uri-list"), key = !strcmp(type, kFileTransfer);
     const State::DragOut d = it->second;
-    const off_t from = uris ? static_cast<off_t>(d.text) : 0;
-    const size_t n = uris ? d.uris : d.text;
+    const off_t from = key ? static_cast<off_t>(d.text + d.uris) : uris ? static_cast<off_t>(d.text) : 0;
+    const size_t n = key ? d.key : uris ? d.uris : d.text;
     ALOGI("hwc3-wayland: the desktop reads an app's drag as %s: %zu bytes", type, n);
     std::thread([d, from, n, out = std::move(out)] {
         (void)fcntl(out.get(), F_SETFL, fcntl(out.get(), F_GETFL) & ~O_NONBLOCK);
@@ -1099,6 +1102,7 @@ void dragSourceEnd(State* st, wl_data_source* s, const char* how) {
     ALOGI("hwc3-wayland: an app's drag on the desktop %s", how);
     st->dragSources.erase(s);
     wl_data_source_destroy(s);
+    st->tell("drag gone");   // (its files' transfer ends with it)
 }
 void dragSourceCancelled(void* data, wl_data_source* s) { dragSourceEnd(static_cast<State*>(data), s, "ended: not taken"); }
 void dragSourceDropPerformed(void*, wl_data_source*) { ALOGI("hwc3-wayland: an app's drag on the desktop dropped"); }
@@ -1842,12 +1846,12 @@ void State::clipLine(const std::string& line) {
 
 // the broker's lines of drag and drop (ahl.DesktopDrag; State::dragOffer): "drag accept N 1|0" (a window under the desktop's
 // drag N takes drags), "drag receive N TYPE" with the write end of a pipe (the drag's data in that type), "drag done N 1|0"
-// (its end: consumed or not); "drag start T U" with a memfd (an app's drag that may leave its window: T bytes of text, U of
-// text/uri-list), "drag released" (Android's drag that went to the desktop ended: the pointer's buttons go)
+// (its end: consumed or not); "drag start T U K" with a memfd (an app's drag that may leave its window: T bytes of text, U of
+// text/uri-list, K of the key of its files' FileTransfer of the document portal), "drag released" (Android's drag that went to the desktop ended: the pointer's buttons go)
 void State::dragLine(const std::string& line) {
     uint32_t no = 0, yes = 0;
     char type[64];
-    size_t text = 0, uris = 0;
+    size_t text = 0, uris = 0, key = 0;
     if (sscanf(line.c_str(), "drag accept %u %u", &no, &yes) == 2) {
         if (no != dragNo || dragOffer == nullptr) return;   // (it left meanwhile)
         wl_data_offer_accept(dragOffer, dragSerial, yes ? dragType.c_str() : nullptr);
@@ -1879,7 +1883,7 @@ void State::dragLine(const std::string& line) {
         dropped.erase(it);
         return;
     }
-    if (sscanf(line.c_str(), "drag start %zu %zu", &text, &uris) == 2) {
+    if (sscanf(line.c_str(), "drag start %zu %zu %zu", &text, &uris, &key) >= 2) {
         if (received.empty()) {
             ALOGE("hwc3-wayland: %s without its memfd", line.c_str());
             return;
@@ -1887,7 +1891,7 @@ void State::dragLine(const std::string& line) {
         auto fd = std::make_shared<::android::base::unique_fd>(std::move(received.front()));
         received.pop_front();
         struct stat sb;
-        if (fstat(fd->get(), &sb) != 0 || static_cast<size_t>(sb.st_size) < text + uris) {
+        if (fstat(fd->get(), &sb) != 0 || static_cast<size_t>(sb.st_size) < text + uris + key) {
             ALOGE("hwc3-wayland: %s: the memfd has not that much", line.c_str());
             return;
         }
@@ -1895,9 +1899,9 @@ void State::dragLine(const std::string& line) {
             ALOGI("hwc3-wayland: an app's drag: no press of the pointer on a window of Android's: it stays Android's");
             return;
         }
-        dragOut = DragOut{fd, text, uris, pointerTask->id};
-        ALOGI("hwc3-wayland: an app's drag on task %d may leave its window: %zu bytes of text, %zu of links", pointerTask->id,
-              text, uris);
+        dragOut = DragOut{fd, text, uris, key, pointerTask->id};
+        ALOGI("hwc3-wayland: an app's drag on task %d may leave its window: %zu bytes of text, %zu of links, %zu of a transfer",
+              pointerTask->id, text, uris, key);
         return;
     }
     if (line == "drag released") {
@@ -1918,6 +1922,7 @@ void State::dragOutOf(Task* t) {
     if (d.text > 0)
         for (const char* k : kClipTextTypes) wl_data_source_offer(s, k);
     if (d.uris > 0) wl_data_source_offer(s, "text/uri-list");
+    if (d.key > 0) wl_data_source_offer(s, kFileTransfer);
     wl_data_source_set_actions(s, WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY);
     dragSources[s] = d;
     wl_data_device_start_drag(dataDevice, s, t->surface, nullptr, t->pressSerial);
