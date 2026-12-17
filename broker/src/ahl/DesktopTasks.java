@@ -51,7 +51,8 @@ import java.nio.charset.StandardCharsets;
  * the title changes), "minsize ID W H" (after "app" and when it changes: the task's minimal size in display pixels, which
  * the desktop's window keeps), "decoration ID client|server" (before "app" and when the starter changes it: the decoration of the
  * window the user's window bar asks for, AppConfig.bar: "back" is drawn by the world, client side; "system" and "nav" are the
- * desktop's, server side, where the compositor has them), "home ID", "removed ID", "activate ID TOKEN"
+ * desktop's, server side, where the compositor has them), "icon ID SIZE" (before "app": the icon of the task's app,
+ * its pixels in a memfd with the line, tellIcon), "home ID", "removed ID", "activate ID TOKEN"
  * (started from the launcher with TOKEN), "launched ID BY" (started by the app of task BY, the desktop's active one),
  * "system APPID TITLE" (at the connection: the windows of the system's dialogs of no task, which the bridge shows without a
  * word on each, AHL draft 7.3 §8); and what a window's bar asks of the desktop (request): "move ID", "edge ID EDGES",
@@ -73,6 +74,7 @@ final class DesktopTasks {
     private static final java.util.concurrent.ExecutorService TASKS = java.util.concurrent.Executors.newSingleThreadExecutor(
             r -> { Thread t = new Thread(r, "desktop-tasks-told"); t.setDaemon(true); return t; });
     private static OutputStream bridge;   // the bridge's connection (TASKS and the connection's thread write, under DesktopTasks)
+    private static LocalSocket bridgeSocket;   // its socket: descriptors go with a line ("icon")
     private static final java.util.Set<Integer> untold = new java.util.HashSet<>();   // created, its kind (home or app) not yet known
     private static final java.util.Map<Integer, String> told = new java.util.HashMap<>();   // the line told for a task
     // the desktop launcher's activation token of the start of a package that is under way (the shell's, AppConfig)
@@ -143,6 +145,7 @@ final class DesktopTasks {
                     untold.remove(id);
                     bars.remove(id);
                     minSizes.remove(id);
+                    icons.remove(id);
                     WindowBar.removed(id);
                     if (wanted == id) wanted = 0;
                     if (told.remove(id) != null) send("removed " + id);
@@ -164,9 +167,9 @@ final class DesktopTasks {
             for (;;) try {
                 LocalSocket c = srv.accept();
                 D.log("desktop tasks: the Wayland bridge connected");
-                synchronized (DesktopTasks.class) { bridge = c.getOutputStream(); }
+                synchronized (DesktopTasks.class) { bridge = c.getOutputStream(); bridgeSocket = c; }
                 TASKS.execute(() -> send("system " + system(ctx)));   // the windows of the system's dialogs (no task)
-                TASKS.execute(() -> { bars.clear(); minSizes.clear(); DesktopBack.settings(); });   // every window's decoration and minimal size are told again (tell)
+                TASKS.execute(() -> { bars.clear(); minSizes.clear(); icons.clear(); DesktopBack.settings(); });   // every window's decoration, minimal size and icon are told again (tell)
                 TASKS.execute(() -> {   // every task there is, once: the bridge may have layers of tasks it waits for
                     for (ActivityManager.RunningTaskInfo i : atm.getTasks(Integer.MAX_VALUE)) {
                         untold.remove(i.taskId);
@@ -174,7 +177,7 @@ final class DesktopTasks {
                     }
                 });
                 connection(c, atm, ctx);
-                synchronized (DesktopTasks.class) { bridge = null; }
+                synchronized (DesktopTasks.class) { bridge = null; bridgeSocket = null; }
             } catch (java.io.IOException e) { D.log("desktop tasks: " + e); return; }
         }, "desktop-tasks");
         t.setDaemon(true);
@@ -267,6 +270,7 @@ final class DesktopTasks {
         if (title != null) WindowBar.title(i.taskId, title);
         if (line.startsWith("app ") && base != null) tellBar(i.taskId, base.getPackageName());   // its decoration with its window
         if (line.startsWith("app ")) tellMinSize(i);
+        if (line.startsWith("app ") && base != null && icons.add(i.taskId)) tellIcon(ctx, i.taskId, base);   // before "app": its toplevel has it from the start
         D.log("desktop tasks: told " + line + " at uptime " + android.os.SystemClock.uptimeMillis() + " ms");
         send(line);
         if (line.startsWith("app ") && base != null)   // the starter's setting "mouse as touch": the left button is a finger
@@ -275,6 +279,37 @@ final class DesktopTasks {
 
     private static final java.util.Map<Integer, String> bars = new java.util.HashMap<>();   // the window bar told for a task (TASKS)
     private static final java.util.Map<Integer, String> minSizes = new java.util.HashMap<>();   // the minimal size told for a task (TASKS)
+    private static final java.util.Set<Integer> icons = new java.util.HashSet<>();   // the tasks whose icon was told (TASKS)
+    static final int ICON = 256;   // px: as the icon of a desktop entry (DesktopEntries)
+
+    /** "icon ID SIZE" with a memfd of SIZE x SIZE pixels (premultiplied ARGB8888 as wl_shm has it: B, G, R, A in memory): the
+     *  icon of the task's base activity, as the window bar (WindowBar) and WMShell's caption show it; the bridge gives it to each
+     *  toplevel of the task (xdg-toplevel-icon-v1), so the desktop's task bar and window switcher show the app's own icon also
+     *  where no desktop entry names its app id (TASKS) */
+    private static void tellIcon(android.content.Context ctx, int id, ComponentName base) {
+        android.graphics.drawable.Drawable d;
+        try { d = ctx.getPackageManager().getActivityInfo(base, 0).loadIcon(ctx.getPackageManager()); }
+        catch (android.content.pm.PackageManager.NameNotFoundException e) { return; }
+        android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(ICON, ICON, android.graphics.Bitmap.Config.ARGB_8888);
+        d.setBounds(0, 0, ICON, ICON);
+        d.draw(new android.graphics.Canvas(b));
+        java.nio.ByteBuffer px = java.nio.ByteBuffer.allocate(ICON * ICON * 4);
+        b.copyPixelsToBuffer(px);   // premultiplied R, G, B, A
+        b.recycle();
+        byte[] a = px.array();
+        for (int o = 0; o < a.length; o += 4) { byte r = a[o]; a[o] = a[o + 2]; a[o + 2] = r; }
+        java.io.FileDescriptor fd = null;
+        try {
+            fd = android.system.Os.memfd_create("ahl-icon", 1);   // MFD_CLOEXEC
+            for (int o = 0; o < a.length; ) o += android.system.Os.write(fd, a, o, a.length - o);
+            D.log("desktop tasks: task " + id + " icon of " + base.flattenToShortString() + " " + ICON + " px");
+            send("icon " + id + " " + ICON, fd);
+        } catch (android.system.ErrnoException | java.io.InterruptedIOException e) {
+            D.log("desktop tasks: task " + id + " icon: " + e);
+        } finally {
+            if (fd != null) try { android.system.Os.close(fd); } catch (android.system.ErrnoException e) { }
+        }
+    }
 
     /** the task's minimal size (display pixels), as WindowManager keeps it when it resizes the task (Task
      *  .adjustForMinimalTaskDimensions): its root activity's (ActivityInfo.WindowLayout minWidth, minHeight), else the display's
@@ -438,11 +473,19 @@ final class DesktopTasks {
     /** the task id's info, null: no such task (any thread but under ATMS's lock) */
     static ActivityManager.RunningTaskInfo task(int id) { return served == null ? null : info(served, id); }
 
-    private static synchronized void send(String line) {
+    private static synchronized void send(String line) { send(line, null); }
+
+    /** the line, with the descriptor fd (null: none) in the same write (SCM_RIGHTS on its first byte) */
+    private static synchronized void send(String line, java.io.FileDescriptor fd) {
         if (bridge == null) return;
         try {
+            if (fd != null) bridgeSocket.setFileDescriptorsForSend(new java.io.FileDescriptor[] {fd});
             bridge.write((line + "\n").getBytes(StandardCharsets.UTF_8));
-        } catch (java.io.IOException e) { D.log("desktop tasks: " + line + ": " + e); }
+        } catch (java.io.IOException e) {
+            D.log("desktop tasks: " + line + ": " + e);
+        } finally {
+            if (fd != null) bridgeSocket.setFileDescriptorsForSend(null);   // the socket would send them with every write
+        }
     }
 
     private static int kind(ActivityManager.RunningTaskInfo i) { return i.configuration.windowConfiguration.getActivityType(); }
