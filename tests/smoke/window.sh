@@ -381,7 +381,7 @@ TD=$(newtask $P/.Main); waitfor "hwc3-wayland: -> broker: shown $TD( |\$)" 20
 TE=$(newtask $E/.Main); waitfor "hwc3-wayland: -> broker: shown $TE( |\$)" 20; sleep 1
 NHK=$(wc -l < $L); NBK=$(wc -l < $O/broker.log)
 sh input keyevent KEYCODE_HOME > $O/home-key.txt 2>&1
-waitfor "HELLO onStop task $TD" 10; sleep 1
+waitfor "HELLO onStop task $TD" 10; sleep 1; NBH=$(wc -l < $O/broker.log)
 TF=$(newtask $P/.Main); waitfor "hwc3-wayland: -> broker: shown $TF( |\$)" 20; sleep 1
 NHI=$(wc -l < $L); NBI=$(wc -l < $O/broker.log)
 sh activity start-activity -a android.intent.action.MAIN -c android.intent.category.HOME > $O/home-intent.txt 2>&1
@@ -463,7 +463,7 @@ chk "... hello moves its task to the back (Activity.moveTaskToBack): its window 
 [ $C = kwin ] && chk "the desktop activates a window that is not Android's (the launcher's): hello's window loses Android's focus (onWindowFocusChanged(false)), WindowManager has no focused window; the desktop's activation of hello's window gives it back (true)" "grep -q 'hwc3-wayland: -> broker: outside' $L && [ '$GWF' -gt '$NWF' ] && grep -q 'mCurrentFocus=null' $O/window-away.txt && [ '$GWT' -gt '$NWT' ] && grep -qE 'mCurrentFocus=Window\{.* $P/' $O/window-back.txt"
 chk "a start by the active app's timer 2 s after the user's key (hello, T: within AOSP's grace period of 10 s): its window takes the focus with a token for the key" "[ -n '$T6' ] && grep -q 'HELLO start of io.github.jimbambuli.ahl.st after 2000 ms' $L && grep -q 'hwc3-wayland: task $T6: started by task $T1: a token for its input' $L && grep -q 'keyboard focus on task $T6\$' $L"
 chk "... 12 s after the key (U: after the grace period): its window comes without the focus (no token), the next key goes to hello" "[ -n '$T7' ] && grep -q 'HELLO start of io.github.jimbambuli.ahl.st after 12000 ms' $L && grep -q 'hwc3-wayland: task $T7: started by task $T1, no input of the user within 10 s' $L && [ '$F7' = 0 ] && grep -q 'HELLO key up KEYCODE_M task $T1' $L"
-chk "the home key (KEYCODE_HOME): every window of the world's apps is minimized on the desktop (hello $TD, gamepad $TE), hello's activity stops behind the home screen" "[ -n '$TE' ] && tail -n +$NHK $L | grep -q 'hwc3-wayland: task $TD: minimize 0 0 asked of the desktop' && tail -n +$NHK $L | grep -q 'hwc3-wayland: task $TE: minimize 0 0 asked of the desktop' && grep -q 'HELLO onStop task $TD' $L && ! sed -n '$NBK,${NBI}p' $O/broker.log | grep -q 'started without the user: the focus stays'"
+chk "the home key (KEYCODE_HOME): every window of the world's apps is minimized on the desktop (hello $TD, gamepad $TE), hello's activity stops behind the home screen" "[ -n '$TE' ] && tail -n +$NHK $L | grep -q 'hwc3-wayland: task $TD: minimize 0 0 asked of the desktop' && tail -n +$NHK $L | grep -q 'hwc3-wayland: task $TE: minimize 0 0 asked of the desktop' && grep -q 'HELLO onStop task $TD' $L && ! sed -n '$NBK,${NBH}p' $O/broker.log | grep -q 'started without the user: the focus stays'"
 chk "... the intent HOME as well (hello $TF): its window minimized, its activity stops" "[ -n '$TF' ] && tail -n +$NHI $L | grep -q 'hwc3-wayland: task $TF: minimize 0 0 asked of the desktop' && grep -q 'HELLO onStop task $TF' $L && ! tail -n +$NBI $O/broker.log | grep -q 'started without the user: the focus stays'"
 chk "every process ended with the test: the world's and KWin" "! pgrep -s $BW > /dev/null && ! kill -0 $KP 2>/dev/null"
 # the time from the world's first log line to the first window shown (orientation, no bound)
