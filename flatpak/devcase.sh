@@ -108,7 +108,7 @@
 #          16 descriptors per message (a portal call passes one per path and forwarded descriptor, and stdin, stdout, stderr;
 #          none for a view of the data directory given by its name, layout.sh): no portal call fails, an app's passes at most
 #          8, every other at most 7 (AHL_BOX_TRACE: the calls in the roles' logs); every socket path in the data directory
-#          has at most 107 bytes
+#          the broker serves by its path has at most 107 bytes
 #   The session bus of every case is dbus-daemon's standard one (dbus-run-session without a configuration of its own).
 #   entries desktop entries through the session's DynamicLauncher portal (a fake one, tests/smoke/portalfake.py): an installation
 #          offers its entry (PrepareInstall, Install), an app without a launcher activity costs the portal no call, a portal that
@@ -519,11 +519,12 @@ case $C in
     # a view by its name (--sandbox-expose[-ro]=NAME) none. Per call its kind: an app's sandbox (appzygote-in), the system's
     # packages' (sys), the shell's (am-in), a native service's (hal-in: its program), a render server's
     awk '/^\++ .*flatpak-spawn .*--sandbox/ { t = "render-server"; if (match($0, /box\.sh (am|hal|appzygote)-in [^ ]*/)) { split(substr($0, RSTART, RLENGTH), w, " "); t = w[2] " " w[3] }
-      if (t ~ /^appzygote-in sys$/) t = "system-packages"; else if (t ~ /^appzygote-in/) t = "app"; else if (t ~ /^hal-in/) { if (match($0, /hal-in [^ ]* [0-9]* [^ ]*/)) { split(substr($0, RSTART, RLENGTH), w, " "); t = "hal " w[4] } }
-      n = gsub(/--sandbox-expose-path|--forward-fd/, ""); m = gsub(/--sandbox-expose(-ro)?=/, ""); print n + 3, t, "names", m }' $O/home-log/*.log > $O/fds.txt 2>/dev/null
+      if (t ~ /^appzygote-in sys$/) t = "system-packages"; else if (t ~ /^appzygote-in/) t = "app"; else if (t ~ /^am-in/) t = "shell"; else if (t ~ /^hal-in/) { if (match($0, /hal-in [^ ]* [0-9]* [^ ]*/)) { split(substr($0, RSTART, RLENGTH), w, " "); t = "hal " w[4] } }
+      n = gsub(/--sandbox-expose-path|--forward-fd/, ""); m = gsub(/--sandbox-expose(-ro)?=/, ""); print n + 3, t, "names", m }' $O/home-log/*.log $O/run.txt > $O/fds.txt 2>/dev/null
     sort -k2 -u $O/fds.txt | sort -k2 > $O/fds-kinds.txt
     echo "portal calls $(grep -c . $O/fds.txt), descriptors per call at most $(sort -n $O/fds.txt | tail -1 | cut -d' ' -f1): app $(awk '$2 == "app"' $O/fds.txt | sort -n | tail -1 | cut -d' ' -f1), other $(awk '$2 != "app"' $O/fds.txt | sort -n | tail -1 | cut -d' ' -f1)" >> $O/summary.txt
-    # the longest socket path in the data directory (a Unix socket's path: at most 107 bytes and its end)
+    # the longest path of a socket the broker serves by its path in the data directory (a Unix socket's path: at most 107
+    # bytes and its end; devcase-in.sh)
     echo "longest socket path $(cat $O/sockmax.txt 2> /dev/null)" >> $O/summary.txt
     chk "the system's packages' sandbox started (the WebView provider's process)" "grep -q 'system zygote: com.android.webview:webview_service uid [0-9]* seq [0-9]* forked by AOSP.s zygote' $O/broker.log"
     chk "an app's sandbox with an isolated process (the WebView's renderer) started, the page drawn" "grep -q 'system zygote: com.android.webview:sandboxed_process0:[^ ]* isolated uid 99[0-9]* of io.github' $O/broker.log && grep -q 'WEB pixels .* background #e0f2f1' $O/app.txt"
@@ -531,7 +532,7 @@ case $C in
     chk "no portal call failed (the standard session bus: 16 descriptors per message)" "! grep -rq 'Portal call failed' $O/broker.log $O/home-log"
     chk "every portal call passed at most 16 descriptors (traced calls of every kind: at least 8)" "[ \$(grep -c . $O/fds.txt) -ge 8 ] && [ \$(sort -n $O/fds.txt | tail -1 | cut -d' ' -f1) -le 16 ]"
     chk "an app's sandbox at most 8 descriptors, every other at most 7; the views by name" "[ \$(awk '\$2 == \"app\"' $O/fds.txt | sort -n | tail -1 | cut -d' ' -f1) -le 8 ] && [ \$(awk '\$2 != \"app\"' $O/fds.txt | sort -n | tail -1 | cut -d' ' -f1) -le 7 ] && grep -q 'names [1-9]' $O/fds.txt"
-    chk "every socket path in the data directory has at most 107 bytes" "[ \$(cut -d' ' -f1 $O/sockmax.txt) -le 107 ]";;
+    chk "every socket served by its path in the data directory: at most 107 bytes" "[ -s $O/sockmax.txt ] && [ \$(cut -d' ' -f1 $O/sockmax.txt) -le 107 ]";;
   pidns) bash $O/pidns.sh check $O || ok=1;;
   datapath) bash $O/datapath.sh check $O || ok=1;;
   lazyend) bash $O/lazyend.sh check $O || ok=1;;

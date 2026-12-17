@@ -292,8 +292,9 @@ case $C in
     # idmap2d's sandbox (its /data/resource-cache): an overlay of hello installed
     for p in hello hellooverlay; do sh package install -S $(stat -c %s $A/$p.apk) < $A/$p.apk >> $O/install.txt 2>&1; done
     for i in $(seq 100); do grep -qs 'hals: started idmap2d' $O/broker.log && break; sleep 0.1; done; sleep 2
-    # the longest path of a socket in the data directory (devcase.sh)
-    find $AHL_HOME -type s -printf '%p\n' 2> /dev/null | awk '{print length($0), $0}' | sort -n | tail -1 > $O/sockmax.txt;;
+    # the longest path of a socket the broker serves by its path in the data directory, its run directory (with its links
+    # to views, followed) and the views (devcase.sh); the sandboxes' own sockets have short paths there (/dev/socket/...)
+    find -L $AHL_RUN ${AHL_VIEW}* -type s -printf '%p\n' 2> /dev/null | awk '{print length($0), $0}' | sort -n | tail -1 > $O/sockmax.txt;;
   session)   # the session ends as KDE ends it: its services stop, flatpak-portal among them (devcase.sh on portal-end-now)
     app $A/hello.apk io.github.jimbambuli.ahl.hello
     for i in $(seq 300); do grep -qs 'HELLO onResume' $O/logcat.txt && break; sleep 0.1; done
