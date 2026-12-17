@@ -391,6 +391,8 @@ final class SystemServices {
         steps.put("desktopstate", () -> DesktopState.start(ctx));
         // AHL: SystemUI's notification listener and status bar, with the desktop's notification service as their surface
         steps.put("desktopnotify", () -> DesktopNotifications.start(ctx));
+        // AHL: the apps' media sessions as players of the desktop (MPRIS)
+        steps.put("desktopmedia", () -> DesktopMedia.start(ctx));
         // AHL: the world ends with the desktop session (logind's PrepareForShutdown, the end of the session's Flatpak portal):
         // AOSP's shutdown, and no sandbox starts any more
         steps.put("sessionend", () -> SessionEnd.start(ctx));

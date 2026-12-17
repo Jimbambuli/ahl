@@ -59,6 +59,7 @@ public class Main extends Activity {
             if (st.contains("nsd")) try { nsd(app); } catch (Throwable e) { log("nsd FAILED " + e); e.printStackTrace(); }
             if (st.contains("audio")) try { audio(app); } catch (Throwable e) { log("audio FAILED " + e); }
             if (st.contains("codec")) try { codec(); } catch (Throwable e) { log("codec FAILED " + e); e.printStackTrace(); }
+            if (st.contains("mediasession")) try { mediaSession(app); } catch (Throwable e) { log("mediasession FAILED " + e); e.printStackTrace(); }
             try { localSocket(); } catch (Throwable e) { log("localsocket FAILED " + e); e.printStackTrace(); }
             if (st.contains("keystore")) try { keystore(); } catch (Throwable e) { log("keystore FAILED " + e); e.printStackTrace(); }
             if (st.contains("download")) try { download(app, getIntent().getStringExtra("io.github.jimbambuli.ahl.url")); }
@@ -488,6 +489,35 @@ public class Main extends Activity {
         if (dStarted) d.stop();
         d.release();
         log("codec packets " + packets + " frames " + frames + " luma" + luma);
+    }
+
+    /** A media session as a player app has one (the desktop's media widget shows it, part mpris): its metadata and state,
+     *  the transport controls it takes; stopped, it ends. */
+    static android.media.session.MediaSession session;
+    static void mediaSession(Context c) {
+        final android.media.session.MediaSession s = new android.media.session.MediaSession(c, "systest");
+        session = s;
+        s.setCallback(new android.media.session.MediaSession.Callback() {
+            @Override public void onPlay() { log("mediasession onPlay"); sessionState(android.media.session.PlaybackState.STATE_PLAYING, 2000); }
+            @Override public void onPause() { log("mediasession onPause"); sessionState(android.media.session.PlaybackState.STATE_PAUSED, 3000); }
+            @Override public void onSkipToNext() { log("mediasession onSkipToNext"); }
+            @Override public void onSeekTo(long p) { log("mediasession onSeekTo " + p); sessionState(android.media.session.PlaybackState.STATE_PAUSED, p); }
+            @Override public void onStop() { log("mediasession onStop"); s.setActive(false); s.release(); log("mediasession released"); }
+        }, new android.os.Handler(android.os.Looper.getMainLooper()));
+        s.setMetadata(new android.media.MediaMetadata.Builder().putString(android.media.MediaMetadata.METADATA_KEY_TITLE, "Titel ä")
+                .putString(android.media.MediaMetadata.METADATA_KEY_ARTIST, "Künstlerin").putString(android.media.MediaMetadata.METADATA_KEY_ALBUM, "Album")
+                .putString(android.media.MediaMetadata.METADATA_KEY_MEDIA_ID, "track-1")
+                .putLong(android.media.MediaMetadata.METADATA_KEY_DURATION, 90000).build());
+        sessionState(android.media.session.PlaybackState.STATE_PAUSED, 1000);
+        s.setSessionActivity(PendingIntent.getActivity(c, 1, new Intent(c, Main.class), PendingIntent.FLAG_IMMUTABLE));
+        s.setActive(true);
+        log("mediasession active");
+    }
+    static void sessionState(int state, long position) {
+        session.setPlaybackState(new android.media.session.PlaybackState.Builder().setState(state, position, 1f)
+                .setActions(android.media.session.PlaybackState.ACTION_PLAY | android.media.session.PlaybackState.ACTION_PAUSE
+                        | android.media.session.PlaybackState.ACTION_PLAY_PAUSE | android.media.session.PlaybackState.ACTION_STOP
+                        | android.media.session.PlaybackState.ACTION_SKIP_TO_NEXT | android.media.session.PlaybackState.ACTION_SEEK_TO).build());
     }
 
     static android.media.MediaFormat withCsd(int w, int h, android.media.MediaFormat from) {
