@@ -106,8 +106,8 @@ if [ -n "$HF" ] && [ -n "$HD" ]; then
   input "${a[@]}" sleep 400 btn 272 0 sleep 400
 fi
 dwait 'testdnd .* received flung-R6c|testdnd .* received flung-W10' 5; waitfor 'WINT drag ended Main result' 10 $((NE + 1))
-# ... it takes clicks afterwards (its block "popup", #00aa00)
-shot three; middle three 00aa00; waitfor 'WINT click popup' 5
+# ... it takes clicks afterwards (its block "icon", #996633: the task's icon)
+shot three; middle three 996633; waitfor "WINT click icon" 5
 # 3. the app's drag within its window (its block "carry", #447799, no DRAG_FLAG_GLOBAL) out of the window: Android's
 shot four; read -r XC YC WC HC < <(area four 447799)
 if [ -n "$HC" ] && [ -n "$HD" ]; then
@@ -146,7 +146,7 @@ chk "text of the desktop over the app's window: the bridge tells the drag, the b
 chk "... the window takes it (the source hears the target's type), the drop brings the text; DRAG_ENDED with result true, the desktop's program hears it finished" "grep -q 'testdnd .* target accepts text/plain;charset=utf-8' $D && grep -q 'WINT drop Main text dropped-text-R6c' $L && grep -q 'WINT drag ended Main result true' $L && grep -q 'testdnd .* finished' $D"
 chk "... no pointer of Android's moved for it (no button of the bridge's pointer: $TB before, $TA after)" "[ '$TB' = '$TA' ]"
 chk "the app's global drag out of its window: the desktop's drag from there, the desktop's program gets its text" "grep -q 'WINT drag start true' $L && grep -q 'desktop drag: an app.s drag (uid [0-9]*) may leave its window' $O/broker.log && grep -q 'hwc3-wayland: an app.s drag left its window on task $T1' $L && grep -qE 'testdnd .* received flung-(R6c|W10)' $D"
-chk "... the app hears DRAG_ENDED, result false (Android's drag ended without a drop), and takes clicks afterwards" "grep -q 'desktop drag: an app.s drag left its window: the desktop.s now, Android.s ended' $O/broker.log && [ \$(grep -c 'WINT drag ended Main result false' $L) -ge 1 ] && grep -q 'WINT click popup' $L"
+chk "... the app hears DRAG_ENDED, result false (Android's drag ended without a drop), and takes clicks afterwards" "grep -q 'desktop drag: an app.s drag left its window: the desktop.s now, Android.s ended' $O/broker.log && [ \$(grep -c 'WINT drag ended Main result false' $L) -ge 1 ] && grep -q 'WINT click icon' $L"
 chk "the app's drag within its window (no DRAG_FLAG_GLOBAL) out of the window stays Android's: nothing of it at the desktop" "grep -q 'desktop drag: an app.s drag (uid [0-9]*) within its window: Android.s' $O/broker.log && ! grep -q 'received carried' $D"
 chk "a file of the desktop onto the app's window: DRAG_STARTED of its type (text/plain), a content URI not readable before the app takes its permissions" "grep -q 'desktop drag: the desktop.s drag [0-9]* over the world at .*: text/plain' $O/broker.log && grep -qE 'WINT drop Main file text/plain before take [A-Za-z]*Exception' $L"
 chk "... readable after requestDragAndDropPermissions; the source hears it finished" "grep -q 'WINT drop Main file permissions true read file-content-R6c' $L && [ \$(grep -c 'testdnd .* finished' $D) -ge 2 ]"
