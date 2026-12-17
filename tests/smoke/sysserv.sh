@@ -81,6 +81,8 @@ $H/apps/io.github.jimbambuli.ahl.mod/de\" ]"
 chk "... and gone with the app" "grep -q '^Success' $O/uninstall.txt && ! grep -q '^/' $O/uninstall.txt"
 chk "installd: pm clear empties it" "grep -qx Success $O/clear.txt && grep -q 'stand-in: installd clearAppData io.github.jimbambuli.ahl.mod user 0 flags' $O/broker.log"
 chk "a stand-in's method not implemented fails (installd freeCache)" "grep -q 'stand-in: installd freeCache from uid [0-9]*: unsupported' $O/broker.log"
+chk "installd: the cache quotas StorageStatsService sets are taken as installd notes them (setAppQuota), CacheQuotaStrategy has no failure" \
+  "grep -q 'stand-in: installd setAppQuota from uid 1000\$' $O/broker.log && ! grep -aq 'Failed to set cache quota\|setAppQuota is not implemented' $O/logcat.txt"
 chk "apexservice: a vendor APEX in the vendor partition" "grep -q 'apexservice with [0-9]* active packages.*, com.android.hardware.audio VENDOR' $O/broker.log"
 chk "DeviceLockService runs (FEATURE_DEVICE_LOCK of its APEX): its controller app does not crash" "grep -q 'system services: step devicelock ok' $O/broker.log && ! grep -qs 'FATAL EXCEPTION' $H/log/com.android.devicelockcontroller.log"
 # init's domains (AHL 8.3 §6.2): the vendor HALs of the device (aosp/vendor/ahl/sepolicy: vendor_file_contexts) in those of
