@@ -154,3 +154,6 @@ AhlBluetooth ahl_bluetooth_service
 # (berberis.rc, left out: no process of the world may write /proc/sys/fs/binfmt_misc); libahl_d_appzygote applies them at
 # an app's execve
 ld.config.arm64.txt arm64_dyn arm64_exe
+# a PAC script's proxy (handheld_system.mk): AOSP's PacProcessor, which PacProxyService binds (com.android.pacprocessor,
+# data/system-services.txt step pacproxy) and which evaluates the script with the WebView's PacProcessor
+PacProcessor
