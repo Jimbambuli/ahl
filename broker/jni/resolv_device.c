@@ -13,6 +13,13 @@
 //     hold NETWORK_STACK, MAINLINE_NETWORK_STACK and CONNECTIVITY_USE_RESTRICTED_NETWORKS on a device, apps do not
 //   tagSocket              no traffic accounting (no BPF cookie tag map): the socket stays untagged
 //   evaluate_domain_name   netd's: a uid may use the network (no per-uid network restrictions here)
+// and netd's fwmark server (system/netd/server/FwmarkServer.cpp; netd.rc "socket fwmarkd"), which bionic's netd client
+// (libnetd_client: Network.bindSocket, bindProcessToNetwork, every socket of a process bound to a network) sends a socket to.
+// Without fwmarks and netd's routing rules a socket of a network is bound to that network's interface (SO_BINDTOIFINDEX),
+// NETDIR/networks "NETID IFINDEX ...": what an app may do to its own socket itself (allowed without CAP_NET_RAW on a socket
+// not bound to an interface yet), so the server grants nothing an app has not. NAMED DEVIATION: a socket bound to one
+// network cannot be bound to another one or unbound (the kernel wants CAP_NET_RAW for that: EPERM), where netd changes its
+// mark. The other commands (connect and send reports, protect, tags) answer 0 as netd's do without traffic accounting.
 #define _GNU_SOURCE
 #include <android/binder_ibinder.h>
 #include <android/log.h>
@@ -20,8 +27,12 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <errno.h>
+#include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #define TAG "ahl_resolv"
@@ -59,6 +70,70 @@ static uint32_t default_netid(void) {
     if (fgets(line, sizeof(line), f) != NULL && sscanf(line, "default %u", &id) != 1) id = NETID_UNSET;
     fclose(f);
     return id;
+}
+
+// "NETID IFINDEX ..." of NETDIR/networks: the network's interface, 0 if it has none here, -1 if there is no such network
+static int32_t network_ifindex(uint32_t netid) {
+    FILE* f = fopen(networks, "re");
+    if (f == NULL) return -1;
+    int32_t r = -1;
+    char line[512];
+    while (fgets(line, sizeof(line), f) != NULL) {
+        uint32_t id, i;
+        if (sscanf(line, "%u %u", &id, &i) == 2 && id == netid) { r = (int32_t)i; break; }
+    }
+    fclose(f);
+    return r;
+}
+
+// system/netd/include/FwmarkCommand.h
+enum { FWMARK_SELECT_NETWORK = 2 };
+struct fwmark_command { int32_t cmd; uint32_t netid; uint32_t uid; uint32_t traffic_ctrl_info; };
+
+// a socket of the caller to the interface of network netid (NETID_UNSET: no network); 0 or -errno, as netd answers
+static int32_t select_network(int fd, uint32_t netid) {
+    struct stat st;
+    int32_t domain = 0;
+    socklen_t len = sizeof(domain);
+    if (fstat(fd, &st) != 0 || !S_ISSOCK(st.st_mode) || getsockopt(fd, SOL_SOCKET, SO_DOMAIN, &domain, &len) != 0) return -EBADF;
+    if (domain != AF_INET && domain != AF_INET6) return 0;   // netd's client sends only these (FwmarkCommand::isSupportedFamily)
+    int32_t ifindex = 0;
+    if (netid != NETID_UNSET && (ifindex = network_ifindex(netid)) < 0) return -ENONET;   // netd: an unknown network
+    int32_t now = 0;
+    len = sizeof(now);
+    if (getsockopt(fd, SOL_SOCKET, SO_BINDTOIFINDEX, &now, &len) == 0 && now == ifindex) return 0;
+    return setsockopt(fd, SOL_SOCKET, SO_BINDTOIFINDEX, &ifindex, sizeof(ifindex)) == 0 ? 0 : -errno;
+}
+
+// one client's command (and its socket), the answer an int32 as FwmarkServer's
+static void* fwmark_client(void* arg) {
+    const int c = (int)(intptr_t)arg;
+    struct fwmark_command cmd;
+    char extra[256];   // FwmarkConnectInfo of ON_CONNECT_COMPLETE: not used
+    struct iovec iov[2] = {{&cmd, sizeof(cmd)}, {extra, sizeof(extra)}};
+    union { struct cmsghdr h; char b[CMSG_SPACE(sizeof(int))]; } cm;
+    struct msghdr m = {.msg_iov = iov, .msg_iovlen = 2, .msg_control = cm.b, .msg_controllen = sizeof(cm.b)};
+    int fd = -1;
+    int32_t error = -EBADMSG;
+    const ssize_t n = recvmsg(c, &m, MSG_CMSG_CLOEXEC);
+    for (struct cmsghdr* h = n > 0 ? CMSG_FIRSTHDR(&m) : NULL; h != NULL; h = CMSG_NXTHDR(&m, h))
+        if (h->cmsg_level == SOL_SOCKET && h->cmsg_type == SCM_RIGHTS && h->cmsg_len == CMSG_LEN(sizeof(int))) memcpy(&fd, CMSG_DATA(h), sizeof(int));
+    if (n >= (ssize_t)sizeof(cmd)) error = cmd.cmd != FWMARK_SELECT_NETWORK ? 0 : fd < 0 ? -EBADF : select_network(fd, cmd.netid);
+    if (fd >= 0) close(fd);
+    (void)!write(c, &error, sizeof(error));
+    close(c);
+    return NULL;
+}
+
+static void* fwmark_server(void* arg) {
+    const int s = (int)(intptr_t)arg;
+    if (listen(s, 64) != 0) { __android_log_print(ANDROID_LOG_ERROR, TAG, "fwmarkd: listen: %s", strerror(errno)); return NULL; }
+    for (;;) {
+        const int c = accept4(s, NULL, NULL, SOCK_CLOEXEC);
+        if (c < 0) { if (errno == EINTR || errno == ECONNABORTED) continue; __android_log_print(ANDROID_LOG_ERROR, TAG, "fwmarkd: %s", strerror(errno)); return NULL; }
+        pthread_t t;
+        if (pthread_create(&t, NULL, fwmark_client, (void*)(intptr_t)c) == 0) pthread_detach(t); else close(c);
+    }
 }
 
 static void get_network_context(uint32_t netid, uid_t uid, struct android_net_context* c) {
@@ -99,7 +174,12 @@ int main(int argc, char** argv) {
         .evaluate_domain_name = evaluate_domain_name,
     };
     if (!init(&callbacks)) { __android_log_write(ANDROID_LOG_ERROR, TAG, "resolv_init failed"); return 1; }
-    __android_log_print(ANDROID_LOG_INFO, TAG, "DnsResolver up: dnsresolver, /dev/socket/dnsproxyd");
+    // init's socket of netd.rc's "socket fwmarkd" (ANDROID_SOCKET_fwmarkd, ahl_init_sockets: listening)
+    const char* fs = getenv("ANDROID_SOCKET_fwmarkd");
+    pthread_t ft;
+    if (fs != NULL && pthread_create(&ft, NULL, fwmark_server, (void*)(intptr_t)atoi(fs)) == 0) pthread_detach(ft);
+    else __android_log_write(ANDROID_LOG_ERROR, TAG, "no fwmarkd socket");
+    __android_log_print(ANDROID_LOG_INFO, TAG, "DnsResolver up: dnsresolver, /dev/socket/dnsproxyd, /dev/socket/fwmarkd");
     // the module started the binder thread pool (DnsResolverService::start); this thread joins it as netd's main does
     // (libbinder_ndk's ABinderProcess_joinThreadPool: not in the NDK's stubs, so looked up)
     void (*join)(void) = (void (*)(void))dlsym(RTLD_DEFAULT, "ABinderProcess_joinThreadPool");
