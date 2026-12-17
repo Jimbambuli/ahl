@@ -6,25 +6,30 @@ decorations). The window bar the host draws for a task's window is a task's over
 task has no such API: WindowContainer.addTrustedOverlay is the package's.
 
 WindowManagerInternal.addTrustedWindowOverlay(layerId, overlay) and removeTrustedWindowOverlay add one to the window whose
-surface is the layer of that id (the surface its content is drawn to, which carries the window's type: the layer the
-composer knows the window by). The overlay's host lies on that surface, above the content, so SurfaceFlinger's layers of
-the overlay are the window's for the composer as well; it hears the window's configuration and insets as a task's overlay
-does. It answers the window's frame in the surface's coordinates (the surface's insets around it, a dialog's shadow), so the
-host places the overlay at the frame. Nothing changes for a system that does not call it.
+surface is the layer of that id. The overlay's host lies on the window's surface (WindowContainer's, as a task's overlay on
+the task's), above the window's content and child windows; that surface is a container and crops nothing, so the overlay
+may lie above the window's frame (the content's surface, a buffer's layer, would crop it to the buffer). The window's
+surface carries the window's type from its start, as its content's surface does: SurfaceFlinger's layers of the overlay
+are the window's for a composer that knows a window by the layer that carries its type (frameworks-native-0022: the
+outermost one). The overlay hears the window's configuration and insets as a task's overlay does. It answers the window's
+frame in the surface's coordinates (the surface's insets around it, a dialog's shadow), so the host places the overlay at
+the frame. Nothing changes for a system that does not call it but the type on the windows' surfaces.
 
 diff --git a/services/core/java/com/android/server/wm/WindowManagerInternal.java b/services/core/java/com/android/server/wm/WindowManagerInternal.java
 --- a/services/core/java/com/android/server/wm/WindowManagerInternal.java
 +++ b/services/core/java/com/android/server/wm/WindowManagerInternal.java
-@@ -1100,6 +1100,22 @@
+@@ -1099,6 +1099,23 @@ public abstract class WindowManagerInternal {
+     public abstract void removeTrustedTaskOverlay(int taskId,
              SurfaceControlViewHost.SurfacePackage overlay);
  
-     /**
++    /**
 +     * Adds an overlay to the window whose surface is the layer of that id ({@link SurfaceControl#getLayerId} of the
-+     * surface the window's content is drawn to, the layer that carries the window's type): a child of that surface, above
-+     * the window's content and in its coordinates, so SurfaceFlinger's layers of the overlay are the window's (a composer
-+     * that shows a window of no task, a system dialog, as a window of its own shows the overlay in it). The overlay hears
-+     * the window's configuration and insets as a task's overlay ({@link #addTrustedTaskOverlay}); it goes with the window's
-+     * surface.
++     * window's surface, the container of its content's surface and its child windows, which carries the window's type): a
++     * child of that surface, above the window's content and in its coordinates, so SurfaceFlinger's layers of the overlay
++     * are the window's (a composer that shows a window of no task, a system dialog, as a window of its own shows the
++     * overlay in it). The window's surface crops nothing: the overlay may lie outside the content (above its frame). The
++     * overlay hears the window's configuration and insets as a task's overlay ({@link #addTrustedTaskOverlay}); it goes
++     * with the window.
 +     *
 +     * @return the window's frame in the surface's coordinates (its surface insets around it)
 +     */
@@ -34,17 +39,17 @@ diff --git a/services/core/java/com/android/server/wm/WindowManagerInternal.java
 +    public abstract void removeTrustedWindowOverlay(int layerId,
 +            SurfaceControlViewHost.SurfacePackage overlay);
 +
-+    /**
+     /**
       * Get a SurfaceControl that is the container layer that should be used to receive input to
       * support handwriting (Scribe) by the IME.
-      */
 diff --git a/services/core/java/com/android/server/wm/WindowManagerService.java b/services/core/java/com/android/server/wm/WindowManagerService.java
 --- a/services/core/java/com/android/server/wm/WindowManagerService.java
 +++ b/services/core/java/com/android/server/wm/WindowManagerService.java
-@@ -8950,6 +8950,53 @@
+@@ -8949,6 +8949,53 @@ public class WindowManagerService extends IWindowManager.Stub
+             }
          }
  
-         @Override
++        @Override
 +        public Rect addTrustedWindowOverlay(int layerId,
 +                SurfaceControlViewHost.SurfacePackage overlay) {
 +            if (overlay == null || overlay.getSurfaceControl() == null
@@ -57,10 +62,10 @@ diff --git a/services/core/java/com/android/server/wm/WindowManagerService.java 
 +                if (win == null) {
 +                    throw new IllegalArgumentException("no window with the layer " + layerId);
 +                }
++                // on the window's surface (its container, which crops nothing), above its content's surface and its
++                // child windows (assignChildLayers): its layers are the window's
 +                win.addTrustedOverlay(overlay, win);
-+                // on the window's own surface, above its content: its layers are the window's
 +                final SurfaceControl.Transaction t = mTransactionFactory.get();
-+                win.mOverlayHost.setParent(t, win.mWinAnimator.mSurfaceControl);
 +                win.mOverlayHost.setLayer(t, Integer.MAX_VALUE);
 +                t.apply();
 +                final Rect insets = win.mAttrs.surfaceInsets;
@@ -85,13 +90,33 @@ diff --git a/services/core/java/com/android/server/wm/WindowManagerService.java 
 +            }
 +        }
 +
-+        /** the window whose content's surface is the layer of that id, null: none */
++        /** the window whose surface is the layer of that id, null: none */
 +        private WindowState windowOfLayer(int layerId) {
-+            return mRoot.getWindow(w -> w.mWinAnimator.mSurfaceControl != null
-+                    && w.mWinAnimator.mSurfaceControl.getLayerId() == layerId);
++            return mRoot.getWindow(w -> w.getSurfaceControl() != null
++                    && w.getSurfaceControl().getLayerId() == layerId);
 +        }
 +
-+        @Override
+         @Override
          public SurfaceControl getHandwritingSurfaceForDisplay(int displayId) {
              synchronized (mGlobalLock) {
-                 final DisplayContent dc = mRoot.getDisplayContent(displayId);
+diff --git a/services/core/java/com/android/server/wm/WindowState.java b/services/core/java/com/android/server/wm/WindowState.java
+--- a/services/core/java/com/android/server/wm/WindowState.java
++++ b/services/core/java/com/android/server/wm/WindowState.java
+@@ -67,6 +67,7 @@ import static android.os.InputConstants.DEFAULT_DISPATCHING_TIMEOUT_MILLIS;
+ import static android.os.PowerManager.DRAW_WAKE_LOCK;
+ import static android.os.Trace.TRACE_TAG_WINDOW_MANAGER;
+ import static android.util.SequenceUtils.getNextSeq;
++import static android.view.SurfaceControl.METADATA_WINDOW_TYPE;
+ import static android.view.SurfaceControl.Transaction;
+ import static android.view.ViewTreeObserver.InternalInsetsInfo.TOUCHABLE_INSETS_CONTENT;
+ import static android.view.ViewTreeObserver.InternalInsetsInfo.TOUCHABLE_INSETS_FRAME;
+@@ -1151,6 +1152,9 @@ class WindowState extends WindowContainer<WindowState> implements WindowManagerP
+ 
+     @Override
+     void setInitialSurfaceControlProperties(SurfaceControl.Builder b) {
++        // the window's type on its surface as well, not only on its content's (WindowSurfaceController), from the
++        // surface's start: the layers of the window's overlays (addTrustedWindowOverlay), siblings of its content, carry it
++        b.setMetadata(METADATA_WINDOW_TYPE, mAttrs.type);
+         super.setInitialSurfaceControlProperties(b);
+         getPendingTransaction().setTrustedOverlay(mSurfaceControl, isWindowTrustedOverlay());
+         getPendingTransaction().setSecure(mSurfaceControl, isSecureLocked());

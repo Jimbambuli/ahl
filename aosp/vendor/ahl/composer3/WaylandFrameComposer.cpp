@@ -103,7 +103,8 @@ constexpr int32_t kCornerRadius = 15, kBand = 12;
 constexpr int32_t kMargin = 26;   // the shadow's margin around the window: as far as a shadow reaches (1.5 blur + spread), >= the band
 
 // the window of the desktop a layer belongs to: its task's (the task id, > 0), a system dialog's of no task (minus the id
-// of the layer that carries the dialog's window, < 0; frameworks-native-0022), or none (0: a layer of the display)
+// of the outermost layer that carries the dialog's window type, WindowManager's window surface, < 0; frameworks-native-0022,
+// frameworks-base-0035), or none (0: a layer of the display)
 int32_t windowOf(const Layer* layer) {
     if (layer->getTaskId() != 0) return layer->getTaskId();
     switch (layer->getWindowType()) {
@@ -273,6 +274,9 @@ struct WaylandFrameComposer::State {
         wp_viewport* viewport = nullptr;
         zxdg_toplevel_decoration_v1* decoration = nullptr;
         bool configured = false, activated = false, shown = false;
+        // a system dialog's place on the display at its window's last commit: its window follows Android's place of it
+        // (commit), so the dialog stays where it is on the desktop while its layers grow (its caption above it) or move
+        int32_t placedX = 0, placedY = 0;
         int32_t z = 0;           // the highest z of its layers in the last frame
         int64_t missingSince = 0;   // the first frame without layers of it, 0 while it has some
         // Android hides the task while it lives (no layers for kGoneAfterNs): its window stays with its last frame (its
@@ -2195,7 +2199,18 @@ void State::commit(Task* t) {
         wl_surface_set_input_region(t->surface, in);
         wl_region_destroy(in);
     } else {
-        wl_surface_attach(t->surface, clear.wl, 0, 0);
+        // a system dialog's window moves on the desktop as its place on the display moved since its last commit (the
+        // attach's offset, wl_surface version 4: the compositor moves the window by it), so the dialog's pixels stay where
+        // the desktop has them while its bounds grow at the top or left (the broker's caption above the dialog, G10) or
+        // Android moves it (its animations); a task's window is placed by the desktop alone
+        int32_t dx = 0, dy = 0;
+        if (t->system() && t->shown) {
+            dx = static_cast<int32_t>(std::lround(t->x / scale) - std::lround(t->placedX / scale));
+            dy = static_cast<int32_t>(std::lround(t->y / scale) - std::lround(t->placedY / scale));
+            if (dx != 0 || dy != 0) ALOGI("hwc3-wayland: task %d: moved by %d,%d on the desktop, as on the display", t->id, dx, dy);
+        }
+        t->placedX = t->x, t->placedY = t->y;
+        wl_surface_attach(t->surface, clear.wl, dx, dy);
         wp_viewport_set_source(t->viewport, wl_fixed_from_int(-1), wl_fixed_from_int(-1), wl_fixed_from_int(-1), wl_fixed_from_int(-1));
         wp_viewport_set_destination(t->viewport, logical(t->w), logical(t->h));
         wl_surface_damage_buffer(t->surface, 0, 0, INT32_MAX, INT32_MAX);

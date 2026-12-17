@@ -69,8 +69,10 @@ import android.window.WindowContainerTransaction;
  *     "dialog ID W H", ID < 0) where the desktop does not decorate it (Mutter): the title (the system's name, as the
  *     window's) and a drag that moves the window, nothing else (owner's decision 17.12.2026, G10 A); the dialog is answered
  *     in it, as on a device. An overlay of the dialog's window (WindowManagerInternal.addTrustedWindowOverlay,
- *     frameworks-base-0035) above its window's frame, as wide as it: its layers are the dialog's; it lies on the surface's
- *     insets (the dialog's shadow), the desktop's window grows only where they are lower than the caption.</li>
+ *     frameworks-base-0035, on the window's surface, which crops nothing) above its window's frame, as wide as it: its
+ *     layers are the dialog's; it lies on the surface's insets (the dialog's shadow) and above them where they are lower
+ *     than the caption (owner's decision 17.12.2026, G10 b): the desktop's window grows there, the bridge moves it so that
+ *     the dialog stays where it is.</li>
  * </ul>
  * Without either (KWin decorates the window: "system", "nav" without the caption) the task has no overlay and no insets of
  * this class. Fullscreen: no bars, as WMShell. A change of the window bar acts at once on the windows there are (the app
@@ -283,7 +285,7 @@ final class WindowBar {
                 host.setView(v, lp);
                 place();
                 pkg = host.getSurfacePackage();
-                if (bars.task < 0) {   // a system dialog's window: the layer of its surface (the bridge's id); at its frame (not
+                if (bars.task < 0) {   // a system dialog's window: the layer of the window's surface (the bridge's id); at its frame (not
                     // over the surface's insets, the dialog's shadow), as wide as it
                     frame = com.android.server.LocalServices.getService(com.android.server.wm.WindowManagerInternal.class).addTrustedWindowOverlay(-bars.task, pkg);
                     insetsWidth = width - frame.width();
@@ -532,7 +534,7 @@ final class WindowBar {
             show(root, i, "Caption");
         }
 
-        @Override void place() {   // a system dialog's: above its window's frame (on the surface's insets, or the desktop's window grows by it)
+        @Override void place() {   // a system dialog's: above its window's frame (on the surface's insets, and above them where they are lower)
             if (bars.task < 0) new SurfaceControl.Transaction().setPosition(root, frame != null ? frame.left : 0, (frame != null ? frame.top : 0) - height).apply();
         }
 
