@@ -25,7 +25,9 @@
  * - Consent: listing the cameras needs none (as an Android app lists cameras without a permission). In a Flatpak a stream
  *   starts only with the user's consent through the camera portal (AccessCamera: the desktop's dialog, asked once and
  *   kept by the desktop), on the PipeWire connection the portal hands out (OpenPipeWireRemote). A program of the host has
- *   the desktop's PipeWire itself; nothing is asked there.
+ *   the desktop's PipeWire itself; nothing is asked there. A refusal of the portal (the user's no, or the one the desktop
+ *   kept) is told to the user once as a desktop notification (Notification portal), in the desktop's language as far as
+ *   the starter app has it, until a stream is allowed again: then the next refusal is a new no (decision of 17.12.2026).
  */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -578,6 +580,60 @@ static const struct pw_core_events stream_core_events = {PW_VERSION_CORE_EVENTS,
 
 struct answer { const char* path; bool done; uint32_t response; };
 
+/* The notification of a refusal: title and text in the languages of the starter app (its values-*), English otherwise */
+static const struct { const char *lang, *title, *body; } refused_texts[] = {
+    {"en", "Camera not allowed", "The desktop refuses APK Starter access to the camera. It can be allowed again in the desktop's privacy settings."},
+    {"cs", "Kamera není povolena", "Pracovní prostředí odepírá APK Starter přístup ke kameře. Lze jej znovu povolit v nastavení soukromí pracovního prostředí."},
+    {"de", "Kamera nicht erlaubt", "Der Desktop verweigert APK Starter den Zugriff auf die Kamera. Er lässt sich in den Datenschutz-Einstellungen des Desktops wieder erlauben."},
+    {"es", "Cámara no permitida", "El escritorio deniega a APK Starter el acceso a la cámara. Se puede volver a permitir en la configuración de privacidad del escritorio."},
+    {"fr", "Caméra non autorisée", "Le bureau refuse à APK Starter l'accès à la caméra. Il peut être autorisé à nouveau dans les paramètres de confidentialité du bureau."},
+    {"it", "Fotocamera non consentita", "Il desktop nega ad APK Starter l'accesso alla fotocamera. Può essere consentito di nuovo nelle impostazioni della privacy del desktop."},
+    {"ja", "カメラは許可されていません", "デスクトップが APK Starter のカメラへのアクセスを拒否しています。デスクトップのプライバシー設定で再び許可できます。"},
+    {"nl", "Camera niet toegestaan", "Het bureaublad weigert APK Starter toegang tot de camera. Dit kan opnieuw worden toegestaan in de privacyinstellingen van het bureaublad."},
+    {"pl", "Kamera niedozwolona", "Pulpit odmawia APK Starter dostępu do kamery. Dostęp można ponownie włączyć w ustawieniach prywatności pulpitu."},
+    {"pt", "Câmera não permitida", "A área de trabalho nega ao APK Starter o acesso à câmera. Ele pode ser permitido novamente nas configurações de privacidade da área de trabalho."},
+    {"ru", "Камера не разрешена", "Рабочий стол запрещает APK Starter доступ к камере. Его можно снова разрешить в настройках конфиденциальности рабочего стола."},
+    {"uk", "Камеру не дозволено", "Робочий стіл забороняє APK Starter доступ до камери. Його можна знову дозволити в налаштуваннях конфіденційності робочого столу."},
+    {"zh", "未允许使用相机", "桌面拒绝了 APK Starter 访问相机。可以在桌面的隐私设置中重新允许。"},
+};
+static bool refusal_told;   /* the refusal since the last allowed stream is told (main thread) */
+
+/* the desktop's language, as the world takes it (device-world.sh): LANGUAGE's first entry where LC_ALL, LC_MESSAGES or LANG
+   names a locale, else that locale; its language as the starter app has it (Portuguese: Brazil's, Chinese: simplified) */
+static size_t refused_text(void) {
+    const char* l = getenv("LC_ALL");
+    if (l == NULL || *l == 0) l = getenv("LC_MESSAGES");
+    if (l == NULL || *l == 0) l = getenv("LANG");
+    if (l == NULL || *l == 0 || strcmp(l, "C") == 0 || strncmp(l, "C.", 2) == 0 || strcmp(l, "POSIX") == 0) return 0;
+    const char* list = getenv("LANGUAGE");
+    if (list != NULL && *list != 0) l = list;
+    for (size_t i = 1; i < sizeof(refused_texts) / sizeof(refused_texts[0]); i++) {
+        const size_t n = strlen(refused_texts[i].lang);
+        if (strncmp(l, refused_texts[i].lang, n) == 0 && (l[n] == 0 || l[n] == '_' || l[n] == '.' || l[n] == '@' || l[n] == ':')) {
+            if (strcmp(refused_texts[i].lang, "zh") == 0 && strncmp(l, "zh_CN", 5) != 0 && strncmp(l, "zh_SG", 5) != 0 && l[2] != 0 && l[2] != ':') return 0;
+            return i;
+        }
+    }
+    return 0;
+}
+
+/* the portal refused: the user is told once (Notification portal, reachable from the Flatpak without a right) */
+static void tell_refusal(GDBusConnection* bus) {
+    if (refusal_told) return;
+    refusal_told = true;
+    const size_t t = refused_text();
+    GVariantBuilder o;
+    g_variant_builder_init(&o, G_VARIANT_TYPE("a{sv}"));
+    g_variant_builder_add(&o, "{sv}", "title", g_variant_new_string(refused_texts[t].title));
+    g_variant_builder_add(&o, "{sv}", "body", g_variant_new_string(refused_texts[t].body));
+    g_variant_builder_add(&o, "{sv}", "priority", g_variant_new_string("normal"));
+    GError* error = NULL;
+    GVariant* r = g_dbus_connection_call_sync(bus, "org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", "org.freedesktop.portal.Notification",
+            "AddNotification", g_variant_new("(sa{sv})", "camera-refused", &o), NULL, G_DBUS_CALL_FLAGS_NONE, 5000, NULL, &error);
+    if (r != NULL) { g_variant_unref(r); fprintf(stderr, "ahl_camera: the refusal told on the desktop (%s)\n", refused_texts[t].lang); }
+    else { fprintf(stderr, "ahl_camera: the refusal not told: %s\n", error->message); g_error_free(error); }
+}
+
 static void on_response(GDBusConnection* bus, const gchar* sender, const gchar* path, const gchar* interface, const gchar* signal, GVariant* args, gpointer data) {
     struct answer* a = data;
     if (strcmp(path, a->path) != 0) return;
@@ -620,7 +676,10 @@ static int32_t consent(void) {
                     g_variant_unref(remote);
                     g_object_unref(fds);
                 }
-            } else fprintf(stderr, "ahl_camera: the camera portal: access refused (response %u)\n", answer.response);
+            } else {
+                fprintf(stderr, "ahl_camera: the camera portal: access refused (response %u)\n", answer.response);
+                tell_refusal(bus);
+            }
         }
         g_dbus_connection_signal_unsubscribe(bus, sub);
     }
@@ -628,7 +687,7 @@ static int32_t consent(void) {
     if (fd >= 0) {
         pw_thread_loop_lock(loop);
         stream_core = pw_context_connect_fd(context, fd, NULL, 0);   /* takes the descriptor */
-        if (stream_core != NULL) { pw_core_add_listener(stream_core, &stream_core_listener, &stream_core_events, NULL); result = 0; }
+        if (stream_core != NULL) { pw_core_add_listener(stream_core, &stream_core_listener, &stream_core_events, NULL); result = 0; refusal_told = false; }
         pw_thread_loop_unlock(loop);
     }
     if (reply != NULL) g_variant_unref(reply);
