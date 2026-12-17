@@ -251,12 +251,13 @@ if [ "$role" = appzygote ]; then
   # the other installed packages of the app's uid (a shared user id; AHL_APP_PACKAGES from ahl.SystemZygote): their data beside
   # the app's, their code (AHL_APP_CODE: one directory per package), as a device gives the uid all of them
   UP=(); for p in $AHL_APP_PACKAGES; do [ "$p" != "$pkg" ] && UP+=($p); done
-  # an app's own directories of the shared storage, Android/TYPE/PKG of user 0's: those of a shared user id's packages
-  # are in one hidden directory of it, SG (Android/.uid-UID/TYPE/PKG, no media scan: .nomedia), with Android/TYPE/PKG a link
-  # there, so that a portal sub-sandbox shows them as one path (below). Who sees the whole storage (the broker's system
-  # services, the system's packages) has the paths in them by the link's name, as the directory it is on a device
-  # (jni/ahlpath.c: StorageManagerService.mkdirs makes an app's directory only by its canonical path Android/TYPE/PKG)
-  SG=; [ ${#UP[@]} -gt 0 ] && SG=$AHL_STORE/0/Android/.uid-$uid
+  # an app's own directories of the shared storage, Android/TYPE/PKG of user 0's, those of all packages of its uid: in one
+  # hidden directory of it, SG (Android/.uid-UID/TYPE/PKG, no media scan of it: .nomedia), with Android/TYPE/PKG a link
+  # there, so that a portal sub-sandbox shows them as one path (below; one that was a directory moves there). Who sees the
+  # whole storage (the broker's system services, the system's packages) has the paths in them by the link's name, as the
+  # directory it is on a device (jni/ahlpath.c: StorageManagerService.mkdirs makes an app's directory only by its canonical
+  # path Android/TYPE/PKG; MediaProvider's scan goes into it as into a directory)
+  SG=; [ -n "$AHL_APP_SHARED" ] || SG=$AHL_STORE/0/Android/.uid-$uid
   own() { if [ -n "$SG" ]; then echo $SG/$1/$2; else readlink -m $AHL_STORE/0/Android/$1/$2; fi; }   # (one that was a shared user id's)
   # its /dev/socket in a portal sub-sandbox (below): a view (layout.sh), SOCK.dev a link to it
   S=${AHL_VIEW}dev-${base##*/}
