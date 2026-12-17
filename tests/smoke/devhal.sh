@@ -84,7 +84,7 @@ chk "audio HAL: a glibc process of the world's host/ part (the runtime's libc, n
 chk "... thread priorities through libahlprio.so, the launcher's PipeWire, nothing of the device world's environment" \
   "grep -q '/libahlprio.so' $O/audio-hal.maps && grep -qx 'PIPEWIRE_REMOTE=$O/xdg/pipewire-0' $O/audio-hal.env && ! grep -qE '^(ANDROID_|BOOTCLASSPATH|AHL_)' $O/audio-hal.env"
 # with a /dev of its own: without /dev/binder, as the world's processes, whatever this machine has
-DV=$(readlink -f $T/device); LD_LIBRARY_PATH=$DV/host/lib64 timeout 60 bwrap --dev-bind / / --dev /dev $DV/test/bin/ahl_rpcbinder > $O/rpcbinder.txt 2>&1; echo "rc $?" >> $O/rpcbinder.txt
+DV=$(readlink -f $T/device); LD_LIBRARY_PATH=$DV/host/lib64 timeout 60 bwrap --dev-bind / / --dev /dev $DV/test/bin/ahl_rpcbinder > $O/rpcbinder.txt 2> $O/rpcbinder.err; echo "rc $?" >> $O/rpcbinder.txt   # libbinder's log apart: a line of it in the middle of a result's line hid the result (17.12.)
 # a client that releases a binder of the server at moments that are a matter of timing otherwise (rpcrace.py, ways late and
 # window; frameworks-native-0037): the test program as the server whose handlers wait for the client (ahl_rpcbinder serve)
 RS=$O/rpcserve.sock; rm -f $RS $O/rpcserve.in; mkfifo $O/rpcserve.in
@@ -142,4 +142,4 @@ alive() { local p; for p in "$@"; do kill -0 $p 2>/dev/null && return 0; done; r
 chk "every HAL ended with the broker" "[ -n '$HP' ] && ! pgrep -s $BW > /dev/null && ! alive $HP"
 kill $PW 2>/dev/null; wait $PW 2>/dev/null
 cp -r $H/log $O/log 2>/dev/null; findmnt -rn -o TARGET | grep -q "^$H" || rm -rf $H
-cat $O/summary.txt $O/rpcbinder.txt; exit $ok
+cat $O/summary.txt $O/rpcbinder.txt $O/rpcbinder.err; exit $ok
