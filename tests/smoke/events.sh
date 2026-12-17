@@ -20,8 +20,10 @@
 #   tick       TIME_TICK within a minute
 #   package    MY_PACKAGE_REPLACED to the updated package's manifest receiver
 #   locale     the desktop's language changed since the world's last run: LOCALE_CHANGED to the manifest receiver
-# Not here: TIME_SET (the machine's clock: CAP_SYS_TIME), DATE_CHANGED (local midnight), USER_PRESENT (SystemUI's keyguard,
-# which the world has not).
+#   date       DATE_CHANGED's alarm at the next local midnight, moved to the new zone's when the time zone changes
+#              (dumpsys alarm; its delivery is the alarms' path above)
+# Not here: TIME_SET (the machine's clock: CAP_SYS_TIME; AlarmManagerService's timerfd TFD_TIMER_CANCEL_ON_SET is AOSP's),
+# DATE_CHANGED's delivery at midnight, USER_PRESENT (SystemUI's keyguard, which the world has not).
 # usage: events.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $0)/world.sh; world_init "$1" "$2"
 WORLD_MAX_S=300 P=io.github.jimbambuli.ahl.evtest UP=/org/freedesktop/UPower DEV=/org/freedesktop/UPower/devices/DisplayDevice
@@ -49,7 +51,9 @@ battery false 1 95.0; ev 'job 1 charging started' 30
 battery true 2 15.0; ev 'BATTERY_LOW'
 battery false 1 30.0; ev 'BATTERY_OKAY'
 echo ethernet > $O/nm.ctl; ev 'job 3 unmetered started' 60
+dumpsys alarm > $O/alarm1.txt 2>&1   # DATE_CHANGED at the next local midnight (AlarmManagerService's ClockReceiver)
 c set /org/freedesktop/timedate1 org.freedesktop.timedate1 Timezone '"Asia/Tokyo"'; ev 'manifest android.intent.action.TIMEZONE_CHANGED'
+sleep 1; dumpsys alarm > $O/alarm2.txt 2>&1   # ... moved to the new zone's midnight (setTimeZoneImpl: scheduleDateChangedEvent)
 battery true 2 30.0; ev 'ACTION_POWER_DISCONNECTED.*' 10
 c set /org/freedesktop/login1/session/_31 org.freedesktop.login1.Session LockedHint true; ev 'SCREEN_OFF'
 sh deviceidle step light > $O/doze.txt 2>&1; dumpsys deviceidle > $O/deviceidle.txt 2>&1
@@ -99,6 +103,10 @@ a "alarm clock fires" 'alarm alarmclock fired'
 a "... getNextAlarmClock is ours" 'alarm next alarm clock ours'
 a "... NEXT_ALARM_CLOCK_CHANGED" 'registered android.app.action.NEXT_ALARM_CLOCK_CHANGED'
 a "exact alarm with a listener fires" 'alarm listener fired'
+# DATE_CHANGED: its alarm (type RTC, origWhen in the system's zone at the dump) at 00:00 of the zone before and after the change
+mid() { grep -A1 'tag=\*alarm\*:android.intent.action.DATE_CHANGED' $1 | grep -c 'origWhen=[0-9-]* 00:00:00.000'; }
+chk "DATE_CHANGED is due at the next local midnight, and at the new zone's after a change of the time zone (TIME_SET: the machine's clock, not testable without CAP_SYS_TIME)" \
+  "[ \$(mid $O/alarm1.txt) -ge 1 ] && [ \$(mid $O/alarm2.txt) -ge 1 ]"
 a "time zone changed (timedated), the default zone is the new one" 'registered android.intent.action.TIMEZONE_CHANGED extra Asia/Tokyo default Asia/Tokyo'
 a "... also to the manifest receiver" 'manifest android.intent.action.TIMEZONE_CHANGED zone Asia/Tokyo'
 a "session locked: screen off, not interactive" 'registered android.intent.action.SCREEN_OFF interactive false'

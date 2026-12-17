@@ -96,6 +96,10 @@ step bluetooth          :1767-1776 BluetoothService (service-bluetooth.jar of th
 #                       is AHL's stack app on the desktop's BlueZ in the place of AOSP's Bluetooth app (AHL 8.3 §8, named
 #                       exception Bluetooth: aosp/vendor/ahl/bluetooth). Android's Bluetooth starts as the desktop's
 #                       adapter is, on or off (Settings.Global.BLUETOOTH_ON, which BluetoothManagerService reads)
+step ipmetrics          :1779-1781 IpConnectivityMetrics ("connmetrics", "netd_listener"), where NetworkWatchlistService registers
+#                       its listener of network events; no netd here reports connects
+step watchlist          :1783-1785 NetworkWatchlistService ("network_watchlist"; NetworkWatchlistManager, `cmd network_watchlist`):
+#                       its watchlist config, its hash and report
 step pinner             :1787-1789 PinnerService (WebViewUpdateService pins the provider through it: SystemImpl.pinWebviewIfRequired)
 step inputmethod        startOtherServices InputMethodManagerService
 step accessibility      :1887-1889 AccessibilityManagerService (an app's accessibility service: window content, gestures, global actions)
@@ -125,8 +129,14 @@ step wifi               :2203-2213 WifiService and WifiScanningService (service-
 #                       Wi-Fi HAL (AHL 8.3 §8: no hardware feigned), so WifiService has no interface of its own; the network NetworkManager
 #                       has on the device is the agent of step network, with its WifiInfo; WifiService reports NetworkManager's state,
 #                       connection and scans as externally managed Wi-Fi (packages-modules-Wifi-0001, ahl.HostWifi of step network)
+step pacproxy           :2254-2260 PacProxyService ("pac_proxy"; PacProxyManager): a PAC script's proxy, evaluated by AOSP's
+#                       PacProcessor app with the WebView's PacProcessor, served by its ProxyHandler app on a local port
+#                       (com.android.pacprocessor, com.android.proxyhandler: data/device-modules.txt)
 step connectivity       :2263-2269 ConnectivityService (service-connectivity.jar, libservice-connectivity with
 #                       packages-modules-Connectivity-0001), its 8 BPF maps in memory (ahl.BpfMapsInMemory), bindConnectivityManager
+step vpnmanager         :2282-2290 VpnManagerService ("vpn_management"; VpnService.prepare, VpnManager); its systemReady at
+#                       "ready" (:3445-3452). No VPN app runs here (AHL 8.3 §9): its consent dialog (VpnDialogs) is not in the
+#                       world; a VPN of the desktop is a network of its own (step network)
 step network            the network_stack counterpart (named exception, draft 7.2 §7 c: each network's monitor reports
 #                       NetworkManager's result; SystemServer starts NetworkStackClient at :3483-3490) and NetworkManager's
 #                       networks as NetworkAgents (ahl.NetworkAgents, the desktop side over the desktop bridge)

@@ -42,7 +42,7 @@ diff --git a/framework/java/android/net/wifi/IWifiManager.aidl b/framework/java/
  import android.net.wifi.IIntegerListener;
  import android.net.wifi.IInterfaceCreationInfoCallback;
  import android.net.wifi.ILastCallerListener;
-@@ -580,4 +581,10 @@ interface IWifiManager {
+@@ -580,4 +581,12 @@ interface IWifiManager {
      void isOpenNetworkNotifierEnabled(in IBooleanListener listener);
  
      void getSupportedInterfaceNames(in IListListener listener);
@@ -52,6 +52,8 @@ diff --git a/framework/java/android/net/wifi/IWifiManager.aidl b/framework/java/
 +    void updateExternalWifiState(int wifiState, in WifiInfo wifiInfo, in DhcpInfo dhcpInfo);
 +
 +    void updateExternalScanResults(in List<ScanResult> scanResults, boolean succeeded);
++
++    void updateExternalSavedNetworks(in List<WifiConfiguration> networks);
  }
 diff --git a/service/ServiceWifiResources/res/values/config.xml b/service/ServiceWifiResources/res/values/config.xml
 --- a/service/ServiceWifiResources/res/values/config.xml
@@ -104,7 +106,7 @@ diff --git a/service/java/com/android/server/wifi/ExternallyManagedWifi.java b/s
 new file mode 100644
 --- /dev/null
 +++ b/service/java/com/android/server/wifi/ExternallyManagedWifi.java
-@@ -0,0 +1,158 @@
+@@ -0,0 +1,177 @@
 +/*
 + * Copyright (C) 2026 The Android Open Source Project
 + *
@@ -136,6 +138,7 @@ new file mode 100644
 +import android.net.wifi.IExternalWifiController;
 +import android.net.wifi.ScanResult;
 +import android.net.wifi.SupplicantState;
++import android.net.wifi.WifiConfiguration;
 +import android.net.wifi.WifiInfo;
 +import android.net.wifi.WifiManager;
 +import android.os.Bundle;
@@ -145,6 +148,7 @@ new file mode 100644
 +
 +import com.android.modules.utils.build.SdkLevel;
 +
++import java.util.ArrayList;
 +import java.util.List;
 +import java.util.Objects;
 +
@@ -154,7 +158,9 @@ new file mode 100644
 + * ClientModeManager: the Wi-Fi state of the API calls, the connection info and the DHCP info are the ones the system
 + * service of that system reports (IWifiManager#updateExternalWifiState), with the broadcasts and listener calls a
 + * primary ClientModeManager would make; its scan results reach ScanRequestProxy as a full band scan's, and a scan
-+ * request of an app goes to it (IExternalWifiController). The state and the networks cannot be changed from here: the
++ * request of an app goes to it (IExternalWifiController). The saved networks are the networks that system has saved
++ * (IWifiManager#updateExternalSavedNetworks), without their secrets; the framework's own store stays empty. The state
++ * and the networks cannot be changed from here: the
 + * device refuses that with the user restrictions DISALLOW_CHANGE_WIFI_STATE, DISALLOW_CONFIG_WIFI and
 + * DISALLOW_ADD_WIFI_CONFIG. All methods run on the Wi-Fi thread.
 + */
@@ -168,6 +174,7 @@ new file mode 100644
 +    private int mWifiState = WIFI_STATE_DISABLED;
 +    private @Nullable WifiInfo mWifiInfo;   // null: not connected
 +    private DhcpInfo mDhcpInfo = new DhcpInfo();
++    private List<WifiConfiguration> mSavedNetworks = new ArrayList<>();
 +
 +    public ExternallyManagedWifi(@NonNull Context context, @NonNull ActiveModeWarden activeModeWarden,
 +            @NonNull ScanRequestProxy scanRequestProxy) {
@@ -244,6 +251,20 @@ new file mode 100644
 +    /** The DHCP info of the connection; empty when not connected. */
 +    public @NonNull DhcpInfo getDhcpInfo() {
 +        return mDhcpInfo;
++    }
++
++    /** The networks the external system has saved (their network ids its own, no secrets). */
++    public void updateSavedNetworks(@NonNull List<WifiConfiguration> networks) {
++        List<WifiConfiguration> saved = new ArrayList<>();
++        for (WifiConfiguration c : networks) saved.add(new WifiConfiguration(c));
++        mSavedNetworks = saved;
++    }
++
++    /** The saved networks as WifiConfigManager#getSavedNetworks gives them: copies, for a caller to keep. */
++    public @NonNull List<WifiConfiguration> getSavedNetworks() {
++        List<WifiConfiguration> r = new ArrayList<>();
++        for (WifiConfiguration c : mSavedNetworks) r.add(new WifiConfiguration(c));
++        return r;
 +    }
 +
 +    /** Asks the external system to scan; false: there is none to ask. */
@@ -406,7 +427,27 @@ diff --git a/service/java/com/android/server/wifi/WifiServiceImpl.java b/service
          mSettingsStore = mWifiInjector.getWifiSettingsStore();
          mPowerManager = mContext.getSystemService(PowerManager.class);
          mAppOps = (AppOpsManager) mContext.getSystemService(Context.APP_OPS_SERVICE);
-@@ -5817,6 +5820,51 @@ public class WifiServiceImpl extends IWifiManager.Stub {
+@@ -3900,7 +3903,8 @@ public class WifiServiceImpl extends IWifiManager.Stub {
+         }
+         int finalTargetConfigUid = targetConfigUid;
+         List<WifiConfiguration> configs = mWifiThreadRunner.call(
+-                () -> mWifiConfigManager.getSavedNetworks(finalTargetConfigUid),
++                () -> mExternallyManagedWifi != null ? mExternallyManagedWifi.getSavedNetworks()
++                        : mWifiConfigManager.getSavedNetworks(finalTargetConfigUid),
+                 Collections.emptyList(), TAG + "#getConfiguredNetworks");
+         if (isTargetSdkLessThanQOrPrivileged && !callerNetworksOnly) {
+             return new ParceledListSlice<>(
+@@ -3964,7 +3968,8 @@ public class WifiServiceImpl extends IWifiManager.Stub {
+             mLog.info("getPrivilegedConfiguredNetworks uid=%").c(callingUid).flush();
+         }
+         List<WifiConfiguration> configs = mWifiThreadRunner.call(
+-                () -> mWifiConfigManager.getConfiguredNetworksWithPasswords(),
++                () -> mExternallyManagedWifi != null ? mExternallyManagedWifi.getSavedNetworks()
++                        : mWifiConfigManager.getConfiguredNetworksWithPasswords(),
+                 Collections.emptyList(), TAG + "#getPrivilegedConfiguredNetworks");
+         return new ParceledListSlice<>(
+                 WifiConfigurationUtil.convertMultiTypeConfigsToLegacyConfigs(configs, false));
+@@ -5817,6 +5822,67 @@ public class WifiServiceImpl extends IWifiManager.Stub {
                          standard), false, TAG + "#isWifiStandardSupported");
      }
  
@@ -455,10 +496,26 @@ diff --git a/service/java/com/android/server/wifi/WifiServiceImpl.java b/service
 +                TAG + "#updateExternalScanResults");
 +    }
 +
++    /**
++     * Wi-Fi that another system runs (config_wifiExternallyManaged): the networks it has saved,
++     * which getConfiguredNetworks and getPrivilegedConfiguredNetworks give. Only for the network
++     * stack.
++     */
++    @Override
++    public void updateExternalSavedNetworks(List<WifiConfiguration> networks) {
++        enforceNetworkStackPermission();
++        if (mExternallyManagedWifi == null) {
++            throw new UnsupportedOperationException("Wi-Fi is not externally managed");
++        }
++        List<WifiConfiguration> saved = networks == null ? Collections.emptyList() : networks;
++        mWifiThreadRunner.post(() -> mExternallyManagedWifi.updateSavedNetworks(saved),
++                TAG + "#updateExternalSavedNetworks");
++    }
++
      /**
       * Return the DHCP-assigned addresses from the last successful DHCP request,
       * if any.
-@@ -5831,6 +5879,10 @@ public class WifiServiceImpl extends IWifiManager.Stub {
+@@ -5831,6 +5897,10 @@ public class WifiServiceImpl extends IWifiManager.Stub {
          if (mVerboseLoggingEnabled) {
              mLog.info("getDhcpInfo uid=%").c(callingUid).flush();
          }

@@ -105,8 +105,9 @@ if [ ! -f /.flatpak-info ]; then
   } > $V/app-seccomp.bpf
 fi
 # init.rc's directories of /data the services expect (post-fs-data: FontManagerService's updatable fonts, CompatConfig's
-# overrides of compatibility changes, which it keeps over a restart)
-mkdir -p $AHL_REG $AHL_APPS $AHL_SYS/system $AHL_SYS/tombstones $AHL_SYS/dalvik-cache $AHL_SYS/fonts/files $AHL_SYS/fonts/config $AHL_SYS/misc/appcompat $AHL_STORE $AHL_LOG $AHL_RUN/sock $AHL_RUN/shell
+# overrides of compatibility changes, which it keeps over a restart; NetworkWatchlistService's config) and the shell's /data/local/tmp (its /data: R/shell,
+# box.sh am), where a test's shell command writes a file for a service's shell command to read
+mkdir -p $AHL_REG $AHL_APPS $AHL_SYS/system $AHL_SYS/tombstones $AHL_SYS/dalvik-cache $AHL_SYS/fonts/files $AHL_SYS/fonts/config $AHL_SYS/misc/appcompat $AHL_SYS/misc/network_watchlist $AHL_STORE $AHL_LOG $AHL_RUN/sock $AHL_RUN/shell/local/tmp
 [ -e $AHL_SYS/app ] || ln -s $AHL_REG $AHL_SYS/app
 # the zygote's start (app_process maybeCreateDalvikCache, before it forks the system server): the global dalvik-cache of its ISA,
 # where ART Service has artd write the code of the apps on read-only partitions (APEXes, /product); the broker is the system
