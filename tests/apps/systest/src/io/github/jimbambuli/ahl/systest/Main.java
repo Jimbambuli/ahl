@@ -58,6 +58,7 @@ public class Main extends Activity {
             if (st.contains("vpn")) try { vpn(app); } catch (Throwable e) { log("vpn FAILED " + e); e.printStackTrace(); }
             if (st.contains("nsd")) try { nsd(app); } catch (Throwable e) { log("nsd FAILED " + e); e.printStackTrace(); }
             if (st.contains("audio")) try { audio(app); } catch (Throwable e) { log("audio FAILED " + e); }
+            if (st.contains("codec")) try { codec(); } catch (Throwable e) { log("codec FAILED " + e); e.printStackTrace(); }
             try { localSocket(); } catch (Throwable e) { log("localsocket FAILED " + e); e.printStackTrace(); }
             if (st.contains("keystore")) try { keystore(); } catch (Throwable e) { log("keystore FAILED " + e); e.printStackTrace(); }
             if (st.contains("download")) try { download(app, getIntent().getStringExtra("io.github.jimbambuli.ahl.url")); }
@@ -386,6 +387,113 @@ public class Main extends Activity {
         try { k.getMethod("stopAsync").invoke(p); async = "allowed"; }
         catch (java.lang.reflect.InvocationTargetException e) { async = e.getCause().getClass().getSimpleName(); }
         log("ringtone player remote " + (b.queryLocalInterface("android.media.IRingtonePlayer") == null) + " title " + title + " playing " + playing + " async " + async);
+    }
+
+    /** The first H.264 encoder and decoder of the codec list (the GPU's c2.ahl.* where its VA-API driver has them): 10
+     *  pictures of 320x240 with a flat luma of 16 * (n + 1) from buffers into the encoder, its stream into the decoder, the
+     *  decoded pictures' mean luma. */
+    static void codec() throws Exception {
+        String enc = null, dec = null;
+        for (android.media.MediaCodecInfo i : new android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).getCodecInfos()) {
+            if (i.isAlias() || !java.util.Arrays.asList(i.getSupportedTypes()).contains("video/avc")) continue;
+            if (i.isEncoder() && enc == null) enc = i.getName();
+            if (!i.isEncoder() && dec == null) dec = i.getName();
+        }
+        log("codec avc encoder " + enc + " decoder " + dec);
+        final int w = 320, h = 240, n = 10;
+        android.media.MediaFormat f = android.media.MediaFormat.createVideoFormat("video/avc", w, h);
+        f.setInteger(android.media.MediaFormat.KEY_COLOR_FORMAT, android.media.MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible);
+        f.setInteger(android.media.MediaFormat.KEY_BIT_RATE, 2000000);
+        f.setInteger(android.media.MediaFormat.KEY_FRAME_RATE, 30);
+        f.setInteger(android.media.MediaFormat.KEY_I_FRAME_INTERVAL, 1);
+        android.media.MediaCodec e = android.media.MediaCodec.createByCodecName(enc), d = android.media.MediaCodec.createByCodecName(dec);
+        e.configure(f, null, null, android.media.MediaCodec.CONFIGURE_FLAG_ENCODE);
+        e.start();
+        boolean dStarted = false;
+        int in = 0, packets = 0, frames = 0;
+        StringBuilder luma = new StringBuilder();
+        android.media.MediaCodec.BufferInfo bi = new android.media.MediaCodec.BufferInfo();
+        java.util.ArrayDeque<Object[]> stream = new java.util.ArrayDeque<>();
+        boolean eEos = false, dEos = false, dInEos = false;
+        long t0 = SystemClock.elapsedRealtime();
+        while (!dEos && SystemClock.elapsedRealtime() - t0 < 20000) {
+            if (in <= n) {
+                int i = e.dequeueInputBuffer(1000);
+                if (i >= 0) {
+                    if (in == n) e.queueInputBuffer(i, 0, 0, in * 33333L, android.media.MediaCodec.BUFFER_FLAG_END_OF_STREAM);
+                    else {
+                        android.media.Image im = e.getInputImage(i);
+                        android.media.Image.Plane[] pl = im.getPlanes();
+                        for (int k = 0; k < 3; k++) {
+                            java.nio.ByteBuffer b = pl[k].getBuffer();
+                            int pw = k == 0 ? w : w / 2, ph = k == 0 ? h : h / 2;
+                            for (int y = 0; y < ph; y++) for (int x = 0; x < pw; x++)
+                                b.put(y * pl[k].getRowStride() + x * pl[k].getPixelStride(), (byte) (k == 0 ? 16 * (in + 1) : 128));
+                        }
+                        e.queueInputBuffer(i, 0, w * h * 3 / 2, in * 33333L, 0);
+                    }
+                    in++;
+                }
+            }
+            if (!eEos) {
+                int o = e.dequeueOutputBuffer(bi, 1000);
+                if (o >= 0) {
+                    java.nio.ByteBuffer ob = e.getOutputBuffer(o);
+                    byte[] data = new byte[bi.size];
+                    ob.position(bi.offset); ob.get(data);
+                    if ((bi.flags & android.media.MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) {
+                        f.setByteBuffer("csd-0", java.nio.ByteBuffer.wrap(data));
+                    } else if (bi.size > 0) {
+                        stream.add(new Object[] {data, bi.presentationTimeUs});
+                        packets++;
+                    }
+                    if ((bi.flags & android.media.MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) eEos = true;
+                    e.releaseOutputBuffer(o, false);
+                }
+            }
+            if (!dStarted && f.containsKey("csd-0")) {
+                d.configure(withCsd(w, h, f), null, null, 0);
+                d.start();
+                dStarted = true;
+            }
+            if (dStarted && !dInEos && (!stream.isEmpty() || eEos)) {
+                int i = d.dequeueInputBuffer(1000);
+                if (i >= 0) {
+                    if (stream.isEmpty()) { d.queueInputBuffer(i, 0, 0, 0, android.media.MediaCodec.BUFFER_FLAG_END_OF_STREAM); dInEos = true; }
+                    else {
+                        Object[] p = stream.poll();
+                        byte[] data = (byte[]) p[0];
+                        d.getInputBuffer(i).put(data);
+                        d.queueInputBuffer(i, 0, data.length, (Long) p[1], 0);
+                    }
+                }
+            }
+            if (dStarted) {
+                int o = d.dequeueOutputBuffer(bi, 1000);
+                if (o >= 0) {
+                    if (bi.size > 0) {
+                        android.media.Image im = d.getOutputImage(o);
+                        android.media.Image.Plane y = im.getPlanes()[0];
+                        long sum = 0;
+                        for (int r = h / 4; r < 3 * h / 4; r++) for (int x = w / 4; x < 3 * w / 4; x++) sum += y.getBuffer().get(r * y.getRowStride() + x * y.getPixelStride()) & 0xff;
+                        luma.append(' ').append(sum / (w / 2 * h / 2));
+                        frames++;
+                    }
+                    if ((bi.flags & android.media.MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) dEos = true;
+                    d.releaseOutputBuffer(o, false);
+                }
+            }
+        }
+        e.stop(); e.release();
+        if (dStarted) d.stop();
+        d.release();
+        log("codec packets " + packets + " frames " + frames + " luma" + luma);
+    }
+
+    static android.media.MediaFormat withCsd(int w, int h, android.media.MediaFormat from) {
+        android.media.MediaFormat f = android.media.MediaFormat.createVideoFormat("video/avc", w, h);
+        f.setByteBuffer("csd-0", from.getByteBuffer("csd-0"));
+        return f;
     }
 
     static void audio(Context c) throws Exception {

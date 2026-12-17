@@ -166,6 +166,11 @@ case $C in
     for i in $(seq 300); do grep -qs 'SYS audio track state' $O/logcat.txt && break; sleep 0.1; done; sleep 0.5; : > $O/audio-now
     for i in $(seq 300); do grep -qs 'SYS audio track wrote' $O/logcat.txt && break; sleep 0.1; done
     grep -h 'SYS audio' $O/logcat.txt > $O/app.txt;;   # the PipeWire graph now (devcase.sh)
+  media)   # systest's step codec: the first H.264 encoder and decoder through MediaCodec (devcase.sh)
+    sh package install -S $(stat -c %s $A/systest.apk) < $A/systest.apk > $O/install.txt 2>&1
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.systest/.Main --es io.github.jimbambuli.ahl.steps codec > $O/start.txt 2>&1
+    for i in $(seq 300); do grep -qs 'SYS codec packets\|SYS codec FAILED' $O/logcat.txt && break; sleep 0.1; done
+    grep -h 'SYS codec' $O/logcat.txt > $O/app.txt;;
   web)
     sh package list packages -f com.android.webview > $O/provider.txt 2>&1
     app $A/web.apk io.github.jimbambuli.ahl.web
