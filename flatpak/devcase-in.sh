@@ -83,11 +83,11 @@ if [ "$C" = move ]; then unset AHL_HOME; D=$2; P=io.github.jimbambuli.ahl.hello
   ls $OD/apps $D > $O/after0.txt 2>&1; rm $D/stray
   t0=$(date +%s); timeout 180 apk-starter boot > $O/boot.txt 2>&1; echo "boot rc $? $(( $(date +%s)-t0 )) s" >> $O/boot.txt
   timeout 60 apk-starter list > $O/list.txt 2>&1; echo "list rc $?" >> $O/list.txt
-  timeout 120 apk-starter start $P > $O/start.txt 2>&1; echo "start rc $?" >> $O/start.txt
-  n=$(log $D | grep -ac 'HELLO onResume'); for i in $(seq 300); do [ $(log $D | grep -ac 'HELLO onResume') -gt $n ] && break; sleep 0.1; done
+  n=$(log $D | grep -ac 'HELLO onResume'); timeout 120 apk-starter start $P > $O/start.txt 2>&1; echo "start rc $?" >> $O/start.txt
+  for i in $(seq 300); do [ $(log $D | grep -ac 'HELLO onResume') -gt $n ] && break; sleep 0.1; done
   echo "resumed before $n after $(log $D | grep -ac 'HELLO onResume')" >> $O/start.txt
   timeout 60 apk-starter stop > $O/stop.txt 2>&1; echo "stop rc $?" >> $O/stop.txt; sleep 2
-  { echo "old $(ls -d $OD 2>&1)"; echo "ce $(cat $D/apps/$P/ce/move-marker 2>&1)"; echo "storage $(cat $D/storage/0/Android/data/$P/move-marker 2>&1)"
+  { echo "old $([ -e $OD ] && echo there || echo gone)"; echo "ce $(cat $D/apps/$P/ce/move-marker 2>&1)"; echo "storage $(cat $D/storage/0/Android/data/$P/move-marker 2>&1)"
     for x in dalvik-cache misc/keychain resource-cache; do echo "link $x $(readlink $D/broker/$x)"; done
     echo "links to the old place $(find -P $D -type l -lname "$OD/*" | wc -l)"; echo "links to the new place $(find -P $D -type l -lname "$D/*" | wc -l)"
     echo "dangling links in broker/ $(find -P $D/broker -xtype l | wc -l)"; echo "boot code in dalvik-cache $(find $D/dalvik-cache -name '*.odex' -o -name '*.art' | wc -l)"
@@ -289,12 +289,14 @@ case $C in
     ns() { cat $AHL_LOG/io.github.jimbambuli.ahl.isoshare*.log 2> /dev/null | grep -a 'NSP ' | sed 's/.*NSP /NSP /'; }   # their lines (their logs)
     for i in $(seq 300); do [ $(ns | grep -c '^NSP done mark') -ge 2 ] && break; sleep 0.1; done
     { grep -h 'WEB ' $O/logcat.txt; ns; } > $O/app.txt
+    sh package list packages > /dev/null 2> $O/shell-trace.txt   # the shell's sandbox, its call traced (devcase.sh)
     # idmap2d's sandbox (its /data/resource-cache): an overlay of hello installed
     for p in hello hellooverlay; do sh package install -S $(stat -c %s $A/$p.apk) < $A/$p.apk >> $O/install.txt 2>&1; done
     for i in $(seq 100); do grep -qs 'hals: started idmap2d' $O/broker.log && break; sleep 0.1; done; sleep 2
-    # the longest path of a socket the broker serves by its path in the data directory, its run directory (with its links
-    # to views, followed) and the views (devcase.sh); the sandboxes' own sockets have short paths there (/dev/socket/...)
-    find -L $AHL_RUN ${AHL_VIEW}* -type s -printf '%p\n' 2> /dev/null | awk '{print length($0), $0}' | sort -n | tail -1 > $O/sockmax.txt;;
+    # the longest path of a socket the broker serves by its path in the data directory: its socket directory (with its links
+    # to views, followed: the isolated processes' sockets) and the JDWP links (devcase.sh); the sandboxes' and the world's
+    # own sockets are bound by short paths (/dev/socket/..., relative)
+    find -L $AHL_RUN/sock $AHL_RUN/jdwp -type s -printf '%p\n' 2> /dev/null | awk '{print length($0), $0}' | sort -n | tail -1 > $O/sockmax.txt;;
   session)   # the session ends as KDE ends it: its services stop, flatpak-portal among them (devcase.sh on portal-end-now)
     app $A/hello.apk io.github.jimbambuli.ahl.hello
     for i in $(seq 300); do grep -qs 'HELLO onResume' $O/logcat.txt && break; sleep 0.1; done

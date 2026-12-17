@@ -520,7 +520,7 @@ case $C in
     # packages' (sys), the shell's (am-in), a native service's (hal-in: its program), a render server's
     awk '/^\++ .*flatpak-spawn .*--sandbox/ { t = "render-server"; if (match($0, /box\.sh (am|hal|appzygote)-in [^ ]*/)) { split(substr($0, RSTART, RLENGTH), w, " "); t = w[2] " " w[3] }
       if (t ~ /^appzygote-in sys$/) t = "system-packages"; else if (t ~ /^appzygote-in/) t = "app"; else if (t ~ /^am-in/) t = "shell"; else if (t ~ /^hal-in/) { if (match($0, /hal-in [^ ]* [0-9]* [^ ]*/)) { split(substr($0, RSTART, RLENGTH), w, " "); t = "hal " w[4] } }
-      n = gsub(/--sandbox-expose-path|--forward-fd/, ""); m = gsub(/--sandbox-expose(-ro)?=/, ""); print n + 3, t, "names", m }' $O/home-log/*.log $O/run.txt > $O/fds.txt 2>/dev/null
+      n = gsub(/--sandbox-expose-path|--forward-fd/, ""); m = gsub(/--sandbox-expose(-ro)?=/, ""); print n + 3, t, "names", m }' $O/home-log/*.log $O/shell-trace.txt > $O/fds.txt 2>/dev/null
     sort -k2 -u $O/fds.txt | sort -k2 > $O/fds-kinds.txt
     echo "portal calls $(grep -c . $O/fds.txt), descriptors per call at most $(sort -n $O/fds.txt | tail -1 | cut -d' ' -f1): app $(awk '$2 == "app"' $O/fds.txt | sort -n | tail -1 | cut -d' ' -f1), other $(awk '$2 != "app"' $O/fds.txt | sort -n | tail -1 | cut -d' ' -f1)" >> $O/summary.txt
     # the longest path of a socket the broker serves by its path in the data directory (a Unix socket's path: at most 107
@@ -621,7 +621,7 @@ case $C in
   move)
     chk "the data of 0.9.9 at the old place: hello installed and started there, links by that place's path, the shared directories in broker/" "grep -q Success $O/install0.txt && grep -q '^broker/data/io.github.jimbambuli.ahl.hello -> .*/data/ahl/apps/io.github.jimbambuli.ahl.hello/ce\$' $O/olddir.txt && grep -q ' dalvik-cache\$' $O/olddir.txt"
     chk "a command while the sandbox directory is not empty: nothing moved, said so" "grep -q 'is not moved: .* is not empty' $O/move0.txt && grep -q 'move0 rc 1' $O/move0.txt && grep -qx io.github.jimbambuli.ahl.hello $O/after0.txt"
-    chk "the next one moves it, says so; the old place is gone" "grep -q 'the data of APK Starter (its apps and their data) moved from .*/data/ahl to .*/sandbox' $O/boot.txt && grep -q '^boot rc 0 ' $O/boot.txt && grep -q 'No such file' $O/datadir.txt"
+    chk "the next one moves it, says so; the old place is gone" "grep -q 'the data of APK Starter (its apps and their data) moved from .*/data/ahl to .*/sandbox' $O/boot.txt && grep -q '^boot rc 0 ' $O/boot.txt && grep -qx 'old gone' $O/datadir.txt"
     chk "hello installed, its data and its directory of the shared storage kept" "grep -q 'io.github.jimbambuli.ahl.hello' $O/list.txt && grep -qx 'ce kept' $O/datadir.txt && grep -qx 'storage kept' $O/datadir.txt"
     chk "the world's links name the new place, none the old one, none dangles in its /data" "grep -qx 'links to the old place 0' $O/datadir.txt && grep -qE '^links to the new place [1-9]' $O/datadir.txt && grep -qx 'dangling links in broker/ 0' $O/datadir.txt"
     chk "dalvik-cache, keychain, resource-cache directly in the data directory, the world's /data links there" "[ \$(grep -c '^link .* /.*/sandbox/\(dalvik-cache\|keychain\|resource-cache\)\$' $O/datadir.txt) = 3 ]"
