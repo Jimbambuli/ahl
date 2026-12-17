@@ -316,27 +316,30 @@ waitfor "hwc3-wayland: task $SW: first frame" 20; sleep 1; shot crash
 # draws none; Mutter leaves the decoration to the window: the world's caption above the dialog's frame, the system's name and a
 # drag that moves the window (the caption's "move": the desktop's move from the press), found in the screenshot by its colour
 # (the broker's log) as about its width; the place of Close below follows from it
-# SHOT RRGGBB W: X Y W ROWS of the rows that have at least 60 % of W pixels of that colour (+-3 each)
+# SHOT RRGGBB W Y0 Y1: X Y W ROWS of the first run of rows from Y0 to Y1 that have at least 60 % of W pixels of that colour
+# (+-3 each; hello's own caption, of the same colour, lies elsewhere)
 capat() { python3 -I -c 'import sys; from PIL import Image
-im = Image.open(sys.argv[1]).convert("RGB"); c = sys.argv[2]; w = int(sys.argv[3]); W, H = im.size; d = list(im.getdata())
+im = Image.open(sys.argv[1]).convert("RGB"); c = sys.argv[2]; w, y0, y1 = (int(v) for v in sys.argv[3:6]); W, H = im.size; d = list(im.getdata())
 col = tuple(int(c[k:k + 2], 16) for k in (0, 2, 4)); rows = []
-for y in range(H):
+for y in range(max(y0, 0), min(y1, H)):
     xs = [x for x in range(W) if max(abs(a - b) for a, b in zip(d[y * W + x], col)) <= 3]
-    if len(xs) >= w * 0.6: rows.append((y, min(xs), max(xs)))
+    if len(xs) >= w * 0.6 and (not rows or rows[-1][0] == y - 1): rows.append((y, min(xs), max(xs)))
+    elif rows: break
 if rows: print(min(r[1] for r in rows), rows[0][0], max(r[2] for r in rows) - min(r[1] for r in rows) + 1, len(rows))' \
-  $O/shot-$1.png $2 $3 2>/dev/null; }
+  $O/shot-$1.png $2 $3 $4 $5 2>/dev/null; }
 CAPL=; CA1=; CA2=
 if [ $C = mutter ] && [ -n "$SW" ]; then
   for i in $(seq 100); do CAPL=$(grep -oE "window bar: dialog $SW: caption [0-9]+x[0-9]+ above the dialog's frame at -?[0-9]+,-?[0-9]+ of its surface" $O/broker.log | tail -1)
     [ -n "$CAPL" ] && break; sleep 0.1; done
   read -r CW CH FL FT <<< "$(echo "$CAPL" | sed -E 's/.*caption ([0-9]+)x([0-9]+) .* at (-?[0-9]+),(-?[0-9]+) of.*/\1 \2 \3 \4/')"
   CBG=$(grep -oE "window bar: dialog $SW: caption [^,]*, [a-z]+, active, background #[0-9a-f]{8}" $O/broker.log | tail -1 | grep -oE '[0-9a-f]{6}$')
-  sleep 1; shot crashcap; CA1=$(capat crashcap "$CBG" "$CW")
+  read -r _ _ _ SWH0 < <(at "$SW")   # the window centred (center-new-windows): its caption about its top
+  sleep 1; shot crashcap; CA1=$(capat crashcap "$CBG" "$CW" $(( (1400 - ${SWH0:-0}) / 2 - 60 )) $(( (1400 - ${SWH0:-0}) / 2 + 80 )))
   read -r KX KY KW KR <<< "$CA1"
   if [ -n "$KR" ]; then   # a drag on the caption by -100,-50 (25 steps of 16 ms)
     a=("abs $((KX + 24)) $((KY + CH / 2))" "sleep 80" "btn 272 1" "sleep 60")
     for i in $(seq 25); do a+=("abs $((KX + 24 - 4 * i)) $((KY + CH / 2 - 2 * i))" "sleep 16"); done
-    seat "${a[@]}" "btn 272 0" "sleep 300"; sleep 1; shot crashmoved; CA2=$(capat crashmoved "$CBG" "$CW")
+    seat "${a[@]}" "btn 272 0" "sleep 300"; sleep 1; shot crashmoved; CA2=$(capat crashmoved "$CBG" "$CW" $((KY - 110)) $((KY + 10)))
   fi
 fi
 read -r SX SY SWW SWH < <(at "$SW")
