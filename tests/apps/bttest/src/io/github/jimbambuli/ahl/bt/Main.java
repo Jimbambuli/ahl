@@ -100,6 +100,9 @@ public class Main extends Activity {
             case "le": le(); break;
             case "hid": hid(); break;
             case "cdm": cdm(); break;
+            case "cdmlist": cdm(new android.companion.AssociationRequest.Builder().addDeviceFilter(new android.companion.BluetoothDeviceFilter.Builder().setNamePattern(java.util.regex.Pattern.compile("Fremd")).build()).build()); break;
+            case "cdmone": cdm(new android.companion.AssociationRequest.Builder().setSingleDevice(true).addDeviceFilter(new android.companion.BluetoothDeviceFilter.Builder().setAddress("C0:00:00:00:00:04").build()).build()); break;
+            case "cdmmine": cdmMine(); break;
             case "vdm": vdm(); break;
             case "hidend": if (hidp != null) log("hid unregister " + hidp.unregisterApp()); break;
             case "enable": runOnUiThread(() -> startActivityForResult(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE), 1)); break;
@@ -121,7 +124,10 @@ public class Main extends Activity {
             default: Thread.sleep(Integer.parseInt(c));
         }
     }
-    @Override protected void onActivityResult(int req, int res, Intent d) { log("result " + req + " " + res); }
+    @Override protected void onActivityResult(int req, int res, Intent d) {
+        Object dev = d == null ? null : d.getParcelableExtra(android.companion.CompanionDeviceManager.EXTRA_DEVICE, Object.class);
+        log("result " + req + " " + res + (dev instanceof BluetoothDevice ? " device " + ((BluetoothDevice) dev).getAddress() : ""));
+    }
 
     /** A device's metadata (BluetoothDevice.setMetadata, a system API: for an app of the Bluetooth uid): set, read back, the
      *  what was kept of an earlier run before */
@@ -182,10 +188,10 @@ public class Main extends Activity {
         try_("profilestate le", () -> ad.getProfileConnectionState(BluetoothProfile.LE_AUDIO));
     }
     /** A companion device: the association request goes to CompanionDeviceManagerService, its dialog searches */
-    void cdm() {
+    void cdm() { cdm(new android.companion.AssociationRequest.Builder().addDeviceFilter(new android.companion.BluetoothDeviceFilter.Builder().build()).build()); }
+    void cdm(android.companion.AssociationRequest r) {
         android.companion.CompanionDeviceManager m = getSystemService(android.companion.CompanionDeviceManager.class);
         log("cdm " + (m != null) + " associations " + m.getMyAssociations().size());
-        android.companion.AssociationRequest r = new android.companion.AssociationRequest.Builder().addDeviceFilter(new android.companion.BluetoothDeviceFilter.Builder().build()).build();
         m.associate(r, Runnable::run, new android.companion.CompanionDeviceManager.Callback() {
             @Override public void onAssociationPending(IntentSender s) {
                 log("cdm pending");
@@ -194,6 +200,16 @@ public class Main extends Activity {
             @Override public void onAssociationCreated(android.companion.AssociationInfo a) { log("cdm created " + a.getDeviceMacAddress()); }
             @Override public void onFailure(CharSequence e) { log("cdm failure " + e); }
         });
+    }
+    /** The app's associations (each with its device's address), then each of them ended */
+    void cdmMine() {
+        android.companion.CompanionDeviceManager m = getSystemService(android.companion.CompanionDeviceManager.class);
+        List<String> l = new ArrayList<>();
+        for (android.companion.AssociationInfo a : m.getMyAssociations()) l.add(String.valueOf(a.getDeviceMacAddress()));
+        java.util.Collections.sort(l);
+        log("cdm mine " + l);
+        for (android.companion.AssociationInfo a : m.getMyAssociations()) m.disassociate(a.getId());
+        log("cdm mine after " + m.getMyAssociations().size());
     }
     /** Virtual devices: none, the default device; a sound effect asks for the device's policy */
     void vdm() {

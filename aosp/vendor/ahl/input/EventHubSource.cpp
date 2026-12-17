@@ -13,9 +13,11 @@
 // as an app's own bitmap (PointerIcon.create). Android's pointer images are never drawn.
 // Game controllers are no part of a Wayland seat: they are the kernel's evdev devices, and AOSP's EventHub reads them from
 // /dev/input as on a device (its key layouts, axes, vibrators, batteries and lights; frameworks-native-0033). This source owns
-// one and hands on its game controllers alone, beside the two devices of the seat: a keyboard, a pointer or a touch device
-// there is the desktop's and reaches Android through the bridge, so EventHub's device of it is disabled (closed) as soon as it
-// is known, before anything is read from it. A sandbox without /dev/input is a device without game controllers. As a keyboard's
+// one and hands on its game controllers alone, beside the two devices of the seat, with what reads nothing the user types or
+// points: a motion sensor (a controller's own node, which InputReader puts together with the controller as on a device) and a
+// device that only vibrates. A keyboard, a pointer or a touch device there (also a controller's touchpad) is the desktop's and
+// reaches Android through the bridge, so EventHub's device of it is disabled (closed) as soon as it is known, before anything
+// is read from it. A sandbox without /dev/input is a device without game controllers. As a keyboard's
 // keys, a controller's events are an app's only while a window of Android's has the seat's keyboard focus, which the bridge
 // tells (on a seat without a keyboard: while the desktop shows a window of Android's active): what comes while the focus is
 // elsewhere is dropped, and the reader told so (SYN_DROPPED: it lets go of the buttons held and centres the axes,
@@ -391,21 +393,28 @@ private:
         return id == kKeyboard ? &mKeyMap : id == kVirtual ? &mVirtualMap : nullptr;
     }
 
-    // A game controller among EventHub's devices (id: EventHub's own): a device with a gamepad's buttons, or a joystick without a
-    // keyboard's keys (a keyboard's media keys with a volume axis and numbered buttons are a joystick to EventHub, and the
-    // desktop's all the same). Never a keyboard with letters, a pointer or a touch device.
-    bool isGameController(RawDeviceId id) const {
+    // What a device among EventHub's (id: EventHub's own) is to Android, or null when it is the desktop's: a game controller (a
+    // device with a gamepad's buttons, or a joystick), a motion sensor (INPUT_PROP_ACCELEROMETER) or a vibrator alone, none of
+    // them with a keyboard's keys (a keyboard's media keys with a volume axis and numbered buttons are a joystick to EventHub, and
+    // the desktop's all the same). Never a keyboard with letters, a pointer or a touch device.
+    const char* androidsDevice(RawDeviceId id) const {
         const ftl::Flags<InputDeviceClass> classes = mEvdev->getDeviceClasses(id);
         if (classes.any(ftl::Flags<InputDeviceClass>(InputDeviceClass::ALPHAKEY) | InputDeviceClass::CURSOR |
                         InputDeviceClass::TOUCH | InputDeviceClass::TOUCH_MT | InputDeviceClass::TOUCHPAD))
-            return false;
-        if (classes.test(InputDeviceClass::GAMEPAD)) return true;
-        if (!classes.test(InputDeviceClass::JOYSTICK)) return false;
+            return nullptr;
+        if (classes.test(InputDeviceClass::GAMEPAD)) return "game controller";
+        ftl::Flags<InputDeviceClass> own = classes;   // what the device does (EXTERNAL: where it is)
+        own.clear(InputDeviceClass::EXTERNAL);
+        const char* kind = own.test(InputDeviceClass::JOYSTICK)                         ? "game controller"
+                : own.test(InputDeviceClass::SENSOR)                                    ? "motion sensor"
+                : own == ftl::Flags<InputDeviceClass>(InputDeviceClass::VIBRATOR)       ? "vibrator"
+                                                                                        : nullptr;
+        if (kind == nullptr) return nullptr;
         for (int32_t code = 1; code <= KEY_MAX; code++) {   // the keys EventHub counts as a keyboard's (openDeviceLocked)
             if (code == BTN_MISC) code = BTN_WHEEL;
-            if (mEvdev->hasScanCode(id, code)) return false;
+            if (mEvdev->hasScanCode(id, code)) return nullptr;
         }
-        return true;
+        return kind;
     }
 
     // EventHub's thread: its devices and events, the game controllers' for the reader (getEvents)
@@ -416,7 +425,8 @@ private:
             for (RawEvent& e : in) {
                 if (e.type == DEVICE_ADDED) {
                     const InputDeviceIdentifier identifier = mEvdev->getDeviceIdentifier(e.deviceId);
-                    if (!isGameController(e.deviceId)) {
+                    const char* kind = androidsDevice(e.deviceId);
+                    if (kind == nullptr) {
                         if (e.deviceId != kVirtual) {   // (EventHub's own virtual keyboard: this source has its own)
                             mEvdev->disableDevice(e.deviceId);
                             LOG(INFO) << "event hub source: \"" << identifier.name << "\" is the desktop's: closed, nothing read";
@@ -424,7 +434,7 @@ private:
                         continue;
                     }
                     mControllers.insert(e.deviceId);
-                    LOG(INFO) << "event hub source: game controller \"" << identifier.name << "\"";
+                    LOG(INFO) << "event hub source: " << kind << " \"" << identifier.name << "\"";
                 } else if (e.type == DEVICE_REMOVED) {
                     if (mControllers.erase(e.deviceId) == 0) continue;
                 } else if (!mSeatFocus || mControllers.count(e.deviceId) == 0) {

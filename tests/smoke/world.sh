@@ -32,15 +32,24 @@ world_init() {   # TREE OUTDIR [desktop] -- ARGS (the script's, for its new star
   ok=0; : > $O/summary.txt; rm -f $O/done $O/shot-*.png; L=$O/logcat.txt
 }
 
-world_pipewire() {   # a private PipeWire in the test's runtime directory (no device monitors), its default sink a null sink "out";
-  # for the world: world_start --setenv AHL_PIPEWIRE $XDG_RUNTIME_DIR/pipewire-0. It ends in world_stop
+world_pipewire() {   # [libcamera DIR]: a private PipeWire in the test's runtime directory (no device monitors), its default sink a
+  # null sink "out"; for the world: world_start --setenv AHL_PIPEWIRE $XDG_RUNTIME_DIR/pipewire-0. It ends in world_stop.
+  # libcamera DIR: WirePlumber's libcamera monitor too, on libcamera's virtual pipeline handler alone with its configuration
+  # DIR/virtual.yaml (bound over the system's /usr/share/libcamera/pipeline/virtual), without the machine's /dev: never a
+  # real camera
+  local lc=disabled bw=
+  if [ "$1" = libcamera ]; then
+    lc="required, monitor.camera.seat-monitoring = disabled, support.logind = disabled"
+    bw="bwrap --dev-bind / / --dev /dev --bind /dev/shm /dev/shm --dev-bind-try /dev/dma_heap /dev/dma_heap --ro-bind $2 /usr/share/libcamera/pipeline/virtual --die-with-parent --"
+  fi
   mkdir -p $XDG_RUNTIME_DIR/pw/wireplumber/wireplumber.conf.d
-  echo 'wireplumber.profiles = { main = { monitor.alsa = disabled, monitor.alsa-midi = disabled, monitor.bluez = disabled,
-  monitor.bluez-midi = disabled, monitor.v4l2 = disabled, monitor.libcamera = disabled } }' > $XDG_RUNTIME_DIR/pw/wireplumber/wireplumber.conf.d/90-ahl.conf
+  echo "wireplumber.profiles = { main = { monitor.alsa = disabled, monitor.alsa-midi = disabled, monitor.bluez = disabled,
+  monitor.bluez-midi = disabled, monitor.v4l2 = disabled, monitor.libcamera = $lc } }" > $XDG_RUNTIME_DIR/pw/wireplumber/wireplumber.conf.d/90-ahl.conf
   export PIPEWIRE_RUNTIME_DIR=$XDG_RUNTIME_DIR PULSE_RUNTIME_PATH=$XDG_RUNTIME_DIR/pulse; unset PIPEWIRE_REMOTE
   pipewire > $O/pipewire.log 2>&1 & PWS=$!
   for i in $(seq 100); do [ -S $XDG_RUNTIME_DIR/pipewire-0 ] && break; sleep 0.1; done
-  XDG_CONFIG_HOME=$XDG_RUNTIME_DIR/pw wireplumber > $O/wireplumber.log 2>&1 & PWS="$PWS $!"; pipewire-pulse > $O/pipewire-pulse.log 2>&1 & PWS="$PWS $!"
+  XDG_CONFIG_HOME=$XDG_RUNTIME_DIR/pw LIBCAMERA_PIPELINES_MATCH_LIST=virtual $bw wireplumber > $O/wireplumber.log 2>&1 & PWS="$PWS $!"
+  pipewire-pulse > $O/pipewire-pulse.log 2>&1 & PWS="$PWS $!"
   for i in $(seq 100); do [ -S $XDG_RUNTIME_DIR/pulse/native ] && pactl info > /dev/null 2>&1 && break; sleep 0.1; done
   pactl load-module module-null-sink sink_name=out rate=48000 channels=2 > /dev/null; pactl set-default-sink out
 }

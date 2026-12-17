@@ -1,0 +1,18 @@
+diff --git a/libs/input/KeyLayoutMap.cpp b/libs/input/KeyLayoutMap.cpp
+--- a/libs/input/KeyLayoutMap.cpp
++++ b/libs/input/KeyLayoutMap.cpp
+@@ -103,7 +103,13 @@
+ 
+     std::map<std::string, std::string> kernelConfigs;
+     const status_t result = android::kernelconfigs::LoadKernelConfigs(&kernelConfigs);
+-    LOG_ALWAYS_FATAL_IF(result != OK, "Kernel configs could not be fetched");
++    if (result != OK) {
++        // A desktop's kernel need not have its configs (/proc/config.gz: CONFIG_IKCONFIG_PROC), and
++        // a Flatpak sees none of the host's files. The drivers a layout requires are those of the
++        // kernels of today (CONFIG_HID_PLAYSTATION: Linux 5.12), so the layout counts as fitting.
++        ALOGI("Kernel configs could not be fetched (%d): the required ones count as set", result);
++        return true;
++    }
+ 
+     for (const std::string& requiredConfig : configs) {
+         const auto configIt = kernelConfigs.find(requiredConfig);

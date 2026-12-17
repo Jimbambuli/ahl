@@ -97,7 +97,7 @@ android.hardware.multiprocess.camera.cts.CameraEvictionTest#testCamera2AccessCal
 android.hardware.camera2.cts.ExtendedCameraCharacteristicsTest#testCameraPerfClassCharacteristics
 android.hardware.camera2.cts.FeatureCombinationTest#testVPerfClassRequirements
 
-[the sizes are the camera's own: the test camera has one, 640x480, and a back camera must have 2 megapixels and the sizes the CDD lists (before the round, as an external camera: "Required QVGA size not found"); technically open: not run with a camera that has them]
+[the sizes are the camera's own: the test camera has one, 640x480, and a back camera must have 2 megapixels and the sizes the CDD lists ("Back Sensor resolution should be at least 2000000 pixels, is 307200"); with cameras that have them it passes (CTS_CAMERA=libcamera of tests/cts/ctstest.sh, libcamera's virtual cameras: R10c); technically open in the setup of the CTS run, whose test cameras have 640x480]
 android.hardware.camera2.cts.ExtendedCameraCharacteristicsTest#testAvailableStreamConfigs
 
 [thread priority: a niceness below what the desktop allows a process (RLIMIT_NICE 0; Android: 40) comes from rtkit or the Realtime portal, never below their MinNiceLevel (rtkit: -15); without them or on their refusal the nearest allowed niceness, reported as success (exception, broker/jni/prio.c): THREAD_PRIORITY_AUDIO (-16) and -20 are not reached; in the device world (device-ART path) a refused niceness or scheduling policy succeeds without effect, until RTKit for the audio thread (named deviation, broker/jni/prio_device.c, AHL draft 7.1 §5)]
