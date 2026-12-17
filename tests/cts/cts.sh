@@ -15,7 +15,9 @@
 # Lines "btfake APK RUNNER CLASS..." run in a session of their own with a fake BlueZ (tests/smoke/btfake.py: an adapter that
 # is on, its devices) on a bus of the test's own as the world's system bus, so the world has Bluetooth (AHL 8.3 §8, named
 # exception Bluetooth); never the machine's system bus or its adapter. Their results are added to OUTDIR/results.txt.
-# usage: AHL_CTS=DIR cts.sh TREE OUTDIR    env ONLY="APK ...", CTSLIST, LIMIT (s for a class)
+# The whole CTS of the AOSP tree, in stages that go on where they ended: ctsplan.py (the plan and its lists from the tree's
+# module-info.json and data/cts-groups.txt), ctsfull.sh (the stages; CTS_RESUME, CTS_BUDGET of ctstest.sh), ctsresult.py summary.
+# usage: AHL_CTS=DIR cts.sh TREE OUTDIR    env ONLY="APK ...", CTSLIST, LIMIT (s for a class), TEST_STALL (s without output: a test hangs)
 T=$(readlink -f $1); mkdir -p $2; O=$(readlink -f $2); export CTSD=$(cd "$(dirname "$0")" && pwd -P)
 # the device's language as CTS sets it up (source.android.com, CTS setup: English (United States)); the world takes the desktop's
 # (device-world.sh: LANGUAGE, LC_ALL, LC_MESSAGES, LANG), and tests look for English texts of the system's UI

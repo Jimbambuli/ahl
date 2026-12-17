@@ -20,6 +20,12 @@
 #   other    a session, a further connection for the client's calls and one for the server's calls from its own process
 #            ("own process: taken taken"), then the same from a child process ("another process: refused refused": the
 #            server ends each without serving it), and the session still answers ("session alive")
+# and a session that holds a binder of a Java service of the server (IServiceManager.checkService on the root object: the
+# node of the session is then the binder's only native reference), ended by the server on the thread of a connection that
+# is being set up, which is no thread of the Java VM by itself (frameworks-native-0039: attached while it releases them):
+#   heldgone    then a connection for the server's calls that takes no data (as gone)
+#   heldclosed  then a connection for the client's calls closed before its init
+#            each "WAY N: session ended"
 # After each round a new session must get its id: "... served". Exit 0 if every round went so.
 #   dial K   no check, a measurement: K further connections of one session for the client's calls, each timed from
 #            connect() to the reply to its first call (the server's thread for it is up), and K for the server's calls,
@@ -30,7 +36,8 @@ VERSION, UNIX_FDS, INCOMING = 2, 1, 1   # RPC_WIRE_PROTOCOL_VERSION, FileDescrip
 TRANSACT, REPLY, DEC_STRONG = 0, 1, 2   # RPC_COMMAND_*
 GET_ROOT, GET_MAX_THREADS, GET_SESSION_ID = 0, 1, 2   # RPC_SPECIAL_TRANSACT_*
 PING, ONEWAY = 0x5f504e47, 1   # IBinder::PING_TRANSACTION, FLAG_ONEWAY
-path, rounds = sys.argv[1], int(sys.argv[2]); ways = sys.argv[3:] or ["gone", "killed", "zero", "unsent", "pending", "other"]
+path, rounds = sys.argv[1], int(sys.argv[2]); ways = sys.argv[3:] or ["gone", "killed", "zero", "unsent", "pending", "other", "heldgone", "heldclosed"]
+CHECK_SERVICE = 3   # IServiceManager.aidl: the third method
 
 def connect():
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); s.settimeout(60); s.connect(path); return s
@@ -43,8 +50,10 @@ def read(s, n):
         if not d: raise EOFError("connection closed")
         b += d
     return b
-def transact(s, address, code, flags=0, number=0):   # RpcWireHeader, RpcWireTransaction with an empty parcel
-    s.sendall(struct.pack("<II8x", TRANSACT, 40) + struct.pack("<QIIQI12x", address, code, flags, number, 0))
+def transact(s, address, code, flags=0, number=0, data=b""):   # RpcWireHeader, RpcWireTransaction and its parcel
+    s.sendall(struct.pack("<II8x", TRANSACT, 40 + len(data)) + struct.pack("<QIIQI12x", address, code, flags, number, len(data)) + data)
+def string16(t):   # Parcel::writeString16
+    b = t.encode("utf-16-le") + b"\0\0"; return struct.pack("<i", len(t)) + b + bytes(-len(b) % 4)
 def reply(s):   # the reply's status and parcel; the server's own commands before it (its dec strong) are passed over
     while True:
         command, size = struct.unpack("<II8x", read(s, 16)); body = read(s, size)
@@ -72,6 +81,18 @@ def gone():
     first, sid = session()
     c = connect(); c.shutdown(socket.SHUT_RD); c.sendall(header(sid, INCOMING))
     return ended(first)
+def held(way):
+    s, sid = session(); a = root(s)
+    # the interface token as the product's libbinder writes it over RPC too (frameworks-native-0001: the StrictMode policy,
+    # no work source, the system's header 'SYST', the descriptor)
+    token = struct.pack("<iii", 0, -1, 0x53595354) + string16("android.os.IServiceManager")
+    transact(s, a, CHECK_SERVICE, data=token + string16("device_config")); status, parcel = reply(s)
+    exception, kind = struct.unpack_from("<ii", parcel) if len(parcel) >= 8 else (-1, 0)
+    if status != 0 or exception != 0 or kind != 1: raise ValueError(f"checkService: status {status} exception {exception} type {kind}")
+    c = connect()
+    if way == "heldgone": c.shutdown(socket.SHUT_RD); c.sendall(header(sid, INCOMING))
+    else: c.sendall(header(sid, 0)); c.close()
+    return ended(s)
 def refcount(way):
     s, _ = session(); a = root(s)
     transact(s, a, PING, ONEWAY, 5)   # waits at the server for the numbers before it
@@ -129,7 +150,7 @@ bad = 0
 for i in range(1, rounds + 1):
     for way in ways:
         try:
-            r = gone() if way == "gone" else killed() if way == "killed" else other() if way == "other" else refcount(way)
+            r = gone() if way == "gone" else killed() if way == "killed" else other() if way == "other" else held(way) if way.startswith("held") else refcount(way)
             session()[0].close(); r += " served"
         except (OSError, EOFError, ValueError) as e: r = f"FAILED {type(e).__name__} {e}"; bad = 1
         print(f"{way} {i}: {r}", flush=True)

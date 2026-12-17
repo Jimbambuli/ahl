@@ -1,0 +1,19 @@
+diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
+--- a/libs/binder/RpcState.cpp
++++ b/libs/binder/RpcState.cpp
+@@ -538,7 +538,15 @@
+     mNodeForAddress.clear(); // RpcState isn't reusable, but for future/explicit
+ 
+     nodeLock.unlock();
++    // AHL: The binders are released on this thread, whichever ends the session. One of Java's
++    // (JavaBBinder) deletes its global reference then, so a thread that is not one of the Java
++    // VM's (a connection that is being set up: RpcServer::establishConnection) is attached
++    // meanwhile.
++    JNIEnv* env;
++    JavaVM* vm = isThreadAttachedToJVM() ? nullptr : getJavaVM();
++    if (vm != nullptr && vm->AttachCurrentThread(&env, nullptr) != JNI_OK) vm = nullptr;
+     temp.clear(); // explicit
++    if (vm != nullptr) vm->DetachCurrentThread();
+ }
+ 
+ void RpcState::dumpLocked() {
