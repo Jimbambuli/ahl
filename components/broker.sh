@@ -4,15 +4,12 @@
 # parts' scripts.
 DEPS="aosp"
 AAPT2=$X/prebuilts/sdk/tools/linux/bin/aapt2
-CONN=$X/out/soong/.intermediates/packages/modules/Connectivity/framework/framework-connectivity.impl/android_common_apex31/combined/framework-connectivity.jar
-CONNT=$X/out/soong/.intermediates/packages/modules/Connectivity/framework-t/framework-connectivity-t.impl/android_common_apex31/jarjar/framework-connectivity-t.jar
-# framework-wifi with its hidden API (IWifiManager for ahl.HostWifi, WifiInfo's setters), as the APEX has it (after jarjar)
-WIFI=$X/out/soong/.intermediates/packages/modules/Wifi/framework/framework-wifi.impl/android_common_apex31/jarjar/framework-wifi.jar
 APKSIGNER=$X/prebuilts/sdk/tools/linux/lib/apksigner.jar TESTKEY=$X/build/make/target/product/security/testkey PLATKEY=$X/build/make/target/product/security/platform
-keytext() { hashfiles broker tests tools/ndk-symbols.py data/system-services.txt; sha256sum $CONN $CONNT $WIFI | cut -d' ' -f1; cc --version | head -1; head -2 $JDK/release; pkg-config --modversion gio-unix-2.0; }
+keytext() { hashfiles broker tests tools/ndk-symbols.py data/system-services.txt; cc --version | head -1; head -2 $JDK/release; pkg-config --modversion gio-unix-2.0; }
 build() {
   local S=$D_aosp/sdk W=$OUT/.w; mkdir -p $W/cls $W/hcls $W/hdex
-  $JDK/bin/javac --release 11 -nowarn -cp $S/framework-classes.jar:$S/services-classes.jar:$CONN:$CONNT:$WIFI:$S/android.jar -d $W/cls \
+  # the modules' framework jars of the aosp build (components/aosp.sh: framework-wifi with its hidden API for ahl.HostWifi ...)
+  $JDK/bin/javac --release 11 -nowarn -cp $S/framework-classes.jar:$S/services-classes.jar:$S/framework-connectivity.jar:$S/framework-connectivity-t.jar:$S/framework-wifi.jar:$S/android.jar -d $W/cls \
     $(find $R/broker/stubs -name '*.java') $(find $R/broker/src -name '*.java')
   # the stubs (broker/stubs/README) only shadow framework classes for javac: not in the dex
   local STUBS="$(cd $R/broker/stubs && find . -name '*.java' | sed 's#^\./##; s#\.java$##')"
