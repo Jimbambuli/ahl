@@ -1,6 +1,6 @@
 # layout.sh: the data directory of APK Starter and what is in it, the one place that names these paths (sourced by
 # apk-starter and box.sh; the broker reads them from the environment). ahl_layout HOME exports:
-#   AHL_HOME   HOME ($XDG_DATA_HOME/ahl by default; in the Flatpak ~/.var/app/<id>/data/ahl)
+#   AHL_HOME   HOME (ahl_home: in the Flatpak ~/.var/app/<id>/sandbox, natively $XDG_DATA_HOME/ahl)
 #   AHL_REG    reg/       installed packages (Android's /data/app)
 #   AHL_APPS   apps/PKG/  an app's data: ce/ and de/ (its /data/user/0/PKG, /data/user_de/0/PKG), prof/ (its /data/misc/profiles/cur/0/PKG), root/ (its /data)
 #   AHL_SYS    broker/    the Android world's /data (system/: the system services' state)
@@ -9,11 +9,43 @@
 #   AHL_LOG    log/       broker.log, shell-CMD.log, PKG.log (an app's processes), system.log, the native services' logs.
 #                          An app's log over 4 MB becomes PKG.log.1, as logcat keeps its buffers (that one .2); broker.log
 #                          and shell-CMD.log begin anew with each broker and command (the broker's log before: broker.log.1)
-#   AHL_RUN    run/       only what lives while the broker runs (sockets, locks, the sandboxes' views): no data
+#   AHL_RUN    run/       only what lives while the broker runs (sockets, locks): no data
+#   AHL_SHELL  shell/     the shell's /data (box.sh am): the broker's socket for it, local/tmp
+#   AHL_VIEW   run-NAME   the views of the sandboxes (box.sh: a process' sockets, the world's property area, its code ...), made
+#                          anew while the broker runs (device-world.sh removes those of the run before)
+#   dalvik-cache/, keychain/, resource-cache/: the world's /data/dalvik-cache, /data/misc/keychain, /data/resource-cache
+#                          (AHL_SHARED), which sandboxes read beside the broker; the world's /data has links there
 #   layout     the layout of the data directory (AHL_LAYOUT)
-# All of them in one file system: the broker makes hard links between reg/ and run/.
+# A portal sub-sandbox (box.sh in a Flatpak) is given a directory directly in ~/.var/app/<id>/sandbox by its name, without a
+# descriptor in the portal call (flatpak-spawn --sandbox-expose: the session bus takes 16 per message), any other only as a
+# descriptor of its path: so the data directory is that directory, and what a sandbox is given is directly in it.
+# All of them in one file system: the broker makes hard links between reg/ and run/, the views have hard links of sockets.
 ahl_layout() {   # HOME [RUN: tests name another one]
-  export AHL_HOME=$1 AHL_REG=$1/reg AHL_APPS=$1/apps AHL_SYS=$1/broker AHL_STORE=$1/storage AHL_LOG=$1/log AHL_RUN=${2:-$1/run}
+  export AHL_HOME=$1 AHL_REG=$1/reg AHL_APPS=$1/apps AHL_SYS=$1/broker AHL_STORE=$1/storage AHL_LOG=$1/log AHL_RUN=${2:-$1/run} \
+    AHL_SHELL=$1/shell AHL_VIEW=$1/run-
+}
+# ahl_expose [-ro] PATH (in a Flatpak): the option of flatpak-spawn --sandbox that gives the sub-sandbox the directory PATH
+# (read only: -ro), by its name where it is directly in the instance's sandbox directory, else by a descriptor of its path
+ahl_expose() {
+  local ro= p; [ "$1" = -ro ] && { ro=-ro; shift; }; p=$(readlink -f $1)
+  [ -n "$AHL_NAMES" ] || AHL_NAMES=$(readlink -f "$(sed -n 's/^instance-path=//p' /.flatpak-info)/sandbox")
+  if [ "${p%/*}" = "$AHL_NAMES" ]; then echo "--sandbox-expose$ro=${p##*/}"; else echo "--sandbox-expose-path$ro=$p"; fi
+}
+# the default data directory: in a Flatpak the instance's sandbox directory (its instance-path, ~/.var/app/<id>), natively
+# $XDG_DATA_HOME/ahl
+ahl_home() {
+  if [ -f /.flatpak-info ]; then echo "$(sed -n 's/^instance-path=//p' /.flatpak-info)/sandbox"; else echo ${XDG_DATA_HOME:-$HOME/.local/share}/ahl; fi
+}
+# The world's directories of /data that sandboxes get beside the broker (box.sh: every app reads the global dalvik-cache,
+# keychain and resource-cache, idmap2d writes the last, artd all of them) are directly in the data directory, /data/X a
+# link there. ahl_shared (no broker running) moves those of an earlier layout there and makes the links.
+AHL_SHARED="dalvik-cache misc/keychain resource-cache"
+ahl_shared() {
+  local x t
+  for x in $AHL_SHARED; do t=$AHL_HOME/${x##*/}
+    if [ -d $AHL_SYS/$x ] && [ ! -L $AHL_SYS/$x ]; then rmdir $t 2> /dev/null || true; mv -T $AHL_SYS/$x $t; fi
+    mkdir -p $t ${AHL_SYS%/}/$(dirname $x); [ "$(readlink $AHL_SYS/$x)" = $t ] || ln -sfn $t $AHL_SYS/$x
+  done
 }
 # FILE: keep it under 4 MB as logcat keeps its buffers: FILE -> FILE.1 -> FILE.2 (before a writer opens it anew)
 ahl_rotate() {
@@ -22,16 +54,28 @@ ahl_rotate() {
 }
 # The data directory of another layout is not this one's: a version before 0.9.9 had its own registry (reg/packages.conf) and
 # links into its run directory (broker/dalvik-cache -> /run/ahl/boot, broker/resource-cache), the world would neither read
-# its packages nor make its own directories over those links. ahl_settle HOME (no broker running) moves such a directory
+# its packages nor make its own directories over those links (those of this layout name its own directories). ahl_settle HOME (no broker running) moves such a directory
 # aside whole, to HOME.earlier-N, and prints that path; nothing of it is deleted or taken over. A directory of this layout,
 # a new one, and one of 0.9.9 before the file layout get the file.
 AHL_LAYOUT="AHL 0.9.9 device world"
 ahl_settle() {
   local h=$1 n=1
   [ "$(cat $h/layout 2>/dev/null)" = "$AHL_LAYOUT" ] && return 0
-  if [ -f $h/layout ] || [ -e $h/reg/packages.conf ] || [ -L $h/broker/dalvik-cache ] || [ -L $h/broker/resource-cache ]; then
+  if [ -f $h/layout ] || [ -e $h/reg/packages.conf ] || [[ "$(readlink $h/broker/dalvik-cache)$(readlink $h/broker/resource-cache)" == /run/* ]]; then
     while [ -e $h.earlier-$n ]; do n=$((n+1)); done
     mv $h $h.earlier-$n && echo $h.earlier-$n
   fi
   mkdir -p $h && echo "$AHL_LAYOUT" > $h/layout
+}
+# The Flatpak's data directory of 0.9.9 before the sandbox directory, ~/.var/app/<id>/data/ahl, moves there whole, with the
+# installed apps and their data: ahl_move FROM TO (no broker running on either) gives the links in FROM that name a path in
+# it by its absolute path the new one (the world's links to the apps' data, its registry, its shared storage), then renames it
+# (one file system: at once). TO may be there, empty; not empty: 1, nothing done. Nothing is copied or deleted; one that stops
+# on the way leaves FROM in its place, and the next start goes on. Prints TO when it moved
+ahl_move() {
+  local f=$1 t=$2 l x
+  [ -d $f ] && [ ! -L $f ] || return 0
+  [ ! -e $t ] || rmdir $t 2> /dev/null || return 1
+  find -P $f -type l -lname "$f/*" -print0 | while IFS= read -r -d '' l; do x=$(readlink "$l"); ln -sfn "$t${x:${#f}}" "$l"; done
+  mv -T $f $t && echo $t
 }

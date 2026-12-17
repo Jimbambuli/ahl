@@ -24,15 +24,16 @@
 #        apk-starter boot                the broker, without a window
 # The broker is never part of the command that starts it: natively a session of its own, in a Flatpak an instance of its
 # own (flatpak-spawn), which outlives the command's instance.
-# Data: AHL_HOME (default $XDG_DATA_HOME/ahl): reg/ (installed packages), apps/ (their data), broker/ (the broker's),
-# storage/ (shared storage), log/ (broker.log, PACKAGE.log ...), run/ (sockets, locks: nothing to keep); layout.sh.
+# Data: AHL_HOME (default natively $XDG_DATA_HOME/ahl, in a Flatpak ~/.var/app/<id>/sandbox): reg/ (installed packages), apps/
+# (their data), broker/ (the broker's), storage/ (shared storage), log/ (broker.log, PACKAGE.log ...), run/ (sockets, locks:
+# nothing to keep), the sandboxes' views; layout.sh.
 # The broker gets from here what the Android world may use of the desktop, never more: PipeWire for the audio HAL
 # (AHL_PIPEWIRE: $XDG_RUNTIME_DIR/pipewire-0) and desktop entries (AHL_DESKTOP_DATA: $XDG_DATA_HOME, in a Flatpak "portal");
 # each can be set beforehand (empty: not given). Tree: the directory above this script (bau's tree), or AHL_TREE.
 set -e
 T=${AHL_TREE:-$(cd "$(dirname "$0")/.." && pwd)}; export AHL_TREE=$T   # for the broker command, which runs the resolved $AHL_B/apk-starter
 D=${XDG_DATA_HOME:-$HOME/.local/share}
-W=${AHL_HOME:-$D/ahl}; . $T/broker/layout.sh; ahl_layout $W
+. $T/broker/layout.sh; W=${AHL_HOME:-$(ahl_home)}; ahl_layout $W
 export AHL_B=$(readlink -f $T/broker) AHL_N=$(readlink -f $T/own)
 STARTER=io.github.jimbambuli.apkstarter VERSION=0.9.9 ALLOW_OLD=
 running() { ! flock -n $W/broker.lock true; }
@@ -42,7 +43,22 @@ running() { ! flock -n $W/broker.lock true; }
 serving() { [ -S $W/run/sock/shell.sock ] && { [ ! -e $W/run/alive.lock ] || ! flock -n $W/run/alive.lock true; }; }
 # a data directory of another layout (layout.sh: ahl_settle) is moved aside before anything uses it; one command at a time
 # (the lock of the directory above it), never under a running broker
-mkdir -p $W; exec 8< ${W%/*}; flock 8
+mkdir -p ${W%/*}; exec 8< ${W%/*}; flock 8
+# the Flatpak's data directory before the sandbox directory (~/.var/app/<id>/data/ahl, layout.sh: ahl_move) moves there once,
+# with its apps and their data, when no broker runs on it (a broker of the version before the update ends once no app has
+# work, as current() below asks it, at most 15 s; else nothing is moved yet)
+O=${XDG_DATA_HOME:-$HOME/.local/share}/ahl
+runs_on() { [ -e $1/broker.lock ] && ! flock -n $1/broker.lock true; }
+if [ -f /.flatpak-info ] && [ -z "$AHL_HOME" ] && [ -d $O ] && [ ! -L $O ]; then
+  if runs_on $O; then mkdir -p $O/run; sed -n 's/^app-commit=//p' /.flatpak-info > $O/run/update
+    for i in $(seq 150); do runs_on $O || break; sleep 0.1; done; fi
+  ! runs_on $O || { echo "apk-starter: APK Starter was updated, and the previous version still runs with its apps: close them (its data moves to $W then)" >&2; exit 1; }
+  o=$(ahl_settle $O)   # one of before 0.9.9 is kept as it was (below), nothing of it moves
+  if [ -n "$o" ]; then echo "apk-starter: the data of an earlier version of APK Starter is kept unchanged in $o; its apps were not taken over (install them again)" >&2; rm $O/layout; rmdir $O
+  else o=$(ahl_move $O $W) || { echo "apk-starter: the data of APK Starter in $O is not moved: $W is not empty" >&2; exit 1; }
+    [ -z "$o" ] || echo "apk-starter: the data of APK Starter (its apps and their data) moved from $O to $W" >&2; fi
+fi
+mkdir -p $W
 if [ ! -e $W/broker.lock ] || ! running; then o=$(ahl_settle $W)   # (running makes the lock file: not in a directory to keep)
   [ -z "$o" ] || echo "apk-starter: the data of an earlier version of APK Starter is kept unchanged in $o; its apps were not taken over (install them again)" >&2; fi
 exec 8<&-
@@ -66,7 +82,7 @@ started() { [ -z "$WAITER" ] || wait $WAITER || exit 1; }   # the broker came up
 start_broker_locked() {
   exec 9> $W/run/cmd.lock; flock -s 9   # held until this command ends: the broker stays; one that is ending ends first
   for i in $(seq 300); do running || break; serving && { current && return 0; continue; }; sleep 0.1; done   # starting, ending (also after a crash), or replaced
-  rm -f $W/run/sock/shell.sock $W/run/shell/broker.sock $W/run/shell/failed   # of a broker that was killed
+  rm -f $W/run/sock/shell.sock $AHL_SHELL/broker.sock $AHL_SHELL/failed   # of a broker that was killed
   newlog
   local bp; launch
   export AHL_WAIT=1
@@ -90,10 +106,10 @@ launch() {
   fi
   bp=$!; disown
 }
-no_broker() { (failed 1 "$1") || true; tail -5 $AHL_LOG/broker.log >&2; touch $W/run/shell/failed; exit 1; }   # said before the client ends (box.sh am)
+no_broker() { (failed 1 "$1") || true; tail -5 $AHL_LOG/broker.log >&2; touch $AHL_SHELL/failed; exit 1; }   # said before the client ends (box.sh am)
 serving_or_failed() {
   local bp=$1 again=0
-  mkdir -p $W/run/shell
+  mkdir -p $AHL_SHELL
   for i in $(seq 300); do
     # flatpak-spawn only waits for the instance and holds this one open; KILL is not passed on
     [ -S $W/run/sock/shell.sock ] && grep -q 'broker: serving /' $AHL_LOG/broker.log 2>/dev/null && { [ ! -f /.flatpak-info ] || kill -9 $bp 2>/dev/null || true; return 0; }
