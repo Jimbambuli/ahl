@@ -8,7 +8,7 @@
 #                          Android/data ...)
 #   AHL_LOG    log/       broker.log, shell-CMD.log, PKG.log (an app's processes), system.log, the native services' logs.
 #                          An app's log over 4 MB becomes PKG.log.1, as logcat keeps its buffers (that one .2); broker.log
-#                          and shell-CMD.log begin anew with each broker and command
+#                          and shell-CMD.log begin anew with each broker and command (the broker's log before: broker.log.1)
 #   AHL_RUN    run/       only what lives while the broker runs (sockets, locks, the sandboxes' views): no data
 #   layout     the layout of the data directory (AHL_LAYOUT)
 # All of them in one file system: the broker makes hard links between reg/ and run/.

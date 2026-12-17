@@ -15,10 +15,25 @@
 #include <sys/timerfd.h>
 #include <time.h>
 
+/* The C library's timerfd_create, resolved once while the process has one thread (the constructor, or an earlier library's
+ * constructor calling it), never later at a call (jni/prio_device.c, jni/appzygote_device.c: dlsym takes the linker's lock). */
+typedef int (*timerfd_create_fn)(int, int);
+static timerfd_create_fn next_timerfd_create;
+
+static timerfd_create_fn resolve_next(void) {
+    const timerfd_create_fn f = (timerfd_create_fn)dlsym(RTLD_NEXT, "timerfd_create");
+    __atomic_store_n(&next_timerfd_create, f, __ATOMIC_RELEASE);
+    return f;
+}
+
+__attribute__((constructor)) static void init(void) {
+    if (__atomic_load_n(&next_timerfd_create, __ATOMIC_ACQUIRE) == NULL) resolve_next();
+}
+
 int timerfd_create(int clockid, int flags) {
-    static int (*real)(int, int);
     static uint32_t told;
-    if (real == NULL) real = (int (*)(int, int))dlsym(RTLD_NEXT, "timerfd_create");
+    timerfd_create_fn real = __atomic_load_n(&next_timerfd_create, __ATOMIC_ACQUIRE);
+    if (real == NULL) real = resolve_next();
     const int32_t r = real(clockid, flags);
     if (r >= 0 || errno != EPERM || (clockid != CLOCK_REALTIME_ALARM && clockid != CLOCK_BOOTTIME_ALARM)) return r;
     if (__atomic_fetch_or(&told, 1U << clockid, __ATOMIC_RELAXED) == 0)

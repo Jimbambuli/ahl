@@ -162,6 +162,14 @@ if [ "$mode" = in ]; then
   run $A --es step share --es other $S1; wait_done $A share
   read -r I1 P1 < <(forked $S1); read -r I2 P2 < <(forked $S2)
   { row $S1 $P1; row $S2 $P2; } >> $O/ns.txt
+  # a process of the system's packages dies (killed, as above): its record of the end (dumpsys activity exit-info)
+  timeout 60 bash $B/box.sh am cmd dumpsys activity processes > $O/am-4.txt 2>&1
+  read -r SK SKN SKU < <(grep -oE 'ProcessRecord\{[0-9a-f]+ [0-9]+:[^/ ]+/[^}]+' $O/am-4.txt | sed 's/^ProcessRecord{[0-9a-f]* //' | grep -v "^$BP:" | grep -v ':io.github.jimbambuli.ahl.' | grep -v '/1000$' | sed 's/^\([0-9]*\):\([^/]*\)\/u0a\([0-9]*\)$/\1 \2 \3/' | awk 'NF == 3' | head -1)
+  if [ -n "$SK" ]; then kill -KILL $SK
+    for i in $(seq 100); do grep -aqE "Process $SKN \\(pid $SK\\) has died" $O/logcat.txt && break; sleep 0.1; done
+    sleep 1   # the zygote's report is joined to the record (AppExitInfoTracker's handler)
+    echo "syskill $SK $SKN uid $((10000 + SKU)) died $(grep -aqE "Process $SKN \\(pid $SK\\) has died" $O/logcat.txt && echo yes || echo no)" >> $O/ns.txt; fi
+  timeout 60 bash $B/box.sh am cmd dumpsys activity exit-info > $O/exit-sys.txt 2>&1
   lines $A > $O/app-a.txt; lines $AB > $O/app-b.txt; lines $S1 > $O/share-1.txt; lines $S2 > $O/share-2.txt
   : > $O/in-done; exit 0
 fi
@@ -311,11 +319,21 @@ if [ "$mode" = check ]; then
   chk "... the app started again: a new pid, the system has it" "[ -n '$PA2' ] && [ '$PA2' != '$PA' ] && grep -qE 'ProcessRecord\\{[0-9a-f]+ $PA2:$A/' $O/am-3.txt"
   IA=$(sed -n "s/^pids broker [0-9]* $A [0-9]* inner \([0-9]*\) .*/\1/p" $O/ns.txt)
   # AHL draft 8.3 §5: the end of the killed process in the app's records with the pid the app knew it by (its own number)
-  chk "... its records of process ends name the killed one by the app's own pid ($IA), none by the broker's ($PA)" "[ -n '$IA' ] && grep -qE '^NSP exits $A (.*,)?$IA:[0-9]+,' $O/app-a.txt && ! grep -qE '^NSP exits $A (.*,)?$PA:' $O/app-a.txt"
+  chk "... its records of process ends name the killed one by the app's own pid ($IA), none by the broker's ($PA)" "[ -n '$IA' ] && grep -qE '^NSP exits $A (.*,)?$IA:[0-9]+:[0-9]+,' $O/app-a.txt && ! grep -qE '^NSP exits $A (.*,)?$PA:' $O/app-a.txt"
+  # the zygote's report of its child's end reaches ActivityManagerService with the uid it started the process for (ahl.SystemZygote
+  # reportExits; the kernel's uid of the child is the sandbox's): the record has the signal (REASON_SIGNALED 2, status 9)
+  chk "... and as ended by the signal that killed it (the zygote's report: reason SIGNALED, status 9)" "grep -qE '^NSP exits $A (.*,)?$IA:2:9,' $O/app-a.txt"
+  chk "a process of the system's packages killed: its record has the signal too (the shared sandbox maps one uid for all of them)" \
+    "grep -q '^syskill [0-9][0-9]* [^ ][^ ]* uid [0-9][0-9]* died yes\$' $O/ns.txt && grep -A1 \" pid=\$(sed -n 's/^syskill \\([0-9]*\\) .*/\\1/p' $O/ns.txt) \" $O/exit-sys.txt | grep -q 'reason=2 (SIGNALED) .*status=9\$'"
+  # AHL 8.3 §5: the thread the app's renderer names to the system (HardwareRenderer: setRenderThread with its tid in the app's
+  # pid namespace) is taken (frameworks-base-0020)
+  chk "no app's render thread is refused by the system (its tid as the app names it)" "! grep -aq 'Failed to set scheduler for RenderThread\|Render thread does not belong to process' $O/logcat.txt"
   # a performance hint session for the app's own thread (its number in its pid namespace): made where the power HAL has them
   for P in $A $AB; do L=$O/app-a.txt; [ $P = $AB ] && L=$O/app-b.txt
     if grep -q "^NSP hint $P unsupported" $L; then echo "note: $P: the power HAL has no hint sessions" >> $O/summary.txt
-    else chk "$P: a performance hint session for its own thread (HintManagerService takes the app's tid)" "! grep -q '^NSP hint $P FAILED' $L && grep -q '^NSP hint $P session made, threads set' $L"; fi; done
+    else chk "$P: a performance hint session for its own thread (HintManagerService takes the app's tid)" "! grep -q '^NSP hint $P FAILED' $L && grep -q '^NSP hint $P session made, threads set' $L"
+      chk "$P: ... and for a thread of its isolated process, as that process names it; a number that names no thread of the app's pid namespace is refused" \
+        "grep -q '^NSP hint-isolated $P session made\$' $L && grep -qE '^NSP hint-none $P (session none|refused SecurityException)\$' $L"; fi; done
   # F2.1: no app process is dumpable (as on a device after the zygote's uid change); a pidfd of another app's process gives
   # none of its descriptors (pidfd_getfd) and no signal (pidfd_send_signal: not in an ancestor pid namespace)
   for L in $O/app-a.txt $O/app-b.txt $O/share-1.txt $O/share-2.txt; do

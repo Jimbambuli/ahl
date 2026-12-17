@@ -126,7 +126,7 @@ if [ "$role" = hal ]; then
     hb=(--ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $WP/product /product --symlink system/system_ext /system_ext "${pr[@]}" --dev /dev)
     [ -n "$sd" ] && hb+=(--bind $sd /dev/socket)
     for a in "${hd[@]}"; do hb+=(--bind $AHL_SYS${a#/data} $a); done; [ -n "$hc" ] && hb+=(--ro-bind $hc /data/app)
-    [ -n "${ad[*]}" ] && hb+=(--bind ${ad[0]} /data --bind ${ad[1]} ${ad[1]})
+    [ -n "${ad[*]}" ] && hb+=(--bind ${ad[0]} /data --bind ${ad[1]} ${ad[1]} --dir /mnt/expand)   # /mnt/expand: init.rc's, empty (no adopted storage; artd's cleanup looks into it)
     # /dev/hwbinder as on a device without HIDL services (hwservicemanager.disabled): libhidl only checks it is there and
     # then answers with no HIDL instances (ServiceManagement.cpp defaultServiceManager1_2: without it a null manager,
     # keystore2's get_hidl_instances dereferences it); nothing opens it
@@ -169,7 +169,7 @@ if [ "$role" = hal ]; then
   hp=; for a in "${hd[@]}"; do mkdir -p ${a%/*} && ln -sfn $AHL_SYS${a#/data} $a; hp+=:$a=$AHL_SYS${a#/data}; done
   [ -n "$hc" ] && mkdir -p /data && ln -sfn $hc /data/app && hp+=:/data/app=$hc
   [ -n "$hp" ] && [ "${1#/vendor/}" = "$1" ] && ie+=(AHL_PATHS=${hp#:})
-  [ -n "${ad[*]}" ] && ln -sfn ${ad[0]} /data
+  [ -n "${ad[*]}" ] && ln -sfn ${ad[0]} /data && mkdir -p /mnt/expand   # (/mnt/expand: as above)
   # the HAL dies with the broker, as natively (--die-with-parent): fd 200 ends once the broker's spawn is gone; this
   # shell then ends the HAL (and, if the HAL ended first, the read). The shell's end alone does not: the sandbox's init
   # (bwrap) stays while any process of it is left. The portal's --watch-bus does not do it either: it misses a spawn whose
@@ -402,7 +402,7 @@ fi
 # the portal maps no uid), no network, nothing of the user. Its /data is the directory R/shell, where the broker puts the
 # shell's socket (ahl.Broker: /data/broker.sock), the client's service manager at /dev/socket/rpc_servicemanager as for
 # every process of the world (libbinder without kernel binder). Standard input and output and the
-# exit status are the command's; 69: there is no broker, or it ended meanwhile (ahl.D).
+# exit status are the command's; 68: there is no broker, nothing of the command was done; 69: it ended meanwhile (ahl.D).
 if [ "$role" = am ]; then
   [ "$1" = cmd ] && shift
   SH=$R/shell; mapfile -t ie < <(cat $WP/environ 2> /dev/null)
@@ -414,7 +414,7 @@ if [ "$role" = am ]; then
     # the command that started the broker (apk-starter: AHL_WAIT): until that one serves, or failed
     if [ -n "$AHL_WAIT" ]; then for i in $(seq 600); do [ -S $SH/broker.sock ] || [ -e $SH/failed ] && break; sleep 0.05; done; fi
     [ -e $SH/failed ] && exit 1
-    [ -S $SH/broker.sock ] || { echo "box.sh: no broker ($SH/broker.sock)" >&2; exit 69; }
+    [ -S $SH/broker.sock ] || { echo "box.sh: no broker ($SH/broker.sock)" >&2; exit 68; }
     mapfile -t ie < $WP/environ
     if [ -n "$FP" ]; then
       fs=(--sandbox --watch-bus --no-network --forward-fd=200 --sandbox-expose-path=$SH "${wpf[@]}" --sandbox-expose-path-ro=$DW/props)
