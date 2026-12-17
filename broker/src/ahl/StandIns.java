@@ -256,6 +256,9 @@ final class StandIns {
                         String pkg = data.readString();
                         int user = data.readInt(), fl = data.readInt();
                         if ((fl & 1) != 0) remove(user, pkg, false);   // FLAG_STORAGE_DE
+                        // with DE: its profiles, as installd's destroy_app_current_profiles and destroy_app_reference_profile,
+                        // unless FLAG_CLEAR_APP_DATA_KEEP_ART_PROFILES
+                        if ((fl & 1) != 0 && (fl & 0x20000) == 0) removeProfiles(user, pkg);
                         if ((fl & 2) != 0) remove(user, pkg, true);    // FLAG_STORAGE_CE
                         if ((fl & 4) != 0) for (String t : new String[] {"data", "media", "obb"}) deleteLinked(external(user, t, pkg));   // FLAG_STORAGE_EXTERNAL
                         // all of user 0's data: the app's place goes with it, the root of its sandbox's /data too (box.sh appzygote)
@@ -357,6 +360,7 @@ final class StandIns {
                 // the inodes of the directories, as installd answers: PackageManager keeps them (a package uninstalled
                 // with DELETE_KEEP_DATA has data while one is not 0, PackageUserState.dataExists)
                 if ((fl & 1) != 0) r.getField("deDataInode").setLong(res[i], make(user, pkg, false));   // FLAG_STORAGE_DE
+                if ((fl & 1) != 0) profiles(user, pkg);   // with DE, as installd's prepare_app_profile_dir
                 if ((fl & 2) != 0) r.getField("ceDataInode").setLong(res[i], make(user, pkg, true));    // FLAG_STORAGE_CE
             }
             if (SEEN.add("installd/" + m)) D.log("stand-in: installd " + m + " (" + args.length + " packages)");
@@ -464,6 +468,39 @@ final class StandIns {
         /** the directory of an app's data of user 0 that its sandbox sees (layout.sh: AHL_APPS) */
         private static java.nio.file.Path shared(String pkg, boolean ce) {
             return java.nio.file.Paths.get(System.getenv("AHL_APPS"), pkg, ce ? "ce" : "de");
+        }
+
+        /** An app's profile directories, as installd's prepare_app_profile_dir: its current profiles
+         *  /data/misc/profiles/cur/USER/PKG (0700, the app's: ART's ProfileSaver in its processes writes primary.prof
+         *  there) and its reference profiles /data/misc/profiles/ref/PKG (0770, artd's: its merge of the current ones,
+         *  from which the background dexopt compiles speed-profile). For user 0 the current one is where the app's
+         *  sandbox has it, AHL_APPS/PKG/prof (box.sh appzygote: /data/misc/profiles/cur/0/PKG there), with a link to it
+         *  here, as the app's data (make): artd reads it by the device's path. */
+        private static void profiles(int user, String pkg) throws java.io.IOException {
+            java.nio.file.Path cur = curProfiles(user, pkg);
+            if (user != 0) prepare(cur, "rwx------");
+            else {
+                java.nio.file.Path real = java.nio.file.Paths.get(System.getenv("AHL_APPS"), pkg, "prof");
+                prepare(real, "rwx------");
+                if (!java.nio.file.Files.isSymbolicLink(cur)) {
+                    if (java.nio.file.Files.isDirectory(cur)) deleteTree(cur);   // no app wrote to one here
+                    java.nio.file.Files.createDirectories(cur.getParent());
+                    java.nio.file.Files.createSymbolicLink(cur, real);
+                }
+            }
+            prepare(java.nio.file.Paths.get("/data/misc/profiles/ref", pkg), "rwxrwx---");
+        }
+        private static java.nio.file.Path curProfiles(int user, String pkg) {
+            return java.nio.file.Paths.get("/data/misc/profiles/cur/" + user + "/" + pkg);
+        }
+        private static void prepare(java.nio.file.Path d, String mode) throws java.io.IOException {
+            java.nio.file.Files.createDirectories(d);
+            java.nio.file.Files.setPosixFilePermissions(d, java.nio.file.attribute.PosixFilePermissions.fromString(mode));
+        }
+        /** an app's current profiles of USER (for user 0 the link and the directory it names) and its reference ones */
+        private static void removeProfiles(int user, String pkg) throws java.io.IOException {
+            deleteLinked(curProfiles(user, pkg));
+            deleteTree(java.nio.file.Paths.get("/data/misc/profiles/ref", pkg));
         }
 
         /** an app's data directory and, for user 0, the link to it */
