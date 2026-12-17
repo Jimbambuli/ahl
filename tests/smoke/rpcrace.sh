@@ -12,8 +12,8 @@
 # both directions, the session's own process adds them (frameworks-native-0038, AHL 8.3 §5: only the session's process),
 # for the server's calls no more than a direction has (16 + 4; frameworks-native-0041).
 # And a session that holds a binder of one of the broker's Java services when the server ends it on the thread of a
-# connection being set up (the client gone, or a connection closed before its init): what a shell command that ends early
-# does to the broker. That thread releases the Java binder, so it has to be one of the Java VM's (frameworks-native-0039).
+# connection being set up (the client gone, or a connection closed before its init; also while the threads of its other
+# connections end it at the same time): what a shell command that ends early does to the broker. That thread releases the Java binder, so it has to be one of the Java VM's (frameworks-native-0039).
 # usage: rpcrace.sh TREE OUTDIR    natively (the part): the world as apk-starter's sandbox (world.sh), the steps in it
 #        rpcrace.sh in OUTDIR      inside the world's sandbox, beside the broker (Flatpak: flatpak/devcase.sh, case rpcrace)
 #        rpcrace.sh check OUTDIR   the checks, appended to OUTDIR/summary.txt; exit 0 if all hold
@@ -62,6 +62,7 @@ if [ "$mode" = check ]; then
   chk "... each refusal told (libbinder's log)" "[ \$(grep -ac 'RpcServer: Connection of pid [0-9]* for the session of pid [0-9]* refused' $O/logcat.txt) -ge $(( 2 * N )) ]"
   chk "$N times a session that holds a Java service's binder, ended on a connection for the server's calls that takes no data: the next one served" "[ \$(grep -c '^heldgone [0-9]*: session ended served\$' $O/race.txt) = $N ]"
   chk "$N times ... ended on a connection for the client's calls closed before its init: the next one served" "[ \$(grep -c '^heldclosed [0-9]*: session ended served\$' $O/race.txt) = $N ]"
+  chk "$N times ... with 8 further connections for its calls, whose threads end it at the same time: the next one served" "[ \$(grep -c '^heldjoined [0-9]*: session ended served\$' $O/race.txt) = $N ]"
   if [ -e $O/callerpid.txt ]; then G=$(sed -n 's/^gpu //p' $O/callerpid.txt)
     chk "a native service's call (gpuservice, pid $G for the broker) to a client outside the app sandboxes carries the service's pid; to a client whose own pid in its pid namespace is that number, pid 0" \
       "[ -n '$G' ] && grep -qE '^callerpid: own $(( G + 1 )) caller $G uid [0-9]+\$' $O/callerpid.txt && grep -qE '^callerpid: own $G caller 0 uid [0-9]+\$' $O/callerpid.txt"
