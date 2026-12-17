@@ -33,6 +33,12 @@ import java.util.concurrent.TimeUnit;
  * desktop does not go idle either: an inhibitor of the desktop's idle through xdg-desktop-portal's Inhibit (in Flatpak, and
  * natively where the desktop has no org.freedesktop.ScreenSaver, as GNOME) or org.freedesktop.ScreenSaver.Inhibit (natively),
  * ended when the policy is SCREEN_TIMEOUT_ACTIVE again.
+ * The desktop's lock screen is Android's (no keyguard of SystemUI in the world): for Android the lock screen is "None", and
+ * the user is present whenever the display wakes, as SystemUI's KeyguardViewMediator has it for that setting
+ * (maybeSendUserPresentBroadcast): ACTION_USER_PRESENT with its flags and options to the current user's profiles and
+ * LockSettingsService's userPresent, at each wake of the display (the desktop unlocked, its screen saver ended, the user back
+ * from idle or the machine's sleep) and once after the boot (BOOT_COMPLETED) while the session is active; a wake before the
+ * boot completed sends it then (KeyguardViewMediator mBootSendUserPresent). Owner's decision 17.12.2026 (G16).
  */
 final class DesktopIdle {
     static final String LOGIN = "org.freedesktop.login1", LOGIN_PATH = "/org/freedesktop/login1", SAVER = "org.freedesktop.ScreenSaver",
@@ -41,24 +47,45 @@ final class DesktopIdle {
     static final int INHIBIT_IDLE = 8;   // the portal's flag: idle
 
     private final PowerManager power;
+    private final Context ctx;
+    private boolean booted, presentAtBoot;           // BOOT_COMPLETED came; the user was present before it
     private boolean idle, locked, saver, sleeping;   // the sources' last values
     private boolean asleep;                          // what was asked of PowerManagerService last
     private ParcelFileDescriptor sleepDelay;         // logind's delay inhibitor of the machine's sleep
     private Dbus sessionBus;                         // for the inhibitor of the desktop's idle
     private Object inhibitor;                        // the portal's request (its path) or the screen saver's cookie
-    /** the calls of the inhibitor in order, off PowerManagerService's threads (a call may take its time) */
+    /** the calls of the inhibitor and USER_PRESENT in order, off PowerManagerService's threads (a call may take its time) */
     private final ThreadPoolExecutor inhibits = new ThreadPoolExecutor(1, 1, 10, TimeUnit.SECONDS, new LinkedBlockingQueue<>());
 
     private DesktopIdle(Context ctx) {
+        this.ctx = ctx;
         power = ctx.getSystemService(PowerManager.class);
         inhibits.allowCoreThreadTimeOut(true);
     }
 
     static void start(Context ctx) {
         DesktopIdle d = new DesktopIdle(ctx);
+        d.presentAtBoot = true;   // the session active from the start: present after the boot (unless it is away then)
         d.logind();
         d.screenSaver();
         d.keepAwake();
+        boolean b;   // (the session's state known: the boot's USER_PRESENT only while it is active)
+        synchronized (DesktopIdle.class) { instance = d; b = bootCompleted; }
+        if (b) d.booted();
+    }
+
+    private static DesktopIdle instance;     // start's (under DesktopIdle.class)
+    private static boolean bootCompleted;    // BOOT_COMPLETED came (under DesktopIdle.class)
+
+    /** Before the boot completes (SystemServices' step boot, ahead of start): BOOT_COMPLETED is heard, whenever it comes */
+    static void beforeBoot(Context ctx) {
+        ctx.registerReceiver(new android.content.BroadcastReceiver() {   // (the process's main thread)
+            @Override public void onReceive(Context c, android.content.Intent i) {
+                DesktopIdle d;
+                synchronized (DesktopIdle.class) { bootCompleted = true; d = instance; }
+                if (d != null) d.booted();
+            }
+        }, new android.content.IntentFilter(android.content.Intent.ACTION_BOOT_COMPLETED));
     }
 
     private void logind() {
@@ -159,5 +186,32 @@ final class DesktopIdle {
         D.log("broker: desktop idle: " + from + ": " + state + ": display " + (away ? "to sleep" : "awake"));
         if (away) power.goToSleep(SystemClock.uptimeMillis(), PowerManager.GO_TO_SLEEP_REASON_APPLICATION, PowerManager.GO_TO_SLEEP_FLAG_NO_DOZE);
         else power.wakeUp(SystemClock.uptimeMillis(), PowerManager.WAKE_REASON_APPLICATION, "ahl: desktop session active");
+        if (!away) userPresent(from);
+        else presentAtBoot = false;
+    }
+
+    private synchronized void booted() {
+        if (booted) return;
+        booted = true;
+        if (presentAtBoot && !asleep) userPresent("boot completed");
+    }
+
+    /** The user is present (the display woke, the desktop's lock screen is the only one): ACTION_USER_PRESENT as SystemUI's
+     *  KeyguardViewMediator sends it (sendUserPresentBroadcast), on the executor inhibits (off the callers' threads) */
+    private static final android.content.Intent USER_PRESENT = new android.content.Intent(android.content.Intent.ACTION_USER_PRESENT)
+            .addFlags(android.content.Intent.FLAG_RECEIVER_REPLACE_PENDING | android.content.Intent.FLAG_RECEIVER_REGISTERED_ONLY_BEFORE_BOOT
+                    | android.content.Intent.FLAG_RECEIVER_VISIBLE_TO_INSTANT_APPS);
+    private synchronized void userPresent(String from) {
+        if (!booted) { presentAtBoot = true; return; }
+        inhibits.execute(() -> {
+            int user = android.app.ActivityManager.getCurrentUser();
+            android.os.Bundle options = android.app.BroadcastOptions.makeBasic()
+                    .setDeferralPolicy(android.app.BroadcastOptions.DEFERRAL_POLICY_UNTIL_ACTIVE)
+                    .setDeliveryGroupPolicy(android.app.BroadcastOptions.DELIVERY_GROUP_POLICY_MOST_RECENT).toBundle();
+            for (int profile : ctx.getSystemService(android.os.UserManager.class).getProfileIdsWithDisabled(user))
+                ctx.sendBroadcastAsUser(USER_PRESENT, android.os.UserHandle.of(profile), null, options);
+            new com.android.internal.widget.LockPatternUtils(ctx).userPresent(user);
+            D.log("broker: desktop idle: " + from + ": the user is present (USER_PRESENT, user " + user + ")");
+        });
     }
 }

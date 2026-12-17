@@ -396,6 +396,7 @@ final class SystemServices {
             call("android.provider.DeviceConfig", "setProperty", new Class<?>[] {String.class, String.class, String.class, boolean.class},
                     "activity_manager", "no_kill_cached_processes_post_boot_completed_duration_millis", "0", false);
             ams.bootAnimationComplete();
+            DesktopIdle.beforeBoot(ctx);   // the user present after the boot (USER_PRESENT), as SystemUI's keyguard hears it
             java.lang.reflect.Method m = com.android.server.am.ActivityManagerService.class.getDeclaredMethod("ensureBootCompleted");
             m.setAccessible(true);
             m.invoke(ams);
