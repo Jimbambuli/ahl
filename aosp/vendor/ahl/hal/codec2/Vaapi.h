@@ -18,11 +18,16 @@ public:
     uint32_t kinds() const { return mKinds; }   // bit mask (1 << ahl_vaapi_kind), 10 bit at AHL_VAAPI_10BIT, encoders at
                                                 // AHL_VAAPI_ENCODES
     int32_t open(uint32_t kind, bool encoder);  // a session socket, or -errno
+    // the picture sizes the GPU's encoder of the kind takes (asked once): false if the helper does not say
+    struct Limits { uint32_t minWidth, minHeight, maxWidth, maxHeight; };
+    bool encoderLimits(uint32_t kind, Limits* out);
 
 private:
     VaapiControl();
     std::mutex mLock;
     uint32_t mKinds = 0;
+    Limits mLimits[AHL_VAAPI_KINDS] = {};
+    bool mLimitsAsked[AHL_VAAPI_KINDS] = {};
 };
 
 // one decoder or encoder of the helper. Every call answers -EPIPE once the helper is gone (the component then fails
