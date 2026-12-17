@@ -52,7 +52,9 @@ snapshot() {
     for p in $runps; do echo "-- $p $(timeout 10 tr '\0' ' ' </proc/$p/cmdline | cut -c1-200)"; timeout 10 head -12 /proc/$p/stack
       for t in /proc/$p/task/*; do echo "$(timeout 10 cat $t/comm) $(timeout 10 cat $t/wchan)"; done | sort | uniq -c; done
   } >"$1" 2>&1
-  for p in $runps; do case "$(cat /proc/$p/comm 2>/dev/null)" in java|dalvikvm*|app_process*|ahl.*|*.*) kill -QUIT $p 2>/dev/null;; esac; done; sleep 3
+  # (the device world's broker and zygotes are named "main": by their command line)
+  for p in $runps; do case "$(cat /proc/$p/comm 2>/dev/null)" in java|dalvikvm*|app_process*|ahl.*|*.*) kill -QUIT $p 2>/dev/null; continue;; esac
+    [ "$(head -c 25 /proc/$p/cmdline 2>/dev/null | tr -d '\0')" = /system/bin/app_process64 ] && kill -QUIT $p 2>/dev/null; done; sleep 3
   # the world's log (one is enough: every process of a world writes to its logd), with those dumps
   for p in $runps; do [ "$(cat /proc/$p/comm 2>/dev/null)" = app_process64 ] && [ -x /proc/$p/root/system/bin/logcat ] &&
     timeout 10 nsenter -t $p -U -m --preserve-credentials /system/bin/logcat -d -b all >"$1.logcat-$p" 2>&1 && [ -s "$1.logcat-$p" ] && break; done
