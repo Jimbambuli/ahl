@@ -13,6 +13,8 @@
 #          (tests/smoke/download.sh, natively the part download)
 #   keep   systest's step keep: a media file in the app's own storage and in its directory of the shared storage, found and
 #          opened by MediaPlayer again in a second run of the Flatpak on the same data (tests/smoke/keep.sh, natively the part keep)
+#   mpris  an app's media session as a player of the desktop (ahl.DesktopMedia, MPRIS 2 on the session bus): its name under
+#          the Flatpak's own, its state, PlayPause and Stop (natively the part mpris)
 #   media  MediaCodec's first H.264 encoder and decoder are the GPU's: the Codec2 HAL's VA-API helper with the runtime's
 #          FFmpeg and libva, its control socket at fd 9 into the HAL's portal sub-sandbox (systest's step codec; natively the
 #          part sys)
@@ -384,6 +386,12 @@ case $C in
     chk "the app's AudioTrack plays (1.5 s written, its head moved)" "grep -qE 'SYS audio track wrote 72000 head [1-9]' $O/app.txt"
     chk "while it plays, the app's own PipeWire node android.app.UID" "[ -n '$U' ] && grep -q '\"node.name\": \"android.app.$U\"' $O/pwdump.json"
     chk "... named as its desktop entry (application.id, application.icon_name), the client still the Flatpak's (portal app id)" "python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); p=[o[\"info\"][\"props\"] for o in d if o.get(\"type\")==\"PipeWire:Interface:Node\" and o[\"info\"][\"props\"].get(\"node.name\")==\"android.app.$U\"][0]; c=[o[\"info\"][\"props\"] for o in d if o.get(\"id\")==p[\"client.id\"]][0]; e=\"$ID.io.github.jimbambuli.ahl.systest\"; sys.exit(not (p.get(\"application.id\")==e and p.get(\"application.icon_name\")==e and c.get(\"pipewire.access.portal.app_id\")==\"$ID\"))' $O/pwdump.json";;
+  mpris)   # the app's media session as a player of the desktop: its name under the Flatpak's own (org.mpris.MediaPlayer2.APPID.*,
+           # which a Flatpak may own without a further right), its state, the desktop's PlayPause and Stop
+    N=org.mpris.MediaPlayer2.$ID.io.github.jimbambuli.ahl.systest
+    chk "the app with an active media session is a player of the desktop ($N)" "grep -q \"'$N'\" $O/names.txt"
+    chk "... the session's state and metadata" "grep -q \"'PlaybackStatus': <'Paused'>\" $O/player.txt && grep -q \"'xesam:title': <'Titel ä'>\" $O/player.txt"
+    chk "... the desktop's PlayPause plays, its Stop ends the session and the player" "grep -q 'SYS mediasession onPlay' $O/app.txt && grep -q 'SYS mediasession released' $O/app.txt && ! grep -q \"'$N'\" $O/names-after.txt";;
   media)   # MediaCodec's first H.264 encoder and decoder are the GPU's (the Codec2 HAL's VA-API helper with the runtime's FFmpeg
            # and libva, its socket at fd 9 into the HAL's portal sub-sandbox): 10 flat pictures through both, luma as written
     chk "MediaCodec's first H.264 encoder and decoder are c2.ahl.avc.encoder and c2.ahl.avc.decoder" "grep -q 'SYS codec avc encoder c2.ahl.avc.encoder decoder c2.ahl.avc.decoder' $O/app.txt"

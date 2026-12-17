@@ -166,6 +166,22 @@ case $C in
     for i in $(seq 300); do grep -qs 'SYS audio track state' $O/logcat.txt && break; sleep 0.1; done; sleep 0.5; : > $O/audio-now
     for i in $(seq 300); do grep -qs 'SYS audio track wrote' $O/logcat.txt && break; sleep 0.1; done
     grep -h 'SYS audio' $O/logcat.txt > $O/app.txt;;   # the PipeWire graph now (devcase.sh)
+  mpris)   # systest's step mediasession: the app's session as a player on the session bus (devcase.sh); the desktop's calls from here
+    N=org.mpris.MediaPlayer2.io.github.Jimbambuli.ApkStarter.io.github.jimbambuli.ahl.systest
+    sh package install -S $(stat -c %s $A/systest.apk) < $A/systest.apk > $O/install.txt 2>&1
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.systest/.Main --es io.github.jimbambuli.ahl.steps mediasession > $O/start.txt 2>&1
+    for i in $(seq 300); do grep -qs 'SYS mediasession active' $O/logcat.txt && break; sleep 0.1; done
+    names() { gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus --method org.freedesktop.DBus.ListNames; }
+    for i in $(seq 100); do names | grep -q "'$N'" && break; sleep 0.1; done
+    names > $O/names.txt 2>&1
+    gdbus call --session --dest $N --object-path /org/mpris/MediaPlayer2 --method org.freedesktop.DBus.Properties.GetAll org.mpris.MediaPlayer2.Player > $O/player.txt 2>&1
+    gdbus call --session --dest $N --object-path /org/mpris/MediaPlayer2 --method org.mpris.MediaPlayer2.Player.PlayPause > $O/calls.txt 2>&1
+    for i in $(seq 100); do grep -qs 'SYS mediasession onPlay' $O/logcat.txt && break; sleep 0.1; done
+    gdbus call --session --dest $N --object-path /org/mpris/MediaPlayer2 --method org.mpris.MediaPlayer2.Player.Stop >> $O/calls.txt 2>&1
+    for i in $(seq 100); do grep -qs 'SYS mediasession released' $O/logcat.txt && break; sleep 0.1; done
+    for i in $(seq 100); do names | grep -q "'$N'" || break; sleep 0.1; done
+    names > $O/names-after.txt 2>&1
+    grep -h 'SYS mediasession' $O/logcat.txt > $O/app.txt;;
   media)   # systest's step codec: the first H.264 encoder and decoder through MediaCodec (devcase.sh)
     sh package install -S $(stat -c %s $A/systest.apk) < $A/systest.apk > $O/install.txt 2>&1
     sh activity start-activity -W -n io.github.jimbambuli.ahl.systest/.Main --es io.github.jimbambuli.ahl.steps codec > $O/start.txt 2>&1
