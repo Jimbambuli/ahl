@@ -936,8 +936,9 @@ void dataOffer(void* data, wl_data_device*, wl_data_offer* o) {
     st->offers[o];
     wl_data_offer_add_listener(o, &kOffer, st);
 }
-// the types of a drag the broker takes: text (as the clipboard's) and links or files (text/uri-list)
-constexpr const char* kDragTypes[] = {"text/uri-list", "text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "TEXT", "STRING"};
+// the types of a drag the broker takes: text (as the clipboard's), links or files (text/uri-list) and files as the document
+// portal's transfer (a file manager's to a sandboxed program)
+constexpr const char* kDragTypes[] = {"application/vnd.portal.filetransfer", "text/uri-list", "text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "TEXT", "STRING"};
 
 // a drag of the desktop over a window of Android's (DesktopDrag): told with its types and place (display pixels); nothing is
 // accepted before the broker says that a window there takes drags

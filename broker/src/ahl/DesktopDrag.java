@@ -28,8 +28,9 @@ import java.util.concurrent.Executors;
  *    (WindowManagerInternal.startExternalDrag, frameworks-base-0036: no pointer of Android's moves, the windows that take
  *    drags get DRAG_STARTED, the drag's location, its drop and DRAG_ENDED as from an app's drag), answers "drag accept N 1|0"
  *    (a window that takes drags is under it: wl_data_offer.accept) and reads the data on the drop through pipes it gives the
- *    bridge ("drag receive N TYPE", wl_data_offer.receive): text, links and files (text/uri-list; a file:// of the desktop
- *    as a document of AhlDesktopFiles' provider, which the drop's window reads with its DragAndDropPermissions, as a drag of
+ *    bridge ("drag receive N TYPE", wl_data_offer.receive): text, links and files (text/uri-list, or a FileTransfer of the
+ *    document portal, as a file manager offers its files to a sandboxed program; a file of the desktop as a document of
+ *    AhlDesktopFiles' provider, which the drop's window reads with its DragAndDropPermissions, as a drag of
  *    that provider's package). The end: "drag done N 1|0" (a window consumed the drop: wl_data_offer.finish);
  *  - an app's drag that may leave its window (View.DRAG_FLAG_GLOBAL; WindowManager tells its start, IDragDropCallback
  *    .dragStarted, frameworks-base-0036): its text and links go to the bridge in a memfd with "drag start T U" (T bytes of
@@ -45,6 +46,9 @@ final class DesktopDrag {
 
     private static final String[] TEXT = {"text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "TEXT", "STRING"};
     private static final String URIS = "text/uri-list";
+    // the desktop's files as a transfer of the document portal (what a file manager offers a sandboxed program: its key;
+    // RetrieveFiles gives the files' paths in the document portal for this program)
+    private static final String TRANSFER = "application/vnd.portal.filetransfer";
     private static final ExecutorService ONE = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "desktop-drag"); t.setDaemon(true); return t; });
 
@@ -94,8 +98,8 @@ final class DesktopDrag {
         end();
         String text = null;
         for (String t : TEXT) if (types.contains(t)) { text = t; break; }
-        List<String> uris = null;
-        if (types.contains(URIS)) {   // its URIs now: a file's type is its name's (the description is the drag's start's)
+        List<String> uris = types.contains(TRANSFER) ? transfer(n) : null;   // (a file manager's paths: not ours to open in a sandbox)
+        if (uris == null && types.contains(URIS)) {   // its URIs now: a file's type is its name's (the description is the drag's start's)
             String l = read(n, URIS);
             if (l != null) {
                 uris = new ArrayList<>();
@@ -193,6 +197,28 @@ final class DesktopDrag {
     private static void end() {
         if (inToken != null) wm.cancelExternalDrag(inToken);
         inNo = null; inToken = null;
+    }
+
+    /** the files of the desktop's drag N as file:// URIs of the document portal (its FileTransfer's key); null: none */
+    private static List<String> transfer(String n) {
+        String key = read(n, TRANSFER);
+        if (key == null || key.trim().isEmpty()) return null;
+        try {
+            Dbus b = Dbus.session();
+            try {
+                Object[] r = b.call("org.freedesktop.portal.Documents", "/org/freedesktop/portal/documents", "org.freedesktop.portal.FileTransfer",
+                        "RetrieveFiles", "sa{sv}", key.trim(), new java.util.HashMap<String, Object>());
+                List<String> uris = new ArrayList<>();
+                Object v = r != null && r.length > 0 ? r[0] : null;
+                if (v instanceof Object[]) for (Object o : (Object[]) v) uris.add(android.net.Uri.fromFile(new java.io.File(o.toString())).toString());
+                else if (v instanceof java.util.Collection) for (Object o : (java.util.Collection<?>) v) uris.add(android.net.Uri.fromFile(new java.io.File(o.toString())).toString());
+                D.log("desktop drag: the desktop's drag " + n + ": " + uris.size() + " files of the document portal's transfer");
+                return uris.isEmpty() ? null : uris;
+            } finally { b.close(); }
+        } catch (Dbus.Error | RuntimeException e) {
+            D.log("desktop drag: the desktop's drag " + n + ": the document portal's transfer: " + e);
+            return null;
+        }
     }
 
     /** the desktop's drag N in TYPE, through a pipe given to the bridge; null: none, too large, or not in time */
