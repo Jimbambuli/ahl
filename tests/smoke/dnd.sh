@@ -10,7 +10,9 @@
 #    gets its text; the app hears DRAG_ENDED (result false: Android's drag ended without a drop) and takes clicks afterwards;
 #  - an app's drag within its window (no DRAG_FLAG_GLOBAL) stays Android's: nothing of it reaches the desktop;
 #  - a file of the desktop (file://, text/uri-list) dragged onto the app's window: a content URI (AhlDesktopFiles' provider),
-#    not readable before the app takes its DragAndDropPermissions, readable after.
+#    not readable before the app takes its DragAndDropPermissions, readable after; the same file as a FileTransfer of the
+#    document portal (application/vnd.portal.filetransfer: what a file manager offers a sandboxed program), retrieved by the
+#    broker (the test session's document portal).
 # usage: dnd.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); B=$T/broker; P=io.github.jimbambuli.ahl.win
 C=${AHL_TEST_COMPOSITOR:-kwin}; case $C in kwin|mutter) ;; *) echo "dnd.sh: AHL_TEST_COMPOSITOR kwin or mutter" >&2; exit 2;; esac
@@ -79,11 +81,11 @@ T1=$(grep -oE "hwc3-wayland: task [0-9]+: app $P " $L | head -1 | awk '{print $3
 waitfor "hwc3-wayland: -> broker: shown $T1( |\$)" 20; sleep 2
 # the desktop's program (#7f3f1f): the compositors place it over the app's middle; a drag on its right part moves it 600 px
 # to the left, beside the app's window
-desk() { $T/own/bin/testdnd "$@" > /dev/null 2>> $D & DP=$!; dwait 'testdnd .* shown' 10 $1; sleep 1; shot d$1
-  read -r x y w h < <(area d$1 7f3f1f)
+desk() { local n=$1; shift; "$@" > /dev/null 2>> $D & DP=$!; dwait 'testdnd .* shown' 10 $n; sleep 1; shot d$n
+  read -r x y w h < <(area d$n 7f3f1f)
   if [ -n "$h" ]; then a=(abs $((x + 80)) $((y + h / 2)) sleep 80 btn 272 1 sleep 60); for i in $(seq 30); do a+=(abs $((x + 80 - 20 * i)) $((y + h / 2)) sleep 16); done
     input "${a[@]}" btn 272 0 sleep 300; fi; sleep 1; }
-: > $D; NS=1; desk $NS dropped-text-R6c
+: > $D; desk 1 $T/own/bin/testdnd dropped-text-R6c
 shot one; read -r XD YD WD HD < <(area one 7f3f1f); read -r XW YW WW HW < <(area one 3366cc)
 # (an external drag moves no pointer of Android's: the bridge's touches before and after)
 TB=$(grep -c 'hwc3-wayland: pointer button' $L)
@@ -117,11 +119,19 @@ waitfor 'WINT drag ended Main result' 10 $((NE + 2)); sleep 1
 # 4. a file of the desktop onto the app's window
 kill $DP 2>/dev/null; wait $DP 2>/dev/null; sleep 1
 mkdir -p $O/files; echo file-content-R6c > $O/files/dropped-R6c.txt
-NS=2; desk $NS file://$O/files/dropped-R6c.txt
+desk 2 $T/own/bin/testdnd file://$O/files/dropped-R6c.txt
 shot five; read -r XD YD WD HD < <(area five 7f3f1f); read -r XW YW WW HW < <(area five 3366cc)
 NF=$(grep -c 'WINT drag ended Main result' $L)
 [ -n "$HD" ] && [ -n "$HW" ] && drag $((XD + 20)) $((YD + HD / 2)) $((XW + WW / 2)) $((YW + HW * 3 / 4))
 waitfor 'WINT drag ended Main result' 10 $((NF + 1)); dwait 'testdnd .* (finished|cancelled)' 5 2
+# 5. the file as a FileTransfer of the document portal (as a file manager offers it to a sandboxed program): the test session's
+# permission store and document portal (FUSE in its runtime directory)
+kill $DP 2>/dev/null; wait $DP 2>/dev/null; sleep 1
+desk 3 bash $B/dndportal.sh $O/portal $T/own/bin/testdnd --ft file://$O/files/dropped-R6c.txt
+shot six; read -r XD YD WD HD < <(area six 7f3f1f); read -r XW YW WW HW < <(area six 3366cc)
+NF=$(grep -c 'WINT drag ended Main result' $L)
+[ -n "$HD" ] && [ -n "$HW" ] && drag $((XD + 20)) $((YD + HD / 2)) $((XW + WW / 2)) $((YW + HW * 3 / 4))
+waitfor 'WINT drag ended Main result' 10 $((NF + 1)); dwait 'testdnd .* (finished|cancelled)' 5 3
 
 touch $O/done; for i in $(seq 100); do kill -0 $BW 2>/dev/null || break; sleep 0.1; done
 kill -KILL -- -$BW 2>/dev/null; for i in $(seq 100); do pgrep -s $BW > /dev/null || break; sleep 0.1; done
@@ -140,6 +150,7 @@ chk "... the app hears DRAG_ENDED, result false (Android's drag ended without a 
 chk "the app's drag within its window (no DRAG_FLAG_GLOBAL) out of the window stays Android's: nothing of it at the desktop" "grep -q 'desktop drag: an app.s drag (uid [0-9]*) within its window: Android.s' $O/broker.log && ! grep -q 'received carried' $D"
 chk "a file of the desktop onto the app's window: DRAG_STARTED of its type (text/plain), a content URI not readable before the app takes its permissions" "grep -q 'desktop drag: the desktop.s drag [0-9]* over the world at .*: text/plain' $O/broker.log && grep -qE 'WINT drop Main file text/plain before take [A-Za-z]*Exception' $L"
 chk "... readable after requestDragAndDropPermissions; the source hears it finished" "grep -q 'WINT drop Main file permissions true read file-content-R6c' $L && [ \$(grep -c 'testdnd .* finished' $D) -ge 2 ]"
+chk "the file as the document portal's transfer (FileTransfer: a file manager's offer to a sandboxed program): the broker retrieves it, the app reads it after taking its permissions" "grep -q 'testdnd .* filetransfer key' $D && grep -q 'desktop drag: the desktop.s drag [0-9]*: 1 files of the document portal.s transfer' $O/broker.log && [ \$(grep -c 'WINT drop Main file permissions true read file-content-R6c' $L) -ge 2 ]"
 chk "no crash" "! grep -aqE 'FATAL EXCEPTION|Fatal signal' $L && ! grep -q 'protocol error' $L"
 chk "every process ended with the test: the world's and the compositor" "! pgrep -s $BW > /dev/null && ! kill -0 $KP 2>/dev/null"
 mkdir -p $O/log; cp -r $H/log/. $O/log/ 2>/dev/null; findmnt -rn -o TARGET | grep -q "^$H" || rm -rf $H
