@@ -164,4 +164,10 @@
     <string name="back_key_taken">このショートカットは予約済みか、すでに使われています。</string>
     <string name="debug_app">デバッグアプリ</string>
     <string name="debug_app_failed">デバッグアプリを変更できません（%1$s）</string>
+    <string name="window_minimize">「%1$s」を最小化する</string>
+    <string name="window_maximize">「%1$s」を最大化する</string>
+    <string name="window_restore">「%1$s」を元に戻す</string>
+    <string name="window_close">「%1$s」を閉じる</string>
+    <string name="window_home">ホーム</string>
+    <string name="window_overview">最近</string>
 </resources>

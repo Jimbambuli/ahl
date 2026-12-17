@@ -164,4 +164,10 @@
     <string name="back_key_taken">Deze sneltoets is gereserveerd of al in gebruik.</string>
     <string name="debug_app">Foutopsporingsapp</string>
     <string name="debug_app_failed">Kan de foutopsporingsapp niet wijzigen (%1$s)</string>
+    <string name="window_minimize">%1$s minimaliseren</string>
+    <string name="window_maximize">%1$s maximaliseren</string>
+    <string name="window_restore">%1$s herstellen</string>
+    <string name="window_close">%1$s sluiten</string>
+    <string name="window_home">Startscherm</string>
+    <string name="window_overview">Overzicht</string>
 </resources>

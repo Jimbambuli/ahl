@@ -164,4 +164,10 @@
     <string name="back_key_taken">Questa scorciatoia è riservata o già in uso.</string>
     <string name="debug_app">App di debug</string>
     <string name="debug_app_failed">Impossibile cambiare l\'app di debug (%1$s)</string>
+    <string name="window_minimize">Riduci a icona %1$s</string>
+    <string name="window_maximize">Ingrandisci %1$s</string>
+    <string name="window_restore">Ripristina %1$s</string>
+    <string name="window_close">Chiudi %1$s</string>
+    <string name="window_home">Home</string>
+    <string name="window_overview">Panoramica</string>
 </resources>

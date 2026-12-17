@@ -164,4 +164,10 @@
     <string name="back_key_taken">Це сполучення зарезервоване або вже зайняте.</string>
     <string name="debug_app">Застосунок для налагодження</string>
     <string name="debug_app_failed">Не вдається змінити застосунок для налагодження (%1$s)</string>
+    <string name="window_minimize">Згорнути додаток %1$s</string>
+    <string name="window_maximize">Розгорнути додаток %1$s</string>
+    <string name="window_restore">Відновити додаток %1$s</string>
+    <string name="window_close">Закрити додаток %1$s</string>
+    <string name="window_home">Головна</string>
+    <string name="window_overview">Огляд</string>
 </resources>

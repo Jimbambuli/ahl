@@ -164,4 +164,10 @@
     <string name="back_key_taken">Dieses Kürzel ist reserviert oder schon vergeben.</string>
     <string name="debug_app">Debug-App</string>
     <string name="debug_app_failed">Die Debug-App lässt sich nicht ändern (%1$s)</string>
+    <string name="window_minimize">%1$s minimieren</string>
+    <string name="window_maximize">%1$s maximieren</string>
+    <string name="window_restore">%1$s wiederherstellen</string>
+    <string name="window_close">%1$s schliessen</string>
+    <string name="window_home">Startbildschirm</string>
+    <string name="window_overview">Übersicht</string>
 </resources>

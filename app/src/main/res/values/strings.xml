@@ -164,4 +164,11 @@
     <string name="back_key_taken">This shortcut is reserved or already taken.</string>
     <string name="debug_app">Debug app</string>
     <string name="debug_app_failed">Cannot change the debug app (%1$s)</string>
+    <!-- the window bars of the world (ahl.WindowBar): the buttons' accessibility texts, as WMShell's caption and SystemUI's navigation bar -->
+    <string name="window_minimize">Minimize %1$s</string>
+    <string name="window_maximize">Maximize %1$s</string>
+    <string name="window_restore">Restore %1$s</string>
+    <string name="window_close">Close %1$s</string>
+    <string name="window_home">Home</string>
+    <string name="window_overview">Overview</string>
 </resources>
