@@ -33,6 +33,27 @@ if [ "$C" = docfile ]; then unset AHL_HOME; D=$XDG_DATA_HOME/ahl
   timeout 60 apk-starter stop > $O/stop.txt 2>&1; echo "stop rc $?" >> $O/stop.txt; sleep 2
   cp $D/log/broker.log $O/broker.log 2>/dev/null; cp -r $D/log $O/ 2>/dev/null; exit 0
 fi
+# jdwp: the world as the user starts it; apk-starter --debug of a debuggable app (st_dbg) and of one that is not (st), the
+# JDWP handshake and VirtualMachine.Version through the socket it names (ahl.Jdwp: the control socket a hard link in the
+# portal sub-sandbox's /dev/socket, no further path of the portal call)
+if [ "$C" = jdwp ]; then unset AHL_HOME; D=$XDG_DATA_HOME/ahl
+  t0=$(date +%s); timeout 120 apk-starter boot > $O/boot.txt 2>&1; echo "boot rc $? $(( $(date +%s)-t0 )) s" >> $O/boot.txt
+  timeout 120 apk-starter install $A/st.apk > $O/install-st.txt 2>&1; timeout 120 apk-starter install $A/st_dbg.apk >> $O/install-st.txt 2>&1
+  timeout 60 apk-starter --debug io.github.jimbambuli.ahl.st > $O/nodebug.txt 2>&1; echo "rc $?" >> $O/nodebug.txt
+  timeout 60 apk-starter --debug io.github.jimbambuli.ahl.stdbg > $O/debug.txt 2>&1; echo "rc $?" >> $O/debug.txt
+  S=$(sed -n 's/^JDWP of io.github.jimbambuli.ahl.stdbg (it waits for a debugger): //p' $O/debug.txt)
+  timeout 60 python3 -I -c 'import socket, struct, sys
+s = socket.socket(socket.AF_UNIX); s.settimeout(20); s.connect(sys.argv[1]); s.sendall(b"JDWP-Handshake")
+h = b""
+while len(h) < 14: h += s.recv(14 - len(h))
+s.sendall(struct.pack(">IIBBB", 11, 1, 0, 1, 1)); r = b""
+while len(r) < 11: r += s.recv(11 - len(r))
+n, i, f, e = struct.unpack(">IIBH", r); print("handshake", h.decode(), "version reply", i, hex(f), e); s.sendall(struct.pack(">IIBBB", 11, 2, 0, 1, 9))' "$S" > $O/jdwp.txt 2>&1
+  for i in $(seq 200); do grep -qs 'ST create' $D/log/io.github.jimbambuli.ahl.stdbg.log && break; sleep 0.1; done
+  ls $D/run/sock/ > $O/sock.txt 2>&1
+  timeout 60 apk-starter stop > $O/stop.txt 2>&1; echo "stop rc $?" >> $O/stop.txt; sleep 2
+  cp $D/log/broker.log $O/broker.log 2>/dev/null; cp -r $D/log $O/ 2>/dev/null; exit 0
+fi
 # setup, setupneg: the world as the user starts it, apk-starter in the Flatpak (the broker an instance of its own), then the
 # starter app's setups of Aurora Store and microG (tests/probes/setup/setupcheck.sh); apk-starter stop ends it
 if [ "$C" = setup ] || [ "$C" = setupneg ]; then
