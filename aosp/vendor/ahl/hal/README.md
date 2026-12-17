@@ -116,6 +116,8 @@ an error status or the failure callback), never silently:
 - advertising: periodic advertising, a set's own address (its type, reading it), directed and anonymous advertising, a
   number of advertising events, a GATT server of a set's own; interval and tx power are BlueZ's to take; a scan response
   holds each kind of data once; no advertising at all without the adapter's role peripheral;
+- a device's alias (`BluetoothDevice.setAlias`) is the desktop's: refused after AOSP's checks, also for an app with a
+  companion device association, which on a device may set it (a named rejection, decision of 17.12.2026);
 - the adapter: its name, its visibility and its settings are the desktop's (read only); switching: Android's Bluetooth
   "off" ends the world's session with BlueZ and never switches the desktop's adapter off, "on" switches it on (the
   dialog of `ACTION_REQUEST_ENABLE`, or an app of a target SDK before 33 as on a device); no HCI (vendor commands, a
