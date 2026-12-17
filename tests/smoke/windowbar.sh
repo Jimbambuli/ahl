@@ -273,6 +273,10 @@ RB=$(cat $O/resize-band.txt 2>/dev/null)
 chk "a drag on the band right of the window resizes it from its right edge: $RB" "grep -q 'hwc3-wayland: task $T1: resize from the band, edges 8' $L && grep -qE 'last [0-9]+x[0-9]+ after [0-9.]+ s' <<< '$RB' && awk -v t=\$(sed -n 's/.* after \\([0-9.]*\\) s.*/\\1/p' <<< '$RB') 'BEGIN {exit !(t <= 1.5)}'"
 [ $C = kwin ] && echo "info resize on KWin's border (bar system): $(cat $O/resize-sys.txt 2>/dev/null)" >> $O/summary.txt
 [ $C = mutter ] && echo "info resize by Mutter's keys (Alt+F8): $(cat $O/resize-keys.txt 2>/dev/null)" >> $O/summary.txt
+# Mutter takes the keyboard at Alt+F8 with Alt held (hello has its press, the release goes to Mutter): wl_keyboard.leave lets
+# go of it for Android, no key repeats of a held Alt (then Escape would be Alt+Escape, HOME: Generic.kcm)
+AR=$(grep -c "HELLO key down KEYCODE_ALT_LEFT task $T1" $L)
+[ $C = mutter ] && chk "the desktop took the keyboard while Alt was held (Alt+F8): Android let go of it ($AR presses of Alt at hello, no repeats)" "[ $AR -ge 1 ] && [ $AR -le 2 ] && grep -q 'HELLO key up KEYCODE_ALT_LEFT task $T1' $L"
 echo "info resize on the bridge's band: $RB" >> $O/summary.txt
 read -r MX MY _ _ < <(area moved); read -r RX RY _ _ < <(area req)
 chk "the bar's request move, from the held press: the window followed the pointer by 100,50 (from $RX,$RY to $MX,$MY)" "grep -q 'hwc3-wayland: task $T1: move 0 0 asked of the desktop' $L && [ -n '$MY' ] && [ -n '$RY' ] && awk -v d=\$(( MX - RX )) -v e=\$(( MY - RY )) 'BEGIN {exit !(d > 90 && d < 110 && e > 40 && e < 60)}'"
