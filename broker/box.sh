@@ -126,7 +126,7 @@ if [ "$role" = hal ]; then
     hb=(--ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $WP/product /product --symlink system/system_ext /system_ext "${pr[@]}" --dev /dev)
     [ -n "$sd" ] && hb+=(--bind $sd /dev/socket)
     for a in "${hd[@]}"; do hb+=(--bind $AHL_SYS${a#/data} $a); done; [ -n "$hc" ] && hb+=(--ro-bind $hc /data/app)
-    [ -n "${ad[*]}" ] && hb+=(--bind ${ad[0]} /data --bind ${ad[1]} ${ad[1]})
+    [ -n "${ad[*]}" ] && hb+=(--bind ${ad[0]} /data --bind ${ad[1]} ${ad[1]} --dir /mnt/expand)   # /mnt/expand: init.rc's, empty (no adopted storage; artd's cleanup looks into it)
     # /dev/hwbinder as on a device without HIDL services (hwservicemanager.disabled): libhidl only checks it is there and
     # then answers with no HIDL instances (ServiceManagement.cpp defaultServiceManager1_2: without it a null manager,
     # keystore2's get_hidl_instances dereferences it); nothing opens it
@@ -169,7 +169,7 @@ if [ "$role" = hal ]; then
   hp=; for a in "${hd[@]}"; do mkdir -p ${a%/*} && ln -sfn $AHL_SYS${a#/data} $a; hp+=:$a=$AHL_SYS${a#/data}; done
   [ -n "$hc" ] && mkdir -p /data && ln -sfn $hc /data/app && hp+=:/data/app=$hc
   [ -n "$hp" ] && [ "${1#/vendor/}" = "$1" ] && ie+=(AHL_PATHS=${hp#:})
-  [ -n "${ad[*]}" ] && ln -sfn ${ad[0]} /data
+  [ -n "${ad[*]}" ] && ln -sfn ${ad[0]} /data && mkdir -p /mnt/expand   # (/mnt/expand: as above)
   # the HAL dies with the broker, as natively (--die-with-parent): fd 200 ends once the broker's spawn is gone; this
   # shell then ends the HAL (and, if the HAL ended first, the read). The shell's end alone does not: the sandbox's init
   # (bwrap) stays while any process of it is left. The portal's --watch-bus does not do it either: it misses a spawn whose
