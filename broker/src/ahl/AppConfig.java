@@ -16,7 +16,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * What Android has no place for: the starter's settings of one app and its desktop entry. Kept in /data/system/app-config
  * ("PACKAGE KEY VALUE"), taken over when the app's process starts next:
  *   sdk    the Android version the app sees (Build.VERSION.SDK_INT)      mouse  1: the left mouse button is a finger
- *   debug  debug | full: every start is recorded                         size   WxH (dp): of its windows; the last one the desktop gave
+ *   debug  debug | full: every start is recorded                         size   WxH (dp): of a new window of it (DesktopTasks)
  *   menu   off: no desktop entry is made when it is installed
  *   offered  1: its desktop entry was offered in this installation (DesktopEntries: once per installation); not a setting
  * An app removed with its data (PackageEvents) takes its keys along; uninstall -k (its data kept) keeps them.
