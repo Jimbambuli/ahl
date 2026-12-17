@@ -22,11 +22,12 @@ import java.util.UUID;
  * A failure is the exception's class name in the field. On a device every path of these is one below /data or
  * /storage/emulated: the directories are mount points or plain directories there; /data/user/0 is a symbolic link to
  * /data/data in an app's mount namespace (Zygote isolateAppData), so the credential protected data resolves to /data/data/PKG.
- * Then "NSP legacy PKG link=L same=S canon=C list=N,... program-list=M,... program-real=R kept=K": L what /data/user/0 is a link
+ * Then "NSP legacy PKG link=L same=S canon=C list=N,... program-list=M,... program-fd=R kept=K": L what /data/user/0 is a link
  * to, S whether a file written in the Context's files directory reads the same by /data/data/PKG/files and is written back by
  * that path, C the canonical path of /data/data/PKG/files, N the names /data/data lists ("-": it cannot be listed, as on a
- * device), M and R the same for a program the app runs (ls /data/data, realpath /data/user/0/PKG/files), K what an earlier
- * run of the step left in its files directory ("kept", "-": nothing).
+ * device), M what a program the app runs lists (ls /data/data), R the kernel's name of a descriptor of
+ * /data/user/0/PKG/files that program has (readlink of /proc/self/fd/N, as the app's own descriptors: its device path), K what
+ * an earlier run of the step left in its files directory ("kept", "-": nothing).
  * With other PKG (an app of another uid) and host PATH (that app's data as the broker's sandbox has it):
  *   "NSP nopath PKG WHAT PATH realpath=eERRNO|R canon=C list=N|-" for the other's device paths and PATH: none resolves or lists.
  */
@@ -110,15 +111,15 @@ class Paths {
         if (l == null) list = "-"; else { java.util.Arrays.sort(l); list = String.join(",", l); }
         String[] pl = program("/system/bin/ls", "/data/data");
         String plist = pl == null ? "-" : pl.length == 0 ? "none" : String.join(",", pl);
-        String[] pr = program("/system/bin/realpath", "/data/user/0/" + pkg + "/files");
-        String preal = pr == null || pr.length != 1 ? "-" : pr[0];
+        String[] pr = program("/system/bin/sh", "-c", "readlink /proc/self/fd/3 3< /data/user/0/" + pkg + "/files");
+        String pfd = pr == null || pr.length != 1 ? "-" : pr[0];
         try {
             File k = new File(old, "legacy-kept");
             kept = k.exists() ? new String(java.nio.file.Files.readAllBytes(k.toPath())) : "-";
             java.nio.file.Files.write(k.toPath(), "kept".getBytes());
         } catch (Exception e) { kept = ex(e); }
         NsProbe.log("legacy " + pkg + " link=" + link + " same=" + same + " canon=" + canon(old) + " list=" + list
-            + " program-list=" + plist + " program-real=" + preal + " kept=" + kept);
+            + " program-list=" + plist + " program-fd=" + pfd + " kept=" + kept);
     }
 
     /** a program run as an app runs one (Runtime.exec): the lines of its output, sorted, or null if it failed */
