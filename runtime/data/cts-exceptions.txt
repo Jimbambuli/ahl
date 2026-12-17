@@ -41,9 +41,6 @@ android.net.cts.DnsResolverTest#testRawQueryNXDomainInlineWithPrivateDns
 android.net.cts.DnsResolverTest#testRawQueryNXDomainWithPrivateDns
 android.net.cts.MultinetworkApiTest#testResNApiNXDomainPrivateDns
 
-[technically open: NetworkWatchlistService runs (data/system-services.txt step watchlist; `cmd network_watchlist set-test-config` succeeds), but ConnectivityService.getNetworkWatchlistConfigHash, served in the broker for the app, looks up "network_watchlist" with the app's calling identity: the broker's service manager (ahl.Broker.Sm.canFind) checks an in-process lookup against the app's context (untrusted_app may not find network_watchlist_service), where servicemanager on a device sees system_server as the caller]
-android.net.cts.NetworkWatchlistTest#testGetWatchlistConfigHash
-
 [technically open, service not started: UsbService (Context.USB_SERVICE: UsbManager null in setUp, every test of the class): SystemServer starts it only with FEATURE_USB_HOST or FEATURE_USB_ACCESSORY, which the world does not declare (its host side on the kernel's devices went with the old path; AHL 8.3 §8: the USB portal)]
 android.usb.cts.UsbPortStatusApiTest#test_UsbApiDataStatusDisabledDockCheck
 android.usb.cts.UsbPortStatusApiTest#test_UsbApiDataStatusGadgetModeCheck
@@ -128,7 +125,7 @@ android.app.uiautomation.cts.UiAutomationTest#testWindowContentFrameStats_NoAnim
 [technically open: UiAutomationShellTest#testExecuteShellCommand_script gives the device's sh a script on stdin and gets no output; the other cases (echo, stdin, stderr, an invalid command and program) pass since the shell's commands are in the device world; cause not examined]
 android.app.uiautomation.cts.UiAutomationShellTest#testExecuteShellCommand_script
 
-[IntentTests (one parameterized test, ctsresult.py compares its cases as one name): 7 of 96 cases fail. resetTaskIfNeeded reset-task_reparent_affinity_in, reset-task_reparent_affinity_in_and_out, test-1, test-3, test-4, test-5: FLAG_ACTIVITY_RESET_TASK_IF_NEEDED does not reparent activities with allowTaskReparenting into the task of their affinity (ResetTargetTaskHelper), on the desktop that would move an activity's window from one toplevel to another, not built; forResult/test-15: not examined yet]
+[IntentTests (one parameterized test, ctsresult.py compares its cases as one name): 7 of 96 cases fail. resetTaskIfNeeded reset-task_reparent_affinity_in, reset-task_reparent_affinity_in_and_out, test-1, test-3, test-4, test-5: named limit (owner's decision 17.12.2026, pendency G14): FLAG_ACTIVITY_RESET_TASK_IF_NEEDED does not reparent activities with allowTaskReparenting into the task of their affinity (ResetTargetTaskHelper); on the desktop each task is a window of its own (an xdg_toplevel), and the reparenting would move an activity's window from one toplevel to another, which is not built; forResult/test-15: not examined, technically open]
 android.server.wm.intent.IntentTests#verify
 
 [named deviation (AHL 8.3 §6.1, §10): the root, /dev and the /data skeleton an app sees are its own sandbox's (a portal sub-sandbox makes the device's paths as links in a root of its own, which stays writable to it; natively the same layout); nothing in them is another app's or the world's, the device world's partitions are read only (testSystemMountedRO, testVendorMountedRO, testOdmMountedRO, testOemMountedRO pass); testRootDirectoryNotWritable and testAllOtherDirectoriesNotWritable pass since the sandbox' Landlock layer for /sys (jni/seal.h seal_sys_view), not because the root is read only: their probe creates a file open for reading too, which the layer refuses in / itself, and / is not listed (a file opened for writing only or a directory can still be made there)]
@@ -188,13 +185,12 @@ android.bluetooth.cts.BluetoothA2dpTest#setBufferLengthMillis
 [technically open (target system): the machine's kernel has no CONFIG_ANON_VMA_NAME (Fedora: "is not set"; prctl PR_SET_VMA gives EINVAL), so smaps names no anonymous mapping ([anon:dalvik-...]) and getProcessMemoryInfo has the total PSS of a process but 0 for its Dalvik and native parts, which the test wants above 0; on a kernel with the option the parts are there]
 android.app.cts.ActivityManagerMemoryInfoTest#testGetProcessMemoryInfo
 
-[technically open: the colours of an encoder's input surface. The VA-API helper lets the GPU's video processor convert the RGB picture; Mesa's (gallium/frontends/va/postproc.c) converts RGB to YUV with BT.709's matrix whatever is asked, the encoders (c2.ahl.*.encoder) name no colour aspects in the stream, and the decoded picture is shown with BT.601's: (0,136,0) comes back as (12,160,5), (236,50,186) as (220,21,182), at all three sizes. The cases with buffer input pass. Needs the encoders' and decoders' colour aspects (C2_PARAMKEY_COLOR_ASPECTS, the stream's VUI, the data space of a decoded buffer) in a round of its own]
+[technically open: the colours of an encoder's input surface. The VA-API helper lets the GPU's video processor convert the RGB picture; Mesa's (gallium/frontends/va/postproc.c) converts RGB to YUV with BT.709's matrix whatever is asked. The encoders write that into the stream's VUI and the decoders report it (colour aspects, the data space of a decoded buffer), but the decoded picture is still sampled with BT.601's: (0,136,0) comes back as (12,160,5), (236,50,186) as (220,21,182). Mesa's Vulkan runtime takes a YUV buffer's model from u_gralloc's colour info, which its CrOS backend (the product's gralloc0) does not have. The cases with buffer input pass]
 android.media.codec.cts.EncodeDecodeTest#testEncodeDecodeVideoFromSurfaceToSurface
 android.media.codec.cts.EncodeDecodeTest#testEncodeDecodeVideoFromSurfaceToSurfaceNdk
 android.media.codec.cts.EncodeDecodeTest#testEncodeDecodeVideoFromSurfaceToPersistentSurface
 android.media.codec.cts.EncodeDecodeTest#testEncodeDecodeVideoFromSurfaceToPersistentSurfaceNdk
 android.media.codec.cts.DecodeEditEncodeTest#testVideoEdit
-android.media.decoder.cts.DecoderTest#testH264ColorAspects
 
 [the machine's clock is the desktop's (AHL 8.3 §4): AlarmManager.setTime needs CAP_SYS_TIME, which the world has not ("SystemClockTime: Unable to set rtc ...: Operation not permitted")]
 android.alarmmanager.cts.TimeChangeTests#rtcAlarmsRescheduled

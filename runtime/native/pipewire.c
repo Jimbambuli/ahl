@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #include "pipewire.h"
 
@@ -149,6 +150,7 @@ static struct object {
     uint32_t device;      // a node's device.id
     uint8_t is_node, is_input, usb, headset, hdmi;
     int32_t card, pcm;    // its ALSA card and PCM device, -1: none
+    char bt[18];          // its Bluetooth device's address (api.bluez5.address), "" if none
     struct pw_proxy* proxy;
     struct spa_hook listener;
     char name[128], description[128];
@@ -176,6 +178,8 @@ static void on_object_info(struct object* o, const struct spa_dict* props) {
     v = spa_dict_lookup(props, "alsa.device");
     if (v == NULL) v = spa_dict_lookup(props, "api.alsa.pcm.device");
     o->pcm = v != NULL ? (int32_t)strtol(v, NULL, 10) : -1;
+    v = spa_dict_lookup(props, "api.bluez5.address");
+    snprintf(o->bt, sizeof(o->bt), "%s", v != NULL ? v : "");
     const char* name = spa_dict_lookup(props, PW_KEY_NODE_NAME);
     const char* desc = spa_dict_lookup(props, PW_KEY_NODE_DESCRIPTION);
     if (desc == NULL) desc = spa_dict_lookup(props, PW_KEY_DEVICE_DESCRIPTION);
@@ -312,8 +316,38 @@ EXPORT int32_t ahl_pw_clock(uint32_t* quantum, uint32_t* rate) {
     return *quantum != 0 && *rate != 0 ? 0 : -ENODATA;
 }
 
+// the node of the device with Android's address device (pipewire.h, ahl_pw_open) into node (with the loop's lock held):
+// false if the sound server has none (then the stream goes where the desktop says)
+static uint8_t device_node(const char* device, uint8_t is_input, char* node, size_t size) {
+    int32_t card = -1, pcm = -1;
+    const uint8_t alsa = sscanf(device, "card=%d;device=%d", &card, &pcm) == 2;
+    unsigned b[6];
+    const uint8_t mac = !alsa && strlen(device) == 17 &&
+            sscanf(device, "%2x:%2x:%2x:%2x:%2x:%2x", &b[0], &b[1], &b[2], &b[3], &b[4], &b[5]) == 6;
+    for (uint32_t i = 0; i < AHL_PW_OBJECTS; i++) {
+        const struct object* o = &objects[i];
+        if (o->id == 0 || !o->is_node || o->is_input != is_input || o->name[0] == '\0') continue;
+        const struct object* dev = NULL;
+        for (uint32_t j = 0; j < AHL_PW_OBJECTS && dev == NULL; j++) {
+            if (objects[j].id != 0 && !objects[j].is_node && objects[j].id == o->device) dev = &objects[j];
+        }
+        uint8_t match;
+        if (alsa) {
+            const int32_t c = o->card >= 0 ? o->card : dev != NULL ? dev->card : -1;
+            match = c == card && (o->pcm >= 0 ? o->pcm : 0) == pcm;
+        } else if (mac) {
+            const char* a = o->bt[0] != '\0' ? o->bt : dev != NULL ? dev->bt : "";
+            match = strcasecmp(a, device) == 0;
+        } else {
+            match = strcmp(o->name, device) == 0;
+        }
+        if (match) { snprintf(node, size, "%s", o->name); return 1; }
+    }
+    return 0;
+}
+
 EXPORT ahl_pw_stream* ahl_pw_open(uint8_t is_input, uint32_t rate, uint32_t channels, uint32_t format,
-                                  uint32_t buffer_frames, const char* name, const char* app) {
+                                  uint32_t buffer_frames, const char* name, const char* app, const char* device) {
     enum spa_audio_format f = spa_format(format);
     if (f == SPA_AUDIO_FORMAT_UNKNOWN || channels == 0 || channels > SPA_AUDIO_MAX_CHANNELS || rate == 0) return NULL;
     if (!client()) return NULL;
@@ -356,6 +390,12 @@ EXPORT ahl_pw_stream* ahl_pw_open(uint8_t is_input, uint32_t rate, uint32_t chan
     pw_thread_loop_lock(s->loop);
     int32_t r = client_connect();
     if (r < 0) { pw_thread_loop_unlock(s->loop); pw_properties_free(props); ahl_pw_close(s); return NULL; }
+    // a device Android routes the stream to: its node, as the desktop's mixer moves a stream there (the session manager
+    // keeps the target while the node is there, and moves the stream to the default one when it goes)
+    char target[128];
+    if (device != NULL && device[0] != '\0' && device_node(device, is_input, target, sizeof(target))) {
+        pw_properties_set(props, PW_KEY_TARGET_OBJECT, target);
+    }
     s->stream = pw_stream_new(pw.core, name, props);
     if (s->stream != NULL) pw_stream_add_listener(s->stream, &s->listener, &EVENTS, s);
     uint8_t pod[1024];

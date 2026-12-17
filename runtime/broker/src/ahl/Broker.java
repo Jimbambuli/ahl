@@ -55,8 +55,20 @@ final class Broker {
     }
 
     static final class Sm extends android.os.IServiceManager.Stub {
+        /** The caller of the service manager. On a device it is a process of its own: whatever identity a thread of
+         *  system_server holds while it serves an app (Binder.getCallingUid in that call), its lookup reaches servicemanager
+         *  as system_server's. Here another process' call arrives as a transaction (onTransact: an RPC session), this
+         *  process' own code calls the methods (ServiceManager.sServiceManager, RpcLoader's InProcessServiceManager);
+         *  REMOTE counts the transactions the thread serves here. A call of this process is the system's (system_server:
+         *  uid 1000), a transaction's the identity libbinder gives it (cleared within: this process') */
+        private static final ThreadLocal<int[]> REMOTE = ThreadLocal.withInitial(() -> new int[1]);
+        static int callerUid() { return REMOTE.get()[0] > 0 ? Binder.getCallingUid() : Process.SYSTEM_UID; }
+        static int callerPid() { return REMOTE.get()[0] > 0 ? Binder.getCallingPid() : Process.myPid(); }
         @Override public boolean onTransact(int code, android.os.Parcel d, android.os.Parcel r, int f) throws android.os.RemoteException {
+            int[] n = REMOTE.get();
+            n[0]++;
             try { return super.onTransact(code, d, r, f); } catch (AbstractMethodError e) { throw unimplemented(this, code); }
+            finally { n[0]--; }
         }
         /** AHL's own services, which AOSP's policy does not know (on a device the product's policy would give them a type):
          *  the thread priority service for every process of an app, isolated ones too (libahl_d_rt: setpriority), the starter's
@@ -66,12 +78,12 @@ final class Broker {
          *  app alone (the Bluetooth uid), no other process of the system or of an app finds it; the service checks its
          *  callers' uid itself as well. */
         static final String BLUETOOTH_HELPER = "ahl.bluetooth";
-        /** servicemanager's Access::canFind for the calling uid. The system's uids (system_server, the native services, the
+        /** servicemanager's Access::canFind for the caller (callerUid). The system's uids (system_server, the native services, the
          *  shell) find every service: their domains are not modelled here (a named deviation: no domain per native service).
          *  An app's process is checked as servicemanager checks it: its SELinux context (appContext) against the service's in
          *  service_contexts, by AOSP's compiled policy (AHL 8.3 §6.2). */
         static boolean canFind(String n) {
-            int uid = Binder.getCallingUid();
+            int uid = callerUid();
             if (n.equals(BLUETOOTH_HELPER)) return UserHandle.getAppId(uid) == Process.BLUETOOTH_UID;
             if (UserHandle.getAppId(uid) < Process.FIRST_APPLICATION_UID) return true;
             Boolean own = OWN_FOR_ISOLATED.get(n);
@@ -105,19 +117,19 @@ final class Broker {
             // the system services of this process (SystemServices.boot) and the system's native processes (uid 1000, and the
             // native services' own uids: keystore2) add theirs, as on a device (servicemanager: the SELinux contexts of
             // system_server and the native services)
-            if (Binder.getCallingPid() == Process.myPid() || Binder.getCallingUid() == Process.SYSTEM_UID || Hals.nativeUid(Binder.getCallingUid())) {
+            if (callerPid() == Process.myPid() || callerUid() == Process.SYSTEM_UID || Hals.nativeUid(callerUid())) {
                 // servicemanager's binderDied: a dead process' service is not handed out any more (its next process adds it again)
-                if (Binder.getCallingPid() == Process.myPid()) SERVICES.put(n, b);
+                if (callerPid() == Process.myPid()) SERVICES.put(n, b);
                 else if (!Hals.addRemote(n, b, "broker: service ")) return;
                 Rpc.serviceAdded(n, b); Hals.notifyAdded(n, b); return;
             }
-            D.log("broker: service " + n + " not added from uid " + Binder.getCallingUid() + " pid " + Binder.getCallingPid() + ": no process of the system");
-            throw new SecurityException("addService not allowed for uid " + Binder.getCallingUid()); // servicemanager: SELinux denies apps
+            D.log("broker: service " + n + " not added from uid " + callerUid() + " pid " + callerPid() + ": no process of the system");
+            throw new SecurityException("addService not allowed for uid " + callerUid()); // servicemanager: SELinux denies apps
         }
         /** servicemanager's canAddService as far as addService above has it: no app adds a service. Which of the system's
          *  processes added the one named is checked by its pid (ClientCallbacks). */
         private static void mayAdd() {
-            if (UserHandle.getAppId(Binder.getCallingUid()) >= Process.FIRST_APPLICATION_UID) throw new SecurityException("SELinux denied for service.");
+            if (UserHandle.getAppId(callerUid()) >= Process.FIRST_APPLICATION_UID) throw new SecurityException("SELinux denied for service.");
         }
         /** a lazy service (LazyServiceRegistrar: ART's artd) hears whether it has clients, and unregisters before it exits */
         public void registerClientCallback(String n, IBinder b, android.os.IClientCallback c) {

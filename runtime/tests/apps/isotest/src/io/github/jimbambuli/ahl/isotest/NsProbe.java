@@ -267,6 +267,16 @@ public class NsProbe extends Activity {
             if (d < 0 || !"proc".equals(w[d + 1])) continue;
             log("procmount " + pkg + " " + w[4] + " nspid " + field(w[4] + "/self/status", "NSpid") + " pidns " + link(w[4] + "/self/ns/pid"));
         }
+        // a service the system looks up for the app, which the app itself does not find (network_watchlist, Svc.SYSTEM):
+        // ConnectivityService's hash of the watchlist's configuration, from NetworkWatchlistService
+        String wh;
+        try {
+            byte[] h = getSystemService(android.net.ConnectivityManager.class).getNetworkWatchlistConfigHash();
+            StringBuilder x = new StringBuilder();
+            if (h != null) for (byte b : h) x.append(String.format("%02X", b));
+            wh = h == null ? "null" : x.toString();
+        } catch (Exception e) { wh = e.getClass().getSimpleName(); }
+        log("watchlist " + pkg + " hash " + wh);
         // the services an app finds on a device, and some only the system finds (init's lazy artd among them)
         for (String l : (Svc.probe(pkg, Svc.APP) + Svc.probe(pkg, Svc.SYSTEM) + Svc.list(pkg) + Keys.probe(pkg) + Props.probe(pkg)).split("\n")) log(l);
         log("marker " + pkg + " " + m.getPath() + " " + m.getCanonicalPath());

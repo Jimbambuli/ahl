@@ -6,11 +6,12 @@ index 673b2db..2bf5ba2 100644
      LOG_ALWAYS_FATAL_IF(shutdownTrigger == nullptr,
                          "FdTrigger argument is required so we don't get stuck in the connect call "
                          "if the server process shuts down.");
+-    for (size_t tries = 0; tries < 5; tries++) {
 +    size_t queueFullTries = 0;
-     for (size_t tries = 0; tries < 5; tries++) {
++    for (size_t tries = 0; tries < 5 + queueFullTries; tries++) {
          if (tries > 0) usleep(10000);
  
-@@ -726,6 +727,23 @@ status_t singleSocketConnection(const RpcSocketAddress& addr,
+@@ -726,6 +727,21 @@ status_t singleSocketConnection(const RpcSocketAddress& addr,
  
          if (0 != TEMP_FAILURE_RETRY(connect(transportFd.fd.get(), addr.addr(), addr.addrSize()))) {
              int connErrno = errno;
@@ -19,16 +20,14 @@ index 673b2db..2bf5ba2 100644
 +                // socket's queue is full (unix(7), connect(2)), this socket stays unconnected.
 +                // POLLOUT and SO_ERROR below report nothing of that, and the first write would
 +                // fail with ENOTCONN (many clients connecting at once: each session starts with
-+                // several connections). The server takes the queued ones: again on a new socket,
-+                // for up to 10 s; these tries do not count as failures.
++                // several connections). The server takes the queued ones: again on a new socket
++                // after 10 ms, for up to 10 s; these tries do not count as failures.
 +                if (shutdownTrigger->isTriggered()) return DEAD_OBJECT;
-+                if (++queueFullTries > 2000) {
++                if (++queueFullTries > 1000) {
 +                    ALOGE("Could not connect socket at %s: its listener's queue stayed full",
 +                          addr.toString().c_str());
 +                    return -EAGAIN;
 +                }
-+                usleep(5000);
-+                tries--;
 +                continue;
 +            }
              if (connErrno == EAGAIN || connErrno == EINPROGRESS) {

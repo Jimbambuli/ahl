@@ -12,11 +12,13 @@
 
 #include <C2AllocatorGralloc.h>
 #include <C2PlatformSupport.h>
+#include <Codec2Mapper.h>
 #include <SimpleC2Component.h>
 #include <SimpleC2Interface.h>
 #include <aidl/android/hardware/graphics/common/PlaneLayoutComponentType.h>
 #include <android-C2Buffer.h>
 #include <log/log.h>
+#include <media/stagefright/foundation/ColorUtils.h>
 #include <media/stagefright/foundation/MediaDefs.h>
 #include <ui/GraphicBufferMapper.h>
 
@@ -107,6 +109,27 @@ public:
                 .withFields({C2F(mSyncFramePeriod, value).any()})
                 .withSetter(Setter<decltype(*mSyncFramePeriod)>::StrictValueWithNoDeps)
                 .build());
+        // the colour aspects as C2SoftAvcEnc has them: the client's of the input, and those the stream's VUI says
+        // (process() sets the matrix and range of an RGB input to what the GPU's conversion makes)
+        auto fields = [](auto& p) {
+            return std::vector<C2ParamFieldValues>{
+                    C2F(p, range).inRange(C2Color::RANGE_UNSPECIFIED, C2Color::RANGE_OTHER),
+                    C2F(p, primaries).inRange(C2Color::PRIMARIES_UNSPECIFIED, C2Color::PRIMARIES_OTHER),
+                    C2F(p, transfer).inRange(C2Color::TRANSFER_UNSPECIFIED, C2Color::TRANSFER_OTHER),
+                    C2F(p, matrix).inRange(C2Color::MATRIX_UNSPECIFIED, C2Color::MATRIX_OTHER)};
+        };
+        addParameter(DefineParam(mColorAspects, C2_PARAMKEY_COLOR_ASPECTS)
+                .withDefault(new C2StreamColorAspectsInfo::input(0u, C2Color::RANGE_UNSPECIFIED,
+                        C2Color::PRIMARIES_UNSPECIFIED, C2Color::TRANSFER_UNSPECIFIED, C2Color::MATRIX_UNSPECIFIED))
+                .withFields(fields(mColorAspects))
+                .withSetter(ColorAspectsSetter)
+                .build());
+        addParameter(DefineParam(mCodedColorAspects, C2_PARAMKEY_VUI_COLOR_ASPECTS)
+                .withDefault(new C2StreamColorAspectsInfo::output(0u, C2Color::RANGE_LIMITED,
+                        C2Color::PRIMARIES_UNSPECIFIED, C2Color::TRANSFER_UNSPECIFIED, C2Color::MATRIX_UNSPECIFIED))
+                .withFields(fields(mCodedColorAspects))
+                .withSetter(CodedColorAspectsSetter, mColorAspects)
+                .build());
     }
 
     static C2R SizeSetter(bool, const C2P<C2StreamPictureSizeInfo::input>& oldMe, C2P<C2StreamPictureSizeInfo::input>& me) {
@@ -125,6 +148,21 @@ public:
         if (me.v.value <= 4096) me.set().value = 4096;   // as C2SoftAvcEnc
         return C2R::Ok();
     }
+    static C2R ColorAspectsSetter(bool, C2P<C2StreamColorAspectsInfo::input>& me) {
+        if (me.v.range > C2Color::RANGE_OTHER) me.set().range = C2Color::RANGE_OTHER;
+        if (me.v.primaries > C2Color::PRIMARIES_OTHER) me.set().primaries = C2Color::PRIMARIES_OTHER;
+        if (me.v.transfer > C2Color::TRANSFER_OTHER) me.set().transfer = C2Color::TRANSFER_OTHER;
+        if (me.v.matrix > C2Color::MATRIX_OTHER) me.set().matrix = C2Color::MATRIX_OTHER;
+        return C2R::Ok();
+    }
+    static C2R CodedColorAspectsSetter(bool, C2P<C2StreamColorAspectsInfo::output>& me,
+                                       const C2P<C2StreamColorAspectsInfo::input>& client) {
+        me.set().range = client.v.range;
+        me.set().primaries = client.v.primaries;
+        me.set().transfer = client.v.transfer;
+        me.set().matrix = client.v.matrix;
+        return C2R::Ok();
+    }
     // the encoder chooses the level for the size, frame rate and bit rate itself; the value set stays as asked
     static C2R ProfileLevelSetter(bool, C2P<C2StreamProfileLevelInfo::output>&) { return C2R::Ok(); }
 
@@ -141,10 +179,12 @@ public:
     std::shared_ptr<C2StreamBitrateInfo::output> mBitrate;
     std::shared_ptr<C2StreamProfileLevelInfo::output> mProfileLevel;
     std::shared_ptr<C2StreamRequestSyncFrameTuning::output> mRequestSync;
+    std::shared_ptr<C2StreamColorAspectsInfo::input> mColorAspects;
 
 private:
     std::shared_ptr<C2StreamUsageTuning::input> mUsage;
     std::shared_ptr<C2StreamSyncFrameIntervalTuning::output> mSyncFramePeriod;
+    std::shared_ptr<C2StreamColorAspectsInfo::output> mCodedColorAspects;
 };
 
 // The dma-buf of an input block and its planes as the helper imports them (VaapiSession::Input): RGBA or RGBX (one plane,
@@ -307,6 +347,24 @@ private:
         in->rateNum = static_cast<uint32_t>(std::lround(mIntf->mFrameRate->value * 1000.));
         in->rateDen = 1000u;
         in->profile = profileIdc(mIntf->mProfileLevel->profile);
+        // the VUI's colour description: the client's aspects; for an RGB input the GPU's video processor converts with
+        // the BT.709 matrix to limited range (Mesa's postproc.c, whatever is asked), so the stream says that
+        C2StreamColorAspectsInfo::input coded(0u, mIntf->mColorAspects->range, mIntf->mColorAspects->primaries,
+                                               mIntf->mColorAspects->transfer, mIntf->mColorAspects->matrix);
+        if (in->fourcc == AHL_VAAPI_FOURCC_ABGR8888 || in->fourcc == AHL_VAAPI_FOURCC_XBGR8888) {
+            coded.matrix = C2Color::MATRIX_BT709;
+            coded.range = C2Color::RANGE_LIMITED;
+        }
+        ColorAspects sf;
+        if (!C2Mapper::map(coded.primaries, &sf.mPrimaries)) sf.mPrimaries = ColorAspects::PrimariesUnspecified;
+        if (!C2Mapper::map(coded.range, &sf.mRange)) sf.mRange = ColorAspects::RangeUnspecified;
+        if (!C2Mapper::map(coded.matrix, &sf.mMatrixCoeffs)) sf.mMatrixCoeffs = ColorAspects::MatrixUnspecified;
+        if (!C2Mapper::map(coded.transfer, &sf.mTransfer)) sf.mTransfer = ColorAspects::TransferUnspecified;
+        int32_t primaries, transfer, matrix;
+        bool full;
+        ColorUtils::convertCodecColorAspectsToIsoAspects(sf, &primaries, &transfer, &matrix, &full);
+        in->colour = {static_cast<uint8_t>(primaries), static_cast<uint8_t>(transfer), static_cast<uint8_t>(matrix),
+                      static_cast<uint8_t>(sf.mRange == ColorAspects::RangeUnspecified ? 0 : full ? 2 : 1)};
         if (mIntf->mRequestSync->value) {
             *flags |= AHL_VAAPI_FLAG_SYNC;
             C2StreamRequestSyncFrameTuning::output clear(0u, C2_FALSE);

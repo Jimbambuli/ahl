@@ -13,10 +13,14 @@
 // processes that share the area, on /dev/socket/PROP_SERVICE_NAME (bionic's PROP_MSG_SETPROP2 protocol,
 // system/core/init/property_service.cpp): ro. properties are set once; ctl. messages (ctl.start, ctl.stop, ctl.restart NAME)
 // go to the world's init for its native services, the broker (ahl.Hals: /dev/socket/ahl_control, one line NAME=VALUE), from
-// a sender AOSP's policy lets send them (init's CheckControlPropertyPerms). The sender's context is the one its starter gave
-// it (AHL_SELINUX_CONTEXT, which external-selinux-0001's getcon answers in that process; the kernel has no SELinux here, so
-// no getpeercon): a named deviation from init, which asks the kernel. Only processes of the world's own sandbox reach this
-// socket (the broker as system_server); apps, the shell and the native services' sandboxes have none.
+// a sender AOSP's policy lets send them (init's CheckControlPropertyPerms). Every other property a process outside the
+// world's own sandbox sets (a native service, box.sh hal) is checked as init checks it (CheckMacPerms): the policy's
+// property_service set of the sender's context on the property's context of the property contexts. The sender's context
+// is the one its starter gave it (AHL_SELINUX_CONTEXT, which external-selinux-0001's getcon answers in that process; the
+// kernel has no SELinux here, so no getpeercon): a named deviation from init, which asks the kernel. The processes of the
+// world's own sandbox (its mount namespace: init's role in device-world.sh, the broker as system_server and as init's
+// service manager ahl.Hals, which sets init.svc.*) set the others unchecked, as before: a named deviation. The world's own
+// sandbox and the native services' sandboxes reach this socket; apps and the shell have none.
 // sys.powerctl (PowerManagerService.lowLevelShutdown/lowLevelReboot, at the end of ShutdownThread) is init's shutdown: the
 // property service sets it, answers and ends; the init role (broker/device-world.sh) then ends the world.
 #include <dirent.h>
@@ -87,19 +91,25 @@ void control(const std::string& name, const std::string& value) {
 
 // The SELinux context of the process at the other end of connection c: AHL_SELINUX_CONTEXT of its environment (above);
 // empty if it has none, or if it is gone (with a pidfd of the peer: the process read is still the peer, not one that
-// reused its pid)
-std::string sourceContext(int32_t c, ucred* cr) {
+// reused its pid). own: the process is one of the world's own sandbox (this process' mount namespace); false where that
+// cannot be read
+std::string sourceContext(int32_t c, ucred* cr, bool* own) {
+    *own = false;
     socklen_t n = sizeof(*cr);
     if (getsockopt(c, SOL_SOCKET, SO_PEERCRED, cr, &n) != 0) return "";
     int32_t pidfd = -1;
     n = sizeof(pidfd);
     if (getsockopt(c, SOL_SOCKET, SO_PEERPIDFD, &pidfd, &n) != 0) pidfd = -1;   // a kernel before 6.5: the pid alone
-    std::string env, context;
-    const bool read = android::base::ReadFileToString("/proc/" + std::to_string(cr->pid) + "/environ", &env);
+    std::string env, context, mnt, myMnt;
+    const std::string proc = "/proc/" + std::to_string(cr->pid);
+    const bool read = android::base::ReadFileToString(proc + "/environ", &env);
+    bool sameMnt = android::base::Readlink(proc + "/ns/mnt", &mnt) && android::base::Readlink("/proc/self/ns/mnt", &myMnt) &&
+            mnt == myMnt;
     if (pidfd >= 0) {
-        if (pidfd_send_signal(pidfd, 0, nullptr, 0) != 0) env.clear();
+        if (pidfd_send_signal(pidfd, 0, nullptr, 0) != 0) { env.clear(); sameMnt = false; }
         close(pidfd);
     }
+    *own = sameMnt;
     constexpr std::string_view kVar = "AHL_SELINUX_CONTEXT=";
     if (read) for (const std::string& v : android::base::Split(env, std::string(1, '\0'))) {
         if (android::base::StartsWith(v, kVar)) context = v.substr(kVar.size());
@@ -127,9 +137,10 @@ bool checkControlPerms(const android::properties::PropertyInfoArea* info, const 
     return checkMacPerms(target, source);
 }
 
-// init's PropertySet: ro. properties only once, others updated or added; a control message for the broker, if the sender may
+// init's PropertySet: ro. properties only once, others updated or added; a control message for the broker, if the sender may;
+// any other property, if the sender may (init's CheckPermissions) or is of the world's own sandbox (own, above)
 uint32_t setProperty(const android::properties::PropertyInfoArea* info, const std::string& name, const std::string& value,
-                     const std::string& source, const ucred& cr) {
+                     const std::string& source, bool own, const ucred& cr) {
     if (name.empty() || (value.size() >= PROP_VALUE_MAX && !android::base::StartsWith(name, "ro."))) return PROP_ERROR_INVALID_VALUE;
     if (android::base::StartsWith(name, "ctl.")) {
         if (!checkControlPerms(info, name, value, source)) {
@@ -139,6 +150,16 @@ uint32_t setProperty(const android::properties::PropertyInfoArea* info, const st
         }
         control(name, value);
         return PROP_SUCCESS;
+    }
+    if (!own) {
+        const char* target = nullptr;
+        const char* type = nullptr;
+        info->GetPropertyInfo(name.c_str(), &target, &type);
+        if (!checkMacPerms(target, source)) {
+            std::cerr << "ahl_property_area: permission denied to set '" << name << "' (" << (target ? target : "no context")
+                      << ") from uid " << cr.uid << " pid " << cr.pid << " (" << (source.empty() ? "no context" : source) << ")" << std::endl;
+            return PROP_ERROR_PERMISSION_DENIED;
+        }
     }
     const prop_info* pi = __system_property_find(name.c_str());
     if (pi != nullptr) {
@@ -252,8 +273,9 @@ int32_t serve(const std::string& path, const std::string& trie) {
         std::string name, value;
         if (readFully(c, &cmd, sizeof(cmd)) && cmd == PROP_MSG_SETPROP2 && readString(c, &name) && readString(c, &value)) {
             ucred cr{};
-            const std::string source = sourceContext(c, &cr);
-            result = setProperty(info, name, value, source, cr);
+            bool own = false;
+            const std::string source = sourceContext(c, &cr, &own);
+            result = setProperty(info, name, value, source, own, cr);
         }
         if (result != PROP_SUCCESS) std::cerr << "ahl_property_area: " << name << " not set: " << result << std::endl;
         TEMP_FAILURE_RETRY(write(c, &result, sizeof(result)));
