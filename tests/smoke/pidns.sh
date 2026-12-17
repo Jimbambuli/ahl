@@ -128,7 +128,7 @@ if [ "$mode" = in ]; then
   run $A --es step flood --ei seconds 20; wait_done $A flood
   sh activity force-stop $AB >> $O/start.txt 2>&1
   for i in $(seq 100); do [ -e /proc/$PB ] || break; sleep 0.1; done
-  echo "stopped $AB $PB $([ -e /proc/$PB ] && echo alive || echo gone)" >> $O/ns.txt
+  echo "stopped $AB $PB $([ -e /proc/$PB ] && echo alive || echo gone) $(awk '{print "state", $3, "parent", $4}' /proc/$PB/stat 2>/dev/null)" >> $O/ns.txt
   run $AB --es step mark; wait_done $AB mark 2
   echo "flood-during-restart $(lines $A | grep -q '^NSP flood .* ended ' && echo ended || echo running)" >> $O/ns.txt
   read -r IB2 PB2 < <(forked $AB); echo "restarted $AB $PB2 inner $IB2" >> $O/ns.txt
