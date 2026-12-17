@@ -4,6 +4,7 @@
 // also as text/uri-list (the URI and CRLF). Logs what the target does with it. Also a drop target: text dropped on it is
 // taken as a copy and logged ("received TEXT"), as a text editor would. --ft first: the files also as a FileTransfer of the
 // document portal on the session bus (application/vnd.portal.filetransfer, its key), as Dolphin or Nautilus offer them.
+// A press on its right part (x >= 60) moves its window instead (the tests place it beside an app's window that way).
 // --clip first: a program with the clipboard, as a text editor (tests/smoke/clipboard.sh; a drag on it moves its window, no drag
 // and drop): when it gets the keyboard it makes
 // TEXT the selection (text/plain;charset=utf-8, text/plain, UTF8_STRING; text/html as <i>TEXT</i>), with the serial of that
@@ -187,13 +188,14 @@ static void k_key(void *d, struct wl_keyboard *k, uint32_t serial, uint32_t t, u
 static void k_mods(void *d, struct wl_keyboard *k, uint32_t serial, uint32_t a, uint32_t b, uint32_t c, uint32_t g) { (void)d; (void)k; (void)serial; (void)a; (void)b; (void)c; (void)g; }
 static const struct wl_keyboard_listener kbd_l = {k_keymap, k_enter, k_leave, k_key, k_mods, NULL};   // wl_seat version 1
 
-static void p_enter(void *d, struct wl_pointer *p, uint32_t s, struct wl_surface *sf, wl_fixed_t x, wl_fixed_t y) { (void)d; (void)p; (void)s; (void)sf; (void)x; (void)y; }
+static double p_x;   // the pointer's x on the window
+static void p_enter(void *d, struct wl_pointer *p, uint32_t s, struct wl_surface *sf, wl_fixed_t x, wl_fixed_t y) { (void)d; (void)p; (void)s; (void)sf; (void)y; p_x = wl_fixed_to_double(x); }
 static void p_leave(void *d, struct wl_pointer *p, uint32_t s, struct wl_surface *sf) { (void)d; (void)p; (void)s; (void)sf; }
-static void p_motion(void *d, struct wl_pointer *p, uint32_t t, wl_fixed_t x, wl_fixed_t y) { (void)d; (void)p; (void)t; (void)x; (void)y; }
+static void p_motion(void *d, struct wl_pointer *p, uint32_t t, wl_fixed_t x, wl_fixed_t y) { (void)d; (void)p; (void)t; (void)y; p_x = wl_fixed_to_double(x); }
 static struct xdg_toplevel *tl;
 static void p_button(void *d, struct wl_pointer *p, uint32_t serial, uint32_t t, uint32_t b, uint32_t st) {
     (void)d; (void)p; (void)t;
-    if (b == 0x110 && st && clip_mode && tl) { xdg_toplevel_move(tl, seat, serial); LOG("move"); return; }   // --clip: a drag moves the window
+    if (b == 0x110 && st && (clip_mode || p_x >= 60) && tl) { xdg_toplevel_move(tl, seat, serial); LOG("move"); return; }   // --clip, the right part: a drag moves the window
     if (b != 0x110 || !st || !dd || clip_mode) return;   // BTN_LEFT pressed: the drag starts (its implicit grab; --clip: none)
     struct wl_data_source *src = wl_data_device_manager_create_data_source(ddm);
     wl_data_source_add_listener(src, &src_l, NULL);
