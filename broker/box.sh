@@ -322,7 +322,7 @@ if [ "$role" = appzygote ]; then
   # descriptor to spare (16 per message), a copy of the idmaps of its overlays in its own root, made at its start (NAMED
   # DEVIATION: there the app could change that copy, which only its own process reads, and sees no other idmap)
   RC=$(readlink -f $AHL_SYS)/resource-cache; mkdir -p $RC
-  OC=; for o in $AHL_APP_OVERLAYS; do [ "${o#/data/app/}" != "$o" ] && OC+=" $(dirname ${o#/data/app/})"; done
+  OC=; for o in $AHL_APP_OVERLAYS; do [ "${o#/data/app/}" = "$o" ] || OC+=" $(dirname ${o#/data/app/})"; done
   if [ -n "$FP" ]; then [ -L $d/root/misc/keychain ] || rm -rf $d/root/misc/keychain; ln -sfn $KC $d/root/misc/keychain
   else [ -L $d/root/misc/keychain ] && rm $d/root/misc/keychain; mkdir -p $d/root/misc/keychain; fi
   . $B/render-server.sh; render_server $DW/venus/app-$uid || exit 1
@@ -351,8 +351,8 @@ if [ "$role" = appzygote ]; then
     elif [ -n "$AHL_APP_CODE" ]; then V=$AHL_RUN/code/$uid; rm -rf $V; mkdir -p $V; fs+=(--sandbox-expose-path-ro=$V); export AHL_CODE_VIEW=$V
       for c in $AHL_APP_CODE $OC; do [ -d $AHL_REG/$c ] || continue; mkdir -p $d/root/app/${c%/*} $V/${c%/*}; [ -e $V/$c ] || cp -al $AHL_REG/$c $V/$c; ln -sfn $V/$c $d/root/app/$c; done; fi
     if [ ${#PK[@]} -gt 0 ]; then rm -rf $d/root/resource-cache; ln -sfn $RC $d/root/resource-cache; fs+=(--sandbox-expose-path-ro=$RC)
-    else [ -L $d/root/resource-cache ] && rm $d/root/resource-cache; chmod -f u+w $d/root/resource-cache; rm -rf $d/root/resource-cache; mkdir -p $d/root/resource-cache
-      for o in $AHL_APP_OVERLAYS; do n=${o#/}; n=${n//\//@}@idmap; [ -f $RC/$n ] && cp $RC/$n $d/root/resource-cache/; done; chmod 0555 $d/root/resource-cache; fi
+    else [ ! -L $d/root/resource-cache ] || rm $d/root/resource-cache; [ ! -d $d/root/resource-cache ] || chmod u+w $d/root/resource-cache; rm -rf $d/root/resource-cache; mkdir -p $d/root/resource-cache
+      for o in $AHL_APP_OVERLAYS; do n=${o#/}; n=${n//\//@}@idmap; [ ! -f $RC/$n ] || cp $RC/$n $d/root/resource-cache/; done; chmod 0555 $d/root/resource-cache; fi
     if [ ${#UP[@]} -gt 0 ]; then G=$AHL_APPS/uid-$uid; group "${UP[@]}"; fs+=(--sandbox-expose-path=$G); fi
     if [ -n "$SG" ]; then fs+=(--sandbox-expose-path=$SG)
     elif [ ${#PK[@]} = 0 ]; then for t in data media obb; do fs+=(--sandbox-expose-path=$(own $t $pkg)); done; fi
@@ -368,7 +368,7 @@ if [ "$role" = appzygote ]; then
     for p in "${PK[@]}"; do mkdir -p $AHL_APPS/$p/ce $AHL_APPS/$p/de $d/root/data/$p $d/root/user_de/0/$p; data+=(--bind $AHL_APPS/$p/ce /data/data/$p --bind $AHL_APPS/$p/de /data/user_de/0/$p); done; fi
   net=() dns=(); [ "$AHL_APP_NET" = 1 ] && net=(--share-net) dns=(--bind-try $DW/socket/dnsproxyd /dev/socket/dnsproxyd)
   code=(); for c in $AHL_APP_CODE $OC; do [ -d $AHL_REG/$c ] || continue; mkdir -p $d/root/app/$c; code+=(--ro-bind $AHL_REG/$c /data/app/$c); done
-  [ -L $d/root/resource-cache ] && rm $d/root/resource-cache; [ -d $d/root/resource-cache ] && chmod u+w $d/root/resource-cache
+  [ ! -L $d/root/resource-cache ] || rm $d/root/resource-cache; [ ! -d $d/root/resource-cache ] || chmod u+w $d/root/resource-cache
   for p in "${UP[@]}"; do mkdir -p $AHL_APPS/$p/ce $AHL_APPS/$p/de $d/root/data/$p $d/root/user_de/0/$p; data+=(--bind $AHL_APPS/$p/ce /data/data/$p --bind $AHL_APPS/$p/de /data/user_de/0/$p); done
   [ "$AHL_APP_STAGED" = 1 ] && code=(--ro-bind $AHL_REG /data/app)
   iso=(); [ -d $base.iso ] && iso=(--bind $base.iso /dev/socket/isolated)
