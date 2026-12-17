@@ -219,7 +219,14 @@ case $C in
     sh activity force-stop io.github.jimbambuli.ahl.web
     for i in $(seq 300); do [ $(grep -c 'ended: no process of its app left' $O/broker.log) -ge 2 ] && break; sleep 0.1; done
     sh package install -S $(stat -c %s $A/hellooverlay.apk) < $A/hellooverlay.apk >> $O/install.txt 2>&1   # idmap2d makes its idmap
-    sh overlay list io.github.jimbambuli.ahl.hello > $O/overlays.txt 2>&1;;
+    sh overlay list io.github.jimbambuli.ahl.hello > $O/overlays.txt 2>&1
+    # the overlay enabled: hello's next sandbox applies it (a copy of its idmap in its root, the overlay's APK in its code view)
+    n=$(grep -c 'ended: no process of its app left' $O/broker.log); sh activity force-stop io.github.jimbambuli.ahl.hello
+    sh overlay enable io.github.jimbambuli.ahl.hello.overlay >> $O/overlays.txt 2>&1; sh overlay list io.github.jimbambuli.ahl.hello >> $O/overlays.txt 2>&1
+    for i in $(seq 300); do [ $(grep -c 'ended: no process of its app left' $O/broker.log) -gt $n ] && break; sleep 0.1; done
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.hello/.Main > $O/start3.txt 2>&1
+    for i in $(seq 300); do grep -qs 'HELLO resource overlaid=hello overlaid' $AHL_LOG/io.github.jimbambuli.ahl.hello.log && break; sleep 0.1; done
+    sed -n 's/.*\(HELLO resource overlaid=.*\)/\1/p' $AHL_LOG/io.github.jimbambuli.ahl.hello*.log > $O/overlaid.txt;;
   download)   # systest's step download: the local server's file (devcase.sh) into Download/ through DownloadProvider
     sh package install -S $(stat -c %s $A/systest.apk) < $A/systest.apk > $O/install.txt 2>&1
     sh activity start-activity -W -n io.github.jimbambuli.ahl.systest/.Main --es io.github.jimbambuli.ahl.steps download \
