@@ -15,9 +15,13 @@
 #  - at the world's first start SystemServer's boot dexopt (first-boot) has artd, in its domain, compile the APEXes' apps into
 #    the global dalvik-cache, without a failure, and the apps of the system's sandbox run that code (their processes map it);
 #    an installed app runs the code of its install;
+#  - each app's ProfileSaver (ART, in its process) writes its current profile where installd prepared it,
+#    /data/misc/profiles/cur/0/PKG/primary.prof in its sandbox (box.sh appzygote: AHL_APPS/PKG/prof), asked to at once by
+#    SIGUSR1 (ART's signal catcher: "forcing GC (no HPROF) and profile save"), without "Failed to create temp profile file";
 #  - ART Service's background dexopt job (scheduled by the unchanged system at boot) runs when asked for and ends without an
-#    error. Not there yet: the apps' profiles do not reach artd (an app's /data/misc/profiles is its sandbox's own), so the
-#    job finds none and keeps verify (speed-profile needs one);
+#    error: artd merges the apps' current profiles (by the world's path, which links to the app's) into their reference
+#    profiles (/data/misc/profiles/ref/PKG) and compiles work, used, speed-profile (reason bg-dexopt; hello's few methods
+#    give profman nothing to compile);
 #  - every process ends with the broker.
 # usage: dexopt.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); ok=0; : > $O/summary.txt; B=$T/broker
@@ -39,6 +43,9 @@ setsid nice -n 19 "${SB[@]}" bash -c 'bash /app/ahl/broker/device-world.sh & w=$
   for i in $(seq 3000); do [ -e '$O'/done ] && break; kill -0 $w || break
     for q in '$O'/maps-*; do [ -e "$q" ] && [ "${q%.txt}" = "$q" ] || continue
       for p in /proc/[0-9]*; do grep -oE "[^ ]+[.](odex|oat|vdex|art)$" $p/maps 2>/dev/null | sort -u | sed "s|^|$(tr "\0" " " < $p/cmdline | grep -q "ahl.D broker" && echo broker || cat $p/comm) ${p#/proc/}: |"; done > $q.tmp; mv $q.tmp $q.txt; rm -f $q; done
+    # OUTDIR/usr1-PACKAGE: SIGUSR1 to the processes of that name (ART: save the profile now)
+    for q in '$O'/usr1-*; do [ -e "$q" ] || continue; n=${q##*/usr1-}
+      for p in /proc/[0-9]*; do [ "$(tr "\0" "\n" < $p/cmdline 2>/dev/null | head -1)" = "$n" ] && kill -USR1 ${p#/proc/} && echo "usr1 $n ${p#/proc/}"; done; rm -f "$q"; done
     sleep 0.1; done
   kill $w; wait $w' > $O/broker.log 2>&1 & BW=$!
 for i in $(seq 1200); do grep -q 'broker: serving /' $O/broker.log && break; kill -0 $BW 2>/dev/null || break; sleep 0.1; done
@@ -57,6 +64,9 @@ for a in hello work; do
   sh activity start-activity -W -n $p/.Main > $O/start-$a.txt 2>&1
   sed -n 's/^TotalTime: /'$a' TotalTime /p' $O/start-$a.txt >> $O/times.txt
   sleep 2; maps $a; [ $a = hello ] && maps broker
+  # its profile, saved now (SIGUSR1), where its sandbox has /data/misc/profiles/cur/0/PKG
+  : > $O/usr1-$p; for i in $(seq 100); do [ -s $AHL_APPS/$p/prof/primary.prof ] && break; sleep 0.1; done
+  stat -c '%n %s' $AHL_APPS/$p/prof/* > $O/prof-$a.txt 2>&1
   sh activity force-stop $p > /dev/null 2>&1   # one app at a time
 done
 # ART Service's background dexopt job (BackgroundDexoptJobService, scheduled by the unchanged DexOptHelper at boot for an idle,
@@ -64,6 +74,8 @@ done
 sh jobscheduler run -f android 27873780 > $O/bgjob.txt 2>&1
 for i in $(seq 900); do grep -aq 'ArtService: jobExecution took to complete' $O/logcat.txt && break; sleep 0.1; done; sleep 1
 grep -a 'ActivityTaskManager: Displayed' $O/logcat.txt | sed 's/.*Displayed //' >> $O/times.txt
+for a in hello work; do sh package art dump ${PK[$a]} > $O/status-bg-$a.txt 2>&1; done
+ls -lR $AHL_SYS/misc/profiles > $O/profiles.txt 2>&1
 chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }
 chk "the broker serves in the device ART" "grep -q 'broker: serving /' $O/broker.log"
 chk "pm.dexopt.install is the device build's" "[ \"\$(sed -n 's/^pm.dexopt.install=//p' $AHL_RUN/device/props.txt)\" = \"\$(sed -n 's/^pm.dexopt.install=//p' $T/device/system/build.prop | tail -1)\" ] && grep -qx 'pm.dexopt.install=speed-profile' $AHL_RUN/device/props.txt"
@@ -75,6 +87,14 @@ for a in hello work; do p=${PK[$a]}
   chk "$a: ART Service reports the code of the install (speed-profile or verify)" "grep -qE 'base.apk' $O/status-$a.txt && grep -qE '\\[status=(speed-profile|verify)\\] \\[reason=install' $O/status-$a.txt"
   chk "$a: started through ActivityManagerService" "grep -q '^Status: ok' $O/start-$a.txt"
 done
+# the profiles (AHL 8.3 §4: ART Service and artd as on a device): written by the app, merged by artd, compiled by the job
+for a in hello work; do p=${PK[$a]}
+  chk "$a: its ProfileSaver writes its current profile (/data/misc/profiles/cur/0/$p/primary.prof of its sandbox)" "grep -qE '/primary.prof [1-9][0-9]*\$' $O/prof-$a.txt && [ -L $AHL_SYS/misc/profiles/cur/0/$p ]"
+done
+chk "no app fails to save its profile (no 'Failed to create temp profile file')" "! grep -aq 'Failed to create temp profile file' $O/logcat.txt $H/log/*.log"
+# hello's few methods give profman nothing to compile (its code stays verify); work, used, gets compiled
+chk "work: artd reads its profile by the world's path and merges it into the reference profile" "grep -aq 'artd *: Opened FDs: [0-9]*:/data/misc/profiles/cur/0/${PK[work]}/primary.prof [0-9]*:/data/misc/profiles/ref/${PK[work]}/primary.prof' $O/logcat.txt && [ -s $AHL_SYS/misc/profiles/ref/${PK[work]}/primary.prof ]"
+chk "work, used: the background dexopt compiles it speed-profile (reason bg-dexopt)" "grep -qE '\\[status=speed-profile\\] \\[reason=bg-dexopt' $O/status-bg-work.txt"
 chk "artd started on its first lookup, dex2oat run by it" "grep -q 'hals: started artd' $O/broker.log && grep -aq 'artd *: Running dex2oat' $O/logcat.txt"
 chk "... in its domain artd (the label the ART APEX's image gives it)" "grep -q 'hals: started artd .* in u:r:artd:s0' $O/broker.log"
 # the world's first start (a new data directory): SystemServer's boot dexopt (UpdatePackagesIfNeeded, reason first-boot) of

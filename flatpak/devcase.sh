@@ -165,7 +165,7 @@
 #   env FP_APKS: the test apps (the broker directory of the bau tree the Flatpak was built from; the product has none of them)
 O=$(mkdir -p $1 && readlink -f $1); C=$2; F=$(cd $(dirname $0) && pwd -P); S=$F/../tests/smoke
 REF=${FP_REF:-io.github.Jimbambuli.ApkStarter//test099}; ID=${REF%//*} BR=${REF#*//}
-mkdir -p $O/apk; for a in hello gamepad senstest bt systest web camtest camtest2 ststarter st isoapp isoapp2 isoshare isoshare2 isotest prov hellooverlay evtest shell shell2 nbtest nattest libdirx libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms mod; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
+mkdir -p $O/apk; for a in hello gamepad senstest bt systest web camtest camtest2 ststarter st isoapp isoapp2 isoshare isoshare2 isotest prov work hellooverlay evtest shell shell2 nbtest nattest libdirx libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms mod; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
 [ -n "$FP_STARTER_APK" ] && cp $FP_STARTER_APK $O/apk/starter.apk
 [ $C = update ] && [ -z "$FP_UPDATE_COMMIT" ] && { echo "devcase.sh update: FP_UPDATE_COMMIT, the commit to update to" >&2; exit 2; }
 { [ $C = win ] || [ $C = camdialog ] || [ $C = arm64win ] || [ $C = microg ] || [ $C = gamepad ] || [ $C = setup ] || [ $C = setupneg ]; } && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh $C: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
@@ -493,7 +493,11 @@ case $C in
     chk "hello: ART Service reports the code of the install" "grep -qE '\\[status=(speed-profile|verify)\\] \\[reason=install' $O/status-hello.txt"
     chk "hello: started through ActivityManagerService" "grep -q '^Status: ok' $O/start-hello.txt"
     chk "artd started on its first lookup, dex2oat run by it" "grep -q 'hals: started artd' $O/broker.log && grep -aq 'artd *: Running dex2oat' $O/logcat.txt"
-    chk "no dexopt failed" "! grep -aqE 'ArtService: (Unexpected package-level exception|Failed to dexopt)' $O/logcat.txt";;
+    chk "no dexopt failed" "! grep -aqE 'ArtService: (Unexpected package-level exception|Failed to dexopt)' $O/logcat.txt"
+    # its profile (tests/smoke/dexopt.sh): written where installd prepared it in its sandbox, merged by artd, compiled by the job
+    chk "hello, work: their ProfileSavers write their current profiles, no 'Failed to create temp profile file'" "grep -qE '/primary.prof [1-9][0-9]*\$' $O/prof-hello.txt && grep -qE '/primary.prof [1-9][0-9]*\$' $O/prof-work.txt && ! grep -aq 'Failed to create temp profile file' $O/logcat.txt"
+    chk "work: artd merges it into the reference profile; the background dexopt compiles it speed-profile (reason bg-dexopt)" \
+      "grep -qE '/primary.prof [1-9][0-9]*\$' $O/ref-work.txt && grep -qE '\\[status=speed-profile\\] \\[reason=bg-dexopt' $O/status-bg-work.txt";;
   fds)
     # the portal calls of box.sh and render-server.sh, traced: descriptors = exposed paths + forwarded descriptors + 3 (stdio)
     awk '/^\++ .*flatpak-spawn .*--sandbox/ {n = gsub(/--sandbox-expose-path|--forward-fd/, ""); print n + 3}' $O/home-log/*.log > $O/fds.txt 2>/dev/null

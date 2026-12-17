@@ -246,6 +246,9 @@ if [ "$mode" = check ]; then
     chk "$n: the self-test reports the heaps as the kernel keeps them (ro.ahl.memory_heaps: full with anonymous VMA names, else reduced)" "grep -q '^NSP heaps $me $hp: ' $L"
     chk "$n: its own marker readable and changeable (read, append, chmod, setxattr)" "grep -q '^NSP t own read .* =OPEN read=marker-$me' $L && grep -q '^NSP t own append .* =OPEN' $L && grep -q '^NSP t own chmod .* =OPEN' $L && grep -q '^NSP t own setxattr .* =OPEN' $L"
     chk "$n: the other's marker and data by their paths: ENOENT for every operation" "[ \$(grep -c '^NSP t $other [a-z]* ' $L) -ge 18 ] && ! grep '^NSP t $other [a-z]* ' $L | grep -qv '=e2\$'"
+    # the profiles (AHL 8.3 §6.5; box.sh appzygote): its own current ones as installd makes them, nothing of the other's
+    chk "$n: its current profiles at /data/misc/profiles/cur/0/$me, the only package there; no reference profiles" "grep -q '^NSP t prof:own list /data/misc/profiles/cur/0/$me =OPEN\$' $L && grep -q '^NSP profiles $me cur \\[$me\\] ref none\$' $L"
+    chk "$n: the other's current and reference profiles: ENOENT for every operation" "[ \$(grep -c '^NSP t prof:$other ' $L) = 12 ] && ! grep '^NSP t prof:$other ' $L | grep -qv '=e2\$'"
     # a pid the app sees is one of its own sandbox (its procfs is its own, above): the other's number names that one then
     for t in app zygote broker app-inner init native sys sys-zygote host; do pl=$(grep -m1 "^NSP pid $other $t " $L)
       if echo "$pl" | grep -q 'seen-here false'; then
