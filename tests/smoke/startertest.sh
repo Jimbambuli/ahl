@@ -68,6 +68,10 @@ VM=$(outer_pid $(grep -oE "broker pid [0-9]+" $BL | tail -1 | cut -d" " -f3)); e
 [ -z "$VM" ] || kill -STOP $VM
 $CLI start $P > $O/gone.txt 2>&1 < /dev/null & c=$!; sleep 1.5; [ -z "$VM" ] || kill -KILL $VM; wait $c; c=$?
 chk "the broker dies meanwhile: said, with its log" '[ $c = 1 ] && grep -q "the Android services ended unexpectedly, see $BL" $O/gone.txt'
+# the next command, at once (the crashed broker's sandbox still ends): it waits for that end and starts the next broker itself
+chk "... the next command starts the services anew by itself (no stop needed)" '[ -n "$VM" ] && [ $(rc $CLI --list) = 0 ] && grep -q "^$P" $O/last.txt && ! grep -q "ended unexpectedly" $O/last.txt'
+VM2=$(outer_pid $(grep -oE "broker pid [0-9]+" $BL | tail -1 | cut -d" " -f3)); echo "broker outer pid after the crash ${VM2:-none}" >> $O/summary.txt
+chk "... a new broker serves" '[ -n "$VM2" ] && [ "$VM2" != "$VM" ] && kill -0 $VM2'
 # --- 3: settings of an app
 $CLI stop > /dev/null; n=$(new $L)
 chk "--sdk 34: this start" '[ $(rc $CLI --sdk 34 $P) = 0 ] && swait $L $n "ST create sdk 34 release 14" 20'

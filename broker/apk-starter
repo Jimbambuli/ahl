@@ -53,13 +53,17 @@ own_instance() { [ -f /.flatpak-info ] && [ "$(cat /proc/1/comm)" = bwrap ] && [
 WAITER=
 # a Unix socket's path has at most 107 bytes; the longest here: /run/zyg/UID/iso/UID.sock
 short_enough() { local LC_ALL=C; [ ${#W} -le 78 ] || failed 1 "the path of the data directory is too long (${#W} bytes, at most 78): $W (AHL_HOME names another one)"; }
+# the broker's log begins anew; the one before stays as broker.log.1 (what a broker that crashed said: the next command
+# starts the next one at once)
+newlog() { [ ! -s $AHL_LOG/broker.log ] || mv -f $AHL_LOG/broker.log $AHL_LOG/broker.log.1; : > $AHL_LOG/broker.log; }
 start_broker() { short_enough; exec 8> $W/start.lock; flock 8; start_broker_locked; exec 8>&-; }
 started() { [ -z "$WAITER" ] || wait $WAITER || exit 1; }   # the broker came up
 start_broker_locked() {
   exec 9> $W/run/cmd.lock; flock -s 9   # held until this command ends: the broker stays; one that is ending ends first
+  # (one that ended, by itself or in a crash, has no socket any more while its sandbox still ends: device-world.sh)
   for i in $(seq 300); do running || break; [ -S $W/run/sock/shell.sock ] && { current && return 0; continue; }; sleep 0.1; done   # starting, ending, or replaced
   rm -f $W/run/sock/shell.sock $W/run/shell/broker.sock $W/run/shell/failed   # of a broker that was killed
-  : > $AHL_LOG/broker.log
+  newlog
   local bp; launch
   export AHL_WAIT=1
   ( serving_or_failed $bp ) & WAITER=$!   # holds the locks
@@ -276,7 +280,7 @@ case $1 in
     exec 6> $W/run/next.lock; flock -n 6 || exit 0
     exec 7> $W/broker.lock; flock 7; exec 6>&-
     [ "$(cat $W/run/update 2>/dev/null)" = "$(version)" ] || exit 0   # stopped meanwhile, or another version is newer
-    : > $AHL_LOG/broker.log; run_broker
+    newlog; run_broker
     # whatever the broker left (sub-sandboxes it lost track of) ends with it: everything in this pid namespace (none: as it should be)
     if own_instance "$2"; then kill -9 -1 2> /dev/null || true; fi;;
   boot) AHL_BOOT=1 start_broker; started;;

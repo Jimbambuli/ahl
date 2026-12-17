@@ -244,6 +244,10 @@ bp=$!; wait -n $bp $PS || true
 # broker gets SIGTERM, as init sends its services, and 5 s
 if kill -0 $bp 2> /dev/null; then log "sys.powerctl: the broker ends"; kill -TERM $bp; for i in $(seq 50); do kill -0 $bp 2> /dev/null || break; sleep 0.1; done; fi
 log "the broker ended, ending the sandbox"
+# its sockets go with it (ahl.Broker made them): to a command they say that a broker serves (apk-starter, box.sh am). The
+# sandbox takes a while to end (below), also after a broker that crashed; a command of that time waits for the end and
+# starts the next broker (apk-starter start_broker), in the place of failing at a socket no one listens on
+rm -f $AHL_RUN/sock/shell.sock $AHL_RUN/shell/broker.sock
 # A portal sub-sandbox with its pid namespace inside this one (flatpak-spawn --expose-pids: an app's, box.sh appzygote)
 # ends by itself now (its spawn is gone: fd 200), and its bwrap reports that to the bwrap outside that waits for it. Killed
 # from here, its bwrap cannot: the one outside waited for ever, an orphan of the user's session (FLAT2 f1, f2). At most 5 s
