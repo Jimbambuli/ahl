@@ -13,13 +13,19 @@
 #          (tests/smoke/download.sh, natively the part download)
 #   keep   systest's step keep: a media file in the app's own storage and in its directory of the shared storage, found and
 #          opened by MediaPlayer again in a second run of the Flatpak on the same data (tests/smoke/keep.sh, natively the part keep)
+#   mpris  an app's media session as a player of the desktop (ahl.DesktopMedia, MPRIS 2 on the session bus): its name under
+#          the Flatpak's own, its state, PlayPause and Stop (natively the part mpris)
+#   media  MediaCodec's first H.264 encoder and decoder are the GPU's: the Codec2 HAL's VA-API helper with the runtime's
+#          FFmpeg and libva, its control socket at fd 9 into the HAL's portal sub-sandbox (systest's step codec; natively the
+#          part sys)
 #   web    the WebView test app: AOSP's WebView provider, its renderer an isolated process of the app
 #   dex    hello's install dexopt by artd (dex2oat), its odex/vdex
 #   audio  audioserver, AudioService and the audio HAL on a private PipeWire (through the manifest right xdg-run/pipewire-0, named to the
 #          broker as AHL_PIPEWIRE), an app's bus, its AudioTrack plays (systest's step audio) through its own node of the
 #          PipeWire graph; the session's Realtime portal never answers (tests/smoke/portalhung.py) and the HAL does not wait for it
 #   starter the real starter app as the world's privileged app of /product (the Flatpak's, or FP_STARTER_APK): the
-#          PackageManagerService comes up beside AOSP's PackageInstaller, the starter holds the role HOME
+#          PackageManagerService comes up beside AOSP's PackageInstaller, the starter holds the role HOME, its widget picker
+#          (AddWidgetActivity: AppWidgetService's providers) is shown
 #   update an update of the Flatpak (to the commit FP_UPDATE_COMMIT of its branch: a build with another starter app, signed
 #          with another key) as a system update of the world: its fingerprints change and the PackageManager takes its upgrade
 #          path once (package cache, the starter app's new certificate with its data kept, the boot dexopt boot-after-ota);
@@ -381,6 +387,16 @@ case $C in
     chk "the app's AudioTrack plays (1.5 s written, its head moved)" "grep -qE 'SYS audio track wrote 72000 head [1-9]' $O/app.txt"
     chk "while it plays, the app's own PipeWire node android.app.UID" "[ -n '$U' ] && grep -q '\"node.name\": \"android.app.$U\"' $O/pwdump.json"
     chk "... named as its desktop entry (application.id, application.icon_name), the client still the Flatpak's (portal app id)" "python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); p=[o[\"info\"][\"props\"] for o in d if o.get(\"type\")==\"PipeWire:Interface:Node\" and o[\"info\"][\"props\"].get(\"node.name\")==\"android.app.$U\"][0]; c=[o[\"info\"][\"props\"] for o in d if o.get(\"id\")==p[\"client.id\"]][0]; e=\"$ID.io.github.jimbambuli.ahl.systest\"; sys.exit(not (p.get(\"application.id\")==e and p.get(\"application.icon_name\")==e and c.get(\"pipewire.access.portal.app_id\")==\"$ID\"))' $O/pwdump.json";;
+  mpris)   # the app's media session as a player of the desktop: its name under the Flatpak's own (org.mpris.MediaPlayer2.APPID.*,
+           # which a Flatpak may own without a further right), its state, the desktop's PlayPause and Stop
+    N=org.mpris.MediaPlayer2.$ID.io.github.jimbambuli.ahl.systest
+    chk "the app with an active media session is a player of the desktop ($N)" "grep -q \"'$N'\" $O/names.txt"
+    chk "... the session's state and metadata" "grep -q \"'PlaybackStatus': <'Paused'>\" $O/player.txt && grep -q \"'xesam:title': <'Titel ä'>\" $O/player.txt"
+    chk "... the desktop's PlayPause plays, its Stop ends the session and the player" "grep -q 'SYS mediasession onPlay' $O/app.txt && grep -q 'SYS mediasession released' $O/app.txt && ! grep -q \"'$N'\" $O/names-after.txt";;
+  media)   # MediaCodec's first H.264 encoder and decoder are the GPU's (the Codec2 HAL's VA-API helper with the runtime's FFmpeg
+           # and libva, its socket at fd 9 into the HAL's portal sub-sandbox): 10 flat pictures through both, luma as written
+    chk "MediaCodec's first H.264 encoder and decoder are c2.ahl.avc.encoder and c2.ahl.avc.decoder" "grep -q 'SYS codec avc encoder c2.ahl.avc.encoder decoder c2.ahl.avc.decoder' $O/app.txt"
+    chk "... 10 pictures from buffers through both, their luma as written" "grep 'SYS codec packets' $O/app.txt | awk '{ for (k = 1; k <= NF; k++) { if (\$k == \"frames\") f = \$(k + 1); if (\$k == \"luma\") l = k }; if (f != 10) exit 1; for (i = 0; i < 10; i++) { v = \$(l + 1 + i); if (v < 16 * (i + 1) - 4 || v > 16 * (i + 1) + 4) exit 1 } }'";;
   web)
     chk "the provider is AOSP's WebView of /product" "grep -qx 'package:/product/app/webview/webview.apk=com.android.webview' $O/provider.txt"
     chk "the shell installs the app through PackageManagerService" "grep -q '^Success' $O/install.txt"
@@ -428,7 +444,8 @@ case $C in
     chk "the PackageManagerService comes up with the starter app (one uninstaller: AOSP's PackageInstaller)" "grep -q 'system services: step pms ok' $O/broker.log"
     chk "every step of the system services ok" "grep -q 'system services: step' $O/broker.log && ! grep -q 'system services: step .* FAILED' $O/broker.log"
     chk "the starter app holds the role HOME" "grep -aq 'role holder, package: io.github.jimbambuli.apkstarter, role: android.app.role.HOME' $O/logcat.txt"
-    chk "DeviceLockService runs (FEATURE_DEVICE_LOCK of its APEX): its controller app does not crash" "grep -q 'system services: step devicelock ok' $O/broker.log && ! grep -qs 'FATAL EXCEPTION' $O/log/com.android.devicelockcontroller.log";;
+    chk "DeviceLockService runs (FEATURE_DEVICE_LOCK of its APEX): its controller app does not crash" "grep -q 'system services: step devicelock ok' $O/broker.log && ! grep -qs 'FATAL EXCEPTION' $O/log/com.android.devicelockcontroller.log"
+    chk "the starter's widget picker (AddWidgetActivity) is shown, the starter does not crash: AppWidgetService runs (FEATURE_APP_WIDGETS)" "grep -q '^Status: ok' $O/widgets.txt && grep -q 'Activity: io.github.jimbambuli.apkstarter/.AddWidgetActivity' $O/widgets.txt && ! grep -qs 'FATAL EXCEPTION' $O/log/io.github.jimbambuli.apkstarter.log";;
   win)
     T1=$(grep -oE 'hwc3-wayland: task [0-9]+: app io.github.jimbambuli.ahl.hello ' $O/logcat.txt | head -1 | awk '{print $3}' | tr -d :)
     chk "composer3 with the Wayland bridge is the display: connected to the test session's $COMP" "grep -q 'hwc3-wayland: connected' $O/logcat.txt"

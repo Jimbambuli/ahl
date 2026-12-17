@@ -67,10 +67,6 @@ android.media.misc.cts.MediaCodecListTest#testMediaCodecXmlFileExist
 [System.loadLibrary of an NDK library by its name (libamidi), not of the app: the class loader's search does not reach the NDK's mapping (F2f rest)]
 android.nativemidi.cts.NativeMidiEchoTest#test_AA_LibAMidiExists
 
-[AudioService: the recording configurations and their callback are not there yet (F2g)]
-android.media.recorder.cts.MediaRecorderTest#testGetActiveRecordingConfiguration
-android.media.recorder.cts.MediaRecorderTest#testAudioRecordInfoCallback
-
 [network: traffic per uid, which Linux does not count for a process (NetworkStatsService without its BPF programs)]
 android.net.cts.TrafficStatsTest#testTrafficStatsForLocalhost
 
@@ -198,9 +194,6 @@ android.media.codec.cts.EncodeDecodeTest#testEncodeDecodeVideoFromSurfaceToPersi
 android.media.codec.cts.EncodeDecodeTest#testEncodeDecodeVideoFromSurfaceToPersistentSurfaceNdk
 android.media.codec.cts.DecodeEditEncodeTest#testVideoEdit
 android.media.decoder.cts.DecoderTest#testH264ColorAspects
-
-[technically open: c2.ahl.hevc.encoder gives an error (MediaCodec.CodecException 0xe) for pictures 128 wide (128x128, 128x130, 128x2158, 128x2160, with and without a surface), which its size range names as the smallest; c2.ahl.avc.encoder takes them. Seen since the tests read their files (media-path); cause not examined (the smallest size of each kind is to come from the GPU's encoder)]
-android.media.encoder.cts.VideoEncoderTest#testEncode
 
 [the machine's clock is the desktop's (AHL 8.3 §4): AlarmManager.setTime needs CAP_SYS_TIME, which the world has not ("SystemClockTime: Unable to set rtc ...: Operation not permitted")]
 android.alarmmanager.cts.TimeChangeTests#rtcAlarmsRescheduled

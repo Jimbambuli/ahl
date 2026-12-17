@@ -270,6 +270,11 @@ final class SystemServices {
         });
         steps.put("jobscheduler", () -> ssm.startService("com.android.server.job.JobSchedulerService"));
         steps.put("trust", () -> ssm.startService("com.android.server.trust.TrustManagerService"));
+        steps.put("appwidget", () -> {   // with the feature, or where the device's configuration asks for it
+            if (ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_APP_WIDGETS)
+                    || ctx.getResources().getBoolean(com.android.internal.R.bool.config_enableAppWidgetService))
+                ssm.startService("com.android.server.appwidget.AppWidgetService");
+        });
         steps.put("sensornotification", () -> ssm.startService(com.android.server.SensorNotificationService.class));
         steps.put("certblocklister", () -> new com.android.server.CertBlocklister(ctx));
         steps.put("mediasession", () -> ssm.startService(com.android.server.media.MediaSessionService.class));
@@ -391,6 +396,8 @@ final class SystemServices {
         steps.put("desktopstate", () -> DesktopState.start(ctx));
         // AHL: SystemUI's notification listener and status bar, with the desktop's notification service as their surface
         steps.put("desktopnotify", () -> DesktopNotifications.start(ctx));
+        // AHL: the apps' media sessions as players of the desktop (MPRIS)
+        steps.put("desktopmedia", () -> DesktopMedia.start(ctx));
         // AHL: the world ends with the desktop session (logind's PrepareForShutdown, the end of the session's Flatpak portal):
         // AOSP's shutdown, and no sandbox starts any more
         steps.put("sessionend", () -> SessionEnd.start(ctx));

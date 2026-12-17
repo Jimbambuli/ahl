@@ -40,6 +40,9 @@ enum ahl_vaapi_type {
                               stream (flags EOS). Replies PACKET ..., then DONE */
     AHL_VAAPI_PACKET = 10, /* helper: size bytes of bitstream in a memfd (fd), the tag of its picture, flags (KEY, CONFIG:
                               the codec's headers, before the first picture's packet) */
+    AHL_VAAPI_LIMITS = 11, /* control: status = kind (one the GPU encodes); reply DONE with the picture sizes its encoder
+                              takes: width x height the smallest, max_width x max_height the largest (the surface
+                              attributes of the driver's encoder configuration), or status < 0 */
 };
 
 #define AHL_VAAPI_10BIT 4                 /* PROBE: the shift of the 10-bit kinds in the mask */
@@ -71,4 +74,5 @@ typedef struct ahl_vaapi_msg {
      * the next (0: only the first), the frame rate rate_num/rate_den, the profile (FFmpeg's AV_PROFILE_*), the quantizer
      * of mode CQP */
     uint32_t bitrate, rate, gop, rate_num, rate_den, profile, qp;
+    uint32_t max_width, max_height;   /* LIMITS' DONE: the largest picture */
 } ahl_vaapi_msg;

@@ -12,6 +12,8 @@
 #    FusedLocation, without a GNSS or network source), CameraManager with 0
 #    cameras and cameraserver there (no "Camera service is unavailable"), gpuservice there (no "Failed to get gpu service"),
 #    BiometricManager: BIOMETRIC_ERROR_NO_HARDWARE (12, not 1: no service), TextServicesManager;
+#  - AppWidgetManager: the feature android.software.app_widgets (as AOSP's PC device) and AppWidgetService, its providers
+#    listed (the starter's widget picker: pendency R4a 3);
 #  - the flag storage: AconfigPackage.load of a package of the system and of a mainline module (conscrypt) in the app;
 #  - PermissionController's page of the app's permissions (MANAGE_APP_PERMISSIONS, as Settings opens it; from the shell,
 #    which holds GRANT_RUNTIME_PERMISSIONS) is shown and its process does not crash (LocationManager);
@@ -54,6 +56,7 @@ chk "CameraManager: 0 cameras, cameraserver there" "grep -q 'CONTRACT camera tru
 chk "gpuservice there (GraphicsEnv)" "! grep -qE 'Failed to get gpu service|No GPU service' $O/app.log"
 chk "BiometricManager: no hardware (BiometricService, AuthService)" "grep -q 'CONTRACT biometric true canAuthenticate 12' $O/app.log"
 chk "TextServicesManager there" "grep -q 'CONTRACT textservices true' $O/app.log"
+chk "AppWidgetManager: the feature app_widgets, AppWidgetService there, its providers listed" "grep -qE 'CONTRACT appwidget feature true manager true providers [0-9]+' $O/app.log"
 chk "flag storage: a package of the system" "grep -q 'CONTRACT aconfig android.permission.flags true' $O/app.log"
 chk "... and of a mainline module" "grep -q 'CONTRACT aconfig com.android.org.conscrypt.net.flags true' $O/app.log"
 chk "PermissionController's page of the app's permissions is shown" "grep -q 'Displayed com.android.permissioncontroller/' $L"

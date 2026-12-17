@@ -2,7 +2,8 @@
  * The primary module of the audio HAL on the desktop's sound server: the reference HAL's ModulePrimary
  * (default/ModulePrimary.cpp) with PipeWire streams where it has its primary (ALSA) streams. Its telephony, MMAP and
  * offload are the reference HAL's stubs, as on Cuttlefish.
- * On top of the primary configuration: the app buses (AppBuses.h), each an attached bus device with a mix port of its own.
+ * On top of the primary configuration: its primary output at the sound server's rate, and the app buses (AppBuses.h),
+ * each an attached bus device with a mix port of its own.
  * Its external devices (the configuration's USB and HDMI ports) are the desktop's that come and go (AudioDevices.h).
  */
 #pragma once
