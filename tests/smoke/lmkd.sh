@@ -17,6 +17,10 @@
 #    so one for a breached watermark, low swap or thrashing is none of the test's); a process the system stops is removed
 #    from its records (LMK_PROCREMOVE);
 #  - an app reaches the socket by none of its paths (tests/apps/isotest NsProbe, step reach: ENOENT);
+#  - the property service (aosp/vendor/ahl/hal/PropertyArea.cpp) checks a native service's properties as init does: every
+#    native service has its socket and sets what its domain may (keystore2: keystore.crash_count, lmkd: sys.lmk.*); a
+#    native service's sandbox whose domain may not (lmkd's, for keystore.crash_count) or that has no domain is refused,
+#    the value stays; an app reaches the property service's socket by none of its paths (ENOENT);
 #  - lmkd killed: init's restart (ahl.Hals), ActivityManagerService connects again and, as on a device, registers a process
 #    again when its oom adj next changes (ProcessList.onLmkdConnect sends none anew): hello, brought to the top;
 #  - the world's end ends lmkd (no process of the world's pid namespace is left).
@@ -53,6 +57,14 @@ if [ "$mode" = in ]; then
   echo "triggers: lmkd $(triggers $LP) broker $(triggers $BP)" >> $O/lmkd.txt
   for i in $(seq 100); do [ -n "$(env -i /system/bin/getprop persist.sys.lmk.reportkills)" ] && break; sleep 0.1; done
   echo "properties: reportkills $(env -i /system/bin/getprop sys.lmk.reportkills) persist $(env -i /system/bin/getprop persist.sys.lmk.reportkills)" >> $O/lmkd.txt
+  # the property service's check of a native service: keystore2's own property; setprop in a native service's sandbox
+  # (box.sh hal, as ahl.Hals starts one) of lmkd's domain and of none, for keystore2's property
+  for i in $(seq 100); do [ -n "$(env -i /system/bin/getprop keystore.crash_count)" ] && break; sleep 0.1; done
+  KC=$(env -i /system/bin/getprop keystore.crash_count)
+  for d in u:r:lmkd:s0 none; do ( [ $d = none ] && unset AHL_HAL_DOMAIN || export AHL_HAL_DOMAIN=$d
+    timeout 60 bash $B/box.sh hal /dev/socket/hal-lmkd.sock 1069 /system/bin/setprop keystore.crash_count 77 ) > $O/setprop-${d//:/_}.txt 2>&1; done
+  echo "propcheck: keystore ${KC:-none} after ${KC:+$(env -i /system/bin/getprop keystore.crash_count)}" >> $O/lmkd.txt
+  grep -a 'ahl_property_area: \(permission denied\|invalid permissions\)' $AHL_LOG/device.log > $O/props-denied.txt
   # LowMemDetector's level right after the start: the kernel reports events of its triggers (registered without rights)
   # that no stall bears out; ActivityManagerService takes the detector's level when a process ended that it did not end
   # itself. Four processes of the system's packages killed, 3 s apart: its level 0.6 s after each (0: normal), and how
@@ -67,9 +79,9 @@ if [ "$mode" = in ]; then
   sh activity start-activity -W -n $P/.Main > $O/start-hello.txt 2>&1
   # an app cannot reach the socket (while hello is on top; then isoapp is, and hello a cached process)
   sh activity start-activity -W -n $A/$N --es step reach --ei port 9 --es abstract ahl-lmkd-none \
-    --es paths "lmkd=/dev/socket/lmkd,lmkd-world=$AHL_RUN/device/socket/lmkd,lmkd-own=$AHL_RUN/device/socket/init-lmkd/lmkd" > $O/start-isoapp.txt 2>&1
+    --es paths "lmkd=/dev/socket/lmkd,lmkd-world=$AHL_RUN/device/socket/lmkd,lmkd-own=$AHL_RUN/device/socket/init-lmkd/lmkd,props=/dev/socket/property_service,props-world=$AHL_RUN/device/socket/property_service,props-hal=$AHL_RUN/device/propsv/property_service" > $O/start-isoapp.txt 2>&1
   for i in $(seq 300); do lines $A | grep -q "^NSP done reach $A\$" && break; sleep 0.1; done
-  lines $A | grep '^NSP t reach:lmkd' > $O/reach.txt
+  lines $A | grep '^NSP t reach:lmkd' > $O/reach.txt; lines $A | grep '^NSP t reach:props' > $O/reach-props.txt
   registered first $LP
   PH=$(ampid $P); dumpsys activity processes > $O/am-1.txt 2>&1
   echo "hello: pid ${PH:-none} held $(held $LP | tr ' ' '\n' | grep -cx "$PH") adj-of-system $(grep -A60 "ProcessRecord{[0-9a-f]* $PH:$P/" $O/am-1.txt | grep -m1 'oom adj:' | grep -oE ' set=-?[0-9]+' | tr -d ' ') kernel-adj $(cat /proc/$PH/oom_score_adj) file-owner $(stat -c %u /proc/$PH/oom_score_adj) own-uid $(id -u)" >> $O/lmkd.txt
@@ -111,6 +123,11 @@ if [ "$mode" = check ]; then
     "! grep -aq 'lowmemorykiller: Error writing /proc/[0-9]*/oom_score_adj' \$L && [ \$(grep -ac 'lowmemorykiller: No right to write /proc/[0-9]*/oom_score_adj' \$L) -ge 1 ]"
   chk "lmkd ends nothing unless the machine is short of memory" "! grep -avE 'reason: .*(watermark is breached|low on swap|thrashing|direct reclaim|filecache is low)' $O/kills.txt | grep -q . && { [ -s $O/kills.txt ] || [ '$(f quiet hello) $(f quiet isoapp)' = 'alive alive' ]; }"
   chk "an app reaches lmkd's socket by none of its paths: ENOENT" "[ \$(grep -c . $O/reach.txt) = 6 ] && ! grep -qv '=e2\$' $O/reach.txt"
+  chk "a native service sets what its domain may: keystore2 keystore.crash_count, through the property service" "[ '$(f propcheck keystore)' != none ] && ! grep -a 'Unable to set property \"keystore.crash_count\"' $L | grep -vq 'to \"77\"'"
+  chk "a native service's sandbox whose domain may not set the property (lmkd's) and one without a domain: refused by the property service, the value stays" \
+    "grep -q \"permission denied to set 'keystore.crash_count' (u:object_r:keystore_diagnostics_prop:s0) from .* (u:r:lmkd:s0)\$\" $O/props-denied.txt && grep -q \"permission denied to set 'keystore.crash_count' (u:object_r:keystore_diagnostics_prop:s0) from .* (no context)\$\" $O/props-denied.txt && [ '$(f propcheck after)' = '$(f propcheck keystore)' ]"
+  sed 's/^/denied: /' $O/props-denied.txt >> $O/summary.txt   # every refusal of the property service until then (recorded)
+  chk "an app reaches the property service's socket by none of its paths: ENOENT" "[ \$(grep -c . $O/reach-props.txt) = 6 ] && ! grep -qv '=e2\$' $O/reach-props.txt"
   chk "lmkd killed: started again, the system talks to it and registers a process whose oom adj changes" "[ -n '$(f restart lmkd)' ] && [ '$(f restart lmkd)' != none ] && [ '$(f restart triggers)' = 1 ] && grep -q 'Total number of kills: [0-9]' $O/lmk-3.txt && [ '$(f again hello)' != none ] && [ '$(f again held)' = 1 ]"
   chk "a process the system stopped is removed from lmkd's records" "[ '$(f stopped hello)' != none ] && [ '$(f stopped held)' = 0 ]"
   exit $ok

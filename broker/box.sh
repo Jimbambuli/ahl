@@ -71,9 +71,9 @@ if [ "$role" = hal ]; then
     [ -z "$IN" ] && { mkdir -p $sd; for n in $AHL_HAL_SOCKETS; do ln -sfn ${sd##*/}/${n%%:*} $DW/socket/${n%%:*}; done; }; fi
   # a service init lets signal the processes of every uid (rc "capabilities KILL", AHL_HAL_PIDS from ahl.Hals: lmkd, which
   # ends apps) is in the world's pid namespace with the world's /proc, the broker's view of every process of the world;
-  # every other service in one of its own. In the world's namespaces the property service knows the service by its
-  # domain (aosp/vendor/ahl/hal/PropertyArea.cpp: the sender's environment), so it has the property service's socket
-  # and sets what AOSP's policy lets its domain set (lmkd: sys.lmk.*)
+  # every other service in one of its own. Every service has the property service's socket and sets what AOSP's policy
+  # lets its domain set (aosp/vendor/ahl/hal/PropertyArea.cpp: the sender's domain from its environment, which it reads
+  # in the service's namespaces too; lmkd: sys.lmk.*, keystore2: keystore.crash_count)
   un=(--unshare-all) pr=(--proc /proc) fp=--expose-pids
   [ -n "$AHL_HAL_PIDS" ] && un=(--unshare-ipc --unshare-uts --unshare-net --unshare-cgroup-try) pr=(--bind /proc /proc) fp=--share-pids
   hn=(); [ -n "$AHL_HAL_NET" ] && hn=(--share-net)
@@ -133,7 +133,7 @@ if [ "$role" = hal ]; then
     hb+=(--ro-bind $DV/apex /apex --ro-bind $WP/linkerconfig /linkerconfig --bind-try $DW/socket/logdw /dev/socket/logdw --dev-bind /dev/null /dev/hwbinder)
     hb+=("${acb[@]}" --ro-bind $P /dev/__properties__ --bind $sock /dev/socket/rpc_servicemanager --dev-bind-try /dev/udmabuf /dev/udmabuf --unshare-user --uid $uid --gid $uid)
     [ -n "$VS" ] && hb+=(--bind $VS/vtest /dev/socket/venus)
-    [ -n "$AHL_HAL_PIDS" ] && hb+=(--bind $DW/socket/property_service /dev/socket/property_service)
+    hb+=(--bind $DW/socket/property_service /dev/socket/property_service)
     [ -n "$AHL_HAL_DISPLAY" ] && hb+=(--bind $DW/socket/desktop /dev/socket/desktop)
     [ -n "$wl" ] && hb+=(--bind $wl /run/ahl/wayland)
     he=(); for v in "${ie[@]}"; do he+=(--setenv "${v%%=*}" "${v#*=}"); done   # after --clearenv (bwrap applies them in order)
@@ -151,7 +151,7 @@ if [ "$role" = hal ]; then
     [ -S $DW/socket/logdw ] && mkdir -p $DW/logdw && { [ -S $DW/logdw/logdw ] || ln -L $DW/socket/logdw $DW/logdw/logdw; } && fs+=(--sandbox-expose-path=$DW/logdw)
     [ -n "$VS" ] && fs+=(--sandbox-expose-path=$VS)
     # the property service's socket (above), as logd's: a hard link in a directory of its own
-    [ -n "$AHL_HAL_PIDS" ] && mkdir -p $DW/propsv && { [ -S $DW/propsv/property_service ] || ln -L $DW/socket/property_service $DW/propsv/property_service; } && fs+=(--sandbox-expose-path=$DW/propsv)
+    mkdir -p $DW/propsv && { [ -S $DW/propsv/property_service ] || ln -L $DW/socket/property_service $DW/propsv/property_service; } && fs+=(--sandbox-expose-path=$DW/propsv)
     [ -n "$AHL_HAL_DISPLAY" ] && fs+=(--sandbox-expose-path=$DW/socket/desktop)
     [ -n "$wl" ] && fs+=(--sandbox-flag=share-display "--env=WAYLAND_DISPLAY=$wl")
     for a in "${hd[@]}"; do fs+=(--sandbox-expose-path=$AHL_SYS${a#/data}); done; [ -n "$hc" ] && fs+=(--sandbox-expose-path-ro=$hc)
@@ -180,7 +180,7 @@ if [ "$role" = hal ]; then
   ln -sfn /dev/null /dev/hwbinder; [ -S $DW/logdw/logdw ] && ln -sfn $DW/logdw/logdw /dev/socket/logdw   # as above (no HIDL services); logd
   [ -e /proc/self/fd/7 ] && ln -sfn /proc/self/fd/7 /dev/udmabuf   # its descriptor (above)
   [ -n "$AHL_VENUS_SOCK" ] && ln -sfn $AHL_VENUS_SOCK /dev/socket/venus   # its render server (above)
-  [ -n "$AHL_HAL_PIDS" ] && ln -sfn $DW/propsv/property_service /dev/socket/property_service   # the property service (above)
+  ln -sfn $DW/propsv/property_service /dev/socket/property_service   # the property service (above)
   [ -n "$AHL_HAL_DISPLAY" ] && ln -sfn $DW/socket/desktop /dev/socket/desktop   # the composer's (above)
   # Every process of the sub-sandbox ends with this shell (kill -1 in its own pid namespace), also when the portal's
   # --watch-bus signals the shell alone (FLAT2); in the world's pid namespace (above) this shell's own children
@@ -293,7 +293,7 @@ if [ "$role" = appzygote ]; then
     read -r -u 200 &   # it ends with the broker (box.sh hal)
     # then the app's processes as well: forked by the zygote, they would keep the sub-sandbox (its bwrap) alive; this
     # sandbox's pid namespace is the app's alone. Also when the portal's --watch-bus signals this shell alone (FLAT2)
-    trap 'kill -KILL -1 2> /dev/null' EXIT INT TERM HUP
+    trap 'chmod 0700 /data/data 2> /dev/null; kill -KILL -1 2> /dev/null' EXIT INT TERM HUP
     wait -n; exit
   fi
   # /data/data holds the credential protected data of user 0, and /data/user/0 is a symbolic link to it, as in an app's
@@ -303,6 +303,11 @@ if [ "$role" = appzygote ]; then
   mkdir -p $d/root/app $d/root/user $d/root/user_de/0 $d/root/misc $d/ce $d/de
   [ -d $d/root/user/0 ] && [ ! -L $d/root/user/0 ] && [ ! -e $d/root/data ] && mv -T $d/root/user/0 $d/root/data
   mkdir -p $d/root/data; [ -L $d/root/user/0 ] || ln -s /data/data $d/root/user/0
+  # an app does not list /data/data (a device's is a tmpfs of mode 0751, root's): natively the sandbox mounts one of mode 0111
+  # there (below); in a portal sub-sandbox it is this directory, which the zygote makes 0111 once it has listed its links
+  # (libahl_d_appzygote) and which is its owner's again when the sandbox ends (below), before the links here and for
+  # removing it (ahl.StandIns.deleteTree)
+  chmod 0700 $d/root/data
   # the world's global dalvik-cache (device-world.sh: the code artd compiles at the boot dexopt for the apps on read-only
   # partitions, the APEXes' and /product's, the WebView provider's among them), read only at /data/dalvik-cache, as every
   # app domain reads and runs it on a device (app.te: dalvikcache_data_file); app_process' maybeCreateDalvikCache finds it
@@ -391,7 +396,7 @@ if [ "$role" = appzygote ]; then
   exec bwrap --die-with-parent --new-session --unshare-all --cap-drop ALL --unshare-user --uid $muid --gid $muid "${net[@]}" --seccomp $SC \
     --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $WP/product /product --ro-bind $DV/apex /apex --symlink system/system_ext /system_ext --ro-bind $WP/linkerconfig /linkerconfig \
     --ro-bind $DV/odm /odm --ro-bind $DV/oem /oem --proc /proc "${sys[@]}" --dev /dev --dev-bind /dev/null /dev/hwbinder --dev-bind-try /dev/udmabuf /dev/udmabuf --ro-bind $PV /dev/__properties__ "${acb[@]}" \
-    --bind $d/root /data --ro-bind-try $d/root/system /data/system --ro-bind $DC /data/dalvik-cache --ro-bind $KC /data/misc/keychain --ro-bind $RC /data/resource-cache "${code[@]}" "${data[@]}" \
+    --bind $d/root /data --tmpfs /data/data --ro-bind-try $d/root/system /data/system --ro-bind $DC /data/dalvik-cache --ro-bind $KC /data/misc/keychain --ro-bind $RC /data/resource-cache "${code[@]}" "${data[@]}" --chmod 0111 /data/data \
     "${sm[@]}" --bind-try $DW/socket/logdw /dev/socket/logdw ${AHL_APP_SMAPS:+--bind-try $AHL_APP_SMAPS /dev/socket/ahl_smaps} --bind $DW/venus/app-$uid/vtest /dev/socket/venus "${dns[@]}" "${iso[@]}" "${st[@]}" \
     --chdir / --clearenv --setenv PATH /system/bin:/vendor/bin "${NE[@]}" --setenv LD_PRELOAD $pl "${ap[@]}" \
     --setenv AHL_ZYGOTE_SOCKETS 1 --setenv AHL_SYS $SY --setenv AHL_STORE_FD $SF ${AHL_APP_SHARED:+--setenv AHL_UIDS 1} ${AHL_SDK:+--setenv AHL_SDK $AHL_SDK --setenv AHL_RELEASE $AHL_RELEASE} /system/bin/app_process64 -Xzygote /system/bin --zygote --socket-name=zygote "${LP[@]}" < /dev/null > /dev/null 2>&1

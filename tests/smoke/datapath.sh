@@ -5,8 +5,8 @@
 # storage volume of a path, StorageStatsManager's sizes of that volume): what an app store asks before a download. Natively the app's directories are mounts of its
 # sandbox (box.sh appzygote); in a portal sub-sandbox they are symbolic links to the directories the broker has them in, and
 # libahl_d_appzygote gives their device paths. /data/data is the directory of the credential protected data and /data/user/0 a
-# link to it, as in an app's mount namespace on a device: an app's data is its own by both paths, /data/data lists the packages
-# of its uid alone. The directories of the shared storage of a shared user id's packages are the device's paths for the system
+# link to it, as in an app's mount namespace on a device: an app's data is its own by both paths, /data/data cannot be listed,
+# by the app or a program it runs (whose descriptors' device paths are its data's as well: the zygote's list of links). The directories of the shared storage of a shared user id's packages are the device's paths for the system
 # as well (its services: the external cache directory, which only StorageManagerService makes; its packages). Four kinds of sandbox: an app of its own uid (isoapp, isoapp2; tests/apps/isotest
 # Paths), a shared user id (isoshare with isoshare2's data beside its own), the system's packages (the starter app's stand-in).
 # No app resolves or lists a path of an app of another uid, by its device paths or as the broker has it (AHL 8.3 §6.5).
@@ -80,15 +80,14 @@ if [ "$mode" = check ]; then
     # (a shared user id's directories of the shared storage are links in the storage itself, box.sh appzygote: the external
     # cache directory is the one only the system makes, StorageManagerService.mkdirs by its canonical path)
     dirs $L $p $(own $p)
-    case $p in $S1) m=$S1,$S2;; $S2) m=$S1,$S2;; *) m=$p;; esac
-    chk "... /data/user/0 is a link to /data/data, its files are the same by /data/data/${p##*.}/files, read and written, and /data/data lists the packages of its uid alone ($m)" \
-      "grep -q '^NSP legacy $p link=/data/data same=true canon=/data/data/$p/files list=$m kept=-\$' $L"; done
+    chk "... /data/user/0 is a link to /data/data, its files are the same by /data/data/${p##*.}/files, read and written; /data/data cannot be listed (as on a device), by the app or by a program it runs, for which a descriptor of its files is /data/data/${p##*.}/files as well (readlink of /proc/self/fd/N)" \
+      "grep -q '^NSP legacy $p link=/data/data same=true canon=/data/data/$p/files list=- program-list=- program-fd=/data/data/$p/files kept=-\$' $L"; done
   # a root directory of before /data/data (isoapp2's, turned back while its sandbox was down)
   L=$O/app-isoapp2-again.txt
   chk "isoapp2 started again on a root directory as it was before /data/data (the data's place in user/0): that directory is /data/data now, /data/user/0 the link to it" \
     "grep -qx 'old root made' $O/old-root.txt && grep -qx 'root now: user/0 -> /data/data, data a directory' $O/old-root.txt"
   chk "... its data is there by both paths, what it wrote before as well" \
-    "grep -q '^NSP done paths $AB\$' $L && ! grep -q '^NSP FAILED' $L && grep -q '^NSP legacy $AB link=/data/data same=true canon=/data/data/$AB/files list=$AB kept=kept\$' $L && [ \"\$(f $L files dir)\" = /data/user/0/$AB/files ] && [ \"\$(f $L files canon)\" = /data/data/$AB/files ] && [ \"\$(f $L files fd)\" = /data/data/$AB/files ]"
+    "grep -q '^NSP done paths $AB\$' $L && ! grep -q '^NSP FAILED' $L && grep -q '^NSP legacy $AB link=/data/data same=true canon=/data/data/$AB/files list=- program-list=- program-fd=/data/data/$AB/files kept=kept\$' $L && [ \"\$(f $L files dir)\" = /data/user/0/$AB/files ] && [ \"\$(f $L files canon)\" = /data/data/$AB/files ] && [ \"\$(f $L files fd)\" = /data/data/$AB/files ]"
   # a shared user id: the other package's data is the uid's as well, by its device paths
   dirs $O/app-isoshare.txt $S1 mate-data=/data/user/0/$S2 mate-de-data=/data/user_de/0/$S2 mate-external=/storage/emulated/0/Android/data/$S2
   dirs $O/app-isoshare2.txt $S2 mate-data=/data/user/0/$S1 mate-de-data=/data/user_de/0/$S1 mate-external=/storage/emulated/0/Android/data/$S1
