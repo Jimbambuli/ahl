@@ -40,7 +40,15 @@ import java.nio.charset.StandardCharsets;
  * before; a size that a newer one replaced before it was applied is not applied any more.
  * The display's density is the desktop's scale (the bridge's "scale", 1/120): 160 dpi per logical pixel of the desktop, so a
  * dp is a logical pixel of the desktop, through WindowManager's forced density (the user's display size, as Settings sets it).
- * Lines on /dev/socket/desktop/tasks (the bridge's connection): in "close ID", "focus ID", "blur ID", "refused ID ACTIVE",
+ * The desktop's focus is Android's (owner's decision 17.12.2026, G8a): while the desktop has no window of the world active (the
+ * user activated another program's, the bridge's "outside"), no window of the display has Android's focus either
+ * (WindowManagerInternal.setDisplayFocusedOutside, frameworks-base-0033): the app's window loses it as on a device when the
+ * focus goes elsewhere (onWindowFocusChanged(false)); "inside" (a window of the world active again) gives it back.
+ * HOME (the home key, the intent HOME: the home screen's activity started) minimizes every window of the world's apps, as
+ * the desktop's "show the desktop" (owner's decision 17.12.2026, G8c): the home screen is no window, the apps' activities
+ * stop behind it as on a device.
+ * Lines on /dev/socket/desktop/tasks (the bridge's connection): in "close ID", "focus ID", "blur ID", "outside", "inside",
+ * "refused ID ACTIVE",
  * "resize ID W H" (display pixels), "scale S", "decoration ID client|server" (what the compositor does with the window) and
  * "state ID [maximized] [fullscreen] [tiled]" (both for the world's bars, WindowBar; others are only reported: "gone",
  * "shown", "hidden": Android hides the task, its window stays with its last frame until the task is shown again; the
@@ -160,7 +168,8 @@ final class DesktopTasks {
             @Override public void onActivityLaunched(android.app.TaskInfo task, android.content.pm.ActivityInfo a, ActivityInterceptorInfo info) {
                 final int id = task.taskId, caller = info.getRealCallingUid(), by = active;
                 final String pkg = a.packageName;
-                TASKS.execute(() -> launched(atm, ctx, id, pkg, caller, by));
+                final boolean home = task.configuration.windowConfiguration.getActivityType() == WindowConfiguration.ACTIVITY_TYPE_HOME;
+                TASKS.execute(() -> { if (home) home(id); else launched(atm, ctx, id, pkg, caller, by); });
             }
         });
         Thread t = new Thread(() -> {
@@ -168,6 +177,7 @@ final class DesktopTasks {
                 LocalSocket c = srv.accept();
                 D.log("desktop tasks: the Wayland bridge connected");
                 synchronized (DesktopTasks.class) { bridge = c.getOutputStream(); bridgeSocket = c; }
+                focusedOutside(false);   // the new bridge tells it when the desktop has none of the world's windows active
                 TASKS.execute(() -> send("system " + system(ctx)));   // the windows of the system's dialogs (no task)
                 TASKS.execute(() -> { bars.clear(); minSizes.clear(); icons.clear(); DesktopBack.settings(); });   // every window's decoration, minimal size and icon are told again (tell)
                 TASKS.execute(() -> {   // every task there is, once: the bridge may have layers of tasks it waits for
@@ -221,6 +231,8 @@ final class DesktopTasks {
                         wanted = 0;
                         WindowBar.focus(id, true);
                         atm.setFocusedTask(id);
+                    } else if (w[0].equals("outside") || w[0].equals("inside")) {
+                        focusedOutside(w[0].equals("outside"));
                     } else if (w[0].equals("blur")) {
                         if (active == id) active = 0;
                         WindowBar.focus(id, false);
@@ -387,6 +399,31 @@ final class DesktopTasks {
         // desktop's active window until the desktop activates the new one ("focus"); keys go where the user types
         D.log("desktop tasks: task " + id + " started without the user: the focus stays with task " + by);
         atm.setFocusedTask(by);
+    }
+
+    /**
+     * The home screen's activity was started (the home key: PhoneWindowManager; the intent HOME of an app or the shell) into
+     * task id (TASKS): it is no window of the desktop (draft 7.2 §8), so HOME on the desktop is "show the desktop": every
+     * window of the world's apps is minimized, and the active window's task is not brought back in front of the home screen
+     * (behind it the apps' activities stop, as on a device). The desktop's activation of a window brings its task back ("focus")
+     */
+    private static void home(int id) {
+        int n = 0;
+        for (java.util.Map.Entry<Integer, String> e : told.entrySet())
+            if (e.getValue().startsWith("app ")) { send("minimize " + e.getKey()); n++; }
+        D.log("desktop tasks: task " + id + " (the home screen) started: " + n + " windows of the apps minimized");
+    }
+
+    private static volatile boolean outside;
+
+    /** whether the desktop's focus is with a window that is not the world's ("outside"): then no window of the display has
+     *  Android's focus (frameworks-base-0033) */
+    private static void focusedOutside(boolean out) {
+        if (out == outside) return;
+        outside = out;
+        D.log("desktop tasks: the desktop's focus " + (out ? "is outside the world's windows: no window of Android has it" : "is with a window of the world again"));
+        com.android.server.LocalServices.getService(com.android.server.wm.WindowManagerInternal.class)
+                .setDisplayFocusedOutside(android.view.Display.DEFAULT_DISPLAY, out);
     }
 
     private static int uid(android.content.Context ctx, String pkg) {
