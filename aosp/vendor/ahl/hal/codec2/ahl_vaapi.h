@@ -29,7 +29,8 @@ enum ahl_vaapi_type {
                               with -ESTALE; the next stream opens a new session */
     AHL_VAAPI_INPUT = 3,   /* session: a memfd (fd) of size bytes for the bitstream; no reply */
     AHL_VAAPI_DECODE = 4,  /* session: size bytes at the start of the input memfd, tag, flags; replies FRAME ..., then DONE */
-    AHL_VAAPI_FRAME = 5,   /* helper: a decoded picture: id, the tag of its input, width, height, flags (FRAME_10BIT) */
+    AHL_VAAPI_FRAME = 5,   /* helper: a decoded picture: id, the tag of its input, width, height, flags (FRAME_10BIT),
+                              its colour description (primaries, transfer, matrix, range) */
     AHL_VAAPI_OUTPUT = 6,  /* session: picture id into the dma-buf (fd: NV12, or P010 with flags OUTPUT_P010; offset/pitch
                               of Y and CbCr); reply DONE. Without fd the picture is dropped (no reply) */
     AHL_VAAPI_FLUSH = 7,   /* session: all pictures dropped, the decoder starts over; reply DONE */
@@ -75,4 +76,8 @@ typedef struct ahl_vaapi_msg {
      * of mode CQP */
     uint32_t bitrate, rate, gop, rate_num, rate_den, profile, qp;
     uint32_t max_width, max_height;   /* LIMITS' DONE: the largest picture */
+    /* FRAME: the colour description of the bitstream (H.264/H.265 VUI, VP9 and AV1 colour config) as FFmpeg has it; ENCODE
+     * (a setting): the one the stream's VUI says. The code points of ITU-T H.273 (2: unspecified), range 0 unknown,
+     * 1 limited, 2 full */
+    uint8_t primaries, transfer, matrix, range;
 } ahl_vaapi_msg;

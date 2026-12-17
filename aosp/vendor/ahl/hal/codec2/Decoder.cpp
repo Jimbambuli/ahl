@@ -7,10 +7,12 @@
 #include <C2AllocatorGralloc.h>
 #include <C2PlatformSupport.h>
 #include <Codec2CommonUtils.h>
+#include <Codec2Mapper.h>
 #include <SimpleC2Component.h>
 #include <SimpleC2Interface.h>
 #include <aidl/android/hardware/graphics/common/PlaneLayoutComponentType.h>
 #include <log/log.h>
+#include <media/stagefright/foundation/ColorUtils.h>
 #include <media/stagefright/foundation/MediaDefs.h>
 #include <ui/GraphicBufferMapper.h>
 
@@ -94,6 +96,33 @@ public:
             pixelFormats.push_back(HAL_PIXEL_FORMAT_YCBCR_P010);
         // as C2SoftGav1Dec: the surface's format, so that a 10-bit stream on a surface gets P010
         pixelFormats.push_back(HAL_PIXEL_FORMAT_IMPLEMENTATION_DEFINED);
+        // the colour aspects as AOSP's software decoders have them (C2SoftAvcDec.cpp): the client's default ones, the
+        // bitstream's (coded), and those of the output, the coded ones where specified
+        auto fields = [](auto& p) {
+            return std::vector<C2ParamFieldValues>{
+                    C2F(p, range).inRange(C2Color::RANGE_UNSPECIFIED, C2Color::RANGE_OTHER),
+                    C2F(p, primaries).inRange(C2Color::PRIMARIES_UNSPECIFIED, C2Color::PRIMARIES_OTHER),
+                    C2F(p, transfer).inRange(C2Color::TRANSFER_UNSPECIFIED, C2Color::TRANSFER_OTHER),
+                    C2F(p, matrix).inRange(C2Color::MATRIX_UNSPECIFIED, C2Color::MATRIX_OTHER)};
+        };
+        addParameter(DefineParam(mDefaultColorAspects, C2_PARAMKEY_DEFAULT_COLOR_ASPECTS)
+                .withDefault(new C2StreamColorAspectsTuning::output(0u, C2Color::RANGE_UNSPECIFIED,
+                        C2Color::PRIMARIES_UNSPECIFIED, C2Color::TRANSFER_UNSPECIFIED, C2Color::MATRIX_UNSPECIFIED))
+                .withFields(fields(mDefaultColorAspects))
+                .withSetter(AspectsSetter<C2StreamColorAspectsTuning::output>)
+                .build());
+        addParameter(DefineParam(mCodedColorAspects, C2_PARAMKEY_VUI_COLOR_ASPECTS)
+                .withDefault(new C2StreamColorAspectsInfo::input(0u, C2Color::RANGE_LIMITED,
+                        C2Color::PRIMARIES_UNSPECIFIED, C2Color::TRANSFER_UNSPECIFIED, C2Color::MATRIX_UNSPECIFIED))
+                .withFields(fields(mCodedColorAspects))
+                .withSetter(AspectsSetter<C2StreamColorAspectsInfo::input>)
+                .build());
+        addParameter(DefineParam(mColorAspects, C2_PARAMKEY_COLOR_ASPECTS)
+                .withDefault(new C2StreamColorAspectsInfo::output(0u, C2Color::RANGE_UNSPECIFIED,
+                        C2Color::PRIMARIES_UNSPECIFIED, C2Color::TRANSFER_UNSPECIFIED, C2Color::MATRIX_UNSPECIFIED))
+                .withFields(fields(mColorAspects))
+                .withSetter(ColorAspectsSetter, mDefaultColorAspects, mCodedColorAspects)
+                .build());
         addParameter(DefineParam(mPixelFormat, C2_PARAMKEY_PIXEL_FORMAT)
                 .withDefault(new C2StreamPixelFormatInfo::output(0u, HAL_PIXEL_FORMAT_YCBCR_420_888))
                 .withFields({C2F(mPixelFormat, value).oneOf(pixelFormats)})
@@ -102,6 +131,25 @@ public:
     }
 
     std::shared_ptr<C2StreamPixelFormatInfo::output> getPixelFormat_l() const { return mPixelFormat; }
+    std::shared_ptr<C2StreamColorAspectsInfo::output> getColorAspects_l() const { return mColorAspects; }
+
+    template <typename T>
+    static C2R AspectsSetter(bool, C2P<T>& me) {
+        if (me.v.range > C2Color::RANGE_OTHER) me.set().range = C2Color::RANGE_OTHER;
+        if (me.v.primaries > C2Color::PRIMARIES_OTHER) me.set().primaries = C2Color::PRIMARIES_OTHER;
+        if (me.v.transfer > C2Color::TRANSFER_OTHER) me.set().transfer = C2Color::TRANSFER_OTHER;
+        if (me.v.matrix > C2Color::MATRIX_OTHER) me.set().matrix = C2Color::MATRIX_OTHER;
+        return C2R::Ok();
+    }
+    static C2R ColorAspectsSetter(bool, C2P<C2StreamColorAspectsInfo::output>& me,
+                                  const C2P<C2StreamColorAspectsTuning::output>& def,
+                                  const C2P<C2StreamColorAspectsInfo::input>& coded) {
+        me.set().range = coded.v.range == C2Color::RANGE_UNSPECIFIED ? def.v.range : coded.v.range;
+        me.set().primaries = coded.v.primaries == C2Color::PRIMARIES_UNSPECIFIED ? def.v.primaries : coded.v.primaries;
+        me.set().transfer = coded.v.transfer == C2Color::TRANSFER_UNSPECIFIED ? def.v.transfer : coded.v.transfer;
+        me.set().matrix = coded.v.matrix == C2Color::MATRIX_UNSPECIFIED ? def.v.matrix : coded.v.matrix;
+        return C2R::Ok();
+    }
 
     static C2R SizeSetter(bool, const C2P<C2StreamPictureSizeInfo::output>& oldMe, C2P<C2StreamPictureSizeInfo::output>& me) {
         C2R res = C2R::Ok();
@@ -136,6 +184,9 @@ private:
     std::shared_ptr<C2StreamMaxBufferSizeInfo::input> mMaxInputSize;
     std::shared_ptr<C2StreamColorInfo::output> mColorInfo;
     std::shared_ptr<C2StreamPixelFormatInfo::output> mPixelFormat;
+    std::shared_ptr<C2StreamColorAspectsTuning::output> mDefaultColorAspects;
+    std::shared_ptr<C2StreamColorAspectsInfo::input> mCodedColorAspects;
+    std::shared_ptr<C2StreamColorAspectsInfo::output> mColorAspects;
 };
 
 // The dma-buf of a graphic block and the plane layout of its gralloc buffer, if it is linear NV12 or, with p010, P010 (what
@@ -283,6 +334,22 @@ private:
             }
             if (work) work->worklets.front()->output.configUpdate.push_back(C2Param::Copy(size));
         }
+        // the bitstream's colour description, when it changes, as the coded aspects (C2SoftAvcDec does so from the VUI)
+        if (!mColourKnown || !(p.colour == mColour)) {
+            mColourKnown = true;
+            mColour = p.colour;
+            ColorAspects sf;
+            ColorUtils::convertIsoColorAspectsToCodecAspects(p.colour.primaries, p.colour.transfer, p.colour.matrix,
+                                                             p.colour.range == 2, sf);
+            if (p.colour.range == 0) sf.mRange = ColorAspects::RangeUnspecified;
+            C2StreamColorAspectsInfo::input coded(0u);
+            if (!C2Mapper::map(sf.mPrimaries, &coded.primaries)) coded.primaries = C2Color::PRIMARIES_UNSPECIFIED;
+            if (!C2Mapper::map(sf.mRange, &coded.range)) coded.range = C2Color::RANGE_UNSPECIFIED;
+            if (!C2Mapper::map(sf.mMatrixCoeffs, &coded.matrix)) coded.matrix = C2Color::MATRIX_UNSPECIFIED;
+            if (!C2Mapper::map(sf.mTransfer, &coded.transfer)) coded.transfer = C2Color::TRANSFER_UNSPECIFIED;
+            std::vector<std::unique_ptr<C2SettingResult>> failures;
+            (void)mIntf->config({&coded}, C2_MAY_BLOCK, &failures);
+        }
         // a 10-bit picture as P010 if the client asked for it or for a surface and gralloc has it (C2SoftGav1Dec does so),
         // else rounded to 8 bit
         const bool p010 = p.tenBit && mP010 && mPixelFormatInfo->value != HAL_PIXEL_FORMAT_YCBCR_420_888;
@@ -328,6 +395,10 @@ private:
             return false;
         }
         std::shared_ptr<C2Buffer> buffer = createGraphicBuffer(std::move(block), C2Rect(mWidth, mHeight));
+        {   // the picture's colour aspects with it: the client's output format and the buffer's dataspace follow them
+            Intf::Lock lock = mIntf->lock();
+            buffer->setInfo(mIntf->getColorAspects_l());
+        }
         auto fill = [buffer](const std::unique_ptr<C2Work>& w) {
             w->worklets.front()->output.flags = (C2FrameData::flags_t)0;
             w->worklets.front()->output.buffers.clear();
@@ -365,6 +436,8 @@ private:
     uint32_t mHalPixelFormat = HAL_PIXEL_FORMAT_YCBCR_420_888;
     bool mSignalledError = false;
     uint32_t mWidth = 0, mHeight = 0;
+    bool mColourKnown = false;
+    VaapiSession::Colour mColour;
 };
 
 }  // namespace

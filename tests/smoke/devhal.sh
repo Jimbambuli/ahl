@@ -83,12 +83,13 @@ chk "audio HAL: a glibc process of the world's host/ part (the runtime's libc, n
   "grep -q '/host/bin/ahl_audio_hal' $O/audio-hal.cmdline && grep -q '/libc.so.6' $O/audio-hal.maps && ! grep -q '/bionic/libc.so' $O/audio-hal.maps"
 chk "... thread priorities through libahlprio.so, the launcher's PipeWire, nothing of the device world's environment" \
   "grep -q '/libahlprio.so' $O/audio-hal.maps && grep -qx 'PIPEWIRE_REMOTE=$O/xdg/pipewire-0' $O/audio-hal.env && ! grep -qE '^(ANDROID_|BOOTCLASSPATH|AHL_)' $O/audio-hal.env"
-# with a /dev of its own: without /dev/binder, as the world's processes, whatever this machine has
-DV=$(readlink -f $T/device); LD_LIBRARY_PATH=$DV/host/lib64 timeout 60 bwrap --dev-bind / / --dev /dev $DV/test/bin/ahl_rpcbinder > $O/rpcbinder.txt 2> $O/rpcbinder.err; echo "rc $?" >> $O/rpcbinder.txt   # libbinder's log apart: a line of it in the middle of a result's line hid the result (17.12.)
+# with a /dev of its own: without /dev/binder, as the world's processes, whatever this machine has. Its results (stdout) apart
+# from libbinder's log (stderr): a log line without its end would hide the start of the result written after it
+DV=$(readlink -f $T/device); LD_LIBRARY_PATH=$DV/host/lib64 timeout 60 bwrap --dev-bind / / --dev /dev $DV/test/bin/ahl_rpcbinder > $O/rpcbinder.txt 2> $O/rpcbinder.err; echo "rc $?" >> $O/rpcbinder.txt
 # a client that releases a binder of the server at moments that are a matter of timing otherwise (rpcrace.py, ways late and
 # window; frameworks-native-0037): the test program as the server whose handlers wait for the client (ahl_rpcbinder serve)
 RS=$O/rpcserve.sock; rm -f $RS $O/rpcserve.in; mkfifo $O/rpcserve.in
-LD_LIBRARY_PATH=$DV/host/lib64 timeout 120 bwrap --dev-bind / / --dev /dev $DV/test/bin/ahl_rpcbinder serve $RS < $O/rpcserve.in > $O/rpcserve.txt 2>&1 & RP=$!
+LD_LIBRARY_PATH=$DV/host/lib64 timeout 120 bwrap --dev-bind / / --dev /dev $DV/test/bin/ahl_rpcbinder serve $RS < $O/rpcserve.in > $O/rpcserve.txt 2> $O/rpcserve.err & RP=$!
 exec 8> $O/rpcserve.in; for i in $(seq 100); do grep -qx serving $O/rpcserve.txt && break; sleep 0.1; done
 timeout 100 python3 -I $(dirname $0)/rpcrace.py $RS 25 late window > $O/rpcpeer.txt 2>&1; echo "python $?" >> $O/rpcpeer.txt
 exec 8>&-; wait $RP; echo "rc $?" >> $O/rpcserve.txt; rm -f $O/rpcserve.in
@@ -107,9 +108,9 @@ chk "RPC binder: a session shut down and a process forked while connections are 
 chk "RPC binder: while a server's factory is still making a session's root object, another client's session is set up at once (the server's lock is not held meanwhile)" \
   "grep -q '^rpcbinder root object: a session whose root object the server is still making (its factory waits), another client.s session meanwhile: set up at once ([0-9]* ms, the first still waiting: yes); the first one.s then: set up\$' $O/rpcbinder.txt"
 chk "RPC binder: 25 times a binder released between the ends of two calls on it that ran at once: the session ended when the second call's reference was settled, the server went on (the next session served)" \
-  "[ \$(grep -c '^late [0-9]*: session ended served\$' $O/rpcpeer.txt) = 25 ] && [ \$(grep -c 'Call on a binder the far side released' $O/rpcserve.txt) -ge 25 ]"
+  "[ \$(grep -c '^late [0-9]*: session ended served\$' $O/rpcpeer.txt) = 25 ] && [ \$(grep -c 'Call on a binder the far side released' $O/rpcserve.err) -ge 25 ]"
 chk "RPC binder: 25 times a command on another connection between the end of a session's state and its shutdown: the session ended, the server answered on another session meanwhile and served the next one" \
-  "[ \$(grep -c '^window [0-9]*: session ended served\$' $O/rpcpeer.txt) = 25 ] && [ \$(grep -c 'Error during processing command without shutdown' $O/rpcserve.txt) -ge 25 ]"
+  "[ \$(grep -c '^window [0-9]*: session ended served\$' $O/rpcpeer.txt) = 25 ] && [ \$(grep -c 'Error during processing command without shutdown' $O/rpcserve.err) -ge 25 ]"
 chk "... the peer's rounds all went through, the server ended by itself afterwards (no abort)" "grep -qx 'python 0' $O/rpcpeer.txt && grep -qx served $O/rpcserve.txt && grep -qx 'rc 0' $O/rpcserve.txt"
 chk "RPC binder: a process takes further calls while a thread of it is in a callback that calls back (one incoming thread would not)" \
   "grep -q '^rpcbinder nested: 20 incoming .*: further calls taken at once' $O/rpcbinder.txt && grep -q '^rpcbinder nested: 1 incoming .*waiting there.*: further calls not taken' $O/rpcbinder.txt && grep -qx 'rc 0' $O/rpcbinder.txt"

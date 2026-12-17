@@ -15,11 +15,13 @@ typedef struct ahl_pw_stream ahl_pw_stream;
 enum { AHL_PW_S16 = 1, AHL_PW_S24_PACKED = 2, AHL_PW_S32 = 3, AHL_PW_F32 = 4 };
 
 /* a stream of rate Hz, channels, format; buffer_frames: what the sound server is asked to hold (latency); name: the node's
- * media name; app: "UID:PACKAGE" of the app the stream is for (an app bus), NULL for the shared streams; NULL if the
- * sound server is not reached. The sound server is the one PIPEWIRE_REMOTE names (box.sh hal), none without it; the
- * streams and the clock below are one client of it per process. */
+ * media name; app: "UID:PACKAGE" of the app the stream is for (an app bus), NULL for the shared streams; device: Android's
+ * address of the device Android routes the stream to (as ahl_pw_devices reports it, or a Bluetooth device's
+ * "XX:XX:XX:XX:XX:XX"), whose node the stream then targets; NULL or "" (the attached speaker and microphone, an app bus):
+ * where the desktop says. NULL if the sound server is not reached. The sound server is the one PIPEWIRE_REMOTE names
+ * (box.sh hal), none without it; the streams and the clock below are one client of it per process. */
 typedef ahl_pw_stream* (*ahl_pw_open_fn)(uint8_t is_input, uint32_t rate, uint32_t channels, uint32_t format,
-                                         uint32_t buffer_frames, const char* name, const char* app);
+                                         uint32_t buffer_frames, const char* name, const char* app, const char* device);
 /* playback: frames of buf into the stream, waits while its buffer is full; capture: up to frames into buf, waits for data.
  * Returns the frames moved, or < 0 (-errno). */
 typedef int32_t (*ahl_pw_transfer_fn)(ahl_pw_stream* s, void* buf, uint32_t frames);

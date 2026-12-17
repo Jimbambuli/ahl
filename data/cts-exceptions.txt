@@ -188,13 +188,12 @@ android.bluetooth.cts.BluetoothA2dpTest#setBufferLengthMillis
 [technically open (target system): the machine's kernel has no CONFIG_ANON_VMA_NAME (Fedora: "is not set"; prctl PR_SET_VMA gives EINVAL), so smaps names no anonymous mapping ([anon:dalvik-...]) and getProcessMemoryInfo has the total PSS of a process but 0 for its Dalvik and native parts, which the test wants above 0; on a kernel with the option the parts are there]
 android.app.cts.ActivityManagerMemoryInfoTest#testGetProcessMemoryInfo
 
-[technically open: the colours of an encoder's input surface. The VA-API helper lets the GPU's video processor convert the RGB picture; Mesa's (gallium/frontends/va/postproc.c) converts RGB to YUV with BT.709's matrix whatever is asked, the encoders (c2.ahl.*.encoder) name no colour aspects in the stream, and the decoded picture is shown with BT.601's: (0,136,0) comes back as (12,160,5), (236,50,186) as (220,21,182), at all three sizes. The cases with buffer input pass. Needs the encoders' and decoders' colour aspects (C2_PARAMKEY_COLOR_ASPECTS, the stream's VUI, the data space of a decoded buffer) in a round of its own]
+[technically open: the colours of an encoder's input surface. The VA-API helper lets the GPU's video processor convert the RGB picture; Mesa's (gallium/frontends/va/postproc.c) converts RGB to YUV with BT.709's matrix whatever is asked. The encoders write that into the stream's VUI and the decoders report it (colour aspects, the data space of a decoded buffer), but the decoded picture is still sampled with BT.601's: (0,136,0) comes back as (12,160,5), (236,50,186) as (220,21,182). Mesa's Vulkan runtime takes a YUV buffer's model from u_gralloc's colour info, which its CrOS backend (the product's gralloc0) does not have. The cases with buffer input pass]
 android.media.codec.cts.EncodeDecodeTest#testEncodeDecodeVideoFromSurfaceToSurface
 android.media.codec.cts.EncodeDecodeTest#testEncodeDecodeVideoFromSurfaceToSurfaceNdk
 android.media.codec.cts.EncodeDecodeTest#testEncodeDecodeVideoFromSurfaceToPersistentSurface
 android.media.codec.cts.EncodeDecodeTest#testEncodeDecodeVideoFromSurfaceToPersistentSurfaceNdk
 android.media.codec.cts.DecodeEditEncodeTest#testVideoEdit
-android.media.decoder.cts.DecoderTest#testH264ColorAspects
 
 [the machine's clock is the desktop's (AHL 8.3 §4): AlarmManager.setTime needs CAP_SYS_TIME, which the world has not ("SystemClockTime: Unable to set rtc ...: Operation not permitted")]
 android.alarmmanager.cts.TimeChangeTests#rtcAlarmsRescheduled
