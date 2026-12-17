@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cerrno>
+#include <cstdio>
 #include <cstring>
 
 #include "AppBuses.h"
@@ -11,6 +12,7 @@
 
 using aidl::android::hardware::audio::common::SinkMetadata;
 using aidl::android::hardware::audio::common::SourceMetadata;
+using aidl::android::media::audio::common::AudioDevice;
 using aidl::android::media::audio::common::AudioDeviceAddress;
 using aidl::android::media::audio::common::AudioDeviceType;
 using aidl::android::media::audio::common::AudioFormatType;
@@ -62,6 +64,48 @@ uint32_t pipeWireFormat(const StreamContext& c) {
         case PcmType::FLOAT_32_BIT: return AHL_PW_F32;
         default: return 0;
     }
+}
+
+// Where a stream goes at the sound server (ahl_pw_open). On a device that came (a USB device, an HDMI sink, a Bluetooth
+// headset): Android's address of it, whose node the stream targets; "" on the attached speaker and microphone (the
+// desktop's default ones) and on an app bus.
+std::string deviceOf(const std::vector<AudioDevice>& devices) {
+    std::string device;
+    for (const auto& d : devices) {
+        switch (d.address.getTag()) {
+            case AudioDeviceAddress::Tag::id:
+                if (d.type.type != AudioDeviceType::OUT_BUS) device = d.address.get<AudioDeviceAddress::Tag::id>();
+                break;
+            case AudioDeviceAddress::Tag::alsa: {   // as UsbAlsaManager (and ahl_pw_devices) write it
+                const auto& a = d.address.get<AudioDeviceAddress::Tag::alsa>();
+                if (a.size() == 2) device = "card=" + std::to_string(a[0]) + ";device=" + std::to_string(a[1]);
+                break;
+            }
+            case AudioDeviceAddress::Tag::mac: {    // as BlueZ writes it
+                const auto& m = d.address.get<AudioDeviceAddress::Tag::mac>();
+                if (m.size() != 6) break;
+                char a[18];
+                snprintf(a, sizeof(a), "%02X:%02X:%02X:%02X:%02X:%02X", m[0], m[1], m[2], m[3], m[4], m[5]);
+                device = a;
+                break;
+            }
+            default:
+                break;
+        }
+    }
+    return device;
+}
+
+// On an app bus: the node of the app the broker routes there now, "UID:PACKAGE"; "" elsewhere
+std::string appOf(const std::vector<AudioDevice>& devices) {
+    std::string app;
+    for (const auto& d : devices) {
+        if (d.type.type != AudioDeviceType::OUT_BUS || d.address.getTag() != AudioDeviceAddress::Tag::id) continue;
+        if (const int32_t uid = ahl::appOfBus(d.address.get<AudioDeviceAddress::Tag::id>()); uid >= 0) {
+            app = std::to_string(uid) + ":" + ahl::packageOfUid(uid);
+        }
+    }
+    return app;
 }
 
 uint32_t bytesPerSample(uint32_t format) {
@@ -123,27 +167,54 @@ StreamPipeWire::~StreamPipeWire() {
 
 ::android::status_t StreamPipeWire::start() {
     if (mStream != nullptr) return pw().setActive(mStream, 1) == 0 ? ::android::OK : ::android::NO_INIT;
+    return open();
+}
+
+::android::status_t StreamPipeWire::open() {
     if (pw().open == nullptr) return ::android::NO_INIT;
-    // on an app bus: the node of the app the broker routes there, "UID:PACKAGE"
-    std::string app;
-    for (const auto& d : getConnectedDevices()) {
-        if (d.type.type != AudioDeviceType::OUT_BUS || d.address.getTag() != AudioDeviceAddress::Tag::id) continue;
-        if (const int32_t uid = ahl::appOfBus(d.address.get<AudioDeviceAddress::Tag::id>()); uid >= 0) {
-            app = std::to_string(uid) + ":" + ahl::packageOfUid(uid);
-        }
+    std::vector<AudioDevice> devices;
+    {
+        std::lock_guard l(mDevicesLock);
+        devices = mDevices;
+        mMoved = false;
     }
+    const std::string app = appOf(devices), device = deviceOf(devices);
     mStream = pw().open(mIsInput, mSampleRate, mChannels, mFormat, static_cast<uint32_t>(mBufferSizeFrames),
-                        mIsInput ? "Android input" : "Android output", app.empty() ? nullptr : app.c_str());
+                        mIsInput ? "Android input" : "Android output", app.empty() ? nullptr : app.c_str(),
+                        device.c_str());
     if (mStream == nullptr) {
         LOG(ERROR) << __func__ << ": no stream of the sound server";
         return ::android::NO_INIT;
     }
+    if (!device.empty()) LOG(INFO) << __func__ << ": " << (mIsInput ? "input" : "output") << " on device " << device;
     return ::android::OK;
+}
+
+// Android routes the stream to other devices (a patch of its mix port, on the module's thread): a stream of the sound
+// server's on a device that came moves with it, the next time the worker thread transfers (one not started takes its
+// place at its start)
+ndk::ScopedAStatus StreamPipeWire::setConnectedDevices(const std::vector<AudioDevice>& devices) {
+    {
+        std::lock_guard l(mDevicesLock);
+        if (deviceOf(devices) != deviceOf(mDevices)) mMoved = true;
+        mDevices = devices;
+    }
+    return StreamCommonImpl::setConnectedDevices(devices);
 }
 
 ::android::status_t StreamPipeWire::transfer(void* buffer, size_t frameCount, size_t* actualFrameCount,
                                              int32_t* latencyMs) {
     if (mStream == nullptr) return ::android::NO_INIT;
+    bool moved;
+    {
+        std::lock_guard l(mDevicesLock);
+        moved = mMoved;
+    }
+    if (moved) {   // a stream of the sound server's in the new place: what the old one still holds is dropped, as at a
+                   // device's switch
+        shutdown();
+        if (const ::android::status_t r = open(); r != ::android::OK) return r;
+    }
     int32_t n = pw().transfer(mStream, buffer, static_cast<uint32_t>(frameCount));
     if (n < 0) {
         LOG(ERROR) << __func__ << ": " << strerror(-n);

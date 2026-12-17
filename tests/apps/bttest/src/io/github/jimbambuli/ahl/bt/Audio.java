@@ -83,7 +83,11 @@ final class Audio {
     }
 
     /** A 440 Hz tone of ms milliseconds on a media track, in a thread of its own; "tone done" with the frames written */
-    static void tone(int ms) {
+    static void tone(int ms) { tone(null, ms, 0); }
+
+    /** The same with the output device of that type preferred for the track from its start ("tone preferred" with the
+     *  device), as an app that plays to a device it chose (type 0: none) */
+    static void tone(Main m, int ms, int type) {
         final int rate = 48000;
         AudioTrack t = new AudioTrack.Builder()
                 .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
@@ -91,6 +95,11 @@ final class Audio {
                 .setBufferSizeInBytes(Math.max(AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT), 9600))
                 .setTransferMode(AudioTrack.MODE_STREAM).build();
         track = t;
+        if (type != 0) {
+            AudioDeviceInfo p = null;
+            for (AudioDeviceInfo d : m.getSystemService(AudioManager.class).getDevices(AudioManager.GET_DEVICES_OUTPUTS)) if (d.getType() == type) p = d;
+            Main.log("tone preferred " + (p == null ? "none" : describe(p) + " " + t.setPreferredDevice(p)));
+        }
         new Thread(() -> {
             short[] block = new short[rate / 10];
             for (int i = 0; i < block.length; i++) block[i] = (short) (12000 * Math.sin(2 * Math.PI * 440 * i / rate));

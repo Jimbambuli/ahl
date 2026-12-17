@@ -51,6 +51,9 @@ public class Main extends Activity {
     }
     void run(String c) throws Exception {
         if (c.matches("tone[0-9]+")) { Audio.tone(Integer.parseInt(c.substring(4))); return; }   // a tone of so many ms
+        if (c.matches("tone[0-9]+at[0-9]+")) {   // ... on the output device of that type (AudioDeviceInfo.TYPE_*)
+            String[] v = c.substring(4).split("at"); Audio.tone(this, Integer.parseInt(v[0]), Integer.parseInt(v[1])); return;
+        }
         switch (c) {
             case "state": state(); break;
             case "perm": perm(); break;
