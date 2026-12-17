@@ -81,6 +81,18 @@ final class AppSettingsStore {
         return out;
     }
 
+    /** The self-test at the start (PZ I7): what the world runs without (sound, gpu, portal, isolated); null: not known. */
+    java.util.List<String> limits(String starter) {
+        Bundle r = call("selftest", starter, null);
+        return r == null ? null : r.getStringArrayList("limits");
+    }
+
+    /** The error report (PZ I6) as the broker writes it, shown to the user before it is saved; null: none. */
+    String report(String starter) {
+        Bundle r = call("report", starter, null);
+        return r == null ? null : r.getString("text");
+    }
+
     /** What an app that may not install by itself wants to install: package, label, version, installer; null: nothing. */
     Bundle session(int id) {
         Bundle b = new Bundle();
