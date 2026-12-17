@@ -17,6 +17,16 @@ import android.widget.TextView;
 
 /** In the starter app's place (startertest.sh): what only it may. Extra "cmd". */
 public class Starter extends Activity {
+    /** the probe's directory (a package's directory of the shared storage, Android/TYPE/PKG): a link (lstat) or the
+     *  directory a device has there, what readlink says of it, and the names in Android/ */
+    static String probeDir(String probe) {
+        java.nio.file.Path d = java.nio.file.Paths.get(probe).getParent();
+        String rl;
+        try { rl = java.nio.file.Files.readSymbolicLink(d).toString(); } catch (java.nio.file.NotLinkException e) { rl = "notlink"; } catch (Exception e) { rl = e.getClass().getSimpleName(); }
+        String[] a = new java.io.File("/storage/emulated/0/Android").list();
+        return " probedir-link=" + java.nio.file.Files.isSymbolicLink(d) + " probedir-dir=" + java.nio.file.Files.isDirectory(d, java.nio.file.LinkOption.NOFOLLOW_LINKS)
+            + " probedir-readlink=" + rl + " android=" + (a == null ? "-" : String.join(",", new java.util.TreeSet<>(java.util.Arrays.asList(a))));
+    }
     static void log(String s) { System.err.println("ST " + s); }
     static final String APP = "io.github.jimbambuli.ahl.st";
     static PendingIntent logs;
@@ -54,7 +64,7 @@ public class Starter extends Activity {
                 case "paths": {
                     android.os.storage.StorageManager sm = getSystemService(android.os.storage.StorageManager.class);
                     log("paths cache=" + getCacheDir().getCanonicalPath() + " external=" + getExternalFilesDir(null).getCanonicalPath() + " uuid=" + sm.getUuidForPath(getCacheDir())
-                        + (i.hasExtra("probe") ? " probe=" + new java.io.File(i.getStringExtra("probe")).getCanonicalPath() : ""));
+                        + (i.hasExtra("probe") ? " probe=" + new java.io.File(i.getStringExtra("probe")).getCanonicalPath() + probeDir(i.getStringExtra("probe")) : ""));
                     break;
                 }
                 case "usage": {

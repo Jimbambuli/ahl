@@ -1,0 +1,96 @@
+package io.github.jimbambuli.ahl.desktopfiles;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.IBinder;
+import android.os.Parcel;
+import android.os.ParcelFileDescriptor;
+import android.os.RemoteException;
+import android.os.ServiceManager;
+import android.provider.OpenableColumns;
+import android.util.Log;
+import java.util.ArrayList;
+
+/**
+ * "Desktop application": a link (VIEW of http, https) or a file (VIEW of a content Uri, SEND of one) in the desktop's
+ * program for it. The intent's file is read here, with the rights this target got (the sender's Uri grant, as for any
+ * other target of a chooser): without them nothing is opened. The broker hands it to the desktop's OpenURI portal
+ * (ahl.app_config "desktop": OpenURI, OpenFile, where the desktop asks which program).
+ */
+public final class DesktopOpen extends Activity {
+    static final String TAG = "AhlDesktop";
+    private static final String SERVICE = "ahl.app_config";
+
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        try { open(getIntent()); }
+        catch (RuntimeException e) { Log.w(TAG, "desktop open " + getIntent() + ": " + e); }
+        finish();
+    }
+
+    private void open(Intent i) {
+        boolean send = Intent.ACTION_SEND.equals(i.getAction());
+        Uri u = send ? i.getParcelableExtra(Intent.EXTRA_STREAM, Uri.class) : i.getData();
+        Bundle x = new Bundle();
+        if (u == null && send) {   // shared text: a link in it, as a link
+            CharSequence t = i.getCharSequenceExtra(Intent.EXTRA_TEXT);
+            Uri l = t == null ? null : Uri.parse(t.toString().trim());
+            if (l == null || !("http".equals(l.getScheme()) || "https".equals(l.getScheme()))) { Log.w(TAG, "desktop open: nothing to open"); return; }
+            u = l;
+        }
+        if (u == null) { Log.w(TAG, "desktop open: no data"); return; }
+        if ("content".equals(u.getScheme())) {
+            if (!file(this, u, x)) return;
+            Log.i(TAG, "desktop open: file " + x.getString("name"));
+            call("desktop", "file", x);
+        } else if ("http".equals(u.getScheme()) || "https".equals(u.getScheme())) {
+            x.putString("uri", u.toString());
+            Log.i(TAG, "desktop open: link " + u.getScheme());
+            call("desktop", "link", x);
+        } else Log.w(TAG, "desktop open: not a link or a file: " + u.getScheme());
+    }
+
+    /** the file of u, read with this activity's rights, into x: fd (read only), name, type; false if it may not be read */
+    static boolean file(Activity a, Uri u, Bundle x) {
+        ParcelFileDescriptor f;
+        try { f = a.getContentResolver().openFileDescriptor(u, "r"); }
+        catch (SecurityException | java.io.FileNotFoundException e) { Log.w(TAG, "desktop open: no access to " + u + ": " + e.getMessage()); return false; }
+        if (f == null) { Log.w(TAG, "desktop open: no file " + u); return false; }
+        String name = null;
+        try (Cursor c = a.getContentResolver().query(u, new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (c != null && c.moveToFirst()) name = c.getString(0);
+        } catch (RuntimeException e) { Log.w(TAG, "desktop open: name of " + u + ": " + e); }
+        x.putParcelable("fd", f);
+        x.putString("name", name != null ? name : u.getLastPathSegment());
+        x.putString("type", a.getContentResolver().getType(u));
+        return true;
+    }
+
+    /** the broker's service ahl.app_config: METHOD WHAT x */
+    static void call(String method, String what, Bundle x) {
+        IBinder b = ServiceManager.getService(SERVICE);
+        if (b == null) throw new IllegalStateException("no service " + SERVICE);
+        Parcel data = Parcel.obtain(), reply = Parcel.obtain();
+        try {
+            data.writeString(method);
+            data.writeString(what);
+            data.writeBundle(x);
+            b.transact(IBinder.FIRST_CALL_TRANSACTION, data, reply, 0);
+            reply.readException();
+        } catch (RemoteException e) {
+            throw e.rethrowAsRuntimeException();
+        } finally {
+            data.recycle();
+            reply.recycle();
+            for (String k : x.keySet()) {   // the descriptors: the broker has its own
+                Object v = x.get(k);
+                if (v instanceof ParcelFileDescriptor) closeQuietly((ParcelFileDescriptor) v);
+                if (v instanceof ArrayList) for (Object o : (ArrayList<?>) v) if (o instanceof ParcelFileDescriptor) closeQuietly((ParcelFileDescriptor) o);
+            }
+        }
+    }
+    private static void closeQuietly(ParcelFileDescriptor f) { try { f.close(); } catch (java.io.IOException e) { } }
+}

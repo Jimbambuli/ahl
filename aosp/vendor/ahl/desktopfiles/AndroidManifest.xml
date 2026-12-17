@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Files of the desktop for an app: the documents a Uri grant names (DesktopDocuments), read only. -->
+<!-- The desktop for apps. Files of the desktop: the documents a Uri grant names (DesktopDocuments), read only. Desktop
+     programs as targets of Android's choosers (DesktopOpen, DesktopMail): what an app opens or shares there goes to the
+     desktop's OpenURI and Email portals through the broker (ahl.app_config), with the rights the target got (its grants). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.jimbambuli.ahl.desktopfiles">
     <application android:label="Desktop files" android:hasCode="true">
         <provider android:name=".DesktopDocuments" android:authorities="io.github.jimbambuli.apkstarter.desktop.documents"
@@ -8,5 +10,49 @@
                 <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
             </intent-filter>
         </provider>
+        <!-- a link or a file in the desktop's program for it (OpenURI: OpenURI, OpenFile; the desktop asks which program for
+             a file); no window of its own -->
+        <activity android:name=".DesktopOpen" android:label="Desktop application" android:exported="true"
+            android:theme="@android:style/Theme.NoDisplay" android:excludeFromRecents="true" android:noHistory="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
+        <!-- an e-mail in the desktop's mail program (Email: ComposeEmail), with what was shared as its text or attachments -->
+        <activity android:name=".DesktopMail" android:label="E-mail (desktop)" android:exported="true"
+            android:theme="@android:style/Theme.NoDisplay" android:excludeFromRecents="true" android:noHistory="true">
+            <intent-filter>
+                <action android:name="android.intent.action.SENDTO" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="mailto" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="mailto" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
     </application>
 </manifest>

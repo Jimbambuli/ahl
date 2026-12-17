@@ -19,6 +19,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *   debug  debug | full: every start is recorded                         size   WxH (dp): of its windows; the last one the desktop gave
  *   menu   off: no desktop entry is made when it is installed
  *   offered  1: its desktop entry was offered in this installation (DesktopEntries: once per installation); not a setting
+ * An app removed with its data (PackageEvents) takes its keys along; uninstall -k (its data kept) keeps them.
  *   bar    the window bar: back (the world's bar with a back button), system (the desktop's decoration), nav (the desktop's and
  *          a navigation bar); not set: the starter's own setting, the default of all apps (else back). A value kept from before
  *          (aosp, the caption of AOSP's desktop mode, an option no more) reads as not set
@@ -48,6 +49,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *   file PACKAGE {fd, name} -> uri, type: an open file of the desktop for PACKAGE: a document of AhlDesktopFiles' provider
  *   (DESKTOP_FILES), which PACKAGE may read (a Uri grant of the provider's owner, as UriGrantsManagerService has it)
  * For AhlDesktopFiles' provider only: document ID -> name, type, size;  open ID -> fd (read only)
+ * For AhlDesktopFiles' activities only: desktop link|file|mail {...}: to the desktop's portals (DesktopOpen)
  */
 final class AppConfig {
     static final String AUTH = "io.github.jimbambuli.apkstarter.config", STARTER = "io.github.jimbambuli.apkstarter";
@@ -212,6 +214,12 @@ final class AppConfig {
                 android.content.pm.ApplicationInfo f = info(pm, DESKTOP_FILES);
                 if (f == null || f.uid != uid) throw new SecurityException("uid " + uid + ": only for " + DESKTOP_FILES);
                 return document(method, pkg);
+            }
+            if (method.equals("desktop")) {   // AhlDesktopFiles' activities: the desktop programs as targets (DesktopOpen)
+                android.content.pm.ApplicationInfo f = info(pm, DESKTOP_FILES);
+                if (f == null || f.uid != uid) throw new SecurityException("uid " + uid + ": only for " + DESKTOP_FILES);
+                DesktopOpen.request(pkg, x, uid);
+                return null;
             }
             if (uid != android.os.Process.SHELL_UID) {
                 android.content.pm.ApplicationInfo s = info(pm, STARTER);

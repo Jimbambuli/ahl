@@ -20,6 +20,9 @@ public class Main extends Activity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         log("onCreate " + getPackageName() + " uid " + Process.myUid() + " pid " + Process.myPid() + " app " + getApplication());
+        // its one resource, which its overlay replaces when enabled (tests/smoke/zygend.sh)
+        int ov = getResources().getIdentifier("overlaid", "string", getPackageName());
+        log("resource overlaid=" + (ov == 0 ? "-" : getString(ov)));
         try { System.loadLibrary("hellojni"); log("native " + Native.abi() + " add " + Native.add(40, 2) + " dir " + getApplicationInfo().nativeLibraryDir); }
         catch (Throwable t) { log("native failed " + t); }
         if (getIntent().getBooleanExtra("io.github.jimbambuli.ahl.headless", false)) return;   // broker smoke test without a desktop

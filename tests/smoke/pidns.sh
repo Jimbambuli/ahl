@@ -102,7 +102,10 @@ if [ "$mode" = in ]; then
   # packages have the shared storage: MediaProvider's, NAMED DEVIATION of their one sandbox)
   for w in sys:$SYSP native:$KS; do p=${w#*:}
     if LC_ALL=C ls /proc/$p/root/data > /dev/null 2>&1; then for a in $A $AB; do for d in /data/user/0/$a/files/ns-marker /data/data/$a/files/ns-marker $AHL_APPS/$a/ce/files/ns-marker; do
-        echo "reverse ${w%%:*} $a $d $(LC_ALL=C cat /proc/$p/root$d 2>&1 | head -1 | sed 's/.*: //' | tr ' ' _)"; done
+        # /data/user/0 there is a link to /data/data: an absolute link read through /proc/PID/root resolves in this
+        # process' root (the world's /data, which has /data/data too), not in the sandbox': resolved in its root here
+        r=$d; [ "$(readlink /proc/$p/root/data/user/0)" = /data/data ] && r=${d/#\/data\/user\/0\//\/data\/data\/}
+        echo "reverse ${w%%:*} $a $d $(LC_ALL=C cat /proc/$p/root$r 2>&1 | head -1 | sed 's/.*: //' | tr ' ' _)"; done
         echo "reverse-storage ${w%%:*} $a $(LC_ALL=C cat /proc/$p/root/storage/emulated/0/Android/data/$a/files/ns-marker 2>&1 | head -1 | sed 's/.*: //' | tr ' ' _)"; done
     else echo "reverse ${w%%:*} unseen $(LC_ALL=C ls /proc/$p/root/data 2>&1 | head -1 | sed 's/.*: //' | tr ' ' _)"; fi; done >> $O/ns.txt
   # the broker's side: the pids ActivityManagerService has

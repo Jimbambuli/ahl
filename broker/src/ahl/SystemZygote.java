@@ -150,6 +150,16 @@ final class SystemZygote {
                 if (!(" " + codes + " ").contains(" " + dir + " ")) codes.append(' ').append(dir);
             }
             String code = installed ? codes.toString() : null;
+            // the overlays enabled for the packages of the uid (ApplicationInfo.overlayPaths, OverlayManagerService): the app's
+            // resources apply them in its process (ResourcesManager: the idmap in /data/resource-cache, the overlay's APK by
+            // its path), as on a device, where every app reads both; at the start of its sandbox (box.sh appzygote:
+            // AHL_APP_OVERLAYS), an overlay enabled later at its next one
+            StringBuilder ov = new StringBuilder();
+            for (int k = 0; uidPkgs != null && k < uidPkgs.length; k++) {
+                String[] op = SystemServices.ctx.getPackageManager().getApplicationInfo(uidPkgs[k], 0).overlayPaths;
+                if (op != null) for (String o : op) if (o != null && o.startsWith("/") && o.indexOf(' ') < 0 && !(" " + ov + " ").contains(" " + o + " ")) ov.append(ov.length() == 0 ? "" : " ").append(o);
+            }
+            final String overlays = installed && ov.length() > 0 ? ov.toString() : null;
             final String names = installed ? String.join(" ", uidPkgs) : null;
             final String p = pkg; final int u = ai.uid; final boolean n = inet || child != null && appInet(pkg);
             // the app's zygote dies with the thread that started it (its sandbox's parent-death signal): one that lives as
@@ -158,7 +168,7 @@ final class SystemZygote {
             // SessionInfo.getResolvedBaseApkPath; on a device SELinux gives priv_app and platform_app the staging
             // directories, apk_tmp_file, and seInfo names those domains): its sandbox shows /data/app read only
             final boolean staged = ai.seInfo != null && (ai.seInfo.startsWith("platform") || ai.seInfo.contains(":privapp"));
-            AppZygote z = LAUNCHER.submit(() -> installed ? AppZygote.of(p, u, code, names, n, staged) : AppZygote.system()).get();
+            AppZygote z = LAUNCHER.submit(() -> installed ? AppZygote.of(p, u, code, names, n, staged, overlays) : AppZygote.system()).get();
             try {
                 return fork(z, args, child, uid, seq, nice, pkg, t0);
             } finally {
@@ -333,6 +343,7 @@ final class SystemZygote {
         String uids;       // the shared sandbox: the broker sockets of its uids, one per uid (/dev/socket/uid), else null
         private final java.util.Set<Integer> served = new java.util.HashSet<>();   // the uids with a socket in uids
         String sdk;        // the Android version its app sees (AppConfig "sdk"), null: the system's
+        String overlays;   // the paths of the overlays enabled for its packages at its start (AHL_APP_OVERLAYS), null: none
         String packages;   // the installed packages of its uid (a shared user id: more than one), null: the shared sandbox
         String code;       // the code directories below /data/app its sandbox shows (each package of the uid), null: none
         final java.util.Map<Integer, Integer> forked = new java.util.concurrent.ConcurrentHashMap<>();   // pid there -> pid here
@@ -340,7 +351,7 @@ final class SystemZygote {
 
         /** inet: the app's processes are in init's group inet (ActivityManagerService's --setgroups has AID_INET for an app
          *  with INTERNET): the network in its sandbox (box.sh appzygote); staged: it shows /data/app read only */
-        static synchronized AppZygote of(String pkg, int uid, String code, String packages, boolean inet, boolean staged) throws Exception {
+        static synchronized AppZygote of(String pkg, int uid, String code, String packages, boolean inet, boolean staged, String overlays) throws Exception {
             AppZygote z = BY_UID.get(uid);
             // the Android version is the zygote's (Build.VERSION, preloaded there): another one needs another zygote
             // and it shows the code it was started with: an update's is at another place
@@ -359,6 +370,7 @@ final class SystemZygote {
             Rpc.checked(uid);
             Broker.serveUid(uid);   // the app's way to the broker: its service manager
             z.packages = packages;
+            z.overlays = overlays;
             z.launch(pkg, uid, code, inet, staged, null);
             D.log("system zygote: AOSP's zygote of " + pkg + " uid " + uid + ": its socket " + z.ready + " ms after its start");
             BY_UID.put(uid, z);
@@ -506,6 +518,7 @@ final class SystemZygote {
                     shared != null ? z.uids : Broker.sockDir + "/" + uid + ".sock");
             if (code != null) pb.environment().put("AHL_APP_CODE", code); else pb.environment().remove("AHL_APP_CODE");
             if (packages != null) pb.environment().put("AHL_APP_PACKAGES", packages); else pb.environment().remove("AHL_APP_PACKAGES");
+            if (overlays != null) pb.environment().put("AHL_APP_OVERLAYS", overlays); else pb.environment().remove("AHL_APP_OVERLAYS");
             if (inet) pb.environment().put("AHL_APP_NET", "1"); else pb.environment().remove("AHL_APP_NET");
             if (staged) pb.environment().put("AHL_APP_STAGED", "1"); else pb.environment().remove("AHL_APP_STAGED");
             if (z.smaps != null) pb.environment().put("AHL_APP_SMAPS", z.smaps); else pb.environment().remove("AHL_APP_SMAPS");
