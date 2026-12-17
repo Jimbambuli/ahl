@@ -10,3 +10,5 @@
 # AHL's Codec2 HAL (aosp/vendor/ahl/hal/codec2): a Codec2 service runs in mediacodec, as AOSP's example service
 # (android.hardware.media.c2-default-service) and goldfish's
 /vendor/bin/hw/ahl_codec2_hal                                            u:object_r:mediacodec_exec:s0
+# AHL's GNSS HAL (aosp/vendor/ahl/hal/gnss): the domain AOSP's policy gives the default GNSS HAL (hal_gnss_default)
+/vendor/bin/hw/android\.hardware\.gnss-service\.ahl                     u:object_r:hal_gnss_default_exec:s0
