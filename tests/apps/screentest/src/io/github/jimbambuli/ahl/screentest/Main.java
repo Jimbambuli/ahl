@@ -19,7 +19,7 @@ import android.view.WindowManager;
  * Display test app (smoke "screen"): a video app without FLAG_KEEP_SCREEN_ON, as one that only plays (with the extra "keep"
  * true: with FLAG_KEEP_SCREEN_ON, as a video player keeps the display on while it plays). MediaPlayer plays
  * getFilesDir()/loop.mp4 in a loop on a SurfaceView; every 5 s "SCREEN playing S s position P" while it plays (S: seconds of
- * playing since the first frame, without input). The activity's and the Surface's life, ACTION_SCREEN_OFF/ON with
+ * playing since the first frame, without input). The activity's and the Surface's life, ACTION_SCREEN_OFF/ON and USER_PRESENT with
  * PowerManager.isInteractive: "SCREEN ..." lines on stderr. Public SDK only.
  */
 public class Main extends Activity implements SurfaceHolder.Callback {
@@ -49,6 +49,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
         if (getIntent().getBooleanExtra("keep", false)) { getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); log("keep screen on"); }
         IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_OFF);
         f.addAction(Intent.ACTION_SCREEN_ON);
+        f.addAction(Intent.ACTION_USER_PRESENT);
         registerReceiver(screen, f);
         handler.post(tick);
         log("create");

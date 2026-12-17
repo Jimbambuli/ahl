@@ -12,6 +12,8 @@
 #    maximized", no shadow), unmaximize, minimize;
 #  - the user changes the window bar while the app runs (KWin): "system" asks for the compositor's decoration (server side,
 #    no shadow), "back" again for the world's; Mutter keeps the window's own;
+#  - the window's icon (xdg-toplevel-icon-v1): the icon of the app's activity from the broker on each toplevel; KWin's title bar
+#    (bar "system") shows it, not its own icon of an app id without a desktop entry; Mutter has no such protocol;
 #  - the world's bars (ahl.WindowBar, overlays of the task): the caption with Back of the bar "back" (its height, hello's
 #    captionBar insets; the app's icon at its start, Back right of it, none in the caption without Back; a click on Back is
 #    KEYCODE_BACK at hello's OnBackInvokedCallback; a drag on the title moves the
@@ -105,11 +107,25 @@ iconpx() { python3 -I -c 'import sys; from PIL import Image
 im = Image.open(sys.argv[1]).convert("RGB"); x, y, n, bx, by, rows = [int(a) for a in sys.argv[2:8]]; bg = im.getpixel((bx, by))
 print(sum(1 for i in range(n) for j in range(rows) if max(abs(a - b) for a, b in zip(im.getpixel((x + i, y + j)), bg)) > 24))' \
   $O/shot-$1.png $((X + IX)) $(( $(cy) - IC / 2 )) $IC $((X + W / 2)) $(( $(cy) - CAP / 2 + 2 )) ${2:-$IC} 2>/dev/null; }
+# SHOT: the icon's main colour in the caption (RRGGBB, the median of its pixels that are neither the caption's colour nor white)
+iconcol() { python3 -I -c 'import sys, statistics; from PIL import Image
+im = Image.open(sys.argv[1]).convert("RGB"); x, y, n, bx, by = [int(a) for a in sys.argv[2:7]]; bg = im.getpixel((bx, by))
+p = [im.getpixel((x + i, y + j)) for i in range(n) for j in range(n)]
+p = [c for c in p if max(abs(a - b) for a, b in zip(c, bg)) > 24 and sum(c) < 600]
+print("%02x%02x%02x" % tuple(int(statistics.median(c[k] for c in p)) for k in range(3)))' \
+  $O/shot-$1.png $((X + IX)) $(( $(cy) - IC / 2 )) $IC $((X + W / 2)) $(( $(cy) - CAP / 2 + 2 )) 2>/dev/null; }
+# SHOT X Y W RRGGBB: the pixels of that colour (+-28 each) in the title bar KWin draws (bar "system"): left of the middle of
+# hello's colour (X Y W), above it (hello's own bar and KWin's title bar there)
+titlepx() { python3 -I -c 'import sys; from PIL import Image
+im = Image.open(sys.argv[1]).convert("RGB"); x, y, w, c = int(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4]), sys.argv[5]
+col = tuple(int(c[k:k + 2], 16) for k in (0, 2, 4))
+print(sum(1 for i in range(max(x - 8, 0), x + w // 2) for j in range(max(y - 200, 0), y - 4) if max(abs(a - b) for a, b in zip(im.getpixel((i, j)), col)) <= 28))' \
+  $O/shot-$1.png $2 $3 $4 $5 2>/dev/null; }
 sh activity broadcast -a io.github.jimbambuli.ahl.hello.BACK_CALLBACK -p $P > $O/back-callback.txt 2>&1; waitfor "HELLO back callback registered" 10
 # the caption's middle line on the screen: hello's colour spans the window's width and reaches its bottom (the task's height above it)
 cy() { local tw th; read -r tw th < <(at $T1); echo $((Y + Hh - th + CAP / 2)); }
 if [ -n "$CAP" ] && [ -n "$Hh" ] && [ -n "$BKX" ]; then
-  input abs $((X + W / 2)) $((Y + Hh / 2)) sleep 300; shot cap; ICB=$(iconpx cap); ICT=$(iconpx cap $((IC / 4)))
+  input abs $((X + W / 2)) $((Y + Hh / 2)) sleep 300; shot cap; ICB=$(iconpx cap); ICT=$(iconpx cap $((IC / 4))); ICC=$(iconcol cap)
   click $((X + BKX + BKW / 2)) $(cy); waitfor "HELLO back invoked task $T1" 5   # Back
   a=(abs $((X + W / 2)) $(cy) sleep 80 btn 272 1 sleep 60); for i in $(seq 25); do a+=(abs $((X + W / 2 - 4 * i)) $(( $(cy) - 2 * i)) sleep 16); done
   input "${a[@]}" btn 272 0 sleep 300; sleep 1; shot capmoved   # the title: a drag by -100,-50 moves the window
@@ -165,6 +181,7 @@ PY
 if [ $C = kwin ]; then   # the compositor's border first (the bar "system": KWin decorates)
   shell config put $P bar system > $O/config-1.txt 2>&1
   waitfor "hwc3-wayland: task $T1: decoration server side" 10; sleep 1; shot sys
+  read -r SX SY SW SH < <(area sys); [ -n "$SH" ] && [ -n "$ICC" ] && ICK=$(titlepx sys $SX $SY $SW $ICC)
   drag sys edge
   shell config put $P bar back > $O/config-2.txt 2>&1
   waitfor "hwc3-wayland: task $T1: decoration client side" 10 2; sleep 1
@@ -262,6 +279,7 @@ fi
 CAPL="window bar: task $T1 \\(bar back, decoration client\\): caption $CAP px with Back"
 chk "the world's caption ($CAP px, AOSP's desktop header) with Back over hello's window: the bar back, the compositor's decoration client" "[ -n '$CAP' ] && grep -qE '$CAPL' $O/broker.log"
 chk "... the app's icon at its start ($IC px at $IX: $ICB of its pixels are not the caption's colour), Back right of it (at $BKX)" "[ -n '$IC' ] && [ '${BKX:-0}' -ge \$(( IX + IC )) ] && [ '${ICB:-0}' -gt \$(( IC * IC / 4 )) ]"
+[ $C = mutter ] && chk "the window's icon: Mutter has no xdg-toplevel-icon-v1, the bridge says so (the desktop's icon for the app id)" "grep -q 'the compositor has no xdg-toplevel-icon-v1' $L && ! grep -q 'hwc3-wayland: task $T1: icon ' $L"
 [ $C = mutter ] && chk "... the caption without Back (the bar system) has no icon: the caption's colour in the upper rows of that square ($ICS other pixels; with Back $ICT)" "[ -n '$IC' ] && [ '${ICS:-999}' = 0 ] && [ '${ICT:-0}' -gt \$(( IC * (IC / 4) / 4 )) ]"
 chk "... hello's insets: captionBar $CAP at the top (force-consumed: its content below)" "grep -q 'HELLO insets captionBar Insets{left=0, top=$CAP, right=0, bottom=0}' $L"
 chk "... a click on its Back is KEYCODE_BACK at hello (OnBackInvokedCallback), not a touch of hello" "grep -q 'window bar: task $T1: Back (caption)' $O/broker.log && grep -q 'HELLO back invoked task $T1' $L && ! sed -n '/HELLO back callback registered/,/HELLO back invoked/p' $L | grep -q 'HELLO touch'"
@@ -270,6 +288,8 @@ chk "... a drag on its title moves the window by -100,-50 (less the touch slop w
 chk "... its maximize button maximizes the window, the same button restores it" "grep -q 'window bar: task $T1: maximize on' $O/broker.log && grep -q 'window bar: task $T1: maximize off' $O/broker.log && grep -q 'desktop tasks: state $T1 maximized' $O/broker.log"
 chk "... it follows the window's size: its width the task's after the drag on the band ($CW, task $BW)" "[ -n '$CW' ] && [ '$CW' = '$BW' ]"
 if [ $C = kwin ]; then
+  chk "the window's icon (xdg-toplevel-icon-v1): the bridge sets the icon of hello's activity, the broker drew it (256 px)" "grep -q 'desktop tasks: task $T1 icon of $P/.Main 256 px' $O/broker.log && grep -q 'hwc3-wayland: task $T1: icon 256x256 (xdg-toplevel-icon-v1)' $L"
+  chk "... KWin's title bar (bar system) shows it: ${ICK:-?} pixels of the icon's colour ${ICC:-?} (the world's caption) where KWin draws the window's icon" "[ '${ICK:-0}' -ge 60 ]"
   chk "the bar system on KWin: no caption of the world (KWin decorates), hello's captionBar 0; back: the caption again" "grep -q 'window bar: task $T1 (bar system, decoration server): no caption' $O/broker.log && grep -q 'HELLO insets captionBar Insets{left=0, top=0, right=0, bottom=0}' $L && [ \$(grep -cE '$CAPL' $O/broker.log) -ge 2 ]"
 else
   chk "the bar system on Mutter (no xdg-decoration): the world's caption without Back; back: with Back again" "grep -qE 'window bar: task $T1 \\(bar system, decoration client\\): caption $CAP px without Back' $O/broker.log && [ \$(grep -cE '$CAPL' $O/broker.log) -ge 2 ]"
