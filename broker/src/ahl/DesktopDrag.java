@@ -329,15 +329,23 @@ final class DesktopDrag {
         }
     }
 
-    /** an app's file it grants with its drag (content URI), opened by the system for the desktop; null: none, or no regular file */
+    /** an app's file it grants with its drag (content URI), opened by the system for the desktop as a drop's window opens it:
+     *  the drag's read grant to the system's package for as long as it opens it (DragAndDropPermissionsHandler's way: a
+     *  permission owner of its own, grantUriPermissionFromOwner from the app's uid); null: none, or no regular file */
     private static android.os.ParcelFileDescriptor open(android.net.Uri u, int uid) {
+        com.android.server.uri.UriGrantsManagerInternal ugm = LocalServices.getService(com.android.server.uri.UriGrantsManagerInternal.class);
+        IBinder owner = ugm.newUriPermissionOwner("desktop drag");
+        int user = android.os.UserHandle.getUserId(uid), read = android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION;
         try {
+            android.app.UriGrantsManager.getService().grantUriPermissionFromOwner(owner, uid, "android", u, read, user, android.os.UserHandle.USER_SYSTEM);
             android.os.ParcelFileDescriptor f = SystemServices.ctx.getContentResolver().openFileDescriptor(u, "r");
             if (f != null && OsConstants.S_ISREG(Os.fstat(f.getFileDescriptor()).st_mode)) return f;
             D.log("desktop drag: an app's drag (uid " + uid + "): " + u + " is no regular file: it stays in the world");
             if (f != null) f.close();
-        } catch (java.io.IOException | ErrnoException | RuntimeException e) {
+        } catch (java.io.IOException | ErrnoException | android.os.RemoteException | RuntimeException e) {
             D.log("desktop drag: an app's drag (uid " + uid + "): " + u + ": " + e);
+        } finally {
+            ugm.revokeUriPermissionFromOwner(owner, u, read, user);
         }
         return null;
     }
