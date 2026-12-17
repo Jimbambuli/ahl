@@ -94,6 +94,12 @@ chk "ahl_resolv (system_ext) in netd's domain, DnsResolver up in it" "grep -q 'h
 chk "no service of /system, /system_ext, /vendor or an APEX without a domain (the audio HAL is a glibc program)" "! grep 'hals: started .*, no domain' $O/broker.log | grep -v ' (/host/bin/ahl_audio_hal)'"
 chk "no linker refusal" "! grep -q 'not accessible for the namespace' $O/broker.log $H/log/*.log"
 touch $O/done; for i in $(seq 100); do kill -0 $BW 2>/dev/null || break; sleep 0.1; done
+# the health HAL asked for its values by many at once (BatteryService's shell command `reset -f`: IHealth.update, a thread of
+# the HAL each; at boot BatteryService and BatteryStats do): each reads and tells them in turn (ahl.HealthHal)
+for r in 1 2 3; do for k in 1 2 3 4 5 6 7 8 9 10 11 12; do sh battery reset -f > /dev/null 2>&1 & done; wait; done
+sh battery get level > $O/battery-level.txt 2>&1
+chk "the health HAL asked for its values by 12 at once, three times: the broker serves on (no broadcast of its callbacks begun inside another)" \
+  "! grep -q 'beginBroadcast() called while already in a broadcast' $O/broker.log && [ \$(grep -c 'broker: health: battery present=' $O/broker.log) -ge 30 ] && grep -qE '^[0-9]+\$' $O/battery-level.txt"
 grep -o 'stand-in: [^ ]* [^ ]*' $O/broker.log | sort -u > $O/standins.txt
 kill -KILL -- -$BW 2>/dev/null; for i in $(seq 100); do pgrep -s $BW > /dev/null || break; sleep 0.1; done   # up to 10 s: under load a killed process takes a while to end (A1-1)
 chk "every process ended with the broker" "! pgrep -s $BW > /dev/null"
