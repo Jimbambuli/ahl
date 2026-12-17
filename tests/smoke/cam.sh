@@ -23,7 +23,10 @@
 #    disconnected: AOSP's rule with the resource cost of its external camera HAL (each camera 100 of 100: one at a time);
 #  - the first camera is the desktop's default camera (PipeWire's metadata "default", default.video.source): the user names
 #    another camera (wpctl set-default), it becomes cameras 0 and 1, the one before an external camera, and back;
-#  - the desktop's PipeWire restarts: the helper connects anew, and a camera that comes then streams.
+#  - the desktop's PipeWire restarts: the helper connects anew, and a camera that comes then streams;
+#  - a camera of libcamera (PipeWire's libcamera node, as WirePlumber makes it of a camera libcamera has: here libcamera's
+#    virtual pipeline handler, a camera of 1920x1080 and less whose frames are a picture of the bars): its sizes up to 2
+#    megapixels, raw NV12 frames; preview, JPEG and each size's YUV stream and JPEG with the picture.
 # usage: cam.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.camtest; P2=${P}2; rm -f $O/cam-*.pid
@@ -137,6 +140,17 @@ world_pipewire
 cam back smpte $RAW
 for i in $(seq 100); do grep -aq 'ahl_camera: camera 0: AHL-back' $WL/vendor.camera.provider-ext.log 2>/dev/null && break; sleep 0.1; done; sleep 1
 run restarted
+# a camera of libcamera: the desktop's PipeWire anew, with WirePlumber's libcamera monitor and libcamera's virtual camera
+kill $(cat $O/cam-back.pid) 2>/dev/null; kill $PWS 2>/dev/null; wait $PWS 2>/dev/null
+for i in $(seq 100); do [ $(grep -ac 'PipeWire ended: connecting anew' $WL/vendor.camera.provider-ext.log 2>/dev/null) -ge 2 ] && break; sleep 0.1; done
+mkdir -p $O/lcvirt; ffmpeg -v error -y -f lavfi -i smptebars=size=1920x1080 -frames:v 1 $O/lcvirt/bars.jpg
+printf '%%YAML 1.1\n---\n"AHLVirtual0":\n  supported_formats:\n  - width: 1920\n    height: 1080\n    frame_rates:\n    - 30\n  - width: 640\n    height: 480\n    frame_rates:\n    - 30\n  frames:\n    path: "%s"\n  location: "CameraLocationFront"\n  model: "AHL test camera"\n' $O/lcvirt/bars.jpg > $O/lcvirt/virtual.yaml
+world_pipewire libcamera $O/lcvirt
+for i in $(seq 150); do [ $(grep -ac 'PipeWire connected anew' $WL/vendor.camera.provider-ext.log 2>/dev/null) -ge 2 ] && grep -aA9 'PipeWire connected anew' $WL/vendor.camera.provider-ext.log | grep -aq 'camera 0: ' && break; sleep 0.1; done; sleep 1
+pw-dump > $O/lc-pwdump.json 2>&1
+run lc-list list
+run lc
+run lc-sizes sizes
 dumpsys media.camera > $O/dumpsys-camera.txt 2>&1
 find $H -path "*$P/files/*" \( -name still.jpg -o -name 'clip*.mp4' \) -exec cp {} $O/ \; 2>/dev/null
 world_stop
@@ -206,4 +220,13 @@ chk "... and the first again when the user names it" "grep -q 'CAM id 0 facing 1
 chk "the first camera goes: the second is cameras 0 and 1 now, back and front" "grep -q 'CAM id 0 facing 1 sizes \[320x240\]' $O/moved.log && grep -q 'CAM id 1 facing 0 sizes \[320x240\]' $O/moved.log && [ \$(grep -c 'CAM id ' $O/moved.log) = 2 ]"
 chk "no camera: the list is empty, the features stay (a device that takes external cameras)" "! grep -q 'CAM id ' $O/none.log && grep -q 'CAM feature camera.external true' $O/none.log && grep -q 'CAM done' $O/none.log"
 chk "the desktop's PipeWire restarts: the helper connects anew, the camera that comes then streams (preview and JPEG with the test picture)" "grep -aq 'PipeWire connected anew' $O/hal.log && grep -qE 'CAM preview results [0-9]+ .* pattern ok' $O/restarted.log && grep -qE 'CAM jpeg [0-9]+ bytes image 640x480 .* pattern ok' $O/restarted.log"
+python3 -I -c "
+import json, sys
+for o in json.load(open(sys.argv[1])):
+    p = o.get('info', {}).get('props', {}) if o.get('type', '').endswith('Node') else {}
+    if p.get('device.api') == 'libcamera': print('libcamera node', p.get('media.class'), p.get('media.role'), p.get('node.description'),
+        'formats', ' '.join(sorted({str(e.get('format')) for e in o['info'].get('params', {}).get('EnumFormat', [])})))" $O/lc-pwdump.json > $O/lc-node.txt 2>&1
+chk "a camera of libcamera (WirePlumber's libcamera node, libcamera's virtual camera): the helper has it as cameras 0 and 1, with sizes up to 1920x1080 (2 megapixels)" "grep -q 'libcamera node Video/Source Camera' $O/lc-node.txt && grep -qE 'CAM id 0 facing 1 sizes \\[.*1920x1080' $O/lc-list.log && grep -qE 'CAM id 1 facing 0 sizes \\[.*1920x1080' $O/lc-list.log"
+chk "... its raw frames (NV12) as the helper's Motion-JPEG: preview and JPEG with the picture" "grep -q 'formats NV12\$' $O/lc-node.txt && awk '/PipeWire connected anew/ {n++} n >= 2' $O/hal.log | grep -aq 'streams [0-9]*x[0-9]* at .* as raw frames, encoded here' && grep -qE 'CAM preview results [0-9]+ .* pattern ok' $O/lc.log && grep -qE 'CAM jpeg [0-9]+ bytes image [0-9]+x[0-9]+ .* pattern ok' $O/lc.log"
+chk "... at 1920x1080: YUV_420_888 frames and a JPEG with the picture" "grep -qE 'CAM yuv 1920x1080 frames [1-9][0-9]* fps .* pattern ok' $O/lc-sizes.log && grep -qE 'CAM jpeg 1920x1080 bytes [0-9]+ decoded 1920x1080 .* pattern ok' $O/lc-sizes.log"
 world_end
