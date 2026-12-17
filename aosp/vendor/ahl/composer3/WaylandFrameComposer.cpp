@@ -215,7 +215,7 @@ struct WaylandFrameComposer::State {
     // its surface's viewport stretches along the edge, where the shadow is the same), cut from the shadow of a small window
     // drawn once for a scale and a focus (one wl_shm pool, a wl_buffer per piece). A resize moves and stretches the pieces:
     // no shadow of the window's size is drawn and uploaded with each size (pendency R4 2: 20 ms a size at 4K, scale 1.5)
-    static constexpr int32_t kPieces = 8;   // corners top left, top right, bottom left, bottom right; edges top, bottom, left, right
+    static constexpr size_t kPieces = 8;   // corners top left, top right, bottom left, bottom right; edges top, bottom, left, right
     struct ShadowSet {
         wl_buffer* parts[kPieces] = {};
         void* at = nullptr;
@@ -1184,7 +1184,7 @@ const State::ShadowSet* State::shadowSet(bool focused) {
     auto* px = static_cast<uint32_t*>(at);
     for (int32_t py = 0; py < bw; py++)   // black, premultiplied: alpha only
         for (int32_t x0 = 0; x0 < bw; x0++)
-            px[static_cast<size_t>(py) * bw + x0] = static_cast<uint32_t>(std::lround(
+            px[static_cast<size_t>(py) * static_cast<size_t>(bw) + static_cast<size_t>(x0)] = static_cast<uint32_t>(std::lround(
                     shadowAlpha((x0 + 0.5) / sc - m - v / 2.0, (py + 0.5) / sc - m - v / 2.0, v / 2.0, v / 2.0, box) * 255)) << 24;
     if (d.at != nullptr) {   // another scale: the windows get the new pieces (placeShadow)
         for (wl_buffer*& b : d.parts) wl_buffer_destroy(b);
@@ -1195,7 +1195,7 @@ const State::ShadowSet* State::shadowSet(bool focused) {
         {0, 0, c, c}, {far, 0, c, c}, {0, far, c, c}, {far, far, c, c},
         {c, 0, 1, m}, {c, v + m, 1, m}, {0, c, m, 1}, {v + m, c, m, 1}}};
     wl_shm_pool* pool = wl_shm_create_pool(shm, fd.get(), static_cast<int32_t>(size));
-    for (int32_t i = 0; i < kPieces; i++)
+    for (size_t i = 0; i < kPieces; i++)
         d.parts[i] = wl_shm_pool_create_buffer(pool, (rect[i][1] * sc * bw + rect[i][0] * sc) * 4, rect[i][2] * sc,
                                                rect[i][3] * sc, bw * 4, WL_SHM_FORMAT_ARGB8888);
     wl_shm_pool_destroy(pool);
@@ -1216,7 +1216,7 @@ void State::placeShadow(Task* t, int32_t m) {
     const std::array<std::array<int32_t, 4>, kPieces> at = {{   // x, y, w, h of each piece on the surface (logical)
         {0, 0, c, c}, {sw - c, 0, c, c}, {0, sh - c, c, c}, {sw - c, sh - c, c, c},
         {c, 0, sw - 2 * c, m}, {c, sh - m, sw - 2 * c, m}, {0, c, m, sh - 2 * c}, {sw - m, c, m, sh - 2 * c}}};
-    for (int32_t i = 0; i < kPieces; i++) {
+    for (size_t i = 0; i < kPieces; i++) {
         if (d.surface[i] == nullptr) {
             d.surface[i] = wl_compositor_create_surface(compositor);
             d.sub[i] = wl_subcompositor_get_subsurface(subcompositor, d.surface[i], t->surface);
@@ -1241,7 +1241,7 @@ void State::placeShadow(Task* t, int32_t m) {
 
 void State::dropShadow(Task* t) {
     Shadow& d = t->shadow;
-    for (int32_t i = 0; i < kPieces; i++) {
+    for (size_t i = 0; i < kPieces; i++) {
         if (d.surface[i] == nullptr) continue;
         wp_viewport_destroy(d.viewport[i]);
         wl_subsurface_destroy(d.sub[i]);
