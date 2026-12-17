@@ -1175,14 +1175,15 @@ const State::ShadowSet* State::shadowSet(bool focused) {
     if (d.at != nullptr && d.scale == sc) return &d;
     const int32_t m = kMargin, c = kCornerRadius + 2 * kMargin, v = 2 * (kCornerRadius + kMargin) + 2;   // c: a corner piece's side
     const int32_t bw = (v + 2 * m) * sc;
-    const size_t size = static_cast<size_t>(bw) * static_cast<size_t>(bw) * 4;
+    // one row more than drawn: a piece at the right is checked as offset + stride x height (wl_shm), past the last row's end
+    const size_t size = static_cast<size_t>(bw) * static_cast<size_t>(bw + 1) * 4;
     ::android::base::unique_fd fd(memfd_create("ahl-shadow", MFD_CLOEXEC));
     if (!fd.ok() || ftruncate(fd.get(), static_cast<off_t>(size)) != 0) return nullptr;
     void* at = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd.get(), 0);
     if (at == MAP_FAILED) return nullptr;
     const BoxShadow* box = focused ? kShadowFocused : kShadowUnfocused;
     auto* px = static_cast<uint32_t*>(at);
-    for (int32_t py = 0; py < bw; py++)   // black, premultiplied: alpha only
+    for (int32_t py = 0; py < bw; py++)   // black, premultiplied: alpha only (the row more stays transparent)
         for (int32_t x0 = 0; x0 < bw; x0++)
             px[static_cast<size_t>(py) * static_cast<size_t>(bw) + static_cast<size_t>(x0)] = static_cast<uint32_t>(std::lround(
                     shadowAlpha((x0 + 0.5) / sc - m - v / 2.0, (py + 0.5) / sc - m - v / 2.0, v / 2.0, v / 2.0, box) * 255)) << 24;
