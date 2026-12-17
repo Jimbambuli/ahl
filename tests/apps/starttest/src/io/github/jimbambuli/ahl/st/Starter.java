@@ -107,6 +107,14 @@ public class Starter extends Activity {
                     log("menu " + call("menu", b).get("menu_entry"));
                     break;
                 }
+                // the starter's self-test at its start and its error report (for the starter itself, as the starter app asks)
+                case "selftest": log("selftest limits " + getContentResolver().call(Uri.parse("content://io.github.jimbambuli.apkstarter.config"), "selftest", getPackageName(), null).getStringArrayList("limits")); break;
+                case "report": {
+                    String t = getContentResolver().call(Uri.parse("content://io.github.jimbambuli.apkstarter.config"), "report", getPackageName(), null).getString("text");
+                    java.nio.file.Files.write(new java.io.File(getFilesDir(), "report.txt").toPath(), t.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    log("report lines " + t.split("\n").length);
+                    break;
+                }
                 case "logs": logs.send(); log("logs sent"); break;
                 case "socket": {   // a program of this process at the broker socket of uid (the shared sandbox of the system's packages): does it get a service manager?
                     ProcessBuilder pb = new ProcessBuilder("/system/bin/keystore_cli_v2", "list").redirectErrorStream(true);

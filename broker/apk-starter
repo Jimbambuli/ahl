@@ -183,6 +183,20 @@ usage() { sed -n '/^# usage:/,/^#        (the broker/p' "$0" | sed '$d; s/^# \?/
 wrong() { echo "apk-starter: $1" >&2; [ -n "$2" ] || usage >&2; exit 2; }
 # a start, with what this command says about it (ahl.Shell.launch); the desktop launcher's activation token: the app's
 # window may take the focus (xdg-activation-v1)
+# setup aurora|microg: the starter app downloads, checks and installs it (asking as for any app); its outcome is the line
+# "setup NAME: done" or "setup NAME: failed: WHY" in the starter's log, which this waits for (at most 15 min)
+setup() {
+  local L=$AHL_LOG/$STARTER.log n r
+  n=$(wc -l < $L 2> /dev/null || echo 0)
+  start_cmd setup $1
+  for i in $(seq 9000); do
+    r=$(tail -n +$((n + 1)) $L 2> /dev/null | grep -a -m1 -oE 'ApkStarter: setup (microG|Aurora Store): (done|failed: .*)$') && break; sleep 0.1; done
+  case $r in
+    *": done") echo "${r#ApkStarter: }";;
+    *": failed: "*) failed 1 "${r#ApkStarter: }";;
+    *) failed 1 "setup $1: no outcome within 15 minutes (see the starter app)";;
+  esac
+}
 # the JDWP socket of the app's process (ahl.Jdwp: AHL_RUN/jdwp/PROCESS links to it), once the process is there
 jdwp_of() {
   local i s
@@ -270,7 +284,7 @@ options() {
     --list) start_broker; cmd list -t;;
     --remove) start_broker; cmd uninstall "${keep[@]}" "$arg";;
     --remove-all) start_broker; cmd remove-all "${keep[@]}";;
-    --setup-*) start_broker; start_cmd setup ${mode#--setup-};;
+    --setup-*) start_broker; setup ${mode#--setup-};;
     *)
       [ $# -gt 0 ] || wrong "no APK given"
       t=$1; shift; [ "$1" != -- ] || shift

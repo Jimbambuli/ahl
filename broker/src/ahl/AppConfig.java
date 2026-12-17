@@ -44,6 +44,10 @@ import java.util.concurrent.ConcurrentHashMap;
  *   permissions PACKAGE -> groups, granted (lists of labels): the permission groups of the app as PermissionController shows
  *   them on its page of the app, where the user changes them (its answer: PermissionControllerManager.getAppPermissions, for
  *   holders of GET_RUNTIME_PERMISSIONS, a permission of the platform's signature), and those of them that are allowed
+ *   selftest STARTER -> limits (list): what the world runs without, for the starter's sentence at its start (AHL 8.3 §6.3,
+ *   PZ I7): sound (no PipeWire of the desktop named), gpu (no Vulkan: no GPU), portal (the desktop portal does not answer),
+ *   isolated (isolated processes with reduced protection: ro.ahl.isolated_protection)
+ *   report STARTER -> text: the error report the starter shows before the user saves it (report())
  *   activation PACKAGE {token}   the desktop launcher's activation token of the next start of PACKAGE by the shell (none:
  *   no more), for its window (DesktopTasks)
  *   file PACKAGE {fd, name} -> uri, type: an open file of the desktop for PACKAGE: a document of AhlDesktopFiles' provider
@@ -52,6 +56,65 @@ import java.util.concurrent.ConcurrentHashMap;
  * For AhlDesktopFiles' activities only: desktop link|file|mail {...}: to the desktop's portals (DesktopOpen)
  */
 final class AppConfig {
+    /** selftest (above): what the world runs without */
+    static java.util.ArrayList<String> limits(android.content.pm.PackageManager pm) {
+        java.util.ArrayList<String> l = new java.util.ArrayList<>();
+        String pw = System.getenv("AHL_PIPEWIRE");
+        if (pw == null || pw.isEmpty() || !new java.io.File(pw).exists()) l.add("sound");
+        if (!pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_VULKAN_HARDWARE_LEVEL)) l.add("gpu");
+        if (DesktopEntries.portalSlow()) l.add("portal");
+        if (android.os.SystemProperties.get("ro.ahl.isolated_protection").startsWith("reduced")) l.add("isolated");
+        return l;
+    }
+
+    /** The error report (PZ I6): what the broker knows of this world and its last minutes, without the user's personal data
+     *  beyond what it needs: versions, the self-test's reports and limits, the installed apps' packages and versions, and the
+     *  lines of the last 10 minutes of the broker's log and of each app's log written in that time (at most 400 each). The
+     *  user's home directory reads as ~ and the user's name as USER. The starter shows it before it is saved anywhere. */
+    static String report(android.content.pm.PackageManager pm) {
+        StringBuilder b = new StringBuilder("APK Starter error report\n\n# versions\n");
+        b.append("fingerprint ").append(android.os.Build.FINGERPRINT).append('\n');
+        java.util.List<String> props = new java.util.ArrayList<>();
+        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(
+                new ProcessBuilder("/system/bin/getprop").redirectErrorStream(true).start().getInputStream()))) {
+            for (String l; (l = r.readLine()) != null; ) if (l.startsWith("[ro.ahl.")) props.add(l);
+        } catch (java.io.IOException e) { props.add("getprop: " + e); }
+        for (String l : props) b.append(l).append('\n');
+        b.append("limits ").append(limits(pm)).append("\n\n# apps\n");
+        for (android.content.pm.PackageInfo p : pm.getInstalledPackages(0))
+            if (p.applicationInfo != null && (p.applicationInfo.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) == 0)
+                b.append(p.packageName).append(' ').append(p.versionName).append(" (").append(p.getLongVersionCode()).append(")\n");
+        long since = System.currentTimeMillis() - 10 * 60_000;
+        java.io.File dir = new java.io.File(System.getenv("AHL_LOG"));
+        java.io.File[] logs = dir.listFiles((d, n) -> n.endsWith(".log"));
+        if (logs != null) {
+            java.util.Arrays.sort(logs);
+            for (java.io.File f : logs) {
+                if (f.lastModified() < since) continue;
+                b.append("\n# ").append(f.getName()).append(" (last lines)\n");
+                java.util.ArrayDeque<String> last = new java.util.ArrayDeque<>();
+                try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader(f))) {
+                    for (String l; (l = r.readLine()) != null; ) { last.add(l); if (last.size() > 400) last.poll(); }
+                } catch (java.io.IOException e) { last.add("(" + e + ")"); }
+                for (String l : last) b.append(l).append('\n');
+            }
+        }
+        return personal(b.toString());
+    }
+
+    /** the user's home directory as ~, the user's name as USER */
+    static String personal(String s) {
+        for (String v : new String[] {"AHL_DESKTOP_HOME", "HOME"}) {
+            String h = System.getenv(v);
+            if (h != null && h.length() > 1) s = s.replace(h, "~");
+        }
+        for (String v : new String[] {"USER", "LOGNAME"}) {
+            String u = System.getenv(v);
+            if (u != null && u.length() > 1) s = s.replaceAll("\\b" + java.util.regex.Pattern.quote(u) + "\\b", "USER");
+        }
+        return s;
+    }
+
     static final String AUTH = "io.github.jimbambuli.apkstarter.config", STARTER = "io.github.jimbambuli.apkstarter";
     static final String DESKTOP_FILES = "io.github.jimbambuli.ahl.desktopfiles", DOCUMENTS = "io.github.jimbambuli.apkstarter.desktop.documents";
     private static final Path FILE = Paths.get("/data/system/app-config");
@@ -286,6 +349,16 @@ final class AppConfig {
                     }
                     Bundle r = new Bundle();
                     r.putStringArrayList("groups", groups); r.putStringArrayList("granted", granted);
+                    return r;
+                }
+                case "selftest": {
+                    Bundle r = new Bundle();
+                    r.putStringArrayList("limits", limits(pm));
+                    return r;
+                }
+                case "report": {
+                    Bundle r = new Bundle();
+                    r.putString("text", report(pm));
                     return r;
                 }
                 case "activation":
