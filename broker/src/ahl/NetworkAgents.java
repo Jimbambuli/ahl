@@ -22,23 +22,32 @@ import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * The desktop's networks as NetworkAgents of a NetworkProvider (AHL 8.3 §9: ConnectivityService unchanged, a NetworkAgent maps
  * NetworkManager), as a device's Wi-Fi or Ethernet service registers its networks with the unchanged ConnectivityService; a
  * Wi-Fi network with its WifiInfo as TransportInfo (WifiService runs without a Wi-Fi interface of its own: the desktop's
  * NetworkManager runs the device). The state comes from the desktop side: NetworkManager over the system bus through the desktop bridge,
- * else the kernel's interfaces (HostNetwork). Each network of the host (an active connection of NetworkManager) is an agent
- * of its own: a new one appears -> a new agent (ConnectivityService gives it a new netId), one goes -> its agent
- * unregisters, a change -> the agent sends its LinkProperties, capabilities and score and its monitor reports
- * NetworkManager's result again (NetworkStack). Every agent declines clat: AHL runs no clatd, the host does NAT64 itself.
+ * else the kernel's interfaces (HostNetwork). Each network of the host (an active connection of NetworkManager) is offered
+ * as a device's Ethernet service offers its interfaces (EthernetNetworkFactory): a NetworkProvider of its own with one
+ * NetworkOffer (its score and capabilities). ConnectivityService says when a request needs it (onNetworkNeeded): then it is
+ * an agent (a new netId each time); when no request needs it any more (onNetworkUnneeded for the last one) or
+ * ConnectivityService finds it unwanted, the agent unregisters and the offer stays: a network that is not the default one
+ * is up while an app's request needs it and comes back with the next request, though the desktop keeps it all along. One
+ * provider per network: ConnectivityService counts an offer as needed for every request a network of its provider serves.
+ * The network goes on the desktop -> its offer goes; a change -> the offer is updated, an agent sends its LinkProperties,
+ * capabilities and score and its monitor reports NetworkManager's result again (NetworkStack). Every agent declines clat:
+ * AHL runs no clatd, the host does NAT64 itself.
  * A VPN of the host (a TUN device, WireGuard; NetworkManager's vpn and wireguard connections) is a network of its own over
  * its underlying network, as a VPN app's network is (Vpn.java's agent): TRANSPORT_VPN without NOT_VPN, VpnTransportInfo
  * TYPE_VPN_PLATFORM, for every uid, its underlying network the first network that is no VPN and reaches the internet
  * (ConnectivityService adds its transports and metered state). The host routes an app's sockets through it, as the host's
- * rules say; ConnectivityService reports it as each app's default network.
+ * rules say; ConnectivityService reports it as each app's default network. Like Vpn.java's agent it is no offer: an agent
+ * for as long as the desktop has it (ConnectivityService never tears a VPN down as unneeded).
  * What netd learns from ConnectivityService (the networks, their interface and DNS servers, the default network) goes to
  * the host of the DnsResolver module (ahl_resolv: a lookup without a network goes to the default one): /data/misc/net/networks
  * in the device world, netd's directory there.
@@ -46,21 +55,48 @@ import java.util.Map;
 final class NetworkAgents {
     private final Context ctx;
     private final Handler handler;
-    private final NetworkProvider provider;
+    private final ConnectivityManager cm;
     private final HostNetwork host = new HostNetwork();
     private final HostWifi wifi;   // null: no WifiService
     private final Map<String, Net> nets = new HashMap<>();   // by HostNetwork.State.path, on the handler's thread
 
-    private static final class Net { NetworkAgent agent; String state; }
+    /** A network of the desktop: its provider, its offer (none for a VPN), the requests that need it, its agent while up. */
+    private final class Net implements NetworkProvider.NetworkOfferCallback {
+        final String path;
+        final NetworkProvider provider;
+        final Set<Integer> needed = new HashSet<>();
+        HostNetwork.State s;
+        String state;     // what the offer or agent last got
+        Network under;    // a VPN's underlying network, as its agent last got it
+        NetworkAgent agent;
+
+        Net(HostNetwork.State s) {
+            path = s.path;
+            this.s = s;
+            provider = new NetworkProvider(ctx, handler.getLooper(), "AHL-" + s.iface);
+            cm.registerNetworkProvider(provider);
+        }
+        boolean vpn() { return s.transport.equals("vpn"); }
+        boolean current() { return nets.get(path) == this; }
+
+        @Override public void onNetworkNeeded(NetworkRequest r) {
+            if (!current()) return;
+            needed.add(r.requestId);
+            if (agent == null) { up(this, "needed for request " + r.requestId); vpns(); }
+        }
+        @Override public void onNetworkUnneeded(NetworkRequest r) {
+            if (!current()) return;
+            needed.remove(r.requestId);
+            if (needed.isEmpty() && agent != null) { down(this, "no request needs it"); vpns(); }
+        }
+    }
 
     NetworkAgents(Context ctx) {
         this.ctx = ctx;
         HandlerThread t = new HandlerThread("NetworkAgents");
         t.start();
         handler = new Handler(t.getLooper());
-        ConnectivityManager cm = ctx.getSystemService(ConnectivityManager.class);
-        provider = new NetworkProvider(ctx, t.getLooper(), "AHL-NetworkManager");
-        cm.registerNetworkProvider(provider);
+        cm = ctx.getSystemService(ConnectivityManager.class);
         cm.registerNetworkCallback(new NetworkRequest.Builder().clearCapabilities().build(), new ConnectivityManager.NetworkCallback() {
             @Override public void onAvailable(Network n) { publish(cm); }
             @Override public void onLinkPropertiesChanged(Network n, LinkProperties lp) { publish(cm); }
@@ -82,46 +118,88 @@ final class NetworkAgents {
         if (wifi != null) wifi.connection(w);   // WifiService's connection: the (first) Wi-Fi network
         for (String path : new ArrayList<>(nets.keySet())) if (!now.containsKey(path)) {
             Net n = nets.remove(path);
-            D.log("broker: net: agent gone: " + n.agent.getNetwork() + " " + path);
-            n.agent.unregister();
+            D.log("broker: net: gone from the desktop: " + path);
+            if (!n.vpn()) n.provider.unregisterNetworkOffer(n);
+            if (n.agent != null) down(n, "gone");
+            cm.unregisterNetworkProvider(n.provider);
         }
         // the networks that are no VPN first: a VPN names its underlying network
-        List<HostNetwork.State> order = new ArrayList<>();
-        for (HostNetwork.State s : states) if (!s.transport.equals("vpn")) order.add(s);
-        for (HostNetwork.State s : states) if (s.transport.equals("vpn")) order.add(s);
-        for (HostNetwork.State s : order) {
-            Net n = nets.get(s.path);
-            String text = s.toString() + " " + s.connectivity;
-            Network under = null;
-            if (s.transport.equals("vpn")) for (HostNetwork.State u : order)
-                if (!u.transport.equals("vpn") && u.internet && nets.containsKey(u.path)) { under = nets.get(u.path).agent.getNetwork(); break; }
-            text += " over " + under;
-            if (n != null && text.equals(n.state)) continue;
-            NetworkCapabilities nc = capabilities(s);
-            LinkProperties lp = linkProperties(s);
-            NetworkScore score = new NetworkScore.Builder().setLegacyInt(s.dflt ? 60 : 50).setTransportPrimary(s.dflt).build();
-            if (n == null) {
-                n = new Net();
-                NetworkAgentConfig cfg = new NetworkAgentConfig.Builder().setNat64DetectionEnabled(false)
-                        .setLegacyType(legacyType(s)).setLegacyTypeName(s.transport.toUpperCase(java.util.Locale.ROOT)).build();
-                n.agent = new NetworkAgent(ctx, handler.getLooper(), "AHL-" + s.iface, nc, lp, score, cfg, provider) { };
-                Network network = n.agent.register();
-                NetworkStack.STATES.put(network.getNetId(), s);
-                if (s.transport.equals("vpn")) n.agent.setUnderlyingNetworks(under == null ? List.of() : List.of(under));
-                n.agent.markConnected();
-                nets.put(s.path, n);
-                D.log("broker: net: agent up: " + network + " " + s);
-            } else {
-                NetworkStack.STATES.put(n.agent.getNetwork().getNetId(), s);
-                if (s.transport.equals("vpn")) n.agent.setUnderlyingNetworks(under == null ? List.of() : List.of(under));
-                n.agent.sendNetworkCapabilities(nc);
-                n.agent.sendLinkProperties(lp);
-                n.agent.sendNetworkScore(score);
-                NetworkStack.reevaluate(n.agent.getNetwork().getNetId());
-                D.log("broker: net: agent changed: " + n.agent.getNetwork() + " " + s);
-            }
-            n.state = text;
+        for (HostNetwork.State s : states) if (!s.transport.equals("vpn")) offer(s);
+        for (HostNetwork.State s : states) if (s.transport.equals("vpn")) offer(s);
+        vpns();
+    }
+
+    /** The network s as an offer (a VPN: as an agent), or its offer and agent updated if it changed. */
+    private void offer(HostNetwork.State s) {
+        Net n = nets.get(s.path);
+        String text = s.toString() + " " + s.connectivity;
+        if (n != null && text.equals(n.state)) return;
+        if (n == null) { n = new Net(s); nets.put(s.path, n); }
+        n.s = s;
+        n.state = text;
+        if (n.vpn()) {
+            if (n.agent == null) up(n, "a VPN of the desktop"); else update(n);
+            return;
         }
+        if (n.agent != null) update(n);
+        // the offer: as the agent would be, without what only a network that is up has (its WifiInfo)
+        n.provider.registerNetworkOffer(score(s), capabilities(s, false), handler::post, n);
+        D.log("broker: net: offer: " + s);
+    }
+
+    private static NetworkScore score(HostNetwork.State s) {
+        return new NetworkScore.Builder().setLegacyInt(s.dflt ? 60 : 50).setTransportPrimary(s.dflt).build();
+    }
+
+    /** The first network that is no VPN, reaches the internet and is up: a VPN's underlying network. */
+    private Network underlying() {
+        for (Net u : nets.values()) if (!u.vpn() && u.s.internet && u.agent != null) return u.agent.getNetwork();
+        return null;
+    }
+
+    /** Each VPN's underlying network again (a network came up or went). */
+    private void vpns() {
+        Network under = underlying();
+        for (Net n : nets.values()) if (n.vpn() && n.agent != null && !java.util.Objects.equals(under, n.under)) {
+            n.under = under;
+            n.agent.setUnderlyingNetworks(under == null ? List.of() : List.of(under));
+            D.log("broker: net: " + n.agent.getNetwork() + " over " + under);
+        }
+    }
+
+    private void up(Net n, String why) {
+        HostNetwork.State s = n.s;
+        NetworkAgentConfig cfg = new NetworkAgentConfig.Builder().setNat64DetectionEnabled(false)
+                .setLegacyType(legacyType(s)).setLegacyTypeName(s.transport.toUpperCase(java.util.Locale.ROOT)).build();
+        NetworkAgent[] self = new NetworkAgent[1];
+        self[0] = n.agent = new NetworkAgent(ctx, handler.getLooper(), "AHL-" + s.iface, capabilities(s, true), linkProperties(s), score(s), cfg, n.provider) {
+            @Override public void onNetworkUnwanted() {   // ConnectivityService tears it down: as EthernetNetworkFactory, the agent goes, the offer stays
+                if (n.agent == self[0]) { down(n, "unwanted"); vpns(); }
+            }
+        };
+        Network network = n.agent.register();
+        NetworkStack.STATES.put(network.getNetId(), s);
+        if (n.vpn()) { n.under = underlying(); n.agent.setUnderlyingNetworks(n.under == null ? List.of() : List.of(n.under)); }
+        n.agent.markConnected();
+        D.log("broker: net: agent up: " + network + " " + s + " (" + why + ")");
+    }
+
+    private void update(Net n) {
+        HostNetwork.State s = n.s;
+        NetworkStack.STATES.put(n.agent.getNetwork().getNetId(), s);
+        n.agent.sendNetworkCapabilities(capabilities(s, true));
+        n.agent.sendLinkProperties(linkProperties(s));
+        n.agent.sendNetworkScore(score(s));
+        NetworkStack.reevaluate(n.agent.getNetwork().getNetId());
+        D.log("broker: net: agent changed: " + n.agent.getNetwork() + " " + s);
+    }
+
+    private static void down(Net n, String why) {
+        NetworkAgent a = n.agent;
+        n.agent = null;
+        n.under = null;
+        D.log("broker: net: agent down: " + a.getNetwork() + " " + n.s + " (" + why + ")");
+        a.unregister();
     }
 
     private static int legacyType(HostNetwork.State s) {
@@ -134,7 +212,8 @@ final class NetworkAgents {
         }
     }
 
-    static NetworkCapabilities capabilities(HostNetwork.State s) {
+    /** withInfo: a Wi-Fi network's WifiInfo as TransportInfo (an agent's; an offer has none) */
+    static NetworkCapabilities capabilities(HostNetwork.State s, boolean withInfo) {
         if (s.transport.equals("vpn")) {   // as Vpn.java's agent: its underlying networks' transports come from ConnectivityService
             NetworkCapabilities.Builder b = new NetworkCapabilities.Builder().addTransportType(NetworkCapabilities.TRANSPORT_VPN)
                     .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
@@ -154,7 +233,7 @@ final class NetworkAgents {
             b.addCapability(c);
         if (s.internet) b.addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
         if (!s.metered) b.addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED);
-        if (transport == NetworkCapabilities.TRANSPORT_WIFI) b.setTransportInfo(wifiInfo(s));
+        if (transport == NetworkCapabilities.TRANSPORT_WIFI && withInfo) b.setTransportInfo(wifiInfo(s));
         return b.build();
     }
 

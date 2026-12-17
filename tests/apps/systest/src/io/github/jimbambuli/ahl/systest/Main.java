@@ -371,6 +371,8 @@ public class Main extends Activity {
             @Override public void onLost(Network net) { log("net callback onLost " + net); lost = true; }
         });
         log("net callback registered, available " + avail.await(5, java.util.concurrent.TimeUnit.SECONDS));
+        // a Wi-Fi network beside the default one is up while a request needs it (the desktop's offers): this one holds for the step
+        cm.requestNetwork(new android.net.NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), new ConnectivityManager.NetworkCallback() { });
         // every network with internet, as a listen gets them: one per interface of the host
         cm.registerNetworkCallback(new android.net.NetworkRequest.Builder().build(), new ConnectivityManager.NetworkCallback() {
             @Override public void onAvailable(Network net) { log("net listen onAvailable " + net + " " + caps(cm.getNetworkCapabilities(net)) + " all=" + cm.getAllNetworks().length); }
@@ -863,19 +865,26 @@ public class Main extends Activity {
         log("vpn default " + (d == null ? null : cm.getLinkProperties(d).getInterfaceName()) + " info " + cm.getActiveNetworkInfo().getTypeName());
     }
 
-    /** One network of several (net2.sh: ethernet the default, Wi-Fi beside it, each with its own DNS server): a socket,
-     *  a lookup, a connection and the process on the Wi-Fi network; a request for Wi-Fi without INTERNET. */
+    /** One network of several (net2.sh: ethernet the default, Wi-Fi beside it, each with its own DNS server): the Wi-Fi
+     *  network is not the default one, so it is up while a request needs it (ConnectivityService and the desktop's offers);
+     *  while the app's request for it (without INTERNET) holds: a socket, a lookup, a connection, the process and mDNS on it;
+     *  the request released, the network goes; a new request brings it again, as a new network. */
     static void multinet(Context c) throws Exception {
         ConnectivityManager cm = c.getSystemService(ConnectivityManager.class);
-        Network w = null, e = null;
-        for (int i = 0; i < 50 && (w == null || e == null); i++) {
-            for (Network n : cm.getAllNetworks()) {
-                NetworkCapabilities nc = cm.getNetworkCapabilities(n);
-                if (nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) w = n; else if (nc.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) e = n;
-            }
-            if (w == null || e == null) Thread.sleep(100);
-        }
-        log("multinet networks wifi " + w + " ethernet " + e + " default " + cm.getActiveNetwork());
+        Network e = null;
+        for (int i = 0; i < 50 && e == null; i++) { e = cm.getActiveNetwork(); if (e == null) Thread.sleep(100); }
+        log("multinet before request: networks " + kinds(cm));
+        java.util.concurrent.LinkedBlockingQueue<Network> lost = new java.util.concurrent.LinkedBlockingQueue<>();
+        ConnectivityManager.NetworkCallback listen = new ConnectivityManager.NetworkCallback() {
+            @Override public void onLost(Network n) { lost.add(n); }
+        };
+        cm.registerNetworkCallback(new android.net.NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build(), listen);
+        java.util.concurrent.LinkedBlockingQueue<Network> got = new java.util.concurrent.LinkedBlockingQueue<>();
+        ConnectivityManager.NetworkCallback cb = wifiRequest(cm, got);
+        Network w = got.poll(10, java.util.concurrent.TimeUnit.SECONDS);
+        log("multinet request wifi " + (w != null && cm.getNetworkCapabilities(w).hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) + " peer " + who(w.getSocketFactory().createSocket("203.0.113.1", 7000)));
+        log("multinet networks wifi " + w + " ethernet " + e + " default " + cm.getActiveNetwork() + " all " + kinds(cm));
         log("multinet dns wifi " + w.getAllByName("who.test")[0].getHostAddress() + " ethernet " + e.getAllByName("who.test")[0].getHostAddress());
         log("multinet default peer " + who(new java.net.Socket()));
         log("multinet socket wifi peer " + who(w.getSocketFactory().createSocket("203.0.113.1", 7000)));
@@ -893,15 +902,6 @@ public class Main extends Activity {
         log("multinet process wifi peer " + who(new java.net.Socket()) + " lookup " + java.net.InetAddress.getByName("who.test").getHostAddress());
         cm.bindProcessToNetwork(null);
         log("multinet process none peer " + who(new java.net.Socket()));
-        java.util.concurrent.LinkedBlockingQueue<Network> got = new java.util.concurrent.LinkedBlockingQueue<>();
-        ConnectivityManager.NetworkCallback cb = new ConnectivityManager.NetworkCallback() {
-            @Override public void onAvailable(Network n) { got.add(n); }
-        };
-        cm.requestNetwork(new android.net.NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
-                .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build(), cb);
-        Network r = got.poll(5, java.util.concurrent.TimeUnit.SECONDS);
-        log("multinet request wifi " + (r != null && r.equals(w)) + " peer " + who(r.getSocketFactory().createSocket("203.0.113.1", 7000)));
-        cm.unregisterNetworkCallback(cb);
         // mDNS: a device in the Wi-Fi network (not the default one) is found on all networks and on the Wi-Fi network, not on ethernet
         log("multinet nsd all " + nsdFind(c, null) + " ethernet " + nsdFind(c, e) + " wifi " + nsdFind(c, w));
         // WifiManager's view is the Wi-Fi network's, not the default network's (ethernet here)
@@ -909,10 +909,39 @@ public class Main extends Activity {
         android.net.wifi.WifiInfo wi = (android.net.wifi.WifiInfo) cm.getNetworkCapabilities(w).getTransportInfo();
         log("multinet wifi dhcp " + v4(wm.getDhcpInfo().ipAddress) + " info " + v4(wm.getConnectionInfo().getIpAddress()) + " ssid " + wi.getSSID()
                 + " transport " + wi.getClass().getSimpleName() + " ethernet " + cm.getNetworkCapabilities(e).getTransportInfo());
+        // the request released: no request needs the network any more, it goes; a new request brings it back
+        cm.unregisterNetworkCallback(cb);
+        Network gone = lost.poll(10, java.util.concurrent.TimeUnit.SECONDS);
+        log("multinet released wifi lost " + w.equals(gone) + " networks " + kinds(cm));
+        cb = wifiRequest(cm, got);
+        Network w2 = got.poll(10, java.util.concurrent.TimeUnit.SECONDS);
+        log("multinet again wifi " + (w2 != null) + " new " + (w2 != null && !w2.equals(w)) + " peer " + (w2 == null ? null : who(w2.getSocketFactory().createSocket("203.0.113.1", 7000)))
+                + " nsd " + (w2 == null ? null : nsdFind(c, w2)));
+        cm.unregisterNetworkCallback(cb);
+        cm.unregisterNetworkCallback(listen);
         // test networks are for the shell's instrumentation only (MANAGE_TEST_NETWORKS)
         try { c.getSystemService("test_network"); log("multinet testnet allowed"); } catch (SecurityException se) { log("multinet testnet denied " + se.getMessage()); }
         // an app targeting Q or later: no saved networks, no radio switch (as AOSP); VpnService.prepare: the confirmation intent (no VPN)
         log("multinet wifi saved " + wm.getConfiguredNetworks().size() + " enable " + wm.setWifiEnabled(false) + " vpn " + android.net.VpnService.prepare(c).getComponent().flattenToShortString());
+    }
+    /** A request for the Wi-Fi network without INTERNET: its networks into got */
+    static ConnectivityManager.NetworkCallback wifiRequest(ConnectivityManager cm, java.util.concurrent.BlockingQueue<Network> got) {
+        ConnectivityManager.NetworkCallback cb = new ConnectivityManager.NetworkCallback() {
+            @Override public void onAvailable(Network n) { got.add(n); }
+        };
+        cm.requestNetwork(new android.net.NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build(), cb);
+        return cb;
+    }
+    /** ConnectivityService's networks by transport, sorted: "[ethernet, wifi]" */
+    static String kinds(ConnectivityManager cm) {
+        java.util.List<String> l = new java.util.ArrayList<>();
+        for (Network n : cm.getAllNetworks()) {
+            NetworkCapabilities nc = cm.getNetworkCapabilities(n);
+            l.add(nc == null ? "gone" : nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ? "wifi" : nc.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ? "ethernet" : "other");
+        }
+        java.util.Collections.sort(l);
+        return l.toString();
     }
     static String v4(int a) { return (a & 255) + "." + (a >> 8 & 255) + "." + (a >> 16 & 255) + "." + (a >>> 24); }
     /** The services _ahltest._tcp found within 4 s (on one network, or on all), each "name@netId", the first resolved. */

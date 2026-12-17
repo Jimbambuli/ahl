@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The desktop for apps. Files of the desktop: the documents a Uri grant names (DesktopDocuments), read only. Desktop
      programs as targets of Android's choosers (DesktopOpen, DesktopMail): what an app opens or shares there goes to the
-     desktop's OpenURI and Email portals through the broker (ahl.app_config), with the rights the target got (its grants). -->
+     desktop's OpenURI and Email portals through the broker (ahl.app_config), with the rights the target got (its grants);
+     a captive portal's sign-in page goes to the desktop's browser (DesktopOpen). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.jimbambuli.ahl.desktopfiles">
     <application android:label="Desktop files" android:hasCode="true">
         <provider android:name=".DesktopDocuments" android:authorities="io.github.jimbambuli.apkstarter.desktop.documents"
@@ -31,6 +32,12 @@
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="*/*" />
+            </intent-filter>
+            <!-- the sign-in page of a captive portal (ConnectivityService's ACTION_CAPTIVE_PORTAL_SIGN_IN): the desktop's
+                 browser signs in, no CaptivePortalLogin -->
+            <intent-filter>
+                <action android:name="android.net.conn.CAPTIVE_PORTAL" />
+                <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
         <!-- an e-mail in the desktop's mail program (Email: ComposeEmail), with what was shared as its text or attachments -->
