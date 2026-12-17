@@ -33,7 +33,7 @@
 set -e
 T=${AHL_TREE:-$(cd "$(dirname "$0")/.." && pwd)}; export AHL_TREE=$T   # for the broker command, which runs the resolved $AHL_B/apk-starter
 D=${XDG_DATA_HOME:-$HOME/.local/share}
-. $T/broker/layout.sh; W=${AHL_HOME:-$(ahl_home)}; ahl_layout $W
+. $T/broker/layout.sh; W=${AHL_HOME:-$(ahl_home)}; NAMED=${AHL_HOME:+1}; ahl_layout $W   # (NAMED: a data directory named by AHL_HOME)
 export AHL_B=$(readlink -f $T/broker) AHL_N=$(readlink -f $T/own)
 STARTER=io.github.jimbambuli.apkstarter VERSION=0.9.9 ALLOW_OLD=
 running() { ! flock -n $W/broker.lock true; }
@@ -49,7 +49,7 @@ mkdir -p ${W%/*}; exec 8< ${W%/*}; flock 8
 # work, as current() below asks it, at most 15 s; else nothing is moved yet)
 O=${XDG_DATA_HOME:-$HOME/.local/share}/ahl
 runs_on() { [ -e $1/broker.lock ] && ! flock -n $1/broker.lock true; }
-if [ -f /.flatpak-info ] && [ -z "$AHL_HOME" ] && [ -d $O ] && [ ! -L $O ]; then
+if [ -f /.flatpak-info ] && [ -z "$NAMED" ] && [ -d $O ] && [ ! -L $O ]; then
   if runs_on $O; then mkdir -p $O/run; sed -n 's/^app-commit=//p' /.flatpak-info > $O/run/update
     for i in $(seq 150); do runs_on $O || break; sleep 0.1; done; fi
   ! runs_on $O || { echo "apk-starter: APK Starter was updated, and the previous version still runs with its apps: close them (its data moves to $W then)" >&2; exit 1; }
@@ -72,7 +72,8 @@ own_instance() { [ -f /.flatpak-info ] && [ "$(cat /proc/1/comm)" = bwrap ] && [
 # one start at a time. A new broker is not waited for: the command's client starts beside it (and waits for it: box.sh am),
 # WAITER sees that it comes up
 WAITER=
-# a Unix socket's path has at most 107 bytes; the longest here: /run/zyg/UID/iso/UID.sock
+# a Unix socket's path has at most 107 bytes; the longest the broker serves by its path: run/sock/UID.iso/UID (an isolated
+# process'), whose sockets the sandboxes have at short paths (/dev/socket/...)
 short_enough() { local LC_ALL=C; [ ${#W} -le 78 ] || failed 1 "the path of the data directory is too long (${#W} bytes, at most 78): $W (AHL_HOME names another one)"; }
 # the broker's log begins anew; the one before stays as broker.log.1 (what a broker that crashed said: the next command
 # starts the next one at once)
