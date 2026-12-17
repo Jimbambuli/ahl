@@ -351,6 +351,11 @@ struct WaylandFrameComposer::State {
     // without xdg-output wl_output's integer scale). The display has the mode's pixels; a window shows its part of the
     // client target at its logical size (wp_viewport), so the compositor shows the buffer's pixels one to one
     double scale = 1.0;
+    // the first output's scale as it changes while the world runs (the desktop's display settings): the density follows
+    // ("scale", ahl.DesktopTasks), the windows keep their logical size (their tasks get the pixels of it at the new scale),
+    // as a Wayland client keeps its window's size at another buffer scale; from the end of init (the scale it found)
+    bool outputsKnown = false;
+    void outputDone(Output* o);
 
     std::mutex mu;   // buffers, tasks, last; the event thread dispatches without it
     std::condition_variable released;
@@ -824,7 +829,10 @@ void outputMode(void* data, wl_output*, uint32_t flags, int32_t width, int32_t h
     auto* o = static_cast<State::Output*>(data);
     if (flags & WL_OUTPUT_MODE_CURRENT) o->width = width, o->height = height, o->mhz = std::max(mhz, 0);
 }
-void outputDone(void*, wl_output*) {}
+void outputDone(void* data, wl_output*) {
+    auto* o = static_cast<State::Output*>(data);
+    if (o->st->xdgOutputs == nullptr) o->st->outputDone(o);   // (with xdg-output: its done, after its logical size)
+}
 void outputScale(void* data, wl_output*, int32_t factor) { static_cast<State::Output*>(data)->scale = std::max(factor, 1); }
 const wl_output_listener kOutput = {outputGeometry, outputMode, outputDone, outputScale};
 
@@ -833,7 +841,10 @@ void xdgOutputLogicalSize(void* data, zxdg_output_v1*, int32_t width, int32_t he
     auto* o = static_cast<State::Output*>(data);
     o->logicalWidth = width, o->logicalHeight = height;
 }
-void xdgOutputDone(void*, zxdg_output_v1*) {}
+void xdgOutputDone(void* data, zxdg_output_v1*) {
+    auto* o = static_cast<State::Output*>(data);
+    o->st->outputDone(o);
+}
 void xdgOutputName(void*, zxdg_output_v1*, const char*) {}
 void xdgOutputDescription(void*, zxdg_output_v1*, const char*) {}
 const zxdg_output_v1_listener kXdgOutput = {xdgOutputPosition, xdgOutputLogicalSize, xdgOutputDone, xdgOutputName,
@@ -1355,6 +1366,43 @@ void State::setIcon(Task* t) {
     wl_buffer_destroy(buffer);
     wl_shm_pool_destroy(pool);
     ALOGI("hwc3-wayland: task %d: icon %dx%d (xdg-toplevel-icon-v1)", t->id, size, size);
+}
+
+// The first output told its state anew (done; the event thread): a new scale of it is the desktop's (init found the first),
+// the display keeps its pixels. The density follows ("scale"); each window keeps its logical size: its task is resized to
+// the pixels of that size at the new scale (resize, as the desktop's configure would ask), a system dialog's keeps Android's
+// size (its minimal and maximal size anew). A new mode of the output (its pixels, its rate) is not followed: the display's
+// size and rate are those init found (a display of another size or rate is not built)
+void State::outputDone(Output* o) {
+    std::scoped_lock l(mu);
+    if (!outputsKnown || outputs.empty() || outputs.front().get() != o || o->width <= 0) return;
+    if (o->width != displayWidth || o->height != displayHeight) {
+        ALOGW("hwc3-wayland: the first output's mode is %dx%d now, the display keeps %dx%d", o->width, o->height, displayWidth,
+              displayHeight);
+        return;
+    }
+    const double now = o->logicalWidth > 0 ? static_cast<double>(o->width) / o->logicalWidth : o->scale;
+    if (std::fabs(now - scale) < 1e-3) return;
+    const double before = scale;
+    ALOGI("hwc3-wayland: the desktop's scale %.3f -> %.3f (logical %dx%d): the density follows, the windows keep their size",
+          before, now, o->logicalWidth, o->logicalHeight);
+    scale = now;
+    tell("scale %ld", std::lround(scale * 120));
+    for (auto& [id, t] : tasks) {
+        if (t->toplevel == nullptr) continue;
+        t->dirty = true;
+        for (auto& [layer, p] : planes)
+            if (p->task == id) p->dirty = true;
+        if (t->system()) {
+            xdg_toplevel_set_min_size(t->toplevel, logical(t->w), logical(t->h));
+            xdg_toplevel_set_max_size(t->toplevel, logical(t->w), logical(t->h));
+        } else if (!t->maximized && !t->fullscreen && !t->tiled) {   // (the desktop's configure sizes those)
+            t->askedW = std::max(1, static_cast<int32_t>(std::lround(t->w / before)));
+            t->askedH = std::max(1, static_cast<int32_t>(std::lround(t->h / before)));
+            resize(t.get());
+        }
+        if (t->shown && t->configureSerial == 0) commit(t.get());   // the window at its new logical size now
+    }
 }
 
 // xdg-activation-v1 (Wayland is right, §9): the bridge asks the compositor to activate a window only with what shows that
@@ -2074,6 +2122,7 @@ HWC3::Error WaylandFrameComposer::init() {
     }
     gOutputWidth = s.displayWidth, gOutputHeight = s.displayHeight;
     gOutputPeriod = first != nullptr ? periodOfMhz(first->mhz) : 0;
+    s.outputsKnown = true;
     s.touchWidth = ::android::base::GetIntProperty<int32_t>("ro.input.event_hub_width", kNoOpWidth);
     s.touchHeight = ::android::base::GetIntProperty<int32_t>("ro.input.event_hub_height", kNoOpHeight);
     ALOGI("hwc3-wayland: connected; decoration %s, activation %s, seat %s, presentation %s (clock %u); outputs %zu, the"
