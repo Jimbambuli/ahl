@@ -182,7 +182,7 @@ step stats              :2950 StatsCompanion (service-statsd.jar)
 step autofill           :3049-3053 AutofillManagerService (FEATURE_AUTOFILL: the product's android.software.autofill.xml)
 step credential         :3055-3065 CredentialManagerService (FEATURE_CREDENTIALS: the product's android.software.credentials.xml)
 step clipboard          :3077-3079 ClipboardService (after autofill and content capture; an app's ClipboardManager: copy and paste
-#                       between the apps of the world; the desktop's clipboard (wl_data_device) is not connected)
+#                       between the apps of the world; the desktop's clipboard: step desktopclipboard)
 step mediacommunication :3292-3293 MediaCommunicationService (service-media-s.jar)
 step devicelock         :3304-3309 DeviceLockService (service-devicelock.jar; FEATURE_DEVICE_LOCK, which the APEX com.android.devicelock
 #                       declares: its controller app, DeviceLockController, asks it at BOOT_COMPLETED)
@@ -203,6 +203,9 @@ step desktopnotify      AHL: what SystemUI shows of NotificationManagerService a
 step desktopmedia       AHL: the apps' media sessions (MediaSessionService's active sessions, as SystemUI's media controls show them) as
 #                       players of the desktop's media widget and media keys: MPRIS 2 on the session bus, a name per app
 #                       (org.mpris.MediaPlayer2.io.github.Jimbambuli.ApkStarter.PACKAGE): ahl.DesktopMedia
+step desktopclipboard   AHL: the desktop's clipboard as one more participant in ClipboardService's clip (AHL draft 7.3 §9): the desktop's
+#                       selection (the Wayland bridge's wl_data_device, while a window of the world has the keyboard) as a clip of
+#                       the system, an app's clip as the bridge's selection; text and HTML: ahl.DesktopClipboard
 step sessionend         AHL: the world ends with the desktop session (logind PrepareForShutdown under a delay inhibitor, the end of the
 #                       session's Flatpak portal): AOSP's shutdown, no sandbox starts after it: ahl.SessionEnd
 #
