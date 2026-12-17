@@ -26,6 +26,18 @@
 #   heldgone    then a connection for the server's calls that takes no data (as gone)
 #   heldclosed  then a connection for the client's calls closed before its init
 #            each "WAY N: session ended"
+# and a session whose own process adds connections for the server's calls beyond those of a direction (16 + 4,
+# frameworks-native-0041):
+#   full     25 such connections: "taken 20 refused 5", and the session still answers ("session alive")
+# and, at the socket of a test server whose handlers wait until the client lets them go on (ahl_rpcbinder serve, part
+# devhal; only when named), a client that releases a binder of the server while its calls on it are being handled, at
+# moments that are a matter of timing otherwise (frameworks-native-0037, the cases without a test until now):
+#   late     two calls on the binder at once on two connections; the first returns, the binder released, then the second
+#            returns: the server finds the binder's node gone when it settles that call's reference
+#   window   the session's state ended by a release that breaks the protocol (as pending), and the thread that ended it
+#            kept from shutting the session down (it releases a binder whose destructor waits); a command on another
+#            connection meanwhile
+#            each "WAY N: session ended": the server ended the session, and it answers on another session
 # After each round a new session must get its id: "... served". Exit 0 if every round went so.
 #   dial K   no check, a measurement: K further connections of one session for the client's calls, each timed from
 #            connect() to the reply to its first call (the server's thread for it is up), and K for the server's calls,
@@ -36,7 +48,8 @@ VERSION, UNIX_FDS, INCOMING = 2, 1, 1   # RPC_WIRE_PROTOCOL_VERSION, FileDescrip
 TRANSACT, REPLY, DEC_STRONG = 0, 1, 2   # RPC_COMMAND_*
 GET_ROOT, GET_MAX_THREADS, GET_SESSION_ID = 0, 1, 2   # RPC_SPECIAL_TRANSACT_*
 PING, ONEWAY = 0x5f504e47, 1   # IBinder::PING_TRANSACTION, FLAG_ONEWAY
-path, rounds = sys.argv[1], int(sys.argv[2]); ways = sys.argv[3:] or ["gone", "killed", "zero", "unsent", "pending", "other", "heldgone", "heldclosed"]
+path, rounds = sys.argv[1], int(sys.argv[2]); ways = sys.argv[3:] or ["gone", "killed", "zero", "unsent", "pending", "other", "full", "heldgone", "heldclosed"]
+S_WAIT, S_LET, S_WAITING, S_OTHER, S_MAKE = 1, 2, 3, 4, 5   # ahl_rpcbinder serve: its root object's calls (IBinder::FIRST_CALL_TRANSACTION on)
 CHECK_SERVICE = 3   # IServiceManager.aidl: the third method
 
 def connect():
@@ -122,6 +135,44 @@ def other():
     os.close(wr); os.waitpid(p, 0); theirs = os.read(rd, 100).decode(); os.close(rd)
     transact(first, 0, GET_SESSION_ID); status, _ = reply(first)
     return f"own process: {own}, another process: {theirs}, session {'alive' if status == 0 else 'broken'}"
+def full():
+    keep = []; first, sid = session(); taken = refused = 0
+    for i in range(25):
+        try: c = connect(); keep.append(c); c.sendall(header(sid, INCOMING)); read(c, 8); taken += 1
+        except (EOFError, ConnectionError): refused += 1
+    transact(first, 0, GET_SESSION_ID); status, _ = reply(first)
+    return f"taken {taken} refused {refused}, session {'alive' if status == 0 else 'broken'}"
+def call(s, address, code, number=None):   # a call of the test server with a reply, its number as the parcel
+    transact(s, address, code, data=b"" if number is None else struct.pack("<i", number)); status, parcel = reply(s)
+    if status != 0: raise ValueError(f"call {code}: status {status}")
+    return parcel
+def binder(parcel):   # the address of the binder a reply holds
+    kind, address = struct.unpack_from("<iQ", parcel) if len(parcel) >= 12 else (0, 0)
+    if kind != 1: raise ValueError(f"binder: type {kind}")
+    return address
+def joined(sid):   # a further connection of the session for the client's calls, its thread at the server up
+    c = connect(); c.sendall(header(sid, 0) + b"cci\0" + bytes(4)); transact(c, 0, GET_MAX_THREADS); reply(c); return c
+def late():
+    s, sid = session(); a = root(s); second = joined(sid); third = joined(sid)
+    x = binder(call(s, a, S_OTHER))
+    transact(s, x, S_WAIT, data=struct.pack("<i", 1)); transact(second, x, S_WAIT, data=struct.pack("<i", 2))
+    if struct.unpack_from("<i", call(third, a, S_WAITING, 2))[0] != 2: raise ValueError("the two calls are not both in their handlers")
+    call(third, a, S_LET, 1); status, _ = reply(s)   # the first returns: the server tells that it holds no count of the client's use
+    if status != 0: raise ValueError(f"first call: status {status}")
+    release(third, x, 1); call(third, a, S_LET, 3)   # released; the call after it on this connection: the release is done
+    call(third, a, S_LET, 2)   # the second returns
+    return ended(s)
+def window():
+    s, sid = session(); a = root(s); second = joined(sid)
+    b, _ = session(); other = root(b)
+    binder(call(s, a, S_MAKE, 4))   # a binder only this session holds: its destructor waits for 4
+    transact(s, a, PING, ONEWAY, 5); call(s, a, PING); release(s, a, 1)   # as pending: the session's state ends, its binders go
+    if struct.unpack_from("<i", call(b, other, S_WAITING, 1))[0] != 1: raise ValueError("the destructor is not waiting")
+    release(second, a, 1)   # a command while the state is ended and the session not shut down yet
+    r = ended(second)
+    call(b, other, S_LET, 4)   # the server is the same process: it answers on the other session
+    if r != "session ended": return r
+    return ended(s)
 def dial(k):
     first, sid = session(); keep = [first]; out = []; inc = []
     for i in range(k):
@@ -150,7 +201,7 @@ bad = 0
 for i in range(1, rounds + 1):
     for way in ways:
         try:
-            r = gone() if way == "gone" else killed() if way == "killed" else other() if way == "other" else held(way) if way.startswith("held") else refcount(way)
+            r = gone() if way == "gone" else killed() if way == "killed" else other() if way == "other" else full() if way == "full" else late() if way == "late" else window() if way == "window" else held(way) if way.startswith("held") else refcount(way)
             session()[0].close(); r += " served"
         except (OSError, EOFError, ValueError) as e: r = f"FAILED {type(e).__name__} {e}"; bad = 1
         print(f"{way} {i}: {r}", flush=True)
