@@ -2202,7 +2202,8 @@ void State::commit(Task* t) {
         // a system dialog's window moves on the desktop as its place on the display moved since its last commit (the
         // attach's offset, wl_surface version 4: the compositor moves the window by it), so the dialog's pixels stay where
         // the desktop has them while its bounds grow at the top or left (the broker's caption above the dialog, G10) or
-        // Android moves it (its animations); a task's window is placed by the desktop alone
+        // Android moves it (its animations; Mutter 51 applies an offset only with a new window geometry, a size: it leaves
+        // the window where it is for a move alone); a task's window is placed by the desktop alone
         int32_t dx = 0, dy = 0;
         if (t->system() && t->shown) {
             dx = static_cast<int32_t>(std::lround(t->x / scale) - std::lround(t->placedX / scale));
