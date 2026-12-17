@@ -308,13 +308,14 @@ final class DesktopDrag {
             text.append(t);
         }
         String key = null;
+        int out = 0;
         if (!fds.isEmpty()) {
             List<String> docs = new ArrayList<>();
             key = export(fds, docs, uid);
+            out = key != null ? docs.size() : 0;
             for (String d : docs) { uris.append(d).append("\r\n"); if (text.length() > 0) text.append('\n'); text.append(d); }
         }
         for (android.os.ParcelFileDescriptor f : fds) try { f.close(); } catch (java.io.IOException e) { }
-        int out = key != null ? fds.size() : 0;
         if (text.length() == 0 && uris.length() == 0) {
             D.log("desktop drag: an app's drag (uid " + uid + ") has no text or links" + (files > 0 ? " (" + files + " files stay in the world)" : "") + ": not for the desktop");
             return;
@@ -370,22 +371,34 @@ final class DesktopDrag {
             String mount = mountPoint(b);
             List<Integer> ns = new ArrayList<>();
             for (android.os.ParcelFileDescriptor f : fds) {
-                // the portal takes a file by an O_PATH descriptor (Linux: 010000000; not in OsConstants)
-                FileDescriptor p = Os.open("/proc/self/fd/" + f.getFd(), 010000000 | OsConstants.O_CLOEXEC, 0);
+                // the portal takes a file by an O_PATH descriptor (Linux: 010000000; not in OsConstants) of a path it can
+                // check: the app's descriptor names the file as its sandbox does (/data/data/PKG/...), where the world has
+                // links to the same files (StandIns.Installd); opened by that name here, it is the place the portal sees,
+                // and it must be the very file the app gave (device and inode), else it stays in the world
+                String in = Os.readlink("/proc/self/fd/" + f.getFd());
+                FileDescriptor p = Os.open(in, 010000000 | OsConstants.O_CLOEXEC, 0);
                 android.os.ParcelFileDescriptor pp;
-                try { pp = android.os.ParcelFileDescriptor.dup(p); } finally { Os.close(p); }
+                try {
+                    android.system.StructStat x = Os.fstat(f.getFileDescriptor()), y = Os.fstat(p);
+                    if (x.st_dev != y.st_dev || x.st_ino != y.st_ino) {
+                        D.log("desktop drag: an app's drag (uid " + uid + "): " + in + " is not the file it gave: it stays in the world");
+                        continue;
+                    }
+                    pp = android.os.ParcelFileDescriptor.dup(p);
+                } finally { Os.close(p); }
                 paths.add(pp);
                 ns.add(pp.getFd());
                 String id = (String) b.call(P, O, P, "Add", "hbb", pp.getFd(), true, false)[0];
-                String name = Os.readlink("/proc/self/fd/" + f.getFd());
+                String name = in;
                 if (mount != null) docs.add(android.net.Uri.fromFile(new java.io.File(mount + "/" + id + "/" + name.substring(name.lastIndexOf('/') + 1))).toString());
             }
             Map<String, Object> o = new java.util.HashMap<>();
             o.put("autostop", new Dbus.Var("b", false));
             String key = (String) b.call(P, O, "org.freedesktop.portal.FileTransfer", "StartTransfer", "a{sv}", o)[0];
             b.call(P, O, "org.freedesktop.portal.FileTransfer", "AddFiles", "saha{sv}", key, ns, new java.util.HashMap<String, Object>());
+            if (ns.isEmpty()) return null;
             outBus = b; b = null;
-            D.log("desktop drag: an app's drag (uid " + uid + "): " + fds.size() + " files as documents of the document portal and its transfer");
+            D.log("desktop drag: an app's drag (uid " + uid + "): " + ns.size() + " files as documents of the document portal and its transfer");
             return key;
         } catch (Dbus.Error | ErrnoException | java.io.IOException | RuntimeException e) {
             D.log("desktop drag: an app's drag (uid " + uid + "): its files through the document portal: " + e);
