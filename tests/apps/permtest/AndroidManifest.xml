@@ -7,6 +7,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.REQUEST_PASSWORD_COMPLEXITY" />
     <!-- no framework action bar: edge-to-edge (targetSdk 36) would lay the content out under it -->
+    <!-- Groups: the test's app whose groups it asks for right after its installation (its PACKAGE_ADDED) -->
+    <queries><package android:name="io.github.jimbambuli.ahl.stfiles" /></queries>
     <application android:label="Permtest" android:hasCode="true" android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar">
         <!-- handles no configuration change itself: relaunched on a density or size-bucket change -->
         <activity android:name=".Main" android:exported="true">

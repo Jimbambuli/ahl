@@ -10,8 +10,8 @@
 #    Groups, PermissionControllerManager.getAppPermissions with the shell's GET_RUNTIME_PERMISSIONS): for an app for Android 16
 #    (st_files) camera and audio, not the group Files, which Android does not show for such an app although the PackageManager
 #    grants WRITE_EXTERNAL_STORAGE; the same app built for Android 9 has it; a granted group is allowed;
-#  - the same right after its installation, 15 times installed (with its build for Android 9) and removed: every time all of
-#    them (st_files: camera, music and audio).
+#  - the same right after its installation (asked at its PACKAGE_ADDED), 15 times installed (with its build for Android 9)
+#    and removed: every time all of them (st_files: camera, music and audio).
 # usage: perm.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.permtest; PC=com.android.permissioncontroller
@@ -40,12 +40,16 @@ groups $PF > $O/groups-36.txt; groups ${PF}28 > $O/groups-28.txt
 sh package grant $PF android.permission.READ_MEDIA_AUDIO; sh package grant $PF android.permission.WRITE_EXTERNAL_STORAGE
 groups $PF > $O/groups-36g.txt; dumpsys package $PF > $O/package-files.txt 2>&1
 sh package uninstall $PF >> $O/install-files.txt 2>&1; sh package uninstall ${PF}28 >> $O/install-files.txt 2>&1
+# right after each installation: Groups asks at its PACKAGE_ADDED
+timeout 600 bash $B/box.sh am cmd instrument -w --no-hidden-api-checks -e package $PF -e watch 15 $P/.Groups > $O/watch.txt 2>&1 & GW=$!
+waitfor 'PT groups watching' 60
 for n in $(seq 15); do
   sh package install -S $(stat -c %s $B/st_files.apk) < $B/st_files.apk >> $O/install-files.txt 2>&1
   sh package install -S $(stat -c %s $B/st_files28.apk) < $B/st_files28.apk >> $O/install-files.txt 2>&1
-  groups $PF | grep '^groups=' >> $O/perms.txt
+  waitfor "PT groups $n \\[" 60
   sh package uninstall $PF >> $O/install-files.txt 2>&1; sh package uninstall ${PF}28 >> $O/install-files.txt 2>&1
 done
+wait $GW; sed -n 's/^INSTRUMENTATION_RESULT: groups[0-9]*=/groups=/p' $O/watch.txt > $O/perms.txt
 world_stop
 { applog $P; grep -a 'PT ' $O/logcat-1.txt $L; } > $O/app.log
 chk "the app is installed through PackageManagerService, started through ActivityManagerService (am start -W)" "grep -q '^Success' $O/install.txt && grep -q '^Status: ok' $O/start-main.txt"
