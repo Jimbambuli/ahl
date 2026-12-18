@@ -34,9 +34,11 @@ import java.util.concurrent.Executors;
  *    AhlDesktopFiles' provider, which the drop's window reads with its DragAndDropPermissions, as a drag of
  *    that provider's package). The end: "drag done N 1|0" (a window consumed the drop: wl_data_offer.finish);
  *  - an app's drag that may leave its window (View.DRAG_FLAG_GLOBAL; WindowManager tells its start, IDragDropCallback
- *    .dragStarted, frameworks-base-0036): its text and links go to the bridge in a memfd with "drag start T U K P W H X Y" (T
- *    bytes of text, U bytes of text/uri-list after it, then K bytes of a FileTransfer's key; from P its shadow, the drag's
- *    surface as SurfaceFlinger captures it, W x H pixels touched at X Y: the desktop's drag icon). Its files (content URIs the app grants
+ *    .dragStarted, frameworks-base-0036): its text and links go to the bridge in a memfd with "drag start T U K" (T bytes of
+ *    text, U bytes of text/uri-list after it, then K bytes of a FileTransfer's key); its shadow, the drag's surface as
+ *    SurfaceFlinger captures it when the drag leaves the window (as Android shows it then: the app's renderer draws it after
+ *    the drag's start, a capture at the start can come before its buffer), with "drag icon W H X Y" and a memfd of W x H
+ *    pixels touched at X Y: the desktop's drag icon. Its files (content URIs the app grants
  *    with View.DRAG_FLAG_GLOBAL_URI_READ, opened by the system as WMShell opens a drop's; regular files only) go out
  *    through the session's document portal: each a document (Documents.Add, not persistent) whose place in the portal's
  *    mount is a link of text/uri-list (a program of the desktop reads it there), all of them a FileTransfer (its key: a
@@ -292,6 +294,7 @@ final class DesktopDrag {
     private static void appDrag(IBinder token, int flags, int uid, ClipData data, android.view.SurfaceControl shadow, float thumbX, float thumbY) {
         outToken = null;
         gone();
+        outShadow = null;
         if ((flags & View.DRAG_FLAG_GLOBAL) == 0) {
             D.log("desktop drag: an app's drag (uid " + uid + ") within its window: Android's");
             return;
@@ -333,27 +336,42 @@ final class DesktopDrag {
         }
         byte[] t = text.toString().getBytes(StandardCharsets.UTF_8), u = uris.toString().getBytes(StandardCharsets.UTF_8);
         byte[] k = key != null ? key.getBytes(StandardCharsets.UTF_8) : new byte[0];
-        int[] size = new int[2];
-        byte[] icon = shadow(shadow, size);
-        int at = (t.length + u.length + k.length + 3) & ~3;   // (the icon's pixels from a multiple of 4)
         FileDescriptor fd = null;
         try {
             fd = Os.memfd_create("ahl-drag", 1);   // MFD_CLOEXEC
             for (int o = 0; o < t.length; ) o += Os.write(fd, t, o, t.length - o);
             for (int o = 0; o < u.length; ) o += Os.write(fd, u, o, u.length - o);
             for (int o = 0; o < k.length; ) o += Os.write(fd, k, o, k.length - o);
-            if (icon != null) {
-                Os.lseek(fd, at, OsConstants.SEEK_SET);
-                for (int o = 0; o < icon.length; ) o += Os.write(fd, icon, o, icon.length - o);
-            }
             outToken = token;
             D.log("desktop drag: an app's drag (uid " + uid + ") may leave its window: " + t.length + " bytes of text, " + u.length + " of links"
                     + (out > 0 ? ", " + out + " files through the document portal" : "") + (files > out ? " (" + (files - out) + " files stay in the world)" : "")
-                    + (icon != null ? ", its shadow " + size[0] + "x" + size[1] + " touched at " + Math.round(thumbX) + "," + Math.round(thumbY) : ", no shadow"));
-            DesktopTasks.dragLine("drag start " + t.length + " " + u.length + " " + k.length
-                    + (icon != null ? " " + at + " " + size[0] + " " + size[1] + " " + Math.round(thumbX) + " " + Math.round(thumbY) : ""), fd);
+                    + (shadow != null ? ", its shadow as it is when it leaves" : ", no shadow"));
+            DesktopTasks.dragLine("drag start " + t.length + " " + u.length + " " + k.length, fd);
         } catch (ErrnoException | java.io.InterruptedIOException e) {
             D.log("desktop drag: an app's drag: " + e);
+        } finally {
+            if (fd != null) try { Os.close(fd); } catch (ErrnoException e) { }
+        }
+        if (outToken == token) { outShadow = shadow; outThumbX = thumbX; outThumbY = thumbY; }
+    }
+
+    // the shadow of the app's drag the bridge may carry on, WindowManager's surface of the drag (valid while it lasts; ONE)
+    private static android.view.SurfaceControl outShadow;
+    private static float outThumbX, outThumbY;   // ... touched there
+
+    /** the shadow's pixels to the bridge in a memfd: the drag's icon, touched at thumbX thumbY */
+    private static void sendIcon(byte[] icon, int[] size, float thumbX, float thumbY) {
+        FileDescriptor fd = null;
+        try {
+            fd = Os.memfd_create("ahl-drag-icon", 1);   // MFD_CLOEXEC
+            for (int o = 0; o < icon.length; ) o += Os.write(fd, icon, o, icon.length - o);
+            int drawn = 0;
+            for (int i = 3; i < icon.length; i += 4) if (icon[i] != 0) drawn++;
+            D.log("desktop drag: an app's drag's shadow " + size[0] + "x" + size[1] + " touched at " + Math.round(thumbX) + "," + Math.round(thumbY)
+                    + ", " + drawn + " pixels drawn: the desktop's drag icon");
+            DesktopTasks.dragLine("drag icon " + size[0] + " " + size[1] + " " + Math.round(thumbX) + " " + Math.round(thumbY), fd);
+        } catch (ErrnoException | java.io.InterruptedIOException e) {
+            D.log("desktop drag: an app's drag's shadow: " + e);
         } finally {
             if (fd != null) try { Os.close(fd); } catch (ErrnoException e) { }
         }
@@ -484,6 +502,12 @@ final class DesktopDrag {
     private static void out() {
         IBinder token = outToken;
         outToken = null;
+        if (token != null) {   // its shadow as Android shows it now, before Android's drag ends
+            int[] size = new int[2];
+            byte[] icon = shadow(outShadow, size);
+            if (icon != null) sendIcon(icon, size, outThumbX, outThumbY);
+        }
+        outShadow = null;
         if (token != null) {
             try { wm.cancelDragAndDrop(token); D.log("desktop drag: an app's drag left its window: the desktop's now, Android's ended"); }
             catch (IllegalStateException e) { D.log("desktop drag: an app's drag left its window, Android's had ended: " + e.getMessage()); }

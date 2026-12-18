@@ -537,9 +537,10 @@ struct WaylandFrameComposer::State {
     // wl_data_offer.finish). An app's drag that may leave its window comes as "drag start T U K" with a memfd of its text (T
     // bytes), text/uri-list (U bytes after it) and its files' FileTransfer key (K bytes after those): when the pointer leaves
     // the app's window with the button held, the bridge carries it on as the desktop's drag (wl_data_device.start_drag with
-    // the press's serial, copy; the app's drag shadow as its icon, W x H pixels after them with the touch point X Y: "drag
-    // start T U K P W H X Y", P its offset) and says "drag out"; the pointer's button stays held for Android until the broker ended
-    // Android's drag ("drag released"); "drag gone" when the desktop's drag made of it ended
+    // the press's serial, copy; its icon a surface for the app's drag shadow) and says "drag out"; the broker answers with
+    // the shadow as Android shows it then ("drag icon W H X Y" with a memfd of W x H premultiplied ARGB8888 pixels touched at
+    // X Y); the pointer's button stays held for Android until the broker ended Android's drag ("drag released"); "drag gone"
+    // when the desktop's drag made of it ended
     wl_data_device_manager* dataDevices = nullptr;
     wl_data_device* dataDevice = nullptr;
     std::map<wl_data_offer*, std::vector<std::string>> offers;   // the desktop's offers as announced (data_offer), their types
@@ -551,17 +552,20 @@ struct WaylandFrameComposer::State {
     int32_t dragTask = 0;                      // ... the window it is over
     double dragX = 0, dragY = 0;               // ... where on it (logical)
     std::map<uint32_t, wl_data_offer*> dropped;   // drags dropped on a window of Android's, until the broker's "drag done"
+    struct DragIcon {   // an app's drag shadow: W x H premultiplied ARGB8888 pixels in a memfd, the touch point at X Y
+        std::shared_ptr<::android::base::unique_fd> fd;
+        int32_t w = 0, h = 0, x = 0, y = 0;
+    };
     struct DragOut {   // an app's drag that may leave its window: its text, links and files' transfer key in a memfd
         std::shared_ptr<::android::base::unique_fd> fd;
         size_t text = 0, uris = 0, key = 0;
         int32_t task = 0;   // the window the pointer's press is on
-        size_t iconAt = 0;  // its shadow in the memfd from there: W x H premultiplied ARGB8888, the touch point at X Y
-        int32_t iconW = 0, iconH = 0, iconX = 0, iconY = 0;
     };
-    wl_surface* dragIcon = nullptr;            // the shadow of the app's drag that went to the desktop, its drag icon
+    wl_surface* dragIcon = nullptr;            // the drag icon of the app's drag that went to the desktop: its shadow
     wp_viewport* dragIconViewport = nullptr;
     wl_buffer* dragIconBuffer = nullptr;
     void dragIconGone();
+    void showDragIcon(const DragIcon& i);
     std::optional<DragOut> dragOut;            // armed while the press lasts ("drag start")
     std::map<wl_data_source*, DragOut> dragSources;   // the desktop's drags made of apps' drags, until they end
     bool dragHeld = false;                     // the pointer's buttons stay held for Android until "drag released"
@@ -1989,7 +1993,8 @@ void State::clipLine(const std::string& line) {
 // the broker's lines of drag and drop (ahl.DesktopDrag; State::dragOffer): "drag accept N 1|0" (a window under the desktop's
 // drag N takes drags), "drag receive N TYPE" with the write end of a pipe (the drag's data in that type), "drag done N 1|0"
 // (its end: consumed or not); "drag start T U K" with a memfd (an app's drag that may leave its window: T bytes of text, U of
-// text/uri-list, K of the key of its files' FileTransfer of the document portal), "drag released" (Android's drag that went to the desktop ended: the pointer's buttons go)
+// text/uri-list, K of the key of its files' FileTransfer of the document portal), "drag icon W H X Y" with a memfd (its
+// shadow, the drag that went to the desktop's icon), "drag released" (Android's drag that went to the desktop ended: the pointer's buttons go)
 void State::dragLine(const std::string& line) {
     uint32_t no = 0, yes = 0;
     char type[64];
@@ -2025,9 +2030,29 @@ void State::dragLine(const std::string& line) {
         dropped.erase(it);
         return;
     }
-    size_t iconAt = 0;
     int32_t iw = 0, ih = 0, ix = 0, iy = 0;
-    if (sscanf(line.c_str(), "drag start %zu %zu %zu %zu %d %d %d %d", &text, &uris, &key, &iconAt, &iw, &ih, &ix, &iy) >= 2) {
+    if (sscanf(line.c_str(), "drag icon %d %d %d %d", &iw, &ih, &ix, &iy) == 4) {
+        if (received.empty()) {
+            ALOGE("hwc3-wayland: %s without its memfd", line.c_str());
+            return;
+        }
+        auto fd = std::make_shared<::android::base::unique_fd>(std::move(received.front()));
+        received.pop_front();
+        struct stat sb;
+        if (iw <= 0 || iw > 4096 || ih <= 0 || ih > 4096 || fstat(fd->get(), &sb) != 0 ||
+            static_cast<size_t>(sb.st_size) < size_t{4} * static_cast<size_t>(iw) * static_cast<size_t>(ih)) {
+            ALOGE("hwc3-wayland: %s: no shadow of that size in the memfd: no icon", line.c_str());
+            return;
+        }
+        if (dragIcon == nullptr) {
+            ALOGI("hwc3-wayland: an app's drag's shadow %dx%d: the desktop's drag made of it ended", iw, ih);
+            return;
+        }
+        showDragIcon(DragIcon{fd, iw, ih, ix, iy});
+        ALOGI("hwc3-wayland: an app's drag that went to the desktop: its shadow %dx%d its drag icon", iw, ih);
+        return;
+    }
+    if (sscanf(line.c_str(), "drag start %zu %zu %zu", &text, &uris, &key) >= 2) {
         if (received.empty()) {
             ALOGE("hwc3-wayland: %s without its memfd", line.c_str());
             return;
@@ -2039,19 +2064,13 @@ void State::dragLine(const std::string& line) {
             ALOGE("hwc3-wayland: %s: the memfd has not that much", line.c_str());
             return;
         }
-        if (iw > 0 && (iw > 4096 || ih <= 0 || ih > 4096 || iconAt % 4 != 0 ||
-                       static_cast<size_t>(sb.st_size) < iconAt + size_t{4} * static_cast<size_t>(iw) * static_cast<size_t>(ih))) {
-            ALOGE("hwc3-wayland: %s: no shadow of that size in the memfd: no icon", line.c_str());
-            iw = 0;
-        }
         if (pointerTask == nullptr || buttons == 0 || dataDevice == nullptr) {   // (the press ended meanwhile)
             ALOGI("hwc3-wayland: an app's drag: no press of the pointer on a window of Android's: it stays Android's");
             return;
         }
-        dragOut = DragOut{fd, text, uris, key, pointerTask->id, iconAt, iw > 0 ? iw : 0, iw > 0 ? ih : 0, ix, iy};
-        ALOGI("hwc3-wayland: an app's drag on task %d may leave its window: %zu bytes of text, %zu of links, %zu of a transfer, "
-              "a shadow of %dx%d",
-              pointerTask->id, text, uris, key, dragOut->iconW, dragOut->iconH);
+        dragOut = DragOut{fd, text, uris, key, pointerTask->id};
+        ALOGI("hwc3-wayland: an app's drag on task %d may leave its window: %zu bytes of text, %zu of links, %zu of a transfer",
+              pointerTask->id, text, uris, key);
         return;
     }
     if (line == "drag released") {
@@ -2075,27 +2094,30 @@ void State::dragOutOf(Task* t) {
     if (d.key > 0) wl_data_source_offer(s, kFileTransfer);
     wl_data_source_set_actions(s, WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY);
     dragSources[s] = d;
-    // its icon: the app's shadow (a surface of the drag's role), its touch point at the pointer's hotspot
+    // its icon: a surface of the drag's role for the app's shadow, which the broker sends as Android shows it now ("drag icon")
     dragIconGone();
-    if (d.iconW > 0 && shm != nullptr) {
-        wl_shm_pool* pool = wl_shm_create_pool(shm, d.fd->get(), static_cast<int32_t>(d.iconAt + size_t{4} * static_cast<size_t>(d.iconW) * static_cast<size_t>(d.iconH)));
-        dragIconBuffer = wl_shm_pool_create_buffer(pool, static_cast<int32_t>(d.iconAt), d.iconW, d.iconH, d.iconW * 4, WL_SHM_FORMAT_ARGB8888);
-        wl_shm_pool_destroy(pool);
+    if (shm != nullptr) {
         dragIcon = wl_compositor_create_surface(compositor);
         if (viewporter != nullptr) dragIconViewport = wp_viewporter_get_viewport(viewporter, dragIcon);
     }
     wl_data_device_start_drag(dataDevice, s, t->surface, dragIcon, t->pressSerial);
-    if (dragIcon != nullptr) {   // (attached after start_drag: the offset moves the icon from the hotspot, in logical units)
-        wl_surface_attach(dragIcon, dragIconBuffer, -logical(d.iconX), -logical(d.iconY));
-        if (dragIconViewport != nullptr) wp_viewport_set_destination(dragIconViewport, logical(d.iconW), logical(d.iconH));
-        wl_surface_damage_buffer(dragIcon, 0, 0, d.iconW, d.iconH);
-        wl_surface_commit(dragIcon);
-    }
     dragHeld = true;
     heldFinger = finger();
     ALOGI("hwc3-wayland: an app's drag left its window on task %d: the desktop's drag (serial %u)%s", t->id, t->pressSerial,
-          dragIcon != nullptr ? ", its shadow the drag icon" : "");
+          dragIcon != nullptr ? ", its drag icon for its shadow" : "");
     tell("drag out");
+}
+
+// the app's shadow on the drag icon (attached after start_drag: the offset moves it from the hotspot, in logical units)
+void State::showDragIcon(const DragIcon& i) {
+    if (dragIconBuffer != nullptr) wl_buffer_destroy(dragIconBuffer);
+    wl_shm_pool* pool = wl_shm_create_pool(shm, i.fd->get(), 4 * i.w * i.h);
+    dragIconBuffer = wl_shm_pool_create_buffer(pool, 0, i.w, i.h, i.w * 4, WL_SHM_FORMAT_ARGB8888);
+    wl_shm_pool_destroy(pool);
+    wl_surface_attach(dragIcon, dragIconBuffer, -logical(i.x), -logical(i.y));
+    if (dragIconViewport != nullptr) wp_viewport_set_destination(dragIconViewport, logical(i.w), logical(i.h));
+    wl_surface_damage_buffer(dragIcon, 0, 0, i.w, i.h);
+    wl_surface_commit(dragIcon);
 }
 
 // the drag icon of the app's drag that went to the desktop goes with it
