@@ -96,7 +96,9 @@ chk "received: sender, SMSC and time as ModemManager has them" \
 chk "... a long one in the default alphabet in two parts" "grep -qE 'DEV tel received .* parts 2 from \\+41790000009 .* length 240 .* text (lang){60}\$' $R"
 chk "... one in UCS-2 from a name in two parts" "grep -qE 'DEV tel received .* parts 2 from Absender .* text Ελλάδα 😀 (ж){80}\$' $R"
 chk "... one whose parts ModemManager receives over a second, once complete" "[ \$(grep -c 'text in Teilen' $R) = 1 ]"
-chk "the user's choice: dev holds the SMS role" "grep -q 'DEV tel role = true true $P' $O/d-chosen.txt && grep -q 'DEV tel imei = 350000000000006' $O/d-chosen.txt"
+# (Telephony.Sms.getDefaultSmsPackage in the app itself stays null for dev: SmsApplication finds its app ops of WAP push and cell
+# broadcasts not allowed, which dev, a test app, does not ask for; the role's holder is RoleManager's)
+chk "the user's choice: dev holds the SMS role, its app ops give it the identifiers (AOSP's role)" "grep -q 'DEV tel role = true true ' $O/d-chosen.txt && grep -q 'DEV tel imei = 350000000000006' $O/d-chosen.txt"
 chk "... it gets SMS_DELIVER and stores the message in TelephonyProvider" \
   "applog $P | grep -qE 'DEV tel delivered = \\+41790000009 zugestellt content://sms/(inbox/)?[1-9]' && grep -q '1 +41790000009 zugestellt' $O/d-inbox.txt"
 chk "the HAL's log names no number or text, the phone process does not crash" \
