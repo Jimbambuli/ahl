@@ -7,7 +7,7 @@
 #  - a click into hello's text field: the input method gets the editor (its type), the bridge enables text input on hello's
 #    window with the editor's content type, its text around the cursor and the cursor's place on the window;
 #  - KWin: the session's input method (testim, KWin's --inputmethod: zwp_input_method_v1 as Maliit, IBus or Fcitx speak it)
-#    composes "ü", "üb", commits "über", deletes the 3 bytes before the cursor and commits "erall": the field shows each
+#    composes "ü", "üb", commits "über", deletes the 2 bytes before the cursor and commits "erall": the field shows each
 #    preedit as its composing text and ends with "überall"; the input method hears the field's text around the cursor and
 #    its content type (normal, multiline);
 #    Mutter (51) has no input method of its own without GNOME Shell (no zwp_input_method in its session): there the text input
@@ -99,7 +99,7 @@ waitfor "keyboard focus on task $T1\$" 5; waitfor 'HELLO edit focus true' 5
 waitfor "AhlIme *: input of $P: type" 10; waitfor "hwc3-wayland: text input enabled on task $T1" 10
 waitfor "hwc3-wayland: text input: the cursor at" 10
 # 2. KWin: the session's input method composes and commits (testim's steps 400 ms apart); Mutter: nothing composes
-if [ $C = kwin ]; then mwait 'sent delete 3 before' 20; waitfor 'HELLO text "überall"' 10; sleep 1; fi
+if [ $C = kwin ]; then mwait 'sent delete 2 before' 20; waitfor 'HELLO text "überall"' 10; sleep 1; fi
 # 3. keys of the desktop's keyboard: space and x
 N0=$(grep -c 'HELLO text ' $L); type 57 45
 if [ $C = kwin ]; then waitfor 'HELLO text "überall x"' 5; else waitfor 'HELLO text " x"' 5; fi
@@ -122,20 +122,20 @@ grep -E 'hwc3-wayland: .*(text input|keyboard focus|connected;)|HELLO (text|edit
 grep -E 'desktop input|desktop tasks: ime' $O/broker.log | cut -c1-240 >> $O/textinput.txt
 chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }
 echo "compositor $C" >> $O/summary.txt
-chk "the world's input method: AhlInputMethod the only enabled one and the default" "[ \"\$(grep -c . $O/ime-enabled.txt)\" = 1 ] && grep -qx '$IME' $O/ime-enabled.txt && grep -qx '$IME' $O/ime-all.txt && grep -qx '$IME' $O/ime-default.txt"
+chk "the world's input method: AhlInputMethod the only enabled one and the default" "[ \"\$(grep -v '^D connected' $O/ime-enabled.txt | grep -c .)\" = 1 ] && grep -qx '$IME' $O/ime-enabled.txt && grep -qx '$IME' $O/ime-all.txt && grep -qx '$IME' $O/ime-default.txt"
 chk "... it attached to the broker's ahl.desktop_input" "grep -q 'AhlIme *: attached to ahl.desktop_input' $L && grep -q 'desktop input: the input method attached' $O/broker.log"
 chk "an app does not find ahl.desktop_input" "grep -q 'HELLO service ahl.desktop_input not found task $T1' $L"
 chk "the bridge has the compositor's zwp_text_input_v3" "grep -q 'hwc3-wayland: connected;.* text input yes' $L"
 chk "a click into hello's field: the input method has its editor, the bridge enables text input on its window (content type normal)" \
   "grep -q 'HELLO edit focus true' $L && grep -qE 'AhlIme *: input of $P: type 0x[0-9a-f]+' $L && grep -qE 'hwc3-wayland: text input enabled on task $T1: hint 0x[0-9a-f]+ purpose 0' $L"
-read -r CX CY < <(grep -oE "hwc3-wayland: text input: the cursor at [0-9-]+,[0-9-]+ [0-9]+x[0-9]+ on task $T1" $L | head -1 | awk '{split($6, p, ","); print p[1], p[2]}')
+read -r CX CY < <(grep -oE "hwc3-wayland: text input: the cursor at [0-9-]+,[0-9-]+ [0-9]+x[0-9]+ on task $T1" $L | head -1 | awk '{split($7, p, ","); print p[1], p[2]}')
 chk "... the cursor's place on the window: in the field (${CX:-?},${CY:-?} in ${EX:-?},${EY:-?} ${EW:-?}x${EH:-?})" \
   "[ -n '$CX' ] && [ -n '$EH' ] && [ '$CX' -ge '$EX' ] && [ '$CX' -le $(( ${EX:-0} + ${EW:-0} )) ] && [ '$CY' -ge $(( ${EY:-0} - 4 )) ] && [ '$CY' -le $(( ${EY:-0} + ${EH:-0} )) ]"
 if [ $C = kwin ]; then
   chk "the desktop's input method composes: \"ü\", \"üb\" as the field's composing text, then commits \"über\"" \
     "grep -q 'activate #1' $M && grep -q 'HELLO text \"ü\"' $L && grep -q 'HELLO text \"üb\"' $L && grep -q 'HELLO text \"über\"' $L"
-  chk "... deletes the 3 bytes before the cursor and commits \"erall\": \"überall\"" "grep -q 'HELLO text \"überall\"' $L"
-  chk "... the bridge tells the done events without their text (log: bytes only)" "grep -qE 'hwc3-wayland: text input: done [0-9]+ .*delete 3/0 bytes, commit 5 bytes' $L && ! grep -qE 'desktop tasks: .*(c3bc|überall)' $O/broker.log"
+  chk "... deletes the 2 bytes before the cursor and commits \"erall\": \"überall\"" "grep -q 'HELLO text \"überall\"' $L"
+  chk "... the bridge tells the done events without their text (log: bytes only)" "grep -qE 'hwc3-wayland: text input: done [0-9]+ .*delete 2/0 bytes, commit 5 bytes' $L && ! grep -qE 'desktop tasks: .*(c3bc|überall)' $O/broker.log"
   chk "... the input method hears the field's text around the cursor (\"über\", cursor after it) and its content type" \
     "grep -q 'surrounding_text \"über\" cursor=5 anchor=5' $M && grep -qE 'content_type hint=0x[0-9a-f]+ purpose=0' $M"
 fi
