@@ -1,5 +1,5 @@
 diff --git a/services/surfaceflinger/DisplayHardware/AidlComposerHal.cpp b/services/surfaceflinger/DisplayHardware/AidlComposerHal.cpp
-index 0ab9a4c..160b82e 100644
+index 0ab9a4c..89d5ee9 100644
 --- a/services/surfaceflinger/DisplayHardware/AidlComposerHal.cpp
 +++ b/services/surfaceflinger/DisplayHardware/AidlComposerHal.cpp
 @@ -458,6 +458,10 @@ Error AidlComposer::createLayer(Display display, Layer* outLayer) {
@@ -13,7 +13,7 @@ index 0ab9a4c..160b82e 100644
      if (!mEnableLayerCommandBatchingFlag) {
          const auto status = mAidlComposerClient->destroyLayer(translate<int64_t>(display),
                                                                translate<int64_t>(layer));
-@@ -1485,16 +1489,59 @@ V2_4::Error AidlComposer::setContentType(Display display,
+@@ -1485,16 +1489,62 @@ V2_4::Error AidlComposer::setContentType(Display display,
      return V2_4::Error::NONE;
  }
  
@@ -24,19 +24,22 @@ index 0ab9a4c..160b82e 100644
 +// AIDL composer3 has no command for generic layer metadata: the keys a composer may ask for here
 +// (getGenericLayerMetadataKeyMap) go to the composer as per-frame metadata blobs with keys outside PerFrameMetadataKey's
 +// values. AHL's composer (device/generic/goldfish hwc3 with its Wayland frame composer) shows each task as a window of the
-+// desktop with the task id, and the system's dialogs of no task (a crash or ANR dialog) as windows of their own with the
-+// window (WindowManager's window type and the id of the layer that carries it); the reference composer ignores
-+// per-frame metadata blobs.
++// desktop with the task id, and the windows of no task (the system's dialogs, an app's overlays and toasts) as windows of
++// their own with the window (WindowManager's window type and the id of the layer that carries it) and its owner's uid (an
++// app's window in its app's window, or named as its app); the reference composer ignores per-frame metadata blobs.
 +static constexpr const char* kTaskIdMetadataKey = "org.chromium.arc.V1_0.TaskId";
 +static constexpr int32_t kTaskIdBlobKey = 0x41484c01;
 +static constexpr const char* kWindowMetadataKey = "org.ahl.V1_0.Window";
 +static constexpr int32_t kWindowBlobKey = 0x41484c02;
++static constexpr const char* kOwnerUidMetadataKey = "org.ahl.V1_0.OwnerUid";
++static constexpr int32_t kOwnerUidBlobKey = 0x41484c04;
 +
 +V2_4::Error AidlComposer::setLayerGenericMetadata(Display display, Layer layer,
 +                                                  const std::string& key, bool,
 +                                                  const std::vector<uint8_t>& value) {
 +    const int32_t blobKey = key == kTaskIdMetadataKey ? kTaskIdBlobKey
 +            : key == kWindowMetadataKey                ? kWindowBlobKey
++            : key == kOwnerUidMetadataKey              ? kOwnerUidBlobKey
 +                                                       : 0;
 +    if (blobKey == 0) {
 +        return V2_4::Error::UNSUPPORTED;
@@ -70,7 +73,7 @@ index 0ab9a4c..160b82e 100644
 -    // There are no users for this API. See b/209691612.
 -    return V2_4::Error::UNSUPPORTED;
 +        std::vector<IComposerClient::LayerGenericMetadataKey>* outKeys) {
-+    for (const char* name : {kTaskIdMetadataKey, kWindowMetadataKey}) {
++    for (const char* name : {kTaskIdMetadataKey, kWindowMetadataKey, kOwnerUidMetadataKey}) {
 +        IComposerClient::LayerGenericMetadataKey key;
 +        key.name = name;
 +        key.mandatory = false;
@@ -106,7 +109,7 @@ index 818ca0c..31e5232 100644
      bool mEnableLayerCommandBatchingFlag = false;
      std::atomic<int64_t> mLayerID = 1;
 diff --git a/services/surfaceflinger/FrontEnd/LayerSnapshotBuilder.cpp b/services/surfaceflinger/FrontEnd/LayerSnapshotBuilder.cpp
-index 813656a..28e737f 100644
+index 813656a..02a2bd8 100644
 --- a/services/surfaceflinger/FrontEnd/LayerSnapshotBuilder.cpp
 +++ b/services/surfaceflinger/FrontEnd/LayerSnapshotBuilder.cpp
 @@ -284,7 +284,7 @@ void updateVisibility(LayerSnapshot& snapshot, bool visible) {
@@ -118,12 +121,13 @@ index 813656a..28e737f 100644
      snapshot.metadata.clear();
      for (const auto& [key, mandatory] : args.supportedLayerGenericMetadata) {
          auto compatIter = args.genericLayerMetadataKeyMap.find(key);
-@@ -294,6 +294,29 @@ void updateMetadata(LayerSnapshot& snapshot, const RequestedLayerState& requeste
+@@ -294,6 +294,30 @@ void updateMetadata(LayerSnapshot& snapshot, const RequestedLayerState& requeste
          const uint32_t id = compatIter->second;
          auto it = requested.metadata.mMap.find(id);
          if (it == std::end(requested.metadata.mMap)) {
 +            // a layer without the key has its parent's: a task's windows carry the task id of its
-+            // container layer, which is not composed (AHL's composer shows each task as a window)
++            // container layer, which is not composed (AHL's composer shows each task as a window), a
++            // window's layers (an app's own surfaces among them) the owner's uid of its content's surface
 +            auto inherited = parentSnapshot.metadata.find(key);
 +            if (inherited != std::end(parentSnapshot.metadata)) {
 +                snapshot.metadata.emplace(key, inherited->second);
@@ -148,7 +152,7 @@ index 813656a..28e737f 100644
              continue;
          }
  
-@@ -308,7 +331,7 @@ void updateMetadataAndGameMode(LayerSnapshot& snapshot, const RequestedLayerStat
+@@ -308,7 +332,7 @@ void updateMetadataAndGameMode(LayerSnapshot& snapshot, const RequestedLayerStat
                                 const LayerSnapshot& parentSnapshot) {
      snapshot.gameMode = requested.metadata.has(gui::METADATA_GAME_MODE) ? requested.gameMode
                                                                          : parentSnapshot.gameMode;
@@ -158,14 +162,15 @@ index 813656a..28e737f 100644
          snapshot.layerMetadata = parentSnapshot.layerMetadata;
          snapshot.layerMetadata.merge(requested.metadata);
 diff --git a/services/surfaceflinger/SurfaceFlinger.cpp b/services/surfaceflinger/SurfaceFlinger.cpp
-index c448169..33830b2 100644
+index c448169..307a7b6 100644
 --- a/services/surfaceflinger/SurfaceFlinger.cpp
 +++ b/services/surfaceflinger/SurfaceFlinger.cpp
-@@ -8811,6 +8811,7 @@ const std::unordered_map<std::string, uint32_t>& SurfaceFlinger::getGenericLayer
+@@ -8811,6 +8811,8 @@ const std::unordered_map<std::string, uint32_t>& SurfaceFlinger::getGenericLayer
      static const std::unordered_map<std::string, uint32_t> genericLayerMetadataKeyMap{
              {"org.chromium.arc.V1_0.TaskId", gui::METADATA_TASK_ID},
              {"org.chromium.arc.V1_0.CursorInfo", gui::METADATA_MOUSE_CURSOR},
 +            {"org.ahl.V1_0.Window", gui::METADATA_WINDOW_TYPE},
++            {"org.ahl.V1_0.OwnerUid", gui::METADATA_OWNER_UID},
      };
      return genericLayerMetadataKeyMap;
  }

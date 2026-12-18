@@ -49,7 +49,9 @@ import java.nio.charset.StandardCharsets;
  * stop behind it as on a device.
  * Lines on /dev/socket/desktop/tasks (the bridge's connection): in "close ID" (of a system dialog's window, ID < 0: Back to
  * it, closeDialog), "focus ID", "blur ID", "outside", "inside",
- * "refused ID ACTIVE", "clip offer N TYPES" (the desktop's selection, DesktopClipboard), "dialog ID W H" (a window of a system's
+ * "refused ID ACTIVE", "owner UID" (an app's window of no task that is no popup of a window of its app: the bridge makes it a
+ * toplevel of its own, named as the app of UID: answered "owner UID APPID TITLE"),
+ * "clip offer N TYPES" (the desktop's selection, DesktopClipboard), "dialog ID W H" (a window of a system's
  * dialog of no task, ID < 0: made, or its new size in display pixels; "gone ID" when it went: the dialog's caption, WindowBar),
  * "resize ID W H" (display pixels), "scale S", "decoration ID client|server" (what the compositor does with the window) and
  * "state ID [maximized] [fullscreen] [tiled]" (both for the world's bars, WindowBar; others are only reported: "gone",
@@ -248,6 +250,9 @@ final class DesktopTasks {
                         wanted = 0;
                         WindowBar.focus(id, true);
                         atm.setFocusedTask(id);
+                    } else if (w[0].equals("owner") && id >= 0) {
+                        final int uid = id;
+                        TASKS.execute(() -> owner(ctx, uid));
                     } else if (w[0].equals("clip")) {
                         DesktopClipboard.line(w);
                     } else if (w[0].equals("drag")) {
@@ -271,6 +276,22 @@ final class DesktopTasks {
         } catch (java.io.IOException e) {
             D.log("desktop tasks: the Wayland bridge's connection: " + e);
         }
+    }
+
+    /** "owner UID APPID TITLE": the app of uid, whose window of no task (an overlay of an app without a window shown) the bridge
+     *  makes a toplevel of its own named as the app (owner's decision 18.12.2026, G3); a uid of several packages (a shared user
+     *  id) by its first (TASKS) */
+    private static void owner(android.content.Context ctx, int uid) {
+        android.content.pm.PackageManager pm = ctx.getPackageManager();
+        String[] pkgs = pm.getPackagesForUid(uid);
+        if (pkgs == null || pkgs.length == 0) {
+            D.log("desktop tasks: owner " + uid + ": no package of the uid, its window has no name: none");
+            return;
+        }
+        CharSequence label = pkgs[0];
+        try { label = pm.getApplicationLabel(pm.getApplicationInfo(pkgs[0], 0)); }
+        catch (android.content.pm.PackageManager.NameNotFoundException e) { }
+        send("owner " + uid + " " + appId(pkgs[0]) + " " + label.toString().replace('\n', ' '));
     }
 
     /** tells the tasks whose kind became known (TASKS) */

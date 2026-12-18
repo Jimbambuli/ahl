@@ -123,7 +123,7 @@ click() {   # X Y: a click of the desktop's pointer there (screenshot pixels)
 }
 combo() { seat "key $1 1" "key $2 1" "sleep 40" "key $2 0" "key $1 0" "sleep 300"; }   # Mutter: MODIFIER KEY, a key binding
 S=io.github.jimbambuli.ahl.st   # the start test app: started by hello
-for a in hello gamepad st; do sh package install -S $(stat -c %s $B/$a.apk) < $B/$a.apk >> $O/install.txt 2>&1; done
+for a in hello gamepad st prov; do sh package install -S $(stat -c %s $B/$a.apk) < $B/$a.apk >> $O/install.txt 2>&1; done
 # one task: a toplevel, hello's pixels; started from the launcher with its activation token (as apk-starter start with
 # XDG_ACTIVATION_TOKEN: ahl.Shell.launch)
 $T/own/bin/testlaunch $P > $O/launch.txt 2> $O/launch.log & LP=$!
@@ -264,6 +264,15 @@ if [ -n "$h" ]; then
   key 34 >> $O/input-2.txt 2>&1; waitfor "HELLO dialog dismissed task $T1" 5
   key 25 >> $O/input-2.txt 2>&1; waitfor "HELLO popup shown task $T1" 5; sleep 1; shot popup; colour popup f9a825
   key 25 >> $O/input-2.txt 2>&1; waitfor "HELLO popup dismissed task $T1" 5
+  # hello's own toast view (G3, owner's decision 18.12.2026 B): a window of no task of hello's uid while hello's window is
+  # shown: a popup of hello's window (xdg_popup, no grab) at Android's place on it (40,60 of hello's content), gone with the toast
+  NTV=$(grep -c 'an xdg_popup of task' $L)
+  sh activity broadcast -a io.github.jimbambuli.ahl.hello.TOAST_VIEW -p $P > $O/toast-view.txt 2>&1
+  waitfor "HELLO toast view shown task $T1" 5; waitfor "hwc3-wayland: task -[0-9]+: an xdg_popup of task $T1 " 5 $((NTV + 1))
+  TV=$(grep -oE "hwc3-wayland: task -[0-9]+: an xdg_popup of task $T1 " $L | tail -1 | awk '{print $3}' | tr -d :)
+  [ -n "$TV" ] && waitfor "hwc3-wayland: task $TV: first frame" 5; sleep 1; shot toastview; colour toastview 6a1b9a
+  python3 -I $B/windowshot.py $O/shot-toastview.png 2a7f62 > $O/areas-toastview-hello.txt 2>&1
+  [ -n "$TV" ] && waitfor "hwc3-wayland: task $TV: xdg_popup destroyed" 10
 fi
 # closed on the desktop (KWin: scripting; Mutter: gamepad activated, its key binding Alt+F4): gamepad's task goes, hello's
 # window stays; then hello's closed too
@@ -473,6 +482,18 @@ NHI=$(wc -l < $L); NBI=$(wc -l < $O/broker.log)
 sh activity start-activity -a android.intent.action.MAIN -c android.intent.category.HOME > $O/home-intent.txt 2>&1
 waitfor "HELLO onStop task $TF" 10; sleep 1
 for t in $TD $TE $TF; do sh ahl.desktop_tasks request $t close > /dev/null 2>&1; done
+# an overlay of an app without a window (G3, owner's decision 18.12.2026 A): prov (no activity; its user allowed it
+# SYSTEM_ALERT_WINDOW) shows one: a toplevel of its own named as prov (the broker names the app of its uid), not activated
+# (the compositor's policy); gone when the app removes it
+sh appops set io.github.jimbambuli.ahl.prov SYSTEM_ALERT_WINDOW allow > $O/overlay.txt 2>&1
+NOV=$(grep -c 'a window of no task of uid' $L)
+sh activity broadcast -a io.github.jimbambuli.ahl.OVERLAY -n io.github.jimbambuli.ahl.prov/io.github.jimbambuli.ahl.hello.Rcv >> $O/overlay.txt 2>&1
+waitfor "RCV io.github.jimbambuli.ahl.prov overlay shown" 10; waitfor "hwc3-wayland: task -[0-9]+: a window of no task of uid" 10 $((NOV + 1))
+OV=$(grep -oE "hwc3-wayland: task -[0-9]+: a window of no task of uid [0-9]+" $L | tail -1 | awk '{print $3, $11}' | tr -d :)
+read -r OVT OVU <<< "$OV"
+[ -n "$OVT" ] && waitfor "hwc3-wayland: task $OVT: first frame" 10; sleep 1; shot overlay; colour overlay 00838f
+sh activity broadcast -a io.github.jimbambuli.ahl.OVERLAY -n io.github.jimbambuli.ahl.prov/io.github.jimbambuli.ahl.hello.Rcv --ez remove true >> $O/overlay.txt 2>&1
+[ -n "$OVT" ] && waitfor "hwc3-wayland: task $OVT: xdg_toplevel destroyed" 10
 touch $O/done; for i in $(seq 100); do kill -0 $BW 2>/dev/null || break; sleep 0.1; done
 kill -KILL -- -$BW 2>/dev/null; for i in $(seq 100); do pgrep -s $BW > /dev/null || break; sleep 0.1; done
 kill $LP 2>/dev/null; wait $LP 2>/dev/null
@@ -509,6 +530,7 @@ chk "... the screenshot shows hello's pixels beside it, as wide as hello's task"
 chk "the desktop activates gamepad's window (KWin: a click on it; Mutter: Alt+Tab): it has the keyboard: the key B does not reach hello" "grep -q 'hwc3-wayland: keyboard focus on task $T2' $L && grep -q 'desktop tasks: focus $T2' $O/broker.log && grep -q 'hwc3-wayland: key 48 up' $L && ! grep -q 'HELLO key .* KEYCODE_B' $L"
 chk "the desktop resizes hello's window to ${RW}x$RH: its task (resizeTask) and its window in the app get that size" "[ -n '$RH' ] && { [ $C = mutter ] || [ ${RW}x$RH = $(awk -v s=$SC 'BEGIN {printf "%dx%d", 600 * s, 700 * s}') ]; } && grep -qE 'desktop tasks: task $T1 .* resized: ' $O/broker.log && grep -qE 'hwc3-wayland: task $T1 at [0-9]+,[0-9]+ ${RW}x$RH' $L && head -n $NL $L | grep -E 'HELLO window \\[[0-9]+,[0-9]+\\]\\[[0-9]+,[0-9]+\\] task $T1' | tail -1 | awk -F'[][,]' '{exit !(\$5-\$2==$RW && \$6-\$3==$RH)}'"
 onewindow() { awk 'function near(a, b) {return a - b <= 16 && b - a <= 16} $1 == "area" {if (!n++) {x = $2; w = $4} else if (!near($2, x) || !near($4, w)) bad = 1} END {exit !(n && !bad)}' $1; }   # every area spans the same window
+near2() { [ $(( $1 - $2 )) -ge -12 ] && [ $(( $1 - $2 )) -le 12 ]; }   # two lengths within 12 px (8 px cells)
 within() { awk -v x="$HX" -v w="$HW" '$1 == "area" {n++; if ($2 < x - 8 || $2 + $4 > x + w + 8) bad = 1} END {exit !(n == 1 && !bad)}' $1; }   # one area, within hello's window
 chk "the tasks overlap on the display (hello $X1R,$Y1R ${W1R}x$H1R over gamepad $X2R,$Y2R ${W2R}x$H2R): hello's window shows hello's pixels across its whole width, no other window shows them" "[ -n '$W2R' ] && [ \$(( ${X1R:-0} + ${W1R:-0} )) -gt '${X2R:-99999}' ] && wide '$RW' $O/areas-three.txt && onewindow $O/areas-three.txt"
 chk "... the desktop composes: hello's and gamepad's layers are subsurfaces of their windows" "grep -q 'hwc3-wayland: layer [0-9]* of task $T1: a subsurface of its window' $L && grep -q 'hwc3-wayland: layer [0-9]* of task $T2: a subsurface of its window' $L"
@@ -527,7 +549,21 @@ else
 fi
 echo "info layers in the client target, by reason: $(grep -oE 'hwc3-wayland: layer [0-9]+ of task [0-9]+: in the client target: .*' $L | sed 's/.*client target: //' | sort | uniq -c | tr -s ' \n' ' '); $(grep -oE 'hwc3-wayland: frames [0-9]+ \([0-9]+ with layers of a task in the client target\)' $L | tail -1 | sed 's/hwc3-wayland: //')" >> $O/summary.txt
 chk "a dialog of hello (its dim layer and its window) is in hello's window, in no other" "grep -q 'HELLO dialog shown task $T1' $L && within $O/areas-dialog.txt"
-chk "a popup window of hello is in hello's window, in no other" "grep -q 'HELLO popup shown task $T1' $L && within $O/areas-popup.txt"
+chk "a popup window of hello is in hello's window, in no other: a window of hello's task (its layers carry the task), no window of its own (G3 C)" "grep -q 'HELLO popup shown task $T1' $L && within $O/areas-popup.txt && ! sed -n '/HELLO popup shown task $T1/,/HELLO popup dismissed task $T1/p' $L | grep -q 'a window of no task of uid'"
+# hello's toast view: its place on the screen relative to hello's window as Android has it on hello's task (the bridge's DX,DY;
+# the task's height H): left edge DX from the window's (hello's content reaches its left edge), top edge DY - H from the
+# window's bottom (and its bottom); the areas of hello's colour: the leftmost and lowest edges (its views and the toast
+# view cut it; 8 px cells)
+read -r _ TVX TVY TVW TVH < <(grep -m1 '^area' $O/areas-toastview.txt 2>/dev/null)
+read -r HVL HVB < <(awk '$1 == "area" {if (l == "" || $2 < l) l = $2; if ($3 + $5 > b) b = $3 + $5} END {print l, b}' $O/areas-toastview-hello.txt 2>/dev/null)
+read -r TVDX TVDY < <(grep -oE "hwc3-wayland: task ${TV:-x}: an xdg_popup of task $T1 \(.*\) at -?[0-9]+,-?[0-9]+ on it" $L | tail -1 | sed 's/.* at \(-*[0-9]*\),\(-*[0-9]*\) on it/\1 \2/')
+TVTH=$(sed -n "/hwc3-wayland: task ${TV:-x}: an xdg_popup of task/q; s/.*hwc3-wayland: task $T1 at [0-9]*,[0-9]* [0-9]*x\([0-9]*\)\$/\1/p" $L | tail -1)
+chk "hello's own toast view (TYPE_TOAST, a window of no task of hello's uid) while hello's window is shown: a popup of hello's window, no window of its own (G3 B)" "[ -n '$TV' ] && grep -qE 'hwc3-wayland: task $TV: a window of no task of uid [0-9]+' $L && ! grep -qE 'hwc3-wayland: task $TV: xdg_toplevel' $L && grep -q 'hwc3-wayland: task $TV: first frame' $L"
+chk "... on the screen purple 160x96 at Android's place on hello's window (${TVDX:-?},${TVDY:-?} on its task of height ${TVTH:-?}: at ${TVX:-?},${TVY:-?} on the screen, hello's window's left edge ${HVL:-?}, bottom ${HVB:-?})" "[ -n '$TVH' ] && [ -n '$HVB' ] && [ -n '$TVDY' ] && [ -n '$TVTH' ] && near2 \$(( $TVX - $HVL )) $TVDX && near2 \$(( $TVY - $HVB )) \$(( $TVDY - $TVTH )) && near2 $TVW 160 && near2 $TVH 96"
+chk "... gone with the toast (its popup destroyed)" "[ -n '$TV' ] && grep -q 'hwc3-wayland: task $TV: xdg_popup destroyed' $L"
+chk "an overlay of an app without a window (prov, TYPE_APPLICATION_OVERLAY): a toplevel of its own named as the app (the broker's owner $OVU: Provider, app id the package), not as the system (G3 A)" "[ -n '$OVU' ] && grep -q 'desktop tasks: owner $OVU\$' $O/broker.log && grep -qE 'hwc3-wayland: task $OVT: xdg_toplevel \"Provider\" app id io.github.jimbambuli.ahl.prov ' $L"
+chk "... on the screen teal 200x120" "wide 200 $O/areas-overlay.txt"
+chk "... gone when the app removes it" "[ -n '$OVT' ] && grep -q 'RCV io.github.jimbambuli.ahl.prov overlay removed' $L && grep -q 'hwc3-wayland: task $OVT: xdg_toplevel destroyed' $L"
 chk "the desktop's wheel scrolls in hello's window where the pointer is: down (AXIS_VSCROLL < 0), then up" "grep -qE 'HELLO scroll v -[0-9.]+ h 0.0 at [0-9]+,[0-9]+ task $T1' $L && grep -qE 'HELLO scroll v [1-9][0-9.]* h 0.0 at [0-9]+,[0-9]+ task $T1' $L"
 chk "a drag of the window's size: $RN sizes from the desktop, the task at the last ($RS) $RT s after it (at most 1.5 s)" "[ '${RN:-0}' -ge 5 ] && awk -v t='$RT' 'BEGIN {exit !(t != \"never\" && t <= 1.5)}'"
 chk "... each size shown in the window (the app's frame) $RM ms after it was told (median, at most 100 ms; max $RX ms), $RR sizes/s" "awk -v m='$RM' 'BEGIN {exit !(m != \"\" && m >= 0 && m <= 100)}'"
