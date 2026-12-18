@@ -3,7 +3,7 @@
 # usage: hw.sh TREE OUTDIR    exit 0 if every expected line is in the logs (OUTDIR/summary.txt)
 trap "" PIPE
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); B=$(readlink -f $T/broker); ok=0
-[ -d $O/sys ] && weg $O/sys > /dev/null
+[ -d $O/sys ] && rmtree $O/sys > /dev/null
 IIO=$O/sys/bus/iio/devices/iio:device0; mkdir -p $IIO; rm -f $O/ctl $O/summary.txt $O/sysbus $O/mpris.txt
 ( cd $IIO; echo ahl-accel > name; echo 0.0098 > in_accel_scale; echo 0 > in_accel_x_raw; echo 100 > in_accel_y_raw; echo -1000 > in_accel_z_raw )
 # a Wi-Fi device (FEATURE_WIFI); a USB device (vendor-specific, one interface, two bulk endpoints) as the kernel shows it
@@ -11,7 +11,7 @@ mkdir -p $O/sys/class/ieee80211/phy0
 U=$O/sys/bus/usb/devices/1-1; mkdir -p $U/1-1:1.0
 ( cd $U; echo 1 > busnum; echo 2 > devnum; echo AHL > manufacturer; echo Testgerät > product; echo S123 > serial; echo 1 > bConfigurationValue
   printf '\x12\x01\x00\x02\x00\x00\x00\x40\x34\x12\x78\x56\x00\x01\x01\x02\x03\x01\x09\x02\x20\x00\x01\x01\x00\x80\x32\x09\x04\x00\x00\x02\xff\x00\x00\x00\x07\x05\x81\x02\x00\x02\x00\x07\x05\x02\x02\x00\x02\x00' > descriptors
-  echo Daten > 1-1:1.0/interface )
+  echo Data > 1-1:1.0/interface )
 mkfifo $O/ctl
 python3 -I $B/hwfake.py $O/sysbus < $O/ctl > $O/fake.log 2>&1 &
 FP=$!
@@ -82,10 +82,10 @@ if sed -n '/mode changed: enabled false/,/mode changed: enabled true/p' $A | gre
 chk $A 'HW location mode changed: enabled true' "location switched on"
 chk $O/fake.log 'GeoClue2.Client.Stop' "GeoClue session ended"
 chk $N 'HW location denied uid 10150 does not have .*ACCESS_(FINE|COARSE)_LOCATION' "no permission: SecurityException"
-chk $A 'HW media controller title Titel ä state 2 volume [0-9]+' "media session and controller"
+chk $A 'HW media controller title Title ä state 2 volume [0-9]+' "media session and controller"
 chk $A 'HW media onSkipToNext' "media key to the session"
 chk $O/mpris.txt "'Identity': <'Hwtest'>.*'DesktopEntry': <'io.github.Jimbambuli.AHL.io.github.jimbambuli.ahl.hwtest'>" "MPRIS player"
-chk $O/mpris.txt "'PlaybackStatus': <'Paused'>.*'xesam:title': <'Titel ä'>.*'xesam:artist': <\['Künstlerin'\]>.*'mpris:length': <int64 90000000>.*'mpris:artUrl': <'file://.*'CanGoNext': <true>, 'CanGoPrevious': <false>" "MPRIS state and metadata"
+chk $O/mpris.txt "'PlaybackStatus': <'Paused'>.*'xesam:title': <'Title ä'>.*'xesam:artist': <\['Künstlerin'\]>.*'mpris:length': <int64 90000000>.*'mpris:artUrl': <'file://.*'CanGoNext': <true>, 'CanGoPrevious': <false>" "MPRIS state and metadata"
 chk $A 'HW media onPlay' "MPRIS Play"
 chk $O/mpris.txt "<'Playing'>" "MPRIS playing"
 chk $A 'HW media onPause' "MPRIS PlayPause"
@@ -93,9 +93,9 @@ chk $A 'HW media onSeekTo 10000' "MPRIS Seek"
 chk $O/mpris.txt "<int64 10000000>" "MPRIS position"
 chk $O/mpris.txt 'ServiceUnknown|NoReply|was not provided' "player gone with the inactive session"
 if [ "$(file -b --mime-type "$(grep -oE "file://[^']*" $O/mpris.txt | head -1 | sed 's,file://,,')")" = image/png ]; then echo "ok   MPRIS cover"; else echo "FAIL MPRIS cover"; ok=1; fi
-chk $A 'HW wifi info ssid "AHL-Netz" bssid 02:11:22:33:44:01 rssi -52 freq 5180 speed 433 mac 02:00:00:00:00:00' "connection info"
-chk $A 'HW wifi results start: .*\[Offenes Netz 02:11:22:33:44:02 -76 2437 \[ESS\] width 2\]' "scan results"
-chk $A 'HW wifi results start: .*\[AHL-Netz 02:11:22:33:44:01 -52 5180 \[WPA2-PSK-CCMP-128\]\[RSN-PSK-CCMP-128\]\[ESS\]' "security"
+chk $A 'HW wifi info ssid "AHL-Net" bssid 02:11:22:33:44:01 rssi -52 freq 5180 speed 433 mac 02:00:00:00:00:00' "connection info"
+chk $A 'HW wifi results start: .*\[Open network 02:11:22:33:44:02 -76 2437 \[ESS\] width 2\]' "scan results"
+chk $A 'HW wifi results start: .*\[AHL-Net 02:11:22:33:44:01 -52 5180 \[WPA2-PSK-CCMP-128\]\[RSN-PSK-CCMP-128\]\[ESS\]' "security"
 chk $A 'HW wifi startScan true' "startScan"
 chk $A 'HW wifi android.net.wifi.SCAN_RESULTS updated true' "scan results broadcast"
 chk $A 'HW wifi transport <unknown ssid> -52' "network capabilities: redacted WifiInfo"
@@ -106,7 +106,7 @@ chk $N 'HW wifi info ssid <unknown ssid> bssid 02:00:00:00:00:00 rssi -52' "no p
 chk $N 'HW wifi results start:$' "no permission: no scan results"
 chk $N 'HW wifi startScan false' "no permission: no scan"
 chk $A 'HW usb 1 devices' "USB device of /sys"
-chk $A 'HW usb first /dev/bus/usb/001/002 4660:22136 class 0 AHL Testgerät 1.00 config 1 \[0 255 Daten 129/2/512 2/2/512\] same true' "USB device as UsbHostManager has it"
+chk $A 'HW usb first /dev/bus/usb/001/002 4660:22136 class 0 AHL Testgerät 1.00 config 1 \[0 255 Data 129/2/512 2/2/512\] same true' "USB device as UsbHostManager has it"
 chk $A 'HW usb permission false open gave null serial refused' "USB: no permission, openDevice null (UsbManager catches the SecurityException), no serial"
 chk $A 'HW usb answer granted false device true' "USB permission request answered: not granted"
 chk $A 'HW cas plugins 1 f6d8 Clear Key CAS supported true session true other UnsupportedCasException' "MediaCas with the ClearKey plugin of the CAS HAL"

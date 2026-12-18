@@ -52,9 +52,9 @@ exec 7> $O/ctl
 for i in $(seq 100); do grep -q '^own ' $FL && break; sleep 0.1; done
 c $(dev R $DH 001 writable=false ID_VENDOR_ID=1d6b ID_MODEL_ID=0002 ID_REVISION=0612 'ID_VENDOR_ENC=Linux\x20Foundation')
 c $(dev H $DH 002 writable=false parent=R ID_VENDOR_ID=05e3 ID_MODEL_ID=0608 ID_REVISION=8537)
-c $(dev A $DA 003 writable=true parent=R ID_VENDOR_ID=1209 ID_MODEL_ID=7a01 ID_REVISION=0100 'ID_VENDOR_ENC=AHL\x20Test' 'ID_MODEL_ENC=Testgeraet\x20A' ID_SERIAL_SHORT=AHL0001)
-c $(dev K $DK 004 writable=true parent=R ID_VENDOR_ID=1209 ID_MODEL_ID=7a02 ID_REVISION=0100 'ID_VENDOR_ENC=AHL\x20Test' 'ID_MODEL_ENC=Tastatur')
-c $(dev Y $DY 005 writable=false parent=H ID_VENDOR_ID=1209 ID_MODEL_ID=7a04 ID_REVISION=0100 'ID_VENDOR_ENC=AHL\x20Test' 'ID_MODEL_ENC=Testgeraet\x20Y')
+c $(dev A $DA 003 writable=true parent=R ID_VENDOR_ID=1209 ID_MODEL_ID=7a01 ID_REVISION=0100 'ID_VENDOR_ENC=AHL\x20Test' 'ID_MODEL_ENC=Testdevice\x20A' ID_SERIAL_SHORT=AHL0001)
+c $(dev K $DK 004 writable=true parent=R ID_VENDOR_ID=1209 ID_MODEL_ID=7a02 ID_REVISION=0100 'ID_VENDOR_ENC=AHL\x20Test' 'ID_MODEL_ENC=Keyboard')
+c $(dev Y $DY 005 writable=false parent=H ID_VENDOR_ID=1209 ID_MODEL_ID=7a04 ID_REVISION=0100 'ID_VENDOR_ENC=AHL\x20Test' 'ID_MODEL_ENC=Testdevice\x20Y')
 world_start
 install_apks $B/usbtest.apk
 mark; start list $P/.Main --es url watch,list; step list 'USB done list' 30; since > $O/a-list.txt
@@ -70,7 +70,7 @@ c answer yes; run reqkbd request:1209:7a02,list 90
 c answer yes; run reqro request:1209:7a04 90
 # devices that go and come
 mark; c remove A; step detached 'USB detached 1209:7a01'
-c $(dev Z $DZ 006 writable=true parent=R ID_VENDOR_ID=1209 ID_MODEL_ID=7a03 ID_REVISION=0100 'ID_VENDOR_ENC=AHL\x20Test' 'ID_MODEL_ENC=Testgeraet\x20Z')
+c $(dev Z $DZ 006 writable=true parent=R ID_VENDOR_ID=1209 ID_MODEL_ID=7a03 ID_REVISION=0100 'ID_VENDOR_ENC=AHL\x20Test' 'ID_MODEL_ENC=Testdevice\x20Z')
 step attached 'USB attached 1209:7a03'; since > $O/a-hotplug.txt
 run after list
 dumpsys usb > $O/a-dumpsys-usb.txt 2>&1
@@ -104,12 +104,12 @@ exec 7>&-; for i in $(seq 50); do kill -0 $FP 2>/dev/null || break; sleep 0.1; d
 DESC=$(echo $DA | tr A-F a-f); FL=$O/fake.log   # world 1's fake
 chk "world 1: the feature usb.host, UsbManager" "has list 'USB feature host true manager true'"
 chk "world 1: the portal's devices without the hubs (root hub, external hub), before the user's yes no class and no configurations" \
-  "has list 'USB devices 3' && has list 'USB device 1209:7a01 name $U/003 class 0 mfg \"AHL Test\" product \"Testgeraet A\" version 1.00 configs 0 interfaces 0 endpoints 0' && has list 'USB device 1209:7a02 name $U/004 ' && has list 'USB device 1209:7a04 name $U/005 ' && ! has list '1d6b:0002|05e3:0608'"
+  "has list 'USB devices 3' && has list 'USB device 1209:7a01 name $U/003 class 0 mfg \"AHL Test\" product \"Testdevice A\" version 1.00 configs 0 interfaces 0 endpoints 0' && has list 'USB device 1209:7a02 name $U/004 ' && has list 'USB device 1209:7a04 name $U/005 ' && ! has list '1d6b:0002|05e3:0608'"
 chk "without permission: openDevice refused (UsbManager: null after the service's SecurityException), the portal not asked" "has open0 'USB open 1209:7a01 null' && grep -aq 'SecurityException: User has not given [0-9]*/$P permission to access device $U/003' $O/a-logcat.txt && [ \$(cat $O/a-open0-calls.txt) = 0 ]"
 chk "the request asks the portal (its dialog), writable as the portal says: no -> not granted" \
   "grep -q '^call AcquireDevices A writable true' $FL && grep -q '^dialog A no' $FL && has reqno 'USB permission 1209:7a01 granted false' && has reqno 'USB has 1209:7a01 false'"
 chk "yes -> granted, the answer's device with its descriptors (1 configuration, 1 interface, 2 endpoints)" \
-  "grep -q '^dialog A yes' $FL && grep -q '^call FinishAcquireDevices A' $FL && has reqyes 'USB permission 1209:7a01 granted true device 1209:7a01 name $U/003 class 0 mfg \"AHL Test\" product \"Testgeraet A\" version 1.00 configs 1 interfaces 1 endpoints 2' && has reqyes 'USB has 1209:7a01 true'"
+  "grep -q '^dialog A yes' $FL && grep -q '^call FinishAcquireDevices A' $FL && has reqyes 'USB permission 1209:7a01 granted true device 1209:7a01 name $U/003 class 0 mfg \"AHL Test\" product \"Testdevice A\" version 1.00 configs 1 interfaces 1 endpoints 2' && has reqyes 'USB has 1209:7a01 true'"
 chk "after the yes the list has the device's descriptors" "has reqyes 'USB device 1209:7a01 .* configs 1 interfaces 1 endpoints 2'"
 chk "openDevice: the portal's descriptor (getRawDescriptors reads it), the serial number, no second question" \
   "[ \$(grep -c 'USB open 1209:7a01 fd true descriptors $DESC serial AHL0001' $O/a-open1.txt) = 2 ] && [ \$(calls 'AcquireDevices A') = 2 ]"

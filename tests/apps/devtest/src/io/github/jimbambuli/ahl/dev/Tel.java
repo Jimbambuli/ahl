@@ -66,14 +66,14 @@ class Tel implements Main.Cmd {
                 });
                 break;
             case "recv": a.registerReceiver(new Sms(), new IntentFilter("android.provider.Telephony.SMS_RECEIVED"), Context.RECEIVER_EXPORTED); break;
-            case "send": t("send", () -> { SmsManager.getDefault().sendTextMessage("+41791234567", null, "Grüezi €", pi("eins"), null); return "sent"; }); break;
+            case "send": t("send", () -> { SmsManager.getDefault().sendTextMessage("+41791234567", null, "Grüezi €", pi("one"), null); return "sent"; }); break;
             case "multi": t("multi", () -> {
                 String l = new String(new char[200]).replace('\0', 'x');
                 ArrayList<String> p = SmsManager.getDefault().divideMessage(l); ArrayList<PendingIntent> i = new ArrayList<>();
-                for (int k = 0; k < p.size(); k++) i.add(pi("teil" + k));
+                for (int k = 0; k < p.size(); k++) i.add(pi("part" + k));
                 SmsManager.getDefault().sendMultipartTextMessage("+41791234567", null, p, i, null); return p.size(); }); break;
             case "token": t("token", () -> SmsManager.getDefault().createAppSpecificSmsToken(pi("token"))); break;
-            case "report": t("report", () -> { SmsManager.getDefault().sendTextMessage("+41791234567", null, "Bericht", pi("bericht"), pi("zugestellt")); return "sent"; }); break;
+            case "report": t("report", () -> { SmsManager.getDefault().sendTextMessage("+41791234567", null, "Memo", pi("memo"), pi("handedover")); return "sent"; }); break;
             case "datasms": t("datasms", () -> { SmsManager.getDefault().sendDataMessage("+41791234567", null, (short) 9, new byte[] {1}, pi("data"), null); return "sent"; }); break;
             case "inbox": t("inbox", () -> {
                 StringBuilder s = new StringBuilder();
@@ -85,7 +85,7 @@ class Tel implements Main.Cmd {
             case "threads": t("threads", () -> { try (android.database.Cursor k = a.getContentResolver().query(Uri.parse("content://mms-sms/conversations?simple=true"), null, null, null, null)) { return k == null ? null : k.getCount(); } }); break;
             case "write": t("write", () -> {
                 android.content.ContentValues v = new android.content.ContentValues();
-                v.put("address", "+41790000002"); v.put("body", "geschrieben"); v.put("thread_id", android.provider.Telephony.Threads.getOrCreateThreadId(a, "+41790000002"));
+                v.put("address", "+41790000002"); v.put("body", "written"); v.put("thread_id", android.provider.Telephony.Threads.getOrCreateThreadId(a, "+41790000002"));
                 return a.getContentResolver().insert(android.provider.Telephony.Sms.Inbox.CONTENT_URI, v); }); break;
             case "role": t("role", () -> { android.app.role.RoleManager r = a.getSystemService(android.app.role.RoleManager.class); return r.isRoleAvailable("android.app.role.SMS") + " " + r.isRoleHeld("android.app.role.SMS") + " " + android.provider.Telephony.Sms.getDefaultSmsPackage(a); }); break;
             case "hal": t("hal", () -> {   // the radio HAL's services are the phone process' alone (hal_radio_service: servicemanager's SELinux check)

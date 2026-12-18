@@ -27,12 +27,12 @@ def b(x): return GLib.Variant('b', x)
 def device(addr, name, **k): return dict({'Address': s(addr), 'Name': s(name), 'Alias': s(name), 'Adapter': GLib.Variant('o', A), 'Paired': b(False), 'Bonded': b(False), 'Connected': b(False), 'ServicesResolved': b(False)}, **k)
 OBJ = {
     '/org/bluez': {B + '.ProfileManager1': {}},
-    A: {B + '.Adapter1': {'Address': s('00:00:00:00:00:FF'), 'Name': s('rechner'), 'Alias': s('Rechner'), 'Powered': b(True), 'Discoverable': b(False), 'DiscoverableTimeout': V('uint32 180'),
+    A: {B + '.Adapter1': {'Address': s('00:00:00:00:00:FF'), 'Name': s('computer'), 'Alias': s('Computer'), 'Powered': b(True), 'Discoverable': b(False), 'DiscoverableTimeout': V('uint32 180'),
             'Discovering': b(False), 'UUIDs': GLib.Variant('as', [uuid(0x110a)]), 'Roles': V("['central', 'peripheral']")},
         B + '.Media1': {'SupportedUUIDs': GLib.Variant('as', [uuid(x) for x in (0x110a, 0x110b, 0x2bc9, 0x2bcb)])},
         B + '.LEAdvertisingManager1': {'ActiveInstances': V('byte 0'), 'SupportedInstances': V('byte 5'), 'SupportedSecondaryChannels': V("['1M', '2M']"), 'SupportedCapabilities': V("{'MaxAdvLen': <byte 251>}")},
         B + '.GattManager1': {}},
-    LE: {B + '.Device1': device('C0:00:00:00:00:01', 'Puls', AddressType=s('random'), Paired=b(True), Bonded=b(True), UUIDs=GLib.Variant('as', [uuid(0x180d)]),
+    LE: {B + '.Device1': device('C0:00:00:00:00:01', 'Pulse', AddressType=s('random'), Paired=b(True), Bonded=b(True), UUIDs=GLib.Variant('as', [uuid(0x180d)]),
             ManufacturerData=V("{uint16 0x1234: <[byte 1, 2, 3]>}"), ServiceData=GLib.Variant('a{sv}', {uuid(0x180d): V('[byte 9]')}))},
     EAR: {B + '.Device1': device('C0:00:00:00:00:05', 'Ohrhörer', AddressType=s('random'), UUIDs=GLib.Variant('as', [uuid(0x1850), uuid(0x1846)]), Sets=V("{objectpath '%s': {'Rank': <byte 1>}}" % SET))},
     AID: {B + '.Device1': device('C0:00:00:00:00:06', 'Hörgerät', AddressType=s('random'), UUIDs=GLib.Variant('as', [uuid(0xfdf0)]))},
@@ -45,7 +45,7 @@ GATT = {
     LE + '/service0010/char0011/desc0013': {B + '.GattDescriptor1': {'UUID': s(uuid(0x2902)), 'Characteristic': GLib.Variant('o', LE + '/service0010/char0011')}},
     LE + '/service0020': {B + '.GattService1': {'UUID': s(OWN % 1), 'Primary': b(True), 'Device': GLib.Variant('o', LE), 'Includes': GLib.Variant('ao', [])}},
     LE + '/service0020/char0021': {B + '.GattCharacteristic1': {'UUID': s(OWN % 2), 'Service': GLib.Variant('o', LE + '/service0020'), 'Flags': V("['read', 'write', 'write-without-response']"), 'Notifying': b(False), 'Value': GLib.Variant('ay', b'alt'), 'MTU': V('uint16 185')}},
-    LE + '/service0020/char0023': {B + '.GattCharacteristic1': {'UUID': s(OWN % 3), 'Service': GLib.Variant('o', LE + '/service0020'), 'Flags': V("['read']"), 'Notifying': b(False), 'Value': GLib.Variant('ay', b'geheim')}},
+    LE + '/service0020/char0023': {B + '.GattCharacteristic1': {'UUID': s(OWN % 3), 'Service': GLib.Variant('o', LE + '/service0020'), 'Flags': V("['read']"), 'Notifying': b(False), 'Value': GLib.Variant('ay', b'secret')}},
     LE + '/service0030': {B + '.GattService1': {'UUID': s(uuid(0xfffd)), 'Primary': b(True), 'Device': GLib.Variant('o', LE), 'Includes': GLib.Variant('ao', [])}},
     LE + '/service0030/char0031': {B + '.GattCharacteristic1': {'UUID': s(uuid(0xfff1)), 'Service': GLib.Variant('o', LE + '/service0030'), 'Flags': V("['read']"), 'Notifying': b(False), 'Value': GLib.Variant('ay', b'x')}},
 }
@@ -101,7 +101,7 @@ def tick():
     rssi[0] = -60 if rssi[0] != -60 else -61
     if discovery:
         changed(LE, B + '.Device1', {'RSSI': GLib.Variant('n', rssi[0])})
-        if NEW not in OBJ: add(NEW, {B + '.Device1': device('C0:00:00:00:00:03', 'Fremd', AddressType=s('random'), RSSI=GLib.Variant('n', -80), UUIDs=GLib.Variant('as', [uuid(0x180f)]))})
+        if NEW not in OBJ: add(NEW, {B + '.Device1': device('C0:00:00:00:00:03', 'Stranger', AddressType=s('random'), RSSI=GLib.Variant('n', -80), UUIDs=GLib.Variant('as', [uuid(0x180f)]))})
         if BEACON not in OBJ: add(BEACON, {B + '.Device1': device('C0:00:00:00:00:04', 'Bake', AddressType=s('random'), RSSI=GLib.Variant('n', -70), UUIDs=GLib.Variant('as', [uuid(0x180d)]), ManufacturerData=V('{uint16 0x4c: <[byte 2, 21, 1]>}'))})
         if any(f.get('Transport') == 'auto' for f in filters.values()): changed(CL, B + '.Device1', {'RSSI': GLib.Variant('n', rssi[0] - 10)})
     for p, x in list(notify.items()):
@@ -216,8 +216,8 @@ def central(what):
     ch = next(p for p, d in objs.items() if B + '.GattCharacteristic1' in d); opt = {'device': GLib.Variant('o', LE), 'link': s('LE'), 'mtu': GLib.Variant('q', 185)}
     if what == 'offset': opt['offset'] = GLib.Variant('q', 99)
     itf, meth, arg = B + '.GattCharacteristic1', 'ReadValue', GLib.Variant('(a{sv})', (opt,))
-    if what == 'write': meth, arg = 'WriteValue', GLib.Variant('(aya{sv})', (b'hin', opt))
-    if what == 'command': meth, arg = 'WriteValue', GLib.Variant('(aya{sv})', (b'weg', opt))
+    if what == 'write': meth, arg = 'WriteValue', GLib.Variant('(aya{sv})', (b'ping', opt))
+    if what == 'command': meth, arg = 'WriteValue', GLib.Variant('(aya{sv})', (b'push', opt))
     if what == 'desc': ch, itf = next(p for p, d in objs.items() if B + '.GattDescriptor1' in d), B + '.GattDescriptor1'
     if what == 'notify':   # as gatt-database.c: AcquireNotify where the characteristic has NotifyAcquired, a socket for this device
         if 'NotifyAcquired' not in objs[ch][itf]: return out('central notify: no NotifyAcquired')

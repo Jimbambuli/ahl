@@ -11,7 +11,7 @@ APKSIGNER=$X/prebuilts/sdk/tools/linux/lib/apksigner.jar TESTKEY=$X/build/make/t
 APP=io.github.jimbambuli.ahl.work
 W=$(dirname "$OUT")/.mkwork
 cleanup() { [ -d "$W" ] || return 0
-  if command -v weg > /dev/null; then weg "$W" > /dev/null
+  if command -v rmtree > /dev/null; then rmtree "$W" > /dev/null
   else rm -r "$W"; fi; }
 cleanup
 trap cleanup EXIT

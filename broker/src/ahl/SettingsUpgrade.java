@@ -13,7 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 
 /**
- * The product's upgrade steps of Android's settings (AHL draft 7.3 §4 Energie): a world set up with an earlier version keeps
+ * The product's upgrade steps of Android's settings (AHL draft 7.3 §4 energy): a world set up with an earlier version keeps
  * its settings, and SettingsProvider applies a changed default of the product's overlay only to a new settings database. As
  * SettingsProvider's own steps (UpgradeController.onUpgradeLocked): per user, each step once and in order, the world's
  * version of these steps in /data/system/users/USER/ahl_settings_version (beside SettingsProvider's files, which carry its

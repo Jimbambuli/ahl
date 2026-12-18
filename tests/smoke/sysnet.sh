@@ -1,5 +1,5 @@
 #!/bin/bash
-# Smoke test "sysnet": the network on the device-ART broker (AHL draft 7.2 §4 Netz, §7 c), started as sysserv starts it:
+# Smoke test "sysnet": the network on the device-ART broker (AHL draft 7.2 §4 network, §7 c), started as sysserv starts it:
 #  - AOSP's ConnectivityService unchanged (step connectivity: libservice-connectivity with packages-modules-Connectivity-0001,
 #    its 8 BPF maps in memory, no stand-in "connectivity"), the network_stack counterpart and NetworkManager's networks as
 #    NetworkAgents (step network);
@@ -107,7 +107,7 @@ if [ $W = true ]; then
     "grep -q 'SYS wifiloc location true permission true' $O/app.log && grep -q 'SYS wifi location info ssid \"ahl-test\" bssid 02:00:00:00:01:01 rssi -52 freq 5180 speed 433 ip 198.51.100.20 id 2 supplicant COMPLETED mac 02:00:00:00:00:00' $O/app.log"
   chk "... the DHCP info (address, gateway, DNS, DHCP server, lease)" "grep -q 'SYS wifi location dhcp ip 198.51.100.20 gw 198.51.100.1 dns [1-9][0-9.]* server 198.51.100.1 lease 86400' $O/app.log"
   chk "... the scan results with the capabilities as the Wi-Fi module builds them" \
-    "grep -q 'SYS wifi location results: \[\"ahl-test\" 02:00:00:00:01:01 -52 5180 \[WPA2-PSK-CCMP-128\]\[RSN-PSK-CCMP-128\]\[ESS\] width 2\] \[\"ahl-offen\" 02:00:00:00:01:02 -76 2437 \[ESS\] width 0\]' $O/app.log"
+    "grep -q 'SYS wifi location results: \[\"ahl-test\" 02:00:00:00:01:01 -52 5180 \[WPA2-PSK-CCMP-128\]\[RSN-PSK-CCMP-128\]\[ESS\] width 2\] \[\"ahl-open\" 02:00:00:00:01:02 -76 2437 \[ESS\] width 0\]' $O/app.log"
   chk "... a scan: NetworkManager's RequestScan, SCAN_RESULTS_AVAILABLE updated" "grep -q 'SYS wifi location startScan true' $O/app.log && grep -q '^scan requested' $O/nmfake.log && sed -n '/SYS wifi location startScan/,\$p' $O/app.log | grep -q 'SYS wifi broadcast scan updated true'"
 else
   chk "no Wi-Fi device: no FEATURE_WIFI, no WifiManager (as on a device without Wi-Fi)" "grep -qx 'wifi ok [0-9]*' $O/steps.txt && grep -q 'SYS wifi manager false feature false' $O/app.log"

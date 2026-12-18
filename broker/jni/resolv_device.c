@@ -1,5 +1,5 @@
 // ahl_resolv NETDIR: the host of AOSP's DnsResolver module (APEX com.android.resolv, libnetd_resolv.so, unchanged) as
-// netd hosts it on a device (system/netd/server/main.cpp: initDnsResolver), for the device world (AHL draft 7.2 §4 Netz;
+// netd hosts it on a device (system/netd/server/main.cpp: initDnsResolver), for the device world (AHL draft 7.2 §4 network;
 // data/ahl_resolv.rc, started by the broker as a native service, ahl.Hals). netd itself is not run: it programs the
 // kernel's routing, firewall and BPF, which a desktop's network belongs to (NetworkManager; netd is a stand-in in the
 // broker). What the module asks of netd here:

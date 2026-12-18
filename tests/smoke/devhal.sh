@@ -20,7 +20,7 @@
 #    a death recipient is told on a thread of its own, never on the thread of a call that finds its peer gone (patch 0044);
 #  - the libraries preloaded into the broker and the native services (libahl_d_prio, libahl_d_owner) resolve the C library's
 #    functions they stand in front of at load, not at a call (device/test/bin/ahl_preload).
-# The sound itself through the audio HAL into PipeWire needs a client of IModule (audioserver: AHL draft 7.1 §4, Einschaltliste).
+# The sound itself through the audio HAL into PipeWire needs a client of IModule (audioserver: AHL draft 7.1 §4, the list of services switched on).
 # usage: devhal.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); ok=0; : > $O/summary.txt; B=$T/broker
 # the data directory: short, its sockets' paths (run/sock/UID.sock) have at most 108 bytes

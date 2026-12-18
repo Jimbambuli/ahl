@@ -1,6 +1,6 @@
 #!/bin/bash
 # ahl: the command line of AHL (AOSP Host Layer), the way in without the Android UI. It starts the broker
-# (Vermittler) when none runs and talks to it as the shell does on Android (box.sh am cmd: ahl.Shell, the public
+# when none runs and talks to it as the shell does on Android (box.sh am cmd: ahl.Shell, the public
 # PackageInstaller/PackageManager/ActivityTaskManager APIs, the broker checks them as for every caller).
 # usage: ahl                     the starter app
 #        ahl [OPTIONS] FILE|PACKAGE [-- ARGS]   start an app; a file is installed first, unless this version is

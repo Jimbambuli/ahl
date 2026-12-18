@@ -100,7 +100,7 @@ public class Main extends Activity {
             case "le": le(); break;
             case "hid": hid(); break;
             case "cdm": cdm(); break;
-            case "cdmlist": cdm(new android.companion.AssociationRequest.Builder().addDeviceFilter(new android.companion.BluetoothDeviceFilter.Builder().setNamePattern(java.util.regex.Pattern.compile("Fremd")).build()).build()); break;
+            case "cdmlist": cdm(new android.companion.AssociationRequest.Builder().addDeviceFilter(new android.companion.BluetoothDeviceFilter.Builder().setNamePattern(java.util.regex.Pattern.compile("Stranger")).build()).build()); break;
             case "cdmone": cdm(new android.companion.AssociationRequest.Builder().setSingleDevice(true).addDeviceFilter(new android.companion.BluetoothDeviceFilter.Builder().setAddress("C0:00:00:00:00:04").build()).build()); break;
             case "cdmmine": cdmMine(); break;
             case "vdm": vdm(); break;
@@ -136,7 +136,7 @@ public class Main extends Activity {
         java.lang.reflect.Method get = BluetoothDevice.class.getMethod("getMetadata", int.class), set = BluetoothDevice.class.getMethod("setMetadata", int.class, byte[].class);
         byte[] before = (byte[]) get.invoke(d, 1);
         log("meta before " + (before == null ? "null" : new String(before)));
-        log("meta set " + set.invoke(d, 1, "Modell 7".getBytes()) + " get " + new String((byte[]) get.invoke(d, 1)) + " other " + get.invoke(d, 2));
+        log("meta set " + set.invoke(d, 1, "Model 7".getBytes()) + " get " + new String((byte[]) get.invoke(d, 1)) + " other " + get.invoke(d, 2));
     }
 
     interface X { Object run() throws Exception; }
@@ -225,7 +225,7 @@ public class Main extends Activity {
         byte[] keyboard = {0x05, 0x01, 0x09, 0x06, (byte) 0xa1, 0x01, 0x05, 0x07, 0x19, (byte) 0xe0, 0x29, (byte) 0xe7, 0x15, 0x00, 0x25, 0x01, 0x75, 0x01, (byte) 0x95, 0x08,
                 (byte) 0x81, 0x02, (byte) 0x95, 0x01, 0x75, 0x08, (byte) 0x81, 0x01, (byte) 0x95, 0x06, 0x75, 0x08, 0x15, 0x00, 0x25, 0x65, 0x05, 0x07, 0x19, 0x00, 0x29, 0x65,
                 (byte) 0x81, 0x00, (byte) 0x95, 0x01, 0x75, 0x08, (byte) 0x91, 0x02, (byte) 0xc0};
-        BluetoothHidDeviceAppSdpSettings sdp = new BluetoothHidDeviceAppSdpSettings("Tastatur", "Testtastatur", "AHL", BluetoothHidDevice.SUBCLASS1_KEYBOARD, keyboard);
+        BluetoothHidDeviceAppSdpSettings sdp = new BluetoothHidDeviceAppSdpSettings("Keyboard", "Testkeyboard", "AHL", BluetoothHidDevice.SUBCLASS1_KEYBOARD, keyboard);
         log("hid register " + hidp.registerApp(sdp, null, null, Runnable::run, new BluetoothHidDevice.Callback() {
             @Override public void onAppStatusChanged(BluetoothDevice d, boolean registered) { log("hid app " + registered); }
             @Override public void onConnectionStateChanged(BluetoothDevice d, int state) {
@@ -386,7 +386,7 @@ public class Main extends Activity {
         BluetoothDevice d = ad.getRemoteDevice(CLASSIC);
         try (BluetoothSocket s = secure ? d.createRfcommSocketToServiceRecord(uuid) : d.createInsecureRfcommSocketToServiceRecord(uuid)) {
             s.connect();
-            s.getOutputStream().write("hallo".getBytes());
+            s.getOutputStream().write("hello".getBytes());
             byte[] b = new byte[5];
             for (int n = 0; n < 5; ) n += s.getInputStream().read(b, n, 5 - n);
             log("spp " + new String(b) + " connected " + s.isConnected() + " to " + s.getRemoteDevice().getAddress());
@@ -398,7 +398,7 @@ public class Main extends Activity {
     void sppClose() throws IOException {
         BluetoothSocket s = ad.getRemoteDevice(CLASSIC).createRfcommSocketToServiceRecord(SPP);
         s.connect();
-        s.getOutputStream().write("hallo".getBytes());
+        s.getOutputStream().write("hello".getBytes());
         byte[] b = new byte[5];
         for (int n = 0; n < 5; ) n += s.getInputStream().read(b, n, 5 - n);
         s.close();
@@ -460,7 +460,7 @@ public class Main extends Activity {
         gs = bm.openGattServer(this, new BluetoothGattServerCallback() {
             @Override public void onServiceAdded(int status, BluetoothGattService s) { log("server added " + status + " " + s.getUuid().equals(OWN)); }
             @Override public void onConnectionStateChange(BluetoothDevice d, int status, int state) { log("server state " + d.getAddress() + " " + state); }
-            @Override public void onCharacteristicReadRequest(BluetoothDevice d, int id, int off, BluetoothGattCharacteristic x) { log("server read " + d.getAddress() + " " + x.getUuid().equals(OWN_CHAR) + " offset " + off); gs.sendResponse(d, id, off == 99 ? BluetoothGatt.GATT_INVALID_OFFSET : 0, off, "wert".getBytes()); }
+            @Override public void onCharacteristicReadRequest(BluetoothDevice d, int id, int off, BluetoothGattCharacteristic x) { log("server read " + d.getAddress() + " " + x.getUuid().equals(OWN_CHAR) + " offset " + off); gs.sendResponse(d, id, off == 99 ? BluetoothGatt.GATT_INVALID_OFFSET : 0, off, "value".getBytes()); }
             @Override public void onCharacteristicWriteRequest(BluetoothDevice d, int id, BluetoothGattCharacteristic x, boolean prep, boolean rsp, int off, byte[] v) { log("server write " + new String(v) + " response " + rsp); if (rsp) gs.sendResponse(d, id, 0, 0, null); }
             @Override public void onDescriptorReadRequest(BluetoothDevice d, int id, int off, BluetoothGattDescriptor x) { log("server descriptor read " + x.getUuid()); gs.sendResponse(d, id, 0, 0, "text".getBytes()); }
             @Override public void onDescriptorWriteRequest(BluetoothDevice d, int id, BluetoothGattDescriptor x, boolean prep, boolean rsp, int off, byte[] v) {

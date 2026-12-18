@@ -4,7 +4,7 @@ server with the attributes the test app reads, writes and subscribes to, adverti
 accepts a pairing without a question (the dialog is the tested desktop's). For the tested desktop's RFCOMM, GATT server and
 advertising it is the other side as well, by itself, in the order of bt-hardware.sh: an RFCOMM server (the serial port
 service) that answers in capitals and closes at "bye"; when that connection has ended, an RFCOMM client that connects
-twice to the desktop's server socket (the test's own service; "eins", then "zwei"); then a GATT central that finds the
+twice to the desktop's server socket (the test's own service; "one", then "two"); then a GATT central that finds the
 desktop's advertisement, connects, reads and writes the test's characteristic and subscribes to it until it is notified.
 Nothing of the machine is changed for good: at its end (Ctrl-C) the advertisement, the GATT server, the profiles and the
 agent are gone, and every pairing made while it ran is removed.
@@ -135,7 +135,7 @@ def connect_back(n, tries):   # twice to the desktop's server socket, then the G
     if n == 2 or tries == 0 or d is None:
         if n < 2: out('rfcomm client: no connection to the desktop\'s server socket')
         return central(d, 30)
-    say[:] = [('eins', 'zwei')[n]]
+    say[:] = [('one', 'two')[n]]
     def answered(c, r):
         try: c.call_finish(r); GLib.timeout_add_seconds(3, lambda: connect_back(n + 1, tries) and False)
         except GLib.Error as e: out('rfcomm client:', e.message); GLib.timeout_add_seconds(2, lambda: connect_back(n, tries - 1) and False)
@@ -156,7 +156,7 @@ def central(d, tries):
     c, GC = ch[0], B + '.GattCharacteristic1'
     try:
         out('central read', bytes(call(c, GC, 'ReadValue', GLib.Variant('(a{sv})', ({},))).unpack()[0]))
-        call(c, GC, 'WriteValue', GLib.Variant('(aya{sv})', (b'hin', {'type': GLib.Variant('s', 'request')}))); out('central write ok')
+        call(c, GC, 'WriteValue', GLib.Variant('(aya{sv})', (b'ping', {'type': GLib.Variant('s', 'request')}))); out('central write ok')
         sub = [0]
         def notified(cn, sender, path, itf, sig, p):
             if 'Value' in p.unpack()[1] and sub[0]: out('central notified', list(p.unpack()[1]['Value'])); end()

@@ -25,7 +25,7 @@ public class TcInCall extends InCallService {
                 if (s == Call.STATE_ACTIVE && !once && c.getChildren().isEmpty() && c.getParent() == null) {
                     once = true;
                     Bundle x = new Bundle();
-                    x.putString("incall", "hallo");
+                    x.putString("incall", "hello");
                     c.putExtras(x);
                     c.sendRttRequest();
                 }

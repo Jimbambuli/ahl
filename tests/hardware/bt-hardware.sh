@@ -70,12 +70,12 @@ bz get-property org.bluez $DP org.bluez.Device1 Connected > $O/hw-connected-afte
 # at "bye"); then the peer connects twice to the app's server socket
 run hw-spp $P sppinsecure 90; since > $O/hw-spp.txt
 mark $P; start hw-srv $P/$P.Main --es url srv --es le $PEER --es classic $PEER; step hw-srv-listening 'BT srv listening' 20
-step hw-srv-one "BT srv $PEER eins" 60; step hw-srv-two "BT srv $PEER zwei" 60; step hw-srv-closed 'BT srv closed' 30; since > $O/hw-srv.txt
+step hw-srv-one "BT srv $PEER one" 60; step hw-srv-two "BT srv $PEER two" 60; step hw-srv-closed 'BT srv closed' 30; since > $O/hw-srv.txt
 # advertising and a GATT server: the peer finds the advertisement, connects as a central, reads and writes the app's
 # characteristic and subscribes to it; the app notifies
 a0=$(advertising); mark $P; start hw-server $P/$P.Main --es url adv,server --es le $PEER --es classic $PEER
 step hw-adv 'BT adv started' 20; step hw-server-added 'BT server added 0 true' 20; a1=$(advertising)
-step hw-server-connected "BT server state $PEER 2" 90; step hw-server-read "BT server read $PEER true" 60; step hw-server-write 'BT server write hin' 20
+step hw-server-connected "BT server state $PEER 2" 90; step hw-server-read "BT server read $PEER true" 60; step hw-server-write 'BT server write ping' 20
 step hw-server-config 'BT server config true \[1, 0\]' 20; step hw-server-sent 'BT server sent 0' 20; since > $O/hw-server.txt
 run hw-stop $P advstop,serverclose 20; sleep 1; a2=$(advertising)
 # the world's own pairing is removed by an app (removeBond is no API of an app of today: the app of target SDK 30 calls it)
@@ -94,7 +94,7 @@ chk "a GATT client: connected, the peer's services with their properties, the li
 chk "... a read, a write with a response and one without, each read back; a refused read as an attribute error" "grep -q 'BT gatt read alt 0' $G && grep -q 'BT gatt read neu 0' $G && grep -q 'BT gatt read cmd 0' $G && grep -qE 'BT gatt read  [1-9][0-9]*' $G"
 chk "... notifications, stopped again; disconnected by the app and connected again; a restricted service is not read by an app" "grep -q 'BT gatt notifications true' $G && grep -q 'BT gatt state 0 0' $G && [ \$(grep -c 'BT gatt state 0 2' $G) = 2 ] && grep -q 'BT try restricted = SecurityException' $G"
 chk "... when the app has closed its client the world's link is closed: the peer is not connected" "grep -q 'b false' $O/hw-connected-after.txt"
-chk "RFCOMM to the peer's serial port service: BlueZ connects, the app has the socket: data both ways, the peer's end ends the app's" "grep -q 'BT spp HALLO connected true to $PEER' $O/hw-spp.txt && grep -qE 'BT spp (eof|end)' $O/hw-spp.txt"
+chk "RFCOMM to the peer's serial port service: BlueZ connects, the app has the socket: data both ways, the peer's end ends the app's" "grep -q 'BT spp HELLO connected true to $PEER' $O/hw-spp.txt && grep -qE 'BT spp (eof|end)' $O/hw-spp.txt"
 chk "an RFCOMM server socket of the app: the peer connects twice, data both ways; closed" "stepped hw-srv-listening && stepped hw-srv-one && stepped hw-srv-two && stepped hw-srv-closed"
 chk "advertising: BlueZ has one advertisement more while the app advertises, and no more of them afterwards than before" "stepped hw-adv && [ -n \"$a0\" ] && [ \"$a1\" = \"\$(( $a0 + 1 ))\" ] && [ \"$a2\" = \"$a0\" ]"
 chk "a GATT server: the peer connects as a central; its read and its write reach the app and are answered, it subscribes and the app's notification is sent" "stepped hw-server-added && stepped hw-server-connected && stepped hw-server-read && stepped hw-server-write && stepped hw-server-config && stepped hw-server-sent"

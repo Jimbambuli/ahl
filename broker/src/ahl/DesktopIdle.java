@@ -12,7 +12,7 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Android's display follows the desktop session (AHL draft 7.3 §4 Energie): while the user's session is active, the display
+ * Android's display follows the desktop session (AHL draft 7.3 §4 energy): while the user's session is active, the display
  * stays on; when the desktop goes idle, its screen saver starts or the session is locked, PowerManagerService puts it to
  * sleep (goToSleep), and wakes it up when the session is active again (wakeUp), as a device's power key and its user would.
  * The desktop decides when the user is away: the product's screen-off timeout is the longest one (def_screen_off_timeout,

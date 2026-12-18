@@ -38,12 +38,12 @@ c "... a shared file: a desktop program, an e-mail" "SH targets send-file .*$D/$
 c "... a mailto: link" "SH targets sendto-mailto .*$D/$D.DesktopMail=E-mail \\(desktop\\)" $X
 no=$(grep -c 'SH FAILED' $X); c "every intent started" "SH done" $X; [ "$no" = 0 ] || { echo "FAIL ... $no failed" >> $O/summary.txt; ok=1; }
 c "a link to the desktop (OpenURI)" "^OpenURI https://example.org/a\\?b=c \\{\\}" $P
-c "a file to the desktop: a copy with its name, its bytes, the desktop asks for the program" "^OpenFile /.*/desktop-open/[a-z0-9]+/bild.png same=True bytes=b'.x89PNG' \\{'ask': True\\}" $P
-c "... read with the target's grant" "broker: desktop open: OpenFile bild.png from uid" $O/broker.log
-c "no file without a grant: the target may not read it" "desktop open: no access to content://$A.files/bild.png" $L
-c "a mailto: link as an e-mail" "^ComposeEmail  \\{'addresses': \\['a@example.org'\\], 'body': 'Text', 'subject': 'Gruss'\\}" $P
-c "shared text as an e-mail" "^ComposeEmail  \\{'body': 'Hallo Welt', 'subject': 'Betreff'\\}" $P
-c "a shared file to a desktop program" "^OpenFile /.*/desktop-open/[a-z0-9]+/bild.png same=True .*\\{'ask': True\\}" $P
-c "a shared file as an attachment of an e-mail" "^ComposeEmail  \\{'attachment_fds': \\[.*/desktop-open/[a-z0-9]+/bild.png same=True bytes=b'.*x89PNG'.*\\], 'body': 'Bild'\\}" $P
+c "a file to the desktop: a copy with its name, its bytes, the desktop asks for the program" "^OpenFile /.*/desktop-open/[a-z0-9]+/picture.png same=True bytes=b'.x89PNG' \\{'ask': True\\}" $P
+c "... read with the target's grant" "broker: desktop open: OpenFile picture.png from uid" $O/broker.log
+c "no file without a grant: the target may not read it" "desktop open: no access to content://$A.files/picture.png" $L
+c "a mailto: link as an e-mail" "^ComposeEmail  \\{'addresses': \\['a@example.org'\\], 'body': 'Text', 'subject': 'Greetings'\\}" $P
+c "shared text as an e-mail" "^ComposeEmail  \\{'body': 'Hello world', 'subject': 'Subject'\\}" $P
+c "a shared file to a desktop program" "^OpenFile /.*/desktop-open/[a-z0-9]+/picture.png same=True .*\\{'ask': True\\}" $P
+c "a shared file as an attachment of an e-mail" "^ComposeEmail  \\{'attachment_fds': \\[.*/desktop-open/[a-z0-9]+/picture.png same=True bytes=b'.*x89PNG'.*\\], 'body': 'Picture'\\}" $P
 n=$(grep -c '^OpenFile ' $P); [ "$n" = 2 ] && echo "ok   two files opened (not the one without a grant)" >> $O/summary.txt || { echo "FAIL files opened: $n, not 2" >> $O/summary.txt; ok=1; }
 world_end
