@@ -512,7 +512,14 @@ case $C in
     timeout 60 bash $B/box.sh am cmd dumpsys package $P > $O/pkg$WS.txt 2>&1
     ls $AHL_SYS/system/package_cache > $O/cache$WS.txt 2>&1
     [ $C = update ] && echo kept > $AHL_APPS/$P/ce/update-marker   # a file of the app's own data
-    cat $AHL_APPS/$P/ce/update-marker > $O/marker$WS.txt 2>&1;;
+    cat $AHL_APPS/$P/ce/update-marker > $O/marker$WS.txt 2>&1
+    # the world runs until UserManagerService has written the user's state of this start (its fingerprint, which tells the
+    # next start whether the system was updated: 2 s after the user's start, WRITE_USER_DELAY); a world that ended before,
+    # as a device that went off then, takes AOSP's update path (PRE_BOOT_COMPLETED) once more at its next start
+    for i in $(seq 30); do f=$(timeout 60 bash $B/box.sh am cmd dumpsys user 2>/dev/null | sed -n 's/^ *Last logged in fingerprint: //p' | head -1)
+      [ -n "$f" ] && [ "$f" != null ] && break; sleep 0.2; done
+    for i in $(seq 100); do grep -aqF "${f:-none}" $AHL_SYS/system/users/0.xml 2>/dev/null && break; sleep 0.1; done
+    echo "fingerprint $f written $(grep -acF "${f:-none}" $AHL_SYS/system/users/0.xml 2>/dev/null)" > $O/user$WS.txt;;
   notify)   # notifications through the session's Notification portal (devcase.sh: tests/smoke/portalfake.py; a click there: a
     # line in OUTDIR/pf.click): hello's two (its broadcast NOTIFY: no desktop to tap on)
     app $A/hello.apk io.github.jimbambuli.ahl.hello; sh package grant io.github.jimbambuli.ahl.hello android.permission.POST_NOTIFICATIONS >> $O/post.txt 2>&1

@@ -30,9 +30,11 @@
 #          PackageManagerService comes up beside AOSP's PackageInstaller, the starter holds the role HOME, the widget picker
 #          its «Add widget» opens (Settings' AppWidgetPickActivity: AppWidgetService's providers) is shown
 #   update an update of the Flatpak (to the commit FP_UPDATE_COMMIT of its branch: a build with another starter app, signed
-#          with another key) as a system update of the world: its fingerprints change and the PackageManager takes its upgrade
-#          path once (package cache, the starter app's new certificate with its data kept, the boot dexopt boot-after-ota);
-#          at the next start without a change the same fingerprints, no upgrade and no boot dexopt
+#          with another key; a test artifact: the same APK signed with AOSP's test key, build/make/target/product/security/testkey)
+#          as a system update of the world: its fingerprints change and the PackageManager takes its upgrade path once
+#          (package cache, the starter app's new certificate with its data kept, the boot dexopt boot-after-ota), AOSP's
+#          notification of the system update after it as at the first start; at the next start without a change the same
+#          fingerprints, no upgrade, no boot dexopt and no notification (each world runs until the user's state is written)
 #   dnd    an APK dragged onto the starter app's window (SA5): the real starter app's window on a test session's desktop (KWin
 #          or, with FP_COMPOSITOR=mutter, Mutter, on the caller's private runtime directory, as win), a program of the desktop
 #          outside the Flatpak (testdnd --ft, flatpak/devdnd.sh: a file manager) drags a file the Flatpak does not see onto it as
@@ -577,6 +579,12 @@ case $C in
     bd() { grep -ac "Starting boot dexopt for reason $1" $O/logcat$2.txt; }
     nofail() { ! grep -aqE 'ArtService: (Unexpected package-level exception|Failed to dexopt|Dexopt result: .*status=FAILED)' $O/logcat$1.txt; }
     chk "the boot dexopt at the first start (first-boot, the starter app compiled) and after the update (boot-after-ota, its new APK checked), without a failure; none at the next start" "[ \$(bd first-boot) = 1 ] && [ \$(bd boot-after-ota 2) = 1 ] && [ \$(grep -ac 'Starting boot dexopt' $O/logcat3.txt) = 0 ] && nofail && nofail 2 && grep -aq 'Dexopt result: \[packageName = $P\].*status=PERFORMED' $O/logcat.txt && grep -aqE 'Dexopt result: \[packageName = $P\].*status=(PERFORMED|SKIPPED)' $O/logcat2.txt"
+    # AOSP's "Finishing system update…" (PreBootBroadcaster, channel UPDATES): the first start (a new world: AOSP's first boot,
+    # the user's lastLoggedInFingerprint not yet set) and after the update, not at the next start without a change (each
+    # world ran until the user's state was written: devcase-in.sh)
+    pb() { grep -aq 'PreBootBroadcaster.*Notification(channel=UPDATES' $O/logcat$1.txt; }
+    chk "each start ran until the user's state was written (its fingerprint in users/0.xml)" "grep -q 'written [1-9]' $O/user.txt && grep -q 'written [1-9]' $O/user2.txt && grep -q 'written [1-9]' $O/user3.txt"
+    chk "the system update's notification at the first start and after the update (PRE_BOOT_COMPLETED), none at the next start" "pb && pb 2 && ! pb 3"
     chk "its lastUpdateTime stays its first scan's, as AOSP's for a system app (InstallPackageHelper: the boot scan's time, no SCAN_UPDATE_TIME)" "[ -n \"\$(lut)\" ] && [ \"\$(lut)\" = \"\$(lut 2)\" ] && [ \"\$(lut 2)\" = \"\$(lut 3)\" ]"
     for n in '' 2 3; do echo "start ${n:-1}: $(fp $n) $(lut $n) $(sig $n)"; done >> $O/summary.txt;;
   zygend)
