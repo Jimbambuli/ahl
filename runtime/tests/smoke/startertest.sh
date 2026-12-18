@@ -40,7 +40,7 @@ chk "--list: package, label, version" '$CLI --list | grep -qP "^io.github.jimbam
 chk "desktop entry with its links and file types" 'grep -qx "MimeType=x-scheme-handler/ahlst;image/png;text/plain;" $E && grep -q "^Exec=.* --uri %u $P$" $E'
 LONG=$O/$(printf 'x%.0s' $(seq 80))
 chk "a data path too long for sockets: said" '[ $(AHL_HOME=$LONG rc $CLI --list) = 1 ] && grep -q "path of the data directory is too long" $O/last.txt'
-weg $LONG > /dev/null
+rmtree $LONG > /dev/null
 # --- 5: links, onNewIntent, a start of what runs
 n=$(new $L); chk "--uri: the running activity gets it" '[ $(rc $CLI --uri ahlst://x/1 $P) = 0 ] && swait $L $n "ST intent android.intent.action.VIEW data ahlst://x/1" 10 && since $L $n | grep -q "ST newIntent"'
 chk "no link of the app: 1" '[ $(rc $CLI --uri nolink:x $P) = 1 ]'
@@ -50,11 +50,11 @@ w=$(since $L 0 | grep -c 'ST create'); chk "one window" '[ $w = 1 ]'
 n=$(new $L); desktop_link() { eval "$(sed -n 's/^Exec=//p' $E | sed "s|%u|'ahlst://entry'|")"; }
 chk "the desktop entry's link" 'desktop_link > /dev/null 2>&1; swait $L $n "data ahlst://entry" 10'
 # a file of the desktop outside its shared folders (the desktop's %u: file://), through the desktop entry: content:// read only
-mkdir -p "$O/else where"; echo "hallo datei" > "$O/else where/notiz.txt"; echo "PNGDATA" > "$O/else where/bild.png"
+mkdir -p "$O/else where"; echo "hello file" > "$O/else where/note.txt"; echo "PNGDATA" > "$O/else where/picture.png"
 desktop_file() { eval "$(sed -n 's/^Exec=//p' $E | sed "s|%u|'file://${O// /%20}/else%20where/$1'|")"; }
-n=$(new $L); chk "a text file of the desktop: VIEW, content://, read" 'desktop_file notiz.txt > $O/file1.txt 2>&1; swait $L $n "ST file android.intent.action.VIEW text/plain content://io.github.jimbambuli.ahl.desktopfiles.documents/document/f%3A[0-9]+ read hallo datei" 15'
+n=$(new $L); chk "a text file of the desktop: VIEW, content://, read" 'desktop_file note.txt > $O/file1.txt 2>&1; swait $L $n "ST file android.intent.action.VIEW text/plain content://io.github.jimbambuli.ahl.desktopfiles.documents/document/f%3A[0-9]+ read hello file" 15'
 chk "... read only, no other file of the provider" 'swait $L $n "ST file write denied" 10 && swait $L $n "ST file other denied" 10'
-n=$(new $L); chk "a PNG: SEND (the app shares that type)" 'desktop_file bild.png > $O/file2.txt 2>&1; swait $L $n "ST file android.intent.action.SEND image/png content://.* read PNGDATA" 15'
+n=$(new $L); chk "a PNG: SEND (the app shares that type)" 'desktop_file picture.png > $O/file2.txt 2>&1; swait $L $n "ST file android.intent.action.SEND image/png content://.* read PNGDATA" 15'
 chk "a file it takes no type of: 1" 'echo x > $O/x.bin; [ $(rc $CLI --uri file://$O/x.bin $P) = 1 ] && grep -q "takes no file of type" $O/last.txt'
 chk "no such file: 3" '[ $(rc $CLI --uri file://$O/none.txt $P) = 3 ]'
 n=$(new $L); chk "-- ARGS: an intent as am start" '[ $(rc $CLI $P -- --es cmd nothing) = 0 ] && swait $L $n "cmd nothing" 10'

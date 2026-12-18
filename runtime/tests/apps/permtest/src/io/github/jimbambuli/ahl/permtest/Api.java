@@ -105,8 +105,8 @@ final class Api {
         android.content.pm.PackageInstaller pi = c.getPackageManager().getPackageInstaller();
         int id = pi.createSession(new android.content.pm.PackageInstaller.SessionParams(android.content.pm.PackageInstaller.SessionParams.MODE_FULL_INSTALL));
         try (android.content.pm.PackageInstaller.Session s = pi.openSession(id)) {
-            try (java.io.OutputStream o = s.openWrite("x.apk", 0, 5)) { o.write("hallo".getBytes()); s.fsync(o); }
-            try (java.io.InputStream in = s.openRead("x.apk")) { check("session read back", new String(in.readAllBytes()), "hallo"); }
+            try (java.io.OutputStream o = s.openWrite("x.apk", 0, 5)) { o.write("hello".getBytes()); s.fsync(o); }
+            try (java.io.InputStream in = s.openRead("x.apk")) { check("session read back", new String(in.readAllBytes()), "hello"); }
             check("session update ownership", s.isRequestUpdateOwnership(), false);
             boolean listed = false;
             for (android.content.pm.PackageInstaller.SessionInfo i : c.getSystemService(android.content.pm.LauncherApps.class).getAllPackageInstallerSessions())

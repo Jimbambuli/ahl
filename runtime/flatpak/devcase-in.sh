@@ -177,7 +177,7 @@ case $C in
     c() { echo "$*" > $O/bt.ctl; sleep 0.4; }
     sh activity start-activity -W -n io.github.jimbambuli.ahl.bt/.Main --es url spp >> $O/start2.txt 2>&1; lwait 'BT done spp' 30
     sh activity start-activity -W -n io.github.jimbambuli.ahl.bt/.Main --es url adv,server,srv >> $O/start2.txt 2>&1; lwait 'BT srv listening' 30; lwait 'BT server added' 10; lwait 'BT adv started' 10
-    c incoming 12345678-0000-4000-8000-000000000001 eins; lwait 'BT srv .* eins' 10; c incoming 12345678-0000-4000-8000-000000000001 zwei; lwait 'BT srv closed' 10
+    c incoming 12345678-0000-4000-8000-000000000001 one; lwait 'BT srv .* one' 10; c incoming 12345678-0000-4000-8000-000000000001 two; lwait 'BT srv closed' 10
     c link /org/bluez/hci0/dev_C0_00_00_00_00_01 true; lwait 'BT server state C0:00:00:00:00:01 2' 10; c central read; c central notify; lwait 'BT server sent 0' 10
     c state; c link /org/bluez/hci0/dev_C0_00_00_00_00_01 false; sleep 0.5
     sh activity start-activity -W -n io.github.jimbambuli.ahl.bt/.Main --es url advstop,serverclose >> $O/start2.txt 2>&1; lwait 'BT done serverclose' 20; sleep 0.5; c state
@@ -254,8 +254,8 @@ case $C in
     sh activity start-activity -W -f 0x18000000 -n $P/.Main --es url telstate >> $O/start2.txt 2>&1; lwait 'DEV done telstate' 30   # a task of its own (the watching one stays)
     # SMS (natively the part sms): one sent, one received (the fake's control OUTDIR/phone.ctl)
     for p in SEND_SMS RECEIVE_SMS; do sh package grant $P android.permission.$p >> $O/start2.txt 2>&1; done
-    sh activity start-activity -W -f 0x18000000 -n $P/.Main --es url telsend >> $O/start2.txt 2>&1; lwait 'DEV tel answer eins result' 60
-    echo 'sms +41790000009 aus dem Netz' > $O/phone.ctl; lwait 'DEV tel received .* text aus dem Netz' 60
+    sh activity start-activity -W -f 0x18000000 -n $P/.Main --es url telsend >> $O/start2.txt 2>&1; lwait 'DEV tel answer one result' 60
+    echo 'sms +41790000009 from the network' > $O/phone.ctl; lwait 'DEV tel received .* text from the network' 60
     grep -ah 'DEV ' $L | sed 's/.*\(DEV .*\)/\1/' > $O/app2.txt
     timeout 60 bash $B/box.sh am cmd dumpsys activity processes > $O/processes2.txt 2>&1; sh package list packages -U > $O/installed2.txt 2>&1;;
   fprint)   # without the right to talk to fprintd (devcase.sh: --system-no-talk-name): what the app has of a fingerprint reader

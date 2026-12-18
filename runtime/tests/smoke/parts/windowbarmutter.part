@@ -1,6 +1,6 @@
 # smoke part windowbarmutter: the part windowbar (windowbar.sh) in a test session of GNOME's compositor (Mutter has no
 # xdg-decoration: every window of an app decorates itself; Mutter's keyboard resize for the comparison of pendency 3r).
-# bau sources it in its group in the order of `order`; part() runs it under guard (limit: its bound in s, default 300)
+# build sources it in its group in the order of `order`; part() runs it under guard (limit: its bound in s, default 300)
 group=1
 order=268
 files="appdrive.py mutterseat.py windowbar.sh windowshot.py"

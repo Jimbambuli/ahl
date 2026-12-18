@@ -1,11 +1,11 @@
-# slotq.sh (sourced by bau and bin/slot.sh): one first-come-first-served queue for the run slots lauf.lock.N of a machine.
+# slotq.sh (sourced by build and bin/slot.sh): one first-come-first-served queue for the run slots run.lock.N of a machine.
 # Who wants slots joins with a ticket (a file in SQ_DIR, name: nanoseconds since 1970 and the pid; content: pid, label, slots
-# wanted, enq). Only the oldest live ticket tries to take its slots (all or nothing, the caller's own try, e.g. bau's try_slots);
+# wanted, enq). Only the oldest live ticket tries to take its slots (all or nothing, the caller's own try, e.g. build's try_slots);
 # the others wait and hold nothing, so no one waits while holding part of the slots (no deadlock) and no later run overtakes an
 # earlier one. With its slots the ticket becomes a hold record (hold-TICKET, run = when it got them) until the slots are given
 # back; its duration per label goes to SQ_DIR/durations, from which the expected wait of a new ticket is estimated.
 # A ticket or hold record whose pid is gone is removed by whoever looks next.
-# Needs SQ_BASE (the directory of lauf.lock.N), SQ_SLOTS (their number).
+# Needs SQ_BASE (the directory of run.lock.N), SQ_SLOTS (their number).
 SQ_DIR=${SQ_BASE:?}/slotq; SQ_TICKET=
 _sq() { sed -n "s/^$2=//p" $SQ_DIR/$1 2> /dev/null | head -1 || true; }   # _sq FILE FIELD
 sq_live() {   # sq_live [hold-]: the live tickets (or hold records), oldest first

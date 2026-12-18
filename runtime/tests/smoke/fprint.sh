@@ -163,7 +163,7 @@ for s in dlg-match p-verify p-failed p-match p-gone p-free dlg-negative p-verify
   p-strong p-strong-nothing p-dialog dlg-lockout p-lock-verify5 p-lockout p-gone9 p-free9 p-locked p-locked-nothing fp-locked locked-nofprintd \
   weak-locked weak-locked-nofprintd lock-verify5 fp-lockout free-lockout fp-locked2 locked2-nofprintd p-nohw p-nohw-nodialog; do chk "step $s" "stepped $s"; done
 chk "BiometricPrompt's dialog: AOSP's texts (the app's title, subtitle, description and negative button; Touch the fingerprint sensor, Not recognized)" \
-  "grep -q 'title: Titel' $O/a-dlg-match.txt && grep -q 'subtitle: Untertitel' $O/a-dlg-match.txt && grep -q 'description: Beschreibung' $O/a-dlg-match.txt && grep -q 'negative button: Passwort' $O/a-dlg-match.txt && grep -q 'message: Touch the fingerprint sensor' $O/a-dlg-help.txt && grep -q 'message: Not recognized' $O/a-dlg-nomatch.txt"
+  "grep -q 'title: Title' $O/a-dlg-match.txt && grep -q 'subtitle: Subtitle' $O/a-dlg-match.txt && grep -q 'description: Description' $O/a-dlg-match.txt && grep -q 'negative button: Password' $O/a-dlg-match.txt && grep -q 'message: Touch the fingerprint sensor' $O/a-dlg-help.txt && grep -q 'message: Not recognized' $O/a-dlg-nomatch.txt"
 chk "... Cancel without a negative button of the app; the lockout's message" "grep -q 'negative button: Cancel' $O/a-dlg-cancel.txt && grep -q 'message: Too many attempts' $O/a-dlg-lockout.txt"
 chk "world 1: Android verifies with the device claimed (decision F3): Claim, VerifyStart any, VerifyStop, Release" \
   "awk '/^fprint Claim/ {c=1} c && /^fprint VerifyStart any/ {v=1} v && /^fprint VerifyStop/ {s=1} s && /^fprint Release/ {r=1} END {exit !r}' $O/fake1.log"

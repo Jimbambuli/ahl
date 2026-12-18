@@ -157,7 +157,7 @@ if [ "$mode" = in ]; then
   # descriptors handed in, opened again by their path /proc/self/fd/N: its own file, a file of the shared storage from
   # MediaProvider, the other app's private file from its provider, and a file of the desktop (the command line opened it: its
   # standard input, ahl.Shell.startFile; in a Flatpak one of the session's document portal, OUTDIR/doc-path from devcase.sh)
-  DOC=$O/reopen-doc.txt; if [ -s $O/doc-path ]; then DOC=/run/flatpak/doc/$(cat $O/doc-path); else echo "hallo dokument" > $DOC; fi
+  DOC=$O/reopen-doc.txt; if [ -s $O/doc-path ]; then DOC=/run/flatpak/doc/$(cat $O/doc-path); else echo "hello document" > $DOC; fi
   run $A --es step reopen --es other $AB; wait_done $A reopen
   run $AB --es step reopen; wait_done $AB reopen
   timeout 120 bash $B/box.sh am cmd start $A file://$DOC < $DOC >> $O/start.txt 2>&1; wait_done $A reopen 2

@@ -59,8 +59,8 @@ class Bio implements Main.Cmd {
     final java.util.concurrent.CountDownLatch negative = new java.util.concurrent.CountDownLatch(1);
     void prompt(int authenticators, boolean negative) {
         cancel = new CancellationSignal();
-        BiometricPrompt.Builder b = new BiometricPrompt.Builder(a).setTitle("Titel").setSubtitle("Untertitel").setDescription("Beschreibung").setAllowedAuthenticators(authenticators);
-        if (negative) b.setNegativeButton("Passwort", a.getMainExecutor(), (d, w) -> { log("negative " + w); this.negative.countDown(); });
+        BiometricPrompt.Builder b = new BiometricPrompt.Builder(a).setTitle("Title").setSubtitle("Subtitle").setDescription("Description").setAllowedAuthenticators(authenticators);
+        if (negative) b.setNegativeButton("Password", a.getMainExecutor(), (d, w) -> { log("negative " + w); this.negative.countDown(); });
         Main.try_("bio prompt", () -> { b.build().authenticate(cancel, a.getMainExecutor(), new BiometricPrompt.AuthenticationCallback() {
             @Override public void onAuthenticationError(int e, CharSequence s) { log("error " + e + " " + s); }
             @Override public void onAuthenticationHelp(int e, CharSequence s) { log("help " + e + " " + s); }

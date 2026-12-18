@@ -1,4 +1,4 @@
-# The broker (Vermittler) and what runs beside it on the desktop's side: broker.dex (the process of AOSP's unchanged system
+# The broker and what runs beside it on the desktop's side: broker.dex (the process of AOSP's unchanged system
 # services in the device world, broker/src; compiled against the jars of components/aosp.sh), the sandbox launcher's helper
 # (spawn), the glibc preload of the glibc HALs (libahlprio), the scripts, and the test apps of tests/apps with the smoke
 # parts' scripts.
@@ -438,5 +438,5 @@ build() {
   cp $(sed -n 's/^files="\(.*\)"/\1/p' $R/tests/smoke/parts/*.part | tr ' ' '\n' | grep . | LC_ALL=C sort -u | sed "s#^#$R/tests/smoke/#") $OUT/
   cp -r $R/broker/etc $OUT/   # the starter app's privapp-permissions file (device-world.sh)
   cp -r $R/tests/tablet $OUT/   # the stylus test compositor's source (win.sh part stylus builds it)
-  weg $W > /dev/null
+  rmtree $W > /dev/null
 }

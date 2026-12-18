@@ -20,7 +20,7 @@ KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen --
 for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlmod ] && break; sleep 0.2; done
 export WAYLAND_DISPLAY=ahlmod
 
-# has REGEX S FILE: a line within S seconds. Waiting is progress for bau's guard (alive: touched each second)
+# has REGEX S FILE: a line within S seconds. Waiting is progress for build's guard (alive: touched each second)
 TOP=$O; alive() { touch $TOP/alive; }
 has() { for i in $(seq $(( $2 * 10 ))); do [ $(( i % 10 )) = 0 ] && alive; grep -qaE "$1" $3 2>/dev/null && return 0; sleep 0.1; done; echo "timeout: $1" >> $O/out.txt; return 1; }
 

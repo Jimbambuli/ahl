@@ -1,6 +1,6 @@
 # smoke part dndmutter: the part dnd (dnd.sh) in a test session of GNOME's compositor (Mutter: its seat a remote desktop
 # session, mutterseat.py).
-# bau sources it in its group in the order of `order`; part() runs it under guard (limit: its bound in s, default 300)
+# build sources it in its group in the order of `order`; part() runs it under guard (limit: its bound in s, default 300)
 group=1
 order=276
 files="dnd.sh dndportal.sh docguard.sh mutterseat.py windowshot.py"

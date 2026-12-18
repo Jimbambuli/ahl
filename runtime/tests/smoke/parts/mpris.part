@@ -1,4 +1,4 @@
-# smoke part mpris: bau sources it in its group (group 0: after the groups) in the order of `order`;
+# smoke part mpris: build sources it in its group (group 0: after the groups) in the order of `order`;
 # part() runs it under guard (limit: its bound in s, default 300); files: what of tests/smoke it needs in the tree (components/broker.sh)
 group=1
 order=46

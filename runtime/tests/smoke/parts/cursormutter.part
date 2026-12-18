@@ -1,5 +1,5 @@
 # smoke part cursormutter: the part cursor (cursor.sh) in a test session of GNOME's compositor.
-# bau sources it in its group in the order of `order`; part() runs it under guard (limit: its bound in s, default 300)
+# build sources it in its group in the order of `order`; part() runs it under guard (limit: its bound in s, default 300)
 group=1
 order=270
 files="cursor.sh mutterseat.py windowshot.py"

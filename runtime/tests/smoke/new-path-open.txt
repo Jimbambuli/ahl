@@ -1,5 +1,5 @@
 # Smoke parts (and, as flatpak-NAME, functions of the Flatpak whose test scripts of flatpak/ are removed) whose function the new path does not provide yet: named with
-# the reason, not run. One line: NAME reason. bau's open_part prints the line in the place of the part's run.
+# the reason, not run. One line: NAME reason. build's open_part prints the line in the place of the part's run.
 # The scripts of these parts are kept as they were: they still start the removed broker, directly (box.sh broker, the registry
 # packages.conf with fixed uids and permission decisions, the client `box.sh am PACKAGE LOOPS`) or through gui.sh, which
 # adds the app process' test hooks (AHL_OUT: ready, the view dump for appdrive.py's clicks on a view's text) and waits for its

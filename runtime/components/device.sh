@@ -18,7 +18,7 @@ keytext() {
     aosp/vendor/ahl/appconfig
 }
 build() {
-  # the tree: bau's AOSP queue holds its lock (queue_enter)
+  # the tree: build's AOSP queue holds its lock (queue_enter)
   # the tree as the aosp component leaves it (another branch may have built in between): series and vendor/ahl
   ( source $R/components/aosp.sh; sync_manifest && apply_series )
   ( source $R/components/aosp.sh; sync_vendor )

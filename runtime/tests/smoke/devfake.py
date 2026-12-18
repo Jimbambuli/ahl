@@ -166,7 +166,7 @@ def mm(sim=True, modem=True):
     def others(p, itf):
         smsregs[p] = [conn.register_object(p, info(PROPS, m('GetAll', 's', 'a{sv}')), other, None, None),
                       conn.register_object(p, info(itf, m('Send')), other, None, None)]
-    sims[SI] = {'Active': V('b', True), 'SimIdentifier': V('s', '8941000000000000001'), 'Imsi': V('s', '228010000000001'), 'OperatorIdentifier': V('s', '22801'), 'OperatorName': V('s', 'Testnetz SIM'),
+    sims[SI] = {'Active': V('b', True), 'SimIdentifier': V('s', '8941000000000000001'), 'Imsi': V('s', '228010000000001'), 'OperatorIdentifier': V('s', '22801'), 'OperatorName': V('s', 'Testnet SIM'),
                 'EmergencyNumbers': V('as', ['112', '117', '144'])}
     others(SI, M + '.Sim')
     calls, regs = {}, {}
@@ -226,7 +226,7 @@ def mm(sim=True, modem=True):
                 for q in live(4, 5): cstate(q, 7, 8)
             return inv.return_value(None)
         if itf == M + '.Modem.Modem3gpp.Ussd':
-            if method == 'Initiate': changed(MO, itf, {'State': V('u', 3)}); return inv.return_value(V('(s)', ('Guthaben: CHF 12.50',)))
+            if method == 'Initiate': changed(MO, itf, {'State': V('u', 3)}); return inv.return_value(V('(s)', ('Balance: CHF 12.50',)))
             changed(MO, itf, {'State': V('u', 1)}); return inv.return_value(None)
         if itf == M + '.Modem.Signal' and method == 'Setup': changed(MO, itf, {'Rate': V('u', a[0])}); return inv.return_value(None)
         if itf == M + '.Modem' and method == 'GetCellInfo':   # the serving LTE cell (as Location's 3GPP source) and a neighbour
@@ -257,7 +257,7 @@ def mm(sim=True, modem=True):
         M + '.Modem': {'Manufacturer': V('s', 'Test'), 'Model': V('s', 'Modem'), 'Revision': V('s', '1.0'), 'EquipmentIdentifier': V('s', '350000000000006'), 'State': V('i', 8 if sim else -1),
                        'StateFailedReason': V('u', 0 if sim else 2), 'Sim': V('o', SI if sim else '/'), 'UnlockRequired': V('u', 1), 'OwnNumbers': V('as', [OWN] if sim else []),
                        'AccessTechnologies': V('u', 1 << 14 if sim else 0), 'SignalQuality': V('(ub)', (80, True)), 'CurrentCapabilities': V('u', 12)},
-        M + '.Modem.Modem3gpp': {'Imei': V('s', '350000000000006'), 'RegistrationState': V('u', 1 if sim else 0), 'OperatorCode': V('s', '22801' if sim else ''), 'OperatorName': V('s', 'Testnetz, Schweiz' if sim else '')},
+        M + '.Modem.Modem3gpp': {'Imei': V('s', '350000000000006'), 'RegistrationState': V('u', 1 if sim else 0), 'OperatorCode': V('s', '22801' if sim else ''), 'OperatorName': V('s', 'Testnet, Switzerland' if sim else '')},
         M + '.Modem.Messaging': {'Messages': V('ao', [])}, M + '.Modem.Voice': {'Calls': V('ao', [])},
         M + '.Modem.Modem3gpp.Ussd': {'State': V('u', 1), 'NetworkRequest': V('s', ''), 'NetworkNotification': V('s', '')},
         M + '.Modem.Signal': {'Rate': V('u', 0), 'Lte': V('a{sv}', {'rssi': V('d', -70.0), 'rsrp': V('d', -95.0), 'rsrq': V('d', -10.0), 'snr': V('d', 12.0)})},

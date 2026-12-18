@@ -214,13 +214,13 @@ d=; c=; for f in $WP/linkerconfig/*/ld.config.txt; do [ -f "$f" ] || continue
 [ -n "$d" ] && { printf '%s' "$d"; cat $WP/linkerconfig/ld.config.txt; printf '%s' "$c"; } > $WP/linkerconfig/ld.config.all && mv $WP/linkerconfig/ld.config.all $WP/linkerconfig/ld.config.txt
 # init's property loading (build.prop files in init's order, PropertyLoadBootDefaults: system, system_ext, vendor, product;
 # later values win; AHL's own fixed values are the product's: aosp/vendor/ahl/product/ahl_x86_64.mk; what the tree is built
-# from, ro.ahl.build.*: bau's data/build.prop) and what init and servicemanager set at run time
+# from, ro.ahl.build.*: build's data/build.prop) and what init and servicemanager set at run time
 { cat $DV/system/build.prop $DV/system/system_ext/etc/build.prop $DV/vendor/build.prop $DV/system/product/etc/build.prop $T/data/build.prop 2>/dev/null || true
   printf '%s\n' ro.property_service.version=2 servicemanager.ready=true; } > $V/props0.txt
 { cat $V/props0.txt; for k in cpu.abilist cpu.abilist32 cpu.abilist64 brand device manufacturer model name; do
   for part in product odm vendor system_ext system; do v=$(sed -n "s/^ro.$part.product.$k=//p" $V/props0.txt | tail -1); [ -n "$v" ] && { echo "ro.product.$k=$v"; break; }; done; done; } > $V/props1.txt
 # The world's build number, ro.build.version.incremental and every partition's (as an AOSP build's BUILD_NUMBER, one for all
-# partitions), from what the world is made of: the tree's content (ro.ahl.build.tree, bau) and the starter app (its digest,
+# partitions), from what the world is made of: the tree's content (ro.ahl.build.tree, build) and the starter app (its digest,
 # above). A world of other content has other fingerprints, as a device after a system update; the same content the same ones,
 # whenever it was built or started. The PackageManager compares their digest (PackagePartitions.FINGERPRINT) with that of the
 # last start (packages.xml, ver.fingerprint) and takes its upgrade path on a change: its package cache, the system apps'

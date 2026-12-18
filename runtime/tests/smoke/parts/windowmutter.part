@@ -1,7 +1,7 @@
 # smoke part windowmutter: the part window (window.sh) in a test session of GNOME's compositor (AHL_TEST_COMPOSITOR=mutter,
 # mutter --headless with a virtual monitor of 144 Hz): windows, names, the home task and the activation of windows by token
 # (§9); the display's rate follows the monitor's (KWin's virtual output in the part window: its own rate).
-# bau sources it in its group in the order of `order`; part() runs it under guard (limit: its bound in s, default 300)
+# build sources it in its group in the order of `order`; part() runs it under guard (limit: its bound in s, default 300)
 group=1
 order=266
 limit=420   # s, guard's bound (default 300): layers, a YCbCr layer and two crash dialogs besides the windows

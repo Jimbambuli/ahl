@@ -13,7 +13,7 @@
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); S=$(readlink -f $3)
 export AHL_SYSTEM_BUS=${AHL_SYSTEM_BUS:-unix:path=/nonexistent/system_bus}   # never the machine's own
 W=${AHL_W:-1280} H=${AHL_H:-800}
-RUN=$O/run; [ -d $RUN ] && weg $RUN > /dev/null
+RUN=$O/run; [ -d $RUN ] && rmtree $RUN > /dev/null
 mkdir -p $RUN/xdg $RUN/home/.config $O/hooks; chmod 700 $RUN/xdg
 rm -f $O/*.log $O/shot-*.png $O/drive-*.txt
 export HOME=$RUN/home XDG_RUNTIME_DIR=$RUN/xdg XDG_DATA_HOME=$RUN/home/.local/share XDG_CONFIG_HOME=$RUN/home/.config

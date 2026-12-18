@@ -25,7 +25,7 @@ final class Media {
         });
         Bitmap b = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888);
         b.eraseColor(0xff00ff00);
-        s.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, "Titel ä").putString(MediaMetadata.METADATA_KEY_ARTIST, "Künstlerin")
+        s.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, "Title ä").putString(MediaMetadata.METADATA_KEY_ARTIST, "Künstlerin")
                 .putLong(MediaMetadata.METADATA_KEY_DURATION, 90000).putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, b).build());
         state(PlaybackState.STATE_PAUSED, 1000);
         s.setActive(true);

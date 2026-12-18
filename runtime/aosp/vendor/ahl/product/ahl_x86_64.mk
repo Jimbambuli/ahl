@@ -194,7 +194,7 @@ PRODUCT_PRODUCT_PROPERTIES += \
     ro.lmk.swap_compression_ratio=0 \
     ro.lmk.pressure_after_kill_min_score=701 \
     ro.lmk.stall_limit_critical=70
-# Android's media volume starts at its full level (AHL draft 7.3 §7, Entscheid 9: bus volume = AOSP's behaviour plus the
+# Android's media volume starts at its full level (AHL draft 7.3 §7, decision 9: bus volume = AOSP's behaviour plus the
 # desktop's mixer): an app's stream reaches its PipeWire node unchanged and the desktop's mixer sets how loud it is, as for
 # every other program of the desktop. AOSP's default is a phone's, a third of the steps (AudioService: 5 of 15, the volume
 # curve's -32.5 dB, default_volume_tables.xml); Android's steps stay AOSP's. A world set up before: ahl.SettingsUpgrade 2.

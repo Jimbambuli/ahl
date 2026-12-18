@@ -10,7 +10,7 @@ rm -f $O/summary.txt
 export AHL_SYSAPPS=1 AHL_HWUI_RENDERER=${AHL_HWUI_RENDERER-skiagl}
 run() {   # NAME PERMS-OF-FILES2
   local X=$O/$1-desktop
-  [ -d $X ] && weg $X > /dev/null; mkdir -p $X/Downloads $X/Pictures $X/Music $X/Videos
+  [ -d $X ] && rmtree $X > /dev/null; mkdir -p $X/Downloads $X/Pictures $X/Music $X/Videos
   base64 -d <<< iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg== > $X/Pictures/desktop.png
   printf 'XDG_%s_DIR="%s"\n' DOWNLOAD $X/Downloads PICTURES $X/Pictures MUSIC $X/Music VIDEOS $X/Videos > $X/user-dirs.dirs
   AHL_USER_DIRS=$X/user-dirs.dirs AHL_EXTRA="$B/files2.apk io.github.jimbambuli.ahl.files2 10181 $2" AHL_AM_URL="own,ro,ext,next:io.github.jimbambuli.ahl.files2,probe:@URI" \
@@ -26,7 +26,7 @@ fi
 # when done; another app does not get it (content://downloads); then picked in DocumentsUI's root "Downloads"
 # (DownloadStorageProvider)
 if part dl; then
-X=$O/dl-desktop; [ -d $X ] && weg $X > /dev/null; mkdir -p $X/Downloads $X/srv; echo "hallo download" > $X/srv/dl.txt
+X=$O/dl-desktop; [ -d $X ] && rmtree $X > /dev/null; mkdir -p $X/Downloads $X/srv; echo "hello download" > $X/srv/dl.txt
 printf 'XDG_DOWNLOAD_DIR="%s"\n' $X/Downloads > $X/user-dirs.dirs
 python3 -I -u -m http.server 0 --bind 127.0.0.1 --directory $X/srv > $O/http.log 2>&1 & HP=$!
 for i in $(seq 50); do PORT=$(grep -om1 'port [0-9]*' $O/http.log | cut -d' ' -f2); [ -n "$PORT" ] && break; sleep 0.1; done
@@ -40,7 +40,7 @@ fi
 # WebView (io.github.jimbambuli.ahl.web): <input type=file> -> onShowFileChooser -> GET_CONTENT in DocumentsUI, the page reads the file;
 # a download link of the page -> DownloadListener -> DownloadManager into the desktop's Downloads
 if part web; then
-X=$O/web-desktop; [ -d $X ] && weg $X > /dev/null; mkdir -p $X/Downloads $X/srv; echo "hallo picked" > $X/Downloads/page.txt; echo "hallo web" > $X/srv/dl.bin
+X=$O/web-desktop; [ -d $X ] && rmtree $X > /dev/null; mkdir -p $X/Downloads $X/srv; echo "hello picked" > $X/Downloads/page.txt; echo "hello web" > $X/srv/dl.bin
 printf 'XDG_DOWNLOAD_DIR="%s"\n' $X/Downloads > $X/user-dirs.dirs
 python3 -I -u -m http.server 0 --bind 127.0.0.1 --directory $X/srv > $O/http-web.log 2>&1 & HP=$!
 for i in $(seq 50); do PORT=$(grep -om1 'port [0-9]*' $O/http-web.log | cut -d' ' -f2); [ -n "$PORT" ] && break; sleep 0.1; done
@@ -57,10 +57,10 @@ fi
 if part other; then
 # natively the broker sees only the desktop's shared folders (a folder elsewhere would need the document portal, which
 # exports only for sandboxed apps): there a folder in Downloads; in the Flatpak one outside them (through the document portal)
-X=$O/other-desktop; [ -d $X ] && weg $X > /dev/null; mkdir -p $X/Downloads
+X=$O/other-desktop; [ -d $X ] && rmtree $X > /dev/null; mkdir -p $X/Downloads
 if [ -n "$AHL_BOX" ]; then EL=$X/Elsewhere; H="bash $B/portalimpl.sh $O/other-portal documents"; export AHL_IMPL_CHOOSE=file://$EL
 else EL=$X/Downloads/Elsewhere; H="python3 -I $B/portalfake.py $O/no"; export AHL_FAKE_CHOOSE=file://$EL; fi
-mkdir -p $EL; echo "hallo other" > $EL/other.txt; printf 'XDG_DOWNLOAD_DIR="%s"\n' $X/Downloads > $X/user-dirs.dirs
+mkdir -p $EL; echo "hello other" > $EL/other.txt; printf 'XDG_DOWNLOAD_DIR="%s"\n' $X/Downloads > $X/user-dirs.dirs
 GO=(app:com.android.documentsui "click:Show roots" wait:2 "click:Other files" wait:4 "dclick:Elsewhere" wait:3)
 AHL_GUI_HELPER=$H AHL_USER_DIRS=$X/user-dirs.dirs AHL_EXTRA="$B/files2.apk io.github.jimbambuli.ahl.files2 10181" AHL_AM_URL=pick,create,tree,get,next:io.github.jimbambuli.ahl.files2,openprobe:@PICK \
   bash $B/gui.sh $T $O/other $B/files.apk io.github.jimbambuli.ahl.files 10180 "" wait:6 \
@@ -74,7 +74,7 @@ fi
 if part pick; then
 # the file picker (DocumentsUI, ExternalStorageProvider): a text file of the desktop's Downloads picked, changed, saved, its access
 # kept (persisted Uri permission); the broker again (data kept): opened with the kept access only
-X=$O/pick-desktop; [ -d $X ] && weg $X > /dev/null; mkdir -p $X/Downloads; echo hallo > $X/Downloads/note.txt
+X=$O/pick-desktop; [ -d $X ] && rmtree $X > /dev/null; mkdir -p $X/Downloads; echo hello > $X/Downloads/note.txt
 printf 'XDG_DOWNLOAD_DIR="%s"\n' $X/Downloads > $X/user-dirs.dirs
 AHL_USER_DIRS=$X/user-dirs.dirs AHL_AM_URL=pick bash $B/gui.sh $T $O/pick $B/files.apk io.github.jimbambuli.ahl.files 10180 "" wait:6 app:com.android.documentsui \
   "click:Show roots" wait:2 "click:Internal storage" wait:3 "dclick:Download" wait:3 dump shot:picker "dclick:note.txt" wait:5 app:io.github.jimbambuli.ahl.files "waitlog:FILES pick" > $O/pick.txt 2>&1
@@ -113,33 +113,33 @@ chk "... not writable" 'FILES probe write refused' $G
 chk "... not deletable" 'FILES probe delete (refused|0)' $G
 chk "... by path, read only: its media folders (DCIM, Pictures)" 'FILES probe path exists true readable true' $G
 chk "both runs to the end" 'FILES done io.github.jimbambuli.ahl.files2' $G
-chk "file picker: a file of the desktop's Downloads picked, read, saved, its access kept" 'FILES pick content://[^ ]+ read hallo saved persisted 1' $O/pick-app.log
-chk "... the change is in the desktop's file" "true" <(printf 'hallo\n+edited\n' | cmp -s - $X/Downloads/note.txt && echo true)
-chk "... after a restart: opened again with the kept access" 'FILES reopen kept true read hallo\|\+edited\|' $O/pick/app.log
+chk "file picker: a file of the desktop's Downloads picked, read, saved, its access kept" 'FILES pick content://[^ ]+ read hello saved persisted 1' $O/pick-app.log
+chk "... the change is in the desktop's file" "true" <(printf 'hello\n+edited\n' | cmp -s - $X/Downloads/note.txt && echo true)
+chk "... after a restart: opened again with the kept access" 'FILES reopen kept true read hello\|\+edited\|' $O/pick/app.log
 E=$O/other/app.log D=$EL
 chk "Other files: the desktop's file chooser asked for a folder" "OpenFile .*'directory': True" <(cat $O/other/helper.log $O/other-portal/impl.log 2>/dev/null)
-chk "... OPEN_DOCUMENT: a file of that folder picked, read, saved" 'FILES pick content://io.github.jimbambuli.ahl.desktopfiles.documents/document/[^ ]+ read hallo other saved' $E
-chk "... the change is in the desktop's file" "true" <(printf 'hallo other\n+edited\n' | cmp -s - $D/other.txt && echo true)
+chk "... OPEN_DOCUMENT: a file of that folder picked, read, saved" 'FILES pick content://io.github.jimbambuli.ahl.desktopfiles.documents/document/[^ ]+ read hello other saved' $E
+chk "... the change is in the desktop's file" "true" <(printf 'hello other\n+edited\n' | cmp -s - $D/other.txt && echo true)
 chk "... CREATE_DOCUMENT: a new file in that folder" 'FILES create content://io.github.jimbambuli.ahl.desktopfiles.documents/document/[^ ]+ written' $E
 chk "... it is in the desktop's folder" "true" <(grep -qx created $D/created.txt 2>/dev/null && echo true)
 chk "... OPEN_DOCUMENT_TREE: the folder's children, a file made in it" 'FILES tree content://io.github.jimbambuli.ahl.desktopfiles.documents/tree/[^ ]+ children \[created.txt, other.txt\] made content://' $E
 chk "... it is in the desktop's folder" "true" <(grep -qx tree $D/tree.txt 2>/dev/null && echo true)
-chk "... GET_CONTENT: the file read" 'FILES get content://io.github.jimbambuli.ahl.desktopfiles.documents/document/[^ ]+ read hallo other' $E
+chk "... GET_CONTENT: the file read" 'FILES get content://io.github.jimbambuli.ahl.desktopfiles.documents/document/[^ ]+ read hello other' $E
 chk "another app: the picked document without a grant refused" 'FILES openprobe refused' $E
 D=$O/dl-logs/app.log
 chk "DownloadManager: a file of a local HTTP server, done (ACTION_DOWNLOAD_COMPLETE)" 'FILES dl complete broadcast [0-9]+$' $D
 chk "... its row (content://downloads): successful, size, in Download" 'FILES dl row status 8 bytes 15 local file:///storage/emulated/0/Download/ahl-dl.txt' $D
-chk "... read through DownloadManager" 'FILES dl file content://downloads/[^ ]+ type text/plain read hallo download' $D
-chk "... it is in the desktop's Downloads" "true" <(grep -qx 'hallo download' $O/dl-desktop/Downloads/ahl-dl.txt 2>/dev/null && echo true)
+chk "... read through DownloadManager" 'FILES dl file content://downloads/[^ ]+ type text/plain read hello download' $D
+chk "... it is in the desktop's Downloads" "true" <(grep -qx 'hello download' $O/dl-desktop/Downloads/ahl-dl.txt 2>/dev/null && echo true)
 chk "... a notification of DownloadProvider" 'NOTIFY [0-9]+ .*ahl-dl.txt' $O/dl-logs/notify.log
 chk "another app: that download not in content://downloads" 'FILES dlprobe (rows 0|query refused)' $D
 chk "... not readable" 'FILES dlprobe read refused' $D
 W=$O/web/app.log
 chk "WebView <input type=file>: the app's chooser intent" 'WEB chooser android.intent.action.GET_CONTENT text/plain' $W
-chk "... a file of the desktop's Downloads picked in DocumentsUI, read by the page" 'WEB CONSOLE FILE page.txt hallo picked' $W
+chk "... a file of the desktop's Downloads picked in DocumentsUI, read by the page" 'WEB CONSOLE FILE page.txt hello picked' $W
 chk "WebView download link: DownloadManager" 'WEB download http://127.0.0.1:[0-9]+/dl.bin application/octet-stream as dl.bin id [0-9]+' $W
-chk "... done, the file read" 'WEB download done [0-9]+ local file:///storage/emulated/0/Download/dl.bin read hallo web' $W
-chk "... it is in the desktop's Downloads" "true" <(grep -qx 'hallo web' $O/web-desktop/Downloads/dl.bin 2>/dev/null && echo true)
-chk "DocumentsUI root Downloads (DownloadStorageProvider): the download picked, read, saved" 'FILES pick content://com.android.providers.downloads.documents/[^ ]+ read hallo download saved' $O/dl/app.log
+chk "... done, the file read" 'WEB download done [0-9]+ local file:///storage/emulated/0/Download/dl.bin read hello web' $W
+chk "... it is in the desktop's Downloads" "true" <(grep -qx 'hello web' $O/web-desktop/Downloads/dl.bin 2>/dev/null && echo true)
+chk "DocumentsUI root Downloads (DownloadStorageProvider): the download picked, read, saved" 'FILES pick content://com.android.providers.downloads.documents/[^ ]+ read hello download saved' $O/dl/app.log
 } > $O/summary.txt
 cat $O/summary.txt; exit $ok

@@ -12,7 +12,7 @@
 #   none    nothing of it on the bus
 # usage: dev.sh TREE OUTDIR [PART...]   env AHL_BOX as gui.sh   exit 0 if all pass; OUTDIR/summary.txt
 T=$(readlink -f $1); O=$2; shift 2; PARTS=${*:-bio bioui nfc tel telrole telnosim telnone telecom call none}
-[ -d $O ] && weg $O > /dev/null; mkdir -p $O; O=$(readlink -f $O); B=$(readlink -f $T/broker); G=$(cd $(dirname $0) && pwd -P); : > $O/summary.txt
+[ -d $O ] && rmtree $O > /dev/null; mkdir -p $O; O=$(readlink -f $O); B=$(readlink -f $T/broker); G=$(cd $(dirname $0) && pwd -P); : > $O/summary.txt
 export AHL_A=$(readlink -f $T/art) AHL_S=$(readlink -f $T/system) AHL_B=$B AHL_J=$(readlink -f $T/java) AHL_N=$(readlink -f $T/own)
 export AHL_BIO=$(readlink -f $T/bionic) AHL_DGT=$(readlink -f $T/digitalis)
 P=android.permission DESK=io.github.jimbambuli.ahl.desktop
@@ -109,8 +109,8 @@ bioui() {
   mkdir -p $O/bioui; mkfifo $O/bioui.ctl
   python3 -I $G/devfake.py $O/bioui.bus fprint < $O/bioui.ctl > $O/bioui.log 2>&1 & local FP=$!; exec 8> $O/bioui.ctl; sleep 1
   AHL_SYSTEM_BUS=unix:path=$O/bioui.bus AHL_SYSAPPS=1 AHL_AM_URL=bioprompt,bioafternegative,bioprompt AHL_HWUI_RENDERER=skiagl bash $G/gui.sh $T $O/bioui $B/dev.apk io.github.jimbambuli.ahl.dev 10170 "" "waitlog:done bioprompt" wait:3 \
-    app:$DESK "see:Titel" shot:prompt "click:Passwort" app:io.github.jimbambuli.ahl.dev "waitlog:bio negative" \
-    "waitlog:(?s)bio negative.*bio prompt = shown" app:$DESK "see:Titel" app:io.github.jimbambuli.ahl.dev wait:1 key:1 "waitlog:bio error 10" > $O/bioui.txt 2>&1
+    app:$DESK "see:Title" shot:prompt "click:Password" app:io.github.jimbambuli.ahl.dev "waitlog:bio negative" \
+    "waitlog:(?s)bio negative.*bio prompt = shown" app:$DESK "see:Title" app:io.github.jimbambuli.ahl.dev wait:1 key:1 "waitlog:bio error 10" > $O/bioui.txt 2>&1
   kill $FP; exec 8>&-
   chk $O/bioui/app.log 'bio negative -2' "the dialog's negative button"
   chk $O/bioui/app.log 'bio error 10 ' "Escape: cancelled by the user"
@@ -120,9 +120,9 @@ nfc() {
   run nfc neard "" "" <<'IN'
 sleep 1; c nfcstate; sleep 0.5; echo "nobody $(grep '^state' $F | tail -1) $(grep -c 'nfc created' $BL)"
 am "" nfcstate; has 20 'done nfcstate' $L; has 5 'StartPollLoop' $F
-T='{"type":"Type 2","uid":"04a1b2c3","records":[{"Type":"URI","URI":"ahldev://eins?x=1"},{"Type":"Text","Encoding":"UTF-8","Language":"de","Representation":"Grüezi"}]}'
+T='{"type":"Type 2","uid":"04a1b2c3","records":[{"Type":"URI","URI":"ahldev://one?x=1"},{"Type":"Text","Encoding":"UTF-8","Language":"de","Representation":"Grüezi"}]}'
 c tag $T; has 8 'manifest io.github.jimbambuli.ahl.dev NDEF' $L; sleep 1; has 5 'manifest io.github.jimbambuli.ahl.dev write' $L; am "" nfcagain; has 5 'nfc again' $L; c untag; sleep 1; am "" nfcagain; sleep 1
-c tag '{"records":[{"Type":"URI","URI":"ahldev2://zwei"}]}'; has 8 'manifest io.github.jimbambuli.ahl.dev2 NDEF' $L2; sleep 0.5; c untag; sleep 1
+c tag '{"records":[{"Type":"URI","URI":"ahldev2://two"}]}'; has 8 'manifest io.github.jimbambuli.ahl.dev2 NDEF' $L2; sleep 0.5; c untag; sleep 1
 c tag '{"type":"Type 4","records":[]}'; has 8 'manifest io.github.jimbambuli.ahl.dev TECH' $L; has 5 'transceive' $L; c untag; sleep 1
 c tag '{"type":"Type 3"}'; has 8 'manifest io.github.jimbambuli.ahl.dev TAG' $L; c untag; sleep 1
 c tag '{"records":[{"Type":"URI","URI":"https://x.invalid/"},{"Type":"AAR","AAR":"io.github.jimbambuli.ahl.dev2"}]}'; has 8 'dev2 pid' $L2; sleep 0.5; c untag; sleep 1
@@ -137,11 +137,11 @@ IN
   local L=$O/nfc/log/io.github.jimbambuli.ahl.dev.log L2=$O/nfc/log/io.github.jimbambuli.ahl.dev2.log F=$O/nfc/fake.log U=$O/nfc/out.txt
   chk $U 'nobody state polling False 0' "no app: nothing is loaded, no polling"
   chk $L 'nfc feature true adapter true' "feature and adapter"; chk $L 'nfc enabled = true' "enabled"; chk $L 'nfc secure = false false' "no secure NFC"
-  chk $L 'manifest io.github.jimbambuli.ahl.dev NDEF_DISCOVERED ahldev://eins.x=1 null messages 1' "NDEF by the manifest"
-  chk $L 'manifest io.github.jimbambuli.ahl.dev tag 04a1b2c3 \[NfcA, Ndef\] ndef ahldev://eins.x=1 text/plain:.deGrüezi' "the tag and its message"
-  chk $L 'manifest io.github.jimbambuli.ahl.dev read = ahldev://eins' "read by connecting"; chk $L 'manifest io.github.jimbambuli.ahl.dev write = (IOException|FormatException)' "no writing"
+  chk $L 'manifest io.github.jimbambuli.ahl.dev NDEF_DISCOVERED ahldev://one.x=1 null messages 1' "NDEF by the manifest"
+  chk $L 'manifest io.github.jimbambuli.ahl.dev tag 04a1b2c3 \[NfcA, Ndef\] ndef ahldev://one.x=1 text/plain:.deGrüezi' "the tag and its message"
+  chk $L 'manifest io.github.jimbambuli.ahl.dev read = ahldev://one' "read by connecting"; chk $L 'manifest io.github.jimbambuli.ahl.dev write = (IOException|FormatException)' "no writing"
   chk $L 'nfc again = NdefMessage' "a tag in the field, from another activity"; chk $L 'nfc again = (TagLost|IOException|SecurityException.*out of date)' "a tag that left"
-  chk $L2 'manifest io.github.jimbambuli.ahl.dev2 NDEF_DISCOVERED ahldev2://zwei' "another package"
+  chk $L2 'manifest io.github.jimbambuli.ahl.dev2 NDEF_DISCOVERED ahldev2://two' "another package"
   chk $L 'manifest io.github.jimbambuli.ahl.dev TECH_DISCOVERED null null messages 0' "tech-list"; chk $L 'transceive = IOException' "no raw access"; chk $L 'nfc timeout 700' "timeout"
   chk $L 'manifest io.github.jimbambuli.ahl.dev TAG_DISCOVERED' "any tag"
   chk $L2 'DEV io.github.jimbambuli.ahl.dev2 pid .* cmd null' "Android Application Record"
@@ -159,46 +159,46 @@ TEL="$P.READ_PHONE_STATE=granted $P.READ_PHONE_NUMBERS=granted $P.SEND_SMS=grant
 tel() {
   run tel mm "$TEL" "" <<'IN'
 has 30 'New phone account registered: .*com.android.services.telephony.TelephonyConnectionService' $BL; sleep 0.5   # the phone is up
-c sms +41790000009 vorher; has 30 'received io.github.jimbambuli.ahl.dev pid' $L
+c sms +41790000009 beforehand; has 30 'received io.github.jimbambuli.ahl.dev pid' $L
 am "" telstate; has 20 'done telstate' $L; am 2 telstate; has 20 'done telstate' $L2
-am "" telwatch; has 8 'subs changed' $L; has 8 'cb signal 3' $L; c rsrp -120; has 5 'cb signal 0' $L; c gpp RegistrationState 5; has 5 'cb service 0 .*roaming true' $L; c gpp OperatorName Anderes; has 5 'cb service 0 Anderes' $L; mark $L; am "" telstate; more 8 'tel netop' $L; sleep 1
-c gpp RegistrationState 0; has 5 'cb service 1' $L; mark $L; am "" telsend; more 8 'answer eins' $L; c modem State 3; has 5 'cb service 3' $L; mark $L; am "" telsend; more 8 'answer eins' $L
-c modem State 11; c gpp RegistrationState 1; has 5 'cb data 2' $L; sleep 0.3; mark $L; am "" telsend,telmulti,teldatasms,telreport; more 8 'answer data' $L; more 8 'answer teil1' $L; more 8 'answer eins' $L; more 8 'report zugestellt' $L
-c fail 1; mark $L; am "" telsend; more 8 'answer eins' $L; c fail 0
+am "" telwatch; has 8 'subs changed' $L; has 8 'cb signal 3' $L; c rsrp -120; has 5 'cb signal 0' $L; c gpp RegistrationState 5; has 5 'cb service 0 .*roaming true' $L; c gpp OperatorName Other; has 5 'cb service 0 Other' $L; mark $L; am "" telstate; more 8 'tel netop' $L; sleep 1
+c gpp RegistrationState 0; has 5 'cb service 1' $L; mark $L; am "" telsend; more 8 'answer one' $L; c modem State 3; has 5 'cb service 3' $L; mark $L; am "" telsend; more 8 'answer one' $L
+c modem State 11; c gpp RegistrationState 1; has 5 'cb data 2' $L; sleep 0.3; mark $L; am "" telsend,telmulti,teldatasms,telreport; more 8 'answer data' $L; more 8 'answer part1' $L; more 8 'answer one' $L; more 8 'report handedover' $L
+c fail 1; mark $L; am "" telsend; more 8 'answer one' $L; c fail 0
 am "" teltoken; has 8 'tel token = ' $L; c sms +41790000009 "Code $(grep -o 'tel token = [^ ]*' $L | tail -1 | cut -d' ' -f4)"; has 8 'answer token' $L
 am 2 telsend,telcall,telaction,telwatch,telrecv; has 8 'done telrecv' $L2
 am "" telussd,telpin; has 8 'ussd ok' $L
 am "" telcall,teldial,telaction,telincall; has 8 'done telincall' $L; has 8 'tel:.41791111111' $D/portal.log; has 8 'Call Start' $F; c far hangup
-mark $L; c sms +41790000009 "$(printf 'lang%.0s' $(seq 60))"; more 20 'received' $L; mark $L; c sms Absender "Ελλάδα 😀 $(printf 'ж%.0s' $(seq 80))"; more 20 'received' $L   # two parts each: under load later than 5 s (stab2 L1-2)
-am "" kill; am 2 kill; sleep 2; mark $L; c sms +41790000009 nachher; more 10 'received io.github.jimbambuli.ahl.dev pid .*nachher' $L; sleep 1; echo "stays $(grep -c 'phone: no users' $BL)"
+mark $L; c sms +41790000009 "$(printf 'long%.0s' $(seq 60))"; more 20 'received' $L; mark $L; c sms SenderCo "Ελλάδα 😀 $(printf 'ж%.0s' $(seq 80))"; more 20 'received' $L   # two parts each: under load later than 5 s (stab2 L1-2)
+am "" kill; am 2 kill; sleep 2; mark $L; c sms +41790000009 afterwards; more 10 'received io.github.jimbambuli.ahl.dev pid .*afterwards' $L; sleep 1; echo "stays $(grep -c 'phone: no users' $BL)"
 c modem State 2; c modem UnlockRequired 2; sleep 0.5; mark $L; am "" telstate; more 8 'tel sim =' $L; [ -d $D/autostart ] && has 12 Exec $D/autostart/io.github.Jimbambuli.AHL.desktop
 IN
   local L=$O/tel/log/io.github.jimbambuli.ahl.dev.log L2=$O/tel/log/io.github.jimbambuli.ahl.dev2.log F=$O/tel/fake.log U=$O/tel/out.txt
-  chk $L 'tel received io.github.jimbambuli.ahl.dev pid .* parts 1 from \+41790000009 at 1796036400000 length 6 sub 1 smsc \+41794999000 text vorher' "SMS starts an app without a process"
+  chk $L 'tel received io.github.jimbambuli.ahl.dev pid .* parts 1 from \+41790000009 at 1796036400000 length 10 sub 1 smsc \+41794999000 text beforehand' "SMS starts an app without a process"
   chk $L 'tel features true true true true false' "features"
-  for x in 'sim = 5' 'icc = true' 'phonetype = 1' 'simop = 22801/Testnetz SIM/ch' 'netop = 22801/Testnetz, Schweiz/ch' 'roaming = false' 'datatype = 13' 'voicetype = 13' 'data = 0' 'service = 0 22801' 'line1 = \+41790000001' 'imei = SecurityException' \
-    'imsi = SecurityException' 'iccid = SecurityException' 'capable = true true true' 'emergency = 1:112 1:117 1:144 1:911' 'is112 = true false' 'callstate = 0' 'count = 1 1' 'privileges = false' 'config = true' 'subs = 1 0 Testnetz SIM 22801 ch num \+41790000001 icc $' 'default = 1 1 1 0 1 1' 'number = \+41790000001' 'smsub = 1 1'; do chk $L "tel $x" "state: $x"; done
+  for x in 'sim = 5' 'icc = true' 'phonetype = 1' 'simop = 22801/Testnet SIM/ch' 'netop = 22801/Testnet, Switzerland/ch' 'roaming = false' 'datatype = 13' 'voicetype = 13' 'data = 0' 'service = 0 22801' 'line1 = \+41790000001' 'imei = SecurityException' \
+    'imsi = SecurityException' 'iccid = SecurityException' 'capable = true true true' 'emergency = 1:112 1:117 1:144 1:911' 'is112 = true false' 'callstate = 0' 'count = 1 1' 'privileges = false' 'config = true' 'subs = 1 0 Testnet SIM 22801 ch num \+41790000001 icc $' 'default = 1 1 1 0 1 1' 'number = \+41790000001' 'smsub = 1 1'; do chk $L "tel $x" "state: $x"; done
   for x in 'sim = 5' 'simop = 22801' 'datatype = SecurityException' 'service = SecurityException' 'line1 = SecurityException' 'imei = SecurityException' 'emergency = SecurityException' 'subs = SecurityException' 'number = SecurityException' 'cells = SecurityException' 'send = SecurityException' 'call = SecurityException' 'action = SecurityException' 'watchcall = SecurityException'; do chk $L2 "tel $x" "without permission: $x"; done
-  no $L2 'tel (received|cb call)' "... no SMS, no call state"; no $L2 'cb service . Anderes' "... the operator in the service state needs the location"
-  chk $L 'cb service 0 Testnetz, Schweiz roaming true manager Testnetz, Schweiz' "callback: roaming"; chk $L 'cb service 0 Anderes roaming true manager Anderes' "callback: operator, the manager's name too"
+  no $L2 'tel (received|cb call)' "... no SMS, no call state"; no $L2 'cb service . Other' "... the operator in the service state needs the location"
+  chk $L 'cb service 0 Testnet, Switzerland roaming true manager Testnet, Switzerland' "callback: roaming"; chk $L 'cb service 0 Other roaming true manager Other' "callback: operator, the manager's name too"
   chk $L 'tel signal = 3 .*CellSignalStrengthLte: rssi=-70 rsrp=-95 rsrq=-10 rssnr=12' "signal strength: Modem.Signal's LTE values, level"; chk $F 'Signal Setup 5' "... refreshed (Signal.Setup)"
-  chk $F "Ussd Initiate \*130#" "USSD: Modem3gpp.Ussd.Initiate"; chk $L 'tel ussd ok \*130# Guthaben: CHF 12.50' "... the network's answer"; chk $F 'Ussd Cancel' "... a session that asks for more is ended"
+  chk $F "Ussd Initiate \*130#" "USSD: Modem3gpp.Ussd.Initiate"; chk $L 'tel ussd ok \*130# Balance: CHF 12.50' "... the network's answer"; chk $F 'Ussd Cancel' "... a session that asks for more is ended"
   chk $L 'tel pin = .*SecurityException|tel pin = InvocationTargetException' "SIM PIN: only with MODIFY_PHONE_STATE"
   chk $L 'tel carrier = 2366 Swisscom 2366 Swisscom 2366' "carrier id: AOSP's carrier list (CarrierResolver: MCC/MNC 22801, the SPN of the SIM is not Swisscom's)"
   chk $O/tel/broker.log 'carrier config [0-9]+ keys for 22801' "carrier config: the CarrierService of AOSP's CarrierConfig app for the SIM"
   chk $L 'tel cells = CellInfoLte true ci 1752286 tac 12345 22801 pci 501 earfcn 1300; CellInfoLte false ci 2147483647 tac 2147483647 nullnull pci 18 earfcn 1300; ' "cell info: the serving cell and a neighbour of Modem.GetCellInfo"
   chk $F 'Location Setup 1 False' "... Modem.Location's 3GPP source on, not signalled"
   chk $L 'cb signal 3 ' "callback: signal strength"; chk $L 'cb signal 0 .*rsrp=-120' "... its change"; chk $L 'cb cells \[CellInfoLte' "callback: cell info"
-  chk $L 'tel netop = 22801/Anderes/ch' "... and from another activity"; chk $L 'cb call 0' "callback: call state"; chk $L 'cb data 2 13' "callback: data"; chk $L 'listener service 0' "PhoneStateListener"; chk $L 'subs changed 1' "subscriptions listener"
-  chk $L 'answer eins result 4 3gpp' "SMS without a network"; chk $L 'answer eins result 2 3gpp' "SMS without the radio"
-  chk $F "sms Send .* \+41791234567 'Grüezi €'" "SMS sent"; chk $L 'answer eins result -1 3gpp next false' "... answer"; chk $F "sms Send .* '(x{200})'" "long SMS sent"; chk $L 'answer teil0 result -1 3gpp next false' "... answer of the first part"; chk $L 'answer teil1 result -1 3gpp next true' "... and the last"
-  chk $L 'answer data result 1' "data SMS: not with ModemManager"; chk $L 'answer eins result 1 ' "ModemManager fails"
+  chk $L 'tel netop = 22801/Other/ch' "... and from another activity"; chk $L 'cb call 0' "callback: call state"; chk $L 'cb data 2 13' "callback: data"; chk $L 'listener service 0' "PhoneStateListener"; chk $L 'subs changed 1' "subscriptions listener"
+  chk $L 'answer one result 4 3gpp' "SMS without a network"; chk $L 'answer one result 2 3gpp' "SMS without the radio"
+  chk $F "sms Send .* \+41791234567 'Grüezi €'" "SMS sent"; chk $L 'answer one result -1 3gpp next false' "... answer"; chk $F "sms Send .* '(x{200})'" "long SMS sent"; chk $L 'answer part0 result -1 3gpp next false' "... answer of the first part"; chk $L 'answer part1 result -1 3gpp next true' "... and the last"
+  chk $L 'answer data result 1' "data SMS: not with ModemManager"; chk $L 'answer one result 1 ' "ModemManager fails"
   chk $L 'tel answer token result' "an SMS with an app's token goes to its intent (AppSmsManager)"; no $L 'tel received .* text Code' "... and to no receiver"
-  chk $F "Create .*'delivery-report-request': True" "a delivery intent asks for a status report"; chk $L 'answer bericht result -1' "... sent"
-  chk $L 'tel report zugestellt result -1 status 0 report true' "... the delivery intent gets the SMS-STATUS-REPORT (TP-Status 0: received)"
+  chk $F "Create .*'delivery-report-request': True" "a delivery intent asks for a status report"; chk $L 'answer memo result -1' "... sent"
+  chk $L 'tel report handedover result -1 status 0 report true' "... the delivery intent gets the SMS-STATUS-REPORT (TP-Status 0: received)"
   chk $F "Voice CreateCall .*'\+41791234567'" "placeCall: the SIM dials (Modem.Voice)"; chk $O/tel/portal.log 'OpenURI tel:\+41791111111 ' "ACTION_DIAL"; no $F "CreateCall .*'117'" "ACTION_CALL of an emergency number: not placed for an app (Telecom: the system dialer's)"; chk $L 'incall = (true|false) null' "isInCall, no default dialer"
-  chk $L 'received .* parts 2 from \+41790000009 .* length 240' "long SMS received (7 bit)"; chk $L 'received .* parts 2 from Absender .* text Ελλάδα 😀 (ж){80}' "long SMS received (UCS-2, alphanumeric sender)"
-  chk $L 'received io.github.jimbambuli.ahl.dev pid .* text nachher' "after the processes ended"; chk $U 'stays 0' "the connection stays for it"
+  chk $L 'received .* parts 2 from \+41790000009 .* length 240' "long SMS received (7 bit)"; chk $L 'received .* parts 2 from SenderCo .* text Ελλάδα 😀 (ж){80}' "long SMS received (UCS-2, alphanumeric sender)"
+  chk $L 'received io.github.jimbambuli.ahl.dev pid .* text afterwards' "after the processes ended"; chk $U 'stays 0' "the connection stays for it"
   [ -n "$AHL_BOX" ] || chk $O/tel/autostart/io.github.Jimbambuli.AHL.desktop 'Exec=.*boot' "the broker starts with the session"
   chk $L 'tel sim = 2' "PIN"
   nofail $L "no failure"; nofail $L2 "no failure (2)"; no $U 'timeout' "nothing missing"; no $O/tel/broker.log 'UNIMPLEMENTED|FATAL|phone: .*Exception' "no unimplemented call"
@@ -207,21 +207,21 @@ IN
 telrole() {
   run telrole mm "$TEL $P.READ_SMS=granted" "$P.READ_SMS=granted $P.SEND_SMS=granted" <<'IN'
 am "" telrole,telinbox,telwrite,telthreads; has 30 'done telthreads' $L; am 2 telgrab,telrole,telinbox; has 10 'done telinbox' $L2
-mark $L; am "" telsend; more 15 'answer eins' $L; mark $L; am "" telinbox; more 8 'tel inbox' $L
+mark $L; am "" telsend; more 15 'answer one' $L; mark $L; am "" telinbox; more 8 'tel inbox' $L
 IN
   local L=$O/telrole/log/io.github.jimbambuli.ahl.dev.log L2=$O/telrole/log/io.github.jimbambuli.ahl.dev2.log
   chk $L 'tel role = true true io.github.jimbambuli.ahl.dev' "the SMS role is there (a modem for SMS), no system SMS app: the app that qualifies holds it from the start (SmsRoleBehavior's fallback)"; chk $L 'tel inbox = $' "the SMS database"; chk $L 'tel write = content://sms/1' "... the default SMS app writes"; chk $L 'tel threads = 1' "conversations"
   chk $L2 'tel inbox = SecurityException' "without READ_SMS"; chk $L2 'tel grab = (InvocationTarget|NoSuchMethod)' "an app cannot take the role"; chk $L2 'tel role = true false io.github.jimbambuli.ahl.dev' "... the holder stays"
-  chk $L 'answer eins result -1' "sent"; chk $L 'tel inbox = 1 \+41790000002 geschrieben io.github.jimbambuli.ahl.dev; $' "... not stored for the default SMS app (it stores what it sends itself)"
+  chk $L 'answer one result -1' "sent"; chk $L 'tel inbox = 1 \+41790000002 written io.github.jimbambuli.ahl.dev; $' "... not stored for the default SMS app (it stores what it sends itself)"
   nofail $L "no failure"; no $O/telrole/out.txt 'timeout' "nothing missing"; no $O/telrole/broker.log 'UNIMPLEMENTED|FATAL|phone: .*Exception' "no unimplemented call"
   # it asks for the role it holds (PermissionController's RequestRoleActivity: already a role holder, RESULT_OK at once)
   local D=$O/teldef; mkdir -p $D; mkfifo $D.ctl
   python3 -I $G/devfake.py $D.bus mm < $D.ctl > $D.log 2>&1 & local FP=$!; exec 9> $D.ctl; sleep 1
-  AHL_SYSTEM_BUS=unix:path=$D.bus AHL_SYSAPPS=1 AHL_AM_URL=telaskrole,12000,telrole,telwrite,telsend,5000,telinbox AHL_HWUI_RENDERER=skiagl AHL_GUI_DRIVE="sh -c 'echo sms +41790000009 zugestellt > $D.ctl; sleep 4'" bash $G/gui.sh $T $D $B/dev.apk io.github.jimbambuli.ahl.dev 10170 "$TEL $P.READ_SMS=granted" \
+  AHL_SYSTEM_BUS=unix:path=$D.bus AHL_SYSAPPS=1 AHL_AM_URL=telaskrole,12000,telrole,telwrite,telsend,5000,telinbox AHL_HWUI_RENDERER=skiagl AHL_GUI_DRIVE="sh -c 'echo sms +41790000009 handedover > $D.ctl; sleep 4'" bash $G/gui.sh $T $D $B/dev.apk io.github.jimbambuli.ahl.dev 10170 "$TEL $P.READ_SMS=granted" \
     "waitlog:DEV result 7 -1" "waitlog:done telinbox" > $D.txt 2>&1
   kill $FP; exec 9>&-
   chk $D/app.log 'DEV result 7 -1' "REQUEST_ROLE of the holder: OK"; chk $D/app.log 'tel role = true true io.github.jimbambuli.ahl.dev' "... the role is held"; chk $D/app.log 'tel write = content://sms/1' "... it may write"
-  chk $D/app.log 'tel inbox = 1 \+41790000002 geschrieben io.github.jimbambuli.ahl.dev; $' "... and stores what it sends itself"; chk $D/app.log 'tel delivered = \+41790000009 zugestellt content://sms/' "SMS_DELIVER"
+  chk $D/app.log 'tel inbox = 1 \+41790000002 written io.github.jimbambuli.ahl.dev; $' "... and stores what it sends itself"; chk $D/app.log 'tel delivered = \+41790000009 handedover content://sms/' "SMS_DELIVER"
   no $D/broker.log 'FATAL' "no failure"
   # a second SMS app (io.github.jimbambuli.ahl.dev03 holds the role: SmsRoleBehavior's fallback takes the first qualifying package, Role's ArrayMap
   # orders them by the name's hash): not the default one; the user makes it the default (PermissionController), in a window
@@ -232,26 +232,26 @@ IN
     app:com.android.permissioncontroller shot:role "click:Devtest" wait:1 "click:Set as default" app:io.github.jimbambuli.ahl.dev "waitlog:DEV result 7 -1" "waitlog:done telwrite[\s\S]*done telwrite" > $D.txt 2>&1
   kill $FP; exec 9>&-
   chk $D/app.log 'tel role = true false io.github.jimbambuli.ahl.dev03' "a second SMS app: the other one holds the role"; chk $D/app.log 'tel write = (null|content://sms/inbox/0)' "... written only by the default SMS app"
-  chk $D/app.log 'answer eins result -1' "... sent"; chk $D/app.log 'tel inbox = 2 \+41791234567 Grüezi € io.github.jimbambuli.ahl.dev; ' "... and stored for an app that is not the default one"
+  chk $D/app.log 'answer one result -1' "... sent"; chk $D/app.log 'tel inbox = 2 \+41791234567 Grüezi € io.github.jimbambuli.ahl.dev; ' "... and stored for an app that is not the default one"
   chk $D/app.log 'DEV result 7 -1' "REQUEST_ROLE: the user agrees"; chk $D/app.log 'tel role = true true io.github.jimbambuli.ahl.dev$' "... the role is held"; chk $D/app.log 'tel write = content://sms/[0-9]' "... it may write"
   no $D/broker.log 'FATAL' "no failure"
   # the default SMS app while it is stopped (never started): SMS_DELIVER names its receiver as a component, which reaches a
   # stopped app (InboundSmsHandler, ResolveIntentHelper); SMS_RECEIVED follows when it is done, to the app that runs now
   DEVSTATE= run telstop mm "$TEL" "" <<'IN'
-sleep 2; c sms +41790000009 gestoppt; has 15 'tel received' $L
+sleep 2; c sms +41790000009 halted; has 15 'tel received' $L
 IN
   L=$O/telstop/log/io.github.jimbambuli.ahl.dev.log
   chk $O/telstop/broker.log 'SMS_DELIVER .*cmp=io.github.jimbambuli.ahl.dev/.Deliver .*-> 1 candidate' "SMS_DELIVER to the stopped default SMS app"
-  chk $L 'tel delivered = \+41790000009 gestoppt content://sms/' "... it stores the SMS"; chk $L 'tel received io.github.jimbambuli.ahl.dev pid .* text gestoppt' "... then SMS_RECEIVED"
+  chk $L 'tel delivered = \+41790000009 halted content://sms/' "... it stores the SMS"; chk $L 'tel received io.github.jimbambuli.ahl.dev pid .* text halted' "... then SMS_RECEIVED"
   no $O/telstop/broker.log 'UNIMPLEMENTED|FATAL' "no failure"
 }
 
 telnosim() {
   run telnosim mmnosim "$TEL" "" <<'IN'
-am "" telstate,telsend; has 20 'done telsend' $L; has 8 'answer eins' $L
+am "" telstate,telsend; has 20 'done telsend' $L; has 8 'answer one' $L
 IN
   local L=$O/telnosim/log/io.github.jimbambuli.ahl.dev.log
-  for x in 'features true true true true false' 'sim = 1' 'icc = false' 'simop = //' 'netop = //' 'line1 = null' 'subs = $' 'default = -1 -1 -1' 'answer eins result 32'; do chk $L "tel $x" "no SIM: $x"; done
+  for x in 'features true true true true false' 'sim = 1' 'icc = false' 'simop = //' 'netop = //' 'line1 = null' 'subs = $' 'default = -1 -1 -1' 'answer one result 32'; do chk $L "tel $x" "no SIM: $x"; done
   chk $L 'tel emergency = -1:112 -1:911 -1:000' "... emergency numbers"
   nofail $L "no failure"; no $O/telnosim/broker.log 'UNIMPLEMENTED|FATAL|phone: .*Exception' "no unimplemented call"
 }
@@ -270,7 +270,7 @@ telecom() {
 kill $BP; wait $BP; : > $BL; : > $D/pulse; export AHL_PULSE=$D/pulse; broker   # a sound server named: microphone, and with it android.software.telecom
 ${AHL_BOX:-bash $B/box.sh} am cmd cmd telecom set-default-dialer io.github.jimbambuli.ahl.dev > $D/dialer.txt 2>&1
 am "" tcacct; has 20 'done tcacct' $L
-am "" tcin; has 15 'incall state 4 sip:anna' $L; has 8 'cs in extras hallo' $L; has 8 'incall rtt failed' $L
+am "" tcin; has 15 'incall state 4 sip:anna' $L; has 8 'cs in extras hello' $L; has 8 'incall rtt failed' $L
 am "" tcout; has 10 'incall (added|state) 4 sip:bert' $L
 am "" tcconf; has 10 'incall children 2' $L
 am "" tcend; has 10 'incall removed 7 .*conference true' $L; sleep 3
@@ -285,7 +285,7 @@ IN
   chk $L 'tc cs in answer' "... answered there"; chk $L 'tc incall state 4 sip:anna@example.org self true .*hold true' "... active, capabilities of the connection"
   # no sound server here, so no output device: Telecom's audio state has no route (with the desktop's sound server: its speaker)
   chk $L 'tc cs in audio route [0-9]' "... audio state to the connection"; chk $L 'tc incall audio [0-9]' "... and to the in-call service"
-  chk $L 'tc cs in extras hallo' "extras from the in-call service"; chk $L 'tc incall rtt failed' "RTT request, the connection refuses"
+  chk $L 'tc cs in extras hello' "extras from the in-call service"; chk $L 'tc incall rtt failed' "RTT request, the connection refuses"
   chk $L 'tc incall (added|state) 4 sip:bert@example.org' "outgoing call"
   chk $L 'tc conference = 2 calls' "conference of both calls"; chk $L 'tc incall added 4 null .*conference true' "... in the in-call service"; chk $L 'tc incall children 2' "... with its children"
   chk $L 'tc incall parent true' "... the calls know their conference"

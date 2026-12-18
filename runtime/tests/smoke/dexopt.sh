@@ -25,7 +25,7 @@
 #  - every process ends with the broker.
 # usage: dexopt.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); ok=0; : > $O/summary.txt; B=$T/broker
-rm -f $O/done $O/maps-*.txt   # of an earlier run in this OUTDIR (bau keeps its log directory): the sandbox would end at once
+rm -f $O/done $O/maps-*.txt   # of an earlier run in this OUTDIR (build keeps its log directory): the sandbox would end at once
 H=$(mktemp -d /tmp/ahl-dexopt.XXXXXX)   # short: its sockets' paths have at most 108 bytes
 mkdir -p $O/xdg $O/home; chmod 700 $O/xdg
 export HOME=$O/home XDG_RUNTIME_DIR=$O/xdg

@@ -18,7 +18,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * How long the device-ART broker lives (Entscheid 8.12.2026). AOSP's services run unchanged and keep their own state; the
+ * How long the device-ART broker lives (decision of 8.12.2026). AOSP's services run unchanged and keep their own state; the
  * broker only asks them, through their own interfaces, whether anything is left to do, as long as a device would stay on for
  * it. Work is: an app process in ActivityManagerService (persistent system apps aside: the system's own), a foreground
  * service, an app's pending alarm (AlarmManagerService keeps them in memory only: they end with it, as at a reboot) and an

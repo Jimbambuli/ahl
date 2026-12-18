@@ -4,7 +4,7 @@ the NetworkManager objects ConnectivityService reads (manager, active connection
 PropertiesChanged on the manager when the state named in the control file changes: ethernet | wifi-metered | both
 (ethernet the primary connection, wifi-metered active beside it) | none | wifi (the CTS setup's Wi-Fi alone). Its devices
 (GetDevices, GetDeviceByIpIface) with type and state; wlan0 a Wi-Fi device (WifiService: its wireless properties, an access
-point "ahl-test" and an open one, "ahl-offen"; RequestScan: a scan that ends after 0.5 s, LastScan anew); a saved
+point "ahl-test" and an open one, "ahl-open"; RequestScan: a scan that ends after 0.5 s, LastScan anew); a saved
 connection for each device (Settings), ActivateConnection; the radio switch WirelessEnabled (Set): off, the Wi-Fi
 connection ends, on again, it is active again. A state may carry "+portal" (NetworkManager's connectivity check finds a
 captive portal: Connectivity 2), "+metered" (the active devices metered: Metered 1) and "+radiooff" (WirelessEnabled off
@@ -114,7 +114,7 @@ def props(path, iface):
                 'RsnFlags': GLib.Variant('u', 0x188), 'LastSeen': GLib.Variant('i', 1000), 'Mode': GLib.Variant('u', 2), 'MaxBitrate': GLib.Variant('u', 866000),
                 'Bandwidth': GLib.Variant('u', 80)}
     if path == AP2:
-        return {'Ssid': GLib.Variant('ay', b'ahl-offen'), 'HwAddress': GLib.Variant('s', '02:00:00:00:01:02'), 'Strength': GLib.Variant('y', 40),
+        return {'Ssid': GLib.Variant('ay', b'ahl-open'), 'HwAddress': GLib.Variant('s', '02:00:00:00:01:02'), 'Strength': GLib.Variant('y', 40),
                 'Frequency': GLib.Variant('u', 2437), 'Flags': GLib.Variant('u', 0), 'WpaFlags': GLib.Variant('u', 0),
                 'RsnFlags': GLib.Variant('u', 0), 'LastSeen': GLib.Variant('i', 1000), 'Mode': GLib.Variant('u', 2), 'MaxBitrate': GLib.Variant('u', 144000),
                 'Bandwidth': GLib.Variant('u', 20)}

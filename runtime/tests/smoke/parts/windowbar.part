@@ -1,7 +1,7 @@
 # smoke part windowbar: the desktop's side of a window's bar in the Wayland bridge (windowbar.sh, a KWin test session):
 # the decoration the user's bar asks for, the world's caption and navigation bar, the bridge's shadow and resize band, the bar's requests (move, resize, window
 # menu, maximize, minimize), the change of the bar while the app runs, and the resize of a window (pendency 3r).
-# bau sources it in its group in the order of `order`; part() runs it under guard (limit: its bound in s, default 300)
+# build sources it in its group in the order of `order`; part() runs it under guard (limit: its bound in s, default 300)
 group=2
 order=267
 files="appdrive.py mutterseat.py windowbar.sh windowshot.py"
