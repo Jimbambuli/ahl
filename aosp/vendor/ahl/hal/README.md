@@ -232,3 +232,25 @@ peer-to-peer; smart cards through a reader are pcscd's (PC/SC). An NCI HAL on ne
 side of NCI from what neard gives, a re-implementation of NCI rather than a HAL (AHL 8.3 §8: no hardware feature made up). So
 the world has no NFC: no `android.hardware.nfc*` feature, no NFC service (`NfcAdapter.getDefaultAdapter` is null), as on a
 device without NFC (decision of 18.12.2026).
+
+## No HAL at all: USB host devices (decisions of 18.12.2026)
+
+AOSP's `UsbHostManager` finds devices itself in `/dev/bus/usb` (libusbhost) and opens them in the system process; AOSP's USB
+HAL (`IUsb`) is about the device's own ports, not about devices on them. In the Flatpak the world has no `/dev/bus/usb`: the
+desktop gives USB devices through its USB portal (`org.freedesktop.portal.Usb`), each device only after its user's yes in the
+desktop's dialog. So there is no HAL; `UsbService` is AOSP's with one patch (`frameworks-base-0038`): its `UsbHostManager`
+has its devices from a `UsbHostManager.Portal`, the broker's `ahl.HostUsb` on the portal (over the desktop bridge).
+
+| A device | Here |
+|---|---|
+| USB host is a feature of the device | `android.hardware.usb.host` and `UsbService` when the portal had a device at the world's start (`device-world.sh`) |
+| the system reads every device's descriptors at once | before the user's yes the portal tells vendor, product, names, version and serial number, no class and no configurations (decision U3): the app's list has the device without them; with the yes it has its descriptors |
+| AOSP leaves hubs and HID boot devices (keyboard, mouse) out by their class | hubs: the devices the portal names as another's parent and those without a parent (root hubs; the manifest's `--usb=all` makes every device enumerable); an empty external hub and a HID boot device only once their descriptors are known: after the user's yes the device is refused, detached and released at the portal |
+| `requestPermission`: the system's dialog (`UsbPermissionActivity`) | the desktop's dialog (the portal's `AcquireDevices`), its answer the app's permission (decision U2); `openDevice` of a device the app has Android's permission for but the user has not given yet asks the desktop first |
+| `openDevice`: the system opens the device | the portal's descriptor of it (writable where the desktop gives the user the device, else read only: descriptors, no transfers) |
+| the names of configurations and interfaces from the device's strings | none: the system cannot ask the device through its address; the device's names are the portal's |
+| USB audio and MIDI devices through the kernel's ALSA | not through Android: the desktop's PipeWire has the sound devices |
+
+Named limit U4: natively (not in a Flatpak) the portal gives a program of the host no device (it has no app id), so a native
+world has no USB. Not tested: transfers (`tests/smoke/usb.sh` has a fake portal whose descriptor is a file of descriptors);
+they need a real device (the hardware run with the owner).

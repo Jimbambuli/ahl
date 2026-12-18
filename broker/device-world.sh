@@ -101,6 +101,16 @@ if grep -qx location $V/location; then mkdir -p $WP/product/etc/permissions
 if grep -qx modem $V/modem; then mkdir -p $WP/product/etc/permissions
   printf '<permissions>\n    <feature name="android.hardware.telephony" />\n    <feature name="android.hardware.telephony.radio.access" />\n    <feature name="android.hardware.telephony.subscription" />\n</permissions>\n' \
     > $WP/product/etc/permissions/android.hardware.telephony.xml; fi
+# USB host (AHL 8.3 §8: USB portal, decisions of 18.12.2026): the devices of the desktop's USB portal (ahl.HostUsb). With a
+# device of the portal now (EnumerateDevices; a root hub counts: the machine has USB) the world starts with the hardware
+# feature android.hardware.usb.host (frameworks/native/data/etc/android.hardware.usb.host.xml) and UsbService; else with
+# neither, as a device without a USB host port. Natively the portal gives a program of the host no device (no app id:
+# named limit U4); in the Flatpak those the manifest allows (--usb=all), each opened only with the user's yes
+: > $V/usb
+env -u LD_PRELOAD -u LD_LIBRARY_PATH timeout 10 gdbus call --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop \
+  --method org.freedesktop.portal.Usb.EnumerateDevices "@a{sv} {}" > $V/usb 2>> $V/usb.log || true
+if grep -q '^(\[(' $V/usb; then mkdir -p $WP/product/etc/permissions
+  printf '<permissions>\n    <feature name="android.hardware.usb.host" />\n</permissions>\n' > $WP/product/etc/permissions/android.hardware.usb.host.xml; fi
 # Cameras (AHL 8.3 §8): the desktop's first camera is the device's camera on the back and on the front (hal/camera). With a
 # camera of the desktop now (the camera helper lists them, native/camera.c; no consent is asked for a list) the world
 # starts with the hardware features of both (frameworks/native/data/etc/android.hardware.camera.xml, ...camera.front.xml),

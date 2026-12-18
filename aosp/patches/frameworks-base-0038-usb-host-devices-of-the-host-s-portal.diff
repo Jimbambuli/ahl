@@ -1,0 +1,359 @@
+USB host devices of the host's USB portal, where the system has no /dev/bus/usb of its own
+
+A system in a sandbox (AHL: Android's system services in a Flatpak, AHL 8.3 §8 Hardware: USB portal) opens no device of the
+host's kernel; the host gives USB devices through its USB portal (xdg-desktop-portal's org.freedesktop.portal.Usb): it tells
+a device's vendor, product, names, version and serial number, and hands out the device's usbfs file descriptor once the
+host's user agrees in the host's dialog. Such a host registers a UsbHostManager.Portal as a local service before UsbService
+starts; UsbHostManager then has its devices from it instead of watching /dev/bus/usb (libusbhost):
+- a device of the portal is in the device list as the portal tells it, without class and configurations, until the user
+  agrees; ACTION_USB_DEVICE_ATTACHED and _DETACHED as the portal's devices come and go;
+- requestDevicePermission asks the portal (its dialog, not the system's UsbPermissionActivity) and the answer is the app's
+  permission; with the yes the device has its descriptors (read from the portal's descriptor, as usbfs gives them), is in
+  the list with them and in the result's EXTRA_DEVICE; the deny list (hubs, HID boot devices) applies to them, a device on
+  it is released and removed; strings are the portal's, the system cannot read them through the device's address;
+- openDevice hands out the portal's descriptor (a duplicate); a device the app has Android's permission for but the user has
+  not given yet asks the portal first, outside UsbHostManager's lock.
+Without a Portal nothing changes.
+
+diff --git a/services/usb/java/com/android/server/usb/UsbHostManager.java b/services/usb/java/com/android/server/usb/UsbHostManager.java
+--- a/services/usb/java/com/android/server/usb/UsbHostManager.java
++++ b/services/usb/java/com/android/server/usb/UsbHostManager.java
+@@ -21,13 +21,19 @@
+ 
+ import android.annotation.NonNull;
+ import android.annotation.Nullable;
++import android.app.PendingIntent;
+ import android.content.ComponentName;
+ import android.content.Context;
++import android.content.Intent;
+ import android.content.pm.PackageManager;
++import android.hardware.usb.UsbConfiguration;
+ import android.hardware.usb.UsbConstants;
+ import android.hardware.usb.UsbDevice;
++import android.hardware.usb.UsbManager;
+ import android.os.Bundle;
+ import android.os.ParcelFileDescriptor;
++import android.system.ErrnoException;
++import android.system.Os;
+ import android.service.ServiceProtoEnums;
+ import android.service.usb.UsbConnectionRecordProto;
+ import android.service.usb.UsbHostManagerProto;
+@@ -40,6 +46,7 @@
+ import com.android.internal.util.FrameworkStatsLog;
+ import com.android.internal.util.IndentingPrintWriter;
+ import com.android.internal.util.dump.DualDumpOutputStream;
++import com.android.server.LocalServices;
+ import com.android.server.usb.descriptors.UsbDescriptor;
+ import com.android.server.usb.descriptors.UsbDescriptorParser;
+ import com.android.server.usb.descriptors.UsbDeviceDescriptor;
+@@ -49,6 +56,8 @@
+ 
+ import libcore.io.IoUtils;
+ 
++import java.io.ByteArrayOutputStream;
++import java.io.IOException;
+ import java.text.SimpleDateFormat;
+ import java.util.ArrayList;
+ import java.util.Date;
+@@ -56,6 +65,9 @@
+ import java.util.HashSet;
+ import java.util.LinkedList;
+ import java.util.Random;
++import java.util.concurrent.CompletableFuture;
++import java.util.concurrent.ExecutionException;
++import java.util.function.Consumer;
+ 
+ /**
+  * UsbHostManager manages USB state in host mode.
+@@ -106,6 +118,39 @@
+     private final Random mRandom = new Random();
+     private final boolean mHasMidiFeature;
+ 
++    /**
++     * The USB devices of a host whose kernel devices the system cannot open itself (the system of a sandbox, without
++     * /dev/bus/usb): those of the host's USB portal, a local service registered before UsbService starts. The portal tells
++     * a device's vendor, product, names, version and serial number; its descriptors come with its file descriptor, which
++     * the host gives once its user agrees (the host's dialog). With a portal UsbHostManager does not watch /dev/bus/usb;
++     * the host's user's answer is the app's permission (requestDevicePermission), and openDevice hands out the portal's
++     * descriptor.
++     */
++    public interface Portal {
++        /** The portal's devices from now on: those there now and those that come added, those that go removed. */
++        void start(PortalListener listener);
++        /** Asks the host's user for the device; its usbfs file descriptor, or null (refused or gone), once answered. */
++        void acquire(String deviceAddress, Consumer<ParcelFileDescriptor> result);
++        /** The device is not wanted (refused by the system after its descriptors). */
++        void release(String deviceAddress);
++    }
++
++    /** The devices of a {@link Portal}. */
++    public interface PortalListener {
++        /** A device of the portal (its address: its usbfs path). Version: bcdDevice as UsbDeviceDescriptor gives it. */
++        void added(String deviceAddress, int vendorId, int productId, @Nullable String manufacturer,
++                @Nullable String product, @NonNull String version, @Nullable String serial);
++        void removed(String deviceAddress);
++    }
++
++    private Portal mPortal;
++    // the file descriptors of the portal's devices the host's user gave
++    @GuardedBy("mLock")
++    private final HashMap<String, ParcelFileDescriptor> mPortalFds = new HashMap<>();
++    // the serial numbers the portal told (the system cannot read the devices' strings)
++    @GuardedBy("mLock")
++    private final HashMap<String, String> mPortalSerials = new HashMap<>();
++
+     /*
+      * ConnectionRecord
+      * Stores connection/disconnection data.
+@@ -493,6 +538,8 @@
+         }
+ 
+         synchronized (mLock) {
++            IoUtils.closeQuietly(mPortalFds.remove(deviceAddress));
++            mPortalSerials.remove(deviceAddress);
+             UsbDevice device = mDevices.remove(deviceAddress);
+             if (device != null) {
+                 Slog.d(TAG, "Removed device at " + deviceAddress + ": " + device.getProductName());
+@@ -533,6 +580,23 @@
+     }
+ 
+     public void systemReady() {
++        mPortal = LocalServices.getService(Portal.class);
++        if (mPortal != null) {
++            mPortal.start(new PortalListener() {
++                @Override
++                public void added(String deviceAddress, int vendorId, int productId,
++                        String manufacturer, String product, String version, String serial) {
++                    portalDeviceAdded(deviceAddress, vendorId, productId, manufacturer, product,
++                            version, serial);
++                }
++
++                @Override
++                public void removed(String deviceAddress) {
++                    usbDeviceRemoved(deviceAddress);
++                }
++            });
++            return;
++        }
+         synchronized (mLock) {
+             // Create a thread to call into native code to wait for USB host events.
+             // This thread will call us back on usbDeviceAdded and usbDeviceRemoved.
+@@ -567,7 +631,202 @@
+             }
+ 
+             permissions.checkPermission(device, packageName, pid, uid);
+-            return nativeOpenDevice(deviceAddress);
++            if (mPortal == null) {
++                return nativeOpenDevice(deviceAddress);
++            }
++            ParcelFileDescriptor fd = mPortalFds.get(deviceAddress);
++            if (fd != null) {
++                return dup(fd);
++            }
++        }
++        // the host's user decides first (the portal's dialog), without the lock
++        CompletableFuture<UsbDevice> acquired = new CompletableFuture<>();
++        mPortal.acquire(deviceAddress, fd -> acquired.complete(portalAcquired(deviceAddress, fd)));
++        UsbDevice device;
++        try {
++            device = acquired.get();
++        } catch (InterruptedException | ExecutionException e) {
++            return null;
++        }
++        if (device == null) {
++            return null;
++        }
++        permissions.checkPermission(device, packageName, pid, uid);
++        synchronized (mLock) {
++            ParcelFileDescriptor fd = mPortalFds.get(deviceAddress);
++            return fd != null ? dup(fd) : null;
++        }
++    }
++
++    private static ParcelFileDescriptor dup(ParcelFileDescriptor fd) {
++        try {
++            return fd.dup();
++        } catch (IOException e) {
++            Slog.e(TAG, "Cannot duplicate the portal's descriptor", e);
++            return null;
++        }
++    }
++
++    /**
++     * A device of the portal: what the portal tells of it before the user agrees (no class, no configurations).
++     * AOSP leaves hubs out; the portal names a hub only through the devices on it (the portal's side leaves them out).
++     */
++    private void portalDeviceAdded(String deviceAddress, int vendorId, int productId,
++            String manufacturer, String product, String version, String serial) {
++        if (isDenyListed(deviceAddress)) {
++            return;
++        }
++        synchronized (mLock) {
++            if (mDevices.get(deviceAddress) != null) {
++                Slog.w(TAG, "device already on mDevices list: " + deviceAddress);
++                return;
++            }
++            UsbDevice newDevice = buildPortalDevice(new UsbDevice.Builder(deviceAddress, vendorId,
++                    productId, 0, 0, 0, manufacturer, product, version, new UsbConfiguration[0],
++                    serial, false, false, false, false, false));
++            mDevices.put(deviceAddress, newDevice);
++            mPortalSerials.put(deviceAddress, serial);
++            Slog.d(TAG, "Added device " + newDevice + " (the host's USB portal: its descriptors"
++                    + " once the user agrees)");
++            ComponentName usbDeviceConnectionHandler = getUsbDeviceConnectionHandler();
++            if (usbDeviceConnectionHandler == null) {
++                getCurrentUserSettings().deviceAttached(newDevice);
++            } else {
++                getCurrentUserSettings().deviceAttachedForFixedHandler(newDevice,
++                        usbDeviceConnectionHandler);
++            }
++        }
++    }
++
++    private UsbDevice buildPortalDevice(UsbDevice.Builder builder) {
++        UsbSerialReader serialNumberReader = new UsbSerialReader(mContext, mPermissionManager,
++                builder.serialNumber);
++        UsbDevice device = builder.build(serialNumberReader);
++        serialNumberReader.setDevice(device);
++        return device;
++    }
++
++    /**
++     * The portal's descriptor of a device the user gave (null: refused): the device from its descriptors, which a read of
++     * the descriptor gives as usbfs does, in mDevices; null if it is gone or on AOSP's deny list (then released at the
++     * portal and removed). Its strings are the portal's: the system cannot read them through the device's address.
++     */
++    private UsbDevice portalAcquired(String deviceAddress, ParcelFileDescriptor fd) {
++        if (fd == null) {
++            return null;
++        }
++        byte[] descriptors;
++        try {
++            descriptors = readDescriptors(fd);
++        } catch (ErrnoException e) {
++            Slog.e(TAG, "Cannot read the descriptors of " + deviceAddress, e);
++            descriptors = null;
++        }
++        UsbDescriptorParser parser = descriptors == null ? null
++                : new UsbDescriptorParser(deviceAddress, descriptors);
++        UsbDeviceDescriptor deviceDescriptor = parser == null ? null : parser.getDeviceDescriptor();
++        boolean denied = deviceDescriptor == null
++                || isDenyListed(deviceDescriptor.getDevClass(), deviceDescriptor.getDevSubClass())
++                || (deviceDescriptor.getDevClass() == UsbConstants.USB_CLASS_PER_INTERFACE
++                        && !checkUsbInterfacesDenyListed(parser));
++        synchronized (mLock) {
++            UsbDevice known = mDevices.get(deviceAddress);
++            if (known == null || denied) {
++                IoUtils.closeQuietly(fd);
++                if (known != null) {
++                    Slog.d(TAG, "The portal's device " + deviceAddress + " is not for apps");
++                }
++            } else {
++                UsbDevice.Builder parsed = parser.toAndroidUsbDeviceBuilder();
++                UsbDevice d = parsed == null ? null : buildPortalDevice(parsed);
++                if (d == null) {
++                    IoUtils.closeQuietly(fd);
++                    denied = true;
++                } else {
++                    UsbConfiguration[] configs = new UsbConfiguration[d.getConfigurationCount()];
++                    for (int i = 0; i < configs.length; i++) {
++                        configs[i] = d.getConfiguration(i);
++                    }
++                    UsbDevice full = buildPortalDevice(new UsbDevice.Builder(deviceAddress,
++                            d.getVendorId(), d.getProductId(), d.getDeviceClass(),
++                            d.getDeviceSubclass(), d.getDeviceProtocol(),
++                            known.getManufacturerName(), known.getProductName(), d.getVersion(),
++                            configs, mPortalSerials.get(deviceAddress),
++                            d.getHasAudioPlayback(), d.getHasAudioCapture(), d.getHasMidi(),
++                            d.getHasVideoPlayback(), d.getHasVideoCapture()));
++                    IoUtils.closeQuietly(mPortalFds.put(deviceAddress, fd));
++                    mDevices.put(deviceAddress, full);
++                    addConnectionRecord(deviceAddress, ConnectionRecord.CONNECT, descriptors);
++                    Slog.d(TAG, "The portal gave device " + full);
++                    return full;
++                }
++            }
++        }
++        if (denied) {
++            mPortal.release(deviceAddress);
++            usbDeviceRemoved(deviceAddress);
++        }
++        return null;
++    }
++
++    private static byte[] readDescriptors(ParcelFileDescriptor fd) throws ErrnoException {
++        ByteArrayOutputStream out = new ByteArrayOutputStream();
++        byte[] buffer = new byte[4096];
++        for (long offset = 0;;) {
++            int n = Os.pread(fd.getFileDescriptor(), buffer, 0, buffer.length, offset);
++            if (n <= 0) {
++                return out.toByteArray();
++            }
++            out.write(buffer, 0, n);
++            offset += n;
++        }
++    }
++
++    /**
++     * requestDevicePermission of a portal's device: the host's user decides (the portal's dialog, no dialog of the system),
++     * the answer is the app's permission; the result's device has the descriptors. False: no portal (the system's dialog).
++     */
++    public boolean requestPortalPermission(UsbDevice device, UsbUserPermissionManager permissions,
++            String packageName, PendingIntent pi, int pid, int uid) {
++        if (mPortal == null) {
++            return false;
++        }
++        String deviceAddress = device.getDeviceName();
++        // compare uid with packageName to foil apps pretending to be someone else (as UsbUserPermissionManager does)
++        try {
++            if (mContext.getPackageManager().getApplicationInfo(packageName, 0).uid != uid) {
++                throw new IllegalArgumentException("package " + packageName + " not found");
++            }
++        } catch (PackageManager.NameNotFoundException e) {
++            throw new IllegalArgumentException("package " + packageName + " not found");
++        }
++        synchronized (mLock) {
++            UsbDevice known = mDevices.get(deviceAddress);
++            if (known != null && mPortalFds.containsKey(deviceAddress)
++                    && permissions.hasPermission(known, packageName, pid, uid)) {
++                sendPermission(pi, known, true);
++                return true;
++            }
++        }
++        mPortal.acquire(deviceAddress, fd -> {
++            UsbDevice full = portalAcquired(deviceAddress, fd);
++            if (full != null) {
++                permissions.grantDevicePermission(full, uid);
++            }
++            sendPermission(pi, full != null ? full : device,
++                    full != null && permissions.hasPermission(full, packageName, pid, uid));
++        });
++        return true;
++    }
++
++    private void sendPermission(PendingIntent pi, UsbDevice device, boolean granted) {
++        Intent intent = new Intent();
++        intent.putExtra(UsbManager.EXTRA_DEVICE, device);
++        intent.putExtra(UsbManager.EXTRA_PERMISSION_GRANTED, granted);
++        try {
++            pi.send(mContext, 0, intent);
++        } catch (PendingIntent.CanceledException e) {
++            if (DEBUG) Slog.d(TAG, "requestPermission PendingIntent was cancelled");
+         }
+     }
+ 
+diff --git a/services/usb/java/com/android/server/usb/UsbService.java b/services/usb/java/com/android/server/usb/UsbService.java
+--- a/services/usb/java/com/android/server/usb/UsbService.java
++++ b/services/usb/java/com/android/server/usb/UsbService.java
+@@ -751,6 +751,11 @@
+ 
+         final long token = Binder.clearCallingIdentity();
+         try {
++            // a device of the host's USB portal: the host's user decides (UsbHostManager.Portal)
++            if (mHostManager != null && mHostManager.requestPortalPermission(device,
++                    getPermissionsForUser(userId), packageName, pi, pid, uid)) {
++                return;
++            }
+             getPermissionsForUser(userId).requestPermission(device, packageName, pi, pid, uid);
+         } finally {
+             Binder.restoreCallingIdentity(token);
