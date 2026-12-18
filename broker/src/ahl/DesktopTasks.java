@@ -47,7 +47,8 @@ import java.nio.charset.StandardCharsets;
  * HOME (the home key, the intent HOME: the home screen's activity started) minimizes every window of the world's apps, as
  * the desktop's "show the desktop" (owner's decision 17.12.2026, G8c): the home screen is no window, the apps' activities
  * stop behind it as on a device.
- * Lines on /dev/socket/desktop/tasks (the bridge's connection): in "close ID", "focus ID", "blur ID", "outside", "inside",
+ * Lines on /dev/socket/desktop/tasks (the bridge's connection): in "close ID" (of a system dialog's window, ID < 0: Back to
+ * it, closeDialog), "focus ID", "blur ID", "outside", "inside",
  * "refused ID ACTIVE", "clip offer N TYPES" (the desktop's selection, DesktopClipboard), "dialog ID W H" (a window of a system's
  * dialog of no task, ID < 0: made, or its new size in display pixels; "gone ID" when it went: the dialog's caption, WindowBar),
  * "resize ID W H" (display pixels), "scale S", "decoration ID client|server" (what the compositor does with the window) and
@@ -211,7 +212,9 @@ final class DesktopTasks {
                 D.log("desktop tasks: " + line);
                 long token = Binder.clearCallingIdentity();
                 try {
-                    if (w[0].equals("close")) {
+                    if (w[0].equals("close") && id < 0) {
+                        closeDialog(id);
+                    } else if (w[0].equals("close")) {
                         close(atm, id);
                     } else if (w[0].equals("dialog") && w.length > 3 && id < 0) {   // a system dialog's window: its caption
                         dialogs.add(id);
@@ -522,6 +525,19 @@ final class DesktopTasks {
         D.log("desktop tasks: task " + id + " removed: " + removed);
         // its window goes now: after the last task's layers SurfaceFlinger may compose no further frame
         if (removed) send("removed " + id);
+    }
+
+    /**
+     * The desktop closed a system dialog's window (the bridge tells it while the dialog is the top one of the world's windows
+     * and the desktop's active one): Back to it, the focused window, as its Escape key (Dialog.cancel: the crash dialog
+     * closes the app, as its button does; one that cannot be cancelled stays).
+     */
+    private static void closeDialog(int id) {
+        if (!dialogs.contains(id)) return;
+        D.log("desktop tasks: dialog " + id + " closed on the desktop: Back to it");
+        long now = android.os.SystemClock.uptimeMillis();
+        DesktopBack.inject(android.view.Display.DEFAULT_DISPLAY, now, android.view.KeyEvent.ACTION_DOWN, 0);
+        DesktopBack.inject(android.view.Display.DEFAULT_DISPLAY, now, android.view.KeyEvent.ACTION_UP, 0);
     }
 
     static com.android.server.wm.ActivityTaskManagerService served() { return served; }

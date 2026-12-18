@@ -726,11 +726,25 @@ void toplevelConfigure(void* data, xdg_toplevel*, int32_t width, int32_t height,
         }
     }
 }
+// The desktop closes a window: a task's is removed (the broker); a system dialog's gets Back, as its Escape key does
+// (Dialog.cancel: the crash dialog closes the app as its button does; one that cannot be cancelled, the ANR dialog, stays
+// and is answered in it). Back goes to Android's focused window: told only while the dialog is the top one of Android's
+// windows and the desktop's active one, else answered in the dialog
 void toplevelClose(void* data, xdg_toplevel*) {
     auto* t = static_cast<State::Task*>(data);
-    if (t->system()) {   // a dialog of the system is answered in it (its buttons), as on a device
-        ALOGI("hwc3-wayland: task %d: the desktop's close of a system dialog: answered in the dialog", t->id);
-        return;
+    if (t->system()) {
+        bool top = true;
+        {
+            std::scoped_lock l(t->st->mu);
+            for (auto& [id, o] : t->st->tasks)
+                if (o.get() != t && o->toplevel != nullptr && !o->covered() && o->z > t->z) top = false;
+        }
+        if (!top || !t->activated) {
+            ALOGI("hwc3-wayland: task %d: the desktop's close of a system dialog %s: answered in the dialog", t->id,
+                  top ? "not active" : "below another window of Android's");
+            return;
+        }
+        ALOGI("hwc3-wayland: task %d: the desktop's close of a system dialog: Back to it", t->id);
     }
     t->st->tell("close %d", t->id);
 }
