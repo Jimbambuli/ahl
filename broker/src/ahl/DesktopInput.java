@@ -11,11 +11,11 @@ import java.nio.charset.StandardCharsets;
 /**
  * The desktop's text input (owner's decision 18.12.2026, G6 way A; AHL 8.3 §7: text-input-v3, §9: Android's IME replaced by
  * the desktop's input). The world's only input method is AhlInputMethod's DesktopInputMethod (aosp/vendor/ahl/inputmethod,
- * in this process); InputMethodManagerService is unchanged and gives it the focused editor's InputConnection as to any IME.
+ * a process of its own with the system's uid); InputMethodManagerService is unchanged and gives it the focused editor's InputConnection as to any IME.
  * This class joins it to the Wayland bridge's zwp_text_input_v3 (composer3), on the socket of the desktop's tasks
  * (DesktopTasks):
  *  - the input method attaches to ahl.desktop_input (apps do not find it: Broker.Sm.canFind "ahl."; only the system's uid
- *    may call it) and tells the editor's state: "on TYPE OPTIONS" becomes the bridge's "ime on HINT PURPOSE" (text-input-v3's
+ *    may call it, the input method's) and tells the editor's state: "on TYPE OPTIONS" becomes the bridge's "ime on HINT PURPOSE" (text-input-v3's
  *    content type from the editor's inputType and imeOptions: content()), "off", "text HEX CURSOR ANCHOR" (the text around
  *    the cursor, UTF-8 in hex, byte offsets) and "cursor X Y W H" (the insertion marker, display pixels) go on as "ime ...";
  *    the bridge enables text input while an editor is on and a window of the world has the keyboard;
@@ -43,8 +43,7 @@ final class DesktopInput {
         D.log("desktop input: the world's input method (AhlInputMethod) and the desktop's text input (the Wayland bridge)");
     }
 
-    /** ahl.desktop_input: the input method's attach and its editor's state; the system's uid only (the input method runs in
-     *  this process) */
+    /** ahl.desktop_input: the input method's attach and its editor's state; the system's uid only (the input method's) */
     static final class Service extends Binder {
         @Override protected boolean onTransact(int code, Parcel data, Parcel reply, int flags) throws RemoteException {
             if (code != ATTACH && code != STATE) return super.onTransact(code, data, reply, flags);

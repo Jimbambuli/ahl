@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The world's input method: the desktop's text input for the focused editor (DesktopInputMethod), in the system process. -->
+<!-- The world's input method: the desktop's text input for the focused editor (DesktopInputMethod), in a process of its own as
+     a device's input method, with the system's uid (it reaches the broker's ahl.desktop_input, which apps do not find). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.jimbambuli.ahl.inputmethod"
     android:sharedUserId="android.uid.system">
-    <application android:label="@string/name" android:process="system" android:directBootAware="true">
+    <application android:label="@string/name" android:directBootAware="true">
         <service android:name=".DesktopInputMethod" android:label="@string/name" android:exported="true"
             android:permission="android.permission.BIND_INPUT_METHOD">
             <intent-filter>

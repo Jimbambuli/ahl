@@ -21,7 +21,7 @@ import java.nio.charset.StandardCharsets;
  * window of its own: the desktop's input method shows what it shows (its candidates, its panel, a virtual keyboard); keys
  * of the desktop's keyboard reach the app as they do without an input method (InputMethodService passes on what it does
  * not handle).
- * The broker's ahl.desktop_input (in this process) is its side of the Wayland bridge's zwp_text_input_v3:
+ * The broker's ahl.desktop_input (the system's uid only) is its side of the Wayland bridge's zwp_text_input_v3:
  *  - to the desktop: "on TYPE OPTIONS" when an editor starts input (EditorInfo's inputType and imeOptions), "off" when it
  *    ends, "text HEX CURSOR ANCHOR" the text around the cursor (UTF-8, hex; byte offsets; at most MAX_TEXT bytes; none for
  *    a password), "cursor X Y W H" the insertion marker on the display (CursorAnchorInfo, display pixels);
