@@ -349,8 +349,8 @@ struct WaylandFrameComposer::State {
         uint64_t seen = 0;    // the last frame that had it
     };
     // a window of the desktop: a task's (id > 0), or a window of no task (id < 0, windowOf): a system dialog's, which the
-    // broker knows only for its caption ("dialog", "decoration", "gone"; its "move"), or an app's (uid); the size of a window
-    // of no task is Android's (the desktop's sizes are not asked for)
+    // broker knows only for its caption ("dialog", "decoration", "gone"; its "move"), or an app's (uid; as a toplevel of its
+    // own the same caption, its app's name); the size of a window of no task is Android's (the desktop's sizes are not asked for)
     struct Task {
         State* st = nullptr;
         int32_t id = 0, x = 0, y = 0, w = 0, h = 0;
@@ -1900,11 +1900,10 @@ void State::createToplevel(Task* t, const std::string& title, const std::string&
         t->framed = true;
         ALOGI("hwc3-wayland: task %d: decoration client side (the compositor has no xdg-decoration)", t->id);
         tell("decoration %d client", t->id);
-    } else if (t->uid == 0) {   // a system dialog's: the broker's caption above it (no shadow or band: Android's size)
+    } else {   // a window of no task, a system dialog's or an app's: the broker's caption above it (no shadow or band:
+        // Android's size), as the desktop would decorate it (owner's decisions 17.12.2026 G10 A, 18.12.2026 G3)
         ALOGI("hwc3-wayland: task %d: decoration client side (the compositor has no xdg-decoration): the broker's caption", t->id);
         tell("decoration %d client", t->id);
-    } else {   // an app's window of no task: as Android shows it, no caption (its app draws what it has)
-        ALOGI("hwc3-wayland: task %d: no decoration (the compositor has no xdg-decoration)", t->id);
     }
     if (t->system()) {   // Android's size: the desktop is asked not to change it
         xdg_toplevel_set_min_size(t->toplevel, logical(t->w), logical(t->h));
@@ -1932,7 +1931,8 @@ void State::createSystemToplevel(Task* t) {
 // An app's window of no task (owner's decision 18.12.2026, G3; mu held): over the topmost window of its app that the desktop
 // shows, a popup of that window at Android's place relative to it, which takes no grab (B: its own toast view, an overlay
 // while the app is in front); else a toplevel of its own named as its app, once the broker told the app of the uid, the
-// child of a window of its app where there is one (A: an overlay of an app without a window shown). It is not activated:
+// child of a window of its app where there is one (A: an overlay of an app without a window shown), with the broker's caption
+// where the desktop does not decorate it, as a system dialog's (G10 A: its app's name, a drag moves it). It is not activated:
 // whether it takes the focus is the compositor's policy (it shows over the app, as on a device)
 void State::placeAppWindow(Task* t) {
     if (t->surface != nullptr || t->dismissed) return;
@@ -1962,6 +1962,7 @@ void State::placeAppWindow(Task* t) {
         ALOGI("hwc3-wayland: task %d: no window of uid %d shown: a toplevel of its own once the broker named its app", t->id, t->uid);
         return;
     }
+    tell("dialog %d %d %d %d", t->id, t->w, t->h, t->uid);   // the broker's caption of it (the app's name), as a system dialog's
     createToplevel(t, named->second.second, named->second.first, any != nullptr ? any->toplevel : nullptr);
     if (any != nullptr) ALOGI("hwc3-wayland: task %d: the child of task %d's window (xdg_toplevel.set_parent)", t->id, any->id);
 }
@@ -2363,7 +2364,7 @@ void State::releaseHeld() {
 // does; client also without the protocol) and "state ID [maximized] [fullscreen] [tiled]"; of a system dialog's window (ID
 // < 0) "dialog ID W H" (made, a new size: display pixels), "decoration ID client|server" and "gone ID", for its caption, which
 // asks "move ID"; of an app's window of no task that is a toplevel of its own "owner UID", answered "owner UID APPID TITLE"
-// (the app of UID, the window's name)
+// (the app of UID, the window's name), and its caption's as a system dialog's, "dialog ID W H UID" (the app's name)
 // the broker's "ime ..." (State::textInput)
 void State::textLine(const std::string& line) {
     uint32_t hint = 0, purpose = 0;
@@ -2709,6 +2710,7 @@ void State::layout(Display* display, int64_t now) {
             xdg_toplevel_set_min_size(t->toplevel, logical(t->w), logical(t->h));
             xdg_toplevel_set_max_size(t->toplevel, logical(t->w), logical(t->h));
             if (t->uid == 0) tell("dialog %d %d %d", id, t->w, t->h);
+            else tell("dialog %d %d %d %d", id, t->w, t->h, t->uid);
         }
         if (t->uid != 0) {   // an app's window of no task: placed below, once its app's windows are known in this frame
             if (fresh)
@@ -3100,8 +3102,9 @@ void State::loop() {
                     continue;
                 }
                 if (it->second->surface != nullptr) {
+                    const bool caption = it->second->uid == 0 || it->second->toplevel != nullptr;   // (not a popup's)
                     destroyToplevel(it->second.get());
-                    if (it->second->uid == 0) tell("gone %d", it->first);   // (a system dialog's: its caption goes)
+                    if (caption) tell("gone %d", it->first);   // (a toplevel of no task: its caption goes)
                 } else {
                     ALOGI("hwc3-wayland: task %d: gone before the broker told its app, no window", it->first);
                 }
