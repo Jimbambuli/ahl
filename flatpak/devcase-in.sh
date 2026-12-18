@@ -126,7 +126,7 @@ world_end() {   # the world's processes: the broker ends, device-world.sh ends t
   # a world whose data the next start reads ends as apk-starter stop ends it: AOSP's shutdown (ShutdownThread), whose services
   # write what they keep in memory first (the runtime permissions: Settings writes them up to 2 s after a change; 17.12.: case
   # bt, its app's permissions granted at the install, the world ended 1 s later, gone at the next start)
-  case $C in bt|gamepad|sensors|phone|keep|entries|camdialog|update|update2)
+  case $C in bt|gamepad|sensors|phone|fprint|keep|entries|camdialog|update|update2)
     timeout 30 bash $B/box.sh am shutdown > $O/shutdown$WS.txt 2>&1; echo "shutdown rc $?" >> $O/shutdown$WS.txt
     for i in $(seq 250); do kill -0 $w 2> /dev/null || break; sleep 0.1; done;; esac
   kill $(cat /proc/$w/task/$w/children) 2> /dev/null
@@ -134,7 +134,7 @@ world_end() {   # the world's processes: the broker ends, device-world.sh ends t
 }
 # keep2: the second start of case keep (devcase.sh runs the Flatpak again: the world's end ends this shell), its own logs
 # update2, update3: the starts of case update after the Flatpak's update and once more (devcase.sh)
-WS=; case $C in keep2|update2|entries2|gamepad2|sensors2|magnet2|phone2|bt2|camdialog2|idleend2) WS=2;; update3) WS=3;; esac
+WS=; case $C in keep2|update2|entries2|gamepad2|sensors2|magnet2|phone2|fprint2|bt2|camdialog2|idleend2) WS=2;; update3) WS=3;; esac
 case $C in magnet*) export SENSORFW_SOCKET_PATH=$O/sensord.sock;; esac   # the fake SensorFW's data socket (devcase.sh), not the machine's /run/sensord.sock
 case $C in entries*) export AHL_DESKTOP_DATA=portal;; esac   # as apk-starter in a Flatpak: the DynamicLauncher portal (devcase.sh: a fake one)
 [ "$C" = fds ] && export AHL_BOX_TRACE=1   # fds: every portal call of box.sh in the roles' logs (devcase.sh counts them)
@@ -284,6 +284,22 @@ case $C in
     sh activity start-activity -W -f 0x18000000 -n $P/.Main --es url telstate >> $O/start2.txt 2>&1; lwait 'DEV done telstate' 30   # a task of its own (the watching one stays)
     grep -ah 'DEV ' $L | sed 's/.*\(DEV .*\)/\1/' > $O/app2.txt
     timeout 60 bash $B/box.sh am cmd dumpsys activity processes > $O/processes2.txt 2>&1; sh package list packages -U > $O/installed2.txt 2>&1;;
+  fprint)   # without the right to talk to fprintd (devcase.sh: --system-no-talk-name): what the app has of a fingerprint reader
+    sh package install -S $(stat -c %s $A/dev.apk) < $A/dev.apk >> $O/install.txt 2>&1
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.dev/.Main --es url biocaps >> $O/start.txt 2>&1
+    for i in $(seq 300); do grep -qs 'DEV done biocaps' $O/logcat.txt && break; sleep 0.1; done
+    grep -ah 'DEV ' $O/logcat.txt | sed 's/.*\(DEV .*\)/\1/' > $O/app.txt; cp $O/fprintfake.log $O/fprintfake-1.log;;
+  fprint2)   # the next start, with the manifest's rights: the desktop's fingers, then FingerprintManager: a match (the fake's control OUTDIR/fprint.ctl)
+    L=$O/logcat2.txt; lwait() { for i in $(seq $(( $2 * 10 ))); do grep -aqE "$1" $L && return 0; sleep 0.1; done; return 1; }
+    P=io.github.jimbambuli.ahl.dev
+    for i in $(seq 300); do timeout 60 bash $B/box.sh am cmd dumpsys fingerprint 2>&1 | grep -q '"count":2' && break; sleep 0.1; done
+    sh activity start-activity -W -n $P/.Main --es url biocaps > $O/start2.txt 2>&1; lwait 'DEV done biocaps' 30
+    n=$(grep -c '^fprint VerifyStart' $O/fprintfake.log)
+    sh activity start-activity -W -f 0x18000000 -n $P/.Main --es url biofp >> $O/start2.txt 2>&1   # a task of its own, which waits for the result
+    for i in $(seq 100); do [ $(grep -c '^fprint VerifyStart' $O/fprintfake.log) -gt $n ] && break; sleep 0.1; done
+    echo "finger verify-match" > $O/fprint.ctl; lwait 'DEV bio fp succeeded' 10; sleep 0.5; echo state > $O/fprint.ctl; sleep 0.5
+    grep -ah 'DEV ' $L | sed 's/.*\(DEV .*\)/\1/' > $O/app2.txt
+    timeout 60 bash $B/box.sh am cmd dumpsys fingerprint > $O/dumpsys2.txt 2>&1;;
   magnet)   # without the right to talk to SensorFW (devcase.sh: --system-no-talk-name): the sensors the app lists
     sh package install -S $(stat -c %s $A/senstest.apk) < $A/senstest.apk >> $O/install.txt 2>&1
     sh activity start-activity -W -n io.github.jimbambuli.ahl.senstest/.Main --es mode list >> $O/start.txt 2>&1
