@@ -212,10 +212,10 @@ for f in $WP/linkerconfig/ld.config.txt $WP/linkerconfig/*/ld.config.txt; do [ -
 d=; c=; for f in $WP/linkerconfig/*/ld.config.txt; do [ -f "$f" ] || continue
   d+=$(grep '^dir\.' $f)$'\n'; c+=$(grep -v '^dir\.' $f)$'\n'; done
 [ -n "$d" ] && { printf '%s' "$d"; cat $WP/linkerconfig/ld.config.txt; printf '%s' "$c"; } > $WP/linkerconfig/ld.config.all && mv $WP/linkerconfig/ld.config.all $WP/linkerconfig/ld.config.txt
-# init's property loading (build.prop files in init's order, later values win; AHL's own fixed values are the product's:
-# aosp/vendor/ahl/product/ahl_x86_64.mk; what the tree is built from, ro.ahl.build.*: bau's data/build.prop) and what init
-# and servicemanager set at run time
-{ cat $DV/system/build.prop $DV/vendor/build.prop $DV/system/product/etc/build.prop $DV/system/system_ext/etc/build.prop $T/data/build.prop 2>/dev/null || true
+# init's property loading (build.prop files in init's order, PropertyLoadBootDefaults: system, system_ext, vendor, product;
+# later values win; AHL's own fixed values are the product's: aosp/vendor/ahl/product/ahl_x86_64.mk; what the tree is built
+# from, ro.ahl.build.*: bau's data/build.prop) and what init and servicemanager set at run time
+{ cat $DV/system/build.prop $DV/system/system_ext/etc/build.prop $DV/vendor/build.prop $DV/system/product/etc/build.prop $T/data/build.prop 2>/dev/null || true
   printf '%s\n' ro.property_service.version=2 servicemanager.ready=true; } > $V/props0.txt
 { cat $V/props0.txt; for k in cpu.abilist cpu.abilist32 cpu.abilist64 brand device manufacturer model name; do
   for part in product odm vendor system_ext system; do v=$(sed -n "s/^ro.$part.product.$k=//p" $V/props0.txt | tail -1); [ -n "$v" ] && { echo "ro.product.$k=$v"; break; }; done; done; } > $V/props1.txt
