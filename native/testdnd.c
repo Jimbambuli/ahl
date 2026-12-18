@@ -14,8 +14,11 @@
 // and drop): when it gets the keyboard it makes
 // TEXT the selection (text/plain;charset=utf-8, text/plain, UTF8_STRING; text/html as <i>TEXT</i>), with the serial of that
 // focus, and whenever it has the keyboard it logs the selection of another program it gets ("selection text TEXT", "selection
-// html HTML", "selection none").
-// usage: testdnd [--ft] [--move] TEXT | testdnd --clip TEXT   (log to stderr)
+// html HTML", "selection none"); of an image (image/png) its size and kind ("selection image/png N bytes png"), of links
+// the first one, a file:// one with its first line ("selection uris URI (LINE)"), of a FileTransfer (with --ft) its files
+// ("received transfer ..."). --clip --image FILE: its selection is the PNG FILE (image/png) instead of TEXT; --clip --file
+// FILE: the file (text/uri-list, with --ft first also as a FileTransfer).
+// usage: testdnd [--ft] [--move] TEXT | testdnd [--ft] --clip [--image|--file] TEXT   (log to stderr)
 #define _GNU_SOURCE
 #include <stdint.h>
 #include <stdio.h>
@@ -120,7 +123,7 @@ static const struct wl_data_source_listener src_l = {s_target, s_send, s_cancell
 
 // as a target: the offer over us, whether it has text/plain;charset=utf-8 (and text/html: a selection's)
 static struct wl_data_offer *in_offer;
-static int32_t in_text, in_html, in_uris, in_ft;
+static int32_t in_text, in_html, in_uris, in_ft, in_png;
 static uint32_t in_action;
 static void o_offer(void *d, struct wl_data_offer *o, const char *m) {
     (void)d;
@@ -129,11 +132,12 @@ static void o_offer(void *d, struct wl_data_offer *o, const char *m) {
     if (!strcmp(m, "text/html")) in_html = 1;
     if (!strcmp(m, "text/uri-list")) in_uris = 1;
     if (!strcmp(m, "application/vnd.portal.filetransfer")) in_ft = 1;
+    if (!strcmp(m, "image/png")) in_png = 1;
 }
 static void o_actions(void *d, struct wl_data_offer *o, uint32_t a) { (void)d; (void)o; (void)a; }
 static void o_action(void *d, struct wl_data_offer *o, uint32_t a) { (void)d; (void)o; in_action = a; }
 static const struct wl_data_offer_listener off_l = {o_offer, o_actions, o_action};
-static void d_offer(void *d, struct wl_data_device *dv, struct wl_data_offer *o) { (void)d; (void)dv; in_offer = o; in_text = in_html = in_uris = in_ft = 0; in_action = 0; wl_data_offer_add_listener(o, &off_l, NULL); }
+static void d_offer(void *d, struct wl_data_device *dv, struct wl_data_offer *o) { (void)d; (void)dv; in_offer = o; in_text = in_html = in_uris = in_ft = in_png = 0; in_action = 0; wl_data_offer_add_listener(o, &off_l, NULL); }
 // the type it takes of the offer over it: a transfer (--ft), links, text
 static const char *in_type(void) { return ft && in_ft ? "application/vnd.portal.filetransfer" : in_uris ? "text/uri-list" : in_text ? "text/plain;charset=utf-8" : NULL; }
 static void d_enter(void *d, struct wl_data_device *dv, uint32_t s, struct wl_surface *sf, wl_fixed_t x, wl_fixed_t y, struct wl_data_offer *o) {
@@ -181,17 +185,22 @@ static void d_drop(void *d, struct wl_data_device *dv) {
 }
 // --clip: the selection's TYPE from the offer, read to its end (its source writes it from another process)
 static struct wl_data_source *clip_src;   // our own selection, while it is the selection
-static int32_t clip_mode;
-static void clip_read(struct wl_data_offer *o, const char *type, const char *what) {
+static int32_t clip_mode, clip_image, clip_file;
+static char clip_buf[1 << 22];   // what was read of the selection last
+static size_t clip_bytes(struct wl_data_offer *o, const char *type) {
     int32_t p[2];
-    if (pipe(p)) return;
+    if (pipe(p)) return 0;
     wl_data_offer_receive(o, type, p[1]);
     close(p[1]);
     wl_display_flush(dpy);
-    static char b[65536]; size_t n = 0; ssize_t r;
-    while (n + 1 < sizeof b && (r = read(p[0], b + n, sizeof b - 1 - n)) > 0) n += (size_t)r;
-    close(p[0]); b[n] = 0;
-    LOG("selection %s %s", what, b);
+    size_t n = 0; ssize_t r;
+    while (n + 1 < sizeof clip_buf && (r = read(p[0], clip_buf + n, sizeof clip_buf - 1 - n)) > 0) n += (size_t)r;
+    close(p[0]); clip_buf[n] = 0;
+    return n;
+}
+static void clip_read(struct wl_data_offer *o, const char *type, const char *what) {
+    clip_bytes(o, type);
+    LOG("selection %s %s", what, clip_buf);
 }
 static void d_selection(void *d, struct wl_data_device *dv, struct wl_data_offer *o) {
     (void)d; (void)dv;
@@ -201,7 +210,17 @@ static void d_selection(void *d, struct wl_data_device *dv, struct wl_data_offer
     if (o != in_offer) { LOG("selection of unknown types"); wl_data_offer_destroy(o); return; }
     if (in_text) clip_read(o, "text/plain;charset=utf-8", "text");
     if (in_html) clip_read(o, "text/html", "html");
-    if (!in_text && !in_html) LOG("selection without text");
+    if (in_png) { size_t n = clip_bytes(o, "image/png"); LOG("selection image/png %zu bytes %s", n, n > 8 && !memcmp(clip_buf, "\x89PNG\r\n\x1a\n", 8) ? "png" : "no png"); }
+    if (in_uris) {
+        clip_bytes(o, "text/uri-list");
+        clip_buf[strcspn(clip_buf, "\r\n")] = 0;
+        char l[256] = "", u[1024];
+        snprintf(u, sizeof u, "%s", clip_buf);
+        if (!strncmp(u, "file://", 7)) file_line(u + 7, l, sizeof l);
+        LOG("selection uris %s (%s)", u, l);
+    }
+    if (ft && in_ft) { clip_bytes(o, "application/vnd.portal.filetransfer"); ft_retrieve(clip_buf); }
+    if (!in_text && !in_html && !in_png && !in_uris) LOG("selection without text");
     wl_data_offer_destroy(o);
     in_offer = NULL;
 }
@@ -211,7 +230,18 @@ static void c_send(void *d, struct wl_data_source *s, const char *mime, int32_t 
     (void)d; (void)s;
     char html[4200];
     const char *t = text;
-    if (!strcmp(mime, "text/html")) { snprintf(html, sizeof html, "<i>%s</i>", text); t = html; }
+    if (!strcmp(mime, "image/png")) {   // the file's bytes
+        FILE *f = fopen(text, "rb");
+        size_t n = f ? fread(clip_buf, 1, sizeof clip_buf, f) : 0, off = 0;
+        if (f) fclose(f);
+        while (off < n) { ssize_t w = write(fd, clip_buf + off, n - off); if (w <= 0) break; off += (size_t)w; }
+        close(fd);
+        LOG("selection read as %s: %zu bytes", mime, off);
+        return;
+    }
+    if (!strcmp(mime, "text/uri-list")) { snprintf(html, sizeof html, "file://%s\r\n", text); t = html; }
+    else if (!strcmp(mime, "application/vnd.portal.filetransfer")) t = ft_key ? ft_key : "";
+    else if (!strcmp(mime, "text/html")) { snprintf(html, sizeof html, "<i>%s</i>", text); t = html; }
     size_t n = strlen(t), off = 0;
     while (off < n) { ssize_t w = write(fd, t + off, n - off); if (w <= 0) break; off += (size_t)w; }
     close(fd);
@@ -228,10 +258,16 @@ static void k_enter(void *d, struct wl_keyboard *k, uint32_t serial, struct wl_s
     clip_set = 1;
     clip_src = wl_data_device_manager_create_data_source(ddm);
     wl_data_source_add_listener(clip_src, &clip_l, NULL);
-    wl_data_source_offer(clip_src, "text/plain;charset=utf-8");
-    wl_data_source_offer(clip_src, "text/plain");
-    wl_data_source_offer(clip_src, "UTF8_STRING");
-    wl_data_source_offer(clip_src, "text/html");
+    if (clip_image) wl_data_source_offer(clip_src, "image/png");
+    else if (clip_file) {
+        wl_data_source_offer(clip_src, "text/uri-list");
+        if (ft_key) wl_data_source_offer(clip_src, "application/vnd.portal.filetransfer");
+    } else {
+        wl_data_source_offer(clip_src, "text/plain;charset=utf-8");
+        wl_data_source_offer(clip_src, "text/plain");
+        wl_data_source_offer(clip_src, "UTF8_STRING");
+        wl_data_source_offer(clip_src, "text/html");
+    }
     wl_data_device_set_selection(dd, clip_src, serial);
     LOG("selection set %s", text);
 }
@@ -310,10 +346,15 @@ int main(int argc, char **argv) {
     if (move_mode) { argv++; argc--; }
     clip_mode = argc > 1 && !strcmp(argv[1], "--clip");
     if (clip_mode) { argv++; argc--; }
+    clip_image = clip_mode && argc > 1 && !strcmp(argv[1], "--image");
+    clip_file = clip_mode && argc > 1 && !strcmp(argv[1], "--file");
+    if (clip_image || clip_file) { argv++; argc--; }
     text = argc > 1 ? argv[1] : "testdnd";
     static char all[4096];   // several arguments: one text, parted by spaces
     for (int32_t i = 2; i < argc && strlen(text) + strlen(argv[i]) + 2 < sizeof all; i++) { if (text != all) { snprintf(all, sizeof all, "%s", text); text = all; } strcat(all, " "); strcat(all, argv[i]); }
-    if (ft) ft_start();
+    static char ftext[4200];   // --clip --file: the FileTransfer of file://FILE
+    if (ft && clip_file) { const char *f = text; snprintf(ftext, sizeof ftext, "file://%s", f); text = ftext; ft_start(); text = f; }
+    else if (ft) ft_start();
     dpy = wl_display_connect(NULL);
     if (!dpy) { LOG("no display"); return 1; }
     wl_registry_add_listener(wl_display_get_registry(dpy), &reg_l, NULL);

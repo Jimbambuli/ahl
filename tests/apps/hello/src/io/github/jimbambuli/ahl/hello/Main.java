@@ -112,17 +112,41 @@ public class Main extends Activity {
             }
         }, new android.content.IntentFilter("io.github.jimbambuli.ahl.hello.BACK_CALLBACK"), RECEIVER_EXPORTED);
         // the clipboard (clipboard.sh), asked by the shell's broadcast: what the app reads of it (ClipboardService: null while
-        // its window has no focus), or a clip of text and HTML it sets (extra "set")
+        // its window has no focus), or a clip of text and HTML it sets (extra "set"), of its own file NAME (extra "file": a PNG
+        // it draws for NAME.png, else the text "file-content-R6e"; its provider Files, which ClipboardService grants the reader)
         registerReceiver(new android.content.BroadcastReceiver() {
             @Override public void onReceive(android.content.Context c, android.content.Intent in) {
                 android.content.ClipboardManager cm = getSystemService(android.content.ClipboardManager.class);
-                String set = in.getStringExtra("set");
+                String set = in.getStringExtra("set"), file = in.getStringExtra("file");
                 if (set != null) {
                     cm.setPrimaryClip(android.content.ClipData.newHtmlText("hello", set, "<b>" + set + "</b>"));
                     log("clip set \"" + set + "\" task " + getTaskId());
                     return;
                 }
+                if (file != null) {
+                    try (java.io.FileOutputStream o = new java.io.FileOutputStream(new java.io.File(getFilesDir(), file))) {
+                        if (file.endsWith(".png")) {
+                            android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(40, 30, android.graphics.Bitmap.Config.ARGB_8888);
+                            b.eraseColor(0xff2a7f62);
+                            b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, o);
+                        } else o.write("file-content-R6e\n".getBytes());
+                    } catch (java.io.IOException e) { log("clip file " + e); return; }
+                    android.net.Uri u = android.net.Uri.parse("content://io.github.jimbambuli.ahl.hello.files/" + file);
+                    cm.setPrimaryClip(android.content.ClipData.newUri(getContentResolver(), file, u));
+                    log("clip set file " + file + " " + cm.getPrimaryClipDescription().getMimeType(0) + " task " + getTaskId());
+                    return;
+                }
                 android.content.ClipData d = cm.getPrimaryClip();
+                android.net.Uri u = d == null ? null : d.getItemAt(0).getUri();
+                if (u != null) {   // a file or an image: what the app reads of it with the clip's grant
+                    String what;
+                    try (java.io.InputStream i = getContentResolver().openInputStream(u)) {
+                        byte[] b = i.readAllBytes();
+                        what = b.length + " bytes " + (b.length > 8 && b[0] == (byte) 0x89 && b[1] == 'P' ? "png" : new String(b).trim());
+                    } catch (Exception e) { what = e.toString(); }
+                    log("clip read uri " + d.getDescription().getMimeType(0) + " " + what + " task " + getTaskId());
+                    return;
+                }
                 log("clip read " + (d == null ? "null" : "\"" + d.getItemAt(0).getText() + "\" html " + d.getItemAt(0).getHtmlText()) + " task " + getTaskId());
             }
         }, new android.content.IntentFilter("io.github.jimbambuli.ahl.hello.CLIP"), RECEIVER_EXPORTED);
