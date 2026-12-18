@@ -40,7 +40,8 @@ install_apks $B/dev.apk
 # the permissions of sending and receiving only (READ_SMS would give the number: TelephonyPermissions.checkReadPhoneNumber)
 for p in SEND_SMS RECEIVE_SMS; do sh package grant $P android.permission.$p >> $O/drive.txt 2>&1; done
 # the SIM's records are loaded and the network registered (the phone process' first start): the app's callbacks say so
-mark; run telwatch; step watch 'DEV tel watch = ok' 30; step inservice 'DEV tel cb service 0 ' 90; step loaded 'DEV tel subs changed [0-9]+' 60
+# (a PhoneStateListener: the callbacks of TelephonyCallback's cell and service state need the location)
+mark; run telwatch; step watch 'DEV tel listen = ok' 30; step inservice 'DEV tel listener service 0' 90; step loaded 'DEV tel subs changed [0-9]+' 60
 sleep 2
 sh role get-role-holders android.app.role.SMS > $O/a-role.txt 2>&1
 mark; run telstate,telrole,telhal; step state 'DEV done telhal' 60; since > $O/a-state.txt
@@ -53,7 +54,9 @@ mark; run teldatasms; step data 'DEV tel answer data result' 60
 c fail 1; mark; run telsend; step fail 'DEV tel answer eins result' 60; c fail 0
 since > $O/b-failed.txt; app > $O/b-send.txt
 
-# ---- receiving (dev is not the default SMS app: SMS_RECEIVED)
+# ---- receiving (dev is not the default SMS app: SMS_RECEIVED; without a default SMS app SMS_DELIVER goes to every receiver of
+# it, InboundSmsHandler: dev's stores the message, which needs READ_SMS, given now that the identifiers' checks are done)
+sh package grant $P android.permission.READ_SMS >> $O/drive.txt 2>&1
 mark; c sms +41790000009 vorher; step recv 'DEV tel received .* text vorher' 60
 mark; c sms +41790000009 "$(printf 'lang%.0s' $(seq 60))"; step recv7 'DEV tel received .* length 240' 60
 mark; c sms Absender "Ελλάδα 😀 $(printf 'ж%.0s' $(seq 80))"; step recvucs2 'DEV tel received .* from Absender' 60
@@ -62,7 +65,6 @@ app > $O/c-received.txt
 
 # ---- the user chooses dev as the SMS app (Settings' default apps; the role's request dialog is the same RoleManager call)
 sh role add-role-holder android.app.role.SMS $P >> $O/drive.txt 2>&1
-sh package grant $P android.permission.READ_SMS >> $O/drive.txt 2>&1
 mark; run telrole,telstate; step chosen 'DEV done telstate' 60; since > $O/d-chosen.txt
 mark; c sms +41790000009 zugestellt; step delivered 'DEV tel delivered = ' 60
 sleep 2; mark; run telinbox; step inbox 'DEV tel inbox = ' 30; since > $O/d-inbox.txt
