@@ -177,8 +177,8 @@
 #          (unchanged) with the fake's dialog as its backend (tests/smoke/usbfake.py impl), which says no; its devices are the
 #          machine's (udev), only enumerated: no device is opened. The manifest lets the portal enumerate every device
 #          (--usb=all): the feature usb.host, the app usbtest lists the machine's devices without root hubs; its request is
-#          the desktop's dialog for the Flatpak's id, no: not granted, openDevice refused (natively the part usb, with a
-#          fake portal: the machine's gives a program of the host nothing)
+#          the desktop's dialog for the Flatpak's id, no: not granted, openDevice refused (natively the part usb: a fake
+#          portal, and the machine's, which lets a program of the host enumerate every device)
 #   bt     the desktop's Bluetooth (AHL 8.3 §8, named exception Bluetooth): a fake BlueZ (tests/smoke/btfake.py) with an
 #          adapter that is on and its devices on a test bus, which Flatpak proxies as the system bus. The manifest has the
 #          right to talk to org.bluez and no Bluetooth sockets (--allow=bluetooth); started without the right for this run alone

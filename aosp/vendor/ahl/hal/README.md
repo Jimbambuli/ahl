@@ -251,6 +251,7 @@ has its devices from a `UsbHostManager.Portal`, the broker's `ahl.HostUsb` on th
 | the names of configurations and interfaces from the device's strings | none: the system cannot ask the device through its address; the device's names are the portal's |
 | USB audio and MIDI devices through the kernel's ALSA | not through Android: the desktop's PipeWire has the sound devices |
 
-Named limit U4: natively (not in a Flatpak) the portal gives a program of the host no device (it has no app id), so a native
-world has no USB. Not tested: transfers (`tests/smoke/usb.sh` has a fake portal whose descriptor is a file of descriptors);
+Natively (not in a Flatpak) the portal lets a program of the host enumerate every device (xdg-desktop-portal 1.22.1,
+`xdp-app-info-host.c`: "all"), so the native world has the same USB as the Flatpak; decision U4 (no USB natively) rested on a
+wrong reading of the portal (R12) and names no limit. Not tested: transfers (`tests/smoke/usb.sh` has a fake portal whose descriptor is a file of descriptors);
 they need a real device (the hardware run with the owner).

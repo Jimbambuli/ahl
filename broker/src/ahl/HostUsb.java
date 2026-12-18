@@ -23,11 +23,12 @@ import java.util.function.Consumer;
  *     as parent); an empty external hub stays until its descriptors show it;
  * <li>acquire is the portal's AcquireDevices (the desktop's dialog, decision U2; writable where the portal says the user may
  *     write the device) and FinishAcquireDevices: the descriptor stays here until the device goes; ReleaseDevices for a
- *     device UsbHostManager refuses (its deny list) and for one that goes;
+ *     device UsbHostManager refuses (its deny list);
  * <li>the portal gone: its devices are gone; back: a new session.
  * </ul>
- * Natively the portal gives a program of the host no device (it has no app id: named limit U4), so a native world has no
- * USB. Transfers need a device the desktop's user may write (uaccess); a read-only device gives its descriptors only.
+ * The portal lets a program of the host (natively) enumerate every device, as the Flatpak with --usb=all (xdg-desktop-portal
+ * 1.22.1, xdp-app-info-host.c), so the native world has USB too (decision U4 assumed none: the earlier finding was wrong).
+ * Transfers need a device the desktop's user may write (uaccess); a read-only device gives its descriptors only.
  */
 final class HostUsb implements UsbHostManager.Portal {
     private static final String USB = "org.freedesktop.portal.Usb";

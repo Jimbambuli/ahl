@@ -5,8 +5,7 @@
           session (CreateSession) gets the devices there now and every one that comes or goes (DeviceEvents add/remove),
           EnumerateDevices lists them, AcquireDevices is a request whose Response is the user's answer, FinishAcquireDevices
           hands out a descriptor of each device the user gave (here: the file of its descriptors, which a read gives as
-          usbfs gives the device's), ReleaseDevices; no app id is checked (natively the machine's portal gives a host program
-          nothing: the world 2 of usb.sh)
+          usbfs gives the device's), ReleaseDevices; no app id is checked (the machine's portal: the world 2 of usb.sh)
   impl    the backend's dialog org.freedesktop.impl.portal.Usb (AcquireDevices) as org.freedesktop.impl.portal.desktop.ahltest,
           for the machine's xdg-desktop-portal
 Printed: "call METHOD ARGS", "done COMMAND". Commands on stdin:

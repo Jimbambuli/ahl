@@ -104,8 +104,9 @@ if grep -qx modem $V/modem; then mkdir -p $WP/product/etc/permissions
 # USB host (AHL 8.3 §8: USB portal, decisions of 18.12.2026): the devices of the desktop's USB portal (ahl.HostUsb). With a
 # device of the portal now (EnumerateDevices; a root hub counts: the machine has USB) the world starts with the hardware
 # feature android.hardware.usb.host (frameworks/native/data/etc/android.hardware.usb.host.xml) and UsbService; else with
-# neither, as a device without a USB host port. Natively the portal gives a program of the host no device (no app id:
-# named limit U4); in the Flatpak those the manifest allows (--usb=all), each opened only with the user's yes
+# neither, as a device without a USB host port. The portal lets a program of the host (natively) enumerate every device
+# (xdg-desktop-portal 1.22.1, xdp-app-info-host.c: "all"), a Flatpak those its manifest allows (--usb=all); each is opened
+# only with the user's yes
 : > $V/usb
 env -u LD_PRELOAD -u LD_LIBRARY_PATH timeout 10 gdbus call --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop \
   --method org.freedesktop.portal.Usb.EnumerateDevices "@a{sv} {}" > $V/usb 2>> $V/usb.log || true

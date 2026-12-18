@@ -13,8 +13,9 @@
 #  - a HID boot keyboard (AOSP's deny list, known only from its descriptors): yes at the portal, refused by Android, the
 #    device detached and released at the portal;
 #  - devices that come and go at the portal: ATTACHED, DETACHED;
-#  - world 2: the machine's xdg-desktop-portal (unchanged) natively: it gives a program of the host no USB device (named
-#    limit U4): no feature, no UsbService.
+#  - world 2: the machine's xdg-desktop-portal (unchanged) natively with the fake's dialog: it lets a program of the host
+#    enumerate the machine's devices (1.22.1: "all"): the feature, the machine's devices without root hubs (only listed: no
+#    request, no device opened).
 # usage: usb.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.usbtest
@@ -77,7 +78,8 @@ world_stop
 cp $O/logcat.txt $O/a-logcat.txt; cp $O/broker.log $O/a-broker.log; mv $O/log $O/a-log
 exec 7>&-; for i in $(seq 50); do kill -0 $FP 2>/dev/null || break; sleep 0.1; done; kill $FP 2>/dev/null; wait $FP 2>/dev/null
 
-# ---- world 2: the machine's xdg-desktop-portal natively (its USB portal with the fake's dialog): a host program gets no device
+# ---- world 2: the machine's xdg-desktop-portal natively (its USB portal with the fake's dialog): the machine's devices, listed only
+for d in /sys/bus/usb/devices/*; do [ -f $d/idVendor ] && echo "$(cat $d/idVendor):$(cat $d/idProduct)"; done > $O/b-sysfs.txt
 dbus-daemon --config-file=$T/data/bus.conf --nofork --print-address=1 --address=unix:path=$O/bus > $O/bus.txt 2>&1 & WBD=$!
 for i in $(seq 50); do [ -s $O/bus.txt ] && break; sleep 0.1; done
 export DBUS_SESSION_BUS_ADDRESS=$(head -1 $O/bus.txt)
@@ -99,7 +101,7 @@ cp $O/logcat.txt $O/b-logcat.txt; cp $O/broker.log $O/b-broker.log; mv $O/log $O
 kill $XP 2>/dev/null; wait $XP 2>/dev/null
 exec 7>&-; for i in $(seq 50); do kill -0 $FP 2>/dev/null || break; sleep 0.1; done; kill $FP 2>/dev/null; wait $FP 2>/dev/null
 
-DESC=$(echo $DA | tr A-F a-f)
+DESC=$(echo $DA | tr A-F a-f); FL=$O/fake.log   # world 1's fake
 chk "world 1: the feature usb.host, UsbManager" "has list 'USB feature host true manager true'"
 chk "world 1: the portal's devices without the hubs (root hub, external hub), before the user's yes no class and no configurations" \
   "has list 'USB devices 3' && has list 'USB device 1209:7a01 name $U/003 class 0 mfg \"AHL Test\" product \"Testgeraet A\" version 1.00 configs 0 interfaces 0 endpoints 0' && has list 'USB device 1209:7a02 name $U/004 ' && has list 'USB device 1209:7a04 name $U/005 ' && ! has list '1d6b:0002|05e3:0608'"
@@ -115,7 +117,8 @@ chk "a HID boot keyboard: yes at the portal, refused by Android (AOSP's deny lis
   "grep -q '^dialog K yes' $FL && has reqkbd 'USB permission 1209:7a02 granted false' && has reqkbd 'USB detached 1209:7a02' && ! has reqkbd 'USB device 1209:7a02' && grep -q '^call ReleaseDevices K' $FL"
 chk "a device the portal gives read only: asked read only, granted" "grep -q '^call AcquireDevices Y writable false' $FL && has reqro 'USB permission 1209:7a04 granted true device 1209:7a04 .* configs 1 interfaces 1 endpoints 2'"
 for s in list open0 reqno reqyes open1 reqkbd reqro detached attached after; do chk "step $s" "stepped $s"; done
-chk "devices that go and come: DETACHED, ATTACHED, the list" "has after 'USB devices 3' && has after 'USB device 1209:7a03 .* configs 0' && ! has after '1209:7a01|1209:7a02'"
+chk "devices that go and come: DETACHED, ATTACHED, the list" "has after 'USB devices 2' && has after 'USB device 1209:7a03 .* configs 0' && ! has after '1209:7a01|1209:7a02'"
 chk "world 2: the machine's portal has its USB portal" "grep -q 'org.freedesktop.portal.Usb' $O/b-introspect.txt"
-chk "world 2: a host program gets no device (U4): no feature, no dialog" "grep -q 'USB feature host false' $O/b-list.txt && ! grep -q '^dialog' $O/fake2.log"
+chk "world 2: the machine's portal lets a host program enumerate the machine's devices: the feature, devices of sysfs, no root hub, no dialog" \
+  "grep -q 'USB feature host true' $O/b-list.txt && grep -q '^USB device ' $O/b-list.txt && ! grep -q '^USB device 1d6b:' $O/b-list.txt && [ -z \"\$(sed -n 's/^USB device \([0-9a-f:]*\) .*/\1/p' $O/b-list.txt | grep -vxFf $O/b-sysfs.txt)\" ] && ! grep -q '^dialog' $O/fake2.log"
 world_end
