@@ -519,8 +519,10 @@ case $C in
     [ $C = update ] && echo kept > $AHL_APPS/$P/ce/update-marker   # a file of the app's own data
     cat $AHL_APPS/$P/ce/update-marker > $O/marker$WS.txt 2>&1
     # the world runs until UserManagerService has written the user's state of this start (its fingerprint, which tells the
-    # next start whether the system was updated: 2 s after the user's start, WRITE_USER_DELAY); a world that ended before,
-    # as a device that went off then, takes AOSP's update path (PRE_BOOT_COMPLETED) once more at its next start
+    # next start whether the system was updated: set when the user's unlock is complete, after PRE_BOOT_COMPLETED, where
+    # UserController posts BOOT_COMPLETED; written 2 s later, WRITE_USER_DELAY); a world that ended before, as a device that
+    # went off then, takes AOSP's update path (PRE_BOOT_COMPLETED) once more at its next start
+    for i in $(seq 600); do grep -aq 'UserController: Posting BOOT_COMPLETED user #0' $O/logcat$WS.txt && break; sleep 0.1; done
     for i in $(seq 30); do f=$(timeout 60 bash $B/box.sh am cmd dumpsys user 2>/dev/null | sed -n 's/^ *Last logged in fingerprint: //p' | head -1)
       [ -n "$f" ] && [ "$f" != null ] && break; sleep 0.2; done
     for i in $(seq 100); do grep -aqF "${f:-none}" $AHL_SYS/system/users/0.xml 2>/dev/null && break; sleep 0.1; done
