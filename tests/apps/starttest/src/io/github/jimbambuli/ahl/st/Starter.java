@@ -83,8 +83,6 @@ public class Starter extends Activity {
                     log("sizes app " + s.getAppBytes() + " data " + s.getDataBytes() + " cache " + s.getCacheBytes());
                     break;
                 }
-                // its cache cleared as the system's settings clear it: through the system's provider (only for the starter)
-                case "clearcache": log("cache cleared " + APP + " " + call("clearcache", null).getBoolean("cleared")); break;
                 // the debug app (the developer options' "Select debug app": IActivityManager.setDebugApp, SET_DEBUG_APP), kept
                 case "debugapp": {
                     Object am = Class.forName("android.app.ActivityManager").getMethod("getService").invoke(null);

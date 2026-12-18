@@ -37,13 +37,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *   get PACKAGE -> the keys, "menu_entry" (boolean; not there: unknown), "preparing" (its code is being compiled), "label"
  *   (the shell cannot read the APK)
  *   put PACKAGE {KEY: VALUE, null removes}    once PACKAGE {sdk, debug}: the next start only, the app is stopped
- *   session {id} -> package, label, version, installer of a session that waits for the user's answer
  *   menu PACKAGE {on: boolean}   makes or removes the desktop entry
- *   clearcache PACKAGE -> cleared (boolean): its cache cleared as the system's settings clear it (App info, Storage: PackageManager
- *   deleteApplicationCacheFiles, which serves only holders of INTERNAL_DELETE_CACHE_FILES, a permission of the platform's signature)
- *   permissions PACKAGE -> groups, granted (lists of labels): the permission groups of the app as PermissionController shows
- *   them on its page of the app, where the user changes them (its answer: PermissionControllerManager.getAppPermissions, for
- *   holders of GET_RUNTIME_PERMISSIONS, a permission of the platform's signature), and those of them that are allowed
  *   selftest STARTER -> limits (list): what the world runs without, for the starter's sentence at its start (AHL 8.3 §6.3,
  *   PZ I7): sound (no PipeWire of the desktop named), gpu (no Vulkan: no GPU), portal (the desktop portal does not answer),
  *   isolated (isolated processes with reduced protection: ro.ahl.isolated_protection)
@@ -321,7 +315,6 @@ final class AppConfig {
                 android.content.pm.ApplicationInfo s = info(pm, STARTER);
                 if (s == null || s.uid != uid || !s.isPrivilegedApp()) throw new SecurityException("uid " + uid + ": only for the starter");
             }
-            if (method.equals("session")) return asked(pm, x == null ? -1 : x.getInt("id"));
             android.content.pm.ApplicationInfo a = info(pm, pkg);
             if (a == null) throw new IllegalArgumentException("not installed: " + pkg);
             if (method.equals("file")) return file(pm, pkg, x);
@@ -356,34 +349,6 @@ final class AppConfig {
                         catch (ReflectiveOperationException e) { throw new IllegalStateException("forceStopPackage: " + e, e); }
                     }
                     return null;
-                case "clearcache": {
-                    java.util.concurrent.CompletableFuture<Boolean> done = new java.util.concurrent.CompletableFuture<>();
-                    pm.deleteApplicationCacheFiles(pkg, new android.content.pm.IPackageDataObserver.Stub() {
-                        @Override public void onRemoveCompleted(String p, boolean ok) { done.complete(ok); }
-                    });
-                    Bundle r = new Bundle();
-                    try { r.putBoolean("cleared", done.get(30, java.util.concurrent.TimeUnit.SECONDS)); }
-                    catch (InterruptedException | java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) {
-                        throw new IllegalStateException("clearcache " + pkg + ": " + e, e);
-                    }
-                    return r;
-                }
-                case "permissions": {
-                    java.util.concurrent.CompletableFuture<java.util.List<android.permission.RuntimePermissionPresentationInfo>> got = new java.util.concurrent.CompletableFuture<>();
-                    SystemServices.ctx.getSystemService(android.permission.PermissionControllerManager.class).getAppPermissions(pkg, got::complete, null);
-                    java.util.ArrayList<String> groups = new java.util.ArrayList<>(), granted = new java.util.ArrayList<>();
-                    try {
-                        for (android.permission.RuntimePermissionPresentationInfo i : got.get(30, java.util.concurrent.TimeUnit.SECONDS)) {
-                            groups.add(i.getLabel().toString());
-                            if (i.isGranted()) granted.add(i.getLabel().toString());
-                        }
-                    } catch (InterruptedException | java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) {
-                        throw new IllegalStateException("permissions " + pkg + ": " + e, e);
-                    }
-                    Bundle r = new Bundle();
-                    r.putStringArrayList("groups", groups); r.putStringArrayList("granted", granted);
-                    return r;
-                }
                 case "selftest": {
                     Bundle r = new Bundle();
                     r.putStringArrayList("limits", limits(pm));
@@ -420,19 +385,6 @@ final class AppConfig {
                 default: return null;
             }
         } finally { Binder.restoreCallingIdentity(id); }
-    }
-    /** session: package, label, version and installer of PackageInstaller session id while it is open (its APK: the
-     *  session's resolved base, PackageInstallerSession.generateInfo), null for none */
-    private static Bundle asked(android.content.pm.PackageManager pm, int id) {
-        android.content.pm.PackageInstaller.SessionInfo s = pm.getPackageInstaller().getSessionInfo(id);
-        if (s == null || s.resolvedBaseCodePath == null) return null;
-        android.content.pm.PackageInfo i = pm.getPackageArchiveInfo(s.resolvedBaseCodePath, 0);
-        if (i == null) return null;
-        i.applicationInfo.sourceDir = i.applicationInfo.publicSourceDir = s.resolvedBaseCodePath;
-        Bundle b = new Bundle();
-        b.putString("package", i.packageName); b.putString("version", i.versionName); b.putString("installer", s.getInstallerPackageName());
-        b.putString("label", i.applicationInfo.loadLabel(pm).toString());
-        return b;
     }
     private static android.content.pm.ApplicationInfo info(android.content.pm.PackageManager pm, String pkg) {
         try { return pkg == null ? null : pm.getApplicationInfo(pkg, 0); }
