@@ -3,9 +3,8 @@
 O=$1; export AHL_TREE=/app/ahl AHL_HOME=$2; C=$3; B=/app/ahl/broker; A=$O/apk   # A: the test apps (devcase.sh)
 case $C in starter|update*|setup*|dnd) ;; *) export AHL_STARTER_APK=$A/ststarter.apk;; esac   # the starter app: its stand-in, as the smoke parts (cases starter, update, setup, dnd: the real one)
 case $C in starter|setupneg) [ -f $A/starter.apk ] && export AHL_STARTER_APK=$A/starter.apk;; esac   # another real one (FP_STARTER_APK)
-# olddata, devall, crash, move: the world as the user starts it, ahl in the Flatpak with its own data directory (its default,
-# ~/.var/app/ID/sandbox: HOME, layout.sh); OD where the Flatpak kept it before (~/.var/app/ID/data/ahl)
-OD=$XDG_DATA_HOME/ahl
+# devall, crash: the world as the user starts it, ahl in the Flatpak with its own data directory (its default,
+# ~/.var/app/ID/sandbox: HOME, layout.sh)
 if [ "$C" = crash ]; then D=$2; unset AHL_HOME   # ahl's default; devcase.sh kills the broker
   bpid() { grep -oE 'broker pid [0-9]+' $D/log/broker.log | tail -1 | cut -d' ' -f3; }   # as it logs its pid (in its instance)
   timeout 120 ahl list > $O/list0.txt 2>&1; echo "list0 rc $?" > $O/crash.txt; P0=$(bpid); S0=$(stat -c %i $D/log/broker.log)
@@ -15,14 +14,10 @@ if [ "$C" = crash ]; then D=$2; unset AHL_HOME   # ahl's default; devcase.sh kil
   timeout 60 ahl stop > $O/stop.txt 2>&1; echo "stop rc $?" >> $O/stop.txt; sleep 2
   cp $D/log/broker.log $O/broker.log 2>/dev/null; cp -r $D/log $O/ 2>/dev/null; exit 0
 fi
-if [ "$C" = olddata ] || [ "$C" = devall ]; then D=$2; unset AHL_HOME   # ahl's default
-  if [ $C = olddata ]; then   # the data of a version before 0.9.9 where it was: its registry, links into its run directory, an app's file
-    mkdir -p $OD/reg $OD/broker $OD/apps/old.app/ce; : > $OD/reg/packages.conf; ln -s /run/ahl/boot $OD/broker/dalvik-cache
-    ln -s /run/ahl/resource-cache $OD/broker/resource-cache; echo kept > $OD/apps/old.app/ce/file; fi
+if [ "$C" = devall ]; then D=$2; unset AHL_HOME   # ahl's default
   t0=$(date +%s); timeout 120 ahl boot > $O/boot.txt 2>&1; echo "boot rc $? $(( $(date +%s)-t0 )) s" >> $O/boot.txt
   timeout 60 ahl list > $O/list.txt 2>&1; echo "list rc $?" >> $O/list.txt
   timeout 60 ahl stop > $O/stop.txt 2>&1; echo "stop rc $?" >> $O/stop.txt; sleep 2
-  { ls -la ${OD%/*}; cat $D/layout; ls -la $OD.earlier-1 $OD.earlier-1/broker; cat $OD.earlier-1/apps/old.app/ce/file; } > $O/datadir.txt 2>&1
   cp $D/log/broker.log $O/broker.log 2>/dev/null; cp -r $D/log $O/ 2>/dev/null; exit 0
 fi
 # docfile: the world as the user starts it (ahl boot), the app st installed; then the desktop entry's command in a
@@ -62,36 +57,6 @@ import time; time.sleep(5)' "$S" > $O/jdwp.txt 2>&1
   for i in $(seq 200); do grep -qs 'ST create' $D/log/io.github.jimbambuli.ahl.stdbg.log && break; sleep 0.1; done
   ls $D/run/sock/ > $O/sock.txt 2>&1
   timeout 60 ahl stop > $O/stop.txt 2>&1; echo "stop rc $?" >> $O/stop.txt; sleep 2
-  cp $D/log/broker.log $O/broker.log 2>/dev/null; cp -r $D/log $O/ 2>/dev/null; exit 0
-fi
-# move: the data of 0.9.9 where the Flatpak kept it before the sandbox directory (OD), as that version left it: a world with
-# hello installed and started, a file in its data and in its directory of the shared storage, the world's dalvik-cache,
-# keychain and resource-cache in its /data (broker/), the world's links to the apps' data by OD's absolute path (made here
-# from a world of this version: its data directory moved to OD, links named there, those directories back in broker/).
-# A first command while the sandbox directory is not empty moves nothing and says so; the next one moves it (layout.sh:
-# ahl_move): hello and its data there, the world starts, hello starts
-if [ "$C" = move ]; then unset AHL_HOME; D=$2; P=io.github.jimbambuli.ahl.hello
-  log() { cat $1/log/$P.log $1/log/$P.*.log 2> /dev/null; }
-  timeout 120 ahl install $A/hello.apk > $O/install0.txt 2>&1; timeout 120 ahl start $P > $O/start0.txt 2>&1
-  for i in $(seq 300); do log $D | grep -qa 'HELLO onResume' && break; sleep 0.1; done
-  timeout 60 ahl stop > $O/stop0.txt 2>&1; sleep 2
-  echo kept > $D/apps/$P/ce/move-marker; echo kept > $D/storage/0/Android/data/$P/move-marker
-  mv -T $D $OD; find -P $OD -type l -lname "$D/*" -print0 | while IFS= read -r -d '' l; do x=$(readlink "$l"); ln -sfn "$OD${x:${#D}}" "$l"; done
-  for x in dalvik-cache misc/keychain resource-cache; do rm $OD/broker/$x; mv -T $OD/${x##*/} $OD/broker/$x; done
-  { find -P $OD -type l -lname "$OD/*" -printf '%P -> %l\n'; ls -la $OD/broker; } > $O/olddir.txt 2>&1
-  mkdir -p $D; touch $D/stray; timeout 60 ahl list > $O/move0.txt 2>&1; echo "move0 rc $?" >> $O/move0.txt
-  ls $OD/apps $D > $O/after0.txt 2>&1; rm $D/stray
-  t0=$(date +%s); timeout 180 ahl boot > $O/boot.txt 2>&1; echo "boot rc $? $(( $(date +%s)-t0 )) s" >> $O/boot.txt
-  timeout 60 ahl list > $O/list.txt 2>&1; echo "list rc $?" >> $O/list.txt
-  n=$(log $D | grep -ac 'HELLO onResume'); timeout 120 ahl start $P > $O/start.txt 2>&1; echo "start rc $?" >> $O/start.txt
-  for i in $(seq 300); do [ $(log $D | grep -ac 'HELLO onResume') -gt $n ] && break; sleep 0.1; done
-  echo "resumed before $n after $(log $D | grep -ac 'HELLO onResume')" >> $O/start.txt
-  timeout 60 ahl stop > $O/stop.txt 2>&1; echo "stop rc $?" >> $O/stop.txt; sleep 2
-  { echo "old $([ -e $OD ] && echo there || echo gone)"; echo "ce $(cat $D/apps/$P/ce/move-marker 2>&1)"; echo "storage $(cat $D/storage/0/Android/data/$P/move-marker 2>&1)"
-    for x in dalvik-cache misc/keychain resource-cache; do echo "link $x $(readlink $D/broker/$x)"; done
-    echo "links to the old place $(find -P $D -type l -lname "$OD/*" | wc -l)"; echo "links to the new place $(find -P $D -type l -lname "$D/*" | wc -l)"
-    echo "dangling links in broker/ $(find -P $D/broker -xtype l | wc -l)"; echo "boot code in dalvik-cache $(find $D/dalvik-cache -name '*.odex' -o -name '*.art' | wc -l)"
-    cat $D/layout; } > $O/datadir.txt 2>&1
   cp $D/log/broker.log $O/broker.log 2>/dev/null; cp -r $D/log $O/ 2>/dev/null; exit 0
 fi
 # home: AHL_HOME in the Flatpak names a data directory outside the sandbox directory (OUTDIR), one in it below it, the

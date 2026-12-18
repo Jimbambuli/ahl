@@ -67,15 +67,3 @@ ahl_settle() {
   fi
   mkdir -p $h && echo "$AHL_LAYOUT" > $h/layout
 }
-# The Flatpak's data directory of 0.9.9 before the sandbox directory, ~/.var/app/<id>/data/ahl, moves there whole, with the
-# installed apps and their data: ahl_move FROM TO (no broker running on either) gives the links in FROM that name a path in
-# it by its absolute path the new one (the world's links to the apps' data, its registry, its shared storage), then renames it
-# (one file system: at once). TO may be there, empty; not empty: 1, nothing done. Nothing is copied or deleted; one that stops
-# on the way leaves FROM in its place, and the next start goes on. Prints TO when it moved
-ahl_move() {
-  local f=$1 t=$2 l x
-  [ -d $f ] && [ ! -L $f ] || return 0
-  [ ! -e $t ] || rmdir $t 2> /dev/null || return 1
-  find -P $f -type l -lname "$f/*" -print0 | while IFS= read -r -d '' l; do x=$(readlink "$l"); ln -sfn "$t${x:${#f}}" "$l"; done
-  mv -T $f $t && echo $t
-}

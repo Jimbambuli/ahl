@@ -92,21 +92,14 @@
 #          executeShellCommand and executeShellCommandRwe run in the shell's portal sub-sandbox as the shell (uid 2000), the
 #          connection handed to another app (io.github.jimbambuli.ahl.shell2) is refused, that app's own commands run as itself
 #          (tests/smoke/shellcheck.sh, natively the part shell)
-#   olddata the data directory of a version before 0.9.9 where it was (~/.var/app/<id>/data/ahl: its registry reg/packages.conf,
-#          links into its run directory): ahl moves it aside whole (ahl.earlier-1) and the world starts with a new one in
-#          the sandbox directory (ahl boot, list, stop)
-#   move   the data of 0.9.9 where the Flatpak kept it before (~/.var/app/<id>/data/ahl, an app installed with its data):
-#          ahl moves it to the sandbox directory once (layout.sh: ahl_move), not while that is not empty (said, nothing
-#          moved, the next command again); then the app, its data and its directory of the shared storage are there, the
-#          world's links name the new place, the world and the app start
 #   docfile a file of the desktop the Flatpak does not see, opened with an app as its desktop entry does (Exec of the
 #          DynamicLauncher portal: flatpak run --file-forwarding --command=ahl ... --uri @@u %u @@ PACKAGE): a second
 #          instance of the Flatpak gets it through the session's document portal (/run/flatpak/doc), the world that runs
 #          (ahl boot in the first) hands it to the app as a content Uri of AhlDesktopFiles' provider, read only; the
-#          data directory ahl's, under a short home as for olddata
+#          data directory ahl's, under a short home as for devall
 #   jdwp   the debug way (ahl.Jdwp): ahl --debug of a debuggable app names its JDWP socket, where ART answers the
 #          JDWP handshake and VirtualMachine.Version; an app that is not debuggable is refused, its sandbox has no control
-#          socket (the world as the user starts it, its data directory under a short home as for olddata)
+#          socket (the world as the user starts it, its data directory under a short home as for devall)
 #   crash  the broker killed, as a crash ends it (ahl in the Flatpak with its own data directory, the broker an instance
 #          of its own): the next command, at once, reaches no broker, waits for the crashed one's instance to end, starts the
 #          next broker itself and is answered; no `ahl stop` in between (natively the part starter)
@@ -793,20 +786,6 @@ case $C in
     chk "the button at the portal sends the action's PendingIntent (hello's broadcast)" "grep -q 'HELLO notification action ping' $O/logcat.txt $O/log/*.log 2>/dev/null"
     chk "a click at the portal opens the activity it names (Hidden), NMS's auto-cancel removes it at the portal" "grep -q 'HELLO Hidden onCreate' $O/logcat.txt $O/log/*.log 2>/dev/null && grep -q '^RemoveNotification $NI ' $O/notify-portal.log"
     chk "refused: an action of an id the world did not add" "grep -q 'notification nope: action default of none shown here, ignored' $O/broker.log";;
-  olddata)
-    chk "ahl boot: the broker serves" "grep -q '^boot rc 0 ' $O/boot.txt && grep -q '^list rc 0' $O/list.txt"
-    chk "... and says where the earlier version's data is kept" "grep -q 'the data of an earlier version of APK Starter is kept unchanged in .*/data/ahl.earlier-1' $O/boot.txt"
-    chk "the earlier data moved whole: its registry, its links, an app's file" "grep -q 'dalvik-cache -> /run/ahl/boot' $O/datadir.txt && grep -q 'resource-cache -> /run/ahl/resource-cache' $O/datadir.txt && grep -qx kept $O/datadir.txt && ! grep -q ' broker.lock\$' $O/datadir.txt"
-    chk "the new data directory has this layout; none made at the old place" "grep -qx 'AHL 0.9.9 device world' $O/datadir.txt && ! grep -qE ' ahl\$' $O/datadir.txt"
-    chk "ahl stop: stopped, no error message of the instance's end (kill -1)" "grep -q '^stopped' $O/stop.txt && ! grep -q 'kill: (-1)' $O/broker.log $O/boot.txt $O/stop.txt";;
-  move)
-    chk "the data of 0.9.9 at the old place: hello installed and started there, links by that place's path, the shared directories in broker/" "grep -q Success $O/install0.txt && grep -q '^broker/data/io.github.jimbambuli.ahl.hello -> .*/data/ahl/apps/io.github.jimbambuli.ahl.hello/ce\$' $O/olddir.txt && grep -q ' dalvik-cache\$' $O/olddir.txt"
-    chk "a command while the sandbox directory is not empty: nothing moved, said so" "grep -q 'is not moved: .* is not empty' $O/move0.txt && grep -q 'move0 rc 1' $O/move0.txt && grep -qx io.github.jimbambuli.ahl.hello $O/after0.txt"
-    chk "the next one moves it, says so; the old place is gone" "grep -q 'the data of APK Starter (its apps and their data) moved from .*/data/ahl to .*/sandbox' $O/boot.txt && grep -q '^boot rc 0 ' $O/boot.txt && grep -qx 'old gone' $O/datadir.txt"
-    chk "hello installed, its data and its directory of the shared storage kept" "grep -q 'io.github.jimbambuli.ahl.hello' $O/list.txt && grep -qx 'ce kept' $O/datadir.txt && grep -qx 'storage kept' $O/datadir.txt"
-    chk "the world's links name the new place, none the old one, none dangles in its /data" "grep -qx 'links to the old place 0' $O/datadir.txt && grep -qE '^links to the new place [1-9]' $O/datadir.txt && grep -qx 'dangling links in broker/ 0' $O/datadir.txt"
-    chk "dalvik-cache, keychain, resource-cache directly in the data directory, the world's /data links there" "[ \$(grep -c '^link .* /.*/sandbox/\(dalvik-cache\|keychain\|resource-cache\)\$' $O/datadir.txt) = 3 ]"
-    chk "the world starts on it; hello starts (onResume)" "grep -q '^start rc 0' $O/start.txt && ! grep -q 'resumed before \([0-9]*\) after \1\$' $O/start.txt && grep -q '^stopped' $O/stop.txt";;
   home)
     chk "AHL_HOME outside the sandbox directory: refused at once with the reason, nothing made there" "grep -q 'ahl: AHL_HOME (.*) is not the Flatpak.s sandbox directory' $O/home-out.txt && grep -qx 'rc 1' $O/home-out.txt && grep -qx 'made 0' $O/home-out.txt"
     chk "... a directory in it, below it: refused the same way" "grep -q 'ahl: AHL_HOME (.*) is not the Flatpak.s sandbox directory' $O/home-in.txt && grep -qx 'rc 1' $O/home-in.txt && grep -qx 'made 0' $O/home-in.txt"
@@ -836,8 +815,8 @@ case $C in
     chk "... with the reason, named to the user" "grep -q 'cannot make /dev/__properties__: this sandbox has the host.s /dev: an override gives it all devices (devices=all' $O/broker.log && grep -q 'devices=all' $O/boot.txt"
     chk "... and nothing of the world started" "! grep -q 'broker: serving\|property service' $O/broker.log";;
 esac
-case $C in session|olddata|devall|docfile|jdwp|home) ;; *) chk "the Codec2 HAL stays up: its VA-API helper links the runtime's FFmpeg" "grep -q 'hals: started vendor.media.c2-ahl' $O/broker.log && ! grep -q 'vendor.media.c2-ahl exited' $O/broker.log";; esac
-case $C in session|olddata|devall|crash|home) ;; *) chk "the Codec2 HAL stays up: its VA-API helper links the runtime's FFmpeg" "grep -q 'hals: started vendor.media.c2-ahl' $O/broker.log && ! grep -q 'vendor.media.c2-ahl exited' $O/broker.log";; esac
+case $C in session|devall|docfile|jdwp|home) ;; *) chk "the Codec2 HAL stays up: its VA-API helper links the runtime's FFmpeg" "grep -q 'hals: started vendor.media.c2-ahl' $O/broker.log && ! grep -q 'vendor.media.c2-ahl exited' $O/broker.log";; esac
+case $C in session|devall|crash|home) ;; *) chk "the Codec2 HAL stays up: its VA-API helper links the runtime's FFmpeg" "grep -q 'hals: started vendor.media.c2-ahl' $O/broker.log && ! grep -q 'vendor.media.c2-ahl exited' $O/broker.log";; esac
 chk "no linker refusal (the broker, the world's log, the apps' logs: ART's dlopen of an app's odex by its real path)" "! grep -q 'not accessible for the namespace' $O/broker.log $O/logcat.txt $O/log/*.log"
 chk "every process ended with the sandbox" "[ ! -s $O/left.txt ]"
 cat $O/summary.txt; exit $ok

@@ -52,23 +52,9 @@ serving() { [ -S $W/run/sock/shell.sock ] && { [ ! -e $W/run/alive.lock ] || ! f
 # a data directory of another layout (layout.sh: ahl_settle) is moved aside before anything uses it; one command at a time
 # (the lock of the directory above it), never under a running broker
 mkdir -p ${W%/*}; exec 8< ${W%/*}; flock 8
-# the Flatpak's data directory before the sandbox directory (~/.var/app/<id>/data/ahl, layout.sh: ahl_move) moves there once,
-# with its apps and their data, when no broker runs on it (a broker of the version before the update ends once no app has
-# work, as current() below asks it, at most 15 s; else nothing is moved yet)
-O=${XDG_DATA_HOME:-$HOME/.local/share}/ahl
-runs_on() { [ -e $1/broker.lock ] && ! flock -n $1/broker.lock true; }
-if [ -f /.flatpak-info ] && [ -z "$NAMED" ] && [ -d $O ] && [ ! -L $O ]; then
-  if runs_on $O; then mkdir -p $O/run; sed -n 's/^app-commit=//p' /.flatpak-info > $O/run/update
-    for i in $(seq 150); do runs_on $O || break; sleep 0.1; done; fi
-  ! runs_on $O || { echo "ahl: APK Starter was updated, and the previous version still runs with its apps: close them (its data moves to $W then)" >&2; exit 1; }
-  o=$(ahl_settle $O)   # one of before 0.9.9 is kept as it was (below), nothing of it moves
-  if [ -n "$o" ]; then echo "ahl: the data of an earlier version of APK Starter is kept unchanged in $o; its apps were not taken over (install them again)" >&2; rm $O/layout; rmdir $O
-  else o=$(ahl_move $O $W) || { echo "ahl: the data of APK Starter in $O is not moved: $W is not empty" >&2; exit 1; }
-    [ -z "$o" ] || echo "ahl: the data of APK Starter (its apps and their data) moved from $O to $W" >&2; fi
-fi
 mkdir -p $W
 if [ ! -e $W/broker.lock ] || ! running; then o=$(ahl_settle $W)   # (running makes the lock file: not in a directory to keep)
-  [ -z "$o" ] || echo "ahl: the data of an earlier version of APK Starter is kept unchanged in $o; its apps were not taken over (install them again)" >&2; fi
+  [ -z "$o" ] || echo "ahl: a data directory of another layout is kept unchanged in $o; nothing of it was taken over" >&2; fi
 exec 8<&-
 mkdir -p $AHL_REG $AHL_RUN $AHL_LOG
 
