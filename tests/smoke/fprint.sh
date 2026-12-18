@@ -9,7 +9,7 @@
 #    enrolled at the desktop are Android's (owner's decision F1 of 18.12.2026: the HAL's enrollments are taken, none removed
 #    at fprintd); FingerprintManager without a CryptoObject (decision F2): no match, a help, a match; while Android verifies
 #    the device is claimed (Device.Claim, decision F3), released after a match, a cancel and the lockout; a device another
-#    program of the desktop holds: the sensor unavailable; five failures lock out for 30 s, then it works again; fprintd
+#    program of the desktop holds: the sensor unavailable; five failures lock out for 30 s (a request meanwhile gets the lockout), then it works again; fprintd
 #    ends while verifying, the device goes: the sensor unavailable, the HAL keeps serving; an app without USE_BIOMETRIC
 #    gets nothing;
 #  - world 2, on world 1's data: the left thumb removed at the desktop: Android has one finger left;
@@ -69,8 +69,10 @@ c other 1; mark; run 1000,biofp; step fp-busy 'DEV bio fp error 1 '; c other 0
 # five failures: the lockout (30 s), released; it ends by itself
 mark; run 1000,biofp; for i in 1 2 3 4 5; do fstep lock-verify$i '^fprint VerifyStart any' $i; c finger verify-no-match; done
 step fp-lockout 'DEV bio fp error 7 '; sleep 0.5; free free-lockout
-mark; run biocan; step can-lockout 'DEV bio can = 7$'
-sleep 31; mark; run biocan; step can-after 'DEV bio can = 0$'
+# while locked out a request ends at once with the lockout, fprintd not asked (canAuthenticate stays 0 during a timed
+# lockout: AOSP's BiometricService, run b3); after 30 s the HAL verifies again
+mark; run 1000,biofp; step fp-locked 'DEV bio fp error 7 ' && ! fsince | grep -q '^fprint Claim' && echo "locked-nofprintd ok" >> $O/steps.txt
+sleep 31; mark; run 1000,biofp; fstep after-lockout '^fprint VerifyStart any'; run biocancel; step fp-cancel2 'DEV bio fp error 5 '
 # fprintd ends while verifying (its name goes), and comes back
 mark; run 1000,biofp; fstep verify-die '^fprint VerifyStart any'; c die net.reactivated.Fprint; step fp-gone 'DEV bio fp error 1 '; c back net.reactivated.Fprint
 mark; run 1000,biofp; fstep verify-back '^fprint VerifyStart any'; c finger verify-match; step fp-back 'DEV bio fp succeeded'
@@ -106,7 +108,7 @@ chk "world 1: the feature fingerprint, FingerprintManager and BiometricManager" 
 chk "world 1: the fingers enrolled at the desktop are Android's (two), taken from the HAL (decision F1)" "stepped enrolled && grep -q 'bio detected = true' $A && grep -q 'bio enrolled = true' $A && grep -aq 'Adding unknown HAL template: 7' $O/a-logcat.txt && grep -aq 'Adding unknown HAL template: 1' $O/a-logcat.txt"
 chk "world 1: canAuthenticate strong and weak 0 (no screen lock: credential 11)" "grep -q 'bio can strong = 0' $A && grep -q 'bio can weak = 0' $A && grep -q 'bio can credential = 11' $A"
 chk "world 1: an app without USE_BIOMETRIC gets nothing" "grep -q 'bio detected = SecurityException' $O/a-noperm.txt && grep -q 'bio enrolled = SecurityException' $O/a-noperm.txt && grep -q 'bio can strong = SecurityException' $O/a-noperm.txt"
-for s in caps caps-noperm claim verify fp-failed verify-again fp-help fp-match free-match verify-cancel fp-cancel free-cancel fp-busy fp-lockout free-lockout can-lockout can-after verify-die fp-gone verify-back fp-back fp-noreader; do chk "step $s" "stepped $s"; done
+for s in caps caps-noperm claim verify fp-failed verify-again fp-help fp-match free-match verify-cancel fp-cancel free-cancel fp-busy fp-lockout free-lockout fp-locked locked-nofprintd after-lockout fp-cancel2 verify-die fp-gone verify-back fp-back fp-noreader; do chk "step $s" "stepped $s"; done
 chk "world 1: Android verifies with the device claimed (decision F3): Claim, VerifyStart any, VerifyStop, Release" \
   "awk '/^fprint Claim/ {c=1} c && /^fprint VerifyStart any/ {v=1} v && /^fprint VerifyStop/ {s=1} s && /^fprint Release/ {r=1} END {exit !r}' $O/fake1.log"
 chk "world 1: nothing removed at fprintd (decision F1: removal requests ignored), no enrolling" "! grep -qE '^fprint (Delete|Enroll)' $O/fake1.log"
