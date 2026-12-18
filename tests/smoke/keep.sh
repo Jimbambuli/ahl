@@ -1,5 +1,5 @@
 #!/bin/bash
-# Smoke test "keep": an app's files are kept over a restart of the world (Pendenz 3t), started as sysserv starts it:
+# Smoke test "keep": an app's files are kept over a restart of the world (open item 3t), started as sysserv starts it:
 #  - io.github.jimbambuli.ahl.systest (step keep), installed through PackageManagerService and started through
 #    ActivityManagerService, writes a media file (its APK's tone880.mp3) into its own storage (filesDir) and into its
 #    directory of the shared storage (getExternalFilesDir(DIRECTORY_MOVIES): where an app such as a video library keeps

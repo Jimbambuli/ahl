@@ -1,6 +1,6 @@
 #!/bin/bash
 # Smoke test "deskentry": the desktop entries of apps through the DynamicLauncher portal and the app id of their windows (AHL
-# draft 7.3 §8 "App-ID der Fenster", ahl.DesktopEntries, ahl.DesktopTasks), on the device world (world.sh) as in the Flatpak
+# draft 7.3 §8 "app ID of the windows", ahl.DesktopEntries, ahl.DesktopTasks), on the device world (world.sh) as in the Flatpak
 # (AHL_DESKTOP_DATA=portal) with tests/smoke/portalfake.py on a session bus of the test's own, never the desktop's.
 # Checked: an app's installation asks the portal (PrepareInstall, Install of PREFIX + package with StartupWMClass the same);
 # its window's app id is that entry's id; the starter app's window has the Flatpak's own id; the user's no (dialog cancelled)

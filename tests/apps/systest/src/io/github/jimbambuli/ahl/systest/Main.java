@@ -334,7 +334,7 @@ public class Main extends Activity {
         };
         android.net.NetworkRequest r = new android.net.NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
                 .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                .setNetworkSpecifier(new android.net.wifi.WifiNetworkSpecifier.Builder().setSsid("ahl-geraet").setWpa2Passphrase("ahl-test-1234").build())
+                .setNetworkSpecifier(new android.net.wifi.WifiNetworkSpecifier.Builder().setSsid("ahl-device").setWpa2Passphrase("ahl-test-1234").build())
                 .build();
         long t0 = System.currentTimeMillis();
         try { cm.requestNetwork(r, cb, 10000); } catch (RuntimeException e) { log("wifispec request " + e); return; }
@@ -542,7 +542,7 @@ public class Main extends Activity {
             @Override public void onSeekTo(long p) { log("mediasession onSeekTo " + p); sessionState(android.media.session.PlaybackState.STATE_PAUSED, p); }
             @Override public void onStop() { log("mediasession onStop"); s.setActive(false); s.release(); log("mediasession released"); }
         }, new android.os.Handler(android.os.Looper.getMainLooper()));
-        s.setMetadata(new android.media.MediaMetadata.Builder().putString(android.media.MediaMetadata.METADATA_KEY_TITLE, "Titel ä")
+        s.setMetadata(new android.media.MediaMetadata.Builder().putString(android.media.MediaMetadata.METADATA_KEY_TITLE, "Title ä")
                 .putString(android.media.MediaMetadata.METADATA_KEY_ARTIST, "Künstlerin").putString(android.media.MediaMetadata.METADATA_KEY_ALBUM, "Album")
                 .putString(android.media.MediaMetadata.METADATA_KEY_MEDIA_ID, "track-1")
                 .putLong(android.media.MediaMetadata.METADATA_KEY_DURATION, 90000).build());

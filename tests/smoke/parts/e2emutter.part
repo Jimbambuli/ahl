@@ -1,5 +1,5 @@
 # smoke part e2emutter: the part e2e (e2e.sh) in a test session of GNOME's compositor (AHL_TEST_COMPOSITOR=mutter, mutter
-# --headless with a virtual monitor): the app's window, a key, https, its sound. bau sources it in its group in the order of
+# --headless with a virtual monitor): the app's window, a key, https, its sound. build sources it in its group in the order of
 # `order`; part() runs it under guard (limit: its bound in s, default 300)
 group=3
 order=291

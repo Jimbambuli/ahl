@@ -1,5 +1,5 @@
 #!/bin/bash
-# Probe "CameraX": the CameraX test app (camerax/, a Gradle project: its libraries are no part of bau's build) with a test
+# Probe "CameraX": the CameraX test app (camerax/, a Gradle project: `build` does not build its libraries) with a test
 # camera in the device world, by hand. As the smoke part camera (tests/smoke/cam.sh: driver world.sh in a desktop session of
 # the test's own, a private PipeWire with a GStreamer test camera, SMPTE bars 640x480 at 30 frames per second).
 #  - CameraX finds a back and a front camera (the desktop's one camera, ids 0 and 1);

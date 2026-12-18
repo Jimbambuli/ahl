@@ -1,5 +1,5 @@
 #!/bin/bash
-# Smoke test "screen": Android's display follows the desktop session (AHL draft 7.3 §4 Energie, ahl.DesktopIdle), on the
+# Smoke test "screen": Android's display follows the desktop session (AHL draft 7.3 §4 energy, ahl.DesktopIdle), on the
 # device world without a desktop of its own (world.sh; the display works without windows) with the session's state from
 # deskfake.py on buses of the test's own, never the machine's. Two desktops as they tell it over freedesktop interfaces:
 #   gnome  systemd-logind's display session (IdleHint, LockedHint), no org.freedesktop.ScreenSaver

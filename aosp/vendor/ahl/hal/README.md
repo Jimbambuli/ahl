@@ -27,7 +27,7 @@ The device build's files come from `components/device.sh`: the modules of `data/
 installation brings along (programs, rc and manifest files, libraries, APEX packages), as `/system`, `/vendor` and `/apex`
 of the device world.
 
-## Adding a HAL (Welle 1 and later)
+## Adding a HAL (wave 1 and later)
 
 1. Add its device module to `data/device-modules.txt`.
 2. If its rc file's `user` is not in `Hals.AID` yet, add the uid of `android_filesystem_config.h`.

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Selected CTS packages (data/cts.txt) on an assembled tree through `am instrument`; known failures: data/cts-exceptions.txt. Not part of the
-# tree or the package: `bau --cts` builds the APKs and runs this.
+# tree or the package: `build --cts` builds the APKs and runs this.
 # Lines "netns APK RUNNER CLASS..." run afterwards in a second session in a network namespace of its own (no network of the
 # machine is touched or used directly); their results are added to OUTDIR/results.txt. Its networks:
 # - a Wi-Fi network, as a device under test has one: pasta (user-mode networking, as for rootless containers) gives the

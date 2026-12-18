@@ -10,7 +10,7 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * The broker (Vermittler): the process of AOSP's unchanged system services (SystemServices) and their service manager.
+ * The broker: the process of AOSP's unchanged system services (SystemServices) and their service manager.
  * One RPC binder socket per app uid (bound into that app's sandbox only, ahl.SystemZygote), one per native service
  * (ahl.Hals) and one for the shell (uid 2000); libbinder gives every call the caller's identity, so
  * Binder.getCallingUid/Pid and clearCallingIdentity behave as with kernel binder.

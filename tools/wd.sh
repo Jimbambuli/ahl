@@ -1,5 +1,5 @@
 #!/bin/bash
-# wd.sh STALL_S MAX_S LOG -- CMD...: run CMD under a watchdog, so that nothing hangs for ever (bau's smoke parts, remote runs).
+# wd.sh STALL_S MAX_S LOG -- CMD...: run CMD under a watchdog, so that nothing hangs for ever (build's smoke parts, remote runs).
 # Stall: LOG unchanged, nothing new below WD_WATCH and no CPU used by CMD's processes for STALL_S seconds. On a stall or after
 # MAX_S (at most 7200): diagnostics in LOG.hang (process tree, kernel stacks and wait channels; Java and ART VMs get SIGQUIT and
 # write their thread dumps to their logs; the logcat of a device world's app_process64; every step at most 10 s), then every
@@ -12,7 +12,7 @@
 # ends before a stall is seen, e.g. a client of a device world that does not answer).
 # Run register: the outermost wd.sh of a run writes WD_RUNS/ID.run at its start (pid, start, limits, log, round, command) and
 # WD_RUNS/ID.rc at its end, whatever the end (rc, end time), for stall-check.sh. CMD gets WD_RUN=ID: a wd.sh
-# inside it (bau's smoke parts) watches, but does not register again. WD_RUNS: default ~/claude-arbeit/laeufe. WD_FINAL=1: the
+# inside it (build's smoke parts) watches, but does not register again. WD_RUNS: default ~/claude-arbeit/runs. WD_FINAL=1: the
 # round's last run (its end is reported at once; other ends only when the round starts no new run for 10 min).
 set -u
 stall=$1 max=$2 log=$3; shift 3; [ "${1:-}" = "--" ] && shift
@@ -21,7 +21,7 @@ watch=${WD_WATCH:-} mark=${WD_MARK:-} keep=${WD_KEEP_OUTPUT:-}; final=${WD_FINAL
 slow_s=${slow%% *} slow_re=${slow#* }; declare -A slow_seen=() slow_told=()
 start=$(date +%s)
 if [ -z "${WD_RUN:-}" ]; then
-  runs=${WD_RUNS:-$HOME/claude-arbeit/laeufe}; id=$(date +%Y%m%d-%H%M%S -d @$start)-$$; mkdir -p "$runs"
+  runs=${WD_RUNS:-$HOME/claude-arbeit/runs}; id=$(date +%Y%m%d-%H%M%S -d @$start)-$$; mkdir -p "$runs"
   abslog=$(readlink -f "$log"); round=$(sed -n 's|.*/c099/\([^/]*\)/.*|\1|p' <<<"$abslog/"); [ -n "$round" ] || round=$(sed -n 's|.*/c099/\([^/]*\).*|\1|p' <<<"$PWD/")
   printf 'pid=%s\nstart=%s\nstall=%s\nmax=%s\nlog=%s\nround=%s\nfinal=%s\ncmd=%s\n' $$ $start "$stall" "$max" "$abslog" "${round:-?}" "$final" "$*" >"$runs/.$id.run" &&
     mv "$runs/.$id.run" "$runs/$id.run"

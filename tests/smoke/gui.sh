@@ -28,7 +28,7 @@ export AHL_BIO=$(readlink -f $T/bionic) AHL_DGT=$(readlink -f $T/digitalis)   # 
 export AHL_J=$(readlink -f $T/java) AHL_N=$(readlink -f $T/own)
 RUN=$O/run; export AHL_RUN=$RUN/b AHL_REG=$RUN/reg AHL_OUT=$O/hooks
 if [ "$AHL_KEEP" = 1 ]; then CLEAR="$RUN/xdg $RUN/reg $AHL_RUN/sock $AHL_OUT"; else CLEAR="$RUN $AHL_OUT"; fi
-for d in $CLEAR; do [ -d $d ] && weg $d > /dev/null; done
+for d in $CLEAR; do [ -d $d ] && rmtree $d > /dev/null; done
 [ "$AHL_KEEP" = 1 ] && rm -f ${AHL_RUN%/*}/log/*.log   # the logs of this run only (the apps' data stays)
 mkdir -p $AHL_RUN $AHL_REG/$PKG $AHL_OUT $RUN/xdg $RUN/home/.config; chmod 700 $RUN/xdg
 [ -n "$AHL_USER_DIRS" ] && cp $AHL_USER_DIRS $RUN/home/.config/user-dirs.dirs   # the desktop's folders of a test (box.sh link_xdg)

@@ -115,7 +115,7 @@ public class Main extends Activity {
         d.put(MediaStore.MediaColumns.DISPLAY_NAME, getPackageName() + ".txt");
         d.put(MediaStore.MediaColumns.MIME_TYPE, "text/plain");
         Uri du = r.insert(MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), d);
-        try (OutputStream o = r.openOutputStream(du)) { o.write("hallo\n".getBytes()); }
+        try (OutputStream o = r.openOutputStream(du)) { o.write("hello\n".getBytes()); }
         // Closing the file starts MediaProvider's scan of its path in the background. A rename that overtakes it leaves the
         // scan looking at a path that is gone: it deletes the row, which the rename has just moved. Wait for the scan's result.
         awaitSize(du, 6);

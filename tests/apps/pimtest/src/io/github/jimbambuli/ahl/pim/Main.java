@@ -29,7 +29,7 @@ import java.util.concurrent.TimeUnit;
 public class Main extends Activity {
     static void log(String s) { System.err.println("PIM " + s); }
     static final CountDownLatch REMINDED = new CountDownLatch(1);
-    static final String NAME = "Anna Muster", NAME2 = "Anna Beispiel", PHONE = "+41790000001", TITLE = "AHL Termin";
+    static final String NAME = "Anna Sample", NAME2 = "Anna Example", PHONE = "+41790000001", TITLE = "AHL Appointment";
     long rawId = -1, calId = -1, eventId = -1;
     CountDownLatch result;
     Intent resultData; int resultCode;

@@ -1,5 +1,5 @@
 /*
- * ahl_camera: the camera helper of AHL's camera HAL (AHL 8.3 §8 Kamera: PipeWire and the camera portal). The HAL is AOSP's
+ * ahl_camera: the camera helper of AHL's camera HAL (AHL 8.3 §8 camera: PipeWire and the camera portal). The HAL is AOSP's
  * external camera HAL in a sandbox of its own (bionic, no PipeWire); its capture devices (aosp/vendor/ahl/hal/camera/
  * v4l2.c) get the desktop's cameras from this helper over a socket (protocol ahl_camera.h).
  *

@@ -224,7 +224,7 @@
 #   setupneg the same with FP_STARTER_APK, a variant of the starter app built with other signers expected: every setup
 #          ends without an installation
 #   Results OUTDIR/summary.txt; exit 0 if all checks hold. Every process of the Flatpak must have ended afterwards.
-#   env FP_APKS: the test apps (the broker directory of the bau tree the Flatpak was built from; the product has none of them)
+#   env FP_APKS: the test apps (the broker directory of the build tree the Flatpak was built from; the product has none of them)
 O=$(mkdir -p $1 && readlink -f $1); C=$2; F=$(cd $(dirname $0) && pwd -P); S=$F/../tests/smoke
 REF=${FP_REF:-io.github.Jimbambuli.AHL//test099}; ID=${REF%//*} BR=${REF#*//}
 mkdir -p $O/apk; for a in hello gamepad senstest loctest usbtest bt systest web camtest camtest2 casttest ststarter st isoapp isoapp2 isoshare isoshare2 isotest prov work hellooverlay evtest shell shell2 win nbtest nattest libdirx libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms mod st_dbg dev; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
@@ -414,12 +414,12 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
   [ '$C' = session ] && ( for i in $(seq 1200); do [ -e '$O'/portal-end-now ] && break; sleep 0.25; done; kill $PP ) &
   for i in $(seq 50); do dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Flatpak 2>/dev/null | grep -q "boolean true" && break; sleep 0.1; done
   if [ '$C' = pidns ]; then   # a file of the desktop the Flatpak does not see, for it through the session'"'"'s document portal (OUTDIR/doc-path: its place in the portal'"'"'s mount)
-    echo "hallo dokument" > '$DD'/reopen-doc.txt; timeout 30 flatpak document-export -r -a '$ID' '$DD'/reopen-doc.txt > '$O'/doc.txt 2>&1
+    echo "hello document" > '$DD'/reopen-doc.txt; timeout 30 flatpak document-export -r -a '$ID' '$DD'/reopen-doc.txt > '$O'/doc.txt 2>&1
     sed -n "s|.*/doc/\\([^/]*/reopen-doc.txt\\)$|\\1|p" '$O'/doc.txt > '$O'/doc-path; fi
   if [ '$C' = docfile ]; then   # once the first instance asks (OUTDIR/docfile-want): the desktop entry'"'"'s command, a second instance
-    echo "hallo datei" > '$DD'/notiz.txt
+    echo "hello file" > '$DD'/note.txt
     ( for i in $(seq 1200); do [ -e '$O'/docfile-want ] && break; sleep 0.25; done
-      timeout 120 flatpak run --user --branch='$BR' --file-forwarding --command=ahl '$ID' --uri @@u file://'$DD'/notiz.txt @@ io.github.jimbambuli.ahl.st > '$O'/docfile.txt 2>&1
+      timeout 120 flatpak run --user --branch='$BR' --file-forwarding --command=ahl '$ID' --uri @@u file://'$DD'/note.txt @@ io.github.jimbambuli.ahl.st > '$O'/docfile.txt 2>&1
       echo "rc $?" >> '$O'/docfile.txt; touch '$O'/docfile-done ) & fi
   flatpak run --user --die-with-parent --branch='$BR' $([ '$C' = sensors ] && echo --system-no-talk-name=net.hadess.SensorProxy) $([ '$C' = magnet ] && echo --system-no-talk-name=com.nokia.SensorService) $([ '$C' = bt ] && echo --system-no-talk-name=org.bluez) $([ '$C' = phone ] && echo --system-no-talk-name=org.freedesktop.ModemManager1) $([ '$C' = fprint ] && echo --system-no-talk-name=net.reactivated.Fprint) $([ '$C' = gamepad ] && echo --nodevice=input) --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' '$C'
   if [ '$C' = update ]; then   # the update between two starts (no world runs), then a start without a change
@@ -543,7 +543,7 @@ case $C in
            # which a Flatpak may own without a further right), its state, the desktop's PlayPause and Stop
     N=org.mpris.MediaPlayer2.$ID.io.github.jimbambuli.ahl.systest
     chk "the app with an active media session is a player of the desktop ($N)" "grep -q \"'$N'\" $O/names.txt"
-    chk "... the session's state and metadata" "grep -q \"'PlaybackStatus': <'Paused'>\" $O/player.txt && grep -q \"'xesam:title': <'Titel ä'>\" $O/player.txt"
+    chk "... the session's state and metadata" "grep -q \"'PlaybackStatus': <'Paused'>\" $O/player.txt && grep -q \"'xesam:title': <'Title ä'>\" $O/player.txt"
     chk "... the desktop's PlayPause plays, its Stop ends the session and the player" "grep -q 'SYS mediasession onPlay' $O/app.txt && grep -q 'SYS mediasession released' $O/app.txt && ! grep -q \"'$N'\" $O/names-after.txt";;
   media)   # MediaCodec's first H.264 encoder and decoder are the GPU's (the Codec2 HAL's VA-API helper with the runtime's FFmpeg
            # and libva, its socket at fd 9 into the HAL's portal sub-sandbox): 10 flat pictures through both, luma as written
@@ -697,11 +697,11 @@ case $C in
     chk "started with --system-no-talk-name=org.freedesktop.ModemManager1: the world is a device without telephony: no feature, nothing fails" "grep -q 'DEV tel features false ' $O/app.txt && ! grep -aqE 'FATAL EXCEPTION|Fatal signal' $O/logcat.txt"
     chk "... the packages of the uid radio hidden at its start (kept), no phone process (decision P2 of 18.12.2026)" "grep -q '^package:com.android.phone uid:1001' $O/all.txt && ! grep -q 'uid:1001$' $O/installed.txt && ! grep -q 'com.android.phone/1001' $O/processes.txt"
     chk "started with the manifest's rights: the phone process has the modem through the radio HAL and the modem helper (the Flatpak's, built against its runtime)" "grep -q 'hals: started vendor.radio-ahl ' $O/broker2.log && grep -aq 'ahl_modem: state: modem 1 sim 1' '$HL'"
-    chk "... the app sees the features (messaging too), the SIM ready, the network's operator in service, the own number" "grep -q 'DEV tel features true false true ' $O/app2.txt && grep -q 'DEV tel sim = 5' $O/app2.txt && grep -q 'DEV tel netop = 22801/Testnetz, Schweiz/ch' $O/app2.txt && grep -q 'DEV tel service = 0 22801' $O/app2.txt && grep -q 'DEV tel line1 = +41790000001' $O/app2.txt"
+    chk "... the app sees the features (messaging too), the SIM ready, the network's operator in service, the own number" "grep -q 'DEV tel features true false true ' $O/app2.txt && grep -q 'DEV tel sim = 5' $O/app2.txt && grep -q 'DEV tel netop = 22801/Testnet, Switzerland/ch' $O/app2.txt && grep -q 'DEV tel service = 0 22801' $O/app2.txt && grep -q 'DEV tel line1 = +41790000001' $O/app2.txt"
     chk "... the packages of the uid radio shown again, the phone process runs and sets telephony's properties in the portal sub-sandbox of the system's packages: none refused, no crash (decision P1 of 18.12.2026)" \
       "grep -q '^package:com.android.phone uid:1001' $O/installed2.txt && grep -q 'com.android.phone/1001' $O/processes2.txt && ! grep -aq 'permission denied to set .* from uid 1001 ' $O/home-log/device.log && ! grep -aq 'Process: com.android.phone' $O/logcat2.txt"
     chk "... an SMS sent through the modem helper (ModemManager's Messaging.Create, Sms.Send), one received" \
-      "grep -q \"^sms Send .* +41791234567 'Grüezi €'\" $O/mmfake.log && grep -q 'DEV tel answer eins result -1 ' $O/app2.txt && grep -qE 'DEV tel received .* from \\+41790000009 .* text aus dem Netz\$' $O/app2.txt";;
+      "grep -q \"^sms Send .* +41791234567 'Grüezi €'\" $O/mmfake.log && grep -q 'DEV tel answer one result -1 ' $O/app2.txt && grep -qE 'DEV tel received .* from \\+41790000009 .* text from the network\$' $O/app2.txt";;
   fprint)
     HL=$(ls $O/log/vendor.fingerprint-ahl.log $O/home-log/vendor.fingerprint-ahl.log 2>/dev/null | head -1); FL=$O/fprintfake.log
     chk "the manifest has the right to talk to net.reactivated.Fprint" "grep -q 'net.reactivated.Fprint=talk' $O/permissions.txt"
@@ -741,13 +741,13 @@ case $C in
     chk "the manifest has the right to talk to org.bluez, and no Bluetooth sockets" "grep -q 'org.bluez=talk' $O/permissions.txt && ! grep -qi 'features=.*bluetooth' $O/permissions.txt"
     chk "started with --system-no-talk-name=org.bluez: the world is a device without Bluetooth: no feature, no service, no adapter for an app, no helper's service started" "grep -q 'BT features false false adapter false' $O/app.txt && grep -q \"Can't find service: bluetooth_manager\" $O/manager.txt && grep -q 'broker: no Bluetooth service' $O/broker.log && ! grep -q 'hals: started ahl_bluetooth' $O/broker.log"
     chk "started with the manifest's rights: BluetoothManagerService binds AHL's stack app, which reaches BlueZ through the service ahl.bluetooth and the Bluetooth helper (the Flatpak's, built against its runtime)" "grep -q 'Bluetooth Status' $O/manager2.txt && grep -q 'hals: started ahl_bluetooth ' $O/broker2.log && grep -aq 'AhlBluetooth: state BLE_TURNING_ON -> BLE_ON' $O/logcat2.txt"
-    chk "... an app has the adapter: on, the desktop's name, its bonded device" "grep -q 'BT features true true adapter true' $O/app2.txt && grep -q 'BT state 12 enabled true' $O/app2.txt && grep -q 'BT try name = Rechner' $O/app2.txt && grep -q 'BT try bonded = \[C0:00:00:00:00:01 Puls ' $O/app2.txt"
-    chk "... an LE scan with a filter finds the device with the service, BlueZ discovered for it and stopped" "grep -qE 'BT scan C0:00:00:00:00:01 rssi -6[01] name Puls ' $O/app2.txt && grep -q \"SetDiscoveryFilter  {'Transport': 'le', 'DuplicateData': True}\" $O/btfake.log && grep -q ' StopDiscovery' $O/btfake.log"
+    chk "... an app has the adapter: on, the desktop's name, its bonded device" "grep -q 'BT features true true adapter true' $O/app2.txt && grep -q 'BT state 12 enabled true' $O/app2.txt && grep -q 'BT try name = Computer' $O/app2.txt && grep -q 'BT try bonded = \[C0:00:00:00:00:01 Pulse ' $O/app2.txt"
+    chk "... an LE scan with a filter finds the device with the service, BlueZ discovered for it and stopped" "grep -qE 'BT scan C0:00:00:00:00:01 rssi -6[01] name Pulse ' $O/app2.txt && grep -q \"SetDiscoveryFilter  {'Transport': 'le', 'DuplicateData': True}\" $O/btfake.log && grep -q ' StopDiscovery' $O/btfake.log"
     chk "... the app reaches no system bus and not the helper's service, and opens no Bluetooth socket (AF_BLUETOOTH)" "[ \$(grep -c 'BT reach /.* false' $O/app2.txt) = 3 ] && ! grep -q 'BT reach /.* true' $O/app2.txt && grep -q 'BT try reach service = null' $O/app2.txt && [ \$(grep -cE 'BT try socket [03] = ErrnoException' $O/app2.txt) = 2 ]"
     chk "... pairing: BlueZ pairs with the desktop's agent, the pairing is kept as the world's own in its data" "grep -q 'BT createBond true' $O/app2.txt && grep -q 'recv BOND_STATE_CHANGED 00:00:00:00:00:02 11 12' $O/app2.txt && grep -q 'agent asks' $O/btfake.log && grep -qx '00:00:00:00:00:02' $O/bonds.txt"
     chk "... a GATT client: connected, services, MTU, read, write, an attribute's error, notifications, disconnected and connected again" "grep -q 'BT gatt services 0 3' $O/app2.txt && grep -q 'BT gatt mtu 185 0' $O/app2.txt && grep -q 'BT gatt read neu 0' $O/app2.txt && grep -q 'BT gatt read  15' $O/app2.txt && grep -q 'BT gatt notifications true' $O/app2.txt && [ \$(grep -c 'BT gatt state 0 2' $O/app2.txt) = 2 ] && grep -q 'BT try restricted = SecurityException' $O/app2.txt"
-    chk "... RFCOMM by a service's UUID, BlueZ handing the sockets over: as a client (data both ways) and as a server (two peers)" "grep -q 'BT spp HALLO connected true to 00:00:00:00:00:02' $O/app2.txt && grep -q 'BT srv 00:00:00:00:00:02 eins' $O/app2.txt && grep -q 'BT srv 00:00:00:00:00:02 zwei' $O/app2.txt && grep -q 'peer got antwort1' $O/btfake.log"
-    chk "... an advertisement and a GATT service of an app at BlueZ; a central's read is answered by the app and the app's notification reaches it; both gone when the app stops them" "grep -q 'BT adv started' $O/app2.txt && grep -q \"central read b'wert'\" $O/btfake.log && grep -q 'central notified \[42\]' $O/btfake.log && grep -q '^state .* adverts 1 profiles 0 apps 1 ' $O/btfake.log && [ \"\$(grep '^state ' $O/btfake.log | tail -1 | grep -c ' adverts 0 profiles 0 apps 0 ')\" = 1 ]"
+    chk "... RFCOMM by a service's UUID, BlueZ handing the sockets over: as a client (data both ways) and as a server (two peers)" "grep -q 'BT spp HELLO connected true to 00:00:00:00:00:02' $O/app2.txt && grep -q 'BT srv 00:00:00:00:00:02 one' $O/app2.txt && grep -q 'BT srv 00:00:00:00:00:02 two' $O/app2.txt && grep -q 'peer got antwort1' $O/btfake.log"
+    chk "... an advertisement and a GATT service of an app at BlueZ; a central's read is answered by the app and the app's notification reaches it; both gone when the app stops them" "grep -q 'BT adv started' $O/app2.txt && grep -q \"central read b'value'\" $O/btfake.log && grep -q 'central notified \[42\]' $O/btfake.log && grep -q '^state .* adverts 1 profiles 0 apps 1 ' $O/btfake.log && [ \"\$(grep '^state ' $O/btfake.log | tail -1 | grep -c ' adverts 0 profiles 0 apps 0 ')\" = 1 ]"
     chk "... a headset the desktop has connected (BlueZ's A2DP transport) is an output device of Android's (TYPE_BLUETOOTH_A2DP, its name) and in the profile A2DP; gone when it goes" "grep -qE \"BT devcb added .*\[8 sink 'Kopfhörer'\" $O/app2.txt && grep -q 'BT audio a2dp connected \[00:00:00:00:00:02\] state 2' $O/app2.txt && grep -qE 'BT devcb removed .*\[8 sink' $O/app2.txt"
     chk "the desktop's adapter is never switched by the world" "! grep -q '^Set .* Powered' $O/btfake.log";;
   gamepad) TG=$(sed -n 's/.*"ahl test gamepad \(fp[0-9]*\)".*/\1/p' $O/app2.txt | head -1)
@@ -808,7 +808,7 @@ case $C in
   docfile)
     chk "ahl boot: the broker serves; the app installed" "grep -q '^boot rc 0 ' $O/boot.txt && grep -q 'Success' $O/install-st.txt"
     chk "a second instance with the desktop entry's command (--file-forwarding): the file through the document portal, the app started" "grep -qx 'rc 0' $O/docfile.txt"
-    chk "... the app gets it as a content Uri of AhlDesktopFiles' provider (VIEW, text/plain) and reads it" "grep -qE 'ST file android.intent.action.VIEW text/plain content://io.github.jimbambuli.ahl.desktopfiles.documents/document/f%3A[0-9]+ read hallo datei' $O/log/io.github.jimbambuli.ahl.st.log"
+    chk "... the app gets it as a content Uri of AhlDesktopFiles' provider (VIEW, text/plain) and reads it" "grep -qE 'ST file android.intent.action.VIEW text/plain content://io.github.jimbambuli.ahl.desktopfiles.documents/document/f%3A[0-9]+ read hello file' $O/log/io.github.jimbambuli.ahl.st.log"
     chk "... read only, no other file of the provider" "grep -q 'ST file write denied' $O/log/io.github.jimbambuli.ahl.st.log && grep -q 'ST file other denied' $O/log/io.github.jimbambuli.ahl.st.log"
     chk "ahl stop: stopped" "grep -q '^stopped' $O/stop.txt";;
   jdwp)

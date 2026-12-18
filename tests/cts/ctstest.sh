@@ -41,7 +41,7 @@ fi
 for c in $([ "$CTS_CAMERA" = libcamera ] || echo 1 2); do
 gst-launch-1.0 -q videotestsrc is-live=true pattern=smpte ! video/x-raw,format=YUY2,width=640,height=480,framerate=30/1 ! \
   queue leaky=downstream max-size-buffers=1 max-size-bytes=0 max-size-time=0 ! pipewiresink mode=provide use-bufferpool=false client-name=ahl-testcam$c \
-  stream-properties=props,media.class=Video/Source,media.role=Camera,node.name=ahl-testcam$c,node.description=AHL-Testkamera$c >> $O/gst.log 2>&1 & DEV="$DEV $!"
+  stream-properties=props,media.class=Video/Source,media.role=Camera,node.name=ahl-testcam$c,node.description=AHL-Testcamera$c >> $O/gst.log 2>&1 & DEV="$DEV $!"
 done
 gst-launch-1.0 -q audiotestsrc is-live=true wave=sine freq=660 volume=0.5 ! audio/x-raw,format=S16LE,rate=48000,channels=1 ! pulsesink device=ahl-testmic > $O/gst-mic.log 2>&1 & DEV="$DEV $!"
 for i in $(seq 50); do pw-cli ls Node 2>/dev/null | grep -q ahl-testcam2 && break; sleep 0.1; done
@@ -52,7 +52,7 @@ $(readlink -f $T/own)/bin/fakein abs $(( ${AHL_W:-1280} / 2 )) $(( ${AHL_H:-800}
 CTS=${AHL_CTS:?directory with the CTS APKs}
 # CTS_RESUME: a run that goes on in its OUTDIR (ctsfull.sh): the results so far stay, a line of the list that is done
 # (OUTDIR/done) is not run again, and one that was under way goes on behind its last test
-[ -n "$CTS_RESUME" ] || { : > $O/results.txt; [ ! -d $O/done ] || weg $O/done > /dev/null; }
+[ -n "$CTS_RESUME" ] || { : > $O/results.txt; [ ! -d $O/done ] || rmtree $O/done > /dev/null; }
 touch $O/results.txt; mkdir -p $O/done; rm -f $O/partial
 # tradefed starts only on a booted device, whose user start granted the default roles (RoleService.onUserStarting): the
 # starter holds HOME before the first test package can be a home screen of the same priority (HomeRoleBehavior's fallback)
@@ -81,7 +81,7 @@ progress() { awk -v p="$1" '/^INSTRUMENTATION_STATUS: (class|test)=/ { sub(/^INS
 # nor has svc (the screen and the networks are the desktop's): ctsplan.py says which of them a list may have.
 # Anything else is not run (tests/cts/ctsplan.py keeps such a module out).
 adbsh() { local w=$1 a; shift
-  case $w in mkdir|rm) for a in "$@"; do [[ $a == -* ]] || { a=$AHL_HOME/shell${a#/data}; [[ $a == */shell/local/tmp/* ]] && { [ $w = mkdir ] && mkdir -p $a || weg $a > /dev/null 2>&1; }; }; done;;
+  case $w in mkdir|rm) for a in "$@"; do [[ $a == -* ]] || { a=$AHL_HOME/shell${a#/data}; [[ $a == */shell/local/tmp/* ]] && { [ $w = mkdir ] && mkdir -p $a || rmtree $a > /dev/null 2>&1; }; }; done;;
     sleep) sleep "$1";; setprop|svc) ;;
     cmd|dumpsys) < /dev/null timeout 60 $CLI shell $w "$@";; settings|device_config|appops|locksettings|input) < /dev/null timeout 60 $CLI shell cmd $w "$@";;
     pm) < /dev/null timeout 60 $CLI shell cmd package "$@";; am) < /dev/null timeout 60 $CLI shell cmd activity "$@";; wm) < /dev/null timeout 60 $CLI shell cmd window "$@";;
@@ -157,7 +157,7 @@ for line in "${LIST[@]}"; do read -r apk runner tests <<< "$line"
   # "all files access" (MANAGE_EXTERNAL_STORAGE) for the modules that declare it: its app op, as the user allows it in the
   # settings (broker: only with the permission declared)
   < /dev/null timeout 10 $CLI shell cmd appops set $p MANAGE_EXTERNAL_STORAGE allow > /dev/null 2>&1
-  # The media files of the package, which its AndroidTest.xml pushes to /sdcard/test (MediaPreparer; bau --cts fetches
+  # The media files of the package, which its AndroidTest.xml pushes to /sdcard/test (MediaPreparer; build --cts fetches
   # them). An app sees of the shared storage its own directories only (box.sh; all files access is the open function
   # `files`, tests/smoke/new-path-open.txt), so they go into the package's own directory there, and the tests get the place
   # with the CTS' own argument for it (media-path: WorkDirBase.getMediaDirString).

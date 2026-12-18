@@ -63,7 +63,7 @@ for p in READ_PHONE_STATE READ_PHONE_NUMBERS ACCESS_FINE_LOCATION; do sh package
 sh location set-location-enabled true >> $O/drive.txt 2>&1
 # the SIM's records are loaded and the network registered: the app's callbacks (watch) say so
 mark; run telwatch; step watch 'DEV tel watch = ok' 30
-step in-service 'DEV tel cb service 0 Testnetz, Schweiz ' 90
+step in-service 'DEV tel cb service 0 Testnet, Switzerland ' 90
 step signal-first 'DEV tel cb signal [1-4] ' 30
 step loaded 'DEV tel subs changed [0-9]+' 60
 sleep 2; state state a-state.txt
@@ -101,8 +101,8 @@ chk "world 1: features telephony and messaging, no calling or CDMA" "grep -q 'DE
 chk "world 1: the device's abilities: SMS, no calls, no mobile data (P4)" "grep -q 'DEV tel capable = true false false' $A"
 for s in watch in-service signal-first loaded state signal-weak out-of-service roaming state-noperm role3; do chk "step $s" "stepped $s"; done
 chk "world 1: SIM ready" "grep -q 'DEV tel sim = 5' $A"
-chk "world 1: the SIM's operator from IMSI and SIM files, its name" "grep -q 'DEV tel simop = 22801/Testnetz SIM/ch' $A"
-chk "world 1: the network's operator and name" "grep -q 'DEV tel netop = 22801/Testnetz, Schweiz/ch' $A"
+chk "world 1: the SIM's operator from IMSI and SIM files, its name" "grep -q 'DEV tel simop = 22801/Testnet SIM/ch' $A"
+chk "world 1: the network's operator and name" "grep -q 'DEV tel netop = 22801/Testnet, Switzerland/ch' $A"
 chk "world 1: in service on LTE (the voice network's type is the feature calling's: unsupported without it, P4)" \
   "grep -q 'DEV tel service = 0 22801' $A && grep -q 'DEV tel cells = CellInfoLte true ' $A && grep -q 'DEV tel voicetype = UnsupportedOperationException .*telephony.calling' $A"
 chk "world 1: the own number" "grep -q 'DEV tel line1 = +41790000001' $A"

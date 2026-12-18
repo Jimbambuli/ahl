@@ -1,5 +1,5 @@
 #!/bin/bash
-# build.sh TREE WORK [BRANCH] : io.github.Jimbambuli.AHL from a bau tree (its parts may be links into bau's store),
+# build.sh TREE WORK [BRANCH] : io.github.Jimbambuli.AHL from a build tree (its parts may be links into build's store),
 #   installed into the user installation as BRANCH (default master), and a single-file bundle
 #   WORK/ahl-ARCH.flatpak (not with FP_NO_BUNDLE=1). The tree is copied to WORK/tree with only its own links resolved
 #   (each part's directory): the device world inside keeps its absolute links into /system and /apex, which a copy with
