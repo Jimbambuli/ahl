@@ -914,11 +914,16 @@ public class Main extends Activity {
         log("multinet process none peer " + who(new java.net.Socket()));
         // mDNS: a device in the Wi-Fi network (not the default one) is found on all networks and on the Wi-Fi network, not on ethernet
         log("multinet nsd all " + nsdFind(c, null) + " ethernet " + nsdFind(c, e) + " wifi " + nsdFind(c, w));
-        // WifiManager's view is the Wi-Fi network's, not the default network's (ethernet here)
+        // WifiManager's view is the Wi-Fi network's, not the default network's (ethernet here); a device without Wi-Fi
+        // (no FEATURE_WIFI: the desktop has no Wi-Fi device) has no WifiService, an app no WifiManager
         android.net.wifi.WifiManager wm = c.getSystemService(android.net.wifi.WifiManager.class);
-        android.net.wifi.WifiInfo wi = (android.net.wifi.WifiInfo) cm.getNetworkCapabilities(w).getTransportInfo();
-        log("multinet wifi dhcp " + v4(wm.getDhcpInfo().ipAddress) + " info " + v4(wm.getConnectionInfo().getIpAddress()) + " ssid " + wi.getSSID()
-                + " transport " + wi.getClass().getSimpleName() + " ethernet " + cm.getNetworkCapabilities(e).getTransportInfo());
+        boolean feature = c.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_WIFI);
+        if (wm == null) log("multinet wifi manager none feature " + feature);
+        else {
+            android.net.wifi.WifiInfo wi = (android.net.wifi.WifiInfo) cm.getNetworkCapabilities(w).getTransportInfo();
+            log("multinet wifi dhcp " + v4(wm.getDhcpInfo().ipAddress) + " info " + v4(wm.getConnectionInfo().getIpAddress()) + " ssid " + wi.getSSID()
+                    + " transport " + wi.getClass().getSimpleName() + " ethernet " + cm.getNetworkCapabilities(e).getTransportInfo());
+        }
         // the request released: no request needs the network any more, it goes; a new request brings it back
         cm.unregisterNetworkCallback(cb);
         Network gone = lost.poll(10, java.util.concurrent.TimeUnit.SECONDS);
@@ -932,7 +937,8 @@ public class Main extends Activity {
         // test networks are for the shell's instrumentation only (MANAGE_TEST_NETWORKS)
         try { c.getSystemService("test_network"); log("multinet testnet allowed"); } catch (SecurityException se) { log("multinet testnet denied " + se.getMessage()); }
         // an app targeting Q or later: no saved networks, no radio switch (as AOSP); VpnService.prepare: the confirmation intent (no VPN)
-        log("multinet wifi saved " + wm.getConfiguredNetworks().size() + " enable " + wm.setWifiEnabled(false) + " vpn " + android.net.VpnService.prepare(c).getComponent().flattenToShortString());
+        log("multinet wifi " + (wm == null ? "none" : "saved " + wm.getConfiguredNetworks().size() + " enable " + wm.setWifiEnabled(false))
+                + " vpn " + android.net.VpnService.prepare(c).getComponent().flattenToShortString());
     }
     /** A request for the Wi-Fi network without INTERNET: its networks into got */
     static ConnectivityManager.NetworkCallback wifiRequest(ConnectivityManager cm, java.util.concurrent.BlockingQueue<Network> got) {
