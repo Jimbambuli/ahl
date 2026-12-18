@@ -154,7 +154,11 @@ Named deviations and limits:
   a device the desktop holds is unavailable for Android (`HW_UNAVAILABLE`), as is a reader that is gone or an fprintd that
   ends while verifying.
 - The lockout is the HAL's (AOSP's interface): 5 failures in a row lock out for 30 s, 20 until `resetLockout` (whose token's MAC
-  is not checked); it lasts as long as the HAL process (the world).
+  is not checked); it lasts as long as the HAL process (the world). Because the sensor is weak, the framework keeps it longer:
+  AOSP ends a weak sensor's lockout only with a strong authentication (`AuthSessionCoordinator.resetLockoutFor` ignores the
+  HAL's end of it for a weak sensor; on a device the screen lock's credential ends it). This world has no screen lock, so
+  after 5 failures FingerprintManager and BiometricPrompt get the lockout (7) until the world's next start, while
+  `canAuthenticate(BIOMETRIC_WEAK)` says 0 again once the HAL's 30 s are over.
 - Android's user 0 is the desktop's user; other users have no fingers (no multiuser, AHL 8.3 §9).
 - BiometricPrompt's dialog (SystemUI's AuthController on a device; owner's decision F4 a of 18.12.2026) is an Android dialog
   in a window of its own on the desktop: AhlDesktopFiles' `DesktopBiometricPrompt`, which the broker's status bar
