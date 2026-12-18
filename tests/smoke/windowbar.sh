@@ -251,7 +251,7 @@ sh ahl.desktop_tasks request $T1 minimize >> $O/requests.txt 2>&1; sleep 2; shot
 sh ahl.desktop_tasks request 99999 move >> $O/requests.txt 2>&1   # no such window
 sh ahl.desktop_tasks request $T1 fly >> $O/requests.txt 2>&1      # no such request
 if [ $C = kwin ]; then   # the desktop's scale changed while hello runs (KWin's display settings): 1 -> 1.5
-  drive "minimize:0" > $O/drive-scale.txt 2>&1; sleep 2; shot sc1; read -r _ _ SW1 _ < <(area sc1); read -r SP1 _ < <(at $T1)
+  drive "minimize:0" > $O/drive-scale.txt 2>&1; sleep 2; shot sc1; read -r _ _ SW1 _ < <(area sc1); read -r SP1 SH1 < <(at $T1)
   NS=$(wc -l < $L); kscreen-doctor output.1.scale.1.5 > $O/scale.txt 2>&1
   waitfor "HELLO density 240 task $T1" 20; for i in $(seq 100); do read -r SP2 _ < <(at $T1); [ "$SP2" != "$SP1" ] && break; sleep 0.1; done
   sleep 2; shot sc2; read -r _ _ SW2 _ < <(area sc2); read -r SP2 SH2 < <(at $T1)
@@ -326,6 +326,10 @@ chk "... its Back is KEYCODE_BACK at hello, its Home minimizes the window (hello
 if [ $C = kwin ]; then
   chk "the desktop's scale 1 -> 1.5 while hello runs: the bridge tells it (180/120), the density 240 dpi, hello's activity at 240 dpi" "sed -n '$((NS + 1)),\$p' $L | grep -q 'hwc3-wayland: -> broker: scale 180' && grep -qE 'desktop tasks: the desktop.s scale 1.5: density 240 dpi' $O/broker.log && grep -q 'HELLO density 240 task $T1' $L"
   chk "... the window keeps its logical size: hello's task ${SP1:-?} -> ${SP2:-?} px wide (x 1.5), its colour on the screen ${SW1:-?} -> ${SW2:-?} px (x 1.5)" "[ -n '$SP2' ] && [ -n '$SW2' ] && awk -v a=$SP1 -v b=$SP2 -v c=$SW1 -v d=$SW2 'BEGIN {exit !(b / a > 1.47 && b / a < 1.53 && d / c > 1.44 && d / c < 1.56)}'"
+  # the window's size is the task's (SurfaceFlinger's bounds of it), not that of the layers of a frame: while Android makes
+  # hello's activity again at the new density, a frame has the navigation bar alone (it was 60 px high, AHL 8.3 §7)
+  SZ=$(sed -n "$((NS + 1)),\$p" $L | grep -oE "hwc3-wayland: task $T1 at -?[0-9]+,-?[0-9]+ [0-9]+x[0-9]+" | awk '{print $6}' | tr '\n' ' ')
+  chk "... the window has its task's size all along, none smaller than before (${SP1:-?}x${SH1:-?}): $SZ" "[ -n '$SH1' ] && [ -n '$SZ' ] && ! tr ' x' '\n ' <<< '$SZ' | awk -v w=$SP1 -v h=$SH1 'NF == 2 && (\$1 < w || \$2 < h) {f = 1} END {exit !f}'"
 fi
 chk "the bar changed while hello runs: one process of hello all along" "[ \$(grep -a 'HELLO ' $L | awk '{print \$3}' | sort -u | wc -l) = 1 ]"
 chk "every process ended with the test: the world's and the compositor" "! pgrep -s $BW > /dev/null && ! kill -0 $KP 2>/dev/null"

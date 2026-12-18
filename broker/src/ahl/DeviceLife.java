@@ -28,6 +28,9 @@ import java.util.regex.Pattern;
  * "background", an app's persisted job (JobStore), an alarm or job of an app that receives BOOT_COMPLETED (it sets them again).
  * A new version waits (AHL_RUN/update, apk-starter): then only processes and foreground services keep this broker, and the
  * next one takes over at once (a boot for the apps).
+ * The world ends as a device shuts down, as `apk-starter stop` ends it (AHL 8.3 §4): AOSP's ShutdownThread, whose services
+ * write what they keep in memory first (AppOpsService the accesses of app ops, which it writes 30 min after one otherwise,
+ * usage and battery stats, the package manager the packages' use), then sys.powerctl ends the broker (device-world.sh).
  */
 final class DeviceLife {
     static final long IDLE_MS = 30000, POLL_MS = 5000;
@@ -41,6 +44,7 @@ final class DeviceLife {
     // the last survey (check, on TIMER): why the broker stays for the user ("" none), for scheduled work, the autostart entry
     private static String user, scheduled;
     private static boolean boot;
+    private static volatile boolean ending;   // the shutdown runs: no more surveys
 
     /** After the boot: asks every POLL_MS. */
     static void start() {
@@ -48,6 +52,7 @@ final class DeviceLife {
     }
 
     private static void check() {
+        if (ending) return;
         String reason;
         boolean update = new java.io.File(System.getenv("AHL_RUN") + "/update").exists();
         try {
@@ -192,18 +197,27 @@ final class DeviceLife {
         if (l < 0) return update ? "a command runs, the new version waits" : "";
         D.log("broker: " + (update ? "a new version takes over, ends" : "nothing to do for " + IDLE_MS / 1000 + " s, ends"));
         if (!update) Autostart.set(false, false, true);
-        halt();
+        ending = true;
+        // its notifications and its sockets for commands go first: a command meanwhile waits for the end (cmd.lock stays held)
+        // and starts the next world. The desktop bridge stays for the shutdown (its services' calls of the desktop), as at
+        // `apk-starter stop`; the next broker replaces its socket
+        endCommands();
+        SystemServices.ctx.getSystemService(android.os.PowerManager.class).shutdown(false, update ? "update" : "idle", false);
         return "";
     }
     /** the broker ends at once: its sockets for commands and the desktop bridge gone first; device-world.sh ends the rest */
     static void halt() {
-        DesktopNotifications.endAll();   // NMS ends with the broker: so do its notifications on the desktop
+        endCommands();
         String bridge = Broker.sockDir + "/desktop.sock";   // the desktop bridge's (DesktopBridge), beside the shell's
         Rpc.stop(bridge);
         new java.io.File(bridge).delete();
+        Runtime.getRuntime().halt(0);
+    }
+    /** the broker's end begins: its notifications on the desktop and its sockets for commands go */
+    private static void endCommands() {
+        DesktopNotifications.endAll();   // NMS ends with the broker: so do its notifications on the desktop
         new java.io.File(Broker.SHELL).delete();
         Rpc.stop(Broker.sockDir + "/shell.sock");
-        Runtime.getRuntime().halt(0);
     }
     /** flock(LOCK_EX | LOCK_NB) on the file: its descriptor, or -1 (jni/lock_device.c) */
     private static native int nLock(String path);

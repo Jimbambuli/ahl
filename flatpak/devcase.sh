@@ -12,6 +12,8 @@
 #   download systest's step download on the fake NetworkManager: AOSP's DownloadProvider in the system's packages' portal
 #          sub-sandbox fetches a file of a local HTTP server (outside the Flatpak, the shared network's loopback) into Download/
 #          (tests/smoke/download.sh, natively the part download)
+#   idleend what the world was told (a permission, an app op's mode, a setting, an app op noted, an app's use) is there at the next start
+#          after the world ended by itself with nothing to do, as a device shuts down (tests/smoke/idleend.sh, natively the part idleend)
 #   keep   systest's step keep: a media file in the app's own storage and in its directory of the shared storage, found and
 #          opened by MediaPlayer again in a second run of the Flatpak on the same data (tests/smoke/keep.sh, natively the part keep)
 #   mpris  an app's media session as a player of the desktop (ahl.DesktopMedia, MPRIS 2 on the session bus): its name under
@@ -365,6 +367,7 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     for n in 2 3; do flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' update$n; done; fi
   [ '$C' = entries ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' entries2   # the next start
   [ '$C' = camdialog ] && { flatpak permissions devices > '$O'/permissions-allowed.txt 2>&1; flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' camdialog2; }   # the next start: the desktop kept the yes
+  [ '$C' = idleend ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' idleend2   # the next start on the same data
   [ '$C' = keep ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' keep2   # the next start on the same data
   [ '$C' = gamepad ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' gamepad2   # the next start, with the rights of the manifest
   [ '$C' = sensors ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' sensors2   # the next start, with the rights of the manifest
@@ -430,6 +433,16 @@ case $C in
     done
     chk "the shared storage is StorageManagerService's emulated volume, mounted at /storage/emulated/0 (both runs)" "grep -q 'SYS keep external storage mounted /storage/emulated/0\$' $O/app.txt && grep -q 'SYS keep external storage mounted /storage/emulated/0\$' $O/app2.txt"
     grep -h 'SYS keep' $O/app.txt $O/app2.txt >> $O/summary.txt;;
+  idleend)
+    chk "the world was told: hello's CAMERA granted, RUN_ANY_IN_BACKGROUND ignore, a setting, VIBRATE noted, hello used ($(tr '\n' ' ' < $O/state.txt | cut -c1-200))" \
+      "grep -q 'CAMERA: granted=true' $O/state.txt && grep -q 'RUN_ANY_IN_BACKGROUND: ignore' $O/state.txt && grep -q '^setting 7\$' $O/state.txt && grep -q 'VIBRATE: .*time=' $O/state.txt && grep -q '^usage [1-9]' $O/state.txt"
+    chk "it ended by itself with nothing to do" "grep -q 'broker: nothing to do for [0-9]* s, ends' $O/broker.log"
+    chk "... as a device shuts down: AOSP's ShutdownThread wrote the app ops before its low-level shutdown, then sys.powerctl ended the broker" \
+      "sed -n '/broker: nothing to do for/,\$p' $O/broker.log | grep -q 'sys.powerctl: the broker ends\|the broker ended' && grep -q 'AppOps *: Writing app ops before shutdown' $O/logcat.txt && grep -q 'ShutdownThread: Performing low-level shutdown' $O/logcat.txt"
+    chk "... its sockets for commands gone ($(tr '\n' ' ' < $O/sockets.txt))" "[ -s $O/sockets.txt ] && ! grep -qx 'broker.sock\|shell.sock' $O/sockets.txt"
+    chk "the next start has them: the permission, the mode, the setting" "grep -q 'CAMERA: granted=true' $O/state2.txt && grep -q 'RUN_ANY_IN_BACKGROUND: ignore' $O/state2.txt && grep -q '^setting 7\$' $O/state2.txt"
+    chk "... and the access of VIBRATE: $(grep VIBRATE $O/state2.txt | head -1)" "grep -q 'VIBRATE: .*time=' $O/state2.txt"
+    chk "... and hello's use (UsageStatsService writes it 20 min later, or at its shutdown): $(grep '^usage' $O/state2.txt)" "grep -q '^usage [1-9]' $O/state2.txt";;
   camera)
     HL=$(ls $O/log/vendor.camera.provider-ext.log $O/home-log/vendor.camera.provider-ext.log 2>/dev/null | head -1)
     chk "cameraserver's cameras are those of AOSP's external camera HAL, started through the camera helper (the Flatpak's, built against its runtime)" "grep -q 'hals: started vendor.camera.provider-ext ' $O/broker.log && grep -aq 'ahl_camera: camera 0: AHL-raw' ${HL:-/dev/null}"

@@ -1,0 +1,93 @@
+diff --git a/services/surfaceflinger/DisplayHardware/AidlComposerHal.cpp b/services/surfaceflinger/DisplayHardware/AidlComposerHal.cpp
+index 160b82e..38e0cd1 100644
+--- a/services/surfaceflinger/DisplayHardware/AidlComposerHal.cpp
++++ b/services/surfaceflinger/DisplayHardware/AidlComposerHal.cpp
+@@ -1499,12 +1499,17 @@ static constexpr const char* kTaskIdMetadataKey = "org.chromium.arc.V1_0.TaskId"
+ static constexpr int32_t kTaskIdBlobKey = 0x41484c01;
+ static constexpr const char* kWindowMetadataKey = "org.ahl.V1_0.Window";
+ static constexpr int32_t kWindowBlobKey = 0x41484c02;
++// ... and its task's bounds on the display (WindowManager's, LayerSnapshotBuilder's updateTaskBounds): the size and place of
++// the task's window, whichever of its layers a frame has
++static constexpr const char* kTaskBoundsMetadataKey = "org.ahl.V1_0.TaskBounds";
++static constexpr int32_t kTaskBoundsBlobKey = 0x41484c03;
+ 
+ V2_4::Error AidlComposer::setLayerGenericMetadata(Display display, Layer layer,
+                                                   const std::string& key, bool,
+                                                   const std::vector<uint8_t>& value) {
+     const int32_t blobKey = key == kTaskIdMetadataKey ? kTaskIdBlobKey
+             : key == kWindowMetadataKey                ? kWindowBlobKey
++            : key == kTaskBoundsMetadataKey            ? kTaskBoundsBlobKey
+                                                        : 0;
+     if (blobKey == 0) {
+         return V2_4::Error::UNSUPPORTED;
+@@ -1535,7 +1540,7 @@ V2_4::Error AidlComposer::setLayerGenericMetadata(Display display, Layer layer,
+ 
+ V2_4::Error AidlComposer::getLayerGenericMetadataKeys(
+         std::vector<IComposerClient::LayerGenericMetadataKey>* outKeys) {
+-    for (const char* name : {kTaskIdMetadataKey, kWindowMetadataKey}) {
++    for (const char* name : {kTaskIdMetadataKey, kWindowMetadataKey, kTaskBoundsMetadataKey}) {
+         IComposerClient::LayerGenericMetadataKey key;
+         key.name = name;
+         key.mandatory = false;
+diff --git a/services/surfaceflinger/FrontEnd/LayerSnapshotBuilder.cpp b/services/surfaceflinger/FrontEnd/LayerSnapshotBuilder.cpp
+index 28e737f..4b17704 100644
+--- a/services/surfaceflinger/FrontEnd/LayerSnapshotBuilder.cpp
++++ b/services/surfaceflinger/FrontEnd/LayerSnapshotBuilder.cpp
+@@ -326,6 +326,35 @@ void updateMetadata(LayerSnapshot& snapshot, const RequestedLayerState& requeste
+     }
+ }
+ 
++// The bounds of the task a layer belongs to (generic layer metadata org.ahl.V1_0.TaskBounds, left, top, right, bottom as
++// int32_t on the display), for a composer that shows each task as a window of its own (with the task id): WindowManager's
++// bounds of the task, the crop of the layer that carries the task id, not the bounds of the task's layers in a frame, of
++// which a frame may have only some (an activity of the task made again). After the layer's geometry.
++void updateTaskBounds(LayerSnapshot& snapshot, const RequestedLayerState& requested,
++                      const LayerSnapshotBuilder::Args& args, const LayerSnapshot& parentSnapshot) {
++    static constexpr const char* kTaskBoundsKey = "org.ahl.V1_0.TaskBounds";
++    auto supported = args.supportedLayerGenericMetadata.find(kTaskBoundsKey);
++    if (supported == std::end(args.supportedLayerGenericMetadata)) {
++        return;
++    }
++    if (!requested.metadata.has(gui::METADATA_TASK_ID)) {
++        auto inherited = parentSnapshot.metadata.find(kTaskBoundsKey);
++        if (inherited != std::end(parentSnapshot.metadata)) {
++            snapshot.metadata.insert_or_assign(kTaskBoundsKey, inherited->second);
++        } else {
++            snapshot.metadata.erase(kTaskBoundsKey);
++        }
++        return;
++    }
++    const Rect bounds{snapshot.transformedBounds};
++    const int32_t ltrb[] = {bounds.left, bounds.top, bounds.right, bounds.bottom};
++    const uint8_t* bytes = reinterpret_cast<const uint8_t*>(ltrb);
++    snapshot.metadata.insert_or_assign(kTaskBoundsKey,
++                                       compositionengine::GenericLayerMetadataEntry{
++                                               supported->second,
++                                               std::vector<uint8_t>(bytes, bytes + sizeof(ltrb))});
++}
++
+ void updateMetadataAndGameMode(LayerSnapshot& snapshot, const RequestedLayerState& requested,
+                                const LayerSnapshotBuilder::Args& args,
+                                const LayerSnapshot& parentSnapshot) {
+@@ -825,6 +854,7 @@ void LayerSnapshotBuilder::updateSnapshot(LayerSnapshot& snapshot, const Args& a
+              snapshot.changes.any(RequestedLayerState::Changes::Metadata |
+                                   RequestedLayerState::Changes::Geometry))) {
+             updateMetadataAndGameMode(snapshot, requested, args, parentSnapshot);
++            updateTaskBounds(snapshot, requested, args, parentSnapshot);
+         }
+         return;
+     }
+@@ -986,6 +1016,13 @@ void LayerSnapshotBuilder::updateSnapshot(LayerSnapshot& snapshot, const Args& a
+         updateLayerBounds(snapshot, requested, parentSnapshot, primaryDisplayRotationFlags);
+     }
+ 
++    if (forceUpdate ||
++        snapshot.changes.any(RequestedLayerState::Changes::Geometry |
++                             RequestedLayerState::Changes::Metadata |
++                             RequestedLayerState::Changes::Hierarchy)) {
++        updateTaskBounds(snapshot, requested, args, parentSnapshot);
++    }
++
+     if (snapshot.edgeExtensionEffect.hasEffect()) {
+         updateBoundsForEdgeExtension(snapshot);
+     }

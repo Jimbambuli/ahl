@@ -2307,13 +2307,16 @@ void State::taskLine(const std::string& line) {
 }
 
 // which task is where: SurfaceFlinger's layers carry their task's id (frameworks-native-0022, Layer::getTaskId), a system
-// dialog's layers their window (windowOf); a task is the bounds of its layers' display frames on the display (left, top, right, bottom, and the highest z of its layers)
+// dialog's layers their window (windowOf). A task is its bounds from SurfaceFlinger (WindowManager's, frameworks-native-0045,
+// Layer::getTaskBounds), whichever of its layers a frame has (an activity made again has no layer for a frame: its window
+// keeps its size); a system dialog the bounds of its layers' display frames. On the display: left, top, right, bottom, and
+// the highest z of its layers
 std::map<int32_t, std::array<int32_t, 5>> State::bounds(Display* display) const {
     std::map<int32_t, std::array<int32_t, 5>> seen;
     for (Layer* layer : display->getOrderedLayers()) {
         const int32_t id = windowOf(layer);
         if (id == 0 || removed.count(id) != 0) continue;
-        common::Rect f = layer->getDisplayFrame();   // within the display: wp_viewport's source must be
+        common::Rect f = id > 0 ? layer->getTaskBounds() : layer->getDisplayFrame();   // within the display: wp_viewport's source must be
         f.left = std::max(f.left, 0), f.top = std::max(f.top, 0), f.right = std::min(f.right, displayWidth), f.bottom = std::min(f.bottom, displayHeight);
         if (f.right <= f.left || f.bottom <= f.top) continue;
         auto [it, fresh] = seen.try_emplace(id, std::array<int32_t, 5>{f.left, f.top, f.right, f.bottom, layer->getZOrder()});
