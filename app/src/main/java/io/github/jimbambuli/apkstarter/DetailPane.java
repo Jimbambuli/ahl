@@ -59,6 +59,7 @@ final class DetailPane {
         start.setOnClickListener(v -> start(app));
         buttons.addView(start);
         MaterialButton uninstall = new MaterialButton(a, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        uninstall.setId(R.id.uninstall);
         uninstall.setText(R.string.uninstall);
         uninstall.setOnClickListener(v -> a.openSystemPage(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + app.pkg()))));
         LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(-2, -2);
@@ -93,7 +94,7 @@ final class DetailPane {
         MaterialButton permissions = textButton(R.string.permissions);
         permissions.setId(R.id.change_permissions);
         permissions.setOnClickListener(v -> permissionsPage(app.pkg()));
-        root.addView(permissions);
+        root.addView(permissions, new LinearLayout.LayoutParams(-2, -2));
         page(R.id.notifications, R.string.notifications, new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                 .putExtra(Settings.EXTRA_APP_PACKAGE, app.pkg()));
         if (requests(p, "android.permission.REQUEST_INSTALL_PACKAGES") && !app.pkg().equals(a.getPackageName()))
@@ -188,7 +189,7 @@ final class DetailPane {
         MaterialButton b = textButton(label);
         b.setId(id);
         b.setOnClickListener(v -> a.openSystemPage(intent));
-        root.addView(b);
+        root.addView(b, new LinearLayout.LayoutParams(-2, -2));
     }
 
     private void start(Apps.App app) {
