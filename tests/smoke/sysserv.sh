@@ -12,6 +12,9 @@
 #    FontManagerService with bindApplication: it opens the few fonts it draws with (CJK, emoji, Arabic, Thai through the
 #    fallback of fonts.xml/font_fallback.xml, serif and monospace families) and cannot write the map;
 #  - the starter app (its stand-in) is a privileged app of /product the PackageManager scanned (broker/device-world.sh);
+#  - the privileged permission allowlist is enforced as on a device (ro.control_privapp_permissions=enforce): no system
+#    package of the world has a privileged permission outside its privapp-permissions (the PackageManager logs each and stops
+#    the system at its start; CTS PrivappPermissionsTest);
 #  - the shell's config sets and reads an app's settings through the provider of the system package AhlAppConfig, which
 #    the unchanged ActivityManager installed in the broker (installSystemProviders) and which hands the call to ahl.app_config;
 #  - the stand-ins (data/system-services.txt): installd makes an app's data in the one place its sandbox sees, links it at
@@ -43,6 +46,7 @@ sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }   # the shell's cmd SERVICE
 sh package install -S $(stat -c %s $B/hello.apk) < $B/hello.apk > $O/install.txt 2>&1
 sh package install -S $(stat -c %s $B/mod.apk) < $B/mod.apk >> $O/install.txt 2>&1
 sh package list packages > $O/packages.txt 2>&1
+sed -n 's/^ro.control_privapp_permissions=//p' $AHL_RUN/device/props.txt > $O/privapp.txt   # what the property service serves
 sh package list packages -f io.github.jimbambuli.ahl.settings > $O/starter.txt 2>&1; sh package dump io.github.jimbambuli.ahl.settings | grep -a -m1 'privateFlags=' >> $O/starter.txt 2>&1
 sh activity start-activity -W -n io.github.jimbambuli.ahl.hello/.Main > $O/start.txt 2>&1
 for i in $(seq 300); do grep -rqs 'HELLO onResume' $H/log $O/logcat.txt && break; sleep 0.1; done
@@ -70,6 +74,7 @@ chk "every step of the list ran, in its order" "[ \"\$(cut -d' ' -f1 $O/steps.tx
 chk "no step failed" "! grep -q ' FAILED ' $O/steps.txt"
 chk "the shell installs the apps through PackageManagerService" "[ \$(grep -c '^Success' $O/install.txt) = 2 ] && grep -qx 'package:io.github.jimbambuli.ahl.hello' $O/packages.txt && grep -qx 'package:io.github.jimbambuli.ahl.mod' $O/packages.txt"
 chk "the starter app is a privileged app of /product" "grep -qx 'package:/product/priv-app/AhlSettings/AhlSettings.apk=io.github.jimbambuli.ahl.settings' $O/starter.txt && grep -q 'PRIVILEGED' $O/starter.txt"
+chk "the privileged permission allowlist is enforced; no privileged permission of a system package outside it" "grep -qx enforce $O/privapp.txt && ! grep -aq 'not in privileged permission allowlist' $O/logcat.txt"
 chk "ActivityManagerService starts its process through AHL's zygote socket, AOSP's zygote forks it" "grep -q 'system zygote: io.github.jimbambuli.ahl.hello uid [0-9]* seq [0-9]* forked by AOSP.s zygote' $O/broker.log"
 chk "the activity reaches onResume" "grep -q 'HELLO onResume' $O/hello.txt"
 chk "fonts: the app opens few fonts, all there through the fallback (FontManagerService's map)" "grep -q 'MOD fonts few glyphs true true true true true serif true mono true cjk true' $O/fonts.txt"

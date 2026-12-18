@@ -2,6 +2,7 @@
 # part() runs it under guard (limit: its bound in s, default 300); files: what of tests/smoke it needs in the tree (components/broker.sh)
 group=1
 order=400
+limit=480   # s, guard's bound (default 300): the groups of an app 100 times right after its installation
 files="perm.sh viewdump.py world.sh"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-perm   # runtime permissions: PermissionController's dialog, the decisions, a relaunch, kept over a restart

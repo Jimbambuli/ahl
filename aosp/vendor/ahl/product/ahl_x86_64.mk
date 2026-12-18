@@ -137,6 +137,12 @@ PRODUCT_VENDOR_PROPERTIES += \
     debug.stagefright.c2-poolmask=851968 \
     debug.stagefright.c2inputsurface=-1 \
     ro.audio.ihaladaptervendorextension_enabled=true
+# The privileged permission allowlist is enforced, as on a device (goldfish's generic.mk, cuttlefish's device.mk: the vendor's
+# value overrides gsi_system_ext.prop's "disable" of the GSI board, BoardConfigGsiCommon.mk): a privileged app gets a
+# privileged permission only if a privapp-permissions file of its partition names it, and the PackageManager stops the
+# system at its start for one that is not named (AppIdPermissionPolicy.onSystemReady; CTS PrivappPermissionsTest)
+PRODUCT_VENDOR_PROPERTIES += \
+    ro.control_privapp_permissions=enforce
 # the device's heap sizes (as phone-xhdpi-*-dalvik-heap.mk set them on a device)
 PRODUCT_VENDOR_PROPERTIES += \
     dalvik.vm.heapstartsize=8m \

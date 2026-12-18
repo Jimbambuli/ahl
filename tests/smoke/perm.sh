@@ -10,8 +10,10 @@
 #    Groups, PermissionControllerManager.getAppPermissions with the shell's GET_RUNTIME_PERMISSIONS): for an app for Android 16
 #    (st_files) camera and audio, not the group Files, which Android does not show for such an app although the PackageManager
 #    grants WRITE_EXTERNAL_STORAGE; the same app built for Android 9 has it; a granted group is allowed;
-#  - the same right after its installation (asked at its PACKAGE_ADDED), 15 times installed (with its build for Android 9)
-#    and removed: every time all of them (st_files: camera, music and audio).
+#  - the same right after an installation (as the starter asks for an app's page): st_groups (a permission of each runtime
+#    group) installed, its groups asked at once, removed, 100 times: every answer has all its 13 groups. PermissionController
+#    loads the data of all of them then; without packages-modules-Permission-0001 one answer in 20 to 100 lacks a group
+#    (a source set on its main thread while the group's data is read; R21: 2 of 40, 1 and 2 of 100).
 # usage: perm.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.permtest; PC=com.android.permissioncontroller
@@ -29,7 +31,7 @@ TK=$(dumpsys activity activities | grep -oE "#[0-9]+ type=standard A=[0-9]+:$P" 
 dumpsys package $P > $O/package.txt 2>&1
 cp $L $O/logcat-1.txt; WKEEP=1 world_stop; N1=$(applog $P | wc -l)
 # a restart: the same data
-WH=$H world_start
+WH=$H WORLD_MAX_S=420 world_start   # the steps below take up to a few minutes on a busy machine
 start again $P/.Main; for i in $(seq 300); do applog $P | tail -n +$((N1 + 1)) | grep -q 'PT check' && break; sleep 0.1; done
 applog $P | tail -n +$((N1 + 1)) > $O/app-again.log
 PF=io.github.jimbambuli.ahl.stfiles; FILES='Files|Dateien'; AUDIO='Music and audio|Musik und Audio'; CAMERA='Camera|Kamera'
@@ -40,16 +42,15 @@ groups $PF > $O/groups-36.txt; groups ${PF}28 > $O/groups-28.txt
 sh package grant $PF android.permission.READ_MEDIA_AUDIO; sh package grant $PF android.permission.WRITE_EXTERNAL_STORAGE
 groups $PF > $O/groups-36g.txt; dumpsys package $PF > $O/package-files.txt 2>&1
 sh package uninstall $PF >> $O/install-files.txt 2>&1; sh package uninstall ${PF}28 >> $O/install-files.txt 2>&1
-# right after each installation: Groups asks at its PACKAGE_ADDED
-timeout 600 bash $B/box.sh am cmd instrument -w --no-hidden-api-checks -e package $PF -e watch 15 $P/.Groups > $O/watch.txt 2>&1 & GW=$!
-waitfor 'PT groups watching' 60
-for n in $(seq 15); do
-  sh package install -S $(stat -c %s $B/st_files.apk) < $B/st_files.apk >> $O/install-files.txt 2>&1
-  sh package install -S $(stat -c %s $B/st_files28.apk) < $B/st_files28.apk >> $O/install-files.txt 2>&1
-  waitfor "PT groups $n \\[" 60
-  sh package uninstall $PF >> $O/install-files.txt 2>&1; sh package uninstall ${PF}28 >> $O/install-files.txt 2>&1
+# right after each installation: its groups asked as soon as pm install returns
+PG=io.github.jimbambuli.ahl.stgroups
+# an app that runs meanwhile: the world's work (ahl.DeviceLife), since each question's instrumentation ends permtest's process
+install_apks $B/hello.apk; start hello io.github.jimbambuli.ahl.hello/.Main
+for n in $(seq 100); do
+  sh package install -S $(stat -c %s $B/st_groups.apk) < $B/st_groups.apk >> $O/install-groups.txt 2>&1
+  groups $PG | grep '^groups=' >> $O/perms.txt
+  sh package uninstall $PG >> $O/install-groups.txt 2>&1
 done
-wait $GW; sed -n 's/^INSTRUMENTATION_RESULT: groups[0-9]*=/groups=/p' $O/watch.txt > $O/perms.txt
 world_stop
 { applog $P; grep -a 'PT ' $O/logcat-1.txt $L; } > $O/app.log
 chk "the app is installed through PackageManagerService, started through ActivityManagerService (am start -W)" "grep -q '^Success' $O/install.txt && grep -q '^Status: ok' $O/start-main.txt"
@@ -62,6 +63,7 @@ chk "the decisions are kept over a restart of the world" "grep -q '^Status: ok' 
 chk "an app's permission groups as PermissionController shows them: camera and audio of an app for Android 16, nothing allowed ($(grep ^groups= $O/groups-36.txt))" 'grep -qE "^groups=\[.*($CAMERA).*\]" $O/groups-36.txt && grep -qE "^groups=\[.*($AUDIO).*\]" $O/groups-36.txt && grep -q "^granted=\[\]" $O/groups-36.txt'
 chk "... the group Files, which Android does not show for such an app, is not among them; the same app built for Android 9 has it ($(grep ^groups= $O/groups-28.txt))" '! grep -qE "$FILES" $O/groups-36.txt && grep -qE "^groups=\[.*($FILES).*\]" $O/groups-28.txt'
 chk "... a granted group is allowed (audio); WRITE_EXTERNAL_STORAGE granted by the PackageManager still shows no group Files ($(grep ^granted= $O/groups-36g.txt))" 'grep -qE "^granted=\[($AUDIO)\]" $O/groups-36g.txt && ! grep -qE "$FILES" $O/groups-36g.txt && grep -q "android.permission.WRITE_EXTERNAL_STORAGE: granted=true" $O/package-files.txt'
-PG=$(grep -cE '^groups=\[.*(Camera|Kamera).*\]' $O/perms.txt | tr -d ' '); PA=$(grep -cE '^groups=\[.*(Music and audio|Musik und Audio).*\]' $O/perms.txt)
-chk "an app's permission groups right after its installation, 15 times: camera $PG times, music and audio $PA times ($(grep -vE '(Camera|Kamera).*(Music|Musik)|(Music|Musik).*(Camera|Kamera)' $O/perms.txt | head -3 | tr '\n' ' '))" "[ \$(grep -c '^groups=' $O/perms.txt) = 15 ] && [ $PG = 15 ] && [ $PA = 15 ]"
+NG=13   # the groups of its permissions (components/broker.sh: st_groups)
+NA=$(awk -F', ' -v n=$NG '/^groups=\[.+\]$/ && NF == n' $O/perms.txt | wc -l)
+chk "an app's permission groups right after its installation, 100 times: $NA of $(grep -c '^groups=' $O/perms.txt) answers with all its $NG groups ($(awk -F', ' -v n=$NG '!/^groups=\[.+\]$/ || NF != n' $O/perms.txt | head -2 | tr '\n' ' '))" "[ $NA = 100 ]"
 world_end
