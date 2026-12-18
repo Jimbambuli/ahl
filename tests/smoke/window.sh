@@ -73,9 +73,18 @@ policy smart
 if [ $C = kwin ]; then
   QT_LOGGING_RULES="kwin_core.debug=true" KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen --socket ahlwin --width 1600 --height 1400 > $O/kwin.log 2>&1 & KP=$!
 else
-  MUTTER_DEBUG=focus,startup,prefs GSETTINGS_BACKEND=keyfile mutter --headless --wayland --no-x11 --wayland-display ahlwin --virtual-monitor 1600x1400@${AHL_TEST_REFRESH:-60} > $O/kwin.log 2>&1 & KP=$!
+  # Mutter presents at its monitor's rate only with the CPU time it needs (under load a test's Mutter at nice 19 among the
+  # test's processes presented slower than 144 Hz, and the app followed it): as a desktop's compositor it gets its share
+  # first, in a scope of the user's own (systemd --user, the cpu controller is delegated) with a high CPU weight, out of
+  # the test's cgroup. The product is the same; without a user manager it runs as before (compositor.txt)
+  UR=/run/user/$(id -u); MS=()
+  if env XDG_RUNTIME_DIR=$UR DBUS_SESSION_BUS_ADDRESS=unix:path=$UR/bus systemd-run --user --scope -q -p CPUWeight=1000 true > /dev/null 2>&1; then
+    MS=(env XDG_RUNTIME_DIR=$UR DBUS_SESSION_BUS_ADDRESS=unix:path=$UR/bus systemd-run --user --scope -q -p CPUWeight=1000 -p CollectMode=inactive-or-failed
+      env XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS); fi
+  MUTTER_DEBUG=focus,startup,prefs GSETTINGS_BACKEND=keyfile "${MS[@]}" mutter --headless --wayland --no-x11 --wayland-display ahlwin --virtual-monitor 1600x1400@${AHL_TEST_REFRESH:-60} > $O/kwin.log 2>&1 & KP=$!
 fi
 for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlwin ] && break; sleep 0.2; done
+echo "$C pid $KP nice $(ps -o ni= -p $KP) cgroup $(cat /proc/$KP/cgroup 2>/dev/null) cpu.weight $(cat /sys/fs/cgroup$(sed -n 's/^0:://p' /proc/$KP/cgroup 2>/dev/null)/cpu.weight 2>/dev/null)" > $O/compositor.txt
 export WAYLAND_DISPLAY=ahlwin
 # the output's scale (KWin: its output management, as the display settings set it), before the world starts
 [ $C = kwin ] && [ "$SC" != 1 ] && kscreen-doctor output.1.scale.$SC > $O/scale.txt 2>&1
@@ -634,6 +643,7 @@ P1=$(awk '/^vsync main:/ {print $6}' $O/vsync.txt); P2=$(awk '/^vsync thread:/ {
 PER=$(( 1000000000000 / ${MHZ:-1} ))   # the monitor's period (ns)
 R=$(awk '/^vsync display/ {print $3}' $O/vsync.txt); FPS=$(awk '/^vsync drawing/ {print $3}' $O/vsync.txt)
 echo "vsync  $(tr '\n' '|' < $O/vsync.txt)" >> $O/summary.txt
+echo "compositor $(cat $O/compositor.txt)" >> $O/summary.txt
 chk "an app sees it: Display.getRefreshRate $R Hz; Choreographer's frame period (median of 300) main $P1, thread $P2, AChoreographer $P3 ns; drawing $FPS frames/s" "grep -q '^done vsync' <(grep -aoE 'NDKT .*' $L | sed 's/^NDKT //') && near '$R' $HZ && near '$P1' $PER && near '$P2' $PER && near '$P3' $PER"
 chk "a window of a living task (hello, $TA) stays while Android hides the task (gamepad's window maximized over it, $TB: its task fills the display): no layers, \"hidden\", the same toplevel" "[ -n '$TA' ] && [ -n '$TB' ] && grep -q 'desktop tasks: state $TB maximized' $O/broker.log && grep -qE 'hwc3-wayland: -> broker: hidden $TA\$' $L && [ '$NA1' = 1 ] && ! sed -n '/broker: hidden $TA\$/,/broker: gone $TB/{p;/broker: gone $TB/q}' $L | grep -q 'task $TA: xdg_toplevel destroyed'"
 chk "... gamepad's window minimized (its bar's request): hello's window shows hello's last frame (#2a7f62)" "grep -q 'hwc3-wayland: task $TB: minimize 0 0 asked of the desktop' $L && grep -q '^area ' $O/areas-hidden.txt"
