@@ -1,0 +1,10 @@
+# AHL's radio HAL (Android.bp): started by the broker on the first lookup of one of its instances (ahl.Hals, as servicemanager's
+# lazy start), through the modem helper (box.sh hal: ahl_modem, the side of the desktop's ModemManager).
+service vendor.radio-ahl /vendor/bin/hw/android.hardware.radio-service.ahl
+    interface aidl android.hardware.radio.config.IRadioConfig/default
+    interface aidl android.hardware.radio.modem.IRadioModem/slot1
+    interface aidl android.hardware.radio.network.IRadioNetwork/slot1
+    interface aidl android.hardware.radio.sim.IRadioSim/slot1
+    class hal
+    user radio
+    group radio

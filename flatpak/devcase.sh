@@ -160,6 +160,12 @@
 #          a magnetometer (no magnetic field sensor, no feature compass, SensorFW not called, nothing fails). Then the same
 #          installation started with the manifest's rights: the app senstest lists the magnetic field sensors and gets the field
 #          (natively the part magnet)
+#   phone  the desktop's modem (AHL 8.3 §8: ModemManager): a fake ModemManager (tests/smoke/devfake.py mm: a modem with a SIM)
+#          on a test bus, which Flatpak proxies as the system bus. The manifest has the right to talk to
+#          org.freedesktop.ModemManager1; started without it for this run alone (flatpak run --system-no-talk-name, as a
+#          user's override would) the world is a device without telephony (no feature, nothing fails). Then the same
+#          installation started with the manifest's rights: the app dev sees the feature, the SIM, the network and the own
+#          number (natively the part phone)
 #   location the desktop's location (AHL 8.3 §8: GeoClue): the session's location portal is the machine's xdg-desktop-portal
 #          (unchanged; its permission store activated on the session bus) with a fake GeoClue (tests/smoke/geocluefake.py)
 #          on a test bus as its system bus and the fake's access dialog as its backend. No right of the manifest: the
@@ -327,6 +333,12 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     for i in $(seq 50); do grep -q "^bus " '$O'/sensorfwfake.log && break; sleep 0.1; done
     export DBUS_SYSTEM_BUS_ADDRESS=$(sed -n "s/^bus //p" '$O'/sensorfwfake.log)
     flatpak info --user --show-permissions '$ID'//'$BR' > '$O'/permissions.txt 2>&1; fi
+  if [ '$C' = phone ]; then   # the fake ModemManager (a modem with a SIM) as the system bus
+    rm -f '$O'/phone.ctl '$O'/sysbus; mkfifo '$O'/phone.ctl; exec 7<> '$O'/phone.ctl
+    python3 -I '$S'/devfake.py '$O'/sysbus mm < '$O'/phone.ctl > '$O'/mmfake.log 2>&1 &
+    for i in $(seq 50); do grep -q "^bus " '$O'/mmfake.log && break; sleep 0.1; done
+    export DBUS_SYSTEM_BUS_ADDRESS=unix:path='$O'/sysbus
+    flatpak info --user --show-permissions '$ID'//'$BR' > '$O'/permissions.txt 2>&1; fi
   if [ '$C' = location ]; then   # the machine'"'"'s location portal on a fake GeoClue (its system bus) with the fake'"'"'s access dialog; in.sh writes the fake'"'"'s commands to OUTDIR/loc.ctl
     rm -f '$O'/loc.ctl '$O'/sysbus; mkfifo '$O'/loc.ctl; exec 7<> '$O'/loc.ctl
     python3 -I '$S'/geocluefake.py '$O'/sysbus session < '$O'/loc.ctl > '$O'/geocluefake.log 2>&1 &
@@ -361,7 +373,7 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     ( for i in $(seq 1200); do [ -e '$O'/docfile-want ] && break; sleep 0.25; done
       timeout 120 flatpak run --user --branch='$BR' --file-forwarding --command=apk-starter '$ID' --uri @@u file://'$DD'/notiz.txt @@ io.github.jimbambuli.ahl.st > '$O'/docfile.txt 2>&1
       echo "rc $?" >> '$O'/docfile.txt; touch '$O'/docfile-done ) & fi
-  flatpak run --user --die-with-parent --branch='$BR' $([ '$C' = sensors ] && echo --system-no-talk-name=net.hadess.SensorProxy) $([ '$C' = magnet ] && echo --system-no-talk-name=com.nokia.SensorService) $([ '$C' = bt ] && echo --system-no-talk-name=org.bluez) $([ '$C' = gamepad ] && echo --nodevice=input) --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' '$C'
+  flatpak run --user --die-with-parent --branch='$BR' $([ '$C' = sensors ] && echo --system-no-talk-name=net.hadess.SensorProxy) $([ '$C' = magnet ] && echo --system-no-talk-name=com.nokia.SensorService) $([ '$C' = bt ] && echo --system-no-talk-name=org.bluez) $([ '$C' = phone ] && echo --system-no-talk-name=org.freedesktop.ModemManager1) $([ '$C' = gamepad ] && echo --nodevice=input) --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' '$C'
   if [ '$C' = update ]; then   # the update between two starts (no world runs), then a start without a change
     flatpak update --user -y --noninteractive --commit='"$FP_UPDATE_COMMIT"' '$ID'//'$BR' > '$O'/update.txt 2>&1; echo "update rc $?" >> '$O'/update.txt
     for n in 2 3; do flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' update$n; done; fi
@@ -373,6 +385,7 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
   [ '$C' = sensors ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' sensors2   # the next start, with the rights of the manifest
   [ '$C' = bt ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' bt2   # the next start, with the rights of the manifest
   [ '$C' = magnet ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' magnet2   # the next start, with the rights of the manifest
+  [ '$C' = phone ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' phone2   # the next start, with the rights of the manifest
   kill $(jobs -p) 2>/dev/null; true' > $O/run.txt 2>&1
 echo "flatpak run rc=$? $(( $(date +%s)-t0 )) s" >> $O/run.txt; [ -n "$HS" ] && { kill $HS; wait $HS; } 2>/dev/null; sleep 6   # sub-sandboxes end with their spawn (box.sh, render-server.sh)
 [ $C = devall ] && flatpak override --user --reset $ID
@@ -623,6 +636,12 @@ case $C in
     chk "started with the manifest's rights: SensorService's magnetic field sensors are SensorFW's through the sensors helper (the Flatpak's, built against its runtime)" "grep -q 'hals: started vendor.sensors-hal-multihal ' $O/broker2.log && grep -aq 'ahl_sensors: SensorFW.s magnetometer: session' '$HL'"
     chk "... the app lists them and the feature compass" "grep -q 'SENS default magnetic 2 android.sensor.magnetic_field .* vendor \"SensorFW\" range 4912.0 .* delay 10000..1000000 mode 0 ' $O/app2.txt && grep -q 'SENS default magnetic_uncalibrated 14 ' $O/app2.txt && grep -q 'SENS feature compass true' $O/app2.txt"
     chk "... its listener gets the field in µT, the bias, the accuracy" "grep -q 'SENS mag 2 20.0 -5.0 -40.0 acc 3 ' $O/app2.txt && grep -q 'SENS mag 14 21.0 -4.0 -41.0 1.0 1.0 -1.0 ' $O/app2.txt && grep -q '^call setInterval [0-9]* 200\$' $O/sensorfwfake.log";;
+  phone)
+    HL=$(ls $O/log/vendor.radio-ahl.log $O/home-log/vendor.radio-ahl.log 2>/dev/null | head -1)
+    chk "the manifest has the right to talk to org.freedesktop.ModemManager1" "grep -q 'org.freedesktop.ModemManager1=talk' $O/permissions.txt"
+    chk "started with --system-no-talk-name=org.freedesktop.ModemManager1: the world is a device without telephony: no feature, nothing fails" "grep -q 'DEV tel features false ' $O/app.txt && ! grep -aqE 'FATAL EXCEPTION|Fatal signal' $O/logcat.txt"
+    chk "started with the manifest's rights: the phone process has the modem through the radio HAL and the modem helper (the Flatpak's, built against its runtime)" "grep -q 'hals: started vendor.radio-ahl ' $O/broker2.log && grep -aq 'ahl_modem: state: modem 1 sim 1' '$HL'"
+    chk "... the app sees the feature, the SIM ready, the network's operator in service, the own number" "grep -q 'DEV tel features true ' $O/app2.txt && grep -q 'DEV tel sim = 5' $O/app2.txt && grep -q 'DEV tel netop = 22801/Testnetz, Schweiz/ch' $O/app2.txt && grep -q 'DEV tel service = 0 22801' $O/app2.txt && grep -q 'DEV tel line1 = +41790000001' $O/app2.txt";;
   location)
     HL=$(ls $O/log/vendor.gnss-ahl.log $O/home-log/vendor.gnss-ahl.log 2>/dev/null | head -1); FL=$O/geocluefake.log
     chk "no right of the manifest for the location (the portal's)" "! grep -qiE 'geoclue|location' $O/permissions.txt"

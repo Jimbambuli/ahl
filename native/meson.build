@@ -73,6 +73,13 @@ if camera_deps[1].found()
              dependencies: camera_deps[1], install: true)
 endif
 
+# the modem helper of the radio HAL (aosp/vendor/ahl/hal/radio, protocol ahl_modem.h): the desktop's modem from ModemManager
+# on the system bus (GIO); not built without it
+if camera_deps[1].found()
+  executable('ahl_modem', 'modem.c', include_directories: include_directories('../aosp/vendor/ahl/hal/radio'),
+             dependencies: camera_deps[1], install: true)
+endif
+
 # the Bluetooth helper of the Bluetooth stack (aosp/vendor/ahl/bluetooth, protocol aosp/vendor/ahl/hal/bluetooth/
 # ahl_bluetooth.h): the desktop's BlueZ on the system bus (GIO); not built without it
 if camera_deps[1].found()

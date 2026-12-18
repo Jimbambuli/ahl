@@ -33,6 +33,9 @@ finish-args:
   # sessions); without SensorFW neither is there and nothing changes (decision of 18.12.2026)
   - --system-talk-name=com.nokia.SensorService
   - --filesystem=/run/sensord.sock
+  # the desktop's modem, which ModemManager runs (the radio HAL's modem helper, native/modem.c: the only process that talks
+  # to it; no app reaches the bus): SIM, network and signal for Android's telephony (decision of 18.12.2026)
+  - --system-talk-name=org.freedesktop.ModemManager1
   # the desktop's Bluetooth adapter and devices, which BlueZ runs (the Bluetooth stack's helper, native/bluetooth.c: the only
   # process that talks to it; no app reaches the bus). No --allow=bluetooth: no process opens a Bluetooth socket
   - --system-talk-name=org.bluez

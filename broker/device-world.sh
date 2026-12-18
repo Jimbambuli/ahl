@@ -85,6 +85,18 @@ if grep -qx adapter $V/bluetooth; then mkdir -p $WP/product/etc/permissions
 if grep -qx location $V/location; then mkdir -p $WP/product/etc/permissions
   printf '<permissions>\n    <feature name="android.hardware.location" />\n    <feature name="android.hardware.location.gps" />\n</permissions>\n' \
     > $WP/product/etc/permissions/android.hardware.location.gps.xml; fi
+# Telephony (AHL 8.3 §8: ModemManager): the desktop's modem is ModemManager's (the modem helper, native/modem.c). With a modem
+# of ModemManager now the world starts with the hardware features android.hardware.telephony, its radio access and its
+# subscription (frameworks/native/data/etc/android.hardware.telephony.*): the phone process (AOSP's TeleService) then has
+# the modem through AHL's radio HAL (aosp/vendor/ahl/hal/radio): the SIM, the network and the signal. No feature of messages,
+# calls or mobile data (not there yet; the modem's data connection is the desktop's NetworkManager's). Without ModemManager,
+# a modem or the system bus (in a Flatpak: without the right to talk to org.freedesktop.ModemManager1): no feature, as a
+# device without telephony. A modem that comes later is there with the world's next start
+: > $V/modem
+[ -x $N/bin/ahl_modem ] && env -u LD_PRELOAD -u LD_LIBRARY_PATH timeout 10 $N/bin/ahl_modem > $V/modem 2>> $V/modem.log || true
+if grep -qx modem $V/modem; then mkdir -p $WP/product/etc/permissions
+  printf '<permissions>\n    <feature name="android.hardware.telephony" />\n    <feature name="android.hardware.telephony.radio.access" />\n    <feature name="android.hardware.telephony.subscription" />\n</permissions>\n' \
+    > $WP/product/etc/permissions/android.hardware.telephony.xml; fi
 # Cameras (AHL 8.3 §8): the desktop's first camera is the device's camera on the back and on the front (hal/camera). With a
 # camera of the desktop now (the camera helper lists them, native/camera.c; no consent is asked for a list) the world
 # starts with the hardware features of both (frameworks/native/data/etc/android.hardware.camera.xml, ...camera.front.xml),
