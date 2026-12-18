@@ -112,17 +112,17 @@ NE=$(grep -c 'WINT drag ended Main result' $L)
 if [ -n "$HF" ] && [ -n "$HD" ]; then
   a=(abs $((XF + 8)) $((YF + HF / 2)) sleep 80 btn 272 1 sleep 80); for i in 1 2 3 4; do a+=(abs $((XF + 8 + 3 * i)) $((YF + HF / 2)) sleep 30); done
   a+=(sleep 400); for i in $(seq 40); do a+=(abs $(( XF + 20 + (XD + 30 - XF - 20) * i / 40 )) $(( YF + HF / 2 + (YD + HD / 2 - YF - HF / 2) * i / 40 )) sleep 16); done
-  # (held over the desktop's program: the drag's icon, the app's shadow of its block, is on the screen there)
-  # (a screen cast under load can give a frame from before the pointer came: up to 3 shots, the pointer moved by 2 px between)
+  # (held over the desktop's program: the drag's icon, the app's shadow of its block, is on the screen there once the bridge
+  # attached the shadow)
   # the block's colour #cc3366 on the desktop's program (#7f3f1f), also at the alpha of Android's drag shadow (Mutter: its
   # screen cast has the pointer's layer; KWin's screenshot of a virtual session has neither the pointer nor the drag icon,
   # spectacle -p included: there the bridge's and the broker's lines only)
   input "${a[@]}" sleep 400
-  for i in 1 2 3; do shot held; python3 -I -c 'import sys; from PIL import Image
+  waitfor "hwc3-wayland: an app's drag left its window on task $T1: .*, its shadow the drag icon" 10
+  shot held; python3 -I -c 'import sys; from PIL import Image
 im = Image.open(sys.argv[1]).convert("RGB"); x0, y0, w, h = map(int, sys.argv[2:6]); px = im.load()
 print("icon pixels", sum(1 for x in range(x0, x0 + w) for y in range(y0, y0 + h) if px[x, y][0] > 150 and px[x, y][1] < 90 and px[x, y][2] > 60))' \
     $O/shot-held.png $XD $YD $WD $HD > $O/icon.txt 2>&1
-    [ $C = kwin ] || [ "$(awk '{print $3}' $O/icon.txt)" -ge 200 ] 2>/dev/null && break; input abs $((XD + 30 + 2 * i)) $((YD + HD / 2)) sleep 300; done
   input btn 272 0 sleep 400
 fi
 dwait 'testdnd .* received flung-R6c|testdnd .* received flung-W10' 5; waitfor 'WINT drag ended Main result' 10 $((NE + 1))
