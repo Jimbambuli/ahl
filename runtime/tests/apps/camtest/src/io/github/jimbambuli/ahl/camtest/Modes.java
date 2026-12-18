@@ -61,6 +61,7 @@ final class Modes {
             case "die": m.hold(4); break;
             case "share": m.hold(6); break;
             case "spoof": m.spoof(); break;
+            case "slow": m.slow(); break;
             default: log("unknown mode " + w);
         }
         return true;
@@ -89,9 +90,10 @@ final class Modes {
     }
 
     static class Cb extends CameraDevice.StateCallback {
-        final CountDownLatch opened = new CountDownLatch(1), ended = new CountDownLatch(1);
+        final CountDownLatch opened = new CountDownLatch(1), ended = new CountDownLatch(1), closed = new CountDownLatch(1);
         CameraDevice d; volatile String end;
         public void onOpened(CameraDevice x) { d = x; opened.countDown(); }
+        public void onClosed(CameraDevice x) { closed.countDown(); }
         public void onDisconnected(CameraDevice x) { end = "disconnected"; log("state disconnected"); opened.countDown(); ended.countDown(); }
         public void onError(CameraDevice x, int e) { end = "error " + e; log("state error " + e); opened.countDown(); ended.countDown(); }
     }
@@ -166,7 +168,11 @@ final class Modes {
                 ji.close();
                 jpeg("jpeg " + z, by);
             }
-            s.close(); r.close(); j.close();
+            s.close();
+            // the readers closed on their listener's thread: an image the listener reads is not closed under it
+            CountDownLatch gone = new CountDownLatch(1);
+            h.post(() -> { r.close(); j.close(); gone.countDown(); });
+            gone.await(5, TimeUnit.SECONDS);
         }
         d.close();
     }
@@ -376,6 +382,38 @@ final class Modes {
         if (what == 0) for (int i = 0; i < 100 && cm.getCameraIdList().length < 2; i++) Thread.sleep(100);   // the camera that comes is two
         if (what == 0) log("ids later " + Arrays.toString(cm.getCameraIdList()));
         c.d.close(); r.close();
+    }
+
+    /** A slow consumer of the preview: each image held 600 ms before it is closed (the camera's buffers wait for it, so the
+     *  HAL's requests for buffers are answered late), then the device closed: it closes without an error. */
+    void slow() throws Exception {
+        String id = a.camera(cm.getCameraIdList());
+        Cb c = new Cb();
+        cm.openCamera(id, c, h);
+        if (!c.opened.await(10, TimeUnit.SECONDS) || c.d == null) { log("FAIL slow: " + c.end); return; }
+        android.util.Size size = cm.getCameraCharacteristics(id).get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP).getOutputSizes(ImageFormat.YUV_420_888)[0];
+        ImageReader r = ImageReader.newInstance(size.getWidth(), size.getHeight(), ImageFormat.YUV_420_888, 2);
+        HandlerThread ht = new HandlerThread("slow");
+        ht.start();
+        AtomicInteger n = new AtomicInteger();
+        r.setOnImageAvailableListener(x -> {
+            Image i = x.acquireNextImage();
+            if (i == null) return;
+            n.incrementAndGet();
+            android.os.SystemClock.sleep(600);
+            i.close();
+        }, new Handler(ht.getLooper()));
+        CameraCaptureSession s = a.session(c.d, Arrays.asList(r.getSurface()));
+        CaptureRequest.Builder b = c.d.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
+        b.addTarget(r.getSurface());
+        s.setRepeatingRequest(b.build(), null, h);
+        Thread.sleep(5000);
+        int frames = n.get();
+        c.d.close();
+        boolean closed = c.closed.await(15, TimeUnit.SECONDS);
+        log("slow frames " + frames + " closed " + closed + " end " + c.end);
+        r.close();
+        ht.quitSafely();
     }
 
     /** The camera opened as a process the app is not: its CameraManager on a context whose AttributionSource names the pid of

@@ -31,6 +31,11 @@ arm64_nb_check() {
     grep -a 'System.err: NB ' $L | awk -v a="NB abi ${abi#*:} " '!p && index($0, a) {p = $3} p && $3 == p' | sed 's/.*System.err: \(NB .*\)/\1/' > $O/nb-${abi%:*}.txt
     grep -vE "^NB (abi|ids|done)" $O/nb-${abi%:*}.txt > $O/nb-${abi%:*}-checks.txt
   done
+  # its window has its task's size from its first frame (the bridge takes the task's bounds from SurfaceFlinger,
+  # frameworks-native-0045): the desktop does not resize the task at its start, Android does not make the activity again
+  # (a relaunch runs the checks a second time in the same process)
+  chk "nbtest's activity is not made again at its start (no relaunch: its window keeps its task's size)" \
+    "! grep -aqE '\\[(30019|30020)\\] : \\[[0-9]+,[0-9]+,[0-9]+,io.github.jimbambuli.ahl.nbtest/' $L"
   chk "nbtest as x86_64 code: every check ok (jni, mixed, tls, signals, syscalls, code; main thread and a Java thread)" \
     "grep -q '^NB abi x86_64 dir /data/app/.*/lib/x86_64' $O/nb-x86_64.txt && [ \$(grep -cE '^NB (jni|tls|signals|syscalls|code) (main|thread) ok ' $O/nb-x86_64-checks.txt) = 10 ] && [ \$(grep -c '^NB mixed ' $O/nb-x86_64-checks.txt) = 2 ] && ! grep -q FAIL $O/nb-x86_64.txt"
   chk "nbtest as arm64 code (installed --abi arm64-v8a, its library from lib/arm64): the same lines" \
