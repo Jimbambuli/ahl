@@ -32,6 +32,8 @@ public class Main extends Activity {
         log("enabled " + am.isEnabled() + " services " + am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK).size());
         am.addAccessibilityStateChangeListener(on -> log("state " + on + " services "
                 + am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_GENERIC).size()));
+        // targetSdk 36: back comes as the dispatcher's callback (predictive back), not as onBackPressed
+        getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                () -> { log("back"); finish(); });
     }
-    @Override public void onBackPressed() { log("back"); super.onBackPressed(); }
 }
