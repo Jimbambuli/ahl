@@ -103,23 +103,23 @@ final class DesktopScreenCast {
         synchronized (DesktopScreenCast.class) {
             if (h.closed) return;
             h.closed = true;
-            stop = h.granted;
-            if (held == h) held = null;
+            stop = h.started;
+            // a yes whose projection has not started yet: it is stopped when it starts (the watcher's onStart)
+            if (held == h && (stop || !h.granted)) held = null;
             h.bus.close();
         }
         D.log("broker: screen cast for " + h.pkg + ": the desktop ended the sharing" + (stop ? ": the projection stops" : ""));
         if (!stop) return;
-        try {
-            MediaProjectionInfo a = service.getActiveProjectionInfo();
-            if (a != null && h.pkg.equals(a.getPackageName())) service.stopActiveProjection(StopReason.STOP_PRIVACY_CHIP);
-        } catch (Exception e) { D.log("broker: screen cast: stop: " + e); }
+        // the active projection is this consent's (the watcher: its start; another one's start ended this session before)
+        try { service.stopActiveProjection(StopReason.STOP_PRIVACY_CHIP); }
+        catch (Exception e) { D.log("broker: screen cast: stop: " + e); }
     }
 
     /** the session closed and its connection (why: logged) */
     private static void close(Held h, String why) {
+        if (held == h) held = null;
         if (h.closed) return;
         h.closed = true;
-        if (held == h) held = null;
         if (why != null) D.log("broker: screen cast for " + h.pkg + ": the desktop's session closed: " + why);
         if (h.session != null) try { h.bus.call(Portal.NAME, h.session, SESSION, "Close", ""); } catch (Dbus.Error e) { D.log("broker: screen cast: Close: " + e); }
         h.bus.close();
@@ -131,7 +131,18 @@ final class DesktopScreenCast {
         IMediaProjectionManager s = IMediaProjectionManager.Stub.asInterface(ServiceManager.getService(android.content.Context.MEDIA_PROJECTION_SERVICE));
         s.addCallback(new IMediaProjectionWatcherCallback.Stub() {
             @Override public void onStart(MediaProjectionInfo i) {
-                synchronized (DesktopScreenCast.class) { if (held != null && held.granted && held.pkg.equals(i.getPackageName())) held.started = true; }
+                boolean stop = false;
+                synchronized (DesktopScreenCast.class) {
+                    if (held != null && held.granted && held.pkg.equals(i.getPackageName())) {
+                        held.started = true;
+                        if (held.closed) { stop = true; held = null; }   // the desktop ended the sharing before it started
+                    }
+                }
+                if (stop) {
+                    D.log("broker: screen cast for " + i.getPackageName() + ": the projection starts after the desktop ended the sharing: it stops");
+                    try { service.stopActiveProjection(StopReason.STOP_PRIVACY_CHIP); }
+                    catch (Exception e) { D.log("broker: screen cast: stop: " + e); }
+                }
             }
             @Override public void onStop(MediaProjectionInfo i) {
                 synchronized (DesktopScreenCast.class) { if (held != null && held.started && held.pkg.equals(i.getPackageName())) close(held, "the projection ended"); }
