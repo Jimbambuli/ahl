@@ -3,8 +3,8 @@
 ok=0
 chk() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1   ($2)"; ok=1; fi >> $O/summary.txt; }
 rm -f $O/summary.txt
-P=io.github.jimbambuli.ahl.st S=io.github.jimbambuli.apkstarter B=$T/broker BL=$AHL_HOME/log/broker.log L=$APPSLOG/io.github.jimbambuli.ahl.st.log SL=$APPSLOG/io.github.jimbambuli.apkstarter.log
-E=$DATA/applications/io.github.Jimbambuli.ApkStarter.$P.desktop
+P=io.github.jimbambuli.ahl.st S=io.github.jimbambuli.ahl.settings B=$T/broker BL=$AHL_HOME/log/broker.log L=$APPSLOG/io.github.jimbambuli.ahl.st.log SL=$APPSLOG/io.github.jimbambuli.ahl.settings.log
+E=$DATA/applications/io.github.Jimbambuli.AHL.$P.desktop
 python3 -I $B/portalfake.py $O/no > $O/portal.log 2>&1 & PP=$!
 rc() { "$@" > $O/last.txt 2>&1 < /dev/null; echo $?; }
 new() { wc -l < $1 2> /dev/null || echo 0; }          # the lines from now on: since FILE N
@@ -13,7 +13,7 @@ swait() { for i in $(seq $(($4 * 10))); do since $1 $2 | grep -qaE "$3" && retur
 starter() { SN=$(new $SL); $CLI $S -- "$@" >> $O/starter.txt 2>&1; }
 
 # --- 4: the command line, exit codes
-chk "--version" '$CLI --version | grep -q "^apk-starter 0.9.9 ("'
+chk "--version" '$CLI --version | grep -q "^ahl 0.9.9 ("'
 chk "unknown option: 2" '[ $(rc $CLI --nonsense) = 2 ]'
 chk "--purge alone: 2" '[ $(rc $CLI --purge) = 2 ]'
 chk "--sdk without a number: 2" '[ $(rc $CLI --sdk x $P) = 2 ]'
@@ -52,7 +52,7 @@ chk "the desktop entry's link" 'desktop_link > /dev/null 2>&1; swait $L $n "data
 # a file of the desktop outside its shared folders (the desktop's %u: file://), through the desktop entry: content:// read only
 mkdir -p "$O/else where"; echo "hallo datei" > "$O/else where/notiz.txt"; echo "PNGDATA" > "$O/else where/bild.png"
 desktop_file() { eval "$(sed -n 's/^Exec=//p' $E | sed "s|%u|'file://${O// /%20}/else%20where/$1'|")"; }
-n=$(new $L); chk "a text file of the desktop: VIEW, content://, read" 'desktop_file notiz.txt > $O/file1.txt 2>&1; swait $L $n "ST file android.intent.action.VIEW text/plain content://io.github.jimbambuli.apkstarter.desktop.documents/document/f%3A[0-9]+ read hallo datei" 15'
+n=$(new $L); chk "a text file of the desktop: VIEW, content://, read" 'desktop_file notiz.txt > $O/file1.txt 2>&1; swait $L $n "ST file android.intent.action.VIEW text/plain content://io.github.jimbambuli.ahl.desktopfiles.documents/document/f%3A[0-9]+ read hallo datei" 15'
 chk "... read only, no other file of the provider" 'swait $L $n "ST file write denied" 10 && swait $L $n "ST file other denied" 10'
 n=$(new $L); chk "a PNG: SEND (the app shares that type)" 'desktop_file bild.png > $O/file2.txt 2>&1; swait $L $n "ST file android.intent.action.SEND image/png content://.* read PNGDATA" 15'
 chk "a file it takes no type of: 1" 'echo x > $O/x.bin; [ $(rc $CLI --uri file://$O/x.bin $P) = 1 ] && grep -q "takes no file of type" $O/last.txt'
@@ -222,7 +222,7 @@ vtap CredentialsPickerActivity RadioButton#2; sleep 1; vtap CredentialsPickerAct
 chk "... the test app's service chosen there, confirmed: Settings.Secure autofill_service" 'grep -q "^$AF/" $O/autofill.txt'
 $CLI shell cmd settings delete secure autofill_service > /dev/null 2>&1; $CLI uninstall $AF > /dev/null 2>&1
 # (a recording of a start, a web link and a pinned shortcut's desktop entry: the part starterplus; the bypass of the low target SDK block: starterbypass)
-ES=$DATA/applications/io.github.Jimbambuli.ApkStarter.$P.shortcut.pinned.desktop
+ES=$DATA/applications/io.github.Jimbambuli.AHL.$P.shortcut.pinned.desktop
 chk "--remove of what is not installed: 2" '[ $(rc $CLI --remove org.example.none) = 2 ]'
 chk "--remove-all --purge" '[ $(rc $CLI --remove-all --purge) = 0 ] && [ -z "$($CLI --list)" ] && [ ! -e $APPS/$P/ce ] && [ ! -e $E ] && [ ! -e $ES ]'
 SN=$(new $SL); chk "--setup-aurora: the starter" '[ $(rc $CLI --setup-aurora) = 0 ] && swait $SL $SN "ST setup aurora" 15'

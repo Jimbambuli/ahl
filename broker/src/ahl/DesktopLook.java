@@ -47,7 +47,7 @@ import java.util.TreeMap;
  * process' views); Android's font list (SystemFonts, FontManagerService) stays the device's. The host's fonts are in the
  * broker's sandbox already: in a Flatpak as Flatpak gives them to every sandbox (read only at /run/host/fonts,
  * /run/host/local-fonts and /run/host/user-fonts, the runtime's fontconfig configuration names them), natively in the
- * host's /usr and the user's home (apk-starter's world_sandbox; fontconfig with the desktop user's home, AHL_DESKTOP_HOME,
+ * host's /usr and the user's home (ahl's world_sandbox; fontconfig with the desktop user's home, AHL_DESKTOP_HOME,
  * for the user's fonts and configuration). Without fontconfig or the file: Android's sans-serif at that size and weight.
  * Without a portal or with none of these namespaces: no desktop style, WindowBar keeps WMShell's themed header.
  * Sizes are in the desktop's logical pixels, which are the world's dp (DesktopTasks: the density is the desktop's scale).

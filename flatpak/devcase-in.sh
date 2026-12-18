@@ -1,48 +1,43 @@
-# devcase-in.sh O HOME CASE: (inside the Flatpak's main sandbox, devcase.sh) the device-ART broker as apk-starter starts it (device-world.sh),
+# devcase-in.sh O HOME CASE: (inside the Flatpak's main sandbox, devcase.sh) the device-ART broker as ahl starts it (device-world.sh),
 # the world's log, then the steps of CASE through the shell (box.sh am: its own portal sub-sandbox); then every process ends
 O=$1; export AHL_TREE=/app/ahl AHL_HOME=$2; C=$3; B=/app/ahl/broker; A=$O/apk   # A: the test apps (devcase.sh)
 case $C in starter|update*|setup*|dnd) ;; *) export AHL_STARTER_APK=$A/ststarter.apk;; esac   # the starter app: its stand-in, as the smoke parts (cases starter, update, setup, dnd: the real one)
 case $C in starter|setupneg) [ -f $A/starter.apk ] && export AHL_STARTER_APK=$A/starter.apk;; esac   # another real one (FP_STARTER_APK)
-# olddata, devall, crash, move: the world as the user starts it, apk-starter in the Flatpak with its own data directory (its default,
-# ~/.var/app/ID/sandbox: HOME, layout.sh); OD where the Flatpak kept it before (~/.var/app/ID/data/ahl)
-OD=$XDG_DATA_HOME/ahl
-if [ "$C" = crash ]; then D=$2; unset AHL_HOME   # apk-starter's default; devcase.sh kills the broker
+# devall, crash: the world as the user starts it, ahl in the Flatpak with its own data directory (its default,
+# ~/.var/app/ID/sandbox: HOME, layout.sh)
+if [ "$C" = crash ]; then D=$2; unset AHL_HOME   # ahl's default; devcase.sh kills the broker
   bpid() { grep -oE 'broker pid [0-9]+' $D/log/broker.log | tail -1 | cut -d' ' -f3; }   # as it logs its pid (in its instance)
-  timeout 120 apk-starter list > $O/list0.txt 2>&1; echo "list0 rc $?" > $O/crash.txt; P0=$(bpid); S0=$(stat -c %i $D/log/broker.log)
+  timeout 120 ahl list > $O/list0.txt 2>&1; echo "list0 rc $?" > $O/crash.txt; P0=$(bpid); S0=$(stat -c %i $D/log/broker.log)
   touch $O/kill-want; for i in $(seq 100); do [ -e $O/kill-done ] && break; sleep 0.1; done
-  timeout 120 apk-starter list > $O/list1.txt 2>&1; echo "list1 rc $?" >> $O/crash.txt
+  timeout 120 ahl list > $O/list1.txt 2>&1; echo "list1 rc $?" >> $O/crash.txt
   echo "brokers ${P0:-0} $(bpid) $([ "$S0" != "$(stat -c %i $D/log/broker.log)" ] && echo different || echo same)" >> $O/crash.txt
-  timeout 60 apk-starter stop > $O/stop.txt 2>&1; echo "stop rc $?" >> $O/stop.txt; sleep 2
+  timeout 60 ahl stop > $O/stop.txt 2>&1; echo "stop rc $?" >> $O/stop.txt; sleep 2
   cp $D/log/broker.log $O/broker.log 2>/dev/null; cp -r $D/log $O/ 2>/dev/null; exit 0
 fi
-if [ "$C" = olddata ] || [ "$C" = devall ]; then D=$2; unset AHL_HOME   # apk-starter's default
-  if [ $C = olddata ]; then   # the data of a version before 0.9.9 where it was: its registry, links into its run directory, an app's file
-    mkdir -p $OD/reg $OD/broker $OD/apps/old.app/ce; : > $OD/reg/packages.conf; ln -s /run/ahl/boot $OD/broker/dalvik-cache
-    ln -s /run/ahl/resource-cache $OD/broker/resource-cache; echo kept > $OD/apps/old.app/ce/file; fi
-  t0=$(date +%s); timeout 120 apk-starter boot > $O/boot.txt 2>&1; echo "boot rc $? $(( $(date +%s)-t0 )) s" >> $O/boot.txt
-  timeout 60 apk-starter list > $O/list.txt 2>&1; echo "list rc $?" >> $O/list.txt
-  timeout 60 apk-starter stop > $O/stop.txt 2>&1; echo "stop rc $?" >> $O/stop.txt; sleep 2
-  { ls -la ${OD%/*}; cat $D/layout; ls -la $OD.earlier-1 $OD.earlier-1/broker; cat $OD.earlier-1/apps/old.app/ce/file; } > $O/datadir.txt 2>&1
+if [ "$C" = devall ]; then D=$2; unset AHL_HOME   # ahl's default
+  t0=$(date +%s); timeout 120 ahl boot > $O/boot.txt 2>&1; echo "boot rc $? $(( $(date +%s)-t0 )) s" >> $O/boot.txt
+  timeout 60 ahl list > $O/list.txt 2>&1; echo "list rc $?" >> $O/list.txt
+  timeout 60 ahl stop > $O/stop.txt 2>&1; echo "stop rc $?" >> $O/stop.txt; sleep 2
   cp $D/log/broker.log $O/broker.log 2>/dev/null; cp -r $D/log $O/ 2>/dev/null; exit 0
 fi
-# docfile: the world as the user starts it (apk-starter boot), the app st installed; then the desktop entry's command in a
+# docfile: the world as the user starts it (ahl boot), the app st installed; then the desktop entry's command in a
 # second instance of the Flatpak (devcase.sh, once OUTDIR/docfile-want is there) opens a file of the desktop with it
 if [ "$C" = docfile ]; then unset AHL_HOME; D=$2
-  t0=$(date +%s); timeout 120 apk-starter boot > $O/boot.txt 2>&1; echo "boot rc $? $(( $(date +%s)-t0 )) s" >> $O/boot.txt
-  timeout 120 apk-starter install $A/st.apk > $O/install-st.txt 2>&1
+  t0=$(date +%s); timeout 120 ahl boot > $O/boot.txt 2>&1; echo "boot rc $? $(( $(date +%s)-t0 )) s" >> $O/boot.txt
+  timeout 120 ahl install $A/st.apk > $O/install-st.txt 2>&1
   touch $O/docfile-want; for i in $(seq 1200); do [ -e $O/docfile-done ] && break; sleep 0.1; done
   for i in $(seq 100); do grep -qs 'ST file other' $D/log/io.github.jimbambuli.ahl.st.log && break; sleep 0.1; done
-  timeout 60 apk-starter stop > $O/stop.txt 2>&1; echo "stop rc $?" >> $O/stop.txt; sleep 2
+  timeout 60 ahl stop > $O/stop.txt 2>&1; echo "stop rc $?" >> $O/stop.txt; sleep 2
   cp $D/log/broker.log $O/broker.log 2>/dev/null; cp -r $D/log $O/ 2>/dev/null; exit 0
 fi
-# jdwp: the world as the user starts it; apk-starter --debug of a debuggable app (st_dbg) and of one that is not (st), the
+# jdwp: the world as the user starts it; ahl --debug of a debuggable app (st_dbg) and of one that is not (st), the
 # JDWP handshake and VirtualMachine.Version through the socket it names (ahl.Jdwp: the control socket a hard link in the
 # portal sub-sandbox's /dev/socket, no further path of the portal call)
 if [ "$C" = jdwp ]; then unset AHL_HOME; D=$2
-  t0=$(date +%s); timeout 120 apk-starter boot > $O/boot.txt 2>&1; echo "boot rc $? $(( $(date +%s)-t0 )) s" >> $O/boot.txt
-  timeout 120 apk-starter install $A/st.apk > $O/install-st.txt 2>&1; timeout 120 apk-starter install $A/st_dbg.apk >> $O/install-st.txt 2>&1
-  timeout 60 apk-starter --debug io.github.jimbambuli.ahl.st > $O/nodebug.txt 2>&1; echo "rc $?" >> $O/nodebug.txt
-  timeout 60 apk-starter --debug io.github.jimbambuli.ahl.stdbg > $O/debug.txt 2>&1; echo "rc $?" >> $O/debug.txt
+  t0=$(date +%s); timeout 120 ahl boot > $O/boot.txt 2>&1; echo "boot rc $? $(( $(date +%s)-t0 )) s" >> $O/boot.txt
+  timeout 120 ahl install $A/st.apk > $O/install-st.txt 2>&1; timeout 120 ahl install $A/st_dbg.apk >> $O/install-st.txt 2>&1
+  timeout 60 ahl --debug io.github.jimbambuli.ahl.st > $O/nodebug.txt 2>&1; echo "rc $?" >> $O/nodebug.txt
+  timeout 60 ahl --debug io.github.jimbambuli.ahl.stdbg > $O/debug.txt 2>&1; echo "rc $?" >> $O/debug.txt
   S=$(sed -n 's/^JDWP of io.github.jimbambuli.ahl.stdbg (it waits for a debugger): //p' $O/debug.txt)
   timeout 60 python3 -I -c 'import socket, struct, sys
 s = socket.socket(socket.AF_UNIX); s.settimeout(20); s.connect(sys.argv[1]); s.sendall(b"JDWP-Handshake")
@@ -61,69 +56,39 @@ print("handshake", h.decode(), "version reply", 1, hex(f), e); s.sendall(struct.
 import time; time.sleep(5)' "$S" > $O/jdwp.txt 2>&1
   for i in $(seq 200); do grep -qs 'ST create' $D/log/io.github.jimbambuli.ahl.stdbg.log && break; sleep 0.1; done
   ls $D/run/sock/ > $O/sock.txt 2>&1
-  timeout 60 apk-starter stop > $O/stop.txt 2>&1; echo "stop rc $?" >> $O/stop.txt; sleep 2
-  cp $D/log/broker.log $O/broker.log 2>/dev/null; cp -r $D/log $O/ 2>/dev/null; exit 0
-fi
-# move: the data of 0.9.9 where the Flatpak kept it before the sandbox directory (OD), as that version left it: a world with
-# hello installed and started, a file in its data and in its directory of the shared storage, the world's dalvik-cache,
-# keychain and resource-cache in its /data (broker/), the world's links to the apps' data by OD's absolute path (made here
-# from a world of this version: its data directory moved to OD, links named there, those directories back in broker/).
-# A first command while the sandbox directory is not empty moves nothing and says so; the next one moves it (layout.sh:
-# ahl_move): hello and its data there, the world starts, hello starts
-if [ "$C" = move ]; then unset AHL_HOME; D=$2; P=io.github.jimbambuli.ahl.hello
-  log() { cat $1/log/$P.log $1/log/$P.*.log 2> /dev/null; }
-  timeout 120 apk-starter install $A/hello.apk > $O/install0.txt 2>&1; timeout 120 apk-starter start $P > $O/start0.txt 2>&1
-  for i in $(seq 300); do log $D | grep -qa 'HELLO onResume' && break; sleep 0.1; done
-  timeout 60 apk-starter stop > $O/stop0.txt 2>&1; sleep 2
-  echo kept > $D/apps/$P/ce/move-marker; echo kept > $D/storage/0/Android/data/$P/move-marker
-  mv -T $D $OD; find -P $OD -type l -lname "$D/*" -print0 | while IFS= read -r -d '' l; do x=$(readlink "$l"); ln -sfn "$OD${x:${#D}}" "$l"; done
-  for x in dalvik-cache misc/keychain resource-cache; do rm $OD/broker/$x; mv -T $OD/${x##*/} $OD/broker/$x; done
-  { find -P $OD -type l -lname "$OD/*" -printf '%P -> %l\n'; ls -la $OD/broker; } > $O/olddir.txt 2>&1
-  mkdir -p $D; touch $D/stray; timeout 60 apk-starter list > $O/move0.txt 2>&1; echo "move0 rc $?" >> $O/move0.txt
-  ls $OD/apps $D > $O/after0.txt 2>&1; rm $D/stray
-  t0=$(date +%s); timeout 180 apk-starter boot > $O/boot.txt 2>&1; echo "boot rc $? $(( $(date +%s)-t0 )) s" >> $O/boot.txt
-  timeout 60 apk-starter list > $O/list.txt 2>&1; echo "list rc $?" >> $O/list.txt
-  n=$(log $D | grep -ac 'HELLO onResume'); timeout 120 apk-starter start $P > $O/start.txt 2>&1; echo "start rc $?" >> $O/start.txt
-  for i in $(seq 300); do [ $(log $D | grep -ac 'HELLO onResume') -gt $n ] && break; sleep 0.1; done
-  echo "resumed before $n after $(log $D | grep -ac 'HELLO onResume')" >> $O/start.txt
-  timeout 60 apk-starter stop > $O/stop.txt 2>&1; echo "stop rc $?" >> $O/stop.txt; sleep 2
-  { echo "old $([ -e $OD ] && echo there || echo gone)"; echo "ce $(cat $D/apps/$P/ce/move-marker 2>&1)"; echo "storage $(cat $D/storage/0/Android/data/$P/move-marker 2>&1)"
-    for x in dalvik-cache misc/keychain resource-cache; do echo "link $x $(readlink $D/broker/$x)"; done
-    echo "links to the old place $(find -P $D -type l -lname "$OD/*" | wc -l)"; echo "links to the new place $(find -P $D -type l -lname "$D/*" | wc -l)"
-    echo "dangling links in broker/ $(find -P $D/broker -xtype l | wc -l)"; echo "boot code in dalvik-cache $(find $D/dalvik-cache -name '*.odex' -o -name '*.art' | wc -l)"
-    cat $D/layout; } > $O/datadir.txt 2>&1
+  timeout 60 ahl stop > $O/stop.txt 2>&1; echo "stop rc $?" >> $O/stop.txt; sleep 2
   cp $D/log/broker.log $O/broker.log 2>/dev/null; cp -r $D/log $O/ 2>/dev/null; exit 0
 fi
 # home: AHL_HOME in the Flatpak names a data directory outside the sandbox directory (OUTDIR), one in it below it, the
-# sandbox directory itself through a link: the first two refused at once, nothing made there; the third is apk-starter's own
+# sandbox directory itself through a link: the first two refused at once, nothing made there; the third is ahl's own
 if [ "$C" = home ]; then D=$2
   for h in out in; do x=$O/home-$h; [ $h = in ] && x=$D/home-in; mkdir -p $x
-    AHL_HOME=$x timeout 60 apk-starter list > $O/home-$h.txt 2>&1; echo "rc $?" >> $O/home-$h.txt; echo "made $(ls -A $x | wc -l)" >> $O/home-$h.txt; done
+    AHL_HOME=$x timeout 60 ahl list > $O/home-$h.txt 2>&1; echo "rc $?" >> $O/home-$h.txt; echo "made $(ls -A $x | wc -l)" >> $O/home-$h.txt; done
   rmdir $D/home-in; ln -sfn $D $O/home-link
-  AHL_HOME=$O/home-link timeout 120 apk-starter list > $O/home-link.txt 2>&1; echo "rc $?" >> $O/home-link.txt
-  timeout 60 apk-starter stop > $O/stop.txt 2>&1; echo "stop rc $?" >> $O/stop.txt; sleep 2
+  AHL_HOME=$O/home-link timeout 120 ahl list > $O/home-link.txt 2>&1; echo "rc $?" >> $O/home-link.txt
+  timeout 60 ahl stop > $O/stop.txt 2>&1; echo "stop rc $?" >> $O/stop.txt; sleep 2
   cp $D/log/broker.log $O/broker.log 2>/dev/null; cp -r $D/log $O/ 2>/dev/null; exit 0
 fi
-# setup, setupneg: the world as the user starts it, apk-starter in the Flatpak (the broker an instance of its own), then the
-# starter app's setups of Aurora Store and microG (tests/probes/setup/setupcheck.sh); apk-starter stop ends it
+# setup, setupneg: the world as the user starts it, ahl in the Flatpak (the broker an instance of its own), then the
+# starter app's setups of Aurora Store and microG (tests/probes/setup/setupcheck.sh); ahl stop ends it
 if [ "$C" = setup ] || [ "$C" = setupneg ]; then
-  VD=$O/viewdump.py SDATA=$AHL_HOME/apps/io.github.jimbambuli.apkstarter/ce BLOG=$AHL_HOME/log/broker.log GPKG=$(cat $O/gpkg) GAPP=; [ -f $A/gapp.apk ] && GAPP=$A/gapp.apk
-  cli() { timeout 120 apk-starter "$@"; }; sh() { cli shell cmd "$@"; }; dsys() { timeout 60 apk-starter shell dumpsys "$@"; }
+  VD=$O/viewdump.py SDATA=$AHL_HOME/apps/io.github.jimbambuli.ahl.settings/ce BLOG=$AHL_HOME/log/broker.log GPKG=$(cat $O/gpkg) GAPP=; [ -f $A/gapp.apk ] && GAPP=$A/gapp.apk
+  cli() { timeout 120 ahl "$@"; }; sh() { cli shell cmd "$@"; }; dsys() { timeout 60 ahl shell dumpsys "$@"; }
   alog() { cat $AHL_HOME/log/$1.log $AHL_HOME/log/$1.*.log 2>/dev/null; }
   sshot() { echo $1 > $O/shot-name; mv $O/shot-name $O/shot-want; for i in $(seq 100); do [ -e $O/shot-want ] || break; sleep 0.1; done; }
   . $O/setupcheck.sh; cli > $O/cli-start.txt 2>&1
   if [ $C = setup ]; then setup_steps; else setup_neg_steps; fi
-  timeout 60 apk-starter stop > $O/stop.txt 2>&1; echo "stop rc $?" >> $O/stop.txt; sleep 2
+  timeout 60 ahl stop > $O/stop.txt 2>&1; echo "stop rc $?" >> $O/stop.txt; sleep 2
   cp $AHL_HOME/log/broker.log $O/broker.log 2>/dev/null; cp -r $AHL_HOME/log $O/ 2>/dev/null; exit 0
 fi
-world() {   # world [N]: the broker as apk-starter starts it, its log and the world's log (N: their suffix), until it serves
+world() {   # world [N]: the broker as ahl starts it, its log and the world's log (N: their suffix), until it serves
   bash $B/device-world.sh > $O/broker$1.log 2>&1 & w=$!
   for i in $(seq 300); do [ -S /dev/socket/logdr ] && break; sleep 0.1; done
   env -i /system/bin/logcat -b all > $O/logcat$1.txt 2>&1 &
   for i in $(seq 1200); do grep -q 'broker: serving /' $O/broker$1.log && break; kill -0 $w || break; sleep 0.1; done
 }
-world_end() {   # the world's processes: the broker ends, device-world.sh ends the sandbox as with apk-starter
-  # a world whose data the next start reads ends as apk-starter stop ends it: AOSP's shutdown (ShutdownThread), whose services
+world_end() {   # the world's processes: the broker ends, device-world.sh ends the sandbox as with ahl
+  # a world whose data the next start reads ends as ahl stop ends it: AOSP's shutdown (ShutdownThread), whose services
   # write what they keep in memory first (the runtime permissions: Settings writes them up to 2 s after a change; 17.12.: case
   # bt, its app's permissions granted at the install, the world ended 1 s later, gone at the next start)
   case $C in bt|gamepad|sensors|phone|fprint|keep|entries|camdialog|update|update2)
@@ -136,11 +101,11 @@ world_end() {   # the world's processes: the broker ends, device-world.sh ends t
 # update2, update3: the starts of case update after the Flatpak's update and once more (devcase.sh)
 WS=; case $C in keep2|update2|entries2|gamepad2|sensors2|magnet2|phone2|fprint2|bt2|camdialog2|idleend2) WS=2;; update3) WS=3;; esac
 case $C in magnet*) export SENSORFW_SOCKET_PATH=$O/sensord.sock;; esac   # the fake SensorFW's data socket (devcase.sh), not the machine's /run/sensord.sock
-case $C in entries*) export AHL_DESKTOP_DATA=portal;; esac   # as apk-starter in a Flatpak: the DynamicLauncher portal (devcase.sh: a fake one)
+case $C in entries*) export AHL_DESKTOP_DATA=portal;; esac   # as ahl in a Flatpak: the DynamicLauncher portal (devcase.sh: a fake one)
 [ "$C" = fds ] && export AHL_BOX_TRACE=1   # fds: every portal call of box.sh in the roles' logs (devcase.sh counts them)
 [ $C = idleend2 ] && ( . $B/layout.sh; ahl_layout $AHL_HOME; ls -A $AHL_RUN/sock $AHL_SHELL ) > $O/sockets.txt 2>&1   # what the world before left
 world $WS
-. $B/layout.sh; ahl_layout $AHL_HOME   # the shell finds the layout as apk-starter gives it
+. $B/layout.sh; ahl_layout $AHL_HOME   # the shell finds the layout as ahl gives it
 sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }
 app() {   # app APK PACKAGE: installed through PackageManagerService, started through ActivityManagerService
   sh package install -S $(stat -c %s $1) < $1 >> $O/install.txt 2>&1
@@ -369,7 +334,7 @@ case $C in
     for i in $(seq 300); do grep -qs 'SYS audio track wrote' $O/logcat.txt && break; sleep 0.1; done
     grep -h 'SYS audio' $O/logcat.txt > $O/app.txt;;   # the PipeWire graph now (devcase.sh)
   mpris)   # systest's step mediasession: the app's session as a player on the session bus (devcase.sh); the desktop's calls from here
-    N=org.mpris.MediaPlayer2.io.github.Jimbambuli.ApkStarter.io.github.jimbambuli.ahl.systest
+    N=org.mpris.MediaPlayer2.io.github.Jimbambuli.AHL.io.github.jimbambuli.ahl.systest
     sh package install -S $(stat -c %s $A/systest.apk) < $A/systest.apk > $O/install.txt 2>&1
     sh activity start-activity -W -n io.github.jimbambuli.ahl.systest/.Main --es io.github.jimbambuli.ahl.steps mediasession > $O/start.txt 2>&1
     for i in $(seq 300); do grep -qs 'SYS mediasession active' $O/logcat.txt && break; sleep 0.1; done
@@ -514,7 +479,7 @@ case $C in
     sh settings get global ahl_shell_test > $O/set.txt;;   # the process view of two apps (tests/smoke/pidns.sh)
   dnd)   # SA5: the starter app's window on the test session's desktop (devcase.sh: KWin or Mutter); outside the Flatpak devdnd.sh
     # drags an APK onto it as a file manager does (OUTDIR/dnd-want: the window is shown; OUTDIR/dnd-done: the drag ended)
-    P=io.github.jimbambuli.apkstarter
+    P=io.github.jimbambuli.ahl.settings
     task() { grep -oE "hwc3-wayland: task [0-9]+: app $1 " $O/logcat.txt | head -1 | awk '{print $3}' | tr -d :; }
     sh activity start-activity -W -n $P/.MainActivity > $O/start.txt 2>&1
     for i in $(seq 300); do t=$(task $P); [ -n "$t" ] && grep -qsE "hwc3-wayland: -> broker: shown $t\$" $O/logcat.txt && break; sleep 0.1; done
@@ -533,7 +498,7 @@ case $C in
     sh activity start-activity -W -a android.appwidget.action.APPWIDGET_PICK --ei appWidgetId 1 > $O/widgets.txt 2>&1; sleep 3
     timeout 60 bash $B/box.sh am cmd dumpsys activity activities > $O/widgets-act.txt 2>&1;;
   update|update2|update3)   # the starter app of the world's /product before the Flatpak's update, after it and at the next start
-    P=io.github.jimbambuli.apkstarter
+    P=io.github.jimbambuli.ahl.settings
     grep -E '^ro\.(product\.)?build\.(fingerprint|version\.incremental)=' $AHL_RUN/device/props.txt > $O/props$WS.txt   # what the property service serves
     timeout 60 bash $B/box.sh am cmd dumpsys package $P > $O/pkg$WS.txt 2>&1
     ls $AHL_SYS/system/package_cache > $O/cache$WS.txt 2>&1

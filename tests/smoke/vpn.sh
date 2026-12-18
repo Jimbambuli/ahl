@@ -9,7 +9,7 @@
 # eth0 (its transport too, no NOT_VPN, VpnTransportInfo) and eth0; the default network is the VPN, getActiveNetworkInfo
 # the underlying network's. Nothing of the machine's networks is touched.
 # usage: vpn.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
-if [ "$3" = world ]; then   # the world, without the capabilities of the namespace's setup, as apk-starter's
+if [ "$3" = world ]; then   # the world, without the capabilities of the namespace's setup, as ahl's
   . $(dirname $0)/world.sh; world_init "$1" "$2"
   WORLD_MAX_S=200 P=io.github.jimbambuli.ahl.systest
   world_start

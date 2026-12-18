@@ -30,7 +30,7 @@ import java.nio.charset.StandardCharsets;
  * prefix, as the desktop entries name it: DesktopEntries) and the title (its task description's label, else the app's);
  * the home task is no window of the desktop (draft 7.2 §8).
  * Activation (draft §9, xdg-activation-v1): a window of the desktop takes the focus only when the user wants it; what shows
- * that is the desktop launcher's token (apk-starter's XDG_ACTIVATION_TOKEN, given to the start through AppConfig) or a start
+ * that is the desktop launcher's token (ahl's XDG_ACTIVATION_TOKEN, given to the start through AppConfig) or a start
  * by the app the user works in: the caller of the start (as ActivityInterceptorCallback.onActivityLaunched has it, the
  * product's place among the start interceptors) is the app of the task the desktop has active. The bridge turns that into
  * an activation the compositor decides on; Android's own choice (the started task is in front) is not the desktop's.
@@ -644,7 +644,7 @@ final class DesktopTasks {
         if (!b.equals(now)) atm.resizeTask(id, b, ActivityTaskManager.RESIZE_MODE_SYSTEM);   // its size where it is
     }
 
-    /** the bounds of a new task: those WMS gave it, or with the size the command line gave its app (apk-starter --size,
+    /** the bounds of a new task: those WMS gave it, or with the size the command line gave its app (ahl --size,
      *  AppConfig size, in dp), within the display */
     private static Rect sized(ActivityManager.RunningTaskInfo me, Rect b, Rect max) {
         android.content.ComponentName c = me.baseActivity != null ? me.baseActivity : me.topActivity;

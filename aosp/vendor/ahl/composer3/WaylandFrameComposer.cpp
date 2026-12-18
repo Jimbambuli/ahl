@@ -428,7 +428,7 @@ struct WaylandFrameComposer::State {
         int32_t inset() const;   // the window's place in its surface (logical): the shadow's margin while it has one
     };
     // how a task's window may be activated (xdg-activation-v1), as the broker told it: a token of the desktop's launcher
-    // (apk-starter's XDG_ACTIVATION_TOKEN), or "by" the app of the task the desktop had active, whose window got the user's
+    // (ahl's XDG_ACTIVATION_TOKEN), or "by" the app of the task the desktop had active, whose window got the user's
     // input (a token asked for with that input's serial); used when its window is configured
     struct Asked {
         std::string token;

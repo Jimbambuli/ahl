@@ -66,9 +66,9 @@ public final class D {
      *  shell's socket (box.sh am). */
     static final String SOCK = "/dev/socket/rpc_servicemanager";
 
-    /** Exit status of a shell command whose broker ended meanwhile (sysexits' EX_UNAVAILABLE; apk-starter). */
+    /** Exit status of a shell command whose broker ended meanwhile (sysexits' EX_UNAVAILABLE; ahl). */
     static final int GONE = 69;
-    /** Exit status of a shell command that reached no broker: nothing of it was done (sysexits' EX_NOHOST; apk-starter
+    /** Exit status of a shell command that reached no broker: nothing of it was done (sysexits' EX_NOHOST; ahl
      *  starts the services anew and runs it again). */
     static final int NONE = 68;
     static android.os.IServiceManager brokerSm;

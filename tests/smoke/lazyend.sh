@@ -16,7 +16,7 @@
 # A proxy of the broker's Java code goes with a collection, as the system server's on a device, where artd likewise lives
 # until the system server's next one; the test asks the broker's runtime for one each second while it waits for an end
 # (SIGUSR1, ART's signal for a collection), so that it does not depend on when the world next fills its heap.
-# usage: lazyend.sh TREE OUTDIR    natively (the part): the world as apk-starter's sandbox (world.sh), the steps in it
+# usage: lazyend.sh TREE OUTDIR    natively (the part): the world as ahl's sandbox (world.sh), the steps in it
 #        lazyend.sh in OUTDIR      inside the world's sandbox, beside the broker (Flatpak: flatpak/devcase.sh, case lazyend);
 #                                  env LAZYEND_APKS: the directory of the test apps (default: the tree's broker/)
 #        lazyend.sh check OUTDIR   the checks, appended to OUTDIR/summary.txt; exit 0 if all hold
@@ -89,7 +89,7 @@ lazy done' ]"
   exit $ok
 fi
 
-# natively: the world as apk-starter's sandbox (world.sh), the steps inside it beside the broker
+# natively: the world as ahl's sandbox (world.sh), the steps inside it beside the broker
 . $(dirname $0)/world.sh; world_init "$1" "$2"
 rm -f $O/in-done
 WORLD_MAX_S=420 world_start --setenv AHL_WORLD_IN "bash /app/ahl/broker/lazyend.sh in $O"

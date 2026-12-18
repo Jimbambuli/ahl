@@ -118,13 +118,13 @@ chk "... the change is in the desktop's file" "true" <(printf 'hallo\n+edited\n'
 chk "... after a restart: opened again with the kept access" 'FILES reopen kept true read hallo\|\+edited\|' $O/pick/app.log
 E=$O/other/app.log D=$EL
 chk "Other files: the desktop's file chooser asked for a folder" "OpenFile .*'directory': True" <(cat $O/other/helper.log $O/other-portal/impl.log 2>/dev/null)
-chk "... OPEN_DOCUMENT: a file of that folder picked, read, saved" 'FILES pick content://io.github.jimbambuli.apkstarter.desktop.documents/document/[^ ]+ read hallo other saved' $E
+chk "... OPEN_DOCUMENT: a file of that folder picked, read, saved" 'FILES pick content://io.github.jimbambuli.ahl.desktopfiles.documents/document/[^ ]+ read hallo other saved' $E
 chk "... the change is in the desktop's file" "true" <(printf 'hallo other\n+edited\n' | cmp -s - $D/other.txt && echo true)
-chk "... CREATE_DOCUMENT: a new file in that folder" 'FILES create content://io.github.jimbambuli.apkstarter.desktop.documents/document/[^ ]+ written' $E
+chk "... CREATE_DOCUMENT: a new file in that folder" 'FILES create content://io.github.jimbambuli.ahl.desktopfiles.documents/document/[^ ]+ written' $E
 chk "... it is in the desktop's folder" "true" <(grep -qx created $D/created.txt 2>/dev/null && echo true)
-chk "... OPEN_DOCUMENT_TREE: the folder's children, a file made in it" 'FILES tree content://io.github.jimbambuli.apkstarter.desktop.documents/tree/[^ ]+ children \[created.txt, other.txt\] made content://' $E
+chk "... OPEN_DOCUMENT_TREE: the folder's children, a file made in it" 'FILES tree content://io.github.jimbambuli.ahl.desktopfiles.documents/tree/[^ ]+ children \[created.txt, other.txt\] made content://' $E
 chk "... it is in the desktop's folder" "true" <(grep -qx tree $D/tree.txt 2>/dev/null && echo true)
-chk "... GET_CONTENT: the file read" 'FILES get content://io.github.jimbambuli.apkstarter.desktop.documents/document/[^ ]+ read hallo other' $E
+chk "... GET_CONTENT: the file read" 'FILES get content://io.github.jimbambuli.ahl.desktopfiles.documents/document/[^ ]+ read hallo other' $E
 chk "another app: the picked document without a grant refused" 'FILES openprobe refused' $E
 D=$O/dl-logs/app.log
 chk "DownloadManager: a file of a local HTTP server, done (ACTION_DOWNLOAD_COMPLETE)" 'FILES dl complete broadcast [0-9]+$' $D

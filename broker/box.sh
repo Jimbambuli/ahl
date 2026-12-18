@@ -1,6 +1,6 @@
 #!/bin/bash
 # The sandboxes of the Android world's processes beside the broker (broker/device-world.sh), started by the broker
-# (ahl.Hals, ahl.SystemZygote) and by the command line (apk-starter). Natively each is a bwrap sandbox with the device's
+# (ahl.Hals, ahl.SystemZygote) and by the command line (ahl). Natively each is a bwrap sandbox with the device's
 # layout; inside a Flatpak (/.flatpak-info) a portal sub-sandbox, in which the same role runs again (ROLE-in) and makes
 # the device's paths as symlinks in its own root (a writable tmpfs); the tree is at /app/ahl there.
 #   box.sh hal SOCK UID PROGRAM ARG...   a native process of the Android world (ahl.Hals), see below
@@ -462,7 +462,7 @@ if [ "$role" = am ]; then
   if [ -z "$IN" ]; then
     exec 9> $R/cmd.lock; flock -s 9   # the broker does not end meanwhile (ahl.DeviceLife)
     mkdir -p $SH
-    # the command that started the broker (apk-starter: AHL_WAIT): until that one serves, or failed
+    # the command that started the broker (ahl: AHL_WAIT): until that one serves, or failed
     if [ -n "$AHL_WAIT" ]; then for i in $(seq 600); do [ -S $SH/broker.sock ] || [ -e $SH/failed ] && break; sleep 0.05; done; fi
     [ -e $SH/failed ] && exit 1
     [ -S $SH/broker.sock ] || { echo "box.sh: no broker ($SH/broker.sock)" >&2; exit 68; }

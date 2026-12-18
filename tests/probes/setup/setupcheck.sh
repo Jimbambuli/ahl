@@ -2,7 +2,7 @@
 # tests/probes/setup/setup.sh (natively) and flatpak/devcase.sh's cases setup and setupneg (in the Flatpak) do alike. A
 # probe, no smoke part: the starter app downloads from f-droid.org and microg.org, Aurora Store from Google Play.
 # Sourced; the caller gives
-#   sh SERVICE ARGS...  the shell's cmd in the world;  dsys ARGS...  its dumpsys;  cli ARGS...  apk-starter
+#   sh SERVICE ARGS...  the shell's cmd in the world;  dsys ARGS...  its dumpsys;  cli ARGS...  ahl
 #   chk TEXT TEST  a check into OUTDIR/summary.txt;  O  OUTDIR;  VD  viewdump.py;  A  the directory of gmstest.apk
 #   alog PACKAGE  prints that app's log;  sshot NAME  a screenshot of the test's desktop (OUTDIR/shot-NAME.png)
 #   SDATA  the starter app's data directory (its cache/setup-* is there while a setup runs);  BLOG  the broker's log
@@ -11,7 +11,7 @@
 # The views of the starter app and of AOSP's dialogs are named by their ids (WindowManager's view dump). Aurora Store's
 # are Compose's and have none: its buttons are tapped at their places in its window of 412x732 (version 4.8.4), and
 # what it shows next is waited for where the world tells (a window, a package), else for a fixed time.
-ST=io.github.jimbambuli.apkstarter AU=com.aurora.store GMS=com.google.android.gms VEN=com.android.vending
+ST=io.github.jimbambuli.ahl.settings AU=com.aurora.store GMS=com.google.android.gms VEN=com.android.vending
 GT=io.github.jimbambuli.ahl.gmstest FOSS=org.fossify.math FAKE=android.permission.FAKE_PACKAGE_SIGNATURE
 GOOGLE=f0fd6c5b410f25cb25c3b53346c8972fae30f8ee7411df910480ad6b2d60db83   # the certificate microG asks to be reported with
 sv() { sh window dump-visible-window-views > $O/views.zip 2>/dev/null; python3 -I $VD $O/views.zip "${1:-.}" 2>> $O/drive.txt; }
@@ -41,7 +41,7 @@ setup_steps() {
   sh package dump $AU > $O/package-aurora.txt 2>&1; sshot aurora-installed; third > $O/third-aurora.txt
   # «Set up microG…»: the question, yes; both packages, the companion first
   menu 4; sshot microg-question; stap id/button1 "$ST/"; waitpkg $VEN 120; waitpkg $GMS 300; setup_end 60; third > $O/third-button.txt
-  # apk-starter --setup-microg: what is missing, here the companion again
+  # ahl --setup-microg: what is missing, here the companion again
   sh package uninstall $VEN > $O/uninstall-vending.txt 2>&1; third > $O/third-uninstalled.txt
   cli --setup-microg > $O/cli-setup-microg.txt 2>&1; echo "rc $?" >> $O/cli-setup-microg.txt
   waitpkg $VEN 120; setup_end 60; third > $O/third-cli.txt
@@ -99,7 +99,7 @@ setup_checks() {
   chk "Aurora Store: an anonymous session, a search, the first result installed after PackageInstaller's question, try $(grep -c . $O/aurora-tries.txt 2> /dev/null) ($(sed -n 's/^ *versionName=//p' $O/package-foss.txt | head -1))" "grep -q 'installed $FOSS uid .* by $AU' $O/broker-packages.txt && grep -q 'installerPackageName=$AU' $O/package-foss.txt && grep -q 'AuthWorker' $O/aurora-log.txt"
   chk "... PackageInstaller's question is the user's start: its task keeps the focus Aurora Store's start gave it" "grep -q '(com.android.packageinstaller) started by uid' $O/broker-tasks.txt && ! awk '/\\(com.android.packageinstaller\\) started by uid/ {t[\$5] = 1} / started without the user/ && t[\$5] {bad = 1} END {exit !bad}' $O/broker-tasks.txt"
   chk "«Set up microG…»: the companion, then GmsCore, installed by the starter app" "grep -q '$VEN.*$GMS' $O/third-button.txt && [ \$(grep -c 'installed \\($VEN\\|$GMS\\) uid .* by $ST' $O/broker-packages.txt) -ge 2 ] && sed -n '/installed $VEN /,\$p' $O/broker-packages.txt | grep -q 'installed $GMS '"
-  chk "apk-starter --setup-microg: rc 0, installs what is missing (the companion, uninstalled before), nothing else again" "grep -q '^Success' $O/uninstall-vending.txt && ! grep -q '$VEN' $O/third-uninstalled.txt && grep -q '^rc 0' $O/cli-setup-microg.txt && grep -q '$VEN' $O/third-cli.txt && [ \$(grep -c 'installed $VEN uid .* by $ST' $O/broker-packages.txt) = 2 ] && [ \$(grep -c 'installed $GMS uid ' $O/broker-packages.txt) = 1 ]"
+  chk "ahl --setup-microg: rc 0, installs what is missing (the companion, uninstalled before), nothing else again" "grep -q '^Success' $O/uninstall-vending.txt && ! grep -q '$VEN' $O/third-uninstalled.txt && grep -q '^rc 0' $O/cli-setup-microg.txt && grep -q '$VEN' $O/third-cli.txt && [ \$(grep -c 'installed $VEN uid .* by $ST' $O/broker-packages.txt) = 2 ] && [ \$(grep -c 'installed $GMS uid ' $O/broker-packages.txt) = 1 ]"
   chk "microG holds the spoofing permission, both packages" "grep -q '$FAKE: granted=true' $O/package-gms.txt && grep -q '$FAKE: granted=true' $O/package-vending.txt"
   chk "... and is reported with Google's certificate, the package manager's own answer stays microG's" "[ \$(grep -c ' signature $GOOGLE signingInfo $GOOGLE spoofing GRANTED hasSigningCertificate google false microg true\$' $O/gt.txt) = 2 ]"
   chk "... the test app beside it gets nothing" "grep -q '^GT package $GT .* spoofing DENIED ' $O/gt.txt && grep -qx 'GT checkSelfPermission($FAKE) = DENIED' $O/gt.txt"

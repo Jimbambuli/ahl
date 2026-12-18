@@ -1,6 +1,6 @@
 #!/bin/bash
 # Smoke test "media2": media on the device-ART path (AHL draft 7.2 §7 Codecs), AOSP's media stack unchanged: started as
-# apk-starter starts the broker (broker/device-world.sh, as part devaudio), with a private PipeWire whose default sink is a
+# ahl starts the broker (broker/device-world.sh, as part devaudio), with a private PipeWire whose default sink is a
 # null sink "out" (its own runtime directory, no session or system bus; never the user's):
 #  - mediaextractor (media.extractor), mediaserver (media.player: the codec list) and media.swcodec (AOSP's software codecs
 #    of the APEX com.android.media.swcodec as the Codec2 store IComponentStore/software, declared by mediaserver's framework
@@ -20,7 +20,7 @@
 #    AAC frame; the app's AAudio stream reaches the private PipeWire on the app's own node
 #    (android.app.UID, as part devaudio) and the recording of the sink has 440 Hz at a level above silence;
 #  - every process ends with the broker; the same file plays a second time in the world, and again after a restart of the
-#    world on its data (as the next start of apk-starter), each time by the same decoder, bit-exact;
+#    world on its data (as the next start of ahl), each time by the same decoder, bit-exact;
 #  - the VA-API helper's codec process (native/vaapi_helper.c: FFmpeg, libva and the GPU's driver) runs only while a codec is
 #    in use: in the restarted world it has ended after the HAL's probe, the helper stays, and the play there starts a new one.
 # usage: media2.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
@@ -57,7 +57,7 @@ world() {   # world N: the world on the data of $H (N: its logs' suffix, "" the 
     kill $w; wait $w' > $O/broker$1.log 2>&1 & BW=$!
   for i in $(seq 1200); do grep -q 'broker: serving /' $O/broker$1.log && break; kill -0 $BW 2>/dev/null || break; sleep 0.1; done
 }
-world_end() {   # the world ends (as apk-starter's): up to 10 s, under load a killed process takes a while to end (A1-1)
+world_end() {   # the world ends (as ahl's): up to 10 s, under load a killed process takes a while to end (A1-1)
   touch $O/done; for i in $(seq 100); do kill -0 $BW 2>/dev/null || break; sleep 0.1; done
   kill -KILL -- -$BW 2>/dev/null; for i in $(seq 100); do pgrep -s $BW > /dev/null || break; sleep 0.1; done; rm -f $O/done
 }
@@ -183,7 +183,7 @@ echo "reference $REF decoded ${GOT:-none}" >> $O/summary.txt
 grep 'mediaplay: c2' $O/mediaplay.txt >> $O/summary.txt
 world_end
 chk "every process ended with the broker" "! pgrep -s $BW > /dev/null"
-# the world again on the same data, as the next start of apk-starter: the app plays the file as before
+# the world again on the same data, as the next start of ahl: the app plays the file as before
 world 2
 sh activity start-activity -W -n $PKG/.Run > $O/start2.txt 2>&1
 for i in $(seq 300); do [ -S $H/run/sock/$U.sock ] && grep -q "app audio: uid $U on bus" $O/broker2.log && break; sleep 0.1; done

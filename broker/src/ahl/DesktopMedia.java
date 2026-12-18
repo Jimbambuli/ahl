@@ -257,7 +257,7 @@ final class DesktopMedia {
     static String trackId(MediaMetadata md) {
         if (md == null) return NO_TRACK;
         String id = md.getString(MediaMetadata.METADATA_KEY_MEDIA_ID);
-        return "/io/github/Jimbambuli/ApkStarter/Track/" + Integer.toHexString(id == null ? 0 : id.hashCode());
+        return "/io/github/Jimbambuli/AHL/Track/" + Integer.toHexString(id == null ? 0 : id.hashCode());
     }
 
     static Map<String, Object> metadata(MediaMetadata md) {

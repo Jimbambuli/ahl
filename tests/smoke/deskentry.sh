@@ -11,7 +11,7 @@
 # hung on it; an offer that did not reach the portal is made then, once.
 # usage: deskentry.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $0)/world.sh; world_init "$1" "$2"
-PRODUCT=io.github.Jimbambuli.ApkStarter ST=io.github.jimbambuli.ahl.st HE=io.github.jimbambuli.ahl.hello
+PRODUCT=io.github.Jimbambuli.AHL ST=io.github.jimbambuli.ahl.st HE=io.github.jimbambuli.ahl.hello
 dbus-daemon --session --nofork --print-address=1 --address=unix:path=$O/ses > $O/bus.txt & BD=$!
 for i in $(seq 50); do [ -s $O/bus.txt ] && break; sleep 0.1; done
 export DBUS_SESSION_BUS_ADDRESS=$(head -1 $O/bus.txt)
@@ -25,7 +25,7 @@ for i in $(seq 100); do [ $(n Install) = 1 ] && break; sleep 0.1; done
 start st $ST/.Main; sleep 1
 chk "installed: the portal asked and wrote PREFIX + package, StartupWMClass the same" "[ \$(n 'PrepareInstall Start test') = 1 ] && grep '^Install ' $O/portal.log | grep -qF \"'$PRODUCT.$ST.desktop'\" && grep '^Install ' $O/portal.log | grep -qF 'StartupWMClass=$PRODUCT.$ST'"
 chk "its window's app id is the entry's id" "told $PRODUCT.$ST"
-sh activity start-activity -W -f 0x18000000 -n io.github.jimbambuli.apkstarter/io.github.jimbambuli.ahl.st.Starter > $O/start-starter.txt 2>&1; sleep 1
+sh activity start-activity -W -f 0x18000000 -n io.github.jimbambuli.ahl.settings/io.github.jimbambuli.ahl.st.Starter > $O/start-starter.txt 2>&1; sleep 1
 chk "the starter app's window has the Flatpak's own id" "told $PRODUCT"
 touch $O/pf.menu-no
 install_apks $B/hello.apk

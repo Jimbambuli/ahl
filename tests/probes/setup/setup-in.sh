@@ -1,6 +1,6 @@
-# setup-in.sh: sourced by tests/smoke/pkg.sh (setup.sh): the world as apk-starter starts it with the real starter app, then
+# setup-in.sh: sourced by tests/smoke/pkg.sh (setup.sh): the world as ahl starts it with the real starter app, then
 # setupcheck.sh's steps and checks. env: SETUP_CHECK (setupcheck.sh), SETUP_NEG (1: the variant with other signers), GAPP, GPKG
-VD=$T/broker/viewdump.py A=$T/broker SDATA=$APPS/io.github.jimbambuli.apkstarter/ce BLOG=$AHL_HOME/log/broker.log
+VD=$T/broker/viewdump.py A=$T/broker SDATA=$APPS/io.github.jimbambuli.ahl.settings/ce BLOG=$AHL_HOME/log/broker.log
 sh() { timeout 120 $CLI shell cmd "$@"; }
 dsys() { timeout 60 $CLI shell dumpsys "$@"; }
 cli() { timeout 120 $CLI "$@"; }

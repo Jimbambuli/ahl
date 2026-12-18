@@ -16,7 +16,7 @@ export DBUS_SYSTEM_BUS_ADDRESS=$(sed -n 's/^system //p' $O/deskfake.log) DBUS_SE
 world_start
 install_apks $B/screentest.apk
 chk "an app runs (am start -W: Status ok)" "start main $P/.Main"
-chk "the broker holds logind's delay inhibitor of the machine's shutdown" "grep -q '^call Inhibit shutdown APK Starter .* delay' $O/deskfake.log && ! grep -q '^released shutdown delay' $O/deskfake.log"
+chk "the broker holds logind's delay inhibitor of the machine's shutdown" "grep -q '^call Inhibit shutdown AHL .* delay' $O/deskfake.log && ! grep -q '^released shutdown delay' $O/deskfake.log"
 echo "shutdown true" >&7; T0=$(date +%s%N)
 ended() { for i in $(seq 100); do ! kill -0 $BW 2>/dev/null && return 0; sleep 0.1; done; return 1; }
 chk "PrepareForShutdown: the world has ended within 10 s" "ended"

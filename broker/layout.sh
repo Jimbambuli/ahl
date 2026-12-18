@@ -1,5 +1,5 @@
-# layout.sh: the data directory of APK Starter and what is in it, the one place that names these paths (sourced by
-# apk-starter and box.sh; the broker reads them from the environment). ahl_layout HOME exports:
+# layout.sh: the data directory of AHL and what is in it, the one place that names these paths (sourced by
+# ahl and box.sh; the broker reads them from the environment). ahl_layout HOME exports:
 #   AHL_HOME   HOME (ahl_home: in the Flatpak ~/.var/app/<id>/sandbox, natively $XDG_DATA_HOME/ahl)
 #   AHL_REG    reg/       installed packages (Android's /data/app)
 #   AHL_APPS   apps/PKG/  an app's data: ce/ and de/ (its /data/user/0/PKG, /data/user_de/0/PKG), prof/ (its /data/misc/profiles/cur/0/PKG), root/ (its /data)
@@ -66,16 +66,4 @@ ahl_settle() {
     mv $h $h.earlier-$n && echo $h.earlier-$n
   fi
   mkdir -p $h && echo "$AHL_LAYOUT" > $h/layout
-}
-# The Flatpak's data directory of 0.9.9 before the sandbox directory, ~/.var/app/<id>/data/ahl, moves there whole, with the
-# installed apps and their data: ahl_move FROM TO (no broker running on either) gives the links in FROM that name a path in
-# it by its absolute path the new one (the world's links to the apps' data, its registry, its shared storage), then renames it
-# (one file system: at once). TO may be there, empty; not empty: 1, nothing done. Nothing is copied or deleted; one that stops
-# on the way leaves FROM in its place, and the next start goes on. Prints TO when it moved
-ahl_move() {
-  local f=$1 t=$2 l x
-  [ -d $f ] && [ ! -L $f ] || return 0
-  [ ! -e $t ] || rmdir $t 2> /dev/null || return 1
-  find -P $f -type l -lname "$f/*" -print0 | while IFS= read -r -d '' l; do x=$(readlink "$l"); ln -sfn "$t${x:${#f}}" "$l"; done
-  mv -T $f $t && echo $t
 }

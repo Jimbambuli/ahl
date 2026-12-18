@@ -42,7 +42,7 @@ def group(g, role, cmd, sysg):
 
 rows = [l.rstrip("\n").split("\t") for l in open(sys.argv[1]) if l[0] not in "#g" and l.count("\t") >= 11]
 # the shared sandbox of the system's packages: the group of the persistent network stack or of the starter app (home)
-sysg = {r[0] for r in rows if r[11].split(" ", 1)[-1].split()[0] in ("com.android.networkstack.process", "io.github.jimbambuli.apkstarter")}
+sysg = {r[0] for r in rows if r[11].split(" ", 1)[-1].split()[0] in ("com.android.networkstack.process", "io.github.jimbambuli.ahl.settings")}
 gp = {}
 for r in rows:
     role, cmd = r[11].split(" ", 1) if " " in r[11] else (r[11], "")

@@ -1,6 +1,6 @@
 #!/bin/bash
 # zygcost.sh TREE OUTDIR [JW-APK]: (measurement, AHL 8.3 F2.2 / §6.4, §11) what the apps' zygotes and sandboxes cost, on the world
-# as apk-starter's with a desktop session of its own (world.sh). Not a smoke part: it records, it checks nothing.
+# as ahl's with a desktop session of its own (world.sh). Not a smoke part: it records, it checks nothing.
 #   mem-STEP.tsv   every process of the world (memstat.py: PSS, USS, Private_Dirty, threads, descriptors) after each step
 #                  (maps-STEP.tsv: the same by mapping, threads-STEP.tsv: the threads by name, memkinds.py sorts it into kinds of memory; ksm-STEP.tsv after
 #                  idle, jw and end: the anonymous pages of the same content, what KSM could merge):
@@ -49,7 +49,7 @@ coldstart() { local n=$1 p=$2 i; shift 2; for i in 1 2 3 4 5; do sh activity for
   echo "$n $i $(sed -n 's/^TotalTime: //p' $O/start-$n$i.txt) $(sed -n 's/^LaunchState: //p' $O/start-$n$i.txt)" >> $O/starts.txt; done; sh activity force-stop $p; }
 PP=$(sh package query-activities --brief -a android.provider.action.PICK_IMAGES | grep '^com.android.photopicker/' | head -1)
 echo "photopicker $PP" >> $O/starts.txt; [ -n "$PP" ] && coldstart photopicker com.android.photopicker -n $PP
-[ -n "$ZC_STARTER" ] && coldstart starter io.github.jimbambuli.apkstarter -n io.github.jimbambuli.apkstarter/.MainActivity
+[ -n "$ZC_STARTER" ] && coldstart starter io.github.jimbambuli.ahl.settings -n io.github.jimbambuli.ahl.settings/.MainActivity
 start isoapp $P.isoapp/io.github.jimbambuli.ahl.isotest.AppMain; start isoapp2 $P.isoapp2/io.github.jimbambuli.ahl.isotest.AppMain
 start gamepad $P.gamepad/.Main; start web $P.web/.Main; waitfor 'WEB TARGET link' 60; snap five
 for a in hello isoapp isoapp2 gamepad web; do sh activity force-stop $P.$a; done; snap five-stopped; snap five-idle 15

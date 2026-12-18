@@ -213,7 +213,7 @@ step desktopnotify      AHL: what SystemUI shows of NotificationManagerService a
 #                       org.freedesktop.Notifications, in the Flatpak the Notification portal
 step desktopmedia       AHL: the apps' media sessions (MediaSessionService's active sessions, as SystemUI's media controls show them) as
 #                       players of the desktop's media widget and media keys: MPRIS 2 on the session bus, a name per app
-#                       (org.mpris.MediaPlayer2.io.github.Jimbambuli.ApkStarter.PACKAGE): ahl.DesktopMedia
+#                       (org.mpris.MediaPlayer2.io.github.Jimbambuli.AHL.PACKAGE): ahl.DesktopMedia
 step desktopclipboard   AHL: the desktop's clipboard as one more participant in ClipboardService's clip (AHL draft 7.3 §9): the desktop's
 #                       selection (the Wayland bridge's wl_data_device, while a window of the world has the keyboard) as a clip of
 #                       the system, an app's clip as the bridge's selection; text and HTML: ahl.DesktopClipboard

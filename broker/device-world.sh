@@ -1,5 +1,5 @@
 #!/bin/bash
-# device-world.sh: the Android world and its broker (AHL draft 7.2 §4, §18 variant A), as apk-starter starts it, in a sandbox
+# device-world.sh: the Android world and its broker (AHL draft 7.2 §4, §18 variant A), as ahl starts it, in a sandbox
 # whose root and /dev are a writable tmpfs (the Flatpak's; natively the test sandbox of tests/smoke/device.sh); AHL has init's
 # role there. The device world (components/device.sh) is read only at $AHL_TREE/device
 # (/app/ahl/device); its fixed paths become symlinks in this sandbox's root and /dev: /system, /vendor, /apex, /product,
@@ -38,13 +38,13 @@ PATHS=$PATHS:/product=$(readlink -f $DV/system/product)   # /product's files are
 # /product as the device build's, plus the starter app as a privileged app of it (a device's own installer and launcher):
 # the PackageManager scans it with the system's apps, its privileged permissions from its privapp-permissions file. The
 # links name the files by their device path (/system/product), so an app's sandbox (box.sh appzygote) shows this /product too
-cp -rs /system/product/. $WP/product/; S=${AHL_STARTER_APK:-$T/starter/apk-starter.apk}; SI=
-if [ -f $S ]; then mkdir -p $WP/product/priv-app/ApkStarter $WP/product/etc/permissions
+cp -rs /system/product/. $WP/product/; S=${AHL_STARTER_APK:-$T/starter/ahl-settings.apk}; SI=
+if [ -f $S ]; then mkdir -p $WP/product/priv-app/AhlSettings $WP/product/etc/permissions
   # -p: its time is the same at every start, as a file of an image (ScanPackageUtils, PackageCacher: another time makes the
   # PackageManager collect its certificates again and its package cache entry stale at every start). Its digest is part of
   # the world's build number (below): another starter app is a system update
-  cp -p $S $WP/product/priv-app/ApkStarter/ApkStarter.apk; SI=$(sha256sum < $S | cut -c1-16)
-  cp $B/etc/permissions/privapp-permissions-apkstarter.xml $WP/product/etc/permissions/; fi
+  cp -p $S $WP/product/priv-app/AhlSettings/AhlSettings.apk; SI=$(sha256sum < $S | cut -c1-16)
+  cp $B/etc/permissions/privapp-permissions-ahl-settings.xml $WP/product/etc/permissions/; fi
 # Wi-Fi (AHL 8.3 §8, §9): the hardware feature android.hardware.wifi (frameworks/native/data/etc/android.hardware.wifi.xml)
 # when the desktop has a Wi-Fi device (a wireless interface, as HostNetwork tells Wi-Fi from Ethernet), else none, as a device
 # without Wi-Fi. With it SystemServer starts WifiService (data/system-services.txt, step wifi). The desktop's NetworkManager
@@ -317,13 +317,13 @@ f=; for k in level version compute; do n=$(sed -n "s/^$k //p" $V/vulkan)
 log "vulkan: $(tr '\n' ';' < $V/vulkan)"
 # The broker's process alone holds the lock AHL_RUN/alive.lock (its fd 6; the processes it starts do not inherit it), as long
 # as it lives: its sockets stay behind when it crashes, and this sandbox takes a while to end then (below). A command of that
-# time sees that no broker serves, waits for the end and starts the next one (apk-starter start_broker).
+# time sees that no broker serves, waits for the end and starts the next one (ahl start_broker).
 ( flock 6; exec env -u LD_LIBRARY_PATH LD_PRELOAD=/system/lib64/libahl_d_prio.so AHL_PRELOAD_ONCE=1 AHL_PATHS=$PATHS:/data/app=$(readlink -f $AHL_REG) AHL_DESKTOP_HOME=$HOME HOME=$V/home "${ENV[@]}" "${CP[@]}" \
   PATH=/usr/bin:/system/bin AHL_B=$B AHL_N=$(readlink -f $T/own) \
   AHL_SELINUX_POLICY=/vendor/etc/selinux/precompiled_sepolicy AHL_SELINUX_CONTEXT=u:r:system_server:s0 \
   /system/bin/app_process64 -Djava.class.path=$B/broker.dex /system/bin ahl.D broker $AHL_RUN/sock 5< $V/marker ) 6> $AHL_RUN/alive.lock &
 bp=$!; wait -n $bp $PS || true
-# init's shutdown: the property service ends with sys.powerctl (ShutdownThread's last step, `apk-starter stop`); then the
+# init's shutdown: the property service ends with sys.powerctl (ShutdownThread's last step, `ahl stop`); then the
 # broker gets SIGTERM, as init sends its services, and 5 s
 if kill -0 $bp 2> /dev/null; then log "sys.powerctl: the broker ends"; kill -TERM $bp; for i in $(seq 50); do kill -0 $bp 2> /dev/null || break; sleep 0.1; done; fi
 log "the broker ended, ending the sandbox"

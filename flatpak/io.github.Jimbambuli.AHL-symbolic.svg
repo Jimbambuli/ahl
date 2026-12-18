@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" role="img" aria-labelledby="title">
+  <title id="title">AHL: AOSP Host Layer (symbolic)</title>
+  <style id="current-color-scheme" type="text/css">
+    .ColorScheme-Text { color: #2e3436; }
+  </style>
+  <g class="ColorScheme-Text" fill="currentColor">
+    <!-- Antennae -->
+    <path d="M3.45 2.92 2.48 1.45a.65.65 0 0 1 1.08-.72l1.2 1.82zM11.24 2.55l1.2-1.82a.65.65 0 0 1 1.08.72l-.97 1.47z"/>
+    <!-- Head; eyes are transparent cutouts. -->
+    <path fill-rule="evenodd" d="M1 6.35C1 3.4 3.85 1.8 8 1.8s7 1.6 7 4.55v.25L8 10.3 1 6.6z M6.25 5.7a.95.95 0 1 0-1.9 0 .95.95 0 1 0 1.9 0z M11.65 5.7a.95.95 0 1 0-1.9 0 .95.95 0 1 0 1.9 0z"/>
+    <!-- Host layers; solid geometry for symbolic recolouring. -->
+    <path d="M1 7.85 8 11.55 15 7.85v1.55L8 13.1 1 9.4z"/>
+    <path d="M1 10.65 8 14.35 15 10.65v1.35L8 15.7 1 12z"/>
+  </g>
+</svg>

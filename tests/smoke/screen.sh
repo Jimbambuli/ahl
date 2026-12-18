@@ -59,7 +59,7 @@ done
 dcnt() { grep -cE "$1" $O/deskfake.log; }
 untildc() { for i in $(seq $(( $3 * 10 ))); do [ $(dcnt "$1") -ge $2 ] && return 0; sleep 0.1; done; return 1; }   # REGEX N S, in deskfake's log
 chk "the machine's sleep under logind's delay inhibitor: it ends once the display sleeps, a new one after" \
-  "[ \$(dcnt '^released sleep delay') = 1 ] && [ \$(dcnt '^call Inhibit sleep APK Starter .* delay') = 2 ]"
+  "[ \$(dcnt '^released sleep delay') = 1 ] && [ \$(dcnt '^call Inhibit sleep AHL .* delay') = 2 ]"
 if [ $DESK = gnome ]; then
   n=$((n + 1)); desk lock true; untilc "$OFF" $n 20; desk sleep true; desk sleep false; sleep 3
   chk "after the machine's sleep with the session locked: the display stays asleep" "[ \"\$(wake)\" = Asleep ] && [ \$(cnt '$ON') = $((n - 1)) ]"
@@ -75,7 +75,7 @@ chk "the state came from the desktop's $src and logind's PrepareForSleep (ahl.De
 
 # the other direction: a video app keeps the display on (FLAG_KEEP_SCREEN_ON), the desktop does not go idle
 if [ $DESK = gnome ]; then INH='^call Inhibit portal 8 ' END='^call Close /org/freedesktop/portal/desktop/request/' how="xdg-desktop-portal's Inhibit"
-else INH='^call Inhibit /org/freedesktop/ScreenSaver APK Starter ' END='^call UnInhibit ' how='org.freedesktop.ScreenSaver.Inhibit'; fi
+else INH='^call Inhibit /org/freedesktop/ScreenSaver AHL ' END='^call UnInhibit ' how='org.freedesktop.ScreenSaver.Inhibit'; fi
 sh activity force-stop $P; start keep $P/.Main --ez keep true
 chk "a video app with FLAG_KEEP_SCREEN_ON: the desktop's idle inhibited ($how), only by it" \
   "untilc 'SCREEN keep screen on' 1 30 && untildc '$INH' 1 20 && [ \$(dcnt '$END') = 0 ] && [ \$(dcnt '^call Inhibit (portal|/org/freedesktop/ScreenSaver)') = 1 ]"

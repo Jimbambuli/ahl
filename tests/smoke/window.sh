@@ -18,7 +18,7 @@
 #    app's window stays;
 #  - the activation of windows (xdg-activation-v1, §9): the compositor protects the active window (KWin: focus stealing
 #    prevention Medium; Mutter: focus-new-windows strict, in the session's own configuration). hello, started from a
-#    launcher (testlaunch, with its activation token: what apk-starter gets as XDG_ACTIVATION_TOKEN), takes the focus from
+#    launcher (testlaunch, with its activation token: what ahl gets as XDG_ACTIVATION_TOKEN), takes the focus from
 #    the launcher; gamepad, started by the shell (no token) while the user clicks into hello, appears after that click and
 #    does not take the focus: hello keeps the keyboard (Wayland's and Android's focus) and a key goes there; the user's key L
 #    in hello starts another app (the start test app): its window takes the focus (a token for that key); hello, behind it,
@@ -91,7 +91,7 @@ export WAYLAND_DISPLAY=ahlwin
 SB=(bwrap --unshare-pid --unshare-ipc --die-with-parent --cap-drop ALL --tmpfs / --dev /dev --tmpfs /dev/shm --proc /proc --ro-bind /usr /usr
   --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --symlink usr/sbin /sbin --ro-bind /etc /etc --tmpfs /tmp
   --dev-bind-try /dev/udmabuf /dev/udmabuf --dev-bind-try /dev/dri /dev/dri --ro-bind /sys /sys --bind $O $O --bind $H $H --setenv AHL_TREE /app/ahl --setenv AHL_HOME $H
-  --setenv AHL_STARTER_APK /app/ahl/broker/ststarter.apk)   # as sysserv.sh (apk-starter's world_sandbox); the session's runtime directory is in OUTDIR
+  --setenv AHL_STARTER_APK /app/ahl/broker/ststarter.apk)   # as sysserv.sh (ahl's world_sandbox); the session's runtime directory is in OUTDIR
 for e in $T/*; do SB+=(--ro-bind $(readlink -f $e) /app/ahl/${e##*/}); [ -L $e ] && SB+=(--ro-bind $(readlink -f $e) $(readlink -f $e)); done
 setsid nice -n 19 "${SB[@]}" bash -c 'bash /app/ahl/broker/device-world.sh & w=$!
   for i in $(seq 300); do [ -S /dev/socket/logdr ] && break; sleep 0.1; done
@@ -133,7 +133,7 @@ click() {   # X Y: a click of the desktop's pointer there (screenshot pixels)
 combo() { seat "key $1 1" "key $2 1" "sleep 40" "key $2 0" "key $1 0" "sleep 300"; }   # Mutter: MODIFIER KEY, a key binding
 S=io.github.jimbambuli.ahl.st   # the start test app: started by hello
 for a in hello gamepad st prov; do sh package install -S $(stat -c %s $B/$a.apk) < $B/$a.apk >> $O/install.txt 2>&1; done
-# one task: a toplevel, hello's pixels; started from the launcher with its activation token (as apk-starter start with
+# one task: a toplevel, hello's pixels; started from the launcher with its activation token (as ahl start with
 # XDG_ACTIVATION_TOKEN: ahl.Shell.launch)
 $T/own/bin/testlaunch $P > $O/launch.txt 2> $O/launch.log & LP=$!
 for i in $(seq 100); do grep -q '^token ' $O/launch.txt && break; sleep 0.1; done
@@ -221,7 +221,7 @@ sleep 2; shot two
 timeout 60 bash $B/box.sh am cmd dumpsys activity activities > $O/activities.txt 2>&1
 timeout 60 bash $B/box.sh am cmd dumpsys activity containers > $O/containers.txt 2>&1
 at() { grep -oE -- "hwc3-wayland: task $1 at [0-9]+,[0-9]+ [0-9]+x[0-9]+" $L | tail -1 | awk '{split($5, p, ","); split($6, s, "x"); print p[1], p[2], s[1], s[2]}'; }
-TH=$(grep -oE '#[0-9]+ type=home A=[0-9]+:io.github.jimbambuli.apkstarter' $O/activities.txt | head -1 | cut -d' ' -f1 | tr -d '#')   # the starter app's
+TH=$(grep -oE '#[0-9]+ type=home A=[0-9]+:io.github.jimbambuli.ahl.settings' $O/activities.txt | head -1 | cut -d' ' -f1 | tr -d '#')   # the starter app's
 read -r X1 Y1 W1 H1 < <(at $T1); read -r X2 Y2 W2 H2 < <(at $T2)   # where the tasks are on the display (the bridge's view)
 timeout 60 bash $B/box.sh am cmd dumpsys SurfaceFlinger > $O/sf.txt 2>&1
 # input: a click in the middle of hello's pixels, then the key A; the desktop activates gamepad's window (KWin: a click on it;
@@ -429,7 +429,7 @@ sh activity force-stop $N > /dev/null 2>&1
 # window is maximized (its bar's request): hello's task hidden, its window stays; gamepad's window minimized (its bar's
 # request): hello's window shows hello's last frame; the desktop activates hello's window (KWin: scripting, as its task bar):
 # hello's task comes to the front, the same window shows it. gamepad's window closed. Covered again (gamepad anew, TC,
-# maximized), then hello started from the launcher with its activation token (as apk-starter): the hidden task comes to the
+# maximized), then hello started from the launcher with its activation token (as ahl): the hidden task comes to the
 # front in its window, which takes the focus. Last, hello moves its task to the back (Activity.moveTaskToBack, as an app on
 # Back at its root): its window is minimized on the desktop, as AOSP's desktop mode minimizes it
 tops() { grep -c "hwc3-wayland: task $1: xdg_toplevel \"" $L; }
@@ -446,7 +446,7 @@ if [ $C = kwin ]; then   # the desktop activates hello's window (its task bar, A
 fi
 sh ahl.desktop_tasks request $TB close >> $O/cover-1.txt 2>&1
 waitfor "hwc3-wayland: -> broker: gone $TB( |\$)" 10; waitfor "hwc3-wayland: task $TA: layers again" 10
-# a start from the launcher with its activation token (as apk-starter start with XDG_ACTIVATION_TOKEN): PACKAGE OUTNAME
+# a start from the launcher with its activation token (as ahl start with XDG_ACTIVATION_TOKEN): PACKAGE OUTNAME
 fromlauncher() {
   [ $C = mutter ] && { policy smart; sleep 1; }   # a new launcher window gets the focus (its token needs it)
   $T/own/bin/testlaunch $1 > $O/$2.txt 2> $O/$2.log & local lp=$!
@@ -536,7 +536,7 @@ chk "no dialog of an inconsistent build: VINTF's check at boot holds (Build.isBu
 DEC=yes; [ $C = mutter ] && DEC=no   # Mutter has no xdg-decoration (the client decorates)
 chk "composer3 with the Wayland bridge is the display: connected to the test session's $C, as large as its output" "grep -q 'hwc3-wayland: connected; decoration $DEC, activation yes.*: display 1600x1400' $L && grep -q 'hwc3-wayland: display 1600x1400' $L"
 chk "hello's task is an xdg_toplevel of the desktop, configured (the default window bar back: client side, KWin agrees)" "grep -qE 'hwc3-wayland: task $T1: xdg_toplevel' $L && grep -qE 'hwc3-wayland: task $T1: toplevel configured' $L && { [ $C = mutter ] || grep -q 'decoration $T1 client' $L; }"
-chk "hello, started from the launcher with its activation token (as apk-starter with XDG_ACTIVATION_TOKEN), takes the focus from the launcher" "[ -n '$TOK' ] && grep -q 'desktop tasks: task $T1 started from the launcher' $O/broker.log && grep -q 'hwc3-wayland: task $T1: activation with the launcher.s token $TOK' $L && grep -q 'hwc3-wayland: keyboard focus on task $T1\$' $L && grep -q 'keyboard focus lost' $O/launch.log"
+chk "hello, started from the launcher with its activation token (as ahl with XDG_ACTIVATION_TOKEN), takes the focus from the launcher" "[ -n '$TOK' ] && grep -q 'desktop tasks: task $T1 started from the launcher' $O/broker.log && grep -q 'hwc3-wayland: task $T1: activation with the launcher.s token $TOK' $L && grep -q 'hwc3-wayland: keyboard focus on task $T1\$' $L && grep -q 'keyboard focus lost' $O/launch.log"
 F2=$(ln1 "keyboard focus on task $T2\$"); KC=$(ln1 'hwc3-wayland: key 46 up'); PD=$(ln1 "hwc3-wayland: pointer button 272 down on task $T1 "); TL2=$(ln1 "hwc3-wayland: task $T2: xdg_toplevel")
 KEPT="[ -n '$KC' ] && { [ -z '$F2' ] || [ '$F2' -gt '$KC' ]; }"   # until the desktop activates it
 chk "gamepad, started by the shell (no token) while hello is active, does not take the focus: hello keeps the desktop's and Android's (DesktopTasks at the start)" "[ -n '$TL2' ] && grep -q 'desktop tasks: task $T2 started without the user: the focus stays with task $T1' $O/broker.log && $KEPT"
