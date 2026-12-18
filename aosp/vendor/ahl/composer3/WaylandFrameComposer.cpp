@@ -47,6 +47,7 @@
 #include "cursor-shape-v1-client-protocol.h"
 #include "linux-dmabuf-unstable-v1-client-protocol.h"
 #include "presentation-time-client-protocol.h"
+#include "text-input-unstable-v3-client-protocol.h"
 #include "viewporter-client-protocol.h"
 #include "xdg-activation-v1-client-protocol.h"
 #include "xdg-decoration-unstable-v1-client-protocol.h"
@@ -605,6 +606,33 @@ struct WaylandFrameComposer::State {
     wl_data_source* clipSource = nullptr;              // the one set last, while the desktop's selection is it
     uint32_t clipSerial = 0;                           // ... with this serial
     void clipLine(const std::string& line);
+    // The desktop's text input (owner's decision 18.12.2026, G6 way A; AHL 8.3 §7: text-input-v3): the world's only input
+    // method (AhlInputMethod, no window of its own) has the focused editor, the broker's ahl.DesktopInput tells its state:
+    // "ime on HINT PURPOSE" (text-input-v3's content type), "ime off", "ime text HEX CURSOR ANCHOR" (the text around the
+    // cursor, UTF-8 in hex, byte offsets), "ime cursor X Y W H" (the insertion marker, display pixels). While an editor is on
+    // and the seat's text input focus is on a window of Android's (enter: it follows the keyboard focus), the bridge has
+    // zwp_text_input_v3 enabled with that state (surface-local logical pixels for the cursor); what the desktop's input method
+    // does comes with each done event as "ime apply BEFORE AFTER COMMIT PREEDIT BEGIN END" (bytes to delete around the cursor,
+    // the commit and the preedit in hex or "-", the preedit's cursor; text-input-v3's order of applying them is the input
+    // method's). Nothing of the text is logged
+    zwp_text_input_manager_v3* textInputs = nullptr;
+    zwp_text_input_v3* textInput = nullptr;
+    wl_surface* textSurface = nullptr;   // the text input focus (enter), a window of Android's
+    bool textWanted = false, textEnabled = false, textApplied = false;   // an editor is on; enabled; a done applied since the last state
+    bool textComposing = false;          // the last done applied left a preedit
+    uint32_t textHint = 0, textPurpose = 0, textCommits = 0;
+    std::string textAround;              // the text around the cursor (UTF-8), "" with textAroundKnown false: none told
+    bool textAroundKnown = false;
+    int32_t textCursor = 0, textAnchor = 0;
+    bool textCursorKnown = false;
+    int32_t textCx = 0, textCy = 0, textCw = 0, textCh = 0;   // the insertion marker (display pixels)
+    std::string textCommit, textPreedit;   // the pending state of the next done
+    int32_t textBegin = 0, textEnd = 0;
+    uint32_t textBefore = 0, textAfter = 0;
+    void textLine(const std::string& line);
+    void textSync();
+    void textState();
+    void textDone(uint32_t serial);
     int32_t activeTask = 0;       // the task whose window the desktop shows active (xdg_toplevel's state activated)
     std::mutex seatMu;            // seatFocusTold and its message
     bool seatFocusTold = false;
@@ -644,6 +672,11 @@ struct WaylandFrameComposer::State {
         ALOGI("hwc3-wayland: -> broker: %s", line);
         if (tasksFd < 0) return;
         const std::string l = std::string(line) + "\n";
+        (void)send(tasksFd, l.data(), l.size(), MSG_NOSIGNAL);
+    }
+    void tellRaw(const std::string& line) {   // a line of any length, not logged (the user's text)
+        if (tasksFd < 0) return;
+        const std::string l = line + "\n";
         (void)send(tasksFd, l.data(), l.size(), MSG_NOSIGNAL);
     }
     void input(int32_t device, int32_t type, int32_t code, int32_t value) {
@@ -1308,6 +1341,53 @@ void seatCapabilities(void* data, wl_seat* seat, uint32_t caps) {
 void seatName(void*, wl_seat*, const char*) {}
 const wl_seat_listener kSeat = {seatCapabilities, seatName};
 
+// ---- the desktop's text input (State::textInput)
+
+std::string hexOf(const std::string& t) {
+    if (t.empty()) return "-";
+    static const char* kDigits = "0123456789abcdef";
+    std::string h;
+    h.reserve(t.size() * 2);
+    for (char ch : t) {
+        const auto c = static_cast<uint8_t>(ch);
+        h += kDigits[c >> 4], h += kDigits[c & 15];
+    }
+    return h;
+}
+std::string fromHex(const std::string& h) {
+    std::string t;
+    if (h == "-") return t;
+    for (size_t i = 0; i + 1 < h.size(); i += 2) t += static_cast<char>(std::stoi(h.substr(i, 2), nullptr, 16));
+    return t;
+}
+void textEnter(void* data, zwp_text_input_v3*, wl_surface* s) {
+    auto* st = static_cast<State*>(data);
+    st->textSurface = s;
+    st->textSync();
+}
+void textLeave(void* data, zwp_text_input_v3*, wl_surface*) {   // the compositor ignores the text input until the next enter
+    auto* st = static_cast<State*>(data);
+    st->textSurface = nullptr;
+    if (st->textEnabled) ALOGI("hwc3-wayland: text input: the focus left Android's window");
+    st->textEnabled = false;
+    st->textComposing = false;
+    st->textCommit.clear(), st->textPreedit.clear(), st->textBefore = st->textAfter = 0;
+}
+void textPreedit(void* data, zwp_text_input_v3*, const char* text, int32_t begin, int32_t end) {
+    auto* st = static_cast<State*>(data);
+    st->textPreedit = text != nullptr ? text : "";
+    st->textBegin = begin, st->textEnd = end;
+}
+void textCommitString(void* data, zwp_text_input_v3*, const char* text) {
+    static_cast<State*>(data)->textCommit = text != nullptr ? text : "";
+}
+void textDelete(void* data, zwp_text_input_v3*, uint32_t before, uint32_t after) {
+    auto* st = static_cast<State*>(data);
+    st->textBefore = before, st->textAfter = after;
+}
+void textDoneEvent(void* data, zwp_text_input_v3*, uint32_t serial) { static_cast<State*>(data)->textDone(serial); }
+const zwp_text_input_v3_listener kTextInput = {textEnter, textLeave, textPreedit, textCommitString, textDelete, textDoneEvent};
+
 // ---- outputs: the first one's current mode and scale give the display's size and its first refresh rate; every one's
 // rate is the vsync period of a window on it when the compositor's feedback has none
 
@@ -1473,6 +1553,8 @@ void global(void* data, wl_registry* r, uint32_t name, const char* iface, uint32
         st->outputs.push_back(std::move(o));
     } else if (!strcmp(iface, wp_cursor_shape_manager_v1_interface.name)) {
         st->cursorShapes = static_cast<wp_cursor_shape_manager_v1*>(bind(&wp_cursor_shape_manager_v1_interface, 1));
+    } else if (!strcmp(iface, zwp_text_input_manager_v3_interface.name)) {
+        st->textInputs = static_cast<zwp_text_input_manager_v3*>(bind(&zwp_text_input_manager_v3_interface, 1));
     } else if (!strcmp(iface, wl_data_device_manager_interface.name)) {
         st->dataDevices = static_cast<wl_data_device_manager*>(bind(&wl_data_device_manager_interface, 3));
     } else if (!strcmp(iface, wl_seat_interface.name) && st->seat == nullptr) {
@@ -2280,6 +2362,99 @@ void State::releaseHeld() {
 // < 0) "dialog ID W H" (made, a new size: display pixels), "decoration ID client|server" and "gone ID", for its caption, which
 // asks "move ID"; of an app's window of no task that is a toplevel of its own "owner UID", answered "owner UID APPID TITLE"
 // (the app of UID, the window's name)
+// the broker's "ime ..." (State::textInput)
+void State::textLine(const std::string& line) {
+    uint32_t hint = 0, purpose = 0;
+    int32_t a = 0, b = 0, c = 0, d = 0, n = 0;
+    if (sscanf(line.c_str(), "ime on %u %u", &hint, &purpose) == 2) {
+        const bool again = textWanted;
+        textWanted = true;
+        textHint = hint, textPurpose = purpose;
+        textAroundKnown = textCursorKnown = false;   // a new editor (or the same one restarted): its state comes anew
+        if (again && textEnabled) {   // another editor: enabled anew (text-input-v3: enable at each change of the active input)
+            zwp_text_input_v3_disable(textInput);
+            zwp_text_input_v3_commit(textInput);
+            textCommits++;
+            textEnabled = false;
+        }
+        textSync();
+    } else if (line == "ime off") {
+        textWanted = false;
+        textSync();
+    } else if (sscanf(line.c_str(), "ime text %n%*s %d %d", &n, &a, &b) == 2) {
+        const size_t at = static_cast<size_t>(n);
+        textAround = fromHex(line.substr(at, line.find(' ', at) - at));
+        textCursor = a, textAnchor = b;
+        textAroundKnown = true;
+        textState();
+    } else if (sscanf(line.c_str(), "ime cursor %d %d %d %d", &a, &b, &c, &d) == 4) {
+        textCx = a, textCy = b, textCw = c, textCh = d;
+        textCursorKnown = true;
+        textState();
+    }
+}
+
+// text input enabled while an editor is on and a window of Android's has the text input focus
+void State::textSync() {
+    if (textInput == nullptr) return;
+    const bool want = textWanted && textSurface != nullptr;
+    if (want == textEnabled) return;
+    if (want) {
+        zwp_text_input_v3_enable(textInput);
+        textEnabled = true;
+        textComposing = false;
+        const Task* t = taskOf(textSurface);
+        ALOGI("hwc3-wayland: text input enabled on task %d: hint 0x%x purpose %u", t ? t->id : 0, textHint, textPurpose);
+        textApplied = false;
+        textState();   // its state, committed with the enable
+    } else {
+        zwp_text_input_v3_disable(textInput);
+        zwp_text_input_v3_commit(textInput);
+        textCommits++;
+        textEnabled = false;
+        ALOGI("hwc3-wayland: text input disabled");
+    }
+}
+
+// the editor's state to the compositor (text-input-v3: double-buffered, applied with the commit)
+void State::textState() {
+    if (!textEnabled) return;
+    zwp_text_input_v3_set_content_type(textInput, textHint, textPurpose);
+    if (textAroundKnown) {
+        zwp_text_input_v3_set_surrounding_text(textInput, textAround.c_str(), textCursor, textAnchor);
+        zwp_text_input_v3_set_text_change_cause(textInput, textApplied ? ZWP_TEXT_INPUT_V3_CHANGE_CAUSE_INPUT_METHOD
+                                                                       : ZWP_TEXT_INPUT_V3_CHANGE_CAUSE_OTHER);
+    }
+    textApplied = false;
+    const Task* t = textSurface != nullptr ? taskOf(textSurface) : nullptr;
+    if (textCursorKnown && t != nullptr) {   // display pixels -> the window's surface (logical), as the pointer's inverse
+        const int32_t x = static_cast<int32_t>(std::lround((textCx - t->x) / scale)) + t->margin;
+        const int32_t y = static_cast<int32_t>(std::lround((textCy - t->y) / scale)) + t->margin;
+        const int32_t w = std::max(1, static_cast<int32_t>(std::lround(textCw / scale)));
+        const int32_t h = std::max(1, static_cast<int32_t>(std::lround(textCh / scale)));
+        zwp_text_input_v3_set_cursor_rectangle(textInput, x, y, w, h);
+        ALOGI("hwc3-wayland: text input: the cursor at %d,%d %dx%d on task %d", x, y, w, h, t->id);
+    }
+    zwp_text_input_v3_commit(textInput);
+    textCommits++;
+}
+
+// what the desktop's input method did, to the world's input method (it applies it in text-input-v3's order)
+void State::textDone(uint32_t serial) {
+    const bool any = !textCommit.empty() || !textPreedit.empty() || textBefore != 0 || textAfter != 0 || textComposing;
+    if (textEnabled && any) {
+        char nums[64];
+        snprintf(nums, sizeof(nums), " %d %d", textBegin, textEnd);
+        tellRaw("ime apply " + std::to_string(textBefore) + " " + std::to_string(textAfter) + " " + hexOf(textCommit) + " " +
+                hexOf(textPreedit) + nums);
+        ALOGI("hwc3-wayland: text input: done %u (%u commits): delete %u/%u bytes, commit %zu bytes, preedit %zu bytes", serial,
+              textCommits, textBefore, textAfter, textCommit.size(), textPreedit.size());
+        textApplied = true;
+        textComposing = !textPreedit.empty();
+    }
+    textCommit.clear(), textPreedit.clear(), textBegin = textEnd = 0, textBefore = textAfter = 0;
+}
+
 void State::taskLine(const std::string& line) {
     if (line.rfind("clip ", 0) == 0) {
         clipLine(line);
@@ -2287,6 +2462,10 @@ void State::taskLine(const std::string& line) {
     }
     if (line.rfind("drag ", 0) == 0) {
         dragLine(line);
+        return;
+    }
+    if (line.rfind("ime ", 0) == 0) {
+        textLine(line);
         return;
     }
     int32_t id = 0, n = 0;
@@ -3049,6 +3228,10 @@ HWC3::Error WaylandFrameComposer::init() {
         s.dataDevice = wl_data_device_manager_get_data_device(s.dataDevices, s.seat);
         wl_data_device_add_listener(s.dataDevice, &kDataDevice, &s);
     }
+    if (s.textInputs != nullptr && s.seat != nullptr) {   // the desktop's text input (State::textInput)
+        s.textInput = zwp_text_input_manager_v3_get_text_input(s.textInputs, s.seat);
+        zwp_text_input_v3_add_listener(s.textInput, &kTextInput, &s);
+    }
     if (s.xdgOutputs != nullptr) {   // the outputs' logical sizes
         for (auto& o : s.outputs) zxdg_output_v1_add_listener(zxdg_output_manager_v1_get_xdg_output(s.xdgOutputs, o->wl), &kXdgOutput, o.get());
         wl_display_roundtrip(s.dpy);
@@ -3064,11 +3247,11 @@ HWC3::Error WaylandFrameComposer::init() {
     s.touchWidth = ::android::base::GetIntProperty<int32_t>("ro.input.event_hub_width", kNoOpWidth);
     s.touchHeight = ::android::base::GetIntProperty<int32_t>("ro.input.event_hub_height", kNoOpHeight);
     ALOGI("hwc3-wayland: connected; decoration %s, activation %s, seat %s, presentation %s (clock %u); outputs %zu, the"
-          " first %dx%d scale %d %d mHz: display %dx%d, logical %dx%d, scale %.3f",
+          " first %dx%d scale %d %d mHz: display %dx%d, logical %dx%d, scale %.3f; text input %s",
           s.decorations ? "yes" : "no", s.activation ? "yes" : "no", s.seat ? "yes" : "no", s.presentation ? "yes" : "no",
           s.presentationClock, s.outputs.size(), first ? first->width : 0, first ? first->height : 0,
           first ? first->scale : 1, first ? first->mhz : 0, s.displayWidth, s.displayHeight, first ? first->logicalWidth : 0,
-          first ? first->logicalHeight : 0, s.scale);
+          first ? first->logicalHeight : 0, s.scale, s.textInput ? "yes" : "no (the compositor has no zwp_text_input_v3)");
     s.tasksPath = ::android::base::GetProperty("ro.vendor.hwcomposer.wayland.tasks", "/dev/socket/desktop/tasks");
     s.inputPath = ::android::base::GetProperty("ro.input.event_hub_socket", "/dev/socket/desktop/input");
     if (pipe2(s.wake, O_CLOEXEC | O_NONBLOCK) != 0) return HWC3::Error::NoResources;

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The world's input method: the desktop's text input for the focused editor (DesktopInputMethod), in the system process. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.jimbambuli.ahl.inputmethod"
+    android:sharedUserId="android.uid.system">
+    <application android:label="@string/name" android:process="system" android:directBootAware="true">
+        <service android:name=".DesktopInputMethod" android:label="@string/name" android:exported="true"
+            android:permission="android.permission.BIND_INPUT_METHOD">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data android:name="android.view.im" android:resource="@xml/method" />
+        </service>
+    </application>
+</manifest>

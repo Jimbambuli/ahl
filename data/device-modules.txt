@@ -30,6 +30,9 @@ webview android.software.webview.prebuilt.xml
 AhlAppConfig
 # files of the desktop for an app: the documents provider of a package of its own (aosp/vendor/ahl/desktopfiles)
 AhlDesktopFiles
+# the world's only input method: the desktop's text input for the focused editor, no window of its own (aosp/vendor/ahl/inputmethod,
+# ahl.DesktopInput; owner's decision 18.12.2026, G6)
+AhlInputMethod
 # the file picker of the system (ACTION_OPEN_DOCUMENT, GET_CONTENT, CREATE_DOCUMENT; handheld_system.mk): AOSP's DocumentsUI with
 # the provider of the shared storage's root; without it an app's file picker finds no activity (ActivityNotFoundException)
 DocumentsUI ExternalStorageProvider
