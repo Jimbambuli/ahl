@@ -165,7 +165,8 @@
 #          org.freedesktop.ModemManager1; started without it for this run alone (flatpak run --system-no-talk-name, as a
 #          user's override would) the world is a device without telephony (no feature, nothing fails). Then the same
 #          installation started with the manifest's rights: the app dev sees the feature, the SIM, the network and the own
-#          number (natively the part phone)
+#          number (natively the part phone). Without the right the packages of the uid radio are disabled at the world's start,
+#          with it enabled again, and the phone process sets telephony's properties (decisions P2 and P1 of 18.12.2026)
 #   location the desktop's location (AHL 8.3 §8: GeoClue): the session's location portal is the machine's xdg-desktop-portal
 #          (unchanged; its permission store activated on the session bus) with a fake GeoClue (tests/smoke/geocluefake.py)
 #          on a test bus as its system bus and the fake's access dialog as its backend. No right of the manifest: the
@@ -640,8 +641,11 @@ case $C in
     HL=$(ls $O/log/vendor.radio-ahl.log $O/home-log/vendor.radio-ahl.log 2>/dev/null | head -1)
     chk "the manifest has the right to talk to org.freedesktop.ModemManager1" "grep -q 'org.freedesktop.ModemManager1=talk' $O/permissions.txt"
     chk "started with --system-no-talk-name=org.freedesktop.ModemManager1: the world is a device without telephony: no feature, nothing fails" "grep -q 'DEV tel features false ' $O/app.txt && ! grep -aqE 'FATAL EXCEPTION|Fatal signal' $O/logcat.txt"
+    chk "... the packages of the uid radio disabled at its start, no phone process (decision P2 of 18.12.2026)" "grep -q '^package:com.android.phone uid:1001' $O/disabled.txt && ! grep -q 'com.android.phone/1001' $O/processes.txt"
     chk "started with the manifest's rights: the phone process has the modem through the radio HAL and the modem helper (the Flatpak's, built against its runtime)" "grep -q 'hals: started vendor.radio-ahl ' $O/broker2.log && grep -aq 'ahl_modem: state: modem 1 sim 1' '$HL'"
-    chk "... the app sees the feature, the SIM ready, the network's operator in service, the own number" "grep -q 'DEV tel features true ' $O/app2.txt && grep -q 'DEV tel sim = 5' $O/app2.txt && grep -q 'DEV tel netop = 22801/Testnetz, Schweiz/ch' $O/app2.txt && grep -q 'DEV tel service = 0 22801' $O/app2.txt && grep -q 'DEV tel line1 = +41790000001' $O/app2.txt";;
+    chk "... the app sees the feature, the SIM ready, the network's operator in service, the own number" "grep -q 'DEV tel features true ' $O/app2.txt && grep -q 'DEV tel sim = 5' $O/app2.txt && grep -q 'DEV tel netop = 22801/Testnetz, Schweiz/ch' $O/app2.txt && grep -q 'DEV tel service = 0 22801' $O/app2.txt && grep -q 'DEV tel line1 = +41790000001' $O/app2.txt"
+    chk "... the packages of the uid radio enabled again, the phone process runs and sets telephony's properties in the portal sub-sandbox of the system's packages: none refused, no crash (decision P1 of 18.12.2026)" \
+      "! grep -q 'uid:1001' $O/disabled2.txt && grep -q 'com.android.phone/1001' $O/processes2.txt && ! grep -aq 'permission denied to set .* from uid 1001 ' $O/home-log/device.log && ! grep -aq 'Process: com.android.phone' $O/logcat2.txt";;
   location)
     HL=$(ls $O/log/vendor.gnss-ahl.log $O/home-log/vendor.gnss-ahl.log 2>/dev/null | head -1); FL=$O/geocluefake.log
     chk "no right of the manifest for the location (the portal's)" "! grep -qiE 'geoclue|location' $O/permissions.txt"

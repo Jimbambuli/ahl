@@ -327,12 +327,27 @@ final class Hals {
                         java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(cc.getInputStream()))) {
                     String m = r.readLine();
                     int eq = m == null ? -1 : m.indexOf('=');
-                    if (eq > 0) handler.execute(() -> control(m.substring(0, eq), m.substring(eq + 1)));
+                    if (eq > 0 && m.substring(0, eq).equals(CONTEXT_OF)) {   // answered here, at once: the property service waits
+                        cc.getOutputStream().write((contextOf(m.substring(eq + 1)) + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    } else if (eq > 0) handler.execute(() -> control(m.substring(0, eq), m.substring(eq + 1)));
                 } catch (java.io.IOException e) { D.log("hals: control: " + e); }
             }
         }, "hals-control-accept");
         t.setDaemon(true);
         t.start();
+    }
+
+    /** The property service's question for a sender of the sandbox of the system's packages (ahl_property_area: its socket
+     *  property_service_apps), "ahl.context_of=PID" (the pid as this process sees it): "UID CONTEXT", the Android uid the
+     *  system zygote forked the process (or its nearest forked ancestor) for, and the SELinux context seapp_contexts gives
+     *  it there, for the uid radio alone (owner's decision P1 of 18.12.2026: the phone process sets the properties of
+     *  telephony); "-" for every other uid, and "-1 -" for a process without a record. */
+    static final String CONTEXT_OF = "ahl.context_of";
+
+    static String contextOf(String pid) {
+        int uid;
+        try { uid = Rpc.uidOf(Integer.parseInt(pid.trim())); } catch (NumberFormatException e) { uid = -1; }
+        return uid + " " + (uid >= 0 && android.os.UserHandle.getAppId(uid) == android.os.Process.PHONE_UID ? Broker.Sm.RADIO_CONTEXT : "-");
     }
 
     private static synchronized void control(String msg, String name) {

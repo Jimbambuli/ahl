@@ -237,7 +237,10 @@ fi
 # ahl.SystemZygote: the file with their names; PACKAGE is the sandbox' name, UID its number, SOCK the directory of the broker
 # sockets of its uids, one per uid, at /dev/socket/uid): the zygote under the system's uid, every listed package's data of
 # user 0, the network and /data/app as above. libahl_d_appzygote (AHL_UIDS) gives each process the uid it was forked for and
-# its socket. The packages in it are not kept apart from each other (NAMED DEVIATION, ahl.SystemZygote).
+# its socket. The packages in it are not kept apart from each other (NAMED DEVIATION, ahl.SystemZygote). Their
+# /dev/socket/property_service is the property service's socket of the system's packages (ahl_property_area:
+# property_service_apps), where only the uid radio's processes set properties (owner's decision P1 of 18.12.2026; the phone
+# process); other apps have none.
 # The network only for an app of init's group inet (INTERNET, AHL_APP_NET=1 from ahl.SystemZygote), as on a device: the
 # machine's network and the resolver of bionic's processes, DnsResolver's /dev/socket/dnsproxyd, and netd's fwmark server
 # /dev/socket/fwmarkd (a socket bound to a network; both ahl_resolv's, netd.rc makes them for group inet only).
@@ -382,7 +385,7 @@ if [ "$role" = appzygote ]; then
         "${wpf[@]}" $(ahl_expose -ro $PV) $(ahl_expose -ro $DC) $(ahl_expose -ro $KC) $(ahl_expose -ro $RC))
     # the broker sockets of the system's packages' uids: a view, SOCK a link to it
     if [ ${#PK[@]} = 0 ]; then ln $sock $S/rpc_servicemanager; else U=${AHL_VIEW}uid-${base##*/}; view $sock $U; ln -s $U $S/uid; mkdir $S/rpc_servicemanager; fs+=($(ahl_expose $U))
-      G=$d/pkg group "${PK[@]}"; fs+=($(ahl_expose $AHL_STORE)); fi
+      G=$d/pkg group "${PK[@]}"; fs+=($(ahl_expose $AHL_STORE)); [ -S $DW/socket/property_service_apps ] && ln -L $DW/socket/property_service_apps $S/property_service; fi
     [ -S $DW/socket/logdw ] && ln -L $DW/socket/logdw $S/logdw
     [ -S "$AHL_APP_SMAPS" ] && ln $AHL_APP_SMAPS $S/ahl_smaps
     [ -S "$AHL_APP_JDWP" ] && ln $AHL_APP_JDWP $S/jdwp-control
@@ -404,6 +407,7 @@ if [ "$role" = appzygote ]; then
   data=(--bind $d/ce /data/data/$pkg --bind $d/de /data/user_de/0/$pkg --bind $d/prof /data/$CP/$pkg) sm=(--bind $sock /dev/socket/rpc_servicemanager)
   if [ ${#PK[@]} = 0 ]; then mkdir -p $d/root/data/$pkg $d/root/user_de/0/$pkg $d/prof $d/root/$CP/$pkg
   else data=() sm=(--bind $sock /dev/socket/uid --dir /dev/socket/rpc_servicemanager)   # the name libbinder looks for (ProcessState::init: is there a service manager socket); each process connects to its uid's (libahl_d_appzygote)
+    sm+=(--bind-try $DW/socket/property_service_apps /dev/socket/property_service)   # (below)
     for p in "${PK[@]}"; do mkdir -p $AHL_APPS/$p/ce $AHL_APPS/$p/de $AHL_APPS/$p/prof $d/root/data/$p $d/root/user_de/0/$p $d/root/$CP/$p
       data+=(--bind $AHL_APPS/$p/ce /data/data/$p --bind $AHL_APPS/$p/de /data/user_de/0/$p --bind $AHL_APPS/$p/prof /data/$CP/$p); done; fi
   net=() dns=(); [ "$AHL_APP_NET" = 1 ] && net=(--share-net) dns=(--bind-try $DW/socket/dnsproxyd /dev/socket/dnsproxyd --bind-try $DW/socket/fwmarkd /dev/socket/fwmarkd)

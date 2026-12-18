@@ -35,6 +35,27 @@ final class SystemServices {
      *  SystemServer does it at the line the list names; the stand-ins first. A failing step is logged with its stack and
      *  the next ones go on (AOSP's SystemServer would end). The native services start before the steps, as init starts
      *  them before system_server (their binders arrive while the steps run; a step that needs one waits for it). */
+    /** The packages of the uid radio (AOSP's TeleService, TelephonyProvider, CarrierConfig: the phone process) where the world
+     *  has no modem (no FEATURE_TELEPHONY: device-world.sh) are disabled at its start, and enabled again at the start of a world
+     *  that has one; their data stays (owner's decision P2 of 18.12.2026: no phone process without a modem). Where and how
+     *  AOSP keeps carrier apps from running (PackageManagerService.systemReady: CarrierAppUtils, "very early in boot to prevent
+     *  the apps from being disabled after already being started"): before ActivityManagerService starts the persistent ones. */
+    static void telephonyPackages() {
+        android.content.pm.PackageManager pm = ctx.getPackageManager();
+        boolean modem = pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_TELEPHONY);
+        String[] pkgs = pm.getPackagesForUid(android.os.Process.PHONE_UID);
+        for (String p : pkgs == null ? new String[0] : pkgs) {
+            int state = pm.getApplicationEnabledSetting(p);
+            int to = !modem && state != android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+                    ? android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+                    : modem && state == android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+                    ? android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT : state;
+            if (to == state) continue;
+            pm.setApplicationEnabledSetting(p, to, 0);
+            D.log("system services: " + p + (modem ? " enabled: the world has a modem" : " disabled: the world has no modem"));
+        }
+    }
+
     static void boot(String list) throws Throwable {
         System.loadLibrary("android_servers");   // the natives of these services, as SystemServer.run
         List<String> want = new java.util.ArrayList<>();
@@ -357,6 +378,7 @@ final class SystemServices {
             wm.systemReady();
             ssm.startService(com.android.server.policy.PermissionPolicyService.class);
             pms.systemReady();
+            telephonyPackages();
             display.systemReady(false);
             ssm.startBootPhase(trace, SystemService.PHASE_DEVICE_SPECIFIC_SERVICES_READY);
             ssm.startService("com.android.safetycenter.SafetyCenterService");   // :3278-3280

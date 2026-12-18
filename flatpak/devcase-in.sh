@@ -249,7 +249,8 @@ case $C in
     sh package install -S $(stat -c %s $A/dev.apk) < $A/dev.apk >> $O/install.txt 2>&1
     sh activity start-activity -W -n io.github.jimbambuli.ahl.dev/.Main --es url telstate >> $O/start.txt 2>&1
     for i in $(seq 300); do grep -qs 'DEV done telstate' $O/logcat.txt && break; sleep 0.1; done
-    grep -ah 'DEV ' $O/logcat.txt | sed 's/.*\(DEV .*\)/\1/' > $O/app.txt; cp $O/mmfake.log $O/mmfake-1.log;;
+    grep -ah 'DEV ' $O/logcat.txt | sed 's/.*\(DEV .*\)/\1/' > $O/app.txt; cp $O/mmfake.log $O/mmfake-1.log
+    timeout 60 bash $B/box.sh am cmd dumpsys activity processes > $O/processes.txt 2>&1; sh package list packages -d -U > $O/disabled.txt 2>&1;;
   phone2)   # the next start, with the manifest's rights: the SIM's records and the network, then the app's telephony
     L=$O/logcat2.txt; lwait() { for i in $(seq $(( $2 * 10 ))); do grep -aqE "$1" $L && return 0; sleep 0.1; done; return 1; }
     P=io.github.jimbambuli.ahl.dev
@@ -257,7 +258,8 @@ case $C in
     sh location set-location-enabled true >> $O/start2.txt 2>&1
     sh activity start-activity -W -n $P/.Main --es url telwatch > $O/start2.txt 2>&1; lwait 'DEV tel cb service 0 ' 90; lwait 'DEV tel subs changed' 60; sleep 2
     sh activity start-activity -W -n $P/.Main --es url telstate >> $O/start2.txt 2>&1; lwait 'DEV done telstate' 30
-    grep -ah 'DEV ' $L | sed 's/.*\(DEV .*\)/\1/' > $O/app2.txt;;
+    grep -ah 'DEV ' $L | sed 's/.*\(DEV .*\)/\1/' > $O/app2.txt
+    timeout 60 bash $B/box.sh am cmd dumpsys activity processes > $O/processes2.txt 2>&1; sh package list packages -d -U > $O/disabled2.txt 2>&1;;
   magnet)   # without the right to talk to SensorFW (devcase.sh: --system-no-talk-name): the sensors the app lists
     sh package install -S $(stat -c %s $A/senstest.apk) < $A/senstest.apk >> $O/install.txt 2>&1
     sh activity start-activity -W -n io.github.jimbambuli.ahl.senstest/.Main --es mode list >> $O/start.txt 2>&1

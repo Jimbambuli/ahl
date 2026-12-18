@@ -167,7 +167,8 @@ android.hardware.gnss-service.ahl
 # IRadioSim, IRadioNetwork, its rc and VINTF fragment), whose modem is the desktop's (aosp/vendor/ahl/hal/radio); the phone
 # process of AOSP's handheld (handheld_system.mk: TeleService, persistent, uid radio, with telephony-common above), the
 # telephony provider it keeps the SIMs and the carriers' settings in (TelephonyProvider, in the phone process) and the
-# carriers' default configuration (telephony_system_ext.mk: CarrierConfig); with the feature only (device-world.sh)
+# carriers' default configuration (telephony_system_ext.mk: CarrierConfig); with the feature only (device-world.sh); the
+# packages of the uid radio are disabled at the start of a world without a modem (ahl.SystemServices.telephonyPackages)
 android.hardware.radio-service.ahl TeleService TelephonyProvider CarrierConfig
 # the native bridge (the product's packages: components/device.sh takes them from the product's list): the guest linker's
 # configuration, a required module of a phony one of that list (berberis_prebuilt_arm64), which is no input of its target.
