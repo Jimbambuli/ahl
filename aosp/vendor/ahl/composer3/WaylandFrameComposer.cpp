@@ -42,6 +42,8 @@
 #include "Display.h"
 #include "Layer.h"
 #include "Time.h"
+#include "alpha-modifier-v1-client-protocol.h"
+#include "color-representation-v1-client-protocol.h"
 #include "cursor-shape-v1-client-protocol.h"
 #include "linux-dmabuf-unstable-v1-client-protocol.h"
 #include "presentation-time-client-protocol.h"
@@ -173,6 +175,71 @@ bool isYcbcr(uint32_t format) {
     }
 }
 
+// A YCbCr layer's matrix coefficients and range (color-representation-v1) from its dataspace: its standard (BT.709, the
+// BT.601 ones, BT.2020 and its constant luminance, BT.470 M as FCC's) and range; an unspecified standard or range as BT.601
+// and limited (the video's convention, EGL's YUV default, EXT_yuv_surface), the legacy dataspaces (V0 values without their
+// fields: JFIF full, the BT.601 ones and BT.709 limited). {0, 0}: none fits (another standard, the extended range)
+std::pair<uint32_t, uint32_t> ycbcrOf(common::Dataspace dataspace) {
+    constexpr uint32_t kStandardMask = 0x3fu << 16, kRangeMask = 0x7u << 27;
+    const uint32_t d = static_cast<uint32_t>(dataspace);
+    switch (d) {
+        case 0x101: return {WP_COLOR_REPRESENTATION_SURFACE_V1_COEFFICIENTS_BT601, WP_COLOR_REPRESENTATION_SURFACE_V1_RANGE_FULL};
+        case 0x102:
+        case 0x103: return {WP_COLOR_REPRESENTATION_SURFACE_V1_COEFFICIENTS_BT601, WP_COLOR_REPRESENTATION_SURFACE_V1_RANGE_LIMITED};
+        case 0x104: return {WP_COLOR_REPRESENTATION_SURFACE_V1_COEFFICIENTS_BT709, WP_COLOR_REPRESENTATION_SURFACE_V1_RANGE_LIMITED};
+        default: break;
+    }
+    uint32_t coefficients = 0;
+    switch ((d & kStandardMask) >> 16) {
+        case 0: case 2: case 3: case 4: case 5: coefficients = WP_COLOR_REPRESENTATION_SURFACE_V1_COEFFICIENTS_BT601; break;
+        case 1: coefficients = WP_COLOR_REPRESENTATION_SURFACE_V1_COEFFICIENTS_BT709; break;
+        case 6: coefficients = WP_COLOR_REPRESENTATION_SURFACE_V1_COEFFICIENTS_BT2020; break;
+        case 7: coefficients = WP_COLOR_REPRESENTATION_SURFACE_V1_COEFFICIENTS_BT2020_CL; break;
+        case 8: coefficients = WP_COLOR_REPRESENTATION_SURFACE_V1_COEFFICIENTS_FCC; break;
+        default: return {0, 0};
+    }
+    switch ((d & kRangeMask) >> 27) {
+        case 1: return {coefficients, WP_COLOR_REPRESENTATION_SURFACE_V1_RANGE_FULL};
+        case 0: case 2: return {coefficients, WP_COLOR_REPRESENTATION_SURFACE_V1_RANGE_LIMITED};
+        default: return {0, 0};
+    }
+}
+
+// Android's buffer transform of a layer (HWC, as ui::Transform composes it: the buffer's flips, then a quarter turn clockwise)
+// as Wayland's (wl_surface.set_buffer_transform: what the client says it did to its picture; the compositor shows the buffer
+// with the inverse of it): the transform that shows the same picture. Wayland's quarter turns are counter-clockwise for the
+// client's side, so the compositor's turn is clockwise, as Android's
+uint32_t waylandTransform(common::Transform t) {
+    switch (static_cast<int32_t>(t)) {
+        case 1: return WL_OUTPUT_TRANSFORM_FLIPPED;        // FLIP_H
+        case 2: return WL_OUTPUT_TRANSFORM_FLIPPED_180;    // FLIP_V
+        case 3: return WL_OUTPUT_TRANSFORM_180;            // ROT_180
+        case 4: return WL_OUTPUT_TRANSFORM_90;             // ROT_90
+        case 5: return WL_OUTPUT_TRANSFORM_FLIPPED_270;    // FLIP_H, then ROT_90
+        case 6: return WL_OUTPUT_TRANSFORM_FLIPPED_90;     // FLIP_V, then ROT_90
+        case 7: return WL_OUTPUT_TRANSFORM_270;            // ROT_270
+        default: return WL_OUTPUT_TRANSFORM_NORMAL;
+    }
+}
+
+// a layer's source crop (its buffer's pixels, w x h) in the transformed buffer, which wp_viewport's source names (surface
+// coordinates after the buffer transform): its corners flipped, then turned a quarter clockwise, as the picture is
+common::FRect transformedCrop(const common::FRect& c, common::Transform t, float w, float h) {
+    const int32_t bits = static_cast<int32_t>(t);
+    const auto map = [&](float x, float y) {
+        if (bits & 1) x = w - x;
+        if (bits & 2) y = h - y;
+        if (bits & 4) {
+            const float turned = h - y;
+            y = x, x = turned;
+        }
+        return std::pair<float, float>{x, y};
+    };
+    const auto [x0, y0] = map(c.left, c.top);
+    const auto [x1, y1] = map(c.right, c.bottom);
+    return {std::min(x0, x1), std::min(y0, y1), std::max(x0, x1), std::max(y0, y1)};
+}
+
 // the signed distance of (x, y) to a rectangle with round corners (half sizes hw, hh, radius r) around (0, 0): < 0 inside
 double roundedDistance(double x, double y, double hw, double hh, double r) {
     const double qx = std::fabs(x) - hw + r, qy = std::fabs(y) - hh + r;
@@ -255,6 +322,15 @@ struct WaylandFrameComposer::State {
         Buffer* attached = nullptr;   // the one its surface shows
         bool colour = false, opaque = false;   // a colour instead of a buffer; a buffer without alpha (BlendMode NONE)
         uint32_t argb = 0;
+        // its buffer's transform (wl_surface.set_buffer_transform) and plane alpha (wp_alpha_modifier_v1, a factor on its
+        // surface; a colour has its alpha in its pixel), and its buffer's size (the crop's transform)
+        common::Transform transform = common::Transform::NONE;
+        float alpha = 1.0f;
+        uint32_t bufferWidth = 0, bufferHeight = 0;
+        wp_alpha_modifier_surface_v1* alphaSurface = nullptr;
+        // a YCbCr buffer's matrix coefficients and range (color-representation-v1, from its dataspace), 0: an RGB buffer
+        uint32_t coefficients = 0, range = 0;
+        wp_color_representation_surface_v1* colorSurface = nullptr;
         Pixel pixel;
         common::Rect frame{0, 0, 0, 0};       // on the display
         common::FRect crop{0, 0, 0, 0};       // of its buffer
@@ -345,6 +421,11 @@ struct WaylandFrameComposer::State {
     zxdg_decoration_manager_v1* decorations = nullptr;
     xdg_activation_v1* activation = nullptr;
     xdg_toplevel_icon_manager_v1* icons = nullptr;
+    wp_alpha_modifier_v1* alphaModifier = nullptr;   // a layer's plane alpha (a compositor without it: the client target)
+    // a YCbCr layer's matrix and range (color-representation-v1) and the combinations the compositor takes (told at the bind);
+    // a compositor without it, or another combination: the client target
+    wp_color_representation_manager_v1* colorReps = nullptr;
+    std::set<std::pair<uint32_t, uint32_t>> ycbcrTaken;
     wl_seat* seat = nullptr;
     wl_pointer* pointer = nullptr;
     wp_cursor_shape_manager_v1* cursorShapes = nullptr;
@@ -697,11 +778,25 @@ void toplevelConfigure(void* data, xdg_toplevel*, int32_t width, int32_t height,
         }
     }
 }
+// The desktop closes a window: a task's is removed (the broker); a system dialog's gets Back, as its Escape key does
+// (Dialog.cancel: the crash dialog closes the app as its button does; one that cannot be cancelled, the ANR dialog, stays
+// and is answered in it). Back goes to Android's focused window: told only while the dialog is the top one of Android's
+// windows and the desktop's active one, else answered in the dialog
 void toplevelClose(void* data, xdg_toplevel*) {
     auto* t = static_cast<State::Task*>(data);
-    if (t->system()) {   // a dialog of the system is answered in it (its buttons), as on a device
-        ALOGI("hwc3-wayland: task %d: the desktop's close of a system dialog: answered in the dialog", t->id);
-        return;
+    if (t->system()) {
+        bool top = true;
+        {
+            std::scoped_lock l(t->st->mu);
+            for (auto& [id, o] : t->st->tasks)
+                if (o.get() != t && o->toplevel != nullptr && !o->covered() && o->z > t->z) top = false;
+        }
+        if (!top || !t->activated) {
+            ALOGI("hwc3-wayland: task %d: the desktop's close of a system dialog %s: answered in the dialog", t->id,
+                  top ? "not active" : "below another window of Android's");
+            return;
+        }
+        ALOGI("hwc3-wayland: task %d: the desktop's close of a system dialog: Back to it", t->id);
     }
     t->st->tell("close %d", t->id);
 }
@@ -1280,6 +1375,15 @@ void dmabufModifier(void* data, zwp_linux_dmabuf_v1*, uint32_t format, uint32_t 
 }
 const zwp_linux_dmabuf_v1_listener kDmabuf = {dmabufFormat, dmabufModifier};
 
+// ---- color-representation-v1: the matrix coefficients and ranges the compositor takes for YCbCr buffers (at the bind)
+
+void colorAlphaMode(void*, wp_color_representation_manager_v1*, uint32_t) {}
+void colorCoefficients(void* data, wp_color_representation_manager_v1*, uint32_t coefficients, uint32_t range) {
+    static_cast<State*>(data)->ycbcrTaken.insert({coefficients, range});
+}
+void colorDone(void*, wp_color_representation_manager_v1*) {}
+const wp_color_representation_manager_v1_listener kColorReps = {colorAlphaMode, colorCoefficients, colorDone};
+
 // ---- registry
 
 void global(void* data, wl_registry* r, uint32_t name, const char* iface, uint32_t version) {
@@ -1305,6 +1409,11 @@ void global(void* data, wl_registry* r, uint32_t name, const char* iface, uint32
         st->activation = static_cast<xdg_activation_v1*>(bind(&xdg_activation_v1_interface, 1));
     } else if (!strcmp(iface, xdg_toplevel_icon_manager_v1_interface.name)) {
         st->icons = static_cast<xdg_toplevel_icon_manager_v1*>(bind(&xdg_toplevel_icon_manager_v1_interface, 1));
+    } else if (!strcmp(iface, wp_color_representation_manager_v1_interface.name)) {
+        st->colorReps = static_cast<wp_color_representation_manager_v1*>(bind(&wp_color_representation_manager_v1_interface, 1));
+        wp_color_representation_manager_v1_add_listener(st->colorReps, &kColorReps, st);
+    } else if (!strcmp(iface, wp_alpha_modifier_v1_interface.name)) {
+        st->alphaModifier = static_cast<wp_alpha_modifier_v1*>(bind(&wp_alpha_modifier_v1_interface, 1));
     } else if (!strcmp(iface, wp_presentation_interface.name)) {
         st->presentation = static_cast<wp_presentation*>(bind(&wp_presentation_interface, 1));
         wp_presentation_add_listener(st->presentation, &kPresentation, st);
@@ -2280,11 +2389,12 @@ void State::layout(Display* display, int64_t now) {
 // Which of a task's layers the desktop composes (AHL draft 7.3 §8, decision 9.12.2026): each as a wl_subsurface of its task's
 // window, so a window shows the layers of its task and nothing else, wherever the tasks lie on the display. A layer stays
 // in SurfaceFlinger's client target (the reason, else nullptr) when SurfaceFlinger composes it itself (shadows, blur and
-// the like), when a subsurface cannot show it the same on every desktop (core Wayland, wp_viewporter and linux-dmabuf only:
-// no plane alpha, no coverage blending, no buffer transform, no colour transform, no YCbCr buffer (its matrix and range,
-// AOSP's dataspace, are not told), a place off the desktop's logical
-// pixels at a fractional scale, a format the compositor does not take), or when it lies over such a layer of its task
-// (the client target is the window's top surface).
+// the like), when a subsurface cannot show it the same (core Wayland with its buffer transform, wp_viewporter, linux-dmabuf
+// and, where the compositor has them, alpha-modifier-v1 for a plane alpha and color-representation-v1 for a YCbCr buffer's
+// matrix and range, its dataspace's: no coverage blending, no colour transform, a place off the desktop's logical pixels at
+// a fractional scale, a format the compositor does not take, a plane alpha without alpha-modifier-v1, a YCbCr buffer without
+// color-representation-v1 or of a matrix and range it does not take), or when it lies over such a layer of its task (the
+// client target is the window's top surface).
 const char* State::clientReason(Layer* layer, const std::array<int32_t, 5>& task, const std::vector<common::Rect>& below) const {
     const Composition type = layer->getCompositionType();
     if (type == Composition::CLIENT) return "SurfaceFlinger composes it";
@@ -2298,9 +2408,8 @@ const char* State::clientReason(Layer* layer, const std::array<int32_t, 5>& task
         return "off the desktop's logical pixels";
     if (type == Composition::SOLID_COLOR) return nullptr;
     if (type != Composition::DEVICE) return "its composition type";
-    if (layer->getPlaneAlpha() < 1.0f) return "a plane alpha";
+    if (layer->getPlaneAlpha() < 1.0f && alphaModifier == nullptr) return "a plane alpha (the compositor has no alpha-modifier-v1)";
     if (layer->getBlendMode() == common::BlendMode::COVERAGE) return "coverage blending";
-    if (layer->getTransform() != common::Transform::NONE) return "a buffer transform";
     if (const auto& m = layer->getColorTransform()) {
         for (size_t i = 0; i < 16; i++)
             if (std::fabs((*m)[i] - (i % 5 == 0 ? 1.0f : 0.0f)) > 1e-6f) return "a colour transform";
@@ -2309,7 +2418,11 @@ const char* State::clientReason(Layer* layer, const std::array<int32_t, 5>& task
     if (handle == nullptr) return "no buffer";
     const auto* ch = reinterpret_cast<const cros_gralloc_handle*>(handle);
     const uint32_t format = layer->getBlendMode() == common::BlendMode::NONE ? opaqueFormat(ch->format) : ch->format;
-    if (isYcbcr(ch->format)) return "a YCbCr buffer";
+    if (isYcbcr(ch->format)) {
+        if (colorReps == nullptr) return "a YCbCr buffer (the compositor has no color-representation-v1)";
+        const auto cr = ycbcrOf(layer->getDataspace());
+        if (cr.first == 0 || ycbcrTaken.count(cr) == 0) return "a YCbCr buffer of a matrix and range the compositor does not take";
+    }
     if (formats.count({format, ch->format_modifier}) == 0) return "a format the compositor does not take";
     const common::FRect c = layer->getSourceCrop();
     if (c.left < 0 || c.top < 0 || c.right > ch->width || c.bottom > ch->height || c.right - c.left < 1 || c.bottom - c.top < 1)
@@ -2353,6 +2466,9 @@ State::Buffer* State::import(std::map<ino_t, std::unique_ptr<Buffer>>* cache, co
 
 void State::dropSurface(Plane* p) {
     if (p->surface == nullptr) return;
+    if (p->alphaSurface != nullptr) wp_alpha_modifier_surface_v1_destroy(p->alphaSurface);
+    if (p->colorSurface != nullptr) wp_color_representation_surface_v1_destroy(p->colorSurface);
+    p->alphaSurface = nullptr, p->colorSurface = nullptr;
     wp_viewport_destroy(p->viewport);
     wl_subsurface_destroy(p->sub);
     wl_surface_destroy(p->surface);
@@ -2400,6 +2516,25 @@ void State::update(Plane* p, Layer* layer, std::vector<std::pair<int64_t, Buffer
         }
         const common::FRect c = layer->getSourceCrop();
         if (c != p->crop) p->crop = c, p->dirty = true;
+        if (ch != nullptr && (ch->width != p->bufferWidth || ch->height != p->bufferHeight))
+            p->bufferWidth = ch->width, p->bufferHeight = ch->height, p->dirty = true;
+        const auto cr = ch != nullptr && isYcbcr(ch->format) ? ycbcrOf(layer->getDataspace()) : std::pair<uint32_t, uint32_t>{0, 0};
+        if (cr.first != p->coefficients || cr.second != p->range) {
+            ALOGI("hwc3-wayland: layer %" PRId64 ": YCbCr matrix %u range %u (color-representation-v1; dataspace 0x%x)",
+                  layer->getId(), cr.first, cr.second, static_cast<uint32_t>(layer->getDataspace()));
+            p->coefficients = cr.first, p->range = cr.second, p->dirty = true;
+        }
+        const common::Transform transform = layer->getTransform();
+        const float alpha = std::clamp(layer->getPlaneAlpha(), 0.0f, 1.0f);
+        if (transform != p->transform || alpha != p->alpha) {
+            if (transform != p->transform)
+                ALOGI("hwc3-wayland: layer %" PRId64 ": buffer transform %d (Wayland's %u)", layer->getId(),
+                      static_cast<int32_t>(transform), waylandTransform(transform));
+            if ((alpha < 1.0f) != (p->alpha < 1.0f))   // (not each step of an animation)
+                ALOGI("hwc3-wayland: layer %" PRId64 ": plane alpha %.2f (alpha-modifier-v1)", layer->getId(),
+                      static_cast<double>(alpha));
+            p->transform = transform, p->alpha = alpha, p->dirty = true;
+        }
     }
     if (p->dirty) {
         auto it = tasks.find(task);
@@ -2435,6 +2570,7 @@ void State::commit(Task* t) {
             p->surface = wl_compositor_create_surface(compositor);
             p->sub = wl_subcompositor_get_subsurface(subcompositor, p->surface, t->surface);
             p->viewport = wp_viewporter_get_viewport(viewporter, p->surface);
+            if (alphaModifier != nullptr) p->alphaSurface = wp_alpha_modifier_v1_get_surface(alphaModifier, p->surface);
             wl_region* none = wl_compositor_create_region(compositor);   // the pointer is on the toplevel's surface
             wl_surface_set_input_region(p->surface, none);
             wl_region_destroy(none);
@@ -2447,6 +2583,10 @@ void State::commit(Task* t) {
             wl_surface_attach(p->surface, p->pixel.wl, 0, 0);
             wl_surface_damage_buffer(p->surface, 0, 0, 1, 1);
             wp_viewport_set_source(p->viewport, wl_fixed_from_int(-1), wl_fixed_from_int(-1), wl_fixed_from_int(-1), wl_fixed_from_int(-1));
+            wl_surface_set_buffer_transform(p->surface, WL_OUTPUT_TRANSFORM_NORMAL);
+            if (p->alphaSurface != nullptr) wp_alpha_modifier_surface_v1_set_multiplier(p->alphaSurface, UINT32_MAX);
+            if (p->colorSurface != nullptr) wp_color_representation_surface_v1_destroy(p->colorSurface);   // RGB
+            p->colorSurface = nullptr;
         } else {
             if (p->attached != p->current) {
                 wl_surface_attach(p->surface, p->current->wl, 0, 0);
@@ -2454,8 +2594,23 @@ void State::commit(Task* t) {
                 p->current->busy = true;
                 p->attached = p->current;
             }
-            wp_viewport_set_source(p->viewport, wl_fixed_from_double(p->crop.left), wl_fixed_from_double(p->crop.top),
-                                   wl_fixed_from_double(p->crop.right - p->crop.left), wl_fixed_from_double(p->crop.bottom - p->crop.top));
+            // the crop in the buffer as the transform turns it (the viewport's source is in the surface's coordinates)
+            const common::FRect c = transformedCrop(p->crop, p->transform, static_cast<float>(p->bufferWidth),
+                                                    static_cast<float>(p->bufferHeight));
+            wl_surface_set_buffer_transform(p->surface, static_cast<int32_t>(waylandTransform(p->transform)));
+            wp_viewport_set_source(p->viewport, wl_fixed_from_double(c.left), wl_fixed_from_double(c.top),
+                                   wl_fixed_from_double(c.right - c.left), wl_fixed_from_double(c.bottom - c.top));
+            // a YCbCr buffer's matrix and range (validateDisplay: one the compositor takes); an RGB buffer has none (unset)
+            if (p->coefficients != 0) {
+                if (p->colorSurface == nullptr) p->colorSurface = wp_color_representation_manager_v1_get_surface(colorReps, p->surface);
+                wp_color_representation_surface_v1_set_coefficients_and_range(p->colorSurface, p->coefficients, p->range);
+            } else if (p->colorSurface != nullptr) {
+                wp_color_representation_surface_v1_destroy(p->colorSurface);
+                p->colorSurface = nullptr;
+            }
+            if (p->alphaSurface != nullptr)   // the plane alpha, as SurfaceFlinger's blending applies it (validateDisplay)
+                wp_alpha_modifier_surface_v1_set_multiplier(
+                        p->alphaSurface, static_cast<uint32_t>(std::lround(static_cast<double>(p->alpha) * UINT32_MAX)));
         }
         wp_viewport_set_destination(p->viewport, logical(p->frame.right - p->frame.left), logical(p->frame.bottom - p->frame.top));
         wl_subsurface_set_position(p->sub, m + static_cast<int32_t>(std::lround((p->frame.left - t->x) / scale)),

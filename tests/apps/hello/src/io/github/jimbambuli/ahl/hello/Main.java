@@ -85,6 +85,18 @@ public class Main extends Activity {
                         | android.content.Intent.FLAG_ACTIVITY_MULTIPLE_TASK));
             }
         }, new android.content.IntentFilter("io.github.jimbambuli.ahl.hello.START_HIDDEN"), RECEIVER_EXPORTED);
+        // layers of their own over the window (window.sh, G4): two surfaces with a buffer transform (a quarter turn clockwise;
+        // a horizontal flip, then the turn) of a picture in quarters, a third green one at half its alpha, each above the
+        // window (setZOrderOnTop), asked by the shell's broadcast (again: they go)
+        registerReceiver(new android.content.BroadcastReceiver() {
+            @Override public void onReceive(android.content.Context c, android.content.Intent in) { layers(l); }
+        }, new android.content.IntentFilter("io.github.jimbambuli.ahl.hello.LAYERS"), RECEIVER_EXPORTED);
+        // a layer of YCbCr pixels over the window (window.sh, G17): a surface of 64x64 pixels (shown 128x128) written through an
+        // ImageWriter as YUV_420_888 in BT.601's limited range (DataSpace BT601_625): red (Y 81, Cb 90, Cr 240), asked by the
+        // shell's broadcast (again: it goes)
+        registerReceiver(new android.content.BroadcastReceiver() {
+            @Override public void onReceive(android.content.Context c, android.content.Intent in) { yuv(l); }
+        }, new android.content.IntentFilter("io.github.jimbambuli.ahl.hello.YUV"), RECEIVER_EXPORTED);
         // its task moved to the back by the app (Activity.moveTaskToBack, as an app does on Back at its root), asked by the
         // shell's broadcast (window.sh: the desktop minimizes the window)
         registerReceiver(new android.content.BroadcastReceiver() {
@@ -327,6 +339,95 @@ public class Main extends Activity {
     }
 
     private android.widget.PopupWindow popup;
+
+    // a row of three surfaces of 128x192 pixels at the window's top (layers): their buffers of 96x64 pixels turned a quarter
+    // show 64x96, drawn twice as large; asked again, the row goes. Transforms as ANativeWindow's (SurfaceControl's
+    // BUFFER_TRANSFORM_*): 4 a quarter turn clockwise, 5 a horizontal flip, then the turn
+    private void layers(LinearLayout l) {
+        android.view.View had = l.findViewWithTag("layers");
+        if (had != null) {   // asked again: they go
+            l.removeView(had);
+            log("layers removed task " + getTaskId());
+            return;
+        }
+        LinearLayout row = new LinearLayout(this);
+        row.setTag("layers");
+        row.addView(layer(4, false), new LinearLayout.LayoutParams(128, 192));
+        android.view.View gap = new android.view.View(this);
+        row.addView(gap, new LinearLayout.LayoutParams(32, 192));
+        row.addView(layer(5, false), new LinearLayout.LayoutParams(128, 192));
+        android.view.View gap2 = new android.view.View(this);
+        row.addView(gap2, new LinearLayout.LayoutParams(32, 192));
+        row.addView(layer(0, true), new LinearLayout.LayoutParams(128, 192));
+        l.addView(row, 0);
+        log("layers asked task " + getTaskId());
+    }
+
+    private android.media.ImageWriter yuvWriter;
+
+    private void yuv(LinearLayout l) {
+        android.view.View had = l.findViewWithTag("yuv");
+        if (had != null) {
+            l.removeView(had);
+            if (yuvWriter != null) yuvWriter.close();
+            yuvWriter = null;
+            log("yuv removed task " + getTaskId());
+            return;
+        }
+        final android.view.SurfaceView v = new android.view.SurfaceView(this);
+        v.setTag("yuv");
+        v.setZOrderOnTop(true);
+        v.getHolder().setFixedSize(64, 64);
+        v.getHolder().addCallback(new android.view.SurfaceHolder.Callback() {
+            @Override public void surfaceCreated(android.view.SurfaceHolder h) {}
+            @Override public void surfaceChanged(android.view.SurfaceHolder h, int format, int w, int ht) {
+                boolean drawn = false;
+                try {   // (the writer stays until the surface goes: its buffer is the one shown)
+                    if (yuvWriter != null) yuvWriter.close();
+                    // (the image's format, not the builder's hardware buffer format: a data space on the builder takes the latter)
+                    android.media.ImageWriter iw = yuvWriter = new android.media.ImageWriter.Builder(h.getSurface()).setWidthAndHeight(64, 64)
+                            .setImageFormat(android.graphics.ImageFormat.YUV_420_888).setMaxImages(2).build();
+                    android.media.Image img = iw.dequeueInputImage();
+                    img.setDataSpace(android.hardware.DataSpace.DATASPACE_BT601_625);
+                    android.media.Image.Plane[] p = img.getPlanes();
+                    byte[] value = {81, 90, (byte) 240};
+                    for (int i = 0; i < 3; i++) {
+                        int size = i == 0 ? 64 : 32;
+                        java.nio.ByteBuffer b = p[i].getBuffer();
+                        for (int y = 0; y < size; y++)
+                            for (int x = 0; x < size; x++) b.put(y * p[i].getRowStride() + x * p[i].getPixelStride(), value[i]);
+                    }
+                    iw.queueInputImage(img);
+                    drawn = true;
+                } catch (RuntimeException e) { log("yuv failed " + e); }
+                log("yuv drawn " + drawn + " " + w + "x" + ht + " task " + getTaskId());
+            }
+            @Override public void surfaceDestroyed(android.view.SurfaceHolder h) {}
+        });
+        l.addView(v, 0, new LinearLayout.LayoutParams(128, 128));
+        log("yuv asked task " + getTaskId());
+    }
+
+    private android.view.SurfaceView layer(final int transform, final boolean half) {
+        final android.view.SurfaceView v = new android.view.SurfaceView(this);
+        v.setZOrderOnTop(true);
+        if (half) v.setAlpha(0.5f);
+        // the surface's size as the turned buffer has it (BLASTBufferQueue takes only buffers of that size), scaled to the view
+        boolean turned = (transform & 4) != 0;
+        v.getHolder().setFixedSize(turned ? 64 : 96, turned ? 96 : 64);
+        v.getHolder().addCallback(new android.view.SurfaceHolder.Callback() {
+            @Override public void surfaceCreated(android.view.SurfaceHolder h) {}
+            @Override public void surfaceChanged(android.view.SurfaceHolder h, int format, int w, int ht) {
+                int[] p = new int[2];
+                v.getLocationInWindow(p);
+                log("layer transform " + transform + " alpha " + v.getAlpha() + " drawn "
+                        + Native.quarters(h.getSurface(), transform, 96, 64, half) + " at " + p[0] + "," + p[1] + " " + w + "x" + ht
+                        + " task " + getTaskId());
+            }
+            @Override public void surfaceDestroyed(android.view.SurfaceHolder h) {}
+        });
+        return v;
+    }
 
     private android.view.View coloured(int colour) {
         android.view.View v = new android.view.View(this);
