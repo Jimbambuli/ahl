@@ -35,24 +35,24 @@ final class SystemServices {
      *  SystemServer does it at the line the list names; the stand-ins first. A failing step is logged with its stack and
      *  the next ones go on (AOSP's SystemServer would end). The native services start before the steps, as init starts
      *  them before system_server (their binders arrive while the steps run; a step that needs one waits for it). */
-    /** The packages of the uid radio (AOSP's TeleService, TelephonyProvider, CarrierConfig: the phone process) where the world
-     *  has no modem (no FEATURE_TELEPHONY: device-world.sh) are disabled at its start, and enabled again at the start of a world
-     *  that has one; their data stays (owner's decision P2 of 18.12.2026: no phone process without a modem). Where and how
-     *  AOSP keeps carrier apps from running (PackageManagerService.systemReady: CarrierAppUtils, "very early in boot to prevent
-     *  the apps from being disabled after already being started"): before ActivityManagerService starts the persistent ones. */
-    static void telephonyPackages() {
+    /** The packages of the uid radio (AOSP's TeleService, TelephonyProvider, CarrierConfig: the phone process) are hidden at the
+     *  start of a world without a modem (no FEATURE_TELEPHONY: device-world.sh), as if not installed for the user, and shown
+     *  again at the start of a world that has one; their data stays (owner's decision P2 of 18.12.2026: no phone process
+     *  without a modem). Where AOSP keeps carrier apps from running (PackageManagerService.systemReady: CarrierAppUtils, "very
+     *  early in boot to prevent the apps from being disabled after already being started"), before ActivityManagerService
+     *  starts the persistent ones. Not as CarrierAppUtils does it (uninstalled for the user: their data goes, the SIMs' and
+     *  later the messages' database) and not disabled: getPersistentApplications ignores the enabled state, AMS started a
+     *  disabled TeleService (run R12D b1); a hidden package is not installed for it (PackageInfoUtils.checkUseInstalledOrHidden). */
+    static void telephonyPackages() throws android.os.RemoteException {
         android.content.pm.PackageManager pm = ctx.getPackageManager();
+        android.content.pm.IPackageManager ipm = android.app.AppGlobals.getPackageManager();
         boolean modem = pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_TELEPHONY);
-        String[] pkgs = pm.getPackagesForUid(android.os.Process.PHONE_UID);
-        for (String p : pkgs == null ? new String[0] : pkgs) {
-            int state = pm.getApplicationEnabledSetting(p);
-            int to = !modem && state != android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-                    ? android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-                    : modem && state == android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-                    ? android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT : state;
-            if (to == state) continue;
-            pm.setApplicationEnabledSetting(p, to, 0);
-            D.log("system services: " + p + (modem ? " enabled: the world has a modem" : " disabled: the world has no modem"));
+        for (android.content.pm.ApplicationInfo ai : pm.getInstalledApplications(android.content.pm.PackageManager.MATCH_UNINSTALLED_PACKAGES
+                | android.content.pm.PackageManager.MATCH_DISABLED_COMPONENTS)) {
+            if (ai.uid != android.os.Process.PHONE_UID || ipm.getApplicationHiddenSettingAsUser(ai.packageName, 0) != modem) continue;
+            if (ipm.setApplicationHiddenSettingAsUser(ai.packageName, !modem, 0))
+                D.log("system services: " + ai.packageName + (modem ? " shown: the world has a modem" : " hidden: the world has no modem"));
+            else D.log("system services: " + ai.packageName + " not " + (modem ? "shown" : "hidden"));
         }
     }
 
