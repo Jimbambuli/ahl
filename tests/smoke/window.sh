@@ -380,7 +380,10 @@ waitfor "hwc3-wayland: task $SW: xdg_toplevel destroyed" 10
 newtask() { local n=$(wc -l < $L); sh activity start-activity -f 0x18000000 -n $1 > /dev/null 2>&1
   for i in $(seq 300); do v=$(tail -n +$((n + 1)) $L | grep -oE "hwc3-wayland: task [0-9]+: app ${1%%/*} " | head -1 | awk '{print $3}' | tr -d :); [ -n "$v" ] && break; sleep 0.1; done; echo $v; }
 # the desktop closes a system dialog's window (G3): Back to it, as its Escape key (Dialog.cancel): the crash dialog of hello,
-# started and crashed again, closes the app as its button does (KWin: the window closed by scripting; Mutter: Alt+F4)
+# started and crashed again, closes the app as its button does (KWin: the window closed by scripting; Mutter: Alt+F4). A crash
+# again within AOSP's minimal crash interval (2 min) has no dialog: the test sets it to 1 s (Settings.Global
+# activity_manager_constants min_crash_interval, ActivityManagerConstants)
+sh settings put global activity_manager_constants min_crash_interval=1000 > /dev/null 2>&1
 NKL=$(grep -cE "ActivityManager: Killing [0-9]+:$P/[a-z0-9]+ \(adj [0-9]+\): crash" $L)
 T8=$(newtask $P/.Main); waitfor "hwc3-wayland: -> broker: shown $T8( |\$)" 30; sleep 1; shot eight
 read -r _ x y w h < <(grep -m1 '^area' $O/areas-eight.txt 2>/dev/null)
