@@ -1,0 +1,66 @@
+RPC binder: a forwarded binder that comes back is its binder
+
+A process that forwards binders between sessions (RpcSession::setForwardForeignBinders: the system server) sends a binder
+of another session as a forwarder of its own (RpcState::binderForSession). When the third session sends it back (an app's
+IWindow that the window manager gave SurfaceFlinger as an input window's token, back in the window infos), the parcel gave
+the forwarder, a local binder, not the proxy the process knows: the window manager found no window for the token
+(AccessibilityWindowsPopulator, mWindowMap), and accessibility no window id for it, so an app's window was missing from
+the windows of accessibility services. With the kernel's binder a node that comes back is its proxy again. A forwarder
+read from a parcel now gives the binder it stands in for; calls on the forwarder itself (its address) are unchanged.
+
+diff --git a/libs/binder/Parcel.cpp b/libs/binder/Parcel.cpp
+index 1af156e..32916eb 100644
+--- a/libs/binder/Parcel.cpp
++++ b/libs/binder/Parcel.cpp
+@@ -480,7 +480,9 @@ status_t Parcel::unflattenBinder(sp<IBinder>* out) const
+             }
+         }
+ 
+-        return finishUnflattenBinder(binder, out);
++        // a forwarder of ours that comes back: the binder it stands in for (the one this
++        // process knows, as the kernel's binder gives back its node's proxy)
++        return finishUnflattenBinder(RpcState::binderFromSession(binder), out);
+     }
+ 
+ #ifdef BINDER_WITH_KERNEL_IPC
+diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
+index b4942e5..6bb4e71 100644
+--- a/libs/binder/RpcState.cpp
++++ b/libs/binder/RpcState.cpp
+@@ -250,6 +250,18 @@ sp<IBinder> RpcState::binderForSession(const sp<RpcSession>& session, const sp<I
+     return result;
+ }
+ 
++sp<IBinder> RpcState::binderFromSession(const sp<IBinder>& binder) {
++    if (binder == nullptr) return binder;
++    BBinder* local = binder->localBinder();
++    if (local == nullptr) return binder;
++    std::lock_guard<std::mutex> l(gForwardersMutex);
++    // the forwarder holds its target: alive while the forwarder is (binder holds it)
++    if (auto it = gForwarderTargets.find(local); it != gForwarderTargets.end()) {
++        return sp<IBinder>::fromExisting(const_cast<IBinder*>(it->second));
++    }
++    return binder;
++}
++
+ void RpcState::sendObituary(const sp<RpcSession>& session, const sp<IBinder>& binder) {
+     RpcDecStrong body = {};
+     // the binder may still be on its way into this session (Parcel: binderForSession, then
+diff --git a/libs/binder/RpcState.h b/libs/binder/RpcState.h
+index d0e1fdb..d1116ec 100644
+--- a/libs/binder/RpcState.h
++++ b/libs/binder/RpcState.h
+@@ -139,6 +139,13 @@ public:
+      */
+     static sp<IBinder> binderForSession(const sp<RpcSession>& session, const sp<IBinder>& binder);
+ 
++    /**
++     * The binder a parcel of this process gives for binder read from it: binder itself, or the
++     * binder a forwarder of ours stands in for (binderForSession), so that a binder of another
++     * session that comes back through a third one is the same object, as with the kernel's binder.
++     */
++    static sp<IBinder> binderFromSession(const sp<IBinder>& binder);
++
+     /**
+      * The Parcel to send on session for data: data itself if it was made for the session
+      * (Parcel::markForBinder, Parcel::setDefaultRpcSession). Proxies written by hand for the
