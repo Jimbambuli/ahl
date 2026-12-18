@@ -155,6 +155,10 @@ step timezonedetector   :2374-2379 TimeZoneDetectorService (TimeManager's time z
 #                       no automatic detection: no telephony, no geolocation provider)
 step search             :2408-2416 SearchManagerService (not on a watch; SearchManager: an app's getSystemService(SEARCH_SERVICE))
 step audio              :2440-2442 AudioService (the app buses of AHL's audio HAL with it: ahl.AppAudio)
+step usb                :2504-2512 UsbService (UsbManager: host devices) with FEATURE_USB_HOST, which device-world.sh declares when the
+#                       desktop's USB portal has a device at the world's start; without it no service, as a device without a USB
+#                       host port. Its devices are the portal's (frameworks-base-0038, ahl.HostUsb): the portal's dialog is the
+#                       app's permission, openDevice hands out the portal's descriptor; no USB accessory mode, no USB port HAL
 step jobscheduler       :2548 JobSchedulerService
 step trust              :2555-2556 TrustManagerService (KeyguardManager: MediaProjectionManagerService's stop controller listens to it)
 step appwidget          :2565-2570 AppWidgetService (FEATURE_APP_WIDGETS: the product's android.software.app_widgets.xml, as AOSP's

@@ -39,6 +39,9 @@ finish-args:
   # the desktop's Bluetooth adapter and devices, which BlueZ runs (the Bluetooth stack's helper, native/bluetooth.c: the only
   # process that talks to it; no app reaches the bus). No --allow=bluetooth: no process opens a Bluetooth socket
   - --system-talk-name=org.bluez
+  # the desktop's USB devices through the USB portal for UsbService (ahl.HostUsb): every device enumerable, each opened only
+  # after the user's yes in the desktop's dialog (decision of 18.12.2026); no device node of the machine in the sandbox
+  - --usb=all
   # the desktop session's idle and lock state, which Android's display follows (ahl.DesktopIdle)
   - --system-talk-name=org.freedesktop.login1
   - --talk-name=org.freedesktop.ScreenSaver

@@ -218,6 +218,15 @@ case $C in
     c link /org/bluez/hci0/dev_00_00_00_00_00_02 false; lwait 'BT devcb removed .*\[8 sink' 20
     sh activity start-activity -W -n io.github.jimbambuli.ahl.bt/.Main --es url reach,perm --es paths "$O/sysbus:/run/dbus/system_bus_socket:/var/run/dbus/system_bus_socket" >> $O/start2.txt 2>&1; lwait 'BT done perm' 30
     grep -ah 'BT ' $L | sed 's/.*\(BT .*\)/\1/' > $O/app2.txt; sleep 1;;
+  usb)   # usbtest: the devices the portal enumerates for the Flatpak; a request of the first: the desktop's dialog (devcase.sh: the fake's says no)
+    K=io.github.jimbambuli.ahl.usbtest
+    sh package install -S $(stat -c %s $A/usbtest.apk) < $A/usbtest.apk >> $O/install.txt 2>&1
+    sh activity start-activity -W -n $K/.Main --es url list >> $O/start.txt 2>&1
+    for i in $(seq 300); do grep -qs 'USB done list' $O/logcat.txt && break; sleep 0.1; done
+    d=$(grep -a 'USB device ' $O/logcat.txt | head -1 | sed 's/.*USB device \([0-9a-f]*:[0-9a-f]*\) .*/\1/'); echo "$d" > $O/usb-asked.txt
+    [ -n "$d" ] && sh activity start-activity -n $K/.Main --es url request:$d,open:$d >> $O/start.txt 2>&1
+    for i in $(seq 900); do grep -qs "USB done open:$d" $O/logcat.txt && break; sleep 0.1; done
+    grep -ah 'USB ' $O/logcat.txt | sed 's/.*\(USB .*\)/\1/' > $O/app.txt;;
   location)   # loctest's requests: the portal asks (devcase.sh: the fake's dialog says no), asked no more, the answer taken back, yes (OUTDIR/loc.ctl: the fake's commands)
     K=io.github.jimbambuli.ahl.loctest; c() { echo "$*" > $O/loc.ctl; sleep 0.3; }; : > $O/steps.txt
     sh package install -S $(stat -c %s $A/loctest.apk) < $A/loctest.apk >> $O/install.txt 2>&1
