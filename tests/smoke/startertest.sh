@@ -111,15 +111,16 @@ chk "... a key there is none of: refused" '[ $(rc $CLI shell config put $S backk
 chk "... the mouse's side buttons are no setting (AOSP makes BUTTON_BACK Back): refused" '[ $(rc $CLI shell config put $S backkey BUTTON_BACK) = 1 ] && grep -q "Error: backkey: BUTTON_BACK" $O/last.txt'
 $CLI shell config put $S backkey >> $O/bar.txt 2>&1; $CLI shell config put $S backswipe >> $O/bar.txt 2>&1
 # the storage an app takes, as App info's "Storage" (StorageStatsService through installd's getAppSize): its code (the APK),
-# its data with the cache, the cache; Clear cache as App info's "Storage" clears it (PackageManager.deleteApplicationCacheFiles,
-# through `cmd package clear --cache-only`)
+# its data with the cache, the cache; the caches freed as the system frees storage (`cmd package trim-caches`: PackageManager
+# freeStorageAndNotify, installd removes the apps' caches. App info's "Clear cache" is Settings' with INTERNAL_DELETE_CACHE_FILES,
+# which the shell has not: AOSP's `pm clear --cache-only` waits for ever, PackageManager ignores the shell's call)
 sizes() { since $SL $SN | sed -n 's/.*ST sizes app \([0-9]*\) data \([0-9]*\) cache \([0-9]*\).*/\1 \2 \3/p' | tail -1; }
 n=$(new $L); $CLI $P -- --es cmd cache > /dev/null; swait $L $n "ST cache written" 10
 chk "the space an app may allocate in its storage (StorageManager.getAllocatableBytes, as an app store asks before a download)" 'swait $L $n "ST space true" 10'
 starter --es cmd sizes; swait $SL $SN "ST sizes" 10; read SA SD SC <<< "$(sizes)"; echo "sizes app $SA data $SD cache $SC" >> $O/summary.txt
 chk "storage: the app's code (at least its APK), its cache (at least the 300000 bytes it wrote), data = files and cache" '[ "${SA:-0}" -ge $(stat -c %s $B/st.apk) ] && [ "${SC:-0}" -ge 300000 ] && [ "${SD:-0}" -ge $((SC + 100000)) ]'
-$CLI shell cmd package clear --cache-only $P > $O/clearcache.txt 2>&1
-chk "... Clear cache: emptied, its files stay" 'grep -qx Success $O/clearcache.txt && starter --es cmd sizes && swait $SL $SN "ST sizes" 10 && read SA SD SC <<< "$(sizes)" && [ "${SC:-1}" -lt 300000 ] && [ "${SD:-0}" -ge 100000 ] && [ -e $APPS/$P/ce/files/marker ] && [ ! -e $APPS/$P/ce/cache/cached ]'
+timeout 60 $CLI shell cmd package trim-caches 1000G > $O/trimcaches.txt 2>&1; echo "rc=$?" >> $O/trimcaches.txt
+chk "... caches freed (trim-caches): emptied, its files stay" 'grep -qx rc=0 $O/trimcaches.txt && starter --es cmd sizes && swait $SL $SN "ST sizes" 10 && read SA SD SC <<< "$(sizes)" && [ "${SC:-1}" -lt 300000 ] && [ "${SD:-0}" -ge 100000 ] && [ -e $APPS/$P/ce/files/marker ] && [ ! -e $APPS/$P/ce/cache/cached ]'
 # the debug app (the developer options' "Select debug app"): ActivityManager's, kept in Settings.Global debug_app; one at a time
 starter --es cmd debugapp --es on 1; $CLI shell dumpsys activity processes > $O/debugapp.txt 2>&1
 chk "debug app: set in ActivityManager and kept (Settings.Global debug_app)" 'swait $SL $SN "ST debugapp $P\$" 10 && grep -q "mDebugApp=$P/" $O/debugapp.txt'
