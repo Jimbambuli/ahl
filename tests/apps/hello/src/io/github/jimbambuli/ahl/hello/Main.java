@@ -35,6 +35,8 @@ public class Main extends Activity {
         label.setTextSize(24);
         EditText edit = new EditText(this);
         edit.setHint("Type here");
+        // its focus (clipboard.sh: a click of the desktop's pointer into it, then Ctrl+V)
+        edit.setOnFocusChangeListener((v, f) -> log("edit focus " + f + " in touch mode " + v.isInTouchMode()));
         edit.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
             public void onTextChanged(CharSequence s, int a, int b, int c) {}

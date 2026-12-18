@@ -47,6 +47,8 @@ public class Main extends Activity {
         log("create " + getClass().getSimpleName() + " density " + getResources().getDisplayMetrics().densityDpi + " " + getString(R.string.bucket));
         log("mode " + getClass().getSimpleName() + (isInMultiWindowMode() ? " multi-window" : " fullscreen"));   // freeform task or a phone's (W4)
         look();
+        try (java.io.FileOutputStream o = new java.io.FileOutputStream(new java.io.File(getFilesDir(), "out-R6d.txt"))) { o.write("file-out-R6d\n".getBytes()); }
+        catch (java.io.IOException x) { log("file " + x); }
         content();
         getWindow().getDecorView().setOnDragListener(this::drag);   // drops from the desktop (W10)
         // the header the desktop does not draw (W2): its height as the captionBar inset of the window
@@ -57,16 +59,21 @@ public class Main extends Activity {
         });
     }
     /** A drag from the app (W10): a press on "carry" moved by 10 px starts a drag within the window with the text "carried";
-     *  on "fling" a global drag (DRAG_FLAG_GLOBAL) with the text "flung-W10", which other clients may take. */
+     *  on "fling" a global drag (DRAG_FLAG_GLOBAL) with the text "flung-W10", which other clients may take; on "link" a
+     *  global drag of a link (https), on "file" one of the app's own file (its provider Files, the URI granted for reading:
+     *  DRAG_FLAG_GLOBAL_URI_READ). */
     View carry() { return carry(0xff447799, "carry", "carried", 0); }
-    View carry(int color, String name, String text, int flags) {
+    View carry(int color, String name, String text, int flags) { return carry(color, name, android.content.ClipData.newPlainText("", text), flags); }
+    static final android.net.Uri LINK = android.net.Uri.parse("https://example.org/linked-R6d");
+    static final android.net.Uri FILE = android.net.Uri.parse("content://io.github.jimbambuli.ahl.win.files/out-R6d.txt");
+    View carry(int color, String name, android.content.ClipData clip, int flags) {
         View v = block(color, name, () -> { });
         float[] at = new float[2];
         v.setOnTouchListener((x, e) -> {
             if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) { at[0] = e.getX(); at[1] = e.getY(); }
             else if (e.getActionMasked() == android.view.MotionEvent.ACTION_MOVE && Math.hypot(e.getX() - at[0], e.getY() - at[1]) > 10 && at[0] >= 0) {
                 at[0] = -1;
-                log("drag start " + x.startDragAndDrop(android.content.ClipData.newPlainText("", text), new View.DragShadowBuilder(x), null, flags) + " tool " + e.getToolType(0));
+                log("drag start " + x.startDragAndDrop(clip, new View.DragShadowBuilder(x), null, flags) + " tool " + e.getToolType(0));
                 if (name.equals("drop")) x.postDelayed(() -> { log("cancel drag"); x.cancelDragAndDrop(); }, 300);   // cancelDragAndDrop
             } else if (e.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL) log(name + " cancel");
             return true;
@@ -88,6 +95,7 @@ public class Main extends Activity {
             case android.view.DragEvent.ACTION_DROP: {
                 android.net.Uri u = e.getClipData().getItemAt(0).getUri();
                 if (u == null) { log("drop " + n + " text " + e.getClipData().getItemAt(0).getText()); return true; }
+                if (!"content".equals(u.getScheme())) { log("drop " + n + " link " + e.getClipDescription().getMimeType(0) + " " + u); return true; }
                 // a file (15b): not readable before the permissions are taken, then readable (as the CTS drag targets do)
                 log("drop " + n + " file " + e.getClipDescription().getMimeType(0) + " before take " + read(u));
                 android.view.DragAndDropPermissions p = requestDragAndDropPermissions(e);
@@ -140,7 +148,10 @@ public class Main extends Activity {
                 block(0xff224466, "back", () -> log("moveTaskToBack " + moveTaskToBack(true))), capture(),
                 block(0xff996633, "icon", this::icon), block(0xff6633cc, "clear", () -> { Step.phase = 0; start(StepB.class); }),
                 row(block(0xff339966, "glass", () -> start(Glass.class)), block(0xffcc9900, "coords", () -> start(Coords.class)),
-                        block(0xff5599dd, "client", () -> { Up.phase = 0; startActivityForResult(new Intent(this, Up.class), 7); })), block(0xff66ccaa, "watch", this::watch), row(carry(), carry(0xffcc3366, "fling", "flung-W10", View.DRAG_FLAG_GLOBAL), carry(0xff6699ff, "drop", "dropped", 0)), text());
+                        block(0xff5599dd, "client", () -> { Up.phase = 0; startActivityForResult(new Intent(this, Up.class), 7); })), block(0xff66ccaa, "watch", this::watch), row(carry(), carry(0xffcc3366, "fling", "flung-W10", View.DRAG_FLAG_GLOBAL), carry(0xff6699ff, "drop", "dropped", 0)),
+                row(carry(0xff7733aa, "link", android.content.ClipData.newRawUri("", LINK), View.DRAG_FLAG_GLOBAL),
+                        carry(0xff33aa77, "file", new android.content.ClipData("file", new String[] {"text/plain"}, new android.content.ClipData.Item(FILE)),
+                                View.DRAG_FLAG_GLOBAL | View.DRAG_FLAG_GLOBAL_URI_READ)), text());
         root.setOnTouchListener((v, e) -> pen(e)); root.setOnHoverListener((v, e) -> pen(e));   // a stylus beside the blocks (W15)
         setContentView(root);
     }

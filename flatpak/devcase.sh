@@ -31,6 +31,11 @@
 #          with another key) as a system update of the world: its fingerprints change and the PackageManager takes its upgrade
 #          path once (package cache, the starter app's new certificate with its data kept, the boot dexopt boot-after-ota);
 #          at the next start without a change the same fingerprints, no upgrade and no boot dexopt
+#   dnd    an APK dragged onto the starter app's window (SA5): the real starter app's window on a test session's desktop (KWin
+#          or, with FP_COMPOSITOR=mutter, Mutter, on the caller's private runtime directory, as win), a program of the desktop
+#          outside the Flatpak (testdnd --ft, flatpak/devdnd.sh: a file manager) drags a file the Flatpak does not see onto it as
+#          a FileTransfer of the session's document portal; the broker retrieves it in the Flatpak's sandbox (no right of the
+#          manifest), the starter takes the drop and installs the APK without a question (natively the parts dnd, dndmutter)
 #   win    hello's window on a desktop: a test session of KWin (kwin_wayland --virtual) or, with FP_COMPOSITOR=mutter, of
 #          Mutter (mutter --headless, its screenshot a frame of its screen cast: tests/smoke/mutterseat.py over a PipeWire of
 #          the session) on the caller's runtime directory, which must be a private one (never the user's session); the
@@ -189,7 +194,7 @@ REF=${FP_REF:-io.github.Jimbambuli.ApkStarter//test099}; ID=${REF%//*} BR=${REF#
 mkdir -p $O/apk; for a in hello gamepad senstest loctest bt systest web camtest camtest2 ststarter st isoapp isoapp2 isoshare isoshare2 isotest prov work hellooverlay evtest shell shell2 nbtest nattest libdirx libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms mod st_dbg; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
 [ -n "$FP_STARTER_APK" ] && cp $FP_STARTER_APK $O/apk/starter.apk
 [ $C = update ] && [ -z "$FP_UPDATE_COMMIT" ] && { echo "devcase.sh update: FP_UPDATE_COMMIT, the commit to update to" >&2; exit 2; }
-{ [ $C = win ] || [ $C = camdialog ] || [ $C = arm64win ] || [ $C = microg ] || [ $C = gamepad ] || [ $C = setup ] || [ $C = setupneg ]; } && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh $C: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
+{ [ $C = win ] || [ $C = dnd ] || [ $C = camdialog ] || [ $C = arm64win ] || [ $C = microg ] || [ $C = gamepad ] || [ $C = setup ] || [ $C = setupneg ]; } && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh $C: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
 COMP=${FP_COMPOSITOR:-kwin}; case $COMP in kwin|mutter) ;; *) echo "devcase.sh: FP_COMPOSITOR kwin or mutter" >&2; exit 2;; esac
 cp $F/devcase-in.sh $O/in.sh; cp $S/pidns.sh $S/datapath.sh $S/lazyend.sh $S/lmkd.sh $S/rpcrace.sh $S/rpcrace.py $S/campid.sh $S/nspid.py $S/arm64check.sh $S/microgcheck.sh $S/viewdump.py $O/
 # every case under a home of its own, short enough for the sockets' paths (the data directory at most 78 bytes): the data
@@ -199,7 +204,8 @@ RH=$(mktemp -d /tmp/ahlh.XXXXXX); export HOME=$RH; HT=$RH/.var/app/$ID/sandbox; 
 case $C in setup*) cp $F/../tests/probes/setup/setupcheck.sh $O/; rm -f $O/apk/gapp.apk $O/shot-want; [ -z "$FP_GAPP" ] || cp $FP_GAPP $O/apk/gapp.apk; echo "$FP_GPKG" > $O/gpkg
   [ $C = setup ] || [ -n "$FP_STARTER_APK" ] || { echo "devcase.sh setupneg: FP_STARTER_APK, the variant of the starter app" >&2; exit 2; };; esac
 [ $C = microg ] && { mkdir -p $O/microg; cp ${FP_MICROG:?the directory with the APKs of microG}/*.apk $O/microg/ || exit 2; }   # into the Flatpak with OUTDIR
-DD=; { [ $C = pidns ] || [ $C = docfile ]; } && DD=$(mktemp -d /tmp/ahl-doc.XXXXXX)
+DD=; { [ $C = pidns ] || [ $C = docfile ] || [ $C = dnd ]; } && DD=$(mktemp -d /tmp/ahl-doc.XXXXXX)
+[ $C = dnd ] && cp $O/apk/hello.apk $DD/   # dnd: the APK a file manager offers, where the Flatpak does not see it
 rm -f $O/reset-want $O/reset-done $O/shot-now $O/shot-done $O/shot.png $O/areas.txt $O/portal-end-now $O/world-ended $O/reuse-want $O/reuse.txt $O/in-done   # an earlier run's in the same directory
 [ $C = pidns ] && { bash $O/pidns.sh host $O & }   # outside the Flatpak: the pid the probe names, held in the world's pid namespace
 HS=; if [ $C = download ]; then   # outside the Flatpak: the local HTTP server (the network the manifest shares), its port in OUTDIR/port
@@ -264,7 +270,7 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlwin ] && break; sleep 0.2; done; export WAYLAND_DISPLAY=ahlwin
     ( for i in $(seq 1200); do [ -e '$O'/shot-now ] && break; sleep 0.25; done
       [ '$COMP' = kwin ] && QT_QPA_PLATFORM=wayland spectacle -b -n -f -o '$O'/shot.png > /dev/null 2>&1; : > '$O'/shot-done ) & fi
-  if [ '$C' = win ]; then   # the desktop: the compositor of this session; its screenshot when in.sh asks (hello shown)
+  if [ '$C' = win ] || [ '$C' = dnd ]; then   # the desktop: the compositor of this session; win: its screenshot when in.sh asks (hello shown); dnd: devdnd.sh
     if [ '$COMP' = kwin ]; then
       KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen --socket ahlwin --width 1600 --height 1400 > '$O'/compositor.log 2>&1 &
     else   # a PipeWire of the session for the screen cast; WirePlumber leaves the computer'"'"'s devices alone (as window.sh)
@@ -275,7 +281,8 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
       XDG_CONFIG_HOME='$O'/cfg wireplumber > '$O'/wireplumber.log 2>&1 &
       GSETTINGS_BACKEND=memory mutter --headless --wayland --no-x11 --wayland-display ahlwin --virtual-monitor 1600x1400@60 > '$O'/compositor.log 2>&1 & fi
     for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlwin ] && break; sleep 0.2; done; export WAYLAND_DISPLAY=ahlwin
-    ( for i in $(seq 1200); do [ -e '$O'/shot-now ] && break; sleep 0.25; done
+    [ '$C' = dnd ] && { bash '$F'/devdnd.sh '$O' '$COMP' '${FP_APKS%/broker}'/own/bin '$DD'/hello.apk > '$O'/devdnd.txt 2>&1 & }
+    [ '$C' = win ] && ( for i in $(seq 1200); do [ -e '$O'/shot-now ] && break; sleep 0.25; done
       if [ '$COMP' = kwin ]; then QT_QPA_PLATFORM=wayland spectacle -b -n -f -o '$O'/shot.png > /dev/null 2>&1
         python3 -I '$S'/windowshot.py '$O'/shot.png 2a7f62 > '$O'/areas.txt 2>&1
         bash '$F'/devpointer.sh '$O' kwin '${FP_APKS%/broker}'/own/bin/fakein
@@ -519,6 +526,13 @@ case $C in
     chk "a second app (gamepad) is a second toplevel; its task, resized to 600x700 at 0,0, lies over hello's on the display (at $X1, $W1 wide)" "[ -n '$T2' ] && grep -q 'hwc3-wayland: task $T2 at 0,0 600x700' $O/logcat.txt && [ '${X1:-999}' -lt 600 ]"
     # hello's window is the desktop's top one: its pixels span its width; pixels of hello in gamepad's window would reach beyond
     chk "... each window shows the layers of its task only: hello's pixels span hello's window ($W1 wide) and no more" "awk -v w='$W1' '\$1 == \"area\" {if (!n++ || \$2 < l) l = \$2; if (\$2 + \$4 > r) r = \$2 + \$4} END {exit !(n && r - l > w - 16 && r - l <= w + 8)}' $O/areas.txt";;
+  dnd) P=io.github.jimbambuli.apkstarter TD=$(grep -oE "hwc3-wayland: task [0-9]+: app $P " $O/logcat.txt | head -1 | awk '{print $3}' | tr -d :)
+    chk "the starter app's window (MainActivity) is shown on the test session's $COMP" "[ -n '$TD' ] && grep -qE 'hwc3-wayland: -> broker: shown $TD( |\$)' $O/logcat.txt"
+    chk "a program of the desktop outside the Flatpak offers an APK the Flatpak does not see as a FileTransfer of the session's document portal" "grep -q 'testdnd .* filetransfer key' $O/testdnd.log"
+    chk "... dragged onto the starter's window: the broker retrieves it from the document portal in the Flatpak's sandbox (no right of the manifest)" "grep -q 'desktop drag: the desktop.s drag [0-9]*: 1 files of the document portal.s transfer' $O/broker.log && grep -qE 'desktop drag: the desktop.s drag [0-9]* dropped at .*: 1 items' $O/broker.log"
+    chk "... the starter takes the drop and installs it without a question (SA5): hello installed by the starter" "grep -q 'broker: installed io.github.jimbambuli.ahl.hello uid [0-9]* .* by $P' $O/broker.log"
+    chk "... the desktop's program hears its drag finished (the drop consumed)" "grep -q 'testdnd .* finished' $O/testdnd.log && grep -qE 'desktop drag: the desktop.s drag [0-9]* ended: consumed' $O/broker.log"
+    chk "the starter app does not crash" "! grep -aqs 'FATAL EXCEPTION' $O/log/$P.log";;
   session)
     chk "hello runs (its process forked by AOSP's zygote in a portal sub-sandbox)" "grep -q 'system zygote: io.github.jimbambuli.ahl.hello uid [0-9]* seq [0-9]* forked by AOSP.s zygote' $O/broker.log"
     chk "the session's Flatpak portal ends: the broker ends at once, the world's sandbox with it (no abort of system_server)" \

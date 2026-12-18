@@ -32,6 +32,9 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info" />
         </receiver>
+        <!-- its own file for its drag of a file (Main "file"): granted with the drag -->
+        <provider android:name="io.github.jimbambuli.ahl.win.Files" android:authorities="io.github.jimbambuli.ahl.win.files"
+            android:exported="false" android:grantUriPermissions="true" />
     </application>
     <instrumentation android:name="io.github.jimbambuli.ahl.win.Nodes" android:targetPackage="io.github.jimbambuli.ahl.win" />
 </manifest>
