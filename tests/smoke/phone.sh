@@ -8,7 +8,8 @@
 #    app dev (public SDK) sees the SIM ready with its operator (MCC/MNC from the IMSI and the SIM's files, the service provider's
 #    name), the network's operator and name, in service on LTE, the signal from ModemManager's measurements, the own number
 #    (READ_PHONE_NUMBERS), one active subscription; the signal and the registration change as ModemManager's do (callbacks);
-#    without READ_PHONE_NUMBERS the app gets no number; the HAL's log never names the numbers;
+#    an app without READ_PHONE_STATE (dev2) gets neither the number nor the identifiers (dev holds the SMS role: the only app that
+#    qualifies, AOSP's fallback holder, whose role reads them); the HAL's log never names the numbers;
 #  - world 2, a modem without a SIM: the features, the SIM absent, out of service;
 #  - world 3, ModemManager without a modem: no telephony feature, as a device without telephony; the packages of the uid radio
 #    (TeleService and TelephonyProvider) hidden at its start, no phone process (owner's decision P2 of 18.12.2026);
@@ -34,7 +35,7 @@ step() {   # NAME REGEX [S]: a line of the app since mark comes within S seconds
 }
 stepped() { grep -qx "$1 ok" $O/steps.txt; }
 # COMMANDS: a new activity runs them (Main), in a task of its own (one that watches stays)
-run() { sh activity start-activity -f 0x18000000 -n $P/.Main --es url "$1" >> $O/drive.txt 2>&1; }
+run() { sh activity start-activity -f 0x18000000 -n $P/io.github.jimbambuli.ahl.dev.Main --es url "$1" >> $O/drive.txt 2>&1; }
 # state NAME FILE: the app's telephony state (Tel "state") into OUTDIR/FILE
 state() { mark; run telstate; step $1 'DEV done telstate' 30; since > $O/$2; }
 WENV="--setenv DBUS_SYSTEM_BUS_ADDRESS unix:path=$O/sysbus"
@@ -67,10 +68,11 @@ sleep 2; state state a-state.txt
 mark; c rsrp -125; step signal-weak 'DEV tel cb signal 1 .*rsrp=-125' 30
 mark; c gpp RegistrationState 0; step out-of-service 'DEV tel cb service 1 ' 30
 mark; c gpp RegistrationState 5; step roaming 'DEV tel cb service 0 .* roaming true' 30
-# without READ_PHONE_STATE
-sh package revoke $P android.permission.READ_PHONE_STATE >> $O/drive.txt 2>&1; sh package revoke $P android.permission.READ_PHONE_NUMBERS >> $O/drive.txt 2>&1
-sh activity force-stop $P >> $O/drive.txt 2>&1; state state-noperm a-noperm.txt
-{ sh appops get $P; sh role get-role-holders android.app.role.SMS; dumpsys package $P | grep -A30 'runtime permissions:'; } > $O/a-noperm-grants.txt 2>&1
+# an app without READ_PHONE_STATE: dev2 (no permissions; dev holds the SMS role as the only app that qualifies, AOSP's fallback
+# holder, which reads the number and the identifiers as on a device: its role's app ops WRITE_SMS, READ_DEVICE_IDENTIFIERS)
+install_apks $B/dev2.apk
+P1=$P; P=$P1"2"; state state-noperm a-noperm.txt; P=$P1
+sh role get-role-holders android.app.role.SMS > $O/a-smsrole.txt 2>&1
 dumpsys telephony.registry > $O/a-registry.txt 2>&1
 dumpsys activity processes > $O/a-processes.txt 2>&1
 sh package list packages -U > $O/a-installed.txt 2>&1
@@ -100,8 +102,8 @@ chk "world 1: in service on LTE" "grep -q 'DEV tel service = 0 22801' $A && grep
 chk "world 1: the own number" "grep -q 'DEV tel line1 = +41790000001' $A"
 chk "world 1: the signal from ModemManager's LTE values" "grep -qE 'DEV tel signal = [1-4] \\[CellSignalStrengthLte: rssi=-7[01] rsrp=-95 rsrq=-10 rssnr=12 ' $A"
 chk "world 1: one active subscription in slot 0" "grep -qE 'DEV tel subs = [0-9]+ 0 ' $A"
-chk "world 1: no SMS, no calls, no data" "grep -q 'DEV tel capable = false ' $A"
-chk "world 1: without READ_PHONE_STATE no own number" "grep -q 'DEV tel line1 = SecurityException' $O/a-noperm.txt"
+chk "world 1: an app without READ_PHONE_STATE gets no own number and no identifiers" "grep -q 'DEV tel line1 = SecurityException' $O/a-noperm.txt && grep -q 'DEV tel imei = SecurityException' $O/a-noperm.txt && grep -q 'DEV tel imsi = SecurityException' $O/a-noperm.txt"
+chk "world 1: the SMS role: dev, the only app that qualifies (AOSP's fallback holder)" "grep -qx 'io.github.jimbambuli.ahl.dev' $O/a-smsrole.txt"
 chk "world 1: the phone process runs (uid radio)" "grep -q 'com.android.phone/1001' $O/a-processes.txt"
 chk "world 1: the HAL served and its log names no number, ICCID or IMSI" "grep -aq 'ahl_radio: serving' $O/a-logcat.txt && ! grep -aE 'ahl_radio|ahl_modem' $O/a-logcat.txt $O/a-hal.log | grep -qE '41790000001|8941000000000000001|228010000000001'"
 chk "world 2: features telephony" "grep -q 'DEV tel features true ' $O/b-state.txt"

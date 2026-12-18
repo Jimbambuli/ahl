@@ -28,6 +28,7 @@ final class SystemServices {
     private static com.android.server.VpnManagerService vpnManager;
     private static com.android.server.webkit.WebViewUpdateService webView;
     private static com.android.server.media.MediaRouterService mediaRouter;
+    private static com.android.server.TelephonyRegistry telephonyRegistry;
 
     interface Step { void run() throws Throwable; }
 
@@ -175,7 +176,7 @@ final class SystemServices {
         steps.put("schedulingpolicy", () -> android.os.ServiceManager.addService("scheduling_policy",
                 new com.android.server.os.SchedulingPolicyService()));
         steps.put("telephonyregistry", () -> android.os.ServiceManager.addService("telephony.registry",
-                new com.android.server.TelephonyRegistry(ctx, new com.android.server.TelephonyRegistry.ConfigurationProvider())));
+                telephonyRegistry = new com.android.server.TelephonyRegistry(ctx, new com.android.server.TelephonyRegistry.ConfigurationProvider())));
         steps.put("accounts", () -> ssm.startService("com.android.server.accounts.AccountManagerService$Lifecycle"));
         steps.put("content", () -> ssm.startService("com.android.server.content.ContentService$Lifecycle"));
         steps.put("providers", () -> ams.getContentProviderHelper().installSystemProviders());
@@ -398,6 +399,10 @@ final class SystemServices {
                 catch (Throwable e) { D.log("system services: VPN manager ready: " + android.util.Log.getStackTraceString(e)); }
                 if (webViewPrep != null) com.android.internal.util.ConcurrentUtils.waitForFutureNoInterrupt(webViewPrep, "WebViewFactoryPreparation");
                 ssm.startBootPhase(trace, SystemService.PHASE_THIRD_PARTY_APPS_CAN_START);
+                // :3529-3533: TelephonyRegistry hears the default subscription's changes (ACTION_DEFAULT_SUBSCRIPTION_CHANGED):
+                // without it a listener of the default subscription gets no change after its first state (run R12D b3)
+                try { if (telephonyRegistry != null) telephonyRegistry.systemRunning(); }
+                catch (Throwable e) { D.log("system services: telephony registry running: " + android.util.Log.getStackTraceString(e)); }
                 try { if (mediaRouter != null) mediaRouter.systemRunning(); }   // :3538-3542
                 catch (Throwable e) { D.log("system services: media router running: " + android.util.Log.getStackTraceString(e)); }
             }, trace);
