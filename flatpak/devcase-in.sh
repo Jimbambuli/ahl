@@ -122,7 +122,12 @@ case $C in
     sh package install -S $(stat -c %s $A/evtest.apk) < $A/evtest.apk > $O/install.txt 2>&1
     sh activity start-activity -W -n io.github.jimbambuli.ahl.evtest/.Main --ez io.github.jimbambuli.ahl.headless true > $O/start.txt 2>&1
     for i in $(seq 600); do grep -qs 'EV alarm set' $O/logcat.txt && break; sleep 0.1; done
+    # one change of the desktop after the other, as the part events: the zone only once the app has the battery's level.
+    # Both at once raced in AOSP's ActivityManager: its thread, in a pass over the broadcast queues for the battery's
+    # broadcast and waiting for its lock while TIMEZONE_CHANGED was sent, delivered that before its message UPDATE_TIME_ZONE
+    # (BroadcastController queues it ahead of the broadcast on the same thread), so the app saw the old zone (R21)
     echo 'set /org/freedesktop/UPower/devices/DisplayDevice org.freedesktop.UPower.Device Percentage 15.0' > $O/ev.ctl
+    for i in $(seq 300); do grep -qs 'EV registered android.intent.action.BATTERY_CHANGED level 15' $O/logcat.txt && break; sleep 0.1; done
     echo 'set /org/freedesktop/timedate1 org.freedesktop.timedate1 Timezone "Asia/Tokyo"' > $O/ev.ctl
     for i in $(seq 300); do grep -qs 'EV registered android.intent.action.TIMEZONE_CHANGED' $O/logcat.txt && break; sleep 0.1; done
     grep -h 'EV ' $O/logcat.txt > $O/app.txt;;
