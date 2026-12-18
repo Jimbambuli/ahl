@@ -89,17 +89,17 @@ sync_vendor() {
 }
 build() {
   # the AOSP tree is shared by every build of it: patches, vendor sync, m and the output copy under one lock
-  [ -n "${TREELOCK:-}" ] || tree_lock   # bau's queue has taken it
+  [ -n "${TREELOCK:-}" ] || tree_lock   # build's queue has taken it
   sync_manifest || return 1
   apply_series
   check_no_aosp_sed || return 1
   sync_vendor
   # FORCE_BUILD_LLVM_COMPONENTS: AOSP's switch for the host's LLVM and clang from their sources instead of the SDK's prebuilt ones, which need
   # libncurses.so.5 (not on the build machine, not in the Flatpak runtime); llvm-rs-cc of CtsRenderscriptTestCases runs on them.
-  # Every m in this tree sets it (bau --cts too): another value makes Soong analyse everything again.
+  # Every m in this tree sets it (build --cts too): another value makes Soong analyse everything again.
   # ccache for the C/C++ compiles (Soong's CC_WRAPPER, the settings of build/make/core/ccache.mk): a project that a series
   # change rewrites compiles from the cache when its content was built before. Own cache dir and size (not native's).
-  # CC_WRAPPER is part of Soong's analysis: every m in this tree has to set the same value (bau --cts too, aosp_env).
+  # CC_WRAPPER is part of Soong's analysis: every m in this tree has to set the same value (build --cts too, aosp_env).
   (cd $X && aosp_env && source build/envsetup.sh >/dev/null && lunch $LUNCH >/dev/null \
     && nice -n 19 ionice -c3 m -j$(aosp_jobs) $TARGETS) > $LOG.m 2>&1 || { tail -30 $LOG.m | grep -E 'FAILED|error' | head; return 1; }
   local cp="cp -a --reflink=auto"

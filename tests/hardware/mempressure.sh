@@ -2,7 +2,7 @@
 # Memory pressure test "mempressure" of lmkd (AHL 8.3 §6.4, named exception lmkd), for a TEST MACHINE ONLY: it drives the
 # whole machine short of memory for up to 90 s (tests/hardware/mempress.py: anonymous memory down to 256 MB available, or
 # into its swap). On a desktop in use that stalls every program, and systemd-oomd or the kernel's OOM killer may end any of
-# them. It is no smoke part for that reason (bau runs every part); without pressure the part lmkd checks the same world.
+# them. It is no smoke part for that reason (build runs every part); without pressure the part lmkd checks the same world.
 # The world as the smoke parts start it (world.sh), three apps: isoapp2 on top, isoapp before it, hello a cached process.
 #  - 20 s without pressure: lmkd ends nothing, ActivityManagerService's memory level is normal;
 #  - under pressure: lmkd ends a cached process (its log line "Kill ... oom_score_adj N", N of a cached process), counted
@@ -14,7 +14,7 @@
 # The world needs the machine's Vulkan GPU to come up to its apps (SurfaceFlinger); on a test machine without one
 # lmkdpressure.sh checks lmkd alone.
 # usage: THIS_IS_A_TEST_MACHINE=1 bash mempressure.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
-#   TREE: a built tree (bau), e.g. copied from the build machine with its links followed (tar -h).
+#   TREE: a built tree (build), e.g. copied from the build machine with its links followed (tar -h).
 [ "$THIS_IS_A_TEST_MACHINE" = 1 ] || { echo "This test drives the whole machine short of memory: run it on a test machine only, with THIS_IS_A_TEST_MACHINE=1."; exit 3; }
 [ -d "$1" ] && [ -n "$2" ] || { sed -n '2,18p' "$0"; exit 2; }
 HERE=$(cd "$(dirname "$0")" && pwd)

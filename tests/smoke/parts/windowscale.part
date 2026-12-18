@@ -1,7 +1,7 @@
 # smoke part windowscale: the part window (window.sh) on a desktop with a fractional scale (KWin's virtual output at 1.5,
 # AHL_TEST_SCALE): the display has the output's pixels, the density is 160 dpi times the scale (ahl.DesktopTasks), clicks,
 # the wheel and the desktop's sizes in logical pixels reach the app at its pixels.
-# bau sources it in its group in the order of `order`; part() runs it under guard (limit: its bound in s, default 300)
+# build sources it in its group in the order of `order`; part() runs it under guard (limit: its bound in s, default 300)
 group=3
 order=267
 limit=420   # s, guard's bound (default 300): layers, a YCbCr layer and two crash dialogs besides the windows

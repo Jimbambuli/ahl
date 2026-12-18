@@ -1,7 +1,7 @@
 # smoke part cursor: the pointer's look over an app's window (the desktop's shapes from Android's pointer icons, an app's own
 # bitmap, the resize band's arrows, the default arrow at an enter from another client's window) and the window's minimal size
 # (the task's, set_min_size) in the Wayland bridge (cursor.sh, a KWin test session; pendencies 3ai, 3aj).
-# bau sources it in its group in the order of `order`; part() runs it under guard (limit: its bound in s, default 300)
+# build sources it in its group in the order of `order`; part() runs it under guard (limit: its bound in s, default 300)
 group=2
 order=269
 files="cursor.sh mutterseat.py windowshot.py"

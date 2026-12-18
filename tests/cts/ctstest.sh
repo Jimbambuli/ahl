@@ -157,7 +157,7 @@ for line in "${LIST[@]}"; do read -r apk runner tests <<< "$line"
   # "all files access" (MANAGE_EXTERNAL_STORAGE) for the modules that declare it: its app op, as the user allows it in the
   # settings (broker: only with the permission declared)
   < /dev/null timeout 10 $CLI shell cmd appops set $p MANAGE_EXTERNAL_STORAGE allow > /dev/null 2>&1
-  # The media files of the package, which its AndroidTest.xml pushes to /sdcard/test (MediaPreparer; bau --cts fetches
+  # The media files of the package, which its AndroidTest.xml pushes to /sdcard/test (MediaPreparer; build --cts fetches
   # them). An app sees of the shared storage its own directories only (box.sh; all files access is the open function
   # `files`, tests/smoke/new-path-open.txt), so they go into the package's own directory there, and the tests get the place
   # with the CTS' own argument for it (media-path: WorkDirBase.getMediaDirString).

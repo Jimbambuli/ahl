@@ -30,7 +30,7 @@
 # nothing to keep), the sandboxes' views; layout.sh.
 # The broker gets from here what the Android world may use of the desktop, never more: PipeWire for the audio HAL
 # (AHL_PIPEWIRE: $XDG_RUNTIME_DIR/pipewire-0) and desktop entries (AHL_DESKTOP_DATA: $XDG_DATA_HOME, in a Flatpak "portal");
-# each can be set beforehand (empty: not given). Tree: the directory above this script (bau's tree), or AHL_TREE.
+# each can be set beforehand (empty: not given). Tree: the directory above this script (build's tree), or AHL_TREE.
 set -e
 T=${AHL_TREE:-$(cd "$(dirname "$0")/.." && pwd)}; export AHL_TREE=$T   # for the broker command, which runs the resolved $AHL_B/ahl
 D=${XDG_DATA_HOME:-$HOME/.local/share}

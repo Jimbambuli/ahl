@@ -1,6 +1,6 @@
 #!/bin/bash
-# bau: build every component with a content key, reuse it from the store if present, assemble a runnable tree, smoke test.
-# usage: bau [--arch x86_64|aarch64] [--no-smoke] [--keep-going] [--cts] [--keys] [--parts a,b,c]
+# build: build every component with a content key, reuse it from the store if present, assemble a runnable tree, smoke test.
+# usage: build [--arch x86_64|aarch64] [--no-smoke] [--keep-going] [--cts] [--keys] [--parts a,b,c]
 #   --parts a,b,c: only these smoke parts (the names of tests/smoke/parts/*.part, e.g. sysserv,window,e2e); dexopt runs always (its image is the
 #     one of the others), device only when named
 #   --keys: only the components' keys (no build, no tree)
@@ -16,13 +16,13 @@
 # Each recipe components/<c>.sh defines DEPS, keytext() and build() (writes into $OUT; deps at $D_<dep>).
 set -eo pipefail
 R=$(cd "$(dirname "$0")" && pwd -P)
-BASE=${AHL_BASE:-$HOME/ahl-build}               # base dir on the build machine: helper programs (bin), run slots (lauf.lock.N)
+BASE=${AHL_BASE:-$HOME/ahl-build}               # base dir on the build machine: helper programs (bin), run slots (run.lock.N)
 C=${AHL_WORK:-$BASE/work}                       # work dir on the build machine (AOSP tree, ccache, build dirs)
 X=${AHL_AOSP:-$C/aosp64}                         # AOSP tree of the product ahl_x86_64 (components/aosp.sh); $C/aosp is the one of aosp_x86_64
 JDK=${AHL_JDK:-$C/src/jdk21}
 STORE=${AHL_STORE:-$C/store}
 BUILD=${AHL_BUILD:-$C/build}                  # persistent build dirs (meson); own value per checkout when several build at once
-LOGD=${AHL_LOG:-$C/log/bau}
+LOGD=${AHL_LOG:-$C/log/build}
 ARCH=x86_64; SMOKE=1; CTS=0; KEEP_GOING=; KEYS=0; PARTS=
 while [ $# -gt 0 ]; do case $1 in --arch) ARCH=$2; shift;; --parts) PARTS=,$2,; shift;; --no-smoke) SMOKE=0;; --keep-going) KEEP_GOING=1;; --cts) CTS=1;; --keys) KEYS=1;; *) echo "unknown: $1"; exit 2;; esac; shift; done
 TREE=${AHL_TREE:-$C/tree-$ARCH}
@@ -38,14 +38,14 @@ mkdir -p $STORE $LOGD $BUILD
 
 hashfiles() { (cd $R && find "$@" -type f | LC_ALL=C sort | xargs -r sha256sum); }
 
-# build machine slots: lauf.lock.1..NSLOTS, each <= 4 cores; held only while building. NSLOTS per machine: 4 as before (24 threads), with 32 or
+# build machine slots: run.lock.1..NSLOTS, each <= 4 cores; held only while building. NSLOTS per machine: 4 as before (24 threads), with 32 or
 # more threads a quarter of them (40 cores: 10 slots); AHL_SLOTS sets it. Locks and store are files of the machine ($BASE, $C): every build machine has its own.
 NSLOTS=${AHL_SLOTS:-$(( $(nproc) >= 32 ? $(nproc) / 4 : 4 ))}
 declare -a HELD=()
 SQ_BASE=$BASE SQ_SLOTS=$NSLOTS; . $R/tools/slotq.sh   # the slots' queue (first come, first served), shared with bin/slot.sh
-# Locks are held by a helper process (flock -o: its own child does not have the lock), never by an fd of bau: the programs bau
+# Locks are held by a helper process (flock -o: its own child does not have the lock), never by an fd of build: the programs build
 # starts (test compositors, daemons) would inherit such an fd, and one that outlives its test keeps the lock for good (7.12.:
-# a test kwin_wayland of 6.12. held lauf.lock.1 on build host). The helper ends with bau (tail --pid).
+# a test kwin_wayland of 6.12. held run.lock.1 on build host). The helper ends with build (tail --pid).
 # lock_hold FILE: one try; on success LOCKPID is the helper's pid
 lock_hold() {
   local i
@@ -62,7 +62,7 @@ lock_free() { local p; for p in "$@"; do grep -qa 'lock' /proc/$p/cmdline 2> /de
 # inherited fd of an ended one)
 busy_slots() {
   local n i
-  for n in $(seq 1 $NSLOTS); do i=$(stat -c %i $BASE/lauf.lock.$n 2> /dev/null) || continue
+  for n in $(seq 1 $NSLOTS); do i=$(stat -c %i $BASE/run.lock.$n 2> /dev/null) || continue
     awk -v i=":$i" -v n=$n 'index($6, i) && substr($6, length($6) - length(i) + 1) == i {printf "%s:pid%s ", n, $5}' /proc/locks; done
 }
 # all or nothing, one try (no one waits while holding part of the slots: no deadlock between builds)
@@ -70,7 +70,7 @@ try_slots() {
   local n
   [ ${#HELD[@]} -ge $1 ] && return 0
   for n in $(seq 1 $NSLOTS); do
-    lock_hold $BASE/lauf.lock.$n && HELD+=($LOCKPID)
+    lock_hold $BASE/run.lock.$n && HELD+=($LOCKPID)
     [ ${#HELD[@]} -ge $1 ] && return 0
   done
   lock_free "${HELD[@]}"; HELD=(); return 1
@@ -79,28 +79,28 @@ try_slots() {
 # good (a leftover process) does not block the build
 SLOT_WAIT=${AHL_SLOT_WAIT:-600}
 slots_waited() {   # slots_waited SECONDS N: prints the new N
-  if [ $(($1 % SLOT_WAIT)) = 0 ]; then echo "bau: waited $1 s for $2 slots, busy: $(busy_slots)" >&2; [ $2 -gt 1 ] && { echo $(($2 - 1)); return; }; fi
+  if [ $(($1 % SLOT_WAIT)) = 0 ]; then echo "build: waited $1 s for $2 slots, busy: $(busy_slots)" >&2; [ $2 -gt 1 ] && { echo $(($2 - 1)); return; }; fi
   echo $2
 }
 # take_slots N LABEL: a ticket in the slots' queue; at its turn (front) all N at once, tried every 2 s; the seconds waited
 # in the queue and for the slots go to the log
 take_slots() {
-  local n=$1 t=0 t0=$(date +%s); SQ_LABEL="bau-$2 (pid $$)"
-  sq_join bau-$2 $n; sq_turn 2147483647
+  local n=$1 t=0 t0=$(date +%s); SQ_LABEL="build-$2 (pid $$)"
+  sq_join build-$2 $n; sq_turn 2147483647
   until try_slots $n; do sleep 2; t=$((t + 2)); n=$(slots_waited $t $n); done
-  sq_got; echo "bau: $n slots for $2 after $(( $(date +%s) - t0 )) s ($t s of it at the front)" >&2
+  sq_got; echo "build: $n slots for $2 after $(( $(date +%s) - t0 )) s ($t s of it at the front)" >&2
 }
 release_slots() { lock_free "${HELD[@]}"; HELD=(); sq_leave; }
 # tree_lock: the AOSP tree's lock (waits); TREELOCK is its helper
 tree_lock() { until lock_hold $X-tree.lock; do sleep 5; done; TREELOCK=$LOCKPID; }
-# Stall guard (7.12.: a bare `wait` also waited for the lock helpers, which end only with bau: the smoke groups were done and bau stood still
+# Stall guard (7.12.: a bare `wait` also waited for the lock helpers, which end only with build: the smoke groups were done and build stood still
 # for an hour). AHL_STALL_SECS (default 90, 0 = off) seconds without progress end the run with a report: progress is CPU time of the
 # processes below the given pids, or a changed file in the log dir.
 tree_pids() { local p; for p in "$@"; do echo $p; tree_pids $(pgrep -P $p 2> /dev/null); done; }
 tree_cpu() { local p s=0 x; for p in $(tree_pids "$@"); do x=$(sed 's/^.*) //' /proc/$p/stat 2> /dev/null | awk '{print $12 + $13}'); s=$((s + ${x:-0})); done; echo $s; }
 alive_any() { local p; for p in "$@"; do kill -0 $p 2> /dev/null && return 0; done; return 1; }
 stall_report() {   # stall_report FILE TEXT PID...: what each process waits for (wchan), the lock files' holders, the newest logs
-  { echo "bau: STALLED: $2"; date
+  { echo "build: STALLED: $2"; date
     ps -o pid,ppid,etime,stat,wchan:22,args -p "$(tree_pids "${@:3}" | paste -sd,)" 2> /dev/null | cut -c1-200
     echo "slots busy: $(busy_slots)"; echo "newest logs:"; find $LOGD -type f -printf '%TT %p\n' 2> /dev/null | sort | tail -5; } > $1
   cat $1
@@ -120,13 +120,13 @@ stall_guard() {
 }
 # The AOSP tree takes one build at a time (patches, vendor sync, m, output copy), and one m uses the whole machine (-j nproc), so the
 # builds that need the tree wait in a queue: first come, first served. A ticket is a file in $QDIR (name: nanoseconds since 1970 and the
-# pid of bau; content: pid, label, key, enq = when it joined, run = when it got the tree); the oldest live ticket takes the tree lock
-# (flock, tree_lock) and builds, the others wait without holding anything. A bau whose key is already being built by an older ticket
+# pid of build; content: pid, label, key, enq = when it joined, run = when it got the tree); the oldest live ticket takes the tree lock
+# (flock, tree_lock) and builds, the others wait without holding anything. A build whose key is already being built by an older ticket
 # does not queue a second time: it waits for the result in the store (and takes over when that build ends without one). Light
 # components (java, broker, native, ...) and the smoke parts do not use the queue; the smoke parts still share the slots.
 QDIR=${AHL_QUEUE:-$BASE/queue-$(basename "$(readlink -f $X)")}; MYTICKET=
 tk() { sed -n "s/^$2=//p" $QDIR/$1 2> /dev/null | head -1 || true; }   # tk TICKET FIELD
-queue_live() {   # the live tickets, oldest first; one of a dead bau is removed
+queue_live() {   # the live tickets, oldest first; one of a dead build is removed
   local t; for t in $(ls $QDIR 2> /dev/null | grep -E '^[0-9]{19}-[0-9]+$' | sort); do
     if kill -0 "$(tk $t pid)" 2> /dev/null; then echo $t; else rm -f $QDIR/$t; fi
   done
@@ -150,7 +150,7 @@ queue_leave() {   # the ticket away; the duration of what ran is recorded
   [ -n "$r" ] && { mkdir -p $QDIR; echo "$l $(( $(date +%s) - r ))" >> $QDIR/durations; }
   rm -f $QDIR/$MYTICKET; MYTICKET=; lock_free ${TREELOCK:-}; TREELOCK=
 }
-# queue_enter LABEL KEY DEST: 0 = it is my turn and I hold the tree lock (queue_leave when done); 1 = another bau built the same KEY, DEST is there
+# queue_enter LABEL KEY DEST: 0 = it is my turn and I hold the tree lock (queue_leave when done); 1 = another build built the same KEY, DEST is there
 queue_enter() {
   local label=$1 key=$2 dest=$3 other last= st front cur prog= pt=$(date +%s) t0=$(date +%s)
   mkdir -p $QDIR; trap queue_leave EXIT
@@ -160,30 +160,30 @@ queue_enter() {
     for t in $(queue_live); do [ $t = $MYTICKET ] && break; [ "$(tk $t label)" = $label ] && [ "$(tk $t key)" = $key ] && other=$t; done || true
     if [ -n "$other" ]; then   # the same key is ahead of me: not a second time, its result
       rm -f $QDIR/$MYTICKET; MYTICKET=
-      echo "bau: queue $label ${key:0:12}: another bau (pid $(tk $other pid)) builds it, waiting for its result"
+      echo "build: queue $label ${key:0:12}: another build (pid $(tk $other pid)) builds it, waiting for its result"
       until [ -d $dest ] || [ ! -e $QDIR/$other ] || ! kill -0 "$(tk $other pid)" 2> /dev/null; do sleep 5; done
       [ -d $dest ] && return 1
       continue
     fi
     while :; do
       st=$(queue_status $MYTICKET)
-      [ "$st" = "$last" ] || { echo "bau: queue $label ${key:0:12}: $st"; last=$st; }
+      [ "$st" = "$last" ] || { echo "build: queue $label ${key:0:12}: $st"; last=$st; }
       front=$(queue_live | head -1)
       if [ "$front" = $MYTICKET ]; then
         lock_hold $X-tree.lock && break
-        h=$(awk -v i=":$(stat -c %i $X-tree.lock):" 'index($6 ":", i) {print $5}' /proc/locks | paste -sd' ')   # holder: a helper, `tail --pid=<its bau>`
+        h=$(awk -v i=":$(stat -c %i $X-tree.lock):" 'index($6 ":", i) {print $5}' /proc/locks | paste -sd' ')   # holder: a helper, `tail --pid=<its build>`
         o=$(for p in $h; do tr '\0' ' ' < /proc/$p/cmdline 2> /dev/null | sed -n 's/.*--pid=\([0-9]*\).*/\1/p'; done | paste -sd' ')
         cur="my turn, the tree lock is held by pid ${o:-$h}, cpu $(tree_cpu ${o:-$h})"; front=${o:-$h}; front=${front%% *}
       else front=$(tk $front pid); cur="ahead: pid $front cpu $(tree_cpu $front)"; fi
       if [ "$cur" != "$prog" ]; then prog=$cur; pt=$(date +%s)
       elif [ ${AHL_STALL_SECS:-90} -gt 0 ] && [ $(( $(date +%s) - pt )) -ge ${AHL_STALL_SECS:-90} ]; then
-        { echo "bau: STALLED: queue $label: no progress for ${AHL_STALL_SECS:-90} s ($cur)"; ps -o pid,ppid,etime,stat,wchan:22,args -p "$(tree_pids ${front:-$$} | paste -sd,)" 2> /dev/null | cut -c1-200; } >&2
+        { echo "build: STALLED: queue $label: no progress for ${AHL_STALL_SECS:-90} s ($cur)"; ps -o pid,ppid,etime,stat,wchan:22,args -p "$(tree_pids ${front:-$$} | paste -sd,)" 2> /dev/null | cut -c1-200; } >&2
         queue_leave; exit 1
       fi
       sleep 5
     done
     TREELOCK=$LOCKPID; printf 'run=%d\n' $(date +%s) >> $QDIR/$MYTICKET
-    echo "bau: queue $label ${key:0:12}: my turn after $(( $(date +%s) - t0 )) s"
+    echo "build: queue $label ${key:0:12}: my turn after $(( $(date +%s) - t0 )) s"
     return 0
   done
 }
@@ -212,7 +212,7 @@ for c in $COMPONENTS; do
     printf '%-8s %s  peer  %6d ms\n' $c ${K:0:12} $(( ($(date +%s%N)-T0)/1000000 )); continue
   fi
   if { [ $c = aosp ] || [ $c = device ]; } && ! queue_enter $c $K $DEST; then   # the AOSP tree: one build at a time
-    printf '%-8s %s  shared (built by another bau)\n' $c ${K:0:12}; continue
+    printf '%-8s %s  shared (built by another build)\n' $c ${K:0:12}; continue
   fi
   OUT=$STORE/.tmp-$c-$K-$$; mkdir -p $OUT
   LOG=$LOGD/$c-$K.log
@@ -257,12 +257,12 @@ failed() { FAILED_PARTS+=("$1"); echo "$1" >> $LOGD/failed-parts; [ -n "$KEEP_GO
 # A smoke part that makes no progress hangs (tools/wd.sh, the one watchdog of every run): no new file or output in OUTDIR or
 # OUTDIR.txt and no CPU for 90 s, or longer than its limit (default 300 s; limit= in its part file, win and files 600 s). Then the stacks of its processes go
 # to OUTDIR/wd.log.hang (ART writes its thread dumps to the app's log or the device world's logcat, copied there too), the part's
-# processes end and bau says "hang: PART ...". Its processes: its process group and those whose command line or environment names
-# OUTDIR (the broker runs in a session of its own). A part is no run of its own in wd.sh's register (WD_RUN set): bau's caller
-# registers the whole bau.
+# processes end and build says "hang: PART ...". Its processes: its process group and those whose command line or environment names
+# OUTDIR (the broker runs in a session of its own). A part is no run of its own in wd.sh's register (WD_RUN set): build's caller
+# registers the whole build.
 guard() {
   local o=$1 part lim=${limit:-300} r; shift; part=${o##*/smoke-}; [ "$part" = "$o" ] && part=${o##*/}   # limit: the part's file
-  # a fresh OUTDIR: bau keeps its log directory, and a part that waits for a line of its app's log must not find the last run's
+  # a fresh OUTDIR: build keeps its log directory, and a part that waits for a line of its app's log must not find the last run's
   # (8.12.: smoke-broker/log/...hello.log of the run before let the broker part end before the app ran)
   # (what a part left that hung stays, beside it: the watchdog's diagnostics with the world's log and its threads' stacks are
   # the only record of a hang that does not come again)
@@ -298,7 +298,7 @@ mine() {
   [ $AHL_SMOKE_GROUP != 0 ] && [ $(( (g - 1) % SGROUPS + 1 )) = $AHL_SMOKE_GROUP ]
 }
 if [ $SMOKE = 1 ] && [ $ARCH = x86_64 ]; then
-  exec 3>&1   # guard: hang messages to bau's output
+  exec 3>&1   # guard: hang messages to build's output
   SGROUPS=${AHL_SMOKE_GROUPS:-3}; [ $SGROUPS -ge 1 ] && [ $SGROUPS -le 3 ] || { echo "AHL_SMOKE_GROUPS: 1 to 3"; exit 2; }
   : > $LOGD/failed-parts
   take_slots $SGROUPS smoke; SGROUPS=${#HELD[@]}; [ $SGROUPS -le 3 ] || SGROUPS=3   # fewer slots (see slots_waited): fewer groups
@@ -347,7 +347,7 @@ if [ $CTS = 1 ] && [ $ARCH = x86_64 ]; then
   export AHL_CTS_MEDIA=$C/cts-media; mkdir -p $AHL_CTS_MEDIA
   for a in $(grep -o '^CtsMedia[A-Za-z]*' $R/data/cts.txt | sort -u); do
     u=$(grep -rhoE "https://[^<]*/$a-[0-9.]+\.zip" $X/cts/tests/tests/media/*/DynamicConfig.xml | head -1 || true); n=${u##*/}   # none: a package without media files (grep's 1 under pipefail); n=${n%.zip}
-    # (an if, not an && list: a list that ends false as the loop's last command would end bau under set -e)
+    # (an if, not an && list: a list that ends false as the loop's last command would end build under set -e)
     if [ -n "$n" ] && [ ! -d $AHL_CTS_MEDIA/$n ]; then curl -sSfL -o $AHL_CTS_MEDIA/$n.zip $u && unzip -qo $AHL_CTS_MEDIA/$n.zip -d $AHL_CTS_MEDIA && weg $AHL_CTS_MEDIA/$n.zip; fi
   done
   queue_leave; take_slots 1 cts

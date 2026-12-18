@@ -2,7 +2,7 @@
 # selection read only while a window of the world has the keyboard, pasted in an app (Ctrl+V), an app's copy (Ctrl+C) and a
 # clip of text and HTML at a program of the desktop (testdnd --clip), an app without the focus reads nothing, two apps; images
 # and files both ways (the test session's document portal).
-# bau sources it in its group in the order of `order`; part() runs it under guard (limit: its bound in s, default 300)
+# build sources it in its group in the order of `order`; part() runs it under guard (limit: its bound in s, default 300)
 group=2
 order=273
 files="clipboard.sh docguard.sh dndportal.sh mutterseat.py windowshot.py"
