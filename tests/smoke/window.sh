@@ -157,6 +157,14 @@ sleep 1.5; shot layers; python3 -I $B/layershot.py $O/shot-layers.png > $O/layer
 tail -n +$((NLY + 1)) $L | grep -E 'hwc3-wayland: layer' > $O/layers-log.txt
 sh activity broadcast -a io.github.jimbambuli.ahl.hello.LAYERS -p $P >> $O/layers.txt 2>&1
 waitfor "HELLO layers removed task $T1" 10; sleep 0.5
+# a layer of YCbCr pixels over hello's window (G17): a subsurface of the window with its matrix and range (color-representation-
+# v1, from its dataspace: BT.601, limited), shown red as SurfaceFlinger shows it; asked again, it goes
+NYV=$(wc -l < $L)
+sh activity broadcast -a io.github.jimbambuli.ahl.hello.YUV -p $P > $O/yuv.txt 2>&1
+waitfor "HELLO yuv drawn (true|false)" 10; sleep 1.5; shot yuv; python3 -I $B/windowshot.py $O/shot-yuv.png ff0000 > $O/areas-yuvred.txt 2>&1
+tail -n +$((NYV + 1)) $L | grep -E 'hwc3-wayland: layer' > $O/yuv-log.txt
+sh activity broadcast -a io.github.jimbambuli.ahl.hello.YUV -p $P >> $O/yuv.txt 2>&1
+waitfor "HELLO yuv removed task $T1" 10; sleep 0.5
 # a second app, started by the shell (no token) while the user clicks into hello: its own task and toplevel beside
 # hello's, shown after the click, without the focus; a key goes to hello
 sh activity start-activity -W -n $E/.Main > $O/start-2.txt 2>&1 & SP=$!
@@ -501,6 +509,8 @@ onewindow() { awk 'function near(a, b) {return a - b <= 16 && b - a <= 16} $1 ==
 within() { awk -v x="$HX" -v w="$HW" '$1 == "area" {n++; if ($2 < x - 8 || $2 + $4 > x + w + 8) bad = 1} END {exit !(n == 1 && !bad)}' $1; }   # one area, within hello's window
 chk "the tasks overlap on the display (hello $X1R,$Y1R ${W1R}x$H1R over gamepad $X2R,$Y2R ${W2R}x$H2R): hello's window shows hello's pixels across its whole width, no other window shows them" "[ -n '$W2R' ] && [ \$(( ${X1R:-0} + ${W1R:-0} )) -gt '${X2R:-99999}' ] && wide '$RW' $O/areas-three.txt && onewindow $O/areas-three.txt"
 chk "... the desktop composes: hello's and gamepad's layers are subsurfaces of their windows" "grep -q 'hwc3-wayland: layer [0-9]* of task $T1: a subsurface of its window' $L && grep -q 'hwc3-wayland: layer [0-9]* of task $T2: a subsurface of its window' $L"
+chk "hello's layer of YCbCr pixels (YUV_420_888, BT.601 limited) is a subsurface of its window with that matrix and range (color-representation-v1): none in the client target for a YCbCr buffer" "grep -q 'HELLO yuv drawn true' $L && grep -qE 'layer [0-9]+: YCbCr matrix 4 range 2 \\(color-representation-v1' $O/yuv-log.txt && ! grep -q 'in the client target: a YCbCr buffer' $O/yuv-log.txt"
+chk "... shown red as Android shows it (Y 81, Cb 90, Cr 240): about 128 px wide on the screen" "wide 128 $O/areas-yuvred.txt"
 LQ=$(sed -n 's/^quarters //p' $O/layers-shot.txt); LH=$(sed -n 's/^half //p' $O/layers-shot.txt)
 chk "hello's layers with a buffer transform are subsurfaces of its window (wl_surface.set_buffer_transform): a quarter turn (Android's 4, Wayland's 1) and a flip with it (5, Wayland's 7); no layer in the client target for a buffer transform" "grep -q \"buffer transform 4 (Wayland's 1)\" $O/layers-log.txt && grep -q \"buffer transform 5 (Wayland's 7)\" $O/layers-log.txt && ! grep -q 'in the client target: a buffer transform' $L"
 chk "... shown as Android shows them: their quarters (top left, top right, bottom left, bottom right) BRYG and YGBR: ${LQ:-none}" "[ '$LQ' = 'BRYG YGBR' ]"

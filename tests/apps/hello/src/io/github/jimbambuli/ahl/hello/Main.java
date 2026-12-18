@@ -91,6 +91,12 @@ public class Main extends Activity {
         registerReceiver(new android.content.BroadcastReceiver() {
             @Override public void onReceive(android.content.Context c, android.content.Intent in) { layers(l); }
         }, new android.content.IntentFilter("io.github.jimbambuli.ahl.hello.LAYERS"), RECEIVER_EXPORTED);
+        // a layer of YCbCr pixels over the window (window.sh, G17): a surface of 64x64 pixels (shown 128x128) written through an
+        // ImageWriter as YUV_420_888 in BT.601's limited range (DataSpace BT601_625): red (Y 81, Cb 90, Cr 240), asked by the
+        // shell's broadcast (again: it goes)
+        registerReceiver(new android.content.BroadcastReceiver() {
+            @Override public void onReceive(android.content.Context c, android.content.Intent in) { yuv(l); }
+        }, new android.content.IntentFilter("io.github.jimbambuli.ahl.hello.YUV"), RECEIVER_EXPORTED);
         // its task moved to the back by the app (Activity.moveTaskToBack, as an app does on Back at its root), asked by the
         // shell's broadcast (window.sh: the desktop minimizes the window)
         registerReceiver(new android.content.BroadcastReceiver() {
@@ -331,6 +337,50 @@ public class Main extends Activity {
         row.addView(layer(0, true), new LinearLayout.LayoutParams(128, 192));
         l.addView(row, 0);
         log("layers asked task " + getTaskId());
+    }
+
+    private android.media.ImageWriter yuvWriter;
+
+    private void yuv(LinearLayout l) {
+        android.view.View had = l.findViewWithTag("yuv");
+        if (had != null) {
+            l.removeView(had);
+            if (yuvWriter != null) yuvWriter.close();
+            yuvWriter = null;
+            log("yuv removed task " + getTaskId());
+            return;
+        }
+        final android.view.SurfaceView v = new android.view.SurfaceView(this);
+        v.setTag("yuv");
+        v.setZOrderOnTop(true);
+        v.getHolder().setFixedSize(64, 64);
+        v.getHolder().addCallback(new android.view.SurfaceHolder.Callback() {
+            @Override public void surfaceCreated(android.view.SurfaceHolder h) {}
+            @Override public void surfaceChanged(android.view.SurfaceHolder h, int format, int w, int ht) {
+                boolean drawn = false;
+                try {   // (the writer stays until the surface goes: its buffer is the one shown)
+                    if (yuvWriter != null) yuvWriter.close();
+                    android.media.ImageWriter iw = yuvWriter = new android.media.ImageWriter.Builder(h.getSurface()).setWidthAndHeight(64, 64)
+                            .setImageFormat(android.graphics.ImageFormat.YUV_420_888).setDataSpace(android.hardware.DataSpace.DATASPACE_BT601_625)
+                            .setMaxImages(2).build();
+                    android.media.Image img = iw.dequeueInputImage();
+                    android.media.Image.Plane[] p = img.getPlanes();
+                    byte[] value = {81, 90, (byte) 240};
+                    for (int i = 0; i < 3; i++) {
+                        int size = i == 0 ? 64 : 32;
+                        java.nio.ByteBuffer b = p[i].getBuffer();
+                        for (int y = 0; y < size; y++)
+                            for (int x = 0; x < size; x++) b.put(y * p[i].getRowStride() + x * p[i].getPixelStride(), value[i]);
+                    }
+                    iw.queueInputImage(img);
+                    drawn = true;
+                } catch (RuntimeException e) { log("yuv failed " + e); }
+                log("yuv drawn " + drawn + " " + w + "x" + ht + " task " + getTaskId());
+            }
+            @Override public void surfaceDestroyed(android.view.SurfaceHolder h) {}
+        });
+        l.addView(v, 0, new LinearLayout.LayoutParams(128, 128));
+        log("yuv asked task " + getTaskId());
     }
 
     private android.view.SurfaceView layer(final int transform, final boolean half) {
