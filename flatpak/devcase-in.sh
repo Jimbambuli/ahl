@@ -488,8 +488,10 @@ case $C in
     sleep 3; : > $O/dnd-want2; for i in $(seq 1200); do [ -e $O/dnd-done2 ] && break; sleep 0.1; done
     sleep 2; : > $O/dnd-end;;
   starter) sleep 10   # the system services' steps (broker.log), the roles (logcat)
-    # the starter's widget picker (its menu «Add widget»: AddWidgetActivity lists AppWidgetManager's providers)
-    sh activity start-activity -W -n io.github.jimbambuli.apkstarter/.AddWidgetActivity > $O/widgets.txt 2>&1; sleep 3;;
+    # the starter's «Add widget» (its menu: AddWidgetActivity, a new id of its host for Settings' widget picker, which lists
+    # AppWidgetManager's providers)
+    sh activity start-activity -W -n io.github.jimbambuli.apkstarter/.AddWidgetActivity > $O/widgets.txt 2>&1; sleep 3
+    timeout 60 bash $B/box.sh am cmd dumpsys activity activities > $O/widgets-act.txt 2>&1;;
   update|update2|update3)   # the starter app of the world's /product before the Flatpak's update, after it and at the next start
     P=io.github.jimbambuli.apkstarter
     grep -E '^ro\.(product\.)?build\.(fingerprint|version\.incremental)=' $AHL_RUN/device/props.txt > $O/props$WS.txt   # what the property service serves
