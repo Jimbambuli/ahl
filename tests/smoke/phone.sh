@@ -10,7 +10,8 @@
 #    (READ_PHONE_NUMBERS), one active subscription; the signal and the registration change as ModemManager's do (callbacks);
 #    an app without READ_PHONE_STATE (dev2) gets neither the number nor the identifiers (dev holds the SMS role: the only app that
 #    qualifies, AOSP's fallback holder, whose role reads them); the HAL's log never names the numbers;
-#  - world 2, a modem without a SIM: the features, the SIM absent, out of service;
+#  - world 2, a modem without a SIM: the features, the SIM absent, no subscription (a listener of the default subscription
+#    hears no service state then: TelephonyRegistry.idMatch, as on a device);
 #  - world 3, ModemManager without a modem: no telephony feature, as a device without telephony; the packages of the uid radio
 #    (TeleService and TelephonyProvider) hidden at its start, no phone process (owner's decision P2 of 18.12.2026);
 #    it runs first, world 1 starts on its data: there they are shown again;
@@ -86,8 +87,8 @@ world_start $WENV
 install_apks $B/dev.apk
 for p in READ_PHONE_STATE READ_PHONE_NUMBERS ACCESS_FINE_LOCATION; do sh package grant $P android.permission.$p >> $O/drive.txt 2>&1; done
 sh location set-location-enabled true >> $O/drive.txt 2>&1
-mark; run telwatch; step watch2 'DEV tel watch = ok' 30; step nosim-service 'DEV tel cb service 1 ' 60
-sleep 3; state state2 b-state.txt
+mark; run telwatch; step watch2 'DEV tel watch = ok' 30
+sleep 10; state state2 b-state.txt
 world_stop
 cp $WL/$HL $O/b-hal.log 2>/dev/null; cp $O/logcat.txt $O/b-logcat.txt; mv $O/log $O/b-log
 kill $FP 2>/dev/null; exec 7>&-; wait $FP 2>/dev/null
@@ -108,7 +109,7 @@ chk "world 1: the phone process runs (uid radio)" "grep -q 'com.android.phone/10
 chk "world 1: the HAL served and its log names no number, ICCID or IMSI" "grep -aq 'ahl_radio: serving' $O/a-logcat.txt && ! grep -aE 'ahl_radio|ahl_modem' $O/a-logcat.txt $O/a-hal.log | grep -qE '41790000001|8941000000000000001|228010000000001'"
 chk "world 2: features telephony" "grep -q 'DEV tel features true ' $O/b-state.txt"
 chk "world 2: no SIM" "grep -q 'DEV tel sim = 1' $O/b-state.txt"
-chk "step nosim-service" "stepped nosim-service"
+chk "world 2: no subscription" "grep -qE 'DEV tel subs = ?\$' $O/b-state.txt"
 chk "world 3: no telephony feature" "grep -q 'DEV tel features false ' $O/c-state.txt"
 chk "world 3: the packages of the uid radio hidden at its start (not installed for the user, kept), no phone process" \
   "grep -q '^package:com.android.phone uid:1001' $O/c-all.txt && ! grep -q 'uid:1001$' $O/c-installed.txt && grep -q 'system services: com.android.phone hidden: the world has no modem' $O/c-broker.log && ! grep -q 'com.android.phone/1001' $O/c-processes.txt"
