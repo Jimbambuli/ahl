@@ -24,6 +24,12 @@
 #   overlay), so no other package gets it, by no grant of the user or the shell. The package manager's own checks keep the
 #   real certificate. A permission in the platform's namespace that AOSP does not define (CTS's permission policy test
 #   allows none) (aosp/patches frameworks-base-0028, part microg).
+#   desktop-keymap (owner's decision 18.12.2026): the keyboard of the desktop's seat types what the desktop's keymap (the
+#   session's XKB keymap, its layout in use, variants and own layouts) types: the EventHub source makes its key character
+#   map of it (Generic.kcm under an overlay of the layout, a new map at the desktop's layout switch) and loads it as
+#   "desktop-keymap:" and the layout's name; KeyboardLayoutManager chooses no layout of Android's for such a keyboard and
+#   shows no "Configure ... Tap to select language and layout" (AOSP: a physical keyboard without a layout of Android's that
+#   fits asks for one) (aosp/patches frameworks-base-0040, vendor/ahl/input, part textinput).
 gl a GLSurfaceView's frames and its crop when the window moves; the start is gui.sh, the check reads the removed window layer's "SURFACE ... cropped to" line; a SurfaceView's layer on the Wayland bridge is not checked by another part
 ndkworks what the removed path's ndk.sh checked besides the NDK's names (part ndk): the native methods of the boot class path nothing is registered for, the managers and binder services of Context.getSystemService compared with data/system-services.txt, that what is there works (ndktest's part works: fonts, image decoder, bitmap, shared memory, binder, hints, RenderScript and others, as x86_64 and arm64), the display's vsync at 60 and 144 Hz; the start was gui.sh, the expected lines are the removed path's; not moved onto the device world's start (the system services' contract: part contract)
 surf Surfaces, layers and embedded views between two processes of an app and between two apps, keys and focus of embedded windows; the start is gui.sh, the checks name its fixed uids (10180, 10181); not moved onto the device world's start

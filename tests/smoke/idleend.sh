@@ -37,6 +37,10 @@ chk "it ended by itself with nothing to do" "grep -q 'broker: nothing to do for 
 chk "... as a device shuts down: AOSP's ShutdownThread wrote the app ops before its low-level shutdown, then sys.powerctl ended the broker" \
   "sed -n '/broker: nothing to do for/,\$p' $O/broker1.log | grep -q 'sys.powerctl: the broker ends\|the broker ended' && grep -q 'AppOps *: Writing app ops before shutdown' $O/logcat1.txt && grep -q 'ShutdownThread: Performing low-level shutdown' $O/logcat1.txt"
 chk "... its sockets for commands gone ($(tr '\n' ' ' < $O/sockets.txt))" "! grep -qx 'broker.sock\|shell.sock' $O/sockets.txt"
+# AOSP's "Finishing system update…" (PreBootBroadcaster, channel UPDATES): at the first start of a new world (AOSP's first boot:
+# the user has no lastLoggedInFingerprint yet), not at the next start without an update (owner's decision 18.12.2026)
+chk "the first start is AOSP's first boot: PRE_BOOT_COMPLETED with the system update's notification" "grep -aq 'PreBootBroadcaster: Pre-boot of' $O/logcat1.txt && grep -aq 'PreBootBroadcaster.*Notification(channel=UPDATES' $O/logcat1.txt"
+chk "... the next start without an update: none, no notification" "! grep -aq 'PreBootBroadcaster' $L"
 chk "the next start has them: the permission, the mode, the setting" "grep -q 'CAMERA: granted=true' $O/state2.txt && grep -q 'RUN_ANY_IN_BACKGROUND: ignore' $O/state2.txt && grep -q '^setting 7\$' $O/state2.txt"
 chk "... and the access of VIBRATE: $(grep VIBRATE $O/state2.txt | head -1)" "grep -q 'VIBRATE: .*time=' $O/state2.txt"
 chk "... and hello's use (UsageStatsService writes it 20 min later, or at its shutdown): $(grep '^usage' $O/state2.txt)" "grep -q '^usage [1-9]' $O/state2.txt"

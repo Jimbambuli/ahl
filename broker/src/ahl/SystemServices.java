@@ -286,7 +286,13 @@ final class SystemServices {
             android.os.ServiceManager.addService("network_stack", new NetworkStack(ctx));
             new NetworkAgents(ctx);
         });
-        steps.put("notification", () -> ssm.startService(com.android.server.notification.NotificationManagerService.class));
+        steps.put("notification", () -> {
+            // :2342-2344: the system's notification channels with it (ConnectivityService's sign-in notification:
+            // NETWORK_STATUS; on a device without Wi-Fi no WifiService makes that one)
+            ssm.startService(com.android.server.notification.NotificationManagerService.class);
+            com.android.internal.notification.SystemNotificationChannels.removeDeprecated(ctx);
+            com.android.internal.notification.SystemNotificationChannels.createAll(ctx);
+        });
         steps.put("devicestorage", () -> ssm.startService("com.android.server.storage.DeviceStorageMonitorService"));
         steps.put("timedetector", () -> ssm.startService("com.android.server.timedetector.TimeDetectorService$Lifecycle"));
         steps.put("location", () -> ssm.startService("com.android.server.location.LocationManagerService$Lifecycle"));
