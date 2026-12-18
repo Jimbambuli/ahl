@@ -256,6 +256,12 @@ final class AppConfig {
         return android.provider.DocumentsContract.buildDocumentUri(DOCUMENTS, id);
     }
 
+    /** a document of document() no more (the desktop's clip it was made for is replaced): its file closed */
+    static void forgetDocument(android.net.Uri u) {
+        Doc d = DOCS.remove(android.provider.DocumentsContract.getDocumentId(u));
+        if (d != null) try { d.fd.close(); } catch (java.io.IOException e) { }
+    }
+
     /** the uid of AhlDesktopFiles' package, whose provider's documents (document) it grants; -1: none in the world */
     static int desktopFilesUid(android.content.pm.PackageManager pm) {
         android.content.pm.ApplicationInfo f = info(pm, DESKTOP_FILES);

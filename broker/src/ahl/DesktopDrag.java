@@ -209,12 +209,19 @@ final class DesktopDrag {
     /** the files of the desktop's drag N as file:// URIs of the document portal (its FileTransfer's key); null: none */
     private static List<String> transfer(String n) {
         String key = read(n, TRANSFER);
-        if (key == null || key.trim().isEmpty()) return null;
+        List<String> uris = key == null || key.trim().isEmpty() ? null : retrieve(key.trim(), "desktop drag: the desktop's drag " + n);
+        if (uris != null) D.log("desktop drag: the desktop's drag " + n + ": " + uris.size() + " files of the document portal's transfer");
+        return uris;
+    }
+
+    /** the files of a FileTransfer of the document portal (its key) as file:// URIs, as this program sees them; null: none
+     *  (logged with what) */
+    static List<String> retrieve(String key, String what) {
         try {
             Dbus b = Dbus.session();
             try {
                 Object[] r = b.call("org.freedesktop.portal.Documents", "/org/freedesktop/portal/documents", "org.freedesktop.portal.FileTransfer",
-                        "RetrieveFiles", "sa{sv}", key.trim(), new java.util.HashMap<String, Object>());
+                        "RetrieveFiles", "sa{sv}", key, new java.util.HashMap<String, Object>());
                 List<String> uris = new ArrayList<>();
                 Object v = r != null && r.length > 0 ? r[0] : null;
                 List<Object> paths = new ArrayList<>();
@@ -228,11 +235,10 @@ final class DesktopDrag {
                     if (mount != null && f.startsWith(mount + "/")) f = "/run/flatpak/doc" + f.substring(mount.length());
                     uris.add(android.net.Uri.fromFile(new java.io.File(f)).toString());
                 }
-                D.log("desktop drag: the desktop's drag " + n + ": " + uris.size() + " files of the document portal's transfer");
                 return uris.isEmpty() ? null : uris;
             } finally { b.close(); }
         } catch (Dbus.Error | RuntimeException e) {
-            D.log("desktop drag: the desktop's drag " + n + ": the document portal's transfer: " + e);
+            D.log(what + ": the document portal's transfer: " + e);
             return null;
         }
     }
@@ -311,7 +317,9 @@ final class DesktopDrag {
         int out = 0;
         if (!fds.isEmpty()) {
             List<String> docs = new ArrayList<>();
-            key = export(fds, docs, uid);
+            Dbus[] keep = new Dbus[1];
+            key = export(fds, docs, "desktop drag: an app's drag (uid " + uid + ")", keep);
+            outBus = keep[0];
             out = key != null ? docs.size() : 0;
             for (String d : docs) { uris.append(d).append("\r\n"); if (text.length() > 0) text.append('\n'); text.append(d); }
         }
@@ -342,7 +350,7 @@ final class DesktopDrag {
     /** an app's file it grants with its drag (content URI), opened by the system for the desktop as a drop's window opens it:
      *  the drag's read grant to the system's package for as long as it opens it (DragAndDropPermissionsHandler's way: a
      *  permission owner of its own, grantUriPermissionFromOwner from the app's uid); null: none, or no regular file */
-    private static android.os.ParcelFileDescriptor open(android.net.Uri u, int uid) {
+    static android.os.ParcelFileDescriptor open(android.net.Uri u, int uid) {
         com.android.server.uri.UriGrantsManagerInternal ugm = LocalServices.getService(com.android.server.uri.UriGrantsManagerInternal.class);
         IBinder owner = ugm.newUriPermissionOwner("desktop drag");
         int user = android.os.UserHandle.getUserId(uid), read = android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION;
@@ -360,9 +368,9 @@ final class DesktopDrag {
         return null;
     }
 
-    /** the files FDS as documents of the session's document portal (their links in DOCS) and a FileTransfer of them (its key;
-     *  null: the portal took none). The transfer's connection is outBus. */
-    private static String export(List<android.os.ParcelFileDescriptor> fds, List<String> docs, int uid) {
+    /** the files FDS (an app's: WHAT, for the log) as documents of the session's document portal (their links in DOCS) and a
+     *  FileTransfer of them (its key; null: the portal took none). The transfer lives as long as its connection, KEEP[0]. */
+    static String export(List<android.os.ParcelFileDescriptor> fds, List<String> docs, String what, Dbus[] keep) {
         Dbus b = null;
         List<android.os.ParcelFileDescriptor> paths = new ArrayList<>();
         try {
@@ -381,7 +389,7 @@ final class DesktopDrag {
                 try {
                     android.system.StructStat x = Os.fstat(f.getFileDescriptor()), y = Os.fstat(p);
                     if (x.st_dev != y.st_dev || x.st_ino != y.st_ino) {
-                        D.log("desktop drag: an app's drag (uid " + uid + "): " + in + " is not the file it gave: it stays in the world");
+                        D.log(what + ": " + in + " is not the file it gave: it stays in the world");
                         continue;
                     }
                     pp = android.os.ParcelFileDescriptor.dup(p);
@@ -397,11 +405,11 @@ final class DesktopDrag {
             String key = (String) b.call(P, O, "org.freedesktop.portal.FileTransfer", "StartTransfer", "a{sv}", o)[0];
             b.call(P, O, "org.freedesktop.portal.FileTransfer", "AddFiles", "saha{sv}", key, ns, new java.util.HashMap<String, Object>());
             if (ns.isEmpty()) return null;
-            outBus = b; b = null;
-            D.log("desktop drag: an app's drag (uid " + uid + "): " + ns.size() + " files as documents of the document portal and its transfer");
+            keep[0] = b; b = null;
+            D.log(what + ": " + ns.size() + " files as documents of the document portal and its transfer");
             return key;
         } catch (Dbus.Error | ErrnoException | java.io.IOException | RuntimeException e) {
-            D.log("desktop drag: an app's drag (uid " + uid + "): its files through the document portal: " + e);
+            D.log(what + ": its files through the document portal: " + e);
             return null;
         } finally {
             if (b != null) b.close();
@@ -410,7 +418,7 @@ final class DesktopDrag {
     }
 
     /** the document portal's mount on the host (GetMountPoint); null: not known */
-    private static String mountPoint(Dbus b) throws Dbus.Error {
+    static String mountPoint(Dbus b) throws Dbus.Error {
         Object m = b.call("org.freedesktop.portal.Documents", "/org/freedesktop/portal/documents", "org.freedesktop.portal.Documents", "GetMountPoint", "")[0];
         ByteArrayOutputStream o = new ByteArrayOutputStream();
         if (m instanceof byte[]) o.write((byte[]) m, 0, ((byte[]) m).length);
