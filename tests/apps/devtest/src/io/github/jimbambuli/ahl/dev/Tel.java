@@ -87,6 +87,15 @@ class Tel implements Main.Cmd {
                 v.put("address", "+41790000002"); v.put("body", "geschrieben"); v.put("thread_id", android.provider.Telephony.Threads.getOrCreateThreadId(a, "+41790000002"));
                 return a.getContentResolver().insert(android.provider.Telephony.Sms.Inbox.CONTENT_URI, v); }); break;
             case "role": t("role", () -> { android.app.role.RoleManager r = a.getSystemService(android.app.role.RoleManager.class); return r.isRoleAvailable("android.app.role.SMS") + " " + r.isRoleHeld("android.app.role.SMS") + " " + android.provider.Telephony.Sms.getDefaultSmsPackage(a); }); break;
+            case "hal": t("hal", () -> {   // the radio HAL's services are the phone process' alone (hal_radio_service: servicemanager's SELinux check)
+                StringBuilder r = new StringBuilder();
+                for (String n : new String[] {"android.hardware.radio.messaging.IRadioMessaging/slot1", "android.hardware.radio.modem.IRadioModem/slot1"}) {
+                    Object b;
+                    try { b = Class.forName("android.os.ServiceManager").getMethod("checkService", String.class).invoke(null, n); }
+                    catch (ReflectiveOperationException e) { b = e; }
+                    r.append(b == null ? "none" : b instanceof Throwable ? "error" : "found").append(' ');
+                }
+                return r.toString().trim(); }); break;
             case "grab": t("grab", () -> android.app.role.RoleManager.class.getMethod("addRoleHolderFromController", String.class, String.class).invoke(a.getSystemService(android.app.role.RoleManager.class), "android.app.role.SMS", a.getPackageName())); break;
             case "askrole": a.runOnUiThread(() -> a.startActivityForResult(a.getSystemService(android.app.role.RoleManager.class).createRequestRoleIntent("android.app.role.SMS"), 7)); break;
             case "call": t("call", () -> { a.getSystemService(TelecomManager.class).placeCall(Uri.fromParts("tel", "+41791234567", null), null); return "placed"; }); break;
