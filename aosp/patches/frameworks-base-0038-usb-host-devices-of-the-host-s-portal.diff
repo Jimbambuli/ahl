@@ -46,16 +46,17 @@ diff --git a/services/usb/java/com/android/server/usb/UsbHostManager.java b/serv
  import com.android.server.usb.descriptors.UsbDescriptor;
  import com.android.server.usb.descriptors.UsbDescriptorParser;
  import com.android.server.usb.descriptors.UsbDeviceDescriptor;
-@@ -49,6 +56,8 @@
+@@ -49,6 +56,9 @@
  
  import libcore.io.IoUtils;
  
 +import java.io.ByteArrayOutputStream;
 +import java.io.IOException;
++import java.io.InterruptedIOException;
  import java.text.SimpleDateFormat;
  import java.util.ArrayList;
  import java.util.Date;
-@@ -56,6 +65,9 @@
+@@ -56,6 +66,9 @@
  import java.util.HashSet;
  import java.util.LinkedList;
  import java.util.Random;
@@ -65,7 +66,7 @@ diff --git a/services/usb/java/com/android/server/usb/UsbHostManager.java b/serv
  
  /**
   * UsbHostManager manages USB state in host mode.
-@@ -106,6 +118,39 @@
+@@ -106,6 +119,39 @@
      private final Random mRandom = new Random();
      private final boolean mHasMidiFeature;
  
@@ -105,7 +106,7 @@ diff --git a/services/usb/java/com/android/server/usb/UsbHostManager.java b/serv
      /*
       * ConnectionRecord
       * Stores connection/disconnection data.
-@@ -493,6 +538,8 @@
+@@ -493,6 +539,8 @@
          }
  
          synchronized (mLock) {
@@ -114,7 +115,7 @@ diff --git a/services/usb/java/com/android/server/usb/UsbHostManager.java b/serv
              UsbDevice device = mDevices.remove(deviceAddress);
              if (device != null) {
                  Slog.d(TAG, "Removed device at " + deviceAddress + ": " + device.getProductName());
-@@ -533,6 +580,23 @@
+@@ -533,6 +581,23 @@
      }
  
      public void systemReady() {
@@ -138,7 +139,7 @@ diff --git a/services/usb/java/com/android/server/usb/UsbHostManager.java b/serv
          synchronized (mLock) {
              // Create a thread to call into native code to wait for USB host events.
              // This thread will call us back on usbDeviceAdded and usbDeviceRemoved.
-@@ -567,7 +631,202 @@
+@@ -567,7 +632,203 @@
              }
  
              permissions.checkPermission(device, packageName, pid, uid);
@@ -230,7 +231,7 @@ diff --git a/services/usb/java/com/android/server/usb/UsbHostManager.java b/serv
 +        byte[] descriptors;
 +        try {
 +            descriptors = readDescriptors(fd);
-+        } catch (ErrnoException e) {
++        } catch (ErrnoException | InterruptedIOException e) {
 +            Slog.e(TAG, "Cannot read the descriptors of " + deviceAddress, e);
 +            descriptors = null;
 +        }
@@ -281,7 +282,8 @@ diff --git a/services/usb/java/com/android/server/usb/UsbHostManager.java b/serv
 +        return null;
 +    }
 +
-+    private static byte[] readDescriptors(ParcelFileDescriptor fd) throws ErrnoException {
++    private static byte[] readDescriptors(ParcelFileDescriptor fd)
++            throws ErrnoException, InterruptedIOException {
 +        ByteArrayOutputStream out = new ByteArrayOutputStream();
 +        byte[] buffer = new byte[4096];
 +        for (long offset = 0;;) {
