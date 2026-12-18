@@ -6,7 +6,7 @@
 #   box.sh hal SOCK UID PROGRAM ARG...   a native process of the Android world (ahl.Hals), see below
 #   box.sh appzygote PACKAGE UID SOCK    an app's sandbox with AOSP's zygote (ahl.SystemZygote), see below
 #   box.sh am [cmd] COMMAND...           the shell client (ahl.Shell), uid 2000, only the shell's socket, see below
-# env: AHL_TREE (the tree, default: the directory above this script), AHL_B (broker component, default: this script's), AHL_N (native component: libahl_pipewire, ahl_vaapi, ahl_camera, ahl_sensors, ahl_bluetooth, ahl_location, ahl_modem),
+# env: AHL_TREE (the tree, default: the directory above this script), AHL_B (broker component, default: this script's), AHL_N (native component: libahl_pipewire, ahl_vaapi, ahl_camera, ahl_sensors, ahl_bluetooth, ahl_location, ahl_modem, ahl_fprint),
 #   AHL_RUN or AHL_HOME (the data directory, layout.sh), AHL_PIPEWIRE (the desktop's PipeWire for the audio HAL and the camera helper)
 set -e; [ -n "$AHL_BOX_TRACE" ] && set -x   # AHL_BOX_TRACE=1: every role traced into its log (debugging)
 role=$1; shift; IN= FP= ARGS=("$@")
@@ -128,6 +128,13 @@ if [ "$role" = hal ]; then
   # built without GIO) the world has no telephony (device-world.sh: no feature), and nothing asks for the HAL.
   [ -n "$AHL_HAL_MODEM" ] && [ -z "$IN" ] && [ -x $AHL_N/bin/ahl_modem ] &&
     va=(env -u LD_PRELOAD -u LD_LIBRARY_PATH $AHL_N/bin/ahl_modem 9)
+  # AHL's fingerprint HAL (AHL_HAL_FPRINT from ahl.Hals: aosp/vendor/ahl/hal/fingerprint, IFingerprint/default of
+  # FingerprintService): its fingerprint helper (native/fprint.c, glibc, outside the HAL's sandbox: the system bus of the
+  # desktop's fprintd) is the reader's side; it starts the HAL with its socket at fd 9 (AHL_FPRINT_FD, ahl_fprint.h) and ends
+  # with it. Without the helper (AHL built without GIO) the world has no reader (device-world.sh: no feature), and the HAL,
+  # started with the others, reports its sensor unavailable.
+  [ -n "$AHL_HAL_FPRINT" ] && [ -z "$IN" ] && [ -x $AHL_N/bin/ahl_fprint ] &&
+    va=(env -u LD_PRELOAD -u LD_LIBRARY_PATH $AHL_N/bin/ahl_fprint 9)
   # init's environment of its services (device-world.sh: init.environ.rc's exports and derive_classpath's, init.rc load_exports):
   # artd and the dex2oat it runs read BOOTCLASSPATH and DEX2OATBOOTCLASSPATH from it
   ie=(); mapfile -t ie < $WP/environ

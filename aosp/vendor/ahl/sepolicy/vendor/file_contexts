@@ -15,3 +15,6 @@
 # AHL's radio HAL (aosp/vendor/ahl/hal/radio): the domain AOSP's policy gives the default radio HAL (hal_radio_default), as
 # libminradio's example labels its service
 /vendor/bin/hw/android\.hardware\.radio-service\.ahl                    u:object_r:hal_radio_default_exec:s0
+# AHL's fingerprint HAL (aosp/vendor/ahl/hal/fingerprint): the domain AOSP's policy gives the default fingerprint HAL
+# (hal_fingerprint_default)
+/vendor/bin/hw/android\.hardware\.biometrics\.fingerprint-service\.ahl  u:object_r:hal_fingerprint_default_exec:s0

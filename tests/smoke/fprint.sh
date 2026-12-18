@@ -2,7 +2,7 @@
 # Smoke test "fprint": the desktop's fingerprint reader in the device world (AHL 8.3 §8: fprintd), on the driver world.sh in a
 # desktop session of the test's own. fprintd is a fake one (devfake.py fprint, fprintd 1.94's interfaces: one device, the
 # user's fingers right index and left thumb) on a bus of the test's own as the world's system bus, never the machine's.
-#  - FingerprintService (unchanged but for frameworks-base-0039) has the reader through AHL's fingerprint HAL
+#  - FingerprintService (unchanged but for frameworks-base-0041) has the reader through AHL's fingerprint HAL
 #    (aosp/vendor/ahl/hal/fingerprint, IFingerprint/default), which gets fprintd's answers from the fingerprint helper
 #    (native/fprint.c);
 #  - world 1, a reader: the feature fingerprint (only with a reader of fprintd, as telephony with a modem); the fingers

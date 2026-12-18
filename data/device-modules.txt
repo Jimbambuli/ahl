@@ -173,6 +173,10 @@ android.hardware.gnss-service.ahl
 # carriers' default configuration (telephony_system_ext.mk: CarrierConfig); with the feature only (device-world.sh); the
 # packages of the uid radio are hidden at the start of a world without a modem (kept, not installed for the user) (ahl.SystemServices.telephonyPackages)
 android.hardware.radio-service.ahl TeleService TelephonyProvider CarrierConfig
+# the fingerprint HAL (AHL 8.3 §8: fprintd): AHL's own implementation of AOSP's fingerprint HAL interface (IFingerprint/default,
+# its rc and VINTF fragment), whose sensor is the desktop's reader (aosp/vendor/ahl/hal/fingerprint); the feature only with a
+# device of fprintd (device-world.sh)
+android.hardware.biometrics.fingerprint-service.ahl
 # the native bridge (the product's packages: components/device.sh takes them from the product's list): the guest linker's
 # configuration, a required module of a phony one of that list (berberis_prebuilt_arm64), which is no input of its target.
 # Its binfmt_misc entries (arm64_dyn, arm64_exe) too: on a device init registers arm64 programs with the kernel by them
