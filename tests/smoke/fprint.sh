@@ -8,10 +8,9 @@
 #  - world 1, a reader: the feature fingerprint (only with a reader of fprintd, as telephony with a modem); the fingers
 #    enrolled at the desktop are Android's (owner's decision F1 of 18.12.2026: the HAL's enrollments are taken, none removed
 #    at fprintd); FingerprintManager without a CryptoObject (decision F2): no match, a help, a match; while Android verifies
-#    the device is claimed (Device.Claim, decision F3), released after a match, a cancel and the lockout; a device another
-#    program of the desktop holds: the sensor unavailable; five failures lock out for 30 s (a request meanwhile gets the lockout), then it works again; fprintd
-#    ends while verifying, the device goes: the sensor unavailable, the HAL keeps serving; an app without USE_BIOMETRIC
-#    gets nothing;
+#    the device is claimed (Device.Claim, decision F3), released after a match and a cancel; a device another program of the
+#    desktop holds: the sensor unavailable; fprintd ends while verifying, the device goes: the sensor unavailable, the HAL
+#    keeps serving; an app without USE_BIOMETRIC gets nothing;
 #    The sensor is WEAK (coordinator's decision of 18.12.2026: the match is the host's): canAuthenticate(BIOMETRIC_STRONG)
 #    is HW_NOT_PRESENT (12), BIOMETRIC_WEAK 0.
 #    BiometricPrompt (owner's decision F4 a of 18.12.2026): its dialog is AhlDesktopFiles' DesktopBiometricPrompt, an
@@ -21,9 +20,11 @@
 #    released; the app's negative button: its listener; Cancel (no negative button of the app), Back and the desktop
 #    closing the dialog's window (DesktopTasks' close: the task removed): the user cancelled (10); the app cancels: the
 #    dialog goes (5); BIOMETRIC_STRONG only: 12 at once, no dialog, fprintd not asked; five failures in the dialog: its
-#    lockout message, then the lockout (7), and while locked out 7 at once without a dialog; an app cannot start the
-#    dialog itself (SecurityException: not exported);
-#  - world 2, on world 1's data: the left thumb removed at the desktop: Android has one finger left;
+#    lockout message, then the lockout (7), and while locked out 7 at once without a dialog, for FingerprintManager too,
+#    and still after 30 s (a weak sensor's lockout ends with a strong authentication only, AOSP; this world has no screen
+#    lock: until the world's next start); an app cannot start the dialog itself (SecurityException: not exported);
+#  - world 2, on world 1's data: the left thumb removed at the desktop: Android has one finger left; world 1's lockout
+#    ended with it; FingerprintManager: five failures lock out (released), a request meanwhile gets the lockout;
 #  - world 3, a system bus without fprintd: no feature, no sensor, as a device without a reader (BiometricPrompt: 12 at
 #    once, no dialog); the HAL started with the others does not crash.
 # usage: fprint.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
@@ -76,13 +77,6 @@ c finger verify-match; step fp-match 'DEV bio fp succeeded'; sleep 0.5; free fre
 mark; run 1000,biofp; fstep verify-cancel '^fprint VerifyStart any'; run biocancel; step fp-cancel 'DEV bio fp error 5 '; sleep 0.5; free free-cancel
 # another program of the desktop holds the device (decision F3, the other way round): unavailable
 c other 1; mark; run 1000,biofp; step fp-busy 'DEV bio fp error 1 '; c other 0
-# five failures: the lockout (30 s), released; it ends by itself
-mark; run 1000,biofp; for i in 1 2 3 4 5; do fstep lock-verify$i '^fprint VerifyStart any' $i; c finger verify-no-match; done
-step fp-lockout 'DEV bio fp error 7 '; sleep 0.5; free free-lockout
-# while locked out a request ends at once with the lockout, fprintd not asked (canAuthenticate stays 0 during a timed
-# lockout: AOSP's BiometricService, run b3); after 30 s the HAL verifies again
-mark; run 1000,biofp; step fp-locked 'DEV bio fp error 7 ' && ! fsince | grep -q '^fprint Claim' && echo "locked-nofprintd ok" >> $O/steps.txt
-sleep 31; mark; run 1000,biofp; fstep after-lockout '^fprint VerifyStart any'; run biocancel; step fp-cancel2 'DEV bio fp error 5 '
 # fprintd ends while verifying (its name goes), and comes back
 mark; run 1000,biofp; fstep verify-die '^fprint VerifyStart any'; c die net.reactivated.Fprint; step fp-gone 'DEV bio fp error 1 '; c back net.reactivated.Fprint
 mark; run 1000,biofp; fstep verify-back '^fprint VerifyStart any'; c finger verify-match; step fp-back 'DEV bio fp succeeded'
@@ -123,6 +117,12 @@ mark; run 1000,bioweak; open_dlg lockout && for i in 1 2 3 4 5; do fstep p-lock-
 for i in $(seq 30); do dlg | grep -q 'message: Too many attempts' && break; sleep 0.1; done; dlg > $O/a-dlg-lockout.txt
 step p-lockout 'DEV bio error 7 '; gone_dlg p-gone9; sleep 0.5; free p-free9
 mark; run 1000,bioweak; step p-locked 'DEV bio error 7 ' && sleep 1 && ! fsince | grep -q '^fprint Claim' && ! dlg | grep -q 'ended false' && echo "p-locked-nothing ok" >> $O/steps.txt
+# FingerprintManager too; after 30 s still (the sensor is weak: AOSP ends a weak sensor's lockout only with a strong
+# authentication, AuthSessionCoordinator.resetLockoutFor; this world has no screen lock: until the world's next start),
+# though the HAL's own lockout ended (canAuthenticate: what BiometricManager says then, a-caps-locked.txt)
+mark; run 1000,biofp; step fp-locked 'DEV bio fp error 7 ' && ! fsince | grep -q '^fprint Claim' && echo "locked-nofprintd ok" >> $O/steps.txt
+sleep 31; mark; run 1000,biofp; step weak-locked 'DEV bio fp error 7 ' && sleep 1 && ! fsince | grep -q '^fprint Claim' && echo "weak-locked-nofprintd ok" >> $O/steps.txt
+caps caps-locked a-caps-locked.txt
 WKEEP=1 world_stop
 cp $WL/$HL $O/a-hal.log 2>/dev/null; cp $O/logcat.txt $O/a-logcat.txt; cp $O/broker.log $O/a-broker.log; mv $O/log $O/a-log
 kill $FP 2>/dev/null; exec 7>&-; wait $FP 2>/dev/null
@@ -134,6 +134,10 @@ caps caps20 b-caps0.txt
 count 1 && echo "enrolled2 ok" >> $O/steps.txt
 caps caps2 b-caps.txt
 dumpsys fingerprint > $O/b-dumpsys.txt 2>&1
+# FingerprintManager: five failures: the lockout, released; while locked out a request ends at once with it, fprintd not asked
+mark; run 1000,biofp; for i in 1 2 3 4 5; do fstep lock-verify$i '^fprint VerifyStart any' $i; c finger verify-no-match; done
+step fp-lockout 'DEV bio fp error 7 '; sleep 0.5; free free-lockout
+mark; run 1000,biofp; step fp-locked2 'DEV bio fp error 7 ' && ! fsince | grep -q '^fprint Claim' && echo "locked2-nofprintd ok" >> $O/steps.txt
 world_stop
 cp $O/logcat.txt $O/b-logcat.txt; cp $O/broker.log $O/b-broker.log; mv $O/log $O/b-log
 kill $FP 2>/dev/null; exec 7>&-; wait $FP 2>/dev/null
@@ -153,10 +157,11 @@ chk "world 1: the feature fingerprint, FingerprintManager and BiometricManager" 
 chk "world 1: the fingers enrolled at the desktop are Android's (two), taken from the HAL (decision F1)" "stepped enrolled && grep -q 'bio detected = true' $A && grep -q 'bio enrolled = true' $A && grep -aq 'Adding unknown HAL template: 7' $O/a-logcat.txt && grep -aq 'Adding unknown HAL template: 1' $O/a-logcat.txt"
 chk "world 1: the sensor is weak: canAuthenticate weak 0, strong 12 (no screen lock: credential 11)" "grep -q 'bio can strong = 12' $A && grep -q 'bio can weak = 0' $A && grep -q 'bio can credential = 11' $A"
 chk "world 1: an app without USE_BIOMETRIC gets nothing" "grep -q 'bio detected = SecurityException' $O/a-noperm.txt && grep -q 'bio enrolled = SecurityException' $O/a-noperm.txt && grep -q 'bio can strong = SecurityException' $O/a-noperm.txt"
-for s in caps caps-noperm claim verify fp-failed verify-again fp-help fp-match free-match verify-cancel fp-cancel free-cancel fp-busy fp-lockout free-lockout fp-locked locked-nofprintd after-lockout fp-cancel2 verify-die fp-gone verify-back fp-back fp-noreader; do chk "step $s" "stepped $s"; done
+for s in caps caps-noperm claim verify fp-failed verify-again fp-help fp-match free-match verify-cancel fp-cancel free-cancel fp-busy verify-die fp-gone verify-back fp-back fp-noreader; do chk "step $s" "stepped $s"; done
 for s in dlg-match p-verify p-failed p-match p-gone p-free dlg-negative p-verify2 p-negative p-gone2 p-free2 dlg-cancel p-verify3 p-cancel p-free3 \
   dlg-back p-verify4 p-back p-free4 dlg-close p-verify5 p-close p-gone5 p-free5 dlg-appcancel p-verify6 p-appcancel p-gone6 p-free6 \
-  p-strong p-strong-nothing p-dialog dlg-lockout p-lock-verify5 p-lockout p-gone9 p-free9 p-locked p-locked-nothing p-nohw p-nohw-nodialog; do chk "step $s" "stepped $s"; done
+  p-strong p-strong-nothing p-dialog dlg-lockout p-lock-verify5 p-lockout p-gone9 p-free9 p-locked p-locked-nothing fp-locked locked-nofprintd \
+  weak-locked weak-locked-nofprintd lock-verify5 fp-lockout free-lockout fp-locked2 locked2-nofprintd p-nohw p-nohw-nodialog; do chk "step $s" "stepped $s"; done
 chk "BiometricPrompt's dialog: AOSP's texts (the app's title, subtitle, description and negative button; Touch the fingerprint sensor, Not recognized)" \
   "grep -q 'title: Titel' $O/a-dlg-match.txt && grep -q 'subtitle: Untertitel' $O/a-dlg-match.txt && grep -q 'description: Beschreibung' $O/a-dlg-match.txt && grep -q 'negative button: Passwort' $O/a-dlg-match.txt && grep -q 'message: Touch the fingerprint sensor' $O/a-dlg-help.txt && grep -q 'message: Not recognized' $O/a-dlg-nomatch.txt"
 chk "... Cancel without a negative button of the app; the lockout's message" "grep -q 'negative button: Cancel' $O/a-dlg-cancel.txt && grep -q 'message: Too many attempts' $O/a-dlg-lockout.txt"
@@ -166,5 +171,6 @@ chk "world 1: nothing removed at fprintd (decision F1: removal requests ignored)
 chk "the fingerprint HAL: no abort, one start in world 1 (fprintd gone and back, the device gone) and in world 3 (no fprintd)" \
   "! grep -aq 'F ahl_fingerprint\|>>> /vendor/bin/hw/android.hardware.biometrics.fingerprint-service.ahl <<<' $O/a-logcat.txt $O/b-logcat.txt $O/c-logcat.txt && [ \$(grep -c 'hals: started vendor.fingerprint-ahl ' $O/a-broker.log) = 1 ] && [ \$(grep -c 'hals: started vendor.fingerprint-ahl ' $O/c-broker.log) = 1 ] && ! grep -q 'hals: vendor.fingerprint-ahl exited' $O/a-broker.log $O/b-broker.log $O/c-broker.log"
 chk "world 2: the left thumb removed at the desktop: Android has one finger" "stepped enrolled2 && grep -q 'bio enrolled = true' $O/b-caps.txt"
+chk "world 2: the weak sensor's lockout of world 1 ended with it: fprintd verifies again" "stepped lock-verify1"
 chk "world 3: no feature fingerprint, no sensor (canAuthenticate 12)" "grep -q 'DEV bio feature false manager true' $O/c-caps.txt && grep -q 'bio can strong = 12' $O/c-caps.txt"
 world_end
