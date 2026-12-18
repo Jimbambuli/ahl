@@ -25,7 +25,6 @@
     <string name="no_match">Aucune appli ne correspond.</string>
     <string name="start">Lancer</string>
     <string name="uninstall">Désinstaller…</string>
-    <string name="delete_data">Effacer les données…</string>
     <string name="version">Version</string>
     <string name="target_sdk">SDK cible</string>
     <string name="architecture">Architecture</string>
@@ -36,8 +35,6 @@
     <string name="unknown">inconnu</string>
     <string name="usage_access">Autoriser l\'accès à l\'utilisation pour afficher le stockage et le dernier lancement</string>
     <string name="permissions">Autorisations</string>
-    <string name="no_permissions">Cette application ne demande aucune autorisation.</string>
-    <string name="change_permissions">Modifier dans le système…</string>
     <string name="appearance">Apparence</string>
     <string name="window_bar">Barre de fenêtre</string>
     <string name="bar_back">Avec bouton retour</string>
@@ -53,11 +50,6 @@
     <string name="installed_app">%1$s installé</string>
     <string name="cannot_install">Impossible d\'installer %1$s : %2$s</string>
     <string name="missing_split">%1$s a besoin de parties supplémentaires (APK fractionnés) qui sont absentes. Installez l\'application complète (.apks, .xapk, .apkm ou tous les fichiers fractionnés ensemble).</string>
-    <string name="uninstall_q">Désinstaller %1$s ?</string>
-    <string name="uninstall_text">L’application et son entrée de menu sont supprimées. Fermez d’abord l’application.</string>
-    <string name="uninstall_ok">Désinstaller</string>
-    <string name="uninstalled_app">%1$s désinstallé</string>
-    <string name="cannot_uninstall">Impossible de désinstaller %1$s : %2$s</string>
     <string name="cannot_start">Impossible de lancer %1$s</string>
     <string name="setting_up">Téléchargement…</string>
     <string name="cannot_setup">Impossible de configurer %1$s : %2$s</string>
@@ -75,8 +67,26 @@
     <string name="also_contains">%1$s (contient aussi %2$s)</string>
     <string name="not_supported">Non pris en charge (%1$s)</string>
     <string name="microg_offer_q">Cette application utilise les services Google. Configurer microG ?</string>
-    <string name="microg_offer_text">Services Google pour les applications (notifications push, connexion). Téléchargé depuis le dépôt officiel de microG et vérifié.</string>
-    <string name="uninstall_purge">Effacer aussi les données de l’application</string>
+    <string name="microg_first_text">Services Google pour les applications (notifications push, connexion). Une application n\'obtient les autorisations de microG que si microG a été installé avant elle : configurez-le d\'abord. Téléchargé depuis le dépôt officiel de microG et vérifié.</string>
+    <string name="microg_reinstall_q">Réinstaller ces applications</string>
+    <string name="microg_reinstall_text">%1$s ont été installées avant microG. Réinstallez-les pour qu\'elles obtiennent les autorisations de microG.</string>
+    <string name="setup_reason_network">pas de connexion au serveur</string>
+    <string name="setup_reason_check">le téléchargement n\'a pas passé la vérification</string>
+    <string name="setup_reason_download">le téléchargement a échoué</string>
+    <string name="setup_reason_other">une erreur s\'est produite</string>
+    <string name="missing_features">%1$s nécessite %2$s, que ce système n\'a pas. Elle risque de ne pas fonctionner.</string>
+    <string name="limits">APK Starter fonctionne avec des limites : %1$s.</string>
+    <string name="limit_sound">pas de son (pas de PipeWire)</string>
+    <string name="limit_gpu">pas d\'accélération graphique (pas de GPU)</string>
+    <string name="limit_portal">le portail du bureau ne répond pas</string>
+    <string name="limit_isolated">protection réduite des processus isolés</string>
+    <string name="report_create">Créer un rapport d\'erreur</string>
+    <string name="report">Rapport d\'erreur</string>
+    <string name="report_text">Il contient les journaux des 10 dernières minutes, les applications installées et l\'état d\'APK Starter. Votre dossier personnel et votre nom d\'utilisateur sont retirés. Vérifiez-le avant de le partager.</string>
+    <string name="report_save">Enregistrer…</string>
+    <string name="report_saved">Rapport d\'erreur enregistré</string>
+    <string name="report_not_saved">Rapport d\'erreur non enregistré : %1$s</string>
+    <string name="report_none">Pas de rapport d\'erreur : le système n\'a pas répondu</string>
     <string name="close">Fermer</string>
     <string name="open_logs">Ouvrir le dossier des journaux</string>
     <string name="cannot_open_logs">Impossible d’ouvrir le dossier des journaux</string>
@@ -92,18 +102,11 @@
     <string name="menu_remove">Retirer du menu</string>
     <string name="menu_updating">Mise à jour de l’entrée de menu…</string>
     <string name="menu_failed">Impossible de modifier l’entrée de menu de %1$s</string>
-    <string name="delete_data_q">Effacer les données de %1$s ?</string>
-    <string name="delete_data_text">L’application reste installée. Ses réglages, comptes et fichiers sont supprimés. Fermez d’abord l’application.</string>
-    <string name="delete_data_ok">Effacer les données</string>
-    <string name="delete_data_failed">Impossible d’effacer les données de %1$s</string>
-    <string name="permission_failed">Impossible de modifier l’autorisation %1$s</string>
     <string name="preparing">Préparation…</string>
     <string name="install_q">Installer %1$s ?</string>
     <string name="update_q">Mettre à jour %1$s ?</string>
-    <string name="install_from">De %1$s · Version %2$s</string>
     <string name="install">Installer</string>
     <string name="update">Mettre à jour</string>
-    <string name="an_app">Une appli</string>
     <string name="open">Ouvrir</string>
     <string name="done">Terminé</string>
     <string name="old_target_q">Installer %1$s quand même ?</string>
@@ -111,29 +114,11 @@
     <string name="install_anyway">Installer quand même</string>
     <string name="only_32bit">%1$s est une application 32 bits. APK Starter n\'exécute que des applications 64 bits.</string>
     <string name="install_other_apps">Installation d\'applis inconnues</string>
-    <string name="external_source_switch_title">Autoriser depuis cette source</string>
-    <string name="untrusted_external_source_warning">"Pour votre sécurité, l\'installation d\'applis inconnues provenant de cette source n\'est pas autorisée sur cette tablette actuellement. Vous pouvez modifier cette option dans les paramètres."</string>
-    <string name="external_sources_settings">"Paramètres"</string>
     <string name="widget_add">Ajouter un widget…</string>
-    <string name="widget_none">Aucune application ne propose de widgets.</string>
-    <string name="widget_bind_q">Autoriser %1$s à créer des widgets et à accéder à leurs données ?</string>
-    <string name="widget_bind_create">Créer</string>
     <string name="pin_shortcut_q">Ajouter «%1$s» de %2$s au menu ?</string>
     <string name="pin_widget_q">Ajouter le widget «%1$s» de %2$s ?</string>
     <string name="pin_add">Ajouter</string>
     <!-- the page for the autofill service and credential providers (AOSP Settings strings) -->
-    <string name="autofill_app" msgid="7595308061826307921">"Service de saisie automatique"</string>
-    <string name="app_list_preference_none" msgid="1635406344616653756">"Aucun"</string>
-    <string name="credman_credentials" msgid="2620352336624160642">"Services supplémentaires"</string>
-    <string name="credman_enable_confirmation_message_title" msgid="1037501792652277829">"Utiliser %1$s ?"</string>
-    <string name="credman_enable_confirmation_message" msgid="8407841892310870169">"%1$s utilise ce qui est affiché à l\'écran pour déterminer ce qui peut être saisi automatiquement."</string>
-    <string name="storage_used">Stockage utilisé</string>
-    <string name="storage_app">Application</string>
-    <string name="storage_data">Données</string>
-    <string name="storage_cache">Cache</string>
-    <string name="storage_total">Total</string>
-    <string name="clear_cache">Vider le cache</string>
-    <string name="clear_cache_failed">Impossible de vider le cache de %1$s</string>
     <string name="sort_size">Taille</string>
     <string name="bar_default">Comme pour toutes les applications</string>
     <string name="bar_all">Pour toutes les applications. Le choix fait dans les détails d\'une application a la priorité.</string>
@@ -146,4 +131,13 @@
     <string name="back_key_taken">Ce raccourci est réservé ou déjà utilisé.</string>
     <string name="debug_app">Application à déboguer</string>
     <string name="debug_app_failed">Impossible de changer l\'application à déboguer (%1$s)</string>
+    <string name="window_minimize">Réduire %1$s</string>
+    <string name="window_maximize">Agrandir %1$s</string>
+    <string name="window_restore">Restaurer %1$s</string>
+    <string name="window_close">Fermer %1$s</string>
+    <string name="window_home">Accueil</string>
+    <string name="window_overview">Récents</string>
+    <string name="autofill_app" msgid="7595308061826307921">"Service de saisie automatique"</string>
+    <string name="app_info">Infos sur l\'appli</string>
+    <string name="notifications">Notifications</string>
 </resources>

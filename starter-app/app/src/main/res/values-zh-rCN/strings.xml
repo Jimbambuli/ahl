@@ -25,7 +25,6 @@
     <string name="no_match">没有匹配的应用。</string>
     <string name="start">启动</string>
     <string name="uninstall">卸载…</string>
-    <string name="delete_data">删除数据…</string>
     <string name="version">版本</string>
     <string name="target_sdk">目标 SDK</string>
     <string name="architecture">架构</string>
@@ -36,8 +35,6 @@
     <string name="unknown">未知</string>
     <string name="usage_access">允许使用情况访问权限，以显示存储空间和上次启动时间</string>
     <string name="permissions">权限</string>
-    <string name="no_permissions">此应用不请求任何权限。</string>
-    <string name="change_permissions">在系统中更改…</string>
     <string name="appearance">外观</string>
     <string name="window_bar">窗口栏</string>
     <string name="bar_back">带返回按钮</string>
@@ -53,11 +50,6 @@
     <string name="installed_app">已安装 %1$s</string>
     <string name="cannot_install">无法安装 %1$s：%2$s</string>
     <string name="missing_split">%1$s 需要额外的部分（拆分 APK），但这些部分缺失。请安装完整的应用（.apks、.xapk、.apkm，或同时安装所有拆分文件）。</string>
-    <string name="uninstall_q">卸载 %1$s？</string>
-    <string name="uninstall_text">应用及其菜单项将被删除。请先关闭应用。</string>
-    <string name="uninstall_ok">卸载</string>
-    <string name="uninstalled_app">已卸载 %1$s</string>
-    <string name="cannot_uninstall">无法卸载 %1$s：%2$s</string>
     <string name="cannot_start">无法启动 %1$s</string>
     <string name="setting_up">正在下载…</string>
     <string name="cannot_setup">无法设置 %1$s：%2$s</string>
@@ -75,8 +67,26 @@
     <string name="also_contains">%1$s（还包含 %2$s）</string>
     <string name="not_supported">不支持（%1$s）</string>
     <string name="microg_offer_q">此应用使用 Google 服务。设置 microG？</string>
-    <string name="microg_offer_text">为应用提供的 Google 服务(推送消息、登录)。从 microG 官方仓库下载并已校验。</string>
-    <string name="uninstall_purge">同时删除应用数据</string>
+    <string name="microg_first_text">为应用提供的 Google 服务(推送消息、登录)。只有在 microG 先于应用安装时，应用才能获得 microG 的权限，因此请先设置 microG。从 microG 官方仓库下载并已校验。</string>
+    <string name="microg_reinstall_q">重新安装这些应用</string>
+    <string name="microg_reinstall_text">%1$s 是在 microG 之前安装的。请重新安装它们，以便获得 microG 的权限。</string>
+    <string name="setup_reason_network">无法连接到服务器</string>
+    <string name="setup_reason_check">下载内容未通过校验</string>
+    <string name="setup_reason_download">下载失败</string>
+    <string name="setup_reason_other">发生错误</string>
+    <string name="missing_features">%1$s 需要 %2$s，但此系统没有。它可能无法正常运行。</string>
+    <string name="limits">APK Starter 在受限状态下运行：%1$s。</string>
+    <string name="limit_sound">没有声音(没有 PipeWire)</string>
+    <string name="limit_gpu">没有图形加速(没有 GPU)</string>
+    <string name="limit_portal">桌面门户没有响应</string>
+    <string name="limit_isolated">隔离进程的保护降低</string>
+    <string name="report_create">创建错误报告</string>
+    <string name="report">错误报告</string>
+    <string name="report_text">其中包含最近 10 分钟的日志、已安装的应用和 APK Starter 的状态。您的主文件夹和用户名已被移除。分享前请先检查。</string>
+    <string name="report_save">保存…</string>
+    <string name="report_saved">错误报告已保存</string>
+    <string name="report_not_saved">错误报告未保存：%1$s</string>
+    <string name="report_none">没有错误报告：系统没有响应</string>
     <string name="close">关闭</string>
     <string name="open_logs">打开日志文件夹</string>
     <string name="cannot_open_logs">无法打开日志文件夹</string>
@@ -92,18 +102,11 @@
     <string name="menu_remove">从菜单中移除</string>
     <string name="menu_updating">正在更新菜单项…</string>
     <string name="menu_failed">无法更改 %1$s 的菜单项</string>
-    <string name="delete_data_q">删除 %1$s 的数据？</string>
-    <string name="delete_data_text">应用将保持安装。其设置、账户和文件将被删除。请先关闭应用。</string>
-    <string name="delete_data_ok">删除数据</string>
-    <string name="delete_data_failed">无法删除 %1$s 的数据</string>
-    <string name="permission_failed">无法更改“%1$s”权限</string>
     <string name="preparing">正在准备…</string>
     <string name="install_q">安装 %1$s？</string>
     <string name="update_q">更新 %1$s？</string>
-    <string name="install_from">来自 %1$s · 版本 %2$s</string>
     <string name="install">安装</string>
     <string name="update">更新</string>
-    <string name="an_app">某个应用</string>
     <string name="open">打开</string>
     <string name="done">完成</string>
     <string name="old_target_q">仍要安装 %1$s 吗?</string>
@@ -111,29 +114,11 @@
     <string name="install_anyway">仍然安装</string>
     <string name="only_32bit">%1$s 是 32 位应用。APK Starter 只运行 64 位应用。</string>
     <string name="install_other_apps">安装未知应用</string>
-    <string name="external_source_switch_title">允许从此来源安装应用</string>
-    <string name="untrusted_external_source_warning">"出于安全考虑，目前已禁止您的平板电脑安装来自此来源的未知应用。您可以在“设置”中对此进行更改。"</string>
-    <string name="external_sources_settings">"设置"</string>
     <string name="widget_add">添加微件…</string>
-    <string name="widget_none">没有应用提供微件。</string>
-    <string name="widget_bind_q">要允许%1$s创建微件并访问其数据吗？</string>
-    <string name="widget_bind_create">创建</string>
     <string name="pin_shortcut_q">将 %2$s 的“%1$s”添加到菜单?</string>
     <string name="pin_widget_q">添加 %2$s 的微件“%1$s”?</string>
     <string name="pin_add">添加</string>
     <!-- the page for the autofill service and credential providers (AOSP Settings strings) -->
-    <string name="autofill_app" msgid="7595308061826307921">"自动填充服务"</string>
-    <string name="app_list_preference_none" msgid="1635406344616653756">"无"</string>
-    <string name="credman_credentials" msgid="2620352336624160642">"其他服务"</string>
-    <string name="credman_enable_confirmation_message_title" msgid="1037501792652277829">"使用%1$s？"</string>
-    <string name="credman_enable_confirmation_message" msgid="8407841892310870169">"%1$s会根据屏幕上的内容判断可以自动填充的内容。"</string>
-    <string name="storage_used">已用存储空间</string>
-    <string name="storage_app">应用</string>
-    <string name="storage_data">数据</string>
-    <string name="storage_cache">缓存</string>
-    <string name="storage_total">总计</string>
-    <string name="clear_cache">清除缓存</string>
-    <string name="clear_cache_failed">无法清除 %1$s 的缓存</string>
     <string name="sort_size">大小</string>
     <string name="bar_default">与所有应用相同</string>
     <string name="bar_all">适用于所有应用。在应用详情中的选择优先。</string>
@@ -146,4 +131,13 @@
     <string name="back_key_taken">此快捷键已被保留或已被占用。</string>
     <string name="debug_app">调试应用</string>
     <string name="debug_app_failed">无法更改调试应用（%1$s）</string>
+    <string name="window_minimize">将“%1$s”窗口最小化</string>
+    <string name="window_maximize">将“%1$s”窗口最大化</string>
+    <string name="window_restore">恢复“%1$s”窗口大小</string>
+    <string name="window_close">关闭“%1$s”</string>
+    <string name="window_home">主屏幕</string>
+    <string name="window_overview">概览</string>
+    <string name="autofill_app" msgid="7595308061826307921">"自动填充服务"</string>
+    <string name="app_info">应用信息</string>
+    <string name="notifications">通知</string>
 </resources>

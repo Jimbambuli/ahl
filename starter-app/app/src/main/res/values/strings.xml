@@ -25,7 +25,6 @@
     <string name="no_match">No app matches.</string>
     <string name="start">Start</string>
     <string name="uninstall">Uninstall…</string>
-    <string name="delete_data">Delete data…</string>
     <string name="version">Version</string>
     <string name="target_sdk">Target SDK</string>
     <string name="architecture">Architecture</string>
@@ -36,8 +35,6 @@
     <string name="unknown">unknown</string>
     <string name="usage_access">Allow usage access to show storage and last start</string>
     <string name="permissions">Permissions</string>
-    <string name="no_permissions">This app asks for no permissions.</string>
-    <string name="change_permissions">Change in the system…</string>
     <string name="appearance">Appearance</string>
     <string name="window_bar">Window bar</string>
     <string name="bar_back">With back button</string>
@@ -53,11 +50,6 @@
     <string name="installed_app">%1$s installed</string>
     <string name="cannot_install">Cannot install %1$s: %2$s</string>
     <string name="missing_split">%1$s needs additional parts (split APKs) that are missing. Install the complete app (.apks, .xapk, .apkm or all split files together).</string>
-    <string name="uninstall_q">Uninstall %1$s?</string>
-    <string name="uninstall_text">The app and its menu entry are removed. Close the app first.</string>
-    <string name="uninstall_ok">Uninstall</string>
-    <string name="uninstalled_app">%1$s uninstalled</string>
-    <string name="cannot_uninstall">Cannot uninstall %1$s: %2$s</string>
     <string name="cannot_start">Cannot start %1$s</string>
     <string name="setting_up">Downloading…</string>
     <string name="cannot_setup">Cannot set up %1$s: %2$s</string>
@@ -75,8 +67,26 @@
     <string name="also_contains">%1$s (also contains %2$s)</string>
     <string name="not_supported">Not supported (%1$s)</string>
     <string name="microg_offer_q">This app uses Google services. Set up microG?</string>
-    <string name="microg_offer_text">Google services for apps (push messages, sign-in). Downloaded from the official microG repository and checked.</string>
-    <string name="uninstall_purge">Also delete app data</string>
+    <string name="microg_first_text">Google services for apps (push messages, sign-in). An app gets the permissions of microG only if microG was installed before it, so set it up first. Downloaded from the official microG repository and checked.</string>
+    <string name="microg_reinstall_q">Install these apps again</string>
+    <string name="microg_reinstall_text">%1$s were installed before microG. Install them again so that they get the permissions of microG.</string>
+    <string name="setup_reason_network">no connection to the server</string>
+    <string name="setup_reason_check">the download did not pass the check</string>
+    <string name="setup_reason_download">the download failed</string>
+    <string name="setup_reason_other">an error occurred</string>
+    <string name="missing_features">%1$s requires %2$s, which this system does not have. It may not work.</string>
+    <string name="limits">APK Starter runs with limits: %1$s.</string>
+    <string name="limit_sound">no sound (no PipeWire)</string>
+    <string name="limit_gpu">no graphics acceleration (no GPU)</string>
+    <string name="limit_portal">the desktop portal does not answer</string>
+    <string name="limit_isolated">reduced protection of isolated processes</string>
+    <string name="report_create">Create error report</string>
+    <string name="report">Error report</string>
+    <string name="report_text">It holds the logs of the last 10 minutes, the installed apps and the state of APK Starter. Your home folder and user name are removed. Check it before you share it.</string>
+    <string name="report_save">Save…</string>
+    <string name="report_saved">Error report saved</string>
+    <string name="report_not_saved">Error report not saved: %1$s</string>
+    <string name="report_none">No error report: the system did not answer</string>
     <string name="close">Close</string>
     <string name="open_logs">Open log folder</string>
     <string name="cannot_open_logs">Cannot open the log folder</string>
@@ -92,18 +102,11 @@
     <string name="menu_remove">Remove from menu</string>
     <string name="menu_updating">Updating the menu entry…</string>
     <string name="menu_failed">Cannot change the menu entry of %1$s</string>
-    <string name="delete_data_q">Delete the data of %1$s?</string>
-    <string name="delete_data_text">The app stays installed. Its settings, accounts and files are deleted. Close the app first.</string>
-    <string name="delete_data_ok">Delete Data</string>
-    <string name="delete_data_failed">Cannot delete the data of %1$s</string>
-    <string name="permission_failed">Cannot change the permission %1$s</string>
     <string name="preparing">Preparing…</string>
     <string name="install_q">Install %1$s?</string>
     <string name="update_q">Update %1$s?</string>
-    <string name="install_from">From %1$s · Version %2$s</string>
     <string name="install">Install</string>
     <string name="update">Update</string>
-    <string name="an_app">An app</string>
     <string name="open">Open</string>
     <string name="done">Done</string>
     <string name="old_target_q">Install %1$s anyway?</string>
@@ -111,29 +114,11 @@
     <string name="install_anyway">Install anyway</string>
     <string name="only_32bit">%1$s is a 32-bit app. APK Starter runs only 64-bit apps.</string>
     <string name="install_other_apps">Install unknown apps</string>
-    <string name="external_source_switch_title">Allow from this source</string>
-    <string name="untrusted_external_source_warning">For your security, your tablet currently isn’t allowed to install unknown apps from this source. You can change this in Settings.</string>
-    <string name="external_sources_settings">Settings</string>
     <string name="widget_add">Add widget…</string>
-    <string name="widget_none">No app offers widgets.</string>
-    <string name="widget_bind_q">Allow %1$s to create widgets and access their data?</string>
-    <string name="widget_bind_create">Create</string>
     <string name="pin_shortcut_q">Add «%1$s» of %2$s to the menu?</string>
     <string name="pin_widget_q">Add the widget «%1$s» of %2$s?</string>
     <string name="pin_add">Add</string>
     <!-- the page for the autofill service and credential providers (AOSP Settings strings) -->
-    <string name="autofill_app">Autofill service</string>
-    <string name="app_list_preference_none">None</string>
-    <string name="credman_credentials">Additional services</string>
-    <string name="credman_enable_confirmation_message_title">Use %1$s\?</string>
-    <string name="credman_enable_confirmation_message">%1$s uses what\'s on your screen to determine what can be autofilled.</string>
-    <string name="storage_used">Storage used</string>
-    <string name="storage_app">App</string>
-    <string name="storage_data">Data</string>
-    <string name="storage_cache">Cache</string>
-    <string name="storage_total">Total</string>
-    <string name="clear_cache">Clear cache</string>
-    <string name="clear_cache_failed">Cannot clear the cache of %1$s</string>
     <string name="sort_size">Size</string>
     <string name="bar_default">As for all apps</string>
     <string name="bar_all">For all apps. What is chosen in an app\'s details comes first.</string>
@@ -146,4 +131,16 @@
     <string name="back_key_taken">This shortcut is reserved or already taken.</string>
     <string name="debug_app">Debug app</string>
     <string name="debug_app_failed">Cannot change the debug app (%1$s)</string>
+    <!-- the window bars of the world (ahl.WindowBar): the buttons' accessibility texts, as WMShell's caption and SystemUI's navigation bar -->
+    <string name="window_minimize">Minimize %1$s</string>
+    <string name="window_maximize">Maximize %1$s</string>
+    <string name="window_restore">Restore %1$s</string>
+    <string name="window_close">Close %1$s</string>
+    <string name="window_home">Home</string>
+    <string name="window_overview">Overview</string>
+    <!-- the section of Android's own pages of an app (a name) -->
+    <string name="android_pages" translatable="false">Android</string>
+    <string name="autofill_app">Autofill service</string>
+    <string name="app_info">App info</string>
+    <string name="notifications">Notifications</string>
 </resources>

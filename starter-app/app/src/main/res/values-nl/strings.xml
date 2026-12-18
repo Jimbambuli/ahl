@@ -25,7 +25,6 @@
     <string name="no_match">Geen app gevonden.</string>
     <string name="start">Starten</string>
     <string name="uninstall">Verwijderen…</string>
-    <string name="delete_data">Gegevens wissen…</string>
     <string name="version">Versie</string>
     <string name="target_sdk">Doel-SDK</string>
     <string name="architecture">Architectuur</string>
@@ -36,8 +35,6 @@
     <string name="unknown">onbekend</string>
     <string name="usage_access">Toegang tot gebruik toestaan om opslag en laatste start te tonen</string>
     <string name="permissions">Rechten</string>
-    <string name="no_permissions">Deze app vraagt geen rechten.</string>
-    <string name="change_permissions">Wijzigen in het systeem…</string>
     <string name="appearance">Weergave</string>
     <string name="window_bar">Vensterbalk</string>
     <string name="bar_back">Met terugknop</string>
@@ -53,11 +50,6 @@
     <string name="installed_app">%1$s geïnstalleerd</string>
     <string name="cannot_install">%1$s kan niet worden geïnstalleerd: %2$s</string>
     <string name="missing_split">%1$s heeft extra onderdelen (gesplitste APK\'s) nodig die ontbreken. Installeer de volledige app (.apks, .xapk, .apkm of alle gesplitste bestanden samen).</string>
-    <string name="uninstall_q">%1$s verwijderen?</string>
-    <string name="uninstall_text">De app en het menu-item worden verwijderd. Sluit eerst de app.</string>
-    <string name="uninstall_ok">Verwijderen</string>
-    <string name="uninstalled_app">%1$s verwijderd</string>
-    <string name="cannot_uninstall">%1$s kan niet worden verwijderd: %2$s</string>
     <string name="cannot_start">%1$s kan niet worden gestart</string>
     <string name="setting_up">Downloaden…</string>
     <string name="cannot_setup">%1$s kan niet worden ingesteld: %2$s</string>
@@ -75,8 +67,26 @@
     <string name="also_contains">%1$s (bevat ook %2$s)</string>
     <string name="not_supported">Niet ondersteund (%1$s)</string>
     <string name="microg_offer_q">Deze app gebruikt Google-diensten. microG instellen?</string>
-    <string name="microg_offer_text">Google-diensten voor apps (pushberichten, aanmelden). Gedownload uit de officiële microG-repository en gecontroleerd.</string>
-    <string name="uninstall_purge">Ook appgegevens wissen</string>
+    <string name="microg_first_text">Google-diensten voor apps (pushberichten, aanmelden). Een app krijgt de rechten van microG alleen als microG vóór de app is geïnstalleerd, dus stel het eerst in. Gedownload uit de officiële microG-repository en gecontroleerd.</string>
+    <string name="microg_reinstall_q">Deze apps opnieuw installeren</string>
+    <string name="microg_reinstall_text">%1$s zijn vóór microG geïnstalleerd. Installeer ze opnieuw zodat ze de rechten van microG krijgen.</string>
+    <string name="setup_reason_network">geen verbinding met de server</string>
+    <string name="setup_reason_check">de download heeft de controle niet doorstaan</string>
+    <string name="setup_reason_download">de download is mislukt</string>
+    <string name="setup_reason_other">er is een fout opgetreden</string>
+    <string name="missing_features">%1$s vereist %2$s, wat dit systeem niet heeft. De app werkt mogelijk niet.</string>
+    <string name="limits">APK Starter draait met beperkingen: %1$s.</string>
+    <string name="limit_sound">geen geluid (geen PipeWire)</string>
+    <string name="limit_gpu">geen grafische versnelling (geen GPU)</string>
+    <string name="limit_portal">het bureaubladportaal antwoordt niet</string>
+    <string name="limit_isolated">verminderde bescherming van geïsoleerde processen</string>
+    <string name="report_create">Foutrapport maken</string>
+    <string name="report">Foutrapport</string>
+    <string name="report_text">Het bevat de logboeken van de laatste 10 minuten, de geïnstalleerde apps en de toestand van APK Starter. Je thuismap en gebruikersnaam zijn verwijderd. Controleer het voordat je het deelt.</string>
+    <string name="report_save">Opslaan…</string>
+    <string name="report_saved">Foutrapport opgeslagen</string>
+    <string name="report_not_saved">Foutrapport niet opgeslagen: %1$s</string>
+    <string name="report_none">Geen foutrapport: het systeem antwoordde niet</string>
     <string name="close">Sluiten</string>
     <string name="open_logs">Logboekmap openen</string>
     <string name="cannot_open_logs">Kan de logboekmap niet openen</string>
@@ -92,18 +102,11 @@
     <string name="menu_remove">Uit menu verwijderen</string>
     <string name="menu_updating">Menu-item bijwerken…</string>
     <string name="menu_failed">Kan het menu-item van %1$s niet wijzigen</string>
-    <string name="delete_data_q">Gegevens van %1$s wissen?</string>
-    <string name="delete_data_text">De app blijft geïnstalleerd. De instellingen, accounts en bestanden worden gewist. Sluit eerst de app.</string>
-    <string name="delete_data_ok">Gegevens wissen</string>
-    <string name="delete_data_failed">Kan de gegevens van %1$s niet wissen</string>
-    <string name="permission_failed">Kan de rechten voor %1$s niet wijzigen</string>
     <string name="preparing">Voorbereiden…</string>
     <string name="install_q">%1$s installeren?</string>
     <string name="update_q">%1$s bijwerken?</string>
-    <string name="install_from">Van %1$s · Versie %2$s</string>
     <string name="install">Installeren</string>
     <string name="update">Bijwerken</string>
-    <string name="an_app">Een app</string>
     <string name="open">Openen</string>
     <string name="done">Klaar</string>
     <string name="old_target_q">%1$s toch installeren?</string>
@@ -111,29 +114,11 @@
     <string name="install_anyway">Toch installeren</string>
     <string name="only_32bit">%1$s is een 32-bits app. APK Starter voert alleen 64-bits apps uit.</string>
     <string name="install_other_apps">Onbekende apps installeren</string>
-    <string name="external_source_switch_title">Toestaan van deze bron</string>
-    <string name="untrusted_external_source_warning">"Uit veiligheidsoverwegingen heeft je tablet momenteel geen toestemming om onbekende apps van deze bron te installeren. Je kunt dit wijzigen via Instellingen."</string>
-    <string name="external_sources_settings">"Instellingen"</string>
     <string name="widget_add">Widget toevoegen…</string>
-    <string name="widget_none">Geen app biedt widgets aan.</string>
-    <string name="widget_bind_q">%1$s toestaan widgets te maken en hun gegevens te openen?</string>
-    <string name="widget_bind_create">Maken</string>
     <string name="pin_shortcut_q">«%1$s» van %2$s aan het menu toevoegen?</string>
     <string name="pin_widget_q">Widget «%1$s» van %2$s toevoegen?</string>
     <string name="pin_add">Toevoegen</string>
     <!-- the page for the autofill service and credential providers (AOSP Settings strings) -->
-    <string name="autofill_app" msgid="7595308061826307921">"Service voor automatisch invullen"</string>
-    <string name="app_list_preference_none" msgid="1635406344616653756">"Geen"</string>
-    <string name="credman_credentials" msgid="2620352336624160642">"Aanvullende services"</string>
-    <string name="credman_enable_confirmation_message_title" msgid="1037501792652277829">"%1$s gebruiken?"</string>
-    <string name="credman_enable_confirmation_message" msgid="8407841892310870169">"%1$s gebruikt wat er op je scherm staat om te bepalen wat automatisch kan worden ingevuld."</string>
-    <string name="storage_used">Gebruikte opslag</string>
-    <string name="storage_app">App</string>
-    <string name="storage_data">Gegevens</string>
-    <string name="storage_cache">Cache</string>
-    <string name="storage_total">Totaal</string>
-    <string name="clear_cache">Cache wissen</string>
-    <string name="clear_cache_failed">Kan de cache van %1$s niet wissen</string>
     <string name="sort_size">Grootte</string>
     <string name="bar_default">Zoals voor alle apps</string>
     <string name="bar_all">Voor alle apps. Wat in de details van een app is gekozen, gaat voor.</string>
@@ -146,4 +131,13 @@
     <string name="back_key_taken">Deze sneltoets is gereserveerd of al in gebruik.</string>
     <string name="debug_app">Foutopsporingsapp</string>
     <string name="debug_app_failed">Kan de foutopsporingsapp niet wijzigen (%1$s)</string>
+    <string name="window_minimize">%1$s minimaliseren</string>
+    <string name="window_maximize">%1$s maximaliseren</string>
+    <string name="window_restore">%1$s herstellen</string>
+    <string name="window_close">%1$s sluiten</string>
+    <string name="window_home">Startscherm</string>
+    <string name="window_overview">Overzicht</string>
+    <string name="autofill_app" msgid="7595308061826307921">"Service voor automatisch invullen"</string>
+    <string name="app_info">App-info</string>
+    <string name="notifications">Meldingen</string>
 </resources>
