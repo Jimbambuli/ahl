@@ -71,9 +71,10 @@ public class Main extends Activity {
                 int stride = i.getPlanes()[0].getRowStride();
                 log("frame " + i.getWidth() + "x" + i.getHeight() + " green " + count(p, stride, i.getWidth(), i.getHeight(), 0x00, 0xc0, 0x00)
                         + " magenta " + count(p, stride, i.getWidth(), i.getHeight(), 0xff, 0x00, 0xff) + " top " + rgb(p, stride, 200, 10));
+                if (hold) { log("holding"); i.close(); return; }   // (a second display on the token stops the projection: AOSP's)
                 try { mp.createVirtualDisplay("again", 100, 100, 160, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, null, null, null); log("again created"); }
                 catch (SecurityException e) { log("again SecurityException"); }
-                if (hold) log("holding"); else h.postDelayed(mp::stop, 200);
+                h.postDelayed(mp::stop, 200);
             }
             i.close();
         }, h);

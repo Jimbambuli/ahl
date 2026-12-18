@@ -81,8 +81,9 @@ press() { local v; v=$(python3 -I $B/viewdump.py --pick id/$2 < $O/views-$1.txt)
   drive "tapxy:$((BX - ${SX:-0})),$((BY - ${SY:-0}))" >> $O/drive.txt 2>&1; }
 done_n() { grep -cE "casttest *: done" $L; }
 # 5. (first: the world ends after 30 s without an app's process) an app does not find ahl.app_config
+sh activity start-activity -W -n io.github.jimbambuli.ahl.hello/.Main > $O/start-hello.txt 2>&1; waitfor 'HELLO onResume' 30
 sh activity broadcast -a io.github.jimbambuli.ahl.hello.SERVICE -p io.github.jimbambuli.ahl.hello --es name ahl.app_config >> $O/broadcast.txt 2>&1
-waitfor 'HELLO service ahl.app_config' 10
+waitfor 'HELLO service ahl.app_config' 10; sh activity force-stop io.github.jimbambuli.ahl.hello > /dev/null 2>&1
 # 1. yes in both
 ask 1; NC1=$(grep -c '^CreateSession' $I); press 1 button1 && waitfor "casttest *: done" 60 1 && iwait '^Session.Close ' 10
 # 2. no in Android's dialog
@@ -108,7 +109,7 @@ chk "... then the desktop's: the ScreenCast portal (CreateSession, SelectSources
   "grep -q '^CreateSession' $I && grep -qE \"^SelectSources .*'types': 1\" $I && grep -q '^Start' $I"
 chk "... the app gets the projection (RESULT_OK with the token)" "grep -qE '${R}result 7 -1 true' $L"
 chk "... its display 400x400 on the token" "grep -qE '${R}display [0-9]+ 400x400' $L"
-read -r G M TOP < <(grep -oE "${R}frame 400x400 green [0-9]+ magenta [0-9]+ top [0-9a-f]+" $L | head -1 | awk '{print $6, $8, $10}')
+read -r G M TOP < <(grep -oE "${R}frame 400x400 green [0-9]+ magenta [0-9]+ top [0-9a-f]+" $L | head -1 | awk '{print $5, $7, $9}')
 chk "... the picture is Android's display (casttest's green ${G:-?} pixels, the desktop's stream's magenta ${M:-?}), the display fitted in (top ${TOP:-?})" \
   "[ '${G:-0}' -ge 1000 ] && [ '${M:-x}' = 0 ] && [ '$TOP' = 000000 ]"
 chk "... a second display on the token: SecurityException" "grep -qE '${R}again SecurityException' $L"
