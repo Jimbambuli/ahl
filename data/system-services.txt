@@ -146,7 +146,7 @@ step vpnmanager         :2282-2290 VpnManagerService ("vpn_management"; VpnServi
 step network            the network_stack counterpart (named exception, draft 7.2 §7 c: each network's monitor reports
 #                       NetworkManager's result; SystemServer starts NetworkStackClient at :3483-3490) and NetworkManager's
 #                       networks as NetworkAgents (ahl.NetworkAgents, the desktop side over the desktop bridge)
-step notification       :2342 NotificationManagerService
+step notification       :2342-2344 NotificationManagerService and the system's notification channels (SystemNotificationChannels)
 step devicestorage      :2349-2351 DeviceStorageMonitorService (DEVICE_STORAGE_LOW/OK, JobScheduler's storage-not-low constraint, the
 #                       shell's cmd devicestoragemonitor)
 step timedetector       :2353-2358 TimeDetectorService (TimeManager: the system clock's state; the world never sets the machine's clock)
