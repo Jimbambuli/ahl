@@ -492,6 +492,26 @@ waitfor "RCV io.github.jimbambuli.ahl.prov overlay shown" 10; waitfor "hwc3-wayl
 OV=$(grep -oE "hwc3-wayland: task -[0-9]+: a window of no task of uid [0-9]+" $L | tail -1 | awk '{print $3, $11}' | tr -d :)
 read -r OVT OVU <<< "$OV"
 [ -n "$OVT" ] && waitfor "hwc3-wayland: task $OVT: first frame" 10; sleep 1; shot overlay; colour overlay 00838f
+# ... its caption as a system dialog's (G3 with G10 A): KWin decorates it; Mutter leaves it to the window: the world's caption
+# above it, the app's name, a drag on it moves the window (found in the screenshot by its colour, as the crash dialog's)
+OCAP=; OC1=; OC2=; OA1=; OA2=
+if [ $C = mutter ] && [ -n "$OVT" ]; then
+  for i in $(seq 100); do OCAP=$(grep -oE "window bar: dialog $OVT: caption [0-9]+x[0-9]+ above the dialog's frame at -?[0-9]+,-?[0-9]+ of its surface" $O/broker.log | tail -1)
+    [ -n "$OCAP" ] && break; sleep 0.1; done
+  read -r OCW OCH <<< "$(echo "$OCAP" | sed -E 's/.*caption ([0-9]+)x([0-9]+) .*/\1 \2/')"
+  OBG=$(grep -oE "window bar: dialog $OVT: caption [^,]*, [a-z]+, active, background #[0-9a-f]{8}" $O/broker.log | tail -1 | grep -oE '[0-9a-f]{6}$')
+  # (the overlay's teal: its window's place, 8 px cells; the caption in the rows right above it)
+  bigarea() { awk '$1 == "area" && $4 * $5 > m {m = $4 * $5; a = $2 " " $3} END {if (m) print a}' $O/areas-$1.txt; }
+  sleep 1; shot overlaycap; colour overlaycap 00838f; OA1=$(bigarea overlaycap); read -r _ PY <<< "$OA1"
+  [ -n "$PY" ] && OC1=$(capat overlaycap "$OBG" "$OCW" $((PY - ${OCH:-0} - 20)) $((PY + 4)))
+  read -r QX QY QW QR <<< "$OC1"
+  if [ -n "$QR" ]; then   # a drag on the caption by -100,-50 (25 steps of 16 ms)
+    a=("abs $((QX + 24)) $((QY + ${OCH:-0} / 2))" "sleep 80" "btn 272 1" "sleep 60")
+    for i in $(seq 25); do a+=("abs $((QX + 24 - 4 * i)) $((QY + ${OCH:-0} / 2 - 2 * i))" "sleep 16"); done
+    seat "${a[@]}" "btn 272 0" "sleep 300"; sleep 1; shot overlaymoved; colour overlaymoved 00838f; OA2=$(bigarea overlaymoved); read -r _ PY <<< "$OA2"
+    [ -n "$PY" ] && OC2=$(capat overlaymoved "$OBG" "$OCW" $((PY - ${OCH:-0} - 20)) $((PY + 4)))
+  fi
+fi
 sh activity broadcast -a io.github.jimbambuli.ahl.OVERLAY -n io.github.jimbambuli.ahl.prov/io.github.jimbambuli.ahl.hello.Rcv --ez remove true >> $O/overlay.txt 2>&1
 [ -n "$OVT" ] && waitfor "hwc3-wayland: task $OVT: xdg_toplevel destroyed" 10
 touch $O/done; for i in $(seq 100); do kill -0 $BW 2>/dev/null || break; sleep 0.1; done
@@ -563,7 +583,17 @@ chk "... on the screen purple 160x96 at Android's place on hello's window (${TVD
 chk "... gone with the toast (its popup destroyed)" "[ -n '$TV' ] && grep -q 'hwc3-wayland: task $TV: xdg_popup destroyed' $L"
 chk "an overlay of an app without a window (prov, TYPE_APPLICATION_OVERLAY): a toplevel of its own named as the app (the broker's owner $OVU: Provider, app id the package), not as the system (G3 A)" "[ -n '$OVU' ] && grep -q 'desktop tasks: owner $OVU\$' $O/broker.log && grep -qE 'hwc3-wayland: task $OVT: xdg_toplevel \"Provider\" app id io.github.jimbambuli.ahl.prov ' $L"
 chk "... on the screen teal 200x120" "wide 200 $O/areas-overlay.txt"
+if [ $C = kwin ]; then
+  chk "... KWin decorates it (server side): no caption of the world" "[ -n '$OVT' ] && grep -q 'hwc3-wayland: task $OVT: decoration server side' $L && ! grep -qE 'window bar: dialog $OVT: caption [0-9]+x' $O/broker.log"
+else
+  read -r PX1 PY1 <<< "$OA1"; read -r PX2 PY2 <<< "$OA2"; read -r QX1 QY1 QW1 QR1 <<< "$OC1"; read -r QX2 QY2 _ QR2 <<< "$OC2"
+  chk "... Mutter leaves its decoration to it: the world's caption above it ($OCW x $OCH px), the app's name (Provider), no buttons; on the screen ${QW1:-0} x ${QR1:-0} px at ${QX1:-?},${QY1:-?}, right above the overlay (${PX1:-?},${PY1:-?})" \
+    "grep -q 'hwc3-wayland: task $OVT: decoration client side (the compositor has no xdg-decoration): the broker.s caption' $L && [ -n \"\$OCAP\" ] && grep -qE 'window bar: dialog $OVT: caption [^,]*, [a-z]+, active, .*, Provider\$' $O/broker.log && ! grep -q 'window bar: task $OVT: caption texts' $O/broker.log && [ -n '$QR1' ] && [ -n '$PY1' ] && [ \$(( ${PY1:-0} - ${QY1:-0} - ${OCH:-0} )) -ge -4 ] && [ \$(( ${PY1:-0} - ${QY1:-0} - ${OCH:-0} )) -le 12 ]"
+  chk "... a drag on the caption moves the window (its request, the desktop's move): caption ${QX1:-?},${QY1:-?} -> ${QX2:-?},${QY2:-?}, overlay ${PX1:-?},${PY1:-?} -> ${PX2:-?},${PY2:-?} (by -100,-50)" \
+    "grep -q 'window bar: dialog $OVT: move' $O/broker.log && grep -q 'hwc3-wayland: task $OVT: move 0 0 asked of the desktop' $L && [ -n '$QR2' ] && [ -n '$PY2' ] && [ \$(( ${PX2:-0} - ${PX1:-0} + 100 )) -ge -12 ] && [ \$(( ${PX2:-0} - ${PX1:-0} + 100 )) -le 12 ] && [ \$(( ${PY2:-0} - ${PY1:-0} + 50 )) -ge -12 ] && [ \$(( ${PY2:-0} - ${PY1:-0} + 50 )) -le 12 ] && [ \$(( ${QX2:-0} - ${QX1:-0} + 100 )) -ge -12 ] && [ \$(( ${QX2:-0} - ${QX1:-0} + 100 )) -le 12 ]"
+fi
 chk "... gone when the app removes it" "[ -n '$OVT' ] && grep -q 'RCV io.github.jimbambuli.ahl.prov overlay removed' $L && grep -q 'hwc3-wayland: task $OVT: xdg_toplevel destroyed' $L"
+chk "... its caption with it: the broker's gone (KWin and Mutter)" "[ -n '$OVT' ] && grep -q 'desktop tasks: gone $OVT\$' $O/broker.log"
 chk "the desktop's wheel scrolls in hello's window where the pointer is: down (AXIS_VSCROLL < 0), then up" "grep -qE 'HELLO scroll v -[0-9.]+ h 0.0 at [0-9]+,[0-9]+ task $T1' $L && grep -qE 'HELLO scroll v [1-9][0-9.]* h 0.0 at [0-9]+,[0-9]+ task $T1' $L"
 chk "a drag of the window's size: $RN sizes from the desktop, the task at the last ($RS) $RT s after it (at most 1.5 s)" "[ '${RN:-0}' -ge 5 ] && awk -v t='$RT' 'BEGIN {exit !(t != \"never\" && t <= 1.5)}'"
 chk "... each size shown in the window (the app's frame) $RM ms after it was told (median, at most 100 ms; max $RX ms), $RR sizes/s" "awk -v m='$RM' 'BEGIN {exit !(m != \"\" && m >= 0 && m <= 100)}'"
