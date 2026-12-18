@@ -26,4 +26,6 @@
             </intent-filter>
         </activity>
     </application>
+    <!-- the permission groups PermissionController shows of an app, as CTS asks for them (Groups, tests/smoke/perm.sh) -->
+    <instrumentation android:name=".Groups" android:targetPackage="io.github.jimbambuli.ahl.permtest" />
 </manifest>
