@@ -1,5 +1,5 @@
 #!/bin/bash
-# Smoke test "sysserv": the device-ART broker's system services (AHL draft 7.1 §4, model L), started as apk-starter starts the
+# Smoke test "sysserv": the device-ART broker's system services (AHL draft 7.1 §4, model L), started as ahl starts the
 # broker (broker/device-world.sh, in a sandbox like the one of part device):
 #  - AOSP's services unchanged, one by one in SystemServer's order (data/system-services.txt, ahl.SystemServices.boot): every
 #    step of the list logged in its order with its duration, none failed; the stand-ins named there and no others;
@@ -29,7 +29,7 @@ unset PULSE_SERVER WAYLAND_DISPLAY DISPLAY AHL_RUN
 SB=(bwrap --unshare-pid --unshare-ipc --die-with-parent --cap-drop ALL --tmpfs / --dev /dev --tmpfs /dev/shm --proc /proc --ro-bind /usr /usr
   --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --symlink usr/sbin /sbin --ro-bind /etc /etc --tmpfs /tmp
   --dev-bind-try /dev/udmabuf /dev/udmabuf --dev-bind-try /dev/dri /dev/dri --ro-bind /sys /sys --bind $O $O --bind $H $H --setenv AHL_TREE /app/ahl --setenv AHL_HOME $H
-  --setenv AHL_STARTER_APK /app/ahl/broker/ststarter.apk)   # udmabuf, /dev/dri (the render servers), /sys: as apk-starter (world_sandbox); the starter app: its stand-in
+  --setenv AHL_STARTER_APK /app/ahl/broker/ststarter.apk)   # udmabuf, /dev/dri (the render servers), /sys: as ahl (world_sandbox); the starter app: its stand-in
 for e in $T/*; do SB+=(--ro-bind $(readlink -f $e) /app/ahl/${e##*/}); [ -L $e ] && SB+=(--ro-bind $(readlink -f $e) $(readlink -f $e)); done
 # the world's log (logd), read in the sandbox while it runs (OUTDIR/logcat.txt)
 setsid nice -n 19 "${SB[@]}" bash -c 'bash /app/ahl/broker/device-world.sh & w=$!
@@ -43,7 +43,7 @@ sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }   # the shell's cmd SERVICE
 sh package install -S $(stat -c %s $B/hello.apk) < $B/hello.apk > $O/install.txt 2>&1
 sh package install -S $(stat -c %s $B/mod.apk) < $B/mod.apk >> $O/install.txt 2>&1
 sh package list packages > $O/packages.txt 2>&1
-sh package list packages -f io.github.jimbambuli.apkstarter > $O/starter.txt 2>&1; sh package dump io.github.jimbambuli.apkstarter | grep -a -m1 'privateFlags=' >> $O/starter.txt 2>&1
+sh package list packages -f io.github.jimbambuli.ahl.settings > $O/starter.txt 2>&1; sh package dump io.github.jimbambuli.ahl.settings | grep -a -m1 'privateFlags=' >> $O/starter.txt 2>&1
 sh activity start-activity -W -n io.github.jimbambuli.ahl.hello/.Main > $O/start.txt 2>&1
 for i in $(seq 300); do grep -rqs 'HELLO onResume' $H/log $O/logcat.txt && break; sleep 0.1; done
 sleep 2; timeout 60 bash $B/box.sh am cmd dumpsys SurfaceFlinger > $O/sf.txt 2>&1   # its frames meanwhile
@@ -69,7 +69,7 @@ chk "the broker serves in the device ART after the list's steps" "grep -q 'broke
 chk "every step of the list ran, in its order" "[ \"\$(cut -d' ' -f1 $O/steps.txt)\" = \"\$(cat $O/list.txt)\" ]"
 chk "no step failed" "! grep -q ' FAILED ' $O/steps.txt"
 chk "the shell installs the apps through PackageManagerService" "[ \$(grep -c '^Success' $O/install.txt) = 2 ] && grep -qx 'package:io.github.jimbambuli.ahl.hello' $O/packages.txt && grep -qx 'package:io.github.jimbambuli.ahl.mod' $O/packages.txt"
-chk "the starter app is a privileged app of /product" "grep -qx 'package:/product/priv-app/ApkStarter/ApkStarter.apk=io.github.jimbambuli.apkstarter' $O/starter.txt && grep -q 'PRIVILEGED' $O/starter.txt"
+chk "the starter app is a privileged app of /product" "grep -qx 'package:/product/priv-app/AhlSettings/AhlSettings.apk=io.github.jimbambuli.ahl.settings' $O/starter.txt && grep -q 'PRIVILEGED' $O/starter.txt"
 chk "ActivityManagerService starts its process through AHL's zygote socket, AOSP's zygote forks it" "grep -q 'system zygote: io.github.jimbambuli.ahl.hello uid [0-9]* seq [0-9]* forked by AOSP.s zygote' $O/broker.log"
 chk "the activity reaches onResume" "grep -q 'HELLO onResume' $O/hello.txt"
 chk "fonts: the app opens few fonts, all there through the fallback (FontManagerService's map)" "grep -q 'MOD fonts few glyphs true true true true true serif true mono true cjk true' $O/fonts.txt"

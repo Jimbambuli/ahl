@@ -18,7 +18,7 @@
 #    app's window stays;
 #  - the activation of windows (xdg-activation-v1, §9): the compositor protects the active window (KWin: focus stealing
 #    prevention Medium; Mutter: focus-new-windows strict, in the session's own configuration). hello, started from a
-#    launcher (testlaunch, with its activation token: what apk-starter gets as XDG_ACTIVATION_TOKEN), takes the focus from
+#    launcher (testlaunch, with its activation token: what ahl gets as XDG_ACTIVATION_TOKEN), takes the focus from
 #    the launcher; gamepad, started by the shell (no token) while the user clicks into hello, appears after that click and
 #    does not take the focus: hello keeps the keyboard (Wayland's and Android's focus) and a key goes there; the user's key L
 #    in hello starts another app (the start test app): its window takes the focus (a token for that key); hello, behind it,
@@ -73,16 +73,25 @@ policy smart
 if [ $C = kwin ]; then
   QT_LOGGING_RULES="kwin_core.debug=true" KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen --socket ahlwin --width 1600 --height 1400 > $O/kwin.log 2>&1 & KP=$!
 else
-  MUTTER_DEBUG=focus,startup,prefs GSETTINGS_BACKEND=keyfile mutter --headless --wayland --no-x11 --wayland-display ahlwin --virtual-monitor 1600x1400@${AHL_TEST_REFRESH:-60} > $O/kwin.log 2>&1 & KP=$!
+  # Mutter presents at its monitor's rate only with the CPU time it needs (under load a test's Mutter at nice 19 among the
+  # test's processes presented slower than 144 Hz, and the app followed it): as a desktop's compositor it gets its share
+  # first, in a scope of the user's own (systemd --user, the cpu controller is delegated) with a high CPU weight, out of
+  # the test's cgroup. The product is the same; without a user manager it runs as before (compositor.txt)
+  UR=/run/user/$(id -u); MS=()
+  if env XDG_RUNTIME_DIR=$UR DBUS_SESSION_BUS_ADDRESS=unix:path=$UR/bus systemd-run --user --scope -q -p CPUWeight=1000 true > /dev/null 2>&1; then
+    MS=(env XDG_RUNTIME_DIR=$UR DBUS_SESSION_BUS_ADDRESS=unix:path=$UR/bus systemd-run --user --scope -q -p CPUWeight=1000 -p CollectMode=inactive-or-failed
+      env XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS); fi
+  MUTTER_DEBUG=focus,startup,prefs GSETTINGS_BACKEND=keyfile "${MS[@]}" mutter --headless --wayland --no-x11 --wayland-display ahlwin --virtual-monitor 1600x1400@${AHL_TEST_REFRESH:-60} > $O/kwin.log 2>&1 & KP=$!
 fi
 for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlwin ] && break; sleep 0.2; done
+echo "$C pid $KP nice $(ps -o ni= -p $KP) cgroup $(cat /proc/$KP/cgroup 2>/dev/null) cpu.weight $(cat /sys/fs/cgroup$(sed -n 's/^0:://p' /proc/$KP/cgroup 2>/dev/null)/cpu.weight 2>/dev/null)" > $O/compositor.txt
 export WAYLAND_DISPLAY=ahlwin
 # the output's scale (KWin: its output management, as the display settings set it), before the world starts
 [ $C = kwin ] && [ "$SC" != 1 ] && kscreen-doctor output.1.scale.$SC > $O/scale.txt 2>&1
 SB=(bwrap --unshare-pid --unshare-ipc --die-with-parent --cap-drop ALL --tmpfs / --dev /dev --tmpfs /dev/shm --proc /proc --ro-bind /usr /usr
   --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --symlink usr/sbin /sbin --ro-bind /etc /etc --tmpfs /tmp
   --dev-bind-try /dev/udmabuf /dev/udmabuf --dev-bind-try /dev/dri /dev/dri --ro-bind /sys /sys --bind $O $O --bind $H $H --setenv AHL_TREE /app/ahl --setenv AHL_HOME $H
-  --setenv AHL_STARTER_APK /app/ahl/broker/ststarter.apk)   # as sysserv.sh (apk-starter's world_sandbox); the session's runtime directory is in OUTDIR
+  --setenv AHL_STARTER_APK /app/ahl/broker/ststarter.apk)   # as sysserv.sh (ahl's world_sandbox); the session's runtime directory is in OUTDIR
 for e in $T/*; do SB+=(--ro-bind $(readlink -f $e) /app/ahl/${e##*/}); [ -L $e ] && SB+=(--ro-bind $(readlink -f $e) $(readlink -f $e)); done
 setsid nice -n 19 "${SB[@]}" bash -c 'bash /app/ahl/broker/device-world.sh & w=$!
   for i in $(seq 300); do [ -S /dev/socket/logdr ] && break; sleep 0.1; done
@@ -124,7 +133,7 @@ click() {   # X Y: a click of the desktop's pointer there (screenshot pixels)
 combo() { seat "key $1 1" "key $2 1" "sleep 40" "key $2 0" "key $1 0" "sleep 300"; }   # Mutter: MODIFIER KEY, a key binding
 S=io.github.jimbambuli.ahl.st   # the start test app: started by hello
 for a in hello gamepad st prov; do sh package install -S $(stat -c %s $B/$a.apk) < $B/$a.apk >> $O/install.txt 2>&1; done
-# one task: a toplevel, hello's pixels; started from the launcher with its activation token (as apk-starter start with
+# one task: a toplevel, hello's pixels; started from the launcher with its activation token (as ahl start with
 # XDG_ACTIVATION_TOKEN: ahl.Shell.launch)
 $T/own/bin/testlaunch $P > $O/launch.txt 2> $O/launch.log & LP=$!
 for i in $(seq 100); do grep -q '^token ' $O/launch.txt && break; sleep 0.1; done
@@ -212,7 +221,7 @@ sleep 2; shot two
 timeout 60 bash $B/box.sh am cmd dumpsys activity activities > $O/activities.txt 2>&1
 timeout 60 bash $B/box.sh am cmd dumpsys activity containers > $O/containers.txt 2>&1
 at() { grep -oE -- "hwc3-wayland: task $1 at [0-9]+,[0-9]+ [0-9]+x[0-9]+" $L | tail -1 | awk '{split($5, p, ","); split($6, s, "x"); print p[1], p[2], s[1], s[2]}'; }
-TH=$(grep -oE '#[0-9]+ type=home A=[0-9]+:io.github.jimbambuli.apkstarter' $O/activities.txt | head -1 | cut -d' ' -f1 | tr -d '#')   # the starter app's
+TH=$(grep -oE '#[0-9]+ type=home A=[0-9]+:io.github.jimbambuli.ahl.settings' $O/activities.txt | head -1 | cut -d' ' -f1 | tr -d '#')   # the starter app's
 read -r X1 Y1 W1 H1 < <(at $T1); read -r X2 Y2 W2 H2 < <(at $T2)   # where the tasks are on the display (the bridge's view)
 timeout 60 bash $B/box.sh am cmd dumpsys SurfaceFlinger > $O/sf.txt 2>&1
 # input: a click in the middle of hello's pixels, then the key A; the desktop activates gamepad's window (KWin: a click on it;
@@ -420,7 +429,7 @@ sh activity force-stop $N > /dev/null 2>&1
 # window is maximized (its bar's request): hello's task hidden, its window stays; gamepad's window minimized (its bar's
 # request): hello's window shows hello's last frame; the desktop activates hello's window (KWin: scripting, as its task bar):
 # hello's task comes to the front, the same window shows it. gamepad's window closed. Covered again (gamepad anew, TC,
-# maximized), then hello started from the launcher with its activation token (as apk-starter): the hidden task comes to the
+# maximized), then hello started from the launcher with its activation token (as ahl): the hidden task comes to the
 # front in its window, which takes the focus. Last, hello moves its task to the back (Activity.moveTaskToBack, as an app on
 # Back at its root): its window is minimized on the desktop, as AOSP's desktop mode minimizes it
 tops() { grep -c "hwc3-wayland: task $1: xdg_toplevel \"" $L; }
@@ -437,7 +446,7 @@ if [ $C = kwin ]; then   # the desktop activates hello's window (its task bar, A
 fi
 sh ahl.desktop_tasks request $TB close >> $O/cover-1.txt 2>&1
 waitfor "hwc3-wayland: -> broker: gone $TB( |\$)" 10; waitfor "hwc3-wayland: task $TA: layers again" 10
-# a start from the launcher with its activation token (as apk-starter start with XDG_ACTIVATION_TOKEN): PACKAGE OUTNAME
+# a start from the launcher with its activation token (as ahl start with XDG_ACTIVATION_TOKEN): PACKAGE OUTNAME
 fromlauncher() {
   [ $C = mutter ] && { policy smart; sleep 1; }   # a new launcher window gets the focus (its token needs it)
   $T/own/bin/testlaunch $1 > $O/$2.txt 2> $O/$2.log & local lp=$!
@@ -492,6 +501,26 @@ waitfor "RCV io.github.jimbambuli.ahl.prov overlay shown" 10; waitfor "hwc3-wayl
 OV=$(grep -oE "hwc3-wayland: task -[0-9]+: a window of no task of uid [0-9]+" $L | tail -1 | awk '{print $3, $11}' | tr -d :)
 read -r OVT OVU <<< "$OV"
 [ -n "$OVT" ] && waitfor "hwc3-wayland: task $OVT: first frame" 10; sleep 1; shot overlay; colour overlay 00838f
+# ... its caption as a system dialog's (G3 with G10 A): KWin decorates it; Mutter leaves it to the window: the world's caption
+# above it, the app's name, a drag on it moves the window (found in the screenshot by its colour, as the crash dialog's)
+OCAP=; OC1=; OC2=; OA1=; OA2=
+if [ $C = mutter ] && [ -n "$OVT" ]; then
+  for i in $(seq 100); do OCAP=$(grep -oE "window bar: dialog $OVT: caption [0-9]+x[0-9]+ above the dialog's frame at -?[0-9]+,-?[0-9]+ of its surface" $O/broker.log | tail -1)
+    [ -n "$OCAP" ] && break; sleep 0.1; done
+  read -r OCW OCH <<< "$(echo "$OCAP" | sed -E 's/.*caption ([0-9]+)x([0-9]+) .*/\1 \2/')"
+  OBG=$(grep -oE "window bar: dialog $OVT: caption [^,]*, [a-z]+, active, background #[0-9a-f]{8}" $O/broker.log | tail -1 | grep -oE '[0-9a-f]{6}$')
+  # (the overlay's teal: its window's place, 8 px cells; the caption in the rows right above it)
+  bigarea() { awk '$1 == "area" && $4 * $5 > m {m = $4 * $5; a = $2 " " $3} END {if (m) print a}' $O/areas-$1.txt; }
+  sleep 1; shot overlaycap; colour overlaycap 00838f; OA1=$(bigarea overlaycap); read -r _ PY <<< "$OA1"
+  [ -n "$PY" ] && OC1=$(capat overlaycap "$OBG" "$OCW" $((PY - ${OCH:-0} - 20)) $((PY + 4)))
+  read -r QX QY QW QR <<< "$OC1"
+  if [ -n "$QR" ]; then   # a drag on the caption by -100,-50 (25 steps of 16 ms)
+    a=("abs $((QX + 24)) $((QY + ${OCH:-0} / 2))" "sleep 80" "btn 272 1" "sleep 60")
+    for i in $(seq 25); do a+=("abs $((QX + 24 - 4 * i)) $((QY + ${OCH:-0} / 2 - 2 * i))" "sleep 16"); done
+    seat "${a[@]}" "btn 272 0" "sleep 300"; sleep 1; shot overlaymoved; colour overlaymoved 00838f; OA2=$(bigarea overlaymoved); read -r _ PY <<< "$OA2"
+    [ -n "$PY" ] && OC2=$(capat overlaymoved "$OBG" "$OCW" $((PY - ${OCH:-0} - 20)) $((PY + 4)))
+  fi
+fi
 sh activity broadcast -a io.github.jimbambuli.ahl.OVERLAY -n io.github.jimbambuli.ahl.prov/io.github.jimbambuli.ahl.hello.Rcv --ez remove true >> $O/overlay.txt 2>&1
 [ -n "$OVT" ] && waitfor "hwc3-wayland: task $OVT: xdg_toplevel destroyed" 10
 touch $O/done; for i in $(seq 100); do kill -0 $BW 2>/dev/null || break; sleep 0.1; done
@@ -507,7 +536,7 @@ chk "no dialog of an inconsistent build: VINTF's check at boot holds (Build.isBu
 DEC=yes; [ $C = mutter ] && DEC=no   # Mutter has no xdg-decoration (the client decorates)
 chk "composer3 with the Wayland bridge is the display: connected to the test session's $C, as large as its output" "grep -q 'hwc3-wayland: connected; decoration $DEC, activation yes.*: display 1600x1400' $L && grep -q 'hwc3-wayland: display 1600x1400' $L"
 chk "hello's task is an xdg_toplevel of the desktop, configured (the default window bar back: client side, KWin agrees)" "grep -qE 'hwc3-wayland: task $T1: xdg_toplevel' $L && grep -qE 'hwc3-wayland: task $T1: toplevel configured' $L && { [ $C = mutter ] || grep -q 'decoration $T1 client' $L; }"
-chk "hello, started from the launcher with its activation token (as apk-starter with XDG_ACTIVATION_TOKEN), takes the focus from the launcher" "[ -n '$TOK' ] && grep -q 'desktop tasks: task $T1 started from the launcher' $O/broker.log && grep -q 'hwc3-wayland: task $T1: activation with the launcher.s token $TOK' $L && grep -q 'hwc3-wayland: keyboard focus on task $T1\$' $L && grep -q 'keyboard focus lost' $O/launch.log"
+chk "hello, started from the launcher with its activation token (as ahl with XDG_ACTIVATION_TOKEN), takes the focus from the launcher" "[ -n '$TOK' ] && grep -q 'desktop tasks: task $T1 started from the launcher' $O/broker.log && grep -q 'hwc3-wayland: task $T1: activation with the launcher.s token $TOK' $L && grep -q 'hwc3-wayland: keyboard focus on task $T1\$' $L && grep -q 'keyboard focus lost' $O/launch.log"
 F2=$(ln1 "keyboard focus on task $T2\$"); KC=$(ln1 'hwc3-wayland: key 46 up'); PD=$(ln1 "hwc3-wayland: pointer button 272 down on task $T1 "); TL2=$(ln1 "hwc3-wayland: task $T2: xdg_toplevel")
 KEPT="[ -n '$KC' ] && { [ -z '$F2' ] || [ '$F2' -gt '$KC' ]; }"   # until the desktop activates it
 chk "gamepad, started by the shell (no token) while hello is active, does not take the focus: hello keeps the desktop's and Android's (DesktopTasks at the start)" "[ -n '$TL2' ] && grep -q 'desktop tasks: task $T2 started without the user: the focus stays with task $T1' $O/broker.log && $KEPT"
@@ -563,7 +592,17 @@ chk "... on the screen purple 160x96 at Android's place on hello's window (${TVD
 chk "... gone with the toast (its popup destroyed)" "[ -n '$TV' ] && grep -q 'hwc3-wayland: task $TV: xdg_popup destroyed' $L"
 chk "an overlay of an app without a window (prov, TYPE_APPLICATION_OVERLAY): a toplevel of its own named as the app (the broker's owner $OVU: Provider, app id the package), not as the system (G3 A)" "[ -n '$OVU' ] && grep -q 'desktop tasks: owner $OVU\$' $O/broker.log && grep -qE 'hwc3-wayland: task $OVT: xdg_toplevel \"Provider\" app id io.github.jimbambuli.ahl.prov ' $L"
 chk "... on the screen teal 200x120" "wide 200 $O/areas-overlay.txt"
+if [ $C = kwin ]; then
+  chk "... KWin decorates it (server side): no caption of the world" "[ -n '$OVT' ] && grep -q 'hwc3-wayland: task $OVT: decoration server side' $L && ! grep -qE 'window bar: dialog $OVT: caption [0-9]+x' $O/broker.log"
+else
+  read -r PX1 PY1 <<< "$OA1"; read -r PX2 PY2 <<< "$OA2"; read -r QX1 QY1 QW1 QR1 <<< "$OC1"; read -r QX2 QY2 _ QR2 <<< "$OC2"
+  chk "... Mutter leaves its decoration to it: the world's caption above it ($OCW x $OCH px), the app's name (Provider), no buttons; on the screen ${QW1:-0} x ${QR1:-0} px at ${QX1:-?},${QY1:-?}, right above the overlay (${PX1:-?},${PY1:-?})" \
+    "grep -q 'hwc3-wayland: task $OVT: decoration client side (the compositor has no xdg-decoration): the broker.s caption' $L && [ -n \"\$OCAP\" ] && grep -qE 'window bar: dialog $OVT: caption [^,]*, [a-z]+, active, .*, Provider\$' $O/broker.log && ! grep -q 'window bar: task $OVT: caption texts' $O/broker.log && [ -n '$QR1' ] && [ -n '$PY1' ] && [ \$(( ${PY1:-0} - ${QY1:-0} - ${OCH:-0} )) -ge -4 ] && [ \$(( ${PY1:-0} - ${QY1:-0} - ${OCH:-0} )) -le 12 ]"
+  chk "... a drag on the caption moves the window (its request, the desktop's move): caption ${QX1:-?},${QY1:-?} -> ${QX2:-?},${QY2:-?}, overlay ${PX1:-?},${PY1:-?} -> ${PX2:-?},${PY2:-?} (by -100,-50)" \
+    "grep -q 'window bar: dialog $OVT: move' $O/broker.log && grep -q 'hwc3-wayland: task $OVT: move 0 0 asked of the desktop' $L && [ -n '$QR2' ] && [ -n '$PY2' ] && [ \$(( ${PX2:-0} - ${PX1:-0} + 100 )) -ge -12 ] && [ \$(( ${PX2:-0} - ${PX1:-0} + 100 )) -le 12 ] && [ \$(( ${PY2:-0} - ${PY1:-0} + 50 )) -ge -12 ] && [ \$(( ${PY2:-0} - ${PY1:-0} + 50 )) -le 12 ] && [ \$(( ${QX2:-0} - ${QX1:-0} + 100 )) -ge -12 ] && [ \$(( ${QX2:-0} - ${QX1:-0} + 100 )) -le 12 ]"
+fi
 chk "... gone when the app removes it" "[ -n '$OVT' ] && grep -q 'RCV io.github.jimbambuli.ahl.prov overlay removed' $L && grep -q 'hwc3-wayland: task $OVT: xdg_toplevel destroyed' $L"
+chk "... its caption with it: the broker's gone (KWin and Mutter)" "[ -n '$OVT' ] && grep -q 'desktop tasks: gone $OVT\$' $O/broker.log"
 chk "the desktop's wheel scrolls in hello's window where the pointer is: down (AXIS_VSCROLL < 0), then up" "grep -qE 'HELLO scroll v -[0-9.]+ h 0.0 at [0-9]+,[0-9]+ task $T1' $L && grep -qE 'HELLO scroll v [1-9][0-9.]* h 0.0 at [0-9]+,[0-9]+ task $T1' $L"
 chk "a drag of the window's size: $RN sizes from the desktop, the task at the last ($RS) $RT s after it (at most 1.5 s)" "[ '${RN:-0}' -ge 5 ] && awk -v t='$RT' 'BEGIN {exit !(t != \"never\" && t <= 1.5)}'"
 chk "... each size shown in the window (the app's frame) $RM ms after it was told (median, at most 100 ms; max $RX ms), $RR sizes/s" "awk -v m='$RM' 'BEGIN {exit !(m != \"\" && m >= 0 && m <= 100)}'"
@@ -604,6 +643,7 @@ P1=$(awk '/^vsync main:/ {print $6}' $O/vsync.txt); P2=$(awk '/^vsync thread:/ {
 PER=$(( 1000000000000 / ${MHZ:-1} ))   # the monitor's period (ns)
 R=$(awk '/^vsync display/ {print $3}' $O/vsync.txt); FPS=$(awk '/^vsync drawing/ {print $3}' $O/vsync.txt)
 echo "vsync  $(tr '\n' '|' < $O/vsync.txt)" >> $O/summary.txt
+echo "compositor $(cat $O/compositor.txt)" >> $O/summary.txt
 chk "an app sees it: Display.getRefreshRate $R Hz; Choreographer's frame period (median of 300) main $P1, thread $P2, AChoreographer $P3 ns; drawing $FPS frames/s" "grep -q '^done vsync' <(grep -aoE 'NDKT .*' $L | sed 's/^NDKT //') && near '$R' $HZ && near '$P1' $PER && near '$P2' $PER && near '$P3' $PER"
 chk "a window of a living task (hello, $TA) stays while Android hides the task (gamepad's window maximized over it, $TB: its task fills the display): no layers, \"hidden\", the same toplevel" "[ -n '$TA' ] && [ -n '$TB' ] && grep -q 'desktop tasks: state $TB maximized' $O/broker.log && grep -qE 'hwc3-wayland: -> broker: hidden $TA\$' $L && [ '$NA1' = 1 ] && ! sed -n '/broker: hidden $TA\$/,/broker: gone $TB/{p;/broker: gone $TB/q}' $L | grep -q 'task $TA: xdg_toplevel destroyed'"
 chk "... gamepad's window minimized (its bar's request): hello's window shows hello's last frame (#2a7f62)" "grep -q 'hwc3-wayland: task $TB: minimize 0 0 asked of the desktop' $L && grep -q '^area ' $O/areas-hidden.txt"

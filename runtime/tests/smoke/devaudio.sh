@@ -1,5 +1,5 @@
 #!/bin/bash
-# Smoke test "devaudio": sound on the device-ART path (AHL draft 7.2 §7 Audio, gate Audio), started as apk-starter starts the
+# Smoke test "devaudio": sound on the device-ART path (AHL draft 7.2 §7 Audio, gate Audio), started as ahl starts the
 # broker (broker/device-world.sh, in a sandbox like the one of part sysserv), with a private PipeWire (pipewire, wireplumber
 # without device monitors, pipewire-pulse; its own runtime directory, no session or system bus; never the user's) whose
 # default sink is a null sink "out", named to the broker as AHL_PIPEWIRE:

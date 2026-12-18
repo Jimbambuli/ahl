@@ -68,7 +68,8 @@ import android.window.WindowContainerTransaction;
  * <li>The caption of a system's dialog of no task (a crash or ANR dialog, a window of the desktop of its own; the bridge's
  *     "dialog ID W H", ID < 0) where the desktop does not decorate it (Mutter): the title (the system's name, as the
  *     window's) and a drag that moves the window, nothing else (owner's decision 17.12.2026, G10 A); the dialog is answered
- *     in it, as on a device. An overlay of the dialog's window (WindowManagerInternal.addTrustedWindowOverlay,
+ *     in it, as on a device. The same for an app's window of no task that is a toplevel of its own (an overlay of an app
+ *     without a window shown, "dialog ID W H UID"), with the app's name (owner's decision 18.12.2026, G3). An overlay of the dialog's window (WindowManagerInternal.addTrustedWindowOverlay,
  *     frameworks-base-0035, on the window's surface, which crops nothing) above its window's frame, as wide as it: its
  *     layers are the dialog's; it lies on the surface's insets (the dialog's shadow) and above them where they are lower
  *     than the caption (owner's decision 17.12.2026, G10 b): the desktop's window grows there, the bridge moves it so that
@@ -150,7 +151,8 @@ final class WindowBar {
     /** The window's title (the task description's label, else the app's) and the app's light navigation bar. */
     static void title(int task, String title) { on(task, b -> b.title = title); }
 
-    /** A system dialog's window (id < 0, the bridge's "dialog ID W H"): its width in pixels and its title (the system's). */
+    /** A system dialog's window (id < 0, the bridge's "dialog ID W H"): its width in pixels and its title (the system's; an
+     *  app's window of no task: the app's). */
     static void dialog(int id, int width, String title) {
         on(id, b -> { b.bar = "dialog"; b.focused = true; b.title = title; b.width = width; });
     }

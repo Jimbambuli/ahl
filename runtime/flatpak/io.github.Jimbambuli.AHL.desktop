@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=AHL
+GenericName=AOSP Host Layer
+Comment=Run Android apps on the Linux desktop
+Keywords=AOSP;Android;APK;App;
+Exec=ahl --uri %u io.github.jimbambuli.ahl.settings
+Icon=io.github.Jimbambuli.AHL
+Terminal=false
+Type=Application
+Categories=Utility;
+MimeType=application/vnd.android.package-archive;

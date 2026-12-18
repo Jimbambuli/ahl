@@ -10,12 +10,12 @@
 # as well (its services: the external cache directory, which only StorageManagerService makes; its packages). Four kinds of sandbox: an app of its own uid (isoapp, isoapp2; tests/apps/isotest
 # Paths), a shared user id (isoshare with isoshare2's data beside its own), the system's packages (the starter app's stand-in).
 # No app resolves or lists a path of an app of another uid, by its device paths or as the broker has it (AHL 8.3 §6.5).
-# usage: datapath.sh TREE OUTDIR    natively (the part): the world as apk-starter's sandbox (world.sh), the steps in it
+# usage: datapath.sh TREE OUTDIR    natively (the part): the world as ahl's sandbox (world.sh), the steps in it
 #        datapath.sh in OUTDIR      inside the world's sandbox, beside the broker (Flatpak: flatpak/devcase.sh, case datapath);
 #                                   env DATAPATH_APKS: the directory of the test apps (default: the tree's broker/)
 #        datapath.sh check OUTDIR   the checks, appended to OUTDIR/summary.txt; exit 0 if all hold
 A=io.github.jimbambuli.ahl.isoapp AB=io.github.jimbambuli.ahl.isoapp2 N=io.github.jimbambuli.ahl.isotest.NsProbe
-S1=io.github.jimbambuli.ahl.isoshare S2=io.github.jimbambuli.ahl.isoshare2 ST=io.github.jimbambuli.apkstarter
+S1=io.github.jimbambuli.ahl.isoshare S2=io.github.jimbambuli.ahl.isoshare2 ST=io.github.jimbambuli.ahl.settings
 mode=$1
 
 if [ "$mode" = in ]; then
@@ -110,7 +110,7 @@ if [ "$mode" = check ]; then
   exit $ok
 fi
 
-# natively: the world as apk-starter's sandbox (world.sh), the steps inside it beside the broker
+# natively: the world as ahl's sandbox (world.sh), the steps inside it beside the broker
 . $(dirname $0)/world.sh; world_init "$1" "$2"
 rm -f $O/in-done
 world_start --setenv AHL_WORLD_IN "bash /app/ahl/broker/datapath.sh in $O"

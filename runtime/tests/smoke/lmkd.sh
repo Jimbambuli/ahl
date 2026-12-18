@@ -24,7 +24,7 @@
 #  - lmkd killed: init's restart (ahl.Hals), ActivityManagerService connects again and, as on a device, registers a process
 #    again when its oom adj next changes (ProcessList.onLmkdConnect sends none anew): hello, brought to the top;
 #  - the world's end ends lmkd (no process of the world's pid namespace is left).
-# usage: lmkd.sh TREE OUTDIR    natively (the part): the world as apk-starter's sandbox (world.sh), the steps in it
+# usage: lmkd.sh TREE OUTDIR    natively (the part): the world as ahl's sandbox (world.sh), the steps in it
 #        lmkd.sh in OUTDIR      inside the world's sandbox, beside the broker (Flatpak: flatpak/devcase.sh, case lmkd);
 #                               env LMKD_APKS: the directory of the test apps (default: the tree's broker/)
 #        lmkd.sh check OUTDIR   the checks, appended to OUTDIR/summary.txt; exit 0 if all hold
@@ -133,7 +133,7 @@ if [ "$mode" = check ]; then
   exit $ok
 fi
 
-# natively: the world as apk-starter's sandbox (world.sh), the steps inside it beside the broker
+# natively: the world as ahl's sandbox (world.sh), the steps inside it beside the broker
 . $(dirname $0)/world.sh; world_init "$1" "$2"
 rm -f $O/in-done
 WORLD_MAX_S=300 world_start --setenv AHL_WORLD_IN "bash /app/ahl/broker/lmkd.sh in $O"

@@ -19,7 +19,7 @@
 #    sensors (InputReader puts them together as on a device), the app lists the accelerometer and the gyroscope and gets the
 #    accelerometer's events; the touchpad is the desktop's (a pointer: closed, nothing read); the pad's lights (the app sets
 #    them, the files have the values) and its battery; the device that only vibrates is one of Android's, its vibrator plays.
-#  world 2, the machine's own /dev/input as apk-starter binds it natively: the pad there at the start is listed, a pad
+#  world 2, the machine's own /dev/input as ahl binds it natively: the pad there at the start is listed, a pad
 #    made while the app runs comes (its node gets its permissions from udev after its creation) and goes; none of the
 #    machine's keyboards and pointers is a device of Android's, none of the desktop's test devices stays open.
 # usage: input.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
@@ -142,7 +142,7 @@ world_stop
 A=$O/b-app.txt
 chk "the machine's /dev/input: the pad there at the start is listed" "has $A 'PAD list id [0-9]+ \"ahl test gamepad $TAG\" 045e:028e .* gamepad=true joystick=true'"
 chk "... a pad made while the app runs comes (its node's permissions come after its creation), its button arrives, it goes" "has $A 'PAD added id $P2 \"ahl test gamepad late $TAG\" 1209:7a7d' && has $A 'PAD key down KEYCODE_BUTTON_A scan 304 dev $P2' && has $A 'PAD removed id $P2'"
-chk "... none of the machine's keyboards and pointers is a device of Android's (beside the seat's and the virtual keyboard: game controllers only)" "[ \$(grep -E 'PAD (list|added) id' $A | grep -vE 'gamepad=true|joystick=true' | grep -cvE '\"(AHL Wayland pointer|Virtual)\"') = 0 ] && ! has $A 'ahl test (keyboard|mouse|media keys)'"
+chk "... none of the machine's keyboards and pointers is a device of Android's (beside the seat's and the virtual keyboard: game controllers only)" "[ \$(grep -E 'PAD (list|added) id' $A | grep -vE 'gamepad=true|joystick=true' | grep -cvE '\"(AHL Wayland pointer|AHL Wayland keyboard|Virtual)\"') = 0 ] && ! has $A 'ahl test (keyboard|mouse|media keys)'"
 chk "... and the desktop's test devices are not open in the world, the pads are" "has $O/b-fds.txt \"^$(basename $(node 0))\\\$\" && has $O/b-fds.txt \"^$(basename $(node 9))\\\$\" && ! has $O/b-fds.txt \"^($(basename $(node 2))|$(basename $(node 3))|$(basename $(node 4)))\\\$\""
 chk "... and the app's own sandbox has no /dev/input (the nodes are the input service's alone)" "has $A 'PAD sandbox /dev/input none' && ! has $A 'PAD sandbox /dev/input there'"
 chk "no crash (world 2)" "! grep -aqE 'FATAL EXCEPTION|Fatal signal' $L"

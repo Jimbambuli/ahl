@@ -50,7 +50,7 @@ parec -d out.monitor --format=s16le --rate=48000 --channels=1 --raw > $O/out.raw
 python3 -I $B/nmfake.py $O/nm.ctl host > $O/nmfake.log 2>&1 & NM=$!
 for i in $(seq 50); do grep -q '^bus ' $O/nmfake.log && break; sleep 0.1; done
 export DBUS_SYSTEM_BUS_ADDRESS=$(sed -n 's/^bus //p' $O/nmfake.log)
-# name resolution as apk-starter's sandbox has it (/run of the host): /etc/resolv.conf often links into /run (systemd-resolved)
+# name resolution as ahl's sandbox has it (/run of the host): /etc/resolv.conf often links into /run (systemd-resolved)
 RB=(); rc=$(readlink -f /etc/resolv.conf) || rc=; [ "${rc#/run/}" != "$rc" ] && RB=(--ro-bind $(dirname $rc) $(dirname $rc))
 world_start --setenv AHL_PIPEWIRE $O/xdg/pipewire-0 "${RB[@]}"
 install_apks $B/systest.apk $B/work.apk

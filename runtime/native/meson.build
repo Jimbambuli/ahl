@@ -80,6 +80,13 @@ if camera_deps[1].found()
              dependencies: camera_deps[1], install: true)
 endif
 
+# the fingerprint helper of the fingerprint HAL (aosp/vendor/ahl/hal/fingerprint, protocol ahl_fprint.h): the desktop's reader
+# from fprintd on the system bus (GIO); not built without it
+if camera_deps[1].found()
+  executable('ahl_fprint', 'fprint.c', include_directories: include_directories('../aosp/vendor/ahl/hal/fingerprint'),
+             dependencies: camera_deps[1], install: true)
+endif
+
 # the Bluetooth helper of the Bluetooth stack (aosp/vendor/ahl/bluetooth, protocol aosp/vendor/ahl/hal/bluetooth/
 # ahl_bluetooth.h): the desktop's BlueZ on the system bus (GIO); not built without it
 if camera_deps[1].found()

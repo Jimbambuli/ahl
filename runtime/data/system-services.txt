@@ -146,7 +146,7 @@ step vpnmanager         :2282-2290 VpnManagerService ("vpn_management"; VpnServi
 step network            the network_stack counterpart (named exception, draft 7.2 §7 c: each network's monitor reports
 #                       NetworkManager's result; SystemServer starts NetworkStackClient at :3483-3490) and NetworkManager's
 #                       networks as NetworkAgents (ahl.NetworkAgents, the desktop side over the desktop bridge)
-step notification       :2342 NotificationManagerService
+step notification       :2342-2344 NotificationManagerService and the system's notification channels (SystemNotificationChannels)
 step devicestorage      :2349-2351 DeviceStorageMonitorService (DEVICE_STORAGE_LOW/OK, JobScheduler's storage-not-low constraint, the
 #                       shell's cmd devicestoragemonitor)
 step timedetector       :2353-2358 TimeDetectorService (TimeManager: the system clock's state; the world never sets the machine's clock)
@@ -178,13 +178,14 @@ step mediasession       startOtherServices MediaSessionService
 step mediarouter        :2744-2751 MediaRouterService (MediaProjectionManagerService's constructor registers with it), its systemRunning at "ready" (:3538-3542)
 step biometric          :2754-2787 BiometricService and AuthService (BiometricManager, BiometricPrompt, KeyguardManager's checks);
 #                       FaceService, IrisService and FingerprintService only with their feature: none without the sensor, as on a
-#                       device without one (a fingerprint reader of the desktop through fprintd is a round of its own)
+#                       device without one; FingerprintService with a reader of the desktop's fprintd (device-world.sh: the
+#                       feature; AHL's fingerprint HAL, aosp/vendor/ahl/hal/fingerprint)
 step authenticationpolicy :2789-2803 SecureLockDeviceService (flag secure_lockdown, on in bp4a), AuthenticationPolicyService (not on a
 #                       watch, TV or car)
 step shortcut           :2837-2842 ShortcutService, LauncherAppsService (an app's shortcuts; the default launcher confirms a pin request)
 step crossprofileapps   :2845-2847 CrossProfileAppsService (an app's CrossProfileApps; Settings' page of an app asks it)
-step mediaprojection    :2865-2866 MediaProjectionManagerService (an app's screen capture; the consent dialog is SystemUI's
-#                       config_mediaProjectionPermissionDialogComponent, not in the device world)
+step mediaprojection    :2865-2866 MediaProjectionManagerService (an app's screen capture; its consent dialog,
+#                       config_mediaProjectionPermissionDialogComponent, is AhlDesktopFiles' DesktopScreenCast, then the desktop's)
 step colordisplay       startOtherServices ColorDisplayService
 step grammatical        startOtherServices GrammaticalInflectionService
 step slice              :2935-2939 SliceManagerService (not with FEATURE_SLICES_DISABLED; an app's SliceManager, Settings' slices)
@@ -212,7 +213,7 @@ step desktopnotify      AHL: what SystemUI shows of NotificationManagerService a
 #                       org.freedesktop.Notifications, in the Flatpak the Notification portal
 step desktopmedia       AHL: the apps' media sessions (MediaSessionService's active sessions, as SystemUI's media controls show them) as
 #                       players of the desktop's media widget and media keys: MPRIS 2 on the session bus, a name per app
-#                       (org.mpris.MediaPlayer2.io.github.Jimbambuli.ApkStarter.PACKAGE): ahl.DesktopMedia
+#                       (org.mpris.MediaPlayer2.io.github.Jimbambuli.AHL.PACKAGE): ahl.DesktopMedia
 step desktopclipboard   AHL: the desktop's clipboard as one more participant in ClipboardService's clip (AHL draft 7.3 §9): the desktop's
 #                       selection (the Wayland bridge's wl_data_device, while a window of the world has the keyboard) as a clip of
 #                       the system, an app's clip as the bridge's selection; text and HTML: ahl.DesktopClipboard

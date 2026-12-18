@@ -14,7 +14,7 @@
 # And a session that holds a binder of one of the broker's Java services when the server ends it on the thread of a
 # connection being set up (the client gone, or a connection closed before its init; also while the threads of its other
 # connections end it at the same time): what a shell command that ends early does to the broker. That thread releases the Java binder, so it has to be one of the Java VM's (frameworks-native-0039).
-# usage: rpcrace.sh TREE OUTDIR    natively (the part): the world as apk-starter's sandbox (world.sh), the steps in it
+# usage: rpcrace.sh TREE OUTDIR    natively (the part): the world as ahl's sandbox (world.sh), the steps in it
 #        rpcrace.sh in OUTDIR      inside the world's sandbox, beside the broker (Flatpak: flatpak/devcase.sh, case rpcrace)
 #        rpcrace.sh check OUTDIR   the checks, appended to OUTDIR/summary.txt; exit 0 if all hold
 N=25
@@ -75,7 +75,7 @@ if [ "$mode" = check ]; then
   exit $ok
 fi
 
-# natively: the world as apk-starter's sandbox (world.sh), the steps inside it beside the broker
+# natively: the world as ahl's sandbox (world.sh), the steps inside it beside the broker
 . $(dirname $0)/world.sh; world_init "$1" "$2"
 rm -f $O/in-done
 WORLD_MAX_S=240 world_start --setenv AHL_WORLD_IN "bash /app/ahl/broker/rpcrace.sh in $O"

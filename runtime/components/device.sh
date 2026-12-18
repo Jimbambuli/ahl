@@ -9,7 +9,7 @@
 # public libraries of the default namespace as libandroid_runtime is; libahl_d_prio (broker/jni/prio_device.c, alarm_device.c), preloaded.
 DEPS="aosp"
 LUNCH=ahl_x86_64-bp4a-userdebug   # the product of the tree $X (aosp.sh): every m in the tree has the same environment (aosp_env)
-FLATPAK_ROOT=/app/ahl/device   # where the Flatpak has this world (flatpak/io.github.Jimbambuli.ApkStarter.yml)
+FLATPAK_ROOT=/app/ahl/device   # where the Flatpak has this world (flatpak/io.github.Jimbambuli.AHL.yml)
 HWC3=out/soong/.intermediates/device/generic/goldfish/hals/hwc3/android.hardware.graphics.composer3-service.ranchu/android_vendor_x86_64/android.hardware.graphics.composer3-service.ranchu
 keytext() {
   echo "lunch $LUNCH"; echo "root $FLATPAK_ROOT"
@@ -111,8 +111,8 @@ for p in j.get("Profiles", []): p["Actions"] = []
 j["Attributes"] = []
 json.dump(j, open(sys.argv[2], "w"), indent=1)' $X/system/core/libprocessgroup/profiles/task_profiles.json $OUT/vendor/etc/task_profiles.json
   ln -s system/product $OUT/product; ln -s system/system_ext $OUT/system_ext   # system-as-root: /product, /system_ext
-  # the WebView provider of the tree (component webview, 330 MB, not copied) where the registry links it (apk-starter seed:
-  # /system/webview/webview.apk); the tree is at /app/ahl in the Flatpak and in apk-starter's native sandbox
+  # the WebView provider of the tree (component webview, 330 MB, not copied) where the registry links it (ahl seed:
+  # /system/webview/webview.apk); the tree is at /app/ahl in the Flatpak and in ahl's native sandbox
   ln -s /app/ahl/webview $OUT/system/webview
   # APEX packages, unpacked as apexd activates them (flattened, apex-info-list.xml)
   mkdir -p $OUT/apex; local a info n v m

@@ -41,7 +41,7 @@ public class Starter extends Activity {
                 logs = i.getParcelableExtra("open_logs", PendingIntent.class);
                 log("ended " + i.getStringExtra("package") + " code " + i.getIntExtra("exit_code", -1) + " signal " + i.getIntExtra("signal", -1) + " logs " + (logs != null));
             }
-        }, new IntentFilter("io.github.jimbambuli.apkstarter.APP_ENDED"), RECEIVER_NOT_EXPORTED);
+        }, new IntentFilter("io.github.jimbambuli.ahl.settings.APP_ENDED"), RECEIVER_NOT_EXPORTED);
         log("starter up");
         run(getIntent());
     }
@@ -50,8 +50,8 @@ public class Starter extends Activity {
     void run(Intent i) {
         if (i.getStringExtra("setup") != null) {
             log("setup " + i.getStringExtra("setup"));
-            // the outcome as the starter app logs it, which apk-starter --setup-* waits for (here nothing is downloaded)
-            android.util.Log.i("ApkStarter", "setup " + ("microg".equals(i.getStringExtra("setup")) ? "microG" : "Aurora Store") + ": done");
+            // the outcome as the starter app logs it, which ahl --setup-* waits for (here nothing is downloaded)
+            android.util.Log.i("AhlSettings", "setup " + ("microg".equals(i.getStringExtra("setup")) ? "microG" : "Aurora Store") + ": done");
         }
         if (i.hasCategory(Intent.CATEGORY_HOME)) log("home");   // as the home screen (HOME role)
         // an APK the desktop opens with the starter (double click): content:// with read access, as the starter app gets it
@@ -83,8 +83,6 @@ public class Starter extends Activity {
                     log("sizes app " + s.getAppBytes() + " data " + s.getDataBytes() + " cache " + s.getCacheBytes());
                     break;
                 }
-                // its cache cleared as the system's settings clear it: through the system's provider (only for the starter)
-                case "clearcache": log("cache cleared " + APP + " " + call("clearcache", null).getBoolean("cleared")); break;
                 // the debug app (the developer options' "Select debug app": IActivityManager.setDebugApp, SET_DEBUG_APP), kept
                 case "debugapp": {
                     Object am = Class.forName("android.app.ActivityManager").getMethod("getService").invoke(null);
@@ -123,9 +121,9 @@ public class Starter extends Activity {
                     break;
                 }
                 // the starter's self-test at its start and its error report (for the starter itself, as the starter app asks)
-                case "selftest": log("selftest limits " + getContentResolver().call(Uri.parse("content://io.github.jimbambuli.apkstarter.config"), "selftest", getPackageName(), null).getStringArrayList("limits")); break;
+                case "selftest": log("selftest limits " + getContentResolver().call(Uri.parse("content://io.github.jimbambuli.ahl.appconfig"), "selftest", getPackageName(), null).getStringArrayList("limits")); break;
                 case "report": {
-                    android.os.ParcelFileDescriptor fd = getContentResolver().call(Uri.parse("content://io.github.jimbambuli.apkstarter.config"), "report", getPackageName(), null).getParcelable("fd", android.os.ParcelFileDescriptor.class);
+                    android.os.ParcelFileDescriptor fd = getContentResolver().call(Uri.parse("content://io.github.jimbambuli.ahl.appconfig"), "report", getPackageName(), null).getParcelable("fd", android.os.ParcelFileDescriptor.class);
                     String t;
                     try (java.io.InputStream in = new android.os.ParcelFileDescriptor.AutoCloseInputStream(fd)) { t = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8); }
                     java.nio.file.Files.write(new java.io.File(getFilesDir(), "report.txt").toPath(), t.getBytes(java.nio.charset.StandardCharsets.UTF_8));
@@ -165,5 +163,5 @@ public class Starter extends Activity {
             }
         } catch (Exception e) { log(c + " " + e); }
     }
-    Bundle call(String m, Bundle b) { return getContentResolver().call(Uri.parse("content://io.github.jimbambuli.apkstarter.config"), m, APP, b); }
+    Bundle call(String m, Bundle b) { return getContentResolver().call(Uri.parse("content://io.github.jimbambuli.ahl.appconfig"), m, APP, b); }
 }

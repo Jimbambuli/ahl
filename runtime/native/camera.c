@@ -582,19 +582,19 @@ struct answer { const char* path; bool done; uint32_t response; };
 
 /* The notification of a refusal: title and text in the languages of the starter app (its values-*), English otherwise */
 static const struct { const char *lang, *title, *body; } refused_texts[] = {
-    {"en", "Camera not allowed", "The desktop refuses APK Starter access to the camera. It can be allowed again in the desktop's privacy settings."},
-    {"cs", "Kamera není povolena", "Pracovní prostředí odepírá APK Starter přístup ke kameře. Lze jej znovu povolit v nastavení soukromí pracovního prostředí."},
-    {"de", "Kamera nicht erlaubt", "Der Desktop verweigert APK Starter den Zugriff auf die Kamera. Er lässt sich in den Datenschutz-Einstellungen des Desktops wieder erlauben."},
-    {"es", "Cámara no permitida", "El escritorio deniega a APK Starter el acceso a la cámara. Se puede volver a permitir en la configuración de privacidad del escritorio."},
-    {"fr", "Caméra non autorisée", "Le bureau refuse à APK Starter l'accès à la caméra. Il peut être autorisé à nouveau dans les paramètres de confidentialité du bureau."},
-    {"it", "Fotocamera non consentita", "Il desktop nega ad APK Starter l'accesso alla fotocamera. Può essere consentito di nuovo nelle impostazioni della privacy del desktop."},
-    {"ja", "カメラは許可されていません", "デスクトップが APK Starter のカメラへのアクセスを拒否しています。デスクトップのプライバシー設定で再び許可できます。"},
-    {"nl", "Camera niet toegestaan", "Het bureaublad weigert APK Starter toegang tot de camera. Dit kan opnieuw worden toegestaan in de privacyinstellingen van het bureaublad."},
-    {"pl", "Kamera niedozwolona", "Pulpit odmawia APK Starter dostępu do kamery. Dostęp można ponownie włączyć w ustawieniach prywatności pulpitu."},
-    {"pt", "Câmera não permitida", "A área de trabalho nega ao APK Starter o acesso à câmera. Ele pode ser permitido novamente nas configurações de privacidade da área de trabalho."},
-    {"ru", "Камера не разрешена", "Рабочий стол запрещает APK Starter доступ к камере. Его можно снова разрешить в настройках конфиденциальности рабочего стола."},
-    {"uk", "Камеру не дозволено", "Робочий стіл забороняє APK Starter доступ до камери. Його можна знову дозволити в налаштуваннях конфіденційності робочого столу."},
-    {"zh", "未允许使用相机", "桌面拒绝了 APK Starter 访问相机。可以在桌面的隐私设置中重新允许。"},
+    {"en", "Camera not allowed", "The desktop refuses AHL access to the camera. It can be allowed again in the desktop's privacy settings."},
+    {"cs", "Kamera není povolena", "Pracovní prostředí odepírá AHL přístup ke kameře. Lze jej znovu povolit v nastavení soukromí pracovního prostředí."},
+    {"de", "Kamera nicht erlaubt", "Der Desktop verweigert AHL den Zugriff auf die Kamera. Er lässt sich in den Datenschutz-Einstellungen des Desktops wieder erlauben."},
+    {"es", "Cámara no permitida", "El escritorio deniega a AHL el acceso a la cámara. Se puede volver a permitir en la configuración de privacidad del escritorio."},
+    {"fr", "Caméra non autorisée", "Le bureau refuse à AHL l'accès à la caméra. Il peut être autorisé à nouveau dans les paramètres de confidentialité du bureau."},
+    {"it", "Fotocamera non consentita", "Il desktop nega ad AHL l'accesso alla fotocamera. Può essere consentito di nuovo nelle impostazioni della privacy del desktop."},
+    {"ja", "カメラは許可されていません", "デスクトップが AHL のカメラへのアクセスを拒否しています。デスクトップのプライバシー設定で再び許可できます。"},
+    {"nl", "Camera niet toegestaan", "Het bureaublad weigert AHL toegang tot de camera. Dit kan opnieuw worden toegestaan in de privacyinstellingen van het bureaublad."},
+    {"pl", "Kamera niedozwolona", "Pulpit odmawia AHL dostępu do kamery. Dostęp można ponownie włączyć w ustawieniach prywatności pulpitu."},
+    {"pt", "Câmera não permitida", "A área de trabalho nega ao AHL o acesso à câmera. Ele pode ser permitido novamente nas configurações de privacidade da área de trabalho."},
+    {"ru", "Камера не разрешена", "Рабочий стол запрещает AHL доступ к камере. Его можно снова разрешить в настройках конфиденциальности рабочего стола."},
+    {"uk", "Камеру не дозволено", "Робочий стіл забороняє AHL доступ до камери. Його можна знову дозволити в налаштуваннях конфіденційності робочого столу."},
+    {"zh", "未允许使用相机", "桌面拒绝了 AHL 访问相机。可以在桌面的隐私设置中重新允许。"},
 };
 static bool refusal_told;   /* the refusal since the last allowed stream is told (main thread) */
 
@@ -701,7 +701,7 @@ static int32_t consent(void) {
 
 /* a connection to the desktop's PipeWire and its registry (loop thread, or with the loop's lock); false: none */
 static bool connect_desktop(void) {
-    core = pw_context_connect(context, pw_properties_new(PW_KEY_APP_NAME, "APK Starter", NULL), 0);
+    core = pw_context_connect(context, pw_properties_new(PW_KEY_APP_NAME, "AHL", NULL), 0);
     if (core == NULL) return false;
     pw_core_add_listener(core, &core_listener, &core_events, NULL);
     registry = pw_core_get_registry(core, PW_VERSION_REGISTRY, 0);

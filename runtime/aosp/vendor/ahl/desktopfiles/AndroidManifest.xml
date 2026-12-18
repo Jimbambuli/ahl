@@ -2,10 +2,14 @@
 <!-- The desktop for apps. Files of the desktop: the documents a Uri grant names (DesktopDocuments), read only. Desktop
      programs as targets of Android's choosers (DesktopOpen, DesktopMail): what an app opens or shares there goes to the
      desktop's OpenURI and Email portals through the broker (ahl.app_config), with the rights the target got (its grants);
-     a captive portal's sign-in page goes to the desktop's browser (DesktopOpen). -->
+     a captive portal's sign-in page goes to the desktop's browser (DesktopOpen). Android's consent to an app's screen
+     capture, then the desktop's (DesktopScreenCast). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.jimbambuli.ahl.desktopfiles">
+    <!-- DesktopScreenCast: the projection for the app (MediaProjectionManagerService), its dialog over no overlay (AOSP's) -->
+    <uses-permission android:name="android.permission.MANAGE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.HIDE_NON_SYSTEM_OVERLAY_WINDOWS" />
     <application android:label="Desktop files" android:hasCode="true">
-        <provider android:name=".DesktopDocuments" android:authorities="io.github.jimbambuli.apkstarter.desktop.documents"
+        <provider android:name=".DesktopDocuments" android:authorities="io.github.jimbambuli.ahl.desktopfiles.documents"
             android:exported="true" android:grantUriPermissions="true" android:permission="android.permission.MANAGE_DOCUMENTS">
             <intent-filter>
                 <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
@@ -61,5 +65,10 @@
                 <data android:mimeType="*/*" />
             </intent-filter>
         </activity>
+        <!-- an app's screen capture (MediaProjectionManager.createScreenCaptureIntent): Android's consent, AOSP's
+             MediaProjectionPermissionActivity of SystemUI as this world has it (config_mediaProjectionPermissionDialogComponent,
+             vendor/ahl/overlay), then the desktop's (the ScreenCast portal) -->
+        <activity android:name=".DesktopScreenCast" android:exported="true" android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:finishOnCloseSystemDialogs="true" android:launchMode="singleTop" android:excludeFromRecents="true" />
     </application>
 </manifest>

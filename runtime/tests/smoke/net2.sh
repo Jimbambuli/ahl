@@ -18,7 +18,7 @@
 # (none needed on a socket not yet bound to an interface; a stream socket when it connects, not to an address of this
 # machine). Nothing of the machine's networks is touched.
 # usage: net2.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
-if [ "$3" = world ]; then   # the world, without the capabilities of the namespace's setup, as apk-starter's
+if [ "$3" = world ]; then   # the world, without the capabilities of the namespace's setup, as ahl's
   . $(dirname $0)/world.sh; world_init "$1" "$2"
   WORLD_MAX_S=240 P=io.github.jimbambuli.ahl.systest
   export DBUS_SYSTEM_BUS_ADDRESS=$(sed -n 's/^bus //p' $O/nmfake.log)

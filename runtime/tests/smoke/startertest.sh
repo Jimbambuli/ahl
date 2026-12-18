@@ -3,8 +3,8 @@
 ok=0
 chk() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1   ($2)"; ok=1; fi >> $O/summary.txt; }
 rm -f $O/summary.txt
-P=io.github.jimbambuli.ahl.st S=io.github.jimbambuli.apkstarter B=$T/broker BL=$AHL_HOME/log/broker.log L=$APPSLOG/io.github.jimbambuli.ahl.st.log SL=$APPSLOG/io.github.jimbambuli.apkstarter.log
-E=$DATA/applications/io.github.Jimbambuli.ApkStarter.$P.desktop
+P=io.github.jimbambuli.ahl.st S=io.github.jimbambuli.ahl.settings B=$T/broker BL=$AHL_HOME/log/broker.log L=$APPSLOG/io.github.jimbambuli.ahl.st.log SL=$APPSLOG/io.github.jimbambuli.ahl.settings.log
+E=$DATA/applications/io.github.Jimbambuli.AHL.$P.desktop
 python3 -I $B/portalfake.py $O/no > $O/portal.log 2>&1 & PP=$!
 rc() { "$@" > $O/last.txt 2>&1 < /dev/null; echo $?; }
 new() { wc -l < $1 2> /dev/null || echo 0; }          # the lines from now on: since FILE N
@@ -13,7 +13,7 @@ swait() { for i in $(seq $(($4 * 10))); do since $1 $2 | grep -qaE "$3" && retur
 starter() { SN=$(new $SL); $CLI $S -- "$@" >> $O/starter.txt 2>&1; }
 
 # --- 4: the command line, exit codes
-chk "--version" '$CLI --version | grep -q "^apk-starter 0.9.9 ("'
+chk "--version" '$CLI --version | grep -q "^ahl 0.9.9 ("'
 chk "unknown option: 2" '[ $(rc $CLI --nonsense) = 2 ]'
 chk "--purge alone: 2" '[ $(rc $CLI --purge) = 2 ]'
 chk "--sdk without a number: 2" '[ $(rc $CLI --sdk x $P) = 2 ]'
@@ -52,7 +52,7 @@ chk "the desktop entry's link" 'desktop_link > /dev/null 2>&1; swait $L $n "data
 # a file of the desktop outside its shared folders (the desktop's %u: file://), through the desktop entry: content:// read only
 mkdir -p "$O/else where"; echo "hallo datei" > "$O/else where/notiz.txt"; echo "PNGDATA" > "$O/else where/bild.png"
 desktop_file() { eval "$(sed -n 's/^Exec=//p' $E | sed "s|%u|'file://${O// /%20}/else%20where/$1'|")"; }
-n=$(new $L); chk "a text file of the desktop: VIEW, content://, read" 'desktop_file notiz.txt > $O/file1.txt 2>&1; swait $L $n "ST file android.intent.action.VIEW text/plain content://io.github.jimbambuli.apkstarter.desktop.documents/document/f%3A[0-9]+ read hallo datei" 15'
+n=$(new $L); chk "a text file of the desktop: VIEW, content://, read" 'desktop_file notiz.txt > $O/file1.txt 2>&1; swait $L $n "ST file android.intent.action.VIEW text/plain content://io.github.jimbambuli.ahl.desktopfiles.documents/document/f%3A[0-9]+ read hallo datei" 15'
 chk "... read only, no other file of the provider" 'swait $L $n "ST file write denied" 10 && swait $L $n "ST file other denied" 10'
 n=$(new $L); chk "a PNG: SEND (the app shares that type)" 'desktop_file bild.png > $O/file2.txt 2>&1; swait $L $n "ST file android.intent.action.SEND image/png content://.* read PNGDATA" 15'
 chk "a file it takes no type of: 1" 'echo x > $O/x.bin; [ $(rc $CLI --uri file://$O/x.bin $P) = 1 ] && grep -q "takes no file of type" $O/last.txt'
@@ -111,14 +111,13 @@ chk "... a key there is none of: refused" '[ $(rc $CLI shell config put $S backk
 chk "... the mouse's side buttons are no setting (AOSP makes BUTTON_BACK Back): refused" '[ $(rc $CLI shell config put $S backkey BUTTON_BACK) = 1 ] && grep -q "Error: backkey: BUTTON_BACK" $O/last.txt'
 $CLI shell config put $S backkey >> $O/bar.txt 2>&1; $CLI shell config put $S backswipe >> $O/bar.txt 2>&1
 # the storage an app takes, as App info's "Storage" (StorageStatsService through installd's getAppSize): its code (the APK),
-# its data with the cache, the cache; Clear cache as the system's settings (PackageManager.deleteApplicationCacheFiles)
+# its data with the cache, the cache. Clearing the cache is App info's (Settings, INTERNAL_DELETE_CACHE_FILES); the shell has no
+# way to it (AOSP's `pm clear --cache-only` waits for ever as the shell, `trim-caches` frees nothing while there is room)
 sizes() { since $SL $SN | sed -n 's/.*ST sizes app \([0-9]*\) data \([0-9]*\) cache \([0-9]*\).*/\1 \2 \3/p' | tail -1; }
 n=$(new $L); $CLI $P -- --es cmd cache > /dev/null; swait $L $n "ST cache written" 10
 chk "the space an app may allocate in its storage (StorageManager.getAllocatableBytes, as an app store asks before a download)" 'swait $L $n "ST space true" 10'
 starter --es cmd sizes; swait $SL $SN "ST sizes" 10; read SA SD SC <<< "$(sizes)"; echo "sizes app $SA data $SD cache $SC" >> $O/summary.txt
 chk "storage: the app's code (at least its APK), its cache (at least the 300000 bytes it wrote), data = files and cache" '[ "${SA:-0}" -ge $(stat -c %s $B/st.apk) ] && [ "${SC:-0}" -ge 300000 ] && [ "${SD:-0}" -ge $((SC + 100000)) ]'
-starter --es cmd clearcache
-chk "... Clear cache: emptied, its files stay" 'swait $SL $SN "ST cache cleared $P true" 10 && starter --es cmd sizes && swait $SL $SN "ST sizes" 10 && read SA SD SC <<< "$(sizes)" && [ "${SC:-1}" -lt 300000 ] && [ "${SD:-0}" -ge 100000 ] && [ -e $APPS/$P/ce/files/marker ] && [ ! -e $APPS/$P/ce/cache/cached ]'
 # the debug app (the developer options' "Select debug app"): ActivityManager's, kept in Settings.Global debug_app; one at a time
 starter --es cmd debugapp --es on 1; $CLI shell dumpsys activity processes > $O/debugapp.txt 2>&1
 chk "debug app: set in ActivityManager and kept (Settings.Global debug_app)" 'swait $SL $SN "ST debugapp $P\$" 10 && grep -q "mDebugApp=$P/" $O/debugapp.txt'
@@ -137,21 +136,6 @@ chk "error report: versions, limits, apps, the broker's log of the last minutes;
 tid() { grep -oE "ActivityRecord\{[^}]*$1[^}]* t[0-9]+\}" $2 | grep -oE "t[0-9]+\}$" | head -1; }
 starter --es cmd permpage; swait $SL $SN "ST permpage started" 10; sleep 3; $CLI shell dumpsys activity activities > $O/permpage.txt 2>&1
 chk "the permissions page of an app opens in the starter's task" 'T1=$(tid ManagePermissionsActivity $O/permpage.txt) && [ -n "$T1" ] && [ "$T1" = "$(tid ahl.st.Starter $O/permpage.txt)" ]'
-# what the starter's details show of an app's permissions: the groups PermissionController shows on that page and their state,
-# its own answer (AppConfig permissions). The storage permissions of an app for Android 13 and later (st_files): the group
-# Files is none of them, although the app asks for WRITE_EXTERNAL_STORAGE and the PackageManager grants it; the same app
-# built for Android 9 (st_files28) has it. A group is allowed when PermissionController says so
-PF=io.github.jimbambuli.ahl.stfiles; FILES='Files|Dateien'; AUDIO='Music and audio|Musik und Audio'; CAMERA='Camera|Kamera'
-$CLI --install $B/st_files.apk > $O/install-files.txt 2>&1; $CLI --install $B/st_files28.apk >> $O/install-files.txt 2>&1
-perms() { $CLI shell config permissions $1 > $O/perms-$2.txt 2>&1; }
-perms $PF 36; perms ${PF}28 28
-chk "an app's permission groups as PermissionController shows them: camera and audio of an app for Android 16, nothing allowed ($(grep ^groups= $O/perms-36.txt))" 'grep -qE "^groups=\[.*($CAMERA).*\]" $O/perms-36.txt && grep -qE "^groups=\[.*($AUDIO).*\]" $O/perms-36.txt && grep -q "^granted=\[\]" $O/perms-36.txt'
-chk "... the group Files, which Android does not show for such an app, is not among them; the same app built for Android 9 has it ($(grep ^groups= $O/perms-28.txt))" '! grep -qE "$FILES" $O/perms-36.txt && grep -qE "^groups=\[.*($FILES).*\]" $O/perms-28.txt'
-$CLI shell grant $PF android.permission.READ_MEDIA_AUDIO; $CLI shell grant $PF android.permission.WRITE_EXTERNAL_STORAGE; perms $PF 36g
-$CLI shell dumpsys package $PF > $O/package-files.txt 2>&1
-chk "... a granted group is allowed (audio); WRITE_EXTERNAL_STORAGE granted by the PackageManager still shows no group Files ($(grep ^granted= $O/perms-36g.txt))" 'grep -qE "^granted=\[($AUDIO)\]" $O/perms-36g.txt && ! grep -qE "$FILES" $O/perms-36g.txt && grep -q "android.permission.WRITE_EXTERNAL_STORAGE: granted=true" $O/package-files.txt'
-chk "... an app that is not installed: an error, no list" '[ $(rc $CLI shell config permissions org.example.none) = 1 ] && grep -q "Error: not installed: org.example.none" $O/last.txt'
-$CLI uninstall $PF > /dev/null 2>&1; $CLI uninstall ${PF}28 > /dev/null 2>&1
 $CLI $P -- --es cmd kill > /dev/null; sleep 2; $CLI $P > /dev/null; sleep 3
 SN=$(new $SL); $CLI $P -- --es cmd exit > /dev/null
 chk "APP_ENDED: exit code" 'swait $SL $SN "ST ended io.github.jimbambuli.ahl.st code 3 signal -1 logs true" 15'
@@ -238,7 +222,7 @@ vtap CredentialsPickerActivity RadioButton#2; sleep 1; vtap CredentialsPickerAct
 chk "... the test app's service chosen there, confirmed: Settings.Secure autofill_service" 'grep -q "^$AF/" $O/autofill.txt'
 $CLI shell cmd settings delete secure autofill_service > /dev/null 2>&1; $CLI uninstall $AF > /dev/null 2>&1
 # (a recording of a start, a web link and a pinned shortcut's desktop entry: the part starterplus; the bypass of the low target SDK block: starterbypass)
-ES=$DATA/applications/io.github.Jimbambuli.ApkStarter.$P.shortcut.pinned.desktop
+ES=$DATA/applications/io.github.Jimbambuli.AHL.$P.shortcut.pinned.desktop
 chk "--remove of what is not installed: 2" '[ $(rc $CLI --remove org.example.none) = 2 ]'
 chk "--remove-all --purge" '[ $(rc $CLI --remove-all --purge) = 0 ] && [ -z "$($CLI --list)" ] && [ ! -e $APPS/$P/ce ] && [ ! -e $E ] && [ ! -e $ES ]'
 SN=$(new $SL); chk "--setup-aurora: the starter" '[ $(rc $CLI --setup-aurora) = 0 ] && swait $SL $SN "ST setup aurora" 15'

@@ -15,7 +15,7 @@ T=$(readlink -f $1); O=$2; shift 2; PARTS=${*:-bio bioui nfc tel telrole telnosi
 [ -d $O ] && weg $O > /dev/null; mkdir -p $O; O=$(readlink -f $O); B=$(readlink -f $T/broker); G=$(cd $(dirname $0) && pwd -P); : > $O/summary.txt
 export AHL_A=$(readlink -f $T/art) AHL_S=$(readlink -f $T/system) AHL_B=$B AHL_J=$(readlink -f $T/java) AHL_N=$(readlink -f $T/own)
 export AHL_BIO=$(readlink -f $T/bionic) AHL_DGT=$(readlink -f $T/digitalis)
-P=android.permission DESK=io.github.jimbambuli.apkstarter.desktop
+P=android.permission DESK=io.github.jimbambuli.ahl.desktop
 chk() { local f=$1; shift; if grep -qE -- "$1" $f 2>/dev/null; then echo "ok   $2"; else echo "FAIL $2   ($1)"; fi >> $O/summary.txt; }
 no() { local f=$1; shift; if grep -qE -- "$1" $f 2>/dev/null; then echo "FAIL $2   ($(grep -E -- "$1" $f | head -1))"; else echo "ok   $2"; fi >> $O/summary.txt; }
 # nofail APPLOG TEXT: no FAILED and no crash, except DeadSystemException: the test ends the broker while apps run (at the end
@@ -41,7 +41,7 @@ exec 7> $D/ctl; F=$D/fake.log BL=$D/broker.log L=$D/log/io.github.jimbambuli.ahl
 # the fake owns its names before the broker probes the host (L1-1 dev under load: python ready after 8 s, no modem)
 for i in \$(seq 300); do grep -q '^bus ' \$F && break; sleep 0.1; done
 export AHL_SYSTEM_BUS=unix:path=$D/sysbus
-[ -z "$AHL_BOX" ] && mkdir -p $D/autostart && export AHL_AUTOSTART=$D/autostart AHL_CLI=apk-starter
+[ -z "$AHL_BOX" ] && mkdir -p $D/autostart && export AHL_AUTOSTART=$D/autostart AHL_CLI=ahl
 python3 -I $B/portalfake.py > $D/portal.log 2>&1 & PF=\$!
 broker() { ${AHL_BOX:-bash $B/box.sh} broker 2>> \$BL & BP=\$!; for i in \$(seq 300); do grep -q 'broker: serving /' \$BL && break; sleep 0.1; done; }
 am() { AHL_AM_URL=\$2 ${AHL_BOX:-bash $B/box.sh} am io.github.jimbambuli.ahl.dev\$1 1 2>> $D/am.log; }
@@ -171,7 +171,7 @@ am "" telussd,telpin; has 8 'ussd ok' $L
 am "" telcall,teldial,telaction,telincall; has 8 'done telincall' $L; has 8 'tel:.41791111111' $D/portal.log; has 8 'Call Start' $F; c far hangup
 mark $L; c sms +41790000009 "$(printf 'lang%.0s' $(seq 60))"; more 20 'received' $L; mark $L; c sms Absender "Ελλάδα 😀 $(printf 'ж%.0s' $(seq 80))"; more 20 'received' $L   # two parts each: under load later than 5 s (stab2 L1-2)
 am "" kill; am 2 kill; sleep 2; mark $L; c sms +41790000009 nachher; more 10 'received io.github.jimbambuli.ahl.dev pid .*nachher' $L; sleep 1; echo "stays $(grep -c 'phone: no users' $BL)"
-c modem State 2; c modem UnlockRequired 2; sleep 0.5; mark $L; am "" telstate; more 8 'tel sim =' $L; [ -d $D/autostart ] && has 12 Exec $D/autostart/io.github.Jimbambuli.ApkStarter.desktop
+c modem State 2; c modem UnlockRequired 2; sleep 0.5; mark $L; am "" telstate; more 8 'tel sim =' $L; [ -d $D/autostart ] && has 12 Exec $D/autostart/io.github.Jimbambuli.AHL.desktop
 IN
   local L=$O/tel/log/io.github.jimbambuli.ahl.dev.log L2=$O/tel/log/io.github.jimbambuli.ahl.dev2.log F=$O/tel/fake.log U=$O/tel/out.txt
   chk $L 'tel received io.github.jimbambuli.ahl.dev pid .* parts 1 from \+41790000009 at 1796036400000 length 6 sub 1 smsc \+41794999000 text vorher' "SMS starts an app without a process"
@@ -199,7 +199,7 @@ IN
   chk $F "Voice CreateCall .*'\+41791234567'" "placeCall: the SIM dials (Modem.Voice)"; chk $O/tel/portal.log 'OpenURI tel:\+41791111111 ' "ACTION_DIAL"; no $F "CreateCall .*'117'" "ACTION_CALL of an emergency number: not placed for an app (Telecom: the system dialer's)"; chk $L 'incall = (true|false) null' "isInCall, no default dialer"
   chk $L 'received .* parts 2 from \+41790000009 .* length 240' "long SMS received (7 bit)"; chk $L 'received .* parts 2 from Absender .* text Ελλάδα 😀 (ж){80}' "long SMS received (UCS-2, alphanumeric sender)"
   chk $L 'received io.github.jimbambuli.ahl.dev pid .* text nachher' "after the processes ended"; chk $U 'stays 0' "the connection stays for it"
-  [ -n "$AHL_BOX" ] || chk $O/tel/autostart/io.github.Jimbambuli.ApkStarter.desktop 'Exec=.*boot' "the broker starts with the session"
+  [ -n "$AHL_BOX" ] || chk $O/tel/autostart/io.github.Jimbambuli.AHL.desktop 'Exec=.*boot' "the broker starts with the session"
   chk $L 'tel sim = 2' "PIN"
   nofail $L "no failure"; nofail $L2 "no failure (2)"; no $U 'timeout' "nothing missing"; no $O/tel/broker.log 'UNIMPLEMENTED|FATAL|phone: .*Exception' "no unimplemented call"
 }

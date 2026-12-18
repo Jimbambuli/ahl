@@ -30,7 +30,7 @@ import java.nio.charset.StandardCharsets;
  * prefix, as the desktop entries name it: DesktopEntries) and the title (its task description's label, else the app's);
  * the home task is no window of the desktop (draft 7.2 §8).
  * Activation (draft §9, xdg-activation-v1): a window of the desktop takes the focus only when the user wants it; what shows
- * that is the desktop launcher's token (apk-starter's XDG_ACTIVATION_TOKEN, given to the start through AppConfig) or a start
+ * that is the desktop launcher's token (ahl's XDG_ACTIVATION_TOKEN, given to the start through AppConfig) or a start
  * by the app the user works in: the caller of the start (as ActivityInterceptorCallback.onActivityLaunched has it, the
  * product's place among the start interceptors) is the app of the task the desktop has active. The bridge turns that into
  * an activation the compositor decides on; Android's own choice (the started task is in front) is not the desktop's.
@@ -51,8 +51,9 @@ import java.nio.charset.StandardCharsets;
  * it, closeDialog), "focus ID", "blur ID", "outside", "inside",
  * "refused ID ACTIVE", "owner UID" (an app's window of no task that is no popup of a window of its app: the bridge makes it a
  * toplevel of its own, named as the app of UID: answered "owner UID APPID TITLE"),
- * "clip offer N TYPES" (the desktop's selection, DesktopClipboard), "dialog ID W H" (a window of a system's
- * dialog of no task, ID < 0: made, or its new size in display pixels; "gone ID" when it went: the dialog's caption, WindowBar),
+ * "clip offer N TYPES" (the desktop's selection, DesktopClipboard), "dialog ID W H [UID]" (a window of a system's
+ * dialog of no task, ID < 0: made, or its new size in display pixels; "gone ID" when it went: the dialog's caption, WindowBar;
+ * with UID an app's window of no task that is a toplevel of its own: the same caption, named as the app),
  * "resize ID W H" (display pixels), "scale S", "decoration ID client|server" (what the compositor does with the window) and
  * "state ID [maximized] [fullscreen] [tiled]" (both for the world's bars, WindowBar; others are only reported: "gone",
  * "shown", "hidden": Android hides the task, its window stays with its last frame until the task is shown again; the
@@ -219,8 +220,8 @@ final class DesktopTasks {
                     } else if (w[0].equals("close")) {
                         close(atm, id);
                     } else if (w[0].equals("dialog") && w.length > 3 && id < 0) {   // a system dialog's window: its caption
-                        dialogs.add(id);
-                        WindowBar.dialog(id, Integer.parseInt(w[2]), systemLabel);
+                        dialogs.add(id);   // (an app's window of no task, a toplevel of its own: the same, the app's name)
+                        WindowBar.dialog(id, Integer.parseInt(w[2]), w.length > 4 ? label(ctx, Integer.parseInt(w[4])) : systemLabel);
                     } else if (w[0].equals("gone") && id < 0) {
                         dialogs.remove(id);
                         WindowBar.removed(id);
@@ -280,20 +281,26 @@ final class DesktopTasks {
         }
     }
 
+    /** the name of the app of uid (its first package's label, a shared user id's), the package without one; the system's name
+     *  without a package */
+    private static String label(android.content.Context ctx, int uid) {
+        android.content.pm.PackageManager pm = ctx.getPackageManager();
+        String[] pkgs = pm.getPackagesForUid(uid);
+        if (pkgs == null || pkgs.length == 0) return systemLabel;
+        try { return pm.getApplicationLabel(pm.getApplicationInfo(pkgs[0], 0)).toString().replace('\n', ' '); }
+        catch (android.content.pm.PackageManager.NameNotFoundException e) { return pkgs[0]; }
+    }
+
     /** "owner UID APPID TITLE": the app of uid, whose window of no task (an overlay of an app without a window shown) the bridge
      *  makes a toplevel of its own named as the app (owner's decision 18.12.2026, G3); a uid of several packages (a shared user
      *  id) by its first (TASKS) */
     private static void owner(android.content.Context ctx, int uid) {
-        android.content.pm.PackageManager pm = ctx.getPackageManager();
-        String[] pkgs = pm.getPackagesForUid(uid);
+        String[] pkgs = ctx.getPackageManager().getPackagesForUid(uid);
         if (pkgs == null || pkgs.length == 0) {
             D.log("desktop tasks: owner " + uid + ": no package of the uid, its window has no name: none");
             return;
         }
-        CharSequence label = pkgs[0];
-        try { label = pm.getApplicationLabel(pm.getApplicationInfo(pkgs[0], 0)); }
-        catch (android.content.pm.PackageManager.NameNotFoundException e) { }
-        send("owner " + uid + " " + appId(pkgs[0]) + " " + label.toString().replace('\n', ' '));
+        send("owner " + uid + " " + appId(pkgs[0]) + " " + label(ctx, uid));
     }
 
     /** tells the tasks whose kind became known (TASKS) */
@@ -637,7 +644,7 @@ final class DesktopTasks {
         if (!b.equals(now)) atm.resizeTask(id, b, ActivityTaskManager.RESIZE_MODE_SYSTEM);   // its size where it is
     }
 
-    /** the bounds of a new task: those WMS gave it, or with the size the command line gave its app (apk-starter --size,
+    /** the bounds of a new task: those WMS gave it, or with the size the command line gave its app (ahl --size,
      *  AppConfig size, in dp), within the display */
     private static Rect sized(ActivityManager.RunningTaskInfo me, Rect b, Rect max) {
         android.content.ComponentName c = me.baseActivity != null ? me.baseActivity : me.topActivity;

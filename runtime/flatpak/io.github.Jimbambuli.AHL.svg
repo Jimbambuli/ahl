@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">AHL: AOSP Host Layer</title>
+  <desc id="desc">A green geometric Android-inspired head resting on two blue host layers, on a dark rounded square.</desc>
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#192B3D"/>
+      <stop offset="1" stop-color="#0A1422"/>
+    </linearGradient>
+    <linearGradient id="android" x1="0" y1="0" x2="0.9" y2="1">
+      <stop stop-color="#A1F78F"/>
+      <stop offset="1" stop-color="#43D9A2"/>
+    </linearGradient>
+    <linearGradient id="host" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#68D8F0"/>
+      <stop offset="1" stop-color="#38A3E7"/>
+    </linearGradient>
+  </defs>
+  <rect x="32" y="32" width="448" height="448" rx="104" fill="url(#background)"/>
+  <rect x="33.5" y="33.5" width="445" height="445" rx="102.5" fill="none" stroke="#FFFFFF" stroke-opacity=".11" stroke-width="3"/>
+
+  <!-- Linux host: two separate layers, open at the top. -->
+  <path d="M112 307 256 383 400 307" fill="none" stroke="#3679C5" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M112 251 256 327 400 251" fill="none" stroke="url(#host)" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- AOSP layer: custom geometric silhouette. -->
+  <g transform="translate(0 -10)">
+  <path d="m183 149-22-32m168 32 22-32" fill="none" stroke="#91F28F" stroke-width="15" stroke-linecap="round"/>
+  <path d="M112 225C112 165 170 126 256 126S400 165 400 225v7c0 4-2 7-6 9l-132 70c-4 2-8 2-12 0l-132-70c-4-2-6-5-6-9z" fill="url(#android)"/>
+  <circle cx="205" cy="210" r="12" fill="#112736"/>
+  <circle cx="307" cy="210" r="12" fill="#112736"/>
+  </g>
+</svg>

@@ -1,0 +1,359 @@
+#!/bin/bash
+# ahl: the command line of AHL (AOSP Host Layer), the way in without the Android UI. It starts the broker
+# (Vermittler) when none runs and talks to it as the shell does on Android (box.sh am cmd: ahl.Shell, the public
+# PackageInstaller/PackageManager/ActivityTaskManager APIs, the broker checks them as for every caller).
+# usage: ahl                     the starter app
+#        ahl [OPTIONS] FILE|PACKAGE [-- ARGS]   start an app; a file is installed first, unless this version is
+#          --uri URI                     open a link in the app
+#          --sdk N                       the Android version it sees (SDK level), this time
+#          --size WxH                    the size of its windows (remembered)
+#          --debug                       start it waiting for a debugger (an app with android:debuggable only): the
+#                                        path of its JDWP socket is printed (see: ahl debug)
+#          --allow-old-target            install it even when built for an old Android version (else asked at a terminal)
+#          ARGS                          an intent, as the arguments of Android's `am start`
+#        ahl [--allow-old-target] --install FILE... | --list | --remove PACKAGE [--purge] | --remove-all [--purge]   (--purge: the app data too)
+#        ahl --setup-aurora | --setup-microg | --version | --help
+#        Exit status: 0 ok, 1 error, 2 wrong usage, 3 APK not readable, 7 native code only for other processors,
+#          8 built for an old Android version, not confirmed
+#        ahl install [--allow-old-target] FILE...     one APK, its split APKs, or a bundle (.apks .xapk .apkm): one session
+#        ahl start PACKAGE       start the app (the desktop entries call this)
+#        ahl shortcut PACKAGE ID start its pinned shortcut (the shortcut's desktop entry calls this)
+#        (the broker ends by itself when nothing is left to do, ahl.DeviceLife; while an app's alarm or job has to come back
+#        after the session's end, the session starts it: an autostart entry, ahl.Autostart)
+#        ahl list | uninstall PACKAGE | clear PACKAGE (its data) | stop (end the broker and its apps) | debug [PACKAGE]
+#        ahl shell dumpsys|cmd|input ...   the shell's debugging commands (apk-starter-debug uses them)
+#        ahl boot                the broker, without a window
+# The broker is never part of the command that starts it: natively a session of its own, in a Flatpak an instance of its
+# own (flatpak-spawn), which outlives the command's instance.
+# Data: AHL_HOME (default natively $XDG_DATA_HOME/ahl, in a Flatpak ~/.var/app/<id>/sandbox, there no other): reg/ (installed packages), apps/
+# (their data), broker/ (the broker's), storage/ (shared storage), log/ (broker.log, PACKAGE.log ...), run/ (sockets, locks:
+# nothing to keep), the sandboxes' views; layout.sh.
+# The broker gets from here what the Android world may use of the desktop, never more: PipeWire for the audio HAL
+# (AHL_PIPEWIRE: $XDG_RUNTIME_DIR/pipewire-0) and desktop entries (AHL_DESKTOP_DATA: $XDG_DATA_HOME, in a Flatpak "portal");
+# each can be set beforehand (empty: not given). Tree: the directory above this script (bau's tree), or AHL_TREE.
+set -e
+T=${AHL_TREE:-$(cd "$(dirname "$0")/.." && pwd)}; export AHL_TREE=$T   # for the broker command, which runs the resolved $AHL_B/ahl
+D=${XDG_DATA_HOME:-$HOME/.local/share}
+. $T/broker/layout.sh; W=${AHL_HOME:-$(ahl_home)}; NAMED=${AHL_HOME:+1}; ahl_layout $W   # (NAMED: a data directory named by AHL_HOME)
+# In a Flatpak the data directory is the sandbox directory: the portal gives a sub-sandbox the directories in it by their
+# names (layout.sh: ahl_expose); those of any other directory each take a descriptor of the portal call, more than the
+# session bus takes for one message (16)
+if [ -f /.flatpak-info ] && [ -n "$NAMED" ]; then
+  [ "$(readlink -m "$W")" = "$(readlink -m "$(ahl_home)")" ] || { echo "ahl: AHL_HOME ($W) is not the Flatpak's sandbox directory $(ahl_home): in the Flatpak the data directory is that one (unset AHL_HOME)" >&2; exit 1; }
+  W=$(ahl_home); ahl_layout $W   # by that path (the sub-sandboxes have no other)
+fi
+export AHL_B=$(readlink -f $T/broker) AHL_N=$(readlink -f $T/own)
+STARTER=io.github.jimbambuli.ahl.settings VERSION=0.9.9 ALLOW_OLD=
+running() { ! flock -n $W/broker.lock true; }
+# a broker serves: its socket is there and its process lives (it holds run/alive.lock, device-world.sh; a broker of a
+# version before that lock has none). One that crashed leaves the socket, and its sandbox, which holds broker.lock, ends
+# only a while later
+serving() { [ -S $W/run/sock/shell.sock ] && { [ ! -e $W/run/alive.lock ] || ! flock -n $W/run/alive.lock true; }; }
+# a data directory of another layout (layout.sh: ahl_settle) is moved aside before anything uses it; one command at a time
+# (the lock of the directory above it), never under a running broker
+mkdir -p ${W%/*}; exec 8< ${W%/*}; flock 8
+mkdir -p $W
+if [ ! -e $W/broker.lock ] || ! running; then o=$(ahl_settle $W)   # (running makes the lock file: not in a directory to keep)
+  [ -z "$o" ] || echo "ahl: a data directory of another layout is kept unchanged in $o; nothing of it was taken over" >&2; fi
+exec 8<&-
+mkdir -p $AHL_REG $AHL_RUN $AHL_LOG
+
+# the installed version: the Flatpak's commit, natively the tree's components
+version() { if [ -f /.flatpak-info ]; then sed -n 's/^app-commit=//p' /.flatpak-info; else cat $T/components.txt 2> /dev/null || echo $AHL_B; fi; }
+# is this the pid namespace of a Flatpak instance other than the caller's (its pid namespace: $1)?
+own_instance() { [ -f /.flatpak-info ] && [ "$(cat /proc/1/comm)" = bwrap ] && [ -n "$1" ] && [ "$(readlink /proc/self/ns/pid)" != "$1" ]; }
+
+# one start at a time. A new broker is not waited for: the command's client starts beside it (and waits for it: box.sh am),
+# WAITER sees that it comes up
+WAITER=
+# a Unix socket's path has at most 107 bytes; the longest the broker serves by its path: run/sock/UID.iso/UID (an isolated
+# process'), whose sockets the sandboxes have at short paths (/dev/socket/...)
+short_enough() { local LC_ALL=C; [ ${#W} -le 78 ] || failed 1 "the path of the data directory is too long (${#W} bytes, at most 78): $W (AHL_HOME names another one)"; }
+# the broker's log begins anew; the one before stays as broker.log.1 (what a broker that crashed said: the next command
+# starts the next one at once)
+newlog() { [ ! -s $AHL_LOG/broker.log ] || mv -f $AHL_LOG/broker.log $AHL_LOG/broker.log.1; : > $AHL_LOG/broker.log; }
+start_broker() { short_enough; exec 8> $W/start.lock; flock 8; start_broker_locked; exec 8>&-; }
+started() { [ -z "$WAITER" ] || wait $WAITER || exit 1; }   # the broker came up
+start_broker_locked() {
+  exec 9> $W/run/cmd.lock; flock -s 9   # held until this command ends: the broker stays; one that is ending ends first
+  for i in $(seq 300); do running || break; serving && { current && return 0; continue; }; sleep 0.1; done   # starting, ending (also after a crash), or replaced
+  rm -f $W/run/sock/shell.sock $AHL_SHELL/broker.sock $AHL_SHELL/failed   # of a broker that was killed
+  newlog
+  local bp; launch
+  export AHL_WAIT=1
+  ( serving_or_failed $bp ) & WAITER=$!   # holds the locks
+}
+# launch [broker-next]: bp: the process whose end is the broker's end (natively), the instance's (in a Flatpak)
+launch() {
+  local fs v what=${1:-broker}
+  if [ -f /.flatpak-info ]; then
+    # the new instance has the rights of this one (the portal gives no others), but not every variable of this command:
+    # what the session, Flatpak and the graphics drivers need
+    fs=(--directory=/)
+    for v in $(compgen -e); do case $v in
+      XDG_ACTIVATION_TOKEN) fs+=("--unset-env=$v");;   # this command's
+      AHL_*) fs+=("--env=$v=${!v}");;
+      HOME|PATH|USER|LOGNAME|SHELL|LANG|LANGUAGE|LC_*|TZ|WAYLAND_DISPLAY|XDG_*|HOST_XDG_*|FLATPAK_*|DBUS_*|PULSE_SERVER|LD_LIBRARY_PATH|container) ;;
+      ALSA_*|GST_*|GI_*|PYTHONUSERBASE|MESA_*|LIBGL_*|GALLIUM_*|LIBVA_*|VK_*|DRI_PRIME|__EGL_*|__GL*|__NV*|__VK_*) ;;
+      *) fs+=("--unset-env=$v");; esac; done
+    setsid flatpak-spawn "${fs[@]}" bash $AHL_B/ahl $what "$(readlink /proc/self/ns/pid)" > /dev/null 2>> $AHL_LOG/broker.log < /dev/null 8>&- 9>&- &
+  else env -u XDG_ACTIVATION_TOKEN setsid bash $AHL_B/ahl $what > /dev/null 2>> $AHL_LOG/broker.log < /dev/null 8>&- 9>&- &
+  fi
+  bp=$!; disown
+}
+no_broker() { (failed 1 "$1") || true; tail -5 $AHL_LOG/broker.log >&2; touch $AHL_SHELL/failed; exit 1; }   # said before the client ends (box.sh am)
+serving_or_failed() {
+  local bp=$1 again=0
+  mkdir -p $AHL_SHELL
+  for i in $(seq 300); do
+    # flatpak-spawn only waits for the instance and holds this one open; KILL is not passed on
+    [ -S $W/run/sock/shell.sock ] && grep -q 'broker: serving /' $AHL_LOG/broker.log 2>/dev/null && { [ ! -f /.flatpak-info ] || kill -9 $bp 2>/dev/null || true; return 0; }
+    # the instance was not even set up (jni/spawn.c --retry): again
+    if [ -f /.flatpak-info ] && ! kill -0 $bp 2>/dev/null && [ $again -lt 4 ] && grep -q '^error: ' $AHL_LOG/broker.log && ! grep -q '^D ' $AHL_LOG/broker.log; then
+      again=$((again+1)); sleep 0.2; echo "ahl: again" >> $AHL_LOG/broker.log; launch; fi
+    kill -0 $bp 2>/dev/null || no_broker "the Android services did not start, see $AHL_LOG/broker.log"
+    sleep 0.1
+  done
+  [ ! -f /.flatpak-info ] || kill -9 $bp
+  no_broker "the Android services did not answer within 30 s, see $AHL_LOG/broker.log"
+}
+
+# The running broker is of this version. One from before an update ends now if no app has work (ahl.DeviceLife: run/update),
+# else with the last one; the broker of this version takes over then at once (broker-next: a boot for the apps, which set
+# their alarms again). False: it is gone, start this one.
+current() {
+  [ "$(cat $W/run/version 2>/dev/null)" = "$(version)" ] && return 0
+  if flock -n $W/run/next.lock true; then   # no broker of this version waits yet
+    version > $W/run/update
+    exec 9>&-; for i in $(seq 150); do running || break; sleep 0.1; done; exec 9> $W/run/cmd.lock; flock -s 9
+    # it ended (no app had work): this version takes over, its services start anew as after a boot
+    running || { echo "ahl: AHL was updated; the Android services start anew (as after a restart: background work, alarms and jobs too)" >&2; return 1; }
+    launch broker-next   # in a Flatpak its instance outlives this one once it waits (next.lock), see serving_or_failed
+    [ ! -f /.flatpak-info ] || { for i in $(seq 100); do flock -n $W/run/next.lock true || break; sleep 0.1; done; kill -9 $bp 2> /dev/null || true; }
+  fi
+  echo "ahl: AHL was updated; until all apps are closed (or: ahl stop) the previous version goes on" >&2
+}
+
+# the broker (start_broker): the lock is its own, held as long as it runs
+run_broker() {
+  local v
+  [ -S "$XDG_RUNTIME_DIR/pipewire-0" ] && export AHL_PIPEWIRE=${AHL_PIPEWIRE-$XDG_RUNTIME_DIR/pipewire-0}
+  if [ -f /.flatpak-info ]; then v=portal; else v=$D; fi
+  export AHL_DESKTOP_DATA=${AHL_DESKTOP_DATA-$v} AHL_CLI=$T/broker/ahl   # the tree's path (its store dir changes with each build)
+  # the session's autostart (ahl.Autostart): natively the XDG autostart directory, in a Flatpak the Background portal
+  if [ -f /.flatpak-info ]; then v=portal; else v=${XDG_CONFIG_HOME:-$HOME/.config}/autostart; fi
+  export AHL_AUTOSTART=${AHL_AUTOSTART-$v}
+  for v in AHL_PIPEWIRE AHL_DESKTOP_DATA AHL_AUTOSTART; do [ -z "${!v}" ] && unset $v; done
+  version > $W/run/version; rm -f $W/run/update
+  # the broker in the device world (AHL draft 7.2 §4, §18): in a Flatpak in this sandbox, natively in one of
+  # its own like it (world_sandbox)
+  if [ -f /.flatpak-info ]; then bash $AHL_B/device-world.sh || true   # waited for: its sandbox ends with this process
+  else world_sandbox || true; fi
+}
+
+# Natively (development or AppImage mode, AHL draft 7.1 §6, §18) the device world gets a sandbox like the Flatpak's main
+# sandbox: root and /dev a writable tmpfs for its symlinks, the host's /usr and /etc read only, the tree at /app/ahl with real
+# directories (the linker checks a library's namespace at its realpath, the world's ld.config.txt permits /app/ahl/device) and
+# at the store paths of its parts (links between them); of the host what a native program sees: the user's files and runtime
+# directory, /sys, the devices the broker passes on (GPU, input, MIDI, udmabuf, TUN of the CTS setup). Own pid namespace: the
+# sandbox ends with the broker (device-world.sh).
+world_sandbox() {
+  local e r d sb=(bwrap --unshare-pid --unshare-ipc --die-with-parent --cap-drop ALL --tmpfs / --dev /dev --tmpfs /dev/shm --proc /proc
+    --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --symlink usr/sbin /sbin --ro-bind /etc /etc
+    --bind /sys /sys)
+  for d in /home /run /var /tmp /opt /srv /mnt /media; do sb+=(--bind-try $d $d); done
+  [ "${AHL_AUTOSTART#/}" = "$AHL_AUTOSTART" ] || { mkdir -p "$AHL_AUTOSTART" && sb+=(--bind "$AHL_AUTOSTART" "$AHL_AUTOSTART"); }
+  for d in /dev/dri /dev/input /dev/snd /dev/udmabuf /dev/net/tun; do sb+=(--dev-bind-try $d $d); done
+  for e in $T/*; do r=$(readlink -f $e); sb+=(--ro-bind $r /app/ahl/${e##*/}); [ -L $e ] && sb+=(--ro-bind $r $r); done
+  "${sb[@]}" --setenv AHL_TREE /app/ahl --setenv AHL_HOME $W bash /app/ahl/broker/device-world.sh
+}
+
+# one that hangs: the processes that hold its lock (fd 7), and all in its sandbox with them. In a Flatpak they are in another
+# pid namespace and not seen here (flatpak kill)
+kill_broker() {
+  local p=$(find /proc/[0-9]*/fd/7 -lname "$(readlink -f $W)/broker.lock" 2> /dev/null | cut -d/ -f3)
+  [ -z "$p" ] || { echo "ahl: the broker does not answer, killed" >&2; kill -9 $p 2> /dev/null || true; }
+}
+
+# its log: the last run of each command. 69: the broker ended meanwhile (ahl.D). 68: no broker took the command, nothing of
+# it was done: the one start_broker found had just ended (a crash; its process still held its lock, or its sandbox still
+# ends). Then this command starts the services anew by itself and runs again, once the ended one's sandbox is gone
+# (start_broker waits for that); not to shut them down
+cmd() {
+  local rc try
+  for try in 1 2 3; do rc=0
+    env -u WAYLAND_DISPLAY bash $AHL_B/box.sh am cmd "$@" 2> $AHL_LOG/shell-$1.log || rc=$?
+    [ $rc = 68 ] && [ "$1" != shutdown ] && [ $try != 3 ] || break
+    started; WAITER=; exec 9>&-; sleep 0.2; start_broker
+  done
+  [ $rc != 69 ] && [ $rc != 68 ] || failed 1 "the Android services ended unexpectedly, see $AHL_LOG/broker.log"
+  return $rc
+}
+
+usage() { sed -n '/^# usage:/,/^#        (the broker/p' "$0" | sed '$d; s/^# \?//'; }
+wrong() { echo "ahl: $1" >&2; [ -n "$2" ] || usage >&2; exit 2; }
+# a start, with what this command says about it (ahl.Shell.launch); the desktop launcher's activation token: the app's
+# window may take the focus (xdg-activation-v1)
+# setup aurora|microg: the starter app downloads, checks and installs it (asking as for any app); its outcome is the line
+# "setup NAME: done" or "setup NAME: failed: WHY" in the starter's log, which this waits for (at most 15 min)
+setup() {
+  local L=$AHL_LOG/$STARTER.log n r
+  n=$(wc -l < $L 2> /dev/null || echo 0)
+  start_cmd setup $1
+  for i in $(seq 9000); do
+    r=$(tail -n +$((n + 1)) $L 2> /dev/null | grep -a -m1 -oE 'AhlSettings: setup (microG|Aurora Store): (done|failed: .*)$') && break; sleep 0.1; done
+  case $r in
+    *": done") echo "${r#AhlSettings: }";;
+    *": failed: "*) failed 1 "${r#AhlSettings: }";;
+    *) failed 1 "setup $1: no outcome within 15 minutes (see the starter app)";;
+  esac
+}
+# the JDWP socket of the app's process (ahl.Jdwp: AHL_RUN/jdwp/PROCESS links to it), once the process is there
+jdwp_of() {
+  local i s
+  for i in $(seq 200); do [ -S "$AHL_RUN/jdwp/$1" ] && break; sleep 0.1; done
+  s=$(readlink -f "$AHL_RUN/jdwp/$1") && [ -S "$s" ] || failed 1 "$1: no JDWP socket (its process did not start?)"
+  echo "JDWP of $1 (it waits for a debugger): $s"
+  echo "  e.g. socat TCP-LISTEN:8700,bind=127.0.0.1 UNIX-CONNECT:$s & jdb -attach localhost:8700"
+  echo "  (a TCP port of the host's loopback is open to every app with INTERNET)"
+}
+start_cmd() { AHL_START_SDK=$SDK AHL_START_SIZE=$SIZE AHL_START_DEBUG=$DEBUG AHL_START_ACTIVATION=$XDG_ACTIVATION_TOKEN cmd "$@"; }
+
+# install_files install|open FILE... [-- ARGS]: APK, its split APKs, or a bundle; the exit status says what failed
+install_files() {
+  local mode=$1 f d a p rc=0 out; shift
+  local parts=() sizes=() args=()
+  tmp=$(mktemp -d $W/run/install.XXXXXX); trap 'rm -r --one-file-system "$tmp"' EXIT
+  while [ $# -gt 0 ]; do
+    [ "$1" != -- ] || { args=("$@"); break; }
+    f=$1; shift
+    [ -f "$f" ] || failed 3 "$f: no such file (in a Flatpak: flatpak run --file-forwarding ... @@ FILE @@)"
+    unzip -l "$f" > /dev/null 2>&1 || failed 3 "$f: not an APK"
+    # a bundle: its *.apk members are the parts (bundletool .apks, APKPure .xapk, APKMirror .apkm)
+    if [[ ${f,,} =~ \.(apks|xapk|apkm)$ ]] || ! unzip -l "$f" AndroidManifest.xml > /dev/null 2>&1; then
+      d=$tmp/$(basename "$f").d; mkdir -p "$d"; unzip -q -o "$f" '*.apk' -d "$d" > /dev/null 2>&1 || failed 3 "$f: not an APK"
+      while IFS= read -r -d '' a; do parts+=("$a"); done < <(find "$d" -name '*.apk' -type f -print0)
+    else parts+=("$f"); fi
+  done
+  [ ${#parts[@]} -gt 0 ] || wrong "no APK given"
+  for p in "${parts[@]}"; do sizes+=($(stat -L -c %s "$p")); done
+  out=$(cat "${parts[@]}" | start_cmd $mode ${ALLOW_OLD:+--bypass-low-target-sdk-block} "${sizes[@]}" "${args[@]}") || rc=$?
+  p=$(sed -n 's/^Failure \[\(.*\)\]$/\1/p' <<< "$out")
+  # built for an old Android version (its target SDK below the minimum): installed only when the user says so, here at
+  # the terminal or beforehand with --allow-old-target (as `pm install --bypass-low-target-sdk-block`)
+  if [[ $p == INSTALL_FAILED_DEPRECATED_SDK_VERSION* ]] && [ -z "$ALLOW_OLD" ] && [ -t 0 ] && [ -t 2 ]; then
+    read -r -p "ahl: the app was built for an old Android version (target SDK ${p##*found }): it may be unsafe or not work properly. Install it anyway? [y/N] " a || a=
+    if [[ $a == [yY]* ]]; then
+      rc=0; out=$(cat "${parts[@]}" | start_cmd $mode --bypass-low-target-sdk-block "${sizes[@]}" "${args[@]}") || rc=$?
+      p=$(sed -n 's/^Failure \[\(.*\)\]$/\1/p' <<< "$out")
+    fi
+  fi
+  echo "$out"
+  case $p in
+    "") return $rc;;
+    INSTALL_FAILED_NO_MATCHING_ABIS*) failed 7 "the app has native code only for other processors";;
+    INSTALL_FAILED_DEPRECATED_SDK_VERSION*) failed 8 "the app was built for an old Android version (target SDK ${p##*found }): it may be unsafe or not work properly; to install it anyway: --allow-old-target";;
+    INSTALL_PARSE_FAILED*|INSTALL_FAILED_INVALID_APK*|INSTALL_FAILED_MISSING_SPLIT*) failed 3 "$p";;
+    *) failed 1 "$p";;
+  esac
+}
+# a double click has no terminal: the desktop shows it
+failed() {
+  echo "ahl: $2" >&2
+  [ -t 2 ] || [ -z "$TELL" ] || gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications \
+    --method org.freedesktop.Notifications.Notify -- "'AHL'" 0 "'io.github.Jimbambuli.AHL'" "'AHL'" "'${2//\'/}'" '@as []' '@a{sv} {}' -1 > /dev/null 2>&1 || true
+  exit $1
+}
+
+# the command line's options
+options() {
+  local uri has_uri mode arg purge keep=(-k) t
+  SDK= SIZE= DEBUG=
+  while [ $# -gt 0 ]; do case $1 in
+    --) shift; break;;
+    --uri) [ $# -gt 1 ] || wrong "--uri needs a link"; uri=$2 has_uri=1; shift;;
+    --sdk) [[ $2 =~ ^[0-9][0-9]$ ]] || wrong "--sdk needs an SDK level"; SDK=$2; shift;;
+    --size) [[ $2 =~ ^[1-9][0-9]{1,3}x[1-9][0-9]{1,3}$ ]] || wrong "--size needs WxH"; SIZE=$2; shift;;
+    --debug) DEBUG=debug;;
+    --allow-old-target) ALLOW_OLD=1;;
+    --purge) purge=1;;
+    --install|--remove) { [ -z "$mode" ] && [ $# -gt 1 ]; } || wrong "$1 needs one argument"; mode=$1 arg=$2; shift;;
+    --list|--remove-all|--setup-aurora|--setup-microg|--version) [ -z "$mode" ] || wrong "$mode and $1"; mode=$1;;
+    -h|--help) usage; exit 0;;
+    -*) wrong "unknown option $1";;
+    *) break;;
+  esac; shift; done
+  # a menu entry started without a link: the desktop drops its %u, "--uri %u PACKAGE" arrives as "--uri PACKAGE"
+  if [ -n "$has_uri" ] && [ $# = 0 ] && [[ $uri != *:* ]]; then set -- "$uri"; uri=; fi
+  if [ -n "$mode" ] && { [ -n "$has_uri$SDK$SIZE$DEBUG" ] || { [ $# -gt 0 ] && [ $mode != --install ]; }; }; then wrong "$mode takes no other arguments"; fi
+  [ -z "$purge" ] || [[ $mode == --remove* ]] || wrong "--purge only works with --remove or --remove-all"
+  [ -z "$ALLOW_OLD" ] || [ -z "$mode" ] || [ $mode = --install ] || wrong "--allow-old-target only works with a file or --install"
+  [ -z "$purge" ] || keep=()
+  case $mode in
+    --version) echo "ahl $VERSION ($(version | sha256sum | cut -c1-12))";;
+    --install) start_broker; install_files install "$arg" "$@";;
+    --list) start_broker; cmd list -t;;
+    --remove) start_broker; cmd uninstall "${keep[@]}" "$arg";;
+    --remove-all) start_broker; cmd remove-all "${keep[@]}";;
+    --setup-*) start_broker; setup ${mode#--setup-};;
+    *)
+      [ $# -gt 0 ] || wrong "no APK given"
+      t=$1; shift; [ "$1" != -- ] || shift
+      if [ -f "$t" ]; then
+        [ -z "$uri" ] || wrong "--uri needs a package"
+        TELL=1; start_broker; install_files open "$t" -- "$@"
+      elif [[ ${t,,} == */* || ${t,,} =~ \.(apk|apks|xapk|apkm)$ ]]; then TELL=1 failed 3 "$t: no such file (in a Flatpak: flatpak run --file-forwarding ... @@ FILE @@)"
+      elif [[ $t =~ ^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$ ]]; then
+        # a file of the desktop (its menu entry: --uri %u): opened here and given as stdin, as a file to install is; the
+        # broker gives it to the app (ahl.Shell.startFile). In a Flatpak: flatpak run --file-forwarding ... @@u %u @@
+        local f=
+        if [[ $uri == file:* ]]; then f=${uri#file://}; f=${f#localhost}; f=$(printf '%b' "${f//%/\\x}")
+          # --file-forwarding names the document portal's mount on the host; in the sandbox it is /run/flatpak/doc as well
+          [ -e "$f" ] || [ ! -f /.flatpak-info ] || [[ ! $f =~ /doc/([^/]+/[^/]+)$ ]] || f=/run/flatpak/doc/${BASH_REMATCH[1]}
+          [ -f "$f" ] && [ -r "$f" ] || TELL=1 failed 3 "$f: no such file (in a Flatpak: flatpak run --file-forwarding ... @@u URI @@)"; fi
+        export AHL_START=$t; start_broker
+        if [ -n "$f" ]; then start_cmd start "$t" "$uri" -- "$@" < "$f"; else start_cmd start "$t" $uri -- "$@"; fi
+        [ -z "$DEBUG" ] || jdwp_of "$t"
+      else wrong "not installed: $t" short; fi;;
+  esac
+}
+
+case $1 in
+  broker)   # internal
+    exec 7> $W/broker.lock; flock -n 7 || exit 1
+    run_broker
+    # whatever the broker left (sub-sandboxes it lost track of) ends with it: everything in this pid namespace (none: as it should be)
+    if own_instance "$2"; then kill -9 -1 2> /dev/null || true; fi;;
+  broker-next)   # internal: the broker of an update, once the previous one has ended (current); one waits
+    exec 6> $W/run/next.lock; flock -n 6 || exit 0
+    exec 7> $W/broker.lock; flock 7; exec 6>&-
+    [ "$(cat $W/run/update 2>/dev/null)" = "$(version)" ] || exit 0   # stopped meanwhile, or another version is newer
+    newlog; run_broker
+    # whatever the broker left (sub-sandboxes it lost track of) ends with it: everything in this pid namespace (none: as it should be)
+    if own_instance "$2"; then kill -9 -1 2> /dev/null || true; fi;;
+  boot) AHL_BOOT=1 start_broker; started;;
+  ""|start) TELL=1; export AHL_START=${2:-$STARTER}; start_broker; start_cmd start ${2:-$STARTER};;
+  install) shift; [ "$1" != --allow-old-target ] || { ALLOW_OLD=1; shift; }; start_broker; install_files install "$@";;
+  shortcut) [ $# = 3 ] || wrong "shortcut PACKAGE ID"; TELL=1; start_broker; start_cmd shortcut "$2" "$3";;   # a pinned shortcut's desktop entry
+  uninstall) start_broker; cmd uninstall "$2";;
+  shell) start_broker; shift; cmd "$@";;
+  clear) start_broker; cmd clear "$2";;
+  list) start_broker; cmd list;;
+  stop)
+    exec 8> $W/start.lock; flock 8   # not while one starts
+    rm -f $W/run/update   # no new version takes over
+    if running; then cmd shutdown > /dev/null & c=$!   # its apps end with it (box.sh)
+      for i in $(seq 250); do running || break; [ $i != 200 ] || kill_broker; sleep 0.1; done   # AOSP's ShutdownThread first (its broadcast: up to 10 s)
+      kill $c 2> /dev/null || true; fi
+    running && { echo "ahl: the broker still runs" >&2; exit 1; } || echo "stopped";;
+  debug)
+    echo "broker: $(running && echo running || echo 'not running'); log $AHL_LOG/broker.log"
+    echo "apps: logs in $AHL_LOG/PACKAGE.log; data in $AHL_APPS/PACKAGE/"
+    [ -n "$2" ] && [ -f $AHL_LOG/$2.log ] && { echo "--- $AHL_LOG/$2.log (end)"; tail -20 $AHL_LOG/$2.log; }
+    echo "recordings (Debug in the starter app's settings of the app): $AHL_LOG/debug"; ls $AHL_LOG/debug 2> /dev/null || true
+    echo "JDWP sockets of the processes of debuggable apps (process -> socket; ahl --debug PACKAGE):"
+    for l in $AHL_RUN/jdwp/*; do [ -L "$l" ] && echo "  ${l##*/} -> $(readlink -f "$l")"; done
+    echo "recordings with steps, and comparing them: apk-starter-debug";;
+  *) options "$@";;
+esac
+started

@@ -42,7 +42,7 @@ import java.util.concurrent.TimeUnit;
  */
 final class DesktopIdle {
     static final String LOGIN = "org.freedesktop.login1", LOGIN_PATH = "/org/freedesktop/login1", SAVER = "org.freedesktop.ScreenSaver",
-            SAVER_PATH = "/org/freedesktop/ScreenSaver", INHIBIT = "org.freedesktop.portal.Inhibit", NAME = "APK Starter",
+            SAVER_PATH = "/org/freedesktop/ScreenSaver", INHIBIT = "org.freedesktop.portal.Inhibit", NAME = "AHL",
             REASON = "An Android app keeps the display on";
     static final int INHIBIT_IDLE = 8;   // the portal's flag: idle
 

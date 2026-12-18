@@ -1,7 +1,8 @@
 #!/usr/bin/python3 -I
 """Fake fprintd, neard and ModemManager for the devices smoke test (dev.sh) on its own bus (dbus-daemon, printed as "bus ADDRESS"). Every call is
 printed. usage: devfake.py SOCKET SERVICE...   SERVICE: fprint, neard, mm, mmnosim (no SIM), mmnone (no modem). Commands on stdin:
-fprint: "finger STATUS" (verify-match, verify-no-match ...: while a client verifies), "enrolled 0|1", "reader 0|1", "reset" (nothing claimed), "state";
+fprint: "finger STATUS" (verify-match, verify-no-match ...: while a client verifies), "enrolled 0|1|-|NAME,NAME...", "reader 0|1", "other 0|1"
+(another program claims the device), "reset" (nothing claimed), "state";
 neard: "tag JSON" (type, uid, records: comes into the field, if polled), "untag", "power 0|1", "nfcstate";
 mm: "sms NUMBER TEXT" (received), "modem PROP N", "rsrp DBM" (Modem.Signal's LTE value), "gpp PROP N|TEXT", "fail 0|1" (sending), "ring NUMBER" (an incoming call),
 "far answer|hangup|busy" (the other end of the calls), "calls" (their states);
@@ -22,34 +23,46 @@ def own(name): return conn.call_sync('org.freedesktop.DBus', '/org/freedesktop/D
 def die(name): conn.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'ReleaseName', V('(s)', (name,)), None, 0, -1, None)
 COMMANDS = {'die': lambda a: die(a[0]), 'back': lambda a: own(a[0])}
 
-# ---- fprintd (1.94, src/manager.xml, src/device.xml)
+# ---- fprintd (1.94, src/manager.xml, src/device.xml): one device, whose prints are the user's fingers (fprintd's names)
+FINGERS = ['left-thumb', 'left-index-finger', 'left-middle-finger', 'left-ring-finger', 'left-little-finger',
+           'right-thumb', 'right-index-finger', 'right-middle-finger', 'right-ring-finger', 'right-little-finger']
 def fprint():
     F, DEV = 'net.reactivated.Fprint', '/net/reactivated/Fprint/Device/0'
-    st = dict(reader=True, enrolled=True, claimed=None, verifying=False)
+    st = dict(reader=True, enrolled=['right-index-finger', 'left-thumb'], claimed=None, verifying=False)
     def err(inv, n): inv.return_dbus_error(F + '.Error.' + n, n)
     def call(c, sender, path, itf, method, args, inv):
         a = args.unpack(); out('fprint', method, *a)
+        if method == 'GetDevices': return inv.return_value(V('(ao)', ([DEV] if st['reader'] else [],)))
         if method == 'GetDefaultDevice': return inv.return_value(V('(o)', (DEV,))) if st['reader'] else err(inv, 'NoSuchDevice')
-        if method == 'ListEnrolledFingers': return inv.return_value(V('(as)', (['right-index-finger'],))) if st['enrolled'] else err(inv, 'NoEnrolledPrints')
+        if not st['reader']: return inv.return_dbus_error('org.freedesktop.DBus.Error.UnknownObject', 'no device')   # gone with it
+        if method == 'ListEnrolledFingers': return inv.return_value(V('(as)', (st['enrolled'],))) if st['enrolled'] else err(inv, 'NoEnrolledPrints')
         if method == 'Claim':
             if st['claimed']: return err(inv, 'AlreadyInUse')
             st['claimed'] = sender
         elif st['claimed'] != sender: return err(inv, 'ClaimDevice')
-        elif method == 'Release': st['claimed'] = None
+        elif method == 'Release': st.update(claimed=None, verifying=False)
         elif method == 'VerifyStart':
             if st['verifying']: return err(inv, 'AlreadyInUse')
             if not st['enrolled']: return err(inv, 'NoEnrolledPrints')
             st['verifying'] = True
+            inv.return_value(None)
+            return emit(DEV, F + '.Device', 'VerifyFingerSelected', V('(s)', (a[0],)))   # "any": the device identifies
         elif method == 'VerifyStop':
             if not st['verifying']: return err(inv, 'NoActionInProgress')
             st['verifying'] = False
         inv.return_value(None)
-    conn.register_object('/net/reactivated/Fprint/Manager', info(F + '.Manager', m('GetDefaultDevice', '', 'o')), call, None, None)
+    conn.register_object('/net/reactivated/Fprint/Manager', info(F + '.Manager', m('GetDevices', '', 'ao') + m('GetDefaultDevice', '', 'o')), call, None, None)
     conn.register_object(DEV, info(F + '.Device', m('ListEnrolledFingers', 's', 'as') + m('Claim', 's') + m('Release') + m('VerifyStart', 's') + m('VerifyStop')
-                                   + '<signal name="VerifyStatus"><arg type="s"/><arg type="b"/></signal>'), call, None, None)
-    def finger(a): emit(DEV, F + '.Device', 'VerifyStatus', V('(sb)', (a[0], a[0] in ('verify-match', 'verify-no-match', 'verify-unknown-error', 'verify-disconnected'))))
-    COMMANDS.update(finger=finger, enrolled=lambda a: st.update(enrolled=a[0] == '1'), reader=lambda a: st.update(reader=a[0] == '1'),
-                    reset=lambda a: st.update(claimed=None, verifying=False), state=lambda a: out('state claimed', st['claimed'] is not None, 'verifying', st['verifying']))
+                                   + '<signal name="VerifyStatus"><arg type="s"/><arg type="b"/></signal><signal name="VerifyFingerSelected"><arg type="s"/></signal>'), call, None, None)
+    def finger(a):
+        if st['verifying']: emit(DEV, F + '.Device', 'VerifyStatus', V('(sb)', (a[0], a[0] in ('verify-match', 'verify-no-match', 'verify-unknown-error', 'verify-disconnected'))))
+        else: out('finger', a[0], 'not verifying')
+    def enrolled(a):   # 0 or -: none, 1: the two of the start, else NAME,NAME...
+        st['enrolled'] = [] if a[0] in ('0', '-') else ['right-index-finger', 'left-thumb'] if a[0] == '1' else a[0].strip().split(',')
+    COMMANDS.update(finger=finger, enrolled=enrolled, reader=lambda a: st.update(reader=a[0] == '1'),
+                    other=lambda a: st.update(claimed=':another.program' if a[0] == '1' else None),   # another program of the desktop claims the device
+                    reset=lambda a: st.update(claimed=None, verifying=False), state=lambda a: out('state claimed', st['claimed'] is not None, 'verifying', st['verifying']),
+                    back=lambda a: (st.update(claimed=None, verifying=False) if a[0] == F else None, own(a[0])))   # a new fprintd: nothing claimed
     own(F)
 
 # ---- neard (doc/adapter-api.txt, doc/tag-api.txt, src/ndef.c record_properties); a found tag ends the poll loop

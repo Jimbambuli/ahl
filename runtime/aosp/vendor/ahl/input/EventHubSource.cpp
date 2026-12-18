@@ -2,7 +2,8 @@
 // InputDispatcher stay AOSP's; this is the EventHubInterface below them (InputManager.cpp loads it by ro.input.event_hub_library,
 // patch frameworks-native-0013). The bridge is the desktop's only Wayland client: it connects to a seqpacket socket
 // (ro.input.event_hub_socket) and sends the seat's input as evdev events of two devices, a touch screen and a keyboard
-// (wl_keyboard key codes are evdev codes). The desktop's pointer is a mouse tool on the touch screen (BTN_TOOL_MOUSE, as an
+// (wl_keyboard key codes are evdev codes; what a key types is the desktop's keymap, which the bridge hands on: the keyboard's
+// key character map is made of it, see desktopMap). The desktop's pointer is a mouse tool on the touch screen (BTN_TOOL_MOUSE, as an
 // absolute mouse or a tablet's puck): it hovers where the pointer is, its buttons are the mouse's (BTN_LEFT ...) and press
 // there, its wheel (REL_WHEEL_HI_RES, REL_HWHEEL_HI_RES) scrolls there (patch frameworks-native-0029, §9). Like AOSP's EventHub it also reports the
 // virtual keyboard (VIRTUAL_KEYBOARD_ID, Virtual.kcm) that KeyCharacterMap.load(VIRTUAL_KEYBOARD) and key injection use.
@@ -30,6 +31,7 @@
 #include <android-base/stringprintf.h>
 #include <android-base/unique_fd.h>
 #include <input/InputDevice.h>
+#include <input/InputEventLabels.h>
 #include <input/KeyCharacterMap.h>
 #include <input/KeyLayoutMap.h>
 #include <input/Keyboard.h>
@@ -42,9 +44,13 @@
 #include <sys/un.h>
 #include <unistd.h>
 #include <utils/Timers.h>
+#include <xkbcommon/xkbcommon.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <fstream>
+#include <sstream>
 #include <mutex>
 #include <set>
 #include <thread>
@@ -62,6 +68,14 @@ struct WireEvent {
 constexpr int32_t kTouch = 1, kKeyboard = 2, kVirtual = ReservedInputDeviceId::VIRTUAL_KEYBOARD_ID;
 // the seat itself: its keyboard focus is on a window of Android's (type kSeatFocus, value 1) or elsewhere (0)
 constexpr int32_t kSeat = 0, kSeatFocus = 1;
+// ... the seat's keyboard: the desktop's keymap (type kSeatKeymap, code its wl_keyboard format, value its size, the descriptor
+// with the message; value 0: the seat has no keyboard) and its layout in use (type kSeatLayout, value the xkb group)
+constexpr int32_t kSeatKeymap = 2, kSeatLayout = 3;
+constexpr int32_t kXkbV1 = 1;   // WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1
+// The name the keyboard's key character map is loaded under (KeyCharacterMap::getLoadFileName, in the InputDevice of every
+// process): this prefix and the desktop's name of the layout. KeyboardLayoutManager takes a keyboard of such a map as set up,
+// with the desktop's layout (frameworks-base-0040): it chooses no layout of Android's for it and asks for none
+constexpr const char* kDesktopKeymap = "desktop-keymap:";
 // the devices of AOSP's EventHub (game controllers): its ids from here on
 constexpr int32_t kEvdev = 0x100;
 constexpr bool evdev(int32_t id) { return id >= kEvdev; }
@@ -117,18 +131,29 @@ public:
         unlink(path.c_str());
         if (bind(mListen.get(), reinterpret_cast<sockaddr*>(&a), sizeof(a)) != 0 || listen(mListen.get(), 1) != 0)
             PLOG(FATAL) << "event hub source: " << path;
+        // two devices of the desktop's seat, each its own (as EventHub's location, EVIOCGPHYS, tells two nodes apart): without
+        // it InputReader takes them for nodes of one device (InputReader.cpp isSubDevice: the same vendor, product, bus,
+        // version, unique id and location) and makes one keyboard and touch screen of them, named as the pointer
         mKeyboardId.name = "AHL Wayland keyboard";
         mKeyboardId.descriptor = "ahl-wayland-keyboard";
+        mKeyboardId.location = "wayland-seat/keyboard";
         mTouchId.name = "AHL Wayland pointer";
         mTouchId.descriptor = "ahl-wayland-pointer";
+        mTouchId.location = "wayland-seat/pointer";
         if (mKeyMap.load(mKeyboardId, nullptr) != OK) LOG(ERROR) << "event hub source: no key map (Generic.kl/kcm)";
+        std::ifstream generic(mKeyMap.keyCharacterMapFile);
+        std::stringstream text;
+        text << generic.rdbuf();
+        mGenericKcm = text.str();
+        mXkb = xkb_context_new(static_cast<xkb_context_flags>(XKB_CONTEXT_NO_DEFAULT_INCLUDES | XKB_CONTEXT_NO_ENVIRONMENT_NAMES));
         // as EventHub::createVirtualKeyboardLocked
         mVirtualId.name = "Virtual";
         mVirtualId.uniqueId = "<virtual>";
         mVirtualId.descriptor = "ahl-virtual-keyboard";
         if (mVirtualMap.load(mVirtualId, nullptr) != OK) LOG(ERROR) << "event hub source: no key map (Virtual.kcm)";
         mTouchConfig.addProperty("touch.deviceType", "touchScreen");
-        LOG(INFO) << "event hub source: " << path << ", touch screen " << mWidth << "x" << mHeight << " and a keyboard";
+        LOG(INFO) << "event hub source: " << path << ", touch screen " << mWidth << "x" << mHeight
+                  << ", a keyboard with the desktop's keymap when the bridge has one";
         mEvdev = std::make_unique<EventHub>();
         std::thread([this] { readControllers(); }).detach();   // for the life of the process, as the reader
     }
@@ -181,12 +206,18 @@ public:
     status_t mapKey(RawDeviceId id, int32_t scanCode, int32_t usageCode, int32_t metaState, int32_t* outKeycode,
                     int32_t* outMetaState, uint32_t* outFlags) const override {
         if (evdev(id)) return mEvdev->mapKey(id - kEvdev, scanCode, usageCode, metaState, outKeycode, outMetaState, outFlags);
-        // as EventHub::mapKey: the key layout, then the character map's key behavior
+        // as EventHub::mapKey: the character map's key (the desktop's layout moves letters: map key), else the key layout's,
+        // then the character map's key behavior
         const KeyMap* map = keyMap(id);
         if (map == nullptr || !map->haveKeyLayout()) return NAME_NOT_FOUND;
-        if (map->keyLayoutMap->mapKey(scanCode, usageCode, outKeycode, outFlags) != OK) return NAME_NOT_FOUND;
+        const std::shared_ptr<KeyCharacterMap> kcm = getKeyCharacterMap(id);
+        if (kcm != nullptr && kcm->mapKey(scanCode, usageCode, outKeycode) == OK) {
+            *outFlags = 0;
+        } else if (map->keyLayoutMap->mapKey(scanCode, usageCode, outKeycode, outFlags) != OK) {
+            return NAME_NOT_FOUND;
+        }
         *outMetaState = metaState;
-        if (map->keyCharacterMap) std::tie(*outKeycode, *outMetaState) = map->keyCharacterMap->applyKeyBehavior(*outKeycode, metaState);
+        if (kcm != nullptr) std::tie(*outKeycode, *outMetaState) = kcm->applyKeyBehavior(*outKeycode, metaState);
         return OK;
     }
     status_t mapAxis(RawDeviceId id, int32_t scanCode, AxisInfo* outAxisInfo) const override {
@@ -199,6 +230,10 @@ public:
         const nsecs_t now = systemTime(SYSTEM_TIME_MONOTONIC);
         if (!mAdded) {   // the devices exist from the start; the bridge may connect later
             mAdded = true;
+            {
+                std::scoped_lock l(mLock);
+                mDesktopMap = desktopMap();   // Generic.kcm's characters until the desktop's keymap comes
+            }
             events.push_back({.when = now, .deviceId = kTouch, .type = DEVICE_ADDED});
             events.push_back({.when = now, .deviceId = kKeyboard, .type = DEVICE_ADDED});
             events.push_back({.when = now, .deviceId = kVirtual, .type = DEVICE_ADDED});
@@ -216,7 +251,17 @@ public:
         }
         if (mClient.ok() && (p[2].revents & (POLLIN | POLLHUP))) {
             WireEvent w[64];
-            const ssize_t n = recv(mClient.get(), w, sizeof(w), 0);
+            iovec v{.iov_base = w, .iov_len = sizeof(w)};
+            alignas(cmsghdr) char control[CMSG_SPACE(sizeof(int))] = {};
+            msghdr m{.msg_iov = &v, .msg_iovlen = 1, .msg_control = control, .msg_controllen = sizeof(control)};
+            const ssize_t n = recvmsg(mClient.get(), &m, MSG_CMSG_CLOEXEC);
+            base::unique_fd received;   // the keymap's
+            for (cmsghdr* c = n > 0 ? CMSG_FIRSTHDR(&m) : nullptr; c != nullptr; c = CMSG_NXTHDR(&m, c)) {
+                if (c->cmsg_level != SOL_SOCKET || c->cmsg_type != SCM_RIGHTS) continue;
+                int fd;
+                memcpy(&fd, CMSG_DATA(c), sizeof(fd));
+                received.reset(fd);
+            }
             if (n <= 0) {
                 LOG(INFO) << "event hub source: the bridge went";
                 std::scoped_lock l(mClientLock);
@@ -230,6 +275,8 @@ public:
                     seatFocus(w[i].value != 0);
                     if (w[i].value == 0) keysLeft(events, w[i].when);
                 }
+                if (w[i].device == kSeat && w[i].type == kSeatKeymap) keymap(events, w[i], std::move(received));
+                if (w[i].device == kSeat && w[i].type == kSeatLayout) layout(events, w[i].value);
                 if (w[i].device != kTouch && w[i].device != kKeyboard) continue;
                 if (w[i].type == EV_KEY && w[i].device == kKeyboard) {
                     std::scoped_lock l(mLock);
@@ -329,6 +376,10 @@ public:
     }
     const std::shared_ptr<KeyCharacterMap> getKeyCharacterMap(RawDeviceId id) const override {
         if (evdev(id)) return mEvdev->getKeyCharacterMap(id - kEvdev);
+        if (id == kKeyboard) {
+            std::scoped_lock l(mLock);
+            return mDesktopMap;
+        }
         const KeyMap* map = keyMap(id);
         return map != nullptr ? map->keyCharacterMap : nullptr;
     }
@@ -471,8 +522,7 @@ private:
 
     // The seat's keyboard focus left Android's windows: no key of the seat is held for Android from then on (wl_keyboard.leave:
     // the client holds none; the release of a key held then goes elsewhere, e.g. Alt of the desktop's Alt+F8). Each key still
-    // down is let go here, so that it does not repeat and no modifier stays on for the next key (Alt+Escape: HOME). Not as
-    // dropped events (SYN_DROPPED): the reader's device of the seat has the pointer too, whose state that would reset.
+    // down is let go here, so that it does not repeat and no modifier stays on for the next key (Alt+Escape: HOME).
     void keysLeft(std::vector<RawEvent>& events, nsecs_t when) {
         std::set<int32_t> down;
         {
@@ -483,6 +533,170 @@ private:
         for (int32_t code : down)
             events.push_back({.when = when, .readTime = when, .deviceId = kKeyboard, .type = EV_KEY, .code = code, .value = 0});
         events.push_back({.when = when, .readTime = when, .deviceId = kKeyboard, .type = EV_SYN, .code = SYN_REPORT});
+    }
+
+    // The desktop's keymap came (the bridge's wl_keyboard.keymap). A keymap the same as before (a bridge connected again, the
+    // seat's keyboard back) changes nothing; none (the seat lost its keyboard) neither: the keyboard stays with the last one
+    // the desktop had, as a device of its seat (the configuration of the apps keeps its keyboard).
+    void keymap(std::vector<RawEvent>& events, const WireEvent& w, base::unique_fd fd) {
+        std::string text;
+        if (w.value > 0 && fd.ok() && w.code == kXkbV1) {
+            void* p = mmap(nullptr, static_cast<size_t>(w.value), PROT_READ, MAP_PRIVATE, fd.get(), 0);
+            if (p != MAP_FAILED) {
+                text.assign(static_cast<const char*>(p), strnlen(static_cast<const char*>(p), static_cast<size_t>(w.value)));
+                munmap(p, static_cast<size_t>(w.value));
+            } else {
+                PLOG(ERROR) << "event hub source: the desktop's keymap";
+            }
+        }
+        if (text.empty()) {
+            LOG(INFO) << "event hub source: the seat has no keyboard (the keyboard keeps the desktop's last keymap)";
+            return;
+        }
+        if (text == mKeymapText) return;
+        mKeymapText = text;
+        xkb_keymap* k = mXkb == nullptr ? nullptr
+                : xkb_keymap_new_from_string(mXkb, text.c_str(), XKB_KEYMAP_FORMAT_TEXT_V1, XKB_KEYMAP_COMPILE_NO_FLAGS);
+        if (k == nullptr) {
+            LOG(ERROR) << "event hub source: the desktop's keymap does not compile";
+            return;
+        }
+        if (mKeymap != nullptr) xkb_keymap_unref(mKeymap);
+        mKeymap = k;
+        if (mGroup >= xkb_keymap_num_layouts(mKeymap)) mGroup = 0;
+        keyboardAnew(events, w.when);
+    }
+    // the desktop's layout in use (another of the keymap's groups)
+    void layout(std::vector<RawEvent>& events, int32_t group) {
+        if (group < 0 || static_cast<uint32_t>(group) == mGroup) return;
+        mGroup = static_cast<uint32_t>(group);
+        if (mKeymap != nullptr && mGroup >= xkb_keymap_num_layouts(mKeymap)) mGroup = 0;
+        if (mKeymap != nullptr) keyboardAnew(events, systemTime(SYSTEM_TIME_MONOTONIC));
+    }
+    // The keyboard with the character map of the keymap's layout in use: as a device whose character map changed it goes and
+    // comes again in one read (the reader tells the devices' change once: a keyboard all along, the configuration stays; the
+    // new device's map is what KeyCharacterMap.load and KeyEvent's characters of every process take)
+    void keyboardAnew(std::vector<RawEvent>& events, nsecs_t when) {
+        std::shared_ptr<KeyCharacterMap> map = desktopMap();
+        if (map == nullptr) return;
+        {
+            std::scoped_lock l(mLock);
+            mDesktopMap = map;
+        }
+        events.push_back({.when = when, .deviceId = kKeyboard, .type = DEVICE_REMOVED});
+        events.push_back({.when = when, .deviceId = kKeyboard, .type = DEVICE_ADDED});
+    }
+
+    // The character map of the desktop's layout in use: Android's Generic.kcm (the keys' behavior beside their characters:
+    // fallbacks, numbers, the numeric keypad) under an overlay of what the layout types where that differs from it, as an
+    // overlay of Android's keyboard layouts is made (map key for a letter or AltGr the layout puts on another key; per key its
+    // characters with Shift, Caps Lock, AltGr (ralt) and Shift+AltGr; a dead key as its combining accent). Loaded under
+    // kDesktopKeymap and the layout's name.
+    std::shared_ptr<KeyCharacterMap> desktopMap() {
+        const char* name = mKeymap != nullptr ? xkb_keymap_layout_get_name(mKeymap, mGroup) : nullptr;
+        const std::string loadName = std::string(kDesktopKeymap) + (name != nullptr ? name : "");
+        auto generic = KeyCharacterMap::loadContents(loadName, mGenericKcm.c_str(), KeyCharacterMap::Format::BASE);
+        if (!generic.ok()) {
+            LOG(ERROR) << "event hub source: Generic.kcm: " << generic.error();
+            return nullptr;
+        }
+        if (mKeymap == nullptr) return *generic;
+        const xkb_mod_mask_t sh = modMask(XKB_MOD_NAME_SHIFT), lk = modMask(XKB_MOD_NAME_CAPS), l3 = modMask("Mod5");
+        // the six states of a key: base, shift, capslock, shift+capslock, ralt (AltGr: level 3), shift+ralt
+        const xkb_mod_mask_t dep[6] = {0, sh, 0, sh, l3, sh | l3}, lck[6] = {0, 0, lk, lk, 0, 0};
+        constexpr int32_t kMeta[6] = {0,
+                                      AMETA_SHIFT_ON | AMETA_SHIFT_LEFT_ON,
+                                      AMETA_CAPS_LOCK_ON,
+                                      AMETA_SHIFT_ON | AMETA_SHIFT_LEFT_ON | AMETA_CAPS_LOCK_ON,
+                                      AMETA_ALT_ON | AMETA_ALT_RIGHT_ON,
+                                      AMETA_SHIFT_ON | AMETA_SHIFT_LEFT_ON | AMETA_ALT_ON | AMETA_ALT_RIGHT_ON};
+        constexpr const char* kState[6] = {"base", "shift", "capslock", "shift+capslock", "ralt", "shift+ralt"};
+        xkb_state* st = xkb_state_new(mKeymap);
+        std::string maps, keys;
+        std::set<int32_t> done;
+        int32_t count = 0;
+        for (int32_t e = 1; e < 256; e++) {
+            const xkb_keysym_t* syms = nullptr;
+            const int n = xkb_keymap_key_get_syms_by_level(mKeymap, e + 8, mGroup, 0, &syms);
+            if (n <= 0) continue;
+            const xkb_keysym_t first = xkb_keysym_to_lower(syms[0]);
+            if (first >= XKB_KEY_KP_Space && first <= XKB_KEY_KP_9) continue;   // the keypad keeps Android's Num Lock
+            int32_t keyCode = 0;
+            uint32_t flags = 0;
+            if (mKeyMap.keyLayoutMap->mapKey(e, 0, &keyCode, &flags) != OK) keyCode = AKEYCODE_UNKNOWN;
+            int32_t moved = keyCode;   // the key the layout makes of it
+            if (first >= XKB_KEY_a && first <= XKB_KEY_z) moved = AKEYCODE_A + static_cast<int32_t>(first - XKB_KEY_a);
+            if (first == XKB_KEY_ISO_Level3_Shift) moved = AKEYCODE_ALT_RIGHT;
+            if (moved == AKEYCODE_UNKNOWN || done.count(moved)) continue;
+            const char* label = InputEventLookup::getLabelByKeyCode(moved);
+            if (label == nullptr) continue;
+            char16_t c[6];
+            bool differs = moved != keyCode;
+            for (int32_t s = 0; s < 6; s++) {
+                xkb_state_update_mask(st, dep[s], 0, lck[s], 0, 0, mGroup);
+                c[s] = character(xkb_state_key_get_one_sym(st, e + 8));
+                if (c[s] != (*generic)->getCharacter(moved, kMeta[s])) differs = true;
+            }
+            // a key that types nothing in the layout (Return, Tab, Escape, a modifier, a function key) is Generic.kcm's
+            if (moved != AKEYCODE_ALT_RIGHT && std::all_of(c, c + 6, [](char16_t x) { return x == 0; })) continue;
+            if (!differs) continue;
+            done.insert(moved);
+            if (moved != keyCode) maps += base::StringPrintf("map key %d %s\n", e, label);
+            if (moved == AKEYCODE_ALT_RIGHT) continue;   // a modifier: no characters
+            count++;
+            keys += base::StringPrintf("key %s {\n", label);
+            const char16_t shown = first >= XKB_KEY_a && first <= XKB_KEY_z ? static_cast<char16_t>(u'A' + (first - XKB_KEY_a)) : c[0];
+            if (shown != 0) keys += base::StringPrintf("    label: '\\u%04x'\n", shown);
+            // Generic.kcm's fallbacks of the key with Alt, Meta and Ctrl (Alt+Space: SEARCH), as the overlay replaces the key
+            constexpr std::pair<const char*, int32_t> kFallback[3] = {{"alt", AMETA_ALT_ON | AMETA_ALT_LEFT_ON},
+                                                                       {"meta", AMETA_META_ON | AMETA_META_LEFT_ON},
+                                                                       {"ctrl", AMETA_CTRL_ON | AMETA_CTRL_LEFT_ON}};
+            for (const auto& [state, meta] : kFallback) {
+                KeyCharacterMap::FallbackAction a;
+                const char* to = (*generic)->getFallbackAction(moved, meta, &a) ? InputEventLookup::getLabelByKeyCode(a.keyCode) : nullptr;
+                if (to != nullptr) keys += base::StringPrintf("    %s: fallback %s\n", state, to);
+            }
+            for (int32_t s = 0; s < 6; s++)
+                keys += c[s] != 0 ? base::StringPrintf("    %s: '\\u%04x'\n", kState[s], c[s])
+                                  : base::StringPrintf("    %s: none\n", kState[s]);
+            keys += "}\n";
+        }
+        xkb_state_unref(st);
+        const std::string overlayText = "type OVERLAY\n" + maps + keys;
+        auto overlay = KeyCharacterMap::loadContents(loadName, overlayText.c_str(), KeyCharacterMap::Format::OVERLAY);
+        if (!overlay.ok()) {
+            LOG(ERROR) << "event hub source: the desktop's layout as a key character map: " << overlay.error();
+            return nullptr;
+        }
+        (*generic)->combine(**overlay);
+        LOG(INFO) << "event hub source: the desktop's keymap, layout " << mGroup << " \"" << (name != nullptr ? name : "")
+                  << "\": " << count << " keys of its own";
+        return *generic;
+    }
+    xkb_mod_mask_t modMask(const char* name) const {
+        const xkb_mod_index_t i = xkb_keymap_mod_get_index(mKeymap, name);
+        return i == XKB_MOD_INVALID ? 0 : (1u << i);
+    }
+    // a keysym as a .kcm writes its character: a dead key as its combining accent (KeyCharacterMap's COMBINING_ACCENT), no
+    // control characters (Return, Tab, Escape: the keys' own in Generic.kcm), 16 bits (a .kcm character)
+    static char16_t character(xkb_keysym_t ks) {
+        switch (ks) {
+            case XKB_KEY_dead_grave: return 0x300;
+            case XKB_KEY_dead_acute: return 0x301;
+            case XKB_KEY_dead_circumflex: return 0x302;
+            case XKB_KEY_dead_tilde: return 0x303;
+            case XKB_KEY_dead_macron: return 0x304;
+            case XKB_KEY_dead_breve: return 0x306;
+            case XKB_KEY_dead_abovedot: return 0x307;
+            case XKB_KEY_dead_diaeresis: return 0x308;
+            case XKB_KEY_dead_abovering: return 0x30a;
+            case XKB_KEY_dead_doubleacute: return 0x30b;
+            case XKB_KEY_dead_caron: return 0x30c;
+            case XKB_KEY_dead_cedilla: return 0x327;
+            case XKB_KEY_dead_ogonek: return 0x328;
+        }
+        const uint32_t u = xkb_keysym_to_utf32(ks);
+        return u < 0x20 || u == 0x7f || u > 0xffff ? 0 : static_cast<char16_t>(u);
     }
 
     void sendPointerLocked() {
@@ -513,6 +727,12 @@ private:
     KeyMap mKeyMap, mVirtualMap;
     PropertyMap mTouchConfig;
     bool mAdded = false;
+    // the keyboard (the reader's thread): the desktop's keymap, its layout in use, the character map made of them
+    std::string mGenericKcm, mKeymapText;
+    xkb_context* mXkb = nullptr;
+    xkb_keymap* mKeymap = nullptr;
+    uint32_t mGroup = 0;
+    std::shared_ptr<KeyCharacterMap> mDesktopMap;   // (mLock)
     mutable std::mutex mLock;
     std::set<int32_t> mDown;   // scan codes of keys held
     std::unique_ptr<EventHub> mEvdev;   // AOSP's, on /dev/input

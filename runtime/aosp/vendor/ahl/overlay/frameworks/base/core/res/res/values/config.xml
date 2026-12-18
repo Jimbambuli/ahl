@@ -27,4 +27,17 @@
          of AOSP's Bluetooth app (com.android.bluetooth, AOSP's value). The package named here holds the role
          SYSTEM_BLUETOOTH_STACK, without which BluetoothManagerService binds no stack. -->
     <string name="config_systemBluetoothStack" translatable="false">io.github.jimbambuli.ahl.bluetooth</string>
+    <!-- An app's screen capture (MediaProjectionManager.createScreenCaptureIntent, MediaProjectionManagerService's review of
+         a consent used again): Android's consent dialog (AOSP's of SystemUI's MediaProjectionPermissionActivity, AOSP's
+         value) as this world has it, in AHL's system package AhlDesktopFiles; after its yes the desktop's (the ScreenCast
+         portal), and only both give the projection (owner's decision 18.12.2026, G15). -->
+    <string name="config_mediaProjectionPermissionDialogComponent" translatable="false">io.github.jimbambuli.ahl.desktopfiles/io.github.jimbambuli.ahl.desktopfiles.DesktopScreenCast</string>
+    <!-- The fingerprint HAL's enrollments are the user's (frameworks-base-0041): the fingers the user enrolled at the
+         desktop (fprintd), which AHL's fingerprint HAL lists (owner's decision F1 of 18.12.2026); Android takes them and
+         never removes them from the HAL -->
+    <bool name="config_fingerprintHalOwnsEnrollments">true</bool>
+    <!-- The fingerprint HAL's vendor message 0 (Error.VENDOR): its answer to enroll; the fingers are enrolled at the desktop -->
+    <string-array name="fingerprint_error_vendor">
+        <item>Fingerprints are set up in the desktop\'s settings.</item>
+    </string-array>
 </resources>
