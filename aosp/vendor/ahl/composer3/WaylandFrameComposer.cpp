@@ -42,6 +42,7 @@
 #include "Display.h"
 #include "Layer.h"
 #include "Time.h"
+#include "alpha-modifier-v1-client-protocol.h"
 #include "cursor-shape-v1-client-protocol.h"
 #include "linux-dmabuf-unstable-v1-client-protocol.h"
 #include "presentation-time-client-protocol.h"
@@ -173,6 +174,41 @@ bool isYcbcr(uint32_t format) {
     }
 }
 
+// Android's buffer transform of a layer (HWC, as ui::Transform composes it: the buffer's flips, then a quarter turn clockwise)
+// as Wayland's (wl_surface.set_buffer_transform: what the client says it did to its picture; the compositor shows the buffer
+// with the inverse of it): the transform that shows the same picture. Wayland's quarter turns are counter-clockwise for the
+// client's side, so the compositor's turn is clockwise, as Android's
+uint32_t waylandTransform(common::Transform t) {
+    switch (static_cast<int32_t>(t)) {
+        case 1: return WL_OUTPUT_TRANSFORM_FLIPPED;        // FLIP_H
+        case 2: return WL_OUTPUT_TRANSFORM_FLIPPED_180;    // FLIP_V
+        case 3: return WL_OUTPUT_TRANSFORM_180;            // ROT_180
+        case 4: return WL_OUTPUT_TRANSFORM_90;             // ROT_90
+        case 5: return WL_OUTPUT_TRANSFORM_FLIPPED_270;    // FLIP_H, then ROT_90
+        case 6: return WL_OUTPUT_TRANSFORM_FLIPPED_90;     // FLIP_V, then ROT_90
+        case 7: return WL_OUTPUT_TRANSFORM_270;            // ROT_270
+        default: return WL_OUTPUT_TRANSFORM_NORMAL;
+    }
+}
+
+// a layer's source crop (its buffer's pixels, w x h) in the transformed buffer, which wp_viewport's source names (surface
+// coordinates after the buffer transform): its corners flipped, then turned a quarter clockwise, as the picture is
+common::FRect transformedCrop(const common::FRect& c, common::Transform t, float w, float h) {
+    const int32_t bits = static_cast<int32_t>(t);
+    const auto map = [&](float x, float y) {
+        if (bits & 1) x = w - x;
+        if (bits & 2) y = h - y;
+        if (bits & 4) {
+            const float turned = h - y;
+            y = x, x = turned;
+        }
+        return std::pair<float, float>{x, y};
+    };
+    const auto [x0, y0] = map(c.left, c.top);
+    const auto [x1, y1] = map(c.right, c.bottom);
+    return {std::min(x0, x1), std::min(y0, y1), std::max(x0, x1), std::max(y0, y1)};
+}
+
 // the signed distance of (x, y) to a rectangle with round corners (half sizes hw, hh, radius r) around (0, 0): < 0 inside
 double roundedDistance(double x, double y, double hw, double hh, double r) {
     const double qx = std::fabs(x) - hw + r, qy = std::fabs(y) - hh + r;
@@ -255,6 +291,12 @@ struct WaylandFrameComposer::State {
         Buffer* attached = nullptr;   // the one its surface shows
         bool colour = false, opaque = false;   // a colour instead of a buffer; a buffer without alpha (BlendMode NONE)
         uint32_t argb = 0;
+        // its buffer's transform (wl_surface.set_buffer_transform) and plane alpha (wp_alpha_modifier_v1, a factor on its
+        // surface; a colour has its alpha in its pixel), and its buffer's size (the crop's transform)
+        common::Transform transform = common::Transform::NONE;
+        float alpha = 1.0f;
+        uint32_t bufferWidth = 0, bufferHeight = 0;
+        wp_alpha_modifier_surface_v1* alphaSurface = nullptr;
         Pixel pixel;
         common::Rect frame{0, 0, 0, 0};       // on the display
         common::FRect crop{0, 0, 0, 0};       // of its buffer
@@ -345,6 +387,7 @@ struct WaylandFrameComposer::State {
     zxdg_decoration_manager_v1* decorations = nullptr;
     xdg_activation_v1* activation = nullptr;
     xdg_toplevel_icon_manager_v1* icons = nullptr;
+    wp_alpha_modifier_v1* alphaModifier = nullptr;   // a layer's plane alpha (a compositor without it: the client target)
     wl_seat* seat = nullptr;
     wl_pointer* pointer = nullptr;
     wp_cursor_shape_manager_v1* cursorShapes = nullptr;
@@ -1284,6 +1327,8 @@ void global(void* data, wl_registry* r, uint32_t name, const char* iface, uint32
         st->activation = static_cast<xdg_activation_v1*>(bind(&xdg_activation_v1_interface, 1));
     } else if (!strcmp(iface, xdg_toplevel_icon_manager_v1_interface.name)) {
         st->icons = static_cast<xdg_toplevel_icon_manager_v1*>(bind(&xdg_toplevel_icon_manager_v1_interface, 1));
+    } else if (!strcmp(iface, wp_alpha_modifier_v1_interface.name)) {
+        st->alphaModifier = static_cast<wp_alpha_modifier_v1*>(bind(&wp_alpha_modifier_v1_interface, 1));
     } else if (!strcmp(iface, wp_presentation_interface.name)) {
         st->presentation = static_cast<wp_presentation*>(bind(&wp_presentation_interface, 1));
         wp_presentation_add_listener(st->presentation, &kPresentation, st);
@@ -2213,11 +2258,11 @@ void State::layout(Display* display, int64_t now) {
 // Which of a task's layers the desktop composes (AHL draft 7.3 §8, decision 9.12.2026): each as a wl_subsurface of its task's
 // window, so a window shows the layers of its task and nothing else, wherever the tasks lie on the display. A layer stays
 // in SurfaceFlinger's client target (the reason, else nullptr) when SurfaceFlinger composes it itself (shadows, blur and
-// the like), when a subsurface cannot show it the same on every desktop (core Wayland, wp_viewporter and linux-dmabuf only:
-// no plane alpha, no coverage blending, no buffer transform, no colour transform, no YCbCr buffer (its matrix and range,
-// AOSP's dataspace, are not told), a place off the desktop's logical
-// pixels at a fractional scale, a format the compositor does not take), or when it lies over such a layer of its task
-// (the client target is the window's top surface).
+// the like), when a subsurface cannot show it the same (core Wayland with its buffer transform, wp_viewporter, linux-dmabuf
+// and, where the compositor has it, alpha-modifier-v1 for a plane alpha: no coverage blending, no colour transform, no
+// YCbCr buffer (its matrix and range, AOSP's dataspace, are not told), a place off the desktop's logical pixels at a
+// fractional scale, a format the compositor does not take, a plane alpha without alpha-modifier-v1), or when it lies over
+// such a layer of its task (the client target is the window's top surface).
 const char* State::clientReason(Layer* layer, const std::array<int32_t, 5>& task, const std::vector<common::Rect>& below) const {
     const Composition type = layer->getCompositionType();
     if (type == Composition::CLIENT) return "SurfaceFlinger composes it";
@@ -2231,9 +2276,8 @@ const char* State::clientReason(Layer* layer, const std::array<int32_t, 5>& task
         return "off the desktop's logical pixels";
     if (type == Composition::SOLID_COLOR) return nullptr;
     if (type != Composition::DEVICE) return "its composition type";
-    if (layer->getPlaneAlpha() < 1.0f) return "a plane alpha";
+    if (layer->getPlaneAlpha() < 1.0f && alphaModifier == nullptr) return "a plane alpha (the compositor has no alpha-modifier-v1)";
     if (layer->getBlendMode() == common::BlendMode::COVERAGE) return "coverage blending";
-    if (layer->getTransform() != common::Transform::NONE) return "a buffer transform";
     if (const auto& m = layer->getColorTransform()) {
         for (size_t i = 0; i < 16; i++)
             if (std::fabs((*m)[i] - (i % 5 == 0 ? 1.0f : 0.0f)) > 1e-6f) return "a colour transform";
@@ -2286,6 +2330,8 @@ State::Buffer* State::import(std::map<ino_t, std::unique_ptr<Buffer>>* cache, co
 
 void State::dropSurface(Plane* p) {
     if (p->surface == nullptr) return;
+    if (p->alphaSurface != nullptr) wp_alpha_modifier_surface_v1_destroy(p->alphaSurface);
+    p->alphaSurface = nullptr;
     wp_viewport_destroy(p->viewport);
     wl_subsurface_destroy(p->sub);
     wl_surface_destroy(p->surface);
@@ -2333,6 +2379,19 @@ void State::update(Plane* p, Layer* layer, std::vector<std::pair<int64_t, Buffer
         }
         const common::FRect c = layer->getSourceCrop();
         if (c != p->crop) p->crop = c, p->dirty = true;
+        if (ch != nullptr && (ch->width != p->bufferWidth || ch->height != p->bufferHeight))
+            p->bufferWidth = ch->width, p->bufferHeight = ch->height, p->dirty = true;
+        const common::Transform transform = layer->getTransform();
+        const float alpha = std::clamp(layer->getPlaneAlpha(), 0.0f, 1.0f);
+        if (transform != p->transform || alpha != p->alpha) {
+            if (transform != p->transform)
+                ALOGI("hwc3-wayland: layer %" PRId64 ": buffer transform %d (Wayland's %u)", layer->getId(),
+                      static_cast<int32_t>(transform), waylandTransform(transform));
+            if ((alpha < 1.0f) != (p->alpha < 1.0f))   // (not each step of an animation)
+                ALOGI("hwc3-wayland: layer %" PRId64 ": plane alpha %.2f (alpha-modifier-v1)", layer->getId(),
+                      static_cast<double>(alpha));
+            p->transform = transform, p->alpha = alpha, p->dirty = true;
+        }
     }
     if (p->dirty) {
         auto it = tasks.find(task);
@@ -2368,6 +2427,7 @@ void State::commit(Task* t) {
             p->surface = wl_compositor_create_surface(compositor);
             p->sub = wl_subcompositor_get_subsurface(subcompositor, p->surface, t->surface);
             p->viewport = wp_viewporter_get_viewport(viewporter, p->surface);
+            if (alphaModifier != nullptr) p->alphaSurface = wp_alpha_modifier_v1_get_surface(alphaModifier, p->surface);
             wl_region* none = wl_compositor_create_region(compositor);   // the pointer is on the toplevel's surface
             wl_surface_set_input_region(p->surface, none);
             wl_region_destroy(none);
@@ -2380,6 +2440,8 @@ void State::commit(Task* t) {
             wl_surface_attach(p->surface, p->pixel.wl, 0, 0);
             wl_surface_damage_buffer(p->surface, 0, 0, 1, 1);
             wp_viewport_set_source(p->viewport, wl_fixed_from_int(-1), wl_fixed_from_int(-1), wl_fixed_from_int(-1), wl_fixed_from_int(-1));
+            wl_surface_set_buffer_transform(p->surface, WL_OUTPUT_TRANSFORM_NORMAL);
+            if (p->alphaSurface != nullptr) wp_alpha_modifier_surface_v1_set_multiplier(p->alphaSurface, UINT32_MAX);
         } else {
             if (p->attached != p->current) {
                 wl_surface_attach(p->surface, p->current->wl, 0, 0);
@@ -2387,8 +2449,15 @@ void State::commit(Task* t) {
                 p->current->busy = true;
                 p->attached = p->current;
             }
-            wp_viewport_set_source(p->viewport, wl_fixed_from_double(p->crop.left), wl_fixed_from_double(p->crop.top),
-                                   wl_fixed_from_double(p->crop.right - p->crop.left), wl_fixed_from_double(p->crop.bottom - p->crop.top));
+            // the crop in the buffer as the transform turns it (the viewport's source is in the surface's coordinates)
+            const common::FRect c = transformedCrop(p->crop, p->transform, static_cast<float>(p->bufferWidth),
+                                                    static_cast<float>(p->bufferHeight));
+            wl_surface_set_buffer_transform(p->surface, static_cast<int32_t>(waylandTransform(p->transform)));
+            wp_viewport_set_source(p->viewport, wl_fixed_from_double(c.left), wl_fixed_from_double(c.top),
+                                   wl_fixed_from_double(c.right - c.left), wl_fixed_from_double(c.bottom - c.top));
+            if (p->alphaSurface != nullptr)   // the plane alpha, as SurfaceFlinger's blending applies it (validateDisplay)
+                wp_alpha_modifier_surface_v1_set_multiplier(
+                        p->alphaSurface, static_cast<uint32_t>(std::lround(static_cast<double>(p->alpha) * UINT32_MAX)));
         }
         wp_viewport_set_destination(p->viewport, logical(p->frame.right - p->frame.left), logical(p->frame.bottom - p->frame.top));
         wl_subsurface_set_position(p->sub, m + static_cast<int32_t>(std::lround((p->frame.left - t->x) / scale)),
