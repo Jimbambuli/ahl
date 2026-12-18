@@ -71,26 +71,25 @@ ask() { sh activity force-stop $P > /dev/null 2>&1; local n=$(grep -cE "hwc3-way
   sh activity start -n $P/.Main "${@:2}" > $O/start-$1.txt 2>&1
   waitfor "hwc3-wayland: task [0-9]+: app $P " 30 $((n + 1)); TK=$(grep -oE "hwc3-wayland: task [0-9]+: app $P " $L | tail -1 | awk '{print $3}' | tr -d :)
   waitfor "hwc3-wayland: -> broker: shown $TK( |\$)" 20
-  for i in $(seq 75); do sh window dump-visible-window-views > $O/views-$1.zip 2> /dev/null
+  local end=$(( $(date +%s) + 20 ))
+  while [ $(date +%s) -lt $end ]; do sh window dump-visible-window-views > $O/views-$1.zip 2> /dev/null
     python3 -I $B/viewdump.py $O/views-$1.zip > $O/views-$1.txt 2> /dev/null; grep -q ' id/button1 \| android:id/button1 ' $O/views-$1.txt && break; sleep 0.2; done
   sleep 1; }
-# press N BUTTON: the desktop's pointer on the dialog's button (id/button1 yes, id/button2 no)
-press() { local v; v=$(python3 -I $B/viewdump.py --pick id/$2 < $O/views-$1.txt) || { echo "no $2" >> $O/drive.txt; return; }
+# press N BUTTON: the desktop's pointer on the dialog's button (id/button1 yes, id/button2 no); 1: no such button
+press() { local v; v=$(python3 -I $B/viewdump.py --pick id/$2 < $O/views-$1.txt) || { echo "no $2" >> $O/drive.txt; return 1; }
   read -r BX BY <<< "$v"; read -r SX SY _ < <(grep -oE -- "hwc3-wayland: task $TK at [0-9]+,[0-9]+ [0-9]+x[0-9]+" $L | tail -1 | awk '{split($5, p, ","); print p[1], p[2]}')
   drive "tapxy:$((BX - ${SX:-0})),$((BY - ${SY:-0}))" >> $O/drive.txt 2>&1; }
 done_n() { grep -cE "casttest *: done" $L; }
 # 1. yes in both
-ask 1; NC1=$(grep -c '^CreateSession' $I); press 1 button1
-waitfor "casttest *: done" 60 1; iwait '^Session.Close ' 10
+ask 1; NC1=$(grep -c '^CreateSession' $I); press 1 button1 && waitfor "casttest *: done" 60 1 && iwait '^Session.Close ' 10
 # 2. no in Android's dialog
-NC2=$(grep -c '^CreateSession' $I); ask 2; press 2 button2; waitfor "casttest *: done" 30 2; sleep 1; NC2B=$(grep -c '^CreateSession' $I)
+NC2=$(grep -c '^CreateSession' $I); ask 2; press 2 button2 && waitfor "casttest *: done" 30 2; sleep 1; NC2B=$(grep -c '^CreateSession' $I)
 # 3. yes in Android's dialog, no in the desktop's
-touch $O/deny; NS3=$(grep -c '^Start' $I); NX3=$(grep -c '^Session.Close ' $I)
-ask 3; press 3 button1; waitfor "casttest *: done" 30 3; iwait '^Session.Close ' 10 $((NX3 + 1)); rm -f $O/deny
+touch $O/deny; NS3=$(grep -c '^Start' $I); NX3=$(grep -c '^Session.Close ' $I); ND3=$(grep -cE "casttest *: done" $L)
+ask 3; press 3 button1 && waitfor "casttest *: done" 30 $((ND3 + 1)) && iwait '^Session.Close ' 10 $((NX3 + 1)); rm -f $O/deny
 # 4. yes in both, the desktop ends the sharing
 NST=$(grep -cE "casttest *: stopped" $L)
-ask 4 --ez hold true; press 4 button1; waitfor "casttest *: holding" 60
-kill -USR1 $(pgrep -P $PIP -f portalimpl.py) 2>/dev/null; waitfor "casttest *: stopped" 20 $((NST + 1))
+ask 4 --ez hold true; press 4 button1 && waitfor "casttest *: holding" 60 && { kill -USR1 $(pgrep -P $PIP -f portalimpl.py) 2>/dev/null; waitfor "casttest *: stopped" 20 $((NST + 1)); }
 # 5. an app does not find ahl.app_config
 sh activity broadcast -a io.github.jimbambuli.ahl.hello.SERVICE -p io.github.jimbambuli.ahl.hello --es name ahl.app_config >> $O/broadcast.txt 2>&1
 waitfor 'HELLO service ahl.app_config' 10
