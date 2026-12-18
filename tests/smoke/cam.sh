@@ -73,6 +73,8 @@ run list list
 run sizes sizes
 run av av
 run cam1 cam1
+# a slow consumer: cameraservice answers the HAL's requests for buffers late (each image held 600 ms)
+run slow slow
 # the front camera: camera2 and the old API, the screen while their previews run
 shot_at() { ( for i in $(seq 300); do applog $P | tail -n +$(($2 + 1)) | grep -q "$3" && break; sleep 0.1; done; sleep 1.5; shot $1 ) & SP=$!; }
 shot_at front $(applog $P | wc -l) 'CAM session configured 3 outputs'
@@ -229,4 +231,9 @@ for o in json.load(open(sys.argv[1])):
 chk "a camera of libcamera (WirePlumber's libcamera node, libcamera's virtual camera): the helper has it as cameras 0 and 1, with sizes up to 1920x1080 (2 megapixels)" "grep -q 'libcamera node Video/Source Camera' $O/lc-node.txt && grep -qE 'CAM id 0 facing 1 sizes \\[.*1920x1080' $O/lc-list.log && grep -qE 'CAM id 1 facing 0 sizes \\[.*1920x1080' $O/lc-list.log"
 chk "... its raw frames (NV12) as the helper's Motion-JPEG: preview and JPEG with the picture" "grep -q 'formats NV12\$' $O/lc-node.txt && awk '/PipeWire connected anew/ {n++} n >= 2' $O/hal.log | grep -aq 'streams [0-9]*x[0-9]* at .* as raw frames, encoded here' && grep -qE 'CAM preview results [0-9]+ .* pattern ok' $O/lc.log && grep -qE 'CAM jpeg [0-9]+ bytes image [0-9]+x[0-9]+ .* pattern ok' $O/lc.log"
 chk "... at 1920x1080: YUV_420_888 frames and a JPEG with the picture" "grep -qE 'CAM yuv 1920x1080 frames [1-9][0-9]* fps .* pattern ok' $O/lc-sizes.log && grep -qE 'CAM jpeg 1920x1080 bytes [0-9]+ decoded 1920x1080 .* pattern ok' $O/lc-sizes.log"
+# a request of the HAL for buffers that cameraservice answers after the HAL's 132 ms (under load): the buffers go back to
+# cameraservice (hardware-interfaces-0005), else they stay the HAL's and every drain of the stream (another configuration,
+# the device closed when another app takes the camera) times out: "error 4" instead of "disconnected"
+chk "a slow consumer (each image held 600 ms): the device closes without an error" "grep -qE 'CAM slow frames [1-9][0-9]* closed true end null' $O/slow.log"
+chk "cameraservice never waits in vain for the camera HAL to give back a stream's buffers (no drain timed out)" "! grep -q 'waitUntilDrainedLocked: Error waiting for HAL to drain' $O/logcat.txt"
 world_end
