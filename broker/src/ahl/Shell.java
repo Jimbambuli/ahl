@@ -259,8 +259,10 @@ final class Shell {
                 if (a.length != 3) { log("usage: shortcut PACKAGE ID"); return 2; }
                 try { pm.getPackageInfo(a[1], 0); } catch (PackageManager.NameNotFoundException e) { log("Error: not installed: " + a[1]); return 2; }
                 log("Starting: shortcut " + a[2] + " of " + a[1]);
-                try { c.getSystemService(android.content.pm.LauncherApps.class).startShortcut(a[1], a[2], null, null, android.os.Process.myUserHandle()); }
-                catch (android.content.ActivityNotFoundException | IllegalStateException | SecurityException e) { log("Error: " + e.getMessage()); return 1; }
+                try {
+                    if (!android.content.pm.ILauncherApps.Stub.asInterface(D.brokerSm.checkService("launcherapps"))
+                            .startShortcut("com.android.shell", a[1], null, a[2], null, null, 0)) { log("Error: shortcut " + a[2] + " of " + a[1] + " not started"); return 1; }
+                } catch (android.content.ActivityNotFoundException | IllegalStateException | SecurityException e) { log("Error: " + e.getMessage()); return 1; }
                 return 0;
             }
             case "instrument": return instrument(a);
