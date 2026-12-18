@@ -9,5 +9,7 @@ cc_library_shared {
     include_dirs: ["frameworks/base/libs/input"],
     compile_multilib: "64",
     shared_libs: ["libbase", "libgui", "libhwui", "libinput", "libinputflinger", "liblog", "libui", "libutils"],
+    // the desktop's keymap (wl_keyboard's xkb keymap) compiled for the keyboard's key character map
+    static_libs: ["libxkbcommon"],
     cflags: ["-Wall", "-Werror", "-Wno-unused-parameter"],
 }

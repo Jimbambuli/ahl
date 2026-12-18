@@ -84,6 +84,11 @@ constexpr int32_t kTouch = 1, kKeyboard = 2;   // devices of the EventHub source
 // controllers are no part of the seat; the source reads them and hands their events on only while the focus is here. A seat
 // without a keyboard has no keyboard focus to tell: there the window the desktop shows active (xdg_toplevel's state) has it
 constexpr int32_t kSeatDevice = 0, kSeatFocus = 1;
+// ... the seat's keyboard as the desktop has it: its keymap (type kSeatKeymap, code the wl_keyboard keymap format, value the
+// size; the keymap's descriptor with the message, SCM_RIGHTS; value 0 and no descriptor: the seat has no keyboard) and the
+// layout of it in use (type kSeatLayout, value the xkb group of wl_keyboard.modifiers). The source makes the keyboard's key
+// character map of them: a key types what it types on the desktop
+constexpr int32_t kSeatKeymap = 2, kSeatLayout = 3;
 constexpr int32_t kNoOpWidth = 720, kNoOpHeight = 1280, kNoOpDpi = 320;   // as findNoOpDisplays (DisplayFinder.cpp)
 constexpr uint32_t kNoOpHz = 30;
 // WindowManager's types of the system's dialogs (WindowManager.LayoutParams): a window of no task of one of them is a
@@ -637,8 +642,11 @@ struct WaylandFrameComposer::State {
     void textState();
     void textDone(uint32_t serial);
     int32_t activeTask = 0;       // the task whose window the desktop shows active (xdg_toplevel's state activated)
-    std::mutex seatMu;            // seatFocusTold and its message
+    std::mutex seatMu;            // seatFocusTold and its message, the keymap's messages
     bool seatFocusTold = false;
+    ::android::base::unique_fd keymapFd;   // the seat keyboard's keymap (wl_keyboard.keymap), kept for a source that connects later
+    uint32_t keymapFormat = 0, keymapSize = 0;
+    uint32_t layoutGroup = 0;              // its layout in use (wl_keyboard.modifiers' group)
     // what the broker was told last: no window of Android's active ("outside"). At the start and at each connection as if told:
     // nothing is taken from Android's focus before one of its windows was active on the desktop
     bool outsideTold = true;
@@ -706,6 +714,35 @@ struct WaylandFrameComposer::State {
         if (focus == seatFocusTold && !again) return;
         seatFocusTold = focus;
         const WireEvent w{nowNs(), kSeatDevice, kSeatFocus, 0, focus ? 1 : 0};
+        if (inputFd >= 0) (void)send(inputFd, &w, sizeof(w), MSG_NOSIGNAL);
+    }
+    // to the EventHub source: the keyboard's keymap (none: the seat has no keyboard) and the layout in use, when they changed and
+    // again when the source connects
+    void seatKeymap() {
+        std::scoped_lock l(seatMu);
+        if (inputFd < 0) return;
+        const WireEvent w{nowNs(), kSeatDevice, kSeatKeymap, static_cast<int32_t>(keymapFormat),
+                          keymapFd.ok() ? static_cast<int32_t>(keymapSize) : 0};
+        iovec v{.iov_base = const_cast<WireEvent*>(&w), .iov_len = sizeof(w)};
+        alignas(cmsghdr) char control[CMSG_SPACE(sizeof(int32_t))] = {};
+        msghdr m{};
+        m.msg_iov = &v;
+        m.msg_iovlen = 1;
+        if (keymapFd.ok()) {
+            m.msg_control = control;
+            m.msg_controllen = sizeof(control);
+            cmsghdr* c = CMSG_FIRSTHDR(&m);
+            c->cmsg_level = SOL_SOCKET;
+            c->cmsg_type = SCM_RIGHTS;
+            c->cmsg_len = CMSG_LEN(sizeof(int32_t));
+            const int32_t fd = keymapFd.get();
+            memcpy(CMSG_DATA(c), &fd, sizeof(fd));
+        }
+        (void)sendmsg(inputFd, &m, MSG_NOSIGNAL);
+        seatLayoutLocked();
+    }
+    void seatLayoutLocked() {
+        const WireEvent w{nowNs(), kSeatDevice, kSeatLayout, 0, static_cast<int32_t>(layoutGroup)};
         if (inputFd >= 0) (void)send(inputFd, &w, sizeof(w), MSG_NOSIGNAL);
     }
     Task* taskOf(wl_surface* s) {
@@ -1078,7 +1115,19 @@ const wl_pointer_listener kPointer = {pointerEnter, pointerLeave, pointerMotion,
                                       pointerFrame, pointerAxisSource, pointerAxisStop, pointerAxisDiscrete,
                                       pointerAxisValue120, pointerAxisRelativeDirection};
 
-void keyboardKeymap(void*, wl_keyboard*, uint32_t, int32_t fd, uint32_t) { close(fd); }
+// the desktop's keymap: the EventHub source makes the keyboard's key character map of it (the bridge keeps the descriptor; the
+// compositor sends a new one when its keymap changes, e.g. another set of layouts)
+void keyboardKeymap(void* data, wl_keyboard*, uint32_t format, int32_t fd, uint32_t size) {
+    auto* st = static_cast<State*>(data);
+    {
+        std::scoped_lock l(st->seatMu);
+        st->keymapFd.reset(fd);
+        st->keymapFormat = format;
+        st->keymapSize = size;
+    }
+    ALOGI("hwc3-wayland: the keyboard's keymap: format %u, %u bytes", format, size);
+    st->seatKeymap();
+}
 void keyboardEnter(void* data, wl_keyboard*, uint32_t serial, wl_surface* s, wl_array*) {
     auto* st = static_cast<State*>(data);
     State::Task* t = st->taskOf(s);
@@ -1106,7 +1155,15 @@ void keyboardKey(void* data, wl_keyboard*, uint32_t serial, uint32_t, uint32_t k
     st->sync(kKeyboard);
     ALOGI("hwc3-wayland: key %u %s", key, state == WL_KEYBOARD_KEY_STATE_PRESSED ? "down" : "up");
 }
-void keyboardModifiers(void*, wl_keyboard*, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t) {}
+// the modifiers are Android's own (its meta state follows the keys); the group is the desktop's layout in use
+void keyboardModifiers(void* data, wl_keyboard*, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t group) {
+    auto* st = static_cast<State*>(data);
+    std::scoped_lock l(st->seatMu);
+    if (group == st->layoutGroup) return;
+    st->layoutGroup = group;
+    ALOGI("hwc3-wayland: the keyboard's layout %u", group);
+    st->seatLayoutLocked();
+}
 void keyboardRepeat(void*, wl_keyboard*, int32_t, int32_t) {}
 const wl_keyboard_listener kKeyboardL = {keyboardKeymap, keyboardEnter, keyboardLeave, keyboardKey, keyboardModifiers,
                                          keyboardRepeat};
@@ -1344,6 +1401,12 @@ void seatCapabilities(void* data, wl_seat* seat, uint32_t caps) {
                                                                               // as on a seat without a keyboard
         wl_keyboard_release(st->keyboard);
         st->keyboard = nullptr;
+        {
+            std::scoped_lock l(st->seatMu);
+            st->keymapFd.reset();
+            st->layoutGroup = 0;
+        }
+        st->seatKeymap();   // the source's keyboard goes
         st->keyboardTask = 0;
         st->keyboardFocus = false;
         st->seatFocus();
@@ -3092,6 +3155,7 @@ void State::loop() {
             if (inputFd < 0 && (inputFd = connectUnix(inputPath, SOCK_SEQPACKET)) >= 0) {
                 ALOGI("hwc3-wayland: EventHub source %s", inputPath.c_str());
                 seatFocus(true);
+                seatKeymap();
             }
             nextConnect = now + 500000000;
         }

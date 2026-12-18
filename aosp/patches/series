@@ -90,5 +90,6 @@ frameworks/base frameworks-base-0035-a-trusted-overlay-of-a-window-of-no-task.di
 frameworks/base frameworks-base-0036-drags-from-outside-android-and-an-app-s-drag-s-start.diff
 frameworks/base frameworks-base-0037-accessibility-the-interrogating-pid-as-the-window-s-process-names-it.diff
 frameworks/base frameworks-base-0038-usb-host-devices-of-the-host-s-portal.diff
+frameworks/base frameworks-base-0040-keyboard-layouts-a-keyboard-with-the-desktop-s-keymap-is-set-up.diff
 frameworks/native frameworks-native-0045-surfaceflinger-task-bounds-to-composer.diff
 frameworks/native frameworks-native-0046-rpc-a-forwarded-binder-that-comes-back-is-its-binder.diff

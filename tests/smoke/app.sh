@@ -76,6 +76,7 @@ if [ "$MODE" = notify ]; then
   chk "refused: an action of a notification the world did not show" "[ \$(blog 'notification 4242: action default of none shown here') -ge 1 ] && ! grep -q 'notification 4242.*clicked' $O/broker.log"
   chk "another app does not see hello's notifications (NotificationManager.getActiveNotifications)" "applog io.github.jimbambuli.ahl.prov | grep -q 'RCV io.github.jimbambuli.ahl.prov active notifications none'"
   chk "the user's dismissal on the desktop clears it in NotificationManagerService" "[ \$(blog 'notification $NA dismissed by the user') -ge 1 ] && ! grep -qE 'NotificationRecord.*pkg=$P.* id=2 ' $O/notification-dismissed.txt && grep -qE 'NotificationRecord.*pkg=$P.* id=1 ' $O/notification-dismissed.txt"
+  chk "the desktop's keyboard asks for no layout: no notification of Android's to select one (its keymap is the desktop's)" "! grep -qE '^NOTIFY [0-9]+ android\\|(Configure|Select keyboard layout)|Tap to select language and layout' $O/notify.log"
   chk "the app's cancel closes it on the desktop" "[ -n '$NA2' ] && grep -q '^CLOSE $NA2\$' $O/notify.log"
   chk "a click on it there opens the activity it names, NMS's auto-cancel closes it there" "grep -q 'HELLO Hidden onCreate' $O/app.log && grep -q '^CLOSE $NI\$' $O/notify.log"
   chk "Settings' page of the app's notifications (as the starter opens it): a window of the desktop" "grep -q '^Status: ok' $O/start-notifypage.txt && [ -n '$TS' ] && grep -qE 'hwc3-wayland: -> broker: shown $TS( |\$)' $L"

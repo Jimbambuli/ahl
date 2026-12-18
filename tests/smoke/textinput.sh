@@ -13,6 +13,12 @@
 #    Mutter (51) has no input method of its own without GNOME Shell (no zwp_input_method in its session): there the text input
 #    is enabled and told the field's state, nothing composes;
 #  - keys of the desktop's keyboard still type into the field (through the input method, which passes them on);
+#  - what a key types is the desktop's keymap (owner's decision 18.12.2026; the keyboard's key character map made of it,
+#    vendor/ahl/input, frameworks-base-0040): KWin with the layouts Swiss German and US (kxkbrc): a capital, y and z on their
+#    Swiss keys, a space, ä, AltGr+2 = @, the dead circumflex then e = ê; the layout switched on the desktop while the app
+#    runs (KWin's org.kde.keyboard setLayout): the same two keys type z and y. Mutter (51, its own keymap: US) the two keys
+#    as US has them. Keyboard and pointer of the seat are two devices of Android's, and the keyboard asks for no layout
+#    (no "Configure ... Tap to select language and layout");
 #  - the field turned into a password's (hello's INPUT_TYPE): text input enabled anew with purpose password and the hints
 #    hidden text and sensitive data, its text not told (KWin: the input method hears no text);
 #  - a view without text input (TYPE_NULL): the text input is disabled.
@@ -32,6 +38,7 @@ H=$(mktemp -d /tmp/ahl-window.XXXXXX)   # short: its sockets' paths have at most
 mkdir -p $XDG_CONFIG_HOME/glib-2.0/settings
 if [ $C = kwin ]; then   # the session's input method: KWin starts it and activates it for the focused text input
   printf '[Wayland]\nVirtualKeyboardEnabled=true\n' > $XDG_CONFIG_HOME/kwinrc
+  printf '[Layout]\nLayoutList=ch,us\nUse=true\n' > $XDG_CONFIG_HOME/kxkbrc   # the desktop's layouts: Swiss German, then US
   TESTIM_LOG=$O/testim.log KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen --socket ahlwin --width 1600 --height 1400 \
     --inputmethod $T/own/bin/testim > $O/kwin.log 2>&1 & KP=$!
 else
@@ -103,6 +110,21 @@ if [ $C = kwin ]; then mwait 'sent delete 2 before' 20; waitfor 'HELLO text "üb
 # 3. keys of the desktop's keyboard: space and x
 N0=$(grep -c 'HELLO text ' $L); type 57 45
 if [ $C = kwin ]; then waitfor 'HELLO text "überall x"' 5; else waitfor 'HELLO text " x"' 5; fi
+# 3b. the desktop's keymap: KWin's Swiss German (Shift+A, the keys of y and z: evdev Y and Z swapped, space, ä on the apostrophe
+# key, AltGr+2, dead ^ then e), then US after the desktop switched its layout; Mutter: US
+mod() { input key $1 1 sleep 30 key $2 1 sleep 30 key $2 0 sleep 30 key $1 0 sleep 60; }
+if [ $C = kwin ]; then
+  $F hold & FH=$!; sleep 0.5   # the seat keeps its keyboard meanwhile: the bridge hears the layout switch (wl_keyboard.modifiers)
+  mod 42 30; type 44 21 57 40; mod 100 3; type 13 18
+  waitfor 'HELLO text "überall xAyz ä@ê"' 5
+  NK=$(grep -c "event hub source: the desktop's keymap, layout" $L)
+  dbus-send --session --print-reply --dest=org.kde.keyboard /Layouts org.kde.KeyboardLayouts.setLayout uint32:1 > $O/setlayout.txt 2>&1
+  waitfor "event hub source: the desktop's keymap, layout 1 " 10 $((NK + 1)); sleep 1
+  type 44 21; waitfor 'HELLO text "überall xAyz ä@êzy"' 5
+  kill $FH 2>/dev/null; wait $FH 2>/dev/null
+else
+  type 44 21; waitfor 'HELLO text " xzy"' 5
+fi
 # 4. the field a password's: text input enabled anew with its content type, no text told
 NE=$(grep -c "hwc3-wayland: text input enabled on task $T1" $L); NA=$(grep -c 'activate #' $M)
 hello INPUT_TYPE --ei type 129; waitfor 'HELLO edit input type 0x81' 10
@@ -141,6 +163,20 @@ if [ $C = kwin ]; then
 fi
 chk "keys of the desktop's keyboard type into the field through the input method (space, x)" \
   "grep -qE 'HELLO text \"(überall)? x\"' $L"
+grep -E "event hub source: (the desktop's keymap|the seat has no keyboard)|InputReader: Device (added|removed): .*AHL Wayland|hwc3-wayland: the keyboard's (keymap|layout)|KeyboardLayoutManager|SELECT_KEYBOARD_LAYOUT" $L | cut -c1-240 > $O/keymap.txt
+if [ $C = kwin ]; then
+  chk "the desktop's keymap: Swiss German types its characters (Ayz ä@ê: capital, y and z, space, ä, AltGr @, dead key ê)" \
+    "grep -q \"event hub source: the desktop's keymap, layout 0 \\\"German (Switzerland)\\\"\" $L && grep -q 'HELLO text \"überall xAyz ä@ê\"' $L"
+  chk "... the layout switched on the desktop while the app runs: the same keys type US (zy)" \
+    "grep -q \"event hub source: the desktop's keymap, layout 1 \\\"English (US)\\\"\" $L && grep -q 'HELLO text \"überall xAyz ä@êzy\"' $L"
+  chk "... nothing else typed" "! grep -q 'HELLO text \"überall xAyz ä@êzy[^\"]' $L"
+else
+  chk "the desktop's keymap (Mutter's: US) types the keys as US has them (z y)" "grep -q \"event hub source: the desktop's keymap, layout 0 \" $L && grep -q 'HELLO text \" xzy\"' $L"
+fi
+chk "keyboard and pointer of the seat two devices of Android's (the keyboard only KEYBOARD, the pointer only TOUCHSCREEN)" \
+  "grep -qE \"InputReader: Device added: id=[0-9]+, eventHubId=2, name='AHL Wayland keyboard', .*sources=KEYBOARD\$\" $L && grep -qE \"InputReader: Device added: id=[0-9]+, eventHubId=1, name='AHL Wayland pointer', .*sources=TOUCHSCREEN( \\| MOUSE)?\$\" $L"
+chk "the keyboard asks for no layout: no notification to select one (KeyboardLayoutManager, NOTE_SELECT_KEYBOARD_LAYOUT)" \
+  "! grep -qE 'channel=PHYSICAL_KEYBOARD|Configure AHL Wayland' $L"
 chk "the field a password's: text input enabled anew, purpose password, hints hidden text and sensitive data" "grep -q 'hwc3-wayland: text input enabled on task $T1: hint 0xc0 purpose 8' $L"
 [ $C = kwin ] && chk "... the input method hears that content type, and no text of the field" \
   "grep -q 'content_type hint=0xc0 purpose=8' $M && [ \"\$(sed -n '/activate #$((NA + 1))/,\$p' $M | grep -c 'surrounding_text \"[^\"]')\" = 0 ]"
