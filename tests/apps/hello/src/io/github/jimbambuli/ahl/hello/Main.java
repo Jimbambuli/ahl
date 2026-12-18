@@ -77,6 +77,25 @@ public class Main extends Activity {
             }
             log("views" + at + " task " + getTaskId());
         });
+        // its text field's input type (textinput.sh, G6: the content type the desktop's input method gets), asked by the shell's
+        // broadcast (an int extra "type"; the field keeps its text and its focus: the input restarts)
+        registerReceiver(new android.content.BroadcastReceiver() {
+            @Override public void onReceive(android.content.Context c, android.content.Intent in) {
+                edit.setInputType(in.getIntExtra("type", android.text.InputType.TYPE_CLASS_TEXT));
+                log("edit input type 0x" + Integer.toHexString(edit.getInputType()) + " task " + getTaskId());
+            }
+        }, new android.content.IntentFilter("io.github.jimbambuli.ahl.hello.INPUT_TYPE"), RECEIVER_EXPORTED);
+        // whether the app finds a service of the service manager by its name (textinput.sh: not the broker's ahl.desktop_input),
+        // asked by the shell's broadcast (a string extra "name")
+        registerReceiver(new android.content.BroadcastReceiver() {
+            @Override public void onReceive(android.content.Context c, android.content.Intent in) {
+                String name = in.getStringExtra("name");
+                Object b;
+                try { b = Class.forName("android.os.ServiceManager").getMethod("checkService", String.class).invoke(null, name); }
+                catch (ReflectiveOperationException e) { b = e.getClass().getSimpleName(); }
+                log("service " + name + " " + (b == null ? "not found" : "found " + b) + " task " + getTaskId());
+            }
+        }, new android.content.IntentFilter("io.github.jimbambuli.ahl.hello.SERVICE"), RECEIVER_EXPORTED);
         // a start without the user's input (window.sh): asked by the shell's broadcast, a task of its own (not the active one)
         registerReceiver(new android.content.BroadcastReceiver() {
             @Override public void onReceive(android.content.Context c, android.content.Intent in) {

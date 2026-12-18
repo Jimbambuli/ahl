@@ -1,0 +1,12 @@
+# smoke part textinputmutter: the part textinput (textinput.sh) in a test session of GNOME's compositor (Mutter: its seat a
+# remote desktop session, mutterseat.py); Mutter 51 has no input method of its own without GNOME Shell: the text input is
+# enabled with the field's state, nothing composes.
+# bau sources it in its group in the order of `order`; part() runs it under guard (limit: its bound in s, default 300)
+group=1
+order=276
+files="textinput.sh mutterseat.py windowshot.py"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-textinputmutter
+  if ! command -v mutter > /dev/null; then echo "textinputmutter FAILED (no mutter on this machine)"; failed textinputmutter; return; fi
+  if guard $O env AHL_TEST_COMPOSITOR=mutter bash $TREE/broker/textinput.sh $TREE $O > $O.txt 2>&1; then echo "textinputmutter ok $(( $(date +%s)-T0 )) s ($O)"; else echo "textinputmutter FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed textinputmutter; fi
+}
