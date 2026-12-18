@@ -10,7 +10,8 @@
 #    notifications there with the app's name, icon, importance and button; the button sends the action's PendingIntent; the
 #    user's dismissal clears it in NMS, the app's cancel closes it on the desktop; a click opens the activity it names (Hidden)
 #    and NMS's auto-cancel closes it. Refused: an ActionInvoked of another client of the bus than the notification service,
-#    an action of an id the world did not show; another app (prov) does not see hello's notifications.
+#    an action of an id the world did not show; another app (prov) does not see hello's notifications. Settings' page of the
+#    app's notifications (as the starter app opens it) is a window of the desktop; switched off there, the next one is not shown.
 # usage: app.sh TREE OUTDIR [notify]    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.hello; MODE=$3
@@ -47,6 +48,13 @@ if [ "$MODE" = notify ]; then   # the desktop's side
   for i in $(seq 50); do grep -q "^CLOSE ${NA2:-x}\$" $O/notify.log && break; sleep 0.1; done
   td Click ${NI:-0}; waitfor 'HELLO Hidden onCreate' 10
   for i in $(seq 50); do grep -q "^CLOSE ${NI:-x}\$" $O/notify.log && break; sleep 0.1; done
+  # the app's notifications switched off on Settings' page of them (APP_NOTIFICATION_SETTINGS, as the starter opens it): a
+  # window of the desktop, its main switch; the app's next notification reaches neither NMS's shown ones nor the desktop
+  sh activity start-activity -W -a android.settings.APP_NOTIFICATION_SETTINGS --es android.provider.extra.APP_PACKAGE $P > $O/start-notifypage.txt 2>&1
+  TS=; for i in $(seq 100); do TS=$(grep -oE "hwc3-wayland: task [0-9]+: app com.android.settings " $L | tail -1 | awk '{print $3}' | tr -d :); [ -n "$TS" ] && break; sleep 0.1; done
+  for i in $(seq 100); do grep -qE "hwc3-wayland: -> broker: shown ${TS:-x}( |\$)" $L && break; sleep 0.1; done
+  tap id/switch_widget com.android.settings/ && sleep 2; dumpsys notification --noredact > $O/notification-off.txt 2>&1; key 4; sleep 2
+  NN=$(grep -c '^NOTIFY ' $O/notify.log); tap Button#2 "$P/"; waitfor 'HELLO notified' 10 3; sleep 2; NN2=$(grep -c '^NOTIFY ' $O/notify.log)
 fi
 F=$(frames $P)
 world_stop
@@ -70,5 +78,7 @@ if [ "$MODE" = notify ]; then
   chk "the user's dismissal on the desktop clears it in NotificationManagerService" "[ \$(blog 'notification $NA dismissed by the user') -ge 1 ] && ! grep -qE 'NotificationRecord.*pkg=$P.* id=2 ' $O/notification-dismissed.txt && grep -qE 'NotificationRecord.*pkg=$P.* id=1 ' $O/notification-dismissed.txt"
   chk "the app's cancel closes it on the desktop" "[ -n '$NA2' ] && grep -q '^CLOSE $NA2\$' $O/notify.log"
   chk "a click on it there opens the activity it names, NMS's auto-cancel closes it there" "grep -q 'HELLO Hidden onCreate' $O/app.log && grep -q '^CLOSE $NI\$' $O/notify.log"
+  chk "Settings' page of the app's notifications (as the starter opens it): a window of the desktop" "grep -q '^Status: ok' $O/start-notifypage.txt && [ -n '$TS' ] && grep -qE 'hwc3-wayland: -> broker: shown $TS( |\$)' $L"
+  chk "... its switch off: NMS blocks the app (importance NONE), its next notification is not on the desktop" "grep -qE 'AppSettings: $P \\([0-9]+\\) importance=NONE' $O/notification-off.txt && [ \$(grep -c 'HELLO notified' $O/app.log) -ge 3 ] && [ '$NN' = '$NN2' ]"
 fi
 world_end

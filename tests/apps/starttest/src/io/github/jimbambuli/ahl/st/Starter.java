@@ -97,6 +97,17 @@ public class Starter extends Activity {
                     startActivity(new Intent("android.settings.APP_PERMISSIONS_SETTINGS").putExtra(Intent.EXTRA_PACKAGE_NAME, APP));
                     log("permpage started");
                     break;
+                // one of Android's pages as the starter app opens it (its details: App info, the permissions, the notifications, install
+                // unknown apps, uninstall; its menu: the autofill service): here in a task of its own (NEW_TASK), so a window of
+                // the desktop: the stand-in's task is the home task, which has none (the starter app's are in its window's task)
+                case "page": {
+                    Intent p = new Intent(i.getStringExtra("action"));
+                    if (i.getStringExtra("data") != null) p.setData(Uri.parse(i.getStringExtra("data")));
+                    if (i.getStringExtra("extra") != null) p.putExtra(i.getStringExtra("extra"), i.getStringExtra("value"));
+                    startActivity(p.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                    log("page " + p.getAction() + " started");
+                    break;
+                }
                 case "config": {
                     Bundle b = new Bundle();
                     for (String kv : i.getStringExtra("kv").split(",")) { String[] f = kv.split("=", 2); b.putString(f[0], f[1].equals("-") ? null : f[1]); }

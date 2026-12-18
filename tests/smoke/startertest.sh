@@ -217,6 +217,26 @@ n=$(new $L); $CLI $P -- --es cmd install --ez silent true > /dev/null
 chk "its own installed app updated without asking the user" 'swait $L $n "ST session 0 io.github.jimbambuli.ahl.mod" 20 && ! since $L $n | grep -q "ST session -1 "'
 n=$(new $L); $CLI $P -- --es cmd install --ez silent true > /dev/null
 chk "... again within 30 s: the user is asked (here: no)" 'swait $L $n "ST session -1 " 20 && answer no && swait $L $n "ST session 3 " 20'
+# --- 7: Android's pages of an app as the starter app opens them (it has no copies of them): each a window of the desktop (the
+# stand-in opens them in a task of their own, its own is the home task without a window; the starter app's are in its window's
+# task: probe r16), an action on it and its result. (Clear cache and Clear storage on Settings' storage page, the permissions on
+# PermissionController's, install unknown apps' switch on Settings' page (Compose, no views in the dump), the widget picker: probe
+# r16 with the real starter app; the notifications' page: part notify)
+page() { BN=$(new $BL); SN=$(new $SL); starter --es cmd page --es action "$@"; swait $SL $SN "ST page .* started" 10; }
+shown() { local k; swait $BL $BN "desktop tasks: told app [0-9]+ $1 " 20 && k=$(since $BL $BN | sed -n "s/.*desktop tasks: told app \([0-9]*\) $1 .*/\1/p" | head -1) && swait $BL $BN "desktop tasks: shown $k\$" 20; }
+vtap() { local i v=; for i in $(seq 60); do $CLI shell cmd window dump-visible-window-views > $O/views.zip 2> /dev/null
+    v=$(python3 -I $B/viewdump.py $O/views.zip "$1" 2> /dev/null | python3 -I $B/viewdump.py --pick "$2") && break; sleep 0.3; done
+  [ -n "$v" ] && $CLI shell input tap $v > /dev/null 2>&1; }
+page android.settings.APPLICATION_DETAILS_SETTINGS --es data package:$P
+chk "App info of an app: Settings' page (APPLICATION_DETAILS_SETTINGS), a window of the desktop" 'shown com.android.settings'
+page android.intent.action.DELETE --es data package:io.github.jimbambuli.ahl.mod
+chk "Uninstall: PackageInstaller's question (ACTION_DELETE), a window; yes: the app is uninstalled" 'shown com.android.packageinstaller && answer yes && for i in $(seq 50); do $CLI --list | grep -q "^io.github.jimbambuli.ahl.mod" || break; sleep 0.2; done; ! $CLI --list | grep -q "^io.github.jimbambuli.ahl.mod"'
+AF=io.github.jimbambuli.ahl.af; $CLI --install $B/af.apk > $O/install-af.txt 2>&1; $CLI shell cmd settings delete secure autofill_service > /dev/null 2>&1
+page android.settings.REQUEST_SET_AUTOFILL_SERVICE --es data package:$S
+chk "the autofill service: Settings' choice (REQUEST_SET_AUTOFILL_SERVICE), a window" 'shown com.android.settings'
+vtap CredentialsPickerActivity RadioButton#2; sleep 1; vtap CredentialsPickerActivity id/button1; sleep 2; $CLI shell cmd settings get secure autofill_service > $O/autofill.txt 2>&1
+chk "... the test app's service chosen there, confirmed: Settings.Secure autofill_service" 'grep -q "^$AF/" $O/autofill.txt'
+$CLI shell cmd settings delete secure autofill_service > /dev/null 2>&1; $CLI uninstall $AF > /dev/null 2>&1
 # (a recording of a start, a web link and a pinned shortcut's desktop entry: the part starterplus; the bypass of the low target SDK block: starterbypass)
 ES=$DATA/applications/io.github.Jimbambuli.ApkStarter.$P.shortcut.pinned.desktop
 chk "--remove of what is not installed: 2" '[ $(rc $CLI --remove org.example.none) = 2 ]'

@@ -27,8 +27,8 @@
 #          broker as AHL_PIPEWIRE), an app's bus, its AudioTrack plays (systest's step audio) through its own node of the
 #          PipeWire graph; the session's Realtime portal never answers (tests/smoke/portalhung.py) and the HAL does not wait for it
 #   starter the real starter app as the world's privileged app of /product (the Flatpak's, or FP_STARTER_APK): the
-#          PackageManagerService comes up beside AOSP's PackageInstaller, the starter holds the role HOME, its widget picker
-#          (AddWidgetActivity: AppWidgetService's providers) is shown
+#          PackageManagerService comes up beside AOSP's PackageInstaller, the starter holds the role HOME, the widget picker
+#          its «Add widget» opens (Settings' AppWidgetPickActivity: AppWidgetService's providers) is shown
 #   update an update of the Flatpak (to the commit FP_UPDATE_COMMIT of its branch: a build with another starter app, signed
 #          with another key) as a system update of the world: its fingerprints change and the PackageManager takes its upgrade
 #          path once (package cache, the starter app's new certificate with its data kept, the boot dexopt boot-after-ota);
@@ -567,7 +567,7 @@ case $C in
     chk "every step of the system services ok" "grep -q 'system services: step' $O/broker.log && ! grep -q 'system services: step .* FAILED' $O/broker.log"
     chk "the starter app holds the role HOME" "grep -aq 'role holder, package: io.github.jimbambuli.apkstarter, role: android.app.role.HOME' $O/logcat.txt"
     chk "DeviceLockService runs (FEATURE_DEVICE_LOCK of its APEX): its controller app does not crash" "grep -q 'system services: step devicelock ok' $O/broker.log && ! grep -qs 'FATAL EXCEPTION' $O/log/com.android.devicelockcontroller.log"
-    chk "the starter's widget picker (AddWidgetActivity) is shown, the starter does not crash: AppWidgetService runs (FEATURE_APP_WIDGETS)" "grep -q '^Status: ok' $O/widgets.txt && grep -q 'Activity: io.github.jimbambuli.apkstarter/.AddWidgetActivity' $O/widgets.txt && ! grep -qs 'FATAL EXCEPTION' $O/log/io.github.jimbambuli.apkstarter.log";;
+    chk "the widget picker of the starter's «Add widget»: Settings' AppWidgetPickActivity is shown, the starter and Settings do not crash: AppWidgetService runs (FEATURE_APP_WIDGETS)" "grep -q '^Status: ok' $O/widgets.txt && grep -q 'com.android.settings/.AppWidgetPickActivity' $O/widgets-act.txt && ! grep -qs 'FATAL EXCEPTION' $O/log/io.github.jimbambuli.apkstarter.log $O/log/com.android.settings.log";;
   win)
     T1=$(grep -oE 'hwc3-wayland: task [0-9]+: app io.github.jimbambuli.ahl.hello ' $O/logcat.txt | head -1 | awk '{print $3}' | tr -d :)
     chk "composer3 with the Wayland bridge is the display: connected to the test session's $COMP" "grep -q 'hwc3-wayland: connected' $O/logcat.txt"
