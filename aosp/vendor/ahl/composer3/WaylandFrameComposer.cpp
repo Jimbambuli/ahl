@@ -620,6 +620,8 @@ struct WaylandFrameComposer::State {
     wl_surface* textSurface = nullptr;   // the text input focus (enter), a window of Android's
     bool textWanted = false, textEnabled = false, textApplied = false;   // an editor is on; enabled; a done applied since the last state
     bool textComposing = false;          // the last done applied left a preedit
+    std::string textShown;               // ... this one, with its cursor
+    int32_t textShownBegin = 0, textShownEnd = 0;
     uint32_t textHint = 0, textPurpose = 0, textCommits = 0;
     std::string textAround;              // the text around the cursor (UTF-8), "" with textAroundKnown false: none told
     bool textAroundKnown = false;
@@ -2442,7 +2444,12 @@ void State::textState() {
 // what the desktop's input method did, to the world's input method (it applies it in text-input-v3's order)
 void State::textDone(uint32_t serial) {
     const bool any = !textCommit.empty() || !textPreedit.empty() || textBefore != 0 || textAfter != 0 || textComposing;
-    if (textEnabled && any) {
+    // the same preedit again and nothing else (a compositor tells the input method's state anew after each of the client's
+    // commits, KWin: with an older serial): nothing changes, not applied again (it would replace the editor's composing text
+    // with itself, and its new state would be told and answered again)
+    const bool same = textCommit.empty() && textBefore == 0 && textAfter == 0 && textComposing && textPreedit == textShown &&
+                      textBegin == textShownBegin && textEnd == textShownEnd;
+    if (textEnabled && any && !same) {
         char nums[64];
         snprintf(nums, sizeof(nums), " %d %d", textBegin, textEnd);
         tellRaw("ime apply " + std::to_string(textBefore) + " " + std::to_string(textAfter) + " " + hexOf(textCommit) + " " +
@@ -2451,6 +2458,7 @@ void State::textDone(uint32_t serial) {
               textCommits, textBefore, textAfter, textCommit.size(), textPreedit.size());
         textApplied = true;
         textComposing = !textPreedit.empty();
+        textShown = textPreedit, textShownBegin = textBegin, textShownEnd = textEnd;
     }
     textCommit.clear(), textPreedit.clear(), textBegin = textEnd = 0, textBefore = textAfter = 0;
 }
