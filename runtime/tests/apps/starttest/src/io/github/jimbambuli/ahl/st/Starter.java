@@ -97,6 +97,17 @@ public class Starter extends Activity {
                     startActivity(new Intent("android.settings.APP_PERMISSIONS_SETTINGS").putExtra(Intent.EXTRA_PACKAGE_NAME, APP));
                     log("permpage started");
                     break;
+                // one of Android's pages as the starter app opens it (its details: App info, the permissions, the notifications, install
+                // unknown apps, uninstall; its menu: the autofill service): here in a task of its own (NEW_TASK), so a window of
+                // the desktop: the stand-in's task is the home task, which has none (the starter app's are in its window's task)
+                case "page": {
+                    Intent p = new Intent(i.getStringExtra("action"));
+                    if (i.getStringExtra("data") != null) p.setData(Uri.parse(i.getStringExtra("data")));
+                    if (i.getStringExtra("extra") != null) p.putExtra(i.getStringExtra("extra"), i.getStringExtra("value"));
+                    startActivity(p.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                    log("page " + p.getAction() + " started");
+                    break;
+                }
                 case "config": {
                     Bundle b = new Bundle();
                     for (String kv : i.getStringExtra("kv").split(",")) { String[] f = kv.split("=", 2); b.putString(f[0], f[1].equals("-") ? null : f[1]); }
@@ -132,6 +143,22 @@ public class Starter extends Activity {
                     String out = ended ? new String(p.getInputStream().readAllBytes()) : "";
                     if (!ended) p.destroyForcibly();
                     log("socket uid " + (uid == null ? "own" : uid) + " exit " + (ended ? String.valueOf(p.waitFor()) : "none") + " " + out.replace('\n', ' ').trim());
+                    break;
+                }
+                case "setprop": {   // a program of this process sets a property of telephony (radio_prop), once with the radio's context in its environment
+                    StringBuilder r = new StringBuilder();
+                    for (String ctx : new String[] {null, "u:r:radio:s0"}) {
+                        ProcessBuilder pb = new ProcessBuilder("/system/bin/setprop", "gsm.sim.state", "STANDIN").redirectErrorStream(true);
+                        if (ctx != null) pb.environment().put("AHL_SELINUX_CONTEXT", ctx);
+                        java.lang.Process p = pb.start();
+                        boolean ended = p.waitFor(15, java.util.concurrent.TimeUnit.SECONDS);
+                        if (!ended) p.destroyForcibly();
+                        r.append(" exit ").append(ended ? String.valueOf(p.exitValue()) : "none");
+                    }
+                    java.lang.Process g = new ProcessBuilder("/system/bin/getprop", "gsm.sim.state").start();
+                    String v = new String(g.getInputStream().readAllBytes()).trim();
+                    g.waitFor(15, java.util.concurrent.TimeUnit.SECONDS);
+                    log("setprop uid " + Process.myUid() + r + " value '" + v + "'");
                     break;
                 }
                 default: break;

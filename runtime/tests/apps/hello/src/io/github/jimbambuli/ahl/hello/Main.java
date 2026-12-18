@@ -77,6 +77,25 @@ public class Main extends Activity {
             }
             log("views" + at + " task " + getTaskId());
         });
+        // its text field's input type (textinput.sh, G6: the content type the desktop's input method gets), asked by the shell's
+        // broadcast (an int extra "type"; the field keeps its text and its focus: the input restarts)
+        registerReceiver(new android.content.BroadcastReceiver() {
+            @Override public void onReceive(android.content.Context c, android.content.Intent in) {
+                edit.setInputType(in.getIntExtra("type", android.text.InputType.TYPE_CLASS_TEXT));
+                log("edit input type 0x" + Integer.toHexString(edit.getInputType()) + " task " + getTaskId());
+            }
+        }, new android.content.IntentFilter("io.github.jimbambuli.ahl.hello.INPUT_TYPE"), RECEIVER_EXPORTED);
+        // whether the app finds a service of the service manager by its name (textinput.sh: not the broker's ahl.desktop_input),
+        // asked by the shell's broadcast (a string extra "name")
+        registerReceiver(new android.content.BroadcastReceiver() {
+            @Override public void onReceive(android.content.Context c, android.content.Intent in) {
+                String name = in.getStringExtra("name");
+                Object b;
+                try { b = Class.forName("android.os.ServiceManager").getMethod("checkService", String.class).invoke(null, name); }
+                catch (ReflectiveOperationException e) { b = e.getClass().getSimpleName(); }
+                log("service " + name + " " + (b == null ? "not found" : "found " + b) + " task " + getTaskId());
+            }
+        }, new android.content.IntentFilter("io.github.jimbambuli.ahl.hello.SERVICE"), RECEIVER_EXPORTED);
         // a start without the user's input (window.sh): asked by the shell's broadcast, a task of its own (not the active one)
         registerReceiver(new android.content.BroadcastReceiver() {
             @Override public void onReceive(android.content.Context c, android.content.Intent in) {
@@ -91,6 +110,25 @@ public class Main extends Activity {
         registerReceiver(new android.content.BroadcastReceiver() {
             @Override public void onReceive(android.content.Context c, android.content.Intent in) { layers(l); }
         }, new android.content.IntentFilter("io.github.jimbambuli.ahl.hello.LAYERS"), RECEIVER_EXPORTED);
+        // its own toast view (window.sh, G3): a window of no task of the app (TYPE_TOAST, Toast.setView), purple 160x96 at
+        // 40,60 of the window's content (Toast's gravity: on the display), shown for Toast.LENGTH_LONG; asked by the shell's broadcast
+        registerReceiver(new android.content.BroadcastReceiver() {
+            @Override public void onReceive(android.content.Context c, android.content.Intent in) {
+                int[] at = new int[2];
+                l.getLocationOnScreen(at);
+                android.view.View v = new android.view.View(Main.this);
+                v.setBackgroundColor(0xff6a1b9a);
+                v.setLayoutParams(new android.view.ViewGroup.LayoutParams(160, 96));
+                android.widget.FrameLayout f = new android.widget.FrameLayout(Main.this);
+                f.addView(v, new android.widget.FrameLayout.LayoutParams(160, 96));
+                @SuppressWarnings("deprecation") android.widget.Toast t = new android.widget.Toast(Main.this);
+                t.setView(f);
+                t.setGravity(android.view.Gravity.TOP | android.view.Gravity.LEFT, at[0] + 40, at[1] + 60);
+                t.setDuration(android.widget.Toast.LENGTH_LONG);
+                t.show();
+                log("toast view shown task " + getTaskId() + " at " + (at[0] + 40) + "," + (at[1] + 60));
+            }
+        }, new android.content.IntentFilter("io.github.jimbambuli.ahl.hello.TOAST_VIEW"), RECEIVER_EXPORTED);
         // a layer of YCbCr pixels over the window (window.sh, G17): a surface of 64x64 pixels (shown 128x128) written through an
         // ImageWriter as YUV_420_888 in BT.601's limited range (DataSpace BT601_625): red (Y 81, Cb 90, Cr 240), asked by the
         // shell's broadcast (again: it goes)

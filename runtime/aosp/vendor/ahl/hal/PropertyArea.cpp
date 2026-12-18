@@ -20,22 +20,34 @@
 // kernel has no SELinux here, so no getpeercon): a named deviation from init, which asks the kernel. The processes of the
 // world's own sandbox (its mount namespace: init's role in device-world.sh, the broker as system_server and as init's
 // service manager ahl.Hals, which sets init.svc.*) set the others unchecked, as before: a named deviation. The world's own
-// sandbox and the native services' sandboxes reach this socket; apps and the shell have none.
+// sandbox and the native services' sandboxes reach this socket; the system's packages another one (below), other apps and
+// the shell none.
+// The sandbox of the system's packages (box.sh appzygote: one for all of them, their processes under one kernel uid) has
+// the socket /dev/socket/PROP_SERVICE_NAME_apps at its /dev/socket/PROP_SERVICE_NAME (owner's decision P1 of 18.12.2026:
+// the phone process, AOSP's TeleService of the uid radio, sets the properties of telephony as on a device). A sender there
+// has no context of its own: its environment is not read. Its context is the one seapp_contexts gives its Android uid, which
+// the broker knows by its record of the process' fork (ahl.Hals: the control socket's question ahl.context_of, the pid as
+// this process sees it, the same pid namespace), and the broker names one for the uid radio alone (user=radio
+// domain=radio); every other uid of that sandbox is refused, whatever the policy would let its domain set. Then init's
+// checks as above, on that context.
 // sys.powerctl (PowerManagerService.lowLevelShutdown/lowLevelReboot, at the end of ShutdownThread) is init's shutdown: the
 // property service sets it, answers and ends; the init role (broker/device-world.sh) then ends the world.
 #include <dirent.h>
+#include <poll.h>
 #include <signal.h>
 #include <sys/pidfd.h>
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <fcntl.h>
 #include <sys/stat.h>
+#include <sys/time.h>
 #include <unistd.h>
 #include <sys/system_properties.h>
 #include <sys/_system_properties.h>
 #include <selinux/selinux.h>
 
 #include <cstdint>
+#include <cstdlib>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -115,6 +127,42 @@ std::string sourceContext(int32_t c, ucred* cr, bool* own) {
         if (android::base::StartsWith(v, kVar)) context = v.substr(kVar.size());
     }
     return context;
+}
+
+// The context the broker gives the process at the other end of connection c of the socket of the system's packages (above),
+// from its answer "UID CONTEXT"; empty where the broker names none ("-") or does not answer, or where the process is gone
+// after the answer (with a pidfd of the peer: the pid named no other process meanwhile). uid: the broker's, -1 if none
+std::string appContext(int32_t c, ucred* cr, int64_t* uid) {
+    *uid = -1;
+    socklen_t n = sizeof(*cr);
+    if (getsockopt(c, SOL_SOCKET, SO_PEERCRED, cr, &n) != 0 || cr->pid <= 0) return "";
+    int32_t pidfd = -1;
+    n = sizeof(pidfd);
+    if (getsockopt(c, SOL_SOCKET, SO_PEERPIDFD, &pidfd, &n) != 0) pidfd = -1;   // a kernel before 6.5: the pid alone
+    const std::string path = "/dev/socket/ahl_control", ask = "ahl.context_of=" + std::to_string(cr->pid) + "\n";
+    sockaddr_un addr{};
+    addr.sun_family = AF_UNIX;
+    path.copy(addr.sun_path, path.size());
+    std::string answer;
+    const int32_t s = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    if (s >= 0 && connect(s, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) == 0 &&
+            android::base::WriteFully(s, ask.data(), ask.size())) {
+        timeval tv{5, 0};   // the broker answers at once; one that does not gives no context
+        setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+        char b[128];
+        for (ssize_t r; answer.find('\n') == std::string::npos && answer.size() < 256 &&
+                        (r = TEMP_FAILURE_RETRY(read(s, b, sizeof(b)))) > 0;)
+            answer.append(b, static_cast<size_t>(r));
+    }
+    if (s >= 0) close(s);
+    if (pidfd >= 0) {
+        if (pidfd_send_signal(pidfd, 0, nullptr, 0) != 0) answer.clear();
+        close(pidfd);
+    }
+    const std::vector<std::string> f = android::base::Split(android::base::Trim(answer), " ");
+    if (f.size() != 2) return "";
+    *uid = std::strtoll(f[0].c_str(), nullptr, 10);
+    return f[1] == "-" ? "" : f[1];
 }
 
 // init's CheckMacPerms: the policy's property_service set of the sender's context on the property's
@@ -255,27 +303,47 @@ int32_t makeViews(const std::string& dir, const std::vector<std::string>& domain
     return 0;
 }
 
-int32_t serve(const std::string& path, const std::string& trie) {
-    const auto* info = reinterpret_cast<const android::properties::PropertyInfoArea*>(trie.data());
+// A socket listening at path, -1 if it cannot be made
+int32_t listenAt(const std::string& path) {
     const int32_t s = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
     sockaddr_un addr{};
     addr.sun_family = AF_UNIX;
-    if (s < 0 || path.size() >= sizeof(addr.sun_path)) return fail("cannot make the socket " + path);
+    if (s < 0 || path.size() >= sizeof(addr.sun_path)) return -1;
     path.copy(addr.sun_path, path.size());
     unlink(path.c_str());
-    if (bind(s, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0 || chmod(path.c_str(), 0666) != 0 || listen(s, 8) != 0)
-        return fail("cannot listen on " + path);
+    if (bind(s, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0 || chmod(path.c_str(), 0666) != 0 || listen(s, 8) != 0) {
+        close(s);
+        return -1;
+    }
     std::cerr << "ahl_property_area: serving " << path << std::endl;
+    return s;
+}
+
+int32_t serve(const std::string& path, const std::string& trie) {
+    const auto* info = reinterpret_cast<const android::properties::PropertyInfoArea*>(trie.data());
+    const int32_t s = listenAt(path), a = listenAt(path + "_apps");   // the system's packages' (above)
+    if (s < 0 || a < 0) return fail("cannot listen on " + path);
     for (;;) {
-        const int32_t c = TEMP_FAILURE_RETRY(accept4(s, nullptr, nullptr, SOCK_CLOEXEC));
+        pollfd p[2] = {{s, POLLIN, 0}, {a, POLLIN, 0}};
+        if (TEMP_FAILURE_RETRY(poll(p, 2, -1)) <= 0) continue;
+        const bool apps = (p[0].revents & POLLIN) == 0;
+        const int32_t c = TEMP_FAILURE_RETRY(accept4(apps ? a : s, nullptr, nullptr, SOCK_CLOEXEC));
         if (c < 0) continue;
         uint32_t cmd = 0, result = PROP_ERROR_INVALID_CMD;
         std::string name, value;
         if (readFully(c, &cmd, sizeof(cmd)) && cmd == PROP_MSG_SETPROP2 && readString(c, &name) && readString(c, &value)) {
             ucred cr{};
             bool own = false;
-            const std::string source = sourceContext(c, &cr, &own);
-            result = setProperty(info, name, value, source, own, cr);
+            int64_t uid = -1;
+            const std::string source = apps ? appContext(c, &cr, &uid) : sourceContext(c, &cr, &own);
+            if (apps && source.empty()) {
+                std::cerr << "ahl_property_area: permission denied to set '" << name << "' from uid " << uid << " pid " << cr.pid
+                          << " of the system's packages: only the uid radio's processes set properties" << std::endl;
+                result = PROP_ERROR_PERMISSION_DENIED;
+            } else {
+                if (apps) cr.uid = static_cast<uid_t>(uid);   // its logs name the Android uid, not the sandbox' kernel uid
+                result = setProperty(info, name, value, source, own, cr);
+            }
         }
         if (result != PROP_SUCCESS) std::cerr << "ahl_property_area: " << name << " not set: " << result << std::endl;
         TEMP_FAILURE_RETRY(write(c, &result, sizeof(result)));

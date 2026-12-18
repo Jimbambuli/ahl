@@ -10,12 +10,12 @@ final class Portal {
     static final String NAME = "org.freedesktop.portal.Desktop", PATH = "/org/freedesktop/portal/desktop";
     interface Response { void on(long response, Map<String, Object> results) throws Exception; }   // 0 done, 1 the user said no, 2 ended
 
-    static void request(Dbus bus, String itf, String method, String sig, Object[] args, Response r) throws Dbus.Error {
-        request(bus, itf, method, sig, args, new HashMap<>(), r);
+    static String request(Dbus bus, String itf, String method, String sig, Object[] args, Response r) throws Dbus.Error {
+        return request(bus, itf, method, sig, args, new HashMap<>(), r);
     }
-    /** args without the options (a{sv}, last in sig). The handler runs on the "dbus" thread. */
+    /** args without the options (a{sv}, last in sig); returns the request's path. The handler runs on the "dbus" thread. */
     @SuppressWarnings("unchecked")
-    static void request(Dbus bus, String itf, String method, String sig, Object[] args, Map<String, Object> options, Response r) throws Dbus.Error {
+    static String request(Dbus bus, String itf, String method, String sig, Object[] args, Map<String, Object> options, Response r) throws Dbus.Error {
         options.put("handle_token", "ahl" + SystemClock.elapsedRealtimeNanos());
         // any request's Response is subscribed first: the answer may come before the call returns the object's path
         String[] mine = {null};
@@ -31,5 +31,6 @@ final class Portal {
             try { mine[0] = (String) bus.call(NAME, PATH, itf, method, sig, full)[0]; }
             catch (Dbus.Error e) { bus.unsubscribe(sub[0]); throw e; }
         }
+        return mine[0];
     }
 }

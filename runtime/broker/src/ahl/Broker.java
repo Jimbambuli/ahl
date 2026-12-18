@@ -78,6 +78,8 @@ final class Broker {
          *  app alone (the Bluetooth uid), no other process of the system or of an app finds it; the service checks its
          *  callers' uid itself as well. */
         static final String BLUETOOTH_HELPER = "ahl.bluetooth";
+        /** the SELinux context of the uid radio's processes (seapp_contexts: user=radio domain=radio) */
+        static final String RADIO_CONTEXT = "u:r:radio:s0";
         /** servicemanager's Access::canFind for the caller (callerUid). The system's uids (system_server, the native services, the
          *  shell) find every service: their domains are not modelled here (a named deviation: no domain per native service).
          *  An app's process is checked as servicemanager checks it: its SELinux context (appContext) against the service's in
@@ -121,6 +123,12 @@ final class Broker {
                 // servicemanager's binderDied: a dead process' service is not handed out any more (its next process adds it again)
                 if (callerPid() == Process.myPid()) SERVICES.put(n, b);
                 else if (!Hals.addRemote(n, b, "broker: service ")) return;
+                Rpc.serviceAdded(n, b); Hals.notifyAdded(n, b); return;
+            }
+            // the phone process (com.android.phone, uid radio) adds the telephony services (phone, isub, iphonesubinfo ...),
+            // as servicemanager lets the domain radio add them, which seapp_contexts gives the uid radio: AOSP's policy decides
+            if (UserHandle.getAppId(callerUid()) == Process.PHONE_UID && Rpc.mayAdd(RADIO_CONTEXT, n)) {
+                if (!Hals.addRemote(n, b, "broker: service ")) return;
                 Rpc.serviceAdded(n, b); Hals.notifyAdded(n, b); return;
             }
             D.log("broker: service " + n + " not added from uid " + callerUid() + " pid " + callerPid() + ": no process of the system");

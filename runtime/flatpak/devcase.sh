@@ -27,8 +27,8 @@
 #          broker as AHL_PIPEWIRE), an app's bus, its AudioTrack plays (systest's step audio) through its own node of the
 #          PipeWire graph; the session's Realtime portal never answers (tests/smoke/portalhung.py) and the HAL does not wait for it
 #   starter the real starter app as the world's privileged app of /product (the Flatpak's, or FP_STARTER_APK): the
-#          PackageManagerService comes up beside AOSP's PackageInstaller, the starter holds the role HOME, its widget picker
-#          (AddWidgetActivity: AppWidgetService's providers) is shown
+#          PackageManagerService comes up beside AOSP's PackageInstaller, the starter holds the role HOME, the widget picker
+#          its «Add widget» opens (Settings' AppWidgetPickActivity: AppWidgetService's providers) is shown
 #   update an update of the Flatpak (to the commit FP_UPDATE_COMMIT of its branch: a build with another starter app, signed
 #          with another key) as a system update of the world: its fingerprints change and the PackageManager takes its upgrade
 #          path once (package cache, the starter app's new certificate with its data kept, the boot dexopt boot-after-ota);
@@ -160,12 +160,25 @@
 #          a magnetometer (no magnetic field sensor, no feature compass, SensorFW not called, nothing fails). Then the same
 #          installation started with the manifest's rights: the app senstest lists the magnetic field sensors and gets the field
 #          (natively the part magnet)
+#   phone  the desktop's modem (AHL 8.3 §8: ModemManager): a fake ModemManager (tests/smoke/devfake.py mm: a modem with a SIM)
+#          on a test bus, which Flatpak proxies as the system bus. The manifest has the right to talk to
+#          org.freedesktop.ModemManager1; started without it for this run alone (flatpak run --system-no-talk-name, as a
+#          user's override would) the world is a device without telephony (no feature, nothing fails). Then the same
+#          installation started with the manifest's rights: the app dev sees the feature, the SIM, the network and the own
+#          number (natively the part phone). Without the right the packages of the uid radio are hidden at the world's start,
+#          with it shown again, and the phone process sets telephony's properties (decisions P2 and P1 of 18.12.2026)
 #   location the desktop's location (AHL 8.3 §8: GeoClue): the session's location portal is the machine's xdg-desktop-portal
 #          (unchanged; its permission store activated on the session bus) with a fake GeoClue (tests/smoke/geocluefake.py)
 #          on a test bus as its system bus and the fake's access dialog as its backend. No right of the manifest: the
 #          portal asks the user at the first use: no, and the app gets no location; asked no more while the desktop keeps
 #          the no; the answer taken back (flatpak permission-reset) and yes: the app gets GeoClue's locations through the
 #          GNSS HAL; its requests removed: GeoClue's client stops (natively the part location)
+#   usb    the desktop's USB devices (AHL 8.3 §8: USB portal): the session's USB portal is the machine's xdg-desktop-portal
+#          (unchanged) with the fake's dialog as its backend (tests/smoke/usbfake.py impl), which says no; its devices are the
+#          machine's (udev), only enumerated: no device is opened. The manifest lets the portal enumerate every device
+#          (--usb=all): the feature usb.host, the app usbtest lists the machine's devices without root hubs; its request is
+#          the desktop's dialog for the Flatpak's id, no: not granted, openDevice refused (natively the part usb: a fake
+#          portal, and the machine's, which lets a program of the host enumerate every device)
 #   bt     the desktop's Bluetooth (AHL 8.3 §8, named exception Bluetooth): a fake BlueZ (tests/smoke/btfake.py) with an
 #          adapter that is on and its devices on a test bus, which Flatpak proxies as the system bus. The manifest has the
 #          right to talk to org.bluez and no Bluetooth sockets (--allow=bluetooth); started without the right for this run alone
@@ -203,7 +216,7 @@
 #   env FP_APKS: the test apps (the broker directory of the bau tree the Flatpak was built from; the product has none of them)
 O=$(mkdir -p $1 && readlink -f $1); C=$2; F=$(cd $(dirname $0) && pwd -P); S=$F/../tests/smoke
 REF=${FP_REF:-io.github.Jimbambuli.ApkStarter//test099}; ID=${REF%//*} BR=${REF#*//}
-mkdir -p $O/apk; for a in hello gamepad senstest loctest bt systest web camtest camtest2 ststarter st isoapp isoapp2 isoshare isoshare2 isotest prov work hellooverlay evtest shell shell2 win nbtest nattest libdirx libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms mod st_dbg; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
+mkdir -p $O/apk; for a in hello gamepad senstest loctest usbtest bt systest web camtest camtest2 ststarter st isoapp isoapp2 isoshare isoshare2 isotest prov work hellooverlay evtest shell shell2 win nbtest nattest libdirx libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms mod st_dbg dev; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
 [ -n "$FP_STARTER_APK" ] && cp $FP_STARTER_APK $O/apk/starter.apk
 [ $C = update ] && [ -z "$FP_UPDATE_COMMIT" ] && { echo "devcase.sh update: FP_UPDATE_COMMIT, the commit to update to" >&2; exit 2; }
 { [ $C = win ] || [ $C = dnd ] || [ $C = camdialog ] || [ $C = arm64win ] || [ $C = microg ] || [ $C = gamepad ] || [ $C = setup ] || [ $C = setupneg ]; } && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh $C: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
@@ -327,6 +340,12 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     for i in $(seq 50); do grep -q "^bus " '$O'/sensorfwfake.log && break; sleep 0.1; done
     export DBUS_SYSTEM_BUS_ADDRESS=$(sed -n "s/^bus //p" '$O'/sensorfwfake.log)
     flatpak info --user --show-permissions '$ID'//'$BR' > '$O'/permissions.txt 2>&1; fi
+  if [ '$C' = phone ]; then   # the fake ModemManager (a modem with a SIM) as the system bus
+    rm -f '$O'/phone.ctl '$O'/sysbus; mkfifo '$O'/phone.ctl; exec 7<> '$O'/phone.ctl
+    python3 -I '$S'/devfake.py '$O'/sysbus mm < '$O'/phone.ctl > '$O'/mmfake.log 2>&1 &
+    for i in $(seq 50); do grep -q "^bus " '$O'/mmfake.log && break; sleep 0.1; done
+    export DBUS_SYSTEM_BUS_ADDRESS=unix:path='$O'/sysbus
+    flatpak info --user --show-permissions '$ID'//'$BR' > '$O'/permissions.txt 2>&1; fi
   if [ '$C' = location ]; then   # the machine'"'"'s location portal on a fake GeoClue (its system bus) with the fake'"'"'s access dialog; in.sh writes the fake'"'"'s commands to OUTDIR/loc.ctl
     rm -f '$O'/loc.ctl '$O'/sysbus; mkfifo '$O'/loc.ctl; exec 7<> '$O'/loc.ctl
     python3 -I '$S'/geocluefake.py '$O'/sysbus session < '$O'/loc.ctl > '$O'/geocluefake.log 2>&1 &
@@ -338,6 +357,17 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     flatpak permission-reset '$ID' > '$O'/permissions-start.txt 2>&1; echo "answer no" >&7
     ( for i in $(seq 1200); do [ -e '$O'/reset-want ] && break; sleep 0.25; done   # the user takes the answer back
       flatpak permissions location > '$O'/permissions-denied.txt 2>&1; flatpak permission-reset '$ID' > '$O'/permissions-reset.txt 2>&1; echo "answer yes" >&7; : > '$O'/reset-done ) &
+    flatpak info --user --show-permissions '$ID'//'$BR' > '$O'/permissions.txt 2>&1; fi
+  if [ '$C' = usb ]; then   # the machine'"'"'s USB portal with the fake'"'"'s dialog, which says no: the machine'"'"'s devices are enumerated, none is opened
+    rm -f '$O'/usb.ctl; mkfifo '$O'/usb.ctl; exec 7<> '$O'/usb.ctl; mkdir -p '$O'/usbdev
+    python3 -I '$S'/usbfake.py impl '$O'/usbdev < '$O'/usb.ctl > '$O'/usbfake.log 2>&1 &
+    for i in $(seq 100); do grep -q "^own " '$O'/usbfake.log && break; sleep 0.1; done
+    mkdir -p '$O'/portals; printf "[portal]\nDBusName=org.freedesktop.impl.portal.desktop.ahltest\nInterfaces=org.freedesktop.impl.portal.Usb\n" > '$O'/portals/ahltest.portal
+    printf "[preferred]\ndefault=ahltest\n" > '$O'/portals/portals.conf
+    XDG_DESKTOP_PORTAL_DIR='$O'/portals /usr/libexec/xdg-desktop-portal -v > '$O'/xdp.log 2>&1 &
+    for i in $(seq 100); do dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Desktop 2>/dev/null | grep -q "boolean true" && break; sleep 0.1; done
+    echo "answer no no no" >&7
+    for d in /sys/bus/usb/devices/*; do [ -f $d/idVendor ] && echo "$(cat $d/idVendor):$(cat $d/idProduct) $(cat $d/bDeviceClass)"; done > '$O'/sysfs-usb.txt
     flatpak info --user --show-permissions '$ID'//'$BR' > '$O'/permissions.txt 2>&1; fi
   if [ '$C' = bt ]; then   # the fake BlueZ as the system bus
     rm -f '$O'/bt.ctl '$O'/sysbus; mkfifo '$O'/bt.ctl; exec 7<> '$O'/bt.ctl
@@ -361,7 +391,7 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     ( for i in $(seq 1200); do [ -e '$O'/docfile-want ] && break; sleep 0.25; done
       timeout 120 flatpak run --user --branch='$BR' --file-forwarding --command=apk-starter '$ID' --uri @@u file://'$DD'/notiz.txt @@ io.github.jimbambuli.ahl.st > '$O'/docfile.txt 2>&1
       echo "rc $?" >> '$O'/docfile.txt; touch '$O'/docfile-done ) & fi
-  flatpak run --user --die-with-parent --branch='$BR' $([ '$C' = sensors ] && echo --system-no-talk-name=net.hadess.SensorProxy) $([ '$C' = magnet ] && echo --system-no-talk-name=com.nokia.SensorService) $([ '$C' = bt ] && echo --system-no-talk-name=org.bluez) $([ '$C' = gamepad ] && echo --nodevice=input) --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' '$C'
+  flatpak run --user --die-with-parent --branch='$BR' $([ '$C' = sensors ] && echo --system-no-talk-name=net.hadess.SensorProxy) $([ '$C' = magnet ] && echo --system-no-talk-name=com.nokia.SensorService) $([ '$C' = bt ] && echo --system-no-talk-name=org.bluez) $([ '$C' = phone ] && echo --system-no-talk-name=org.freedesktop.ModemManager1) $([ '$C' = gamepad ] && echo --nodevice=input) --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' '$C'
   if [ '$C' = update ]; then   # the update between two starts (no world runs), then a start without a change
     flatpak update --user -y --noninteractive --commit='"$FP_UPDATE_COMMIT"' '$ID'//'$BR' > '$O'/update.txt 2>&1; echo "update rc $?" >> '$O'/update.txt
     for n in 2 3; do flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' update$n; done; fi
@@ -373,6 +403,7 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
   [ '$C' = sensors ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' sensors2   # the next start, with the rights of the manifest
   [ '$C' = bt ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' bt2   # the next start, with the rights of the manifest
   [ '$C' = magnet ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' magnet2   # the next start, with the rights of the manifest
+  [ '$C' = phone ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' phone2   # the next start, with the rights of the manifest
   kill $(jobs -p) 2>/dev/null; true' > $O/run.txt 2>&1
 echo "flatpak run rc=$? $(( $(date +%s)-t0 )) s" >> $O/run.txt; [ -n "$HS" ] && { kill $HS; wait $HS; } 2>/dev/null; sleep 6   # sub-sandboxes end with their spawn (box.sh, render-server.sh)
 [ $C = devall ] && flatpak override --user --reset $ID
@@ -536,7 +567,7 @@ case $C in
     chk "every step of the system services ok" "grep -q 'system services: step' $O/broker.log && ! grep -q 'system services: step .* FAILED' $O/broker.log"
     chk "the starter app holds the role HOME" "grep -aq 'role holder, package: io.github.jimbambuli.apkstarter, role: android.app.role.HOME' $O/logcat.txt"
     chk "DeviceLockService runs (FEATURE_DEVICE_LOCK of its APEX): its controller app does not crash" "grep -q 'system services: step devicelock ok' $O/broker.log && ! grep -qs 'FATAL EXCEPTION' $O/log/com.android.devicelockcontroller.log"
-    chk "the starter's widget picker (AddWidgetActivity) is shown, the starter does not crash: AppWidgetService runs (FEATURE_APP_WIDGETS)" "grep -q '^Status: ok' $O/widgets.txt && grep -q 'Activity: io.github.jimbambuli.apkstarter/.AddWidgetActivity' $O/widgets.txt && ! grep -qs 'FATAL EXCEPTION' $O/log/io.github.jimbambuli.apkstarter.log";;
+    chk "the widget picker of the starter's «Add widget»: Settings' AppWidgetPickActivity is shown, the starter and Settings do not crash: AppWidgetService runs (FEATURE_APP_WIDGETS)" "grep -q '^Status: ok' $O/widgets.txt && grep -q 'com.android.settings/.AppWidgetPickActivity' $O/widgets-act.txt && ! grep -qs 'FATAL EXCEPTION' $O/log/io.github.jimbambuli.apkstarter.log $O/log/com.android.settings.log";;
   win)
     T1=$(grep -oE 'hwc3-wayland: task [0-9]+: app io.github.jimbambuli.ahl.hello ' $O/logcat.txt | head -1 | awk '{print $3}' | tr -d :)
     chk "composer3 with the Wayland bridge is the display: connected to the test session's $COMP" "grep -q 'hwc3-wayland: connected' $O/logcat.txt"
@@ -623,6 +654,15 @@ case $C in
     chk "started with the manifest's rights: SensorService's magnetic field sensors are SensorFW's through the sensors helper (the Flatpak's, built against its runtime)" "grep -q 'hals: started vendor.sensors-hal-multihal ' $O/broker2.log && grep -aq 'ahl_sensors: SensorFW.s magnetometer: session' '$HL'"
     chk "... the app lists them and the feature compass" "grep -q 'SENS default magnetic 2 android.sensor.magnetic_field .* vendor \"SensorFW\" range 4912.0 .* delay 10000..1000000 mode 0 ' $O/app2.txt && grep -q 'SENS default magnetic_uncalibrated 14 ' $O/app2.txt && grep -q 'SENS feature compass true' $O/app2.txt"
     chk "... its listener gets the field in µT, the bias, the accuracy" "grep -q 'SENS mag 2 20.0 -5.0 -40.0 acc 3 ' $O/app2.txt && grep -q 'SENS mag 14 21.0 -4.0 -41.0 1.0 1.0 -1.0 ' $O/app2.txt && grep -q '^call setInterval [0-9]* 200\$' $O/sensorfwfake.log";;
+  phone)
+    HL=$(ls $O/log/vendor.radio-ahl.log $O/home-log/vendor.radio-ahl.log 2>/dev/null | head -1)
+    chk "the manifest has the right to talk to org.freedesktop.ModemManager1" "grep -q 'org.freedesktop.ModemManager1=talk' $O/permissions.txt"
+    chk "started with --system-no-talk-name=org.freedesktop.ModemManager1: the world is a device without telephony: no feature, nothing fails" "grep -q 'DEV tel features false ' $O/app.txt && ! grep -aqE 'FATAL EXCEPTION|Fatal signal' $O/logcat.txt"
+    chk "... the packages of the uid radio hidden at its start (kept), no phone process (decision P2 of 18.12.2026)" "grep -q '^package:com.android.phone uid:1001' $O/all.txt && ! grep -q 'uid:1001$' $O/installed.txt && ! grep -q 'com.android.phone/1001' $O/processes.txt"
+    chk "started with the manifest's rights: the phone process has the modem through the radio HAL and the modem helper (the Flatpak's, built against its runtime)" "grep -q 'hals: started vendor.radio-ahl ' $O/broker2.log && grep -aq 'ahl_modem: state: modem 1 sim 1' '$HL'"
+    chk "... the app sees the feature, the SIM ready, the network's operator in service, the own number" "grep -q 'DEV tel features true ' $O/app2.txt && grep -q 'DEV tel sim = 5' $O/app2.txt && grep -q 'DEV tel netop = 22801/Testnetz, Schweiz/ch' $O/app2.txt && grep -q 'DEV tel service = 0 22801' $O/app2.txt && grep -q 'DEV tel line1 = +41790000001' $O/app2.txt"
+    chk "... the packages of the uid radio shown again, the phone process runs and sets telephony's properties in the portal sub-sandbox of the system's packages: none refused, no crash (decision P1 of 18.12.2026)" \
+      "grep -q '^package:com.android.phone uid:1001' $O/installed2.txt && grep -q 'com.android.phone/1001' $O/processes2.txt && ! grep -aq 'permission denied to set .* from uid 1001 ' $O/home-log/device.log && ! grep -aq 'Process: com.android.phone' $O/logcat2.txt";;
   location)
     HL=$(ls $O/log/vendor.gnss-ahl.log $O/home-log/vendor.gnss-ahl.log 2>/dev/null | head -1); FL=$O/geocluefake.log
     chk "no right of the manifest for the location (the portal's)" "! grep -qiE 'geoclue|location' $O/permissions.txt"
@@ -632,6 +672,14 @@ case $C in
     chk "the answer taken back and yes: GeoClue's locations reach the app through the GNSS HAL (started through the location helper, the Flatpak's)" "grep -q '^access $ID yes' $FL && grep -q 'LOC location gps 47.3769 8.5417 acc 30 alt - speed - bearing - age ok' $O/app.txt && grep -q 'hals: started vendor.gnss-ahl ' $O/broker.log"
     chk "... its requests removed: GeoClue's client stops" "grep -q 'stopped ok' $O/steps.txt"
     chk "the helper's log never names the place" "[ -s '$HL' ] && ! grep -aqE '47\\.37|8\\.54' '$HL'";;
+  usb)
+    FL=$O/usbfake.log; d=$(cat $O/usb-asked.txt 2>/dev/null)
+    chk "the manifest lets the USB portal enumerate every device (--usb=all)" "grep -qiE 'enumerable-devices=.*all' $O/permissions.txt"
+    chk "the feature usb.host (the portal had devices at the world's start), UsbManager" "grep -q 'USB feature host true manager true' $O/app.txt"
+    chk "the app lists devices of the machine as the portal enumerates them for the Flatpak, no root hub: $(grep -c '^USB device ' $O/app.txt) of $(grep -c . $O/sysfs-usb.txt) in sysfs" \
+      "[ -n '$d' ] && ! grep -q '^USB device 1d6b:' $O/app.txt && [ -z \"\$(sed -n 's/^USB device \([0-9a-f:]*\) .*/\1/p' $O/app.txt | grep -vxFf <(cut -d' ' -f1 $O/sysfs-usb.txt))\" ]"
+    chk "a request: the desktop's dialog for the Flatpak's id names the device; no: not granted, openDevice refused, no device opened" \
+      "grep -q '^dialog $ID [^ ]* $d no' $FL && grep -q 'USB permission $d granted false' $O/app.txt && grep -q 'USB open $d null' $O/app.txt && [ \$(grep -c '^dialog' $FL) = 1 ]";;
   bt)
     chk "the manifest has the right to talk to org.bluez, and no Bluetooth sockets" "grep -q 'org.bluez=talk' $O/permissions.txt && ! grep -qi 'features=.*bluetooth' $O/permissions.txt"
     chk "started with --system-no-talk-name=org.bluez: the world is a device without Bluetooth: no feature, no service, no adapter for an app, no helper's service started" "grep -q 'BT features false false adapter false' $O/app.txt && grep -q \"Can't find service: bluetooth_manager\" $O/manager.txt && grep -q 'broker: no Bluetooth service' $O/broker.log && ! grep -q 'hals: started ahl_bluetooth' $O/broker.log"

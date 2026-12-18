@@ -1,0 +1,112 @@
+Accessibility: the interrogating pid as the window's process names it
+
+An accessibility service asks a window's process for its nodes (IAccessibilityInteractionConnection) with the pid of the
+interrogating process, Binder.getCallingPid(). The window's process compares it with its own (AccessibilityInteraction
+Controller: is the interrogating thread its looper, which waits for the answer? then it answers on that thread at once).
+An app runs in a pid namespace of its own (AHL draft 8.3 §5) and names itself by another number: a service of the app
+that asked about the app's own window (on its main thread, as AccessibilityService does) waited for an answer queued
+behind itself until the timeout, and found no window. The connection keeps the pid of the process that added it; the pid
+goes to that process as it names it (PidNamespaces.pidSeenBy, frameworks-base-0020) when the caller is the window's own
+app, unchanged otherwise.
+
+diff --git a/services/accessibility/java/com/android/server/accessibility/AbstractAccessibilityServiceConnection.java b/services/accessibility/java/com/android/server/accessibility/AbstractAccessibilityServiceConnection.java
+index d337afa..669b6bb 100644
+--- a/services/accessibility/java/com/android/server/accessibility/AbstractAccessibilityServiceConnection.java
++++ b/services/accessibility/java/com/android/server/accessibility/AbstractAccessibilityServiceConnection.java
+@@ -718,7 +718,8 @@ abstract class AbstractAccessibilityServiceConnection extends IAccessibilityServ
+         if (!mSecurityPolicy.checkAccessibilityAccess(this)) {
+             return null;
+         }
+-        final int interrogatingPid = Binder.getCallingPid();
++        final int interrogatingPid =
++                connection.interrogatingPid(Binder.getCallingPid(), Binder.getCallingUid());
+         callback = replaceCallbackIfNeeded(callback, resolvedWindowId, interactionId,
+                 interrogatingPid, interrogatingTid);
+         final long identityToken = Binder.clearCallingIdentity();
+@@ -794,7 +795,8 @@ abstract class AbstractAccessibilityServiceConnection extends IAccessibilityServ
+         if (!mSecurityPolicy.checkAccessibilityAccess(this)) {
+             return null;
+         }
+-        final int interrogatingPid = Binder.getCallingPid();
++        final int interrogatingPid =
++                connection.interrogatingPid(Binder.getCallingPid(), Binder.getCallingUid());
+         callback = replaceCallbackIfNeeded(callback, resolvedWindowId, interactionId,
+                 interrogatingPid, interrogatingTid);
+         final long identityToken = Binder.clearCallingIdentity();
+@@ -871,7 +873,8 @@ abstract class AbstractAccessibilityServiceConnection extends IAccessibilityServ
+         if (!mSecurityPolicy.checkAccessibilityAccess(this)) {
+             return null;
+         }
+-        final int interrogatingPid = Binder.getCallingPid();
++        final int interrogatingPid =
++                connection.interrogatingPid(Binder.getCallingPid(), Binder.getCallingUid());
+         callback = replaceCallbackIfNeeded(callback, resolvedWindowId, interactionId,
+                 interrogatingPid, interrogatingTid);
+         final long identityToken = Binder.clearCallingIdentity();
+@@ -950,7 +953,8 @@ abstract class AbstractAccessibilityServiceConnection extends IAccessibilityServ
+         if (!mSecurityPolicy.checkAccessibilityAccess(this)) {
+             return null;
+         }
+-        final int interrogatingPid = Binder.getCallingPid();
++        final int interrogatingPid =
++                connection.interrogatingPid(Binder.getCallingPid(), Binder.getCallingUid());
+         callback = replaceCallbackIfNeeded(callback, resolvedWindowId, interactionId,
+                 interrogatingPid, interrogatingTid);
+         final long identityToken = Binder.clearCallingIdentity();
+@@ -1027,7 +1031,8 @@ abstract class AbstractAccessibilityServiceConnection extends IAccessibilityServ
+         if (!mSecurityPolicy.checkAccessibilityAccess(this)) {
+             return null;
+         }
+-        final int interrogatingPid = Binder.getCallingPid();
++        final int interrogatingPid =
++                connection.interrogatingPid(Binder.getCallingPid(), Binder.getCallingUid());
+         callback = replaceCallbackIfNeeded(callback, resolvedWindowId, interactionId,
+                 interrogatingPid, interrogatingTid);
+         final long identityToken = Binder.clearCallingIdentity();
+@@ -2317,7 +2322,8 @@ abstract class AbstractAccessibilityServiceConnection extends IAccessibilityServ
+                 connection = mA11yWindowManager.getPictureInPictureActionReplacingConnection();
+             }
+         }
+-        final int interrogatingPid = Binder.getCallingPid();
++        final int interrogatingPid =
++                connection.interrogatingPid(Binder.getCallingPid(), Binder.getCallingUid());
+         final long identityToken = Binder.clearCallingIdentity();
+         try {
+             // Regardless of whether or not the action succeeds, it was generated by an
+diff --git a/services/accessibility/java/com/android/server/accessibility/AccessibilityWindowManager.java b/services/accessibility/java/com/android/server/accessibility/AccessibilityWindowManager.java
+index 9e5d162..e926b00 100644
+--- a/services/accessibility/java/com/android/server/accessibility/AccessibilityWindowManager.java
++++ b/services/accessibility/java/com/android/server/accessibility/AccessibilityWindowManager.java
+@@ -1104,6 +1104,8 @@ public class AccessibilityWindowManager {
+         private final int mWindowId;
+         private final int mUserId;
+         private final IAccessibilityInteractionConnection mConnection;
++        // AHL: the process that added the connection (the window's), as this process sees it
++        private final int mPid;
+ 
+         RemoteAccessibilityConnection(int windowId,
+                 IAccessibilityInteractionConnection connection,
+@@ -1113,12 +1115,23 @@ public class AccessibilityWindowManager {
+             mUid = uid;
+             mUserId = userId;
+             mConnection = connection;
++            mPid = Binder.getCallingPid();
+         }
+ 
+         int getUid() {
+             return  mUid;
+         }
+ 
++        /**
++         * AHL: the interrogating process pid (Binder.getCallingPid(), of uid) as the window's process names it: an app runs
++         * in a pid namespace of its own (AHL draft 8.3 §5), and the window's process asks whether the interrogating
++         * thread is its own looper (AccessibilityInteractionController: then it answers on that thread, which waits for
++         * the answer). Only the window's own app can be the same process; other callers keep their pid.
++         */
++        int interrogatingPid(int pid, int uid) {
++            return uid == mUid ? com.android.server.am.PidNamespaces.pidSeenBy(mPid, pid) : pid;
++        }
++
+         String getPackageName() {
+             return mPackageName;
+         }

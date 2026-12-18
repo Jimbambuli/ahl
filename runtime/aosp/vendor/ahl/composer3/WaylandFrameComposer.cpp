@@ -47,6 +47,7 @@
 #include "cursor-shape-v1-client-protocol.h"
 #include "linux-dmabuf-unstable-v1-client-protocol.h"
 #include "presentation-time-client-protocol.h"
+#include "text-input-unstable-v3-client-protocol.h"
 #include "viewporter-client-protocol.h"
 #include "xdg-activation-v1-client-protocol.h"
 #include "xdg-decoration-unstable-v1-client-protocol.h"
@@ -89,6 +90,10 @@ constexpr uint32_t kNoOpHz = 30;
 // window of the desktop of its own, as on a device it lies over the apps for the user to answer (the crash and ANR dialogs,
 // BaseErrorDialog: TYPE_SYSTEM_ALERT, of a persistent process TYPE_SYSTEM_ERROR; TYPE_SYSTEM_DIALOG, TYPE_KEYGUARD_DIALOG)
 constexpr int32_t kTypeSystemAlert = 2003, kTypeSystemDialog = 2008, kTypeKeyguardDialog = 2009, kTypeSystemError = 2010;
+constexpr int32_t kTypeWallpaper = 2013;   // (an app's live wallpaper: behind the home screen, no window of the desktop)
+// an app's uid (Process.FIRST_APPLICATION_UID .. LAST_APPLICATION_UID of any user): its windows of no task (an overlay, its
+// own toast view) are windows of the desktop of their app
+bool appUid(int32_t uid) { return uid >= 0 && uid % 100000 >= 10000 && uid % 100000 <= 19999; }
 
 // A window that decorates itself (xdg-decoration client side, or a compositor without it): its shadow and the band around it
 // to resize it from, as the desktop's windows of that kind have them (GTK's client-side decorations: the toplevel's surface
@@ -105,19 +110,24 @@ constexpr BoxShadow kShadowUnfocused[] = {{0, 10, 5, 20}, {0, 0, 1, 13}, {0, 0, 
 constexpr int32_t kCornerRadius = 15, kBand = 12;
 constexpr int32_t kMargin = 26;   // the shadow's margin around the window: as far as a shadow reaches (1.5 blur + spread), >= the band
 
-// the window of the desktop a layer belongs to: its task's (the task id, > 0), a system dialog's of no task (minus the id
-// of the outermost layer that carries the dialog's window type, WindowManager's window surface, < 0; frameworks-native-0022,
-// frameworks-base-0035), or none (0: a layer of the display)
+// the window of the desktop a layer belongs to: its task's (the task id, > 0), a window of no task of its own (minus the id
+// of the outermost layer that carries the window's type, WindowManager's window surface, < 0; frameworks-native-0022,
+// frameworks-base-0035): a system dialog's, or an app's (its owner's uid an app's: an overlay, a toast view of its own), or
+// none (0: a layer of the display)
 int32_t windowOf(const Layer* layer) {
     if (layer->getTaskId() != 0) return layer->getTaskId();
+    const int32_t window = -static_cast<int32_t>(layer->getWindowId() & 0x7fffffff);
     switch (layer->getWindowType()) {
+        case 0:
+        case kTypeWallpaper:
+            return 0;
         case kTypeSystemAlert:
         case kTypeSystemDialog:
         case kTypeKeyguardDialog:
         case kTypeSystemError:
-            return -static_cast<int32_t>(layer->getWindowId() & 0x7fffffff);
+            return window;
         default:
-            return 0;
+            return appUid(layer->getOwnerUid()) ? window : 0;
     }
 }
 
@@ -338,9 +348,9 @@ struct WaylandFrameComposer::State {
         bool dirty = true;    // something of it is not committed yet
         uint64_t seen = 0;    // the last frame that had it
     };
-    // a window of the desktop: a task's (id > 0), or a system dialog's of no task (id < 0, windowOf): the broker knows such
-    // a window only for its caption ("dialog", "decoration", "gone"; its "move"), and its size is Android's (the desktop's
-    // sizes are not asked for)
+    // a window of the desktop: a task's (id > 0), or a window of no task (id < 0, windowOf): a system dialog's, which the
+    // broker knows only for its caption ("dialog", "decoration", "gone"; its "move"), or an app's (uid); the size of a window
+    // of no task is Android's (the desktop's sizes are not asked for)
     struct Task {
         State* st = nullptr;
         int32_t id = 0, x = 0, y = 0, w = 0, h = 0;
@@ -348,6 +358,15 @@ struct WaylandFrameComposer::State {
         wl_surface* surface = nullptr;
         xdg_surface* xsurface = nullptr;
         xdg_toplevel* toplevel = nullptr;
+        // an app's window of no task (owner's decision 18.12.2026, G3): its app's uid (0: a system dialog's). Over a window
+        // of its app that the desktop shows (parent: a task's, the topmost) it is a popup of that window that takes no grab,
+        // at Android's place relative to it (xdg_popup; its own toast view), else a toplevel of its own named as its app,
+        // the child of a window of its app where there is one (an overlay of an app without a window shown)
+        int32_t uid = 0, parent = 0;
+        xdg_popup* popup = nullptr;
+        bool dismissed = false;   // the desktop dismissed its popup (popup_done): no window until Android shows it anew
+        int32_t placedDx = INT32_MIN, placedDy = 0, placedW = 0, placedH = 0;   // its popup's place and size as positioned
+        std::set<int32_t> uids;   // a task's: the app uids of its layers (in its last frame with layers)
         wp_viewport* viewport = nullptr;
         zxdg_toplevel_decoration_v1* decoration = nullptr;
         bool configured = false, activated = false, shown = false;
@@ -587,6 +606,35 @@ struct WaylandFrameComposer::State {
     wl_data_source* clipSource = nullptr;              // the one set last, while the desktop's selection is it
     uint32_t clipSerial = 0;                           // ... with this serial
     void clipLine(const std::string& line);
+    // The desktop's text input (owner's decision 18.12.2026, G6 way A; AHL 8.3 §7: text-input-v3): the world's only input
+    // method (AhlInputMethod, no window of its own) has the focused editor, the broker's ahl.DesktopInput tells its state:
+    // "ime on HINT PURPOSE" (text-input-v3's content type), "ime off", "ime text HEX CURSOR ANCHOR" (the text around the
+    // cursor, UTF-8 in hex, byte offsets), "ime cursor X Y W H" (the insertion marker, display pixels). While an editor is on
+    // and the seat's text input focus is on a window of Android's (enter: it follows the keyboard focus), the bridge has
+    // zwp_text_input_v3 enabled with that state (surface-local logical pixels for the cursor); what the desktop's input method
+    // does comes with each done event as "ime apply BEFORE AFTER COMMIT PREEDIT BEGIN END" (bytes to delete around the cursor,
+    // the commit and the preedit in hex or "-", the preedit's cursor; text-input-v3's order of applying them is the input
+    // method's). Nothing of the text is logged
+    zwp_text_input_manager_v3* textInputs = nullptr;
+    zwp_text_input_v3* textInput = nullptr;
+    wl_surface* textSurface = nullptr;   // the text input focus (enter), a window of Android's
+    bool textWanted = false, textEnabled = false, textApplied = false;   // an editor is on; enabled; a done applied since the last state
+    bool textComposing = false;          // the last done applied left a preedit
+    std::string textShown;               // ... this one, with its cursor
+    int32_t textShownBegin = 0, textShownEnd = 0;
+    uint32_t textHint = 0, textPurpose = 0, textCommits = 0;
+    std::string textAround;              // the text around the cursor (UTF-8), "" with textAroundKnown false: none told
+    bool textAroundKnown = false;
+    int32_t textCursor = 0, textAnchor = 0;
+    bool textCursorKnown = false;
+    int32_t textCx = 0, textCy = 0, textCw = 0, textCh = 0;   // the insertion marker (display pixels)
+    std::string textCommit, textPreedit;   // the pending state of the next done
+    int32_t textBegin = 0, textEnd = 0;
+    uint32_t textBefore = 0, textAfter = 0;
+    void textLine(const std::string& line);
+    void textSync();
+    void textState();
+    void textDone(uint32_t serial);
     int32_t activeTask = 0;       // the task whose window the desktop shows active (xdg_toplevel's state activated)
     std::mutex seatMu;            // seatFocusTold and its message
     bool seatFocusTold = false;
@@ -626,6 +674,11 @@ struct WaylandFrameComposer::State {
         ALOGI("hwc3-wayland: -> broker: %s", line);
         if (tasksFd < 0) return;
         const std::string l = std::string(line) + "\n";
+        (void)send(tasksFd, l.data(), l.size(), MSG_NOSIGNAL);
+    }
+    void tellRaw(const std::string& line) {   // a line of any length, not logged (the user's text)
+        if (tasksFd < 0) return;
+        const std::string l = line + "\n";
         (void)send(tasksFd, l.data(), l.size(), MSG_NOSIGNAL);
     }
     void input(int32_t device, int32_t type, int32_t code, int32_t value) {
@@ -697,8 +750,14 @@ struct WaylandFrameComposer::State {
     void dropSurface(Plane* p);
     void dropBuffers(Plane* p);
     void commit(Task* t);
-    void createToplevel(Task* t, const std::string& title, const std::string& appId);
+    void createToplevel(Task* t, const std::string& title, const std::string& appId, xdg_toplevel* parentOf = nullptr);
     void createSystemToplevel(Task* t);
+    void makeSurfaces(Task* t);
+    // an app's window of no task: its app's name (the broker's "owner UID APPID TITLE", asked with "owner UID")
+    std::map<int32_t, std::pair<std::string, std::string>> owners;
+    std::set<int32_t> ownersAsked;
+    void placeAppWindow(Task* t);
+    xdg_positioner* positioner(Task* t, const Task* parent);
     void destroyToplevel(Task* t);
     void activateWith(Task* t);
     void refuse(int32_t id);
@@ -724,8 +783,8 @@ void surfaceConfigure(void* data, xdg_surface* xs, uint32_t serial) {
             t->configureSerial = 0;
             xdg_surface_ack_configure(xs, serial);
             // the same size: a change of the decoration, focus or states shows now (the shadow, the window's place in its
-            // surface), not with the app's next frame
-            if (t->shown && (t->inset() != t->margin || (t->margin > 0 && t->shadow.focused != t->activated))) {
+            // surface), not with the app's next frame; a popup's new place (xdg_popup.reposition) as well
+            if (t->shown && (t->popup != nullptr || t->inset() != t->margin || (t->margin > 0 && t->shadow.focused != t->activated))) {
                 t->st->commit(t);
                 wl_display_flush(t->st->dpy);
             }
@@ -788,6 +847,11 @@ void toplevelConfigure(void* data, xdg_toplevel*, int32_t width, int32_t height,
 // windows and the desktop's active one, else answered in the dialog
 void toplevelClose(void* data, xdg_toplevel*) {
     auto* t = static_cast<State::Task*>(data);
+    if (t->uid != 0) {   // an app's window of no task: Android has no close for it (its app removes it)
+        ALOGI("hwc3-wayland: task %d: the desktop's close of a window of no task of uid %d: it stays (its app removes it)", t->id,
+              t->uid);
+        return;
+    }
     if (t->system()) {
         bool top = true;
         {
@@ -805,6 +869,19 @@ void toplevelClose(void* data, xdg_toplevel*) {
     t->st->tell("close %d", t->id);
 }
 const xdg_toplevel_listener kToplevel = {.configure = toplevelConfigure, .close = toplevelClose};   // xdg_wm_base v3
+
+// an app's window of no task as a popup (State::placeAppWindow): its place is Android's (the positioner); the desktop may
+// dismiss it (popup_done): it goes until Android shows it anew (a new window)
+void popupConfigure(void*, xdg_popup*, int32_t, int32_t, int32_t, int32_t) {}
+void popupDone(void* data, xdg_popup*) {
+    auto* t = static_cast<State::Task*>(data);
+    std::scoped_lock l(t->st->mu);
+    ALOGI("hwc3-wayland: task %d: the desktop dismissed its popup: no window until Android shows it anew", t->id);
+    t->dismissed = true;
+    t->st->destroyToplevel(t);
+}
+void popupRepositioned(void*, xdg_popup*, uint32_t) {}
+const xdg_popup_listener kPopup = {popupConfigure, popupDone, popupRepositioned};
 
 // what the compositor does (it may decorate a window that asked for client side, or leave one to it that asked for server
 // side): a window it leaves to the client draws its shadow and band (from the commit that answers the configure after this),
@@ -1266,6 +1343,53 @@ void seatCapabilities(void* data, wl_seat* seat, uint32_t caps) {
 void seatName(void*, wl_seat*, const char*) {}
 const wl_seat_listener kSeat = {seatCapabilities, seatName};
 
+// ---- the desktop's text input (State::textInput)
+
+std::string hexOf(const std::string& t) {
+    if (t.empty()) return "-";
+    static const char* kDigits = "0123456789abcdef";
+    std::string h;
+    h.reserve(t.size() * 2);
+    for (char ch : t) {
+        const auto c = static_cast<uint8_t>(ch);
+        h += kDigits[c >> 4], h += kDigits[c & 15];
+    }
+    return h;
+}
+std::string fromHex(const std::string& h) {
+    std::string t;
+    if (h == "-") return t;
+    for (size_t i = 0; i + 1 < h.size(); i += 2) t += static_cast<char>(std::stoi(h.substr(i, 2), nullptr, 16));
+    return t;
+}
+void textEnter(void* data, zwp_text_input_v3*, wl_surface* s) {
+    auto* st = static_cast<State*>(data);
+    st->textSurface = s;
+    st->textSync();
+}
+void textLeave(void* data, zwp_text_input_v3*, wl_surface*) {   // the compositor ignores the text input until the next enter
+    auto* st = static_cast<State*>(data);
+    st->textSurface = nullptr;
+    if (st->textEnabled) ALOGI("hwc3-wayland: text input: the focus left Android's window");
+    st->textEnabled = false;
+    st->textComposing = false;
+    st->textCommit.clear(), st->textPreedit.clear(), st->textBefore = st->textAfter = 0;
+}
+void textPreedit(void* data, zwp_text_input_v3*, const char* text, int32_t begin, int32_t end) {
+    auto* st = static_cast<State*>(data);
+    st->textPreedit = text != nullptr ? text : "";
+    st->textBegin = begin, st->textEnd = end;
+}
+void textCommitString(void* data, zwp_text_input_v3*, const char* text) {
+    static_cast<State*>(data)->textCommit = text != nullptr ? text : "";
+}
+void textDelete(void* data, zwp_text_input_v3*, uint32_t before, uint32_t after) {
+    auto* st = static_cast<State*>(data);
+    st->textBefore = before, st->textAfter = after;
+}
+void textDoneEvent(void* data, zwp_text_input_v3*, uint32_t serial) { static_cast<State*>(data)->textDone(serial); }
+const zwp_text_input_v3_listener kTextInput = {textEnter, textLeave, textPreedit, textCommitString, textDelete, textDoneEvent};
+
 // ---- outputs: the first one's current mode and scale give the display's size and its first refresh rate; every one's
 // rate is the vsync period of a window on it when the compositor's feedback has none
 
@@ -1431,6 +1555,8 @@ void global(void* data, wl_registry* r, uint32_t name, const char* iface, uint32
         st->outputs.push_back(std::move(o));
     } else if (!strcmp(iface, wp_cursor_shape_manager_v1_interface.name)) {
         st->cursorShapes = static_cast<wp_cursor_shape_manager_v1*>(bind(&wp_cursor_shape_manager_v1_interface, 1));
+    } else if (!strcmp(iface, zwp_text_input_manager_v3_interface.name)) {
+        st->textInputs = static_cast<zwp_text_input_manager_v3*>(bind(&zwp_text_input_manager_v3_interface, 1));
     } else if (!strcmp(iface, wl_data_device_manager_interface.name)) {
         st->dataDevices = static_cast<wl_data_device_manager*>(bind(&wl_data_device_manager_interface, 3));
     } else if (!strcmp(iface, wl_seat_interface.name) && st->seat == nullptr) {
@@ -1739,15 +1865,28 @@ void State::dropShadow(Task* t) {
     d = {};
 }
 
-void State::createToplevel(Task* t, const std::string& title, const std::string& appId) {
+// a window's surface, its xdg_surface and the client target's part of it (a subsurface over its planes)
+void State::makeSurfaces(Task* t) {
     t->surface = wl_compositor_create_surface(compositor);
     t->xsurface = xdg_wm_base_get_xdg_surface(wm, t->surface);
     xdg_surface_add_listener(t->xsurface, &kSurface, t);
+    t->viewport = wp_viewporter_get_viewport(viewporter, t->surface);
+    t->target = wl_compositor_create_surface(compositor);   // over the planes (commit stacks them)
+    t->targetSub = wl_subcompositor_get_subsurface(subcompositor, t->target, t->surface);
+    t->targetViewport = wp_viewporter_get_viewport(viewporter, t->target);
+    wl_region* none = wl_compositor_create_region(compositor);   // the pointer is on the window's surface
+    wl_surface_set_input_region(t->target, none);
+    wl_region_destroy(none);
+}
+
+void State::createToplevel(Task* t, const std::string& title, const std::string& appId, xdg_toplevel* parentOf) {
+    makeSurfaces(t);
     t->toplevel = xdg_surface_get_toplevel(t->xsurface);
     t->appId = appId;
     xdg_toplevel_add_listener(t->toplevel, &kToplevel, t);
     xdg_toplevel_set_title(t->toplevel, title.c_str());
     xdg_toplevel_set_app_id(t->toplevel, appId.c_str());
+    if (parentOf != nullptr) xdg_toplevel_set_parent(t->toplevel, parentOf);
     // the decoration the broker asked for (the user's window bar; a system dialog's: the compositor's); without the
     // protocol (Mutter) the window decorates itself
     auto wish = wishes.find(t->id);
@@ -1761,17 +1900,12 @@ void State::createToplevel(Task* t, const std::string& title, const std::string&
         t->framed = true;
         ALOGI("hwc3-wayland: task %d: decoration client side (the compositor has no xdg-decoration)", t->id);
         tell("decoration %d client", t->id);
-    } else {   // a system dialog's: the broker's caption above it (no shadow or band: Android's size)
+    } else if (t->uid == 0) {   // a system dialog's: the broker's caption above it (no shadow or band: Android's size)
         ALOGI("hwc3-wayland: task %d: decoration client side (the compositor has no xdg-decoration): the broker's caption", t->id);
         tell("decoration %d client", t->id);
+    } else {   // an app's window of no task: as Android shows it, no caption (its app draws what it has)
+        ALOGI("hwc3-wayland: task %d: no decoration (the compositor has no xdg-decoration)", t->id);
     }
-    t->viewport = wp_viewporter_get_viewport(viewporter, t->surface);
-    t->target = wl_compositor_create_surface(compositor);   // over the planes (commit stacks them)
-    t->targetSub = wl_subcompositor_get_subsurface(subcompositor, t->target, t->surface);
-    t->targetViewport = wp_viewporter_get_viewport(viewporter, t->target);
-    wl_region* none = wl_compositor_create_region(compositor);   // the pointer is on the toplevel's surface
-    wl_surface_set_input_region(t->target, none);
-    wl_region_destroy(none);
     if (t->system()) {   // Android's size: the desktop is asked not to change it
         xdg_toplevel_set_min_size(t->toplevel, logical(t->w), logical(t->h));
         xdg_toplevel_set_max_size(t->toplevel, logical(t->w), logical(t->h));
@@ -1795,7 +1929,69 @@ void State::createSystemToplevel(Task* t) {
     createToplevel(t, systemTitle, systemAppId);
 }
 
+// An app's window of no task (owner's decision 18.12.2026, G3; mu held): over the topmost window of its app that the desktop
+// shows, a popup of that window at Android's place relative to it, which takes no grab (B: its own toast view, an overlay
+// while the app is in front); else a toplevel of its own named as its app, once the broker told the app of the uid, the
+// child of a window of its app where there is one (A: an overlay of an app without a window shown). It is not activated:
+// whether it takes the focus is the compositor's policy (it shows over the app, as on a device)
+void State::placeAppWindow(Task* t) {
+    if (t->surface != nullptr || t->dismissed) return;
+    Task* parent = nullptr;   // the topmost window of its app the desktop shows
+    Task* any = nullptr;      // ... or any window of its app
+    for (auto& [id, o] : tasks) {
+        if (id <= 0 || o->toplevel == nullptr || o->uids.count(t->uid) == 0) continue;
+        if (any == nullptr || o->z > any->z) any = o.get();
+        if (o->configured && !o->hidden && !o->covered() && (parent == nullptr || o->z > parent->z)) parent = o.get();
+    }
+    if (parent != nullptr) {
+        makeSurfaces(t);
+        t->parent = parent->id;
+        xdg_positioner* p = positioner(t, parent);
+        t->popup = xdg_surface_get_popup(t->xsurface, parent->xsurface, p);
+        xdg_positioner_destroy(p);
+        xdg_popup_add_listener(t->popup, &kPopup, t);
+        wl_surface_commit(t->surface);   // no buffer: asks for the first configure
+        ALOGI("hwc3-wayland: task %d: an xdg_popup of task %d (its app's window, uid %d) at %d,%d on it, %dx%d, %.1f ms after its"
+              " first layers", t->id, parent->id, t->uid, t->x - parent->x, t->y - parent->y, t->w, t->h,
+              static_cast<double>(nowNs() - t->seenAt) / 1e6);
+        return;
+    }
+    auto named = owners.find(t->uid);
+    if (named == owners.end()) {
+        if (ownersAsked.insert(t->uid).second) tell("owner %d", t->uid);
+        ALOGI("hwc3-wayland: task %d: no window of uid %d shown: a toplevel of its own once the broker named its app", t->id, t->uid);
+        return;
+    }
+    createToplevel(t, named->second.second, named->second.first, any != nullptr ? any->toplevel : nullptr);
+    if (any != nullptr) ALOGI("hwc3-wayland: task %d: the child of task %d's window (xdg_toplevel.set_parent)", t->id, any->id);
+}
+
+// a popup's place: its window geometry at Android's offset from its parent's (logical pixels), Android's size; where the
+// output has no room the desktop slides it onto it
+xdg_positioner* State::positioner(Task* t, const Task* parent) {
+    t->placedDx = static_cast<int32_t>(std::lround((t->x - parent->x) / scale));
+    t->placedDy = static_cast<int32_t>(std::lround((t->y - parent->y) / scale));
+    t->placedW = logical(t->w), t->placedH = logical(t->h);
+    xdg_positioner* p = xdg_wm_base_create_positioner(wm);
+    xdg_positioner_set_size(p, t->placedW, t->placedH);
+    xdg_positioner_set_anchor_rect(p, 0, 0, 1, 1);
+    xdg_positioner_set_anchor(p, XDG_POSITIONER_ANCHOR_TOP_LEFT);
+    xdg_positioner_set_gravity(p, XDG_POSITIONER_GRAVITY_BOTTOM_RIGHT);
+    xdg_positioner_set_offset(p, t->placedDx, t->placedDy);
+    xdg_positioner_set_constraint_adjustment(p, XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_SLIDE_X |
+                                                XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_SLIDE_Y);
+    return p;
+}
+
+// a window's surfaces go (a task's removed, a window of no task gone, a popup dismissed); first its popups, which are
+// placed anew (placeAppWindow) with the next frame
 void State::destroyToplevel(Task* t) {
+    if (t->surface == nullptr) return;
+    for (auto& [id, o] : tasks)
+        if (o->popup != nullptr && o->parent == t->id) {
+            ALOGI("hwc3-wayland: task %d: its parent's window goes: its popup too", id);
+            destroyToplevel(o.get());
+        }
     if (pointerTask == t) pointerTask = nullptr, band = 0, hovering = false;
     if (activeTask == t->id) {
         activeTask = 0;
@@ -1810,10 +2006,15 @@ void State::destroyToplevel(Task* t) {
     wl_surface_destroy(t->target);
     dropShadow(t);
     wp_viewport_destroy(t->viewport);
-    xdg_toplevel_destroy(t->toplevel);
+    if (t->toplevel != nullptr) xdg_toplevel_destroy(t->toplevel);
+    if (t->popup != nullptr) xdg_popup_destroy(t->popup);
     xdg_surface_destroy(t->xsurface);
     wl_surface_destroy(t->surface);
-    ALOGI("hwc3-wayland: task %d: xdg_toplevel destroyed", t->id);
+    ALOGI("hwc3-wayland: task %d: %s destroyed", t->id, t->toplevel != nullptr ? "xdg_toplevel" : "xdg_popup");
+    t->surface = nullptr, t->xsurface = nullptr, t->toplevel = nullptr, t->popup = nullptr, t->decoration = nullptr;
+    t->viewport = nullptr, t->target = nullptr, t->targetSub = nullptr, t->targetViewport = nullptr;
+    t->configured = false, t->shown = false, t->activated = false, t->subsurfaces = 0, t->margin = 0, t->dirty = true;
+    t->parent = 0, t->placedDx = INT32_MIN;
 }
 
 // The task's icon on its toplevel (mu held; applies with the toplevel's next commit): one buffer of the broker's pixels
@@ -1854,11 +2055,12 @@ void State::outputDone(Output* o) {
     scale = now;
     tell("scale %ld", std::lround(scale * 120));
     for (auto& [id, t] : tasks) {
-        if (t->toplevel == nullptr) continue;
+        if (t->surface == nullptr) continue;
         t->dirty = true;
         for (auto& [layer, p] : planes)
             if (p->task == id) p->dirty = true;
-        if (t->system()) {
+        if (t->popup != nullptr) {   // its place and size anew (commit)
+        } else if (t->system()) {
             xdg_toplevel_set_min_size(t->toplevel, logical(t->w), logical(t->h));
             xdg_toplevel_set_max_size(t->toplevel, logical(t->w), logical(t->h));
         } else if (!t->maximized && !t->fullscreen && !t->tiled) {   // (the desktop's configure sizes those)
@@ -2160,7 +2362,107 @@ void State::releaseHeld() {
 // the window bar asks of the desktop (request). The bridge tells back "decoration ID client|server" (what the compositor
 // does; client also without the protocol) and "state ID [maximized] [fullscreen] [tiled]"; of a system dialog's window (ID
 // < 0) "dialog ID W H" (made, a new size: display pixels), "decoration ID client|server" and "gone ID", for its caption, which
-// asks "move ID"
+// asks "move ID"; of an app's window of no task that is a toplevel of its own "owner UID", answered "owner UID APPID TITLE"
+// (the app of UID, the window's name)
+// the broker's "ime ..." (State::textInput)
+void State::textLine(const std::string& line) {
+    uint32_t hint = 0, purpose = 0;
+    int32_t a = 0, b = 0, c = 0, d = 0, n = 0;
+    if (sscanf(line.c_str(), "ime on %u %u", &hint, &purpose) == 2) {
+        const bool again = textWanted;
+        textWanted = true;
+        textHint = hint, textPurpose = purpose;
+        textAroundKnown = textCursorKnown = false;   // a new editor (or the same one restarted): its state comes anew
+        if (again && textEnabled) {   // another editor: enabled anew (text-input-v3: enable at each change of the active input)
+            zwp_text_input_v3_disable(textInput);
+            zwp_text_input_v3_commit(textInput);
+            textCommits++;
+            textEnabled = false;
+        }
+        textSync();
+    } else if (line == "ime off") {
+        textWanted = false;
+        textSync();
+    } else if (sscanf(line.c_str(), "ime text %n%*s %d %d", &n, &a, &b) == 2) {
+        const size_t at = static_cast<size_t>(n);
+        textAround = fromHex(line.substr(at, line.find(' ', at) - at));
+        textCursor = a, textAnchor = b;
+        textAroundKnown = true;
+        textState();
+    } else if (sscanf(line.c_str(), "ime cursor %d %d %d %d", &a, &b, &c, &d) == 4) {
+        textCx = a, textCy = b, textCw = c, textCh = d;
+        textCursorKnown = true;
+        textState();
+    }
+}
+
+// text input enabled while an editor is on and a window of Android's has the text input focus
+void State::textSync() {
+    if (textInput == nullptr) return;
+    const bool want = textWanted && textSurface != nullptr;
+    if (want == textEnabled) return;
+    if (want) {
+        zwp_text_input_v3_enable(textInput);
+        textEnabled = true;
+        textComposing = false;
+        const Task* t = taskOf(textSurface);
+        ALOGI("hwc3-wayland: text input enabled on task %d: hint 0x%x purpose %u", t ? t->id : 0, textHint, textPurpose);
+        textApplied = false;
+        textState();   // its state, committed with the enable
+    } else {
+        zwp_text_input_v3_disable(textInput);
+        zwp_text_input_v3_commit(textInput);
+        textCommits++;
+        textEnabled = false;
+        ALOGI("hwc3-wayland: text input disabled");
+    }
+}
+
+// the editor's state to the compositor (text-input-v3: double-buffered, applied with the commit)
+void State::textState() {
+    if (!textEnabled) return;
+    zwp_text_input_v3_set_content_type(textInput, textHint, textPurpose);
+    if (textAroundKnown) {
+        zwp_text_input_v3_set_surrounding_text(textInput, textAround.c_str(), textCursor, textAnchor);
+        zwp_text_input_v3_set_text_change_cause(textInput, textApplied ? ZWP_TEXT_INPUT_V3_CHANGE_CAUSE_INPUT_METHOD
+                                                                       : ZWP_TEXT_INPUT_V3_CHANGE_CAUSE_OTHER);
+    }
+    textApplied = false;
+    const Task* t = textSurface != nullptr ? taskOf(textSurface) : nullptr;
+    if (textCursorKnown && t != nullptr) {   // display pixels -> the window's surface (logical), as the pointer's inverse
+        const int32_t x = static_cast<int32_t>(std::lround((textCx - t->x) / scale)) + t->margin;
+        const int32_t y = static_cast<int32_t>(std::lround((textCy - t->y) / scale)) + t->margin;
+        const int32_t w = std::max(1, static_cast<int32_t>(std::lround(textCw / scale)));
+        const int32_t h = std::max(1, static_cast<int32_t>(std::lround(textCh / scale)));
+        zwp_text_input_v3_set_cursor_rectangle(textInput, x, y, w, h);
+        ALOGI("hwc3-wayland: text input: the cursor at %d,%d %dx%d on task %d", x, y, w, h, t->id);
+    }
+    zwp_text_input_v3_commit(textInput);
+    textCommits++;
+}
+
+// what the desktop's input method did, to the world's input method (it applies it in text-input-v3's order)
+void State::textDone(uint32_t serial) {
+    const bool any = !textCommit.empty() || !textPreedit.empty() || textBefore != 0 || textAfter != 0 || textComposing;
+    // the same preedit again and nothing else (a compositor tells the input method's state anew after each of the client's
+    // commits, KWin: with an older serial): nothing changes, not applied again (it would replace the editor's composing text
+    // with itself, and its new state would be told and answered again)
+    const bool same = textCommit.empty() && textBefore == 0 && textAfter == 0 && textComposing && textPreedit == textShown &&
+                      textBegin == textShownBegin && textEnd == textShownEnd;
+    if (textEnabled && any && !same) {
+        char nums[64];
+        snprintf(nums, sizeof(nums), " %d %d", textBegin, textEnd);
+        tellRaw("ime apply " + std::to_string(textBefore) + " " + std::to_string(textAfter) + " " + hexOf(textCommit) + " " +
+                hexOf(textPreedit) + nums);
+        ALOGI("hwc3-wayland: text input: done %u (%u commits): delete %u/%u bytes, commit %zu bytes, preedit %zu bytes", serial,
+              textCommits, textBefore, textAfter, textCommit.size(), textPreedit.size());
+        textApplied = true;
+        textComposing = !textPreedit.empty();
+        textShown = textPreedit, textShownBegin = textBegin, textShownEnd = textEnd;
+    }
+    textCommit.clear(), textPreedit.clear(), textBegin = textEnd = 0, textBefore = textAfter = 0;
+}
+
 void State::taskLine(const std::string& line) {
     if (line.rfind("clip ", 0) == 0) {
         clipLine(line);
@@ -2170,6 +2472,10 @@ void State::taskLine(const std::string& line) {
         dragLine(line);
         return;
     }
+    if (line.rfind("ime ", 0) == 0) {
+        textLine(line);
+        return;
+    }
     int32_t id = 0, n = 0;
     char appId[256];
     if (sscanf(line.c_str(), "system %255s %n", appId, &n) == 1) {   // the system dialogs' windows' app id and title
@@ -2177,7 +2483,15 @@ void State::taskLine(const std::string& line) {
         systemAppId = appId;
         systemTitle = n > 0 ? line.c_str() + n : "";
         for (auto& [w, t] : tasks)
-            if (t->system() && t->toplevel == nullptr) createSystemToplevel(t.get());
+            if (t->system() && t->uid == 0 && t->toplevel == nullptr) createSystemToplevel(t.get());
+        return;
+    }
+    int32_t uid = 0;
+    if (sscanf(line.c_str(), "owner %d %255s %n", &uid, appId, &n) == 2) {   // the app of a uid: its windows of no task
+        std::unique_lock l(mu);
+        owners[uid] = {appId, n > 0 ? line.c_str() + n : ""};
+        for (auto& [w, t] : tasks)
+            if (t->uid == uid && t->missingSince == 0) placeAppWindow(t.get());
         return;
     }
     if (sscanf(line.c_str(), "removed %d", &id) == 1 || sscanf(line.c_str(), "home %d", &id) == 1) {
@@ -2356,6 +2670,11 @@ std::map<int32_t, std::array<int32_t, 5>> State::bounds(Display* display) const 
 // before it had a window gets one with the name told when its layers come. Android's top task is the one with the highest layer.
 void State::layout(Display* display, int64_t now) {
     const std::map<int32_t, std::array<int32_t, 5>> seen = bounds(display);
+    std::map<int32_t, std::set<int32_t>> uids;   // the app uids of each window's layers (frameworks-native-0022)
+    for (Layer* layer : display->getOrderedLayers()) {
+        const int32_t id = windowOf(layer);
+        if (id != 0 && appUid(layer->getOwnerUid())) uids[id].insert(layer->getOwnerUid());
+    }
     for (auto& [id, t] : tasks)
         if (seen.count(id) == 0 && t->missingSince == 0) t->missingSince = now;
     int32_t top = 0, topZ = INT32_MIN;
@@ -2377,6 +2696,10 @@ void State::layout(Display* display, int64_t now) {
         }
         const bool resized = b[2] - x != t->w || b[3] - y != t->h;
         t->x = x, t->y = y, t->w = b[2] - x, t->h = b[3] - y, t->z = b[4], t->missingSince = 0;
+        if (auto u = uids.find(id); u != uids.end()) t->uids = u->second;
+        // a window of no task of an app's uid (one owner per window: WindowManager's of its content) is the app's; a system
+        // dialog's type with it is an app's too (TYPE_SYSTEM_ALERT of an app of target SDK < 26)
+        if (fresh && id < 0 && !t->uids.empty()) t->uid = *t->uids.begin();
         if (t->hidden) {   // Android shows the hidden task again: its window shows its frames again
             t->hidden = false;
             ALOGI("hwc3-wayland: task %d: layers again, its window shows them", id);
@@ -2385,9 +2708,13 @@ void State::layout(Display* display, int64_t now) {
         if (t->system() && t->toplevel != nullptr && resized) {   // Android's new size (createToplevel)
             xdg_toplevel_set_min_size(t->toplevel, logical(t->w), logical(t->h));
             xdg_toplevel_set_max_size(t->toplevel, logical(t->w), logical(t->h));
-            tell("dialog %d %d %d", id, t->w, t->h);
+            if (t->uid == 0) tell("dialog %d %d %d", id, t->w, t->h);
         }
-        if (fresh) {   // no window before the broker told its app: the home task gets none (draft 7.2 §8)
+        if (t->uid != 0) {   // an app's window of no task: placed below, once its app's windows are known in this frame
+            if (fresh)
+                ALOGI("hwc3-wayland: task %d: a window of no task of uid %d, first layers at monotonic %" PRId64 " ms", id, t->uid,
+                      now / 1000000);
+        } else if (fresh) {   // no window before the broker told its app: the home task gets none (draft 7.2 §8)
             auto named = told.find(id);
             if (t->system()) {   // a dialog of the system: no broker's word on it, the system's app id
                 ALOGI("hwc3-wayland: task %d: a system dialog of no task, first layers at monotonic %" PRId64 " ms", id,
@@ -2403,6 +2730,8 @@ void State::layout(Display* display, int64_t now) {
         }
         if (id > 0 && b[4] > topZ) topZ = b[4], top = id;
     }
+    for (auto& [id, t] : tasks)   // when it comes, and anew when its parent's window went
+        if (t->uid != 0 && seen.count(id) != 0) placeAppWindow(t.get());
     if (top != 0 && top != topTask) {   // Android brought a task to the front: the desktop decides (activation, §9)
         topTask = top;
         Task* t = tasks[top].get();
@@ -2581,6 +2910,21 @@ void State::commit(Task* t) {
         t->resizing = false;
         resize(t);
     }
+    if (t->popup != nullptr) {   // Android moved it on its parent or sized it anew: the desktop places it anew
+        auto parent = tasks.find(t->parent);
+        if (parent != tasks.end() && parent->second->surface != nullptr &&
+            (std::lround((t->x - parent->second->x) / scale) != t->placedDx ||
+             std::lround((t->y - parent->second->y) / scale) != t->placedDy || logical(t->w) != t->placedW ||
+             logical(t->h) != t->placedH)) {
+            if (xdg_popup_get_version(t->popup) >= XDG_POPUP_REPOSITION_SINCE_VERSION) {
+                xdg_positioner* p = positioner(t, parent->second.get());
+                xdg_popup_reposition(t->popup, p, 0);
+                xdg_positioner_destroy(p);
+                ALOGI("hwc3-wayland: task %d: its popup at %d,%d on task %d, %dx%d", t->id, t->placedDx, t->placedDy, t->parent,
+                      t->placedW, t->placedH);
+            }
+        }
+    }
     const int32_t m = t->inset();
     const bool moved = m != t->margin;   // the window's place in its surface changed: every subsurface moves with it
     if (moved)
@@ -2692,9 +3036,9 @@ void State::commit(Task* t) {
         // attach's offset, wl_surface version 4: the compositor moves the window by it), so the dialog's pixels stay where
         // the desktop has them while its bounds grow at the top or left (the broker's caption above the dialog, G10) or
         // Android moves it (its animations; Mutter 51 applies an offset only with a new window geometry, a size: it leaves
-        // the window where it is for a move alone); a task's window is placed by the desktop alone
+        // the window where it is for a move alone); a task's window is placed by the desktop alone, a popup by its positioner
         int32_t dx = 0, dy = 0;
-        if (t->system() && t->shown) {
+        if (t->system() && t->shown && t->popup == nullptr) {
             dx = static_cast<int32_t>(std::lround(t->x / scale) - std::lround(t->placedX / scale));
             dy = static_cast<int32_t>(std::lround(t->y / scale) - std::lround(t->placedY / scale));
             if (dx != 0 || dy != 0) ALOGI("hwc3-wayland: task %d: moved by %d,%d on the desktop, as on the display", t->id, dx, dy);
@@ -2755,9 +3099,9 @@ void State::loop() {
                     ++it;
                     continue;
                 }
-                if (it->second->toplevel != nullptr) {
+                if (it->second->surface != nullptr) {
                     destroyToplevel(it->second.get());
-                    tell("gone %d", it->first);   // (a system dialog's: its caption goes)
+                    if (it->second->uid == 0) tell("gone %d", it->first);   // (a system dialog's: its caption goes)
                 } else {
                     ALOGI("hwc3-wayland: task %d: gone before the broker told its app, no window", it->first);
                 }
@@ -2766,7 +3110,8 @@ void State::loop() {
                 it = tasks.erase(it);
             }
             for (auto& [id, t] : tasks) {   // not told in time: no window (no makeshift one), a loud error
-                if (t->toplevel != nullptr || t->overdue || t->missingSince != 0 || now - t->seenAt < kToldWithinNs) continue;
+                if (t->surface != nullptr || t->dismissed || t->overdue || t->missingSince != 0 || now - t->seenAt < kToldWithinNs)
+                    continue;
                 t->overdue = true;
                 ALOGE("hwc3-wayland: task %d: the broker's desktop tasks (%s) did not tell its app in %" PRId64
                       " ms: no window until they do", id, tasksFd >= 0 ? "connected" : "not connected",
@@ -2891,6 +3236,10 @@ HWC3::Error WaylandFrameComposer::init() {
         s.dataDevice = wl_data_device_manager_get_data_device(s.dataDevices, s.seat);
         wl_data_device_add_listener(s.dataDevice, &kDataDevice, &s);
     }
+    if (s.textInputs != nullptr && s.seat != nullptr) {   // the desktop's text input (State::textInput)
+        s.textInput = zwp_text_input_manager_v3_get_text_input(s.textInputs, s.seat);
+        zwp_text_input_v3_add_listener(s.textInput, &kTextInput, &s);
+    }
     if (s.xdgOutputs != nullptr) {   // the outputs' logical sizes
         for (auto& o : s.outputs) zxdg_output_v1_add_listener(zxdg_output_manager_v1_get_xdg_output(s.xdgOutputs, o->wl), &kXdgOutput, o.get());
         wl_display_roundtrip(s.dpy);
@@ -2906,11 +3255,11 @@ HWC3::Error WaylandFrameComposer::init() {
     s.touchWidth = ::android::base::GetIntProperty<int32_t>("ro.input.event_hub_width", kNoOpWidth);
     s.touchHeight = ::android::base::GetIntProperty<int32_t>("ro.input.event_hub_height", kNoOpHeight);
     ALOGI("hwc3-wayland: connected; decoration %s, activation %s, seat %s, presentation %s (clock %u); outputs %zu, the"
-          " first %dx%d scale %d %d mHz: display %dx%d, logical %dx%d, scale %.3f",
+          " first %dx%d scale %d %d mHz: display %dx%d, logical %dx%d, scale %.3f; text input %s",
           s.decorations ? "yes" : "no", s.activation ? "yes" : "no", s.seat ? "yes" : "no", s.presentation ? "yes" : "no",
           s.presentationClock, s.outputs.size(), first ? first->width : 0, first ? first->height : 0,
           first ? first->scale : 1, first ? first->mhz : 0, s.displayWidth, s.displayHeight, first ? first->logicalWidth : 0,
-          first ? first->logicalHeight : 0, s.scale);
+          first ? first->logicalHeight : 0, s.scale, s.textInput ? "yes" : "no (the compositor has no zwp_text_input_v3)");
     s.tasksPath = ::android::base::GetProperty("ro.vendor.hwcomposer.wayland.tasks", "/dev/socket/desktop/tasks");
     s.inputPath = ::android::base::GetProperty("ro.input.event_hub_socket", "/dev/socket/desktop/input");
     if (pipe2(s.wake, O_CLOEXEC | O_NONBLOCK) != 0) return HWC3::Error::NoResources;

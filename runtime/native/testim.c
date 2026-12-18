@@ -1,6 +1,7 @@
 // Test input method of the tests (zwp_input_method_v1, the protocol KWin speaks to the input method it starts with
 // --inputmethod; Maliit, plasma-keyboard and IBus/Fcitx use the same). Logs what the focused text field reports and,
-// on the first activation, composes like an input method: preedit "ü", preedit "üb", commit "über".
+// on the first activation, composes like an input method: preedit "ü", preedit "üb", commit "über", then deletes the 2
+// bytes before the cursor and commits "erall" ("überall").
 // Log file: $TESTIM_LOG (default stderr).
 #define _GNU_SOURCE
 #include <poll.h>
@@ -74,6 +75,12 @@ static void run_step(void) {
         zwp_input_method_context_v1_preedit_string(ctx, serial, "", "");
         zwp_input_method_context_v1_commit_string(ctx, serial, "\xc3\xbc" "ber");
         LOG("sent commit \"\xc3\xbc" "ber\"");
+        step++; arm(800);
+    } else if (step == 3) {
+        // the text around the cursor in UTF-8 bytes: "er" before it deleted, "erall" committed ("überall")
+        zwp_input_method_context_v1_delete_surrounding_text(ctx, -2, 2);
+        zwp_input_method_context_v1_commit_string(ctx, serial, "erall");
+        LOG("sent delete 2 before, commit \"erall\"");
         step++;
     }
 }

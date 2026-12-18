@@ -33,7 +33,7 @@ final class Hals {
     /** uids of the rc files' users (system/core/libcutils/include/private/android_filesystem_config.h) */
     private static final Map<String, Integer> AID = Map.ofEntries(Map.entry("system", 1000), Map.entry("media", 1013), Map.entry("keystore", 1017),
             Map.entry("mediaex", 1040), Map.entry("audioserver", 1041), Map.entry("mediacodec", 1046), Map.entry("cameraserver", 1047),
-            Map.entry("gps", 1021), Map.entry("lmkd", 1069), Map.entry("gpu_service", 1072), Map.entry("artd", 1082), Map.entry("nobody", 9999));
+            Map.entry("gps", 1021), Map.entry("radio", 1001), Map.entry("lmkd", 1069), Map.entry("gpu_service", 1072), Map.entry("artd", 1082), Map.entry("nobody", 9999));
     /** What of /data a service's domain uses on a device that its rc file does not name (system/sepolicy), by service:
      *  idmap2d writes the overlays' idmaps to /data/resource-cache, which init.rc makes for it (mkdir 0771 system system;
      *  idmap.te: resource_cache_data_file), and reads the overlays and their targets installed in /data/app (apk_data_file) */
@@ -56,12 +56,15 @@ final class Hals {
         boolean sensors;   // AOSP's sensors multi-HAL: started through the sensors helper (box.sh hal), the side of the desktop's sensors
         boolean bluetooth; // AHL's service ahl.bluetooth: started through the Bluetooth helper (box.sh hal), the side of the desktop's BlueZ
         boolean location;  // AHL's GNSS HAL: started through the location helper (box.sh hal), the side of the desktop's location
+        boolean modem;     // AHL's radio HAL: started through the modem helper (box.sh hal), the side of the desktop's ModemManager
         String seclabel;   // "seclabel CONTEXT": its SELinux domain; without it the policy's transition from init's (domain())
         Process process;
         long started;         // SystemClock.uptimeMillis() of its last start
         boolean restarting;   // exited, its next start is due (init's SVC_RESTARTING)
         boolean restart;      // killed by a restart command: it starts again even if oneshot (init's SVC_RESTART)
         boolean stopped;      // ended by ctl.stop: not started again until ctl.start (init's SVC_DISABLED)
+        boolean failed;       // exited too often (FATAL_CRASH_*): not started again in this world
+        final ArrayDeque<Long> exits = new ArrayDeque<>();   // uptimeMillis of its exits within FATAL_CRASH_WINDOW_MS
         Rc(String name, List<String> argv, int uid) { this.name = name; this.argv = argv; this.uid = uid; }
     }
     /** the device build's composer3 service (device/generic/goldfish hals/hwc3/hwc3.rc): AHL's Wayland bridge (AHL draft 7.2 §8) */
@@ -75,6 +78,8 @@ final class Hals {
     private static final String BLUETOOTH = "ahl_bluetooth";
     /** AHL's GNSS HAL (aosp/vendor/ahl/hal/gnss/ahl_gnss.rc) */
     private static final String GNSS = "vendor.gnss-ahl";
+    /** AHL's radio HAL (aosp/vendor/ahl/hal/radio/ahl_radio.rc) */
+    private static final String RADIO = "vendor.radio-ahl";
     private static Set<String> declared;
     private static Set<String> frameworkDeclared;
     private static List<Rc> services;
@@ -123,7 +128,8 @@ final class Hals {
     static synchronized void start(String name) {
         if (!declared(name)) return;
         if (services == null) services = readRcFiles(new File("/vendor/etc/init"), null);
-        for (Rc s : services) if (s.process == null || !s.process.isAlive()) {
+        // one about to restart starts at its time (init's restart_period, reaped), one that failed not at all
+        for (Rc s : services) if ((s.process == null || !s.process.isAlive()) && !s.restarting && !s.failed) {
             try { LAUNCHER.submit(() -> { launch(s); return null; }).get(); }
             catch (InterruptedException | java.util.concurrent.ExecutionException e) {
                 D.log("hals: cannot start " + s.name + ": " + (e.getCause() != null ? e.getCause() : e));
@@ -159,7 +165,7 @@ final class Hals {
      *  lives. A lazy service ends itself when it has no clients (ClientCallbacks), and is started again here when asked for. */
     static synchronized void startLazy(String name) {
         Rc s = lazyRc(name);
-        if (s == null || (s.process != null && s.process.isAlive())) return;
+        if (s == null || (s.process != null && s.process.isAlive()) || s.restarting || s.failed) return;
         try { LAUNCHER.submit(() -> { launch(s); return null; }).get(); NATIVE_UIDS.add(s.uid); }
         catch (InterruptedException | java.util.concurrent.ExecutionException e) {
             D.log("hals: cannot start " + s.name + ": " + (e.getCause() != null ? e.getCause() : e));
@@ -257,6 +263,14 @@ final class Hals {
         Thread t = new Thread(r, "hals-restart"); t.setDaemon(true); return t;
     });
 
+    /** init's fatal crash window (Service::Reap: fatal_crash_window_ 4 minutes, more than 4 crashes): there a critical
+     *  service reboots the device; here a service that exits more often than that within the window, unasked, is not
+     *  started again in this world, neither by its restart nor by a lookup (a NAMED DEVIATION: on a device a service that is
+     *  not critical restarts for ever; a HAL in such a loop, R12D b1-b4: the radio HAL aborting at every start, filled the
+     *  desktop with crash reports). ctl.start starts it again. */
+    private static final long FATAL_CRASH_WINDOW_MS = 4 * 60_000;
+    private static final int FATAL_CRASH_COUNT = 4;
+
     /** init's Service::Reap for a service whose process p exited */
     private static synchronized void reaped(Rc s, Process p) {
         if (s.process != p) return;
@@ -265,6 +279,16 @@ final class Hals {
         s.restart = false;
         if (s.stopped) { status(s, "stopped"); D.log("hals: " + s.name + " stopped"); return; }
         if (s.oneshot && !commanded) { status(s, "stopped"); D.log("hals: " + s.name + " exited"); return; }
+        if (!commanded) {
+            long now = android.os.SystemClock.uptimeMillis();
+            s.exits.addLast(now);
+            while (!s.exits.isEmpty() && s.exits.peekFirst() < now - FATAL_CRASH_WINDOW_MS) s.exits.removeFirst();
+            if (s.exits.size() > FATAL_CRASH_COUNT) {
+                s.failed = true; s.restarting = false; status(s, "stopped");
+                D.log("hals: " + s.name + " exited " + s.exits.size() + " times within 4 minutes: not started again in this world");
+                return;
+            }
+        }
         s.restarting = true;
         status(s, "restarting");
         D.log("hals: " + s.name + " exited, restarting");
@@ -324,12 +348,27 @@ final class Hals {
                         java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(cc.getInputStream()))) {
                     String m = r.readLine();
                     int eq = m == null ? -1 : m.indexOf('=');
-                    if (eq > 0) handler.execute(() -> control(m.substring(0, eq), m.substring(eq + 1)));
+                    if (eq > 0 && m.substring(0, eq).equals(CONTEXT_OF)) {   // answered here, at once: the property service waits
+                        cc.getOutputStream().write((contextOf(m.substring(eq + 1)) + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    } else if (eq > 0) handler.execute(() -> control(m.substring(0, eq), m.substring(eq + 1)));
                 } catch (java.io.IOException e) { D.log("hals: control: " + e); }
             }
         }, "hals-control-accept");
         t.setDaemon(true);
         t.start();
+    }
+
+    /** The property service's question for a sender of the sandbox of the system's packages (ahl_property_area: its socket
+     *  property_service_apps), "ahl.context_of=PID" (the pid as this process sees it): "UID CONTEXT", the Android uid the
+     *  system zygote forked the process (or its nearest forked ancestor) for, and the SELinux context seapp_contexts gives
+     *  it there, for the uid radio alone (owner's decision P1 of 18.12.2026: the phone process sets the properties of
+     *  telephony); "-" for every other uid, and "-1 -" for a process without a record. */
+    static final String CONTEXT_OF = "ahl.context_of";
+
+    static String contextOf(String pid) {
+        int uid;
+        try { uid = Rpc.uidOf(Integer.parseInt(pid.trim())); } catch (NumberFormatException e) { uid = -1; }
+        return uid + " " + (uid >= 0 && android.os.UserHandle.getAppId(uid) == android.os.Process.PHONE_UID ? Broker.Sm.RADIO_CONTEXT : "-");
     }
 
     private static synchronized void control(String msg, String name) {
@@ -339,7 +378,7 @@ final class Hals {
         switch (msg) {
             case "ctl.start":   // Service::Start: a running one is left as it is
                 if (p != null && p.isAlive()) return;
-                s.stopped = false; s.restarting = false;
+                s.stopped = false; s.restarting = false; s.failed = false; s.exits.clear();
                 try { LAUNCHER.submit(() -> { launch(s); return null; }).get(); }
                 catch (InterruptedException | java.util.concurrent.ExecutionException e) {
                     D.log("hals: cannot start " + s.name + ": " + (e.getCause() != null ? e.getCause() : e));
@@ -383,6 +422,7 @@ final class Hals {
         if (s.sensors) pb.environment().put("AHL_HAL_SENSORS", "1");    // box.sh hal: its sensors helper (ahl_sensors)
         if (s.bluetooth) pb.environment().put("AHL_HAL_BLUETOOTH", "1");   // box.sh hal: its Bluetooth helper (ahl_bluetooth)
         if (s.location) pb.environment().put("AHL_HAL_LOCATION", "1");     // box.sh hal: its location helper (ahl_location)
+        if (s.modem) pb.environment().put("AHL_HAL_MODEM", "1");           // box.sh hal: its modem helper (ahl_modem)
         String domain = domain(s);
         if (domain != null) pb.environment().put("AHL_HAL_DOMAIN", domain);   // box.sh hal: AOSP's policy decides its SELinux checks
         Process p = s.process = pb.start();
@@ -477,7 +517,7 @@ final class Hals {
         Integer uid = AID.get(user);
         if (uid != null) {
             Rc s = new Rc(name, argv, uid); s.aidl = aidl; s.allData = allData; s.chown = chown; s.kill = kill; s.gpu = gpu; s.net = net; s.sockets = sockets;
-            s.display = name.equals(COMPOSER); s.vaapi = name.equals(CODEC2); s.camera = name.equals(CAMERA); s.sensors = name.equals(SENSORS); s.bluetooth = name.equals(BLUETOOTH); s.location = name.equals(GNSS); s.oneshot = oneshot; s.onrestart = onrestart; s.seclabel = seclabel;
+            s.display = name.equals(COMPOSER); s.vaapi = name.equals(CODEC2); s.camera = name.equals(CAMERA); s.sensors = name.equals(SENSORS); s.bluetooth = name.equals(BLUETOOTH); s.location = name.equals(GNSS); s.modem = name.equals(RADIO); s.oneshot = oneshot; s.onrestart = onrestart; s.seclabel = seclabel;
             return s;
         }
         D.log("hals: " + name + " not started: its user " + user + " has no uid here");

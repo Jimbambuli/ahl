@@ -28,6 +28,7 @@ final class SystemServices {
     private static com.android.server.VpnManagerService vpnManager;
     private static com.android.server.webkit.WebViewUpdateService webView;
     private static com.android.server.media.MediaRouterService mediaRouter;
+    private static com.android.server.TelephonyRegistry telephonyRegistry;
 
     interface Step { void run() throws Throwable; }
 
@@ -35,6 +36,28 @@ final class SystemServices {
      *  SystemServer does it at the line the list names; the stand-ins first. A failing step is logged with its stack and
      *  the next ones go on (AOSP's SystemServer would end). The native services start before the steps, as init starts
      *  them before system_server (their binders arrive while the steps run; a step that needs one waits for it). */
+    /** The packages of the uid radio (AOSP's TeleService and TelephonyProvider: the phone process) are hidden at the
+     *  start of a world without a modem (no FEATURE_TELEPHONY: device-world.sh), as if not installed for the user, and shown
+     *  again at the start of a world that has one; their data stays (owner's decision P2 of 18.12.2026: no phone process
+     *  without a modem). Before ActivityManagerService starts the persistent ones (its systemReady: startPersistentApps after
+     *  the callback; AOSP keeps carrier apps from running at PackageManagerService.systemReady, CarrierAppUtils), where the
+     *  package's broadcasts may be sent (a package shown again: PACKAGE_ADDED; "Cannot broadcast before boot completed" at
+     *  PackageManagerService.systemReady, run R12D b2). Not as CarrierAppUtils does it (uninstalled for the user: their data goes, the SIMs' and
+     *  later the messages' database) and not disabled: getPersistentApplications ignores the enabled state, AMS started a
+     *  disabled TeleService (run R12D b1); a hidden package is not installed for it (PackageInfoUtils.checkUseInstalledOrHidden). */
+    static void telephonyPackages() throws android.os.RemoteException {
+        android.content.pm.PackageManager pm = ctx.getPackageManager();
+        android.content.pm.IPackageManager ipm = android.app.AppGlobals.getPackageManager();
+        boolean modem = pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_TELEPHONY);
+        for (android.content.pm.ApplicationInfo ai : pm.getInstalledApplications(android.content.pm.PackageManager.MATCH_UNINSTALLED_PACKAGES
+                | android.content.pm.PackageManager.MATCH_DISABLED_COMPONENTS)) {
+            if (ai.uid != android.os.Process.PHONE_UID || ipm.getApplicationHiddenSettingAsUser(ai.packageName, 0) != modem) continue;
+            if (ipm.setApplicationHiddenSettingAsUser(ai.packageName, !modem, 0))
+                D.log("system services: " + ai.packageName + (modem ? " shown: the world has a modem" : " hidden: the world has no modem"));
+            else D.log("system services: " + ai.packageName + " not " + (modem ? "shown" : "hidden"));
+        }
+    }
+
     static void boot(String list) throws Throwable {
         System.loadLibrary("android_servers");   // the natives of these services, as SystemServer.run
         List<String> want = new java.util.ArrayList<>();
@@ -153,7 +176,7 @@ final class SystemServices {
         steps.put("schedulingpolicy", () -> android.os.ServiceManager.addService("scheduling_policy",
                 new com.android.server.os.SchedulingPolicyService()));
         steps.put("telephonyregistry", () -> android.os.ServiceManager.addService("telephony.registry",
-                new com.android.server.TelephonyRegistry(ctx, new com.android.server.TelephonyRegistry.ConfigurationProvider())));
+                telephonyRegistry = new com.android.server.TelephonyRegistry(ctx, new com.android.server.TelephonyRegistry.ConfigurationProvider())));
         steps.put("accounts", () -> ssm.startService("com.android.server.accounts.AccountManagerService$Lifecycle"));
         steps.put("content", () -> ssm.startService("com.android.server.content.ContentService$Lifecycle"));
         steps.put("providers", () -> ams.getContentProviderHelper().installSystemProviders());
@@ -277,6 +300,17 @@ final class SystemServices {
             AppAudio.start(ctx, ams);   // AHL: each app's sound on a bus of the audio HAL of its own (AppAudio)
             AudioDevices.start(ctx);   // AHL: the desktop's devices that come and go, which the audio HAL reports (AudioDevices)
         });
+        steps.put("usb", () -> {
+            // SystemServer :2504-2512: with FEATURE_USB_HOST (device-world.sh declares it when the desktop's USB portal had a
+            // device at the world's start), else none, as a device without a USB host port. Its devices are the portal's
+            // (frameworks-base-0038: UsbHostManager's Portal, registered before UsbService starts; ahl.HostUsb)
+            if (!ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_USB_HOST)) {
+                D.log("broker: no USB service (the desktop's USB portal had no device at the world's start)");
+                return;
+            }
+            LocalServices.addService(com.android.server.usb.UsbHostManager.Portal.class, new HostUsb());
+            ssm.startService("com.android.server.usb.UsbService$Lifecycle");
+        });
         steps.put("jobscheduler", () -> ssm.startService("com.android.server.job.JobSchedulerService"));
         steps.put("trust", () -> ssm.startService("com.android.server.trust.TrustManagerService"));
         steps.put("appwidget", () -> {   // with the feature, or where the device's configuration asks for it
@@ -361,6 +395,8 @@ final class SystemServices {
             ssm.startBootPhase(trace, SystemService.PHASE_DEVICE_SPECIFIC_SERVICES_READY);
             ssm.startService("com.android.safetycenter.SafetyCenterService");   // :3278-3280
             ams.systemReady(() -> {
+                try { telephonyPackages(); }   // (before startPersistentApps; broadcasts are allowed from here: mProcessesReady)
+                catch (Throwable e) { D.log("system services: packages of the uid radio: " + android.util.Log.getStackTraceString(e)); }
                 ssm.startBootPhase(trace, SystemService.PHASE_ACTIVITY_MANAGER_READY);
                 // :3360-3372, the WebView provider's preparation (relro files) on the init thread pool, done before :3471
                 java.util.concurrent.Future<?> webViewPrep = webView == null ? null
@@ -374,6 +410,10 @@ final class SystemServices {
                 catch (Throwable e) { D.log("system services: VPN manager ready: " + android.util.Log.getStackTraceString(e)); }
                 if (webViewPrep != null) com.android.internal.util.ConcurrentUtils.waitForFutureNoInterrupt(webViewPrep, "WebViewFactoryPreparation");
                 ssm.startBootPhase(trace, SystemService.PHASE_THIRD_PARTY_APPS_CAN_START);
+                // :3529-3533: TelephonyRegistry hears the default subscription's changes (ACTION_DEFAULT_SUBSCRIPTION_CHANGED):
+                // without it a listener of the default subscription gets no change after its first state (run R12D b3)
+                try { if (telephonyRegistry != null) telephonyRegistry.systemRunning(); }
+                catch (Throwable e) { D.log("system services: telephony registry running: " + android.util.Log.getStackTraceString(e)); }
                 try { if (mediaRouter != null) mediaRouter.systemRunning(); }   // :3538-3542
                 catch (Throwable e) { D.log("system services: media router running: " + android.util.Log.getStackTraceString(e)); }
             }, trace);
@@ -415,6 +455,8 @@ final class SystemServices {
         steps.put("desktopclipboard", () -> DesktopClipboard.start(ctx));
         // AHL: drag and drop between the desktop and the world's windows (the Wayland bridge's wl_data_device)
         steps.put("desktopdrag", DesktopDrag::start);
+        // AHL: the desktop's text input for the world's input method (the Wayland bridge's zwp_text_input_v3)
+        steps.put("desktopinput", DesktopInput::start);
         // AHL: the world ends with the desktop session (logind's PrepareForShutdown, the end of the session's Flatpak portal):
         // AOSP's shutdown, and no sandbox starts any more
         steps.put("sessionend", () -> SessionEnd.start(ctx));

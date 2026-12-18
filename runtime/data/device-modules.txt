@@ -30,6 +30,9 @@ webview android.software.webview.prebuilt.xml
 AhlAppConfig
 # files of the desktop for an app: the documents provider of a package of its own (aosp/vendor/ahl/desktopfiles)
 AhlDesktopFiles
+# the world's only input method: the desktop's text input for the focused editor, no window of its own (aosp/vendor/ahl/inputmethod,
+# ahl.DesktopInput; owner's decision 18.12.2026, G6)
+AhlInputMethod
 # the file picker of the system (ACTION_OPEN_DOCUMENT, GET_CONTENT, CREATE_DOCUMENT; handheld_system.mk): AOSP's DocumentsUI with
 # the provider of the shared storage's root; without it an app's file picker finds no activity (ActivityNotFoundException)
 DocumentsUI ExternalStorageProvider
@@ -76,6 +79,8 @@ framework_compatibility_matrix.5.xml framework_compatibility_matrix.6.xml framew
 framework_compatibility_matrix.8.xml framework_compatibility_matrix.202404.xml framework_compatibility_matrix.202504.xml
 # a desktop device: the PC form factor and freeform window management (the product's PRODUCT_COPY_FILES)
 vendor/etc/permissions/android.software.freeform_window_management.xml vendor/etc/permissions/ahl_desktop.xml
+# touch emulation: the desktop's pointer drives the touch screen device (the product's PRODUCT_COPY_FILES)
+vendor/etc/permissions/android.hardware.faketouch.xml
 # the features of app widgets, autofill and Credential Manager (the product's PRODUCT_COPY_FILES: SystemServer starts their
 # services with them)
 vendor/etc/permissions/android.software.app_widgets.xml vendor/etc/permissions/android.software.autofill.xml vendor/etc/permissions/android.software.credentials.xml
@@ -161,6 +166,13 @@ AhlBluetooth ahl_bluetooth_service
 # the GNSS HAL (AHL 8.3 §8: GeoClue): AHL's own implementation of AOSP's GNSS HAL interface (IGnss/default, its rc and VINTF
 # fragment), whose locations are the desktop's (aosp/vendor/ahl/hal/gnss)
 android.hardware.gnss-service.ahl
+# telephony (AHL 8.3 §8: ModemManager): AHL's radio HAL on AOSP's minimal radio HAL library (the slot's IRadioConfig, IRadioModem,
+# IRadioSim, IRadioNetwork, its rc and VINTF fragment), whose modem is the desktop's (aosp/vendor/ahl/hal/radio); the phone
+# process of AOSP's handheld (handheld_system.mk: TeleService, persistent, uid radio, with telephony-common above), the
+# telephony provider it keeps the SIMs and the carriers' settings in (TelephonyProvider, in the phone process) and the
+# carriers' default configuration (telephony_system_ext.mk: CarrierConfig); with the feature only (device-world.sh); the
+# packages of the uid radio are hidden at the start of a world without a modem (kept, not installed for the user) (ahl.SystemServices.telephonyPackages)
+android.hardware.radio-service.ahl TeleService TelephonyProvider CarrierConfig
 # the native bridge (the product's packages: components/device.sh takes them from the product's list): the guest linker's
 # configuration, a required module of a phony one of that list (berberis_prebuilt_arm64), which is no input of its target.
 # Its binfmt_misc entries (arm64_dyn, arm64_exe) too: on a device init registers arm64 programs with the kernel by them
