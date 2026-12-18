@@ -39,9 +39,16 @@ import com.android.internal.view.AppearanceRegion;
  *     (finishToken) as ToastUI's ToastPresenter makes them. One toast at a time: a new one hides the one shown, as ToastUI.</li>
  * <li>A tile request (StatusBarManager.requestAddTile): answered as with no bar, TILE_ADD_REQUEST_ERROR_NO_STATUS_BAR_SERVICE:
  *     the desktop has no quick settings.</li>
- * <li>Everything else of the bar (icons, panels, disable flags, system bar appearance, recents, IME switcher, biometric
- *     dialogs, media output switcher ...) has no place on the desktop: nothing is shown, as before with no bar. A shell command
- *     or proto dump passed to the bar ends with no output (StatusBarManagerService's pipe closes with its call).</li>
+ * <li>BiometricPrompt's dialog (SystemUI's AuthController; owner's decision 18.12.2026, F4 a): an Android dialog in a window
+ *     of its own, AhlDesktopFiles' DesktopBiometricPrompt (not exported: only the system starts it), started for
+ *     showAuthenticationDialog with the request (PromptInfo, BiometricService's IBiometricSysuiReceiver, the sensors); the
+ *     dialog answers BiometricService on that receiver as AuthController does. What AuthController gets after it
+ *     (onBiometricAuthenticated, onBiometricHelp, onBiometricError, hideAuthenticationDialog) goes to the dialog as messages
+ *     (its Messenger, which it gives the bar at its start; until then they wait). A new request replaces the dialog shown, as
+ *     AuthController's.</li>
+ * <li>Everything else of the bar (icons, panels, disable flags, system bar appearance, recents, IME switcher, media output
+ *     switcher ...) has no place on the desktop: nothing is shown, as before with no bar. A shell command or proto dump
+ *     passed to the bar ends with no output (StatusBarManagerService's pipe closes with its call).</li>
  * </ul>
  */
 final class DesktopStatusBar extends com.android.internal.statusbar.IStatusBar.Stub {
@@ -53,6 +60,17 @@ final class DesktopStatusBar extends com.android.internal.statusbar.IStatusBar.S
     private String toastPkg, toastId;
     private IBinder toastToken;
     private ITransientNotificationCallback toastCallback;
+    /** BiometricPrompt's dialog: its thread ("desktop biometric prompt"), and (on it) the request shown, the dialog's Messenger
+     *  once it gave it, the messages for it until then */
+    private static final ComponentName PROMPT =
+            new ComponentName(AppConfig.DESKTOP_FILES, AppConfig.DESKTOP_FILES + ".DesktopBiometricPrompt");
+    // the messages of DesktopBiometricPrompt (its CONNECT ... HIDE)
+    private static final int PROMPT_CONNECT = 1, PROMPT_AUTHENTICATED = 2, PROMPT_HELP = 3, PROMPT_ERROR = 4, PROMPT_HIDE = 5;
+    private final android.os.Handler prompts;
+    private final android.os.Messenger promptBar;
+    private long promptId = -1;
+    private android.os.Messenger promptDialog;
+    private final java.util.ArrayList<android.os.Message> promptQueue = new java.util.ArrayList<>();
 
     private DesktopStatusBar(Context ctx) {
         this.ctx = ctx;
@@ -61,6 +79,10 @@ final class DesktopStatusBar extends com.android.internal.statusbar.IStatusBar.S
         android.os.HandlerThread t = new android.os.HandlerThread("desktop toasts");
         t.start();
         handler = t.getThreadHandler();
+        android.os.HandlerThread p = new android.os.HandlerThread("desktop biometric prompt");
+        p.start();
+        prompts = p.getThreadHandler();
+        promptBar = new android.os.Messenger(new android.os.Handler(p.getLooper(), this::promptConnected));
     }
     static void register(Context ctx, IStatusBarService service) throws RemoteException {
         service.registerStatusBar(new DesktopStatusBar(ctx));
@@ -105,6 +127,79 @@ final class DesktopStatusBar extends com.android.internal.statusbar.IStatusBar.S
         try { callback.onTileRequest(android.app.StatusBarManager.TILE_ADD_REQUEST_ERROR_NO_STATUS_BAR_SERVICE); } catch (RemoteException e) { /* gone */ }
     }
     @Override public void cancelRequestAddTile(String packageName) {}
+
+    // ---- BiometricPrompt's dialog (AuthController)
+    @Override public void showAuthenticationDialog(PromptInfo promptInfo, IBiometricSysuiReceiver sysuiReceiver, int[] sensorIds,
+            boolean credentialAllowed, boolean requireConfirmation, int userId, long operationId, String opPackageName, long requestId) {
+        prompts.post(() -> {
+            if (promptId != -1) promptSend(PROMPT_HIDE, 0, 0, 0, null);   // a new request replaces the dialog shown
+            promptId = requestId; promptDialog = null; promptQueue.clear();
+            Bundle x = new Bundle();
+            x.putParcelable("prompt", promptInfo);
+            x.putBinder("receiver", sysuiReceiver.asBinder());
+            x.putIntArray("sensorIds", sensorIds);
+            x.putBoolean("credentialAllowed", credentialAllowed);
+            x.putBoolean("requireConfirmation", requireConfirmation);
+            x.putInt("userId", userId);
+            x.putString("opPackageName", opPackageName);
+            x.putLong("requestId", requestId);
+            x.putParcelable("statusbar", promptBar);
+            android.content.Intent i = new android.content.Intent().setComponent(PROMPT)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK).putExtras(x);
+            int appUid = -1;
+            try { appUid = ctx.getPackageManager().getPackageUidAsUser(opPackageName, userId); }
+            catch (android.content.pm.PackageManager.NameNotFoundException e) { /* none: no activation for an app */ }
+            // the dialog the app asked for: its window is activated as the app's own start would be (the desktop's rule)
+            DesktopTasks.systemStartFor(AppConfig.DESKTOP_FILES, appUid);
+            try {
+                ctx.startActivityAsUser(i, UserHandle.CURRENT);
+                D.log("broker: biometric prompt of " + opPackageName + " (request " + requestId + "): the dialog started");
+            } catch (RuntimeException e) {   // no dialog: as AuthController without a window manager
+                D.log("broker: biometric prompt of " + opPackageName + ": no dialog: " + e);
+                DesktopTasks.systemStartFor(AppConfig.DESKTOP_FILES, -1);
+                promptId = -1;
+                try { sysuiReceiver.onDialogDismissed(android.hardware.biometrics.BiometricPrompt.DISMISSED_REASON_ERROR_NO_WM, null); }
+                catch (RemoteException r) { /* same process */ }
+            }
+        });
+    }
+    @Override public void onBiometricAuthenticated(int modality) { prompts.post(() -> promptSend(PROMPT_AUTHENTICATED, modality, 0, 0, null)); }
+    @Override public void onBiometricHelp(int modality, String message) { prompts.post(() -> promptSend(PROMPT_HELP, modality, 0, 0, message)); }
+    @Override public void onBiometricError(int modality, int error, int vendorCode) { prompts.post(() -> promptSend(PROMPT_ERROR, modality, error, vendorCode, null)); }
+    @Override public void hideAuthenticationDialog(long requestId) {
+        prompts.post(() -> {
+            if (requestId != promptId) return;   // AuthController: ids that do not match are ignored
+            promptSend(PROMPT_HIDE, 0, 0, 0, null);
+            promptId = -1;
+        });
+    }
+    /** a message for the dialog shown (on the prompts' thread): to its Messenger, or kept until it gave it */
+    private void promptSend(int what, int modality, int error, int vendorCode, String message) {
+        if (promptId == -1) return;   // AuthController: "callback but dialog gone"
+        android.os.Message m = android.os.Message.obtain(null, what);
+        m.getData().putLong("requestId", promptId);
+        m.getData().putInt("modality", modality);
+        m.getData().putInt("error", error);
+        m.getData().putInt("vendorCode", vendorCode);
+        m.getData().putString("message", message);
+        if (promptDialog == null) { promptQueue.add(m); return; }
+        try { promptDialog.send(m); } catch (RemoteException e) { D.log("broker: biometric prompt: the dialog is gone: " + e); }
+    }
+    /** the dialog's start (on the prompts' thread): its Messenger; the messages kept go to it; a dialog of an earlier request goes */
+    private boolean promptConnected(android.os.Message m) {
+        if (m.what != PROMPT_CONNECT || m.replyTo == null) return true;
+        long id = m.getData().getLong("requestId");
+        if (id != promptId) {
+            android.os.Message h = android.os.Message.obtain(null, PROMPT_HIDE);
+            h.getData().putLong("requestId", id);
+            try { m.replyTo.send(h); } catch (RemoteException e) { /* gone */ }
+            return true;
+        }
+        promptDialog = m.replyTo;
+        for (android.os.Message q : promptQueue) try { promptDialog.send(q); } catch (RemoteException e) { break; }
+        promptQueue.clear();
+        return true;
+    }
 
     // ---- no place on the desktop (as with no bar)
     @Override public void setIcon(String slot, StatusBarIcon icon) {}
@@ -152,12 +247,6 @@ final class DesktopStatusBar extends com.android.internal.statusbar.IStatusBar.S
     @Override public void showPinningEnterExitToast(boolean entering) {}
     @Override public void showPinningEscapeToast() {}
     @Override public void showShutdownUi(boolean isReboot, String reason) {}
-    @Override public void showAuthenticationDialog(PromptInfo promptInfo, IBiometricSysuiReceiver sysuiReceiver, int[] sensorIds,
-            boolean credentialAllowed, boolean requireConfirmation, int userId, long operationId, String opPackageName, long requestId) {}
-    @Override public void onBiometricAuthenticated(int modality) {}
-    @Override public void onBiometricHelp(int modality, String message) {}
-    @Override public void onBiometricError(int modality, int error, int vendorCode) {}
-    @Override public void hideAuthenticationDialog(long requestId) {}
     @Override public void setBiometicContextListener(IBiometricContextListener listener) {}
     @Override public void setUdfpsRefreshRateCallback(IUdfpsRefreshRateRequestCallback callback) {}
     @Override public void onDisplayAddSystemDecorations(int displayId) {}

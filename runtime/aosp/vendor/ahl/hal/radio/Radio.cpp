@@ -4,12 +4,13 @@
  * that is not the device's own, its SIM's files and the requests AOSP answers itself), whose modem is the desktop's: what
  * ModemManager has of it, from the modem helper (native/modem.c) over the socket at fd 9 (ahl_modem.h).
  *
- * This first step has the SIM, the network and the signal: IRadioConfig (the slot), IRadioModem (the modem, its IMEI and
- * its radio as Android switches it), IRadioSim (the card's state, ICCID, IMSI, the SIM's own number and its service
- * provider's name as the SIM's files), IRadioNetwork (registration, operator, radio technology, signal strength). No calls
- * (IRadioVoice), no messages (IRadioMessaging) and no mobile data (IRadioData: the desktop's NetworkManager has the
- * modem's data connection, which reaches the world as a network of NetworkManager's) yet: their services are not declared,
- * and the framework leaves them out (RIL.isRadioServiceSupported).
+ * It has the SIM, the network, the signal and messages: IRadioConfig (the slot), IRadioModem (the modem, its IMEI and its
+ * radio as Android switches it), IRadioSim (the card's state, ICCID, IMSI, the SIM's own number and its service provider's
+ * name as the SIM's files), IRadioNetwork (registration, operator, radio technology, signal strength), IRadioMessaging (SMS
+ * sent and received through ModemManager's Messaging: Android's PDUs and ModemManager's text, Pdu.cpp). No calls
+ * (IRadioVoice) and no mobile data (IRadioData: the desktop's NetworkManager has the modem's data connection, which reaches
+ * the world as a network of NetworkManager's) yet: their services are not declared, and the framework leaves them out
+ * (RIL.isRadioServiceSupported).
  *
  * The desktop's modem stays the desktop's: Android's radio power (airplane mode) is the state Android sees, ModemManager's
  * modem is never switched by it; a SIM's PIN is entered at the desktop (Android's PIN entry is not supported).
@@ -27,6 +28,7 @@
 #include <libminradio/sim/RadioSim.h>
 
 #include <aidl/android/hardware/radio/RadioConst.h>
+#include <aidl/android/hardware/radio/messaging/BnRadioMessaging.h>
 #include <android-base/logging.h>
 #include <android/binder_manager.h>
 #include <android/binder_process.h>
@@ -39,11 +41,14 @@
 #include <atomic>
 #include <condition_variable>
 #include <cstdlib>
+#include <ctime>
+#include <deque>
 #include <map>
 #include <mutex>
 #include <sstream>
 #include <thread>
 
+#include "Pdu.h"
 #include "ahl_modem.h"
 
 #define RADIO_MODULE "Ahl"
@@ -56,6 +61,7 @@ namespace aidlConfig = ::aidl::android::hardware::radio::config;
 namespace aidlModem = ::aidl::android::hardware::radio::modem;
 namespace aidlNetwork = ::aidl::android::hardware::radio::network;
 namespace aidlSim = ::aidl::android::hardware::radio::sim;
+namespace aidlMessaging = ::aidl::android::hardware::radio::messaging;
 using aidlRadio::RadioConst;
 using aidlRadio::RadioIndicationType;
 using aidlRadio::RadioTechnology;
@@ -486,10 +492,340 @@ class RadioNetwork : public minimal::RadioNetwork {
     }
 };
 
+/** a packet to the modem helper (ahl_modem.h) */
+static bool toHelper(const std::string& m) {
+    return send(AHL_MODEM_FD, m.data(), m.size(), MSG_NOSIGNAL) == static_cast<ssize_t>(m.size());
+}
+
+/** a line's value without line breaks (a sender's name is ModemManager's text) */
+static std::string oneLine(std::string s) {
+    std::replace(s.begin(), s.end(), '\n', ' ');
+    std::replace(s.begin(), s.end(), '\r', ' ');
+    return s;
+}
+
+/** a time of ModemManager's, else now (UTC) */
+static pdu::Time timeOf(const std::string& iso) {
+    if (auto t = pdu::parseTime(iso)) return *t;
+    const time_t now = time(nullptr);
+    struct tm u;
+    gmtime_r(&now, &u);
+    return {u.tm_year + 1900, u.tm_mon + 1, u.tm_mday, u.tm_hour, u.tm_min, u.tm_sec, 0};
+}
+
+// ---- IRadioMessaging: SMS through ModemManager's Messaging (the helper's "send", "sent", "report", "sms": ahl_modem.h).
+// Android sends a long text as parts (SMS-SUBMIT with a concatenation header) one after the other; ModemManager takes a
+// message's text and makes its own parts: the parts are collected here, each but the last answered at once (its message
+// reference given, no network yet: a named deviation; a status report comes for the last part's reference), and the whole
+// text goes to ModemManager with the last. ModemManager sends no application port (a data SMS: its Data is the user data
+// alone): Android's data SMS fail clearly (REQUEST_NOT_SUPPORTED). Received messages reach Android one PDU at a time, each
+// acknowledged before the next (as a modem's +CMT and +CNMA); one Android does not store (acknowledged as failed) is not
+// offered again. No cell broadcasts, no SMS on the SIM, no SMSC setting, no IMS: those fail clearly. No numbers or texts in
+// the log.
+class RadioMessaging : public minimal::RadioSlotBase, public aidlMessaging::BnRadioMessaging {
+    struct Sending {
+        int32_t serial;
+        bool expectMore;
+        uint8_t ref;
+    };
+    struct Incoming {
+        bool report;
+        std::vector<uint8_t> pdu;
+    };
+    std::mutex mLock;
+    uint32_t mNextId = 1;
+    uint8_t mNextRef = 0, mNextConcat = 0;
+    std::map<uint32_t, Sending> mSending;                                    // by the helper's id
+    std::map<uint32_t, uint8_t> mReports;                                    // id: the reference of a report awaited
+    std::map<std::string, std::vector<std::optional<std::string>>> mParts;   // number/reference: a long text's parts
+    std::deque<Incoming> mIncoming;
+    bool mConnected = false, mOutstanding = false;   // the framework's callbacks; a PDU it has not acknowledged
+
+  public:
+    RadioMessaging(std::shared_ptr<minimal::SlotContext> context) : minimal::RadioSlotBase(context) {}
+
+    /** the helper's "sent": the answer to Android's sendSms */
+    void sent(std::map<std::string, std::string>& v) {
+        const uint32_t id = std::strtoul(v["id"].c_str(), nullptr, 10);
+        Sending s;
+        {
+            std::lock_guard<std::mutex> l(mLock);
+            auto i = mSending.find(id);
+            if (i == mSending.end()) return;
+            s = i->second;
+            mSending.erase(i);
+            if (v["result"] != "0") mReports.erase(id);
+        }
+        const bool ok = v["result"] == "0";
+        LOG(INFO) << "ahl_radio: SMS " << id << (ok ? " sent" : " not sent: " + v["error"]);
+        answer(s, ok ? noError(s.serial) : minimal::errorResponse(s.serial, aidlRadio::RadioError::GENERIC_FAILURE));
+    }
+
+    /** the helper's "report": a sent SMS's status report as an SMS-STATUS-REPORT */
+    void report(std::map<std::string, std::string>& v) {
+        const uint32_t id = std::strtoul(v["id"].c_str(), nullptr, 10);
+        const uint32_t status = std::strtoul(v["status"].c_str(), nullptr, 10);
+        {
+            std::lock_guard<std::mutex> l(mLock);
+            auto i = mReports.find(id);
+            if (i == mReports.end()) return;
+            const uint8_t ref = i->second;
+            if (status < 0x20 || status >= 0x40) mReports.erase(i);   // final (TS 23.040 9.2.3.15)
+            mIncoming.push_back({true, pdu::encodeStatusReport(ref, v["number"], timeOf(v["time"]), timeOf(v["discharge"]),
+                                                               static_cast<uint8_t>(status))});
+        }
+        LOG(INFO) << "ahl_radio: SMS " << id << " status report " << status;
+        pump();
+    }
+
+    /** the helper's "sms": a received message as SMS-DELIVER PDUs */
+    void received(std::map<std::string, std::string>& v) {
+        pdu::Deliver d;
+        d.number = v["number"];
+        d.smsc = v["smsc"];
+        d.time = timeOf(v["time"]);
+        d.messageClass = v.count("class") ? std::atoi(v["class"].c_str()) : -1;
+        d.text = v.count("data") == 0;
+        auto body = pdu::fromHex(d.text ? v["text"] : v["data"]);
+        if (!body) return;
+        d.body.assign(body->begin(), body->end());
+        size_t n;
+        {
+            std::lock_guard<std::mutex> l(mLock);
+            auto pdus = pdu::encodeDeliver(d, mNextConcat++);
+            n = pdus.size();
+            for (auto& p : pdus) mIncoming.push_back({false, std::move(p)});
+        }
+        LOG(INFO) << "ahl_radio: an SMS received, " << n << " PDUs";
+        pump();
+    }
+
+  protected:
+    void answer(const Sending& s, const aidlRadio::RadioResponseInfo& info) {
+        const aidlMessaging::SendSmsResult result{.messageRef = s.ref, .ackPDU = "", .errorCode = -1};
+        if (s.expectMore) respond()->sendSmsExpectMoreResponse(info, result);
+        else respond()->sendSmsResponse(info, result);
+    }
+
+    /** the next received PDU to Android, when it has acknowledged the one before */
+    void pump() {
+        Incoming next;
+        {
+            std::lock_guard<std::mutex> l(mLock);
+            if (!mConnected || mOutstanding || mIncoming.empty()) return;
+            mOutstanding = true;
+            next = mIncoming.front();
+        }
+        if (next.report) indicate()->newSmsStatusReport(RadioIndicationType::UNSOLICITED, next.pdu);
+        else indicate()->newSms(RadioIndicationType::UNSOLICITED, next.pdu);
+    }
+
+    void acknowledged(int32_t serial, bool success, int32_t cause) {
+        {
+            std::lock_guard<std::mutex> l(mLock);
+            if (mOutstanding && !mIncoming.empty()) mIncoming.pop_front();
+            mOutstanding = false;
+        }
+        if (!success) LOG(WARNING) << "ahl_radio: a received PDU not stored by Android, cause " << cause;
+        (void)serial;
+        pump();
+    }
+
+    void onUpdatedResponseFunctions() override {
+        {
+            std::lock_guard<std::mutex> l(mLock);
+            mConnected = true;
+            mOutstanding = false;   // a new framework: the PDU it had not acknowledged comes again
+        }
+        pump();
+    }
+
+    void submit(int32_t serial, const aidlMessaging::GsmSmsMessage& m, bool expectMore) {
+        auto fail = [&](aidlRadio::RadioError e) { answer({serial, expectMore, 0}, minimal::errorResponse(serial, e)); };
+        if (!hasSim()) return fail(aidlRadio::RadioError::SIM_ABSENT);
+        pdu::Error error;
+        auto s = pdu::parseSubmit(m.smscPdu, m.pdu, &error);
+        if (!s) {
+            LOG(WARNING) << "ahl_radio: an SMS-SUBMIT " << (error == pdu::Error::UNSUPPORTED ? "of a kind ModemManager does not send" : "not readable");
+            return fail(error == pdu::Error::UNSUPPORTED ? aidlRadio::RadioError::REQUEST_NOT_SUPPORTED
+                                                        : aidlRadio::RadioError::INVALID_SMS_FORMAT);
+        }
+        if (!s->text || s->ports) {
+            LOG(WARNING) << "ahl_radio: a data SMS: ModemManager sends no application port";
+            return fail(aidlRadio::RadioError::REQUEST_NOT_SUPPORTED);
+        }
+        std::string text = s->body;
+        uint32_t id;
+        uint8_t ref;
+        {
+            std::lock_guard<std::mutex> l(mLock);
+            ref = mNextRef++;
+            if (s->concatRef >= 0 && s->parts > 1) {
+                const std::string key = s->number + '/' + std::to_string(s->concatRef);
+                auto& parts = mParts[key];
+                if (parts.size() != static_cast<size_t>(s->parts)) parts.assign(s->parts, std::nullopt);
+                parts[s->part - 1] = s->body;
+                if (std::any_of(parts.begin(), parts.end(), [](const auto& p) { return !p; })) {
+                    answer({serial, expectMore, ref}, noError(serial));   // a part: taken
+                    return;
+                }
+                text.clear();
+                for (const auto& p : parts) text += *p;
+                mParts.erase(key);
+            }
+            id = mNextId++;
+            mSending[id] = {serial, expectMore, ref};
+            if (s->report) mReports[id] = ref;
+        }
+        std::string msg = "send\nid=" + std::to_string(id) + "\nnumber=" + oneLine(s->number) + "\ntext=" +
+                          pdu::toHex(std::vector<uint8_t>(text.begin(), text.end())) + "\n";
+        if (!s->smsc.empty()) msg += "smsc=" + oneLine(s->smsc) + "\n";
+        if (s->report) msg += "report=1\n";
+        if (msg.size() > AHL_MODEM_MAX || !toHelper(msg)) {
+            {
+                std::lock_guard<std::mutex> l(mLock);
+                mSending.erase(id);
+                mReports.erase(id);
+            }
+            LOG(ERROR) << "ahl_radio: SMS " << id << " not handed to the modem helper";
+            return fail(aidlRadio::RadioError::MODEM_ERR);
+        }
+        LOG(INFO) << "ahl_radio: SMS " << id << " to ModemManager";
+    }
+
+    ScopedAStatus sendSms(int32_t serial, const aidlMessaging::GsmSmsMessage& m) override {
+        LOG_CALL;
+        submit(serial, m, false);
+        return ok();
+    }
+    ScopedAStatus sendSmsExpectMore(int32_t serial, const aidlMessaging::GsmSmsMessage& m) override {
+        LOG_CALL;
+        submit(serial, m, true);
+        return ok();
+    }
+    ScopedAStatus acknowledgeLastIncomingGsmSms(int32_t serial, bool success,
+                                                aidlMessaging::SmsAcknowledgeFailCause cause) override {
+        LOG_CALL << success;
+        respond()->acknowledgeLastIncomingGsmSmsResponse(noError(serial));
+        acknowledged(serial, success, static_cast<int32_t>(cause));
+        return ok();
+    }
+    ScopedAStatus acknowledgeIncomingGsmSmsWithPdu(int32_t serial, bool success, const std::string&) override {
+        LOG_CALL << success;
+        respond()->acknowledgeIncomingGsmSmsWithPduResponse(noError(serial));
+        acknowledged(serial, success, 0);
+        return ok();
+    }
+    /** Android's memory for messages: ModemManager keeps them, nothing waits for it */
+    ScopedAStatus reportSmsMemoryStatus(int32_t serial, bool available) override {
+        LOG_CALL << available;
+        respond()->reportSmsMemoryStatusResponse(noError(serial));
+        return ok();
+    }
+    ScopedAStatus responseAcknowledgement() override { return ok(); }
+    ScopedAStatus setResponseFunctions(const std::shared_ptr<aidlMessaging::IRadioMessagingResponse>& response,
+                                       const std::shared_ptr<aidlMessaging::IRadioMessagingIndication>& indication) override {
+        LOG_CALL_NOSERIAL << response << ' ' << indication;
+        CHECK(response);
+        CHECK(indication);
+        respond = response;
+        indicate = indication;
+        setResponseFunctionsBase();
+        return ok();
+    }
+
+    // not supported: the SMSC (ModemManager has the SIM's), cell broadcasts, messages on the SIM, IMS, CDMA
+    ScopedAStatus getSmscAddress(int32_t serial) override {
+        LOG_NOT_SUPPORTED;
+        respond()->getSmscAddressResponse(notSupported(serial), "");
+        return ok();
+    }
+    ScopedAStatus setSmscAddress(int32_t serial, const std::string&) override {
+        LOG_NOT_SUPPORTED;
+        respond()->setSmscAddressResponse(notSupported(serial));
+        return ok();
+    }
+    ScopedAStatus getGsmBroadcastConfig(int32_t serial) override {
+        LOG_NOT_SUPPORTED;
+        respond()->getGsmBroadcastConfigResponse(notSupported(serial), {});
+        return ok();
+    }
+    ScopedAStatus setGsmBroadcastConfig(int32_t serial, const std::vector<aidlMessaging::GsmBroadcastSmsConfigInfo>&) override {
+        LOG_NOT_SUPPORTED;
+        respond()->setGsmBroadcastConfigResponse(notSupported(serial));
+        return ok();
+    }
+    ScopedAStatus setGsmBroadcastActivation(int32_t serial, bool) override {
+        LOG_NOT_SUPPORTED;
+        respond()->setGsmBroadcastActivationResponse(notSupported(serial));
+        return ok();
+    }
+    ScopedAStatus writeSmsToSim(int32_t serial, const aidlMessaging::SmsWriteArgs&) override {
+        LOG_NOT_SUPPORTED;
+        respond()->writeSmsToSimResponse(notSupported(serial), -1);
+        return ok();
+    }
+    ScopedAStatus deleteSmsOnSim(int32_t serial, int32_t) override {
+        LOG_NOT_SUPPORTED;
+        respond()->deleteSmsOnSimResponse(notSupported(serial));
+        return ok();
+    }
+    ScopedAStatus sendImsSms(int32_t serial, const aidlMessaging::ImsSmsMessage&) override {
+        LOG_NOT_SUPPORTED;
+        respond()->sendImsSmsResponse(notSupported(serial), {});
+        return ok();
+    }
+    ScopedAStatus sendCdmaSms(int32_t serial, const aidlMessaging::CdmaSmsMessage&) override {
+        LOG_NOT_SUPPORTED;
+        respond()->sendCdmaSmsResponse(notSupported(serial), {});
+        return ok();
+    }
+    ScopedAStatus sendCdmaSmsExpectMore(int32_t serial, const aidlMessaging::CdmaSmsMessage&) override {
+        LOG_NOT_SUPPORTED;
+        respond()->sendCdmaSmsExpectMoreResponse(notSupported(serial), {});
+        return ok();
+    }
+    ScopedAStatus acknowledgeLastIncomingCdmaSms(int32_t serial, const aidlMessaging::CdmaSmsAck&) override {
+        LOG_NOT_SUPPORTED;
+        respond()->acknowledgeLastIncomingCdmaSmsResponse(notSupported(serial));
+        return ok();
+    }
+    ScopedAStatus getCdmaBroadcastConfig(int32_t serial) override {
+        LOG_NOT_SUPPORTED;
+        respond()->getCdmaBroadcastConfigResponse(notSupported(serial), {});
+        return ok();
+    }
+    ScopedAStatus setCdmaBroadcastConfig(int32_t serial, const std::vector<aidlMessaging::CdmaBroadcastSmsConfigInfo>&) override {
+        LOG_NOT_SUPPORTED;
+        respond()->setCdmaBroadcastConfigResponse(notSupported(serial));
+        return ok();
+    }
+    ScopedAStatus setCdmaBroadcastActivation(int32_t serial, bool) override {
+        LOG_NOT_SUPPORTED;
+        respond()->setCdmaBroadcastActivationResponse(notSupported(serial));
+        return ok();
+    }
+    ScopedAStatus writeSmsToRuim(int32_t serial, const aidlMessaging::CdmaSmsWriteArgs&) override {
+        LOG_NOT_SUPPORTED;
+        respond()->writeSmsToRuimResponse(notSupported(serial), -1);
+        return ok();
+    }
+    ScopedAStatus deleteSmsOnRuim(int32_t serial, int32_t) override {
+        LOG_NOT_SUPPORTED;
+        respond()->deleteSmsOnRuimResponse(notSupported(serial));
+        return ok();
+    }
+
+    minimal::GuaranteedCallback<aidlMessaging::IRadioMessagingIndication, aidlMessaging::IRadioMessagingIndicationDefault, true>
+            indicate;
+    minimal::GuaranteedCallback<aidlMessaging::IRadioMessagingResponse, aidlMessaging::IRadioMessagingResponseDefault> respond;
+};
+
 static std::shared_ptr<RadioConfig> gConfig;
 static std::shared_ptr<RadioModem> gModem;
 static std::shared_ptr<RadioSim> gSim;
 static std::shared_ptr<RadioNetwork> gNetwork;
+static std::shared_ptr<RadioMessaging> gMessaging;
 static std::atomic<bool> gReady;   // the HALs are there (main)
 
 /** the helper's messages: each state replaces the one before; the HAL ends with the helper (its socket closed) */
@@ -507,12 +843,19 @@ static void serve() {
             _exit(1);
         }
         std::istringstream in(std::string(buf.data(), n));
-        std::string line;
-        if (!std::getline(in, line) || line != "state") continue;
+        std::string kind, line;
+        if (!std::getline(in, kind)) continue;
         std::map<std::string, std::string> values;
         while (std::getline(in, line)) {
             auto eq = line.find('=');
             if (eq != std::string::npos) values[line.substr(0, eq)] = line.substr(eq + 1);
+        }
+        if (kind != "state") {   // messages (only after the HAL's start: the helper sends none before Android sends)
+            if (!gReady) LOG(WARNING) << "ahl_radio: a " << kind << " before the HALs are there";
+            else if (kind == "sent") gMessaging->sent(values);
+            else if (kind == "report") gMessaging->report(values);
+            else if (kind == "sms") gMessaging->received(values);
+            continue;
         }
         LOG(INFO) << "ahl_radio: state: modem " << values["modem"] << " sim " << values["sim"] << " registration "
                   << values["reg"];   // never the numbers or names themselves
@@ -546,12 +889,14 @@ static void main() {
     gModem = ndk::SharedRefBase::make<RadioModem>(slot1);
     gSim = ndk::SharedRefBase::make<RadioSim>(slot1);
     gNetwork = ndk::SharedRefBase::make<RadioNetwork>(slot1);
+    gMessaging = ndk::SharedRefBase::make<RadioMessaging>(slot1);
     for (std::shared_ptr<minimal::RadioSlotBase> hal : std::initializer_list<std::shared_ptr<minimal::RadioSlotBase>>{
-                 gModem, gSim, gNetwork})
+                 gModem, gSim, gNetwork, gMessaging})
         slot1->addHal(hal);
     publish("slot1", gModem);
     publish("slot1", gSim);
     publish("slot1", gNetwork);
+    publish("slot1", gMessaging);
     slot1->setConnected();
     gReady = true;
     LOG(INFO) << "ahl_radio: serving";

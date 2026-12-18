@@ -30,9 +30,11 @@
 #          PackageManagerService comes up beside AOSP's PackageInstaller, the starter holds the role HOME, the widget picker
 #          its «Add widget» opens (Settings' AppWidgetPickActivity: AppWidgetService's providers) is shown
 #   update an update of the Flatpak (to the commit FP_UPDATE_COMMIT of its branch: a build with another starter app, signed
-#          with another key) as a system update of the world: its fingerprints change and the PackageManager takes its upgrade
-#          path once (package cache, the starter app's new certificate with its data kept, the boot dexopt boot-after-ota);
-#          at the next start without a change the same fingerprints, no upgrade and no boot dexopt
+#          with another key; a test artifact: the same APK signed with AOSP's test key, build/make/target/product/security/testkey)
+#          as a system update of the world: its fingerprints change and the PackageManager takes its upgrade path once
+#          (package cache, the starter app's new certificate with its data kept, the boot dexopt boot-after-ota), AOSP's
+#          notification of the system update after it as at the first start; at the next start without a change the same
+#          fingerprints, no upgrade, no boot dexopt and no notification (each world runs until the user's state is written)
 #   dnd    an APK dragged onto the starter app's window (SA5): the real starter app's window on a test session's desktop (KWin
 #          or, with FP_COMPOSITOR=mutter, Mutter, on the caller's private runtime directory, as win), a program of the desktop
 #          outside the Flatpak (testdnd --ft, flatpak/devdnd.sh: a file manager) drags a file the Flatpak does not see onto it as
@@ -158,15 +160,17 @@
 #          org.freedesktop.ModemManager1; started without it for this run alone (flatpak run --system-no-talk-name, as a
 #          user's override would) the world is a device without telephony (no feature, nothing fails). Then the same
 #          installation started with the manifest's rights: the app dev sees the feature, the SIM, the network and the own
-#          number (natively the part phone). Without the right the packages of the uid radio are hidden at the world's start,
-#          with it shown again, and the phone process sets telephony's properties (decisions P2 and P1 of 18.12.2026)
+#          number (natively the part phone), and sends and receives an SMS (natively the part sms). Without the right the
+#          packages of the uid radio are hidden at the world's start, with it shown again, and the phone process sets
+#          telephony's properties (decisions P2 and P1 of 18.12.2026)
 #   fprint the desktop's fingerprint reader (AHL 8.3 §8: fprintd): a fake fprintd (tests/smoke/devfake.py fprint: one device,
 #          the user's fingers right index and left thumb) on a test bus, which Flatpak proxies as the system bus. The manifest
 #          has the right to talk to net.reactivated.Fprint (decision of 17./18.12.2026); started without it for this run alone
 #          (flatpak run --system-no-talk-name, as a user's override would) the world is a device without a reader (no
 #          feature, fprintd not called, nothing fails). Then the same installation started with the manifest's rights: the
 #          fingers enrolled at the desktop are Android's, FingerprintManager authenticates with a match, the device claimed
-#          while Android verifies and released after it (natively the part fprint)
+#          while Android verifies and released after it; BiometricPrompt: its dialog (AhlDesktopFiles), the sensor started
+#          when it shows, a match (natively the part fprint); without the right BiometricPrompt ends at once with 12
 #   location the desktop's location (AHL 8.3 §8: GeoClue): the session's location portal is the machine's xdg-desktop-portal
 #          (unchanged; its permission store activated on the session bus) with a fake GeoClue (tests/smoke/geocluefake.py)
 #          on a test bus as its system bus and the fake's access dialog as its backend. No right of the manifest: the
@@ -575,6 +579,12 @@ case $C in
     bd() { grep -ac "Starting boot dexopt for reason $1" $O/logcat$2.txt; }
     nofail() { ! grep -aqE 'ArtService: (Unexpected package-level exception|Failed to dexopt|Dexopt result: .*status=FAILED)' $O/logcat$1.txt; }
     chk "the boot dexopt at the first start (first-boot, the starter app compiled) and after the update (boot-after-ota, its new APK checked), without a failure; none at the next start" "[ \$(bd first-boot) = 1 ] && [ \$(bd boot-after-ota 2) = 1 ] && [ \$(grep -ac 'Starting boot dexopt' $O/logcat3.txt) = 0 ] && nofail && nofail 2 && grep -aq 'Dexopt result: \[packageName = $P\].*status=PERFORMED' $O/logcat.txt && grep -aqE 'Dexopt result: \[packageName = $P\].*status=(PERFORMED|SKIPPED)' $O/logcat2.txt"
+    # AOSP's "Finishing system update…" (PreBootBroadcaster, channel UPDATES): the first start (a new world: AOSP's first boot,
+    # the user's lastLoggedInFingerprint not yet set) and after the update, not at the next start without a change (each
+    # world ran until the user's state was written: devcase-in.sh)
+    pb() { grep -aq 'PreBootBroadcaster.*Notification(channel=UPDATES' $O/logcat$1.txt; }
+    chk "each start ran until the user's state was written (its fingerprint in users/0.xml)" "grep -q 'written [1-9]' $O/user.txt && grep -q 'written [1-9]' $O/user2.txt && grep -q 'written [1-9]' $O/user3.txt"
+    chk "the system update's notification at the first start and after the update (PRE_BOOT_COMPLETED), none at the next start" "pb && pb 2 && ! pb 3"
     chk "its lastUpdateTime stays its first scan's, as AOSP's for a system app (InstallPackageHelper: the boot scan's time, no SCAN_UPDATE_TIME)" "[ -n \"\$(lut)\" ] && [ \"\$(lut)\" = \"\$(lut 2)\" ] && [ \"\$(lut 2)\" = \"\$(lut 3)\" ]"
     for n in '' 2 3; do echo "start ${n:-1}: $(fp $n) $(lut $n) $(sig $n)"; done >> $O/summary.txt;;
   zygend)
@@ -687,16 +697,20 @@ case $C in
     chk "started with --system-no-talk-name=org.freedesktop.ModemManager1: the world is a device without telephony: no feature, nothing fails" "grep -q 'DEV tel features false ' $O/app.txt && ! grep -aqE 'FATAL EXCEPTION|Fatal signal' $O/logcat.txt"
     chk "... the packages of the uid radio hidden at its start (kept), no phone process (decision P2 of 18.12.2026)" "grep -q '^package:com.android.phone uid:1001' $O/all.txt && ! grep -q 'uid:1001$' $O/installed.txt && ! grep -q 'com.android.phone/1001' $O/processes.txt"
     chk "started with the manifest's rights: the phone process has the modem through the radio HAL and the modem helper (the Flatpak's, built against its runtime)" "grep -q 'hals: started vendor.radio-ahl ' $O/broker2.log && grep -aq 'ahl_modem: state: modem 1 sim 1' '$HL'"
-    chk "... the app sees the feature, the SIM ready, the network's operator in service, the own number" "grep -q 'DEV tel features true ' $O/app2.txt && grep -q 'DEV tel sim = 5' $O/app2.txt && grep -q 'DEV tel netop = 22801/Testnetz, Schweiz/ch' $O/app2.txt && grep -q 'DEV tel service = 0 22801' $O/app2.txt && grep -q 'DEV tel line1 = +41790000001' $O/app2.txt"
+    chk "... the app sees the features (messaging too), the SIM ready, the network's operator in service, the own number" "grep -q 'DEV tel features true false true ' $O/app2.txt && grep -q 'DEV tel sim = 5' $O/app2.txt && grep -q 'DEV tel netop = 22801/Testnetz, Schweiz/ch' $O/app2.txt && grep -q 'DEV tel service = 0 22801' $O/app2.txt && grep -q 'DEV tel line1 = +41790000001' $O/app2.txt"
     chk "... the packages of the uid radio shown again, the phone process runs and sets telephony's properties in the portal sub-sandbox of the system's packages: none refused, no crash (decision P1 of 18.12.2026)" \
-      "grep -q '^package:com.android.phone uid:1001' $O/installed2.txt && grep -q 'com.android.phone/1001' $O/processes2.txt && ! grep -aq 'permission denied to set .* from uid 1001 ' $O/home-log/device.log && ! grep -aq 'Process: com.android.phone' $O/logcat2.txt";;
+      "grep -q '^package:com.android.phone uid:1001' $O/installed2.txt && grep -q 'com.android.phone/1001' $O/processes2.txt && ! grep -aq 'permission denied to set .* from uid 1001 ' $O/home-log/device.log && ! grep -aq 'Process: com.android.phone' $O/logcat2.txt"
+    chk "... an SMS sent through the modem helper (ModemManager's Messaging.Create, Sms.Send), one received" \
+      "grep -q \"^sms Send .* +41791234567 'Grüezi €'\" $O/mmfake.log && grep -q 'DEV tel answer eins result -1 ' $O/app2.txt && grep -qE 'DEV tel received .* from \\+41790000009 .* text aus dem Netz\$' $O/app2.txt";;
   fprint)
     HL=$(ls $O/log/vendor.fingerprint-ahl.log $O/home-log/vendor.fingerprint-ahl.log 2>/dev/null | head -1); FL=$O/fprintfake.log
     chk "the manifest has the right to talk to net.reactivated.Fprint" "grep -q 'net.reactivated.Fprint=talk' $O/permissions.txt"
-    chk "started with --system-no-talk-name=net.reactivated.Fprint: the world is a device without a reader: no feature, fprintd not called, nothing fails" "grep -q 'DEV bio feature false ' $O/app.txt && grep -q 'DEV bio can strong = 12' $O/app.txt && ! grep -q '^fprint ' $O/fprintfake-1.log && ! grep -aqE 'FATAL EXCEPTION|Fatal signal' $O/logcat.txt"
+    chk "started with --system-no-talk-name=net.reactivated.Fprint: the world is a device without a reader: no feature, fprintd not called, nothing fails" "grep -q 'DEV bio feature false ' $O/app.txt && grep -q 'DEV bio can strong = 12' $O/app.txt && grep -q 'DEV bio error 12 ' $O/app.txt && ! grep -q '^fprint ' $O/fprintfake-1.log && ! grep -aqE 'FATAL EXCEPTION|Fatal signal' $O/logcat.txt"
     chk "started with the manifest's rights: FingerprintService has the reader through the fingerprint HAL and the fingerprint helper (the Flatpak's, built against its runtime)" "grep -q 'hals: started vendor.fingerprint-ahl ' $O/broker2.log && grep -aq 'ahl_fprint: verify' '$HL'"
     chk "... the fingers enrolled at the desktop are Android's (decision F1), the feature fingerprint" "grep -q 'DEV bio feature true manager true fingerprint true' $O/app2.txt && grep -q 'bio enrolled = true' $O/app2.txt && grep -q '\"count\":2' $O/dumpsys2.txt"
-    chk "... FingerprintManager: a match; the device claimed while Android verifies, released after it (decision F3)" "grep -q 'DEV bio fp succeeded' $O/app2.txt && awk '/^fprint Claim/ {c=1} c && /^fprint VerifyStart any/ {v=1} v && /^fprint Release/ {r=1} END {exit !r}' $FL && grep -q '^state claimed False verifying False' $FL";;
+    chk "... FingerprintManager: a match; the device claimed while Android verifies, released after it (decision F3)" "grep -q 'DEV bio fp succeeded' $O/app2.txt && awk '/^fprint Claim/ {c=1} c && /^fprint VerifyStart any/ {v=1} v && /^fprint Release/ {r=1} END {exit !r}' $FL && grep -q '^state claimed False verifying False' $FL"
+    chk "... BiometricPrompt: its dialog (AhlDesktopFiles' DesktopBiometricPrompt), the sensor started when it shows, a match (BIOMETRIC_WEAK: the sensor is weak), released" \
+      "grep -aq 'biometric prompt: dialog for io.github.jimbambuli.ahl.dev' $O/logcat2.txt && grep -q 'DEV bio succeeded 2' $O/app2.txt && [ \$(grep -c '^fprint Release' $FL) -ge 2 ] && [ \$(grep -c '^state claimed False verifying False' $FL) -ge 2 ]";;
   location)
     HL=$(ls $O/log/vendor.gnss-ahl.log $O/home-log/vendor.gnss-ahl.log 2>/dev/null | head -1); FL=$O/geocluefake.log
     chk "no right of the manifest for the location (the portal's)" "! grep -qiE 'geoclue|location' $O/permissions.txt"

@@ -74,7 +74,7 @@ step schedulingpolicy   :1609-1610 SchedulingPolicyService ("scheduling_policy")
 step telephonyregistry  :1625-1627 TelephonyRegistry (the phone process, AOSP's TeleService, persistent, reports to it; it has the
 #                       desktop's modem with the features of telephony: device-world.sh, aosp/vendor/ahl/hal/radio); running
 #                       at "ready" (:3529-3533, systemRunning: the default subscription's changes). Not yet:
-#                       TelecomLoaderService (:1614-1622) and MmsServiceBroker (:3042-3047): no calls and no messages yet
+#                       TelecomLoaderService (:1614-1622): no calls yet (SMS: the phone process' "isms", step mms)
 step accounts           :1636-1638 AccountManagerService
 step content            startOtherServices ContentService
 step providers          startOtherServices installSystemProviders (SettingsProvider)
@@ -179,7 +179,8 @@ step mediarouter        :2744-2751 MediaRouterService (MediaProjectionManagerSer
 step biometric          :2754-2787 BiometricService and AuthService (BiometricManager, BiometricPrompt, KeyguardManager's checks);
 #                       FaceService, IrisService and FingerprintService only with their feature: none without the sensor, as on a
 #                       device without one; FingerprintService with a reader of the desktop's fprintd (device-world.sh: the
-#                       feature; AHL's fingerprint HAL, aosp/vendor/ahl/hal/fingerprint)
+#                       feature; AHL's fingerprint HAL, aosp/vendor/ahl/hal/fingerprint); BiometricPrompt's dialog through
+#                       StatusBarManagerService's bar (ahl.DesktopStatusBar: AhlDesktopFiles' DesktopBiometricPrompt)
 step authenticationpolicy :2789-2803 SecureLockDeviceService (flag secure_lockdown, on in bp4a), AuthenticationPolicyService (not on a
 #                       watch, TV or car)
 step shortcut           :2837-2842 ShortcutService, LauncherAppsService (an app's shortcuts; the default launcher confirms a pin request)
@@ -190,6 +191,9 @@ step colordisplay       startOtherServices ColorDisplayService
 step grammatical        startOtherServices GrammaticalInflectionService
 step slice              :2935-2939 SliceManagerService (not with FEATURE_SLICES_DISABLED; an app's SliceManager, Settings' slices)
 step stats              :2950 StatsCompanion (service-statsd.jar)
+step mms                :3042-3047 MmsServiceBroker ("imms") with the feature of telephony (a modem: device-world.sh), running at
+#                       "ready" (:3547-3554); without AOSP's MMS app (com.android.mms.service: MMS over the carrier's mobile
+#                       data, which the world does not have): an app's MMS fail (aosp/vendor/ahl/hal/README.md)
 step autofill           :3049-3053 AutofillManagerService (FEATURE_AUTOFILL: the product's android.software.autofill.xml)
 step credential         :3055-3065 CredentialManagerService (FEATURE_CREDENTIALS: the product's android.software.credentials.xml)
 step clipboard          :3077-3079 ClipboardService (after autofill and content capture; an app's ClipboardManager: copy and paste
@@ -209,7 +213,8 @@ step desktopnotify      AHL: what SystemUI shows of NotificationManagerService a
 #                       the notifications through a NotificationListenerService of the system (registerAsSystemService, as SystemUI's
 #                       NotificationListener), their clicks, actions and dismissals back through IStatusBarService as SystemUI sends
 #                       them (ahl.DesktopNotifications); the text toasts of StatusBarManagerService's bar (IStatusBar registered as
-#                       SystemUI's CommandQueue registers it, ahl.DesktopStatusBar) as transient desktop notifications; natively
+#                       SystemUI's CommandQueue registers it, ahl.DesktopStatusBar) as transient desktop notifications, its
+#                       BiometricPrompt dialog as an Android dialog in a window of its own (AhlDesktopFiles); natively
 #                       org.freedesktop.Notifications, in the Flatpak the Notification portal
 step desktopmedia       AHL: the apps' media sessions (MediaSessionService's active sessions, as SystemUI's media controls show them) as
 #                       players of the desktop's media widget and media keys: MPRIS 2 on the session bus, a name per app

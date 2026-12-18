@@ -122,7 +122,12 @@ case $C in
     sh package install -S $(stat -c %s $A/evtest.apk) < $A/evtest.apk > $O/install.txt 2>&1
     sh activity start-activity -W -n io.github.jimbambuli.ahl.evtest/.Main --ez io.github.jimbambuli.ahl.headless true > $O/start.txt 2>&1
     for i in $(seq 600); do grep -qs 'EV alarm set' $O/logcat.txt && break; sleep 0.1; done
+    # one change of the desktop after the other, as the part events: the zone only once the app has the battery's level.
+    # Both at once raced in AOSP's ActivityManager: its thread, in a pass over the broadcast queues for the battery's
+    # broadcast and waiting for its lock while TIMEZONE_CHANGED was sent, delivered that before its message UPDATE_TIME_ZONE
+    # (BroadcastController queues it ahead of the broadcast on the same thread), so the app saw the old zone (R21)
     echo 'set /org/freedesktop/UPower/devices/DisplayDevice org.freedesktop.UPower.Device Percentage 15.0' > $O/ev.ctl
+    for i in $(seq 300); do grep -qs 'EV registered android.intent.action.BATTERY_CHANGED level 15' $O/logcat.txt && break; sleep 0.1; done
     echo 'set /org/freedesktop/timedate1 org.freedesktop.timedate1 Timezone "Asia/Tokyo"' > $O/ev.ctl
     for i in $(seq 300); do grep -qs 'EV registered android.intent.action.TIMEZONE_CHANGED' $O/logcat.txt && break; sleep 0.1; done
     grep -h 'EV ' $O/logcat.txt > $O/app.txt;;
@@ -247,12 +252,16 @@ case $C in
     sh location set-location-enabled true >> $O/start2.txt 2>&1
     sh activity start-activity -W -n $P/.Main --es url telwatch > $O/start2.txt 2>&1; lwait 'DEV tel cb service 0 ' 90; lwait 'DEV tel subs changed' 60; sleep 2
     sh activity start-activity -W -f 0x18000000 -n $P/.Main --es url telstate >> $O/start2.txt 2>&1; lwait 'DEV done telstate' 30   # a task of its own (the watching one stays)
+    # SMS (natively the part sms): one sent, one received (the fake's control OUTDIR/phone.ctl)
+    for p in SEND_SMS RECEIVE_SMS; do sh package grant $P android.permission.$p >> $O/start2.txt 2>&1; done
+    sh activity start-activity -W -f 0x18000000 -n $P/.Main --es url telsend >> $O/start2.txt 2>&1; lwait 'DEV tel answer eins result' 60
+    echo 'sms +41790000009 aus dem Netz' > $O/phone.ctl; lwait 'DEV tel received .* text aus dem Netz' 60
     grep -ah 'DEV ' $L | sed 's/.*\(DEV .*\)/\1/' > $O/app2.txt
     timeout 60 bash $B/box.sh am cmd dumpsys activity processes > $O/processes2.txt 2>&1; sh package list packages -U > $O/installed2.txt 2>&1;;
   fprint)   # without the right to talk to fprintd (devcase.sh: --system-no-talk-name): what the app has of a fingerprint reader
     sh package install -S $(stat -c %s $A/dev.apk) < $A/dev.apk >> $O/install.txt 2>&1
-    sh activity start-activity -W -n io.github.jimbambuli.ahl.dev/.Main --es url biocaps >> $O/start.txt 2>&1
-    for i in $(seq 300); do grep -qs 'DEV done biocaps' $O/logcat.txt && break; sleep 0.1; done
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.dev/.Main --es url biocaps,1000,bioweak >> $O/start.txt 2>&1   # BiometricPrompt after 1 s: the app on top
+    for i in $(seq 300); do grep -qs 'DEV bio error ' $O/logcat.txt && break; sleep 0.1; done
     grep -ah 'DEV ' $O/logcat.txt | sed 's/.*\(DEV .*\)/\1/' > $O/app.txt; cp $O/fprintfake.log $O/fprintfake-1.log;;
   fprint2)   # the next start, with the manifest's rights: the desktop's fingers, then FingerprintManager: a match (the fake's control OUTDIR/fprint.ctl)
     L=$O/logcat2.txt; lwait() { for i in $(seq $(( $2 * 10 ))); do grep -aqE "$1" $L && return 0; sleep 0.1; done; return 1; }
@@ -263,6 +272,11 @@ case $C in
     sh activity start-activity -W -f 0x18000000 -n $P/.Main --es url 1000,biofp >> $O/start2.txt 2>&1   # a task of its own, which waits for the result; after 1 s: FingerprintService takes a request of the app on top only (Utils.isForeground), not from its activity before it resumed
     for i in $(seq 100); do [ $(grep -c '^fprint VerifyStart' $O/fprintfake.log) -gt $n ] && break; sleep 0.1; done
     echo "finger verify-match" > $O/fprint.ctl; lwait 'DEV bio fp succeeded' 10; sleep 0.5; echo state > $O/fprint.ctl; sleep 0.5
+    # BiometricPrompt: its dialog (AhlDesktopFiles), the sensor once it shows, a match
+    n=$(grep -c '^fprint VerifyStart' $O/fprintfake.log)
+    sh activity start-activity -W -f 0x18000000 -n $P/.Main --es url 1000,bioweak >> $O/start2.txt 2>&1
+    for i in $(seq 150); do [ $(grep -c '^fprint VerifyStart' $O/fprintfake.log) -gt $n ] && break; sleep 0.1; done
+    echo "finger verify-match" > $O/fprint.ctl; lwait 'DEV bio succeeded ' 10; sleep 0.5; echo state > $O/fprint.ctl; sleep 0.5
     grep -ah 'DEV ' $L | sed 's/.*\(DEV .*\)/\1/' > $O/app2.txt
     timeout 60 bash $B/box.sh am cmd dumpsys fingerprint > $O/dumpsys2.txt 2>&1;;
   magnet)   # without the right to talk to SensorFW (devcase.sh: --system-no-talk-name): the sensors the app lists
@@ -503,7 +517,16 @@ case $C in
     timeout 60 bash $B/box.sh am cmd dumpsys package $P > $O/pkg$WS.txt 2>&1
     ls $AHL_SYS/system/package_cache > $O/cache$WS.txt 2>&1
     [ $C = update ] && echo kept > $AHL_APPS/$P/ce/update-marker   # a file of the app's own data
-    cat $AHL_APPS/$P/ce/update-marker > $O/marker$WS.txt 2>&1;;
+    cat $AHL_APPS/$P/ce/update-marker > $O/marker$WS.txt 2>&1
+    # the world runs until UserManagerService has written the user's state of this start (its fingerprint, which tells the
+    # next start whether the system was updated: set when the user's unlock is complete, after PRE_BOOT_COMPLETED, where
+    # UserController posts BOOT_COMPLETED; written 2 s later, WRITE_USER_DELAY); a world that ended before, as a device that
+    # went off then, takes AOSP's update path (PRE_BOOT_COMPLETED) once more at its next start
+    for i in $(seq 600); do grep -aq 'UserController: Posting BOOT_COMPLETED user #0' $O/logcat$WS.txt && break; sleep 0.1; done
+    for i in $(seq 30); do f=$(timeout 60 bash $B/box.sh am cmd dumpsys user 2>/dev/null | sed -n 's/^ *Last logged in fingerprint: //p' | head -1)
+      [ -n "$f" ] && [ "$f" != null ] && break; sleep 0.2; done
+    for i in $(seq 100); do grep -aqF "${f:-none}" $AHL_SYS/system/users/0.xml 2>/dev/null && break; sleep 0.1; done
+    echo "fingerprint $f written $(grep -acF "${f:-none}" $AHL_SYS/system/users/0.xml 2>/dev/null)" > $O/user$WS.txt;;
   notify)   # notifications through the session's Notification portal (devcase.sh: tests/smoke/portalfake.py; a click there: a
     # line in OUTDIR/pf.click): hello's two (its broadcast NOTIFY: no desktop to tap on)
     app $A/hello.apk io.github.jimbambuli.ahl.hello; sh package grant io.github.jimbambuli.ahl.hello android.permission.POST_NOTIFICATIONS >> $O/post.txt 2>&1

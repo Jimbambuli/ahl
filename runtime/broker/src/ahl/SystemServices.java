@@ -29,6 +29,7 @@ final class SystemServices {
     private static com.android.server.webkit.WebViewUpdateService webView;
     private static com.android.server.media.MediaRouterService mediaRouter;
     private static com.android.server.TelephonyRegistry telephonyRegistry;
+    private static com.android.server.MmsServiceBroker mms;
 
     interface Step { void run() throws Throwable; }
 
@@ -368,6 +369,12 @@ final class SystemServices {
             if (ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_COMPANION_DEVICE_SETUP))
                 ssm.startService("com.android.server.companion.CompanionDeviceManagerService");
         });
+        // :3042-3047, with the feature of telephony (a modem: device-world.sh): "imms", whose MMS app (com.android.mms.service,
+        // the MMS over the carrier's mobile data) the world does not have: an app's MMS fail (aosp/vendor/ahl/hal/README.md)
+        steps.put("mms", () -> {
+            if (ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_TELEPHONY))
+                mms = ssm.startService(com.android.server.MmsServiceBroker.class);
+        });
         steps.put("autofill", () -> {
             if (ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_AUTOFILL))
                 ssm.startService("com.android.server.autofill.AutofillManagerService");
@@ -422,6 +429,8 @@ final class SystemServices {
                 catch (Throwable e) { D.log("system services: telephony registry running: " + android.util.Log.getStackTraceString(e)); }
                 try { if (mediaRouter != null) mediaRouter.systemRunning(); }   // :3538-3542
                 catch (Throwable e) { D.log("system services: media router running: " + android.util.Log.getStackTraceString(e)); }
+                try { if (mms != null) mms.systemRunning(); }   // :3547-3554
+                catch (Throwable e) { D.log("system services: MMS broker running: " + android.util.Log.getStackTraceString(e)); }
             }, trace);
             // the synthetic password of unsecured users (first boot: user 0), before the user can be unlocked
             Class<?> lsc = Class.forName("com.android.server.locksettings.LockSettingsInternal");

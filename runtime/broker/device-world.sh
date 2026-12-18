@@ -101,16 +101,18 @@ if grep -qx location $V/location; then mkdir -p $WP/product/etc/permissions
 if grep -qx fingerprint $V/fprint; then mkdir -p $WP/product/etc/permissions
   printf '<permissions>\n    <feature name="android.hardware.fingerprint" />\n</permissions>\n' > $WP/product/etc/permissions/android.hardware.fingerprint.xml; fi
 # Telephony (AHL 8.3 §8: ModemManager): the desktop's modem is ModemManager's (the modem helper, native/modem.c). With a modem
-# of ModemManager now the world starts with the hardware features android.hardware.telephony, its radio access and its
-# subscription (frameworks/native/data/etc/android.hardware.telephony.*): the phone process (AOSP's TeleService) then has
-# the modem through AHL's radio HAL (aosp/vendor/ahl/hal/radio): the SIM, the network and the signal. No feature of messages,
-# calls or mobile data (not there yet; the modem's data connection is the desktop's NetworkManager's). Without ModemManager,
-# a modem or the system bus (in a Flatpak: without the right to talk to org.freedesktop.ModemManager1): no feature, as a
-# device without telephony. A modem that comes later is there with the world's next start
+# of ModemManager now the world starts with the hardware features android.hardware.telephony, its radio access, its
+# subscription and its messaging (frameworks/native/data/etc/android.hardware.telephony.*): the phone process (AOSP's
+# TeleService) then has the modem through AHL's radio HAL (aosp/vendor/ahl/hal/radio): the SIM, the network, the signal and
+# SMS. No feature of calls or mobile data (not there yet; the modem's data connection is
+# the desktop's NetworkManager's). Without ModemManager, a modem or the system bus (in a Flatpak: without the right to talk
+# to org.freedesktop.ModemManager1): no feature, as a device without telephony. A modem that comes later is there with the
+# world's next start. The device's abilities (TelephonyManager.isDeviceSmsCapable, isDeviceVoiceCapable, isDataCapable)
+# are these features, its first API level being 35 (ahl_x86_64.mk: owner's decision P4 of 18.12.2026)
 : > $V/modem
 [ -x $N/bin/ahl_modem ] && env -u LD_PRELOAD -u LD_LIBRARY_PATH timeout 10 $N/bin/ahl_modem > $V/modem 2>> $V/modem.log || true
 if grep -qx modem $V/modem; then mkdir -p $WP/product/etc/permissions
-  printf '<permissions>\n    <feature name="android.hardware.telephony" />\n    <feature name="android.hardware.telephony.radio.access" />\n    <feature name="android.hardware.telephony.subscription" />\n</permissions>\n' \
+  printf '<permissions>\n    <feature name="android.hardware.telephony" />\n    <feature name="android.hardware.telephony.radio.access" />\n    <feature name="android.hardware.telephony.subscription" />\n    <feature name="android.hardware.telephony.messaging" />\n</permissions>\n' \
     > $WP/product/etc/permissions/android.hardware.telephony.xml; fi
 # USB host (AHL 8.3 §8: USB portal, decisions of 18.12.2026): the devices of the desktop's USB portal (ahl.HostUsb). With a
 # device of the portal now (EnumerateDevices; a root hub counts: the machine has USB) the world starts with the hardware
@@ -210,10 +212,10 @@ for f in $WP/linkerconfig/ld.config.txt $WP/linkerconfig/*/ld.config.txt; do [ -
 d=; c=; for f in $WP/linkerconfig/*/ld.config.txt; do [ -f "$f" ] || continue
   d+=$(grep '^dir\.' $f)$'\n'; c+=$(grep -v '^dir\.' $f)$'\n'; done
 [ -n "$d" ] && { printf '%s' "$d"; cat $WP/linkerconfig/ld.config.txt; printf '%s' "$c"; } > $WP/linkerconfig/ld.config.all && mv $WP/linkerconfig/ld.config.all $WP/linkerconfig/ld.config.txt
-# init's property loading (build.prop files in init's order, later values win; AHL's own fixed values are the product's:
-# aosp/vendor/ahl/product/ahl_x86_64.mk; what the tree is built from, ro.ahl.build.*: bau's data/build.prop) and what init
-# and servicemanager set at run time
-{ cat $DV/system/build.prop $DV/vendor/build.prop $DV/system/product/etc/build.prop $DV/system/system_ext/etc/build.prop $T/data/build.prop 2>/dev/null || true
+# init's property loading (build.prop files in init's order, PropertyLoadBootDefaults: system, system_ext, vendor, product;
+# later values win; AHL's own fixed values are the product's: aosp/vendor/ahl/product/ahl_x86_64.mk; what the tree is built
+# from, ro.ahl.build.*: bau's data/build.prop) and what init and servicemanager set at run time
+{ cat $DV/system/build.prop $DV/system/system_ext/etc/build.prop $DV/vendor/build.prop $DV/system/product/etc/build.prop $T/data/build.prop 2>/dev/null || true
   printf '%s\n' ro.property_service.version=2 servicemanager.ready=true; } > $V/props0.txt
 { cat $V/props0.txt; for k in cpu.abilist cpu.abilist32 cpu.abilist64 brand device manufacturer model name; do
   for part in product odm vendor system_ext system; do v=$(sed -n "s/^ro.$part.product.$k=//p" $V/props0.txt | tail -1); [ -n "$v" ] && { echo "ro.product.$k=$v"; break; }; done; done; } > $V/props1.txt

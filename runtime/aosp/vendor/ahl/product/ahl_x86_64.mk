@@ -14,6 +14,17 @@ AB_OTA_UPDATER := true
 AB_OTA_PARTITIONS ?= system
 MODULE_BUILD_FROM_SOURCE ?= true
 $(call inherit-product, $(SRC_TARGET_DIR)/product/gsi_release.mk)
+# The device's first API level (ro.product.first_api_level; init's ro.vendor.api_level 202404 of it: broker/device-world.sh):
+# 35, not the GSI's 34 (owner's decision P4 of 18.12.2026). From vendor API level 2024Q2 a device declares what of telephony
+# it has by its features alone (calling, messaging, data: Build.VENDOR_API_2024_Q2), and TelephonyManager's
+# isDeviceSmsCapable, isDeviceVoiceCapable and isDataCapable are those features, which the world has as its modem has them
+# (device-world.sh); below it they are the framework's resources config_sms_capable, config_voice_capable and
+# config_mobile_data_capable (true), also on a world without a modem. Telephony's services then refuse the calls of an app
+# that need a feature the world does not have (UnsupportedOperationException for apps of target SDK 35 and above:
+# TelephonyManager.enforceTelephonyFeatureWithException), as on any device of that level; the VSR checks of CTS at 2024Q2
+# apply to the device. No HIDL services are installed any more (PRODUCT_PACKAGES_SHIPPING_API_LEVEL_34: hwservicemanager,
+# HIDL's allocator and memory), which the device world never started (hwservicemanager.disabled, below)
+PRODUCT_SHIPPING_API_LEVEL := 35
 PRODUCT_ARTIFACT_PATH_REQUIREMENT_ALLOWED_LIST += root/init.zygote64.rc
 PRODUCT_NAME := ahl_x86_64
 PRODUCT_DEVICE := ahl_x86_64
@@ -126,6 +137,12 @@ PRODUCT_VENDOR_PROPERTIES += \
     debug.stagefright.c2-poolmask=851968 \
     debug.stagefright.c2inputsurface=-1 \
     ro.audio.ihaladaptervendorextension_enabled=true
+# The privileged permission allowlist is enforced, as on a device (goldfish's generic.mk, cuttlefish's device.mk: the vendor's
+# value overrides gsi_system_ext.prop's "disable" of the GSI board, BoardConfigGsiCommon.mk): a privileged app gets a
+# privileged permission only if a privapp-permissions file of its partition names it, and the PackageManager stops the
+# system at its start for one that is not named (AppIdPermissionPolicy.onSystemReady; CTS PrivappPermissionsTest)
+PRODUCT_VENDOR_PROPERTIES += \
+    ro.control_privapp_permissions=enforce
 # the device's heap sizes (as phone-xhdpi-*-dalvik-heap.mk set them on a device)
 PRODUCT_VENDOR_PROPERTIES += \
     dalvik.vm.heapstartsize=8m \
