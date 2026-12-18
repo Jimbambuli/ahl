@@ -4,6 +4,7 @@
 # bau sources it in its group in the order of `order`; part() runs it under guard (limit: its bound in s, default 300)
 group=3
 order=267
+limit=420   # s, guard's bound (default 300): layers, a YCbCr layer and two crash dialogs besides the windows
 files="appdrive.py layershot.py mutterseat.py window.sh windowshot.py"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-windowscale

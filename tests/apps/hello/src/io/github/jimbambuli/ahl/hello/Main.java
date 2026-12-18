@@ -360,10 +360,11 @@ public class Main extends Activity {
                 boolean drawn = false;
                 try {   // (the writer stays until the surface goes: its buffer is the one shown)
                     if (yuvWriter != null) yuvWriter.close();
+                    // (the image's format, not the builder's hardware buffer format: a data space on the builder takes the latter)
                     android.media.ImageWriter iw = yuvWriter = new android.media.ImageWriter.Builder(h.getSurface()).setWidthAndHeight(64, 64)
-                            .setImageFormat(android.graphics.ImageFormat.YUV_420_888).setDataSpace(android.hardware.DataSpace.DATASPACE_BT601_625)
-                            .setMaxImages(2).build();
+                            .setImageFormat(android.graphics.ImageFormat.YUV_420_888).setMaxImages(2).build();
                     android.media.Image img = iw.dequeueInputImage();
+                    img.setDataSpace(android.hardware.DataSpace.DATASPACE_BT601_625);
                     android.media.Image.Plane[] p = img.getPlanes();
                     byte[] value = {81, 90, (byte) 240};
                     for (int i = 0; i < 3; i++) {

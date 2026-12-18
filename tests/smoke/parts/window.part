@@ -2,6 +2,7 @@
 # part() runs it under guard (limit: its bound in s, default 300); files: what of tests/smoke it needs in the tree (components/broker.sh)
 group=2
 order=265
+limit=420   # s, guard's bound (default 300): layers, a YCbCr layer and two crash dialogs besides the windows
 files="appdrive.py layershot.py mutterseat.py window.sh windowshot.py"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-window   # the apps' windows on the desktop: composer3 with the Wayland bridge, a test session of its own
