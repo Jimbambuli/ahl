@@ -168,7 +168,11 @@ final class Modes {
                 ji.close();
                 jpeg("jpeg " + z, by);
             }
-            s.close(); r.close(); j.close();
+            s.close();
+            // the readers closed on their listener's thread: an image the listener reads is not closed under it
+            CountDownLatch gone = new CountDownLatch(1);
+            h.post(() -> { r.close(); j.close(); gone.countDown(); });
+            gone.await(5, TimeUnit.SECONDS);
         }
         d.close();
     }
