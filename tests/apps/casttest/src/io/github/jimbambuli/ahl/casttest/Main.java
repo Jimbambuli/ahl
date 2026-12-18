@@ -45,7 +45,29 @@ public class Main extends Activity {
             @Override protected void onDraw(android.graphics.Canvas c) { c.drawColor(0xff00c000); postInvalidateOnAnimation(); }
         });
         mpm = getSystemService(MediaProjectionManager.class);
+        if (getIntent().getBooleanExtra("direct", false)) { direct(); finish(); return; }
         startActivityForResult(mpm.createScreenCaptureIntent(), 7);
+    }
+
+    /** the broker's way from the consent dialog to the desktop (ahl.app_config "desktop screencast"), called by this app:
+     *  the service's answer ("direct SecurityException": only for the dialog's package) */
+    void direct() {
+        String r;
+        try {
+            android.os.IBinder b = (android.os.IBinder) Class.forName("android.os.ServiceManager").getMethod("checkService", String.class).invoke(null, "ahl.app_config");
+            if (b == null) r = "not found";
+            else {
+                android.os.Parcel d = android.os.Parcel.obtain(), reply = android.os.Parcel.obtain();
+                Bundle x = new Bundle();
+                x.putString("package", getPackageName());
+                x.putParcelable("result", new android.os.ResultReceiver(null));
+                d.writeString("desktop"); d.writeString("screencast"); d.writeBundle(x);
+                try { b.transact(android.os.IBinder.FIRST_CALL_TRANSACTION, d, reply, 0); reply.readException(); r = "accepted"; }
+                catch (RuntimeException | android.os.RemoteException e) { r = e.getClass().getSimpleName(); }
+                d.recycle(); reply.recycle();
+            }
+        } catch (ReflectiveOperationException e) { r = e.getClass().getSimpleName(); }
+        log("direct " + r);
     }
 
     @Override protected void onActivityResult(int req, int code, Intent data) {

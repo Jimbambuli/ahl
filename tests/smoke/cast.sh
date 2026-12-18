@@ -15,7 +15,7 @@
 #  2. no in Android's dialog: RESULT_CANCELED, the desktop is not asked;
 #  3. yes in Android's dialog, no in the desktop's: RESULT_CANCELED, the portal's session closed;
 #  4. yes in both, the desktop ends the sharing (the portal's session closed by the desktop): Android's projection stops;
-#  5. an app does not find the broker's service ahl.app_config (the screen cast's way from the dialog to the desktop).
+#  5. an app's own call of the broker's ahl.app_config "desktop screencast" (the dialog's way to the desktop): refused.
 # usage: cast.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); B=$T/broker; P=io.github.jimbambuli.ahl.casttest
 if [ -z "$AHL_WINDOW_SESSION" ]; then   # the test session's bus (no service activation: nothing outlives it)
@@ -64,7 +64,7 @@ L=$O/logcat.txt; I=$O/portal/impl.log; touch $I
 waitfor() { for i in $(seq $(( $2 * 10 ))); do [ $(grep -cE "$1" $L) -ge ${3:-1} ] && return 0; sleep 0.1; done; return 1; }
 iwait() { for i in $(seq $(( $2 * 10 ))); do [ $(grep -cE "$1" $I) -ge ${3:-1} ] && return 0; sleep 0.1; done; return 1; }
 drive() { python3 -I $B/appdrive.py $O $L $O $T/own/bin/fakein $P "$@"; }   # KWin script steps on casttest's window
-for a in casttest hello; do sh package install -S $(stat -c %s $B/$a.apk) < $B/$a.apk >> $O/install.txt 2>&1; done
+for a in casttest; do sh package install -S $(stat -c %s $B/$a.apk) < $B/$a.apk >> $O/install.txt 2>&1; done
 # ask N [EXTRAS]: casttest started anew (its consent request, its task's window on the desktop); the dialog's views found
 # (WindowManager's dump: the button's place on the display, less the task's place: on its window)
 ask() { sh activity force-stop $P > /dev/null 2>&1; local n=$(grep -cE "hwc3-wayland: task [0-9]+: app $P " $L)
@@ -80,10 +80,8 @@ press() { local v; v=$(python3 -I $B/viewdump.py --pick id/$2 < $O/views-$1.txt)
   read -r BX BY <<< "$v"; read -r SX SY _ < <(grep -oE -- "hwc3-wayland: task $TK at [0-9]+,[0-9]+ [0-9]+x[0-9]+" $L | tail -1 | awk '{split($5, p, ","); print p[1], p[2]}')
   drive "tapxy:$((BX - ${SX:-0})),$((BY - ${SY:-0}))" >> $O/drive.txt 2>&1; }
 done_n() { grep -cE "casttest *: done" $L; }
-# 5. (first: the world ends after 30 s without an app's process) an app does not find ahl.app_config
-sh activity start-activity -W -n io.github.jimbambuli.ahl.hello/.Main > $O/start-hello.txt 2>&1; waitfor 'HELLO onResume' 30
-sh activity broadcast -a io.github.jimbambuli.ahl.hello.SERVICE -p io.github.jimbambuli.ahl.hello --es name ahl.app_config >> $O/broadcast.txt 2>&1
-waitfor 'HELLO service ahl.app_config' 10; sh activity force-stop io.github.jimbambuli.ahl.hello > /dev/null 2>&1
+# 5. (first: the world ends after 30 s without an app's process) an app's own call of the broker's way to the desktop
+sh activity start-activity -W -n $P/.Main --ez direct true > $O/start-direct.txt 2>&1; waitfor 'casttest *: direct ' 20
 # 1. yes in both
 ask 1; NC1=$(grep -c '^CreateSession' $I); press 1 button1 && waitfor "casttest *: done" 60 1 && iwait '^Session.Close ' 10
 # 2. no in Android's dialog
@@ -119,7 +117,7 @@ chk "3. yes in Android's dialog, no in the desktop's: RESULT_CANCELED, the porta
   "[ \$(grep -cE '${R}result 7 0 false' $L) -ge 2 ] && [ \$(grep -c '^Start' $I) -gt '$NS3' ] && [ \$(grep -c '^Session.Close ' $I) -gt '$NX3' ]"
 chk "4. the desktop ends the sharing (its session closed): Android's projection stops" \
   "grep -q '^Session.Closed ' $I && [ \$(grep -cE '${R}stopped' $L) -gt '$NST' ] && grep -qE '${R}holding' $L"
-chk "5. an app does not find the broker's service ahl.app_config" "grep -q 'HELLO service ahl.app_config not found' $L"
+chk "5. an app's own call of the broker's way to the desktop (ahl.app_config desktop screencast): SecurityException (only the dialog's package)" "grep -qE '${R}direct SecurityException' $L"
 chk "every process ended with the test: the world's, the portal's and the compositor" "! pgrep -s $BW > /dev/null && ! kill -0 $KP 2>/dev/null && ! kill -0 $PIP 2>/dev/null"
 mkdir -p $O/log; cp -r $H/log/. $O/log/ 2>/dev/null; findmnt -rn -o TARGET | grep -q "^$H" || rm -rf $H
 cat $O/summary.txt
