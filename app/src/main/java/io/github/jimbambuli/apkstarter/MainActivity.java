@@ -8,7 +8,6 @@ import android.content.IntentFilter;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
-import android.content.pm.VersionedPackage;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -41,7 +40,6 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import androidx.slidingpanelayout.widget.SlidingPaneLayout;
 
-import com.google.android.material.checkbox.MaterialCheckBox;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.snackbar.Snackbar;
@@ -193,9 +191,7 @@ public class MainActivity extends AppCompatActivity {
         });
         panes.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> updateBack());
 
-        IntentFilter st = new IntentFilter(Installer.ACTION_STATUS);
-        st.addAction(ACTION_UNINSTALL_STATUS);
-        registerReceiver(installStatus, st, RECEIVER_NOT_EXPORTED);
+        registerReceiver(installStatus, new IntentFilter(Installer.ACTION_STATUS), RECEIVER_NOT_EXPORTED);
         registerReceiver(appEnded, new IntentFilter(ACTION_APP_ENDED), RECEIVER_NOT_EXPORTED);
         IntentFilter pf = new IntentFilter();
         pf.addAction(Intent.ACTION_PACKAGE_ADDED);
@@ -338,8 +334,8 @@ public class MainActivity extends AppCompatActivity {
             confirmSetup(R.string.setup_aurora_q, R.string.setup_aurora_text, "Aurora Store", false);
         } else if (id == R.id.microg) {
             confirmSetup(R.string.setup_microg_q, R.string.setup_microg_text, "microG", true);
-        } else if (id == R.id.autofill) {
-            startActivity(new Intent(this, AutofillActivity.class));
+        } else if (id == R.id.autofill) {   // Settings' choice of the autofill service (DefaultCombinedPicker), its own window
+            openSystemPage(new Intent(android.provider.Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE, Uri.parse("package:" + getPackageName())));
         } else if (id == R.id.background) {
             background();
         } else if (id == R.id.window_bar) {
@@ -799,57 +795,12 @@ public class MainActivity extends AppCompatActivity {
         d.show();
     }
 
-    /** PackageManager.DELETE_KEEP_DATA (hidden constant, public flag argument of PackageInstaller.uninstall). */
-    private static final int DELETE_KEEP_DATA = 0x1;
-    static final String ACTION_UNINSTALL_STATUS = "io.github.jimbambuli.apkstarter.UNINSTALL_STATUS";
-
-    /** Uninstall: as the system's installer (DELETE_PACKAGES) after asking here; otherwise the system asks. */
-    void uninstall(String pkg, CharSequence label) {
-        if (checkSelfPermission(android.Manifest.permission.DELETE_PACKAGES) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            openSystemPage(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + pkg)));
-            return;
-        }
-        askUninstall(this, pkg, label, () -> { });
-    }
-
-    static void askUninstall(android.app.Activity a, String pkg, CharSequence label, Runnable done) {
-        MaterialCheckBox purge = new MaterialCheckBox(a);
-        purge.setText(R.string.uninstall_purge);
-        FrameLayout box = new FrameLayout(a);
-        int pad = Math.round(24 * a.getResources().getDisplayMetrics().density);
-        box.setPadding(pad, pad / 2, pad, 0);
-        box.addView(purge);
-        new MaterialAlertDialogBuilder(a).setTitle(a.getString(R.string.uninstall_q, label)).setMessage(R.string.uninstall_text)
-                .setView(box)
-                .setPositiveButton(R.string.uninstall_ok, (d, w) -> {
-                    Intent status = new Intent(ACTION_UNINSTALL_STATUS).setPackage(a.getPackageName())
-                            .putExtra(Installer.EXTRA_NAME, label.toString());
-                    android.app.PendingIntent p = android.app.PendingIntent.getBroadcast(a, pkg.hashCode(), status,
-                            android.app.PendingIntent.FLAG_UPDATE_CURRENT | android.app.PendingIntent.FLAG_MUTABLE);
-                    // the app's data stays unless asked for (as «apk-starter uninstall» without --purge)
-                    a.getPackageManager().getPackageInstaller().uninstall(
-                            new VersionedPackage(pkg, PackageManager.VERSION_CODE_HIGHEST),
-                            purge.isChecked() ? 0 : DELETE_KEEP_DATA, p.getIntentSender());
-                })
-                .setNegativeButton(R.string.not_now, null).setOnDismissListener(d -> done.run()).show();
-    }
-
     private void onInstallStatus(Intent i) {
         int status = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
         String name = i.getStringExtra(Installer.EXTRA_NAME);
         if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
             Intent confirm = i.getParcelableExtra(Intent.EXTRA_INTENT, Intent.class);
             if (confirm != null) startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-            return;
-        }
-        if (ACTION_UNINSTALL_STATUS.equals(i.getAction())) {
-            if (status == PackageInstaller.STATUS_SUCCESS) {
-                message(getString(R.string.uninstalled_app, name));
-                reload();           // an uninstall that keeps the data sends no FULLY_REMOVED
-            } else if (status != PackageInstaller.STATUS_FAILURE_ABORTED) {
-                String reason = i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
-                message(getString(R.string.cannot_uninstall, name, reason == null ? "status " + status : reason));
-            }
             return;
         }
         if (i.getBooleanExtra(Installer.EXTRA_SETUP, false)) {

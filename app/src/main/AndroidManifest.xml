@@ -7,18 +7,11 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <!-- as the system's installer (preinstalled privileged app, privapp-permissions allowlist of the system): installs
-         and uninstalls without the system's confirmation; on other devices not granted, the system asks -->
+         without the system's confirmation; on other devices not granted, the system asks. Uninstalling is Android's
+         uninstaller's (REQUEST_DELETE_PACKAGES): it asks -->
     <uses-permission android:name="android.permission.INSTALL_PACKAGES"
         tools:ignore="ProtectedPermissions" />
-    <uses-permission android:name="android.permission.DELETE_PACKAGES"
-        tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
-        tools:ignore="ProtectedPermissions" />
-    <!-- deletes an app's data: as the system's settings do -->
-    <uses-permission android:name="android.permission.CLEAR_APP_USER_DATA"
-        tools:ignore="ProtectedPermissions" />
-    <!-- an app's "install unknown apps" (app op REQUEST_INSTALL_PACKAGES): as the system's settings set it -->
-    <uses-permission android:name="android.permission.MANAGE_APP_OPS_MODES"
         tools:ignore="ProtectedPermissions" />
     <!-- an app's page of PermissionController in the starter's task (Settings.ACTION_APP_PERMISSIONS_SETTINGS) -->
     <uses-permission android:name="android.permission.LAUNCH_PERMISSION_SETTINGS"
@@ -29,9 +22,6 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- the desktop's widget host (Widgets), as a launcher holds it -->
     <uses-permission android:name="android.permission.BIND_APPWIDGET"
-        tools:ignore="ProtectedPermissions" />
-    <!-- the autofill service and the credential providers the user chooses (AutofillActivity): as the system's settings -->
-    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
 
     <!-- usesNonSdkApi: a system app's way to the system's calls that the settings use (IActivityManager.setDebugApp);
@@ -95,56 +85,19 @@
             android:targetActivity=".MainActivity"
             android:permission="android.permission.INSTALL_PACKAGES"
             android:exported="true" />
-        <!-- the starter's questions before installs and uninstalls. Without a priority: the system's package installer and
-             uninstaller is AOSP's PackageInstaller, a system app of the device world beside this privileged one; a second
-             uninstaller of the same priority stops the PackageManagerService at boot ("There must be exactly one
-             uninstaller", getRequiredUninstallerLPr) -->
-        <activity
-            android:name=".ConfirmActivity"
-            android:exported="true"
-            android:excludeFromRecents="true"
-            android:taskAffinity=""
-            android:theme="@style/Theme.Starter.Confirm">
-            <intent-filter>
-                <action android:name="android.content.pm.action.CONFIRM_INSTALL" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.DELETE" />
-                <action android:name="android.intent.action.UNINSTALL_PACKAGE" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:scheme="package" />
-            </intent-filter>
-        </activity>
-        <!-- the system's settings page Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES for one app (package: Uri) -->
-        <activity
-            android:name=".UnknownSourcesActivity"
-            android:exported="true"
-            android:label="@string/install_other_apps">
-            <intent-filter>
-                <action android:name="android.settings.MANAGE_UNKNOWN_APP_SOURCES" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:scheme="package" />
-            </intent-filter>
-        </activity>
         <!-- each widget in a desktop window of its own (one task per widget: Widgets.open) -->
         <activity
             android:name=".WidgetActivity"
             android:exported="false"
             android:excludeFromRecents="true"
             android:theme="@style/Theme.Starter" />
-        <!-- the widgets the apps offer; also the system's AppWidgetManager.ACTION_APPWIDGET_PICK for other hosts -->
+        <!-- «Add widget»: Android's widget picker (Settings) for the starter's host -->
         <activity
             android:name=".AddWidgetActivity"
-            android:exported="true"
+            android:exported="false"
             android:excludeFromRecents="true"
             android:taskAffinity=""
-            android:theme="@style/Theme.Starter.Confirm">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_PICK" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-        </activity>
+            android:theme="@style/Theme.Starter.Confirm" />
         <!-- as the default launcher: an app asks to pin a shortcut (a menu entry) or a widget (its window) -->
         <activity
             android:name=".PinActivity"
@@ -155,37 +108,6 @@
             <intent-filter>
                 <action android:name="android.content.pm.action.CONFIRM_PIN_SHORTCUT" />
                 <action android:name="android.content.pm.action.CONFIRM_PIN_APPWIDGET" />
-            </intent-filter>
-        </activity>
-        <!-- the system's AppWidgetManager.ACTION_APPWIDGET_BIND: a host asks the user to create a widget -->
-        <activity
-            android:name=".BindWidgetActivity"
-            android:exported="true"
-            android:excludeFromRecents="true"
-            android:taskAffinity=""
-            android:theme="@style/Theme.Starter.Confirm">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_BIND" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-        </activity>
-        <activity
-            android:name=".AutofillActivity"
-            android:exported="true"
-            android:label="@string/autofill_app">
-            <intent-filter>
-                <action android:name="android.settings.REQUEST_SET_AUTOFILL_SERVICE" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:scheme="package" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.settings.CREDENTIAL_PROVIDER" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.settings.CREDENTIAL_PROVIDER" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:scheme="package" />
             </intent-filter>
         </activity>
     </application>

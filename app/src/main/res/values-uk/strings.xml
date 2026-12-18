@@ -25,7 +25,6 @@
     <string name="no_match">Немає відповідних застосунків.</string>
     <string name="start">Запустити</string>
     <string name="uninstall">Видалити…</string>
-    <string name="delete_data">Очистити дані…</string>
     <string name="version">Версія</string>
     <string name="target_sdk">Цільовий SDK</string>
     <string name="architecture">Архітектура</string>
@@ -36,8 +35,6 @@
     <string name="unknown">невідомо</string>
     <string name="usage_access">Дозволити доступ до статистики використання, щоб показувати зайняте місце й останній запуск</string>
     <string name="permissions">Дозволи</string>
-    <string name="no_permissions">Цей застосунок не запитує жодних дозволів.</string>
-    <string name="change_permissions">Змінити в системі…</string>
     <string name="appearance">Вигляд</string>
     <string name="window_bar">Панель вікна</string>
     <string name="bar_back">З кнопкою «Назад»</string>
@@ -53,11 +50,6 @@
     <string name="installed_app">%1$s установлено</string>
     <string name="cannot_install">Не вдалося встановити %1$s: %2$s</string>
     <string name="missing_split">%1$s потребує додаткових частин (розділених APK), яких немає. Установіть повний застосунок (.apks, .xapk, .apkm або всі розділені файли разом).</string>
-    <string name="uninstall_q">Видалити %1$s?</string>
-    <string name="uninstall_text">Застосунок і його пункт меню буде вилучено. Спершу закрийте застосунок.</string>
-    <string name="uninstall_ok">Видалити</string>
-    <string name="uninstalled_app">%1$s видалено</string>
-    <string name="cannot_uninstall">Не вдалося видалити %1$s: %2$s</string>
     <string name="cannot_start">Не вдалося запустити %1$s</string>
     <string name="setting_up">Завантаження…</string>
     <string name="cannot_setup">Не вдалося налаштувати %1$s: %2$s</string>
@@ -95,7 +87,6 @@
     <string name="report_saved">Звіт про помилку збережено</string>
     <string name="report_not_saved">Звіт про помилку не збережено: %1$s</string>
     <string name="report_none">Немає звіту про помилку: система не відповіла</string>
-    <string name="uninstall_purge">Також очистити дані застосунку</string>
     <string name="close">Закрити</string>
     <string name="open_logs">Відкрити теку журналів</string>
     <string name="cannot_open_logs">Не вдалося відкрити теку журналів</string>
@@ -111,17 +102,11 @@
     <string name="menu_remove">Прибрати з меню</string>
     <string name="menu_updating">Оновлення пункту меню…</string>
     <string name="menu_failed">Не вдається змінити пункт меню %1$s</string>
-    <string name="delete_data_q">Очистити дані %1$s?</string>
-    <string name="delete_data_text">Застосунок залишиться встановленим. Його налаштування, облікові записи й файли буде видалено. Спершу закрийте застосунок.</string>
-    <string name="delete_data_ok">Очистити дані</string>
-    <string name="delete_data_failed">Не вдалося очистити дані %1$s</string>
     <string name="preparing">Підготовка…</string>
     <string name="install_q">Встановити %1$s?</string>
     <string name="update_q">Оновити %1$s?</string>
-    <string name="install_from">З %1$s · Версія %2$s</string>
     <string name="install">Встановити</string>
     <string name="update">Оновити</string>
-    <string name="an_app">Застосунок</string>
     <string name="open">Відкрити</string>
     <string name="done">Готово</string>
     <string name="old_target_q">Усе одно встановити %1$s?</string>
@@ -129,29 +114,11 @@
     <string name="install_anyway">Усе одно встановити</string>
     <string name="only_32bit">%1$s — 32-бітний застосунок. APK Starter запускає лише 64-бітні застосунки.</string>
     <string name="install_other_apps">Встановлювати невідомі додатки</string>
-    <string name="external_source_switch_title">Дозволити з цього джерела</string>
-    <string name="untrusted_external_source_warning">"З міркувань безпеки на вашому планшеті зараз заборонено встановлювати невідомі додатки з цього джерела. Ви можете змінити це в налаштуваннях."</string>
-    <string name="external_sources_settings">"Налаштування"</string>
     <string name="widget_add">Додати віджет…</string>
-    <string name="widget_none">Жоден застосунок не пропонує віджети.</string>
-    <string name="widget_bind_q">Дозволити застосунку %1$s створювати віджети й отримувати доступ до їхніх даних?</string>
-    <string name="widget_bind_create">Створити</string>
     <string name="pin_shortcut_q">Додати «%1$s» з %2$s до меню?</string>
     <string name="pin_widget_q">Додати віджет «%1$s» з %2$s?</string>
     <string name="pin_add">Додати</string>
     <!-- the page for the autofill service and credential providers (AOSP Settings strings) -->
-    <string name="autofill_app" msgid="7595308061826307921">"Автозаповнення"</string>
-    <string name="app_list_preference_none" msgid="1635406344616653756">"Немає"</string>
-    <string name="credman_credentials" msgid="2620352336624160642">"Додаткові сервіси"</string>
-    <string name="credman_enable_confirmation_message_title" msgid="1037501792652277829">"Використовувати %1$s?"</string>
-    <string name="credman_enable_confirmation_message" msgid="8407841892310870169">"%1$s використовує інформацію на екрані, щоб визначати поля для автозаповнення."</string>
-    <string name="storage_used">Зайняте місце</string>
-    <string name="storage_app">Застосунок</string>
-    <string name="storage_data">Дані</string>
-    <string name="storage_cache">Кеш</string>
-    <string name="storage_total">Усього</string>
-    <string name="clear_cache">Очистити кеш</string>
-    <string name="clear_cache_failed">Не вдається очистити кеш %1$s</string>
     <string name="sort_size">Розмір</string>
     <string name="bar_default">Як для всіх застосунків</string>
     <string name="bar_all">Для всіх застосунків. Вибір у відомостях про застосунок має перевагу.</string>
@@ -170,4 +137,7 @@
     <string name="window_close">Закрити додаток %1$s</string>
     <string name="window_home">Головна</string>
     <string name="window_overview">Огляд</string>
+    <string name="autofill_app" msgid="7595308061826307921">"Автозаповнення"</string>
+    <string name="app_info">Про додаток</string>
+    <string name="notifications">Сповіщення</string>
 </resources>

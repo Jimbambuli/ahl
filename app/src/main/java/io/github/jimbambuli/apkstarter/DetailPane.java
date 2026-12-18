@@ -1,13 +1,11 @@
 package io.github.jimbambuli.apkstarter;
 
-import android.app.ActivityManager;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.net.Uri;
 import android.provider.Settings;
 import android.text.format.DateUtils;
-import android.text.format.Formatter;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.ImageView;
@@ -16,14 +14,12 @@ import android.widget.RadioGroup;
 import android.widget.TextView;
 
 import com.google.android.material.button.MaterialButton;
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.divider.MaterialDivider;
 import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.radiobutton.MaterialRadioButton;
 
-import java.util.Map;
-
-/** The details of one app: start, uninstall, facts, permissions, storage, appearance, input, debug. */
+/** The details of one app: start, uninstall (Android's uninstaller), facts, Android's pages of the app (App info,
+ *  permissions, notifications, install unknown apps), then what only the desktop has: menu entry, appearance, input, debug. */
 final class DetailPane {
     private final MainActivity a;
     private final LinearLayout root;
@@ -64,7 +60,7 @@ final class DetailPane {
         buttons.addView(start);
         MaterialButton uninstall = new MaterialButton(a, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
         uninstall.setText(R.string.uninstall);
-        uninstall.setOnClickListener(v -> a.uninstall(app.pkg(), app.label()));
+        uninstall.setOnClickListener(v -> a.openSystemPage(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + app.pkg()))));
         LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(-2, -2);
         gap.setMarginStart(px(8));
         buttons.addView(uninstall, gap);
@@ -89,22 +85,20 @@ final class DetailPane {
         if ((ai.flags & ApplicationInfo.FLAG_STOPPED) != 0) status += ", " + a.getString(R.string.status_stopped);
         TextView state = row(R.string.status, status);
 
-        // Permissions: Android keeps them (PermissionController); the switches show the groups and the state its page of
-        // the app shows, changing opens that page
-        section(R.string.permissions);
-        LinearLayout permBox = new LinearLayout(a);
-        permBox.setOrientation(LinearLayout.VERTICAL);
-        root.addView(permBox);
-        a.work.execute(() -> {
-            Map<String, Boolean> perms = a.settings.permissions(app.pkg());
-            a.ui.post(() -> permissions(permBox, app.pkg(), perms));
-        });
-        // an app that may ask to install apps: the system's "install unknown apps" for it (the starter installs anyway)
-        if (UnknownSources.requests(p) && !app.pkg().equals(a.getPackageName()))
-            toggle(R.string.install_other_apps, UnknownSources.allowed(a, ai.uid, app.pkg()),
-                    on -> UnknownSources.set(a, ai.uid, app.pkg(), on));
-
-        storage(app, usage);
+        // what Android keeps for the app, on Android's own pages in the starter's window (no copy of them here): App info
+        // (Settings, with its storage, Clear storage and Clear cache, Force stop), the permissions (PermissionController),
+        // the notifications (Settings) and, for an app that may ask to install apps, «Install unknown apps» (Settings)
+        section(R.string.android_pages);
+        page(R.id.app_info, R.string.app_info, new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + app.pkg())));
+        MaterialButton permissions = textButton(R.string.permissions);
+        permissions.setId(R.id.change_permissions);
+        permissions.setOnClickListener(v -> permissionsPage(app.pkg()));
+        root.addView(permissions);
+        page(R.id.notifications, R.string.notifications, new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, app.pkg()));
+        if (requests(p, "android.permission.REQUEST_INSTALL_PACKAGES") && !app.pkg().equals(a.getPackageName()))
+            page(R.id.install_other_apps, R.string.install_other_apps,
+                    new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + app.pkg())));
 
         // what the system keeps for this app besides Android; nothing of it is shown where it does not exist
         LinearLayout own = new LinearLayout(a);
@@ -184,92 +178,17 @@ final class DetailPane {
         });
     }
 
-    /** The storage the app takes, as App info's «Storage»: its code, its data without the cache, the cache, all of it;
-     *  Delete data and Clear cache. */
-    private void storage(Apps.App app, boolean usage) {
-        section(R.string.storage_used);
-        String unknown = a.getString(R.string.unknown), reading = usage ? "…" : unknown;
-        TextView appBytes = row(R.string.storage_app, reading), data = row(R.string.storage_data, reading),
-                cache = row(R.string.storage_cache, reading), total = row(R.string.storage_total, reading);
-        appBytes.setId(R.id.storage_app);
-        data.setId(R.id.storage_data);
-        cache.setId(R.id.storage_cache);
-        total.setId(R.id.storage_total);
-        LinearLayout buttons = new LinearLayout(a);
-        buttons.setPadding(0, px(8), 0, 0);
-        MaterialButton delete = new MaterialButton(a, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
-        delete.setId(R.id.delete_data);
-        delete.setText(R.string.delete_data);
-        delete.setOnClickListener(v -> deleteData(app));
-        buttons.addView(delete);
-        MaterialButton clear = new MaterialButton(a, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
-        clear.setId(R.id.clear_cache);
-        clear.setText(R.string.clear_cache);
-        LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(-2, -2);
-        gap.setMarginStart(px(8));
-        buttons.addView(clear, gap);
-        root.addView(buttons);
-        Runnable read = () -> a.work.execute(() -> {
-            android.app.usage.StorageStats st = Apps.storage(a, app.pkg());
-            a.ui.post(() -> {
-                appBytes.setText(st == null ? unknown : size(st.getAppBytes()));
-                data.setText(st == null ? unknown : size(st.getDataBytes() - st.getCacheBytes()));
-                cache.setText(st == null ? unknown : size(st.getCacheBytes()));
-                total.setText(st == null ? unknown : size(Apps.total(st)));
-                clear.setEnabled(st == null || st.getCacheBytes() > 0);
-            });
-        });
-        if (usage) read.run();
-        clear.setOnClickListener(v -> {
-            clear.setEnabled(false);
-            a.config.execute(() -> {
-                Boolean done = a.settings.clearCache(app.pkg());
-                a.ui.post(() -> {
-                    if (!Boolean.TRUE.equals(done)) a.message(a.getString(R.string.clear_cache_failed, app.label()));
-                    if (usage) read.run(); else clear.setEnabled(true);
-                });
-            });
-        });
+    private static boolean requests(PackageInfo p, String permission) {
+        return p.requestedPermissions != null && java.util.Arrays.asList(p.requestedPermissions).contains(permission);
     }
 
-    private String size(long bytes) {
-        return Formatter.formatShortFileSize(a, bytes);
-    }
-
-    private void deleteData(Apps.App app) {
-        new MaterialAlertDialogBuilder(a).setTitle(a.getString(R.string.delete_data_q, app.label()))
-                .setMessage(R.string.delete_data_text).setNegativeButton(R.string.not_now, null)
-                .setPositiveButton(R.string.delete_data_ok, (d, w) -> a.work.execute(() -> {
-                    try {       // hidden; CLEAR_APP_USER_DATA. ACTION_PACKAGE_DATA_CLEARED follows (the list reloads)
-                        ActivityManager.class.getMethod("clearApplicationUserData", String.class,
-                                        Class.forName("android.content.pm.IPackageDataObserver"))
-                                .invoke(a.getSystemService(ActivityManager.class), app.pkg(), null);
-                    } catch (ReflectiveOperationException e) {
-                        a.ui.post(() -> a.message(a.getString(R.string.delete_data_failed, app.label())));
-                    }
-                })).show();
-    }
-
-    /** perms null: the system does not tell them (no such provider): the page alone */
-    private void permissions(LinearLayout box, String pkg, Map<String, Boolean> perms) {
-        if (perms != null && perms.isEmpty()) {
-            box.addView(secondary(a.getString(R.string.no_permissions)));
-            return;
-        }
-        if (perms != null) for (Map.Entry<String, Boolean> e : perms.entrySet()) {
-            MaterialSwitch s = new MaterialSwitch(a);
-            s.setText(e.getKey());
-            s.setChecked(e.getValue());
-            s.setOnClickListener(v -> {   // changed on PermissionController's page; back here the details are read again (onResume)
-                s.setChecked(e.getValue());
-                permissionsPage(pkg);
-            });
-            box.addView(s, new LinearLayout.LayoutParams(-1, -2));
-        }
-        MaterialButton change = textButton(R.string.change_permissions);
-        change.setId(R.id.change_permissions);
-        change.setOnClickListener(v -> permissionsPage(pkg));
-        box.addView(change);
+    /** A text button that opens one of Android's pages; none where the system has no activity for it. */
+    private void page(int id, int label, Intent intent) {
+        if (intent.resolveActivity(a.getPackageManager()) == null) return;
+        MaterialButton b = textButton(label);
+        b.setId(id);
+        b.setOnClickListener(v -> a.openSystemPage(intent));
+        root.addView(b);
     }
 
     private void start(Apps.App app) {
@@ -282,8 +201,8 @@ final class DetailPane {
     }
 
     /** The app's page of PermissionController (Settings.ACTION_APP_PERMISSIONS_SETTINGS, hidden; LAUNCH_PERMISSION_SETTINGS) in
-     *  the starter's task, no new one: it is shown in the starter's window and Back comes back here. Without it, the app's
-     *  page of the system's settings, which leads there. */
+     *  the starter's task, as every page here (no NEW_TASK): it is shown in the starter's window and Back comes back here.
+     *  Without it, the app's page of the system's settings, which leads there. */
     private void permissionsPage(String pkg) {
         try {
             a.startActivity(new Intent("android.settings.APP_PERMISSIONS_SETTINGS").putExtra(Intent.EXTRA_PACKAGE_NAME, pkg));

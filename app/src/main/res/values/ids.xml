@@ -1,12 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- views of the details made in code (DetailPane): named, as views of a layout are, for the tests' view dump -->
 <resources>
-    <item name="storage_app" type="id" />
-    <item name="storage_data" type="id" />
-    <item name="storage_cache" type="id" />
-    <item name="storage_total" type="id" />
-    <item name="delete_data" type="id" />
-    <item name="clear_cache" type="id" />
+    <item name="app_info" type="id" />
     <item name="change_permissions" type="id" />
+    <item name="notifications" type="id" />
+    <item name="install_other_apps" type="id" />
     <item name="debug_app" type="id" />
 </resources>
