@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">APK Starter</string>
+    <string name="app_name">AHL Settings</string>
     <string name="main_menu">Menu principal</string>
     <string name="back">Retour</string>
     <string name="search">Rechercher des applis</string>
@@ -15,13 +15,13 @@
     <string name="background_menu">Services Android…</string>
     <string name="background">Garder les services Android prêts en arrière-plan</string>
     <string name="background_hint">Les applications démarrent plus vite ; utilise en permanence un peu plus de mémoire.</string>
-    <string name="about">À propos d’APK Starter</string>
+    <string name="about">À propos d’AHL</string>
     <string name="about_text">Exécuter des applications Android sur le bureau Linux.\nGPL-3.0-or-later. Ce programme est fourni sans aucune garantie.</string>
     <string name="about_versions">Versions\nApplication de lancement : %1$s (%2$s)\nEnvironnement d\'exécution : %3$s\nDigitalis : %4$s\nART : %5$s</string>
     <string name="self_test">Autotest</string>
     <string name="self_test_none">aucune valeur signalée</string>
     <string name="empty">Obtenez des applications avec Aurora Store ou ouvrez un fichier APK, elles se lancent comme des programmes normaux.</string>
-    <string name="empty_drop">Ou déposez un fichier APK dans cette fenêtre, ou ouvrez-le avec APK Starter dans le gestionnaire de fichiers.</string>
+    <string name="empty_drop">Ou déposez un fichier APK dans cette fenêtre, ou ouvrez-le avec AHL dans le gestionnaire de fichiers.</string>
     <string name="no_match">Aucune appli ne correspond.</string>
     <string name="start">Lancer</string>
     <string name="uninstall">Désinstaller…</string>
@@ -75,14 +75,14 @@
     <string name="setup_reason_download">le téléchargement a échoué</string>
     <string name="setup_reason_other">une erreur s\'est produite</string>
     <string name="missing_features">%1$s nécessite %2$s, que ce système n\'a pas. Elle risque de ne pas fonctionner.</string>
-    <string name="limits">APK Starter fonctionne avec des limites : %1$s.</string>
+    <string name="limits">AHL fonctionne avec des limites : %1$s.</string>
     <string name="limit_sound">pas de son (pas de PipeWire)</string>
     <string name="limit_gpu">pas d\'accélération graphique (pas de GPU)</string>
     <string name="limit_portal">le portail du bureau ne répond pas</string>
     <string name="limit_isolated">protection réduite des processus isolés</string>
     <string name="report_create">Créer un rapport d\'erreur</string>
     <string name="report">Rapport d\'erreur</string>
-    <string name="report_text">Il contient les journaux des 10 dernières minutes, les applications installées et l\'état d\'APK Starter. Votre dossier personnel et votre nom d\'utilisateur sont retirés. Vérifiez-le avant de le partager.</string>
+    <string name="report_text">Il contient les journaux des 10 dernières minutes, les applications installées et l\'état d\'AHL. Votre dossier personnel et votre nom d\'utilisateur sont retirés. Vérifiez-le avant de le partager.</string>
     <string name="report_save">Enregistrer…</string>
     <string name="report_saved">Rapport d\'erreur enregistré</string>
     <string name="report_not_saved">Rapport d\'erreur non enregistré : %1$s</string>
@@ -112,7 +112,7 @@
     <string name="old_target_q">Installer %1$s quand même ?</string>
     <string name="old_target_text">Cette application a été conçue pour une ancienne version d\'Android. Elle peut être dangereuse ou ne pas fonctionner correctement.</string>
     <string name="install_anyway">Installer quand même</string>
-    <string name="only_32bit">%1$s est une application 32 bits. APK Starter n\'exécute que des applications 64 bits.</string>
+    <string name="only_32bit">%1$s est une application 32 bits. AHL n\'exécute que des applications 64 bits.</string>
     <string name="install_other_apps">Installation d\'applis inconnues</string>
     <string name="widget_add">Ajouter un widget…</string>
     <string name="pin_shortcut_q">Ajouter «%1$s» de %2$s au menu ?</string>

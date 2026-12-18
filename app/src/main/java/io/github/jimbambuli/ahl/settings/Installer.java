@@ -1,4 +1,4 @@
-package io.github.jimbambuli.apkstarter;
+package io.github.jimbambuli.ahl.settings;
 
 import android.app.PendingIntent;
 import android.content.ContentResolver;
@@ -31,7 +31,7 @@ import java.util.zip.ZipFile;
  *  SAI, .xapk from APKPure, .apkm from APKMirror) whose *.apk members are the parts. Android itself checks the parts
  *  (a missing required split ends in INSTALL_FAILED_MISSING_SPLIT) and asks the user to confirm. */
 final class Installer {
-    static final String ACTION_STATUS = "io.github.jimbambuli.apkstarter.INSTALL_STATUS";
+    static final String ACTION_STATUS = "io.github.jimbambuli.ahl.settings.INSTALL_STATUS";
     static final String EXTRA_NAME = "name";
     static final String EXTRA_SETUP = "setup";     // part of «Get apps» / «Set up microG»
     private static final int MAX_PARTS = 200;

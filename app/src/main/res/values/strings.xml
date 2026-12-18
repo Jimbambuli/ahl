@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">APK Starter</string>
+    <string name="app_name">AHL Settings</string>
     <string name="main_menu">Main menu</string>
     <string name="back">Back</string>
     <string name="search">Search apps</string>
@@ -15,13 +15,13 @@
     <string name="background_menu">Android services…</string>
     <string name="background">Keep Android services ready in the background</string>
     <string name="background_hint">Apps start faster; needs somewhat more memory all the time.</string>
-    <string name="about">About APK Starter</string>
+    <string name="about">About AHL</string>
     <string name="about_text">Run Android apps on the Linux desktop.\nGPL-3.0-or-later. This program comes with absolutely no warranty.</string>
     <string name="about_versions">Versions\nStarter app: %1$s (%2$s)\nRuntime: %3$s\nDigitalis: %4$s\nART: %5$s</string>
     <string name="self_test">Self-test</string>
     <string name="self_test_none">no values reported</string>
     <string name="empty">Get apps with Aurora Store or open an APK file – they start like normal programs.</string>
-    <string name="empty_drop">Or drop an APK file into this window, or open it with APK Starter in the file manager.</string>
+    <string name="empty_drop">Or drop an APK file into this window, or open it with AHL in the file manager.</string>
     <string name="no_match">No app matches.</string>
     <string name="start">Start</string>
     <string name="uninstall">Uninstall…</string>
@@ -75,14 +75,14 @@
     <string name="setup_reason_download">the download failed</string>
     <string name="setup_reason_other">an error occurred</string>
     <string name="missing_features">%1$s requires %2$s, which this system does not have. It may not work.</string>
-    <string name="limits">APK Starter runs with limits: %1$s.</string>
+    <string name="limits">AHL runs with limits: %1$s.</string>
     <string name="limit_sound">no sound (no PipeWire)</string>
     <string name="limit_gpu">no graphics acceleration (no GPU)</string>
     <string name="limit_portal">the desktop portal does not answer</string>
     <string name="limit_isolated">reduced protection of isolated processes</string>
     <string name="report_create">Create error report</string>
     <string name="report">Error report</string>
-    <string name="report_text">It holds the logs of the last 10 minutes, the installed apps and the state of APK Starter. Your home folder and user name are removed. Check it before you share it.</string>
+    <string name="report_text">It holds the logs of the last 10 minutes, the installed apps and the state of AHL. Your home folder and user name are removed. Check it before you share it.</string>
     <string name="report_save">Save…</string>
     <string name="report_saved">Error report saved</string>
     <string name="report_not_saved">Error report not saved: %1$s</string>
@@ -112,7 +112,7 @@
     <string name="old_target_q">Install %1$s anyway?</string>
     <string name="old_target_text">This app was built for an old version of Android. It may be unsafe or may not work properly.</string>
     <string name="install_anyway">Install anyway</string>
-    <string name="only_32bit">%1$s is a 32-bit app. APK Starter runs only 64-bit apps.</string>
+    <string name="only_32bit">%1$s is a 32-bit app. AHL runs only 64-bit apps.</string>
     <string name="install_other_apps">Install unknown apps</string>
     <string name="widget_add">Add widget…</string>
     <string name="pin_shortcut_q">Add «%1$s» of %2$s to the menu?</string>

@@ -1,4 +1,4 @@
-package io.github.jimbambuli.apkstarter;
+package io.github.jimbambuli.ahl.settings;
 
 import android.content.BroadcastReceiver;
 import android.content.ClipData;
@@ -102,7 +102,7 @@ public class MainActivity extends AppCompatActivity {
 
     /** The broker tells that an app's process ended other than normally (exit code, or the signal that ended it) and
      *  may hand over a PendingIntent that opens the folder with the app's logs. */
-    static final String ACTION_APP_ENDED = "io.github.jimbambuli.apkstarter.APP_ENDED";
+    static final String ACTION_APP_ENDED = "io.github.jimbambuli.ahl.settings.APP_ENDED";
     static final String EXTRA_PACKAGE = "package", EXTRA_EXIT_CODE = "exit_code", EXTRA_SIGNAL = "signal",
             EXTRA_OPEN_LOGS = "open_logs";
 
@@ -500,7 +500,7 @@ public class MainActivity extends AppCompatActivity {
             }
             if (parts.isEmpty()) return;
             String text = getString(R.string.limits, String.join(", ", parts));
-            android.util.Log.i("ApkStarter", "self-test: " + limits);
+            android.util.Log.i("AhlSettings", "self-test: " + limits);
             ui.post(() -> {
                 if (isDestroyed() || shown == null) return;
                 Snackbar b = Snackbar.make(shown.panes, text, Snackbar.LENGTH_INDEFINITE).setAction(android.R.string.ok, v -> { });
@@ -527,7 +527,7 @@ public class MainActivity extends AppCompatActivity {
                 m.setSpan(new android.text.style.RelativeSizeSpan(0.8f), from, m.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 new MaterialAlertDialogBuilder(this).setTitle(R.string.report).setMessage(m)
                         .setNegativeButton(android.R.string.cancel, null)
-                        .setPositiveButton(R.string.report_save, (d, w) -> saveReport.launch("apk-starter-report.txt")).show();
+                        .setPositiveButton(R.string.report_save, (d, w) -> saveReport.launch("ahl-report.txt")).show();
             });
         });
     }
@@ -620,8 +620,8 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void endSetup() {
-        // its outcome in the log, where the command line waits for it (apk-starter --setup-microg, --setup-aurora)
-        if (setupName != null) android.util.Log.i("ApkStarter", "setup " + setupName + (setupFailure == null ? ": done" : ": failed: " + setupFailure));
+        // its outcome in the log, where the command line waits for it (ahl --setup-microg, --setup-aurora)
+        if (setupName != null) android.util.Log.i("AhlSettings", "setup " + setupName + (setupFailure == null ? ": done" : ": failed: " + setupFailure));
         if (setupName != null && setupFailure == null && "microG".equals(setupName)) offerReinstall();
         setupName = null;
         Runnable then = afterSetup;   // the app that waited for microG, after its setup (whatever came of it)
@@ -825,7 +825,7 @@ public class MainActivity extends AppCompatActivity {
             // stores filter by it), so it is said here
             String missing = pkg == null ? null : missingFeatures(pkg);
             if (missing != null) {
-                android.util.Log.i("ApkStarter", pkg + " needs features this system lacks: " + missing);
+                android.util.Log.i("AhlSettings", pkg + " needs features this system lacks: " + missing);
                 new MaterialAlertDialogBuilder(this).setTitle(getString(R.string.installed_app, label))
                         .setMessage(getString(R.string.missing_features, label, missing)).setPositiveButton(android.R.string.ok, null).show();
             }
@@ -862,7 +862,7 @@ public class MainActivity extends AppCompatActivity {
                 names.add(getPackageManager().getApplicationLabel(p.applicationInfo).toString());
         }
         if (names.isEmpty()) return;
-        android.util.Log.i("ApkStarter", "installed before microG: " + names);
+        android.util.Log.i("AhlSettings", "installed before microG: " + names);
         new MaterialAlertDialogBuilder(this).setTitle(R.string.microg_reinstall_q)
                 .setMessage(getString(R.string.microg_reinstall_text, String.join(", ", names)))
                 .setPositiveButton(android.R.string.ok, null).show();

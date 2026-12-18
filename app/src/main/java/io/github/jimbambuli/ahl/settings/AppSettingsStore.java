@@ -1,4 +1,4 @@
-package io.github.jimbambuli.apkstarter;
+package io.github.jimbambuli.ahl.settings;
 
 import android.content.ContentResolver;
 import android.net.Uri;
@@ -7,7 +7,7 @@ import android.os.Bundle;
 /** The per-app settings and menu entries that Android has no place for: the system's content provider keeps them and
  *  takes them over at the app's next start (only for this app and the shell). Blocks. */
 final class AppSettingsStore {
-    private static final Uri PROVIDER = Uri.parse("content://io.github.jimbambuli.apkstarter.config");
+    private static final Uri PROVIDER = Uri.parse("content://io.github.jimbambuli.ahl.appconfig");
     private final ContentResolver resolver;
 
     AppSettingsStore(ContentResolver resolver) {

@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">APK Starter</string>
+    <string name="app_name">AHL Settings</string>
     <string name="main_menu">Menu principale</string>
     <string name="back">Indietro</string>
     <string name="search">Cerca app</string>
@@ -15,13 +15,13 @@
     <string name="background_menu">Servizi Android…</string>
     <string name="background">Tieni pronti i servizi Android in background</string>
     <string name="background_hint">Le app si avviano più rapidamente; richiede sempre un po’ più di memoria.</string>
-    <string name="about">Informazioni su APK Starter</string>
+    <string name="about">Informazioni su AHL</string>
     <string name="about_text">Esegui app Android sul desktop Linux.\nGPL-3.0-or-later. Questo programma non offre alcuna garanzia.</string>
     <string name="about_versions">Versioni\nApp di avvio: %1$s (%2$s)\nAmbiente di esecuzione: %3$s\nDigitalis: %4$s\nART: %5$s</string>
     <string name="self_test">Autotest</string>
     <string name="self_test_none">nessun valore segnalato</string>
     <string name="empty">Scarica app con Aurora Store o apri un file APK: si avviano come normali programmi.</string>
-    <string name="empty_drop">Oppure trascina un file APK in questa finestra, o aprilo con APK Starter nel gestore file.</string>
+    <string name="empty_drop">Oppure trascina un file APK in questa finestra, o aprilo con AHL nel gestore file.</string>
     <string name="no_match">Nessuna app corrisponde.</string>
     <string name="start">Avvia</string>
     <string name="uninstall">Disinstalla…</string>
@@ -75,14 +75,14 @@
     <string name="setup_reason_download">il download non è riuscito</string>
     <string name="setup_reason_other">si è verificato un errore</string>
     <string name="missing_features">%1$s richiede %2$s, che questo sistema non ha. Potrebbe non funzionare.</string>
-    <string name="limits">APK Starter funziona con limitazioni: %1$s.</string>
+    <string name="limits">AHL funziona con limitazioni: %1$s.</string>
     <string name="limit_sound">nessun audio (nessun PipeWire)</string>
     <string name="limit_gpu">nessuna accelerazione grafica (nessuna GPU)</string>
     <string name="limit_portal">il portale del desktop non risponde</string>
     <string name="limit_isolated">protezione ridotta dei processi isolati</string>
     <string name="report_create">Crea rapporto errori</string>
     <string name="report">Rapporto errori</string>
-    <string name="report_text">Contiene i log degli ultimi 10 minuti, le app installate e lo stato di APK Starter. La cartella home e il nome utente sono rimossi. Controllalo prima di condividerlo.</string>
+    <string name="report_text">Contiene i log degli ultimi 10 minuti, le app installate e lo stato di AHL. La cartella home e il nome utente sono rimossi. Controllalo prima di condividerlo.</string>
     <string name="report_save">Salva…</string>
     <string name="report_saved">Rapporto errori salvato</string>
     <string name="report_not_saved">Rapporto errori non salvato: %1$s</string>
@@ -112,7 +112,7 @@
     <string name="old_target_q">Installare comunque %1$s?</string>
     <string name="old_target_text">Questa app è stata creata per una vecchia versione di Android. Potrebbe non essere sicura o non funzionare correttamente.</string>
     <string name="install_anyway">Installa comunque</string>
-    <string name="only_32bit">%1$s è un\'app a 32 bit. APK Starter esegue solo app a 64 bit.</string>
+    <string name="only_32bit">%1$s è un\'app a 32 bit. AHL esegue solo app a 64 bit.</string>
     <string name="install_other_apps">Installa app sconosciute</string>
     <string name="widget_add">Aggiungi widget…</string>
     <string name="pin_shortcut_q">Aggiungere «%1$s» di %2$s al menu?</string>

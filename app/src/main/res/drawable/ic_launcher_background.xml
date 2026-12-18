@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the background of AHL's icon: the dark gradient of the owner's io.github.Jimbambuli.AHL.svg, the whole 108 dp (its rounded
+     square is the launcher's mask); same viewport as ic_launcher_foreground -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp" android:viewportWidth="672" android:viewportHeight="672">
+    <path android:pathData="M0,0 H672 V672 H0 z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="112" android:startY="112" android:endX="560" android:endY="560">
+                <item android:offset="0" android:color="#192B3D" />
+                <item android:offset="1" android:color="#0A1422" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

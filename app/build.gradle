@@ -1,8 +1,8 @@
 plugins { id "com.android.application" }
 
-// the commit the app is built from: APK_STARTER_COMMIT (a build from a copy without .git), else git
+// the commit the app is built from: AHL_SETTINGS_COMMIT (a build from a copy without .git), else git
 String buildCommit(File dir) {
-    String c = System.getenv("APK_STARTER_COMMIT")
+    String c = System.getenv("AHL_SETTINGS_COMMIT")
     if (c) return c
     try {
         def p = ["git", "-C", dir.path, "rev-parse", "--short=12", "HEAD"].execute()
@@ -14,10 +14,10 @@ String buildCommit(File dir) {
 }
 
 android {
-    namespace "io.github.jimbambuli.apkstarter"
+    namespace "io.github.jimbambuli.ahl.settings"
     compileSdk 36
     defaultConfig {
-        applicationId "io.github.jimbambuli.apkstarter"
+        applicationId "io.github.jimbambuli.ahl.settings"
         minSdk 34
         targetSdk 36
         versionCode 909

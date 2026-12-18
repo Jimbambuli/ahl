@@ -3,7 +3,7 @@
 # (REQUEST_INSTALL_PACKAGES) may not, opens Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES: the starter's page with the switch;
 # switched on, the app gets RESULT_OK and may; its session install asks only the install question; the choice stays when
 # the broker starts again; the switch in the app's details turns it off. env: AHL_STARTER_APK. Results: $O/summary.txt
-ST=io.github.jimbambuli.apkstarter P=io.github.jimbambuli.ahl.st SL=$APPS/io.github.jimbambuli.apkstarter.log L=$APPS/io.github.jimbambuli.ahl.st.log B=$AHL_HOME/broker.log
+ST=io.github.jimbambuli.ahl.settings P=io.github.jimbambuli.ahl.st SL=$APPS/io.github.jimbambuli.ahl.settings.log L=$APPS/io.github.jimbambuli.ahl.st.log B=$AHL_HOME/broker.log
 ok=0; R=$O/summary.txt; : > $R
 chk() { if eval "$2"; then echo "ok   $1" >> $R; else echo "FAIL $1   ($2)" >> $R; ok=1; fi; }
 n() { wc -l < $1 2> /dev/null || echo 0; }

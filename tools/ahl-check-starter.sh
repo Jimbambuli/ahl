@@ -1,10 +1,10 @@
 # AHL check of the starter app (sourced by the runtime's tests/smoke/pkg.sh, LANG=de_CH.UTF-8):
 # the starter installs splitdemo.apks (base + 8 splits) picked in DocumentsUI, the list and the details update, the
-# desktop entry appears and starts the app (sound socket passed on: PULSE_SERVER -> apk-starter -> broker -> app), the
+# desktop entry appears and starts the app (sound socket passed on: PULSE_SERVER -> ahl -> broker -> app), the
 # starter uninstalls it (its own dialog, PackageInstaller with DELETE_PACKAGES), list and entry update.
 # env: CHECK_APKS (splitdemo.apks), AHL_STARTER_APK. Results: $O/summary.txt, screenshots $O/shot-*.png
-ST=io.github.jimbambuli.apkstarter SD=org.example.splitdemo
-E=$DATA/applications/io.github.Jimbambuli.ApkStarter.$SD.desktop
+ST=io.github.jimbambuli.ahl.settings SD=org.example.splitdemo
+E=$DATA/applications/io.github.Jimbambuli.AHL.$SD.desktop
 DL=$AHL_HOME/run/storage/Download; mkdir -p $DL; cp $CHECK_APKS/splitdemo.apks $DL/
 # a sound socket of the "desktop" (only a socket file: the check looks that it is passed on, not sound itself)
 python3 -I -c "import socket,sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])" $O/pulse-native; export PULSE_SERVER=unix:$O/pulse-native
@@ -17,7 +17,7 @@ drive $ST shot:1-leer "click:APK installieren" wait:6 app:com.android.documentsu
   "click:Interner Speicher" wait:4 "dclick:Download" wait:4 shot:3-download "dclick:splitdemo.apks" > $O/drive1.txt
 waitlog $B "uninstall|installed $SD uid" 60
 drive $ST "see:Split-Demo installiert" shot:4-installiert wait:3 "click:Split-Demo" wait:2 shot:4b-details dump > $O/drive2.txt
-cp $E $O/entry.desktop 2>/dev/null; cp $DATA/icons/hicolor/256x256/apps/io.github.Jimbambuli.ApkStarter.$SD.png $O/icon.png 2>/dev/null
+cp $E $O/entry.desktop 2>/dev/null; cp $DATA/icons/hicolor/256x256/apps/io.github.Jimbambuli.AHL.$SD.png $O/icon.png 2>/dev/null
 desktop_exec $SD > $O/start.txt 2>&1
 waitlog $APPS/$SD.log 'TIME first_frame' 90; sleep 2
 spectacle -b -n -f -o $O/shot-5-gestartet.png > /dev/null 2>&1

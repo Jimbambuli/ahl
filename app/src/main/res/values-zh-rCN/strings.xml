@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">APK Starter</string>
+    <string name="app_name">AHL Settings</string>
     <string name="main_menu">主菜单</string>
     <string name="back">返回</string>
     <string name="search">搜索应用</string>
@@ -15,13 +15,13 @@
     <string name="background_menu">Android 服务…</string>
     <string name="background">在后台保持 Android 服务就绪</string>
     <string name="background_hint">应用启动更快，但会持续占用稍多内存。</string>
-    <string name="about">关于 APK Starter</string>
+    <string name="about">关于 AHL</string>
     <string name="about_text">在 Linux 桌面上运行 Android 应用。\nGPL-3.0-or-later。本程序不提供任何担保。</string>
     <string name="about_versions">版本\n启动器应用：%1$s (%2$s)\n运行时：%3$s\nDigitalis：%4$s\nART：%5$s</string>
     <string name="self_test">自检</string>
     <string name="self_test_none">未报告任何值</string>
     <string name="empty">通过 Aurora Store 获取应用，或打开 APK 文件--它们会像普通程序一样启动。</string>
-    <string name="empty_drop">或者将 APK 文件拖到此窗口中，或在文件管理器中用 APK Starter 打开它。</string>
+    <string name="empty_drop">或者将 APK 文件拖到此窗口中，或在文件管理器中用 AHL 打开它。</string>
     <string name="no_match">没有匹配的应用。</string>
     <string name="start">启动</string>
     <string name="uninstall">卸载…</string>
@@ -75,14 +75,14 @@
     <string name="setup_reason_download">下载失败</string>
     <string name="setup_reason_other">发生错误</string>
     <string name="missing_features">%1$s 需要 %2$s，但此系统没有。它可能无法正常运行。</string>
-    <string name="limits">APK Starter 在受限状态下运行：%1$s。</string>
+    <string name="limits">AHL 在受限状态下运行：%1$s。</string>
     <string name="limit_sound">没有声音(没有 PipeWire)</string>
     <string name="limit_gpu">没有图形加速(没有 GPU)</string>
     <string name="limit_portal">桌面门户没有响应</string>
     <string name="limit_isolated">隔离进程的保护降低</string>
     <string name="report_create">创建错误报告</string>
     <string name="report">错误报告</string>
-    <string name="report_text">其中包含最近 10 分钟的日志、已安装的应用和 APK Starter 的状态。您的主文件夹和用户名已被移除。分享前请先检查。</string>
+    <string name="report_text">其中包含最近 10 分钟的日志、已安装的应用和 AHL 的状态。您的主文件夹和用户名已被移除。分享前请先检查。</string>
     <string name="report_save">保存…</string>
     <string name="report_saved">错误报告已保存</string>
     <string name="report_not_saved">错误报告未保存：%1$s</string>
@@ -112,7 +112,7 @@
     <string name="old_target_q">仍要安装 %1$s 吗?</string>
     <string name="old_target_text">此应用是为旧版 Android 构建的。它可能不安全，或无法正常运行。</string>
     <string name="install_anyway">仍然安装</string>
-    <string name="only_32bit">%1$s 是 32 位应用。APK Starter 只运行 64 位应用。</string>
+    <string name="only_32bit">%1$s 是 32 位应用。AHL 只运行 64 位应用。</string>
     <string name="install_other_apps">安装未知应用</string>
     <string name="widget_add">添加微件…</string>
     <string name="pin_shortcut_q">将 %2$s 的“%1$s”添加到菜单?</string>
