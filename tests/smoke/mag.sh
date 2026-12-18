@@ -47,7 +47,8 @@ mark; start list $P/.Main --es mode list; step list 'SENS done' 30; since > $O/a
 sh activity force-stop $P >> $O/drive.txt 2>&1
 mark; start listen $P/.Main --es mode mag; step register 'SENS register 2 true'; step register-uncal 'SENS register 14 true'
 step first 'SENS mag 2 20.0 -5.0 -40.0 acc 3 age ' 15; step first-uncal 'SENS mag 14 21.0 -4.0 -41.0 1.0 1.0 -1.0 acc .* age ' 15
-sleep 2; age '^SENS mag 2 ' > $O/a-ages.txt; since > $O/a-listen.txt
+sleep 2; age 'SENS mag 2 ' > $O/a-ages.txt; since > $O/a-listen.txt
+S1=$(sed -n 's/^socket \([0-9]*\)$/\1/p' $FL | head -1)   # the app's session (the helper asked for others before: SensorFW's info)
 mark; c set 1000 2000 3000 2000 3000 2000 1; step change 'SENS mag 2 1.0 2.0 3.0 acc 1 age '; step change-uncal 'SENS mag 14 2.0 3.0 2.0 1.0 1.0 -1.0 acc .* age '
 # the app unregisters: the session stops and is released
 mark; app --es do stop; step unregistered 'SENS unregistered'
@@ -89,10 +90,10 @@ chk "SensorService's magnetic field sensors are those of AOSP's sensors multi-HA
 chk "the app lists the magnetic field sensor: continuous, SensorFW's fastest and slowest interval (10 ms, 1 s), range (4912 µT) and resolution (1 µT; SensorService rounds the values to it)" "grep -qE 'SENS default magnetic 2 android.sensor.magnetic_field \".*\" vendor \"SensorFW\" range 4912.0 resolution 1.0 power 0.001 delay 10000..1000000 mode 0 wakeup false dynamic false' $A"
 chk "... the uncalibrated one alike, the feature compass" "grep -qE 'SENS default magnetic_uncalibrated 14 android.sensor.magnetic_field_uncalibrated .* vendor \"SensorFW\" range 4912.0 .* delay 10000..1000000 mode 0 ' $A && grep -q 'SENS feature compass true' $A"
 chk "... no other sensor made up from it (no accelerometer, light, orientation)" "grep -q 'SENS default accelerometer null' $A && grep -q 'SENS default light null' $A && grep -q 'SENS default orientation null' $A"
-chk "listening at SENSOR_DELAY_NORMAL: a session of SensorFW's magnetometer, its data socket, started at 200 ms" "stepped register && stepped register-uncal && grep -q '^socket 1\$' $O/fake1.log && grep -q '^call start 1\$' $O/fake1.log && grep -q '^call setInterval 1 200\$' $O/fake1.log"
+chk "listening at SENSOR_DELAY_NORMAL: a session of SensorFW's magnetometer, its data socket, started at 200 ms" "stepped register && stepped register-uncal && [ -n \"$S1\" ] && grep -q '^call start $S1\$' $O/fake1.log && grep -q '^call setInterval $S1 200\$' $O/fake1.log"
 chk "the events: the field in µT, the calibration level as the accuracy; the uncalibrated: raw and bias" "stepped first && stepped first-uncal && stepped change && stepped change-uncal"
 chk "... with the time the field was measured (SensorFW's timestamp, 300 ms before its frame), not the time it came" "[ -s $O/a-ages.txt ] && awk '\$1 < 300 || \$1 > 900 { bad = 1 } END { exit bad }' $O/a-ages.txt"
-chk "the app unregisters: the session stops and is released, no more events" "stepped unregistered && grep -q '^call stop 1\$' $O/fake1.log && grep -q '^call releaseSensor magnetometersensor 1 ' $O/fake1.log && stepped stopped-silent"
+chk "the app unregisters: the session stops and is released, no more events" "stepped unregistered && grep -q '^call stop $S1\$' $O/fake1.log && grep -q '^call releaseSensor magnetometersensor $S1 ' $O/fake1.log && stepped stopped-silent"
 chk "SensorFW goes: silent; it comes back: a new session, events again" "stepped again && stepped dropped-silent && stepped back && awk '{ exit !(\$5 > \$3) }' $O/a-requests.txt"
 chk "a session SensorFW refuses: the app's registerListener is false" "stepped refused"
 chk "no SensorFW at the start: no magnetic field sensor, no feature compass" "grep -q 'SENS default magnetic null' $B2 && grep -q 'SENS default magnetic_uncalibrated null' $B2 && grep -q 'SENS feature compass false' $B2"
