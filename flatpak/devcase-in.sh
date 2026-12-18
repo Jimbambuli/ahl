@@ -257,7 +257,7 @@ case $C in
     for p in READ_PHONE_STATE READ_PHONE_NUMBERS ACCESS_FINE_LOCATION; do sh package grant $P android.permission.$p >> $O/start2.txt 2>&1; done
     sh location set-location-enabled true >> $O/start2.txt 2>&1
     sh activity start-activity -W -n $P/.Main --es url telwatch > $O/start2.txt 2>&1; lwait 'DEV tel cb service 0 ' 90; lwait 'DEV tel subs changed' 60; sleep 2
-    sh activity start-activity -W -n $P/.Main --es url telstate >> $O/start2.txt 2>&1; lwait 'DEV done telstate' 30
+    sh activity start-activity -W -f 0x18000000 -n $P/.Main --es url telstate >> $O/start2.txt 2>&1; lwait 'DEV done telstate' 30   # a task of its own (the watching one stays)
     grep -ah 'DEV ' $L | sed 's/.*\(DEV .*\)/\1/' > $O/app2.txt
     timeout 60 bash $B/box.sh am cmd dumpsys activity processes > $O/processes2.txt 2>&1; sh package list packages -U > $O/installed2.txt 2>&1;;
   magnet)   # without the right to talk to SensorFW (devcase.sh: --system-no-talk-name): the sensors the app lists
