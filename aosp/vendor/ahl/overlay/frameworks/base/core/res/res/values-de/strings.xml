@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AHL's values of the framework's resources in German (values/config.xml: the fingerprint HAL's vendor message) -->
+<resources>
+    <string-array name="fingerprint_error_vendor">
+        <item>Fingerabdrücke werden in den Einstellungen des Desktops eingerichtet.</item>
+    </string-array>
+</resources>

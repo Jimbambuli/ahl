@@ -1,0 +1,8 @@
+# AHL's fingerprint HAL (Android.bp): started by the broker on the first lookup of IFingerprint/default (ahl.Hals, as
+# servicemanager's lazy start), through the fingerprint helper (box.sh hal: ahl_fprint, the side of the desktop's fprintd).
+# As AOSP's example service: user nobody, no group (it reaches nothing of the world but its socket and the service manager)
+service vendor.fingerprint-ahl /vendor/bin/hw/android.hardware.biometrics.fingerprint-service.ahl
+    interface aidl android.hardware.biometrics.fingerprint.IFingerprint/default
+    class hal
+    user nobody
+    group nobody

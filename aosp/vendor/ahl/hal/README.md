@@ -119,6 +119,40 @@ Named deviations and limits (decision of 18.12.2026: SIM and messages first, cal
   network of NetworkManager's (AHL 8.3 §9); no `IRadioData`, no feature `telephony.data`.
 - No cell information (cell numbers, neighbours), no network scan or manual network selection, no USSD, no SIM toolkit.
 
+## A HAL of AHL's own on AOSP's interface: the fingerprint reader
+
+On a device FingerprintService talks to the vendor's fingerprint HAL (`android.hardware.biometrics.fingerprint`,
+`IFingerprint/default`), which runs the sensor in its trusted environment and keeps the enrolled prints. Here the reader is
+the desktop's: fprintd runs it (`net.reactivated.Fprint` on the system bus) and keeps the prints the user enrolled at the
+desktop. AOSP's example HAL makes up its sensor (sysprops, the virtual HAL); AHL's fingerprint HAL is its own implementation
+of the interface (`hal/fingerprint`, bionic, a sandbox of its own), decisions of 17./18.12.2026 (F1-F3):
+
+| On a device | In AHL |
+|---|---|
+| the vendor's HAL on its sensor | `android.hardware.biometrics.fingerprint-service.ahl` (`IFingerprint` V4): one sensor (REAR: a reader of its own, STRONG, up to 10 fingers), `authenticate`, `enumerateEnrollments`, the lockout, the authenticator id |
+| the sensor itself | the fingerprint helper `ahl_fprint` (glibc, `native/fprint.c`) outside the HAL's sandbox, which starts the HAL with a socket (`ahl_fprint.h`): fprintd's default device, its fingers of the desktop's user (fprintd's finger number is the enrollment id), a verification of any enrolled finger with the device claimed (`Device.Claim`, `VerifyStart any`) until a match, a cancel or the lockout, then released |
+| the user enrolls in Settings, Android keeps the list (FingerprintUtils) | the fingers are enrolled at the desktop (F1): the framework takes the HAL's enrollments (frameworks-base-0041, `config_fingerprintHalOwnsEnrollments` in the product's overlay), at the sensor's registration and at each internal cleanup; `enroll` is refused with the product's vendor message (`fingerprint_error_vendor`: set up at the desktop); `removeEnrollments` is answered, nothing is removed at fprintd |
+| a device has a sensor: the feature | `android.hardware.fingerprint` when fprintd has a device at the world's start (`device-world.sh`; the bus starts fprintd); without fprintd, a device or (Flatpak) the right `--system-talk-name=net.reactivated.Fprint` none, and FingerprintService does not start |
+
+Named deviations and limits:
+
+- A finger enrolled or removed at the desktop reaches Android at the next internal cleanup (the world's next start, the HAL's
+  next connection); a finger removed so is removed from Android's list as AOSP removes a dangling one (with AOSP's
+  notification that fingerprints were removed). A finger removed in Android's settings comes back at that time.
+- fprintd verifies "any" finger and does not say which one matched where the device identifies: the HAL reports the finger
+  fprintd selected, else the first enrolled one.
+- The authentication token has no valid MAC (no shared secret with the world's KeyMint) and no secure user id: keys bound to
+  the user's authentication never take it. BiometricPrompt and FingerprintManager with a CryptoObject are a named limit (F2);
+  without one they work. The sensor is declared STRONG as a device's sensor whose tokens keystore takes.
+- While Android verifies, the device is claimed (F3): the desktop cannot use the reader meanwhile (its lock screen, pam_fprintd);
+  a device the desktop holds is unavailable for Android (`HW_UNAVAILABLE`), as is a reader that is gone or an fprintd that
+  ends while verifying.
+- The lockout is the HAL's (AOSP's interface): 5 failures in a row lock out for 30 s, 20 until `resetLockout` (whose token's MAC
+  is not checked); it lasts as long as the HAL process (the world).
+- Android's user 0 is the desktop's user; other users have no fingers (no multiuser, AHL 8.3 §9).
+- BiometricPrompt needs its dialog (SystemUI's AuthController on a device); the desktop has none yet (DesktopStatusBar shows
+  no biometric dialog): an open design question (R12f). FingerprintManager, which has no dialog, works.
+
 ## No HAL at all: Bluetooth (a named exception)
 
 AOSP's Bluetooth HALs are at the controller (HCI). On a desktop Linux has the adapter: the desktop's BlueZ runs it, with the

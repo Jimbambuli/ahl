@@ -57,6 +57,7 @@ final class Hals {
         boolean bluetooth; // AHL's service ahl.bluetooth: started through the Bluetooth helper (box.sh hal), the side of the desktop's BlueZ
         boolean location;  // AHL's GNSS HAL: started through the location helper (box.sh hal), the side of the desktop's location
         boolean modem;     // AHL's radio HAL: started through the modem helper (box.sh hal), the side of the desktop's ModemManager
+        boolean fprint;    // AHL's fingerprint HAL: started through the fingerprint helper (box.sh hal), the side of the desktop's fprintd
         String seclabel;   // "seclabel CONTEXT": its SELinux domain; without it the policy's transition from init's (domain())
         Process process;
         long started;         // SystemClock.uptimeMillis() of its last start
@@ -80,6 +81,8 @@ final class Hals {
     private static final String GNSS = "vendor.gnss-ahl";
     /** AHL's radio HAL (aosp/vendor/ahl/hal/radio/ahl_radio.rc) */
     private static final String RADIO = "vendor.radio-ahl";
+    /** AHL's fingerprint HAL (aosp/vendor/ahl/hal/fingerprint/ahl_fingerprint.rc) */
+    private static final String FINGERPRINT = "vendor.fingerprint-ahl";
     private static Set<String> declared;
     private static Set<String> frameworkDeclared;
     private static List<Rc> services;
@@ -423,6 +426,7 @@ final class Hals {
         if (s.bluetooth) pb.environment().put("AHL_HAL_BLUETOOTH", "1");   // box.sh hal: its Bluetooth helper (ahl_bluetooth)
         if (s.location) pb.environment().put("AHL_HAL_LOCATION", "1");     // box.sh hal: its location helper (ahl_location)
         if (s.modem) pb.environment().put("AHL_HAL_MODEM", "1");           // box.sh hal: its modem helper (ahl_modem)
+        if (s.fprint) pb.environment().put("AHL_HAL_FPRINT", "1");         // box.sh hal: its fingerprint helper (ahl_fprint)
         String domain = domain(s);
         if (domain != null) pb.environment().put("AHL_HAL_DOMAIN", domain);   // box.sh hal: AOSP's policy decides its SELinux checks
         Process p = s.process = pb.start();
@@ -517,7 +521,7 @@ final class Hals {
         Integer uid = AID.get(user);
         if (uid != null) {
             Rc s = new Rc(name, argv, uid); s.aidl = aidl; s.allData = allData; s.chown = chown; s.kill = kill; s.gpu = gpu; s.net = net; s.sockets = sockets;
-            s.display = name.equals(COMPOSER); s.vaapi = name.equals(CODEC2); s.camera = name.equals(CAMERA); s.sensors = name.equals(SENSORS); s.bluetooth = name.equals(BLUETOOTH); s.location = name.equals(GNSS); s.modem = name.equals(RADIO); s.oneshot = oneshot; s.onrestart = onrestart; s.seclabel = seclabel;
+            s.display = name.equals(COMPOSER); s.vaapi = name.equals(CODEC2); s.camera = name.equals(CAMERA); s.sensors = name.equals(SENSORS); s.bluetooth = name.equals(BLUETOOTH); s.location = name.equals(GNSS); s.modem = name.equals(RADIO); s.fprint = name.equals(FINGERPRINT); s.oneshot = oneshot; s.onrestart = onrestart; s.seclabel = seclabel;
             return s;
         }
         D.log("hals: " + name + " not started: its user " + user + " has no uid here");
