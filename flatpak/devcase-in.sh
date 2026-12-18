@@ -134,10 +134,11 @@ world_end() {   # the world's processes: the broker ends, device-world.sh ends t
 }
 # keep2: the second start of case keep (devcase.sh runs the Flatpak again: the world's end ends this shell), its own logs
 # update2, update3: the starts of case update after the Flatpak's update and once more (devcase.sh)
-WS=; case $C in keep2|update2|entries2|gamepad2|sensors2|magnet2|bt2|camdialog2) WS=2;; update3) WS=3;; esac
+WS=; case $C in keep2|update2|entries2|gamepad2|sensors2|magnet2|bt2|camdialog2|idleend2) WS=2;; update3) WS=3;; esac
 case $C in magnet*) export SENSORFW_SOCKET_PATH=$O/sensord.sock;; esac   # the fake SensorFW's data socket (devcase.sh), not the machine's /run/sensord.sock
 case $C in entries*) export AHL_DESKTOP_DATA=portal;; esac   # as apk-starter in a Flatpak: the DynamicLauncher portal (devcase.sh: a fake one)
 [ "$C" = fds ] && export AHL_BOX_TRACE=1   # fds: every portal call of box.sh in the roles' logs (devcase.sh counts them)
+[ $C = idleend2 ] && ( . $B/layout.sh; ahl_layout $AHL_HOME; ls -A $AHL_RUN/sock $AHL_SHELL ) > $O/sockets.txt 2>&1   # what the world before left
 world $WS
 . $B/layout.sh; ahl_layout $AHL_HOME   # the shell finds the layout as apk-starter gives it
 sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }
@@ -266,6 +267,21 @@ case $C in
     c set LightLevel 300.5; lwait 'SENS event 5 300.5' 10; c set ProximityNear true; lwait 'SENS event 8 0.0' 10
     c set AccelerometerOrientation '"left-up"'; lwait 'SENS event 27 3.0' 10
     grep -ah 'SENS ' $L | sed 's/.*\(SENS .*\)/\1/' > $O/app2.txt;;
+  idleend|idleend2)   # what the world was told (idleend), the world's end by itself with nothing to do (ahl.DeviceLife: a shutdown
+    # as a device's); what the next start on the same data has of it (idleend2) (tests/smoke/idleend.sh, natively the part idleend)
+    P=io.github.jimbambuli.ahl.hello
+    if [ $C = idleend ]; then
+      sh package install -S $(stat -c %s $A/hello.apk) < $A/hello.apk > $O/install.txt 2>&1
+      { sh package grant $P android.permission.CAMERA; sh appops set $P RUN_ANY_IN_BACKGROUND ignore; sh settings put global ahl_idleend 7
+        sh appops note $P VIBRATE; } > $O/set.txt 2>&1
+      sh activity start-activity -W -n $P/.Main > $O/start.txt 2>&1
+      for i in $(seq 300); do grep -qs 'HELLO onResume' $O/logcat.txt && break; sleep 0.1; done
+      sh activity force-stop $P >> $O/set.txt 2>&1; fi   # its use (UsageStatsService)
+    { timeout 60 bash $B/box.sh am cmd dumpsys package $P | grep -m1 'android.permission.CAMERA: granted='; sh appops get $P RUN_ANY_IN_BACKGROUND
+      echo "setting $(sh settings get global ahl_idleend)"; sh appops get $P VIBRATE
+      echo "usage $(timeout 60 bash $B/box.sh am cmd dumpsys usagestats | grep -c "package=$P ")"; } > $O/state$WS.txt 2>&1
+    # the world's end by itself ends this shell too (device-world.sh: every process of the sandbox); idleend2 looks at what it left
+    [ $C = idleend ] && for i in $(seq 1800); do kill -0 $w 2> /dev/null || break; sleep 0.1; done;;
   keep2)
     sh activity start-activity -W -n io.github.jimbambuli.ahl.systest/.Main --es io.github.jimbambuli.ahl.steps keep > $O/start2.txt 2>&1
     for i in $(seq 600); do grep -qs 'SYS done' $O/logcat2.txt && break; sleep 0.1; done
