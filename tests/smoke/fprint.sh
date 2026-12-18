@@ -40,7 +40,9 @@ fstep() {   # NAME REGEX [N [S]]: the fake's Nth line (default 1) since mark mat
 }
 stepped() { grep -qx "$1 ok" $O/steps.txt; }
 free() { mark; c state; fstep "$1" '^state claimed False verifying False' 1 5; }   # NAME: the device is neither claimed nor verifying
-# COMMANDS: a new activity of the app P runs them (Main), in a task of its own (one that waits for a callback stays)
+# COMMANDS: a new activity of the app P runs them (Main), in a task of its own (one that waits for a callback stays);
+# "1000,biofp": FingerprintService takes a request of an app on top only (Utils.isForeground), not from its activity's
+# onCreate before it resumed (an app asks after the user's action)
 run() { sh activity start-activity -f 0x18000000 -n $P/io.github.jimbambuli.ahl.dev.Main --es url "$1" >> $O/drive.txt 2>&1; }
 caps() { local P0=$P; P=${3:-$P}; mark; run biocaps; step $1 'DEV done biocaps' 30; since > $O/$2; P=$P0; }   # NAME FILE [PACKAGE]: Bio "caps"
 count() { for i in $(seq 300); do dumpsys fingerprint 2>&1 | grep -q "\"count\":$1" && return 0; sleep 0.1; done; return 1; }   # N: Android's fingers of user 0 within 30 s
@@ -56,24 +58,24 @@ caps caps a-caps.txt
 caps caps-noperm a-noperm.txt $P"2"
 dumpsys fingerprint > $O/a-dumpsys.txt 2>&1
 # FingerprintManager: no match (fprintd verifies again), a help, a match: released
-mark; run biofp; fstep claim '^fprint Claim' && fstep verify '^fprint VerifyStart any'
+mark; run 1000,biofp; fstep claim '^fprint Claim' && fstep verify '^fprint VerifyStart any'
 c finger verify-no-match; step fp-failed 'DEV bio fp failed' && fstep verify-again '^fprint VerifyStart any' 2
 c finger verify-swipe-too-short; step fp-help 'DEV bio fp help 5 '
 c finger verify-match; step fp-match 'DEV bio fp succeeded'; sleep 0.5; free free-match
 # cancelled while verifying: released
-mark; run biofp; fstep verify-cancel '^fprint VerifyStart any'; run biocancel; step fp-cancel 'DEV bio fp error 5 '; sleep 0.5; free free-cancel
+mark; run 1000,biofp; fstep verify-cancel '^fprint VerifyStart any'; run biocancel; step fp-cancel 'DEV bio fp error 5 '; sleep 0.5; free free-cancel
 # another program of the desktop holds the device (decision F3, the other way round): unavailable
-c other 1; mark; run biofp; step fp-busy 'DEV bio fp error 1 '; c other 0
+c other 1; mark; run 1000,biofp; step fp-busy 'DEV bio fp error 1 '; c other 0
 # five failures: the lockout (30 s), released; it ends by itself
-mark; run biofp; for i in 1 2 3 4 5; do fstep lock-verify$i '^fprint VerifyStart any' $i; c finger verify-no-match; done
+mark; run 1000,biofp; for i in 1 2 3 4 5; do fstep lock-verify$i '^fprint VerifyStart any' $i; c finger verify-no-match; done
 step fp-lockout 'DEV bio fp error 7 '; sleep 0.5; free free-lockout
 mark; run biocan; step can-lockout 'DEV bio can = 7$'
 sleep 31; mark; run biocan; step can-after 'DEV bio can = 0$'
 # fprintd ends while verifying (its name goes), and comes back
-mark; run biofp; fstep verify-die '^fprint VerifyStart any'; c die net.reactivated.Fprint; step fp-gone 'DEV bio fp error 1 '; c back net.reactivated.Fprint
-mark; run biofp; fstep verify-back '^fprint VerifyStart any'; c finger verify-match; step fp-back 'DEV bio fp succeeded'
+mark; run 1000,biofp; fstep verify-die '^fprint VerifyStart any'; c die net.reactivated.Fprint; step fp-gone 'DEV bio fp error 1 '; c back net.reactivated.Fprint
+mark; run 1000,biofp; fstep verify-back '^fprint VerifyStart any'; c finger verify-match; step fp-back 'DEV bio fp succeeded'
 # the device goes
-c reader 0; mark; run biofp; step fp-noreader 'DEV bio fp error 1 '; c reader 1
+c reader 0; mark; run 1000,biofp; step fp-noreader 'DEV bio fp error 1 '; c reader 1
 dumpsys fingerprint > $O/a-dumpsys2.txt 2>&1
 WKEEP=1 world_stop
 cp $WL/$HL $O/a-hal.log 2>/dev/null; cp $O/logcat.txt $O/a-logcat.txt; cp $O/broker.log $O/a-broker.log; mv $O/log $O/a-log

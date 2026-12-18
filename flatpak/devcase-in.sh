@@ -295,7 +295,7 @@ case $C in
     for i in $(seq 300); do timeout 60 bash $B/box.sh am cmd dumpsys fingerprint 2>&1 | grep -q '"count":2' && break; sleep 0.1; done
     sh activity start-activity -W -n $P/.Main --es url biocaps > $O/start2.txt 2>&1; lwait 'DEV done biocaps' 30
     n=$(grep -c '^fprint VerifyStart' $O/fprintfake.log)
-    sh activity start-activity -W -f 0x18000000 -n $P/.Main --es url biofp >> $O/start2.txt 2>&1   # a task of its own, which waits for the result
+    sh activity start-activity -W -f 0x18000000 -n $P/.Main --es url 1000,biofp >> $O/start2.txt 2>&1   # a task of its own, which waits for the result; after 1 s: FingerprintService takes a request of the app on top only (Utils.isForeground), not from its activity before it resumed
     for i in $(seq 100); do [ $(grep -c '^fprint VerifyStart' $O/fprintfake.log) -gt $n ] && break; sleep 0.1; done
     echo "finger verify-match" > $O/fprint.ctl; lwait 'DEV bio fp succeeded' 10; sleep 0.5; echo state > $O/fprint.ctl; sleep 0.5
     grep -ah 'DEV ' $L | sed 's/.*\(DEV .*\)/\1/' > $O/app2.txt
