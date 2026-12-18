@@ -51,6 +51,13 @@ PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.software.freeform_window_management.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.software.freeform_window_management.xml \
     vendor/ahl/product/ahl_x86_64/ahl_desktop.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/ahl_desktop.xml
 
+# Touch emulation (android.hardware.faketouch, no touch screen): the desktop's pointer drives the world's touch screen device
+# (the EventHub source), as the feature's file describes a device with an indirect pointing device. WindowManagerService
+# then reports a touch or faketouch device (isTouchOrFaketouchDevice), which accessibility services need to perform
+# gestures (AccessibilityServiceConnection.dispatchGesture: MotionEventInjector)
+PRODUCT_COPY_FILES += \
+    frameworks/native/data/etc/android.hardware.faketouch.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.faketouch.xml
+
 # Cameras (AHL 8.3 §8): the desktop's, which come and go as external cameras do (AOSP's external camera HAL). A device that
 # takes external cameras declares it so, with or without one connected (android.hardware.camera.external.xml: the features
 # camera.external and camera.any). The features of a camera on the back and on the front are the world's at its start, if
