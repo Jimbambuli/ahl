@@ -62,8 +62,8 @@ if [ "$AHL_SYSAPPS" = 1 ]; then
            "com.android.cameraextensions ../app/CameraExtensionsProxy 10074" "io.github.jimbambuli.ahl.ringtoneplayer AhlRingtonePlayer 10075"; do
     read -r sp sa su <<< "$e"; mkdir -p $AHL_REG/$sp; cp -a --reflink=auto $T/system/priv-app/$sa.apk $AHL_REG/$sp/base.apk; echo "$sp $su priv" >> $AHL_REG/packages.conf
   done
-  mkdir -p $AHL_REG/io.github.jimbambuli.apkstarter.desktop; cp -a --reflink=auto $T/broker/desktop.apk $AHL_REG/io.github.jimbambuli.apkstarter.desktop/base.apk
-  echo "io.github.jimbambuli.apkstarter.desktop 10064" >> $AHL_REG/packages.conf
+  mkdir -p $AHL_REG/io.github.jimbambuli.ahl.desktop; cp -a --reflink=auto $T/broker/desktop.apk $AHL_REG/io.github.jimbambuli.ahl.desktop/base.apk
+  echo "io.github.jimbambuli.ahl.desktop 10064" >> $AHL_REG/packages.conf
 fi
 export HOME=$RUN/home XDG_RUNTIME_DIR=$RUN/xdg XDG_DATA_HOME=$RUN/home/.local/share XDG_CONFIG_HOME=$RUN/home/.config
 export XDG_CACHE_HOME=$RUN/home/.cache LANG=C.UTF-8 QT_QPA_PLATFORM=wayland

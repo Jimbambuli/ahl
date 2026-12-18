@@ -11,7 +11,7 @@ import android.os.RemoteException;
 import android.os.ServiceManager;
 
 /**
- * The starter's settings of an app (content://io.github.jimbambuli.apkstarter.config, call() only). Each call goes to the
+ * The starter's settings of an app (content://io.github.jimbambuli.ahl.appconfig, call() only). Each call goes to the
  * service ahl.app_config of this process (AHL's broker) with the caller's identity: method, argument and extras in, the
  * result Bundle or the exception out. Who may call and what a method does is decided there.
  */

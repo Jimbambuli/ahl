@@ -100,7 +100,7 @@ click() { input abs $1 $2 sleep 80 btn 272 1 sleep 60 btn 272 0 sleep 300; }
 keys() { local a=(); for k in "$@"; do a+=(key $k 1 sleep 30); done; for k in $(printf '%s\n' "$@" | tac); do a+=(key $k 0 sleep 30); done; input "${a[@]}" sleep 300; }
 px() { python3 -I -c 'import sys; from PIL import Image; print("%02x%02x%02x" % Image.open(sys.argv[1]).convert("RGB").getpixel((int(sys.argv[2]), int(sys.argv[3]))))' $O/shot-$1.png $2 $3 2>/dev/null; }
 n() { grep -cE "$1" $L; }
-S=io.github.jimbambuli.apkstarter
+S=io.github.jimbambuli.ahl.settings
 
 # the caption in the desktop's style: its height, its buttons in the desktop's order, its colour; dark at run time
 CAPL="window bar: task $T1 \(bar back, decoration client\): caption [0-9]+ px with Back in the desktop's style"

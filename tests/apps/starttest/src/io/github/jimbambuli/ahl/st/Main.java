@@ -102,7 +102,7 @@ public class Main extends Activity {
             // a pid the app names is one of its own pid namespace: the system's number there is no pass (ActivityManagerService: its own pid is granted everything);
             // asked directly and through a service that asks for the app with its own identity (MediaSessionService.isTrusted: MEDIA_CONTENT_CONTROL of that pid)
             case "perm": { int pid = i.getIntExtra("pid", 0); log("perm pid " + pid + " camera " + (checkPermission("android.permission.CAMERA", pid, Process.myUid()) == 0)
-                    + " uri " + (checkUriPermission(android.provider.DocumentsContract.buildDocumentUri("io.github.jimbambuli.apkstarter.desktop.documents", "f:99"), pid, Process.myUid(), Intent.FLAG_GRANT_READ_URI_PERMISSION) == 0)
+                    + " uri " + (checkUriPermission(android.provider.DocumentsContract.buildDocumentUri("io.github.jimbambuli.ahl.desktopfiles.documents", "f:99"), pid, Process.myUid(), Intent.FLAG_GRANT_READ_URI_PERMISSION) == 0)
                     + " trusted " + getSystemService(android.media.session.MediaSessionManager.class).isTrustedForMediaControl(
                             new android.media.session.MediaSessionManager.RemoteUserInfo(getPackageName(), pid, Process.myUid()))); break; }
             case "install": install(i); break;
@@ -158,8 +158,8 @@ public class Main extends Activity {
         } catch (Exception e) { log("install " + e); }
     }
     void denied() {
-        String other = "io.github.jimbambuli.apkstarter";
-        try { getContentResolver().call(Uri.parse("content://io.github.jimbambuli.apkstarter.config"), "get", getPackageName(), null); log("config allowed"); }
+        String other = "io.github.jimbambuli.ahl.settings";
+        try { getContentResolver().call(Uri.parse("content://io.github.jimbambuli.ahl.appconfig"), "get", getPackageName(), null); log("config allowed"); }
         catch (SecurityException e) { log("config denied"); }
         log("usage " + getSystemService(UsageStatsManager.class).queryAndAggregateUsageStats(0, System.currentTimeMillis()).size());
         StorageStatsManager s = getSystemService(StorageStatsManager.class);

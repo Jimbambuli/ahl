@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- in the starter app's place: the system app that may what S2b gives the starter -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.jimbambuli.apkstarter"
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.jimbambuli.ahl.settings"
     android:versionCode="1" android:versionName="1.0">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
@@ -42,7 +42,7 @@
                 <action android:name="android.content.pm.action.CONFIRM_PIN_APPWIDGET" />
             </intent-filter>
         </activity>
-        <activity-alias android:name="io.github.jimbambuli.apkstarter.Setup" android:targetActivity="io.github.jimbambuli.ahl.st.Starter" android:exported="true"
+        <activity-alias android:name="io.github.jimbambuli.ahl.settings.Setup" android:targetActivity="io.github.jimbambuli.ahl.st.Starter" android:exported="true"
             android:permission="android.permission.INSTALL_PACKAGES" />
     </application>
 </manifest>

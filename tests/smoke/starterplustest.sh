@@ -5,7 +5,7 @@
 ok=0
 chk() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1   ($2)"; ok=1; fi >> $O/summary.txt; }
 rm -f $O/summary.txt
-P=io.github.jimbambuli.ahl.st S=io.github.jimbambuli.apkstarter B=$T/broker BL=$AHL_HOME/log/broker.log L=$APPSLOG/io.github.jimbambuli.ahl.st.log SL=$APPSLOG/io.github.jimbambuli.apkstarter.log
+P=io.github.jimbambuli.ahl.st S=io.github.jimbambuli.ahl.settings B=$T/broker BL=$AHL_HOME/log/broker.log L=$APPSLOG/io.github.jimbambuli.ahl.st.log SL=$APPSLOG/io.github.jimbambuli.ahl.settings.log
 python3 -I $B/portalfake.py $O/no > $O/portal.log 2>&1 & PP=$!
 rc() { "$@" > $O/last.txt 2>&1 < /dev/null; echo $?; }
 new() { wc -l < $1 2> /dev/null || echo 0; }

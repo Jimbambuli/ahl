@@ -38,13 +38,13 @@ PATHS=$PATHS:/product=$(readlink -f $DV/system/product)   # /product's files are
 # /product as the device build's, plus the starter app as a privileged app of it (a device's own installer and launcher):
 # the PackageManager scans it with the system's apps, its privileged permissions from its privapp-permissions file. The
 # links name the files by their device path (/system/product), so an app's sandbox (box.sh appzygote) shows this /product too
-cp -rs /system/product/. $WP/product/; S=${AHL_STARTER_APK:-$T/starter/apk-starter.apk}; SI=
-if [ -f $S ]; then mkdir -p $WP/product/priv-app/ApkStarter $WP/product/etc/permissions
+cp -rs /system/product/. $WP/product/; S=${AHL_STARTER_APK:-$T/starter/ahl-settings.apk}; SI=
+if [ -f $S ]; then mkdir -p $WP/product/priv-app/AhlSettings $WP/product/etc/permissions
   # -p: its time is the same at every start, as a file of an image (ScanPackageUtils, PackageCacher: another time makes the
   # PackageManager collect its certificates again and its package cache entry stale at every start). Its digest is part of
   # the world's build number (below): another starter app is a system update
-  cp -p $S $WP/product/priv-app/ApkStarter/ApkStarter.apk; SI=$(sha256sum < $S | cut -c1-16)
-  cp $B/etc/permissions/privapp-permissions-apkstarter.xml $WP/product/etc/permissions/; fi
+  cp -p $S $WP/product/priv-app/AhlSettings/AhlSettings.apk; SI=$(sha256sum < $S | cut -c1-16)
+  cp $B/etc/permissions/privapp-permissions-ahl-settings.xml $WP/product/etc/permissions/; fi
 # Wi-Fi (AHL 8.3 §8, §9): the hardware feature android.hardware.wifi (frameworks/native/data/etc/android.hardware.wifi.xml)
 # when the desktop has a Wi-Fi device (a wireless interface, as HostNetwork tells Wi-Fi from Ethernet), else none, as a device
 # without Wi-Fi. With it SystemServer starts WifiService (data/system-services.txt, step wifi). The desktop's NetworkManager

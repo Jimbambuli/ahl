@@ -3,7 +3,7 @@
 ok=0
 chk() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1   ($2)"; ok=1; fi >> $O/summary.txt; }
 rm -f $O/summary.txt
-P=io.github.jimbambuli.ahl.st S=io.github.jimbambuli.apkstarter B=$T/broker BL=$AHL_HOME/log/broker.log L=$APPSLOG/io.github.jimbambuli.ahl.st.log SL=$APPSLOG/io.github.jimbambuli.apkstarter.log
+P=io.github.jimbambuli.ahl.st S=io.github.jimbambuli.ahl.settings B=$T/broker BL=$AHL_HOME/log/broker.log L=$APPSLOG/io.github.jimbambuli.ahl.st.log SL=$APPSLOG/io.github.jimbambuli.ahl.settings.log
 E=$DATA/applications/io.github.Jimbambuli.AHL.$P.desktop
 python3 -I $B/portalfake.py $O/no > $O/portal.log 2>&1 & PP=$!
 rc() { "$@" > $O/last.txt 2>&1 < /dev/null; echo $?; }
@@ -52,7 +52,7 @@ chk "the desktop entry's link" 'desktop_link > /dev/null 2>&1; swait $L $n "data
 # a file of the desktop outside its shared folders (the desktop's %u: file://), through the desktop entry: content:// read only
 mkdir -p "$O/else where"; echo "hallo datei" > "$O/else where/notiz.txt"; echo "PNGDATA" > "$O/else where/bild.png"
 desktop_file() { eval "$(sed -n 's/^Exec=//p' $E | sed "s|%u|'file://${O// /%20}/else%20where/$1'|")"; }
-n=$(new $L); chk "a text file of the desktop: VIEW, content://, read" 'desktop_file notiz.txt > $O/file1.txt 2>&1; swait $L $n "ST file android.intent.action.VIEW text/plain content://io.github.jimbambuli.apkstarter.desktop.documents/document/f%3A[0-9]+ read hallo datei" 15'
+n=$(new $L); chk "a text file of the desktop: VIEW, content://, read" 'desktop_file notiz.txt > $O/file1.txt 2>&1; swait $L $n "ST file android.intent.action.VIEW text/plain content://io.github.jimbambuli.ahl.desktopfiles.documents/document/f%3A[0-9]+ read hallo datei" 15'
 chk "... read only, no other file of the provider" 'swait $L $n "ST file write denied" 10 && swait $L $n "ST file other denied" 10'
 n=$(new $L); chk "a PNG: SEND (the app shares that type)" 'desktop_file bild.png > $O/file2.txt 2>&1; swait $L $n "ST file android.intent.action.SEND image/png content://.* read PNGDATA" 15'
 chk "a file it takes no type of: 1" 'echo x > $O/x.bin; [ $(rc $CLI --uri file://$O/x.bin $P) = 1 ] && grep -q "takes no file of type" $O/last.txt'

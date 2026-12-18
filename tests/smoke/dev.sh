@@ -15,7 +15,7 @@ T=$(readlink -f $1); O=$2; shift 2; PARTS=${*:-bio bioui nfc tel telrole telnosi
 [ -d $O ] && weg $O > /dev/null; mkdir -p $O; O=$(readlink -f $O); B=$(readlink -f $T/broker); G=$(cd $(dirname $0) && pwd -P); : > $O/summary.txt
 export AHL_A=$(readlink -f $T/art) AHL_S=$(readlink -f $T/system) AHL_B=$B AHL_J=$(readlink -f $T/java) AHL_N=$(readlink -f $T/own)
 export AHL_BIO=$(readlink -f $T/bionic) AHL_DGT=$(readlink -f $T/digitalis)
-P=android.permission DESK=io.github.jimbambuli.apkstarter.desktop
+P=android.permission DESK=io.github.jimbambuli.ahl.desktop
 chk() { local f=$1; shift; if grep -qE -- "$1" $f 2>/dev/null; then echo "ok   $2"; else echo "FAIL $2   ($1)"; fi >> $O/summary.txt; }
 no() { local f=$1; shift; if grep -qE -- "$1" $f 2>/dev/null; then echo "FAIL $2   ($(grep -E -- "$1" $f | head -1))"; else echo "ok   $2"; fi >> $O/summary.txt; }
 # nofail APPLOG TEXT: no FAILED and no crash, except DeadSystemException: the test ends the broker while apps run (at the end

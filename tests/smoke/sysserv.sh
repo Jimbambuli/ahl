@@ -43,7 +43,7 @@ sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }   # the shell's cmd SERVICE
 sh package install -S $(stat -c %s $B/hello.apk) < $B/hello.apk > $O/install.txt 2>&1
 sh package install -S $(stat -c %s $B/mod.apk) < $B/mod.apk >> $O/install.txt 2>&1
 sh package list packages > $O/packages.txt 2>&1
-sh package list packages -f io.github.jimbambuli.apkstarter > $O/starter.txt 2>&1; sh package dump io.github.jimbambuli.apkstarter | grep -a -m1 'privateFlags=' >> $O/starter.txt 2>&1
+sh package list packages -f io.github.jimbambuli.ahl.settings > $O/starter.txt 2>&1; sh package dump io.github.jimbambuli.ahl.settings | grep -a -m1 'privateFlags=' >> $O/starter.txt 2>&1
 sh activity start-activity -W -n io.github.jimbambuli.ahl.hello/.Main > $O/start.txt 2>&1
 for i in $(seq 300); do grep -rqs 'HELLO onResume' $H/log $O/logcat.txt && break; sleep 0.1; done
 sleep 2; timeout 60 bash $B/box.sh am cmd dumpsys SurfaceFlinger > $O/sf.txt 2>&1   # its frames meanwhile
@@ -69,7 +69,7 @@ chk "the broker serves in the device ART after the list's steps" "grep -q 'broke
 chk "every step of the list ran, in its order" "[ \"\$(cut -d' ' -f1 $O/steps.txt)\" = \"\$(cat $O/list.txt)\" ]"
 chk "no step failed" "! grep -q ' FAILED ' $O/steps.txt"
 chk "the shell installs the apps through PackageManagerService" "[ \$(grep -c '^Success' $O/install.txt) = 2 ] && grep -qx 'package:io.github.jimbambuli.ahl.hello' $O/packages.txt && grep -qx 'package:io.github.jimbambuli.ahl.mod' $O/packages.txt"
-chk "the starter app is a privileged app of /product" "grep -qx 'package:/product/priv-app/ApkStarter/ApkStarter.apk=io.github.jimbambuli.apkstarter' $O/starter.txt && grep -q 'PRIVILEGED' $O/starter.txt"
+chk "the starter app is a privileged app of /product" "grep -qx 'package:/product/priv-app/AhlSettings/AhlSettings.apk=io.github.jimbambuli.ahl.settings' $O/starter.txt && grep -q 'PRIVILEGED' $O/starter.txt"
 chk "ActivityManagerService starts its process through AHL's zygote socket, AOSP's zygote forks it" "grep -q 'system zygote: io.github.jimbambuli.ahl.hello uid [0-9]* seq [0-9]* forked by AOSP.s zygote' $O/broker.log"
 chk "the activity reaches onResume" "grep -q 'HELLO onResume' $O/hello.txt"
 chk "fonts: the app opens few fonts, all there through the fallback (FontManagerService's map)" "grep -q 'MOD fonts few glyphs true true true true true serif true mono true cjk true' $O/fonts.txt"

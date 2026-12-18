@@ -107,7 +107,7 @@ fi
 # setup, setupneg: the world as the user starts it, apk-starter in the Flatpak (the broker an instance of its own), then the
 # starter app's setups of Aurora Store and microG (tests/probes/setup/setupcheck.sh); apk-starter stop ends it
 if [ "$C" = setup ] || [ "$C" = setupneg ]; then
-  VD=$O/viewdump.py SDATA=$AHL_HOME/apps/io.github.jimbambuli.apkstarter/ce BLOG=$AHL_HOME/log/broker.log GPKG=$(cat $O/gpkg) GAPP=; [ -f $A/gapp.apk ] && GAPP=$A/gapp.apk
+  VD=$O/viewdump.py SDATA=$AHL_HOME/apps/io.github.jimbambuli.ahl.settings/ce BLOG=$AHL_HOME/log/broker.log GPKG=$(cat $O/gpkg) GAPP=; [ -f $A/gapp.apk ] && GAPP=$A/gapp.apk
   cli() { timeout 120 apk-starter "$@"; }; sh() { cli shell cmd "$@"; }; dsys() { timeout 60 apk-starter shell dumpsys "$@"; }
   alog() { cat $AHL_HOME/log/$1.log $AHL_HOME/log/$1.*.log 2>/dev/null; }
   sshot() { echo $1 > $O/shot-name; mv $O/shot-name $O/shot-want; for i in $(seq 100); do [ -e $O/shot-want ] || break; sleep 0.1; done; }
@@ -514,7 +514,7 @@ case $C in
     sh settings get global ahl_shell_test > $O/set.txt;;   # the process view of two apps (tests/smoke/pidns.sh)
   dnd)   # SA5: the starter app's window on the test session's desktop (devcase.sh: KWin or Mutter); outside the Flatpak devdnd.sh
     # drags an APK onto it as a file manager does (OUTDIR/dnd-want: the window is shown; OUTDIR/dnd-done: the drag ended)
-    P=io.github.jimbambuli.apkstarter
+    P=io.github.jimbambuli.ahl.settings
     task() { grep -oE "hwc3-wayland: task [0-9]+: app $1 " $O/logcat.txt | head -1 | awk '{print $3}' | tr -d :; }
     sh activity start-activity -W -n $P/.MainActivity > $O/start.txt 2>&1
     for i in $(seq 300); do t=$(task $P); [ -n "$t" ] && grep -qsE "hwc3-wayland: -> broker: shown $t\$" $O/logcat.txt && break; sleep 0.1; done
@@ -533,7 +533,7 @@ case $C in
     sh activity start-activity -W -a android.appwidget.action.APPWIDGET_PICK --ei appWidgetId 1 > $O/widgets.txt 2>&1; sleep 3
     timeout 60 bash $B/box.sh am cmd dumpsys activity activities > $O/widgets-act.txt 2>&1;;
   update|update2|update3)   # the starter app of the world's /product before the Flatpak's update, after it and at the next start
-    P=io.github.jimbambuli.apkstarter
+    P=io.github.jimbambuli.ahl.settings
     grep -E '^ro\.(product\.)?build\.(fingerprint|version\.incremental)=' $AHL_RUN/device/props.txt > $O/props$WS.txt   # what the property service serves
     timeout 60 bash $B/box.sh am cmd dumpsys package $P > $O/pkg$WS.txt 2>&1
     ls $AHL_SYS/system/package_cache > $O/cache$WS.txt 2>&1

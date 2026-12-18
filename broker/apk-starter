@@ -43,7 +43,7 @@ if [ -f /.flatpak-info ] && [ -n "$NAMED" ]; then
   W=$(ahl_home); ahl_layout $W   # by that path (the sub-sandboxes have no other)
 fi
 export AHL_B=$(readlink -f $T/broker) AHL_N=$(readlink -f $T/own)
-STARTER=io.github.jimbambuli.apkstarter VERSION=0.9.9 ALLOW_OLD=
+STARTER=io.github.jimbambuli.ahl.settings VERSION=0.9.9 ALLOW_OLD=
 running() { ! flock -n $W/broker.lock true; }
 # a broker serves: its socket is there and its process lives (it holds run/alive.lock, device-world.sh; a broker of a
 # version before that lock has none). One that crashed leaves the socket, and its sandbox, which holds broker.lock, ends
@@ -215,10 +215,10 @@ setup() {
   n=$(wc -l < $L 2> /dev/null || echo 0)
   start_cmd setup $1
   for i in $(seq 9000); do
-    r=$(tail -n +$((n + 1)) $L 2> /dev/null | grep -a -m1 -oE 'ApkStarter: setup (microG|Aurora Store): (done|failed: .*)$') && break; sleep 0.1; done
+    r=$(tail -n +$((n + 1)) $L 2> /dev/null | grep -a -m1 -oE 'AhlSettings: setup (microG|Aurora Store): (done|failed: .*)$') && break; sleep 0.1; done
   case $r in
-    *": done") echo "${r#ApkStarter: }";;
-    *": failed: "*) failed 1 "${r#ApkStarter: }";;
+    *": done") echo "${r#AhlSettings: }";;
+    *": failed: "*) failed 1 "${r#AhlSettings: }";;
     *) failed 1 "setup $1: no outcome within 15 minutes (see the starter app)";;
   esac
 }

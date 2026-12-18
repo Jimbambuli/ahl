@@ -15,7 +15,7 @@
 #                                   env DATAPATH_APKS: the directory of the test apps (default: the tree's broker/)
 #        datapath.sh check OUTDIR   the checks, appended to OUTDIR/summary.txt; exit 0 if all hold
 A=io.github.jimbambuli.ahl.isoapp AB=io.github.jimbambuli.ahl.isoapp2 N=io.github.jimbambuli.ahl.isotest.NsProbe
-S1=io.github.jimbambuli.ahl.isoshare S2=io.github.jimbambuli.ahl.isoshare2 ST=io.github.jimbambuli.apkstarter
+S1=io.github.jimbambuli.ahl.isoshare S2=io.github.jimbambuli.ahl.isoshare2 ST=io.github.jimbambuli.ahl.settings
 mode=$1
 
 if [ "$mode" = in ]; then

@@ -562,7 +562,7 @@ case $C in
     chk "the WebView zygote's socket is a filesystem socket of the world (/dev/socket/zygote_child), no abstract one" "grep -qE '^[0-9a-f-]{36}\$' $O/zygote-child.txt && [ ! -s $O/abstract.txt ]"
     chk "the provider's own process runs (its services)" "grep -q 'system zygote: com.android.webview:webview_service uid [0-9]* seq [0-9]* forked by AOSP.s zygote' $O/broker.log";;
   update)   # starts 1 (before the update), 2 (after it), 3 (no change): their properties, the package's dump, the cache's dirs
-    P=io.github.jimbambuli.apkstarter
+    P=io.github.jimbambuli.ahl.settings
     pr() { sed -n "s/^$1=//p" $O/props$2.txt; }   # PROPERTY [START: 2, 3]
     sig() { grep -m1 -o ', signatures:\[[^]]*\]' $O/pkg$1.txt; }   # the package's certificates (not the hash of the object before them)
     lut() { grep -m1 -o 'lastUpdateTime=.*' $O/pkg$1.txt; }
@@ -599,9 +599,9 @@ case $C in
   starter)
     chk "the PackageManagerService comes up with the starter app (one uninstaller: AOSP's PackageInstaller)" "grep -q 'system services: step pms ok' $O/broker.log"
     chk "every step of the system services ok" "grep -q 'system services: step' $O/broker.log && ! grep -q 'system services: step .* FAILED' $O/broker.log"
-    chk "the starter app holds the role HOME" "grep -aq 'role holder, package: io.github.jimbambuli.apkstarter, role: android.app.role.HOME' $O/logcat.txt"
+    chk "the starter app holds the role HOME" "grep -aq 'role holder, package: io.github.jimbambuli.ahl.settings, role: android.app.role.HOME' $O/logcat.txt"
     chk "DeviceLockService runs (FEATURE_DEVICE_LOCK of its APEX): its controller app does not crash" "grep -q 'system services: step devicelock ok' $O/broker.log && ! grep -qs 'FATAL EXCEPTION' $O/log/com.android.devicelockcontroller.log"
-    chk "the widget picker of the starter's «Add widget»: Settings' AppWidgetPickActivity is shown, the starter and Settings do not crash: AppWidgetService runs (FEATURE_APP_WIDGETS)" "grep -q '^Status: ok' $O/widgets.txt && grep -q 'com.android.settings/.AppWidgetPickActivity' $O/widgets-act.txt && ! grep -qs 'FATAL EXCEPTION' $O/log/io.github.jimbambuli.apkstarter.log $O/log/com.android.settings.log";;
+    chk "the widget picker of the starter's «Add widget»: Settings' AppWidgetPickActivity is shown, the starter and Settings do not crash: AppWidgetService runs (FEATURE_APP_WIDGETS)" "grep -q '^Status: ok' $O/widgets.txt && grep -q 'com.android.settings/.AppWidgetPickActivity' $O/widgets-act.txt && ! grep -qs 'FATAL EXCEPTION' $O/log/io.github.jimbambuli.ahl.settings.log $O/log/com.android.settings.log";;
   win)
     T1=$(grep -oE 'hwc3-wayland: task [0-9]+: app io.github.jimbambuli.ahl.hello ' $O/logcat.txt | head -1 | awk '{print $3}' | tr -d :)
     chk "composer3 with the Wayland bridge is the display: connected to the test session's $COMP" "grep -q 'hwc3-wayland: connected' $O/logcat.txt"
@@ -621,7 +621,7 @@ case $C in
     chk "a second app (gamepad) is a second toplevel; its task, resized to 600x700 at 0,0, lies over hello's on the display (at $X1, $W1 wide)" "[ -n '$T2' ] && grep -q 'hwc3-wayland: task $T2 at 0,0 600x700' $O/logcat.txt && [ '${X1:-999}' -lt 600 ]"
     # hello's window is the desktop's top one: its pixels span its width; pixels of hello in gamepad's window would reach beyond
     chk "... each window shows the layers of its task only: hello's pixels span hello's window ($W1 wide) and no more" "awk -v w='$W1' '\$1 == \"area\" {if (!n++ || \$2 < l) l = \$2; if (\$2 + \$4 > r) r = \$2 + \$4} END {exit !(n && r - l > w - 16 && r - l <= w + 8)}' $O/areas.txt";;
-  dnd) P=io.github.jimbambuli.apkstarter TD=$(grep -oE "hwc3-wayland: task [0-9]+: app $P " $O/logcat.txt | head -1 | awk '{print $3}' | tr -d :)
+  dnd) P=io.github.jimbambuli.ahl.settings TD=$(grep -oE "hwc3-wayland: task [0-9]+: app $P " $O/logcat.txt | head -1 | awk '{print $3}' | tr -d :)
     chk "the starter app's window (MainActivity) is shown on the test session's $COMP" "[ -n '$TD' ] && grep -qE 'hwc3-wayland: -> broker: shown $TD( |\$)' $O/logcat.txt"
     chk "a program of the desktop outside the Flatpak offers an APK the Flatpak does not see as a FileTransfer of the session's document portal" "grep -q 'testdnd .* filetransfer key' $O/testdnd.log"
     chk "... dragged onto the starter's window: the broker retrieves it from the document portal in the Flatpak's sandbox (no right of the manifest)" "grep -q 'desktop drag: the desktop.s drag [0-9]*: 1 files of the document portal.s transfer' $O/broker.log && grep -qE 'desktop drag: the desktop.s drag [0-9]* dropped at .*: 1 items' $O/broker.log"
@@ -815,7 +815,7 @@ case $C in
   docfile)
     chk "apk-starter boot: the broker serves; the app installed" "grep -q '^boot rc 0 ' $O/boot.txt && grep -q 'Success' $O/install-st.txt"
     chk "a second instance with the desktop entry's command (--file-forwarding): the file through the document portal, the app started" "grep -qx 'rc 0' $O/docfile.txt"
-    chk "... the app gets it as a content Uri of AhlDesktopFiles' provider (VIEW, text/plain) and reads it" "grep -qE 'ST file android.intent.action.VIEW text/plain content://io.github.jimbambuli.apkstarter.desktop.documents/document/f%3A[0-9]+ read hallo datei' $O/log/io.github.jimbambuli.ahl.st.log"
+    chk "... the app gets it as a content Uri of AhlDesktopFiles' provider (VIEW, text/plain) and reads it" "grep -qE 'ST file android.intent.action.VIEW text/plain content://io.github.jimbambuli.ahl.desktopfiles.documents/document/f%3A[0-9]+ read hallo datei' $O/log/io.github.jimbambuli.ahl.st.log"
     chk "... read only, no other file of the provider" "grep -q 'ST file write denied' $O/log/io.github.jimbambuli.ahl.st.log && grep -q 'ST file other denied' $O/log/io.github.jimbambuli.ahl.st.log"
     chk "apk-starter stop: stopped" "grep -q '^stopped' $O/stop.txt";;
   jdwp)

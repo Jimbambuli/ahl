@@ -112,8 +112,8 @@ final class AppConfig {
         return s;
     }
 
-    static final String AUTH = "io.github.jimbambuli.apkstarter.config", STARTER = "io.github.jimbambuli.apkstarter";
-    static final String DESKTOP_FILES = "io.github.jimbambuli.ahl.desktopfiles", DOCUMENTS = "io.github.jimbambuli.apkstarter.desktop.documents";
+    static final String AUTH = "io.github.jimbambuli.ahl.appconfig", STARTER = "io.github.jimbambuli.ahl.settings";
+    static final String DESKTOP_FILES = "io.github.jimbambuli.ahl.desktopfiles", DOCUMENTS = "io.github.jimbambuli.ahl.desktopfiles.documents";
     private static final Path FILE = Paths.get("/data/system/app-config");
     private static Map<String, String> all;
     private static final Map<String, String> ONCE = new ConcurrentHashMap<>();   // "PACKAGE KEY" of the next start

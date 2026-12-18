@@ -48,7 +48,7 @@ def kwin_js(js):
     nscript[0] += 1
     # a package's windows: resource class = app_id, the package (in a Flatpak ID.package, the starter's the ID: WindowLayer.appId)
     js = ('function ours(w, p) { const f = "io.github.Jimbambuli.AHL"; return w.resourceClass == p || w.resourceClass == f + "." + p'
-          ' || (p.startsWith("io.github.jimbambuli.apkstarter") && w.resourceClass == f); }\n') + js
+          ' || (p.startsWith("io.github.jimbambuli.ahl.settings") && w.resourceClass == f); }\n') + js
     p = "%s/kwin-script-%d.js" % (O, nscript[0]); open(p, "w").write(js)
     out = subprocess.run(["dbus-send", "--session", "--print-reply", "--dest=org.kde.KWin", "/Scripting",
                           "org.kde.kwin.Scripting.loadScript", "string:" + p, "string:ahl%d_%d" % (os.getpid(), nscript[0])], capture_output=True, text=True).stdout

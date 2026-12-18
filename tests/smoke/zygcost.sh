@@ -49,7 +49,7 @@ coldstart() { local n=$1 p=$2 i; shift 2; for i in 1 2 3 4 5; do sh activity for
   echo "$n $i $(sed -n 's/^TotalTime: //p' $O/start-$n$i.txt) $(sed -n 's/^LaunchState: //p' $O/start-$n$i.txt)" >> $O/starts.txt; done; sh activity force-stop $p; }
 PP=$(sh package query-activities --brief -a android.provider.action.PICK_IMAGES | grep '^com.android.photopicker/' | head -1)
 echo "photopicker $PP" >> $O/starts.txt; [ -n "$PP" ] && coldstart photopicker com.android.photopicker -n $PP
-[ -n "$ZC_STARTER" ] && coldstart starter io.github.jimbambuli.apkstarter -n io.github.jimbambuli.apkstarter/.MainActivity
+[ -n "$ZC_STARTER" ] && coldstart starter io.github.jimbambuli.ahl.settings -n io.github.jimbambuli.ahl.settings/.MainActivity
 start isoapp $P.isoapp/io.github.jimbambuli.ahl.isotest.AppMain; start isoapp2 $P.isoapp2/io.github.jimbambuli.ahl.isotest.AppMain
 start gamepad $P.gamepad/.Main; start web $P.web/.Main; waitfor 'WEB TARGET link' 60; snap five
 for a in hello isoapp isoapp2 gamepad web; do sh activity force-stop $P.$a; done; snap five-stopped; snap five-idle 15

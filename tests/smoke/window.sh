@@ -221,7 +221,7 @@ sleep 2; shot two
 timeout 60 bash $B/box.sh am cmd dumpsys activity activities > $O/activities.txt 2>&1
 timeout 60 bash $B/box.sh am cmd dumpsys activity containers > $O/containers.txt 2>&1
 at() { grep -oE -- "hwc3-wayland: task $1 at [0-9]+,[0-9]+ [0-9]+x[0-9]+" $L | tail -1 | awk '{split($5, p, ","); split($6, s, "x"); print p[1], p[2], s[1], s[2]}'; }
-TH=$(grep -oE '#[0-9]+ type=home A=[0-9]+:io.github.jimbambuli.apkstarter' $O/activities.txt | head -1 | cut -d' ' -f1 | tr -d '#')   # the starter app's
+TH=$(grep -oE '#[0-9]+ type=home A=[0-9]+:io.github.jimbambuli.ahl.settings' $O/activities.txt | head -1 | cut -d' ' -f1 | tr -d '#')   # the starter app's
 read -r X1 Y1 W1 H1 < <(at $T1); read -r X2 Y2 W2 H2 < <(at $T2)   # where the tasks are on the display (the bridge's view)
 timeout 60 bash $B/box.sh am cmd dumpsys SurfaceFlinger > $O/sf.txt 2>&1
 # input: a click in the middle of hello's pixels, then the key A; the desktop activates gamepad's window (KWin: a click on it;

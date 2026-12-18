@@ -42,7 +42,7 @@ no() { if grep -qE -- "$2" $3 2>/dev/null; then echo "FAIL $1   ($(grep -E -- "$
 chk "the shell installs the app through PackageManagerService" '^Success' $O/install.txt
 no "LauncherAppsService is there" "Can't find service" $O/launcherapps.txt
 chk "requestPinShortcut: supported, requested" 'ST pin supported true requested true' $L
-chk "... the default launcher (the starter) gets the request and accepts it" 'ST pin shortcut pinned Pinned one valid true accepted true' "$O/log/io.github.jimbambuli.apkstarter.log $O/logcat.txt"
+chk "... the default launcher (the starter) gets the request and accepts it" 'ST pin shortcut pinned Pinned one valid true accepted true' "$O/log/io.github.jimbambuli.ahl.settings.log $O/logcat.txt"
 chk "... the app gets its result intent, one pinned shortcut" 'ST pin result 1' $L
 chk "ShortcutService lists it as pinned" 'id=pinned' $O/pinned.txt
 no "no step of the list failed" 'system services: step [a-z_]* FAILED' $O/broker.log

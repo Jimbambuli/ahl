@@ -11,7 +11,7 @@
 # The views of the starter app and of AOSP's dialogs are named by their ids (WindowManager's view dump). Aurora Store's
 # are Compose's and have none: its buttons are tapped at their places in its window of 412x732 (version 4.8.4), and
 # what it shows next is waited for where the world tells (a window, a package), else for a fixed time.
-ST=io.github.jimbambuli.apkstarter AU=com.aurora.store GMS=com.google.android.gms VEN=com.android.vending
+ST=io.github.jimbambuli.ahl.settings AU=com.aurora.store GMS=com.google.android.gms VEN=com.android.vending
 GT=io.github.jimbambuli.ahl.gmstest FOSS=org.fossify.math FAKE=android.permission.FAKE_PACKAGE_SIGNATURE
 GOOGLE=f0fd6c5b410f25cb25c3b53346c8972fae30f8ee7411df910480ad6b2d60db83   # the certificate microG asks to be reported with
 sv() { sh window dump-visible-window-views > $O/views.zip 2>/dev/null; python3 -I $VD $O/views.zip "${1:-.}" 2>> $O/drive.txt; }
