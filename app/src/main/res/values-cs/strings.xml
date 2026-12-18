@@ -25,7 +25,6 @@
     <string name="no_match">Žádná aplikace neodpovídá.</string>
     <string name="start">Spustit</string>
     <string name="uninstall">Odinstalovat…</string>
-    <string name="delete_data">Smazat data…</string>
     <string name="version">Verze</string>
     <string name="target_sdk">Cílové SDK</string>
     <string name="architecture">Architektura</string>
@@ -36,8 +35,6 @@
     <string name="unknown">neznámý</string>
     <string name="usage_access">Povolit přístup k využití pro zobrazení úložiště a posledního spuštění</string>
     <string name="permissions">Oprávnění</string>
-    <string name="no_permissions">Tato aplikace nežádá žádná oprávnění.</string>
-    <string name="change_permissions">Změnit v systému…</string>
     <string name="appearance">Vzhled</string>
     <string name="window_bar">Lišta okna</string>
     <string name="bar_back">S tlačítkem Zpět</string>
@@ -53,11 +50,6 @@
     <string name="installed_app">%1$s nainstalována</string>
     <string name="cannot_install">%1$s nelze nainstalovat: %2$s</string>
     <string name="missing_split">%1$s potřebuje další části (rozdělené APK), které chybí. Nainstalujte kompletní aplikaci (.apks, .xapk, .apkm nebo všechny rozdělené soubory společně).</string>
-    <string name="uninstall_q">Odinstalovat %1$s?</string>
-    <string name="uninstall_text">Aplikace a její položka v nabídce budou odstraněny. Nejprve aplikaci zavřete.</string>
-    <string name="uninstall_ok">Odinstalovat</string>
-    <string name="uninstalled_app">%1$s odinstalována</string>
-    <string name="cannot_uninstall">%1$s nelze odinstalovat: %2$s</string>
     <string name="cannot_start">%1$s nelze spustit</string>
     <string name="setting_up">Stahování…</string>
     <string name="cannot_setup">%1$s nelze nastavit: %2$s</string>
@@ -95,7 +87,6 @@
     <string name="report_saved">Hlášení o chybě uloženo</string>
     <string name="report_not_saved">Hlášení o chybě nebylo uloženo: %1$s</string>
     <string name="report_none">Žádné hlášení o chybě: systém neodpověděl</string>
-    <string name="uninstall_purge">Smazat i data aplikace</string>
     <string name="close">Zavřít</string>
     <string name="open_logs">Otevřít složku protokolů</string>
     <string name="cannot_open_logs">Nelze otevřít složku protokolů</string>
@@ -111,17 +102,11 @@
     <string name="menu_remove">Odebrat z nabídky</string>
     <string name="menu_updating">Aktualizace položky nabídky…</string>
     <string name="menu_failed">Položku v nabídce pro %1$s nelze změnit</string>
-    <string name="delete_data_q">Smazat data aplikace %1$s?</string>
-    <string name="delete_data_text">Aplikace zůstane nainstalována. Její nastavení, účty a soubory budou smazány. Nejprve aplikaci zavřete.</string>
-    <string name="delete_data_ok">Smazat data</string>
-    <string name="delete_data_failed">Data aplikace %1$s nelze smazat</string>
     <string name="preparing">Příprava…</string>
     <string name="install_q">Nainstalovat %1$s?</string>
     <string name="update_q">Aktualizovat %1$s?</string>
-    <string name="install_from">Z %1$s · Verze %2$s</string>
     <string name="install">Nainstalovat</string>
     <string name="update">Aktualizovat</string>
-    <string name="an_app">Aplikace</string>
     <string name="open">Otevřít</string>
     <string name="done">Hotovo</string>
     <string name="old_target_q">Přesto nainstalovat %1$s?</string>
@@ -129,29 +114,11 @@
     <string name="install_anyway">Přesto nainstalovat</string>
     <string name="only_32bit">%1$s je 32bitová aplikace. APK Starter spouští pouze 64bitové aplikace.</string>
     <string name="install_other_apps">Instalace neznámých aplikací</string>
-    <string name="external_source_switch_title">Povolit z tohoto zdroje</string>
-    <string name="untrusted_external_source_warning">"Z bezpečnostních důvodů momentálně není dovoleno do tabletu instalovat neznámé aplikace z tohoto zdroje. Změnit to můžete v Nastavení."</string>
-    <string name="external_sources_settings">"Nastavení"</string>
     <string name="widget_add">Přidat widget…</string>
-    <string name="widget_none">Žádná aplikace nenabízí widgety.</string>
-    <string name="widget_bind_q">Povolit aplikaci %1$s vytvářet widgety a přistupovat k jejich datům?</string>
-    <string name="widget_bind_create">Vytvořit</string>
     <string name="pin_shortcut_q">Přidat «%1$s» z aplikace %2$s do nabídky?</string>
     <string name="pin_widget_q">Přidat widget «%1$s» z aplikace %2$s?</string>
     <string name="pin_add">Přidat</string>
     <!-- the page for the autofill service and credential providers (AOSP Settings strings) -->
-    <string name="autofill_app" msgid="7595308061826307921">"Služba automatického vyplňování"</string>
-    <string name="app_list_preference_none" msgid="1635406344616653756">"Žádná"</string>
-    <string name="credman_credentials" msgid="2620352336624160642">"Další služby"</string>
-    <string name="credman_enable_confirmation_message_title" msgid="1037501792652277829">"Použít %1$s?"</string>
-    <string name="credman_enable_confirmation_message" msgid="8407841892310870169">"%1$s určuje údaje, které lze automaticky vyplnit, na základě obsahu obrazovky."</string>
-    <string name="storage_used">Využité úložiště</string>
-    <string name="storage_app">Aplikace</string>
-    <string name="storage_data">Data</string>
-    <string name="storage_cache">Mezipaměť</string>
-    <string name="storage_total">Celkem</string>
-    <string name="clear_cache">Vymazat mezipaměť</string>
-    <string name="clear_cache_failed">Mezipaměť aplikace %1$s nelze vymazat</string>
     <string name="sort_size">Velikost</string>
     <string name="bar_default">Jako pro všechny aplikace</string>
     <string name="bar_all">Pro všechny aplikace. Volba v podrobnostech aplikace má přednost.</string>
@@ -170,4 +137,7 @@
     <string name="window_close">Zavřít aplikaci %1$s</string>
     <string name="window_home">Domů</string>
     <string name="window_overview">Přehled</string>
+    <string name="autofill_app" msgid="7595308061826307921">"Služba automatického vyplňování"</string>
+    <string name="app_info">O aplikaci</string>
+    <string name="notifications">Oznámení</string>
 </resources>

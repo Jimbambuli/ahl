@@ -25,7 +25,6 @@
     <string name="no_match">一致するアプリはありません。</string>
     <string name="start">起動</string>
     <string name="uninstall">アンインストール…</string>
-    <string name="delete_data">データを削除…</string>
     <string name="version">バージョン</string>
     <string name="target_sdk">ターゲット SDK</string>
     <string name="architecture">アーキテクチャ</string>
@@ -36,8 +35,6 @@
     <string name="unknown">不明</string>
     <string name="usage_access">ストレージと最終起動を表示するために使用状況へのアクセスを許可する</string>
     <string name="permissions">権限</string>
-    <string name="no_permissions">このアプリは権限を要求しません。</string>
-    <string name="change_permissions">システムで変更…</string>
     <string name="appearance">外観</string>
     <string name="window_bar">ウィンドウバー</string>
     <string name="bar_back">戻るボタン付き</string>
@@ -53,11 +50,6 @@
     <string name="installed_app">%1$sをインストールしました</string>
     <string name="cannot_install">%1$sをインストールできません: %2$s</string>
     <string name="missing_split">%1$sには、不足している追加パーツ（分割APK）が必要です。完全なアプリ（.apks、.xapk、.apkm、またはすべての分割ファイルをまとめて）をインストールしてください。</string>
-    <string name="uninstall_q">%1$sをアンインストールしますか?</string>
-    <string name="uninstall_text">アプリとそのメニュー項目が削除されます。先にアプリを閉じてください。</string>
-    <string name="uninstall_ok">アンインストール</string>
-    <string name="uninstalled_app">%1$sをアンインストールしました</string>
-    <string name="cannot_uninstall">%1$sをアンインストールできません: %2$s</string>
     <string name="cannot_start">%1$sを起動できません</string>
     <string name="setting_up">ダウンロード中…</string>
     <string name="cannot_setup">%1$sをセットアップできません: %2$s</string>
@@ -95,7 +87,6 @@
     <string name="report_saved">エラーレポートを保存しました</string>
     <string name="report_not_saved">エラーレポートを保存できません: %1$s</string>
     <string name="report_none">エラーレポートなし: システムが応答しませんでした</string>
-    <string name="uninstall_purge">アプリのデータも削除する</string>
     <string name="close">閉じる</string>
     <string name="open_logs">ログフォルダーを開く</string>
     <string name="cannot_open_logs">ログフォルダーを開けません</string>
@@ -111,17 +102,11 @@
     <string name="menu_remove">メニューから削除</string>
     <string name="menu_updating">メニュー項目を更新中…</string>
     <string name="menu_failed">%1$s のメニュー項目を変更できません</string>
-    <string name="delete_data_q">%1$s のデータを削除しますか？</string>
-    <string name="delete_data_text">アプリはインストールされたままです。設定、アカウント、ファイルは削除されます。先にアプリを閉じてください。</string>
-    <string name="delete_data_ok">データを削除</string>
-    <string name="delete_data_failed">%1$s のデータを削除できません</string>
     <string name="preparing">準備中…</string>
     <string name="install_q">%1$s をインストールしますか?</string>
     <string name="update_q">%1$s を更新しますか?</string>
-    <string name="install_from">%1$s から · バージョン %2$s</string>
     <string name="install">インストール</string>
     <string name="update">更新</string>
-    <string name="an_app">アプリ</string>
     <string name="open">開く</string>
     <string name="done">完了</string>
     <string name="old_target_q">それでも %1$s をインストールしますか?</string>
@@ -129,29 +114,11 @@
     <string name="install_anyway">それでもインストール</string>
     <string name="only_32bit">%1$s は 32 ビットアプリです。APK Starter は 64 ビットアプリのみ実行します。</string>
     <string name="install_other_apps">不明なアプリのインストール</string>
-    <string name="external_source_switch_title">この提供元のアプリを許可</string>
-    <string name="untrusted_external_source_warning">"セキュリティ上の理由から、お使いのタブレットでは現在、この提供元からの不明なアプリをインストールすることはできません。これは [設定] で変更できます。"</string>
-    <string name="external_sources_settings">"設定"</string>
     <string name="widget_add">ウィジェットを追加…</string>
-    <string name="widget_none">ウィジェットを提供するアプリはありません。</string>
-    <string name="widget_bind_q">%1$s にウィジェットの作成とデータへのアクセスを許可しますか？</string>
-    <string name="widget_bind_create">作成</string>
     <string name="pin_shortcut_q">%2$s の「%1$s」をメニューに追加しますか?</string>
     <string name="pin_widget_q">%2$s のウィジェット「%1$s」を追加しますか?</string>
     <string name="pin_add">追加</string>
     <!-- the page for the autofill service and credential providers (AOSP Settings strings) -->
-    <string name="autofill_app" msgid="7595308061826307921">"自動入力サービス"</string>
-    <string name="app_list_preference_none" msgid="1635406344616653756">"なし"</string>
-    <string name="credman_credentials" msgid="2620352336624160642">"その他のサービス"</string>
-    <string name="credman_enable_confirmation_message_title" msgid="1037501792652277829">"%1$s を使用しますか？"</string>
-    <string name="credman_enable_confirmation_message" msgid="8407841892310870169">"%1$s は自動入力できる情報を判断するために画面上に表示される情報を使用します。"</string>
-    <string name="storage_used">使用中のストレージ</string>
-    <string name="storage_app">アプリ</string>
-    <string name="storage_data">データ</string>
-    <string name="storage_cache">キャッシュ</string>
-    <string name="storage_total">合計</string>
-    <string name="clear_cache">キャッシュを削除</string>
-    <string name="clear_cache_failed">%1$s のキャッシュを削除できません</string>
     <string name="sort_size">サイズ</string>
     <string name="bar_default">すべてのアプリと同じ</string>
     <string name="bar_all">すべてのアプリに適用されます。アプリの詳細で選んだ設定が優先されます。</string>
@@ -170,4 +137,7 @@
     <string name="window_close">「%1$s」を閉じる</string>
     <string name="window_home">ホーム</string>
     <string name="window_overview">最近</string>
+    <string name="autofill_app" msgid="7595308061826307921">"自動入力サービス"</string>
+    <string name="app_info">アプリ情報</string>
+    <string name="notifications">通知</string>
 </resources>

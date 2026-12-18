@@ -25,7 +25,6 @@
     <string name="no_match">Ninguna aplicación coincide.</string>
     <string name="start">Iniciar</string>
     <string name="uninstall">Desinstalar…</string>
-    <string name="delete_data">Borrar datos…</string>
     <string name="version">Versión</string>
     <string name="target_sdk">SDK de destino</string>
     <string name="architecture">Arquitectura</string>
@@ -36,8 +35,6 @@
     <string name="unknown">desconocido</string>
     <string name="usage_access">Permitir el acceso al uso para mostrar el almacenamiento y el último inicio</string>
     <string name="permissions">Permisos</string>
-    <string name="no_permissions">Esta aplicación no solicita permisos.</string>
-    <string name="change_permissions">Cambiar en el sistema…</string>
     <string name="appearance">Apariencia</string>
     <string name="window_bar">Barra de la ventana</string>
     <string name="bar_back">Con botón Atrás</string>
@@ -53,11 +50,6 @@
     <string name="installed_app">%1$s instalada</string>
     <string name="cannot_install">No se puede instalar %1$s: %2$s</string>
     <string name="missing_split">%1$s necesita partes adicionales (APK divididos) que faltan. Instala la aplicación completa (.apks, .xapk, .apkm o todos los archivos divididos juntos).</string>
-    <string name="uninstall_q">¿Desinstalar %1$s?</string>
-    <string name="uninstall_text">Se eliminan la aplicación y su entrada de menú. Cierre antes la aplicación.</string>
-    <string name="uninstall_ok">Desinstalar</string>
-    <string name="uninstalled_app">%1$s desinstalada</string>
-    <string name="cannot_uninstall">No se puede desinstalar %1$s: %2$s</string>
     <string name="cannot_start">No se puede iniciar %1$s</string>
     <string name="setting_up">Descargando…</string>
     <string name="cannot_setup">No se puede configurar %1$s: %2$s</string>
@@ -95,7 +87,6 @@
     <string name="report_saved">Informe de errores guardado</string>
     <string name="report_not_saved">Informe de errores no guardado: %1$s</string>
     <string name="report_none">No hay informe de errores: el sistema no respondió</string>
-    <string name="uninstall_purge">Borrar también los datos de la aplicación</string>
     <string name="close">Cerrar</string>
     <string name="open_logs">Abrir carpeta de registros</string>
     <string name="cannot_open_logs">No se puede abrir la carpeta de registros</string>
@@ -111,17 +102,11 @@
     <string name="menu_remove">Quitar del menú</string>
     <string name="menu_updating">Actualizando la entrada del menú…</string>
     <string name="menu_failed">No se puede cambiar la entrada del menú de %1$s</string>
-    <string name="delete_data_q">¿Borrar los datos de %1$s?</string>
-    <string name="delete_data_text">La aplicación sigue instalada. Se borran sus ajustes, cuentas y archivos. Cierre antes la aplicación.</string>
-    <string name="delete_data_ok">Borrar datos</string>
-    <string name="delete_data_failed">No se pueden borrar los datos de %1$s</string>
     <string name="preparing">Preparando…</string>
     <string name="install_q">¿Instalar %1$s?</string>
     <string name="update_q">¿Actualizar %1$s?</string>
-    <string name="install_from">De %1$s · Versión %2$s</string>
     <string name="install">Instalar</string>
     <string name="update">Actualizar</string>
-    <string name="an_app">Una aplicación</string>
     <string name="open">Abrir</string>
     <string name="done">Listo</string>
     <string name="old_target_q">¿Instalar %1$s de todos modos?</string>
@@ -129,29 +114,11 @@
     <string name="install_anyway">Instalar de todos modos</string>
     <string name="only_32bit">%1$s es una aplicación de 32 bits. APK Starter solo ejecuta aplicaciones de 64 bits.</string>
     <string name="install_other_apps">Instalar aplicaciones desconocidas</string>
-    <string name="external_source_switch_title">Autorizar de esta fuente</string>
-    <string name="untrusted_external_source_warning">"Por tu seguridad, de momento tu tablet no puede instalar aplicaciones desconocidas de esta fuente. Puedes cambiarlo en Ajustes."</string>
-    <string name="external_sources_settings">"Ajustes"</string>
     <string name="widget_add">Añadir widget…</string>
-    <string name="widget_none">Ninguna aplicación ofrece widgets.</string>
-    <string name="widget_bind_q">¿Permitir que %1$s cree widgets y acceda a sus datos?</string>
-    <string name="widget_bind_create">Crear</string>
     <string name="pin_shortcut_q">¿Añadir «%1$s» de %2$s al menú?</string>
     <string name="pin_widget_q">¿Añadir el widget «%1$s» de %2$s?</string>
     <string name="pin_add">Añadir</string>
     <!-- the page for the autofill service and credential providers (AOSP Settings strings) -->
-    <string name="autofill_app" msgid="7595308061826307921">"Servicio de autocompletado"</string>
-    <string name="app_list_preference_none" msgid="1635406344616653756">"Ninguno"</string>
-    <string name="credman_credentials" msgid="2620352336624160642">"Servicios adicionales"</string>
-    <string name="credman_enable_confirmation_message_title" msgid="1037501792652277829">"¿Usar %1$s?"</string>
-    <string name="credman_enable_confirmation_message" msgid="8407841892310870169">"%1$s usa los elementos en pantalla para determinar lo que se puede autocompletar."</string>
-    <string name="storage_used">Almacenamiento usado</string>
-    <string name="storage_app">Aplicación</string>
-    <string name="storage_data">Datos</string>
-    <string name="storage_cache">Caché</string>
-    <string name="storage_total">Total</string>
-    <string name="clear_cache">Borrar caché</string>
-    <string name="clear_cache_failed">No se puede borrar la caché de %1$s</string>
     <string name="sort_size">Tamaño</string>
     <string name="bar_default">Como para todas las aplicaciones</string>
     <string name="bar_all">Para todas las aplicaciones. Lo elegido en los detalles de una aplicación tiene prioridad.</string>
@@ -170,4 +137,7 @@
     <string name="window_close">Cerrar %1$s</string>
     <string name="window_home">Inicio</string>
     <string name="window_overview">Aplicaciones recientes</string>
+    <string name="autofill_app" msgid="7595308061826307921">"Servicio de autocompletado"</string>
+    <string name="app_info">Información de la app</string>
+    <string name="notifications">Notificaciones</string>
 </resources>

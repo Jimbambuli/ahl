@@ -25,7 +25,6 @@
     <string name="no_match">Brak pasujących aplikacji.</string>
     <string name="start">Uruchom</string>
     <string name="uninstall">Odinstaluj…</string>
-    <string name="delete_data">Usuń dane…</string>
     <string name="version">Wersja</string>
     <string name="target_sdk">Docelowy SDK</string>
     <string name="architecture">Architektura</string>
@@ -36,8 +35,6 @@
     <string name="unknown">nieznany</string>
     <string name="usage_access">Zezwól na dostęp do użycia, aby pokazać zajętą pamięć i ostatnie uruchomienie</string>
     <string name="permissions">Uprawnienia</string>
-    <string name="no_permissions">Ta aplikacja nie prosi o żadne uprawnienia.</string>
-    <string name="change_permissions">Zmień w systemie…</string>
     <string name="appearance">Wygląd</string>
     <string name="window_bar">Pasek okna</string>
     <string name="bar_back">Z przyciskiem Wstecz</string>
@@ -53,11 +50,6 @@
     <string name="installed_app">Zainstalowano %1$s</string>
     <string name="cannot_install">Nie można zainstalować %1$s: %2$s</string>
     <string name="missing_split">%1$s wymaga dodatkowych części (podzielonych plików APK), których brakuje. Zainstaluj pełną aplikację (.apks, .xapk, .apkm lub wszystkie podzielone pliki razem).</string>
-    <string name="uninstall_q">Odinstalować %1$s?</string>
-    <string name="uninstall_text">Aplikacja i jej pozycja w menu zostaną usunięte. Najpierw zamknij aplikację.</string>
-    <string name="uninstall_ok">Odinstaluj</string>
-    <string name="uninstalled_app">Odinstalowano %1$s</string>
-    <string name="cannot_uninstall">Nie można odinstalować %1$s: %2$s</string>
     <string name="cannot_start">Nie można uruchomić %1$s</string>
     <string name="setting_up">Pobieranie…</string>
     <string name="cannot_setup">Nie można skonfigurować %1$s: %2$s</string>
@@ -95,7 +87,6 @@
     <string name="report_saved">Raport błędów zapisany</string>
     <string name="report_not_saved">Raport błędów nie został zapisany: %1$s</string>
     <string name="report_none">Brak raportu błędów: system nie odpowiedział</string>
-    <string name="uninstall_purge">Usuń także dane aplikacji</string>
     <string name="close">Zamknij</string>
     <string name="open_logs">Otwórz katalog dzienników</string>
     <string name="cannot_open_logs">Nie można otworzyć katalogu dzienników</string>
@@ -111,17 +102,11 @@
     <string name="menu_remove">Usuń z menu</string>
     <string name="menu_updating">Aktualizowanie pozycji menu…</string>
     <string name="menu_failed">Nie można zmienić pozycji w menu dla %1$s</string>
-    <string name="delete_data_q">Usunąć dane aplikacji %1$s?</string>
-    <string name="delete_data_text">Aplikacja pozostanie zainstalowana. Jej ustawienia, konta i pliki zostaną usunięte. Najpierw zamknij aplikację.</string>
-    <string name="delete_data_ok">Usuń dane</string>
-    <string name="delete_data_failed">Nie można usunąć danych aplikacji %1$s</string>
     <string name="preparing">Przygotowywanie…</string>
     <string name="install_q">Zainstalować %1$s?</string>
     <string name="update_q">Zaktualizować %1$s?</string>
-    <string name="install_from">Z %1$s · Wersja %2$s</string>
     <string name="install">Zainstaluj</string>
     <string name="update">Aktualizuj</string>
-    <string name="an_app">Aplikacja</string>
     <string name="open">Otwórz</string>
     <string name="done">Gotowe</string>
     <string name="old_target_q">Zainstalować mimo to %1$s?</string>
@@ -129,29 +114,11 @@
     <string name="install_anyway">Zainstaluj mimo to</string>
     <string name="only_32bit">%1$s jest aplikacją 32-bitową. APK Starter uruchamia tylko aplikacje 64-bitowe.</string>
     <string name="install_other_apps">Instalowanie nieznanych aplikacji</string>
-    <string name="external_source_switch_title">Zezwalaj z tego źródła</string>
-    <string name="untrusted_external_source_warning">"Ze względów bezpieczeństwa na Twoim tablecie nie można obecnie instalować nieznanych aplikacji z tego źródła. Możesz to zmienić w Ustawieniach."</string>
-    <string name="external_sources_settings">"Ustawienia"</string>
     <string name="widget_add">Dodaj widżet…</string>
-    <string name="widget_none">Żadna aplikacja nie oferuje widżetów.</string>
-    <string name="widget_bind_q">Zezwolić aplikacji %1$s na tworzenie widżetów i dostęp do ich danych?</string>
-    <string name="widget_bind_create">Utwórz</string>
     <string name="pin_shortcut_q">Dodać «%1$s» z aplikacji %2$s do menu?</string>
     <string name="pin_widget_q">Dodać widżet «%1$s» z aplikacji %2$s?</string>
     <string name="pin_add">Dodaj</string>
     <!-- the page for the autofill service and credential providers (AOSP Settings strings) -->
-    <string name="autofill_app" msgid="7595308061826307921">"Usługa autouzupełniania"</string>
-    <string name="app_list_preference_none" msgid="1635406344616653756">"Brak"</string>
-    <string name="credman_credentials" msgid="2620352336624160642">"Usługi dodatkowe"</string>
-    <string name="credman_enable_confirmation_message_title" msgid="1037501792652277829">"Użyć usługi %1$s?"</string>
-    <string name="credman_enable_confirmation_message" msgid="8407841892310870169">"Usługa %1$s używa treści wyświetlanych na ekranie do określania, co można uzupełnić automatycznie."</string>
-    <string name="storage_used">Zajęta pamięć</string>
-    <string name="storage_app">Aplikacja</string>
-    <string name="storage_data">Dane</string>
-    <string name="storage_cache">Pamięć podręczna</string>
-    <string name="storage_total">Razem</string>
-    <string name="clear_cache">Wyczyść pamięć podręczną</string>
-    <string name="clear_cache_failed">Nie można wyczyścić pamięci podręcznej aplikacji %1$s</string>
     <string name="sort_size">Rozmiar</string>
     <string name="bar_default">Jak dla wszystkich aplikacji</string>
     <string name="bar_all">Dla wszystkich aplikacji. Wybór w szczegółach aplikacji ma pierwszeństwo.</string>
@@ -170,4 +137,7 @@
     <string name="window_close">Zamknij %1$s</string>
     <string name="window_home">Ekran główny</string>
     <string name="window_overview">Przegląd</string>
+    <string name="autofill_app" msgid="7595308061826307921">"Usługa autouzupełniania"</string>
+    <string name="app_info">Informacje o aplikacji</string>
+    <string name="notifications">Powiadomienia</string>
 </resources>

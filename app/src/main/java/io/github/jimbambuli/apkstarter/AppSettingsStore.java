@@ -61,26 +61,6 @@ final class AppSettingsStore {
         return r == null ? null : (Boolean) r.get("menu_entry");
     }
 
-    /** Clears the app's cache as the system's settings do (PackageManager.deleteApplicationCacheFiles serves only the
-     *  platform's own apps: the system's provider does it for the starter); null: not here. */
-    Boolean clearCache(String pkg) {
-        Bundle r = call("clearcache", pkg, null);
-        return r == null ? null : r.getBoolean("cleared");
-    }
-
-    /** The app's permission groups as PermissionController shows them on its page of the app, where the user changes them
-     *  (Location, Camera …; not every group of a permission the app asks for: Files of an app for Android 11 and later is
-     *  none), in its order: label -> allowed. PermissionController answers only the system (GET_RUNTIME_PERMISSIONS): the
-     *  system's provider asks it for the starter. null: not here. */
-    java.util.Map<String, Boolean> permissions(String pkg) {
-        Bundle r = call("permissions", pkg, null);
-        java.util.List<String> groups = r == null ? null : r.getStringArrayList("groups"), granted = r == null ? null : r.getStringArrayList("granted");
-        if (groups == null || granted == null) return null;
-        java.util.Map<String, Boolean> out = new java.util.LinkedHashMap<>();
-        for (String g : groups) out.put(g, granted.contains(g));
-        return out;
-    }
-
     /** The self-test at the start (PZ I7): what the world runs without (sound, gpu, portal, isolated); null: not known. */
     java.util.List<String> limits(String starter) {
         Bundle r = call("selftest", starter, null);
@@ -97,13 +77,6 @@ final class AppSettingsStore {
         } catch (java.io.IOException e) {
             return null;
         }
-    }
-
-    /** What an app that may not install by itself wants to install: package, label, version, installer; null: nothing. */
-    Bundle session(int id) {
-        Bundle b = new Bundle();
-        b.putInt("id", id);
-        return call("session", null, b);
     }
 
     private Bundle call(String method, String pkg, Bundle args) {
