@@ -101,16 +101,18 @@ if grep -qx location $V/location; then mkdir -p $WP/product/etc/permissions
 if grep -qx fingerprint $V/fprint; then mkdir -p $WP/product/etc/permissions
   printf '<permissions>\n    <feature name="android.hardware.fingerprint" />\n</permissions>\n' > $WP/product/etc/permissions/android.hardware.fingerprint.xml; fi
 # Telephony (AHL 8.3 §8: ModemManager): the desktop's modem is ModemManager's (the modem helper, native/modem.c). With a modem
-# of ModemManager now the world starts with the hardware features android.hardware.telephony, its radio access and its
-# subscription (frameworks/native/data/etc/android.hardware.telephony.*): the phone process (AOSP's TeleService) then has
-# the modem through AHL's radio HAL (aosp/vendor/ahl/hal/radio): the SIM, the network and the signal. No feature of messages,
-# calls or mobile data (not there yet; the modem's data connection is the desktop's NetworkManager's). Without ModemManager,
-# a modem or the system bus (in a Flatpak: without the right to talk to org.freedesktop.ModemManager1): no feature, as a
-# device without telephony. A modem that comes later is there with the world's next start
+# of ModemManager now the world starts with the hardware features android.hardware.telephony, its radio access, its
+# subscription and its messaging (frameworks/native/data/etc/android.hardware.telephony.*): the phone process (AOSP's
+# TeleService) then has the modem through AHL's radio HAL (aosp/vendor/ahl/hal/radio): the SIM, the network, the signal and
+# SMS. No feature of calls or mobile data (not there yet; the modem's data connection is
+# the desktop's NetworkManager's). Without ModemManager, a modem or the system bus (in a Flatpak: without the right to talk
+# to org.freedesktop.ModemManager1): no feature, as a device without telephony. A modem that comes later is there with the
+# world's next start. The device's abilities (TelephonyManager.isDeviceSmsCapable, isDeviceVoiceCapable, isDataCapable)
+# are these features, its first API level being 35 (ahl_x86_64.mk: owner's decision P4 of 18.12.2026)
 : > $V/modem
 [ -x $N/bin/ahl_modem ] && env -u LD_PRELOAD -u LD_LIBRARY_PATH timeout 10 $N/bin/ahl_modem > $V/modem 2>> $V/modem.log || true
 if grep -qx modem $V/modem; then mkdir -p $WP/product/etc/permissions
-  printf '<permissions>\n    <feature name="android.hardware.telephony" />\n    <feature name="android.hardware.telephony.radio.access" />\n    <feature name="android.hardware.telephony.subscription" />\n</permissions>\n' \
+  printf '<permissions>\n    <feature name="android.hardware.telephony" />\n    <feature name="android.hardware.telephony.radio.access" />\n    <feature name="android.hardware.telephony.subscription" />\n    <feature name="android.hardware.telephony.messaging" />\n</permissions>\n' \
     > $WP/product/etc/permissions/android.hardware.telephony.xml; fi
 # USB host (AHL 8.3 §8: USB portal, decisions of 18.12.2026): the devices of the desktop's USB portal (ahl.HostUsb). With a
 # device of the portal now (EnumerateDevices; a root hub counts: the machine has USB) the world starts with the hardware

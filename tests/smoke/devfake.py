@@ -4,7 +4,8 @@ printed. usage: devfake.py SOCKET SERVICE...   SERVICE: fprint, neard, mm, mmnos
 fprint: "finger STATUS" (verify-match, verify-no-match ...: while a client verifies), "enrolled 0|1|-|NAME,NAME...", "reader 0|1", "other 0|1"
 (another program claims the device), "reset" (nothing claimed), "state";
 neard: "tag JSON" (type, uid, records: comes into the field, if polled), "untag", "power 0|1", "nfcstate";
-mm: "sms NUMBER TEXT" (received), "modem PROP N", "rsrp DBM" (Modem.Signal's LTE value), "gpp PROP N|TEXT", "fail 0|1" (sending), "ring NUMBER" (an incoming call),
+mm: "sms NUMBER TEXT" (received), "smsparts NUMBER TEXT" (received, its parts coming in over a second: State receiving, then
+received), "smsdata NUMBER HEX" (data received), "smsclass0 NUMBER TEXT" (a flash SMS), "messages" (the Messaging's SMS objects), "modem PROP N", "rsrp DBM" (Modem.Signal's LTE value), "gpp PROP N|TEXT", "fail 0|1" (sending), "ring NUMBER" (an incoming call),
 "far answer|hangup|busy" (the other end of the calls), "calls" (their states);
 "die NAME" (a service's bus name goes), back likewise"""
 import json, subprocess, sys, threading
@@ -123,32 +124,48 @@ def mm(sim=True, modem=True):
     M, P = 'org.freedesktop.ModemManager1', '/org/freedesktop/ModemManager1'
     MO, SI = P + '/Modem/0', P + '/SIM/0'
     OWN = '+41790000001'   # the SIM's own number (OwnNumbers)
-    objs, sims, fail = {}, {}, [False]
+    objs, sims, fail, nsms, smsregs = {}, {}, [False], [0], {}
+    # Messaging (introspection org.freedesktop.ModemManager1.Modem.Messaging.xml, .Sms.xml): MMSmsState 0 unknown 1 stored
+    # 2 receiving 3 received 4 sending 5 sent; MMSmsPduType 1 deliver 2 submit 3 status-report; Class -1 none
     def sms(**k):
-        p = P + '/SMS/%d' % len(sims)
-        sims[p] = dict({'State': V('u', 0), 'PduType': V('u', 0), 'Number': V('s', ''), 'Text': V('s', ''), 'Data': V('ay', b''), 'SMSC': V('s', ''), 'Timestamp': V('s', ''),
-                        'DeliveryReportRequest': V('b', False), 'DeliveryState': V('u', 0x100), 'MessageReference': V('u', 0), 'DischargeTimestamp': V('s', '')}, **k)
+        p = P + '/SMS/%d' % nsms[0]; nsms[0] += 1
+        sims[p] = dict({'State': V('u', 0), 'PduType': V('u', 2), 'Number': V('s', ''), 'Text': V('s', ''), 'Data': V('ay', b''), 'SMSC': V('s', ''), 'Timestamp': V('s', ''),
+                        'Class': V('i', -1), 'DeliveryReportRequest': V('b', False), 'DeliveryState': V('u', 0x100), 'MessageReference': V('u', 0), 'DischargeTimestamp': V('s', '')}, **k)
         others(p, M + '.Sms')
+        if modem: objs[MO][M + '.Modem.Messaging']['Messages'] = V('ao', [q for q in sims if '/SMS/' in q])
         return p
     def mms_hook(sender, path, itf, method, a, inv):
-        if method == 'Create': return inv.return_value(V('(o)', (sms(Number=V('s', a[0].get('number', '')), Text=V('s', a[0].get('text', '')), DeliveryReportRequest=V('b', a[0].get('delivery-report-request', False))),)))
+        if method == 'Create':
+            d = a[0]
+            return inv.return_value(V('(o)', (sms(Number=V('s', d.get('number', '')), Text=V('s', d.get('text', '')), Data=V('ay', bytes(d.get('data', b''))), SMSC=V('s', d.get('smsc', '')),
+                                                  DeliveryReportRequest=V('b', d.get('delivery-report-request', False))),)))
+        if method == 'Delete':
+            if a[0] not in sims: return inv.return_dbus_error(M + '.Error.Core.NotFound', 'no such SMS')
+            for r in smsregs.pop(a[0], []): conn.unregister_object(r)
+            sims.pop(a[0]); objs[MO][M + '.Modem.Messaging']['Messages'] = V('ao', [q for q in sims if '/SMS/' in q])
+            emit(MO, M + '.Modem.Messaging', 'Deleted', V('(o)', (a[0],)))
+            return inv.return_value(None)
+        if method == 'List': return inv.return_value(V('(ao)', ([q for q in sims if '/SMS/' in q],)))
         inv.return_dbus_error('org.freedesktop.DBus.Error.UnknownMethod', method)
     def other(c, sender, path, itf, method, args, inv):
         if method == 'GetAll': return inv.return_value(V('(a{sv})', (sims[path],)))
         out('sms', method, path, sims[path]['Number'].unpack(), repr(sims[path]['Text'].unpack()))
         if fail[0]: return inv.return_dbus_error(M + '.Error.Core.Failed', 'no')
+        if method == 'Send': sims[path].update(State=V('u', 5), MessageReference=V('u', int(path.rsplit('/', 1)[1]) & 0xff))
         GLib.timeout_add(200, lambda: inv.return_value(None))
         # the network: an SMS to the own number comes back
         n = sims[path]['Number'].unpack()
-        if method == 'Send' and n in (OWN, OWN[3:], '0' + OWN[4:]): GLib.timeout_add(400, lambda: received([OWN, sims[path]['Text'].unpack() + '\n']) and False)
+        t = sims[path]['Text'].unpack()
+        if method == 'Send' and n in (OWN, OWN[3:], '0' + OWN[4:]): GLib.timeout_add(400, lambda: received([OWN, t + '\n']) and False)
         # its status report, if asked for: MMSmsDeliveryState 0 completed-received
         if method == 'Send' and sims[path]['DeliveryReportRequest'].unpack(): GLib.timeout_add(300, lambda: report(path) and False)
     def report(p):
+        if p not in sims: return
         d = {'MessageReference': V('u', int(p.rsplit('/', 1)[1]) & 0xff), 'Timestamp': V('s', '2026-11-30T12:00:00+01'), 'DischargeTimestamp': V('s', '2026-11-30T12:00:01+01'), 'DeliveryState': V('u', 0)}
         sims[p].update(d); out('sms report', p); emit(p, PROPS, 'PropertiesChanged', V('(sa{sv}as)', (M + '.Sms', d, [])))
     def others(p, itf):
-        conn.register_object(p, info(PROPS, m('GetAll', 's', 'a{sv}')), other, None, None)
-        conn.register_object(p, info(itf, m('Send')), other, None, None)
+        smsregs[p] = [conn.register_object(p, info(PROPS, m('GetAll', 's', 'a{sv}')), other, None, None),
+                      conn.register_object(p, info(itf, m('Send')), other, None, None)]
     sims[SI] = {'Active': V('b', True), 'SimIdentifier': V('s', '8941000000000000001'), 'Imsi': V('s', '228010000000001'), 'OperatorIdentifier': V('s', '22801'), 'OperatorName': V('s', 'Testnetz SIM'),
                 'EmergencyNumbers': V('as', ['112', '117', '144'])}
     others(SI, M + '.Sim')
@@ -230,7 +247,8 @@ def mm(sim=True, modem=True):
     def show(a): out('calls', ' '.join('%s:%d%s' % (p.rsplit('/', 1)[1], c['State'].unpack(), '+' if c['Multiparty'].unpack() else '') for p, c in calls.items()))
     def rsrp(a): changed(MO, M + '.Modem.Signal', {'Lte': V('a{sv}', {'rssi': V('d', -70.0), 'rsrp': V('d', float(a[0])), 'rsrq': V('d', -10.0), 'snr': V('d', 12.0)})})
     COMMANDS.update(ring=ring, far=far, calls=show, rsrp=rsrp)
-    add, remove, changed = managed(P, objs, {M + '.Modem': m('GetCellInfo', '', 'aa{sv}'), M + '.Modem.Messaging': m('Create', 'a{sv}', 'o'),
+    add, remove, changed = managed(P, objs, {M + '.Modem': m('GetCellInfo', '', 'aa{sv}'), M + '.Modem.Messaging': m('Create', 'a{sv}', 'o') + m('Delete', 'o') + m('List', '', 'ao')
+                                             + '<signal name="Added"><arg type="o"/><arg type="b"/></signal><signal name="Deleted"><arg type="o"/></signal>',
                                              VOICE: m('ListCalls', '', 'ao') + m('DeleteCall', 'o') + m('CreateCall', 'a{sv}', 'o') + m('HoldAndAccept') + m('HangupAndAccept') + m('HangupAll')
                                              + m('Transfer') + m('CallWaitingSetup', 'b') + m('CallWaitingQuery', '', 'b')
                                              + '<signal name="CallAdded"><arg type="o"/></signal><signal name="CallDeleted"><arg type="o"/></signal>',
@@ -244,11 +262,21 @@ def mm(sim=True, modem=True):
         M + '.Modem.Modem3gpp.Ussd': {'State': V('u', 1), 'NetworkRequest': V('s', ''), 'NetworkNotification': V('s', '')},
         M + '.Modem.Signal': {'Rate': V('u', 0), 'Lte': V('a{sv}', {'rssi': V('d', -70.0), 'rsrp': V('d', -95.0), 'rsrq': V('d', -10.0), 'snr': V('d', 12.0)})},
         M + '.Modem.Location': {'Capabilities': V('u', 1), 'Enabled': V('u', 0), 'SignalsLocation': V('b', False)}}, False)
-    def received(a):
-        p = sms(State=V('u', 3), Number=V('s', a[0]), Text=V('s', a[1].strip()), SMSC=V('s', '+41794999000'), Timestamp=V('s', '2026-11-30T12:00:00+01'))
+    def received(a, state=3, **k):
+        p = sms(**dict(dict(State=V('u', state), PduType=V('u', 1), Number=V('s', a[0]), Text=V('s', a[1].strip()), SMSC=V('s', '+41794999000'), Timestamp=V('s', '2026-11-30T12:00:00+01')), **k))
+        out('sms received', p)
         emit(MO, M + '.Modem.Messaging', 'Added', V('(ob)', (p, True)))
+        return p
+    def parts(a):   # the first part now (ModemManager exports the object while it receives), the rest a second later
+        p = received(a, 2)
+        def done():
+            if p in sims: sims[p]['State'] = V('u', 3); emit(p, PROPS, 'PropertiesChanged', V('(sa{sv}as)', (M + '.Sms', {'State': V('u', 3)}, [])))
+        GLib.timeout_add(1000, done)
+    def data(a): received([a[0], ''], Data=V('ay', bytes.fromhex(a[1].strip())))
+    def flash(a): received(a, Class=V('i', 0))
+    def messages(a): out('messages', ' '.join('%s:%d:%d' % (q.rsplit('/', 1)[1], sims[q]['PduType'].unpack(), sims[q]['State'].unpack()) for q in sims if '/SMS/' in q))
     def gpp(a): v = objs[MO][M + '.Modem.Modem3gpp'][a[0]]; changed(MO, M + '.Modem.Modem3gpp', {a[0]: V(v.get_type_string(), int(a[1]) if v.get_type_string() != 's' else a[1].strip())})
-    COMMANDS.update(sms=received, gpp=gpp, fail=lambda a: fail.__setitem__(0, a[0] == '1'),
+    COMMANDS.update(sms=received, smsparts=parts, smsdata=data, smsclass0=flash, messages=messages, gpp=gpp, fail=lambda a: fail.__setitem__(0, a[0] == '1'),
                     modem=lambda a: changed(MO, M + '.Modem', {a[0]: V(objs[MO][M + '.Modem'][a[0]].get_type_string(), int(a[1]))}))
     own(M)
 def mmnosim(): mm(sim=False)

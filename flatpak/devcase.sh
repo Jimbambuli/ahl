@@ -158,8 +158,9 @@
 #          org.freedesktop.ModemManager1; started without it for this run alone (flatpak run --system-no-talk-name, as a
 #          user's override would) the world is a device without telephony (no feature, nothing fails). Then the same
 #          installation started with the manifest's rights: the app dev sees the feature, the SIM, the network and the own
-#          number (natively the part phone). Without the right the packages of the uid radio are hidden at the world's start,
-#          with it shown again, and the phone process sets telephony's properties (decisions P2 and P1 of 18.12.2026)
+#          number (natively the part phone), and sends and receives an SMS (natively the part sms). Without the right the
+#          packages of the uid radio are hidden at the world's start, with it shown again, and the phone process sets
+#          telephony's properties (decisions P2 and P1 of 18.12.2026)
 #   fprint the desktop's fingerprint reader (AHL 8.3 §8: fprintd): a fake fprintd (tests/smoke/devfake.py fprint: one device,
 #          the user's fingers right index and left thumb) on a test bus, which Flatpak proxies as the system bus. The manifest
 #          has the right to talk to net.reactivated.Fprint (decision of 17./18.12.2026); started without it for this run alone
@@ -688,9 +689,11 @@ case $C in
     chk "started with --system-no-talk-name=org.freedesktop.ModemManager1: the world is a device without telephony: no feature, nothing fails" "grep -q 'DEV tel features false ' $O/app.txt && ! grep -aqE 'FATAL EXCEPTION|Fatal signal' $O/logcat.txt"
     chk "... the packages of the uid radio hidden at its start (kept), no phone process (decision P2 of 18.12.2026)" "grep -q '^package:com.android.phone uid:1001' $O/all.txt && ! grep -q 'uid:1001$' $O/installed.txt && ! grep -q 'com.android.phone/1001' $O/processes.txt"
     chk "started with the manifest's rights: the phone process has the modem through the radio HAL and the modem helper (the Flatpak's, built against its runtime)" "grep -q 'hals: started vendor.radio-ahl ' $O/broker2.log && grep -aq 'ahl_modem: state: modem 1 sim 1' '$HL'"
-    chk "... the app sees the feature, the SIM ready, the network's operator in service, the own number" "grep -q 'DEV tel features true ' $O/app2.txt && grep -q 'DEV tel sim = 5' $O/app2.txt && grep -q 'DEV tel netop = 22801/Testnetz, Schweiz/ch' $O/app2.txt && grep -q 'DEV tel service = 0 22801' $O/app2.txt && grep -q 'DEV tel line1 = +41790000001' $O/app2.txt"
+    chk "... the app sees the features (messaging too), the SIM ready, the network's operator in service, the own number" "grep -q 'DEV tel features true false true ' $O/app2.txt && grep -q 'DEV tel sim = 5' $O/app2.txt && grep -q 'DEV tel netop = 22801/Testnetz, Schweiz/ch' $O/app2.txt && grep -q 'DEV tel service = 0 22801' $O/app2.txt && grep -q 'DEV tel line1 = +41790000001' $O/app2.txt"
     chk "... the packages of the uid radio shown again, the phone process runs and sets telephony's properties in the portal sub-sandbox of the system's packages: none refused, no crash (decision P1 of 18.12.2026)" \
-      "grep -q '^package:com.android.phone uid:1001' $O/installed2.txt && grep -q 'com.android.phone/1001' $O/processes2.txt && ! grep -aq 'permission denied to set .* from uid 1001 ' $O/home-log/device.log && ! grep -aq 'Process: com.android.phone' $O/logcat2.txt";;
+      "grep -q '^package:com.android.phone uid:1001' $O/installed2.txt && grep -q 'com.android.phone/1001' $O/processes2.txt && ! grep -aq 'permission denied to set .* from uid 1001 ' $O/home-log/device.log && ! grep -aq 'Process: com.android.phone' $O/logcat2.txt"
+    chk "... an SMS sent through the modem helper (ModemManager's Messaging.Create, Sms.Send), one received" \
+      "grep -q \"^sms Send .* +41791234567 'Grüezi €'\" $O/mmfake.log && grep -q 'DEV tel answer eins result -1 ' $O/app2.txt && grep -qE 'DEV tel received .* from \\+41790000009 .* text aus dem Netz\$' $O/app2.txt";;
   fprint)
     HL=$(ls $O/log/vendor.fingerprint-ahl.log $O/home-log/vendor.fingerprint-ahl.log 2>/dev/null | head -1); FL=$O/fprintfake.log
     chk "the manifest has the right to talk to net.reactivated.Fprint" "grep -q 'net.reactivated.Fprint=talk' $O/permissions.txt"

@@ -167,9 +167,9 @@ AhlBluetooth ahl_bluetooth_service
 # fragment), whose locations are the desktop's (aosp/vendor/ahl/hal/gnss)
 android.hardware.gnss-service.ahl
 # telephony (AHL 8.3 §8: ModemManager): AHL's radio HAL on AOSP's minimal radio HAL library (the slot's IRadioConfig, IRadioModem,
-# IRadioSim, IRadioNetwork, its rc and VINTF fragment), whose modem is the desktop's (aosp/vendor/ahl/hal/radio); the phone
-# process of AOSP's handheld (handheld_system.mk: TeleService, persistent, uid radio, with telephony-common above), the
-# telephony provider it keeps the SIMs and the carriers' settings in (TelephonyProvider, in the phone process) and the
+# IRadioSim, IRadioNetwork, IRadioMessaging, its rc and VINTF fragment), whose modem is the desktop's (aosp/vendor/ahl/hal/radio);
+# the phone process of AOSP's handheld (handheld_system.mk: TeleService, persistent, uid radio, with telephony-common above), the
+# telephony provider it keeps the SIMs, the carriers' settings and the SMS in (TelephonyProvider, in the phone process) and the
 # carriers' default configuration (telephony_system_ext.mk: CarrierConfig); with the feature only (device-world.sh); the
 # packages of the uid radio are hidden at the start of a world without a modem (kept, not installed for the user) (ahl.SystemServices.telephonyPackages)
 android.hardware.radio-service.ahl TeleService TelephonyProvider CarrierConfig

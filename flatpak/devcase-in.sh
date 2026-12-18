@@ -247,6 +247,10 @@ case $C in
     sh location set-location-enabled true >> $O/start2.txt 2>&1
     sh activity start-activity -W -n $P/.Main --es url telwatch > $O/start2.txt 2>&1; lwait 'DEV tel cb service 0 ' 90; lwait 'DEV tel subs changed' 60; sleep 2
     sh activity start-activity -W -f 0x18000000 -n $P/.Main --es url telstate >> $O/start2.txt 2>&1; lwait 'DEV done telstate' 30   # a task of its own (the watching one stays)
+    # SMS (natively the part sms): one sent, one received (the fake's control OUTDIR/phone.ctl)
+    for p in SEND_SMS RECEIVE_SMS; do sh package grant $P android.permission.$p >> $O/start2.txt 2>&1; done
+    sh activity start-activity -W -f 0x18000000 -n $P/.Main --es url telsend >> $O/start2.txt 2>&1; lwait 'DEV tel answer eins result' 60
+    echo 'sms +41790000009 aus dem Netz' > $O/phone.ctl; lwait 'DEV tel received .* text aus dem Netz' 60
     grep -ah 'DEV ' $L | sed 's/.*\(DEV .*\)/\1/' > $O/app2.txt
     timeout 60 bash $B/box.sh am cmd dumpsys activity processes > $O/processes2.txt 2>&1; sh package list packages -U > $O/installed2.txt 2>&1;;
   fprint)   # without the right to talk to fprintd (devcase.sh: --system-no-talk-name): what the app has of a fingerprint reader
