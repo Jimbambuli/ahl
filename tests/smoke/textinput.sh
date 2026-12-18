@@ -135,7 +135,7 @@ if [ $C = kwin ]; then
   chk "the desktop's input method composes: \"ü\", \"üb\" as the field's composing text, then commits \"über\"" \
     "grep -q 'activate #1' $M && grep -q 'HELLO text \"ü\"' $L && grep -q 'HELLO text \"üb\"' $L && grep -q 'HELLO text \"über\"' $L"
   chk "... deletes the 2 bytes before the cursor and commits \"erall\": \"überall\"" "grep -q 'HELLO text \"überall\"' $L"
-  chk "... the bridge tells the done events without their text (log: bytes only)" "grep -qE 'hwc3-wayland: text input: done [0-9]+ .*delete 2/0 bytes, commit 5 bytes' $L && ! grep -qE 'desktop tasks: .*(c3bc|überall)' $O/broker.log"
+  chk "... the bridge tells the done events (KWin: the delete and the commit each in one) without their text (log: bytes only)" "grep -qE 'hwc3-wayland: text input: done [0-9]+ .*delete 2/0 bytes' $L && grep -qE 'hwc3-wayland: text input: done [0-9]+ .*commit 5 bytes' $L && ! grep -qE 'desktop tasks: .*(c3bc|überall)' $O/broker.log"
   chk "... the input method hears the field's text around the cursor (\"über\", cursor after it) and its content type" \
     "grep -q 'surrounding_text \"über\" cursor=5 anchor=5' $M && grep -qE 'content_type hint=0x[0-9a-f]+ purpose=0' $M"
 fi
