@@ -29,7 +29,7 @@ else:
     addr = bus.stdout.readline().strip()
 conn = Gio.DBusConnection.new_for_address_sync(addr, Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION, None, None)
 plugin = 'noplugin' not in args
-values = [20000, -5000, -40000, 21000, -4500, -41000, 3]
+values = [20000, -5000, -40000, 21000, -4000, -41000, 3]
 refused = [False]
 sessions = {}   # session -> {'started': bool, 'interval': ms, 'sock': socket or None, 'timer': id}
 nextid = [1]
@@ -84,7 +84,7 @@ def mgr_call(c, sender, path, itf, method, params, inv):
 def sens_call(c, sender, path, itf, method, params, inv):
     p = params.unpack(); out('call', method, *p)
     if method == 'getAvailableIntervals': inv.return_value(GLib.Variant('(a(ddd))', ([(10.0, 1000.0, 0.0)],))); return
-    if method == 'getAvailableDataRanges': inv.return_value(GLib.Variant('(a(ddd))', ([(-4912000.0, 4912000.0, 150.0)],))); return
+    if method == 'getAvailableDataRanges': inv.return_value(GLib.Variant('(a(ddd))', ([(-4912000.0, 4912000.0, 1000.0)],))); return
     s = sessions.get(p[0])
     if s is None: inv.return_dbus_error('org.freedesktop.DBus.Error.InvalidArgs', 'no such session'); return
     if method == 'start': s['started'] = True; schedule(p[0])

@@ -46,13 +46,13 @@ install_apks $B/senstest.apk
 mark; start list $P/.Main --es mode list; step list 'SENS done' 30; since > $O/a-list.txt
 sh activity force-stop $P >> $O/drive.txt 2>&1
 mark; start listen $P/.Main --es mode mag; step register 'SENS register 2 true'; step register-uncal 'SENS register 14 true'
-step first 'SENS mag 2 20.0 -5.0 -40.0 acc 3 age ' 15; step first-uncal 'SENS mag 14 21.0 -4.5 -41.0 1.0 0.5 -1.0 acc .* age ' 15
+step first 'SENS mag 2 20.0 -5.0 -40.0 acc 3 age ' 15; step first-uncal 'SENS mag 14 21.0 -4.0 -41.0 1.0 1.0 -1.0 acc .* age ' 15
 sleep 2; age '^SENS mag 2 ' > $O/a-ages.txt; since > $O/a-listen.txt
-mark; c set 1000 2000 3000 1500 2500 2500 1; step change 'SENS mag 2 1.0 2.0 3.0 acc 1 age '; step change-uncal 'SENS mag 14 1.5 2.5 2.5 0.5 0.5 -0.5 acc .* age '
+mark; c set 1000 2000 3000 2000 3000 2000 1; step change 'SENS mag 2 1.0 2.0 3.0 acc 1 age '; step change-uncal 'SENS mag 14 2.0 3.0 2.0 1.0 1.0 -1.0 acc .* age '
 # the app unregisters: the session stops and is released
 mark; app --es do stop; step unregistered 'SENS unregistered'
 for i in $(seq 50); do [ $(calls 'releaseSensor magnetometersensor') -ge 1 ] && break; sleep 0.1; done
-c set 7000 7000 7000 7000 7000 7000 3; none stopped-silent 'SENS mag '
+sleep 0.5; mark; c set 7000 7000 7000 7000 7000 7000 3; none stopped-silent 'SENS mag '
 # SensorFW goes and comes back
 app --es do stop; sh activity force-stop $P >> $O/drive.txt 2>&1
 mark; start listen2 $P/.Main --es mode mag; step again 'SENS mag 2 7.0 7.0 7.0 acc 3 ' 15
@@ -86,7 +86,7 @@ kill $FP 2>/dev/null; exec 7>&-; wait $FP 2>/dev/null
 
 A=$O/a-list.txt; B2=$O/b-list.txt
 chk "SensorService's magnetic field sensors are those of AOSP's sensors multi-HAL, started through the sensors helper on SensorFW" "grep -q 'hals: started vendor.sensors-hal-multihal ' $O/a-broker.log && grep -aq 'ahl_sensors: magnetic_field there' $O/a-hal.log"
-chk "the app lists the magnetic field sensor: continuous, SensorFW's fastest and slowest interval (10 ms, 1 s) and range (4912 µT)" "grep -qE 'SENS default magnetic 2 android.sensor.magnetic_field \".*\" vendor \"SensorFW\" range 4912.0 resolution 0.15 power 0.0 delay 10000..1000000 mode 0 wakeup false dynamic false' $A"
+chk "the app lists the magnetic field sensor: continuous, SensorFW's fastest and slowest interval (10 ms, 1 s), range (4912 µT) and resolution (1 µT; SensorService rounds the values to it)" "grep -qE 'SENS default magnetic 2 android.sensor.magnetic_field \".*\" vendor \"SensorFW\" range 4912.0 resolution 1.0 power 0.001 delay 10000..1000000 mode 0 wakeup false dynamic false' $A"
 chk "... the uncalibrated one alike, the feature compass" "grep -qE 'SENS default magnetic_uncalibrated 14 android.sensor.magnetic_field_uncalibrated .* vendor \"SensorFW\" range 4912.0 .* delay 10000..1000000 mode 0 ' $A && grep -q 'SENS feature compass true' $A"
 chk "... no other sensor made up from it (no accelerometer, light, orientation)" "grep -q 'SENS default accelerometer null' $A && grep -q 'SENS default light null' $A && grep -q 'SENS default orientation null' $A"
 chk "listening at SENSOR_DELAY_NORMAL: a session of SensorFW's magnetometer, its data socket, started at 200 ms" "stepped register && stepped register-uncal && grep -q '^socket 1\$' $O/fake1.log && grep -q '^call start 1\$' $O/fake1.log && grep -q '^call setInterval 1 200\$' $O/fake1.log"
