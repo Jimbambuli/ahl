@@ -10,7 +10,8 @@ starts; UsbHostManager then has its devices from it instead of watching /dev/bus
 - requestDevicePermission asks the portal (its dialog, not the system's UsbPermissionActivity) and the answer is the app's
   permission; with the yes the device has its descriptors (read from the portal's descriptor, as usbfs gives them), is in
   the list with them and in the result's EXTRA_DEVICE; the deny list (hubs, HID boot devices) applies to them, a device on
-  it is released and removed; strings are the portal's, the system cannot read them through the device's address;
+  it is released and removed; strings are the portal's: the system cannot read them through the device's address
+  (UsbDescriptorParser without strings), and no connection record (its dumps read strings);
 - openDevice hands out the portal's descriptor (a duplicate); a device the app has Android's permission for but the user has
   not given yet asks the portal first, outside UsbHostManager's lock.
 The interfaces are kept in services.jar (proguard.flags): R8 would take a type without an implementation in it for one
@@ -154,7 +155,7 @@ diff --git a/services/usb/java/com/android/server/usb/UsbHostManager.java b/serv
          synchronized (mLock) {
              // Create a thread to call into native code to wait for USB host events.
              // This thread will call us back on usbDeviceAdded and usbDeviceRemoved.
-@@ -567,7 +632,203 @@
+@@ -567,7 +632,202 @@
              }
  
              permissions.checkPermission(device, packageName, pid, uid);
@@ -251,7 +252,7 @@ diff --git a/services/usb/java/com/android/server/usb/UsbHostManager.java b/serv
 +            descriptors = null;
 +        }
 +        UsbDescriptorParser parser = descriptors == null ? null
-+                : new UsbDescriptorParser(deviceAddress, descriptors);
++                : new UsbDescriptorParser(deviceAddress, descriptors, false);
 +        UsbDeviceDescriptor deviceDescriptor = parser == null ? null : parser.getDeviceDescriptor();
 +        boolean denied = deviceDescriptor == null
 +                || isDenyListed(deviceDescriptor.getDevClass(), deviceDescriptor.getDevSubClass())
@@ -284,7 +285,6 @@ diff --git a/services/usb/java/com/android/server/usb/UsbHostManager.java b/serv
 +                            d.getHasVideoPlayback(), d.getHasVideoCapture()));
 +                    IoUtils.closeQuietly(mPortalFds.put(deviceAddress, fd));
 +                    mDevices.put(deviceAddress, full);
-+                    addConnectionRecord(deviceAddress, ConnectionRecord.CONNECT, descriptors);
 +                    Slog.d(TAG, "The portal gave device " + full);
 +                    return full;
 +                }
@@ -374,3 +374,50 @@ diff --git a/services/usb/java/com/android/server/usb/UsbService.java b/services
              getPermissionsForUser(userId).requestPermission(device, packageName, pi, pid, uid);
          } finally {
              Binder.restoreCallingIdentity(token);
+diff --git a/services/usb/java/com/android/server/usb/descriptors/UsbDescriptorParser.java b/services/usb/java/com/android/server/usb/descriptors/UsbDescriptorParser.java
+--- a/services/usb/java/com/android/server/usb/descriptors/UsbDescriptorParser.java
++++ b/services/usb/java/com/android/server/usb/descriptors/UsbDescriptorParser.java
+@@ -29,6 +29,8 @@
+     public static final boolean DEBUG = false;
+ 
+     private final String mDeviceAddr;
++    // false: the device's strings cannot be read through its address (a device of UsbHostManager.Portal)
++    private final boolean mReadsStrings;
+ 
+     private static final int MS_MIDI_1_0 = 0x0100;
+     private static final int MS_MIDI_2_0 = 0x0200;
+@@ -58,6 +60,7 @@
+      */
+     public UsbDescriptorParser(String deviceAddr, ArrayList<UsbDescriptor> descriptors) {
+         mDeviceAddr = deviceAddr;
++        mReadsStrings = true;
+         mDescriptors = descriptors;
+         //TODO some error checking here....
+         mDeviceDescriptor = (UsbDeviceDescriptor) descriptors.get(0);
+@@ -68,7 +71,16 @@
+      * to be parsed (and parse them). Useful for parsing a stored descriptor buffer.
+      */
+     public UsbDescriptorParser(String deviceAddr, byte[] rawDescriptors) {
++        this(deviceAddr, rawDescriptors, true);
++    }
++
++    /**
++     * As above; readsStrings false: the device's strings are not read (none: the device cannot be opened through its
++     * address, a device of UsbHostManager.Portal).
++     */
++    public UsbDescriptorParser(String deviceAddr, byte[] rawDescriptors, boolean readsStrings) {
+         mDeviceAddr = deviceAddr;
++        mReadsStrings = readsStrings;
+         mDescriptors = new ArrayList<UsbDescriptor>(DESCRIPTORS_ALLOC_SIZE);
+         parseDescriptors(rawDescriptors);
+     }
+@@ -355,6 +367,9 @@
+      * @hide
+      */
+     public String getDescriptorString(int stringId) {
++        if (!mReadsStrings) {
++            return null;
++        }
+         return getDescriptorString_native(mDeviceAddr, stringId);
+     }
+ 

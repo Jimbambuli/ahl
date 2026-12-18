@@ -679,7 +679,7 @@ case $C in
     chk "the app lists devices of the machine as the portal enumerates them for the Flatpak, no root hub: $(grep -c '^USB device ' $O/app.txt) of $(grep -c . $O/sysfs-usb.txt) in sysfs" \
       "[ -n '$d' ] && ! grep -q '^USB device 1d6b:' $O/app.txt && [ -z \"\$(sed -n 's/^USB device \([0-9a-f:]*\) .*/\1/p' $O/app.txt | grep -vxFf <(cut -d' ' -f1 $O/sysfs-usb.txt))\" ]"
     chk "a request: the desktop's dialog for the Flatpak's id names the device; no: not granted, openDevice refused, no device opened" \
-      "grep -q '^dialog $ID [^ ]* $d no' $FL && grep -q 'USB permission $d granted false' $O/app.txt && grep -q 'USB open $d SecurityException' $O/app.txt && [ \$(grep -c '^dialog' $FL) = 1 ]";;
+      "grep -q '^dialog $ID [^ ]* $d no' $FL && grep -q 'USB permission $d granted false' $O/app.txt && grep -q 'USB open $d null' $O/app.txt && [ \$(grep -c '^dialog' $FL) = 1 ]";;
   bt)
     chk "the manifest has the right to talk to org.bluez, and no Bluetooth sockets" "grep -q 'org.bluez=talk' $O/permissions.txt && ! grep -qi 'features=.*bluetooth' $O/permissions.txt"
     chk "started with --system-no-talk-name=org.bluez: the world is a device without Bluetooth: no feature, no service, no adapter for an app, no helper's service started" "grep -q 'BT features false false adapter false' $O/app.txt && grep -q \"Can't find service: bluetooth_manager\" $O/manager.txt && grep -q 'broker: no Bluetooth service' $O/broker.log && ! grep -q 'hals: started ahl_bluetooth' $O/broker.log"
