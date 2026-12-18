@@ -80,6 +80,9 @@ press() { local v; v=$(python3 -I $B/viewdump.py --pick id/$2 < $O/views-$1.txt)
   read -r BX BY <<< "$v"; read -r SX SY _ < <(grep -oE -- "hwc3-wayland: task $TK at [0-9]+,[0-9]+ [0-9]+x[0-9]+" $L | tail -1 | awk '{split($5, p, ","); print p[1], p[2]}')
   drive "tapxy:$((BX - ${SX:-0})),$((BY - ${SY:-0}))" >> $O/drive.txt 2>&1; }
 done_n() { grep -cE "casttest *: done" $L; }
+# 5. (first: the world ends after 30 s without an app's process) an app does not find ahl.app_config
+sh activity broadcast -a io.github.jimbambuli.ahl.hello.SERVICE -p io.github.jimbambuli.ahl.hello --es name ahl.app_config >> $O/broadcast.txt 2>&1
+waitfor 'HELLO service ahl.app_config' 10
 # 1. yes in both
 ask 1; NC1=$(grep -c '^CreateSession' $I); press 1 button1 && waitfor "casttest *: done" 60 1 && iwait '^Session.Close ' 10
 # 2. no in Android's dialog
@@ -90,9 +93,6 @@ ask 3; press 3 button1 && waitfor "casttest *: done" 30 $((ND3 + 1)) && iwait '^
 # 4. yes in both, the desktop ends the sharing
 NST=$(grep -cE "casttest *: stopped" $L)
 ask 4 --ez hold true; press 4 button1 && waitfor "casttest *: holding" 60 && { kill -USR1 $(pgrep -P $PIP -f portalimpl.py) 2>/dev/null; waitfor "casttest *: stopped" 20 $((NST + 1)); }
-# 5. an app does not find ahl.app_config
-sh activity broadcast -a io.github.jimbambuli.ahl.hello.SERVICE -p io.github.jimbambuli.ahl.hello --es name ahl.app_config >> $O/broadcast.txt 2>&1
-waitfor 'HELLO service ahl.app_config' 10
 
 touch $O/done; for i in $(seq 100); do kill -0 $BW 2>/dev/null || break; sleep 0.1; done
 kill -KILL -- -$BW 2>/dev/null; for i in $(seq 100); do pgrep -s $BW > /dev/null || break; sleep 0.1; done
