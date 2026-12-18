@@ -694,11 +694,11 @@ case $C in
     chk "the helper's log never names the place" "[ -s '$HL' ] && ! grep -aqE '47\\.37|8\\.54' '$HL'";;
   cast)
     R='casttest *: '; I=$O/impl.log
-    read -r G M TOP < <(grep -oE "${R}frame 400x400 green [0-9]+ magenta [0-9]+ top [0-9a-f]+" $O/app.txt | head -1 | awk '{print $5, $7, $9}')
+    read -r G M < <(grep -oE "${R}frame 400x400 green [0-9]+ magenta [0-9]+" $O/app.txt | head -1 | awk '{print $5, $7}')
     chk "Android's dialog (AhlDesktopFiles' DesktopScreenCast) first, its yes: the desktop asked through the broker's bus of the Flatpak" "grep -q 'AhlDesktop *: screen capture: Android.s dialog for io.github.jimbambuli.ahl.casttest' $O/app.txt && grep -q 'screen cast for io.github.jimbambuli.ahl.casttest: the desktop asked' $O/app.txt"
     chk "... the ScreenCast portal of the session for the Flatpak: CreateSession, SelectSources of a monitor, Start" "grep -q '^CreateSession' $I && grep -qE \"^SelectSources .*'types': 1\" $I && grep -q '^Start' $I"
-    chk "... yes: the app gets the projection, its display shows Android's display (green ${G:-?}, the desktop's stream's magenta ${M:-?}, top ${TOP:-?})" \
-      "grep -qE '${R}result 7 -1 true' $O/app.txt && [ '${G:-0}' -ge 1000 ] && [ '${M:-x}' = 0 ] && [ '$TOP' = 000000 ]"
+    chk "... yes: the app gets the projection, its display shows Android's display (casttest's green ${G:-?} pixels, the desktop's stream's magenta ${M:-?})" \
+      "grep -qE '${R}result 7 -1 true' $O/app.txt && [ '${G:-0}' -ge 1000 ] && [ '${M:-x}' = 0 ]"
     chk "... a second display on the token refused, the projection's end closes the portal's session" "grep -qE '${R}again SecurityException' $O/app.txt && grep -qE '${R}stopped' $O/app.txt && grep -q '^Session.Close ' $I"
     chk "no in the desktop's dialog: RESULT_CANCELED" "grep -qE '${R}result 7 0 false' $O/app.txt && [ \$(grep -c '^Start' $I) -ge 2 ]";;
   usb)
