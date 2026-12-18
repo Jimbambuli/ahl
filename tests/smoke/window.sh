@@ -368,6 +368,23 @@ if [ -n "$BY" ] && [ -n "$SWH" ]; then
   else click $(( (1600 - SWW) / 2 + BX - SX )) $(( (1400 - SWH) / 2 + BY - SY )) >> $O/input-crash.txt 2>&1; fi
 fi
 waitfor "hwc3-wayland: task $SW: xdg_toplevel destroyed" 10
+# a new task of PACKAGE/ACTIVITY (FLAG_ACTIVITY_NEW_TASK | MULTIPLE_TASK): its id once its window's app is told
+newtask() { local n=$(wc -l < $L); sh activity start-activity -f 0x18000000 -n $1 > /dev/null 2>&1
+  for i in $(seq 300); do v=$(tail -n +$((n + 1)) $L | grep -oE "hwc3-wayland: task [0-9]+: app ${1%%/*} " | head -1 | awk '{print $3}' | tr -d :); [ -n "$v" ] && break; sleep 0.1; done; echo $v; }
+# the desktop closes a system dialog's window (G3): Back to it, as its Escape key (Dialog.cancel): the crash dialog of hello,
+# started and crashed again, closes the app as its button does (KWin: the window closed by scripting; Mutter: Alt+F4)
+NKL=$(grep -cE "ActivityManager: Killing [0-9]+:$P/[a-z0-9]+ \(adj [0-9]+\): crash" $L)
+T8=$(newtask $P/.Main); waitfor "hwc3-wayland: -> broker: shown $T8( |\$)" 30; sleep 1; shot eight
+read -r _ x y w h < <(grep -m1 '^area' $O/areas-eight.txt 2>/dev/null)
+[ -n "$h" ] && click $((x + w / 2)) $((y + h / 2)) >> $O/input-crash.txt 2>&1
+waitfor "hwc3-wayland: keyboard focus on task $T8\$" 5
+NSD=$(grep -c "hwc3-wayland: task -[0-9]*: a system dialog of no task" $L)
+sh activity broadcast -a io.github.jimbambuli.ahl.hello.CRASH -p $P > $O/start-crash-3.txt 2>&1
+waitfor "hwc3-wayland: task -[0-9]+: a system dialog of no task" 20 $((NSD + 1))
+SW2=$(grep -oE "hwc3-wayland: task -[0-9]+: a system dialog of no task" $L | tail -1 | awk '{print $3}' | tr -d :)
+waitfor "hwc3-wayland: task $SW2: first frame" 20; waitfor "hwc3-wayland: keyboard focus on task $SW2\$" 10; sleep 1
+if [ $C = kwin ]; then drive android "close:" >> $O/drive.txt 2>&1; else combo 56 62 > /dev/null 2>&1; fi
+waitfor "hwc3-wayland: task $SW2: xdg_toplevel destroyed" 10
 # the display's rate is the test monitor's: an app's Choreographer on its window (ndktest's part vsync: a view that draws
 # every frame, 300 frames each of Choreographer on the main thread, on a thread of its own and AChoreographer)
 N=io.github.jimbambuli.ahl.ndktest
@@ -386,8 +403,6 @@ sh activity force-stop $N > /dev/null 2>&1
 # maximized), then hello started from the launcher with its activation token (as apk-starter): the hidden task comes to the
 # front in its window, which takes the focus. Last, hello moves its task to the back (Activity.moveTaskToBack, as an app on
 # Back at its root): its window is minimized on the desktop, as AOSP's desktop mode minimizes it
-newtask() { local n=$(wc -l < $L); sh activity start-activity -f 0x18000000 -n $1 > /dev/null 2>&1
-  for i in $(seq 300); do v=$(tail -n +$((n + 1)) $L | grep -oE "hwc3-wayland: task [0-9]+: app ${1%%/*} " | head -1 | awk '{print $3}' | tr -d :); [ -n "$v" ] && break; sleep 0.1; done; echo $v; }
 tops() { grep -c "hwc3-wayland: task $1: xdg_toplevel \"" $L; }
 TA=$(newtask $P/.Main); waitfor "hwc3-wayland: -> broker: shown $TA( |\$)" 20
 TB=$(newtask $E/.Main); waitfor "hwc3-wayland: -> broker: shown $TB( |\$)" 20
@@ -519,6 +534,8 @@ else
 fi
 chk "... activated over hello, the active window, with a token for the user's click there; it has the keyboard" "grep -q 'hwc3-wayland: task $SW: started by task $T5: a token for its input' $L && grep -q 'hwc3-wayland: keyboard focus on task $SW\$' $L"
 chk "... the user's click on its button Close app ($CB) closes it: hello's process ends, the dialog's window goes" "[ -n '$PC' ] && [ -n '$KL' ] && [ -n '$GONE' ] && [ '$PC' -lt '$KL' ] && [ '$KL' -lt '$GONE' ]"
+KL2=$(grep -cE "ActivityManager: Killing [0-9]+:$P/[a-z0-9]+ \\(adj [0-9]+\\): crash" $L)
+chk "the desktop closes a system dialog's window (hello's crash dialog anew, $SW2): Back to it (the bridge's close, the broker's Back), the dialog cancelled closes the crashed app (Dialog.cancel), its window goes" "[ -n '$SW2' ] && grep -q 'hwc3-wayland: task $SW2: the desktop.s close of a system dialog: Back to it' $L && grep -q 'desktop tasks: dialog $SW2 closed on the desktop: Back to it' $O/broker.log && [ '$KL2' -gt '$NKL' ] && grep -q 'hwc3-wayland: task $SW2: xdg_toplevel destroyed' $L"
 # (an event for the window of an app that crashed, while its dialog waits for the answer, times out as on a device: AOSP's
 # ActivityManager reports no ANR of a crashing app, "Crashing app skipping ANR"; 17.12.: the pointer's HOVER_EXIT of
 # hello's window when it went to the dialog, the click on Close more than 5 s later under load)
