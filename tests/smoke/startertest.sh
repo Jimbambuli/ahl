@@ -231,12 +231,12 @@ page android.settings.APPLICATION_DETAILS_SETTINGS --es data package:$P
 chk "App info of an app: Settings' page (APPLICATION_DETAILS_SETTINGS), a window of the desktop" 'shown com.android.settings'
 page android.intent.action.DELETE --es data package:io.github.jimbambuli.ahl.mod
 chk "Uninstall: PackageInstaller's question (ACTION_DELETE), a window; yes: the app is uninstalled" 'shown com.android.packageinstaller && answer yes && for i in $(seq 50); do $CLI --list | grep -q "^io.github.jimbambuli.ahl.mod" || break; sleep 0.2; done; ! $CLI --list | grep -q "^io.github.jimbambuli.ahl.mod"'
-AF=io.github.jimbambuli.ahl.af; $CLI --install $B/af.apk > $O/install-af.txt 2>&1; $CLI shell settings delete secure autofill_service > /dev/null 2>&1
+AF=io.github.jimbambuli.ahl.af; $CLI --install $B/af.apk > $O/install-af.txt 2>&1; $CLI shell cmd settings delete secure autofill_service > /dev/null 2>&1
 page android.settings.REQUEST_SET_AUTOFILL_SERVICE --es data package:$S
 chk "the autofill service: Settings' choice (REQUEST_SET_AUTOFILL_SERVICE), a window" 'shown com.android.settings'
-vtap CredentialsPickerActivity RadioButton#2; sleep 1; vtap CredentialsPickerActivity id/button1; sleep 2; $CLI shell settings get secure autofill_service > $O/autofill.txt 2>&1
+vtap CredentialsPickerActivity RadioButton#2; sleep 1; vtap CredentialsPickerActivity id/button1; sleep 2; $CLI shell cmd settings get secure autofill_service > $O/autofill.txt 2>&1
 chk "... the test app's service chosen there, confirmed: Settings.Secure autofill_service" 'grep -q "^$AF/" $O/autofill.txt'
-$CLI shell settings delete secure autofill_service > /dev/null 2>&1; $CLI uninstall $AF > /dev/null 2>&1
+$CLI shell cmd settings delete secure autofill_service > /dev/null 2>&1; $CLI uninstall $AF > /dev/null 2>&1
 # (a recording of a start, a web link and a pinned shortcut's desktop entry: the part starterplus; the bypass of the low target SDK block: starterbypass)
 ES=$DATA/applications/io.github.Jimbambuli.ApkStarter.$P.shortcut.pinned.desktop
 chk "--remove of what is not installed: 2" '[ $(rc $CLI --remove org.example.none) = 2 ]'
