@@ -31,6 +31,13 @@
 #          with another key) as a system update of the world: its fingerprints change and the PackageManager takes its upgrade
 #          path once (package cache, the starter app's new certificate with its data kept, the boot dexopt boot-after-ota);
 #          at the next start without a change the same fingerprints, no upgrade and no boot dexopt
+#   dnd    an APK dragged onto the starter app's window (SA5): the real starter app's window on a test session's desktop (KWin
+#          or, with FP_COMPOSITOR=mutter, Mutter, on the caller's private runtime directory, as win), a program of the desktop
+#          outside the Flatpak (testdnd --ft, flatpak/devdnd.sh: a file manager) drags a file the Flatpak does not see onto it as
+#          a FileTransfer of the session's document portal; the broker retrieves it in the Flatpak's sandbox (no right of the
+#          manifest), the starter takes the drop and installs the APK without a question (natively the parts dnd, dndmutter);
+#          then the app win's file dragged out of its window onto that program: a document and FileTransfer of the session's
+#          document portal from the Flatpak, which the program takes
 #   win    hello's window on a desktop: a test session of KWin (kwin_wayland --virtual) or, with FP_COMPOSITOR=mutter, of
 #          Mutter (mutter --headless, its screenshot a frame of its screen cast: tests/smoke/mutterseat.py over a PipeWire of
 #          the session) on the caller's runtime directory, which must be a private one (never the user's session); the
@@ -143,6 +150,14 @@
 #          a user's override would) the world is a device without sensors (none listed but the dynamic sensors' meta sensor,
 #          no feature, nothing fails). Then the same installation started with the manifest's rights: the app senstest
 #          lists the sensors and gets their readings and changes (natively the part sensors)
+#   magnet the desktop's magnetometer where SensorFW runs it (AHL 8.3 §8: sensors): a fake SensorFW (tests/smoke/sensorfwfake.py)
+#          with a magnetometer on a test bus, which Flatpak proxies as the system bus, its data socket in OUTDIR (the world's
+#          SENSORFW_SOCKET_PATH; the manifest's /run/sensord.sock is the machine's, which a test does not make). The manifest has
+#          the right to talk to com.nokia.SensorService and the socket; started without the right to talk for this run alone
+#          (flatpak run --system-no-talk-name=com.nokia.SensorService, as a user's override would) the world is a device without
+#          a magnetometer (no magnetic field sensor, no feature compass, SensorFW not called, nothing fails). Then the same
+#          installation started with the manifest's rights: the app senstest lists the magnetic field sensors and gets the field
+#          (natively the part magnet)
 #   location the desktop's location (AHL 8.3 §8: GeoClue): the session's location portal is the machine's xdg-desktop-portal
 #          (unchanged; its permission store activated on the session bus) with a fake GeoClue (tests/smoke/geocluefake.py)
 #          on a test bus as its system bus and the fake's access dialog as its backend. No right of the manifest: the
@@ -186,10 +201,10 @@
 #   env FP_APKS: the test apps (the broker directory of the bau tree the Flatpak was built from; the product has none of them)
 O=$(mkdir -p $1 && readlink -f $1); C=$2; F=$(cd $(dirname $0) && pwd -P); S=$F/../tests/smoke
 REF=${FP_REF:-io.github.Jimbambuli.ApkStarter//test099}; ID=${REF%//*} BR=${REF#*//}
-mkdir -p $O/apk; for a in hello gamepad senstest loctest bt systest web camtest camtest2 ststarter st isoapp isoapp2 isoshare isoshare2 isotest prov work hellooverlay evtest shell shell2 nbtest nattest libdirx libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms mod st_dbg; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
+mkdir -p $O/apk; for a in hello gamepad senstest loctest bt systest web camtest camtest2 ststarter st isoapp isoapp2 isoshare isoshare2 isotest prov work hellooverlay evtest shell shell2 win nbtest nattest libdirx libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms mod st_dbg; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
 [ -n "$FP_STARTER_APK" ] && cp $FP_STARTER_APK $O/apk/starter.apk
 [ $C = update ] && [ -z "$FP_UPDATE_COMMIT" ] && { echo "devcase.sh update: FP_UPDATE_COMMIT, the commit to update to" >&2; exit 2; }
-{ [ $C = win ] || [ $C = camdialog ] || [ $C = arm64win ] || [ $C = microg ] || [ $C = gamepad ] || [ $C = setup ] || [ $C = setupneg ]; } && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh $C: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
+{ [ $C = win ] || [ $C = dnd ] || [ $C = camdialog ] || [ $C = arm64win ] || [ $C = microg ] || [ $C = gamepad ] || [ $C = setup ] || [ $C = setupneg ]; } && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh $C: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
 COMP=${FP_COMPOSITOR:-kwin}; case $COMP in kwin|mutter) ;; *) echo "devcase.sh: FP_COMPOSITOR kwin or mutter" >&2; exit 2;; esac
 cp $F/devcase-in.sh $O/in.sh; cp $S/pidns.sh $S/datapath.sh $S/lazyend.sh $S/lmkd.sh $S/rpcrace.sh $S/rpcrace.py $S/campid.sh $S/nspid.py $S/arm64check.sh $S/microgcheck.sh $S/viewdump.py $O/
 # every case under a home of its own, short enough for the sockets' paths (the data directory at most 78 bytes): the data
@@ -199,7 +214,8 @@ RH=$(mktemp -d /tmp/ahlh.XXXXXX); export HOME=$RH; HT=$RH/.var/app/$ID/sandbox; 
 case $C in setup*) cp $F/../tests/probes/setup/setupcheck.sh $O/; rm -f $O/apk/gapp.apk $O/shot-want; [ -z "$FP_GAPP" ] || cp $FP_GAPP $O/apk/gapp.apk; echo "$FP_GPKG" > $O/gpkg
   [ $C = setup ] || [ -n "$FP_STARTER_APK" ] || { echo "devcase.sh setupneg: FP_STARTER_APK, the variant of the starter app" >&2; exit 2; };; esac
 [ $C = microg ] && { mkdir -p $O/microg; cp ${FP_MICROG:?the directory with the APKs of microG}/*.apk $O/microg/ || exit 2; }   # into the Flatpak with OUTDIR
-DD=; { [ $C = pidns ] || [ $C = docfile ]; } && DD=$(mktemp -d /tmp/ahl-doc.XXXXXX)
+DD=; { [ $C = pidns ] || [ $C = docfile ] || [ $C = dnd ]; } && DD=$(mktemp -d /tmp/ahl-doc.XXXXXX)
+[ $C = dnd ] && cp $O/apk/hello.apk $DD/   # dnd: the APK a file manager offers, where the Flatpak does not see it
 rm -f $O/reset-want $O/reset-done $O/shot-now $O/shot-done $O/shot.png $O/areas.txt $O/portal-end-now $O/world-ended $O/reuse-want $O/reuse.txt $O/in-done   # an earlier run's in the same directory
 [ $C = pidns ] && { bash $O/pidns.sh host $O & }   # outside the Flatpak: the pid the probe names, held in the world's pid namespace
 HS=; if [ $C = download ]; then   # outside the Flatpak: the local HTTP server (the network the manifest shares), its port in OUTDIR/port
@@ -264,7 +280,7 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlwin ] && break; sleep 0.2; done; export WAYLAND_DISPLAY=ahlwin
     ( for i in $(seq 1200); do [ -e '$O'/shot-now ] && break; sleep 0.25; done
       [ '$COMP' = kwin ] && QT_QPA_PLATFORM=wayland spectacle -b -n -f -o '$O'/shot.png > /dev/null 2>&1; : > '$O'/shot-done ) & fi
-  if [ '$C' = win ]; then   # the desktop: the compositor of this session; its screenshot when in.sh asks (hello shown)
+  if [ '$C' = win ] || [ '$C' = dnd ]; then   # the desktop: the compositor of this session; win: its screenshot when in.sh asks (hello shown); dnd: devdnd.sh
     if [ '$COMP' = kwin ]; then
       KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen --socket ahlwin --width 1600 --height 1400 > '$O'/compositor.log 2>&1 &
     else   # a PipeWire of the session for the screen cast; WirePlumber leaves the computer'"'"'s devices alone (as window.sh)
@@ -275,7 +291,8 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
       XDG_CONFIG_HOME='$O'/cfg wireplumber > '$O'/wireplumber.log 2>&1 &
       GSETTINGS_BACKEND=memory mutter --headless --wayland --no-x11 --wayland-display ahlwin --virtual-monitor 1600x1400@60 > '$O'/compositor.log 2>&1 & fi
     for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlwin ] && break; sleep 0.2; done; export WAYLAND_DISPLAY=ahlwin
-    ( for i in $(seq 1200); do [ -e '$O'/shot-now ] && break; sleep 0.25; done
+    [ '$C' = dnd ] && { bash '$F'/devdnd.sh '$O' '$COMP' '${FP_APKS%/broker}'/own/bin '$DD'/hello.apk > '$O'/devdnd.txt 2>&1 & }
+    [ '$C' = win ] && ( for i in $(seq 1200); do [ -e '$O'/shot-now ] && break; sleep 0.25; done
       if [ '$COMP' = kwin ]; then QT_QPA_PLATFORM=wayland spectacle -b -n -f -o '$O'/shot.png > /dev/null 2>&1
         python3 -I '$S'/windowshot.py '$O'/shot.png 2a7f62 > '$O'/areas.txt 2>&1
         bash '$F'/devpointer.sh '$O' kwin '${FP_APKS%/broker}'/own/bin/fakein
@@ -301,6 +318,12 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     python3 -I '$S'/sensorfake.py '$O'/sysbus own HasAmbientLight=true LightLevel=120.0 HasProximity=true HasAccelerometer=true "AccelerometerOrientation=\"normal\"" < '$O'/sensors.ctl > '$O'/sensorfake.log 2>&1 &
     for i in $(seq 50); do grep -q "^bus " '$O'/sensorfake.log && break; sleep 0.1; done
     export DBUS_SYSTEM_BUS_ADDRESS=$(sed -n "s/^bus //p" '$O'/sensorfake.log)
+    flatpak info --user --show-permissions '$ID'//'$BR' > '$O'/permissions.txt 2>&1; fi
+  if [ '$C' = magnet ]; then   # the fake SensorFW as the system bus, its data socket in OUTDIR; in.sh writes its commands to OUTDIR/magnet.ctl
+    rm -f '$O'/magnet.ctl '$O'/sysbus; mkfifo '$O'/magnet.ctl; exec 7<> '$O'/magnet.ctl
+    python3 -I '$S'/sensorfwfake.py '$O'/sysbus '$O'/sensord.sock own < '$O'/magnet.ctl > '$O'/sensorfwfake.log 2>&1 &
+    for i in $(seq 50); do grep -q "^bus " '$O'/sensorfwfake.log && break; sleep 0.1; done
+    export DBUS_SYSTEM_BUS_ADDRESS=$(sed -n "s/^bus //p" '$O'/sensorfwfake.log)
     flatpak info --user --show-permissions '$ID'//'$BR' > '$O'/permissions.txt 2>&1; fi
   if [ '$C' = location ]; then   # the machine'"'"'s location portal on a fake GeoClue (its system bus) with the fake'"'"'s access dialog; in.sh writes the fake'"'"'s commands to OUTDIR/loc.ctl
     rm -f '$O'/loc.ctl '$O'/sysbus; mkfifo '$O'/loc.ctl; exec 7<> '$O'/loc.ctl
@@ -336,7 +359,7 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     ( for i in $(seq 1200); do [ -e '$O'/docfile-want ] && break; sleep 0.25; done
       timeout 120 flatpak run --user --branch='$BR' --file-forwarding --command=apk-starter '$ID' --uri @@u file://'$DD'/notiz.txt @@ io.github.jimbambuli.ahl.st > '$O'/docfile.txt 2>&1
       echo "rc $?" >> '$O'/docfile.txt; touch '$O'/docfile-done ) & fi
-  flatpak run --user --die-with-parent --branch='$BR' $([ '$C' = sensors ] && echo --system-no-talk-name=net.hadess.SensorProxy) $([ '$C' = bt ] && echo --system-no-talk-name=org.bluez) $([ '$C' = gamepad ] && echo --nodevice=input) --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' '$C'
+  flatpak run --user --die-with-parent --branch='$BR' $([ '$C' = sensors ] && echo --system-no-talk-name=net.hadess.SensorProxy) $([ '$C' = magnet ] && echo --system-no-talk-name=com.nokia.SensorService) $([ '$C' = bt ] && echo --system-no-talk-name=org.bluez) $([ '$C' = gamepad ] && echo --nodevice=input) --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' '$C'
   if [ '$C' = update ]; then   # the update between two starts (no world runs), then a start without a change
     flatpak update --user -y --noninteractive --commit='"$FP_UPDATE_COMMIT"' '$ID'//'$BR' > '$O'/update.txt 2>&1; echo "update rc $?" >> '$O'/update.txt
     for n in 2 3; do flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' update$n; done; fi
@@ -346,6 +369,7 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
   [ '$C' = gamepad ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' gamepad2   # the next start, with the rights of the manifest
   [ '$C' = sensors ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' sensors2   # the next start, with the rights of the manifest
   [ '$C' = bt ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' bt2   # the next start, with the rights of the manifest
+  [ '$C' = magnet ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' magnet2   # the next start, with the rights of the manifest
   kill $(jobs -p) 2>/dev/null; true' > $O/run.txt 2>&1
 echo "flatpak run rc=$? $(( $(date +%s)-t0 )) s" >> $O/run.txt; [ -n "$HS" ] && { kill $HS; wait $HS; } 2>/dev/null; sleep 6   # sub-sandboxes end with their spawn (box.sh, render-server.sh)
 [ $C = devall ] && flatpak override --user --reset $ID
@@ -519,6 +543,14 @@ case $C in
     chk "a second app (gamepad) is a second toplevel; its task, resized to 600x700 at 0,0, lies over hello's on the display (at $X1, $W1 wide)" "[ -n '$T2' ] && grep -q 'hwc3-wayland: task $T2 at 0,0 600x700' $O/logcat.txt && [ '${X1:-999}' -lt 600 ]"
     # hello's window is the desktop's top one: its pixels span its width; pixels of hello in gamepad's window would reach beyond
     chk "... each window shows the layers of its task only: hello's pixels span hello's window ($W1 wide) and no more" "awk -v w='$W1' '\$1 == \"area\" {if (!n++ || \$2 < l) l = \$2; if (\$2 + \$4 > r) r = \$2 + \$4} END {exit !(n && r - l > w - 16 && r - l <= w + 8)}' $O/areas.txt";;
+  dnd) P=io.github.jimbambuli.apkstarter TD=$(grep -oE "hwc3-wayland: task [0-9]+: app $P " $O/logcat.txt | head -1 | awk '{print $3}' | tr -d :)
+    chk "the starter app's window (MainActivity) is shown on the test session's $COMP" "[ -n '$TD' ] && grep -qE 'hwc3-wayland: -> broker: shown $TD( |\$)' $O/logcat.txt"
+    chk "a program of the desktop outside the Flatpak offers an APK the Flatpak does not see as a FileTransfer of the session's document portal" "grep -q 'testdnd .* filetransfer key' $O/testdnd.log"
+    chk "... dragged onto the starter's window: the broker retrieves it from the document portal in the Flatpak's sandbox (no right of the manifest)" "grep -q 'desktop drag: the desktop.s drag [0-9]*: 1 files of the document portal.s transfer' $O/broker.log && grep -qE 'desktop drag: the desktop.s drag [0-9]* dropped at .*: 1 items' $O/broker.log"
+    chk "... the starter takes the drop and installs it without a question (SA5): hello installed by the starter" "grep -q 'broker: installed io.github.jimbambuli.ahl.hello uid [0-9]* .* by $P' $O/broker.log"
+    chk "... the desktop's program hears its drag finished (the drop consumed)" "grep -q 'testdnd .* finished' $O/testdnd.log && grep -qE 'desktop drag: the desktop.s drag [0-9]* ended: consumed' $O/broker.log"
+    chk "the starter app does not crash" "! grep -aqs 'FATAL EXCEPTION' $O/log/$P.log"
+    chk "the app win's file dragged out of its window onto the desktop's program outside the Flatpak: a document of the session's document portal and its FileTransfer, which the program takes and reads" "grep -qE 'desktop drag: an app.s drag \\(uid [0-9]*\\): 1 files as documents of the document portal and its transfer' $O/broker.log && grep -q 'testdnd .* received transfer file-out-R6d (1 files' $O/testdnd.log";;
   session)
     chk "hello runs (its process forked by AOSP's zygote in a portal sub-sandbox)" "grep -q 'system zygote: io.github.jimbambuli.ahl.hello uid [0-9]* seq [0-9]* forked by AOSP.s zygote' $O/broker.log"
     chk "the session's Flatpak portal ends: the broker ends at once, the world's sandbox with it (no abort of system_server)" \
@@ -571,6 +603,13 @@ case $C in
     chk "started with the manifest's rights: SensorService's sensors are those of AOSP's sensors multi-HAL, started through the sensors helper (the Flatpak's, built against its runtime)" "grep -q 'hals: started vendor.sensors-hal-multihal ' $O/broker2.log && grep -aq 'ahl_sensors: light claimed' '$HL'"
     chk "... the app lists the light, the proximity and the device orientation sensor, the features follow" "grep -q 'SENS sensors 4\$' $O/app2.txt && grep -q 'SENS default light 5 ' $O/app2.txt && grep -q 'SENS default proximity 8 .* wakeup true' $O/app2.txt && grep -q 'SENS default orientation 27 ' $O/app2.txt && grep -q 'SENS feature light true proximity true accelerometer false' $O/app2.txt"
     chk "... its listener gets the readings of now and the changes" "grep -q 'SENS event 5 120.0 age ok' $O/app2.txt && grep -q 'SENS event 8 5.0 age ok' $O/app2.txt && grep -q 'SENS event 27 0.0 age ok' $O/app2.txt && grep -q 'SENS event 5 300.5 age ok' $O/app2.txt && grep -q 'SENS event 8 0.0 age ok' $O/app2.txt && grep -q 'SENS event 27 3.0 age ok' $O/app2.txt";;
+  magnet)
+    HL=$(ls $O/log/vendor.sensors-hal-multihal.log $O/home-log/vendor.sensors-hal-multihal.log 2>/dev/null | head -1)
+    chk "the manifest has the right to talk to com.nokia.SensorService and the socket /run/sensord.sock" "grep -q 'com.nokia.SensorService=talk' $O/permissions.txt && grep -q '/run/sensord.sock' $O/permissions.txt"
+    chk "started with --system-no-talk-name=com.nokia.SensorService: the world is a device without a magnetometer: no magnetic field sensor, no feature compass, SensorFW not called, nothing fails" "grep -q 'SENS default magnetic null' $O/app.txt && grep -q 'SENS default magnetic_uncalibrated null' $O/app.txt && grep -q 'SENS feature compass false' $O/app.txt && ! grep -q '^call ' $O/sensorfwfake-1.log && ! grep -aqE 'FATAL EXCEPTION|Fatal signal' $O/logcat.txt"
+    chk "started with the manifest's rights: SensorService's magnetic field sensors are SensorFW's through the sensors helper (the Flatpak's, built against its runtime)" "grep -q 'hals: started vendor.sensors-hal-multihal ' $O/broker2.log && grep -aq 'ahl_sensors: SensorFW.s magnetometer: session' '$HL'"
+    chk "... the app lists them and the feature compass" "grep -q 'SENS default magnetic 2 android.sensor.magnetic_field .* vendor \"SensorFW\" range 4912.0 .* delay 10000..1000000 mode 0 ' $O/app2.txt && grep -q 'SENS default magnetic_uncalibrated 14 ' $O/app2.txt && grep -q 'SENS feature compass true' $O/app2.txt"
+    chk "... its listener gets the field in µT, the bias, the accuracy" "grep -q 'SENS mag 2 20.0 -5.0 -40.0 acc 3 ' $O/app2.txt && grep -q 'SENS mag 14 21.0 -4.0 -41.0 1.0 1.0 -1.0 ' $O/app2.txt && grep -q '^call setInterval [0-9]* 200\$' $O/sensorfwfake.log";;
   location)
     HL=$(ls $O/log/vendor.gnss-ahl.log $O/home-log/vendor.gnss-ahl.log 2>/dev/null | head -1); FL=$O/geocluefake.log
     chk "no right of the manifest for the location (the portal's)" "! grep -qiE 'geoclue|location' $O/permissions.txt"

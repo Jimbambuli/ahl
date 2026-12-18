@@ -28,6 +28,7 @@ import java.util.Locale;
  * The portal's calls are made one at a time; one that ran into its timeout marks the portal as not answering (portalSlow), and
  * until it answers again only GetDesktopEntry asks it (in the background).
  * Name follows the desktop's language (desktopLocale): Name from the app's default resources, Name[ll] from the first desktop language's.
+ * A shortcut the default launcher (the starter) pinned has an entry of its own (shortcuts), which starts it.
  */
 final class DesktopEntries {
     static final String PRODUCT = "io.github.Jimbambuli.ApkStarter", PREFIX = PRODUCT + ".";
@@ -131,6 +132,90 @@ final class DesktopEntries {
         Files.write(t.toPath(), e.toString().getBytes(StandardCharsets.UTF_8));
         Files.move(t.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         D.log("broker: desktop entry " + f + " (" + value(name) + (local != null ? " / " + value(local) : "") + ")");
+    }
+
+    // ---- pinned shortcuts: the starter is the default launcher (role HOME), the desktop's menu is where it shows what it
+    // pinned (as a launcher shows them on its home screen): each shortcut it pinned has an entry of its own that starts it
+    // through LauncherApps (the command line's `shortcut PACKAGE ID`), gone when it is no longer pinned
+
+    /** the keys of the shortcuts' entries written, one per line */
+    private static final java.nio.file.Path SHORTCUTS = java.nio.file.Paths.get("/data/system/shortcut_entries");
+
+    /** After ShortcutService's start: its changes of an app's shortcuts reach the entries. */
+    static void shortcuts() {
+        com.android.server.LocalServices.getService(android.content.pm.ShortcutServiceInternal.class).addListener((pkg, user) -> {
+            if (user == 0) ASK.execute(() -> shortcutsOf(pkg));   // (ShortcutService's handler: not there)
+        });
+    }
+
+    /** The key of the entry of shortcut id of pkg: PACKAGE.shortcut.ID, the id hex-coded unless it has only the characters
+     *  of a desktop file id */
+    static String shortcutKey(String pkg, String id) {
+        if (id.matches("[A-Za-z0-9_-]+")) return pkg + ".shortcut." + id;
+        StringBuilder h = new StringBuilder("x");
+        for (byte b : id.getBytes(StandardCharsets.UTF_8)) h.append(String.format("%02x", b & 0xff));
+        return pkg + ".shortcut." + h;
+    }
+
+    /** the shortcuts of pkg changed: the entries of those the default launcher pinned follow them */
+    private static synchronized void shortcutsOf(String pkg) {
+        File data = data();
+        if (data == null && !PORTAL) return;
+        android.content.pm.ShortcutServiceInternal s = com.android.server.LocalServices.getService(android.content.pm.ShortcutServiceInternal.class);
+        android.content.ComponentName home = com.android.server.LocalServices.getService(android.content.pm.PackageManagerInternal.class)
+                .getDefaultHomeActivity(0);
+        java.util.Set<String> keys = new java.util.LinkedHashSet<>(), now = new java.util.LinkedHashSet<>();
+        try { if (Files.exists(SHORTCUTS)) keys.addAll(Files.readAllLines(SHORTCUTS)); }
+        catch (java.io.IOException e) { D.log("broker: " + SHORTCUTS + ": " + e); }
+        Context sys = SystemServices.ctx;
+        if (home != null) {
+            String launcher = home.getPackageName();
+            int luid;
+            try { luid = sys.getPackageManager().getPackageUid(launcher, 0); }
+            catch (android.content.pm.PackageManager.NameNotFoundException e) { return; }
+            for (android.content.pm.ShortcutInfo si : s.getShortcuts(0, launcher, 0, pkg, null, null, null,
+                    android.content.pm.LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED, 0, android.os.Process.myPid(), luid)) {
+                if (!si.isEnabled()) continue;
+                String key = shortcutKey(pkg, si.getId());
+                now.add(key);
+                if (!keys.contains(key) && shortcut(pkg, si.getId(), si.getShortLabel(), shortcutIcon(s, launcher, pkg, si.getId()))) keys.add(key);
+            }
+        }
+        for (java.util.Iterator<String> i = keys.iterator(); i.hasNext(); ) {
+            String k = i.next();
+            if (k.startsWith(pkg + ".shortcut.") && !now.contains(k)) { removed(k); i.remove(); }
+        }
+        try { Files.createDirectories(SHORTCUTS.getParent()); Files.write(SHORTCUTS, keys); }
+        catch (java.io.IOException e) { D.log("broker: " + SHORTCUTS + ": " + e); }
+    }
+
+    /** A shortcut the launcher pinned: an entry that starts it (`shortcut PACKAGE ID`), with its short label and its icon
+     *  (null: the app's); false: not written */
+    private static boolean shortcut(String pkg, String id, CharSequence label, Drawable icon) {
+        try {
+            Drawable d = icon != null ? icon : SystemServices.ctx.getPackageManager().getApplicationIcon(pkg);
+            write(data(), shortcutKey(pkg, id), pkg, label, null, null, d, "shortcut " + quote(pkg) + " " + quote(id), "");
+            return true;
+        } catch (Throwable e) {
+            D.log("broker: desktop entry of shortcut " + pkg + "/" + id + " not written: " + (e.getCause() != null ? e.getCause() : e));
+            return false;
+        }
+    }
+
+    /** the shortcut's icon as the launcher gets it (a resource of the app or the saved bitmap), null: none */
+    private static Drawable shortcutIcon(android.content.pm.ShortcutServiceInternal s, String launcher, String pkg, String id) {
+        try {
+            int res = s.getShortcutIconResId(0, launcher, pkg, id, 0);
+            if (res != 0) return SystemServices.ctx.getPackageManager().getResourcesForApplication(pkg).getDrawable(res, null);
+            try (android.os.ParcelFileDescriptor fd = s.getShortcutIconFd(0, launcher, pkg, id, 0)) {
+                if (fd == null) return null;
+                Bitmap b = android.graphics.BitmapFactory.decodeFileDescriptor(fd.getFileDescriptor());
+                return b == null ? null : new android.graphics.drawable.BitmapDrawable(SystemServices.ctx.getResources(), b);
+            }
+        } catch (Exception e) {
+            D.log("broker: icon of shortcut " + pkg + "/" + id + ": " + e);
+            return null;
+        }
     }
 
     static String name(CharSequence local, CharSequence name) { return value(local != null ? local : name); }

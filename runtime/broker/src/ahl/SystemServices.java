@@ -312,6 +312,7 @@ final class SystemServices {
         steps.put("shortcut", () -> {   // LauncherAppsService uses ShortcutService
             ssm.startService("com.android.server.pm.ShortcutService$Lifecycle");
             ssm.startService("com.android.server.pm.LauncherAppsService");
+            DesktopEntries.shortcuts();   // the default launcher's pinned shortcuts as desktop entries
         });
         steps.put("crossprofileapps", () -> ssm.startService("com.android.server.pm.CrossProfileAppsService"));
         steps.put("mediaprojection", () -> ssm.startService("com.android.server.media.projection.MediaProjectionManagerService"));

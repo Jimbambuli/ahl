@@ -1,7 +1,7 @@
 # devcase-in.sh O HOME CASE: (inside the Flatpak's main sandbox, devcase.sh) the device-ART broker as apk-starter starts it (device-world.sh),
 # the world's log, then the steps of CASE through the shell (box.sh am: its own portal sub-sandbox); then every process ends
 O=$1; export AHL_TREE=/app/ahl AHL_HOME=$2; C=$3; B=/app/ahl/broker; A=$O/apk   # A: the test apps (devcase.sh)
-case $C in starter|update*|setup*) ;; *) export AHL_STARTER_APK=$A/ststarter.apk;; esac   # the starter app: its stand-in, as the smoke parts (cases starter, update, setup: the real one)
+case $C in starter|update*|setup*|dnd) ;; *) export AHL_STARTER_APK=$A/ststarter.apk;; esac   # the starter app: its stand-in, as the smoke parts (cases starter, update, setup, dnd: the real one)
 case $C in starter|setupneg) [ -f $A/starter.apk ] && export AHL_STARTER_APK=$A/starter.apk;; esac   # another real one (FP_STARTER_APK)
 # olddata, devall, crash, move: the world as the user starts it, apk-starter in the Flatpak with its own data directory (its default,
 # ~/.var/app/ID/sandbox: HOME, layout.sh); OD where the Flatpak kept it before (~/.var/app/ID/data/ahl)
@@ -134,7 +134,8 @@ world_end() {   # the world's processes: the broker ends, device-world.sh ends t
 }
 # keep2: the second start of case keep (devcase.sh runs the Flatpak again: the world's end ends this shell), its own logs
 # update2, update3: the starts of case update after the Flatpak's update and once more (devcase.sh)
-WS=; case $C in keep2|update2|entries2|gamepad2|sensors2|bt2|camdialog2) WS=2;; update3) WS=3;; esac
+WS=; case $C in keep2|update2|entries2|gamepad2|sensors2|magnet2|bt2|camdialog2) WS=2;; update3) WS=3;; esac
+case $C in magnet*) export SENSORFW_SOCKET_PATH=$O/sensord.sock;; esac   # the fake SensorFW's data socket (devcase.sh), not the machine's /run/sensord.sock
 case $C in entries*) export AHL_DESKTOP_DATA=portal;; esac   # as apk-starter in a Flatpak: the DynamicLauncher portal (devcase.sh: a fake one)
 [ "$C" = fds ] && export AHL_BOX_TRACE=1   # fds: every portal call of box.sh in the roles' logs (devcase.sh counts them)
 world $WS
@@ -243,6 +244,18 @@ case $C in
     sh activity start-activity -W -n io.github.jimbambuli.ahl.senstest/.Main --es mode list >> $O/start.txt 2>&1
     for i in $(seq 300); do grep -qs 'SENS done' $O/logcat.txt && break; sleep 0.1; done
     grep -ah 'SENS ' $O/logcat.txt | sed 's/.*\(SENS .*\)/\1/' > $O/app.txt; cp $O/sensorfake.log $O/sensorfake-1.log;;
+  magnet)   # without the right to talk to SensorFW (devcase.sh: --system-no-talk-name): the sensors the app lists
+    sh package install -S $(stat -c %s $A/senstest.apk) < $A/senstest.apk >> $O/install.txt 2>&1
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.senstest/.Main --es mode list >> $O/start.txt 2>&1
+    for i in $(seq 300); do grep -qs 'SENS done' $O/logcat.txt && break; sleep 0.1; done
+    grep -ah 'SENS ' $O/logcat.txt | sed 's/.*\(SENS .*\)/\1/' > $O/app.txt; cp $O/sensorfwfake.log $O/sensorfwfake-1.log;;
+  magnet2)   # the next start, with the manifest's rights
+    L=$O/logcat2.txt; lwait() { for i in $(seq $(( $2 * 10 ))); do grep -aqE "$1" $L && return 0; sleep 0.1; done; return 1; }
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.senstest/.Main --es mode list > $O/start2.txt 2>&1; lwait 'SENS done' 30
+    sh activity force-stop io.github.jimbambuli.ahl.senstest >> $O/start2.txt 2>&1
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.senstest/.Main --es mode mag >> $O/start2.txt 2>&1
+    lwait 'SENS mag 2 ' 30; lwait 'SENS mag 14 ' 10
+    grep -ah 'SENS ' $L | sed 's/.*\(SENS .*\)/\1/' > $O/app2.txt;;
   sensors2)   # the next start, with the manifest's rights (the fake service's control OUTDIR/sensors.ctl)
     L=$O/logcat2.txt; lwait() { for i in $(seq $(( $2 * 10 ))); do grep -aqE "$1" $L && return 0; sleep 0.1; done; return 1; }
     c() { echo "$*" > $O/sensors.ctl; sleep 0.3; }
@@ -428,6 +441,21 @@ case $C in
     sh activity start-activity -W -n io.github.jimbambuli.ahl.shell2/io.github.jimbambuli.ahl.shell.Main >> $O/start.txt 2>&1
     for i in $(seq 600); do grep -qs 'SHELLTEST app done' $O/logcat.txt && break; sleep 0.1; done
     sh settings get global ahl_shell_test > $O/set.txt;;   # the process view of two apps (tests/smoke/pidns.sh)
+  dnd)   # SA5: the starter app's window on the test session's desktop (devcase.sh: KWin or Mutter); outside the Flatpak devdnd.sh
+    # drags an APK onto it as a file manager does (OUTDIR/dnd-want: the window is shown; OUTDIR/dnd-done: the drag ended)
+    P=io.github.jimbambuli.apkstarter
+    task() { grep -oE "hwc3-wayland: task [0-9]+: app $1 " $O/logcat.txt | head -1 | awk '{print $3}' | tr -d :; }
+    sh activity start-activity -W -n $P/.MainActivity > $O/start.txt 2>&1
+    for i in $(seq 300); do t=$(task $P); [ -n "$t" ] && grep -qsE "hwc3-wayland: -> broker: shown $t\$" $O/logcat.txt && break; sleep 0.1; done
+    sleep 3; : > $O/dnd-want; for i in $(seq 1200); do [ -e $O/dnd-done ] && break; sleep 0.1; done
+    for i in $(seq 900); do grep -qs 'broker: installed io.github.jimbambuli.ahl.hello uid' $O/broker.log && break; sleep 0.1; done
+    # then the app win's file (its block #33aa77) out of its window onto the desktop's program (OUTDIR/dnd-want2, dnd-done2)
+    W=io.github.jimbambuli.ahl.win
+    sh package install -S $(stat -c %s $A/win.apk) < $A/win.apk >> $O/install.txt 2>&1
+    sh activity start-activity -W -n $W/.Main >> $O/start.txt 2>&1
+    for i in $(seq 300); do t=$(task $W); [ -n "$t" ] && grep -qsE "hwc3-wayland: -> broker: shown $t\$" $O/logcat.txt && break; sleep 0.1; done
+    sleep 3; : > $O/dnd-want2; for i in $(seq 1200); do [ -e $O/dnd-done2 ] && break; sleep 0.1; done
+    sleep 2; : > $O/dnd-end;;
   starter) sleep 10   # the system services' steps (broker.log), the roles (logcat)
     # the starter's widget picker (its menu «Add widget»: AddWidgetActivity lists AppWidgetManager's providers)
     sh activity start-activity -W -n io.github.jimbambuli.apkstarter/.AddWidgetActivity > $O/widgets.txt 2>&1; sleep 3;;

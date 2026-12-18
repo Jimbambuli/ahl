@@ -12,7 +12,14 @@
 #  - a file of the desktop (file://, text/uri-list) dragged onto the app's window: a content URI (AhlDesktopFiles' provider),
 #    not readable before the app takes its DragAndDropPermissions, readable after; the same file as a FileTransfer of the
 #    document portal (application/vnd.portal.filetransfer: what a file manager offers a sandboxed program), retrieved by the
-#    broker (the test session's document portal).
+#    broker (the test session's document portal);
+#  - copy, not move: the desktop's program offers copy and move and asks for move first (as a file manager with Shift), the
+#    world leaves it copy both ways (Android's drags have no move);
+#  - links: a link of the desktop (text/uri-list, https) onto the app's window is a URI of the drop's ClipData; the app's
+#    global drag of a link reaches the desktop's program as text/uri-list;
+#  - the app's global drag of its own file (a content URI it grants for reading, DRAG_FLAG_GLOBAL_URI_READ) reaches the
+#    desktop's program through the test session's document portal: as a FileTransfer (a sandboxed program's way) and as a
+#    link of the document's place in the portal's mount (text/uri-list), the file's content read there.
 # usage: dnd.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); B=$T/broker; P=io.github.jimbambuli.ahl.win
 C=${AHL_TEST_COMPOSITOR:-kwin}; case $C in kwin|mutter) ;; *) echo "dnd.sh: AHL_TEST_COMPOSITOR kwin or mutter" >&2; exit 2;; esac
@@ -87,7 +94,7 @@ desk() { local n=$1; shift; "$@" > /dev/null 2>> $D & DP=$!; dwait 'testdnd .* s
   read -r x y w h < <(area d$n 7f3f1f)
   if [ -n "$h" ]; then a=(abs $((x + 80)) $((y + h / 2)) sleep 80 btn 272 1 sleep 60); for i in $(seq 30); do a+=(abs $((x + 80 - 20 * i)) $((y + h / 2)) sleep 16); done
     input "${a[@]}" btn 272 0 sleep 300; fi; sleep 1; }
-: > $D; desk 1 $T/own/bin/testdnd dropped-text-R6c
+: > $D; desk 1 $T/own/bin/testdnd --move dropped-text-R6c
 shot one; read -r XD YD WD HD < <(area one 7f3f1f); read -r XW YW WW HW < <(area one 3366cc)
 # (an external drag moves no pointer of Android's: the bridge's touches before and after)
 TB=$(grep -c 'hwc3-wayland: pointer button' $L)
@@ -105,7 +112,18 @@ NE=$(grep -c 'WINT drag ended Main result' $L)
 if [ -n "$HF" ] && [ -n "$HD" ]; then
   a=(abs $((XF + 8)) $((YF + HF / 2)) sleep 80 btn 272 1 sleep 80); for i in 1 2 3 4; do a+=(abs $((XF + 8 + 3 * i)) $((YF + HF / 2)) sleep 30); done
   a+=(sleep 400); for i in $(seq 40); do a+=(abs $(( XF + 20 + (XD + 30 - XF - 20) * i / 40 )) $(( YF + HF / 2 + (YD + HD / 2 - YF - HF / 2) * i / 40 )) sleep 16); done
-  input "${a[@]}" sleep 400 btn 272 0 sleep 400
+  # (held over the desktop's program: the drag's icon, the app's shadow of its block, is on the screen there)
+  # (a screen cast under load can give a frame from before the pointer came: up to 3 shots, the pointer moved by 2 px between)
+  # the block's colour #cc3366 on the desktop's program (#7f3f1f), also at the alpha of Android's drag shadow (Mutter: its
+  # screen cast has the pointer's layer; KWin's screenshot of a virtual session has neither the pointer nor the drag icon,
+  # spectacle -p included: there the bridge's and the broker's lines only)
+  input "${a[@]}" sleep 400
+  for i in 1 2 3; do shot held; python3 -I -c 'import sys; from PIL import Image
+im = Image.open(sys.argv[1]).convert("RGB"); x0, y0, w, h = map(int, sys.argv[2:6]); px = im.load()
+print("icon pixels", sum(1 for x in range(x0, x0 + w) for y in range(y0, y0 + h) if px[x, y][0] > 150 and px[x, y][1] < 90 and px[x, y][2] > 60))' \
+    $O/shot-held.png $XD $YD $WD $HD > $O/icon.txt 2>&1
+    [ $C = kwin ] || [ "$(awk '{print $3}' $O/icon.txt)" -ge 200 ] 2>/dev/null && break; input abs $((XD + 30 + 2 * i)) $((YD + HD / 2)) sleep 300; done
+  input btn 272 0 sleep 400
 fi
 dwait 'testdnd .* received flung-R6c|testdnd .* received flung-W10' 5; waitfor 'WINT drag ended Main result' 10 $((NE + 1))
 # ... it takes clicks afterwards (its block "icon", #996633: the task's icon)
@@ -118,6 +136,15 @@ if [ -n "$HC" ] && [ -n "$HD" ]; then
   input "${a[@]}" sleep 400 btn 272 0 sleep 400
 fi
 waitfor 'WINT drag ended Main result' 10 $((NE + 2)); sleep 1
+# the app's drag from its block of colour C (shot S) out of its window onto the desktop's program
+appdrag() { local XF YF WF HF XD YD WD HD a i; read -r XF YF WF HF < <(area $2 $1); read -r XD YD WD HD < <(area $2 7f3f1f)
+  [ -n "$HF" ] && [ -n "$HD" ] || return 0
+  a=(abs $((XF + 8)) $((YF + HF / 2)) sleep 80 btn 272 1 sleep 80); for i in 1 2 3 4; do a+=(abs $((XF + 8 + 3 * i)) $((YF + HF / 2)) sleep 30); done
+  a+=(sleep 400); for i in $(seq 40); do a+=(abs $(( XF + 20 + (XD + 30 - XF - 20) * i / 40 )) $(( YF + HF / 2 + (YD + HD / 2 - YF - HF / 2) * i / 40 )) sleep 16); done
+  input "${a[@]}" sleep 400 btn 272 0 sleep 400; }
+# 3b. the app's global drag of a link (its block "link", #7733aa) onto the desktop's program
+shot link; NE=$(grep -c 'WINT drag ended Main result' $L); appdrag 7733aa link
+dwait 'testdnd .* received links' 5; waitfor 'WINT drag ended Main result' 10 $((NE + 1))
 # 4. a file of the desktop onto the app's window
 kill $DP 2>/dev/null; wait $DP 2>/dev/null; sleep 1
 mkdir -p $O/files; echo file-content-R6c > $O/files/dropped-R6c.txt
@@ -134,6 +161,19 @@ shot six; read -r XD YD WD HD < <(area six 7f3f1f); read -r XW YW WW HW < <(area
 NF=$(grep -c 'WINT drag ended Main result' $L)
 [ -n "$HD" ] && [ -n "$HW" ] && drag $((XD + 20)) $((YD + HD / 2)) $((XW + WW / 2)) $((YW + HW * 3 / 4))
 waitfor 'WINT drag ended Main result' 10 $((NF + 1)); dwait 'testdnd .* (finished|cancelled)' 5 3
+# 6. the app's global drag of its own file onto the desktop's program, which takes the document portal's transfer
+shot seven; NE=$(grep -c 'WINT drag ended Main result' $L); appdrag 33aa77 seven
+dwait 'testdnd .* received transfer' 5; waitfor 'WINT drag ended Main result' 10 $((NE + 1))
+# 7. a link of the desktop onto the app's window; then the app's file onto that program, which takes links (the document's
+# place in the portal's mount)
+kill $DP 2>/dev/null; wait $DP 2>/dev/null; sleep 1
+desk 4 bash $B/dndportal.sh $O/portal2 $T/own/bin/testdnd https://example.org/dropped-R6d
+shot eight; read -r XD YD WD HD < <(area eight 7f3f1f); read -r XW YW WW HW < <(area eight 3366cc)
+NF=$(grep -c 'WINT drag ended Main result' $L)
+[ -n "$HD" ] && [ -n "$HW" ] && drag $((XD + 20)) $((YD + HD / 2)) $((XW + WW / 2)) $((YW + HW * 3 / 4))
+waitfor 'WINT drag ended Main result' 10 $((NF + 1)); dwait 'testdnd .* (finished|cancelled)' 5 4
+shot nine; NE=$(grep -c 'WINT drag ended Main result' $L); appdrag 33aa77 nine
+dwait 'testdnd .* received file' 5; waitfor 'WINT drag ended Main result' 10 $((NE + 1))
 
 touch $O/done; for i in $(seq 100); do kill -0 $BW 2>/dev/null || break; sleep 0.1; done
 kill -KILL -- -$BW 2>/dev/null; for i in $(seq 100); do pgrep -s $BW > /dev/null || break; sleep 0.1; done
@@ -148,12 +188,19 @@ chk "text of the desktop over the app's window: the bridge tells the drag, the b
 chk "... the window takes it (the source hears the target's type), the drop brings the text; DRAG_ENDED with result true, the desktop's program hears it finished" "grep -q 'testdnd .* target accepts text/plain;charset=utf-8' $D && grep -q 'WINT drop Main text dropped-text-R6c' $L && grep -q 'WINT drag ended Main result true' $L && grep -q 'testdnd .* finished' $D"
 chk "... no pointer of Android's moved for it (no button of the bridge's pointer: $TB before, $TA after)" "[ '$TB' = '$TA' ]"
 chk "the app's global drag out of its window: the desktop's drag from there, the desktop's program gets its text" "grep -q 'WINT drag start true' $L && grep -q 'desktop drag: an app.s drag (uid [0-9]*) may leave its window' $O/broker.log && grep -q 'hwc3-wayland: an app.s drag left its window on task $T1' $L && grep -qE 'testdnd .* received flung-(R6c|W10)' $D"
+chk "... its shadow is the desktop's drag icon ($(cat $O/icon.txt 2>/dev/null) on the desktop's program while held; on the screen checked under Mutter)" "grep -qE 'desktop drag: an app.s drag \\(uid [0-9]*\\) may leave its window: .*its shadow [0-9]+x[0-9]+ touched at' $O/broker.log && grep -q 'hwc3-wayland: an app.s drag left its window on task $T1: the desktop.s drag (serial [0-9]*), its shadow the drag icon' $L && { [ $C = kwin ] || [ \$(awk '{print \$3}' $O/icon.txt 2>/dev/null || echo 0) -ge 200 ]; }"
 chk "... the app hears DRAG_ENDED, result false (Android's drag ended without a drop), and takes clicks afterwards" "grep -q 'desktop drag: an app.s drag left its window: the desktop.s now, Android.s ended' $O/broker.log && [ \$(grep -c 'WINT drag ended Main result false' $L) -ge 1 ] && grep -q 'WINT click icon' $L"
 chk "the app's drag within its window (no DRAG_FLAG_GLOBAL) out of the window stays Android's: nothing of it at the desktop" "grep -q 'desktop drag: an app.s drag (uid [0-9]*) within its window: Android.s' $O/broker.log && ! grep -q 'received carried' $D"
 chk "a file of the desktop onto the app's window: DRAG_STARTED of its type (text/plain), a content URI not readable before the app takes its permissions" "grep -q 'desktop drag: the desktop.s drag [0-9]* over the world at .*: text/plain' $O/broker.log && grep -qE 'WINT drop Main file text/plain before take [A-Za-z]*Exception' $L"
 chk "... readable after requestDragAndDropPermissions; the source hears it finished" "grep -q 'WINT drop Main file permissions true read file-content-R6c' $L && [ \$(grep -c 'testdnd .* finished' $D) -ge 2 ]"
 chk "the file as the document portal's transfer (FileTransfer: a file manager's offer to a sandboxed program): the broker retrieves it, the app reads it after taking its permissions" "grep -q 'testdnd .* filetransfer key' $D && grep -q 'desktop drag: the desktop.s drag [0-9]*: 1 files of the document portal.s transfer' $O/broker.log && [ \$(grep -c 'WINT drop Main file permissions true read file-content-R6c' $L) -ge 2 ]"
-chk "no crash" "! grep -aqE 'FATAL EXCEPTION|Fatal signal' $L && ! grep -q 'protocol error' $L"
+chk "copy, not move: the desktop's program offers copy and move and asks for move first, the world leaves it copy (its drag onto the app, the app's onto it)" "grep -m1 'testdnd .* dropped, action' $D | grep -q 'action 1\$' && grep -q 'testdnd .* drop action 1\$' $D && ! grep -q 'testdnd .* drop action 2' $D"
+chk "a link of the desktop (text/uri-list) onto the app's window: a URI of the drop's ClipData" "grep -q 'WINT drop Main link text/uri-list https://example.org/dropped-R6d' $L"
+chk "the app's global drag of a link: the desktop's program gets it as text/uri-list" "grep -q 'testdnd .* received links https://example.org/linked-R6d' $D"
+chk "the app's global drag of its own file (a content URI granted for reading): the broker gives it through the document portal" "grep -q 'desktop drag: an app.s drag (uid [0-9]*): 1 files as documents of the document portal and its transfer' $O/broker.log && grep -q 'desktop drag: an app.s drag (uid [0-9]*) may leave its window: .*, 1 files through the document portal' $O/broker.log"
+chk "... a sandboxed program takes its FileTransfer and reads the file" "grep -q 'testdnd .* received transfer file-out-R6d (1 files' $D"
+chk "... a program that takes links reads it at the document's place in the portal's mount" "grep -q 'testdnd .* received file file-out-R6d (file://$O/xdg/doc/[^/]*/out-R6d.txt)' $D"
+chk "no crash, no protocol error of Wayland" "! grep -aqE 'FATAL EXCEPTION|Fatal signal' $L && ! grep -v 'libbinder' $L | grep -q 'protocol error'"
 chk "every process ended with the test: the world's and the compositor" "! pgrep -s $BW > /dev/null && ! kill -0 $KP 2>/dev/null"
 mkdir -p $O/log; cp -r $H/log/. $O/log/ 2>/dev/null; findmnt -rn -o TARGET | grep -q "^$H" || rm -rf $H
 cat $O/summary.txt

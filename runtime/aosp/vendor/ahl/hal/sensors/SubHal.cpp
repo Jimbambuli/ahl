@@ -2,14 +2,17 @@
  * AHL's sensors sub-HAL (AHL 8.3 §8 Hardware): the sensors of AOSP's sensors multi-HAL (hardware/interfaces/sensors/aidl/
  * multihal, unchanged: ISensors/default, the event and wake lock queues, the handles) are the desktop's.
  *
- * The desktop's sensors are those of iio-sensor-proxy; the sensors helper (native/sensors.c, glibc, outside the HAL's
- * sandbox) reads them and talks to this library over a socket (ahl_sensors.h). What the desktop gives is what the sensors
- * here are, nothing made up from it:
+ * The desktop's sensors are those of iio-sensor-proxy, and SensorFW's magnetometer where SensorFW runs; the sensors helper
+ * (native/sensors.c, glibc, outside the HAL's sandbox) reads them and talks to this library over a socket (ahl_sensors.h).
+ * What the desktop gives is what the sensors here are, nothing made up from it:
  *   ambient light in lux             -> a light sensor
  *   near or not                      -> a proximity sensor with the two distances 0 and its maximum range, as Android has
  *                                       binary proximity sensors (the wake-up one, which is an app's default sensor)
  *   the device's orientation by side -> the device orientation sensor (WindowManager's source of the display's rotation)
- * No accelerometer: the desktop gives the orientation, not the acceleration. All three report on change.
+ *   SensorFW's magnetometer          -> the magnetic field sensor (calibrated, the calibration's level as the accuracy) and
+ *                                       the uncalibrated one (raw, with the bias), continuous: SensorFW's periods, range and
+ *                                       resolution, its samples with the time they were measured
+ * No accelerometer: the desktop gives the orientation, not the acceleration. The first three report on change.
  *
  * The sensors the world started with are the HAL's list; one the desktop gets later is a dynamic sensor (the list of a
  * running sensor service cannot grow), announced through the meta sensor as AOSP's own dynamic sensors sub-HAL does it.
@@ -51,6 +54,7 @@ using ::android::hardware::sensors::V1_0::OperationMode;
 using ::android::hardware::sensors::V1_0::RateLevel;
 using ::android::hardware::sensors::V1_0::Result;
 using ::android::hardware::sensors::V1_0::SensorFlagBits;
+using ::android::hardware::sensors::V1_0::SensorStatus;
 using ::android::hardware::sensors::V1_0::SharedMemInfo;
 using ::android::hardware::sensors::V2_1::Event;
 using ::android::hardware::sensors::V2_1::SensorInfo;
@@ -64,44 +68,66 @@ constexpr uint32_t kWakeUp = static_cast<uint32_t>(SensorFlagBits::WAKE_UP);
 
 // The desktop names no range, resolution or power of a sensor. Range and resolution are the widest a reading has: daylight
 // for the light, the two distances for the proximity, the four sides for the orientation; the power is not known (0).
+// A continuous sensor (no flag of a reporting mode) names its range, resolution and periods itself (its source's, in the
+// helper's BOOT and PRESENT).
 struct Kind {
     const char* name;
+    const char* vendor;
     SensorType type;
     const char* stringType;
     float maxRange;
     float resolution;
     uint32_t flags;
 };
-const Kind kKinds[AHL_SENSOR_COUNT] = {
-        {"Desktop ambient light sensor", SensorType::LIGHT, "android.sensor.light", 100000.0f, 1.0f, kOnChange},
-        {"Desktop proximity sensor", SensorType::PROXIMITY, "android.sensor.proximity", 5.0f, 5.0f, kOnChange | kWakeUp},
-        {"Desktop device orientation sensor", SensorType::DEVICE_ORIENTATION, "android.sensor.device_orientation", 3.0f, 1.0f,
-         kOnChange},
-};
 const char kVendor[] = "iio-sensor-proxy";
+const char kSensorFw[] = "SensorFW";
+const Kind kKinds[AHL_SENSOR_COUNT] = {
+        {"Desktop ambient light sensor", kVendor, SensorType::LIGHT, "android.sensor.light", 100000.0f, 1.0f, kOnChange},
+        {"Desktop proximity sensor", kVendor, SensorType::PROXIMITY, "android.sensor.proximity", 5.0f, 5.0f, kOnChange | kWakeUp},
+        {"Desktop device orientation sensor", kVendor, SensorType::DEVICE_ORIENTATION, "android.sensor.device_orientation", 3.0f,
+         1.0f, kOnChange},
+        {"Desktop magnetic field sensor", kSensorFw, SensorType::MAGNETIC_FIELD, "android.sensor.magnetic_field", 0.0f, 0.0f, 0},
+        {"Desktop magnetic field sensor (uncalibrated)", kSensorFw, SensorType::MAGNETIC_FIELD_UNCALIBRATED,
+         "android.sensor.magnetic_field_uncalibrated", 0.0f, 0.0f, 0},
+};
+bool continuous(uint32_t kind) {
+    return (kKinds[kind].flags & (kOnChange | kSpecial)) == 0;
+}
+
+// a continuous sensor's info as its source names it
+struct Info {
+    int32_t minDelayUs = 0;
+    int32_t maxDelayUs = 0;
+    float maxRange = 0.0f;
+    float resolution = 0.0f;
+};
+Info infoFrom(const ahl_sensors_msg& m) {
+    return {m.min_delay_us, m.max_delay_us, m.max_range, m.resolution};
+}
 
 // Handles (the multi-HAL keeps their top byte): a sensor of the list has its kind's, a dynamic sensor a new one each time it
 // is connected (the sensor service takes a handle once until it starts anew).
 constexpr int32_t kMetaHandle = AHL_SENSOR_COUNT + 1;
 constexpr int32_t kFirstDynamicHandle = 0x100;
 
-SensorInfo infoOf(uint32_t kind, int32_t handle) {
+SensorInfo infoOf(uint32_t kind, int32_t handle, const Info& info) {
     const Kind& k = kKinds[kind];
+    const bool c = continuous(kind);
     SensorInfo s;
     s.sensorHandle = handle;
     s.name = k.name;
-    s.vendor = kVendor;
+    s.vendor = k.vendor;
     s.version = 1;
     s.type = k.type;
     s.typeAsString = k.stringType;
-    s.maxRange = k.maxRange;
-    s.resolution = k.resolution;
+    s.maxRange = c ? info.maxRange : k.maxRange;
+    s.resolution = c ? info.resolution : k.resolution;
     s.power = 0.0f;
-    s.minDelay = 0;
+    s.minDelay = c ? info.minDelayUs : 0;
     s.fifoReservedEventCount = 0;
     s.fifoMaxEventCount = 0;
     s.requiredPermission = "";
-    s.maxDelay = 0;
+    s.maxDelay = c ? info.maxDelayUs : 0;
     s.flags = k.flags;
     return s;
 }
@@ -151,12 +177,13 @@ class SubHal : public ISensorsSubHal {
         bool active = false;
         int32_t handle = -1;   // its handle while it is a sensor of the service, else -1
         int32_t answer = -1;   // the helper's answer to an activation (ACTIVATED), -1 while none has come
+        Info info;             // a continuous sensor's
     };
 
     void read();
-    void onPresent(uint32_t kind, bool present);
-    void onValue(uint32_t kind, double value);
-    void post(const sp<IHalProxyCallback>& callback, Event event, bool wakeUp);
+    void onPresent(const ahl_sensors_msg& m);
+    void onValue(const ahl_sensors_msg& m);
+    void post(const sp<IHalProxyCallback>& callback, Event event, bool wakeUp, int64_t timestamp = 0);
     void postMeta(const sp<IHalProxyCallback>& callback, int32_t handle, bool connected);
     void tell(uint32_t type, uint32_t kind, double value);
     int32_t kindOf(int32_t handle) const;   // with mLock
@@ -181,6 +208,7 @@ SubHal::SubHal() {
         if (m.type == AHL_SENSORS_BOOT && m.sensor < AHL_SENSOR_COUNT) {
             mStates[m.sensor].boot = true;
             mStates[m.sensor].handle = static_cast<int32_t>(m.sensor) + 1;
+            mStates[m.sensor].info = infoFrom(m);
         }
     }
     if (!mHelper) {
@@ -201,8 +229,8 @@ void SubHal::read() {
     ahl_sensors_msg m;
     while (TEMP_FAILURE_RETRY(recv(AHL_SENSORS_FD, &m, sizeof(m), 0)) == static_cast<ssize_t>(sizeof(m))) {
         if (m.sensor >= AHL_SENSOR_COUNT) continue;
-        if (m.type == AHL_SENSORS_PRESENT) onPresent(m.sensor, m.value != 0);
-        else if (m.type == AHL_SENSORS_VALUE) onValue(m.sensor, m.value);
+        if (m.type == AHL_SENSORS_PRESENT) onPresent(m);
+        else if (m.type == AHL_SENSORS_VALUE) onValue(m);
         else if (m.type == AHL_SENSORS_ACTIVATED) {
             std::lock_guard<std::mutex> lock(mLock);
             mStates[m.sensor].answer = m.value != 0 ? 1 : 0;
@@ -222,8 +250,9 @@ int32_t SubHal::kindOf(int32_t handle) const {
     return -1;
 }
 
-void SubHal::post(const sp<IHalProxyCallback>& callback, Event event, bool wakeUp) {
-    event.timestamp = ::android::elapsedRealtimeNano();
+// timestamp: when the reading was taken (elapsedRealtimeNanos); 0: now
+void SubHal::post(const sp<IHalProxyCallback>& callback, Event event, bool wakeUp, int64_t timestamp) {
+    event.timestamp = timestamp != 0 ? timestamp : ::android::elapsedRealtimeNano();
     callback->postEvents({event}, callback->createScopedWakelock(wakeUp));
 }
 
@@ -236,14 +265,19 @@ void SubHal::postMeta(const sp<IHalProxyCallback>& callback, int32_t handle, boo
     post(callback, e, true);
 }
 
-void SubHal::onPresent(uint32_t kind, bool present) {
+void SubHal::onPresent(const ahl_sensors_msg& m) {
+    const uint32_t kind = m.sensor;
+    const bool present = m.value != 0;
     sp<IHalProxyCallback> callback;
     int32_t handle;
+    Info info;
     {
         std::lock_guard<std::mutex> lock(mLock);
         State& s = mStates[kind];
         if (s.present == present) return;
         s.present = present;
+        if (present && !s.boot) s.info = infoFrom(m);   // a sensor of the list keeps the info it started with
+        info = s.info;
         ALOGI("%s: %s%s", kKinds[kind].name, present ? "there" : "gone", s.boot ? "" : " (a dynamic sensor)");
         if (s.boot || mCallback == nullptr) return;
         callback = mCallback;
@@ -260,14 +294,16 @@ void SubHal::onPresent(uint32_t kind, bool present) {
     }
     // the service knows the sensor from the callback before its meta event names it (SensorDevice waits for it)
     if (present) {
-        callback->onDynamicSensorsConnected_2_1({infoOf(kind, handle)});
+        callback->onDynamicSensorsConnected_2_1({infoOf(kind, handle, info)});
     } else {
         callback->onDynamicSensorsDisconnected({handle});
     }
     postMeta(callback, handle, present);
 }
 
-void SubHal::onValue(uint32_t kind, double value) {
+void SubHal::onValue(const ahl_sensors_msg& m) {
+    const uint32_t kind = m.sensor;
+    const double value = m.value;
     sp<IHalProxyCallback> callback;
     Event e = {};
     {
@@ -278,15 +314,34 @@ void SubHal::onValue(uint32_t kind, double value) {
         e.sensorHandle = s.handle;
     }
     e.sensorType = kKinds[kind].type;
+    const bool wakeUp = (kKinds[kind].flags & kWakeUp) != 0;
+    if (kind == AHL_SENSOR_MAGNETIC_FIELD) {
+        e.u.vec3.x = m.vec[0];
+        e.u.vec3.y = m.vec[1];
+        e.u.vec3.z = m.vec[2];
+        e.u.vec3.status = static_cast<SensorStatus>(m.accuracy);
+        post(callback, e, wakeUp, m.time);
+        return;
+    }
+    if (kind == AHL_SENSOR_MAGNETIC_FIELD_UNCALIBRATED) {
+        e.u.uncal.x = m.vec[0];
+        e.u.uncal.y = m.vec[1];
+        e.u.uncal.z = m.vec[2];
+        e.u.uncal.x_bias = m.vec[3];
+        e.u.uncal.y_bias = m.vec[4];
+        e.u.uncal.z_bias = m.vec[5];
+        post(callback, e, wakeUp, m.time);
+        return;
+    }
     e.u.scalar = kind == AHL_SENSOR_PROXIMITY ? (value != 0 ? 0.0f : kKinds[kind].maxRange) : static_cast<float>(value);
-    post(callback, e, (kKinds[kind].flags & kWakeUp) != 0);
+    post(callback, e, wakeUp);
 }
 
 Return<void> SubHal::getSensorsList_2_1(getSensorsList_2_1_cb callback) {
     std::vector<SensorInfo> sensors;
     if (mHelper) {
         for (uint32_t k = 0; k < AHL_SENSOR_COUNT; k++) {
-            if (mStates[k].boot) sensors.push_back(infoOf(k, static_cast<int32_t>(k) + 1));
+            if (mStates[k].boot) sensors.push_back(infoOf(k, static_cast<int32_t>(k) + 1, mStates[k].info));
         }
         sensors.push_back(metaInfo());
     }
@@ -321,10 +376,16 @@ Return<Result> SubHal::activate(int32_t handle, bool enabled) {
     return Result::OK;
 }
 
-Return<Result> SubHal::batch(int32_t handle, int64_t /* samplingPeriodNs */, int64_t /* maxReportLatencyNs */) {
-    // on change: no period, no batching
+Return<Result> SubHal::batch(int32_t handle, int64_t samplingPeriodNs, int64_t /* maxReportLatencyNs */) {
+    // on change: no period; continuous: the period goes to the helper; no batching (no FIFO: the latency is 0)
     std::lock_guard<std::mutex> lock(mLock);
-    return handle == kMetaHandle || kindOf(handle) >= 0 ? Result::OK : Result::BAD_VALUE;
+    if (handle == kMetaHandle) return Result::OK;
+    const int32_t kind = kindOf(handle);
+    if (kind < 0) return Result::BAD_VALUE;
+    if (continuous(static_cast<uint32_t>(kind))) {
+        tell(AHL_SENSORS_RATE, static_cast<uint32_t>(kind), static_cast<double>(samplingPeriodNs / 1000));
+    }
+    return Result::OK;
 }
 
 Return<Result> SubHal::flush(int32_t handle) {

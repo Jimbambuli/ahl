@@ -15,7 +15,9 @@ import android.widget.TextView;
 
 /** The sensors as an app sees them (public SDK only). Every step is a line "SENS ..." in the log. Started with the extra
  *  "mode": "list" names the sensors, the default sensors and the features; without it the app listens to the light, the
- *  proximity and the device orientation sensor and to every dynamic sensor that comes.
+ *  proximity and the device orientation sensor and to every dynamic sensor that comes; "mag" listens to the magnetic field
+ *  sensors (calibrated and uncalibrated, SENSOR_DELAY_NORMAL) and to every dynamic one of them that comes, their events as
+ *  "mag TYPE VALUES... acc ACCURACY age MS" (MS: how long before now the field was measured).
  *  The listener is the process's, not the activity's: it stays registered when the activity is finished.
  *  A new intent with "do": "flush" flushes the listener, "stop" unregisters it, "finish" finishes the activity. */
 public class Main extends Activity {
@@ -29,6 +31,15 @@ public class Main extends Activity {
         @Override public void onAccuracyChanged(Sensor s, int accuracy) { }
         @Override public void onFlushCompleted(Sensor s) { out("flush complete " + s.getType()); }
     };
+    /** the magnetic field sensors' events: all their values, the accuracy, and the age of the measurement in ms */
+    static final SensorEventListener MAG = new SensorEventListener() {
+        @Override public void onSensorChanged(SensorEvent e) {
+            StringBuilder b = new StringBuilder("mag " + e.sensor.getType());
+            for (float v : e.values) b.append(' ').append(v);
+            out(b + " acc " + e.accuracy + " age " + (SystemClock.elapsedRealtimeNanos() - e.timestamp) / 1000000);
+        }
+        @Override public void onAccuracyChanged(Sensor s, int accuracy) { }
+    };
     static boolean listening;
     SensorManager sm;
 
@@ -39,6 +50,7 @@ public class Main extends Activity {
         setContentView(new TextView(this));
         sm = getApplicationContext().getSystemService(SensorManager.class);
         if ("list".equals(getIntent().getStringExtra("mode"))) list();
+        else if ("mag".equals(getIntent().getStringExtra("mode"))) { if (!listening) mag(); }
         else if (!listening) listen();
         out("done");
     }
@@ -57,9 +69,12 @@ public class Main extends Activity {
         out("default proximity " + name(sm.getDefaultSensor(Sensor.TYPE_PROXIMITY)));
         out("default orientation " + name(sm.getDefaultSensor(TYPE_DEVICE_ORIENTATION)));
         out("default accelerometer " + name(sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)));
+        out("default magnetic " + name(sm.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)));
+        out("default magnetic_uncalibrated " + name(sm.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD_UNCALIBRATED)));
         PackageManager pm = getPackageManager();
         out("feature light " + pm.hasSystemFeature(PackageManager.FEATURE_SENSOR_LIGHT) + " proximity " + pm.hasSystemFeature(PackageManager.FEATURE_SENSOR_PROXIMITY)
                 + " accelerometer " + pm.hasSystemFeature(PackageManager.FEATURE_SENSOR_ACCELEROMETER));
+        out("feature compass " + pm.hasSystemFeature(PackageManager.FEATURE_SENSOR_COMPASS));
         out("dynamic discovery " + sm.isDynamicSensorDiscoverySupported() + " dynamic sensors " + sm.getDynamicSensorList(Sensor.TYPE_ALL).size());
     }
 
@@ -80,11 +95,28 @@ public class Main extends Activity {
         listening = true;
     }
 
+    void mag() {
+        for (int type : new int[] {Sensor.TYPE_MAGNETIC_FIELD, Sensor.TYPE_MAGNETIC_FIELD_UNCALIBRATED}) {
+            Sensor s = sm.getDefaultSensor(type);
+            out("register " + type + " " + (s != null && sm.registerListener(MAG, s, SensorManager.SENSOR_DELAY_NORMAL)));
+        }
+        sm.registerDynamicSensorCallback(new SensorManager.DynamicSensorCallback() {
+            @Override public void onDynamicSensorConnected(Sensor s) {
+                out("dynamic connected " + name(s) + " listed " + sm.getDynamicSensorList(s.getType()).contains(s)
+                        + " register " + sm.registerListener(MAG, s, SensorManager.SENSOR_DELAY_NORMAL));
+            }
+            @Override public void onDynamicSensorDisconnected(Sensor s) {
+                out("dynamic disconnected " + s.getType() + " listed " + sm.getDynamicSensorList(s.getType()).contains(s));
+            }
+        });
+        listening = true;
+    }
+
     @Override protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
         String d = i.getStringExtra("do");
         if ("flush".equals(d)) out("flush " + sm.flush(LISTENER));
-        else if ("stop".equals(d)) { sm.unregisterListener(LISTENER); out("unregistered"); }
+        else if ("stop".equals(d)) { sm.unregisterListener(LISTENER); sm.unregisterListener(MAG); out("unregistered"); }
         else if ("register".equals(d)) {
             for (int type : new int[] {Sensor.TYPE_LIGHT, Sensor.TYPE_PROXIMITY}) {
                 Sensor s = sm.getDefaultSensor(type);

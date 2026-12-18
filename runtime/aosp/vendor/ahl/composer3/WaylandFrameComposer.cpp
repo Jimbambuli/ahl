@@ -42,6 +42,8 @@
 #include "Display.h"
 #include "Layer.h"
 #include "Time.h"
+#include "alpha-modifier-v1-client-protocol.h"
+#include "color-representation-v1-client-protocol.h"
 #include "cursor-shape-v1-client-protocol.h"
 #include "linux-dmabuf-unstable-v1-client-protocol.h"
 #include "presentation-time-client-protocol.h"
@@ -173,6 +175,71 @@ bool isYcbcr(uint32_t format) {
     }
 }
 
+// A YCbCr layer's matrix coefficients and range (color-representation-v1) from its dataspace: its standard (BT.709, the
+// BT.601 ones, BT.2020 and its constant luminance, BT.470 M as FCC's) and range; an unspecified standard or range as BT.601
+// and limited (the video's convention, EGL's YUV default, EXT_yuv_surface), the legacy dataspaces (V0 values without their
+// fields: JFIF full, the BT.601 ones and BT.709 limited). {0, 0}: none fits (another standard, the extended range)
+std::pair<uint32_t, uint32_t> ycbcrOf(common::Dataspace dataspace) {
+    constexpr uint32_t kStandardMask = 0x3fu << 16, kRangeMask = 0x7u << 27;
+    const uint32_t d = static_cast<uint32_t>(dataspace);
+    switch (d) {
+        case 0x101: return {WP_COLOR_REPRESENTATION_SURFACE_V1_COEFFICIENTS_BT601, WP_COLOR_REPRESENTATION_SURFACE_V1_RANGE_FULL};
+        case 0x102:
+        case 0x103: return {WP_COLOR_REPRESENTATION_SURFACE_V1_COEFFICIENTS_BT601, WP_COLOR_REPRESENTATION_SURFACE_V1_RANGE_LIMITED};
+        case 0x104: return {WP_COLOR_REPRESENTATION_SURFACE_V1_COEFFICIENTS_BT709, WP_COLOR_REPRESENTATION_SURFACE_V1_RANGE_LIMITED};
+        default: break;
+    }
+    uint32_t coefficients = 0;
+    switch ((d & kStandardMask) >> 16) {
+        case 0: case 2: case 3: case 4: case 5: coefficients = WP_COLOR_REPRESENTATION_SURFACE_V1_COEFFICIENTS_BT601; break;
+        case 1: coefficients = WP_COLOR_REPRESENTATION_SURFACE_V1_COEFFICIENTS_BT709; break;
+        case 6: coefficients = WP_COLOR_REPRESENTATION_SURFACE_V1_COEFFICIENTS_BT2020; break;
+        case 7: coefficients = WP_COLOR_REPRESENTATION_SURFACE_V1_COEFFICIENTS_BT2020_CL; break;
+        case 8: coefficients = WP_COLOR_REPRESENTATION_SURFACE_V1_COEFFICIENTS_FCC; break;
+        default: return {0, 0};
+    }
+    switch ((d & kRangeMask) >> 27) {
+        case 1: return {coefficients, WP_COLOR_REPRESENTATION_SURFACE_V1_RANGE_FULL};
+        case 0: case 2: return {coefficients, WP_COLOR_REPRESENTATION_SURFACE_V1_RANGE_LIMITED};
+        default: return {0, 0};
+    }
+}
+
+// Android's buffer transform of a layer (HWC, as ui::Transform composes it: the buffer's flips, then a quarter turn clockwise)
+// as Wayland's (wl_surface.set_buffer_transform: what the client says it did to its picture; the compositor shows the buffer
+// with the inverse of it): the transform that shows the same picture. Wayland's quarter turns are counter-clockwise for the
+// client's side, so the compositor's turn is clockwise, as Android's
+uint32_t waylandTransform(common::Transform t) {
+    switch (static_cast<int32_t>(t)) {
+        case 1: return WL_OUTPUT_TRANSFORM_FLIPPED;        // FLIP_H
+        case 2: return WL_OUTPUT_TRANSFORM_FLIPPED_180;    // FLIP_V
+        case 3: return WL_OUTPUT_TRANSFORM_180;            // ROT_180
+        case 4: return WL_OUTPUT_TRANSFORM_90;             // ROT_90
+        case 5: return WL_OUTPUT_TRANSFORM_FLIPPED_270;    // FLIP_H, then ROT_90
+        case 6: return WL_OUTPUT_TRANSFORM_FLIPPED_90;     // FLIP_V, then ROT_90
+        case 7: return WL_OUTPUT_TRANSFORM_270;            // ROT_270
+        default: return WL_OUTPUT_TRANSFORM_NORMAL;
+    }
+}
+
+// a layer's source crop (its buffer's pixels, w x h) in the transformed buffer, which wp_viewport's source names (surface
+// coordinates after the buffer transform): its corners flipped, then turned a quarter clockwise, as the picture is
+common::FRect transformedCrop(const common::FRect& c, common::Transform t, float w, float h) {
+    const int32_t bits = static_cast<int32_t>(t);
+    const auto map = [&](float x, float y) {
+        if (bits & 1) x = w - x;
+        if (bits & 2) y = h - y;
+        if (bits & 4) {
+            const float turned = h - y;
+            y = x, x = turned;
+        }
+        return std::pair<float, float>{x, y};
+    };
+    const auto [x0, y0] = map(c.left, c.top);
+    const auto [x1, y1] = map(c.right, c.bottom);
+    return {std::min(x0, x1), std::min(y0, y1), std::max(x0, x1), std::max(y0, y1)};
+}
+
 // the signed distance of (x, y) to a rectangle with round corners (half sizes hw, hh, radius r) around (0, 0): < 0 inside
 double roundedDistance(double x, double y, double hw, double hh, double r) {
     const double qx = std::fabs(x) - hw + r, qy = std::fabs(y) - hh + r;
@@ -255,6 +322,15 @@ struct WaylandFrameComposer::State {
         Buffer* attached = nullptr;   // the one its surface shows
         bool colour = false, opaque = false;   // a colour instead of a buffer; a buffer without alpha (BlendMode NONE)
         uint32_t argb = 0;
+        // its buffer's transform (wl_surface.set_buffer_transform) and plane alpha (wp_alpha_modifier_v1, a factor on its
+        // surface; a colour has its alpha in its pixel), and its buffer's size (the crop's transform)
+        common::Transform transform = common::Transform::NONE;
+        float alpha = 1.0f;
+        uint32_t bufferWidth = 0, bufferHeight = 0;
+        wp_alpha_modifier_surface_v1* alphaSurface = nullptr;
+        // a YCbCr buffer's matrix coefficients and range (color-representation-v1, from its dataspace), 0: an RGB buffer
+        uint32_t coefficients = 0, range = 0;
+        wp_color_representation_surface_v1* colorSurface = nullptr;
         Pixel pixel;
         common::Rect frame{0, 0, 0, 0};       // on the display
         common::FRect crop{0, 0, 0, 0};       // of its buffer
@@ -345,6 +421,11 @@ struct WaylandFrameComposer::State {
     zxdg_decoration_manager_v1* decorations = nullptr;
     xdg_activation_v1* activation = nullptr;
     xdg_toplevel_icon_manager_v1* icons = nullptr;
+    wp_alpha_modifier_v1* alphaModifier = nullptr;   // a layer's plane alpha (a compositor without it: the client target)
+    // a YCbCr layer's matrix and range (color-representation-v1) and the combinations the compositor takes (told at the bind);
+    // a compositor without it, or another combination: the client target
+    wp_color_representation_manager_v1* colorReps = nullptr;
+    std::set<std::pair<uint32_t, uint32_t>> ycbcrTaken;
     wl_seat* seat = nullptr;
     wl_pointer* pointer = nullptr;
     wp_cursor_shape_manager_v1* cursorShapes = nullptr;
@@ -443,18 +524,22 @@ struct WaylandFrameComposer::State {
     // one, the desktop's selection one more participant in it, through the broker's ahl.DesktopClipboard. The bridge gets the
     // desktop's selection while a window of Android's has the keyboard (as AOSP lets only the focused app read the clip) and
     // tells the broker its types ("clip offer N TYPES"); the broker reads what it takes through a pipe it gives with "clip
-    // receive N TYPE" (wl_data_offer.receive). An app's clip comes from the broker as "clip set T H" with a memfd of its text
-    // (T bytes, UTF-8) and its HTML (H bytes after it): a selection of the bridge's (wl_data_source) with the serial of the
+    // receive N TYPE" (wl_data_offer.receive): text, HTML, links and files (text/uri-list, the document portal's FileTransfer)
+    // and images. An app's clip comes from the broker as "clip set T H U K I TYPE" with a memfd of its text (T bytes, UTF-8),
+    // its HTML (H bytes after it), its links (U bytes of text/uri-list), its files' FileTransfer key (K bytes) and an image
+    // (I bytes of TYPE): a selection of the bridge's (wl_data_source) with the serial of the
     // last input on a window of Android's; without the keyboard on one the compositor takes none (Wayland's rule), the clip
     // stays in the world. When a program of the desktop replaces the bridge's selection, the broker hears "clip lost".
     // Drag and drop (the same protocol's enter, motion and drop; owner's decision 17.12.2026, B) through the broker's
     // ahl.DesktopDrag: a drag of the desktop over a window of Android's is told as "drag enter N X Y TYPES", "drag move N X
     // Y" (display pixels), "drag leave N", "drag drop N X Y"; the broker answers "drag accept N 1|0" (a window there takes
     // drags: wl_data_offer.accept), reads with "drag receive N TYPE" and a pipe, ends it with "drag done N 1|0" (consumed:
-    // wl_data_offer.finish). An app's drag that may leave its window comes as "drag start T U" with a memfd of its text (T
-    // bytes) and text/uri-list (U bytes after it): when the pointer leaves the app's window with the button held, the bridge
-    // carries it on as the desktop's drag (wl_data_device.start_drag with the press's serial) and says "drag out"; the
-    // pointer's button stays held for Android until the broker ended Android's drag ("drag released")
+    // wl_data_offer.finish). An app's drag that may leave its window comes as "drag start T U K" with a memfd of its text (T
+    // bytes), text/uri-list (U bytes after it) and its files' FileTransfer key (K bytes after those): when the pointer leaves
+    // the app's window with the button held, the bridge carries it on as the desktop's drag (wl_data_device.start_drag with
+    // the press's serial, copy; the app's drag shadow as its icon, W x H pixels after them with the touch point X Y: "drag
+    // start T U K P W H X Y", P its offset) and says "drag out"; the pointer's button stays held for Android until the broker ended
+    // Android's drag ("drag released"); "drag gone" when the desktop's drag made of it ended
     wl_data_device_manager* dataDevices = nullptr;
     wl_data_device* dataDevice = nullptr;
     std::map<wl_data_offer*, std::vector<std::string>> offers;   // the desktop's offers as announced (data_offer), their types
@@ -466,11 +551,17 @@ struct WaylandFrameComposer::State {
     int32_t dragTask = 0;                      // ... the window it is over
     double dragX = 0, dragY = 0;               // ... where on it (logical)
     std::map<uint32_t, wl_data_offer*> dropped;   // drags dropped on a window of Android's, until the broker's "drag done"
-    struct DragOut {   // an app's drag that may leave its window: its text and links in a memfd
+    struct DragOut {   // an app's drag that may leave its window: its text, links and files' transfer key in a memfd
         std::shared_ptr<::android::base::unique_fd> fd;
-        size_t text = 0, uris = 0;
+        size_t text = 0, uris = 0, key = 0;
         int32_t task = 0;   // the window the pointer's press is on
+        size_t iconAt = 0;  // its shadow in the memfd from there: W x H premultiplied ARGB8888, the touch point at X Y
+        int32_t iconW = 0, iconH = 0, iconX = 0, iconY = 0;
     };
+    wl_surface* dragIcon = nullptr;            // the shadow of the app's drag that went to the desktop, its drag icon
+    wp_viewport* dragIconViewport = nullptr;
+    wl_buffer* dragIconBuffer = nullptr;
+    void dragIconGone();
     std::optional<DragOut> dragOut;            // armed while the press lasts ("drag start")
     std::map<wl_data_source*, DragOut> dragSources;   // the desktop's drags made of apps' drags, until they end
     bool dragHeld = false;                     // the pointer's buttons stay held for Android until "drag released"
@@ -479,9 +570,14 @@ struct WaylandFrameComposer::State {
     void dragOutOf(Task* t);
     void releaseHeld();
     uint32_t selectionNo = 0;                  // the number of the selection told last ("clip offer N")
-    struct ClipOut {   // the world's clip as the bridge's selection: its text and HTML in a memfd
+    struct ClipOut {   // the world's clip as the bridge's selection: its text, HTML, links, files' key and image in a memfd
         std::shared_ptr<::android::base::unique_fd> fd;
-        size_t text = 0, html = 0;
+        size_t text = 0, html = 0, uris = 0, key = 0, image = 0;
+        std::string imageType;
+        bool sameTypes(const ClipOut& o) const {
+            return (text > 0) == (o.text > 0) && (html > 0) == (o.html > 0) && (uris > 0) == (o.uris > 0) &&
+                   (key > 0) == (o.key > 0) && (image > 0 ? imageType : "") == (o.image > 0 ? o.imageType : "");
+        }
     };
     std::map<wl_data_source*, ClipOut> clipSources;   // made by "clip set", until cancelled
     wl_data_source* clipSource = nullptr;              // the one set last, while the desktop's selection is it
@@ -682,11 +778,25 @@ void toplevelConfigure(void* data, xdg_toplevel*, int32_t width, int32_t height,
         }
     }
 }
+// The desktop closes a window: a task's is removed (the broker); a system dialog's gets Back, as its Escape key does
+// (Dialog.cancel: the crash dialog closes the app as its button does; one that cannot be cancelled, the ANR dialog, stays
+// and is answered in it). Back goes to Android's focused window: told only while the dialog is the top one of Android's
+// windows and the desktop's active one, else answered in the dialog
 void toplevelClose(void* data, xdg_toplevel*) {
     auto* t = static_cast<State::Task*>(data);
-    if (t->system()) {   // a dialog of the system is answered in it (its buttons), as on a device
-        ALOGI("hwc3-wayland: task %d: the desktop's close of a system dialog: answered in the dialog", t->id);
-        return;
+    if (t->system()) {
+        bool top = true;
+        {
+            std::scoped_lock l(t->st->mu);
+            for (auto& [id, o] : t->st->tasks)
+                if (o.get() != t && o->toplevel != nullptr && !o->covered() && o->z > t->z) top = false;
+        }
+        if (!top || !t->activated) {
+            ALOGI("hwc3-wayland: task %d: the desktop's close of a system dialog %s: answered in the dialog", t->id,
+                  top ? "not active" : "below another window of Android's");
+            return;
+        }
+        ALOGI("hwc3-wayland: task %d: the desktop's close of a system dialog: Back to it", t->id);
     }
     t->st->tell("close %d", t->id);
 }
@@ -913,9 +1023,14 @@ const wl_keyboard_listener kKeyboardL = {keyboardKeymap, keyboardEnter, keyboard
 // ---- the clipboard (State::selectionOffer): the desktop's offers, its selection, the bridge's selection
 
 // the types of a selection the broker takes: text (UTF-8 first, as GTK and Qt offer it; the X11 names Xwayland's programs
-// offer) and HTML; others are not told
-constexpr const char* kClipTypes[] = {"text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "TEXT", "STRING", "text/html"};
+// offer), HTML, links and files (text/uri-list, and a file manager's files for a sandboxed program as the document portal's
+// FileTransfer) and images; others are not told
+constexpr const char* kClipTypes[] = {"text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "TEXT", "STRING", "text/html",
+                                      "text/uri-list", "application/vnd.portal.filetransfer",
+                                      "image/png", "image/jpeg", "image/webp", "image/gif", "image/bmp"};
 constexpr const char* kClipTextTypes[] = {"text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "TEXT", "STRING"};
+// the files of a drag as a FileTransfer of the document portal: its key (what a sandboxed program offers and takes)
+constexpr const char* kFileTransfer = "application/vnd.portal.filetransfer";
 
 void offerType(void* data, wl_data_offer* o, const char* type) {
     auto* st = static_cast<State*>(data);
@@ -1018,7 +1133,7 @@ void dataSelection(void* data, wl_data_device*, wl_data_offer* o) {
     for (const char* k : kClipTypes)
         if (std::find(offered.begin(), offered.end(), k) != offered.end()) types += std::string(" ") + k;
     if (types.empty()) {
-        ALOGI("hwc3-wayland: the desktop's clipboard has no text (%zu types): not taken", st->offers[o].size());
+        ALOGI("hwc3-wayland: the desktop's clipboard has no text, links, files or image (%zu types): not taken", st->offers[o].size());
         return;
     }
     st->tell("clip offer %u%s", ++st->selectionNo, types.c_str());
@@ -1033,10 +1148,13 @@ void sourceSend(void* data, wl_data_source* s, const char* type, int32_t fd) {
     ::android::base::unique_fd out(fd);
     auto it = st->clipSources.find(s);
     if (it == st->clipSources.end()) return;
-    const bool html = !strcmp(type, "text/html");
     const State::ClipOut c = it->second;
-    const off_t from = html ? static_cast<off_t>(c.text) : 0;
-    const size_t n = html ? c.html : c.text;
+    const bool html = !strcmp(type, "text/html"), uris = !strcmp(type, "text/uri-list"), key = !strcmp(type, kFileTransfer),
+               image = c.image > 0 && c.imageType == type;
+    const size_t at[] = {0, c.text, c.text + c.html, c.text + c.html + c.uris, c.text + c.html + c.uris + c.key};
+    const int k = image ? 4 : key ? 3 : uris ? 2 : html ? 1 : 0;
+    const off_t from = static_cast<off_t>(at[k]);
+    const size_t n = image ? c.image : key ? c.key : uris ? c.uris : html ? c.html : c.text;
     ALOGI("hwc3-wayland: the desktop reads the world's clip as %s: %zu bytes", type, n);
     std::thread([c, from, n, out = std::move(out)] {
         (void)fcntl(out.get(), F_SETFL, fcntl(out.get(), F_GETFL) & ~O_NONBLOCK);   // (the reader's pipe may be non-blocking)
@@ -1068,17 +1186,17 @@ void sourceAction(void*, wl_data_source*, uint32_t) {}
 const wl_data_source_listener kSource = {sourceTarget, sourceSend, sourceCancelled, sourceDropPerformed, sourceDropFinished,
                                          sourceAction};
 
-// an app's drag carried on as the desktop's (State::dragOutOf): a program of the desktop reads its text or its links (a thread
-// of its own, as the clip's)
+// an app's drag carried on as the desktop's (State::dragOutOf): a program of the desktop reads its text, its links or its
+// files' transfer key (a thread of its own, as the clip's)
 void dragSourceSend(void* data, wl_data_source* s, const char* type, int32_t fd) {
     auto* st = static_cast<State*>(data);
     ::android::base::unique_fd out(fd);
     auto it = st->dragSources.find(s);
     if (it == st->dragSources.end()) return;
-    const bool uris = !strcmp(type, "text/uri-list");
+    const bool uris = !strcmp(type, "text/uri-list"), key = !strcmp(type, kFileTransfer);
     const State::DragOut d = it->second;
-    const off_t from = uris ? static_cast<off_t>(d.text) : 0;
-    const size_t n = uris ? d.uris : d.text;
+    const off_t from = key ? static_cast<off_t>(d.text + d.uris) : uris ? static_cast<off_t>(d.text) : 0;
+    const size_t n = key ? d.key : uris ? d.uris : d.text;
     ALOGI("hwc3-wayland: the desktop reads an app's drag as %s: %zu bytes", type, n);
     std::thread([d, from, n, out = std::move(out)] {
         (void)fcntl(out.get(), F_SETFL, fcntl(out.get(), F_GETFL) & ~O_NONBLOCK);
@@ -1099,6 +1217,8 @@ void dragSourceEnd(State* st, wl_data_source* s, const char* how) {
     ALOGI("hwc3-wayland: an app's drag on the desktop %s", how);
     st->dragSources.erase(s);
     wl_data_source_destroy(s);
+    st->dragIconGone();
+    st->tell("drag gone");   // (its files' transfer ends with it)
 }
 void dragSourceCancelled(void* data, wl_data_source* s) { dragSourceEnd(static_cast<State*>(data), s, "ended: not taken"); }
 void dragSourceDropPerformed(void*, wl_data_source*) { ALOGI("hwc3-wayland: an app's drag on the desktop dropped"); }
@@ -1255,6 +1375,15 @@ void dmabufModifier(void* data, zwp_linux_dmabuf_v1*, uint32_t format, uint32_t 
 }
 const zwp_linux_dmabuf_v1_listener kDmabuf = {dmabufFormat, dmabufModifier};
 
+// ---- color-representation-v1: the matrix coefficients and ranges the compositor takes for YCbCr buffers (at the bind)
+
+void colorAlphaMode(void*, wp_color_representation_manager_v1*, uint32_t) {}
+void colorCoefficients(void* data, wp_color_representation_manager_v1*, uint32_t coefficients, uint32_t range) {
+    static_cast<State*>(data)->ycbcrTaken.insert({coefficients, range});
+}
+void colorDone(void*, wp_color_representation_manager_v1*) {}
+const wp_color_representation_manager_v1_listener kColorReps = {colorAlphaMode, colorCoefficients, colorDone};
+
 // ---- registry
 
 void global(void* data, wl_registry* r, uint32_t name, const char* iface, uint32_t version) {
@@ -1280,6 +1409,11 @@ void global(void* data, wl_registry* r, uint32_t name, const char* iface, uint32
         st->activation = static_cast<xdg_activation_v1*>(bind(&xdg_activation_v1_interface, 1));
     } else if (!strcmp(iface, xdg_toplevel_icon_manager_v1_interface.name)) {
         st->icons = static_cast<xdg_toplevel_icon_manager_v1*>(bind(&xdg_toplevel_icon_manager_v1_interface, 1));
+    } else if (!strcmp(iface, wp_color_representation_manager_v1_interface.name)) {
+        st->colorReps = static_cast<wp_color_representation_manager_v1*>(bind(&wp_color_representation_manager_v1_interface, 1));
+        wp_color_representation_manager_v1_add_listener(st->colorReps, &kColorReps, st);
+    } else if (!strcmp(iface, wp_alpha_modifier_v1_interface.name)) {
+        st->alphaModifier = static_cast<wp_alpha_modifier_v1*>(bind(&wp_alpha_modifier_v1_interface, 1));
     } else if (!strcmp(iface, wp_presentation_interface.name)) {
         st->presentation = static_cast<wp_presentation*>(bind(&wp_presentation_interface, 1));
         wp_presentation_add_listener(st->presentation, &kPresentation, st);
@@ -1778,12 +1912,14 @@ void State::refuse(int32_t id) {
 
 // the broker's lines of the clipboard (ahl.DesktopClipboard; State::selectionOffer): "clip receive N TYPE" with the write end
 // of a pipe: the desktop's selection N in that type into it (wl_data_offer.receive; a selection replaced since: the pipe is
-// closed, the broker reads nothing); "clip set T H" with a memfd: the world's clip as the desktop's selection, text (T bytes)
-// and, if H > 0, HTML (H bytes after it)
+// closed, the broker reads nothing); "clip set T H U K I TYPE" with a memfd: the world's clip as the desktop's selection, in
+// this order text (T bytes), HTML (H), text/uri-list (U), its files' FileTransfer key (K) and an image of TYPE (I); a type
+// with 0 bytes is not offered
 void State::clipLine(const std::string& line) {
     uint32_t no = 0;
     char type[64];
-    size_t text = 0, html = 0;
+    size_t text = 0, html = 0, uris = 0, key = 0, image = 0;
+    char imageType[64] = "";
     if (sscanf(line.c_str(), "clip receive %u %63s", &no, type) == 2) {
         if (received.empty()) {
             ALOGE("hwc3-wayland: %s without its pipe", line.c_str());
@@ -1799,7 +1935,11 @@ void State::clipLine(const std::string& line) {
         ALOGI("hwc3-wayland: the broker reads the desktop's selection %u as %s", no, type);
         return;
     }
-    if (sscanf(line.c_str(), "clip set %zu %zu", &text, &html) == 2) {
+    if (sscanf(line.c_str(), "clip set %zu %zu %zu %zu %zu %63s", &text, &html, &uris, &key, &image, imageType) >= 2) {
+        if (image > 0 && strncmp(imageType, "image/", 6) != 0) {
+            ALOGE("hwc3-wayland: %s: no image type", line.c_str());
+            return;
+        }
         if (received.empty()) {
             ALOGE("hwc3-wayland: %s without its memfd", line.c_str());
             return;
@@ -1807,7 +1947,8 @@ void State::clipLine(const std::string& line) {
         auto fd = std::make_shared<::android::base::unique_fd>(std::move(received.front()));
         received.pop_front();
         struct stat sb;
-        if (fstat(fd->get(), &sb) != 0 || static_cast<size_t>(sb.st_size) < text + html) {
+        const ClipOut out{fd, text, html, uris, key, image, image > 0 ? imageType : ""};
+        if (fstat(fd->get(), &sb) != 0 || static_cast<size_t>(sb.st_size) < text + html + uris + key + image) {
             ALOGE("hwc3-wayland: %s: the memfd has not that much", line.c_str());
             return;
         }
@@ -1817,24 +1958,29 @@ void State::clipLine(const std::string& line) {
             return;
         }
         if (clipSource != nullptr && seatSerial == clipSerial && clipSources.count(clipSource) != 0 &&
-            (html > 0) == (clipSources[clipSource].html > 0)) {
+            clipSources[clipSource].sameTypes(out)) {
             // no input since the bridge's selection was set: a compositor takes a selection only with a newer serial (Mutter),
-            // so the selection there is gives the new clip
-            clipSources[clipSource] = ClipOut{fd, text, html};
+            // so the selection there is (with the same types) gives the new clip
+            clipSources[clipSource] = out;
             ALOGI("hwc3-wayland: the world's clip is the desktop's selection: %zu bytes of text%s (its selection of serial %u)",
                   text, html > 0 ? " and HTML" : "", seatSerial);
             return;
         }
         wl_data_source* s = wl_data_device_manager_create_data_source(dataDevices);
         wl_data_source_add_listener(s, &kSource, this);
-        for (const char* k : kClipTextTypes) wl_data_source_offer(s, k);
+        if (text > 0)
+            for (const char* k : kClipTextTypes) wl_data_source_offer(s, k);
         if (html > 0) wl_data_source_offer(s, "text/html");
-        clipSources[s] = ClipOut{fd, text, html};
+        if (uris > 0) wl_data_source_offer(s, "text/uri-list");
+        if (key > 0) wl_data_source_offer(s, kFileTransfer);
+        if (image > 0) wl_data_source_offer(s, imageType);
+        clipSources[s] = out;
         wl_data_device_set_selection(dataDevice, s, seatSerial);   // (the one before: cancelled by the compositor)
         clipSource = s;
         clipSerial = seatSerial;
-        ALOGI("hwc3-wayland: the world's clip is the desktop's selection: %zu bytes of text%s (serial %u)", text,
-              html > 0 ? " and HTML" : "", seatSerial);
+        ALOGI("hwc3-wayland: the world's clip is the desktop's selection: %zu bytes of text%s%s%s%s%s (serial %u)", text,
+              html > 0 ? " and HTML" : "", uris > 0 ? ", links" : "", key > 0 ? ", files' transfer" : "",
+              image > 0 ? ", image " : "", image > 0 ? imageType : "", seatSerial);
         return;
     }
     ALOGE("hwc3-wayland: %s?", line.c_str());
@@ -1842,12 +1988,12 @@ void State::clipLine(const std::string& line) {
 
 // the broker's lines of drag and drop (ahl.DesktopDrag; State::dragOffer): "drag accept N 1|0" (a window under the desktop's
 // drag N takes drags), "drag receive N TYPE" with the write end of a pipe (the drag's data in that type), "drag done N 1|0"
-// (its end: consumed or not); "drag start T U" with a memfd (an app's drag that may leave its window: T bytes of text, U of
-// text/uri-list), "drag released" (Android's drag that went to the desktop ended: the pointer's buttons go)
+// (its end: consumed or not); "drag start T U K" with a memfd (an app's drag that may leave its window: T bytes of text, U of
+// text/uri-list, K of the key of its files' FileTransfer of the document portal), "drag released" (Android's drag that went to the desktop ended: the pointer's buttons go)
 void State::dragLine(const std::string& line) {
     uint32_t no = 0, yes = 0;
     char type[64];
-    size_t text = 0, uris = 0;
+    size_t text = 0, uris = 0, key = 0;
     if (sscanf(line.c_str(), "drag accept %u %u", &no, &yes) == 2) {
         if (no != dragNo || dragOffer == nullptr) return;   // (it left meanwhile)
         wl_data_offer_accept(dragOffer, dragSerial, yes ? dragType.c_str() : nullptr);
@@ -1879,7 +2025,9 @@ void State::dragLine(const std::string& line) {
         dropped.erase(it);
         return;
     }
-    if (sscanf(line.c_str(), "drag start %zu %zu", &text, &uris) == 2) {
+    size_t iconAt = 0;
+    int32_t iw = 0, ih = 0, ix = 0, iy = 0;
+    if (sscanf(line.c_str(), "drag start %zu %zu %zu %zu %d %d %d %d", &text, &uris, &key, &iconAt, &iw, &ih, &ix, &iy) >= 2) {
         if (received.empty()) {
             ALOGE("hwc3-wayland: %s without its memfd", line.c_str());
             return;
@@ -1887,17 +2035,23 @@ void State::dragLine(const std::string& line) {
         auto fd = std::make_shared<::android::base::unique_fd>(std::move(received.front()));
         received.pop_front();
         struct stat sb;
-        if (fstat(fd->get(), &sb) != 0 || static_cast<size_t>(sb.st_size) < text + uris) {
+        if (fstat(fd->get(), &sb) != 0 || static_cast<size_t>(sb.st_size) < text + uris + key) {
             ALOGE("hwc3-wayland: %s: the memfd has not that much", line.c_str());
             return;
+        }
+        if (iw > 0 && (iw > 4096 || ih <= 0 || ih > 4096 || iconAt % 4 != 0 ||
+                       static_cast<size_t>(sb.st_size) < iconAt + size_t{4} * static_cast<size_t>(iw) * static_cast<size_t>(ih))) {
+            ALOGE("hwc3-wayland: %s: no shadow of that size in the memfd: no icon", line.c_str());
+            iw = 0;
         }
         if (pointerTask == nullptr || buttons == 0 || dataDevice == nullptr) {   // (the press ended meanwhile)
             ALOGI("hwc3-wayland: an app's drag: no press of the pointer on a window of Android's: it stays Android's");
             return;
         }
-        dragOut = DragOut{fd, text, uris, pointerTask->id};
-        ALOGI("hwc3-wayland: an app's drag on task %d may leave its window: %zu bytes of text, %zu of links", pointerTask->id,
-              text, uris);
+        dragOut = DragOut{fd, text, uris, key, pointerTask->id, iconAt, iw > 0 ? iw : 0, iw > 0 ? ih : 0, ix, iy};
+        ALOGI("hwc3-wayland: an app's drag on task %d may leave its window: %zu bytes of text, %zu of links, %zu of a transfer, "
+              "a shadow of %dx%d",
+              pointerTask->id, text, uris, key, dragOut->iconW, dragOut->iconH);
         return;
     }
     if (line == "drag released") {
@@ -1918,13 +2072,40 @@ void State::dragOutOf(Task* t) {
     if (d.text > 0)
         for (const char* k : kClipTextTypes) wl_data_source_offer(s, k);
     if (d.uris > 0) wl_data_source_offer(s, "text/uri-list");
+    if (d.key > 0) wl_data_source_offer(s, kFileTransfer);
     wl_data_source_set_actions(s, WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY);
     dragSources[s] = d;
-    wl_data_device_start_drag(dataDevice, s, t->surface, nullptr, t->pressSerial);
+    // its icon: the app's shadow (a surface of the drag's role), its touch point at the pointer's hotspot
+    dragIconGone();
+    if (d.iconW > 0 && shm != nullptr) {
+        wl_shm_pool* pool = wl_shm_create_pool(shm, d.fd->get(), static_cast<int32_t>(d.iconAt + size_t{4} * static_cast<size_t>(d.iconW) * static_cast<size_t>(d.iconH)));
+        dragIconBuffer = wl_shm_pool_create_buffer(pool, static_cast<int32_t>(d.iconAt), d.iconW, d.iconH, d.iconW * 4, WL_SHM_FORMAT_ARGB8888);
+        wl_shm_pool_destroy(pool);
+        dragIcon = wl_compositor_create_surface(compositor);
+        if (viewporter != nullptr) dragIconViewport = wp_viewporter_get_viewport(viewporter, dragIcon);
+    }
+    wl_data_device_start_drag(dataDevice, s, t->surface, dragIcon, t->pressSerial);
+    if (dragIcon != nullptr) {   // (attached after start_drag: the offset moves the icon from the hotspot, in logical units)
+        wl_surface_attach(dragIcon, dragIconBuffer, -logical(d.iconX), -logical(d.iconY));
+        if (dragIconViewport != nullptr) wp_viewport_set_destination(dragIconViewport, logical(d.iconW), logical(d.iconH));
+        wl_surface_damage_buffer(dragIcon, 0, 0, d.iconW, d.iconH);
+        wl_surface_commit(dragIcon);
+    }
     dragHeld = true;
     heldFinger = finger();
-    ALOGI("hwc3-wayland: an app's drag left its window on task %d: the desktop's drag (serial %u)", t->id, t->pressSerial);
+    ALOGI("hwc3-wayland: an app's drag left its window on task %d: the desktop's drag (serial %u)%s", t->id, t->pressSerial,
+          dragIcon != nullptr ? ", its shadow the drag icon" : "");
     tell("drag out");
+}
+
+// the drag icon of the app's drag that went to the desktop goes with it
+void State::dragIconGone() {
+    if (dragIconViewport != nullptr) wp_viewport_destroy(dragIconViewport);
+    if (dragIcon != nullptr) wl_surface_destroy(dragIcon);
+    if (dragIconBuffer != nullptr) wl_buffer_destroy(dragIconBuffer);
+    dragIcon = nullptr;
+    dragIconViewport = nullptr;
+    dragIconBuffer = nullptr;
 }
 
 // the buttons held for Android's drag that went to the desktop go (the pointer is elsewhere: no hover either)
@@ -2208,11 +2389,12 @@ void State::layout(Display* display, int64_t now) {
 // Which of a task's layers the desktop composes (AHL draft 7.3 §8, decision 9.12.2026): each as a wl_subsurface of its task's
 // window, so a window shows the layers of its task and nothing else, wherever the tasks lie on the display. A layer stays
 // in SurfaceFlinger's client target (the reason, else nullptr) when SurfaceFlinger composes it itself (shadows, blur and
-// the like), when a subsurface cannot show it the same on every desktop (core Wayland, wp_viewporter and linux-dmabuf only:
-// no plane alpha, no coverage blending, no buffer transform, no colour transform, no YCbCr buffer (its matrix and range,
-// AOSP's dataspace, are not told), a place off the desktop's logical
-// pixels at a fractional scale, a format the compositor does not take), or when it lies over such a layer of its task
-// (the client target is the window's top surface).
+// the like), when a subsurface cannot show it the same (core Wayland with its buffer transform, wp_viewporter, linux-dmabuf
+// and, where the compositor has them, alpha-modifier-v1 for a plane alpha and color-representation-v1 for a YCbCr buffer's
+// matrix and range, its dataspace's: no coverage blending, no colour transform, a place off the desktop's logical pixels at
+// a fractional scale, a format the compositor does not take, a plane alpha without alpha-modifier-v1, a YCbCr buffer without
+// color-representation-v1 or of a matrix and range it does not take), or when it lies over such a layer of its task (the
+// client target is the window's top surface).
 const char* State::clientReason(Layer* layer, const std::array<int32_t, 5>& task, const std::vector<common::Rect>& below) const {
     const Composition type = layer->getCompositionType();
     if (type == Composition::CLIENT) return "SurfaceFlinger composes it";
@@ -2226,9 +2408,8 @@ const char* State::clientReason(Layer* layer, const std::array<int32_t, 5>& task
         return "off the desktop's logical pixels";
     if (type == Composition::SOLID_COLOR) return nullptr;
     if (type != Composition::DEVICE) return "its composition type";
-    if (layer->getPlaneAlpha() < 1.0f) return "a plane alpha";
+    if (layer->getPlaneAlpha() < 1.0f && alphaModifier == nullptr) return "a plane alpha (the compositor has no alpha-modifier-v1)";
     if (layer->getBlendMode() == common::BlendMode::COVERAGE) return "coverage blending";
-    if (layer->getTransform() != common::Transform::NONE) return "a buffer transform";
     if (const auto& m = layer->getColorTransform()) {
         for (size_t i = 0; i < 16; i++)
             if (std::fabs((*m)[i] - (i % 5 == 0 ? 1.0f : 0.0f)) > 1e-6f) return "a colour transform";
@@ -2237,7 +2418,11 @@ const char* State::clientReason(Layer* layer, const std::array<int32_t, 5>& task
     if (handle == nullptr) return "no buffer";
     const auto* ch = reinterpret_cast<const cros_gralloc_handle*>(handle);
     const uint32_t format = layer->getBlendMode() == common::BlendMode::NONE ? opaqueFormat(ch->format) : ch->format;
-    if (isYcbcr(ch->format)) return "a YCbCr buffer";
+    if (isYcbcr(ch->format)) {
+        if (colorReps == nullptr) return "a YCbCr buffer (the compositor has no color-representation-v1)";
+        const auto cr = ycbcrOf(layer->getDataspace());
+        if (cr.first == 0 || ycbcrTaken.count(cr) == 0) return "a YCbCr buffer of a matrix and range the compositor does not take";
+    }
     if (formats.count({format, ch->format_modifier}) == 0) return "a format the compositor does not take";
     const common::FRect c = layer->getSourceCrop();
     if (c.left < 0 || c.top < 0 || c.right > ch->width || c.bottom > ch->height || c.right - c.left < 1 || c.bottom - c.top < 1)
@@ -2281,6 +2466,9 @@ State::Buffer* State::import(std::map<ino_t, std::unique_ptr<Buffer>>* cache, co
 
 void State::dropSurface(Plane* p) {
     if (p->surface == nullptr) return;
+    if (p->alphaSurface != nullptr) wp_alpha_modifier_surface_v1_destroy(p->alphaSurface);
+    if (p->colorSurface != nullptr) wp_color_representation_surface_v1_destroy(p->colorSurface);
+    p->alphaSurface = nullptr, p->colorSurface = nullptr;
     wp_viewport_destroy(p->viewport);
     wl_subsurface_destroy(p->sub);
     wl_surface_destroy(p->surface);
@@ -2328,6 +2516,25 @@ void State::update(Plane* p, Layer* layer, std::vector<std::pair<int64_t, Buffer
         }
         const common::FRect c = layer->getSourceCrop();
         if (c != p->crop) p->crop = c, p->dirty = true;
+        if (ch != nullptr && (ch->width != p->bufferWidth || ch->height != p->bufferHeight))
+            p->bufferWidth = ch->width, p->bufferHeight = ch->height, p->dirty = true;
+        const auto cr = ch != nullptr && isYcbcr(ch->format) ? ycbcrOf(layer->getDataspace()) : std::pair<uint32_t, uint32_t>{0, 0};
+        if (cr.first != p->coefficients || cr.second != p->range) {
+            ALOGI("hwc3-wayland: layer %" PRId64 ": YCbCr matrix %u range %u (color-representation-v1; dataspace 0x%x)",
+                  layer->getId(), cr.first, cr.second, static_cast<uint32_t>(layer->getDataspace()));
+            p->coefficients = cr.first, p->range = cr.second, p->dirty = true;
+        }
+        const common::Transform transform = layer->getTransform();
+        const float alpha = std::clamp(layer->getPlaneAlpha(), 0.0f, 1.0f);
+        if (transform != p->transform || alpha != p->alpha) {
+            if (transform != p->transform)
+                ALOGI("hwc3-wayland: layer %" PRId64 ": buffer transform %d (Wayland's %u)", layer->getId(),
+                      static_cast<int32_t>(transform), waylandTransform(transform));
+            if ((alpha < 1.0f) != (p->alpha < 1.0f))   // (not each step of an animation)
+                ALOGI("hwc3-wayland: layer %" PRId64 ": plane alpha %.2f (alpha-modifier-v1)", layer->getId(),
+                      static_cast<double>(alpha));
+            p->transform = transform, p->alpha = alpha, p->dirty = true;
+        }
     }
     if (p->dirty) {
         auto it = tasks.find(task);
@@ -2363,6 +2570,7 @@ void State::commit(Task* t) {
             p->surface = wl_compositor_create_surface(compositor);
             p->sub = wl_subcompositor_get_subsurface(subcompositor, p->surface, t->surface);
             p->viewport = wp_viewporter_get_viewport(viewporter, p->surface);
+            if (alphaModifier != nullptr) p->alphaSurface = wp_alpha_modifier_v1_get_surface(alphaModifier, p->surface);
             wl_region* none = wl_compositor_create_region(compositor);   // the pointer is on the toplevel's surface
             wl_surface_set_input_region(p->surface, none);
             wl_region_destroy(none);
@@ -2375,6 +2583,10 @@ void State::commit(Task* t) {
             wl_surface_attach(p->surface, p->pixel.wl, 0, 0);
             wl_surface_damage_buffer(p->surface, 0, 0, 1, 1);
             wp_viewport_set_source(p->viewport, wl_fixed_from_int(-1), wl_fixed_from_int(-1), wl_fixed_from_int(-1), wl_fixed_from_int(-1));
+            wl_surface_set_buffer_transform(p->surface, WL_OUTPUT_TRANSFORM_NORMAL);
+            if (p->alphaSurface != nullptr) wp_alpha_modifier_surface_v1_set_multiplier(p->alphaSurface, UINT32_MAX);
+            if (p->colorSurface != nullptr) wp_color_representation_surface_v1_destroy(p->colorSurface);   // RGB
+            p->colorSurface = nullptr;
         } else {
             if (p->attached != p->current) {
                 wl_surface_attach(p->surface, p->current->wl, 0, 0);
@@ -2382,8 +2594,23 @@ void State::commit(Task* t) {
                 p->current->busy = true;
                 p->attached = p->current;
             }
-            wp_viewport_set_source(p->viewport, wl_fixed_from_double(p->crop.left), wl_fixed_from_double(p->crop.top),
-                                   wl_fixed_from_double(p->crop.right - p->crop.left), wl_fixed_from_double(p->crop.bottom - p->crop.top));
+            // the crop in the buffer as the transform turns it (the viewport's source is in the surface's coordinates)
+            const common::FRect c = transformedCrop(p->crop, p->transform, static_cast<float>(p->bufferWidth),
+                                                    static_cast<float>(p->bufferHeight));
+            wl_surface_set_buffer_transform(p->surface, static_cast<int32_t>(waylandTransform(p->transform)));
+            wp_viewport_set_source(p->viewport, wl_fixed_from_double(c.left), wl_fixed_from_double(c.top),
+                                   wl_fixed_from_double(c.right - c.left), wl_fixed_from_double(c.bottom - c.top));
+            // a YCbCr buffer's matrix and range (validateDisplay: one the compositor takes); an RGB buffer has none (unset)
+            if (p->coefficients != 0) {
+                if (p->colorSurface == nullptr) p->colorSurface = wp_color_representation_manager_v1_get_surface(colorReps, p->surface);
+                wp_color_representation_surface_v1_set_coefficients_and_range(p->colorSurface, p->coefficients, p->range);
+            } else if (p->colorSurface != nullptr) {
+                wp_color_representation_surface_v1_destroy(p->colorSurface);
+                p->colorSurface = nullptr;
+            }
+            if (p->alphaSurface != nullptr)   // the plane alpha, as SurfaceFlinger's blending applies it (validateDisplay)
+                wp_alpha_modifier_surface_v1_set_multiplier(
+                        p->alphaSurface, static_cast<uint32_t>(std::lround(static_cast<double>(p->alpha) * UINT32_MAX)));
         }
         wp_viewport_set_destination(p->viewport, logical(p->frame.right - p->frame.left), logical(p->frame.bottom - p->frame.top));
         wl_subsurface_set_position(p->sub, m + static_cast<int32_t>(std::lround((p->frame.left - t->x) / scale)),

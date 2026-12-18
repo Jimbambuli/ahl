@@ -35,6 +35,8 @@ public class Main extends Activity {
         label.setTextSize(24);
         EditText edit = new EditText(this);
         edit.setHint("Type here");
+        // its focus (clipboard.sh: a click of the desktop's pointer into it, then Ctrl+V)
+        edit.setOnFocusChangeListener((v, f) -> log("edit focus " + f + " in touch mode " + v.isInTouchMode()));
         edit.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
             public void onTextChanged(CharSequence s, int a, int b, int c) {}
@@ -83,6 +85,18 @@ public class Main extends Activity {
                         | android.content.Intent.FLAG_ACTIVITY_MULTIPLE_TASK));
             }
         }, new android.content.IntentFilter("io.github.jimbambuli.ahl.hello.START_HIDDEN"), RECEIVER_EXPORTED);
+        // layers of their own over the window (window.sh, G4): two surfaces with a buffer transform (a quarter turn clockwise;
+        // a horizontal flip, then the turn) of a picture in quarters, a third green one at half its alpha, each above the
+        // window (setZOrderOnTop), asked by the shell's broadcast (again: they go)
+        registerReceiver(new android.content.BroadcastReceiver() {
+            @Override public void onReceive(android.content.Context c, android.content.Intent in) { layers(l); }
+        }, new android.content.IntentFilter("io.github.jimbambuli.ahl.hello.LAYERS"), RECEIVER_EXPORTED);
+        // a layer of YCbCr pixels over the window (window.sh, G17): a surface of 64x64 pixels (shown 128x128) written through an
+        // ImageWriter as YUV_420_888 in BT.601's limited range (DataSpace BT601_625): red (Y 81, Cb 90, Cr 240), asked by the
+        // shell's broadcast (again: it goes)
+        registerReceiver(new android.content.BroadcastReceiver() {
+            @Override public void onReceive(android.content.Context c, android.content.Intent in) { yuv(l); }
+        }, new android.content.IntentFilter("io.github.jimbambuli.ahl.hello.YUV"), RECEIVER_EXPORTED);
         // its task moved to the back by the app (Activity.moveTaskToBack, as an app does on Back at its root), asked by the
         // shell's broadcast (window.sh: the desktop minimizes the window)
         registerReceiver(new android.content.BroadcastReceiver() {
@@ -110,17 +124,41 @@ public class Main extends Activity {
             }
         }, new android.content.IntentFilter("io.github.jimbambuli.ahl.hello.BACK_CALLBACK"), RECEIVER_EXPORTED);
         // the clipboard (clipboard.sh), asked by the shell's broadcast: what the app reads of it (ClipboardService: null while
-        // its window has no focus), or a clip of text and HTML it sets (extra "set")
+        // its window has no focus), or a clip of text and HTML it sets (extra "set"), of its own file NAME (extra "file": a PNG
+        // it draws for NAME.png, else the text "file-content-R6e"; its provider Files, which ClipboardService grants the reader)
         registerReceiver(new android.content.BroadcastReceiver() {
             @Override public void onReceive(android.content.Context c, android.content.Intent in) {
                 android.content.ClipboardManager cm = getSystemService(android.content.ClipboardManager.class);
-                String set = in.getStringExtra("set");
+                String set = in.getStringExtra("set"), file = in.getStringExtra("file");
                 if (set != null) {
                     cm.setPrimaryClip(android.content.ClipData.newHtmlText("hello", set, "<b>" + set + "</b>"));
                     log("clip set \"" + set + "\" task " + getTaskId());
                     return;
                 }
+                if (file != null) {
+                    try (java.io.FileOutputStream o = new java.io.FileOutputStream(new java.io.File(getFilesDir(), file))) {
+                        if (file.endsWith(".png")) {
+                            android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(40, 30, android.graphics.Bitmap.Config.ARGB_8888);
+                            b.eraseColor(0xff2a7f62);
+                            b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, o);
+                        } else o.write("file-content-R6e\n".getBytes());
+                    } catch (java.io.IOException e) { log("clip file " + e); return; }
+                    android.net.Uri u = android.net.Uri.parse("content://io.github.jimbambuli.ahl.hello.files/" + file);
+                    cm.setPrimaryClip(android.content.ClipData.newUri(getContentResolver(), file, u));
+                    log("clip set file " + file + " " + cm.getPrimaryClipDescription().getMimeType(0) + " task " + getTaskId());
+                    return;
+                }
                 android.content.ClipData d = cm.getPrimaryClip();
+                android.net.Uri u = d == null ? null : d.getItemAt(0).getUri();
+                if (u != null) {   // a file or an image: what the app reads of it with the clip's grant
+                    String what;
+                    try (java.io.InputStream i = getContentResolver().openInputStream(u)) {
+                        byte[] b = i.readAllBytes();
+                        what = b.length + " bytes " + (b.length > 8 && b[0] == (byte) 0x89 && b[1] == 'P' ? "png" : new String(b).trim());
+                    } catch (Exception e) { what = e.toString(); }
+                    log("clip read uri " + d.getDescription().getMimeType(0) + " " + what + " task " + getTaskId());
+                    return;
+                }
                 log("clip read " + (d == null ? "null" : "\"" + d.getItemAt(0).getText() + "\" html " + d.getItemAt(0).getHtmlText()) + " task " + getTaskId());
             }
         }, new android.content.IntentFilter("io.github.jimbambuli.ahl.hello.CLIP"), RECEIVER_EXPORTED);
@@ -301,6 +339,95 @@ public class Main extends Activity {
     }
 
     private android.widget.PopupWindow popup;
+
+    // a row of three surfaces of 128x192 pixels at the window's top (layers): their buffers of 96x64 pixels turned a quarter
+    // show 64x96, drawn twice as large; asked again, the row goes. Transforms as ANativeWindow's (SurfaceControl's
+    // BUFFER_TRANSFORM_*): 4 a quarter turn clockwise, 5 a horizontal flip, then the turn
+    private void layers(LinearLayout l) {
+        android.view.View had = l.findViewWithTag("layers");
+        if (had != null) {   // asked again: they go
+            l.removeView(had);
+            log("layers removed task " + getTaskId());
+            return;
+        }
+        LinearLayout row = new LinearLayout(this);
+        row.setTag("layers");
+        row.addView(layer(4, false), new LinearLayout.LayoutParams(128, 192));
+        android.view.View gap = new android.view.View(this);
+        row.addView(gap, new LinearLayout.LayoutParams(32, 192));
+        row.addView(layer(5, false), new LinearLayout.LayoutParams(128, 192));
+        android.view.View gap2 = new android.view.View(this);
+        row.addView(gap2, new LinearLayout.LayoutParams(32, 192));
+        row.addView(layer(0, true), new LinearLayout.LayoutParams(128, 192));
+        l.addView(row, 0);
+        log("layers asked task " + getTaskId());
+    }
+
+    private android.media.ImageWriter yuvWriter;
+
+    private void yuv(LinearLayout l) {
+        android.view.View had = l.findViewWithTag("yuv");
+        if (had != null) {
+            l.removeView(had);
+            if (yuvWriter != null) yuvWriter.close();
+            yuvWriter = null;
+            log("yuv removed task " + getTaskId());
+            return;
+        }
+        final android.view.SurfaceView v = new android.view.SurfaceView(this);
+        v.setTag("yuv");
+        v.setZOrderOnTop(true);
+        v.getHolder().setFixedSize(64, 64);
+        v.getHolder().addCallback(new android.view.SurfaceHolder.Callback() {
+            @Override public void surfaceCreated(android.view.SurfaceHolder h) {}
+            @Override public void surfaceChanged(android.view.SurfaceHolder h, int format, int w, int ht) {
+                boolean drawn = false;
+                try {   // (the writer stays until the surface goes: its buffer is the one shown)
+                    if (yuvWriter != null) yuvWriter.close();
+                    // (the image's format, not the builder's hardware buffer format: a data space on the builder takes the latter)
+                    android.media.ImageWriter iw = yuvWriter = new android.media.ImageWriter.Builder(h.getSurface()).setWidthAndHeight(64, 64)
+                            .setImageFormat(android.graphics.ImageFormat.YUV_420_888).setMaxImages(2).build();
+                    android.media.Image img = iw.dequeueInputImage();
+                    img.setDataSpace(android.hardware.DataSpace.DATASPACE_BT601_625);
+                    android.media.Image.Plane[] p = img.getPlanes();
+                    byte[] value = {81, 90, (byte) 240};
+                    for (int i = 0; i < 3; i++) {
+                        int size = i == 0 ? 64 : 32;
+                        java.nio.ByteBuffer b = p[i].getBuffer();
+                        for (int y = 0; y < size; y++)
+                            for (int x = 0; x < size; x++) b.put(y * p[i].getRowStride() + x * p[i].getPixelStride(), value[i]);
+                    }
+                    iw.queueInputImage(img);
+                    drawn = true;
+                } catch (RuntimeException e) { log("yuv failed " + e); }
+                log("yuv drawn " + drawn + " " + w + "x" + ht + " task " + getTaskId());
+            }
+            @Override public void surfaceDestroyed(android.view.SurfaceHolder h) {}
+        });
+        l.addView(v, 0, new LinearLayout.LayoutParams(128, 128));
+        log("yuv asked task " + getTaskId());
+    }
+
+    private android.view.SurfaceView layer(final int transform, final boolean half) {
+        final android.view.SurfaceView v = new android.view.SurfaceView(this);
+        v.setZOrderOnTop(true);
+        if (half) v.setAlpha(0.5f);
+        // the surface's size as the turned buffer has it (BLASTBufferQueue takes only buffers of that size), scaled to the view
+        boolean turned = (transform & 4) != 0;
+        v.getHolder().setFixedSize(turned ? 64 : 96, turned ? 96 : 64);
+        v.getHolder().addCallback(new android.view.SurfaceHolder.Callback() {
+            @Override public void surfaceCreated(android.view.SurfaceHolder h) {}
+            @Override public void surfaceChanged(android.view.SurfaceHolder h, int format, int w, int ht) {
+                int[] p = new int[2];
+                v.getLocationInWindow(p);
+                log("layer transform " + transform + " alpha " + v.getAlpha() + " drawn "
+                        + Native.quarters(h.getSurface(), transform, 96, 64, half) + " at " + p[0] + "," + p[1] + " " + w + "x" + ht
+                        + " task " + getTaskId());
+            }
+            @Override public void surfaceDestroyed(android.view.SurfaceHolder h) {}
+        });
+        return v;
+    }
 
     private android.view.View coloured(int colour) {
         android.view.View v = new android.view.View(this);

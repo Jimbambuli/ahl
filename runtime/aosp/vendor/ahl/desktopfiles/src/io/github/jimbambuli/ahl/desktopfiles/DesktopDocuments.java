@@ -17,7 +17,8 @@ import java.io.FileNotFoundException;
 /**
  * The files of the desktop the broker holds for apps (document "f:N"). Who may read one is the Uri grant the broker
  * made (ContentProvider's permission check before any method here); no roots, nothing to browse. Each document's
- * name, type and file come from the service ahl.app_config ("document", "open").
+ * name, type and file come from the service ahl.app_config ("document", "open"). The desktop's clip with such documents is
+ * set by this package (call "clip", for the system alone).
  */
 public final class DesktopDocuments extends DocumentsProvider {
     private static final String SERVICE = "ahl.app_config";
@@ -47,6 +48,18 @@ public final class DesktopDocuments extends DocumentsProvider {
     }
 
     @Override public boolean onCreate() { return true; }
+
+    /** "clip" {clip}, for the system alone (ahl.DesktopClipboard): the desktop's selection with documents of this provider as
+     *  the clip, set by this package, their owner: ClipboardService gives the app that reads it this package's grant (the
+     *  system's uid may issue none) */
+    @Override public Bundle call(String method, String arg, Bundle extras) {
+        if (!"clip".equals(method)) return super.call(method, arg, extras);
+        if (android.os.Binder.getCallingUid() != android.os.Process.SYSTEM_UID) throw new SecurityException("clip: for the system only");
+        android.content.ClipData clip = extras == null ? null : extras.getParcelable("clip", android.content.ClipData.class);
+        if (clip == null) throw new IllegalArgumentException("clip: none");
+        getContext().getSystemService(android.content.ClipboardManager.class).setPrimaryClip(clip);
+        return null;
+    }
 
     @Override public Cursor queryRoots(String[] projection) { return new MatrixCursor(projection != null ? projection : ROOT); }
 
