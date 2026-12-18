@@ -7,7 +7,7 @@ filegroup {
 
 // Wayland protocols the bridge uses that external/wayland-protocols does not have: cursor-shape-v1 (staging, from
 // wayland-protocols 1.44, MIT; its requests name zwp_tablet_tool_v2 of external/wayland-protocols' tablet-unstable-v2) and
-// xdg-toplevel-icon-v1 and alpha-modifier-v1 (staging, from wayland-protocols 1.50, MIT).
+// xdg-toplevel-icon-v1, alpha-modifier-v1 and color-representation-v1 (staging, from wayland-protocols 1.50, MIT).
 genrule {
     name: "ahl_wayland_protocols_client_headers",
     srcs: ["protocols/cursor-shape-v1.xml"],
@@ -56,15 +56,32 @@ genrule {
     out: ["alpha-modifier-v1-protocol.c"],
 }
 
+genrule {
+    name: "ahl_wayland_protocols_color_client_header",
+    srcs: ["protocols/color-representation-v1.xml"],
+    tools: ["wayland_scanner"],
+    cmd: "$(location wayland_scanner) client-header < $(in) > $(out)",
+    out: ["color-representation-v1-client-protocol.h"],
+}
+
+genrule {
+    name: "ahl_wayland_protocols_color_code",
+    srcs: ["protocols/color-representation-v1.xml"],
+    tools: ["wayland_scanner"],
+    cmd: "$(location wayland_scanner) private-code < $(in) > $(out)",
+    out: ["color-representation-v1-protocol.c"],
+}
+
 cc_library_static {
     name: "libahl_wayland_protocols",
     vendor_available: true,
     cflags: ["-Wall", "-Wextra", "-Werror", "-fvisibility=hidden"],
-    generated_sources: ["ahl_wayland_protocols_code", "ahl_wayland_protocols_icon_code", "ahl_wayland_protocols_alpha_code"],
+    generated_sources: ["ahl_wayland_protocols_code", "ahl_wayland_protocols_icon_code", "ahl_wayland_protocols_alpha_code",
+                         "ahl_wayland_protocols_color_code"],
     generated_headers: ["ahl_wayland_protocols_client_headers", "ahl_wayland_protocols_icon_client_header",
-                        "ahl_wayland_protocols_alpha_client_header"],
+                        "ahl_wayland_protocols_alpha_client_header", "ahl_wayland_protocols_color_client_header"],
     export_generated_headers: ["ahl_wayland_protocols_client_headers", "ahl_wayland_protocols_icon_client_header",
-                               "ahl_wayland_protocols_alpha_client_header"],
+                               "ahl_wayland_protocols_alpha_client_header", "ahl_wayland_protocols_color_client_header"],
     static_libs: ["libwayland_client_static"],
     compile_multilib: "64",
 }
