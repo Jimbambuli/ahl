@@ -129,7 +129,7 @@ of the interface (`hal/fingerprint`, bionic, a sandbox of its own), decisions of
 
 | On a device | In AHL |
 |---|---|
-| the vendor's HAL on its sensor | `android.hardware.biometrics.fingerprint-service.ahl` (`IFingerprint` V4): one sensor (REAR: a reader of its own, STRONG, up to 10 fingers), `authenticate`, `enumerateEnrollments`, the lockout, the authenticator id |
+| the vendor's HAL on its sensor | `android.hardware.biometrics.fingerprint-service.ahl` (`IFingerprint` V4): one sensor (REAR: a reader of its own, WEAK, up to 10 fingers), `authenticate`, `enumerateEnrollments`, the lockout, the authenticator id |
 | the sensor itself | the fingerprint helper `ahl_fprint` (glibc, `native/fprint.c`) outside the HAL's sandbox, which starts the HAL with a socket (`ahl_fprint.h`): fprintd's default device, its fingers of the desktop's user (fprintd's finger number is the enrollment id), a verification of any enrolled finger with the device claimed (`Device.Claim`, `VerifyStart any`) until a match, a cancel or the lockout, then released |
 | the user enrolls in Settings, Android keeps the list (FingerprintUtils) | the fingers are enrolled at the desktop (F1): the framework takes the HAL's enrollments (frameworks-base-0041, `config_fingerprintHalOwnsEnrollments` in the product's overlay), at the sensor's registration and at each internal cleanup; `enroll` is refused with the product's vendor message (`fingerprint_error_vendor`: set up at the desktop); `removeEnrollments` is answered, nothing is removed at fprintd |
 | a device has a sensor: the feature | `android.hardware.fingerprint` when fprintd has a device at the world's start (`device-world.sh`; the bus starts fprintd); without fprintd, a device or (Flatpak) the right `--system-talk-name=net.reactivated.Fprint` none, and FingerprintService does not start |
@@ -143,15 +143,31 @@ Named deviations and limits:
   fprintd selected, else the first enrolled one.
 - The authentication token has no valid MAC (no shared secret with the world's KeyMint) and no secure user id: keys bound to
   the user's authentication never take it. BiometricPrompt and FingerprintManager with a CryptoObject are a named limit (F2);
-  without one they work. The sensor is declared STRONG as a device's sensor whose tokens keystore takes.
+  without one they work.
+- The sensor is WEAK (class 2; coordinator's decision of 18.12.2026), not STRONG: the match is made on the host (fprintd),
+  not in a trusted environment, and its token proves nothing to keystore. So, as on a device whose sensor is weak,
+  `BiometricManager.canAuthenticate(BIOMETRIC_STRONG)` is `BIOMETRIC_ERROR_HW_NOT_PRESENT` (12), a BiometricPrompt that
+  allows only `BIOMETRIC_STRONG` (and every one with a CryptoObject) ends at once with that error, `BIOMETRIC_WEAK` (and
+  the old `canAuthenticate()`) is 0; FingerprintManager without a CryptoObject is not concerned. A successful
+  BiometricPrompt gives keystore no token (AuthSession drops it for a weak sensor) and resets no other sensor's lockout.
 - While Android verifies, the device is claimed (F3): the desktop cannot use the reader meanwhile (its lock screen, pam_fprintd);
   a device the desktop holds is unavailable for Android (`HW_UNAVAILABLE`), as is a reader that is gone or an fprintd that
   ends while verifying.
 - The lockout is the HAL's (AOSP's interface): 5 failures in a row lock out for 30 s, 20 until `resetLockout` (whose token's MAC
-  is not checked); it lasts as long as the HAL process (the world).
+  is not checked); it lasts as long as the HAL process (the world). Because the sensor is weak, the framework keeps it longer:
+  AOSP ends a weak sensor's lockout only with a strong authentication (`AuthSessionCoordinator.resetLockoutFor` ignores the
+  HAL's end of it for a weak sensor; on a device the screen lock's credential ends it). This world has no screen lock, so
+  after 5 failures FingerprintManager and BiometricPrompt get the lockout (7) until the world's next start, while
+  `canAuthenticate(BIOMETRIC_WEAK)` says 0 again once the HAL's 30 s are over.
 - Android's user 0 is the desktop's user; other users have no fingers (no multiuser, AHL 8.3 §9).
-- BiometricPrompt needs its dialog (SystemUI's AuthController on a device); the desktop has none yet (DesktopStatusBar shows
-  no biometric dialog): an open design question (R12f). FingerprintManager, which has no dialog, works.
+- BiometricPrompt's dialog (SystemUI's AuthController on a device; owner's decision F4 a of 18.12.2026) is an Android dialog
+  in a window of its own on the desktop: AhlDesktopFiles' `DesktopBiometricPrompt`, which the broker's status bar
+  (`DesktopStatusBar`) starts for BiometricService. It has AOSP's texts (the app's title, subtitle, description and negative
+  button, else Cancel; "Touch the fingerprint sensor", "Not recognized", the fingerprint service's errors) and starts the
+  sensor when it shows, as AuthController; its negative button, Cancel, Back, a tap outside and the desktop closing its
+  window end the prompt as on a device. Not there: the device credential's views (no screen lock in this world; with
+  bp4a's fallback options AuthController shows them at a lockout, here the lockout's message ends the prompt with the
+  error, as without that flag), the app's logo and content view, the animations.
 
 ## No HAL at all: Bluetooth (a named exception)
 

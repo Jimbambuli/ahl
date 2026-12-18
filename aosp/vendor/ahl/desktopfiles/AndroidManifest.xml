@@ -3,7 +3,7 @@
      programs as targets of Android's choosers (DesktopOpen, DesktopMail): what an app opens or shares there goes to the
      desktop's OpenURI and Email portals through the broker (ahl.app_config), with the rights the target got (its grants);
      a captive portal's sign-in page goes to the desktop's browser (DesktopOpen). Android's consent to an app's screen
-     capture, then the desktop's (DesktopScreenCast). -->
+     capture, then the desktop's (DesktopScreenCast). BiometricPrompt's dialog (DesktopBiometricPrompt). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.jimbambuli.ahl.desktopfiles">
     <!-- DesktopScreenCast: the projection for the app (MediaProjectionManagerService), its dialog over no overlay (AOSP's) -->
     <uses-permission android:name="android.permission.MANAGE_MEDIA_PROJECTION" />
@@ -70,5 +70,12 @@
              vendor/ahl/overlay), then the desktop's (the ScreenCast portal) -->
         <activity android:name=".DesktopScreenCast" android:exported="true" android:theme="@android:style/Theme.Translucent.NoTitleBar"
             android:finishOnCloseSystemDialogs="true" android:launchMode="singleTop" android:excludeFromRecents="true" />
+        <!-- BiometricPrompt's dialog (SystemUI's AuthController on a device): the system's bar (the broker's DesktopStatusBar)
+             starts it for BiometricService's request, with the request's receiver; no app may (not exported). A task of its
+             own (its window on the desktop); kept through a change of the configuration (AuthController shows it again) -->
+        <activity android:name=".DesktopBiometricPrompt" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:taskAffinity="io.github.jimbambuli.ahl.desktopfiles.biometricprompt" android:finishOnCloseSystemDialogs="true"
+            android:excludeFromRecents="true"
+            android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|mcc|mnc|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode" />
     </application>
 </manifest>

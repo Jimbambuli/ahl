@@ -9,9 +9,11 @@
 // authenticate verifies any enrolled finger with the device claimed (decision F3) until a match, a cancel or the lockout;
 // the lockout is the HAL's, as AOSP's interface asks (5 failures: 30 s, 20: until resetLockout). The authentication token
 // has no valid MAC (no shared secret with the world's KeyMint): keys bound to the user's authentication do not take it, so
-// BiometricPrompt with a CryptoObject is a named limit (decision F2). Android user 0 is the desktop's user; others have no
-// fingers. Without the helper, fprintd or a device the HAL serves on and reports the sensor unavailable: it never ends by
-// itself (no restart loop, R12d).
+// BiometricPrompt with a CryptoObject is a named limit (decision F2). The sensor is WEAK (class 2, the coordinator's decision
+// of 18.12.2026): the match is the host's (fprintd), not that of a trusted environment, so no app gets BIOMETRIC_STRONG of
+// it (BiometricManager: HW_NOT_PRESENT for it, as on a device whose sensor is weak). Android user 0 is the desktop's user;
+// others have no fingers. Without the helper, fprintd or a device the HAL serves on and reports the sensor unavailable: it
+// never ends by itself (no restart loop, R12d).
 
 #define LOG_TAG "ahl_fingerprint"
 
@@ -295,7 +297,7 @@ class Fingerprint : public BnFingerprint {
     ScopedAStatus getSensorProps(std::vector<SensorProps>* out) override {
         SensorProps p;
         p.commonProps.sensorId = kSensorId;
-        p.commonProps.sensorStrength = SensorStrength::STRONG;
+        p.commonProps.sensorStrength = SensorStrength::WEAK;   // the match is the host's: class 2 (see the head)
         p.commonProps.maxEnrollmentsPerUser = AHL_FPRINT_NFINGERS;
         p.commonProps.componentInfo = {ComponentInfo{.componentId = "fprintd", .softwareVersion = "AHL: the desktop's fprintd"}};
         p.sensorType = FingerprintSensorType::REAR;   // a reader of its own, neither in the display nor in a button

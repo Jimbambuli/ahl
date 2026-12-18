@@ -179,7 +179,8 @@ step mediarouter        :2744-2751 MediaRouterService (MediaProjectionManagerSer
 step biometric          :2754-2787 BiometricService and AuthService (BiometricManager, BiometricPrompt, KeyguardManager's checks);
 #                       FaceService, IrisService and FingerprintService only with their feature: none without the sensor, as on a
 #                       device without one; FingerprintService with a reader of the desktop's fprintd (device-world.sh: the
-#                       feature; AHL's fingerprint HAL, aosp/vendor/ahl/hal/fingerprint)
+#                       feature; AHL's fingerprint HAL, aosp/vendor/ahl/hal/fingerprint); BiometricPrompt's dialog through
+#                       StatusBarManagerService's bar (ahl.DesktopStatusBar: AhlDesktopFiles' DesktopBiometricPrompt)
 step authenticationpolicy :2789-2803 SecureLockDeviceService (flag secure_lockdown, on in bp4a), AuthenticationPolicyService (not on a
 #                       watch, TV or car)
 step shortcut           :2837-2842 ShortcutService, LauncherAppsService (an app's shortcuts; the default launcher confirms a pin request)
@@ -209,7 +210,8 @@ step desktopnotify      AHL: what SystemUI shows of NotificationManagerService a
 #                       the notifications through a NotificationListenerService of the system (registerAsSystemService, as SystemUI's
 #                       NotificationListener), their clicks, actions and dismissals back through IStatusBarService as SystemUI sends
 #                       them (ahl.DesktopNotifications); the text toasts of StatusBarManagerService's bar (IStatusBar registered as
-#                       SystemUI's CommandQueue registers it, ahl.DesktopStatusBar) as transient desktop notifications; natively
+#                       SystemUI's CommandQueue registers it, ahl.DesktopStatusBar) as transient desktop notifications, its
+#                       BiometricPrompt dialog as an Android dialog in a window of its own (AhlDesktopFiles); natively
 #                       org.freedesktop.Notifications, in the Flatpak the Notification portal
 step desktopmedia       AHL: the apps' media sessions (MediaSessionService's active sessions, as SystemUI's media controls show them) as
 #                       players of the desktop's media widget and media keys: MPRIS 2 on the session bus, a name per app

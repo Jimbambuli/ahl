@@ -32,7 +32,8 @@ import java.nio.charset.StandardCharsets;
  * Activation (draft §9, xdg-activation-v1): a window of the desktop takes the focus only when the user wants it; what shows
  * that is the desktop launcher's token (ahl's XDG_ACTIVATION_TOKEN, given to the start through AppConfig) or a start
  * by the app the user works in: the caller of the start (as ActivityInterceptorCallback.onActivityLaunched has it, the
- * product's place among the start interceptors) is the app of the task the desktop has active. The bridge turns that into
+ * product's place among the start interceptors) is the app of the task the desktop has active, or the system starts a
+ * dialog that app asked for (BiometricPrompt's, systemStartFor). The bridge turns that into
  * an activation the compositor decides on; Android's own choice (the started task is in front) is not the desktop's.
  * Resizing (as WMShell's drag of a caption's edge, DragPositioningCallback: the task takes the bounds of the drag's latest
  * position): the bridge tells one size at a time, the next (the desktop's latest) once this class applied it ("applied") or
@@ -104,6 +105,16 @@ final class DesktopTasks {
     private static final java.util.Map<Integer, int[]> sizes = new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.util.concurrent.ExecutorService RESIZE = java.util.concurrent.Executors.newSingleThreadExecutor(
             r -> { Thread t = new Thread(r, "desktop-tasks-resize"); t.setDaemon(true); return t; });
+
+    // the system's start of a dialog for an app that is under way: its package, the app's uid (DesktopStatusBar:
+    // BiometricPrompt's dialog, which the app asked for)
+    private static final java.util.Map<String, Integer> startsFor = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * the system's next start of pkg is a dialog for the app of uid (DesktopStatusBar: BiometricPrompt's, which that app
+     * asked for): as the app's own start, its window is activated if that app's is the desktop's active one ("launched")
+     */
+    static void systemStartFor(String pkg, int uid) { if (uid < 0) startsFor.remove(pkg); else startsFor.put(pkg, uid); }
 
     /** the launcher's activation token of the shell's next start of pkg (null: none any more) */
     static void launcherToken(String pkg, String token) {
@@ -426,11 +437,13 @@ final class DesktopTasks {
 
     /**
      * an activity of pkg started into task id by uid caller while the desktop had task by active (TASKS): from the launcher
-     * (the shell's start with its token) "activate ID TOKEN"; by the app of the active task "launched ID BY"; else nothing
-     * (no activation of its window)
+     * (the shell's start with its token) "activate ID TOKEN"; by the app of the active task "launched ID BY" (also the
+     * system's dialog for that app, systemStartFor); else nothing (no activation of its window)
      */
     private static void launched(com.android.server.wm.ActivityTaskManagerService atm, android.content.Context ctx, int id, String pkg, int caller, int by) {
         String token = caller == android.os.Process.SHELL_UID ? launcherTokens.remove(pkg) : null;
+        Integer forApp = caller == android.os.Process.SYSTEM_UID ? startsFor.remove(pkg) : null;
+        if (forApp != null) caller = forApp;   // the system's dialog for that app: as its start
         if (token != null) {
             D.log("desktop tasks: task " + id + " started from the launcher (its activation token)");
             send("activate " + id + " " + token);
