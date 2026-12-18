@@ -71,7 +71,7 @@ import java.nio.charset.StandardCharsets;
  * system dialog's window), "edge ID EDGES",
  * "menu ID X Y", "minimize ID", "maximize ID on|off" (and "close": the task removed as the bridge's "close"); "clip receive N
  * TYPE" and "clip set T H" with a descriptor (the clipboard, DesktopClipboard); "drag ..." both ways (drag and drop,
- * DesktopDrag).
+ * DesktopDrag); "ime ..." both ways (the desktop's text input and the world's input method, DesktopInput).
  * The world's bars of the windows (caption, navigation bar) are WindowBar's; it hears the bar, the decoration, the state, the
  * title and the desktop's active window from here.
  * The shell's "cmd ahl.desktop_tasks request ID move|edge|menu|minimize|maximize|close [ARGS]" asks the same (tests,
@@ -211,7 +211,7 @@ final class DesktopTasks {
                 String[] w = line.split(" ");
                 int id;
                 try { id = w.length > 1 ? Integer.parseInt(w[1]) : -1; } catch (NumberFormatException e) { id = -1; }
-                D.log("desktop tasks: " + line);
+                D.log("desktop tasks: " + (w[0].equals("ime") ? DesktopInput.logged(w) : line));   // (no text of the user's)
                 long token = Binder.clearCallingIdentity();
                 try {
                     if (w[0].equals("close") && id < 0) {
@@ -257,6 +257,8 @@ final class DesktopTasks {
                         DesktopClipboard.line(w);
                     } else if (w[0].equals("drag")) {
                         DesktopDrag.line(w);
+                    } else if (w[0].equals("ime") && w.length > 1) {
+                        DesktopInput.line(w);
                     } else if (w[0].equals("outside") || w[0].equals("inside")) {
                         focusedOutside(w[0].equals("outside"));
                     } else if (w[0].equals("blur")) {
@@ -574,6 +576,9 @@ final class DesktopTasks {
     /** a line of drag and drop to the bridge, with its descriptor or null (DesktopDrag) */
     static void dragLine(String line, java.io.FileDescriptor fd) { send(line, fd); }
 
+    /** a line of the desktop's text input to the bridge (DesktopInput) */
+    static void imeLine(String line) { send(line, null); }
+
     /** the line, with the descriptor fd (null: none) in the same write (SCM_RIGHTS on its first byte) */
     private static synchronized void send(String line, java.io.FileDescriptor fd) {
         if (bridge == null) return;
@@ -581,7 +586,7 @@ final class DesktopTasks {
             if (fd != null) bridgeSocket.setFileDescriptorsForSend(new java.io.FileDescriptor[] {fd});
             bridge.write((line + "\n").getBytes(StandardCharsets.UTF_8));
         } catch (java.io.IOException e) {
-            D.log("desktop tasks: " + line + ": " + e);
+            D.log("desktop tasks: " + (line.startsWith("ime ") ? line.split(" ")[1] : line) + ": " + e);   // (no text of the user's)
         } finally {
             if (fd != null) bridgeSocket.setFileDescriptorsForSend(null);   // the socket would send them with every write
         }

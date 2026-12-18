@@ -455,6 +455,8 @@ final class SystemServices {
         steps.put("desktopclipboard", () -> DesktopClipboard.start(ctx));
         // AHL: drag and drop between the desktop and the world's windows (the Wayland bridge's wl_data_device)
         steps.put("desktopdrag", DesktopDrag::start);
+        // AHL: the desktop's text input for the world's input method (the Wayland bridge's zwp_text_input_v3)
+        steps.put("desktopinput", DesktopInput::start);
         // AHL: the world ends with the desktop session (logind's PrepareForShutdown, the end of the session's Flatpak portal):
         // AOSP's shutdown, and no sandbox starts any more
         steps.put("sessionend", () -> SessionEnd.start(ctx));

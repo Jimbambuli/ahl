@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The only input method of the world, enabled and chosen by AOSP's rules at the first start (InputMethodInfoUtils.
+     getDefaultEnabledImes: a system IME marked default with a keyboard subtype of the system's locale, else of a fallback
+     locale, en_US first). The language is the desktop's input method's: the subtype only meets that rule, it selects no
+     layout. No settings activity: the desktop's input settings are the desktop's. -->
+<input-method xmlns:android="http://schemas.android.com/apk/res/android" android:isDefault="true">
+    <subtype android:imeSubtypeMode="keyboard" android:imeSubtypeLocale="en_US" android:languageTag="en-US"
+        android:isAsciiCapable="true" android:label="@string/name" />
+</input-method>

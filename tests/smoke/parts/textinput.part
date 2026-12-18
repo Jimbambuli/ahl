@@ -1,0 +1,12 @@
+# smoke part textinput: the desktop's text input for an app's text field (textinput.sh, a KWin test session with its input
+# method testim): the world's only input method AhlInputMethod, zwp_text_input_v3 of the Wayland bridge enabled on the
+# field's window, the desktop's input method composing and committing into it, its keys, a password's content type, off for
+# a view without text input (owner's decision 18.12.2026, G6).
+# bau sources it in its group in the order of `order`; part() runs it under guard (limit: its bound in s, default 300)
+group=2
+order=275
+files="textinput.sh mutterseat.py windowshot.py"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-textinput
+  if guard $O env bash $TREE/broker/textinput.sh $TREE $O > $O.txt 2>&1; then echo "textinput ok $(( $(date +%s)-T0 )) s ($O)"; else echo "textinput FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed textinput; fi
+}
