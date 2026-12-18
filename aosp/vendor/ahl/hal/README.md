@@ -93,6 +93,32 @@ sees it as its GNSS provider's, without satellites (`GnssStatus` never reports a
 `NETWORK_PROVIDER`); Android's location switch is Android's (the desktop's location services and the user's answer act at
 the portal).
 
+## A HAL of AHL's own on AOSP's library: the modem
+
+On a device the phone process (TeleService, `com.android.phone`, uid radio) talks to the radio HAL (`android.hardware.radio.*`,
+AIDL: config, modem, SIM, network, messaging, voice, data), which runs the device's modem. Here the modem is the desktop's:
+ModemManager runs it (`org.freedesktop.ModemManager1` on the system bus), as on a Linux phone. AOSP has a library for a radio
+HAL whose modem is not the device's own (`hardware/interfaces/radio/aidl/minradio/libminradio`: the answers AOSP gives itself,
+the SIM's files from values, the slot); AHL's radio HAL is its own service on it (`hal/radio`, bionic, a sandbox of its own):
+
+| On a device | In AHL |
+|---|---|
+| the vendor's radio HAL on its modem | `android.hardware.radio-service.ahl` (V4) on libminradio, for one SIM slot: `IRadioConfig/default`, `IRadioModem/slot1`, `IRadioSim/slot1`, `IRadioNetwork/slot1` |
+| the modem itself | the modem helper `ahl_modem` (glibc, `native/modem.c`) outside the HAL's sandbox, which starts the HAL with a socket (`ahl_modem.h`): ModemManager's first modem, read only (its state, SIM, registration, operator, access technologies, signal, own number), sent to the HAL whenever it changes; never a number or identity in a log |
+| the SIM card and its files | the card's state from ModemManager (present, absent, waiting for the PIN or PUK); the files the framework reads (ICCID, MSISDN, the MNC's length in EF_AD, the service provider's name in EF_SPN) made by libminradio's SIM file system from what ModemManager read of the card; the IMSI as ModemManager has it |
+| the network | the registration, the operator's code and name and the radio technology as ModemManager has them; the cell's identity as far as ModemManager names it (the operator, no cell number); the signal as ModemManager measures it (`Modem.Signal`: GSM, UMTS, LTE, NR); where it measures nothing (its measurements are the desktop's to switch on), its signal quality, which is its percentage of the RSSI's ASU, as the ASU of a GSM signal |
+| a device has a modem: the features | `android.hardware.telephony`, `.radio.access` and `.subscription` when ModemManager has a modem at the world's start (`device-world.sh`); without one none, and the phone process has no modem |
+
+Named deviations and limits (decision of 18.12.2026: SIM and messages first, calls with their sound later):
+
+- The desktop's modem stays the desktop's: Android's radio power (airplane mode) is what Android sees, ModemManager's modem is
+  never switched by it; a SIM's PIN is entered at the desktop (Android's PIN entry is not supported).
+- No calls yet (no `IRadioVoice`, no feature `telephony.calling`, no Telecom), no messages yet (no `IRadioMessaging`, no
+  feature `telephony.messaging`: SMS is the next step).
+- No mobile data of Android's own: the modem's data connection is the desktop's NetworkManager's, which reaches the world as a
+  network of NetworkManager's (AHL 8.3 §9); no `IRadioData`, no feature `telephony.data`.
+- No cell information (cell numbers, neighbours), no network scan or manual network selection, no USSD, no SIM toolkit.
+
 ## No HAL at all: Bluetooth (a named exception)
 
 AOSP's Bluetooth HALs are at the controller (HCI). On a desktop Linux has the adapter: the desktop's BlueZ runs it, with the
@@ -166,8 +192,8 @@ an error status or the failure callback), never silently:
 - profiles: no proxy of any other profile (`getProfileProxy` never connects): A2DP sink, AVRCP controller, HID host and
   device (input devices are the desktop's), MAP, PAN, PBAP, SAP, OPP, hearing aids and LE Audio.
 
-A named deviation of the stack app (decision of 17.12.2026): it has no access to the property service, as no app of the world
-has. On a device the Bluetooth app invalidates the caches of `framework-bluetooth` (`IpcDataCache`, the properties
+A named deviation of the stack app (decision of 17.12.2026): it has no access to the property service; in the sandbox of the
+system's packages only the uid radio's processes set properties (decision P1 of 18.12.2026, ahl_property_area). On a device the Bluetooth app invalidates the caches of `framework-bluetooth` (`IpcDataCache`, the properties
 `cache_key.bluetooth.*`) through properties when its state changes; here those properties stay unchanged, the caches of the
 apps are never valid, and every query of the adapter's state goes to the stack app. The answers are the same, only slower;
 the property service's boundary stays as it is.

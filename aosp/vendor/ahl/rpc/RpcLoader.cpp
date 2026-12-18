@@ -33,6 +33,7 @@
 //   boolean mayFind(String context, String name)   servicemanager's Access::canFind for a caller of that context: the
 //       service's context from service_contexts, the decision from AOSP's compiled policy (AHL_SELINUX_POLICY,
 //       external-selinux-0001)
+//   boolean mayAdd(String context, String name)    its Access::canAdd: the same for adding the service
 // and, once connected (an app process), the thread priority request to the broker for setpriority() of libahluid.so
 // (jni/ahlprio.c): service "ahl.thread_priority" (ahl.Priority), transaction 1 (tid, niceness) -> 0 or an errno.
 #include <android-base/logging.h>
@@ -479,8 +480,8 @@ jstring rpcRaise(JNIEnv* env, jclass, jint pid, jint tid, jint prio) {
     return env->NewStringUTF(r == 0 ? msg : (std::string("error ") + msg).c_str());
 }
 
-// frameworks/native/cmds/servicemanager/Access.cpp: actionAllowedFromLookup(ctx, name, "find")
-jboolean rpcMayFind(JNIEnv* env, jclass, jstring context, jstring name) {
+// frameworks/native/cmds/servicemanager/Access.cpp: actionAllowedFromLookup(ctx, name, PERM) for "find" and "add"
+static jboolean mayAccess(JNIEnv* env, jstring context, jstring name, const char* perm) {
     static selabel_handle* const handle = selinux_android_service_context_handle();
     if (handle == nullptr || context == nullptr || name == nullptr) return JNI_FALSE;
     const char* c = env->GetStringUTFChars(context, nullptr);
@@ -492,13 +493,15 @@ jboolean rpcMayFind(JNIEnv* env, jclass, jstring context, jstring name) {
     if (selabel_lookup(handle, &tctx, n, SELABEL_CTX_ANDROID_SERVICE) != 0) {
         LOG(ERROR) << "SELinux: No match for " << n << " in service_contexts.";
     } else {
-        allowed = selinux_check_access(c, tctx, "service_manager", "find", nullptr) == 0;
+        allowed = selinux_check_access(c, tctx, "service_manager", perm, nullptr) == 0;
         freecon(tctx);
     }
     env->ReleaseStringUTFChars(name, n);
     env->ReleaseStringUTFChars(context, c);
     return allowed ? JNI_TRUE : JNI_FALSE;
 }
+jboolean rpcMayFind(JNIEnv* env, jclass, jstring context, jstring name) { return mayAccess(env, context, name, "find"); }
+jboolean rpcMayAdd(JNIEnv* env, jclass, jstring context, jstring name) { return mayAccess(env, context, name, "add"); }
 
 // init's domain of a service whose rc file names no seclabel (system/core/init/service.cpp, ComputeContextFromExecutable): the
 // policy's type transition from init's domain on the label of its executable, which file_contexts gives (the device's files
@@ -910,6 +913,7 @@ const JNINativeMethod gRpc[] = {
         {"stopSmaps", "(Ljava/lang/String;)V", (void*)rpcStopSmaps},
         {"raise", "(III)Ljava/lang/String;", (void*)rpcRaise},
         {"mayFind", "(Ljava/lang/String;Ljava/lang/String;)Z", (void*)rpcMayFind},
+        {"mayAdd", "(Ljava/lang/String;Ljava/lang/String;)Z", (void*)rpcMayAdd},
         {"execDomain", "(Ljava/lang/String;)Ljava/lang/String;", (void*)rpcExecDomain},
         {"hold", "(Landroid/os/IBinder;Ljava/lang/Runnable;)J", (void*)rpcHold},
         {"held", "(J)Landroid/os/IBinder;", (void*)rpcHeld},

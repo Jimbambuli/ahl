@@ -71,7 +71,10 @@ step schedulingpolicy   :1609-1610 SchedulingPolicyService ("scheduling_policy")
 #                       mixer and capture threads and of an app's audio callback thread (requestPriority, which waits for the
 #                       service); the pids and tids as audioserver names them in its own pid namespace (frameworks-base-0023).
 #                       The scheduler then refuses SCHED_FIFO in the world: the thread keeps its policy (libahl_d_prio, AHL 8.3 §10)
-step telephonyregistry  :1625-1627 TelephonyRegistry
+step telephonyregistry  :1625-1627 TelephonyRegistry (the phone process, AOSP's TeleService, persistent, reports to it; it has the
+#                       desktop's modem with the features of telephony: device-world.sh, aosp/vendor/ahl/hal/radio); running
+#                       at "ready" (:3529-3533, systemRunning: the default subscription's changes). Not yet:
+#                       TelecomLoaderService (:1614-1622) and MmsServiceBroker (:3042-3047): no calls and no messages yet
 step accounts           :1636-1638 AccountManagerService
 step content            startOtherServices ContentService
 step providers          startOtherServices installSystemProviders (SettingsProvider)
