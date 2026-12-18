@@ -1,6 +1,6 @@
 // AHL's radio HAL (AHL 8.3 §8 Hardware: ModemManager): AOSP's radio HAL interfaces for one SIM slot on AOSP's minimal radio
 // HAL library (libminradio), whose modem is the desktop's: what ModemManager has, from the modem helper (native/modem.c, glibc:
-// the system bus), which starts it with its socket (ahl_modem.h). A process in a sandbox of its own, no bus.
+// the system bus), which starts it with its socket (ahl_modem.h); its SMS PDUs (Pdu.cpp). A process in a sandbox of its own, no bus.
 
 cc_binary {
     name: "android.hardware.radio-service.ahl",
@@ -8,13 +8,17 @@ cc_binary {
     vendor: true,
     init_rc: ["ahl_radio.rc"],
     vintf_fragments: ["ahl_radio.xml"],
-    srcs: ["Radio.cpp"],
+    srcs: [
+        "Pdu.cpp",
+        "Radio.cpp",
+    ],
     // libminradio's static variant: the library asks for sanitizers (AddressSanitizer, fuzzer coverage) for its own
     // example, whose static libraries Soong builds both with and without them; this service takes the one without
     static_libs: ["android.hardware.radio-library.minradio"],
     shared_libs: [
         "android.hardware.radio.config-V4-ndk",
         "android.hardware.radio.data-V4-ndk",
+        "android.hardware.radio.messaging-V4-ndk",
         "android.hardware.radio.modem-V4-ndk",
         "android.hardware.radio.network-V4-ndk",
         "android.hardware.radio.sim-V4-ndk",

@@ -2,6 +2,7 @@
 # lazy start), through the modem helper (box.sh hal: ahl_modem, the side of the desktop's ModemManager).
 service vendor.radio-ahl /vendor/bin/hw/android.hardware.radio-service.ahl
     interface aidl android.hardware.radio.config.IRadioConfig/default
+    interface aidl android.hardware.radio.messaging.IRadioMessaging/slot1
     interface aidl android.hardware.radio.modem.IRadioModem/slot1
     interface aidl android.hardware.radio.network.IRadioNetwork/slot1
     interface aidl android.hardware.radio.sim.IRadioSim/slot1

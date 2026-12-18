@@ -26,8 +26,22 @@
  *   quality      the signal quality in percent (Modem.SignalQuality); ModemManager's percentage of the RSSI ASU (0..31)
  *   gsm.rssi, umts.rssi, umts.rscp, umts.ecio, lte.rssi, lte.rsrp, lte.rsrq, lte.snr, nr.rsrp, nr.rsrq, nr.snr
  *                the measured values in dBm and dB (Modem.Signal's dictionaries, as far as ModemManager measures them)
+ *
+ * Messages (SMS) of ModemManager's Modem.Messaging, one packet each in the same form (first line the kind); a text and data
+ * as hex of their bytes (a text's UTF-8), so that a packet's lines stay lines:
+ *   HAL -> helper "send": one SMS to send (Messaging.Create, Sms.Send; the SMS object is deleted when it is sent, or once its
+ *                 status report is final): id (the HAL's), number, text or data, smsc (if Android names one), report=1 (a
+ *                 status report asked for: Create's delivery-report-request)
+ *   helper -> HAL "sent": id, result (0 sent, 1 not: ModemManager's error name in error)
+ *   helper -> HAL "report": a status report of a sent one (the SMS's DeliveryState as it changes, MMSmsDeliveryState: the
+ *                 TP-Status of 3GPP TS 23.040 9.2.3.15): id, status, number, time (Timestamp: the SMSC took it), discharge
+ *                 (DischargeTimestamp)
+ *   helper -> HAL "sms": a message received while the HAL runs (Messaging's signal Added, complete: Sms.State received; one
+ *                 object for all parts of a long one): number (the sender), smsc, time (Timestamp), class (Class: -1 none,
+ *                 0..3), text or data. The message stays ModemManager's (the desktop's: its SMS app keeps or deletes it).
+ * Times are ModemManager's ISO 8601 strings.
  */
 #pragma once
 
-#define AHL_MODEM_FD 9       /* the HAL's end of the socket */
-#define AHL_MODEM_MAX 4096   /* the longest message */
+#define AHL_MODEM_FD 9        /* the HAL's end of the socket */
+#define AHL_MODEM_MAX 65536   /* the longest message (a long SMS's text as hex) */

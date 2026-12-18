@@ -103,18 +103,38 @@ the SIM's files from values, the slot); AHL's radio HAL is its own service on it
 
 | On a device | In AHL |
 |---|---|
-| the vendor's radio HAL on its modem | `android.hardware.radio-service.ahl` (V4) on libminradio, for one SIM slot: `IRadioConfig/default`, `IRadioModem/slot1`, `IRadioSim/slot1`, `IRadioNetwork/slot1` |
-| the modem itself | the modem helper `ahl_modem` (glibc, `native/modem.c`) outside the HAL's sandbox, which starts the HAL with a socket (`ahl_modem.h`): ModemManager's first modem, read only (its state, SIM, registration, operator, access technologies, signal, own number), sent to the HAL whenever it changes; never a number or identity in a log |
+| the vendor's radio HAL on its modem | `android.hardware.radio-service.ahl` (V4) on libminradio, for one SIM slot: `IRadioConfig/default`, `IRadioModem/slot1`, `IRadioSim/slot1`, `IRadioNetwork/slot1`, `IRadioMessaging/slot1` |
+| the modem itself | the modem helper `ahl_modem` (glibc, `native/modem.c`) outside the HAL's sandbox, which starts the HAL with a socket (`ahl_modem.h`): ModemManager's first modem: read (its state, SIM, registration, operator, access technologies, signal, own number), sent to the HAL whenever it changes; its messages (`Modem.Messaging`: an SMS sent as Android sends it, those received while the HAL runs handed over); never a number, text or identity in a log |
 | the SIM card and its files | the card's state from ModemManager (present, absent, waiting for the PIN or PUK); the files the framework reads (ICCID, MSISDN, the MNC's length in EF_AD, the service provider's name in EF_SPN) made by libminradio's SIM file system from what ModemManager read of the card; the IMSI as ModemManager has it |
 | the network | the registration, the operator's code and name and the radio technology as ModemManager has them; the cell's identity as far as ModemManager names it (the operator, no cell number); the signal as ModemManager measures it (`Modem.Signal`: GSM, UMTS, LTE, NR); where it measures nothing (its measurements are the desktop's to switch on), its signal quality, which is its percentage of the RSSI's ASU, as the ASU of a GSM signal |
-| a device has a modem: the features | `android.hardware.telephony`, `.radio.access` and `.subscription` when ModemManager has a modem at the world's start (`device-world.sh`); without one none, and the phone process has no modem |
+| SMS | the modem's PDUs: an SMS-SUBMIT read into number, text and status report request (`hal/radio/Pdu.cpp`, 3GPP TS 23.040, GSM 7 bit and UCS-2), sent by ModemManager (`Messaging.Create`, `Sms.Send`); a received message (ModemManager's text, or data, of all its parts) made into SMS-DELIVER PDUs for Android (the default alphabet where it has every character, else UCS-2; long ones as concatenated parts), one at a time, each acknowledged; a status report (the sent SMS's `DeliveryState`) as an SMS-STATUS-REPORT |
+| a device has a modem: the features | `android.hardware.telephony`, `.radio.access`, `.subscription` and `.messaging` when ModemManager has a modem at the world's start (`device-world.sh`); without one none, and the phone process has no modem. The device's abilities (`TelephonyManager.isDeviceSmsCapable`, `isDeviceVoiceCapable`, `isDataCapable`) are these features: the product's first API level is 35 (vendor API level 2024Q2, owner's decision P4 of 18.12.2026) |
 
 Named deviations and limits (decision of 18.12.2026: SIM and messages first, calls with their sound later):
 
 - The desktop's modem stays the desktop's: Android's radio power (airplane mode) is what Android sees, ModemManager's modem is
   never switched by it; a SIM's PIN is entered at the desktop (Android's PIN entry is not supported).
-- No calls yet (no `IRadioVoice`, no feature `telephony.calling`, no Telecom), no messages yet (no `IRadioMessaging`, no
-  feature `telephony.messaging`: SMS is the next step).
+- No calls yet (no `IRadioVoice`, no feature `telephony.calling`, no Telecom).
+- SMS: ModemManager takes a message's text and makes its parts itself. Android's parts of a long text (SMS-SUBMIT with a
+  concatenation header, one after the other) are collected; each but the last is answered at once with its message reference
+  (Android counts it sent before the network has it: a named deviation), the whole text goes to ModemManager with the last
+  part, and a status report comes for the last part's reference only. ModemManager sends no application port (its `Data` is
+  the user data alone): Android's data SMS (`sendDataMessage`) fail (`REQUEST_NOT_SUPPORTED`), as do national language shift
+  tables and compressed text. A received data SMS reaches Android without its port. Received messages stay ModemManager's
+  (the desktop's SMS app keeps or deletes them); one that comes while the world does not run reaches Android neither then
+  nor later; one Android does not store (acknowledged as failed) is not offered again. No cell broadcasts, no SMS on the
+  SIM, no SMSC of Android's (`getSmscAddress`, `setSmscAddress`), no IMS: they fail clearly. ModemManager asks polkit
+  (`org.freedesktop.ModemManager1.Messaging`, by default the active session's user's).
+- MMS: `MmsServiceBroker` runs as on a device with telephony (SystemServer: with the feature `android.hardware.telephony`),
+  without AOSP's MMS app (`com.android.mms.service`), which sends and fetches MMS over the carrier's MMS network (mobile
+  data, which the world does not have): an app's `sendMultimediaMessage` and `downloadMultimediaMessage` fail
+  (`MMS_ERROR_UNSPECIFIED` after the broker's wait for that app); an MMS notification (WAP push) still reaches the default
+  SMS app.
+- The SMS role (owner's decision P3 of 18.12.2026): no app holds it unless the user chooses it (`RoleManager`'s request
+  dialog, Settings' default apps); AOSP makes the first app that qualifies the holder when there is no SMS app of the
+  system's (`SmsRoleBehavior`), whose role then reads the device's identifiers and number without a permission
+  (`packages-modules-Permission-0002`). The role is there only with a modem (`isSmsCapable`): a world started without one
+  ends the role and with it the user's choice, as AOSP ends a role that is no longer available (`RoleUserState.setRoleNames`).
 - No mobile data of Android's own: the modem's data connection is the desktop's NetworkManager's, which reaches the world as a
   network of NetworkManager's (AHL 8.3 §9); no `IRadioData`, no feature `telephony.data`.
 - No cell information (cell numbers, neighbours), no network scan or manual network selection, no USSD, no SIM toolkit.
