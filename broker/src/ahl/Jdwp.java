@@ -18,6 +18,9 @@ package ahl;
  */
 final class Jdwp {
     private static final java.util.Map<String, android.net.LocalServerSocket> SERVED = new java.util.concurrent.ConcurrentHashMap<>();
+    /** kept with SERVED: the socket whose descriptor the listening socket's is (collected, its finalizer would close it:
+     *  the sandbox' control socket refused every connection, R17) */
+    private static final java.util.Map<String, android.net.LocalSocket> KEPT = new java.util.concurrent.ConcurrentHashMap<>();
 
     /** the control socket of the sandbox NAME (its uid), listening when this returns; null if it cannot be (no debugging) */
     static String serve(String name) {
@@ -27,6 +30,7 @@ final class Jdwp {
             android.net.LocalSocket l = new android.net.LocalSocket(android.net.LocalSocket.SOCKET_SEQPACKET);
             l.bind(new android.net.LocalSocketAddress(path, android.net.LocalSocketAddress.Namespace.FILESYSTEM));
             android.net.LocalServerSocket srv = new android.net.LocalServerSocket(l.getFileDescriptor());
+            KEPT.put(path, l);
             SERVED.put(path, srv);
             daemon("jdwp-control", () -> {
                 for (;;) try {
@@ -45,6 +49,8 @@ final class Jdwp {
         android.net.LocalServerSocket srv = path == null ? null : SERVED.remove(path);
         if (srv == null) return;
         try { srv.close(); } catch (java.io.IOException e) { }
+        android.net.LocalSocket l = KEPT.remove(path);
+        try { if (l != null) l.close(); } catch (java.io.IOException e) { }
         new java.io.File(path).delete();
     }
 
