@@ -1,19 +1,24 @@
 package io.github.jimbambuli.ahl.a11y;
 
 import android.accessibilityservice.AccessibilityService;
+import android.accessibilityservice.AccessibilityServiceInfo;
 import android.accessibilityservice.GestureDescription;
 import android.graphics.Path;
 import android.graphics.Rect;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityManager;
 import android.view.accessibility.AccessibilityNodeInfo;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
- * The enabled service: once Main's window is there it finds the button by its text and clicks it (ACTION_CLICK), taps it
- * with a gesture (dispatchGesture), lists the windows and the system actions, hides the soft keyboard and lets it
- * show again, goes back (GLOBAL_ACTION_BACK) and disables itself.
+ * The enabled service: once Main's window is there (asked for after the connection, and on each of the app's events) it
+ * finds the button by its text and clicks it (ACTION_CLICK), taps it with a gesture (dispatchGesture), lists the windows
+ * and the system actions, hides the soft keyboard and lets it show again, goes back (GLOBAL_ACTION_BACK) and disables
+ * itself. An event is not waited for: the app's window may have sent its last one before the service was bound.
  */
 public class Svc extends AccessibilityService {
     private final Handler h = new Handler(Looper.getMainLooper());
@@ -22,15 +27,30 @@ public class Svc extends AccessibilityService {
     @Override protected void onServiceConnected() {
         Main.log("connected " + getClass().getSimpleName() + " capabilities " + getServiceInfo().getCapabilities());
         getSoftKeyboardController().addOnShowModeChangedListener((c, mode) -> Main.log("show mode changed " + mode));
+        h.postDelayed(this::work, 500);
     }
+    private final Set<Integer> told = new HashSet<>();
     @Override public void onAccessibilityEvent(AccessibilityEvent e) {
-        if (started || !getPackageName().equals(String.valueOf(e.getPackageName()))) return;
-        Main.log("event " + AccessibilityEvent.eventTypeToString(e.getEventType()));
+        if (!getPackageName().equals(String.valueOf(e.getPackageName()))) return;
+        if (told.add(e.getEventType())) Main.log("event " + AccessibilityEvent.eventTypeToString(e.getEventType()));
+        work();
+    }
+    private int tries;
+    private void work() {
+        if (started) return;
         AccessibilityNodeInfo root = getRootInActiveWindow();
-        if (root == null) { Main.log("no active window, windows " + getWindows().size()); return; }
+        if (root == null) {
+            Main.log("no active window, windows " + getWindows().size());
+            if (++tries < 20) h.postDelayed(this::work, 500);
+            return;
+        }
         List<AccessibilityNodeInfo> l = root.findAccessibilityNodeInfosByText("Press me");
         if (l.isEmpty()) { Main.log("no button in " + root.getPackageName() + " children " + root.getChildCount()); return; }
         started = true;
+        // as the app sees it now (its state listener may have heard "on" before the service was bound)
+        AccessibilityManager am = getSystemService(AccessibilityManager.class);
+        Main.log("state " + am.isEnabled() + " services "
+                + am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_GENERIC).size());
         AccessibilityNodeInfo b = l.get(0);
         Main.log("found " + b.getText() + " clickable " + b.isClickable() + " text " + (root.findAccessibilityNodeInfosByText("Hello a11y").size()));
         Main.log("action click " + b.performAction(AccessibilityNodeInfo.ACTION_CLICK));
