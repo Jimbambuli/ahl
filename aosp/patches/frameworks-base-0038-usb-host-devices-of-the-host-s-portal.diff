@@ -13,8 +13,23 @@ starts; UsbHostManager then has its devices from it instead of watching /dev/bus
   it is released and removed; strings are the portal's, the system cannot read them through the device's address;
 - openDevice hands out the portal's descriptor (a duplicate); a device the app has Android's permission for but the user has
   not given yet asks the portal first, outside UsbHostManager's lock.
-Without a Portal nothing changes.
+The interfaces are kept in services.jar (proguard.flags): R8 would take a type without an implementation in it for one
+no object has. Without a Portal nothing changes.
 
+diff --git a/services/proguard.flags b/services/proguard.flags
+--- a/services/proguard.flags
++++ b/services/proguard.flags
+@@ -62,6 +62,10 @@
+ -keep public class com.android.server.wm.WindowManagerInternal$WindowFocusChangeListener { *; }
+ -keep public class com.android.server.wm.ActivityAssistInfo { *; }
+ 
++# Implemented outside services.jar: the USB portal of a host whose system has no /dev/bus/usb (UsbHostManager.Portal)
++-keep public interface com.android.server.usb.UsbHostManager$Portal { *; }
++-keep public interface com.android.server.usb.UsbHostManager$PortalListener { *; }
++
+ # JNI keep rules
+ # The global keep rule for native methods allows stripping of such methods if they're unreferenced
+ # in Java. However, because system_server explicitly registers these methods from native code,
 diff --git a/services/usb/java/com/android/server/usb/UsbHostManager.java b/services/usb/java/com/android/server/usb/UsbHostManager.java
 --- a/services/usb/java/com/android/server/usb/UsbHostManager.java
 +++ b/services/usb/java/com/android/server/usb/UsbHostManager.java
