@@ -1,8 +1,8 @@
 # AHL check of the starter app's details (sourced by the runtime's tests/smoke/pkg.sh, LANG=de_CH.UTF-8): menu entry, Android
 # version, window bar, debug, permissions, data, the question of another installer, the message about an end.
 # env: AHL_STARTER_APK (this app). Results: $O/summary.txt, screenshots $O/shot-*.png
-ST=io.github.jimbambuli.apkstarter P=io.github.jimbambuli.ahl.st B=$T/broker L=$APPS/$P.log
-E=$DATA/applications/io.github.Jimbambuli.ApkStarter.$P.desktop
+ST=io.github.jimbambuli.ahl.settings P=io.github.jimbambuli.ahl.st B=$T/broker L=$APPS/$P.log
+E=$DATA/applications/io.github.Jimbambuli.AHL.$P.desktop
 ok=0; R=$O/summary.txt; : > $R
 chk() { if eval "$2"; then echo "ok   $1" >> $R; else echo "FAIL $1   ($2)" >> $R; ok=1; fi; }
 until_() { for i in $(seq 100); do eval "$1" && return 0; sleep 0.1; done; return 1; }

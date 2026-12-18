@@ -3,7 +3,7 @@
 # outside (VIEW) the question says it and offers «Trotzdem installieren»; Cancel installs nothing. Dropped on the window:
 # a question of its own. A 32-bit app is refused with a message that says so (a Snackbar: shot-3-32bit).
 # env: AHL_STARTER_APK. Results: $O/summary.txt, screenshots $O/shot-*.png
-ST=io.github.jimbambuli.apkstarter M=io.github.jimbambuli.ahl.stold B=$AHL_HOME/broker.log
+ST=io.github.jimbambuli.ahl.settings M=io.github.jimbambuli.ahl.stold B=$AHL_HOME/broker.log
 mkdir -p $O/files; cp $T/broker/st_old.apk $T/broker/st_arm.apk $O/files/
 DL=$AHL_HOME/run/storage/Download; mkdir -p $DL; cp $T/broker/st_old.apk $DL/
 ok=0; R=$O/summary.txt; : > $R

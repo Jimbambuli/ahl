@@ -1,4 +1,4 @@
-package io.github.jimbambuli.apkstarter;
+package io.github.jimbambuli.ahl.settings;
 
 import android.app.Application;
 

@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">APK Starter</string>
+    <string name="app_name">AHL Settings</string>
     <string name="main_menu">Головне меню</string>
     <string name="back">Назад</string>
     <string name="search">Пошук застосунків</string>
@@ -15,13 +15,13 @@
     <string name="background_menu">Служби Android…</string>
     <string name="background">Тримати служби Android напоготові у фоні</string>
     <string name="background_hint">Програми запускаються швидше; постійно потрібно трохи більше пам’яті.</string>
-    <string name="about">Про APK Starter</string>
+    <string name="about">Про AHL</string>
     <string name="about_text">Запускайте застосунки Android на стільниці Linux.\nGPL-3.0-or-later. Ця програма постачається без жодних гарантій.</string>
     <string name="about_versions">Версії\nЗастосунок запуску: %1$s (%2$s)\nСередовище виконання: %3$s\nDigitalis: %4$s\nART: %5$s</string>
     <string name="self_test">Самоперевірка</string>
     <string name="self_test_none">значення не повідомлено</string>
     <string name="empty">Отримуйте застосунки через Aurora Store або відкрийте файл APK, вони запускаються як звичайні програми.</string>
-    <string name="empty_drop">Або перетягніть файл APK у це вікно, або відкрийте його через APK Starter у файловому менеджері.</string>
+    <string name="empty_drop">Або перетягніть файл APK у це вікно, або відкрийте його через AHL у файловому менеджері.</string>
     <string name="no_match">Немає відповідних застосунків.</string>
     <string name="start">Запустити</string>
     <string name="uninstall">Видалити…</string>
@@ -75,14 +75,14 @@
     <string name="setup_reason_download">завантаження не вдалося</string>
     <string name="setup_reason_other">сталася помилка</string>
     <string name="missing_features">%1$s потребує %2$s, чого немає в цій системі. Застосунок може не працювати.</string>
-    <string name="limits">APK Starter працює з обмеженнями: %1$s.</string>
+    <string name="limits">AHL працює з обмеженнями: %1$s.</string>
     <string name="limit_sound">немає звуку (немає PipeWire)</string>
     <string name="limit_gpu">немає графічного прискорення (немає GPU)</string>
     <string name="limit_portal">портал робочого столу не відповідає</string>
     <string name="limit_isolated">знижений захист ізольованих процесів</string>
     <string name="report_create">Створити звіт про помилку</string>
     <string name="report">Звіт про помилку</string>
-    <string name="report_text">Він містить журнали за останні 10 хвилин, встановлені застосунки та стан APK Starter. Домашню теку та ім’я користувача вилучено. Перевірте його, перш ніж ділитися.</string>
+    <string name="report_text">Він містить журнали за останні 10 хвилин, встановлені застосунки та стан AHL. Домашню теку та ім’я користувача вилучено. Перевірте його, перш ніж ділитися.</string>
     <string name="report_save">Зберегти…</string>
     <string name="report_saved">Звіт про помилку збережено</string>
     <string name="report_not_saved">Звіт про помилку не збережено: %1$s</string>
@@ -112,7 +112,7 @@
     <string name="old_target_q">Усе одно встановити %1$s?</string>
     <string name="old_target_text">Цей застосунок створено для старої версії Android. Він може бути небезпечним або працювати неправильно.</string>
     <string name="install_anyway">Усе одно встановити</string>
-    <string name="only_32bit">%1$s — 32-бітний застосунок. APK Starter запускає лише 64-бітні застосунки.</string>
+    <string name="only_32bit">%1$s — 32-бітний застосунок. AHL запускає лише 64-бітні застосунки.</string>
     <string name="install_other_apps">Встановлювати невідомі додатки</string>
     <string name="widget_add">Додати віджет…</string>
     <string name="pin_shortcut_q">Додати «%1$s» з %2$s до меню?</string>

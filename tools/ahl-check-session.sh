@@ -3,7 +3,7 @@
 # the unknown source (the op becomes errored), Abbrechen ends the session; Einstellungen -> the page with the switch, on,
 # back -> the install question, installed. Allowed: only the update question. USER_ACTION_NOT_REQUIRED: no question.
 # Op denied: blocked again. env: AHL_STARTER_APK. Results: $O/summary.txt
-ST=io.github.jimbambuli.apkstarter P=io.github.jimbambuli.ahl.st SL=$APPS/io.github.jimbambuli.apkstarter.log L=$APPS/io.github.jimbambuli.ahl.st.log B=$AHL_HOME/broker.log
+ST=io.github.jimbambuli.ahl.settings P=io.github.jimbambuli.ahl.st SL=$APPS/io.github.jimbambuli.ahl.settings.log L=$APPS/io.github.jimbambuli.ahl.st.log B=$AHL_HOME/broker.log
 ok=0; R=$O/summary.txt; : > $R
 chk() { if eval "$2"; then echo "ok   $1" >> $R; else echo "FAIL $1   ($2)" >> $R; ok=1; fi; }
 n() { wc -l < $1 2> /dev/null || echo 0; }

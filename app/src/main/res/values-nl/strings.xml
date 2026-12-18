@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">APK Starter</string>
+    <string name="app_name">AHL Settings</string>
     <string name="main_menu">Hoofdmenu</string>
     <string name="back">Terug</string>
     <string name="search">Apps zoeken</string>
@@ -15,13 +15,13 @@
     <string name="background_menu">Android-diensten…</string>
     <string name="background">Android-diensten op de achtergrond gereedhouden</string>
     <string name="background_hint">Apps starten sneller; gebruikt voortdurend wat meer geheugen.</string>
-    <string name="about">Over APK Starter</string>
+    <string name="about">Over AHL</string>
     <string name="about_text">Voer Android-apps uit op het Linux-bureaublad.\nGPL-3.0-or-later. Dit programma wordt geleverd zonder enige garantie.</string>
     <string name="about_versions">Versies\nStarter-app: %1$s (%2$s)\nRuntime: %3$s\nDigitalis: %4$s\nART: %5$s</string>
     <string name="self_test">Zelftest</string>
     <string name="self_test_none">geen waarden gemeld</string>
     <string name="empty">Haal apps op met Aurora Store of open een APK-bestand, ze starten als gewone programma\'s.</string>
-    <string name="empty_drop">Of sleep een APK-bestand naar dit venster, of open het met APK Starter in de bestandsbeheerder.</string>
+    <string name="empty_drop">Of sleep een APK-bestand naar dit venster, of open het met AHL in de bestandsbeheerder.</string>
     <string name="no_match">Geen app gevonden.</string>
     <string name="start">Starten</string>
     <string name="uninstall">Verwijderen…</string>
@@ -75,14 +75,14 @@
     <string name="setup_reason_download">de download is mislukt</string>
     <string name="setup_reason_other">er is een fout opgetreden</string>
     <string name="missing_features">%1$s vereist %2$s, wat dit systeem niet heeft. De app werkt mogelijk niet.</string>
-    <string name="limits">APK Starter draait met beperkingen: %1$s.</string>
+    <string name="limits">AHL draait met beperkingen: %1$s.</string>
     <string name="limit_sound">geen geluid (geen PipeWire)</string>
     <string name="limit_gpu">geen grafische versnelling (geen GPU)</string>
     <string name="limit_portal">het bureaubladportaal antwoordt niet</string>
     <string name="limit_isolated">verminderde bescherming van geïsoleerde processen</string>
     <string name="report_create">Foutrapport maken</string>
     <string name="report">Foutrapport</string>
-    <string name="report_text">Het bevat de logboeken van de laatste 10 minuten, de geïnstalleerde apps en de toestand van APK Starter. Je thuismap en gebruikersnaam zijn verwijderd. Controleer het voordat je het deelt.</string>
+    <string name="report_text">Het bevat de logboeken van de laatste 10 minuten, de geïnstalleerde apps en de toestand van AHL. Je thuismap en gebruikersnaam zijn verwijderd. Controleer het voordat je het deelt.</string>
     <string name="report_save">Opslaan…</string>
     <string name="report_saved">Foutrapport opgeslagen</string>
     <string name="report_not_saved">Foutrapport niet opgeslagen: %1$s</string>
@@ -112,7 +112,7 @@
     <string name="old_target_q">%1$s toch installeren?</string>
     <string name="old_target_text">Deze app is gemaakt voor een oude Android-versie. Hij kan onveilig zijn of niet goed werken.</string>
     <string name="install_anyway">Toch installeren</string>
-    <string name="only_32bit">%1$s is een 32-bits app. APK Starter voert alleen 64-bits apps uit.</string>
+    <string name="only_32bit">%1$s is een 32-bits app. AHL voert alleen 64-bits apps uit.</string>
     <string name="install_other_apps">Onbekende apps installeren</string>
     <string name="widget_add">Widget toevoegen…</string>
     <string name="pin_shortcut_q">«%1$s» van %2$s aan het menu toevoegen?</string>

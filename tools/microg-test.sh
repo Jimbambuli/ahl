@@ -4,7 +4,7 @@ cd ~/bau/starter-app-test; . ./ui.sh
 adb uninstall com.google.android.gms >/dev/null
 adb install -r ~/bau/starter-app/app/build/outputs/apk/debug/app-debug.apk | tail -1
 adb logcat -c
-adb shell am start -S -n io.github.jimbambuli.apkstarter/.MainActivity >/dev/null; sleep 4
+adb shell am start -S -n io.github.jimbambuli.ahl.settings/.MainActivity >/dev/null; sleep 4
 tap "Main menu" 2; tap "Set up microG…" 2; tap "Set up" 0.5
 n=0; seen=""
 for i in $(seq 1 120); do

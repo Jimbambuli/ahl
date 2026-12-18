@@ -2,7 +2,7 @@
 # while its first work runs (the desktop's fractional scale comes with its window), from the third start on at once with
 # an app selected; the set-up of Aurora Store, begun before the relaunch, downloads and installs it after that; then Aurora
 # Store starts. env: AHL_STARTER_APK. Results: $O/summary.txt
-ST=io.github.jimbambuli.apkstarter AU=com.aurora.store L=$APPS/io.github.jimbambuli.apkstarter.log
+ST=io.github.jimbambuli.ahl.settings AU=com.aurora.store L=$APPS/io.github.jimbambuli.ahl.settings.log
 ok=0; R=$O/summary.txt; : > $R
 chk() { if eval "$2"; then echo "ok   $1" >> $R; else echo "FAIL $1   ($2)" >> $R; ok=1; fi; }
 KSCREEN_BACKEND_INPROCESS=1 KSCREEN_BACKEND=KSC_KWayland.so timeout 20 kscreen-doctor output.1.scale.1.5 > $O/scale.txt 2>&1; sleep 1
