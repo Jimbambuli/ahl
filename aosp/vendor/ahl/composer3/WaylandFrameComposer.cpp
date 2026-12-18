@@ -113,8 +113,9 @@ constexpr int32_t kMargin = 26;   // the shadow's margin around the window: as f
 // the window of the desktop a layer belongs to: its task's (the task id, > 0), a window of no task of its own (minus the id
 // of the outermost layer that carries the window's type, WindowManager's window surface, < 0; frameworks-native-0022,
 // frameworks-base-0035): a system dialog's, or an app's (its owner's uid an app's: an overlay, a toast view of its own), or
-// none (0: a layer of the display)
-int32_t windowOf(const Layer* layer) {
+// none (0: a layer of the display). appWindows: the windows of no task that have a layer of an app's uid in this frame; a
+// layer of another uid on such a window (the system's overlay on it, the broker's caption: frameworks-base-0035) is its too
+int32_t windowOfLayer(const Layer* layer, const std::set<int32_t>& appWindows) {
     if (layer->getTaskId() != 0) return layer->getTaskId();
     const int32_t window = -static_cast<int32_t>(layer->getWindowId() & 0x7fffffff);
     switch (layer->getWindowType()) {
@@ -127,7 +128,7 @@ int32_t windowOf(const Layer* layer) {
         case kTypeSystemError:
             return window;
         default:
-            return appUid(layer->getOwnerUid()) ? window : 0;
+            return appUid(layer->getOwnerUid()) || appWindows.count(window) != 0 ? window : 0;
     }
 }
 
@@ -742,6 +743,15 @@ struct WaylandFrameComposer::State {
     void dropShadow(Task* t);
     void taskLine(const std::string& line);
     std::map<int32_t, std::array<int32_t, 5>> bounds(Display* display) const;
+    // the windows of no task that are an app's in this frame (windowOf), made at its start (validateDisplay)
+    std::set<int32_t> appWindows;
+    void noteAppWindows(Display* display) {
+        appWindows.clear();
+        for (Layer* layer : display->getOrderedLayers())
+            if (layer->getTaskId() == 0 && appUid(layer->getOwnerUid()) && layer->getWindowType() != 0)
+                appWindows.insert(-static_cast<int32_t>(layer->getWindowId() & 0x7fffffff));
+    }
+    int32_t windowOf(const Layer* layer) const { return windowOfLayer(layer, appWindows); }
     void layout(Display* display, int64_t now);
     const char* clientReason(Layer* layer, const std::array<int32_t, 5>& task, const std::vector<common::Rect>& below) const;
     bool makePixel(Pixel* p);
@@ -3318,11 +3328,12 @@ HWC3::Error WaylandFrameComposer::validateDisplay(Display* display, DisplayChang
     std::scoped_lock l(s.mu);
     s.deviceLayers.clear();
     s.clientTasks.clear();
+    s.noteAppWindows(display);
     const auto bounds = s.bounds(display);
     std::map<int32_t, std::vector<common::Rect>> client;   // the frames of a task's layers in the client target so far
     std::map<int64_t, const char*> why;
     for (Layer* layer : display->getOrderedLayers()) {
-        const int32_t id = windowOf(layer);
+        const int32_t id = s.windowOf(layer);
         const auto task = bounds.find(id);
         if (task == bounds.end()) continue;
         const char* reason = s.clientReason(layer, task->second, client[id]);
