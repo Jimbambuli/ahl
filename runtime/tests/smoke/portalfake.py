@@ -1,7 +1,7 @@
 #!/usr/bin/python3 -I
 """Fake xdg-desktop-portal for share.sh on the session bus: OpenURI (OpenURI, OpenFile) and Email (ComposeEmail); FileChooser
 (OpenFile: the Uri of env AHL_FAKE_CHOOSE, cancelled without it) for files.sh; for
-flatpak/life.sh Background (refused while the file given as argument exists); for flatpak/menu.sh DynamicLauncher (kept in
+Background (refused while the file given as argument exists); DynamicLauncher (kept in
 memory, each call's line with its sender; PrepareInstall cancelled while ARG.menu-no exists, ended with response 2 while ARG.menu-fail exists, and while ARG.menu-hang
 exists it hangs as a deadlocked xdg-desktop-portal does: nothing is answered for 15 s, then it goes on; while ARG.menu-gone exists
 it has no DynamicLauncher, as an older portal); with env AHL_FAKE_LOOK (a file of

@@ -601,12 +601,14 @@ public class Main extends Activity {
         am.clearCommunicationDevice();
         log("audio comm types [" + ct + "] current " + (cd0 == null ? 0 : cd0.getType()) + " set " + cset + " now " + (cd1 == null ? 0 : cd1.getType())
                 + " speaker " + speaker + " cleared " + am.isSpeakerphoneOn());
-        java.util.List<Integer> sco = new java.util.concurrent.CopyOnWriteArrayList<>();
+        // the broadcast is sticky: the state before the start comes at once on registering, and is not the start's end
+        java.util.List<Integer> sco = new java.util.concurrent.CopyOnWriteArrayList<>(), scoSticky = new java.util.concurrent.CopyOnWriteArrayList<>();
         java.util.concurrent.CountDownLatch scoEnd = new java.util.concurrent.CountDownLatch(1);
         android.os.HandlerThread rt = new android.os.HandlerThread("sco"); rt.start();
         android.content.BroadcastReceiver scoRcv = new android.content.BroadcastReceiver() {
             @Override public void onReceive(Context x, Intent i) {
                 int v = i.getIntExtra(AudioManager.EXTRA_SCO_AUDIO_STATE, -2);
+                if (isInitialStickyBroadcast()) { scoSticky.add(v); return; }
                 sco.add(v);
                 if (v == AudioManager.SCO_AUDIO_STATE_DISCONNECTED) scoEnd.countDown();
             }
@@ -616,7 +618,7 @@ public class Main extends Activity {
         boolean scoDone = scoEnd.await(5, java.util.concurrent.TimeUnit.SECONDS);
         am.stopBluetoothSco();
         c.unregisterReceiver(scoRcv); rt.quitSafely();
-        log("audio sco states " + sco + " done " + scoDone + " on " + am.isBluetoothScoOn());
+        log("audio sco states " + sco + " done " + scoDone + " on " + am.isBluetoothScoOn() + " before " + scoSticky);
         log("audio vibrate ringer " + am.getVibrateSetting(AudioManager.VIBRATE_TYPE_RINGER) + " should " + am.shouldVibrate(AudioManager.VIBRATE_TYPE_RINGER)
                 + " surround ac3 " + am.isSurroundFormatEnabled(AudioFormat.ENCODING_AC3));
 

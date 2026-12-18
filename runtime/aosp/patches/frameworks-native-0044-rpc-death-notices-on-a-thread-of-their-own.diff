@@ -1,0 +1,42 @@
+diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
+--- a/libs/binder/RpcState.cpp
++++ b/libs/binder/RpcState.cpp
+@@ -495,7 +495,6 @@
+     // the destructors and the onBinderDied calls are not done while locked.
+     // AHL: Both on a thread of the Java VM (JavaVmThread, before the binders: they go first). Another thread that ends the
+     // session at the same time may have released the node's references meanwhile (clear): then the last one is here.
+-    std::optional<JavaVmThread> java;
+     std::vector<sp<IBinder>> remoteBinders;
+     for (const auto& [_, binderNode] : mNodeForAddress) {
+         if (auto binder = binderNode.binder.promote()) {
+@@ -503,14 +502,24 @@
+         }
+     }
+     _l.unlock();
+-    if (!remoteBinders.empty()) java.emplace();
++    if (remoteBinders.empty()) return OK;
+ 
+-    for (const auto& binder : remoteBinders) {
+-        if (binder->remoteBinder() &&
+-            binder->remoteBinder()->getPrivateAccessor().rpcSession() == session) {
+-            binder->remoteBinder()->sendObituary();
++    // AHL: The death recipients are told on a thread of their own, as the kernel's binder tells them on a thread of the
++    // process' pool (BR_DEAD_BINDER), never on the thread that finds the session's end: that may be one in a call
++    // (rpcSend, handleRpcError) whose caller holds its locks, and a recipient that takes another lock deadlocks with a
++    // thread that holds that one and waits for the caller's (system_server: WindowManagerService's lock over a call to
++    // a window of an app that died, ActivityManagerService's AppDeathRecipient). Nor does a thread that ends the session
++    // wait for them (RpcServer::shutdown waits for the session's threads).
++    std::thread([s = session, binders = std::move(remoteBinders)]() mutable {
++        JavaVmThread java;
++        for (const auto& binder : binders) {
++            if (binder->remoteBinder() && binder->remoteBinder()->getPrivateAccessor().rpcSession() == s) {
++                binder->remoteBinder()->sendObituary();
++            }
+         }
+-    }
++        binders.clear();
++        s.clear();
++    }).detach();
+     return OK;
+ }
+ 

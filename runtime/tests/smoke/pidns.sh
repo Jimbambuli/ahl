@@ -134,7 +134,7 @@ if [ "$mode" = in ]; then
   echo "stopped $AB $PB $([ -n "$sb" ] && [ "$(started $PB)" = "$sb" ] && echo alive || echo gone) $(awk '{print "state", $3, "parent", $4}' /proc/$PB/stat 2>/dev/null)" >> $O/ns.txt
   run $AB --es step mark; wait_done $AB mark 2
   echo "flood-during-restart $(lines $A | grep -q '^NSP flood .* ended ' && echo ended || echo running)" >> $O/ns.txt
-  read -r IB2 PB2 < <(forked $AB); echo "restarted $AB $PB2 inner $IB2" >> $O/ns.txt
+  read -r IB2 PB2 < <(forked $AB); echo "restarted $AB $PB2 inner $IB2 started $(started $PB2) before $sb" >> $O/ns.txt
   for i in $(seq 300); do lines $A | grep -q '^NSP flood .* ended ' && break; sleep 0.1; done
   timeout 60 bash $B/box.sh am cmd dumpsys activity processes > $O/am-3.txt 2>&1
   # AHL draft 8.3 §6.2, §6.5 (F2.1): another app's process through a pidfd (a peer of a Unix socket: SO_PEERPIDFD), and a shared
@@ -388,8 +388,10 @@ if [ "$mode" = check ]; then
   chk "... an app of another uid reaches neither (ENOENT)" "[ \$(grep -c '^NSP t shared ' $O/app-a.txt) -ge 10 ] && ! grep '^NSP t shared ' $O/app-a.txt | grep -qv '=e2\$'"
   chk "keystore2 with AOSP's policy: the system user is unlocked (LockSettingsService's synthetic password, keystore2's locksettings namespace)" "grep -q '^user-state 0 RUNNING_UNLOCKED' $O/props.txt"
   chk "an app stopped (force-stop): its process ended" "grep -q '^stopped $AB $PB gone' $O/ns.txt"
-  read -r PB2 IB2 < <(sed -n "s/^restarted $AB \([0-9]*\) inner \([0-9]*\)/\1 \2/p" $O/ns.txt)
-  chk "... started again: a new pid, the system has it" "[ -n '$PB2' ] && [ '$PB2' != '$PB' ] && grep -qE 'ProcessRecord\\{[0-9a-f]+ $PB2:$AB/' $O/am-3.txt"
+  # the pid may be the stopped process' number again (the pid holder made this namespace's pids go round; the kernel reuses an
+  # ended process' number, as on a device): a new process is one that started after the stopped one did
+  read -r PB2 IB2 SB2 SB < <(sed -n "s/^restarted $AB \([0-9]*\) inner \([0-9]*\) started \([0-9]*\) before \([0-9]*\)\$/\1 \2 \3 \4/p" $O/ns.txt)
+  chk "... started again: a new process (it started after the stopped one; its pid may be the same number again), the system has it" "[ -n '$PB2' ] && [ -n '$SB2' ] && [ -n '$SB' ] && [ '$SB2' -gt '$SB' ] && grep -qE 'ProcessRecord\\{[0-9a-f]+ $PB2:$AB/' $O/am-3.txt"
   exit $ok
 fi
 

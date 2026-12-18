@@ -18,7 +18,7 @@
 #   env AHL_USER_ICONS: a directory of icon themes, as the user's own ($XDG_DATA_HOME/icons) in the test's HOME.
 #   env AHL_GUI_HELPER: command run beside the broker on the session bus (a fake desktop service; output helper.log).
 #   env AHL_GUI_HELPER_READY: a bus name the helper owns when it is ready: the app starts then (at most 15 s later).
-#   env AHL_BOX: command for box.sh (default bash TREE/broker/box.sh; flatpak/fprun.sh: inside the Flatpak)
+#   env AHL_BOX: command for box.sh (default bash TREE/broker/box.sh)
 #   OUTDIR: broker.log, am.log, app.log, shot-*.png, drive.txt
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); APK=$3; PKG=$4; UID_=$5; PERMS=$6; shift 6
 export AHL_SYSTEM_BUS=${AHL_SYSTEM_BUS:-unix:path=/nonexistent/system_bus}   # never the machine's own

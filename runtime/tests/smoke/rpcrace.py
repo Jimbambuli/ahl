@@ -25,6 +25,9 @@
 # is being set up, which is no thread of the Java VM by itself (frameworks-native-0039: attached while it releases them):
 #   heldgone    then a connection for the server's calls that takes no data (as gone)
 #   heldclosed  then a connection for the client's calls closed before its init
+#   heldjoined  as heldgone, the session with 8 further connections for its calls whose threads at the server are up: each
+#            of them ends the session too, at the same time (one may release the binder while that thread still holds it to
+#            tell its death recipients: RpcState::sendObituaries)
 #            each "WAY N: session ended"
 # and a session whose own process adds connections for the server's calls beyond those of a direction (16 + 4,
 # frameworks-native-0041):
@@ -53,7 +56,7 @@ VERSION, UNIX_FDS, INCOMING = 2, 1, 1   # RPC_WIRE_PROTOCOL_VERSION, FileDescrip
 TRANSACT, REPLY, DEC_STRONG = 0, 1, 2   # RPC_COMMAND_*
 GET_ROOT, GET_MAX_THREADS, GET_SESSION_ID = 0, 1, 2   # RPC_SPECIAL_TRANSACT_*
 PING, ONEWAY = 0x5f504e47, 1   # IBinder::PING_TRANSACTION, FLAG_ONEWAY
-path, rounds = sys.argv[1], int(sys.argv[2]); ways = sys.argv[3:] or ["gone", "killed", "zero", "unsent", "pending", "other", "full", "heldgone", "heldclosed"]
+path, rounds = sys.argv[1], int(sys.argv[2]); ways = sys.argv[3:] or ["gone", "killed", "zero", "unsent", "pending", "other", "full", "heldgone", "heldclosed", "heldjoined"]
 S_WAIT, S_LET, S_WAITING, S_OTHER, S_MAKE = 1, 2, 3, 4, 5   # ahl_rpcbinder serve: its root object's calls (IBinder::FIRST_CALL_TRANSACTION on)
 CHECK_SERVICE = 3   # IServiceManager.aidl: the third method
 
@@ -107,8 +110,9 @@ def held(way):
     transact(s, a, CHECK_SERVICE, data=token + string16("device_config")); status, parcel = reply(s)
     exception, kind = struct.unpack_from("<ii", parcel) if len(parcel) >= 8 else (-1, 0)
     if status != 0 or exception != 0 or kind != 1: raise ValueError(f"checkService: status {status} exception {exception} type {kind}")
+    keep = [joined(sid) for i in range(8)] if way == "heldjoined" else []
     c = connect()
-    if way == "heldgone": c.shutdown(socket.SHUT_RD); c.sendall(header(sid, INCOMING))
+    if way != "heldclosed": c.shutdown(socket.SHUT_RD); c.sendall(header(sid, INCOMING))
     else: c.sendall(header(sid, 0)); c.close()
     return ended(s)
 def refcount(way):

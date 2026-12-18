@@ -6,7 +6,7 @@
 #   box.sh hal SOCK UID PROGRAM ARG...   a native process of the Android world (ahl.Hals), see below
 #   box.sh appzygote PACKAGE UID SOCK    an app's sandbox with AOSP's zygote (ahl.SystemZygote), see below
 #   box.sh am [cmd] COMMAND...           the shell client (ahl.Shell), uid 2000, only the shell's socket, see below
-# env: AHL_TREE (the tree, default: the directory above this script), AHL_B (broker component, default: this script's), AHL_N (native component: libahl_pipewire, ahl_vaapi, ahl_camera, ahl_sensors, ahl_bluetooth),
+# env: AHL_TREE (the tree, default: the directory above this script), AHL_B (broker component, default: this script's), AHL_N (native component: libahl_pipewire, ahl_vaapi, ahl_camera, ahl_sensors, ahl_bluetooth, ahl_location),
 #   AHL_RUN or AHL_HOME (the data directory, layout.sh), AHL_PIPEWIRE (the desktop's PipeWire for the audio HAL and the camera helper)
 set -e; [ -n "$AHL_BOX_TRACE" ] && set -x   # AHL_BOX_TRACE=1: every role traced into its log (debugging)
 role=$1; shift; IN= FP= ARGS=("$@")
@@ -115,6 +115,13 @@ if [ "$role" = hal ]; then
   # ones an app may remove) in the world's data, AHL_BLUETOOTH_BONDS.
   [ -n "$AHL_HAL_BLUETOOTH" ] && [ -z "$IN" ] && [ -x $AHL_N/bin/ahl_bluetooth ] && mkdir -p $AHL_SYS/misc/ahl_bluetooth &&
     va=(env -u LD_PRELOAD -u LD_LIBRARY_PATH AHL_BLUETOOTH_BONDS=$AHL_SYS/misc/ahl_bluetooth/bonds $AHL_N/bin/ahl_bluetooth 9)
+  # AHL's GNSS HAL (AHL_HAL_LOCATION from ahl.Hals: aosp/vendor/ahl/hal/gnss, IGnss/default of LocationManagerService's GNSS
+  # provider): its location helper (native/location.c, glibc, outside the HAL's sandbox: the session bus of the location
+  # portal, GeoClue's) is the location's side; it starts the HAL with its socket at fd 9 (AHL_LOCATION_FD, ahl_location.h)
+  # and ends with it. Without the helper (AHL built without GIO) the world has no location (device-world.sh: no feature),
+  # and nothing asks for the HAL.
+  [ -n "$AHL_HAL_LOCATION" ] && [ -z "$IN" ] && [ -x $AHL_N/bin/ahl_location ] &&
+    va=(env -u LD_PRELOAD -u LD_LIBRARY_PATH $AHL_N/bin/ahl_location 9)
   # init's environment of its services (device-world.sh: init.environ.rc's exports and derive_classpath's, init.rc load_exports):
   # artd and the dex2oat it runs read BOOTCLASSPATH and DEX2OATBOOTCLASSPATH from it
   ie=(); mapfile -t ie < $WP/environ

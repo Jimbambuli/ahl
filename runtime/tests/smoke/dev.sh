@@ -10,7 +10,7 @@
 #   call    the SIM's calls over ModemManager's Modem.Voice: PSTN account, dialing, DTMF, waiting call, hold, conference, call
 #           state, call log, a missed call without a dialer
 #   none    nothing of it on the bus
-# usage: dev.sh TREE OUTDIR [PART...]   env AHL_BOX as gui.sh (flatpak/fprun.sh: inside the Flatpak)   exit 0 if all pass; OUTDIR/summary.txt
+# usage: dev.sh TREE OUTDIR [PART...]   env AHL_BOX as gui.sh   exit 0 if all pass; OUTDIR/summary.txt
 T=$(readlink -f $1); O=$2; shift 2; PARTS=${*:-bio bioui nfc tel telrole telnosim telnone telecom call none}
 [ -d $O ] && weg $O > /dev/null; mkdir -p $O; O=$(readlink -f $O); B=$(readlink -f $T/broker); G=$(cd $(dirname $0) && pwd -P); : > $O/summary.txt
 export AHL_A=$(readlink -f $T/art) AHL_S=$(readlink -f $T/system) AHL_B=$B AHL_J=$(readlink -f $T/java) AHL_N=$(readlink -f $T/own)

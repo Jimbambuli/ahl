@@ -4,8 +4,10 @@
 #  - the desktop resizes its window: the task follows, the app's surface and ANativeWindow get the size (WINDOW_RESIZED
 #    and WINDOW_REDRAW_NEEDED from the glue), and it draws 120 frames again;
 #  - it finishes itself (ANativeActivity_finish): PAUSE, TERM_WINDOW, STOP, DESTROY;
-#  - at rest (x86_64): once it asks for no frame it uses no CPU time (no vsync wakes it); the same while the desktop has
-#    its window minimised; shown again it draws again; a minimised window closed by the desktop ends the activity.
+#  - at rest (x86_64): once it asks for no frame it uses no CPU time (no vsync wakes it); minimised by the desktop while it
+#    draws, its activity stays resumed and goes on drawing (the owner's decision 17.12.2026: minimising does not hold apps,
+#    as a window behind others; AOSP's desktop mode keeps a minimised task's activity, the desktop windowing's suspension
+#    is not built); shown again it draws again; a minimised window closed by the desktop ends the activity.
 # Its start up to a drawn EGL window, 120 frames and input from its queue are in the part arm64. The desktop's steps are
 # KWin's scripting (appdrive.py); the app's keys go through InputManager.
 # usage: native.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
@@ -36,7 +38,7 @@ sh activity force-stop $NT >> $O/drive.txt 2>&1
 after 'frames 120' 60 start nat-rest $NT/android.app.NativeActivity
 after 'still' 10 key 44; sleep 1; REST=$(cpu)   # P: no frame and no vsync asked for from here on
 after 'frames 120' 30 key 46
-drive "minimize:1"; sleep 3; HIDDEN=$(cpu)
+M0=$(lines | wc -l); drive "minimize:1"; sleep 3; HIDDEN=$(cpu); lines | tail -n +$((M0 + 1)) > $O/nat-minimised.txt
 drive "minimize:0"; sleep 1
 after 'frames 120' 30 key 46; SHOWN=$?
 drive "minimize:1"; sleep 1
@@ -50,7 +52,7 @@ for abi in x86_64:x86_64 arm64-v8a:arm64; do f=$O/nat-${abi%:*}.txt; touch $f
 done
 chk "every step got the app's line" "! grep -q '^no line NAT' $O/drive.txt"
 chk "at rest (no frame asked for): $REST ms of CPU time in 5 s" "[ $REST -ge 0 ] && [ $REST -le 30 ]"
-chk "minimised by the desktop: $HIDDEN ms of CPU time in 5 s" "[ $HIDDEN -ge 0 ] && [ $HIDDEN -le 100 ]"
+chk "minimised by the desktop while it draws: the activity stays resumed (no PAUSE, STOP or TERM_WINDOW) and draws on ($(grep -c '^NAT frames' $O/nat-minimised.txt) times 120 frames counted in 8 s, $HIDDEN ms of CPU time in 5 s)" "[ $HIDDEN -ge 0 ] && ! grep -qE '^NAT cmd (PAUSE|STOP|TERM_WINDOW)' $O/nat-minimised.txt && [ \$(grep -c '^NAT frames' $O/nat-minimised.txt) -ge 2 ]"
 chk "shown again it draws 120 frames again" "[ $SHOWN = 0 ]"
 chk "a minimised window closed by the desktop ends the activity" "[ $CLOSED = 0 ] && grep -q '^NAT destroyed' $O/nat-rest.txt"
 world_end

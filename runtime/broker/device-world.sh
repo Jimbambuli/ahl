@@ -72,6 +72,18 @@ done
 if grep -qx adapter $V/bluetooth; then mkdir -p $WP/product/etc/permissions
   for n in bluetooth $(grep -qx le $V/bluetooth && echo bluetooth_le); do
     printf '<permissions>\n    <feature name="android.hardware.%s" />\n</permissions>\n' $n > $WP/product/etc/permissions/android.hardware.$n.xml; done; fi
+# Location (AHL 8.3 §8: GeoClue): the desktop's location is GeoClue's through the location portal (the location helper,
+# native/location.c). With a location portal now the world starts with the hardware features android.hardware.location and
+# android.hardware.location.gps (frameworks/native/data/etc/android.hardware.location.gps.xml): LocationManagerService then
+# has its GNSS provider on AHL's GNSS HAL (aosp/vendor/ahl/hal/gnss), and AOSP's FusedLocation fuses it. Without the portal
+# (or the helper): neither feature nor provider, as a device without them. Whether the desktop gives a location (GeoClue
+# there, the user's yes in a Flatpak, the desktop's location services on) is asked when an app wants one, not here: a
+# portal that refuses gives no location, as a receiver without a fix
+: > $V/location
+[ -x $N/bin/ahl_location ] && env -u LD_PRELOAD -u LD_LIBRARY_PATH timeout 10 $N/bin/ahl_location > $V/location 2>> $V/location.log || true
+if grep -qx location $V/location; then mkdir -p $WP/product/etc/permissions
+  printf '<permissions>\n    <feature name="android.hardware.location" />\n    <feature name="android.hardware.location.gps" />\n</permissions>\n' \
+    > $WP/product/etc/permissions/android.hardware.location.gps.xml; fi
 # Cameras (AHL 8.3 §8): the desktop's first camera is the device's camera on the back and on the front (hal/camera). With a
 # camera of the desktop now (the camera helper lists them, native/camera.c; no consent is asked for a list) the world
 # starts with the hardware features of both (frameworks/native/data/etc/android.hardware.camera.xml, ...camera.front.xml),

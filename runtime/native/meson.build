@@ -66,6 +66,13 @@ if camera_deps[1].found()
              dependencies: camera_deps[1], install: true)
 endif
 
+# the location helper of the GNSS HAL (aosp/vendor/ahl/hal/gnss, protocol ahl_location.h): the desktop's location from
+# GeoClue through the location portal on the session bus (GIO); not built without it
+if camera_deps[1].found()
+  executable('ahl_location', 'location.c', include_directories: include_directories('../aosp/vendor/ahl/hal/gnss'),
+             dependencies: camera_deps[1], install: true)
+endif
+
 # the Bluetooth helper of the Bluetooth stack (aosp/vendor/ahl/bluetooth, protocol aosp/vendor/ahl/hal/bluetooth/
 # ahl_bluetooth.h): the desktop's BlueZ on the system bus (GIO); not built without it
 if camera_deps[1].found()

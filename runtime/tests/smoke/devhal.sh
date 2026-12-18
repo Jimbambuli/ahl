@@ -17,6 +17,7 @@
 #    oneway callbacks to AudioService too), and a process takes further calls while a thread of it is in a callback that calls back;
 #    a Parcel that a proxy written by hand filled without naming its target arrives as written (patches frameworks/native 0007, 0027),
 #    also from a process with many sessions and no default one, whose Parcels belong to no session (the broker; patch 0028);
+#    a death recipient is told on a thread of its own, never on the thread of a call that finds its peer gone (patch 0044);
 #  - the libraries preloaded into the broker and the native services (libahl_d_prio, libahl_d_owner) resolve the C library's
 #    functions they stand in front of at load, not at a call (device/test/bin/ahl_preload).
 # The sound itself through the audio HAL into PipeWire needs a client of IModule (audioserver: AHL draft 7.1 §4, Einschaltliste).
@@ -107,6 +108,8 @@ chk "RPC binder: a session shut down and a process forked while connections are 
   "grep -q '^rpcbinder on demand: 20 sessions shut down while they add connections: no abort; a process forked meanwhile: the child.s call refused, the parent.s session grows (yes), all 11 answered' $O/rpcbinder.txt"
 chk "RPC binder: while a server's factory is still making a session's root object, another client's session is set up at once (the server's lock is not held meanwhile)" \
   "grep -q '^rpcbinder root object: a session whose root object the server is still making (its factory waits), another client.s session meanwhile: set up at once ([0-9]* ms, the first still waiting: yes); the first one.s then: set up\$' $O/rpcbinder.txt"
+chk "RPC binder: a call whose server's process ends while it handles it returns an error; the death recipient is told on another thread than the caller's (as the kernel's binder: a thread of the pool), after the caller let go of the lock it held over the call (frameworks-native-0044)" \
+  "grep -q '^rpcbinder death: a call whose server.s process ends while it handles it (recipient linked; the client.s thread for the server.s calls busy meanwhile: yes): returned an error; the death recipient told on another thread than the caller.s, after the caller let go of its lock\$' $O/rpcbinder.txt"
 chk "RPC binder: 25 times a binder released between the ends of two calls on it that ran at once: the session ended when the second call's reference was settled, the server went on (the next session served)" \
   "[ \$(grep -c '^late [0-9]*: session ended served\$' $O/rpcpeer.txt) = 25 ] && [ \$(grep -c 'Call on a binder the far side released' $O/rpcserve.err) -ge 25 ]"
 chk "RPC binder: 25 times a command on another connection between the end of a session's state and its shutdown: the session ended, the server answered on another session meanwhile and served the next one" \
