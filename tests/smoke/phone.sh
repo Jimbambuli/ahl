@@ -11,7 +11,7 @@
 #    without READ_PHONE_NUMBERS the app gets no number; the HAL's log never names the numbers;
 #  - world 2, a modem without a SIM: the features, the SIM absent, out of service;
 #  - world 3, ModemManager without a modem: no telephony feature, as a device without telephony; the packages of the uid radio
-#    (TeleService, TelephonyProvider, CarrierConfig) hidden at its start, no phone process (owner's decision P2 of 18.12.2026);
+#    (TeleService and TelephonyProvider) hidden at its start, no phone process (owner's decision P2 of 18.12.2026);
 #    it runs first, world 1 starts on its data: there they are shown again;
 #  - the phone process sets telephony's properties at the property service of the system's packages (owner's decision P1 of
 #    18.12.2026; refused to other uids: the part starter), it does not crash.
@@ -109,7 +109,7 @@ chk "world 2: no SIM" "grep -q 'DEV tel sim = 1' $O/b-state.txt"
 chk "step nosim-service" "stepped nosim-service"
 chk "world 3: no telephony feature" "grep -q 'DEV tel features false ' $O/c-state.txt"
 chk "world 3: the packages of the uid radio hidden at its start (not installed for the user, kept), no phone process" \
-  "grep -q '^package:com.android.phone uid:1001' $O/c-all.txt && ! grep -q 'uid:1001' $O/c-installed.txt && grep -q 'system services: com.android.phone hidden: the world has no modem' $O/c-broker.log && ! grep -q 'com.android.phone/1001' $O/c-processes.txt"
+  "grep -q '^package:com.android.phone uid:1001' $O/c-all.txt && ! grep -q 'uid:1001$' $O/c-installed.txt && grep -q 'system services: com.android.phone hidden: the world has no modem' $O/c-broker.log && ! grep -q 'com.android.phone/1001' $O/c-processes.txt"
 chk "world 1: on world 3's data, shown again" \
   "grep -q 'system services: com.android.phone shown: the world has a modem' $O/a-broker.log && grep -q '^package:com.android.phone uid:1001' $O/a-installed.txt"
 chk "world 1: the phone process sets telephony's properties: none refused, it does not crash" \

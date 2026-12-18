@@ -35,7 +35,7 @@ final class SystemServices {
      *  SystemServer does it at the line the list names; the stand-ins first. A failing step is logged with its stack and
      *  the next ones go on (AOSP's SystemServer would end). The native services start before the steps, as init starts
      *  them before system_server (their binders arrive while the steps run; a step that needs one waits for it). */
-    /** The packages of the uid radio (AOSP's TeleService, TelephonyProvider, CarrierConfig: the phone process) are hidden at the
+    /** The packages of the uid radio (AOSP's TeleService and TelephonyProvider: the phone process) are hidden at the
      *  start of a world without a modem (no FEATURE_TELEPHONY: device-world.sh), as if not installed for the user, and shown
      *  again at the start of a world that has one; their data stays (owner's decision P2 of 18.12.2026: no phone process
      *  without a modem). Before ActivityManagerService starts the persistent ones (its systemReady: startPersistentApps after
