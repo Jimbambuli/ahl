@@ -65,13 +65,14 @@ Named limits of the camera (decisions of 17.12.2026):
 
 AOSP's sensors multi-HAL (`android.hardware.sensors-service.multihal`) is the unchanged device binary too; a vendor's part of
 it is a sub-HAL library it loads (`/vendor/etc/sensors/hals.conf`). The sensors here are the desktop's (iio-sensor-proxy
-on the system bus), so AHL's part is such a sub-HAL (`hal/sensors`):
+on the system bus, and SensorFW's magnetometer where SensorFW runs), so AHL's part is such a sub-HAL (`hal/sensors`):
 
 | On a device | In AHL |
 |---|---|
 | the vendor's sub-HAL on its sensor hub or kernel drivers | `libahl_sensors_subhal`: a light, a proximity and a device orientation sensor, as far as the desktop has them; no sensor made up from another |
 | the sensors themselves | the sensors helper `ahl_sensors` (glibc, `native/sensors.c`) outside the HAL's sandbox, which starts the HAL with a socket: the service's properties, a sensor claimed while it is active; a claim the desktop refuses (polkit) fails the sensor's activation, as a sensor that cannot be enabled (an app's `registerListener` is false) |
 | the sensors of a device are fixed, its features with them | the sensors the desktop has when the world starts are the HAL's list and the world's features (`device-world.sh`); a sensor that comes later is a dynamic sensor (the meta sensor, `SensorNotificationService`) |
+| the magnetometer and its driver | SensorFW's (sensord, `com.nokia.SensorService` on the system bus and its data socket `/run/sensord.sock`, as waydroid-sensors reads it; Linux phones run it, a PC desktop rarely): the magnetic field sensor (calibrated, the level of SensorFW's calibration as the accuracy) and the uncalibrated one (raw, the bias between the two), continuous, in µT (SensorFW's nT / 1000); their periods, range and resolution SensorFW's (`getAvailableIntervals`, `getAvailableDataRanges`), the time of a sample SensorFW's (CLOCK_MONOTONIC, as `elapsedRealtimeNanos`); one session of SensorFW while one of them is active, at the shorter period; a session SensorFW refuses fails the activation. With it the feature `android.hardware.sensor.compass`. iio-sensor-proxy has no raw field (its compass is a heading alone): no magnetometer from it. Without SensorFW nothing changes |
 
 ## A HAL of AHL's own on AOSP's interface: the location
 
@@ -195,3 +196,13 @@ So `AcousticEchoCanceler`, `NoiseSuppressor` and `AutomaticGainControl` are not 
 gives null), as on a device without them, and VOICE_COMMUNICATION records without pre-processing. Apps that process the
 sound themselves (WebRTC in the app) are unaffected; an echo canceller of the desktop's sound server (PipeWire's
 echo-cancel module, if the user loads one) works below the world. Part `sys` checks it.
+
+## NFC: none (a named limit)
+
+Android's NFC HAL (`android.hardware.nfc`, `INfc`) is at the controller: it carries NCI packets between the NFC service and
+the chip, and the NFC stack above it (`NfcService` with its native NCI library) runs the protocol. On a Linux desktop the
+kernel's NFC subsystem and neard (`org.neard` on the system bus) are a level higher: adapters, tags and their NDEF records,
+peer-to-peer; smart cards through a reader are pcscd's (PC/SC). An NCI HAL on neard would have to make up the controller's
+side of NCI from what neard gives, a re-implementation of NCI rather than a HAL (AHL 8.3 §8: no hardware feature made up). So
+the world has no NFC: no `android.hardware.nfc*` feature, no NFC service (`NfcAdapter.getDefaultAdapter` is null), as on a
+device without NFC (decision of 18.12.2026).

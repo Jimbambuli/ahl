@@ -134,7 +134,8 @@ world_end() {   # the world's processes: the broker ends, device-world.sh ends t
 }
 # keep2: the second start of case keep (devcase.sh runs the Flatpak again: the world's end ends this shell), its own logs
 # update2, update3: the starts of case update after the Flatpak's update and once more (devcase.sh)
-WS=; case $C in keep2|update2|entries2|gamepad2|sensors2|bt2|camdialog2) WS=2;; update3) WS=3;; esac
+WS=; case $C in keep2|update2|entries2|gamepad2|sensors2|magnet2|bt2|camdialog2) WS=2;; update3) WS=3;; esac
+case $C in magnet*) export SENSORFW_SOCKET_PATH=$O/sensord.sock;; esac   # the fake SensorFW's data socket (devcase.sh), not the machine's /run/sensord.sock
 case $C in entries*) export AHL_DESKTOP_DATA=portal;; esac   # as apk-starter in a Flatpak: the DynamicLauncher portal (devcase.sh: a fake one)
 [ "$C" = fds ] && export AHL_BOX_TRACE=1   # fds: every portal call of box.sh in the roles' logs (devcase.sh counts them)
 world $WS
@@ -243,6 +244,18 @@ case $C in
     sh activity start-activity -W -n io.github.jimbambuli.ahl.senstest/.Main --es mode list >> $O/start.txt 2>&1
     for i in $(seq 300); do grep -qs 'SENS done' $O/logcat.txt && break; sleep 0.1; done
     grep -ah 'SENS ' $O/logcat.txt | sed 's/.*\(SENS .*\)/\1/' > $O/app.txt; cp $O/sensorfake.log $O/sensorfake-1.log;;
+  magnet)   # without the right to talk to SensorFW (devcase.sh: --system-no-talk-name): the sensors the app lists
+    sh package install -S $(stat -c %s $A/senstest.apk) < $A/senstest.apk >> $O/install.txt 2>&1
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.senstest/.Main --es mode list >> $O/start.txt 2>&1
+    for i in $(seq 300); do grep -qs 'SENS done' $O/logcat.txt && break; sleep 0.1; done
+    grep -ah 'SENS ' $O/logcat.txt | sed 's/.*\(SENS .*\)/\1/' > $O/app.txt; cp $O/sensorfwfake.log $O/sensorfwfake-1.log;;
+  magnet2)   # the next start, with the manifest's rights
+    L=$O/logcat2.txt; lwait() { for i in $(seq $(( $2 * 10 ))); do grep -aqE "$1" $L && return 0; sleep 0.1; done; return 1; }
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.senstest/.Main --es mode list > $O/start2.txt 2>&1; lwait 'SENS done' 30
+    sh activity force-stop io.github.jimbambuli.ahl.senstest >> $O/start2.txt 2>&1
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.senstest/.Main --es mode mag >> $O/start2.txt 2>&1
+    lwait 'SENS mag 2 ' 30; lwait 'SENS mag 14 ' 10
+    grep -ah 'SENS ' $L | sed 's/.*\(SENS .*\)/\1/' > $O/app2.txt;;
   sensors2)   # the next start, with the manifest's rights (the fake service's control OUTDIR/sensors.ctl)
     L=$O/logcat2.txt; lwait() { for i in $(seq $(( $2 * 10 ))); do grep -aqE "$1" $L && return 0; sleep 0.1; done; return 1; }
     c() { echo "$*" > $O/sensors.ctl; sleep 0.3; }
