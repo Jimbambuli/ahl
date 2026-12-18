@@ -14,7 +14,7 @@ package ahl;
  * processes stay not dumpable, and so do the debuggable app's; JDWP needs no ptrace). For each process that connects, the
  * debugger's side is a Unix socket of the user, AHL_RUN/jdwp/PID (its pid here, as ActivityManagerService has it): every
  * connection there is handed to the process as adbd hands it on. No app's sandbox shows that directory; a TCP port would be
- * open to every app with INTERNET (the host's loopback, AHL 8.3 §9), so none is opened here (apk-starter debug: socat).
+ * open to every app with INTERNET (the host's loopback, AHL 8.3 §9), so none is opened here (ahl debug: socat).
  */
 final class Jdwp {
     private static final java.util.Map<String, android.net.LocalServerSocket> SERVED = new java.util.concurrent.ConcurrentHashMap<>();
@@ -90,7 +90,7 @@ final class Jdwp {
             for (; n > 0; n = in.read(b)) {   // a ProcessEntry per message (updates: its name, its packages)
                 String now = field(b, n, 6);
                 if (now != null && !now.isEmpty() && !now.equals(name) && !now.contains("/") && !now.startsWith(".")) {
-                    // found by its process' name as well: AHL_RUN/jdwp/NAME links to it (apk-starter --debug)
+                    // found by its process' name as well: AHL_RUN/jdwp/NAME links to it (ahl --debug)
                     if (link != null) link.delete();
                     link = new java.io.File(path.getParentFile(), now);
                     link.delete();

@@ -53,10 +53,10 @@ if [ "$3" = btfake ]; then   # inside: the fake BlueZ (its commands come from th
   exec 3>&1
   AHL_HWUI_RENDERER=${AHL_HWUI_RENDERER-skiagl} bash $T/broker/pkg.sh $T $O $CTSD/ctstest.sh; exit $?
 fi
-# A run that is ended (its watchdog, timeout, ^C) ends its device worlds too: apk-starter starts a broker in a session of its
+# A run that is ended (its watchdog, timeout, ^C) ends its device worlds too: ahl starts a broker in a session of its
 # own, which the run's process group does not reach. Detached, as the group's end would end the stop as well.
 stop_worlds() { local w; for w in $O/run/ahl $O-netns/run/ahl $O-btfake/run/ahl; do
-  [ -e $w/broker.lock ] && AHL_HOME=$w setsid timeout 60 bash $T/broker/apk-starter stop < /dev/null > /dev/null 2>&1 & done; }
+  [ -e $w/broker.lock ] && AHL_HOME=$w setsid timeout 60 bash $T/broker/ahl stop < /dev/null > /dev/null 2>&1 & done; }
 trap 'stop_worlds; exit 143' TERM INT HUP
 exec 3>&1   # each test as it starts (ctstest.sh progress), for the caller's log
 # (in the background: a signal's trap runs at once, not after the command)

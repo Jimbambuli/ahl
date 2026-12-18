@@ -2,12 +2,12 @@
 # app's sandbox (broker/device-world.sh), every app, native service and shell command in a portal sub-sandbox of its own
 # (broker/box.sh). An app id of its own: no data of another app id is read or taken over.
 # Built by flatpak/build.sh from a tree (TREE: broker own webview data device venus [starter], real files).
-# Command: apk-starter (broker/apk-starter with the tree /app/ahl); ahl-box: box.sh itself (tests).
+# Command: ahl (broker/ahl with the tree /app/ahl); ahl-box: box.sh itself (tests).
 id: io.github.Jimbambuli.AHL
 runtime: org.freedesktop.Platform
 runtime-version: '26.08'
 sdk: org.freedesktop.Sdk
-command: apk-starter
+command: ahl
 cleanup: [/include, /lib/pkgconfig, /share/man, "*.a", "*.la"]
 finish-args:
   - --socket=wayland
@@ -19,7 +19,7 @@ finish-args:
   - --device=input
   # the broker (ConnectivityService) and apps holding INTERNET; apps without it get --no-network
   - --share=network
-  # the desktop's PipeWire: the audio HAL's streams (apk-starter names it to the broker as AHL_PIPEWIRE); thread priorities
+  # the desktop's PipeWire: the audio HAL's streams (ahl names it to the broker as AHL_PIPEWIRE); thread priorities
   # through the Realtime portal
   - --filesystem=xdg-run/pipewire-0
   # the desktop's networks (ahl.HostNetwork)
@@ -70,11 +70,11 @@ modules:
       - install -Dm644 -t /app/share/icons/hicolor/scalable/apps io.github.Jimbambuli.AHL.svg
       - install -Dm644 -t /app/share/icons/hicolor/symbolic/apps io.github.Jimbambuli.AHL-symbolic.svg
       - install -Dm755 ahl-box.sh /app/bin/ahl-box
-      - install -Dm755 apk-starter.sh /app/bin/apk-starter
+      - install -Dm755 ahl.sh /app/bin/ahl
     sources:
       - {type: dir, path: tree}
       - {type: file, path: src/hostlibs.sh}
-      - {type: file, path: src/apk-starter.sh}
+      - {type: file, path: src/ahl.sh}
       - {type: file, path: src/ahl-box.sh}
       - {type: file, path: io.github.Jimbambuli.AHL.metainfo.xml}
       - {type: file, path: io.github.Jimbambuli.AHL.desktop}

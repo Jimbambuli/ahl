@@ -1,7 +1,7 @@
 #!/bin/bash
-# Smoke part modules on the device world: the broker's life (ahl.DeviceLife, ahl.Autostart, apk-starter) and what
+# Smoke part modules on the device world: the broker's life (ahl.DeviceLife, ahl.Autostart, ahl) and what
 # io.github.jimbambuli.ahl.mod asks of the unchanged services. A test session of its own (world.sh: kwin --virtual, private
-# runtime directory and bus); life and ready drive apk-starter itself, each with a data directory of its own.
+# runtime directory and bus); life and ready drive ahl itself, each with a data directory of its own.
 #   life   an app's persisted job: the autostart entry; `stop` is AOSP's shutdown (ShutdownThread, sys.powerctl: init's role);
 #          the next start (the session's autostart) is a boot: BOOT_COMPLETED for a package started before, not for one never
 #          started; the persisted job comes back from JobStore and runs; an alarm fires on the kernel's timers without the
@@ -24,7 +24,7 @@ export WAYLAND_DISPLAY=ahlmod
 TOP=$O; alive() { touch $TOP/alive; }
 has() { for i in $(seq $(( $2 * 10 ))); do [ $(( i % 10 )) = 0 ] && alive; grep -qaE "$1" $3 2>/dev/null && return 0; sleep 0.1; done; echo "timeout: $1" >> $O/out.txt; return 1; }
 
-# apk-starter with a data directory of its own (in /tmp: its sockets' paths), as a desktop session runs it
+# ahl with a data directory of its own (in /tmp: its sockets' paths), as a desktop session runs it
 cli_init() {   # NAME
   O=$O/$1; mkdir -p $O; : > $O/summary.txt
   W=$(mktemp -d /tmp/ahl-mod.XXXXXX)
@@ -32,7 +32,7 @@ cli_init() {   # NAME
   ahl_layout $W; A=$AHL_LOG/$P.log A2=$AHL_LOG/${P}2.log E=$XDG_CONFIG_HOME/$ENTRY
 }
 . $B/layout.sh
-cli() { timeout 120 bash $B/apk-starter "$@"; }
+cli() { timeout 120 bash $B/ahl "$@"; }
 runs() { ! flock -n $W/broker.lock true; }
 gen() { stat -c %.9Y $W/run/device/props.txt 2>/dev/null; }   # which broker: its world's properties are made anew at each start
 ended() { local t=$(date +%s); while runs && [ $(( $(date +%s) - t )) -lt $1 ]; do alive; sleep 0.5; done; echo $(( $(date +%s) - t )); }
@@ -64,7 +64,7 @@ life() {
   sleep 2; cli shell cmd activity kill $P > $O/kill2.txt 2>&1
   echo "ended after $(ended 70) s" >> $O/out.txt; [ -f $E ] || echo "entry gone" >> $O/out.txt
   cp $AHL_LOG/broker.log $O/broker2.log; cli_end
-  chk "an app's persisted job: the autostart entry (apk-starter boot)" "grep -q '^Exec=.*apk-starter.* boot$' $O/entry.txt && grep -q 'autostart entry $E' $O/broker1.log"
+  chk "an app's persisted job: the autostart entry (ahl boot)" "grep -q '^Exec=.*ahl.* boot$' $O/entry.txt && grep -q 'autostart entry $E' $O/broker1.log"
   chk "stop: AOSP's shutdown (ShutdownThread, sys.powerctl as init's), nothing killed" "grep -q 'stop rc 0' $O/stop.txt && grep -q 'sys.powerctl=shutdown' $O/device1.log && ! grep -q 'killed' $O/stop.txt"
   chk "... the entry stays" "grep -q 'entry after stop' $O/out.txt"
   chk "the next start is a boot: BOOT_COMPLETED for the package started before" "[ \$(grep -c 'manifest $P android.intent.action.BOOT_COMPLETED' $A) = \$(( \$(sed -n 's/^boot1 //p' $O/out.txt) + 1 )) ]"
@@ -82,7 +82,7 @@ ready() {
   cli shell config put $S background 2 > /dev/null 2>&1; echo "wrong value rc $?" >> $O/out.txt
   cli shell config put $P background 1 > /dev/null 2>&1; echo "another package rc $?" >> $O/out.txt
   cli shell config put $S background 1 > /dev/null 2>&1; for i in $(seq 100); do [ -f $E ] && break; sleep 0.1; done
-  echo "on: entry $(grep -c 'apk-starter.* boot' $E 2>/dev/null)" >> $O/out.txt; for i in $(seq 40); do alive; sleep 1; done; echo "on: runs $(runs && echo yes || echo no)" >> $O/out.txt
+  echo "on: entry $(grep -c 'ahl.* boot' $E 2>/dev/null)" >> $O/out.txt; for i in $(seq 40); do alive; sleep 1; done; echo "on: runs $(runs && echo yes || echo no)" >> $O/out.txt
   local g=$(gen); echo another > $W/run/version; cli list > /dev/null 2> $O/list1.err
   [ "$g" != "$(gen)" ] && runs && echo "replaced idle: entry $(ls $E 2>/dev/null | wc -l)" >> $O/out.txt
   cli $P > $O/start.txt 2>&1; has "MOD $P pid" 20 $A

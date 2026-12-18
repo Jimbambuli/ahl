@@ -1,5 +1,5 @@
 #!/bin/bash
-# Smoke test "dexopt": compiled code on the device-ART path as on a device (AHL draft 7.2 §4), the broker started as apk-starter
+# Smoke test "dexopt": compiled code on the device-ART path as on a device (AHL draft 7.2 §4), the broker started as ahl
 # starts it (broker/device-world.sh, in a sandbox like the one of part sysserv):
 #  - pm.dexopt.install is the device build's (runtime_libart.mk: speed-profile), not overridden;
 #  - the shell installs two apps through the unchanged PackageManagerService: hello (small, Java only) and work (2.6 MB,

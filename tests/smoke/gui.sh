@@ -50,7 +50,7 @@ fi
 # dialogs: PermissionController; the SMS database: TelephonyProvider; Telecom; the carrier configurations: CarrierConfig; MediaStore: MediaProvider; contacts and calendar: ContactsProvider,
 # CalendarProvider and the apps Contacts, Calendar; Credential Manager's selector: CredentialManager; the companion device dialogs:
 # CompanionDeviceManager; the camera extensions' proxy: CameraExtensionsProxy; the ringtone player: AhlRingtonePlayer), signed as on
-# a device, privileged as apk-starter seeds them
+# a device, privileged as ahl seeds them
 if [ "$AHL_SYSAPPS" = 1 ]; then
   for e in "com.android.documentsui DocumentsUI 10060" "com.android.externalstorage ExternalStorageProvider 10061" \
            "com.android.permissioncontroller PermissionController 10062" "com.android.intentresolver IntentResolver 10063" "com.android.providers.telephony TelephonyProvider 1001" "com.android.server.telecom Telecom 1000" \

@@ -13,7 +13,7 @@ swait() { for i in $(seq $(($4 * 10))); do since $1 $2 | grep -qaE "$3" && retur
 starter() { SN=$(new $SL); $CLI $S -- "$@" >> $O/starter.txt 2>&1; }
 
 # --- 4: the command line, exit codes
-chk "--version" '$CLI --version | grep -q "^apk-starter 0.9.9 ("'
+chk "--version" '$CLI --version | grep -q "^ahl 0.9.9 ("'
 chk "unknown option: 2" '[ $(rc $CLI --nonsense) = 2 ]'
 chk "--purge alone: 2" '[ $(rc $CLI --purge) = 2 ]'
 chk "--sdk without a number: 2" '[ $(rc $CLI --sdk x $P) = 2 ]'

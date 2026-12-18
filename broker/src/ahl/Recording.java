@@ -130,7 +130,7 @@ final class Recording {
         String version = "";
         try { version = String.valueOf(SystemServices.ctx.getPackageManager().getPackageInfo(pkg, 0).versionName).replaceAll("[\"\\\\]", "_"); }
         catch (android.content.pm.PackageManager.NameNotFoundException e) { /* removed meanwhile */ }
-        Files.write(new File(dir, "manifest.json").toPath(), ("{\"format\": \"apk-starter-debug/1\", \"target\": \"apk-starter\", \"package\": \"" + pkg
+        Files.write(new File(dir, "manifest.json").toPath(), ("{\"format\": \"apk-starter-debug/1\", \"target\": \"ahl\", \"package\": \"" + pkg
                 + "\", \"version\": \"" + version + "\", \"recorded\": \"" + dir.getName() + "\", \"full\": " + full
                 + ", \"steps\": [" + (steps.isEmpty() ? "" : "\"" + String.join("\", \"", steps) + "\"") + "]}\n").getBytes(StandardCharsets.UTF_8));
         StringBuilder c = new StringBuilder("Recording of " + pkg + " by APK Starter\n\nNN-ACTIVITY/activity.txt  its activities' own dumps (View Hierarchy: no text)\n"

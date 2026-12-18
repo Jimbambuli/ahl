@@ -13,7 +13,7 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * The shell's package commands (uid 2000, as `pm`/`am` of PackageManagerShellCommand/ActivityManagerShellCommand), for
- * the command line apk-starter (broker/apk-starter): through the same public APIs as any installer, the broker checks
+ * the command line ahl (broker/ahl): through the same public APIs as any installer, the broker checks
  * as for every caller (the shell holds INSTALL_PACKAGES and DELETE_PACKAGES).
  *   install [--bypass-low-target-sdk-block] SIZE...   the APK parts one after the other on stdin (as `pm install -S SIZE`), one session: base + splits
  *   open [--bypass-low-target-sdk-block] SIZE... [-- INTENT-ARGS]   as install, unless this version is installed; then starts it
@@ -240,7 +240,7 @@ final class Shell {
             case "setup":
                 return launch(new Intent().setClassName(AppConfig.STARTER, AppConfig.STARTER + ".Setup").putExtra("setup", a[1]), AppConfig.STARTER);
             case "list":
-                if (a.length > 1 && a[1].equals("-t")) {   // apk-starter --list: package, label, version
+                if (a.length > 1 && a[1].equals("-t")) {   // ahl --list: package, label, version
                     for (PackageInfo i : pm.getInstalledPackages(0)) if ((i.applicationInfo.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) == 0)
                         log(i.packageName + "\t" + config("get", i.packageName, null)
                                 .getString("label").replaceAll("\\s+", " ") + "\t" + i.versionName);
@@ -411,7 +411,7 @@ final class Shell {
         if (other) log("Warning: " + w.who.flattenToShortString() + " is shown first");
         if (!w.timeout && !other && w.launchState == android.app.WaitResult.LAUNCH_STATE_UNKNOWN && w.result != android.app.ActivityManager.START_DELIVERED_TO_TOP
                 && w.result != android.app.ActivityManager.START_TASK_TO_FRONT) {
-            log("Error: " + pkg + " stopped before its window was shown (crash: see apk-starter debug " + pkg + ")");
+            log("Error: " + pkg + " stopped before its window was shown (crash: see ahl debug " + pkg + ")");
             return 1;
         }
         return 0;

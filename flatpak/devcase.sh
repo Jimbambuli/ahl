@@ -1,6 +1,6 @@
 #!/bin/bash
 # devcase.sh OUTDIR CASE: a case in the installed Flatpak (FP_REF, default io.github.Jimbambuli.AHL//test099),
-#   with the manifest's permissions, on the caller's (private) session bus with its own flatpak-portal: the broker as apk-starter
+#   with the manifest's permissions, on the caller's (private) session bus with its own flatpak-portal: the broker as ahl
 #   starts it (broker/device-world.sh, AHL_HOME the Flatpak's sandbox directory, ~/.var/app/<id>/sandbox, under a home of the
 #   case's own, short for the sockets' paths: /tmp/ahlh.X), then devcase-in.sh's steps of CASE (AHL draft 7.2 §13, §18):
 #   zyg    hello installed through PackageManagerService, started through ActivityManagerService: AOSP's zygote in the app's portal
@@ -93,28 +93,28 @@
 #          connection handed to another app (io.github.jimbambuli.ahl.shell2) is refused, that app's own commands run as itself
 #          (tests/smoke/shellcheck.sh, natively the part shell)
 #   olddata the data directory of a version before 0.9.9 where it was (~/.var/app/<id>/data/ahl: its registry reg/packages.conf,
-#          links into its run directory): apk-starter moves it aside whole (ahl.earlier-1) and the world starts with a new one in
-#          the sandbox directory (apk-starter boot, list, stop)
+#          links into its run directory): ahl moves it aside whole (ahl.earlier-1) and the world starts with a new one in
+#          the sandbox directory (ahl boot, list, stop)
 #   move   the data of 0.9.9 where the Flatpak kept it before (~/.var/app/<id>/data/ahl, an app installed with its data):
-#          apk-starter moves it to the sandbox directory once (layout.sh: ahl_move), not while that is not empty (said, nothing
+#          ahl moves it to the sandbox directory once (layout.sh: ahl_move), not while that is not empty (said, nothing
 #          moved, the next command again); then the app, its data and its directory of the shared storage are there, the
 #          world's links name the new place, the world and the app start
 #   docfile a file of the desktop the Flatpak does not see, opened with an app as its desktop entry does (Exec of the
-#          DynamicLauncher portal: flatpak run --file-forwarding --command=apk-starter ... --uri @@u %u @@ PACKAGE): a second
+#          DynamicLauncher portal: flatpak run --file-forwarding --command=ahl ... --uri @@u %u @@ PACKAGE): a second
 #          instance of the Flatpak gets it through the session's document portal (/run/flatpak/doc), the world that runs
-#          (apk-starter boot in the first) hands it to the app as a content Uri of AhlDesktopFiles' provider, read only; the
-#          data directory apk-starter's, under a short home as for olddata
-#   jdwp   the debug way (ahl.Jdwp): apk-starter --debug of a debuggable app names its JDWP socket, where ART answers the
+#          (ahl boot in the first) hands it to the app as a content Uri of AhlDesktopFiles' provider, read only; the
+#          data directory ahl's, under a short home as for olddata
+#   jdwp   the debug way (ahl.Jdwp): ahl --debug of a debuggable app names its JDWP socket, where ART answers the
 #          JDWP handshake and VirtualMachine.Version; an app that is not debuggable is refused, its sandbox has no control
 #          socket (the world as the user starts it, its data directory under a short home as for olddata)
-#   crash  the broker killed, as a crash ends it (apk-starter in the Flatpak with its own data directory, the broker an instance
+#   crash  the broker killed, as a crash ends it (ahl in the Flatpak with its own data directory, the broker an instance
 #          of its own): the next command, at once, reaches no broker, waits for the crashed one's instance to end, starts the
-#          next broker itself and is answered; no `apk-starter stop` in between (natively the part starter)
-#   home   AHL_HOME naming a data directory outside the sandbox directory, or one below it: apk-starter refuses it at once
+#          next broker itself and is answered; no `ahl stop` in between (natively the part starter)
+#   home   AHL_HOME naming a data directory outside the sandbox directory, or one below it: ahl refuses it at once
 #          with the reason (any other directory than the sandbox directory itself would be given to sub-sandboxes by descriptors,
 #          more than a portal call takes), nothing is made there; the sandbox directory named through a link is its own
 #   devall an override with devices=all (the host's /dev in the sandbox, made in this installation and undone after the case):
-#          apk-starter's start fails at once with the reason, nothing hangs or is left
+#          ahl's start fails at once with the reason, nothing hangs or is left
 #   fds    the sandboxes of every kind (box.sh: the shell's, native services' (idmap2d's too), the system's packages', an app's
 #          with an isolated process, a shared user id's two packages) start on dbus-daemon's standard session bus, which takes
 #          16 descriptors per message (a portal call passes one per path and forwarded descriptor, and stdin, stdout, stderr;
@@ -218,10 +218,10 @@
 #          not start, and the next one is refused without a dialog (the desktop keeps a no as it keeps a yes); after the
 #          user's reset of that answer (flatpak permission-reset) the next stream asks again: allowed, it runs, with no
 #          further dialog, also at the next start of the Flatpak
-#   setup  (needs the internet; a probe, tests/probes/setup) the world as the user starts it (apk-starter in the Flatpak, the
+#   setup  (needs the internet; a probe, tests/probes/setup) the world as the user starts it (ahl in the Flatpak, the
 #          broker an instance of its own) with the Flatpak's starter app on a test session's desktop with a fake
 #          NetworkManager whose network is the machine's: «Get apps (Aurora Store)» (Aurora Store installed, an anonymous
-#          session, an app searched and installed), «Set up microG…», `apk-starter --setup-microg` for what is missing,
+#          session, an app searched and installed), «Set up microG…», `ahl --setup-microg` for what is missing,
 #          signature spoofing, microG's services and self-check page, an app built with Google Play Services (FP_GAPP its
 #          APK, FP_GPKG its package) reaches GmsCore (setupcheck.sh, natively tests/probes/setup/setup.sh)
 #   setupneg the same with FP_STARTER_APK, a variant of the starter app built with other signers expected: every setup
@@ -237,7 +237,7 @@ mkdir -p $O/apk; for a in hello gamepad senstest loctest usbtest bt systest web 
 COMP=${FP_COMPOSITOR:-kwin}; case $COMP in kwin|mutter) ;; *) echo "devcase.sh: FP_COMPOSITOR kwin or mutter" >&2; exit 2;; esac
 cp $F/devcase-in.sh $O/in.sh; cp $S/pidns.sh $S/datapath.sh $S/lazyend.sh $S/lmkd.sh $S/rpcrace.sh $S/rpcrace.py $S/campid.sh $S/nspid.py $S/arm64check.sh $S/microgcheck.sh $S/viewdump.py $O/
 # every case under a home of its own, short enough for the sockets' paths (the data directory at most 78 bytes): the data
-# directory is the Flatpak's sandbox directory there, HT (apk-starter's default; layout.sh), where the portal finds the
+# directory is the Flatpak's sandbox directory there, HT (ahl's default; layout.sh), where the portal finds the
 # directories it gives sub-sandboxes by name; nothing of it is a --filesystem of the run
 RH=$(mktemp -d /tmp/ahlh.XXXXXX); export HOME=$RH; HT=$RH/.var/app/$ID/sandbox; mkdir -p $HT
 case $C in setup*) cp $F/../tests/probes/setup/setupcheck.sh $O/; rm -f $O/apk/gapp.apk $O/shot-want; [ -z "$FP_GAPP" ] || cp $FP_GAPP $O/apk/gapp.apk; echo "$FP_GPKG" > $O/gpkg
@@ -422,7 +422,7 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
   if [ '$C' = docfile ]; then   # once the first instance asks (OUTDIR/docfile-want): the desktop entry'"'"'s command, a second instance
     echo "hallo datei" > '$DD'/notiz.txt
     ( for i in $(seq 1200); do [ -e '$O'/docfile-want ] && break; sleep 0.25; done
-      timeout 120 flatpak run --user --branch='$BR' --file-forwarding --command=apk-starter '$ID' --uri @@u file://'$DD'/notiz.txt @@ io.github.jimbambuli.ahl.st > '$O'/docfile.txt 2>&1
+      timeout 120 flatpak run --user --branch='$BR' --file-forwarding --command=ahl '$ID' --uri @@u file://'$DD'/notiz.txt @@ io.github.jimbambuli.ahl.st > '$O'/docfile.txt 2>&1
       echo "rc $?" >> '$O'/docfile.txt; touch '$O'/docfile-done ) & fi
   flatpak run --user --die-with-parent --branch='$BR' $([ '$C' = sensors ] && echo --system-no-talk-name=net.hadess.SensorProxy) $([ '$C' = magnet ] && echo --system-no-talk-name=com.nokia.SensorService) $([ '$C' = bt ] && echo --system-no-talk-name=org.bluez) $([ '$C' = phone ] && echo --system-no-talk-name=org.freedesktop.ModemManager1) $([ '$C' = fprint ] && echo --system-no-talk-name=net.reactivated.Fprint) $([ '$C' = gamepad ] && echo --nodevice=input) --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' '$C'
   if [ '$C' = update ]; then   # the update between two starts (no world runs), then a start without a change
@@ -536,7 +536,7 @@ case $C in
     chk "audioserver reaches the audio HAL on the private PipeWire (its modules)" "grep -q 'hals: started vendor.audio-hal-aidl' $O/broker.log && grep -q 'IModule/default added by uid 1041' $O/broker.log"
     chk "the audio HAL's pid is one the broker sees (its portal sub-sandbox with --expose-pids): its uid by its start (getUidForPid)" "grep -qE 'IModule/default added by uid 1041 pid [1-9][0-9]* \(getUidForPid 1041\)' $O/broker.log"
     chk "SchedulingPolicyService runs (the list's step schedulingpolicy)" "grep -q 'system services: step schedulingpolicy ok' $O/broker.log"
-    chk "with a Realtime portal that never answers, AudioService's step is done within apk-starter's 30 s" "grep -q '^owned' $O/portalhung.log && grep -qE 'system services: step audio ok [0-9]{1,4} ms|system services: step audio ok [12][0-9]{4} ms' $O/broker.log"
+    chk "with a Realtime portal that never answers, AudioService's step is done within ahl's 30 s" "grep -q '^owned' $O/portalhung.log && grep -qE 'system services: step audio ok [0-9]{1,4} ms|system services: step audio ok [12][0-9]{4} ms' $O/broker.log"
     chk "the audio HAL is one client of the sound server (its streams and the graph's clock)" "[ \"\$(python3 -I -c 'import json,sys; print(sum(1 for o in json.load(open(sys.argv[1])) if o.get(\"type\") == \"PipeWire:Interface:Client\" and o[\"info\"][\"props\"].get(\"application.process.binary\") == \"ahl_audio_hal\"))' $O/pwdump.json)\" = 1 ]"
     chk "the app's uid gets a bus of the HAL (AOSP's dynamic audio policy, ahl.AppAudio)" "[ -n '$U' ] && grep -q 'app audio: uid $U on bus[0-9]*' $O/broker.log && grep -q 'setVendorParameters: bus[0-9]* is app uid $U' $O/log/vendor.audio-hal-aidl.log"
     chk "the app's AudioTrack plays (1.5 s written, its head moved)" "grep -qE 'SYS audio track wrote 72000 head [1-9]' $O/app.txt"
@@ -655,7 +655,7 @@ case $C in
     sort -k2 -u $O/fds.txt | sort -k2 > $O/fds-kinds.txt
     echo "portal calls $(grep -c . $O/fds.txt), descriptors per call at most $(sort -n $O/fds.txt | tail -1 | cut -d' ' -f1): app $(awk '$2 == "app"' $O/fds.txt | sort -n | tail -1 | cut -d' ' -f1), other $(awk '$2 != "app"' $O/fds.txt | sort -n | tail -1 | cut -d' ' -f1)" >> $O/summary.txt
     # the longest path in the data directory a socket of the broker's is bound to: its length, the part after the data directory
-    # (apk-starter allows a data directory of at most 78 bytes), the path (a Unix socket's path: at most 107 bytes and its end;
+    # (ahl allows a data directory of at most 78 bytes), the path (a Unix socket's path: at most 107 bytes and its end;
     # devcase-in.sh)
     echo "longest socket path $(cat $O/sockmax.txt 2> /dev/null)" >> $O/summary.txt
     chk "the system's packages' sandbox started (the WebView provider's process)" "grep -q 'system zygote: com.android.webview:webview_service uid [0-9]* seq [0-9]* forked by AOSP.s zygote' $O/broker.log"
@@ -794,11 +794,11 @@ case $C in
     chk "a click at the portal opens the activity it names (Hidden), NMS's auto-cancel removes it at the portal" "grep -q 'HELLO Hidden onCreate' $O/logcat.txt $O/log/*.log 2>/dev/null && grep -q '^RemoveNotification $NI ' $O/notify-portal.log"
     chk "refused: an action of an id the world did not add" "grep -q 'notification nope: action default of none shown here, ignored' $O/broker.log";;
   olddata)
-    chk "apk-starter boot: the broker serves" "grep -q '^boot rc 0 ' $O/boot.txt && grep -q '^list rc 0' $O/list.txt"
+    chk "ahl boot: the broker serves" "grep -q '^boot rc 0 ' $O/boot.txt && grep -q '^list rc 0' $O/list.txt"
     chk "... and says where the earlier version's data is kept" "grep -q 'the data of an earlier version of APK Starter is kept unchanged in .*/data/ahl.earlier-1' $O/boot.txt"
     chk "the earlier data moved whole: its registry, its links, an app's file" "grep -q 'dalvik-cache -> /run/ahl/boot' $O/datadir.txt && grep -q 'resource-cache -> /run/ahl/resource-cache' $O/datadir.txt && grep -qx kept $O/datadir.txt && ! grep -q ' broker.lock\$' $O/datadir.txt"
     chk "the new data directory has this layout; none made at the old place" "grep -qx 'AHL 0.9.9 device world' $O/datadir.txt && ! grep -qE ' ahl\$' $O/datadir.txt"
-    chk "apk-starter stop: stopped, no error message of the instance's end (kill -1)" "grep -q '^stopped' $O/stop.txt && ! grep -q 'kill: (-1)' $O/broker.log $O/boot.txt $O/stop.txt";;
+    chk "ahl stop: stopped, no error message of the instance's end (kill -1)" "grep -q '^stopped' $O/stop.txt && ! grep -q 'kill: (-1)' $O/broker.log $O/boot.txt $O/stop.txt";;
   move)
     chk "the data of 0.9.9 at the old place: hello installed and started there, links by that place's path, the shared directories in broker/" "grep -q Success $O/install0.txt && grep -q '^broker/data/io.github.jimbambuli.ahl.hello -> .*/data/ahl/apps/io.github.jimbambuli.ahl.hello/ce\$' $O/olddir.txt && grep -q ' dalvik-cache\$' $O/olddir.txt"
     chk "a command while the sandbox directory is not empty: nothing moved, said so" "grep -q 'is not moved: .* is not empty' $O/move0.txt && grep -q 'move0 rc 1' $O/move0.txt && grep -qx io.github.jimbambuli.ahl.hello $O/after0.txt"
@@ -808,29 +808,29 @@ case $C in
     chk "dalvik-cache, keychain, resource-cache directly in the data directory, the world's /data links there" "[ \$(grep -c '^link .* /.*/sandbox/\(dalvik-cache\|keychain\|resource-cache\)\$' $O/datadir.txt) = 3 ]"
     chk "the world starts on it; hello starts (onResume)" "grep -q '^start rc 0' $O/start.txt && ! grep -q 'resumed before \([0-9]*\) after \1\$' $O/start.txt && grep -q '^stopped' $O/stop.txt";;
   home)
-    chk "AHL_HOME outside the sandbox directory: refused at once with the reason, nothing made there" "grep -q 'apk-starter: AHL_HOME (.*) is not the Flatpak.s sandbox directory' $O/home-out.txt && grep -qx 'rc 1' $O/home-out.txt && grep -qx 'made 0' $O/home-out.txt"
-    chk "... a directory in it, below it: refused the same way" "grep -q 'apk-starter: AHL_HOME (.*) is not the Flatpak.s sandbox directory' $O/home-in.txt && grep -qx 'rc 1' $O/home-in.txt && grep -qx 'made 0' $O/home-in.txt"
+    chk "AHL_HOME outside the sandbox directory: refused at once with the reason, nothing made there" "grep -q 'ahl: AHL_HOME (.*) is not the Flatpak.s sandbox directory' $O/home-out.txt && grep -qx 'rc 1' $O/home-out.txt && grep -qx 'made 0' $O/home-out.txt"
+    chk "... a directory in it, below it: refused the same way" "grep -q 'ahl: AHL_HOME (.*) is not the Flatpak.s sandbox directory' $O/home-in.txt && grep -qx 'rc 1' $O/home-in.txt && grep -qx 'made 0' $O/home-in.txt"
     chk "AHL_HOME naming the sandbox directory (through a link): the world starts on it" "grep -qx 'rc 0' $O/home-link.txt && grep -q ' uid [0-9]* system' $O/home-link.txt"
-    chk "apk-starter stop: stopped" "grep -q '^stopped' $O/stop.txt";;
+    chk "ahl stop: stopped" "grep -q '^stopped' $O/stop.txt";;
   docfile)
-    chk "apk-starter boot: the broker serves; the app installed" "grep -q '^boot rc 0 ' $O/boot.txt && grep -q 'Success' $O/install-st.txt"
+    chk "ahl boot: the broker serves; the app installed" "grep -q '^boot rc 0 ' $O/boot.txt && grep -q 'Success' $O/install-st.txt"
     chk "a second instance with the desktop entry's command (--file-forwarding): the file through the document portal, the app started" "grep -qx 'rc 0' $O/docfile.txt"
     chk "... the app gets it as a content Uri of AhlDesktopFiles' provider (VIEW, text/plain) and reads it" "grep -qE 'ST file android.intent.action.VIEW text/plain content://io.github.jimbambuli.ahl.desktopfiles.documents/document/f%3A[0-9]+ read hallo datei' $O/log/io.github.jimbambuli.ahl.st.log"
     chk "... read only, no other file of the provider" "grep -q 'ST file write denied' $O/log/io.github.jimbambuli.ahl.st.log && grep -q 'ST file other denied' $O/log/io.github.jimbambuli.ahl.st.log"
-    chk "apk-starter stop: stopped" "grep -q '^stopped' $O/stop.txt";;
+    chk "ahl stop: stopped" "grep -q '^stopped' $O/stop.txt";;
   jdwp)
-    chk "apk-starter boot: the broker serves; both apps installed" "grep -q '^boot rc 0 ' $O/boot.txt && [ \$(grep -c Success $O/install-st.txt) = 2 ]"
+    chk "ahl boot: the broker serves; both apps installed" "grep -q '^boot rc 0 ' $O/boot.txt && [ \$(grep -c Success $O/install-st.txt) = 2 ]"
     chk "--debug of an app that is not debuggable: refused" "grep -q 'is not debuggable' $O/nodebug.txt && ! grep -qx 'rc 0' $O/nodebug.txt"
     chk "--debug of a debuggable app: its JDWP socket; the JDWP handshake and VirtualMachine.Version answered by ART" "grep -qx 'rc 0' $O/debug.txt && grep -q '^handshake JDWP-Handshake version reply 1 0x80 0' $O/jdwp.txt"
     chk "... then it runs" "grep -q 'ST create' $O/log/io.github.jimbambuli.ahl.stdbg.log"
     chk "only the debuggable app's sandbox has a JDWP control socket" "[ \$(grep -c '\\.jdwp\$' $O/sock.txt) = 1 ]"
-    chk "apk-starter stop: stopped" "grep -q '^stopped' $O/stop.txt";;
+    chk "ahl stop: stopped" "grep -q '^stopped' $O/stop.txt";;
   crash)
-    chk "apk-starter list: the broker serves" "grep -q '^list0 rc 0' $O/crash.txt && grep -q ' uid [0-9]* system' $O/list0.txt"
+    chk "ahl list: the broker serves" "grep -q '^list0 rc 0' $O/crash.txt && grep -q ' uid [0-9]* system' $O/list0.txt"
     chk "the broker is killed (as a crash ends it); the next command, at once, starts the services anew by itself and is answered" \
       "grep -q '^killed [0-9]' $O/kill-done && grep -q '^list1 rc 0' $O/crash.txt && grep -q ' uid [0-9]* system' $O/list1.txt && ! grep -q 'ended unexpectedly' $O/list1.txt"
     chk "... by a new broker; the log of the one that crashed is kept (broker.log.1)" "grep -q '^brokers [0-9][0-9]* [0-9][0-9]* different' $O/crash.txt && grep -q 'broker: serving /' $O/log/broker.log.1"
-    chk "apk-starter stop: stopped" "grep -q '^stopped' $O/stop.txt";;
+    chk "ahl stop: stopped" "grep -q '^stopped' $O/stop.txt";;
   devall)
     chk "with the host's /dev (override devices=all) the start fails within 30 s" "grep -qE '^boot rc [1-9][0-9]* ([0-9]|[12][0-9]|30) s' $O/boot.txt"
     chk "... with the reason, named to the user" "grep -q 'cannot make /dev/__properties__: this sandbox has the host.s /dev: an override gives it all devices (devices=all' $O/broker.log && grep -q 'devices=all' $O/boot.txt"

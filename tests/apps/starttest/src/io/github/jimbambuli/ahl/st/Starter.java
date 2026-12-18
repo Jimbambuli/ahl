@@ -50,7 +50,7 @@ public class Starter extends Activity {
     void run(Intent i) {
         if (i.getStringExtra("setup") != null) {
             log("setup " + i.getStringExtra("setup"));
-            // the outcome as the starter app logs it, which apk-starter --setup-* waits for (here nothing is downloaded)
+            // the outcome as the starter app logs it, which ahl --setup-* waits for (here nothing is downloaded)
             android.util.Log.i("AhlSettings", "setup " + ("microg".equals(i.getStringExtra("setup")) ? "microG" : "Aurora Store") + ": done");
         }
         if (i.hasCategory(Intent.CATEGORY_HOME)) log("home");   // as the home screen (HOME role)

@@ -26,9 +26,9 @@ import java.util.regex.Pattern;
  * starter's "background" (AppConfig) keeps it always. App processes end as AMS ends them (ProcessList).
  * What has to come back after the world's end (the session's or the machine's) makes the autostart entry (Autostart):
  * "background", an app's persisted job (JobStore), an alarm or job of an app that receives BOOT_COMPLETED (it sets them again).
- * A new version waits (AHL_RUN/update, apk-starter): then only processes and foreground services keep this broker, and the
+ * A new version waits (AHL_RUN/update, ahl): then only processes and foreground services keep this broker, and the
  * next one takes over at once (a boot for the apps).
- * The world ends as a device shuts down, as `apk-starter stop` ends it (AHL 8.3 §4): AOSP's ShutdownThread, whose services
+ * The world ends as a device shuts down, as `ahl stop` ends it (AHL 8.3 §4): AOSP's ShutdownThread, whose services
  * write what they keep in memory first (AppOpsService the accesses of app ops, which it writes 30 min after one otherwise,
  * usage and battery stats, the package manager the packages' use), then sys.powerctl ends the broker (device-world.sh).
  */
@@ -191,7 +191,7 @@ final class DeviceLife {
     }
 
     /** Nothing left to do: a command that holds cmd.lock (box.sh am) keeps the broker; checked again at the next poll ("" ended,
-     *  else why not). update: a new version takes over (apk-starter), the autostart entry stays for it; else it goes. */
+     *  else why not). update: a new version takes over (ahl), the autostart entry stays for it; else it goes. */
     private static String end(boolean update) {
         int l = nLock(System.getenv("AHL_RUN") + "/cmd.lock");
         if (l < 0) return update ? "a command runs, the new version waits" : "";
@@ -200,7 +200,7 @@ final class DeviceLife {
         ending = true;
         // its notifications and its sockets for commands go first: a command meanwhile waits for the end (cmd.lock stays held)
         // and starts the next world. The desktop bridge stays for the shutdown (its services' calls of the desktop), as at
-        // `apk-starter stop`; the next broker replaces its socket
+        // `ahl stop`; the next broker replaces its socket
         endCommands();
         SystemServices.ctx.getSystemService(android.os.PowerManager.class).shutdown(false, update ? "update" : "idle", false);
         return "";

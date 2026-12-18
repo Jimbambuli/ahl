@@ -19,7 +19,7 @@
 #    sensors (InputReader puts them together as on a device), the app lists the accelerometer and the gyroscope and gets the
 #    accelerometer's events; the touchpad is the desktop's (a pointer: closed, nothing read); the pad's lights (the app sets
 #    them, the files have the values) and its battery; the device that only vibrates is one of Android's, its vibrator plays.
-#  world 2, the machine's own /dev/input as apk-starter binds it natively: the pad there at the start is listed, a pad
+#  world 2, the machine's own /dev/input as ahl binds it natively: the pad there at the start is listed, a pad
 #    made while the app runs comes (its node gets its permissions from udev after its creation) and goes; none of the
 #    machine's keyboards and pointers is a device of Android's, none of the desktop's test devices stays open.
 # usage: input.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)

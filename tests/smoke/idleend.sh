@@ -1,15 +1,15 @@
 #!/bin/bash
 # Smoke test "idleend": the world that ends by itself, with nothing left to do (ahl.DeviceLife: 30 s without work), ends as a
-# device shuts down (AHL 8.3 §4: persistent rights and AppOps written before the shutdown), as `apk-starter stop` ends it:
+# device shuts down (AHL 8.3 §4: persistent rights and AppOps written before the shutdown), as `ahl stop` ends it:
 # AOSP's ShutdownThread, whose services write what they keep in memory first, then sys.powerctl ends the broker
 # (device-world.sh). UsageStatsService writes the apps' use 20 min after it or at its shutdown (ActivityManagerService.shutdown:
 # an end without it lost hello's use, 18.12.2026); the runtime permissions, the app ops' modes and accesses and the settings
-# were on disk before the end. Checked on the next start of the world on the same data (world.sh, the world as apk-starter's sandbox):
+# were on disk before the end. Checked on the next start of the world on the same data (world.sh, the world as ahl's sandbox):
 #  - what the world before was told: hello's permission CAMERA granted, its app op RUN_ANY_IN_BACKGROUND ignore, a global
 #    setting, its app op VIBRATE noted (the access's time), its use (started, stopped: UsageStatsService's records, which it
 #    writes 20 min after a use or at its shutdown) are there;
 #  - the world ended by itself (nothing to do), through ShutdownThread and sys.powerctl, with the broker's sockets for
-#    commands gone, as before (the desktop bridge's stays, as at `apk-starter stop`: the next broker replaces it).
+#    commands gone, as before (the desktop bridge's stays, as at `ahl stop`: the next broker replaces it).
 # usage: idleend.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $0)/world.sh; world_init "$1" "$2"
 P=io.github.jimbambuli.ahl.hello

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Probe "setup" (no smoke part: it needs the internet): the real starter app's «Get apps (Aurora Store)», «Set up microG…»
-# and `apk-starter --setup-microg` on the device world as apk-starter starts it, in a desktop session of the test's own
+# and `ahl --setup-microg` on the device world as ahl starts it, in a desktop session of the test's own
 # (tests/smoke/pkg.sh) with a fake NetworkManager whose network is the machine's (nmfake.py host). The steps and checks
 # are setupcheck.sh's: nothing of it is there before; Aurora Store installed, opened, an anonymous session, an app searched
 # and installed; microG installed (companion first), again what is missing by the command line; signature spoofing, its

@@ -21,7 +21,7 @@ import java.io.FileOutputStream;
 public class Main extends Activity {
     static void log(String s) { System.err.println("ST " + s); }
 
-    // the window's size after a change (its task resized: apk-starter --size, tests/smoke/startersizetest.sh)
+    // the window's size after a change (its task resized: ahl --size, tests/smoke/startersizetest.sh)
     @Override public void onConfigurationChanged(android.content.res.Configuration c) {
         super.onConfigurationChanged(c);
         log("config " + c.screenWidthDp + "x" + c.screenHeightDp);

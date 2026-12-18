@@ -2,10 +2,10 @@
 # session (base + language split; the base alone is refused: it requires its splits), lists it, writes its desktop
 # entry (Name and Name[de], icon); a split alone goes into the installed package (install -p: the session inherits the
 # base); the entry's Exec starts it (label from the split, the desktop's language as the system's); the command line
-# uninstalls it (entry, icon, data gone). The shell's debugging commands on the running app (apk-starter shell: dumpsys
+# uninstalls it (entry, icon, data gone). The shell's debugging commands on the running app (ahl shell: dumpsys
 # activity top, cmd window dump-visible-window-views, input). A WebView app; an app for Android 8 (its shared libraries).
 # AOSP's means of the device world's driver world.sh (its functions on this world: sh, dumpsys, frames, winpos, chk): the start's
-# first frame from am start -W (TotalTime, apk-starter start prints it) and the frames from dumpsys gfxinfo. Results in $O/summary.txt.
+# first frame from am start -W (TotalTime, ahl start prints it) and the frames from dumpsys gfxinfo. Results in $O/summary.txt.
 B=$T/broker WL=$APPSLOG L=$AHL_HOME/log/system.log; export AHL_B=$B; . $B/layout.sh; ahl_layout $AHL_HOME   # as world_start
 . $B/world.sh; ok=0; : > $O/summary.txt
 P=io.github.jimbambuli.ahl.split
@@ -48,7 +48,7 @@ chk "base alone refused (required split missing)" "grep -q 'Failure \[INSTALL_FA
 chk "base + split installed in one session" "grep -qx Success $O/install.txt"
 chk "a split alone into the installed package (install -p: the base inherited)" "grep -qx Success $O/install-inherit.txt"
 chk "listed" "grep -q '^io.github.jimbambuli.ahl.split 1.0 (1) uid 1' $O/list.txt"
-chk "desktop entry: Name, Name[de] from the split, Exec start, StartupWMClass" "grep -qx 'Name=Split test' $O/entry.desktop && grep -qx 'Name\[de\]=Teilungstest' $O/entry.desktop && grep -q '^Exec=.*apk-starter start io.github.jimbambuli.ahl.split$' $O/entry.desktop && grep -qx 'StartupWMClass=io.github.jimbambuli.ahl.split' $O/entry.desktop"
+chk "desktop entry: Name, Name[de] from the split, Exec start, StartupWMClass" "grep -qx 'Name=Split test' $O/entry.desktop && grep -qx 'Name\[de\]=Teilungstest' $O/entry.desktop && grep -q '^Exec=.*ahl start io.github.jimbambuli.ahl.split$' $O/entry.desktop && grep -qx 'StartupWMClass=io.github.jimbambuli.ahl.split' $O/entry.desktop"
 chk "icon written (PNG)" "grep -qx 'Icon=io.github.Jimbambuli.AHL.io.github.jimbambuli.ahl.split' $O/entry.desktop && head -c 8 $O/icon.png | grep -q PNG"
 chk "started by the entry: its first frame (am start -W), its frames ($F, dumpsys gfxinfo)" "grep -q '^Status: ok' $O/start.txt && [ -n '$TT' ] && [ '${F:-0}' -gt 0 ]"
 chk "label from the language split, desktop language de-CH" "grep -q 'SPLIT label Teilungstest locale \[de_CH.*splits \[config.de\]' $O/app.log"

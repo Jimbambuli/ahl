@@ -1,4 +1,4 @@
-# Smoke test "jdwp" (sourced by pkg.sh): the debug way (AHL 8.3 §6.3, ahl.Jdwp): apk-starter --debug starts an app with
+# Smoke test "jdwp" (sourced by pkg.sh): the debug way (AHL 8.3 §6.3, ahl.Jdwp): ahl --debug starts an app with
 # android:debuggable waiting for a debugger, whose JDWP reaches it through the socket the command names (the JDWP
 # handshake and two commands of a debugger, no adb, no jdb needed); an app without android:debuggable is refused and its
 # sandbox has no JDWP control socket. Results in $O/summary.txt.

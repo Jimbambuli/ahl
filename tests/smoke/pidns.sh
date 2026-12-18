@@ -14,7 +14,7 @@
 # deviation, without: nothing), the other app's abstract socket; each app's whole file system walked (links followed) for a path
 # of the other app or a marker not its own; the other way, the app's data in the roots of the system's
 # packages' and the native service's sandboxes as the broker sees them.
-# usage: pidns.sh TREE OUTDIR      natively (the part): the world as apk-starter's sandbox (world.sh), the probe in it
+# usage: pidns.sh TREE OUTDIR      natively (the part): the world as ahl's sandbox (world.sh), the probe in it
 #        pidns.sh in OUTDIR        inside the world's sandbox, beside the broker (Flatpak: flatpak/devcase.sh, case pidns);
 #                                  env PIDNS_APKS: the directory of isoapp.apk and isoapp2.apk (default: the tree's broker/)
 #        pidns.sh host OUTDIR      beside the world, outside it: holds the pid the probe names (OUTDIR/reuse-want) in the
@@ -395,7 +395,7 @@ if [ "$mode" = check ]; then
   exit $ok
 fi
 
-# natively: the world as apk-starter's sandbox (world.sh), the probe inside it beside the broker, the pid holder outside
+# natively: the world as ahl's sandbox (world.sh), the probe inside it beside the broker, the pid holder outside
 . $(dirname $0)/world.sh; world_init "$1" "$2"
 rm -f $O/reuse-want $O/reuse.txt $O/in-done
 bash $B/pidns.sh host $O & HP=$!

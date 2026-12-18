@@ -1,6 +1,6 @@
 #!/bin/bash
 # Smoke test "webview": a WebView in an app on the device-ART path (AHL draft 7.2 §4, model L), the broker started as
-# apk-starter starts it (broker/device-world.sh, in a sandbox like the one of part sysserv):
+# ahl starts it (broker/device-world.sh, in a sandbox like the one of part sysserv):
 #  - the WebView provider is AOSP's prebuilt Chromium WebView of the device build (/product/app/webview), which the
 #    unchanged PackageManagerService scanned, and the unchanged WebViewUpdateService (step webview of the list) names it;
 #  - the shell installs the test app web through the PackageManagerService and starts it through the
@@ -20,7 +20,7 @@ export DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent/system_bus DBUS_SESSION_BU
 unset PULSE_SERVER WAYLAND_DISPLAY DISPLAY AHL_RUN
 SB=(bwrap --unshare-pid --unshare-ipc --die-with-parent --cap-drop ALL --tmpfs / --dev /dev --tmpfs /dev/shm --proc /proc --ro-bind /usr /usr
   --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --symlink usr/sbin /sbin --ro-bind /etc /etc --tmpfs /tmp
-  --dev-bind-try /dev/udmabuf /dev/udmabuf --dev-bind-try /dev/dri /dev/dri --ro-bind /sys /sys --bind $O $O --bind $H $H --setenv AHL_TREE /app/ahl --setenv AHL_HOME $H)   # udmabuf, /dev/dri (the render servers), /sys: as apk-starter (world_sandbox)
+  --dev-bind-try /dev/udmabuf /dev/udmabuf --dev-bind-try /dev/dri /dev/dri --ro-bind /sys /sys --bind $O $O --bind $H $H --setenv AHL_TREE /app/ahl --setenv AHL_HOME $H)   # udmabuf, /dev/dri (the render servers), /sys: as ahl (world_sandbox)
 for e in $T/*; do SB+=(--ro-bind $(readlink -f $e) /app/ahl/${e##*/}); [ -L $e ] && SB+=(--ro-bind $(readlink -f $e) $(readlink -f $e)); done
 setsid nice -n 19 "${SB[@]}" bash -c 'bash /app/ahl/broker/device-world.sh & w=$!
   for i in $(seq 300); do [ -S /dev/socket/logdr ] && break; sleep 0.1; done

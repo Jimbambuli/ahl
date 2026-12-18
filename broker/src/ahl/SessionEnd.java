@@ -6,7 +6,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * The world ends with the desktop session, as a device shuts down: AOSP's ShutdownThread (PowerManager.shutdown, as
- * `apk-starter stop`), then sys.powerctl ends the broker (device-world.sh). Two freedesktop signals tell the session's end:
+ * `ahl stop`), then sys.powerctl ends the broker (device-world.sh). Two freedesktop signals tell the session's end:
  *  - systemd-logind's PrepareForShutdown(true) before the machine shuts down or reboots, under a delay inhibitor of logind
  *    ("shutdown", "delay"): logind waits until the world has ended (the broker's end closes the descriptor), at most its
  *    InhibitDelayMaxSec. On the system bus (in Flatpak: --system-talk-name=org.freedesktop.login1).

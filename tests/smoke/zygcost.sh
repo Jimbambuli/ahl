@@ -1,6 +1,6 @@
 #!/bin/bash
 # zygcost.sh TREE OUTDIR [JW-APK]: (measurement, AHL 8.3 F2.2 / §6.4, §11) what the apps' zygotes and sandboxes cost, on the world
-# as apk-starter's with a desktop session of its own (world.sh). Not a smoke part: it records, it checks nothing.
+# as ahl's with a desktop session of its own (world.sh). Not a smoke part: it records, it checks nothing.
 #   mem-STEP.tsv   every process of the world (memstat.py: PSS, USS, Private_Dirty, threads, descriptors) after each step
 #                  (maps-STEP.tsv: the same by mapping, threads-STEP.tsv: the threads by name, memkinds.py sorts it into kinds of memory; ksm-STEP.tsv after
 #                  idle, jw and end: the anonymous pages of the same content, what KSM could merge):

@@ -41,7 +41,7 @@ exec 7> $D/ctl; F=$D/fake.log BL=$D/broker.log L=$D/log/io.github.jimbambuli.ahl
 # the fake owns its names before the broker probes the host (L1-1 dev under load: python ready after 8 s, no modem)
 for i in \$(seq 300); do grep -q '^bus ' \$F && break; sleep 0.1; done
 export AHL_SYSTEM_BUS=unix:path=$D/sysbus
-[ -z "$AHL_BOX" ] && mkdir -p $D/autostart && export AHL_AUTOSTART=$D/autostart AHL_CLI=apk-starter
+[ -z "$AHL_BOX" ] && mkdir -p $D/autostart && export AHL_AUTOSTART=$D/autostart AHL_CLI=ahl
 python3 -I $B/portalfake.py > $D/portal.log 2>&1 & PF=\$!
 broker() { ${AHL_BOX:-bash $B/box.sh} broker 2>> \$BL & BP=\$!; for i in \$(seq 300); do grep -q 'broker: serving /' \$BL && break; sleep 0.1; done; }
 am() { AHL_AM_URL=\$2 ${AHL_BOX:-bash $B/box.sh} am io.github.jimbambuli.ahl.dev\$1 1 2>> $D/am.log; }

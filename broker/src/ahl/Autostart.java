@@ -13,7 +13,7 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * The broker's entry in the desktop session's autostart (AHL draft 7.3 §4): while something stands that has to come back after
- * the world's end (the session's end or the machine's), the session starts the broker (apk-starter boot), as a device boots.
+ * the world's end (the session's end or the machine's), the session starts the broker (ahl boot), as a device boots.
  * What comes back is AOSP's: persisted jobs from JobStore, BOOT_COMPLETED to the packages that are not stopped, which set their
  * alarms again. DeviceLife says when it stands. AHL_AUTOSTART: the desktop's autostart directory (natively an XDG autostart
  * entry), or "portal" (a Flatpak: the Background portal; after a no it is not asked again until the user switches
@@ -56,7 +56,7 @@ final class Autostart {
         Map<String, Object> o = new HashMap<>();
         o.put("reason", "Alarms and background jobs of the installed Android apps");
         o.put("autostart", on);
-        o.put("commandline", new Dbus.Var("as", List.of("apk-starter", "boot")));
+        o.put("commandline", new Dbus.Var("as", List.of("ahl", "boot")));
         o.put("dbus-activatable", false);
         Portal.request(bus, ITF, "RequestBackground", "sa{sv}", new Object[] {""}, o, (r, m) -> {
             D.log("broker: autostart " + on + ": portal response " + r + ", " + m);

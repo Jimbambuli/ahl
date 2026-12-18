@@ -4,7 +4,7 @@
 #    ActivityManagerService, writes a media file (its APK's tone880.mp3) into its own storage (filesDir) and into its
 #    directory of the shared storage (getExternalFilesDir(DIRECTORY_MOVIES): where an app such as a video library keeps
 #    its downloads) and opens each with MediaPlayer;
-#  - the world ends and starts again on its data (as the next start of apk-starter); the app, started again, finds both
+#  - the world ends and starts again on its data (as the next start of ahl); the app, started again, finds both
 #    files and opens them as before. The shared storage is the world's emulated volume (StorageManagerService, the vold
 #    stand-in), user 0's at the data directory's storage/0.
 #  - the records of an app's process ends are kept too, with the pid the app knew its process by: isoapp (tests/apps/isotest
@@ -32,7 +32,7 @@ world() {   # world N: the world on the data of $H (N: its logs' suffix), return
     kill $w; wait $w' > $O/broker$1.log 2>&1 & BW=$!
   for i in $(seq 1200); do grep -q 'broker: serving /' $O/broker$1.log && break; kill -0 $BW 2>/dev/null || break; sleep 0.1; done
 }
-world_end() {   # the world ends (as apk-starter's): up to 10 s, under load a killed process takes a while to end (A1-1)
+world_end() {   # the world ends (as ahl's): up to 10 s, under load a killed process takes a while to end (A1-1)
   touch $O/done; for i in $(seq 100); do kill -0 $BW 2>/dev/null || break; sleep 0.1; done
   kill -KILL -- -$BW 2>/dev/null; for i in $(seq 100); do pgrep -s $BW > /dev/null || break; sleep 0.1; done; rm -f $O/done
 }
