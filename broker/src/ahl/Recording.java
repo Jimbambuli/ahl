@@ -133,7 +133,7 @@ final class Recording {
         Files.write(new File(dir, "manifest.json").toPath(), ("{\"format\": \"apk-starter-debug/1\", \"target\": \"ahl\", \"package\": \"" + pkg
                 + "\", \"version\": \"" + version + "\", \"recorded\": \"" + dir.getName() + "\", \"full\": " + full
                 + ", \"steps\": [" + (steps.isEmpty() ? "" : "\"" + String.join("\", \"", steps) + "\"") + "]}\n").getBytes(StandardCharsets.UTF_8));
-        StringBuilder c = new StringBuilder("Recording of " + pkg + " by APK Starter\n\nNN-ACTIVITY/activity.txt  its activities' own dumps (View Hierarchy: no text)\n"
+        StringBuilder c = new StringBuilder("Recording of " + pkg + " by AHL\n\nNN-ACTIVITY/activity.txt  its activities' own dumps (View Hierarchy: no text)\n"
                 + "NN-ACTIVITY/log.txt       the app's log until then; log-end.txt: the rest\n\n");
         if (full) c.append("NOTHING WAS REMOVED: do not pass it on.\n");
         else { c.append("Removed (number of places):\n"); for (Map.Entry<String, Integer> e : removed.entrySet()) c.append("  ").append(e.getKey()).append(": ").append(e.getValue()).append('\n'); }

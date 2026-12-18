@@ -41,7 +41,7 @@ final class Autostart {
             Path f = Paths.get(MODE, NAME);
             if (on) {
                 Files.createDirectories(f.getParent());
-                Files.write(f, ("[Desktop Entry]\nType=Application\nName=APK Starter\nComment=Android services: alarms and jobs of the apps\nExec="
+                Files.write(f, ("[Desktop Entry]\nType=Application\nName=AHL\nComment=Android services: alarms and jobs of the apps\nExec="
                         + DesktopEntries.quote(System.getenv("AHL_CLI")) + " boot\nNoDisplay=true\nTerminal=false\n").getBytes(StandardCharsets.UTF_8));
             } else if (!Files.deleteIfExists(f)) { mark(ENTRY, false); return; }
             mark(ENTRY, on);

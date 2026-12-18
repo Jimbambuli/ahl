@@ -1,5 +1,5 @@
 #!/bin/bash
-# ahl: the command line of APK Starter (AOSP Host Layer, AHL), the way in without the Android UI. It starts the broker
+# ahl: the command line of AHL (AOSP Host Layer), the way in without the Android UI. It starts the broker
 # (Vermittler) when none runs and talks to it as the shell does on Android (box.sh am cmd: ahl.Shell, the public
 # PackageInstaller/PackageManager/ActivityTaskManager APIs, the broker checks them as for every caller).
 # usage: ahl                     the starter app
@@ -127,11 +127,11 @@ current() {
     version > $W/run/update
     exec 9>&-; for i in $(seq 150); do running || break; sleep 0.1; done; exec 9> $W/run/cmd.lock; flock -s 9
     # it ended (no app had work): this version takes over, its services start anew as after a boot
-    running || { echo "ahl: APK Starter was updated; the Android services start anew (as after a restart: background work, alarms and jobs too)" >&2; return 1; }
+    running || { echo "ahl: AHL was updated; the Android services start anew (as after a restart: background work, alarms and jobs too)" >&2; return 1; }
     launch broker-next   # in a Flatpak its instance outlives this one once it waits (next.lock), see serving_or_failed
     [ ! -f /.flatpak-info ] || { for i in $(seq 100); do flock -n $W/run/next.lock true || break; sleep 0.1; done; kill -9 $bp 2> /dev/null || true; }
   fi
-  echo "ahl: APK Starter was updated; until all apps are closed (or: ahl stop) the previous version goes on" >&2
+  echo "ahl: AHL was updated; until all apps are closed (or: ahl stop) the previous version goes on" >&2
 }
 
 # the broker (start_broker): the lock is its own, held as long as it runs
@@ -261,11 +261,11 @@ install_files() {
 failed() {
   echo "ahl: $2" >&2
   [ -t 2 ] || [ -z "$TELL" ] || gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications \
-    --method org.freedesktop.Notifications.Notify -- "'APK Starter'" 0 "'io.github.Jimbambuli.AHL'" "'APK Starter'" "'${2//\'/}'" '@as []' '@a{sv} {}' -1 > /dev/null 2>&1 || true
+    --method org.freedesktop.Notifications.Notify -- "'AHL'" 0 "'io.github.Jimbambuli.AHL'" "'AHL'" "'${2//\'/}'" '@as []' '@a{sv} {}' -1 > /dev/null 2>&1 || true
   exit $1
 }
 
-# the command line of APK Starter up to 0.9.5
+# the command line's options
 options() {
   local uri has_uri mode arg purge keep=(-k) t
   SDK= SIZE= DEBUG=

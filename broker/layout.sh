@@ -1,4 +1,4 @@
-# layout.sh: the data directory of APK Starter and what is in it, the one place that names these paths (sourced by
+# layout.sh: the data directory of AHL and what is in it, the one place that names these paths (sourced by
 # ahl and box.sh; the broker reads them from the environment). ahl_layout HOME exports:
 #   AHL_HOME   HOME (ahl_home: in the Flatpak ~/.var/app/<id>/sandbox, natively $XDG_DATA_HOME/ahl)
 #   AHL_REG    reg/       installed packages (Android's /data/app)

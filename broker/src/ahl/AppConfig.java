@@ -69,7 +69,7 @@ final class AppConfig {
      *  characters a line). The
      *  user's home directory reads as ~ and the user's name as USER. The starter shows it before it is saved anywhere. */
     static String report(android.content.pm.PackageManager pm) {
-        StringBuilder b = new StringBuilder("APK Starter error report\n\n# versions\n");
+        StringBuilder b = new StringBuilder("AHL error report\n\n# versions\n");
         b.append("fingerprint ").append(android.os.Build.FINGERPRINT).append('\n');
         java.util.List<String> props = new java.util.ArrayList<>();
         try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(
