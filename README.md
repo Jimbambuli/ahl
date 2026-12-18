@@ -8,7 +8,7 @@ Each app runs in its own sandbox. Hardware comes from Linux and the desktop
 Flatpak with the id `io.github.Jimbambuli.AHL`.
 
 - `runtime/`: broker, window layer, build system (`bau`), AOSP patches
-- `starter-app/`: AHL Settings, AHL's own Android app (Material 3)
+- `settings/`: AHL Settings, AHL's own Android app (Material 3)
 
 Not released yet (version 0.9.9 in progress). AHL grew out of
 [APK Starter](https://github.com/Jimbambuli/apk-starter), which is built on
