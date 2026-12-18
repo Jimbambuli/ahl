@@ -38,9 +38,10 @@ final class SystemServices {
     /** The packages of the uid radio (AOSP's TeleService, TelephonyProvider, CarrierConfig: the phone process) are hidden at the
      *  start of a world without a modem (no FEATURE_TELEPHONY: device-world.sh), as if not installed for the user, and shown
      *  again at the start of a world that has one; their data stays (owner's decision P2 of 18.12.2026: no phone process
-     *  without a modem). Where AOSP keeps carrier apps from running (PackageManagerService.systemReady: CarrierAppUtils, "very
-     *  early in boot to prevent the apps from being disabled after already being started"), before ActivityManagerService
-     *  starts the persistent ones. Not as CarrierAppUtils does it (uninstalled for the user: their data goes, the SIMs' and
+     *  without a modem). Before ActivityManagerService starts the persistent ones (its systemReady: startPersistentApps after
+     *  the callback; AOSP keeps carrier apps from running at PackageManagerService.systemReady, CarrierAppUtils), where the
+     *  package's broadcasts may be sent (a package shown again: PACKAGE_ADDED; "Cannot broadcast before boot completed" at
+     *  PackageManagerService.systemReady, run R12D b2). Not as CarrierAppUtils does it (uninstalled for the user: their data goes, the SIMs' and
      *  later the messages' database) and not disabled: getPersistentApplications ignores the enabled state, AMS started a
      *  disabled TeleService (run R12D b1); a hidden package is not installed for it (PackageInfoUtils.checkUseInstalledOrHidden). */
     static void telephonyPackages() throws android.os.RemoteException {
@@ -378,11 +379,12 @@ final class SystemServices {
             wm.systemReady();
             ssm.startService(com.android.server.policy.PermissionPolicyService.class);
             pms.systemReady();
-            telephonyPackages();
             display.systemReady(false);
             ssm.startBootPhase(trace, SystemService.PHASE_DEVICE_SPECIFIC_SERVICES_READY);
             ssm.startService("com.android.safetycenter.SafetyCenterService");   // :3278-3280
             ams.systemReady(() -> {
+                try { telephonyPackages(); }   // (before startPersistentApps; broadcasts are allowed from here: mProcessesReady)
+                catch (Throwable e) { D.log("system services: packages of the uid radio: " + android.util.Log.getStackTraceString(e)); }
                 ssm.startBootPhase(trace, SystemService.PHASE_ACTIVITY_MANAGER_READY);
                 // :3360-3372, the WebView provider's preparation (relro files) on the init thread pool, done before :3471
                 java.util.concurrent.Future<?> webViewPrep = webView == null ? null
