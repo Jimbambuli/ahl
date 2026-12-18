@@ -1,7 +1,10 @@
-/* Link-time stand-ins for the NDK's libvulkan.so and libandroid.so (as the NDK stub libraries): only the names matter. */
+/* Link-time stand-ins for the NDK's libvulkan.so, libandroid.so and libnativewindow.so (as the NDK stub libraries): only the
+ * names matter. */
 #define S(n) void n(void) {}
-#ifdef STUB_ANDROID
-S(ANativeWindow_fromSurface) S(ANativeWindow_release) S(ALooper_forThread)
+#if defined(STUB_NATIVEWINDOW)
+S(ANativeWindow_setBuffersTransform)
+#elif defined(STUB_ANDROID)
+S(ANativeWindow_fromSurface) S(ANativeWindow_release) S(ANativeWindow_setBuffersGeometry) S(ANativeWindow_lock) S(ANativeWindow_unlockAndPost) S(ALooper_forThread)
 S(ASensorManager_getInstanceForPackage) S(ASensorManager_getSensorList) S(ASensorManager_getDefaultSensor) S(ASensorManager_createEventQueue)
 S(ASensorEventQueue_enableSensor) S(ASensorEventQueue_disableSensor) S(ASensorEventQueue_getEvents)
 S(ASensor_getName) S(ASensor_getType) S(ASensor_getStringType)

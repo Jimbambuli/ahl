@@ -147,6 +147,16 @@ if [ $C = kwin ]; then
   timeout 60 bash $B/box.sh am cmd dumpsys window displays > $O/window-back.txt 2>&1
 fi
 GWF=$(grep -c "HELLO window focus false task $T1" $L); GWT=$(grep -c "HELLO window focus true task $T1" $L)
+# hello's layers of their own over its window (G4): two surfaces with a buffer transform (Android's quarter turn clockwise; a
+# horizontal flip, then the turn) and one at half its alpha are subsurfaces of hello's window (wl_surface.set_buffer_transform;
+# the plane alpha with alpha-modifier-v1 where the compositor has it), shown as SurfaceFlinger shows them; asked again, they go
+NLY=$(wc -l < $L)
+sh activity broadcast -a io.github.jimbambuli.ahl.hello.LAYERS -p $P > $O/layers.txt 2>&1
+waitfor "HELLO layer transform 0 alpha 0.5 drawn true" 10; waitfor "HELLO layer transform 4 alpha 1.0 drawn true" 5; waitfor "HELLO layer transform 5 alpha 1.0 drawn true" 5
+sleep 1.5; shot layers; python3 -I $B/layershot.py $O/shot-layers.png > $O/layers-shot.txt 2>&1
+tail -n +$((NLY + 1)) $L | grep -E 'hwc3-wayland: layer' > $O/layers-log.txt
+sh activity broadcast -a io.github.jimbambuli.ahl.hello.LAYERS -p $P >> $O/layers.txt 2>&1
+waitfor "HELLO layers removed task $T1" 10; sleep 0.5
 # a second app, started by the shell (no token) while the user clicks into hello: its own task and toplevel beside
 # hello's, shown after the click, without the focus; a key goes to hello
 sh activity start-activity -W -n $E/.Main > $O/start-2.txt 2>&1 & SP=$!
@@ -476,6 +486,14 @@ onewindow() { awk 'function near(a, b) {return a - b <= 16 && b - a <= 16} $1 ==
 within() { awk -v x="$HX" -v w="$HW" '$1 == "area" {n++; if ($2 < x - 8 || $2 + $4 > x + w + 8) bad = 1} END {exit !(n == 1 && !bad)}' $1; }   # one area, within hello's window
 chk "the tasks overlap on the display (hello $X1R,$Y1R ${W1R}x$H1R over gamepad $X2R,$Y2R ${W2R}x$H2R): hello's window shows hello's pixels across its whole width, no other window shows them" "[ -n '$W2R' ] && [ \$(( ${X1R:-0} + ${W1R:-0} )) -gt '${X2R:-99999}' ] && wide '$RW' $O/areas-three.txt && onewindow $O/areas-three.txt"
 chk "... the desktop composes: hello's and gamepad's layers are subsurfaces of their windows" "grep -q 'hwc3-wayland: layer [0-9]* of task $T1: a subsurface of its window' $L && grep -q 'hwc3-wayland: layer [0-9]* of task $T2: a subsurface of its window' $L"
+LQ=$(sed -n 's/^quarters //p' $O/layers-shot.txt); LH=$(sed -n 's/^half //p' $O/layers-shot.txt)
+chk "hello's layers with a buffer transform are subsurfaces of its window (wl_surface.set_buffer_transform): a quarter turn (Android's 4, Wayland's 1) and a flip with it (5, Wayland's 7); no layer in the client target for a buffer transform" "grep -q \"buffer transform 4 (Wayland's 1)\" $O/layers-log.txt && grep -q \"buffer transform 5 (Wayland's 7)\" $O/layers-log.txt && ! grep -q 'in the client target: a buffer transform' $L"
+chk "... shown as Android shows them: their quarters (top left, top right, bottom left, bottom right) BRYG and YGBR: ${LQ:-none}" "[ '$LQ' = 'BRYG YGBR' ]"
+if [ $C = kwin ]; then
+  chk "hello's layer at half its alpha is a subsurface with that alpha (alpha-modifier-v1): no layer in the client target for a plane alpha; green at half its alpha over hello on the screen (${LH:-0} areas)" "grep -qE 'layer [0-9]+: plane alpha 0.50 \\(alpha-modifier-v1\\)' $O/layers-log.txt && ! grep -q 'in the client target: a plane alpha' $L && [ '${LH:-0}' -ge 1 ]"
+else
+  chk "hello's layer at half its alpha: Mutter has no alpha-modifier-v1, it stays in the client target (a named limit), shown with that alpha (${LH:-0} areas)" "grep -q 'in the client target: a plane alpha (the compositor has no alpha-modifier-v1)' $O/layers-log.txt && [ '${LH:-0}' -ge 1 ]"
+fi
 echo "info layers in the client target, by reason: $(grep -oE 'hwc3-wayland: layer [0-9]+ of task [0-9]+: in the client target: .*' $L | sed 's/.*client target: //' | sort | uniq -c | tr -s ' \n' ' '); $(grep -oE 'hwc3-wayland: frames [0-9]+ \([0-9]+ with layers of a task in the client target\)' $L | tail -1 | sed 's/hwc3-wayland: //')" >> $O/summary.txt
 chk "a dialog of hello (its dim layer and its window) is in hello's window, in no other" "grep -q 'HELLO dialog shown task $T1' $L && within $O/areas-dialog.txt"
 chk "a popup window of hello is in hello's window, in no other" "grep -q 'HELLO popup shown task $T1' $L && within $O/areas-popup.txt"

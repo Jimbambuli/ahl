@@ -36,10 +36,11 @@ build() {
       -o $W/lib/$t/libc.so $R/tests/apps/hello/jni/libc_stub.c
     $CL --target=$t-linux-android29 -shared -nostdlib -fuse-ld=lld -Wl,-soname,libvulkan.so -o $W/lib/$t/libvulkan.so $R/tests/apps/hello/jni/vk_stub.c
     $CL --target=$t-linux-android29 -shared -nostdlib -fuse-ld=lld -Wl,-soname,libandroid.so -DSTUB_ANDROID -o $W/lib/$t/libandroid.so $R/tests/apps/hello/jni/vk_stub.c
+    $CL --target=$t-linux-android29 -shared -nostdlib -fuse-ld=lld -Wl,-soname,libnativewindow.so -DSTUB_NATIVEWINDOW -o $W/lib/$t/libnativewindow.so $R/tests/apps/hello/jni/vk_stub.c
     $CL --target=$t-linux-android29 -O2 -fPIC -shared -nostdlib -fuse-ld=lld -isystem $BI/include -isystem $BI/kernel/uapi \
       -isystem $BI/kernel/uapi/asm-$k -isystem $BI/kernel/android/uapi -isystem $X/libnativehelper/include_jni \
       -isystem $X/external/vulkan-headers/include -isystem $X/frameworks/native/include -isystem $X/frameworks/native/libs/nativewindow/include -isystem $X/frameworks/native/libs/arect/include \
-      -o $W/apk/lib/$a/libhellojni.so $R/tests/apps/hello/jni/hello_jni.c $R/tests/apps/hello/jni/hello_vk.c -L$W/lib/$t -lc -lvulkan -landroid
+      -o $W/apk/lib/$a/libhellojni.so $R/tests/apps/hello/jni/hello_jni.c $R/tests/apps/hello/jni/hello_vk.c -L$W/lib/$t -lc -lvulkan -landroid -lnativewindow
   done
   (cd $W/apk && $JDK/bin/jar -u -M -f $W/hello.apk lib)
   # system test app (network, audio, background work): public SDK only, assets for MediaPlayer
