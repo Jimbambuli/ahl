@@ -29,6 +29,10 @@ finish-args:
   - --system-talk-name=org.freedesktop.timedate1
   # the desktop's light, proximity and orientation sensors (the sensors HAL's helper, aosp/vendor/ahl/hal/sensors)
   - --system-talk-name=net.hadess.SensorProxy
+  # the desktop's magnetometer where SensorFW runs it (the sensors HAL's helper: sensord's service and the data socket of its
+  # sessions); without SensorFW neither is there and nothing changes (decision of 18.12.2026)
+  - --system-talk-name=com.nokia.SensorService
+  - --filesystem=/run/sensord.sock
   # the desktop's Bluetooth adapter and devices, which BlueZ runs (the Bluetooth stack's helper, native/bluetooth.c: the only
   # process that talks to it; no app reaches the bus). No --allow=bluetooth: no process opens a Bluetooth socket
   - --system-talk-name=org.bluez

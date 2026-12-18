@@ -148,6 +148,14 @@
 #          a user's override would) the world is a device without sensors (none listed but the dynamic sensors' meta sensor,
 #          no feature, nothing fails). Then the same installation started with the manifest's rights: the app senstest
 #          lists the sensors and gets their readings and changes (natively the part sensors)
+#   magnet the desktop's magnetometer where SensorFW runs it (AHL 8.3 §8: sensors): a fake SensorFW (tests/smoke/sensorfwfake.py)
+#          with a magnetometer on a test bus, which Flatpak proxies as the system bus, its data socket in OUTDIR (the world's
+#          SENSORFW_SOCKET_PATH; the manifest's /run/sensord.sock is the machine's, which a test does not make). The manifest has
+#          the right to talk to com.nokia.SensorService and the socket; started without the right to talk for this run alone
+#          (flatpak run --system-no-talk-name=com.nokia.SensorService, as a user's override would) the world is a device without
+#          a magnetometer (no magnetic field sensor, no feature compass, SensorFW not called, nothing fails). Then the same
+#          installation started with the manifest's rights: the app senstest lists the magnetic field sensors and gets the field
+#          (natively the part magnet)
 #   location the desktop's location (AHL 8.3 §8: GeoClue): the session's location portal is the machine's xdg-desktop-portal
 #          (unchanged; its permission store activated on the session bus) with a fake GeoClue (tests/smoke/geocluefake.py)
 #          on a test bus as its system bus and the fake's access dialog as its backend. No right of the manifest: the
@@ -309,6 +317,12 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     for i in $(seq 50); do grep -q "^bus " '$O'/sensorfake.log && break; sleep 0.1; done
     export DBUS_SYSTEM_BUS_ADDRESS=$(sed -n "s/^bus //p" '$O'/sensorfake.log)
     flatpak info --user --show-permissions '$ID'//'$BR' > '$O'/permissions.txt 2>&1; fi
+  if [ '$C' = magnet ]; then   # the fake SensorFW as the system bus, its data socket in OUTDIR; in.sh writes its commands to OUTDIR/magnet.ctl
+    rm -f '$O'/magnet.ctl '$O'/sysbus; mkfifo '$O'/magnet.ctl; exec 7<> '$O'/magnet.ctl
+    python3 -I '$S'/sensorfwfake.py '$O'/sysbus '$O'/sensord.sock own < '$O'/magnet.ctl > '$O'/sensorfwfake.log 2>&1 &
+    for i in $(seq 50); do grep -q "^bus " '$O'/sensorfwfake.log && break; sleep 0.1; done
+    export DBUS_SYSTEM_BUS_ADDRESS=$(sed -n "s/^bus //p" '$O'/sensorfwfake.log)
+    flatpak info --user --show-permissions '$ID'//'$BR' > '$O'/permissions.txt 2>&1; fi
   if [ '$C' = location ]; then   # the machine'"'"'s location portal on a fake GeoClue (its system bus) with the fake'"'"'s access dialog; in.sh writes the fake'"'"'s commands to OUTDIR/loc.ctl
     rm -f '$O'/loc.ctl '$O'/sysbus; mkfifo '$O'/loc.ctl; exec 7<> '$O'/loc.ctl
     python3 -I '$S'/geocluefake.py '$O'/sysbus session < '$O'/loc.ctl > '$O'/geocluefake.log 2>&1 &
@@ -343,7 +357,7 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     ( for i in $(seq 1200); do [ -e '$O'/docfile-want ] && break; sleep 0.25; done
       timeout 120 flatpak run --user --branch='$BR' --file-forwarding --command=apk-starter '$ID' --uri @@u file://'$DD'/notiz.txt @@ io.github.jimbambuli.ahl.st > '$O'/docfile.txt 2>&1
       echo "rc $?" >> '$O'/docfile.txt; touch '$O'/docfile-done ) & fi
-  flatpak run --user --die-with-parent --branch='$BR' $([ '$C' = sensors ] && echo --system-no-talk-name=net.hadess.SensorProxy) $([ '$C' = bt ] && echo --system-no-talk-name=org.bluez) $([ '$C' = gamepad ] && echo --nodevice=input) --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' '$C'
+  flatpak run --user --die-with-parent --branch='$BR' $([ '$C' = sensors ] && echo --system-no-talk-name=net.hadess.SensorProxy) $([ '$C' = magnet ] && echo --system-no-talk-name=com.nokia.SensorService) $([ '$C' = bt ] && echo --system-no-talk-name=org.bluez) $([ '$C' = gamepad ] && echo --nodevice=input) --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' '$C'
   if [ '$C' = update ]; then   # the update between two starts (no world runs), then a start without a change
     flatpak update --user -y --noninteractive --commit='"$FP_UPDATE_COMMIT"' '$ID'//'$BR' > '$O'/update.txt 2>&1; echo "update rc $?" >> '$O'/update.txt
     for n in 2 3; do flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' update$n; done; fi
@@ -353,6 +367,7 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
   [ '$C' = gamepad ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' gamepad2   # the next start, with the rights of the manifest
   [ '$C' = sensors ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' sensors2   # the next start, with the rights of the manifest
   [ '$C' = bt ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' bt2   # the next start, with the rights of the manifest
+  [ '$C' = magnet ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' magnet2   # the next start, with the rights of the manifest
   kill $(jobs -p) 2>/dev/null; true' > $O/run.txt 2>&1
 echo "flatpak run rc=$? $(( $(date +%s)-t0 )) s" >> $O/run.txt; [ -n "$HS" ] && { kill $HS; wait $HS; } 2>/dev/null; sleep 6   # sub-sandboxes end with their spawn (box.sh, render-server.sh)
 [ $C = devall ] && flatpak override --user --reset $ID
@@ -585,6 +600,13 @@ case $C in
     chk "started with the manifest's rights: SensorService's sensors are those of AOSP's sensors multi-HAL, started through the sensors helper (the Flatpak's, built against its runtime)" "grep -q 'hals: started vendor.sensors-hal-multihal ' $O/broker2.log && grep -aq 'ahl_sensors: light claimed' '$HL'"
     chk "... the app lists the light, the proximity and the device orientation sensor, the features follow" "grep -q 'SENS sensors 4\$' $O/app2.txt && grep -q 'SENS default light 5 ' $O/app2.txt && grep -q 'SENS default proximity 8 .* wakeup true' $O/app2.txt && grep -q 'SENS default orientation 27 ' $O/app2.txt && grep -q 'SENS feature light true proximity true accelerometer false' $O/app2.txt"
     chk "... its listener gets the readings of now and the changes" "grep -q 'SENS event 5 120.0 age ok' $O/app2.txt && grep -q 'SENS event 8 5.0 age ok' $O/app2.txt && grep -q 'SENS event 27 0.0 age ok' $O/app2.txt && grep -q 'SENS event 5 300.5 age ok' $O/app2.txt && grep -q 'SENS event 8 0.0 age ok' $O/app2.txt && grep -q 'SENS event 27 3.0 age ok' $O/app2.txt";;
+  magnet)
+    HL=$(ls $O/log/vendor.sensors-hal-multihal.log $O/home-log/vendor.sensors-hal-multihal.log 2>/dev/null | head -1)
+    chk "the manifest has the right to talk to com.nokia.SensorService and the socket /run/sensord.sock" "grep -q 'com.nokia.SensorService=talk' $O/permissions.txt && grep -q '/run/sensord.sock' $O/permissions.txt"
+    chk "started with --system-no-talk-name=com.nokia.SensorService: the world is a device without a magnetometer: no magnetic field sensor, no feature compass, SensorFW not called, nothing fails" "grep -q 'SENS default magnetic null' $O/app.txt && grep -q 'SENS default magnetic_uncalibrated null' $O/app.txt && grep -q 'SENS feature compass false' $O/app.txt && ! grep -q '^call ' $O/sensorfwfake-1.log && ! grep -aqE 'FATAL EXCEPTION|Fatal signal' $O/logcat.txt"
+    chk "started with the manifest's rights: SensorService's magnetic field sensors are SensorFW's through the sensors helper (the Flatpak's, built against its runtime)" "grep -q 'hals: started vendor.sensors-hal-multihal ' $O/broker2.log && grep -aq 'ahl_sensors: SensorFW.s magnetometer: session' '$HL'"
+    chk "... the app lists them and the feature compass" "grep -q 'SENS default magnetic 2 android.sensor.magnetic_field .* vendor \"SensorFW\" range 4912.0 .* delay 10000..1000000 mode 0 ' $O/app2.txt && grep -q 'SENS default magnetic_uncalibrated 14 ' $O/app2.txt && grep -q 'SENS feature compass true' $O/app2.txt"
+    chk "... its listener gets the field in µT, the bias, the accuracy" "grep -q 'SENS mag 2 20.0 -5.0 -40.0 acc 3 ' $O/app2.txt && grep -q 'SENS mag 14 21.0 -4.5 -41.0 1.0 0.5 -1.0 ' $O/app2.txt && grep -q '^call setInterval [0-9]* 200\$' $O/sensorfwfake.log";;
   location)
     HL=$(ls $O/log/vendor.gnss-ahl.log $O/home-log/vendor.gnss-ahl.log 2>/dev/null | head -1); FL=$O/geocluefake.log
     chk "no right of the manifest for the location (the portal's)" "! grep -qiE 'geoclue|location' $O/permissions.txt"
