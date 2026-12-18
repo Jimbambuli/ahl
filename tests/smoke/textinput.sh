@@ -80,7 +80,7 @@ hello() { sh activity broadcast -a io.github.jimbambuli.ahl.hello.$1 -p $P "${@:
 IME=io.github.jimbambuli.ahl.inputmethod/.DesktopInputMethod
 sh package install -S $(stat -c %s $B/hello.apk) < $B/hello.apk >> $O/install.txt 2>&1
 sh input_method ime list -s > $O/ime-enabled.txt 2>&1; sh input_method ime list -a -s > $O/ime-all.txt 2>&1
-shell settings get secure default_input_method > $O/ime-default.txt 2>&1
+sh settings get secure default_input_method > $O/ime-default.txt 2>&1
 shell start $P > $O/start.txt 2>&1
 waitfor 'HELLO onResume' 60 && waitfor "hwc3-wayland: task [0-9]+: app $P " 20
 T1=$(grep -oE "hwc3-wayland: task [0-9]+: app $P " $L | head -1 | awk '{print $3}' | tr -d :)
@@ -96,7 +96,7 @@ read -r TH < <(grep -oE "hwc3-wayland: task $T1 at [0-9]+,[0-9]+ [0-9]+x[0-9]+" 
 WY=$(( ${Y:-0} + ${Hh:-0} - ${TH:-0} ))
 [ -n "$Hh" ] && [ -n "$EH" ] && [ -n "$TH" ] && click $((X + EX + 40)) $((WY + EY + EH * 3 / 4))
 waitfor "keyboard focus on task $T1\$" 5; waitfor 'HELLO edit focus true' 5
-waitfor "AhlIme: input of $P: type" 10; waitfor "hwc3-wayland: text input enabled on task $T1" 10
+waitfor "AhlIme *: input of $P: type" 10; waitfor "hwc3-wayland: text input enabled on task $T1" 10
 waitfor "hwc3-wayland: text input: the cursor at" 10
 # 2. KWin: the session's input method composes and commits (testim's steps 400 ms apart); Mutter: nothing composes
 if [ $C = kwin ]; then mwait 'sent delete 3 before' 20; waitfor 'HELLO text "überall"' 10; sleep 1; fi
@@ -123,11 +123,11 @@ grep -E 'desktop input|desktop tasks: ime' $O/broker.log | cut -c1-240 >> $O/tex
 chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }
 echo "compositor $C" >> $O/summary.txt
 chk "the world's input method: AhlInputMethod the only enabled one and the default" "[ \"\$(grep -c . $O/ime-enabled.txt)\" = 1 ] && grep -qx '$IME' $O/ime-enabled.txt && grep -qx '$IME' $O/ime-all.txt && grep -qx '$IME' $O/ime-default.txt"
-chk "... it attached to the broker's ahl.desktop_input" "grep -q 'AhlIme: attached to ahl.desktop_input' $L && grep -q 'desktop input: the input method attached' $O/broker.log"
+chk "... it attached to the broker's ahl.desktop_input" "grep -q 'AhlIme *: attached to ahl.desktop_input' $L && grep -q 'desktop input: the input method attached' $O/broker.log"
 chk "an app does not find ahl.desktop_input" "grep -q 'HELLO service ahl.desktop_input not found task $T1' $L"
 chk "the bridge has the compositor's zwp_text_input_v3" "grep -q 'hwc3-wayland: connected;.* text input yes' $L"
 chk "a click into hello's field: the input method has its editor, the bridge enables text input on its window (content type normal)" \
-  "grep -q 'HELLO edit focus true' $L && grep -qE 'AhlIme: input of $P: type 0x[0-9a-f]+' $L && grep -qE 'hwc3-wayland: text input enabled on task $T1: hint 0x[0-9a-f]+ purpose 0' $L"
+  "grep -q 'HELLO edit focus true' $L && grep -qE 'AhlIme *: input of $P: type 0x[0-9a-f]+' $L && grep -qE 'hwc3-wayland: text input enabled on task $T1: hint 0x[0-9a-f]+ purpose 0' $L"
 read -r CX CY < <(grep -oE "hwc3-wayland: text input: the cursor at [0-9-]+,[0-9-]+ [0-9]+x[0-9]+ on task $T1" $L | head -1 | awk '{split($6, p, ","); print p[1], p[2]}')
 chk "... the cursor's place on the window: in the field (${CX:-?},${CY:-?} in ${EX:-?},${EY:-?} ${EW:-?}x${EH:-?})" \
   "[ -n '$CX' ] && [ -n '$EH' ] && [ '$CX' -ge '$EX' ] && [ '$CX' -le $(( ${EX:-0} + ${EW:-0} )) ] && [ '$CY' -ge $(( ${EY:-0} - 4 )) ] && [ '$CY' -le $(( ${EY:-0} + ${EH:-0} )) ]"
