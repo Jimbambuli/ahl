@@ -44,6 +44,8 @@ groups $PF > $O/groups-36g.txt; dumpsys package $PF > $O/package-files.txt 2>&1
 sh package uninstall $PF >> $O/install-files.txt 2>&1; sh package uninstall ${PF}28 >> $O/install-files.txt 2>&1
 # right after each installation: its groups asked as soon as pm install returns
 PG=io.github.jimbambuli.ahl.stgroups
+# an app that runs meanwhile: the world's work (ahl.DeviceLife), since each question's instrumentation ends permtest's process
+install_apks $B/hello.apk; start hello io.github.jimbambuli.ahl.hello/.Main
 for n in $(seq 100); do
   sh package install -S $(stat -c %s $B/st_groups.apk) < $B/st_groups.apk >> $O/install-groups.txt 2>&1
   groups $PG | grep '^groups=' >> $O/perms.txt
