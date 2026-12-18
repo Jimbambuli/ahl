@@ -1,4 +1,4 @@
-package io.github.jimbambuli.apkstarter;
+package io.github.jimbambuli.ahl.settings;
 
 import android.content.Context;
 import android.content.pm.PackageInfo;
@@ -130,7 +130,7 @@ final class Setup {
         HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
         h.setConnectTimeout(TIMEOUT_MS);
         h.setReadTimeout(TIMEOUT_MS);
-        h.setRequestProperty("User-Agent", "apk-starter");
+        h.setRequestProperty("User-Agent", "ahl");
         if (h.getResponseCode() != 200) throw new IOException(url + ": HTTP " + h.getResponseCode());
         return h;
     }

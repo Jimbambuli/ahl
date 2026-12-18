@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">APK Starter</string>
+    <string name="app_name">AHL Settings</string>
     <string name="main_menu">メインメニュー</string>
     <string name="back">戻る</string>
     <string name="search">アプリを検索</string>
@@ -15,13 +15,13 @@
     <string name="background_menu">Android サービス…</string>
     <string name="background">Android サービスをバックグラウンドで待機させる</string>
     <string name="background_hint">アプリの起動が速くなりますが、常に少し多くのメモリを使用します。</string>
-    <string name="about">APK Starter について</string>
+    <string name="about">AHL について</string>
     <string name="about_text">LinuxデスクトップでAndroidアプリを実行します。\nGPL-3.0-or-later。このプログラムには一切の保証がありません。</string>
     <string name="about_versions">バージョン\nスターターアプリ: %1$s (%2$s)\nランタイム: %3$s\nDigitalis: %4$s\nART: %5$s</string>
     <string name="self_test">セルフテスト</string>
     <string name="self_test_none">報告された値はありません</string>
     <string name="empty">Aurora Store でアプリを入手するか、APK ファイルを開いてください。通常のプログラムと同じように起動します。</string>
-    <string name="empty_drop">または、APKファイルをこのウィンドウにドロップするか、ファイルマネージャーでAPK Starterで開いてください。</string>
+    <string name="empty_drop">または、APKファイルをこのウィンドウにドロップするか、ファイルマネージャーでAHLで開いてください。</string>
     <string name="no_match">一致するアプリはありません。</string>
     <string name="start">起動</string>
     <string name="uninstall">アンインストール…</string>
@@ -75,14 +75,14 @@
     <string name="setup_reason_download">ダウンロードに失敗しました</string>
     <string name="setup_reason_other">エラーが発生しました</string>
     <string name="missing_features">%1$s には %2$s が必要ですが、このシステムにはありません。正しく動作しない可能性があります。</string>
-    <string name="limits">APK Starter は制限付きで動作しています: %1$s。</string>
+    <string name="limits">AHL は制限付きで動作しています: %1$s。</string>
     <string name="limit_sound">音声なし(PipeWire なし)</string>
     <string name="limit_gpu">グラフィックアクセラレーションなし(GPU なし)</string>
     <string name="limit_portal">デスクトップポータルが応答しません</string>
     <string name="limit_isolated">分離プロセスの保護が低下しています</string>
     <string name="report_create">エラーレポートを作成</string>
     <string name="report">エラーレポート</string>
-    <string name="report_text">過去 10 分間のログ、インストール済みアプリ、APK Starter の状態が含まれます。ホームフォルダーとユーザー名は削除されています。共有する前に確認してください。</string>
+    <string name="report_text">過去 10 分間のログ、インストール済みアプリ、AHL の状態が含まれます。ホームフォルダーとユーザー名は削除されています。共有する前に確認してください。</string>
     <string name="report_save">保存…</string>
     <string name="report_saved">エラーレポートを保存しました</string>
     <string name="report_not_saved">エラーレポートを保存できません: %1$s</string>
@@ -112,7 +112,7 @@
     <string name="old_target_q">それでも %1$s をインストールしますか?</string>
     <string name="old_target_text">このアプリは古いバージョンの Android 向けに作られています。安全でない可能性や、正しく動作しない可能性があります。</string>
     <string name="install_anyway">それでもインストール</string>
-    <string name="only_32bit">%1$s は 32 ビットアプリです。APK Starter は 64 ビットアプリのみ実行します。</string>
+    <string name="only_32bit">%1$s は 32 ビットアプリです。AHL は 64 ビットアプリのみ実行します。</string>
     <string name="install_other_apps">不明なアプリのインストール</string>
     <string name="widget_add">ウィジェットを追加…</string>
     <string name="pin_shortcut_q">%2$s の「%1$s」をメニューに追加しますか?</string>

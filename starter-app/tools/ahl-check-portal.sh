@@ -3,7 +3,7 @@
 # starter waits for the broker's D-Bus timeout). The list, the data size and the permissions do not wait for that, also
 # after the window was closed and opened again (its process stays); nor do the app's settings in the details: the broker
 # does not wait for a portal that does not answer. env: AHL_STARTER_APK. Results: $O/summary.txt
-ST=io.github.jimbambuli.apkstarter SL=$APPS/io.github.jimbambuli.apkstarter.log
+ST=io.github.jimbambuli.ahl.settings SL=$APPS/io.github.jimbambuli.ahl.settings.log
 ok=0; R=$O/summary.txt; : > $R
 chk() { if eval "$2"; then echo "ok   $1" >> $R; else echo "FAIL $1   ($2)" >> $R; ok=1; fi; }
 cat > $O/hangportal.py <<'PY'

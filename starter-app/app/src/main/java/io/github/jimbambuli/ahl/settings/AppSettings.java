@@ -1,4 +1,4 @@
-package io.github.jimbambuli.apkstarter;
+package io.github.jimbambuli.ahl.settings;
 
 /** The settings of one app; menuEntry null: not known; bar: the window bar (back, system, nav), null: none chosen (the
  *  app: the one of all apps; the starter: the default of all apps, back). backSwipe, backKey: what else is Back, the starter's

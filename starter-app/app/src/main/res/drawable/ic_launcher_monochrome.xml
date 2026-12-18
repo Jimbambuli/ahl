@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AHL's icon (AHL: AOSP Host Layer), drawn as the owner's io.github.Jimbambuli.AHL.svg (512 units) without its rounded
+     square: the 448 units of that square are the 72 dp an adaptive icon shows, so the viewport is 108 / 72 * 448 = 672 units
+     and the drawing sits 80 units in. The Android robot is reproduced or modified from work created and shared by Google and
+     used according to terms described in the Creative Commons 3.0 Attribution License. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="672" android:viewportHeight="672">
+    <group android:translateX="80" android:translateY="80">
+        <path android:pathData="M112,307 L256,383 L400,307" android:strokeColor="#FF000000" android:strokeWidth="26" android:strokeLineCap="round" android:strokeLineJoin="round" />
+        <path android:pathData="M112,251 L256,327 L400,251" android:strokeColor="#FF000000" android:strokeWidth="26" android:strokeLineCap="round" android:strokeLineJoin="round" />
+        <group android:translateY="-10">
+            <path android:pathData="M183,149 l-22,-32 M329,149 l22,-32" android:strokeColor="#FF000000" android:strokeWidth="15" android:strokeLineCap="round" />
+            <path android:fillType="evenOdd" android:fillColor="#FF000000" android:pathData="M112,225 C112,165 170,126 256,126 S400,165 400,225 v7 c0,4 -2,7 -6,9 l-132,70 c-4,2 -8,2 -12,0 l-132,-70 c-4,-2 -6,-5 -6,-9 z M193,210 a12,12 0 1,0 24,0 a12,12 0 1,0 -24,0 z M295,210 a12,12 0 1,0 24,0 a12,12 0 1,0 -24,0 z" />
+        </group>
+    </group>
+</vector>
