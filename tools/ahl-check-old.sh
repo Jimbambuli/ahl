@@ -12,7 +12,7 @@ TEXT="Diese App wurde für eine alte Android-Version gebaut. Sie kann unsicher s
 $CLI > $O/cli-start.txt 2>&1
 waitlog $APPS/$ST.log 'TIME first_frame' 120; sleep 4
 $CLI --uri file://$O/files/st_old.apk $ST > $O/view1.txt 2>&1
-drive $ST wait:4 "see:Old test installieren?" "see:Trotzdem installieren" shot:1-frage "click:Abbrechen" wait:3 > $O/drive1.txt
+drive $ST wait:4 "see:Old test installieren?" "see:Trotzdem installieren" shot:1-question "click:Abbrechen" wait:3 > $O/drive1.txt
 $CLI --list > $O/list1.txt 2>&1
 $CLI --uri file://$O/files/st_old.apk $ST > $O/view2.txt 2>&1
 drive $ST wait:4 "see:Old test installieren?" "click:Trotzdem installieren" > $O/drive2.txt
