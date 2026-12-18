@@ -27,4 +27,9 @@
          of AOSP's Bluetooth app (com.android.bluetooth, AOSP's value). The package named here holds the role
          SYSTEM_BLUETOOTH_STACK, without which BluetoothManagerService binds no stack. -->
     <string name="config_systemBluetoothStack" translatable="false">io.github.jimbambuli.ahl.bluetooth</string>
+    <!-- An app's screen capture (MediaProjectionManager.createScreenCaptureIntent, MediaProjectionManagerService's review of
+         a consent used again): Android's consent dialog (AOSP's of SystemUI's MediaProjectionPermissionActivity, AOSP's
+         value) as this world has it, in AHL's system package AhlDesktopFiles; after its yes the desktop's (the ScreenCast
+         portal), and only both give the projection (owner's decision 18.12.2026, G15). -->
+    <string name="config_mediaProjectionPermissionDialogComponent" translatable="false">io.github.jimbambuli.ahl.desktopfiles/io.github.jimbambuli.ahl.desktopfiles.DesktopScreenCast</string>
 </resources>
