@@ -5,7 +5,7 @@
 # ShortcutService hands the request to the default launcher (the starter app's stand-in, role HOME: its activity for
 # ACTION_CONFIRM_PIN_SHORTCUT), which accepts it through LauncherApps.PinItemRequest as a user would; ShortcutService sends
 # the app's result intent and lists the shortcut as pinned.
-# Open (tests/smoke/new-path-open.txt, starterplus): the pinned shortcut's desktop entry, which starts it.
+# The pinned shortcut's desktop entry, which starts it: the part starterplus.
 # usage: shortcut.sh TREE OUTDIR    exit 0 if every check passed (OUTDIR/summary.txt)
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); B=$T/broker; P=io.github.jimbambuli.ahl.st
 : > $O/summary.txt; rm -f $O/done

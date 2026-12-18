@@ -34,8 +34,9 @@ import java.util.concurrent.Executors;
  *    AhlDesktopFiles' provider, which the drop's window reads with its DragAndDropPermissions, as a drag of
  *    that provider's package). The end: "drag done N 1|0" (a window consumed the drop: wl_data_offer.finish);
  *  - an app's drag that may leave its window (View.DRAG_FLAG_GLOBAL; WindowManager tells its start, IDragDropCallback
- *    .dragStarted, frameworks-base-0036): its text and links go to the bridge in a memfd with "drag start T U K" (T bytes of
- *    text, U bytes of text/uri-list after it, then K bytes of a FileTransfer's key). Its files (content URIs the app grants
+ *    .dragStarted, frameworks-base-0036): its text and links go to the bridge in a memfd with "drag start T U K P W H X Y" (T
+ *    bytes of text, U bytes of text/uri-list after it, then K bytes of a FileTransfer's key; from P its shadow, the drag's
+ *    surface as SurfaceFlinger captures it, W x H pixels touched at X Y: the desktop's drag icon). Its files (content URIs the app grants
  *    with View.DRAG_FLAG_GLOBAL_URI_READ, opened by the system as WMShell opens a drop's; regular files only) go out
  *    through the session's document portal: each a document (Documents.Add, not persistent) whose place in the portal's
  *    mount is a link of text/uri-list (a program of the desktop reads it there), all of them a FileTransfer (its key: a
@@ -71,8 +72,9 @@ final class DesktopDrag {
     static void start() {
         wm = LocalServices.getService(WindowManagerInternal.class);
         wm.registerDragDropControllerCallback(new WindowManagerInternal.IDragDropCallback() {
-            @Override public void dragStarted(IWindow window, IBinder token, int flags, int uid, ClipData data) {
-                ONE.execute(() -> appDrag(token, flags, uid, data));   // (called under WindowManager's lock)
+            @Override public void dragStarted(IWindow window, IBinder token, int flags, int uid, ClipData data,
+                    android.view.SurfaceControl shadow, float thumbX, float thumbY) {
+                ONE.execute(() -> appDrag(token, flags, uid, data, shadow, thumbX, thumbY));   // (called under WindowManager's lock)
             }
         });
         D.log("desktop drag: drags between the desktop and the world's windows (the Wayland bridge)");
@@ -209,12 +211,19 @@ final class DesktopDrag {
     /** the files of the desktop's drag N as file:// URIs of the document portal (its FileTransfer's key); null: none */
     private static List<String> transfer(String n) {
         String key = read(n, TRANSFER);
-        if (key == null || key.trim().isEmpty()) return null;
+        List<String> uris = key == null || key.trim().isEmpty() ? null : retrieve(key.trim(), "desktop drag: the desktop's drag " + n);
+        if (uris != null) D.log("desktop drag: the desktop's drag " + n + ": " + uris.size() + " files of the document portal's transfer");
+        return uris;
+    }
+
+    /** the files of a FileTransfer of the document portal (its key) as file:// URIs, as this program sees them; null: none
+     *  (logged with what) */
+    static List<String> retrieve(String key, String what) {
         try {
             Dbus b = Dbus.session();
             try {
                 Object[] r = b.call("org.freedesktop.portal.Documents", "/org/freedesktop/portal/documents", "org.freedesktop.portal.FileTransfer",
-                        "RetrieveFiles", "sa{sv}", key.trim(), new java.util.HashMap<String, Object>());
+                        "RetrieveFiles", "sa{sv}", key, new java.util.HashMap<String, Object>());
                 List<String> uris = new ArrayList<>();
                 Object v = r != null && r.length > 0 ? r[0] : null;
                 List<Object> paths = new ArrayList<>();
@@ -228,11 +237,10 @@ final class DesktopDrag {
                     if (mount != null && f.startsWith(mount + "/")) f = "/run/flatpak/doc" + f.substring(mount.length());
                     uris.add(android.net.Uri.fromFile(new java.io.File(f)).toString());
                 }
-                D.log("desktop drag: the desktop's drag " + n + ": " + uris.size() + " files of the document portal's transfer");
                 return uris.isEmpty() ? null : uris;
             } finally { b.close(); }
         } catch (Dbus.Error | RuntimeException e) {
-            D.log("desktop drag: the desktop's drag " + n + ": the document portal's transfer: " + e);
+            D.log(what + ": the document portal's transfer: " + e);
             return null;
         }
     }
@@ -279,8 +287,9 @@ final class DesktopDrag {
 
     private static Dbus outBus;   // the FileTransfer of the app's drag's files lives as long as this connection (ONE)
 
-    /** an app's drag started (ONE): one that may leave its window goes to the bridge with its text, links and files */
-    private static void appDrag(IBinder token, int flags, int uid, ClipData data) {
+    /** an app's drag started (ONE): one that may leave its window goes to the bridge with its text, links and files, and
+     *  its shadow (the drag's surface, touched at thumbX thumbY) as the desktop's drag icon */
+    private static void appDrag(IBinder token, int flags, int uid, ClipData data, android.view.SurfaceControl shadow, float thumbX, float thumbY) {
         outToken = null;
         gone();
         if ((flags & View.DRAG_FLAG_GLOBAL) == 0) {
@@ -311,7 +320,9 @@ final class DesktopDrag {
         int out = 0;
         if (!fds.isEmpty()) {
             List<String> docs = new ArrayList<>();
-            key = export(fds, docs, uid);
+            Dbus[] keep = new Dbus[1];
+            key = export(fds, docs, "desktop drag: an app's drag (uid " + uid + ")", keep);
+            outBus = keep[0];
             out = key != null ? docs.size() : 0;
             for (String d : docs) { uris.append(d).append("\r\n"); if (text.length() > 0) text.append('\n'); text.append(d); }
         }
@@ -322,16 +333,25 @@ final class DesktopDrag {
         }
         byte[] t = text.toString().getBytes(StandardCharsets.UTF_8), u = uris.toString().getBytes(StandardCharsets.UTF_8);
         byte[] k = key != null ? key.getBytes(StandardCharsets.UTF_8) : new byte[0];
+        int[] size = new int[2];
+        byte[] icon = shadow(shadow, size);
+        int at = (t.length + u.length + k.length + 3) & ~3;   // (the icon's pixels from a multiple of 4)
         FileDescriptor fd = null;
         try {
             fd = Os.memfd_create("ahl-drag", 1);   // MFD_CLOEXEC
             for (int o = 0; o < t.length; ) o += Os.write(fd, t, o, t.length - o);
             for (int o = 0; o < u.length; ) o += Os.write(fd, u, o, u.length - o);
             for (int o = 0; o < k.length; ) o += Os.write(fd, k, o, k.length - o);
+            if (icon != null) {
+                Os.lseek(fd, at, OsConstants.SEEK_SET);
+                for (int o = 0; o < icon.length; ) o += Os.write(fd, icon, o, icon.length - o);
+            }
             outToken = token;
             D.log("desktop drag: an app's drag (uid " + uid + ") may leave its window: " + t.length + " bytes of text, " + u.length + " of links"
-                    + (out > 0 ? ", " + out + " files through the document portal" : "") + (files > out ? " (" + (files - out) + " files stay in the world)" : ""));
-            DesktopTasks.dragLine("drag start " + t.length + " " + u.length + " " + k.length, fd);
+                    + (out > 0 ? ", " + out + " files through the document portal" : "") + (files > out ? " (" + (files - out) + " files stay in the world)" : "")
+                    + (icon != null ? ", its shadow " + size[0] + "x" + size[1] + " touched at " + Math.round(thumbX) + "," + Math.round(thumbY) : ", no shadow"));
+            DesktopTasks.dragLine("drag start " + t.length + " " + u.length + " " + k.length
+                    + (icon != null ? " " + at + " " + size[0] + " " + size[1] + " " + Math.round(thumbX) + " " + Math.round(thumbY) : ""), fd);
         } catch (ErrnoException | java.io.InterruptedIOException e) {
             D.log("desktop drag: an app's drag: " + e);
         } finally {
@@ -339,10 +359,44 @@ final class DesktopDrag {
         }
     }
 
+    /** the drag's shadow as the desktop's icon: premultiplied ARGB8888 (Wayland's: B, G, R, A bytes), its size in size; null:
+     *  none (no surface: a drag of accessibility, or SurfaceFlinger captured nothing) */
+    private static byte[] shadow(android.view.SurfaceControl shadow, int[] size) {
+        if (shadow == null || !shadow.isValid()) return null;
+        try {
+            // its buffer's size as the app made the surface (SurfaceFlinger captures no layer without bounds)
+            if (shadow.getWidth() <= 0 || shadow.getHeight() <= 0) { D.log("desktop drag: an app's drag: its shadow has no size"); return null; }
+            android.window.ScreenCaptureInternal.ScreenshotHardwareBuffer b = android.window.ScreenCaptureInternal.captureLayers(shadow,
+                    new android.graphics.Rect(0, 0, shadow.getWidth(), shadow.getHeight()), 1f);
+            android.graphics.Bitmap hw = b == null ? null : b.asBitmap();
+            if (hw == null) { D.log("desktop drag: an app's drag: its shadow was not captured"); return null; }
+            android.graphics.Bitmap sw = hw.copy(android.graphics.Bitmap.Config.ARGB_8888, false);
+            hw.recycle();
+            b.getHardwareBuffer().close();
+            int w = sw.getWidth(), h = sw.getHeight();
+            int[] px = new int[w * h];
+            sw.getPixels(px, 0, w, 0, 0, w, h);   // (not premultiplied)
+            sw.recycle();
+            byte[] out = new byte[w * h * 4];
+            for (int i = 0; i < px.length; i++) {
+                int c = px[i], a = c >>> 24;
+                out[4 * i] = (byte) ((c & 0xff) * a / 255);
+                out[4 * i + 1] = (byte) ((c >> 8 & 0xff) * a / 255);
+                out[4 * i + 2] = (byte) ((c >> 16 & 0xff) * a / 255);
+                out[4 * i + 3] = (byte) a;
+            }
+            size[0] = w; size[1] = h;
+            return out;
+        } catch (RuntimeException e) {
+            D.log("desktop drag: an app's drag: its shadow: " + e);
+            return null;
+        }
+    }
+
     /** an app's file it grants with its drag (content URI), opened by the system for the desktop as a drop's window opens it:
      *  the drag's read grant to the system's package for as long as it opens it (DragAndDropPermissionsHandler's way: a
      *  permission owner of its own, grantUriPermissionFromOwner from the app's uid); null: none, or no regular file */
-    private static android.os.ParcelFileDescriptor open(android.net.Uri u, int uid) {
+    static android.os.ParcelFileDescriptor open(android.net.Uri u, int uid) {
         com.android.server.uri.UriGrantsManagerInternal ugm = LocalServices.getService(com.android.server.uri.UriGrantsManagerInternal.class);
         IBinder owner = ugm.newUriPermissionOwner("desktop drag");
         int user = android.os.UserHandle.getUserId(uid), read = android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION;
@@ -360,9 +414,9 @@ final class DesktopDrag {
         return null;
     }
 
-    /** the files FDS as documents of the session's document portal (their links in DOCS) and a FileTransfer of them (its key;
-     *  null: the portal took none). The transfer's connection is outBus. */
-    private static String export(List<android.os.ParcelFileDescriptor> fds, List<String> docs, int uid) {
+    /** the files FDS (an app's: WHAT, for the log) as documents of the session's document portal (their links in DOCS) and a
+     *  FileTransfer of them (its key; null: the portal took none). The transfer lives as long as its connection, KEEP[0]. */
+    static String export(List<android.os.ParcelFileDescriptor> fds, List<String> docs, String what, Dbus[] keep) {
         Dbus b = null;
         List<android.os.ParcelFileDescriptor> paths = new ArrayList<>();
         try {
@@ -381,7 +435,7 @@ final class DesktopDrag {
                 try {
                     android.system.StructStat x = Os.fstat(f.getFileDescriptor()), y = Os.fstat(p);
                     if (x.st_dev != y.st_dev || x.st_ino != y.st_ino) {
-                        D.log("desktop drag: an app's drag (uid " + uid + "): " + in + " is not the file it gave: it stays in the world");
+                        D.log(what + ": " + in + " is not the file it gave: it stays in the world");
                         continue;
                     }
                     pp = android.os.ParcelFileDescriptor.dup(p);
@@ -397,11 +451,11 @@ final class DesktopDrag {
             String key = (String) b.call(P, O, "org.freedesktop.portal.FileTransfer", "StartTransfer", "a{sv}", o)[0];
             b.call(P, O, "org.freedesktop.portal.FileTransfer", "AddFiles", "saha{sv}", key, ns, new java.util.HashMap<String, Object>());
             if (ns.isEmpty()) return null;
-            outBus = b; b = null;
-            D.log("desktop drag: an app's drag (uid " + uid + "): " + ns.size() + " files as documents of the document portal and its transfer");
+            keep[0] = b; b = null;
+            D.log(what + ": " + ns.size() + " files as documents of the document portal and its transfer");
             return key;
         } catch (Dbus.Error | ErrnoException | java.io.IOException | RuntimeException e) {
-            D.log("desktop drag: an app's drag (uid " + uid + "): its files through the document portal: " + e);
+            D.log(what + ": its files through the document portal: " + e);
             return null;
         } finally {
             if (b != null) b.close();
@@ -410,7 +464,7 @@ final class DesktopDrag {
     }
 
     /** the document portal's mount on the host (GetMountPoint); null: not known */
-    private static String mountPoint(Dbus b) throws Dbus.Error {
+    static String mountPoint(Dbus b) throws Dbus.Error {
         Object m = b.call("org.freedesktop.portal.Documents", "/org/freedesktop/portal/documents", "org.freedesktop.portal.Documents", "GetMountPoint", "")[0];
         ByteArrayOutputStream o = new ByteArrayOutputStream();
         if (m instanceof byte[]) o.write((byte[]) m, 0, ((byte[]) m).length);

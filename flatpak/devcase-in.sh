@@ -449,6 +449,12 @@ case $C in
     for i in $(seq 300); do t=$(task $P); [ -n "$t" ] && grep -qsE "hwc3-wayland: -> broker: shown $t\$" $O/logcat.txt && break; sleep 0.1; done
     sleep 3; : > $O/dnd-want; for i in $(seq 1200); do [ -e $O/dnd-done ] && break; sleep 0.1; done
     for i in $(seq 900); do grep -qs 'broker: installed io.github.jimbambuli.ahl.hello uid' $O/broker.log && break; sleep 0.1; done
+    # then the app win's file (its block #33aa77) out of its window onto the desktop's program (OUTDIR/dnd-want2, dnd-done2)
+    W=io.github.jimbambuli.ahl.win
+    sh package install -S $(stat -c %s $A/win.apk) < $A/win.apk >> $O/install.txt 2>&1
+    sh activity start-activity -W -n $W/.Main >> $O/start.txt 2>&1
+    for i in $(seq 300); do t=$(task $W); [ -n "$t" ] && grep -qsE "hwc3-wayland: -> broker: shown $t\$" $O/logcat.txt && break; sleep 0.1; done
+    sleep 3; : > $O/dnd-want2; for i in $(seq 1200); do [ -e $O/dnd-done2 ] && break; sleep 0.1; done
     sleep 2; : > $O/dnd-end;;
   starter) sleep 10   # the system services' steps (broker.log), the roles (logcat)
     # the starter's widget picker (its menu «Add widget»: AddWidgetActivity lists AppWidgetManager's providers)

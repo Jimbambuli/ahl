@@ -31,7 +31,7 @@ diff --git a/services/core/java/com/android/server/wm/DragDropController.java b/
                  if (SHOW_LIGHT_TRANSACTIONS) {
                      Slog.i(TAG_WM, "<<< CLOSE TRANSACTION performDrag");
                  }
-+                mCallback.get().dragStarted(window, dragToken, flags, callerUid, mDragState.mData);
++                mCallback.get().dragStarted(window, dragToken, flags, callerUid, mDragState.mData, surfaceControl, thumbCenterX, thumbCenterY);
              }
              return dragToken;    // success!
          } finally {
@@ -254,10 +254,10 @@ diff --git a/services/core/java/com/android/server/wm/WindowManagerInternal.java
 +        /**
 +         * Called when an app's drag started (its DRAG_STARTED went out), under the window manager's lock: the drag's
 +         * token (prePerformDrag's), its flags (View.DRAG_FLAG_*: whether it may leave the app's window), the uid of the
-+         * app and its data. A host that carries the drag on outside Android (the desktop's drag when it leaves the
-+         * display) ends it with {@link WindowManagerInternal#cancelDragAndDrop}.
++         * app, its data and its shadow's surface (null: none) with the touch point in it. A host that carries the drag on
++         * outside Android (the desktop's drag when it leaves the display) ends it with {@link WindowManagerInternal#cancelDragAndDrop}.
 +         */
-+        default void dragStarted(IWindow window, IBinder dragToken, int flags, int uid, ClipData data) {}
++        default void dragStarted(IWindow window, IBinder dragToken, int flags, int uid, ClipData data, SurfaceControl shadow, float thumbX, float thumbY) {}
 +
          /**
           * Called when drop result is being reported.

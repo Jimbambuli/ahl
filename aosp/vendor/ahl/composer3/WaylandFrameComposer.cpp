@@ -443,8 +443,10 @@ struct WaylandFrameComposer::State {
     // one, the desktop's selection one more participant in it, through the broker's ahl.DesktopClipboard. The bridge gets the
     // desktop's selection while a window of Android's has the keyboard (as AOSP lets only the focused app read the clip) and
     // tells the broker its types ("clip offer N TYPES"); the broker reads what it takes through a pipe it gives with "clip
-    // receive N TYPE" (wl_data_offer.receive). An app's clip comes from the broker as "clip set T H" with a memfd of its text
-    // (T bytes, UTF-8) and its HTML (H bytes after it): a selection of the bridge's (wl_data_source) with the serial of the
+    // receive N TYPE" (wl_data_offer.receive): text, HTML, links and files (text/uri-list, the document portal's FileTransfer)
+    // and images. An app's clip comes from the broker as "clip set T H U K I TYPE" with a memfd of its text (T bytes, UTF-8),
+    // its HTML (H bytes after it), its links (U bytes of text/uri-list), its files' FileTransfer key (K bytes) and an image
+    // (I bytes of TYPE): a selection of the bridge's (wl_data_source) with the serial of the
     // last input on a window of Android's; without the keyboard on one the compositor takes none (Wayland's rule), the clip
     // stays in the world. When a program of the desktop replaces the bridge's selection, the broker hears "clip lost".
     // Drag and drop (the same protocol's enter, motion and drop; owner's decision 17.12.2026, B) through the broker's
@@ -454,7 +456,8 @@ struct WaylandFrameComposer::State {
     // wl_data_offer.finish). An app's drag that may leave its window comes as "drag start T U K" with a memfd of its text (T
     // bytes), text/uri-list (U bytes after it) and its files' FileTransfer key (K bytes after those): when the pointer leaves
     // the app's window with the button held, the bridge carries it on as the desktop's drag (wl_data_device.start_drag with
-    // the press's serial, copy) and says "drag out"; the pointer's button stays held for Android until the broker ended
+    // the press's serial, copy; the app's drag shadow as its icon, W x H pixels after them with the touch point X Y: "drag
+    // start T U K P W H X Y", P its offset) and says "drag out"; the pointer's button stays held for Android until the broker ended
     // Android's drag ("drag released"); "drag gone" when the desktop's drag made of it ended
     wl_data_device_manager* dataDevices = nullptr;
     wl_data_device* dataDevice = nullptr;
@@ -471,7 +474,13 @@ struct WaylandFrameComposer::State {
         std::shared_ptr<::android::base::unique_fd> fd;
         size_t text = 0, uris = 0, key = 0;
         int32_t task = 0;   // the window the pointer's press is on
+        size_t iconAt = 0;  // its shadow in the memfd from there: W x H premultiplied ARGB8888, the touch point at X Y
+        int32_t iconW = 0, iconH = 0, iconX = 0, iconY = 0;
     };
+    wl_surface* dragIcon = nullptr;            // the shadow of the app's drag that went to the desktop, its drag icon
+    wp_viewport* dragIconViewport = nullptr;
+    wl_buffer* dragIconBuffer = nullptr;
+    void dragIconGone();
     std::optional<DragOut> dragOut;            // armed while the press lasts ("drag start")
     std::map<wl_data_source*, DragOut> dragSources;   // the desktop's drags made of apps' drags, until they end
     bool dragHeld = false;                     // the pointer's buttons stay held for Android until "drag released"
@@ -480,9 +489,14 @@ struct WaylandFrameComposer::State {
     void dragOutOf(Task* t);
     void releaseHeld();
     uint32_t selectionNo = 0;                  // the number of the selection told last ("clip offer N")
-    struct ClipOut {   // the world's clip as the bridge's selection: its text and HTML in a memfd
+    struct ClipOut {   // the world's clip as the bridge's selection: its text, HTML, links, files' key and image in a memfd
         std::shared_ptr<::android::base::unique_fd> fd;
-        size_t text = 0, html = 0;
+        size_t text = 0, html = 0, uris = 0, key = 0, image = 0;
+        std::string imageType;
+        bool sameTypes(const ClipOut& o) const {
+            return (text > 0) == (o.text > 0) && (html > 0) == (o.html > 0) && (uris > 0) == (o.uris > 0) &&
+                   (key > 0) == (o.key > 0) && (image > 0 ? imageType : "") == (o.image > 0 ? o.imageType : "");
+        }
     };
     std::map<wl_data_source*, ClipOut> clipSources;   // made by "clip set", until cancelled
     wl_data_source* clipSource = nullptr;              // the one set last, while the desktop's selection is it
@@ -914,8 +928,11 @@ const wl_keyboard_listener kKeyboardL = {keyboardKeymap, keyboardEnter, keyboard
 // ---- the clipboard (State::selectionOffer): the desktop's offers, its selection, the bridge's selection
 
 // the types of a selection the broker takes: text (UTF-8 first, as GTK and Qt offer it; the X11 names Xwayland's programs
-// offer) and HTML; others are not told
-constexpr const char* kClipTypes[] = {"text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "TEXT", "STRING", "text/html"};
+// offer), HTML, links and files (text/uri-list, and a file manager's files for a sandboxed program as the document portal's
+// FileTransfer) and images; others are not told
+constexpr const char* kClipTypes[] = {"text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "TEXT", "STRING", "text/html",
+                                      "text/uri-list", "application/vnd.portal.filetransfer",
+                                      "image/png", "image/jpeg", "image/webp", "image/gif", "image/bmp"};
 constexpr const char* kClipTextTypes[] = {"text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "TEXT", "STRING"};
 // the files of a drag as a FileTransfer of the document portal: its key (what a sandboxed program offers and takes)
 constexpr const char* kFileTransfer = "application/vnd.portal.filetransfer";
@@ -1021,7 +1038,7 @@ void dataSelection(void* data, wl_data_device*, wl_data_offer* o) {
     for (const char* k : kClipTypes)
         if (std::find(offered.begin(), offered.end(), k) != offered.end()) types += std::string(" ") + k;
     if (types.empty()) {
-        ALOGI("hwc3-wayland: the desktop's clipboard has no text (%zu types): not taken", st->offers[o].size());
+        ALOGI("hwc3-wayland: the desktop's clipboard has no text, links, files or image (%zu types): not taken", st->offers[o].size());
         return;
     }
     st->tell("clip offer %u%s", ++st->selectionNo, types.c_str());
@@ -1036,10 +1053,13 @@ void sourceSend(void* data, wl_data_source* s, const char* type, int32_t fd) {
     ::android::base::unique_fd out(fd);
     auto it = st->clipSources.find(s);
     if (it == st->clipSources.end()) return;
-    const bool html = !strcmp(type, "text/html");
     const State::ClipOut c = it->second;
-    const off_t from = html ? static_cast<off_t>(c.text) : 0;
-    const size_t n = html ? c.html : c.text;
+    const bool html = !strcmp(type, "text/html"), uris = !strcmp(type, "text/uri-list"), key = !strcmp(type, kFileTransfer),
+               image = c.image > 0 && c.imageType == type;
+    const size_t at[] = {0, c.text, c.text + c.html, c.text + c.html + c.uris, c.text + c.html + c.uris + c.key};
+    const int k = image ? 4 : key ? 3 : uris ? 2 : html ? 1 : 0;
+    const off_t from = static_cast<off_t>(at[k]);
+    const size_t n = image ? c.image : key ? c.key : uris ? c.uris : html ? c.html : c.text;
     ALOGI("hwc3-wayland: the desktop reads the world's clip as %s: %zu bytes", type, n);
     std::thread([c, from, n, out = std::move(out)] {
         (void)fcntl(out.get(), F_SETFL, fcntl(out.get(), F_GETFL) & ~O_NONBLOCK);   // (the reader's pipe may be non-blocking)
@@ -1102,6 +1122,7 @@ void dragSourceEnd(State* st, wl_data_source* s, const char* how) {
     ALOGI("hwc3-wayland: an app's drag on the desktop %s", how);
     st->dragSources.erase(s);
     wl_data_source_destroy(s);
+    st->dragIconGone();
     st->tell("drag gone");   // (its files' transfer ends with it)
 }
 void dragSourceCancelled(void* data, wl_data_source* s) { dragSourceEnd(static_cast<State*>(data), s, "ended: not taken"); }
@@ -1782,12 +1803,14 @@ void State::refuse(int32_t id) {
 
 // the broker's lines of the clipboard (ahl.DesktopClipboard; State::selectionOffer): "clip receive N TYPE" with the write end
 // of a pipe: the desktop's selection N in that type into it (wl_data_offer.receive; a selection replaced since: the pipe is
-// closed, the broker reads nothing); "clip set T H" with a memfd: the world's clip as the desktop's selection, text (T bytes)
-// and, if H > 0, HTML (H bytes after it)
+// closed, the broker reads nothing); "clip set T H U K I TYPE" with a memfd: the world's clip as the desktop's selection, in
+// this order text (T bytes), HTML (H), text/uri-list (U), its files' FileTransfer key (K) and an image of TYPE (I); a type
+// with 0 bytes is not offered
 void State::clipLine(const std::string& line) {
     uint32_t no = 0;
     char type[64];
-    size_t text = 0, html = 0;
+    size_t text = 0, html = 0, uris = 0, key = 0, image = 0;
+    char imageType[64] = "";
     if (sscanf(line.c_str(), "clip receive %u %63s", &no, type) == 2) {
         if (received.empty()) {
             ALOGE("hwc3-wayland: %s without its pipe", line.c_str());
@@ -1803,7 +1826,11 @@ void State::clipLine(const std::string& line) {
         ALOGI("hwc3-wayland: the broker reads the desktop's selection %u as %s", no, type);
         return;
     }
-    if (sscanf(line.c_str(), "clip set %zu %zu", &text, &html) == 2) {
+    if (sscanf(line.c_str(), "clip set %zu %zu %zu %zu %zu %63s", &text, &html, &uris, &key, &image, imageType) >= 2) {
+        if (image > 0 && strncmp(imageType, "image/", 6) != 0) {
+            ALOGE("hwc3-wayland: %s: no image type", line.c_str());
+            return;
+        }
         if (received.empty()) {
             ALOGE("hwc3-wayland: %s without its memfd", line.c_str());
             return;
@@ -1811,7 +1838,8 @@ void State::clipLine(const std::string& line) {
         auto fd = std::make_shared<::android::base::unique_fd>(std::move(received.front()));
         received.pop_front();
         struct stat sb;
-        if (fstat(fd->get(), &sb) != 0 || static_cast<size_t>(sb.st_size) < text + html) {
+        const ClipOut out{fd, text, html, uris, key, image, image > 0 ? imageType : ""};
+        if (fstat(fd->get(), &sb) != 0 || static_cast<size_t>(sb.st_size) < text + html + uris + key + image) {
             ALOGE("hwc3-wayland: %s: the memfd has not that much", line.c_str());
             return;
         }
@@ -1821,24 +1849,29 @@ void State::clipLine(const std::string& line) {
             return;
         }
         if (clipSource != nullptr && seatSerial == clipSerial && clipSources.count(clipSource) != 0 &&
-            (html > 0) == (clipSources[clipSource].html > 0)) {
+            clipSources[clipSource].sameTypes(out)) {
             // no input since the bridge's selection was set: a compositor takes a selection only with a newer serial (Mutter),
-            // so the selection there is gives the new clip
-            clipSources[clipSource] = ClipOut{fd, text, html};
+            // so the selection there is (with the same types) gives the new clip
+            clipSources[clipSource] = out;
             ALOGI("hwc3-wayland: the world's clip is the desktop's selection: %zu bytes of text%s (its selection of serial %u)",
                   text, html > 0 ? " and HTML" : "", seatSerial);
             return;
         }
         wl_data_source* s = wl_data_device_manager_create_data_source(dataDevices);
         wl_data_source_add_listener(s, &kSource, this);
-        for (const char* k : kClipTextTypes) wl_data_source_offer(s, k);
+        if (text > 0)
+            for (const char* k : kClipTextTypes) wl_data_source_offer(s, k);
         if (html > 0) wl_data_source_offer(s, "text/html");
-        clipSources[s] = ClipOut{fd, text, html};
+        if (uris > 0) wl_data_source_offer(s, "text/uri-list");
+        if (key > 0) wl_data_source_offer(s, kFileTransfer);
+        if (image > 0) wl_data_source_offer(s, imageType);
+        clipSources[s] = out;
         wl_data_device_set_selection(dataDevice, s, seatSerial);   // (the one before: cancelled by the compositor)
         clipSource = s;
         clipSerial = seatSerial;
-        ALOGI("hwc3-wayland: the world's clip is the desktop's selection: %zu bytes of text%s (serial %u)", text,
-              html > 0 ? " and HTML" : "", seatSerial);
+        ALOGI("hwc3-wayland: the world's clip is the desktop's selection: %zu bytes of text%s%s%s%s%s (serial %u)", text,
+              html > 0 ? " and HTML" : "", uris > 0 ? ", links" : "", key > 0 ? ", files' transfer" : "",
+              image > 0 ? ", image " : "", image > 0 ? imageType : "", seatSerial);
         return;
     }
     ALOGE("hwc3-wayland: %s?", line.c_str());
@@ -1883,7 +1916,9 @@ void State::dragLine(const std::string& line) {
         dropped.erase(it);
         return;
     }
-    if (sscanf(line.c_str(), "drag start %zu %zu %zu", &text, &uris, &key) >= 2) {
+    size_t iconAt = 0;
+    int32_t iw = 0, ih = 0, ix = 0, iy = 0;
+    if (sscanf(line.c_str(), "drag start %zu %zu %zu %zu %d %d %d %d", &text, &uris, &key, &iconAt, &iw, &ih, &ix, &iy) >= 2) {
         if (received.empty()) {
             ALOGE("hwc3-wayland: %s without its memfd", line.c_str());
             return;
@@ -1895,13 +1930,19 @@ void State::dragLine(const std::string& line) {
             ALOGE("hwc3-wayland: %s: the memfd has not that much", line.c_str());
             return;
         }
+        if (iw > 0 && (iw > 4096 || ih <= 0 || ih > 4096 || iconAt % 4 != 0 ||
+                       static_cast<size_t>(sb.st_size) < iconAt + size_t{4} * static_cast<size_t>(iw) * static_cast<size_t>(ih))) {
+            ALOGE("hwc3-wayland: %s: no shadow of that size in the memfd: no icon", line.c_str());
+            iw = 0;
+        }
         if (pointerTask == nullptr || buttons == 0 || dataDevice == nullptr) {   // (the press ended meanwhile)
             ALOGI("hwc3-wayland: an app's drag: no press of the pointer on a window of Android's: it stays Android's");
             return;
         }
-        dragOut = DragOut{fd, text, uris, key, pointerTask->id};
-        ALOGI("hwc3-wayland: an app's drag on task %d may leave its window: %zu bytes of text, %zu of links, %zu of a transfer",
-              pointerTask->id, text, uris, key);
+        dragOut = DragOut{fd, text, uris, key, pointerTask->id, iconAt, iw > 0 ? iw : 0, iw > 0 ? ih : 0, ix, iy};
+        ALOGI("hwc3-wayland: an app's drag on task %d may leave its window: %zu bytes of text, %zu of links, %zu of a transfer, "
+              "a shadow of %dx%d",
+              pointerTask->id, text, uris, key, dragOut->iconW, dragOut->iconH);
         return;
     }
     if (line == "drag released") {
@@ -1925,11 +1966,37 @@ void State::dragOutOf(Task* t) {
     if (d.key > 0) wl_data_source_offer(s, kFileTransfer);
     wl_data_source_set_actions(s, WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY);
     dragSources[s] = d;
-    wl_data_device_start_drag(dataDevice, s, t->surface, nullptr, t->pressSerial);
+    // its icon: the app's shadow (a surface of the drag's role), its touch point at the pointer's hotspot
+    dragIconGone();
+    if (d.iconW > 0 && shm != nullptr) {
+        wl_shm_pool* pool = wl_shm_create_pool(shm, d.fd->get(), static_cast<int32_t>(d.iconAt + size_t{4} * static_cast<size_t>(d.iconW) * static_cast<size_t>(d.iconH)));
+        dragIconBuffer = wl_shm_pool_create_buffer(pool, static_cast<int32_t>(d.iconAt), d.iconW, d.iconH, d.iconW * 4, WL_SHM_FORMAT_ARGB8888);
+        wl_shm_pool_destroy(pool);
+        dragIcon = wl_compositor_create_surface(compositor);
+        if (viewporter != nullptr) dragIconViewport = wp_viewporter_get_viewport(viewporter, dragIcon);
+    }
+    wl_data_device_start_drag(dataDevice, s, t->surface, dragIcon, t->pressSerial);
+    if (dragIcon != nullptr) {   // (attached after start_drag: the offset moves the icon from the hotspot, in logical units)
+        wl_surface_attach(dragIcon, dragIconBuffer, -logical(d.iconX), -logical(d.iconY));
+        if (dragIconViewport != nullptr) wp_viewport_set_destination(dragIconViewport, logical(d.iconW), logical(d.iconH));
+        wl_surface_damage_buffer(dragIcon, 0, 0, d.iconW, d.iconH);
+        wl_surface_commit(dragIcon);
+    }
     dragHeld = true;
     heldFinger = finger();
-    ALOGI("hwc3-wayland: an app's drag left its window on task %d: the desktop's drag (serial %u)", t->id, t->pressSerial);
+    ALOGI("hwc3-wayland: an app's drag left its window on task %d: the desktop's drag (serial %u)%s", t->id, t->pressSerial,
+          dragIcon != nullptr ? ", its shadow the drag icon" : "");
     tell("drag out");
+}
+
+// the drag icon of the app's drag that went to the desktop goes with it
+void State::dragIconGone() {
+    if (dragIconViewport != nullptr) wp_viewport_destroy(dragIconViewport);
+    if (dragIcon != nullptr) wl_surface_destroy(dragIcon);
+    if (dragIconBuffer != nullptr) wl_buffer_destroy(dragIconBuffer);
+    dragIcon = nullptr;
+    dragIconViewport = nullptr;
+    dragIconBuffer = nullptr;
 }
 
 // the buttons held for Android's drag that went to the desktop go (the pointer is elsewhere: no hover either)

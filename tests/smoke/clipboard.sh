@@ -12,7 +12,12 @@
 #  - Ctrl+A, Ctrl+C in hello's text field: the desktop program gets the text as its selection; a clip of text and HTML that
 #    hello sets: both types at the desktop program;
 #  - between two apps: st's window focused reads hello's clip (and ClipboardService's notice for st), hello without the
-#    focus reads nothing.
+#    focus reads nothing;
+#  - images and files (R6e): a PNG the desktop program copies (image/png) is a document of AhlDesktopFiles in the clip that
+#    hello reads (ClipboardService's grant of that package); a file it copies as a file manager does for a sandboxed program
+#    (the test session's document portal: FileTransfer and text/uri-list, dndportal.sh) likewise; hello's own PNG and text
+#    file in its clip (its provider) reach the desktop program as the image itself and as files of the document portal
+#    (text/uri-list, FileTransfer).
 # usage: clipboard.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); B=$T/broker; P=io.github.jimbambuli.ahl.hello; S=io.github.jimbambuli.ahl.st
 C=${AHL_TEST_COMPOSITOR:-kwin}; case $C in kwin|mutter) ;; *) echo "clipboard.sh: AHL_TEST_COMPOSITOR kwin or mutter" >&2; exit 2;; esac
@@ -39,6 +44,8 @@ SB=(bwrap --unshare-pid --unshare-ipc --die-with-parent --cap-drop ALL --tmpfs /
   --dev-bind-try /dev/udmabuf /dev/udmabuf --dev-bind-try /dev/dri /dev/dri --ro-bind /sys /sys --bind $O $O --bind $H $H --setenv AHL_TREE /app/ahl --setenv AHL_HOME $H
   --setenv AHL_STARTER_APK /app/ahl/broker/ststarter.apk)   # as window.sh
 for e in $T/*; do SB+=(--ro-bind $(readlink -f $e) /app/ahl/${e##*/}); [ -L $e ] && SB+=(--ro-bind $(readlink -f $e) $(readlink -f $e)); done
+# the test session's bus in the world's sandbox (its own /tmp): the broker asks the document portal there (as dnd.sh)
+BUSP=$(sed -n 's/^unix:path=\([^,]*\).*/\1/p' <<< "$DBUS_SESSION_BUS_ADDRESS"); [ -S "$BUSP" ] && SB+=(--bind $BUSP $BUSP)
 setsid nice -n 19 "${SB[@]}" bash -c 'bash /app/ahl/broker/device-world.sh & w=$!
   for i in $(seq 300); do [ -S /dev/socket/logdr ] && break; sleep 0.1; done
   env -i /system/bin/logcat -b all > '$O'/logcat.txt 2>&1 &
@@ -117,6 +124,29 @@ sh activity start -n $S/.Main --es cmd clip > $O/st.txt 2>&1; waitfor "ST main t
 TS=$(grep -oE "ST main task [0-9]+" $L | tail -1 | awk '{print $4}')
 waitfor "hwc3-wayland: -> broker: shown $TS( |\$)" 20; sleep 2; shot st; middle st 6a2f8f; waitfor "keyboard focus on task $TS\$" 5
 stclip; waitfor 'ST clip read ' 10; clip; waitfor 'HELLO clip read ' 10 2
+# 6. images and files: a new desktop program per selection, moved beside hello as the first one; the click on it gives it the
+# keyboard (it sets its selection), the click on hello's colour gives hello the keyboard (the bridge tells the selection)
+mkdir -p $O/files; echo desktop-file-R6e > $O/files/clip-R6e.txt
+python3 -I -c 'import struct, sys, zlib
+def ch(t, d): return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+raw = b"".join(b"\0" + b"\x7f\x3f\x1f" * 16 for _ in range(12))
+open(sys.argv[1], "wb").write(b"\x89PNG\r\n\x1a\n" + ch(b"IHDR", struct.pack(">IIBBBBB", 16, 12, 8, 2, 0, 0, 0)) + ch(b"IDAT", zlib.compress(raw)) + ch(b"IEND", b""))' $O/files/desk.png
+desk() { kill $DP 2>/dev/null; wait $DP 2>/dev/null; local n=$(grep -c 'testdnd .* shown' $D); "$@" > /dev/null 2>> $D & DP=$!
+  dwait 'testdnd .* shown' 10 $((n + 1)); sleep 1; shot c$n; read -r x y w h < <(area c$n 7f3f1f)
+  if [ -n "$h" ]; then a=(abs $((x + w / 2)) $((y + h / 2)) sleep 80 btn 272 1 sleep 60); for i in $(seq 30); do a+=(abs $((x + w / 2 - 20 * i)) $((y + h / 2)) sleep 16); done
+    input "${a[@]}" btn 272 0 sleep 300; fi; }
+tohello() { shot h$1; middle h$1 2a7f62; waitfor "keyboard focus on task $T1\$" 5 $2; }
+NK=$(grep -c "keyboard focus on task $T1\$" $L)
+desk $T/own/bin/testdnd --clip --image $O/files/desk.png; dwait 'selection set .*desk.png' 5
+tohello 6 $((NK + 1)); bwait 'desktop clipboard: the desktop.s selection [0-9]+ is the clip: 0 chars of text, an image image/png' 10; clip; waitfor 'HELLO clip read uri ' 10
+desk bash $B/dndportal.sh $O/portal $T/own/bin/testdnd --ft --clip --file $O/files/clip-R6e.txt; dwait 'selection set .*clip-R6e.txt' 5
+tohello 7 $((NK + 2)); bwait 'desktop clipboard: the desktop.s selection [0-9]+ is the clip: 0 chars of text, 1 links or files' 10; clip; waitfor 'HELLO clip read uri ' 10 2
+# 7. hello's PNG, then its text file: the desktop program (the last one, with the document portal) reads them
+NS=$(grep -c 'selection ' $D)
+clip --es file hello.png; waitfor 'HELLO clip set file hello.png' 10; bwait 'desktop clipboard: the clip to the desktop: .*an image image/png' 10
+shot i1; middle i1 7f3f1f; dwait 'selection image/png' 5
+tohello 8 $((NK + 3)); clip --es file hello.txt; waitfor 'HELLO clip set file hello.txt' 10; bwait 'desktop clipboard: the clip to the desktop: .*1 files through the document portal$' 10
+shot i2; middle i2 7f3f1f; dwait 'received transfer file-content-R6e' 5
 
 touch $O/done; for i in $(seq 100); do kill -0 $BW 2>/dev/null || break; sleep 0.1; done
 kill -KILL -- -$BW 2>/dev/null; for i in $(seq 100); do pgrep -s $BW > /dev/null || break; sleep 0.1; done
@@ -139,6 +169,10 @@ chk "a clip of text and HTML hello sets: both at the desktop program" "grep -q '
 chk "between two apps: st (focused) reads hello's clip" "grep -q 'ST clip read \"android clip two\" task $TS' $L"
 chk "... ClipboardService's notice: Start test pasted from your clipboard" "grep -q 'ClipboardService: Start test pasted from your clipboard' $L"
 chk "... hello without the focus reads nothing" "[ \$(grep -c 'HELLO clip read null task $T1' $L) -ge 2 ]"
+chk "a PNG the desktop program copies: a document of AhlDesktopFiles in the clip, hello reads the image with its grant" "grep -qE 'desktop clipboard: the desktop.s selection [0-9]+ is the clip: 0 chars of text, an image image/png of [0-9]+ bytes \\(1 documents' $O/broker.log && grep -qE 'HELLO clip read uri image/png [0-9]+ bytes png task $T1' $L"
+chk "a file the desktop program copies as its document portal's FileTransfer: hello reads it" "grep -q 'filetransfer key' $D && grep -qE 'desktop clipboard: the desktop.s selection [0-9]+ is the clip: 0 chars of text, 1 links or files' $O/broker.log && grep -q 'HELLO clip read uri text/plain 17 bytes desktop-file-R6e task $T1' $L"
+chk "hello's PNG in its clip: the desktop program gets the image (image/png) and its file through the document portal" "grep -qE 'desktop clipboard: the clip to the desktop: .*1 files through the document portal, an image image/png of [0-9]+ bytes' $O/broker.log && grep -qE 'testdnd .* selection image/png [0-9]+ bytes png' $D && grep -qE 'testdnd .* selection uris file://.*/hello.png' $D"
+chk "hello's text file in its clip: the desktop program reads it as its document portal's file (text/uri-list) and FileTransfer" "grep -qE 'testdnd .* selection uris file://.*/hello.txt \\(file-content-R6e\\)' $D && grep -q 'testdnd .* received transfer file-content-R6e' $D"
 chk "every process ended with the test: the world's and the compositor" "! pgrep -s $BW > /dev/null && ! kill -0 $KP 2>/dev/null"
 mkdir -p $O/log; cp -r $H/log/. $O/log/ 2>/dev/null; findmnt -rn -o TARGET | grep -q "^$H" || rm -rf $H
 cat $O/summary.txt

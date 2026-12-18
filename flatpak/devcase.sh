@@ -35,7 +35,9 @@
 #          or, with FP_COMPOSITOR=mutter, Mutter, on the caller's private runtime directory, as win), a program of the desktop
 #          outside the Flatpak (testdnd --ft, flatpak/devdnd.sh: a file manager) drags a file the Flatpak does not see onto it as
 #          a FileTransfer of the session's document portal; the broker retrieves it in the Flatpak's sandbox (no right of the
-#          manifest), the starter takes the drop and installs the APK without a question (natively the parts dnd, dndmutter)
+#          manifest), the starter takes the drop and installs the APK without a question (natively the parts dnd, dndmutter);
+#          then the app win's file dragged out of its window onto that program: a document and FileTransfer of the session's
+#          document portal from the Flatpak, which the program takes
 #   win    hello's window on a desktop: a test session of KWin (kwin_wayland --virtual) or, with FP_COMPOSITOR=mutter, of
 #          Mutter (mutter --headless, its screenshot a frame of its screen cast: tests/smoke/mutterseat.py over a PipeWire of
 #          the session) on the caller's runtime directory, which must be a private one (never the user's session); the
@@ -199,7 +201,7 @@
 #   env FP_APKS: the test apps (the broker directory of the bau tree the Flatpak was built from; the product has none of them)
 O=$(mkdir -p $1 && readlink -f $1); C=$2; F=$(cd $(dirname $0) && pwd -P); S=$F/../tests/smoke
 REF=${FP_REF:-io.github.Jimbambuli.ApkStarter//test099}; ID=${REF%//*} BR=${REF#*//}
-mkdir -p $O/apk; for a in hello gamepad senstest loctest bt systest web camtest camtest2 ststarter st isoapp isoapp2 isoshare isoshare2 isotest prov work hellooverlay evtest shell shell2 nbtest nattest libdirx libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms mod st_dbg; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
+mkdir -p $O/apk; for a in hello gamepad senstest loctest bt systest web camtest camtest2 ststarter st isoapp isoapp2 isoshare isoshare2 isotest prov work hellooverlay evtest shell shell2 win nbtest nattest libdirx libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms mod st_dbg; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
 [ -n "$FP_STARTER_APK" ] && cp $FP_STARTER_APK $O/apk/starter.apk
 [ $C = update ] && [ -z "$FP_UPDATE_COMMIT" ] && { echo "devcase.sh update: FP_UPDATE_COMMIT, the commit to update to" >&2; exit 2; }
 { [ $C = win ] || [ $C = dnd ] || [ $C = camdialog ] || [ $C = arm64win ] || [ $C = microg ] || [ $C = gamepad ] || [ $C = setup ] || [ $C = setupneg ]; } && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh $C: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
@@ -547,7 +549,8 @@ case $C in
     chk "... dragged onto the starter's window: the broker retrieves it from the document portal in the Flatpak's sandbox (no right of the manifest)" "grep -q 'desktop drag: the desktop.s drag [0-9]*: 1 files of the document portal.s transfer' $O/broker.log && grep -qE 'desktop drag: the desktop.s drag [0-9]* dropped at .*: 1 items' $O/broker.log"
     chk "... the starter takes the drop and installs it without a question (SA5): hello installed by the starter" "grep -q 'broker: installed io.github.jimbambuli.ahl.hello uid [0-9]* .* by $P' $O/broker.log"
     chk "... the desktop's program hears its drag finished (the drop consumed)" "grep -q 'testdnd .* finished' $O/testdnd.log && grep -qE 'desktop drag: the desktop.s drag [0-9]* ended: consumed' $O/broker.log"
-    chk "the starter app does not crash" "! grep -aqs 'FATAL EXCEPTION' $O/log/$P.log";;
+    chk "the starter app does not crash" "! grep -aqs 'FATAL EXCEPTION' $O/log/$P.log"
+    chk "the app win's file dragged out of its window onto the desktop's program outside the Flatpak: a document of the session's document portal and its FileTransfer, which the program takes and reads" "grep -qE 'desktop drag: an app.s drag \\(uid [0-9]*\\): 1 files as documents of the document portal and its transfer' $O/broker.log && grep -q 'testdnd .* received transfer file-out-R6d (1 files' $O/testdnd.log";;
   session)
     chk "hello runs (its process forked by AOSP's zygote in a portal sub-sandbox)" "grep -q 'system zygote: io.github.jimbambuli.ahl.hello uid [0-9]* seq [0-9]* forked by AOSP.s zygote' $O/broker.log"
     chk "the session's Flatpak portal ends: the broker ends at once, the world's sandbox with it (no abort of system_server)" \

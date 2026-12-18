@@ -1,10 +1,11 @@
 # smoke part clipboard: the desktop's clipboard and ClipboardService's clip (clipboard.sh, a KWin test session): the desktop's
 # selection read only while a window of the world has the keyboard, pasted in an app (Ctrl+V), an app's copy (Ctrl+C) and a
-# clip of text and HTML at a program of the desktop (testdnd --clip), an app without the focus reads nothing, two apps.
+# clip of text and HTML at a program of the desktop (testdnd --clip), an app without the focus reads nothing, two apps; images
+# and files both ways (the test session's document portal).
 # bau sources it in its group in the order of `order`; part() runs it under guard (limit: its bound in s, default 300)
 group=2
 order=273
-files="clipboard.sh mutterseat.py windowshot.py"
+files="clipboard.sh docguard.sh dndportal.sh mutterseat.py windowshot.py"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-clipboard
   if guard $O env bash $TREE/broker/clipboard.sh $TREE $O > $O.txt 2>&1; then echo "clipboard ok $(( $(date +%s)-T0 )) s ($O)"; else echo "clipboard FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed clipboard; fi

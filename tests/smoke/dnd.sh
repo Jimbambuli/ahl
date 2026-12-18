@@ -112,7 +112,18 @@ NE=$(grep -c 'WINT drag ended Main result' $L)
 if [ -n "$HF" ] && [ -n "$HD" ]; then
   a=(abs $((XF + 8)) $((YF + HF / 2)) sleep 80 btn 272 1 sleep 80); for i in 1 2 3 4; do a+=(abs $((XF + 8 + 3 * i)) $((YF + HF / 2)) sleep 30); done
   a+=(sleep 400); for i in $(seq 40); do a+=(abs $(( XF + 20 + (XD + 30 - XF - 20) * i / 40 )) $(( YF + HF / 2 + (YD + HD / 2 - YF - HF / 2) * i / 40 )) sleep 16); done
-  input "${a[@]}" sleep 400 btn 272 0 sleep 400
+  # (held over the desktop's program: the drag's icon, the app's shadow of its block, is on the screen there)
+  # (a screen cast under load can give a frame from before the pointer came: up to 3 shots, the pointer moved by 2 px between)
+  # the block's colour #cc3366 on the desktop's program (#7f3f1f), also at the alpha of Android's drag shadow (Mutter: its
+  # screen cast has the pointer's layer; KWin's screenshot of a virtual session has neither the pointer nor the drag icon,
+  # spectacle -p included: there the bridge's and the broker's lines only)
+  input "${a[@]}" sleep 400
+  for i in 1 2 3; do shot held; python3 -I -c 'import sys; from PIL import Image
+im = Image.open(sys.argv[1]).convert("RGB"); x0, y0, w, h = map(int, sys.argv[2:6]); px = im.load()
+print("icon pixels", sum(1 for x in range(x0, x0 + w) for y in range(y0, y0 + h) if px[x, y][0] > 150 and px[x, y][1] < 90 and px[x, y][2] > 60))' \
+    $O/shot-held.png $XD $YD $WD $HD > $O/icon.txt 2>&1
+    [ $C = kwin ] || [ "$(awk '{print $3}' $O/icon.txt)" -ge 200 ] 2>/dev/null && break; input abs $((XD + 30 + 2 * i)) $((YD + HD / 2)) sleep 300; done
+  input btn 272 0 sleep 400
 fi
 dwait 'testdnd .* received flung-R6c|testdnd .* received flung-W10' 5; waitfor 'WINT drag ended Main result' 10 $((NE + 1))
 # ... it takes clicks afterwards (its block "icon", #996633: the task's icon)
@@ -177,6 +188,7 @@ chk "text of the desktop over the app's window: the bridge tells the drag, the b
 chk "... the window takes it (the source hears the target's type), the drop brings the text; DRAG_ENDED with result true, the desktop's program hears it finished" "grep -q 'testdnd .* target accepts text/plain;charset=utf-8' $D && grep -q 'WINT drop Main text dropped-text-R6c' $L && grep -q 'WINT drag ended Main result true' $L && grep -q 'testdnd .* finished' $D"
 chk "... no pointer of Android's moved for it (no button of the bridge's pointer: $TB before, $TA after)" "[ '$TB' = '$TA' ]"
 chk "the app's global drag out of its window: the desktop's drag from there, the desktop's program gets its text" "grep -q 'WINT drag start true' $L && grep -q 'desktop drag: an app.s drag (uid [0-9]*) may leave its window' $O/broker.log && grep -q 'hwc3-wayland: an app.s drag left its window on task $T1' $L && grep -qE 'testdnd .* received flung-(R6c|W10)' $D"
+chk "... its shadow is the desktop's drag icon ($(cat $O/icon.txt 2>/dev/null) on the desktop's program while held; on the screen checked under Mutter)" "grep -qE 'desktop drag: an app.s drag \\(uid [0-9]*\\) may leave its window: .*its shadow [0-9]+x[0-9]+ touched at' $O/broker.log && grep -q 'hwc3-wayland: an app.s drag left its window on task $T1: the desktop.s drag (serial [0-9]*), its shadow the drag icon' $L && { [ $C = kwin ] || [ \$(awk '{print \$3}' $O/icon.txt 2>/dev/null || echo 0) -ge 200 ]; }"
 chk "... the app hears DRAG_ENDED, result false (Android's drag ended without a drop), and takes clicks afterwards" "grep -q 'desktop drag: an app.s drag left its window: the desktop.s now, Android.s ended' $O/broker.log && [ \$(grep -c 'WINT drag ended Main result false' $L) -ge 1 ] && grep -q 'WINT click icon' $L"
 chk "the app's drag within its window (no DRAG_FLAG_GLOBAL) out of the window stays Android's: nothing of it at the desktop" "grep -q 'desktop drag: an app.s drag (uid [0-9]*) within its window: Android.s' $O/broker.log && ! grep -q 'received carried' $D"
 chk "a file of the desktop onto the app's window: DRAG_STARTED of its type (text/plain), a content URI not readable before the app takes its permissions" "grep -q 'desktop drag: the desktop.s drag [0-9]* over the world at .*: text/plain' $O/broker.log && grep -qE 'WINT drop Main file text/plain before take [A-Za-z]*Exception' $L"
