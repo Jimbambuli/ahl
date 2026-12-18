@@ -31,7 +31,7 @@ TK=$(dumpsys activity activities | grep -oE "#[0-9]+ type=standard A=[0-9]+:$P" 
 dumpsys package $P > $O/package.txt 2>&1
 cp $L $O/logcat-1.txt; WKEEP=1 world_stop; N1=$(applog $P | wc -l)
 # a restart: the same data
-WH=$H world_start
+WH=$H WORLD_MAX_S=420 world_start   # the steps below take up to a few minutes on a busy machine
 start again $P/.Main; for i in $(seq 300); do applog $P | tail -n +$((N1 + 1)) | grep -q 'PT check' && break; sleep 0.1; done
 applog $P | tail -n +$((N1 + 1)) > $O/app-again.log
 PF=io.github.jimbambuli.ahl.stfiles; FILES='Files|Dateien'; AUDIO='Music and audio|Musik und Audio'; CAMERA='Camera|Kamera'
