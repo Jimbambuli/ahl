@@ -134,6 +134,22 @@ public class Starter extends Activity {
                     log("socket uid " + (uid == null ? "own" : uid) + " exit " + (ended ? String.valueOf(p.waitFor()) : "none") + " " + out.replace('\n', ' ').trim());
                     break;
                 }
+                case "setprop": {   // a program of this process sets a property of telephony (radio_prop), once with the radio's context in its environment
+                    StringBuilder r = new StringBuilder();
+                    for (String ctx : new String[] {null, "u:r:radio:s0"}) {
+                        ProcessBuilder pb = new ProcessBuilder("/system/bin/setprop", "gsm.sim.state", "STANDIN").redirectErrorStream(true);
+                        if (ctx != null) pb.environment().put("AHL_SELINUX_CONTEXT", ctx);
+                        java.lang.Process p = pb.start();
+                        boolean ended = p.waitFor(15, java.util.concurrent.TimeUnit.SECONDS);
+                        if (!ended) p.destroyForcibly();
+                        r.append(" exit ").append(ended ? String.valueOf(p.exitValue()) : "none");
+                    }
+                    java.lang.Process g = new ProcessBuilder("/system/bin/getprop", "gsm.sim.state").start();
+                    String v = new String(g.getInputStream().readAllBytes()).trim();
+                    g.waitFor(15, java.util.concurrent.TimeUnit.SECONDS);
+                    log("setprop uid " + Process.myUid() + r + " value '" + v + "'");
+                    break;
+                }
                 default: break;
             }
         } catch (Exception e) { log(c + " " + e); }

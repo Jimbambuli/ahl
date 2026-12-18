@@ -10,7 +10,11 @@
 #    (READ_PHONE_NUMBERS), one active subscription; the signal and the registration change as ModemManager's do (callbacks);
 #    without READ_PHONE_NUMBERS the app gets no number; the HAL's log never names the numbers;
 #  - world 2, a modem without a SIM: the features, the SIM absent, out of service;
-#  - world 3, ModemManager without a modem: no telephony feature, as a device without telephony.
+#  - world 3, ModemManager without a modem: no telephony feature, as a device without telephony; the packages of the uid radio
+#    (TeleService, TelephonyProvider, CarrierConfig) disabled at its start, no phone process (owner's decision P2 of 18.12.2026);
+#    it runs first, world 1 starts on its data: there they are enabled again;
+#  - the phone process sets telephony's properties at the property service of the system's packages (owner's decision P1 of
+#    18.12.2026; refused to other uids: the part starter), it does not crash.
 # usage: phone.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.dev; HL=vendor.radio-ahl.log
@@ -34,9 +38,20 @@ run() { sh activity start-activity -n $P/.Main --es url "$1" >> $O/drive.txt 2>&
 state() { mark; run telstate; step $1 'DEV done telstate' 30; since > $O/$2; }
 WENV="--setenv DBUS_SYSTEM_BUS_ADDRESS unix:path=$O/sysbus"
 
-# ---- world 1: a modem with a SIM, registered at home on LTE
-fake fake1.log mm
+# ---- world 3: ModemManager without a modem; its data stays for world 1
+fake fake3.log mmnone
 world_start $WENV
+install_apks $B/dev.apk
+state state3 c-state.txt
+dumpsys activity processes > $O/c-processes.txt 2>&1
+sh package list packages -d -U > $O/c-disabled.txt 2>&1
+WKEEP=1 world_stop
+cp $O/logcat.txt $O/c-logcat.txt; cp $O/broker.log $O/c-broker.log; mv $O/log $O/c-log
+kill $FP 2>/dev/null; exec 7>&-; wait $FP 2>/dev/null
+
+# ---- world 1: a modem with a SIM, registered at home on LTE, on world 3's data
+fake fake1.log mm
+WH=$H world_start $WENV
 install_apks $B/dev.apk
 # the operator's names and the cell need the location (ServiceState without it: sanitized, as AOSP gives it to apps)
 for p in READ_PHONE_STATE READ_PHONE_NUMBERS ACCESS_FINE_LOCATION; do sh package grant $P android.permission.$p >> $O/drive.txt 2>&1; done
@@ -56,6 +71,7 @@ sh package revoke $P android.permission.READ_PHONE_STATE >> $O/drive.txt 2>&1; s
 sh activity force-stop $P >> $O/drive.txt 2>&1; state state-noperm a-noperm.txt
 dumpsys telephony.registry > $O/a-registry.txt 2>&1
 dumpsys activity processes > $O/a-processes.txt 2>&1
+sh package list packages -d -U > $O/a-disabled.txt 2>&1
 world_stop
 cp $WL/$HL $O/a-hal.log 2>/dev/null; cp $O/logcat.txt $O/a-logcat.txt; cp $O/broker.log $O/a-broker.log; mv $O/log $O/a-log
 kill $FP 2>/dev/null; exec 7>&-; wait $FP 2>/dev/null
@@ -69,16 +85,6 @@ mark; run telwatch; step watch2 'DEV tel watch = ok' 30; step nosim-service 'DEV
 sleep 3; state state2 b-state.txt
 world_stop
 cp $WL/$HL $O/b-hal.log 2>/dev/null; cp $O/logcat.txt $O/b-logcat.txt; mv $O/log $O/b-log
-kill $FP 2>/dev/null; exec 7>&-; wait $FP 2>/dev/null
-
-# ---- world 3: ModemManager without a modem
-fake fake3.log mmnone
-world_start $WENV
-install_apks $B/dev.apk
-state state3 c-state.txt
-dumpsys activity processes > $O/c-processes.txt 2>&1
-world_stop
-cp $O/logcat.txt $O/c-logcat.txt; mv $O/log $O/c-log
 kill $FP 2>/dev/null; exec 7>&-; wait $FP 2>/dev/null
 
 A=$O/a-state.txt
@@ -99,4 +105,10 @@ chk "world 2: features telephony" "grep -q 'DEV tel features true ' $O/b-state.t
 chk "world 2: no SIM" "grep -q 'DEV tel sim = 1' $O/b-state.txt"
 chk "step nosim-service" "stepped nosim-service"
 chk "world 3: no telephony feature" "grep -q 'DEV tel features false ' $O/c-state.txt"
+chk "world 3: the packages of the uid radio disabled at its start, no phone process" \
+  "grep -q '^package:com.android.phone uid:1001' $O/c-disabled.txt && grep -q 'system services: com.android.phone disabled: the world has no modem' $O/c-broker.log && ! grep -q 'com.android.phone/1001' $O/c-processes.txt"
+chk "world 1: on world 3's data, enabled again" \
+  "grep -q 'system services: com.android.phone enabled: the world has a modem' $O/a-broker.log && ! grep -q 'uid:1001' $O/a-disabled.txt"
+chk "world 1: the phone process sets telephony's properties: none refused, it does not crash" \
+  "grep -aq 'ahl_property_area: serving /dev/socket/property_service_apps' $O/a-log/device.log && ! grep -aq 'permission denied to set .* from uid 1001 ' $O/a-log/device.log && ! grep -aq 'Process: com.android.phone' $O/a-logcat.txt"
 world_end

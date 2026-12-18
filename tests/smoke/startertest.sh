@@ -233,6 +233,12 @@ SYS=$AHL_HOME/log/system.log; IU=$($CLI shell cmd package list packages -U com.a
 starter --es cmd socket; chk "a program of a system package has its service manager at the socket of its package's uid" 'swait $SL $SN "ST socket uid own exit" 30 && ! grep -q "rpc: pid [0-9]* refused" $SYS'
 starter --es cmd socket --es uid "$IU"; chk "... and none at the socket of another system package's uid (the installer's): refused, it ends at once (abort)" '[ -n "$IU" ] && swait $SL $SN "ST socket uid $IU exit 134" 30 && grep -q "rpc: pid [0-9]* refused at the socket of uid $IU: forked for uid " $SYS'
 since $SL 0 | grep -a "ST socket" | cut -c1-300 >> $O/socket.txt
+# the property service of the system's packages' sandbox takes properties from the uid radio's processes alone (owner's
+# decision P1 of 18.12.2026, ahl_property_area): a program of another system package (the starter's stand-in) is refused
+# telephony's property gsm.sim.state, also with the radio's context in its environment (not read there)
+DL=$AHL_HOME/log/device.log; SU=$($CLI shell cmd package list packages -U $S | sed -n 's/.* uid:\([0-9]*\)$/\1/p')
+starter --es cmd setprop; chk "the property service: a system package's program that is not of the uid radio is refused, its environment's context not read" \
+  '[ -n "$SU" ] && swait $SL $SN "ST setprop uid $SU exit 1 exit 1 value '"''"'" 30 && [ $(grep -ac "permission denied to set .gsm.sim.state. from uid $SU pid [0-9]* of the system.s packages" $DL) = 2 ]'
 kill $PP
 cat $O/summary.txt
 [ $ok = 0 ]
