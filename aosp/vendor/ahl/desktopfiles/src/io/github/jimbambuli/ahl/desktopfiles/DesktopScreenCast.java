@@ -19,6 +19,7 @@ import android.media.projection.MediaProjectionManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.Parcel;
 import android.os.RemoteException;
 import android.os.ResultReceiver;
 import android.os.ServiceManager;
@@ -83,9 +84,15 @@ public final class DesktopScreenCast extends Activity {
         Log.i(DesktopOpen.TAG, "screen capture: " + pkg + ": the desktop asked");
         Bundle x = new Bundle();
         x.putString("package", pkg);
-        x.putParcelable("result", new ResultReceiver(new Handler(Looper.getMainLooper())) {
+        ResultReceiver answer = new ResultReceiver(new Handler(Looper.getMainLooper())) {
             @Override protected void onReceiveResult(int code, Bundle r) { if (code == 0) granted(); else cancelled("no in the desktop's dialog"); }
-        });
+        };
+        // as a plain ResultReceiver (its binder): the broker has not this class
+        Parcel p = Parcel.obtain();
+        answer.writeToParcel(p, 0);
+        p.setDataPosition(0);
+        x.putParcelable("result", ResultReceiver.CREATOR.createFromParcel(p));
+        p.recycle();
         try { DesktopOpen.call("desktop", "screencast", x); }
         catch (RuntimeException e) { cancelled("the desktop: " + e); }
     }
