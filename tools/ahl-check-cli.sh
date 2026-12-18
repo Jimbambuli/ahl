@@ -17,10 +17,10 @@ echo "0 key 304 1" > $PAD_CTL; sleep 0.2; echo "0 key 304 0" > $PAD_CTL; sleep 1
 spectacle -b -n -f -o $O/shot-1-gamepad.png > /dev/null 2>&1
 $CLI > $O/cli-starter.txt 2>&1
 waitlog $APPS/$ST.log 'TIME first_frame' 120; sleep 4
-drive $ST shot:2-starter-englisch dump > $O/drive1.txt
+drive $ST shot:2-starter-english dump > $O/drive1.txt
 $CLI uninstall $GP > $O/uninstall.txt 2>&1
 $CLI list > $O/list-after.txt 2>&1
-sleep 3; drive $ST shot:3-starter-nach-cli-deinstallation dump > $O/drive2.txt
+sleep 3; drive $ST shot:3-starter-after-cli-uninstall dump > $O/drive2.txt
 chk "CLI install (one APK)" "grep -qx Success $O/install.txt && grep -q '^$GP ' $O/list.txt"
 chk "desktop entry, started by it" "grep -q 'ahl start $GP' $O/entry.desktop && grep -q 'TIME first_frame' $APPS/$GP.log"
 chk "game pad passed on (AHL_INPUT -> broker EventHub -> app)" "grep -q 'PAD list id .* \"ahl test gamepad\"' $APPS/$GP.log && grep -q 'PAD key down KEYCODE_BUTTON_A' $APPS/$GP.log"

@@ -9,10 +9,10 @@ until_() { for i in $(seq 100); do eval "$1" && return 0; sleep 0.1; done; retur
 $CLI --install $B/st.apk > $O/install.txt 2>&1
 $CLI --size 900x700 $ST > $O/start.txt 2>&1
 waitlog $APPS/$ST.log 'TIME first_frame' 60; sleep 3
-drive $ST shot:1-liste "click:Start test" wait:3 shot:2-details dump > $O/d1.txt
+drive $ST shot:1-list "click:Start test" wait:3 shot:2-details dump > $O/d1.txt
 chk "menu entry shown" "grep -q 'PASS' $O/d1.txt && grep -q 'Aus dem Menü entfernen' $O/d1.txt"
 chk "data size shown" "grep -qE '[0-9] (kB|B|MB)|[0-9],?[0-9]* (kB|B)' $O/d1.txt"
-drive $ST "click:Aus dem Menü entfernen" wait:3 shot:3-entfernt > $O/d2.txt
+drive $ST "click:Aus dem Menü entfernen" wait:3 shot:3-removed > $O/d2.txt
 chk "menu entry removed" "until_ '[ ! -e $E ]'"
 drive $ST "click:Zum Menü hinzufügen" wait:3 > $O/d3.txt
 chk "menu entry made" "until_ '[ -e $E ]'"
@@ -32,14 +32,14 @@ chk "permission of the app not granted" "grep -q 'camera false' $L"
 $CLI $P -- --es cmd kill > /dev/null 2>&1; sleep 2   # its window lies over the details
 drive $ST "click:Schliessen" wait:1 "scrollto:Kamera" shot:4 "click:Kamera" wait:2 > $O/d6.txt
 chk "permission switched on" "grep -q 'granted android.permission.CAMERA to $P' $AHL_HOME/broker.log"
-drive $ST "scrollto:Daten löschen…" "click:Daten löschen…" wait:2 shot:5-frage "click:Daten löschen" wait:3 > $O/d7.txt
+drive $ST "scrollto:Daten löschen…" "click:Daten löschen…" wait:2 shot:5-question "click:Daten löschen" wait:3 > $O/d7.txt
 chk "data deleted after the question" "grep -q 'data of $P cleared' $AHL_HOME/broker.log"
 $CLI $P > /dev/null 2>&1; sleep 2; $CLI $P -- --es cmd exit > /dev/null 2>&1; sleep 2
-drive $ST "see:Start test wurde unexpected" shot:6-ende dump > $O/d8.txt
+drive $ST "see:Start test wurde unexpected" shot:6-end dump > $O/d8.txt
 chk "its end told" "grep -q 'wurde unerwartet beendet' $O/d8.txt"
 drive $ST "click:Schliessen" wait:1 > /dev/null
 for d in storage media/0; do [ -d $AHL_HOME/run/$d ] && mkdir -p $AHL_HOME/run/$d/Android/data/$P/files && cp $B/mod.apk $AHL_HOME/run/$d/Android/data/$P/files/; done   # where the test app reads it (its external files dir, as startertest.sh)
 $CLI $P > /dev/null 2>&1; sleep 1; n=$(wc -l < $L); $CLI $P -- --es cmd install > /dev/null 2>&1; sleep 3
-drive $ST shot:7-installieren "see:Mod installieren?" "click:Installieren" wait:4 > $O/d9.txt
+drive $ST shot:7-install "see:Mod installieren?" "click:Installieren" wait:4 > $O/d9.txt
 chk "another app's install asked and done" "grep -q 'PASS see:Mod installieren' $O/d9.txt && tail -n +$n $L | grep -q 'ST session 0 io.github.jimbambuli.ahl.mod'"
 cat $R
