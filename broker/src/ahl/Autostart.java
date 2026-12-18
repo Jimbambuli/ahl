@@ -20,7 +20,7 @@ import java.util.concurrent.TimeUnit;
  * "background" on); unset: none.
  */
 final class Autostart {
-    static final String ITF = "org.freedesktop.portal.Background", NAME = "io.github.Jimbambuli.ApkStarter.desktop";
+    static final String ITF = "org.freedesktop.portal.Background", NAME = "io.github.Jimbambuli.AHL.desktop";
     private static final String MODE = System.getenv("AHL_AUTOSTART");
     private static final Path ENTRY = Paths.get("/data/system/autostart-entry"), REFUSED = Paths.get("/data/system/autostart-refused");
     private static Boolean wanted;   // this class; the last one set by this broker

@@ -15,7 +15,7 @@ import java.util.Locale;
 
 /**
  * Desktop entries of installed apps (the launcher's job on Android; here the desktop's menu is the launcher): on
- * install DATA/applications/io.github.Jimbambuli.ApkStarter.PACKAGE.desktop and its icon in DATA/icons/hicolor
+ * install DATA/applications/io.github.Jimbambuli.AHL.PACKAGE.desktop and its icon in DATA/icons/hicolor
  * (256x256 PNG drawn from the app's icon, adaptive icons with their mask), removed on uninstall. DATA is
  * AHL_DESKTOP_DATA (the desktop's XDG_DATA_HOME, bound into the broker's sandbox by box.sh); without it nothing is
  * written. The entry starts the app with the command line (AHL_CLI, else apk-starter on PATH): "start PACKAGE".
@@ -31,7 +31,7 @@ import java.util.Locale;
  * A shortcut the default launcher (the starter) pinned has an entry of its own (shortcuts), which starts it.
  */
 final class DesktopEntries {
-    static final String PRODUCT = "io.github.Jimbambuli.ApkStarter", PREFIX = PRODUCT + ".";
+    static final String PRODUCT = "io.github.Jimbambuli.AHL", PREFIX = PRODUCT + ".";
 
     static final boolean PORTAL = "portal".equals(System.getenv("AHL_DESKTOP_DATA"));
     static final String ITF = "org.freedesktop.portal.DynamicLauncher";
@@ -118,7 +118,7 @@ final class DesktopEntries {
         if (!mime.isEmpty()) e.append("MimeType=").append(mime).append('\n');
         if (d != null && !PORTAL) e.append("Icon=").append(PREFIX).append(key).append('\n');
         e.append("Terminal=false\nStartupNotify=true\nCategories=Utility;\nStartupWMClass=").append(PORTAL ? PREFIX + pkg : pkg).append('\n');
-        e.append("X-ApkStarter-Package=").append(pkg).append('\n');
+        e.append("X-AHL-Package=").append(pkg).append('\n');
         if (PORTAL) { portal(key, name(local, name), png.toByteArray(), e.toString()); return; }
         File ic = icon(data, key);
         ic.getParentFile().mkdirs();

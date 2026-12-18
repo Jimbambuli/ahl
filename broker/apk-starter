@@ -275,7 +275,7 @@ install_files() {
 failed() {
   echo "apk-starter: $2" >&2
   [ -t 2 ] || [ -z "$TELL" ] || gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications \
-    --method org.freedesktop.Notifications.Notify -- "'APK Starter'" 0 "'io.github.Jimbambuli.ApkStarter'" "'APK Starter'" "'${2//\'/}'" '@as []' '@a{sv} {}' -1 > /dev/null 2>&1 || true
+    --method org.freedesktop.Notifications.Notify -- "'APK Starter'" 0 "'io.github.Jimbambuli.AHL'" "'APK Starter'" "'${2//\'/}'" '@as []' '@a{sv} {}' -1 > /dev/null 2>&1 || true
   exit $1
 }
 

@@ -31,7 +31,7 @@ sh() { bash \$AHL_B/box.sh am cmd cmd "\$@"; }
 sh location set-location-enabled false; w 'HW location mode changed: enabled false'; w 'wifi results mode changed'
 c fix 48.0 9.0 30; sleep 1; sh location set-location-enabled true; w 'HW location mode changed: enabled true'
 c set /org/freedesktop/NetworkManager org.freedesktop.NetworkManager WirelessEnabled false; w 'HW wifi state changed 1'; c set /org/freedesktop/NetworkManager org.freedesktop.NetworkManager WirelessEnabled true; w 'HW wifi state changed 3'
-P=org.mpris.MediaPlayer2.io.github.Jimbambuli.ApkStarter.io_github_jimbambuli_ahl_hwtest.instance1; Q=org.mpris.MediaPlayer2.Player
+P=org.mpris.MediaPlayer2.io.github.Jimbambuli.AHL.io_github_jimbambuli_ahl_hwtest.instance1; Q=org.mpris.MediaPlayer2.Player
 w 'HW media onSkipToNext'
 m() { gdbus call --session --dest \$P --object-path /org/mpris/MediaPlayer2 --method "\$@" >> $O/mpris.txt 2>&1; }
 m org.freedesktop.DBus.Properties.GetAll org.mpris.MediaPlayer2; m org.freedesktop.DBus.Properties.GetAll \$Q
@@ -84,7 +84,7 @@ chk $O/fake.log 'GeoClue2.Client.Stop' "GeoClue session ended"
 chk $N 'HW location denied uid 10150 does not have .*ACCESS_(FINE|COARSE)_LOCATION' "no permission: SecurityException"
 chk $A 'HW media controller title Titel ä state 2 volume [0-9]+' "media session and controller"
 chk $A 'HW media onSkipToNext' "media key to the session"
-chk $O/mpris.txt "'Identity': <'Hwtest'>.*'DesktopEntry': <'io.github.Jimbambuli.ApkStarter.io.github.jimbambuli.ahl.hwtest'>" "MPRIS player"
+chk $O/mpris.txt "'Identity': <'Hwtest'>.*'DesktopEntry': <'io.github.Jimbambuli.AHL.io.github.jimbambuli.ahl.hwtest'>" "MPRIS player"
 chk $O/mpris.txt "'PlaybackStatus': <'Paused'>.*'xesam:title': <'Titel ä'>.*'xesam:artist': <\['Künstlerin'\]>.*'mpris:length': <int64 90000000>.*'mpris:artUrl': <'file://.*'CanGoNext': <true>, 'CanGoPrevious': <false>" "MPRIS state and metadata"
 chk $A 'HW media onPlay' "MPRIS Play"
 chk $O/mpris.txt "<'Playing'>" "MPRIS playing"

@@ -171,7 +171,7 @@ am "" telussd,telpin; has 8 'ussd ok' $L
 am "" telcall,teldial,telaction,telincall; has 8 'done telincall' $L; has 8 'tel:.41791111111' $D/portal.log; has 8 'Call Start' $F; c far hangup
 mark $L; c sms +41790000009 "$(printf 'lang%.0s' $(seq 60))"; more 20 'received' $L; mark $L; c sms Absender "Ελλάδα 😀 $(printf 'ж%.0s' $(seq 80))"; more 20 'received' $L   # two parts each: under load later than 5 s (stab2 L1-2)
 am "" kill; am 2 kill; sleep 2; mark $L; c sms +41790000009 nachher; more 10 'received io.github.jimbambuli.ahl.dev pid .*nachher' $L; sleep 1; echo "stays $(grep -c 'phone: no users' $BL)"
-c modem State 2; c modem UnlockRequired 2; sleep 0.5; mark $L; am "" telstate; more 8 'tel sim =' $L; [ -d $D/autostart ] && has 12 Exec $D/autostart/io.github.Jimbambuli.ApkStarter.desktop
+c modem State 2; c modem UnlockRequired 2; sleep 0.5; mark $L; am "" telstate; more 8 'tel sim =' $L; [ -d $D/autostart ] && has 12 Exec $D/autostart/io.github.Jimbambuli.AHL.desktop
 IN
   local L=$O/tel/log/io.github.jimbambuli.ahl.dev.log L2=$O/tel/log/io.github.jimbambuli.ahl.dev2.log F=$O/tel/fake.log U=$O/tel/out.txt
   chk $L 'tel received io.github.jimbambuli.ahl.dev pid .* parts 1 from \+41790000009 at 1796036400000 length 6 sub 1 smsc \+41794999000 text vorher' "SMS starts an app without a process"
@@ -199,7 +199,7 @@ IN
   chk $F "Voice CreateCall .*'\+41791234567'" "placeCall: the SIM dials (Modem.Voice)"; chk $O/tel/portal.log 'OpenURI tel:\+41791111111 ' "ACTION_DIAL"; no $F "CreateCall .*'117'" "ACTION_CALL of an emergency number: not placed for an app (Telecom: the system dialer's)"; chk $L 'incall = (true|false) null' "isInCall, no default dialer"
   chk $L 'received .* parts 2 from \+41790000009 .* length 240' "long SMS received (7 bit)"; chk $L 'received .* parts 2 from Absender .* text Ελλάδα 😀 (ж){80}' "long SMS received (UCS-2, alphanumeric sender)"
   chk $L 'received io.github.jimbambuli.ahl.dev pid .* text nachher' "after the processes ended"; chk $U 'stays 0' "the connection stays for it"
-  [ -n "$AHL_BOX" ] || chk $O/tel/autostart/io.github.Jimbambuli.ApkStarter.desktop 'Exec=.*boot' "the broker starts with the session"
+  [ -n "$AHL_BOX" ] || chk $O/tel/autostart/io.github.Jimbambuli.AHL.desktop 'Exec=.*boot' "the broker starts with the session"
   chk $L 'tel sim = 2' "PIN"
   nofail $L "no failure"; nofail $L2 "no failure (2)"; no $U 'timeout' "nothing missing"; no $O/tel/broker.log 'UNIMPLEMENTED|FATAL|phone: .*Exception' "no unimplemented call"
 }

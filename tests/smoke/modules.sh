@@ -15,7 +15,7 @@
 . $(dirname $0)/world.sh; world_init $1 $2 desktop -- "$@"; shift 2
 PARTS=${*:-life ready api}
 P=io.github.jimbambuli.ahl.mod S=io.github.jimbambuli.apkstarter
-ENTRY=autostart/io.github.Jimbambuli.ApkStarter.desktop
+ENTRY=autostart/io.github.Jimbambuli.AHL.desktop
 KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen --socket ahlmod --width 1600 --height 1200 > $O/kwin.log 2>&1 & KP=$!
 for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlmod ] && break; sleep 0.2; done
 export WAYLAND_DISPLAY=ahlmod

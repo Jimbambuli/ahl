@@ -1,9 +1,9 @@
-# APK Starter 0.9.9 (AOSP Host Layer, AHL) as a Flatpak: the assembled tree (bau) under /app/ahl. The Android world and its
-# broker run in the app's sandbox (broker/device-world.sh), every app, native service and shell command in a portal
-# sub-sandbox of its own (broker/box.sh). Same app id as the earlier releases (update in place).
+# AHL (AOSP Host Layer) as a Flatpak: the assembled tree (bau) under /app/ahl. The Android world and its broker run in the
+# app's sandbox (broker/device-world.sh), every app, native service and shell command in a portal sub-sandbox of its own
+# (broker/box.sh). An app id of its own: no data of another app id is read or taken over.
 # Built by flatpak/build.sh from a tree (TREE: broker own webview data device venus [starter], real files).
 # Command: apk-starter (broker/apk-starter with the tree /app/ahl); ahl-box: box.sh itself (tests).
-id: io.github.Jimbambuli.ApkStarter
+id: io.github.Jimbambuli.AHL
 runtime: org.freedesktop.Platform
 runtime-version: '26.08'
 sdk: org.freedesktop.Sdk
@@ -65,9 +65,10 @@ modules:
       # the test apps of the tree (components/broker.sh from tests/apps, for the smoke parts and flatpak/devcase.sh) are not
       # part of the product
       - find /app/ahl/broker -maxdepth 1 -name '*.apk' -delete
-      - install -Dm644 -t /app/share/metainfo io.github.Jimbambuli.ApkStarter.metainfo.xml
-      - install -Dm644 -t /app/share/applications io.github.Jimbambuli.ApkStarter.desktop
-      - install -Dm644 -t /app/share/icons/hicolor/scalable/apps io.github.Jimbambuli.ApkStarter.svg
+      - install -Dm644 -t /app/share/metainfo io.github.Jimbambuli.AHL.metainfo.xml
+      - install -Dm644 -t /app/share/applications io.github.Jimbambuli.AHL.desktop
+      - install -Dm644 -t /app/share/icons/hicolor/scalable/apps io.github.Jimbambuli.AHL.svg
+      - install -Dm644 -t /app/share/icons/hicolor/symbolic/apps io.github.Jimbambuli.AHL-symbolic.svg
       - install -Dm755 ahl-box.sh /app/bin/ahl-box
       - install -Dm755 apk-starter.sh /app/bin/apk-starter
     sources:
@@ -75,6 +76,7 @@ modules:
       - {type: file, path: src/hostlibs.sh}
       - {type: file, path: src/apk-starter.sh}
       - {type: file, path: src/ahl-box.sh}
-      - {type: file, path: io.github.Jimbambuli.ApkStarter.metainfo.xml}
-      - {type: file, path: io.github.Jimbambuli.ApkStarter.desktop}
-      - {type: file, path: io.github.Jimbambuli.ApkStarter.svg}
+      - {type: file, path: io.github.Jimbambuli.AHL.metainfo.xml}
+      - {type: file, path: io.github.Jimbambuli.AHL.desktop}
+      - {type: file, path: io.github.Jimbambuli.AHL.svg}
+      - {type: file, path: io.github.Jimbambuli.AHL-symbolic.svg}
