@@ -63,6 +63,8 @@ final class Hals {
         boolean restarting;   // exited, its next start is due (init's SVC_RESTARTING)
         boolean restart;      // killed by a restart command: it starts again even if oneshot (init's SVC_RESTART)
         boolean stopped;      // ended by ctl.stop: not started again until ctl.start (init's SVC_DISABLED)
+        boolean failed;       // exited too often (FATAL_CRASH_*): not started again in this world
+        final ArrayDeque<Long> exits = new ArrayDeque<>();   // uptimeMillis of its exits within FATAL_CRASH_WINDOW_MS
         Rc(String name, List<String> argv, int uid) { this.name = name; this.argv = argv; this.uid = uid; }
     }
     /** the device build's composer3 service (device/generic/goldfish hals/hwc3/hwc3.rc): AHL's Wayland bridge (AHL draft 7.2 §8) */
@@ -126,7 +128,8 @@ final class Hals {
     static synchronized void start(String name) {
         if (!declared(name)) return;
         if (services == null) services = readRcFiles(new File("/vendor/etc/init"), null);
-        for (Rc s : services) if (s.process == null || !s.process.isAlive()) {
+        // one about to restart starts at its time (init's restart_period, reaped), one that failed not at all
+        for (Rc s : services) if ((s.process == null || !s.process.isAlive()) && !s.restarting && !s.failed) {
             try { LAUNCHER.submit(() -> { launch(s); return null; }).get(); }
             catch (InterruptedException | java.util.concurrent.ExecutionException e) {
                 D.log("hals: cannot start " + s.name + ": " + (e.getCause() != null ? e.getCause() : e));
@@ -162,7 +165,7 @@ final class Hals {
      *  lives. A lazy service ends itself when it has no clients (ClientCallbacks), and is started again here when asked for. */
     static synchronized void startLazy(String name) {
         Rc s = lazyRc(name);
-        if (s == null || (s.process != null && s.process.isAlive())) return;
+        if (s == null || (s.process != null && s.process.isAlive()) || s.restarting || s.failed) return;
         try { LAUNCHER.submit(() -> { launch(s); return null; }).get(); NATIVE_UIDS.add(s.uid); }
         catch (InterruptedException | java.util.concurrent.ExecutionException e) {
             D.log("hals: cannot start " + s.name + ": " + (e.getCause() != null ? e.getCause() : e));
@@ -260,6 +263,14 @@ final class Hals {
         Thread t = new Thread(r, "hals-restart"); t.setDaemon(true); return t;
     });
 
+    /** init's fatal crash window (Service::Reap: fatal_crash_window_ 4 minutes, more than 4 crashes): there a critical
+     *  service reboots the device; here a service that exits more often than that within the window, unasked, is not
+     *  started again in this world, neither by its restart nor by a lookup (a NAMED DEVIATION: on a device a service that is
+     *  not critical restarts for ever; a HAL in such a loop, R12D b1-b4: the radio HAL aborting at every start, filled the
+     *  desktop with crash reports). ctl.start starts it again. */
+    private static final long FATAL_CRASH_WINDOW_MS = 4 * 60_000;
+    private static final int FATAL_CRASH_COUNT = 4;
+
     /** init's Service::Reap for a service whose process p exited */
     private static synchronized void reaped(Rc s, Process p) {
         if (s.process != p) return;
@@ -268,6 +279,16 @@ final class Hals {
         s.restart = false;
         if (s.stopped) { status(s, "stopped"); D.log("hals: " + s.name + " stopped"); return; }
         if (s.oneshot && !commanded) { status(s, "stopped"); D.log("hals: " + s.name + " exited"); return; }
+        if (!commanded) {
+            long now = android.os.SystemClock.uptimeMillis();
+            s.exits.addLast(now);
+            while (!s.exits.isEmpty() && s.exits.peekFirst() < now - FATAL_CRASH_WINDOW_MS) s.exits.removeFirst();
+            if (s.exits.size() > FATAL_CRASH_COUNT) {
+                s.failed = true; s.restarting = false; status(s, "stopped");
+                D.log("hals: " + s.name + " exited " + s.exits.size() + " times within 4 minutes: not started again in this world");
+                return;
+            }
+        }
         s.restarting = true;
         status(s, "restarting");
         D.log("hals: " + s.name + " exited, restarting");
@@ -357,7 +378,7 @@ final class Hals {
         switch (msg) {
             case "ctl.start":   // Service::Start: a running one is left as it is
                 if (p != null && p.isAlive()) return;
-                s.stopped = false; s.restarting = false;
+                s.stopped = false; s.restarting = false; s.failed = false; s.exits.clear();
                 try { LAUNCHER.submit(() -> { launch(s); return null; }).get(); }
                 catch (InterruptedException | java.util.concurrent.ExecutionException e) {
                     D.log("hals: cannot start " + s.name + ": " + (e.getCause() != null ? e.getCause() : e));

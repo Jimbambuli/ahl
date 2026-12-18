@@ -74,6 +74,8 @@ mark; c gpp RegistrationState 5; step roaming 'DEV tel cb service 0 .* roaming t
 install_apks $B/dev2.apk
 P1=$P; P=$P1"2"; state state-noperm a-noperm.txt; P=$P1
 sh role get-role-holders android.app.role.SMS > $O/a-smsrole.txt 2>&1
+# ModemManager goes (its bus name released) and comes back: the HAL keeps serving, out of service meanwhile
+c die org.freedesktop.ModemManager1; sleep 5; c back org.freedesktop.ModemManager1; sleep 5
 dumpsys telephony.registry > $O/a-registry.txt 2>&1
 dumpsys activity processes > $O/a-processes.txt 2>&1
 sh package list packages -U > $O/a-installed.txt 2>&1
@@ -107,6 +109,10 @@ chk "world 1: an app without READ_PHONE_STATE gets no own number and no identifi
 chk "world 1: the SMS role: dev, the only app that qualifies (AOSP's fallback holder)" "grep -qx 'io.github.jimbambuli.ahl.dev' $O/a-smsrole.txt"
 chk "world 1: the phone process runs (uid radio)" "grep -q 'com.android.phone/1001' $O/a-processes.txt"
 chk "world 1: the HAL served and its log names no number, ICCID or IMSI" "grep -aq 'ahl_radio: serving' $O/a-logcat.txt && ! grep -aE 'ahl_radio|ahl_modem' $O/a-logcat.txt $O/a-hal.log | grep -qE '41790000001|8941000000000000001|228010000000001'"
+# the radio HAL never aborts (R12D b1-b4: an empty cell identity out of service, libminradio's CHECK, a restart loop): one start
+# per world, also out of service, without a SIM and while ModemManager is gone
+chk "the radio HAL: no abort, one start in world 1 (ModemManager gone and back) and in world 2 (no SIM)" \
+  "! grep -aq 'F ahl_radio\|>>> /vendor/bin/hw/android.hardware.radio-service.ahl <<<' $O/a-logcat.txt $O/b-logcat.txt && [ \$(grep -ac 'ahl_radio: serving' $O/a-logcat.txt) = 1 ] && [ \$(grep -ac 'ahl_radio: serving' $O/b-logcat.txt) = 1 ] && ! grep -q 'hals: vendor.radio-ahl exited' $O/a-broker.log"
 chk "world 2: features telephony" "grep -q 'DEV tel features true ' $O/b-state.txt"
 chk "world 2: no SIM" "grep -q 'DEV tel sim = 1' $O/b-state.txt"
 chk "world 2: no subscription" "grep -qE 'DEV tel subs = ?\$' $O/b-state.txt"

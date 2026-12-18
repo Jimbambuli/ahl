@@ -361,7 +361,8 @@ static aidlNetwork::RegState regState() {
 
 /** the cell's identity as far as ModemManager names it: the network's MCC, MNC and names, no cell (ci, tac ...) */
 static aidlNetwork::CellIdentity cellIdentity(RadioTechnology rat) {
-    const std::string code = gState.str("opcode", "");
+    const std::string code = regState() == aidlNetwork::RegState::REG_HOME || regState() == aidlNetwork::RegState::REG_ROAMING
+            ? gState.str("opcode", "") : "";
     const std::string mcc = code.size() >= 5 ? code.substr(0, 3) : "", mnc = code.size() >= 5 ? code.substr(3) : "";
     const std::string name = gState.str("opname", "");
     aidlNetwork::OperatorInfo names{.alphaLong = name, .alphaShort = name, .operatorNumeric = code,
@@ -385,8 +386,8 @@ static aidlNetwork::CellIdentity cellIdentity(RadioTechnology rat) {
             return aidlNetwork::CellIdentityGsm{.mcc = mcc, .mnc = mnc, .lac = UNAVAILABLE, .cid = UNAVAILABLE,
                                                 .arfcn = UNAVAILABLE, .bsic = static_cast<int8_t>(0xFF),
                                                 .operatorNames = names, .additionalPlmns = {}};
-        default:
-            return aidlNetwork::CellIdentity{};
+        default:   // never an empty one (registration, below): a technology ModemManager does not name, as LTE's
+            return cellIdentity(RadioTechnology::LTE);
     }
 }
 
@@ -450,11 +451,14 @@ class RadioNetwork : public minimal::RadioNetwork {
         const auto reg = regState();
         const bool on = reg == aidlNetwork::RegState::REG_HOME || reg == aidlNetwork::RegState::REG_ROAMING;
         const RadioTechnology rat = on ? technology() : RadioTechnology::UNKNOWN;
+        // libminradio's cell info (RadioNetwork::getCellInfoListBase, also at the framework's connection) is made of this
+        // registration's cell identity and aborts on an empty one (structs::makeCellInfo: CHECK, run R12D b4: a modem out of
+        // service, without a SIM): out of service the cell of the modem's newest technology, unregistered, without a network
         aidlNetwork::RegStateResult r{
                 .regState = reg,
                 .rat = rat,
                 .reasonForDenial = aidlNetwork::RegistrationFailCause::NONE,
-                .cellIdentity = on ? cellIdentity(rat) : aidlNetwork::CellIdentity{},
+                .cellIdentity = cellIdentity(on ? rat : capabilities().back()),
                 .registeredPlmn = on ? gState.str("opcode", "") : "",
         };
         if (rat == RadioTechnology::LTE) r.accessTechnologySpecificInfo = aidlNetwork::EutranRegistrationInfo{};

@@ -14,6 +14,10 @@ T=${AHL_TREE:?}; DV=$(readlink -f $T/device); B=$(readlink -f $T/broker)
 # libraries", the broker aborts; FLAT2 f3); the broker also has the sessions of all of them (RPC binder:
 # 2 x RpcSession::kConnections descriptors per process)
 ulimit -Sn $(h=$(ulimit -Hn); [ "$h" = unlimited ] || [ $h -gt 32768 ] && echo 32768 || echo $h)
+# no core files of the world's processes, as on a device (the kernel's RLIMIT_CORE of init, 0, which every process inherits):
+# a crash is reported in the world by debuggerd (its tombstone, logcat), not to the desktop's crash reporting (systemd-coredump,
+# ABRT: a HAL in a crash loop gave the desktop hundreds of reports, R12D 18.12.2026)
+ulimit -c 0
 . $B/layout.sh; ahl_layout ${AHL_HOME:?}
 V=$AHL_RUN/device; rm -rf $V ${AHL_VIEW}*; WP=${AHL_VIEW}pub; mkdir -p $V/socket $V/home $V/propviews ${AHL_VIEW}props ${AHL_VIEW}desktop $WP/linkerconfig $WP/product; chmod 700 $V
 # WP: what of the world every sandbox reads (box.sh: one view, read only, however many there are): the linker configuration, /product, init's environment and derive_classpath's, aconfigd's flag maps and boot copies.
