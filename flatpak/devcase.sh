@@ -166,7 +166,8 @@
 #          (flatpak run --system-no-talk-name, as a user's override would) the world is a device without a reader (no
 #          feature, fprintd not called, nothing fails). Then the same installation started with the manifest's rights: the
 #          fingers enrolled at the desktop are Android's, FingerprintManager authenticates with a match, the device claimed
-#          while Android verifies and released after it (natively the part fprint)
+#          while Android verifies and released after it; BiometricPrompt: its dialog (AhlDesktopFiles), the sensor started
+#          when it shows, a match (natively the part fprint); without the right BiometricPrompt ends at once with 12
 #   location the desktop's location (AHL 8.3 §8: GeoClue): the session's location portal is the machine's xdg-desktop-portal
 #          (unchanged; its permission store activated on the session bus) with a fake GeoClue (tests/smoke/geocluefake.py)
 #          on a test bus as its system bus and the fake's access dialog as its backend. No right of the manifest: the
@@ -693,10 +694,12 @@ case $C in
   fprint)
     HL=$(ls $O/log/vendor.fingerprint-ahl.log $O/home-log/vendor.fingerprint-ahl.log 2>/dev/null | head -1); FL=$O/fprintfake.log
     chk "the manifest has the right to talk to net.reactivated.Fprint" "grep -q 'net.reactivated.Fprint=talk' $O/permissions.txt"
-    chk "started with --system-no-talk-name=net.reactivated.Fprint: the world is a device without a reader: no feature, fprintd not called, nothing fails" "grep -q 'DEV bio feature false ' $O/app.txt && grep -q 'DEV bio can strong = 12' $O/app.txt && ! grep -q '^fprint ' $O/fprintfake-1.log && ! grep -aqE 'FATAL EXCEPTION|Fatal signal' $O/logcat.txt"
+    chk "started with --system-no-talk-name=net.reactivated.Fprint: the world is a device without a reader: no feature, fprintd not called, nothing fails" "grep -q 'DEV bio feature false ' $O/app.txt && grep -q 'DEV bio can strong = 12' $O/app.txt && grep -q 'DEV bio error 12 ' $O/app.txt && ! grep -q '^fprint ' $O/fprintfake-1.log && ! grep -aqE 'FATAL EXCEPTION|Fatal signal' $O/logcat.txt"
     chk "started with the manifest's rights: FingerprintService has the reader through the fingerprint HAL and the fingerprint helper (the Flatpak's, built against its runtime)" "grep -q 'hals: started vendor.fingerprint-ahl ' $O/broker2.log && grep -aq 'ahl_fprint: verify' '$HL'"
     chk "... the fingers enrolled at the desktop are Android's (decision F1), the feature fingerprint" "grep -q 'DEV bio feature true manager true fingerprint true' $O/app2.txt && grep -q 'bio enrolled = true' $O/app2.txt && grep -q '\"count\":2' $O/dumpsys2.txt"
-    chk "... FingerprintManager: a match; the device claimed while Android verifies, released after it (decision F3)" "grep -q 'DEV bio fp succeeded' $O/app2.txt && awk '/^fprint Claim/ {c=1} c && /^fprint VerifyStart any/ {v=1} v && /^fprint Release/ {r=1} END {exit !r}' $FL && grep -q '^state claimed False verifying False' $FL";;
+    chk "... FingerprintManager: a match; the device claimed while Android verifies, released after it (decision F3)" "grep -q 'DEV bio fp succeeded' $O/app2.txt && awk '/^fprint Claim/ {c=1} c && /^fprint VerifyStart any/ {v=1} v && /^fprint Release/ {r=1} END {exit !r}' $FL && grep -q '^state claimed False verifying False' $FL"
+    chk "... BiometricPrompt: its dialog (AhlDesktopFiles' DesktopBiometricPrompt), the sensor started when it shows, a match (BIOMETRIC_WEAK: the sensor is weak), released" \
+      "grep -aq 'biometric prompt: dialog for io.github.jimbambuli.ahl.dev' $O/logcat2.txt && grep -q 'DEV bio succeeded 2' $O/app2.txt && [ \$(grep -c '^fprint Release' $FL) -ge 2 ] && [ \$(grep -c '^state claimed False verifying False' $FL) -ge 2 ]";;
   location)
     HL=$(ls $O/log/vendor.gnss-ahl.log $O/home-log/vendor.gnss-ahl.log 2>/dev/null | head -1); FL=$O/geocluefake.log
     chk "no right of the manifest for the location (the portal's)" "! grep -qiE 'geoclue|location' $O/permissions.txt"

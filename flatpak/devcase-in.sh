@@ -251,8 +251,8 @@ case $C in
     timeout 60 bash $B/box.sh am cmd dumpsys activity processes > $O/processes2.txt 2>&1; sh package list packages -U > $O/installed2.txt 2>&1;;
   fprint)   # without the right to talk to fprintd (devcase.sh: --system-no-talk-name): what the app has of a fingerprint reader
     sh package install -S $(stat -c %s $A/dev.apk) < $A/dev.apk >> $O/install.txt 2>&1
-    sh activity start-activity -W -n io.github.jimbambuli.ahl.dev/.Main --es url biocaps >> $O/start.txt 2>&1
-    for i in $(seq 300); do grep -qs 'DEV done biocaps' $O/logcat.txt && break; sleep 0.1; done
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.dev/.Main --es url biocaps,1000,bioweak >> $O/start.txt 2>&1   # BiometricPrompt after 1 s: the app on top
+    for i in $(seq 300); do grep -qs 'DEV bio error ' $O/logcat.txt && break; sleep 0.1; done
     grep -ah 'DEV ' $O/logcat.txt | sed 's/.*\(DEV .*\)/\1/' > $O/app.txt; cp $O/fprintfake.log $O/fprintfake-1.log;;
   fprint2)   # the next start, with the manifest's rights: the desktop's fingers, then FingerprintManager: a match (the fake's control OUTDIR/fprint.ctl)
     L=$O/logcat2.txt; lwait() { for i in $(seq $(( $2 * 10 ))); do grep -aqE "$1" $L && return 0; sleep 0.1; done; return 1; }
@@ -263,6 +263,11 @@ case $C in
     sh activity start-activity -W -f 0x18000000 -n $P/.Main --es url 1000,biofp >> $O/start2.txt 2>&1   # a task of its own, which waits for the result; after 1 s: FingerprintService takes a request of the app on top only (Utils.isForeground), not from its activity before it resumed
     for i in $(seq 100); do [ $(grep -c '^fprint VerifyStart' $O/fprintfake.log) -gt $n ] && break; sleep 0.1; done
     echo "finger verify-match" > $O/fprint.ctl; lwait 'DEV bio fp succeeded' 10; sleep 0.5; echo state > $O/fprint.ctl; sleep 0.5
+    # BiometricPrompt: its dialog (AhlDesktopFiles), the sensor once it shows, a match
+    n=$(grep -c '^fprint VerifyStart' $O/fprintfake.log)
+    sh activity start-activity -W -f 0x18000000 -n $P/.Main --es url 1000,bioweak >> $O/start2.txt 2>&1
+    for i in $(seq 150); do [ $(grep -c '^fprint VerifyStart' $O/fprintfake.log) -gt $n ] && break; sleep 0.1; done
+    echo "finger verify-match" > $O/fprint.ctl; lwait 'DEV bio succeeded ' 10; sleep 0.5; echo state > $O/fprint.ctl; sleep 0.5
     grep -ah 'DEV ' $L | sed 's/.*\(DEV .*\)/\1/' > $O/app2.txt
     timeout 60 bash $B/box.sh am cmd dumpsys fingerprint > $O/dumpsys2.txt 2>&1;;
   magnet)   # without the right to talk to SensorFW (devcase.sh: --system-no-talk-name): the sensors the app lists

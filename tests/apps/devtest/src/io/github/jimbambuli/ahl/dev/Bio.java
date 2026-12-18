@@ -32,6 +32,12 @@ class Bio implements Main.Cmd {
                 break;
             case "can": Main.try_("bio can", () -> bm.canAuthenticate(Authenticators.BIOMETRIC_STRONG)); break;
             case "prompt": prompt(Authenticators.BIOMETRIC_STRONG, true); break;
+            case "weak": prompt(Authenticators.BIOMETRIC_WEAK, true); break;
+            case "weakcancel": prompt(Authenticators.BIOMETRIC_WEAK | Authenticators.DEVICE_CREDENTIAL, false); break;   // no negative button of the app: Cancel
+            case "dialog":   // BiometricPrompt's dialog started by an app (it is the system's: refused)
+                Main.try_("bio dialog", () -> { a.startActivity(new android.content.Intent().setClassName("io.github.jimbambuli.ahl.desktopfiles",
+                        "io.github.jimbambuli.ahl.desktopfiles.DesktopBiometricPrompt")); return "started"; });
+                break;
             case "both": prompt(Authenticators.BIOMETRIC_STRONG | Authenticators.DEVICE_CREDENTIAL, false); break;
             case "credential": prompt(Authenticators.DEVICE_CREDENTIAL, false); break;
             case "cancel": cancel.cancel(); break;
