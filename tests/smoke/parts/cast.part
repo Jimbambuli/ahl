@@ -1,10 +1,14 @@
-# smoke part cast: bau sources it in its group (group 0: after the groups) in the order of `order`;
-# part() runs it under guard (limit: its bound in s, default 300); files: what of tests/smoke it needs in the tree (components/broker.sh)
+# smoke part cast: an app's screen capture (cast.sh, a KWin test session): the consent is Android's dialog (AOSP's
+# MediaProjection consent in AhlDesktopFiles) and the desktop's (a real xdg-desktop-portal's ScreenCast, portalimpl.py), the
+# source Android's display (owner's decision 18.12.2026, G15); no in either dialog, the desktop's end of the sharing.
+# bau sources it in its group in the order of `order`; part() runs it under guard (limit: its bound in s, default 300);
+# files: what of tests/smoke it needs in the tree (components/broker.sh)
 group=3
 order=140
-files="appdrive.py cast.sh docguard.sh gui.sh notifyd.py portalimpl.py portalimpl.sh"
+limit=480
+files="appdrive.py cast.sh docguard.sh portalimpl.py portalimpl.sh viewdump.py"
 part() {
-  T0=$(date +%s); O=$LOGD/smoke-cast     # MediaProjection: consent through a real xdg-desktop-portal, the ScreenCast stream in a virtual display
+  T0=$(date +%s); O=$LOGD/smoke-cast
   open_part cast || if guard $O env bash $TREE/broker/cast.sh $TREE $O > $O.txt 2>&1; then echo "cast     ok $(( $(date +%s)-T0 )) s ($O)"
   else echo "cast     FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed cast; fi
 }

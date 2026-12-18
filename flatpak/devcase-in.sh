@@ -227,6 +227,21 @@ case $C in
     [ -n "$d" ] && sh activity start-activity -n $K/.Main --es url request:$d,open:$d >> $O/start.txt 2>&1
     for i in $(seq 900); do grep -qs "USB done open:$d" $O/logcat.txt && break; sleep 0.1; done
     grep -ah 'USB ' $O/logcat.txt | sed 's/.*\(USB .*\)/\1/' > $O/app.txt;;
+  cast)   # casttest's screen capture: Android's dialog (its buttons where WindowManager's dump has them, pressed by the shell's
+    # input: the case is the desktop's side), then the session's ScreenCast portal (devcase.sh: the machine's xdg-desktop-portal
+    # with portalimpl.py, whose stream is magenta): yes in both; then no in the desktop's (OUTDIR/deny)
+    K=io.github.jimbambuli.ahl.casttest; R='casttest *: '
+    sh package install -S $(stat -c %s $A/casttest.apk) < $A/casttest.apk >> $O/install.txt 2>&1
+    press() {   # N BUTTON: the dialog's button (id/button1 yes) by the shell's tap on the display
+      local end=$(( $(date +%s) + 30 )) v=
+      while [ $(date +%s) -lt $end ]; do sh window dump-visible-window-views > $O/views-$1.zip 2> /dev/null
+        v=$(python3 -I $O/viewdump.py $O/views-$1.zip 2> /dev/null | tee $O/views-$1.txt | python3 -I $O/viewdump.py --pick id/$2) && break; sleep 0.3; done
+      [ -n "$v" ] && sh input tap $v >> $O/input.txt 2>&1; }
+    for n in 1 2; do [ $n = 2 ] && touch $O/deny
+      sh activity force-stop $K > /dev/null 2>&1; sh activity start-activity -n $K/.Main >> $O/start.txt 2>&1
+      press $n button1; for i in $(seq 600); do [ $(grep -acE "${R}done" $O/logcat.txt) -ge $n ] && break; sleep 0.1; done; sleep 2
+    done
+    rm -f $O/deny; grep -aE "${R}|AhlDesktop|screen cast" $O/logcat.txt $O/broker.log | sed 's/^[^:]*://' | cut -c1-240 > $O/app.txt;;
   location)   # loctest's requests: the portal asks (devcase.sh: the fake's dialog says no), asked no more, the answer taken back, yes (OUTDIR/loc.ctl: the fake's commands)
     K=io.github.jimbambuli.ahl.loctest; c() { echo "$*" > $O/loc.ctl; sleep 0.3; }; : > $O/steps.txt
     sh package install -S $(stat -c %s $A/loctest.apk) < $A/loctest.apk >> $O/install.txt 2>&1

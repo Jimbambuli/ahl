@@ -197,6 +197,13 @@
 #          Notification portal, the fake's), not again for the second refusal; its next is allowed and runs on the PipeWire connection
 #          the portal hands out (OpenPipeWireRemote): preview and JPEG with the test picture, a recorder's clip; the portal
 #          is asked once for the streams after its yes (natively the part camera, without a portal)
+#   cast   an app's screen capture (AHL 8.3 §8: Android's permission plus the desktop's consent; owner's decision 18.12.2026,
+#          G15): the session's ScreenCast portal is the machine's xdg-desktop-portal (unchanged) with tests/smoke/portalimpl.py
+#          as its backend (it answers as the user would), a private PipeWire with a compositor's stream (magenta). casttest's
+#          request: Android's dialog (AhlDesktopFiles; its button pressed by the shell's input), then the desktop's through the
+#          broker's bus of the Flatpak (no right of the manifest: a portal): yes, the projection mirrors Android's display
+#          (casttest's green, no magenta), its end closes the portal's session; then no in the desktop's: RESULT_CANCELED
+#          (natively the part cast, there with the desktop's pointer and the desktop's end of the sharing)
 #   camdialog (a probe: it needs the machine's xdg-desktop-portal with KDE's or GTK's backend and AT-SPI) the case camera with the
 #          desktop's own camera portal instead of the fake: xdg-desktop-portal and its permission store on the test session's
 #          bus, the backend of the session's desktop (KDE's under KWin, GTK's under Mutter: FP_COMPOSITOR), whose dialog an
@@ -216,7 +223,7 @@
 #   env FP_APKS: the test apps (the broker directory of the bau tree the Flatpak was built from; the product has none of them)
 O=$(mkdir -p $1 && readlink -f $1); C=$2; F=$(cd $(dirname $0) && pwd -P); S=$F/../tests/smoke
 REF=${FP_REF:-io.github.Jimbambuli.ApkStarter//test099}; ID=${REF%//*} BR=${REF#*//}
-mkdir -p $O/apk; for a in hello gamepad senstest loctest usbtest bt systest web camtest camtest2 ststarter st isoapp isoapp2 isoshare isoshare2 isotest prov work hellooverlay evtest shell shell2 win nbtest nattest libdirx libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms mod st_dbg dev; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
+mkdir -p $O/apk; for a in hello gamepad senstest loctest usbtest bt systest web camtest camtest2 casttest ststarter st isoapp isoapp2 isoshare isoshare2 isotest prov work hellooverlay evtest shell shell2 win nbtest nattest libdirx libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms mod st_dbg dev; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
 [ -n "$FP_STARTER_APK" ] && cp $FP_STARTER_APK $O/apk/starter.apk
 [ $C = update ] && [ -z "$FP_UPDATE_COMMIT" ] && { echo "devcase.sh update: FP_UPDATE_COMMIT, the commit to update to" >&2; exit 2; }
 { [ $C = win ] || [ $C = dnd ] || [ $C = camdialog ] || [ $C = arm64win ] || [ $C = microg ] || [ $C = gamepad ] || [ $C = setup ] || [ $C = setupneg ]; } && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh $C: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
@@ -358,6 +365,19 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     ( for i in $(seq 1200); do [ -e '$O'/reset-want ] && break; sleep 0.25; done   # the user takes the answer back
       flatpak permissions location > '$O'/permissions-denied.txt 2>&1; flatpak permission-reset '$ID' > '$O'/permissions-reset.txt 2>&1; echo "answer yes" >&7; : > '$O'/reset-done ) &
     flatpak info --user --show-permissions '$ID'//'$BR' > '$O'/permissions.txt 2>&1; fi
+  if [ '$C' = cast ]; then   # the machine'"'"'s ScreenCast portal with portalimpl.py (it answers as the user would; no while OUTDIR/deny exists), a private PipeWire with a compositor'"'"'s stream
+    export PIPEWIRE_RUNTIME_DIR=$XDG_RUNTIME_DIR XDG_CONFIG_HOME='$O'/cfg; mkdir -p '$O'/cfg/wireplumber/wireplumber.conf.d
+    echo "wireplumber.profiles = { main = { monitor.alsa = disabled, monitor.alsa-midi = disabled, monitor.bluez = disabled, monitor.bluez-midi = disabled, monitor.v4l2 = disabled, monitor.libcamera = disabled } }" > '$O'/cfg/wireplumber/wireplumber.conf.d/90-ahl.conf
+    pipewire > '$O'/pipewire.log 2>&1 & for i in $(seq 100); do [ -S $XDG_RUNTIME_DIR/pipewire-0 ] && break; sleep 0.1; done
+    wireplumber > '$O'/wireplumber.log 2>&1 &
+    gst-launch-1.0 -q videotestsrc is-live=true pattern=solid-color foreground-color=0xffff00ff ! video/x-raw,format=BGRx,width=1280,height=720,framerate=30/1 ! pipewiresink mode=provide client-name=ahl-testscreen stream-properties=props,media.class=Video/Source,node.name=ahl-testscreen > '$O'/gst.log 2>&1 &
+    for i in $(seq 100); do pw-cli ls Node 2>/dev/null | grep -q ahl-testscreen && break; sleep 0.1; done
+    AHL_IMPL_SCREEN=ahl-testscreen AHL_IMPL_SCREEN_DENY='$O'/deny python3 -I '$S'/portalimpl.py > '$O'/impl.log 2>&1 &
+    for i in $(seq 100); do dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.impl.portal.desktop.ahl 2>/dev/null | grep -q "boolean true" && break; sleep 0.1; done
+    mkdir -p '$O'/portals; printf "[portal]\nDBusName=org.freedesktop.impl.portal.desktop.ahl\nInterfaces=org.freedesktop.impl.portal.ScreenCast\n" > '$O'/portals/ahl.portal
+    printf "[preferred]\ndefault=ahl\n" > '$O'/portals/portals.conf
+    XDG_DESKTOP_PORTAL_DIR='$O'/portals /usr/libexec/xdg-desktop-portal -v > '$O'/xdp.log 2>&1 &
+    for i in $(seq 100); do dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Desktop 2>/dev/null | grep -q "boolean true" && break; sleep 0.1; done; fi
   if [ '$C' = usb ]; then   # the machine'"'"'s USB portal with the fake'"'"'s dialog, which says no: the machine'"'"'s devices are enumerated, none is opened
     rm -f '$O'/usb.ctl; mkfifo '$O'/usb.ctl; exec 7<> '$O'/usb.ctl; mkdir -p '$O'/usbdev
     python3 -I '$S'/usbfake.py impl '$O'/usbdev < '$O'/usb.ctl > '$O'/usbfake.log 2>&1 &
@@ -672,6 +692,15 @@ case $C in
     chk "the answer taken back and yes: GeoClue's locations reach the app through the GNSS HAL (started through the location helper, the Flatpak's)" "grep -q '^access $ID yes' $FL && grep -q 'LOC location gps 47.3769 8.5417 acc 30 alt - speed - bearing - age ok' $O/app.txt && grep -q 'hals: started vendor.gnss-ahl ' $O/broker.log"
     chk "... its requests removed: GeoClue's client stops" "grep -q 'stopped ok' $O/steps.txt"
     chk "the helper's log never names the place" "[ -s '$HL' ] && ! grep -aqE '47\\.37|8\\.54' '$HL'";;
+  cast)
+    R='casttest *: '; I=$O/impl.log
+    read -r G M < <(grep -oE "${R}frame 400x400 green [0-9]+ magenta [0-9]+" $O/app.txt | head -1 | awk '{print $5, $7}')
+    chk "Android's dialog (AhlDesktopFiles' DesktopScreenCast) first, its yes: the desktop asked through the broker's bus of the Flatpak" "grep -q 'AhlDesktop *: screen capture: Android.s dialog for io.github.jimbambuli.ahl.casttest' $O/app.txt && grep -q 'screen cast for io.github.jimbambuli.ahl.casttest: the desktop asked' $O/app.txt"
+    chk "... the ScreenCast portal of the session for the Flatpak: CreateSession, SelectSources of a monitor, Start" "grep -q '^CreateSession' $I && grep -qE \"^SelectSources .*'types': 1\" $I && grep -q '^Start' $I"
+    chk "... yes: the app gets the projection, its display shows Android's display (casttest's green ${G:-?} pixels, the desktop's stream's magenta ${M:-?})" \
+      "grep -qE '${R}result 7 -1 true' $O/app.txt && [ '${G:-0}' -ge 1000 ] && [ '${M:-x}' = 0 ]"
+    chk "... a second display on the token refused, the projection's end closes the portal's session" "grep -qE '${R}again SecurityException' $O/app.txt && grep -qE '${R}stopped' $O/app.txt && grep -q '^Session.Close ' $I"
+    chk "no in the desktop's dialog: RESULT_CANCELED" "grep -qE '${R}result 7 0 false' $O/app.txt && [ \$(grep -c '^Start' $I) -ge 2 ]";;
   usb)
     FL=$O/usbfake.log; d=$(cat $O/usb-asked.txt 2>/dev/null)
     chk "the manifest lets the USB portal enumerate every device (--usb=all)" "grep -qiE 'enumerable-devices=.*all' $O/permissions.txt"

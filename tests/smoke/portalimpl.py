@@ -6,9 +6,10 @@ implementation (GTK, KDE) would ask the user, answered without a dialog. Name or
   AppChooser.ChooseApplication: ahl-opener (portalimpl.sh AHL_IMPL_OPENED) if the last choice or a choice, else the first
   Email.ComposeEmail: taken (the call on stdout is what a mail program would get)
   ScreenCast: the PipeWire node named by env AHL_IMPL_SCREEN (a compositor's stream) as the one source the user picked;
-    AHL_IMPL_SCREEN_DENY=1: the user said no
+    AHL_IMPL_SCREEN_DENY=FILE: the user says no while FILE exists; SIGUSR1: the user ends every sharing on the desktop
+    (its sessions closed, signal Closed)
 Calls go to stdout."""
-import os
+import os, signal
 from gi.repository import Gio, GLib
 XML = '''<node><interface name="org.freedesktop.impl.portal.FileChooser">
 <method name="OpenFile"><arg type="o" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="a{sv}" direction="in"/><arg type="u" direction="out"/><arg type="a{sv}" direction="out"/></method>
@@ -39,7 +40,8 @@ def screencast(c, m, a, inv):
         inv.return_value(GLib.Variant('(ua{sv})', (0, {'session_id': GLib.Variant('s', a[1])}))); return
     if m == 'SelectSources': inv.return_value(GLib.Variant('(ua{sv})', (0, {}))); return
     n = node_id(os.environ.get('AHL_IMPL_SCREEN', ''))
-    if os.environ.get('AHL_IMPL_SCREEN_DENY') or n is None: inv.return_value(GLib.Variant('(ua{sv})', (1, {}))); return
+    deny = os.environ.get('AHL_IMPL_SCREEN_DENY', '')
+    if (deny and os.path.exists(deny)) or n is None: inv.return_value(GLib.Variant('(ua{sv})', (1, {}))); return
     s = {'source_type': GLib.Variant('u', 1), 'size': GLib.Variant('(ii)', (1280, 720))}
     inv.return_value(GLib.Variant('(ua{sv})', (0, {'streams': GLib.Variant('a(ua{sv})', [(n, s)])})))
 def prop(c, sender, path, itf, name):
@@ -57,7 +59,14 @@ def call(c, sender, path, itf, m, p, inv):
         inv.return_value(GLib.Variant('(ua{sv})', (0, {'choice': GLib.Variant('s', ch[0])}) if ch else (1, {}))); return
     u = os.environ.get('AHL_IMPL_CHOOSE', '')
     inv.return_value(GLib.Variant('(ua{sv})', (0, {'uris': GLib.Variant('as', [u])}) if u else (1, {})))
+def ended():   # the desktop's own end of the sharing (its indicator's stop)
+    for path in list(SESSIONS):
+        print('Session.Closed', path, flush=True)
+        c.emit_signal(None, path, 'org.freedesktop.impl.portal.Session', 'Closed', None)
+        c.unregister_object(SESSIONS.pop(path))
+    return True
 c = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR1, ended)
 for i in N.interfaces: c.register_object('/org/freedesktop/portal/desktop', i, call, prop if i.name.endswith('ScreenCast') else None, None)
 Gio.bus_own_name_on_connection(c, 'org.freedesktop.impl.portal.desktop.ahl', 0, None, None)
 GLib.MainLoop().run()

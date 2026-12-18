@@ -54,7 +54,8 @@ import java.util.concurrent.ConcurrentHashMap;
  *   file PACKAGE {fd, name} -> uri, type: an open file of the desktop for PACKAGE: a document of AhlDesktopFiles' provider
  *   (DESKTOP_FILES), which PACKAGE may read (a Uri grant of the provider's owner, as UriGrantsManagerService has it)
  * For AhlDesktopFiles' provider only: document ID -> name, type, size;  open ID -> fd (read only)
- * For AhlDesktopFiles' activities only: desktop link|file|mail {...}: to the desktop's portals (DesktopOpen)
+ * For AhlDesktopFiles' activities only: desktop link|file|mail {...}: to the desktop's portals (DesktopOpen); desktop screencast
+ * {package, result}: the desktop's consent to an app's screen capture (DesktopScreenCast)
  */
 final class AppConfig {
     /** selftest (above): what the world runs without */
@@ -312,7 +313,8 @@ final class AppConfig {
             if (method.equals("desktop")) {   // AhlDesktopFiles' activities: the desktop programs as targets (DesktopOpen)
                 android.content.pm.ApplicationInfo f = info(pm, DESKTOP_FILES);
                 if (f == null || f.uid != uid) throw new SecurityException("uid " + uid + ": only for " + DESKTOP_FILES);
-                DesktopOpen.request(pkg, x, uid);
+                if (pkg != null && pkg.equals("screencast")) DesktopScreenCast.request(x, uid);   // its consent dialog (DesktopScreenCast)
+                else DesktopOpen.request(pkg, x, uid);
                 return null;
             }
             if (uid != android.os.Process.SHELL_UID) {

@@ -183,8 +183,8 @@ step authenticationpolicy :2789-2803 SecureLockDeviceService (flag secure_lockdo
 #                       watch, TV or car)
 step shortcut           :2837-2842 ShortcutService, LauncherAppsService (an app's shortcuts; the default launcher confirms a pin request)
 step crossprofileapps   :2845-2847 CrossProfileAppsService (an app's CrossProfileApps; Settings' page of an app asks it)
-step mediaprojection    :2865-2866 MediaProjectionManagerService (an app's screen capture; the consent dialog is SystemUI's
-#                       config_mediaProjectionPermissionDialogComponent, not in the device world)
+step mediaprojection    :2865-2866 MediaProjectionManagerService (an app's screen capture; its consent dialog,
+#                       config_mediaProjectionPermissionDialogComponent, is AhlDesktopFiles' DesktopScreenCast, then the desktop's)
 step colordisplay       startOtherServices ColorDisplayService
 step grammatical        startOtherServices GrammaticalInflectionService
 step slice              :2935-2939 SliceManagerService (not with FEATURE_SLICES_DISABLED; an app's SliceManager, Settings' slices)
