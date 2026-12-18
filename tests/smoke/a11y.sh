@@ -53,7 +53,7 @@ no "... not the one without BIND_ACCESSIBILITY_SERVICE" "A11Y installed $PKG/.Un
 chk "accessibility off before" 'A11Y enabled false services 0' $L
 chk "enabled in the setting: bound and initialised" 'A11Y connected Svc capabilities 33' $L
 chk "accessibility on, the service listed as enabled" 'A11Y state true services 1' $L
-chk "its events: the app's window" 'A11Y event TYPE_' $L
+chk "its events: the app's window (its click's at least)" 'A11Y event TYPE_' $L
 chk "window content: the button and the text by their text" 'A11Y found (Press me|PRESS ME) clickable true text 1' $L
 chk "ACTION_CLICK on the button" 'A11Y action click true' $L; chk "... the app's click" 'A11Y clicked 1' $L
 chk "windows: the app's, active" 'A11Y windows [1-9][0-9]* active true' $L
