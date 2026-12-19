@@ -1,6 +1,7 @@
 /*
  * The protocol between AHL's GNSS HAL (Gnss.cpp: ahl_gnss, bionic, a sandbox of its own) and its location helper
- * (native/location.c, glibc: the desktop's location, which is GeoClue's through the location portal).
+ * (native/location.c, glibc: the place set by hand in AHL Settings with the switch "also as GPS", or the desktop's satellite
+ * receiver through GeoClue's location portal).
  *
  * The helper starts the HAL (box.sh hal: `ahl_location FD PROGRAM ARG...`) and hands it one end of a socket pair at fd
  * AHL_LOCATION_FD; it ends with the HAL. The socket is SOCK_SEQPACKET: one ahl_location_msg per message.
@@ -20,6 +21,9 @@ enum ahl_location_type {
     AHL_LOCATION_STATE = 17,  /* the session's state: interval 1 started, 0 refused by the desktop (the user's no, location
                                  services off), 2 failed (no location service, no portal) */
 };
+
+/* the accuracy of the place set by hand as the GPS's (m): a receiver's with a fix under open sky */
+#define AHL_LOCATION_GPS_ACCURACY 5.0
 
 /* what a fix has, beside latitude, longitude and accuracy (GeoClue's unknown values are left out) */
 #define AHL_LOCATION_HAS_ALTITUDE 1u

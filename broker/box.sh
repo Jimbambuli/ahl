@@ -116,12 +116,12 @@ if [ "$role" = hal ]; then
   [ -n "$AHL_HAL_BLUETOOTH" ] && [ -z "$IN" ] && [ -x $AHL_N/bin/ahl_bluetooth ] && mkdir -p $AHL_SYS/misc/ahl_bluetooth &&
     va=(env -u LD_PRELOAD -u LD_LIBRARY_PATH AHL_BLUETOOTH_BONDS=$AHL_SYS/misc/ahl_bluetooth/bonds $AHL_N/bin/ahl_bluetooth 9)
   # AHL's GNSS HAL (AHL_HAL_LOCATION from ahl.Hals: aosp/vendor/ahl/hal/gnss, IGnss/default of LocationManagerService's GNSS
-  # provider): its location helper (native/location.c, glibc, outside the HAL's sandbox: the session bus of the location
-  # portal, GeoClue's) is the location's side; it starts the HAL with its socket at fd 9 (AHL_LOCATION_FD, ahl_location.h)
-  # and ends with it. Without the helper (AHL built without GIO) the world has no location (device-world.sh: no feature),
-  # and nothing asks for the HAL.
+  # provider, the world's GPS where it has one): its location helper (native/location.c, glibc, outside the HAL's sandbox:
+  # the broker's file of the place set by hand, AHL_LOCATION_CONF, and the session bus of the location portal, GeoClue's) is
+  # the location's side; it starts the HAL with its socket at fd 9 (AHL_LOCATION_FD, ahl_location.h) and ends with it.
+  # Without the helper (AHL built without GIO) the HAL does not start: the GPS provider has no location.
   [ -n "$AHL_HAL_LOCATION" ] && [ -z "$IN" ] && [ -x $AHL_N/bin/ahl_location ] &&
-    va=(env -u LD_PRELOAD -u LD_LIBRARY_PATH $AHL_N/bin/ahl_location 9)
+    va=(env -u LD_PRELOAD -u LD_LIBRARY_PATH AHL_LOCATION_CONF=$AHL_SYS/system/ahl-location $AHL_N/bin/ahl_location 9)
   # AHL's radio HAL (AHL_HAL_MODEM from ahl.Hals: aosp/vendor/ahl/hal/radio, the radio HAL of the world's telephony): its modem
   # helper (native/modem.c, glibc, outside the HAL's sandbox: the system bus of the desktop's ModemManager) is the modem's
   # side; it starts the HAL with its socket at fd 9 (AHL_MODEM_FD, ahl_modem.h) and ends with it. Without the helper (AHL

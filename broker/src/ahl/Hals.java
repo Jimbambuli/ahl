@@ -90,7 +90,15 @@ final class Hals {
 
     /** servicemanager's isDeclared: an AIDL instance of a manifest fragment */
     static synchronized boolean declared(String name) {
-        if (declared == null) declared = readManifests(new File("/vendor/etc/vintf/manifest"));
+        if (declared == null) {
+            declared = readManifests(new File("/vendor/etc/vintf/manifest"));
+            // AHL's GNSS HAL is the device's GPS: declared with the feature android.hardware.location.gps alone, which
+            // device-world.sh gives a world with AHL Settings' mode gps or a satellite receiver of the desktop (hal/README.md,
+            // decision F-R26); without it LocationManagerService has no GPS provider (GnssNative.isSupported), as CTS
+            // SystemFeaturesTest wants them together
+            if (!new File("/product/etc/permissions/android.hardware.location.gps.xml").exists() && declared.removeIf(d -> d.startsWith("android.hardware.gnss.")))
+                D.log("hals: no GPS in this world: the GNSS HAL is not declared");
+        }
         return declared.contains(name);
     }
 

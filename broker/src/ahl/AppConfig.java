@@ -47,6 +47,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *   no more), for its window (DesktopTasks)
  *   file PACKAGE {fd, name} -> uri, type: an open file of the desktop for PACKAGE: a document of AhlDesktopFiles' provider
  *   (DESKTOP_FILES), which PACKAGE may read (a Uri grant of the provider's owner, as UriGrantsManagerService has it)
+ *   location get|put|watch {...}: the place set by hand and the world's network provider's locations (HostLocation)
  * For AhlDesktopFiles' provider only: document ID -> name, type, size;  open ID -> fd (read only)
  * For AhlDesktopFiles' activities only: desktop link|file|mail {...}: to the desktop's portals (DesktopOpen); desktop screencast
  * {package, result}: the desktop's consent to an app's screen capture (DesktopScreenCast)
@@ -315,6 +316,7 @@ final class AppConfig {
                 android.content.pm.ApplicationInfo s = info(pm, STARTER);
                 if (s == null || s.uid != uid || !s.isPrivilegedApp()) throw new SecurityException("uid " + uid + ": only for the starter");
             }
+            if (method.equals("location")) return HostLocation.call(pkg, x);   // the location page and the network provider (HostLocation)
             android.content.pm.ApplicationInfo a = info(pm, pkg);
             if (a == null) throw new IllegalArgumentException("not installed: " + pkg);
             if (method.equals("file")) return file(pm, pkg, x);

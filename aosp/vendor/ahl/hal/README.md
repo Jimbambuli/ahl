@@ -74,24 +74,40 @@ on the system bus, and SensorFW's magnetometer where SensorFW runs), so AHL's pa
 | the sensors of a device are fixed, its features with them | the sensors the desktop has when the world starts are the HAL's list and the world's features (`device-world.sh`); a sensor that comes later is a dynamic sensor (the meta sensor, `SensorNotificationService`) |
 | the magnetometer and its driver | SensorFW's (sensord, `com.nokia.SensorService` on the system bus and its data socket `/run/sensord.sock`, as waydroid-sensors reads it; Linux phones run it, a PC desktop rarely): the magnetic field sensor (calibrated, the level of SensorFW's calibration as the accuracy) and the uncalibrated one (raw, the bias between the two), continuous, in µT (SensorFW's nT / 1000); their periods, range and resolution SensorFW's (`getAvailableIntervals`, `getAvailableDataRanges`), the time of a sample SensorFW's (CLOCK_MONOTONIC, as `elapsedRealtimeNanos`); one session of SensorFW while one of them is active, at the shorter period; a session SensorFW refuses fails the activation. With it the feature `android.hardware.sensor.compass`. iio-sensor-proxy has no raw field (its compass is a heading alone): no magnetometer from it. Without SensorFW nothing changes |
 
-## A HAL of AHL's own on AOSP's interface: the location
+## A HAL of AHL's own on AOSP's interface: the location (a named deviation of AHL 8.3 §8, decision F-R26 of 19.12.2026)
 
-On a device LocationManagerService's GNSS provider (`GnssLocationProvider`, unchanged) talks to the GNSS HAL
-(`android.hardware.gnss`, `IGnss/default`), and AOSP's FusedLocation fuses its locations. The location here is the
-desktop's: GeoClue's, through xdg-desktop-portal's location portal, natively and in a Flatpak alike. AOSP's example HAL
-(`android.hardware.gnss-service.example`) makes up satellites and a location; so AHL's GNSS HAL is its own implementation of
-the interface (`hal/gnss`, bionic, a sandbox of its own):
+On a device LocationManagerService has a network provider (a system app's service, `config_networkLocationProviderPackageName`)
+and a GNSS provider (`GnssLocationProvider`, unchanged) on the GNSS HAL (`android.hardware.gnss`, `IGnss/default`); AOSP's
+FusedLocation fuses them. Here the desktop's location is GeoClue's, through xdg-desktop-portal's location portal (natively and in
+a Flatpak alike); on a desktop it is mostly made of Wi-Fi networks or the IP address, a network provider's kind of location.
+The user can also set a place by hand (AHL Settings' location page: a world map in the package, a search of places by name
+at OpenStreetMap's Nominatim on the user's request).
 
 | On a device | In AHL |
 |---|---|
-| the vendor's GNSS HAL on its receiver | `android.hardware.gnss-service.ahl` (`IGnss` V6): `start` and `stop` as the provider calls them, a location with its accuracy, altitude, speed and bearing as far as the desktop has them, and the time it was determined; no capabilities, no satellites, no NMEA, no extension (measurements, navigation messages, batching, geofences, assistance data, power statistics, antenna: unsupported) |
-| the receiver itself | the location helper `ahl_location` (glibc, `native/location.c`) outside the HAL's sandbox, which starts the HAL with a socket (`ahl_location.h`): a session of the location portal while the HAL is started (exact accuracy asked, the provider's interval as GeoClue's time threshold), closed when it stops (GeoClue stops); in a Flatpak the portal asks the user at the first use and keeps the answer; never the place in a log |
-| a device has a receiver: the features `location` and `location.gps` | the features are there when the desktop has a location portal at the world's start (`device-world.sh`); whether GeoClue gives a location (there, the user's yes, the desktop's location services on) shows when an app asks: without it no location, as a receiver without a fix |
+| `android.hardware.location` and `.network` where the device has them | on every desktop (`product/ahl_x86_64/ahl_desktop.xml`), also without GeoClue or a portal: **the named deviation**. Reason: Google Play implies `location` from the location permissions and offers such apps no device without it (round R24: 169 of 541 apps of the corpus); a desktop without a location is a device whose location is unavailable |
+| the user's choice | one of three in AHL Settings (owner's decision of 19.12.2026): **desktop location** (the default): the desktop's location, the place set by hand while the desktop gives none; **place set by hand**: that place alone, no GPS; **place set by hand, also as GPS position**: that place for the network provider and the GPS alike |
+| the network provider: a system app's (Google's) | AHL Settings' service (`com.android.location.service.v3.NetworkLocationProvider`; the overlay names its package, `config_enableNetworkLocationOverlay` false). It reports what the broker gives it (`ahl.HostLocation`, through AppConfig's `location watch`): in the modes with the place set by hand that place with its accuracy (default 1 km); in the mode desktop the desktop's location as it comes (a session of the location portal while the provider wants locations, exact accuracy asked, GeoClue's accuracy), and the place set by hand while the desktop gives none (no portal or GeoClue, the desktop's no, nothing within 30 s); without either no location |
+| `android.hardware.location.gps` and the GNSS HAL: the device's receiver | only (a) in the mode "place set by hand, also as GPS position": the GPS provider reports that place, its altitude (the page's field) and a receiver's accuracy (5 m), the network provider the same place; or (b) in the mode desktop where GeoClue gave the broker a location of a satellite receiver (its `Description` "GPS GGA", "GPS RMC", "GPS GGA+RMC", which geoclue's `gclue_location_create_from_nmeas` gives the locations of its sources modem GPS and NMEA alone; Wi-Fi, IP and a static place have others): from the world's next start the GPS provider reports the desktop's satellite locations (those alone), the network provider all of the desktop's. Never in the mode "place set by hand" (the network's place and the GPS's never differ). Otherwise no GPS feature and no GNSS HAL (`ahl.Hals` declares `IGnss/default` with the feature alone), also where the desktop has a location portal |
+| the vendor's GNSS HAL on its receiver | `android.hardware.gnss-service.ahl` (`IGnss` V6, `hal/gnss`, bionic, a sandbox of its own): `start` and `stop` as the provider calls them, a location with its accuracy, altitude, speed and bearing as far as the source has them, and its time; no capabilities, no satellites, no NMEA, no extension (measurements, navigation messages, batching, geofences, assistance data, power statistics, antenna: unsupported) |
+| the receiver itself | the location helper `ahl_location` (glibc, `native/location.c`) outside the HAL's sandbox, which starts the HAL with a socket (`ahl_location.h`): (a) the place at the provider's interval, (b) a session of the location portal while the HAL is started, nothing in the mode "place set by hand"; it reads the broker's file again while the HAL runs, a change acts at once; never the place in a log |
+| the features of a device are fixed | they are fixed at the world's start: a change of the mode that changes the GPS feature is there with the world's next start (AHL Settings says so); the place and the locations of a change act at once |
 
-Named deviations: the desktop's location is whatever GeoClue has (a phone's GNSS receiver, or Wi-Fi and the network): Android
-sees it as its GNSS provider's, without satellites (`GnssStatus` never reports any); no network provider (no
-`NETWORK_PROVIDER`); Android's location switch is Android's (the desktop's location services and the user's answer act at
-the portal).
+The place set by hand, its accuracy (default 1 km), altitude, the mode and the broker's note of a satellite receiver are
+kept per world in `/data/system/ahl-location` (`ahl.HostLocation`). Named deviations beside the features: the GPS reports no
+satellites (`GnssStatus` never reports any); Android's location switch is Android's (the desktop's location services and the
+user's answer act at the portal); a desktop with a satellite receiver gets the GPS only after GeoClue gave one of its
+locations (the broker cannot ask GeoClue's sources through the portal, and a Flatpak has no right to talk to GeoClue itself).
+
+Expected CTS consequences (E, not run): `SystemFeaturesTest#testLocationFeatures` holds (network provider and
+`location.network` together; the GPS provider and `location.gps` together). With `location` on every desktop the location
+tests of `CtsLocationFineTestCases`, `CtsLocationCoarseTestCases` and `CtsLocationNoneTestCases` become applicable; those that
+need a location of the network provider fail on a desktop that gives none and has no place set by hand ("technically open",
+none relabelled "not applicable", 8.3 §11); `CtsLocationGnssTestCases` are skipped without the GPS feature
+(`TestUtils.deviceHasGpsFeature`) and with the GPS see one without satellites (as before). Tests: part `location`
+(each mode with and without a portal, with and without a satellite receiver of the fake GeoClue: features and which provider
+reports which place), part `contract`, the Flatpak's case
+`location`.
 
 ## A HAL of AHL's own on AOSP's library: the modem
 

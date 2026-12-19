@@ -1,18 +1,24 @@
 /*
- * ahl_location: the location helper of AHL's GNSS HAL (AHL 8.3 §8 Hardware: GeoClue). The HAL is AHL's own implementation of
- * AOSP's GNSS HAL interface in a sandbox of its own (bionic, no bus: aosp/vendor/ahl/hal/gnss/Gnss.cpp); it gets the
- * desktop's location from this helper over a socket (protocol ahl_location.h).
+ * ahl_location: the location helper of AHL's GNSS HAL (AHL 8.3 §8 Hardware: GeoClue; decision F-R26 of 19.12.2026). The HAL
+ * is AHL's own implementation of AOSP's GNSS HAL interface in a sandbox of its own (bionic, no bus:
+ * aosp/vendor/ahl/hal/gnss/Gnss.cpp); it gets its locations from this helper over a socket (protocol ahl_location.h).
  *
- *   ahl_location                    prints "location" if the desktop has a location portal (org.freedesktop.portal.Location
- *                                   on the session bus): the hardware feature a world starts with (device-world.sh)
  *   ahl_location FD PROGRAM ARG...  starts PROGRAM (box.sh hal: the HAL's sandbox) with one end of a socket pair at FD and
  *                                   serves the other end until PROGRAM's side closes
  *
- * The desktop's location is GeoClue's, through xdg-desktop-portal's location portal, natively and in a Flatpak alike (the
- * portal asks the user for a Flatpak's first use and keeps the answer; a program of the host gets it without a question): a
- * session of the portal while the HAL wants locations (CreateSession with the HAL's interval as GeoClue's time threshold,
- * Start, every LocationUpdated a fix), closed when it wants none (GeoClue stops). Accuracy is asked as exact; the portal
- * lowers it to what the user allowed. No location of its own: without the portal, GeoClue or the user's yes there is none.
+ The world has the GNSS HAL (the GPS) only when it is its GPS (device-world.sh, ahl.Hals): AHL Settings' choice "place
+ * set by hand, also as GPS" (mode gps), or "desktop location" (mode desktop) with a satellite receiver of the desktop. What it
+ * reports, as the broker keeps it in /data/system/ahl-location (ahl.HostLocation, AHL_LOCATION_CONF; read again while the HAL
+ * wants locations, so a change acts at once):
+ *  - mode gps (and a place): the place set by hand, its altitude, a receiver's accuracy (AHL_LOCATION_GPS_ACCURACY), at the
+ *    HAL's interval: the same place as the world's network provider (owner's decision of 19.12.2026), never the desktop's;
+ *  - mode manual: nothing (the place is the network provider's alone: the network's place and the GPS's never differ);
+ *  - mode desktop: the desktop's satellite locations: GeoClue's through xdg-desktop-portal's location portal (a session while the HAL
+ *    wants locations, its interval as GeoClue's time threshold, exact accuracy asked; the portal asks a Flatpak's user at the
+ *    first use and keeps the answer), only those GeoClue made of a receiver's sentences (Description "GPS GGA", "GPS RMC",
+ *    "GPS GGA+RMC": geoclue's gclue_location_create_from_nmeas, sources modem GPS and NMEA); GeoClue's others (Wi-Fi, IP, a
+ *    static place) are the network provider's, not a receiver's.
+ * Never the place in a log.
  */
 #define _GNU_SOURCE
 #include <fcntl.h>
@@ -45,6 +51,31 @@ static gchar* session;       /* the portal's session (NULL: none) */
 static uint32_t started;     /* the interval of the session that runs */
 static guint fixes, response;   /* signal subscriptions */
 static uint32_t serial;      /* for the tokens */
+static guint tick, check;    /* the place's timer (mode gps), the file's check while wanted */
+enum { DESKTOP, MANUAL, GPS };
+static int32_t mode = -1;    /* the source: the desktop's receiver, none (the place is the network provider's alone), the place */
+static struct ahl_location_msg place;   /* the place set by hand, as a fix */
+
+/* the broker's file: mode gps with a place: the place set by hand is the GPS's (place); manual: none; else the desktop's */
+static int32_t read_conf(void) {
+    g_autofree gchar* text = NULL;
+    const char* conf = getenv("AHL_LOCATION_CONF");   /* box.sh: the world's /data/system/ahl-location */
+    if (conf == NULL || !g_file_get_contents(conf, &text, NULL, NULL)) return DESKTOP;
+    int32_t m = DESKTOP;
+    bool lat = false, lon = false;
+    struct ahl_location_msg p = {.type = AHL_LOCATION_FIX, .accuracy = AHL_LOCATION_GPS_ACCURACY};
+    g_auto(GStrv) lines = g_strsplit(text, "\n", -1);
+    for (gchar** l = lines; *l != NULL; l++) {
+        if (strcmp(*l, "mode gps") == 0) m = GPS;
+        else if (strcmp(*l, "mode manual") == 0) m = MANUAL;
+        else if (g_str_has_prefix(*l, "lat ")) { p.latitude = g_ascii_strtod(*l + 4, NULL); lat = true; }
+        else if (g_str_has_prefix(*l, "lon ")) { p.longitude = g_ascii_strtod(*l + 4, NULL); lon = true; }
+        else if (g_str_has_prefix(*l, "alt ")) { p.altitude = g_ascii_strtod(*l + 4, NULL); p.has |= AHL_LOCATION_HAS_ALTITUDE; }
+    }
+    if (m != DESKTOP && !(lat && lon)) return MANUAL;   /* no place: none */
+    place = p;
+    return m;
+}
 
 static void send_msg(const struct ahl_location_msg* m) {
     if (send(sock, m, sizeof *m, MSG_NOSIGNAL) != (ssize_t)sizeof *m) perror("ahl_location: send");
@@ -64,6 +95,11 @@ static void on_fix(GDBusConnection* c, const gchar* sender, const gchar* path, c
     double v;
     guint64 sec = 0, usec = 0;
     if (!g_variant_lookup(l, "Latitude", "d", &m.latitude) || !g_variant_lookup(l, "Longitude", "d", &m.longitude)) return;
+    const gchar* d = NULL;
+    if (!g_variant_lookup(l, "Description", "&s", &d) || !g_str_has_prefix(d, "GPS ")) {   /* not a receiver's: the network provider's */
+        fprintf(stderr, "ahl_location: a location of the desktop not of a satellite receiver: not the GPS's\n");
+        return;
+    }
     if (!g_variant_lookup(l, "Accuracy", "d", &m.accuracy)) m.accuracy = 0;
     if (g_variant_lookup(l, "Altitude", "d", &v) && v != -DBL_MAX) { m.altitude = v; m.has |= AHL_LOCATION_HAS_ALTITUDE; }   /* GeoClue's unknown: -G_MAXDOUBLE */
     if (g_variant_lookup(l, "Speed", "d", &v) && v >= 0) { m.speed = v; m.has |= AHL_LOCATION_HAS_SPEED; }                     /* unknown: -1 */
@@ -151,7 +187,42 @@ static void on_portal_gone(GDBusConnection* c, const gchar* name, gpointer data)
     g_clear_pointer(&session, g_free);
 }
 static void on_portal(GDBusConnection* c, const gchar* name, const gchar* owner, gpointer data) {
-    if (wanted && session == NULL) start_session();
+    if (wanted && mode == DESKTOP && session == NULL) start_session();
+}
+
+static gboolean on_tick(gpointer data) {
+    place.time_ms = g_get_real_time() / 1000;
+    fprintf(stderr, "ahl_location: the place set by hand (accuracy %.0f m)\n", place.accuracy);
+    send_msg(&place);
+    return G_SOURCE_CONTINUE;
+}
+
+static void stop_tick(void) { if (tick) { g_source_remove(tick); tick = 0; } }
+
+/* the source the file says while the HAL wants locations: the place at the HAL's interval, none, or the portal's session */
+static void apply(void) {
+    const int32_t was = mode;
+    mode = read_conf();
+    if (mode != DESKTOP) close_session();
+    if (mode == GPS) {
+        if (tick == 0 || was != GPS) { stop_tick(); state(1); on_tick(NULL); tick = g_timeout_add(interval < 1000 ? 1000 : interval, on_tick, NULL); }
+        return;
+    }
+    stop_tick();
+    if (mode == MANUAL) { if (was != MANUAL) fprintf(stderr, "ahl_location: the place set by hand is the network provider's alone: no GPS location\n"); return; }
+    if (bus == NULL) state(2);
+    else if (session == NULL) start_session();
+    else if (started != interval) { close_session(); start_session(); }
+}
+
+static gboolean on_check(gpointer data) {
+    const int32_t was = mode;
+    const struct ahl_location_msg old = place;
+    const int32_t now = read_conf();
+    if (now != was || (now == GPS && (old.latitude != place.latitude || old.longitude != place.longitude || old.altitude != place.altitude || old.has != place.has))) {
+        stop_tick(); mode = -1; apply();   /* another source or another place: from anew */
+    }
+    return G_SOURCE_CONTINUE;
 }
 
 static gboolean on_hal(gint fd, GIOCondition condition, gpointer data) {
@@ -159,12 +230,15 @@ static gboolean on_hal(gint fd, GIOCondition condition, gpointer data) {
     const ssize_t n = recv(sock, &m, sizeof m, MSG_DONTWAIT);
     if (n != (ssize_t)sizeof m) { g_main_loop_quit(loop); return G_SOURCE_REMOVE; }   /* the HAL ended */
     if (m.type == AHL_LOCATION_START) {
+        const bool restart = interval != m.interval;
         wanted = true; interval = m.interval;
-        if (bus == NULL) state(2);
-        else if (session == NULL) start_session();
-        else if (started != interval) { close_session(); start_session(); }
+        if (restart) stop_tick();
+        apply();
+        if (check == 0) check = g_timeout_add_seconds(2, on_check, NULL);
     } else if (m.type == AHL_LOCATION_STOP) {
         wanted = false;
+        stop_tick();
+        if (check) { g_source_remove(check); check = 0; }
         if (bus != NULL) close_session();
     }
     return G_SOURCE_CONTINUE;
@@ -179,18 +253,7 @@ static GDBusConnection* session_bus(void) {
 }
 
 int main(int argc, char** argv) {
-    if (argc == 1) {   /* the portal's version: it has the interface (activated as by any client) */
-        g_autoptr(GDBusConnection) b = session_bus();
-        if (b == NULL) return 0;
-        g_autoptr(GError) error = NULL;
-        g_autoptr(GVariant) v = g_dbus_connection_call_sync(b, PORTAL, OBJECT, "org.freedesktop.DBus.Properties", "Get",
-                                                            g_variant_new("(ss)", LOCATION, "version"), G_VARIANT_TYPE("(v)"),
-                                                            G_DBUS_CALL_FLAGS_NONE, 5000, NULL, &error);
-        if (v != NULL) puts("location");
-        else fprintf(stderr, "ahl_location: no location portal: %s\n", error->message);
-        return 0;
-    }
-    if (argc < 3) { fprintf(stderr, "usage: ahl_location [FD PROGRAM ARG...]\n"); return 2; }
+    if (argc < 3) { fprintf(stderr, "usage: ahl_location FD PROGRAM ARG...\n"); return 2; }
     const int32_t fd = atoi(argv[1]);
     int32_t sv[2];
     if (fd < 3 || socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv) != 0) { perror("ahl_location"); return 1; }
