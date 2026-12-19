@@ -1,9 +1,11 @@
-// AHL's GNSS HAL (AHL 8.3 §8 Hardware: GeoClue): AOSP's GNSS HAL interface (android.hardware.gnss, IGnss/default), whose
-// locations are the desktop's. LocationManagerService's GNSS provider (GnssLocationProvider, unchanged) starts and stops it as
-// on a device; its locations come from the location helper (native/location.c: GeoClue through the location portal), which
-// starts this HAL with a socket at AHL_LOCATION_FD (ahl_location.h).
+// AHL's GNSS HAL (AHL 8.3 §8 Hardware: GeoClue; decision F-R26): AOSP's GNSS HAL interface (android.hardware.gnss,
+// IGnss/default), the world's GPS where it has one (ahl.Hals declares it with the feature android.hardware.location.gps
+// alone). LocationManagerService's GNSS provider (GnssLocationProvider, unchanged) starts and stops it as on a device; its
+// locations come from the location helper (native/location.c: the place set by hand in AHL Settings with the switch "also as
+// GPS", else the desktop's satellite receiver through GeoClue's location portal), which starts this HAL with a socket at
+// AHL_LOCATION_FD (ahl_location.h).
 //
-// The desktop tells a location, its accuracy and its time, nothing of satellites: the HAL has no capabilities and no
+// The helper tells a location, its accuracy and its time, nothing of satellites: the HAL has no capabilities and no
 // extension (no measurements, navigation messages, satellite status, NMEA, batching, geofences, assistance data or power
 // statistics: the calls for them fail as unsupported), and reports no satellites. A location the desktop has not given is
 // never made up.
@@ -44,7 +46,7 @@ class Gnss : public BnGnss {
             mCallback = callback;
         }
         callback->gnssSetCapabilitiesCb(0);
-        callback->gnssSetSystemInfoCb({.yearOfHw = 0, .name = "AHL: the desktop's location (GeoClue)"});
+        callback->gnssSetSystemInfoCb({.yearOfHw = 0, .name = "AHL: the place set by hand or the desktop's receiver"});
         callback->gnssSetSignalTypeCapabilitiesCb({});
         return ScopedAStatus::ok();
     }
@@ -116,7 +118,7 @@ class Gnss : public BnGnss {
         ahl_location_msg m;
         while (recv(AHL_LOCATION_FD, &m, sizeof m, 0) == ssize_t(sizeof m)) {
             if (m.type == AHL_LOCATION_STATE) {
-                LOG(INFO) << "the desktop's location " << (m.interval == 1 ? "started" : m.interval == 0 ? "refused" : "failed");
+                LOG(INFO) << "the location " << (m.interval == 1 ? "started" : m.interval == 0 ? "refused" : "failed");
                 continue;
             }
             if (m.type != AHL_LOCATION_FIX) continue;

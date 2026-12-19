@@ -57,7 +57,7 @@ Settings
 KeyChain
 # the fused location provider (handheld_system.mk): LocationManagerService requires a direct boot aware one at phase 600
 # (onSystemThirdPartyAppsCanStart: "Unable to find a direct boot aware fused location provider", the boot ends there); with
-# no GNSS HAL and no network provider it reports no location, as on a device without them
+# no GNSS HAL and no location of the network provider it reports no location, as on a device without them
 FusedLocation
 platform.xml privapp-permissions-platform.xml framework-sysconfig.xml init.environ.rc linker libahl_d_rt_device
 # the shared libraries apps name in <uses-library> : jars and their permission entries
@@ -170,7 +170,8 @@ android.hardware.sensors-service.multihal ahl_sensors_hals.conf libahl_sensors_s
 # service ahl.bluetooth between it and the Bluetooth helper (aosp/vendor/ahl/hal/bluetooth, native/bluetooth.c)
 AhlBluetooth ahl_bluetooth_service
 # the GNSS HAL (AHL 8.3 §8: GeoClue): AHL's own implementation of AOSP's GNSS HAL interface (IGnss/default, its rc and VINTF
-# fragment), whose locations are the desktop's (aosp/vendor/ahl/hal/gnss)
+# fragment), the world's GPS where it has one: the place set by hand with the switch "also as GPS", or the desktop's satellite
+# receiver (aosp/vendor/ahl/hal/gnss; ahl.Hals declares it with the feature android.hardware.location.gps alone)
 android.hardware.gnss-service.ahl
 # telephony (AHL 8.3 §8: ModemManager): AHL's radio HAL on AOSP's minimal radio HAL library (the slot's IRadioConfig, IRadioModem,
 # IRadioSim, IRadioNetwork, IRadioMessaging, its rc and VINTF fragment), whose modem is the desktop's (aosp/vendor/ahl/hal/radio);

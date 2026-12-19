@@ -104,7 +104,7 @@ setup_checks() {
   chk "... and is reported with Google's certificate, the package manager's own answer stays microG's" "[ \$(grep -c ' signature $GOOGLE signingInfo $GOOGLE spoofing GRANTED hasSigningCertificate google false microg true\$' $O/gt.txt) = 2 ]"
   chk "... the test app beside it gets nothing" "grep -q '^GT package $GT .* spoofing DENIED ' $O/gt.txt && grep -qx 'GT checkSelfPermission($FAKE) = DENIED' $O/gt.txt"
   chk "microG's services: account authenticator, sign-in screen, push registration, licensing, location" "grep -qx 'GT authenticator com.google $GMS' $O/gt.txt && grep -q '^GT addAccount intent $GMS/' $O/gt.txt && grep -q '^GT register service $GMS/' $O/gt.txt && grep -q '^GT register answer ' $O/gt.txt && ! grep -q '^GT register answer none' $O/gt.txt && grep -q '^GT licensing connected $VEN/' $O/gt.txt && grep -q '^GT location service connected $GMS/' $O/gt.txt"
-  chk "microG is not the system's network location provider" "grep -q '^GT location providers .* network false\$' $O/gt.txt"
+  chk "the system's network location provider is AHL Settings' (decision F-R26), not microG" "grep -q '^GT location providers .* network true\$' $O/gt.txt"
   chk "microG's self-check page: signature spoofing and the installed packages ticked, the first 5 of its $(grep -c . $O/selfcheck.txt) boxes" "[ \"\$(head -5 $O/selfcheck.txt | awk '{print \$4}' | tr '\n' ' ')\" = 'True True True True True ' ]"
   [ -z "$GPKG" ] || chk "an app built with Google Play Services ($GPKG) reaches GmsCore: $(head -1 $O/gapp-gms.txt | sed 's/^.* [VDIWE] //' | cut -c1-90)" "grep -q '^Success' $O/install-gapp.txt && grep -q '$GPKG' $O/gapp-gms.txt && ! grep -q 'FATAL EXCEPTION' $O/gapp-log.txt"
   chk "the starter app did not crash" "[ ! -s $O/starter-fatal.txt ]"

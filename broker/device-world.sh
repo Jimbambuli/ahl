@@ -65,16 +65,18 @@ done
 # (powered: Android's Bluetooth starts as the desktop's is). An adapter that comes later is there with the world's next start.
 : > $V/bluetooth
 [ -x $N/bin/ahl_bluetooth ] && env -u LD_PRELOAD -u LD_LIBRARY_PATH timeout 10 $N/bin/ahl_bluetooth > $V/bluetooth 2>> $V/bluetooth.log || true
-# Location (AHL 8.3 §8: GeoClue): the desktop's location is GeoClue's through the location portal (the location helper,
-# native/location.c). With a location portal now the world starts with the hardware features android.hardware.location and
-# android.hardware.location.gps (frameworks/native/data/etc/android.hardware.location.gps.xml): LocationManagerService then
-# has its GNSS provider on AHL's GNSS HAL (aosp/vendor/ahl/hal/gnss), and AOSP's FusedLocation fuses it. Without the portal
-# (or the helper): neither feature nor provider, as a device without them. Whether the desktop gives a location (GeoClue
-# there, the user's yes in a Flatpak, the desktop's location services on) is asked when an app wants one, not here: a
-# portal that refuses gives no location, as a receiver without a fix
-: > $V/location
-[ -x $N/bin/ahl_location ] && env -u LD_PRELOAD -u LD_LIBRARY_PATH timeout 10 $N/bin/ahl_location > $V/location 2>> $V/location.log || true
-if grep -qx location $V/location; then mkdir -p $WP/product/etc/permissions
+# Location (AHL 8.3 §8: GeoClue; decision F-R26 of 19.12.2026): android.hardware.location and .network are the product's
+# (ahl_desktop.xml): the network provider is AHL Settings', with the desktop's location (GeoClue through the location portal)
+# or the place set by hand there, as the user chose there (broker: ahl.HostLocation, which keeps it in
+# /data/system/ahl-location: mode desktop (the default), manual, gps). The GPS (android.hardware.location.gps,
+# frameworks/native/data/etc/android.hardware.location.gps.xml, and AHL's GNSS HAL, which ahl.Hals declares with it alone)
+# only with mode gps and a place (the GPS provider reports the place set by hand, as the network provider does), or with mode
+# desktop where the desktop's GeoClue gave a location of a satellite receiver (gnss 1, noted by the broker: the GPS provider
+# reports the desktop's satellite locations); else no GPS feature, also where the desktop has a location portal (mode manual:
+# never, so that the network's place and the GPS's never differ). A change of the mode is there with the world's next start
+LF=$AHL_SYS/system/ahl-location
+if [ -f $LF ] && { { grep -qx 'mode gps' $LF && grep -q '^lat ' $LF && grep -q '^lon ' $LF; } || { ! grep -q '^mode ' $LF && grep -qx 'gnss 1' $LF; }; }; then
+  mkdir -p $WP/product/etc/permissions
   printf '<permissions>\n    <feature name="android.hardware.location" />\n    <feature name="android.hardware.location.gps" />\n</permissions>\n' \
     > $WP/product/etc/permissions/android.hardware.location.gps.xml; fi
 # Fingerprint (AHL 8.3 §8: fprintd): the desktop's fingerprint reader is fprintd's (the fingerprint helper, native/fprint.c).

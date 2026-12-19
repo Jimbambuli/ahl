@@ -10,12 +10,12 @@
 #    the test app still gets nothing;
 #  - what an app with Play Services asks microG for (gmstest, public SDK): the account authenticator "com.google" and its
 #    sign-in screen, the push registration, Play licensing, the location service of Play Services; microG, a user's app,
-#    is not the system's network location provider, nor is an app's own;
+#    is not the system's network location provider, nor is an app's own (AHL Settings' is, which the stand-in has not);
 #  - microG's own self-check page: every check of signature spoofing and of the installed packages is ticked.
 # usage: microg.sh TREE OUTDIR MICROG    MICROG: the directory with the two APKs (their SHA-256 below, as the repository's
 #   index names them); exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; MG=$3; world_init "$1" "$2" desktop -- "$@"
-A=$B VD=$B/viewdump.py; . $B/microgcheck.sh
+A=$B VD=$B/viewdump.py MG_NET=false; . $B/microgcheck.sh   # the starter app's stand-in: no network location provider
 mglog() { applog $P; }
 mgshot() { spectacle -b -n -f -o $O/shot-$1.png > /dev/null 2>&1; }
 chk "microG's APKs are the repository's (SHA-256)" microg_apks

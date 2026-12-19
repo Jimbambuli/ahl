@@ -17,7 +17,8 @@ import android.widget.TextView;
 
 /** The location as an app sees it (public SDK only). Every step is a line "LOC ..." in the log. Started with the extra
  *  "mode": "list" names the providers, the features, the location switch and the GNSS's model; without it the app asks the
- *  GNSS provider and the fused provider for locations every second and watches the GNSS status.
+ *  network provider, the GNSS provider (where there are) and the fused provider for locations every second and watches the
+ *  GNSS status.
  *  A new intent with "do": "stop" removes the requests, "listen" makes them again. */
 public class Main extends Activity {
     static final String TAG = "loctest";
@@ -38,6 +39,7 @@ public class Main extends Activity {
 
     static final LocationListener GPS = l -> out("location gps " + fmt(l));
     static final LocationListener FUSED = l -> out("location fused " + fmt(l));
+    static final LocationListener NETWORK = l -> out("location network " + fmt(l));
     static final GnssStatus.Callback STATUS = new GnssStatus.Callback() {
         @Override public void onStarted() { out("gnss started"); }
         @Override public void onStopped() { out("gnss stopped"); }
@@ -56,7 +58,7 @@ public class Main extends Activity {
     @Override protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
         String d = i.getStringExtra("do");
-        if ("stop".equals(d)) { lm.removeUpdates(GPS); lm.removeUpdates(FUSED); lm.unregisterGnssStatusCallback(STATUS); listening = false; out("stopped"); }
+        if ("stop".equals(d)) { lm.removeUpdates(GPS); lm.removeUpdates(FUSED); lm.removeUpdates(NETWORK); lm.unregisterGnssStatusCallback(STATUS); listening = false; out("stopped"); }
         else if ("listen".equals(d) && !listening) listen();
     }
 
@@ -75,8 +77,12 @@ public class Main extends Activity {
     void listen() {
         Looper main = Looper.getMainLooper();
         try {
-            lm.registerGnssStatusCallback(STATUS, new Handler(main));
-            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000, 0, GPS, main);
+            if (lm.hasProvider(LocationManager.GPS_PROVIDER)) {
+                lm.registerGnssStatusCallback(STATUS, new Handler(main));
+                lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000, 0, GPS, main);
+            } else out("no gps provider");
+            if (lm.hasProvider(LocationManager.NETWORK_PROVIDER)) lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 1000, 0, NETWORK, main);
+            else out("no network provider");
             // the fused provider with high accuracy: AOSP's FusedLocation takes the GNSS provider only for that (balanced: the network's)
             lm.requestLocationUpdates(LocationManager.FUSED_PROVIDER, new LocationRequest.Builder(1000).setQuality(LocationRequest.QUALITY_HIGH_ACCURACY).build(),
                     getMainExecutor(), FUSED);
