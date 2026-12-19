@@ -1,0 +1,23 @@
+#!/bin/sh
+# rmtree DIR...: removes directories safely: findmnt -R, every mount below DIR unmounted, then only rm --one-file-system;
+# if something stays mounted, nothing is removed (rc 1). If rm fails (e.g. a write-protected directory), u+w is set only
+# within the path (find -xdev, no symlinks, directories only) and rm is repeated; if something is left: a list on stderr, rc 1.
+# build puts $AHL_BASE/bin first on its PATH; make-ahl setup installs this file there.
+r=0
+for o in "$@"; do
+  [ -e "$o" ] || [ -L "$o" ] || continue
+  p=$(realpath -m "$o")
+  mps() { findmnt -rn -o TARGET 2>/dev/null | awk -v p="$p" 'index($0, p)==1 && (length($0)==length(p) || substr($0,length(p)+1,1)=="/")' | sort -r; }
+  for mp in $(mps); do fusermount3 -u "$mp" 2>/dev/null || umount "$mp" 2>/dev/null; done
+  if [ -n "$(mps)" ]; then echo "rmtree: $o still mounted, not removed" >&2; r=1; continue; fi
+  rm -rf --one-file-system "$o" 2>/dev/null && continue
+  if [ -d "$o" ] && [ ! -L "$o" ]; then
+    find "$o" -xdev -type d ! -perm -u+w -exec chmod u+w {} + 2>/dev/null
+    rm -rf --one-file-system "$o" 2>/dev/null && continue
+  fi
+  echo "rmtree: not removed (rc 1):" >&2
+  rm -rf --one-file-system "$o" 2>&1 | sed 's/^/  /' >&2
+  [ -e "$o" ] || [ -L "$o" ] && find "$o" -xdev 2>/dev/null | head -20 | sed 's/^/  left: /' >&2
+  r=1
+done
+exit $r

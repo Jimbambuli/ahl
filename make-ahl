@@ -1,0 +1,189 @@
+#!/bin/bash
+# make-ahl: AHL, the Flatpak io.github.Jimbambuli.AHL, built from this repository (README.md, "Building from source").
+#   make-ahl check     the build machine: commands, libraries, free space, memory (nothing is written)
+#   make-ahl setup     check, then the pinned sources and tools: AOSP 16 with repo (aosp/manifest.xml and
+#                      aosp/local_manifests), our AOSP patches applied (aosp/patches/series), virglrenderer
+#                      (components/venus.sh), the Flatpak SDK, Gradle and the Android SDK platform for AHL Settings, the
+#                      key AHL Settings is signed with (made once)
+#   make-ahl build     the components with build --no-smoke (AOSP's parts with Soong, the host's with Meson; a
+#                      component already in the store is reused), then AHL Settings with Gradle
+#   make-ahl package   the Flatpak with flatpak-builder: an OSTree repository and the bundle ahl-x86_64.flatpak
+#   make-ahl install   the bundle into the user's Flatpak installation (flatpak --user)
+#   make-ahl test [PARTS]  smoke parts of tests/smoke/parts (build --parts PARTS, default e2e); needs a desktop session's tools
+# Everything is written below AHL_BASE (default ~/ahl-build): work/ (the AOSP tree, the store of the components, build
+# directories, logs), tools/ (repo, Gradle, Android SDK), keys/, out/ (the results). Each command can be run again: what
+# is there and current is kept.
+# env: AHL_BASE; AHL_SETTINGS (default: the folder settings beside this one); AHL_SYNC_JOBS (repo sync -j, default 4);
+#   AHL_ACCEPT_ANDROID_SDK_LICENSES=1 (accept the Android SDK's licenses without a question); AHL_SETTINGS_KEYSTORE,
+#   AHL_SETTINGS_KEY_ALIAS, AHL_SETTINGS_KEY_PASSWORD_FILE (an existing key for AHL Settings instead of the one setup
+#   makes); AHL_BRANCH (the Flatpak's branch, default master). build's own variables (AHL_STORE, AHL_SLOTS, ...) as in build.
+set -eo pipefail
+R=$(cd "$(dirname "$0")" && pwd -P)
+export AHL_BASE=${AHL_BASE:-$HOME/ahl-build}
+export AHL_WORK=${AHL_WORK:-$AHL_BASE/work}
+C=$AHL_WORK X=${AHL_AOSP:-$AHL_WORK/aosp64} TL=$AHL_BASE/tools O=$AHL_BASE/out
+SET=${AHL_SETTINGS:-$R/../settings}
+# AOSP's JDK 21 (prebuilts/jdk/jdk21, pinned by aosp/manifest.xml): the broker's javac and d8, Gradle, keytool
+export AHL_JDK=${AHL_JDK:-$X/prebuilts/jdk/jdk21/linux-x86}
+export PATH=$AHL_BASE/bin:$PATH
+# pinned tools: repo's launcher and version, Gradle, the Android SDK's command line tools (sdkmanager)
+REPO_REV=v2.74.1 REPO_URL="https://gerrit.googlesource.com/git-repo/+/refs/tags/v2.74.1/repo?format=TEXT"
+REPO_SHA=34adaa763e3e87cee4d19f426d77163e21c96e6a9aa2fd74b83b1854162b33c3
+GRADLE=gradle-8.13 GRADLE_URL=https://services.gradle.org/distributions/gradle-8.13-bin.zip
+GRADLE_SHA=20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78
+CLT_URL=https://dl.google.com/android/repository/commandlinetools-linux-17093898_latest.zip   # cmdline-tools 24.0
+CLT_SHA=c71a5ad028f8cd0ed744b0876beb0007f93d082a7ba3e215685bb2b6420da9d3
+SDK_PACKAGES="platforms;android-36 build-tools;35.0.0"
+# the Flatpak's runtime and SDK (flatpak/io.github.Jimbambuli.AHL.yml), from Flathub
+FP_VER=$(sed -n "s/^runtime-version: *'\?\([^']*\)'\?/\1/p" $R/flatpak/io.github.Jimbambuli.AHL.yml)
+FLATHUB=https://dl.flathub.org/repo/flathub.flatpakrepo
+ID=io.github.Jimbambuli.AHL BR=${AHL_BRANCH:-master}
+
+say() { echo "make-ahl: $*"; }
+die() { echo "make-ahl: $*" >&2; exit 1; }
+# fetch URL FILE SHA256: downloaded once, checked
+fetch() {
+  [ -f "$2" ] && echo "$3  $2" | sha256sum -c --status && return 0
+  say "download $1"; curl -sSfL --retry 3 -o "$2.part" "$1" || die "download failed: $1"
+  [[ $1 == *format=TEXT ]] && { base64 -d < "$2.part" > "$2.dec" && mv "$2.dec" "$2.part"; }
+  echo "$3  $2.part" | sha256sum -c --status || die "checksum of $1 is not $3"
+  mv "$2.part" "$2"
+}
+
+# --- check
+# command, then the packages that have it: Fedora | Debian/Ubuntu
+NEED="git:git|git curl:curl|curl python3:python3|python3 rsync:rsync|rsync unzip:unzip|unzip zip:zip|zip xz:xz|xz-utils
+cc:gcc|gcc clang:clang|clang readelf:binutils|binutils meson:meson|meson ninja:ninja-build|ninja-build
+pkg-config:pkgconf-pkg-config|pkgconf wayland-scanner:wayland-devel|libwayland-dev flock:util-linux|util-linux
+findmnt:util-linux|util-linux flatpak:flatpak|flatpak"
+# pkg-config module, then its packages
+NEED_PC="wayland-client:wayland-devel|libwayland-dev wayland-protocols:wayland-protocols-devel|wayland-protocols
+vulkan:vulkan-loader-devel|libvulkan-dev libdrm:libdrm-devel|libdrm-dev epoxy:libepoxy-devel|libepoxy-dev
+gbm:mesa-libgbm-devel|libgbm-dev gio-unix-2.0:glib2-devel|libglib2.0-dev"
+# not required: without them a helper of the native component is not built natively (the Flatpak builds its own)
+OPT_PC="libva:libva-devel|libva-dev libavcodec:libavcodec-free-devel|libavcodec-dev libavutil:libavcodec-free-devel|libavutil-dev
+libjpeg:libjpeg-turbo-devel|libjpeg-dev libpipewire-0.3:pipewire-devel|libpipewire-0.3-dev"
+check() {
+  local e m n p miss= pmiss= fed= deb= opt= g
+  for e in $NEED; do n=${e%%:*}; p=${e#*:}; command -v $n > /dev/null || { miss="$miss $n"; fed="$fed ${p%|*}"; deb="$deb ${p#*|}"; }; done
+  if command -v pkg-config > /dev/null; then
+    for e in $NEED_PC; do m=${e%%:*}; p=${e#*:}; pkg-config --exists $m || { pmiss="$pmiss $m"; fed="$fed ${p%|*}"; deb="$deb ${p#*|}"; }; done
+    for e in $OPT_PC; do m=${e%%:*}; pkg-config --exists $m || opt="$opt $m"; done
+  fi
+  python3 -c 'import mako' 2> /dev/null || { pmiss="$pmiss python3-mako"; fed="$fed python3-mako"; deb="$deb python3-mako"; }
+  command -v flatpak-builder > /dev/null || say "no flatpak-builder: setup installs Flathub's org.flatpak.Builder instead (or: Fedora flatpak-builder, Debian flatpak-builder)"
+  command -v ccache > /dev/null || say "no ccache: builds again after a change take longer (Fedora/Debian: ccache)"
+  [ -z "$opt" ] || say "optional, missing:$opt (the native helpers that need them are built in the Flatpak only; PipeWire's headers then come from the Flatpak SDK)"
+  if [ -n "$miss$pmiss" ]; then
+    echo "make-ahl: missing:$miss$pmiss" >&2
+    echo "  Fedora:  sudo dnf install$(echo $fed | tr ' ' '\n' | sort -u | sed 's/^/ /' | tr -d '\n')" >&2
+    echo "  Debian:  sudo apt install$(echo $deb | tr ' ' '\n' | sort -u | sed 's/^/ /' | tr -d '\n')" >&2
+    return 1
+  fi
+  mkdir -p $AHL_BASE
+  g=$(df -BG --output=avail $AHL_BASE | tail -1 | tr -dc 0-9); m=$(awk '/^MemTotal:/ {print int($2 / 1048576)}' /proc/meminfo)
+  say "space: ${g} GB free at $AHL_BASE (a first build needs about 450 GB), memory: ${m} GB (32 GB at least, 64 GB recommended)"
+  [ $g -ge 450 ] || [ -d $X/.repo ] || say "WARNING: less than 450 GB free"
+  [ $m -ge 30 ] || say "WARNING: less than 32 GB of memory: AOSP's build may fail"
+  return 0
+}
+
+# --- setup
+repo_tool() { mkdir -p $C/bin; fetch "$REPO_URL" $C/bin/repo $REPO_SHA; chmod 755 $C/bin/repo; }
+aosp_sources() {
+  local v=
+  mkdir -p $X $C/home
+  command -v gpg > /dev/null || v=--no-repo-verify
+  # a standalone manifest: our pinned file is the manifest; every project at its commit, depth 1 (no history)
+  (cd $X && HOME=$C/home $C/bin/repo init -q --standalone-manifest -u file://$R/aosp/manifest.xml --repo-rev=$REPO_REV $v \
+    --no-use-superproject --depth=1 --no-clone-bundle) || die "repo init failed"
+  mkdir -p $X/.repo/local_manifests; rsync -rc --delete $R/aosp/local_manifests/ $X/.repo/local_manifests/
+  say "AOSP: repo sync of $(grep -c '<project' $R/aosp/manifest.xml) projects into $X (about 100 GB download the first time)"
+  (cd $X && HOME=$C/home $C/bin/repo sync -q -c --no-tags --no-clone-bundle --no-use-superproject --force-sync --fail-fast \
+    -j${AHL_SYNC_JOBS:-4}) || die "repo sync failed (run setup again: it goes on where it stopped)"
+  # our patches and modules, as build applies them (components/aosp.sh)
+  ( R=$R X=$X C=$C; source $R/components/aosp.sh; sync_manifest && apply_series && check_no_aosp_sed && sync_vendor ) \
+    || die "the AOSP patches do not apply"
+  say "AOSP: $(wc -l < $R/aosp/patches/series) patches applied"
+}
+virgl_source() {
+  local VR VR_URL VR_TAG VR_COMMIT
+  eval "$(R=$R C=$C; source $R/components/venus.sh; declare -p VR VR_URL VR_TAG VR_COMMIT)"
+  [ -d $VR/.git ] || { mkdir -p ${VR%/*}; git clone -q --depth 1 --branch $VR_TAG $VR_URL $VR || die "clone of $VR_URL failed"; }
+  [ "$(git -C $VR rev-parse $VR_TAG^{commit})" = $VR_COMMIT ] || die "$VR: tag $VR_TAG is not $VR_COMMIT"
+}
+flatpak_sdk() {
+  flatpak --user remote-add --if-not-exists flathub $FLATHUB
+  flatpak --user install -y --noninteractive flathub org.freedesktop.Platform//$FP_VER org.freedesktop.Sdk//$FP_VER
+  command -v flatpak-builder > /dev/null || flatpak --user install -y --noninteractive flathub org.flatpak.Builder
+}
+settings_tools() {
+  mkdir -p $TL
+  fetch $GRADLE_URL $TL/$GRADLE-bin.zip $GRADLE_SHA
+  [ -x $TL/$GRADLE/bin/gradle ] || (cd $TL && unzip -q $GRADLE-bin.zip)
+  local S=$TL/android-sdk
+  fetch $CLT_URL $TL/cmdline-tools.zip $CLT_SHA
+  [ -x $S/cmdline-tools/latest/bin/sdkmanager ] || { rm -rf $S/cmdline-tools; mkdir -p $S/cmdline-tools; (cd $S/cmdline-tools && unzip -q $TL/cmdline-tools.zip && mv cmdline-tools latest); }
+  local sm="$S/cmdline-tools/latest/bin/sdkmanager --sdk_root=$S"
+  if [ "${AHL_ACCEPT_ANDROID_SDK_LICENSES:-}" = 1 ]; then { yes 2> /dev/null || :; } | JAVA_HOME=$AHL_JDK $sm --licenses > /dev/null
+  elif [ -t 0 ]; then JAVA_HOME=$AHL_JDK $sm --licenses
+  else [ -f $S/licenses/android-sdk-license ] || die "the Android SDK's licenses: run setup in a terminal, or with AHL_ACCEPT_ANDROID_SDK_LICENSES=1"; fi
+  JAVA_HOME=$AHL_JDK $sm $SDK_PACKAGES > $TL/sdkmanager.log || { tail -5 $TL/sdkmanager.log; die "sdkmanager failed"; }
+}
+# AHL Settings' key: a PKCS12 key store of this machine, made once; the password in a file beside it (only for its user)
+settings_key() {
+  [ -n "${AHL_SETTINGS_KEYSTORE:-}" ] && return 0
+  local K=$AHL_BASE/keys
+  [ -f $K/ahl-settings.p12 ] && return 0
+  mkdir -p $K; chmod 700 $K
+  (umask 077; head -c 24 /dev/urandom | base64 | tr -d '/+=' > $K/ahl-settings.pass)
+  $AHL_JDK/bin/keytool -genkeypair -keystore $K/ahl-settings.p12 -storetype PKCS12 -storepass:file $K/ahl-settings.pass \
+    -alias ahl-settings -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=AHL Settings, O=local build" > /dev/null
+  say "AHL Settings' key: $K/ahl-settings.p12 (keep it: an update signed with another key is a new certificate, README.md)"
+}
+settings_key_env() {
+  export AHL_SETTINGS_KEYSTORE=${AHL_SETTINGS_KEYSTORE:-$AHL_BASE/keys/ahl-settings.p12}
+  export AHL_SETTINGS_KEY_ALIAS=${AHL_SETTINGS_KEY_ALIAS:-ahl-settings}
+  export AHL_SETTINGS_KEY_PASSWORD_FILE=${AHL_SETTINGS_KEY_PASSWORD_FILE:-$AHL_BASE/keys/ahl-settings.pass}
+}
+# PipeWire's headers for the native component where the machine has none: the Flatpak SDK's (components/native.sh)
+pw_include() {
+  pkg-config --exists libpipewire-0.3 2> /dev/null && return 0
+  local s; s=$(flatpak --user info --show-location org.freedesktop.Sdk//$FP_VER 2> /dev/null) || return 0
+  export AHL_PW_INC=${AHL_PW_INC:-$s/files/include}
+}
+
+case $1 in
+  check) check;;
+  setup)
+    t=$(date +%s); check
+    mkdir -p $AHL_BASE/bin; install -m755 $R/tools/rmtree $AHL_BASE/bin/rmtree
+    repo_tool; aosp_sources; virgl_source; flatpak_sdk; settings_tools; settings_key
+    say "setup done in $(( $(date +%s) - t )) s";;
+  build)
+    t=$(date +%s); pw_include
+    [ -d $X/.repo ] || die "no AOSP tree at $X: make-ahl setup first"
+    bash $R/build --no-smoke
+    [ -d $SET/app ] || die "no AHL Settings at $SET (AHL_SETTINGS)"
+    settings_key_env
+    say "AHL Settings: Gradle"
+    (cd $SET && JAVA_HOME=$AHL_JDK ANDROID_HOME=$TL/android-sdk GRADLE_USER_HOME=$AHL_BASE/gradle-home \
+      nice -n 10 $TL/$GRADLE/bin/gradle --no-daemon -q :app:assembleDebug) || die "AHL Settings: Gradle failed"
+    mkdir -p $O; cp $SET/app/build/outputs/apk/debug/app-debug.apk $O/ahl-settings.apk
+    say "build done in $(( $(date +%s) - t )) s: tree $C/tree-x86_64, AHL Settings $O/ahl-settings.apk";;
+  package)
+    t=$(date +%s)
+    [ -f $O/ahl-settings.apk ] && [ -d $C/tree-x86_64/broker ] || die "make-ahl build first"
+    o=${FB_OPTS:-}; [ -w /dev/fuse ] || o="$o --disable-rofiles-fuse"   # rofiles-fuse needs /dev/fuse (not in a container)
+    mkdir -p $O; FB_STARTER=$O/ahl-settings.apk FB_NO_INSTALL=1 FB_REPO=$O/repo FB_STATE=$C/flatpak-state FB_OPTS=$o \
+      bash $R/flatpak/build.sh $C/tree-x86_64 $C/flatpak $BR
+    mv $C/flatpak/ahl-$(uname -m).flatpak $O/
+    say "package done in $(( $(date +%s) - t )) s: $O/ahl-$(uname -m).flatpak (branch $BR), repository $O/repo";;
+  install)
+    [ -f $O/ahl-$(uname -m).flatpak ] || die "make-ahl package first"
+    flatpak --user remote-add --if-not-exists flathub $FLATHUB
+    flatpak --user install -y --noninteractive --reinstall $O/ahl-$(uname -m).flatpak
+    say "installed: flatpak run $ID//$BR";;
+  test) shift; pw_include; bash $R/build --parts ${1:-e2e};;
+  *) sed -n '2,/^set -eo/p' $0 | sed '$d; s/^# \{0,1\}//'; exit 2;;
+esac
