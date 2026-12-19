@@ -12,9 +12,11 @@ import java.util.TreeMap;
 
 /**
  * The look of the desktop's own title bars, for the world's window bars (WindowBar; AHL 8.3 §13 stage 5 "desktop style", its
- * part for the bars brought forward): read from the Settings portal (org.freedesktop.portal.Settings ReadAll, SettingChanged
- * from then on), only reading, on the session bus that every sandbox may talk to the portal on (Flatpak's D-Bus proxy lets a
- * sandbox talk to org.freedesktop.portal.*: no right of the manifest). As GTK and Qt programs take it in a sandbox:
+ * part for the bars brought forward): read from the Settings portal (org.freedesktop.portal.Settings ReadAll, again on each
+ * SettingChanged: KDE's portal tells only some keys of a change of the color scheme, color-scheme, accent-color and [General]
+ * ColorScheme, not the colors of kdeglobals that change with them, measured with xdg-desktop-portal-kde 6.8.4), only reading,
+ * on the session bus that every sandbox may talk to the portal on (Flatpak's D-Bus proxy lets a sandbox talk to
+ * org.freedesktop.portal.*: no right of the manifest). As GTK and Qt programs take it in a sandbox:
  * <ul>
  * <li>KDE (the portal's kde backend gives out kdeglobals, org.kde.kdeglobals.GROUP): KWin's Breeze title bar. Its colors are
  *     the color scheme's Colors:Header, active and [Inactive] (without them [WM] active/inactiveBackground and -Foreground);
@@ -82,6 +84,13 @@ final class DesktopLook {
     private static String why;   // what changed since the look was made last (null: nothing)
     private static Runnable changed;
     private static Dbus bus;   // (kept: its signals)
+    private static String told;   // the keys the portal told changed since the last read (null: none)
+    private static boolean queued;   // a read is to come
+    private static final java.util.concurrent.ExecutorService READ = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "desktop-look");   // one read at a time, in the order of the signals; it waits for the desktop bridge
+        t.setDaemon(true);
+        return t;
+    });
 
     /** The look as the portal gives it now; made when it is asked for (its fonts: Android's are ready by then, not at the
      *  broker's start) */
@@ -99,38 +108,51 @@ final class DesktopLook {
         return l;
     }
 
-    /** Reads the portal once (a thread of its own: it waits for the desktop bridge) and follows its changes; changed runs on a change. */
+    /** Reads the portal and follows its changes; changed runs on a change. */
     static synchronized void start(Runnable onChange) {
         if (changed != null) return;
         changed = onChange;
-        Thread t = new Thread(DesktopLook::read, "desktop-look");
-        t.setDaemon(true);
-        t.start();
+        queued = true;
+        READ.execute(DesktopLook::read);
     }
 
+    /** ReadAll of the namespaces of the look: everything they hold now, in place of what was read before */
     @SuppressWarnings("unchecked")
     private static void read() {
+        String what;
+        Dbus b;
+        synchronized (DesktopLook.class) { what = told; told = null; queued = false; b = bus; }
         try {
-            Dbus b = Dbus.session();
-            b.subscribe(Portal.NAME, Portal.PATH, SETTINGS, "SettingChanged", (p, i, m, a) -> set((String) a[0], (String) a[1], a[2]));
+            if (b == null) {   // the first read: subscribed before it, a change in between is not lost
+                b = Dbus.session();
+                b.subscribe(Portal.NAME, Portal.PATH, SETTINGS, "SettingChanged", (p, i, m, a) -> set((String) a[0], (String) a[1], a[2]));
+                synchronized (DesktopLook.class) { bus = b; }
+            }
             Map<Object, Object> all = (Map<Object, Object>) b.call(Portal.NAME, Portal.PATH, SETTINGS, "ReadAll", "as",
                     List.of(APPEARANCE, GNOME, GNOME_WM, KDE + "*"))[0];
             synchronized (DesktopLook.class) {
-                bus = b;
+                ALL.clear();
                 for (Map.Entry<Object, Object> n : all.entrySet())
                     for (Map.Entry<Object, Object> k : ((Map<Object, Object>) n.getValue()).entrySet())
                         ALL.computeIfAbsent((String) n.getKey(), x -> new TreeMap<>()).put((String) k.getKey(), k.getValue());
             }
-            make("read");
         } catch (Dbus.Error | RuntimeException e) {
-            D.log("desktop look: no Settings portal (" + e.getMessage() + "): " + current);
+            if (what == null) { D.log("desktop look: no Settings portal (" + e.getMessage() + "): " + current); return; }
+            D.log("desktop look: the Settings portal not read again (" + e.getMessage() + "): the keys it told");   // (set kept them)
         }
+        make(what == null ? "read" : "changed " + what);
     }
 
+    /** SettingChanged: the key kept, the portal read again (the keys that changed with it) */
     private static void set(String ns, String key, Object v) {
         if (!ns.equals(APPEARANCE) && !ns.equals(GNOME) && !ns.equals(GNOME_WM) && !ns.startsWith(KDE)) return;
-        synchronized (DesktopLook.class) { ALL.computeIfAbsent(ns, x -> new TreeMap<>()).put(key, v); }
-        make("changed " + ns + " " + key);
+        synchronized (DesktopLook.class) {
+            ALL.computeIfAbsent(ns, x -> new TreeMap<>()).put(key, v);
+            told = told == null ? ns + " " + key : told + ", " + ns + " " + key;
+            if (queued) return;   // a read to come reads this change too
+            queued = true;
+        }
+        READ.execute(DesktopLook::read);
     }
 
     /** what the portal gave changed: the look is made again when it is asked for next, its users hear it */
