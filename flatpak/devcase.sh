@@ -171,12 +171,14 @@
 #          fingers enrolled at the desktop are Android's, FingerprintManager authenticates with a match, the device claimed
 #          while Android verifies and released after it; BiometricPrompt: its dialog (AhlDesktopFiles), the sensor started
 #          when it shows, a match (natively the part fprint); without the right BiometricPrompt ends at once with 12
-#   location the desktop's location (AHL 8.3 §8: GeoClue): the session's location portal is the machine's xdg-desktop-portal
+#   location the desktop's location (AHL 8.3 §8: GeoClue; decision F-R26), AHL Settings' network provider in its mode desktop
+#          (the default): the session's location portal is the machine's xdg-desktop-portal
 #          (unchanged; its permission store activated on the session bus) with a fake GeoClue (tests/smoke/geocluefake.py)
 #          on a test bus as its system bus and the fake's access dialog as its backend. No right of the manifest: the
 #          portal asks the user at the first use: no, and the app gets no location; asked no more while the desktop keeps
 #          the no; the answer taken back (flatpak permission-reset) and yes: the app gets GeoClue's locations through the
-#          GNSS HAL; its requests removed: GeoClue's client stops (natively the part location)
+#          broker's session (ahl.HostLocation); its requests removed: GeoClue's client stops; a place set by hand with the mode
+#          "place set by hand": the network provider reports it. No GPS (natively the part location: every mode)
 #   usb    the desktop's USB devices (AHL 8.3 §8: USB portal): the session's USB portal is the machine's xdg-desktop-portal
 #          (unchanged) with the fake's dialog as its backend (tests/smoke/usbfake.py impl), which says no; its devices are the
 #          machine's (udev), only enumerated: no device is opened. The manifest lets the portal enumerate every device
@@ -709,12 +711,13 @@ case $C in
   location)
     HL=$(ls $O/log/vendor.gnss-ahl.log $O/home-log/vendor.gnss-ahl.log 2>/dev/null | head -1); FL=$O/geocluefake.log
     chk "no right of the manifest for the location (the portal's)" "! grep -qiE 'geoclue|location' $O/permissions.txt"
-    chk "the features location and gps, the GNSS provider (the location portal at the world's start)" "grep -q 'LOC feature location true gps true network false' $O/app.txt && grep -q 'LOC providers .*gps' $O/app.txt"
-    chk "the first use: the portal asks the user for the Flatpak (its id), no: no location, the HAL logs the refusal" "grep -q '^access $ID no' $FL && grep -q 'listen1 none' $O/steps.txt && grep -aq 'ahl_location: start refused' '$HL'"
+    chk "the features location and network, no GPS (mode desktop, no receiver): the network provider (AHL Settings'), no GNSS provider" "grep -q 'LOC feature location true gps false network true' $O/app.txt && grep -q 'LOC providers .*network' $O/app.txt && ! grep -q 'LOC providers .*gps' $O/app.txt"
+    chk "the first use: the portal asks the user for the Flatpak (its id), no: no location, the broker logs the refusal" "grep -q '^access $ID no' $FL && grep -q 'listen1 none' $O/steps.txt && grep -aq 'location: start refused' $O/broker.log"
     chk "... the desktop keeps the no: asked no more" "[ \$(grep -c '^access ' $FL) = 2 ] && grep -q 'listen2 none' $O/steps.txt"
-    chk "the answer taken back and yes: GeoClue's locations reach the app through the GNSS HAL (started through the location helper, the Flatpak's)" "grep -q '^access $ID yes' $FL && grep -q 'LOC location gps 47.3769 8.5417 acc 30 alt - speed - bearing - age ok' $O/app.txt && grep -q 'hals: started vendor.gnss-ahl ' $O/broker.log"
+    chk "the answer taken back and yes: GeoClue's locations reach the app through the network provider (the broker's session of the portal)" "grep -q '^access $ID yes' $FL && grep -q 'LOC location network 47.3769 8.5417 acc 30 alt - speed - bearing - age ok' $O/app.txt && grep -q 'location: a session of the location portal' $O/broker.log"
     chk "... its requests removed: GeoClue's client stops" "grep -q 'stopped ok' $O/steps.txt"
-    chk "the helper's log never names the place" "[ -s '$HL' ] && ! grep -aqE '47\\.37|8\\.54' '$HL'";;
+    chk "mode \"place set by hand\": the network provider reports the place set by hand" "grep -q 'listen4 came' $O/steps.txt"
+    chk "the broker's log never names the place" "! grep -a 'location' $O/broker.log | grep -qE '47\\.37|8\\.54|46\\.94|7\\.44'";;
   cast)
     R='casttest *: '; I=$O/impl.log
     read -r G M < <(grep -oE "${R}frame 400x400 green [0-9]+ magenta [0-9]+" $O/app.txt | head -1 | awk '{print $5, $7}')

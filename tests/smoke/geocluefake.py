@@ -9,7 +9,9 @@ on every new one while it is active, never after Stop; a location is an object o
 Accuracy, Altitude, Speed, Heading, Description and Timestamp. Printed: "system ADDRESS", every call ("call Start client N",
 "call Stop client N", "access APP-ID"), "done COMMAND". Commands on stdin:
   fix LAT LON ACCURACY [ALTITUDE SPEED HEADING]   a new location (GeoClue's unknown: altitude -1.7976931348623157e308,
-                                                  speed and heading -1)
+                                                  speed and heading -1); its Description "ahl test" (not a receiver's)
+  gpsfix LAT LON ACCURACY [ALTITUDE SPEED HEADING] the same as a satellite receiver's: Description "GPS GGA+RMC", as geoclue's
+                                                  sources modem GPS and NMEA give it (gclue_location_create_from_nmeas)
   answer yes|no                                   the access dialog's next answers
   drop | own                                      GeoClue's name given up (no GeoClue: the portal's Start fails) and taken
 usage: geocluefake.py SOCKET [session]   (the system bus's socket; session: the access dialog on the session bus)"""
@@ -64,13 +66,13 @@ def manager_call(c, sender, path, itf, method, params, inv):
 def manager_get(c, sender, path, itf, name): return GLib.Variant('b', any(v['Active'].unpack() for v in clients.values())) if name == 'InUse' else GLib.Variant('u', 8)
 conn.register_object(MP, MANAGER, manager_call, manager_get, None)
 def location_get(c, sender, path, itf, name): return fixes[path][name]
-def fix(a):
+def fix(a, desc='ahl test'):
     v = [float(x) for x in a] + [-1.7976931348623157e308, -1.0, -1.0][len(a) - 3:]
     now = time.time()
     p = '/org/freedesktop/GeoClue2/Location/%d' % (len(locations) + 1)
     fixes[p] = {'Latitude': GLib.Variant('d', v[0]), 'Longitude': GLib.Variant('d', v[1]), 'Accuracy': GLib.Variant('d', v[2]),
                 'Altitude': GLib.Variant('d', v[3]), 'Speed': GLib.Variant('d', v[4]), 'Heading': GLib.Variant('d', v[5]),
-                'Description': GLib.Variant('s', 'ahl test'), 'Timestamp': GLib.Variant('(tt)', (int(now), int((now % 1) * 1e6)))}
+                'Description': GLib.Variant('s', desc), 'Timestamp': GLib.Variant('(tt)', (int(now), int((now % 1) * 1e6)))}
     conn.register_object(p, LOCATION, None, location_get, None)
     old = lpath(); locations.append(p)
     for cp, cl in clients.items():
@@ -104,6 +106,7 @@ def cmd(*_):   # every whole line that has come (a write may carry several)
         a = l.decode().split()
         if not a: continue
         if a[0] == 'fix': fix(a[1:])
+        elif a[0] == 'gpsfix': fix(a[1:], 'GPS GGA+RMC')
         elif a[0] == 'answer': answers.extend(a[1:])
         elif a[0] == 'drop': name('ReleaseName', ('(s)', (GC,)))
         elif a[0] == 'own': name('RequestName', ('(su)', (GC, 0)))

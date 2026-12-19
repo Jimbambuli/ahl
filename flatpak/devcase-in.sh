@@ -212,7 +212,7 @@ case $C in
       press $n button1; for i in $(seq 600); do [ $(grep -acE "${R}done" $O/logcat.txt) -ge $n ] && break; sleep 0.1; done; sleep 2
     done
     rm -f $O/deny; grep -aE "${R}|AhlDesktop|screen cast" $O/logcat.txt $O/broker.log | sed 's/^[^:]*://' | cut -c1-240 > $O/app.txt;;
-  location)   # loctest's requests: the portal asks (devcase.sh: the fake's dialog says no), asked no more, the answer taken back, yes (OUTDIR/loc.ctl: the fake's commands)
+  location)   # loctest's requests (AHL Settings' network provider, mode desktop): the portal asks (devcase.sh: the fake's dialog says no), asked no more, the answer taken back, yes (OUTDIR/loc.ctl: the fake's commands)
     K=io.github.jimbambuli.ahl.loctest; c() { echo "$*" > $O/loc.ctl; sleep 0.3; }; : > $O/steps.txt
     sh package install -S $(stat -c %s $A/loctest.apk) < $A/loctest.apk >> $O/install.txt 2>&1
     sh package grant $K android.permission.ACCESS_FINE_LOCATION >> $O/install.txt 2>&1
@@ -225,14 +225,19 @@ case $C in
     for r in 1 2; do   # the first use (the dialog: no), the next (the desktop keeps the no)
       n0=$(grep -c . $O/logcat.txt); sh activity start-activity -W -n $K/.Main --es do listen >> $O/start.txt 2>&1
       for i in $(seq 200); do [ $(grep -c '^access ' $O/geocluefake.log) -ge $r ] && break; sleep 0.1; done; sleep 1
-      c fix 47.3769 8.5417 30; lstep listen$r 'LOC location gps' 5
+      c fix 47.3769 8.5417 30; lstep listen$r 'LOC location network' 5
       sh activity start-activity -n $K/.Main --es do stop >> $O/start.txt 2>&1; sleep 1; done
     : > $O/reset-want; for i in $(seq 300); do [ -e $O/reset-done ] && break; sleep 0.1; done
     n0=$(grep -c . $O/logcat.txt); sh activity start-activity -n $K/.Main --es do listen >> $O/start.txt 2>&1
     for i in $(seq 200); do grep -q '^call Start client' $O/geocluefake.log && break; sleep 0.1; done; sleep 0.5
-    c fix 47.3769 8.5417 30; lstep listen3 'LOC location gps 47.3769' 20
+    c fix 47.3769 8.5417 30; lstep listen3 'LOC location network 47.3769' 20
     s0=$(grep -c '^call Stop client' $O/geocluefake.log); sh activity start-activity -n $K/.Main --es do stop >> $O/start.txt 2>&1
     for i in $(seq 200); do [ $(grep -c '^call Stop client' $O/geocluefake.log) -gt $s0 ] && { echo "stopped ok" >> $O/steps.txt; break; }; sleep 0.1; done
+    # a place set by hand and AHL Settings' mode "place set by hand" (as its page sets them): the network provider reports it
+    timeout 60 bash $B/box.sh am config location put latitude 46.948 longitude 7.4474 accuracy 1000 mode manual > $O/put.txt 2>&1
+    n0=$(grep -c . $O/logcat.txt); sh activity start-activity -n $K/.Main --es do listen >> $O/start.txt 2>&1
+    lstep listen4 'LOC location network 46.9480 7.4474 acc 1000' 20
+    sh activity start-activity -n $K/.Main --es do stop >> $O/start.txt 2>&1; sleep 1
     grep -ah 'LOC ' $O/logcat.txt | sed 's/.*\(LOC .*\)/\1/' > $O/app.txt;;
   sensors)   # without the right to talk to the service (devcase.sh: --system-no-talk-name): the sensors the app lists
     sh package install -S $(stat -c %s $A/senstest.apk) < $A/senstest.apk >> $O/install.txt 2>&1
