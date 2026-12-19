@@ -774,7 +774,7 @@ case $C in
     [ $COMP = kwin ] && chk "KWin's screenshot with the native app's window is there" "[ -s $O/shot.png ]";;
   setup) GPKG=$FP_GPKG; . $O/setupcheck.sh; setup_checks;;
   setupneg) . $O/setupcheck.sh; setup_neg_checks;;
-  microg) MG=$O/microg; . $S/microgcheck.sh
+  microg) MG=$O/microg MG_NET=false; . $S/microgcheck.sh   # the starter's stand-in (devcase-in.sh): no network location provider
     chk "microG's APKs are the repository's (SHA-256)" microg_apks
     microg_checks $O/logcat.txt
     [ $COMP = kwin ] && chk "KWin's screenshot with microG's self-check page is there" "[ -s $O/shot.png ]";;

@@ -1,7 +1,7 @@
 # devcase-in.sh O HOME CASE: (inside the Flatpak's main sandbox, devcase.sh) the device-ART broker as ahl starts it (device-world.sh),
 # the world's log, then the steps of CASE through the shell (box.sh am: its own portal sub-sandbox); then every process ends
 O=$1; export AHL_TREE=/app/ahl AHL_HOME=$2; C=$3; B=/app/ahl/broker; A=$O/apk   # A: the test apps (devcase.sh)
-case $C in starter|update*|setup*|dnd) ;; *) export AHL_STARTER_APK=$A/ststarter.apk;; esac   # the starter app: its stand-in, as the smoke parts (cases starter, update, setup, dnd: the real one)
+case $C in starter|update*|setup*|dnd|location) ;; *) export AHL_STARTER_APK=$A/ststarter.apk;; esac   # the starter app: its stand-in, as the smoke parts (cases starter, update, setup, dnd, location: the real one; location: its network provider)
 case $C in starter|setupneg) [ -f $A/starter.apk ] && export AHL_STARTER_APK=$A/starter.apk;; esac   # another real one (FP_STARTER_APK)
 # devall, crash: the world as the user starts it, ahl in the Flatpak with its own data directory (its default,
 # ~/.var/app/ID/sandbox: HOME, layout.sh)
@@ -473,7 +473,7 @@ case $C in
     sess base $A/libdir_base.apk; sess split -p $P $A/libdir_arm64.apk; run v1 $P
     sess update $A/libdir2_base.apk $A/libdir2_arm64.apk; run v2 $P;;
   microg)   # microG installed by the user, signature spoofing for it alone, its self-check page (tests/smoke/microgcheck.sh)
-    VD=$O/viewdump.py MG=$O/microg; . $O/microgcheck.sh
+    VD=$O/viewdump.py MG=$O/microg MG_NET=false; . $O/microgcheck.sh   # the starter's stand-in: no network location provider
     mglog() { cat $AHL_LOG/$P.log $AHL_LOG/$P.*.log 2>/dev/null; }
     mgshot() { : > $O/shot-now; for i in $(seq 150); do [ -e $O/shot-done ] && break; sleep 0.1; done; }
     microg_steps;;
