@@ -44,6 +44,8 @@
     <string name="sdk_standard">Par défaut</string>
     <string name="input">Saisie</string>
     <string name="mouse_as_touch">Souris comme toucher</string>
+    <string name="mouse_gestures">Raccourcis de la souris comme gestes tactiles</string>
+    <string name="mouse_gestures_hint">Ctrl + molette zoome à deux doigts, Ctrl + Maj + molette les fait pivoter, autour du pointeur. Désactivé : l’app reçoit la molette.</string>
     <string name="debug">Débogage</string>
     <string name="debug_hint">Une application à la fois, comme « Sélectionner l\'application à déboguer » dans les options pour les développeurs d\'Android. Android arrête l\'application ; dès son prochain lancement, elle s\'exécute comme application à déboguer.</string>
     <string name="installing">Installation…</string>

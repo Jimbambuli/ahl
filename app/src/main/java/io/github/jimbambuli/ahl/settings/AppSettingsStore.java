@@ -20,6 +20,7 @@ final class AppSettingsStore {
         if (b == null) return null;
         String sdk = b.getString("sdk");
         return new AppSettings(sdk == null ? 0 : Integer.parseInt(sdk), b.getString("mouse") != null,
+                !"0".equals(b.getString("gestures")),
                 (Boolean) b.get("menu_entry"), b.getBoolean("preparing"), b.getString("bar"), b.getString("backswipe") != null,
                 b.getString("backkey"));
     }

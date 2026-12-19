@@ -44,6 +44,8 @@
     <string name="sdk_standard">Výchozí</string>
     <string name="input">Vstup</string>
     <string name="mouse_as_touch">Myš jako dotyk</string>
+    <string name="mouse_gestures">Zkratky myši jako dotyková gesta</string>
+    <string name="mouse_gestures_hint">Ctrl + kolečko přibližuje dvěma prsty, Ctrl + Shift + kolečko je otáčí, kolem ukazatele. Vypnuto: aplikace dostává kolečko.</string>
     <string name="debug">Ladění</string>
     <string name="debug_hint">Vždy jen jedna aplikace, jako «Vybrat aplikaci k ladění» ve vývojářských možnostech Androidu. Android aplikaci ukončí; od dalšího spuštění běží jako ladicí aplikace.</string>
     <string name="installing">Instalace…</string>

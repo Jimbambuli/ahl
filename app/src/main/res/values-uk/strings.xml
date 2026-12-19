@@ -44,6 +44,8 @@
     <string name="sdk_standard">Стандартно</string>
     <string name="input">Введення</string>
     <string name="mouse_as_touch">Миша як дотик</string>
+    <string name="mouse_gestures">Сполучення миші як жести дотику</string>
+    <string name="mouse_gestures_hint">Ctrl + коліщатко масштабує двома пальцями, Ctrl + Shift + коліщатко обертає їх навколо вказівника. Вимк.: застосунок отримує коліщатко.</string>
     <string name="debug">Налагодження</string>
     <string name="debug_hint">Лише один застосунок одночасно, як «Вибрати застосунок для налагодження» в параметрах розробника Android. Android зупиняє застосунок; з наступного запуску він працює як застосунок для налагодження.</string>
     <string name="installing">Встановлення…</string>

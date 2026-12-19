@@ -44,6 +44,8 @@
     <string name="sdk_standard">Predeterminado</string>
     <string name="input">Entrada</string>
     <string name="mouse_as_touch">Ratón como toque</string>
+    <string name="mouse_gestures">Atajos del ratón como gestos táctiles</string>
+    <string name="mouse_gestures_hint">Ctrl + rueda amplía con dos dedos, Ctrl + Mayús + rueda los gira, alrededor del puntero. Desactivado: la app recibe la rueda.</string>
     <string name="debug">Depuración</string>
     <string name="debug_hint">Una aplicación a la vez, como «Seleccionar aplicación de depuración» en las opciones para desarrolladores de Android. Android detiene la aplicación; desde su próximo inicio se ejecuta como aplicación de depuración.</string>
     <string name="installing">Instalando…</string>

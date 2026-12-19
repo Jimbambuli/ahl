@@ -44,6 +44,8 @@
     <string name="sdk_standard">Standard</string>
     <string name="input">Eingabe</string>
     <string name="mouse_as_touch">Maus als Finger</string>
+    <string name="mouse_gestures">Maus-Kürzel als Touch-Gesten</string>
+    <string name="mouse_gestures_hint">Strg + Mausrad zoomt mit zwei Fingern, Strg + Umschalt + Mausrad dreht sie, um den Mauszeiger herum. Aus: Die App erhält das Mausrad.</string>
     <string name="debug">Debug</string>
     <string name="debug_hint">Jeweils eine App, wie «Debug-App auswählen» in den Entwickleroptionen von Android. Android beendet die App; ab ihrem nächsten Start läuft sie als Debug-App.</string>
     <string name="installing">Wird installiert…</string>
