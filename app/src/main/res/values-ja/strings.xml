@@ -142,4 +142,43 @@
     <string name="autofill_app" msgid="7595308061826307921">"自動入力サービス"</string>
     <string name="app_info">アプリ情報</string>
     <string name="notifications">通知</string>
+    <!-- the location page (LocationActivity) -->
+    <string name="location">位置情報</string>
+    <string name="location_unavailable">位置情報の設定を利用できません: システムが応答しません。</string>
+    <string name="location_search_hint">場所の名前</string>
+    <string name="location_search">検索</string>
+    <string name="location_searching">検索中…</string>
+    <string name="location_search_none">場所が見つかりません。</string>
+    <string name="location_search_failed">検索に失敗しました: サーバーに接続できません。</string>
+    <string name="location_search_attribution">検索: Nominatim、© OpenStreetMap contributors</string>
+    <string name="location_map_attribution">地図: Natural Earth</string>
+    <string name="location_map">世界地図: クリックして場所を設定</string>
+    <string name="location_zoom_in">拡大</string>
+    <string name="location_zoom_out">縮小</string>
+    <string name="location_place">手動で設定した場所</string>
+    <string name="location_no_place">場所が設定されていません。地図をクリックするか、場所を検索してください。</string>
+    <string name="location_coordinates">緯度 %1$s、経度 %2$s</string>
+    <string name="location_accuracy">精度</string>
+    <string name="location_accuracy_hint">ネットワーク位置情報の精度、10～100000 m</string>
+    <string name="location_accuracy_invalid">10～100000 m の値を入力してください</string>
+    <string name="location_altitude">高度</string>
+    <string name="location_altitude_invalid">−1000～10000 m の値を入力してください</string>
+    <string name="location_remove">場所を削除</string>
+    <string name="location_mode">アプリに渡す位置情報</string>
+    <string name="location_mode_desktop">デスクトップの位置情報</string>
+    <string name="location_mode_desktop_hint">アプリにはデスクトップの位置情報を渡します。デスクトップに位置情報がない場合は、手動で設定した場所を渡します。GPS はデスクトップの衛星受信機からのみです。</string>
+    <string name="location_mode_manual">手動で設定した場所</string>
+    <string name="location_mode_manual_hint">アプリには手動で設定した場所のみを渡します。GPS はありません。</string>
+    <string name="location_mode_gps">手動で設定した場所、GPS 位置としても</string>
+    <string name="location_mode_gps_hint">アプリには手動で設定した場所を、この高度の正確な GPS 位置としても渡します。</string>
+    <string name="location_gps_next_start">次回 AHL の起動時に有効になります</string>
+    <string name="location_gnss">デスクトップには衛星受信機があります。</string>
+    <string name="location_status_located">デスクトップの位置情報を使用しています。</string>
+    <string name="location_status_manual">デスクトップの位置情報の代わりに、手動で設定した場所を使用しています。</string>
+    <string name="location_status_none">デスクトップから位置情報が得られません。アプリに位置情報を渡すには、場所を手動で設定してください。</string>
+    <string name="location_status_none_place">デスクトップから位置情報が得られません: 手動で設定した場所を使用しています。</string>
+    <string name="location_status_refused">デスクトップが位置情報の提供を拒否しました。</string>
+    <string name="location_status_refused_place">デスクトップが位置情報の提供を拒否しました: 手動で設定した場所を使用しています。</string>
+    <string name="location_status_unknown">デスクトップの位置情報はまだ不明です。</string>
+    <string name="location_save_failed">保存できません: 値が受け付けられませんでした。</string>
 </resources>

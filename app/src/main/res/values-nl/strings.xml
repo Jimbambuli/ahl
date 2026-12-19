@@ -142,4 +142,43 @@
     <string name="autofill_app" msgid="7595308061826307921">"Service voor automatisch invullen"</string>
     <string name="app_info">App-info</string>
     <string name="notifications">Meldingen</string>
+    <!-- the location page (LocationActivity) -->
+    <string name="location">Locatie</string>
+    <string name="location_unavailable">De locatie-instellingen zijn niet beschikbaar: het systeem antwoordt niet.</string>
+    <string name="location_search_hint">Plaatsnaam</string>
+    <string name="location_search">Zoeken</string>
+    <string name="location_searching">Zoeken…</string>
+    <string name="location_search_none">Geen plaats gevonden.</string>
+    <string name="location_search_failed">Zoeken mislukt: geen verbinding met de server.</string>
+    <string name="location_search_attribution">Zoeken: Nominatim, © OpenStreetMap-bijdragers</string>
+    <string name="location_map_attribution">Kaart: Natural Earth</string>
+    <string name="location_map">Wereldkaart: klik om de plaats in te stellen</string>
+    <string name="location_zoom_in">Inzoomen</string>
+    <string name="location_zoom_out">Uitzoomen</string>
+    <string name="location_place">Handmatig ingestelde plaats</string>
+    <string name="location_no_place">Geen plaats ingesteld. Klik op de kaart of zoek een plaats.</string>
+    <string name="location_coordinates">Breedte %1$s, lengte %2$s</string>
+    <string name="location_accuracy">Nauwkeurigheid</string>
+    <string name="location_accuracy_hint">Van de netwerklocatie, 10 tot 100000 m</string>
+    <string name="location_accuracy_invalid">Voer een waarde van 10 tot 100000 m in</string>
+    <string name="location_altitude">Hoogte</string>
+    <string name="location_altitude_invalid">Voer een waarde van −1000 tot 10000 m in</string>
+    <string name="location_remove">Plaats verwijderen</string>
+    <string name="location_mode">Wat apps krijgen</string>
+    <string name="location_mode_desktop">Locatie van het bureaublad</string>
+    <string name="location_mode_desktop_hint">Apps krijgen de locatie van het bureaublad; heeft het bureaublad er geen, dan de handmatig ingestelde plaats. GPS alleen van een satellietontvanger van het bureaublad.</string>
+    <string name="location_mode_manual">Handmatig ingestelde plaats</string>
+    <string name="location_mode_manual_hint">Apps krijgen alleen de handmatig ingestelde plaats, geen GPS.</string>
+    <string name="location_mode_gps">Handmatig ingestelde plaats, ook als GPS-positie</string>
+    <string name="location_mode_gps_hint">Apps krijgen de handmatig ingestelde plaats, ook als exacte GPS-positie met deze hoogte.</string>
+    <string name="location_gps_next_start">Geldt vanaf de volgende start van AHL</string>
+    <string name="location_gnss">Het bureaublad heeft een satellietontvanger.</string>
+    <string name="location_status_located">De locatie van het bureaublad wordt gebruikt.</string>
+    <string name="location_status_manual">De handmatig ingestelde plaats wordt gebruikt in plaats van de locatie van het bureaublad.</string>
+    <string name="location_status_none">Het bureaublad geeft geen locatie. Stel handmatig een plaats in om apps er een te geven.</string>
+    <string name="location_status_none_place">Het bureaublad geeft geen locatie: de handmatig ingestelde plaats wordt gebruikt.</string>
+    <string name="location_status_refused">Het bureaublad heeft zijn locatie geweigerd.</string>
+    <string name="location_status_refused_place">Het bureaublad heeft zijn locatie geweigerd: de handmatig ingestelde plaats wordt gebruikt.</string>
+    <string name="location_status_unknown">De locatie van het bureaublad is nog niet bekend.</string>
+    <string name="location_save_failed">Kan niet opslaan: de waarde is niet geaccepteerd.</string>
 </resources>

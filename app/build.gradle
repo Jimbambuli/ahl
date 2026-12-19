@@ -48,6 +48,8 @@ android {
 }
 
 dependencies {
+    // the device's library com.android.location.provider (NetworkLocationService): compiled against, not packaged
+    compileOnly project(":location-provider-stubs")
     implementation "androidx.appcompat:appcompat:1.7.0"
     implementation "androidx.recyclerview:recyclerview:1.3.2"
     implementation "androidx.slidingpanelayout:slidingpanelayout:1.2.0"
