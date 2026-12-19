@@ -9,7 +9,6 @@
 #                      component already in the store is reused), then AHL Settings with Gradle
 #   make-ahl package   the Flatpak with flatpak-builder: an OSTree repository and the bundle ahl-x86_64.flatpak
 #   make-ahl install   the bundle into the user's Flatpak installation (flatpak --user)
-#   make-ahl test [PARTS]  smoke parts of tests/smoke/parts (build --parts PARTS, default e2e); needs a desktop session's tools
 # Everything is written below AHL_BASE (default ~/ahl-build): work/ (the AOSP tree, the store of the components, build
 # directories, logs), tools/ (repo, Gradle, Android SDK), keys/, out/ (the results). Each command can be run again: what
 # is there and current is kept.
@@ -184,6 +183,5 @@ case $1 in
     flatpak --user remote-add --if-not-exists flathub $FLATHUB
     flatpak --user install -y --noninteractive --reinstall $O/ahl-$(uname -m).flatpak
     say "installed: flatpak run $ID//$BR";;
-  test) shift; pw_include; bash $R/build --parts ${1:-e2e};;
   *) sed -n '2,/^set -eo/p' $0 | sed '$d; s/^# \{0,1\}//'; exit 2;;
 esac
