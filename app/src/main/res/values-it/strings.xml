@@ -140,4 +140,43 @@
     <string name="autofill_app" msgid="7595308061826307921">"Servizio di compilazione automatica"</string>
     <string name="app_info">Informazioni app</string>
     <string name="notifications">Notifiche</string>
+    <!-- the location page (LocationActivity) -->
+    <string name="location">Posizione</string>
+    <string name="location_unavailable">Le impostazioni della posizione non sono disponibili: il sistema non risponde.</string>
+    <string name="location_search_hint">Nome del luogo</string>
+    <string name="location_search">Cerca</string>
+    <string name="location_searching">Ricerca in corso…</string>
+    <string name="location_search_none">Nessun luogo trovato.</string>
+    <string name="location_search_failed">Ricerca non riuscita: nessuna connessione al server.</string>
+    <string name="location_search_attribution">Ricerca: Nominatim, © contributori di OpenStreetMap</string>
+    <string name="location_map_attribution">Mappa: Natural Earth</string>
+    <string name="location_map">Mappa del mondo: fai clic per impostare il luogo</string>
+    <string name="location_zoom_in">Ingrandisci</string>
+    <string name="location_zoom_out">Riduci</string>
+    <string name="location_place">Luogo impostato a mano</string>
+    <string name="location_no_place">Nessun luogo impostato. Fai clic sulla mappa o cerca un luogo.</string>
+    <string name="location_coordinates">Latitudine %1$s, longitudine %2$s</string>
+    <string name="location_accuracy">Precisione</string>
+    <string name="location_accuracy_hint">Della posizione di rete, da 10 a 100000 m</string>
+    <string name="location_accuracy_invalid">Inserisci un valore da 10 a 100000 m</string>
+    <string name="location_altitude">Altitudine</string>
+    <string name="location_altitude_invalid">Inserisci un valore da −1000 a 10000 m</string>
+    <string name="location_remove">Rimuovi luogo</string>
+    <string name="location_mode">Cosa ricevono le app</string>
+    <string name="location_mode_desktop">Posizione del desktop</string>
+    <string name="location_mode_desktop_hint">Le app ricevono la posizione del desktop; se il desktop non ne ha, il luogo impostato a mano. GPS solo da un ricevitore satellitare del desktop.</string>
+    <string name="location_mode_manual">Luogo impostato a mano</string>
+    <string name="location_mode_manual_hint">Le app ricevono solo il luogo impostato a mano, senza GPS.</string>
+    <string name="location_mode_gps">Luogo impostato a mano, anche come posizione GPS</string>
+    <string name="location_mode_gps_hint">Le app ricevono il luogo impostato a mano, anche come posizione GPS precisa con questa altitudine.</string>
+    <string name="location_gps_next_start">Ha effetto al prossimo avvio di AHL</string>
+    <string name="location_gnss">Il desktop ha un ricevitore satellitare.</string>
+    <string name="location_status_located">Viene usata la posizione del desktop.</string>
+    <string name="location_status_manual">Viene usato il luogo impostato a mano al posto della posizione del desktop.</string>
+    <string name="location_status_none">Il desktop non fornisce alcuna posizione. Imposta un luogo a mano per darne una alle app.</string>
+    <string name="location_status_none_place">Il desktop non fornisce alcuna posizione: viene usato il luogo impostato a mano.</string>
+    <string name="location_status_refused">Il desktop ha rifiutato di fornire la sua posizione.</string>
+    <string name="location_status_refused_place">Il desktop ha rifiutato di fornire la sua posizione: viene usato il luogo impostato a mano.</string>
+    <string name="location_status_unknown">La posizione del desktop non è ancora nota.</string>
+    <string name="location_save_failed">Impossibile salvare: il valore non è stato accettato.</string>
 </resources>

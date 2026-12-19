@@ -21,6 +21,21 @@ gradle --no-daemon :app:assembleDebug
 The APK is `app/build/outputs/apk/debug/app-debug.apk`. Without `AHL_SETTINGS_KEYSTORE` Gradle signs it with your debug key
 (`~/.android/debug.keystore`). What another key means for a world: `runtime/README.md`, "AHL Settings and its key".
 
+## Location
+
+«Location» in the main menu opens the location page. A place can be set by hand, on a small world map that is part of the
+app (no map tiles are downloaded) or by name; the name search asks OpenStreetMap's Nominatim only when the search button
+is pressed. The page chooses what apps get: the desktop's location (else the place set by hand), only the place set by
+hand, or the place set by hand also as GPS position. AHL's broker keeps these settings.
+
+The app is also Android's network location provider (`NetworkLocationService`, bound by LocationManagerService): it reports
+the locations the broker gives. It is compiled against stubs of the device's library `com.android.location.provider`
+(module `location-provider-stubs`, compile only, not packaged).
+
+The world map is made from [Natural Earth](https://www.naturalearthdata.com/) 1:110m land (public domain) by
+`tools/natural-earth-map.py`. Place search: [Nominatim](https://nominatim.org/), data © [OpenStreetMap
+contributors](https://www.openstreetmap.org/copyright) (ODbL).
+
 ## Icon
 
 The launcher icon is AHL's (`app/src/main/res/drawable/ic_launcher_*.xml`).

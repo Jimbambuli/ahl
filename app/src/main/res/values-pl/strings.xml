@@ -140,4 +140,43 @@
     <string name="autofill_app" msgid="7595308061826307921">"Usługa autouzupełniania"</string>
     <string name="app_info">Informacje o aplikacji</string>
     <string name="notifications">Powiadomienia</string>
+    <!-- the location page (LocationActivity) -->
+    <string name="location">Lokalizacja</string>
+    <string name="location_unavailable">Ustawienia lokalizacji są niedostępne: system nie odpowiada.</string>
+    <string name="location_search_hint">Nazwa miejsca</string>
+    <string name="location_search">Szukaj</string>
+    <string name="location_searching">Wyszukiwanie…</string>
+    <string name="location_search_none">Nie znaleziono miejsca.</string>
+    <string name="location_search_failed">Wyszukiwanie nie powiodło się: brak połączenia z serwerem.</string>
+    <string name="location_search_attribution">Wyszukiwanie: Nominatim, © współtwórcy OpenStreetMap</string>
+    <string name="location_map_attribution">Mapa: Natural Earth</string>
+    <string name="location_map">Mapa świata: kliknij, aby ustawić miejsce</string>
+    <string name="location_zoom_in">Powiększ</string>
+    <string name="location_zoom_out">Pomniejsz</string>
+    <string name="location_place">Miejsce ustawione ręcznie</string>
+    <string name="location_no_place">Nie ustawiono miejsca. Kliknij na mapie lub wyszukaj miejsce.</string>
+    <string name="location_coordinates">Szerokość %1$s, długość %2$s</string>
+    <string name="location_accuracy">Dokładność</string>
+    <string name="location_accuracy_hint">Lokalizacji sieciowej, od 10 do 100000 m</string>
+    <string name="location_accuracy_invalid">Wpisz wartość od 10 do 100000 m</string>
+    <string name="location_altitude">Wysokość</string>
+    <string name="location_altitude_invalid">Wpisz wartość od −1000 do 10000 m</string>
+    <string name="location_remove">Usuń miejsce</string>
+    <string name="location_mode">Co otrzymują aplikacje</string>
+    <string name="location_mode_desktop">Lokalizacja pulpitu</string>
+    <string name="location_mode_desktop_hint">Aplikacje otrzymują lokalizację pulpitu; jeśli pulpit jej nie ma, miejsce ustawione ręcznie. GPS tylko z odbiornika satelitarnego pulpitu.</string>
+    <string name="location_mode_manual">Miejsce ustawione ręcznie</string>
+    <string name="location_mode_manual_hint">Aplikacje otrzymują tylko miejsce ustawione ręcznie, bez GPS.</string>
+    <string name="location_mode_gps">Miejsce ustawione ręcznie, także jako pozycja GPS</string>
+    <string name="location_mode_gps_hint">Aplikacje otrzymują miejsce ustawione ręcznie, także jako dokładną pozycję GPS z tą wysokością.</string>
+    <string name="location_gps_next_start">Obowiązuje od następnego uruchomienia AHL</string>
+    <string name="location_gnss">Pulpit ma odbiornik satelitarny.</string>
+    <string name="location_status_located">Używana jest lokalizacja pulpitu.</string>
+    <string name="location_status_manual">Zamiast lokalizacji pulpitu używane jest miejsce ustawione ręcznie.</string>
+    <string name="location_status_none">Pulpit nie podaje lokalizacji. Ustaw miejsce ręcznie, aby aplikacje ją otrzymały.</string>
+    <string name="location_status_none_place">Pulpit nie podaje lokalizacji: używane jest miejsce ustawione ręcznie.</string>
+    <string name="location_status_refused">Pulpit odmówił podania swojej lokalizacji.</string>
+    <string name="location_status_refused_place">Pulpit odmówił podania swojej lokalizacji: używane jest miejsce ustawione ręcznie.</string>
+    <string name="location_status_unknown">Lokalizacja pulpitu nie jest jeszcze znana.</string>
+    <string name="location_save_failed">Nie można zapisać: wartość nie została przyjęta.</string>
 </resources>

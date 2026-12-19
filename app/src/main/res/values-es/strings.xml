@@ -140,4 +140,43 @@
     <string name="autofill_app" msgid="7595308061826307921">"Servicio de autocompletado"</string>
     <string name="app_info">Información de la app</string>
     <string name="notifications">Notificaciones</string>
+    <!-- the location page (LocationActivity) -->
+    <string name="location">Ubicación</string>
+    <string name="location_unavailable">Los ajustes de ubicación no están disponibles: el sistema no responde.</string>
+    <string name="location_search_hint">Nombre del lugar</string>
+    <string name="location_search">Buscar</string>
+    <string name="location_searching">Buscando…</string>
+    <string name="location_search_none">No se encontró ningún lugar.</string>
+    <string name="location_search_failed">La búsqueda falló: no hay conexión con el servidor.</string>
+    <string name="location_search_attribution">Búsqueda: Nominatim, © colaboradores de OpenStreetMap</string>
+    <string name="location_map_attribution">Mapa: Natural Earth</string>
+    <string name="location_map">Mapa del mundo: haz clic para fijar el lugar</string>
+    <string name="location_zoom_in">Acercar</string>
+    <string name="location_zoom_out">Alejar</string>
+    <string name="location_place">Lugar fijado a mano</string>
+    <string name="location_no_place">No hay ningún lugar fijado. Haz clic en el mapa o busca un lugar.</string>
+    <string name="location_coordinates">Latitud %1$s, longitud %2$s</string>
+    <string name="location_accuracy">Precisión</string>
+    <string name="location_accuracy_hint">De la ubicación de red, de 10 a 100000 m</string>
+    <string name="location_accuracy_invalid">Introduce un valor de 10 a 100000 m</string>
+    <string name="location_altitude">Altitud</string>
+    <string name="location_altitude_invalid">Introduce un valor de −1000 a 10000 m</string>
+    <string name="location_remove">Quitar lugar</string>
+    <string name="location_mode">Qué reciben las aplicaciones</string>
+    <string name="location_mode_desktop">Ubicación del escritorio</string>
+    <string name="location_mode_desktop_hint">Las aplicaciones reciben la ubicación del escritorio; si el escritorio no tiene ninguna, el lugar fijado a mano. GPS solo desde un receptor de satélite del escritorio.</string>
+    <string name="location_mode_manual">Lugar fijado a mano</string>
+    <string name="location_mode_manual_hint">Las aplicaciones reciben solo el lugar fijado a mano, sin GPS.</string>
+    <string name="location_mode_gps">Lugar fijado a mano, también como posición GPS</string>
+    <string name="location_mode_gps_hint">Las aplicaciones reciben el lugar fijado a mano, también como posición GPS exacta con esta altitud.</string>
+    <string name="location_gps_next_start">Se aplica en el próximo inicio de AHL</string>
+    <string name="location_gnss">El escritorio tiene un receptor de satélite.</string>
+    <string name="location_status_located">Se usa la ubicación del escritorio.</string>
+    <string name="location_status_manual">Se usa el lugar fijado a mano en lugar de la ubicación del escritorio.</string>
+    <string name="location_status_none">El escritorio no da ninguna ubicación. Fija un lugar a mano para dar una a las aplicaciones.</string>
+    <string name="location_status_none_place">El escritorio no da ninguna ubicación: se usa el lugar fijado a mano.</string>
+    <string name="location_status_refused">El escritorio rechazó dar su ubicación.</string>
+    <string name="location_status_refused_place">El escritorio rechazó dar su ubicación: se usa el lugar fijado a mano.</string>
+    <string name="location_status_unknown">La ubicación del escritorio aún no se conoce.</string>
+    <string name="location_save_failed">No se puede guardar: el valor no fue aceptado.</string>
 </resources>

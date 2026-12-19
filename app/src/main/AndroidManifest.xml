@@ -34,6 +34,8 @@
         android:theme="@style/Theme.Starter"
         android:usesNonSdkApi="true"
         tools:ignore="UnusedAttribute">
+        <!-- the device's library of location providers (NetworkLocationService); compiled against stubs, not packaged -->
+        <uses-library android:name="com.android.location.provider" android:required="false" />
         <!-- resizing between phone and desktop width only re-lays out (SlidingPaneLayout), so install results that
              arrive while the system's confirmation is open are not lost to a recreated activity -->
         <!-- the home screen (role android.app.role.HOME): what Home and `am start -c android.intent.category.HOME` open. Its
@@ -111,5 +113,20 @@
                 <action android:name="android.content.pm.action.CONFIRM_PIN_APPWIDGET" />
             </intent-filter>
         </activity>
+        <!-- the location page: the place set by hand, what apps get -->
+        <activity
+            android:name=".LocationActivity"
+            android:exported="false"
+            android:label="@string/location" />
+        <!-- Android's network location provider: LocationManagerService binds it (the system's overlay names this package
+             config_networkLocationProviderPackageName); only the system may bind it, as AOSP's FusedLocation -->
+        <service
+            android:name=".NetworkLocationService"
+            android:exported="true"
+            android:permission="android.permission.WRITE_SECURE_SETTINGS">
+            <intent-filter>
+                <action android:name="com.android.location.service.v3.NetworkLocationProvider" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

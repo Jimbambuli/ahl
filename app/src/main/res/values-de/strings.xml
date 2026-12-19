@@ -140,4 +140,43 @@
     <string name="autofill_app" msgid="7595308061826307921">"Autofill-Service"</string>
     <string name="app_info">App-Info</string>
     <string name="notifications">Benachrichtigungen</string>
+    <!-- the location page (LocationActivity) -->
+    <string name="location">Standort</string>
+    <string name="location_unavailable">Die Standorteinstellungen sind nicht verfügbar: das System antwortet nicht.</string>
+    <string name="location_search_hint">Ortsname</string>
+    <string name="location_search">Suchen</string>
+    <string name="location_searching">Suche läuft…</string>
+    <string name="location_search_none">Kein Ort gefunden.</string>
+    <string name="location_search_failed">Suche fehlgeschlagen: keine Verbindung zum Server.</string>
+    <string name="location_search_attribution">Suche: Nominatim, © OpenStreetMap-Mitwirkende</string>
+    <string name="location_map_attribution">Karte: Natural Earth</string>
+    <string name="location_map">Weltkarte: klicken, um den Ort festzulegen</string>
+    <string name="location_zoom_in">Vergrössern</string>
+    <string name="location_zoom_out">Verkleinern</string>
+    <string name="location_place">Ort von Hand</string>
+    <string name="location_no_place">Kein Ort festgelegt. Auf die Karte klicken oder einen Ort suchen.</string>
+    <string name="location_coordinates">Breite %1$s, Länge %2$s</string>
+    <string name="location_accuracy">Genauigkeit</string>
+    <string name="location_accuracy_hint">Des Netzwerkstandorts, 10 bis 100000 m</string>
+    <string name="location_accuracy_invalid">Einen Wert von 10 bis 100000 m eingeben</string>
+    <string name="location_altitude">Höhe</string>
+    <string name="location_altitude_invalid">Einen Wert von −1000 bis 10000 m eingeben</string>
+    <string name="location_remove">Ort entfernen</string>
+    <string name="location_mode">Was Apps erhalten</string>
+    <string name="location_mode_desktop">Standort des Desktops</string>
+    <string name="location_mode_desktop_hint">Apps erhalten den Standort des Desktops; hat der Desktop keinen, den Ort von Hand. GPS nur von einem Satellitenempfänger des Desktops.</string>
+    <string name="location_mode_manual">Ort von Hand</string>
+    <string name="location_mode_manual_hint">Apps erhalten nur den Ort von Hand, kein GPS.</string>
+    <string name="location_mode_gps">Ort von Hand, auch als GPS-Position</string>
+    <string name="location_mode_gps_hint">Apps erhalten den Ort von Hand, auch als genaue GPS-Position mit dieser Höhe.</string>
+    <string name="location_gps_next_start">Gilt ab dem nächsten Start von AHL</string>
+    <string name="location_gnss">Der Desktop hat einen Satellitenempfänger.</string>
+    <string name="location_status_located">Der Standort des Desktops wird verwendet.</string>
+    <string name="location_status_manual">Der Ort von Hand wird statt des Standorts des Desktops verwendet.</string>
+    <string name="location_status_none">Der Desktop gibt keinen Standort. Einen Ort von Hand festlegen, damit Apps einen erhalten.</string>
+    <string name="location_status_none_place">Der Desktop gibt keinen Standort: der Ort von Hand wird verwendet.</string>
+    <string name="location_status_refused">Der Desktop hat seinen Standort verweigert.</string>
+    <string name="location_status_refused_place">Der Desktop hat seinen Standort verweigert: der Ort von Hand wird verwendet.</string>
+    <string name="location_status_unknown">Der Standort des Desktops ist noch nicht bekannt.</string>
+    <string name="location_save_failed">Speichern nicht möglich: der Wert wurde nicht angenommen.</string>
 </resources>

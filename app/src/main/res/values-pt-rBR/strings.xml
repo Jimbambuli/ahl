@@ -140,4 +140,43 @@
     <string name="autofill_app" msgid="7595308061826307921">"Preenchimento automático"</string>
     <string name="app_info">Informações do app</string>
     <string name="notifications">Notificações</string>
+    <!-- the location page (LocationActivity) -->
+    <string name="location">Localização</string>
+    <string name="location_unavailable">As configurações de localização não estão disponíveis: o sistema não responde.</string>
+    <string name="location_search_hint">Nome do lugar</string>
+    <string name="location_search">Pesquisar</string>
+    <string name="location_searching">Pesquisando…</string>
+    <string name="location_search_none">Nenhum lugar encontrado.</string>
+    <string name="location_search_failed">A pesquisa falhou: sem conexão com o servidor.</string>
+    <string name="location_search_attribution">Pesquisa: Nominatim, © colaboradores do OpenStreetMap</string>
+    <string name="location_map_attribution">Mapa: Natural Earth</string>
+    <string name="location_map">Mapa-múndi: clique para definir o lugar</string>
+    <string name="location_zoom_in">Aumentar zoom</string>
+    <string name="location_zoom_out">Diminuir zoom</string>
+    <string name="location_place">Lugar definido manualmente</string>
+    <string name="location_no_place">Nenhum lugar definido. Clique no mapa ou pesquise um lugar.</string>
+    <string name="location_coordinates">Latitude %1$s, longitude %2$s</string>
+    <string name="location_accuracy">Precisão</string>
+    <string name="location_accuracy_hint">Da localização de rede, de 10 a 100000 m</string>
+    <string name="location_accuracy_invalid">Digite um valor de 10 a 100000 m</string>
+    <string name="location_altitude">Altitude</string>
+    <string name="location_altitude_invalid">Digite um valor de −1000 a 10000 m</string>
+    <string name="location_remove">Remover lugar</string>
+    <string name="location_mode">O que os apps recebem</string>
+    <string name="location_mode_desktop">Localização da área de trabalho</string>
+    <string name="location_mode_desktop_hint">Os apps recebem a localização da área de trabalho; se ela não tiver nenhuma, o lugar definido manualmente. GPS só de um receptor de satélite da área de trabalho.</string>
+    <string name="location_mode_manual">Lugar definido manualmente</string>
+    <string name="location_mode_manual_hint">Os apps recebem apenas o lugar definido manualmente, sem GPS.</string>
+    <string name="location_mode_gps">Lugar definido manualmente, também como posição GPS</string>
+    <string name="location_mode_gps_hint">Os apps recebem o lugar definido manualmente, também como posição GPS exata com esta altitude.</string>
+    <string name="location_gps_next_start">Vale a partir da próxima inicialização do AHL</string>
+    <string name="location_gnss">A área de trabalho tem um receptor de satélite.</string>
+    <string name="location_status_located">A localização da área de trabalho é usada.</string>
+    <string name="location_status_manual">O lugar definido manualmente é usado no lugar da localização da área de trabalho.</string>
+    <string name="location_status_none">A área de trabalho não fornece localização. Defina um lugar manualmente para dar uma aos apps.</string>
+    <string name="location_status_none_place">A área de trabalho não fornece localização: o lugar definido manualmente é usado.</string>
+    <string name="location_status_refused">A área de trabalho recusou fornecer sua localização.</string>
+    <string name="location_status_refused_place">A área de trabalho recusou fornecer sua localização: o lugar definido manualmente é usado.</string>
+    <string name="location_status_unknown">A localização da área de trabalho ainda não é conhecida.</string>
+    <string name="location_save_failed">Não foi possível salvar: o valor não foi aceito.</string>
 </resources>

@@ -140,4 +140,43 @@
     <string name="autofill_app" msgid="7595308061826307921">"Автозаполнение"</string>
     <string name="app_info">О приложении</string>
     <string name="notifications">Уведомления</string>
+    <!-- the location page (LocationActivity) -->
+    <string name="location">Местоположение</string>
+    <string name="location_unavailable">Настройки местоположения недоступны: система не отвечает.</string>
+    <string name="location_search_hint">Название места</string>
+    <string name="location_search">Найти</string>
+    <string name="location_searching">Поиск…</string>
+    <string name="location_search_none">Место не найдено.</string>
+    <string name="location_search_failed">Поиск не удался: нет соединения с сервером.</string>
+    <string name="location_search_attribution">Поиск: Nominatim, © участники OpenStreetMap</string>
+    <string name="location_map_attribution">Карта: Natural Earth</string>
+    <string name="location_map">Карта мира: щёлкните, чтобы задать место</string>
+    <string name="location_zoom_in">Приблизить</string>
+    <string name="location_zoom_out">Отдалить</string>
+    <string name="location_place">Место, заданное вручную</string>
+    <string name="location_no_place">Место не задано. Щёлкните по карте или найдите место.</string>
+    <string name="location_coordinates">Широта %1$s, долгота %2$s</string>
+    <string name="location_accuracy">Точность</string>
+    <string name="location_accuracy_hint">Сетевого местоположения, от 10 до 100000 м</string>
+    <string name="location_accuracy_invalid">Введите значение от 10 до 100000 м</string>
+    <string name="location_altitude">Высота</string>
+    <string name="location_altitude_invalid">Введите значение от −1000 до 10000 м</string>
+    <string name="location_remove">Удалить место</string>
+    <string name="location_mode">Что получают приложения</string>
+    <string name="location_mode_desktop">Местоположение рабочего стола</string>
+    <string name="location_mode_desktop_hint">Приложения получают местоположение рабочего стола; если его нет, место, заданное вручную. GPS только от спутникового приёмника рабочего стола.</string>
+    <string name="location_mode_manual">Место, заданное вручную</string>
+    <string name="location_mode_manual_hint">Приложения получают только место, заданное вручную, без GPS.</string>
+    <string name="location_mode_gps">Место, заданное вручную, также как позиция GPS</string>
+    <string name="location_mode_gps_hint">Приложения получают место, заданное вручную, также как точную позицию GPS с этой высотой.</string>
+    <string name="location_gps_next_start">Вступит в силу при следующем запуске AHL</string>
+    <string name="location_gnss">У рабочего стола есть спутниковый приёмник.</string>
+    <string name="location_status_located">Используется местоположение рабочего стола.</string>
+    <string name="location_status_manual">Вместо местоположения рабочего стола используется место, заданное вручную.</string>
+    <string name="location_status_none">Рабочий стол не сообщает местоположение. Задайте место вручную, чтобы приложения его получали.</string>
+    <string name="location_status_none_place">Рабочий стол не сообщает местоположение: используется место, заданное вручную.</string>
+    <string name="location_status_refused">Рабочий стол отказал в своём местоположении.</string>
+    <string name="location_status_refused_place">Рабочий стол отказал в своём местоположении: используется место, заданное вручную.</string>
+    <string name="location_status_unknown">Местоположение рабочего стола пока неизвестно.</string>
+    <string name="location_save_failed">Не удалось сохранить: значение не принято.</string>
 </resources>

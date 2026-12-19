@@ -6,4 +6,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "starter-app"
-include ":app", ":splitdemo"
+include ":app", ":splitdemo", ":location-provider-stubs"
