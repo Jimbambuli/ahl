@@ -143,7 +143,7 @@ tones $O/a-headset.raw $O/a-ask-out.raw $O/a-long-out.raw $O/a-after-out.raw $O/
 world_pipewire; sink_on b-headset.raw; rec b-out.raw out
 world_start --setenv AHL_PIPEWIRE $XDG_RUNTIME_DIR/pipewire-0
 INSTALL_ARGS=-g install_apks $B/bt.apk
-run b-state $P tone,3500,audio 50; since > $O/b-state.txt; quiet
+run b-state $P audio,tone,3500 50; since > $O/b-state.txt; quiet
 grep -ac 'AudioTrack: restoreTrack_l' $O/logcat.txt > $O/b-first-restores.txt   # the world's first track: how often it was set up again
 sink_off; rec_end
 # a USB headset and an HDMI sink come (as sys.sh's); a track with each preferred
