@@ -44,6 +44,8 @@
     <string name="sdk_standard">Výchozí</string>
     <string name="input">Vstup</string>
     <string name="mouse_as_touch">Myš jako dotyk</string>
+    <string name="mouse_gestures">Zkratky myši jako dotyková gesta</string>
+    <string name="mouse_gestures_hint">Ctrl + kolečko přibližuje dvěma prsty, Ctrl + Shift + kolečko je otáčí, kolem ukazatele. Vypnuto: aplikace dostává kolečko.</string>
     <string name="debug">Ladění</string>
     <string name="debug_hint">Vždy jen jedna aplikace, jako «Vybrat aplikaci k ladění» ve vývojářských možnostech Androidu. Android aplikaci ukončí; od dalšího spuštění běží jako ladicí aplikace.</string>
     <string name="installing">Instalace…</string>
@@ -140,4 +142,43 @@
     <string name="autofill_app" msgid="7595308061826307921">"Služba automatického vyplňování"</string>
     <string name="app_info">O aplikaci</string>
     <string name="notifications">Oznámení</string>
+    <!-- the location page (LocationActivity) -->
+    <string name="location">Poloha</string>
+    <string name="location_unavailable">Nastavení polohy není k dispozici: systém neodpovídá.</string>
+    <string name="location_search_hint">Název místa</string>
+    <string name="location_search">Hledat</string>
+    <string name="location_searching">Hledání…</string>
+    <string name="location_search_none">Žádné místo nenalezeno.</string>
+    <string name="location_search_failed">Hledání selhalo: žádné spojení se serverem.</string>
+    <string name="location_search_attribution">Hledání: Nominatim, © přispěvatelé OpenStreetMap</string>
+    <string name="location_map_attribution">Mapa: Natural Earth</string>
+    <string name="location_map">Mapa světa: kliknutím nastavíte místo</string>
+    <string name="location_zoom_in">Přiblížit</string>
+    <string name="location_zoom_out">Oddálit</string>
+    <string name="location_place">Ručně nastavené místo</string>
+    <string name="location_no_place">Žádné místo není nastaveno. Klikněte do mapy nebo místo vyhledejte.</string>
+    <string name="location_coordinates">Zeměpisná šířka %1$s, délka %2$s</string>
+    <string name="location_accuracy">Přesnost</string>
+    <string name="location_accuracy_hint">Síťové polohy, 10 až 100000 m</string>
+    <string name="location_accuracy_invalid">Zadejte hodnotu od 10 do 100000 m</string>
+    <string name="location_altitude">Nadmořská výška</string>
+    <string name="location_altitude_invalid">Zadejte hodnotu od −1000 do 10000 m</string>
+    <string name="location_remove">Odebrat místo</string>
+    <string name="location_mode">Co aplikace dostávají</string>
+    <string name="location_mode_desktop">Poloha pracovní plochy</string>
+    <string name="location_mode_desktop_hint">Aplikace dostávají polohu pracovní plochy; pokud žádnou nemá, ručně nastavené místo. GPS jen ze satelitního přijímače pracovní plochy.</string>
+    <string name="location_mode_manual">Ručně nastavené místo</string>
+    <string name="location_mode_manual_hint">Aplikace dostávají jen ručně nastavené místo, bez GPS.</string>
+    <string name="location_mode_gps">Ručně nastavené místo, i jako poloha GPS</string>
+    <string name="location_mode_gps_hint">Aplikace dostávají ručně nastavené místo, i jako přesnou polohu GPS s touto výškou.</string>
+    <string name="location_gps_next_start">Platí od příštího spuštění AHL</string>
+    <string name="location_gnss">Pracovní plocha má satelitní přijímač.</string>
+    <string name="location_status_located">Používá se poloha pracovní plochy.</string>
+    <string name="location_status_manual">Místo polohy pracovní plochy se používá ručně nastavené místo.</string>
+    <string name="location_status_none">Pracovní plocha neposkytuje žádnou polohu. Nastavte místo ručně, aby ji aplikace dostaly.</string>
+    <string name="location_status_none_place">Pracovní plocha neposkytuje žádnou polohu: používá se ručně nastavené místo.</string>
+    <string name="location_status_refused">Pracovní plocha odmítla poskytnout svou polohu.</string>
+    <string name="location_status_refused_place">Pracovní plocha odmítla poskytnout svou polohu: používá se ručně nastavené místo.</string>
+    <string name="location_status_unknown">Poloha pracovní plochy zatím není známa.</string>
+    <string name="location_save_failed">Nelze uložit: hodnota nebyla přijata.</string>
 </resources>

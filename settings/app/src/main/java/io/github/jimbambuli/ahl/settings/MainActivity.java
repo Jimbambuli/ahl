@@ -334,6 +334,8 @@ public class MainActivity extends AppCompatActivity {
             confirmSetup(R.string.setup_aurora_q, R.string.setup_aurora_text, "Aurora Store", false);
         } else if (id == R.id.microg) {
             confirmSetup(R.string.setup_microg_q, R.string.setup_microg_text, "microG", true);
+        } else if (id == R.id.location) {
+            startActivity(new Intent(this, LocationActivity.class));
         } else if (id == R.id.autofill) {   // Settings' choice of the autofill service (DefaultCombinedPicker), its own window
             openSystemPage(new Intent(android.provider.Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE, Uri.parse("package:" + getPackageName())));
         } else if (id == R.id.background) {

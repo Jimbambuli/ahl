@@ -20,6 +20,7 @@ final class AppSettingsStore {
         if (b == null) return null;
         String sdk = b.getString("sdk");
         return new AppSettings(sdk == null ? 0 : Integer.parseInt(sdk), b.getString("mouse") != null,
+                !"0".equals(b.getString("gestures")),
                 (Boolean) b.get("menu_entry"), b.getBoolean("preparing"), b.getString("bar"), b.getString("backswipe") != null,
                 b.getString("backkey"));
     }
@@ -77,6 +78,30 @@ final class AppSettingsStore {
         } catch (java.io.IOException e) {
             return null;
         }
+    }
+
+    /** The place for the location (only this app may ask); null: not here. */
+    LocationState location() {
+        Bundle r = call("location", "get", null);
+        return r == null ? null : LocationState.from(r);
+    }
+
+    /** Changes the place: only the keys in changes (latitude+longitude, accuracy, altitude, mode; clear removes the
+     *  place and sets the mode desktop). The place then; null: not here, or the broker refused a value. */
+    LocationState location(Bundle changes) {
+        Bundle r = call("location", "put", changes);
+        return r == null ? null : LocationState.from(r);
+    }
+
+    /** Has the broker send its locations to «to» every interval ms (Message what 1: a location, 2: none now); to null: no more.
+     *  false: not here. */
+    boolean watchLocation(android.os.Messenger to, long interval) {
+        Bundle b = new Bundle();
+        if (to != null) {
+            b.putParcelable("messenger", to);
+            b.putLong("interval", interval);
+        }
+        return call("location", "watch", b) != null || to == null;
     }
 
     private Bundle call(String method, String pkg, Bundle args) {

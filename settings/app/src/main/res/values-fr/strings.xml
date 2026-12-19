@@ -44,6 +44,8 @@
     <string name="sdk_standard">Par défaut</string>
     <string name="input">Saisie</string>
     <string name="mouse_as_touch">Souris comme toucher</string>
+    <string name="mouse_gestures">Raccourcis de la souris comme gestes tactiles</string>
+    <string name="mouse_gestures_hint">Ctrl + molette zoome à deux doigts, Ctrl + Maj + molette les fait pivoter, autour du pointeur. Désactivé : l’app reçoit la molette.</string>
     <string name="debug">Débogage</string>
     <string name="debug_hint">Une application à la fois, comme « Sélectionner l\'application à déboguer » dans les options pour les développeurs d\'Android. Android arrête l\'application ; dès son prochain lancement, elle s\'exécute comme application à déboguer.</string>
     <string name="installing">Installation…</string>
@@ -140,4 +142,43 @@
     <string name="autofill_app" msgid="7595308061826307921">"Service de saisie automatique"</string>
     <string name="app_info">Infos sur l\'appli</string>
     <string name="notifications">Notifications</string>
+    <!-- the location page (LocationActivity) -->
+    <string name="location">Position</string>
+    <string name="location_unavailable">Les réglages de position ne sont pas disponibles : le système ne répond pas.</string>
+    <string name="location_search_hint">Nom du lieu</string>
+    <string name="location_search">Rechercher</string>
+    <string name="location_searching">Recherche…</string>
+    <string name="location_search_none">Aucun lieu trouvé.</string>
+    <string name="location_search_failed">La recherche a échoué : pas de connexion au serveur.</string>
+    <string name="location_search_attribution">Recherche : Nominatim, © les contributeurs d\'OpenStreetMap</string>
+    <string name="location_map_attribution">Carte : Natural Earth</string>
+    <string name="location_map">Carte du monde : cliquez pour définir le lieu</string>
+    <string name="location_zoom_in">Zoom avant</string>
+    <string name="location_zoom_out">Zoom arrière</string>
+    <string name="location_place">Lieu défini à la main</string>
+    <string name="location_no_place">Aucun lieu défini. Cliquez sur la carte ou recherchez un lieu.</string>
+    <string name="location_coordinates">Latitude %1$s, longitude %2$s</string>
+    <string name="location_accuracy">Précision</string>
+    <string name="location_accuracy_hint">De la position réseau, de 10 à 100000 m</string>
+    <string name="location_accuracy_invalid">Saisissez une valeur de 10 à 100000 m</string>
+    <string name="location_altitude">Altitude</string>
+    <string name="location_altitude_invalid">Saisissez une valeur de −1000 à 10000 m</string>
+    <string name="location_remove">Supprimer le lieu</string>
+    <string name="location_mode">Ce que reçoivent les applications</string>
+    <string name="location_mode_desktop">Position du bureau</string>
+    <string name="location_mode_desktop_hint">Les applications reçoivent la position du bureau ; si le bureau n\'en a pas, le lieu défini à la main. Le GPS uniquement depuis un récepteur satellite du bureau.</string>
+    <string name="location_mode_manual">Lieu défini à la main</string>
+    <string name="location_mode_manual_hint">Les applications reçoivent uniquement le lieu défini à la main, sans GPS.</string>
+    <string name="location_mode_gps">Lieu défini à la main, aussi comme position GPS</string>
+    <string name="location_mode_gps_hint">Les applications reçoivent le lieu défini à la main, aussi comme position GPS précise avec cette altitude.</string>
+    <string name="location_gps_next_start">Prend effet au prochain démarrage d\'AHL</string>
+    <string name="location_gnss">Le bureau dispose d\'un récepteur satellite.</string>
+    <string name="location_status_located">La position du bureau est utilisée.</string>
+    <string name="location_status_manual">Le lieu défini à la main est utilisé à la place de la position du bureau.</string>
+    <string name="location_status_none">Le bureau ne fournit aucune position. Définissez un lieu à la main pour en donner une aux applications.</string>
+    <string name="location_status_none_place">Le bureau ne fournit aucune position : le lieu défini à la main est utilisé.</string>
+    <string name="location_status_refused">Le bureau a refusé de donner sa position.</string>
+    <string name="location_status_refused_place">Le bureau a refusé de donner sa position : le lieu défini à la main est utilisé.</string>
+    <string name="location_status_unknown">La position du bureau n\'est pas encore connue.</string>
+    <string name="location_save_failed">Impossible d\'enregistrer : la valeur n\'a pas été acceptée.</string>
 </resources>

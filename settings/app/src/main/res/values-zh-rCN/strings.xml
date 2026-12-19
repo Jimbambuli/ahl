@@ -44,6 +44,8 @@
     <string name="sdk_standard">默认</string>
     <string name="input">输入</string>
     <string name="mouse_as_touch">鼠标作为触摸</string>
+    <string name="mouse_gestures">将鼠标快捷方式用作触摸手势</string>
+    <string name="mouse_gestures_hint">Ctrl + 滚轮以指针为中心用两指缩放，Ctrl + Shift + 滚轮旋转。关闭：应用收到滚轮。</string>
     <string name="debug">调试</string>
     <string name="debug_hint">一次只能一个应用，与 Android 开发者选项中的“选择调试应用”相同。Android 会停止该应用；从下次启动起，它将作为调试应用运行。</string>
     <string name="installing">正在安装…</string>
@@ -140,4 +142,43 @@
     <string name="autofill_app" msgid="7595308061826307921">"自动填充服务"</string>
     <string name="app_info">应用信息</string>
     <string name="notifications">通知</string>
+    <!-- the location page (LocationActivity) -->
+    <string name="location">位置</string>
+    <string name="location_unavailable">位置设置不可用：系统没有响应。</string>
+    <string name="location_search_hint">地点名称</string>
+    <string name="location_search">搜索</string>
+    <string name="location_searching">正在搜索…</string>
+    <string name="location_search_none">未找到地点。</string>
+    <string name="location_search_failed">搜索失败：无法连接到服务器。</string>
+    <string name="location_search_attribution">搜索：Nominatim，© OpenStreetMap 贡献者</string>
+    <string name="location_map_attribution">地图：Natural Earth</string>
+    <string name="location_map">世界地图：点击以设置地点</string>
+    <string name="location_zoom_in">放大</string>
+    <string name="location_zoom_out">缩小</string>
+    <string name="location_place">手动设置的地点</string>
+    <string name="location_no_place">尚未设置地点。点击地图或搜索地点。</string>
+    <string name="location_coordinates">纬度 %1$s，经度 %2$s</string>
+    <string name="location_accuracy">精度</string>
+    <string name="location_accuracy_hint">网络位置的精度，10 至 100000 米</string>
+    <string name="location_accuracy_invalid">请输入 10 至 100000 米之间的值</string>
+    <string name="location_altitude">海拔</string>
+    <string name="location_altitude_invalid">请输入 −1000 至 10000 米之间的值</string>
+    <string name="location_remove">移除地点</string>
+    <string name="location_mode">应用获得的位置</string>
+    <string name="location_mode_desktop">桌面的位置</string>
+    <string name="location_mode_desktop_hint">应用获得桌面的位置；如果桌面没有位置，则获得手动设置的地点。GPS 仅来自桌面的卫星接收器。</string>
+    <string name="location_mode_manual">手动设置的地点</string>
+    <string name="location_mode_manual_hint">应用只获得手动设置的地点，没有 GPS。</string>
+    <string name="location_mode_gps">手动设置的地点，同时作为 GPS 位置</string>
+    <string name="location_mode_gps_hint">应用获得手动设置的地点，同时作为带此海拔的精确 GPS 位置。</string>
+    <string name="location_gps_next_start">下次启动 AHL 时生效</string>
+    <string name="location_gnss">桌面有卫星接收器。</string>
+    <string name="location_status_located">正在使用桌面的位置。</string>
+    <string name="location_status_manual">正在使用手动设置的地点，而不是桌面的位置。</string>
+    <string name="location_status_none">桌面没有提供位置。手动设置一个地点，让应用获得位置。</string>
+    <string name="location_status_none_place">桌面没有提供位置：正在使用手动设置的地点。</string>
+    <string name="location_status_refused">桌面拒绝提供其位置。</string>
+    <string name="location_status_refused_place">桌面拒绝提供其位置：正在使用手动设置的地点。</string>
+    <string name="location_status_unknown">桌面的位置尚未知晓。</string>
+    <string name="location_save_failed">无法保存：该值未被接受。</string>
 </resources>
