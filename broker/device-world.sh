@@ -309,6 +309,16 @@ f=; for k in level version compute; do n=$(sed -n "s/^$k //p" $V/vulkan)
   [ -n "$n" ] && [ "$n" -ge 0 ] && f="$f    <feature name=\"android.hardware.vulkan.$k\" version=\"$n\" />\n"; done
 [ -n "$f" ] && { mkdir -p $WP/product/etc/permissions; printf "<permissions>\n$f</permissions>\n" > $WP/product/etc/permissions/android.hardware.vulkan.xml; }
 log "vulkan: $(tr '\n' ';' < $V/vulkan)"
+# OpenGL ES (AHL 8.3 §7, §8): ro.opengles.version of what GLES in the world has (ANGLE on Venus over this render server: the
+# desktop's GPU), asked in the world before system_server reads it (ahl_gles_version, the highest context version as CTS's
+# OpenGlEsVersionTest finds it), and the feature android.hardware.opengles.aep where GLES has the Android extension pack
+# (frameworks/native/data/etc/android.hardware.opengles.aep.xml); neither where no context can be made, as a device without GLES
+timeout 20 "${E0[@]}" /system/bin/ahl_gles_version > $V/gles 2>> $AHL_LOG/device.log || log "gles: not asked (rc $?)"
+n=$(sed -n 's/^version \([0-9]*\)$/\1/p' $V/gles)
+[ -z "$n" ] || "${E0[@]}" /system/bin/setprop ro.opengles.version $n || log "gles: setprop: rc $?"
+grep -qx 'aep 1' $V/gles && { mkdir -p $WP/product/etc/permissions
+  printf '<permissions>\n    <feature name="android.hardware.opengles.aep" />\n</permissions>\n' > $WP/product/etc/permissions/android.hardware.opengles.aep.xml; }
+log "gles: $(tr '\n' ';' < $V/gles) ro.opengles.version $(env -i /system/bin/getprop ro.opengles.version)"
 # The broker's process alone holds the lock AHL_RUN/alive.lock (its fd 6; the processes it starts do not inherit it), as long
 # as it lives: its sockets stay behind when it crashes, and this sandbox takes a while to end then (below). A command of that
 # time sees that no broker serves, waits for the end and starts the next one (ahl start_broker).

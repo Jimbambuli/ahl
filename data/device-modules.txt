@@ -129,6 +129,8 @@ keylayout_data keychars_data idc_data
 libEGL_angle libGLESv1_CM_angle libGLESv2_angle
 # the Vulkan hardware features of the world, asked at its start (broker/device-world.sh)
 ahl_vulkan_features
+# the OpenGL ES version of the world (ro.opengles.version), asked at its start (broker/device-world.sh)
+ahl_gles_version
 # AOSP's reference audio effects HAL with its effect libraries and configuration: the vendor APEX com.android.hardware.audio
 # (audioserver's libaudiohal takes the AIDL core HAL only together with an AIDL effects HAL, FactoryHal.cpp); its core HAL is
 # AHL's (data/ahl_audio_hal.rc), its effects HAL started by data/ahl_audio_effect_hal.rc
