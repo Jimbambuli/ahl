@@ -171,12 +171,14 @@
 #          fingers enrolled at the desktop are Android's, FingerprintManager authenticates with a match, the device claimed
 #          while Android verifies and released after it; BiometricPrompt: its dialog (AhlDesktopFiles), the sensor started
 #          when it shows, a match (natively the part fprint); without the right BiometricPrompt ends at once with 12
-#   location the desktop's location (AHL 8.3 §8: GeoClue): the session's location portal is the machine's xdg-desktop-portal
+#   location the desktop's location (AHL 8.3 §8: GeoClue; decision F-R26), AHL Settings' network provider in its mode desktop
+#          (the default): the session's location portal is the machine's xdg-desktop-portal
 #          (unchanged; its permission store activated on the session bus) with a fake GeoClue (tests/smoke/geocluefake.py)
 #          on a test bus as its system bus and the fake's access dialog as its backend. No right of the manifest: the
 #          portal asks the user at the first use: no, and the app gets no location; asked no more while the desktop keeps
 #          the no; the answer taken back (flatpak permission-reset) and yes: the app gets GeoClue's locations through the
-#          GNSS HAL; its requests removed: GeoClue's client stops (natively the part location)
+#          broker's session (ahl.HostLocation); its requests removed: GeoClue's client stops; a place set by hand with the mode
+#          "place set by hand": the network provider reports it. No GPS (natively the part location: every mode)
 #   usb    the desktop's USB devices (AHL 8.3 §8: USB portal): the session's USB portal is the machine's xdg-desktop-portal
 #          (unchanged) with the fake's dialog as its backend (tests/smoke/usbfake.py impl), which says no; its devices are the
 #          machine's (udev), only enumerated: no device is opened. The manifest lets the portal enumerate every device
@@ -186,9 +188,9 @@
 #   bt     the desktop's Bluetooth (AHL 8.3 §8, named exception Bluetooth): a fake BlueZ (tests/smoke/btfake.py) with an
 #          adapter that is on and its devices on a test bus, which Flatpak proxies as the system bus. The manifest has the
 #          right to talk to org.bluez and no Bluetooth sockets (--allow=bluetooth); started without the right for this run alone
-#          (flatpak run --system-no-talk-name=org.bluez, as a user's override would) the world is a device without Bluetooth
-#          (no feature, no service, no adapter for an app, nothing fails). Then the same installation started with the
-#          manifest's rights: the app has the adapter (on, the desktop's name, its bonded device), an LE scan finds the
+#          (flatpak run --system-no-talk-name=org.bluez, as a user's override would) the world is a device whose Bluetooth
+#          is off and cannot be switched on (the features, the service and the adapter there, round R27; nothing fails,
+#          the stack is not bound). Then the same installation started with the manifest's rights: the app has the adapter (on, the desktop's name, its bonded device), an LE scan finds the
 #          device with the filter's service, the app reaches no system bus and opens no Bluetooth socket; BlueZ pairs for
 #          it (the world's own pairing, kept in its data) and it is a GATT client of a device; BlueZ's calls reach the
 #          world through the bus proxy: RFCOMM connections handed over, an advertisement, a GATT service a central uses ; a
@@ -472,22 +474,17 @@ case $C in
     chk "the app's active network: ethernet, internet, validated" "grep -q 'SYS net active [0-9]* wifi=false ethernet=true internet=true validated=true' $O/app.txt"
     chk "the app resolves names (InetAddress, the network's, DnsResolver)" "grep -q 'SYS net dns example.org -> [1-9][0-9]* addresses' $O/app.txt && grep -q 'SYS net dns via network [1-9][0-9]* addresses' $O/app.txt"
     chk "the app fetches https://example.org/ with 200" "grep -q 'SYS net https https://example.org/ -> 200 ' $O/app.txt"
-    # WifiService (step wifi) with FEATURE_WIFI, which the world declares when the machine has a Wi-Fi device (tests/smoke/sysnet.sh)
-    W=false; for n in /sys/class/net/*; do { [ -d $n/wireless ] || grep -qx DEVTYPE=wlan $n/uevent 2> /dev/null; } && W=true && break; done
-    echo "this machine has a Wi-Fi device: $W" >> $O/summary.txt
-    if [ $W = true ]; then
-      chk "WifiService runs unchanged (step wifi): the app's WifiManager is there with FEATURE_WIFI" "grep -q 'system services: step wifi ok' $O/broker.log && grep -q 'SYS wifi manager true feature true' $O/app.txt"
-      chk "a multicast lock of the app is held and released (WifiMulticastLockManager)" "grep -q 'SYS wifi multicast lock held true released true' $O/app.txt"
-      chk "Wi-Fi on as the fake NetworkManager's radio and device (externally managed Wi-Fi, ahl.HostWifi; state 3, its sticky broadcast)" \
-        "grep -q 'SYS wifi state 3 enabled true' $O/app.txt && grep -q 'SYS wifi broadcast state 3 previous 1 enabled true' $O/app.txt"
-      chk "without location permission no scan results and no scan; changes refused by the user restrictions (suggestion: 8)" \
-        "grep -q 'SYS wifi nolocation results:\$' $O/app.txt && grep -q 'SYS wifi nolocation startScan false' $O/app.txt \
-         && grep -q 'SYS wifi restrictions change true config true add true setWifiEnabled false' $O/app.txt && grep -q 'SYS wifi suggestion add 8 state 3' $O/app.txt"
-      chk "an app cannot report Wi-Fi state or scan results (IWifiManager's calls of the externally managed Wi-Fi: SecurityException)" \
-        "grep -q 'SYS wifi forged state SecurityException scans SecurityException after: state 3' $O/app.txt"
-    else
-      chk "no Wi-Fi device: no FEATURE_WIFI, no WifiManager (as on a device without Wi-Fi)" "grep -q 'system services: step wifi ok' $O/broker.log && grep -q 'SYS wifi manager false feature false' $O/app.txt"
-    fi;;
+    # WifiService (step wifi) with FEATURE_WIFI, which the world declares on every desktop (F-R24); the fake NetworkManager's
+    # Wi-Fi device wlan0 (tests/smoke/sysnet.sh; a desktop without one: part wifi)
+    chk "WifiService runs unchanged (step wifi): the app's WifiManager is there with FEATURE_WIFI" "grep -q 'system services: step wifi ok' $O/broker.log && grep -q 'SYS wifi manager true feature true' $O/app.txt"
+    chk "a multicast lock of the app is held and released (WifiMulticastLockManager)" "grep -q 'SYS wifi multicast lock held true released true' $O/app.txt"
+    chk "Wi-Fi on as the fake NetworkManager's radio and device (externally managed Wi-Fi, ahl.HostWifi; state 3, its sticky broadcast)" \
+      "grep -q 'SYS wifi state 3 enabled true' $O/app.txt && grep -q 'SYS wifi broadcast state 3 previous 1 enabled true' $O/app.txt"
+    chk "without location permission no scan results and no scan; changes refused by the user restrictions (suggestion: 8)" \
+      "grep -q 'SYS wifi nolocation results:\$' $O/app.txt && grep -q 'SYS wifi nolocation startScan false' $O/app.txt \
+       && grep -q 'SYS wifi restrictions change true config true add true setWifiEnabled false' $O/app.txt && grep -q 'SYS wifi suggestion add 8 state 3' $O/app.txt"
+    chk "an app cannot report Wi-Fi state or scan results (IWifiManager's calls of the externally managed Wi-Fi: SecurityException)" \
+      "grep -q 'SYS wifi forged state SecurityException scans SecurityException after: state 3' $O/app.txt";;
   keep)
     for w in internal external; do
       chk "$w: the app writes the media file and MediaPlayer opens it" "grep -q 'SYS keep $w wrote ' $O/app.txt && grep -q 'SYS keep $w opened .* duration [1-9][0-9]* ms' $O/app.txt"
@@ -714,12 +711,13 @@ case $C in
   location)
     HL=$(ls $O/log/vendor.gnss-ahl.log $O/home-log/vendor.gnss-ahl.log 2>/dev/null | head -1); FL=$O/geocluefake.log
     chk "no right of the manifest for the location (the portal's)" "! grep -qiE 'geoclue|location' $O/permissions.txt"
-    chk "the features location and gps, the GNSS provider (the location portal at the world's start)" "grep -q 'LOC feature location true gps true network false' $O/app.txt && grep -q 'LOC providers .*gps' $O/app.txt"
-    chk "the first use: the portal asks the user for the Flatpak (its id), no: no location, the HAL logs the refusal" "grep -q '^access $ID no' $FL && grep -q 'listen1 none' $O/steps.txt && grep -aq 'ahl_location: start refused' '$HL'"
+    chk "the features location and network, no GPS (mode desktop, no receiver): the network provider (AHL Settings'), no GNSS provider" "grep -q 'LOC feature location true gps false network true' $O/app.txt && grep -q 'LOC providers .*network' $O/app.txt && ! grep -q 'LOC providers .*gps' $O/app.txt"
+    chk "the first use: the portal asks the user for the Flatpak (its id), no: no location, the broker logs the refusal" "grep -q '^access $ID no' $FL && grep -q 'listen1 none' $O/steps.txt && grep -aq 'location: start refused' $O/broker.log"
     chk "... the desktop keeps the no: asked no more" "[ \$(grep -c '^access ' $FL) = 2 ] && grep -q 'listen2 none' $O/steps.txt"
-    chk "the answer taken back and yes: GeoClue's locations reach the app through the GNSS HAL (started through the location helper, the Flatpak's)" "grep -q '^access $ID yes' $FL && grep -q 'LOC location gps 47.3769 8.5417 acc 30 alt - speed - bearing - age ok' $O/app.txt && grep -q 'hals: started vendor.gnss-ahl ' $O/broker.log"
+    chk "the answer taken back and yes: GeoClue's locations reach the app through the network provider (the broker's session of the portal; the first one may be GeoClue's last, with its own time)" "grep -q '^access $ID yes' $FL && grep -q 'LOC location network 47.3769 8.5417 acc 30 alt - speed - bearing - age ' $O/app.txt && grep -q 'location: a session of the location portal' $O/broker.log"
     chk "... its requests removed: GeoClue's client stops" "grep -q 'stopped ok' $O/steps.txt"
-    chk "the helper's log never names the place" "[ -s '$HL' ] && ! grep -aqE '47\\.37|8\\.54' '$HL'";;
+    chk "mode \"place set by hand\": the network provider reports the place set by hand" "grep -q 'listen4 came' $O/steps.txt"
+    chk "the broker's log never names the place" "! grep -a 'location' $O/broker.log | grep -qE '47\\.37|8\\.54|46\\.94|7\\.44'";;
   cast)
     R='casttest *: '; I=$O/impl.log
     read -r G M < <(grep -oE "${R}frame 400x400 green [0-9]+ magenta [0-9]+" $O/app.txt | head -1 | awk '{print $5, $7}')
@@ -739,7 +737,7 @@ case $C in
       "grep -q '^dialog $ID [^ ]* $d no' $FL && grep -q 'USB permission $d granted false' $O/app.txt && grep -q 'USB open $d null' $O/app.txt && [ \$(grep -c '^dialog' $FL) = 1 ]";;
   bt)
     chk "the manifest has the right to talk to org.bluez, and no Bluetooth sockets" "grep -q 'org.bluez=talk' $O/permissions.txt && ! grep -qi 'features=.*bluetooth' $O/permissions.txt"
-    chk "started with --system-no-talk-name=org.bluez: the world is a device without Bluetooth: no feature, no service, no adapter for an app, no helper's service started" "grep -q 'BT features false false adapter false' $O/app.txt && grep -q \"Can't find service: bluetooth_manager\" $O/manager.txt && grep -q 'broker: no Bluetooth service' $O/broker.log && ! grep -q 'hals: started ahl_bluetooth' $O/broker.log"
+    chk "started with --system-no-talk-name=org.bluez: the world's Bluetooth is off and cannot be switched on (the features all the same, a named deviation as Wi-Fi's, round R27), the stack never bound, no helper's service started" "grep -q 'BT features true true adapter true' $O/app.txt && grep -q 'BT state 10 enabled false' $O/app.txt && grep -q 'Bluetooth Status' $O/manager.txt && grep -q 'broker: Bluetooth off' $O/broker.log && ! grep -q 'hals: started ahl_bluetooth' $O/broker.log"
     chk "started with the manifest's rights: BluetoothManagerService binds AHL's stack app, which reaches BlueZ through the service ahl.bluetooth and the Bluetooth helper (the Flatpak's, built against its runtime)" "grep -q 'Bluetooth Status' $O/manager2.txt && grep -q 'hals: started ahl_bluetooth ' $O/broker2.log && grep -aq 'AhlBluetooth: state BLE_TURNING_ON -> BLE_ON' $O/logcat2.txt"
     chk "... an app has the adapter: on, the desktop's name, its bonded device" "grep -q 'BT features true true adapter true' $O/app2.txt && grep -q 'BT state 12 enabled true' $O/app2.txt && grep -q 'BT try name = Computer' $O/app2.txt && grep -q 'BT try bonded = \[C0:00:00:00:00:01 Pulse ' $O/app2.txt"
     chk "... an LE scan with a filter finds the device with the service, BlueZ discovered for it and stopped" "grep -qE 'BT scan C0:00:00:00:00:01 rssi -6[01] name Pulse ' $O/app2.txt && grep -q \"SetDiscoveryFilter  {'Transport': 'le', 'DuplicateData': True}\" $O/btfake.log && grep -q ' StopDiscovery' $O/btfake.log"
@@ -776,7 +774,7 @@ case $C in
     [ $COMP = kwin ] && chk "KWin's screenshot with the native app's window is there" "[ -s $O/shot.png ]";;
   setup) GPKG=$FP_GPKG; . $O/setupcheck.sh; setup_checks;;
   setupneg) . $O/setupcheck.sh; setup_neg_checks;;
-  microg) MG=$O/microg; . $S/microgcheck.sh
+  microg) MG=$O/microg MG_NET=false; . $S/microgcheck.sh   # the starter's stand-in (devcase-in.sh): no network location provider
     chk "microG's APKs are the repository's (SHA-256)" microg_apks
     microg_checks $O/logcat.txt
     [ $COMP = kwin ] && chk "KWin's screenshot with microG's self-check page is there" "[ -s $O/shot.png ]";;

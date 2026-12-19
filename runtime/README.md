@@ -3,6 +3,146 @@
 AHL (AOSP Host Layer) runs Android apps as desktop programs on Linux: the unchanged Android framework, each app in its own
 sandbox and its own window. Flatpak app id `io.github.Jimbambuli.AHL`, command line `ahl`.
 
+## Building from source
+
+Three commands build the Flatpak from this repository: the Android world from AOSP 16 with our patches (Soong), our host
+programs (Meson), AHL Settings (`settings/`, Gradle), and the package (flatpak-builder). Run them from the top of a clone
+of the whole repository (the folders `runtime/` and `settings/`):
+
+```
+git clone https://github.com/Jimbambuli/ahl
+cd ahl
+runtime/make-ahl setup      # check the machine, fetch the pinned sources, apply our AOSP patches, make AHL Settings' key
+runtime/make-ahl build      # build every component and AHL Settings
+runtime/make-ahl package    # the Flatpak: a bundle and an OSTree repository
+runtime/make-ahl install    # optional: the bundle into your user installation (flatpak --user)
+runtime/make-ahl clean      # optional, later: remove the build results (see "Cleaning up")
+flatpak run io.github.Jimbambuli.AHL
+```
+
+`runtime/make-ahl check` only checks the machine. Every command can be run again: it goes on where it stopped, and what is
+already there and current is kept (a build after a change rebuilds only what the change touches).
+
+### Requirements
+
+- An x86_64 Linux machine. Tested on Fedora 45; the Debian/Ubuntu package names are given for reference.
+- Space: about 210 GB for a first build (measured: the AOSP tree 191 GB of it, its `out/` 69 GB, the sources with
+  repo's data 122 GB; the store 2.6 GB, AOSP's ccache 5 GB, tools 1.3 GB), plus 2.7 GB for the Flatpak runtime and SDK in
+  your user installation; 250 GB free recommended
+- Memory: measured with 62 GB (AOSP's build took 18 jobs; the free memory went down to 13 GB with other work on the
+  machine). With less memory the build takes fewer jobs (about 3 GB each, at least 2); below 32 GB AOSP's build is not
+  expected to work (not tested)
+- Time, measured on 12 cores / 24 threads (AMD 7900X, NVMe SSD, a fast internet connection): `setup` 21 min, `build` 82 min (AOSP's
+  framework 10 min, the device world 69 min, the rest 3 min), `package` 12 min (10 of them for the bundle's compression);
+  about 2 hours in all. After `make-ahl clean`, `build` took 4 min and `package` 12 min
+- Network: about 35 GB to download the first time (AOSP 30 GB with depth 1, the Flatpak runtime and SDK, Gradle, the
+  Android SDK, AHL Settings' libraries); later `setup` runs only check
+- Packages (`make-ahl check` names the missing ones with the command that installs them):
+  - Fedora: `git curl python3 python3-mako rsync unzip zip xz gcc clang binutils meson ninja-build pkgconf-pkg-config
+    util-linux wayland-devel wayland-protocols-devel vulkan-loader-devel libdrm-devel libepoxy-devel mesa-libgbm-devel
+    glib2-devel flatpak flatpak-builder`, recommended `ccache`; optional `libva-devel libavcodec-free-devel
+    libjpeg-turbo-devel pipewire-devel` (without them the native helpers that need them are only built inside the Flatpak,
+    and PipeWire's headers come from the Flatpak SDK)
+  - Debian/Ubuntu: `git curl python3 python3-mako rsync unzip zip xz-utils gcc clang binutils meson ninja-build pkgconf
+    util-linux libwayland-dev wayland-protocols libvulkan-dev libdrm-dev libepoxy-dev libgbm-dev libglib2.0-dev flatpak
+    flatpak-builder ccache`, optional `libva-dev libavcodec-dev libavutil-dev libjpeg-dev libpipewire-0.3-dev`
+- No root rights: nothing is installed outside `AHL_BASE` and your user's Flatpak installation.
+
+### What is fetched, and where it is pinned
+
+| Source | Pinned in | Version |
+| --- | --- | --- |
+| AOSP 16 (1011 projects) | `aosp/manifest.xml` (a repo manifest) | android16-qpr2-release, BUILD_ID BP4A.251205.006, every project at its commit |
+| Arm64 translation for apps' arm64 code (Berberis with an arm64 guest, DigitalisX64) | `aosp/local_manifests/ahl.xml` | commit a9749e0a of the branch android16 |
+| JDK 21 (javac, d8, Gradle, keytool) | AOSP's `prebuilts/jdk/jdk21` | through `aosp/manifest.xml` |
+| virglrenderer (the Venus render server) | `components/venus.sh` | tag 1.3.0, commit ca50e008, plus `components/venus/*.diff` |
+| repo | `make-ahl` | v2.74.1, launcher checked by SHA-256 |
+| Gradle | `make-ahl` | 8.13, checked by SHA-256 |
+| Android SDK command line tools | `make-ahl` | 24.0, checked by SHA-256; they install `platforms;android-36` and `build-tools;35.0.0` (Google's current revision of each) |
+| AHL Settings' libraries (AndroidX, Material) | `settings/build.gradle`, `settings/app/build.gradle` | the versions named there, from Google's Maven and Maven Central |
+| Flatpak runtime and SDK | `flatpak/io.github.Jimbambuli.AHL.yml` | org.freedesktop.Platform and .Sdk 26.08 from Flathub (the branch's current commit) |
+
+Our changes to AOSP are the patches of `aosp/patches/series` (applied by `make-ahl setup` and again by every build, so that
+the tree always is "pinned commit + our series") and our modules in `aosp/vendor/ahl`. The arm64 translation is built from
+its pinned source with the rest of the Android world (no prebuilt part).
+
+### Where the build writes
+
+Everything goes below `AHL_BASE` (default `~/ahl-build`; set it to a disk with enough space before `setup`):
+
+- `work/aosp64`: the AOSP tree (sources and Soong's `out/`)
+- `work/store`: the components (`aosp device venus webview native broker`), each under a key of its inputs (recipe,
+  sources, patches, tool versions): a component whose key is there is reused instead of built
+- `work/tree-x86_64`: the assembled tree (links into the store), `work/log/build`: the logs, one per component and key
+- `tools/`, `gradle-home/`: Gradle, the Android SDK, Gradle's cache; `work/bin/repo`, `bin/rmtree`
+- `keys/`: AHL Settings' signing key (see below)
+- `out/`: the results: `ahl-x86_64.flatpak` (the bundle), `repo/` (an OSTree repository with the branch `master`, for
+  `flatpak remote-add --no-gpg-verify`), `ahl-settings.apk`
+
+Environment: `AHL_BASE`; `AHL_SYNC_JOBS` (parallel downloads of repo sync, default 4); `AHL_BRANCH` (the Flatpak's branch,
+default master); `AHL_ACCEPT_ANDROID_SDK_LICENSES=1` (accept the Android SDK's licenses without a question, e.g. in a
+script); the key variables below. AOSP's build runs one job per CPU, but no more than the free memory bears (about 3 GB a job).
+
+### Cleaning up
+
+`make-ahl clean` removes what the build made, in three levels. Each level first lists its paths with their sizes, and it
+removes only below `AHL_BASE` (plus AHL Settings' Gradle outputs `settings/app/build`, `settings/splitdemo/build`,
+`settings/.gradle`); mounts below a path are unmounted first, and nothing is removed across a file system boundary.
+
+| Command | Removes | Next step |
+| --- | --- | --- |
+| `make-ahl clean` | AHL's results: `work/store`, `work/tree-x86_64`, Meson's build dirs `work/build`, the logs, the Flatpak's build and `out/`, AHL Settings' Gradle outputs, our modules' outputs in AOSP's `out/` (`out/soong/.intermediates/vendor/ahl`) | `make-ahl build` builds every component again; AOSP's own parts incrementally |
+| `make-ahl clean --all` | the same, plus AOSP's `out/` and the compiler caches (`work/ccache`, `work/ccache-aosp`) | `make-ahl build` is a first build again; the sources stay, nothing is downloaded |
+| `make-ahl clean --sources` | everything above, plus the fetched sources and tools (the AOSP tree, virglrenderer, repo, Gradle, the Android SDK, Gradle's cache) | `make-ahl setup` downloads everything again (about 35 GB) |
+
+`--sources` warns and removes only after you type `yes` (in a script: `AHL_CLEAN_YES=1`). No level removes `keys/` (AHL
+Settings' key) or the Flatpak runtime and SDK in your user installation (`flatpak --user uninstall` for those).
+
+### AHL Settings and its key
+
+AHL Settings is the world's privileged app in `/product`; it is signed with a key of whoever builds it. `make-ahl setup`
+makes one, once: `keys/ahl-settings.p12` (PKCS12, alias `ahl-settings`, the password in `keys/ahl-settings.pass`, both only
+readable for you). Keep it for later builds. To use a key of your own instead:
+
+```
+keytool -genkeypair -keystore my-key.p12 -storetype PKCS12 -alias ahl-settings -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=AHL Settings"
+# keytool asks for a password: the same password into a file only you can read, e.g. my-key.pass (chmod 600)
+export AHL_SETTINGS_KEYSTORE=$PWD/my-key.p12 AHL_SETTINGS_KEY_ALIAS=ahl-settings AHL_SETTINGS_KEY_PASSWORD_FILE=$PWD/my-key.pass
+```
+
+What another key means:
+
+- The privileged permissions of AHL Settings come from its privapp-permissions file (`broker/etc/permissions`), which names
+  the package, not a certificate: a build signed with any key gets them. It is not signed with the platform's key and needs
+  none of its permissions.
+- The key is the app's certificate in the world. A world that was set up with AHL Settings of another key (e.g. the release
+  of the project, then your own build on the same data, or the other way round) takes the new one as a system update: the
+  PackageManager logs "System package io.github.jimbambuli.ahl.settings signature changed; retaining data", the app's data
+  and settings stay (the Flatpak case `update` of `flatpak/devcase.sh` tests exactly this).
+- An update of AHL Settings installed into a world as an APK (not with the Flatpak) has to be signed with the key of the
+  AHL Settings that world has, as every update on Android (another key: INSTALL_FAILED_UPDATE_INCOMPATIBLE).
+- No other app or part of AHL checks AHL Settings' certificate.
+- Your Flatpak has the same app id as the project's: installed in the same installation, one replaces the other (or use
+  another branch, `AHL_BRANCH`). Your bundle and repository are not GPG signed.
+
+### Troubleshooting
+
+- `repo` prints "project .repo/manifests: unparseable HEAD" and "repo is not tracking a remote branch": expected with a
+  standalone manifest and a pinned repo version; nothing is wrong.
+- `repo sync` failed or was interrupted (network): run `make-ahl setup` again; it goes on.
+- A component fails: `build` names its log, `work/log/build/<component>-<key>.log`; AOSP's output of a component is in
+  the same name with `.m`. After a fix `make-ahl build` again builds only what is missing.
+- The machine runs out of memory during AOSP's build: close other programs; the build takes as many jobs as the free
+  memory at its start bears. Less than 32 GB is not enough.
+- `make-ahl package` runs flatpak-builder with `--disable-rofiles-fuse` (rofiles-fuse is a FUSE mount, which containers
+  and user namespaces do not allow); `FB_OPTS` adds options of your own.
+- `make-ahl setup` stops at the Android SDK's licenses when not run in a terminal: read them with
+  `$AHL_BASE/tools/android-sdk/cmdline-tools/latest/bin/sdkmanager --licenses`, or set `AHL_ACCEPT_ANDROID_SDK_LICENSES=1`.
+
+For development: `build` (this folder) is the build system `make-ahl build` runs; `build --parts NAME,...` runs smoke parts
+(`tests/smoke/parts`), which need a desktop session's programs (a Wayland compositor such as kwin_wayland) and, for some
+parts, more test data.
+
 ## Icon
 
 The icon is in `flatpak/io.github.Jimbambuli.AHL.svg` (symbolic: `flatpak/io.github.Jimbambuli.AHL-symbolic.svg`).

@@ -5,7 +5,10 @@
 // (wl_keyboard key codes are evdev codes; what a key types is the desktop's keymap, which the bridge hands on: the keyboard's
 // key character map is made of it, see desktopMap). The desktop's pointer is a mouse tool on the touch screen (BTN_TOOL_MOUSE, as an
 // absolute mouse or a tablet's puck): it hovers where the pointer is, its buttons are the mouse's (BTN_LEFT ...) and press
-// there, its wheel (REL_WHEEL_HI_RES, REL_HWHEEL_HI_RES) scrolls there (patch frameworks-native-0029, §9). Like AOSP's EventHub it also reports the
+// there, its wheel (REL_WHEEL_HI_RES, REL_HWHEEL_HI_RES) scrolls there (patch frameworks-native-0029, §9). A third
+// device is a touch screen of two fingers (multi-touch with slots, AOSP's MultiTouchInputMapper): the bridge puts them around
+// the pointer for the desktop's touch gestures, a touchpad's pinch and the mouse's shortcuts (Ctrl + wheel), so an app sees
+// two fingers on a touch screen. Like AOSP's EventHub it also reports the
 // virtual keyboard (VIRTUAL_KEYBOARD_ID, Virtual.kcm) that KeyCharacterMap.load(VIRTUAL_KEYBOARD) and key injection use.
 // Nothing here needs /dev/input, epoll wake ups or CAP_BLOCK_SUSPEND: AOSP's EventHub is never made.
 // The mouse tool is an absolute mouse (frameworks-native-0032): PointerChoreographer gives it a pointer, whose controller this
@@ -65,7 +68,8 @@ struct WireEvent {
     int32_t type, code, value;
 };
 
-constexpr int32_t kTouch = 1, kKeyboard = 2, kVirtual = ReservedInputDeviceId::VIRTUAL_KEYBOARD_ID;
+constexpr int32_t kTouch = 1, kKeyboard = 2, kGestures = 3, kVirtual = ReservedInputDeviceId::VIRTUAL_KEYBOARD_ID;
+constexpr int32_t kGestureSlots = 2;   // the gesture touch screen's fingers
 // the seat itself: its keyboard focus is on a window of Android's (type kSeatFocus, value 1) or elsewhere (0)
 constexpr int32_t kSeat = 0, kSeatFocus = 1;
 // ... the seat's keyboard: the desktop's keymap (type kSeatKeymap, code its wl_keyboard format, value its size, the descriptor
@@ -140,6 +144,9 @@ public:
         mTouchId.name = "AHL Wayland pointer";
         mTouchId.descriptor = "ahl-wayland-pointer";
         mTouchId.location = "wayland-seat/pointer";
+        mGesturesId.name = "AHL Wayland gestures";
+        mGesturesId.descriptor = "ahl-wayland-gestures";
+        mGesturesId.location = "wayland-seat/gestures";
         if (mKeyMap.load(mKeyboardId, nullptr) != OK) LOG(ERROR) << "event hub source: no key map (Generic.kl/kcm)";
         std::ifstream generic(mKeyMap.keyCharacterMapFile);
         std::stringstream text;
@@ -152,6 +159,7 @@ public:
         mVirtualId.descriptor = "ahl-virtual-keyboard";
         if (mVirtualMap.load(mVirtualId, nullptr) != OK) LOG(ERROR) << "event hub source: no key map (Virtual.kcm)";
         mTouchConfig.addProperty("touch.deviceType", "touchScreen");
+        mGesturesConfig.addProperty("touch.deviceType", "touchScreen");
         LOG(INFO) << "event hub source: " << path << ", touch screen " << mWidth << "x" << mHeight
                   << ", a keyboard with the desktop's keymap when the bridge has one";
         mEvdev = std::make_unique<EventHub>();
@@ -164,6 +172,7 @@ public:
     ftl::Flags<InputDeviceClass> getDeviceClasses(RawDeviceId id) const override {
         if (evdev(id)) return mEvdev->getDeviceClasses(id - kEvdev);
         if (id == kTouch) return InputDeviceClass::TOUCH;
+        if (id == kGestures) return ftl::Flags<InputDeviceClass>(InputDeviceClass::TOUCH) | InputDeviceClass::TOUCH_MT;
         if (id == kKeyboard) return ftl::Flags<InputDeviceClass>(InputDeviceClass::KEYBOARD) | InputDeviceClass::ALPHAKEY;
         if (id == kVirtual)
             return ftl::Flags<InputDeviceClass>(InputDeviceClass::KEYBOARD) | InputDeviceClass::ALPHAKEY | InputDeviceClass::DPAD |
@@ -172,7 +181,8 @@ public:
     }
     InputDeviceIdentifier getDeviceIdentifier(RawDeviceId id) const override {
         if (evdev(id)) return mEvdev->getDeviceIdentifier(id - kEvdev);
-        return id == kTouch ? mTouchId : id == kKeyboard ? mKeyboardId : id == kVirtual ? mVirtualId : InputDeviceIdentifier();
+        return id == kTouch ? mTouchId : id == kGestures ? mGesturesId : id == kKeyboard ? mKeyboardId
+                : id == kVirtual ? mVirtualId : InputDeviceIdentifier();
     }
     int32_t getDeviceControllerNumber(RawDeviceId id) const override {
         return evdev(id) ? mEvdev->getDeviceControllerNumber(id - kEvdev) : 0;
@@ -180,10 +190,18 @@ public:
     std::optional<PropertyMap> getConfiguration(RawDeviceId id) const override {
         if (evdev(id)) return mEvdev->getConfiguration(id - kEvdev);
         if (id == kTouch) return mTouchConfig;
+        if (id == kGestures) return mGesturesConfig;
         return std::nullopt;
     }
     std::optional<RawAbsoluteAxisInfo> getAbsoluteAxisInfo(RawDeviceId id, int axis) const override {
         if (evdev(id)) return mEvdev->getAbsoluteAxisInfo(id - kEvdev, axis);
+        if (id == kGestures) {   // the axes of the touch screen's (the display's)
+            if (axis == ABS_MT_POSITION_X) return RawAbsoluteAxisInfo{.minValue = 0, .maxValue = mWidth - 1};
+            if (axis == ABS_MT_POSITION_Y) return RawAbsoluteAxisInfo{.minValue = 0, .maxValue = mHeight - 1};
+            if (axis == ABS_MT_SLOT) return RawAbsoluteAxisInfo{.minValue = 0, .maxValue = kGestureSlots - 1};
+            if (axis == ABS_MT_TRACKING_ID) return RawAbsoluteAxisInfo{.minValue = 0, .maxValue = 0xffff};
+            return std::nullopt;
+        }
         if (id != kTouch) return std::nullopt;
         if (axis == ABS_X) return RawAbsoluteAxisInfo{.minValue = 0, .maxValue = mWidth - 1};
         if (axis == ABS_Y) return RawAbsoluteAxisInfo{.minValue = 0, .maxValue = mHeight - 1};
@@ -195,7 +213,7 @@ public:
     }
     bool hasInputProperty(RawDeviceId id, int property) const override {
         if (evdev(id)) return mEvdev->hasInputProperty(id - kEvdev, property);
-        return id == kTouch && property == INPUT_PROP_DIRECT;
+        return (id == kTouch || id == kGestures) && property == INPUT_PROP_DIRECT;
     }
     bool hasMscEvent(RawDeviceId id, int mscEvent) const override {
         return evdev(id) && mEvdev->hasMscEvent(id - kEvdev, mscEvent);
@@ -236,6 +254,7 @@ public:
             }
             events.push_back({.when = now, .deviceId = kTouch, .type = DEVICE_ADDED});
             events.push_back({.when = now, .deviceId = kKeyboard, .type = DEVICE_ADDED});
+            events.push_back({.when = now, .deviceId = kGestures, .type = DEVICE_ADDED});
             events.push_back({.when = now, .deviceId = kVirtual, .type = DEVICE_ADDED});
             return events;
         }
@@ -277,7 +296,7 @@ public:
                 }
                 if (w[i].device == kSeat && w[i].type == kSeatKeymap) keymap(events, w[i], std::move(received));
                 if (w[i].device == kSeat && w[i].type == kSeatLayout) layout(events, w[i].value);
-                if (w[i].device != kTouch && w[i].device != kKeyboard) continue;
+                if (w[i].device != kTouch && w[i].device != kKeyboard && w[i].device != kGestures) continue;
                 if (w[i].type == EV_KEY && w[i].device == kKeyboard) {
                     std::scoped_lock l(mLock);
                     if (w[i].value) mDown.insert(w[i].code); else mDown.erase(w[i].code);
@@ -338,11 +357,17 @@ public:
         return evdev(id) ? mEvdev->getSwitchState(id - kEvdev, sw) : AKEY_STATE_UNKNOWN;
     }
     std::optional<int32_t> getAbsoluteAxisValue(RawDeviceId id, int32_t axis) const override {
-        return evdev(id) ? mEvdev->getAbsoluteAxisValue(id - kEvdev, axis) : std::nullopt;
+        if (evdev(id)) return mEvdev->getAbsoluteAxisValue(id - kEvdev, axis);
+        if (id == kGestures && axis == ABS_MT_SLOT) return 0;   // (the reader's state at its start: slot 0, no finger)
+        return std::nullopt;
     }
     base::Result<std::vector<int32_t>> getMtSlotValues(RawDeviceId id, int32_t axis, size_t slotCount) const override {
         if (evdev(id)) return mEvdev->getMtSlotValues(id - kEvdev, axis, slotCount);
-        return base::ResultError("no multi-touch", NAME_NOT_FOUND);
+        if (id != kGestures) return base::ResultError("no multi-touch", NAME_NOT_FOUND);
+        // as EVIOCGMTSLOTS: the axis, then its value in each slot; at the reader's start (or reset) no finger is down
+        std::vector<int32_t> values(slotCount + 1, axis == ABS_MT_TRACKING_ID ? -1 : 0);
+        values[0] = axis;
+        return values;
     }
     int32_t getKeyCodeForKeyLocation(RawDeviceId id, int32_t locationKeyCode) const override {
         return evdev(id) ? mEvdev->getKeyCodeForKeyLocation(id - kEvdev, locationKeyCode) : locationKeyCode;
@@ -427,7 +452,7 @@ public:
 
     bool isDeviceEnabled(RawDeviceId id) const override {
         if (evdev(id)) return mEvdev->isDeviceEnabled(id - kEvdev);
-        return id == kTouch || id == kKeyboard || id == kVirtual;
+        return id == kTouch || id == kKeyboard || id == kGestures || id == kVirtual;
     }
     status_t enableDevice(RawDeviceId id) override { return evdev(id) ? mEvdev->enableDevice(id - kEvdev) : OK; }
     status_t disableDevice(RawDeviceId id) override { return evdev(id) ? mEvdev->disableDevice(id - kEvdev) : OK; }
@@ -723,9 +748,9 @@ private:
     base::unique_fd mClient;
     WirePointer mPointer{.shape = kDefault};
     base::unique_fd mPixels;
-    InputDeviceIdentifier mKeyboardId, mTouchId, mVirtualId;
+    InputDeviceIdentifier mKeyboardId, mTouchId, mGesturesId, mVirtualId;
     KeyMap mKeyMap, mVirtualMap;
-    PropertyMap mTouchConfig;
+    PropertyMap mTouchConfig, mGesturesConfig;
     bool mAdded = false;
     // the keyboard (the reader's thread): the desktop's keymap, its layout in use, the character map made of them
     std::string mGenericKcm, mKeymapText;

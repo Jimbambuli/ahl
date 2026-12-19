@@ -32,10 +32,13 @@ mkdir -p $XDG_CONFIG_HOME/glib-2.0/settings
 # KWin's translucency effect (as the owner's desktop: the window at 50 % while it is moved or resized)
 printf '[Plugins]\ntranslucencyEnabled=true\n\n[Effect-translucency]\nMoveResize=50\n' > $XDG_CONFIG_HOME/kwinrc
 # the desktop's look through the Settings portal (portalfake.py, a change of the file is SettingChanged): KDE's kdeglobals
-# under KWin (Breeze light, the button order of button-layout), GNOME's interface under Mutter (light, button-layout)
-look() { if [ $C = kwin ]; then local b=${1:-222,224,226} f=${2:-35,38,41} b2=${3:-239,240,241} f2=${4:-112,125,138}
-    printf '%s\n' "org.kde.kdeglobals.Colors:Header BackgroundNormal s $b" "org.kde.kdeglobals.Colors:Header ForegroundNormal s $f" \
-      "org.kde.kdeglobals.Colors:Header][Inactive BackgroundNormal s $b2" "org.kde.kdeglobals.Colors:Header][Inactive ForegroundNormal s $f2" \
+# under KWin (Breeze light, the button order of button-layout), GNOME's interface under Mutter (light, button-layout). KDE's
+# portal (xdg-desktop-portal-kde 6.8.4, measured in round R23) tells a new color scheme by color-scheme, accent-color and
+# [General] ColorScheme alone, the colors of kdeglobals change without SettingChanged ("~ " lines of portalfake.py)
+look() { if [ $C = kwin ]; then local b=${1:-222,224,226} f=${2:-35,38,41} b2=${3:-239,240,241} f2=${4:-112,125,138} s=${5:-2}
+    printf '%s\n' "~ org.kde.kdeglobals.Colors:Header BackgroundNormal s $b" "~ org.kde.kdeglobals.Colors:Header ForegroundNormal s $f" \
+      "~ org.kde.kdeglobals.Colors:Header][Inactive BackgroundNormal s $b2" "~ org.kde.kdeglobals.Colors:Header][Inactive ForegroundNormal s $f2" \
+      "org.freedesktop.appearance color-scheme u $s" "org.kde.kdeglobals.General ColorScheme s Breeze$([ $s = 1 ] && echo Dark || echo Light)" \
       "org.kde.kdeglobals.WM activeFont s Noto Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1" "org.gnome.desktop.wm.preferences button-layout s icon,close:minimize,maximize"
   else printf '%s\n' "org.freedesktop.appearance color-scheme u ${1:-0}" "org.gnome.desktop.interface font-name s ${2:-Adwaita Sans 11}" \
       "org.gnome.desktop.wm.preferences button-layout s appmenu:minimize,close"; fi > $O/look.new
@@ -122,10 +125,14 @@ if [ $C = mutter ] && [ -n "$W" ]; then   # (46 px; buttons 34 px 3 apart, 7 fro
   GB=$(glyph light $((X + 44)) $((TOP + 7)) $((X + 76)) $((TOP + 39)))
 fi
 # (GNOME: the font-name with one of Pango's style words, "Adwaita Sans Bold 11": the family is Adwaita Sans)
-if [ $C = kwin ]; then look 41,44,48 252,252,252 32,35,38 161,169,177; else look 1 "Adwaita Sans Bold 11"; fi
-bwait "desktop look \(changed .*\): (kde|gnome) dark" 10; bwait "$CAPL (kde|gnome) \(dark" 10; sleep 2; shot dark
-DARK=$(px dark $((X + W / 2)) $((TOP + 2)))
-look; bwait "desktop look \(changed .*\): (kde|gnome) light" 10; sleep 2
+# the desktop's dark theme at run time, and back (owner 18.12.2026, round R23): the caption at once, the world's night mode
+# (UiModeManager: hello relaunched in the night's configuration)
+NL=$(n "HELLO night false task $T1")
+if [ $C = kwin ]; then look 41,44,48 252,252,252 32,35,38 161,169,177 1; else look 1 "Adwaita Sans Bold 11"; fi
+bwait "desktop look \(changed .*\): (kde|gnome) dark" 10; bwait "$CAPL (kde|gnome) \(dark" 10; waitfor "HELLO night true task $T1" 10; sleep 2; shot dark
+DARK=$(px dark $((X + W / 2)) $((TOP + 2))); NIGHT=$(sh uimode night 2>&1 | grep -o 'Night mode: [a-z]*'); ND=$(n "HELLO night true task $T1")
+look; bwait "desktop look \(changed .*\): (kde|gnome) light" 10; waitfor "HELLO night false task $T1" 10 $((NL + 1)); sleep 2; shot light2
+LIGHT2=$(px light2 $((X + W / 2)) $((TOP + 2))); DAY=$(sh uimode night 2>&1 | grep -o 'Night mode: [a-z]*'); NL2=$(( $(n "HELLO night false task $T1") - NL ))
 if [ $C = kwin ]; then   # Plasma's accent colour on the active title bar ([General] accentActiveTitlebar, AccentColor): the caption's
   LOOKX=$(printf '%s\n' "org.kde.kdeglobals.General accentActiveTitlebar s true" "org.kde.kdeglobals.General AccentColor s 61,174,233") look
   bwait "desktop look \(changed .*\): kde light, .* on #ff3daee9" 10; sleep 2; shot accent; ACCENT=$(px accent $((X + W / 2)) $((TOP + 2)))
@@ -186,15 +193,16 @@ if [ $C = kwin ]; then
   chk "the desktop's look from the Settings portal: KDE (Breeze), light, Noto Sans 10, the order of button-layout" "grep -qE 'desktop look \(read\): kde light, bar [0-9]+ dp, .* title Noto Sans 13.3 dp \\(/usr/[^)]+\\), colors #ff232629 on #ffdee0e2, inactive #ff232629 on #ffeff0f1, buttons icon,close:minimize,maximize' $O/broker.log"
   KH=$(grep -oE 'kde light, bar [0-9]+ dp' $O/broker.log | head -1 | grep -oE '[0-9]+')
   chk "... the caption in Breeze's style, as high as Breeze computes it ($CAP px, $KH dp): Back and close at the start, minimize and maximize at the end ($STYLE)" "[ -n '$CAP' ] && [ '$CAP' = '$KH' ] && grep -qE '^kde \(light, buttons [0-9]+ px: back,close,minimize,maximize\$' <<< '$STYLE'"
-  chk "... its colour on the screen is the scheme's header: light #dee0e2 ($LIGHT), dark #292c30 at once after the change ($DARK)" "near '$LIGHT' dee0e2 && near '$DARK' 292c30"
+  chk "... its colour on the screen is the scheme's header: light #dee0e2 ($LIGHT), dark #292c30 at once after the change of the scheme as KDE's portal tells it ($DARK), light again ($LIGHT2)" "near '$LIGHT' dee0e2 && near '$DARK' 292c30 && near '$LIGHT2' dee0e2"
   chk "... Plasma's accent colour on the active title bar (accentActiveTitlebar, AccentColor 61,174,233): the caption #3daee9 ($ACCENT), the title dark on the light accent (ahl.DesktopLook)" "grep -qE 'desktop look \(changed .*\): kde light, .* colors #ff000000 on #ff3daee9' $O/broker.log && near '$ACCENT' 3daee9"
 else
   chk "the desktop's look from the Settings portal: GNOME (libadwaita), light, Adwaita Sans 11 bold, the order of button-layout" "grep -qE 'desktop look \(read\): gnome light, bar 46 dp, buttons 34 dp 3 apart 7 from the edges, Back 32 dp, title Adwaita Sans 14.7 dp bold \\(/usr/[^)]+\\), colors #cc000006 on #fffafafb, inactive #66000006 on #fffafafb, buttons appmenu:minimize,close' $O/broker.log"
   chk "... the caption as libadwaita's header bar of a window: 46 px ($CAP), Back at the start, minimize and close at the end ($STYLE)" "[ '$CAP' = 46 ] && [ '$STYLE' = 'gnome (light, buttons 34 px: back,minimize,close' ]"
-  chk "... its colour on the screen: light #fafafb ($LIGHT), dark #222226 at once after color-scheme 1 ($DARK)" "near '$LIGHT' fafafb && near '$DARK' 222226"
+  chk "... its colour on the screen: light #fafafb ($LIGHT), dark #222226 at once after color-scheme 1 ($DARK), light again ($LIGHT2)" "near '$LIGHT' fafafb && near '$DARK' 222226 && near '$LIGHT2' fafafb"
   chk "... libadwaita's symbols as Adwaita's 16 px symbolic icons measure: minimize 8x2 ($GM), close 8x8 ($GC), Back 8x14 ($GB)" "[ '$GM' = 8x2 ] && [ '$GC' = 8x8 ] && [ '$GB' = 8x14 ]"
   chk "... a font-name with Pango's style word (Adwaita Sans Bold 11): the family Adwaita Sans, the title bold as libadwaita's" "grep -qE 'desktop look \(changed .*\): gnome dark, .* title Adwaita Sans 14.7 dp bold \\(/usr/' $O/broker.log"
 fi
+chk "the desktop's dark theme reaches the world at run time as Android's night mode (UiModeManager: $NIGHT, then $DAY): hello relaunched in the night's configuration ($ND), and back in the day's ($NL2)" "grep -q 'Night mode: yes' <<< '$NIGHT' && grep -q 'Night mode: no' <<< '$DAY' && [ '$ND' -ge 1 ] && [ '$NL2' -ge 1 ]"
 # the title's font: the desktop's family as fontconfig matches it (the desktop's own fonts, /usr of the host here), loaded by the
 # process that draws the bars (the broker: the file in its mappings)
 FONTL=$(grep -oE "desktop look: font [^ ]+ .* is .* /usr/[^ ]+ \(index [0-9]+\)" $O/broker.log | head -1); FONTF=$(sed 's/.* \(\/usr\/[^ ]*\) (index.*/\1/' <<< "$FONTL")

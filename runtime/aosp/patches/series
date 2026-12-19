@@ -96,3 +96,4 @@ frameworks/base frameworks-base-0041-fingerprint-a-hal-that-owns-the-enrollments
 frameworks/base frameworks-base-0042-pids-for-the-caller-of-a-transaction-only.diff
 frameworks/native frameworks-native-0045-surfaceflinger-task-bounds-to-composer.diff
 frameworks/native frameworks-native-0046-rpc-a-forwarded-binder-that-comes-back-is-its-binder.diff
+external/wayland-protocols external-wayland-protocols-0001-pointer-gestures-version-3-with-hold.diff

@@ -14,7 +14,8 @@
 #  - effects (AOSP's software effects of the effect HAL): an Equalizer measured by a Visualizer; the world offers no
 #    pre-processing (named limit, aosp/vendor/ahl/hal/README.md): no echo canceller, noise suppressor or gain control, also
 #    not for a record session of VOICE_COMMUNICATION;
-#  - recording: AudioRecord from the pipe source, its recording configuration, the microphone muted;
+#  - recording: AudioRecord from the pipe source, its recording configuration, the microphone muted; then without a source
+#    (the source removed: a desktop without a microphone): silence at the stream's rate, no error (round R27);
 #  - MediaCodec: the first H.264 encoder and decoder of the codec list (the GPU's through VA-API where it has them);
 #  - JobScheduler (a job with a network), AlarmManager (an alarm in 1.5 s, its EXTRA_ALARM_COUNT), the AndroidKeyStore, local sockets, Doze;
 #  - WorkManager (the app io.github.jimbambuli.ahl.work): its requests reach JobScheduler (SystemJobService starts one), a
@@ -38,7 +39,7 @@ wireplumber > $O/wireplumber.log 2>&1 & PW2=$!; pipewire-pulse > $O/pipewire-pul
 for i in $(seq 100); do [ -S $O/xdg/pulse/native ] && pactl info > /dev/null 2>&1 && break; sleep 0.1; done
 pactl load-module module-null-sink sink_name=out rate=48000 channels=1 > /dev/null
 rm -f $O/mic.fifo; mkfifo $O/mic.fifo
-pactl load-module module-pipe-source source_name=mic file=$O/mic.fifo format=s16le rate=48000 channels=1 > /dev/null
+MICM=$(pactl load-module module-pipe-source source_name=mic file=$O/mic.fifo format=s16le rate=48000 channels=1)
 pactl set-default-sink out; pactl set-default-source mic
 python3 -I -c "
 import math, struct, time
@@ -69,6 +70,10 @@ dumpsys notification --noredact > $O/notification.txt 2>&1
 dumpsys jobscheduler > $O/jobscheduler.txt 2>&1
 dumpsys alarm > $O/alarm.txt 2>&1
 dumpsys activity intents > $O/intents.txt 2>&1
+# the microphone goes (the desktop's sound server has no source now): a record stream records silence at its rate
+pactl unload-module $MICM; pactl list short sources > $O/nomic-sources.txt 2>&1
+start nomic $P/.Main -S --es io.github.jimbambuli.ahl.steps nomic
+waitfor 'SYS (audio nomic (got|state [^1])|nomic FAILED)' 30
 world_stop
 kill $REC $MIC $NM $PW3 $PW2 $PW1 2>/dev/null; wait $REC $MIC $NM $PW3 $PW2 $PW1 2>/dev/null
 { applog $P; cat $L; } | grep -a ' System.err: SYS ' | sed 's/.* System\.err: //' | sort -u > $O/app.log   # the app's lines (System.err)
@@ -102,6 +107,7 @@ chk "... an Equalizer (on) at its minimum lowers the level the Visualizer sees, 
 chk "AudioRecord records the source's 330 Hz" "grep -q 'SYS audio record got 48000 rms [1-9][0-9]* zero-crossings 6[4-9][0-9]' $A"
 chk "... its recording configuration, gone after the stop" "grep -q 'SYS audio recording configs 1 mine 1 48000 session true' $A && grep -q 'SYS audio recording configs after stop 0 callbacks \[1, 0\]' $A"
 chk "... the microphone muted records silence" "grep -q 'SYS audio mic muted true then false rms 0' $A"
+chk "no source at the sound server (a desktop without a microphone): the feature microphone all the same, AudioRecord records 1 s of silence at its rate, no error, with a timestamp" "! grep -q 'mic' $O/nomic-sources.txt && grep -q 'SYS audio nomic feature true state 1' $A && grep -qE 'SYS audio nomic got 48000 error 0 rms 0 ms (9[0-9][0-9]|1[0-4][0-9][0-9]) timestamp 0 ' $A"
 chk "volume of the music stream set and read" "grep -qE 'SYS audio volume music [0-9]+/[0-9]+' $A"
 chk "audio focus granted" "grep -q 'SYS audio focus request 1' $A"
 chk "communication device (its clearing is asynchronous in AudioDeviceBroker: not read back), Bluetooth SCO without a headset (CONNECTING, then DISCONNECTED; the sticky state of before the start is not its end), vibrate settings" "grep -q 'SYS audio comm types \[2[0-9,]*\] current 2 set true now 2 speaker true cleared ' $A && grep -q 'SYS audio sco states \[2, 0\(, 0\)*\] done true on false before \[\(0\)\?\]' $A && grep -q 'SYS audio vibrate ringer 0 should false surround ac3 false' $A"

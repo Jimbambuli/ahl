@@ -5,7 +5,7 @@
 # a screenshot. Mutter has no Wayland protocol for either (no ext-image-copy-capture, no virtual pointer); the portals'
 # screenshot is GNOME Shell's (org.gnome.Shell.Screenshot), not Mutter's. It lives as long as its standard input (the
 # session ends with its bus connection). Lines on stdin: "move DX DY" (relative; "move -9999 -9999" first: the top left
-# corner), "abs X Y" (a point of the monitor, with the cast), "btn CODE 1|0", "axis N" (the wheel, N detents down),
+# corner), "abs X Y" (a point of the monitor, with the cast), "btn CODE 1|0", "axis N" (the wheel, N detents down), "saxis DY" (a smooth scroll),
 # "key CODE 1|0" (evdev codes), "sleep MS",
 # "shot FILE" (a PNG of the monitor, with the cast). Prints "ready" on stdout once the session runs, "done LINE" after each.
 import os, subprocess, sys, time
@@ -52,6 +52,8 @@ for line in sys.stdin:
         subprocess.run(["timeout", "20", "gst-launch-1.0", "-q", "pipewiresrc", "path=%d" % node, "num-buffers=1", "!", "videoconvert",
                         "!", "pngenc", "!", "filesink", "location=" + w[1]], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
     elif w[0] == "axis": call(path, S, "NotifyPointerAxisDiscrete", GLib.Variant("(ui)", (0, int(w[1]))))   # the wheel: N detents down
+    elif w[0] == "saxis":   # a smooth scroll of DY (Mutter's units; 10 a detent), its source the wheel, finished
+        call(path, S, "NotifyPointerAxis", GLib.Variant("(ddu)", (0.0, float(w[1]), 1 | 2)))
     elif w[0] == "btn": call(path, S, "NotifyPointerButton", GLib.Variant("(ib)", (int(w[1]), w[2] == "1")))
     elif w[0] == "key": call(path, S, "NotifyKeyboardKeycode", GLib.Variant("(ub)", (int(w[1]), w[2] == "1")))
     elif w[0] == "sleep": time.sleep(int(w[1]) / 1000)

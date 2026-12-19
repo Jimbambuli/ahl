@@ -61,7 +61,9 @@ import java.nio.charset.StandardCharsets;
  * desktop's activation of it, "focus", brings the task to the front); out "kept ID" (a resize
  * left the task's size as it was: the bridge answers the desktop's configure with the window as it is), "applied ID" (a
  * resize applied to the task: the bridge may tell the next size), "pointer ID touch|mouse"
- * (after "app": the pointer over its window is a finger, the app's setting "mouse", or the mouse), "app ID APPID TITLE" (again when
+ * (after "app": the pointer over its window is a finger, the app's setting "mouse", or the mouse), "gestures ID on|off" (after
+ * "app" and when the starter changes it: Ctrl + wheel over its window are two fingers' touch gestures, the app's setting
+ * "gestures", off: the wheel), "app ID APPID TITLE" (again when
  * the title changes), "minsize ID W H" (after "app" and when it changes: the task's minimal size in display pixels, which
  * the desktop's window keeps), "decoration ID client|server" (before "app" and when the starter changes it: the decoration of the
  * window the user's window bar asks for, AppConfig.bar: "back" is drawn by the world, client side; "system" and "nav" are the
@@ -349,6 +351,12 @@ final class DesktopTasks {
         send(line);
         if (line.startsWith("app ") && base != null)   // the starter's setting "mouse as touch": the left button is a finger
             send("pointer " + i.taskId + ("1".equals(AppConfig.get(base.getPackageName(), "mouse")) ? " touch" : " mouse"));
+        if (line.startsWith("app ") && base != null) tellGestures(i.taskId, base.getPackageName());
+    }
+
+    /** "gestures ID on|off": the app's setting "mouse shortcuts as touch gestures" (AppConfig gestures, on unless "0") */
+    private static void tellGestures(int id, String pkg) {
+        send("gestures " + id + ("0".equals(AppConfig.get(pkg, "gestures")) ? " off" : " on"));
     }
 
     private static final java.util.Map<Integer, String> bars = new java.util.HashMap<>();   // the window bar told for a task (TASKS)
@@ -429,8 +437,10 @@ final class DesktopTasks {
             if (pkg == null) DesktopBack.settings();
             for (ActivityManager.RunningTaskInfo i : served.getTasks(Integer.MAX_VALUE)) {
                 ComponentName base = i.baseActivity != null ? i.baseActivity : i.topActivity;
-                if (base != null && told.getOrDefault(i.taskId, "").startsWith("app ") && (pkg == null || base.getPackageName().equals(pkg)))
-                    tellBar(i.taskId, base.getPackageName());
+                if (base == null || !told.getOrDefault(i.taskId, "").startsWith("app ") || (pkg != null && !base.getPackageName().equals(pkg)))
+                    continue;
+                tellBar(i.taskId, base.getPackageName());
+                tellGestures(i.taskId, base.getPackageName());
             }
         });
     }

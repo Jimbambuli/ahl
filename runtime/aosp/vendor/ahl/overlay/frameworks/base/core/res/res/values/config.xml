@@ -40,4 +40,9 @@
     <string-array name="fingerprint_error_vendor">
         <item>Fingerprints are set up in the desktop\'s settings.</item>
     </string-array>
+    <!-- The network location provider (LocationManagerService's NETWORK_PROVIDER): AHL Settings' service
+         (com.android.location.service.v3.NetworkLocationProvider), with the desktop's location or the place set by hand there
+         (hal/README.md, decision F-R26 of 19.12.2026); not a search of all system packages -->
+    <bool name="config_enableNetworkLocationOverlay" translatable="false">false</bool>
+    <string name="config_networkLocationProviderPackageName" translatable="false">io.github.jimbambuli.ahl.settings</string>
 </resources>

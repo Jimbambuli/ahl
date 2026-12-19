@@ -20,7 +20,8 @@
 #    engine selects, frameworks-av-0002). The media volume changed while a track plays reaches its app bus. Android's own
 #    Bluetooth off: no Bluetooth audio device; on
 #    again: there again.
-#  - world b, no BlueZ (no Bluetooth in the world), the same sink at the sound server: no Bluetooth audio device. A USB
+#  - world b, no BlueZ (Bluetooth off and cannot be switched on: no profile connects), the same sink at the sound server:
+#    no Bluetooth audio device. A USB
 #    headset and an HDMI sink come (sinks with their properties): a track with one of them preferred plays at its sink, not
 #    at the desktop's default sink or the other.
 # usage: btaudio.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
@@ -142,7 +143,7 @@ tones $O/a-headset.raw $O/a-ask-out.raw $O/a-long-out.raw $O/a-after-out.raw $O/
 world_pipewire; sink_on b-headset.raw; rec b-out.raw out
 world_start --setenv AHL_PIPEWIRE $XDG_RUNTIME_DIR/pipewire-0
 INSTALL_ARGS=-g install_apks $B/bt.apk
-run b-state $P audio,tone,3500 40; since > $O/b-state.txt; quiet
+run b-state $P audio,tone,3500 50; since > $O/b-state.txt; quiet
 grep -ac 'AudioTrack: restoreTrack_l' $O/logcat.txt > $O/b-first-restores.txt   # the world's first track: how often it was set up again
 sink_off; rec_end
 # a USB headset and an HDMI sink come (as sys.sh's); a track with each preferred
@@ -175,7 +176,7 @@ chk "the headset goes in the middle of a tone: AUDIO_BECOMING_NOISY, the device 
 chk "... the interrupted track plays on at the sink the desktop has now, not silent after the mute (at least 4 of its last 6.5 s)" "awk '\$1 == \"a-long-out.raw\" { exit !(\$3 >= 4) }' $O/a-tones.txt"
 chk "... the track is written to its end without an error, a new tone of 3 s plays at the sink the desktop has now; audioserver did not hang or restart" "stepped long-done && grep -q 'BT tone done frames 144000 .* error 0' $O/a-after.txt && ! grep -qE 'BT audio outputs .*\[8 ' $O/a-after.txt && awk '\$1 == \"a-after-out.raw\" { exit !(\$3 >= 2) }' $O/a-tones.txt && ! grep -aqE 'TimeCheck|audioserver.*(died|restart)|AudioFlinger.*died' $O/a-logcat.txt"
 chk "Android's own Bluetooth off: no Bluetooth audio device; on again with the headset still connected: there again" "stepped device-again && stepped off-removed && stepped on-added"
-chk "no Bluetooth in the world (no BlueZ), the same sink at the sound server: no Bluetooth audio device; the tone plays at it ($(tr '\n' ' ' < $O/b-tones.txt))" "grep -q 'BT audio no adapter' $O/b-state.txt && grep -q 'BT audio outputs ' $O/b-state.txt && ! grep -qE 'BT audio (outputs|inputs) .*\[(7|8|26|27) ' $O/b-state.txt && awk '\$1 == \"b-headset.raw\" { exit !(\$3 >= 2) }' $O/b-tones.txt && grep -qx 'b-out.raw tone 0.0 s' $O/b-tones.txt"
+chk "no Bluetooth in the world (no BlueZ: off, no profile's proxy connects), the same sink at the sound server: no Bluetooth audio device; the tone plays at it ($(tr '\n' ' ' < $O/b-tones.txt))" "grep -q 'BT audio a2dp no proxy' $O/b-state.txt && grep -q 'BT audio headset no proxy' $O/b-state.txt && grep -q 'BT audio outputs ' $O/b-state.txt && ! grep -qE 'BT audio (outputs|inputs) .*\[(7|8|26|27) ' $O/b-state.txt && awk '\$1 == \"b-headset.raw\" { exit !(\$3 >= 2) }' $O/b-tones.txt && grep -qx 'b-out.raw tone 0.0 s' $O/b-tones.txt"
 chk "... the world's first track, while the apps of the world start (their app buses' rules come and go), is not set up again and plays whole: its 3 s at the sink, no gap in it ($(cat $O/b-gap.txt), set up again $(cat $O/b-first-restores.txt) times)" "[ \"\$(cat $O/b-first-restores.txt)\" = 0 ] && awk '\$1 == \"b-headset.raw\" { exit !(\$3 >= 2.9) }' $O/b-tones.txt && awk '\$1 == \"gap\" { exit !(\$2 < 0.05) }' $O/b-gap.txt"
 T=$O/b-tones.txt
 chk "a USB headset and an HDMI sink come: a track with the USB headset preferred plays at its sink only ($(grep -E '^b-(usb|hdmi)' $T | tr '\n' ' '))" "stepped usb-added && stepped hdmi-added && grep -q 'BT tone preferred \[22 sink' $O/b-usb.txt && awk '\$1 == \"b-usb-plug.raw\" { exit !(\$3 >= 2) }' $T && grep -qx 'b-usb-hdmi-out.raw tone 0.0 s' $T && grep -qx 'b-usb-out.raw tone 0.0 s' $T"

@@ -1,0 +1,11 @@
+# smoke part gesture: the desktop's touch gestures for an app (gesture.sh, a KWin test session; owner 19.12.2026, R28): the
+# left button held a long press, Ctrl + wheel a pinch and Ctrl + Shift + wheel a turn of two fingers around the pointer, a
+# touchpad's pinch (gestureproxy.py) the same, its swipe and hold no app's, Shift + wheel the wheel, the app's setting off.
+# build sources it in its group in the order of `order`; part() runs it under guard (limit: its bound in s, default 300)
+group=2
+order=271
+files="gesture.sh gestureproxy.py mutterseat.py windowshot.py"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-gesture
+  if guard $O env bash $TREE/broker/gesture.sh $TREE $O > $O.txt 2>&1; then echo "gesture ok $(( $(date +%s)-T0 )) s ($O)"; else echo "gesture FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed gesture; fi
+}

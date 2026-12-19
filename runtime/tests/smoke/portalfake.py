@@ -5,7 +5,8 @@ Background (refused while the file given as argument exists); DynamicLauncher (k
 memory, each call's line with its sender; PrepareInstall cancelled while ARG.menu-no exists, ended with response 2 while ARG.menu-fail exists, and while ARG.menu-hang
 exists it hangs as a deadlocked xdg-desktop-portal does: nothing is answered for 15 s, then it goes on; while ARG.menu-gone exists
 it has no DynamicLauncher, as an older portal); with env AHL_FAKE_LOOK (a file of
-"NAMESPACE KEY TYPE VALUE" lines) Settings (ReadAll, ReadOne) for win.sh, a change of the file emitted as SettingChanged; for
+"NAMESPACE KEY TYPE VALUE" lines) Settings (ReadAll, ReadOne) for win.sh, a change of the file emitted as SettingChanged (not for
+a line that begins with "~ ": its value read, its change not told, as KDE's portal does not tell kdeglobals' colors); for
 flatpak/devcase.sh notify Notification (AddNotification, RemoveNotification: their lines; the user's click or button: a line
 "ID ACTION" in the file ARG.click, emitted as ActionInvoked).
 Calls go to stdout (a file by its path as the
@@ -68,11 +69,14 @@ def call(c, sender, path, itf, m, p, inv):
         c.emit_signal(sender, req, 'org.freedesktop.portal.Request', 'Response', GLib.Variant('(ua{sv})', (2, {}))); return
     if chooser: no = not os.environ.get('AHL_FAKE_CHOOSE'); r = {} if no else {'uris': GLib.Variant('as', [os.environ['AHL_FAKE_CHOOSE']])}
     c.emit_signal(sender, req, 'org.freedesktop.portal.Request', 'Response', GLib.Variant('(ua{sv})', (1 if no else 0, r)))
+QUIET = set()   # the keys whose change is not told
 def look():
     d = {}
     try: lines = open(LOOK).read().splitlines()
     except OSError: return d
+    QUIET.clear()
     for l in lines:
+        if l.startswith('~ '): l = l[2:]; QUIET.add(tuple(l.split(None, 2)[:2]))
         ns, k, t, v = l.split(None, 3)
         d[(ns, k)] = GLib.Variant(t, float(v) if t == 'd' else int(v) if t in ('u', 'i') else tuple(float(x) for x in v.split()) if t == '(ddd)' else v)
     return d
@@ -91,7 +95,8 @@ def settings(c, sender, path, itf, m, p, inv):
 def poll():
     new = look()
     for (ns, k), v in new.items():
-        if seen[0].get((ns, k)) != v:
+        if seen[0].get((ns, k)) != v and (ns, k) in QUIET: print('changed, not told', ns, k, v, flush=True)
+        elif seen[0].get((ns, k)) != v:
             print('SettingChanged', ns, k, v, flush=True)
             c.emit_signal(None, '/org/freedesktop/portal/desktop', 'org.freedesktop.portal.Settings', 'SettingChanged', GLib.Variant('(ssv)', (ns, k, v)))
     seen[0] = new

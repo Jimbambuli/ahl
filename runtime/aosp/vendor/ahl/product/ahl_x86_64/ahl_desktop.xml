@@ -5,4 +5,18 @@
      task has bounds of its own and is one window of the desktop. -->
 <permissions>
     <feature name="android.hardware.type.pc" />
+    <!-- both orientations, as AOSP's PC device declares them: a task is a window of the desktop (freeform windowing),
+         not the screen, in either orientation -->
+    <feature name="android.hardware.screen.portrait" />
+    <feature name="android.hardware.screen.landscape" />
+    <!-- a microphone, as AOSP's PC device declares it: the desktop's default source at its sound server; a desktop without
+         one records silence (vendor/ahl/hal/README.md, round R27) -->
+    <feature name="android.hardware.microphone" />
+    <!-- Location on every desktop (a named deviation of AHL 8.3 §8, decision F-R26 of 19.12.2026): the network provider is
+         AHL Settings' (the overlay's config_networkLocationProviderPackageName), with the desktop's location (GeoClue through
+         the location portal) or a place set by hand, as the user chose in AHL Settings; without either it is there and gives
+         no location. The GPS feature
+         (android.hardware.location.gps) is not fixed: device-world.sh declares it with the GNSS HAL (hal/README.md) -->
+    <feature name="android.hardware.location" />
+    <feature name="android.hardware.location.network" />
 </permissions>

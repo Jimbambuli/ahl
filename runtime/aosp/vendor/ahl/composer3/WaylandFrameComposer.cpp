@@ -46,6 +46,7 @@
 #include "color-representation-v1-client-protocol.h"
 #include "cursor-shape-v1-client-protocol.h"
 #include "linux-dmabuf-unstable-v1-client-protocol.h"
+#include "pointer-gestures-unstable-v1-client-protocol.h"
 #include "presentation-time-client-protocol.h"
 #include "text-input-unstable-v3-client-protocol.h"
 #include "viewporter-client-protocol.h"
@@ -80,6 +81,19 @@ constexpr int64_t kToldWithinNs = 1000000000;
 // without the focus, as a start without the user's input
 constexpr int64_t kStartGraceNs = 10000000000;
 constexpr int32_t kTouch = 1, kKeyboard = 2;   // devices of the EventHub source (vendor/ahl/input/EventHubSource.cpp)
+// ... and its touch screen of two fingers (multi-touch, slots 0 and 1): the touch gestures of the desktop's pointer, a
+// touchpad's pinch and the mouse's shortcuts as two fingers around the pointer (State::Fingers)
+constexpr int32_t kGestures = 3;
+// The two fingers' span (display pixels): at least kSpanLow, more than AOSP's ScaleGestureDetector needs to scale
+// (config_minScalingSpan, 27 mm, at the display's kNoOpDpi: 340 pixels); at most what the window has around the pointer
+constexpr double kSpanLow = 360;
+constexpr double kZoomDetent = 1.25;          // Ctrl + wheel: a detent zooms by this (up: in), a part of one in proportion
+constexpr double kTurnDetent = M_PI / 12;     // Ctrl + Shift + wheel: a detent turns by 15 degrees (down: clockwise)
+constexpr int32_t kWheelTicks = 5;            // ... smoothly: the fingers move a detent's way in this many events
+constexpr int64_t kTickNs = 16000000;         // ... this far apart
+constexpr int64_t kWheelEndNs = 300000000;    // ... and lift when the wheel rested this long
+// the seat keyboard's real modifiers (xkb's indices of Shift, Control, Mod1 and Mod4 are fixed: xkbcommon's builtin order)
+constexpr uint32_t kModShift = 1u << 0, kModControl = 1u << 2, kModAlt = 1u << 3, kModSuper = 1u << 6;
 // ... and the seat itself: whether its keyboard focus is on a window of Android's (type kSeatFocus, value 1 or 0). Game
 // controllers are no part of the seat; the source reads them and hands their events on only while the focus is here. A seat
 // without a keyboard has no keyboard focus to tell: there the window the desktop shows active (xdg_toplevel's state) has it
@@ -541,6 +555,52 @@ struct WaylandFrameComposer::State {
     wl_surface* cursorSurface = nullptr;
     wp_viewport* cursorViewport = nullptr;
     wl_buffer* cursorBuffer = nullptr;
+    // Touch gestures (owner 19.12.2026, R28): two fingers of the EventHub source's gesture touch screen (kGestures,
+    // AOSP's MultiTouchInputMapper) around the pointer, as an app sees two fingers on a touch screen: a touchpad's pinch
+    // (zwp_pointer_gestures_v1: scale and rotation, the centre moved by its dx, dy) and the mouse's shortcuts, Ctrl + wheel
+    // a pinch (a detent kZoomDetent, smoothly over kWheelTicks events; a high-resolution wheel's part in proportion) and
+    // Ctrl + Shift + wheel a turn of two fingers (kTurnDetent a detent), unless the app's setting is off ("gestures ID off",
+    // the broker's AppConfig "gestures": then the wheel stays the wheel, with Android's meta state). Shift + wheel stays the
+    // wheel: AOSP's own scroll views take a vertical wheel with Shift as horizontal (HorizontalScrollView), the bridge does
+    // not change it. A touchpad's swipe and hold are bound and told in the log only: AOSP gives a touchpad's multi-finger
+    // swipe to no app (InputDispatcher: trusted targets, the system's navigation), and its hold stops only a fling of a
+    // touchpad's two-finger scroll, which comes here as the wheel and does not fling
+    zwp_pointer_gestures_v1* pointerGestures = nullptr;
+    zwp_pointer_gesture_pinch_v1* pinchGesture = nullptr;
+    zwp_pointer_gesture_swipe_v1* swipeGesture = nullptr;
+    zwp_pointer_gesture_hold_v1* holdGesture = nullptr;
+    void takeGestures();
+    uint32_t modifiers = 0;          // the seat keyboard's modifiers held (wl_keyboard.modifiers' depressed, xkb's real ones)
+    std::set<int32_t> noShortcuts;   // tasks whose app's setting "mouse shortcuts as touch gestures" is off
+    // the two fingers: down on task's window at cx, cy (display pixels) with radius r and angle a (radians, from the
+    // x axis, clockwise as y goes down); the gesture's own radius times scaleOf is the fingers' (a stroke restarts with
+    // another one when they would leave the window or come closer than kSpanLow)
+    struct Fingers {
+        bool on = false, down = false;
+        int32_t task = 0;
+        double cx = 0, cy = 0, r = 0, a = 0, scaleOf = 1;
+        int32_t trackingId = 0;
+    } two;
+    void fingersStart(double cx, double cy, double r);
+    void fingersTo(double cx, double cy, double r, double a);
+    void fingersEnd(const char* why);
+    void fingersPut(bool down);
+    double fingersRoom(double cx, double cy, double a);
+    // the wheel's gesture: the zoom's logarithm and the angle wanted (the wheel's sum) and where the fingers are; each tick
+    // (kTickNs) moves them by the rest over the ticks left
+    struct WheelGesture {
+        bool on = false, turn = false;
+        double logWanted = 0, logAt = 0, angleWanted = 0, angleAt = 0;
+        int32_t ticksLeft = 0;
+        int64_t nextTick = 0, last = 0;
+        double base = 0;   // the gesture's radius at its start
+    } wheelGesture;
+    bool wheelShortcut(int32_t v120);
+    void wheelTick(int64_t now);
+    int64_t wheelTimeout(int64_t now) const;
+    // a touchpad's pinch: where it began (display pixels), its centre's motion (logical) and the fingers' radius at its start
+    bool padPinch = false;
+    double padX = 0, padY = 0, padDx = 0, padDy = 0, padR = 0;
     int32_t keyboardTask = 0;   // the task whose window has the keyboard (wl_keyboard.enter)
     bool keyboardFocus = false;   // a surface of Android's has it (a task's window or a system dialog's)
     uint32_t seatSerial = 0;      // the serial of the seat's last event to a window of Android's: keyboard focus, key, button
@@ -994,6 +1054,7 @@ void pointerEnter(void* data, wl_pointer*, uint32_t serial, wl_surface* s, wl_fi
 }
 void pointerLeave(void* data, wl_pointer*, uint32_t, wl_surface*) {
     auto* st = static_cast<State*>(data);
+    if (st->two.on) st->fingersEnd("the pointer left the window");
     if (st->pointerTask == nullptr) return;
     if (st->dragOut && st->buttons != 0 && st->band == 0) st->dragOutOf(st->pointerTask);   // (no implicit grab's motion outside)
     if (st->dragHeld) {   // the app's drag went to the desktop: its button stays held for Android until "drag released"
@@ -1008,6 +1069,7 @@ void pointerMotion(void* data, wl_pointer*, uint32_t, wl_fixed_t x, wl_fixed_t y
     auto* st = static_cast<State*>(data);
     st->px = wl_fixed_to_double(x);
     st->py = wl_fixed_to_double(y);
+    if (st->two.on) st->fingersEnd("the pointer moved");   // (a touchpad's pinch moves no pointer)
     if (st->pointerTask == nullptr) return;
     // a pressed button keeps the pointer where the press was (the window or the band), as the compositor's implicit grab
     const uint32_t band = st->buttons != 0 ? st->band : st->bandEdges(st->pointerTask, st->px, st->py);
@@ -1038,6 +1100,7 @@ void pointerMotion(void* data, wl_pointer*, uint32_t, wl_fixed_t x, wl_fixed_t y
 }
 void pointerButton(void* data, wl_pointer*, uint32_t serial, uint32_t, uint32_t button, uint32_t state) {
     auto* st = static_cast<State*>(data);
+    if (st->two.on) st->fingersEnd("a button");
     if (st->pointerTask == nullptr || button < BTN_MOUSE || button >= BTN_MOUSE + 32) return;
     // the user's input on this window: its serial is what an activation it causes carries (xdg_activation_token_v1.set_serial;
     // Mutter takes the last button event's serial, KWin any serial since the last press); a press's starts a move or resize
@@ -1098,10 +1161,13 @@ void pointerAxisValue120(void* data, wl_pointer*, uint32_t axis, int32_t value12
 }
 void pointerFrame(void* data, wl_pointer*) {
     auto* st = static_cast<State*>(data);
-    const int32_t v = st->wheel120[0], h = st->wheel120[1];
+    int32_t v = st->wheel120[0];
+    const int32_t h = st->wheel120[1];
     st->wheel120[0] = st->wheel120[1] = 0;
     st->wheelValue120 = false;
-    if (st->pointerTask == nullptr || st->band != 0 || st->finger() || (v == 0 && h == 0) || st->pointerTask->covered()) return;
+    if (st->pointerTask == nullptr || st->band != 0 || (v == 0 && h == 0) || st->pointerTask->covered()) return;
+    if (v != 0 && st->wheelShortcut(v)) v = 0;   // Ctrl (+ Shift) + wheel: two fingers (also where the left button is a finger)
+    if (st->finger() || (v == 0 && h == 0)) return;
     if (v != 0) st->input(kTouch, EV_REL, REL_WHEEL_HI_RES, -v);
     if (h != 0) st->input(kTouch, EV_REL, REL_HWHEEL_HI_RES, h);
     st->sync(kTouch);
@@ -1155,9 +1221,11 @@ void keyboardKey(void* data, wl_keyboard*, uint32_t serial, uint32_t, uint32_t k
     st->sync(kKeyboard);
     ALOGI("hwc3-wayland: key %u %s", key, state == WL_KEYBOARD_KEY_STATE_PRESSED ? "down" : "up");
 }
-// the modifiers are Android's own (its meta state follows the keys); the group is the desktop's layout in use
-void keyboardModifiers(void* data, wl_keyboard*, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t group) {
+// the modifiers are Android's own (its meta state follows the keys); the group is the desktop's layout in use. The bridge
+// keeps the modifiers held for the wheel's shortcuts (touch gestures)
+void keyboardModifiers(void* data, wl_keyboard*, uint32_t, uint32_t depressed, uint32_t, uint32_t, uint32_t group) {
     auto* st = static_cast<State*>(data);
+    st->modifiers = depressed;   // (for the wheel's shortcuts: the event thread's, as the pointer's events)
     std::scoped_lock l(st->seatMu);
     if (group == st->layoutGroup) return;
     st->layoutGroup = group;
@@ -1379,6 +1447,7 @@ void seatCapabilities(void* data, wl_seat* seat, uint32_t caps) {
     if ((caps & WL_SEAT_CAPABILITY_POINTER) && st->pointer == nullptr) {
         st->pointer = wl_seat_get_pointer(seat);
         wl_pointer_add_listener(st->pointer, &kPointer, st);
+        st->takeGestures();
     }
     if ((caps & WL_SEAT_CAPABILITY_KEYBOARD) && st->keyboard == nullptr) {
         st->keyboard = wl_seat_get_keyboard(seat);
@@ -1388,6 +1457,11 @@ void seatCapabilities(void* data, wl_seat* seat, uint32_t caps) {
     // the seat lost its pointer or its keyboard (its last one went): the object is released, a new one is taken when the
     // seat has one again (wl_seat: a compositor need not send anything to the old one, Mutter does not)
     if (!(caps & WL_SEAT_CAPABILITY_POINTER) && st->pointer != nullptr) {   // as the pointer leaving the window
+        if (st->two.on) st->fingersEnd("the seat lost its pointer");
+        if (st->pinchGesture != nullptr) zwp_pointer_gesture_pinch_v1_destroy(st->pinchGesture);
+        if (st->swipeGesture != nullptr) zwp_pointer_gesture_swipe_v1_destroy(st->swipeGesture);
+        if (st->holdGesture != nullptr) zwp_pointer_gesture_hold_v1_destroy(st->holdGesture);
+        st->pinchGesture = nullptr, st->swipeGesture = nullptr, st->holdGesture = nullptr;
         if (st->pointerTask != nullptr && st->band == 0) st->pointerOut();
         st->pointerTask = nullptr;
         st->band = 0;
@@ -1632,6 +1706,9 @@ void global(void* data, wl_registry* r, uint32_t name, const char* iface, uint32
         st->textInputs = static_cast<zwp_text_input_manager_v3*>(bind(&zwp_text_input_manager_v3_interface, 1));
     } else if (!strcmp(iface, wl_data_device_manager_interface.name)) {
         st->dataDevices = static_cast<wl_data_device_manager*>(bind(&wl_data_device_manager_interface, 3));
+    } else if (!strcmp(iface, zwp_pointer_gestures_v1_interface.name)) {
+        st->pointerGestures = static_cast<zwp_pointer_gestures_v1*>(bind(&zwp_pointer_gestures_v1_interface, 3));   // 3: hold
+        st->takeGestures();
     } else if (!strcmp(iface, wl_seat_interface.name) && st->seat == nullptr) {
         st->seat = static_cast<wl_seat*>(bind(&wl_seat_interface, 8));   // 8: axis_value120
         wl_seat_add_listener(st->seat, &kSeat, st);
@@ -1782,6 +1859,208 @@ void State::pointerOut() {
     buttons = 0;
     hovering = false;
     sync(kTouch);
+}
+
+// ---- touch gestures (State::two): two fingers of the EventHub source's gesture touch screen around the pointer
+
+// how far the fingers may be from cx, cy at angle a on the window of two.task: both stay inside it (display pixels; <= 0:
+// the centre is not on it)
+double State::fingersRoom(double cx, double cy, double a) {
+    std::scoped_lock l(mu);
+    auto it = tasks.find(two.task);
+    if (it == tasks.end()) return 0;
+    const Task* t = it->second.get();
+    const double rx = std::min(cx - t->x, t->x + t->w - 1 - cx), ry = std::min(cy - t->y, t->y + t->h - 1 - cy);
+    if (rx <= 0 || ry <= 0) return 0;
+    const double c = std::fabs(std::cos(a)), s = std::fabs(std::sin(a));
+    return std::min(c > 1e-6 ? rx / c : 1e9, s > 1e-6 ? ry / s : 1e9);
+}
+// both fingers down (new tracking ids) or moved to where two says, or lifted (down false)
+void State::fingersPut(bool down) {
+    if (!down) {
+        for (int32_t i = 0; i < 2; i++) {
+            input(kGestures, EV_ABS, ABS_MT_SLOT, i);
+            input(kGestures, EV_ABS, ABS_MT_TRACKING_ID, -1);
+        }
+        sync(kGestures);
+        two.down = false;
+        ALOGI("hwc3-wayland: two fingers up on task %d", two.task);
+        return;
+    }
+    const bool fresh = !two.down;
+    if (fresh) two.trackingId = (two.trackingId + 2) & 0xfffe;
+    const double r = two.r * two.scaleOf;
+    for (int32_t i = 0; i < 2; i++) {
+        const double sign = i == 0 ? -1 : 1;
+        const double x = two.cx + sign * r * std::cos(two.a), y = two.cy + sign * r * std::sin(two.a);
+        input(kGestures, EV_ABS, ABS_MT_SLOT, i);
+        if (fresh) input(kGestures, EV_ABS, ABS_MT_TRACKING_ID, two.trackingId + i);
+        input(kGestures, EV_ABS, ABS_MT_POSITION_X, static_cast<int32_t>(std::lround(x * touchWidth / displayWidth)));
+        input(kGestures, EV_ABS, ABS_MT_POSITION_Y, static_cast<int32_t>(std::lround(y * touchHeight / displayHeight)));
+    }
+    sync(kGestures);
+    two.down = true;
+    if (fresh)
+        ALOGI("hwc3-wayland: two fingers down on task %d around %.0f,%.0f, %.0f apart at %.1f degrees", two.task, two.cx,
+              two.cy, 2 * r, two.a * 180 / M_PI);
+}
+// the gesture's fingers to cx, cy, its radius r and angle a. Where they would leave the window, or come closer than
+// kSpanLow (the window permitting), the stroke ends and a new one goes on from where the fingers have most room (as a hand
+// lifts and pinches again); the gesture's radius stays its own (scaleOf: the stroke's)
+void State::fingersTo(double cx, double cy, double r, double a) {
+    const double room = fingersRoom(cx, cy, a);
+    if (room < 1) {
+        fingersEnd("the centre is off the window");
+        return;
+    }
+    const double low = std::min(kSpanLow / 2, room / 2);
+    double at = r * two.scaleOf;
+    const bool big = at > room, small = at < low;
+    if (two.down && (big || small)) fingersPut(false);
+    two.cx = cx, two.cy = cy, two.r = r, two.a = a;
+    if (!two.down) {
+        if (big || small) at = big ? low : room;   // a stroke again: from where it has most room for the way it goes
+        two.scaleOf = at / r;
+    }
+    fingersPut(true);
+}
+// a gesture begins at cx, cy with the fingers rHint apart from the centre (as room permits; < 0: halfway in the room, as
+// ratios: as much room to scale up as down)
+void State::fingersStart(double cx, double cy, double rHint) {
+    if (hovering && !finger()) pointerOut();   // the mouse tool leaves (AOSP's touchpad pinch too: hover exit first)
+    two = Fingers{.on = true, .task = pointerTask->id, .trackingId = two.trackingId};
+    const double room = fingersRoom(cx, cy, 0);
+    const double low = std::min(kSpanLow / 2, room / 2);
+    const double r = rHint < 0 ? std::sqrt(low * std::max(low, room)) : std::clamp(rHint, low, std::max(low, room));
+    two.r = r;
+    fingersTo(cx, cy, r, 0);
+}
+void State::fingersEnd(const char* why) {
+    if (!two.on) return;
+    if (two.down) fingersPut(false);
+    ALOGI("hwc3-wayland: the two fingers' gesture on task %d ended: %s", two.task, why);
+    const int32_t task = two.task;
+    two.on = false;
+    wheelGesture.on = false;
+    padPinch = false;
+    if (pointerTask != nullptr && pointerTask->id == task && band == 0 && !finger() && !pointerTask->covered()) pointerIn();
+}
+// Ctrl (+ Shift) + wheel over a window whose app takes the shortcuts: a pinch (a turn) of two fingers around the pointer
+// (wheel down: zoom out, turn clockwise); true: the wheel's motion is the fingers'
+bool State::wheelShortcut(int32_t v120) {
+    if (pointerTask == nullptr || noShortcuts.count(pointerTask->id) != 0 || buttons != 0 || padPinch) return false;
+    if (!(modifiers & kModControl) || (modifiers & (kModAlt | kModSuper))) return false;
+    const bool turn = (modifiers & kModShift) != 0;
+    const int64_t now = nowNs();
+    if (wheelGesture.on && wheelGesture.turn != turn) fingersEnd("the other shortcut");
+    if (!wheelGesture.on) {
+        const double cx = pointerTask->x + (px - pointerTask->margin) * scale, cy = pointerTask->y + (py - pointerTask->margin) * scale;
+        // the stroke starts where it has most room: a zoom in close, a zoom out apart, a turn halfway
+        fingersStart(cx, cy, turn ? -1 : v120 < 0 ? 0 : 1e9);
+        if (!two.on) return true;
+        wheelGesture = WheelGesture{.on = true, .turn = turn, .base = two.r};
+        ALOGI("hwc3-wayland: Ctrl%s + wheel on task %d: two fingers %s", turn ? " + Shift" : "", two.task,
+              turn ? "turn" : "pinch");
+    }
+    const double detents = v120 / 120.0;
+    if (turn) wheelGesture.angleWanted += detents * kTurnDetent; else wheelGesture.logWanted -= detents * std::log(kZoomDetent);
+    wheelGesture.ticksLeft = kWheelTicks;
+    wheelGesture.nextTick = now;
+    wheelGesture.last = now;
+    ALOGI("hwc3-wayland: wheel %d (1/120) on task %d: %s now %.4f", -v120, two.task, turn ? "angle" : "zoom",
+          turn ? wheelGesture.angleWanted * 180 / M_PI : std::exp(wheelGesture.logWanted));
+    wheelTick(now);
+    return true;
+}
+void State::wheelTick(int64_t now) {
+    WheelGesture& g = wheelGesture;
+    if (!g.on) return;
+    if (g.ticksLeft > 0 && now >= g.nextTick) {
+        g.logAt += (g.logWanted - g.logAt) / g.ticksLeft;
+        g.angleAt += (g.angleWanted - g.angleAt) / g.ticksLeft;
+        g.ticksLeft--;
+        g.nextTick = now + kTickNs;
+        fingersTo(two.cx, two.cy, g.base * std::exp(g.logAt), g.angleAt);
+        return;
+    }
+    if (g.ticksLeft == 0 && now - g.last >= kWheelEndNs) fingersEnd("the wheel rested");
+}
+// how long the loop may wait (ns): until the wheel's gesture's next tick or its end, else 100 ms
+int64_t State::wheelTimeout(int64_t now) const {
+    const WheelGesture& g = wheelGesture;
+    if (!g.on) return 100000000;
+    const int64_t at = g.ticksLeft > 0 ? g.nextTick : g.last + kWheelEndNs;
+    return std::clamp<int64_t>(at - now, 1000000, 100000000);
+}
+
+namespace {
+// a touchpad's gestures (zwp_pointer_gestures_v1). Pinch: two fingers around the pointer, apart as the touchpad's scale
+// says, turned by its rotation, their centre moved by its dx, dy (logical pixels)
+void pinchBegin(void* data, zwp_pointer_gesture_pinch_v1*, uint32_t, uint32_t, wl_surface* s, uint32_t fingers) {
+    auto* st = static_cast<State*>(data);
+    if (st->two.on) st->fingersEnd("a touchpad's pinch");
+    State::Task* t = st->pointerTask;
+    if (t == nullptr || t->surface != s || st->band != 0 || st->buttons != 0 || t->covered()) {
+        ALOGI("hwc3-wayland: touchpad pinch of %u fingers not on a window of Android's", fingers);
+        return;
+    }
+    st->padX = t->x + (st->px - t->margin) * st->scale, st->padY = t->y + (st->py - t->margin) * st->scale;
+    st->padDx = st->padDy = 0;
+    st->fingersStart(st->padX, st->padY, -1);
+    if (!st->two.on) return;
+    st->padPinch = true;
+    st->padR = st->two.r;
+    ALOGI("hwc3-wayland: touchpad pinch of %u fingers on task %d", fingers, t->id);
+}
+void pinchUpdate(void* data, zwp_pointer_gesture_pinch_v1*, uint32_t, wl_fixed_t dx, wl_fixed_t dy, wl_fixed_t scale,
+                 wl_fixed_t rotation) {
+    auto* st = static_cast<State*>(data);
+    if (!st->padPinch) return;
+    st->padDx += wl_fixed_to_double(dx), st->padDy += wl_fixed_to_double(dy);
+    const double z = wl_fixed_to_double(scale), turn = wl_fixed_to_double(rotation) * M_PI / 180;
+    ALOGI("hwc3-wayland: touchpad pinch scale %.4f rotation %+.2f moved %+.1f,%+.1f", z, wl_fixed_to_double(rotation),
+          st->padDx, st->padDy);
+    st->fingersTo(st->padX + st->padDx * st->scale, st->padY + st->padDy * st->scale, st->padR * z, st->two.a + turn);
+}
+void pinchEnd(void* data, zwp_pointer_gesture_pinch_v1*, uint32_t, uint32_t, int32_t cancelled) {
+    auto* st = static_cast<State*>(data);
+    if (st->padPinch) st->fingersEnd(cancelled ? "the touchpad's pinch cancelled" : "the touchpad's pinch ended");
+}
+const zwp_pointer_gesture_pinch_v1_listener kPinch = {pinchBegin, pinchUpdate, pinchEnd};
+// swipe and hold: nothing of them reaches an app (State::pointerGestures)
+void swipeBegin(void* data, zwp_pointer_gesture_swipe_v1*, uint32_t, uint32_t, wl_surface*, uint32_t fingers) {
+    auto* st = static_cast<State*>(data);
+    ALOGI("hwc3-wayland: touchpad swipe of %u fingers on task %d: no app's (AOSP gives it to the system's navigation)", fingers,
+          st->pointerTask != nullptr ? st->pointerTask->id : 0);
+}
+void swipeUpdate(void*, zwp_pointer_gesture_swipe_v1*, uint32_t, wl_fixed_t, wl_fixed_t) {}
+void swipeEnd(void*, zwp_pointer_gesture_swipe_v1*, uint32_t, uint32_t, int32_t cancelled) {
+    ALOGI("hwc3-wayland: touchpad swipe %s", cancelled ? "cancelled" : "ended");
+}
+const zwp_pointer_gesture_swipe_v1_listener kSwipe = {swipeBegin, swipeUpdate, swipeEnd};
+void holdBegin(void* data, zwp_pointer_gesture_hold_v1*, uint32_t, uint32_t, wl_surface*, uint32_t fingers) {
+    auto* st = static_cast<State*>(data);
+    ALOGI("hwc3-wayland: touchpad hold of %u fingers on task %d: no app's (AOSP: it stops a touchpad scroll's fling, the"
+          " wheel here does not fling)", fingers, st->pointerTask != nullptr ? st->pointerTask->id : 0);
+}
+void holdEnd(void*, zwp_pointer_gesture_hold_v1*, uint32_t, uint32_t, int32_t cancelled) {
+    ALOGI("hwc3-wayland: touchpad hold %s", cancelled ? "cancelled" : "ended");
+}
+const zwp_pointer_gesture_hold_v1_listener kHold = {holdBegin, holdEnd};
+}  // namespace
+// the gestures of the seat's pointer, once both are there (the compositor's global and the pointer, in either order)
+void State::takeGestures() {
+    if (pointerGestures == nullptr || pointer == nullptr || pinchGesture != nullptr) return;
+    pinchGesture = zwp_pointer_gestures_v1_get_pinch_gesture(pointerGestures, pointer);
+    zwp_pointer_gesture_pinch_v1_add_listener(pinchGesture, &kPinch, this);
+    swipeGesture = zwp_pointer_gestures_v1_get_swipe_gesture(pointerGestures, pointer);
+    zwp_pointer_gesture_swipe_v1_add_listener(swipeGesture, &kSwipe, this);
+    if (zwp_pointer_gestures_v1_get_version(pointerGestures) >= ZWP_POINTER_GESTURES_V1_GET_HOLD_GESTURE_SINCE_VERSION) {
+        holdGesture = zwp_pointer_gestures_v1_get_hold_gesture(pointerGestures, pointer);
+        zwp_pointer_gesture_hold_v1_add_listener(holdGesture, &kHold, this);
+    }
+    ALOGI("hwc3-wayland: the pointer's gestures (zwp_pointer_gestures_v1 %u): pinch, swipe%s",
+          zwp_pointer_gestures_v1_get_version(pointerGestures), holdGesture != nullptr ? ", hold" : "");
 }
 
 // "resize ID W H" (display pixels): the size the desktop asked for last (logical) for the task, unless the window has it or
@@ -2066,6 +2345,7 @@ void State::destroyToplevel(Task* t) {
             ALOGI("hwc3-wayland: task %d: its parent's window goes: its popup too", id);
             destroyToplevel(o.get());
         }
+    if (two.on && two.task == t->id) fingersEnd("its window went");
     if (pointerTask == t) pointerTask = nullptr, band = 0, hovering = false;
     if (activeTask == t->id) {
         activeTask = 0;
@@ -2429,7 +2709,8 @@ void State::releaseHeld() {
 // launcher with this token; "launched ID BY", an activity was started into the task by the app of task BY, the task the
 // desktop had active (xdg-activation-v1, activateWith); "kept ID", the broker left the task's size as it was after the desktop's
 // "resize" (the open configure is acknowledged now); "pointer ID touch|mouse", the pointer over the task's window is a finger
-// (the app's setting "mouse as touch") or the mouse; "decoration ID client|server", before "app" and when the user changes
+// (the app's setting "mouse as touch") or the mouse; "gestures ID on|off", the app's setting "mouse shortcuts as touch
+// gestures" (Ctrl + wheel: two fingers; off: the wheel); "decoration ID client|server", before "app" and when the user changes
 // it: the decoration the window asks the compositor for (xdg-decoration; client: the window bar is the broker's side's, the
 // bridge draws the shadow and the band); "icon ID SIZE" with a memfd of the pixels, the icon of the task's toplevels
 // (setIcon); "move ID", "edge ID EDGES", "menu ID X Y", "minimize ID", "maximize ID on|off": what
@@ -2655,6 +2936,12 @@ void State::taskLine(const std::string& line) {
     }
     if (sscanf(line.c_str(), "pointer %d %15s", &id, how) == 2) {   // the app's pointer: "touch" (a finger) or "mouse"
         if (!strcmp(how, "touch")) fingers.insert(id); else fingers.erase(id);
+        return;
+    }
+    if (sscanf(line.c_str(), "gestures %d %15s", &id, how) == 2) {   // the app's mouse shortcuts as touch gestures: "on", "off"
+        if (!strcmp(how, "off")) noShortcuts.insert(id); else noShortcuts.erase(id);
+        ALOGI("hwc3-wayland: task %d: the mouse's shortcuts %s touch gestures", id, strcmp(how, "off") ? "are" : "are no");
+        if (two.on && two.task == id && wheelGesture.on && strcmp(how, "off") == 0) fingersEnd("the app's shortcuts are off");
         return;
     }
     if (sscanf(line.c_str(), "applied %d", &id) == 1) {   // the task has the size told: the desktop's next one, if any
@@ -3220,7 +3507,7 @@ void State::loop() {
         }
         wl_display_flush(dpy);
         pollfd p[4] = {{wl_display_get_fd(dpy), POLLIN, 0}, {wake[0], POLLIN, 0}, {tasksFd, POLLIN, 0}, {inputFd, POLLIN, 0}};
-        const int32_t r = poll(p, 4, 100);   // (a closed socket's -1 is not polled)
+        const int32_t r = poll(p, 4, static_cast<int32_t>(wheelTimeout(nowNs()) / 1000000));   // (a closed socket's -1 is not polled)
         if (r > 0 && (p[0].revents & POLLIN)) {
             wl_display_read_events(dpy);
         } else {
@@ -3231,6 +3518,7 @@ void State::loop() {
             return;
         }
         tellOutside();
+        wheelTick(nowNs());
         if (r > 0 && (p[1].revents & POLLIN)) {
             char c[16];
             (void)read(wake[0], c, sizeof(c));

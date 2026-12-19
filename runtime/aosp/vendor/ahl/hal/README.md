@@ -74,24 +74,40 @@ on the system bus, and SensorFW's magnetometer where SensorFW runs), so AHL's pa
 | the sensors of a device are fixed, its features with them | the sensors the desktop has when the world starts are the HAL's list and the world's features (`device-world.sh`); a sensor that comes later is a dynamic sensor (the meta sensor, `SensorNotificationService`) |
 | the magnetometer and its driver | SensorFW's (sensord, `com.nokia.SensorService` on the system bus and its data socket `/run/sensord.sock`, as waydroid-sensors reads it; Linux phones run it, a PC desktop rarely): the magnetic field sensor (calibrated, the level of SensorFW's calibration as the accuracy) and the uncalibrated one (raw, the bias between the two), continuous, in µT (SensorFW's nT / 1000); their periods, range and resolution SensorFW's (`getAvailableIntervals`, `getAvailableDataRanges`), the time of a sample SensorFW's (CLOCK_MONOTONIC, as `elapsedRealtimeNanos`); one session of SensorFW while one of them is active, at the shorter period; a session SensorFW refuses fails the activation. With it the feature `android.hardware.sensor.compass`. iio-sensor-proxy has no raw field (its compass is a heading alone): no magnetometer from it. Without SensorFW nothing changes |
 
-## A HAL of AHL's own on AOSP's interface: the location
+## A HAL of AHL's own on AOSP's interface: the location (a named deviation of AHL 8.3 §8, decision F-R26 of 19.12.2026)
 
-On a device LocationManagerService's GNSS provider (`GnssLocationProvider`, unchanged) talks to the GNSS HAL
-(`android.hardware.gnss`, `IGnss/default`), and AOSP's FusedLocation fuses its locations. The location here is the
-desktop's: GeoClue's, through xdg-desktop-portal's location portal, natively and in a Flatpak alike. AOSP's example HAL
-(`android.hardware.gnss-service.example`) makes up satellites and a location; so AHL's GNSS HAL is its own implementation of
-the interface (`hal/gnss`, bionic, a sandbox of its own):
+On a device LocationManagerService has a network provider (a system app's service, `config_networkLocationProviderPackageName`)
+and a GNSS provider (`GnssLocationProvider`, unchanged) on the GNSS HAL (`android.hardware.gnss`, `IGnss/default`); AOSP's
+FusedLocation fuses them. Here the desktop's location is GeoClue's, through xdg-desktop-portal's location portal (natively and in
+a Flatpak alike); on a desktop it is mostly made of Wi-Fi networks or the IP address, a network provider's kind of location.
+The user can also set a place by hand (AHL Settings' location page: a world map in the package, a search of places by name
+at OpenStreetMap's Nominatim on the user's request).
 
 | On a device | In AHL |
 |---|---|
-| the vendor's GNSS HAL on its receiver | `android.hardware.gnss-service.ahl` (`IGnss` V6): `start` and `stop` as the provider calls them, a location with its accuracy, altitude, speed and bearing as far as the desktop has them, and the time it was determined; no capabilities, no satellites, no NMEA, no extension (measurements, navigation messages, batching, geofences, assistance data, power statistics, antenna: unsupported) |
-| the receiver itself | the location helper `ahl_location` (glibc, `native/location.c`) outside the HAL's sandbox, which starts the HAL with a socket (`ahl_location.h`): a session of the location portal while the HAL is started (exact accuracy asked, the provider's interval as GeoClue's time threshold), closed when it stops (GeoClue stops); in a Flatpak the portal asks the user at the first use and keeps the answer; never the place in a log |
-| a device has a receiver: the features `location` and `location.gps` | the features are there when the desktop has a location portal at the world's start (`device-world.sh`); whether GeoClue gives a location (there, the user's yes, the desktop's location services on) shows when an app asks: without it no location, as a receiver without a fix |
+| `android.hardware.location` and `.network` where the device has them | on every desktop (`product/ahl_x86_64/ahl_desktop.xml`), also without GeoClue or a portal: **the named deviation**. Reason: Google Play implies `location` from the location permissions and offers such apps no device without it (round R24: 169 of 541 apps of the corpus); a desktop without a location is a device whose location is unavailable |
+| the user's choice | one of three in AHL Settings (owner's decision of 19.12.2026): **desktop location** (the default): the desktop's location, the place set by hand while the desktop gives none; **place set by hand**: that place alone, no GPS; **place set by hand, also as GPS position**: that place for the network provider and the GPS alike |
+| the network provider: a system app's (Google's) | AHL Settings' service (`com.android.location.service.v3.NetworkLocationProvider`; the overlay names its package, `config_enableNetworkLocationOverlay` false). It reports what the broker gives it (`ahl.HostLocation`, through AppConfig's `location watch`): in the modes with the place set by hand that place with its accuracy (default 1 km); in the mode desktop the desktop's location as it comes (a session of the location portal while the provider wants locations, exact accuracy asked, GeoClue's accuracy), and the place set by hand while the desktop gives none (no portal or GeoClue, the desktop's no, nothing within 30 s); without either no location |
+| `android.hardware.location.gps` and the GNSS HAL: the device's receiver | only (a) in the mode "place set by hand, also as GPS position": the GPS provider reports that place, its altitude (the page's field) and a receiver's accuracy (5 m), the network provider the same place; or (b) in the mode desktop where GeoClue gave the broker a location of a satellite receiver (its `Description` "GPS GGA", "GPS RMC", "GPS GGA+RMC", which geoclue's `gclue_location_create_from_nmeas` gives the locations of its sources modem GPS and NMEA alone; Wi-Fi, IP and a static place have others): from the world's next start the GPS provider reports the desktop's satellite locations (those alone), the network provider all of the desktop's. Never in the mode "place set by hand" (the network's place and the GPS's never differ). Otherwise no GPS feature and no GNSS HAL (`ahl.Hals` declares `IGnss/default` with the feature alone), also where the desktop has a location portal |
+| the vendor's GNSS HAL on its receiver | `android.hardware.gnss-service.ahl` (`IGnss` V6, `hal/gnss`, bionic, a sandbox of its own): `start` and `stop` as the provider calls them, a location with its accuracy, altitude, speed and bearing as far as the source has them, and its time; no capabilities, no satellites, no NMEA, no extension (measurements, navigation messages, batching, geofences, assistance data, power statistics, antenna: unsupported) |
+| the receiver itself | the location helper `ahl_location` (glibc, `native/location.c`) outside the HAL's sandbox, which starts the HAL with a socket (`ahl_location.h`): (a) the place at the provider's interval, (b) a session of the location portal while the HAL is started, nothing in the mode "place set by hand"; it reads the broker's file again while the HAL runs, a change acts at once; never the place in a log |
+| the features of a device are fixed | they are fixed at the world's start: a change of the mode that changes the GPS feature is there with the world's next start (AHL Settings says so); the place and the locations of a change act at once |
 
-Named deviations: the desktop's location is whatever GeoClue has (a phone's GNSS receiver, or Wi-Fi and the network): Android
-sees it as its GNSS provider's, without satellites (`GnssStatus` never reports any); no network provider (no
-`NETWORK_PROVIDER`); Android's location switch is Android's (the desktop's location services and the user's answer act at
-the portal).
+The place set by hand, its accuracy (default 1 km), altitude, the mode and the broker's note of a satellite receiver are
+kept per world in `/data/system/ahl-location` (`ahl.HostLocation`). Named deviations beside the features: the GPS reports no
+satellites (`GnssStatus` never reports any); Android's location switch is Android's (the desktop's location services and the
+user's answer act at the portal); a desktop with a satellite receiver gets the GPS only after GeoClue gave one of its
+locations (the broker cannot ask GeoClue's sources through the portal, and a Flatpak has no right to talk to GeoClue itself).
+
+Expected CTS consequences (E, not run): `SystemFeaturesTest#testLocationFeatures` holds (network provider and
+`location.network` together; the GPS provider and `location.gps` together). With `location` on every desktop the location
+tests of `CtsLocationFineTestCases`, `CtsLocationCoarseTestCases` and `CtsLocationNoneTestCases` become applicable; those that
+need a location of the network provider fail on a desktop that gives none and has no place set by hand ("technically open",
+none relabelled "not applicable", 8.3 §11); `CtsLocationGnssTestCases` are skipped without the GPS feature
+(`TestUtils.deviceHasGpsFeature`) and with the GPS see one without satellites (as before). Tests: part `location`
+(each mode with and without a portal, with and without a satellite receiver of the fake GeoClue: features and which provider
+reports which place), part `contract`, the Flatpak's case
+`location`.
 
 ## A HAL of AHL's own on AOSP's library: the modem
 
@@ -200,7 +216,7 @@ Bluetooth app they bind AHL's stack app (`vendor/ahl/bluetooth`), which is Andro
 |---|---|
 | the Bluetooth app with its native stack on the HCI HAL | the stack app implements the app's binders (`IAdapter`, `IBluetooth`, `IBluetoothGatt`, `IBluetoothScan`, `IBluetoothAdvertise`, `IBluetoothSocketManager`); the checks of a caller are the Bluetooth app's own source (`Utils.java`) |
 | the stack talks to the controller | the stack app talks to the service `ahl.bluetooth` (`hal/bluetooth`, bionic, a sandbox of its own, for the Bluetooth uid alone), which the Bluetooth helper `ahl_bluetooth` (glibc, `native/bluetooth.c`) starts with a socket; the helper is the one process on `org.bluez` (protocol and the helper's rules towards the desktop: `hal/bluetooth/ahl_bluetooth.h`) |
-| Bluetooth is a feature of the device | the features are there when BlueZ has an adapter at the world's start (`device-world.sh`); Android's "on" follows the desktop's switch and never switches the adapter off |
+| Bluetooth is a feature of the device | the features `bluetooth` and `bluetooth_le` on every desktop (`PRODUCT_COPY_FILES`), also without an adapter: **a named deviation** (below); Android's "on" follows the desktop's switch and never switches the adapter off |
 | the stack pairs and keeps the keys | BlueZ pairs, the desktop's agent asks the user; an app removes only a pairing this world made |
 | the stack keeps what Android stores of a device (`BluetoothDevice.setMetadata`) | the stack app keeps it, in a file of its data, until the device's pairing goes |
 | the stack runs the audio profiles and a Bluetooth audio HAL carries the sound | the sound is the desktop's (below) |
@@ -268,12 +284,49 @@ system's packages only the uid radio's processes set properties (decision P1 of 
 apps are never valid, and every query of the adapter's state goes to the stack app. The answers are the same, only slower;
 the property service's boundary stays as it is.
 
+### Bluetooth without an adapter (a named deviation of AHL 8.3 §8, round R27)
+
+A device without Bluetooth has neither feature nor `BluetoothAdapter`. Here the features are the product's on every desktop,
+as Wi-Fi's (decision F-R24): Google Play implies `android.hardware.bluetooth` (and `bluetooth_le`) from an app's Bluetooth
+permissions and offers such apps no device without it (100 apps of the corpus of round R24 lack `bluetooth`, 8 `bluetooth_le`);
+apps written for phones take Bluetooth for granted. A desktop without an adapter at the world's start (no adapter of BlueZ, no
+bluetoothd, no system bus, or in a Flatpak no right to talk to `org.bluez`) is a device whose Bluetooth is off and cannot be
+switched on:
+
+| A device | Here, without an adapter |
+|---|---|
+| `BluetoothAdapter.getDefaultAdapter()` null, no `bluetooth_manager` | the adapter there, `STATE_OFF`, `isEnabled()` false; `BluetoothManagerService` (unchanged) runs and never binds the stack app |
+| an app, the shell or Settings switches Bluetooth on | refused before any state change, as on a managed device: the broker sets AOSP's user restriction `DISALLOW_BLUETOOTH` of the system user at a start without an adapter (cleared at a start with one); `BluetoothManagerService` checks it before any start (its boot phase, `enable`, `enableBle`: false). No `BLE_TURNING_ON`, no restart of a stack that only reports OFF, no loop. Settings shows Bluetooth as restricted |
+| an adapter plugged in | there with the world's next start (as before) |
+
+Expected CTS consequences (not run): with the features the Bluetooth tests are applicable on a desktop without an adapter.
+`CtsBluetoothTestCases` and the Bluetooth parts of other modules that switch Bluetooth on (`BluetoothAdapter.enable`, the shell's
+`cmd bluetooth_manager enable`) or need it on fail there or are skipped by their own checks (`assumeTrue` of an adapter that is
+on); `SystemFeaturesTest.testBluetoothFeature` holds (the adapter is there). None is relabelled "not applicable" (8.3 §11):
+"deliberately not supported" where they switch Bluetooth on without an adapter, "technically open" otherwise. With an adapter
+nothing changes. Tests: part `bt` (worlds b and b2: no BlueZ, bluetoothd without an adapter), the Flatpak's case `bt`.
+
 Two limits of the boundary to the desktop that BlueZ gives no means to close (decision of 16.12.2026):
 
 - A pairing this world made, which the desktop removes and makes anew while no world runs, still counts as the world's:
   an app could remove that pairing of the desktop. While a world runs the helper sees the removal and forgets the pairing.
 - A link this world made is closed with the world's last use of it, also when the desktop has come to use the same link
   meanwhile (BlueZ does not count the users of a device's link). A link the desktop made is never closed by the world.
+
+## The microphone: on every desktop (a named deviation of AHL 8.3 §8, round R27)
+
+The audio HAL's input streams record the desktop's default source at its sound server (PipeWire), where the desktop says.
+The feature `android.hardware.microphone` is the product's on every desktop (`ahl_desktop.xml`, as AOSP's PC device declares
+it): Google Play implies it from `RECORD_AUDIO` (99 apps of the corpus of round R24 lack it). A desktop without a source (no
+microphone, no `Audio/Source` node at the sound server) is a device whose microphone hears nothing: a record stream there
+records silence at its own rate (`native/pipewire.c`, the stream not linked and no source to link it to), not an error; a
+source that comes is linked by the desktop's session manager and its sound follows in the same stream. Without a sound server
+at all the input stream fails as before (as an audio HAL without its card).
+
+Expected CTS consequences (not run): tests that record and check the signal (level, frequency, glitches of a real microphone;
+`CtsMediaAudioTestCases`' `AudioRecordTest` checks of the signal, `CtsVoiceInteractionTestCases`, the microphone parts of
+`CtsMediaV2TestCases`) fail on a desktop without a microphone, as on a device whose microphone hears silence; tests of the API
+(states, buffers, timestamps) hold. "Technically open", none relabelled. Tests: part `sys` (a source, then none).
 
 ## Audio effects: no pre-processing (a named limit)
 
@@ -292,6 +345,25 @@ So `AcousticEchoCanceler`, `NoiseSuppressor` and `AutomaticGainControl` are not 
 gives null), as on a device without them, and VOICE_COMMUNICATION records without pre-processing. Apps that process the
 sound themselves (WebRTC in the app) are unaffected; an echo canceller of the desktop's sound server (PipeWire's
 echo-cancel module, if the user loads one) works below the world. Part `sys` checks it.
+
+## No HAL at all: Wi-Fi (a named deviation of AHL 8.3 §8, decision F-R24 of 19.12.2026)
+
+AOSP's Wi-Fi stack runs the radio itself (wificond, wpa_supplicant, the Wi-Fi HAL). On a desktop NetworkManager runs it, so
+there is no HAL: `WifiService` is AOSP's with one patch (`packages-modules-Wifi-0001`, externally managed Wi-Fi), which the
+broker's `ahl.HostWifi` tells NetworkManager's state, connection, scans and saved networks.
+
+| A device | Here |
+|---|---|
+| `android.hardware.wifi` where the device has Wi-Fi | on every desktop (`PRODUCT_COPY_FILES`), also without a Wi-Fi device: **the named deviation**. A desktop without one is a device whose Wi-Fi is off. Reason: Google Play implies the feature from `ACCESS_WIFI_STATE` and `CHANGE_WIFI_STATE` and offers such apps no device without it (JW Library, round R24: Play answers the world's profile without the feature with no version, with it with the app); apps written for phones take Wi-Fi for granted |
+| Wi-Fi on or off: the user's switch | NetworkManager's radio and its Wi-Fi devices: enabled while the radio is on and it runs a Wi-Fi device, else disabled; without NetworkManager a wireless interface that is up |
+| without a Wi-Fi device | `WifiManager` there, state disabled, no connection or DHCP info, no scan results, an app's scan refused, no saved networks (NetworkManager's saved Wi-Fi connections are no networks of a device without Wi-Fi) |
+| an app or Settings switches Wi-Fi | refused, as on a managed device: the user restrictions `DISALLOW_CHANGE_WIFI_STATE`, `DISALLOW_CONFIG_WIFI`, `DISALLOW_ADD_WIFI_CONFIG` (decision W1 of 14.12.2026); without a device it stays off |
+
+Expected CTS consequences (the feature makes the Wi-Fi tests applicable on a desktop without a Wi-Fi device): `CtsWifiTestCases`
+and the Wi-Fi parts of `CtsNetTestCases` that need a connection, scans, `setWifiEnabled` of the shell or saved networks fail
+there or are skipped by their own checks (`assumeTrue` of a connected Wi-Fi); none is relabelled "not applicable" (8.3 §11).
+They are "deliberately not supported" where they switch Wi-Fi (as `data/cts-exceptions.txt` names it for W1), "technically
+open" otherwise. Tests: parts `wifi` (a desktop without a Wi-Fi device: off), `sysnet`, `net2` (with one), `contract` (the feature).
 
 ## NFC: none (a named limit)
 

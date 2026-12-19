@@ -45,14 +45,6 @@ if [ -f $S ]; then mkdir -p $WP/product/priv-app/AhlSettings $WP/product/etc/per
   # the world's build number (below): another starter app is a system update
   cp -p $S $WP/product/priv-app/AhlSettings/AhlSettings.apk; SI=$(sha256sum < $S | cut -c1-16)
   cp $B/etc/permissions/privapp-permissions-ahl-settings.xml $WP/product/etc/permissions/; fi
-# Wi-Fi (AHL 8.3 §8, §9): the hardware feature android.hardware.wifi (frameworks/native/data/etc/android.hardware.wifi.xml)
-# when the desktop has a Wi-Fi device (a wireless interface, as HostNetwork tells Wi-Fi from Ethernet), else none, as a device
-# without Wi-Fi. With it SystemServer starts WifiService (data/system-services.txt, step wifi). The desktop's NetworkManager
-# runs the device: no wificond, supplicant or Wi-Fi HAL in the world
-for n in /sys/class/net/*; do
-  if [ -d $n/wireless ] || grep -qx DEVTYPE=wlan $n/uevent 2> /dev/null; then mkdir -p $WP/product/etc/permissions
-    printf '<permissions>\n    <feature name="android.hardware.wifi" />\n</permissions>\n' > $WP/product/etc/permissions/android.hardware.wifi.xml; break; fi
-done
 # Sensors (AHL 8.3 §8): the sensors the desktop has now (iio-sensor-proxy, and SensorFW's magnetometer where SensorFW runs,
 # read by the sensors helper native/sensors.c) are those the world starts with: the list of its sensors HAL (box.sh hal reads
 # V/sensors) and the hardware features of the light and the proximity sensor and of the magnetometer, the compass
@@ -64,29 +56,27 @@ for n in light proximity magnetic_field:compass; do
   if grep -qx ${n%:*} $V/sensors; then mkdir -p $WP/product/etc/permissions; n=${n#*:}
     printf '<permissions>\n    <feature name="android.hardware.sensor.%s" />\n</permissions>\n' $n > $WP/product/etc/permissions/android.hardware.sensor.$n.xml; fi
 done
-# Bluetooth (AHL 8.3 §8, named exception Bluetooth): the adapter is the desktop's, which BlueZ runs. With an adapter of
-# BlueZ now (the Bluetooth helper lists it, native/bluetooth.c) the world starts with the hardware feature
-# android.hardware.bluetooth (frameworks/native/data/etc/android.hardware.bluetooth.xml) and, where the adapter has the
-# role central, android.hardware.bluetooth_le; with the feature SystemServer starts the Bluetooth service
-# (data/system-services.txt, step bluetooth), whose stack is AHL's stack app on BlueZ (aosp/vendor/ahl/bluetooth). Without
-# an adapter, bluetoothd or the system bus (in a Flatpak: without the right to talk to org.bluez): neither feature nor
-# service, as a device without Bluetooth. An adapter that comes later is there with the world's next start. V/bluetooth
-# also tells the broker whether the adapter is on (powered): Android's Bluetooth starts as the desktop's is.
+# Bluetooth (AHL 8.3 §8, named exception Bluetooth): the adapter is the desktop's, which BlueZ runs. The hardware features
+# android.hardware.bluetooth and bluetooth_le are the product's on every desktop (ahl_x86_64.mk, a named deviation as Wi-Fi's,
+# round R27); SystemServer starts the Bluetooth service (data/system-services.txt, step bluetooth), whose stack is AHL's
+# stack app on BlueZ (aosp/vendor/ahl/bluetooth). What the desktop has now (the Bluetooth helper lists it, native/bluetooth.c)
+# goes to the broker in V/bluetooth: an adapter of BlueZ (without an adapter, bluetoothd or the system bus, in a Flatpak
+# without the right to talk to org.bluez: Android's Bluetooth is off and cannot be switched on), and whether it is on
+# (powered: Android's Bluetooth starts as the desktop's is). An adapter that comes later is there with the world's next start.
 : > $V/bluetooth
 [ -x $N/bin/ahl_bluetooth ] && env -u LD_PRELOAD -u LD_LIBRARY_PATH timeout 10 $N/bin/ahl_bluetooth > $V/bluetooth 2>> $V/bluetooth.log || true
-if grep -qx adapter $V/bluetooth; then mkdir -p $WP/product/etc/permissions
-  for n in bluetooth $(grep -qx le $V/bluetooth && echo bluetooth_le); do
-    printf '<permissions>\n    <feature name="android.hardware.%s" />\n</permissions>\n' $n > $WP/product/etc/permissions/android.hardware.$n.xml; done; fi
-# Location (AHL 8.3 §8: GeoClue): the desktop's location is GeoClue's through the location portal (the location helper,
-# native/location.c). With a location portal now the world starts with the hardware features android.hardware.location and
-# android.hardware.location.gps (frameworks/native/data/etc/android.hardware.location.gps.xml): LocationManagerService then
-# has its GNSS provider on AHL's GNSS HAL (aosp/vendor/ahl/hal/gnss), and AOSP's FusedLocation fuses it. Without the portal
-# (or the helper): neither feature nor provider, as a device without them. Whether the desktop gives a location (GeoClue
-# there, the user's yes in a Flatpak, the desktop's location services on) is asked when an app wants one, not here: a
-# portal that refuses gives no location, as a receiver without a fix
-: > $V/location
-[ -x $N/bin/ahl_location ] && env -u LD_PRELOAD -u LD_LIBRARY_PATH timeout 10 $N/bin/ahl_location > $V/location 2>> $V/location.log || true
-if grep -qx location $V/location; then mkdir -p $WP/product/etc/permissions
+# Location (AHL 8.3 §8: GeoClue; decision F-R26 of 19.12.2026): android.hardware.location and .network are the product's
+# (ahl_desktop.xml): the network provider is AHL Settings', with the desktop's location (GeoClue through the location portal)
+# or the place set by hand there, as the user chose there (broker: ahl.HostLocation, which keeps it in
+# /data/system/ahl-location: mode desktop (the default), manual, gps). The GPS (android.hardware.location.gps,
+# frameworks/native/data/etc/android.hardware.location.gps.xml, and AHL's GNSS HAL, which ahl.Hals declares with it alone)
+# only with mode gps and a place (the GPS provider reports the place set by hand, as the network provider does), or with mode
+# desktop where the desktop's GeoClue gave a location of a satellite receiver (gnss 1, noted by the broker: the GPS provider
+# reports the desktop's satellite locations); else no GPS feature, also where the desktop has a location portal (mode manual:
+# never, so that the network's place and the GPS's never differ). A change of the mode is there with the world's next start
+LF=$AHL_SYS/system/ahl-location
+if [ -f $LF ] && { { grep -qx 'mode gps' $LF && grep -q '^lat ' $LF && grep -q '^lon ' $LF; } || { ! grep -q '^mode ' $LF && grep -qx 'gnss 1' $LF; }; }; then
+  mkdir -p $WP/product/etc/permissions
   printf '<permissions>\n    <feature name="android.hardware.location" />\n    <feature name="android.hardware.location.gps" />\n</permissions>\n' \
     > $WP/product/etc/permissions/android.hardware.location.gps.xml; fi
 # Fingerprint (AHL 8.3 §8: fprintd): the desktop's fingerprint reader is fprintd's (the fingerprint helper, native/fprint.c).
@@ -317,6 +307,16 @@ f=; for k in level version compute; do n=$(sed -n "s/^$k //p" $V/vulkan)
   [ -n "$n" ] && [ "$n" -ge 0 ] && f="$f    <feature name=\"android.hardware.vulkan.$k\" version=\"$n\" />\n"; done
 [ -n "$f" ] && { mkdir -p $WP/product/etc/permissions; printf "<permissions>\n$f</permissions>\n" > $WP/product/etc/permissions/android.hardware.vulkan.xml; }
 log "vulkan: $(tr '\n' ';' < $V/vulkan)"
+# OpenGL ES (AHL 8.3 §7, §8): ro.opengles.version of what GLES in the world has (ANGLE on Venus over this render server: the
+# desktop's GPU), asked in the world before system_server reads it (ahl_gles_version, the highest context version as CTS's
+# OpenGlEsVersionTest finds it), and the feature android.hardware.opengles.aep where GLES has the Android extension pack
+# (frameworks/native/data/etc/android.hardware.opengles.aep.xml); neither where no context can be made, as a device without GLES
+timeout 20 "${E0[@]}" /system/bin/ahl_gles_version > $V/gles 2>> $AHL_LOG/device.log || log "gles: not asked (rc $?)"
+n=$(sed -n 's/^version \([0-9]*\)$/\1/p' $V/gles)
+[ -z "$n" ] || "${E0[@]}" /system/bin/setprop ro.opengles.version $n || log "gles: setprop: rc $?"
+grep -qx 'aep 1' $V/gles && { mkdir -p $WP/product/etc/permissions
+  printf '<permissions>\n    <feature name="android.hardware.opengles.aep" />\n</permissions>\n' > $WP/product/etc/permissions/android.hardware.opengles.aep.xml; }
+log "gles: $(tr '\n' ';' < $V/gles) ro.opengles.version $(env -i /system/bin/getprop ro.opengles.version)"
 # The broker's process alone holds the lock AHL_RUN/alive.lock (its fd 6; the processes it starts do not inherit it), as long
 # as it lives: its sockets stay behind when it crashes, and this sandbox takes a while to end then (below). A command of that
 # time sees that no broker serves, waits for the end and starts the next one (ahl start_broker).

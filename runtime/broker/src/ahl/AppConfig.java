@@ -16,6 +16,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * What Android has no place for: the starter's settings of one app and its desktop entry. Kept in /data/system/app-config
  * ("PACKAGE KEY VALUE"), taken over when the app's process starts next:
  *   sdk    the Android version the app sees (Build.VERSION.SDK_INT)      mouse  1: the left mouse button is a finger
+ *   gestures  0: the mouse's shortcuts are no touch gestures (Ctrl + wheel stays the wheel; DesktopTasks), else they are
  *   debug  debug | full: every start is recorded (Recording)             size   WxH (dp): of a new window of it (DesktopTasks)
  *   menu   off: no desktop entry is made when it is installed
  *   offered  1: its desktop entry was offered in this installation (DesktopEntries: once per installation); not a setting
@@ -31,8 +32,8 @@ import java.util.concurrent.ConcurrentHashMap;
  *               ALT+DPAD_LEFT. One that AOSP refuses (reserved, a system key, another gesture's) is refused here, the one
  *               before stays. The mouse's back side button is Back without a setting (AOSP's InputReader); a value of the
  *               mouse's buttons kept from before (BUTTON_BACK, BUTTON_FORWARD) reads as not set
- * The window bar and Back act at once on the windows there are (DesktopTasks: the decoration, ahl.WindowBar: the world's
- * bars, DesktopBack: the shortcut and the swipe).
+ * The window bar, Back and the gestures act at once on the windows there are (DesktopTasks: the decoration and the
+ * gestures, ahl.WindowBar: the world's bars, DesktopBack: the shortcut and the swipe).
  * For the starter app (a system app) and the shell, as a content provider of the system (call()):
  *   get PACKAGE -> the keys, "menu_entry" (boolean; not there: unknown), "preparing" (its code is being compiled), "label"
  *   (the shell cannot read the APK)
@@ -47,6 +48,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *   no more), for its window (DesktopTasks)
  *   file PACKAGE {fd, name} -> uri, type: an open file of the desktop for PACKAGE: a document of AhlDesktopFiles' provider
  *   (DESKTOP_FILES), which PACKAGE may read (a Uri grant of the provider's owner, as UriGrantsManagerService has it)
+ *   location get|put|watch {...}: the place set by hand and the world's network provider's locations (HostLocation)
  * For AhlDesktopFiles' provider only: document ID -> name, type, size;  open ID -> fd (read only)
  * For AhlDesktopFiles' activities only: desktop link|file|mail {...}: to the desktop's portals (DesktopOpen); desktop screencast
  * {package, result}: the desktop's consent to an app's screen capture (DesktopScreenCast)
@@ -187,6 +189,7 @@ final class AppConfig {
         if (!ok) switch (key) {
             case "sdk": ok = v.matches("\\d{2}") && Integer.parseInt(v) >= 21 && Integer.parseInt(v) <= android.os.Build.VERSION.SDK_INT; break;
             case "mouse": ok = v.equals("1"); break;
+            case "gestures": ok = v.equals("0"); break;
             case "debug": ok = v.equals("debug") || v.equals("full"); break;
             case "size": ok = v.matches("[1-9]\\d{1,3}x[1-9]\\d{1,3}"); break;
             case "menu": ok = v.equals("off"); break;
@@ -315,13 +318,14 @@ final class AppConfig {
                 android.content.pm.ApplicationInfo s = info(pm, STARTER);
                 if (s == null || s.uid != uid || !s.isPrivilegedApp()) throw new SecurityException("uid " + uid + ": only for the starter");
             }
+            if (method.equals("location")) return HostLocation.call(pkg, x);   // the location page and the network provider (HostLocation)
             android.content.pm.ApplicationInfo a = info(pm, pkg);
             if (a == null) throw new IllegalArgumentException("not installed: " + pkg);
             if (method.equals("file")) return file(pm, pkg, x);
             switch (method) {
                 case "get": {
                     Bundle r = new Bundle();
-                    for (String n : new String[] {"sdk", "mouse", "debug", "size", "menu", "bar", "background", "backswipe", "backkey"}) r.putString(n, n.equals("bar") ? ownBar(pkg) : n.equals("backkey") ? (pkg.equals(STARTER) ? backKey() : null) : get(pkg, n));
+                    for (String n : new String[] {"sdk", "mouse", "gestures", "debug", "size", "menu", "bar", "background", "backswipe", "backkey"}) r.putString(n, n.equals("bar") ? ownBar(pkg) : n.equals("backkey") ? (pkg.equals(STARTER) ? backKey() : null) : get(pkg, n));
                     Boolean e = DesktopEntries.has(pkg);
                     if (e != null) r.putBoolean("menu_entry", e);
                     r.putString("label", a.loadLabel(pm).toString());
@@ -337,7 +341,7 @@ final class AppConfig {
                     }
                     if (x.containsKey("background")) return null;
                     // the desktop's side of the windows: told to the bridge at once, nothing of the app's processes changes
-                    if (x.containsKey("bar") || x.containsKey("backswipe") || x.containsKey("backkey")) {
+                    if (x.containsKey("bar") || x.containsKey("backswipe") || x.containsKey("backkey") || x.containsKey("gestures")) {
                         DesktopTasks.settingsChanged(pkg.equals(STARTER) ? null : pkg);
                         return null;
                     }

@@ -1,0 +1,10 @@
+# smoke part gesturemutter: the part gesture (gesture.sh) in a test session of GNOME's compositor.
+# build sources it in its group in the order of `order`; part() runs it under guard (limit: its bound in s, default 300)
+group=1
+order=272
+files="gesture.sh gestureproxy.py mutterseat.py windowshot.py"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-gesturemutter
+  if ! command -v mutter > /dev/null; then echo "gesturemutter FAILED (no mutter on this machine)"; failed gesturemutter; return; fi
+  if guard $O env AHL_TEST_COMPOSITOR=mutter bash $TREE/broker/gesture.sh $TREE $O > $O.txt 2>&1; then echo "gesturemutter ok $(( $(date +%s)-T0 )) s ($O)"; else echo "gesturemutter FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed gesturemutter; fi
+}

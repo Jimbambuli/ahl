@@ -1,7 +1,10 @@
 // libahl_pipewire: the playback and capture streams of the desktop's PipeWire for the audio HAL (aosp/vendor/ahl/hal/audio,
 // interface pipewire.h there), all of one client of the sound server per process. The HAL's worker thread moves a stream's
 // data through a ring buffer; PipeWire's process callback (its real-time thread) takes it out or puts it in, so the sound
-// server's clock paces the HAL as an ALSA device's would.
+// server's clock paces the HAL as an ALSA device's would. A capture stream that the graph does not run while the sound server
+// has no source (a desktop without a microphone: the session manager links it to nothing, WirePlumber ends it with "no
+// target node available") records silence, paced by the stream's own rate, and is connected anew once a source is there
+// (round R27).
 #include <errno.h>
 #include <pthread.h>
 #include <pipewire/extensions/metadata.h>
@@ -12,6 +15,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <time.h>
 
 #include "pipewire.h"
 
@@ -27,6 +31,10 @@ struct ahl_pw_stream {
     uint32_t stride;    // bytes per frame
     uint32_t rate;
     uint8_t input;
+    uint8_t streaming;  // the graph runs it (PW_STREAM_STATE_STREAMING): linked to a device
+    int64_t quiet_ns;   // capture without a source: the time (CLOCK_MONOTONIC) up to which silence was given, 0: none
+    int64_t retry_ns;   // capture: the time of its last connection anew
+    uint8_t format[512];   // the stream's EnumFormat (a pod), for a connection anew
     int32_t error;      // -errno once the stream failed
 };
 
@@ -67,6 +75,7 @@ static void on_state(void* d, enum pw_stream_state old, enum pw_stream_state sta
         if (error != NULL) pw_log_error("ahl stream: %s", error);
         s->error = -EPIPE;
     }
+    s->streaming = state == PW_STREAM_STATE_STREAMING;
     pw_thread_loop_signal(s->loop, false);
 }
 
@@ -105,6 +114,7 @@ static struct client {
     uint32_t quantum, force_quantum, rate, force_rate;
     void (*devices_changed)(void*);   // ahl_pw_watch_devices
     void* devices_arg;
+    uint32_t sources[16];          // the registry's ids of the sound server's sources (media.class Audio/Source...), 0: free
 } pw;
 
 static void client_create(void) {
@@ -226,6 +236,7 @@ static void object_add(uint32_t id, const char* type, const struct spa_dict* pro
 
 static void on_global_remove(void* d, uint32_t id) {
     (void)d;
+    for (uint32_t i = 0; i < SPA_N_ELEMENTS(pw.sources); i++) if (pw.sources[i] == id) pw.sources[i] = 0;
     for (uint32_t i = 0; i < AHL_PW_OBJECTS; i++) {
         if (objects[i].id == id) { object_drop(&objects[i]); devices_changed(); }
     }
@@ -234,6 +245,10 @@ static void on_global_remove(void* d, uint32_t id) {
 static void on_global(void* d, uint32_t id, uint32_t permissions, const char* type, uint32_t version, const struct spa_dict* props) {
     (void)d; (void)permissions; (void)version;
     object_add(id, type, props);
+    const char* cls = props != NULL ? spa_dict_lookup(props, PW_KEY_MEDIA_CLASS) : NULL;
+    if (strcmp(type, PW_TYPE_INTERFACE_Node) == 0 && cls != NULL && strncmp(cls, "Audio/Source", 12) == 0) {
+        for (uint32_t i = 0; i < SPA_N_ELEMENTS(pw.sources); i++) if (pw.sources[i] == 0) { pw.sources[i] = id; break; }
+    }
     if (pw.metadata != NULL || strcmp(type, PW_TYPE_INTERFACE_Metadata) != 0) return;
     const char* name = props != NULL ? spa_dict_lookup(props, PW_KEY_METADATA_NAME) : NULL;
     if (name == NULL || strcmp(name, "settings") != 0) return;
@@ -270,6 +285,7 @@ static void client_disconnect(void) {
     if (pw.registry != NULL) { spa_hook_remove(&pw.registry_listener); pw_proxy_destroy((struct pw_proxy*)pw.registry); }
     if (pw.core != NULL) { spa_hook_remove(&pw.core_listener); pw_core_disconnect(pw.core); }
     pw.metadata = NULL; pw.registry = NULL; pw.core = NULL;
+    memset(pw.sources, 0, sizeof(pw.sources));
     pw.synced = pw.broken = 0;
     pw.quantum = pw.force_quantum = pw.rate = pw.force_rate = 0;
 }
@@ -405,6 +421,7 @@ EXPORT ahl_pw_stream* ahl_pw_open(uint8_t is_input, uint32_t rate, uint32_t chan
     else if (channels == 2) { info.position[0] = SPA_AUDIO_CHANNEL_FL; info.position[1] = SPA_AUDIO_CHANNEL_FR; }
     else SPA_FLAG_SET(info.flags, SPA_AUDIO_FLAG_UNPOSITIONED);
     const struct spa_pod* params[1] = { spa_format_audio_raw_build(&b, SPA_PARAM_EnumFormat, &info) };
+    if (params[0] != NULL && SPA_POD_SIZE(params[0]) <= sizeof(s->format)) memcpy(s->format, params[0], SPA_POD_SIZE(params[0]));
     r = s->stream == NULL ? -ENOMEM
             : pw_stream_connect(s->stream, is_input ? PW_DIRECTION_INPUT : PW_DIRECTION_OUTPUT, PW_ID_ANY,
                                 PW_STREAM_FLAG_AUTOCONNECT | PW_STREAM_FLAG_MAP_BUFFERS | PW_STREAM_FLAG_RT_PROCESS, params, 1);
@@ -413,14 +430,62 @@ EXPORT ahl_pw_stream* ahl_pw_open(uint8_t is_input, uint32_t rate, uint32_t chan
     return s;
 }
 
+// the sound server has a source (with the loop's lock held)
+static uint8_t has_source(void) {
+    for (uint32_t i = 0; i < SPA_N_ELEMENTS(pw.sources); i++) if (pw.sources[i] != 0) return 1;
+    return 0;
+}
+
+static int64_t monotonic_ns(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (int64_t)t.tv_sec * SPA_NSEC_PER_SEC + t.tv_nsec;
+}
+
+// A capture stream that the graph does not run (with the loop's lock held): unlinked or ended by the session manager, the
+// sound server still there
+static uint8_t unlinked(const struct ahl_pw_stream* s) {
+    return s->input && !pw.broken && (s->error != 0 || (!s->streaming && !has_source()));
+}
+
+// a capture stream ended by the session manager (no target) while there is a source now: connected anew, at most once a second
+static void reconnect(struct ahl_pw_stream* s, int64_t now) {
+    if (s->error == 0 || !has_source() || now - s->retry_ns < (int64_t)SPA_NSEC_PER_SEC) return;
+    s->retry_ns = now;
+    const struct spa_pod* params[1] = { (const struct spa_pod*)s->format };
+    pw_stream_disconnect(s->stream);
+    s->error = pw_stream_connect(s->stream, PW_DIRECTION_INPUT, PW_ID_ANY,
+                                 PW_STREAM_FLAG_AUTOCONNECT | PW_STREAM_FLAG_MAP_BUFFERS | PW_STREAM_FLAG_RT_PROCESS, params, 1) < 0 ? -EIO : 0;
+    s->streaming = 0;
+}
+
 EXPORT int32_t ahl_pw_transfer(ahl_pw_stream* s, void* buf, uint32_t frames) {
     uint32_t bytes = frames * s->stride, done = 0, index, waits = 0;
     pw_thread_loop_lock(s->loop);
-    while (done < bytes && s->error == 0) {
+    while (done < bytes && (s->error == 0 || unlinked(s))) {
         int32_t filled = s->input ? spa_ringbuffer_get_read_index(&s->ring, &index) : spa_ringbuffer_get_write_index(&s->ring, &index);
         uint32_t n = s->input ? (uint32_t)SPA_MAX(filled, 0) : s->size - (uint32_t)filled;
         n = SPA_MIN(n, bytes - done);
         n -= n % s->stride;
+        if (n == 0 && unlinked(s)) {
+            // nothing to record from (a desktop without a microphone): silence at the stream's rate, as a device's
+            // microphone that hears nothing; once a source is there the stream is connected anew and its data follow
+            const int64_t now = monotonic_ns();
+            reconnect(s, now);
+            if (!unlinked(s)) continue;
+            if (s->quiet_ns == 0 || now - s->quiet_ns > (int64_t)SPA_NSEC_PER_SEC) s->quiet_ns = now;
+            const int64_t until = s->quiet_ns + (int64_t)((bytes - done) / s->stride) * (int64_t)SPA_NSEC_PER_SEC / s->rate;
+            if (until > now) {   // not yet due: wait (a signal of the loop wakes earlier, then this is asked again)
+                struct timespec t;
+                pw_thread_loop_get_time(s->loop, &t, until - now);
+                pw_thread_loop_timed_wait_full(s->loop, &t);
+                continue;
+            }
+            memset((uint8_t*)buf + done, 0, bytes - done);
+            s->quiet_ns = until;
+            done = bytes;
+            break;
+        }
         if (n == 0) {   // wait for the graph's next cycle (its signal comes from the real-time thread without the
                         // loop's lock, so not longer than 10 ms at a time); a second without one: the sound server is gone
             struct timespec until;
@@ -430,6 +495,7 @@ EXPORT int32_t ahl_pw_transfer(ahl_pw_stream* s, void* buf, uint32_t frames) {
         }
         waits = 0;
         if (s->input) {
+            s->quiet_ns = 0;
             spa_ringbuffer_read_data(&s->ring, s->data, s->size, index % s->size, (uint8_t*)buf + done, n);
             spa_ringbuffer_read_update(&s->ring, index + n);
         } else {
@@ -438,7 +504,7 @@ EXPORT int32_t ahl_pw_transfer(ahl_pw_stream* s, void* buf, uint32_t frames) {
         }
         done += n;
     }
-    int32_t e = s->error;
+    int32_t e = unlinked(s) ? 0 : s->error;
     pw_thread_loop_unlock(s->loop);
     return done > 0 || e == 0 ? (int32_t)(done / s->stride) : e;
 }
