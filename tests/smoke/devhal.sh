@@ -61,6 +61,8 @@ added() { grep -q "hals: $1 added by uid $2" $O/broker.log; }
 chk "the broker serves in the device ART" "grep -q 'broker: serving /' $O/broker.log"
 # the services of class early_hal and hal in the world's vendor/etc/init (ahl.Hals starts all of them on the first lookup)
 awk '$1 == "service" {n = $2} $1 == "class" && n != "" && ($2 == "hal" || $2 == "early_hal") {print n; n = ""}' $(readlink -f $T/device)/vendor/etc/init/*.rc | sort > $O/hal-services.txt
+# a HAL the world does not declare is not started (ahl.Hals: the GNSS HAL without the world's GPS, decision F-R26)
+grep -q 'hals: no GPS in this world' $O/broker.log && sed -i '/^vendor.gnss-ahl$/d' $O/hal-services.txt
 grep -v '^#' $B/system-services.txt | awk '$1 == "native" {print $2}' | sort > $O/native-services.txt
 # init's lazy services not in the list (an rc service with "interface aidl NAME" in the world's system rc files or an APEX's etc):
 # started when NAME is first asked for (ahl.Hals.startLazy), artd by the boot dexopt of the first start (step updatepackages)
