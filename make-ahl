@@ -215,8 +215,9 @@ case $1 in
   package)
     t=$(date +%s)
     [ -f $O/ahl-settings.apk ] && [ -d $C/tree-x86_64/broker ] || die "make-ahl build first"
-    o=${FB_OPTS:-}; [ -w /dev/fuse ] || o="$o --disable-rofiles-fuse"   # rofiles-fuse needs /dev/fuse (not in a container)
-    mkdir -p $O; FB_STARTER=$O/ahl-settings.apk FB_NO_INSTALL=1 FB_REPO=$O/repo FB_STATE=$C/flatpak-state FB_OPTS=$o \
+    # without rofiles-fuse (a FUSE mount, which a container or a user namespace does not allow): flatpak-builder then
+    # copies instead of hard links from its cache, the result is the same
+    mkdir -p $O; FB_STARTER=$O/ahl-settings.apk FB_NO_INSTALL=1 FB_REPO=$O/repo FB_STATE=$C/flatpak-state FB_OPTS="--disable-rofiles-fuse ${FB_OPTS:-}" \
       bash $R/flatpak/build.sh $C/tree-x86_64 $C/flatpak $BR
     mv $C/flatpak/ahl-$(uname -m).flatpak $O/
     say "package done in $(( $(date +%s) - t )) s: $O/ahl-$(uname -m).flatpak (branch $BR), repository $O/repo";;

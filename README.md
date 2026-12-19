@@ -127,8 +127,8 @@ What another key means:
   the same name with `.m`. After a fix `make-ahl build` again builds only what is missing.
 - The machine runs out of memory during AOSP's build: close other programs; the build takes as many jobs as the free
   memory at its start bears. Less than 32 GB is not enough.
-- flatpak-builder fails with rofiles-fuse (in a container without `/dev/fuse`): `make-ahl package` already passes
-  `--disable-rofiles-fuse` there; `FB_OPTS` adds options of your own.
+- `make-ahl package` runs flatpak-builder with `--disable-rofiles-fuse` (rofiles-fuse is a FUSE mount, which containers
+  and user namespaces do not allow); `FB_OPTS` adds options of your own.
 - `make-ahl setup` stops at the Android SDK's licenses when not run in a terminal: read them with
   `$AHL_BASE/tools/android-sdk/cmdline-tools/latest/bin/sdkmanager --licenses`, or set `AHL_ACCEPT_ANDROID_SDK_LICENSES=1`.
 
