@@ -10,6 +10,19 @@ Flatpak with the id `io.github.Jimbambuli.AHL`.
 - `runtime/`: broker, window layer, build system (`build`), AOSP patches
 - `settings/`: AHL Settings, AHL's own Android app (Material 3)
 
+## Building from source
+
+```
+git clone https://github.com/Jimbambuli/ahl
+cd ahl
+runtime/make-ahl setup     # check the machine, fetch the pinned sources (AOSP 16 and the rest), apply our patches
+runtime/make-ahl build     # the Android world (Soong), our host programs (Meson), AHL Settings (Gradle)
+runtime/make-ahl package   # the Flatpak bundle ~/ahl-build/out/ahl-x86_64.flatpak and an OSTree repository
+```
+
+A first build takes about 2 hours, 35 GB of downloads and 210 GB of disk space (measured; details there). Requirements, what is fetched and pinned where,
+the signing key of AHL Settings and troubleshooting: [runtime/README.md](runtime/README.md#building-from-source).
+
 Not released yet (version 0.9.9 in progress). AHL grew out of
 [APK Starter](https://github.com/Jimbambuli/apk-starter), which is built on
 Android Translation Layer and stays a separate project.
