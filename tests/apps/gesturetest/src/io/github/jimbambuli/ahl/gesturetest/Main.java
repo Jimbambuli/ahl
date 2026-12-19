@@ -73,8 +73,7 @@ public final class Main extends Activity {
         @Override public boolean onTouchEvent(MotionEvent e) {
             int action = e.getActionMasked();
             if (action == MotionEvent.ACTION_DOWN) { scrolled = false; a0 = Double.NaN; }
-            log("touch " + MotionEvent.actionToString(action) + (action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_POINTER_UP ? "(" + e.getActionIndex() + ")" : "")
-                    + " n " + e.getPointerCount() + " " + source(e) + where(e) + " meta 0x" + Integer.toHexString(e.getMetaState()));
+            log("touch " + MotionEvent.actionToString(e.getAction()) + " n " + e.getPointerCount() + " " + source(e) + where(e) + " meta 0x" + Integer.toHexString(e.getMetaState()));
             if (e.getPointerCount() == 2 && (action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_POINTER_UP)) {
                 double dx = e.getX(1) - e.getX(0), dy = e.getY(1) - e.getY(0);
                 double a = Math.toDegrees(Math.atan2(dy, dx)), s = Math.hypot(dx, dy);

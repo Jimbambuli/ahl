@@ -5,7 +5,7 @@
 #  - the left button held is a long press (GestureDetector.onLongPress), a drag with it scrolls (onScroll);
 #  - Ctrl + wheel: two fingers of the gesture touch screen (source touchscreen) around the pointer (their centre where the
 #    click was), first the mouse's hover exit, then DOWN, POINTER_DOWN, MOVEs, POINTER_UP, UP, then the hover again; two detents
-#    up zoom in by 1.25^2, one down out by 0.8, half a detent (KWin: a continuous axis) in proportion; ScaleGestureDetector scales;
+#    up zoom in by 1.25^2, one down out by 0.8, half a detent (KWin: a continuous axis, Mutter: a smooth scroll) in proportion; ScaleGestureDetector scales;
 #  - Ctrl + Shift + wheel: the two fingers turn by 15 degrees a detent (two down: 30, clockwise), apart as they were;
 #  - a touchpad's pinch (zwp_pointer_gestures_v1 through gestureproxy.py, the protocol's events as the compositor sends them
 #    for a touchpad): scale 1.5 and rotation 10 degrees are two fingers 1.5 times as far apart and turned by 10 degrees
@@ -149,11 +149,7 @@ chk "... apart 1.25^2 times as far: ratio $(val zoomin ratio), the bridge's zoom
 chk "... AOSP's ScaleGestureDetector scales: $(grep -m1 'scale begin' $O/zoomin.txt), $(grep 'scale end' $O/zoomin.txt | tail -1)" "scaled zoomin 1.3 1.57"
 chk "... smoothly: the fingers moved in several events ($(grep -c 'touch ACTION_MOVE n 2' $O/zoomin.txt))" "[ \$(grep -c 'touch ACTION_MOVE n 2' $O/zoomin.txt) -ge 5 ]"
 chk "Ctrl + one detent down: apart 0.8 times as far: ratio $(val zoomout ratio), centre at the pointer; ScaleGestureDetector: $(grep 'scale end' $O/zoomout.txt | tail -1)" "[ \$(strokes zoomout) = 1 ] && order zoomout && centred zoomout && near '$(val zoomout ratio)' 0.8 0.01 && scaled zoomout 0.8 0.97"
-if [ $C = kwin ]; then
-  chk "Ctrl + half a detent up (a continuous axis): in proportion, 1.25^0.5: ratio $(val zoomhalf ratio), the bridge's zoom $(zoom zoomhalf)" "[ \$(strokes zoomhalf) = 1 ] && near '$(val zoomhalf ratio)' 1.1180 0.01 && near '$(zoom zoomhalf)' 1.1180 0.0005"
-else
-  chk "Ctrl + half a detent up (Mutter's smooth scroll): the fingers as the bridge's zoom says: ratio $(val zoomhalf ratio), zoom $(zoom zoomhalf)" "[ \$(strokes zoomhalf) = 1 ] && near '$(val zoomhalf ratio)' '$(zoom zoomhalf)' 0.01 && awk -v z='$(zoom zoomhalf)' 'BEGIN {exit !(z > 1 && z < 1.25)}'"
-fi
+chk "Ctrl + half a detent up (KWin: a continuous axis, Mutter: a smooth scroll): in proportion, 1.25^0.5: ratio $(val zoomhalf ratio), the bridge's zoom $(zoom zoomhalf)" "[ \$(strokes zoomhalf) = 1 ] && near '$(val zoomhalf ratio)' 1.1180 0.01 && near '$(zoom zoomhalf)' 1.1180 0.0005"
 chk "Ctrl + Shift + two detents down: the two fingers turn 30 degrees clockwise ($(val turn turn)), apart as before (ratio $(val turn ratio)), centre at the pointer, events in order" "[ \$(strokes turn) = 1 ] && order turn && centred turn && near '$(val turn turn)' 30 0.5 && near '$(val turn ratio)' 1 0.01"
 chk "a touchpad's pinch (scale 1.5, rotation 2+3+5 degrees): two fingers 1.5 times as far apart ($(val pinch ratio)), turned 10 degrees ($(val pinch turn)), centre at the pointer, events in order" "grep -q 'sent pinch end' $O/proxy.txt && [ \$(strokes pinch) = 1 ] && order pinch && centred pinch && near '$(val pinch ratio)' 1.5 0.015 && near '$(val pinch turn)' 10 0.5"
 chk "... ScaleGestureDetector scales: $(grep -m1 'scale begin' $O/pinch.txt), $(grep 'scale end' $O/pinch.txt | tail -1)" "scaled pinch 1.3 1.51"

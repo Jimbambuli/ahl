@@ -1924,13 +1924,14 @@ void State::fingersTo(double cx, double cy, double r, double a) {
     }
     fingersPut(true);
 }
-// a gesture begins at cx, cy with the fingers rHint apart from the centre (as room permits; < 0: halfway in the room)
+// a gesture begins at cx, cy with the fingers rHint apart from the centre (as room permits; < 0: halfway in the room, as
+// ratios: as much room to scale up as down)
 void State::fingersStart(double cx, double cy, double rHint) {
     if (hovering && !finger()) pointerOut();   // the mouse tool leaves (AOSP's touchpad pinch too: hover exit first)
     two = Fingers{.on = true, .task = pointerTask->id, .trackingId = two.trackingId};
     const double room = fingersRoom(cx, cy, 0);
     const double low = std::min(kSpanLow / 2, room / 2);
-    const double r = rHint < 0 ? (low + room) / 2 : std::clamp(rHint, low, std::max(low, room));
+    const double r = rHint < 0 ? std::sqrt(low * std::max(low, room)) : std::clamp(rHint, low, std::max(low, room));
     two.r = r;
     fingersTo(cx, cy, r, 0);
 }
