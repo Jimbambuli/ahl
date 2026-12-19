@@ -4,11 +4,11 @@
 # (Flatpak) Vulkan driver (broker/box.sh hal). Upstream release 1.3.0 plus components/venus/virglrenderer-0001 (vtest
 # protocol 5: a client's dmabuf imported as a blob resource, a submit's fence exported as a sync_file; the counterpart of
 # aosp/patches/external-mesa3d-0001).
-# Source: $C/src/virglrenderer (git checkout of https://gitlab.freedesktop.org/virgl/virglrenderer.git), the tag's commit
+# Source: $C/src/virglrenderer (git checkout of VR_URL, make-ahl setup clones it at VR_TAG), the tag's commit
 # checked. Result: bin/virgl_test_server, libexec/virgl_render_server, lib/libvirglrenderer.so.1.
 DEPS=""
 VR=${AHL_VIRGL_SRC:-$C/src/virglrenderer}
-VR_TAG=1.3.0 VR_COMMIT=ca50e008863837e094747a69974dde3ae148aeaa
+VR_URL=https://gitlab.freedesktop.org/virgl/virglrenderer.git VR_TAG=1.3.0 VR_COMMIT=ca50e008863837e094747a69974dde3ae148aeaa
 keytext() {
   echo "virglrenderer $VR_TAG $VR_COMMIT"; hashfiles components/venus
   cc --version | head -1; meson --version; ninja --version; pkg-config --modversion vulkan libdrm epoxy gbm
