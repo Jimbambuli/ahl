@@ -171,11 +171,16 @@ swipe $((X + W - 4)) $((Y + Hh / 2)) -1; waitfor "HELLO back invoked task $T1" 5
 swipe $((X + W / 2 - 60)) $((Y + Hh / 2)) 1; sleep 1; B7=$(n "HELLO back invoked task $T1")   # in the middle: hello's
 shell config put $S backswipe > $O/swipe-2.txt 2>&1; bwait "desktop back: swipe off" 10
 
-# pendency 3al (KWin's translucency while resizing): a slow drag of the band, screenshots meanwhile; hello's colour at 50 %
+# pendency 3al (KWin's translucency while resizing): a slow drag of the band, screenshots meanwhile; hello's colour at 50 %.
+# The button stays down until the last screenshot is taken (fakein's until: under load 8 screenshots took longer than the
+# drag's 3.5 s, and the last ones showed the window after the drag, opaque again: 19.12.); the first one after the effect's
+# fade (250 ms) from the button's press (fakein's mark)
 if [ $C = kwin ]; then
-  x=$((X + W + 6)); y=$((Y + Hh / 2)); a=(abs $x $y sleep 300 btn 272 1 sleep 100); for i in $(seq 70); do a+=(abs $((x + 2 * i)) $y sleep 50); done
-  $F "${a[@]}" sleep 300 btn 272 0 sleep 300 & FP=$!   # 3.5 s of drag; the effect's fade (250 ms) is over after 0.9 s
-  sleep 0.9; for i in $(seq 8); do spectacle -b -n -f -o $O/shot-drag$i.png > /dev/null 2>&1; date +%s.%N >> $O/drag.t; done; wait $FP
+  rm -f $O/drag.down $O/drag.shot
+  x=$((X + W + 6)); y=$((Y + Hh / 2)); a=(abs $x $y sleep 300 btn 272 1 sleep 100 mark $O/drag.down); for i in $(seq 70); do a+=(abs $((x + 2 * i)) $y sleep 50); done
+  $F "${a[@]}" until $O/drag.shot 60000 sleep 300 btn 272 0 sleep 300 & FP=$!   # 3.5 s of drag, then held until the screenshots are done
+  for i in $(seq 100); do [ -e $O/drag.down ] && break; sleep 0.1; done
+  sleep 0.5; for i in $(seq 8); do spectacle -b -n -f -o $O/shot-drag$i.png > /dev/null 2>&1; date +%s.%N >> $O/drag.t; done; touch $O/drag.shot; wait $FP
   for i in $(seq 8); do echo "drag$i $(px drag$i $((X + W / 4)) $((Y + Hh / 2)))"; done > $O/drag.txt
 fi
 
