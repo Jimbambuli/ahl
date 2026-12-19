@@ -501,6 +501,8 @@ public class Main extends Activity {
     @Override protected void onResume() {
         super.onResume();
         log("density " + getResources().getDisplayMetrics().densityDpi + " task " + getTaskId());
+        log("night " + ((getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES) + " task " + getTaskId());
         for (String p : new String[] {"android.permission.CAMERA", "android.permission.RECORD_AUDIO", "android.permission.INTERNET",
                 "android.permission.FAKE_PACKAGE_SIGNATURE"})
             log("checkSelfPermission(" + p + ") = " + (checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED ? "GRANTED" : "DENIED"));
