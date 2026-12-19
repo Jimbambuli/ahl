@@ -9,6 +9,15 @@
 #                      component already in the store is reused), then AHL Settings with Gradle
 #   make-ahl package   the Flatpak with flatpak-builder: an OSTree repository and the bundle ahl-x86_64.flatpak
 #   make-ahl install   the bundle into the user's Flatpak installation (flatpak --user)
+#   make-ahl clean [--all | --sources]   removes what the build made, in three levels; each names its paths and sizes first
+#                      clean: AHL's results (the store, the tree, Meson's build dirs, the logs, the Flatpak's build and out/,
+#                        AHL Settings' Gradle outputs, the outputs of our modules in AOSP's out/); a build after it builds
+#                        every component again, AOSP's own parts incrementally
+#                      --all: also AOSP's out/ and the compiler caches (ccache): the next build is a first build, the
+#                        sources stay (no new download)
+#                      --sources: also the fetched sources and tools (the AOSP tree, virglrenderer, repo, Gradle, the
+#                        Android SDK, Gradle's cache): only after a "yes" (or AHL_CLEAN_YES=1); the next setup downloads
+#                        everything again. Never removed: keys/ (AHL Settings' key) and the Flatpak SDK of the user's installation
 # Everything is written below AHL_BASE (default ~/ahl-build): work/ (the AOSP tree, the store of the components, build
 # directories, logs), tools/ (repo, Gradle, Android SDK), keys/, out/ (the results). Each command can be run again: what
 # is there and current is kept.
@@ -152,8 +161,41 @@ pw_include() {
   export AHL_PW_INC=${AHL_PW_INC:-$s/files/include}
 }
 
+# --- clean
+# remove PATH...: only below AHL_BASE (or AHL Settings' Gradle outputs below its folder); the paths and their sizes first
+# (a path inside another one of the list is that one's); with AHL_CLEAN_ASK=1 only after a "yes". Mounts below a path are
+# unmounted first and rm stays on its file system (tools/rmtree)
+remove() {
+  local p q r b=$(realpath -m $AHL_BASE) s=$(realpath -m $SET) all=() list=() t=0 k in a
+  for p in "$@"; do r=$(realpath -m "$p")
+    case $r/ in "$b"/?*|"$s"/app/build/|"$s"/splitdemo/build/|"$s"/.gradle/) ;; *) die "not removed, outside $AHL_BASE: $p";; esac
+    [ -e "$r" ] || [ -L "$r" ] && all+=("$r"); done
+  for p in "${all[@]}"; do in=; for q in "${all[@]}"; do [[ $p == "$q"/* ]] && in=1; done; [ -n "$in" ] || list+=("$p"); done
+  [ ${#list[@]} -gt 0 ] || { say "nothing to remove"; return 0; }
+  for p in "${list[@]}"; do k=$(du -sk --one-file-system "$p" 2> /dev/null | cut -f1); t=$((t + ${k:-0}))
+    printf '  %8s  %s\n' "$(numfmt --to=iec --from-unit=1024 ${k:-0})" "$p"; done
+  say "that is $(numfmt --to=iec --from-unit=1024 $t)"
+  if [ "${AHL_CLEAN_ASK:-}" = 1 ] && [ "${AHL_CLEAN_YES:-}" != 1 ]; then
+    [ -t 0 ] || die "nothing removed: only in a terminal (a yes), or with AHL_CLEAN_YES=1"
+    read -r -p "make-ahl: remove these, the sources among them? type yes: " a; [ "$a" = yes ] || die "nothing removed"
+  fi
+  rmtree "${list[@]}" || die "not everything was removed (above)"
+  say "removed"
+}
+clean() {
+  local lvl=${1:-} p
+  case $lvl in ""|--all|--sources) ;; *) die "clean [--all | --sources]";; esac
+  p="$C/store $C/tree-x86_64 $C/build $C/log $C/flatpak $C/flatpak-state $O \
+     $SET/app/build $SET/splitdemo/build $SET/.gradle $X/out/soong/.intermediates/vendor/ahl"
+  [ -z "$lvl" ] || p="$p $X/out $C/ccache $C/ccache-aosp"
+  [ "$lvl" = --sources ] && { p="$p $X $X-patched-projects $X-tree.lock $C/src $C/bin $TL $AHL_BASE/gradle-home"
+    say "WARNING: --sources removes the fetched sources and tools too; the next make-ahl setup downloads AOSP again (about 100 GB)"; }
+  say "clean${lvl:+ $lvl}:"; AHL_CLEAN_ASK=$([ "$lvl" = --sources ] && echo 1) remove $p
+}
+
 case $1 in
   check) check;;
+  clean) [ -x $AHL_BASE/bin/rmtree ] || { mkdir -p $AHL_BASE/bin; install -m755 $R/tools/rmtree $AHL_BASE/bin/rmtree; }; clean "$2";;
   setup)
     t=$(date +%s); check
     mkdir -p $AHL_BASE/bin; install -m755 $R/tools/rmtree $AHL_BASE/bin/rmtree

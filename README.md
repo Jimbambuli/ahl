@@ -16,6 +16,7 @@ runtime/make-ahl setup      # check the machine, fetch the pinned sources, apply
 runtime/make-ahl build      # build every component and AHL Settings
 runtime/make-ahl package    # the Flatpak: a bundle and an OSTree repository
 runtime/make-ahl install    # optional: the bundle into your user installation (flatpak --user)
+runtime/make-ahl clean      # optional, later: remove the build results (see "Cleaning up")
 flatpak run io.github.Jimbambuli.AHL
 ```
 
@@ -74,6 +75,21 @@ Everything goes below `AHL_BASE` (default `~/ahl-build`; set it to a disk with e
 Environment: `AHL_BASE`; `AHL_SYNC_JOBS` (parallel downloads of repo sync, default 4); `AHL_BRANCH` (the Flatpak's branch,
 default master); `AHL_ACCEPT_ANDROID_SDK_LICENSES=1` (accept the Android SDK's licenses without a question, e.g. in a
 script); the key variables below. AOSP's build runs one job per CPU, but no more than the free memory bears (about 3 GB a job).
+
+### Cleaning up
+
+`make-ahl clean` removes what the build made, in three levels. Each level first lists its paths with their sizes, and it
+removes only below `AHL_BASE` (plus AHL Settings' Gradle outputs `settings/app/build`, `settings/splitdemo/build`,
+`settings/.gradle`); mounts below a path are unmounted first, and nothing is removed across a file system boundary.
+
+| Command | Removes | Next step |
+| --- | --- | --- |
+| `make-ahl clean` | AHL's results: `work/store`, `work/tree-x86_64`, Meson's build dirs `work/build`, the logs, the Flatpak's build and `out/`, AHL Settings' Gradle outputs, our modules' outputs in AOSP's `out/` (`out/soong/.intermediates/vendor/ahl`) | `make-ahl build` builds every component again; AOSP's own parts incrementally |
+| `make-ahl clean --all` | the same, plus AOSP's `out/` and the compiler caches (`work/ccache`, `work/ccache-aosp`) | `make-ahl build` is a first build again; the sources stay, nothing is downloaded |
+| `make-ahl clean --sources` | everything above, plus the fetched sources and tools (the AOSP tree, virglrenderer, repo, Gradle, the Android SDK, Gradle's cache) | `make-ahl setup` downloads everything again (about 100 GB) |
+
+`--sources` warns and removes only after you type `yes` (in a script: `AHL_CLEAN_YES=1`). No level removes `keys/` (AHL
+Settings' key) or the Flatpak runtime and SDK in your user installation (`flatpak --user uninstall` for those).
 
 ### AHL Settings and its key
 
