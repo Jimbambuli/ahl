@@ -297,6 +297,21 @@ Two limits of the boundary to the desktop that BlueZ gives no means to close (de
 - A link this world made is closed with the world's last use of it, also when the desktop has come to use the same link
   meanwhile (BlueZ does not count the users of a device's link). A link the desktop made is never closed by the world.
 
+## The microphone: on every desktop (a named deviation of AHL 8.3 §8, round R27)
+
+The audio HAL's input streams record the desktop's default source at its sound server (PipeWire), where the desktop says.
+The feature `android.hardware.microphone` is the product's on every desktop (`ahl_desktop.xml`, as AOSP's PC device declares
+it): Google Play implies it from `RECORD_AUDIO` (99 apps of the corpus of round R24 lack it). A desktop without a source (no
+microphone, no `Audio/Source` node at the sound server) is a device whose microphone hears nothing: a record stream there
+records silence at its own rate (`native/pipewire.c`, the stream not linked and no source to link it to), not an error; a
+source that comes is linked by the desktop's session manager and its sound follows in the same stream. Without a sound server
+at all the input stream fails as before (as an audio HAL without its card).
+
+Expected CTS consequences (not run): tests that record and check the signal (level, frequency, glitches of a real microphone;
+`CtsMediaAudioTestCases`' `AudioRecordTest` checks of the signal, `CtsVoiceInteractionTestCases`, the microphone parts of
+`CtsMediaV2TestCases`) fail on a desktop without a microphone, as on a device whose microphone hears silence; tests of the API
+(states, buffers, timestamps) hold. "Technically open", none relabelled. Tests: part `sys` (a source, then none).
+
 ## Audio effects: no pre-processing (a named limit)
 
 The effects are AOSP's reference effects HAL with its software effects (`data/ahl_audio_effect_hal.rc`), configured by

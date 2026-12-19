@@ -61,6 +61,7 @@ public class Main extends Activity {
             if (st.contains("vpn")) try { vpn(app); } catch (Throwable e) { log("vpn FAILED " + e); e.printStackTrace(); }
             if (st.contains("nsd")) try { nsd(app); } catch (Throwable e) { log("nsd FAILED " + e); e.printStackTrace(); }
             if (st.contains("audio")) try { audio(app); } catch (Throwable e) { log("audio FAILED " + e); }
+            if (st.contains("nomic")) try { noMic(app); } catch (Throwable e) { log("nomic FAILED " + e); e.printStackTrace(); }
             if (st.contains("codec")) try { codec(); } catch (Throwable e) { log("codec FAILED " + e); e.printStackTrace(); }
             if (st.contains("mediasession")) try { mediaSession(app); } catch (Throwable e) { log("mediasession FAILED " + e); e.printStackTrace(); }
             try { localSocket(); } catch (Throwable e) { log("localsocket FAILED " + e); e.printStackTrace(); }
@@ -811,6 +812,28 @@ public class Main extends Activity {
         log("audio record lead silence " + lead + " frames");
         log("audio record got " + (end - lead) + " rms " + Math.round(Math.sqrt(sum / Math.max(1, end - lead))) + " zero-crossings " + zc);
         am.abandonAudioFocusRequest(fr);
+    }
+
+    /** A desktop without a microphone (no source at the sound server): AudioRecord from MIC records 1 s of silence at its
+     *  rate, no error; the feature microphone is there all the same */
+    static void noMic(Context c) {
+        int rate = 48000;
+        int rmin = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
+        AudioRecord rec = new AudioRecord(MediaRecorder.AudioSource.MIC, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(rmin, 9600));
+        log("audio nomic feature " + c.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_MICROPHONE) + " state " + rec.getState());
+        if (rec.getState() != AudioRecord.STATE_INITIALIZED) { rec.release(); return; }
+        rec.startRecording();
+        short[] in = new short[rate];
+        int got = 0, err = 0;
+        long t0 = SystemClock.elapsedRealtime();
+        while (got < in.length) { int r = rec.read(in, got, in.length - got); if (r <= 0) { err = r; break; } got += r; }
+        long ms = SystemClock.elapsedRealtime() - t0;
+        android.media.AudioTimestamp ts = new android.media.AudioTimestamp();
+        int tsr = rec.getTimestamp(ts, android.media.AudioTimestamp.TIMEBASE_MONOTONIC);
+        rec.stop(); rec.release();
+        double sum = 0; for (int i = 0; i < got; i++) sum += (double) in[i] * in[i];
+        log("audio nomic got " + got + " error " + err + " rms " + Math.round(Math.sqrt(sum / Math.max(1, got))) + " ms " + ms
+                + " timestamp " + tsr + " frames " + (tsr == 0 ? ts.framePosition : -1));
     }
 
     /** DownloadManager (DownloadProvider): URL into the shared storage's Download folder; its end as the provider reports it
