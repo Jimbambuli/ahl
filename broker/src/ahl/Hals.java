@@ -84,6 +84,9 @@ final class Hals {
     /** AHL's fingerprint HAL (aosp/vendor/ahl/hal/fingerprint/ahl_fingerprint.rc) */
     private static final String FINGERPRINT = "vendor.fingerprint-ahl";
     private static Set<String> declared;
+    /** instances of the device's manifest this world does not declare (the GNSS HAL without the GPS): their HAL processes
+     *  never start, neither with the class hal (start) nor as a lazy service (startLazy): their addService would be refused */
+    private static final Set<String> undeclared = new HashSet<>();
     private static Set<String> frameworkDeclared;
     private static List<Rc> services;
     private static final Map<String, List<IServiceCallback>> CALLBACKS = new ConcurrentHashMap<>();
@@ -96,8 +99,10 @@ final class Hals {
             // device-world.sh gives a world with AHL Settings' mode gps or a satellite receiver of the desktop (hal/README.md,
             // decision F-R26); without it LocationManagerService has no GPS provider (GnssNative.isSupported), as CTS
             // SystemFeaturesTest wants them together
-            if (!new File("/product/etc/permissions/android.hardware.location.gps.xml").exists() && declared.removeIf(d -> d.startsWith("android.hardware.gnss.")))
-                D.log("hals: no GPS in this world: the GNSS HAL is not declared");
+            if (!new File("/product/etc/permissions/android.hardware.location.gps.xml").exists()) {
+                for (String d : declared) if (d.startsWith("android.hardware.gnss.")) undeclared.add(d);
+                if (declared.removeAll(undeclared)) D.log("hals: no GPS in this world: the GNSS HAL is not declared");
+            }
         }
         return declared.contains(name);
     }
@@ -140,7 +145,7 @@ final class Hals {
         if (!declared(name)) return;
         if (services == null) services = readRcFiles(new File("/vendor/etc/init"), null);
         // one about to restart starts at its time (init's restart_period, reaped), one that failed not at all
-        for (Rc s : services) if ((s.process == null || !s.process.isAlive()) && !s.restarting && !s.failed) {
+        for (Rc s : services) if ((s.process == null || !s.process.isAlive()) && !s.restarting && !s.failed && !undeclared.contains(s.aidl)) {
             try { LAUNCHER.submit(() -> { launch(s); return null; }).get(); }
             catch (InterruptedException | java.util.concurrent.ExecutionException e) {
                 D.log("hals: cannot start " + s.name + ": " + (e.getCause() != null ? e.getCause() : e));
@@ -175,6 +180,8 @@ final class Hals {
      *  declares it (interface aidl NAME) in the world's system rc files or an APEX's etc (ART's artd); started once while it
      *  lives. A lazy service ends itself when it has no clients (ClientCallbacks), and is started again here when asked for. */
     static synchronized void startLazy(String name) {
+        declared(name);
+        if (undeclared.contains(name)) return;
         Rc s = lazyRc(name);
         if (s == null || (s.process != null && s.process.isAlive()) || s.restarting || s.failed) return;
         try { LAUNCHER.submit(() -> { launch(s); return null; }).get(); NATIVE_UIDS.add(s.uid); }

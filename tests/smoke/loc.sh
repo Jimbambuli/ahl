@@ -151,5 +151,6 @@ chk "world 4: no portal: the desktop's location none (get desktop=none)" "grep -
 chk "world 4: the place removed: mode desktop; mode manual without a place refused" "grep -q 'set=false' $O/w4-get-cleared.txt && grep -q 'mode=desktop' $O/w4-get-cleared.txt && grep -q 'without a place' $O/put.txt"
 chk "world 3: the helper drops GeoClue's locations not of a receiver" "grep -aq 'ahl_location: a location of the desktop not of a satellite receiver' $O/w3-hal.log"
 chk "the portal's sessions asked for exact accuracy; the client is xdg-desktop-portal's (no access dialog for a host program)" "grep -q '^set RequestedAccuracyLevel 8$' $O/fake-1.log && grep -q \"^set DesktopId 'xdg-desktop-portal'\" $O/fake-1.log && ! grep -q '^access ' $O/fake-[123].log"
+chk "no process of the worlds crashed (no tombstone; without the GPS the GNSS HAL is not started, also not as a lazy service)" "! grep -aq ' F DEBUG ' $O/w[1-4]-logcat.txt"
 chk "the logs never name a place" "[ -s $O/w2-hal.log ] && ! cat $O/w[1-4]-hal.log $O/w[1-4]-broker.log | grep -aE 'location|ahl_gnss' | grep -qE '47\\.37|8\\.54|46\\.94|7\\.44|43\\.[012]|44\\.[01]|45\\.0'"
 world_end
