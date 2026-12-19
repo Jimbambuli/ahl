@@ -34,6 +34,13 @@
             </intent-filter>
         </service>
         <service android:name=".PowerObserver" android:process=":observer" android:exported="false" />
+        <!-- the Bluetooth app's sharing activities, which BluetoothManagerService switches with the user restrictions
+             (SharingRestriction): no OPP here, they are disabled aliases without an intent filter (NoOpp) -->
+        <activity android:name=".NoOpp" android:exported="false" android:enabled="false" android:theme="@android:style/Theme.NoDisplay" />
+        <activity-alias android:name="com.android.bluetooth.opp.BluetoothOppLauncherActivity" android:targetActivity=".NoOpp" android:exported="false" android:enabled="false" />
+        <activity-alias android:name="com.android.bluetooth.opp.BluetoothOppBtEnableActivity" android:targetActivity=".NoOpp" android:exported="false" android:enabled="false" />
+        <activity-alias android:name="com.android.bluetooth.opp.BluetoothOppBtEnablingActivity" android:targetActivity=".NoOpp" android:exported="false" android:enabled="false" />
+        <activity-alias android:name="com.android.bluetooth.opp.BluetoothOppBtErrorActivity" android:targetActivity=".NoOpp" android:exported="false" android:enabled="false" />
         <receiver android:name=".BootReceiver" android:process=":observer" android:exported="true"
             android:permission="android.permission.RECEIVE_BOOT_COMPLETED">
             <intent-filter>
