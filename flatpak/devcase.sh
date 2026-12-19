@@ -472,22 +472,17 @@ case $C in
     chk "the app's active network: ethernet, internet, validated" "grep -q 'SYS net active [0-9]* wifi=false ethernet=true internet=true validated=true' $O/app.txt"
     chk "the app resolves names (InetAddress, the network's, DnsResolver)" "grep -q 'SYS net dns example.org -> [1-9][0-9]* addresses' $O/app.txt && grep -q 'SYS net dns via network [1-9][0-9]* addresses' $O/app.txt"
     chk "the app fetches https://example.org/ with 200" "grep -q 'SYS net https https://example.org/ -> 200 ' $O/app.txt"
-    # WifiService (step wifi) with FEATURE_WIFI, which the world declares when the machine has a Wi-Fi device (tests/smoke/sysnet.sh)
-    W=false; for n in /sys/class/net/*; do { [ -d $n/wireless ] || grep -qx DEVTYPE=wlan $n/uevent 2> /dev/null; } && W=true && break; done
-    echo "this machine has a Wi-Fi device: $W" >> $O/summary.txt
-    if [ $W = true ]; then
-      chk "WifiService runs unchanged (step wifi): the app's WifiManager is there with FEATURE_WIFI" "grep -q 'system services: step wifi ok' $O/broker.log && grep -q 'SYS wifi manager true feature true' $O/app.txt"
-      chk "a multicast lock of the app is held and released (WifiMulticastLockManager)" "grep -q 'SYS wifi multicast lock held true released true' $O/app.txt"
-      chk "Wi-Fi on as the fake NetworkManager's radio and device (externally managed Wi-Fi, ahl.HostWifi; state 3, its sticky broadcast)" \
-        "grep -q 'SYS wifi state 3 enabled true' $O/app.txt && grep -q 'SYS wifi broadcast state 3 previous 1 enabled true' $O/app.txt"
-      chk "without location permission no scan results and no scan; changes refused by the user restrictions (suggestion: 8)" \
-        "grep -q 'SYS wifi nolocation results:\$' $O/app.txt && grep -q 'SYS wifi nolocation startScan false' $O/app.txt \
-         && grep -q 'SYS wifi restrictions change true config true add true setWifiEnabled false' $O/app.txt && grep -q 'SYS wifi suggestion add 8 state 3' $O/app.txt"
-      chk "an app cannot report Wi-Fi state or scan results (IWifiManager's calls of the externally managed Wi-Fi: SecurityException)" \
-        "grep -q 'SYS wifi forged state SecurityException scans SecurityException after: state 3' $O/app.txt"
-    else
-      chk "no Wi-Fi device: no FEATURE_WIFI, no WifiManager (as on a device without Wi-Fi)" "grep -q 'system services: step wifi ok' $O/broker.log && grep -q 'SYS wifi manager false feature false' $O/app.txt"
-    fi;;
+    # WifiService (step wifi) with FEATURE_WIFI, which the world declares on every desktop (F-R24); the fake NetworkManager's
+    # Wi-Fi device wlan0 (tests/smoke/sysnet.sh; a desktop without one: part wifi)
+    chk "WifiService runs unchanged (step wifi): the app's WifiManager is there with FEATURE_WIFI" "grep -q 'system services: step wifi ok' $O/broker.log && grep -q 'SYS wifi manager true feature true' $O/app.txt"
+    chk "a multicast lock of the app is held and released (WifiMulticastLockManager)" "grep -q 'SYS wifi multicast lock held true released true' $O/app.txt"
+    chk "Wi-Fi on as the fake NetworkManager's radio and device (externally managed Wi-Fi, ahl.HostWifi; state 3, its sticky broadcast)" \
+      "grep -q 'SYS wifi state 3 enabled true' $O/app.txt && grep -q 'SYS wifi broadcast state 3 previous 1 enabled true' $O/app.txt"
+    chk "without location permission no scan results and no scan; changes refused by the user restrictions (suggestion: 8)" \
+      "grep -q 'SYS wifi nolocation results:\$' $O/app.txt && grep -q 'SYS wifi nolocation startScan false' $O/app.txt \
+       && grep -q 'SYS wifi restrictions change true config true add true setWifiEnabled false' $O/app.txt && grep -q 'SYS wifi suggestion add 8 state 3' $O/app.txt"
+    chk "an app cannot report Wi-Fi state or scan results (IWifiManager's calls of the externally managed Wi-Fi: SecurityException)" \
+      "grep -q 'SYS wifi forged state SecurityException scans SecurityException after: state 3' $O/app.txt";;
   keep)
     for w in internal external; do
       chk "$w: the app writes the media file and MediaPlayer opens it" "grep -q 'SYS keep $w wrote ' $O/app.txt && grep -q 'SYS keep $w opened .* duration [1-9][0-9]* ms' $O/app.txt"

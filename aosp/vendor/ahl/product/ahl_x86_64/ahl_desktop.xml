@@ -5,4 +5,8 @@
      task has bounds of its own and is one window of the desktop. -->
 <permissions>
     <feature name="android.hardware.type.pc" />
+    <!-- both orientations, as AOSP's PC device declares them: a task is a window of the desktop (freeform windowing),
+         not the screen, in either orientation -->
+    <feature name="android.hardware.screen.portrait" />
+    <feature name="android.hardware.screen.landscape" />
 </permissions>

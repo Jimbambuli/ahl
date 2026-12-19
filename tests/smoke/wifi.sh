@@ -12,25 +12,58 @@
 #  - the module's switch config_wifiExternallyManaged off (a static overlay of its resources in /product/overlay, as a
 #    product would set it, tests/apps/wifioff) at a second start of the same world: the broker clears the user restrictions
 #    it set while the switch was on, WifiService runs without the desktop's Wi-Fi.
-# Without a Wi-Fi device of the machine (no FEATURE_WIFI, no WifiService) the part records it and checks that there is none.
+# First a desktop without a Wi-Fi device (nmfake.py "ethernet+nowifi": no wlan0, its saved connection kept), a device whose
+# Wi-Fi is off (android.hardware.wifi on every desktop: a named deviation of AHL 8.3 §8, F-R24): WifiManager there, disabled,
+# no connection, no scan results, no scan, no saved networks; switching it on is refused and it stays off, by an app (target
+# Q+ and 28), by the shell as Settings' switch would (`cmd wifi set-wifi-enabled enabled`, NETWORK_SETTINGS) and by the Wi-Fi
+# panel (Settings.Panel.ACTION_WIFI: Settings shows it); no crash and no loop of the state.
 # usage: wifi.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $0)/world.sh; world_init "$1" "$2"
 WORLD_MAX_S=200 P=io.github.jimbambuli.ahl.systest P28=io.github.jimbambuli.ahl.systest28
 python3 -I $B/nmfake.py $O/nm.ctl host > $O/nmfake.log 2>&1 & NM=$!
 for i in $(seq 50); do grep -q '^bus ' $O/nmfake.log && break; sleep 0.1; done
 export DBUS_SYSTEM_BUS_ADDRESS=$(sed -n 's/^bus //p' $O/nmfake.log)
-echo both > $O/nm.ctl; sleep 1
-W=false; for n in /sys/class/net/*; do { [ -d $n/wireless ] || grep -qx DEVTYPE=wlan $n/uevent 2> /dev/null; } && W=true && break; done
-echo "this machine has a Wi-Fi device: $W" >> $O/summary.txt
-urs() { sed -n '/^    Restrictions:/,/^    Device policy restrictions:/p' $1; }   # the system user's own restrictions (dumpsys user)
 app() { sed -n 's/.* System\.\(out\|err\): \(SYS .*\)$/\2/p' $L; applog $P; applog $P28; }
+urs() { sed -n '/^    Restrictions:/,/^    Device policy restrictions:/p' $1; }   # the system user's own restrictions (dumpsys user)
+# a desktop without a Wi-Fi device: Wi-Fi off
+echo ethernet+nowifi > $O/nm.ctl; sleep 1
 world_start
 install_apks $B/systest.apk $B/systest28.apk
-if [ $W = false ]; then
-  start net $P/.Main --es io.github.jimbambuli.ahl.steps wifiold; waitfor 'SYS done' 60; app > $O/app.log; world_stop
-  chk "no Wi-Fi device: no WifiManager (as on a device without Wi-Fi)" "grep -q 'SYS wifiold manager null' $O/app.log"
-  kill $NM; wait $NM 2>/dev/null; world_end
-fi
+for i in $(seq 300); do grep -q 'broker: wifi: saved networks [0-9]' $O/broker.log && break; sleep 0.1; done
+sh package list features > $O/off-features.txt 2>&1
+sh netpolicy list wifi-networks > $O/off-netpolicy.txt 2>&1
+sh package grant $P android.permission.ACCESS_FINE_LOCATION > $O/off-grant.txt 2>&1
+sh package grant $P28 android.permission.ACCESS_FINE_LOCATION >> $O/off-grant.txt 2>&1
+sh location set-location-enabled true >> $O/off-grant.txt 2>&1
+start off $P/.Main --es io.github.jimbambuli.ahl.steps wifioff
+waitfor 'SYS (wifioff enable|wifioff FAILED|wifioff manager false)' 60
+start offold $P28/$P.Main --es io.github.jimbambuli.ahl.steps wifiold
+waitfor 'SYS (wifiold target|wifiold FAILED|wifiold manager null)' 60
+sh wifi status > $O/off-status1.txt 2>&1
+sh wifi set-wifi-enabled enabled > $O/off-enable.txt 2>&1; echo "rc $?" >> $O/off-enable.txt
+sleep 5; sh wifi status > $O/off-status2.txt 2>&1
+sh activity start-activity -W -a android.settings.panel.action.WIFI > $O/off-panel.txt 2>&1
+sleep 3; sh wifi status > $O/off-status3.txt 2>&1
+dumpsys user > $O/off-user.txt 2>&1
+app > $O/off-app.log
+world_stop
+cp $O/broker.log $O/broker0.log; cp $L $O/logcat0.txt
+A=$O/off-app.log
+chk "no Wi-Fi device: android.hardware.wifi all the same (F-R24), the app's WifiManager there" "grep -qx 'feature:android.hardware.wifi' $O/off-features.txt && grep -q 'SYS wifioff manager true feature true' $A"
+chk "... Wi-Fi off: state 1 (disabled), isWifiEnabled false; the broker found no device" "grep -q 'SYS wifioff state 1 enabled false' $A && grep -q 'broker: wifi: state 1 connection null' $O/broker0.log && ! grep -q 'broker: wifi: device true' $O/broker0.log"
+chk "... no connection, no DHCP info (with the location permission)" "grep -q 'SYS wifi off info .* id -1 supplicant UNINITIALIZED' $A && grep -q 'SYS wifi off dhcp ip 0.0.0.0 ' $A"
+chk "... no scan results, no scan" "grep -qx 'SYS wifi off results:' $A && grep -q 'SYS wifi off startScan false' $A && ! grep -q '^scan requested' $O/nmfake.log"
+chk "... no saved networks (NetworkManager's saved Wi-Fi connection is no network of this device): WifiService, an app of target 28" \
+  "grep -q 'broker: wifi: saved networks 0\$' $O/broker0.log && ! grep -q 'ahl-test' $O/off-netpolicy.txt && grep -q 'SYS wifiold target 28 .* saved\$' $A"
+chk "an app (target Q+) switches it on: false, it stays off" "grep -q 'SYS wifioff enable false state 1 enabled false' $A"
+chk "an app of target 28 switches it off and on: refused (the user restrictions), it stays off" "grep -q 'SYS wifiold target 28 setWifiEnabled false state 1 enable false state 1 enabled false saved' $A"
+chk "Settings' switch (cmd wifi set-wifi-enabled, NETWORK_SETTINGS): Wi-Fi stays off" "grep -q 'Wifi is disabled' $O/off-status2.txt && grep -q 'Wifi is disabled' $O/off-status3.txt"
+chk "the Wi-Fi panel (Settings.Panel.ACTION_WIFI): Settings shows it, no crash" "grep -q '^Status: ok' $O/off-panel.txt && ! grep -q 'FATAL EXCEPTION' $O/logcat0.txt"
+chk "no loop: the Wi-Fi state changed at most once, the broker reported it once" "[ \$(grep -c 'ExternallyManagedWifi: Wi-Fi state' $O/logcat0.txt) -le 1 ] && [ \$(grep -c 'broker: wifi: state ' $O/broker0.log) = 1 ]"
+# a desktop with a Wi-Fi device (wlan0)
+echo both > $O/nm.ctl; sleep 1
+world_start
+install_apks $B/systest.apk $B/systest28.apk
 for i in $(seq 300); do grep -q 'broker: wifi: saved networks [0-9]' $O/broker.log && break; sleep 0.1; done
 sh netpolicy list wifi-networks > $O/netpolicy.txt 2>&1
 sh package grant $P28 android.permission.ACCESS_FINE_LOCATION > $O/grant.txt 2>&1

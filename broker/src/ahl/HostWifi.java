@@ -23,7 +23,10 @@ import java.util.concurrent.Executors;
  * its Wi-Fi devices as scan results whenever a scan of NetworkManager's ends (LastScan); an app's scan request is a
  * RequestScan of NetworkManager; its saved Wi-Fi connections are WifiService's saved networks (getConfiguredNetworks of a
  * privileged caller, `cmd netpolicy list wifi-networks`). Without NetworkManager (the kernel's interfaces, HostNetwork): enabled while a Wi-Fi
- * interface is up, no scans. Changes from Android are refused as on a managed device: the user restrictions
+ * interface is up, no scans. A desktop without a Wi-Fi device (none of NetworkManager's, no wireless interface) is a device
+ * whose Wi-Fi is off: disabled, no scan results, no saved networks (NetworkManager may keep saved Wi-Fi connections without
+ * a device; they are no networks of this one). The world reports Wi-Fi on every desktop (android.hardware.wifi, a named
+ * deviation of AHL 8.3 §8: vendor/ahl/hal/README.md). Changes from Android are refused as on a managed device: the user restrictions
  * DISALLOW_CHANGE_WIFI_STATE, DISALLOW_CONFIG_WIFI and DISALLOW_ADD_WIFI_CONFIG of the system user (persistent restrictions
  * of UserManagerService: set at every start while the module takes the desktop's Wi-Fi, cleared at a start without it).
  */
@@ -34,8 +37,9 @@ final class HostWifi {
     private Dbus bus;                       // NetworkManager's; null: the kernel's interfaces
     private HostNetwork.State connection;   // the Wi-Fi network (NetworkAgents), or null
     private String sent = "", sentScan = "", sentSaved;
+    private boolean device;                 // the desktop has a Wi-Fi device (NetworkManager's, else a wireless interface)
 
-    /** null: no WifiService (no FEATURE_WIFI: the desktop has no Wi-Fi device), or one that does not take the desktop's
+    /** null: no WifiService (a product without FEATURE_WIFI), or one that does not take the desktop's
      *  Wi-Fi (config_wifiExternallyManaged off). The user restrictions follow the switch: set while it is on, cleared
      *  when it is off (the restrictions of the system user's own, UserManager's base restrictions; a device policy's
      *  are its own and stay). */
@@ -81,8 +85,8 @@ final class HostWifi {
             if (m.equals("NewConnection") || m.equals("ConnectionRemoved")) exec.execute(this::saved);
         });
         if (bus != null) bus.subscribe(NM, null, SETTINGS + ".Connection", "Updated", (p, i, m, a) -> exec.execute(this::saved));
-        saved();
-        report();
+        report();   // the device first: the saved networks are its
+        if (sentSaved == null) saved();
     }
 
     /** The Wi-Fi network NetworkAgents has (null: none); from its thread. */
@@ -108,11 +112,14 @@ final class HostWifi {
         int state = WifiManager.WIFI_STATE_DISABLED;
         List<ScanResult> scan = new ArrayList<>();
         StringBuilder scanKey = new StringBuilder();
+        boolean any = false;
         try {
             if (bus != null) {
                 Map<String, Object> nm = bus.getAll(NM, NMP, NM);
                 boolean radio = !Boolean.FALSE.equals(nm.get("WirelessEnabled")) && !Boolean.FALSE.equals(nm.get("WirelessHardwareEnabled"));
-                for (Map<String, Object> dev : devices()) {
+                List<Map<String, Object>> devs = devices();
+                any = !devs.isEmpty();
+                for (Map<String, Object> dev : devs) {
                     if (!radio || HostNetwork.num(dev.get("State")) < 30) continue;   // NM_DEVICE_STATE_DISCONNECTED and above: run by it
                     state = WifiManager.WIFI_STATE_ENABLED;
                     Map<String, Object> w = bus.getAll(NM, (String) dev.get("path"), WIRELESS);
@@ -123,9 +130,14 @@ final class HostWifi {
                     }
                 }
             } else {
-                for (java.io.File n : listNet()) if (wireless(n) && up(n)) state = WifiManager.WIFI_STATE_ENABLED;
+                for (java.io.File n : listNet()) if (wireless(n)) { any = true; if (up(n)) state = WifiManager.WIFI_STATE_ENABLED; }
             }
         } catch (Dbus.Error e) { D.log("broker: wifi: " + e); return; }   // it changes just now: a signal follows
+        if (any != device) {   // a Wi-Fi device came or went: the saved networks are its or none
+            device = any;
+            D.log("broker: wifi: device " + any);
+            saved();
+        }
         HostNetwork.State c = state == WifiManager.WIFI_STATE_ENABLED ? connection : null;
         String key = state + " " + c;
         try {
@@ -144,11 +156,11 @@ final class HostWifi {
     }
 
     /** NetworkManager's saved Wi-Fi connections (Settings, type 802-11-wireless) to WifiService as its saved networks, if
-     *  they changed: none without NetworkManager. */
+     *  they changed: none without NetworkManager or without a Wi-Fi device (Wi-Fi off). */
     private void saved() {
         List<WifiConfiguration> r = new ArrayList<>();
         StringBuilder key = new StringBuilder();
-        if (bus != null) try {
+        if (bus != null && device) try {
             for (Object c : (Object[]) toArray(bus.call(NM, NMP + "/Settings", SETTINGS, "ListConnections", "")[0])) {
                 @SuppressWarnings("unchecked") Map<String, Map<String, Object>> s =
                         (Map<String, Map<String, Object>>) bus.call(NM, (String) c, SETTINGS + ".Connection", "GetSettings", "")[0];

@@ -55,6 +55,7 @@ public class Main extends Activity {
             if (("," + st + ",").contains(",net,")) try { net(app); } catch (Throwable e) { log("net FAILED " + e); }
             if (st.contains("wifiloc")) try { wifiLocation(app); } catch (Throwable e) { log("wifiloc FAILED " + e); e.printStackTrace(); }
             if (st.contains("wifiold")) try { wifiOld(app); } catch (Throwable e) { log("wifiold FAILED " + e); e.printStackTrace(); }
+            if (st.contains("wifioff")) try { wifiOff(app); } catch (Throwable e) { log("wifioff FAILED " + e); e.printStackTrace(); }
             if (st.contains("wifispec")) try { wifiSpecifier(app); } catch (Throwable e) { log("wifispec FAILED " + e); e.printStackTrace(); }
             if (st.contains("multinet")) try { multinet(app); } catch (Throwable e) { log("multinet FAILED " + e); e.printStackTrace(); }
             if (st.contains("vpn")) try { vpn(app); } catch (Throwable e) { log("vpn FAILED " + e); e.printStackTrace(); }
@@ -316,9 +317,13 @@ public class Main extends Activity {
         if (wm == null) { log("wifiold manager null"); return; }
         boolean off = wm.setWifiEnabled(false);
         Thread.sleep(500);
+        int state = wm.getWifiState();
+        boolean on = wm.setWifiEnabled(true);   // switched on: refused as well, the state stays
+        Thread.sleep(500);
         StringBuilder b = new StringBuilder();
         for (android.net.wifi.WifiConfiguration w : wm.getConfiguredNetworks()) b.append(' ').append(w.SSID).append('/').append(w.networkId);
-        log("wifiold target " + c.getApplicationInfo().targetSdkVersion + " setWifiEnabled " + off + " state " + wm.getWifiState() + " saved" + b);
+        log("wifiold target " + c.getApplicationInfo().targetSdkVersion + " setWifiEnabled " + off + " state " + state + " enable " + on
+                + " state " + wm.getWifiState() + " enabled " + wm.isWifiEnabled() + " saved" + b);
     }
 
     /** A request for a local Wi-Fi network by its SSID (WifiNetworkSpecifier, e.g. an IoT device's setup): available,
@@ -343,9 +348,22 @@ public class Main extends Activity {
         try { cm.unregisterNetworkCallback(cb); } catch (RuntimeException e) { }
     }
 
+    /** A desktop without a Wi-Fi device: a device whose Wi-Fi is off (the feature, WifiManager, state disabled, no connection,
+     *  no scan results, no scan, no saved networks), and switching it on is refused (target Q and later: false, as AOSP). */
+    static void wifiOff(Context c) throws Exception {
+        android.net.wifi.WifiManager wm = c.getSystemService(android.net.wifi.WifiManager.class);
+        log("wifioff manager " + (wm != null) + " feature " + c.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_WIFI));
+        if (wm == null) return;
+        log("wifioff state " + wm.getWifiState() + " enabled " + wm.isWifiEnabled());
+        wifiView(c, wm, "off");
+        boolean on = wm.setWifiEnabled(true);
+        Thread.sleep(1000);
+        log("wifioff enable " + on + " state " + wm.getWifiState() + " enabled " + wm.isWifiEnabled());
+    }
+
     static void wifiLocation(Context c) throws Exception {
         android.net.wifi.WifiManager wm = c.getSystemService(android.net.wifi.WifiManager.class);
-        if (wm == null) { log("wifiloc manager null"); return; }   // no Wi-Fi device
+        if (wm == null) { log("wifiloc manager null"); return; }   // a product without FEATURE_WIFI
         wifiWatch(c, wm);
         log("wifiloc location " + c.getSystemService(android.location.LocationManager.class).isLocationEnabled() + " permission "
                 + (c.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED));
@@ -914,8 +932,8 @@ public class Main extends Activity {
         log("multinet process none peer " + who(new java.net.Socket()));
         // mDNS: a device in the Wi-Fi network (not the default one) is found on all networks and on the Wi-Fi network, not on ethernet
         log("multinet nsd all " + nsdFind(c, null) + " ethernet " + nsdFind(c, e) + " wifi " + nsdFind(c, w));
-        // WifiManager's view is the Wi-Fi network's, not the default network's (ethernet here); a device without Wi-Fi
-        // (no FEATURE_WIFI: the desktop has no Wi-Fi device) has no WifiService, an app no WifiManager
+        // WifiManager's view is the Wi-Fi network's, not the default network's (ethernet here); a product without
+        // FEATURE_WIFI has no WifiService, an app no WifiManager
         android.net.wifi.WifiManager wm = c.getSystemService(android.net.wifi.WifiManager.class);
         boolean feature = c.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_WIFI);
         if (wm == null) log("multinet wifi manager none feature " + feature);

@@ -17,6 +17,10 @@
 #  - the Vulkan hardware features (android.hardware.vulkan.level, .version, .compute) as the world asked Venus at its start
 #    (device-world.sh: ahl_vulkan_features, as CTS's VulkanFeaturesTest derives them): the app sees the same versions;
 #    without a Vulkan device of the desktop none;
+#  - the OpenGL ES version (ro.opengles.version: the PackageManager's reqGlEsVersion) as the world asked its GLES at its start
+#    (device-world.sh: ahl_gles_version, as CTS's OpenGlEsVersionTest finds it), android.hardware.opengles.aep where that
+#    GLES has the extension pack; the orientations android.hardware.screen.portrait and .landscape (as AOSP's PC device);
+#    android.hardware.wifi on every desktop (a named deviation of AHL 8.3 §8, F-R24: off without a Wi-Fi device);
 #  - the flag storage: AconfigPackage.load of a package of the system and of a mainline module (conscrypt) in the app;
 #  - PermissionController's page of the app's permissions (MANAGE_APP_PERMISSIONS, as Settings opens it; from the shell,
 #    which holds GRANT_RUNTIME_PERMISSIONS) is shown and its process does not crash (LocationManager);
@@ -27,6 +31,7 @@
 P=io.github.jimbambuli.ahl.contract
 world_start
 install_apks $B/contract.apk
+sh package list features > $O/features.txt 2>&1
 start main $P/.Main
 waitfor 'CONTRACT details (started|failed)' 30
 waitfor 'Displayed com.android.settings/' 30
@@ -64,6 +69,14 @@ chk "AppWidgetManager: the feature app_widgets, AppWidgetService there, its prov
 VK=$(grep -m1 'device-world: vulkan: ' $O/broker.log); vk() { echo "$VK" | grep -oE ";$1 [0-9]+" | awk '{print $2}'; }
 VE="level $(vk level) version $(vk version) compute $(vk compute)"; VE=$(echo "$VE" | sed -E 's/(level|version|compute) ( |$)/\1 none\2/g')
 chk "the Vulkan hardware features from Venus in the world at its start ($(echo "$VK" | sed 's/.*vulkan: //' | cut -c1-160)): the app sees $VE" "echo '$VK' | grep -q 'vulkan: devices [1-9]' && grep -q 'CONTRACT vulkan $VE' $O/app.log && ! echo '$VE' | grep -q 'version none'"
+# what the world asked at its start: "device-world: gles: version N;aep A;renderer ...; ro.opengles.version N"
+GL=$(grep -m1 'device-world: gles: ' $O/broker.log); GV=$(echo "$GL" | sed -n 's/.*gles: version \([0-9]*\);.*/\1/p')
+GH=$(printf '0x%x' ${GV:-0}); AEP=$(echo "$GL" | grep -q ';aep 1;' && echo true || echo false)
+chk "OpenGL ES from the world's GLES at its start ($(echo "$GL" | sed 's/.*gles: //' | cut -c1-160)): the PackageManager's reqGlEsVersion $GH, not 0" \
+  "[ -n '$GV' ] && [ '$GV' -ge 131072 ] && grep -qx 'feature:reqGlEsVersion=$GH' $O/features.txt && echo '$GL' | grep -q 'ro.opengles.version $GV\$'"
+chk "... android.hardware.opengles.aep as that GLES has the extension pack ($AEP)" "[ \$(grep -cx 'feature:android.hardware.opengles.aep' $O/features.txt) = \$([ $AEP = true ] && echo 1 || echo 0) ]"
+chk "the orientations android.hardware.screen.portrait and .landscape (as AOSP's PC device)" "grep -qx 'feature:android.hardware.screen.portrait' $O/features.txt && grep -qx 'feature:android.hardware.screen.landscape' $O/features.txt"
+chk "android.hardware.wifi on every desktop (named deviation, F-R24)" "grep -qx 'feature:android.hardware.wifi' $O/features.txt"
 chk "flag storage: a package of the system" "grep -q 'CONTRACT aconfig android.permission.flags true' $O/app.log"
 chk "... and of a mainline module" "grep -q 'CONTRACT aconfig com.android.org.conscrypt.net.flags true' $O/app.log"
 chk "PermissionController's page of the app's permissions is shown" "grep -q 'Displayed com.android.permissioncontroller/' $L"

@@ -46,17 +46,10 @@ if [ "$3" = world ]; then   # the world, without the capabilities of the namespa
   chk "NsdManager: a device in the Wi-Fi network, found on all networks and on that one" "grep -q 'SYS multinet nsd all \\[ahl-far@[0-9]*\\] resolved \\[/198.51.100.1\\]:7000 ethernet \\[\\] wifi \\[ahl-far@[0-9]*\\]' $A"
   chk "the request released: the Wi-Fi network goes (onLost; ConnectivityService has the default network only)" "grep -q 'SYS multinet released wifi lost true networks \\[ethernet\\]\$' $A"
   chk "a new request brings it back as a new network, NsdManager finds the device on it" "grep -q 'SYS multinet again wifi true new true peer 198.51.100.20 nsd \\[ahl-far@[0-9]*\\] resolved \\[/198.51.100.1\\]:7000\$' $A"
-  # WifiService (step wifi) only where the machine has a Wi-Fi device (device-world.sh declares FEATURE_WIFI then); without
-  # one the world is a device without Wi-Fi: no feature, no WifiManager to an app (the networks above are NetworkManager's still)
-  W=false; for n in /sys/class/net/*; do { [ -d $n/wireless ] || grep -qx DEVTYPE=wlan $n/uevent 2> /dev/null; } && W=true && break; done
-  echo "this machine has a Wi-Fi device: $W" >> $O/summary.txt
-  if [ $W = true ]; then
-    chk "WifiManager: the Wi-Fi network's addresses and WifiInfo, though ethernet is the default network" "grep -q 'SYS multinet wifi dhcp 198.51.100.20 info 198.51.100.20 ssid .* transport WifiInfo ethernet null\$' $A"
-  else chk "no Wi-Fi device: no FEATURE_WIFI, no WifiManager to an app" "grep -q 'SYS multinet wifi manager none feature false\$' $A"; fi
+  # WifiService (step wifi): the world has Wi-Fi on every desktop (F-R24); NetworkManager's Wi-Fi device here is wlan0
+  chk "WifiManager: the Wi-Fi network's addresses and WifiInfo, though ethernet is the default network" "grep -q 'SYS multinet wifi dhcp 198.51.100.20 info 198.51.100.20 ssid .* transport WifiInfo ethernet null\$' $A"
   chk "TestNetworkManager: refused to an app (SecurityException)" "grep -q 'SYS multinet testnet denied .*MANAGE_TEST_NETWORKS' $A"
-  if [ $W = true ]; then
-    chk "an app (target Q+): no saved networks to it, no radio switch; VpnService.prepare asks for consent" "grep -q 'SYS multinet wifi saved 0 enable false vpn com.android.vpndialogs/.ConfirmDialog\$' $A"
-  else chk "VpnService.prepare asks an app for consent" "grep -q 'SYS multinet wifi none vpn com.android.vpndialogs/.ConfirmDialog\$' $A"; fi
+  chk "an app (target Q+): no saved networks to it, no radio switch; VpnService.prepare asks for consent" "grep -q 'SYS multinet wifi saved 0 enable false vpn com.android.vpndialogs/.ConfirmDialog\$' $A"
   world_end
 fi
 if [ "$3" != in ]; then   # a user namespace with our uid and a network namespace of its own; the router in another one
