@@ -125,7 +125,9 @@ sh activity force-stop $P2 >> $O/drive.txt 2>&1
 # the desktop's default camera: the user names the second, it is cameras 0 and 1; then the first again
 wpctl set-default $(nodeid ahl-two) >> $O/drive.txt 2>&1
 for i in $(seq 100); do grep -aq "the desktop's default camera AHL-two is the first" $WL/vendor.camera.provider-ext.log 2>/dev/null && break; sleep 0.1; done; sleep 1
-pw-metadata -n default 0 default.video.source > $O/default-set.txt 2>&1
+# (pw-metadata reads once: it ends at its core's sync, which may come before the properties of the metadata, whose owner is
+# WirePlumber, another client: 19.12. under load "Found" without the value. The value is read until it is there, 10 s at most)
+for i in $(seq 50); do pw-metadata -n default 0 default.video.source > $O/default-set.txt 2>&1; grep -q 'ahl-two' $O/default-set.txt && break; sleep 0.2; done
 run default list
 wpctl set-default $(nodeid ahl-mjpg) >> $O/drive.txt 2>&1
 for i in $(seq 100); do grep -aq "the desktop's default camera AHL-mjpg is the first" $WL/vendor.camera.provider-ext.log 2>/dev/null && break; sleep 0.1; done; sleep 1
@@ -170,6 +172,9 @@ world_stop
 kill $(cat $O/cam-*.pid) 2>/dev/null
 cp $WL/vendor.camera.provider-ext.log $O/hal.log 2>/dev/null
 G=$O/granted.log
+# held FILE ENDS IDS: the app's device ended (ERE ENDS) and only frames of the requests in flight came after (at most the camera's
+# pipeline depth: cameraservice tells the client before it closes the device, Modes.hold), the camera ids then (ERE IDS)
+held() { grep -E "CAM held ($2) frames after [0-9]+ in flight at most [0-9]+ ids $3\$" $1 | sed -E 's/.* frames after ([0-9]+) in flight at most ([0-9]+) .*/\1 \2/' | awk '$1 <= $2 {f = 1} END {exit !f}'; }
 chk "cameraserver's cameras are those of AOSP's external camera HAL, started through the camera helper" "grep -q 'hals: started vendor.camera.provider-ext ' $O/broker.log && grep -aq 'ahl_camera: camera 0: AHL-raw' $O/hal.log && grep -aq 'ahl_camera: camera 1: AHL-raw' $O/hal.log"
 chk "a world that starts without a camera has no camera of its own: no feature camera or camera.front, none listed (camera.external and camera.any: the device takes cameras)" "grep -q 'CAM feature camera false' $O/nocam.log && grep -q 'CAM feature camera.front false' $O/nocam.log && grep -q 'CAM feature camera.external true' $O/nocam.log && grep -q 'CAM feature camera.any true' $O/nocam.log && ! grep -q 'CAM id ' $O/nocam.log && grep -q 'CAM done' $O/nocam.log"
 chk "the app lists the camera as two, ids 0 and 1 (the world started with it: the features camera, camera.front, camera.any and camera.external)" "grep -q 'CAM feature camera.any true ids \[0, 1\]' $G && grep -q 'CAM feature camera.external true' $O/list.log && grep -q 'CAM feature camera true' $O/list.log && grep -q 'CAM feature camera.front true' $O/list.log"
@@ -220,11 +225,11 @@ chk "the old camera API on the front camera (index 1): preview frames with the t
 chk "back and front are one camera, conflicting devices: an app that holds one is refused the other (onError ERROR_MAX_CAMERAS_IN_USE), the one it holds streams on" "grep -q 'CAM front error 2' $O/both.log && grep -qE 'CAM back still open frames after [1-9][0-9]' $O/both.log"
 chk "no camera extensions (none of a vendor)" "grep -q 'CAM extensions \[\]' $G"
 chk "no step of the run failed" "! grep -q 'CAM FAIL' $G"
-chk "a camera that goes while it is used: the app's device ends, the list is empty" "grep -qE 'CAM held (disconnected|error 4) frames after 0 ids \[\]' $O/gone.log && grep -qE 'CAM device (CameraAccessException|IllegalStateException)' $O/gone.log"
+chk "a camera that goes while it is used: the app's device ends (no frame after but those in flight), the list is empty" "held $O/gone.log 'disconnected|error 4' '\\[\\]' && grep -qE 'CAM device (CameraAccessException|IllegalStateException)' $O/gone.log"
 chk "... and the camera that comes is listed" "grep -q 'CAM ids later \[0, 1\]' $O/gone.log"
 chk "a camera with Motion-JPEG frames (as USB cameras): preview and still with the test picture" "grep -qE 'CAM preview results [0-9]+ .* pattern ok' $O/mjpg.log && grep -qE 'CAM jpeg [0-9]+ bytes image 640x480 .* pattern ok' $O/mjpg.log && grep -aq 'streams 640x480 at 30/1 as Motion-JPEG' $O/hal.log"
 chk "a second process of the app, a service behind its activity, is refused the camera the activity's process holds (AOSP's rule by the clients' processes: CAMERA_IN_USE), the holder streams on" "grep -q 'CAM other .*CameraAccessException: CAMERA_IN_USE' $O/evict.log && grep -qE 'CAM held until the end frames after [1-9]' $O/evict.log"
-chk "another app (another uid) that opens the camera in use gets it, the holder is disconnected" "grep -qE '^([0-9]+) [0-9]+\$' $O/uids.txt && ! grep -qE '^([0-9]+) \1\$' $O/uids.txt && grep -qE 'CAM holding 0 frames [1-9]' $O/uid-other.log && grep -q 'CAM closed, still running' $O/uid-other.log && grep -q 'CAM held disconnected frames after 0' $O/uid.log"
+chk "another app (another uid) that opens the camera in use gets it, the holder is disconnected (no frame after but those in flight)" "grep -qE '^([0-9]+) [0-9]+\$' $O/uids.txt && ! grep -qE '^([0-9]+) \1\$' $O/uids.txt && grep -qE 'CAM holding 0 frames [1-9]' $O/uid-other.log && grep -q 'CAM closed, still running' $O/uid-other.log && held $O/uid.log disconnected '.*'"
 campid_checks $O
 chk "two cameras: the first stays cameras 0 and 1, the second is an external camera with its sizes" "grep -q 'CAM id 0 facing 1 sizes \[640x480\]' $O/two.log && grep -q 'CAM id 1 facing 0 sizes \[640x480\]' $O/two.log && grep -q 'CAM id 3 facing 2 sizes \[320x240\]' $O/two.log && [ \$(grep -c 'CAM id ' $O/two.log) = 3 ]"
 chk "another app (another uid) in front opens the external camera (3) while the app streams camera 0: it gets it, the app is disconnected (AOSP's rule: each external camera costs 100 of 100)" "grep -qE 'CAM holding 3 frames [1-9]' $O/share-other.log && grep -q 'CAM shared still open frames after [1-9]' $O/share-other.log && grep -q 'CAM shared disconnected' $O/share.log"
