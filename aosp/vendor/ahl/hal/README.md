@@ -293,6 +293,25 @@ gives null), as on a device without them, and VOICE_COMMUNICATION records withou
 sound themselves (WebRTC in the app) are unaffected; an echo canceller of the desktop's sound server (PipeWire's
 echo-cancel module, if the user loads one) works below the world. Part `sys` checks it.
 
+## No HAL at all: Wi-Fi (a named deviation of AHL 8.3 §8, decision F-R24 of 19.12.2026)
+
+AOSP's Wi-Fi stack runs the radio itself (wificond, wpa_supplicant, the Wi-Fi HAL). On a desktop NetworkManager runs it, so
+there is no HAL: `WifiService` is AOSP's with one patch (`packages-modules-Wifi-0001`, externally managed Wi-Fi), which the
+broker's `ahl.HostWifi` tells NetworkManager's state, connection, scans and saved networks.
+
+| A device | Here |
+|---|---|
+| `android.hardware.wifi` where the device has Wi-Fi | on every desktop (`PRODUCT_COPY_FILES`), also without a Wi-Fi device: **the named deviation**. A desktop without one is a device whose Wi-Fi is off. Reason: Google Play implies the feature from `ACCESS_WIFI_STATE` and `CHANGE_WIFI_STATE` and offers such apps no device without it (JW Library, round R24: Play answers the world's profile without the feature with no version, with it with the app); apps written for phones take Wi-Fi for granted |
+| Wi-Fi on or off: the user's switch | NetworkManager's radio and its Wi-Fi devices: enabled while the radio is on and it runs a Wi-Fi device, else disabled; without NetworkManager a wireless interface that is up |
+| without a Wi-Fi device | `WifiManager` there, state disabled, no connection or DHCP info, no scan results, an app's scan refused, no saved networks (NetworkManager's saved Wi-Fi connections are no networks of a device without Wi-Fi) |
+| an app or Settings switches Wi-Fi | refused, as on a managed device: the user restrictions `DISALLOW_CHANGE_WIFI_STATE`, `DISALLOW_CONFIG_WIFI`, `DISALLOW_ADD_WIFI_CONFIG` (decision W1 of 14.12.2026); without a device it stays off |
+
+Expected CTS consequences (the feature makes the Wi-Fi tests applicable on a desktop without a Wi-Fi device): `CtsWifiTestCases`
+and the Wi-Fi parts of `CtsNetTestCases` that need a connection, scans, `setWifiEnabled` of the shell or saved networks fail
+there or are skipped by their own checks (`assumeTrue` of a connected Wi-Fi); none is relabelled "not applicable" (8.3 §11).
+They are "deliberately not supported" where they switch Wi-Fi (as `data/cts-exceptions.txt` names it for W1), "technically
+open" otherwise. Tests: parts `wifi` (a desktop without a Wi-Fi device: off), `sysnet`, `net2` (with one), `contract` (the feature).
+
 ## NFC: none (a named limit)
 
 Android's NFC HAL (`android.hardware.nfc`, `INfc`) is at the controller: it carries NCI packets between the NFC service and

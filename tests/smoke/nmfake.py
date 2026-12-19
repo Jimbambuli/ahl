@@ -8,7 +8,8 @@ point "ahl-test" and an open one, "ahl-open"; RequestScan: a scan that ends afte
 connection for each device (Settings), ActivateConnection; the radio switch WirelessEnabled (Set): off, the Wi-Fi
 connection ends, on again, it is active again. A state may carry "+portal" (NetworkManager's connectivity check finds a
 captive portal: Connectivity 2), "+metered" (the active devices metered: Metered 1) and "+radiooff" (WirelessEnabled off
-from the desktop's switch; a state without it turns it on again). An active connection has a DHCPv4 lease (DHCP4Config).
+from the desktop's switch; a state without it turns it on again) and "+nowifi" (a desktop without a Wi-Fi device: GetDevices
+without wlan0, its saved connection stays, as NetworkManager keeps one; with "ethernet" only). An active connection has a DHCPv4 lease (DHCP4Config).
 usage: nmfake.py CONTROLFILE [host]"""
 import os, socket, subprocess, sys
 from gi.repository import Gio, GLib
@@ -173,8 +174,10 @@ for s in STATES.values():
     if s['type'] == '802-11-wireless':
         conn.register_object(P + '/Devices/%d' % s['n'], WIRELESS_XML, wireless_call, None, None)
 
-def devices():   # the devices of the state's setup
+def setup():   # the state's setup: its devices and their saved connections
     return [STATES[k] for k in (['wifi'] if cur[0] == 'wifi' else ['ethernet', 'wifi-metered'])]
+def devices():   # the devices of the state's setup ("+nowifi": no Wi-Fi device)
+    return [s for s in setup() if not ('nowifi' in flags() and s['type'] == '802-11-wireless')]
 NM_XML = Gio.DBusNodeInfo.new_for_xml('''<node><interface name="org.freedesktop.NetworkManager">
 <method name="GetDevices"><arg type="ao" direction="out"/></method>
 <method name="GetDeviceByIpIface"><arg type="s" direction="in"/><arg type="o" direction="out"/></method>
@@ -201,7 +204,7 @@ SET_XML = Gio.DBusNodeInfo.new_for_xml('''<node><interface name="org.freedesktop
 <method name="GetSettings"><arg type="a{sa{sv}}" direction="out"/></method></interface></node>''').interfaces
 def settings_call(c, sender, path, iface, method, params, inv):
     if method == 'ListConnections':
-        return inv.return_value(GLib.Variant('(ao)', ([saved(s) for s in devices()],)))
+        return inv.return_value(GLib.Variant('(ao)', ([saved(s) for s in setup()],)))
     s = next(s for s in STATES.values() if saved(s) == path)
     d = {'connection': {'id': GLib.Variant('s', s['iface'] + '-' + str(s['n'])), 'type': GLib.Variant('s', s['type']),
                         'uuid': GLib.Variant('s', '00000000-0000-4000-8000-%012d' % s['n']), 'interface-name': GLib.Variant('s', s['iface'])}}

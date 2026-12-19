@@ -69,6 +69,15 @@ PRODUCT_COPY_FILES += \
 PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.hardware.faketouch.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.faketouch.xml
 
+# Wi-Fi (android.hardware.wifi), on every desktop: a named deviation of AHL 8.3 §8 (owner's decision F-R24 of 19.12.2026).
+# The desktop's NetworkManager runs the radio (no wificond, supplicant or Wi-Fi HAL in the world); WifiService reports its
+# Wi-Fi as externally managed (packages-modules-Wifi-0001, ahl.HostWifi). A desktop without a Wi-Fi device is a device whose
+# Wi-Fi is off: WifiManager there, disabled, no scan results, no saved networks, and Android cannot switch it on. Apps that
+# take Wi-Fi for granted (Google Play implies the feature from ACCESS_WIFI_STATE and CHANGE_WIFI_STATE) are offered and run
+# as on a device with Wi-Fi switched off (vendor/ahl/hal/README.md)
+PRODUCT_COPY_FILES += \
+    frameworks/native/data/etc/android.hardware.wifi.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.wifi.xml
+
 # Cameras (AHL 8.3 §8): the desktop's, which come and go as external cameras do (AOSP's external camera HAL). A device that
 # takes external cameras declares it so, with or without one connected (android.hardware.camera.external.xml: the features
 # camera.external and camera.any). The features of a camera on the back and on the front are the world's at its start, if

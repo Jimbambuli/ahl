@@ -246,8 +246,8 @@ final class SystemServices {
             android.os.ServiceManager.addService(android.content.Context.NETWORK_POLICY_SERVICE, networkPolicy);
         });
         steps.put("wifi", () -> {
-            // SystemServer :2203-2213: WifiService first, then WifiScanningService, with FEATURE_WIFI (device-world.sh declares it
-            // when the desktop has a Wi-Fi device); RTT, Aware, Direct and USD only with their features, which are not declared
+            // SystemServer :2203-2213: WifiService first, then WifiScanningService, with FEATURE_WIFI (the product declares it on
+            // every desktop: off without a Wi-Fi device, ahl.HostWifi); RTT, Aware, Direct and USD only with their features, which are not declared
             if (!ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_WIFI)) return;
             String jar = "/apex/com.android.wifi/javalib/service-wifi.jar";
             ssm.startServiceFromJar("com.android.server.wifi.WifiService", jar);

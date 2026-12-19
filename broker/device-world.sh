@@ -45,14 +45,6 @@ if [ -f $S ]; then mkdir -p $WP/product/priv-app/AhlSettings $WP/product/etc/per
   # the world's build number (below): another starter app is a system update
   cp -p $S $WP/product/priv-app/AhlSettings/AhlSettings.apk; SI=$(sha256sum < $S | cut -c1-16)
   cp $B/etc/permissions/privapp-permissions-ahl-settings.xml $WP/product/etc/permissions/; fi
-# Wi-Fi (AHL 8.3 §8, §9): the hardware feature android.hardware.wifi (frameworks/native/data/etc/android.hardware.wifi.xml)
-# when the desktop has a Wi-Fi device (a wireless interface, as HostNetwork tells Wi-Fi from Ethernet), else none, as a device
-# without Wi-Fi. With it SystemServer starts WifiService (data/system-services.txt, step wifi). The desktop's NetworkManager
-# runs the device: no wificond, supplicant or Wi-Fi HAL in the world
-for n in /sys/class/net/*; do
-  if [ -d $n/wireless ] || grep -qx DEVTYPE=wlan $n/uevent 2> /dev/null; then mkdir -p $WP/product/etc/permissions
-    printf '<permissions>\n    <feature name="android.hardware.wifi" />\n</permissions>\n' > $WP/product/etc/permissions/android.hardware.wifi.xml; break; fi
-done
 # Sensors (AHL 8.3 §8): the sensors the desktop has now (iio-sensor-proxy, and SensorFW's magnetometer where SensorFW runs,
 # read by the sensors helper native/sensors.c) are those the world starts with: the list of its sensors HAL (box.sh hal reads
 # V/sensors) and the hardware features of the light and the proximity sensor and of the magnetometer, the compass

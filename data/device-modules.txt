@@ -81,6 +81,8 @@ framework_compatibility_matrix.8.xml framework_compatibility_matrix.202404.xml f
 vendor/etc/permissions/android.software.freeform_window_management.xml vendor/etc/permissions/ahl_desktop.xml
 # touch emulation: the desktop's pointer drives the touch screen device (the product's PRODUCT_COPY_FILES)
 vendor/etc/permissions/android.hardware.faketouch.xml
+# Wi-Fi on every desktop, off without a Wi-Fi device (the product's PRODUCT_COPY_FILES; vendor/ahl/hal/README.md)
+vendor/etc/permissions/android.hardware.wifi.xml
 # the features of app widgets, autofill and Credential Manager (the product's PRODUCT_COPY_FILES: SystemServer starts their
 # services with them)
 vendor/etc/permissions/android.software.app_widgets.xml vendor/etc/permissions/android.software.autofill.xml vendor/etc/permissions/android.software.credentials.xml
