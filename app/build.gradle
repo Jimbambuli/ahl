@@ -13,6 +13,11 @@ String buildCommit(File dir) {
     }
 }
 
+// the key the app is signed with: AHL_SETTINGS_KEYSTORE (a PKCS12 key store), AHL_SETTINGS_KEY_ALIAS and
+// AHL_SETTINGS_KEY_PASSWORD_FILE (a file with the store's and the key's password); runtime/make-ahl makes one per build
+// machine. Without them: Gradle's debug key of the user (~/.android/debug.keystore)
+String keyStore = System.getenv("AHL_SETTINGS_KEYSTORE")
+
 android {
     namespace "io.github.jimbambuli.ahl.settings"
     compileSdk 36
@@ -23,6 +28,18 @@ android {
         versionCode 909
         versionName "0.9.9-dev"
         resValue "string", "build_commit", buildCommit(rootDir)   // shown in the About dialog
+    }
+    if (keyStore) {
+        signingConfigs {
+            ahl {
+                storeFile file(keyStore)
+                storeType "pkcs12"
+                storePassword new File(System.getenv("AHL_SETTINGS_KEY_PASSWORD_FILE")).text.trim()
+                keyAlias System.getenv("AHL_SETTINGS_KEY_ALIAS") ?: "ahl-settings"
+                keyPassword storePassword
+            }
+        }
+        buildTypes.debug.signingConfig signingConfigs.ahl
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
