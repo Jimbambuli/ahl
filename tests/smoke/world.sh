@@ -63,7 +63,7 @@ world_bus() {   # a session bus of the test's own with its socket in OUTDIR, whi
 }
 
 world_start() {   # [BWRAP-ARGS...]: the world (and the desktop session's KWin); returns when the broker serves; it ends after
-  # WORLD_MAX_S seconds at the latest (default 180)
+  # WORLD_MAX_S seconds at the latest (default: the part's bound AHL_PART_LIMIT of build's guard, else 180)
   H=${WH:-$(mktemp -d /tmp/ahl-world.XXXXXX)}   # short: its sockets' paths have at most 108 bytes; WH: the data of a world before (a restart)
   if [ $WMODE = desktop ]; then
     # its log with KWin's decisions (activation, focus), as window.sh's
@@ -82,7 +82,7 @@ world_start() {   # [BWRAP-ARGS...]: the world (and the desktop session's KWin);
     for i in $(seq 300); do [ -S /dev/socket/logdr ] && break; sleep 0.1; done
     env -i /system/bin/logcat -b all > '$O'/logcat.txt 2>&1 &
     [ -z "$AHL_WORLD_IN" ] || $AHL_WORLD_IN &   # a part'"'"'s driver beside the broker (world_start --setenv AHL_WORLD_IN COMMAND)
-    for i in $(seq '$(( ${WORLD_MAX_S:-180} * 10 ))'); do [ -e '$O'/done ] && break; kill -0 $w || break; sleep 0.1; done
+    for i in $(seq '$(( ${WORLD_MAX_S:-${AHL_PART_LIMIT:-180}} * 10 ))'); do [ -e '$O'/done ] && break; kill -0 $w || break; sleep 0.1; done
     kill $w; wait $w' > $O/broker.log 2>&1 & BW=$!
   for i in $(seq 1200); do grep -q 'broker: serving /' $O/broker.log && break; kill -0 $BW 2>/dev/null || break; sleep 0.1; done
   export AHL_B=$B; . $B/layout.sh; ahl_layout $H; WL=$H/log
