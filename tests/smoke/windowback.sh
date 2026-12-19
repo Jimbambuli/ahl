@@ -130,9 +130,9 @@ fi
 NL=$(n "HELLO night false task $T1")
 if [ $C = kwin ]; then look 41,44,48 252,252,252 32,35,38 161,169,177 1; else look 1 "Adwaita Sans Bold 11"; fi
 bwait "desktop look \(changed .*\): (kde|gnome) dark" 10; bwait "$CAPL (kde|gnome) \(dark" 10; waitfor "HELLO night true task $T1" 10; sleep 2; shot dark
-DARK=$(px dark $((X + W / 2)) $((TOP + 2))); NIGHT=$(sh uimode night 2>&1 | tr -d '\r'); ND=$(n "HELLO night true task $T1")
+DARK=$(px dark $((X + W / 2)) $((TOP + 2))); NIGHT=$(sh uimode night 2>&1 | grep -o 'Night mode: [a-z]*'); ND=$(n "HELLO night true task $T1")
 look; bwait "desktop look \(changed .*\): (kde|gnome) light" 10; waitfor "HELLO night false task $T1" 10 $((NL + 1)); sleep 2; shot light2
-LIGHT2=$(px light2 $((X + W / 2)) $((TOP + 2))); DAY=$(sh uimode night 2>&1 | tr -d '\r'); NL2=$(( $(n "HELLO night false task $T1") - NL ))
+LIGHT2=$(px light2 $((X + W / 2)) $((TOP + 2))); DAY=$(sh uimode night 2>&1 | grep -o 'Night mode: [a-z]*'); NL2=$(( $(n "HELLO night false task $T1") - NL ))
 if [ $C = kwin ]; then   # Plasma's accent colour on the active title bar ([General] accentActiveTitlebar, AccentColor): the caption's
   LOOKX=$(printf '%s\n' "org.kde.kdeglobals.General accentActiveTitlebar s true" "org.kde.kdeglobals.General AccentColor s 61,174,233") look
   bwait "desktop look \(changed .*\): kde light, .* on #ff3daee9" 10; sleep 2; shot accent; ACCENT=$(px accent $((X + W / 2)) $((TOP + 2)))
