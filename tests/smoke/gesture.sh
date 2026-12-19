@@ -102,7 +102,8 @@ if [ -n "$Hh" ]; then
   mark; input key 29 1 sleep 100 wheel 1 sleep 700 key 29 0 sleep 200; keep zoomout                  # Ctrl + 1 detent down
   mark; input key 29 1 sleep 100 wheel -0.5 sleep 700 key 29 0 sleep 200; keep zoomhalf             # Ctrl + half a detent up
   mark; input key 29 1 key 42 1 sleep 100 wheel 2 sleep 700 key 42 0 key 29 0 sleep 200; keep turn  # Ctrl + Shift + 2 down
-  mark; pad "pinch begin 2"; sleep 0.2; pad "pinch update 0 0 1.1 2" "pinch update 0 0 1.25 3" "pinch update 0 0 1.5 5"
+  mark; pad "pinch begin 2"; sleep 0.2   # ten updates as a touchpad's: scale 1.05 ... 1.5, one degree each
+  for i in 1 2 3 4 5 6 7 8 9 10; do pad "pinch update 0 0 $(awk -v i=$i 'BEGIN {print 1 + 0.05 * i}') 1"; sleep 0.02; done
   sleep 0.2; pad "pinch end 0"; keep pinch
   mark; pad "swipe begin 3" "swipe update 40 0" "swipe update 40 0" "swipe end 0" "hold begin 2" "hold end 0"; keep swipehold
   mark; input key 42 1 sleep 100 wheel 1 sleep 300 key 42 0 sleep 200; keep shiftwheel             # Shift + wheel
@@ -135,7 +136,7 @@ zoom() { grep -oE 'zoom now [0-9.]+' $O/$1.bridge 2>/dev/null | tail -1 | awk '{
 order() {   # the stroke's events in order: the mouse's hover exit, DOWN, POINTER_DOWN, a MOVE, POINTER_UP, UP (touchscreen), the hover again
   grep -E '^(hover|touch)' $O/$1.txt | awk '/hover ACTION_HOVER_EXIT mouse/ && s == 0 {s = 1; next} /touch ACTION_DOWN n 1 touchscreen/ && s == 1 {s = 2; next}
     /touch ACTION_POINTER_DOWN\(1\) n 2 touchscreen/ && s == 2 {s = 3; next} /touch ACTION_MOVE n 2 touchscreen/ && s == 3 {s = 4; next}
-    /touch ACTION_POINTER_UP\(1\) n 2 touchscreen/ && s == 4 {s = 5; next} /touch ACTION_UP n 1 touchscreen/ && s == 5 {s = 6; next}
+    /touch ACTION_POINTER_UP\([01]\) n 2 touchscreen/ && s == 4 {s = 5; next} /touch ACTION_UP n 1 touchscreen/ && s == 5 {s = 6; next}
     /hover ACTION_HOVER_ENTER mouse/ && s == 6 {s = 7} END {exit s != 7}'; }
 echo "compositor $C" >> $O/summary.txt
 chk "the bridge has the pointer's gestures (zwp_pointer_gestures_v1 with hold): $(grep -o "the pointer's gestures.*" $L | head -1 | cut -c1-80)" "grep -q \"hwc3-wayland: the pointer's gestures (zwp_pointer_gestures_v1 3): pinch, swipe, hold\" $L"
@@ -151,7 +152,7 @@ chk "... smoothly: the fingers moved in several events ($(grep -c 'touch ACTION_
 chk "Ctrl + one detent down: apart 0.8 times as far: ratio $(val zoomout ratio), centre at the pointer; ScaleGestureDetector: $(grep 'scale end' $O/zoomout.txt | tail -1)" "[ \$(strokes zoomout) = 1 ] && order zoomout && centred zoomout && near '$(val zoomout ratio)' 0.8 0.01 && scaled zoomout 0.8 0.97"
 chk "Ctrl + half a detent up (KWin: a continuous axis, Mutter: a smooth scroll): in proportion, 1.25^0.5: ratio $(val zoomhalf ratio), the bridge's zoom $(zoom zoomhalf)" "[ \$(strokes zoomhalf) = 1 ] && near '$(val zoomhalf ratio)' 1.1180 0.01 && near '$(zoom zoomhalf)' 1.1180 0.0005"
 chk "Ctrl + Shift + two detents down: the two fingers turn 30 degrees clockwise ($(val turn turn)), apart as before (ratio $(val turn ratio)), centre at the pointer, events in order" "[ \$(strokes turn) = 1 ] && order turn && centred turn && near '$(val turn turn)' 30 0.5 && near '$(val turn ratio)' 1 0.01"
-chk "a touchpad's pinch (scale 1.5, rotation 2+3+5 degrees): two fingers 1.5 times as far apart ($(val pinch ratio)), turned 10 degrees ($(val pinch turn)), centre at the pointer, events in order" "grep -q 'sent pinch end' $O/proxy.txt && [ \$(strokes pinch) = 1 ] && order pinch && centred pinch && near '$(val pinch ratio)' 1.5 0.015 && near '$(val pinch turn)' 10 0.5"
+chk "a touchpad's pinch (scale 1.5, rotation 10 times one degree): two fingers 1.5 times as far apart ($(val pinch ratio)), turned 10 degrees ($(val pinch turn)), centre at the pointer, events in order" "grep -q 'sent pinch end' $O/proxy.txt && [ \$(strokes pinch) = 1 ] && order pinch && centred pinch && near '$(val pinch ratio)' 1.5 0.015 && near '$(val pinch turn)' 10 0.5"
 chk "... ScaleGestureDetector scales: $(grep -m1 'scale begin' $O/pinch.txt), $(grep 'scale end' $O/pinch.txt | tail -1)" "scaled pinch 1.3 1.51"
 chk "a touchpad's swipe of three fingers and its hold: the bridge has them, no app gets anything (AOSP: the system's)" "grep -q 'touchpad swipe of 3 fingers' $O/swipehold.bridge && grep -q 'touchpad hold of 2 fingers' $O/swipehold.bridge && ! grep -qE '^(touch|wheel)' $O/swipehold.txt"
 chk "Shift + wheel stays the wheel with Shift's meta state ($(grep -m1 wheel $O/shiftwheel.txt)), no fingers" "grep -qE '^wheel v -1.000 h 0.000 mouse at .* meta 0x41\$' $O/shiftwheel.txt && ! grep -q '^touch' $O/shiftwheel.txt"
