@@ -254,16 +254,23 @@ final class SystemServices {
             ssm.startServiceFromJar("com.android.server.wifi.scanner.WifiScanningService", jar);
         });
         steps.put("bluetooth", () -> {
-            // SystemServer :1767-1776: with FEATURE_BLUETOOTH (device-world.sh declares it when the desktop's BlueZ has an
-            // adapter), else none, as a device without Bluetooth
-            if (!ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_BLUETOOTH)) {
-                D.log("broker: no Bluetooth service (the desktop had no Bluetooth adapter at the world's start)");
-                return;
-            }
+            // SystemServer :1767-1776: with FEATURE_BLUETOOTH, which the product declares on every desktop (a named deviation
+            // as Wi-Fi's, round R27)
+            if (!ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_BLUETOOTH)) return;
+            // What the desktop had at the world's start (device-world.sh): an adapter of BlueZ, and whether it is on
+            java.util.List<String> desktop = java.nio.file.Files.readAllLines(java.nio.file.Paths.get(System.getenv("AHL_RUN"), "device", "bluetooth"));
+            boolean adapter = desktop.contains("adapter");
+            // Without an adapter Android's Bluetooth is off and cannot be switched on: AOSP's user restriction
+            // DISALLOW_BLUETOOTH of the system user, which BluetoothManagerService reads before any start (its boot phase,
+            // enable and enableBle of an app, the shell or Settings: false, no state change, no stack bound), as on a
+            // managed device; set at every start without an adapter, cleared at a start with one (the system user's own
+            // restriction, a persistent one of UserManagerService; a device policy's is its own and stays)
+            ctx.getSystemService(android.os.UserManager.class).setUserRestriction(android.os.UserManager.DISALLOW_BLUETOOTH, !adapter,
+                    android.os.UserHandle.SYSTEM);
+            if (!adapter) D.log("broker: Bluetooth off: the desktop had no Bluetooth adapter at the world's start");
             // Android's Bluetooth follows the desktop's adapter: BluetoothManagerService switches on at the user's start
-            // when the setting says so (handleOnBootPhase), which is when the adapter is on now (device-world.sh)
-            boolean powered = java.nio.file.Files.readAllLines(java.nio.file.Paths.get(System.getenv("AHL_RUN"), "device", "bluetooth")).contains("powered");
-            android.provider.Settings.Global.putInt(ctx.getContentResolver(), android.provider.Settings.Global.BLUETOOTH_ON, powered ? 1 : 0);
+            // when the setting says so (handleOnBootPhase), which is when the adapter is on now
+            android.provider.Settings.Global.putInt(ctx.getContentResolver(), android.provider.Settings.Global.BLUETOOTH_ON, desktop.contains("powered") ? 1 : 0);
             ssm.startServiceFromJar("com.android.server.bluetooth.BluetoothService", "/apex/com.android.bt/javalib/service-bluetooth.jar");
         });
         steps.put("pacproxy", () -> android.os.ServiceManager.addService(android.content.Context.PAC_PROXY_SERVICE,

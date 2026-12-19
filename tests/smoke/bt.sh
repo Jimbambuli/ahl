@@ -20,7 +20,9 @@
 #    a duration and new data, none without the adapter's role peripheral); a GATT server (a central's reads and writes
 #    answered by the app, its subscription and a notification; the server's own connection to a device and its end); an app
 #    that ends leaves nothing of these at BlueZ; the profiles A2DP and Headset with nobody connected (a headset: part btaudio);
-#  - world b, no BlueZ at the start: no feature, no service, no adapter for an app; the same with bluetoothd there but no
+#  - world b, no BlueZ at the start: the features and the service all the same (a named deviation as Wi-Fi's, round R27),
+#    the adapter off; an app of a target SDK before 33 and the shell switch it on: refused (the user restriction
+#    DISALLOW_BLUETOOTH), no state change, the stack never bound, no helper started; the same with bluetoothd there but no
 #    adapter (world b2);
 #  - world a also: a GATT client with autoConnect, whose link the device drops, is connected again by the stack;
 #  - world c, the adapter off at the start: Android's Bluetooth is off; it follows the desktop's switch; an app of a target
@@ -207,21 +209,27 @@ world_stop
 cp $O/logcat.txt $O/a-logcat.txt; cp $O/broker.log $O/a-broker.log; mv $O/log $O/a-log
 fake_end
 
-# ---- world b: no BlueZ (no system bus at all)
+# ---- world b: no BlueZ (no system bus at all); world b2: bluetoothd without an adapter at the start. Bluetooth off; an app of
+# a target SDK before 33 and the shell switch it on: refused, nothing changes
+offworld() {   # W
+  INSTALL_ARGS=-g install_apks $B/bt.apk $B/bt3.apk
+  run $1-state $P recv,state 30; since > $O/$1-state.txt
+  mark $P; local n0=$N0
+  run $1-legacy $P3 legacyon; since > $O/$1-legacy.txt
+  sh bluetooth_manager enable > $O/$1-enable.txt 2>&1; echo "rc $?" >> $O/$1-enable.txt
+  remark $P $n0; none $1-nochange 'recv STATE_CHANGED' 5
+  run $1-state2 $P state 30; since > $O/$1-state2.txt
+  dumpsys bluetooth_manager > $O/$1-dumpsys-manager.txt 2>&1
+  dumpsys user > $O/$1-user.txt 2>&1
+  world_stop
+  cp $O/logcat.txt $O/$1-logcat.txt; cp $O/broker.log $O/$1-broker.log; mv $O/log $O/$1-log
+}
 world_start
-INSTALL_ARGS=-g install_apks $B/bt.apk
-run b-state $P state 30; since > $O/b-state.txt
-dumpsys bluetooth_manager > $O/b-dumpsys-manager.txt 2>&1
-world_stop
-cp $O/broker.log $O/b-broker.log; mv $O/log $O/b-log
+offworld b
 
-# ---- world b2: bluetoothd without an adapter at the start
 fake fake-b2.log noadapter
 world_start --setenv DBUS_SYSTEM_BUS_ADDRESS unix:path=$O/sysbus
-INSTALL_ARGS=-g install_apks $B/bt.apk
-run b2-state $P state 30; since > $O/b2-state.txt
-world_stop
-cp $O/broker.log $O/b2-broker.log; mv $O/log $O/b2-log
+offworld b2
 fake_end
 
 # ---- world c: the adapter off at the start
@@ -339,10 +347,12 @@ chk "an app ends in the middle of its scan: the world's discovery at BlueZ ends,
 chk "the desktop switches the adapter off: Android's Bluetooth goes off (STATE_OFF, broadcast); on: on again" "stepped desktop-off && grep -q 'BT state 10 enabled false' $O/a-off.txt && stepped desktop-on"
 chk "bluetoothd ends and comes back: off, then on with name and devices again; no crash of the stack, the system or the helper" "stepped bluez-gone && stepped bluez-back && grep -q 'BT state 12 enabled true' $O/a-back.txt && grep -q 'BT try bonded = \[C0:00:00:00:00:01 ' $O/a-back.txt && ! grep -aqE 'FATAL EXCEPTION|hals: ahl_bluetooth exited' $O/a-logcat.txt $O/a-broker.log"
 chk "Android's own off and on: the world's session ends and begins; the desktop's adapter is never switched off" "stepped android-off && stepped android-on && ! grep -qE '^Set $HCI Powered (False|false)' $O/fake-a.log $O/fake-c.log"
-chk "bluetoothd without an adapter at the start: neither feature nor service, no adapter for an app, no helper started" "grep -q 'BT features false false adapter false' $O/b2-state.txt && grep -q 'broker: no Bluetooth service' $O/b2-broker.log && ! grep -q 'hals: started ahl_bluetooth' $O/b2-broker.log && grep -q 'GetManagedObjects' $O/fake-b2.log"
+chk "bluetoothd without an adapter at the start: the same as without BlueZ (the fake's adapters were asked for)" "grep -q 'BT features true true adapter true' $O/b2-state.txt && grep -q 'BT state 10 enabled false' $O/b2-state2.txt && grep -q 'BT legacy enable false' $O/b2-legacy.txt && grep -q '^rc 255' $O/b2-enable.txt && stepped b2-nochange && grep -q 'broker: Bluetooth off' $O/b2-broker.log && ! grep -aq 'AhlBluetooth: state' $O/b2-logcat.txt && ! grep -q 'hals: started ahl_bluetooth' $O/b2-broker.log && grep -q 'GetManagedObjects' $O/fake-b2.log"
 chk "a switch-on for BLE alone (enableBLE) with the desktop's adapter off: the adapter stays off, Android's Bluetooth too (its setting followed the desktop's switch-off)" "grep -q 'BT enableBLE true' $O/c-ble-app.txt && grep -qx 'powered-on 0' $O/c-ble.txt && grep -qx 0 $O/c-ble.txt && stepped c-ble-off && grep -aq 'a switch-on for BLE alone: the desktop.s Bluetooth adapter stays off' $O/c-logcat.txt"
 chk "a GATT client with autoConnect: connected; the device drops the link, the stack connects again" "stepped auto-up && stepped auto-lost && stepped auto-again"
-chk "no BlueZ at the start: neither feature nor service, no adapter for an app, no helper started" "grep -q 'BT features false false adapter false' $O/b-state.txt && grep -q \"Can't find service: bluetooth_manager\" $O/b-dumpsys-manager.txt && grep -q 'broker: no Bluetooth service' $O/b-broker.log && ! grep -q 'hals: started ahl_bluetooth' $O/b-broker.log"
+chk "no BlueZ at the start: the features and the service all the same (a named deviation as Wi-Fi's, round R27), the adapter there and off" "grep -q 'BT features true true adapter true' $O/b-state.txt && grep -q 'BT state 10 enabled false' $O/b-state.txt && grep -q 'Bluetooth Status' $O/b-dumpsys-manager.txt && grep -q 'broker: Bluetooth off: the desktop had no Bluetooth adapter' $O/b-broker.log"
+chk "... an app of a target SDK before 33 and the shell switch it on: refused before any state change (the user restriction DISALLOW_BLUETOOTH), off still" "grep -q 'BT legacy enable false' $O/b-legacy.txt && grep -q '^rc 255' $O/b-enable.txt && stepped b-nochange && grep -q 'BT state 10 enabled false' $O/b-state2.txt && grep -q 'no_bluetooth' $O/b-user.txt"
+chk "... the stack app never bound, no helper started, no crash, no restart of the stack" "! grep -aq 'AhlBluetooth: state' $O/b-logcat.txt && ! grep -aqE 'BLE_TURNING_ON|Recovery [0-9]+ scheduled|FATAL EXCEPTION' $O/b-logcat.txt && ! grep -q 'hals: started ahl_bluetooth' $O/b-broker.log"
 chk "the adapter off at the start: the feature and the adapter are there, Android's Bluetooth is off (the setting follows the desktop)" "grep -q 'BT features true true adapter true' $O/c-state.txt && grep -q 'BT state 10 enabled false' $O/c-state.txt && grep -qx 0 $O/c-setting.txt"
 chk "... the desktop switches it on: Android's Bluetooth goes on; off: off" "stepped c-desktop-on && stepped c-desktop-off"
 chk "an app of a target SDK before 33 switches Bluetooth on as on a device: the desktop's adapter goes on (decision of 15.12.2026)" "grep -q 'BT legacy enable true' $O/c-legacy.txt && stepped c-legacy-on && [ \"\$(cat $O/c-legacy-set.txt)\" -ge 1 ] && [ \"\$(cat $O/c-legacy-sets.txt)\" = \"\$(cat $O/c-legacy-set.txt)\" ]"

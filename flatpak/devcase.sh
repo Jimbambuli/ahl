@@ -186,9 +186,9 @@
 #   bt     the desktop's Bluetooth (AHL 8.3 §8, named exception Bluetooth): a fake BlueZ (tests/smoke/btfake.py) with an
 #          adapter that is on and its devices on a test bus, which Flatpak proxies as the system bus. The manifest has the
 #          right to talk to org.bluez and no Bluetooth sockets (--allow=bluetooth); started without the right for this run alone
-#          (flatpak run --system-no-talk-name=org.bluez, as a user's override would) the world is a device without Bluetooth
-#          (no feature, no service, no adapter for an app, nothing fails). Then the same installation started with the
-#          manifest's rights: the app has the adapter (on, the desktop's name, its bonded device), an LE scan finds the
+#          (flatpak run --system-no-talk-name=org.bluez, as a user's override would) the world is a device whose Bluetooth
+#          is off and cannot be switched on (the features, the service and the adapter there, round R27; nothing fails,
+#          the stack is not bound). Then the same installation started with the manifest's rights: the app has the adapter (on, the desktop's name, its bonded device), an LE scan finds the
 #          device with the filter's service, the app reaches no system bus and opens no Bluetooth socket; BlueZ pairs for
 #          it (the world's own pairing, kept in its data) and it is a GATT client of a device; BlueZ's calls reach the
 #          world through the bus proxy: RFCOMM connections handed over, an advertisement, a GATT service a central uses ; a
@@ -734,7 +734,7 @@ case $C in
       "grep -q '^dialog $ID [^ ]* $d no' $FL && grep -q 'USB permission $d granted false' $O/app.txt && grep -q 'USB open $d null' $O/app.txt && [ \$(grep -c '^dialog' $FL) = 1 ]";;
   bt)
     chk "the manifest has the right to talk to org.bluez, and no Bluetooth sockets" "grep -q 'org.bluez=talk' $O/permissions.txt && ! grep -qi 'features=.*bluetooth' $O/permissions.txt"
-    chk "started with --system-no-talk-name=org.bluez: the world is a device without Bluetooth: no feature, no service, no adapter for an app, no helper's service started" "grep -q 'BT features false false adapter false' $O/app.txt && grep -q \"Can't find service: bluetooth_manager\" $O/manager.txt && grep -q 'broker: no Bluetooth service' $O/broker.log && ! grep -q 'hals: started ahl_bluetooth' $O/broker.log"
+    chk "started with --system-no-talk-name=org.bluez: the world's Bluetooth is off and cannot be switched on (the features all the same, a named deviation as Wi-Fi's, round R27), the stack never bound, no helper's service started" "grep -q 'BT features true true adapter true' $O/app.txt && grep -q 'BT state 10 enabled false' $O/app.txt && grep -q 'Bluetooth Status' $O/manager.txt && grep -q 'broker: Bluetooth off' $O/broker.log && ! grep -q 'hals: started ahl_bluetooth' $O/broker.log"
     chk "started with the manifest's rights: BluetoothManagerService binds AHL's stack app, which reaches BlueZ through the service ahl.bluetooth and the Bluetooth helper (the Flatpak's, built against its runtime)" "grep -q 'Bluetooth Status' $O/manager2.txt && grep -q 'hals: started ahl_bluetooth ' $O/broker2.log && grep -aq 'AhlBluetooth: state BLE_TURNING_ON -> BLE_ON' $O/logcat2.txt"
     chk "... an app has the adapter: on, the desktop's name, its bonded device" "grep -q 'BT features true true adapter true' $O/app2.txt && grep -q 'BT state 12 enabled true' $O/app2.txt && grep -q 'BT try name = Computer' $O/app2.txt && grep -q 'BT try bonded = \[C0:00:00:00:00:01 Pulse ' $O/app2.txt"
     chk "... an LE scan with a filter finds the device with the service, BlueZ discovered for it and stopped" "grep -qE 'BT scan C0:00:00:00:00:01 rssi -6[01] name Pulse ' $O/app2.txt && grep -q \"SetDiscoveryFilter  {'Transport': 'le', 'DuplicateData': True}\" $O/btfake.log && grep -q ' StopDiscovery' $O/btfake.log"
