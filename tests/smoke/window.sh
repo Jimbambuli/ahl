@@ -70,17 +70,17 @@ printf '[Windows]\nFocusStealingPreventionLevel=2\n' > $XDG_CONFIG_HOME/kwinrc
 # has its token)
 policy() { printf "[org/gnome/desktop/wm/preferences]\nfocus-new-windows='%s'\n" $1 > $XDG_CONFIG_HOME/glib-2.0/settings/keyfile; }
 policy smart
+# The compositor presents at its output's rate and draws the screenshots only with the CPU time it needs (under load a test's
+# Mutter at nice 19 among the test's processes presented slower than 144 Hz, and the app followed it): as a desktop's
+# compositor it gets its share first, in a scope of the user's own (systemd --user, the cpu controller is delegated) with a
+# high CPU weight, out of the test's cgroup. The product is the same; without a user manager it runs as before (compositor.txt)
+UR=/run/user/$(id -u); MS=()
+if env XDG_RUNTIME_DIR=$UR DBUS_SESSION_BUS_ADDRESS=unix:path=$UR/bus systemd-run --user --scope -q -p CPUWeight=1000 true > /dev/null 2>&1; then
+  MS=(env XDG_RUNTIME_DIR=$UR DBUS_SESSION_BUS_ADDRESS=unix:path=$UR/bus systemd-run --user --scope -q -p CPUWeight=1000 -p CollectMode=inactive-or-failed
+    env XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS); fi
 if [ $C = kwin ]; then
-  QT_LOGGING_RULES="kwin_core.debug=true" KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen --socket ahlwin --width 1600 --height 1400 > $O/kwin.log 2>&1 & KP=$!
+  QT_LOGGING_RULES="kwin_core.debug=true" KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 "${MS[@]}" kwin_wayland --virtual --no-lockscreen --socket ahlwin --width 1600 --height 1400 > $O/kwin.log 2>&1 & KP=$!
 else
-  # Mutter presents at its monitor's rate only with the CPU time it needs (under load a test's Mutter at nice 19 among the
-  # test's processes presented slower than 144 Hz, and the app followed it): as a desktop's compositor it gets its share
-  # first, in a scope of the user's own (systemd --user, the cpu controller is delegated) with a high CPU weight, out of
-  # the test's cgroup. The product is the same; without a user manager it runs as before (compositor.txt)
-  UR=/run/user/$(id -u); MS=()
-  if env XDG_RUNTIME_DIR=$UR DBUS_SESSION_BUS_ADDRESS=unix:path=$UR/bus systemd-run --user --scope -q -p CPUWeight=1000 true > /dev/null 2>&1; then
-    MS=(env XDG_RUNTIME_DIR=$UR DBUS_SESSION_BUS_ADDRESS=unix:path=$UR/bus systemd-run --user --scope -q -p CPUWeight=1000 -p CollectMode=inactive-or-failed
-      env XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS); fi
   MUTTER_DEBUG=focus,startup,prefs GSETTINGS_BACKEND=keyfile "${MS[@]}" mutter --headless --wayland --no-x11 --wayland-display ahlwin --virtual-monitor 1600x1400@${AHL_TEST_REFRESH:-60} > $O/kwin.log 2>&1 & KP=$!
 fi
 for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlwin ] && break; sleep 0.2; done

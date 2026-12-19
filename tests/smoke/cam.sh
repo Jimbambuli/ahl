@@ -37,9 +37,9 @@ world_pipewire
 # A test camera drops frames it could not send in time, as a camera does (max-lateness): without, a sink that was held up
 # sends its backlog at once and stops for good when its pool runs empty.
 SINK='pipewiresink mode=provide max-lateness=100000000 stream-properties=props,media.class=Video/Source,media.role=Camera'
-cam() {   # cam NAME PATTERN CAPS...: a test camera; its pid in OUTDIR/cam-NAME.pid
-  local n=$1 p=$2; shift 2
-  gst-launch-1.0 -q videotestsrc is-live=true pattern=$p ! "$@" ! $SINK,node.name=ahl-$n,node.description=AHL-$n client-name=ahl-$n >> $O/gst-$n.log 2>&1 &
+cam() {   # cam NAME PATTERN CAPS...: a test camera (with the CPU time it needs, as the desktop's: world_prio); its pid in OUTDIR/cam-NAME.pid
+  local n=$1 p=$2; shift 2; world_prio
+  "${WP[@]}" gst-launch-1.0 -q videotestsrc is-live=true pattern=$p ! "$@" ! $SINK,node.name=ahl-$n,node.description=AHL-$n client-name=ahl-$n >> $O/gst-$n.log 2>&1 &
   echo $! > $O/cam-$n.pid
   for i in $(seq 100); do pw-cli ls Node 2>/dev/null | grep -q "ahl-$n" && break; sleep 0.1; done
 }
