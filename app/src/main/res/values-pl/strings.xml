@@ -44,6 +44,8 @@
     <string name="sdk_standard">Domyślnie</string>
     <string name="input">Wprowadzanie</string>
     <string name="mouse_as_touch">Mysz jako dotyk</string>
+    <string name="mouse_gestures">Skróty myszy jako gesty dotykowe</string>
+    <string name="mouse_gestures_hint">Ctrl + kółko powiększa dwoma palcami, Ctrl + Shift + kółko je obraca, wokół wskaźnika. Wyłączone: aplikacja dostaje kółko.</string>
     <string name="debug">Debugowanie</string>
     <string name="debug_hint">Tylko jedna aplikacja naraz, jak «Wybierz aplikację do debugowania» w opcjach programisty Androida. Android zatrzymuje aplikację; od następnego uruchomienia działa jako aplikacja do debugowania.</string>
     <string name="installing">Instalowanie…</string>

@@ -160,6 +160,8 @@ final class DetailPane {
 
         section(R.string.input);
         toggle(R.string.mouse_as_touch, s.mouseAsTouch(), on -> save(app.pkg(), "mouse", on ? "1" : null));
+        toggle(R.string.mouse_gestures, s.gestures(), on -> save(app.pkg(), "gestures", on ? null : "0"));
+        into.addView(secondary(a.getString(R.string.mouse_gestures_hint)));
 
         // the debug app of ActivityManager, as the developer options' «Select debug app»: one app at a time
         section(R.string.debug);

@@ -44,6 +44,8 @@
     <string name="sdk_standard">Standaard</string>
     <string name="input">Invoer</string>
     <string name="mouse_as_touch">Muis als aanraking</string>
+    <string name="mouse_gestures">Muissneltoetsen als aanraakgebaren</string>
+    <string name="mouse_gestures_hint">Ctrl + scrollwiel zoomt met twee vingers, Ctrl + Shift + scrollwiel draait ze, rond de aanwijzer. Uit: de app krijgt het scrollwiel.</string>
     <string name="debug">Debug</string>
     <string name="debug_hint">Eén app tegelijk, zoals «Foutopsporingsapp selecteren» in de ontwikkelaarsopties van Android. Android stopt de app; vanaf de volgende start draait hij als foutopsporingsapp.</string>
     <string name="installing">Installeren…</string>

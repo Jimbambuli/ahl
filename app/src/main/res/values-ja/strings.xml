@@ -44,6 +44,8 @@
     <string name="sdk_standard">標準</string>
     <string name="input">入力</string>
     <string name="mouse_as_touch">マウスをタッチとして使う</string>
+    <string name="mouse_gestures">マウスのショートカットをタッチ操作として使う</string>
+    <string name="mouse_gestures_hint">Ctrl + ホイールでポインタを中心に 2 本指でズーム、Ctrl + Shift + ホイールで回転します。オフ: アプリはホイールを受け取ります。</string>
     <string name="debug">デバッグ</string>
     <string name="debug_hint">Android の開発者向けオプションの「デバッグアプリを選択」と同じく、一度に 1 つのアプリだけです。Android はアプリを停止し、次回の起動からデバッグアプリとして実行します。</string>
     <string name="installing">インストール中…</string>

@@ -44,6 +44,8 @@
     <string name="sdk_standard">Padrão</string>
     <string name="input">Entrada</string>
     <string name="mouse_as_touch">Mouse como toque</string>
+    <string name="mouse_gestures">Atalhos do mouse como gestos de toque</string>
+    <string name="mouse_gestures_hint">Ctrl + roda amplia com dois dedos, Ctrl + Shift + roda os gira, em torno do ponteiro. Desativado: o app recebe a roda.</string>
     <string name="debug">Depuração</string>
     <string name="debug_hint">Um app por vez, como «Selecionar app de depuração» nas opções do desenvolvedor do Android. O Android encerra o app; a partir da próxima inicialização ele roda como app de depuração.</string>
     <string name="installing">Instalando…</string>

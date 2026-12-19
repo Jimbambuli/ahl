@@ -44,6 +44,8 @@
     <string name="sdk_standard">Predefinito</string>
     <string name="input">Input</string>
     <string name="mouse_as_touch">Mouse come tocco</string>
+    <string name="mouse_gestures">Scorciatoie del mouse come gesti touch</string>
+    <string name="mouse_gestures_hint">Ctrl + rotellina ingrandisce con due dita, Ctrl + Maiusc + rotellina le ruota, attorno al puntatore. Disattivato: l’app riceve la rotellina.</string>
     <string name="debug">Debug</string>
     <string name="debug_hint">Un\'app alla volta, come «Seleziona app di cui eseguire il debug» nelle opzioni sviluppatore di Android. Android chiude l\'app; dal prossimo avvio viene eseguita come app di debug.</string>
     <string name="installing">Installazione…</string>

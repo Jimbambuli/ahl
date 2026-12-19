@@ -44,6 +44,8 @@
     <string name="sdk_standard">默认</string>
     <string name="input">输入</string>
     <string name="mouse_as_touch">鼠标作为触摸</string>
+    <string name="mouse_gestures">将鼠标快捷方式用作触摸手势</string>
+    <string name="mouse_gestures_hint">Ctrl + 滚轮以指针为中心用两指缩放，Ctrl + Shift + 滚轮旋转。关闭：应用收到滚轮。</string>
     <string name="debug">调试</string>
     <string name="debug_hint">一次只能一个应用，与 Android 开发者选项中的“选择调试应用”相同。Android 会停止该应用；从下次启动起，它将作为调试应用运行。</string>
     <string name="installing">正在安装…</string>
