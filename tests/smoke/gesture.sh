@@ -82,15 +82,19 @@ mark() { M=$(wc -l < $L); }
 keep() { sleep ${2:-1}; tail -n +$((M + 1)) $L | grep -a ' GEST *: ' | sed 's/.* GEST *: //' > $O/$1.txt
   tail -n +$((M + 1)) $L | grep -a 'hwc3-wayland: \(two fingers\|the two fingers\|Ctrl\|wheel\|touchpad\|the pointer.s gestures\)' | sed 's/.*hwc3-wayland: //' > $O/$1.bridge; }
 sh package install -S $(stat -c %s $B/gesturetest.apk) < $B/gesturetest.apk > $O/install.txt 2>&1
+shell config put $P size 900x700 > $O/config-size.txt 2>&1   # room for two fingers of AOSP's minimal scaling span around its middle
 shell start $P > $O/start.txt 2>&1
 waitfor 'GEST *: onResume' 60 && waitfor "hwc3-wayland: task [0-9]+: app $P " 20
 T1=$(grep -oE "hwc3-wayland: task [0-9]+: app $P " $L | head -1 | awk '{print $3}' | tr -d :)
 waitfor "hwc3-wayland: -> broker: shown $T1( |\$)" 20; waitfor "hwc3-wayland: task $T1: the mouse's shortcuts are touch gestures" 5; sleep 2
+# KWin: one fake-input client for the whole test, so the seat keeps its pointer and keyboard between the steps' clients
+# (KWin's seat has them only while one is there: each client's end takes them, a new wl_pointer of the bridge each time)
+[ $C = kwin ] && { $F abs 800 700 hold > $O/fakein-hold.txt 2>&1 & FH=$!; sleep 1; }
 shot one; read -r X Y W Hh < <(area one)
 CX=$((X + W / 2)); CY=$((Y + Hh / 2))
 if [ -n "$Hh" ]; then
   input abs $CX $CY sleep 300
-  mark; input btn 272 1 sleep 60 btn 272 0 sleep 300; keep click                                    # the reference: where the pointer is
+  mark; input abs $CX $CY sleep 200 btn 272 1 sleep 60 btn 272 0 sleep 300; keep click                                    # the reference: where the pointer is
   mark; input btn 272 1 sleep 900 btn 272 0 sleep 300; keep longpress                               # the left button held
   mark; a=(btn 272 1 sleep 50); for i in 1 2 3 4 5 6; do a+=(abs $((CX + 12 * i)) $CY sleep 20); done
   input "${a[@]}" btn 272 0 sleep 100 abs $CX $CY sleep 300; keep drag
@@ -111,7 +115,7 @@ fi
 touch $O/done; for i in $(seq 100); do kill -0 $BW 2>/dev/null || break; sleep 0.1; done
 kill -KILL -- -$BW 2>/dev/null; for i in $(seq 100); do pgrep -s $BW > /dev/null || break; sleep 0.1; done
 [ $C = mutter ] && { exec 7>&-; wait $MS 2>/dev/null; kill $WPP $PWP 2>/dev/null; wait $WPP $PWP 2>/dev/null; }
-kill $GP 2>/dev/null; wait $GP 2>/dev/null
+kill $GP $FH 2>/dev/null; wait $GP $FH 2>/dev/null
 kill $KP 2>/dev/null; wait $KP 2>/dev/null
 grep -aE 'hwc3-wayland: (two fingers|the two fingers|Ctrl|wheel|touchpad|the pointer.s gestures|task [0-9]+: the mouse.s shortcuts)|GEST *:|InputReader: Device added' $L | cut -c1-260 > $O/gesture.txt
 chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }
@@ -123,6 +127,10 @@ strokes() { stroke $1 | wc -l; }
 val() { stroke $1 | tail -1 | awk -v k=$2 '{for (i = 1; i <= NF; i++) if ($i == k) {print $(i + 1); exit}}'; }
 centred() { stroke $1 | tail -1 | grep -oE 'centre [-0-9.]+,[-0-9.]+' | tr ',' ' ' | awk -v x=$RX -v y=$RY '{d = ($2 - x) ^ 2 + ($3 - y) ^ 2; exit !(d <= 4 * 4)}'; }
 near() { awk -v a="$1" -v b="$2" -v t="$3" 'BEGIN {exit !(a != "" && b != "" && (a - b) <= t && (b - a) <= t)}'; }
+# AOSP's ScaleGestureDetector in STEP: it began (with the span then) and ended once, its factors' product between LO and HI and
+# the span at its end over that at its begin (as the product must be)
+scaled() { [ $(grep -c 'scale begin' $O/$1.txt) = 1 ] && [ $(grep -c 'scale end' $O/$1.txt) = 1 ] &&
+  awk -v lo=$2 -v hi=$3 '/scale begin/ {b = $4} /scale end/ {p = $4; e = $6} END {exit !(b > 0 && p > lo && p < hi && (p - e / b) ^ 2 < 0.0001)}' $O/$1.txt; }
 zoom() { grep -oE 'zoom now [0-9.]+' $O/$1.bridge 2>/dev/null | tail -1 | awk '{print $3}'; }
 order() {   # the stroke's events in order: the mouse's hover exit, DOWN, POINTER_DOWN, a MOVE, POINTER_UP, UP (touchscreen), the hover again
   grep -E '^(hover|touch)' $O/$1.txt | awk '/hover ACTION_HOVER_EXIT mouse/ && s == 0 {s = 1; next} /touch ACTION_DOWN n 1 touchscreen/ && s == 1 {s = 2; next}
@@ -138,9 +146,9 @@ chk "a drag with it scrolls ($(grep -m1 onScroll $O/drag.txt 2>/dev/null))" "gre
 chk "Ctrl + two detents up: one stroke of two fingers, the events in order (hover exit, DOWN, POINTER_DOWN, MOVE, POINTER_UP, UP, hover enter)" "[ \$(strokes zoomin) = 1 ] && order zoomin"
 chk "... their centre at the pointer ($(stroke zoomin | grep -oE 'centre [-0-9.,]+'), reference $RX,$RY)" "centred zoomin"
 chk "... apart 1.25^2 times as far: ratio $(val zoomin ratio), the bridge's zoom $(zoom zoomin); not turned ($(val zoomin turn))" "near '$(val zoomin ratio)' 1.5625 0.016 && near '$(zoom zoomin)' 1.5625 0.0005 && near '$(val zoomin turn)' 0 0.3"
-chk "... AOSP's ScaleGestureDetector scales: $(grep 'scale end' $O/zoomin.txt | tail -1)" "grep 'scale end' $O/zoomin.txt | tail -1 | awk '{exit !(\$4 > 1.3 && \$4 < 1.57)}'"
+chk "... AOSP's ScaleGestureDetector scales: $(grep -m1 'scale begin' $O/zoomin.txt), $(grep 'scale end' $O/zoomin.txt | tail -1)" "scaled zoomin 1.3 1.57"
 chk "... smoothly: the fingers moved in several events ($(grep -c 'touch ACTION_MOVE n 2' $O/zoomin.txt))" "[ \$(grep -c 'touch ACTION_MOVE n 2' $O/zoomin.txt) -ge 5 ]"
-chk "Ctrl + one detent down: apart 0.8 times as far: ratio $(val zoomout ratio), centre at the pointer; ScaleGestureDetector: $(grep 'scale end' $O/zoomout.txt | tail -1)" "[ \$(strokes zoomout) = 1 ] && order zoomout && centred zoomout && near '$(val zoomout ratio)' 0.8 0.01 && grep 'scale end' $O/zoomout.txt | tail -1 | awk '{exit !(\$4 < 0.9)}'"
+chk "Ctrl + one detent down: apart 0.8 times as far: ratio $(val zoomout ratio), centre at the pointer; ScaleGestureDetector: $(grep 'scale end' $O/zoomout.txt | tail -1)" "[ \$(strokes zoomout) = 1 ] && order zoomout && centred zoomout && near '$(val zoomout ratio)' 0.8 0.01 && scaled zoomout 0.8 0.97"
 if [ $C = kwin ]; then
   chk "Ctrl + half a detent up (a continuous axis): in proportion, 1.25^0.5: ratio $(val zoomhalf ratio), the bridge's zoom $(zoom zoomhalf)" "[ \$(strokes zoomhalf) = 1 ] && near '$(val zoomhalf ratio)' 1.1180 0.01 && near '$(zoom zoomhalf)' 1.1180 0.0005"
 else
@@ -148,7 +156,7 @@ else
 fi
 chk "Ctrl + Shift + two detents down: the two fingers turn 30 degrees clockwise ($(val turn turn)), apart as before (ratio $(val turn ratio)), centre at the pointer, events in order" "[ \$(strokes turn) = 1 ] && order turn && centred turn && near '$(val turn turn)' 30 0.5 && near '$(val turn ratio)' 1 0.01"
 chk "a touchpad's pinch (scale 1.5, rotation 2+3+5 degrees): two fingers 1.5 times as far apart ($(val pinch ratio)), turned 10 degrees ($(val pinch turn)), centre at the pointer, events in order" "grep -q 'sent pinch end' $O/proxy.txt && [ \$(strokes pinch) = 1 ] && order pinch && centred pinch && near '$(val pinch ratio)' 1.5 0.015 && near '$(val pinch turn)' 10 0.5"
-chk "... ScaleGestureDetector scales: $(grep 'scale end' $O/pinch.txt | tail -1)" "grep 'scale end' $O/pinch.txt | tail -1 | awk '{exit !(\$4 > 1.3 && \$4 < 1.51)}'"
+chk "... ScaleGestureDetector scales: $(grep -m1 'scale begin' $O/pinch.txt), $(grep 'scale end' $O/pinch.txt | tail -1)" "scaled pinch 1.3 1.51"
 chk "a touchpad's swipe of three fingers and its hold: the bridge has them, no app gets anything (AOSP: the system's)" "grep -q 'touchpad swipe of 3 fingers' $O/swipehold.bridge && grep -q 'touchpad hold of 2 fingers' $O/swipehold.bridge && ! grep -qE '^(touch|wheel)' $O/swipehold.txt"
 chk "Shift + wheel stays the wheel with Shift's meta state ($(grep -m1 wheel $O/shiftwheel.txt)), no fingers" "grep -qE '^wheel v -1.000 h 0.000 mouse at .* meta 0x41\$' $O/shiftwheel.txt && ! grep -q '^touch' $O/shiftwheel.txt"
 chk "the wheel alone stays the wheel ($(grep -m1 wheel $O/wheel.txt))" "grep -qE '^wheel v -1.000 h 0.000 mouse at .* meta 0x0\$' $O/wheel.txt && ! grep -q '^touch' $O/wheel.txt"

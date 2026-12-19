@@ -13,7 +13,8 @@ import android.view.View;
  * What an app sees of the desktop's touch gestures (tests/smoke/gesture.sh), as "GEST ..." lines (tag GEST): each touch
  * event (its action, pointers, source, positions in the view, meta state), hover and wheel events, AOSP's
  * ScaleGestureDetector (begin with its span, each factor, end with the product of the factors), the turn of two fingers
- * (the angle between them from their first to their last place, degrees, clockwise positive) and their span then,
+ * (the angle between them from their first to their last place, degrees, clockwise positive) and their span then (the
+ * events where the second finger comes and goes: their places as the reader gave them, not resampled to the frame),
  * GestureDetector's onScroll and onLongPress. The view fills the window in one colour (3366cc) for the test's screenshots.
  */
 public final class Main extends Activity {
@@ -74,7 +75,7 @@ public final class Main extends Activity {
             if (action == MotionEvent.ACTION_DOWN) { scrolled = false; a0 = Double.NaN; }
             log("touch " + MotionEvent.actionToString(action) + (action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_POINTER_UP ? "(" + e.getActionIndex() + ")" : "")
                     + " n " + e.getPointerCount() + " " + source(e) + where(e) + " meta 0x" + Integer.toHexString(e.getMetaState()));
-            if (e.getPointerCount() == 2 && action != MotionEvent.ACTION_POINTER_UP) {
+            if (e.getPointerCount() == 2 && (action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_POINTER_UP)) {
                 double dx = e.getX(1) - e.getX(0), dy = e.getY(1) - e.getY(0);
                 double a = Math.toDegrees(Math.atan2(dy, dx)), s = Math.hypot(dx, dy);
                 if (Double.isNaN(a0)) { a0 = a; span0 = s; }

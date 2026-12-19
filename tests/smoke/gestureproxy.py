@@ -22,12 +22,16 @@ class Conn:
         self.c = client
         self.u = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.u.connect(UPSTREAM)
-        self.iface = {1: "wl_display"}   # object id -> interface (the client's new ids we care about)
+        self.iface = {1: "wl_display"}   # object id -> interface (the client's new ids we care about), in the order made
         self.cbuf = b""                  # client -> server bytes not yet parsed
         self.sbuf = b""                  # server -> client bytes not yet forwarded (an incomplete message)
         self.sfds = []                   # descriptors from the server not yet forwarded
         self.surface = 0                 # the surface wl_pointer entered last (0: left)
         self.serial = 0x70000000
+
+    def new(self, oid, kind):   # (an id used again is the newest object)
+        self.iface.pop(oid, None)
+        self.iface[oid] = kind
 
     def parse_client(self):   # what the client asks for: new ids of the objects the proxy speaks for
         while len(self.cbuf) >= 8:
@@ -37,16 +41,18 @@ class Conn:
             body = self.cbuf[8:size]
             kind = self.iface.get(obj)
             if kind == "wl_display" and op == 1:   # get_registry
-                self.iface[struct.unpack_from("<I", body)[0]] = "wl_registry"
+                self.new(struct.unpack_from("<I", body)[0], "wl_registry")
             elif kind == "wl_registry" and op == 0:   # bind(name, new_id: interface string, version, id)
                 n = struct.unpack_from("<I", body, 4)[0]
                 name = body[8:8 + n - 1].decode()
                 off = 8 + ((n + 3) & ~3)
-                self.iface[struct.unpack_from("<I", body, off + 4)[0]] = name
+                self.new(struct.unpack_from("<I", body, off + 4)[0], name)
             elif kind == "wl_seat" and op == 0:   # get_pointer
-                self.iface[struct.unpack_from("<I", body)[0]] = "wl_pointer"
+                self.new(struct.unpack_from("<I", body)[0], "wl_pointer")
             elif kind == "zwp_pointer_gestures_v1" and op in (0, 1, 3):
-                self.iface[struct.unpack_from("<I", body)[0]] = {0: "swipe", 1: "pinch", 3: "hold"}[op]
+                self.new(struct.unpack_from("<I", body)[0], {0: "swipe", 1: "pinch", 3: "hold"}[op])
+            elif (kind in ("swipe", "pinch", "hold") and op == 0) or (kind == "wl_pointer" and op == 1):   # destroy, release
+                del self.iface[obj]
             self.cbuf = self.cbuf[size:]
 
     def from_client(self):
