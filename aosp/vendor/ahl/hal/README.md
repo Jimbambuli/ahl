@@ -200,7 +200,7 @@ Bluetooth app they bind AHL's stack app (`vendor/ahl/bluetooth`), which is Andro
 |---|---|
 | the Bluetooth app with its native stack on the HCI HAL | the stack app implements the app's binders (`IAdapter`, `IBluetooth`, `IBluetoothGatt`, `IBluetoothScan`, `IBluetoothAdvertise`, `IBluetoothSocketManager`); the checks of a caller are the Bluetooth app's own source (`Utils.java`) |
 | the stack talks to the controller | the stack app talks to the service `ahl.bluetooth` (`hal/bluetooth`, bionic, a sandbox of its own, for the Bluetooth uid alone), which the Bluetooth helper `ahl_bluetooth` (glibc, `native/bluetooth.c`) starts with a socket; the helper is the one process on `org.bluez` (protocol and the helper's rules towards the desktop: `hal/bluetooth/ahl_bluetooth.h`) |
-| Bluetooth is a feature of the device | the features are there when BlueZ has an adapter at the world's start (`device-world.sh`); Android's "on" follows the desktop's switch and never switches the adapter off |
+| Bluetooth is a feature of the device | the features `bluetooth` and `bluetooth_le` on every desktop (`PRODUCT_COPY_FILES`), also without an adapter: **a named deviation** (below); Android's "on" follows the desktop's switch and never switches the adapter off |
 | the stack pairs and keeps the keys | BlueZ pairs, the desktop's agent asks the user; an app removes only a pairing this world made |
 | the stack keeps what Android stores of a device (`BluetoothDevice.setMetadata`) | the stack app keeps it, in a file of its data, until the device's pairing goes |
 | the stack runs the audio profiles and a Bluetooth audio HAL carries the sound | the sound is the desktop's (below) |
@@ -268,12 +268,49 @@ system's packages only the uid radio's processes set properties (decision P1 of 
 apps are never valid, and every query of the adapter's state goes to the stack app. The answers are the same, only slower;
 the property service's boundary stays as it is.
 
+### Bluetooth without an adapter (a named deviation of AHL 8.3 §8, round R27)
+
+A device without Bluetooth has neither feature nor `BluetoothAdapter`. Here the features are the product's on every desktop,
+as Wi-Fi's (decision F-R24): Google Play implies `android.hardware.bluetooth` (and `bluetooth_le`) from an app's Bluetooth
+permissions and offers such apps no device without it (100 apps of the corpus of round R24 lack `bluetooth`, 8 `bluetooth_le`);
+apps written for phones take Bluetooth for granted. A desktop without an adapter at the world's start (no adapter of BlueZ, no
+bluetoothd, no system bus, or in a Flatpak no right to talk to `org.bluez`) is a device whose Bluetooth is off and cannot be
+switched on:
+
+| A device | Here, without an adapter |
+|---|---|
+| `BluetoothAdapter.getDefaultAdapter()` null, no `bluetooth_manager` | the adapter there, `STATE_OFF`, `isEnabled()` false; `BluetoothManagerService` (unchanged) runs and never binds the stack app |
+| an app, the shell or Settings switches Bluetooth on | refused before any state change, as on a managed device: the broker sets AOSP's user restriction `DISALLOW_BLUETOOTH` of the system user at a start without an adapter (cleared at a start with one); `BluetoothManagerService` checks it before any start (its boot phase, `enable`, `enableBle`: false). No `BLE_TURNING_ON`, no restart of a stack that only reports OFF, no loop. Settings shows Bluetooth as restricted |
+| an adapter plugged in | there with the world's next start (as before) |
+
+Expected CTS consequences (not run): with the features the Bluetooth tests are applicable on a desktop without an adapter.
+`CtsBluetoothTestCases` and the Bluetooth parts of other modules that switch Bluetooth on (`BluetoothAdapter.enable`, the shell's
+`cmd bluetooth_manager enable`) or need it on fail there or are skipped by their own checks (`assumeTrue` of an adapter that is
+on); `SystemFeaturesTest.testBluetoothFeature` holds (the adapter is there). None is relabelled "not applicable" (8.3 §11):
+"deliberately not supported" where they switch Bluetooth on without an adapter, "technically open" otherwise. With an adapter
+nothing changes. Tests: part `bt` (worlds b and b2: no BlueZ, bluetoothd without an adapter), the Flatpak's case `bt`.
+
 Two limits of the boundary to the desktop that BlueZ gives no means to close (decision of 16.12.2026):
 
 - A pairing this world made, which the desktop removes and makes anew while no world runs, still counts as the world's:
   an app could remove that pairing of the desktop. While a world runs the helper sees the removal and forgets the pairing.
 - A link this world made is closed with the world's last use of it, also when the desktop has come to use the same link
   meanwhile (BlueZ does not count the users of a device's link). A link the desktop made is never closed by the world.
+
+## The microphone: on every desktop (a named deviation of AHL 8.3 §8, round R27)
+
+The audio HAL's input streams record the desktop's default source at its sound server (PipeWire), where the desktop says.
+The feature `android.hardware.microphone` is the product's on every desktop (`ahl_desktop.xml`, as AOSP's PC device declares
+it): Google Play implies it from `RECORD_AUDIO` (99 apps of the corpus of round R24 lack it). A desktop without a source (no
+microphone, no `Audio/Source` node at the sound server) is a device whose microphone hears nothing: a record stream there
+records silence at its own rate (`native/pipewire.c`, the stream not linked and no source to link it to), not an error; a
+source that comes is linked by the desktop's session manager and its sound follows in the same stream. Without a sound server
+at all the input stream fails as before (as an audio HAL without its card).
+
+Expected CTS consequences (not run): tests that record and check the signal (level, frequency, glitches of a real microphone;
+`CtsMediaAudioTestCases`' `AudioRecordTest` checks of the signal, `CtsVoiceInteractionTestCases`, the microphone parts of
+`CtsMediaV2TestCases`) fail on a desktop without a microphone, as on a device whose microphone hears silence; tests of the API
+(states, buffers, timestamps) hold. "Technically open", none relabelled. Tests: part `sys` (a source, then none).
 
 ## Audio effects: no pre-processing (a named limit)
 

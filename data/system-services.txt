@@ -94,11 +94,11 @@ step wms                :1724-1764 WindowManagerService, input start, windowMana
 #                       task's window from the Wayland bridge (ahl.DesktopTasks, as WMShell's caption on a device); a floating
 #                       window keeps the navigation bar of its task (ahl.WindowBar) in its insets (frameworks-base-0024)
 step bluetooth          :1767-1776 BluetoothService (service-bluetooth.jar of the APEX com.android.bt: bluetooth_manager) with
-#                       FEATURE_BLUETOOTH, which device-world.sh declares when the desktop's BlueZ has an adapter; without it
-#                       no service, as a device without Bluetooth (BluetoothAdapter.getDefaultAdapter() is null). Its stack
-#                       is AHL's stack app on the desktop's BlueZ in the place of AOSP's Bluetooth app (AHL 8.3 §8, named
-#                       exception Bluetooth: aosp/vendor/ahl/bluetooth). Android's Bluetooth starts as the desktop's
-#                       adapter is, on or off (Settings.Global.BLUETOOTH_ON, which BluetoothManagerService reads)
+#                       FEATURE_BLUETOOTH, which the product declares on every desktop (a named deviation as Wi-Fi's, round
+#                       R27). Its stack is AHL's stack app on the desktop's BlueZ in the place of AOSP's Bluetooth app (AHL 8.3
+#                       §8, named exception Bluetooth: aosp/vendor/ahl/bluetooth). Android's Bluetooth starts as the desktop's
+#                       adapter is, on or off (Settings.Global.BLUETOOTH_ON, which BluetoothManagerService reads); without an
+#                       adapter at the world's start it is off and cannot be switched on (the user restriction DISALLOW_BLUETOOTH)
 step ipmetrics          :1779-1781 IpConnectivityMetrics ("connmetrics", "netd_listener"), where NetworkWatchlistService registers
 #                       its listener of network events; no netd here reports connects
 step watchlist          :1783-1785 NetworkWatchlistService ("network_watchlist"; NetworkWatchlistManager, `cmd network_watchlist`):

@@ -78,6 +78,15 @@ PRODUCT_COPY_FILES += \
 PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.hardware.wifi.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.wifi.xml
 
+# Bluetooth (android.hardware.bluetooth, bluetooth_le), on every desktop: a named deviation of AHL 8.3 §8, as Wi-Fi (round
+# R27). The desktop's BlueZ runs the adapter (AHL's stack app, vendor/ahl/bluetooth). A desktop without an adapter at the
+# world's start is a device whose Bluetooth is off and cannot be switched on: BluetoothAdapter there, STATE_OFF, enable()
+# false (vendor/ahl/hal/README.md). Apps that take Bluetooth for granted (Google Play implies the features from the
+# Bluetooth permissions) are offered and run as on a device with Bluetooth switched off
+PRODUCT_COPY_FILES += \
+    frameworks/native/data/etc/android.hardware.bluetooth.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.bluetooth.xml \
+    frameworks/native/data/etc/android.hardware.bluetooth_le.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.bluetooth_le.xml
+
 # Cameras (AHL 8.3 §8): the desktop's, which come and go as external cameras do (AOSP's external camera HAL). A device that
 # takes external cameras declares it so, with or without one connected (android.hardware.camera.external.xml: the features
 # camera.external and camera.any). The features of a camera on the back and on the front are the world's at its start, if

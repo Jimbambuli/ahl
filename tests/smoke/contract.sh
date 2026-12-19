@@ -21,6 +21,8 @@
 #    (device-world.sh: ahl_gles_version, as CTS's OpenGlEsVersionTest finds it), android.hardware.opengles.aep where that
 #    GLES has the extension pack; the orientations android.hardware.screen.portrait and .landscape (as AOSP's PC device);
 #    android.hardware.wifi on every desktop (a named deviation of AHL 8.3 §8, F-R24: off without a Wi-Fi device);
+#    android.hardware.bluetooth, bluetooth_le and microphone on every desktop (named deviations, round R27: Bluetooth off
+#    without an adapter, silence without a microphone);
 #  - the flag storage: AconfigPackage.load of a package of the system and of a mainline module (conscrypt) in the app;
 #  - PermissionController's page of the app's permissions (MANAGE_APP_PERMISSIONS, as Settings opens it; from the shell,
 #    which holds GRANT_RUNTIME_PERMISSIONS) is shown and its process does not crash (LocationManager);
@@ -77,6 +79,7 @@ chk "OpenGL ES from the world's GLES at its start ($(echo "$GL" | sed 's/.*gles:
 chk "... android.hardware.opengles.aep as that GLES has the extension pack ($AEP)" "[ \$(grep -cx 'feature:android.hardware.opengles.aep' $O/features.txt) = \$([ $AEP = true ] && echo 1 || echo 0) ]"
 chk "the orientations android.hardware.screen.portrait and .landscape (as AOSP's PC device)" "grep -qx 'feature:android.hardware.screen.portrait' $O/features.txt && grep -qx 'feature:android.hardware.screen.landscape' $O/features.txt"
 chk "android.hardware.wifi on every desktop (named deviation, F-R24)" "grep -qx 'feature:android.hardware.wifi' $O/features.txt"
+chk "android.hardware.bluetooth, .bluetooth_le and .microphone on every desktop (named deviations, round R27)" "grep -qx 'feature:android.hardware.bluetooth' $O/features.txt && grep -qx 'feature:android.hardware.bluetooth_le' $O/features.txt && grep -qx 'feature:android.hardware.microphone' $O/features.txt"
 chk "flag storage: a package of the system" "grep -q 'CONTRACT aconfig android.permission.flags true' $O/app.log"
 chk "... and of a mainline module" "grep -q 'CONTRACT aconfig com.android.org.conscrypt.net.flags true' $O/app.log"
 chk "PermissionController's page of the app's permissions is shown" "grep -q 'Displayed com.android.permissioncontroller/' $L"

@@ -238,7 +238,11 @@ ndk::ScopedAStatus StreamPipeWire::setConnectedDevices(const std::vector<AudioDe
 ::android::status_t StreamPipeWire::refinePosition(StreamDescriptor::Position* position) {
     if (mStream == nullptr) return ::android::NO_INIT;
     int64_t pending = 0, nowNs = 0;
-    if (pw().position(mStream, &pending, &nowNs) != 0) return ::android::INVALID_OPERATION;
+    if (const int32_t r = pw().position(mStream, &pending, &nowNs); r != 0) {
+        // no cycle of the graph: an input stream that records silence without a source (libahl_pipewire) has its position
+        // as the reference HAL counts it, the frames transferred now
+        return r == -EAGAIN && mIsInput ? ::android::OK : ::android::INVALID_OPERATION;
+    }
     position->frames = mIsInput ? position->frames + pending : std::max<int64_t>(position->frames - pending, 0);
     position->timeNs = nowNs;
     return ::android::OK;
