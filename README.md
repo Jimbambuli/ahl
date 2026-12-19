@@ -26,10 +26,17 @@ already there and current is kept (a build after a change rebuilds only what the
 ### Requirements
 
 - An x86_64 Linux machine. Tested on Fedora 45; the Debian/Ubuntu package names are given for reference.
-- Space: @SPACE@
-- Memory: @MEM@
-- Time: @TIME@
-- Network: @NET@
+- Space: about 210 GB for a first build (measured: the AOSP tree 191 GB of it, its `out/` 69 GB, the sources with
+  repo's data 122 GB; the store 2.6 GB, AOSP's ccache 5 GB, tools 1.3 GB), plus 2.7 GB for the Flatpak runtime and SDK in
+  your user installation; 250 GB free recommended
+- Memory: measured with 62 GB (AOSP's build took 18 jobs; the free memory went down to 13 GB with other work on the
+  machine). With less memory the build takes fewer jobs (about 3 GB each, at least 2); below 32 GB AOSP's build is not
+  expected to work (not tested)
+- Time, measured on 12 cores / 24 threads (AMD 7900X, NVMe SSD, a fast internet connection): `setup` 21 min, `build` 82 min (AOSP's
+  framework 10 min, the device world 69 min, the rest 3 min), `package` 12 min (10 of them for the bundle's compression);
+  about 2 hours in all. After `make-ahl clean`, `build` took 4 min and `package` 12 min
+- Network: about 35 GB to download the first time (AOSP 30 GB with depth 1, the Flatpak runtime and SDK, Gradle, the
+  Android SDK, AHL Settings' libraries); later `setup` runs only check
 - Packages (`make-ahl check` names the missing ones with the command that installs them):
   - Fedora: `git curl python3 python3-mako rsync unzip zip xz gcc clang binutils meson ninja-build pkgconf-pkg-config
     util-linux wayland-devel wayland-protocols-devel vulkan-loader-devel libdrm-devel libepoxy-devel mesa-libgbm-devel
@@ -86,7 +93,7 @@ removes only below `AHL_BASE` (plus AHL Settings' Gradle outputs `settings/app/b
 | --- | --- | --- |
 | `make-ahl clean` | AHL's results: `work/store`, `work/tree-x86_64`, Meson's build dirs `work/build`, the logs, the Flatpak's build and `out/`, AHL Settings' Gradle outputs, our modules' outputs in AOSP's `out/` (`out/soong/.intermediates/vendor/ahl`) | `make-ahl build` builds every component again; AOSP's own parts incrementally |
 | `make-ahl clean --all` | the same, plus AOSP's `out/` and the compiler caches (`work/ccache`, `work/ccache-aosp`) | `make-ahl build` is a first build again; the sources stay, nothing is downloaded |
-| `make-ahl clean --sources` | everything above, plus the fetched sources and tools (the AOSP tree, virglrenderer, repo, Gradle, the Android SDK, Gradle's cache) | `make-ahl setup` downloads everything again (about 100 GB) |
+| `make-ahl clean --sources` | everything above, plus the fetched sources and tools (the AOSP tree, virglrenderer, repo, Gradle, the Android SDK, Gradle's cache) | `make-ahl setup` downloads everything again (about 35 GB) |
 
 `--sources` warns and removes only after you type `yes` (in a script: `AHL_CLEAN_YES=1`). No level removes `keys/` (AHL
 Settings' key) or the Flatpak runtime and SDK in your user installation (`flatpak --user uninstall` for those).

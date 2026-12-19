@@ -90,8 +90,8 @@ check() {
   fi
   mkdir -p $AHL_BASE
   g=$(df -BG --output=avail $AHL_BASE | tail -1 | tr -dc 0-9); m=$(awk '/^MemTotal:/ {print int($2 / 1048576)}' /proc/meminfo)
-  say "space: ${g} GB free at $AHL_BASE (a first build needs about 450 GB), memory: ${m} GB (32 GB at least, 64 GB recommended)"
-  [ $g -ge 450 ] || [ -d $X/.repo ] || say "WARNING: less than 450 GB free"
+  say "space: ${g} GB free at $AHL_BASE (a first build needs about 210 GB, 250 GB recommended), memory: ${m} GB (32 GB at least, 64 GB recommended)"
+  [ $g -ge 250 ] || [ -d $X/.repo ] || say "WARNING: less than 250 GB free"
   [ $m -ge 30 ] || say "WARNING: less than 32 GB of memory: AOSP's build may fail"
   return 0
 }
@@ -106,7 +106,7 @@ aosp_sources() {
   (cd $X && HOME=$C/home $C/bin/repo init -q --standalone-manifest -u file://$R/aosp/manifest.xml --repo-rev=$REPO_REV $v \
     --no-use-superproject --depth=1 --no-clone-bundle) || die "repo init failed"
   mkdir -p $X/.repo/local_manifests; rsync -rc --delete $R/aosp/local_manifests/ $X/.repo/local_manifests/
-  say "AOSP: repo sync of $(grep -c '<project' $R/aosp/manifest.xml) projects into $X (about 100 GB download the first time)"
+  say "AOSP: repo sync of $(grep -c '<project' $R/aosp/manifest.xml) projects into $X (about 30 GB download the first time)"
   (cd $X && HOME=$C/home $C/bin/repo sync -q -c --no-tags --no-clone-bundle --no-use-superproject --force-sync --fail-fast \
     -j${AHL_SYNC_JOBS:-4}) || die "repo sync failed (run setup again: it goes on where it stopped)"
   # our patches and modules, as build applies them (components/aosp.sh)
@@ -189,7 +189,7 @@ clean() {
      $SET/app/build $SET/splitdemo/build $SET/.gradle $X/out/soong/.intermediates/vendor/ahl"
   [ -z "$lvl" ] || p="$p $X/out $C/ccache $C/ccache-aosp"
   [ "$lvl" = --sources ] && { p="$p $X $X-patched-projects $X-tree.lock $C/src $C/bin $TL $AHL_BASE/gradle-home"
-    say "WARNING: --sources removes the fetched sources and tools too; the next make-ahl setup downloads AOSP again (about 100 GB)"; }
+    say "WARNING: --sources removes the fetched sources and tools too; the next make-ahl setup downloads AOSP again (about 30 GB)"; }
   say "clean${lvl:+ $lvl}:"; AHL_CLEAN_ASK=$([ "$lvl" = --sources ] && echo 1) remove $p
 }
 
