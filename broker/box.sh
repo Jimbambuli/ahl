@@ -36,6 +36,9 @@ WP=${AHL_VIEW}pub AC=${AHL_VIEW}pub/aconfig P=${AHL_VIEW}props LW=${AHL_VIEW}log
 acb=(--ro-bind-try $AC/maps /metadata/aconfig/maps --ro-bind-try $AC/boot /metadata/aconfig/boot)   # natively (bwrap)
 [ -z "$FP" ] || [ -n "$IN" ] || wpf=($(ahl_expose -ro $WP))                                         # a portal sub-sandbox ...
 acl() { mkdir -p /metadata/aconfig; ln -sfn $AC/maps /metadata/aconfig/maps; ln -sfn $AC/boot /metadata/aconfig/boot; }   # ... and its paths
+# init's PATH for every process on a device (bionic's _PATH_DEFPATH); /bin is a link to /system/bin there (rootdir's
+# create_root_structure.mk): bionic's popen and system run /bin/sh where it exists, else Flatpak's runtime gives them its bash
+DP=/product/bin:/apex/com.android.runtime/bin:/apex/com.android.art/bin:/apex/com.android.virt/bin:/system_ext/bin:/system/bin:/system/xbin:/odm/bin:/vendor/bin:/vendor/xbin
 # box.sh hal SOCK UID PROGRAM ARG...   a native process of the Android world (ahl.Hals): an unchanged program of the
 # x86_64 device build (bionic) as uid UID (in a Flatpak: the user's), in a sandbox of its own with the device's layout:
 # /system, /vendor, /product, /system_ext and /apex of the device world (artd's dexopt of their apps), its linker configuration, its property area read only at
@@ -155,7 +158,7 @@ if [ "$role" = hal ]; then
     if [ -S "$wl" ]; then [ -z "$FP" ] && ie+=(WAYLAND_DISPLAY=/run/ahl/wayland) || ie+=(WAYLAND_DISPLAY=$wl); else wl=; fi
   fi
   if [ -z "$FP" ]; then
-    hb=(--ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $WP/product /product --symlink system/system_ext /system_ext "${pr[@]}" --dev /dev)
+    hb=(--ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $WP/product /product --symlink system/system_ext /system_ext --symlink /system/bin /bin "${pr[@]}" --dev /dev)
     [ -n "$sd" ] && hb+=(--bind $sd /dev/socket)
     for a in "${hd[@]}"; do hb+=(--bind $(hr $a) $a); done; [ -n "$hc" ] && hb+=(--ro-bind $hc /data/app)
     [ -n "${ad[*]}" ] && { hb+=(--bind ${ad[0]} /data --dir /mnt/expand); for a in "${ad[@]:1}"; do hb+=(--bind $a $a); done; }   # /mnt/expand: init.rc's, empty (no adopted storage; artd's cleanup looks into it)
@@ -169,7 +172,7 @@ if [ "$role" = hal ]; then
     [ -n "$AHL_HAL_DISPLAY" ] && hb+=(--bind ${AHL_VIEW}desktop /dev/socket/desktop)
     [ -n "$wl" ] && hb+=(--bind $wl /run/ahl/wayland)
     he=(); for v in "${ie[@]}"; do he+=(--setenv "${v%%=*}" "${v#*=}"); done   # after --clearenv (bwrap applies them in order)
-    exec "${va[@]}" bwrap --die-with-parent --new-session "${un[@]}" "${hn[@]}" --cap-drop ALL "${hb[@]}" --clearenv --setenv PATH /system/bin:/vendor/bin "${he[@]}" "${is[@]}" "$@"
+    exec "${va[@]}" bwrap --die-with-parent --new-session "${un[@]}" "${hn[@]}" --cap-drop ALL "${hb[@]}" --clearenv --setenv PATH $DP "${he[@]}" "${is[@]}" "$@"
   elif [ -z "$IN" ]; then   # a portal sub-sandbox, in which this role runs again
     # its pid namespace inside the broker's (--expose-pids), as natively: the broker sees the service's processes and
     # threads (the peer of its socket, the start record for Process.getUidForPid, SchedulingPolicyService's tids); or the
@@ -218,7 +221,8 @@ if [ "$role" = hal ]; then
   # --watch-bus signals the shell alone (FLAT2); in the world's pid namespace (above) this shell's own children
   if [ -z "$AHL_HAL_PIDS" ]; then trap 'kill -KILL -1 2> /dev/null' EXIT INT TERM HUP
   else trap 'kill -KILL $(jobs -p) 2> /dev/null' EXIT INT TERM HUP; fi
-  $B/spawn - - env -i PATH=/system/bin:/vendor/bin "${ie[@]}" "${is[@]}" "$@" 200>&- &
+  ln -sfn /system/bin /bin   # (DP above; box.sh itself runs by PATH, without /bin)
+  $B/spawn - - env -i PATH=$DP "${ie[@]}" "${is[@]}" "$@" 200>&- &
   read -r -u 200 2> /dev/null &   # EOF or a reset: either is the broker's end (no message for it)
   wait -n; exit
 fi
@@ -319,7 +323,7 @@ if [ "$role" = appzygote ]; then
     ulimit -Sn $(h=$(ulimit -Hn); [ "$h" = unlimited ] || [ $h -gt 32768 ] && echo 32768 || echo $h)   # init.rc's, as device-world.sh (the portal's limits, not the broker's)
     ln -sfn $DV/system /system; ln -sfn $DV/vendor /vendor; ln -sfn $WP/product /product; ln -sfn $DV/apex /apex; ln -sfn $DV/system/system_ext /system_ext
     ln -sfn $WP/linkerconfig /linkerconfig; ln -sfn $PV /dev/__properties__; ln -sfn /dev/null /dev/hwbinder; acl
-    ln -sfn $DV/odm /odm; ln -sfn $DV/oem /oem
+    ln -sfn $DV/odm /odm; ln -sfn $DV/oem /oem; ln -sfn /system/bin /bin
     ln -sfn $S /dev/socket; ln -sfn $d/root /data
     # the shared storage: all of it for the system's packages (MediaProvider, ExternalStorageProvider, DownloadProvider: on a
     # device their view of it is the volume's), else the app's own directories of user 0's in an empty skeleton (below). For
@@ -335,7 +339,7 @@ if [ "$role" = appzygote ]; then
     [ ${#SH[@]} -gt 0 ] && exec {AHL_STORE_FD}< $AHL_STORE   # the system's packages have its path; an app's sandbox got the descriptor (below)
     for f in /proc/$$/fd/*; do n=${f##*/}; [ $n -gt 2 ] && [ $n != 200 ] && [ $n != 255 ] && [ $n != "$AHL_STORE_FD" ] && [ -e $f ] && exec {n}>&-; done   # nothing else inherited reaches the zygote
     CV=(AHL_DATA=$d/root); [ -n "$AHL_CODE_VIEW" ] && CV+=(AHL_CODE=$AHL_CODE_VIEW)   # libahl_d_appzygote's views of /data
-    $B/spawn - - env -i PATH=/system/bin:/vendor/bin "${ENV[@]}" "${SDKV[@]}" "${SH[@]}" "${AP[@]}" "${CV[@]}" LD_PRELOAD=$PL AHL_ZYGOTE_SOCKETS=1 \
+    $B/spawn - - env -i PATH=$DP "${ENV[@]}" "${SDKV[@]}" "${SH[@]}" "${AP[@]}" "${CV[@]}" LD_PRELOAD=$PL AHL_ZYGOTE_SOCKETS=1 \
       AHL_UID=$muid AHL_WORLD=$DV AHL_SYS=$SY AHL_STORE_FD=$AHL_STORE_FD /system/bin/app_process64 -Xzygote /system/bin --zygote --socket-name=zygote "${LP[@]}" < /dev/null > /dev/null 2>&1 200>&- &
     read -r -u 200 2> /dev/null &   # it ends with the broker (box.sh hal); a reset is that end too, no message
     # then the app's processes as well: forked by the zygote, they would keep the sub-sandbox (its bwrap) alive; this
@@ -448,11 +452,11 @@ if [ "$role" = appzygote ]; then
   exec {SC}< $DW/app-seccomp.bpf   # the socket families of the product's sandbox (device-world.sh)
   NE=(); for v in "${ENV[@]}"; do NE+=(--setenv "${v%%=*}" "${v#*=}"); done
   exec bwrap --die-with-parent --new-session --unshare-all --cap-drop ALL --unshare-user --uid $muid --gid $muid "${net[@]}" --seccomp $SC \
-    --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $WP/product /product --ro-bind $DV/apex /apex --symlink system/system_ext /system_ext --ro-bind $WP/linkerconfig /linkerconfig \
+    --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $WP/product /product --ro-bind $DV/apex /apex --symlink system/system_ext /system_ext --symlink /system/bin /bin --ro-bind $WP/linkerconfig /linkerconfig \
     --ro-bind $DV/odm /odm --ro-bind $DV/oem /oem --proc /proc "${sys[@]}" --dev /dev --dev-bind /dev/null /dev/hwbinder --dev-bind-try /dev/udmabuf /dev/udmabuf --ro-bind $PV /dev/__properties__ "${acb[@]}" \
     --bind $d/root /data --tmpfs /data/data --ro-bind-try $d/root/system /data/system --ro-bind $DC /data/dalvik-cache --ro-bind $KC /data/misc/keychain --ro-bind $RC /data/resource-cache "${code[@]}" "${data[@]}" --chmod 0111 /data/data \
     "${sm[@]}" --bind-try $DW/socket/logdw /dev/socket/logdw ${AHL_APP_SMAPS:+--bind-try $AHL_APP_SMAPS /dev/socket/ahl_smaps} ${AHL_APP_JDWP:+--bind-try $AHL_APP_JDWP /dev/socket/jdwp-control} --bind ${AHL_VIEW}venus-app-$uid/vtest /dev/socket/venus "${dns[@]}" "${iso[@]}" "${st[@]}" \
-    --chdir / --clearenv --setenv PATH /system/bin:/vendor/bin "${NE[@]}" --setenv LD_PRELOAD $pl "${ap[@]}" \
+    --chdir / --clearenv --setenv PATH $DP "${NE[@]}" --setenv LD_PRELOAD $pl "${ap[@]}" \
     --setenv AHL_ZYGOTE_SOCKETS 1 --setenv AHL_SYS $SY --setenv AHL_STORE_FD $SF ${AHL_APP_SHARED:+--setenv AHL_UIDS 1} ${AHL_SDK:+--setenv AHL_SDK $AHL_SDK --setenv AHL_RELEASE $AHL_RELEASE} /system/bin/app_process64 -Xzygote /system/bin --zygote --socket-name=zygote "${LP[@]}" < /dev/null > /dev/null 2>&1
 fi
 # box.sh am [cmd] COMMAND...   the shell client (ahl.Shell, AHL draft 7.2 §4): app_process64 of the device world with
@@ -486,12 +490,12 @@ if [ "$role" = am ]; then
       --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $DV/apex /apex --ro-bind $WP/linkerconfig /linkerconfig \
       --proc /proc --dev /dev --dev-bind /dev/null /dev/hwbinder --ro-bind $P /dev/__properties__ "${acb[@]}" \
       --bind-try $DW/socket/logdw /dev/socket/logdw --ro-bind $B $B --bind $SH /data --bind $SH/broker.sock /dev/socket/rpc_servicemanager \
-      --chdir / --clearenv --setenv PATH /system/bin "${ne[@]}" "${cl[@]}"
+      --symlink /system/bin /bin --chdir / --clearenv --setenv PATH $DP "${ne[@]}" "${cl[@]}"
   fi
   echo >&200; exec 200>&-   # it began (spawn --retry)
   ln -sfn $DV/system /system; ln -sfn $DV/vendor /vendor; ln -sfn $DV/apex /apex; ln -sfn $WP/linkerconfig /linkerconfig
   ln -sfn $P /dev/__properties__; ln -sfn /dev/null /dev/hwbinder; ln -sfn $SH /data; acl
   mkdir -p /dev/socket; ln -sfn /data/broker.sock /dev/socket/rpc_servicemanager; [ -S $LW/logdw ] && ln -sfn $LW/logdw /dev/socket/logdw
-  cd /; exec env -i PATH=/system/bin "${ie[@]}" "${se[@]}" LD_PRELOAD=/system/lib64/libahl_d_appzygote.so AHL_UID=2000 "${cl[@]}"
+  ln -sfn /system/bin /bin; cd /; exec env -i PATH=$DP "${ie[@]}" "${se[@]}" LD_PRELOAD=/system/lib64/libahl_d_appzygote.so AHL_UID=2000 "${cl[@]}"
 fi
 echo "box.sh: role?" >&2; exit 2
