@@ -13,7 +13,9 @@ starts; UsbHostManager then has its devices from it instead of watching /dev/bus
   it is released and removed; strings are the portal's: the system cannot read them through the device's address
   (UsbDescriptorParser without strings), and no connection record (its dumps read strings);
 - openDevice hands out the portal's descriptor (a duplicate); a device the app has Android's permission for but the user has
-  not given yet asks the portal first, outside UsbHostManager's lock.
+  not given yet asks the portal first, outside UsbHostManager's lock;
+- the portal answers each question exactly once, within Portal.ACQUIRE_TIMEOUT_MS (60 s; null: refused, gone, no answer);
+  openDevice's binder thread waits no longer than that.
 The interfaces are kept in services.jar (proguard.flags): R8 would take a type without an implementation in it for one
 no object has. Without a Portal nothing changes.
 
@@ -72,17 +74,19 @@ diff --git a/services/usb/java/com/android/server/usb/UsbHostManager.java b/serv
  import java.text.SimpleDateFormat;
  import java.util.ArrayList;
  import java.util.Date;
-@@ -56,6 +66,9 @@
+@@ -56,6 +66,11 @@
  import java.util.HashSet;
  import java.util.LinkedList;
  import java.util.Random;
 +import java.util.concurrent.CompletableFuture;
 +import java.util.concurrent.ExecutionException;
++import java.util.concurrent.TimeUnit;
++import java.util.concurrent.TimeoutException;
 +import java.util.function.Consumer;
  
  /**
   * UsbHostManager manages USB state in host mode.
-@@ -106,6 +119,39 @@
+@@ -106,6 +121,44 @@
      private final Random mRandom = new Random();
      private final boolean mHasMidiFeature;
  
@@ -95,9 +99,14 @@ diff --git a/services/usb/java/com/android/server/usb/UsbHostManager.java b/serv
 +     * descriptor.
 +     */
 +    public interface Portal {
++        /** How long a question to the host's user stays open at most: then the portal answers null (and closes it). */
++        long ACQUIRE_TIMEOUT_MS = 60_000;
 +        /** The portal's devices from now on: those there now and those that come added, those that go removed. */
 +        void start(PortalListener listener);
-+        /** Asks the host's user for the device; its usbfs file descriptor, or null (refused or gone), once answered. */
++        /**
++         * Asks the host's user for the device; its usbfs file descriptor, or null (refused, gone, the portal gone, or no
++         * answer in ACQUIRE_TIMEOUT_MS), exactly once.
++         */
 +        void acquire(String deviceAddress, Consumer<ParcelFileDescriptor> result);
 +        /** The device is not wanted (refused by the system after its descriptors). */
 +        void release(String deviceAddress);
@@ -122,7 +131,7 @@ diff --git a/services/usb/java/com/android/server/usb/UsbHostManager.java b/serv
      /*
       * ConnectionRecord
       * Stores connection/disconnection data.
-@@ -493,6 +539,8 @@
+@@ -493,6 +546,8 @@
          }
  
          synchronized (mLock) {
@@ -131,7 +140,7 @@ diff --git a/services/usb/java/com/android/server/usb/UsbHostManager.java b/serv
              UsbDevice device = mDevices.remove(deviceAddress);
              if (device != null) {
                  Slog.d(TAG, "Removed device at " + deviceAddress + ": " + device.getProductName());
-@@ -533,6 +581,23 @@
+@@ -533,6 +588,23 @@
      }
  
      public void systemReady() {
@@ -155,7 +164,7 @@ diff --git a/services/usb/java/com/android/server/usb/UsbHostManager.java b/serv
          synchronized (mLock) {
              // Create a thread to call into native code to wait for USB host events.
              // This thread will call us back on usbDeviceAdded and usbDeviceRemoved.
-@@ -567,7 +632,202 @@
+@@ -567,7 +639,205 @@
              }
  
              permissions.checkPermission(device, packageName, pid, uid);
@@ -168,13 +177,16 @@ diff --git a/services/usb/java/com/android/server/usb/UsbHostManager.java b/serv
 +                return dup(fd);
 +            }
 +        }
-+        // the host's user decides first (the portal's dialog), without the lock
++        // the host's user decides first (the portal's dialog), without the lock; the portal answers within its time
++        // (ACQUIRE_TIMEOUT_MS), this binder thread waits no longer than that (an answer after it still goes to
++        // portalAcquired: the descriptor of a device the user gave is kept, else closed)
 +        CompletableFuture<UsbDevice> acquired = new CompletableFuture<>();
 +        mPortal.acquire(deviceAddress, fd -> acquired.complete(portalAcquired(deviceAddress, fd)));
 +        UsbDevice device;
 +        try {
-+            device = acquired.get();
-+        } catch (InterruptedException | ExecutionException e) {
++            device = acquired.get(Portal.ACQUIRE_TIMEOUT_MS + 5000, TimeUnit.MILLISECONDS);
++        } catch (InterruptedException | ExecutionException | TimeoutException e) {
++            Slog.w(TAG, "No answer of the portal for " + deviceAddress + ": " + e);
 +            return null;
 +        }
 +        if (device == null) {
