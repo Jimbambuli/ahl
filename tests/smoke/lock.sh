@@ -4,9 +4,9 @@
 # LockSettingsService with a credential, keys of the AndroidKeyStore bound to it, the user locked from the world's start
 # until the credential is confirmed in Android's prompt (AhlDesktopFiles' DesktopKeyguard, Settings' credential confirmation).
 #  - world 1: the HAL and gatekeeperd start, no stand-in; an unsecured user unlocks with its synthetic password; keys that need
-#    the user's authentication need a screen lock first; a PIN set (lock_settings), the keys made; the key of the user's
-#    authentication is not usable before the credential is verified, a wrong PIN does not verify, the right one does (its
-#    authentication token: the key works); the key of the unlocked device works;
+#    the user's authentication need a screen lock first; a PIN set (lock_settings: its enrolment authenticates the user), the
+#    keys made; the key of the user's authentication (30 s) is not usable after its time, a wrong PIN does not verify, the
+#    right one does (its authentication token: the key works); the key of the unlocked device works;
 #  - world 2, on world 1's data: the user is locked (RUNNING_LOCKED), the keyguard shows, the app does not start; the shell's
 #    start of the app shows the prompt (its window: shot-prompt.png), a wrong PIN is refused (shot-wrong.png), the right one
 #    unlocks the user, the start goes on, the keys work; BiometricPrompt with the device credential (the key of each use):
@@ -27,11 +27,11 @@ step() {   # NAME REGEX [S]: a line of the app since mark within S seconds (defa
 }
 stepped() { grep -qx "$1 ok" $O/steps.txt; }
 run() { sh activity start-activity -f 0x18000000 -n $P/io.github.jimbambuli.ahl.dev.Main --es url "$1" >> $O/drive.txt 2>&1; }
-ustate() { sh activity get-started-user-state 0 2>&1 | sed -n 's/.* state=\([A-Z_]*\),.*/\1/p' | head -1; }   # user 0's (UserState)
+ustate() { sh activity get-started-user-state 0 >> $O/ustate-raw.txt 2>&1; tail -1 $O/ustate-raw.txt | sed -n 's/.*[ {]state=\([A-Z_]*\).*/\1/p'; }   # user 0's (UserState)
 kg() { dumpsys activity service $KG 2>&1 | grep -a '^ *keyguard showing'; }
 shot() { spectacle -b -n -f -o $O/shot-$1.png > /dev/null 2>&1; }
 # the prompt's window: Settings' credential confirmation in the keyguard's task, focused
-prompt() { for i in $(seq 300); do dumpsys window windows 2>/dev/null | grep -q 'mCurrentFocus=.*com.android.settings/com.android.settings.password.ConfirmLockPassword' && return 0; sleep 0.1; done; return 1; }
+prompt() { await 60 eval "dumpsys activity activities 2>/dev/null | grep -q 'mCurrentFocus=.*ConfirmLockPassword'"; }
 
 # ---- world 1: no credential, then a PIN
 WORLD_MAX_S=200 world_start
@@ -41,6 +41,8 @@ mark; run keystate,keymake,keyuse; step a-made 'DEV done keyuse' 30; since > $O/
 sh lock_settings set-pin 1234 > $O/a-setpin.txt 2>&1
 sh lock_settings get-disabled > /dev/null 2>&1
 mark; run keystate,keymake,keyuse; step a-made2 'DEV done keyuse' 30; since > $O/a-keys.txt
+sleep 31   # the key's 30 s since the last authentication (setting the PIN is one) have passed
+mark; run keyuse; step a-use-expired 'DEV done keyuse' 30; since > $O/a-keys-expired.txt
 sh lock_settings verify --old 0000 > $O/a-verify-wrong.txt 2>&1
 mark; run keyuse; step a-use-wrong 'DEV done keyuse' 30; since > $O/a-keys-wrong.txt
 sh lock_settings verify --old 1234 > $O/a-verify.txt 2>&1
@@ -66,14 +68,14 @@ step b-keys 'DEV done keyuse' 30; since > $O/b-keys.txt
 ustate > $O/b-ustate-unlocked.txt; kg > $O/b-kg-unlocked.txt
 # BiometricPrompt with the device credential: its view of the PIN in the desktop's dialog
 mark; run keyprompt
-for i in $(seq 150); do dumpsys window windows 2>/dev/null | grep -q 'mCurrentFocus=.*BiometricPrompt' && break; sleep 0.1; done
+await 60 eval "dumpsys activity activities 2>/dev/null | grep -q 'mCurrentFocus=.*DesktopBiometricPrompt'" && echo "b-credential ok" >> $O/steps.txt
 sleep 1; shot credential; text 1234; key ENTER
 step b-prompt-op 'DEV key prompt op = ' 30; since > $O/b-keyprompt.txt
 WKEEP=1 world_stop
 cp $O/logcat.txt $O/b-logcat.txt; cp $O/broker.log $O/b-broker.log; mv $O/log $O/b-log
 
 # ---- world 3: the prompt cancelled; the credential verified otherwise; the PIN removed
-WH=$H WORLD_MAX_S=200 world_start
+WH=$H WORLD_MAX_S=260 world_start
 for i in $(seq 100); do kg | grep -q 'showing true' && break; sleep 0.1; done
 ST=200 shell start $P > $O/c-shellstart.txt 2>&1 & SS=$!
 prompt && echo "c-prompt ok" >> $O/steps.txt; sleep 1; key BACK
@@ -102,8 +104,8 @@ chk "world 1: without a screen lock no key of the user's authentication (AOSP: a
   "grep -q 'key state secure false locked false' $O/a-nolock.txt && grep -q 'key make auth = IllegalStateException' $O/a-nolock.txt && grep -q 'key make udr = made' $O/a-nolock.txt"
 chk "world 1: a PIN set (LockSettingsService, gatekeeper enrolled): secure, the keys made" \
   "grep -qi 'pin set' $O/a-setpin.txt && grep -aq 'Enrolling LSKF for user 0 into Gatekeeper' $O/a-logcat.txt && grep -q 'key state secure true locked false' $O/a-keys.txt && grep -q 'key make auth = made' $O/a-keys.txt && grep -q 'key make op = made' $O/a-keys.txt"
-chk "world 1: the key of the user's authentication not usable before the credential is verified, the unlocked device's is" \
-  "grep -q 'key use auth = UserNotAuthenticatedException' $O/a-keys.txt && grep -q 'key use udr = ok 32' $O/a-keys.txt"
+chk "world 1: the key of the user's authentication usable after setting the PIN (an authentication, AOSP), not after its 30 s; the unlocked device's key usable" \
+  "grep -q 'key use auth = ok 32' $O/a-keys.txt && grep -q 'key use auth = UserNotAuthenticatedException' $O/a-keys-expired.txt && grep -q 'key use udr = ok 32' $O/a-keys-expired.txt"
 chk "world 1: a wrong PIN does not verify (and gives no token)" "! grep -qi 'verified successfully' $O/a-verify-wrong.txt && grep -q 'key use auth = UserNotAuthenticatedException' $O/a-keys-wrong.txt"
 chk "world 1: the right PIN verifies: its token (gatekeeper's, KeyMint takes its MAC) authorizes the key" \
   "grep -qi 'verified successfully' $O/a-verify.txt && grep -q 'key use auth = ok 32' $O/a-keys-verified.txt"
@@ -117,7 +119,7 @@ chk "world 2: the right PIN unlocks the user, the keyguard goes, the start goes 
 chk "world 2: after the prompt the keys work (its token), the device is not locked" \
   "grep -q 'key state secure true locked false' $O/b-keys.txt && grep -q 'key use auth = ok 32' $O/b-keys.txt && grep -q 'key use udr = ok 32' $O/b-keys.txt"
 chk "world 2: BiometricPrompt with the device credential: the PIN in the desktop's dialog, the key of each use works with its token" \
-  "grep -q 'key prompt succeeded 1' $O/b-keyprompt.txt && grep -q 'key prompt op = 32' $O/b-keyprompt.txt"
+  "stepped b-credential && grep -q 'key prompt succeeded 1' $O/b-keyprompt.txt && grep -q 'key prompt op = 32' $O/b-keyprompt.txt"
 chk "world 3: the prompt cancelled: the start ends locked, the user stays locked" \
   "stepped c-prompt && grep -q 'Error: the device is locked: the credential was not confirmed' $O/c-shellstart.txt && grep -q '^rc=1' $O/c-shellstart.txt && grep -qx RUNNING_LOCKED $O/c-ustate-cancelled.txt && grep -q 'keyguard showing true' $O/c-kg-cancelled.txt"
 chk "world 3: the credential verified otherwise unlocks the user" "grep -qi 'verified successfully' $O/c-verify.txt && grep -qx RUNNING_UNLOCKED $O/c-ustate.txt"

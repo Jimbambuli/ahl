@@ -24,9 +24,9 @@ class Keys implements Main.Cmd {
             case "state":
                 log("state secure " + km.isDeviceSecure() + " locked " + km.isDeviceLocked() + " keyguard " + km.isKeyguardLocked());
                 break;
-            case "make":   // the user's authentication within 60 s; the device unlocked; the user's authentication for each use
+            case "make":   // the user's authentication within 30 s; the device unlocked; the user's authentication for each use
                 Main.try_("key make auth", () -> make("auth", b -> b.setUserAuthenticationRequired(true)
-                        .setUserAuthenticationParameters(60, KeyProperties.AUTH_DEVICE_CREDENTIAL)));
+                        .setUserAuthenticationParameters(30, KeyProperties.AUTH_DEVICE_CREDENTIAL)));
                 Main.try_("key make udr", () -> make("udr", b -> b.setUnlockedDeviceRequired(true)));
                 Main.try_("key make op", () -> make("op", b -> b.setUserAuthenticationRequired(true)
                         .setUserAuthenticationParameters(0, KeyProperties.AUTH_DEVICE_CREDENTIAL)));
