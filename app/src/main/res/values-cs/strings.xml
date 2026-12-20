@@ -263,6 +263,16 @@
     <string name="desktop_apk_files_text">Otevřete je pomocí AHL ve správci souborů nebo je přetáhněte do tohoto okna: AHL Settings je nainstaluje.</string>
     <string name="desktop_links">Otevírání odkazů</string>
     <string name="desktop_links_hint">Které aplikace otevírají webové odkazy</string>
+    <string name="folders">Sdílené složky</string>
+    <string name="folders_downloads">Stažené soubory</string>
+    <string name="folders_documents">Dokumenty</string>
+    <string name="folders_now_desktop">Nyní složka plochy %1$s</string>
+    <string name="folders_now_own">Nyní vlastní složka Androidu</string>
+    <string name="folders_next_desktop">Od příštího spuštění Androidu: složka plochy</string>
+    <string name="folders_next_own">Od příštího spuštění Androidu: vlastní složka Androidu</string>
+    <string name="folders_none">Plocha takovou složku nemá.</string>
+    <string name="folders_next_start">Změna platí od příštího spuštění Androidu.</string>
+    <string name="folders_text">Složky Download a Documents Androidu mohou být složkami plochy. Aplikace k souborům přistupují jen s oprávněními Androidu, přes jeho úložiště médií a výběr souborů. Po vypnutí zůstanou soubory ve složce plochy a Android má opět vlastní složku.</string>
     <string name="desktop_notifications_text">Oznámení aplikací se zobrazují jako oznámení pracovní plochy.</string>
     <string name="desktop_start">Pozadí a automatické spuštění</string>
     <string name="desktop_autostart_text">Dokud čekají budíky nebo úlohy aplikací, AHL se přidá do automatického spouštění pracovní plochy, aby se provedly po příštím přihlášení.</string>

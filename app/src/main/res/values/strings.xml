@@ -267,6 +267,16 @@
     <string name="desktop_apk_files_text">Open them with AHL in the file manager or drop them into this window: AHL Settings installs them.</string>
     <string name="desktop_links">Opening links</string>
     <string name="desktop_links_hint">Which apps open web links</string>
+    <string name="folders">Shared folders</string>
+    <string name="folders_downloads">Downloads</string>
+    <string name="folders_documents">Documents</string>
+    <string name="folders_now_desktop">Now the desktop\'s folder %1$s</string>
+    <string name="folders_now_own">Now Android\'s own folder</string>
+    <string name="folders_next_desktop">From the next start of Android: the desktop\'s folder</string>
+    <string name="folders_next_own">From the next start of Android: Android\'s own folder</string>
+    <string name="folders_none">The desktop has no such folder.</string>
+    <string name="folders_next_start">Changes take effect the next time Android starts.</string>
+    <string name="folders_text">Android\'s folders Download and Documents can be the desktop\'s. Apps reach the files there only with Android\'s permissions, through its media storage and file picker. Switched off, the files stay in the desktop\'s folder and Android has its own folder again.</string>
     <string name="desktop_notifications_text">The notifications of apps appear as notifications of the desktop.</string>
     <string name="desktop_start">Background and autostart</string>
     <string name="desktop_autostart_text">While alarms or jobs of apps wait, AHL puts itself into the desktop\'s autostart, so that they run after the next login.</string>

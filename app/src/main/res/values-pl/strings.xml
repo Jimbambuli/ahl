@@ -263,6 +263,16 @@
     <string name="desktop_apk_files_text">Otwórz je w AHL w menedżerze plików lub upuść w tym oknie: AHL Settings je zainstaluje.</string>
     <string name="desktop_links">Otwieranie linków</string>
     <string name="desktop_links_hint">Które aplikacje otwierają linki internetowe</string>
+    <string name="folders">Foldery współdzielone</string>
+    <string name="folders_downloads">Pobrane</string>
+    <string name="folders_documents">Dokumenty</string>
+    <string name="folders_now_desktop">Teraz folder pulpitu %1$s</string>
+    <string name="folders_now_own">Teraz własny folder Androida</string>
+    <string name="folders_next_desktop">Od następnego uruchomienia Androida: folder pulpitu</string>
+    <string name="folders_next_own">Od następnego uruchomienia Androida: własny folder Androida</string>
+    <string name="folders_none">Pulpit nie ma takiego folderu.</string>
+    <string name="folders_next_start">Zmiana obowiązuje od następnego uruchomienia Androida.</string>
+    <string name="folders_text">Foldery Download i Documents Androida mogą być folderami pulpitu. Aplikacje docierają do plików tylko z uprawnieniami Androida, przez jego magazyn multimediów i selektor plików. Po wyłączeniu pliki zostają w folderze pulpitu, a Android znów ma własny folder.</string>
     <string name="desktop_notifications_text">Powiadomienia aplikacji pojawiają się jako powiadomienia pulpitu.</string>
     <string name="desktop_start">Tło i autostart</string>
     <string name="desktop_autostart_text">Dopóki czekają alarmy lub zadania aplikacji, AHL dodaje się do autostartu pulpitu, aby wykonały się po następnym zalogowaniu.</string>
