@@ -30,7 +30,7 @@ sess() {
 # run NAME PACKAGE: the app started, its line in OUTDIR/NAME.txt; its code directory (on the host, AHL_REG) in OUTDIR/NAME.dir
 run() {
   local k=$(applog $2 | grep -ac 'LIBDIR ')
-  start $1 $2/io.github.jimbambuli.ahl.libdir.Main   # the same class in both packages
+  start $1 $2/io.github.jimbambuli.ahl.libdir.Main --ez io.github.jimbambuli.ahl.libdir.data true   # the same class in all packages
   for i in $(seq 300); do [ $(applog $2 | grep -ac 'LIBDIR ') -gt $k ] && break; sleep 0.1; done
   applog $2 | grep -a 'LIBDIR ' | tail -1 | sed 's/.*LIBDIR //' > $O/$1.txt
   applog $2 | grep -a 'LIBLOAD ' | tail -1 | sed 's/.*LIBLOAD //' > $O/$1.load
