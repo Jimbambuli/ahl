@@ -381,7 +381,12 @@ final class Modes {
         Thread.sleep(1500);
         // frames of requests in flight may follow the disconnect (cameraservice drains after it tells the client)
         log("held " + (ended ? c.end : "until the end") + " frames after " + (n.get() - at) + " in flight at most " + depth + " ids " + Arrays.toString(cm.getCameraIdList()));
-        try { c.d.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW); log("device still usable"); } catch (Exception e) { log("device " + e.getClass().getSimpleName()); }
+        // cameraservice tells the client before it disconnects it (CameraService: notifyError, then disconnect): 10 s at most
+        String dev = "device still usable";
+        for (int k = 0; k < 100 && dev.equals("device still usable"); k++) {
+            try { c.d.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW); Thread.sleep(100); } catch (Exception e) { dev = "device " + e.getClass().getSimpleName(); }
+        }
+        log(dev);
         if (what == 0) for (int i = 0; i < 100 && cm.getCameraIdList().length < 2; i++) Thread.sleep(100);   // the camera that comes is two
         if (what == 0) log("ids later " + Arrays.toString(cm.getCameraIdList()));
         c.d.close(); r.close();
