@@ -29,6 +29,12 @@ final class AppLogs {
     private static final Map<Integer, String> FORKED = new java.util.concurrent.ConcurrentHashMap<>();
     static void forked(int pid, String pkg) { FORKED.put(pid, pkg); }
 
+    /** the line's tid (threadtime: after the pid), or -1 */
+    private static int tid(String l) {
+        String[] f = l.trim().split(" +", 5);
+        try { return f.length > 3 ? Integer.parseInt(f[3]) : -1; } catch (NumberFormatException e) { return -1; }
+    }
+
     static void start() {
         Thread t = new Thread(AppLogs::follow, "app logs");
         t.setDaemon(true);
@@ -49,6 +55,7 @@ final class AppLogs {
                 Matcher m = LINE.matcher(l);
                 if (!m.matches()) continue;
                 int pid = Integer.parseInt(m.group(1));
+                LogReaders.seen(pid, tid(l));   // (whose the line is, for the apps' own logcat)
                 String pkg = pid == android.os.Process.myPid() ? "system" : FORKED.getOrDefault(pid, names.get(pid));
                 long now = android.os.SystemClock.uptimeMillis();
                 // a process not seen yet, or not as an app's (it may not have attached yet): asked again, at most once a second

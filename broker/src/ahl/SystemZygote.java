@@ -166,6 +166,7 @@ final class SystemZygote {
         }
         z.forked.put(inner, new int[] {pid, uid});   // for its exit status (reportExits)
         AppLogs.forked(pid, pkg);
+        LogReaders.forked(pid, uid, inner);
         D.log("system zygote: " + nice + (child != null ? " isolated uid " + uid + " of " + pkg + " (code " + child.app.packageName + ")" : " uid " + uid)
                 + " seq " + seq + " forked by AOSP's " + (child != null && child.real != null ? "child zygote of the app" : "zygote") + " as pid " + inner + ", here " + pid + " (" + D.ms(t0) + " ms)");
         return pid;
@@ -289,6 +290,7 @@ final class SystemZygote {
                         + child.name.substring(CHILD_DIR.length());
                 z.forked.put(inner, new int[] {pid, uid});   // its end, as the zygote's other children's (reportExits)
                 AppLogs.forked(pid, pkg);
+                LogReaders.forked(pid, uid, inner);
                 serveChild(child, inner);
                 D.log("system zygote: child zygote " + child.name + " of " + pkg + " uid " + uid + " forked by AOSP's zygote as pid " + inner + ", here " + pid);
                 return pid;
@@ -420,6 +422,7 @@ final class SystemZygote {
         android.os.ParcelFileDescriptor dev;   // in a Flatpak: its /dev/socket, open (socket is below it)
         String isolated;   // the broker sockets of its isolated processes, one per uid (box.sh appzygote: /dev/socket/isolated)
         String smaps;      // the socket its processes hand over their smaps on (ProcessMemory), or null
+        String logdr;      // its logdr: its processes read their own log lines there (LogReaders), or null
         String jdwp;       // the JDWP control socket of a debuggable app's sandbox (Jdwp), else null
         int sandbox;       // the number of its sandbox for Rpc.serve: the app's uid, SYSTEM for the shared one
         String uids;       // the shared sandbox: the broker sockets of its uids, one per uid (/dev/socket/uid), else null
@@ -495,6 +498,7 @@ final class SystemZygote {
                 for (int u : served) Rpc.stop(uids + "/" + u);
                 for (String i : isolatedServed) Rpc.stop(i);
                 ProcessMemory.stop(smaps);
+                LogReaders.stop(logdr);
                 Jdwp.stop(jdwp);
                 for (Runnable r : childEnds.values()) r.run();
                 childEnds.clear();
@@ -620,6 +624,9 @@ final class SystemZygote {
             if (packages != null) pb.environment().put("AHL_APP_PACKAGES", packages); else pb.environment().remove("AHL_APP_PACKAGES");
             if (inet) pb.environment().put("AHL_APP_NET", "1"); else pb.environment().remove("AHL_APP_NET");
             if (z.smaps != null) pb.environment().put("AHL_APP_SMAPS", z.smaps); else pb.environment().remove("AHL_APP_SMAPS");
+            LogReaders.stop(z.logdr);
+            z.logdr = LogReaders.serve(shared != null ? pkg : String.valueOf(uid), shared != null ? -1 : uid);
+            if (z.logdr != null) pb.environment().put("AHL_APP_LOGDR", z.logdr); else pb.environment().remove("AHL_APP_LOGDR");
             // the debug way (Jdwp): only the sandbox of an app with android:debuggable has it, nothing else is loosened
             Jdwp.stop(z.jdwp);
             z.jdwp = shared == null && debuggable(packages) ? Jdwp.serve(String.valueOf(uid)) : null;
