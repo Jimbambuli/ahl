@@ -550,8 +550,10 @@ case $C in
     cat $AHL_APPS/$P/ce/update-marker > $O/marker$WS.txt 2>&1
     # an app's and a shared user id's packages' data: written by them before the update (their markers), their sandboxes
     # started after it and at the next start (box.sh appzygote places an earlier layout's data in their root); where it is
-    # then, and what it holds. Each step again until the booting world takes it (each a shell command: the world does not end
-    # meanwhile as one with nothing to do)
+    # then, and what it holds; AHL Settings' data likewise. Each step again until the booting world takes it; the world before
+    # the update stays meanwhile as for the background (a first boot may take longer than the 30 s a world with nothing to do
+    # stays: ahl.DeviceLife), the setting gone again at its end
+    [ $C = update ] && timeout 60 bash $B/box.sh am cmd config put $P background 1 > $O/background.txt 2>&1
     ns() { cat $AHL_LOG/io.github.jimbambuli.ahl.iso*.log 2> /dev/null | grep -a "NSP done $1 " | wc -l; }
     k=$(ns fds); ns_step=fds; [ $C = update ] && ns_step=mark
     for p in isoapp isoshare isoshare2; do
@@ -560,6 +562,8 @@ case $C in
     for i in $(seq 300); do [ $(ns $ns_step) -ge $([ $C = update ] && echo 3 || echo $((k + 3))) ] && break; sleep 0.1; done
     for p in isoapp isoshare isoshare2; do g=$AHL_APPS/io.github.jimbambuli.ahl.$p/ce; r=$(readlink -f $g)
       echo "$p $([ -L $g ] && echo link || echo dir) ${r#$AHL_APPS/} $(cat $g/files/ns-marker 2>&1)"; done > $O/moved$WS.txt
+    g=$AHL_APPS/$P/ce; r=$(readlink -f $g); echo "settings $([ -L $g ] && echo link || echo dir) ${r#$AHL_APPS/} $(cat $g/update-marker 2>&1)" >> $O/moved$WS.txt
+    [ $C = update ] && timeout 60 bash $B/box.sh am cmd config put $P background >> $O/background.txt 2>&1
     # the world runs until UserManagerService has written the user's state of this start (its fingerprint, which tells the
     # next start whether the system was updated: set when the user's unlock is complete, after PRE_BOOT_COMPLETED, where
     # UserController posts BOOT_COMPLETED; written 2 s later, WRITE_USER_DELAY); a world that ended before, as a device that

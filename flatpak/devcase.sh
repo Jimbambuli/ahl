@@ -593,8 +593,8 @@ case $C in
     chk "... the file of its data is kept after the update and at the next start" "grep -qx kept $O/marker2.txt && grep -qx kept $O/marker3.txt"
     # (R47) the data an app and a shared user id's two packages wrote before the update: in their sandbox' root after it (real
     # directories there, the broker's ce a link; a shared user id's in the uid's), their markers as they wrote them
-    chk "an app's and a shared user id's data written before the update: theirs after it and at the next start, in their sandbox' root: $(cat $O/moved2.txt | tr '\n' ';')" \
-      "[ \$(cat $O/moved2.txt $O/moved3.txt | grep -cE '^(iso[a-z0-9]+) link (io\.github\.jimbambuli\.ahl\.isoapp|uid-[0-9]+)/root/data/io\.github\.jimbambuli\.ahl\.\1 marker-io\.github\.jimbambuli\.ahl\.\1\$') = 6 ]"
+    chk "an app's, a shared user id's and AHL Settings' data written before the update: theirs after it and at the next start, in their sandbox' root: $(cat $O/moved2.txt | tr '\n' ';')" \
+      "[ \$(cat $O/moved2.txt $O/moved3.txt | grep -cE '^(iso[a-z0-9]+) link (io\.github\.jimbambuli\.ahl\.isoapp|uid-[0-9]+)/root/data/io\.github\.jimbambuli\.ahl\.\1 marker-io\.github\.jimbambuli\.ahl\.\1\$') = 6 ] && [ \$(cat $O/moved2.txt $O/moved3.txt | grep -c '^settings link sys/root/data/io.github.jimbambuli.ahl.settings kept\$') = 2 ]"
     # SystemServer's boot dexopt (UpdatePackagesIfNeeded) as on a device after an OTA: at the first start (first-boot: the starter
     # app compiled into the global dalvik-cache) and after the update (boot-after-ota: every app checked again, the starter app's
     # new APK too; its code stays valid where its dex files are the same, as between the two builds here, which differ in their
