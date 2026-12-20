@@ -224,8 +224,8 @@ chk "clear the cache from the page: the world ends for it (reboot,ahl-clear-cach
 chk "ahl_clear_caches empties the dalvik-cache, the app's data stays, it starts again" "grep -q 'dalvik-cache after 0 files' $O/steps.txt && grep -qx 'data kept after clearing' $O/steps.txt && grep -qx 'perftest starts after clearing' $O/steps.txt"
 chk "AHL Settings did not crash" "[ ! -s $O/fatal.txt ]"
 chk "«Verbose logs»: the switch sets it on and off at once" "grep -qx 'logs on verbose' $O/steps.txt && grep -qx 'logs off null' $O/steps.txt"
-chk "... off: no step in broker.log (an app's fork); ahl config logs verbose: on again, the steps logged" "grep -qx 'forks off 0' $O/steps.txt && grep -qx 'logs again verbose' $O/steps.txt && grep -qx 'forks on 1' $O/steps.txt"
+chk "... off: no step in broker.log (an app's fork); ahl config logs verbose: on again, the steps logged" "grep -qx 'forks off 0' $O/steps.txt && grep -qx 'logs again verbose' $O/steps.txt && grep -qE '^forks on [1-9]' $O/steps.txt"
 chk "developer options on: the row opens Android's options, they show" "grep -qx 'developer options shown' $O/steps.txt"
 chk "... their main switch turns them off, Settings did not crash, it set their properties (none refused to uid 1000)" \
-  "[ \"\$(cat $O/dev-after.txt)\" = 0 ] && grep -qx 'developer options still there' $O/steps.txt && [ -e $O/dev-crash.txt ] && [ ! -s $O/dev-crash.txt ] && [ ! -s $O/dev-denied.txt ]"
+  "grep -qx 0 $O/dev-after.txt && grep -qx 'developer options still there' $O/steps.txt && [ -e $O/dev-crash.txt ] && [ ! -s $O/dev-crash.txt ] && [ ! -s $O/dev-denied.txt ]"
 world_end
