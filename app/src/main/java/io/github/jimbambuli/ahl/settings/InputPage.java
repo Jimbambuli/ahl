@@ -12,8 +12,7 @@ import java.text.Collator;
 import java.util.ArrayList;
 import java.util.List;
 
-/** The page Input and gestures: the mouse's and touchpad's gestures (R28) and their setting for each app, Back for all
- *  apps (the swipe from a window's edge, a keyboard shortcut), Android's pages of the keyboards. */
+/** The page Input and gestures. */
 final class InputPage extends Page {
     private LinearLayout perApp, back;
 
@@ -91,8 +90,7 @@ final class InputPage extends Page {
         });
     }
 
-    /** Back of all apps (the starter's own settings): the swipe from a window's edge and a keyboard shortcut; the mouse's
-     *  back side button always is. The runtime tells the desktop's side of the windows at once. */
+    /** Back for all apps: the starter's own settings. */
     private void backSettings(AppSettings own) {
         ((View) Ui.toggle(back, a.getString(R.string.back_swipe), null, own.backSwipe(), on ->
                 MainActivity.config.execute(() -> a.settings.put(a.getPackageName(), "backswipe", on ? "1" : null)))

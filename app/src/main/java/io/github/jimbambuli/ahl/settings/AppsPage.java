@@ -21,8 +21,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 
-/** The page Apps: the installed apps (search, sort), installing an APK, Aurora Store; an app opens its details
- *  (AppDetailPage) over this page. */
+/** The page Apps: the installed apps; an app opens its details over it. */
 final class AppsPage extends Page {
     private static final int SORT_NAME = 0, SORT_STARTED = 1, SORT_INSTALLED = 2, SORT_SIZE = 3;
     private final Adapter adapter = new Adapter();

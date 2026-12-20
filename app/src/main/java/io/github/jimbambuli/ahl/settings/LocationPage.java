@@ -24,10 +24,7 @@ import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** The page Location: the location apps get, the desktop's or a place set by hand (on the world map, or found by name with
- *  Nominatim), also as GPS position. The world map is the app's own (Natural Earth); with «Detailed map» on, OpenStreetMap's
- *  tiles are loaded for the part shown (MapTiles). The system's broker keeps the place (AppSettingsStore.location); each
- *  change is saved at once. Without the broker (not in AHL) the page is shown disabled. */
+/** The page Location; OpenStreetMap's tiles only when the user switches the detailed map on. */
 final class LocationPage extends Page {
     private static final ExecutorService searches = Executors.newSingleThreadExecutor();   // Nominatim, one request at a time
     private static final float ZOOM_STEP = 2;

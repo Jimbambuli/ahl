@@ -3,8 +3,7 @@ package io.github.jimbambuli.ahl.settings;
 import android.view.View;
 import android.view.ViewGroup;
 
-/** A page of AHL Settings in the window's right pane (MainActivity): a section's page, or one opened from it (an app's
- *  details over Apps). Made each time it is shown; what it keeps lives in the system (the broker, Android's settings). */
+/** A page in the right pane; rebuilt each time it is shown, its state lives in the system. */
 abstract class Page {
     final MainActivity a;
 

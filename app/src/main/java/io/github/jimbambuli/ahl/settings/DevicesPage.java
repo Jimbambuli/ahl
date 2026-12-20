@@ -24,9 +24,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.TreeSet;
 
-/** The page Devices: what the world has of the desktop's devices, as apps see it through Android (Wi‑Fi, the network,
- *  Bluetooth, cameras, microphones) and the features the world reports (PackageManager); Android's page of Bluetooth.
- *  Only read, nothing kept here. */
+/** The page Devices: what apps see of the desktop's devices; only read. */
 final class DevicesPage extends Page {
     /** The features apps ask for most (the corpus of R24/R26), each a row; all of them in a dialog. */
     private static final String[] FEATURES = {PackageManager.FEATURE_WIFI, PackageManager.FEATURE_BLUETOOTH,
@@ -59,9 +57,7 @@ final class DevicesPage extends Page {
         LinearLayout net = Ui.card(column);
         Ui.fact(net, a.getString(R.string.devices_wifi), a.getString(wifiOn() ? R.string.on : R.string.off));
         Ui.fact(net, a.getString(R.string.devices_connection), connection());
-        // no row for Settings' Wi-Fi page: AOSP 16's (NetworkProviderScreen) ends with a NullPointerException in the world
-        // (WifiDataUsagePreference: DataUsageController has no Wi-Fi usage there; R32, smoke part settingsui), and the
-        // world's Wi-Fi is always off (R24)
+        // no row for Settings' Wi-Fi page: it crashes in the world (R32)
 
         Ui.heading(column, R.string.devices_bluetooth);
         LinearLayout bt = Ui.card(column);

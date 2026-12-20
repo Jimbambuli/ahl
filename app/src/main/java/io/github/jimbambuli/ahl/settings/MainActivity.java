@@ -42,14 +42,9 @@ import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** AHL Settings: the list of its pages (Section) and the page shown, side by side on wide windows, one after the other on
- *  narrow ones (SlidingPaneLayout, from 720 dp as AOSP Settings' two panes). A page may open another over it (an app's
- *  details over Apps); Back goes back to it. Besides: installing (picked, dropped or opened files), the setups of Aurora
- *  Store and microG, the error report, the messages about apps that ended. */
+/** AHL Settings: list of pages and the page shown, side by side from 720 dp as in AOSP Settings. */
 public class MainActivity extends AppCompatActivity {
-    /** The pages of the list, in groups (group: a new group begins with it). planned: a later part of AHL Settings has its
-     *  place here and is not shown yet (part B: performance, troubleshooting; part C: language and region, storage and
-     *  backup, updates). */
+    /** The list's pages; planned ones are later parts (B, C) and not shown yet. */
     enum Section {
         APPS(R.id.page_apps, R.string.page_apps, R.drawable.ic_page_apps, true, false),
         LOCATION(R.id.page_location, R.string.location, R.drawable.ic_page_location, true, false),

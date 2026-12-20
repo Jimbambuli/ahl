@@ -20,9 +20,7 @@ import com.google.android.material.button.MaterialButton;
 import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.radiobutton.MaterialRadioButton;
 
-/** The details of one app, over the page Apps: start, uninstall (Android's uninstaller), facts, Android's pages of the app
- *  (App info, permissions, notifications, install unknown apps), then what only AHL has: the menu entry, the window, the
- *  gestures, debugging. */
+/** One app's details: Android's pages of it, then what only AHL has. */
 final class AppDetailPage extends Page {
     private Apps.App app;
     private LinearLayout column, own;
@@ -136,10 +134,7 @@ final class AppDetailPage extends Page {
             Ui.android(a, facts, 0, a.getString(R.string.usage_access), null, settingsPage);
         }
 
-        // what Android keeps for the app, on Android's own pages in AHL Settings' window (no copy of them here): App info
-        // (Settings, with its storage, Clear storage and Clear cache, Force stop, Open by default), the permissions
-        // (PermissionController), the notifications (Settings) and, for an app that may ask to install apps, «Install
-        // unknown apps» (Settings)
+        // Android's own pages, not copies of them
         Ui.heading(column, R.string.android_pages);
         LinearLayout android = Ui.card(column);
         Ui.android(a, android, R.id.app_info, a.getString(R.string.app_info), null,

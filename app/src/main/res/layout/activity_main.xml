@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- AHL Settings: the list of pages and the page shown, side by side from a window width of 720 dp (as AOSP Settings' two
-     panes, config_activity_embed_split_min_cur_dp: list 300 dp + page at least 420 dp), one after the other below it
-     (SlidingPaneLayout: the page lies over the list) -->
+<!-- list of pages and page side by side from 720 dp (AOSP Settings' split width), else one over the other -->
 <androidx.slidingpanelayout.widget.SlidingPaneLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/panes"

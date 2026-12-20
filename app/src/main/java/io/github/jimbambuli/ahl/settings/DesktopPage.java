@@ -14,8 +14,7 @@ import java.text.Collator;
 import java.util.ArrayList;
 import java.util.List;
 
-/** The page Desktop integration: what of AHL is part of the desktop, together on one page: the apps' entries in the
- *  desktop's menu, APK files and links, the notifications, AHL in the background and in the desktop's autostart, widgets. */
+/** The page Desktop integration. */
 final class DesktopPage extends Page {
     private LinearLayout menu, start;
 

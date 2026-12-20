@@ -9,10 +9,7 @@ import android.widget.LinearLayout;
 
 import androidx.core.widget.NestedScrollView;
 
-/** The page Privacy: what the desktop allowed AHL through its portals, as far as AHL can read it (the location portal's
- *  answer, the background portal's autostart: the broker's own requests; the desktop keeps the decisions in its permission
- *  store, which a sandbox cannot read), and Android's own pages: privacy (its dashboard of recent accesses, the
- *  permission manager) and the autofill service. */
+/** The page Privacy: the desktop's answers the broker knows (its permission store is not readable from a sandbox), Android's pages. */
 final class PrivacyPage extends Page {
     private LinearLayout desktop;
 

@@ -24,11 +24,7 @@ import java.io.DataInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 
-/** A world map in the Web Mercator projection: the app's own land (Natural Earth's 1:110m, assets/world-land.bin, made by
- *  tools/natural-earth-map.py), without the network; with tiles (setTiles: OpenStreetMap's, MapTiles) the tiles of the part
- *  shown over it, each as soon as it is there. Zoom with the mouse wheel, pinching, + and − or zoomBy, pan by dragging or
- *  the arrow keys; a tap, a click or Enter (the centre) chooses a place. The marker shows the chosen place. Colours from
- *  the theme (light, dark). */
+/** A world map in Web Mercator: the app's own land, OpenStreetMap's tiles over it when set. */
 public final class WorldMapView extends View {
     /** A place chosen on the map (degrees). */
     interface OnChosen {
@@ -215,8 +211,7 @@ public final class WorldMapView extends View {
         }
     }
 
-    /** The tiles of the part shown at the level whose tiles are about their size (256 px), where one is not there yet a
-     *  level above it, scaled, if that is there; the ones missing are asked for (MapTiles: only those shown now). */
+    /** Tiles of the level matching the zoom; a coarser cached one stands in until a tile is there. */
     private void drawTiles(Canvas c, double s, float w, float h) {
         int z = (int) Math.max(0, Math.min(MapTiles.MAX_LEVEL, Math.round(Math.log(s / 256) / Math.log(2))));
         int n = 1 << z;

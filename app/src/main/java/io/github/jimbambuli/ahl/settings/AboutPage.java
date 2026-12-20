@@ -12,9 +12,7 @@ import android.widget.TextView;
 
 import androidx.core.widget.NestedScrollView;
 
-/** The page About AHL: what AHL is, its versions (AHL Settings and its commit, the runtime, Digitalis, ART), the runtime's
- *  self-test, the licence and the source code, the sources of what AHL shows (the maps, the Android robot), the error
- *  report (until the page Troubleshooting of part B takes it). */
+/** The page About AHL; the error report stays here until part B's Troubleshooting. */
 final class AboutPage extends Page {
     static final String SOURCE = "https://github.com/Jimbambuli/ahl";
 

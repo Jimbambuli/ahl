@@ -23,11 +23,7 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** OpenStreetMap's standard tiles for WorldMapView, as its tile usage policy (operations.osmfoundation.org/policies/tiles)
- *  asks: a User-Agent with the app's name and version; only the tiles of the part the user looks at, while it is shown, no
- *  prefetching or bulk download, at most two requests at a time; kept in a cache on the disk as the servers' HTTP
- *  headers allow (HttpResponseCache, at most 50 MB) and in memory; a tile that failed is asked for again a minute later
- *  at the earliest. The attribution «© OpenStreetMap contributors» is on the map while tiles are shown (LocationPage). */
+/** OpenStreetMap's tiles as its tile usage policy asks (own User-Agent, cache, only tiles in view, two requests at most). */
 final class MapTiles {
     static final String URL = "https://tile.openstreetmap.org/%d/%d/%d.png";
     static final String COPYRIGHT = "https://www.openstreetmap.org/copyright";

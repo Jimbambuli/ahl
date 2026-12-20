@@ -18,9 +18,7 @@ import com.google.android.material.materialswitch.MaterialSwitch;
 
 import java.util.function.Consumer;
 
-/** The parts of the pages made in code, in Material 3: a page (a scrolling column), groups of settings as filled cards with
- *  round corners, rows in them (a title, a line below it, at the end a switch or a sign: › another page here, ↗ a page of
- *  Android's), divided by lines. Every row that does something is a button for the keyboard too (focusable, Enter). */
+/** Material 3 building blocks of the pages made in code: cards, rows, links to Android's pages. */
 final class Ui {
     private Ui() {
     }
@@ -184,8 +182,7 @@ final class Ui {
         return r;
     }
 
-    /** A row that opens one of Android's own pages (Settings, PermissionController, an app's) in this window; none when the
-     *  system has no activity for it (no row without a page behind it). Returns the row or null. */
+    /** A row that opens one of Android's own pages; null (no row) when the system lacks the page. */
     static LinearLayout android(MainActivity a, LinearLayout card, int id, CharSequence title, CharSequence summary, Intent page) {
         if (page.resolveActivity(a.getPackageManager()) == null) return null;
         LinearLayout r = row(card, title, summary, sign(a, R.drawable.ic_open_page), v -> a.openSystemPage(page));

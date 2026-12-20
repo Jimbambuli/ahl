@@ -9,9 +9,7 @@ import android.widget.LinearLayout;
 
 import androidx.core.widget.NestedScrollView;
 
-/** The page Google services: microG (GmsCore and its Companion, the Play Store's stand-in), whether and in which version
- *  it is there, its setup (Setup: from the microG repository, checked), and its own pages: its settings with the self-check,
- *  the cloud messaging (push), the sign-in with a Google account (Android's «Add account» for microG's account type). */
+/** The page Google services: microG's state, setup and its own pages. */
 final class GooglePage extends Page {
     GooglePage(MainActivity activity) {
         super(activity);
