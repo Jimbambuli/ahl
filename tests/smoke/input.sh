@@ -46,6 +46,7 @@ echo 73 > $S/power_supply/ps-controller-battery-ahl/capacity; echo Discharging >
 c() { echo "$*" >&7; sleep 0.15; }   # a line for uinput.py
 link() { ln -s /run/ahl-test/evdev/$(basename $(node $1)) $O/dev/input/event-ahl$1; }   # INDEX: the device in world 1's /dev/input
 activate() { python3 -I $B/appdrive.py $O $L $O $F $1 minimize:0 >> $O/drive.txt 2>&1; }   # RESOURCE-CLASS: the desktop activates its window
+has() { grep -qE -- "$2" $1; }
 nfocus() { grep -c "event hub source: the seat's keyboard focus $1" $L; }
 fds() { for p in $(pgrep -s $BW); do ls -l /proc/$p/fd 2>/dev/null; done | grep -oE '/event[0-9]+$' | sort -u | tr -d /; }   # the event nodes the world has open
 padid() { applog $P | sed -n "s/^.*PAD \(list\|added\) id \([0-9]*\) \"$1\".*/\2/p" | tail -1; }   # NAME: the app's id of the device
@@ -82,8 +83,9 @@ for i in $(seq 50); do grep -q '^token ' $O/launch.txt && break; sleep 0.1; done
 waitfor "the seat's keyboard focus elsewhere" 10 $((ne + 1))
 # the reader's reset (SYN_DROPPED) at the app: the button cancelled, the stick centred (ViewRootImpl drops that motion when
 # Android's focus left the window first: focus events go before input in InputDispatcher's queue)
-for i in $(seq 100); do applog $P | tail -n +$((na + 1)) > $O/a-elsewhere.txt; grep -qE "PAD key up KEYCODE_BUTTON_B .* flags 0x28" $O/a-elsewhere.txt &&
-  grep -qE "PAD motion ACTION_MOVE dev $P0 source 0x1000010\$|Dropping event \(no window focus\):MotionEvent \{ action=ACTION_MOVE.* deviceId=$P0, source=0x1000010," $O/a-elsewhere.txt && break; sleep 0.1; done
+reset() { applog $P | tail -n +$((na + 1)) > $O/a-elsewhere.txt; has $O/a-elsewhere.txt "PAD key up KEYCODE_BUTTON_B .* flags 0x28" &&
+  has $O/a-elsewhere.txt "PAD motion ACTION_MOVE dev $P0 source 0x1000010\$|Dropping event \(no window focus\):MotionEvent \{ action=ACTION_MOVE.* deviceId=$P0, source=0x1000010,"; }
+await 10 reset
 c 0 key 307 1; c 0 key 307 0; c 0 abs 4 32767; c 0 abs 4 0; c 0 key 305 0; c 0 abs 1 0
 applog $P | tail -n +$((na + 1)) > $O/a-elsewhere.txt
 nf=$(nfocus "on a window"); kill $LP; wait $LP 2>/dev/null
@@ -103,7 +105,6 @@ world_stop
 for i in 5 6 7 8; do c del $i; done   # the machine's /dev/input of world 2 has the pads alone
 mv $O/logcat.txt $O/a-logcat.txt; mv $O/broker.log $O/a-broker.log; mv $O/log $O/a-log
 A=$O/a-both.txt; LA=$O/a-logcat.txt
-has() { grep -qE -- "$2" $1; }
 chk "no game controller: the app lists the seat's devices alone, none of the desktop's evdev devices" "has $O/a-none.txt 'PAD list id [0-9]+ \"AHL Wayland pointer\"' && ! has $O/a-none.txt 'gamepad=true|joystick=true|ahl test'"
 chk "... which EventHub closed before it read anything (the keyboard, the mouse, the media keys: a joystick to EventHub)" "has $LA '\"ahl test keyboard $TAG\" is the desktop.s: closed' && has $LA '\"ahl test mouse $TAG\" is the desktop.s: closed' && has $LA '\"ahl test media keys $TAG\" is the desktop.s: closed'"
 chk "... and the world has their nodes not open, the pad's it has" "has $O/a-fds.txt \"^$(basename $(node 0))\\\$\" && ! has $O/a-fds.txt \"^($(basename $(node 2))|$(basename $(node 3))|$(basename $(node 4)))\\\$\""

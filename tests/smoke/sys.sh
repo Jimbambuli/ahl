@@ -60,7 +60,7 @@ AL=$WL/$P.log
 # a device plugged in and out while the app has an AudioDeviceCallback: a USB headset (as the server describes one)
 ( for i in $(seq 600); do grep -q 'SYS audio devcb registered' $AL 2>/dev/null && break; sleep 0.1; done
   m=$(pactl load-module module-null-sink sink_name=plug rate=44100 channels=2 sink_properties="device.bus=usb device.form_factor=headset alsa.card=3 alsa.device=0 device.description=Plug")
-  for i in $(seq 150); do grep -q "SYS audio devcb added \[22 " $AL 2>/dev/null && break; sleep 0.1; done; pactl unload-module $m ) > $O/plug.log 2>&1 & PL=$!
+  await 15 grep -q "SYS audio devcb added \[22 " $AL; pactl unload-module $m ) > $O/plug.log 2>&1 & PL=$!
 start systest $P/.Main --es io.github.jimbambuli.ahl.steps nsd,audio,codec,jobs,keystore
 waitfor 'SYS done' 120; waitfor 'SYS jobs job 7 finished' 20; waitfor 'SYS jobs alarm fired' 10
 wait $PL

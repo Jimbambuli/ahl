@@ -54,7 +54,7 @@ mark; start list $P/.Main --es mode list; step list 'SENS done' 30; since > $O/a
 sh activity force-stop $P >> $O/drive.txt 2>&1
 mark; start listen $P/.Main --es mode mag; step register 'SENS register 2 true'; step register-uncal 'SENS register 14 true'
 step first 'SENS mag 2 20.0 -5.0 -40.0 acc 3 age ' 15; step first-uncal 'SENS mag 14 21.0 -4.0 -41.0 1.0 1.0 -1.0 acc .* age ' 15
-for i in $(seq 150); do [ $(age 'SENS mag 2 ' | wc -l) -ge 5 ] && break; sleep 0.1; done; age 'SENS mag 2 ' > $O/a-ages.txt; since > $O/a-listen.txt
+await 15 eval '[ $(age "SENS mag 2 " | wc -l) -ge 5 ]'; age 'SENS mag 2 ' > $O/a-ages.txt; since > $O/a-listen.txt
 S1=$(sed -n 's/^socket \([0-9]*\)$/\1/p' $FL | head -1)   # the app's session (the helper asked for others before: SensorFW's info)
 mark; c set 1000 2000 3000 2000 3000 2000 1; step change 'SENS mag 2 1.0 2.0 3.0 acc 1 age '; step change-uncal 'SENS mag 14 2.0 3.0 2.0 1.0 1.0 -1.0 acc .* age '
 # the app unregisters: the session stops and is released
