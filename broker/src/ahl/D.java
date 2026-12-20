@@ -53,7 +53,7 @@ public final class D {
 
     /** p's output (stdout and stderr) into the log NAME: in verbose logs every line, otherwise those of no level and
      *  liblog's warnings, errors and fatal ones */
-    static void follow(Process p, String name) {
+    static void follow(java.lang.Process p, String name) {
         Thread t = new Thread(() -> {
             try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream(), java.nio.charset.StandardCharsets.UTF_8));
                     java.io.FileOutputStream o = new java.io.FileOutputStream(logFile(name), true)) {
