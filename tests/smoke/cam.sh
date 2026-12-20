@@ -158,6 +158,14 @@ run lc
 run lc-sizes sizes
 dumpsys media.camera > $O/dumpsys-camera.txt 2>&1
 find $H -path "*$P/files/*" \( -name still.jpg -o -name 'clip*.mp4' \) -exec cp {} $O/ \; 2>/dev/null
+# the HAL's buffer request thread itself against a cameraservice that answers late (600 ms) or not at all
+# (device/test/bin/ahl_camerabuf, a vendor test: the linker's vendor section by its path), while the world runs (its
+# linker configuration and properties)
+DV=$(readlink -f $T/device)
+timeout 60 bwrap --unshare-all --die-with-parent --cap-drop ALL --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $DV/apex /apex \
+  --ro-bind $AHL_RUN/device/pub/linkerconfig /linkerconfig --proc /proc --dev /dev --ro-bind $AHL_RUN/device/props /dev/__properties__ \
+  --tmpfs /data --ro-bind $DV/test/bin /data/nativetest64/vendor --clearenv /data/nativetest64/vendor/ahl_camerabuf > $O/camerabuf.txt 2>&1
+echo "rc $?" >> $O/camerabuf.txt
 world_stop
 kill $(cat $O/cam-*.pid) 2>/dev/null
 cp $WL/vendor.camera.provider-ext.log $O/hal.log 2>/dev/null
@@ -239,13 +247,6 @@ chk "... at 1920x1080: YUV_420_888 frames and a JPEG with the picture" "grep -qE
 # the device closed when another app takes the camera) times out: "error 4" instead of "disconnected"
 chk "a slow consumer (each image held 600 ms): the device closes without an error" "grep -qE 'CAM slow frames [1-9][0-9]* closed true end null' $O/slow.log"
 chk "cameraservice never waits in vain for the camera HAL to give back a stream's buffers (no drain timed out)" "! grep -q 'waitUntilDrainedLocked: Error waiting for HAL to drain' $O/logcat.txt"
-# the HAL's buffer request thread itself against a cameraservice that answers late (600 ms) or not at all
-# (device/test/bin/ahl_camerabuf, a vendor test: the linker's vendor section by its path)
-DV=$(readlink -f $T/device)
-timeout 60 bwrap --unshare-all --die-with-parent --cap-drop ALL --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $DV/apex /apex \
-  --ro-bind $AHL_RUN/device/pub/linkerconfig /linkerconfig --proc /proc --dev /dev --ro-bind $AHL_RUN/device/props /dev/__properties__ \
-  --tmpfs /data --ro-bind $DV/test/bin /data/nativetest64/vendor --clearenv /data/nativetest64/vendor/ahl_camerabuf > $O/camerabuf.txt 2>&1
-echo "rc $?" >> $O/camerabuf.txt
 chk "the HAL's request for buffers answered late or not at all: the request after it ends within 132 ms as one whose buffers did not come, the late buffer goes back to cameraservice exactly once and never to a later request, the session's close ends once cameraservice answers" \
   "[ \$(grep -c '^ok ' $O/camerabuf.txt) = 9 ] && grep -qx 'camerabuf: 0 failed' $O/camerabuf.txt && grep -qx 'rc 0' $O/camerabuf.txt"
 world_end
