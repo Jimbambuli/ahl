@@ -9,10 +9,28 @@ The window shows the list of pages and the page chosen side by side from a width
 one after the other below it (Jetpack's SlidingPaneLayout; AOSP Settings' activity embedding needs the WindowManager
 extensions, which the device world does not ship). The pages: Apps (the installed apps; an app's details: Android's pages
 of it, its window, gestures and input, debugging), Location, Input and gestures, Devices, Display, Privacy, Google services
-(microG), Desktop integration, About AHL. Where Android has its own page (dark theme, text and display size, privacy
-dashboard, keyboards, notifications, opening links, an app's info, permissions and notifications), a row opens that page;
-AHL Settings itself shows only what exists only in AHL. Places are kept for later pages (`MainActivity.Section`: performance,
-troubleshooting, language and region, storage and backup, updates).
+(microG), Desktop integration, Performance, Troubleshooting, About AHL. Where Android has its own page (dark theme, text
+and display size, privacy dashboard, keyboards, notifications, opening links, an app's info, permissions and notifications,
+developer options), a row opens that page; AHL Settings itself shows only what exists only in AHL. Places are kept for later
+pages (`MainActivity.Section`: language and region, storage and backup, updates).
+
+## Performance and Troubleshooting
+
+Performance shows one running app, live: its frames as the desktop showed them (the Wayland bridge's presentation times of
+the app's window, through the broker, only while the page is open), frame times, discarded frames, the time from a key or
+click to the next frame shown, and Android's own count (gfxinfo); memory (PSS) and processor time of its processes; its
+sound streams (AudioFlinger: underruns, latency); its last cold and warm start (ApplicationStartInfo); the graphics path
+(the app's renderer, ANGLE and Vulkan, the GPU and driver as SurfaceFlinger names them); its window, the scale and refresh
+rate; storage (Android's App info); crashes and hangs; jobs and wake locks; on a laptop on battery an estimate of its power.
+Network traffic per app is not shown: the world keeps no traffic statistics.
+
+Troubleshooting: the error report of the app or of AHL (a zip of apk-starter-debug's format, made by the broker with the
+rules of the debug recordings: no home folder, user name, computer name, e-mail or network addresses), saved where the user
+picks it in the desktop's file dialog; the app's log, live, with a filter; its crashes and hangs with their stacks (DropBox);
+starting it for a debugger (JDWP, `ahl debug`); AHL's and Android's versions, the active HALs, the graphics and sound path
+and the features; Android's developer options; restarting AHL and clearing its cache (the compiled code and the apps'
+caches; their data stays). The rights for it are those AOSP Settings has for the same: DUMP, READ_DROPBOX_DATA, REAL_GET_TASKS,
+PACKAGE_USAGE_STATS.
 
 ## Building
 

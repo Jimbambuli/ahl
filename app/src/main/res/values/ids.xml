@@ -10,6 +10,8 @@
     <item name="page_privacy" type="id" />
     <item name="page_google" type="id" />
     <item name="page_desktop" type="id" />
+    <item name="page_performance" type="id" />
+    <item name="page_troubleshooting" type="id" />
     <item name="page_about" type="id" />
     <!-- the page shown in the right pane (Page.id): what the tests wait for -->
     <item name="shown_apps" type="id" />
@@ -21,6 +23,8 @@
     <item name="shown_privacy" type="id" />
     <item name="shown_google" type="id" />
     <item name="shown_desktop" type="id" />
+    <item name="shown_performance" type="id" />
+    <item name="shown_troubleshooting" type="id" />
     <item name="shown_about" type="id" />
     <!-- an app's details (AppDetailPage) -->
     <item name="uninstall" type="id" />
@@ -51,6 +55,39 @@
     <item name="folder_documents" type="id" />
     <item name="back_swipe" type="id" />
     <item name="back_key" type="id" />
-    <item name="report_create" type="id" />
     <item name="all_features" type="id" />
+    <!-- the pages Performance (a value view is named once it holds a measured value) and Troubleshooting -->
+    <item name="perf_app" type="id" />
+    <item name="perf_graph" type="id" />
+    <item name="perf_app_info" type="id" />
+    <item name="perf_to_troubleshooting" type="id" />
+    <item name="value_fps" type="id" />
+    <item name="value_frame_times" type="id" />
+    <item name="value_discarded" type="id" />
+    <item name="value_input_latency" type="id" />
+    <item name="value_android_frames" type="id" />
+    <item name="value_pss" type="id" />
+    <item name="value_cpu" type="id" />
+    <item name="value_architecture" type="id" />
+    <item name="value_sound" type="id" />
+    <item name="value_start_cold" type="id" />
+    <item name="value_start_warm" type="id" />
+    <item name="value_graphics" type="id" />
+    <item name="value_window" type="id" />
+    <item name="value_storage" type="id" />
+    <item name="value_crashes" type="id" />
+    <item name="value_background" type="id" />
+    <item name="value_energy" type="id" />
+    <item name="report_app" type="id" />
+    <item name="report_world" type="id" />
+    <item name="log_filter" type="id" />
+    <item name="log_text" type="id" />
+    <item name="log_copy" type="id" />
+    <item name="crash_first" type="id" />
+    <item name="crash_stack" type="id" />
+    <item name="debug_start" type="id" />
+    <item name="aosp_developer" type="id" />
+    <item name="aosp_device_info" type="id" />
+    <item name="world_restart" type="id" />
+    <item name="world_clear_cache" type="id" />
 </resources>

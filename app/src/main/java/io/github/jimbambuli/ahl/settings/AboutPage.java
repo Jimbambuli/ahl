@@ -12,7 +12,7 @@ import android.widget.TextView;
 
 import androidx.core.widget.NestedScrollView;
 
-/** The page About AHL; the error report stays here until part B's Troubleshooting. */
+/** The page About AHL. */
 final class AboutPage extends Page {
     static final String SOURCE = "https://github.com/Jimbambuli/ahl";
 
@@ -84,9 +84,6 @@ final class AboutPage extends Page {
         Ui.fact(credits, a.getString(R.string.about_robot), a.getString(R.string.about_robot_text));
         Ui.note(credits, a.getString(R.string.about_trademark));
 
-        Ui.heading(column, R.string.report);
-        Ui.next(Ui.card(column), R.id.report_create, a.getString(R.string.report_create), a.getString(R.string.report_text),
-                v -> a.createReport());
         return page;
     }
 }
