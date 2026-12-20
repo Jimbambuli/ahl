@@ -51,8 +51,16 @@ for line in sys.stdin:
     elif w[0] == "abs" and node is not None:
         call(path, S, "NotifyPointerMotionAbsolute", GLib.Variant("(sdd)", (stream, float(w[1]), float(w[2]))))
     elif w[0] == "shot" and node is not None:   # one frame of the cast
-        subprocess.run(["timeout", "20", "gst-launch-1.0", "-q", "pipewiresrc", "path=%d" % node, "num-buffers=1", "!", "videoconvert",
-                        "!", "pngenc", "!", "filesink", "location=" + w[1]], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
+        # again until the file is a whole PNG (5 times at most): on a busy machine the cast's first buffer came empty (GStreamer:
+        # gst_buffer_peek_memory) or the bound ended the pipeline, and the file was no picture
+        for attempt in range(5):
+            r = subprocess.run(["timeout", "30", "gst-launch-1.0", "-q", "pipewiresrc", "path=%d" % node, "num-buffers=1", "!", "videoconvert",
+                                "!", "pngenc", "!", "filesink", "location=" + w[1]], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
+            try:
+                with open(w[1], "rb") as f: png = f.read()
+            except OSError: png = b""
+            if r.returncode == 0 and png.startswith(b"\x89PNG\r\n\x1a\n") and png[-12:-4] == b"\x00\x00\x00\x00IEND": break
+            print("shot again: rc %d, %d bytes" % (r.returncode, len(png)), flush=True)
     elif w[0] == "axis": call(path, S, "NotifyPointerAxisDiscrete", GLib.Variant("(ui)", (0, int(w[1]))))   # the wheel: N detents down
     elif w[0] == "saxis":   # a smooth scroll of DY (Mutter's units; 10 a detent), its source the wheel, finished
         call(path, S, "NotifyPointerAxis", GLib.Variant("(ddu)", (0.0, float(w[1]), 1 | 2)))
