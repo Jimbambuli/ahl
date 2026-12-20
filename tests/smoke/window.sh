@@ -639,7 +639,7 @@ for k in clear filter; do
   [ $k = clear ] && SEEN="the screen as before ($KC)" SC2="awk -v c='$KC' 'BEGIN {exit !(c != \"\" && c < 0.005)}'" || SEEN="shown: the screen tinted ($KC)" SC2="awk -v c='$KC' 'BEGIN {exit !(c != \"\" && c > 0.5)}'"
   chk "an overlay over the whole display ($k: NOT_FOCUSABLE, NOT_TOUCHABLE): a toplevel of its own (${KW:-none}) without decoration (no caption, KWin asked for none), $SEEN" \
     "[ -n '$KW' ] && grep -qE 'hwc3-wayland: task $KW: xdg_toplevel \"Provider\" ' $L && grep -q 'hwc3-wayland: task $KW: not touchable (no decoration, an empty input region), not focusable' $L && ! grep -q 'desktop tasks: dialog $KW ' $O/broker.log && { [ $C = mutter ] || grep -q 'hwc3-wayland: task $KW: decoration client side (asked for client side)' $L; } && $SC2"
-  chk "... the click goes through it to hello's window on the desktop (pointer on task ${KV%,}), the key to hello, the desktop never activates it" \
+  chk "... the click goes through it to hello's window on the desktop (pointer on task ${KV%,}), the key to hello, the desktop does not activate it (KWin: under the test's rule Medium; its default Low does, R50)" \
     "grep -qE '^$k touch [1-9][0-9]* key [1-9][0-9]* ' $O/inv.txt && [ '${KV}' = '$TG,' ] && [ -n '$KW' ] && ! grep -qE 'hwc3-wayland: (task $KW: activated|keyboard focus on task $KW\$)' $L"
 done
 chk "the desktop's wheel scrolls in hello's window where the pointer is: down (AXIS_VSCROLL < 0), then up" "grep -qE 'HELLO scroll v -[0-9.]+ h 0.0 at [0-9]+,[0-9]+ task $T1' $L && grep -qE 'HELLO scroll v [1-9][0-9.]* h 0.0 at [0-9]+,[0-9]+ task $T1' $L"

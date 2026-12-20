@@ -421,3 +421,36 @@ Natively (not in a Flatpak) the portal lets a program of the host enumerate ever
 `xdp-app-info-host.c`: "all"), so the native world has the same USB as the Flatpak; decision U4 (no USB natively) rested on a
 wrong reading of the portal (R12) and names no limit. Not tested: transfers (`tests/smoke/usb.sh` has a fake portal whose descriptor is a file of descriptors);
 they need a real device (the hardware run with the owner).
+
+
+## No HAL at all: the touch screen (decision A of 20.12.2026)
+
+The desktop's touch screen is its seat's `wl_touch`: the composer's bridge hands its points to the EventHub source (round
+R43), the world's touch screen "AHL Wayland touch screen" while the seat has touch.
+
+| A device | Here |
+|---|---|
+| `android.hardware.touchscreen` where the device has one | where the desktop's seat has touch when the world starts (`device-world.sh`: the seat helper `native/seat.c`, `ahl_seat`), as the sensors' features; a touch screen that comes later is there for the apps, its feature with the next start |
+| `.multitouch`, `.multitouch.distinct`, `.multitouch.jazzhand` by the screen's points | none: `wl_touch` does not say how many points the screen has, and the kernel's devices are not the world's (no feature made up, AHL 8.3 §8) |
+| `android.hardware.faketouch` | on every desktop (the pointer drives the world's touch screen device) |
+
+Mutter gives its seat touch only with the first touch of its session (KWin while a touch device is there): a GNOME session
+whose touch screen has not been touched yet starts the world without the feature (round R50, part touchmutter).
+
+## No HAL at all: an app's own log (decision D1 of 20.12.2026)
+
+| A device | Here |
+|---|---|
+| an app's `logcat` reads logd's `logdr`; logd gives a reader without log credentials only the entries of its uid | logd knows every process of the world by the desktop user's uid; each app sandbox has a `logdr` of its own, served by the broker (`ahl.LogReaders`), which hands on logd's entries of the reader's uid only (whose an entry is: the process the system zygote forked for that uid, or one that descends from it), with the pids, tids and uid the app knows; no logd patch |
+| a reader with log credentials (uid root, system, log, or `READ_LOGS`) reads every entry | the same below the first app uid (the system's packages); an app's uid with `READ_LOGS` reads its own entries: a device asks the user first (LogcatManagerService), here **a named deviation**, as if the user declined |
+| `logcat -c`, `-g`, `-S` (logd's control socket) | none in an app's sandbox (its `logcat -c` clears nothing) |
+
+## An app's sandbox in a Flatpak: no /usr (decision of 20.12.2026)
+
+A portal sub-sandbox always has the Flatpak runtime's `/usr` (its programs and libraries; `/lib`, `/lib64`, `/sbin` link into
+it), which no option of Flatpak leaves out. The zygote's Landlock layer (`broker/jni/seal.h`, `seal_sys_view`) gives an app no
+right below it: listing, reading and running a program of it are refused (EACCES, a program 126), natively it is not there
+(ENOENT, 127; part pidns and the Flatpak case pidns). No exception is needed: an app's code, fonts (`/system/fonts`), graphics
+(Venus, `/vendor`) and linker are the device world's (Flatpak cases web, win, arm64win and starter). Named limits: `stat`,
+`access` and `readlink` of a name in `/usr` are not covered (Landlock has no right for them); without Landlock ABI 2 an app
+reaches `/usr` as before. `/run/host/fonts` (the host's fonts, SF1) stays, as before.
