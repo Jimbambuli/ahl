@@ -463,9 +463,12 @@ reaches `/usr` as before. `/run/host/fonts` (the host's fonts, SF1) stays, as be
   (freeform, 75 % of the display). Sized by the user, WindowManager keeps the app's own size and scales it into the window,
   letterboxed (size compatibility mode); the input follows the scale. `config_supportsNonResizableMultiWindow` 1: also on
   a display under 600 dp. Started again, such an app gets the size its window had last as its own (no scaling; owner's
-  decision of 20.12.2026, round R55): the task has it before the app's first frame. Under the world's caption its task's
-  app bounds end below the caption (as WMShell's caption of such an app, `shouldExcludeCaptionFromAppBounds`, here also for
-  apps of SDK 35 and later): the scaled picture is never under the caption.
+  decision of 20.12.2026, round R55): the task has it before the app's first frame. Under the world's caption the
+  caption's insets are its height in the app's own pixels (its height divided by the app's scale): WindowManager keeps a
+  scaled app's insets in its own pixels, so the caption covered the top of a smaller game (R52); now its picture lies just
+  below the caption at any scale. (WMShell's way for such apps, the task's app bounds without the caption,
+  `shouldExcludeCaptionFromAppBounds`, is for apps before SDK 35 only: an app of SDK 35 and later takes the task's bounds
+  as its size and was scaled from its start, R55.)
 - Fullscreen: F11 in a window (the key is the desktop's) and the desktop's own (KWin's window menu). Android's immersive
   mode stays the app's.
 - Per app (AHL Settings, App details "Window"): a phone's or a tablet's screen, upright or across (412 x 732 or

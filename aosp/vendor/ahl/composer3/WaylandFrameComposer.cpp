@@ -4118,7 +4118,6 @@ void State::loop() {
                 ALOGI("hwc3-wayland: the broker's desktop tasks %s (they tell every task now)%s", tasksPath.c_str(),
                       icons != nullptr ? "" : "; the compositor has no xdg-toplevel-icon-v1: a window shows the icon the desktop has for its app id");
                 tell("scale %ld", std::lround(scale * 120));   // the desktop's scale, in 1/120 (as wp_fractional_scale_v1)
-                tell("decorations %s", decorations != nullptr ? "server" : "none");   // (none: every window decorates itself)
                 outsideTold = true;   // (as if told: the broker's focus is Android's own at its connection)
             }
             if (inputFd < 0 && (inputFd = connectUnix(inputPath, SOCK_SEQPACKET)) >= 0) {

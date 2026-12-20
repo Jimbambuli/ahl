@@ -55,8 +55,7 @@ import java.nio.charset.StandardCharsets;
  * "clip offer N TYPES" (the desktop's selection, DesktopClipboard), "dialog ID W H [UID]" (a window of a system's
  * dialog of no task, ID < 0: made, or its new size in display pixels; "gone ID" when it went: the dialog's caption, WindowBar;
  * with UID an app's window of no task that is a toplevel of its own: the same caption, named as the app),
- * "resize ID W H" (display pixels), "scale S", "decorations server|none" (at the connection: the compositor decorates
- * windows, or has no xdg-decoration), "decoration ID client|server" (what the compositor does with the window) and
+ * "resize ID W H" (display pixels), "scale S", "decoration ID client|server" (what the compositor does with the window) and
  * "state ID [maximized] [fullscreen] [tiled]" (both for the world's bars, WindowBar; others are only reported: "gone",
  * "shown", "hidden": Android hides the task, its window stays with its last frame until the task is shown again; the
  * desktop's activation of it, "focus", brings the task to the front); out "kept ID" (a resize
@@ -181,7 +180,7 @@ final class DesktopTasks {
             @Override public void onTaskRemoved(int id) {
                 TASKS.execute(() -> {
                     remember(id);
-                    captionOver.remove(id);
+                    own.remove(id);
                     pkgOf.remove(id);
                     fixed.remove(id);
                     states.remove(id);
@@ -283,8 +282,6 @@ final class DesktopTasks {
                                 }
                                 finally { Binder.restoreCallingIdentity(t2); }
                             });
-                    } else if (w[0].equals("decorations") && w.length > 1) {
-                        decorates = w[1].equals("server");
                     } else if (w[0].equals("scale") && w.length > 1) {
                         density(id);
                         TASKS.execute(() -> tellMinSizes(atm));   // in display pixels: other ones at the new density
@@ -399,23 +396,11 @@ final class DesktopTasks {
     private static final java.util.Set<Integer> pinned = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static final java.util.Map<Integer, Rect> windowed = new java.util.concurrent.ConcurrentHashMap<>();   // its last bounds as a window
 
-    // a non-resizable task whose app lies below the world's caption: the caption's height (px), its app bounds the task's
-    // without it (WindowBar.Caption, kept along with the task's bounds here)
-    private static final java.util.Map<Integer, Integer> captionOver = new java.util.concurrent.ConcurrentHashMap<>();
-    static void captionOver(int id, int height) { if (height > 0) captionOver.put(id, height); else captionOver.remove(id); }
-    /** the task has no caption (WindowBar): the app bounds place set for one are the task's again */
-    static void noCaption(ActivityManager.RunningTaskInfo i) {
-        if (captionOver.remove(i.taskId) == null) return;
-        android.window.WindowContainerTransaction wct = new android.window.WindowContainerTransaction();
-        wct.setAppBounds(i.token, new Rect());
-        try { served.getWindowOrganizerController().applyTransaction(wct); }
-        catch (android.os.RemoteException e) { throw e.rethrowAsRuntimeException(); }
-        D.log("desktop tasks: task " + i.taskId + " has no caption: app bounds the task's");
-    }
-    // the desktop decorates windows (the bridge's "decorations server" at its connection; "none": Mutter has no xdg-decoration)
-    private static volatile boolean decorates = true;
-    /** the app's windows get the world's caption: its window bar back, or the desktop has no decorations (WindowBar.update) */
-    private static boolean caption(String pkg) { return AppConfig.bar(pkg).equals("back") || !decorates; }
+    // a non-resizable app's own size (px): its task's when place is done, before its first frame, as WindowManager keeps it
+    // (size compatibility); WindowBar scales the caption's insets with it
+    private static final java.util.Map<Integer, int[]> own = new java.util.concurrent.ConcurrentHashMap<>();
+    /** the own size of the task's non-resizable app (W, H), null: none known */
+    static int[] ownSize(int id) { return own.get(id); }
 
     /** the app's windows are remembered (size, fullscreen): AppConfig remember, on unless "off" */
     static boolean remembers(String pkg) { return !"off".equals(AppConfig.get(pkg, "remember")); }
@@ -757,16 +742,9 @@ final class DesktopTasks {
             android.window.WindowContainerTransaction wct = new android.window.WindowContainerTransaction();
             wct.setWindowingMode(me.token, WindowConfiguration.WINDOWING_MODE_FREEFORM);
             wct.setBounds(me.token, b);
-            ComponentName c = me.baseActivity != null ? me.baseActivity : me.topActivity;
-            if (c != null && profile(c.getPackageName()) == null && caption(c.getPackageName())) {   // the app below the world's caption
-                int h = WindowBar.captionHeight(me);
-                captionOver.put(id, h);
-                wct.setAppBounds(me.token, new Rect(b.left, b.top + h, b.right, b.bottom));
-            }
             try { atm.getWindowOrganizerController().applyTransaction(wct); }
             catch (android.os.RemoteException e) { throw e.rethrowAsRuntimeException(); }
-            D.log("desktop tasks: task " + id + " not resizable, launched maximized: a window of the desktop " + b.toShortString()
-                    + (captionOver.containsKey(id) ? ", the app below the caption (" + captionOver.get(id) + " px)" : ""));
+            D.log("desktop tasks: task " + id + " not resizable, launched maximized: a window of the desktop " + b.toShortString());
             me = info(atm, id);
         }
         if (!freeform(me)) return;
@@ -791,6 +769,7 @@ final class DesktopTasks {
                     + b.toShortString() + " at " + dpi + " dpi, a fixed size");
             now = b;
         }
+        if (!me.isResizeable) own.put(id, new int[] {now.width(), now.height()});
         java.util.List<Rect> others = new java.util.ArrayList<>();
         java.util.TreeSet<Integer> xs = new java.util.TreeSet<>(), ys = new java.util.TreeSet<>();
         xs.add(max.left);
@@ -810,13 +789,7 @@ final class DesktopTasks {
             if (to.equals(now)) return;
             D.log("desktop tasks: task " + id + " " + now.toShortString() + " placed: " + to.toShortString());
             windowed.put(id, new Rect(to));
-            Integer h = captionOver.get(id);
-            if (h == null) { atm.resizeTask(id, to, ActivityTaskManager.RESIZE_MODE_SYSTEM); return; }
-            android.window.WindowContainerTransaction wct = new android.window.WindowContainerTransaction();   // its app bounds along
-            wct.setBounds(me.token, to);
-            wct.setAppBounds(me.token, new Rect(to.left, to.top + h, to.right, to.bottom));
-            try { atm.getWindowOrganizerController().applyTransaction(wct); }
-            catch (android.os.RemoteException e) { throw e.rethrowAsRuntimeException(); }
+            atm.resizeTask(id, to, ActivityTaskManager.RESIZE_MODE_SYSTEM);
             return;
         }
         D.log("desktop tasks: task " + id + " " + b.toShortString() + ": no free place on the display " + max.toShortString());
@@ -938,8 +911,6 @@ final class DesktopTasks {
         // its content twice then, seen where the desktop draws it translucent while it is resized (pendency 3al)
         android.window.WindowContainerTransaction wct = new android.window.WindowContainerTransaction();
         wct.setBounds(me.token, to);
-        Integer h = captionOver.get(id);
-        if (h != null) wct.setAppBounds(me.token, new Rect(to.left, to.top + h, to.right, to.bottom));
         try { atm.getWindowOrganizerController().applyTransaction(wct); }
         catch (android.os.RemoteException e) { throw e.rethrowAsRuntimeException(); }
         // the task has the size: the bridge may tell the desktop's next one while the app draws this one, so the task follows

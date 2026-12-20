@@ -10,8 +10,8 @@
 #  - fullscreen at any time: F11 in the window (the desktop's convention) and the desktop's own (KWin's window menu:
 #    scripting) make the window fullscreen and back, the task follows; Android's immersive mode stays the app's;
 #  - the world's caption (the window bar back, set for the test; the default is the desktop's) never covers the scaled
-#    game: the task's app bounds end below the caption (ahl.WindowBar, as WMShell's for a non-resizable app), the whole
-#    picture is seen smaller (KWin 700x700) and larger (KWin 1400x900, Mutter's own size), owner's decision 20.12.2026;
+#    game: its insets are the caption's height in the game's own pixels (ahl.WindowBar), the band at the game's top is seen
+#    whole smaller (KWin 700x700) and larger (KWin 1400x900, Mutter's own size), owner's decision 20.12.2026;
 #  - per app (AppConfig): the window's size is remembered (closed and started again: the same size, the game's own from the
 #    start, not scaled: owner's decision 20.12.2026), fullscreen as well; its place under KDE (KWin: XDG_CURRENT_DESKTOP KDE,
 #    xdg-session-management), not under GNOME (Mutter restores more than the place: no session asked for);
@@ -107,7 +107,7 @@ if [ $C = kwin ]; then drive "resize:700,700" > $O/drive.txt 2>&1
 else combo 56 66; for i in 1 2 3 4 5 6 7 8; do key 105; done; for i in 1 2 3 4 5 6; do key 108; done; key 28; fi > /dev/null 2>&1
 waitfor "hwc3-wayland: -> broker: resize $T1 " 10 $((nr + 1)); sleep 3
 dump two; shot two; read -r X2 Y2 W2 H2 < <(at $T1); read -r BX BY BW BH < <(area two)
-NV2=$(grep -cE "game view [0-9]+x[0-9]+ task $T1" $L)
+NC2=$(grep -cE "FIX +: game config" $L); python3 -I $B/windowshot.py $O/shot-two.png 2f65d4 > $O/areas-twoband.txt 2>&1
 NT=$(grep -cE "FIX +: game touch" $L)
 [ -n "$BH" ] && click $((BX + BW / 2)) $((BY + BH / 2)) > /dev/null 2>&1
 [ -n "$BH" ] && click $((BX + BW / 4)) $((BY + BH / 4)) > /dev/null 2>&1
@@ -127,6 +127,7 @@ if [ $C = kwin ]; then
   nr=$(grep -c "hwc3-wayland: -> broker: resize $T1 " $L); drive "resize:1400,900" >> $O/drive.txt 2>&1
   waitfor "hwc3-wayland: -> broker: resize $T1 " 10 $((nr + 1)); sleep 3
   dump big; shot big; read -r X7 Y7 W7 H7 < <(at $T1); read -r GX GY GW GH < <(area big)
+  python3 -I $B/windowshot.py $O/shot-big.png 2f65d4 > $O/areas-bigband.txt 2>&1
   # its place on the desktop before it closes (the session of the desktop keeps it under KDE)
   drive "move:100,50" "geo:" > $O/geo-1.txt 2>&1
 fi
@@ -204,8 +205,8 @@ waitfor "keyboard focus on task ${HS[3]}\$" 10
 # Mutter: strict gives a window without a token no focus (as KWin's Medium, kwinrc), in the session's own configuration
 [ $C = mutter ] && printf "[org/gnome/desktop/wm/preferences]\nfocus-new-windows='strict'\n" > $XDG_CONFIG_HOME/glib-2.0/settings/keyfile; sleep 2
 NS5=$(wc -l < $L); NB5=$(wc -l < $O/broker.log); t0=$(date +%s%N)
-H5=$(htask); waitfor "hwc3-wayland: -> broker: shown $H5( |\$)" 20; t1=$(date +%s%N); sleep 2; shot five 2a7f62
-read -r X8 Y8 W8 H8 < <(at $H5)
+TF5=$(htask); waitfor "hwc3-wayland: -> broker: shown $TF5( |\$)" 20; t1=$(date +%s%N); sleep 2; shot five 2a7f62
+read -r X8 Y8 W8 H8 < <(at $TF5); FF5=$(tail -n +$((NS5 + 1)) $L | grep -c "keyboard focus on task $TF5\$")   # (before the windows close)
 SUBS=$(for t in ${HS[@]}; do echo "$t:$(grep -oE "hwc3-wayland: task $t: [0-9]+ subsurfaces" $L | tail -1 | awk '{print $4}')"; done | tr '\n' ' ')
 if [ $C = kwin ]; then   # the third window's caption on the desktop (the cascade: its left, top 160, 320): not empty
   python3 -I - $O/shot-five.png 320 160 > $O/caption-3.txt 2>&1 <<'PY'
@@ -215,7 +216,7 @@ im = Image.open(sys.argv[1]).convert("RGB"); x, y = int(sys.argv[2]), int(sys.ar
 print("colours", len(set(im.getpixel((x + i, y + j)) for i in range(4, 1000, 2) for j in range(6, 40, 2))))
 PY
 fi
-for t in ${HS[@]} $H5; do sh ahl.desktop_tasks request $t close > /dev/null 2>&1; done; sleep 2
+for t in ${HS[@]} $TF5; do sh ahl.desktop_tasks request $t close > /dev/null 2>&1; done; sleep 2
 
 touch $O/done; for i in $(seq 100); do kill -0 $BW 2>/dev/null || break; sleep 0.1; done
 kill -KILL -- -$BW 2>/dev/null; for i in $(seq 100); do pgrep -s $BW > /dev/null || break; sleep 0.1; done
@@ -227,8 +228,7 @@ near() { awk -v a="$1" -v b="$2" -v t="${3:-0.05}" 'BEGIN {exit !(a != "" && b !
 echo "compositor $C; game $X1,$Y1 ${W1}x$H1 (picture ${AW}x$AH) -> resized ${W2}x$H2 (picture ${BW}x$BH); fullscreen ${FW}x$FH, back ${W3}x$H3; again ${W4}x$H4; phone ${W5}x$H5, tablet ${W6}x$H6; pip ${PW}x$PH (picture ${QW}x$QH)" >> $O/summary.txt
 chk "the game (not resizable, landscape) is a freeform window of the desktop, not the whole display" "grep -qE '#$T1 .*mode=freeform' $O/activities-one.txt && [ -n '$W1' ] && [ '$W1' -lt 1600 ] && [ '$W1' -gt '$H1' ]"
 chk "resized by the desktop to another aspect ratio: the task takes the size, the app keeps its own (size compatibility: scaled, letterboxed)" "[ -n '$W2' ] && [ '$W2' != '$W1' ] && grep -qE 'mSizeCompatScale=[0-9.]+ mSizeCompatBounds' $O/activities-two.txt"
-GV=$(grep -oE "game view [0-9]+x[0-9]+ task $T1" $L | head -1 | cut -d' ' -f3)
-chk "... scaled, not laid out anew: the app's view stays $GV ($NV2 sizes until then), the picture as wide as the window (${BW} of $W2 px)" "[ '$NV2' = 1 ] && [ -n '$BW' ] && [ \$(( $W2 - BW )) -le 8 ] && [ \$(( $W2 - BW )) -ge -8 ]"
+chk "... scaled, its configuration kept (no onConfigurationChanged: $NC2), the picture as wide as the window (${BW} of $W2 px)" "[ '$NC2' = 0 ] && [ -n '$BW' ] && [ \$(( $W2 - BW )) -le 8 ] && [ \$(( $W2 - BW )) -ge -8 ]"
 read -r _ _ ax ay _ _ _ _ ax2 ay2 _ <<< "$(head -2 $O/touches.txt | tr '\n' ' ')"
 read -r _ sx sy sx2 sy2 <<< "$(sed -n 3p $O/touches.txt)"
 chk "... a click lands where the app drew it, the window's scale in both axes ($(head -2 $O/touches.txt | tr '\n' ' '), $(sed -n 3p $O/touches.txt))" "[ -n '$ay2' ] && near \$(( (ax - ax2) * 1000 / (sx - sx2) )) \$(( W1 * 1000 / W2 )) 0.04 && near \$(( (ay - ay2) * 1000 / (sy - sy2) )) \$(( W1 * 1000 / W2 )) 0.04"
@@ -236,13 +236,16 @@ chk "F11 in the window: fullscreen (${FW}x$FH), F11 again: the window as before 
 [ $C = kwin ] && chk "the desktop's fullscreen (its window menu): the task fills the screen (${KFW}x$KFH)" "[ '$KFW' = 1600 ] && [ '$KFH' = 1000 ]"
 chk "closing the window ends the game (its process ends itself): no crash told" "[ '$CLOSE_ENDED' = 0 ] && grep -qE 'FIX +: game destroy' $L"
 WL=$W2 HL=$H2; [ $C = kwin ] && WL=$W7 HL=$H7   # the size it had last
-GV1=$(grep -oE "game view [0-9]+x[0-9]+ task $T1" $L | head -1 | cut -d' ' -f3); GVW=${GV1%x*} GVH=${GV1#*x}
+GV1=$(grep -oE "game create task $T1 config [0-9]+x[0-9]+ dp" $L | head -1 | awk '{print $6}'); GVW=${GV1%x*} GVH=${GV1#*x}   # its own size (160 dpi)
 CAP=$(grep -oE "window bar: task $T1 \(bar back, decoration [a-z]+\): caption [0-9]+ px" $O/broker.log | tail -1 | grep -oE '[0-9]+ px' | cut -d' ' -f1)
-# the picture's height seen: the app's view scaled as wide as the picture, none of it under the caption
-seen() { awk -v w=$1 -v h=$2 -v gw=$GVW -v gh=$GVH 'BEGIN {e = gh * w / gw; exit !(gw > 0 && h >= e - 12 && h <= e + 12)}'; }   # (8x8 cells)
-chk "the game below the world's caption: the task's app bounds without the caption ($CAP px)" "grep -qE 'window bar: task $T1: the app below the caption, app bounds' $O/broker.log && [ -n '$CAP' ]"
-chk "... smaller (${W2}x$H2): the whole picture is seen, ${BW}x$BH of the app's ${GVW}x$GVH scaled (none under the caption)" "[ -n '$BH' ] && seen $BW $BH"
-[ $C = kwin ] && chk "... larger (${W7}x$H7): the whole picture is seen, ${GW}x$GH (scaled up)" "[ -n '$GH' ] && [ '$GW' -gt '$GVW' ] && seen $GW $GH && grep -qE 'mSizeCompatScale=1\.[0-9]+ mSizeCompatBounds' $O/activities-big.txt"
+# the band at the game's top (120 of its px) seen whole: its height on the screen the scale's (the window's W x H, the app's own size)
+band() { local h=$(awk '$1 == "area" && $4 > 64 {print $5; exit}' $O/areas-$1.txt); echo "${h:-0}"
+  awk -v w=$2 -v hh=$3 -v gw=$GVW -v gh=$GVH -v b=${h:-0} 'BEGIN {s = w / gw; if (hh / gh < s) s = hh / gh; exit !(gw > 0 && b >= 120 * s - 10)}' > /dev/null; }
+B2=$(band twoband $W2 $H2); band twoband $W2 $H2 > /dev/null; RB2=$?
+[ $C = kwin ] && { B7=$(band bigband $W7 $H7); band bigband $W7 $H7 > /dev/null; RB7=$?; }
+chk "the caption's insets in the game's own pixels: ${CAP} px divided by its scale ($(grep -oE "window bar: task $T1: caption [0-9]+ px, the insets [0-9]+ px" $O/broker.log | tail -2 | grep -oE 'insets [0-9]+ px' | tr '\n' ' '))" "[ -n '$CAP' ] && grep -qE 'window bar: task $T1: caption $CAP px, the insets [0-9]+ px of the app.s own size' $O/broker.log"
+chk "... smaller (${W2}x$H2): the band at the game's top seen whole below the caption (${B2} px of 120 x the scale; the app's own ${GVW}x$GVH)" "[ '$RB2' = 0 ]"
+[ $C = kwin ] && chk "... larger (${W7}x$H7): the band seen whole (${B7} px), scaled up" "[ '$RB7' = 0 ] && grep -qE 'mSizeCompatScale=1\.[0-9]+ mSizeCompatBounds' $O/activities-big.txt"
 GV2=$(grep -oE "game view [0-9]+x[0-9]+ task $T2" $L | tail -1 | cut -d' ' -f3)
 chk "started again: the size it had (${W4}x$H4 of ${WL}x$HL)" "[ '$W4' = '$WL' ] && [ '$H4' = '$HL' ]"
 chk "... as the game's own size from the start, not scaled: its view ${GV2} is the window below the caption, no size compatibility scale" "[ '$GV2' = '${W4}x$((H4 - ${CAP:-0}))' ] && ! grep -qE 'mSizeCompatScale=[0-9.]+ mSizeCompatBounds' $O/activities-again.txt"
@@ -258,7 +261,7 @@ chk "... back to the full window from them: the activity leaves picture-in-pictu
 chk "an exception the app does not catch: the starter is told (a crash)" "grep -q 'ST ended $FX .*crash' $O/ends.txt"
 chk "SIGSEGV: the starter is told (a native crash)" "grep -qE 'ST ended $FX .*(native|signal 11)' $O/ends.txt"
 chk "the app ends itself with SIGKILL (as Unity's quit): nothing told" "[ \$(grep -c 'ST ended $FX' $L) = '$NE3' ]"
-chk "four large windows over each other on Android's display (${HS[*]}); a fifth app started by the shell (task $H5, ${W8}x$H8 at $X8,$Y8): no free place, not activated (the active task stays in front of it, all over it), its window at once ($(( (t1 - t0) / 1000000 )) ms)" "[ -n '$H5' ] && grep -qE 'desktop tasks: task $H5 .*no free place on the display' $O/broker.log && grep -qE 'hwc3-wayland: task $H5: xdg_toplevel' $L && [ \$(( (t1 - t0) / 1000000 )) -lt 10000 ] && [ '$X8' -ge 0 ] && [ \$(( X8 + W8 )) -le 1100 ] && [ \$(( Y8 + H8 )) -le 700 ] && ! tail -n +$NS5 $L | grep -q 'keyboard focus on task $H5\$'"
+chk "four large windows over each other on Android's display (${HS[*]}); a fifth app started by the shell (task $TF5, ${W8}x$H8 at $X8,$Y8): no free place, not activated (the active task stays in front of it, all over it), its window at once ($(( (t1 - t0) / 1000000 )) ms)" "[ -n '$TF5' ] && grep -qE 'desktop tasks: task $TF5 .*no free place on the display' $O/broker.log && grep -qE 'hwc3-wayland: task $TF5: xdg_toplevel' $L && [ \$(( (t1 - t0) / 1000000 )) -lt 10000 ] && [ '$X8' -ge 0 ] && [ \$(( X8 + W8 )) -le 1100 ] && [ \$(( Y8 + H8 )) -le 700 ] && [ '$FF5' = 0 ]"
 chk "... the covered inactive windows keep their captions: each task's layers, the app's and the caption's (subsurfaces $SUBS)$([ $C = kwin ] && echo "; the third's caption on the desktop: $(cat $O/caption-3.txt)")" "[ -n '${HS[3]}' ] && ! echo '$SUBS' | grep -qE ':([01])? ' && { [ $C = mutter ] || [ \$(awk '/^colours/ {print \$2}' $O/caption-3.txt) -ge 6 ]; }"
 chk "every process ended with the test: the world's and the compositor" "! pgrep -s $BW > /dev/null && ! kill -0 $KP 2>/dev/null"
 mkdir -p $O/log; cp -r $H/log/. $O/log/ 2>/dev/null; findmnt -rn -o TARGET | grep -q "^$H" || rm -rf $H
