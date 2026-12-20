@@ -102,7 +102,7 @@ world_end() {   # the world's processes: the broker ends, device-world.sh ends t
 WS=; case $C in keep2|update2|entries2|gamepad2|sensors2|magnet2|phone2|fprint2|bt2|camdialog2|idleend2) WS=2;; update3) WS=3;; esac
 case $C in magnet*) export SENSORFW_SOCKET_PATH=$O/sensord.sock;; esac   # the fake SensorFW's data socket (devcase.sh), not the machine's /run/sensord.sock
 case $C in entries*) export AHL_DESKTOP_DATA=portal;; esac   # as ahl in a Flatpak: the DynamicLauncher portal (devcase.sh: a fake one)
-[ "$C" = fds ] && export AHL_BOX_TRACE=1   # fds: every portal call of box.sh in the roles' logs (devcase.sh counts them)
+{ [ "$C" = fds ] || [ "$C" = folders ]; } && export AHL_BOX_TRACE=1   # fds, folders: every portal call of box.sh in the roles' logs (devcase.sh counts them)
 [ $C = idleend2 ] && ( . $B/layout.sh; ahl_layout $AHL_HOME; ls -A $AHL_RUN/sock $AHL_SHELL ) > $O/sockets.txt 2>&1   # what the world before left
 world $WS
 . $B/layout.sh; ahl_layout $AHL_HOME   # the shell finds the layout as ahl gives it
@@ -440,6 +440,21 @@ case $C in
       --es io.github.jimbambuli.ahl.url http://127.0.0.1:$(cat $O/port)/file.txt > $O/start.txt 2>&1
     for i in $(seq 1200); do grep -qsE 'SYS download (content|FAILED|row)' $O/logcat.txt && break; sleep 0.1; done
     grep -h 'SYS ' $O/logcat.txt > $O/app.txt; cat $AHL_STORE/0/Download/ahl-download.txt > $O/dl-file.txt 2>&1;;
+  folders)   # the desktop's Download and Documents (the case's own, devcase.sh: user-dirs.dirs of its home) as the world's
+    { readlink $AHL_STORE/0/Download; readlink $AHL_STORE/0/Documents; } > $O/links.txt 2>&1
+    for a in systest files files2; do sh package install -S $(stat -c %s $A/$a.apk) < $A/$a.apk >> $O/install.txt 2>&1; done
+    sh package grant io.github.jimbambuli.ahl.files2 android.permission.READ_MEDIA_IMAGES >> $O/install.txt 2>&1
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.systest/.Main --es io.github.jimbambuli.ahl.steps download \
+      --es io.github.jimbambuli.ahl.url http://127.0.0.1:$(cat $O/port)/file.txt > $O/start.txt 2>&1
+    for i in $(seq 1200); do grep -qsE 'SYS download (content|FAILED|row)' $O/logcat.txt && break; sleep 0.1; done
+    for i in $(seq 300); do grep -qs "desktop folders: Documents is the desktop's" $O/broker.log && break; sleep 0.1; done
+    cp $HOME/Docs/desk-before.png $HOME/Docs/desk-live.png   # while the world runs
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.files2/io.github.jimbambuli.ahl.files.Main --es url "seek:desk-before.png:60,seek:desk-live.png:60" >> $O/start.txt 2>&1
+    for i in $(seq 1500); do grep -qs 'FILES seek desk-live.png' $O/logcat.txt && break; sleep 0.1; done
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.files/.Main --es url "seek:desk-before.png:5,seek:ahl-download.txt:5" >> $O/start.txt 2>&1
+    for i in $(seq 600); do grep -qs 'FILES seek ahl-download.txt' $O/logcat.txt && break; sleep 0.1; done
+    grep -h 'SYS \|FILES ' $O/logcat.txt > $O/app.txt; cat $HOME/Dl/ahl-download.txt > $O/dl-file.txt 2>&1; stat -c %u $HOME/Dl/ahl-download.txt > $O/dl-owner.txt 2>&1
+    rm $HOME/Docs/desk-live.png;;   # the case's own file
   iso)   # isotest's isolated processes try every way to what is the app's (tests/smoke/iso.sh, its run with the kernel's Landlock)
     app $A/isotest.apk io.github.jimbambuli.ahl.isotest
     for i in $(seq 1200); do grep -qs 'System.err: ISO done' $AHL_LOG/io.github.jimbambuli.ahl.isotest*.log && break; sleep 0.1; done

@@ -22,6 +22,11 @@ finish-args:
   # the desktop's PipeWire: the audio HAL's streams (ahl names it to the broker as AHL_PIPEWIRE); thread priorities
   # through the Realtime portal
   - --filesystem=xdg-run/pipewire-0
+  # the desktop's folders Download and Documents as Android's (broker/device-world.sh, each switched in AHL Settings): only
+  # the system's packages see them (MediaProvider, DownloadProvider, the file picker's provider), apps through them with
+  # Android's permissions (decision of 19.12.2026; no other folder of the home)
+  - --filesystem=xdg-download
+  - --filesystem=xdg-documents
   # the desktop's networks (ahl.HostNetwork)
   - --system-talk-name=org.freedesktop.NetworkManager
   # the battery and the charger (ahl.HealthHal: BatteryService, JobScheduler's constraints), the time zone (ahl.DesktopState)

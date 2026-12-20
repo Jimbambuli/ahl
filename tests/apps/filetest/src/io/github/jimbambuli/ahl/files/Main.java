@@ -16,7 +16,8 @@ import java.io.OutputStream;
 /**
  * Files test app (tests/smoke/files.sh): io.github.jimbambuli.ahl.files and io.github.jimbambuli.ahl.files2 (same dex, another uid). Commands in the extra
  * "url", comma separated: own (MediaStore: an own picture and download, pending -> written -> published, read back,
- * renamed, one deleted), probe:URI (another app's item: visible? readable? deletable? its file path?), then "next:PKG"
+ * renamed, one deleted), probe:URI (another app's item: visible? readable? deletable? its file path?), seek:NAME:S and
+ * gone:NAME:S (a file of the desktop's folders in MediaStore, seek), then "next:PKG"
  * starts PKG with what follows. Every result is a line "FILES ..." in the app's log.
  */
 public class Main extends Activity {
@@ -55,6 +56,8 @@ public class Main extends Activity {
                 else if (c.equals("reopen")) reopen();
                 else if (c.startsWith("dl:")) download(Uri.parse(c.substring(3)));
                 else if (c.startsWith("dlprobe:")) dlProbe(Uri.parse(c.substring(8)));
+                else if (c.startsWith("seek:")) seek(c.substring(5), true);
+                else if (c.startsWith("gone:")) seek(c.substring(5), false);
                 else if (c.startsWith("next:")) {
                     String rest = String.join(",", java.util.Arrays.copyOfRange(cs, i + 1, cs.length)).replace("@URI", String.valueOf(lastImage)).replace("@DL", String.valueOf(lastDownload)).replace("@PICK", String.valueOf(lastPicked));
                     startActivity(new Intent().setClassName(c.substring(5), Main.class.getName()).putExtra("url", rest).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
@@ -254,6 +257,32 @@ public class Main extends Activity {
         try (java.io.FileOutputStream o = new java.io.FileOutputStream(f)) { o.write("own".getBytes()); }
         log("ext " + f + " " + f.length() + " media dir " + getExternalMediaDirs()[0].isDirectory());
     }
+    /** seek:NAME:S, gone:NAME:S: an item named NAME of MediaStore's files (a file of the desktop's folders, which
+     *  MediaProvider scanned), waited for S seconds to be there (seek) or not (gone); what the app sees of it and its content. */
+    void seek(String arg, boolean there) throws Exception {
+        String name = arg.substring(0, arg.lastIndexOf(':'));
+        long until = android.os.SystemClock.uptimeMillis() + 1000L * Integer.parseInt(arg.substring(arg.lastIndexOf(':') + 1));
+        Uri files = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+        String[] cols = {MediaStore.MediaColumns._ID, MediaStore.MediaColumns.RELATIVE_PATH, MediaStore.Files.FileColumns.MEDIA_TYPE};
+        while (true) {
+            try (Cursor c = getContentResolver().query(files, cols, MediaStore.MediaColumns.DISPLAY_NAME + "=?", new String[] {name}, null)) {
+                int n = c == null ? 0 : c.getCount();
+                if ((n > 0) == there || android.os.SystemClock.uptimeMillis() > until) {
+                    String read = "-", where = "-";
+                    if (n > 0 && c.moveToFirst()) {
+                        where = c.getString(1) + " type " + c.getInt(2);
+                        try (java.io.InputStream in = getContentResolver().openInputStream(ContentUris.withAppendedId(files, c.getLong(0)))) {
+                            read = "ok " + in.readAllBytes().length;
+                        } catch (Exception e) { read = "refused " + e.getClass().getSimpleName(); }
+                    }
+                    log((there ? "seek " : "gone ") + name + " visible " + n + " in " + where + " read " + read);
+                    return;
+                }
+            }
+            android.os.SystemClock.sleep(200);
+        }
+    }
+
     /** Another app's picture: what this app sees of it. */
     void probe(Uri u) {
         ContentResolver r = getContentResolver();
