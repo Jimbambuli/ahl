@@ -346,7 +346,7 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     ( for i in $(seq 1200); do [ -e '$O'/quit-want ] && break; sleep 0.25; done
       owner() { gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus --method org.freedesktop.DBus.NameHasOwner '$ID' 2>&1; }
       owner > '$O'/quit-owner.txt
-      for i in $(seq 40); do gdbus call --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop --method org.freedesktop.DBus.Properties.Get org.freedesktop.background.Monitor BackgroundApps > '$O'/background.txt 2>&1
+      for i in $(seq 40); do gdbus call --session --dest org.freedesktop.background.Monitor --object-path /org/freedesktop/background/monitor --method org.freedesktop.DBus.Properties.Get org.freedesktop.background.Monitor BackgroundApps > '$O'/background.txt 2>&1
         grep -q "'$ID'" '$O'/background.txt && break; sleep 0.5; done
       flatpak ps --columns=instance,application,pid > '$O'/instances.txt 2>&1
       timeout 30 gdbus call --session --dest '$ID' --object-path /io/github/Jimbambuli/AHL --method org.freedesktop.Application.ActivateAction quit "[]" "{}" > '$O'/quit.txt 2>&1; echo "rc $?" >> '$O'/quit.txt
