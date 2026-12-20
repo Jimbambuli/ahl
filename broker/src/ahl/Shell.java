@@ -324,6 +324,7 @@ final class Shell {
             if (x.getComponent() == null && x.getAction() != null) i = x.setPackage(pkg);
             else { i.fillIn(x, Intent.FILL_IN_DATA | Intent.FILL_IN_CATEGORIES); if (x.getComponent() != null) i.setComponent(x.getComponent()); }
         }
+        Splash.app(pkg, pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)));
         return launch(i, pkg);
     }
 
