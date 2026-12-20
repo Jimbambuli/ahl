@@ -230,7 +230,7 @@
 #   env FP_APKS: the test apps (the broker directory of the build tree the Flatpak was built from; the product has none of them)
 O=$(mkdir -p $1 && readlink -f $1); C=$2; F=$(cd $(dirname $0) && pwd -P); S=$F/../tests/smoke
 REF=${FP_REF:-io.github.Jimbambuli.AHL//test099}; ID=${REF%//*} BR=${REF#*//}
-mkdir -p $O/apk; for a in hello gamepad senstest loctest usbtest bt systest web camtest camtest2 casttest ststarter st isoapp isoapp2 isoshare isoshare2 isotest prov work hellooverlay evtest shell shell2 win nbtest nattest libdirx libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms mod st_dbg dev; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
+mkdir -p $O/apk; for a in hello gamepad senstest loctest usbtest bt systest files files2 web camtest camtest2 casttest ststarter st isoapp isoapp2 isoshare isoshare2 isotest prov work hellooverlay evtest shell shell2 win nbtest nattest libdirx libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms mod st_dbg dev; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
 [ -n "$FP_STARTER_APK" ] && cp $FP_STARTER_APK $O/apk/starter.apk
 [ $C = update ] && [ -z "$FP_UPDATE_COMMIT" ] && { echo "devcase.sh update: FP_UPDATE_COMMIT, the commit to update to" >&2; exit 2; }
 { [ $C = win ] || [ $C = dnd ] || [ $C = camdialog ] || [ $C = arm64win ] || [ $C = microg ] || [ $C = gamepad ] || [ $C = setup ] || [ $C = setupneg ]; } && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh $C: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
@@ -247,7 +247,15 @@ DD=; { [ $C = pidns ] || [ $C = docfile ] || [ $C = dnd ]; } && DD=$(mktemp -d /
 [ $C = dnd ] && cp $O/apk/hello.apk $DD/   # dnd: the APK a file manager offers, where the Flatpak does not see it
 rm -f $O/reset-want $O/reset-done $O/shot-now $O/shot-done $O/shot.png $O/areas.txt $O/portal-end-now $O/world-ended $O/reuse-want $O/reuse.txt $O/in-done   # an earlier run's in the same directory
 [ $C = pidns ] && { bash $O/pidns.sh host $O & }   # outside the Flatpak: the pid the probe names, held in the world's pid namespace
-HS=; if [ $C = download ]; then   # outside the Flatpak: the local HTTP server (the network the manifest shares), its port in OUTDIR/port
+# folders: the case's own folders Download and Documents in its home, named by user-dirs.dirs of its configuration (the
+# desktop's XDG_CONFIG_HOME, where Flatpak reads them for --filesystem=xdg-download and xdg-documents), a picture and a text
+# file of the desktop in Documents
+if [ $C = folders ]; then export XDG_CONFIG_HOME=$RH/.config; mkdir -p $XDG_CONFIG_HOME $RH/Dl $RH/Docs
+  printf 'XDG_DOWNLOAD_DIR="$HOME/Dl"\nXDG_DOCUMENTS_DIR="$HOME/Docs"\n' > $XDG_CONFIG_HOME/user-dirs.dirs
+  python3 -I -c 'import struct, sys, zlib
+c = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
+sys.stdout.buffer.write(b"\x89PNG\r\n\x1a\n" + c(b"IHDR", struct.pack(">IIBBBBB", 2, 2, 8, 2, 0, 0, 0)) + c(b"IDAT", zlib.compress(b"\0" + b"\xff\0\0" * 2 + b"\0" + b"\0\xff\0" * 2)) + c(b"IEND", b""))' > $RH/Docs/desk-before.png; fi
+HS=; if [ $C = download ] || [ $C = folders ]; then   # outside the Flatpak: the local HTTP server (the network the manifest shares), its port in OUTDIR/port
   mkdir -p $O/www; echo "AHL download $$-$RANDOM" > $O/www/file.txt
   python3 -I -u -m http.server 0 --bind 127.0.0.1 --directory $O/www > $O/http.log 2>&1 & HS=$!
   for i in $(seq 50); do sed -n 's/.* port \([0-9]*\).*/\1/p' $O/http.log | head -1 > $O/port; [ -s $O/port ] && break; sleep 0.1; done; fi
@@ -257,7 +265,7 @@ HS=; if [ $C = download ]; then   # outside the Flatpak: the local HTTP server (
 [ $C = devall ] && flatpak override --user --device=all $ID
 t0=$(date +%s)
 timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
-  if [ '$C' = net ] || [ '$C' = download ] || [ '$C' = setup ] || [ '$C' = setupneg ]; then   # a fake NetworkManager on a test system bus (sysnet.sh), which Flatpak proxies as the system bus
+  if [ '$C' = net ] || [ '$C' = download ] || [ '$C' = folders ] || [ '$C' = setup ] || [ '$C' = setupneg ]; then   # a fake NetworkManager on a test system bus (sysnet.sh), which Flatpak proxies as the system bus
     python3 -I '$S'/nmfake.py '$O'/nm.ctl host > '$O'/nmfake.log 2>&1 &
     for i in $(seq 50); do grep -q "^bus " '$O'/nmfake.log && break; sleep 0.1; done
     export DBUS_SYSTEM_BUS_ADDRESS=$(sed -n "s/^bus //p" '$O'/nmfake.log); fi
@@ -448,6 +456,7 @@ echo "flatpak run rc=$? $(( $(date +%s)-t0 )) s" >> $O/run.txt; [ -n "$HS" ] && 
 L=$(for p in $(pgrep -u $(id -u)); do { grep -qs "name=$ID" /proc/$p/root/.flatpak-info && grep -qs "branch=$BR" /proc/$p/root/.flatpak-info; } \
   || tr '\0' ' ' < /proc/$p/cmdline 2>/dev/null | grep -q "$HT" && echo "$p $(tr '\0' ' ' < /proc/$p/cmdline | cut -c1-120)"; done)
 echo "$L" | grep . > $O/left.txt; cp -r $HT/log $O/home-log 2>/dev/null
+[ $C = folders ] && ls $RH/Dl $RH/Docs > $O/desk-files.txt 2>&1   # before the case's home goes
 findmnt -rn -o TARGET | grep -q "^$RH" || rm -rf $RH
 [ -n "$DD" ] && rm -rf $DD
 echo "leftover processes $(grep -c . $O/left.txt)" >> $O/run.txt
@@ -602,6 +611,16 @@ case $C in
   download)
     chk "DownloadProvider: the app's download successful (status 8), ACTION_DOWNLOAD_COMPLETE, the server's content read through the provider" "grep -q 'SYS download status 8 reason 0 bytes [1-9][0-9]* uri [^ ]*/Download/ahl-download.txt broadcast true' $O/app.txt && grep -q 'SYS download complete id ' $O/app.txt && grep -q \"SYS download content \$(cat $O/www/file.txt)\$\" $O/app.txt"
     chk "... the file in the world's shared storage, Download/; fetched from the local server" "[ \"\$(cat $O/dl-file.txt)\" = \"\$(cat $O/www/file.txt)\" ] && grep -q 'GET /file.txt HTTP/1.1\" 200' $O/http.log"
+    chk "no provider of the world reported as crashing" "! grep -q 'is crashing' $O/logcat.txt";;
+  folders)
+    awk '/^\++ .*flatpak-spawn .*--sandbox/ && /box\.sh appzygote-in sys/ { n = gsub(/--sandbox-expose-path|--forward-fd/, ""); print n + 3 }' $O/home-log/*.log > $O/fds.txt 2>/dev/null
+    chk "the case's folders (user-dirs.dirs) are the world's Download and Documents" "[ \"\$(cat $O/links.txt)\" = \"$RH/Dl
+$RH/Docs\" ] && grep -q \"device-world: folders: Documents is the desktop's\" $O/broker.log"
+    chk "an app's download (DownloadManager) is in the desktop's Download, owned by the desktop's user" "grep -q 'SYS download status 8 reason 0 bytes [1-9][0-9]* uri [^ ]*/Download/ahl-download.txt' $O/app.txt && [ \"\$(cat $O/dl-file.txt)\" = \"\$(cat $O/www/file.txt)\" ] && [ \"\$(cat $O/dl-owner.txt)\" = $(id -u) ]"
+    chk "the desktop's pictures from before the start and from while the world runs: an app with READ_MEDIA_IMAGES sees and reads them" "grep -q 'FILES seek desk-before.png visible 1 in Documents/ type 1 read ok [1-9]' $O/app.txt && grep -q 'FILES seek desk-live.png visible 1 in Documents/ type 1 read ok [1-9]' $O/app.txt"
+    chk "... an app without it sees neither the picture nor the other app's download" "grep -q 'FILES seek desk-before.png visible 0' $O/app.txt && grep -q 'FILES seek ahl-download.txt visible 0' $O/app.txt"
+    chk "the system's packages' portal calls with both folders: at most 16 descriptors ($(sort -n $O/fds.txt | tail -1)), none failed" "[ -s $O/fds.txt ] && [ \$(sort -n $O/fds.txt | tail -1) -le 16 ] && ! grep -rq 'Portal call failed' $O/broker.log $O/home-log"
+    chk "the desktop's files are where they were" "grep -qx desk-before.png $O/desk-files.txt && grep -qx ahl-download.txt $O/desk-files.txt"
     chk "no provider of the world reported as crashing" "! grep -q 'is crashing' $O/logcat.txt";;
   starter)
     chk "the PackageManagerService comes up with the starter app (one uninstaller: AOSP's PackageInstaller)" "grep -q 'system services: step pms ok' $O/broker.log"
