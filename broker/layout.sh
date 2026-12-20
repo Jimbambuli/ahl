@@ -11,7 +11,7 @@
 #                          and shell-CMD.log begin anew with each broker and command (the broker's log before: broker.log.1)
 #   AHL_RUN    run/       only what lives while the broker runs (sockets, locks): no data
 #   AHL_SHELL  shell/     the shell's /data (box.sh am): the broker's socket for it, local/tmp
-#   AHL_VIEW   run-NAME   the views of the sandboxes (box.sh: a process' sockets, the world's property area, its code ...), made
+#   AHL_VIEW   run-NAME   the views of the sandboxes (box.sh: a process' sockets, the world's property area ...), made
 #                          anew while the broker runs (device-world.sh removes those of the run before)
 #   dalvik-cache/, keychain/, resource-cache/: the world's /data/dalvik-cache, /data/misc/keychain, /data/resource-cache
 #                          (AHL_SHARED), which sandboxes read beside the broker; the world's /data has links there
@@ -19,7 +19,7 @@
 # A portal sub-sandbox (box.sh in a Flatpak) is given a directory directly in ~/.var/app/<id>/sandbox by its name, without a
 # descriptor in the portal call (flatpak-spawn --sandbox-expose: the session bus takes 16 per message), any other only as a
 # descriptor of its path: so the data directory is that directory, and what a sandbox is given is directly in it.
-# All of them in one file system: the broker makes hard links between reg/ and run/, the views have hard links of sockets.
+# All of them in one file system: box.sh makes hard links of reg/'s files in apps/, the views have hard links of sockets.
 ahl_layout() {   # HOME [RUN: tests name another one]
   export AHL_HOME=$1 AHL_REG=$1/reg AHL_APPS=$1/apps AHL_SYS=$1/broker AHL_STORE=$1/storage AHL_LOG=$1/log AHL_RUN=${2:-$1/run} \
     AHL_SHELL=$1/shell AHL_VIEW=$1/run-

@@ -84,7 +84,9 @@
 #          arm64 code (tests/smoke/arm64check.sh, isocheck.sh; natively the parts arm64 and iso)
 #   nblibs the libraries of an app kept in its APK (extractNativeLibs=false): an x86_64 one stays there, an arm64 one (code
 #          through the native bridge) is extracted into the app's native library directory at its install as an ABI split
-#          added to its base and at its update, and loads from there in the app's portal sub-sandbox (natively the part nblibs)
+#          added to its base and at its update, and loads from there in the app's portal sub-sandbox (natively the part nblibs);
+#          a library loaded by its absolute path in the APK or the native library directory through a class loader of the app's
+#          own (the linker permits /data there by the file's real path: the app's code is in /data's real directory)
 #   arm64win windows of arm64 code on a desktop (a test session of KWin or, with FP_COMPOSITOR=mutter, of Mutter, on the
 #          caller's private runtime directory, as win): a native app (nattest installed with --abi arm64-v8a: NativeActivity
 #          with the NDK's glue) draws 120 frames in an EGL window on its task's toplevel and gets a key from its input
@@ -230,7 +232,7 @@
 #   env FP_APKS: the test apps (the broker directory of the build tree the Flatpak was built from; the product has none of them)
 O=$(mkdir -p $1 && readlink -f $1); C=$2; F=$(cd $(dirname $0) && pwd -P); S=$F/../tests/smoke
 REF=${FP_REF:-io.github.Jimbambuli.AHL//test099}; ID=${REF%//*} BR=${REF#*//}
-mkdir -p $O/apk; for a in hello gamepad senstest loctest usbtest bt systest files files2 web camtest camtest2 casttest ststarter st isoapp isoapp2 isoshare isoshare2 isotest prov work hellooverlay evtest shell shell2 win nbtest nattest libdirx libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms mod st_dbg dev; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
+mkdir -p $O/apk; for a in hello gamepad senstest loctest usbtest bt systest files files2 web camtest camtest2 casttest ststarter st isoapp isoapp2 isoshare isoshare2 isotest prov work hellooverlay evtest shell shell2 win nbtest nattest libdirx libdirxe libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms mod st_dbg dev; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
 [ -n "$FP_STARTER_APK" ] && cp $FP_STARTER_APK $O/apk/starter.apk
 [ $C = update ] && [ -z "$FP_UPDATE_COMMIT" ] && { echo "devcase.sh update: FP_UPDATE_COMMIT, the commit to update to" >&2; exit 2; }
 { [ $C = win ] || [ $C = dnd ] || [ $C = camdialog ] || [ $C = arm64win ] || [ $C = microg ] || [ $C = gamepad ] || [ $C = setup ] || [ $C = setupneg ]; } && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh $C: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
@@ -811,7 +813,12 @@ $RH/Docs\" ] && grep -q \"device-world: folders: Documents is the desktop's\" $O
     chk "an arm64 library the app keeps in its ABI split (added to its base) is extracted into its native library directory and loads from there: $(cat $O/v1.txt)" \
       "grep -q '^Success' $O/install-split.txt && grep -qE '^flag keep abis x86_64,arm64-v8a dir /data/app/[^ ]+/lib/arm64 files liblibdir.so build arm64 v1 from /[^ ]+/lib/arm64/liblibdir.so$' $O/v1.txt && grep -q liblibdir.so $O/v1-lib.txt"
     chk "an update (base and split of version 2): its library extracted and loaded: $(cat $O/v2.txt)" \
-      "grep -q '^Success' $O/install-update.txt && grep -qE '^flag keep abis x86_64,arm64-v8a dir /data/app/[^ ]+/lib/arm64 files liblibdir.so build arm64 v2 from /[^ ]+/lib/arm64/liblibdir.so$' $O/v2.txt";;
+      "grep -q '^Success' $O/install-update.txt && grep -qE '^flag keep abis x86_64,arm64-v8a dir /data/app/[^ ]+/lib/arm64 files liblibdir.so build arm64 v2 from /[^ ]+/lib/arm64/liblibdir.so$' $O/v2.txt"
+    chk "libprobe by its path in the APK through a class loader of the app's own (only /data permitted): $(cat $O/x86.load)" "grep -q '^apk ok | dir none | ' $O/x86.load"
+    chk "an x86_64 library the app extracts is in its native library directory and loads from there: $(cat $O/xe.txt)" \
+      "grep -q '^Success' $O/install-xe.txt && grep -qE '^flag extract abis x86_64,arm64-v8a dir /data/app/[^ ]+/lib/x86_64 files liblibdir.so,libprobe.so build x86_64 v1 from /[^ ]+/lib/x86_64/liblibdir.so$' $O/xe.txt"
+    chk "libprobe through the class loader of its own from the APK and the native library directory: $(cat $O/xe.load)" "grep -q '^apk ok | dir ok | ' $O/xe.load"
+    echo "info   libprobe from the files directory through the class loader of its own: $(sed 's/.*| data //' $O/x86.load)" >> $O/summary.txt;;
   arm64) L=$O/logcat.txt; . $S/arm64check.sh; arm64_nb_check norecord
     chk "hello installed with --abi arm64-v8a and started: its arm64 JNI library from its native library directory" \
       "grep -q '^Success' $O/install-hello.txt && grep -q '^Status: ok' $O/start-hello.txt && grep -aqE 'HELLO native arm64 via snprintf add 42 dir /data/app/.*/lib/arm64' $O/logcat.txt"

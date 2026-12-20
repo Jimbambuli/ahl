@@ -85,9 +85,9 @@
 //   AHL_WORLD   the device world's real directory (/app/ahl/device): its paths are symlinks there, so readlink() of a
 //               descriptor under /proc/self/fd/ gives the path below it as on a device (/system/..., /apex/...); the
 //               zygote's descriptor check before each fork (fd_utils.cpp) knows only those
-//   AHL_CODE    the real directory of the app's code (box.sh appzygote: a view, AHL_HOME/run-code-UID, or the registry for an app that
-//               sees all of /data/app), whose directories /data/app/~~X/PKG-Y link to: readlink() of a descriptor there
-//               gives /data/app/..., the path the app's code has on a device
+//   AHL_CODE    the registry, the real directory of /data/app for an app that sees all of it (box.sh appzygote; any other
+//               app's code is in AHL_DATA): readlink() of a descriptor there gives /data/app/..., the path the app's code
+//               has on a device
 //   AHL_DATA    the real directory /data links to (the app's root directory): readlink() of a descriptor there gives
 //               /data/...
 //               realpath() asks so (bionic), and so does the native bridge for guest code (readlinkat): the guest linker
@@ -282,33 +282,6 @@ int access(const char* path, int mode) {
     return NEXT(access)(path, mode);
 }
 
-// The places the app's code links resolve to: in a portal sub-sandbox /data/app/~~X/PKG-Y is a link into a view of the app's code
-// (box.sh appzygote: AHL_HOME/run-code-UID), and Landlock decides by the place a path resolves to (natively they are directories,
-// none is listed). Before the confinement, single-threaded.
-#define MAX_CODE 16
-static char code_targets[MAX_CODE][256];
-static size_t list_code_targets(void) {
-    size_t k = 0;
-    DIR* a = opendir("/data/app");
-    if (a == NULL) return 0;
-    for (struct dirent* e; k < MAX_CODE && (e = readdir(a)) != NULL;) {
-        if (e->d_name[0] == '.') continue;
-        char p[256];
-        if (snprintf(p, sizeof(p), "/data/app/%s", e->d_name) >= (int)sizeof(p)) continue;
-        DIR* b = opendir(p);
-        if (b == NULL) continue;
-        for (struct dirent* f; k < MAX_CODE && (f = readdir(b)) != NULL;) {
-            char q[512], r[PATH_MAX];
-            struct stat st;
-            if (f->d_name[0] == '.' || snprintf(q, sizeof(q), "%s/%s", p, f->d_name) >= (int)sizeof(q)) continue;
-            if (lstat(q, &st) == 0 && S_ISLNK(st.st_mode) && realpath(q, r) != NULL && strlen(r) < sizeof(code_targets[0])) strcpy(code_targets[k++], r);
-        }
-        closedir(b);
-    }
-    closedir(a);
-    return k;
-}
-
 // Landlock and seccomp (jni/seal.h) of an isolated process or an app's child zygote (WHAT, for the log): what it reads (below),
 // the Unix sockets it reaches, where it binds one (sockdir, NULL: nowhere); props: the property areas it reads (isolated
 // processes: isolated_app's, listed first), or NULL for the sandbox' view of the area. Single-threaded (the zygote's child).
@@ -323,11 +296,9 @@ static void confine(const char* what, const char* const* sockets, size_t ns, con
     const char* fixed[] = {"/system", "/vendor", "/product", "/apex", "/linkerconfig", "/proc",
                            "/sys/devices/system/cpu", "/data/resource-cache", "/data/dalvik-cache", "/metadata/aconfig/maps", "/metadata/aconfig/boot", "/data/app"};
     const size_t nf = sizeof(fixed) / sizeof(fixed[0]) - (access("/data/app", F_OK) == 0 ? 0 : 1);
-    static const char* ro[sizeof(fixed) / sizeof(fixed[0]) + MAX_CODE + MAX_PROPS + 1];
+    static const char* ro[sizeof(fixed) / sizeof(fixed[0]) + MAX_PROPS + 1];
     size_t n = 0;
     for (size_t i = 0; i < nf; i++) ro[n++] = fixed[i];
-    const size_t nc = nf == sizeof(fixed) / sizeof(fixed[0]) ? list_code_targets() : 0;   // the code's links' targets
-    for (size_t i = 0; i < nc; i++) ro[n++] = code_targets[i];
     if (props != NULL) ro[n++] = props;
     else for (size_t i = 0; i < n_isolated_props; i++) ro[n++] = isolated_props[i];
     if (seal_landlock_abi() >= 1 && seal_landlock(ro, n, NULL, sockets, ns, sockdir) != 0) {
@@ -491,7 +462,7 @@ static size_t device_path(const char* real, size_t len, char* out) {
     size_t best = 0, dev_len = 0;
     uint32_t what = 0;
     if (world_len != 0 && len > world_len && memcmp(real, world, world_len) == 0 && real[world_len] == '/') { best = world_len; dev = ""; what = 11; }
-    // the app's code, the rest of /data (the code's directory is not below it)
+    // the registry (a privileged app's /data/app), the rest of /data
     const struct { const char* real; size_t len; const char* dev; } dirs[] = {{code, code_len, "/data/app"}, {data, data_len, "/data"}};
     for (size_t i = 0; i < sizeof(dirs) / sizeof(dirs[0]); i++) {
         const size_t l = dirs[i].len;
