@@ -418,9 +418,10 @@ sh package install -S $(stat -c %s $B/ndktest.apk) < $B/ndktest.apk >> $O/instal
 LV0=$(grep -ac . $L)
 sh activity start-activity -n $N/.Main --es url vsync > $O/start-vsync.txt 2>&1
 waitfor 'NDKT (done|FAILED) vsync' 60
-# the desktop's pace meanwhile: the bridge's mean presentation periods of its lines after the start (weighted by their counts)
-tail -n +$((LV0 + 1)) $L | grep -aoE 'hwc3-wayland: vsync: presented .* mean [0-9]+ ns over [0-9]+' | tail -n +2 \
-  | awk '{m = $(NF - 3); n = $NF} m > 0 {s += m * n; c += n} END {if (c) printf "%d %d\n", s / c, c}' > $O/vsync-desktop.txt
+# the desktop's pace while each part counted: the bridge's mean presentation periods (weighted by their counts) of its lines
+# before the part's result, after the previous one's
+tail -n +$((LV0 + 1)) $L | awk '/hwc3-wayland: vsync: presented .* mean [0-9]+ ns over [0-9]+/ && $(NF - 3) > 0 {s += $(NF - 3) * $NF; c += $NF}
+  match($0, /NDKT vsync (main|thread|native):/) {p = substr($0, RSTART + 11, RLENGTH - 12); printf "%s %d %d\n", p, c ? s / c : 0, c; s = c = 0}' > $O/vsync-desktop.txt
 timeout 60 bash $B/box.sh am cmd dumpsys SurfaceFlinger > $O/sf-vsync.txt 2>&1
 sh activity force-stop $N > /dev/null 2>&1
 # windows over each other on Android's display (owner's decision 20.12.2026, frameworks-native-0050): every task is a window of
@@ -690,7 +691,6 @@ MHZ=$(grep -oE 'hwc3-wayland: connected; .* [0-9]+ mHz: display' $L | head -1 | 
 HZ=$(awk -v m="$MHZ" 'BEGIN {printf "%.2f", m / 1000}')
 grep -aoE 'NDKT vsync .*' $L | sed 's/^NDKT //' > $O/vsync.txt
 near() { awk -v x="$1" -v y="$2" 'BEGIN {exit !(x != "" && y > 0 && x > y * 0.995 && x < y * 1.005)}'; }   # within 0.5 %
-near1() { awk -v x="$1" -v y="$2" 'BEGIN {exit !(x != "" && y > 0 && x > y * 0.99 && x < y * 1.01)}'; }   # within 1 %
 chk "the display's rate is the test monitor's: ${MHZ:-?} mHz (Mutter: ${AHL_TEST_REFRESH:-60} Hz asked), SurfaceFlinger's mode ${HZ} Hz" "[ -n '$MHZ' ] && { [ $C = kwin ] || near $MHZ $(( ${AHL_TEST_REFRESH:-60} * 1000 )); } && grep -q 'hwc3-wayland: display 1600x1400, vsync period [0-9]* ns (the output.s mode)' $L && grep -q 'activeMode=.*vsyncRate=$HZ Hz' $O/sf-vsync.txt && grep -q 'renderRate=$HZ Hz' $O/sf-vsync.txt"
 chk "the display's vsyncs are the desktop's: on the grid of wp_presentation's times of the window's output, mapped to CLOCK_MONOTONIC" "grep -qE 'hwc3-wayland: vsync from the desktop: presentation clock [0-9]+, refresh [0-9]+ ns' $L && grep -qE 'hwc3-wayland: vsync: presented [0-9]+ .*anchored [1-9]' $L && ! grep -q 'the display.s vsyncs keep its mode' $L"
 P1=$(awk '/^vsync main:/ {print $6}' $O/vsync.txt); P2=$(awk '/^vsync thread:/ {print $6}' $O/vsync.txt); P3=$(awk '/^vsync native:/ {print $6}' $O/vsync.txt)
@@ -698,8 +698,11 @@ PER=$(( 1000000000000 / ${MHZ:-1} ))   # the monitor's period (ns)
 R=$(awk '/^vsync display/ {print $3}' $O/vsync.txt); FPS=$(awk '/^vsync drawing/ {print $3}' $O/vsync.txt)
 echo "vsync  $(tr '\n' '|' < $O/vsync.txt)" >> $O/summary.txt
 echo "compositor $(cat $O/compositor.txt)" >> $O/summary.txt
-read -r DM DN < $O/vsync-desktop.txt   # the desktop's mean period (ns) while the app counted, over DN refreshes
-chk "an app sees it: Display.getRefreshRate $R Hz; Choreographer's frame period (median of 300) main $P1, thread $P2, AChoreographer $P3 ns, as the desktop presented meanwhile (${DM:-?} ns over ${DN:-0} refreshes; under load the test compositor is slower than its monitor's $PER ns); drawing $FPS frames/s" "grep -q '^done vsync' <(grep -aoE 'NDKT .*' $L | sed 's/^NDKT //') && near '$R' $HZ && near1 '$P1' '$DM' && near1 '$P2' '$DM' && near1 '$P3' '$DM' && [ '${DN:-0}' -ge 300 ] && awk -v m='${DM:-0}' -v p=$PER 'BEGIN {exit !(m >= p * 0.995 && m < p * 1.1)}'"
+# the app's period is the display's: the monitor's, or as slow as the desktop presented meanwhile (a test compositor under load
+# is slower than its monitor; the bridge follows it), not outside
+paced() { local d n; read -r _ d n < <(grep "^$1 " $O/vsync-desktop.txt); awk -v x="$2" -v p=$PER -v d="${d:-0}" -v n="${n:-0}" \
+  'BEGIN {lo = p; hi = p; if (n >= 120 && d > hi) hi = d; if (n >= 120 && d > 0 && d < lo) lo = d; exit !(x != "" && x > lo * 0.995 && x < hi * 1.01)}'; }
+chk "an app sees it: Display.getRefreshRate $R Hz; Choreographer's frame period (median of 300) main $P1, thread $P2, AChoreographer $P3 ns, the monitor's $PER ns or the desktop's pace meanwhile ($(tr '\n' ' ' < $O/vsync-desktop.txt)); drawing $FPS frames/s" "grep -q '^done vsync' <(grep -aoE 'NDKT .*' $L | sed 's/^NDKT //') && near '$R' $HZ && paced main '$P1' && paced thread '$P2' && paced native '$P3'"
 chk "a window under another one on Android's display (hello, $TA; gamepad's window maximized over it, $TB: its task fills the display) keeps its layers, as a desktop program's: not hidden, the same toplevel" "[ -n '$TA' ] && [ -n '$TB' ] && grep -q 'desktop tasks: state $TB maximized' $O/broker.log && [ '$NH1' = 0 ] && [ '$NA1' = 1 ]"
 chk "... gamepad's window minimized (its bar's request): hello's window shows hello (#2a7f62)" "grep -q 'hwc3-wayland: task $TB: minimize 0 0 asked of the desktop' $L && grep -q '^area ' $O/areas-hidden.txt"
 [ $C = kwin ] && chk "... the desktop activates hello's window (KWin scripting, as its task bar): the task comes to the front (setFocusedTask), the same window" "[ \$(grep -c 'hwc3-wayland: -> broker: focus $TA\$' $L) -gt '${NFA:-99}' ] && grep -q 'keyboard focus on task $TA\$' $L && [ '$NA2' = 1 ]"

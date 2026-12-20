@@ -1865,10 +1865,11 @@ void feedbackPresented(void* data, struct wp_presentation_feedback* f, uint32_t 
               " the display's vsyncs every %" PRId64 " ns on the output's grid",
               st->presentationClock, refresh, st->feedbackOutput ? st->feedbackOutput->mhz : 0, flags, period);
     if (st->presented % 120 == 1) {   // with the output's mean period since the last line: the desktop's pace (tests: under load)
-        const int64_t mean = st->meanFrom != 0 && seq > st->meanSeq ? (shownAt - st->meanFrom) / static_cast<int64_t>(seq - st->meanSeq) : 0;
+        const uint64_t over = st->meanFrom != 0 && seq > st->meanSeq ? seq - st->meanSeq : 0;   // 0: none since (another output)
+        const int64_t mean = over > 0 ? (shownAt - st->meanFrom) / static_cast<int64_t>(over) : 0;
         ALOGI("hwc3-wayland: vsync: presented %" PRIu64 " (discarded %" PRIu64 "), anchored %" PRIu64 ", period %" PRId64
               " ns, measured %" PRId64 " ns, phase error %" PRId64 " ns, mean %" PRId64 " ns over %" PRIu64,
-              st->presented, st->discarded, st->anchored, period, st->measured, error, mean, seq - st->meanSeq);
+              st->presented, st->discarded, st->anchored, period, st->measured, error, mean, over);
         st->meanFrom = shownAt, st->meanSeq = seq;
     }
 }
