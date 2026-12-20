@@ -1,8 +1,7 @@
 // Test driver: injects pointer/keyboard input into the headless KWin via org_kde_kwin_fake_input.
 // usage: fakein CMD...   CMD = abs X Y | btn CODE 0/1 | key CODE 0/1 | axis VALUE | sleep MS | hold | mark PATH | until PATH MS
 // hold: stay connected until killed (KWin has a pointer, touch and keyboard on its seat only while a fake-input client is there)
-// mark PATH: creates PATH once KWin has the steps before (a roundtrip); until PATH MS: waits for PATH, MS ms at most (a test's
-// steps meanwhile, e.g. screenshots while a button is held: the steps after wait for them, not for a fixed time)
+// mark PATH: creates PATH after a roundtrip; until PATH MS: waits for PATH (the test's steps meanwhile, not a fixed time)
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>

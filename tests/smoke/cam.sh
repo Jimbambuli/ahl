@@ -37,7 +37,7 @@ world_pipewire
 # A test camera drops frames it could not send in time, as a camera does (max-lateness): without, a sink that was held up
 # sends its backlog at once and stops for good when its pool runs empty.
 SINK='pipewiresink mode=provide max-lateness=100000000 stream-properties=props,media.class=Video/Source,media.role=Camera'
-cam() {   # cam NAME PATTERN CAPS...: a test camera (with the CPU time it needs, as the desktop's: world_prio); its pid in OUTDIR/cam-NAME.pid
+cam() {   # cam NAME PATTERN CAPS...: a test camera (world_prio); its pid in OUTDIR/cam-NAME.pid
   local n=$1 p=$2; shift 2; world_prio
   "${WP[@]}" gst-launch-1.0 -q videotestsrc is-live=true pattern=$p ! "$@" ! $SINK,node.name=ahl-$n,node.description=AHL-$n client-name=ahl-$n >> $O/gst-$n.log 2>&1 &
   echo $! > $O/cam-$n.pid
@@ -125,8 +125,7 @@ sh activity force-stop $P2 >> $O/drive.txt 2>&1
 # the desktop's default camera: the user names the second, it is cameras 0 and 1; then the first again
 wpctl set-default $(nodeid ahl-two) >> $O/drive.txt 2>&1
 for i in $(seq 100); do grep -aq "the desktop's default camera AHL-two is the first" $WL/vendor.camera.provider-ext.log 2>/dev/null && break; sleep 0.1; done; sleep 1
-# (pw-metadata reads once: it ends at its core's sync, which may come before the properties of the metadata, whose owner is
-# WirePlumber, another client: 19.12. under load "Found" without the value. The value is read until it is there, 10 s at most)
+# pw-metadata may end before WirePlumber's properties arrive: read until the value is there
 for i in $(seq 50); do pw-metadata -n default 0 default.video.source > $O/default-set.txt 2>&1; grep -q 'ahl-two' $O/default-set.txt && break; sleep 0.2; done
 run default list
 wpctl set-default $(nodeid ahl-mjpg) >> $O/drive.txt 2>&1
@@ -172,8 +171,7 @@ world_stop
 kill $(cat $O/cam-*.pid) 2>/dev/null
 cp $WL/vendor.camera.provider-ext.log $O/hal.log 2>/dev/null
 G=$O/granted.log
-# held FILE ENDS IDS: the app's device ended (ERE ENDS) and only frames of the requests in flight came after (at most the camera's
-# pipeline depth: cameraservice tells the client before it closes the device, Modes.hold), the camera ids then (ERE IDS)
+# held FILE ENDS IDS: the device ended (ERE ENDS), at most the pipeline depth of frames after it (in flight), ids then (ERE IDS)
 held() { grep -E "CAM held ($2) frames after [0-9]+ in flight at most [0-9]+ ids $3\$" $1 | sed -E 's/.* frames after ([0-9]+) in flight at most ([0-9]+) .*/\1 \2/' | awk '$1 <= $2 {f = 1} END {exit !f}'; }
 chk "cameraserver's cameras are those of AOSP's external camera HAL, started through the camera helper" "grep -q 'hals: started vendor.camera.provider-ext ' $O/broker.log && grep -aq 'ahl_camera: camera 0: AHL-raw' $O/hal.log && grep -aq 'ahl_camera: camera 1: AHL-raw' $O/hal.log"
 chk "a world that starts without a camera has no camera of its own: no feature camera or camera.front, none listed (camera.external and camera.any: the device takes cameras)" "grep -q 'CAM feature camera false' $O/nocam.log && grep -q 'CAM feature camera.front false' $O/nocam.log && grep -q 'CAM feature camera.external true' $O/nocam.log && grep -q 'CAM feature camera.any true' $O/nocam.log && ! grep -q 'CAM id ' $O/nocam.log && grep -q 'CAM done' $O/nocam.log"

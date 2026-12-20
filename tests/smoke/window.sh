@@ -70,10 +70,7 @@ printf '[Windows]\nFocusStealingPreventionLevel=2\n' > $XDG_CONFIG_HOME/kwinrc
 # has its token)
 policy() { printf "[org/gnome/desktop/wm/preferences]\nfocus-new-windows='%s'\n" $1 > $XDG_CONFIG_HOME/glib-2.0/settings/keyfile; }
 policy smart
-# The compositor presents at its output's rate and draws the screenshots only with the CPU time it needs (under load a test's
-# Mutter at nice 19 among the test's processes presented slower than 144 Hz, and the app followed it): as a desktop's
-# compositor it gets its share first, in a scope of the user's own (systemd --user, the cpu controller is delegated) with a
-# high CPU weight, out of the test's cgroup. The product is the same; without a user manager it runs as before (compositor.txt)
+# the compositor gets its CPU share first, as a desktop's (user scope with a high CPU weight; without a user manager as before)
 UR=/run/user/$(id -u); MS=()
 if env XDG_RUNTIME_DIR=$UR DBUS_SESSION_BUS_ADDRESS=unix:path=$UR/bus systemd-run --user --scope -q -p CPUWeight=1000 true > /dev/null 2>&1; then
   MS=(env XDG_RUNTIME_DIR=$UR DBUS_SESSION_BUS_ADDRESS=unix:path=$UR/bus systemd-run --user --scope -q -p CPUWeight=1000 -p CollectMode=inactive-or-failed

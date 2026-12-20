@@ -276,8 +276,7 @@ guard() {
   # a client of the world's shell that is still there after ${slow:-90} s (slow= in the part's file): the world does not
   # answer it. The stacks of the part's processes then, at once (wd.sh WD_SLOW): the part waits within its own bounds and
   # its world ends before a stall would be seen (13.12.: part sensors, `am start` after a force-stop)
-  # AHL_PART_LIMIT: the part's bound for its world too, which lives until the part's script is done (under load a part takes
-  # longer, and a world that ended at a fixed 180 s left the rest of its steps without a world: 19.12., window and camera)
+  # AHL_PART_LIMIT: the world's bound too (a fixed 180 s ended worlds in slow parts under load)
   mkdir -p $o; AHL_PART_LIMIT=$lim WD_RUN=${WD_RUN:-part} WD_KEEP_OUTPUT=1 WD_WATCH="$o $o.txt" WD_MARK=$o WD_SLOW="${slow:-90} ^/system/bin/app_process64 .*ahl\.D shell " bash $R/tools/wd.sh 90 $lim $o/wd.log -- "$@" 3>&-; r=$?
   [ $r = 124 ] && echo "hang: $part: $(tail -1 $o/wd.log)" >&3
   [ $r = 0 ] || echo "rc $r at $(date '+%F %T')" > $o/wd.failed

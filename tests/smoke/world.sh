@@ -32,10 +32,7 @@ world_init() {   # TREE OUTDIR [desktop] -- ARGS (the script's, for its new star
   ok=0; : > $O/summary.txt; rm -f $O/done $O/shot-*.png; L=$O/logcat.txt
 }
 
-# world_prio: WP, the prefix of a command for the test's stand-ins of the desktop (KWin of the test session, the private
-# PipeWire and WirePlumber, a part's test cameras): they get the CPU time they need, as a desktop's, in a scope of the user's
-# own (systemd --user, the cpu controller is delegated) with a high CPU weight, out of the test's cgroup (as window.sh's
-# compositor); the test's runtime directory and bus of now. Without a user manager: none (as before)
+# world_prio: WP, a command prefix giving the desktop's stand-ins (KWin, PipeWire, test cameras) their CPU share first, as window.sh
 world_prio() {
   local ur=/run/user/$(id -u); WP=()
   [ -n "$WPOK" ] || { env XDG_RUNTIME_DIR=$ur DBUS_SESSION_BUS_ADDRESS=unix:path=$ur/bus systemd-run --user --scope -q -p CPUWeight=1000 true > /dev/null 2>&1 && WPOK=yes || WPOK=no; }
@@ -75,7 +72,7 @@ world_bus() {   # a session bus of the test's own with its socket in OUTDIR, whi
 }
 
 world_start() {   # [BWRAP-ARGS...]: the world (and the desktop session's KWin); returns when the broker serves; it ends after
-  # WORLD_MAX_S seconds at the latest (default: the part's bound AHL_PART_LIMIT of build's guard, else 180)
+  # WORLD_MAX_S seconds at the latest (default: the part's bound AHL_PART_LIMIT, else 180)
   H=${WH:-$(mktemp -d /tmp/ahl-world.XXXXXX)}   # short: its sockets' paths have at most 108 bytes; WH: the data of a world before (a restart)
   if [ $WMODE = desktop ]; then
     # its log with KWin's decisions (activation, focus), as window.sh's

@@ -342,7 +342,7 @@ final class Modes {
         Cb c = new Cb();
         cm.openCamera(id, c, h);
         if (!c.opened.await(10, TimeUnit.SECONDS) || c.d == null) { log("FAIL hold: " + c.end); return; }
-        CameraCharacteristics cc = cm.getCameraCharacteristics(id);   // (before the camera may go)
+        CameraCharacteristics cc = cm.getCameraCharacteristics(id);   // before the camera may go
         android.util.Size size = cc.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP).getOutputSizes(ImageFormat.YUV_420_888)[0];
         Byte depth = cc.get(CameraCharacteristics.REQUEST_PIPELINE_MAX_DEPTH);
         ImageReader r = ImageReader.newInstance(size.getWidth(), size.getHeight(), ImageFormat.YUV_420_888, 3);
@@ -379,9 +379,7 @@ final class Modes {
         boolean ended = c.ended.await(20, TimeUnit.SECONDS);
         int at = n.get();
         Thread.sleep(1500);
-        // cameraservice tells the evicted client (notifyError ERROR_CAMERA_DISCONNECTED) before it disconnects the device, whose
-        // close drains the requests in flight (CameraService::handleEvictionsLocked): their frames may still come, at most the
-        // camera's pipeline depth (REQUEST_PIPELINE_MAX_DEPTH); a stream that went on would bring 45 in the 1.5 s
+        // frames of requests in flight may follow the disconnect (cameraservice drains after it tells the client)
         log("held " + (ended ? c.end : "until the end") + " frames after " + (n.get() - at) + " in flight at most " + depth + " ids " + Arrays.toString(cm.getCameraIdList()));
         try { c.d.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW); log("device still usable"); } catch (Exception e) { log("device " + e.getClass().getSimpleName()); }
         if (what == 0) for (int i = 0; i < 100 && cm.getCameraIdList().length < 2; i++) Thread.sleep(100);   // the camera that comes is two

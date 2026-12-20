@@ -968,8 +968,7 @@ public class Main extends Activity {
         // the request released: no request needs the network any more, it goes; a new request brings it back
         cm.unregisterNetworkCallback(cb);
         Network gone = lost.poll(10, java.util.concurrent.TimeUnit.SECONDS);
-        // onLost comes when ConnectivityService tears the network down; it leaves its list (getAllNetworks) once the network's
-        // agent is gone, a moment later (19.12. under load: [ethernet, gone]): the list when it has left, 10 s at most
+        // the lost network leaves getAllNetworks a moment after onLost
         for (int i = 0; i < 100 && gone != null && java.util.Arrays.asList(cm.getAllNetworks()).contains(gone); i++) Thread.sleep(100);
         log("multinet released wifi lost " + w.equals(gone) + " networks " + kinds(cm));
         cb = wifiRequest(cm, got);
