@@ -17,6 +17,7 @@ public class Rcv extends BroadcastReceiver {
         }
         if ("io.github.jimbambuli.ahl.OVERLAY".equals(in.getAction())) overlay(c, in.getBooleanExtra("remove", false), in.getStringExtra("kind"));
         if ("io.github.jimbambuli.ahl.LOGCAT".equals(in.getAction())) logcat(c, goAsync(), in.getBooleanExtra("mark", false));
+        if ("io.github.jimbambuli.ahl.LOGBURST".equals(in.getAction())) burst(c, goAsync(), in.getIntExtra("threads", 8), in.getIntExtra("lines", 500));
         if (isOrderedBroadcast()) setResultData("from " + c.getPackageName());
     }
 
@@ -54,6 +55,22 @@ public class Rcv extends BroadcastReceiver {
         } catch (RuntimeException e) {
             System.err.println("RCV " + c.getPackageName() + " overlay: " + e);
         }
+    }
+
+    /** LOGBURST (part logload): THREADS threads log LINES lines each at once (tag BURST, "t THREAD n LINE") */
+    private static void burst(Context c, PendingResult r, int threads, int lines) {
+        new Thread(() -> {
+            Thread[] ts = new Thread[threads];
+            long t0 = System.nanoTime();
+            for (int t = 0; t < threads; t++) {
+                final int k = t;
+                ts[t] = new Thread(() -> { for (int n = 0; n < lines; n++) android.util.Log.i("BURST", "t " + k + " n " + n); });
+                ts[t].start();
+            }
+            for (Thread t : ts) try { t.join(); } catch (InterruptedException e) { }
+            System.err.println("RCV " + c.getPackageName() + " logburst " + threads * lines + " lines in " + (System.nanoTime() - t0) / 1000000 + " ms");
+            r.finish();
+        }).start();
     }
 
     /** LOGCAT (part logcat): what the app's own logcat reads, as a crash reporter takes its log. Three lines of its own

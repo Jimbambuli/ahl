@@ -85,7 +85,7 @@ final class AppAudio {
             if (r != android.media.AudioManager.SUCCESS) { D.log("app audio: uid " + uid + " on " + bus + ": registerAudioPolicy " + r); return; }
             POLICY[free] = p; UID[free] = uid;
             D.log("app audio: uid " + uid + " on " + bus);
-        } catch (RuntimeException e) { D.log("app audio: uid " + uid + " on " + bus + ": " + e); }
+        } catch (RuntimeException e) { D.warn("app audio: uid " + uid + " on " + bus + ": " + e); }
     }
 
     private static void release(int uid) {

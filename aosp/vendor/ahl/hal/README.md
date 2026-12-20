@@ -303,7 +303,7 @@ an error status or the failure callback), never silently:
   device (input devices are the desktop's), MAP, PAN, PBAP, SAP, OPP, hearing aids and LE Audio.
 
 A named deviation of the stack app (decision of 17.12.2026): it has no access to the property service; in the sandbox of the
-system's packages only the uid radio's processes set properties (decision P1 of 18.12.2026, ahl_property_area). On a device the Bluetooth app invalidates the caches of `framework-bluetooth` (`IpcDataCache`, the properties
+system's packages only the processes of the uids radio and system set properties (decisions P1 of 18.12.2026 and of 20.12.2026, ahl_property_area). On a device the Bluetooth app invalidates the caches of `framework-bluetooth` (`IpcDataCache`, the properties
 `cache_key.bluetooth.*`) through properties when its state changes; here those properties stay unchanged, the caches of the
 apps are never valid, and every query of the adapter's state goes to the stack app. The answers are the same, only slower;
 the property service's boundary stays as it is.

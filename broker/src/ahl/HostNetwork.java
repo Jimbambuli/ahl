@@ -98,7 +98,7 @@ final class HostNetwork {
                 State s = readActive((String) ac, ac.equals(primary), st, conn, num(nm.get("Metered")));
                 if (s != null) { s.checkUri = str(nm.get("ConnectivityCheckUri")); r.add(s); }
             }
-        } catch (Dbus.Error | java.net.UnknownHostException e) { D.log("broker: net: " + e); }   // it changes just now: a signal follows
+        } catch (Dbus.Error | java.net.UnknownHostException e) { D.warn("broker: net: " + e); }   // it changes just now: a signal follows
         return r;
     }
     /** One active connection of NetworkManager as a network; null: not activated, loopback, or without an address. */
@@ -237,7 +237,7 @@ final class HostNetwork {
         if (def == null) def = lowest(r6);
         java.util.Enumeration<java.net.NetworkInterface> all;
         try { all = java.net.NetworkInterface.getNetworkInterfaces(); }
-        catch (java.net.SocketException e) { D.log("broker: net: " + e); return r; }
+        catch (java.net.SocketException e) { D.warn("broker: net: " + e); return r; }
         while (all != null && all.hasMoreElements()) {
             java.net.NetworkInterface ni = all.nextElement();
             State s = new State();
@@ -299,7 +299,7 @@ final class HostNetwork {
             // RTMGRP_LINK, RTMGRP_IPV4_IFADDR, RTMGRP_IPV4_ROUTE, RTMGRP_IPV6_IFADDR, RTMGRP_IPV6_ROUTE
             android.system.Os.bind(nl, (java.net.SocketAddress) Class.forName("android.system.NetlinkSocketAddress")   // libcore's, not in the SDK
                     .getConstructor(int.class, int.class).newInstance(0, 0x1 | 0x10 | 0x40 | 0x100 | 0x400));
-        } catch (Exception e) { D.log("broker: net: no netlink: " + e); return; }
+        } catch (Exception e) { D.warn("broker: net: no netlink: " + e); return; }
         java.io.FileDescriptor fd = nl;
         Thread t = new Thread(() -> {
             byte[] buf = new byte[16384];
@@ -311,7 +311,7 @@ final class HostNetwork {
                     if (android.system.Os.poll(new android.system.StructPollfd[] {p}, 1000) <= 0) continue;
                     android.system.Os.read(fd, buf, 0, buf.length);
                     while (android.system.Os.poll(new android.system.StructPollfd[] {p}, 200) > 0) android.system.Os.read(fd, buf, 0, buf.length);   // a burst
-                } catch (Exception e) { D.log("broker: net: netlink ended: " + e); break; }
+                } catch (Exception e) { D.warn("broker: net: netlink ended: " + e); break; }
                 check();
             }
             try { android.system.Os.close(fd); } catch (Exception e) {}

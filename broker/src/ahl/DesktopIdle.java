@@ -90,7 +90,7 @@ final class DesktopIdle {
 
     private void logind() {
         Dbus bus;
-        try { bus = Dbus.system(); } catch (Dbus.Error e) { D.log("broker: desktop idle: no system bus: " + e.getMessage()); return; }
+        try { bus = Dbus.system(); } catch (Dbus.Error e) { D.warn("broker: desktop idle: no system bus: " + e.getMessage()); return; }
         // the machine's sleep: the display goes to sleep before it, then logind may go on (the delay inhibitor is closed)
         bus.subscribe(LOGIN, LOGIN_PATH, LOGIN + ".Manager", "PrepareForSleep", (p, i, m, a) -> {
             boolean before = (Boolean) a[0];
@@ -102,7 +102,7 @@ final class DesktopIdle {
         String session;
         try {
             session = (String) ((Object[]) bus.get(LOGIN, "/org/freedesktop/login1/user/self", LOGIN + ".User", "Display"))[1];   // (so)
-        } catch (Dbus.Error | RuntimeException e) { D.log("broker: desktop idle: no logind session: " + e.getMessage()); return; }
+        } catch (Dbus.Error | RuntimeException e) { D.warn("broker: desktop idle: no logind session: " + e.getMessage()); return; }
         if (session.equals("/")) { D.log("broker: desktop idle: no logind display session"); return; }
         // subscribed before the first read: a change in between is not lost
         bus.subscribe(LOGIN, session, Dbus.PROPS, "PropertiesChanged", (p, i, m, a) -> {
@@ -113,7 +113,7 @@ final class DesktopIdle {
         try {
             Map<String, Object> s = bus.getAll(LOGIN, session, LOGIN + ".Session");
             update(s.get("IdleHint"), s.get("LockedHint"), null, null, "logind " + session);
-        } catch (Dbus.Error e) { D.log("broker: desktop idle: logind session " + session + ": " + e.getMessage()); }
+        } catch (Dbus.Error e) { D.warn("broker: desktop idle: logind session " + session + ": " + e.getMessage()); }
     }
 
     private synchronized void sleepDelay(Dbus bus) {
@@ -121,24 +121,24 @@ final class DesktopIdle {
         try {
             Object fd = bus.call(LOGIN, LOGIN_PATH, LOGIN + ".Manager", "Inhibit", "ssss", "sleep", NAME, "Android's display goes to sleep first", "delay")[0];
             sleepDelay = ParcelFileDescriptor.adoptFd(((Number) fd).intValue());
-        } catch (Dbus.Error | RuntimeException e) { D.log("broker: desktop idle: no delay inhibitor of the machine's sleep: " + e.getMessage()); }
+        } catch (Dbus.Error | RuntimeException e) { D.warn("broker: desktop idle: no delay inhibitor of the machine's sleep: " + e.getMessage()); }
     }
     private synchronized void closeSleepDelay() {
         if (sleepDelay == null) return;
-        try { sleepDelay.close(); } catch (java.io.IOException e) { D.log("broker: desktop idle: delay inhibitor: " + e); }
+        try { sleepDelay.close(); } catch (java.io.IOException e) { D.warn("broker: desktop idle: delay inhibitor: " + e); }
         sleepDelay = null;
     }
 
     private void screenSaver() {
         Dbus bus;
-        try { bus = Dbus.session(); } catch (Dbus.Error e) { D.log("broker: desktop idle: no session bus: " + e.getMessage()); return; }
+        try { bus = Dbus.session(); } catch (Dbus.Error e) { D.warn("broker: desktop idle: no session bus: " + e.getMessage()); return; }
         sessionBus = bus;
         bus.subscribe(SAVER, null, SAVER, "ActiveChanged", (p, i, m, a) -> update(null, null, a[0], null, "screen saver"));
         // its owner may come later (the desktop's locker) or go: read again then
         bus.watch(SAVER, false, present -> {
             Object active = false;
             if (present) try { active = bus.call(SAVER, SAVER_PATH, SAVER, "GetActive", "")[0]; }
-                catch (Dbus.Error e) { D.log("broker: desktop idle: screen saver: " + e.getMessage()); }
+                catch (Dbus.Error e) { D.warn("broker: desktop idle: screen saver: " + e.getMessage()); }
             update(null, null, active, null, present ? "screen saver" : "no screen saver");
         });
     }
@@ -168,7 +168,7 @@ final class DesktopIdle {
             }
             D.log("broker: desktop idle: Android keeps its display " + (on ? "on: the desktop's idle inhibited (" + (inhibitor instanceof String ? "portal" : "screen saver") + ")" : "no longer on: the desktop's idle inhibitor ended"));
         } catch (Dbus.Error | RuntimeException e) {
-            D.log("broker: desktop idle: the desktop's idle inhibitor" + (on ? "" : " (end)") + ": " + e.getMessage());
+            D.warn("broker: desktop idle: the desktop's idle inhibitor" + (on ? "" : " (end)") + ": " + e.getMessage());
             if (!on) inhibitor = null;   // its connection's end ends it
         }
     }

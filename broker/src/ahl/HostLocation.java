@@ -68,7 +68,7 @@ final class HostLocation {
         Map<String, String> m = new TreeMap<>();
         try {
             if (Files.exists(FILE)) for (String l : Files.readAllLines(FILE)) { String[] f = l.split(" ", 2); if (f.length == 2) m.put(f[0], f[1]); }
-        } catch (IOException e) { D.log("location: " + FILE + ": " + e); }
+        } catch (IOException e) { D.warn("location: " + FILE + ": " + e); }
         return m;
     }
     private static synchronized void save(Map<String, String> m) {
@@ -79,7 +79,7 @@ final class HostLocation {
             Files.createDirectories(FILE.getParent());
             Files.write(t, sb.toString().getBytes(StandardCharsets.UTF_8));
             Files.move(t, FILE, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        } catch (IOException e) { D.log("location: " + FILE + " not written: " + e); }
+        } catch (IOException e) { D.warn("location: " + FILE + " not written: " + e); }
     }
     private static boolean set(Map<String, String> m) { return m.containsKey("lat") && m.containsKey("lon"); }
     private static boolean on(Map<String, String> m, String k) { return "1".equals(m.get(k)); }
@@ -203,7 +203,7 @@ final class HostLocation {
         Message msg = Message.obtain(null, 1);
         msg.setData(b);
         try { client.send(msg); }
-        catch (RemoteException e) { D.log("location: the network provider went"); client = null; closeSession(); if (tick != null) tick.cancel(false); }
+        catch (RemoteException e) { D.warn("location: the network provider went"); client = null; closeSession(); if (tick != null) tick.cancel(false); }
     }
 
     // ---- the desktop's: the location portal
@@ -216,7 +216,7 @@ final class HostLocation {
                 fixSub = bus.subscribe(Portal.NAME, Portal.PATH, LOCATION, "LocationUpdated", (p, i, mb, a) -> fix((String) a[0], a[1]));
                 bus.watch(Portal.NAME, false, present -> { synchronized (this) { if (!present && session != null) { D.log("location: the location portal went"); session = null; desktopFix = false; } } });
             }
-        } catch (Dbus.Error e) { D.log("location: no session bus: " + e); desktop = "none"; return; }
+        } catch (Dbus.Error e) { D.warn("location: no session bus: " + e); desktop = "none"; return; }
         String token = "ahlloc" + ++tokens;
         Map<String, Object> o = new HashMap<>();
         o.put("session_handle_token", new Dbus.Var("s", token));
@@ -226,7 +226,7 @@ final class HostLocation {
         try { session = (String) bus.call(Portal.NAME, Portal.PATH, LOCATION, "CreateSession", "a{sv}", o)[0]; }
         catch (Dbus.Error e) {   // no portal, or the desktop's location services off (the portal's lockdown: not allowed)
             desktop = "org.freedesktop.portal.Error.NotAllowed".equals(e.name) ? "refused" : "none";
-            D.log("location: CreateSession: " + e);
+            D.warn("location: CreateSession: " + e);
             return;
         }
         sessionStart = SystemClock.elapsedRealtime(); desktopFix = false;
@@ -238,13 +238,13 @@ final class HostLocation {
                     if (r != 0 && s.equals(session)) { desktop = r == 1 ? "refused" : "none"; closeSession(); }
                 }
             });
-        } catch (Dbus.Error e) { D.log("location: Start: " + e); desktop = "none"; closeSession(); }
+        } catch (Dbus.Error e) { D.warn("location: Start: " + e); desktop = "none"; closeSession(); }
         D.log("location: a session of the location portal (interval " + interval + " ms)");
     }
 
     private void closeSession() {
         if (session == null) return;
-        try { bus.call(Portal.NAME, session, "org.freedesktop.portal.Session", "Close", ""); } catch (Dbus.Error e) { D.log("location: Close: " + e); }
+        try { bus.call(Portal.NAME, session, "org.freedesktop.portal.Session", "Close", ""); } catch (Dbus.Error e) { D.warn("location: Close: " + e); }
         session = null; desktopFix = false;
         D.log("location: the session of the location portal closed");
     }

@@ -88,7 +88,7 @@ final class DesktopInput {
             d.writeInt(Integer.parseInt(w[7]));
             b.transact(APPLY, d, null, IBinder.FLAG_ONEWAY);
         } catch (RemoteException e) {
-            D.log("desktop input: " + e);
+            D.warn("desktop input: " + e);
         } finally {
             d.recycle();
         }

@@ -51,7 +51,7 @@ final class Autostart {
             } else if (!Files.deleteIfExists(f)) { mark(ENTRY, false); return; }
             mark(ENTRY, on);
             D.log("broker: autostart " + (on ? "entry " + f : "entry removed"));
-        } catch (IOException | Dbus.Error e) { D.log("broker: autostart: " + e); }
+        } catch (IOException | Dbus.Error e) { D.warn("broker: autostart: " + e); }
     }
 
     private static void portal(boolean on) throws Dbus.Error {
@@ -75,6 +75,6 @@ final class Autostart {
 
     private static void mark(Path p, boolean v) {
         try { if (v) Files.write(p, new byte[0]); else Files.deleteIfExists(p); }
-        catch (IOException e) { D.log("broker: autostart: " + e); }
+        catch (IOException e) { D.warn("broker: autostart: " + e); }
     }
 }

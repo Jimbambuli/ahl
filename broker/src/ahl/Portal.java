@@ -48,7 +48,7 @@ final class Portal {
         bus.unsubscribe(sub);
         if (portal) {
             try { bus.call(NAME, path, "org.freedesktop.portal.Request", "Close", ""); }
-            catch (Dbus.Error e) { D.log("portal: Close " + path + ": " + e); }
+            catch (Dbus.Error e) { D.warn("portal: Close " + path + ": " + e); }
         }
     }
 }

@@ -83,12 +83,12 @@ final class DesktopBridge {
             // the device world's host programs beside its system (components/device.sh), in the tree the world was made of
             // (device-world.sh: /system is a mount point for the broker, AHL_PATHS); a glibc process: no loader variables
             String bin = System.getenv("AHL_TREE") + "/device/host/bin/ahl_desktop_bridge";
-            ProcessBuilder pb = new ProcessBuilder(bin, sock, System.getenv("AHL_B") + "/libahl_dbusbridge.so").redirectErrorStream(true)
-                    .redirectOutput(ProcessBuilder.Redirect.appendTo(D.logFile("desktop")));
+            ProcessBuilder pb = new ProcessBuilder(bin, sock, System.getenv("AHL_B") + "/libahl_dbusbridge.so").redirectErrorStream(true);
             pb.environment().remove("LD_PRELOAD");
             pb.environment().remove("LD_LIBRARY_PATH");
             pb.environment().put("AHL_DESKTOP_TOKEN", token);
             process = pb.start();
+            D.follow(process, "desktop");
             // its pid: java.lang.Process of the device ART has no pid() (libcore's ProcessManager keeps it in a field)
             try { java.lang.reflect.Field f = process.getClass().getDeclaredField("pid"); f.setAccessible(true); pid = f.getInt(process); }
             catch (ReflectiveOperationException e) { throw new java.io.IOException("the bridge's pid: " + e); }
@@ -118,7 +118,7 @@ final class DesktopBridge {
     }
     /** an operation whose ahl.Dbus counterpart throws nothing: an error is logged */
     static In quiet(int code, Out o) {
-        try { return op(code, o); } catch (Dbus.Error e) { D.log("broker: dbus: " + e.getMessage()); return null; }
+        try { return op(code, o); } catch (Dbus.Error e) { D.warn("broker: dbus: " + e.getMessage()); return null; }
     }
 
     // ---- the byte stream (broker/jni/dbus_bridge.c), little endian

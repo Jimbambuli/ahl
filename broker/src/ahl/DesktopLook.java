@@ -99,7 +99,7 @@ final class DesktopLook {
         Look l;
         try { l = look(ALL); }
         catch (RuntimeException e) {   // (Android's fonts not ready: asked again next time)
-            D.log("desktop look: not made yet (" + e.getMessage() + ")");
+            D.warn("desktop look: not made yet (" + e.getMessage() + ")");
             return current;
         }
         if (!l.toString().equals(current.toString())) D.log("desktop look (" + why + "): " + l);
@@ -137,8 +137,8 @@ final class DesktopLook {
                         ALL.computeIfAbsent((String) n.getKey(), x -> new TreeMap<>()).put((String) k.getKey(), k.getValue());
             }
         } catch (Dbus.Error | RuntimeException e) {
-            if (what == null) { D.log("desktop look: no Settings portal (" + e.getMessage() + "): " + current); return; }
-            D.log("desktop look: the Settings portal not read again (" + e.getMessage() + "): the keys it told");   // (set kept them)
+            if (what == null) { D.warn("desktop look: no Settings portal (" + e.getMessage() + "): " + current); return; }
+            D.warn("desktop look: the Settings portal not read again (" + e.getMessage() + "): the keys it told");   // (set kept them)
         }
         make(what == null ? "read" : "changed " + what);
     }
@@ -306,7 +306,7 @@ final class DesktopLook {
                 if (done && p.exitValue() == 0 && out.length >= 3 && out[0].startsWith("/")) m = out;
                 else { p.destroyForcibly(); D.log("desktop look: fontconfig has no font for " + pattern); }
             } catch (java.io.IOException | InterruptedException e) {
-                D.log("desktop look: no fontconfig (" + e.getMessage() + "): Android's sans-serif for " + family);
+                D.warn("desktop look: no fontconfig (" + e.getMessage() + "): Android's sans-serif for " + family);
             }
             if (m.length > 0) D.log("desktop look: font " + pattern + " is " + m[2] + " " + m[0] + " (index " + m[1] + ")");
             MATCHED.put(key, m);
@@ -332,7 +332,7 @@ final class DesktopLook {
                         t = new Typeface.CustomFallbackBuilder(new FontFamily.Builder(b.build()).build()).setSystemFallback("sans-serif").build();
                         LOADED.put(key, t);
                     } catch (java.io.IOException | RuntimeException e) {
-                        D.log("desktop look: font " + m[0] + " not loaded (" + e + "): Android's sans-serif");
+                        D.warn("desktop look: font " + m[0] + " not loaded (" + e + "): Android's sans-serif");
                     }
                 }
             }

@@ -22,6 +22,8 @@
 #        after the session's end, the session starts it: an autostart entry, ahl.Autostart)
 #        ahl list | uninstall PACKAGE | clear PACKAGE (its data) | stop (end the broker and its apps) | debug [PACKAGE]
 #        ahl shell dumpsys|cmd|input ...   the shell's debugging commands (apk-starter-debug uses them)
+#        ahl config logs verbose|normal   every line in the logs (AHL Settings' «Verbose logs»), or only warnings, errors
+#                                and crashes, the apps' logs at most 2 MB (the default); at once
 #        ahl boot                the broker, without a window
 # The broker is never part of the command that starts it: natively a session of its own, in a Flatpak an instance of its
 # own (flatpak-spawn), which outlives the command's instance.
@@ -353,6 +355,8 @@ case $1 in
       for i in $(seq 250); do running || break; [ $i != 200 ] || kill_broker; sleep 0.1; done   # AOSP's ShutdownThread first (its broadcast: up to 10 s)
       kill $c 2> /dev/null || true; fi
     running && { echo "ahl: the broker still runs" >&2; exit 1; } || echo "stopped";;
+  config) [ $# = 3 ] && [ "$2" = logs ] && [[ $3 =~ ^(verbose|normal)$ ]] || wrong "config logs verbose|normal"
+    start_broker; if [ $3 = verbose ]; then cmd config put $STARTER logs verbose; else cmd config put $STARTER logs; fi;;
   debug)
     echo "broker: $(running && echo running || echo 'not running'); log $AHL_LOG/broker.log"
     echo "apps: logs in $AHL_LOG/PACKAGE.log; data in $AHL_APPS/PACKAGE/"

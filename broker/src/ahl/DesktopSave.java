@@ -38,7 +38,7 @@ final class DesktopSave {
                     bus.close();
                 });
             } catch (Throwable e) {
-                D.log("broker: desktop save " + name + ": " + e);
+                D.warn("broker: desktop save " + name + ": " + e);
                 if (b != null) b.close();
                 answer(to, 2);
             }
@@ -57,7 +57,7 @@ final class DesktopSave {
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("/doc/([^/]+/[^/]+)$").matcher(path);
         if (!f.getParentFile().exists() && m.find()) f = new java.io.File("/run/flatpak/doc/" + m.group(1));
         try (java.io.FileOutputStream o = new java.io.FileOutputStream(f)) { o.write(data); return 0; }
-        catch (java.io.IOException e) { D.log("broker: desktop save: " + e); return 2; }
+        catch (java.io.IOException e) { D.warn("broker: desktop save: " + e); return 2; }
     }
 
     private static void answer(Messenger to, int what) {

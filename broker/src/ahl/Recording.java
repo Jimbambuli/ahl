@@ -67,7 +67,7 @@ final class Recording {
             handler.post(() -> {
                 if (RUNNING.containsKey(packageUid)) return;
                 Recording r = new Recording(packageName, packageUid, "full".equals(how));
-                if (!r.dir.mkdirs()) { D.log("broker: recording " + r.dir + " not made"); return; }
+                if (!r.dir.mkdirs()) { D.warn("broker: recording " + r.dir + " not made"); return; }
                 RUNNING.put(packageUid, r);
                 D.log("broker: recording " + r.dir);
             });
@@ -83,7 +83,7 @@ final class Recording {
             handler.post(() -> {
                 Recording r = RUNNING.remove(u);
                 if (r == null) return;
-                try { r.finish(); } catch (IOException | RuntimeException e) { D.log("broker: recording " + r.dir + ": " + e); }
+                try { r.finish(); } catch (IOException | RuntimeException e) { D.warn("broker: recording " + r.dir + ": " + e); }
             });
         }
     }
@@ -109,7 +109,7 @@ final class Recording {
             log(new File(d, "log.txt"));
             steps.add(name);
             D.log("broker: recording " + dir.getName() + ": " + name);
-        } catch (IOException | android.os.RemoteException | RuntimeException e) { D.log("broker: recording " + dir + ": " + e); }
+        } catch (IOException | android.os.RemoteException | RuntimeException e) { D.warn("broker: recording " + dir + ": " + e); }
     }
 
     /** The app's log since the last time. */

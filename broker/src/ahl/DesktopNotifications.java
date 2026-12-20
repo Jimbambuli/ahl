@@ -127,7 +127,7 @@ final class DesktopNotifications extends NotificationListenerService {
         if (empty(title) && empty(text)) title = label;   // only custom views: the app's name, as their header has it
         Drawable icon = null;
         try { icon = n.getLargeIcon() != null ? n.getLargeIcon().loadDrawable(pc) : pc.getPackageManager().getApplicationIcon(pkg); }
-        catch (Exception e) { D.log("broker: notification icon of " + pkg + ": " + e); }
+        catch (Exception e) { D.warn("broker: notification icon of " + pkg + ": " + e); }
         List<String[]> buttons = new ArrayList<>();
         Notification.Action[] all = n.actions;
         Map<String, Integer> actions = new HashMap<>();
@@ -161,7 +161,7 @@ final class DesktopNotifications extends NotificationListenerService {
     // ---- the desktop's answers (on handler)
     private static void invoked(String id, String action) {
         Shown s = BY_ID.get(id);
-        if (s == null) { D.log("broker: desktop notification " + id + ": action " + action + " of none shown here, ignored"); return; }
+        if (s == null) { D.warn("broker: desktop notification " + id + ": action " + action + " of none shown here, ignored"); return; }
         NotificationVisibility nv = NotificationVisibility.obtain(s.key, s.rank, s.count, true);
         try {
             if (action.equals("default")) {
@@ -172,11 +172,11 @@ final class DesktopNotifications extends NotificationListenerService {
                 return;
             }
             Integer i = s.actions.get(action);
-            if (i == null) { D.log("broker: desktop notification " + id + ": no action " + action + ", ignored"); return; }
+            if (i == null) { D.warn("broker: desktop notification " + id + ": no action " + action + ", ignored"); return; }
             send(s.all[i].actionIntent);
             bar.onNotificationActionClick(s.key, i, s.all[i], nv, false);
             D.log("broker: desktop notification " + id + " action " + i + ": " + s.key);
-        } catch (Exception e) { D.log("broker: desktop notification " + id + " " + action + ": " + e); }
+        } catch (Exception e) { D.warn("broker: desktop notification " + id + " " + action + ": " + e); }
         finally { nv.recycle(); }
     }
     private static void dismissed(String id) {
@@ -187,7 +187,7 @@ final class DesktopNotifications extends NotificationListenerService {
         try {
             bar.onNotificationClear(s.pkg, s.user, s.key, NotificationStats.DISMISSAL_SHADE, NotificationStats.DISMISS_SENTIMENT_NEUTRAL, nv, false);
             D.log("broker: desktop notification " + id + " dismissed by the user: " + s.key);
-        } catch (Exception e) { D.log("broker: desktop notification " + id + " dismissed: " + e); }
+        } catch (Exception e) { D.warn("broker: desktop notification " + id + " dismissed: " + e); }
         finally { nv.recycle(); }
     }
     /** as SystemUI (CentralSurfaces.getActivityOptions): from the system, which may start the activity from the background */
@@ -246,7 +246,7 @@ final class DesktopNotifications extends NotificationListenerService {
             return String.valueOf(((Number) r[0]).longValue());
         } catch (Dbus.Error e) {
             closed(e);
-            if (!noService) D.log("broker: no desktop notification service: " + e.getMessage());
+            if (!noService) D.warn("broker: no desktop notification service: " + e.getMessage());
             noService = true;
             return null;
         }
@@ -255,7 +255,7 @@ final class DesktopNotifications extends NotificationListenerService {
         try {
             if (PORTAL) bus().call(Portal.NAME, Portal.PATH, PORTAL_ITF, "RemoveNotification", "s", id);
             else bus().call(SERVICE, PATH, SERVICE, "CloseNotification", "u", Long.parseLong(id));
-        } catch (Dbus.Error e) { closed(e); D.log("broker: desktop notification " + id + " not closed: " + e.getMessage()); }
+        } catch (Dbus.Error e) { closed(e); D.warn("broker: desktop notification " + id + " not closed: " + e.getMessage()); }
     }
     /** The broker ends (DeviceLife): its notifications leave the desktop, as NMS's end ends them; waits at most 2 s. */
     static void endAll() {

@@ -135,7 +135,7 @@ final class DesktopFolders {
         try {
             ctx.getContentResolver().call(android.provider.MediaStore.AUTHORITY, "scan_file", path, null);   // MediaStore.SCAN_FILE_CALL
         } catch (RuntimeException e) {
-            D.log("desktop folders: scan of " + path + ": " + e);
+            D.warn("desktop folders: scan of " + path + ": " + e);
         }
     }
 }

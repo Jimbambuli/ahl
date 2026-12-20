@@ -2,7 +2,8 @@
 # Smoke test "settingsui" (R32, R36): AHL Settings' pages wide and narrow, Android's pages from them, the keyboard, screenshots;
 # the pages Performance and Troubleshooting with an app that draws and plays (perftest): their values, a crash with its
 # stack, the error report saved through the desktop's file dialog (a fake FileChooser portal, saveportal.py) without
-# personal data, restarting the world and clearing its cache from the page (the world anew on the same data, as ahl does).
+# personal data, Android's developer options switched on and off from the page (Settings sets their properties), restarting the
+# world and clearing its cache from the page (the world anew on the same data, as ahl does).
 # Needs AHL_SETTINGS_APK. SETTINGSUI_OSM=1: probe of the online map (needs network, not part of the smoke part).
 # usage: settingsui.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
@@ -132,6 +133,38 @@ for i in $(seq 100); do ls $O/saved/*.zip > /dev/null 2>&1 && break; sleep 0.2; 
 kill $SP 2> /dev/null; wait $SP 2> /dev/null
 Z=$(ls $O/saved/*.zip 2> /dev/null | head -1)
 if [ -n "$Z" ]; then rm -rf $O/report; mkdir -p $O/report; python3 -I -c "import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" $Z $O/report; fi
+# Android's developer options on (as seven taps on the build number do): the row opens them, they show and are switched off
+# with their main switch; Settings (uid system) sets their properties as on a device (persist.logd.logpersistd.buffer ...)
+sh settings put global development_settings_enabled 1 >> $O/drive.txt 2>&1
+window dev 1200x900; open_page troubleshooting
+n=$(grep -ac 'ActivityTaskManager: Displayed ' $L)
+if taprow aosp_developer; then
+  for i in $(seq 100); do tail -n +$((n + 1)) <(grep -a 'ActivityTaskManager: Displayed ' $L) | grep -q 'Displayed com.android.settings/' && break; sleep 0.2; done
+  tail -n +$((n + 1)) <(grep -a 'ActivityTaskManager: Displayed ' $L) | grep -q 'Displayed com.android.settings/' && echo "developer options shown" >> $O/steps.txt
+  sleep 2; shot developer
+  # the main switch: the first switch of the page (SettingsLib's MainSwitchBar, android:id/switch_widget)
+  v=$(views com.android.settings | tee $O/views-developer.txt | awk '$3 ~ /switch_widget$/ && $6 > 0 {print $4 + int($6 / 2), $5 + int($7 / 2); exit}')
+  [ -n "$v" ] && { echo "tap the main switch at $v" >> $O/drive.txt; sh input tap $v >> $O/drive.txt 2>&1; }
+  for i in $(seq 10); do [ "$(sh settings get global development_settings_enabled 2> /dev/null)" = 0 ] && break; sleep 0.5; done
+  sh settings get global development_settings_enabled > $O/dev-after.txt 2>&1; sleep 2; shot developer-off
+  [ "$(top)" = com.android.settings ] && echo "developer options still there" >> $O/steps.txt
+  grep -a 'Process: com.android.settings' $L > $O/dev-crash.txt; grep -a 'permission denied to set .* from uid 1000 ' $WL/device.log > $O/dev-denied.txt
+  key 4; sleep 1
+fi
+# «Verbose logs» (the tests run with it, AHL_LOGS): the switch on the page sets the starter's setting at once; off, the broker
+# logs no step (an app's start: the zygote's fork), `ahl config logs verbose` (the shell's config put) sets it on again
+window logs 1200x900; open_page troubleshooting
+forks() { grep -ac "forked by AOSP's zygote" $O/broker.log; }
+logs() { timeout 60 bash $B/box.sh am config get $P 2> /dev/null | sed -n 's/^logs=//p'; }
+fork() { sh activity force-stop $PF >> $O/drive.txt 2>&1; local f0=$(forks); start logs-$1 $PF/.Main; sleep 1; echo "forks $1 $(( $(forks) - f0 ))" >> $O/steps.txt; }
+if waitview verbose_logs 15; then
+  taprow verbose_logs; for i in $(seq 10); do [ "$(logs)" = verbose ] && break; sleep 0.5; done; echo "logs on $(logs)" >> $O/steps.txt
+  taprow verbose_logs; for i in $(seq 10); do [ "$(logs)" = null ] && break; sleep 0.5; done; echo "logs off $(logs)" >> $O/steps.txt
+  fork off
+  timeout 60 bash $B/box.sh am config put $P logs verbose >> $O/drive.txt 2>&1; echo "logs again $(logs)" >> $O/steps.txt
+  fork on
+fi
+window restart 1200x900; open_page troubleshooting   # (perftest's window lay over it)
 # the world restarts from the page (the same data directory anew, as ahl does), then clears its cache
 taprow world_restart && waitany button1 10 && tap id/button1
 for i in $(seq 600); do [ -e $H/run/restart ] && break; sleep 0.1; done; cat $H/run/restart > $O/restart1.txt 2> /dev/null; rm -f $H/run/restart   # (as ahl takes it)
@@ -190,4 +223,9 @@ chk "the world anew on its data: AHL Settings starts, the app's data is there" "
 chk "clear the cache from the page: the world ends for it (reboot,ahl-clear-cache)" "grep -qx clear-cache $O/restart2.txt"
 chk "ahl_clear_caches empties the dalvik-cache, the app's data stays, it starts again" "grep -q 'dalvik-cache after 0 files' $O/steps.txt && grep -qx 'data kept after clearing' $O/steps.txt && grep -qx 'perftest starts after clearing' $O/steps.txt"
 chk "AHL Settings did not crash" "[ ! -s $O/fatal.txt ]"
+chk "«Verbose logs»: the switch sets it on and off at once" "grep -qx 'logs on verbose' $O/steps.txt && grep -qx 'logs off null' $O/steps.txt"
+chk "... off: no step in broker.log (an app's fork); ahl config logs verbose: on again, the steps logged" "grep -qx 'forks off 0' $O/steps.txt && grep -qx 'logs again verbose' $O/steps.txt && grep -qE '^forks on [1-9]' $O/steps.txt"
+chk "developer options on: the row opens Android's options, they show" "grep -qx 'developer options shown' $O/steps.txt"
+chk "... their main switch turns them off, Settings did not crash, it set their properties (none refused to uid 1000)" \
+  "grep -qx 0 $O/dev-after.txt && grep -qx 'developer options still there' $O/steps.txt && [ -e $O/dev-crash.txt ] && [ ! -s $O/dev-crash.txt ] && [ ! -s $O/dev-denied.txt ]"
 world_end

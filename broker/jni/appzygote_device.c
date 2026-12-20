@@ -287,10 +287,11 @@ static void confine(const char* what, const char* const* sockets, size_t ns, con
     // apk_data_file (app.te), not listed (seal_sys_view's layer); last in the list, left out where the sandbox has none. /data/dalvik-cache: the
     // world's compiled code of the apps on read-only partitions (box.sh appzygote), which every app domain reads and runs
     // (app.te: dalvikcache_data_file), the WebView provider's among it. /metadata/aconfig/maps and boot: the flag
-    // storage, which every domain reads (domain.te: r_dir_file(domain, aconfig_storage_metadata_file); box.sh). Of the
+    // storage, which every domain reads (domain.te: r_dir_file(domain, aconfig_storage_metadata_file); box.sh).
+    // /data/misc/shared_relro: the WebView library's relro file (app.te: shared_relro_file). Of the
     // property area only isolated_app's files (their inodes: the names in /dev/__properties__ are the same files)
-    const char* fixed[] = {"/system", "/vendor", "/product", "/apex", "/linkerconfig", "/proc",
-                           "/sys/devices/system/cpu", "/data/resource-cache", "/data/dalvik-cache", "/metadata/aconfig/maps", "/metadata/aconfig/boot", "/data/app"};
+    const char* fixed[] = {"/system", "/vendor", "/product", "/apex", "/linkerconfig", "/proc", "/sys/devices/system/cpu",
+                           "/data/resource-cache", "/data/dalvik-cache", "/data/misc/shared_relro", "/metadata/aconfig/maps", "/metadata/aconfig/boot", "/data/app"};
     const size_t nf = sizeof(fixed) / sizeof(fixed[0]) - (access("/data/app", F_OK) == 0 ? 0 : 1);
     static const char* ro[sizeof(fixed) / sizeof(fixed[0]) + MAX_PROPS + 1];
     size_t n = 0;
