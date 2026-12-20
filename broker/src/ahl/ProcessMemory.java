@@ -32,7 +32,7 @@ final class ProcessMemory {
         boolean named = false;
         try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader("/proc/self/maps"))) {
             for (String l; !named && (l = r.readLine()) != null;) named = l.contains("[anon:");
-        } catch (java.io.IOException e) { D.log("process memory: /proc/self/maps: " + e); }
+        } catch (java.io.IOException e) { D.warn("process memory: /proc/self/maps: " + e); }
         String p = named ? "full: the kernel keeps the names of anonymous mappings (Dalvik and native heaps)"
                 : "reduced: the kernel keeps no names of anonymous mappings (CONFIG_ANON_VMA_NAME): Debug.MemoryInfo has no"
                         + " Dalvik and native heaps, their memory counts as unknown";

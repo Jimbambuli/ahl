@@ -37,7 +37,7 @@ final class SessionEnd {
                 else if (!ENDED.get()) delay(bus);   // called off: logind's delay inhibitors were used up
             });
             delay(bus);
-        } catch (Dbus.Error e) { D.log("broker: session end: no system bus: " + e.getMessage()); }
+        } catch (Dbus.Error e) { D.warn("broker: session end: no system bus: " + e.getMessage()); }
         if (!Dbus.FLATPAK) return;
         try {
             sessionBus = Dbus.session();
@@ -46,7 +46,7 @@ final class SessionEnd {
                 spawner = present;
                 if (was && !present) end(power, "the session's Flatpak portal ended, and every sandbox of the world with it", false);
             });
-        } catch (Dbus.Error e) { D.log("broker: session end: no session bus: " + e.getMessage()); }
+        } catch (Dbus.Error e) { D.warn("broker: session end: no session bus: " + e.getMessage()); }
     }
 
     private static synchronized void delay(Dbus bus) {
@@ -54,7 +54,7 @@ final class SessionEnd {
         try {
             Object fd = bus.call(LOGIN, LOGIN_PATH, LOGIN + ".Manager", "Inhibit", "ssss", "shutdown", DesktopIdle.NAME, "Android shuts down first", "delay")[0];
             delay = ParcelFileDescriptor.adoptFd(((Number) fd).intValue());
-        } catch (Dbus.Error | RuntimeException e) { D.log("broker: session end: no delay inhibitor of the machine's shutdown: " + e.getMessage()); }
+        } catch (Dbus.Error | RuntimeException e) { D.warn("broker: session end: no delay inhibitor of the machine's shutdown: " + e.getMessage()); }
     }
 
     /** once: AOSP's shutdown (asDevice), else the broker's end at once; the delay inhibitor stays open until the broker's

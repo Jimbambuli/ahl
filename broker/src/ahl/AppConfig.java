@@ -25,6 +25,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *          a navigation bar); not set: the starter's own setting, the default of all apps (else back). A value kept from before
  *          (aosp, the caption of AOSP's desktop mode, an option no more) reads as not set
  *   background  1, for the starter itself: the broker stays when nothing is left to do, and starts with the desktop session
+ *   logs        verbose, for the starter itself: every line in the logs (D.verbose), at once
  *   downloads, documents  off, for the starter itself: the world's own folder Download, Documents, not the desktop's
  *               (device-world.sh reads them at the start; ahl.DesktopFolders)
  *   backswipe   1, for the starter itself: Android's back gesture at the edge of a window, a finger's or the mouse's with
@@ -86,7 +87,7 @@ final class AppConfig {
         all = new TreeMap<>();
         try {
             if (Files.exists(FILE)) for (String l : Files.readAllLines(FILE)) { String[] f = l.split(" ", 3); if (f.length == 3) all.put(f[0] + " " + f[1], f[2]); }
-        } catch (IOException e) { D.log("broker: " + FILE + ": " + e); }
+        } catch (IOException e) { D.warn("broker: " + FILE + ": " + e); }
         return all;
     }
     static synchronized String get(String pkg, String key) {
@@ -107,7 +108,7 @@ final class AppConfig {
             Files.createDirectories(FILE.getParent());
             Files.write(t, sb.toString().getBytes(StandardCharsets.UTF_8));
             Files.move(t, FILE, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        } catch (IOException e) { D.log("broker: " + FILE + " not written: " + e); }
+        } catch (IOException e) { D.warn("broker: " + FILE + " not written: " + e); }
     }
 
     /** For its new zygote: the SDK level, null: the system's own. */
@@ -144,6 +145,12 @@ final class AppConfig {
 
     /** Android services are kept ready: asked for often (DeviceLife), the map is in memory. */
     static boolean background() { return get(STARTER, "background") != null; }
+    /** The starter's «Verbose logs» for the broker (D.verbose) and the native services (ahl.logs: ahl_property_area); at the
+     *  world's start also AHL_LOGS=verbose (the tests'), until the setting changes. */
+    static void logs(boolean start) {
+        D.verbose = "verbose".equals(get(STARTER, "logs")) || start && "verbose".equals(System.getenv("AHL_LOGS"));
+        android.os.SystemProperties.set("ahl.logs", D.verbose ? "verbose" : "normal");
+    }
 
     static void check(String pkg, String key, String v) {
         boolean ok = v == null;
@@ -160,6 +167,7 @@ final class AppConfig {
                     && android.view.KeyEvent.keyCodeFromString("KEYCODE_" + v.replaceAll(".*\\+", "")) != android.view.KeyEvent.KEYCODE_UNKNOWN; break;
             case "background": ok = v.equals("1") && pkg.equals(STARTER); break;
             case "downloads": case "documents": ok = v.equals("off") && pkg.equals(STARTER); break;
+            case "logs": ok = v.equals("verbose") && pkg.equals(STARTER); break;
             default: ok = false;
         }
         if (!ok) throw new IllegalArgumentException(key + ": " + v);
@@ -287,7 +295,7 @@ final class AppConfig {
             switch (method) {
                 case "get": {
                     Bundle r = new Bundle();
-                    for (String n : new String[] {"sdk", "mouse", "gestures", "debug", "size", "menu", "bar", "background", "backswipe", "backkey", "downloads", "documents"}) r.putString(n, n.equals("bar") ? ownBar(pkg) : n.equals("backkey") ? (pkg.equals(STARTER) ? backKey() : null) : get(pkg, n));
+                    for (String n : new String[] {"sdk", "mouse", "gestures", "debug", "size", "menu", "bar", "background", "backswipe", "backkey", "downloads", "documents", "logs"}) r.putString(n, n.equals("bar") ? ownBar(pkg) : n.equals("backkey") ? (pkg.equals(STARTER) ? backKey() : null) : get(pkg, n));
                     Boolean e = DesktopEntries.has(pkg);
                     if (e != null) r.putBoolean("menu_entry", e);
                     r.putString("label", a.loadLabel(pm).toString());
@@ -309,6 +317,7 @@ final class AppConfig {
                     for (String n : x.keySet()) {
                         if (method.equals("put")) put(pkg, n, x.getString(n)); else if (x.getString(n) != null) ONCE.put(pkg + " " + n, x.getString(n));
                     }
+                    if (x.containsKey("logs")) { logs(false); return null; }   // at once
                     if (x.containsKey("background") || x.containsKey("downloads") || x.containsKey("documents")) return null;   // the world's, from its next start
                     // the desktop's side of the windows: told to the bridge at once, nothing of the app's processes changes
                     if (x.containsKey("bar") || x.containsKey("backswipe") || x.containsKey("backkey") || x.containsKey("gestures")) {
@@ -337,7 +346,7 @@ final class AppConfig {
                     catch (java.io.IOException e) { throw new IllegalStateException("report: " + e, e); }
                     Thread t = new Thread(() -> {
                         try (java.io.OutputStream o = new android.os.ParcelFileDescriptor.AutoCloseOutputStream(p[1])) { o.write(text); }
-                        catch (java.io.IOException e) { D.log("app config: report: " + e); }
+                        catch (java.io.IOException e) { D.warn("app config: report: " + e); }
                     }, "report");
                     t.setDaemon(true);
                     t.start();

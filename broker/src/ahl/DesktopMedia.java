@@ -85,7 +85,7 @@ final class DesktopMedia {
         for (Map.Entry<String, MediaController> e : first.entrySet()) {
             if (PLAYERS.containsKey(e.getKey())) continue;
             try { PLAYERS.put(e.getKey(), new Player(e.getValue())); }
-            catch (Exception x) { D.log("desktop media: no player for " + e.getKey() + ": " + x.getMessage()); }
+            catch (Exception x) { D.warn("desktop media: no player for " + e.getKey() + ": " + x.getMessage()); }
         }
     }
 

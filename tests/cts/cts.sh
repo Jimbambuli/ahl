@@ -26,7 +26,6 @@ export LANG=en_US.UTF-8 LANGUAGE=en_US; unset LC_ALL LC_MESSAGES
 export AHL_STARTER_APK=${AHL_STARTER_APK-$T/broker/ststarter.apk}
 if [ "$3" = netns ]; then   # inside: a user namespace of our own (our uid, its capabilities until setpriv below) with its network namespace
   ip link set lo up
-  echo $DGRAM_QLEN > /proc/sys/net/unix/max_dgram_qlen   # as the desktop's: logd's socket takes as many lines (liblog drops one when it is full)
   for i in 0 1 2 3; do ip tuntap add mode tap user $(id -u) group $(id -g) name testtap$i && ip link set testtap$i up || exit 1; done
   export AHL_TEST_TAPS=4
   for i in $(seq 100); do ip -4 addr show wlan0 2>/dev/null | grep -q 10.0.2.15 && break; sleep 0.1; done
@@ -64,7 +63,7 @@ exec 3>&1   # each test as it starts (ctstest.sh progress), for the caller's log
 AHL_HWUI_RENDERER=${AHL_HWUI_RENDERER-skiagl} bash $T/broker/pkg.sh $T $O $CTSD/ctstest.sh > $O.txt 2>&1 & wait $!; r=$?
 grep -E "^(FAIL|cts:)" $O.txt
 if grep -q '^netns ' ${CTSLIST:-$CTSD/../../data/cts.txt}; then
-  DGRAM_QLEN=$(cat /proc/sys/net/unix/max_dgram_qlen) unshare -n -U --map-user=$(id -u) --map-group=$(id -g) --keep-caps bash $0 $T $O-netns netns > $O-netns.txt 2>&1 & NS=$!
+  unshare -n -U --map-user=$(id -u) --map-group=$(id -g) --keep-caps bash $0 $T $O-netns netns > $O-netns.txt 2>&1 & NS=$!
   for i in $(seq 50); do [ "$(readlink /proc/$NS/ns/net)" != "$(readlink /proc/self/ns/net)" ] && break; sleep 0.1; done
   pasta -q -f --no-netns-quit --config-net -I wlan0 -a 10.0.2.15 -n 24 -g 10.0.2.2 -a 2001:db8::3 -g fe80::1 --dns-forward 10.0.2.3 --no-map-gw -t none -u none -T none -U none $NS \
     > $O-pasta.txt 2>&1 & PA=$!

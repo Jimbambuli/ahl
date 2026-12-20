@@ -300,6 +300,7 @@ mine() {
 }
 if [ $SMOKE = 1 ] && [ $ARCH = x86_64 ]; then
   exec 3>&1   # guard: hang messages to build's output
+  export AHL_LOGS=verbose   # every line in the worlds' logs (the starter's «Verbose logs», device-world.sh): the parts read them
   SGROUPS=${AHL_SMOKE_GROUPS:-3}; [ $SGROUPS -ge 1 ] && [ $SGROUPS -le 3 ] || { echo "AHL_SMOKE_GROUPS: 1 to 3"; exit 2; }
   : > $LOGD/failed-parts
   take_slots $SGROUPS smoke; SGROUPS=${#HELD[@]}; [ $SGROUPS -le 3 ] || SGROUPS=3   # fewer slots (see slots_waited): fewer groups
@@ -352,7 +353,7 @@ if [ $CTS = 1 ] && [ $ARCH = x86_64 ]; then
     if [ -n "$n" ] && [ ! -d $AHL_CTS_MEDIA/$n ]; then curl -sSfL -o $AHL_CTS_MEDIA/$n.zip $u && unzip -qo $AHL_CTS_MEDIA/$n.zip -d $AHL_CTS_MEDIA && rmtree $AHL_CTS_MEDIA/$n.zip; fi
   done
   queue_leave; take_slots 1 cts
-  export AHL_SYSTEM_BUS=unix:path=$LOGD/nobus
+  export AHL_SYSTEM_BUS=unix:path=$LOGD/nobus AHL_LOGS=verbose
   if AHL_CTS=$LOGD/cts-apk bash $R/tests/cts/cts.sh $TREE $O > $O.sum; then echo "cts      ok $(( $(date +%s)-T0 )) s ($O): $(tail -1 $O.sum)"; else echo "cts      FAILED ($O.sum)"; tail -20 $O.sum; exit 1; fi
   release_slots
 fi

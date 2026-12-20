@@ -1,0 +1,63 @@
+async_safe: a full logd socket is waited for, not dropped at once
+
+As liblog (system-logging-0001): where the desktop leaves the kernel's queue
+length of 10 for logd's datagram socket, a line written when it is full waits
+until logd takes it, at most one second; after a wait that ran out it is
+dropped at once, as before, until a line is taken again.
+
+diff --git a/libc/async_safe/async_safe_log.cpp b/libc/async_safe/async_safe_log.cpp
+index 26ee30b..ea57253 100644
+--- a/libc/async_safe/async_safe_log.cpp
++++ b/libc/async_safe/async_safe_log.cpp
+@@ -31,6 +31,7 @@
+ #include <errno.h>
+ #include <fcntl.h>
+ #include <linux/net.h>
++#include <poll.h>
+ #include <pthread.h>
+ #include <stdarg.h>
+ #include <stddef.h>
+@@ -525,6 +526,34 @@ static int open_log_socket() {
+   return log_fd;
+ }
+ 
++// logd's socket holds net.unix.max_dgram_qlen lines (init.rc: 2400; a desktop may leave the kernel's 10):
++// a full one is waited for, at most kFullWaitMs, unless a wait ran out with no line taken since (liblog alike).
++static constexpr int kFullWaitMs = 1000;
++static bool logd_stalled;
++
++static int write_when_taken(int fd, const iovec* vec, int n) {
++  timespec start = {};
++  for (;;) {
++    int result = TEMP_FAILURE_RETRY(writev(fd, vec, n));
++    if (result >= 0) {
++      if (__atomic_load_n(&logd_stalled, __ATOMIC_RELAXED)) __atomic_store_n(&logd_stalled, false, __ATOMIC_RELAXED);
++      return result;
++    }
++    if (errno != EAGAIN || __atomic_load_n(&logd_stalled, __ATOMIC_RELAXED)) return result;
++    timespec now;
++    clock_gettime(CLOCK_MONOTONIC, &now);
++    if (start.tv_sec == 0 && start.tv_nsec == 0) start = now;
++    long left = kFullWaitMs - ((now.tv_sec - start.tv_sec) * 1000 + (now.tv_nsec - start.tv_nsec) / 1000000);
++    if (left <= 0) {
++      __atomic_store_n(&logd_stalled, true, __ATOMIC_RELAXED);
++      errno = EAGAIN;
++      return -1;
++    }
++    pollfd p = {fd, POLLOUT, 0};
++    if (TEMP_FAILURE_RETRY(poll(&p, 1, static_cast<int>(left))) < 0) return -1;
++  }
++}
++
+ struct log_time {  // Wire format
+   uint32_t tv_sec;
+   uint32_t tv_nsec;
+@@ -559,7 +588,7 @@ int async_safe_write_log(int priority, const char* tag, const char* msg) {
+   vec[5].iov_base = const_cast<char*>(msg);
+   vec[5].iov_len = strlen(msg) + 1;
+ 
+-  int result = TEMP_FAILURE_RETRY(writev(main_log_fd, vec, sizeof(vec) / sizeof(vec[0])));
++  int result = write_when_taken(main_log_fd, vec, sizeof(vec) / sizeof(vec[0]));
+   __close(main_log_fd);
+   return result;
+ }

@@ -71,7 +71,7 @@ import java.util.function.Consumer;
  * <p>What framework-bluetooth caches of a stack's answers in every process (IpcDataCache: bond state, connection states)
  * is never invalidated here, so these caches stay off and every query reaches this service: the Bluetooth app invalidates
  * them through system properties (cache_key.bluetooth.*), and the world's property service takes none from the Bluetooth
- * uid (of the system's packages only the uid radio's).
+ * uid (of the system's packages only the uids radio's and system's).
  */
 public class StackService extends Service implements Helper.Listener {
     static final String TAG = "AhlBluetooth";

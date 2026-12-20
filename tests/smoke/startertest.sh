@@ -237,7 +237,7 @@ chk "cmd activity start -a MAIN -c HOME: the starter, holder of the HOME role" '
 # starter's stand-in runs (keystore_cli_v2: a client of the service manager) at its own uid's socket, then at the installer's
 SYS=$AHL_HOME/log/system.log; IU=$($CLI shell cmd package list packages -U com.android.packageinstaller | sed -n 's/.* uid:\([0-9]*\)$/\1/p')
 starter --es cmd socket; chk "a program of a system package has its service manager at the socket of its package's uid" 'swait $SL $SN "ST socket uid own exit" 30 && ! grep -q "rpc: pid [0-9]* refused" $SYS'
-starter --es cmd socket --es uid "$IU"; chk "... and none at the socket of another system package's uid (the installer's): refused, it ends at once (abort)" '[ -n "$IU" ] && swait $SL $SN "ST socket uid $IU exit 134" 30 && grep -q "rpc: pid [0-9]* refused at the socket of uid $IU: forked for uid " $SYS'
+starter --es cmd socket --es uid "$IU"; chk "... and none at the socket of another system package's uid (the installer's): refused, it finds no Keystore and fails as on a device (exit 255, no abort)" '[ -n "$IU" ] && swait $SL $SN "ST socket uid $IU exit 255 Unable to connect to Keystore" 30 && grep -q "rpc: pid [0-9]* refused at the socket of uid $IU: forked for uid " $SYS'
 since $SL 0 | grep -a "ST socket" | cut -c1-300 >> $O/socket.txt
 # the property service of the system's packages' sandbox takes properties from the uid radio's processes alone (owner's
 # decision P1 of 18.12.2026, ahl_property_area): a program of another system package (the starter's stand-in) is refused

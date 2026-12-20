@@ -19,6 +19,9 @@ ulimit -Sn $(h=$(ulimit -Hn); [ "$h" = unlimited ] || [ $h -gt 32768 ] && echo 3
 # ABRT: a HAL in a crash loop gave the desktop hundreds of reports, R12D 18.12.2026)
 ulimit -c 0
 . $B/layout.sh; ahl_layout ${AHL_HOME:?}
+# the WebView library's reservation in every zygote (frameworks-base-0043: one zygote per app, one address for all of them as on
+# a device), chosen anew at each start: 2 MiB aligned in [32 TiB, 34 TiB), below where mmap places libraries
+[ "$(uname -m)" != x86_64 ] || export AHL_WEBVIEW_ADDRESS=$(printf '%x' $(( 0x200000000000 + ($(od -An -N4 -tu4 /dev/urandom) % 0x100000) * 0x200000 )))
 # the apps' code copies of earlier versions (box.sh appzygote, in a Flatpak hard links; also in the root a shared user id's
 # package had before it was grouped), which keep removed versions' files
 rm -rf $AHL_APPS/*/root/app $AHL_APPS/uid-*/*/root/app
@@ -276,13 +279,17 @@ tz=${TZ#:}; [[ $tz = */* && $tz != /* ]] || { tz=$(readlink -f /etc/localtime 2>
 # adbd's state as init has it (init.svc.adbd): the world has no adbd, so stopped; in the sandbox of a debuggable app it is
 # running (libahl_d_appzygote: the broker serves its JDWP role there, ahl.Jdwp), where ART's adbconnection waits for it
 echo init.svc.adbd=stopped >> $V/props1.txt
+# the starter's «Verbose logs» (ahl.AppConfig: logs; AHL_LOGS=verbose, the tests', at the start whatever it is), for the
+# property service until the broker sets ahl.logs
+LOGS=normal; { [ "$AHL_LOGS" = verbose ] || grep -qxF 'io.github.jimbambuli.ahl.settings logs verbose' $AHL_SYS/system/app-config 2> /dev/null; } && LOGS=verbose
+echo ahl.logs=$LOGS >> $V/props1.txt
 awk -F= '/^[^#].*=/{k=$1; if(!(k in v)) o[++n]=k; v[k]=$0} END{for(i=1;i<=n;i++) print v[o[i]]}' $V/props1.txt > $V/props.txt
 cd /
 # The property area (the world's and the system's, V/props) and the views of it that an app's sandbox shows (box.sh appzygote:
 # V/propviews/DOMAIN, the domains seapp_contexts gives an app, ahl.Broker.appDomain): what AOSP's policy lets the domain read
 # (external-selinux-0001, in init's domain)
 PD="untrusted_app priv_app platform_app"; for d in $PD; do mkdir -p ${AHL_VIEW}props-$d; ln -s ${AHL_VIEW}props-$d $V/propviews/$d; done   # (views, as V/props)
-env -i PATH=/system/bin AHL_SELINUX_POLICY=/vendor/etc/selinux/precompiled_sepolicy AHL_SELINUX_CONTEXT=u:r:init:s0 \
+env -i PATH=/system/bin AHL_SELINUX_POLICY=/vendor/etc/selinux/precompiled_sepolicy AHL_SELINUX_CONTEXT=u:r:init:s0 AHL_LOGS=$LOGS \
   /system/bin/ahl_property_area serve $V/propviews $PD < $V/props.txt 2>> $AHL_LOG/device.log & PS=$!
 for i in $(seq 50); do [ -S /dev/socket/property_service ] && break; sleep 0.1; done
 [ -S /dev/socket/property_service ] || { log "no property service"; exit 1; }
@@ -290,6 +297,8 @@ ln -s property_service /dev/socket/property_service_for_system
 ENV=(); while read -r k n v; do [ "$k" = export ] && ENV+=("$n=$v"); done < $DV/init.environ.rc
 E0=(env -i PATH=/system/bin HOME=$V/home "${ENV[@]}")
 env -i PATH=/system/bin /system/bin/logd 2>> $AHL_LOG/device.log &
+# its sockets before any other service logs (init makes them before logd starts): a line of an earlier writer was dropped
+for i in $(seq 50); do [ -S /dev/socket/logdw ] && break; sleep 0.1; done
 "${E0[@]}" /apex/com.android.sdkext/bin/derive_classpath $WP/classpath.env 2>> $AHL_LOG/device.log
 # aconfigd.rc: the flag storage the services read (/metadata/aconfig; platform-init for the system's flags, init for the
 # mainline modules')

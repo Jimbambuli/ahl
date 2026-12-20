@@ -109,7 +109,7 @@ final class WindowBar {
                 Looper.loop();
                 return;
             } catch (RuntimeException e) {   // of a bar's view: the bars again, the system goes on
-                D.log("window bar: " + android.util.Log.getStackTraceString(e));
+                D.warn("window bar: " + android.util.Log.getStackTraceString(e));
                 handler.post(WindowBar::again);
             }
         }, "window-bar");
@@ -183,7 +183,7 @@ final class WindowBar {
             if (caption && b.caption == null) b.caption = new Caption(b, back, i);
             if (nav && b.nav == null) b.nav = new Nav(b, i);
         } catch (RuntimeException e) {   // the task went meanwhile (no window of WMS any more): nothing to show
-            D.log("window bar: task " + b.task + ": " + e);
+            D.warn("window bar: task " + b.task + ": " + e);
         }
         if (b.caption != null) b.caption.colors();
         if (b.nav != null) b.nav.colors(i);
@@ -205,7 +205,7 @@ final class WindowBar {
             if (caption && b.caption == null) b.caption = new Caption(b, false, null);
             else if (b.caption != null) b.caption.width(b.width - b.caption.insetsWidth);   // (the surface's width, told by the bridge)
         } catch (RuntimeException e) {   // the window or its surface went meanwhile
-            D.log("window bar: dialog " + b.task + ": " + e);
+            D.warn("window bar: dialog " + b.task + ": " + e);
         }
         if (b.caption != null) b.caption.colors();
         String shown = "(decoration " + (b.client == null ? "?" : b.client ? "client" : "server") + "): "
@@ -351,7 +351,7 @@ final class WindowBar {
             if (bars.task < 0) {   // a dialog that went released its overlay itself
                 if (pkg != null) {
                     try { com.android.server.LocalServices.getService(com.android.server.wm.WindowManagerInternal.class).removeTrustedWindowOverlay(-bars.task, pkg); }
-                    catch (RuntimeException e) { D.log("window bar: dialog " + bars.task + ": " + e); }
+                    catch (RuntimeException e) { D.warn("window bar: dialog " + bars.task + ": " + e); }
                 }
                 host.release();
                 view = null; pkg = null;
