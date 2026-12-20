@@ -2,7 +2,7 @@
 # devcase.sh OUTDIR CASE: a case in the installed Flatpak (FP_REF, default io.github.Jimbambuli.AHL//test099),
 #   with the manifest's permissions, on the caller's (private) session bus with its own flatpak-portal: the broker as ahl
 #   starts it (broker/device-world.sh, AHL_HOME the Flatpak's sandbox directory, ~/.var/app/<id>/sandbox, under a home of the
-#   case's own, short for the sockets' paths: /tmp/ahlh.X), then devcase-in.sh's steps of CASE (AHL draft 7.2 §13, §18):
+#   case's own, short for the sockets' paths: /var/tmp/ahlh.X), then devcase-in.sh's steps of CASE (AHL draft 7.2 §13, §18):
 #   zyg    hello installed through PackageManagerService, started through ActivityManagerService: AOSP's zygote in the app's portal
 #          sub-sandbox (box.sh appzygote) forks it, onResume, its window has a buffer in SurfaceFlinger (Venus render servers)
 #   events the desktop's battery (UPower) and time zone (timedated) through the manifest's rights, from fakes on a test system
@@ -84,7 +84,10 @@
 #          arm64 code (tests/smoke/arm64check.sh, isocheck.sh; natively the parts arm64 and iso)
 #   nblibs the libraries of an app kept in its APK (extractNativeLibs=false): an x86_64 one stays there, an arm64 one (code
 #          through the native bridge) is extracted into the app's native library directory at its install as an ABI split
-#          added to its base and at its update, and loads from there in the app's portal sub-sandbox (natively the part nblibs)
+#          added to its base and at its update, and loads from there in the app's portal sub-sandbox (natively the part nblibs);
+#          a library loaded by its absolute path in the APK or the native library directory through a class loader of the app's
+#          own (the linker permits /data there by the file's real path: the app's code is in /data's real directory); not
+#          from the app's files directory, whose real path is outside it here (open, R40)
 #   arm64win windows of arm64 code on a desktop (a test session of KWin or, with FP_COMPOSITOR=mutter, of Mutter, on the
 #          caller's private runtime directory, as win): a native app (nattest installed with --abi arm64-v8a: NativeActivity
 #          with the NDK's glue) draws 120 frames in an EGL window on its task's toplevel and gets a key from its input
@@ -230,7 +233,7 @@
 #   env FP_APKS: the test apps (the broker directory of the build tree the Flatpak was built from; the product has none of them)
 O=$(mkdir -p $1 && readlink -f $1); C=$2; F=$(cd $(dirname $0) && pwd -P); S=$F/../tests/smoke
 REF=${FP_REF:-io.github.Jimbambuli.AHL//test099}; ID=${REF%//*} BR=${REF#*//}
-mkdir -p $O/apk; for a in hello gamepad senstest loctest usbtest bt systest files files2 web camtest camtest2 casttest ststarter st isoapp isoapp2 isoshare isoshare2 isotest prov work hellooverlay evtest shell shell2 win nbtest nattest libdirx libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms mod st_dbg dev; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
+mkdir -p $O/apk; for a in hello gamepad senstest loctest usbtest bt systest files files2 web camtest camtest2 casttest ststarter st isoapp isoapp2 isoshare isoshare2 isotest prov work hellooverlay evtest shell shell2 win nbtest nattest libdirx libdirxe libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms mod st_dbg dev; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
 [ -n "$FP_STARTER_APK" ] && cp $FP_STARTER_APK $O/apk/starter.apk
 [ $C = update ] && [ -z "$FP_UPDATE_COMMIT" ] && { echo "devcase.sh update: FP_UPDATE_COMMIT, the commit to update to" >&2; exit 2; }
 { [ $C = win ] || [ $C = dnd ] || [ $C = camdialog ] || [ $C = arm64win ] || [ $C = microg ] || [ $C = gamepad ] || [ $C = setup ] || [ $C = setupneg ]; } && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh $C: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
@@ -238,8 +241,9 @@ COMP=${FP_COMPOSITOR:-kwin}; case $COMP in kwin|mutter) ;; *) echo "devcase.sh: 
 cp $F/devcase-in.sh $O/in.sh; cp $S/pidns.sh $S/datapath.sh $S/lazyend.sh $S/lmkd.sh $S/rpcrace.sh $S/rpcrace.py $S/campid.sh $S/nspid.py $S/arm64check.sh $S/microgcheck.sh $S/viewdump.py $O/
 # every case under a home of its own, short enough for the sockets' paths (the data directory at most 78 bytes): the data
 # directory is the Flatpak's sandbox directory there, HT (ahl's default; layout.sh), where the portal finds the
-# directories it gives sub-sandboxes by name; nothing of it is a --filesystem of the run
-RH=$(mktemp -d /tmp/ahlh.XXXXXX); export HOME=$RH; HT=$RH/.var/app/$ID/sandbox; mkdir -p $HT
+# directories it gives sub-sandboxes by name; nothing of it is a --filesystem of the run. On a disk's file system as a user's
+# home (FP_HOMES, default /var/tmp), not tmpfs: the linker checks no namespace for a library on tmpfs (memfd)
+RH=$(mktemp -d ${FP_HOMES:-/var/tmp}/ahlh.XXXXXX); export HOME=$RH; HT=$RH/.var/app/$ID/sandbox; mkdir -p $HT
 case $C in setup*) cp $F/../tests/probes/setup/setupcheck.sh $O/; rm -f $O/apk/gapp.apk $O/shot-want; [ -z "$FP_GAPP" ] || cp $FP_GAPP $O/apk/gapp.apk; echo "$FP_GPKG" > $O/gpkg
   [ $C = setup ] || [ -n "$FP_STARTER_APK" ] || { echo "devcase.sh setupneg: FP_STARTER_APK, the variant of the starter app" >&2; exit 2; };; esac
 [ $C = microg ] && { mkdir -p $O/microg; cp ${FP_MICROG:?the directory with the APKs of microG}/*.apk $O/microg/ || exit 2; }   # into the Flatpak with OUTDIR
@@ -689,7 +693,8 @@ $RH/Docs\" ] && grep -q \"device-world: folders: Documents is the desktop's\" $O
     chk "a shared user id's sandbox with both packages started, each with its own directory of the shared storage (a marker there read and changed)" "[ \$(grep -c '^NSP done mark' $O/app.txt) -ge 2 ] && [ \$(grep -c '^NSP t ownext append .* =OPEN' $O/app.txt) -ge 2 ] && grep -q '^NSP t ownext read .*isoshare/files/ns-marker =OPEN' $O/app.txt && grep -q '^NSP t ownext read .*isoshare2/files/ns-marker =OPEN' $O/app.txt"
     chk "no portal call failed (the standard session bus: 16 descriptors per message)" "! grep -rq 'Portal call failed' $O/broker.log $O/home-log"
     chk "every portal call passed at most 16 descriptors (traced calls of every kind: at least 8)" "[ \$(grep -c . $O/fds.txt) -ge 8 ] && [ \$(sort -n $O/fds.txt | tail -1 | cut -d' ' -f1) -le 16 ]"
-    chk "an app's sandbox at most 8 descriptors, every other at most 7; the views by name" "[ \$(awk '\$2 == \"app\"' $O/fds.txt | sort -n | tail -1 | cut -d' ' -f1) -le 8 ] && [ \$(awk '\$2 != \"app\"' $O/fds.txt | sort -n | tail -1 | cut -d' ' -f1) -le 7 ] && grep -q 'names [1-9]' $O/fds.txt"
+    # an app's: its code read only in its /data's directory (R40), a shared user id's data and storage besides
+    chk "an app's sandbox at most 9 descriptors, every other at most 7; the views by name" "[ \$(awk '\$2 == \"app\"' $O/fds.txt | sort -n | tail -1 | cut -d' ' -f1) -le 9 ] && [ \$(awk '\$2 != \"app\"' $O/fds.txt | sort -n | tail -1 | cut -d' ' -f1) -le 7 ] && grep -q 'names [1-9]' $O/fds.txt"
     chk "every socket bound to a path in the data directory: at most 107 bytes, also with a data directory of 78" "[ -s $O/sockmax.txt ] && [ \$(cut -d' ' -f1 $O/sockmax.txt) -le 107 ] && [ \$(( 78 + \$(cut -d' ' -f2 $O/sockmax.txt) )) -le 107 ]";;
   pidns) bash $O/pidns.sh check $O || ok=1;;
   datapath) bash $O/datapath.sh check $O || ok=1;;
@@ -811,7 +816,11 @@ $RH/Docs\" ] && grep -q \"device-world: folders: Documents is the desktop's\" $O
     chk "an arm64 library the app keeps in its ABI split (added to its base) is extracted into its native library directory and loads from there: $(cat $O/v1.txt)" \
       "grep -q '^Success' $O/install-split.txt && grep -qE '^flag keep abis x86_64,arm64-v8a dir /data/app/[^ ]+/lib/arm64 files liblibdir.so build arm64 v1 from /[^ ]+/lib/arm64/liblibdir.so$' $O/v1.txt && grep -q liblibdir.so $O/v1-lib.txt"
     chk "an update (base and split of version 2): its library extracted and loaded: $(cat $O/v2.txt)" \
-      "grep -q '^Success' $O/install-update.txt && grep -qE '^flag keep abis x86_64,arm64-v8a dir /data/app/[^ ]+/lib/arm64 files liblibdir.so build arm64 v2 from /[^ ]+/lib/arm64/liblibdir.so$' $O/v2.txt";;
+      "grep -q '^Success' $O/install-update.txt && grep -qE '^flag keep abis x86_64,arm64-v8a dir /data/app/[^ ]+/lib/arm64 files liblibdir.so build arm64 v2 from /[^ ]+/lib/arm64/liblibdir.so$' $O/v2.txt"
+    chk "libprobe by its path in the APK through a class loader of the app's own (only /data permitted): $(cat $O/x86.load)" "[ \"\$(cat $O/x86.load)\" = 'apk ok | dir none | data none' ]"
+    chk "an x86_64 library the app extracts is in its native library directory and loads from there: $(cat $O/xe.txt)" \
+      "grep -q '^Success' $O/install-xe.txt && grep -qE '^flag extract abis x86_64,arm64-v8a dir /data/app/[^ ]+/lib/x86_64 files liblibdir.so,libprobe.so build x86_64 v1 from /[^ ]+/lib/x86_64/liblibdir.so$' $O/xe.txt"
+    chk "libprobe through the class loader of its own from the APK and the native library directory: $(cat $O/xe.load)" "[ \"\$(cat $O/xe.load)\" = 'apk ok | dir ok | data none' ]";;
   arm64) L=$O/logcat.txt; . $S/arm64check.sh; arm64_nb_check norecord
     chk "hello installed with --abi arm64-v8a and started: its arm64 JNI library from its native library directory" \
       "grep -q '^Success' $O/install-hello.txt && grep -q '^Status: ok' $O/start-hello.txt && grep -aqE 'HELLO native arm64 via snprintf add 42 dir /data/app/.*/lib/arm64' $O/logcat.txt"

@@ -484,9 +484,11 @@ case $C in
       sh activity start-activity -W -n $2/io.github.jimbambuli.ahl.libdir.Main > $O/start-$1.txt 2>&1
       for i in $(seq 300); do [ $(cat $AHL_LOG/$2.log $AHL_LOG/$2.*.log 2>/dev/null | grep -ac 'LIBDIR ') -gt $k ] && break; sleep 0.1; done
       cat $AHL_LOG/$2.log $AHL_LOG/$2.*.log 2>/dev/null | grep -a 'LIBDIR ' | tail -1 | sed 's/.*LIBDIR //' > $O/$1.txt
+      cat $AHL_LOG/$2.log $AHL_LOG/$2.*.log 2>/dev/null | grep -a 'LIBLOAD ' | tail -1 | sed 's/.*LIBLOAD //' > $O/$1.load
       d=$(sh package path $2 | sed -n 's#^package:/data/app/\(.*\)/base.apk$#\1#p'); ls -lR $AHL_REG/$d/lib > $O/$1-lib.txt 2>&1; }
     P=io.github.jimbambuli.ahl.libdir
     sess x86 $A/libdirx.apk; run x86 io.github.jimbambuli.ahl.libdirx
+    sess xe $A/libdirxe.apk; run xe io.github.jimbambuli.ahl.libdirxe
     sess base $A/libdir_base.apk; sess split -p $P $A/libdir_arm64.apk; run v1 $P
     sess update $A/libdir2_base.apk $A/libdir2_arm64.apk; run v2 $P;;
   microg)   # microG installed by the user, signature spoofing for it alone, its self-check page (tests/smoke/microgcheck.sh)

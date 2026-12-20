@@ -177,6 +177,8 @@ step companion          :2670-2674 CompanionDeviceManagerService (FEATURE_COMPAN
 #                       android.software.companion_device_setup.xml): an app's CompanionDeviceManager; the dialog of an
 #                       association request is the system app CompanionDeviceManager's, which finds the devices with the
 #                       world's Bluetooth (and Wi-Fi) as any app does
+step restrictions       :2694-2696 RestrictionsManagerService: an app's RestrictionsManager (getSystemService(RESTRICTIONS_SERVICE)
+#                       was null: Chrome's policy loader ended it, hasRestrictionsProvider)
 step mediasession       startOtherServices MediaSessionService
 step mediarouter        :2744-2751 MediaRouterService (MediaProjectionManagerService's constructor registers with it), its systemRunning at "ready" (:3538-3542)
 step biometric          :2754-2787 BiometricService and AuthService (BiometricManager, BiometricPrompt, KeyguardManager's checks);

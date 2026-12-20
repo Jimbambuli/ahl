@@ -219,7 +219,7 @@ if [ "$role" = hal ]; then
   if [ -z "$AHL_HAL_PIDS" ]; then trap 'kill -KILL -1 2> /dev/null' EXIT INT TERM HUP
   else trap 'kill -KILL $(jobs -p) 2> /dev/null' EXIT INT TERM HUP; fi
   $B/spawn - - env -i PATH=/system/bin:/vendor/bin "${ie[@]}" "${is[@]}" "$@" 200>&- &
-  read -r -u 200 &
+  read -r -u 200 2> /dev/null &   # EOF or a reset: either is the broker's end (no message for it)
   wait -n; exit
 fi
 # box.sh appzygote PACKAGE UID SOCK   (ahl.SystemZygote) the app's sandbox with AOSP's zygote in
@@ -254,12 +254,12 @@ fi
 # /dev/socket/fwmarkd (a socket bound to a network; both ahl_resolv's, netd.rc makes them for group inet only).
 # Inside a Flatpak (AHL draft 7.2 §18) the sandbox is a portal sub-sandbox (flatpak-spawn --sandbox --expose-pids: its pid
 # namespace inside the broker's), in which this role runs again (appzygote-in): the device's paths are symlinks in its own root
-# and /dev, /data is the app's root directory with its data and code as symlinks in it. Its /dev/socket is the directory
+# and /dev, /data is the app's root directory with its data as symlinks and its code as a read-only copy in it. Its /dev/socket is the directory
 # SOCK.dev (without .sock), exposed alone: hard links of the app's broker socket, logd's, its ahl_smaps, its render server's and
 # dnsproxyd and fwmarkd (group inet), the isolated processes' directory as a symlink; the zygote makes its sockets there, where the broker
 # connects (ahl.SystemZygote). The portal maps no uid: libahl_d_appzygote reports the app's (AHL_UID), the device paths of
-# descriptors in the world (AHL_WORLD) for the zygote's descriptor check and those of /data and the app's code in it (AHL_DATA,
-# AHL_CODE: /data/..., for realpath() and the native bridge's guest linker) and those of the links below (the packages' data
+# descriptors in the world (AHL_WORLD) for the zygote's descriptor check and those of /data (AHL_DATA) and of the registry
+# for a privileged app (AHL_CODE: /data/..., for realpath() and the native bridge's guest linker) and those of the links below (the packages' data
 # beside /data's directory, the app's directories of the shared storage: the library lists them itself, so that an app's own
 # data resolves to /data/data/PKG and /storage/emulated/0/Android/..., as natively, where they are mounts), to the app's
 # processes and the programs they run.
@@ -337,7 +337,7 @@ if [ "$role" = appzygote ]; then
     CV=(AHL_DATA=$d/root); [ -n "$AHL_CODE_VIEW" ] && CV+=(AHL_CODE=$AHL_CODE_VIEW)   # libahl_d_appzygote's views of /data
     $B/spawn - - env -i PATH=/system/bin:/vendor/bin "${ENV[@]}" "${SDKV[@]}" "${SH[@]}" "${AP[@]}" "${CV[@]}" LD_PRELOAD=$PL AHL_ZYGOTE_SOCKETS=1 \
       AHL_UID=$muid AHL_WORLD=$DV AHL_SYS=$SY AHL_STORE_FD=$AHL_STORE_FD /system/bin/app_process64 -Xzygote /system/bin --zygote --socket-name=zygote "${LP[@]}" < /dev/null > /dev/null 2>&1 200>&- &
-    read -r -u 200 &   # it ends with the broker (box.sh hal)
+    read -r -u 200 2> /dev/null &   # it ends with the broker (box.sh hal); a reset is that end too, no message
     # then the app's processes as well: forked by the zygote, they would keep the sub-sandbox (its bwrap) alive; this
     # sandbox's pid namespace is the app's alone. Also when the portal's --watch-bus signals this shell alone (FLAT2)
     trap 'chmod 0700 /data/data 2> /dev/null; kill -KILL -1 2> /dev/null' EXIT INT TERM HUP
@@ -401,10 +401,13 @@ if [ "$role" = appzygote ]; then
     [ -S $DW/socket/logdw ] && ln -L $DW/socket/logdw $S/logdw
     [ -S "$AHL_APP_SMAPS" ] && ln $AHL_APP_SMAPS $S/ahl_smaps
     [ -S "$AHL_APP_JDWP" ] && ln $AHL_APP_JDWP $S/jdwp-control
-    # AHL_CODE_VIEW: the real directory /data/app's code links to there, for libahl_d_appzygote's view (AHL_CODE)
-    if [ "$AHL_APP_STAGED" = 1 ]; then rm -rf $d/root/app; ln -sfn $AHL_REG $d/root/app; fs+=($(ahl_expose -ro $AHL_REG)); export AHL_CODE_VIEW=$AHL_REG
-    elif [ -n "$AHL_APP_CODE" ]; then V=${AHL_VIEW}code-$uid; rm -rf $V; mkdir -p $V; fs+=($(ahl_expose -ro $V)); export AHL_CODE_VIEW=$V
-      for c in $AHL_APP_CODE $OC; do [ -d $AHL_REG/$c ] || continue; mkdir -p $d/root/app/${c%/*} $V/${c%/*}; [ -e $V/$c ] || cp -al $AHL_REG/$c $V/$c; ln -sfn $V/$c $d/root/app/$c; done; fi
+    # the app's code: hard links of its files in /data's directory, read only there (the portal's mount), so that its real path
+    # is below /data's as on a device: the linker permits a class loader's System.load by the real path (libnativeloader: /data).
+    # A privileged app's /data/app is the registry (AHL_CODE_VIEW, for libahl_d_appzygote's view AHL_CODE)
+    rm -rf $d/root/app
+    if [ "$AHL_APP_STAGED" = 1 ]; then ln -sfn $AHL_REG $d/root/app; fs+=($(ahl_expose -ro $AHL_REG)); export AHL_CODE_VIEW=$AHL_REG
+    else mkdir -p $d/root/app; [ -z "$AHL_APP_CODE" ] || fs+=($(ahl_expose -ro $d/root/app))
+      for c in $AHL_APP_CODE $OC; do [ -d $AHL_REG/$c ] || continue; mkdir -p $d/root/app/${c%/*}; cp -al $AHL_REG/$c $d/root/app/$c; done; fi
     [ -L $d/root/resource-cache ] || { [ ! -d $d/root/resource-cache ] || chmod u+w $d/root/resource-cache; rm -rf $d/root/resource-cache; }; ln -sfn $RC $d/root/resource-cache
     if [ ${#UP[@]} -gt 0 ]; then G=$AHL_APPS/uid-$uid; group "${UP[@]}"; fs+=($(ahl_expose $G)); fi
     if [ -n "$SG" ]; then fs+=($(ahl_expose $SG))
