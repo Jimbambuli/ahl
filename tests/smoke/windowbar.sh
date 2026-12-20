@@ -205,7 +205,7 @@ else   # Mutter "system": the world's caption without Back (no xdg-decoration)
 fi
 [ $C = mutter ] && { shot keys; drag keys keys; }   # Mutter's own resize (no band before FL1: the comparison)
 shot band; drag band edge   # on the bridge's band, right of the window
-read -r BW BH < <(at $T1); CW=$(grep -oE "window bar: task $T1: caption [0-9]+x" $O/broker.log | tail -1 | grep -oE '[0-9]+x' | tr -d x)
+read -r DW _ < <(at $T1); CW=$(grep -oE "window bar: task $T1: caption [0-9]+x" $O/broker.log | tail -1 | grep -oE '[0-9]+x' | tr -d x)
 sleep 1; shot req
 # the window bar's requests, from a press the user holds in the window (its serial): move by 100,50, resize by 100 to the right
 read -r X Y W Hh < <(area req)
@@ -309,7 +309,7 @@ RM=$(grep -oE "window bar: task $T1: menu [0-9]+ [0-9]+" $O/broker.log | head -1
 chk "... the secondary button on its title: the desktop's window menu at that point of the window (${RM:-none})" "[ -n '$RM' ] && grep -q 'hwc3-wayland: task $T1: menu $RM asked of the desktop' $L"
 chk "... a drag on its title moves the window by -100,-50 (less the touch slop where the desktop takes the pointer later; from $X0,$Y0 to $MX,$MY)" "grep -q 'window bar: task $T1: move' $O/broker.log && [ -n '$MY' ] && [ -n '$Y0' ] && awk -v d=\$(( MX - X0 )) -v e=\$(( MY - Y0 )) 'BEGIN {exit !(d < -80 && d > -110 && e < -35 && e > -60)}'"
 chk "... its maximize button maximizes the window, the same button restores it" "grep -q 'window bar: task $T1: maximize on' $O/broker.log && grep -q 'window bar: task $T1: maximize off' $O/broker.log && grep -q 'desktop tasks: state $T1 maximized' $O/broker.log"
-chk "... it follows the window's size: its width the task's after the drag on the band ($CW, task $BW)" "[ -n '$CW' ] && [ '$CW' = '$BW' ]"
+chk "... it follows the window's size: its width the task's after the drag on the band ($CW, task $DW)" "[ -n '$CW' ] && [ '$CW' = '$DW' ]"
 if [ $C = kwin ]; then
   chk "the window's icon (xdg-toplevel-icon-v1): the bridge sets the icon of hello's activity, the broker drew it (256 px)" "grep -q 'desktop tasks: task $T1 icon of $P/.Main 256 px' $O/broker.log && grep -q 'hwc3-wayland: task $T1: icon 256x256 (xdg-toplevel-icon-v1)' $L"
   chk "... KWin's title bar (bar system) shows it: ${ICK:-?} pixels of the icon's colour ${ICC:-?} (the world's caption) where KWin draws the window's icon" "[ '${ICK:-0}' -ge 60 ]"

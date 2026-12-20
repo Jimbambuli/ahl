@@ -107,16 +107,16 @@ nr=$(grep -c "hwc3-wayland: -> broker: resize $T1 " $L)
 if [ $C = kwin ]; then drive "resize:700,700" > $O/drive.txt 2>&1
 else combo 56 66; for i in 1 2 3 4 5 6 7 8; do key 105; done; for i in 1 2 3 4 5 6; do key 108; done; key 28; fi > /dev/null 2>&1
 waitfor "hwc3-wayland: -> broker: resize $T1 " 10 $((nr + 1)); sleep 3
-dump two; shot two; read -r X2 Y2 W2 H2 < <(at $T1); read -r BX BY BW BH < <(area two)
+dump two; shot two; read -r X2 Y2 W2 H2 < <(at $T1); read -r AX2 AY2 AW2 AH2 < <(area two)
 NC2=$(grep -cE "FIX +: game config" $L); python3 -I $B/windowshot.py $O/shot-two.png 2f65d4 > $O/areas-twoband.txt 2>&1
 NT=$(grep -cE "FIX +: game touch" $L)
-[ -n "$BH" ] && click $((BX + BW / 2)) $((BY + BH / 2)) > /dev/null 2>&1
-[ -n "$BH" ] && click $((BX + BW / 4)) $((BY + BH / 4)) > /dev/null 2>&1
+[ -n "$AH2" ] && click $((AX2 + AW2 / 2)) $((AY2 + AH2 / 2)) > /dev/null 2>&1
+[ -n "$AH2" ] && click $((AX2 + AW2 / 4)) $((AY2 + AH2 / 4)) > /dev/null 2>&1
 waitfor "FIX +: game touch" 5 $((NT + 2))
 grep -oE "game touch [0-9]+ [0-9]+ in [0-9]+x[0-9]+" $L | tail -2 > $O/touches.txt
-echo "screen $((BX + BW / 2)) $((BY + BH / 2)) $((BX + BW / 4)) $((BY + BH / 4))" >> $O/touches.txt
+echo "screen $((AX2 + AW2 / 2)) $((AY2 + AH2 / 2)) $((AX2 + AW2 / 4)) $((AY2 + AH2 / 4))" >> $O/touches.txt
 # 3. fullscreen: F11 in the window, again F11; the desktop's own (KWin scripting as its window menu)
-[ -n "$BH" ] && click $((BX + BW / 2)) $((BY + BH / 2)) > /dev/null 2>&1
+[ -n "$AH2" ] && click $((AX2 + AW2 / 2)) $((AY2 + AH2 / 2)) > /dev/null 2>&1
 nf=$(grep -c "hwc3-wayland: -> broker: state $T1 .*fullscreen" $L); key 87 > /dev/null 2>&1
 waitfor "hwc3-wayland: -> broker: state $T1 .*fullscreen" 10 $((nf + 1)); sleep 2; shot full; read -r FW FH < <(at $T1 | awk '{print $3, $4}')
 key 87 > /dev/null 2>&1; sleep 3; read -r X3 Y3 W3 H3 < <(at $T1)
@@ -228,13 +228,13 @@ kill $KP 2>/dev/null; wait $KP 2>/dev/null
 grep -E 'hwc3-wayland|FIX|desktop tasks|ST ended' $L $O/broker.log | cut -c1-240 > $O/windowmode.txt
 chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }
 near() { awk -v a="$1" -v b="$2" -v t="${3:-0.05}" 'BEGIN {exit !(a != "" && b != "" && b > 0 && (a / b - 1) ^ 2 <= t * t)}'; }
-echo "compositor $C; game $X1,$Y1 ${W1}x$H1 (picture ${AW}x$AH) -> resized ${W2}x$H2 (picture ${BW}x$BH); fullscreen ${FW}x$FH, back ${W3}x$H3; again ${W4}x$H4; phone ${W5}x$H5, tablet ${W6}x$H6; pip ${PW}x$PH (picture ${QW}x$QH)" >> $O/summary.txt
+echo "compositor $C; game $X1,$Y1 ${W1}x$H1 (picture ${AW}x$AH) -> resized ${W2}x$H2 (picture ${AW2}x$AH2); fullscreen ${FW}x$FH, back ${W3}x$H3; again ${W4}x$H4; phone ${W5}x$H5, tablet ${W6}x$H6; pip ${PW}x$PH (picture ${QW}x$QH)" >> $O/summary.txt
 chk "the game (not resizable, landscape) is a freeform window of the desktop, not the whole display" "grep -qE '#$T1 .*mode=freeform' $O/activities-one.txt && [ -n '$W1' ] && [ '$W1' -lt 1600 ] && [ '$W1' -gt '$H1' ]"
 chk "resized by the desktop to another aspect ratio: the task takes the size, the app keeps its own (size compatibility: scaled, letterboxed)" "[ -n '$W2' ] && [ '$W2' != '$W1' ] && grep -qE 'mSizeCompatScale=[0-9.]+ mSizeCompatBounds' $O/activities-two.txt"
 GV1=$(grep -oE "game create task $T1 config [0-9]+x[0-9]+ dp" $L | head -1 | awk '{print $6}'); GVW=${GV1%x*} GVH=${GV1#*x}   # its own size (160 dpi)
 CAP=$(grep -oE "window bar: task $T1 \(bar back, decoration [a-z]+\): caption [0-9]+ px" $O/broker.log | tail -1 | grep -oE '[0-9]+ px' | cut -d' ' -f1)
 INV=$(awk -v w=$W2 -v h=$H2 -v gw=$GVW -v gh=$GVH -v c=${CAP:-0} 'BEGIN {s = w / gw; if ((h - c) / gh < s) s = (h - c) / gh; if (gw > 0 && s > 0) printf "%d %d", 1000 / s, gw * s}')   # 1/scale in 1000ths, the picture's width: the app scaled into the task below the caption
-chk "... scaled, its configuration kept (no onConfigurationChanged: $NC2), the picture at its scale into the window below the caption (${BW} px wide of ${INV#* })" "[ '$NC2' = 0 ] && [ -n '$BW' ] && [ \$(( ${INV#* } - BW )) -le 8 ] && [ \$(( ${INV#* } - BW )) -ge -8 ]"
+chk "... scaled, its configuration kept (no onConfigurationChanged: $NC2), the picture at its scale into the window below the caption (${AW2} px wide of ${INV#* })" "[ '$NC2' = 0 ] && [ -n '$AW2' ] && [ \$(( ${INV#* } - AW2 )) -le 8 ] && [ \$(( ${INV#* } - AW2 )) -ge -8 ]"
 read -r _ _ ax ay _ _ _ _ ax2 ay2 _ <<< "$(head -2 $O/touches.txt | tr '\n' ' ')"
 read -r _ sx sy sx2 sy2 <<< "$(sed -n 3p $O/touches.txt)"
 chk "... a click lands where the app drew it, the window's scale in both axes ($(head -2 $O/touches.txt | tr '\n' ' '), $(sed -n 3p $O/touches.txt))" "[ -n '$ay2' ] && near \$(( (ax - ax2) * 1000 / (sx - sx2) )) ${INV% *} 0.04 && near \$(( (ay - ay2) * 1000 / (sy - sy2) )) ${INV% *} 0.04"
