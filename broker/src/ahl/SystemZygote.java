@@ -120,12 +120,6 @@ final class SystemZygote {
                 if (child.app == null) throw new IllegalStateException("child zygote " + child.name + " not preloaded");
                 if (!android.os.Process.isIsolated(uid)) throw new IllegalArgumentException("uid " + uid + " is not isolated");
             }
-            // Not started: the WebView provider's relro file creator (relroRefused).
-            if (nice != null && nice.startsWith("WebViewLoader-")) {
-                relroRefused(nice);
-                D.log("system zygote: start of " + nice + " (uid " + uid + ") refused: no relro file here");
-                return -1;
-            }
             // an app's child zygote (startAppChild) forks in the sandbox it runs in; a renderer of the WebView zygote in its
             // app's (with the app's network)
             AppZygote z = child != null && child.z != null ? child.z.starting(child) : sandboxOf(pkg, inet || child != null && appInet(pkg));
@@ -187,24 +181,6 @@ final class SystemZygote {
 
     private static boolean appInet(String pkg) {
         return SystemServices.ctx.getPackageManager().checkPermission(android.Manifest.permission.INTERNET, pkg) == android.content.pm.PackageManager.PERMISSION_GRANTED;
-    }
-
-    /**
-     * The WebView provider's relro file creator (WebViewLibraryLoader.createRelroFile: an isolated process of the system,
-     * uid 1037) is not started. A relro file shares the provider's relocated pages between processes that load the library
-     * at the address one zygote reserved for it (WebViewFactory.prepareWebViewInZygote); here every app has a zygote of its
-     * own, each reserving at another address, so no app's pages would match the file. As the creator's crash handler does
-     * ("Proceeding without"), the update service is told it finished; else every app's WebViewFactory waits 1 s for it
-     * (WebViewUpdateServiceImpl2.waitForAndGetProvider). Apps then load the library without it, as AOSP does when the file
-     * is missing (WebViewLibraryLoader.loadNativeLibrary).
-     */
-    private static void relroRefused(String nice) {
-        daemon("relro-refused", () -> {
-            try {
-                android.webkit.IWebViewUpdateService.Stub.asInterface(android.os.ServiceManager.getService("webviewupdate")).notifyRelroCreationCompleted();
-                D.log("system zygote: " + nice + " not started, the WebView provider loads without a relro file");
-            } catch (android.os.RemoteException e) { D.log("system zygote: " + nice + ": " + e); }
-        });
     }
 
     /** the package of the WebView provider WebViewUpdateService names, or null */

@@ -19,6 +19,9 @@ ulimit -Sn $(h=$(ulimit -Hn); [ "$h" = unlimited ] || [ $h -gt 32768 ] && echo 3
 # ABRT: a HAL in a crash loop gave the desktop hundreds of reports, R12D 18.12.2026)
 ulimit -c 0
 . $B/layout.sh; ahl_layout ${AHL_HOME:?}
+# the WebView library's reservation in every zygote (frameworks-base-0043: one zygote per app, one address for all of them as on
+# a device), chosen anew at each start: 2 MiB aligned in [32 TiB, 34 TiB), below where mmap places libraries
+[ "$(uname -m)" != x86_64 ] || export AHL_WEBVIEW_ADDRESS=$(printf '%x' $(( 0x200000000000 + ($(od -An -N4 -tu4 /dev/urandom) % 0x100000) * 0x200000 )))
 # the apps' code copies of the run before (box.sh appzygote, in a Flatpak hard links), which keep removed versions' files
 rm -rf $AHL_APPS/*/root/app
 V=$AHL_RUN/device; rm -rf $V ${AHL_VIEW}*; WP=${AHL_VIEW}pub; mkdir -p $V/socket $V/home $V/propviews ${AHL_VIEW}props ${AHL_VIEW}desktop $WP/linkerconfig $WP/product; chmod 700 $V
