@@ -70,6 +70,8 @@ dumpsys notification --noredact > $O/notification.txt 2>&1
 dumpsys jobscheduler > $O/jobscheduler.txt 2>&1
 dumpsys alarm > $O/alarm.txt 2>&1
 dumpsys activity intents > $O/intents.txt 2>&1
+# audio policy's outputs and how long its calls took (its binder call profile: count, mean and max in ms), for the times
+dumpsys media.audio_policy > $O/audio-policy.txt 2>&1
 # the microphone goes (the desktop's sound server has no source now): a record stream records silence at its rate
 pactl unload-module $MICM; pactl list short sources > $O/nomic-sources.txt 2>&1
 start nomic $P/.Main -S --es io.github.jimbambuli.ahl.steps nomic
