@@ -1,12 +1,12 @@
-The system's package reads the clipboard in the background, without the access notice
+The system's package reads the clipboard in the background
 
-A host whose own clipboard is one more participant in ClipboardService's clip (AHL's desktop: ahl.DesktopClipboard, a
-client of ClipboardService in the system process, as SystemUI's ClipboardListener is) hears of each new clip and reads it
-(addPrimaryClipChangedListener, getPrimaryClip) without a focused window of its own: READ_CLIPBOARD_IN_BACKGROUND, which
-SystemUI and the shell hold. Reading an app's clip to hand it to the host is no paste by the system: no notice "Android
-System pasted from your clipboard" (SUPPRESS_CLIPBOARD_ACCESS_NOTIFICATION, which SystemUI holds). The package android
-requests both, as it requests other permissions it defines (INTERACT_ACROSS_USERS_FULL, POST_NOTIFICATIONS); they are
-the system uid's. An app that reads a clip of the system still gets ClipboardService's notice.
+A host clipboard in the system process (a client of ClipboardService, as
+SystemUI's ClipboardListener is) hears of each new clip and reads it without a
+focused window of its own, so the package android requests
+READ_CLIPBOARD_IN_BACKGROUND. Handing a clip to the host is no paste by the
+system, so it also requests SUPPRESS_CLIPBOARD_ACCESS_NOTIFICATION. Both are
+the system uid's; an app that reads a clip of the system still gets the
+notice.
 
 diff --git a/core/res/AndroidManifest.xml b/core/res/AndroidManifest.xml
 --- a/core/res/AndroidManifest.xml

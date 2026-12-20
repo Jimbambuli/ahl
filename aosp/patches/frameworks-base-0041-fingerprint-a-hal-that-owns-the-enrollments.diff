@@ -1,27 +1,22 @@
-Fingerprint: a HAL that owns the enrollments, whose fingers are enrolled outside Android
+Fingerprint: a HAL that owns the enrollments
 
-A host's fingerprint reader (AHL: the desktop's fprintd, AHL 8.3 §8 Hardware) keeps the prints the user enrolled at the host;
-Android's fingerprint HAL on it lists them as its enrollments. AOSP's framework takes the HAL's enrollments it does not know
-only on a debuggable build and when asked (the virtual HAL's sync), and otherwise removes them from the HAL at each internal
-cleanup. A device whose HAL owns the enrollments sets config_fingerprintHalOwnsEnrollments (default false):
-- FingerprintProvider's internal cleanups take the unknown HAL templates instead of removing them, on every build
-  (InternalCleanupClient.setHalOwnsEnrollments); a finger the HAL no longer lists leaves the framework's list as before;
-- a cleanup runs at the sensor's registration, so the fingers are known before the first operation (a device's keyguard
-  starts one at boot; a device without one would see none until an app authenticates);
-- a template taken so has a name as an enrolled one (BiometricUtils.getUniqueName), the HAL names none.
-Without the setting nothing changes.
+A host's fingerprint reader keeps the prints the user enrolled at the host,
+and the HAL on it lists them as its enrollments. The framework takes unknown
+HAL enrollments only on a debuggable build when asked, and otherwise removes
+them at each internal cleanup. With config_fingerprintHalOwnsEnrollments
+(default false) the cleanups take the unknown templates on every build, a
+cleanup runs at the sensor's registration so the fingers are known before
+the first operation, and a taken template gets a name as an enrolled one.
 
 diff --git a/core/res/res/values/config.xml b/core/res/res/values/config.xml
 index acce1e9..f8b6549 100644
 --- a/core/res/res/values/config.xml
 +++ b/core/res/res/values/config.xml
-@@ -4286,6 +4286,11 @@
+@@ -4286,6 +4286,9 @@
      <!-- Specify if the fingerprint hardware support gestures-->
      <bool name="config_fingerprintSupportsGestures">false</bool>
  
-+    <!-- Whether the fingerprint HAL owns the enrollments: its fingers are enrolled outside Android (a host's reader whose
-+         prints the host keeps). The framework then takes the HAL's enrollments it does not know instead of removing them
-+         from the HAL, also on a build that is not debuggable, and takes them at the sensor's registration. -->
++    <!-- Whether the fingerprint HAL owns the enrollments, which are enrolled outside Android. -->
 +    <bool name="config_fingerprintHalOwnsEnrollments">false</bool>
 +
      <!-- The time (in millis) to wait for a power button before sending
@@ -63,14 +58,11 @@ index 9afd97a..b8bfc83 100644
                      try {
                          for (UserTemplate template : mUnknownHALTemplates) {
                              Slog.i(TAG, "Adding unknown HAL template: "
-@@ -236,6 +237,14 @@ public abstract class InternalCleanupClient<S extends BiometricAuthenticator.Ide
+@@ -236,6 +237,11 @@ public abstract class InternalCleanupClient<S extends BiometricAuthenticator.Ide
          mFavorHalEnrollments = true;
      }
  
-+    /**
-+     * The HAL owns the enrollments (config_fingerprintHalOwnsEnrollments): unknown templates in the HAL are added instead of
-+     * deleted, on every build.
-+     */
++    /** Unknown templates in the HAL are added instead of deleted, on every build. */
 +    public void setHalOwnsEnrollments() {
 +        mHalOwnsEnrollments = true;
 +    }
@@ -90,7 +82,7 @@ index 77670ec..299dc07 100644
 -                getContext(), getTargetUserId(), (Fingerprint) identifier);
 +        Fingerprint fp = (Fingerprint) identifier;
 +        if (fp.getName() == null || fp.getName().length() == 0) {
-+            // a name as an enrollment's (AidlResponseHandler.onEnrollmentProgress): the HAL names none
++            // The HAL names none.
 +            fp = new Fingerprint(mBiometricUtils.getUniqueName(getContext(), getTargetUserId()),
 +                    getTargetUserId(), fp.getBiometricId(), fp.getDeviceId());
 +        }
@@ -102,16 +94,15 @@ diff --git a/services/core/java/com/android/server/biometrics/sensors/fingerprin
 index 3f8a1fa..6753e07 100644
 --- a/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/FingerprintProvider.java
 +++ b/services/core/java/com/android/server/biometrics/sensors/fingerprint/aidl/FingerprintProvider.java
-@@ -135,6 +135,8 @@ public class FingerprintProvider implements IBinder.DeathRecipient, ServiceProvi
+@@ -135,6 +135,7 @@ public class FingerprintProvider implements IBinder.DeathRecipient, ServiceProvi
      @Nullable private AuthenticationStatsCollector mAuthenticationStatsCollector;
      @Nullable private IVirtualHal mVhal;
      @Nullable private String mHalInstanceNameCurrent;
-+    /** config_fingerprintHalOwnsEnrollments: the HAL's enrollments are the user's */
 +    private final boolean mHalOwnsEnrollments;
  
      private final class BiometricTaskStackListener extends TaskStackListener {
          @Override
-@@ -206,6 +208,8 @@ public class FingerprintProvider implements IBinder.DeathRecipient, ServiceProvi
+@@ -206,6 +207,8 @@ public class FingerprintProvider implements IBinder.DeathRecipient, ServiceProvi
          mGetIFingerprint = getIFingerprint;
          mTestHalEnabled = testHalEnabled;
          mBiometricHandlerProvider = biometricHandlerProvider;
@@ -120,18 +111,17 @@ index 3f8a1fa..6753e07 100644
  
          initAuthenticationBroadcastReceiver();
          initFingerprintDanglingBroadcastReceiver();
-@@ -284,6 +288,10 @@ public class FingerprintProvider implements IBinder.DeathRecipient, ServiceProvi
+@@ -284,6 +287,9 @@ public class FingerprintProvider implements IBinder.DeathRecipient, ServiceProvi
                      }
                  });
          Slog.d(getTag(), "Added: " + mFingerprintSensors.get(sensorId).toString());
 +        if (mHalOwnsEnrollments) {
-+            // the user's fingers are the HAL's: known from the start, not only from the first operation
 +            scheduleInternalCleanup(sensorId, ActivityManager.getCurrentUser(), null /* callback */);
 +        }
      }
  
      private String getTag() {
-@@ -693,6 +701,9 @@ public class FingerprintProvider implements IBinder.DeathRecipient, ServiceProvi
+@@ -693,6 +699,9 @@ public class FingerprintProvider implements IBinder.DeathRecipient, ServiceProvi
              if (favorHalEnrollments) {
                  client.setFavorHalEnrollments();
              }

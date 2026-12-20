@@ -1,25 +1,21 @@
-AHL only, not for upstream. A child zygote's socket (WebViewZygote, AppZygote) as a filesystem socket
-/dev/socket/zygote_child/UUID instead of an abstract one. On a device the abstract namespace is the device's own, SELinux
-(connectto) decides who reaches the socket and ZygoteConnection admits the system uid only; in AHL the system server
-shares the desktop's network namespace, there is no SELinux in the kernel and every process has the same kernel uid, so
-an abstract socket would be open to every process there. ZygoteProcess (the connecting side) names a path; a child
-zygote that runs (an app's AppZygoteInit, forked by AOSP's zygote of the app in the app's sandbox, ahl.SystemZygote)
-binds that path (ChildZygoteInit, ZygoteServer.registerServerSocketAtPath) and lets its descriptor pass the fork check
-by the path; the WebView zygote's path is bound by ahl.SystemZygote itself. An abstract name (no leading '/') is bound
-as before. No property switch: where the path is not served, the connection fails.
+Child zygote socket as a filesystem socket
+
+A child zygote's socket (WebView zygote, app zygote) is bound at
+/dev/socket/zygote_child/UUID instead of in the abstract namespace. On a device
+SELinux (connectto) and distinct kernel uids keep other processes from an
+abstract socket. Here the system server shares the desktop's network namespace
+without either, so an abstract socket would be open to every process there.
+An abstract name (no leading '/') is bound as before.
 
 diff --git a/core/java/android/os/ZygoteProcess.java b/core/java/android/os/ZygoteProcess.java
 --- a/core/java/android/os/ZygoteProcess.java
 +++ b/core/java/android/os/ZygoteProcess.java
-@@ -1315,9 +1315,13 @@
+@@ -1315,9 +1315,10 @@
                                                 String instructionSet,
                                                 int uidRangeStart,
                                                 int uidRangeEnd) {
 -        // Create an unguessable address in the global abstract namespace.
-+        // AHL: an unguessable address in the device's socket directory, not in the abstract namespace. The system
-+        // server shares its network namespace with the desktop's software, with neither SELinux (connectto) nor
-+        // distinct kernel uids to keep others from an abstract socket. The child zygote binds the path
-+        // (ChildZygoteInit); the WebView zygote's is bound by AHL's system zygote.
++        // Create an unguessable address in the device's socket directory.
          final LocalSocketAddress serverAddress = new LocalSocketAddress(
 -                processClass + "/" + UUID.randomUUID().toString());
 +                "/dev/socket/zygote_child/" + UUID.randomUUID().toString(),
@@ -30,12 +26,10 @@ diff --git a/core/java/android/os/ZygoteProcess.java b/core/java/android/os/Zygo
 diff --git a/core/java/com/android/internal/os/ChildZygoteInit.java b/core/java/com/android/internal/os/ChildZygoteInit.java
 --- a/core/java/com/android/internal/os/ChildZygoteInit.java
 +++ b/core/java/com/android/internal/os/ChildZygoteInit.java
-@@ -114,11 +114,18 @@
+@@ -114,11 +114,16 @@
  
          final Runnable caller;
          try {
-+            // AHL: a path names a filesystem socket (ZygoteProcess names one, see there), which the system server
-+            // reaches and no app; an abstract name would be in the network namespace apps with INTERNET share.
 +            if (socketName.startsWith("/")) {
 +                server.registerServerSocketAtPath(socketName);
 +                Zygote.nativeAllowFileAcrossFork(socketName);
@@ -52,12 +46,11 @@ diff --git a/core/java/com/android/internal/os/ChildZygoteInit.java b/core/java/
 diff --git a/core/java/com/android/internal/os/ZygoteServer.java b/core/java/com/android/internal/os/ZygoteServer.java
 --- a/core/java/com/android/internal/os/ZygoteServer.java
 +++ b/core/java/com/android/internal/os/ZygoteServer.java
-@@ -193,6 +193,24 @@
+@@ -193,6 +193,23 @@
      }
  
      /**
-+     * AHL: registers a server socket for zygote command connections at a filesystem path (a child
-+     * zygote's, frameworks-base-0017), closed with it.
++     * Registers a server socket for zygote command connections at a filesystem path.
 +     */
 +    void registerServerSocketAtPath(String path) {
 +        if (mZygoteSocket == null) {

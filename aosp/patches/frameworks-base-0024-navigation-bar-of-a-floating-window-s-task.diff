@@ -1,14 +1,20 @@
+InsetsPolicy: a floating window keeps its task's own navigation bar
+
+A task in a window of its own can have a navigation bar as a local insets
+source of the task (WindowContainerTransaction#addInsetsSource), like the
+desktop's bar of that window. It belongs to the window as its caption does, so
+keep navigationBars and tappableElement sources of the task's local sources
+when the display's are taken out.
+
 diff --git a/services/core/java/com/android/server/wm/InsetsPolicy.java b/services/core/java/com/android/server/wm/InsetsPolicy.java
 index d2b80c8..96bee31 100644
 --- a/services/core/java/com/android/server/wm/InsetsPolicy.java
 +++ b/services/core/java/com/android/server/wm/InsetsPolicy.java
-@@ -462,6 +462,17 @@ class InsetsPolicy {
+@@ -462,6 +462,15 @@ class InsetsPolicy {
              }
              final InsetsState newState = new InsetsState();
              newState.set(state, types);
-+            // AHL: a navigation bar of the window's own task (a local source, WindowContainerTransaction#addInsetsSource:
-+            // the desktop's bar of a task in a window of its own) is the window's as its caption is: navigationBars and
-+            // tappableElement of the task's local sources stay; the display's stay out
++            // The task's own navigation bar stays, as its caption does.
 +            final SparseArray<InsetsSource> local = target.mMergedLocalInsetsSources;
 +            for (int i = local != null ? local.size() - 1 : -1; i >= 0; i--) {
 +                final InsetsSource source = state.peekSource(local.keyAt(i));

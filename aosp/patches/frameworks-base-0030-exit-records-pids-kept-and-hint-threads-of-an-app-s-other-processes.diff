@@ -1,3 +1,12 @@
+Exit records keep their pids across a restart, hint threads of an app's other processes
+
+The pids an app knows its exited processes by are written and read with the
+exit records (a file beside them), so a record names its process the same way
+after a restart of the system. HintManagerService also takes the threads of
+the app's other processes in the same pid namespace (its isolated ones), and
+checks a thread's uid by the record of its process' start, since the kernel's
+uid is that of the sandbox.
+
 diff --git a/services/core/java/com/android/server/am/AppExitInfoTracker.java b/services/core/java/com/android/server/am/AppExitInfoTracker.java
 index 87591ad..fee8cbe 100644
 --- a/services/core/java/com/android/server/am/AppExitInfoTracker.java
@@ -6,7 +15,7 @@ index 87591ad..fee8cbe 100644
       */
      @VisibleForTesting
      void loadExistingProcessExitInfo() {
-+        loadInnerPids();   // AHL
++        loadInnerPids();
          if (!mProcExitInfoFile.canRead()) {
              mAppExitInfoLoaded.set(true);
              return;
@@ -14,23 +23,19 @@ index 87591ad..fee8cbe 100644
              Slog.w(TAG, "Unable to write historical app exit info into persistent storage: " + e);
              af.failWrite(out);
          }
-+        persistInnerPids();   // AHL
++        persistInnerPids();
          synchronized (mLock) {
              mAppExitInfoPersistTask = null;
          }
-@@ -1027,7 +1029,10 @@ public final class AppExitInfoTracker {
+@@ -1027,5 +1029,7 @@ public final class AppExitInfoTracker {
  
-     // AHL: an app's process has a pid of its own in its pid namespace (Process.myPid() there), which the app knows it by.
-     // Noted while it lives (outer pid -> inner pid, from its attach), kept for its exit record (pid and timestamp -> inner
--    // pid, the latest records; not kept across a restart of the system); with mInnerPids
-+    // pid, the latest records), and written and read with the records (INNER_PIDS_FILE beside them: lines "PID/TIMESTAMP
-+    // INNERPID", oldest first), so that a record names its process to the app the same way after a restart of the
-+    // system; with mInnerPids
+     // The pid of an app process in its own pid namespace: while it lives, then with its exit record.
++    // Lines "PID/TIMESTAMP INNERPID" beside the records, oldest first.
 +    private static final String INNER_PIDS_FILE = "ahl-inner-pids";
      private final android.util.SparseIntArray mInnerPidOfLiving = new android.util.SparseIntArray();
      private final java.util.LinkedHashMap<String, Integer> mInnerPidOfExit = new java.util.LinkedHashMap<>() {
          @Override
-@@ -1049,6 +1054,47 @@ public final class AppExitInfoTracker {
+@@ -1049,5 +1054,46 @@ public final class AppExitInfoTracker {
          return info.getPid() + "/" + info.getTimestamp();
      }
  
@@ -48,7 +53,7 @@ index 87591ad..fee8cbe 100644
 +        } catch (IOException | RuntimeException e) {
 +            Slog.w(TAG, "Error in loading the pids of historical app exit info: " + e);
 +        }
-+        synchronized (mInnerPids) {   // those of this start after the loaded ones: the oldest go first
++        synchronized (mInnerPids) {   // the loaded ones are older
 +            loaded.putAll(mInnerPidOfExit);
 +            mInnerPidOfExit.clear();
 +            mInnerPidOfExit.putAll(loaded);
@@ -75,20 +80,17 @@ index 87591ad..fee8cbe 100644
 +        }
 +    }
 +
-     /** AHL: copies of the records with the pids their processes had in their own pid namespace (where noted), those whose
-      *  pid there is filterPid (all for 0), the latest maxNum (all for 0 or less) */
+     /** Copies of the records with the pids of their own pid namespace, filtered and limited by them. */
      ArrayList<ApplicationExitInfo> asSeenInside(List<ApplicationExitInfo> infos, int filterPid, int maxNum) {
 diff --git a/services/core/java/com/android/server/am/PidNamespaces.java b/services/core/java/com/android/server/am/PidNamespaces.java
 index f7091fa..c3cfce3 100644
 --- a/services/core/java/com/android/server/am/PidNamespaces.java
 +++ b/services/core/java/com/android/server/am/PidNamespaces.java
-@@ -101,6 +101,29 @@ public final class PidNamespaces {
+@@ -101,6 +101,27 @@ public final class PidNamespaces {
          return tid;
      }
  
-+    // AHL: thread TID as the processes of process CALLER's pid namespace name it, as this process sees it: a thread of the
-+    // caller, else of another process of that namespace (an app's other processes and its isolated ones share its
-+    // sandbox' namespace); TID itself where the caller shares this process' namespace or its namespace has no such thread
++    // threadOfCaller for the caller and the other processes of its pid namespace.
 +    public static int threadOfCallerNamespace(int caller, int tid) {
 +        final int own = threadOfCaller(caller, tid);
 +        if (own != tid) return own;
@@ -109,21 +111,17 @@ index f7091fa..c3cfce3 100644
 +        return tid;
 +    }
 +
-     // AHL: the number process PID (as this process sees it) has in its own (innermost) pid namespace
      public static int innerPid(int pid) {
          final int[] n = nsPids("/proc/" + pid + "/status");
+         return n == null ? pid : n[n.length - 1];
 diff --git a/services/core/java/com/android/server/power/hint/HintManagerService.java b/services/core/java/com/android/server/power/hint/HintManagerService.java
 index 9a939f6..0c218ab 100644
 --- a/services/core/java/com/android/server/power/hint/HintManagerService.java
 +++ b/services/core/java/com/android/server/power/hint/HintManagerService.java
-@@ -1270,12 +1270,16 @@ public final class HintManagerService extends SystemService {
+@@ -1270,11 +1270,13 @@ public final class HintManagerService extends SystemService {
      }
  
-     // AHL: the caller's threads by the numbers it names them in its own pid namespace (Process.myTid() there), as this process
--    // sees them (PidNamespaces.threadOfCaller); a number that names none of its threads stays and fails checkTidValid
-+    // sees them: its own and those of the other processes of its namespace, which are its app's (its other processes and
-+    // its isolated ones, PidNamespaces.threadOfCallerNamespace); a number that names no thread there stays and fails
-+    // checkTidValid
+     // The caller's tids of its own pid namespace as this process sees them.
      private static int[] tidsOfCaller(int[] tids) {
          if (tids == null) return null;
          final int caller = Binder.getCallingPid();
@@ -135,12 +133,11 @@ index 9a939f6..0c218ab 100644
          return r;
      }
  
-@@ -1294,6 +1298,11 @@ public final class HintManagerService extends SystemService {
+@@ -1294,6 +1296,10 @@ public final class HintManagerService extends SystemService {
              Process.readProcLines("/proc/" + tid + "/status", procStatusKeys, output);
              int uidOfThreadId = (int) output[0];
              int pidOfThreadId = (int) output[1];
-+            // AHL: the uid the thread's process was started for (Process.getUidForPid: the system's record of the start);
-+            // the kernel's is that of its sandbox
++            // The kernel's uid is the sandbox's.
 +            if (pidOfThreadId > 0) {
 +                uidOfThreadId = Process.getUidForPid(pidOfThreadId);
 +            }
