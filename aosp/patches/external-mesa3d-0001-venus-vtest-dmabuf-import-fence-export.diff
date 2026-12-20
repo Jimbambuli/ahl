@@ -1,3 +1,11 @@
+venus: vtest dmabuf import and sync_file export
+
+Venus over vtest could neither import a dmabuf of the client nor export a
+fence, which Android's buffers and its sync fences need. vtest protocol
+version 5 adds VCMD_RESOURCE_IMPORT_BLOB (a client dmabuf becomes a HOST3D
+blob resource of its context), and a binary sync exports the server's
+sync_file of the submit that signals it.
+
 diff --git a/src/virtio/vtest/vtest_protocol.h b/src/virtio/vtest/vtest_protocol.h
 index 1bd515c..247ac18 100644
 --- a/src/virtio/vtest/vtest_protocol.h

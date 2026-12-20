@@ -1,13 +1,21 @@
+libselinux: SELinux decisions in user space from AOSP's compiled policy
+
+On a Linux kernel that does not carry AOSP's policy, with AHL_SELINUX_POLICY
+naming the compiled policy, selinux_check_access, string_to_security_class
+and security_compute_create follow it through libsepol (loaded on first use),
+and getcon answers the context the starter set in AHL_SELINUX_CONTEXT. A
+configured policy that cannot be loaded denies every access; restorecon
+leaves the files, which carry no labels of it.
+
 diff --git a/libselinux/Android.bp b/libselinux/Android.bp
 index cc63b56..778cb32 100644
 --- a/libselinux/Android.bp
 +++ b/libselinux/Android.bp
-@@ -125,12 +125,23 @@ cc_defaults {
+@@ -125,12 +125,22 @@ cc_defaults {
                  ],
              },
  
-+            // AHL: the policy in user space for the world's processes, all of them with the shared library (a static
-+            // user, init's first stage, does not have libdl)
++            // only in the shared library: a static user (init's first stage) has no libdl
              shared: {
 +                cflags: [
 +                    "-DAHL_USERSPACE_POLICY",
@@ -22,7 +30,7 @@ index cc63b56..778cb32 100644
 -            system_shared_libs: ["libc"],
 +            system_shared_libs: [
 +                "libc",
-+                "libdl", // android_ahl_policy.c: libsepol on first use
++                "libdl", // libsepol on first use
 +            ],
          },
      },
@@ -32,19 +40,11 @@ new file mode 100644
 index 0000000..73fe7cd
 --- /dev/null
 +++ b/libselinux/src/android/android_ahl_policy.c
-@@ -0,0 +1,170 @@
+@@ -0,0 +1,162 @@
 +/*
-+ * AHL: SELinux decisions in user space from AOSP's compiled policy.
-+ *
-+ * AHL runs AOSP's native services on a Linux kernel that does not carry AOSP's policy: SELinux is off (then
-+ * selinux_check_access allows everything) or the host enforces its own policy (which knows no Android contexts).
-+ * When the environment variable AHL_SELINUX_POLICY names AOSP's compiled policy, selinux_check_access decides with
-+ * that policy through libsepol (loaded on first use, only then), and getcon of the own process answers the context its
-+ * starter gave it in AHL_SELINUX_CONTEXT, as init gives a service its domain. Both come from the process' starter: a
-+ * process that decides access (the service manager's role, a native service) gets them. A configured policy that cannot
-+ * be loaded denies every access. The starter of the native services (init's role) also computes their domains with it:
-+ * string_to_security_class names the policy's classes and security_compute_create follows its type transitions. The
-+ * world's files carry no labels of the policy: restorecon leaves them as they are (the kernel's own labels, if any).
++ * SELinux decisions in user space from AOSP's compiled policy, for a kernel that does not carry it:
++ * the policy AHL_SELINUX_POLICY names, the own context AHL_SELINUX_CONTEXT, both set by the
++ * process' starter. A configured policy that cannot be loaded denies every access.
 + */
 +
 +#include <dlfcn.h>
@@ -213,7 +213,7 @@ index 0000000..95c769c
 +
 +#include <stdint.h>
 +
-+/* AHL: SELinux decisions in user space from AOSP's compiled policy (android_ahl_policy.c) */
++/* SELinux decisions in user space from AOSP's compiled policy */
 +
 +/* nonzero when AHL_SELINUX_POLICY configures them */
 +int ahl_policy_active(void);
@@ -244,7 +244,7 @@ index 9339e8a..5b6c6ca 100644
  int selinux_android_restorecon(const char *file, unsigned int flags)
  {
 +#ifdef AHL_USERSPACE_POLICY
-+	/* AOSP's policy decides in user space (android_ahl_policy.c): the files carry no labels of it to restore */
++	/* the files carry no labels of the policy in user space */
 +	if (ahl_policy_active())
 +		return 0;
 +#endif

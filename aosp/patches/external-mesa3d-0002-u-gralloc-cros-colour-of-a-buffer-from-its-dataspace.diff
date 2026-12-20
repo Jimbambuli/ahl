@@ -1,3 +1,10 @@
+u_gralloc/cros: the colour of a buffer from its dataspace
+
+The YUV colour space and range of a buffer come from its dataspace, which CrOS
+gralloc keeps in the buffer's metadata (perform op GET_DATASPACE), as the
+mapper's dataspace gives them. An older CrOS gralloc without the op, or a
+buffer without a dataspace, gets BT.601 narrow range as before.
+
 diff --git a/src/util/u_gralloc/u_gralloc_cros_api.c b/src/util/u_gralloc/u_gralloc_cros_api.c
 --- a/src/util/u_gralloc/u_gralloc_cros_api.c
 +++ b/src/util/u_gralloc/u_gralloc_cros_api.c
@@ -9,16 +16,11 @@ diff --git a/src/util/u_gralloc/u_gralloc_cros_api.c b/src/util/u_gralloc/u_gral
  
  struct cros_gralloc0_buffer_info {
     uint32_t drm_fourcc;
-@@ -71,6 +72,58 @@
+@@ -71,6 +72,50 @@
     return -EINVAL;
  }
  
-+/* The buffer's dataspace, as CrOS gralloc keeps it in the buffer's metadata
-+ * (perform op GET_DATASPACE): the YUV colour space and range as the mapper's
-+ * dataspace gives them (u_gralloc_imapper5_api.c). An older CrOS gralloc has
-+ * no such op, a buffer may have no dataspace (0): then BT.601, narrow range,
-+ * as u_gralloc_get_buffer_color_info without a backend's op.
-+ */
++/* As u_gralloc_imapper5_api.c; without a dataspace BT.601, narrow range. */
 +static int
 +cros_get_buffer_color_info(struct u_gralloc *gralloc,
 +                           struct u_gralloc_buffer_handle *hnd,
@@ -37,10 +39,7 @@ diff --git a/src/util/u_gralloc/u_gralloc_cros_api.c b/src/util/u_gralloc/u_gral
 +
 +   switch (dataspace & HAL_DATASPACE_STANDARD_MASK) {
 +   case HAL_DATASPACE_STANDARD_BT709:
-+   /* BT.601 primaries with the "unadjusted" matrix (KR 0.222, KB 0.071 and
-+    * KR 0.212, KB 0.087): what a stream with BT.709's matrix and no primaries
-+    * of its own decodes to (ColorUtils); the nearest model is BT.709's
-+    */
++   /* what a stream with BT.709's matrix and no primaries decodes to (ColorUtils) */
 +   case HAL_DATASPACE_STANDARD_BT601_625_UNADJUSTED:
 +   case HAL_DATASPACE_STANDARD_BT601_525_UNADJUSTED:
 +      out->yuv_color_space = __DRI_YUV_COLOR_SPACE_ITU_REC709;
@@ -68,7 +67,7 @@ diff --git a/src/util/u_gralloc/u_gralloc_cros_api.c b/src/util/u_gralloc/u_gral
  static int
  cros_get_front_rendering_usage(struct u_gralloc *gralloc, uint64_t *out_usage)
  {
-@@ -121,6 +174,7 @@
+@@ -121,6 +166,7 @@
     }
  
     gr->base.ops.get_buffer_basic_info = cros_get_buffer_info;
