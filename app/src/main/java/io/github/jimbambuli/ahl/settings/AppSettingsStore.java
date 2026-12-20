@@ -56,6 +56,16 @@ final class AppSettingsStore {
         return b == null ? null : b.getString("autostart");
     }
 
+    /** «Verbose logs»: everything logged; null: not known (an older runtime, or not here). */
+    Boolean verboseLogs(String starter) {
+        Bundle b = call("get", starter, null);
+        return b == null || !b.containsKey("logs") ? null : (Boolean) "verbose".equals(b.getString("logs"));
+    }
+
+    void verboseLogs(String starter, boolean on) {
+        put(starter, "logs", on ? "verbose" : null);
+    }
+
     /** The splash screen while the world starts (ahl reads it before the start); null: not known (an older runtime). */
     Boolean splash(String starter) {
         Bundle b = call("get", starter, null);

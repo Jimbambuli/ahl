@@ -351,6 +351,8 @@
     <string name="report_app">Foutrapport van %1$s maken</string>
     <string name="report_world">Foutrapport van AHL maken</string>
     <string name="report_world_text">Zonder app: de versies, de functies van het systeem, de geïnstalleerde apps, de logboeken van AHL en zijn eigen crashes.</string>
+    <string name="verbose_logs">Uitgebreide logs</string>
+    <string name="verbose_logs_hint">Alles wat Android en AHL loggen. Uit: alleen waarschuwingen, fouten en crashes, en het log van elke app van deze en de vorige run, hoogstens 2 MB.</string>
     <string name="trouble_log">Log</string>
     <string name="trouble_log_filter">Filter</string>
     <string name="trouble_log_copy">Kopiëren</string>

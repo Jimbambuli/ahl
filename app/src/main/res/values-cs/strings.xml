@@ -351,6 +351,8 @@
     <string name="report_app">Vytvořit hlášení o chybě pro %1$s</string>
     <string name="report_world">Vytvořit hlášení o chybě pro AHL</string>
     <string name="report_world_text">Bez aplikace: verze, funkce systému, nainstalované aplikace, protokoly AHL a jeho vlastní pády.</string>
+    <string name="verbose_logs">Podrobné logy</string>
+    <string name="verbose_logs_hint">Vše, co Android a AHL zaznamenávají. Vypnuto: jen varování, chyby a pády a log každé aplikace z tohoto a předchozího běhu, nejvýše 2 MB.</string>
     <string name="trouble_log">Log</string>
     <string name="trouble_log_filter">Filtr</string>
     <string name="trouble_log_copy">Kopírovat</string>

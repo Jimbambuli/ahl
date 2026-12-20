@@ -357,6 +357,8 @@
     <string name="report_app">Create error report of %1$s</string>
     <string name="report_world">Create error report of AHL</string>
     <string name="report_world_text">Without an app: the versions, the system\'s features, the installed apps, the logs of AHL and its own crashes.</string>
+    <string name="verbose_logs">Verbose logs</string>
+    <string name="verbose_logs_hint">Everything Android and AHL log. Off: only warnings, errors and crashes, and each app\'s log of this run and the one before, at most 2 MB.</string>
     <string name="trouble_log">Log</string>
     <string name="trouble_log_filter">Filter</string>
     <string name="trouble_log_copy">Copy</string>

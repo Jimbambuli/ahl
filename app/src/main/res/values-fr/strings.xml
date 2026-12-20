@@ -351,6 +351,8 @@
     <string name="report_app">Créer un rapport d\'erreur de %1$s</string>
     <string name="report_world">Créer un rapport d\'erreur d\'AHL</string>
     <string name="report_world_text">Sans application : les versions, les fonctionnalités du système, les applications installées, les journaux d\'AHL et ses propres plantages.</string>
+    <string name="verbose_logs">Journaux détaillés</string>
+    <string name="verbose_logs_hint">Tout ce que journalisent Android et AHL. Désactivé : seulement les avertissements, les erreurs et les plantages, et le journal de chaque app de cette exécution et de la précédente, 2 Mo au plus.</string>
     <string name="trouble_log">Journal</string>
     <string name="trouble_log_filter">Filtre</string>
     <string name="trouble_log_copy">Copier</string>

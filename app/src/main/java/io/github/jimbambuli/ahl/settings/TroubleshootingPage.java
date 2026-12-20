@@ -70,6 +70,15 @@ final class TroubleshootingPage extends Page {
                 a.getString(R.string.report_text), v -> a.createReport(pkg));
         Ui.next(r, R.id.report_world, a.getString(R.string.report_world), a.getString(R.string.report_world_text),
                 v -> a.createReport(null));
+        PerformancePage.measure.execute(() -> {
+            Boolean verbose = a.settings.verboseLogs(a.getPackageName());
+            a.ui.post(() -> {
+                if (verbose == null || a.page() != this) return;
+                ((View) Ui.toggle(r, a.getString(R.string.verbose_logs), a.getString(R.string.verbose_logs_hint), verbose,
+                        on -> MainActivity.config.execute(() -> a.settings.verboseLogs(a.getPackageName(), on))).getParent())
+                        .setId(R.id.verbose_logs);
+            });
+        });
 
         if (pkg != null) {
             Ui.heading(column, R.string.trouble_crashes);

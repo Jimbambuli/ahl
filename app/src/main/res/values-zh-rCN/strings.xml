@@ -351,6 +351,8 @@
     <string name="report_app">创建 %1$s 的错误报告</string>
     <string name="report_world">创建 AHL 的错误报告</string>
     <string name="report_world_text">不含应用：版本、系统的功能、已安装的应用、AHL 的日志及其自身的崩溃。</string>
+    <string name="verbose_logs">详细日志</string>
+    <string name="verbose_logs_hint">Android 和 AHL 记录的全部内容。关闭：仅警告、错误和崩溃，以及每个应用本次和上次运行的日志，最多 2 MB。</string>
     <string name="trouble_log">日志</string>
     <string name="trouble_log_filter">筛选</string>
     <string name="trouble_log_copy">复制</string>

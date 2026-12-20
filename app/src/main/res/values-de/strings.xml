@@ -351,6 +351,8 @@
     <string name="report_app">Fehlerbericht zu %1$s erstellen</string>
     <string name="report_world">Fehlerbericht zu AHL erstellen</string>
     <string name="report_world_text">Ohne App: die Versionen, die Systemfunktionen, die installierten Apps, die Protokolle von AHL und seine eigenen Abstürze.</string>
+    <string name="verbose_logs">Ausführliche Logs</string>
+    <string name="verbose_logs_hint">Alles, was Android und AHL protokollieren. Aus: nur Warnungen, Fehler und Abstürze, und das Log jeder App von diesem und dem vorherigen Lauf, höchstens 2 MB.</string>
     <string name="trouble_log">Log</string>
     <string name="trouble_log_filter">Filter</string>
     <string name="trouble_log_copy">Kopieren</string>
