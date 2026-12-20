@@ -8,7 +8,16 @@
 // there, its wheel (REL_WHEEL_HI_RES, REL_HWHEEL_HI_RES) scrolls there (patch frameworks-native-0029, §9). A third
 // device is a touch screen of two fingers (multi-touch with slots, AOSP's MultiTouchInputMapper): the bridge puts them around
 // the pointer for the desktop's touch gestures, a touchpad's pinch and the mouse's shortcuts (Ctrl + wheel), so an app sees
-// two fingers on a touch screen. Like AOSP's EventHub it also reports the
+// two fingers on a touch screen. The desktop's own touch screen (the seat's wl_touch) is a fourth device, a multi-touch screen
+// of kTouchSlots slots that exists while the seat has touch (as a touch screen plugged in and out): its points are where the
+// desktop's fingers are on Android's windows, at the compositor's times, a sequence the compositor takes for itself a palm
+// (MT_TOOL_PALM: the reader cancels those pointers, ACTION_CANCEL). A fifth device is the seat's mouse as a relative mouse
+// (CursorInputMapper) for Pointer Capture (View.requestPointerCapture): the reader's capture state comes to this library as
+// the listener between the reader and the next stage (frameworks-native-0048) and goes to the bridge, which then locks the
+// desktop's pointer on the focused window and sends its relative motion, buttons and wheel on this device (the reader's
+// SOURCE_MOUSE_RELATIVE); without capture it is silent. When the desktop ends the lock (the user's Escape, the compositor's
+// own end), the bridge says so and the capture ends as the reader ends one (the dispatcher tells the app). Like AOSP's
+// EventHub it also reports the
 // virtual keyboard (VIRTUAL_KEYBOARD_ID, Virtual.kcm) that KeyCharacterMap.load(VIRTUAL_KEYBOARD) and key injection use.
 // Nothing here needs /dev/input, epoll wake ups or CAP_BLOCK_SUSPEND: AOSP's EventHub is never made.
 // The mouse tool is an absolute mouse (frameworks-native-0032): PointerChoreographer gives it a pointer, whose controller this
@@ -27,6 +36,8 @@
 // elsewhere is dropped, and the reader told so (SYN_DROPPED: it lets go of the buttons held and centres the axes,
 // frameworks-native-0034).
 #include <EventHub.h>
+#include <InputListener.h>
+#include <NotifyArgs.h>
 #include <PointerControllerInterface.h>
 #include <SpriteIcon.h>
 #include <android-base/logging.h>
@@ -53,6 +64,7 @@
 #include <cmath>
 #include <cstring>
 #include <fstream>
+#include <functional>
 #include <sstream>
 #include <mutex>
 #include <set>
@@ -69,12 +81,16 @@ struct WireEvent {
 };
 
 constexpr int32_t kTouch = 1, kKeyboard = 2, kGestures = 3, kVirtual = ReservedInputDeviceId::VIRTUAL_KEYBOARD_ID;
+constexpr int32_t kTouchScreen = 4, kRelative = 5;   // the desktop's touch screen (while the seat has one), the relative mouse
 constexpr int32_t kGestureSlots = 2;   // the gesture touch screen's fingers
+constexpr int32_t kTouchSlots = 10;    // the desktop's touch screen's (Android's MAX_POINTERS is 16)
 // the seat itself: its keyboard focus is on a window of Android's (type kSeatFocus, value 1) or elsewhere (0)
 constexpr int32_t kSeat = 0, kSeatFocus = 1;
 // ... the seat's keyboard: the desktop's keymap (type kSeatKeymap, code its wl_keyboard format, value its size, the descriptor
 // with the message; value 0: the seat has no keyboard) and its layout in use (type kSeatLayout, value the xkb group)
 constexpr int32_t kSeatKeymap = 2, kSeatLayout = 3;
+// ... whether the seat has touch (type kSeatTouch, value 1 or 0), and the desktop's end of Pointer Capture (type kSeatCaptureEnd)
+constexpr int32_t kSeatTouch = 4, kSeatCaptureEnd = 5;
 constexpr int32_t kXkbV1 = 1;   // WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1
 // The name the keyboard's key character map is loaded under (KeyCharacterMap::getLoadFileName, in the InputDevice of every
 // process): this prefix and the desktop's name of the layout. KeyboardLayoutManager takes a keyboard of such a map as set up,
@@ -92,6 +108,8 @@ struct WirePointer {
     int32_t width, height, hotX, hotY;
 };
 constexpr int32_t kHidden = 0, kDefault = 1, kOwnBitmap = -1;
+// ... or Pointer Capture's state (shape kCapture, width the reader's PointerCaptureMode: 0 none, else captured)
+constexpr int32_t kCapture = -2;
 
 // PointerIcon's types as the desktop's shapes (the names of cursor-shape-v1, as CSS cursors). Types without a shape of their
 // own (HANDWRITING) are the default pointer.
@@ -147,6 +165,12 @@ public:
         mGesturesId.name = "AHL Wayland gestures";
         mGesturesId.descriptor = "ahl-wayland-gestures";
         mGesturesId.location = "wayland-seat/gestures";
+        mTouchScreenId.name = "AHL Wayland touch screen";
+        mTouchScreenId.descriptor = "ahl-wayland-touchscreen";
+        mTouchScreenId.location = "wayland-seat/touch";
+        mRelativeId.name = "AHL Wayland relative pointer";
+        mRelativeId.descriptor = "ahl-wayland-relative-pointer";
+        mRelativeId.location = "wayland-seat/relative-pointer";
         if (mKeyMap.load(mKeyboardId, nullptr) != OK) LOG(ERROR) << "event hub source: no key map (Generic.kl/kcm)";
         std::ifstream generic(mKeyMap.keyCharacterMapFile);
         std::stringstream text;
@@ -160,6 +184,7 @@ public:
         if (mVirtualMap.load(mVirtualId, nullptr) != OK) LOG(ERROR) << "event hub source: no key map (Virtual.kcm)";
         mTouchConfig.addProperty("touch.deviceType", "touchScreen");
         mGesturesConfig.addProperty("touch.deviceType", "touchScreen");
+        mTouchScreenConfig.addProperty("touch.deviceType", "touchScreen");
         LOG(INFO) << "event hub source: " << path << ", touch screen " << mWidth << "x" << mHeight
                   << ", a keyboard with the desktop's keymap when the bridge has one";
         mEvdev = std::make_unique<EventHub>();
@@ -172,7 +197,9 @@ public:
     ftl::Flags<InputDeviceClass> getDeviceClasses(RawDeviceId id) const override {
         if (evdev(id)) return mEvdev->getDeviceClasses(id - kEvdev);
         if (id == kTouch) return InputDeviceClass::TOUCH;
-        if (id == kGestures) return ftl::Flags<InputDeviceClass>(InputDeviceClass::TOUCH) | InputDeviceClass::TOUCH_MT;
+        if (id == kGestures || id == kTouchScreen)
+            return ftl::Flags<InputDeviceClass>(InputDeviceClass::TOUCH) | InputDeviceClass::TOUCH_MT;
+        if (id == kRelative) return InputDeviceClass::CURSOR;
         if (id == kKeyboard) return ftl::Flags<InputDeviceClass>(InputDeviceClass::KEYBOARD) | InputDeviceClass::ALPHAKEY;
         if (id == kVirtual)
             return ftl::Flags<InputDeviceClass>(InputDeviceClass::KEYBOARD) | InputDeviceClass::ALPHAKEY | InputDeviceClass::DPAD |
@@ -182,6 +209,7 @@ public:
     InputDeviceIdentifier getDeviceIdentifier(RawDeviceId id) const override {
         if (evdev(id)) return mEvdev->getDeviceIdentifier(id - kEvdev);
         return id == kTouch ? mTouchId : id == kGestures ? mGesturesId : id == kKeyboard ? mKeyboardId
+                : id == kTouchScreen ? mTouchScreenId : id == kRelative ? mRelativeId
                 : id == kVirtual ? mVirtualId : InputDeviceIdentifier();
     }
     int32_t getDeviceControllerNumber(RawDeviceId id) const override {
@@ -191,15 +219,19 @@ public:
         if (evdev(id)) return mEvdev->getConfiguration(id - kEvdev);
         if (id == kTouch) return mTouchConfig;
         if (id == kGestures) return mGesturesConfig;
+        if (id == kTouchScreen) return mTouchScreenConfig;
         return std::nullopt;
     }
     std::optional<RawAbsoluteAxisInfo> getAbsoluteAxisInfo(RawDeviceId id, int axis) const override {
         if (evdev(id)) return mEvdev->getAbsoluteAxisInfo(id - kEvdev, axis);
-        if (id == kGestures) {   // the axes of the touch screen's (the display's)
+        if (id == kGestures || id == kTouchScreen) {   // the axes of the touch screen's (the display's)
             if (axis == ABS_MT_POSITION_X) return RawAbsoluteAxisInfo{.minValue = 0, .maxValue = mWidth - 1};
             if (axis == ABS_MT_POSITION_Y) return RawAbsoluteAxisInfo{.minValue = 0, .maxValue = mHeight - 1};
-            if (axis == ABS_MT_SLOT) return RawAbsoluteAxisInfo{.minValue = 0, .maxValue = kGestureSlots - 1};
+            if (axis == ABS_MT_SLOT)
+                return RawAbsoluteAxisInfo{.minValue = 0, .maxValue = (id == kGestures ? kGestureSlots : kTouchSlots) - 1};
             if (axis == ABS_MT_TRACKING_ID) return RawAbsoluteAxisInfo{.minValue = 0, .maxValue = 0xffff};
+            // (a finger, or a palm: the compositor took the sequence)
+            if (axis == ABS_MT_TOOL_TYPE && id == kTouchScreen) return RawAbsoluteAxisInfo{.minValue = 0, .maxValue = MT_TOOL_PALM};
             return std::nullopt;
         }
         if (id != kTouch) return std::nullopt;
@@ -209,11 +241,12 @@ public:
     }
     bool hasRelativeAxis(RawDeviceId id, int axis) const override {   // the pointer's wheel (CursorScrollAccumulator)
         if (evdev(id)) return mEvdev->hasRelativeAxis(id - kEvdev, axis);
-        return id == kTouch && (axis == REL_WHEEL || axis == REL_HWHEEL || axis == REL_WHEEL_HI_RES || axis == REL_HWHEEL_HI_RES);
+        const bool wheel = axis == REL_WHEEL || axis == REL_HWHEEL || axis == REL_WHEEL_HI_RES || axis == REL_HWHEEL_HI_RES;
+        return (id == kTouch && wheel) || (id == kRelative && (wheel || axis == REL_X || axis == REL_Y));
     }
     bool hasInputProperty(RawDeviceId id, int property) const override {
         if (evdev(id)) return mEvdev->hasInputProperty(id - kEvdev, property);
-        return (id == kTouch || id == kGestures) && property == INPUT_PROP_DIRECT;
+        return (id == kTouch || id == kGestures || id == kTouchScreen) && property == INPUT_PROP_DIRECT;
     }
     bool hasMscEvent(RawDeviceId id, int mscEvent) const override {
         return evdev(id) && mEvdev->hasMscEvent(id - kEvdev, mscEvent);
@@ -255,6 +288,7 @@ public:
             events.push_back({.when = now, .deviceId = kTouch, .type = DEVICE_ADDED});
             events.push_back({.when = now, .deviceId = kKeyboard, .type = DEVICE_ADDED});
             events.push_back({.when = now, .deviceId = kGestures, .type = DEVICE_ADDED});
+            events.push_back({.when = now, .deviceId = kRelative, .type = DEVICE_ADDED});
             events.push_back({.when = now, .deviceId = kVirtual, .type = DEVICE_ADDED});
             return events;
         }
@@ -267,6 +301,7 @@ public:
             mClient.reset(accept4(mListen.get(), nullptr, nullptr, SOCK_CLOEXEC | SOCK_NONBLOCK));
             LOG(INFO) << "event hub source: the bridge connected";
             sendPointerLocked();
+            if (mCapture != 0) sendCaptureLocked();
         }
         if (mClient.ok() && (p[2].revents & (POLLIN | POLLHUP))) {
             WireEvent w[64];
@@ -287,6 +322,7 @@ public:
                 mClient.reset();
                 seatFocus(false);   // with it the seat
                 keysLeft(events, systemTime(SYSTEM_TIME_MONOTONIC));
+                touchScreen(events, false, systemTime(SYSTEM_TIME_MONOTONIC));
             }
             const nsecs_t read = systemTime(SYSTEM_TIME_MONOTONIC);
             for (size_t i = 0; n > 0 && i < static_cast<size_t>(n) / sizeof(WireEvent); i++) {
@@ -296,7 +332,11 @@ public:
                 }
                 if (w[i].device == kSeat && w[i].type == kSeatKeymap) keymap(events, w[i], std::move(received));
                 if (w[i].device == kSeat && w[i].type == kSeatLayout) layout(events, w[i].value);
-                if (w[i].device != kTouch && w[i].device != kKeyboard && w[i].device != kGestures) continue;
+                if (w[i].device == kSeat && w[i].type == kSeatTouch) touchScreen(events, w[i].value != 0, w[i].when);
+                if (w[i].device == kSeat && w[i].type == kSeatCaptureEnd) captureEnd();
+                if (w[i].device != kTouch && w[i].device != kKeyboard && w[i].device != kGestures && w[i].device != kRelative &&
+                    (w[i].device != kTouchScreen || !mTouchScreen))
+                    continue;
                 if (w[i].type == EV_KEY && w[i].device == kKeyboard) {
                     std::scoped_lock l(mLock);
                     if (w[i].value) mDown.insert(w[i].code); else mDown.erase(w[i].code);
@@ -358,12 +398,12 @@ public:
     }
     std::optional<int32_t> getAbsoluteAxisValue(RawDeviceId id, int32_t axis) const override {
         if (evdev(id)) return mEvdev->getAbsoluteAxisValue(id - kEvdev, axis);
-        if (id == kGestures && axis == ABS_MT_SLOT) return 0;   // (the reader's state at its start: slot 0, no finger)
+        if ((id == kGestures || id == kTouchScreen) && axis == ABS_MT_SLOT) return 0;   // (the reader's state at its start: slot 0, no finger)
         return std::nullopt;
     }
     base::Result<std::vector<int32_t>> getMtSlotValues(RawDeviceId id, int32_t axis, size_t slotCount) const override {
         if (evdev(id)) return mEvdev->getMtSlotValues(id - kEvdev, axis, slotCount);
-        if (id != kGestures) return base::ResultError("no multi-touch", NAME_NOT_FOUND);
+        if (id != kGestures && id != kTouchScreen) return base::ResultError("no multi-touch", NAME_NOT_FOUND);
         // as EVIOCGMTSLOTS: the axis, then its value in each slot; at the reader's start (or reset) no finger is down
         std::vector<int32_t> values(slotCount + 1, axis == ABS_MT_TRACKING_ID ? -1 : 0);
         values[0] = axis;
@@ -385,6 +425,7 @@ public:
         // the touch screen's: BTN_TOUCH (SingleTouchInputMapper), the mouse tool and the mouse's buttons (TouchButtonAccumulator,
         // CursorButtonAccumulator)
         if (id == kTouch) return scanCode == BTN_TOUCH || scanCode == BTN_TOOL_MOUSE || (scanCode >= BTN_MOUSE && scanCode <= BTN_TASK);
+        if (id == kRelative) return scanCode >= BTN_MOUSE && scanCode <= BTN_TASK;   // (CursorButtonAccumulator)
         return id == kKeyboard && scanCode > 0 && scanCode < BTN_MISC;
     }
     bool hasKeyCode(RawDeviceId id, int32_t keyCode) const override {
@@ -449,10 +490,22 @@ public:
         mPixels = std::move(pixels);
         sendPointerLocked();
     }
+    // the reader's Pointer Capture (its listener, the reader's thread): to the bridge now and to one that connects later
+    void capture(int32_t mode) {
+        std::scoped_lock l(mClientLock);
+        if (mode == mCapture) return;
+        mCapture = mode;
+        LOG(INFO) << "event hub source: Pointer Capture " << (mode != 0 ? "on" : "off");
+        sendCaptureLocked();
+        sendPointerLocked();   // hidden meanwhile, then the controller's again
+    }
+    // what ends a capture as the reader would (ReaderListener::end), called on the reader's thread
+    void setCaptureEnd(std::function<void()> end) { mEndCapture = std::move(end); }
 
     bool isDeviceEnabled(RawDeviceId id) const override {
         if (evdev(id)) return mEvdev->isDeviceEnabled(id - kEvdev);
-        return id == kTouch || id == kKeyboard || id == kGestures || id == kVirtual;
+        return id == kTouch || id == kKeyboard || id == kGestures || id == kVirtual || id == kRelative ||
+                (id == kTouchScreen && mTouchScreen);
     }
     status_t enableDevice(RawDeviceId id) override { return evdev(id) ? mEvdev->enableDevice(id - kEvdev) : OK; }
     status_t disableDevice(RawDeviceId id) override { return evdev(id) ? mEvdev->disableDevice(id - kEvdev) : OK; }
@@ -724,12 +777,34 @@ private:
         return u < 0x20 || u == 0x7f || u > 0xffff ? 0 : static_cast<char16_t>(u);
     }
 
+    // The seat's touch came or went: the touch screen comes or goes with it (fingers on it go with the device, as the reader
+    // lets go of a device's pointers when it is removed)
+    void touchScreen(std::vector<RawEvent>& events, bool on, nsecs_t when) {
+        if (on == mTouchScreen) return;
+        mTouchScreen = on;
+        LOG(INFO) << "event hub source: the seat " << (on ? "has" : "has no") << " touch: the touch screen " << (on ? "comes" : "goes");
+        events.push_back({.when = when, .deviceId = kTouchScreen, .type = on ? DEVICE_ADDED : DEVICE_REMOVED});
+    }
+    // the desktop ended the lock of Pointer Capture (the user's Escape, or the compositor ended it)
+    void captureEnd() {
+        LOG(INFO) << "event hub source: the desktop ended Pointer Capture";
+        if (mEndCapture) mEndCapture();
+    }
+    void sendCaptureLocked() {
+        if (!mClient.ok()) return;
+        WirePointer w{.shape = kCapture, .width = mCapture};
+        if (send(mClient.get(), &w, sizeof(w), MSG_NOSIGNAL) < 0) PLOG(WARNING) << "event hub source: Pointer Capture to the bridge";
+    }
+
+    // The controller's pointer; while the reader captures the pointer the desktop's stays hidden (AOSP fades it at the capture,
+    // a mouse event meanwhile, the mouse tool's release of a button held since before it, would unfade it)
     void sendPointerLocked() {
         if (!mClient.ok()) return;
-        iovec v{.iov_base = &mPointer, .iov_len = sizeof(mPointer)};
+        WirePointer w = mCapture != 0 ? WirePointer{.shape = kHidden} : mPointer;
+        iovec v{.iov_base = &w, .iov_len = sizeof(w)};
         alignas(cmsghdr) char control[CMSG_SPACE(sizeof(int))] = {};
         msghdr m{.msg_iov = &v, .msg_iovlen = 1};
-        if (mPointer.shape == kOwnBitmap && mPixels.ok()) {
+        if (w.shape == kOwnBitmap && mPixels.ok()) {
             m.msg_control = control;
             m.msg_controllen = sizeof(control);
             cmsghdr* c = CMSG_FIRSTHDR(&m);
@@ -748,9 +823,12 @@ private:
     base::unique_fd mClient;
     WirePointer mPointer{.shape = kDefault};
     base::unique_fd mPixels;
-    InputDeviceIdentifier mKeyboardId, mTouchId, mGesturesId, mVirtualId;
+    int32_t mCapture = 0;   // the reader's PointerCaptureMode (mClientLock)
+    std::function<void()> mEndCapture;
+    InputDeviceIdentifier mKeyboardId, mTouchId, mGesturesId, mTouchScreenId, mRelativeId, mVirtualId;
     KeyMap mKeyMap, mVirtualMap;
-    PropertyMap mTouchConfig, mGesturesConfig;
+    PropertyMap mTouchConfig, mGesturesConfig, mTouchScreenConfig;
+    bool mTouchScreen = false;   // the seat has touch: the touch screen is there (the reader's thread)
     bool mAdded = false;
     // the keyboard (the reader's thread): the desktop's keymap, its layout in use, the character map made of them
     std::string mGenericKcm, mKeymapText;
@@ -768,6 +846,41 @@ private:
 };
 
 EventHubSource* gSource = nullptr;   // the one InputManager made
+
+// The listener between the reader and the next stage (frameworks-native-0048): it hands everything on and tells the source
+// the reader's Pointer Capture. When the desktop ends the lock, it ends the capture as the reader ends one: a capture change
+// to "none" to the next stage (the dispatcher takes a reader's end of a capture at any sequence number, tells the app and
+// asks the reader to end its own, whose end then changes nothing)
+class ReaderListener : public InputListenerInterface {
+public:
+    explicit ReaderListener(InputListenerInterface& next) : mNext(next) {
+        if (gSource != nullptr) gSource->setCaptureEnd([this] { end(); });
+    }
+    void notifyInputDevicesChanged(const NotifyInputDevicesChangedArgs& a) override { mNext.notify(a); }
+    void notifyKey(const NotifyKeyArgs& a) override { mNext.notify(a); }
+    void notifyMotion(const NotifyMotionArgs& a) override { mNext.notify(a); }
+    void notifySwitch(const NotifySwitchArgs& a) override { mNext.notify(a); }
+    void notifySensor(const NotifySensorArgs& a) override { mNext.notify(a); }
+    void notifyVibratorState(const NotifyVibratorStateArgs& a) override { mNext.notify(a); }
+    void notifyDeviceReset(const NotifyDeviceResetArgs& a) override { mNext.notify(a); }
+    void notifyPointerCaptureChanged(const NotifyPointerCaptureChangedArgs& a) override {
+        mCaptured = a.request.isEnable();
+        if (gSource != nullptr) gSource->capture(static_cast<int32_t>(a.request.mode));
+        mNext.notify(a);
+    }
+
+private:
+    void end() {   // (the reader's thread, as the reader's own notifications)
+        if (!mCaptured) return;
+        mCaptured = false;
+        if (gSource != nullptr) gSource->capture(0);
+        mNext.notify(NotifyPointerCaptureChangedArgs(mIds.nextId(), systemTime(SYSTEM_TIME_MONOTONIC), PointerCaptureRequest()));
+    }
+
+    InputListenerInterface& mNext;
+    IdGenerator mIds{IdGenerator::Source::INPUT_READER};
+    bool mCaptured = false;
+};
 
 // The mouse's pointer, which the desktop draws (PointerChoreographer's controller of the absolute mouse): it follows the icon
 // the window under it chose, hides when it fades (an app's TYPE_NULL, typing) and shows again. Its position is the mouse's,
@@ -890,6 +1003,12 @@ private:
 extern "C" __attribute__((visibility("default"))) android::EventHubInterface* createEventHub() {
     android::gSource = new android::EventHubSource();
     return android::gSource;
+}
+
+// The reader's listener: the next stage's, with the reader's Pointer Capture for the bridge (frameworks-native-0048)
+extern "C" __attribute__((visibility("default"))) void createReaderListener(
+        android::InputListenerInterface& next, std::unique_ptr<android::InputListenerInterface>* out) {
+    *out = std::make_unique<android::ReaderListener>(next);
 }
 
 // The mouse's pointer is the desktop's; touch spots and a stylus's pointer stay the policy's (frameworks-native-0032)
