@@ -111,7 +111,7 @@ int main(int argc, char** argv) {
     GtkWidget* w = gtk_window_new(GTK_WINDOW_TOPLEVEL);
     gtk_window_set_title(GTK_WINDOW(w), "AHL");
     gtk_window_set_icon_name(GTK_WINDOW(w), "io.github.Jimbambuli.AHL");
-    gtk_window_set_decorated(GTK_WINDOW(w), FALSE);
+    gtk_window_set_titlebar(GTK_WINDOW(w), gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0));   /* drawn by GTK without a title bar: no decoration of the compositor */
     gtk_window_set_resizable(GTK_WINDOW(w), FALSE);
     gtk_window_set_type_hint(GTK_WINDOW(w), GDK_WINDOW_TYPE_HINT_SPLASHSCREEN);
     gtk_window_set_position(GTK_WINDOW(w), GTK_WIN_POS_CENTER);

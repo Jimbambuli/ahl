@@ -2,7 +2,7 @@
 #  - the world does not run: `ahl PACKAGE` (hello, installed before) shows it at once, before the world, with its steps (AHL_RUN/splash: start,
 #    services I N, app, done); it ends with the app's first window, the command after it; a screenshot of it
 #  - the world runs: none; AHL Settings' switch off (the starter's setting splash off): none, the start as before
-#  - the world does not start (bwrap fails here): the splash screen shows ahl's message until it is closed
+#  - the world does not start (its broker cannot write run/version here): the splash screen shows ahl's message until it is closed
 # Results in $O/summary.txt.
 export AHL_SPLASH=1
 ok=0; : > $O/summary.txt
@@ -46,14 +46,14 @@ watch off & WP=$!
 $CLI io.github.jimbambuli.ahl.hello > $O/start3.txt 2>&1; echo "rc $?" >> $O/start3.txt; sleep 1; touch $O/off.stop; wait $WP
 chk "switched off (the starter's splash off): none, the start as before" "grep -qx '$ST splash off' $AHL_HOME/broker/system/app-config && grep -q 'rc 0' $O/start3.txt && [ ! -s $O/off.seen ]"
 $CLI shell config put $ST splash >> $O/config.txt 2>&1; $CLI stop > /dev/null 2>&1
-# 4. the world does not start (bwrap fails): ahl's message on the splash screen until it is closed
-mkdir -p $O/nobwrap; printf '#!/bin/sh\nexit 1\n' > $O/nobwrap/bwrap; chmod +x $O/nobwrap/bwrap
+# 4. the world does not start (the broker cannot write run/version): ahl's message on the splash screen until it is closed
+rm -f $AHL_HOME/run/version; mkdir $AHL_HOME/run/version
 watch failed & WP=$!
-PATH=$O/nobwrap:$PATH $CLI io.github.jimbambuli.ahl.hello > $O/start4.txt 2>&1 & CP=$!
+$CLI io.github.jimbambuli.ahl.hello > $O/start4.txt 2>&1 & CP=$!
 for i in $(seq 300); do grep -qs '^error ' $F && break; sleep 0.1; done; sleep 2
 spectacle -b -n -f -o $O/shot-failed.png > /dev/null 2>&1
 kill -0 $CP 2> /dev/null && echo "waits" > $O/failed-wait.txt
-pkill -f "ahl_splash $F "; wait $CP; echo "rc $?" >> $O/start4.txt; sleep 1; touch $O/failed.stop; wait $WP
+pkill -f "ahl_splash $F "; wait $CP; echo "rc $?" >> $O/start4.txt; sleep 1; touch $O/failed.stop; wait $WP; rmdir $AHL_HOME/run/version
 cp $AHL_HOME/log/broker.log $O/broker-failed.log 2> /dev/null
 chk "the world does not start: the splash screen shows ahl's message, the command waits until it is closed" "grep -q '^error ' $O/failed.lines && [ -s $O/failed-wait.txt ] && ! grep -q 'rc 0' $O/start4.txt && [ \$(differs $O/shot-empty.png $O/shot-failed.png) -gt 5000 ]"
 cat $O/times.txt >> $O/summary.txt
