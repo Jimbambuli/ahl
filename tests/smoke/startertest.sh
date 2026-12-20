@@ -128,9 +128,11 @@ starter --es cmd debugapp --es on 0; chk "... off again" 'swait $SL $SN "ST debu
 # this session names no PipeWire (pkg.sh), so sound is one of them
 starter --es cmd selftest
 chk "self-test: what the world runs without (here no PipeWire: sound)" 'swait $SL $SN "ST selftest limits \[([a-z]+, )*sound" 10'
-# the error report (PZ I6): versions, self-test, apps, the logs of the last minutes; the user's home directory not in it
+# the error report (PZ I6) of the world (R36: a zip of the recordings' format): versions, self-test, apps, the broker's log; the
+# user's home directory not in it
 starter --es cmd report; R=$APPS/$S/ce/files/report.txt
-chk "error report: versions, limits, apps, the broker's log of the last minutes; no home directory" 'swait $SL $SN "ST report lines [0-9]+" 20 && grep -q "^\[ro.ahl.build" $R && grep -q "^limits \[" $R && grep -q "^$P 1.0 (1)" $R && grep -q "^# broker.log" $R && ! grep -qF "$HOME" $R'
+chk "error report: a zip of the recordings' format with versions, limits, apps, the broker's log; no home directory" 'swait $SL $SN "ST report lines [0-9]+" 20 && grep -q "^\[ro.ahl.build" $R && grep -q "^limits \[" $R && grep -q "^$P 1.0 (1)" $R && grep -q "^# ahl-[0-9-]*-report/broker-log.txt" $R \
+  && grep -q "\"format\": \"apk-starter-debug/1\"" $R && ! grep -qF "$HOME" $R'
 # an app's permissions: PermissionController's page in the starter's own task (no NEW_TASK; the stand-in's task is the home
 # task, which has no window of the desktop: Back to the starter is checked with the starter app's window, not here)
 tid() { grep -oE "ActivityRecord\{[^}]*$1[^}]* t[0-9]+\}" $2 | grep -oE "t[0-9]+\}$" | head -1; }

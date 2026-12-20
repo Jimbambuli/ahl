@@ -1,5 +1,8 @@
 #!/bin/bash
-# Smoke test "settingsui" (R32): AHL Settings' pages wide and narrow, Android's pages from them, the keyboard, screenshots.
+# Smoke test "settingsui" (R32, R36): AHL Settings' pages wide and narrow, Android's pages from them, the keyboard, screenshots;
+# the pages Performance and Troubleshooting with an app that draws and plays (perftest): their values, a crash with its
+# stack, the error report saved through the desktop's file dialog (a fake FileChooser portal, saveportal.py) without
+# personal data, restarting the world and clearing its cache from the page (the world anew on the same data, as ahl does).
 # Needs AHL_SETTINGS_APK. SETTINGSUI_OSM=1: probe of the online map (needs network, not part of the smoke part).
 # usage: settingsui.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
@@ -7,30 +10,42 @@ P=io.github.jimbambuli.ahl.settings; S=${AHL_SETTINGS_APK:-}; H0=io.github.jimba
 rm -f $O/steps.txt $O/links.txt $O/shot-*.png
 if [ ! -f "$S" ]; then echo "FAIL AHL Settings' APK (AHL_SETTINGS_APK) missing" >> $O/summary.txt; ok=1; world_end; fi
 # the list's pages in order; each page's root view is id/shown_PAGE
-PAGES="apps location input devices display privacy google desktop about"
+PAGES="apps location input devices display privacy google desktop performance troubleshooting about"
 # PAGE:ROW:PACKAGE-REGEX of the rows that open Android's pages
 LINKS="input:aosp_physical_keyboard:com.android.settings input:aosp_onscreen_keyboard:com.android.settings
   devices:aosp_bluetooth:com.android.settings
   display:aosp_dark_theme:com.android.settings display:aosp_text_size:com.android.settings display:aosp_display:com.android.settings
   privacy:aosp_privacy:com.android.(settings|permissioncontroller) privacy:aosp_autofill:com.android.settings
   desktop:aosp_links:com.android.settings desktop:aosp_notifications:com.android.settings
-  app:app_info:com.android.settings app:change_permissions:com.android.permissioncontroller app:notifications:com.android.settings"
+  app:app_info:com.android.settings app:change_permissions:com.android.permissioncontroller app:notifications:com.android.settings
+  troubleshooting:aosp_device_info:com.android.settings"
 
+# a session bus of the test's own in OUTDIR, which the world sees, without service activation (data/bus.conf: no desktop
+# portal is started on it, saveportal.py is the only one); it ends in world_stop
+testbus() {
+  dbus-daemon --config-file=$T/data/bus.conf --nofork --print-address=1 --address=unix:path=$O/bus > $O/bus.txt 2>&1 & WBD=$!
+  for i in $(seq 50); do [ -s $O/bus.txt ] && break; sleep 0.1; done
+  export DBUS_SESSION_BUS_ADDRESS=$(head -1 $O/bus.txt)
+}
 seen() { views "$P/" | grep -q " id/$1 "; }   # VIEW: shown in AHL Settings' window now
+waitany() { local i; for i in $(seq $(( ${2:-10} * 5 ))); do views . | grep -qE " (android:)?id/$1 " && return 0; sleep 0.2; done; return 1; }   # VIEW [S]: in any window (a dialog's)
 waitview() { local i; for i in $(seq $(( ${2:-10} * 5 ))); do seen $1 && return 0; sleep 0.2; done; return 1; }   # VIEW [S]
 frame() { dumpsys window windows | awk -v p="$P/" 'index($0, "Window #") {f = index($0, p) > 0} f && match($0, / frame=\[-?[0-9]+,-?[0-9]+\]\[-?[0-9]+,-?[0-9]+\]/) {s = substr($0, RSTART + 8, RLENGTH - 9); gsub(/[^-0-9]+/, " ", s); print s; exit}'; }
+focused() { dumpsys window 2> /dev/null | grep -m1 'mCurrentFocus='; }   # the window with Android's focus
 top() { dumpsys activity activities 2> /dev/null | grep -m1 -E 'topResumedActivity|ResumedActivity' | grep -oE 'u0 [^ /]+' | cut -c4-; }   # the resumed activity's package
 shot() {   # NAME: the screen cut to the window (KWin's place differs from Android's frame)
   spectacle -b -n -f -o $O/full-$1.png > /dev/null 2>&1
   python3 -I -c "import sys; from PIL import Image; im = Image.open(sys.argv[1]).convert('RGB'); im.crop(im.getbbox()).save(sys.argv[2])" \
     $O/full-$1.png $O/shot-$1.png 2>> $O/drive.txt && rm -f $O/full-$1.png
 }
-# tap a row, scrolling the page first if it lies below the window
+# tap a row, scrolling the page first if it lies below or above the window
 taprow() {   # VIEW
-  local v f; v=$(views "$P/" | python3 -I $B/viewdump.py --pick id/$1) || { echo "tap $1: no such view" >> $O/drive.txt; return 1; }
+  local v f; v=$(views "$P/" | python3 -I $B/viewdump.py --pick id/$1) || { echo "tap $1: no such view" >> $O/drive.txt; views "$P/" > $O/views-missing-$1.txt 2>&1; cp $O/views.zip $O/views-missing-$1.zip; return 1; }
   f=($(frame)); set -- $1 $v
-  for i in 1 2 3 4 5 6; do [ $3 -lt $(( ${f[3]} - 40 )) ] && break
-    sh input swipe $2 $(( ${f[3]} - 60 )) $2 $(( ${f[1]} + 200 )) 400 >> $O/drive.txt 2>&1; sleep 0.8
+  for i in 1 2 3 4 5 6; do [ $3 -lt $(( ${f[3]} - 40 )) ] && [ $3 -gt $(( ${f[1]} + 120 )) ] && break
+    if [ $3 -le $(( ${f[1]} + 120 )) ]; then local x=$(( $(xof page_pane) + 10 ))   # above: up, on the page's margin (not in a box that scrolls)
+      sh input swipe $x $(( ${f[1]} + 200 )) $x $(( ${f[3]} - 60 )) 300 >> $O/drive.txt 2>&1
+    else local x=$(( $(xof page_pane) + 10 )); sh input swipe $x $(( ${f[3]} - 60 )) $x $(( ${f[1]} + 200 )) 400 >> $O/drive.txt 2>&1; fi; sleep 0.8
     v=$(views "$P/" | python3 -I $B/viewdump.py --pick id/$1) || return 1; set -- $1 $v; done
   echo "tap $1 at $2 $3" >> $O/drive.txt; sh input tap $2 $3 >> $O/drive.txt 2>&1
 }
@@ -52,8 +67,12 @@ window() {   # NAME WxH: AHL Settings anew in a window of that size (the app's A
 }
 
 mkdir -p $O/home/Downloads; export XDG_DOWNLOAD_DIR=$O/home/Downloads   # a folder Download of the test's desktop, none Documents
-WORLD_MAX_S=900 world_start --ro-bind $(readlink -f $S) /tmp/ahl-settings.apk --setenv AHL_STARTER_APK /tmp/ahl-settings.apk
-install_apks $B/hello.apk
+SB_ARGS=(--ro-bind $(readlink -f $S) /tmp/ahl-settings.apk --setenv AHL_STARTER_APK /tmp/ahl-settings.apk --setenv AHL_PIPEWIRE $XDG_RUNTIME_DIR/pipewire-0)
+world_pipewire; testbus   # (the desktop's file dialog: saveportal.py on it)
+WH=$(mktemp -d /tmp/ahl-world.XXXXXX)   # one data directory for the restarts
+WORLD_MAX_S=900 world_start "${SB_ARGS[@]}"
+install_apks $B/hello.apk $B/perftest.apk
+PF=io.github.jimbambuli.ahl.perftest
 
 link() {   # VIEW PACKAGE-REGEX: the row's page starts and draws, Back returns
   local t= b= i n=$(grep -ac 'ActivityTaskManager: Displayed ' $L)
@@ -61,6 +80,8 @@ link() {   # VIEW PACKAGE-REGEX: the row's page starts and draws, Back returns
   for i in $(seq 100); do t=$(top); echo "$t" | grep -qxE "$2" && break; sleep 0.2; done
   for i in $(seq 100); do tail -n +$((n + 1)) <(grep -a 'ActivityTaskManager: Displayed ' $L) | grep -qE "Displayed $2/" && break; sleep 0.2; done
   sleep 0.5; shot link-$1; key 4; for i in $(seq 50); do b=$(top); [ "$b" = $P ] && break; sleep 0.2; done
+  # the next tap only once AHL Settings' window has the focus again (Android's page's window may still be closing: R38)
+  for i in $(seq 50); do focused | grep -q "$P/" && break; sleep 0.2; done
   tail -n +$((n + 1)) <(grep -a 'ActivityTaskManager: Displayed ' $L) | grep -qE "Displayed $2/" && t="$t drawn"
   echo "$1: started $t, back $b" >> $O/links.txt
   [ "$b" = $P ] || { key 4; sleep 1; }
@@ -87,6 +108,51 @@ sh uimode night yes >> $O/drive.txt 2>&1; sleep 3
 for p in location about; do open_page $p; sleep 1.5; shot dark-$p; done
 sh uimode night no >> $O/drive.txt 2>&1; sleep 3
 
+# Performance and Troubleshooting with perftest running (its window beside AHL Settings'): the values appear
+VALUES="fps frame_times discarded android_frames pss cpu architecture sound start_cold graphics window storage crashes background"
+start perf $PF/.Main; sleep 2
+window perf 1200x900
+open_page performance; for i in $(seq 30); do n=0; for v in $VALUES; do seen value_$v && n=$((n + 1)); done; [ $n = $(wc -w <<< "$VALUES") ] && break; sleep 0.5; done
+for v in $VALUES; do seen value_$v && echo "value $v" >> $O/values.txt; done
+shot perf-performance
+# a crash with its stack: perftest crashes (its main thread throws), the page lists it, its row shows the stack
+sh activity force-stop $PF >> $O/drive.txt 2>&1; sh activity start-activity -n $PF/.Main --ez crash true >> $O/drive.txt 2>&1; waitfor 'perftest: the crash asked for' 20; sleep 2
+# personal data in the app's log, for the report: the user's name, a home path, an e-mail address
+echo "12-20 00:00:00.000  1  1 I perftest: personal $USER /home/$USER/Documents $HOME/private someone.private@example.org" >> $WL/$PF.log
+sleep 3   # (the crash's dialog and record; AHL Settings starts anew after it)
+window trouble 1200x900
+open_page troubleshooting
+waitview crash_first 15 && echo "crash listed" >> $O/steps.txt; views "$P/" > $O/views-troubleshooting.txt
+taprow crash_first && waitany crash_stack 10 && { echo "crash stack" >> $O/steps.txt; shot wide-crash; key 4; sleep 1; }
+seen log_text && echo "log shown" >> $O/steps.txt
+mkdir -p $O/saved; python3 -I $B/saveportal.py $O/saved > $O/saveportal.txt 2>&1 & SP=$!
+for i in $(seq 50); do grep -q ready $O/saveportal.txt && break; sleep 0.1; done
+taprow report_app && waitany button1 15 && { sleep 1; shot wide-report; tap id/button1; }
+for i in $(seq 100); do ls $O/saved/*.zip > /dev/null 2>&1 && break; sleep 0.2; done; sleep 1
+kill $SP 2> /dev/null; wait $SP 2> /dev/null
+Z=$(ls $O/saved/*.zip 2> /dev/null | head -1)
+if [ -n "$Z" ]; then rm -rf $O/report; mkdir -p $O/report; python3 -I -c "import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" $Z $O/report; fi
+# the world restarts from the page (the same data directory anew, as ahl does), then clears its cache
+taprow world_restart && waitany button1 10 && tap id/button1
+for i in $(seq 600); do [ -e $H/run/restart ] && break; sleep 0.1; done; cat $H/run/restart > $O/restart1.txt 2> /dev/null; rm -f $H/run/restart   # (as ahl takes it)
+cp $O/broker.log $O/broker-world1.log 2> /dev/null
+WKEEP=1 world_stop
+world_pipewire; testbus; world_start "${SB_ARGS[@]}"
+start again $P/.MainActivity && echo "restarted" >> $O/steps.txt
+ls $H/apps/$PF > /dev/null 2>&1 && echo "data kept" >> $O/steps.txt
+open_page troubleshooting
+taprow world_clear_cache && waitany button1 10 && tap id/button1
+for i in $(seq 600); do [ -e $H/run/restart ] && break; sleep 0.1; done; cat $H/run/restart > $O/restart2.txt 2> /dev/null; rm -f $H/run/restart
+cp $O/broker.log $O/broker-world2.log 2> /dev/null
+WKEEP=1 world_stop
+echo "dalvik-cache before $(find $H/dalvik-cache -type f | wc -l) files" >> $O/steps.txt
+ahl_layout $H; ahl_clear_caches   # (layout.sh: what ahl does between the worlds)
+echo "dalvik-cache after $(find $H/dalvik-cache -type f | wc -l) files" >> $O/steps.txt
+ls $H/apps/$PF > /dev/null 2>&1 && echo "data kept after clearing" >> $O/steps.txt
+world_pipewire; testbus; world_start "${SB_ARGS[@]}"
+start cleared $PF/.Main && echo "perftest starts after clearing" >> $O/steps.txt
+start cleared2 $P/.MainActivity
+
 # narrow: the page over the list, Back to the list
 window narrow 480x900
 shot narrow-list
@@ -112,6 +178,16 @@ chk "wide: an app's details over the page Apps" "grep -qx 'wide app ok' $O/steps
 for l in $LINKS; do IFS=: read lp id pkg <<< "$l"
   chk "page $lp: «$id» starts Android's page ($pkg, drawn), Back comes back" "grep -qE '^$id: started $pkg drawn, back $P\$' $O/links.txt"; done
 chk "the keyboard alone opens a page (arrows, Enter)" "grep -qx 'keyboard ok' $O/steps.txt"
-chk "a screenshot of each page, wide and narrow" "[ \$(ls $O/shot-wide-*.png $O/shot-narrow-*.png 2>/dev/null | wc -l) -ge 19 ]"
+chk "a screenshot of each page, wide and narrow" "[ \$(ls $O/shot-wide-*.png $O/shot-narrow-*.png 2>/dev/null | wc -l) -ge 23 ]"
+for v in $VALUES; do chk "Performance: the value $v of perftest appears" "grep -qx 'value $v' $O/values.txt"; done
+chk "Troubleshooting: perftest's crash is listed, its row shows the stack" "grep -qx 'crash listed' $O/steps.txt && grep -qx 'crash stack' $O/steps.txt"
+chk "Troubleshooting: the app's log is shown" "grep -qx 'log shown' $O/steps.txt"
+chk "the error report is saved through the desktop's file dialog, a zip of the recordings' format" "[ -n '$Z' ] && grep -q '\"format\": \"apk-starter-debug/1\"' $O/report/*/manifest.json"
+chk "the report holds the app's log and its crash with the stack" "grep -q 'personal' $O/report/*/log.txt && grep -q 'perftest: the crash asked for' $O/report/*/crashes.txt"
+chk "the report holds no user name ($USER), home path, e-mail address" "! grep -rqE '(^|[^A-Za-z0-9_.-])$USER([^A-Za-z0-9_-]|\$)|/home/[^/~<]|$HOME|[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\\.[A-Za-z]{2,}' $O/report"
+chk "restart from the page: the world ends for a restart (sys.powerctl reboot,ahl-restart)" "grep -qx restart $O/restart1.txt"
+chk "the world anew on its data: AHL Settings starts, the app's data is there" "grep -qx restarted $O/steps.txt && grep -qx 'data kept' $O/steps.txt"
+chk "clear the cache from the page: the world ends for it (reboot,ahl-clear-cache)" "grep -qx clear-cache $O/restart2.txt"
+chk "ahl_clear_caches empties the dalvik-cache, the app's data stays, it starts again" "grep -q 'dalvik-cache after 0 files' $O/steps.txt && grep -qx 'data kept after clearing' $O/steps.txt && grep -qx 'perftest starts after clearing' $O/steps.txt"
 chk "AHL Settings did not crash" "[ ! -s $O/fatal.txt ]"
 world_end

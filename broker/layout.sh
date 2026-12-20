@@ -47,6 +47,16 @@ ahl_shared() {
     mkdir -p $t ${AHL_SYS%/}/$(dirname $x); [ "$(readlink $AHL_SYS/$x)" = $t ] || ln -sfn $t $AHL_SYS/$x
   done
 }
+# ahl_clear_caches: the world's caches, while no broker runs (AHL Settings' «Clear the cache», ahl): the compiled code (dalvik-cache, the apps' oat/),
+# the package manager's cache of parsed packages, the apps' cache and code_cache directories; the apps' data stays
+ahl_clear_caches() {
+  find $AHL_HOME/dalvik-cache $AHL_SYS/system/package_cache -mindepth 1 -maxdepth 1 -exec rm -r --one-file-system {} + 2> /dev/null || true
+  find $AHL_REG -mindepth 2 -maxdepth 2 -name oat -type d -exec rm -r --one-file-system {} + 2> /dev/null || true
+  for d in $AHL_APPS/*/ce/cache $AHL_APPS/*/ce/code_cache $AHL_APPS/*/de/cache $AHL_APPS/*/de/code_cache; do
+    [ -d "$d" ] && find "$d" -mindepth 1 -maxdepth 1 -exec rm -r --one-file-system {} + 2> /dev/null || true; done
+  echo "ahl: the world's caches cleared" >> $AHL_LOG/broker.log
+}
+
 # FILE: keep it under 4 MB as logcat keeps its buffers: FILE -> FILE.1 -> FILE.2 (before a writer opens it anew)
 ahl_rotate() {
   [ "$(stat -c %s "$1" 2>/dev/null || echo 0)" -gt 4194304 ] || return 0

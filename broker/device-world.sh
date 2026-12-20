@@ -143,11 +143,11 @@ if [ ! -f /.flatpak-info ]; then
   } > $V/app-seccomp.bpf
 fi
 # init.rc's directories of /data the services expect (post-fs-data: FontManagerService's updatable fonts, CompatConfig's
-# overrides of compatibility changes, which it keeps over a restart; NetworkWatchlistService's config) and the shell's /data/local/tmp (its /data: R/shell,
+# overrides of compatibility changes, which it keeps over a restart; NetworkWatchlistService's config; AdbService's keys, /data/misc/adb) and the shell's /data/local/tmp (its /data: R/shell,
 # box.sh am), where a test's shell command writes a file for a service's shell command to read
 # (the directories the sandboxes get beside the broker: layout.sh, ahl_shared)
 ahl_shared
-mkdir -p $AHL_REG $AHL_APPS $AHL_SYS/system $AHL_SYS/tombstones $AHL_SYS/dalvik-cache $AHL_SYS/fonts/files $AHL_SYS/fonts/config $AHL_SYS/misc/appcompat $AHL_SYS/misc/network_watchlist $AHL_STORE $AHL_LOG $AHL_RUN/sock $AHL_SHELL/local/tmp
+mkdir -p $AHL_REG $AHL_APPS $AHL_SYS/system $AHL_SYS/tombstones $AHL_SYS/dalvik-cache $AHL_SYS/fonts/files $AHL_SYS/fonts/config $AHL_SYS/misc/appcompat $AHL_SYS/misc/network_watchlist $AHL_SYS/misc/adb $AHL_STORE $AHL_LOG $AHL_RUN/sock $AHL_SHELL/local/tmp
 [ -e $AHL_SYS/app ] || ln -s $AHL_REG $AHL_SYS/app
 # /data/resource-cache (init.rc post-fs-data: mkdir 0771 system system): idmap2d's idmaps, which every app reads (box.sh appzygote)
 mkdir -p $AHL_SYS/resource-cache
@@ -344,6 +344,9 @@ log "gles: $(tr '\n' ';' < $V/gles) ro.opengles.version $(env -i /system/bin/get
   AHL_SELINUX_POLICY=/vendor/etc/selinux/precompiled_sepolicy AHL_SELINUX_CONTEXT=u:r:system_server:s0 \
   /system/bin/app_process64 -Djava.class.path=$B/broker.dex /system/bin ahl.D broker $AHL_RUN/sock 5< $V/marker ) 6> $AHL_RUN/alive.lock &
 bp=$!; wait -n $bp $PS || true
+# a reboot of the world (AHL Settings' «Restart», AppConfig restart: IPowerManager.reboot, sys.powerctl "reboot,REASON"):
+# ahl starts it anew after this one (AHL_RUN/restart: the reason)
+case $("${E0[@]}" /system/bin/getprop sys.powerctl) in reboot,ahl-*) p=$("${E0[@]}" /system/bin/getprop sys.powerctl); echo "${p#reboot,ahl-}" > $AHL_RUN/restart; log "sys.powerctl: $p";; esac
 # init's shutdown: the property service ends with sys.powerctl (ShutdownThread's last step, `ahl stop`); then the
 # broker gets SIGTERM, as init sends its services, and 5 s
 if kill -0 $bp 2> /dev/null; then log "sys.powerctl: the broker ends"; kill -TERM $bp; for i in $(seq 50); do kill -0 $bp 2> /dev/null || break; sleep 0.1; done; fi
