@@ -925,4 +925,5 @@ case $C in session|devall|docfile|jdwp|home) ;; *) chk "the Codec2 HAL stays up:
 case $C in session|devall|crash|home) ;; *) chk "the Codec2 HAL stays up: its VA-API helper links the runtime's FFmpeg" "grep -q 'hals: started vendor.media.c2-ahl' $O/broker.log && ! grep -q 'vendor.media.c2-ahl exited' $O/broker.log";; esac
 chk "no linker refusal (the broker, the world's log, the apps' logs: ART's dlopen of an app's odex by its real path)" "! grep -q 'not accessible for the namespace' $O/broker.log $O/logcat.txt $O/log/*.log"
 chk "every process ended with the sandbox" "[ ! -s $O/left.txt ]"
+sed 's/^/time   /' $O/world-times.txt >> $O/summary.txt 2> /dev/null
 cat $O/summary.txt; exit $ok

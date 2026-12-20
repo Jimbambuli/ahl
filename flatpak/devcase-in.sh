@@ -100,10 +100,12 @@ if [ "$C" = setup ] || [ "$C" = setupneg ]; then
   cp $AHL_HOME/log/broker.log $O/broker.log 2>/dev/null; cp -r $AHL_HOME/log $O/ 2>/dev/null; exit 0
 fi
 world() {   # world [N]: the broker as ahl starts it, its log and the world's log (N: their suffix), until it serves
+  local t0=$(date +%s%N)
   bash $B/device-world.sh > $O/broker$1.log 2>&1 & w=$!
   for i in $(seq 300); do [ -S /dev/socket/logdr ] && break; sleep 0.1; done
   env -i /system/bin/logcat -b all > $O/logcat$1.txt 2>&1 &
   for i in $(seq 1200); do grep -q 'broker: serving /' $O/broker$1.log && break; kill -0 $w || break; sleep 0.1; done
+  echo "world$1 serving after $(( ($(date +%s%N) - t0) / 1000000 )) ms, load $(cut -d' ' -f1 /proc/loadavg), niceness $(awk '{print $19}' /proc/$$/stat)" >> $O/world-times.txt
 }
 world_end() {   # the world's processes: the broker ends, device-world.sh ends the sandbox as with ahl
   # a world whose data the next start reads ends as ahl stop ends it: AOSP's shutdown (ShutdownThread), whose services
