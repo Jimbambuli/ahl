@@ -255,6 +255,8 @@
     <string name="privacy_desktop_text">这些决定由桌面保存。可在桌面针对应用程序及其权限的设置中更改。</string>
     <string name="privacy_android">隐私</string>
     <string name="privacy_android_hint">Android 的隐私页面：显示应用近期访问记录的隐私信息中心、权限管理器</string>
+    <string name="screen_lock">屏幕锁定</string>
+    <string name="screen_lock_hint">Android 的屏幕锁定（PIN 码、图案或密码）：Android 启动时会要求输入，它还保护通行密钥以及应用绑定到它的密钥</string>
     <!-- the page Google services (GooglePage) -->
     <string name="google_text">microG 为需要 Google 服务的应用提供它们所用的部分：登录、推送消息、位置信息。来自 microg.org 的自由软件。</string>
     <string name="google_gmscore">microG Services</string>

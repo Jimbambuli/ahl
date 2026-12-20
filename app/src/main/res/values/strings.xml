@@ -258,6 +258,8 @@
     <string name="privacy_desktop_text">The desktop keeps these decisions. They are changed in the desktop\'s settings for applications and their permissions.</string>
     <string name="privacy_android">Privacy</string>
     <string name="privacy_android_hint">Android\'s privacy page: the privacy dashboard with the recent accesses of apps, the permission manager</string>
+    <string name="screen_lock">Screen lock</string>
+    <string name="screen_lock_hint">Android\'s screen lock (PIN, pattern or password): Android asks for it when it starts, and it protects passkeys and the keys apps bind to it</string>
     <!-- the page Google services (GooglePage) -->
     <string name="google_text">microG gives apps that need Google\'s services what they use of them: sign-in, push messages, location. Free software from microg.org.</string>
     <string name="google_gmscore">microG Services</string>

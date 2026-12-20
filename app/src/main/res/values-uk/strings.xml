@@ -255,6 +255,8 @@
     <string name="privacy_desktop_text">Ці рішення зберігає робочий стіл. Їх змінюють у налаштуваннях робочого столу для застосунків і їхніх дозволів.</string>
     <string name="privacy_android">Конфіденційність</string>
     <string name="privacy_android_hint">Сторінка конфіденційності Android: панель конфіденційності з останніми зверненнями застосунків, менеджер дозволів</string>
+    <string name="screen_lock">Блокування екрана</string>
+    <string name="screen_lock_hint">Блокування екрана Android (PIN-код, ключ або пароль): Android запитує його під час запуску, і воно захищає ключі доступу та ключі, які застосунки до нього прив\'язують</string>
     <!-- the page Google services (GooglePage) -->
     <string name="google_text">microG дає застосункам, яким потрібні сервіси Google, те, що вони з них використовують: вхід, push-сповіщення, місцезнаходження. Вільне ПЗ з microg.org.</string>
     <string name="google_gmscore">microG Services</string>

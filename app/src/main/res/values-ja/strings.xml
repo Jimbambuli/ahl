@@ -255,6 +255,8 @@
     <string name="privacy_desktop_text">これらの決定はデスクトップが保持します。変更は、デスクトップのアプリケーションと権限の設定で行います。</string>
     <string name="privacy_android">プライバシー</string>
     <string name="privacy_android_hint">Android のプライバシー ページ: アプリの最近のアクセスを表示するプライバシー ダッシュボード、権限マネージャー</string>
+    <string name="screen_lock">画面ロック</string>
+    <string name="screen_lock_hint">Android の画面ロック（PIN、パターン、パスワード）: 起動時に Android が入力を求め、パスキーとアプリが画面ロックに関連付けた鍵を保護します</string>
     <!-- the page Google services (GooglePage) -->
     <string name="google_text">microG は、Google のサービスを必要とするアプリに、ログイン、プッシュ通知、位置情報など、アプリが使う機能を提供します。microg.org のフリーソフトウェアです。</string>
     <string name="google_gmscore">microG Services</string>

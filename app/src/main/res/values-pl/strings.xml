@@ -255,6 +255,8 @@
     <string name="privacy_desktop_text">Te decyzje przechowuje pulpit. Zmienia się je w ustawieniach pulpitu dla aplikacji i ich uprawnień.</string>
     <string name="privacy_android">Prywatność</string>
     <string name="privacy_android_hint">Strona prywatności Androida: panel prywatności z ostatnimi dostępami aplikacji, menedżer uprawnień</string>
+    <string name="screen_lock">Blokada ekranu</string>
+    <string name="screen_lock_hint">Blokada ekranu Androida (PIN, wzór lub hasło): Android prosi o nią przy uruchomieniu, a ona chroni klucze dostępu i klucze, które aplikacje z nią wiążą</string>
     <!-- the page Google services (GooglePage) -->
     <string name="google_text">microG daje aplikacjom, które potrzebują usług Google, to, z czego korzystają: logowanie, powiadomienia push, lokalizację. Wolne oprogramowanie z microg.org.</string>
     <string name="google_gmscore">microG Services</string>

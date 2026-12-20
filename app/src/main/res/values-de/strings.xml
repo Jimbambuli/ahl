@@ -255,6 +255,8 @@
     <string name="privacy_desktop_text">Der Desktop verwaltet diese Entscheidungen. Sie werden in den Einstellungen des Desktops für Anwendungen und ihre Berechtigungen geändert.</string>
     <string name="privacy_android">Datenschutz</string>
     <string name="privacy_android_hint">Die Datenschutzseite von Android: das Datenschutz-Dashboard mit den letzten Zugriffen von Apps, die Berechtigungsverwaltung</string>
+    <string name="screen_lock">Bildschirmsperre</string>
+    <string name="screen_lock_hint">Die Bildschirmsperre von Android (PIN, Muster oder Passwort): Android fragt beim Start danach, und sie schützt Passkeys und die Schlüssel, die Apps an sie binden</string>
     <!-- the page Google services (GooglePage) -->
     <string name="google_text">microG gibt Apps, die Google-Dienste brauchen, was sie davon nutzen: Anmeldung, Push-Nachrichten, Standort. Freie Software von microg.org.</string>
     <string name="google_gmscore">microG Services</string>
