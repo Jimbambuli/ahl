@@ -50,6 +50,8 @@ import java.nio.file.Files;
  *   --es step paths   its own data directories as it and the framework resolve them (Paths, tests/smoke/datapath.sh); with
  *                     --es mate PKG an app of its shared user id: that one's too; with --es other PKG, --es host PATH (the
  *                     other's data as the broker's sandbox has it): what resolves of an app of another uid
+ *   --es step shell   a command through bionic's popen (libisosh) and through Runtime.exec ("sh" by PATH): which su, PATH, the
+ *                     shell that ran it, /bin and /usr/bin; "shell popen|exec LINE" each line, "shell popen|exec status ..."
  * One line each on standard error (the app's log): "NSP t OWNER OP TARGET =OPEN|eERRNO [what was read]", then "NSP done STEP PKG".
  */
 public class NsProbe extends Activity {
@@ -83,6 +85,7 @@ public class NsProbe extends Activity {
             else if ("reach".equals(step)) reach(i.getStringExtra("paths"), i.getIntExtra("port", 0), i.getStringExtra("abstract"));
             else if ("reopen".equals(step)) reopenAll(i);
             else if ("fds".equals(step)) fds();
+            else if ("shell".equals(step)) shell();
             else if ("walk".equals(step)) walk(i.getStringExtra("other"), i.getStringExtra("roots"));
             else if ("smaps".equals(step)) smaps();
             else if ("flood".equals(step)) flood(i.getIntExtra("seconds", 15));
@@ -391,6 +394,19 @@ public class NsProbe extends Activity {
             catch (Exception e) { log("reopen " + pkg + " other FAILED " + e); }
         if (i.getData() != null) try (android.os.ParcelFileDescriptor p = cr.openFileDescriptor(i.getData(), "r")) { reopen("document", p); }
             catch (Exception e) { log("reopen " + pkg + " document FAILED " + e); }
+    }
+
+    static native String popen(String cmd);
+
+    void shell() throws Exception {
+        String c = "which su; echo \"which $?\"; echo \"path $PATH\"; echo \"shell $(readlink /proc/$$/exe) $KSH_VERSION\"; echo \"bin $(readlink /bin)\"; ls -d /usr/bin 2>&1; echo end";
+        System.loadLibrary("isosh");
+        for (String l : popen(c).split("\n")) log("shell popen " + l);
+        java.lang.Process p = new ProcessBuilder("sh", "-c", c).redirectErrorStream(true).start();
+        java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream()));
+        for (String l; (l = r.readLine()) != null;) log("shell exec " + l);
+        int e = p.waitFor();
+        log("shell exec status " + (e > 128 ? "signal " + (e - 128) : "exit " + e));
     }
 
     void fds() {
