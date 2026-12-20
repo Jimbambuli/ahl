@@ -319,6 +319,17 @@ world_link $V/metadata /metadata
 CP=(); while read -r k n v; do [ "$k" = export ] && CP+=("$n=$v"); done < $WP/classpath.env
 # init's environment, which its services inherit (box.sh hal)
 printf '%s\n' "${ENV[@]}" "${CP[@]}" > $WP/environ
+# The boot image (owner's decision c of 20.12.2026): a device's zygote relocates it once per boot to a random address, and
+# every app shares those pages; here every app has a zygote of its own (AHL 8.3 F2), which would relocate a copy of its own.
+# So it is relocated once per start of the world, at a random address in ART's range (relocate_boot_image, ART APEX), into a
+# view BI at the ART APEX data's place, where odrefresh writes a device's boot image at boot; the broker and every zygote
+# load it there without relocating it (-Xnorelocate, box.sh appzygote) and share its pages. Without it (an error) each
+# relocates its own
+BI=${AHL_VIEW}boot; mkdir -p $BI; rm -rf $AHL_SYS/misc/apexdata/com.android.art/dalvik-cache; ln -s $BI $AHL_SYS/misc/apexdata/com.android.art/dalvik-cache
+t=$(date +%s%N); unset AHL_BOOT_IMAGE; BO=()
+if AHL_BOOT_IMAGE=$("${E0[@]}" "${CP[@]}" /apex/com.android.art/bin/relocate_boot_image /data/misc/apexdata/com.android.art/dalvik-cache 2>> $AHL_LOG/device.log) \
+  && [ -n "$AHL_BOOT_IMAGE" ]; then export AHL_BOOT_IMAGE; BO=(-Ximage:$AHL_BOOT_IMAGE -Xnorelocate); log "boot image: relocated in $(( ($(date +%s%N) - t) / 1000000 )) ms"
+else unset AHL_BOOT_IMAGE; log "boot image: not relocated, each process relocates its own"; fi
 # every process finds its own service manager socket at the same path: fd 5 (AHL draft 7.1 §5, §18); libbinder 0007 goes on
 # without kernel binder where it exists. The broker is the service manager itself: its fd 5 only marks the path.
 : > $V/marker; ln -s /proc/self/fd/5 /dev/socket/rpc_servicemanager
@@ -361,7 +372,7 @@ log "gles: $(tr '\n' ';' < $V/gles) ro.opengles.version $(env -i /system/bin/get
 ( flock 6; exec env -u LD_LIBRARY_PATH LD_PRELOAD=/system/lib64/libahl_d_prio.so AHL_PRELOAD_ONCE=1 "AHL_PATHS=$PATHS:/data/app=$(readlink -f $AHL_REG)" AHL_DESKTOP_HOME=$HOME HOME=$V/home "${ENV[@]}" "${CP[@]}" \
   PATH=/usr/bin:/system/bin AHL_B=$B AHL_N=$(readlink -f $T/own) \
   AHL_SELINUX_POLICY=/vendor/etc/selinux/precompiled_sepolicy AHL_SELINUX_CONTEXT=u:r:system_server:s0 \
-  /system/bin/app_process64 -Djava.class.path=$B/broker.dex /system/bin ahl.D broker $AHL_RUN/sock 5< $V/marker ) 6> $AHL_RUN/alive.lock &
+  /system/bin/app_process64 "${BO[@]}" -Djava.class.path=$B/broker.dex /system/bin ahl.D broker $AHL_RUN/sock 5< $V/marker ) 6> $AHL_RUN/alive.lock &
 bp=$!; wait -n $bp $PS || true
 # a reboot of the world (AHL Settings' «Restart», AppConfig restart: IPowerManager.reboot, sys.powerctl "reboot,REASON"):
 # ahl starts it anew after this one (AHL_RUN/restart: the reason)
