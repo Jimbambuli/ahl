@@ -10,8 +10,9 @@
 #  - fullscreen at any time: F11 in the window (the desktop's convention) and the desktop's own (KWin's window menu:
 #    scripting) make the window fullscreen and back, the task follows; Android's immersive mode stays the app's;
 #  - the world's caption (the window bar back, set for the test; the default is the desktop's) never covers the scaled
-#    game: its insets are the caption's height in the game's own pixels (ahl.WindowBar), the band at the game's top is seen
-#    whole smaller (KWin 700x700) and larger (KWin 1400x900, Mutter's own size), owner's decision 20.12.2026;
+#    game: scaled, the task's app bounds end below the caption (ahl.WindowBar, as WMShell's for a non-resizable app), the band
+#    at the game's top is seen whole smaller (KWin 700x700) and larger (KWin 1400x900, Mutter's own size), owner's decision
+#    20.12.2026;
 #  - per app (AppConfig): the window's size is remembered (closed and started again: the same size, the game's own from the
 #    start, not scaled: owner's decision 20.12.2026), fullscreen as well; its place under KDE (KWin: XDG_CURRENT_DESKTOP KDE,
 #    xdg-session-management), not under GNOME (Mutter restores more than the place: no session asked for);
@@ -240,10 +241,10 @@ GV1=$(grep -oE "game create task $T1 config [0-9]+x[0-9]+ dp" $L | head -1 | awk
 CAP=$(grep -oE "window bar: task $T1 \(bar back, decoration [a-z]+\): caption [0-9]+ px" $O/broker.log | tail -1 | grep -oE '[0-9]+ px' | cut -d' ' -f1)
 # the band at the game's top (120 of its px) seen whole: its height on the screen the scale's (the window's W x H, the app's own size)
 band() { local h=$(awk '$1 == "area" && $4 > 64 {print $5; exit}' $O/areas-$1.txt); echo "${h:-0}"
-  awk -v w=$2 -v hh=$3 -v gw=$GVW -v gh=$GVH -v b=${h:-0} 'BEGIN {s = w / gw; if (hh / gh < s) s = hh / gh; exit !(gw > 0 && b >= 120 * s - 10)}' > /dev/null; }
-B2=$(band twoband $W2 $H2); band twoband $W2 $H2 > /dev/null; RB2=$?
-[ $C = kwin ] && { B7=$(band bigband $W7 $H7); band bigband $W7 $H7 > /dev/null; RB7=$?; }
-chk "the caption's insets in the game's own pixels: ${CAP} px divided by its scale ($(grep -oE "window bar: task $T1: caption [0-9]+ px, the insets [0-9]+ px" $O/broker.log | tail -2 | grep -oE 'insets [0-9]+ px' | tr '\n' ' '))" "[ -n '$CAP' ] && grep -qE 'window bar: task $T1: caption $CAP px, the insets [0-9]+ px of the app.s own size' $O/broker.log"
+  awk -v w=$2 -v hh=$3 -v gw=$GVW -v gh=$GVH -v c=${CAP:-0} -v b=${h:-0} 'BEGIN {s = w / gw; if ((hh - c) / gh < s) s = (hh - c) / gh; exit !(gw > 0 && b >= 120 * s - 10)}' > /dev/null; }
+B2=$(band twoband $W2 $H2 | head -1); band twoband $W2 $H2 > /dev/null; RB2=$?
+[ $C = kwin ] && { B7=$(band bigband $W7 $H7 | head -1); band bigband $W7 $H7 > /dev/null; RB7=$?; }
+chk "scaled, the game lies below the world's caption ($CAP px): the task's app bounds without it ($(grep -oE "window bar: task $T1: the app below the caption, app bounds \[[0-9,]+\]\[[0-9,]+\]" $O/broker.log | head -1 | grep -oE '\[.*'))" "[ -n '$CAP' ] && grep -q 'window bar: task $T1: the app below the caption, app bounds' $O/broker.log"
 chk "... smaller (${W2}x$H2): the band at the game's top seen whole below the caption (${B2} px of 120 x the scale; the app's own ${GVW}x$GVH)" "[ '$RB2' = 0 ]"
 [ $C = kwin ] && chk "... larger (${W7}x$H7): the band seen whole (${B7} px), scaled up" "[ '$RB7' = 0 ] && grep -qE 'mSizeCompatScale=1\.[0-9]+ mSizeCompatBounds' $O/activities-big.txt"
 GV2=$(grep -oE "game view [0-9]+x[0-9]+ task $T2" $L | tail -1 | cut -d' ' -f3)
