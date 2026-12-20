@@ -22,8 +22,9 @@ ulimit -c 0
 # the WebView library's reservation in every zygote (frameworks-base-0043: one zygote per app, one address for all of them as on
 # a device), chosen anew at each start: 2 MiB aligned in [32 TiB, 34 TiB), below where mmap places libraries
 [ "$(uname -m)" != x86_64 ] || export AHL_WEBVIEW_ADDRESS=$(printf '%x' $(( 0x200000000000 + ($(od -An -N4 -tu4 /dev/urandom) % 0x100000) * 0x200000 )))
-# the apps' code copies of the run before (box.sh appzygote, in a Flatpak hard links), which keep removed versions' files
-rm -rf $AHL_APPS/*/root/app
+# the apps' code copies of earlier versions (box.sh appzygote, in a Flatpak hard links; also in the root a shared user id's
+# package had before it was grouped), which keep removed versions' files
+rm -rf $AHL_APPS/*/root/app $AHL_APPS/uid-*/*/root/app
 V=$AHL_RUN/device; rm -rf $V ${AHL_VIEW}*; WP=${AHL_VIEW}pub; mkdir -p $V/socket $V/home $V/propviews ${AHL_VIEW}props ${AHL_VIEW}desktop $WP/linkerconfig $WP/product; chmod 700 $V
 # WP: what of the world every sandbox reads (box.sh: one view, read only, however many there are): the linker configuration, /product, init's environment and derive_classpath's, aconfigd's flag maps and boot copies.
 # It, the property area (V/props, /dev/__properties__) and the broker's sockets for the composer (V/socket/desktop) are views

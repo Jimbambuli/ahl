@@ -54,7 +54,7 @@
 // What the sandbox' processes read of /sys (jni/seal.h seal_sys_view, AHL 8.3 §6.3): a Landlock layer the zygote sets on
 // itself before anything else, so every process forked from it and every program they run has it; AHL_SYS names the parts
 // of /sys an app domain reads on a device, AHL_STORE_FD a descriptor of the shared storage's directory, for that rule only
-// and closed here (box.sh appzygote). An isolated process gets seal.h's own layer on top (isolate()): the kernel allows
+// and closed here (box.sh appzygote); the same layer keeps /data/app from being listed. An isolated process gets seal.h's own layer on top (isolate()): the kernel allows
 // what both do. Without Landlock, or with ABI 1, the zygote starts without the layer (ro.ahl.sys_view, set by the broker:
 // seal_sys_report); a kernel that has it and refuses it ends the zygote.
 // The sandbox of the system's packages (AHL_UIDS, box.sh appzygote with AHL_APP_SHARED: one zygote for all of them, as on a
@@ -85,26 +85,22 @@
 //   AHL_WORLD   the device world's real directory (/app/ahl/device): its paths are symlinks there, so readlink() of a
 //               descriptor under /proc/self/fd/ gives the path below it as on a device (/system/..., /apex/...); the
 //               zygote's descriptor check before each fork (fd_utils.cpp) knows only those
-//   AHL_CODE    the registry, the real directory of /data/app for an app that sees all of it (box.sh appzygote; any other
-//               app's code is in AHL_DATA): readlink() of a descriptor there gives /data/app/..., the path the app's code
-//               has on a device
-//   AHL_DATA    the real directory /data links to (the app's root directory): readlink() of a descriptor there gives
-//               /data/...
+//   AHL_CODE    the registry, the real directory of /data/app (box.sh appzygote): readlink() of a descriptor there gives
+//               /data/app/..., the path an app's code has on a device
+//   AHL_DATA    the app's root directory, the real directory of /data's entries but the code (the data of the sandbox'
+//               packages in it): readlink() of a descriptor there gives /data/...
 //               realpath() asks so (bionic), and so does the native bridge for guest code (readlinkat): the guest linker
 //               of a program of the app's finds the section of its configuration (ld.config.arm64.txt: dir.system = /data,
 //               which it resolves with realpath) by the program's device path
-//   the links   what is a directory of its own under /data or the shared storage on a device (natively a mount of the
-//               sandbox) is a symbolic link here to where the broker has it, outside AHL_DATA: an app's data
-//               (/data/data/PKG, which /data/user/0 is a link to as on a device, and /data/user_de/0/PKG; of every package
-//               of the sandbox) and its directories of the shared
-//               storage (/storage/emulated/0/Android/{data,media,obb}/PKG). The zygote lists them once at its start
-//               (the links the sandbox made, box.sh appzygote: no variable names them) and the library gives the link's
-//               path for a descriptor in its target: an app's own data resolves to the device's paths, for the app
+//   the links   what is a directory of its own in the shared storage on a device (natively a mount of the sandbox) is a
+//               symbolic link here to where the broker has it: the app's directories of the shared storage
+//               (/storage/emulated/0/Android/{data,media,obb}/PKG; an app's data is in AHL_DATA). The zygote lists them
+//               once at its start (the links the sandbox made, box.sh appzygote: no variable names them) and the library
+//               gives the link's path for a descriptor in its target: they resolve to the device's paths, for the app
 //               (File.getCanonicalPath, realpath) and for the framework in its process (StorageManager.getUuidForPath of
-//               a path or a descriptor's: the volume of /data, the emulated volume). Only the sandbox's own links: a
-//               package the sandbox does not show has none. A program gets the zygote's list (AHL_LINKS: DEV=REAL, one
-//               per line), it does not list them again: the zygote leaves /data/data as an app has it on a device, not
-//               to be listed (mode 0111, below)
+//               a path or a descriptor's: the emulated volume). Only the sandbox's own links: a package the sandbox does
+//               not show has none. A program gets the zygote's list (AHL_LINKS: DEV=REAL, one per line), it does not
+//               list them again
 // A program a process of the sandbox runs (execve, below) gets these views in its environment, AHL_UID as the app's uid:
 // what the zygote's children report, the program reports, as a program an app runs on a device has the app's uid. They
 // are what it reports, not what it may: it is in the app's sandbox, with the app's kernel credentials.
@@ -287,8 +283,8 @@ int access(const char* path, int mode) {
 // processes: isolated_app's, listed first), or NULL for the sandbox' view of the area. Single-threaded (the zygote's child).
 // A confinement the kernel refuses ends the process: it never runs with less than the kernel offers.
 static void confine(const char* what, const char* const* sockets, size_t ns, const char* sockdir, const char* props) {
-    // /data/app: the code of its app, the only one the sandbox shows (box.sh appzygote), as SELinux lets every app domain
-    // read and run apk_data_file (app.te); last in the list, left out where the sandbox has none. /data/dalvik-cache: the
+    // /data/app: the code of the installed packages (box.sh appzygote), as SELinux lets every app domain read and run
+    // apk_data_file (app.te), not listed (seal_sys_view's layer); last in the list, left out where the sandbox has none. /data/dalvik-cache: the
     // world's compiled code of the apps on read-only partitions (box.sh appzygote), which every app domain reads and runs
     // (app.te: dalvikcache_data_file), the WebView provider's among it. /metadata/aconfig/maps and boot: the flag
     // storage, which every domain reads (domain.te: r_dir_file(domain, aconfig_storage_metadata_file); box.sh).
@@ -843,8 +839,7 @@ __attribute__((constructor)) static void zygote_sockets(void) {
     v = getenv("AHL_LINKS");   // a program run by a process of the sandbox: the zygote's list (above)
     if (v != NULL) { read_links(v); unsetenv("AHL_LINKS"); }
     else if (data_len != 0) {   // a portal sub-sandbox: its links where a device has directories (above)
-        static const char* const linked[] = {"/data/data", "/data/user_de/0", "/storage/emulated/0/Android/data", "/storage/emulated/0/Android/media",
-                                             "/storage/emulated/0/Android/obb"};
+        static const char* const linked[] = {"/storage/emulated/0/Android/data", "/storage/emulated/0/Android/media", "/storage/emulated/0/Android/obb"};
         for (size_t i = 0; i < sizeof(linked) / sizeof(linked[0]); i++) list_links(linked[i]);
     }
     // the views a program run by a process here gets (execve)
@@ -881,15 +876,25 @@ __attribute__((constructor)) static void zygote_sockets(void) {
     zygote_process = 1;
     // /data/data as an app's mount namespace has it on a device (Zygote isolateAppData: a tmpfs of mode 0751, root's): the
     // app passes through it to its packages' data, it does not list it. Natively the sandbox mounts it so (box.sh
-    // appzygote); in a portal sub-sandbox it is the app's directory of links, listed above: from now on mode 0111 (box.sh
-    // gives it back to its owner when the sandbox ends and before it makes the links again)
+    // appzygote); in a portal sub-sandbox it is the root's directory of the packages' data: from now on mode 0111 (box.sh
+    // gives it back to its owner when the sandbox ends and before it places the data again)
     if (data_len != 0 && NEXT(chmod)("/data/data", 0111) != 0) fprintf(stderr, "ahl-appzygote: /data/data not made unlistable: %s\n", strerror(errno));
     // the sandbox' view of /sys (above), single-threaded and before any descriptor or code of the app; the descriptor of
     // the shared storage's directory is closed whatever the kernel has
     char* parts = getenv("AHL_SYS");
     v = getenv("AHL_STORE_FD");
     const int32_t store = v != NULL ? (int32_t)strtol(v, NULL, 10) : -1;
-    const int32_t view = seal_sys_view(parts != NULL ? parts : "", store);
+    // the registry by the kernel's name of /data/app (the real one: readlink here would give the device path), not to be listed
+    char reg[PATH_MAX], fdp[40];
+    const char* rp = NULL;
+    const int32_t af = open("/data/app", O_PATH | O_DIRECTORY | O_CLOEXEC);
+    if (af >= 0) {
+        snprintf(fdp, sizeof(fdp), "/proc/self/fd/%d", af);
+        const ssize_t r = NEXT(readlinkat)(AT_FDCWD, fdp, reg, sizeof(reg) - 1);
+        if (r > 1 && reg[0] == '/') { reg[r] = '\0'; rp = reg; }
+        close(af);
+    }
+    const int32_t view = seal_sys_view(parts != NULL ? parts : "", store, rp);
     if (store >= 0) close(store);
     unsetenv("AHL_SYS"); unsetenv("AHL_STORE_FD");
     if (view < 0) {

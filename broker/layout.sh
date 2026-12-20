@@ -2,7 +2,10 @@
 # ahl and box.sh; the broker reads them from the environment). ahl_layout HOME exports:
 #   AHL_HOME   HOME (ahl_home: in the Flatpak ~/.var/app/<id>/sandbox, natively $XDG_DATA_HOME/ahl)
 #   AHL_REG    reg/       installed packages (Android's /data/app)
-#   AHL_APPS   apps/PKG/  an app's data: ce/ and de/ (its /data/user/0/PKG, /data/user_de/0/PKG), prof/ (its /data/misc/profiles/cur/0/PKG), root/ (its /data)
+#   AHL_APPS   apps/PKG/  an app's data: ce/ and de/ (its /data/user/0/PKG, /data/user_de/0/PKG), prof/ (its /data/misc/profiles/cur/0/PKG), root/ (its /data).
+#                          In a Flatpak the data is in the root of its sandbox (root/data/PKG ...: box.sh appzygote), ce/, de/
+#                          and prof/ links there; the packages of the system's sandbox and of a shared user id are in a group's
+#                          directory (apps/sys/pkg/PKG, apps/uid-UID/PKG), apps/PKG a link to it
 #   AHL_SYS    broker/    the Android world's /data (system/: the system services' state)
 #   AHL_STORE  storage/   the shared storage of each user: storage/N is user N's /storage/emulated/N (/data/media/N: Download,
 #                          Android/data ...)

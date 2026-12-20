@@ -284,46 +284,22 @@ final class SystemZygote {
         // A package of the system's partitions (/system, /product, an APEX: the starter app, the WebView provider,
         // AOSP's PackageInstaller and PermissionController ...) starts from the zygote all of them share, in their
         // one sandbox (AppZygote.system); an installed app from its own.
-        // the code as PackageManagerService installed it (/data/app/~~X/PKG-Y), or none of the app's own: the provider's
-        // is on its partition, which every app's sandbox shows (box.sh appzygote)
-        // of every installed package of the uid: a shared user id (sharedUserId) has more than one, all in this sandbox
-        // with their code and data (box.sh appzygote: AHL_APP_CODE, AHL_APP_PACKAGES)
+        // the code of every installed package of the uid as PackageManagerService installed it (/data/app/~~X/PKG-Y; a shared
+        // user id, sharedUserId, has more than one, all in this sandbox with their data: box.sh appzygote, AHL_APP_PACKAGES),
+        // the zygote's (an update's is at another place); none of the app's own for the provider's, on its partition. Every
+        // sandbox shows all of /data/app (box.sh appzygote)
         String[] uidPkgs = installed ? installedOfUid(ai.uid) : null;
         StringBuilder codes = new StringBuilder();
         for (int k = 0; uidPkgs != null && k < uidPkgs.length; k++) {
             String dir = SystemServices.ctx.getPackageManager().getApplicationInfo(uidPkgs[k], 0).sourceDir;
             codes.append(k == 0 ? "" : " ").append(new java.io.File(dir).getParent().substring("/data/app/".length()));
         }
-        // and the code of each installed instrumentation of the app (another package): ActivityManagerService runs it in
-        // the app's process (startInstrumentation: the target's class loader has the instrumentation's APK), and only
-        // when both are signed alike (its check of the signatures); on a device every app reads an APK by its path
-        for (android.content.pm.InstrumentationInfo ii : installed
-                ? SystemServices.ctx.getPackageManager().queryInstrumentation(pkg, 0) : java.util.List.<android.content.pm.InstrumentationInfo>of()) {
-            if (ii.sourceDir == null || !ii.sourceDir.startsWith("/data/app/") || java.util.Arrays.asList(uidPkgs).contains(ii.packageName)
-                    || SystemServices.ctx.getPackageManager().checkSignatures(pkg, ii.packageName) < 0) continue;
-            String dir = new java.io.File(ii.sourceDir).getParent().substring("/data/app/".length());
-            if (!(" " + codes + " ").contains(" " + dir + " ")) codes.append(' ').append(dir);
-        }
         String code = installed ? codes.toString() : null;
-        // the overlays enabled for the packages of the uid (ApplicationInfo.overlayPaths, OverlayManagerService): the app's
-        // resources apply them in its process (ResourcesManager: the idmap in /data/resource-cache, the overlay's APK by
-        // its path), as on a device, where every app reads both; at the start of its sandbox (box.sh appzygote:
-        // AHL_APP_OVERLAYS), an overlay enabled later at its next one
-        StringBuilder ov = new StringBuilder();
-        for (int k = 0; uidPkgs != null && k < uidPkgs.length; k++) {
-            String[] op = SystemServices.ctx.getPackageManager().getApplicationInfo(uidPkgs[k], 0).overlayPaths;
-            if (op != null) for (String o : op) if (o != null && o.startsWith("/") && o.indexOf(' ') < 0 && !(" " + ov + " ").contains(" " + o + " ")) ov.append(ov.length() == 0 ? "" : " ").append(o);
-        }
-        final String overlays = installed && ov.length() > 0 ? ov.toString() : null;
         final String names = installed ? String.join(" ", uidPkgs) : null;
         final String p = pkg; final int u = ai.uid; final boolean n = inet;
         // the app's zygote dies with the thread that started it (its sandbox's parent-death signal): one that lives as
         // long as the broker, not this connection's
-        // a privileged or platform-signed app reads what a session staged by its path (AOSP's PackageInstaller:
-        // SessionInfo.getResolvedBaseApkPath; on a device SELinux gives priv_app and platform_app the staging
-        // directories, apk_tmp_file, and seInfo names those domains): its sandbox shows /data/app read only
-        final boolean staged = ai.seInfo != null && (ai.seInfo.startsWith("platform") || ai.seInfo.contains(":privapp"));
-        return LAUNCHER.submit(() -> installed ? AppZygote.of(p, u, code, names, n, staged, overlays) : AppZygote.system()).get();
+        return LAUNCHER.submit(() -> installed ? AppZygote.of(p, u, code, names, n) : AppZygote.system()).get();
     }
 
     /** the socket ZygoteProcess connects to for an app's child zygote (startAppChild), served here until the child zygote
@@ -425,19 +401,18 @@ final class SystemZygote {
         String uids;       // the shared sandbox: the broker sockets of its uids, one per uid (/dev/socket/uid), else null
         private final java.util.Set<Integer> served = new java.util.HashSet<>();   // the uids with a socket in uids
         String sdk;        // the Android version its app sees (AppConfig "sdk"), null: the system's
-        String overlays;   // the paths of the overlays enabled for its packages at its start (AHL_APP_OVERLAYS), null: none
         String packages;   // the installed packages of its uid (a shared user id: more than one), null: the shared sandbox
-        String code;       // the code directories below /data/app its sandbox shows (each package of the uid), null: none
+        String code;       // the code directories below /data/app of its app (each package of the uid), null: none
         final java.util.Map<Integer, int[]> forked = new java.util.concurrent.ConcurrentHashMap<>();   // pid there -> {pid here, the uid it was forked for}
         final java.util.Map<Integer, Runnable> childEnds = new java.util.concurrent.ConcurrentHashMap<>();   // an app's child zygote (pid there): what its end ends here
         android.net.LocalSocket exits;   // the zygote's reports of its children's ends (reportExits)
 
         /** inet: the app's processes are in init's group inet (ActivityManagerService's --setgroups has AID_INET for an app
-         *  with INTERNET): the network in its sandbox (box.sh appzygote); staged: it shows /data/app read only */
-        static synchronized AppZygote of(String pkg, int uid, String code, String packages, boolean inet, boolean staged, String overlays) throws Exception {
+         *  with INTERNET): the network in its sandbox (box.sh appzygote) */
+        static synchronized AppZygote of(String pkg, int uid, String code, String packages, boolean inet) throws Exception {
             AppZygote z = BY_UID.get(uid);
             // the Android version is the zygote's (Build.VERSION, preloaded there): another one needs another zygote
-            // and it shows the code it was started with: an update's is at another place
+            // and one of the code it was started with: an update's is at another place
             if (z != null && z.process.isAlive() && java.util.Objects.equals(z.sdk, AppConfig.get(pkg, "sdk"))
                     && java.util.Objects.equals(z.code, code)) return z.starting();
             removals();
@@ -453,8 +428,7 @@ final class SystemZygote {
             Rpc.checked(uid);
             Broker.serveUid(uid);   // the app's way to the broker: its service manager
             z.packages = packages;
-            z.overlays = overlays;
-            z.launch(pkg, uid, code, inet, staged, null);
+            z.launch(pkg, uid, inet, null);
             D.log("system zygote: AOSP's zygote of " + pkg + " uid " + uid + ": its socket " + z.ready + " ms after its start");
             BY_UID.put(uid, z);
             return z.starting();
@@ -585,7 +559,7 @@ final class SystemZygote {
                     android.content.pm.PackageManager.MATCH_DISABLED_COMPONENTS | android.content.pm.PackageManager.MATCH_UNINSTALLED_PACKAGES))
                 if (ai.sourceDir != null && !ai.sourceDir.startsWith("/data/app/")) names.append(ai.packageName).append('\n');
             java.nio.file.Files.write(list.toPath(), names.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            z.launch(SYSTEM_NAME, SYSTEM, null, true, true, list.getPath());
+            z.launch(SYSTEM_NAME, SYSTEM, true, list.getPath());
             D.log("system zygote: AOSP's zygote of the system's packages: its socket " + z.ready + " ms after its start");
             BY_UID.put(SYSTEM, z);
             return z.starting();
@@ -609,7 +583,7 @@ final class SystemZygote {
 
         /** starts the sandbox with the zygote (box.sh appzygote NAME UID SOCK) and waits for its socket; shared: the list
          *  of the shared sandbox' packages (a file), null for an app's own sandbox */
-        private void launch(String pkg, int uid, String code, boolean inet, boolean staged, String shared) throws Exception {
+        private void launch(String pkg, int uid, boolean inet, String shared) throws Exception {
             if (!SessionEnd.mayStart()) throw new java.io.IOException("the session ends: no sandbox for " + pkg);
             AppZygote z = this;
             reportExits(pkg, z);
@@ -619,11 +593,8 @@ final class SystemZygote {
             z.smaps = ProcessMemory.serve(shared != null ? pkg : String.valueOf(uid));   // its processes' smaps
             ProcessBuilder pb = new ProcessBuilder("/bin/bash", System.getenv("AHL_B") + "/box.sh", "appzygote", pkg, String.valueOf(uid),
                     shared != null ? z.uids : Broker.sockDir + "/" + uid + ".sock");
-            if (code != null) pb.environment().put("AHL_APP_CODE", code); else pb.environment().remove("AHL_APP_CODE");
             if (packages != null) pb.environment().put("AHL_APP_PACKAGES", packages); else pb.environment().remove("AHL_APP_PACKAGES");
-            if (overlays != null) pb.environment().put("AHL_APP_OVERLAYS", overlays); else pb.environment().remove("AHL_APP_OVERLAYS");
             if (inet) pb.environment().put("AHL_APP_NET", "1"); else pb.environment().remove("AHL_APP_NET");
-            if (staged) pb.environment().put("AHL_APP_STAGED", "1"); else pb.environment().remove("AHL_APP_STAGED");
             if (z.smaps != null) pb.environment().put("AHL_APP_SMAPS", z.smaps); else pb.environment().remove("AHL_APP_SMAPS");
             // the debug way (Jdwp): only the sandbox of an app with android:debuggable has it, nothing else is loosened
             Jdwp.stop(z.jdwp);
@@ -664,14 +635,15 @@ final class SystemZygote {
         /** AOSP's zygote reports each child's end (pid, uid, wait status) to system_server's socket
          *  /data/system/unsolzygotesocket (com_android_internal_os_Zygote.cpp sendSigChildStatus), from which
          *  ActivityManagerService records ApplicationExitInfo. In the app's sandbox that path is a socket of the broker
-         *  (the app's /data: AHL_APPS/PKG/root); the report goes on to system_server's socket with the pid AMS knows and
+         *  (the app's /data: AHL_APPS/PKG/root, of a shared user id's packages AHL_APPS/uid-UID/root); the report goes on to system_server's socket with the pid AMS knows and
          *  the uid AMS started the process with (AppExitInfoTracker finds the record by both). The zygote names the uid the
          *  kernel has for the child (SIGCHLD's si_uid), which is the Android uid only where the sandbox maps it: not in
          *  the shared sandbox of the system's packages (one uid mapped), for an isolated process (the app's) or in a portal
          *  sub-sandbox (none mapped) (AHL 8.3 §5: the uid emulation is the broker's). The sandbox has its own pid
          *  namespace: a pid not forked for AMS by this zygote is dropped. */
         private static void reportExits(String pkg, AppZygote z) {
-            java.io.File dir = new java.io.File(System.getenv("AHL_APPS"), pkg + "/root/system");
+            String sandboxDir = z.packages != null && z.packages.indexOf(' ') >= 0 ? "uid-" + z.sandbox : pkg;   // box.sh appzygote's
+            java.io.File dir = new java.io.File(System.getenv("AHL_APPS"), sandboxDir + "/root/system");
             android.net.LocalSocket s = new android.net.LocalSocket(android.net.LocalSocket.SOCKET_DGRAM);
             try (android.os.ParcelFileDescriptor d = (dir.mkdirs() || dir.isDirectory()) ? android.os.ParcelFileDescriptor.open(dir, android.os.ParcelFileDescriptor.MODE_READ_ONLY) : null) {
                 if (d == null) throw new java.io.IOException(dir + ": no directory");

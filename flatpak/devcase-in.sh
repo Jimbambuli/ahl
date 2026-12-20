@@ -391,6 +391,9 @@ case $C in
     ns() { cat $AHL_LOG/io.github.jimbambuli.ahl.isoshare*.log 2> /dev/null | grep -a 'NSP ' | sed 's/.*NSP /NSP /'; }   # their lines (their logs)
     for i in $(seq 300); do [ $(ns | grep -c '^NSP done mark') -ge 2 ] && break; sleep 0.1; done
     { grep -h 'WEB ' $O/logcat.txt; ns; } > $O/app.txt
+    # where the shared user id's packages have their data (box.sh appzygote: in the root of their sandbox, ce, de, prof links there)
+    for p in isoshare isoshare2; do for k in ce de prof; do f=$AHL_APPS/io.github.jimbambuli.ahl.$p/$k; r=$(readlink -f $f)
+      echo "$p $k $([ -L $f ] && echo link || echo none) ${r#$AHL_APPS/} $([ -d $r ] && [ ! -L $r ] && echo dir || echo none)"; done; done > $O/shared-data.txt
     sh package list packages > /dev/null 2> $O/shell-trace.txt   # the shell's sandbox, its call traced (devcase.sh)
     # idmap2d's sandbox (its /data/resource-cache): an overlay of hello installed
     for p in hello hellooverlay; do sh package install -S $(stat -c %s $A/$p.apk) < $A/$p.apk >> $O/install.txt 2>&1; done
@@ -481,14 +484,17 @@ case $C in
       for a; do sh package install-write -S $(stat -c %s $a) $sid $(basename $a) - < $a; done >> $O/install-$n.txt 2>&1
       sh package install-commit $sid >> $O/install-$n.txt 2>&1; }
     run() { local k=$(cat $AHL_LOG/$2.log $AHL_LOG/$2.*.log 2>/dev/null | grep -ac 'LIBDIR ')
-      sh activity start-activity -W -n $2/io.github.jimbambuli.ahl.libdir.Main > $O/start-$1.txt 2>&1
+      sh activity start-activity -W -n $2/io.github.jimbambuli.ahl.libdir.Main --ez io.github.jimbambuli.ahl.libdir.data true ${3:+--es io.github.jimbambuli.ahl.libdir.other $3} > $O/start-$1.txt 2>&1
       for i in $(seq 300); do [ $(cat $AHL_LOG/$2.log $AHL_LOG/$2.*.log 2>/dev/null | grep -ac 'LIBDIR ') -gt $k ] && break; sleep 0.1; done
       cat $AHL_LOG/$2.log $AHL_LOG/$2.*.log 2>/dev/null | grep -a 'LIBDIR ' | tail -1 | sed 's/.*LIBDIR //' > $O/$1.txt
       cat $AHL_LOG/$2.log $AHL_LOG/$2.*.log 2>/dev/null | grep -a 'LIBLOAD ' | tail -1 | sed 's/.*LIBLOAD //' > $O/$1.load
+      cat $AHL_LOG/$2.log $AHL_LOG/$2.*.log 2>/dev/null | grep -a 'DATADIR ' | tail -1 | sed 's/.*DATADIR //' > $O/$1.data
+      cat $AHL_LOG/$2.log $AHL_LOG/$2.*.log 2>/dev/null | grep -a 'OTHER ' | tail -1 | sed 's/.*OTHER //' > $O/$1.other
+      cat $AHL_LOG/$2.log $AHL_LOG/$2.*.log 2>/dev/null | grep -a 'Failed to open APK\|failed to add asset path' > $O/$1-apkfail.txt
       d=$(sh package path $2 | sed -n 's#^package:/data/app/\(.*\)/base.apk$#\1#p'); ls -lR $AHL_REG/$d/lib > $O/$1-lib.txt 2>&1; }
     P=io.github.jimbambuli.ahl.libdir
     sess x86 $A/libdirx.apk; run x86 io.github.jimbambuli.ahl.libdirx
-    sess xe $A/libdirxe.apk; run xe io.github.jimbambuli.ahl.libdirxe
+    sess xe $A/libdirxe.apk; run xe io.github.jimbambuli.ahl.libdirxe io.github.jimbambuli.ahl.libdirx
     sess base $A/libdir_base.apk; sess split -p $P $A/libdir_arm64.apk; run v1 $P
     sess update $A/libdir2_base.apk $A/libdir2_arm64.apk; run v2 $P;;
   microg)   # microG installed by the user, signature spoofing for it alone, its self-check page (tests/smoke/microgcheck.sh)
@@ -542,6 +548,22 @@ case $C in
     ls $AHL_SYS/system/package_cache > $O/cache$WS.txt 2>&1
     [ $C = update ] && echo kept > $AHL_APPS/$P/ce/update-marker   # a file of the app's own data
     cat $AHL_APPS/$P/ce/update-marker > $O/marker$WS.txt 2>&1
+    # an app's and a shared user id's packages' data: written by them before the update (their markers), their sandboxes
+    # started after it and at the next start (box.sh appzygote places an earlier layout's data in their root); where it is
+    # then, and what it holds; AHL Settings' data likewise. Each step again until the booting world takes it; the world before
+    # the update stays meanwhile as for the background (a first boot may take longer than the 30 s a world with nothing to do
+    # stays: ahl.DeviceLife), the setting gone again at its end
+    [ $C = update ] && timeout 60 bash $B/box.sh am cmd config put $P background 1 > $O/background.txt 2>&1
+    ns() { cat $AHL_LOG/io.github.jimbambuli.ahl.iso*.log 2> /dev/null | grep -a "NSP done $1 " | wc -l; }
+    k=$(ns fds); ns_step=fds; [ $C = update ] && ns_step=mark
+    for p in isoapp isoshare isoshare2; do
+      [ $C = update ] && for i in $(seq 120); do sh package install -S $(stat -c %s $A/$p.apk) < $A/$p.apk > $O/install-$p.txt 2>&1; grep -q '^Success' $O/install-$p.txt && break; sleep 1; done
+      for i in $(seq 120); do sh activity start-activity -W -n io.github.jimbambuli.ahl.$p/io.github.jimbambuli.ahl.isotest.NsProbe --es step $ns_step > $O/start-$p$WS.txt 2>&1; grep -q '^Status: ok' $O/start-$p$WS.txt && break; sleep 1; done; done
+    for i in $(seq 300); do [ $(ns $ns_step) -ge $([ $C = update ] && echo 3 || echo $((k + 3))) ] && break; sleep 0.1; done
+    for p in isoapp isoshare isoshare2; do g=$AHL_APPS/io.github.jimbambuli.ahl.$p/ce; r=$(readlink -f $g)
+      echo "$p $([ -L $g ] && echo link || echo dir) ${r#$AHL_APPS/} $(cat $g/files/ns-marker 2>&1)"; done > $O/moved$WS.txt
+    g=$AHL_APPS/$P/ce; r=$(readlink -f $g); echo "settings $([ -L $g ] && echo link || echo dir) ${r#$AHL_APPS/} $(cat $g/update-marker 2>&1)" >> $O/moved$WS.txt
+    [ $C = update ] && timeout 60 bash $B/box.sh am cmd config put $P background >> $O/background.txt 2>&1
     # the world runs until UserManagerService has written the user's state of this start (its fingerprint, which tells the
     # next start whether the system was updated: set when the user's unlock is complete, after PRE_BOOT_COMPLETED, where
     # UserController posts BOOT_COMPLETED; written 2 s later, WRITE_USER_DELAY); a world that ended before, as a device that
