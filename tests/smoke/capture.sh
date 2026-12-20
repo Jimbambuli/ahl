@@ -91,7 +91,8 @@ cap() { local n=$1; shift; mark; input "$@"; waitfor "GEST *: capture $n" 5 $(( 
 if [ -n "$Hh" ]; then
   input abs $CX $CY sleep 200 btn 272 1 sleep 60 btn 272 0 sleep 500   # the window active, its view with the keyboard
   step=on; cap on key 46 1 sleep 60 key 46 0 sleep 500                                                   # C: the app asks
-  mark; a=(); for i in 1 2 3 4 5; do a+=(rel 10 0 sleep 30); done; input "${a[@]}" rel 0 -7 sleep 300; keep move
+  mark; a=(); for i in 1 2 3 4 5; do a+=(rel 10 0 sleep 30); done; input "${a[@]}" rel 0 -7 sleep 300
+  waitfor "GEST *: captured ACTION_MOVE .* y -7\.0 " 30; keep move   # the last motion there (a busy world: late)
   mark; input btn 272 1 sleep 60 btn 272 0 sleep 200 wheel 1 sleep 300; keep buttons
   step=escape; cap off key 1 1 sleep 60 key 1 0 sleep 500                                                # Escape
   mark; input abs $((CX + 40)) $CY sleep 100 btn 272 1 sleep 60 btn 272 0 sleep 300; keep after          # the mouse's again
