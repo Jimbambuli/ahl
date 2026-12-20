@@ -51,16 +51,19 @@ static int32_t seal_rule(int32_t rs, const char* path, uint64_t access) {
     return r;
 }
 
-// a rule of ACCESS for each entry of the directory DIR but SKIP and SKIP2 (names, or NULL); with TILDE for each entry whose
-// name begins with ~~ a rule for each of its entries instead (the registry's ~~X/PKG-Y)
-static int32_t seal_rule_entries(int32_t rs, int32_t dir, const char* skip, const char* skip2, uint64_t access, int32_t tilde) {
+// a rule of ACCESS for each entry of the directory DIR but SKIP (a name, or NULL) and those of SKIPS (NULL-terminated, or NULL);
+// with TILDE for each entry whose name begins with ~~ a rule for each of its entries instead (the registry's ~~X/PKG-Y)
+static int32_t seal_rule_entries(int32_t rs, int32_t dir, const char* skip, const char* const* skips, uint64_t access, int32_t tilde) {
     const int32_t fd = openat(dir, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
     DIR* d = fd >= 0 ? fdopendir(fd) : NULL;
     if (d == NULL) { if (fd >= 0) close(fd); return -1; }
     int32_t e = 0;
     for (struct dirent* x; (x = readdir(d)) != NULL;) {
         if (strcmp(x->d_name, ".") == 0 || strcmp(x->d_name, "..") == 0) continue;
-        if ((skip != NULL && strcmp(x->d_name, skip) == 0) || (skip2 != NULL && strcmp(x->d_name, skip2) == 0)) continue;
+        if (skip != NULL && strcmp(x->d_name, skip) == 0) continue;
+        int32_t skipped = 0;
+        for (const char* const* k = skips; k != NULL && *k != NULL && !skipped; k++) skipped = strcmp(x->d_name, *k) == 0;
+        if (skipped) continue;
         const int32_t f = openat(dirfd(d), x->d_name, O_PATH | O_NOFOLLOW | O_CLOEXEC);
         if (f < 0) { e = -1; continue; }
         struct stat st;
@@ -74,16 +77,19 @@ static int32_t seal_rule_entries(int32_t rs, int32_t dir, const char* skip, cons
 
 // The /sys of an app's sandbox (AHL 8.3 §6.3): a Landlock layer of its own, set once by the sandbox' zygote before it forks
 // (libahl_d_appzygote; single-threaded), so that every process of the sandbox has it: the kernel hands it on at fork and
-// exec, and none can loosen it. It is the same natively and in a Flatpak. Its only purpose is what an app reads of /sys:
+// exec, and none can loosen it. It is the same natively and in a Flatpak. Its purpose is what an app reads of /sys:
 // the parts an app domain reads on a device (parts: names below /sys, ':' between them; box.sh appzygote has the list) and
-// nothing else. Natively the sandbox' mount shows no more anyway; a portal sub-sandbox has Flatpak's own /sys (the
-// machine's block, bus, class, dev and devices: network interfaces with their addresses, DMI, serial numbers), which no
-// option of Flatpak leaves out and no mount inside the sandbox may cover. It is no boundary between apps and replaces no
-// mount (AHL 8.3 §6.1).
+// nothing else; and that it reaches nothing of /usr (owner's decision of 20.12.2026: a device has none). Natively the
+// sandbox' mount shows no more anyway; a portal sub-sandbox has Flatpak's own /sys (the machine's block, bus, class, dev
+// and devices: network interfaces with their addresses, DMI, serial numbers) and the Flatpak runtime's /usr (its programs
+// and libraries; /bin, /lib, /lib64 and /sbin are links into it), which no option of Flatpak leaves out and no mount inside
+// the sandbox may cover. No app process needs anything of /usr: its code, fonts, graphics and linker are the device
+// world's. It is no boundary between apps and replaces no mount (AHL 8.3 §6.1).
 // Landlock only allows: the ruleset handles reading a file and listing a directory, and the right to rename or link into
 // another directory (refer, ABI 2), which the kernel refuses under every ruleset of file rights that does not handle and
-// allow it. Allowed are all three below every entry of / but sys (a symbolic link there gets no rule: what it names is below
-// another entry), below each of parts, and below store, a descriptor of the shared storage's directory or -1: a file of it
+// allow it. A program is read when it runs (execve opens it for reading), so one of /usr does not run either. Allowed are
+// all three below every entry of / but sys and usr (a symbolic link there gets no rule: what it names is below another
+// entry), below each of parts, and below store, a descriptor of the shared storage's directory or -1: a file of it
 // that MediaProvider or the file picker handed over as a descriptor opens again by /proc/self/fd/N, as on a device, though
 // the sandbox has no path to it (a rule names a directory, not a path; the caller closes store).
 // The same layer keeps the registry (reg, the real path of /data/app, or NULL) from being listed, as a device's /data/app and
@@ -94,8 +100,8 @@ static int32_t seal_rule_entries(int32_t rs, int32_t dir, const char* skip, cons
 // What follows from it, each as on a device unless said: / itself is not listed (rootfs: dir search only). A descriptor of a
 // file that is below none of these (another app's private file from its provider; here also a file of the desktop the
 // broker handed over, NAMED DEVIATION) is read and written through itself, opens again for writing, not for reading. Not
-// covered, the kernel has no right for it (NAMED DEVIATION): stat, access and readlink of a name in /sys; and what is
-// refused is EACCES where the native mount gives ENOENT.
+// covered, the kernel has no right for it (NAMED DEVIATION): stat, access and readlink of a name in /sys and /usr; and what
+// is refused is EACCES where the native mount gives ENOENT.
 // 0: set. 1: the kernel has no Landlock, or ABI 1 (without refer no app could rename across directories): nothing is set and
 // the sandbox starts all the same, in a Flatpak with Flatpak's /sys (seal_sys_report). -1: the kernel refused it.
 static int32_t seal_sys_view(char* parts, int32_t store, const char* reg) {
@@ -106,7 +112,8 @@ static int32_t seal_sys_view(char* parts, int32_t store, const char* reg) {
     int32_t at = open("/", O_PATH | O_DIRECTORY | O_CLOEXEC);
     if (rs < 0 || at < 0) return -1;
     int32_t e = 0;
-    // from / along reg's path: every entry but the next one (and sys at /)
+    // from / along reg's path: every entry but the next one (and sys and usr at /)
+    static const char* const top_skips[] = {"sys", "usr", NULL};
     const char* c = reg != NULL && reg[0] == '/' ? reg + 1 : "";
     for (int32_t top = 1;; top = 0) {
         char next[256];
@@ -114,7 +121,7 @@ static int32_t seal_sys_view(char* parts, int32_t store, const char* reg) {
         if (n >= sizeof(next)) { e = -1; break; }
         memcpy(next, c, n); next[n] = '\0';
         c += n; while (*c == '/') c++;
-        e |= seal_rule_entries(rs, at, n != 0 ? next : NULL, top ? "sys" : NULL, R, 0);
+        e |= seal_rule_entries(rs, at, n != 0 ? next : NULL, top ? top_skips : NULL, R, 0);
         if (n == 0) break;
         const int32_t in = openat(at, next, O_PATH | O_NOFOLLOW | O_DIRECTORY | O_CLOEXEC);
         close(at); at = in;
@@ -145,7 +152,7 @@ static int32_t seal_sys_view(char* parts, int32_t store, const char* reg) {
 static void seal_sys_report(char* out, size_t n) {
     const long abi = seal_landlock_abi();
     if (abi >= 2) snprintf(out, n, "device: landlock %ld", abi);
-    else snprintf(out, n, "reduced: %s (in a Flatpak an app reads the machine's /sys: network interfaces, DMI, devices)", abi < 1 ? "no landlock" : "landlock 1");
+    else snprintf(out, n, "reduced: %s (in a Flatpak an app reads the machine's /sys: network interfaces, DMI, devices; and the runtime's /usr)", abi < 1 ? "no landlock" : "landlock 1");
 }
 
 // single-threaded only. ro: paths readable (and executable) with everything below them; devs: a directory of devices to use, or NULL;
