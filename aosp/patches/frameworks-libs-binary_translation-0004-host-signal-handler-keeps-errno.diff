@@ -1,3 +1,12 @@
+Host signal handler keeps errno
+
+HandleHostSignal runs the guest's handlers and its own work, which may set errno
+(e.g. EINVAL of prctl(PR_SET_VMA_ANON_NAME)). A system call restarted after the
+signal that then succeeds leaves errno untouched, so the interrupted host code
+read the handler's value as its error: AudioTrack's obtainBuffer gave up with
+EINVAL when a game's GC signal hit its futex wait. Restore errno on return, as
+any signal handler must.
+
 diff --git a/guest_os_primitives/guest_signal_handling.cc b/guest_os_primitives/guest_signal_handling.cc
 --- a/guest_os_primitives/guest_signal_handling.cc
 +++ b/guest_os_primitives/guest_signal_handling.cc
@@ -9,11 +18,10 @@ diff --git a/guest_os_primitives/guest_signal_handling.cc b/guest_os_primitives/
  #include "berberis/base/tracing.h"
  #include "berberis/guest_os_primitives/guest_signal.h"
  #include "berberis/guest_os_primitives/guest_thread.h"
-@@ -148,6 +149,8 @@
+@@ -148,6 +149,7 @@
  
  // Can be interrupted by another HandleHostSignal!
  void HandleHostSignal(int sig, siginfo_t* info, void* context) {
-+  // A signal handler must leave errno as it found it.
 +  ScopedErrno scoped_errno;
    ucontext_t* ucontext = bit_cast<ucontext_t*>(context);
    // region digitalis
