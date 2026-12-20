@@ -1,0 +1,33 @@
+// Test program of the smoke part camera (tests/smoke/cam.sh), not a part of the device world: the buffer request thread of
+// AOSP's external camera HAL (aosp/patches/hardware-interfaces-0005) against a cameraservice of its own that answers late
+// or not at all. A vendor test as the HAL's library is a vendor one (/data/nativetest64/vendor: the linker's vendor
+// section); components/device.sh puts it into the world's test/ directory, which the Flatpak does not ship.
+cc_test {
+    name: "ahl_camerabuf",
+    vendor: true,
+    gtest: false,
+    srcs: ["camerabuf.cpp"],
+    defaults: ["android.hardware.graphics.common-ndk_shared"],
+    shared_libs: [
+        "camera.device-external-impl",
+        "android.hardware.camera.common-V1-ndk",
+        "android.hardware.camera.device-V1-ndk",
+        "android.hardware.graphics.mapper@2.0",
+        "android.hardware.graphics.mapper@3.0",
+        "android.hardware.graphics.mapper@4.0",
+        "libbinder_ndk",
+        "libcamera_metadata",
+        "libcutils",
+        "libfmq",
+        "libhidlbase",
+        "liblog",
+        "libtinyxml2",
+        "libutils",
+    ],
+    static_libs: [
+        "android.hardware.camera.common@1.0-helper",
+        "libaidlcommonsupport",
+    ],
+    cflags: ["-Wall", "-Werror"],
+    compile_multilib: "64",
+}
