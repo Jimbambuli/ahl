@@ -1,3 +1,10 @@
+External camera: facing, and the devices of one camera
+
+A camera whose driver names where it is mounted (V4L2_CID_CAMERA_ORIENTATION,
+built into the device) faces as it says; one without the control stays
+external. The capture devices of one camera hardware (the same bus_info)
+are named as conflicting devices, so they are not opened at once.
+
 diff --git a/camera/device/default/ExternalCameraDevice.cpp b/camera/device/default/ExternalCameraDevice.cpp
 --- a/camera/device/default/ExternalCameraDevice.cpp
 +++ b/camera/device/default/ExternalCameraDevice.cpp
@@ -61,15 +68,13 @@ diff --git a/camera/device/default/ExternalCameraDevice.cpp b/camera/device/defa
      return fromStatus(Status::OK);
  }
  
-@@ -583,7 +622,20 @@
+@@ -583,7 +622,18 @@
  }
  
  status_t ExternalCameraDevice::initCameraControlsCharsKeys(
 -        int, ::android::hardware::camera::common::V1_0::helper::CameraMetadata* metadata) {
 +        int fd, ::android::hardware::camera::common::V1_0::helper::CameraMetadata* metadata) {
-+    // android.lens.facing: a camera whose driver names where it is mounted on the device
-+    // (V4L2_CID_CAMERA_ORIENTATION, a camera built into the device) faces as it says; one
-+    // without that control is an external camera.
++    // android.lens.facing: a built-in camera's driver tells it; one without the control is external.
 +    struct v4l2_control location = {.id = V4L2_CID_CAMERA_ORIENTATION};
 +    if (TEMP_FAILURE_RETRY(ioctl(fd, VIDIOC_G_CTRL, &location)) == 0 &&
 +        (location.value == V4L2_CAMERA_ORIENTATION_FRONT ||
