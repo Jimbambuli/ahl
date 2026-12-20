@@ -8,8 +8,8 @@
 #  - the pointer's relative motion (zwp_relative_pointer_v1), its buttons and the wheel are captured events of the app
 #    (SOURCE_MOUSE_RELATIVE), the motions' sum the desktop's; the app gets no hover of the mouse meanwhile, the desktop's
 #    pointer is hidden;
-#  - Escape ends it: the lock goes, the app's capture ends, the key is not the app's; the pointer shows again, a click is
-#    the mouse's;
+#  - Escape ends it: the lock goes, the app's capture ends, the key is not the app's; the pointer shows again as the mouse
+#    moves, a click is the mouse's;
 #  - a capture asked for while a button is held: its release is the mouse's (the app's UP where it pressed), what follows
 #    is captured, the pointer stays hidden;
 #  - the app's own release ends the lock;
@@ -95,8 +95,7 @@ if [ -n "$Hh" ]; then
   mark; input btn 272 1 sleep 60 btn 272 0 sleep 200 wheel 1 sleep 300; keep buttons
   step=escape; cap off key 1 1 sleep 60 key 1 0 sleep 500                                                # Escape
   mark; input abs $((CX + 40)) $CY sleep 100 btn 272 1 sleep 60 btn 272 0 sleep 300; keep after          # the mouse's again
-  step=held; cap on abs $CX $CY sleep 100 btn 272 1 sleep 100 key 46 1 sleep 60 key 46 0 sleep 500        # C with the button held,
-  mark; input btn 272 0 sleep 200 rel 5 0 sleep 300; keep heldup                                         # then let go
+  step=held; cap on abs $CX $CY sleep 100 btn 272 1 sleep 100 key 46 1 sleep 60 key 46 0 sleep 400 btn 272 0 sleep 200 rel 5 0 sleep 300   # C with the button held
   step=held2; cap off key 1 1 sleep 60 key 1 0 sleep 500
   step=on2; cap on key 46 1 sleep 60 key 46 0 sleep 500
   step=release; cap off key 22 1 sleep 60 key 22 0 sleep 500                                            # U: the app lets go
@@ -133,10 +132,12 @@ chk "its button and the wheel: captured ($(grep -c '^captured' $O/buttons.txt) e
   "grep -q '^captured ACTION_BUTTON_PRESS .* buttons 1 ' $O/buttons.txt && grep -q '^captured ACTION_BUTTON_RELEASE .* buttons 0 ' $O/buttons.txt && grep -q '^captured ACTION_SCROLL .* vscroll -1.000' $O/buttons.txt"
 chk "Escape ends it: the lock goes, the app's capture ends, the key is not the app's" \
   "grep -q 'Pointer Capture: the lock on task $T1 ended: the user.s Escape' $O/escape.bridge && grep -q 'event hub source: the desktop ended Pointer Capture' $L && grep -q '^capture off has false' $O/escape.txt && ! grep -q '^key .* 111\$' $O/escape.txt"
-chk "... the pointer shows again ($(shapes $O/escape.bridge)), a click is the mouse's ($(grep -m1 'touch ACTION_DOWN' $O/after.txt | cut -d' ' -f1-5))" \
-  "sed -n '/ended: the user/,\$p' $O/escape.bridge | grep -q '^pointer default on task' && grep -q '^touch ACTION_DOWN n 1 mouse' $O/after.txt && ! grep -q '^captured' $O/after.txt"
-chk "a capture asked for with a button held: its release is the mouse's UP, then the motion is captured, the pointer stays hidden" \
-  "grep -q '^capture on has true' $O/held.txt && grep -q '^touch ACTION_UP n 1 mouse' $O/heldup.txt && grep -q '^captured ACTION_MOVE source 0x20004 x 5.0' $O/heldup.txt && ! grep -q '^captured ACTION_BUTTON' $O/heldup.txt && ! grep -qv '^pointer hidden on task' <(grep -E '^pointer [a-z_]+ on task' $O/heldup.bridge) && grep -q '^capture off' $O/held2.txt"
+chk "... the pointer shows again as the mouse moves ($(shapes $O/after.bridge)), a click is the mouse's ($(grep -m1 'touch ACTION_DOWN' $O/after.txt | cut -d' ' -f1-5))" \
+  "grep -q '^pointer default on task' $O/after.bridge && grep -q '^touch ACTION_DOWN n 1 mouse' $O/after.txt && ! grep -q '^captured' $O/after.txt"
+held() { sed -n '/^capture on/,$p' $O/held.txt 2>/dev/null; }
+chk "a capture asked for with a button held: its release is the mouse's UP, then the motion is captured, no hover meanwhile, the pointer stays hidden" \
+  "held | grep -q '^touch ACTION_UP n 1 mouse' && held | grep -q '^captured ACTION_MOVE source 0x20004 x 5.0' && ! held | grep -qE '^(hover|captured ACTION_BUTTON)' && [ \"\$(sed -n '/locked on task/,\$p' $O/held.bridge | grep -oE '^pointer [a-z_]+ on task' | sort -u)\" = 'pointer hidden on task' ]"
+chk "... Escape ends it, without an exit of the mouse" "grep -q '^capture off' $O/held2.txt && ! grep -q '^hover' $O/held2.txt"
 chk "the app's own release (U) ends the lock" "grep -q '^capture on has true' $O/on2.txt && grep -q '^capture off has false' $O/release.txt && grep -q 'Pointer Capture: the lock on task $T1 ended: Android ended it' $O/release.bridge"
 chk "another window of the desktop active: the lock and the app's capture end ($(b focus | grep -o 'ended: .*' | head -1))" \
   "grep -q '^capture on has true' $O/on3.txt && grep -q '^capture off has false' $O/focus.txt && grep -q 'Pointer Capture: the lock on task $T1 ended' $O/focus.bridge"

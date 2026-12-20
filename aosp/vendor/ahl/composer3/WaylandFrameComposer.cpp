@@ -1177,10 +1177,14 @@ void pointerButton(void* data, wl_pointer*, uint32_t serial, uint32_t, uint32_t 
     st->seatSerial = serial;
     const bool pressed = state == WL_POINTER_BUTTON_STATE_PRESSED;
     // the relative mouse's while the pointer is held; a button held since before the lock (the click that asked for the
-    // capture) is let go by the mouse tool, where it was pressed
+    // capture) is let go by the mouse tool where it was pressed, and the tool leaves with it: no hover of the absolute
+    // mouse while the reader captures (its hover then reaches the app at the capture's end as a touch screen's exit)
     const uint32_t key = 1u << (button - BTN_MOUSE);
-    const bool toolsRelease = !pressed && (st->buttons & key) != 0 && (st->relButtons & key) == 0;
-    if (st->captureLocked && !toolsRelease) {
+    if (st->captureLocked && !pressed && (st->buttons & key) != 0 && (st->relButtons & key) == 0) {
+        st->pointerOut();
+        return;
+    }
+    if (st->captureLocked) {
         if (!pressed && !(st->relButtons & key)) return;   // (not held)
         st->relButtons = pressed ? st->relButtons | key : st->relButtons & ~key;
         st->input(kRelative, EV_KEY, static_cast<int32_t>(button), pressed ? 1 : 0);
@@ -3829,6 +3833,8 @@ void State::loop() {
             return;
         }
         tellOutside();
+        // touch events without their frame (Mutter 51 sends none after a point's up): the round's events are one report
+        if (touchReport) touchFrame(this, touch);
         wheelTick(nowNs());
         if (r > 0 && (p[1].revents & POLLIN)) {
             char c[16];
