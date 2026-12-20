@@ -12,9 +12,9 @@
         <!-- the debug app (ActivityManager setDebugApp, as the developer options' "Select debug app") -->
         <permission name="android.permission.SET_DEBUG_APP"/>
         <!-- the pages Performance and Troubleshooting, as AOSP Settings' own: the system's dumps (gfxinfo, audio, jobs, wake
-             locks) and the apps' start and exit records (DUMP), the crashes in DropBox (READ_LOGS), the running apps (REAL_GET_TASKS) -->
+             locks) and the apps' start and exit records (DUMP), the crashes in DropBox (READ_DROPBOX_DATA), the running apps (REAL_GET_TASKS) -->
         <permission name="android.permission.DUMP"/>
-        <permission name="android.permission.READ_LOGS"/>
+        <permission name="android.permission.READ_DROPBOX_DATA"/>
         <permission name="android.permission.REAL_GET_TASKS"/>
     </privapp-permissions>
 </permissions>

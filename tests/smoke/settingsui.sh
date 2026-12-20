@@ -58,7 +58,7 @@ window() {   # NAME WxH: AHL Settings anew in a window of that size (the app's A
 
 mkdir -p $O/home/Downloads; export XDG_DOWNLOAD_DIR=$O/home/Downloads   # a folder Download of the test's desktop, none Documents
 SB_ARGS=(--ro-bind $(readlink -f $S) /tmp/ahl-settings.apk --setenv AHL_STARTER_APK /tmp/ahl-settings.apk --setenv AHL_PIPEWIRE $XDG_RUNTIME_DIR/pipewire-0)
-world_pipewire
+world_pipewire; world_bus   # (the desktop's file dialog: saveportal.py on it)
 WH=$(mktemp -d /tmp/ahl-world.XXXXXX)   # one data directory for the restarts
 WORLD_MAX_S=900 world_start "${SB_ARGS[@]}"
 install_apks $B/hello.apk $B/perftest.apk
@@ -122,22 +122,22 @@ Z=$(ls $O/saved/*.zip 2> /dev/null | head -1)
 if [ -n "$Z" ]; then rm -rf $O/report; mkdir -p $O/report; python3 -I -c "import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" $Z $O/report; fi
 # the world restarts from the page (the same data directory anew, as ahl does), then clears its cache
 taprow world_restart && waitany button1 10 && tap id/button1
-for i in $(seq 600); do [ -e $H/run/restart ] && break; sleep 0.1; done; cat $H/run/restart > $O/restart1.txt 2> /dev/null
+for i in $(seq 600); do [ -e $H/run/restart ] && break; sleep 0.1; done; cat $H/run/restart > $O/restart1.txt 2> /dev/null; rm -f $H/run/restart   # (as ahl takes it)
 cp $O/broker.log $O/broker-world1.log 2> /dev/null
 WKEEP=1 world_stop
-world_pipewire; world_start "${SB_ARGS[@]}"
+world_pipewire; world_bus; world_start "${SB_ARGS[@]}"
 start again $P/.MainActivity && echo "restarted" >> $O/steps.txt
 ls $H/apps/$PF > /dev/null 2>&1 && echo "data kept" >> $O/steps.txt
 open_page troubleshooting
 taprow world_clear_cache && waitany button1 10 && tap id/button1
-for i in $(seq 600); do [ -e $H/run/restart ] && break; sleep 0.1; done; cat $H/run/restart > $O/restart2.txt 2> /dev/null
+for i in $(seq 600); do [ -e $H/run/restart ] && break; sleep 0.1; done; cat $H/run/restart > $O/restart2.txt 2> /dev/null; rm -f $H/run/restart
 cp $O/broker.log $O/broker-world2.log 2> /dev/null
 WKEEP=1 world_stop
 echo "dalvik-cache before $(find $H/dalvik-cache -type f | wc -l) files" >> $O/steps.txt
 ahl_layout $H; ahl_clear_caches   # (layout.sh: what ahl does between the worlds)
 echo "dalvik-cache after $(find $H/dalvik-cache -type f | wc -l) files" >> $O/steps.txt
 ls $H/apps/$PF > /dev/null 2>&1 && echo "data kept after clearing" >> $O/steps.txt
-world_pipewire; world_start "${SB_ARGS[@]}"
+world_pipewire; world_bus; world_start "${SB_ARGS[@]}"
 start cleared $PF/.Main && echo "perftest starts after clearing" >> $O/steps.txt
 start cleared2 $P/.MainActivity
 
