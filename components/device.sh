@@ -149,6 +149,11 @@ for l in sys.stdin:
     echo "  <apex-info moduleName=\"$n\" modulePath=\"$m\" preinstalledModulePath=\"/$f\" versionCode=\"$v\" versionName=\"\" isFactory=\"true\" isActive=\"true\" lastUpdateMillis=\"0\" provideSharedApexLibs=\"false\" partition=\"$(echo ${f%/apex/*} | sed 's|.*/||' | tr a-z A-Z)\"/>" >> $OUT/apex/apex-info-list.xml
   done
   echo '</apex-info-list>' >> $OUT/apex/apex-info-list.xml
+  # the gatekeeper HAL's init service and VINTF fragments (in its vendor APEX, which init and VINTF read on a device), where
+  # the broker reads those of the world's HALs (ahl.Hals)
+  mkdir -p $OUT/vendor/etc/init $OUT/vendor/etc/vintf/manifest
+  cp $OUT/apex/com.android.hardware.gatekeeper/etc/*.rc $OUT/vendor/etc/init/ && cp $OUT/apex/com.android.hardware.gatekeeper/etc/vintf/*.xml $OUT/vendor/etc/vintf/manifest/ \
+    || { echo "device: no gatekeeper HAL in the APEX com.android.hardware.gatekeeper"; return 1; }
   # the composer3 service with the Wayland bridge and the vendor libraries it needs that the world does not have
   mkdir -p $OUT/vendor/bin/hw $OUT/vendor/lib64 $OUT/vendor/etc/init $OUT/vendor/etc/vintf/manifest; cp $X/$HWC3 $OUT/vendor/bin/hw/
   cp $X/device/generic/goldfish/hals/hwc3/hwc3.rc $OUT/vendor/etc/init/; cp $X/device/generic/goldfish/hals/hwc3/hwc3.xml $OUT/vendor/etc/vintf/manifest/   # its init service and instance

@@ -121,8 +121,9 @@ PRODUCT_ENFORCE_RRO_EXCLUDED_OVERLAYS += vendor/ahl/product/overlay
 
 # The software features of the desktop's services, as AOSP's PC device declares them (pc_core_hardware.xml) and a handheld
 # (handheld_core_hardware.xml): SystemServer starts AppWidgetService, AutofillManagerService, CompanionDeviceManagerService
-# and CredentialManagerService only with them
+# and CredentialManagerService only with them; LockSettingsService takes a credential only with the secure lock screen
 PRODUCT_COPY_FILES += \
+    frameworks/native/data/etc/android.software.secure_lock_screen.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.software.secure_lock_screen.xml \
     frameworks/native/data/etc/android.software.app_widgets.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.software.app_widgets.xml \
     frameworks/native/data/etc/android.software.autofill.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.software.autofill.xml \
     frameworks/native/data/etc/android.software.companion_device_setup.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.software.companion_device_setup.xml \

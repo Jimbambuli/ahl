@@ -16,7 +16,7 @@ PAGES="apps location input devices display privacy google desktop performance tr
 LINKS="input:aosp_physical_keyboard:com.android.settings input:aosp_onscreen_keyboard:com.android.settings
   devices:aosp_bluetooth:com.android.settings
   display:aosp_dark_theme:com.android.settings display:aosp_text_size:com.android.settings display:aosp_display:com.android.settings
-  privacy:aosp_privacy:com.android.(settings|permissioncontroller) privacy:aosp_autofill:com.android.settings
+  privacy:aosp_privacy:com.android.(settings|permissioncontroller) privacy:aosp_autofill:com.android.settings privacy:aosp_screen_lock:com.android.settings
   desktop:aosp_links:com.android.settings desktop:aosp_notifications:com.android.settings
   app:app_info:com.android.settings app:change_permissions:com.android.permissioncontroller app:notifications:com.android.settings
   troubleshooting:aosp_device_info:com.android.settings"

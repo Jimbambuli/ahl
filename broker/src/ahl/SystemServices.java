@@ -447,10 +447,14 @@ final class SystemServices {
             Class<?> lsc = Class.forName("com.android.server.locksettings.LockSettingsInternal");
             Object lsi = LocalServices.getService(lsc);
             if (lsi != null) lsc.getMethod("onThirdPartyAppsStarted").invoke(lsi);
+            // :3594-3600 startSystemUi: no SystemUI; WindowManager binds its keyguard (config_keyguardComponent: AhlDesktopFiles'
+            // DesktopKeyguard, the product's overlay)
+            wm.onSystemUiStarted();
         });
         // There is no home activity whose first idle ends the boot (ActivityTaskSupervisor.checkFinishBootingLocked ->
         // AMS.postFinishBooting): AMS' entry of that path, once its boot animation counts as done. finishBooting gives phase
-        // 1000 and unlocks user 0 (no credential, vold reports its storage unlocked: StandIns.Vold)
+        // 1000 and unlocks user 0 if it has no credential (LockSettingsService.unlockUserKeyIfUnsecured); a secured user once its
+        // credential is verified (DesktopKeyguard: the credential prompt, AhlDesktopFiles)
         // AHL: the product's upgrade steps of the settings of a world set up with an earlier version (ahl.SettingsUpgrade)
         steps.put("settingsupgrade", () -> SettingsUpgrade.run(ctx));
         steps.put("boot", () -> {

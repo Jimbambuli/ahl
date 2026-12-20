@@ -4,4 +4,11 @@
     <string name="media_projection_entry_app_permission_dialog_warning_entire_screen" msgid="5504288438067851086">"Når du deler hele skjermen, er alt på skjermen synlig for <xliff:g id="APP_SEEKING_PERMISSION">%s</xliff:g>. Derfor bør du være forsiktig med for eksempel passord, betalingsopplysninger, meldinger, bilder, lyd og video."</string>
     <string name="media_projection_entry_app_permission_dialog_continue_entire_screen" msgid="1850848182344377579">"Del skjermen"</string>
     <string name="fingerprint_dialog_touch_sensor" msgid="2817887108047658975">"Trykk på fingeravtrykkssensoren"</string>
+    <string name="biometric_dialog_use_pin" msgid="8385294115283000709">"Bruk PIN-kode"</string>
+    <string name="biometric_dialog_use_pattern" msgid="2315593393167211194">"Bruk mønster"</string>
+    <string name="biometric_dialog_use_password" msgid="3445033859393474779">"Bruk passord"</string>
+    <string name="biometric_dialog_wrong_pin" msgid="1878539073972762803">"Feil PIN-kode"</string>
+    <string name="biometric_dialog_wrong_pattern" msgid="8954812279840889029">"Feil mønster"</string>
+    <string name="biometric_dialog_wrong_password" msgid="69477929306843790">"Feil passord"</string>
+    <string name="biometric_dialog_credential_too_many_attempts" msgid="3083141271737748716">"For mange ugyldige forsøk.\nPrøv på nytt om <xliff:g id="NUMBER">%d</xliff:g> sekunder."</string>
 </resources>

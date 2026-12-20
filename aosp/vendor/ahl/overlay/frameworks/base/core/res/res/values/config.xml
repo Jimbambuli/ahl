@@ -37,6 +37,10 @@
          value) as this world has it, in AHL's system package AhlDesktopFiles; after its yes the desktop's (the ScreenCast
          portal), and only both give the projection (owner's decision 18.12.2026, G15). -->
     <string name="config_mediaProjectionPermissionDialogComponent" translatable="false">io.github.jimbambuli.ahl.desktopfiles/io.github.jimbambuli.ahl.desktopfiles.DesktopScreenCast</string>
+    <!-- The keyguard WindowManager binds (PhoneWindowManager, KeyguardServiceDelegate; AOSP's value: SystemUI's
+         KeyguardService): AHL's DesktopKeyguard in AhlDesktopFiles. A secured user is locked from the world's start until
+         its credential is confirmed in Android's prompt (Settings' ConfirmDeviceCredentialActivity); round R61. -->
+    <string name="config_keyguardComponent" translatable="false">io.github.jimbambuli.ahl.desktopfiles/io.github.jimbambuli.ahl.desktopfiles.DesktopKeyguard</string>
     <!-- The fingerprint HAL's enrollments are the user's (frameworks-base-0041): the fingers the user enrolled at the
          desktop (fprintd), which AHL's fingerprint HAL lists (owner's decision F1 of 18.12.2026); Android takes them and
          never removes them from the HAL -->

@@ -73,9 +73,10 @@ final class StandIns {
     }
 
     /** vold as far as the services need it (AHL draft 7.1 §4: vold is a stand-in): AHL's /data has no per-user file-based
-     *  encryption, so the CE storage of user 0 is readable from the start; getUnlockedUsers says so, as vold does after a
-     *  userspace reboot (StorageManagerService.restoreCeUnlockedUsers). Then UserController unlocks user 0 without the
-     *  synthetic password (which needs keystore2: gate Keystore). prepareUserStorage makes the user's directories of the
+     *  encryption (named limit). As vold after a boot, it knows of no unlocked CE storage (getUnlockedUsers: none,
+     *  StorageManagerService.restoreCeUnlockedUsers): LockSettingsService unlocks it, as on a device without file-based
+     *  encryption (StorageManagerService.unlockCeStorage): an unsecured user at its boot with the synthetic password, a
+     *  secured one once its credential is verified; until then the user is locked (direct boot). prepareUserStorage makes the user's directories of the
      *  internal volume as vold's fscrypt_prepare_user_storage does (FsCrypt.cpp, without key policy and chown).
      *  The shared storage is vold's emulated volume of /data/media (VolumeManager::createEmulatedVolumesForUser), told to the
      *  listener as vold tells it: created when a user starts ("emulated;USER"), mounted on StorageManagerService's mount
@@ -111,9 +112,8 @@ final class StandIns {
             }
             if (m.equals("getUnlockedUsers")) {
                 data.enforceInterface("android.os.IVold");
-                D.log("stand-in: vold getUnlockedUsers: [0] (no file-based encryption)");
                 reply.writeNoException();
-                reply.writeIntArray(new int[] {0});
+                reply.writeIntArray(new int[0]);
                 return true;
             }
             if (m.equals("getStorageSize")) {

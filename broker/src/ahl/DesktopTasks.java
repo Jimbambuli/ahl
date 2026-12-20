@@ -541,7 +541,8 @@ final class DesktopTasks {
      * system's dialog for that app, systemStartFor); else nothing (no activation of its window)
      */
     private static void launched(com.android.server.wm.ActivityTaskManagerService atm, android.content.Context ctx, int id, String pkg, int caller, int by) {
-        String token = caller == android.os.Process.SHELL_UID ? launcherTokens.remove(pkg) : null;
+        // the keyguard's prompt (AhlDesktopFiles, started by it) takes the token of the shell's start it holds up (Shell.unlocked)
+        String token = caller == android.os.Process.SHELL_UID || pkg.equals(AppConfig.DESKTOP_FILES) && caller == uid(ctx, pkg) ? launcherTokens.remove(pkg) : null;
         Integer forApp = caller == android.os.Process.SYSTEM_UID ? startsFor.remove(pkg) : null;
         if (forApp != null) caller = forApp;   // the system's dialog for that app: as its start
         if (token != null) {
@@ -558,7 +559,10 @@ final class DesktopTasks {
         ComponentName c = b != null ? b.topActivity : null;
         int uid = c != null ? uid(ctx, c.getPackageName()) : -1;
         D.log("desktop tasks: task " + id + " (" + pkg + ") started by uid " + caller + ", the active task " + by + " is uid " + uid);
-        if (uid == caller) { send("launched " + id + " " + by); wanted = id; return; }
+        // the shell's start the keyguard's prompt held up, from the prompt's window: the user confirmed the credential there
+        boolean prompt = caller == android.os.Process.SHELL_UID && b != null && b.baseActivity != null
+                && b.baseActivity.flattenToString().equals(AppConfig.DESKTOP_FILES + "/" + AppConfig.DESKTOP_FILES + ".DesktopKeyguardPrompt");
+        if (uid == caller || prompt) { send("launched " + id + " " + by); wanted = id; return; }
         // nothing shows that the user wants it: Android's focus, which the start moved to the new task, stays with the
         // desktop's active window until the desktop activates the new one ("focus"); keys go where the user types
         D.log("desktop tasks: task " + id + " started without the user: the focus stays with task " + by);

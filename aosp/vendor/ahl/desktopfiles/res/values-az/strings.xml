@@ -4,4 +4,11 @@
     <string name="media_projection_entry_app_permission_dialog_warning_entire_screen" msgid="5504288438067851086">"Bütün ekranı paylaşdığınız zaman ekrandakı hər şey <xliff:g id="APP_SEEKING_PERMISSION">%s</xliff:g> üçün görünən olacaq. Parol, ödəniş məlumatı, mesaj, foto, habelə audio və video kimi məlumatlarla bağlı diqqətli olun."</string>
     <string name="media_projection_entry_app_permission_dialog_continue_entire_screen" msgid="1850848182344377579">"Ekranı paylaşın"</string>
     <string name="fingerprint_dialog_touch_sensor" msgid="2817887108047658975">"Barmaq izi sensoruna klikləyin"</string>
+    <string name="biometric_dialog_use_pin" msgid="8385294115283000709">"PIN istifadə edin"</string>
+    <string name="biometric_dialog_use_pattern" msgid="2315593393167211194">"Model istifadə edin"</string>
+    <string name="biometric_dialog_use_password" msgid="3445033859393474779">"Parol istifadə edin"</string>
+    <string name="biometric_dialog_wrong_pin" msgid="1878539073972762803">"Yanlış PIN"</string>
+    <string name="biometric_dialog_wrong_pattern" msgid="8954812279840889029">"Yanlış model"</string>
+    <string name="biometric_dialog_wrong_password" msgid="69477929306843790">"Yanlış parol"</string>
+    <string name="biometric_dialog_credential_too_many_attempts" msgid="3083141271737748716">"Həddindən çox yanlış cəhd.\n<xliff:g id="NUMBER">%d</xliff:g> saniyəyə yenidən cəhd edin."</string>
 </resources>

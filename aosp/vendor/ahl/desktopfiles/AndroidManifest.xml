@@ -3,11 +3,16 @@
      programs as targets of Android's choosers (DesktopOpen, DesktopMail): what an app opens or shares there goes to the
      desktop's OpenURI and Email portals through the broker (ahl.app_config), with the rights the target got (its grants);
      a captive portal's sign-in page goes to the desktop's browser (DesktopOpen). Android's consent to an app's screen
-     capture, then the desktop's (DesktopScreenCast). BiometricPrompt's dialog (DesktopBiometricPrompt). -->
+     capture, then the desktop's (DesktopScreenCast). BiometricPrompt's dialog (DesktopBiometricPrompt). The keyguard
+     (DesktopKeyguard) with Android's credential prompt. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.jimbambuli.ahl.desktopfiles">
     <!-- DesktopScreenCast: the projection for the app (MediaProjectionManagerService), its dialog over no overlay (AOSP's) -->
     <uses-permission android:name="android.permission.MANAGE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.HIDE_NON_SYSTEM_OVERLAY_WINDOWS" />
+    <!-- DesktopKeyguard: the credential's state (LockPatternUtils), the keyguard's to TrustManagerService; its prompt starts
+         when WindowManager asks the keyguard to go (the system, not the user, is its caller then) -->
+    <uses-permission android:name="android.permission.ACCESS_KEYGUARD_SECURE_STORAGE" />
+    <uses-permission android:name="android.permission.START_ACTIVITIES_FROM_BACKGROUND" />
     <application android:label="Desktop files" android:hasCode="true">
         <provider android:name=".DesktopDocuments" android:authorities="io.github.jimbambuli.ahl.desktopfiles.documents"
             android:exported="true" android:grantUriPermissions="true" android:permission="android.permission.MANAGE_DOCUMENTS">
@@ -76,6 +81,14 @@
         <activity android:name=".DesktopBiometricPrompt" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar"
             android:taskAffinity="io.github.jimbambuli.ahl.desktopfiles.biometricprompt" android:finishOnCloseSystemDialogs="true"
             android:excludeFromRecents="true"
+            android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|mcc|mnc|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode" />
+        <!-- the keyguard WindowManager binds (config_keyguardComponent, SystemUI's KeyguardService on a device) and its
+             prompt, Settings' credential confirmation in a task of its own (its window on the desktop); both while the user
+             is locked (direct boot), only the system binds or starts them (not exported) -->
+        <service android:name=".DesktopKeyguard" android:exported="false" android:directBootAware="true" />
+        <activity android:name=".DesktopKeyguardPrompt" android:label="@*android:string/screen_lock" android:exported="false" android:directBootAware="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true"
+            android:taskAffinity="io.github.jimbambuli.ahl.desktopfiles.keyguard"
             android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|mcc|mnc|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode" />
     </application>
 </manifest>
