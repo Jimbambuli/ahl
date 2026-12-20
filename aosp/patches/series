@@ -102,3 +102,4 @@ frameworks/native frameworks-native-0048-inputflinger-reader-listener-of-the-eve
 system/logging system-logging-0001-liblog-a-full-logd-socket-is-waited-for.diff
 bionic bionic-0002-async-safe-a-full-logd-socket-is-waited-for.diff
 frameworks/base frameworks-base-0043-webview-loader-reservation-at-the-world-address.diff
+frameworks/native frameworks-native-0049-surfaceflinger-window-input-flags-to-composer.diff

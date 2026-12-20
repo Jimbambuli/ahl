@@ -121,6 +121,15 @@ env -u LD_PRELOAD -u LD_LIBRARY_PATH timeout 10 gdbus call --session --dest org.
   --method org.freedesktop.portal.Usb.EnumerateDevices "@a{sv} {}" > $V/usb 2>> $V/usb.log || true
 if grep -q '^(\[(' $V/usb; then mkdir -p $WP/product/etc/permissions
   printf '<permissions>\n    <feature name="android.hardware.usb.host" />\n</permissions>\n' > $WP/product/etc/permissions/android.hardware.usb.host.xml; fi
+# Touch screen (AHL 8.3 §8, owner's decision A of 20.12.2026): with touch on the desktop's seat now (wl_seat, read by the seat
+# helper native/seat.c) the world starts with the hardware feature android.hardware.touchscreen
+# (frameworks/native/data/etc/android.hardware.touchscreen.xml); faketouch stays. No multitouch level: wl_touch does not say
+# how many points the screen has. Mutter gives the seat touch only after the first touch of its session: before that a world
+# starts without the feature, as with a touch screen that came later (the next start has it)
+: > $V/seat
+[ -x $N/bin/ahl_seat ] && env -u LD_PRELOAD -u LD_LIBRARY_PATH timeout 10 $N/bin/ahl_seat > $V/seat 2>> $V/seat.log || true
+if grep -qx touch $V/seat; then mkdir -p $WP/product/etc/permissions
+  printf '<permissions>\n    <feature name="android.hardware.touchscreen" />\n</permissions>\n' > $WP/product/etc/permissions/android.hardware.touchscreen.xml; fi
 # The socket families of an app's sandbox (box.sh appzygote), natively: those the Flatpak's sandbox has, in which the product's
 # apps run (Flatpak's seccomp filter, flatpak-run.c: socket() of any family but AF_UNSPEC, AF_UNIX, AF_INET, AF_INET6 and
 # AF_NETLINK fails with EAFNOSUPPORT; the manifest allows neither Bluetooth nor CAN sockets). A device keeps such sockets from

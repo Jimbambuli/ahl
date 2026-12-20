@@ -123,6 +123,17 @@ constexpr int32_t kTypeWallpaper = 2013;   // (an app's live wallpaper: behind t
 // an app's uid (Process.FIRST_APPLICATION_UID .. LAST_APPLICATION_UID of any user): its windows of no task (an overlay, its
 // own toast view) are windows of the desktop of their app
 bool appUid(int32_t uid) { return uid >= 0 && uid % 100000 >= 10000 && uid % 100000 <= 19999; }
+// a window's input flags (frameworks-native-0049, Layer::getWindowInput): WindowManager's NOT_TOUCHABLE and NOT_FOCUSABLE
+constexpr uint32_t kNotTouchable = 1, kNotFocusable = 2;
+const char* inputText(uint32_t input) {
+    switch (input & (kNotTouchable | kNotFocusable)) {
+        case kNotTouchable: return " not touchable (no decoration, an empty input region)";
+        case kNotFocusable: return " not focusable (never activated by the bridge)";
+        case kNotTouchable | kNotFocusable:
+            return " not touchable (no decoration, an empty input region), not focusable (never activated by the bridge)";
+        default: return " touchable and focusable";
+    }
+}
 
 // A window that decorates itself (xdg-decoration client side, or a compositor without it): its shadow and the band around it
 // to resize it from, as the desktop's windows of that kind have them (GTK's client-side decorations: the toplevel's surface
@@ -403,6 +414,10 @@ struct WaylandFrameComposer::State {
         // at Android's place relative to it (xdg_popup; its own toast view), else a toplevel of its own named as its app,
         // the child of a window of its app where there is one (an overlay of an app without a window shown)
         int32_t uid = 0, parent = 0;
+        // an app's window of no task: its input flags (kNotTouchable, kNotFocusable). Not touchable: no decoration, an empty
+        // input region (clicks go to what is below it, also another program's window); not focusable: never activated
+        // by the bridge (owner's decision D2 a of 20.12.2026)
+        uint32_t input = 0;
         xdg_popup* popup = nullptr;
         bool dismissed = false;   // the desktop dismissed its popup (popup_done): no window until Android shows it anew
         int32_t placedDx = INT32_MIN, placedDy = 0, placedW = 0, placedH = 0;   // its popup's place and size as positioned
@@ -932,6 +947,7 @@ struct WaylandFrameComposer::State {
     void commit(Task* t);
     void frameShown(int32_t task, int64_t shownAt, int64_t input);
     void createToplevel(Task* t, const std::string& title, const std::string& appId, xdg_toplevel* parentOf = nullptr);
+    void inputRegion(Task* t);
     void createSystemToplevel(Task* t);
     void makeSurfaces(Task* t);
     // an app's window of no task: its app's name (the broker's "owner UID APPID TITLE", asked with "owner UID")
@@ -1010,7 +1026,8 @@ void toplevelConfigure(void* data, xdg_toplevel*, int32_t width, int32_t height,
         else if (t->st->activeTask == t->id) t->st->activeTask = 0;
         t->st->seatFocus();
         if (!t->system()) t->st->tell("%s %d", activated ? "focus" : "blur", t->id);
-        else ALOGI("hwc3-wayland: task %d: %s", t->id, activated ? "activated" : "not activated");
+        else ALOGI("hwc3-wayland: task %d: %s%s", t->id, activated ? "activated" : "not activated",
+                   activated && (t->input & kNotFocusable) ? " by the desktop (not focusable: the bridge never asks for it)" : "");
     }
     {   // the states apply with the commit that answers this configure (surfaceConfigure)
         std::scoped_lock l(t->st->mu);
@@ -2580,6 +2597,19 @@ void State::makeSurfaces(Task* t) {
     wl_region* none = wl_compositor_create_region(compositor);   // the pointer is on the window's surface
     wl_surface_set_input_region(t->target, none);
     wl_region_destroy(none);
+    inputRegion(t);
+}
+
+// a window of no task that is not touchable takes no input at all: an empty input region of its surface (its planes' are
+// empty), so the desktop hands what is under it to the window below; else the whole surface (applies with its next commit)
+void State::inputRegion(Task* t) {
+    if (t->input & kNotTouchable) {
+        wl_region* none = wl_compositor_create_region(compositor);
+        wl_surface_set_input_region(t->surface, none);
+        wl_region_destroy(none);
+    } else {
+        wl_surface_set_input_region(t->surface, nullptr);
+    }
 }
 
 void State::createToplevel(Task* t, const std::string& title, const std::string& appId, xdg_toplevel* parentOf) {
@@ -2593,7 +2623,7 @@ void State::createToplevel(Task* t, const std::string& title, const std::string&
     // the decoration the broker asked for (the user's window bar; a system dialog's: the compositor's); without the
     // protocol (Mutter) the window decorates itself
     auto wish = wishes.find(t->id);
-    t->wantClient = !t->system() && wish != wishes.end() && wish->second;
+    t->wantClient = (!t->system() && wish != wishes.end() && wish->second) || (t->input & kNotTouchable);   // (no decoration)
     if (decorations != nullptr) {
         t->decoration = zxdg_decoration_manager_v1_get_toplevel_decoration(decorations, t->toplevel);
         zxdg_toplevel_decoration_v1_add_listener(t->decoration, &kDecoration, t);
@@ -2603,6 +2633,8 @@ void State::createToplevel(Task* t, const std::string& title, const std::string&
         t->framed = true;
         ALOGI("hwc3-wayland: task %d: decoration client side (the compositor has no xdg-decoration)", t->id);
         tell("decoration %d client", t->id);
+    } else if (t->input & kNotTouchable) {
+        ALOGI("hwc3-wayland: task %d: no decoration (not touchable; the compositor has no xdg-decoration)", t->id);
     } else {   // a window of no task, a system dialog's or an app's: the broker's caption above it (no shadow or band:
         // Android's size), as the desktop would decorate it (owner's decisions 17.12.2026 G10 A, 18.12.2026 G3)
         ALOGI("hwc3-wayland: task %d: decoration client side (the compositor has no xdg-decoration): the broker's caption", t->id);
@@ -2655,8 +2687,8 @@ void State::placeAppWindow(Task* t) {
         xdg_popup_add_listener(t->popup, &kPopup, t);
         wl_surface_commit(t->surface);   // no buffer: asks for the first configure
         ALOGI("hwc3-wayland: task %d: an xdg_popup of task %d (its app's window, uid %d) at %d,%d on it, %dx%d, %.1f ms after its"
-              " first layers", t->id, parent->id, t->uid, t->x - parent->x, t->y - parent->y, t->w, t->h,
-              static_cast<double>(nowNs() - t->seenAt) / 1e6);
+              " first layers%s", t->id, parent->id, t->uid, t->x - parent->x, t->y - parent->y, t->w, t->h,
+              static_cast<double>(nowNs() - t->seenAt) / 1e6, inputText(t->input));
         return;
     }
     auto named = owners.find(t->uid);
@@ -2665,8 +2697,9 @@ void State::placeAppWindow(Task* t) {
         ALOGI("hwc3-wayland: task %d: no window of uid %d shown: a toplevel of its own once the broker named its app", t->id, t->uid);
         return;
     }
-    tell("dialog %d %d %d %d", t->id, t->w, t->h, t->uid);   // the broker's caption of it (the app's name), as a system dialog's
+    if (!(t->input & kNotTouchable)) tell("dialog %d %d %d %d", t->id, t->w, t->h, t->uid);   // the broker's caption of it (the app's name), as a system dialog's
     createToplevel(t, named->second.second, named->second.first, any != nullptr ? any->toplevel : nullptr);
+    if (t->input != 0) ALOGI("hwc3-wayland: task %d:%s", t->id, inputText(t->input));
     if (any != nullptr) ALOGI("hwc3-wayland: task %d: the child of task %d's window (xdg_toplevel.set_parent)", t->id, any->id);
 }
 
@@ -3396,9 +3429,14 @@ std::map<int32_t, std::array<int32_t, 5>> State::bounds(Display* display) const 
 void State::layout(Display* display, int64_t now) {
     const std::map<int32_t, std::array<int32_t, 5>> seen = bounds(display);
     std::map<int32_t, std::set<int32_t>> uids;   // the app uids of each window's layers (frameworks-native-0022)
+    std::map<int32_t, uint32_t> inputs;          // a window of no task: the input flags all of its app's layers have
     for (Layer* layer : display->getOrderedLayers()) {
         const int32_t id = windowOf(layer);
         if (id != 0 && appUid(layer->getOwnerUid())) uids[id].insert(layer->getOwnerUid());
+        if (id < 0 && appUid(layer->getOwnerUid())) {
+            auto [in, first] = inputs.try_emplace(id, layer->getWindowInput());
+            if (!first) in->second &= layer->getWindowInput();
+        }
     }
     for (auto& [id, t] : tasks)
         if (seen.count(id) == 0 && t->missingSince == 0) t->missingSince = now;
@@ -3425,6 +3463,12 @@ void State::layout(Display* display, int64_t now) {
         // a window of no task of an app's uid (one owner per window: WindowManager's of its content) is the app's; a system
         // dialog's type with it is an app's too (TYPE_SYSTEM_ALERT of an app of target SDK < 26)
         if (fresh && id < 0 && !t->uids.empty()) t->uid = *t->uids.begin();
+        if (auto in = inputs.find(id); t->uid != 0 && in != inputs.end() && in->second != t->input) {
+            // its decoration is the one it was made with; what it takes follows at once
+            if (!fresh) ALOGI("hwc3-wayland: task %d: input flags%s (were %u)", id, inputText(in->second), t->input);
+            t->input = in->second;
+            if (t->surface != nullptr) { inputRegion(t.get()); t->dirty = true; }
+        }
         if (t->hidden) {   // Android shows the hidden task again: its window shows its frames again
             t->hidden = false;
             ALOGI("hwc3-wayland: task %d: layers again, its window shows them", id);
@@ -3434,7 +3478,7 @@ void State::layout(Display* display, int64_t now) {
             xdg_toplevel_set_min_size(t->toplevel, logical(t->w), logical(t->h));
             xdg_toplevel_set_max_size(t->toplevel, logical(t->w), logical(t->h));
             if (t->uid == 0) tell("dialog %d %d %d", id, t->w, t->h);
-            else tell("dialog %d %d %d %d", id, t->w, t->h, t->uid);
+            else if (!(t->input & kNotTouchable)) tell("dialog %d %d %d %d", id, t->w, t->h, t->uid);
         }
         if (t->uid != 0) {   // an app's window of no task: placed below, once its app's windows are known in this frame
             if (fresh)

@@ -37,6 +37,9 @@ gio = dependency('gio-unix-2.0', required: false)   # testdnd --ft (FileTransfer
 executable('testdnd', 'testdnd.c', proto['xdg-shell'], dependencies: gio.found() ? [wl, gio] : wl,
            c_args: gio.found() ? ['-DWITH_GIO'] : [], install: true)   # W10: a drag source (and target) of the test
 
+# the seat helper: whether the desktop's seat has touch, for the world's feature android.hardware.touchscreen (device-world.sh)
+executable('ahl_seat', 'seat.c', dependencies: wl, install: true)
+
 # W4: a launcher of the desktop that hands out an activation token (xdg-activation-v1), as a menu or dock does
 executable('testlaunch', 'testlaunch.c', proto['xdg-shell'], proto['xdg-activation-v1'], dependencies: wl, install: true)
 
