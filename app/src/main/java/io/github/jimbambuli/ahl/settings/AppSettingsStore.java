@@ -21,7 +21,8 @@ final class AppSettingsStore {
         return new AppSettings(b.getString("mouse") != null,
                 !"0".equals(b.getString("gestures")),
                 (Boolean) b.get("menu_entry"), b.getBoolean("preparing"), b.getString("bar"), b.getString("backswipe") != null,
-                b.getString("backkey"));
+                b.getString("backkey"), b.getString("window"), "1".equals(b.getString("fullscreen")),
+                !"off".equals(b.getString("remember")));
     }
 
     /** value null: the default. */

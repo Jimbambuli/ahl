@@ -85,11 +85,11 @@
     <string name="cannot_open_logs">Protokollordner kann nicht geöffnet werden</string>
     <string name="crashed">%1$s wurde unerwartet beendet.</string>
     <string name="exit_10">Exit-Code 10: Absturz (eine Ausnahme, die die App nicht abgefangen hat)</string>
-    <string name="exit_other">Exit-Code %1$d: die App hat sich selbst mit diesem Code beendet</string>
     <string name="sig_segv">SIGSEGV: Speicherfehler</string>
     <string name="sig_abrt">SIGABRT: Abbruch durch die Laufzeit oder eine Bibliothek</string>
-    <string name="sig_kill">SIGKILL: vom System beendet (zu wenig Speicher?)</string>
     <string name="sig_other">Signal %1$d</string>
+    <string name="crash_anr">Reagiert nicht: Android hat die App beendet (ANR)</string>
+    <string name="crash_low_memory">Android hat die App während der Nutzung beendet: zu wenig Speicher</string>
     <string name="menu_entry">Menüeintrag</string>
     <string name="menu_add">Zum Menü hinzufügen</string>
     <string name="menu_remove">Aus dem Menü entfernen</string>
@@ -191,6 +191,18 @@
     <!-- an app's details (AppDetailPage) -->
     <string name="menu_entry_hint">Im Anwendungsmenü des Desktops</string>
     <string name="app_window">Fenster</string>
+    <string name="window_mode">Fenstergrösse</string>
+    <string name="window_desktop">Ein Fenster des Desktops, beliebige Grösse</string>
+    <string name="window_phone">Handy, hochkant</string>
+    <string name="window_phone_land">Handy, quer</string>
+    <string name="window_tablet">Tablet, quer</string>
+    <string name="window_tablet_port">Tablet, hochkant</string>
+    <string name="window_fullscreen">Beim Start im Vollbild</string>
+    <string name="window_fullscreen_hint">F11 schaltet das Vollbild im Fenster ein und aus</string>
+    <string name="window_remember">Grösse und Lage merken</string>
+    <string name="window_remember_hint">Das Fenster öffnet sich so, wie es beim Schliessen war</string>
+    <string name="pip_close">Schliessen</string>
+    <string name="pip_expand">Ganzes Fenster</string>
     <string name="app_gestures">Gesten und Eingabe</string>
     <!-- the page Input and gestures (InputPage) -->
     <string name="input_gestures">Maus und Touchpad</string>

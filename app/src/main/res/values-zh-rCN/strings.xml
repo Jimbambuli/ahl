@@ -85,11 +85,11 @@
     <string name="cannot_open_logs">无法打开日志文件夹</string>
     <string name="crashed">%1$s 意外退出。</string>
     <string name="exit_10">退出代码 10：崩溃（应用未捕获的异常）</string>
-    <string name="exit_other">退出代码 %1$d：应用以此代码自行退出</string>
     <string name="sig_segv">SIGSEGV：内存错误</string>
     <string name="sig_abrt">SIGABRT：被运行时或库中止</string>
-    <string name="sig_kill">SIGKILL：被系统终止（内存不足？）</string>
     <string name="sig_other">信号 %1$d</string>
+    <string name="crash_anr">无响应：Android 已结束该应用 (ANR)</string>
+    <string name="crash_low_memory">使用期间 Android 结束了该应用：内存不足</string>
     <string name="menu_entry">菜单项</string>
     <string name="menu_add">添加到菜单</string>
     <string name="menu_remove">从菜单中移除</string>
@@ -191,6 +191,18 @@
     <!-- an app's details (AppDetailPage) -->
     <string name="menu_entry_hint">在桌面的应用程序菜单中</string>
     <string name="app_window">窗口</string>
+    <string name="window_mode">窗口大小</string>
+    <string name="window_desktop">桌面窗口，任意大小</string>
+    <string name="window_phone">手机，竖屏</string>
+    <string name="window_phone_land">手机，横屏</string>
+    <string name="window_tablet">平板，横屏</string>
+    <string name="window_tablet_port">平板，竖屏</string>
+    <string name="window_fullscreen">启动时全屏</string>
+    <string name="window_fullscreen_hint">在窗口中按 F11 开关全屏</string>
+    <string name="window_remember">记住大小和位置</string>
+    <string name="window_remember_hint">窗口按关闭时的样子打开</string>
+    <string name="pip_close">关闭</string>
+    <string name="pip_expand">完整窗口</string>
     <string name="app_gestures">手势和输入</string>
     <!-- the page Input and gestures (InputPage) -->
     <string name="input_gestures">鼠标和触控板</string>

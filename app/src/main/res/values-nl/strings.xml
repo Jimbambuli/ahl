@@ -85,11 +85,11 @@
     <string name="cannot_open_logs">Kan de logboekmap niet openen</string>
     <string name="crashed">%1$s is onverwacht gestopt.</string>
     <string name="exit_10">Afsluitcode 10: crash (een uitzondering die de app niet heeft opgevangen)</string>
-    <string name="exit_other">Afsluitcode %1$d: de app is zelf met deze code gestopt</string>
     <string name="sig_segv">SIGSEGV: geheugenfout</string>
     <string name="sig_abrt">SIGABRT: afgebroken door de runtime of een bibliotheek</string>
-    <string name="sig_kill">SIGKILL: door het systeem beëindigd (te weinig geheugen?)</string>
     <string name="sig_other">Signaal %1$d</string>
+    <string name="crash_anr">Reageert niet: Android heeft de app beëindigd (ANR)</string>
+    <string name="crash_low_memory">Android heeft de app tijdens gebruik beëindigd: te weinig geheugen</string>
     <string name="menu_entry">Menu-item</string>
     <string name="menu_add">Aan menu toevoegen</string>
     <string name="menu_remove">Uit menu verwijderen</string>
@@ -191,6 +191,18 @@
     <!-- an app's details (AppDetailPage) -->
     <string name="menu_entry_hint">In het toepassingenmenu van het bureaublad</string>
     <string name="app_window">Venster</string>
+    <string name="window_mode">Venstergrootte</string>
+    <string name="window_desktop">Een venster van het bureaublad, elke grootte</string>
+    <string name="window_phone">Telefoon, staand</string>
+    <string name="window_phone_land">Telefoon, liggend</string>
+    <string name="window_tablet">Tablet, liggend</string>
+    <string name="window_tablet_port">Tablet, staand</string>
+    <string name="window_fullscreen">Volledig scherm bij het starten</string>
+    <string name="window_fullscreen_hint">F11 zet volledig scherm in het venster aan en uit</string>
+    <string name="window_remember">Grootte en positie onthouden</string>
+    <string name="window_remember_hint">Het venster opent zoals het was bij het sluiten</string>
+    <string name="pip_close">Sluiten</string>
+    <string name="pip_expand">Volledig venster</string>
     <string name="app_gestures">Gebaren en invoer</string>
     <!-- the page Input and gestures (InputPage) -->
     <string name="input_gestures">Muis en touchpad</string>

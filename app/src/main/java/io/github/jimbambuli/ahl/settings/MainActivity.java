@@ -108,16 +108,16 @@ public class MainActivity extends AppCompatActivity {
         }
     };
 
-    /** The broker tells that an app's process ended other than normally (exit code, or the signal that ended it) and
-     *  may hand over a PendingIntent that opens the folder with the app's logs. */
+    /** The broker tells that an app crashed (reason: crash, native, anr or low_memory, as Android's ApplicationExitInfo has
+     *  it; exit code, or the signal that ended it) and may hand over a PendingIntent that opens the folder with the app's logs. */
     static final String ACTION_APP_ENDED = "io.github.jimbambuli.ahl.settings.APP_ENDED";
-    static final String EXTRA_PACKAGE = "package", EXTRA_EXIT_CODE = "exit_code", EXTRA_SIGNAL = "signal",
+    static final String EXTRA_PACKAGE = "package", EXTRA_REASON = "reason", EXTRA_EXIT_CODE = "exit_code", EXTRA_SIGNAL = "signal",
             EXTRA_OPEN_LOGS = "open_logs";
 
     private final BroadcastReceiver appEnded = new BroadcastReceiver() {
         @Override
         public void onReceive(Context c, Intent i) {
-            crashed(i.getStringExtra(EXTRA_PACKAGE), i.getIntExtra(EXTRA_EXIT_CODE, -1), i.getIntExtra(EXTRA_SIGNAL, 0),
+            crashed(i.getStringExtra(EXTRA_PACKAGE), i.getStringExtra(EXTRA_REASON), i.getIntExtra(EXTRA_EXIT_CODE, -1), i.getIntExtra(EXTRA_SIGNAL, 0),
                     i.getParcelableExtra(EXTRA_OPEN_LOGS, android.app.PendingIntent.class));
         }
     };
@@ -832,25 +832,26 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    /** What the end of an app means; null for a normal end (exit code 0, or ended by SIGTERM). Android's runtime ends an
-     *  app with an uncaught exception with exit code 10. */
-    String crashMeaning(int exitCode, int signal) {
-        if (signal == 0 && exitCode > 128 && exitCode < 128 + 65) signal = exitCode - 128;
-        if ((signal == 0 && exitCode == 0) || signal == 15) return null;
-        if (signal == 0 && exitCode < 0) return null;       // nothing known about the end
-        if (signal == 0) {
-            return exitCode == 10 ? getString(R.string.exit_10) : getString(R.string.exit_other, exitCode);
-        }
-        switch (signal) {
-            case 11: return getString(R.string.sig_segv);
-            case 6: return getString(R.string.sig_abrt);
-            case 9: return getString(R.string.sig_kill);
-            default: return getString(R.string.sig_other, signal);
+    /** What the crash means, from Android's reason; null: no crash (the broker tells crashes only). */
+    String crashMeaning(String reason, int exitCode, int signal) {
+        if (reason == null) return null;
+        switch (reason) {
+            case "crash": return getString(R.string.exit_10);
+            case "anr": return getString(R.string.crash_anr);
+            case "low_memory": return getString(R.string.crash_low_memory);
+            case "native":
+                if (signal <= 0 && exitCode > 128) signal = exitCode - 128;
+                switch (signal) {
+                    case 11: return getString(R.string.sig_segv);
+                    case 6: return getString(R.string.sig_abrt);
+                    default: return getString(R.string.sig_other, signal);
+                }
+            default: return null;
         }
     }
 
-    private void crashed(String pkg, int exitCode, int signal, android.app.PendingIntent openLogs) {
-        String meaning = crashMeaning(exitCode, signal);
+    private void crashed(String pkg, String reason, int exitCode, int signal, android.app.PendingIntent openLogs) {
+        String meaning = crashMeaning(reason, exitCode, signal);
         if (meaning == null || pkg == null) return;
         String label = pkg;
         try {

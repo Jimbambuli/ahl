@@ -85,11 +85,11 @@
     <string name="cannot_open_logs">Não foi possível abrir a pasta de logs</string>
     <string name="crashed">%1$s foi encerrado inesperadamente.</string>
     <string name="exit_10">Código de saída 10: falha (uma exceção que o app não capturou)</string>
-    <string name="exit_other">Código de saída %1$d: o app encerrou a si mesmo com este código</string>
     <string name="sig_segv">SIGSEGV: erro de memória</string>
     <string name="sig_abrt">SIGABRT: abortado pelo runtime ou por uma biblioteca</string>
-    <string name="sig_kill">SIGKILL: encerrado pelo sistema (pouca memória?)</string>
     <string name="sig_other">Sinal %1$d</string>
+    <string name="crash_anr">Não responde: o Android encerrou o app (ANR)</string>
+    <string name="crash_low_memory">O Android encerrou o app enquanto você o usava: memória insuficiente</string>
     <string name="menu_entry">Item do menu</string>
     <string name="menu_add">Adicionar ao menu</string>
     <string name="menu_remove">Remover do menu</string>
@@ -191,6 +191,18 @@
     <!-- an app's details (AppDetailPage) -->
     <string name="menu_entry_hint">No menu de aplicativos da área de trabalho</string>
     <string name="app_window">Janela</string>
+    <string name="window_mode">Tamanho da janela</string>
+    <string name="window_desktop">Uma janela da área de trabalho, de qualquer tamanho</string>
+    <string name="window_phone">Telefone, em pé</string>
+    <string name="window_phone_land">Telefone, deitado</string>
+    <string name="window_tablet">Tablet, deitado</string>
+    <string name="window_tablet_port">Tablet, em pé</string>
+    <string name="window_fullscreen">Tela cheia ao iniciar</string>
+    <string name="window_fullscreen_hint">F11 liga e desliga a tela cheia na janela</string>
+    <string name="window_remember">Lembrar tamanho e posição</string>
+    <string name="window_remember_hint">A janela abre como estava ao ser fechada</string>
+    <string name="pip_close">Fechar</string>
+    <string name="pip_expand">Janela inteira</string>
     <string name="app_gestures">Gestos e entrada</string>
     <!-- the page Input and gestures (InputPage) -->
     <string name="input_gestures">Mouse e touchpad</string>

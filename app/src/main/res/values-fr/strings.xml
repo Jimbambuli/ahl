@@ -85,11 +85,11 @@
     <string name="cannot_open_logs">Impossible d’ouvrir le dossier des journaux</string>
     <string name="crashed">%1$s s’est arrêtée de façon inattendue.</string>
     <string name="exit_10">Code de sortie 10 : plantage (une exception que l’app n’a pas interceptée)</string>
-    <string name="exit_other">Code de sortie %1$d : l’app s’est arrêtée elle-même avec ce code</string>
     <string name="sig_segv">SIGSEGV : erreur de mémoire</string>
     <string name="sig_abrt">SIGABRT : interrompue par l’environnement d’exécution ou une bibliothèque</string>
-    <string name="sig_kill">SIGKILL : arrêtée par le système (mémoire insuffisante ?)</string>
     <string name="sig_other">Signal %1$d</string>
+    <string name="crash_anr">Ne répond pas : Android a fermé l\'application (ANR)</string>
+    <string name="crash_low_memory">Android a fermé l\'application pendant son utilisation : mémoire insuffisante</string>
     <string name="menu_entry">Entrée de menu</string>
     <string name="menu_add">Ajouter au menu</string>
     <string name="menu_remove">Retirer du menu</string>
@@ -191,6 +191,18 @@
     <!-- an app's details (AppDetailPage) -->
     <string name="menu_entry_hint">Dans le menu des applications du bureau</string>
     <string name="app_window">Fenêtre</string>
+    <string name="window_mode">Taille de la fenêtre</string>
+    <string name="window_desktop">Une fenêtre du bureau, de toute taille</string>
+    <string name="window_phone">Téléphone, en portrait</string>
+    <string name="window_phone_land">Téléphone, en paysage</string>
+    <string name="window_tablet">Tablette, en paysage</string>
+    <string name="window_tablet_port">Tablette, en portrait</string>
+    <string name="window_fullscreen">Plein écran au démarrage</string>
+    <string name="window_fullscreen_hint">F11 active et désactive le plein écran dans la fenêtre</string>
+    <string name="window_remember">Mémoriser la taille et la position</string>
+    <string name="window_remember_hint">La fenêtre s\'ouvre telle qu\'elle était à la fermeture</string>
+    <string name="pip_close">Fermer</string>
+    <string name="pip_expand">Fenêtre entière</string>
     <string name="app_gestures">Gestes et saisie</string>
     <!-- the page Input and gestures (InputPage) -->
     <string name="input_gestures">Souris et pavé tactile</string>

@@ -85,11 +85,11 @@
     <string name="cannot_open_logs">No se puede abrir la carpeta de registros</string>
     <string name="crashed">%1$s se cerró inesperadamente.</string>
     <string name="exit_10">Código de salida 10: fallo (una excepción que la app no capturó)</string>
-    <string name="exit_other">Código de salida %1$d: la app se cerró a sí misma con este código</string>
     <string name="sig_segv">SIGSEGV: error de memoria</string>
     <string name="sig_abrt">SIGABRT: abortada por el entorno de ejecución o una biblioteca</string>
-    <string name="sig_kill">SIGKILL: terminada por el sistema (¿poca memoria?)</string>
     <string name="sig_other">Señal %1$d</string>
+    <string name="crash_anr">No responde: Android cerró la aplicación (ANR)</string>
+    <string name="crash_low_memory">Android cerró la aplicación mientras la usabas: memoria insuficiente</string>
     <string name="menu_entry">Entrada del menú</string>
     <string name="menu_add">Añadir al menú</string>
     <string name="menu_remove">Quitar del menú</string>
@@ -191,6 +191,18 @@
     <!-- an app's details (AppDetailPage) -->
     <string name="menu_entry_hint">En el menú de aplicaciones del escritorio</string>
     <string name="app_window">Ventana</string>
+    <string name="window_mode">Tamaño de la ventana</string>
+    <string name="window_desktop">Una ventana del escritorio, de cualquier tamaño</string>
+    <string name="window_phone">Teléfono, en vertical</string>
+    <string name="window_phone_land">Teléfono, en horizontal</string>
+    <string name="window_tablet">Tableta, en horizontal</string>
+    <string name="window_tablet_port">Tableta, en vertical</string>
+    <string name="window_fullscreen">Pantalla completa al iniciar</string>
+    <string name="window_fullscreen_hint">F11 activa y desactiva la pantalla completa en la ventana</string>
+    <string name="window_remember">Recordar tamaño y posición</string>
+    <string name="window_remember_hint">La ventana se abre como estaba al cerrarla</string>
+    <string name="pip_close">Cerrar</string>
+    <string name="pip_expand">Ventana completa</string>
     <string name="app_gestures">Gestos y entrada</string>
     <!-- the page Input and gestures (InputPage) -->
     <string name="input_gestures">Ratón y panel táctil</string>

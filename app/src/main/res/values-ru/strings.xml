@@ -85,11 +85,11 @@
     <string name="cannot_open_logs">Не удалось открыть папку журналов</string>
     <string name="crashed">%1$s неожиданно завершилось.</string>
     <string name="exit_10">Код выхода 10: сбой (исключение, которое приложение не перехватило)</string>
-    <string name="exit_other">Код выхода %1$d: приложение само завершилось с этим кодом</string>
     <string name="sig_segv">SIGSEGV: ошибка памяти</string>
     <string name="sig_abrt">SIGABRT: прервано средой выполнения или библиотекой</string>
-    <string name="sig_kill">SIGKILL: завершено системой (мало памяти?)</string>
     <string name="sig_other">Сигнал %1$d</string>
+    <string name="crash_anr">Не отвечает: Android завершил приложение (ANR)</string>
+    <string name="crash_low_memory">Android завершил приложение во время работы: недостаточно памяти</string>
     <string name="menu_entry">Пункт меню</string>
     <string name="menu_add">Добавить в меню</string>
     <string name="menu_remove">Убрать из меню</string>
@@ -191,6 +191,18 @@
     <!-- an app's details (AppDetailPage) -->
     <string name="menu_entry_hint">В меню приложений рабочего стола</string>
     <string name="app_window">Окно</string>
+    <string name="window_mode">Размер окна</string>
+    <string name="window_desktop">Окно рабочего стола, любого размера</string>
+    <string name="window_phone">Телефон, вертикально</string>
+    <string name="window_phone_land">Телефон, горизонтально</string>
+    <string name="window_tablet">Планшет, горизонтально</string>
+    <string name="window_tablet_port">Планшет, вертикально</string>
+    <string name="window_fullscreen">Полный экран при запуске</string>
+    <string name="window_fullscreen_hint">F11 включает и выключает полный экран в окне</string>
+    <string name="window_remember">Запоминать размер и положение</string>
+    <string name="window_remember_hint">Окно открывается таким, каким было при закрытии</string>
+    <string name="pip_close">Закрыть</string>
+    <string name="pip_expand">Всё окно</string>
     <string name="app_gestures">Жесты и ввод</string>
     <!-- the page Input and gestures (InputPage) -->
     <string name="input_gestures">Мышь и сенсорная панель</string>
