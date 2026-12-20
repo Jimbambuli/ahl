@@ -350,6 +350,8 @@
     <string name="report_app">Створити звіт про помилку для %1$s</string>
     <string name="report_world">Створити звіт про помилку для AHL</string>
     <string name="report_world_text">Без застосунку: версії, можливості системи, встановлені застосунки, журнали AHL і його власні збої.</string>
+    <string name="verbose_logs">Докладні журнали</string>
+    <string name="verbose_logs_hint">Усе, що записують Android і AHL. Вимкнено: лише попередження, помилки й збої, а також журнал кожного застосунку за цей і попередній запуск, не більше 2 МБ.</string>
     <string name="trouble_log">Журнал</string>
     <string name="trouble_log_filter">Фільтр</string>
     <string name="trouble_log_copy">Копіювати</string>

@@ -80,6 +80,7 @@
     <item name="value_energy" type="id" />
     <item name="report_app" type="id" />
     <item name="report_world" type="id" />
+    <item name="verbose_logs" type="id" />
     <item name="log_filter" type="id" />
     <item name="log_text" type="id" />
     <item name="log_copy" type="id" />

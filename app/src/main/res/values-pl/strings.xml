@@ -350,6 +350,8 @@
     <string name="report_app">Utwórz raport błędów dla %1$s</string>
     <string name="report_world">Utwórz raport błędów dla AHL</string>
     <string name="report_world_text">Bez aplikacji: wersje, funkcje systemu, zainstalowane aplikacje, dzienniki AHL i jego własne awarie.</string>
+    <string name="verbose_logs">Szczegółowe logi</string>
+    <string name="verbose_logs_hint">Wszystko, co zapisują Android i AHL. Wyłączone: tylko ostrzeżenia, błędy i awarie oraz log każdej aplikacji z tego i poprzedniego uruchomienia, najwyżej 2 MB.</string>
     <string name="trouble_log">Dziennik</string>
     <string name="trouble_log_filter">Filtr</string>
     <string name="trouble_log_copy">Kopiuj</string>

@@ -350,6 +350,8 @@
     <string name="report_app">%1$s のエラーレポートを作成</string>
     <string name="report_world">AHL のエラーレポートを作成</string>
     <string name="report_world_text">アプリなし: バージョン、システムの機能、インストール済みアプリ、AHL のログ、AHL 自身のクラッシュ。</string>
+    <string name="verbose_logs">詳細ログ</string>
+    <string name="verbose_logs_hint">Android と AHL が記録するすべて。オフ: 警告、エラー、クラッシュのみと、各アプリの今回と前回の実行のログ（最大 2 MB）。</string>
     <string name="trouble_log">ログ</string>
     <string name="trouble_log_filter">フィルター</string>
     <string name="trouble_log_copy">コピー</string>

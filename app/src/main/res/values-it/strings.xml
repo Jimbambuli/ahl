@@ -350,6 +350,8 @@
     <string name="report_app">Crea rapporto errori di %1$s</string>
     <string name="report_world">Crea rapporto errori di AHL</string>
     <string name="report_world_text">Senza app: le versioni, le funzionalità del sistema, le app installate, i log di AHL e i suoi arresti anomali.</string>
+    <string name="verbose_logs">Log dettagliati</string>
+    <string name="verbose_logs_hint">Tutto ciò che registrano Android e AHL. Disattivato: solo avvisi, errori e arresti anomali, e il log di ogni app di questa esecuzione e della precedente, al massimo 2 MB.</string>
     <string name="trouble_log">Log</string>
     <string name="trouble_log_filter">Filtro</string>
     <string name="trouble_log_copy">Copia</string>

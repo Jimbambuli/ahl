@@ -350,6 +350,8 @@
     <string name="report_app">Criar relatório de erros de %1$s</string>
     <string name="report_world">Criar relatório de erros do AHL</string>
     <string name="report_world_text">Sem app: as versões, os recursos do sistema, os apps instalados, os logs do AHL e as próprias falhas dele.</string>
+    <string name="verbose_logs">Logs detalhados</string>
+    <string name="verbose_logs_hint">Tudo o que o Android e o AHL registram. Desativado: apenas avisos, erros e falhas, e o log de cada app desta execução e da anterior, no máximo 2 MB.</string>
     <string name="trouble_log">Log</string>
     <string name="trouble_log_filter">Filtro</string>
     <string name="trouble_log_copy">Copiar</string>
