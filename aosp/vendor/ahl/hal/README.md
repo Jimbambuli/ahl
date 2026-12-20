@@ -516,7 +516,7 @@ The user is locked from the world's start until the credential is confirmed (dir
 unlocked CE storage at the start, `ahl.StandIns.Vold`): only direct-boot-aware components run. The keyguard WindowManager
 binds is AhlDesktopFiles' `DesktopKeyguard` (`config_keyguardComponent`; SystemUI's on a device): it shows while the
 secured user is locked, its bouncer is Android's credential prompt (Settings' `ConfirmDeviceCredentialActivity` in a window
-titled Screen lock), which the shell's start of an app asks for (`ahl.Shell.unlocked`: `dismissKeyguard`); the prompt takes
+of its own, titled as its package, Desktop files), which the shell's start of an app asks for (`ahl.Shell.unlocked`: `dismissKeyguard`); the prompt takes
 the launcher's activation token, the app's window comes from the prompt's. Cancelled, the start ends with "the device is
 locked". BiometricPrompt with the device credential has the credential's view in `DesktopBiometricPrompt` (gatekeeper's
 token for the operation, as SystemUI's CredentialInteractor). Settings sets, changes and removes the lock as on a device
