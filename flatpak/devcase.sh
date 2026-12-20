@@ -332,8 +332,8 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
       while [ ! -e '$O'/splash-stop ]; do
         for p in $(pgrep -f "ahl_splash $F "); do case " $seen " in *" $p "*) ;; *) seen="$seen $p"; echo "$(ms) $p $(cat '$O'/phase 2> /dev/null)" >> '$O'/splash-seen.txt;; esac; done
         for p in $seen; do kill -0 $p 2> /dev/null || grep -q " $p\$" '$O'/splash-gone.txt 2> /dev/null || echo "$(ms) $p" >> '$O'/splash-gone.txt; done
-        [ -s $F ] && [ $(wc -l < $F) -ge $(cat '$O'/splash-lines.txt 2> /dev/null | wc -l) ] && cp $F '$O'/splash-lines.txt
         [ ! -e '$O'/shot-splash.png ] && grep -q "^services" $F 2> /dev/null && QT_QPA_PLATFORM=wayland spectacle -b -n -f -o '$O'/shot-splash.png > /dev/null 2>&1
+        [ -e '$O'/start-done ] && [ ! -e '$O'/splash-lines.txt ] && cp $F.last '$O'/splash-lines.txt   # the first start'"'"'s steps (ahl keeps them)
         sleep 0.05; done ) &
     ( for i in $(seq 1200); do [ -e '$O'/start-want ] && break; sleep 0.25; done   # the desktop entry'"'"'s command, the time of the click before it
       echo phase1 > '$O'/phase; date +%s%3N > '$O'/t0

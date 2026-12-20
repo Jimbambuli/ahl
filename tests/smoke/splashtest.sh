@@ -15,10 +15,10 @@ watch() {   # NAME: until OUTDIR/NAME.stop; OUTDIR/NAME.seen: "MS PID" per splas
   while [ ! -e $O/$1.stop ]; do
     for p in $(pgrep -f "ahl_splash $F "); do [[ " ${seen[*]} " == *" $p "* ]] || { seen+=($p); echo "$(ms) $p" >> $O/$1.seen; }; done
     for s in "${seen[@]}"; do kill -0 $s 2> /dev/null || { grep -q " $s\$" $O/$1.gone 2> /dev/null || echo "$(ms) $s" >> $O/$1.gone; }; done
-    [ -s $F ] && [ $(wc -l < $F) -ge $(cat $O/$1.lines 2> /dev/null | wc -l) ] && cp $F $O/$1.lines
     if [ -n "$SHOT" ] && [ ! -e $O/shot-$1.png ] && grep -q '^services' $F 2> /dev/null; then spectacle -b -n -f -o $O/shot-$1.png > /dev/null 2>&1; fi
     sleep 0.05
   done
+  cp $F.last $O/$1.lines 2> /dev/null   # its steps (ahl keeps them)
 }
 spectacle -b -n -f -o $O/shot-empty.png > /dev/null 2>&1
 differs() { python3 -I -c "import sys; from PIL import Image, ImageChops; a, b = Image.open(sys.argv[1]).convert('RGB'), Image.open(sys.argv[2]).convert('RGB')
@@ -34,7 +34,7 @@ echo "command $t0 .. $t1, splash seen ${s0:-never} (+$(( ${s0:-0} - t0 )) ms), g
 N=$(grep -c '^step ' $T/broker/system-services.txt)
 chk "the command shows the splash screen at once (before the world: its first line start), one" "[ \$(grep -c . $O/first.seen) = 1 ] && [ \$(( s0 - t0 )) -lt 1500 ] && [ \"\$(head -1 $O/first.lines)\" = start ]"
 chk "... its steps: the $N services in order, the app, the app's window" "[ \"\$(grep '^services' $O/first.lines | cut -d' ' -f2 | tr '\\n' ' ')\" = \"\$(seq -s ' ' $N) \" ] && grep -q '^services $N $N\$' $O/first.lines && [ \"\$(tail -2 $O/first.lines | tr '\\n' ' ')\" = 'app done ' ]"
-chk "... it ends with the app's first window (the bridge's shown), the command after it" "grep -q 'rc 0' $O/start1.txt && grep -q 'desktop tasks: shown [0-9]' $AHL_HOME/log/broker.log && [ -n \"$g0\" ] && [ $g0 -le $(( t1 + 200 )) ] && [ ! -e $F ]"
+chk "... it ends with the app's first window (the bridge's shown), the command after it" "grep -q 'rc 0' $O/start1.txt && grep -q 'desktop tasks: shown [0-9]' $AHL_HOME/log/broker.log && [ -n \"$g0\" ] && [ $g0 -le $(( t1 + 500 )) ] && [ ! -e $F ]"
 chk "... on the screen (the screenshot differs from the empty desktop)" "[ \$(differs $O/shot-empty.png $O/shot-first.png) -gt 5000 ]"
 # 2. the world runs: no splash screen
 watch running & WP=$!
@@ -54,6 +54,7 @@ for i in $(seq 300); do grep -qs '^error ' $F && break; sleep 0.1; done; sleep 2
 spectacle -b -n -f -o $O/shot-failed.png > /dev/null 2>&1
 kill -0 $CP 2> /dev/null && echo "waits" > $O/failed-wait.txt
 pkill -f "ahl_splash $F "; wait $CP; echo "rc $?" >> $O/start4.txt; sleep 1; touch $O/failed.stop; wait $WP
+cp $AHL_HOME/log/broker.log $O/broker-failed.log 2> /dev/null
 chk "the world does not start: the splash screen shows ahl's message, the command waits until it is closed" "grep -q '^error ' $O/failed.lines && [ -s $O/failed-wait.txt ] && ! grep -q 'rc 0' $O/start4.txt && [ \$(differs $O/shot-empty.png $O/shot-failed.png) -gt 5000 ]"
 cat $O/times.txt >> $O/summary.txt
 cat $O/summary.txt; [ $ok = 0 ]

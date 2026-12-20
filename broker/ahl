@@ -88,11 +88,12 @@ splash() {
   $AHL_N/bin/ahl_splash $AHL_RUN/splash $VERSION $AHL_B/io.github.Jimbambuli.AHL.svg > /dev/null 2> $AHL_LOG/splash.log < /dev/null 8>&- 9>&- & SPLASH=$!
 }
 splash_tell() { [ -z "$SPLASH" ] || echo "$1" >> $AHL_RUN/splash; }
-# the command ends after it (in a Flatpak its instance would end it): at the app's first window, else after N/10 s
+# the command ends after it (in a Flatpak its instance would end it): at the app's first window, else after N/10 s; its
+# steps stay as AHL_RUN/splash.last
 splash_end() {
   [ -n "$SPLASH" ] || return 0
   local i; for i in $(seq $1); do kill -0 $SPLASH 2> /dev/null || break; sleep 0.1; done
-  kill $SPLASH 2> /dev/null || true; rm -f $AHL_RUN/splash; SPLASH=
+  kill $SPLASH 2> /dev/null || true; mv -f $AHL_RUN/splash $AHL_RUN/splash.last 2> /dev/null || true; SPLASH=
 }
 start_broker_locked() {
   exec 9> $W/run/cmd.lock; flock -s 9   # held until this command ends: the broker stays; one that is ending ends first
