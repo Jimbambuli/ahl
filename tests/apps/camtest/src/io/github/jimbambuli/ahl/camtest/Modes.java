@@ -33,14 +33,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 /** The other runs: the words of the file "mode" in the app's external files directory. */
 final class Modes {
-    static double rate(java.util.List<Long> times) {
-        java.util.List<Long> d = new java.util.ArrayList<>();
-        synchronized (times) { for (int k = 1; k < times.size(); k++) d.add(times.get(k) - times.get(k - 1)); }
-        if (d.isEmpty()) return 0;
-        java.util.Collections.sort(d);
-        return 1e9 / d.get(d.size() / 2);
-    }
-
     static void log(String s) { Main.log(s); }
     final Main a; final CameraManager cm; final Handler h;
     Modes(Main a) { this.a = a; cm = a.getSystemService(CameraManager.class); h = a.h; }
@@ -149,13 +141,11 @@ final class Modes {
             ImageReader j = ImageReader.newInstance(z.getWidth(), z.getHeight(), ImageFormat.JPEG, 2);
             CameraCaptureSession s = a.session(d, Arrays.asList(r.getSurface(), j.getSurface()));
             AtomicInteger n = new AtomicInteger(); String[] last = {"none"}; long[] t = new long[2];
-            java.util.List<Long> times = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
             r.setOnImageAvailableListener(x -> {
                 try (Image i = x.acquireLatestImage()) {
                     if (i == null) return;
                     if (n.getAndIncrement() == 0) t[0] = i.getTimestamp();
                     t[1] = i.getTimestamp();
-                    times.add(t[1]);
                     if (n.get() >= 20 && last[0].equals("none")) last[0] = yuv(i);
                 }
             }, h);
@@ -163,8 +153,7 @@ final class Modes {
             b.addTarget(r.getSurface());
             s.setRepeatingRequest(b.build(), null, h);
             Thread.sleep(2500);
-            // the stream's rate by the median of its frames' intervals: a frame the busy reader had no buffer for is dropped, as a camera drops it
-            log("yuv " + z + " frames " + n.get() + " fps " + String.format("%.1f", rate(times)) + " mean " + String.format("%.1f", n.get() > 1 ? (n.get() - 1) * 1e9 / (t[1] - t[0]) : 0) + " age ms "
+            log("yuv " + z + " frames " + n.get() + " fps " + String.format("%.1f", n.get() > 1 ? (n.get() - 1) * 1e9 / (t[1] - t[0]) : 0) + " age ms "
                     + (System.nanoTime() - t[1]) / 1000000 + " " + last[0]);
             CaptureRequest.Builder jb = d.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE);
             jb.addTarget(j.getSurface());
