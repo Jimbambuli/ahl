@@ -5,14 +5,18 @@
           session (CreateSession) gets the devices there now and every one that comes or goes (DeviceEvents add/remove),
           EnumerateDevices lists them, AcquireDevices is a request whose Response is the user's answer, FinishAcquireDevices
           hands out a descriptor of each device the user gave (here: the file of its descriptors, which a read gives as
-          usbfs gives the device's), ReleaseDevices; no app id is checked (the machine's portal: the world 2 of usb.sh)
+          usbfs gives the device's), ReleaseDevices; no app id is checked (the machine's portal: the world 2 of usb.sh).
+          A request is an object with org.freedesktop.portal.Request.Close (its dialog goes, no Response); as
+          xdg-desktop-portal does, the open requests of a client that leaves the bus are closed
   impl    the backend's dialog org.freedesktop.impl.portal.Usb (AcquireDevices) as org.freedesktop.impl.portal.desktop.ahltest,
           for the machine's xdg-desktop-portal
-Printed: "call METHOD ARGS", "done COMMAND". Commands on stdin:
+Printed: "call METHOD ARGS", "dialog IDS ANSWER", "closed IDS" (Request.Close), "client gone, request open IDS", "done COMMAND".
+Commands on stdin:
   add ID DESCRIPTORS-HEX KEY=VALUE...   a device (portal): device-file, parent, writable (true/false) and the udev properties
                                         (ID_VENDOR_ID, ID_MODEL_ID, ID_VENDOR_ENC, ID_MODEL_ENC, ID_REVISION, ID_SERIAL_SHORT ...)
   remove ID                             the device goes (portal)
-  answer yes|no ...                     the next answers of the dialog
+  answer yes|no|hold|yes:R:F ...        the next answers of the dialog (hold: none, the dialog stays open; yes:R:F: yes
+                                        after R ms, FinishAcquireDevices answered after F ms more)
 usage: usbfake.py portal|impl DIR   (DIR: the devices' descriptor files)"""
 import os, signal, sys
 from gi.repository import Gio, GLib
@@ -36,6 +40,22 @@ if role == 'portal':
     devices = {}    # id: a{sv} as the portal gives it
     sessions = {}   # path: sender
     pending = {}    # request path: [ids]
+    requests = {}   # open request path: (sender, ids, its object's registration, the source of its Response or 0)
+    REQ = node('<interface name="org.freedesktop.portal.Request"><method name="Close"/></interface>')
+    def req_end(r):
+        sender, ids, reg, src = requests.pop(r)
+        conn.unregister_object(reg)
+        if src: GLib.source_remove(src)
+        pending.pop(r, None)
+        return ids
+    def req_call(c, sender, path, itf, method, params, inv):
+        if path in requests: out('closed', ' '.join(req_end(path)))
+        inv.return_value(None)
+    def owner_changed(c, sender, path, itf, sig, params):
+        name, old, new = params.unpack()
+        if new: return
+        for r in [r for r, v in requests.items() if v[0] == name]: out('client gone, request open', ' '.join(req_end(r)))
+    conn.signal_subscribe('org.freedesktop.DBus', 'org.freedesktop.DBus', 'NameOwnerChanged', '/org/freedesktop/DBus', None, 0, owner_changed)
     def variant(props):
         d = {}
         for k, v in props.items():
@@ -63,14 +83,20 @@ if role == 'portal':
             r = objpath(sender, 'request', p[2].get('handle_token', 'x'))
             ids = [d[0] for d in p[1]]
             out('call AcquireDevices', ' '.join('%s writable %s' % (d[0], str(d[1].get('writable', False)).lower()) for d in p[1]))
+            reg = conn.register_object(r, REQ, req_call, None, None)
             inv.return_value(GLib.Variant('(o)', (r,)))
             a = answers.pop(0) if answers else 'no'
             out('dialog', ' '.join(ids), a)
-            if a == 'yes': pending[r] = ids
-            GLib.timeout_add(100, lambda: conn.emit_signal(sender, r, 'org.freedesktop.portal.Request', 'Response',
-                                                           GLib.Variant('(ua{sv})', (0 if a == 'yes' else 1, {}))) and False)
+            w = a.split(':')
+            if w[0] == 'yes': pending[r] = (ids, int(w[2]) if len(w) > 2 else 0)
+            def respond():   # the request ends with its Response
+                if r not in requests: return False
+                conn.unregister_object(requests.pop(r)[2])
+                conn.emit_signal(sender, r, 'org.freedesktop.portal.Request', 'Response', GLib.Variant('(ua{sv})', (0 if w[0] == 'yes' else 1, {})))
+                return False
+            requests[r] = (sender, ids, reg, 0 if a == 'hold' else GLib.timeout_add(int(w[1]) if len(w) > 1 else 100, respond))
         elif method == 'FinishAcquireDevices':
-            ids = pending.pop(p[0], None)
+            ids, delay = pending.pop(p[0], (None, 0))
             if ids is None:
                 out('call FinishAcquireDevices none')
                 inv.return_dbus_error('org.freedesktop.portal.Error.NotAllowed', 'There is no device being acquired'); return
@@ -79,8 +105,11 @@ if role == 'portal':
                 if i not in devices: res.append((i, {'success': GLib.Variant('b', False), 'error': GLib.Variant('s', 'Device not available')})); continue
                 fd = os.open(os.path.join(D, i + '.bin'), os.O_RDONLY)
                 res.append((i, {'success': GLib.Variant('b', True), 'fd': GLib.Variant('h', fds.append(fd))})); os.close(fd)
-            out('call FinishAcquireDevices', ' '.join(ids))
-            inv.return_value_with_unix_fd_list(GLib.Variant('(a(sa{sv})b)', (res, True)), fds)
+            out('call FinishAcquireDevices', ' '.join(ids) + (' after %d ms' % delay if delay else ''))
+            def reply():
+                inv.return_value_with_unix_fd_list(GLib.Variant('(a(sa{sv})b)', (res, True)), fds); return False
+            if delay: GLib.timeout_add(delay, reply)
+            else: reply()
         elif method == 'ReleaseDevices':
             out('call ReleaseDevices', ' '.join(p[0])); inv.return_value(None)
     conn.register_object(PATH, USB, call, lambda *a: GLib.Variant('u', 1), None)
