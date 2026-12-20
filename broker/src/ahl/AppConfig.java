@@ -25,6 +25,8 @@ import java.util.concurrent.ConcurrentHashMap;
  *          a navigation bar); not set: the starter's own setting, the default of all apps (else back). A value kept from before
  *          (aosp, the caption of AOSP's desktop mode, an option no more) reads as not set
  *   background  1, for the starter itself: the broker stays when nothing is left to do, and starts with the desktop session
+ *   downloads, documents  off, for the starter itself: the world's own folder Download, Documents, not the desktop's
+ *               (device-world.sh reads them at the start; ahl.DesktopFolders)
  *   backswipe   1, for the starter itself: Android's back gesture at the edge of a window, a finger's or the mouse's with
  *               its primary button held, is Back (for all apps; DesktopBack)
  *   backkey     for the starter itself: the keyboard shortcut that is Back (for all apps; DesktopBack: AOSP's custom input
@@ -36,7 +38,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * gestures, ahl.WindowBar: the world's bars, DesktopBack: the shortcut and the swipe).
  * For the starter app (a system app) and the shell, as a content provider of the system (call()):
  *   get PACKAGE -> the keys, "menu_entry" (boolean; not there: unknown), "preparing" (its code is being compiled), "label"
- *   (the shell cannot read the APK)
+ *   (the shell cannot read the APK); for the starter "shown_downloads", "shown_documents": the desktop's folder the world
+ *   shows now (not there: its own), "desktop_downloads", "desktop_documents": the desktop's folder at the world's start
  *   put PACKAGE {KEY: VALUE, null removes}    once PACKAGE {sdk, debug}: the next start only, the app is stopped
  *   menu PACKAGE {on: boolean}   makes or removes the desktop entry
  *   selftest STARTER -> limits (list): what the world runs without, for the starter's sentence at its start (AHL 8.3 §6.3,
@@ -198,6 +201,7 @@ final class AppConfig {
             case "backkey": ok = pkg.equals(STARTER) && v.matches("((CTRL|ALT|SHIFT|META)\\+)*[A-Z][A-Z0-9_]*") && !v.contains("BUTTON_")
                     && android.view.KeyEvent.keyCodeFromString("KEYCODE_" + v.replaceAll(".*\\+", "")) != android.view.KeyEvent.KEYCODE_UNKNOWN; break;
             case "background": ok = v.equals("1") && pkg.equals(STARTER); break;
+            case "downloads": case "documents": ok = v.equals("off") && pkg.equals(STARTER); break;
             default: ok = false;
         }
         if (!ok) throw new IllegalArgumentException(key + ": " + v);
@@ -325,11 +329,18 @@ final class AppConfig {
             switch (method) {
                 case "get": {
                     Bundle r = new Bundle();
-                    for (String n : new String[] {"sdk", "mouse", "gestures", "debug", "size", "menu", "bar", "background", "backswipe", "backkey"}) r.putString(n, n.equals("bar") ? ownBar(pkg) : n.equals("backkey") ? (pkg.equals(STARTER) ? backKey() : null) : get(pkg, n));
+                    for (String n : new String[] {"sdk", "mouse", "gestures", "debug", "size", "menu", "bar", "background", "backswipe", "backkey", "downloads", "documents"}) r.putString(n, n.equals("bar") ? ownBar(pkg) : n.equals("backkey") ? (pkg.equals(STARTER) ? backKey() : null) : get(pkg, n));
                     Boolean e = DesktopEntries.has(pkg);
                     if (e != null) r.putBoolean("menu_entry", e);
                     r.putString("label", a.loadLabel(pm).toString());
                     if (pkg.equals(STARTER)) r.putString("autostart", Autostart.state());   // AHL Settings' pages Privacy, Desktop integration
+                    if (pkg.equals(STARTER)) {   // the page Desktop integration
+                        java.util.Map<String, String> shown = DesktopFolders.shown(), desktop = DesktopFolders.desktop();
+                        r.putString("shown_downloads", shown.get("Download"));
+                        r.putString("shown_documents", shown.get("Documents"));
+                        r.putString("desktop_downloads", desktop.get("Download"));
+                        r.putString("desktop_documents", desktop.get("Documents"));
+                    }
                     r.putBoolean("preparing", false);   // no compilation at install here (pm.dexopt.install=skip)
                     return r;
                 }
@@ -340,7 +351,7 @@ final class AppConfig {
                     for (String n : x.keySet()) {
                         if (method.equals("put")) put(pkg, n, x.getString(n)); else if (x.getString(n) != null) ONCE.put(pkg + " " + n, x.getString(n));
                     }
-                    if (x.containsKey("background")) return null;
+                    if (x.containsKey("background") || x.containsKey("downloads") || x.containsKey("documents")) return null;   // the world's, from its next start
                     // the desktop's side of the windows: told to the bridge at once, nothing of the app's processes changes
                     if (x.containsKey("bar") || x.containsKey("backswipe") || x.containsKey("backkey") || x.containsKey("gestures")) {
                         DesktopTasks.settingsChanged(pkg.equals(STARTER) ? null : pkg);

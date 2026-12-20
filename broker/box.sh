@@ -283,6 +283,9 @@ if [ "$role" = appzygote ]; then
   # path Android/TYPE/PKG; MediaProvider's scan goes into it as into a directory)
   SG=; [ -n "$AHL_APP_SHARED" ] || SG=$AHL_STORE/0/Android/.uid-$uid
   own() { if [ -n "$SG" ]; then echo $SG/$1/$2; else readlink -m $AHL_STORE/0/Android/$1/$2; fi; }   # (one that was a shared user id's)
+  # the desktop's folders in the shared storage (device-world.sh: AHL_FOLDERS, ANDROID=DESKTOP), DF: their desktop paths, which
+  # the system's packages' sandbox shows at those paths, where the storage's symlinks lead
+  folders() { local a x; DF=(); IFS=: read -r -a a <<< "$AHL_FOLDERS"; for x in "${a[@]}"; do DF+=("${x#*=}"); done; }
   # its /dev/socket in a portal sub-sandbox (below): a view (layout.sh), SOCK.dev a link to it
   S=${AHL_VIEW}dev-${base##*/}
   # the property area as the app's SELinux domain reads it on a device (AHL_APP_DOMAIN from ahl.SystemZygote, device-world.sh:
@@ -325,7 +328,7 @@ if [ "$role" = appzygote ]; then
     # canonical path only under /storage/emulated/USER, "Unsupported path")
     mkdir -p /storage/self; PL=/system/lib64/libahl_d_appzygote.so AP=()
     if [ ${#SH[@]} -gt 0 ]; then ln -sfn $AHL_STORE /storage/emulated
-      PL+=:/system/lib64/libahl_d_path.so AP=(AHL_PATHS=/storage/emulated=$(readlink -f $AHL_STORE))
+      PL+=:/system/lib64/libahl_d_path.so AP=("AHL_PATHS=/storage/emulated=$(readlink -f $AHL_STORE)${AHL_FOLDERS:+:$AHL_FOLDERS}")
     else for t in data media obb; do mkdir -p /storage/emulated/0/Android/$t; for p in $pkg "${UP[@]}"; do ln -sfn $(own $t $p) /storage/emulated/0/Android/$t/$p; done; done
       chmod 0555 /storage/emulated/0/Android/* /storage/emulated/0/Android /storage/emulated/0 /storage/emulated; fi
     ln -sfn /storage/emulated/0 /storage/self/primary; ln -sfn /storage/self/primary /sdcard; chmod 0555 /storage/self /storage; cd /
@@ -393,7 +396,8 @@ if [ "$role" = appzygote ]; then
         "${wpf[@]}" $(ahl_expose -ro $PV) $(ahl_expose -ro $DC) $(ahl_expose -ro $KC) $(ahl_expose -ro $RC))
     # the broker sockets of the system's packages' uids: a view, SOCK a link to it
     if [ ${#PK[@]} = 0 ]; then ln $sock $S/rpc_servicemanager; else U=${AHL_VIEW}uid-${base##*/}; view $sock $U; ln -s $U $S/uid; mkdir $S/rpc_servicemanager; fs+=($(ahl_expose $U))
-      G=$d/pkg group "${PK[@]}"; fs+=($(ahl_expose $AHL_STORE)); [ -S $DW/socket/property_service_apps ] && ln -L $DW/socket/property_service_apps $S/property_service; fi
+      G=$d/pkg group "${PK[@]}"; fs+=($(ahl_expose $AHL_STORE)); [ -S $DW/socket/property_service_apps ] && ln -L $DW/socket/property_service_apps $S/property_service
+      folders; for f in "${DF[@]}"; do fs+=("--sandbox-expose-path=$f"); done; fi
     [ -S $DW/socket/logdw ] && ln -L $DW/socket/logdw $S/logdw
     [ -S "$AHL_APP_SMAPS" ] && ln $AHL_APP_SMAPS $S/ahl_smaps
     [ -S "$AHL_APP_JDWP" ] && ln $AHL_APP_JDWP $S/jdwp-control
@@ -427,14 +431,14 @@ if [ "$role" = appzygote ]; then
   iso=(); [ -d $base.iso ] && iso=(--bind $base.iso /dev/socket/isolated)
   # the shared storage (above): the system's packages all of it, an app its own directories in an empty skeleton
   st=(--dir /storage/self --symlink /storage/emulated/0 /storage/self/primary --symlink /storage/self/primary /sdcard)
-  if [ ${#PK[@]} -gt 0 ]; then st+=(--bind $AHL_STORE /storage/emulated)
+  if [ ${#PK[@]} -gt 0 ]; then st+=(--bind $AHL_STORE /storage/emulated); folders; for f in "${DF[@]}"; do st+=(--bind "$f" "$f"); done
   else for t in data media obb; do st+=(--dir /storage/emulated/0/Android/$t); for p in $pkg "${UP[@]}"; do st+=(--bind $AHL_STORE/0/Android/$t/$p /storage/emulated/0/Android/$t/$p); done; done
     st+=(--chmod 0555 /storage/emulated/0/Android/data --chmod 0555 /storage/emulated/0/Android/media --chmod 0555 /storage/emulated/0/Android/obb)
     st+=(--chmod 0555 /storage/emulated/0/Android --chmod 0555 /storage/emulated/0 --chmod 0555 /storage/emulated); fi
   # the system's packages see the directories of a shared user id's packages in the storage as the links they are there
   # (above): libahl_d_path names what is in them by the device's paths (jni/ahlpath.c; the mount point is one already)
   pl=/system/lib64/libahl_d_appzygote.so ap=()
-  [ ${#PK[@]} -gt 0 ] && pl+=:/system/lib64/libahl_d_path.so ap=(--setenv AHL_PATHS /storage/emulated=/storage/emulated)
+  [ ${#PK[@]} -gt 0 ] && pl+=:/system/lib64/libahl_d_path.so ap=(--setenv AHL_PATHS "/storage/emulated=/storage/emulated${AHL_FOLDERS:+:$AHL_FOLDERS}")
   # /sys (above): the parts an app reads, read only
   sys=(--tmpfs /sys); for p in ${SY//:/ }; do [ -e /sys/$p ] && sys+=(--ro-bind /sys/$p /sys/$p); done
   sys+=(--remount-ro /sys); exec {SF}< $AHL_STORE
