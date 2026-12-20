@@ -1,61 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- the location page (LocationActivity): the place set by hand on a world map or by name, and what apps get -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- the page Location (LocationPage) -->
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:id="@+id/location_root"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="?attr/colorSurface"
-    android:orientation="vertical">
+    android:layout_height="match_parent">
 
-    <!-- own header instead of a Toolbar, as the main window's -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="64dp"
-        android:gravity="center_vertical"
-        android:paddingHorizontal="4dp">
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/back"
-            style="@style/Widget.Material3.Button.IconButton"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:contentDescription="@string/back"
-            app:icon="@drawable/ic_back" />
-
-        <TextView
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:layout_weight="1"
-            android:text="@string/location"
-            android:textAppearance="?attr/textAppearanceTitleLarge" />
-    </LinearLayout>
-
-    <androidx.core.widget.NestedScrollView
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1">
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:paddingHorizontal="24dp"
-            android:paddingBottom="24dp">
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="16dp"
+        android:paddingBottom="24dp">
 
             <TextView
                 android:id="@+id/location_status"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:paddingBottom="8dp"
+                android:paddingHorizontal="8dp"
+                android:paddingBottom="12dp"
                 android:textAppearance="?attr/textAppearanceBodyLarge" />
 
-            <LinearLayout
-                android:id="@+id/location_page"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical">
+
+        <LinearLayout
+            android:id="@+id/location_page"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <com.google.android.material.card.MaterialCardView style="@style/Card">
+
+                <LinearLayout style="@style/CardBody">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -112,7 +86,7 @@
 
                 <FrameLayout
                     android:layout_width="match_parent"
-                    android:layout_height="320dp"
+                    android:layout_height="360dp"
                     android:layout_marginTop="16dp">
 
                     <io.github.jimbambuli.ahl.settings.WorldMapView
@@ -120,6 +94,21 @@
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
                         android:contentDescription="@string/location_map" />
+
+                    <!-- the attribution OpenStreetMap's tile policy asks for -->
+                    <TextView
+                        android:id="@+id/location_osm_attribution"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="bottom|start"
+                        android:background="?attr/colorSurfaceContainerLowest"
+                        android:focusable="true"
+                        android:paddingHorizontal="6dp"
+                        android:paddingVertical="2dp"
+                        android:text="@string/location_osm_attribution"
+                        android:textAppearance="?attr/textAppearanceBodySmall"
+                        android:textColor="?attr/colorOnSurface"
+                        android:visibility="gone" />
 
                     <LinearLayout
                         android:layout_width="wrap_content"
@@ -154,10 +143,28 @@
                     android:textAppearance="?attr/textAppearanceBodySmall"
                     android:textColor="?attr/colorOnSurfaceVariant" />
 
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/location_detailed_map"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/location_detailed_map" />
+
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:paddingTop="16dp"
+                    android:text="@string/location_detailed_map_hint"
+                    android:textAppearance="?attr/textAppearanceBodySmall"
+                    android:textColor="?attr/colorOnSurfaceVariant" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+            <com.google.android.material.card.MaterialCardView style="@style/Card">
+
+                <LinearLayout style="@style/CardBody">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
                     android:paddingBottom="8dp"
                     android:text="@string/location_place"
                     android:textAppearance="?attr/textAppearanceTitleMedium" />
@@ -195,16 +202,15 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
                     android:text="@string/location_remove" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+            <com.google.android.material.card.MaterialCardView style="@style/Card">
 
-                <com.google.android.material.divider.MaterialDivider
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp" />
+                <LinearLayout style="@style/CardBody">
 
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:paddingTop="16dp"
                     android:paddingBottom="8dp"
                     android:text="@string/location_mode"
                     android:textAppearance="?attr/textAppearanceTitleMedium" />
@@ -274,7 +280,8 @@
                     android:textAppearance="?attr/textAppearanceBodyMedium"
                     android:textColor="?attr/colorTertiary"
                     android:visibility="gone" />
-            </LinearLayout>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
         </LinearLayout>
-    </androidx.core.widget.NestedScrollView>
-</LinearLayout>
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

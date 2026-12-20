@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the order of the page Apps (AppsPage) -->
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <group android:checkableBehavior="single">
+        <item android:id="@+id/sort_name" android:checked="true" android:title="@string/sort_name" />
+        <item android:id="@+id/sort_started" android:title="@string/sort_started" />
+        <item android:id="@+id/sort_installed" android:title="@string/sort_installed" />
+        <item android:id="@+id/sort_size" android:title="@string/sort_size" />
+    </group>
+</menu>

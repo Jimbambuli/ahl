@@ -13,18 +13,12 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.text.Editable;
-import android.text.TextWatcher;
 import android.view.DragEvent;
-import android.view.LayoutInflater;
-import android.view.MenuItem;
+import android.view.Gravity;
 import android.view.View;
-import android.view.ViewGroup;
-import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.PopupMenu;
 import android.widget.TextView;
 
 import androidx.activity.EdgeToEdge;
@@ -36,27 +30,48 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
-import androidx.recyclerview.widget.LinearLayoutManager;
-import androidx.recyclerview.widget.RecyclerView;
 import androidx.slidingpanelayout.widget.SlidingPaneLayout;
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
-import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.snackbar.Snackbar;
 
 import java.io.File;
-import java.text.Collator;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** The app list (search, sort) and the details of the selected app: side by side on wide windows, one after the
- *  other on narrow ones (SlidingPaneLayout). */
+/** AHL Settings: list of pages and the page shown, side by side from 720 dp as in AOSP Settings. */
 public class MainActivity extends AppCompatActivity {
-    private static final int SORT_NAME = 0, SORT_STARTED = 1, SORT_INSTALLED = 2, SORT_SIZE = 3;
+    /** The list's pages; planned ones are later parts (B, C) and not shown yet. */
+    enum Section {
+        APPS(R.id.page_apps, R.string.page_apps, R.drawable.ic_page_apps, true, false),
+        LOCATION(R.id.page_location, R.string.location, R.drawable.ic_page_location, true, false),
+        INPUT(R.id.page_input, R.string.page_input, R.drawable.ic_page_input, false, false),
+        DEVICES(R.id.page_devices, R.string.page_devices, R.drawable.ic_page_devices, false, false),
+        DISPLAY(R.id.page_display, R.string.page_display, R.drawable.ic_page_display, true, false),
+        PRIVACY(R.id.page_privacy, R.string.page_privacy, R.drawable.ic_page_privacy, false, false),
+        GOOGLE(R.id.page_google, R.string.page_google, R.drawable.ic_page_google, true, false),
+        DESKTOP(R.id.page_desktop, R.string.page_desktop, R.drawable.ic_page_desktop, false, false),
+        PERFORMANCE(0, 0, 0, true, true),           // part B
+        TROUBLESHOOTING(0, 0, 0, false, true),      // part B
+        LANGUAGE(0, 0, 0, true, true),              // part C
+        STORAGE(0, 0, 0, false, true),              // part C
+        UPDATES(0, 0, 0, false, true),              // part C
+        ABOUT(R.id.page_about, R.string.about, R.drawable.ic_page_about, true, false);
+
+        final int id, title, icon;
+        final boolean group, planned;
+
+        Section(int id, int title, int icon, boolean group, boolean planned) {
+            this.id = id;
+            this.title = title;
+            this.icon = icon;
+            this.group = group;
+            this.planned = planned;
+        }
+    }
 
     // of the process, not of one activity: it is relaunched (another density, language ...) while work runs, and the work
     // begun before ends after that
@@ -67,19 +82,15 @@ public class MainActivity extends AppCompatActivity {
     private static MainActivity shown;  // the newest
     final Handler ui = new Handler(Looper.getMainLooper());
     AppSettingsStore settings;
-    private Boolean background;         // the services are kept ready; null: not here, or not known yet
-    private AppSettings own;            // this app's settings: the window bar and Back of all apps; null: not here, or not known yet
     private SlidingPaneLayout panes;
-    private DetailPane detail;
-    private final Adapter adapter = new Adapter();
-    private TextView empty;
-    private List<Apps.App> all = List.of();
-    private boolean loaded;     // the list was read at least once (before that, the selection is left alone)
-    private String query = "";
-    private int sort = SORT_NAME;
-    private String selected;
-    private android.content.SharedPreferences remembered;    // what the window remembers: sort order and selected app
-    private OnBackPressedCallback closeDetail;
+    private FrameLayout pageView;
+    private TextView pageTitle;
+    private Section section;
+    private final ArrayDeque<Page> pages = new ArrayDeque<>();   // the shown page first, the ones it lies over after it
+    private final List<View> navRows = new ArrayList<>();
+    String selected;                   // the app whose details are shown (Apps), for a new start of the activity
+    private android.content.SharedPreferences remembered;    // what the window remembers: the page, sort order and app
+    private OnBackPressedCallback back;
     private static final java.util.ArrayDeque<File> setupQueue = new java.util.ArrayDeque<>();
     private static File setupDir;      // the downloaded setup APKs while they are installed
     private static String setupName;   // the setup under way (Aurora Store, microG), for its outcome
@@ -117,7 +128,7 @@ public class MainActivity extends AppCompatActivity {
     private final BroadcastReceiver packages = new BroadcastReceiver() {
         @Override
         public void onReceive(Context c, Intent i) {
-            reload();
+            for (Page p : pages) p.packagesChanged();
         }
     };
 
@@ -127,7 +138,6 @@ public class MainActivity extends AppCompatActivity {
         super.onCreate(state);
         shown = this;
         remembered = getSharedPreferences("window-state", MODE_PRIVATE);
-        sort = Math.max(0, Math.min(SORT_SIZE, remembered.getInt("sort", SORT_NAME)));
         selected = state != null ? state.getString("selected") : remembered.getString("selected", null);
         settings = new AppSettingsStore(getContentResolver());
         setContentView(R.layout.activity_main);
@@ -139,45 +149,20 @@ public class MainActivity extends AppCompatActivity {
             v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
             return WindowInsetsCompat.CONSUMED;
         });
-        detail = new DetailPane(this, findViewById(R.id.detail));
-        findViewById(R.id.back).setOnClickListener(v -> panes.closePane());
-
-        RecyclerView list = findViewById(R.id.list);
-        list.setLayoutManager(new LinearLayoutManager(this));
-        list.setAdapter(adapter);
-        empty = findViewById(R.id.empty);
-        ((EditText) findViewById(R.id.search)).addTextChangedListener(new TextWatcher() {
-            @Override
-            public void beforeTextChanged(CharSequence s, int a, int b, int c) {
-            }
-
-            @Override
-            public void onTextChanged(CharSequence s, int a, int b, int c) {
-            }
-
-            @Override
-            public void afterTextChanged(Editable s) {
-                query = s.toString().trim().toLowerCase(Locale.ROOT);
-                show();
-            }
-        });
-        findViewById(R.id.fab).setOnClickListener(v -> {
-            try {
-                pick.launch(new String[]{"*/*"});
-            } catch (android.content.ActivityNotFoundException e) {   // no file picker (DocumentsUI) in the system
-                message(getString(R.string.no_file_picker));
-            }
-        });
-        findViewById(R.id.menu_button).setOnClickListener(this::menu);
+        pageView = findViewById(R.id.page);
+        pageTitle = findViewById(R.id.page_title);
+        ((TextView) findViewById(R.id.head_version)).setText(getString(R.string.head_version, versionName()));
+        findViewById(R.id.back).setOnClickListener(v -> goBack());
         panes.setOnDragListener(this::onDrag);
+        nav();
 
-        closeDetail = new OnBackPressedCallback(false) {
+        back = new OnBackPressedCallback(false) {
             @Override
             public void handleOnBackPressed() {
-                panes.closePane();
+                goBack();
             }
         };
-        getOnBackPressedDispatcher().addCallback(this, closeDetail);
+        getOnBackPressedDispatcher().addCallback(this, back);
         panes.addPanelSlideListener(new SlidingPaneLayout.SimplePanelSlideListener() {
             @Override
             public void onPanelOpened(@NonNull View p) {
@@ -200,15 +185,136 @@ public class MainActivity extends AppCompatActivity {
         pf.addAction(Intent.ACTION_PACKAGE_DATA_CLEARED);
         pf.addDataScheme("package");
         registerReceiver(packages, pf, RECEIVER_EXPORTED);
-        if (state != null && selected != null) panes.openPane();    // recreated (e.g. light/dark switch): details stay open
+
+        // the page of the last time (Apps the first time); recreated (e.g. light/dark switch): the page stays open
+        Section s = Section.APPS;
+        try {
+            s = Section.valueOf(state != null ? state.getString("section", "APPS") : remembered.getString("section", "APPS"));
+        } catch (IllegalArgumentException e) {
+            // a page of another version
+        }
+        if (s.planned) s = Section.APPS;
+        open(s, state != null && state.getBoolean("page_open"));
+        if (state != null && selected != null && s == Section.APPS) AppsPage.reopen(this, selected);
         handleView(getIntent());
     }
 
-    /** Back closes the details only when they lie over the list (narrow window). */
+    /** The list of pages: a row per section that is there, groups divided by a gap. */
+    private void nav() {
+        LinearLayout nav = findViewById(R.id.nav);
+        boolean first = true;
+        for (Section s : Section.values()) {
+            if (s.planned) continue;
+            LinearLayout r = new LinearLayout(this);
+            r.setId(s.id);
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            r.setMinimumHeight(Ui.dp(this, 52));
+            r.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 24), 0);
+            r.setBackgroundResource(R.drawable.nav_background);
+            r.setFocusable(true);
+            r.setClickable(true);
+            ImageView icon = new ImageView(this);
+            icon.setImageResource(s.icon);
+            icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            r.addView(icon, new LinearLayout.LayoutParams(Ui.dp(this, 24), Ui.dp(this, 24)));
+            TextView t = Ui.text(this, getString(s.title), com.google.android.material.R.attr.textAppearanceLabelLarge);
+            t.setPadding(Ui.dp(this, 12), 0, 0, 0);
+            r.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+            r.setOnClickListener(v -> open(s, true));
+            r.setTag(s);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.topMargin = !first && s.group ? Ui.dp(this, 12) : 0;
+            first = false;
+            nav.addView(r, lp);
+            navRows.add(r);
+        }
+    }
+
+    /** Shows the section's page (the pages over it close); show: on a narrow window it comes over the list. */
+    void open(Section s, boolean show) {
+        if (s != section) {
+            while (!pages.isEmpty()) pages.pop().gone();
+            section = s;
+            remembered.edit().putString("section", s.name()).apply();
+            Page p = create(s);
+            pages.push(p);
+            show(p);
+        } else {
+            while (pages.size() > 1) pop();
+        }
+        for (View r : navRows) r.setActivated(r.getTag() == s);
+        if (show) panes.openPane();
+        updateBack();
+    }
+
+    private Page create(Section s) {
+        switch (s) {
+            case LOCATION: return new LocationPage(this);
+            case INPUT: return new InputPage(this);
+            case DEVICES: return new DevicesPage(this);
+            case DISPLAY: return new DisplayPage(this);
+            case PRIVACY: return new PrivacyPage(this);
+            case GOOGLE: return new GooglePage(this);
+            case DESKTOP: return new DesktopPage(this);
+            case ABOUT: return new AboutPage(this);
+            default: return new AppsPage(this);
+        }
+    }
+
+    /** Shows the page over the one shown. */
+    void push(Page p) {
+        pages.push(p);
+        show(p);
+        panes.openPane();
+        updateBack();
+    }
+
+    /** Closes the page if it is shown over another. */
+    void close(Page p) {
+        if (pages.peek() != p || pages.size() < 2) return;
+        pop();
+        updateBack();
+    }
+
+    private void pop() {
+        pages.pop().gone();
+        show(pages.peek());
+    }
+
+    private void show(Page p) {
+        pageView.removeAllViews();
+        View v = p.create(pageView);
+        v.setId(p.id());
+        pageView.addView(v, new FrameLayout.LayoutParams(-1, -1));
+        pageTitle.setText(p.title());
+    }
+
+    /** The page shown made again (what it shows changed). */
+    void reshow() {
+        Page p = pages.peek();
+        if (p != null) show(p);
+    }
+
+    /** The page shown, or null. */
+    Page page() {
+        return pages.peek();
+    }
+
+    /** Back: the page below the shown one, else (narrow window) the list of pages. */
+    private void goBack() {
+        if (pages.size() > 1) {
+            pop();
+            updateBack();
+        } else if (panes.isSlideable()) {
+            panes.closePane();
+        }
+    }
+
     private void updateBack() {
         boolean over = panes.isSlideable();
-        closeDetail.setEnabled(over && panes.isOpen());
-        findViewById(R.id.back).setVisibility(over ? View.VISIBLE : View.INVISIBLE);
+        boolean can = pages.size() > 1 || (over && panes.isOpen());
+        back.setEnabled(can);
+        findViewById(R.id.back).setVisibility(can ? View.VISIBLE : View.GONE);
     }
 
     @Override
@@ -236,12 +342,25 @@ public class MainActivity extends AppCompatActivity {
     protected void onSaveInstanceState(@NonNull Bundle out) {
         super.onSaveInstanceState(out);
         out.putString("selected", selected);
+        out.putString("section", section.name());
+        out.putBoolean("page_open", panes.isOpen());
+    }
+
+    /** The app whose details are shown (null: none), remembered for the next start. */
+    void selected(String pkg) {
+        selected = pkg;
+        remembered.edit().putString("selected", pkg).apply();
+    }
+
+    android.content.SharedPreferences remembered() {
+        return remembered;
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        reload();       // usage access or permissions may have been changed in the system settings
+        Page p = pages.peek();      // usage access or permissions may have been changed in the system settings
+        if (p != null) p.resumed();
     }
 
     @Override
@@ -249,128 +368,30 @@ public class MainActivity extends AppCompatActivity {
         unregisterReceiver(installStatus);
         unregisterReceiver(packages);
         unregisterReceiver(appEnded);
+        while (!pages.isEmpty()) pages.pop().gone();
         if (shown == this) shown = null;
         super.onDestroy();
     }
 
-    void reload() {
-        work.execute(() -> {
-            List<Apps.App> apps = Apps.load(this);
-            ui.post(() -> {
-                if (isDestroyed()) return;
-                all = apps;
-                loaded = true;
-                show();
-            });
-        });
-        config.execute(() -> {
-            AppSettings mine = settings.get(getPackageName());
-            Boolean kept = settings.background(getPackageName());
-            ui.post(() -> {
-                if (isDestroyed()) return;
-                background = kept;
-                own = mine;
-            });
-        });
-    }
-
-    private void show() {
-        List<Apps.App> shown = new ArrayList<>();
-        for (Apps.App a : all) {
-            if (query.isEmpty() || a.label().toLowerCase(Locale.ROOT).contains(query) || a.pkg().contains(query)) {
-                shown.add(a);
-            }
-        }
-        Collator byName = Collator.getInstance();
-        Comparator<Apps.App> name = (x, y) -> byName.compare(x.label(), y.label());
-        shown.sort(switch (sort) {
-            case SORT_INSTALLED -> Comparator.comparingLong((Apps.App a) -> -a.info().lastUpdateTime).thenComparing(name);
-            case SORT_STARTED -> Comparator.comparingLong((Apps.App a) -> -a.lastStarted()).thenComparing(name);
-            case SORT_SIZE -> Comparator.comparingLong((Apps.App a) -> -Math.max(0, a.size())).thenComparing(name);
-            default -> name;
-        });
-        adapter.set(shown);
-        empty.setVisibility(shown.isEmpty() ? View.VISIBLE : View.GONE);
-        empty.setText(all.isEmpty() ? getString(R.string.empty) + "\n\n" + getString(R.string.empty_drop)
-                : getString(R.string.no_match));
-        if (!loaded) return;
-        Apps.App sel = null;
-        for (Apps.App a : all) if (a.pkg().equals(selected)) sel = a;
-        if (sel == null && !all.isEmpty() && !panes.isSlideable()) sel = shown.isEmpty() ? null : shown.get(0);
-        selected = sel == null ? null : sel.pkg();
-        remembered.edit().putString("selected", selected).apply();
-        detail.show(sel);
-        if (sel == null && panes.isSlideable()) panes.closePane();
-    }
-
-    private void select(Apps.App a) {
-        selected = a.pkg();
-        adapter.notifyDataSetChanged();
-        detail.show(a);
-        panes.openPane();
-    }
-
-    private void menu(View anchor) {
-        PopupMenu m = new PopupMenu(this, anchor);
-        m.inflate(R.menu.main);
-        int[] ids = {R.id.sort_name, R.id.sort_started, R.id.sort_installed, R.id.sort_size};
-        m.getMenu().findItem(ids[sort]).setChecked(true);
-        m.getMenu().findItem(R.id.background).setVisible(background != null);
-        m.getMenu().findItem(R.id.window_bar).setTitle(getString(R.string.window_bar) + "…").setVisible(own != null);
-        m.setOnMenuItemClickListener(this::onMenu);
-        m.show();
-    }
-
-    private boolean onMenu(MenuItem item) {
-        int id = item.getItemId();
-        if (id == R.id.sort_name || id == R.id.sort_installed || id == R.id.sort_started || id == R.id.sort_size) {
-            sort = id == R.id.sort_name ? SORT_NAME : id == R.id.sort_started ? SORT_STARTED
-                    : id == R.id.sort_installed ? SORT_INSTALLED : SORT_SIZE;
-            remembered.edit().putInt("sort", sort).apply();
-            show();
-        } else if (id == R.id.add_widget) {
-            startActivity(new Intent(this, AddWidgetActivity.class));
-        } else if (id == R.id.get_apps) {
-            confirmSetup(R.string.setup_aurora_q, R.string.setup_aurora_text, "Aurora Store", false);
-        } else if (id == R.id.microg) {
-            confirmSetup(R.string.setup_microg_q, R.string.setup_microg_text, "microG", true);
-        } else if (id == R.id.location) {
-            startActivity(new Intent(this, LocationActivity.class));
-        } else if (id == R.id.autofill) {   // Settings' choice of the autofill service (DefaultCombinedPicker), its own window
-            openSystemPage(new Intent(android.provider.Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE, Uri.parse("package:" + getPackageName())));
-        } else if (id == R.id.background) {
-            background();
-        } else if (id == R.id.window_bar) {
-            windowBar();
-        } else if (id == R.id.report) {
-            createReport();
-        } else if (id == R.id.about) {
-            new MaterialAlertDialogBuilder(this).setTitle(R.string.app_name)
-                    .setMessage(getString(R.string.about_text) + "\n\n" + versions() + "\n\n" + selfTest())
-                    .setPositiveButton(android.R.string.ok, null).show();
-        } else {
-            return false;
-        }
-        return true;
-    }
-
-    /** What this app and the runtime are built from: the app's version and commit, the runtime's system properties
-     *  ro.ahl.build.* (its build: commit, Digitalis, the AOSP revision of ART) and the AOSP build id (Build.ID). */
-    private String versions() {
-        String version;
+    /** Picks APK files to install (Android's file picker). */
+    void pickApks() {
         try {
-            version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
-        } catch (PackageManager.NameNotFoundException e) {
-            version = getString(R.string.unknown);
+            pick.launch(new String[]{"*/*"});
+        } catch (android.content.ActivityNotFoundException e) {   // no file picker (DocumentsUI) in the system
+            message(getString(R.string.no_file_picker));
         }
-        String digitalis = prop("digitalis"), bt = prop("binary_translation");
-        return getString(R.string.about_versions, version, getString(R.string.build_commit), prop("runtime"),
-                bt.equals(getString(R.string.unknown)) ? digitalis : digitalis + " (binary_translation " + bt + ")",
-                Build.ID + " (art " + prop("art") + ")");
+    }
+
+    String versionName() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (PackageManager.NameNotFoundException e) {
+            return getString(R.string.unknown);
+        }
     }
 
     /** A runtime system property ro.ahl.build.NAME (android.os.SystemProperties, hidden), else «unknown». */
-    private String prop(String name) {
+    String prop(String name) {
         try {
             String v = (String) Class.forName("android.os.SystemProperties").getMethod("get", String.class)
                     .invoke(null, "ro.ahl.build." + name);
@@ -384,7 +405,7 @@ public class MainActivity extends AppCompatActivity {
     /** The runtime's self-test: its system properties ro.ahl.* (but ro.ahl.build.*, the versions), one line "NAME: VALUE" each
      *  with the value as the runtime reports it, all there are (a new one shows without a change here). Listed by AOSP's
      *  getprop, as an app runs it on a device: no API of the platform lists system properties. */
-    private String selfTest() {
+    String selfTest() {
         StringBuilder b = new StringBuilder(getString(R.string.self_test));
         int n = b.length();
         try {
@@ -404,89 +425,6 @@ public class MainActivity extends AppCompatActivity {
             Thread.currentThread().interrupt();
         }
         return b.length() > n ? b.toString() : b.append('\n').append(getString(R.string.self_test_none)).toString();
-    }
-
-    /** The switch that keeps the Android services ready (off unless the user wants it). */
-    private void background() {
-        MaterialSwitch s = new MaterialSwitch(this);
-        s.setText(R.string.background);
-        s.setChecked(background);
-        s.setOnCheckedChangeListener((x, on) -> {
-            background = on;
-            config.execute(() -> settings.background(getPackageName(), on));
-        });
-        FrameLayout f = new FrameLayout(this);
-        int p = Math.round(24 * getResources().getDisplayMetrics().density);
-        f.setPadding(p, p / 3, p, 0);
-        f.addView(s, new FrameLayout.LayoutParams(-1, -2));
-        new MaterialAlertDialogBuilder(this).setTitle(R.string.app_name).setMessage(R.string.background_hint).setView(f)
-                .setPositiveButton(R.string.close, null).show();
-    }
-
-    /** The window bar of all apps (the starter's own; an app's own choice in its details comes first) and what else is
-     *  Back: the swipe from a window's edge and a keyboard shortcut (the mouse's back side button always is). The runtime tells the desktop's side of the windows at once. */
-    private void windowBar() {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        android.widget.RadioGroup g = new android.widget.RadioGroup(this);
-        String current = own.bar() == null ? "back" : own.bar();      // none chosen: the runtime's default, with Back
-        for (int i = 0; i < AppSettings.BARS.length; i++) {
-            com.google.android.material.radiobutton.MaterialRadioButton b = new com.google.android.material.radiobutton.MaterialRadioButton(this);
-            b.setId(View.generateViewId());
-            b.setText(AppSettings.BAR_LABELS[i]);
-            g.addView(b);
-            String v = AppSettings.BARS[i];
-            if (v.equals(current)) g.check(b.getId());
-            b.setOnCheckedChangeListener((x, on) -> {
-                if (on) put("bar", v);
-            });
-        }
-        box.addView(g);
-        TextView back = new TextView(this);
-        back.setText(R.string.back);
-        back.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_TitleSmall);
-        back.setPadding(0, Math.round(16 * getResources().getDisplayMetrics().density), 0, 0);
-        box.addView(back);
-        MaterialSwitch swipe = new MaterialSwitch(this);
-        swipe.setText(R.string.back_swipe);
-        swipe.setChecked(own.backSwipe());
-        swipe.setOnCheckedChangeListener((x, on) -> put("backswipe", on ? "1" : null));
-        box.addView(swipe, new LinearLayout.LayoutParams(-1, -2));
-        com.google.android.material.button.MaterialButton key = new com.google.android.material.button.MaterialButton(this, null,
-                com.google.android.material.R.attr.borderlessButtonStyle);
-        key.setText(getString(R.string.back_key, BackKey.label(this, own.backKey())));
-        key.setOnClickListener(v -> BackKey.ask(this, own.backKey(), chosen -> config.execute(() -> {
-            boolean ok = settings.set(getPackageName(), "backkey", chosen);
-            AppSettings mine = settings.get(getPackageName());
-            ui.post(() -> {
-                if (isDestroyed()) return;
-                if (mine != null) own = mine;
-                key.setText(getString(R.string.back_key, BackKey.label(this, own.backKey())));
-                if (!ok) android.widget.Toast.makeText(this, R.string.back_key_taken, android.widget.Toast.LENGTH_LONG).show();
-            });
-        })));
-        box.addView(key, new LinearLayout.LayoutParams(-2, -2));
-        TextView side = new TextView(this);
-        side.setText(R.string.back_side_button);
-        side.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodySmall);
-        box.addView(side, new LinearLayout.LayoutParams(-1, -2));
-        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
-        int p = Math.round(24 * getResources().getDisplayMetrics().density);
-        scroll.setPadding(p, p / 3, p, 0);
-        scroll.addView(box);
-        new MaterialAlertDialogBuilder(this).setTitle(R.string.window_bar).setMessage(R.string.bar_all).setView(scroll)
-                .setPositiveButton(R.string.close, null).show();
-    }
-
-    /** One of the starter's own settings (AppConfig: bar, backswipe, backkey); value null: the default. */
-    private void put(String key, String value) {
-        config.execute(() -> {
-            settings.put(getPackageName(), key, value);
-            AppSettings mine = settings.get(getPackageName());
-            ui.post(() -> {
-                if (!isDestroyed() && mine != null) own = mine;
-            });
-        });
     }
 
     /** The self-test at the start (PZ I7): what the world runs without, in one sentence, instead of failing silently. */
@@ -514,7 +452,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     /** The error report (PZ I6): the broker's report of this world and its last minutes, shown in full before it is saved. */
-    private void createReport() {
+    void createReport() {
         work.execute(() -> {
             String text = settings.report(getPackageName());
             ui.post(() -> {
@@ -549,7 +487,7 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
-    private void confirmSetup(int title, int text, String name, boolean microg) {
+    void confirmSetup(int title, int text, String name, boolean microg) {
         new MaterialAlertDialogBuilder(this).setTitle(title).setMessage(text)
                 .setNegativeButton(R.string.not_now, null)
                 .setPositiveButton(R.string.set_up, (d, w) -> setup(name, microg)).show();
@@ -814,7 +752,6 @@ public class MainActivity extends AppCompatActivity {
         }
         if (status == PackageInstaller.STATUS_SUCCESS) {
             String pkg = i.getStringExtra(PackageInstaller.EXTRA_PACKAGE_NAME);
-            selected = pkg;
             String label = name;
             try {
                 label = getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(pkg, 0)).toString();
@@ -822,7 +759,8 @@ public class MainActivity extends AppCompatActivity {
                 // fall back to the file name
             }
             message(getString(R.string.installed_app, label));
-            reload();
+            for (Page p : pages) p.packagesChanged();
+            if (pkg != null && section == Section.APPS && pages.size() == 1) AppsPage.reopen(this, pkg);   // its details, as before
             // what it says it needs (uses-feature required) and this system lacks: Android installs it all the same (the
             // stores filter by it), so it is said here
             String missing = pkg == null ? null : missingFeatures(pkg);
@@ -937,47 +875,5 @@ public class MainActivity extends AppCompatActivity {
 
     void message(String text) {
         if (shown != null) Snackbar.make(shown.panes, text, Snackbar.LENGTH_LONG).show();
-    }
-
-    private final class Adapter extends RecyclerView.Adapter<Adapter.Row> {
-        private List<Apps.App> apps = List.of();
-
-        void set(List<Apps.App> a) {
-            apps = a;
-            notifyDataSetChanged();
-        }
-
-        @NonNull
-        @Override
-        public Row onCreateViewHolder(@NonNull ViewGroup parent, int type) {
-            return new Row(LayoutInflater.from(parent.getContext()).inflate(R.layout.item_app, parent, false));
-        }
-
-        @Override
-        public void onBindViewHolder(@NonNull Row r, int pos) {
-            Apps.App a = apps.get(pos);
-            r.icon.setImageDrawable(a.icon());
-            r.label.setText(a.label());
-            r.sub.setText(a.info().versionName == null ? a.pkg() : a.info().versionName);
-            r.itemView.setActivated(a.pkg().equals(selected) && !panes.isSlideable());
-            r.itemView.setOnClickListener(v -> select(a));
-        }
-
-        @Override
-        public int getItemCount() {
-            return apps.size();
-        }
-
-        final class Row extends RecyclerView.ViewHolder {
-            final ImageView icon;
-            final TextView label, sub;
-
-            Row(View v) {
-                super(v);
-                icon = v.findViewById(R.id.icon);
-                label = v.findViewById(R.id.label);
-                sub = v.findViewById(R.id.sub);
-            }
-        }
     }
 }

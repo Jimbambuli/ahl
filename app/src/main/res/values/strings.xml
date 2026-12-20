@@ -1,6 +1,5 @@
 <resources>
     <string name="app_name">AHL Settings</string>
-    <string name="main_menu">Main menu</string>
     <string name="back">Back</string>
     <string name="search">Search apps</string>
     <string name="install_apk">Install APK</string>
@@ -12,12 +11,9 @@
     <string name="sort_started">Last started</string>
     <string name="get_apps">Get apps (Aurora Store)</string>
     <string name="setup_microg">Set up microG…</string>
-    <string name="background_menu">Android services…</string>
     <string name="background">Keep Android services ready in the background</string>
     <string name="background_hint">Apps start faster; needs somewhat more memory all the time.</string>
     <string name="about">About AHL</string>
-    <string name="about_text">Run Android apps on the Linux desktop.\nGPL-3.0-or-later. This program comes with absolutely no warranty.</string>
-    <string name="about_versions">Versions\nStarter app: %1$s (%2$s)\nRuntime: %3$s\nDigitalis: %4$s\nART: %5$s</string>
     <string name="self_test">Self-test</string>
     <string name="self_test_none">no values reported</string>
     <string name="empty">Get apps with Aurora Store or open an APK file – they start like normal programs.</string>
@@ -35,14 +31,12 @@
     <string name="unknown">unknown</string>
     <string name="usage_access">Allow usage access to show storage and last start</string>
     <string name="permissions">Permissions</string>
-    <string name="appearance">Appearance</string>
     <string name="window_bar">Window bar</string>
     <string name="bar_back">With back button</string>
     <string name="bar_system">From the system</string>
     <string name="bar_nav">From the system + navigation bar</string>
     <string name="android_version">Android version</string>
     <string name="sdk_standard">Standard</string>
-    <string name="input">Input</string>
     <string name="mouse_as_touch">Mouse as touch</string>
     <string name="mouse_gestures">Mouse shortcuts as touch gestures</string>
     <string name="mouse_gestures_hint">Ctrl + wheel zooms with two fingers, Ctrl + Shift + wheel turns them, around the pointer. Off: the app gets the wheel.</string>
@@ -184,4 +178,119 @@
     <string name="location_status_refused_place">The desktop refused its location: the place set by hand is used.</string>
     <string name="location_status_unknown">The desktop\'s location is not known yet.</string>
     <string name="location_save_failed">Cannot save: the value was not accepted.</string>
+    <!-- the list of pages (MainActivity.Section) and its head -->
+    <string name="page_apps">Apps</string>
+    <string name="page_input">Input and gestures</string>
+    <string name="page_devices">Devices</string>
+    <string name="page_display">Display</string>
+    <string name="page_privacy">Privacy</string>
+    <string name="page_google">Google services</string>
+    <string name="page_desktop">Desktop integration</string>
+    <string name="head_version">Version %1$s</string>
+    <string name="loading">Loading…</string>
+    <string name="no_apps">No apps installed.</string>
+    <string name="not_here">Not available: the system does not answer.</string>
+    <string name="yes">Yes</string>
+    <string name="no">No</string>
+    <string name="on">On</string>
+    <string name="off">Off</string>
+    <!-- an app's details (AppDetailPage) -->
+    <string name="menu_entry_hint">In the desktop\'s application menu</string>
+    <string name="app_window">Window</string>
+    <string name="app_gestures">Gestures and input</string>
+    <!-- the page Input and gestures (InputPage) -->
+    <string name="input_gestures">Mouse and touchpad</string>
+    <string name="input_gestures_text">A touchpad\'s pinch zooms in apps as two fingers do. With the mouse, Ctrl + wheel zooms and Ctrl + Shift + wheel turns, around the pointer; Shift + wheel scrolls sideways; holding the left button is a long press. The shortcuts can be switched off for each app.</string>
+    <string name="input_keyboard">Keyboard</string>
+    <string name="input_keyboard_text">The keyboard has the desktop\'s layout. When the layout changes at the desktop, it changes here at once.</string>
+    <string name="input_physical_keyboard">Physical keyboard</string>
+    <string name="input_onscreen_keyboard">On-screen keyboard</string>
+    <string name="back_key_title">Keyboard shortcut for Back</string>
+    <!-- the page Devices (DevicesPage) -->
+    <string name="devices_network">Network</string>
+    <string name="devices_wifi">Wi‑Fi</string>
+    <string name="devices_connection">Connection</string>
+    <string name="devices_ethernet">Ethernet (the desktop\'s connection)</string>
+    <string name="devices_no_network">No network</string>
+    <string name="devices_other_network">Another network</string>
+    <string name="devices_bluetooth">Bluetooth</string>
+    <string name="devices_bluetooth_off">Off (no adapter, or switched off)</string>
+    <string name="devices_camera">Camera</string>
+    <string name="devices_cameras">Cameras</string>
+    <string name="devices_camera_front">Camera %1$s: front</string>
+    <string name="devices_camera_back">Camera %1$s: back</string>
+    <string name="devices_camera_external">Camera %1$s: external</string>
+    <string name="devices_none">None</string>
+    <string name="devices_microphone">Microphone</string>
+    <string name="devices_inputs">Audio inputs</string>
+    <string name="devices_input_type">Input of type %1$d</string>
+    <string name="devices_no_microphone">None: apps that record get silence</string>
+    <string name="devices_features">Features</string>
+    <string name="devices_features_text">What AHL reports to apps and app stores. Some features are always reported and are off without the device, so that apps that ask for them can be installed.</string>
+    <string name="devices_all_features">All features</string>
+    <!-- the page Display (DisplayPage) -->
+    <string name="display_dark_theme">Dark theme</string>
+    <string name="display_dark_theme_hint">Follows the desktop\'s light or dark style. A change here applies until the desktop\'s style changes or AHL starts again.</string>
+    <string name="display_text_size">Text and display size</string>
+    <string name="display_display">Display</string>
+    <string name="bar_all_apps">Window bar of all apps</string>
+    <!-- the page Privacy (PrivacyPage) -->
+    <string name="privacy_desktop">Allowed by the desktop</string>
+    <string name="privacy_location_allowed">Allowed: the desktop gives its location</string>
+    <string name="privacy_location_refused">Refused by the desktop</string>
+    <string name="privacy_location_none">The desktop has no location service</string>
+    <string name="privacy_not_asked">Not asked yet</string>
+    <string name="privacy_autostart">Start with the desktop session</string>
+    <string name="privacy_autostart_entry">Allowed: AHL starts with the session while alarms or jobs of apps wait</string>
+    <string name="privacy_autostart_refused">Refused by the desktop</string>
+    <string name="privacy_autostart_none">Not needed now: no alarms or jobs wait</string>
+    <string name="privacy_desktop_text">The desktop keeps these decisions. They are changed in the desktop\'s settings for applications and their permissions.</string>
+    <string name="privacy_android">Privacy</string>
+    <string name="privacy_android_hint">Android\'s privacy page: the privacy dashboard with the recent accesses of apps, the permission manager</string>
+    <!-- the page Google services (GooglePage) -->
+    <string name="google_text">microG gives apps that need Google\'s services what they use of them: sign-in, push messages, location. Free software from microg.org.</string>
+    <string name="google_gmscore">microG Services</string>
+    <string name="google_companion">microG Companion</string>
+    <string name="google_not_installed">Not installed</string>
+    <string name="google_microg" translatable="false">microG</string>
+    <string name="google_settings">microG settings</string>
+    <string name="google_settings_hint">Self-check and the services in use</string>
+    <string name="google_push">Cloud messaging</string>
+    <string name="google_push_hint">Push messages of apps</string>
+    <string name="google_sign_in">Sign in with a Google account</string>
+    <string name="google_sign_in_hint">Android\'s page to add an account</string>
+    <!-- the page Desktop integration (DesktopPage) -->
+    <string name="desktop_menu">Menu entries</string>
+    <string name="desktop_menu_text">Each app with a start screen can have an entry in the desktop\'s application menu.</string>
+    <string name="desktop_files">Files and links</string>
+    <string name="desktop_apk_files">APK files</string>
+    <string name="desktop_apk_files_text">Open them with AHL in the file manager or drop them into this window: AHL Settings installs them.</string>
+    <string name="desktop_links">Opening links</string>
+    <string name="desktop_links_hint">Which apps open web links</string>
+    <string name="desktop_notifications_text">The notifications of apps appear as notifications of the desktop.</string>
+    <string name="desktop_start">Background and autostart</string>
+    <string name="desktop_autostart_text">While alarms or jobs of apps wait, AHL puts itself into the desktop\'s autostart, so that they run after the next login.</string>
+    <string name="desktop_widgets">Widgets</string>
+    <string name="desktop_widgets_hint">Each widget in a window of its own on the desktop</string>
+    <!-- the page About AHL (AboutPage) -->
+    <string name="about_what">Android apps on the Linux desktop</string>
+    <string name="about_versions_title">Versions</string>
+    <string name="about_runtime">Runtime</string>
+    <string name="about_licence">License</string>
+    <string name="about_licence_text">AHL is free software under the GNU General Public License, version 3 or later (GPL-3.0-or-later). It comes with absolutely no warranty.</string>
+    <string name="about_source">Source code</string>
+    <string name="about_credits">Sources</string>
+    <string name="about_natural_earth">World map</string>
+    <string name="about_natural_earth_text">Natural Earth (naturalearthdata.com), public domain</string>
+    <string name="about_osm">Detailed map and place search</string>
+    <string name="about_osm_text">© OpenStreetMap contributors, data under the Open Database License (ODbL); map tiles and Nominatim of the OpenStreetMap Foundation</string>
+    <string name="about_robot">Android robot</string>
+    <string name="about_robot_text">The Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the Creative Commons 3.0 Attribution License.</string>
+    <string name="about_trademark">Android is a trademark of Google LLC.</string>
+    <!-- the page Location: the detailed map -->
+    <string name="location_osm_attribution" translatable="false">© OpenStreetMap contributors</string>
+    <string name="location_detailed_map">Detailed map (OpenStreetMap, online)</string>
+    <string name="location_detailed_map_hint">Loads the map tiles of the part shown from OpenStreetMap\'s servers. Off: only the world map of the app, nothing from the network.</string>
+    <string name="devices_input_desktop">Audio input of the desktop</string>
+    <string name="desktop_menu_none">The desktop\'s application menu is not reachable: AHL cannot add entries to it here.</string>
 </resources>
