@@ -39,7 +39,8 @@ for i in $(seq 600); do grep -rqs 'WEB pixels' $H/log $O/logcat.txt && break; sl
 grep -rhos 'WEB .*' $H/log $O/logcat.txt > $O/web.txt
 # the WebView library's relro file (frameworks-base-0043): mapped by the app and its renderer; their PSS and the private dirty
 # pages of webview.apk's mappings (the library's relocated ones, which the relro file shares)
-for p in $(pgrep -s $BW); do n=$(tr '\0' ' ' < /proc/$p/cmdline 2> /dev/null | cut -d' ' -f1)
+desc() { local c; echo $1; for c in $(pgrep -P $1); do desc $c; done; }   # (an app's sandbox is a session of its own)
+for p in $(desc $BW); do n=$(tr '\0' ' ' < /proc/$p/cmdline 2> /dev/null | cut -d' ' -f1)
   case $n in io.github.jimbambuli.ahl.web|com.android.webview:sandboxed_process*) ;; *) continue;; esac
   echo "${n%%:org*} relro $(grep -c shared_relro /proc/$p/maps) pss_kb $(awk '/^Pss:/ {print $2}' /proc/$p/smaps_rollup) apk_private_dirty_kb $(awk '/^[0-9a-f]+-/ {f = /webview\.apk/} f && /^Private_Dirty:/ {s += $2} END {print s + 0}' /proc/$p/smaps)"
 done > $O/relro.txt 2>&1
