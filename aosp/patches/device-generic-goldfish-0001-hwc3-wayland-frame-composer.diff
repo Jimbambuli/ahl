@@ -1,3 +1,11 @@
+hwc3: a Wayland frame composer
+
+With ro.vendor.hwcomposer.mode=wayland the composer shows its display on a
+Wayland desktop: one display as large as the desktop's output, the frame
+composer from vendor sources. Layers keep the task id, window, owner uid and
+task bounds SurfaceFlinger sends as per-frame metadata blobs, and the
+display's vsyncs follow the timeline of the screen it is shown on.
+
 diff --git a/hals/hwc3/Android.bp b/hals/hwc3/Android.bp
 index f956d5a..14a54d5 100644
 --- a/hals/hwc3/Android.bp
@@ -13,11 +21,10 @@ index f956d5a..14a54d5 100644
      ],
  
      header_libs: [
-@@ -91,7 +95,10 @@ cc_binary {
+@@ -91,7 +95,9 @@ cc_binary {
          "Main.cpp",
          "NoOpFrameComposer.cpp",
          "VsyncThread.cpp",
-+        // AHL's Wayland bridge (vendor/ahl/composer3)
 +        ":ahl_hwc3_wayland_srcs",
      ],
 +    include_dirs: ["vendor/ahl/composer3"],
@@ -65,7 +72,7 @@ diff --git a/hals/hwc3/DisplayFinder.cpp b/hals/hwc3/DisplayFinder.cpp
      HWC3::Error error = HWC3::Error::None;
 -    if (IsInGem5DisplayFinderMode() || IsInNoOpDisplayFinderMode()) {
 +    if (::android::base::GetProperty("ro.vendor.hwcomposer.mode", "") == "wayland") {
-+        // AHL's Wayland bridge (vendor/ahl/composer3): one display, as large as the desktop's output
++        // one display, as large as the desktop's output
 +        error = findWaylandDisplays(outDisplays);
 +    } else if (IsInGem5DisplayFinderMode() || IsInNoOpDisplayFinderMode()) {
          error = findNoOpDisplays(outDisplays);
@@ -83,7 +90,7 @@ index d391f2b..283becd 100644
  #include <sync/sync.h>
  
  #include <atomic>
-@@ -310,9 +311,33 @@ float Layer::getBrightness() const {
+@@ -310,9 +311,32 @@ float Layer::getBrightness() const {
  }
  
  HWC3::Error Layer::setPerFrameMetadataBlobs(
@@ -91,8 +98,7 @@ index d391f2b..283becd 100644
 +    const std::vector<std::optional<PerFrameMetadataBlob>>& perFrameMetadata) {
      DEBUG_LOG("%s: layer:%" PRId64, __FUNCTION__, mId);
  
-+    // the task id, the window, its owner's uid and the task's bounds SurfaceFlinger sends as blobs of their own keys
-+    // (frameworks-native-0022, 0045); other blobs: not used
++    // SurfaceFlinger's generic layer metadata, sent as blobs of their own keys
 +    constexpr int32_t kTaskIdBlobKey = 0x41484c01;
 +    constexpr int32_t kWindowBlobKey = 0x41484c02;
 +    constexpr int32_t kTaskBoundsBlobKey = 0x41484c03;
@@ -122,27 +128,23 @@ diff --git a/hals/hwc3/Layer.h b/hals/hwc3/Layer.h
 index 22ac4e9..39891ae 100644
 --- a/hals/hwc3/Layer.h
 +++ b/hals/hwc3/Layer.h
-@@ -90,6 +90,19 @@ class Layer {
+@@ -90,6 +90,15 @@ class Layer {
  
      HWC3::Error setPerFrameMetadataBlobs(
          const std::vector<std::optional<PerFrameMetadataBlob>>& perFrameMetadata);
-+    // the task the layer belongs to (SurfaceFlinger's generic layer metadata org.chromium.arc.V1_0.TaskId, sent as a
-+    // per-frame metadata blob, frameworks-native-0022); 0: none
++    // 0: none
 +    int32_t getTaskId() const { return mTaskId; }
-+    // the window the layer belongs to (SurfaceFlinger's generic layer metadata org.ahl.V1_0.Window,
-+    // frameworks-native-0022): WindowManager's window type and the id of the layer that carries it; 0: none
++    // WindowManager's window type and the id of the layer that carries it; 0: none
 +    int32_t getWindowType() const { return mWindowType; }
 +    uint32_t getWindowId() const { return mWindowId; }
-+    // the uid of the window's owner (SurfaceFlinger's generic layer metadata org.ahl.V1_0.OwnerUid, frameworks-native-0022:
-+    // WindowManager's METADATA_OWNER_UID of the window's content, the app that added the window); -1: none
++    // -1: none
 +    int32_t getOwnerUid() const { return mOwnerUid; }
-+    // the bounds of the layer's task on the display (SurfaceFlinger's generic layer metadata org.ahl.V1_0.TaskBounds,
-+    // frameworks-native-0045): WindowManager's, whichever of the task's layers a frame has; empty: none
++    // on the display; empty: none
 +    common::Rect getTaskBounds() const { return mTaskBounds; }
  
      HWC3::Error setLuts(const Luts& luts);
      bool hasLuts() const;
-@@ -120,6 +133,11 @@ class Layer {
+@@ -120,6 +129,11 @@ class Layer {
      std::optional<std::array<float, 16>> mColorTransform;
      float mBrightness = 1.0f;
      bool mHasLuts = false;
@@ -176,13 +178,12 @@ diff --git a/hals/hwc3/Display.h b/hals/hwc3/Display.h
 index 9f89b22..81c6ddb 100644
 --- a/hals/hwc3/Display.h
 +++ b/hals/hwc3/Display.h
-@@ -118,6 +118,10 @@ class Display {
+@@ -118,6 +118,9 @@ class Display {
      HWC3::Error setReadbackBuffer(const buffer_handle_t buffer,
                                    const ndk::ScopedFileDescriptor& releaseFence);
      HWC3::Error setVsyncEnabled(bool enabled);
 +
-+    // The vsync timeline of the screen the display is shown on, as its frame composer measured it: a vsync time
-+    // (CLOCK_MONOTONIC) and the period, both in ns. The display's vsyncs follow it.
++    // The vsync timeline of the screen the display is shown on: a vsync time (CLOCK_MONOTONIC) and the period, in ns.
 +    HWC3::Error setVsyncTimeline(int64_t vsyncNanos, int64_t periodNanos);
      HWC3::Error setIdleTimerEnabled(int32_t timeoutMs);
      HWC3::Error setColorTransform(const std::vector<float>& transform);
@@ -216,7 +217,7 @@ index 0ec1b23..29cbd02 100644
 +        {
 +            std::unique_lock<std::mutex> lock(mStateMutex);
 +            if (mTimeline) {
-+                // the grid of the display's timeline; never a vsync closer than half a period to the previous one
++                // never a vsync closer than half a period to the previous one
 +                vsyncPeriod = mVsyncPeriod = mTimeline->period;
 +                nextVsync = GetNextVsyncInPhase(vsyncPeriod, mTimeline->vsync, now);
 +                if (nextVsync - mPreviousVsync < vsyncPeriod / 2) {
@@ -234,19 +235,18 @@ diff --git a/hals/hwc3/VsyncThread.h b/hals/hwc3/VsyncThread.h
 index 0c47763..f8036fd 100644
 --- a/hals/hwc3/VsyncThread.h
 +++ b/hals/hwc3/VsyncThread.h
-@@ -52,6 +52,11 @@ class VsyncThread {
+@@ -52,6 +52,10 @@ class VsyncThread {
          int32_t newVsyncPeriod, const VsyncPeriodChangeConstraints& newVsyncPeriodChangeConstraints,
          VsyncPeriodChangeTimeline* timeline);
  
-+    // The display's own vsync timeline, when its frame composer knows it (a vsync time and the period of the screen it is
-+    // shown on): the next vsyncs are on that grid instead of the one this thread started with.
++    // The next vsyncs are on this timeline's grid instead of the one this thread started with.
 +    HWC3::Error setVsyncTimeline(std::chrono::time_point<std::chrono::steady_clock> vsync,
 +                                 std::chrono::nanoseconds period);
 +
     private:
      HWC3::Error stop();
  
-@@ -79,6 +84,12 @@ class VsyncThread {
+@@ -79,6 +83,12 @@ class VsyncThread {
          std::chrono::time_point<std::chrono::steady_clock> updateAfter;
      };
      std::optional<PendingUpdate> mPendingUpdate;

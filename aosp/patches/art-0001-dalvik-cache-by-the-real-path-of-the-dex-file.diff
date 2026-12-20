@@ -1,13 +1,19 @@
+artd: dalvik cache decision by the real path of the dex file
+
+In a sandbox the device's paths (/apex, /product, /system) can be symbolic
+links into another tree whose own mount is read only, so the mounts above the
+path as given are the wrong ones. Look up the mounts above the dex file's
+real path; on a device that is the same path.
+
 diff --git a/artd/artd.cc b/artd/artd.cc
 --- a/artd/artd.cc
 +++ b/artd/artd.cc
-@@ -1541,7 +1541,14 @@
+@@ -1541,7 +1541,13 @@
  
    OR_RETURN_FATAL(ValidateDexPath(in_dexFile));
  
 -  std::vector<FstabEntry> entries = OR_RETURN_NON_FATAL(GetProcMountsAncestorsOfPath(in_dexFile));
-+  // AHL: the mounts above the file's real path. In AHL's sandboxes the device's paths (/apex, /product, /system) can be
-+  // symbolic links into the device world, whose own mount is read only; on a device the path is the real one.
++  // The device's paths can be symbolic links into another mount.
 +  std::error_code ec;
 +  std::string real_path = std::filesystem::canonical(in_dexFile, ec).string();
 +  if (ec) {
