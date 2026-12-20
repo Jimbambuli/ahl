@@ -10,7 +10,7 @@ case magnet, on a bus of its own (dbus-daemon, never the machine's system bus) o
       started a frame every interval: uint32 count, then count CalibratedMagneticFieldData (uint64 timestamp in us of
       CLOCK_MONOTONIC; int32 x, y, z calibrated, rx, ry, rz raw, all in nT; int32 level 0..3; 40 bytes with the padding)
 The timestamp of a sample is LAG ms before it is written (a sensor's reading is older than its frame). Printed: "bus ADDRESS",
-every method called ("call start 1"), "socket SESSION" for a connection, "frame SESSION", "done COMMAND". Commands on stdin:
+every method called ("call start 1"), "socket SESSION" for a connection, "frame SESSION TIMESTAMP", "done COMMAND". Commands on stdin:
   own | drop                the service's name: taken, given up (its sessions and connections are gone with it)
   set X Y Z RX RY RZ LEVEL  the next samples' values (nT)
   refuse | allow            requestSensor refused (-1, as sensord for a sensor it has not) or not
@@ -55,7 +55,7 @@ def frame(sid):
     ts = time.clock_gettime_ns(time.CLOCK_MONOTONIC) // 1000 - LAG_MS * 1000
     try: s['sock'].send(struct.pack('=I', 1) + struct.pack('=Q7i4x', ts, *values))
     except OSError: s['timer'] = 0; return False
-    out('frame', sid)
+    out('frame', sid, ts)
     return True
 
 def schedule(sid):

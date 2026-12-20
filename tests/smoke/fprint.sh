@@ -91,11 +91,13 @@ open_dlg() {   # NAME: the dialog shows within 15 s (OUTDIR/a-dlg-NAME.txt)
   echo "dlg-$1 missing" >> $O/steps.txt; return 1
 }
 gone_dlg() { for i in $(seq 100); do dlg | grep -q 'ended false' || { echo "$1 ok" >> $O/steps.txt; return 0; }; sleep 0.1; done; echo "$1 missing" >> $O/steps.txt; return 1; }
+# TEXT NAME: the dialog showed the error TEXT (OUTDIR/a-dlg-NAME.txt); from its log, it shows an error for 2 s only (HIDE_DIALOG_DELAY)
+shown() { waitfor "biometric prompt: error shown \(request [0-9]+\): $1" 15; grep -a "biometric prompt: error shown .*: $1" $L | sed 's/.*shown (request [0-9]*): /message: /' > $O/a-dlg-$2.txt; }
 dlgtask() { dumpsys activity activities | grep -aE '^ *\* Task\{.*biometricprompt' | grep -oE '#[0-9]+' | head -1 | tr -d '#'; }
 # 1. a match after no match: the sensor only once the dialog shows, AOSP's texts
 mark; run 1000,bioweak; open_dlg match && fstep p-verify '^fprint VerifyStart any'
 for i in $(seq 30); do dlg | grep -q 'message: Touch the fingerprint sensor' && break; sleep 0.1; done; dlg > $O/a-dlg-help.txt
-c finger verify-no-match; step p-failed 'DEV bio failed'; for i in $(seq 30); do dlg | grep -q 'message: Not recognized' && break; sleep 0.1; done; dlg > $O/a-dlg-nomatch.txt
+c finger verify-no-match; step p-failed 'DEV bio failed'; shown 'Not recognized' nomatch
 c finger verify-match; step p-match 'DEV bio succeeded 2'; gone_dlg p-gone; sleep 0.5; free p-free
 # 2. the app's negative button
 mark; run 1000,bioweak; open_dlg negative && fstep p-verify2 '^fprint VerifyStart any' && tap id/button2 BiometricPrompt; step p-negative 'DEV bio negative'; gone_dlg p-gone2; sleep 0.5; free p-free2
@@ -114,7 +116,7 @@ mark; run 1000,bioprompt; step p-strong 'DEV bio error 12 ' && sleep 1 && ! fsin
 mark; run biodialog; step p-dialog 'DEV bio dialog = SecurityException'
 # 9. five failures in the dialog: its lockout message, then the lockout (7); while locked out 7 at once, no dialog
 mark; run 1000,bioweak; open_dlg lockout && for i in 1 2 3 4 5; do fstep p-lock-verify$i '^fprint VerifyStart any' $i; c finger verify-no-match; done
-for i in $(seq 30); do dlg | grep -q 'message: Too many attempts' && break; sleep 0.1; done; dlg > $O/a-dlg-lockout.txt
+shown 'Too many attempts' lockout
 step p-lockout 'DEV bio error 7 '; gone_dlg p-gone9; sleep 0.5; free p-free9
 mark; run 1000,bioweak; step p-locked 'DEV bio error 7 ' && sleep 1 && ! fsince | grep -q '^fprint Claim' && ! dlg | grep -q 'ended false' && echo "p-locked-nothing ok" >> $O/steps.txt
 # FingerprintManager too; after 30 s still (the sensor is weak: AOSP ends a weak sensor's lockout only with a strong

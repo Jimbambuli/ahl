@@ -17,16 +17,20 @@ import android.widget.TextView;
  *  "mode": "list" names the sensors, the default sensors and the features; without it the app listens to the light, the
  *  proximity and the device orientation sensor and to every dynamic sensor that comes; "mag" listens to the magnetic field
  *  sensors (calibrated and uncalibrated, SENSOR_DELAY_NORMAL) and to every dynamic one of them that comes, their events as
- *  "mag TYPE VALUES... acc ACCURACY age MS" (MS: how long before now the field was measured).
+ *  "mag TYPE VALUES... acc ACCURACY age MS ts NS" (MS: how long before now the field was measured, NS: its timestamp).
  *  The listener is the process's, not the activity's: it stays registered when the activity is finished.
  *  A new intent with "do": "flush" flushes the listener, "stop" unregisters it, "finish" finishes the activity. */
 public class Main extends Activity {
     static final String TAG = "senstest";
     static final int TYPE_DEVICE_ORIENTATION = 27;   // Sensor.TYPE_DEVICE_ORIENTATION, not in the SDK
+    /** per sensor type: the event's reading is of now if it was taken after this (its registration, then its last event) */
+    static final java.util.Map<Integer, Long> SINCE = new java.util.concurrent.ConcurrentHashMap<>();
     static final SensorEventListener LISTENER = new SensorEventListener2() {
         @Override public void onSensorChanged(SensorEvent e) {
-            long age = (SystemClock.elapsedRealtimeNanos() - e.timestamp) / 1000000;
-            out("event " + e.sensor.getType() + " " + e.values[0] + " age " + (age >= 0 && age < 1000 ? "ok" : age + " ms"));
+            long now = SystemClock.elapsedRealtimeNanos(), since = SINCE.getOrDefault(e.sensor.getType(), 0L);
+            SINCE.put(e.sensor.getType(), now);
+            out("event " + e.sensor.getType() + " " + e.values[0] + " age " + (e.timestamp >= since && e.timestamp <= now ? "ok"
+                    : (now - e.timestamp) / 1000000 + " ms, " + (e.timestamp - since) / 1000000 + " ms after its cause"));
         }
         @Override public void onAccuracyChanged(Sensor s, int accuracy) { }
         @Override public void onFlushCompleted(Sensor s) { out("flush complete " + s.getType()); }
@@ -36,7 +40,7 @@ public class Main extends Activity {
         @Override public void onSensorChanged(SensorEvent e) {
             StringBuilder b = new StringBuilder("mag " + e.sensor.getType());
             for (float v : e.values) b.append(' ').append(v);
-            out(b + " acc " + e.accuracy + " age " + (SystemClock.elapsedRealtimeNanos() - e.timestamp) / 1000000);
+            out(b + " acc " + e.accuracy + " age " + (SystemClock.elapsedRealtimeNanos() - e.timestamp) / 1000000 + " ts " + e.timestamp);
         }
         @Override public void onAccuracyChanged(Sensor s, int accuracy) { }
     };
@@ -81,10 +85,12 @@ public class Main extends Activity {
     void listen() {
         for (int type : new int[] {Sensor.TYPE_LIGHT, Sensor.TYPE_PROXIMITY, TYPE_DEVICE_ORIENTATION}) {
             Sensor s = sm.getDefaultSensor(type);
+            SINCE.put(type, SystemClock.elapsedRealtimeNanos());
             out("register " + type + " " + (s != null && sm.registerListener(LISTENER, s, SensorManager.SENSOR_DELAY_NORMAL)));
         }
         sm.registerDynamicSensorCallback(new SensorManager.DynamicSensorCallback() {
             @Override public void onDynamicSensorConnected(Sensor s) {
+                SINCE.put(s.getType(), SystemClock.elapsedRealtimeNanos());
                 out("dynamic connected " + name(s) + " listed " + sm.getDynamicSensorList(s.getType()).contains(s)
                         + " register " + sm.registerListener(LISTENER, s, SensorManager.SENSOR_DELAY_NORMAL));
             }
@@ -120,7 +126,8 @@ public class Main extends Activity {
         else if ("register".equals(d)) {
             for (int type : new int[] {Sensor.TYPE_LIGHT, Sensor.TYPE_PROXIMITY}) {
                 Sensor s = sm.getDefaultSensor(type);
-                out("register " + type + " " + (s != null && sm.registerListener(LISTENER, s, SensorManager.SENSOR_DELAY_NORMAL)));
+                SINCE.put(type, SystemClock.elapsedRealtimeNanos());
+            out("register " + type + " " + (s != null && sm.registerListener(LISTENER, s, SensorManager.SENSOR_DELAY_NORMAL)));
             }
         }
         else if ("finish".equals(d)) { out("finish"); finish(); }

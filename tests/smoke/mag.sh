@@ -35,8 +35,15 @@ step() {   # NAME REGEX [S]: a line of the app since mark comes within S seconds
 none() { sleep ${3:-2}; if since | grep -qE "$2"; then echo "$1 came" >> $O/steps.txt; else echo "$1 ok" >> $O/steps.txt; fi; }   # NAME REGEX [S]: no such line
 app() { sh activity start-activity -n $P/.Main "$@" >> $O/drive.txt 2>&1; }   # the running app's commands (a new intent)
 stepped() { grep -qx "$1 ok" $O/steps.txt; }
-age() {   # REGEX: the ages (ms) of the app's events since mark that match, one per line
-  since | grep -E "$1" | sed -n 's/.* age \(-\?[0-9]*\)$/\1/p'; }
+age() {   # REGEX: "AGE TIMESTAMP" (ms, ns) of the app's events since mark that match, one per line
+  since | grep -E "$1" | sed -n 's/.* age \(-\?[0-9]*\) ts \([0-9]*\)$/\1 \2/p'; }
+# FILE: each event's (age() lines) timestamp is that of a frame of the fake SensorFW (us of CLOCK_MONOTONIC as CLOCK_BOOTTIME ns)
+fromframes() { python3 -I -c "
+import sys, time
+off = time.clock_gettime_ns(time.CLOCK_BOOTTIME) - time.clock_gettime_ns(time.CLOCK_MONOTONIC)
+fr = [int(l.split()[2]) * 1000 + off for l in open(sys.argv[2]) if l.startswith('frame ') and len(l.split()) == 3]
+ts = [int(l.split()[1]) for l in open(sys.argv[1]) if l.strip()]
+sys.exit(not ts or any(min(abs(t - f) for f in fr) > 1000000 for t in ts))" $1 $FL 2>/dev/null; }
 WENV="--setenv DBUS_SYSTEM_BUS_ADDRESS unix:path=$O/sysbus --setenv SENSORFW_SOCKET_PATH $O/sensord.sock"
 
 # ---- world 1: SensorFW with a magnetometer at the start
@@ -47,17 +54,19 @@ mark; start list $P/.Main --es mode list; step list 'SENS done' 30; since > $O/a
 sh activity force-stop $P >> $O/drive.txt 2>&1
 mark; start listen $P/.Main --es mode mag; step register 'SENS register 2 true'; step register-uncal 'SENS register 14 true'
 step first 'SENS mag 2 20.0 -5.0 -40.0 acc 3 age ' 15; step first-uncal 'SENS mag 14 21.0 -4.0 -41.0 1.0 1.0 -1.0 acc .* age ' 15
-sleep 2; age 'SENS mag 2 ' > $O/a-ages.txt; since > $O/a-listen.txt
+for i in $(seq 150); do [ $(age 'SENS mag 2 ' | wc -l) -ge 5 ] && break; sleep 0.1; done; age 'SENS mag 2 ' > $O/a-ages.txt; since > $O/a-listen.txt
 S1=$(sed -n 's/^socket \([0-9]*\)$/\1/p' $FL | head -1)   # the app's session (the helper asked for others before: SensorFW's info)
 mark; c set 1000 2000 3000 2000 3000 2000 1; step change 'SENS mag 2 1.0 2.0 3.0 acc 1 age '; step change-uncal 'SENS mag 14 2.0 3.0 2.0 1.0 1.0 -1.0 acc .* age '
 # the app unregisters: the session stops and is released
 mark; app --es do stop; step unregistered 'SENS unregistered'
 for i in $(seq 50); do [ $(calls 'releaseSensor magnetometersensor') -ge 1 ] && break; sleep 0.1; done
-sleep 0.5; mark; c set 7000 7000 7000 7000 7000 7000 3; none stopped-silent 'SENS mag '
+mark; c set 7000 7000 7000 7000 7000 7000 3; none stopped-silent 'SENS mag [0-9]+ 7.0 7.0 7.0 '
 # SensorFW goes and comes back
 app --es do stop; sh activity force-stop $P >> $O/drive.txt 2>&1
 mark; start listen2 $P/.Main --es mode mag; step again 'SENS mag 2 7.0 7.0 7.0 acc 3 ' 15
-r0=$(calls 'requestSensor magnetometersensor'); mark; c drop; sleep 0.5; none dropped-silent 'SENS mag '
+# events of frames before the drop may still be on their way; none made up after it
+r0=$(calls 'requestSensor magnetometersensor'); mark; c drop; sleep 2; age 'SENS mag ' > $O/a-dropped.txt
+if fromframes $O/a-dropped.txt || [ ! -s $O/a-dropped.txt ]; then echo "dropped-silent ok" >> $O/steps.txt; else echo "dropped-silent came" >> $O/steps.txt; fi
 c set 8000 8000 8000 8000 8000 8000 2; c own; step back 'SENS mag 2 8.0 8.0 8.0 acc 2 ' 15
 echo "requests before $r0 after $(calls 'requestSensor magnetometersensor')" > $O/a-requests.txt
 # a session SensorFW refuses
@@ -92,7 +101,7 @@ chk "... the uncalibrated one alike, the feature compass" "grep -qE 'SENS defaul
 chk "... no other sensor made up from it (no accelerometer, light, orientation)" "grep -q 'SENS default accelerometer null' $A && grep -q 'SENS default light null' $A && grep -q 'SENS default orientation null' $A"
 chk "listening at SENSOR_DELAY_NORMAL: a session of SensorFW's magnetometer, its data socket, started at 200 ms" "stepped register && stepped register-uncal && [ -n \"$S1\" ] && grep -q '^call start $S1\$' $O/fake1.log && grep -q '^call setInterval $S1 200\$' $O/fake1.log"
 chk "the events: the field in µT, the calibration level as the accuracy; the uncalibrated: raw and bias" "stepped first && stepped first-uncal && stepped change && stepped change-uncal"
-chk "... with the time the field was measured (SensorFW's timestamp, 300 ms before its frame), not the time it came" "[ -s $O/a-ages.txt ] && awk '\$1 < 300 || \$1 > 900 { bad = 1 } END { exit bad }' $O/a-ages.txt"
+chk "... with the time the field was measured (SensorFW's timestamp, 300 ms before its frame), not the time it came" "fromframes $O/a-ages.txt && awk '\$1 < 300 { bad = 1 } END { exit bad }' $O/a-ages.txt"
 chk "the app unregisters: the session stops and is released, no more events" "stepped unregistered && grep -q '^call stop $S1\$' $O/fake1.log && grep -q '^call releaseSensor magnetometersensor $S1 ' $O/fake1.log && stepped stopped-silent"
 chk "SensorFW goes: silent; it comes back: a new session, events again" "stepped again && stepped dropped-silent && stepped back && awk '{ exit !(\$5 > \$3) }' $O/a-requests.txt"
 chk "a session SensorFW refuses: the app's registerListener is false" "stepped refused"

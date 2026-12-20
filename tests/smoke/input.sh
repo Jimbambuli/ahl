@@ -79,8 +79,12 @@ ne=$(nfocus elsewhere); na=$(applog $P | wc -l)
 $T/own/bin/testlaunch $P > $O/launch.txt 2> $O/launch.log & LP=$!
 for i in $(seq 50); do grep -q '^token ' $O/launch.txt && break; sleep 0.1; done
 [ $(nfocus elsewhere) -gt $ne ] || activate testlaunch
-waitfor "the seat's keyboard focus elsewhere" 10 $((ne + 1)); sleep 0.5
-c 0 key 307 1; c 0 key 307 0; c 0 abs 4 32767; c 0 abs 4 0; c 0 key 305 0; c 0 abs 1 0; sleep 0.5
+waitfor "the seat's keyboard focus elsewhere" 10 $((ne + 1))
+# the reader's reset (SYN_DROPPED) at the app: the button cancelled, the stick centred (ViewRootImpl drops that motion when
+# Android's focus left the window first: focus events go before input in InputDispatcher's queue)
+for i in $(seq 100); do applog $P | tail -n +$((na + 1)) > $O/a-elsewhere.txt; grep -qE "PAD key up KEYCODE_BUTTON_B .* flags 0x28" $O/a-elsewhere.txt &&
+  grep -qE "PAD motion ACTION_MOVE dev $P0 source 0x1000010\$|Dropping event \(no window focus\):MotionEvent \{ action=ACTION_MOVE.* deviceId=$P0, source=0x1000010," $O/a-elsewhere.txt && break; sleep 0.1; done
+c 0 key 307 1; c 0 key 307 0; c 0 abs 4 32767; c 0 abs 4 0; c 0 key 305 0; c 0 abs 1 0
 applog $P | tail -n +$((na + 1)) > $O/a-elsewhere.txt
 nf=$(nfocus "on a window"); kill $LP; wait $LP 2>/dev/null
 [ $(nfocus "on a window") -gt $nf ] || activate $P
@@ -93,7 +97,7 @@ applog $P | tail -n +$((nb + 1)) > $O/a-both.txt
 sh activity force-stop $P >> $O/drive.txt 2>&1; nf=$(nfocus "on a window")
 start native $N/android.app.NativeActivity
 waitfor "the seat's keyboard focus on a window" 10 $((nf + 1)) || activate $N
-sleep 1; c 0 key 304 1; c 0 key 304 0; c 0 abs 0 32767; c 0 abs 0 0; c 0 abs 2 255; c 0 abs 2 0; c 0 abs 16 1; c 0 abs 16 0
+waitfor 'NAT cmd GAINED_FOCUS' 15; c 0 key 304 1; c 0 key 304 0; c 0 abs 0 32767; c 0 abs 0 0; c 0 abs 2 255; c 0 abs 2 0; c 0 abs 16 1; c 0 abs 16 0
 waitfor 'NAT motion action 2 source 1000010 .* axes 0.00,0.00,0.00,1.00' 5
 world_stop
 for i in 5 6 7 8; do c del $i; done   # the machine's /dev/input of world 2 has the pads alone
@@ -118,7 +122,7 @@ chk "the triggers: ABS_Z as LTRIGGER 1.0, ABS_RZ as RTRIGGER 1.0" "has $A 'PAD m
 chk "the hat: HAT_X 1.0, HAT_Y -1.0, and the D-pad keys ViewRootImpl makes of it for an app that takes no joystick events" "has $A 'PAD motion ACTION_MOVE dev $P0 source 0x1000010 .*HAT_X=1.000' && has $A 'PAD motion ACTION_MOVE dev $P0 source 0x1000010 .*HAT_Y=-1.000' && has $A 'PAD key down KEYCODE_DPAD_RIGHT'"
 chk "the second pad's own events (Generic.kl: ABS_Z as Z, ABS_RX as RX)" "has $A 'PAD key down KEYCODE_BUTTON_A scan 304 dev $P1' && has $A 'PAD motion ACTION_MOVE dev $P1 source 0x1000010( .*)? Z=1.000' && has $A 'PAD motion ACTION_MOVE dev $P1 source 0x1000010 .*RX=-1.000'"
 chk "rumble: two vibrators, a one shot with amplitude 128, both motors apart, a waveform cancelled" "has $A 'PAD vibrators id $P0 \[0, 1\] default true amplitude true' && has $O/uinput.log 'ff 0 strong 32768 weak 32768 ms 300' && has $O/uinput.log 'ff 0 strong 65280 weak 16384 ms 200' && has $O/uinput.log 'ff 0 stop'"
-chk "the seat's keyboard focus leaves Android's windows: the button held is cancelled (FLAG_CANCELED), the stick centred" "has $O/a-elsewhere.txt 'PAD key up KEYCODE_BUTTON_B scan 305 dev $P0 source 0x501 flags 0x28' && has $O/a-elsewhere.txt 'PAD motion ACTION_MOVE dev $P0 source 0x1000010\$'"
+chk "the seat's keyboard focus leaves Android's windows: the button held is cancelled (FLAG_CANCELED), the stick centred" "has $O/a-elsewhere.txt 'PAD key up KEYCODE_BUTTON_B scan 305 dev $P0 source 0x501 flags 0x28' && has $O/a-elsewhere.txt 'PAD motion ACTION_MOVE dev $P0 source 0x1000010\$|Dropping event \(no window focus\):MotionEvent \{ action=ACTION_MOVE.* deviceId=$P0, source=0x1000010,'"
 chk "... the D-pad keys ViewRootImpl repeats for the stick held end with it" "[ \$(grep -c 'PAD key down KEYCODE_DPAD_DOWN' $O/a-elsewhere.txt) -le 1 ]"
 chk "... and a button and a stick used meanwhile reach no app" "! has $A 'KEYCODE_BUTTON_X| RZ='"
 chk "... the next button after the focus is back does" "has $A 'PAD key down KEYCODE_BUTTON_Y scan 308 dev $P0'"
