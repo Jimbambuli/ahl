@@ -11,7 +11,8 @@
 #  - (Mutter, the bridge decorates the window) a point on the band beside the window is on the bridge's surface but not
 #    Android's;
 #  - the mouse and the gestures of R28 go on beside it: a click after the touches is the mouse's, Ctrl + wheel still two
-#    fingers of the gesture touch screen;
+#    fingers of the gesture touch screen; with the app's setting "mouse as touch" a click is a finger of the pointer's device
+#    and a touch the touch screen's;
 #  - (KWin) the seat loses touch (its last fake input client ends): the touch screen goes.
 # usage: touch.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); B=$T/broker; P=io.github.jimbambuli.ahl.gesturetest
@@ -102,6 +103,12 @@ if [ -n "$Hh" ]; then
   [ $C = mutter ] && { mark; input tdown 0 $((X - 6)) $CY sleep 80 tup 0 sleep 300; keep shadow; }        # the band beside the window
   mark; input abs $CX $CY sleep 200 btn 272 1 sleep 60 btn 272 0 sleep 300; keep click2                # the mouse after the touches
   mark; input key 29 1 sleep 100 wheel -2 sleep 700 key 29 0 sleep 200; keep zoom                       # Ctrl + wheel: the gesture fingers
+  # the app's setting "mouse as touch" (its next start): the left button a finger of the pointer's device, a touch the touch screen's
+  shell config put $P mouse 1 > $O/config-mouse.txt 2>&1; sh activity force-stop $P > /dev/null 2>&1; sleep 1; shell start $P > $O/start2.txt 2>&1
+  waitfor "hwc3-wayland: task [0-9]+: app $P " 20 2; T2=$(grep -oE "hwc3-wayland: task [0-9]+: app $P " $L | tail -1 | awk '{print $3}' | tr -d :)
+  waitfor "hwc3-wayland: -> broker: shown $T2( |\$)" 20; sleep 2; shot finger; read -r X2 Y2 W2 H2 < <(area finger)
+  [ -n "$H2" ] && { mark; input abs $((X2 + W2 / 2)) $((Y2 + H2 / 2)) sleep 200 btn 272 1 sleep 60 btn 272 0 sleep 200 \
+    tdown 0 $((X2 + W2 / 2)) $((Y2 + H2 / 2)) tframe sleep 60 tup 0 tframe sleep 300; keep finger; }
 fi
 if [ $C = kwin ]; then   # the seat loses touch: the fake input client ends
   mark; kill $FH 2>/dev/null; wait $FH 2>/dev/null; sleep 2; keep gone
@@ -149,6 +156,8 @@ fi
 chk "the mouse beside it: a click after the touches is the mouse's ($(down click2 mouse))" "grep -q 'touch ACTION_DOWN n 1 mouse' $O/click2.txt"
 chk "the gestures beside it: Ctrl + wheel is one stroke of the gesture touch screen ($(grep -c 'two fingers turn' $O/zoom.txt))" \
   "[ \$(grep -c 'two fingers turn' $O/zoom.txt) = 1 ] && grep 'touch ACTION_POINTER_DOWN' $O/zoom.txt | grep -q 'dev AHL_Wayland_gestures '"
+chk "the app's setting \"mouse as touch\": a click a finger of the pointer's device, a touch the touch screen's" \
+  "grep -q '^touch ACTION_DOWN n 1 touchscreen .* dev AHL_Wayland_pointer ' $O/finger.txt && grep -q '^touch ACTION_UP n 1 touchscreen .* dev AHL_Wayland_pointer ' $O/finger.txt && grep -q '^touch ACTION_DOWN n 1 touchscreen .* dev AHL_Wayland_touch_screen ' $O/finger.txt && grep -q '^touch ACTION_UP n 1 touchscreen .* dev AHL_Wayland_touch_screen ' $O/finger.txt"
 chk "no crash, no error of the input reader" "! grep -aqE 'FATAL EXCEPTION|Fatal signal|InputReader.*(error|Error)' $L"
 chk "every process ended with the test: the world's and the compositor" "! pgrep -s $BW > /dev/null && ! kill -0 $KP 2>/dev/null"
 mkdir -p $O/log; cp -r $H/log/. $O/log/ 2>/dev/null; findmnt -rn -o TARGET | grep -q "^$H" || rm -rf $H

@@ -2657,7 +2657,10 @@ void State::destroyToplevel(Task* t) {
             destroyToplevel(o.get());
         }
     if (two.on && two.task == t->id) fingersEnd("its window went");
-    if (pointerTask == t) pointerTask = nullptr, band = 0, hovering = false;
+    if (pointerTask == t) {   // the mouse tool leaves with it (the compositor's leave then names no window of a task)
+        if (band == 0) pointerOut();
+        pointerTask = nullptr, band = 0, hovering = false;
+    }
     if (activeTask == t->id) {
         activeTask = 0;
         seatFocus();
