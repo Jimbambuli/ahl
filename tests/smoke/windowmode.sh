@@ -96,7 +96,7 @@ else combo 56 66; for i in 1 2 3 4 5 6 7 8; do key 105; done; for i in 1 2 3 4 5
 waitfor "hwc3-wayland: -> broker: resize $T1 " 10 $((nr + 1)); sleep 3
 dump two; shot two; read -r X2 Y2 W2 H2 < <(at $T1); read -r BX BY BW BH < <(area two)
 NV2=$(grep -cE "game view [0-9]+x[0-9]+ task $T1" $L)
-NT=$(grep -c "FIX +: game touch" $L)
+NT=$(grep -cE "FIX +: game touch" $L)
 [ -n "$BH" ] && click $((BX + BW / 2)) $((BY + BH / 2)) > /dev/null 2>&1
 [ -n "$BH" ] && click $((BX + BW / 4)) $((BY + BH / 4)) > /dev/null 2>&1
 waitfor "FIX +: game touch" 5 $((NT + 2))
@@ -142,7 +142,7 @@ read -r PX PY PW PH < <(at ${TP:-0})
 read -r QX QY QW QH < <(area pip)
 grep -E "FIX +: video|hwc3-wayland: task $TP|desktop tasks: task $TP|pip" $L $O/broker.log | cut -c1-240 > $O/pip.txt
 # the controls: a click shows them; the app's action; back to the full window
-NA=$(grep -c "FIX +: pip action" $L)
+NA=$(grep -cE "FIX +: pip action" $L)
 [ -n "$QH" ] && { click $((QX + QW / 2)) $((QY + QH / 2)); sleep 1; shot pipmenu 3a8fc0; } > /dev/null 2>&1
 grep -E "picture-in-picture (controls|action)|FIX +: pip action" $L $O/broker.log | tail -5 >> $O/pip.txt
 # 7. crashes: an exception the app does not catch and SIGSEGV are told; the end the app makes itself (quit) is not
