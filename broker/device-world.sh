@@ -296,6 +296,8 @@ ln -s property_service /dev/socket/property_service_for_system
 ENV=(); while read -r k n v; do [ "$k" = export ] && ENV+=("$n=$v"); done < $DV/init.environ.rc
 E0=(env -i PATH=/system/bin HOME=$V/home "${ENV[@]}")
 env -i PATH=/system/bin /system/bin/logd 2>> $AHL_LOG/device.log &
+# its sockets before any other service logs (init makes them before logd starts): a line of an earlier writer was dropped
+for i in $(seq 50); do [ -S /dev/socket/logdw ] && break; sleep 0.1; done
 "${E0[@]}" /apex/com.android.sdkext/bin/derive_classpath $WP/classpath.env 2>> $AHL_LOG/device.log
 # aconfigd.rc: the flag storage the services read (/metadata/aconfig; platform-init for the system's flags, init for the
 # mainline modules')

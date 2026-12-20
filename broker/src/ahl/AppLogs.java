@@ -44,6 +44,7 @@ final class AppLogs {
         android.app.ActivityManager am = SystemServices.ctx.getSystemService(android.app.ActivityManager.class);
         Map<Integer, String> names = new HashMap<>();   // pid -> package from getRunningAppProcesses; "" for a process of no app
         Map<String, OutputStream> files = new HashMap<>();
+        Map<String, Long> checked = new HashMap<>();
         long asked = 0;
         try (BufferedReader r = new BufferedReader(new InputStreamReader(pb.start().getInputStream(), StandardCharsets.UTF_8))) {
             for (String l; (l = r.readLine()) != null; ) {
@@ -63,6 +64,10 @@ final class AppLogs {
                 }
                 if (pkg.isEmpty() || pkg.equals("system") && !D.verbose && "VDI".contains(m.group(2))) continue;   // system.log: its warnings and errors
                 OutputStream o = files.get(pkg);
+                if (o != null && now - checked.getOrDefault(pkg, 0L) > 1000) {   // over the limit: opened anew (D.logFile)
+                    checked.put(pkg, now);
+                    if (D.logPath(pkg).length() > D.logLimit()) { try { o.close(); } catch (IOException e) { } o = null; }
+                }
                 try {
                     if (o == null) files.put(pkg, o = new FileOutputStream(D.logFile(pkg), true));
                     o.write((l + "\n").getBytes(StandardCharsets.UTF_8));
