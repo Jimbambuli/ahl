@@ -20,10 +20,10 @@
     <uses-permission android:name="android.permission.SET_DEBUG_APP"
         tools:ignore="ProtectedPermissions" />
     <!-- the pages Performance and Troubleshooting, as AOSP Settings reads the same: the system's dumps and the apps' start
-         and exit records (DUMP), DropBox (READ_LOGS with PACKAGE_USAGE_STATS), the running apps (REAL_GET_TASKS) -->
+         and exit records (DUMP), DropBox (READ_DROPBOX_DATA with PACKAGE_USAGE_STATS), the running apps (REAL_GET_TASKS) -->
     <uses-permission android:name="android.permission.DUMP"
         tools:ignore="ProtectedPermissions" />
-    <uses-permission android:name="android.permission.READ_LOGS"
+    <uses-permission android:name="android.permission.READ_DROPBOX_DATA"
         tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.REAL_GET_TASKS"
         tools:ignore="ProtectedPermissions" />

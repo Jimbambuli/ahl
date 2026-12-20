@@ -72,6 +72,30 @@ final class TroubleshootingPage extends Page {
                 v -> a.createReport(null));
 
         if (pkg != null) {
+            Ui.heading(column, R.string.trouble_crashes);
+            LinearLayout c = Ui.card(column);
+            TextView none = Ui.note(c, a.getString(R.string.loading));
+            PerformancePage.measure.execute(() -> {
+                List<Diagnostics.Crash> l2 = Diagnostics.crashes(a, pkg);
+                a.ui.post(() -> {
+                    if (a.page() != this) return;
+                    if (l2.isEmpty()) {
+                        none.setText(R.string.trouble_no_crashes);
+                        return;
+                    }
+                    c.removeView(none);
+                    int i = 0;
+                    for (Diagnostics.Crash x : l2) {
+                        String when = android.text.format.DateFormat.getMediumDateFormat(a).format(x.time) + " "
+                                + android.text.format.DateFormat.getTimeFormat(a).format(x.time);
+                        LinearLayout row = Ui.next(c, i++ == 0 ? R.id.crash_first : 0,
+                                a.getString(x.hang() ? R.string.trouble_hang : R.string.trouble_crash) + " · " + when, x.what(),
+                                v -> stack(x));
+                        row.setTag(x.tag);
+                    }
+                });
+            });
+
             Ui.heading(column, R.string.trouble_log);
             LinearLayout l = Ui.card(column);
             TextInputLayout box = new TextInputLayout(a, null, com.google.android.material.R.attr.textInputOutlinedStyle);
@@ -119,30 +143,6 @@ final class TroubleshootingPage extends Page {
             LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-2, -2);
             cl.setMargins(Ui.dp(a, 16), 0, Ui.dp(a, 16), Ui.dp(a, 8));
             l.addView(copy, cl);
-
-            Ui.heading(column, R.string.trouble_crashes);
-            LinearLayout c = Ui.card(column);
-            TextView none = Ui.note(c, a.getString(R.string.loading));
-            PerformancePage.measure.execute(() -> {
-                List<Diagnostics.Crash> l2 = Diagnostics.crashes(a, pkg);
-                a.ui.post(() -> {
-                    if (a.page() != this) return;
-                    if (l2.isEmpty()) {
-                        none.setText(R.string.trouble_no_crashes);
-                        return;
-                    }
-                    c.removeView(none);
-                    int i = 0;
-                    for (Diagnostics.Crash x : l2) {
-                        String when = android.text.format.DateFormat.getMediumDateFormat(a).format(x.time) + " "
-                                + android.text.format.DateFormat.getTimeFormat(a).format(x.time);
-                        LinearLayout row = Ui.next(c, i++ == 0 ? R.id.crash_first : 0,
-                                a.getString(x.hang() ? R.string.trouble_hang : R.string.trouble_crash) + " · " + when, x.what(),
-                                v -> stack(x));
-                        row.setTag(x.tag);
-                    }
-                });
-            });
 
             Ui.heading(column, R.string.debug);
             LinearLayout d = Ui.card(column);
@@ -250,7 +250,7 @@ final class TroubleshootingPage extends Page {
         if (text.contentEquals(log.getText())) return;
         boolean atEnd = !logBox.canScrollVertically(1);
         log.setText(text);
-        if (atEnd) logBox.post(() -> logBox.fullScroll(View.FOCUS_DOWN));
+        if (atEnd) logBox.post(() -> logBox.scrollTo(0, log.getHeight()));   // (fullScroll would move the focus, and the page)
     }
 
     /** A crash's or hang's whole text (the stack), selectable, with Copy. */

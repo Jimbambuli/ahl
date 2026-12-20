@@ -29,7 +29,7 @@ rules of the debug recordings: no home folder, user name, computer name, e-mail 
 picks it in the desktop's file dialog; the app's log, live, with a filter; its crashes and hangs with their stacks (DropBox);
 starting it for a debugger (JDWP, `ahl debug`); AHL's and Android's versions, the active HALs, the graphics and sound path
 and the features; Android's developer options; restarting AHL and clearing its cache (the compiled code and the apps'
-caches; their data stays). The rights for it are those AOSP Settings has for the same: DUMP, READ_LOGS, REAL_GET_TASKS,
+caches; their data stays). The rights for it are those AOSP Settings has for the same: DUMP, READ_DROPBOX_DATA, REAL_GET_TASKS,
 PACKAGE_USAGE_STATS.
 
 ## Building

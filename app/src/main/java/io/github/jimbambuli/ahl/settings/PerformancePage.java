@@ -61,12 +61,15 @@ final class PerformancePage extends Page {
         return a.getString(R.string.page_performance);
     }
 
-    /** The app the pages Performance and Troubleshooting show: the one chosen last, else the first app running. */
+    /** The app the pages Performance and Troubleshooting show: the one chosen last, else the first app running, which then
+     *  stays chosen (after a crash Troubleshooting shows the app that is no more running). */
     static String chosen(MainActivity a) {
         String p = a.remembered().getString("diagnosed", null);
         if (p != null && installed(a, p)) return p;
         List<String> r = running(a);
-        return r.isEmpty() ? null : r.get(0);
+        if (r.isEmpty()) return null;
+        a.remembered().edit().putString("diagnosed", r.get(0)).apply();
+        return r.get(0);
     }
 
     static boolean installed(MainActivity a, String p) {

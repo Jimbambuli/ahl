@@ -14,7 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** What the pages Performance and Troubleshooting read of the system, the way AOSP Settings reads it: the services' dumps
- *  (DUMP), the apps' start and exit records (DUMP), DropBox (READ_LOGS). Blocks. */
+ *  (DUMP), the apps' start and exit records (DUMP), DropBox (READ_DROPBOX_DATA). Blocks. */
 final class Diagnostics {
     private Diagnostics() {
     }
@@ -84,7 +84,8 @@ final class Diagnostics {
                     if (s != null && s.contains("\nPackage: " + pkg + " v")) l.add(new Crash(tag, t, s));
                 }
             } catch (SecurityException e) {
-                return l;   // READ_LOGS not granted
+                android.util.Log.w("Diagnostics", "DropBox: " + e);   // READ_DROPBOX_DATA not granted
+                return l;
             }
         }
         l.sort((a, b) -> Long.compare(b.time, a.time));
