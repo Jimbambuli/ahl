@@ -2,9 +2,10 @@ hwc3: a Wayland frame composer
 
 With ro.vendor.hwcomposer.mode=wayland the composer shows its display on a
 Wayland desktop: one display as large as the desktop's output, the frame
-composer from vendor sources. Layers keep the task id, window, owner uid and
-task bounds SurfaceFlinger sends as per-frame metadata blobs, and the
-display's vsyncs follow the timeline of the screen it is shown on.
+composer from vendor sources. Layers keep the task id, window, owner uid, task
+bounds and window input flags SurfaceFlinger sends as per-frame metadata
+blobs, and the display's vsyncs follow the timeline of the screen it is shown
+on.
 
 diff --git a/hals/hwc3/Android.bp b/hals/hwc3/Android.bp
 index f956d5a..14a54d5 100644
@@ -90,7 +91,7 @@ index d391f2b..283becd 100644
  #include <sync/sync.h>
  
  #include <atomic>
-@@ -310,9 +311,32 @@ float Layer::getBrightness() const {
+@@ -310,9 +311,36 @@ float Layer::getBrightness() const {
  }
  
  HWC3::Error Layer::setPerFrameMetadataBlobs(
@@ -103,6 +104,7 @@ index d391f2b..283becd 100644
 +    constexpr int32_t kWindowBlobKey = 0x41484c02;
 +    constexpr int32_t kTaskBoundsBlobKey = 0x41484c03;
 +    constexpr int32_t kOwnerUidBlobKey = 0x41484c04;
++    constexpr int32_t kWindowInputBlobKey = 0x41484c05;
 +    for (const auto& blob : perFrameMetadata) {
 +        if (blob && static_cast<int32_t>(blob->key) == kTaskIdBlobKey && blob->blob.size() == sizeof(mTaskId)) {
 +            memcpy(&mTaskId, blob->blob.data(), sizeof(mTaskId));
@@ -120,6 +122,9 @@ index d391f2b..283becd 100644
 +            memcpy(ltrb, blob->blob.data(), sizeof(ltrb));
 +            mTaskBounds = {ltrb[0], ltrb[1], ltrb[2], ltrb[3]};
 +        }
++        if (blob && static_cast<int32_t>(blob->key) == kWindowInputBlobKey && blob->blob.size() == sizeof(mWindowInput)) {
++            memcpy(&mWindowInput, blob->blob.data(), sizeof(mWindowInput));
++        }
 +    }
      return HWC3::Error::None;
  }
@@ -128,7 +133,7 @@ diff --git a/hals/hwc3/Layer.h b/hals/hwc3/Layer.h
 index 22ac4e9..39891ae 100644
 --- a/hals/hwc3/Layer.h
 +++ b/hals/hwc3/Layer.h
-@@ -90,6 +90,15 @@ class Layer {
+@@ -90,6 +90,17 @@ class Layer {
  
      HWC3::Error setPerFrameMetadataBlobs(
          const std::vector<std::optional<PerFrameMetadataBlob>>& perFrameMetadata);
@@ -141,10 +146,12 @@ index 22ac4e9..39891ae 100644
 +    int32_t getOwnerUid() const { return mOwnerUid; }
 +    // on the display; empty: none
 +    common::Rect getTaskBounds() const { return mTaskBounds; }
++    // its window's input flags: 1 not touchable, 2 not focusable
++    uint32_t getWindowInput() const { return mWindowInput; }
  
      HWC3::Error setLuts(const Luts& luts);
      bool hasLuts() const;
-@@ -120,6 +129,11 @@ class Layer {
+@@ -120,6 +131,12 @@ class Layer {
      std::optional<std::array<float, 16>> mColorTransform;
      float mBrightness = 1.0f;
      bool mHasLuts = false;
@@ -153,6 +160,7 @@ index 22ac4e9..39891ae 100644
 +    uint32_t mWindowId = 0;
 +    int32_t mOwnerUid = -1;
 +    common::Rect mTaskBounds = {0, 0, 0, 0};
++    uint32_t mWindowInput = 0;
  };
  
  }  // namespace aidl::android::hardware::graphics::composer3::impl
