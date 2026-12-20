@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sound output of an app's native code as x86_64 and as arm64 code (tests/smoke/audiotrack.sh): AAudio with a data
+     callback and with blocking writes, OpenSL ES, android.media.AudioTrack, each without load, under CPU load and under a
+     garbage collector's stop-the-world signals; one line "AUD case ..." each -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.jimbambuli.ahl.audtest"
+    android:versionCode="1" android:versionName="1.0">
+    <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="36" />
+    <application android:label="Audtest" android:hasCode="true">
+        <activity android:name=".Main" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
