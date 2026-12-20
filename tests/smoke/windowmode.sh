@@ -9,10 +9,11 @@
 #    where the app drew (the input's transform of the scaled window);
 #  - fullscreen at any time: F11 in the window (the desktop's convention) and the desktop's own (KWin's window menu:
 #    scripting) make the window fullscreen and back, the task follows; Android's immersive mode stays the app's;
-#  - the world's caption (the window bar back, set for the test; the default is the desktop's) never covers the scaled
-#    game: scaled, the task's app bounds end below the caption (ahl.WindowBar, as WMShell's for a non-resizable app), the band
-#    at the game's top is seen whole smaller (KWin 700x700) and larger (KWin 1400x900, Mutter's own size), owner's decision
-#    20.12.2026;
+#  - the world's caption (the window bar back, set for the test; the default is the desktop's) and its navigation bar (the
+#    bar nav) neither cover the scaled game nor leave a band beside it: scaled, the task's app bounds lie between them and
+#    their insets are not the app's (ahl.WindowBar.fit, as WMShell's app bounds for a non-resizable app), the game's bands
+#    at its top and bottom are seen whole, the top one right below the caption, smaller (KWin 700x700, Mutter 770x800) and
+#    larger (KWin 1400x900, Mutter 1270x800), with the bar nav as high as the window lets it; owner's decisions 20.12.2026;
 #  - per app (AppConfig): the window's size is remembered (closed and started again: the same size, the game's own from the
 #    start, not scaled: owner's decision 20.12.2026), fullscreen as well; its place under KDE (KWin: XDG_CURRENT_DESKTOP KDE,
 #    xdg-session-management), not under GNOME (Mutter restores more than the place: no session asked for);
@@ -92,6 +93,7 @@ click() { if [ $C = kwin ]; then $F abs $1 $2 sleep 80 btn 272 1 sleep 50 btn 27
 combo() { seat "key $1 1" "key $2 1" "sleep 40" "key $2 0" "key $1 0" "sleep 300"; }   # Mutter: MODIFIER KEY
 area() { grep -m1 '^area' $O/areas-$1.txt 2>/dev/null | awk '{print $2, $3, $4, $5}'; }   # the largest area of the colour: X Y W H
 dump() { timeout 60 bash $B/box.sh am cmd dumpsys activity activities > $O/activities-$1.txt 2>&1; }
+bands() { for c in 2f65d4 2fd465; do python3 -I $B/windowshot.py $O/shot-$1.png $c edges > $O/areas-$1-$c.txt 2>&1; done; }   # the game's bands, top and bottom
 for a in fix hello; do sh package install -S $(stat -c %s $B/$a.apk) < $B/$a.apk >> $O/install.txt 2>&1; done
 config put $FX bar back > $O/config-bar.txt 2>&1; config put $P bar back >> $O/config-bar.txt 2>&1   # the world's caption
 hdrive() { python3 -I $B/appdrive.py $O $L $O $T/own/bin/fakein $P "$@"; }
@@ -108,7 +110,7 @@ if [ $C = kwin ]; then drive "resize:700,700" > $O/drive.txt 2>&1
 else combo 56 66; for i in 1 2 3 4 5 6 7 8; do key 105; done; for i in 1 2 3 4 5 6; do key 108; done; key 28; fi > /dev/null 2>&1
 waitfor "hwc3-wayland: -> broker: resize $T1 " 10 $((nr + 1)); sleep 3
 dump two; shot two; read -r X2 Y2 W2 H2 < <(at $T1); read -r AX2 AY2 AW2 AH2 < <(area two)
-NC2=$(grep -cE "FIX +: game config" $L); python3 -I $B/windowshot.py $O/shot-two.png 2f65d4 > $O/areas-twoband.txt 2>&1
+NC2=$(grep -cE "FIX +: game config" $L); bands two
 NT=$(grep -cE "FIX +: game touch" $L)
 [ -n "$AH2" ] && click $((AX2 + AW2 / 2)) $((AY2 + AH2 / 2)) > /dev/null 2>&1
 [ -n "$AH2" ] && click $((AX2 + AW2 / 4)) $((AY2 + AH2 / 4)) > /dev/null 2>&1
@@ -127,11 +129,23 @@ if [ $C = kwin ]; then
   # larger than the game's own size: scaled up below the caption
   nr=$(grep -c "hwc3-wayland: -> broker: resize $T1 " $L); drive "resize:1400,900" >> $O/drive.txt 2>&1
   waitfor "hwc3-wayland: -> broker: resize $T1 " 10 $((nr + 1)); sleep 3
-  dump big; shot big; read -r X7 Y7 W7 H7 < <(at $T1); read -r GX GY GW GH < <(area big)
-  python3 -I $B/windowshot.py $O/shot-big.png 2f65d4 > $O/areas-bigband.txt 2>&1
-  # its place on the desktop before it closes (the session of the desktop keeps it under KDE)
-  drive "move:100,50" "geo:" > $O/geo-1.txt 2>&1
+  dump big; shot big; bands big; read -r X7 Y7 W7 H7 < <(at $T1)
 fi
+# the bar nav over the scaled game (KWin 1400x900, Mutter 1270x800: as high as the window lets it), then back again
+setbar() { local n=$(grep -cE "$2" $O/broker.log); config put $FX bar $1 >> $O/config-bar.txt 2>&1
+  for i in $(seq 100); do [ $(grep -cE "$2" $O/broker.log) -gt $n ] && break; sleep 0.1; done; sleep 3; }
+setbar nav "window bar: task $T1 \(bar nav, decoration [a-z]+\): .*navigation bar [0-9]+ px"
+dump nav; shot nav; bands nav; read -r XN YN WN HN < <(at $T1)
+setbar back "window bar: task $T1 \(bar back, decoration [a-z]+\): caption [0-9]+ px with Back"
+if [ $C = mutter ]; then   # smaller than the game's own size: Alt+F8, the right edge 500 px to the left
+  nr=$(grep -c "hwc3-wayland: -> broker: resize $T1 " $L)
+  { combo 56 66; key 106; for i in $(seq 50); do key 105; done; key 28; } > /dev/null 2>&1
+  waitfor "hwc3-wayland: -> broker: resize $T1 " 10 $((nr + 1)); sleep 3
+  dump small; shot small; bands small; read -r X9 Y9 W9 H9 < <(at $T1)
+fi
+read -r _ _ WL HL < <(at $T1)   # the size it has last
+# its place on the desktop before it closes (the session of the desktop keeps it under KDE)
+[ $C = kwin ] && drive "move:100,50" "geo:" > $O/geo-1.txt 2>&1
 # 4. closed on the desktop: its process ends (itself, as Unity's), no crash told; started again: the size it had
 NE=$(grep -c "ST ended $FX" $L)
 if [ $C = kwin ]; then drive "close:=>FIX game destroy" >> $O/drive.txt 2>&1; else combo 56 62 > /dev/null 2>&1; fi
@@ -241,15 +255,31 @@ chk "... a click lands where the app drew it, the window's scale in both axes ($
 chk "F11 in the window: fullscreen (${FW}x$FH), F11 again: the window as before (${W3}x$H3)" "[ '$FW' = 1600 ] && [ '$FH' = 1000 ] && [ '$W3' = '$W2' ] && [ '$H3' = '$H2' ]"
 [ $C = kwin ] && chk "the desktop's fullscreen (its window menu): the task fills the screen (${KFW}x$KFH)" "[ '$KFW' = 1600 ] && [ '$KFH' = 1000 ]"
 chk "closing the window ends the game (its process ends itself): no crash told" "[ '$CLOSE_ENDED' = 0 ] && grep -qE 'FIX +: game destroy' $L"
-WL=$W2 HL=$H2; [ $C = kwin ] && WL=$W7 HL=$H7   # the size it had last
-# the band at the game's top (120 of its px) seen whole: its height on the screen the scale's (the window's W x H, the app's own size)
-band() { local h=$(awk '$1 == "area" && $4 > 64 {print $5; exit}' $O/areas-$1.txt); echo "${h:-0}"
-  awk -v w=$2 -v hh=$3 -v gw=$GVW -v gh=$GVH -v c=${CAP:-0} -v b=${h:-0} 'BEGIN {s = w / gw; if ((hh - c) / gh < s) s = (hh - c) / gh; exit !(gw > 0 && b >= 120 * s - 10)}' > /dev/null; }
-B2=$(band twoband $W2 $H2 | head -1); band twoband $W2 $H2 > /dev/null; RB2=$?
-[ $C = kwin ] && { B7=$(band bigband $W7 $H7 | head -1); band bigband $W7 $H7 > /dev/null; RB7=$?; }
-chk "scaled, the game lies below the world's caption ($CAP px): the task's app bounds without it ($(grep -oE "window bar: task $T1: the app below the caption, app bounds \[[0-9,]+\]\[[0-9,]+\]" $O/broker.log | head -1 | grep -oE '\[.*'))" "[ -n '$CAP' ] && grep -q 'window bar: task $T1: the app below the caption, app bounds' $O/broker.log"
-chk "... smaller (${W2}x$H2): the band at the game's top seen whole below the caption (${B2} px of 120 x the scale; the app's own ${GVW}x$GVH)" "[ '$RB2' = 0 ]"
-[ $C = kwin ] && chk "... larger (${W7}x$H7): the band seen whole (${B7} px), scaled up" "[ '$RB7' = 0 ] && grep -qE 'mSizeCompatScale=1\.[0-9]+ mSizeCompatBounds' $O/activities-big.txt"
+# the scaled game between the bars: its bands at the top and the bottom seen whole (120 of its px x the scale); from the one
+# to the other the app's scaled bounds (none of it covered or cut off, no band of insets within it); right below the caption
+# (the rows above the picture the caption's: its height, not black); FULL: as high as the window between the bars lets it
+fit() {   # NAME CAP NAV H FULL: the values; status 0 if all hold
+  local s t b tb bb ab ac tg bg
+  read -r s t b < <(grep -oE 'mSizeCompatScale=[0-9.]+ mSizeCompatBounds=Rect\(-?[0-9]+, -?[0-9]+ - -?[0-9]+, -?[0-9]+\)' $O/activities-$1.txt | head -1 \
+    | sed -E 's/mSizeCompatScale=([0-9.]+) mSizeCompatBounds=Rect\(-?[0-9]+, (-?[0-9]+) - -?[0-9]+, (-?[0-9]+)\)/\1 \2 \3/')
+  read -r _ _ tb bb ab ac < <(grep '^edges' $O/areas-$1-2f65d4.txt); read -r _ _ tg bg _ _ < <(grep '^edges' $O/areas-$1-2fd465.txt)
+  awk -v s="$s" -v t="$t" -v b="$b" -v tb="$tb" -v bb="$bb" -v ab="$ab" -v ac="$ac" -v tg="$tg" -v bg="$bg" -v cap=$2 -v nav=$3 -v h=$4 -v full=$5 '
+    function off(a, e) { return a - e > 2 || e - a > 2 }
+    BEGIN { if (s == "" || bg == "" || tb == "") { print "scale " s ", bands " tb " " tg; exit 1 }
+      band = 120 * s; pic = bg - tb + 1; f = off(bb - tb + 1, band) || off(bg - tg + 1, band) || off(pic, b - t)
+      m = sprintf("scale %s: bands %d and %d px of %.0f, the picture %d px of the app'"'"'s %d", s, bb - tb + 1, bg - tg + 1, band, pic, b - t)
+      if (full) { m = m sprintf(" (the window between the bars %d)", h - cap - nav); f = f || off(b - t, h - cap - nav) }
+      if (cap > 0) { m = m sprintf(", above it %d px of #%s (the caption %d)", ab, ac, cap); f = f || off(ab, cap) || ac ~ /^0[0-9a-f]0[0-9a-f]0[0-9a-f]$/ }
+      print m; exit f }'; }
+if [ $C = kwin ]; then FS=$(fit two ${CAP:-0} 0 $H2 0); RS=$?; FG=$(fit big ${CAP:-0} 0 $H7 1); RG=$?; SS=${W2}x$H2 SG=${W7}x$H7
+else FS=$(fit small ${CAP:-0} 0 $H9 0); RS=$?; FG=$(fit two ${CAP:-0} 0 $H2 1); RG=$?; SS=${W9}x$H9 SG=${W2}x$H2; fi
+NLN=$(grep -oE "window bar: task $T1 \(bar nav, decoration [a-z]+\): .*navigation bar [0-9]+ px" $O/broker.log | tail -1)
+NAVH=$(grep -oE 'navigation bar [0-9]+' <<< "$NLN" | grep -oE '[0-9]+'); CAPN=$(grep -oE 'caption [0-9]+' <<< "$NLN" | grep -oE '[0-9]+')
+FN=$(fit nav ${CAPN:-0} ${NAVH:-0} ${HN:-0} 1); RN=$?
+chk "scaled, the game lies between the world's bars: the task's app bounds without them, not their insets ($(grep -oE "window bar: task $T1: the app scaled between the bars, app bounds \[[0-9,]+\]\[[0-9,]+\]" $O/broker.log | head -1 | grep -oE '\[.*'))" "[ -n '$CAP' ] && grep -q 'window bar: task $T1: the app scaled between the bars, app bounds' $O/broker.log"
+chk "... smaller ($SS): right below the caption, whole ($FS; the app's own ${GVW}x$GVH)" "[ '$RS' = 0 ]"
+chk "... larger ($SG): from the caption to the window's bottom, whole ($FG)" "[ '$RG' = 0 ] && grep -qE 'mSizeCompatScale=1\.[0-9]+ mSizeCompatBounds' $O/activities-$([ $C = kwin ] && echo big || echo two).txt"
+chk "... the bar nav (${WN}x$HN, a navigation bar of ${NAVH:-?} px, caption ${CAPN:-0} px): the game from the caption or the window's top to the navigation bar, whole ($FN)" "[ -n '$NAVH' ] && [ '$RN' = 0 ]"
 GV2=$(grep -oE "game view [0-9]+x[0-9]+ task $T2" $L | tail -1 | cut -d' ' -f3)
 chk "started again: the size it had (${W4}x$H4 of ${WL}x$HL)" "[ '$W4' = '$WL' ] && [ '$H4' = '$HL' ]"
 chk "... as the game's own size from the start, not scaled: its view ${GV2} is the window below the caption, no size compatibility scale" "[ '$GV2' = '${W4}x$((H4 - ${CAP:-0}))' ] && ! grep -qE 'mSizeCompatScale=[0-9.]+ mSizeCompatBounds' $O/activities-again.txt"
