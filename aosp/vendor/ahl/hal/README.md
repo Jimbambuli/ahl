@@ -201,8 +201,8 @@ Named deviations and limits:
   notification that fingerprints were removed). A finger removed in Android's settings comes back at that time.
 - fprintd verifies "any" finger and does not say which one matched where the device identifies: the HAL reports the finger
   fprintd selected, else the first enrolled one.
-- The authentication token has no valid MAC (no shared secret with the world's KeyMint) and no secure user id: keys bound to
-  the user's authentication never take it. BiometricPrompt and FingerprintManager with a CryptoObject are a named limit (F2);
+- The authentication token has no valid MAC (the HAL has no part in the shared secret of KeyMint and the gatekeeper HAL)
+  and no secure user id: keys bound to the user's authentication never take it. BiometricPrompt and FingerprintManager with a CryptoObject are a named limit (F2);
   without one they work.
 - The sensor is WEAK (class 2; coordinator's decision of 18.12.2026), not STRONG: the match is made on the host (fprintd),
   not in a trusted environment, and its token proves nothing to keystore. So, as on a device whose sensor is weak,
@@ -216,8 +216,8 @@ Named deviations and limits:
 - The lockout is the HAL's (AOSP's interface): 5 failures in a row lock out for 30 s, 20 until `resetLockout` (whose token's MAC
   is not checked); it lasts as long as the HAL process (the world). Because the sensor is weak, the framework keeps it longer:
   AOSP ends a weak sensor's lockout only with a strong authentication (`AuthSessionCoordinator.resetLockoutFor` ignores the
-  HAL's end of it for a weak sensor; on a device the screen lock's credential ends it). This world has no screen lock, so
-  after 5 failures FingerprintManager and BiometricPrompt get the lockout (7) until the world's next start, while
+  HAL's end of it for a weak sensor; the screen lock's credential ends it, below). Without a screen lock, after 5 failures
+  FingerprintManager and BiometricPrompt get the lockout (7) until the world's next start, while
   `canAuthenticate(BIOMETRIC_WEAK)` says 0 again once the HAL's 30 s are over.
 - Android's user 0 is the desktop's user; other users have no fingers (no multiuser, AHL 8.3 §9).
 - BiometricPrompt's dialog (SystemUI's AuthController on a device; owner's decision F4 a of 18.12.2026) is an Android dialog
@@ -225,9 +225,8 @@ Named deviations and limits:
   (`DesktopStatusBar`) starts for BiometricService. It has AOSP's texts (the app's title, subtitle, description and negative
   button, else Cancel; "Touch the fingerprint sensor", "Not recognized", the fingerprint service's errors) and starts the
   sensor when it shows, as AuthController; its negative button, Cancel, Back, a tap outside and the desktop closing its
-  window end the prompt as on a device. Not there: the device credential's views (no screen lock in this world; with
-  bp4a's fallback options AuthController shows them at a lockout, here the lockout's message ends the prompt with the
-  error, as without that flag), the app's logo and content view, the animations.
+  window end the prompt as on a device. With a screen lock it has the device credential's view (PIN, password or pattern,
+  below). Not there: the app's logo and content view, the animations.
 
 ## No HAL at all: Bluetooth (a named exception)
 
@@ -501,3 +500,37 @@ reaches `/usr` as before. `/run/host/fonts` (the host's fonts, SF1) stays, as be
   do not tell the world's apps apart). Android's own volume stays. **Named limit (Flatpak):** PipeWire gives every client of
   the Flatpak the portal app id io.github.Jimbambuli.AHL (module-access); Plasma's task manager matches that id first, so
   AHL Settings' window (that app id) shows the sound of all apps as well; an app's window shows its own.
+
+## The screen lock: AOSP's software gatekeeper (round R61, owner's decision of 20.12.2026)
+
+LockSettingsService's credentials (PIN, pattern, password) are AOSP's: gatekeeperd (`data/system-services.txt`) on AOSP's
+non-secure gatekeeper HAL (`hardware/interfaces/gatekeeper/aidl/software`, the vendor APEX
+`com.android.hardware.gatekeeper.nonsecure` as goldfish has it; its init service and VINTF fragments in vendor/etc for
+`ahl.Hals`, `components/device.sh`). Its `ISharedSecret/gatekeeper` takes part in keystore2's shared secret with KeyMint, so
+its authentication tokens are KeyMint's: keys bound to the user's authentication (`setUserAuthenticationRequired`, with a
+time or for each use through BiometricPrompt) and to the unlocked device (`setUnlockedDeviceRequired`) work as on a device;
+they need a screen lock, and removing it removes the keys bound to the user's authentication. The feature
+`android.software.secure_lock_screen` (as AOSP's PC device) lets LockSettingsService take a credential.
+
+The user is locked from the world's start until the credential is confirmed (direct boot; vold's stand-in knows of no
+unlocked CE storage at the start, `ahl.StandIns.Vold`): only direct-boot-aware components run. The keyguard WindowManager
+binds is AhlDesktopFiles' `DesktopKeyguard` (`config_keyguardComponent`; SystemUI's on a device): it shows while the
+secured user is locked, its bouncer is Android's credential prompt (Settings' `ConfirmDeviceCredentialActivity` in a window
+titled Screen lock), which the shell's start of an app asks for (`ahl.Shell.unlocked`: `dismissKeyguard`); the prompt takes
+the launcher's activation token, the app's window comes from the prompt's. Cancelled, the start ends with "the device is
+locked". BiometricPrompt with the device credential has the credential's view in `DesktopBiometricPrompt` (gatekeeper's
+token for the operation, as SystemUI's CredentialInteractor). Settings sets, changes and removes the lock as on a device
+(AHL Settings: Privacy, Screen lock). Test: part lock.
+
+Named deviations and limits:
+
+- No trusted environment (AHL 8.3 §8, keystore): the gatekeeper is software in a process of the world, its password key is
+  AOSP's fixed one and its failure records are in memory (a new world counts afresh; LockSettingsService's own limits stay);
+  the credential's handle and the keys' blobs are files of the world's data, which only the user's account reads. No Weaver
+  (AOSP's path without it), no file-based encryption: CE storage is locked and unlocked as AOSP's state, its files are not
+  encrypted.
+- The keyguard shows only from the world's start until the credential is confirmed: the desktop's lock (its screen saver,
+  the machine's sleep) does not lock Android again, and the fingerprint is no way to unlock (after a start AOSP asks for the
+  credential first). Open question to the owner (round R61). ActivityTaskManager's lock screen is not set: the prompt is a
+  window of the desktop, no lock screen over Android's tasks.
+
