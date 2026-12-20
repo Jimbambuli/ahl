@@ -152,7 +152,7 @@ final class Modes {
             CaptureRequest.Builder b = d.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
             b.addTarget(r.getSurface());
             s.setRepeatingRequest(b.build(), null, h);
-            Thread.sleep(2500);
+            for (int k = 0; k < 300 && n.get() < 60; k++) Thread.sleep(100);   // 60 frames (2 s of the camera), 30 s at most: a busy world starts late
             log("yuv " + z + " frames " + n.get() + " fps " + String.format("%.1f", n.get() > 1 ? (n.get() - 1) * 1e9 / (t[1] - t[0]) : 0) + " age ms "
                     + (System.nanoTime() - t[1]) / 1000000 + " " + last[0]);
             CaptureRequest.Builder jb = d.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE);
