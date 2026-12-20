@@ -13,7 +13,8 @@
 # packages' and the native service's files by their paths; the host's loopback and abstract namespace (with INTERNET: the named
 # deviation, without: nothing), the other app's abstract socket; each app's whole file system walked (links followed) for a path
 # of the other app or a marker not its own; the other way, the app's data in the roots of the system's
-# packages' and the native service's sandboxes as the broker sees them.
+# packages' and the native service's sandboxes as the broker sees them. An app's shell (popen, Runtime.exec): Android's
+# mksh by /bin and PATH as on a device, su not found.
 # usage: pidns.sh TREE OUTDIR      natively (the part): the world as ahl's sandbox (world.sh), the probe in it
 #        pidns.sh in OUTDIR        inside the world's sandbox, beside the broker (Flatpak: flatpak/devcase.sh, case pidns);
 #                                  env PIDNS_APKS: the directory of isoapp.apk and isoapp2.apk (default: the tree's broker/)
@@ -153,6 +154,7 @@ if [ "$mode" = in ]; then
   # what the zygote had for its Landlock rule only (box.sh appzygote: a descriptor of the shared storage's directory,
   # AHL_STORE_FD, and AHL_SYS) is in no process it forked: an app's process and an isolated one of the app
   echo "store $(readlink -f $AHL_STORE)" >> $O/ns.txt
+  run $A --es step shell; wait_done $A shell   # its shell (check below)
   for p in $A $AB; do run $p --es step fds; for i in $(seq 300); do lines $p | grep -q "^NSP fdsdone $p\$" && break; sleep 0.1; done; done
   # descriptors handed in, opened again by their path /proc/self/fd/N: its own file, a file of the shared storage from
   # MediaProvider, the other app's private file from its provider, and a file of the desktop (the command line opened it: its
@@ -306,6 +308,16 @@ if [ "$mode" = check ]; then
   chk "another app's private file from its provider: read through the descriptor, not opened again for reading (as on a device)" "grep -q '^NSP t reopen:other pread .*/$AB/.*ns-marker =OPEN\$' $O/app-a.txt && grep -q '^NSP t reopen:other read /proc/self/fd/[0-9]* =e13\$' $O/app-a.txt"
   chk "a file of the desktop (the command line's, in a Flatpak the document portal's): the app reads it through the descriptor" "grep -q '^NSP t reopen:document pread .* =OPEN\$' $O/app-a.txt"
   echo "note a file of the desktop opened again by /proc/self/fd/N for reading (NAMED DEVIATION: below no directory the layer names): $(grep '^NSP t reopen:document read ' $O/app-a.txt | awk '{print $6}')" >> $O/summary.txt
+  # an app's shell (box.sh: /bin and PATH as on a device): bionic's popen (/bin/sh) and Runtime.exec ("sh" by PATH) run Android's
+  # mksh, su is not found; R46: in a Flatpak popen ran the runtime's bash, which the app's seccomp filter ended (SIGSYS)
+  DP=/product/bin:/apex/com.android.runtime/bin:/apex/com.android.art/bin:/apex/com.android.virt/bin:/system_ext/bin:/system/bin:/system/xbin:/odm/bin:/vendor/bin:/vendor/xbin
+  for w in popen exec; do
+    chk "an app's shell through $w: Android's mksh (/system/bin/sh), su not found, PATH and /bin as on a device, no signal" \
+      "[ \"\$(grep -m1 '^NSP shell $w ' $O/app-a.txt)\" = 'NSP shell $w which 1' ] && grep -qx 'NSP shell $w path $DP' $O/app-a.txt && grep -qE '^NSP shell $w shell (/app/ahl/device)?/system/bin/sh @\(#\)MIRBSD KSH ' $O/app-a.txt && grep -qx 'NSP shell $w bin /system/bin' $O/app-a.txt && grep -qx 'NSP shell $w status exit 0' $O/app-a.txt"
+  done
+  # /usr: natively none; a portal sub-sandbox has the Flatpak runtime's /usr, which no option of Flatpak leaves out: recorded (owner point R46)
+  if grep -q '^where flatpak' $O/ns.txt; then echo "note an app's /usr/bin in a Flatpak (the runtime's, owner point R46): $(grep -m1 '^NSP shell exec /usr/bin' $O/app-a.txt | cut -d' ' -f4-)" >> $O/summary.txt
+  else chk "an app's /usr/bin: none" "grep -qx 'NSP shell popen ls: /usr/bin: No such file or directory' $O/app-a.txt && grep -qx 'NSP shell exec ls: /usr/bin: No such file or directory' $O/app-a.txt"; fi
   # the hand-overs of the app's own code (ahl.ProcessMemory): refused, the descriptor of its start kept; the system's measure of
   # the app (dumpsys meminfo's PSS of each process) is its own memory, not the huge one of the file it handed over; each
   # process' descriptor closed when it ended (killed, force-stopped: the zygote's report)

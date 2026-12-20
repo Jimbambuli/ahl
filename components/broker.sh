@@ -212,6 +212,8 @@ build() {
   for a in x86_64:x86_64:x86 arm64-v8a:aarch64:arm64; do IFS=: read a t k <<< $a; mkdir -p $W/iapk/lib/$a
     $CL --target=$t-linux-android29 -O2 -fPIC -shared -nostdlib -fuse-ld=lld -isystem $BI/include -isystem $BI/kernel/uapi -isystem $BI/kernel/uapi/asm-$k \
       -isystem $BI/kernel/android/uapi -isystem $X/libnativehelper/include_jni -o $W/iapk/lib/$a/libiso.so $R/tests/apps/isotest/jni/iso.c
+    $CL --target=$t-linux-android29 -O2 -fPIC -shared -nostdlib -nostdlibinc -fuse-ld=lld -isystem $BI/include -isystem $BI/kernel/uapi -isystem $BI/kernel/uapi/asm-$k \
+      -isystem $BI/kernel/android/uapi -isystem $X/libnativehelper/include_jni -o $W/iapk/lib/$a/libisosh.so $R/tests/apps/isotest/jni/sh.c -L$W/lib/$t -lc   # bionic's popen
   done
   (cd $W/iapk && $JDK/bin/jar -u -M -f $W/isotest.apk lib)
   # isolation between apps (io.github.jimbambuli.ahl.isoapp, isoapp2: dex and library of isotest; tests/smoke/isoapp.sh)
@@ -290,7 +292,7 @@ build() {
   $JDK/bin/java -cp $S/r8.jar com.android.tools.r8.D8 --min-api 29 --lib $S/android.jar --output $W/lddex $(find $W/ldcls -name '*.class')
   sed 's/package="io.github.jimbambuli.ahl.libdir"/package="io.github.jimbambuli.ahl.libdirx"/; s/label="Libdir"/label="Libdirx"/' \
     $R/tests/apps/libdirtest/AndroidManifest.xml > $W/libdirx.xml
-  sed 's/\.libdirx"/.libdirxe"/; s/label="Libdirx"/label="Libdirxe"/; s/extractNativeLibs="false"/extractNativeLibs="true"/' $W/libdirx.xml > $W/libdirxe.xml
+  sed 's/package="io.github.jimbambuli.ahl.libdirx"/package="io.github.jimbambuli.ahl.libdirxe"/; s/label="Libdirx"/label="Libdirxe"/; s/extractNativeLibs="false"/extractNativeLibs="true"/' $W/libdirx.xml > $W/libdirxe.xml
   for v in 1:libdir_base:AndroidManifest.xml 2:libdir2_base:AndroidManifest.xml 1:libdir_arm64:split.xml 2:libdir2_arm64:split.xml 1:libdirx:x 1:libdirxe:x; do
     IFS=: read v n m <<< $v; [ $m = x ] && m=$W/$n.xml || m=$R/tests/apps/libdirtest/$m
     $AAPT2 link --manifest $m -I $S/android.jar --version-code $v --version-name $v.0 --replace-version -o $W/$n.apk

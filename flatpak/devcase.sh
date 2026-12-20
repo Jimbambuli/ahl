@@ -86,8 +86,10 @@
 #          through the native bridge) is extracted into the app's native library directory at its install as an ABI split
 #          added to its base and at its update, and loads from there in the app's portal sub-sandbox (natively the part nblibs);
 #          a library loaded by its absolute path in the APK or the native library directory through a class loader of the app's
-#          own (the linker permits /data there by the file's real path: the app's code is in /data's real directory); not
-#          from the app's files directory, whose real path is outside it here (open, R40)
+#          own (the linker permits /data there by the file's real path: the registry and the app's data are below /data's
+#          real directory) from the APK, the native library directory and the app's files directory; its data directories
+#          are directories by the device's paths; another package's code (createPackageContext with it): its APK in the
+#          resources, its library through its class loader, /data/app and its ~~ directory not listed (R47)
 #   arm64win windows of arm64 code on a desktop (a test session of KWin or, with FP_COMPOSITOR=mutter, of Mutter, on the
 #          caller's private runtime directory, as win): a native app (nattest installed with --abi arm64-v8a: NativeActivity
 #          with the NDK's glue) draws 120 frames in an EGL window on its task's toplevel and gets a key from its input
@@ -123,7 +125,7 @@
 #          with an isolated process, a shared user id's two packages) start on dbus-daemon's standard session bus, which takes
 #          16 descriptors per message (a portal call passes one per path and forwarded descriptor, and stdin, stdout, stderr;
 #          none for a view of the data directory given by its name, layout.sh): no portal call fails, an app's passes at most
-#          8, every other at most 7 (AHL_BOX_TRACE: the calls in the roles' logs); every socket path in the data directory
+#          7 (a shared user id's too: its packages' data in one directory, R47), every other at most 7 (AHL_BOX_TRACE: the calls in the roles' logs); every socket path in the data directory
 #          the broker serves by its path has at most 107 bytes
 #   The session bus of every case is dbus-daemon's standard one (dbus-run-session without a configuration of its own).
 #   entries desktop entries through the session's DynamicLauncher portal (a fake one, tests/smoke/portalfake.py): an installation
@@ -623,6 +625,10 @@ case $C in
     chk "... its package cache under the new fingerprint (the packages parsed anew)" "[ -s $O/cache.txt ] && ! cmp -s $O/cache.txt $O/cache2.txt && cmp -s $O/cache2.txt $O/cache3.txt"
     chk "the starter app's new certificate: a system app's signature changed, its data retained (ReconcilePackageUtils)" "grep -aq 'System package $P signature changed; retaining data' $O/logcat2.txt && changed sig"
     chk "... the file of its data is kept after the update and at the next start" "grep -qx kept $O/marker2.txt && grep -qx kept $O/marker3.txt"
+    # (R47) the data an app and a shared user id's two packages wrote before the update: in their sandbox' root after it (real
+    # directories there, the broker's ce a link; a shared user id's in the uid's), their markers as they wrote them
+    chk "an app's, a shared user id's and AHL Settings' data written before the update: theirs after it and at the next start, in their sandbox' root: $(cat $O/moved2.txt | tr '\n' ';')" \
+      "[ \$(cat $O/moved2.txt $O/moved3.txt | grep -cE '^(iso[a-z0-9]+) link (io\.github\.jimbambuli\.ahl\.isoapp|uid-[0-9]+)/root/data/io\.github\.jimbambuli\.ahl\.\1 marker-io\.github\.jimbambuli\.ahl\.\1\$') = 6 ] && [ \$(cat $O/moved2.txt $O/moved3.txt | grep -c '^settings link sys/root/data/io.github.jimbambuli.ahl.settings kept\$') = 2 ]"
     # SystemServer's boot dexopt (UpdatePackagesIfNeeded) as on a device after an OTA: at the first start (first-boot: the starter
     # app compiled into the global dalvik-cache) and after the update (boot-after-ota: every app checked again, the starter app's
     # new APK too; its code stays valid where its dex files are the same, as between the two builds here, which differ in their
@@ -725,10 +731,13 @@ $RH/Docs\" ] && grep -q \"device-world: folders: Documents is the desktop's\" $O
     chk "the system's packages' sandbox started (the WebView provider's process)" "grep -q 'system zygote: com.android.webview:webview_service uid [0-9]* seq [0-9]* forked by AOSP.s zygote' $O/broker.log"
     chk "an app's sandbox with an isolated process (the WebView's renderer) started, the page drawn" "grep -q 'system zygote: com.android.webview:sandboxed_process0:[^ ]* isolated uid 99[0-9]* of io.github' $O/broker.log && grep -q 'WEB pixels .* background #e0f2f1' $O/app.txt"
     chk "a shared user id's sandbox with both packages started, each with its own directory of the shared storage (a marker there read and changed)" "[ \$(grep -c '^NSP done mark' $O/app.txt) -ge 2 ] && [ \$(grep -c '^NSP t ownext append .* =OPEN' $O/app.txt) -ge 2 ] && grep -q '^NSP t ownext read .*isoshare/files/ns-marker =OPEN' $O/app.txt && grep -q '^NSP t ownext read .*isoshare2/files/ns-marker =OPEN' $O/app.txt"
+    # their data in one root: real directories at data/, user_de/0/ and misc/profiles/cur/0/ of the same root (D1 of 20.12.2026)
+    chk "a shared user id's packages: their data real directories in the root of their one sandbox, the broker's ce, de and prof links there: $(awk '{print $1, $2, $4}' $O/shared-data.txt | tr '\n' ';')" \
+      "[ \$(grep -cE '^isoshare2? (ce|de|prof) link [^ ]+/root/(data|user_de/0|misc/profiles/cur/0)/io\.github\.jimbambuli\.ahl\.isoshare2? dir\$' $O/shared-data.txt) = 6 ] && [ \$(awk '{sub(/\/root\/.*/, \"\", \$4); print \$4}' $O/shared-data.txt | sort -u | wc -l) = 1 ]"
     chk "no portal call failed (the standard session bus: 16 descriptors per message)" "! grep -rq 'Portal call failed' $O/broker.log $O/home-log"
     chk "every portal call passed at most 16 descriptors (traced calls of every kind: at least 8)" "[ \$(grep -c . $O/fds.txt) -ge 8 ] && [ \$(sort -n $O/fds.txt | tail -1 | cut -d' ' -f1) -le 16 ]"
-    # an app's: its code read only in its /data's directory (R40), a shared user id's data and storage besides
-    chk "an app's sandbox at most 9 descriptors, every other at most 7; the views by name" "[ \$(awk '\$2 == \"app\"' $O/fds.txt | sort -n | tail -1 | cut -d' ' -f1) -le 9 ] && [ \$(awk '\$2 != \"app\"' $O/fds.txt | sort -n | tail -1 | cut -d' ' -f1) -le 7 ] && grep -q 'names [1-9]' $O/fds.txt"
+    # an app's: the registry by its name, the data of all packages of the sandbox in its directory (R47), its storage besides
+    chk "an app's sandbox at most 7 descriptors, every other at most 7; the views by name" "[ \$(awk '\$2 == \"app\"' $O/fds.txt | sort -n | tail -1 | cut -d' ' -f1) -le 7 ] && [ \$(awk '\$2 != \"app\"' $O/fds.txt | sort -n | tail -1 | cut -d' ' -f1) -le 7 ] && grep -q 'names [1-9]' $O/fds.txt"
     chk "every socket bound to a path in the data directory: at most 107 bytes, also with a data directory of 78" "[ -s $O/sockmax.txt ] && [ \$(cut -d' ' -f1 $O/sockmax.txt) -le 107 ] && [ \$(( 78 + \$(cut -d' ' -f2 $O/sockmax.txt) )) -le 107 ]";;
   pidns) bash $O/pidns.sh check $O || ok=1;;
   datapath) bash $O/datapath.sh check $O || ok=1;;
@@ -851,10 +860,13 @@ $RH/Docs\" ] && grep -q \"device-world: folders: Documents is the desktop's\" $O
       "grep -q '^Success' $O/install-split.txt && grep -qE '^flag keep abis x86_64,arm64-v8a dir /data/app/[^ ]+/lib/arm64 files liblibdir.so build arm64 v1 from /[^ ]+/lib/arm64/liblibdir.so$' $O/v1.txt && grep -q liblibdir.so $O/v1-lib.txt"
     chk "an update (base and split of version 2): its library extracted and loaded: $(cat $O/v2.txt)" \
       "grep -q '^Success' $O/install-update.txt && grep -qE '^flag keep abis x86_64,arm64-v8a dir /data/app/[^ ]+/lib/arm64 files liblibdir.so build arm64 v2 from /[^ ]+/lib/arm64/liblibdir.so$' $O/v2.txt"
-    chk "libprobe by its path in the APK through a class loader of the app's own (only /data permitted): $(cat $O/x86.load)" "[ \"\$(cat $O/x86.load)\" = 'apk ok | dir none | data none' ]"
+    chk "libprobe by its path in the APK and the files directory through a class loader of the app's own (only /data permitted): $(cat $O/x86.load)" "[ \"\$(cat $O/x86.load)\" = 'apk ok | dir none | data ok' ]"
     chk "an x86_64 library the app extracts is in its native library directory and loads from there: $(cat $O/xe.txt)" \
       "grep -q '^Success' $O/install-xe.txt && grep -qE '^flag extract abis x86_64,arm64-v8a dir /data/app/[^ ]+/lib/x86_64 files liblibdir.so,libprobe.so build x86_64 v1 from /[^ ]+/lib/x86_64/liblibdir.so$' $O/xe.txt"
-    chk "libprobe through the class loader of its own from the APK and the native library directory: $(cat $O/xe.load)" "[ \"\$(cat $O/xe.load)\" = 'apk ok | dir ok | data none' ]";;
+    chk "libprobe through the class loader of its own from the APK, the native library directory and the files directory: $(cat $O/xe.load)" "[ \"\$(cat $O/xe.load)\" = 'apk ok | dir ok | data ok' ]"
+    chk "its data directories by the device's paths are directories (in the sandbox' /data): $(cat $O/xe.data)" "[ \"\$(cat $O/xe.data)\" = '/data/data dir /data/user/0 dir /data/user_de/0 dir' ]"
+    chk "another package's code (libdirx: createPackageContext with its code): its APK in the resources, its libprobe through its class loader; /data/app and its ~~ directory not listed, the package's directory listed: $(cat $O/xe.other)" \
+      "[ \"\$(cat $O/xe.other)\" = 'res ok | lib ok | list app none | list tilde none | list pkg listed' ] && [ ! -s $O/xe-apkfail.txt ]";;
   arm64) L=$O/logcat.txt; . $S/arm64check.sh; arm64_nb_check norecord
     chk "hello installed with --abi arm64-v8a and started: its arm64 JNI library from its native library directory" \
       "grep -q '^Success' $O/install-hello.txt && grep -q '^Status: ok' $O/start-hello.txt && grep -aqE 'HELLO native arm64 via snprintf add 42 dir /data/app/.*/lib/arm64' $O/logcat.txt"
