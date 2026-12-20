@@ -229,16 +229,17 @@ near() { awk -v a="$1" -v b="$2" -v t="${3:-0.05}" 'BEGIN {exit !(a != "" && b !
 echo "compositor $C; game $X1,$Y1 ${W1}x$H1 (picture ${AW}x$AH) -> resized ${W2}x$H2 (picture ${BW}x$BH); fullscreen ${FW}x$FH, back ${W3}x$H3; again ${W4}x$H4; phone ${W5}x$H5, tablet ${W6}x$H6; pip ${PW}x$PH (picture ${QW}x$QH)" >> $O/summary.txt
 chk "the game (not resizable, landscape) is a freeform window of the desktop, not the whole display" "grep -qE '#$T1 .*mode=freeform' $O/activities-one.txt && [ -n '$W1' ] && [ '$W1' -lt 1600 ] && [ '$W1' -gt '$H1' ]"
 chk "resized by the desktop to another aspect ratio: the task takes the size, the app keeps its own (size compatibility: scaled, letterboxed)" "[ -n '$W2' ] && [ '$W2' != '$W1' ] && grep -qE 'mSizeCompatScale=[0-9.]+ mSizeCompatBounds' $O/activities-two.txt"
-chk "... scaled, its configuration kept (no onConfigurationChanged: $NC2), the picture as wide as the window (${BW} of $W2 px)" "[ '$NC2' = 0 ] && [ -n '$BW' ] && [ \$(( $W2 - BW )) -le 8 ] && [ \$(( $W2 - BW )) -ge -8 ]"
+GV1=$(grep -oE "game create task $T1 config [0-9]+x[0-9]+ dp" $L | head -1 | awk '{print $6}'); GVW=${GV1%x*} GVH=${GV1#*x}   # its own size (160 dpi)
+CAP=$(grep -oE "window bar: task $T1 \(bar back, decoration [a-z]+\): caption [0-9]+ px" $O/broker.log | tail -1 | grep -oE '[0-9]+ px' | cut -d' ' -f1)
+INV=$(awk -v w=$W2 -v h=$H2 -v gw=$GVW -v gh=$GVH -v c=${CAP:-0} 'BEGIN {s = w / gw; if ((h - c) / gh < s) s = (h - c) / gh; if (gw > 0 && s > 0) printf "%d %d", 1000 / s, gw * s}')   # 1/scale in 1000ths, the picture's width: the app scaled into the task below the caption
+chk "... scaled, its configuration kept (no onConfigurationChanged: $NC2), the picture at its scale into the window below the caption (${BW} px wide of ${INV#* })" "[ '$NC2' = 0 ] && [ -n '$BW' ] && [ \$(( ${INV#* } - BW )) -le 8 ] && [ \$(( ${INV#* } - BW )) -ge -8 ]"
 read -r _ _ ax ay _ _ _ _ ax2 ay2 _ <<< "$(head -2 $O/touches.txt | tr '\n' ' ')"
 read -r _ sx sy sx2 sy2 <<< "$(sed -n 3p $O/touches.txt)"
-chk "... a click lands where the app drew it, the window's scale in both axes ($(head -2 $O/touches.txt | tr '\n' ' '), $(sed -n 3p $O/touches.txt))" "[ -n '$ay2' ] && near \$(( (ax - ax2) * 1000 / (sx - sx2) )) \$(( W1 * 1000 / W2 )) 0.04 && near \$(( (ay - ay2) * 1000 / (sy - sy2) )) \$(( W1 * 1000 / W2 )) 0.04"
+chk "... a click lands where the app drew it, the window's scale in both axes ($(head -2 $O/touches.txt | tr '\n' ' '), $(sed -n 3p $O/touches.txt))" "[ -n '$ay2' ] && near \$(( (ax - ax2) * 1000 / (sx - sx2) )) ${INV% *} 0.04 && near \$(( (ay - ay2) * 1000 / (sy - sy2) )) ${INV% *} 0.04"
 chk "F11 in the window: fullscreen (${FW}x$FH), F11 again: the window as before (${W3}x$H3)" "[ '$FW' = 1600 ] && [ '$FH' = 1000 ] && [ '$W3' = '$W2' ] && [ '$H3' = '$H2' ]"
 [ $C = kwin ] && chk "the desktop's fullscreen (its window menu): the task fills the screen (${KFW}x$KFH)" "[ '$KFW' = 1600 ] && [ '$KFH' = 1000 ]"
 chk "closing the window ends the game (its process ends itself): no crash told" "[ '$CLOSE_ENDED' = 0 ] && grep -qE 'FIX +: game destroy' $L"
 WL=$W2 HL=$H2; [ $C = kwin ] && WL=$W7 HL=$H7   # the size it had last
-GV1=$(grep -oE "game create task $T1 config [0-9]+x[0-9]+ dp" $L | head -1 | awk '{print $6}'); GVW=${GV1%x*} GVH=${GV1#*x}   # its own size (160 dpi)
-CAP=$(grep -oE "window bar: task $T1 \(bar back, decoration [a-z]+\): caption [0-9]+ px" $O/broker.log | tail -1 | grep -oE '[0-9]+ px' | cut -d' ' -f1)
 # the band at the game's top (120 of its px) seen whole: its height on the screen the scale's (the window's W x H, the app's own size)
 band() { local h=$(awk '$1 == "area" && $4 > 64 {print $5; exit}' $O/areas-$1.txt); echo "${h:-0}"
   awk -v w=$2 -v hh=$3 -v gw=$GVW -v gh=$GVH -v c=${CAP:-0} -v b=${h:-0} 'BEGIN {s = w / gw; if ((hh - c) / gh < s) s = (hh - c) / gh; exit !(gw > 0 && b >= 120 * s - 10)}' > /dev/null; }
