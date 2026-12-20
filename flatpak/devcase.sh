@@ -46,8 +46,9 @@
 #          Mutter (mutter --headless, its screenshot a frame of its screen cast: tests/smoke/mutterseat.py over a PipeWire of
 #          the session) on the caller's runtime directory, which must be a private one (never the user's session); the
 #          Flatpak's composer3 with the Wayland bridge is the world's display, ActivityManagerService starts hello (am start
-#          -W: Status ok), its task is an xdg_toplevel named as the app and shown, decorated by itself (the default window bar back: the
-#          bridge's shadow and resize band, the world's caption with Back and its insets), the screenshot shows hello's pixels, the
+#          -W: Status ok), its task is an xdg_toplevel named as the app and shown, decorated by itself (the window bar back, the user's
+#          choice for it: the bridge's shadow and resize band, the world's caption with Back and its insets; gamepad has the
+#          default system: KWin decorates it, Mutter, which has no xdg-decoration, leaves it to the world's caption), the screenshot shows hello's pixels, the
 #          pointer over hello's text field has the desktop's shapes (devpointer.sh: the default at the enter, then text) (AHL
 #          draft 7.3 §8, §18)
 #   zygend hello's zygote and portal sub-sandbox end after its process ended (am force-stop) and the grace period, its next
@@ -678,7 +679,8 @@ $RH/Docs\" ] && grep -q \"device-world: folders: Documents is the desktop's\" $O
     chk "the shell installs hello, ActivityManagerService starts it and waits for its window (am start -W: Status ok)" "grep -q '^Success' $O/install.txt && grep -q '^Status: ok' $O/start.txt"
     chk "hello's task is an xdg_toplevel of the desktop named as the app (app id = the package)" "[ -n '$T1' ] && grep -q 'hwc3-wayland: task $T1: xdg_toplevel \"Hello\" app id io.github.jimbambuli.ahl.hello ' $O/logcat.txt"
     chk "... and shown" "grep -qE 'hwc3-wayland: -> broker: shown $T1( |\$)' $O/logcat.txt"
-    chk "... its window bar (the default: back) is the world's: the window decorates itself (KWin grants client side, Mutter has no xdg-decoration), with the bridge's shadow and resize band" "grep -q 'desktop tasks: task $T1 (io.github.jimbambuli.ahl.hello) window bar back: decoration client' $O/broker.log && grep -q 'desktop tasks: decoration $T1 client' $O/broker.log && grep -q 'hwc3-wayland: task $T1: decorates itself' $O/logcat.txt"
+    chk "gamepad's window bar is the default, the desktop's (system): KWin decorates it (server side), Mutter has no xdg-decoration (client side)" "grep -qE 'desktop tasks: task [0-9]+ \\(io.github.jimbambuli.ahl.gamepad\\) window bar system: decoration server' $O/broker.log && { [ $COMP = mutter ] || grep -qE 'hwc3-wayland: task [0-9]+: decoration server side \\(the compositor.s\\) \\(asked for server side\\)' $O/logcat.txt; }"
+    chk "... hello's window bar (the user's choice: back) is the world's: the window decorates itself (KWin grants client side, Mutter has no xdg-decoration), with the bridge's shadow and resize band" "grep -q 'desktop tasks: task $T1 (io.github.jimbambuli.ahl.hello) window bar back: decoration client' $O/broker.log && grep -q 'desktop tasks: decoration $T1 client' $O/broker.log && grep -q 'hwc3-wayland: task $T1: decorates itself' $O/logcat.txt"
     chk "the pointer from the desktop onto hello's text field: the desktop's default arrow at the enter, then Android's text icon (cursor-shape-v1)" "grep -q 'hwc3-wayland: pointer default on task $T1' $O/logcat.txt && sed -n '/hwc3-wayland: pointer default on task $T1/,\$p' $O/logcat.txt | grep -q 'hwc3-wayland: pointer text on task $T1'"
     chk "... the world's caption with Back over it (ahl.WindowBar, an overlay of the task), hello's insets: captionBar at the top" "grep -qE 'window bar: task $T1 \\(bar back, decoration client\\): caption [0-9]+ px with Back' $O/broker.log && grep -q 'HELLO insets captionBar Insets{left=0, top=[1-9][0-9]*, right=0, bottom=0}' $O/logcat.txt"
     chk "... the app's icon at its start, Back right of it" "grep -qE \"window bar: task $T1: caption: the app's icon [0-9]+ px at [0-9]+, Back [0-9]+ px at [0-9]+\" $O/broker.log"

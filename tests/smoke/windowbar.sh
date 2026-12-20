@@ -2,8 +2,8 @@
 # Smoke test "windowbar": the desktop's side of a window's bar in the Wayland bridge (AHL 8.3 §7; the bar itself is drawn by
 # the world's side), in a test session of its own as window.sh (KWin, or Mutter with AHL_TEST_COMPOSITOR=mutter):
 #  - the decoration the user's window bar asks for (ahl.DesktopTasks "decoration ID client|server", AppConfig.bar): hello
-#    without a setting has the default "back", drawn by the world: client side; KWin agrees (xdg-decoration), Mutter has no
-#    xdg-decoration (the window decorates itself). The bridge tells the broker what the compositor does;
+#    with the window bar "back" (set before its start; the default is "system", the desktop's), drawn by the world: client
+#    side; KWin agrees (xdg-decoration), Mutter has no xdg-decoration (the window decorates itself). The bridge tells the broker what the compositor does;
 #  - a window that decorates itself has the bridge's shadow and a resize band around it (its toplevel's surface is larger than
 #    the window, the window geometry is the window, as GTK's client-side decorations): a click in the window arrives at the
 #    same place of hello's activity; a drag on the band to the right resizes the window (xdg_toplevel.resize) and the task;
@@ -89,6 +89,7 @@ shot() { if [ $C = kwin ]; then spectacle -b -n -f -o $O/shot-$1.png > /dev/null
 area() { awk '$1 == "area" && $4 * $5 > m {m = $4 * $5; a = $2 " " $3 " " $4 " " $5} END {if (m) print a}' $O/areas-$1.txt 2>/dev/null; }   # hello's largest pixels: X Y W H
 at() { grep -oE -- "hwc3-wayland: task $1 at [0-9]+,[0-9]+ [0-9]+x[0-9]+" $L | tail -1 | awk '{split($6, s, "x"); print s[1], s[2]}'; }
 sh package install -S $(stat -c %s $B/hello.apk) < $B/hello.apk > $O/install.txt 2>&1
+shell config put $P bar back > $O/config-0.txt 2>&1   # the world's caption (the default is the desktop's, system)
 shell start $P > $O/start.txt 2>&1
 waitfor 'HELLO onResume' 60 && waitfor "hwc3-wayland: task [0-9]+: app $P " 20
 T1=$(grep -oE "hwc3-wayland: task [0-9]+: app $P " $L | head -1 | awk '{print $3}' | tr -d :)
@@ -265,7 +266,7 @@ grep -E 'hwc3-wayland|HELLO (touch|onResume|onDestroy|window)|desktop tasks' $L 
 chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }
 echo "compositor $C" >> $O/summary.txt
 if [ $C = kwin ]; then
-  chk "hello's window bar (default back) asks for client side; KWin agrees, the bridge tells the broker" "grep -q 'desktop tasks: task $T1 ($P) window bar back: decoration client' $O/broker.log && grep -q 'hwc3-wayland: task $T1: decoration client side (asked for client side)' $L && grep -q 'desktop tasks: decoration $T1 client' $O/broker.log"
+  chk "hello's window bar (back, its setting) asks for client side; KWin agrees, the bridge tells the broker" "grep -q 'desktop tasks: task $T1 ($P) window bar back: decoration client' $O/broker.log && grep -q 'hwc3-wayland: task $T1: decoration client side (asked for client side)' $L && grep -q 'desktop tasks: decoration $T1 client' $O/broker.log"
 else
   chk "hello's window decorates itself: Mutter has no xdg-decoration, the bridge tells the broker" "grep -q 'hwc3-wayland: connected; decoration no' $L && grep -q 'hwc3-wayland: task $T1: decoration client side (the compositor has no xdg-decoration)' $L && grep -q 'desktop tasks: decoration $T1 client' $O/broker.log"
 fi

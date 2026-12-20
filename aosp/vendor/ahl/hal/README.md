@@ -462,14 +462,29 @@ reaches `/usr` as before. `/run/host/fonts` (the host's fonts, SF1) stays, as be
   "unresizable-forced-maximize"); `ahl.DesktopTasks` moves it into a window as AOSP 16's desktop windowing does
   (freeform, 75 % of the display). Sized by the user, WindowManager keeps the app's own size and scales it into the window,
   letterboxed (size compatibility mode); the input follows the scale. `config_supportsNonResizableMultiWindow` 1: also on
-  a display under 600 dp.
+  a display under 600 dp. Started again, such an app gets the size its window had last as its own (no scaling; owner's
+  decision of 20.12.2026, round R55): the task has it before the app's first frame. Under the world's caption a scaled app
+  lies below the caption: WindowManager keeps a scaled app's insets in its own pixels (the caption covered the top of a
+  smaller game, R52), so while the task's size is not the app's own, the task's app bounds end below the caption, as
+  WMShell's caption of such an app (`shouldExcludeCaptionFromAppBounds`, there for apps before SDK 35: an app of SDK 35
+  and later takes the task's bounds as its size, so at its own size its app bounds stay the task's and its insets keep it
+  below the caption, not scaled).
 - Fullscreen: F11 in a window (the key is the desktop's) and the desktop's own (KWin's window menu). Android's immersive
   mode stays the app's.
 - Per app (AHL Settings, App details "Window"): a phone's or a tablet's screen, upright or across (412 x 732 or
   1280 x 800 dp as ChromeOS' modes; a fixed size, a smaller density where the display has no room for it), fullscreen at the
-  start, the size remembered (on by default). **Open:** the place. Wayland leaves it to the desktop; xdg-session-management-v1
-  (KWin 6.8, Mutter 51; the bridge has it) restores more than the place under Mutter (a window minimized when it closed comes
-  minimized), so the broker does not ask for it (a design question).
+  start, the size remembered (on by default), the place remembered under KDE (on by default; owner's decision of
+  20.12.2026). The place is the desktop's: xdg-session-management-v1 (KWin 6.8), asked for where XDG_CURRENT_DESKTOP names
+  KDE. **Named limit:** not under GNOME: Mutter 51 restores more than the place (a window minimized when it closed comes
+  minimized, round R52); there the desktop places a new window itself.
+- The window bar of all apps is the desktop's by default ("system": KWin's decoration; Mutter has none, the world draws a
+  caption in its style); "back" (the world's caption with Back) and "nav" are the user's choice (owner's decision of
+  20.12.2026; a choice made before stays).
+- Each task is a window of its own, also where tasks overlap on Android's display: SurfaceFlinger covers a layer by the
+  opaque layers of its own task only (frameworks-native-0050, owner's decision of 20.12.2026). A window under another one
+  keeps drawing as a desktop program's (no more "covered = its last frame"), its caption stays, and a new app's task
+  that lies behind larger windows on the display gets its window at once. Only a task Android itself hides (moved to the
+  back, the home screen) keeps its last frame.
 - An app that is not resizable scales up into a larger window too (frameworks-base-0045: AOSP does it in desktop mode only;
   AOSP's desktop mode itself changed the windows' first sizes and focus).
 - Picture-in-picture (`android.software.picture_in_picture`; with PiP2 of the release the entry is the shell's:

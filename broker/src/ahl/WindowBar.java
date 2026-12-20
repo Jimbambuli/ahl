@@ -349,6 +349,7 @@ final class WindowBar {
                 return;
             }
             if (c.densityDpi != dpi) { handler.post(() -> { Bars b = TASKS.get(bars.task); if (b != null) update(b); }); return; }
+            if (this instanceof Caption) ((Caption) this).follow();
             Rect r = c.windowConfiguration.getBounds();
             if (r.width() == width && r.height() == taskHeight) return;
             width = r.width(); taskHeight = r.height();
@@ -666,6 +667,34 @@ final class WindowBar {
                 int flags = type == WindowInsets.Type.captionBar() ? InsetsSource.FLAG_FORCE_CONSUMING | InsetsSource.FLAG_FORCE_CONSUMING_OPAQUE_CAPTION_BAR : 0;
                 wct.addInsetsSource(i.token, OWNER, index, type, Insets.of(0, height, 0, 0), null, flags);
             }
+            if (i.isResizeable) return;
+            Rect ab = add ? DesktopTasks.appBounds(bars.task, i.configuration.windowConfiguration.getBounds(), height)
+                    : DesktopTasks.ownSize(bars.task) != null ? new Rect() : null;
+            if (ab != null) appBounds(wct, i, ab);
+        }
+        private Rect appBounds;   // a non-resizable app's task's, set here (empty: the task's own)
+        /**
+         * A non-resizable app that WindowManager scales into its task (size compatibility) keeps its insets in its own pixels:
+         * the caption covered the top of a smaller game (R52). Scaled, the task's app bounds end below the caption (as WMShell's
+         * caption of such an app, DesktopModeCompatPolicy.shouldExcludeCaptionFromAppBounds): WindowManager scales the app into
+         * them, its picture lies below the caption; at its own size, none (the app's own insets, its own pixels, owner's
+         * decision 20.12.2026)
+         */
+        private void appBounds(WindowContainerTransaction wct, ActivityManager.RunningTaskInfo i, Rect ab) {
+            wct.setAppBounds(i.token, ab);
+            appBounds = ab;
+            D.log("window bar: task " + bars.task + ": " + (ab.isEmpty() ? "app bounds the task's" : "the app below the caption, app bounds " + ab.toShortString()));
+        }
+        /** the task's new bounds (a resize of DesktopTasks set its app bounds with them, others not) */
+        void follow() {
+            if (appBounds == null) return;
+            ActivityManager.RunningTaskInfo i = DesktopTasks.task(bars.task);
+            if (i == null) return;
+            Rect ab = DesktopTasks.appBounds(bars.task, i.configuration.windowConfiguration.getBounds(), height);
+            if (ab == null || ab.equals(appBounds)) return;
+            WindowContainerTransaction wct = new WindowContainerTransaction();
+            appBounds(wct, i, ab);
+            Bar.apply(wct);
         }
 
         private void ask(String what, String... args) {

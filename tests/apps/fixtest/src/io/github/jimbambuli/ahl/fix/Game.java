@@ -10,7 +10,8 @@ import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 
-/** The game: its whole view one colour (#d4652f); a press logs where it is in the view */
+/** The game: its whole view one colour (#d4652f), a band of 120 px at its top (#2f65d4, as a game's top row: what a caption
+ *  over it would hide); a press logs where it is in the view */
 public class Game extends Activity {
     static final String TAG = "FIX";
 
@@ -19,6 +20,9 @@ public class Game extends Activity {
         View v = new View(this) {
             @Override protected void onDraw(Canvas c) {
                 c.drawColor(0xffd4652f);
+                android.graphics.Paint p = new android.graphics.Paint();
+                p.setColor(0xff2f65d4);
+                c.drawRect(0, 0, getWidth(), 120, p);
             }
             @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
                 Log.i(TAG, "game view " + w + "x" + h + " task " + getTaskId());

@@ -23,9 +23,9 @@
 #    does not take the focus: hello keeps the keyboard (Wayland's and Android's focus) and a key goes there; the user's key L
 #    in hello starts another app (the start test app): its window takes the focus (a token for that key); hello, behind it,
 #    starts a task of its own without the user's input (a broadcast): its window comes without the focus;
-#  - a window of a living task that Android hides (another task maximized over it, moved to the back) stays with its last
-#    frame (owner's decision 17.12.2026): the desktop's activation of it brings the task to the front; moved to the back by
-#    the app (moveTaskToBack), it is minimized;
+#  - a window under another task's on Android's display (that one maximized) keeps its layers, as a desktop program's
+#    (owner's decision 20.12.2026, frameworks-native-0050): the desktop's activation of it brings the task to the front;
+#    moved to the back by the app (moveTaskToBack), Android hides it and its window is minimized;
 #  - the desktop activates a window that is not Android's (KWin: the launcher's): Android's window loses the focus as well
 #    (onWindowFocusChanged(false), WindowManager has no focused window), as on a device when the focus goes elsewhere; the
 #    desktop's activation of hello's window gives it back (true) (owner's decision 17.12.2026, G8a);
@@ -419,30 +419,30 @@ sh activity start-activity -n $N/.Main --es url vsync > $O/start-vsync.txt 2>&1
 waitfor 'NDKT (done|FAILED) vsync' 60
 timeout 60 bash $B/box.sh am cmd dumpsys SurfaceFlinger > $O/sf-vsync.txt 2>&1
 sh activity force-stop $N > /dev/null 2>&1
-# a window of a living task that Android hides (pendency R4a 1, owner's decision 17.12.2026 "b"): another app's window
-# maximized over it (its task then fills the display, AOSP's TaskFragment.getVisibility makes the tasks below it invisible:
-# no layers). The window stays, with its last frame, as AOSP's desktop mode keeps a hidden task in its task bar; the
-# desktop's activation of it brings the task to the front. hello (a new task, TA) and gamepad (TB) are started; gamepad's
-# window is maximized (its bar's request): hello's task hidden, its window stays; gamepad's window minimized (its bar's
-# request): hello's window shows hello's last frame; the desktop activates hello's window (KWin: scripting, as its task bar):
-# hello's task comes to the front, the same window shows it. gamepad's window closed. Covered again (gamepad anew, TC,
-# maximized), then hello started from the launcher with its activation token (as ahl): the hidden task comes to the
-# front in its window, which takes the focus. Last, hello moves its task to the back (Activity.moveTaskToBack, as an app on
-# Back at its root): its window is minimized on the desktop, as AOSP's desktop mode minimizes it
+# windows over each other on Android's display (owner's decision 20.12.2026, frameworks-native-0050): every task is a window of
+# its own, another task above it on the display covers nothing of it. hello (a new task, TA) and gamepad (TB) are started;
+# gamepad's window is maximized (its bar's request: its task fills the display): hello's window keeps its layers and its
+# frames, as a desktop program's under another window; gamepad's window minimized (its bar's request): hello's window shows
+# hello; the desktop activates hello's window (KWin: scripting, as its task bar): hello's task comes to the front, the same
+# window. gamepad's window closed. Covered again (gamepad anew, TC, maximized), then hello started from the launcher with its
+# activation token (as ahl): the task comes to the front in its window, which takes the focus. Last, hello moves its task to
+# the back (Activity.moveTaskToBack, as an app on Back at its root): Android hides it (no layers, "hidden"), its window is
+# minimized on the desktop, as AOSP's desktop mode minimizes it
 tops() { grep -c "hwc3-wayland: task $1: xdg_toplevel \"" $L; }
 TA=$(newtask $P/.Main); waitfor "hwc3-wayland: -> broker: shown $TA( |\$)" 20
 TB=$(newtask $E/.Main); waitfor "hwc3-wayland: -> broker: shown $TB( |\$)" 20
+NC0=$(wc -l < $L)
 sh ahl.desktop_tasks request $TB maximize on > $O/cover-1.txt 2>&1
-waitfor "hwc3-wayland: -> broker: hidden $TA\$" 10
-NA1=$(tops $TA); NR1=$(grep -c "HELLO onResume" $L); NFA=$(grep -c "hwc3-wayland: -> broker: focus $TA\$" $L)
+waitfor "hwc3-wayland: -> broker: state $TB maximized" 10; sleep 2
+NA1=$(tops $TA); NFA=$(grep -c "hwc3-wayland: -> broker: focus $TA\$" $L)
+NH1=$(tail -n +$((NC0 + 1)) $L | grep -cE "hwc3-wayland: -> broker: hidden $TA\$|hwc3-wayland: task $TA: no layers for")
 sh ahl.desktop_tasks request $TB minimize >> $O/cover-1.txt 2>&1; sleep 1.5; shot hidden
 if [ $C = kwin ]; then   # the desktop activates hello's window (its task bar, Alt+Tab)
   drive $P minimize:0 >> $O/drive.txt 2>&1
-  waitfor "hwc3-wayland: -> broker: focus $TA\$" 10 $((NFA + 1)) && waitfor "hwc3-wayland: task $TA: layers again" 10
-  waitfor "HELLO onResume" 10 $((NR1 + 1))
+  waitfor "hwc3-wayland: -> broker: focus $TA\$" 10 $((NFA + 1)) && waitfor "keyboard focus on task $TA\$" 10
 fi
 sh ahl.desktop_tasks request $TB close >> $O/cover-1.txt 2>&1
-waitfor "hwc3-wayland: -> broker: gone $TB( |\$)" 10; waitfor "hwc3-wayland: task $TA: layers again" 10
+waitfor "hwc3-wayland: -> broker: gone $TB( |\$)" 10
 # a start from the launcher with its activation token (as ahl start with XDG_ACTIVATION_TOKEN): PACKAGE OUTNAME
 fromlauncher() {
   [ $C = mutter ] && { policy smart; sleep 1; }   # a new launcher window gets the focus (its token needs it)
@@ -459,15 +459,15 @@ fromlauncher() {
   for i in $(seq 100); do [ $(grep -c 'started from the launcher' $O/broker.log) -gt $nl ] && break; sleep 0.1; done
   sleep 1; kill $lp 2>/dev/null; wait $lp 2>/dev/null; echo "$tok"
 }
-# gamepad anew from the launcher (its window takes the focus: its task in front), maximized: hello's task hidden again
+# gamepad anew from the launcher (its window takes the focus: its task in front), maximized over hello's task again
 NTC=$(wc -l < $L); fromlauncher $E launch-c > /dev/null
 for i in $(seq 300); do TC=$(tail -n +$((NTC + 1)) $L | grep -oE "hwc3-wayland: task [0-9]+: app $E " | head -1 | awk '{print $3}' | tr -d :); [ -n "$TC" ] && break; sleep 0.1; done
 waitfor "hwc3-wayland: -> broker: shown $TC( |\$)" 20; waitfor "keyboard focus on task $TC\$" 10
 sh ahl.desktop_tasks request $TC maximize on > $O/cover-2.txt 2>&1
-waitfor "hwc3-wayland: -> broker: hidden $TA\$" 10 2
-NA2=$(tops $TA); NF2=$(grep -c "keyboard focus on task $TA\$" $L); NS2=$(grep -c "hwc3-wayland: task $TA: layers again" $L)
+waitfor "hwc3-wayland: -> broker: state $TC maximized" 10; sleep 1
+NA2=$(tops $TA); NF2=$(grep -c "keyboard focus on task $TA\$" $L)
 TOK2=$(fromlauncher $P launch-2)
-waitfor "keyboard focus on task $TA\$" 10 $((NF2 + 1)); waitfor "hwc3-wayland: task $TA: layers again" 10 $((NS2 + 1))
+waitfor "keyboard focus on task $TA\$" 10 $((NF2 + 1))
 TL=$(grep -oE "desktop tasks: task [0-9]+ started from the launcher" $O/broker.log | tail -1 | awk '{print $4}')
 NH3=$(grep -c "hwc3-wayland: -> broker: hidden $TA\$" $L)
 sh activity broadcast -a io.github.jimbambuli.ahl.hello.TO_BACK -p $P > $O/to-back.txt 2>&1
@@ -566,7 +566,7 @@ ln1() { grep -nE "$1" $L | head -1 | cut -d: -f1; }   # the first line in logcat
 chk "no dialog of an inconsistent build: VINTF's check at boot holds (Build.isBuildConsistent)" "grep -q 'ActivityTaskManager' $L && ! grep -qE 'Vendor interface is incompatible|Build fingerprint is not consistent|verifyBuildAtBoot' $L"
 DEC=yes; [ $C = mutter ] && DEC=no   # Mutter has no xdg-decoration (the client decorates)
 chk "composer3 with the Wayland bridge is the display: connected to the test session's $C, as large as its output" "grep -q 'hwc3-wayland: connected; decoration $DEC, activation yes.*: display 1600x1400' $L && grep -q 'hwc3-wayland: display 1600x1400' $L"
-chk "hello's task is an xdg_toplevel of the desktop, configured (the default window bar back: client side, KWin agrees)" "grep -qE 'hwc3-wayland: task $T1: xdg_toplevel' $L && grep -qE 'hwc3-wayland: task $T1: toplevel configured' $L && { [ $C = mutter ] || grep -q 'decoration $T1 client' $L; }"
+chk "hello's task is an xdg_toplevel of the desktop, configured (the default window bar system: KWin decorates it, server side)" "grep -qE 'hwc3-wayland: task $T1: xdg_toplevel' $L && grep -qE 'hwc3-wayland: task $T1: toplevel configured' $L && { [ $C = mutter ] || grep -q 'decoration $T1 server' $L; }"
 chk "hello, started from the launcher with its activation token (as ahl with XDG_ACTIVATION_TOKEN), takes the focus from the launcher" "[ -n '$TOK' ] && grep -q 'desktop tasks: task $T1 started from the launcher' $O/broker.log && grep -q 'hwc3-wayland: task $T1: activation with the launcher.s token $TOK' $L && grep -q 'hwc3-wayland: keyboard focus on task $T1\$' $L && grep -q 'keyboard focus lost' $O/launch.log"
 F2=$(ln1 "keyboard focus on task $T2\$"); KC=$(ln1 'hwc3-wayland: key 46 up'); PD=$(ln1 "hwc3-wayland: pointer button 272 down on task $T1 "); TL2=$(ln1 "hwc3-wayland: task $T2: xdg_toplevel")
 KEPT="[ -n '$KC' ] && { [ -z '$F2' ] || [ '$F2' -gt '$KC' ]; }"   # until the desktop activates it
@@ -694,11 +694,11 @@ R=$(awk '/^vsync display/ {print $3}' $O/vsync.txt); FPS=$(awk '/^vsync drawing/
 echo "vsync  $(tr '\n' '|' < $O/vsync.txt)" >> $O/summary.txt
 echo "compositor $(cat $O/compositor.txt)" >> $O/summary.txt
 chk "an app sees it: Display.getRefreshRate $R Hz; Choreographer's frame period (median of 300) main $P1, thread $P2, AChoreographer $P3 ns; drawing $FPS frames/s" "grep -q '^done vsync' <(grep -aoE 'NDKT .*' $L | sed 's/^NDKT //') && near '$R' $HZ && near '$P1' $PER && near '$P2' $PER && near '$P3' $PER"
-chk "a window of a living task (hello, $TA) stays while Android hides the task (gamepad's window maximized over it, $TB: its task fills the display): no layers, \"hidden\", the same toplevel" "[ -n '$TA' ] && [ -n '$TB' ] && grep -q 'desktop tasks: state $TB maximized' $O/broker.log && grep -qE 'hwc3-wayland: -> broker: hidden $TA\$' $L && [ '$NA1' = 1 ] && ! sed -n '/broker: hidden $TA\$/,/broker: gone $TB/{p;/broker: gone $TB/q}' $L | grep -q 'task $TA: xdg_toplevel destroyed'"
-chk "... gamepad's window minimized (its bar's request): hello's window shows hello's last frame (#2a7f62)" "grep -q 'hwc3-wayland: task $TB: minimize 0 0 asked of the desktop' $L && grep -q '^area ' $O/areas-hidden.txt"
-[ $C = kwin ] && chk "... the desktop activates hello's window (KWin scripting, as its task bar): the task comes to the front (setFocusedTask), the same window shows it (onResume)" "[ \$(grep -c 'hwc3-wayland: -> broker: focus $TA\$' $L) -gt '${NFA:-99}' ] && grep -q 'hwc3-wayland: task $TA: layers again' $L && [ \$(grep -c 'HELLO onResume' $L) -gt '${NR1:-99}' ] && [ '$NA2' = 1 ]"
-chk "... hidden again (gamepad anew from the launcher, $TC, maximized), hello started from the launcher with its activation token (task $TL): the same window, activated with the token, takes the focus and shows the task again" "[ -n '$TOK2' ] && [ '$TL' = '$TA' ] && [ '$NA2' = 1 ] && [ \$(grep -c 'keyboard focus on task $TA\$' $L) -gt '${NF2:-99}' ] && grep -q 'hwc3-wayland: task $TA: activation with the launcher.s token $TOK2' $L && [ \$(grep -c 'hwc3-wayland: task $TA: layers again' $L) -gt '${NS2:-99}' ]"
-chk "... hello moves its task to the back (Activity.moveTaskToBack): its window is minimized on the desktop, hidden, not destroyed ($NAE toplevels of hello's task in all)" "grep -q 'desktop tasks: task $TA moved to the back: its window minimized' $O/broker.log && grep -q 'hwc3-wayland: task $TA: minimize 0 0 asked of the desktop' $L && [ '$NAE' = 1 ] && [ '$NDE' = 0 ]"
+chk "a window under another one on Android's display (hello, $TA; gamepad's window maximized over it, $TB: its task fills the display) keeps its layers, as a desktop program's: not hidden, the same toplevel" "[ -n '$TA' ] && [ -n '$TB' ] && grep -q 'desktop tasks: state $TB maximized' $O/broker.log && [ '$NH1' = 0 ] && [ '$NA1' = 1 ]"
+chk "... gamepad's window minimized (its bar's request): hello's window shows hello (#2a7f62)" "grep -q 'hwc3-wayland: task $TB: minimize 0 0 asked of the desktop' $L && grep -q '^area ' $O/areas-hidden.txt"
+[ $C = kwin ] && chk "... the desktop activates hello's window (KWin scripting, as its task bar): the task comes to the front (setFocusedTask), the same window" "[ \$(grep -c 'hwc3-wayland: -> broker: focus $TA\$' $L) -gt '${NFA:-99}' ] && grep -q 'keyboard focus on task $TA\$' $L && [ '$NA2' = 1 ]"
+chk "... covered again (gamepad anew from the launcher, $TC, maximized), hello started from the launcher with its activation token (task $TL): the same window, activated with the token, takes the focus" "[ -n '$TOK2' ] && [ '$TL' = '$TA' ] && [ '$NA2' = 1 ] && [ \$(grep -c 'keyboard focus on task $TA\$' $L) -gt '${NF2:-99}' ] && grep -q 'hwc3-wayland: task $TA: activation with the launcher.s token $TOK2' $L"
+chk "... hello moves its task to the back (Activity.moveTaskToBack): Android hides it (\"hidden\"), its window is minimized on the desktop, not destroyed ($NAE toplevels of hello's task in all)" "[ \$(grep -c 'hwc3-wayland: -> broker: hidden $TA\$' $L) -gt '${NH3:-99}' ] && grep -q 'desktop tasks: task $TA moved to the back: its window minimized' $O/broker.log && grep -q 'hwc3-wayland: task $TA: minimize 0 0 asked of the desktop' $L && [ '$NAE' = 1 ] && [ '$NDE' = 0 ]"
 [ $C = kwin ] && chk "the desktop activates a window that is not Android's (the launcher's): hello's window loses Android's focus (onWindowFocusChanged(false)), WindowManager has no focused window; the desktop's activation of hello's window gives it back (true)" "grep -q 'hwc3-wayland: -> broker: outside' $L && [ '$GWF' -gt '$NWF' ] && grep -q 'mCurrentFocus=null' $O/window-away.txt && [ '$GWT' -gt '$NWT' ] && grep -qE 'mCurrentFocus=Window\{.* $P/' $O/window-back.txt"
 chk "a start by the active app's timer 2 s after the user's key (hello, T: within AOSP's grace period of 10 s): its window takes the focus with a token for the key" "[ -n '$T6' ] && grep -q 'HELLO start of io.github.jimbambuli.ahl.st after 2000 ms' $L && grep -q 'hwc3-wayland: task $T6: started by task $T1: a token for its input' $L && grep -q 'keyboard focus on task $T6\$' $L"
 chk "... 12 s after the key (U: after the grace period): its window comes without the focus (no token), the next key goes to hello" "[ -n '$T7' ] && grep -q 'HELLO start of io.github.jimbambuli.ahl.st after 12000 ms' $L && grep -q 'hwc3-wayland: task $T7: started by task $T1, no input of the user within 10 s' $L && [ '$F7' = 0 ] && grep -q 'HELLO key up KEYCODE_M task $T1' $L"
