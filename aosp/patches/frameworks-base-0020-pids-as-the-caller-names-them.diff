@@ -1,5 +1,5 @@
 diff --git a/services/core/java/com/android/server/am/ActivityManagerService.java b/services/core/java/com/android/server/am/ActivityManagerService.java
-index e74c966..5b827c4 100644
+index e74c966..8fab6c7 100644
 --- a/services/core/java/com/android/server/am/ActivityManagerService.java
 +++ b/services/core/java/com/android/server/am/ActivityManagerService.java
 @@ -4009,6 +4009,7 @@ public class ActivityManagerService extends IActivityManager.Stub
@@ -44,16 +44,17 @@ index e74c966..5b827c4 100644
      }
  
      @Override
-@@ -10422,8 +10430,34 @@ public class ActivityManagerService extends IActivityManager.Stub
+@@ -10422,8 +10430,32 @@ public class ActivityManagerService extends IActivityManager.Stub
                  mProcessList.fillInProcMemInfoLOSP(proc, outState, clientTargetSdk);
              }
          }
 +        // AHL: its pid as the caller names it (PidNamespaces.pidSeenBy)
 +        outState.pid = PidNamespaces.pidSeenBy(Binder.getCallingPid(), outState.pid);
-+    }
-+
+     }
+ 
 +    // AHL: the processes PIDS of the caller's pid namespace as this process sees them (PidNamespaces.pidSeenBy, inverse; only processes
-+    // of the system's record are named): a number that names none of them stays as it is
++    // of the system's record are named): a number that names none of them stays as it is. The record's numbers as the caller
++    // sees them are read once for the call (PidNamespaces.seenBy), not once for each of its pids
 +    private int[] pidsOfCaller(int caller, int[] pids) {
 +        if (pids == null || caller == MY_PID) return pids;
 +        final int[] c = PidNamespaces.nsPids("/proc/" + caller + "/status");
@@ -64,27 +65,24 @@ index e74c966..5b827c4 100644
 +            known = new int[mPidsSelfLocked.size()];
 +            for (int i = 0; i < known.length; i++) known[i] = mPidsSelfLocked.keyAt(i);
 +        }
++        final android.util.SparseIntArray seen = PidNamespaces.seenBy(caller, known);
 +        for (int i = 0; i < r.length; i++) {
-+            for (int k : known) {
-+                if (PidNamespaces.pidSeenBy(caller, k) == pids[i]) {
-+                    r[i] = k;
-+                    break;
-+                }
-+            }
++            final int k = seen.get(pids[i], -1);
++            if (k > 0) r[i] = k;
 +        }
 +        return r;
-     }
- 
++    }
++
 +
      @Override
      public @MemFactor int getMemoryTrimLevel() {
          enforceNotIsolatedCaller("getMyMemoryState");
 diff --git a/services/core/java/com/android/server/am/PidNamespaces.java b/services/core/java/com/android/server/am/PidNamespaces.java
 new file mode 100644
-index 0000000..7ebaacf
+index 0000000..4d913e1
 --- /dev/null
 +++ b/services/core/java/com/android/server/am/PidNamespaces.java
-@@ -0,0 +1,91 @@
+@@ -0,0 +1,108 @@
 +package com.android.server.am;
 +
 +import android.os.Process;
@@ -174,5 +172,22 @@ index 0000000..7ebaacf
 +    public static int innerPid(int pid) {
 +        final int[] n = nsPids("/proc/" + pid + "/status");
 +        return n == null ? pid : n[n.length - 1];
++    }
++
++    // AHL: processes KNOWN (as this process sees them) by the numbers they have in the pid namespace of process CALLER, as
++    // pidSeenBy gives them (the caller's side read once): number there -> pid here, the first of KNOWN for a number; a process
++    // outside the caller's namespace has none there
++    static android.util.SparseIntArray seenBy(int caller, int[] known) {
++        final android.util.SparseIntArray r = new android.util.SparseIntArray();
++        final int[] c = nsPids("/proc/" + caller + "/status");
++        final int init = c == null || c.length < 2 ? -1 : namespaceInit(caller);
++        if (init < 0) return r;
++        for (int k : known) {
++            if (k <= 0) continue;
++            final int[] p = nsPids("/proc/" + k + "/status");
++            if (p == null || p.length != c.length || namespaceInit(k) != init) continue;
++            if (r.indexOfKey(p[p.length - 1]) < 0) r.put(p[p.length - 1], k);
++        }
++        return r;
 +    }
 +}
