@@ -107,12 +107,11 @@ shot perf-performance
 sh activity force-stop $PF >> $O/drive.txt 2>&1; sh activity start-activity -n $PF/.Main --ez crash true >> $O/drive.txt 2>&1; waitfor 'perftest: the crash asked for' 20; sleep 2
 # personal data in the app's log, for the report: the user's name, a home path, an e-mail address
 echo "12-20 00:00:00.000  1  1 I perftest: personal $USER /home/$USER/Documents $HOME/private someone.private@example.org" >> $WL/$PF.log
-sh activity start-activity -n $PF/.Main >> $O/drive.txt 2>&1; sleep 2
+sleep 3   # (the crash's dialog and record; AHL Settings starts anew after it)
 window trouble 1200x900
 open_page troubleshooting
-waitview crash_first 15; views "$P/" > $O/views-troubleshooting.txt && echo "crash listed" >> $O/steps.txt
-taprow crash_first && waitany crash_stack 10 && echo "crash stack" >> $O/steps.txt
-shot wide-crash; key 4; sleep 1
+waitview crash_first 15 && echo "crash listed" >> $O/steps.txt; views "$P/" > $O/views-troubleshooting.txt
+taprow crash_first && waitany crash_stack 10 && { echo "crash stack" >> $O/steps.txt; shot wide-crash; key 4; sleep 1; }
 seen log_text && echo "log shown" >> $O/steps.txt
 mkdir -p $O/saved; python3 -I $B/saveportal.py $O/saved > $O/saveportal.txt 2>&1 & SP=$!
 for i in $(seq 50); do grep -q ready $O/saveportal.txt && break; sleep 0.1; done
@@ -124,7 +123,7 @@ if [ -n "$Z" ]; then rm -rf $O/report; mkdir -p $O/report; python3 -I -c "import
 # the world restarts from the page (the same data directory anew, as ahl does), then clears its cache
 taprow world_restart && waitany button1 10 && tap id/button1
 for i in $(seq 600); do [ -e $H/run/restart ] && break; sleep 0.1; done; cat $H/run/restart > $O/restart1.txt 2> /dev/null
-cp $WL/broker.log $O/broker-world1.log 2> /dev/null
+cp $O/broker.log $O/broker-world1.log 2> /dev/null
 WKEEP=1 world_stop
 world_pipewire; world_start "${SB_ARGS[@]}"
 start again $P/.MainActivity && echo "restarted" >> $O/steps.txt
@@ -132,7 +131,7 @@ ls $H/apps/$PF > /dev/null 2>&1 && echo "data kept" >> $O/steps.txt
 open_page troubleshooting
 taprow world_clear_cache && waitany button1 10 && tap id/button1
 for i in $(seq 600); do [ -e $H/run/restart ] && break; sleep 0.1; done; cat $H/run/restart > $O/restart2.txt 2> /dev/null
-cp $WL/broker.log $O/broker-world2.log 2> /dev/null
+cp $O/broker.log $O/broker-world2.log 2> /dev/null
 WKEEP=1 world_stop
 echo "dalvik-cache before $(find $H/dalvik-cache -type f | wc -l) files" >> $O/steps.txt
 ahl_layout $H; ahl_clear_caches   # (layout.sh: what ahl does between the worlds)

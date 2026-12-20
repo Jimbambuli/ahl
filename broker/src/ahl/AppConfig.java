@@ -51,7 +51,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *   (DesktopSave), the answer to the messenger
  *   perf PACKAGE -> its windows' frames and its processes' memory and processor time (Performance)
  *   log PACKAGE {from} -> text, next: the app's log from the byte from on (at most 256 kB; from < 0: its last 64 kB)
- *   restart STARTER {clear} -> the world restarts (AOSP's reboot, IPowerManager.reboot: the apps end as at a shutdown;
+ *   restart STARTER {clear} -> the world restarts (AOSP's reboot, PowerManager.reboot: the apps end as at a shutdown;
  *   device-world.sh tells ahl, which starts the world anew, the starter in it); clear: before that the world's caches go (the
  *   dalvik-cache, the apps' caches; their data stays)
  *   activation PACKAGE {token}   the desktop launcher's activation token of the next start of PACKAGE by the shell (none:
@@ -372,10 +372,8 @@ final class AppConfig {
                     if (!pkg.equals(STARTER)) throw new IllegalArgumentException("restart " + pkg);
                     String why = x != null && x.getBoolean("clear") ? "ahl-clear-cache" : "ahl-restart";
                     D.log("app config: the world restarts (" + why + ")");
-                    new Thread(() -> {   // ShutdownThread waits for its end: the answer goes first
-                        try { android.os.IPowerManager.Stub.asInterface(D.brokerSm.checkService("power")).reboot(false, why, false); }
-                        catch (android.os.RemoteException e) { D.log("app config: restart: " + e); }
-                    }, "restart").start();
+                    android.os.PowerManager power = SystemServices.ctx.getSystemService(android.os.PowerManager.class);
+                    new Thread(() -> power.reboot(why), "restart").start();   // ShutdownThread waits for its end: the answer goes first
                     return null;
                 }
                 case "activation":
