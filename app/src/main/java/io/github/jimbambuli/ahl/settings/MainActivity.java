@@ -54,8 +54,8 @@ public class MainActivity extends AppCompatActivity {
         PRIVACY(R.id.page_privacy, R.string.page_privacy, R.drawable.ic_page_privacy, false, false),
         GOOGLE(R.id.page_google, R.string.page_google, R.drawable.ic_page_google, true, false),
         DESKTOP(R.id.page_desktop, R.string.page_desktop, R.drawable.ic_page_desktop, false, false),
-        PERFORMANCE(0, 0, 0, true, true),           // part B
-        TROUBLESHOOTING(0, 0, 0, false, true),      // part B
+        PERFORMANCE(R.id.page_performance, R.string.page_performance, R.drawable.ic_page_performance, true, false),
+        TROUBLESHOOTING(R.id.page_troubleshooting, R.string.page_troubleshooting, R.drawable.ic_page_troubleshooting, false, false),
         LANGUAGE(0, 0, 0, true, true),              // part C
         STORAGE(0, 0, 0, false, true),              // part C
         UPDATES(0, 0, 0, false, true),              // part C
@@ -100,9 +100,6 @@ public class MainActivity extends AppCompatActivity {
 
     private final ActivityResultLauncher<String[]> pick =
             registerForActivityResult(new ActivityResultContracts.OpenMultipleDocuments(), this::install);
-    private String report;   // the error report the user saw, until it is saved
-    private final ActivityResultLauncher<String> saveReport =
-            registerForActivityResult(new ActivityResultContracts.CreateDocument("text/plain"), this::saveReport);
 
     private final BroadcastReceiver installStatus = new BroadcastReceiver() {
         @Override
@@ -256,6 +253,8 @@ public class MainActivity extends AppCompatActivity {
             case PRIVACY: return new PrivacyPage(this);
             case GOOGLE: return new GooglePage(this);
             case DESKTOP: return new DesktopPage(this);
+            case PERFORMANCE: return new PerformancePage(this);
+            case TROUBLESHOOTING: return new TroubleshootingPage(this);
             case ABOUT: return new AboutPage(this);
             default: return new AppsPage(this);
         }
@@ -451,39 +450,49 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
-    /** The error report (PZ I6): the broker's report of this world and its last minutes, shown in full before it is saved. */
-    void createReport() {
+    /** The error report of the app (null: of the world): the broker's zip, its contents shown before it is saved where the
+     *  user picks it in the desktop's file dialog. */
+    void createReport(String pkg) {
         work.execute(() -> {
-            String text = settings.report(getPackageName());
+            byte[] zip = settings.report(pkg != null ? pkg : getPackageName());
+            String[] named = zip == null ? null : contents(zip);
             ui.post(() -> {
                 if (isDestroyed()) return;
-                if (text == null) { message(getString(R.string.report_none)); return; }
-                report = text;
-                // the note, then the report itself in the dialog's message (it scrolls, the buttons stay in view)
+                if (named == null) { message(getString(R.string.report_none)); return; }
                 android.text.SpannableStringBuilder m = new android.text.SpannableStringBuilder(getString(R.string.report_text)).append("\n\n");
                 int from = m.length();
-                m.append(text);
+                m.append(named[1]);
                 m.setSpan(new android.text.style.TypefaceSpan("monospace"), from, m.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                m.setSpan(new android.text.style.RelativeSizeSpan(0.8f), from, m.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 new MaterialAlertDialogBuilder(this).setTitle(R.string.report).setMessage(m)
                         .setNegativeButton(android.R.string.cancel, null)
-                        .setPositiveButton(R.string.report_save, (d, w) -> saveReport.launch("ahl-report.txt")).show();
+                        .setPositiveButton(R.string.report_save, (d, w) -> saveReport(zip, named[0] + ".zip")).show();
             });
         });
     }
 
-    private void saveReport(Uri to) {
-        String text = report;
-        report = null;
-        if (to == null || text == null) return;
-        work.execute(() -> {
-            try (java.io.OutputStream o = getContentResolver().openOutputStream(to, "wt")) {
-                if (o == null) throw new java.io.IOException(String.valueOf(to));
-                o.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-                ui.post(() -> message(getString(R.string.report_saved)));
-            } catch (java.io.IOException | RuntimeException e) {
-                ui.post(() -> message(getString(R.string.report_not_saved, String.valueOf(e.getMessage()))));
+    /** The zip's folder name and its CONTENTS.txt, or null. */
+    private static String[] contents(byte[] zip) {
+        try (java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(zip))) {
+            for (java.util.zip.ZipEntry e; (e = z.getNextEntry()) != null; ) {
+                if (!e.getName().endsWith("/CONTENTS.txt")) continue;
+                return new String[]{e.getName().substring(0, e.getName().indexOf('/')), new String(z.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)};
             }
+        } catch (java.io.IOException e) {
+            // not a zip
+        }
+        return null;
+    }
+
+    /** Saved by the broker where the user picks it (the desktop's file dialog); the answer comes as a message. */
+    private void saveReport(byte[] zip, String name) {
+        android.os.Messenger answer = new android.os.Messenger(new Handler(Looper.getMainLooper(), m -> {
+            if (m.what == 0) message(getString(R.string.report_saved));
+            else if (m.what == 2) message(getString(R.string.report_not_saved, name));
+            return true;
+        }));
+        work.execute(() -> {
+            if (!settings.save(getPackageName(), zip, name, getString(R.string.report), answer))
+                ui.post(() -> message(getString(R.string.report_not_saved, name)));
         });
     }
 

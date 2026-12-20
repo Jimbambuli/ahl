@@ -86,9 +86,14 @@ final class Apps {
     /** Sets the debug app (IActivityManager.setDebugApp, hidden; SET_DEBUG_APP), kept over restarts, without waiting for a
      *  debugger: ActivityManager stops the app, its next process starts as the debug app. Returns false if it failed. */
     static boolean debugApp(String pkg) {
+        return debugApp(pkg, false, true);
+    }
+
+    /** setDebugApp with its wait (for a debugger) and persistent (over restarts) as `am set-debug-app [-w] [--persistent]`. */
+    static boolean debugApp(String pkg, boolean wait, boolean persistent) {
         try {
             Object am = Class.forName("android.app.ActivityManager").getMethod("getService").invoke(null);
-            am.getClass().getMethod("setDebugApp", String.class, boolean.class, boolean.class).invoke(am, pkg, false, true);
+            am.getClass().getMethod("setDebugApp", String.class, boolean.class, boolean.class).invoke(am, pkg, wait, persistent);
             return true;
         } catch (ReflectiveOperationException | RuntimeException e) {
             android.util.Log.e("Apps", "setDebugApp " + pkg, e);

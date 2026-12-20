@@ -75,15 +75,76 @@ final class AppSettingsStore {
         return r == null ? null : r.getStringArrayList("limits");
     }
 
-    /** The error report (PZ I6) as the broker writes it, shown to the user before it is saved; null: none. */
-    String report(String starter) {
-        Bundle r = call("report", starter, null);
+    /** The error report of the app (of the world alone: the starter's package) as the broker makes it: a zip of the
+     *  recordings' format; null: none. */
+    byte[] report(String pkg) {
+        Bundle r = call("report", pkg, null);
         android.os.ParcelFileDescriptor fd = r == null ? null : r.getParcelable("fd", android.os.ParcelFileDescriptor.class);
         if (fd == null) return null;
         try (java.io.InputStream in = new android.os.ParcelFileDescriptor.AutoCloseInputStream(fd)) {   // a pipe: the reply has no room for it
-            return new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            return in.readAllBytes();
         } catch (java.io.IOException e) {
             return null;
+        }
+    }
+
+    /** The starter's file saved by the broker where the user picks it in the desktop's file dialog; the answer (what 0
+     *  saved, 1 cancelled, 2 failed) goes to answer. false: not here. */
+    boolean save(String starter, byte[] data, String name, String title, android.os.Messenger answer) {
+        android.os.ParcelFileDescriptor[] p;
+        try {
+            p = android.os.ParcelFileDescriptor.createPipe();
+        } catch (java.io.IOException e) {
+            return false;
+        }
+        Thread w = new Thread(() -> {
+            try (java.io.OutputStream o = new android.os.ParcelFileDescriptor.AutoCloseOutputStream(p[1])) {
+                o.write(data);
+            } catch (java.io.IOException e) {
+                // the broker stopped reading
+            }
+        }, "save");
+        w.start();
+        Bundle b = new Bundle();
+        b.putParcelable("fd", p[0]);
+        b.putString("name", name);
+        b.putString("title", title);
+        b.putParcelable("messenger", answer);
+        try {
+            resolver.call(PROVIDER, "save", starter, b);
+            return true;
+        } catch (IllegalArgumentException | SecurityException e) {
+            return false;
+        } finally {
+            try {
+                p[0].close();
+            } catch (java.io.IOException e) {
+                // closed
+            }
+        }
+    }
+
+    /** What only the world knows of the app's performance (ahl.Performance); null: not here. */
+    Bundle perf(String pkg) {
+        return call("perf", pkg, null);
+    }
+
+    /** The app's log from the byte from on (from < 0: its end): "text" and the next one, "next"; null: not here. */
+    Bundle log(String pkg, long from) {
+        Bundle b = new Bundle();
+        b.putLong("from", from);
+        return call("log", pkg, b);
+    }
+
+    /** Restarts the world (clear: its caches go before); false: not here. */
+    boolean restart(String starter, boolean clear) {
+        Bundle b = new Bundle();
+        b.putBoolean("clear", clear);
+        try {
+            resolver.call(PROVIDER, "restart", starter, b);
+            return true;
+        } catch (IllegalArgumentException | SecurityException e) {
+            return false;
         }
     }
 
