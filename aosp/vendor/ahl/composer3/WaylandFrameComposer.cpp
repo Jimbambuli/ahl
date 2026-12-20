@@ -391,7 +391,7 @@ struct WaylandFrameComposer::State {
         zxdg_toplevel_decoration_v1* decoration = nullptr;
         bool configured = false, activated = false, shown = false;
         // a system dialog's place and size on the display at its window's last commit
-        int32_t placedX = 0, placedY = 0, placedW = 0, placedH = 0;
+        int32_t placedX = 0, placedY = 0, committedW = 0, committedH = 0;
         int32_t z = 0;           // the highest z of its layers in the last frame
         int64_t missingSince = 0;   // the first frame without layers of it, 0 while it has some
         // Android hides the task while it lives (no layers for kGoneAfterNs): its window stays with its last frame (its
@@ -3407,12 +3407,12 @@ void State::commit(Task* t) {
         // a system dialog's window that changes its size moves by its move on the display (the attach's offset), so its
         // pixels stay while its caption grows it at the top (G10); a move alone is the desktop's to make (G10 b)
         int32_t dx = 0, dy = 0;
-        if (t->system() && t->shown && t->popup == nullptr && (t->w != t->placedW || t->h != t->placedH)) {
+        if (t->system() && t->shown && t->popup == nullptr && (t->w != t->committedW || t->h != t->committedH)) {
             dx = static_cast<int32_t>(std::lround(t->x / scale) - std::lround(t->placedX / scale));
             dy = static_cast<int32_t>(std::lround(t->y / scale) - std::lround(t->placedY / scale));
             if (dx != 0 || dy != 0) ALOGI("hwc3-wayland: task %d: moved by %d,%d on the desktop, as on the display", t->id, dx, dy);
         }
-        t->placedX = t->x, t->placedY = t->y, t->placedW = t->w, t->placedH = t->h;
+        t->placedX = t->x, t->placedY = t->y, t->committedW = t->w, t->committedH = t->h;
         wl_surface_attach(t->surface, clear.wl, dx, dy);
         wp_viewport_set_source(t->viewport, wl_fixed_from_int(-1), wl_fixed_from_int(-1), wl_fixed_from_int(-1), wl_fixed_from_int(-1));
         wp_viewport_set_destination(t->viewport, logical(t->w), logical(t->h));
