@@ -151,6 +151,7 @@ final class DesktopTasks {
                 final long at = android.os.SystemClock.uptimeMillis();
                 TASKS.execute(() -> {
                     D.log("desktop tasks: onTaskCreated " + id + " " + (c != null ? c.flattenToShortString() : "") + " at uptime " + at + " ms");
+                    if (c != null) Splash.appStep(c.getPackageName(), 1, "task");
                     if (told.containsKey(id)) return;   // told twice: a root task reused as the leaf task (Task.reuseAsLeafTask)
                     untold.add(id);
                     tellUntold(atm, ctx);

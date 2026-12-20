@@ -4,7 +4,7 @@
      services I N NAME    the world's step I of N, NAME (ahl.SystemServices: a native service, a system service)
      app                  the world serves (ahl)
      app LABEL            the app LABEL starts (ahl.Splash)
-     appstep I N NAME     its step I of N (its activity, its sandbox, its process)
+     appstep I N NAME     its step I of N (its task, its sandbox, its process)
      done                 the app's first window is there (ahl.DesktopTasks): the splash ends
      error TEXT           the start failed: TEXT (ahl's message) with a button to close
    The bar is the share of the phase's steps done.
