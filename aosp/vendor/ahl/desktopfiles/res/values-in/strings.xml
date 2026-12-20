@@ -4,4 +4,11 @@
     <string name="media_projection_entry_app_permission_dialog_warning_entire_screen" msgid="5504288438067851086">"Saat Anda membagikan seluruh layar, semua hal yang ada di layar akan terlihat oleh <xliff:g id="APP_SEEKING_PERMISSION">%s</xliff:g>. Jadi, berhati-hatilah saat menangani sandi, detail pembayaran, pesan, foto, audio, dan video."</string>
     <string name="media_projection_entry_app_permission_dialog_continue_entire_screen" msgid="1850848182344377579">"Bagikan layar"</string>
     <string name="fingerprint_dialog_touch_sensor" msgid="2817887108047658975">"Sentuh sensor sidik jari"</string>
+    <string name="biometric_dialog_use_pin" msgid="8385294115283000709">"Gunakan PIN"</string>
+    <string name="biometric_dialog_use_pattern" msgid="2315593393167211194">"Gunakan pola"</string>
+    <string name="biometric_dialog_use_password" msgid="3445033859393474779">"Gunakan sandi"</string>
+    <string name="biometric_dialog_wrong_pin" msgid="1878539073972762803">"PIN salah"</string>
+    <string name="biometric_dialog_wrong_pattern" msgid="8954812279840889029">"Pola salah"</string>
+    <string name="biometric_dialog_wrong_password" msgid="69477929306843790">"Sandi salah"</string>
+    <string name="biometric_dialog_credential_too_many_attempts" msgid="3083141271737748716">"Terlalu banyak kesalahan pola.\nCoba lagi dalam <xliff:g id="NUMBER">%d</xliff:g> detik."</string>
 </resources>
