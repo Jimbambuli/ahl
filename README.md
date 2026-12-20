@@ -3,6 +3,17 @@
 AHL Settings (package `io.github.jimbambuli.ahl.settings`) is the app of AHL (AOSP Host Layer) in the Android world: the
 installed apps, adding an APK, the desktop settings of each app, the home screen role and the widget host.
 
+## Pages
+
+The window shows the list of pages and the page chosen side by side from a width of 720 dp (as AOSP Settings' two panes),
+one after the other below it (Jetpack's SlidingPaneLayout; AOSP Settings' activity embedding needs the WindowManager
+extensions, which the device world does not ship). The pages: Apps (the installed apps; an app's details: Android's pages
+of it, its window, gestures and input, debugging), Location, Input and gestures, Devices, Display, Privacy, Google services
+(microG), Desktop integration, About AHL. Where Android has its own page (dark theme, text and display size, privacy
+dashboard, keyboards, notifications, opening links, an app's info, permissions and notifications), a row opens that page;
+AHL Settings itself shows only what exists only in AHL. Places are kept for later pages (`MainActivity.Section`: performance,
+troubleshooting, language and region, storage and backup, updates).
+
 ## Building
 
 The whole of AHL, AHL Settings included, is built with `runtime/make-ahl` (`runtime/README.md`, "Building from source"),
@@ -23,9 +34,10 @@ The APK is `app/build/outputs/apk/debug/app-debug.apk`. Without `AHL_SETTINGS_KE
 
 ## Location
 
-«Location» in the main menu opens the location page. A place can be set by hand, on a small world map that is part of the
-app (no map tiles are downloaded) or by name; the name search asks OpenStreetMap's Nominatim only when the search button
-is pressed. The page chooses what apps get: the desktop's location (else the place set by hand), only the place set by
+The page Location: a place can be set by hand, on a small world map that is part of the app, or by name; the name search
+asks OpenStreetMap's Nominatim only when the search button is pressed. With «Detailed map» switched on, the map loads
+OpenStreetMap's tiles of the part shown (`MapTiles`: AHL Settings' User-Agent, a cache on the disk as the servers' headers
+allow, no prefetching, at most two requests at a time, the attribution on the map). The page chooses what apps get: the desktop's location (else the place set by hand), only the place set by
 hand, or the place set by hand also as GPS position. AHL's broker keeps these settings.
 
 The app is also Android's network location provider (`NetworkLocationService`, bound by LocationManagerService): it reports
@@ -34,7 +46,8 @@ the locations the broker gives. It is compiled against stubs of the device's lib
 
 The world map is made from [Natural Earth](https://www.naturalearthdata.com/) 1:110m land (public domain) by
 `tools/natural-earth-map.py`. Place search: [Nominatim](https://nominatim.org/), data © [OpenStreetMap
-contributors](https://www.openstreetmap.org/copyright) (ODbL).
+contributors](https://www.openstreetmap.org/copyright) (ODbL); map tiles: OpenStreetMap's standard tile layer, © OpenStreetMap
+contributors.
 
 ## Icon
 

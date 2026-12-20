@@ -1,6 +1,5 @@
 <resources>
     <string name="app_name">AHL Settings</string>
-    <string name="main_menu">Menu principal</string>
     <string name="back">Retour</string>
     <string name="search">Rechercher des applis</string>
     <string name="install_apk">Installer un APK</string>
@@ -12,12 +11,9 @@
     <string name="sort_started">Dernier lancement</string>
     <string name="get_apps">Obtenir des applications (Aurora Store)</string>
     <string name="setup_microg">Configurer microG…</string>
-    <string name="background_menu">Services Android…</string>
     <string name="background">Garder les services Android prêts en arrière-plan</string>
     <string name="background_hint">Les applications démarrent plus vite ; utilise en permanence un peu plus de mémoire.</string>
     <string name="about">À propos d’AHL</string>
-    <string name="about_text">Exécuter des applications Android sur le bureau Linux.\nGPL-3.0-or-later. Ce programme est fourni sans aucune garantie.</string>
-    <string name="about_versions">Versions\nApplication de lancement : %1$s (%2$s)\nEnvironnement d\'exécution : %3$s\nDigitalis : %4$s\nART : %5$s</string>
     <string name="self_test">Autotest</string>
     <string name="self_test_none">aucune valeur signalée</string>
     <string name="empty">Obtenez des applications avec Aurora Store ou ouvrez un fichier APK, elles se lancent comme des programmes normaux.</string>
@@ -35,14 +31,12 @@
     <string name="unknown">inconnu</string>
     <string name="usage_access">Autoriser l\'accès à l\'utilisation pour afficher le stockage et le dernier lancement</string>
     <string name="permissions">Autorisations</string>
-    <string name="appearance">Apparence</string>
     <string name="window_bar">Barre de fenêtre</string>
     <string name="bar_back">Avec bouton retour</string>
     <string name="bar_system">Du système</string>
     <string name="bar_nav">Du système + barre de navigation</string>
     <string name="android_version">Version Android</string>
     <string name="sdk_standard">Par défaut</string>
-    <string name="input">Saisie</string>
     <string name="mouse_as_touch">Souris comme toucher</string>
     <string name="mouse_gestures">Raccourcis de la souris comme gestes tactiles</string>
     <string name="mouse_gestures_hint">Ctrl + molette zoome à deux doigts, Ctrl + Maj + molette les fait pivoter, autour du pointeur. Désactivé : l’app reçoit la molette.</string>
@@ -181,4 +175,116 @@
     <string name="location_status_refused_place">Le bureau a refusé de donner sa position : le lieu défini à la main est utilisé.</string>
     <string name="location_status_unknown">La position du bureau n\'est pas encore connue.</string>
     <string name="location_save_failed">Impossible d\'enregistrer : la valeur n\'a pas été acceptée.</string>
+    <!-- the list of pages (MainActivity.Section) and its head -->
+    <string name="page_apps">Applis</string>
+    <string name="page_input">Saisie et gestes</string>
+    <string name="page_devices">Appareils</string>
+    <string name="page_display">Affichage</string>
+    <string name="page_privacy">Confidentialité</string>
+    <string name="page_google">Services Google</string>
+    <string name="page_desktop">Intégration au bureau</string>
+    <string name="head_version">Version %1$s</string>
+    <string name="loading">Chargement…</string>
+    <string name="no_apps">Aucune appli installée.</string>
+    <string name="not_here">Indisponible : le système ne répond pas.</string>
+    <string name="yes">Oui</string>
+    <string name="no">Non</string>
+    <string name="on">Activé</string>
+    <string name="off">Désactivé</string>
+    <!-- an app's details (AppDetailPage) -->
+    <string name="menu_entry_hint">Dans le menu des applications du bureau</string>
+    <string name="app_window">Fenêtre</string>
+    <string name="app_gestures">Gestes et saisie</string>
+    <!-- the page Input and gestures (InputPage) -->
+    <string name="input_gestures">Souris et pavé tactile</string>
+    <string name="input_gestures_text">Le pincement d\'un pavé tactile zoome dans les applis comme deux doigts. Avec la souris, Ctrl + molette zoome et Ctrl + Maj + molette fait pivoter, autour du pointeur ; Maj + molette fait défiler latéralement ; maintenir le bouton gauche enfoncé équivaut à un appui long. Les raccourcis peuvent être désactivés pour chaque appli.</string>
+    <string name="input_keyboard">Clavier</string>
+    <string name="input_keyboard_text">Le clavier a la disposition du bureau. Quand la disposition change sur le bureau, elle change ici aussitôt.</string>
+    <string name="input_physical_keyboard">Clavier physique</string>
+    <string name="input_onscreen_keyboard">Clavier à l\'écran</string>
+    <string name="back_key_title">Raccourci clavier pour Retour</string>
+    <!-- the page Devices (DevicesPage) -->
+    <string name="devices_network">Réseau</string>
+    <string name="devices_wifi">Wi‑Fi</string>
+    <string name="devices_connection">Connexion</string>
+    <string name="devices_ethernet">Ethernet (connexion du bureau)</string>
+    <string name="devices_no_network">Aucun réseau</string>
+    <string name="devices_other_network">Autre réseau</string>
+    <string name="devices_bluetooth">Bluetooth</string>
+    <string name="devices_bluetooth_off">Désactivé (pas d\'adaptateur, ou éteint)</string>
+    <string name="devices_camera">Caméra</string>
+    <string name="devices_cameras">Caméras</string>
+    <string name="devices_camera_front">Caméra %1$s : avant</string>
+    <string name="devices_camera_back">Caméra %1$s : arrière</string>
+    <string name="devices_camera_external">Caméra %1$s : externe</string>
+    <string name="devices_none">Aucun</string>
+    <string name="devices_microphone">Microphone</string>
+    <string name="devices_inputs">Entrées audio</string>
+    <string name="devices_input_type">Entrée de type %1$d</string>
+    <string name="devices_no_microphone">Aucun : les applis qui enregistrent obtiennent du silence</string>
+    <string name="devices_features">Fonctionnalités</string>
+    <string name="devices_features_text">Ce qu\'AHL signale aux applis et aux boutiques d\'applis. Certaines fonctionnalités sont toujours signalées et désactivées sans l\'appareil, afin que les applis qui les demandent puissent être installées.</string>
+    <string name="devices_all_features">Toutes les fonctionnalités</string>
+    <!-- the page Display (DisplayPage) -->
+    <string name="display_dark_theme">Thème sombre</string>
+    <string name="display_dark_theme_hint">Suit le style clair ou sombre du bureau. Une modification ici s\'applique jusqu\'à ce que le style du bureau change ou qu\'AHL redémarre.</string>
+    <string name="display_text_size">Taille du texte et de l\'affichage</string>
+    <string name="display_display">Affichage</string>
+    <string name="bar_all_apps">Barre de fenêtre de toutes les applis</string>
+    <!-- the page Privacy (PrivacyPage) -->
+    <string name="privacy_desktop">Autorisé par le bureau</string>
+    <string name="privacy_location_allowed">Autorisé : le bureau donne sa position</string>
+    <string name="privacy_location_refused">Refusé par le bureau</string>
+    <string name="privacy_location_none">Le bureau n\'a pas de service de localisation</string>
+    <string name="privacy_not_asked">Pas encore demandé</string>
+    <string name="privacy_autostart">Démarrer avec la session du bureau</string>
+    <string name="privacy_autostart_entry">Autorisé : AHL démarre avec la session tant que des alarmes ou des tâches d\'applis sont en attente</string>
+    <string name="privacy_autostart_refused">Refusé par le bureau</string>
+    <string name="privacy_autostart_none">Inutile pour l\'instant : aucune alarme ni tâche en attente</string>
+    <string name="privacy_desktop_text">Le bureau conserve ces décisions. Elles se modifient dans les paramètres du bureau pour les applications et leurs autorisations.</string>
+    <string name="privacy_android">Confidentialité</string>
+    <string name="privacy_android_hint">La page de confidentialité d\'Android : le tableau de bord de la confidentialité avec les accès récents des applis, le gestionnaire d\'autorisations</string>
+    <!-- the page Google services (GooglePage) -->
+    <string name="google_text">microG donne aux applis qui ont besoin des services Google ce qu\'elles en utilisent : connexion, messages push, position. Logiciel libre de microg.org.</string>
+    <string name="google_gmscore">microG Services</string>
+    <string name="google_companion">microG Companion</string>
+    <string name="google_not_installed">Non installé</string>
+    <string name="google_settings">Paramètres de microG</string>
+    <string name="google_settings_hint">Autotest et services utilisés</string>
+    <string name="google_push">Messagerie cloud</string>
+    <string name="google_push_hint">Messages push des applis</string>
+    <string name="google_sign_in">Se connecter avec un compte Google</string>
+    <string name="google_sign_in_hint">La page d\'Android pour ajouter un compte</string>
+    <!-- the page Desktop integration (DesktopPage) -->
+    <string name="desktop_menu">Entrées de menu</string>
+    <string name="desktop_menu_text">Chaque appli avec un écran de démarrage peut avoir une entrée dans le menu des applications du bureau.</string>
+    <string name="desktop_files">Fichiers et liens</string>
+    <string name="desktop_apk_files">Fichiers APK</string>
+    <string name="desktop_apk_files_text">Ouvrez-les avec AHL dans le gestionnaire de fichiers ou déposez-les dans cette fenêtre : AHL Settings les installe.</string>
+    <string name="desktop_links">Ouverture des liens</string>
+    <string name="desktop_links_hint">Quelles applis ouvrent les liens Web</string>
+    <string name="desktop_notifications_text">Les notifications des applis s\'affichent comme des notifications du bureau.</string>
+    <string name="desktop_start">Arrière-plan et démarrage automatique</string>
+    <string name="desktop_autostart_text">Tant que des alarmes ou des tâches d\'applis sont en attente, AHL s\'ajoute au démarrage automatique du bureau pour qu\'elles s\'exécutent après la prochaine connexion.</string>
+    <string name="desktop_widgets">Widgets</string>
+    <string name="desktop_widgets_hint">Chaque widget dans sa propre fenêtre sur le bureau</string>
+    <!-- the page About AHL (AboutPage) -->
+    <string name="about_what">Applications Android sur le bureau Linux</string>
+    <string name="about_versions_title">Versions</string>
+    <string name="about_runtime">Environnement d\'exécution</string>
+    <string name="about_licence">Licence</string>
+    <string name="about_licence_text">AHL est un logiciel libre sous licence GNU General Public License, version 3 ou ultérieure (GPL-3.0-or-later). Il est fourni sans aucune garantie.</string>
+    <string name="about_source">Code source</string>
+    <string name="about_credits">Sources</string>
+    <string name="about_natural_earth">Carte du monde</string>
+    <string name="about_natural_earth_text">Natural Earth (naturalearthdata.com), domaine public</string>
+    <string name="about_osm">Carte détaillée et recherche de lieux</string>
+    <string name="about_osm_text">© les contributeurs d\'OpenStreetMap, données sous Open Database License (ODbL) ; tuiles de carte et Nominatim de la fondation OpenStreetMap</string>
+    <string name="about_robot">Robot Android</string>
+    <string name="about_robot_text">Le robot Android est reproduit ou modifié à partir d\'une œuvre créée et partagée par Google, et utilisé selon les conditions de la licence Creative Commons 3.0 Attribution.</string>
+    <string name="about_trademark">Android est une marque de Google LLC.</string>
+    <string name="location_detailed_map">Carte détaillée (OpenStreetMap, en ligne)</string>
+    <string name="location_detailed_map_hint">Charge les tuiles de la partie affichée depuis les serveurs d\'OpenStreetMap. Désactivé : seulement la carte du monde de l\'appli, rien depuis le réseau.</string>
+    <string name="devices_input_desktop">Entrée audio du bureau</string>
+    <string name="desktop_menu_none">Le menu des applications du bureau n\'est pas accessible : AHL ne peut pas y ajouter d\'entrées ici.</string>
 </resources>

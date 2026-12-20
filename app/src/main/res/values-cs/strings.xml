@@ -1,6 +1,5 @@
 <resources>
     <string name="app_name">AHL Settings</string>
-    <string name="main_menu">Hlavní nabídka</string>
     <string name="back">Zpět</string>
     <string name="search">Hledat aplikace</string>
     <string name="install_apk">Instalovat APK</string>
@@ -12,12 +11,9 @@
     <string name="sort_started">Naposledy spuštěno</string>
     <string name="get_apps">Získat aplikace (Aurora Store)</string>
     <string name="setup_microg">Nastavit microG…</string>
-    <string name="background_menu">Služby Androidu…</string>
     <string name="background">Udržovat služby Androidu připravené na pozadí</string>
     <string name="background_hint">Aplikace se spouštějí rychleji; trvale to vyžaduje o něco více paměti.</string>
     <string name="about">O aplikaci AHL</string>
-    <string name="about_text">Spouštějte aplikace pro Android na linuxové ploše.\nGPL-3.0-or-later. Tento program je poskytován bez jakékoli záruky.</string>
-    <string name="about_versions">Verze\nSpouštěcí aplikace: %1$s (%2$s)\nBěhové prostředí: %3$s\nDigitalis: %4$s\nART: %5$s</string>
     <string name="self_test">Autotest</string>
     <string name="self_test_none">nebyly hlášeny žádné hodnoty</string>
     <string name="empty">Získejte aplikace přes Aurora Store nebo otevřete soubor APK, spouštějí se jako běžné programy.</string>
@@ -35,14 +31,12 @@
     <string name="unknown">neznámý</string>
     <string name="usage_access">Povolit přístup k využití pro zobrazení úložiště a posledního spuštění</string>
     <string name="permissions">Oprávnění</string>
-    <string name="appearance">Vzhled</string>
     <string name="window_bar">Lišta okna</string>
     <string name="bar_back">S tlačítkem Zpět</string>
     <string name="bar_system">Ze systému</string>
     <string name="bar_nav">Ze systému + navigační lišta</string>
     <string name="android_version">Verze systému Android</string>
     <string name="sdk_standard">Výchozí</string>
-    <string name="input">Vstup</string>
     <string name="mouse_as_touch">Myš jako dotyk</string>
     <string name="mouse_gestures">Zkratky myši jako dotyková gesta</string>
     <string name="mouse_gestures_hint">Ctrl + kolečko přibližuje dvěma prsty, Ctrl + Shift + kolečko je otáčí, kolem ukazatele. Vypnuto: aplikace dostává kolečko.</string>
@@ -181,4 +175,116 @@
     <string name="location_status_refused_place">Pracovní plocha odmítla poskytnout svou polohu: používá se ručně nastavené místo.</string>
     <string name="location_status_unknown">Poloha pracovní plochy zatím není známa.</string>
     <string name="location_save_failed">Nelze uložit: hodnota nebyla přijata.</string>
+    <!-- the list of pages (MainActivity.Section) and its head -->
+    <string name="page_apps">Aplikace</string>
+    <string name="page_input">Vstup a gesta</string>
+    <string name="page_devices">Zařízení</string>
+    <string name="page_display">Displej</string>
+    <string name="page_privacy">Soukromí</string>
+    <string name="page_google">Služby Google</string>
+    <string name="page_desktop">Integrace s pracovní plochou</string>
+    <string name="head_version">Verze %1$s</string>
+    <string name="loading">Načítání…</string>
+    <string name="no_apps">Nejsou nainstalovány žádné aplikace.</string>
+    <string name="not_here">Není k dispozici: systém neodpovídá.</string>
+    <string name="yes">Ano</string>
+    <string name="no">Ne</string>
+    <string name="on">Zapnuto</string>
+    <string name="off">Vypnuto</string>
+    <!-- an app's details (AppDetailPage) -->
+    <string name="menu_entry_hint">V nabídce aplikací pracovní plochy</string>
+    <string name="app_window">Okno</string>
+    <string name="app_gestures">Gesta a vstup</string>
+    <!-- the page Input and gestures (InputPage) -->
+    <string name="input_gestures">Myš a touchpad</string>
+    <string name="input_gestures_text">Štípnutí na touchpadu přibližuje v aplikacích jako dva prsty. S myší Ctrl + kolečko přibližuje a Ctrl + Shift + kolečko otáčí, kolem ukazatele; Shift + kolečko posouvá do stran; podržení levého tlačítka je dlouhý stisk. Zkratky lze vypnout pro každou aplikaci.</string>
+    <string name="input_keyboard">Klávesnice</string>
+    <string name="input_keyboard_text">Klávesnice má rozložení pracovní plochy. Když se rozložení změní na pracovní ploše, změní se hned i zde.</string>
+    <string name="input_physical_keyboard">Fyzická klávesnice</string>
+    <string name="input_onscreen_keyboard">Klávesnice na obrazovce</string>
+    <string name="back_key_title">Klávesová zkratka pro Zpět</string>
+    <!-- the page Devices (DevicesPage) -->
+    <string name="devices_network">Síť</string>
+    <string name="devices_wifi">Wi‑Fi</string>
+    <string name="devices_connection">Připojení</string>
+    <string name="devices_ethernet">Ethernet (připojení pracovní plochy)</string>
+    <string name="devices_no_network">Žádná síť</string>
+    <string name="devices_other_network">Jiná síť</string>
+    <string name="devices_bluetooth">Bluetooth</string>
+    <string name="devices_bluetooth_off">Vypnuto (žádný adaptér, nebo vypnutý)</string>
+    <string name="devices_camera">Fotoaparát</string>
+    <string name="devices_cameras">Fotoaparáty</string>
+    <string name="devices_camera_front">Fotoaparát %1$s: přední</string>
+    <string name="devices_camera_back">Fotoaparát %1$s: zadní</string>
+    <string name="devices_camera_external">Fotoaparát %1$s: externí</string>
+    <string name="devices_none">Žádné</string>
+    <string name="devices_microphone">Mikrofon</string>
+    <string name="devices_inputs">Zvukové vstupy</string>
+    <string name="devices_input_type">Vstup typu %1$d</string>
+    <string name="devices_no_microphone">Žádný: aplikace, které nahrávají, dostanou ticho</string>
+    <string name="devices_features">Funkce</string>
+    <string name="devices_features_text">Co AHL hlásí aplikacím a obchodům s aplikacemi. Některé funkce se hlásí vždy a bez zařízení jsou vypnuté, aby šly nainstalovat aplikace, které je vyžadují.</string>
+    <string name="devices_all_features">Všechny funkce</string>
+    <!-- the page Display (DisplayPage) -->
+    <string name="display_dark_theme">Tmavý motiv</string>
+    <string name="display_dark_theme_hint">Řídí se světlým nebo tmavým stylem pracovní plochy. Změna zde platí, dokud se nezmění styl pracovní plochy nebo dokud se AHL znovu nespustí.</string>
+    <string name="display_text_size">Velikost textu a zobrazení</string>
+    <string name="display_display">Displej</string>
+    <string name="bar_all_apps">Lišta okna všech aplikací</string>
+    <!-- the page Privacy (PrivacyPage) -->
+    <string name="privacy_desktop">Povoleno pracovní plochou</string>
+    <string name="privacy_location_allowed">Povoleno: pracovní plocha poskytuje svou polohu</string>
+    <string name="privacy_location_refused">Odmítnuto pracovní plochou</string>
+    <string name="privacy_location_none">Pracovní plocha nemá službu určování polohy</string>
+    <string name="privacy_not_asked">Zatím nezeptáno</string>
+    <string name="privacy_autostart">Spustit s relací pracovní plochy</string>
+    <string name="privacy_autostart_entry">Povoleno: AHL se spustí s relací, dokud čekají budíky nebo úlohy aplikací</string>
+    <string name="privacy_autostart_refused">Odmítnuto pracovní plochou</string>
+    <string name="privacy_autostart_none">Teď není potřeba: nečekají žádné budíky ani úlohy</string>
+    <string name="privacy_desktop_text">Tato rozhodnutí uchovává pracovní plocha. Mění se v nastavení pracovní plochy pro aplikace a jejich oprávnění.</string>
+    <string name="privacy_android">Soukromí</string>
+    <string name="privacy_android_hint">Stránka Androidu o soukromí: panel soukromí s nedávnými přístupy aplikací, správce oprávnění</string>
+    <!-- the page Google services (GooglePage) -->
+    <string name="google_text">microG dává aplikacím, které potřebují služby Google, to, co z nich používají: přihlášení, push oznámení, polohu. Svobodný software z microg.org.</string>
+    <string name="google_gmscore">microG Services</string>
+    <string name="google_companion">microG Companion</string>
+    <string name="google_not_installed">Není nainstalováno</string>
+    <string name="google_settings">Nastavení microG</string>
+    <string name="google_settings_hint">Autotest a používané služby</string>
+    <string name="google_push">Cloudové zprávy</string>
+    <string name="google_push_hint">Push oznámení aplikací</string>
+    <string name="google_sign_in">Přihlásit se účtem Google</string>
+    <string name="google_sign_in_hint">Stránka Androidu pro přidání účtu</string>
+    <!-- the page Desktop integration (DesktopPage) -->
+    <string name="desktop_menu">Položky v nabídce</string>
+    <string name="desktop_menu_text">Každá aplikace s úvodní obrazovkou může mít položku v nabídce aplikací pracovní plochy.</string>
+    <string name="desktop_files">Soubory a odkazy</string>
+    <string name="desktop_apk_files">Soubory APK</string>
+    <string name="desktop_apk_files_text">Otevřete je pomocí AHL ve správci souborů nebo je přetáhněte do tohoto okna: AHL Settings je nainstaluje.</string>
+    <string name="desktop_links">Otevírání odkazů</string>
+    <string name="desktop_links_hint">Které aplikace otevírají webové odkazy</string>
+    <string name="desktop_notifications_text">Oznámení aplikací se zobrazují jako oznámení pracovní plochy.</string>
+    <string name="desktop_start">Pozadí a automatické spuštění</string>
+    <string name="desktop_autostart_text">Dokud čekají budíky nebo úlohy aplikací, AHL se přidá do automatického spouštění pracovní plochy, aby se provedly po příštím přihlášení.</string>
+    <string name="desktop_widgets">Widgety</string>
+    <string name="desktop_widgets_hint">Každý widget ve vlastním okně na pracovní ploše</string>
+    <!-- the page About AHL (AboutPage) -->
+    <string name="about_what">Aplikace pro Android na linuxové pracovní ploše</string>
+    <string name="about_versions_title">Verze</string>
+    <string name="about_runtime">Běhové prostředí</string>
+    <string name="about_licence">Licence</string>
+    <string name="about_licence_text">AHL je svobodný software pod licencí GNU General Public License, verze 3 nebo novější (GPL-3.0-or-later). Je poskytován zcela bez záruky.</string>
+    <string name="about_source">Zdrojový kód</string>
+    <string name="about_credits">Zdroje</string>
+    <string name="about_natural_earth">Mapa světa</string>
+    <string name="about_natural_earth_text">Natural Earth (naturalearthdata.com), volné dílo</string>
+    <string name="about_osm">Podrobná mapa a hledání míst</string>
+    <string name="about_osm_text">© přispěvatelé OpenStreetMap, data pod licencí Open Database License (ODbL); mapové dlaždice a Nominatim od OpenStreetMap Foundation</string>
+    <string name="about_robot">Android robot</string>
+    <string name="about_robot_text">Android robot je převzat nebo upraven z díla vytvořeného a sdíleného společností Google a používá se podle podmínek licence Creative Commons 3.0 Attribution.</string>
+    <string name="about_trademark">Android je ochranná známka společnosti Google LLC.</string>
+    <string name="location_detailed_map">Podrobná mapa (OpenStreetMap, online)</string>
+    <string name="location_detailed_map_hint">Načítá mapové dlaždice zobrazené části ze serverů OpenStreetMap. Vypnuto: jen mapa světa z aplikace, nic ze sítě.</string>
+    <string name="devices_input_desktop">Zvukový vstup plochy</string>
+    <string name="desktop_menu_none">Nabídka aplikací plochy není dostupná: AHL sem nemůže přidávat položky.</string>
 </resources>

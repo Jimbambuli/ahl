@@ -1,4 +1,18 @@
 <resources>
+    <!-- a group of settings: a filled Material 3 card with round corners (Ui.card makes the same in code) -->
+    <style name="Card" parent="Widget.Material3.CardView.Filled">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginBottom">12dp</item>
+        <item name="cardBackgroundColor">?attr/colorSurfaceContainer</item>
+        <item name="cardCornerRadius">24dp</item>
+    </style>
+    <style name="CardBody">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:padding">16dp</item>
+    </style>
     <style name="Theme.Starter" parent="Theme.Material3.DayNight.NoActionBar" />
     <style name="Theme.Starter.Confirm">
         <item name="android:windowIsTranslucent">true</item>

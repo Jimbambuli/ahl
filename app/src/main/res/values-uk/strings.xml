@@ -1,6 +1,5 @@
 <resources>
     <string name="app_name">AHL Settings</string>
-    <string name="main_menu">Головне меню</string>
     <string name="back">Назад</string>
     <string name="search">Пошук застосунків</string>
     <string name="install_apk">Встановити APK</string>
@@ -12,12 +11,9 @@
     <string name="sort_started">Останній запуск</string>
     <string name="get_apps">Отримати застосунки (Aurora Store)</string>
     <string name="setup_microg">Налаштувати microG…</string>
-    <string name="background_menu">Служби Android…</string>
     <string name="background">Тримати служби Android напоготові у фоні</string>
     <string name="background_hint">Програми запускаються швидше; постійно потрібно трохи більше пам’яті.</string>
     <string name="about">Про AHL</string>
-    <string name="about_text">Запускайте застосунки Android на стільниці Linux.\nGPL-3.0-or-later. Ця програма постачається без жодних гарантій.</string>
-    <string name="about_versions">Версії\nЗастосунок запуску: %1$s (%2$s)\nСередовище виконання: %3$s\nDigitalis: %4$s\nART: %5$s</string>
     <string name="self_test">Самоперевірка</string>
     <string name="self_test_none">значення не повідомлено</string>
     <string name="empty">Отримуйте застосунки через Aurora Store або відкрийте файл APK, вони запускаються як звичайні програми.</string>
@@ -35,14 +31,12 @@
     <string name="unknown">невідомо</string>
     <string name="usage_access">Дозволити доступ до статистики використання, щоб показувати зайняте місце й останній запуск</string>
     <string name="permissions">Дозволи</string>
-    <string name="appearance">Вигляд</string>
     <string name="window_bar">Панель вікна</string>
     <string name="bar_back">З кнопкою «Назад»</string>
     <string name="bar_system">Від системи</string>
     <string name="bar_nav">Від системи + панель навігації</string>
     <string name="android_version">Версія Android</string>
     <string name="sdk_standard">Стандартно</string>
-    <string name="input">Введення</string>
     <string name="mouse_as_touch">Миша як дотик</string>
     <string name="mouse_gestures">Сполучення миші як жести дотику</string>
     <string name="mouse_gestures_hint">Ctrl + коліщатко масштабує двома пальцями, Ctrl + Shift + коліщатко обертає їх навколо вказівника. Вимк.: застосунок отримує коліщатко.</string>
@@ -181,4 +175,116 @@
     <string name="location_status_refused_place">Робочий стіл відмовив у своєму місцезнаходженні: використовується місце, задане вручну.</string>
     <string name="location_status_unknown">Місцезнаходження робочого столу ще невідоме.</string>
     <string name="location_save_failed">Не вдалося зберегти: значення не прийнято.</string>
+    <!-- the list of pages (MainActivity.Section) and its head -->
+    <string name="page_apps">Застосунки</string>
+    <string name="page_input">Введення та жести</string>
+    <string name="page_devices">Пристрої</string>
+    <string name="page_display">Екран</string>
+    <string name="page_privacy">Конфіденційність</string>
+    <string name="page_google">Сервіси Google</string>
+    <string name="page_desktop">Інтеграція з робочим столом</string>
+    <string name="head_version">Версія %1$s</string>
+    <string name="loading">Завантаження…</string>
+    <string name="no_apps">Немає встановлених застосунків.</string>
+    <string name="not_here">Недоступно: система не відповідає.</string>
+    <string name="yes">Так</string>
+    <string name="no">Ні</string>
+    <string name="on">Увімк.</string>
+    <string name="off">Вимк.</string>
+    <!-- an app's details (AppDetailPage) -->
+    <string name="menu_entry_hint">У меню застосунків робочого столу</string>
+    <string name="app_window">Вікно</string>
+    <string name="app_gestures">Жести та введення</string>
+    <!-- the page Input and gestures (InputPage) -->
+    <string name="input_gestures">Миша й сенсорна панель</string>
+    <string name="input_gestures_text">Щипок на сенсорній панелі масштабує в застосунках, як два пальці. З мишею Ctrl + коліщатко масштабує, а Ctrl + Shift + коліщатко обертає навколо вказівника; Shift + коліщатко прокручує вбік; утримання лівої кнопки – довге натискання. Комбінації можна вимкнути для кожного застосунку.</string>
+    <string name="input_keyboard">Клавіатура</string>
+    <string name="input_keyboard_text">Клавіатура має розкладку робочого столу. Коли розкладка змінюється на робочому столі, вона відразу змінюється й тут.</string>
+    <string name="input_physical_keyboard">Фізична клавіатура</string>
+    <string name="input_onscreen_keyboard">Екранна клавіатура</string>
+    <string name="back_key_title">Комбінація клавіш для «Назад»</string>
+    <!-- the page Devices (DevicesPage) -->
+    <string name="devices_network">Мережа</string>
+    <string name="devices_wifi">Wi‑Fi</string>
+    <string name="devices_connection">З’єднання</string>
+    <string name="devices_ethernet">Ethernet (з’єднання робочого столу)</string>
+    <string name="devices_no_network">Немає мережі</string>
+    <string name="devices_other_network">Інша мережа</string>
+    <string name="devices_bluetooth">Bluetooth</string>
+    <string name="devices_bluetooth_off">Вимк. (немає адаптера або вимкнено)</string>
+    <string name="devices_camera">Камера</string>
+    <string name="devices_cameras">Камери</string>
+    <string name="devices_camera_front">Камера %1$s: фронтальна</string>
+    <string name="devices_camera_back">Камера %1$s: задня</string>
+    <string name="devices_camera_external">Камера %1$s: зовнішня</string>
+    <string name="devices_none">Немає</string>
+    <string name="devices_microphone">Мікрофон</string>
+    <string name="devices_inputs">Аудіовходи</string>
+    <string name="devices_input_type">Вхід типу %1$d</string>
+    <string name="devices_no_microphone">Немає: застосунки, що записують, отримують тишу</string>
+    <string name="devices_features">Функції</string>
+    <string name="devices_features_text">Про що AHL повідомляє застосункам і магазинам застосунків. Деякі функції повідомляються завжди й вимкнені без пристрою, щоб можна було встановити застосунки, які їх вимагають.</string>
+    <string name="devices_all_features">Усі функції</string>
+    <!-- the page Display (DisplayPage) -->
+    <string name="display_dark_theme">Темна тема</string>
+    <string name="display_dark_theme_hint">Відповідає світлому або темному стилю робочого столу. Зміна тут діє, доки не зміниться стиль робочого столу або AHL не запуститься знову.</string>
+    <string name="display_text_size">Розмір тексту й екрана</string>
+    <string name="display_display">Екран</string>
+    <string name="bar_all_apps">Панель вікна всіх застосунків</string>
+    <!-- the page Privacy (PrivacyPage) -->
+    <string name="privacy_desktop">Дозволено робочим столом</string>
+    <string name="privacy_location_allowed">Дозволено: робочий стіл надає своє місцезнаходження</string>
+    <string name="privacy_location_refused">Відхилено робочим столом</string>
+    <string name="privacy_location_none">Робочий стіл не має служби визначення місцезнаходження</string>
+    <string name="privacy_not_asked">Ще не запитувалося</string>
+    <string name="privacy_autostart">Запускати разом із сеансом робочого столу</string>
+    <string name="privacy_autostart_entry">Дозволено: AHL запускається із сеансом, поки чекають будильники або завдання застосунків</string>
+    <string name="privacy_autostart_refused">Відхилено робочим столом</string>
+    <string name="privacy_autostart_none">Зараз не потрібно: немає очікуваних будильників чи завдань</string>
+    <string name="privacy_desktop_text">Ці рішення зберігає робочий стіл. Їх змінюють у налаштуваннях робочого столу для застосунків і їхніх дозволів.</string>
+    <string name="privacy_android">Конфіденційність</string>
+    <string name="privacy_android_hint">Сторінка конфіденційності Android: панель конфіденційності з останніми зверненнями застосунків, менеджер дозволів</string>
+    <!-- the page Google services (GooglePage) -->
+    <string name="google_text">microG дає застосункам, яким потрібні сервіси Google, те, що вони з них використовують: вхід, push-сповіщення, місцезнаходження. Вільне ПЗ з microg.org.</string>
+    <string name="google_gmscore">microG Services</string>
+    <string name="google_companion">microG Companion</string>
+    <string name="google_not_installed">Не встановлено</string>
+    <string name="google_settings">Налаштування microG</string>
+    <string name="google_settings_hint">Самоперевірка та використовувані сервіси</string>
+    <string name="google_push">Хмарні повідомлення</string>
+    <string name="google_push_hint">Push-сповіщення застосунків</string>
+    <string name="google_sign_in">Увійти в обліковий запис Google</string>
+    <string name="google_sign_in_hint">Сторінка Android для додавання облікового запису</string>
+    <!-- the page Desktop integration (DesktopPage) -->
+    <string name="desktop_menu">Пункти меню</string>
+    <string name="desktop_menu_text">Кожен застосунок з початковим екраном може мати пункт у меню застосунків робочого столу.</string>
+    <string name="desktop_files">Файли та посилання</string>
+    <string name="desktop_apk_files">Файли APK</string>
+    <string name="desktop_apk_files_text">Відкрийте їх через AHL у файловому менеджері або перетягніть у це вікно: AHL Settings встановить їх.</string>
+    <string name="desktop_links">Відкривання посилань</string>
+    <string name="desktop_links_hint">Які застосунки відкривають вебпосилання</string>
+    <string name="desktop_notifications_text">Сповіщення застосунків показуються як сповіщення робочого столу.</string>
+    <string name="desktop_start">Фоновий режим та автозапуск</string>
+    <string name="desktop_autostart_text">Поки чекають будильники або завдання застосунків, AHL додає себе в автозапуск робочого столу, щоб вони виконалися після наступного входу.</string>
+    <string name="desktop_widgets">Віджети</string>
+    <string name="desktop_widgets_hint">Кожен віджет в окремому вікні на робочому столі</string>
+    <!-- the page About AHL (AboutPage) -->
+    <string name="about_what">Застосунки Android на робочому столі Linux</string>
+    <string name="about_versions_title">Версії</string>
+    <string name="about_runtime">Середовище виконання</string>
+    <string name="about_licence">Ліцензія</string>
+    <string name="about_licence_text">AHL – вільне програмне забезпечення за ліцензією GNU General Public License версії 3 або новішої (GPL-3.0-or-later). Жодних гарантій не надається.</string>
+    <string name="about_source">Вихідний код</string>
+    <string name="about_credits">Джерела</string>
+    <string name="about_natural_earth">Мапа світу</string>
+    <string name="about_natural_earth_text">Natural Earth (naturalearthdata.com), суспільне надбання</string>
+    <string name="about_osm">Детальна мапа та пошук місць</string>
+    <string name="about_osm_text">© учасники OpenStreetMap, дані за ліцензією Open Database License (ODbL); плитки мапи та Nominatim від OpenStreetMap Foundation</string>
+    <string name="about_robot">Робот Android</string>
+    <string name="about_robot_text">Робот Android відтворено або змінено на основі роботи, створеної та опублікованої Google, і використовується відповідно до умов ліцензії Creative Commons 3.0 Attribution.</string>
+    <string name="about_trademark">Android – торгова марка Google LLC.</string>
+    <string name="location_detailed_map">Детальна мапа (OpenStreetMap, онлайн)</string>
+    <string name="location_detailed_map_hint">Завантажує плитки показаної частини із серверів OpenStreetMap. Вимк.: лише мапа світу із застосунку, нічого з мережі.</string>
+    <string name="devices_input_desktop">Аудіовхід робочого столу</string>
+    <string name="desktop_menu_none">Меню застосунків робочого столу недоступне: AHL не може додавати до нього пункти.</string>
 </resources>

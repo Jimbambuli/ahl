@@ -1,6 +1,5 @@
 <resources>
     <string name="app_name">AHL Settings</string>
-    <string name="main_menu">Menu principal</string>
     <string name="back">Voltar</string>
     <string name="search">Pesquisar aplicativos</string>
     <string name="install_apk">Instalar APK</string>
@@ -12,12 +11,9 @@
     <string name="sort_started">Último início</string>
     <string name="get_apps">Obter apps (Aurora Store)</string>
     <string name="setup_microg">Configurar o microG…</string>
-    <string name="background_menu">Serviços do Android…</string>
     <string name="background">Manter os serviços do Android prontos em segundo plano</string>
     <string name="background_hint">Os aplicativos iniciam mais rápido; usa sempre um pouco mais de memória.</string>
     <string name="about">Sobre o AHL</string>
-    <string name="about_text">Execute apps Android no desktop Linux.\nGPL-3.0-or-later. Este programa não oferece nenhuma garantia.</string>
-    <string name="about_versions">Versões\nApp inicializador: %1$s (%2$s)\nAmbiente de execução: %3$s\nDigitalis: %4$s\nART: %5$s</string>
     <string name="self_test">Autoteste</string>
     <string name="self_test_none">nenhum valor informado</string>
     <string name="empty">Obtenha apps com a Aurora Store ou abra um arquivo APK: eles iniciam como programas normais.</string>
@@ -35,14 +31,12 @@
     <string name="unknown">desconhecido</string>
     <string name="usage_access">Permitir acesso ao uso para mostrar o armazenamento e a última inicialização</string>
     <string name="permissions">Permissões</string>
-    <string name="appearance">Aparência</string>
     <string name="window_bar">Barra da janela</string>
     <string name="bar_back">Com botão Voltar</string>
     <string name="bar_system">Do sistema</string>
     <string name="bar_nav">Do sistema + barra de navegação</string>
     <string name="android_version">Versão do Android</string>
     <string name="sdk_standard">Padrão</string>
-    <string name="input">Entrada</string>
     <string name="mouse_as_touch">Mouse como toque</string>
     <string name="mouse_gestures">Atalhos do mouse como gestos de toque</string>
     <string name="mouse_gestures_hint">Ctrl + roda amplia com dois dedos, Ctrl + Shift + roda os gira, em torno do ponteiro. Desativado: o app recebe a roda.</string>
@@ -181,4 +175,116 @@
     <string name="location_status_refused_place">A área de trabalho recusou fornecer sua localização: o lugar definido manualmente é usado.</string>
     <string name="location_status_unknown">A localização da área de trabalho ainda não é conhecida.</string>
     <string name="location_save_failed">Não foi possível salvar: o valor não foi aceito.</string>
+    <!-- the list of pages (MainActivity.Section) and its head -->
+    <string name="page_apps">Apps</string>
+    <string name="page_input">Entrada e gestos</string>
+    <string name="page_devices">Dispositivos</string>
+    <string name="page_display">Tela</string>
+    <string name="page_privacy">Privacidade</string>
+    <string name="page_google">Serviços do Google</string>
+    <string name="page_desktop">Integração com a área de trabalho</string>
+    <string name="head_version">Versão %1$s</string>
+    <string name="loading">Carregando…</string>
+    <string name="no_apps">Nenhum app instalado.</string>
+    <string name="not_here">Indisponível: o sistema não responde.</string>
+    <string name="yes">Sim</string>
+    <string name="no">Não</string>
+    <string name="on">Ativado</string>
+    <string name="off">Desativado</string>
+    <!-- an app's details (AppDetailPage) -->
+    <string name="menu_entry_hint">No menu de aplicativos da área de trabalho</string>
+    <string name="app_window">Janela</string>
+    <string name="app_gestures">Gestos e entrada</string>
+    <!-- the page Input and gestures (InputPage) -->
+    <string name="input_gestures">Mouse e touchpad</string>
+    <string name="input_gestures_text">O gesto de pinça em um touchpad amplia nos apps como dois dedos. Com o mouse, Ctrl + roda amplia e Ctrl + Shift + roda gira, em torno do ponteiro; Shift + roda rola para os lados; manter o botão esquerdo pressionado é um toque longo. Os atalhos podem ser desativados para cada app.</string>
+    <string name="input_keyboard">Teclado</string>
+    <string name="input_keyboard_text">O teclado tem o layout da área de trabalho. Quando o layout muda na área de trabalho, muda aqui na hora.</string>
+    <string name="input_physical_keyboard">Teclado físico</string>
+    <string name="input_onscreen_keyboard">Teclado na tela</string>
+    <string name="back_key_title">Atalho de teclado para Voltar</string>
+    <!-- the page Devices (DevicesPage) -->
+    <string name="devices_network">Rede</string>
+    <string name="devices_wifi">Wi‑Fi</string>
+    <string name="devices_connection">Conexão</string>
+    <string name="devices_ethernet">Ethernet (a conexão da área de trabalho)</string>
+    <string name="devices_no_network">Sem rede</string>
+    <string name="devices_other_network">Outra rede</string>
+    <string name="devices_bluetooth">Bluetooth</string>
+    <string name="devices_bluetooth_off">Desativado (sem adaptador ou desligado)</string>
+    <string name="devices_camera">Câmera</string>
+    <string name="devices_cameras">Câmeras</string>
+    <string name="devices_camera_front">Câmera %1$s: frontal</string>
+    <string name="devices_camera_back">Câmera %1$s: traseira</string>
+    <string name="devices_camera_external">Câmera %1$s: externa</string>
+    <string name="devices_none">Nenhum</string>
+    <string name="devices_microphone">Microfone</string>
+    <string name="devices_inputs">Entradas de áudio</string>
+    <string name="devices_input_type">Entrada do tipo %1$d</string>
+    <string name="devices_no_microphone">Nenhum: apps que gravam recebem silêncio</string>
+    <string name="devices_features">Recursos</string>
+    <string name="devices_features_text">O que o AHL informa aos apps e às lojas de apps. Alguns recursos são sempre informados e ficam desativados sem o dispositivo, para que os apps que os exigem possam ser instalados.</string>
+    <string name="devices_all_features">Todos os recursos</string>
+    <!-- the page Display (DisplayPage) -->
+    <string name="display_dark_theme">Tema escuro</string>
+    <string name="display_dark_theme_hint">Segue o estilo claro ou escuro da área de trabalho. Uma alteração aqui vale até o estilo da área de trabalho mudar ou o AHL iniciar novamente.</string>
+    <string name="display_text_size">Tamanho do texto e da tela</string>
+    <string name="display_display">Tela</string>
+    <string name="bar_all_apps">Barra da janela de todos os apps</string>
+    <!-- the page Privacy (PrivacyPage) -->
+    <string name="privacy_desktop">Permitido pela área de trabalho</string>
+    <string name="privacy_location_allowed">Permitido: a área de trabalho fornece sua localização</string>
+    <string name="privacy_location_refused">Recusado pela área de trabalho</string>
+    <string name="privacy_location_none">A área de trabalho não tem serviço de localização</string>
+    <string name="privacy_not_asked">Ainda não perguntado</string>
+    <string name="privacy_autostart">Iniciar com a sessão da área de trabalho</string>
+    <string name="privacy_autostart_entry">Permitido: o AHL inicia com a sessão enquanto alarmes ou tarefas de apps estiverem aguardando</string>
+    <string name="privacy_autostart_refused">Recusado pela área de trabalho</string>
+    <string name="privacy_autostart_none">Desnecessário agora: nenhum alarme ou tarefa aguardando</string>
+    <string name="privacy_desktop_text">A área de trabalho guarda essas decisões. Elas são alteradas nas configurações da área de trabalho para aplicativos e suas permissões.</string>
+    <string name="privacy_android">Privacidade</string>
+    <string name="privacy_android_hint">A página de privacidade do Android: o painel de privacidade com os acessos recentes dos apps, o gerenciador de permissões</string>
+    <!-- the page Google services (GooglePage) -->
+    <string name="google_text">O microG dá aos apps que precisam dos serviços do Google o que eles usam deles: login, mensagens push, localização. Software livre de microg.org.</string>
+    <string name="google_gmscore">microG Services</string>
+    <string name="google_companion">microG Companion</string>
+    <string name="google_not_installed">Não instalado</string>
+    <string name="google_settings">Configurações do microG</string>
+    <string name="google_settings_hint">Autoverificação e serviços em uso</string>
+    <string name="google_push">Mensagens na nuvem</string>
+    <string name="google_push_hint">Mensagens push dos apps</string>
+    <string name="google_sign_in">Fazer login com uma Conta do Google</string>
+    <string name="google_sign_in_hint">A página do Android para adicionar uma conta</string>
+    <!-- the page Desktop integration (DesktopPage) -->
+    <string name="desktop_menu">Itens do menu</string>
+    <string name="desktop_menu_text">Cada app com tela inicial pode ter um item no menu de aplicativos da área de trabalho.</string>
+    <string name="desktop_files">Arquivos e links</string>
+    <string name="desktop_apk_files">Arquivos APK</string>
+    <string name="desktop_apk_files_text">Abra-os com o AHL no gerenciador de arquivos ou solte-os nesta janela: o AHL Settings os instala.</string>
+    <string name="desktop_links">Abrir links</string>
+    <string name="desktop_links_hint">Quais apps abrem links da web</string>
+    <string name="desktop_notifications_text">As notificações dos apps aparecem como notificações da área de trabalho.</string>
+    <string name="desktop_start">Segundo plano e inicialização automática</string>
+    <string name="desktop_autostart_text">Enquanto alarmes ou tarefas de apps estiverem aguardando, o AHL se adiciona à inicialização automática da área de trabalho, para que sejam executados após o próximo login.</string>
+    <string name="desktop_widgets">Widgets</string>
+    <string name="desktop_widgets_hint">Cada widget em uma janela própria na área de trabalho</string>
+    <!-- the page About AHL (AboutPage) -->
+    <string name="about_what">Apps Android na área de trabalho do Linux</string>
+    <string name="about_versions_title">Versões</string>
+    <string name="about_runtime">Ambiente de execução</string>
+    <string name="about_licence">Licença</string>
+    <string name="about_licence_text">O AHL é software livre sob a Licença Pública Geral GNU, versão 3 ou posterior (GPL-3.0-or-later). Ele não vem com absolutamente nenhuma garantia.</string>
+    <string name="about_source">Código-fonte</string>
+    <string name="about_credits">Fontes</string>
+    <string name="about_natural_earth">Mapa-múndi</string>
+    <string name="about_natural_earth_text">Natural Earth (naturalearthdata.com), domínio público</string>
+    <string name="about_osm">Mapa detalhado e pesquisa de lugares</string>
+    <string name="about_osm_text">© colaboradores do OpenStreetMap, dados sob a Open Database License (ODbL); blocos de mapa e Nominatim da OpenStreetMap Foundation</string>
+    <string name="about_robot">Robô Android</string>
+    <string name="about_robot_text">O robô Android é reproduzido ou modificado a partir de uma obra criada e compartilhada pelo Google e usado de acordo com os termos da licença Creative Commons 3.0 Attribution.</string>
+    <string name="about_trademark">Android é uma marca registrada da Google LLC.</string>
+    <string name="location_detailed_map">Mapa detalhado (OpenStreetMap, on-line)</string>
+    <string name="location_detailed_map_hint">Carrega os blocos de mapa da parte exibida dos servidores do OpenStreetMap. Desativado: apenas o mapa-múndi do app, nada da rede.</string>
+    <string name="devices_input_desktop">Entrada de áudio da área de trabalho</string>
+    <string name="desktop_menu_none">O menu de aplicativos da área de trabalho não está acessível: o AHL não pode adicionar itens aqui.</string>
 </resources>

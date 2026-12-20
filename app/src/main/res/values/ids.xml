@@ -1,10 +1,54 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- views of the details made in code (DetailPane): named, as views of a layout are, for the tests' view dump -->
+<!-- views made in code: named, as views of a layout are, for the tests' view dump (WindowManager's dump has ids, no text) -->
 <resources>
+    <!-- the list of pages (MainActivity.Section) -->
+    <item name="page_apps" type="id" />
+    <item name="page_location" type="id" />
+    <item name="page_input" type="id" />
+    <item name="page_devices" type="id" />
+    <item name="page_display" type="id" />
+    <item name="page_privacy" type="id" />
+    <item name="page_google" type="id" />
+    <item name="page_desktop" type="id" />
+    <item name="page_about" type="id" />
+    <!-- the page shown in the right pane (Page.id): what the tests wait for -->
+    <item name="shown_apps" type="id" />
+    <item name="shown_app" type="id" />
+    <item name="shown_location" type="id" />
+    <item name="shown_input" type="id" />
+    <item name="shown_devices" type="id" />
+    <item name="shown_display" type="id" />
+    <item name="shown_privacy" type="id" />
+    <item name="shown_google" type="id" />
+    <item name="shown_desktop" type="id" />
+    <item name="shown_about" type="id" />
+    <!-- an app's details (AppDetailPage) -->
     <item name="uninstall" type="id" />
     <item name="app_info" type="id" />
     <item name="change_permissions" type="id" />
     <item name="notifications" type="id" />
     <item name="install_other_apps" type="id" />
     <item name="debug_app" type="id" />
+    <!-- Android's own pages (Ui.android: a row only when the system has the page) and microG's -->
+    <item name="aosp_physical_keyboard" type="id" />
+    <item name="aosp_onscreen_keyboard" type="id" />
+    <item name="aosp_bluetooth" type="id" />
+    <item name="aosp_dark_theme" type="id" />
+    <item name="aosp_text_size" type="id" />
+    <item name="aosp_display" type="id" />
+    <item name="aosp_privacy" type="id" />
+    <item name="aosp_autofill" type="id" />
+    <item name="aosp_accounts" type="id" />
+    <item name="aosp_notifications" type="id" />
+    <item name="aosp_links" type="id" />
+    <item name="microg_settings" type="id" />
+    <item name="microg_push" type="id" />
+    <item name="microg_setup" type="id" />
+    <!-- AHL's own rows -->
+    <item name="add_widget" type="id" />
+    <item name="background_services" type="id" />
+    <item name="back_swipe" type="id" />
+    <item name="back_key" type="id" />
+    <item name="report_create" type="id" />
+    <item name="all_features" type="id" />
 </resources>

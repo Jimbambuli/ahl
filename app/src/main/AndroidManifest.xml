@@ -20,6 +20,9 @@
     <uses-permission android:name="android.permission.SET_DEBUG_APP"
         tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- the page Devices: the state of Wi-Fi and of the network apps see -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- the desktop's widget host (Widgets), as a launcher holds it -->
     <uses-permission android:name="android.permission.BIND_APPWIDGET"
         tools:ignore="ProtectedPermissions" />
@@ -113,11 +116,6 @@
                 <action android:name="android.content.pm.action.CONFIRM_PIN_APPWIDGET" />
             </intent-filter>
         </activity>
-        <!-- the location page: the place set by hand, what apps get -->
-        <activity
-            android:name=".LocationActivity"
-            android:exported="false"
-            android:label="@string/location" />
         <!-- Android's network location provider: LocationManagerService binds it (the system's overlay names this package
              config_networkLocationProviderPackageName); only the system may bind it, as AOSP's FusedLocation -->
         <service
