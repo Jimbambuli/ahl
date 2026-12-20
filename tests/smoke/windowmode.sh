@@ -188,29 +188,31 @@ NE3=$(grep -c "ST ended $FX" $L)
 sh activity broadcast -n $FX/.Cmd --es cmd quit > /dev/null 2>&1; sleep 5
 grep -E "ST ended $FX|AppEnds|process $FX pid" $L $O/broker.log | cut -c1-240 > $O/ends.txt
 # 8. four large windows of hello (1100x700) fill Android's display, over each other there: (500,300), (500,0), (0,300), the
-# last (0,0) active; on the desktop (KWin) a cascade, each caption seen. A fifth hello (300x200 dp) started by the shell (no
+# last (0,0) active; on the desktop (KWin) a cascade (120, 60 apart), each caption seen. A fifth hello (300x200 dp) started by the shell (no
 # token: not activated, the active task stays in front of it): no free place, behind the active task, its window at once;
 # the covered inactive windows keep their captions (their layers; the third's caption all under the fourth on the display)
 config put $P size 300x200 >> $O/config-bar.txt 2>&1
 htask() { local n=$(wc -l < $L) v; sh activity start-activity -f 0x18000000 -n $P/.Main > /dev/null 2>&1
   for i in $(seq 300); do v=$(tail -n +$((n + 1)) $L | grep -oE "hwc3-wayland: task [0-9]+: app $P " | head -1 | awk '{print $3}' | tr -d :); [ -n "$v" ] && break; sleep 0.1; done; echo $v; }
-HS=(); i=0
+HS=(); k=0
 for xy in 500,300 500,0 0,300 0,0; do
   t=$(htask); HS+=($t); waitfor "hwc3-wayland: -> broker: shown $t( |\$)" 20
   sh activity task resize $t ${xy%,*} ${xy#*,} $((${xy%,*} + 1100)) $((${xy#*,} + 700)) > /dev/null 2>&1
   waitfor "hwc3-wayland: task $t at $xy 1100x700" 10
-  [ $C = kwin ] && hdrive "move:$((i * 160)),$((i * 80))" >> $O/drive.txt 2>&1; i=$((i + 1))
+  [ $C = kwin ] && hdrive "move:$((k * 120)),$((k * 60))" >> $O/drive.txt 2>&1; k=$((k + 1))
 done
 [ $C = kwin ] && hdrive minimize:0 >> $O/drive.txt 2>&1   # the fourth activated (Mutter: the newest window has the focus)
 waitfor "keyboard focus on task ${HS[3]}\$" 10
 # Mutter: strict gives a window without a token no focus (as KWin's Medium, kwinrc), in the session's own configuration
 [ $C = mutter ] && printf "[org/gnome/desktop/wm/preferences]\nfocus-new-windows='strict'\n" > $XDG_CONFIG_HOME/glib-2.0/settings/keyfile; sleep 2
 NS5=$(wc -l < $L); NB5=$(wc -l < $O/broker.log); t0=$(date +%s%N)
-TF5=$(htask); waitfor "hwc3-wayland: -> broker: shown $TF5( |\$)" 20; t1=$(date +%s%N); sleep 2; shot five 2a7f62
+TF5=$(htask); waitfor "hwc3-wayland: -> broker: shown $TF5( |\$)" 20; t1=$(date +%s%N)
+[ $C = kwin ] && hdrive "move:0,770" >> $O/drive.txt 2>&1   # (on the desktop where it is seen)
+sleep 2; shot five 2a7f62
 read -r X8 Y8 W8 H8 < <(at $TF5); FF5=$(tail -n +$((NS5 + 1)) $L | grep -c "keyboard focus on task $TF5\$")   # (before the windows close)
 SUBS=$(for t in ${HS[@]}; do echo "$t:$(grep -oE "hwc3-wayland: task $t: [0-9]+ subsurfaces" $L | tail -1 | awk '{print $4}')"; done | tr '\n' ' ')
-if [ $C = kwin ]; then   # the third window's caption on the desktop (the cascade: its left, top 160, 320): not empty
-  python3 -I - $O/shot-five.png 320 160 > $O/caption-3.txt 2>&1 <<'PY'
+if [ $C = kwin ]; then   # the third window's caption on the desktop (the cascade: its left, top 240, 120): not empty
+  python3 -I - $O/shot-five.png 240 120 > $O/caption-3.txt 2>&1 <<'PY'
 import sys
 from PIL import Image
 im = Image.open(sys.argv[1]).convert("RGB"); x, y = int(sys.argv[2]), int(sys.argv[3])
