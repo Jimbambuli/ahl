@@ -106,3 +106,4 @@ frameworks/native frameworks-native-0049-surfaceflinger-window-input-flags-to-co
 frameworks/base frameworks-base-0044-fallback-transition-player-moves-a-pip-activity-to-a-pinned-task.diff
 frameworks/base frameworks-base-0045-size-compatibility-scales-up-a-freeform-window-of-a-pc.diff
 frameworks/native frameworks-native-0050-compositionengine-a-layer-is-covered-by-its-own-task-only.diff
+frameworks/base frameworks-base-0046-size-compatibility-keeps-a-floating-task-s-app-below-its-caption.diff
