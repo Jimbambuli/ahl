@@ -46,8 +46,10 @@
 #include "color-representation-v1-client-protocol.h"
 #include "cursor-shape-v1-client-protocol.h"
 #include "linux-dmabuf-unstable-v1-client-protocol.h"
+#include "pointer-constraints-unstable-v1-client-protocol.h"
 #include "pointer-gestures-unstable-v1-client-protocol.h"
 #include "presentation-time-client-protocol.h"
+#include "relative-pointer-unstable-v1-client-protocol.h"
 #include "text-input-unstable-v3-client-protocol.h"
 #include "viewporter-client-protocol.h"
 #include "xdg-activation-v1-client-protocol.h"
@@ -84,6 +86,11 @@ constexpr int32_t kTouch = 1, kKeyboard = 2;   // devices of the EventHub source
 // ... and its touch screen of two fingers (multi-touch, slots 0 and 1): the touch gestures of the desktop's pointer, a
 // touchpad's pinch and the mouse's shortcuts as two fingers around the pointer (State::Fingers)
 constexpr int32_t kGestures = 3;
+// ... the desktop's touch screen (multi-touch, kTouchSlots slots; there while the seat has touch, kSeatTouch) and the seat's
+// mouse as a relative mouse, for Pointer Capture (State::lockedPointer)
+constexpr int32_t kTouchScreen = 4, kRelative = 5;
+constexpr int32_t kTouchSlots = 10;
+constexpr int32_t kMtToolFinger = 0, kMtToolPalm = 2;   // ABS_MT_TOOL_TYPE's MT_TOOL_FINGER and MT_TOOL_PALM
 // The two fingers' span (display pixels): at least kSpanLow, more than AOSP's ScaleGestureDetector needs to scale
 // (config_minScalingSpan, 27 mm, at the display's kNoOpDpi: 340 pixels); at most what the window has around the pointer
 constexpr double kSpanLow = 360;
@@ -103,6 +110,9 @@ constexpr int32_t kSeatDevice = 0, kSeatFocus = 1;
 // layout of it in use (type kSeatLayout, value the xkb group of wl_keyboard.modifiers). The source makes the keyboard's key
 // character map of them: a key types what it types on the desktop
 constexpr int32_t kSeatKeymap = 2, kSeatLayout = 3;
+// ... whether the seat has touch (type kSeatTouch, value 1 or 0; the source's touch screen comes and goes with it) and the
+// desktop's end of Pointer Capture (type kSeatCaptureEnd: the user's Escape, or the compositor ended the lock)
+constexpr int32_t kSeatTouch = 4, kSeatCaptureEnd = 5;
 constexpr int32_t kNoOpWidth = 720, kNoOpHeight = 1280, kNoOpDpi = 320;   // as findNoOpDisplays (DisplayFinder.cpp)
 constexpr uint32_t kNoOpHz = 30;
 // WindowManager's types of the system's dialogs (WindowManager.LayoutParams): a window of no task of one of them is a
@@ -168,6 +178,8 @@ struct WirePointer {
     int32_t width, height, hotX, hotY;
 };
 constexpr int32_t kPointerHidden = 0, kPointerOwnBitmap = -1;
+// ... or the reader's Pointer Capture (shape kPointerCapture, width its PointerCaptureMode: 0 none, else captured)
+constexpr int32_t kPointerCapture = -2;
 // wp_cursor_shape_device_v1.shape (version 1) by name, for the log
 constexpr const char* kShapeNames[] = {"hidden", "default", "context_menu", "help", "pointer", "progress", "wait", "cell",
         "crosshair", "text", "vertical_text", "alias", "copy", "move", "no_drop", "not_allowed", "grab", "grabbing", "e_resize",
@@ -179,6 +191,14 @@ int64_t nowNs() {
     timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);
     return static_cast<int64_t>(t.tv_sec) * 1000000000 + t.tv_nsec;
+}
+// The compositor's time of an event (its ms of CLOCK_MONOTONIC, 32 bits, as KWin, Mutter and Weston stamp wl_touch) as
+// CLOCK_MONOTONIC ns: what the reader takes as the event's time (velocities and flings of events that come bunched). A time
+// not of that clock (in the future, or older than 10 s) is the arrival's
+int64_t eventNs(uint32_t ms) {
+    const int64_t now = nowNs();
+    const uint32_t age = static_cast<uint32_t>(now / 1000000) - ms;
+    return age <= 10000 ? now - int64_t{age} * 1000000 : now;
 }
 
 // the DRM format of the same pixels without their alpha (a layer with BlendMode NONE)
@@ -602,6 +622,45 @@ struct WaylandFrameComposer::State {
     // a touchpad's pinch: where it began (display pixels), its centre's motion (logical) and the fingers' radius at its start
     bool padPinch = false;
     double padX = 0, padY = 0, padDx = 0, padDy = 0, padR = 0;
+    // The desktop's touch screen (wl_touch; Waydroid's hwcomposer was the idea, R42): while the seat has touch the source has
+    // a touch screen of kTouchSlots slots (kTouchScreen), and each point of the desktop on a window of Android's is a slot of it
+    // at its place on the display, stamped with the compositor's time (eventNs), each wl_touch.frame one report. A point stays
+    // with the window it went down on (wl_touch.motion is relative to that surface); a point down off a window of Android's
+    // (its shadow, a task Android hides) is not Android's. wl_touch.cancel (the compositor took the sequence: a gesture of its
+    // own) makes the points palms (MT_TOOL_PALM): the reader cancels them (ACTION_CANCEL, FLAG_CANCELED), as AOSP's
+    // MultiTouchInputMapper does for a palm. The pointer's devices (the mouse tool, a finger of "mouse as touch", the gesture
+    // touch screen) are others of the reader's: they and this one go on side by side, as a mouse and a touch screen do
+    wl_touch* touch = nullptr;
+    struct TouchPoint {
+        int32_t slot = 0, task = 0;
+    };
+    std::map<int32_t, TouchPoint> touches;   // the points down on Android's windows, by wl_touch id
+    int32_t touchTrackingId = 0;
+    bool touchReport = false;     // the frame has events for the reader
+    int64_t touchWhen = 0;        // ... the time of its last one
+    void takeTouch();
+    void seatTouch();
+    void touchPut(const Task* t, double lx, double ly, int64_t when);
+    // Pointer Capture (View.requestPointerCapture; Waydroid's idea, R42): the reader's capture (the source tells it, kPointerCapture)
+    // locks the desktop's pointer on the window that has the keyboard (zwp_pointer_constraints_v1, the window's area, oneshot:
+    // whatever ends it ends the capture), and while it is locked the pointer's relative motion (zwp_relative_pointer_v1,
+    // unaccelerated, as AOSP's captured mouse gets it), buttons and wheel go to the source's relative mouse (kRelative,
+    // SOURCE_MOUSE_RELATIVE), the mouse tool has left the window. The subsurfaces of a window take no input (their input
+    // regions are empty): the pointer is always on its toplevel's surface, the one locked. The lock ends with Android's end
+    // of the capture (the app's release, Android's focus elsewhere: the desktop's focus left the window), with the user's
+    // Escape while it holds the pointer (as a browser ends its pointer lock; the key is not the app's) and with the
+    // compositor's end of it (another window active, a move or resize, its own shortcut): then the source ends the capture
+    zwp_pointer_constraints_v1* pointerConstraints = nullptr;
+    zwp_relative_pointer_manager_v1* relativePointers = nullptr;
+    zwp_locked_pointer_v1* lockedPointer = nullptr;
+    zwp_relative_pointer_v1* relativePointer = nullptr;
+    int32_t captureTask = 0;      // the window locked on
+    bool captureLocked = false;   // the compositor holds the pointer (locked)
+    double relX = 0, relY = 0;    // the motion not yet sent (the relative mouse moves in whole units)
+    uint32_t relButtons = 0;      // the relative mouse's buttons held (index: code - BTN_MOUSE)
+    bool escapeTaken = false;     // the Escape key that ended a capture is down: its release is not Android's either
+    void capture(bool on);
+    void captureEnd(const char* why, bool desktops);
     int32_t keyboardTask = 0;   // the task whose window has the keyboard (wl_keyboard.enter)
     bool keyboardFocus = false;   // a surface of Android's has it (a task's window or a system dialog's)
     uint32_t seatSerial = 0;      // the serial of the seat's last event to a window of Android's: keyboard focus, key, button
@@ -754,8 +813,12 @@ struct WaylandFrameComposer::State {
     void input(int32_t device, int32_t type, int32_t code, int32_t value) {
         pending.push_back({nowNs(), device, type, code, value});
     }
-    void sync(int32_t device) {
-        input(device, EV_SYN, SYN_REPORT, 0);
+    void sync(int32_t device) { syncAt(device, nowNs()); }
+    void inputAt(int64_t when, int32_t device, int32_t type, int32_t code, int32_t value) {
+        pending.push_back({when, device, type, code, value});
+    }
+    void syncAt(int32_t device, int64_t when) {
+        inputAt(when, device, EV_SYN, SYN_REPORT, 0);
         if (inputFd >= 0) (void)send(inputFd, pending.data(), pending.size() * sizeof(WireEvent), MSG_NOSIGNAL);
         pending.clear();
     }
@@ -1074,7 +1137,7 @@ void pointerMotion(void* data, wl_pointer*, uint32_t, wl_fixed_t x, wl_fixed_t y
     st->px = wl_fixed_to_double(x);
     st->py = wl_fixed_to_double(y);
     if (st->two.on) st->fingersEnd("the pointer moved");   // (a touchpad's pinch moves no pointer)
-    if (st->pointerTask == nullptr) return;
+    if (st->pointerTask == nullptr || st->captureLocked) return;
     // a pressed button keeps the pointer where the press was (the window or the band), as the compositor's implicit grab
     const uint32_t band = st->buttons != 0 ? st->band : st->bandEdges(st->pointerTask, st->px, st->py);
     if (band != st->band) st->showPointer(band != 0 ? bandShape(band) : WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT);
@@ -1112,6 +1175,15 @@ void pointerButton(void* data, wl_pointer*, uint32_t serial, uint32_t, uint32_t 
     st->pointerTask->inputAt = nowNs();
     st->seatSerial = serial;
     const bool pressed = state == WL_POINTER_BUTTON_STATE_PRESSED;
+    if (st->captureLocked) {   // the relative mouse's
+        const uint32_t bit = 1u << (button - BTN_MOUSE);
+        if (!pressed && !(st->relButtons & bit)) return;   // (held before the lock: the mouse tool let go of it then)
+        st->relButtons = pressed ? st->relButtons | bit : st->relButtons & ~bit;
+        st->input(kRelative, EV_KEY, static_cast<int32_t>(button), pressed ? 1 : 0);
+        st->sync(kRelative);
+        ALOGI("hwc3-wayland: Pointer Capture: button %u %s", button, pressed ? "down" : "up");
+        return;
+    }
     if (pressed) st->pointerTask->pressSerial = serial;
     if (!pressed && st->dragOut) {   // the app's drag ended in its window: Android's
         ALOGI("hwc3-wayland: an app's drag ended in its window on task %d", st->pointerTask->id);
@@ -1169,6 +1241,12 @@ void pointerFrame(void* data, wl_pointer*) {
     const int32_t h = st->wheel120[1];
     st->wheel120[0] = st->wheel120[1] = 0;
     st->wheelValue120 = false;
+    if (st->captureLocked && (v != 0 || h != 0)) {   // the relative mouse's wheel
+        if (v != 0) st->input(kRelative, EV_REL, REL_WHEEL_HI_RES, -v);
+        if (h != 0) st->input(kRelative, EV_REL, REL_HWHEEL_HI_RES, h);
+        st->sync(kRelative);
+        return;
+    }
     if (st->pointerTask == nullptr || st->band != 0 || (v == 0 && h == 0) || st->pointerTask->covered()) return;
     if (v != 0 && st->wheelShortcut(v)) v = 0;   // Ctrl (+ Shift) + wheel: two fingers (also where the left button is a finger)
     if (st->finger() || (v == 0 && h == 0)) return;
@@ -1209,6 +1287,7 @@ void keyboardEnter(void* data, wl_keyboard*, uint32_t serial, wl_surface* s, wl_
 }
 void keyboardLeave(void* data, wl_keyboard*, uint32_t, wl_surface*) {
     auto* st = static_cast<State*>(data);
+    st->escapeTaken = false;   // (its release goes elsewhere)
     st->keyboardTask = 0;
     st->keyboardFocus = false;
     st->seatFocus();
@@ -1216,6 +1295,12 @@ void keyboardLeave(void* data, wl_keyboard*, uint32_t, wl_surface*) {
 void keyboardKey(void* data, wl_keyboard*, uint32_t serial, uint32_t, uint32_t key, uint32_t state) {
     auto* st = static_cast<State*>(data);
     st->seatSerial = serial;
+    // Escape while the desktop holds the pointer for Pointer Capture: the pointer is the user's again (the key is not the app's)
+    if (key == KEY_ESC && (st->escapeTaken || (st->captureLocked && state == WL_KEYBOARD_KEY_STATE_PRESSED))) {
+        st->escapeTaken = state == WL_KEYBOARD_KEY_STATE_PRESSED;
+        if (st->escapeTaken) st->captureEnd("the user's Escape", true);
+        return;
+    }
     if (state == WL_KEYBOARD_KEY_STATE_RELEASED) {   // as a button (Mutter takes the last key release's serial)
         std::scoped_lock l(st->mu);
         auto it = st->tasks.find(st->keyboardTask);
@@ -1453,6 +1538,15 @@ void seatCapabilities(void* data, wl_seat* seat, uint32_t caps) {
         wl_pointer_add_listener(st->pointer, &kPointer, st);
         st->takeGestures();
     }
+    if ((caps & WL_SEAT_CAPABILITY_TOUCH) && st->touch == nullptr) st->takeTouch();
+    if (!(caps & WL_SEAT_CAPABILITY_TOUCH) && st->touch != nullptr) {   // its points go with the source's touch screen
+        wl_touch_release(st->touch);
+        st->touch = nullptr;
+        st->touches.clear();
+        st->touchReport = false;
+        st->seatTouch();
+        ALOGI("hwc3-wayland: the seat has no touch");
+    }
     if ((caps & WL_SEAT_CAPABILITY_KEYBOARD) && st->keyboard == nullptr) {
         st->keyboard = wl_seat_get_keyboard(seat);
         wl_keyboard_add_listener(st->keyboard, &kKeyboardL, st);
@@ -1462,6 +1556,7 @@ void seatCapabilities(void* data, wl_seat* seat, uint32_t caps) {
     // seat has one again (wl_seat: a compositor need not send anything to the old one, Mutter does not)
     if (!(caps & WL_SEAT_CAPABILITY_POINTER) && st->pointer != nullptr) {   // as the pointer leaving the window
         if (st->two.on) st->fingersEnd("the seat lost its pointer");
+        st->captureEnd("the seat lost its pointer", true);
         if (st->pinchGesture != nullptr) zwp_pointer_gesture_pinch_v1_destroy(st->pinchGesture);
         if (st->swipeGesture != nullptr) zwp_pointer_gesture_swipe_v1_destroy(st->swipeGesture);
         if (st->holdGesture != nullptr) zwp_pointer_gesture_hold_v1_destroy(st->holdGesture);
@@ -1713,6 +1808,10 @@ void global(void* data, wl_registry* r, uint32_t name, const char* iface, uint32
     } else if (!strcmp(iface, zwp_pointer_gestures_v1_interface.name)) {
         st->pointerGestures = static_cast<zwp_pointer_gestures_v1*>(bind(&zwp_pointer_gestures_v1_interface, 3));   // 3: hold
         st->takeGestures();
+    } else if (!strcmp(iface, zwp_pointer_constraints_v1_interface.name)) {
+        st->pointerConstraints = static_cast<zwp_pointer_constraints_v1*>(bind(&zwp_pointer_constraints_v1_interface, 1));
+    } else if (!strcmp(iface, zwp_relative_pointer_manager_v1_interface.name)) {
+        st->relativePointers = static_cast<zwp_relative_pointer_manager_v1*>(bind(&zwp_relative_pointer_manager_v1_interface, 1));
     } else if (!strcmp(iface, wl_seat_interface.name) && st->seat == nullptr) {
         st->seat = static_cast<wl_seat*>(bind(&wl_seat_interface, 8));   // 8: axis_value120
         wl_seat_add_listener(st->seat, &kSeat, st);
@@ -1831,6 +1930,10 @@ void State::pointerFromAndroid() {
     if (n == 0) {   // the EventHub source went: connected again later
         close(inputFd);
         inputFd = -1;
+        return;
+    }
+    if (n == static_cast<ssize_t>(sizeof(w)) && w.shape == kPointerCapture) {
+        capture(w.width != 0);
         return;
     }
     if (n != static_cast<ssize_t>(sizeof(w)) || pointerTask == nullptr || band != 0 || finger()) return;
@@ -2065,6 +2168,205 @@ void State::takeGestures() {
     }
     ALOGI("hwc3-wayland: the pointer's gestures (zwp_pointer_gestures_v1 %u): pinch, swipe%s",
           zwp_pointer_gestures_v1_get_version(pointerGestures), holdGesture != nullptr ? ", hold" : "");
+}
+
+// ---- the desktop's touch screen (State::touch)
+
+namespace {
+void touchDown(void* data, wl_touch*, uint32_t serial, uint32_t time, wl_surface* s, int32_t id, wl_fixed_t x, wl_fixed_t y) {
+    auto* st = static_cast<State*>(data);
+    State::Task* t = s != nullptr ? st->taskOf(s) : nullptr;
+    const double lx = wl_fixed_to_double(x), ly = wl_fixed_to_double(y);
+    if (t == nullptr) return;
+    // the user's input on this window, as a button's (activation, move)
+    t->inputSerial = serial, t->inputAt = nowNs(), t->pressSerial = serial;
+    st->seatSerial = serial;
+    const double m = t->margin;
+    if (t->covered() || lx < m || ly < m || lx >= m + t->w / st->scale || ly >= m + t->h / st->scale) {
+        ALOGI("hwc3-wayland: touch %d down on task %d off Android's window (%s): not Android's", id, t->id,
+              t->covered() ? "its task is hidden" : "its shadow");
+        return;
+    }
+    int32_t slot = 0;   // the first one free
+    auto used = [st](int32_t k) {
+        return std::any_of(st->touches.begin(), st->touches.end(), [k](const auto& p) { return p.second.slot == k; });
+    };
+    while (slot < kTouchSlots && used(slot)) slot++;
+    if (slot == kTouchSlots) {
+        ALOGW("hwc3-wayland: touch %d down on task %d: more than %d points, not Android's", id, t->id, kTouchSlots);
+        return;
+    }
+    if (st->two.on) st->fingersEnd("a touch");
+    st->touches[id] = {.slot = slot, .task = t->id};
+    const int64_t when = eventNs(time);
+    st->touchTrackingId = (st->touchTrackingId + 1) & 0xffff;
+    st->inputAt(when, kTouchScreen, EV_ABS, ABS_MT_SLOT, slot);
+    st->inputAt(when, kTouchScreen, EV_ABS, ABS_MT_TRACKING_ID, st->touchTrackingId);
+    st->touchPut(t, lx, ly, when);
+    ALOGI("hwc3-wayland: touch %d down on task %d at %d,%d (slot %d), %" PRId64 " us ago", id, t->id, st->displayX(t, lx),
+          st->displayY(t, ly), slot, (nowNs() - when) / 1000);
+}
+void touchUp(void* data, wl_touch*, uint32_t serial, uint32_t time, int32_t id) {
+    auto* st = static_cast<State*>(data);
+    auto it = st->touches.find(id);
+    if (it == st->touches.end()) return;
+    if (State::Task* t = st->taskById(it->second.task)) t->inputSerial = serial, t->inputAt = nowNs();
+    st->seatSerial = serial;
+    const int64_t when = eventNs(time);
+    st->inputAt(when, kTouchScreen, EV_ABS, ABS_MT_SLOT, it->second.slot);
+    st->inputAt(when, kTouchScreen, EV_ABS, ABS_MT_TRACKING_ID, -1);
+    st->touchReport = true, st->touchWhen = when;
+    ALOGI("hwc3-wayland: touch %d up on task %d (slot %d)", id, it->second.task, it->second.slot);
+    st->touches.erase(it);
+}
+void touchMotion(void* data, wl_touch*, uint32_t time, int32_t id, wl_fixed_t x, wl_fixed_t y) {
+    auto* st = static_cast<State*>(data);
+    auto it = st->touches.find(id);
+    State::Task* t = it != st->touches.end() ? st->taskById(it->second.task) : nullptr;
+    if (t == nullptr || t->surface == nullptr) return;   // (its window went: the point stays where it was until it lifts)
+    const int64_t when = eventNs(time);
+    st->inputAt(when, kTouchScreen, EV_ABS, ABS_MT_SLOT, it->second.slot);
+    st->touchPut(t, wl_fixed_to_double(x), wl_fixed_to_double(y), when);
+}
+void touchFrame(void* data, wl_touch*) {
+    auto* st = static_cast<State*>(data);
+    if (!st->touchReport) return;
+    st->touchReport = false;
+    st->syncAt(kTouchScreen, st->touchWhen);
+}
+// the compositor took the points (a gesture of its own): palms, which the reader cancels, then lifted
+void touchCancel(void* data, wl_touch*) {
+    auto* st = static_cast<State*>(data);
+    st->touchReport = false;
+    if (st->touches.empty()) {
+        st->pending.erase(std::remove_if(st->pending.begin(), st->pending.end(),
+                                         [](const WireEvent& w) { return w.device == kTouchScreen; }), st->pending.end());
+        return;
+    }
+    const int64_t when = nowNs();
+    for (const auto& [id, p] : st->touches) {
+        st->inputAt(when, kTouchScreen, EV_ABS, ABS_MT_SLOT, p.slot);
+        st->inputAt(when, kTouchScreen, EV_ABS, ABS_MT_TOOL_TYPE, kMtToolPalm);
+    }
+    st->syncAt(kTouchScreen, when);
+    for (const auto& [id, p] : st->touches) {
+        st->inputAt(when, kTouchScreen, EV_ABS, ABS_MT_SLOT, p.slot);
+        st->inputAt(when, kTouchScreen, EV_ABS, ABS_MT_TOOL_TYPE, kMtToolFinger);
+        st->inputAt(when, kTouchScreen, EV_ABS, ABS_MT_TRACKING_ID, -1);
+    }
+    st->syncAt(kTouchScreen, when);
+    ALOGI("hwc3-wayland: touch cancelled by the compositor: %zu points", st->touches.size());
+    st->touches.clear();
+}
+void touchShape(void*, wl_touch*, int32_t, wl_fixed_t, wl_fixed_t) {}
+void touchOrientation(void*, wl_touch*, int32_t, wl_fixed_t) {}
+const wl_touch_listener kTouchL = {touchDown, touchUp, touchMotion, touchFrame, touchCancel, touchShape, touchOrientation};
+}  // namespace
+
+void State::takeTouch() {
+    if (touch != nullptr || seat == nullptr) return;
+    touch = wl_seat_get_touch(seat);
+    wl_touch_add_listener(touch, &kTouchL, this);
+    ALOGI("hwc3-wayland: the seat has touch: the world's touch screen");
+    seatTouch();
+}
+// to the EventHub source: whether the seat has touch, when it changed and again when the source connects
+void State::seatTouch() {
+    const WireEvent w{nowNs(), kSeatDevice, kSeatTouch, 0, touch != nullptr ? 1 : 0};
+    if (inputFd >= 0) (void)send(inputFd, &w, sizeof(w), MSG_NOSIGNAL);
+}
+// a point at (lx, ly) of its window's surface (logical) -> display pixels -> the touch screen's axes (in the slot chosen)
+void State::touchPut(const Task* t, double lx, double ly, int64_t when) {
+    const double x = t->x + (lx - t->margin) * scale, y = t->y + (ly - t->margin) * scale;
+    inputAt(when, kTouchScreen, EV_ABS, ABS_MT_POSITION_X, static_cast<int32_t>(std::lround(x * touchWidth / displayWidth)));
+    inputAt(when, kTouchScreen, EV_ABS, ABS_MT_POSITION_Y, static_cast<int32_t>(std::lround(y * touchHeight / displayHeight)));
+    touchReport = true, touchWhen = when;
+}
+
+// ---- Pointer Capture (State::lockedPointer)
+
+namespace {
+void pointerLocked(void* data, zwp_locked_pointer_v1*) {
+    auto* st = static_cast<State*>(data);
+    st->captureLocked = true;
+    st->relX = st->relY = 0;
+    if (st->hovering) st->pointerOut();   // (the mouse tool leaves the window: the relative mouse has the pointer)
+    ALOGI("hwc3-wayland: Pointer Capture: the desktop holds the pointer on task %d", st->captureTask);
+}
+void pointerUnlocked(void* data, zwp_locked_pointer_v1*) {
+    static_cast<State*>(data)->captureEnd("the compositor ended the lock", true);
+}
+const zwp_locked_pointer_v1_listener kLocked = {pointerLocked, pointerUnlocked};
+// the pointer's motion while locked: unaccelerated (a captured mouse's counts, as AOSP gives them without acceleration)
+void relativeMotion(void* data, zwp_relative_pointer_v1*, uint32_t hi, uint32_t lo, wl_fixed_t, wl_fixed_t, wl_fixed_t dx,
+                    wl_fixed_t dy) {
+    auto* st = static_cast<State*>(data);
+    if (!st->captureLocked) return;
+    st->relX += wl_fixed_to_double(dx), st->relY += wl_fixed_to_double(dy);
+    const int32_t x = static_cast<int32_t>(std::trunc(st->relX)), y = static_cast<int32_t>(std::trunc(st->relY));
+    if (x == 0 && y == 0) return;
+    st->relX -= x, st->relY -= y;
+    const int64_t us = static_cast<int64_t>((uint64_t{hi} << 32) | lo), now = nowNs();
+    const int64_t when = us * 1000 <= now && now - us * 1000 <= 10000000000 ? us * 1000 : now;   // (as eventNs)
+    if (x != 0) st->inputAt(when, kRelative, EV_REL, REL_X, x);
+    if (y != 0) st->inputAt(when, kRelative, EV_REL, REL_Y, y);
+    st->syncAt(kRelative, when);
+}
+const zwp_relative_pointer_v1_listener kRelativeL = {relativeMotion};
+}  // namespace
+
+// The reader's Pointer Capture came or went (the source's kPointerCapture)
+void State::capture(bool on) {
+    if (!on) {
+        captureEnd("Android ended it", false);
+        return;
+    }
+    if (lockedPointer != nullptr) return;
+    if (pointerConstraints == nullptr || relativePointers == nullptr || pointer == nullptr) {
+        ALOGW("hwc3-wayland: Pointer Capture: the compositor has %s: the pointer stays the desktop's",
+              pointer == nullptr ? "no pointer on its seat" : "no zwp_pointer_constraints_v1 or zwp_relative_pointer_manager_v1");
+        return;
+    }
+    const int32_t id = keyboard != nullptr ? keyboardTask : activeTask;
+    Task* t = taskById(id);
+    if (t == nullptr || t->surface == nullptr) {
+        ALOGW("hwc3-wayland: Pointer Capture: no window of Android's has the keyboard: the pointer stays the desktop's");
+        return;
+    }
+    if (two.on) fingersEnd("Pointer Capture");
+    wl_region* area = wl_compositor_create_region(compositor);   // the window, not its shadow and band
+    wl_region_add(area, t->margin, t->margin, logical(t->w), logical(t->h));
+    lockedPointer = zwp_pointer_constraints_v1_lock_pointer(pointerConstraints, t->surface, pointer, area,
+                                                            ZWP_POINTER_CONSTRAINTS_V1_LIFETIME_ONESHOT);
+    wl_region_destroy(area);
+    zwp_locked_pointer_v1_add_listener(lockedPointer, &kLocked, this);
+    relativePointer = zwp_relative_pointer_manager_v1_get_relative_pointer(relativePointers, pointer);
+    zwp_relative_pointer_v1_add_listener(relativePointer, &kRelativeL, this);
+    captureTask = t->id;
+    ALOGI("hwc3-wayland: Pointer Capture: the pointer locked on task %d's window (once it is over it)", t->id);
+}
+// The lock ends: Android ended the capture, or the desktop did (desktops: the source ends Android's). The relative mouse's
+// buttons held are let go; the mouse tool hovers again where the pointer was held
+void State::captureEnd(const char* why, bool desktops) {
+    if (lockedPointer == nullptr) return;
+    zwp_locked_pointer_v1_destroy(lockedPointer);
+    zwp_relative_pointer_v1_destroy(relativePointer);
+    lockedPointer = nullptr, relativePointer = nullptr;
+    const bool wasLocked = captureLocked;
+    captureLocked = false;
+    if (relButtons != 0) {
+        for (uint32_t i = 0; i < 32; i++)
+            if (relButtons & (1u << i)) input(kRelative, EV_KEY, static_cast<int32_t>(BTN_MOUSE + i), 0);
+        sync(kRelative);
+        relButtons = 0;
+    }
+    ALOGI("hwc3-wayland: Pointer Capture: the lock on task %d ended: %s", captureTask, why);
+    captureTask = 0;
+    if (desktops) {
+        const WireEvent w{nowNs(), kSeatDevice, kSeatCaptureEnd, 0, 0};
+        if (inputFd >= 0) (void)send(inputFd, &w, sizeof(w), MSG_NOSIGNAL);
+    }
+    if (wasLocked && pointerTask != nullptr && band == 0 && !pointerTask->covered()) pointerIn();
 }
 
 // "resize ID W H" (display pixels): the size the desktop asked for last (logical) for the task, unless the window has it or
@@ -3450,6 +3752,7 @@ void State::loop() {
                 ALOGI("hwc3-wayland: EventHub source %s", inputPath.c_str());
                 seatFocus(true);
                 seatKeymap();
+                seatTouch();
             }
             nextConnect = now + 500000000;
         }
