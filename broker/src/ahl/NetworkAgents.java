@@ -16,10 +16,6 @@ import android.net.NetworkScore;
 import android.net.RouteInfo;
 import android.os.Handler;
 import android.os.HandlerThread;
-import java.io.File;
-import java.net.InetAddress;
-import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -48,9 +44,8 @@ import java.util.Set;
  * (ConnectivityService adds its transports and metered state). The host routes an app's sockets through it, as the host's
  * rules say; ConnectivityService reports it as each app's default network. Like Vpn.java's agent it is no offer: an agent
  * for as long as the desktop has it (ConnectivityService never tears a VPN down as unneeded).
- * What netd learns from ConnectivityService (the networks, their interface and DNS servers, the default network) goes to
- * the host of the DnsResolver module (ahl_resolv: a lookup without a network goes to the default one): /data/misc/net/networks
- * in the device world, netd's directory there.
+ * What netd learns from ConnectivityService (the networks, their interface, the default network) goes to the host of the
+ * DnsResolver module (ahl.StandIns.Netd).
  */
 final class NetworkAgents {
     private final Context ctx;
@@ -97,11 +92,6 @@ final class NetworkAgents {
         t.start();
         handler = new Handler(t.getLooper());
         cm = ctx.getSystemService(ConnectivityManager.class);
-        cm.registerNetworkCallback(new NetworkRequest.Builder().clearCapabilities().build(), new ConnectivityManager.NetworkCallback() {
-            @Override public void onAvailable(Network n) { publish(cm); }
-            @Override public void onLinkPropertiesChanged(Network n, LinkProperties lp) { publish(cm); }
-            @Override public void onLost(Network n) { publish(cm); }
-        }, handler);
         wifi = HostWifi.start(ctx);
         host.start(s -> handler.post(() -> apply(s)));
         List<HostNetwork.State> first = host.nets;
@@ -273,30 +263,5 @@ final class NetworkAgents {
         for (String d : s.dns) lp.addDnsServer(InetAddresses.parseNumericAddress(d));
         if (!s.domains.isEmpty()) lp.setDomains(String.join(" ", s.domains));
         return lp;
-    }
-
-    /** The networks as netd knows them from ConnectivityService (networkCreate, networkAddInterface, networkSetDefault,
-     *  setResolverConfiguration), for ahl_resolv (broker/jni/resolv_device.c): /data/misc/net/networks, first "default NETID"
-     *  if there is a default network, then "NETID IFINDEX [DNS SERVER...]" per network, replaced as a whole. IFINDEX 0: no
-     *  interface of this namespace. */
-    private static void publish(ConnectivityManager cm) {
-        StringBuilder b = new StringBuilder();
-        Network d = cm.getActiveNetwork();
-        if (d != null) b.append("default ").append(d.getNetId()).append('\n');
-        for (Network n : cm.getAllNetworks()) {
-            LinkProperties lp = cm.getLinkProperties(n);
-            if (lp == null) continue;
-            int i;
-            try { i = android.system.Os.if_nametoindex(lp.getInterfaceName()); } catch (Throwable e) { i = 0; }
-            b.append(n.getNetId()).append(' ').append(Math.max(i, 0));
-            for (InetAddress a : lp.getDnsServers()) b.append(' ').append(a.getHostAddress());
-            b.append('\n');
-        }
-        File dir = new File("/data/misc/net"), t = new File(dir, "networks.new");
-        try {
-            dir.mkdirs();
-            Files.write(t.toPath(), b.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            Files.move(t.toPath(), new File(dir, "networks").toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        } catch (java.io.IOException e) { D.log("broker: net: networks for apps: " + e); }
     }
 }

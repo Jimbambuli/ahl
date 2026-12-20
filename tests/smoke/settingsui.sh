@@ -56,6 +56,7 @@ window() {   # NAME WxH: AHL Settings anew in a window of that size (the app's A
   echo "$1 window $(frame)" >> $O/steps.txt
 }
 
+mkdir -p $O/home/Downloads; export XDG_DOWNLOAD_DIR=$O/home/Downloads   # a folder Download of the test's desktop, none Documents
 SB_ARGS=(--ro-bind $(readlink -f $S) /tmp/ahl-settings.apk --setenv AHL_STARTER_APK /tmp/ahl-settings.apk --setenv AHL_PIPEWIRE $XDG_RUNTIME_DIR/pipewire-0)
 world_pipewire
 WH=$(mktemp -d /tmp/ahl-world.XXXXXX)   # one data directory for the restarts
@@ -80,6 +81,7 @@ window wide 1200x900
 for p in $PAGES; do
   if open_page $p; then echo "wide $p ok" >> $O/steps.txt; else echo "wide $p missing" >> $O/steps.txt; fi
   sleep 1.5; shot wide-$p; links $p
+  [ $p = desktop ] && waitview folder_downloads 10 && seen folder_documents && echo "wide folders ok" >> $O/steps.txt
   if [ $p = location ] && [ "$SETTINGSUI_OSM" = 1 ]; then   # probe only
     taprow location_detailed_map; sleep 8; shot wide-location-osm
     for i in 1 2 3 4 5 6; do taprow location_zoom_in; sleep 0.5; done; sleep 8; shot wide-location-osm-zoom
@@ -160,6 +162,7 @@ for p in $PAGES; do
   chk "wide: the page $p opens" "grep -qx 'wide $p ok' $O/steps.txt"
   chk "narrow: the page $p opens over the list, Back shows the list" "grep -qx 'narrow $p ok' $O/steps.txt && grep -qx 'narrow back $p ok' $O/steps.txt"
 done
+chk "page desktop: the shared folders' rows Downloads and Documents" "grep -qx 'wide folders ok' $O/steps.txt"
 chk "wide: an app's details over the page Apps" "grep -qx 'wide app ok' $O/steps.txt"
 for l in $LINKS; do IFS=: read lp id pkg <<< "$l"
   chk "page $lp: «$id» starts Android's page ($pkg, drawn), Back comes back" "grep -qE '^$id: started $pkg drawn, back $P\$' $O/links.txt"; done

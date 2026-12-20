@@ -115,16 +115,6 @@ env -u LD_PRELOAD -u LD_LIBRARY_PATH timeout 10 gdbus call --session --dest org.
   --method org.freedesktop.portal.Usb.EnumerateDevices "@a{sv} {}" > $V/usb 2>> $V/usb.log || true
 if grep -q '^(\[(' $V/usb; then mkdir -p $WP/product/etc/permissions
   printf '<permissions>\n    <feature name="android.hardware.usb.host" />\n</permissions>\n' > $WP/product/etc/permissions/android.hardware.usb.host.xml; fi
-# Cameras (AHL 8.3 §8): the desktop's first camera is the device's camera on the back and on the front (hal/camera). With a
-# camera of the desktop now (the camera helper lists them, native/camera.c; no consent is asked for a list) the world
-# starts with the hardware features of both (frameworks/native/data/etc/android.hardware.camera.xml, ...camera.front.xml),
-# else with neither, as a device without them. A camera that comes later is there for apps at once; the features come
-# with the world's next start. camera.external is the device build's: the device takes cameras, with or without one
-: > $V/cameras
-[ -x $N/bin/ahl_camera ] && env -u LD_PRELOAD -u LD_LIBRARY_PATH -u PIPEWIRE_REMOTE ${AHL_PIPEWIRE:+PIPEWIRE_REMOTE=$AHL_PIPEWIRE} timeout 10 $N/bin/ahl_camera > $V/cameras 2>> $V/cameras.log || true
-if [ -s $V/cameras ]; then mkdir -p $WP/product/etc/permissions
-  for n in camera camera.front; do
-    printf '<permissions>\n    <feature name="android.hardware.camera.any" />\n    <feature name="android.hardware.%s" />\n</permissions>\n' $n > $WP/product/etc/permissions/android.hardware.$n.xml; done; fi
 # The socket families of an app's sandbox (box.sh appzygote), natively: those the Flatpak's sandbox has, in which the product's
 # apps run (Flatpak's seccomp filter, flatpak-run.c: socket() of any family but AF_UNSPEC, AF_UNIX, AF_INET, AF_INET6 and
 # AF_NETLINK fails with EAFNOSUPPORT; the manifest allows neither Bluetooth nor CAN sockets). A device keeps such sockets from
@@ -184,6 +174,33 @@ if [ ! -d $AHL_STORE/0 ]; then mkdir -p $AHL_STORE/.0
 [ -L $AHL_SYS/media ] || { rmdir $AHL_SYS/media/0 $AHL_SYS/media 2> /dev/null; [ ! -e $AHL_SYS/media ] && ln -s $AHL_STORE $AHL_SYS/media; } \
   || { log "$AHL_SYS/media is not empty: the shared storage is $AHL_STORE"; exit 2; }
 mkdir -p /storage/self; world_link $AHL_STORE /storage/emulated; ln -s /storage/emulated/0 /storage/self/primary; ln -s /storage/self/primary /sdcard
+# The desktop's folders Download and Documents (XDG user directories) are user 0's Download and Documents, each unless AHL
+# Settings switched it off (app-config, the starter's "downloads off", "documents off": a change counts from the next start).
+# The folder there is then a symlink to the desktop's, a mount point to the broker and to the system's packages' sandboxes
+# (AHL_PATHS; box.sh appzygote shows the desktop's folder to them alone, MediaProvider, DownloadProvider and
+# ExternalStorageProvider: apps reach it through them, as a device's scoped storage). The world's own folder is kept aside
+# in storage/.world/0 while the desktop's is shown, and is the folder again when the switch is off; nothing is copied.
+# None where the desktop has no such folder (not set, the home itself, not reachable here): the world's own folder then.
+# AHL_FOLDERS: the folders shown (ANDROID=DESKTOP:...), for box.sh and ahl.DesktopFolders (MediaProvider's scans);
+# AHL_DESKTOP_DIRS: the desktop's folders there are, shown or not (NAME=DESKTOP:..., for AHL Settings)
+xdg_dir() {   # KEY: the folder XDG_KEY_DIR of the environment, else of user-dirs.dirs, as xdg-user-dir names it
+  local n=XDG_$1_DIR v; v=${!n}
+  [ -n "$v" ] || v=$(sed -n "s/^$n=\"\(.*\)\"\$/\1/p" "${XDG_CONFIG_HOME:-$HOME/.config}/user-dirs.dirs" 2> /dev/null | tail -1)
+  v=${v/#\$HOME/$HOME}; [ "${v#/}" != "$v" ] || return 0
+  v=$(readlink -e -- "$v") && [ -d "$v" ] && [ "$v" != "$(readlink -f -- "$HOME")" ] && [ "$v" != / ] && [[ "$v" != *[:$'\n']* ]] && echo "$v"; return 0
+}
+AHL_FOLDERS=; AHL_DESKTOP_DIRS=; KW=$AHL_STORE/.world/0
+for f in Download:DOWNLOAD:downloads Documents:DOCUMENTS:documents; do n=${f%%:*} k=${f#*:} k=${k%:*} s=${f##*:} l=$AHL_STORE/0/${f%%:*}
+  d=$(xdg_dir $k); [ -z "$d" ] || AHL_DESKTOP_DIRS+=${AHL_DESKTOP_DIRS:+:}$n=$d
+  ! grep -qxF "io.github.jimbambuli.ahl.settings $s off" $AHL_SYS/system/app-config 2> /dev/null || d=
+  if [ -n "$d" ] && [ ! -L $l ] && [ -e $l ] && [ -e $KW/$n ]; then log "folders: $n: $l and $KW/$n both there, the world's own"; d=; fi
+  if [ -n "$d" ]; then
+    [ -L $l ] || { [ ! -e $l ] || { mkdir -p $KW; mv -T $l $KW/$n; }; }
+    ln -sfn -- "$d" $l; AHL_FOLDERS+=${AHL_FOLDERS:+:}/storage/emulated/0/$n=$d; log "folders: $n is the desktop's"
+  elif [ -L $l ]; then unlink $l; if [ -d $KW/$n ]; then mv -T $KW/$n $l; else mkdir $l; fi
+  fi
+done
+export AHL_FOLDERS AHL_DESKTOP_DIRS; [ -z "$AHL_FOLDERS" ] || PATHS+=:$AHL_FOLDERS
 # the linker configuration of the world, plus the real paths of /data and of /data/app, the registry (the world's own real
 # paths are in it already): where /data/app is a symlink (an app's portal sub-sandbox, box.sh appzygote) the linker checks an
 # installed app's files by their real path (ART's dlopen of the app's oat/x86_64/base.odex); there its code directories are the
@@ -320,7 +337,7 @@ log "gles: $(tr '\n' ';' < $V/gles) ro.opengles.version $(env -i /system/bin/get
 # The broker's process alone holds the lock AHL_RUN/alive.lock (its fd 6; the processes it starts do not inherit it), as long
 # as it lives: its sockets stay behind when it crashes, and this sandbox takes a while to end then (below). A command of that
 # time sees that no broker serves, waits for the end and starts the next one (ahl start_broker).
-( flock 6; exec env -u LD_LIBRARY_PATH LD_PRELOAD=/system/lib64/libahl_d_prio.so AHL_PRELOAD_ONCE=1 AHL_PATHS=$PATHS:/data/app=$(readlink -f $AHL_REG) AHL_DESKTOP_HOME=$HOME HOME=$V/home "${ENV[@]}" "${CP[@]}" \
+( flock 6; exec env -u LD_LIBRARY_PATH LD_PRELOAD=/system/lib64/libahl_d_prio.so AHL_PRELOAD_ONCE=1 "AHL_PATHS=$PATHS:/data/app=$(readlink -f $AHL_REG)" AHL_DESKTOP_HOME=$HOME HOME=$V/home "${ENV[@]}" "${CP[@]}" \
   PATH=/usr/bin:/system/bin AHL_B=$B AHL_N=$(readlink -f $T/own) \
   AHL_SELINUX_POLICY=/vendor/etc/selinux/precompiled_sepolicy AHL_SELINUX_CONTEXT=u:r:system_server:s0 \
   /system/bin/app_process64 -Djava.class.path=$B/broker.dex /system/bin ahl.D broker $AHL_RUN/sock 5< $V/marker ) 6> $AHL_RUN/alive.lock &

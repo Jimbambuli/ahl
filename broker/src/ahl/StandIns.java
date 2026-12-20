@@ -5,7 +5,7 @@ package ahl;
  * instances below AOSP's system services that AHL does not run yet (data/system-services.txt names each and why). A
  * stand-in answers the methods its line names (zero:M,N,... or zero:* for all) without an exception and with zero values;
  * every other method fails with EX_UNSUPPORTED_OPERATION (draft 7.2 §4: what is not implemented fails), so that the caller
- * sees the gap instead of a silent success. Each method is logged once. Installd, Vold and Netstats answer the calls the
+ * sees the gap instead of a silent success. Each method is logged once. Installd, Vold, Netstats and Netd answer the calls the
  * services depend on.
  */
 final class StandIns {
@@ -18,6 +18,7 @@ final class StandIns {
             case "installd": return new Installd(zero);
             case "vold": return new Vold(zero);
             case "netstats": return new Netstats(descriptor, zero);
+            case "netd": return new Netd(descriptor, zero);
             default: return new StandIn(name, descriptor, zero);
         }
     }
@@ -199,6 +200,57 @@ final class StandIns {
      *  traffic counted: BatteryStats asks for the Wi-Fi uids' traffic when the device has Wi-Fi), incrementOperationCount
      *  with NetworkStatsService's checks and nothing counted (DownloadProvider's DownloadThread counts each download: the
      *  counts would only show in the stats, which there are none of). Every other call as a stand-in */
+    /** the networks ConnectivityService gives netd, before it tells anyone of them, for ahl_resolv (resolv_device.c):
+     *  /data/misc/net/networks, "default NETID" if there is one, then "NETID IFINDEX" (0: no interface here) per network */
+    static final class Netd extends StandIn {
+        private final String descriptor;
+        private final java.util.Map<Integer, java.util.List<String>> interfaces = new java.util.TreeMap<>();
+        private int defaultNet;   // 0: none
+        Netd(String descriptor, java.util.Set<String> zero) { super("netd", descriptor, zero); this.descriptor = descriptor; }
+        @Override protected boolean onTransact(int code, android.os.Parcel data, android.os.Parcel reply, int flags) throws android.os.RemoteException {
+            String m = method(descriptor, code);
+            switch (m) {
+                case "networkAddInterface": case "networkRemoveInterface": case "networkDestroy": case "networkSetDefault": case "networkClearDefault":
+                    break;
+                default: return super.onTransact(code, data, reply, flags);
+            }
+            data.enforceInterface(descriptor);
+            synchronized (this) {
+                int net = m.equals("networkClearDefault") ? 0 : data.readInt();
+                switch (m) {
+                    case "networkAddInterface": interfaces.computeIfAbsent(net, k -> new java.util.ArrayList<>()).add(data.readString()); break;
+                    case "networkRemoveInterface": {
+                        java.util.List<String> l = interfaces.get(net);
+                        if (l != null) { l.remove(data.readString()); if (l.isEmpty()) interfaces.remove(net); }
+                        break;
+                    }
+                    case "networkDestroy": interfaces.remove(net); if (defaultNet == net) defaultNet = 0; break;
+                    default: defaultNet = net; break;   // networkSetDefault, networkClearDefault (0)
+                }
+                if (SEEN.add("netd/" + code)) D.log("stand-in: netd " + m + " from uid " + getCallingUid() + ": the networks file");
+                publish();
+            }
+            if (reply != null) reply.writeNoException();
+            return true;
+        }
+        private void publish() {
+            StringBuilder b = new StringBuilder();
+            if (defaultNet != 0) b.append("default ").append(defaultNet).append('\n');
+            for (java.util.Map.Entry<Integer, java.util.List<String>> e : interfaces.entrySet()) {
+                int i;
+                try { i = android.system.Os.if_nametoindex(e.getValue().get(0)); } catch (Throwable x) { i = 0; }
+                b.append(e.getKey()).append(' ').append(Math.max(i, 0)).append('\n');
+            }
+            java.io.File dir = new java.io.File("/data/misc/net"), t = new java.io.File(dir, "networks.new");
+            try {
+                dir.mkdirs();
+                java.nio.file.Files.write(t.toPath(), b.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                java.nio.file.Files.move(t.toPath(), new java.io.File(dir, "networks").toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+            } catch (java.io.IOException e) { D.log("stand-in: netd: networks file: " + e); }
+        }
+    }
+
     static final class Netstats extends StandIn {
         private final String descriptor;
         Netstats(String descriptor, java.util.Set<String> zero) { super("netstats", descriptor, zero); this.descriptor = descriptor; }

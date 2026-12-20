@@ -27,7 +27,7 @@ native gpu             gpuservice (frameworks/native/services/gpuservice, init c
 #                       for the BPF programs that are not loaded here (bpf.progs_loaded, named exception draft 7.2 §7 c) and stay off
 native cameraserver    cameraserver (init class main): the service "media.camera" of an app's CameraManager; its cameras are those of
 #                       AOSP's external camera HAL (data/device-modules.txt), which are the desktop's (PipeWire, the camera portal:
-#                       aosp/vendor/ahl/hal/camera); without one it has 0 cameras, as a device no camera is connected to
+#                       aosp/vendor/ahl/hal/camera); without one the camera helper's placeholder (a still picture, round R33)
 native dnsresolver     ConnectivityService's constructor takes IDnsResolver (ConnectivityService.java getDnsResolver, requireNonNull):
 #                       the DnsResolver module unchanged in ahl_resolv (netd's part, data/ahl_resolv.rc), which also serves
 #                       bionic's resolver at /dev/socket/dnsproxyd; its uid check (the tethering APEX's dns_helper) without
@@ -230,6 +230,9 @@ step desktopclipboard   AHL: the desktop's clipboard as one more participant in 
 step desktopdrag        AHL: drag and drop between the desktop and the world's windows (the Wayland bridge's wl_data_device): the
 #                       desktop's drag as WindowManager's external drag, an app's drag that leaves its window as the desktop's
 #                       (frameworks-base-0036); text, links, the desktop's files: ahl.DesktopDrag
+step desktopfolders     AHL: the desktop's folders Download and Documents as the shared storage's (device-world.sh, switches of AHL
+#                       Settings): what the desktop changes in them scanned by MediaProvider, as its FUSE daemon learns of changes on
+#                       a device, and both scanned after the boot: ahl.DesktopFolders
 step sessionend         AHL: the world ends with the desktop session (logind PrepareForShutdown under a delay inhibitor, the end of the
 #                       session's Flatpak portal): AOSP's shutdown, no sandbox starts after it: ahl.SessionEnd
 #
@@ -243,6 +246,6 @@ standin android.system.suspend.ISystemSuspend/default android.system.suspend.ISy
 standin suspend_control android.system.suspend.ISuspendControlService zero:*   as above
 standin suspend_control_internal android.system.suspend.internal.ISuspendControlServiceInternal zero:*   as above (PowerManagerService's
 #                       enableAutoSuspend waits for it without a time limit, holding its lock)
-standin netd android.net.INetd zero:*   netd as a minimal answer from NetworkManager (draft 7.1 §4), not built yet
+standin netd android.net.INetd zero:*   netd as a minimal answer from NetworkManager (draft 7.1 §4), not built yet; StandIns.Netd: the networks ConnectivityService gives it, for ahl_resolv
 standin netstats android.net.INetworkStatsService zero:registerUsageCallback,noteUidForeground,notifyNetworkStatus,advisePersistThreshold,setStatsProviderWarningAndLimitAsync   NetworkStatsService lives in service-connectivity (C1); StandIns.Netstats
 standin android.service.gatekeeper.IGateKeeperService android.service.gatekeeper.IGateKeeperService zero:getSecureUserId,clearSecureUserId,reportDeviceSetupComplete   no credential of user 0 (gate Keystore)
