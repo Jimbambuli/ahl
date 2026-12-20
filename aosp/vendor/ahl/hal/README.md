@@ -467,9 +467,13 @@ reaches `/usr` as before. `/run/host/fonts` (the host's fonts, SF1) stays, as be
   mode stays the app's.
 - Per app (AHL Settings, App details "Window"): a phone's or a tablet's screen, upright or across (412 x 732 or
   1280 x 800 dp as ChromeOS' modes; a fixed size, a smaller density where the display has no room for it), fullscreen at the
-  start, size and place remembered (on by default). The place is the desktop's (xdg-session-management-v1: KWin 6.8 and
-  Mutter 51 keep it per app); a desktop without the protocol places the window itself.
-- Picture-in-picture (`android.software.picture_in_picture`): the pinned task at the display's bottom right as WMShell
+  start, the size remembered (on by default). **Open:** the place. Wayland leaves it to the desktop; xdg-session-management-v1
+  (KWin 6.8, Mutter 51; the bridge has it) restores more than the place under Mutter (a window minimized when it closed comes
+  minimized), so the broker does not ask for it (a design question).
+- An app that is not resizable scales up into a larger window too (frameworks-base-0045: AOSP does it in desktop mode only;
+  AOSP's desktop mode itself changed the windows' first sizes and focus).
+- Picture-in-picture (`android.software.picture_in_picture`; with PiP2 of the release the entry is the shell's:
+  frameworks-base-0044 lets the fallback transition player move the activity to a pinned task): the pinned task at the display's bottom right as WMShell
   places it; under KWin a layer of the desktop above the windows (zwlr_layer_shell_v1), Android's controls drawn by
   `ahl.WindowBar` (the app's actions, close, the full window). **Named limit:** GNOME (Mutter) has no layers: there the
   window is a toplevel, above the others only with the user's "Always on Top" of its window menu.
