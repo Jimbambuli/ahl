@@ -168,6 +168,11 @@ PRODUCT_VENDOR_PROPERTIES += \
 # transfer for its client target, which lifted the dark greys (16 -> 32, 32 -> 47; part media's bars)
 PRODUCT_VENDOR_PROPERTIES += \
     debug.sf.treat_170m_as_sRGB=1
+# audioserver's watchdog (TimeCheck, 3 + 2 s): its threads have no raised or real-time priority in the world (the desktop's limits), and a
+# change of the route walks every bus output; on a busy desktop that took longer and audioserver aborted itself (R49)
+PRODUCT_VENDOR_PROPERTIES += \
+    audio.timecheck.timeout_duration_ms=10000 \
+    audio.timecheck.second_chance_duration_ms=5000
 # the device's heap sizes (as phone-xhdpi-*-dalvik-heap.mk set them on a device)
 PRODUCT_VENDOR_PROPERTIES += \
     dalvik.vm.heapstartsize=8m \
