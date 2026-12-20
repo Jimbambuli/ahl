@@ -22,7 +22,7 @@ fake() {   # LOG ARGS...: the fake SensorFW (sensorfwfake.py ARGS) on the bus OU
   rm -f $O/ctl $O/sysbus; mkfifo $O/ctl; FL=$O/$1; shift
   python3 -I $B/sensorfwfake.py $O/sysbus $O/sensord.sock "$@" < $O/ctl > $FL 2>&1 & FP=$!
   exec 7> $O/ctl
-  for i in $(seq 100); do grep -q '^bus ' $FL && break; sleep 0.1; done
+  await 30 grep -q '^bus ' $FL
 }
 c() { local n=$(grep -c '^done ' $FL); echo "$*" >&7; for i in $(seq 50); do [ $(grep -c '^done ' $FL) -gt $n ] && break; sleep 0.1; done; }   # a command, done
 calls() { grep -c "^call $1" $FL; }

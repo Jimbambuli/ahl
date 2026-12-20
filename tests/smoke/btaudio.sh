@@ -34,7 +34,7 @@ fake() {   # LOG: the fake BlueZ on the bus OUTDIR/sysbus; its commands through 
   rm -f $O/ctl $O/sysbus; mkfifo $O/ctl; FL=$O/$1
   python3 -I $B/btfake.py $O/sysbus < $O/ctl > $FL 2>&1 & FP=$!
   exec 7> $O/ctl
-  for i in $(seq 100); do grep -q '^bus ' $FL && break; sleep 0.1; done
+  await 30 grep -q '^bus ' $FL
 }
 c() { echo "$*" >&7; sleep 0.3; }   # a command of the fake
 fake_end() { kill $FP 2>/dev/null; exec 7>&-; wait $FP 2>/dev/null; }

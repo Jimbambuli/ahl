@@ -67,7 +67,7 @@ world_bus() {   # a session bus of the test's own with its socket in OUTDIR, whi
   # of dbus-run-session has its socket in the host's /tmp, which the sandbox does not see): for desktop services a part fakes on it
   # (before world_start); it ends in world_stop
   dbus-daemon --session --nofork --print-address=1 --address=unix:path=$O/bus > $O/bus.txt 2>&1 & WBD=$!
-  for i in $(seq 50); do [ -s $O/bus.txt ] && break; sleep 0.1; done
+  await 30 test -s $O/bus.txt
   export DBUS_SESSION_BUS_ADDRESS=$(head -1 $O/bus.txt)
 }
 

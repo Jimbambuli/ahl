@@ -48,7 +48,7 @@ place() { conf "lat 46.948" "lon 7.4474" "alt 540" "acc 1000" "$@"; }
 
 portal_up() {   # the test's session bus with the machine's location portal and the fake GeoClue
   dbus-daemon --config-file=$T/data/bus.conf --nofork --print-address=1 --address=unix:path=$O/bus > $O/bus.txt 2>&1 & WBD=$!
-  for i in $(seq 50); do [ -s $O/bus.txt ] && break; sleep 0.1; done
+  await 30 test -s $O/bus.txt
   export DBUS_SESSION_BUS_ADDRESS=$(head -1 $O/bus.txt)
   rm -f $O/ctl; mkfifo $O/ctl; FL=$O/fake-$1.log
   python3 -I $B/geocluefake.py $O/sysbus-$1 session < $O/ctl > $FL 2>&1 & FP=$!

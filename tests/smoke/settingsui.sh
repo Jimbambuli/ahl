@@ -24,7 +24,7 @@ LINKS="input:aosp_physical_keyboard:com.android.settings input:aosp_onscreen_key
 # portal is started on it, saveportal.py is the only one); it ends in world_stop
 testbus() {
   dbus-daemon --config-file=$T/data/bus.conf --nofork --print-address=1 --address=unix:path=$O/bus > $O/bus.txt 2>&1 & WBD=$!
-  for i in $(seq 50); do [ -s $O/bus.txt ] && break; sleep 0.1; done
+  await 30 test -s $O/bus.txt
   export DBUS_SESSION_BUS_ADDRESS=$(head -1 $O/bus.txt)
 }
 seen() { views "$P/" | grep -q " id/$1 "; }   # VIEW: shown in AHL Settings' window now

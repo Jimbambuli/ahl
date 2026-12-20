@@ -35,7 +35,7 @@ fake() {   # LOG [SERVICE]: the fake fprintd (devfake.py SERVICE; none: a bus wi
   rm -f $O/ctl $O/sysbus; mkfifo $O/ctl; FL=$O/$1
   python3 -I $B/devfake.py $O/sysbus $2 < $O/ctl > $FL 2>&1 & FP=$!
   exec 7> $O/ctl
-  for i in $(seq 100); do grep -q '^bus ' $FL && break; sleep 0.1; done
+  await 30 grep -q '^bus ' $FL
 }
 c() { echo "$*" >&7; sleep 0.3; }   # a command of the fake (devfake.py runs it on its main loop)
 mark() { N0=$(applog $P | wc -l); F0=$(wc -l < $FL); }
