@@ -119,7 +119,7 @@
 #          with an isolated process, a shared user id's two packages) start on dbus-daemon's standard session bus, which takes
 #          16 descriptors per message (a portal call passes one per path and forwarded descriptor, and stdin, stdout, stderr;
 #          none for a view of the data directory given by its name, layout.sh): no portal call fails, an app's passes at most
-#          8, every other at most 7 (AHL_BOX_TRACE: the calls in the roles' logs); every socket path in the data directory
+#          7 (a shared user id's too: its packages' data in one directory, R47), every other at most 7 (AHL_BOX_TRACE: the calls in the roles' logs); every socket path in the data directory
 #          the broker serves by its path has at most 107 bytes
 #   The session bus of every case is dbus-daemon's standard one (dbus-run-session without a configuration of its own).
 #   entries desktop entries through the session's DynamicLauncher portal (a fake one, tests/smoke/portalfake.py): an installation
@@ -591,6 +591,10 @@ case $C in
     chk "... its package cache under the new fingerprint (the packages parsed anew)" "[ -s $O/cache.txt ] && ! cmp -s $O/cache.txt $O/cache2.txt && cmp -s $O/cache2.txt $O/cache3.txt"
     chk "the starter app's new certificate: a system app's signature changed, its data retained (ReconcilePackageUtils)" "grep -aq 'System package $P signature changed; retaining data' $O/logcat2.txt && changed sig"
     chk "... the file of its data is kept after the update and at the next start" "grep -qx kept $O/marker2.txt && grep -qx kept $O/marker3.txt"
+    # (R47) the data an app and a shared user id's two packages wrote before the update: in their sandbox' root after it (real
+    # directories there, the broker's ce a link; a shared user id's in the uid's), their markers as they wrote them
+    chk "an app's and a shared user id's data written before the update: theirs after it and at the next start, in their sandbox' root: $(cat $O/moved2.txt | tr '\n' ';')" \
+      "[ \$(cat $O/moved2.txt $O/moved3.txt | grep -cE '^(iso[a-z0-9]+) link (io\.github\.jimbambuli\.ahl\.isoapp|uid-[0-9]+)/root/data/io\.github\.jimbambuli\.ahl\.\1 marker-io\.github\.jimbambuli\.ahl\.\1\$') = 6 ]"
     # SystemServer's boot dexopt (UpdatePackagesIfNeeded) as on a device after an OTA: at the first start (first-boot: the starter
     # app compiled into the global dalvik-cache) and after the update (boot-after-ota: every app checked again, the starter app's
     # new APK too; its code stays valid where its dex files are the same, as between the two builds here, which differ in their
@@ -698,8 +702,8 @@ $RH/Docs\" ] && grep -q \"device-world: folders: Documents is the desktop's\" $O
       "[ \$(grep -cE '^isoshare2? (ce|de|prof) link [^ ]+/root/(data|user_de/0|misc/profiles/cur/0)/io\.github\.jimbambuli\.ahl\.isoshare2? dir\$' $O/shared-data.txt) = 6 ] && [ \$(awk '{sub(/\/root\/.*/, \"\", \$4); print \$4}' $O/shared-data.txt | sort -u | wc -l) = 1 ]"
     chk "no portal call failed (the standard session bus: 16 descriptors per message)" "! grep -rq 'Portal call failed' $O/broker.log $O/home-log"
     chk "every portal call passed at most 16 descriptors (traced calls of every kind: at least 8)" "[ \$(grep -c . $O/fds.txt) -ge 8 ] && [ \$(sort -n $O/fds.txt | tail -1 | cut -d' ' -f1) -le 16 ]"
-    # an app's: its code read only in its /data's directory (R40), a shared user id's data and storage besides
-    chk "an app's sandbox at most 9 descriptors, every other at most 7; the views by name" "[ \$(awk '\$2 == \"app\"' $O/fds.txt | sort -n | tail -1 | cut -d' ' -f1) -le 9 ] && [ \$(awk '\$2 != \"app\"' $O/fds.txt | sort -n | tail -1 | cut -d' ' -f1) -le 7 ] && grep -q 'names [1-9]' $O/fds.txt"
+    # an app's: the registry by its name, the data of all packages of the sandbox in its directory (R47), its storage besides
+    chk "an app's sandbox at most 7 descriptors, every other at most 7; the views by name" "[ \$(awk '\$2 == \"app\"' $O/fds.txt | sort -n | tail -1 | cut -d' ' -f1) -le 7 ] && [ \$(awk '\$2 != \"app\"' $O/fds.txt | sort -n | tail -1 | cut -d' ' -f1) -le 7 ] && grep -q 'names [1-9]' $O/fds.txt"
     chk "every socket bound to a path in the data directory: at most 107 bytes, also with a data directory of 78" "[ -s $O/sockmax.txt ] && [ \$(cut -d' ' -f1 $O/sockmax.txt) -le 107 ] && [ \$(( 78 + \$(cut -d' ' -f2 $O/sockmax.txt) )) -le 107 ]";;
   pidns) bash $O/pidns.sh check $O || ok=1;;
   datapath) bash $O/datapath.sh check $O || ok=1;;

@@ -548,6 +548,15 @@ case $C in
     ls $AHL_SYS/system/package_cache > $O/cache$WS.txt 2>&1
     [ $C = update ] && echo kept > $AHL_APPS/$P/ce/update-marker   # a file of the app's own data
     cat $AHL_APPS/$P/ce/update-marker > $O/marker$WS.txt 2>&1
+    # an app's and a shared user id's packages' data: written by them before the update (their markers), their sandboxes
+    # started after it and at the next start (box.sh appzygote places an earlier layout's data in their root); where it is
+    # then, and what it holds
+    ns() { cat $AHL_LOG/io.github.jimbambuli.ahl.iso*.log 2> /dev/null | grep -a "NSP done $1 " | wc -l; }
+    k=$(ns fds); for p in isoapp isoshare isoshare2; do [ $C = update ] && sh package install -S $(stat -c %s $A/$p.apk) < $A/$p.apk >> $O/install.txt 2>&1
+      sh activity start-activity -W -n io.github.jimbambuli.ahl.$p/io.github.jimbambuli.ahl.isotest.NsProbe --es step $([ $C = update ] && echo mark || echo fds) >> $O/start.txt 2>&1; done
+    for i in $(seq 300); do [ $(ns $([ $C = update ] && echo mark || echo fds)) -ge $([ $C = update ] && echo 3 || echo $((k + 3))) ] && break; sleep 0.1; done
+    for p in isoapp isoshare isoshare2; do f=$AHL_APPS/io.github.jimbambuli.ahl.$p/ce; r=$(readlink -f $f)
+      echo "$p $([ -L $f ] && echo link || echo dir) ${r#$AHL_APPS/} $(cat $f/files/ns-marker 2>&1)"; done > $O/moved$WS.txt
     # the world runs until UserManagerService has written the user's state of this start (its fingerprint, which tells the
     # next start whether the system was updated: set when the user's unlock is complete, after PRE_BOOT_COMPLETED, where
     # UserController posts BOOT_COMPLETED; written 2 s later, WRITE_USER_DELAY); a world that ended before, as a device that
