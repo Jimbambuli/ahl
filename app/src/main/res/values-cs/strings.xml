@@ -271,6 +271,9 @@
     <string name="folders_next_start">Změna platí od příštího spuštění Androidu.</string>
     <string name="folders_text">Složky Download a Documents Androidu mohou být složkami plochy. Aplikace k souborům přistupují jen s oprávněními Androidu, přes jeho úložiště médií a výběr souborů. Po vypnutí zůstanou soubory ve složce plochy a Android má opět vlastní složku.</string>
     <string name="desktop_notifications_text">Oznámení aplikací se zobrazují jako oznámení pracovní plochy.</string>
+    <string name="splash_heading">Spuštění Androidu</string>
+    <string name="splash_screen">Úvodní obrazovka</string>
+    <string name="splash_screen_hint">Zobrazuje AHL a průběh spouštění od kliknutí až po otevření okna aplikace.</string>
     <string name="desktop_start">Pozadí a automatické spuštění</string>
     <string name="desktop_autostart_text">Dokud čekají budíky nebo úlohy aplikací, AHL se přidá do automatického spouštění pracovní plochy, aby se provedly po příštím přihlášení.</string>
     <string name="desktop_widgets">Widgety</string>

@@ -271,6 +271,9 @@
     <string name="folders_next_start">Изменение вступит в силу при следующем запуске Android.</string>
     <string name="folders_text">Папки Download и Documents в Android могут быть папками рабочего стола. Приложения получают доступ к файлам только с разрешениями Android, через его медиахранилище и средство выбора файлов. После отключения файлы остаются в папке рабочего стола, а у Android снова своя папка.</string>
     <string name="desktop_notifications_text">Уведомления приложений показываются как уведомления рабочего стола.</string>
+    <string name="splash_heading">Запуск Android</string>
+    <string name="splash_screen">Заставка</string>
+    <string name="splash_screen_hint">Показывает AHL и ход запуска от щелчка до открытия окна приложения.</string>
     <string name="desktop_start">Фоновый режим и автозапуск</string>
     <string name="desktop_autostart_text">Пока ждут будильники или задания приложений, AHL добавляет себя в автозапуск рабочего стола, чтобы они выполнились после следующего входа.</string>
     <string name="desktop_widgets">Виджеты</string>

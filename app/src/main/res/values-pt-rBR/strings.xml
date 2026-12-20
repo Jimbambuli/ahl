@@ -271,6 +271,9 @@
     <string name="folders_next_start">A mudança vale a partir da próxima inicialização do Android.</string>
     <string name="folders_text">As pastas Download e Documents do Android podem ser as da área de trabalho. Os apps só acessam os arquivos com as permissões do Android, pelo armazenamento de mídia e pelo seletor de arquivos. Desativado, os arquivos ficam na pasta da área de trabalho e o Android volta a ter a própria pasta.</string>
     <string name="desktop_notifications_text">As notificações dos apps aparecem como notificações da área de trabalho.</string>
+    <string name="splash_heading">Inicialização do Android</string>
+    <string name="splash_screen">Tela de abertura</string>
+    <string name="splash_screen_hint">Mostra o AHL e o progresso da inicialização, do clique até a janela do app abrir.</string>
     <string name="desktop_start">Segundo plano e inicialização automática</string>
     <string name="desktop_autostart_text">Enquanto alarmes ou tarefas de apps estiverem aguardando, o AHL se adiciona à inicialização automática da área de trabalho, para que sejam executados após o próximo login.</string>
     <string name="desktop_widgets">Widgets</string>

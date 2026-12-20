@@ -271,6 +271,9 @@
     <string name="folders_next_start">Зміна набуде чинності під час наступного запуску Android.</string>
     <string name="folders_text">Теки Download і Documents в Android можуть бути теками робочого столу. Застосунки отримують доступ до файлів лише з дозволами Android, через його медіасховище та вибір файлів. Після вимкнення файли залишаються в теці робочого столу, а Android знову має власну теку.</string>
     <string name="desktop_notifications_text">Сповіщення застосунків показуються як сповіщення робочого столу.</string>
+    <string name="splash_heading">Запуск Android</string>
+    <string name="splash_screen">Заставка</string>
+    <string name="splash_screen_hint">Показує AHL і перебіг запуску від клацання до відкриття вікна застосунку.</string>
     <string name="desktop_start">Фоновий режим та автозапуск</string>
     <string name="desktop_autostart_text">Поки чекають будильники або завдання застосунків, AHL додає себе в автозапуск робочого столу, щоб вони виконалися після наступного входу.</string>
     <string name="desktop_widgets">Віджети</string>

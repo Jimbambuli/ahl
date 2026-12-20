@@ -56,6 +56,16 @@ final class AppSettingsStore {
         return b == null ? null : b.getString("autostart");
     }
 
+    /** The splash screen while the world starts (ahl reads it before the start); null: not known (an older runtime). */
+    Boolean splash(String starter) {
+        Bundle b = call("get", starter, null);
+        return b == null || !b.containsKey("splash") ? null : (Boolean) !"off".equals(b.getString("splash"));
+    }
+
+    void splash(String starter, boolean on) {
+        put(starter, "splash", on ? null : "off");
+    }
+
     void background(String starter, boolean on) {
         put(starter, "background", on ? "1" : null);
     }

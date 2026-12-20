@@ -271,6 +271,9 @@
     <string name="folders_next_start">De wijziging geldt vanaf de volgende start van Android.</string>
     <string name="folders_text">De mappen Download en Documents van Android kunnen die van het bureaublad zijn. Apps bereiken de bestanden alleen met de rechten van Android, via de mediaopslag en de bestandskiezer. Uitgeschakeld blijven de bestanden in de map van het bureaublad en heeft Android weer een eigen map.</string>
     <string name="desktop_notifications_text">De meldingen van apps verschijnen als meldingen van het bureaublad.</string>
+    <string name="splash_heading">Starten van Android</string>
+    <string name="splash_screen">Opstartscherm</string>
+    <string name="splash_screen_hint">Toont AHL en de voortgang van het starten vanaf de klik tot het venster van de app opent.</string>
     <string name="desktop_start">Achtergrond en automatisch starten</string>
     <string name="desktop_autostart_text">Zolang alarmen of taken van apps wachten, zet AHL zichzelf in het automatisch starten van het bureaublad, zodat ze na de volgende aanmelding draaien.</string>
     <string name="desktop_widgets">Widgets</string>

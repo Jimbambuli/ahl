@@ -271,6 +271,9 @@
     <string name="folders_next_start">El cambio se aplica en el próximo inicio de Android.</string>
     <string name="folders_text">Las carpetas Download y Documents de Android pueden ser las del escritorio. Las apps acceden a sus archivos solo con los permisos de Android, a través de su almacenamiento multimedia y el selector de archivos. Desactivado, los archivos se quedan en la carpeta del escritorio y Android vuelve a tener su propia carpeta.</string>
     <string name="desktop_notifications_text">Las notificaciones de las apps aparecen como notificaciones del escritorio.</string>
+    <string name="splash_heading">Inicio de Android</string>
+    <string name="splash_screen">Pantalla de bienvenida</string>
+    <string name="splash_screen_hint">Muestra AHL y el progreso del inicio desde el clic hasta que se abre la ventana de la aplicación.</string>
     <string name="desktop_start">Segundo plano e inicio automático</string>
     <string name="desktop_autostart_text">Mientras haya alarmas o tareas de apps pendientes, AHL se añade al inicio automático del escritorio para que se ejecuten tras el próximo inicio de sesión.</string>
     <string name="desktop_widgets">Widgets</string>

@@ -16,7 +16,7 @@ import java.util.List;
 
 /** The page Desktop integration. */
 final class DesktopPage extends Page {
-    private LinearLayout menu, folders, start;
+    private LinearLayout menu, folders, splash, start;
 
     DesktopPage(MainActivity activity) {
         super(activity);
@@ -56,6 +56,10 @@ final class DesktopPage extends Page {
         Ui.android(a, notes, R.id.aosp_notifications, a.getString(R.string.notifications), null,
                 new Intent("android.settings.NOTIFICATION_SETTINGS"));
 
+        Ui.heading(column, R.string.splash_heading);
+        splash = Ui.card(column);
+        Ui.note(splash, a.getString(R.string.loading));
+
         Ui.heading(column, R.string.desktop_start);
         start = Ui.card(column);
         Ui.note(start, a.getString(R.string.loading));
@@ -80,6 +84,7 @@ final class DesktopPage extends Page {
             List<AppSettings> each = new ArrayList<>();
             for (Apps.App x : apps) each.add(a.settings.get(x.pkg()));
             Boolean background = a.settings.background(a.getPackageName());
+            Boolean splashOn = a.settings.splash(a.getPackageName());
             String autostart = a.settings.autostart(a.getPackageName());
             AppSettingsStore.Folder[] shared = a.settings.folders(a.getPackageName());
             a.ui.post(() -> {
@@ -108,6 +113,13 @@ final class DesktopPage extends Page {
                 else Ui.note(menu, a.getString(R.string.desktop_menu_text));
 
                 showFolders(shared);
+
+                splash.removeAllViews();
+                if (splashOn != null) {
+                    ((View) Ui.toggle(splash, a.getString(R.string.splash_screen), a.getString(R.string.splash_screen_hint), splashOn,
+                            on -> MainActivity.config.execute(() -> a.settings.splash(a.getPackageName(), on)))
+                            .getParent()).setId(R.id.splash_screen);
+                }
 
                 start.removeAllViews();
                 if (background != null) {

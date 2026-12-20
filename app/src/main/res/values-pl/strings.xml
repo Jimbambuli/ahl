@@ -271,6 +271,9 @@
     <string name="folders_next_start">Zmiana obowiązuje od następnego uruchomienia Androida.</string>
     <string name="folders_text">Foldery Download i Documents Androida mogą być folderami pulpitu. Aplikacje docierają do plików tylko z uprawnieniami Androida, przez jego magazyn multimediów i selektor plików. Po wyłączeniu pliki zostają w folderze pulpitu, a Android znów ma własny folder.</string>
     <string name="desktop_notifications_text">Powiadomienia aplikacji pojawiają się jako powiadomienia pulpitu.</string>
+    <string name="splash_heading">Uruchamianie Androida</string>
+    <string name="splash_screen">Ekran powitalny</string>
+    <string name="splash_screen_hint">Pokazuje AHL i postęp uruchamiania od kliknięcia aż do otwarcia okna aplikacji.</string>
     <string name="desktop_start">Tło i autostart</string>
     <string name="desktop_autostart_text">Dopóki czekają alarmy lub zadania aplikacji, AHL dodaje się do autostartu pulpitu, aby wykonały się po następnym zalogowaniu.</string>
     <string name="desktop_widgets">Widżety</string>
