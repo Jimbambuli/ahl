@@ -144,9 +144,12 @@ grep -E "FIX +: (video|pip)|hwc3-wayland: task $TP|desktop tasks: task $TP|pictu
 # the controls: a click shows them (WindowBar); the app's action (the row at the bottom); the full window (the middle)
 NA=$(grep -cE "FIX +: pip action" $L)
 if [ -n "$QH" ]; then
-  click $((QX + QW / 2)) $((QY + QH / 2)); sleep 1; shot pipmenu 3a8fc0
-  click $((QX + QW / 2)) $((QY + QH - 12)); waitfor "FIX +: pip action" 5 $((NA + 1))
-  click $((QX + QW / 2)) $((QY + QH / 2)); sleep 0.5; click $((QX + QW / 2)) $((QY + QH / 2)); waitfor "FIX +: video pip false" 10
+  click $((QX + QW / 2)) $((QY + QH / 2)); sleep 0.3
+  click $((QX + QW / 2)) $((QY + QH - 12)); waitfor "FIX +: pip action" 5 $((NA + 1)); shot pipmenu 3a8fc0
+  # the middle: the full window's button while the controls are shown (they go after 3.5 s, as WMShell's: shown again first)
+  ns=$(grep -c 'picture-in-picture controls shown' $O/broker.log); click $((QX + QW / 2)) $((QY + QH / 2)); sleep 0.5
+  [ $(grep -c 'picture-in-picture controls shown' $O/broker.log) -gt $ns ] && click $((QX + QW / 2)) $((QY + QH / 2))
+  waitfor "FIX +: video pip false" 10
 fi > /dev/null 2>&1
 sleep 2; read -r EX EY EW EH < <(at ${TP:-0})
 grep -E "picture-in-picture (controls|action|back)|FIX +: (pip|video pip)" $L $O/broker.log | cut -c1-240 >> $O/pip.txt
