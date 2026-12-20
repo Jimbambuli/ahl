@@ -390,9 +390,8 @@ struct WaylandFrameComposer::State {
         wp_viewport* viewport = nullptr;
         zxdg_toplevel_decoration_v1* decoration = nullptr;
         bool configured = false, activated = false, shown = false;
-        // a system dialog's place on the display at its window's last commit: its window follows Android's place of it
-        // (commit), so the dialog stays where it is on the desktop while its layers grow (its caption above it) or move
-        int32_t placedX = 0, placedY = 0;
+        // a system dialog's place and size on the display at its window's last commit
+        int32_t placedX = 0, placedY = 0, committedW = 0, committedH = 0;
         int32_t z = 0;           // the highest z of its layers in the last frame
         int64_t missingSince = 0;   // the first frame without layers of it, 0 while it has some
         // Android hides the task while it lives (no layers for kGoneAfterNs): its window stays with its last frame (its
@@ -493,6 +492,8 @@ struct WaylandFrameComposer::State {
     std::mutex mu;   // buffers, tasks, last; the event thread dispatches without it
     std::condition_variable released;
     std::map<ino_t, std::unique_ptr<Buffer>> buffers;
+    // the Buffers by wl_buffer: a release dispatched while its Buffer was dropped finds none
+    std::map<wl_buffer*, Buffer*> byWl;
     Buffer* last = nullptr;   // the client target of the last frame; none if that frame had no layer in it
     std::map<int32_t, std::unique_ptr<Task>> tasks;
     std::map<int64_t, std::unique_ptr<Plane>> planes;   // by layer
@@ -855,6 +856,7 @@ struct WaylandFrameComposer::State {
     Buffer* import(std::map<ino_t, std::unique_ptr<Buffer>>* cache, const cros_gralloc_handle* ch, bool opaque);
     void update(Plane* p, Layer* layer, std::vector<std::pair<int64_t, Buffer*>>* replaced);
     void dropSurface(Plane* p);
+    void dropBuffer(Buffer* b);
     void dropBuffers(Plane* p);
     void commit(Task* t);
     void createToplevel(Task* t, const std::string& title, const std::string& appId, xdg_toplevel* parentOf = nullptr);
@@ -1008,13 +1010,15 @@ const zxdg_toplevel_decoration_v1_listener kDecoration = {decorationConfigure};
 
 // ---- buffers
 
-void bufferRelease(void* data, wl_buffer*) {
-    auto* b = static_cast<State::Buffer*>(data);
+void bufferRelease(void* data, wl_buffer* wl) {
+    auto* st = static_cast<State*>(data);
     {
-        std::scoped_lock l(b->st->mu);
-        b->busy = false;
+        std::scoped_lock l(st->mu);
+        auto b = st->byWl.find(wl);
+        if (b == st->byWl.end()) return;
+        b->second->busy = false;
     }
-    b->st->released.notify_all();
+    st->released.notify_all();
 }
 const wl_buffer_listener kBuffer = {bufferRelease};
 
@@ -3176,7 +3180,8 @@ State::Buffer* State::import(std::map<ino_t, std::unique_ptr<Buffer>>* cache, co
     b->wl = zwp_linux_buffer_params_v1_create_immed(params, static_cast<int32_t>(ch->width), static_cast<int32_t>(ch->height),
                                                     opaque ? opaqueFormat(ch->format) : ch->format, 0);
     zwp_linux_buffer_params_v1_destroy(params);
-    wl_buffer_add_listener(b->wl, &kBuffer, b.get());
+    byWl[b->wl] = b.get();
+    wl_buffer_add_listener(b->wl, &kBuffer, this);
     return b.get();
 }
 
@@ -3192,8 +3197,13 @@ void State::dropSurface(Plane* p) {
     p->dirty = true;
 }
 
+void State::dropBuffer(Buffer* b) {
+    byWl.erase(b->wl);
+    wl_buffer_destroy(b->wl);
+}
+
 void State::dropBuffers(Plane* p) {
-    for (auto& [inode, b] : p->buffers) wl_buffer_destroy(b->wl);
+    for (auto& [inode, b] : p->buffers) dropBuffer(b.get());
     p->buffers.clear();
     p->current = p->attached = nullptr;
 }
@@ -3394,18 +3404,15 @@ void State::commit(Task* t) {
         wl_surface_set_input_region(t->surface, in);
         wl_region_destroy(in);
     } else {
-        // a system dialog's window moves on the desktop as its place on the display moved since its last commit (the
-        // attach's offset, wl_surface version 4: the compositor moves the window by it), so the dialog's pixels stay where
-        // the desktop has them while its bounds grow at the top or left (the broker's caption above the dialog, G10) or
-        // Android moves it (its animations; Mutter 51 applies an offset only with a new window geometry, a size: it leaves
-        // the window where it is for a move alone); a task's window is placed by the desktop alone, a popup by its positioner
+        // a system dialog's window that changes its size moves by its move on the display (the attach's offset), so its
+        // pixels stay while its caption grows it at the top (G10); a move alone is the desktop's to make (G10 b)
         int32_t dx = 0, dy = 0;
-        if (t->system() && t->shown && t->popup == nullptr) {
+        if (t->system() && t->shown && t->popup == nullptr && (t->w != t->committedW || t->h != t->committedH)) {
             dx = static_cast<int32_t>(std::lround(t->x / scale) - std::lround(t->placedX / scale));
             dy = static_cast<int32_t>(std::lround(t->y / scale) - std::lround(t->placedY / scale));
             if (dx != 0 || dy != 0) ALOGI("hwc3-wayland: task %d: moved by %d,%d on the desktop, as on the display", t->id, dx, dy);
         }
-        t->placedX = t->x, t->placedY = t->y;
+        t->placedX = t->x, t->placedY = t->y, t->committedW = t->w, t->committedH = t->h;
         wl_surface_attach(t->surface, clear.wl, dx, dy);
         wp_viewport_set_source(t->viewport, wl_fixed_from_int(-1), wl_fixed_from_int(-1), wl_fixed_from_int(-1), wl_fixed_from_int(-1));
         wp_viewport_set_destination(t->viewport, logical(t->w), logical(t->h));
@@ -3815,7 +3822,7 @@ HWC3::Error WaylandFrameComposer::presentDisplay(
                 ++it;
                 continue;
             }
-            wl_buffer_destroy(b->wl);
+            s.dropBuffer(b);
             it = p->buffers.erase(it);
         }
     }

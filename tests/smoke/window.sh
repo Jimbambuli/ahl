@@ -371,8 +371,8 @@ if [ $C = mutter ] && [ -n "$SW" ]; then
   read -r KX KY KW KR <<< "$CA1"
   # the dialog stays where the desktop placed it (G10 b): Mutter centred the window as it came (its height H0 then), the
   # dialog's frame FT + CH below its top; the caption that grows the window at its top moves the window up by as much (the
-  # bridge's attach offset with the new size). Android's animation of the dialog moves it on the display by some pixels; Mutter
-  # does not move a window by an offset without a new size ("Attach-initiated move without a new geometry ... unimplemented")
+  # bridge's attach offset with the new size). Android's animation moves the dialog on the display, the window only by what of
+  # it falls into the frame where the caption grows it
   read -r Y0 H0 <<< "$(grep -oE "hwc3-wayland: task $SW: xdg_toplevel \"[^\"]*\" app id android for [0-9]+,[0-9]+ [0-9]+x[0-9]+" $L | head -1 | sed -E 's/.* [0-9]+,([0-9]+) [0-9]+x([0-9]+)$/\1 \2/')"
   FEXP=$(( (1400 - ${H0:-0}) / 2 + ${FT:-0} + ${CH:-0} ))   # the dialog's frame on the screen
   if [ -n "$KR" ]; then   # a drag on the caption by -100,-50 (25 steps of 16 ms)

@@ -54,7 +54,7 @@ if [ "$3" = world ]; then   # the world, without the capabilities of the namespa
 fi
 if [ "$3" != in ]; then   # a user namespace with our uid and a network namespace of its own; the router in another one
   O=$(mkdir -p $2 && readlink -f $2); rm -f $O/summary.txt
-  nice -n 19 timeout 280 unshare -n -U --map-user=$(id -u) --map-group=$(id -g) --keep-caps bash $(readlink -f $0) "$1" $O in; r=$?
+  DGRAM_QLEN=$(cat /proc/sys/net/unix/max_dgram_qlen) nice -n 19 timeout 280 unshare -n -U --map-user=$(id -u) --map-group=$(id -g) --keep-caps bash $(readlink -f $0) "$1" $O in; r=$?
   [ -s $O/summary.txt ] || { echo "FAIL the test ended early (rc $r)" >> $O/summary.txt; r=1; }
   { cat $O/net.txt; cat $O/netsrv.log; tail -5 $O/mdns.log; } > $O/net-log.txt 2>/dev/null
   exit $r
@@ -62,6 +62,7 @@ fi
 # --- inside: the namespaces
 O=$2; B=$(readlink -f $1)/broker
 ip link set lo up
+echo $DGRAM_QLEN > /proc/sys/net/unix/max_dgram_qlen   # as the desktop's: logd's socket takes as many lines (liblog drops one when it is full)
 unshare -n sleep 600 & RP=$!
 for i in $(seq 50); do [ "$(readlink /proc/$RP/ns/net)" != "$(readlink /proc/self/ns/net)" ] && break; sleep 0.1; done
 ip link add eth0 type veth peer name eth0r netns $RP

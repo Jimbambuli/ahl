@@ -7,7 +7,7 @@
 //     (getaddrinfo, gethostbyname, res_nsend over libnetd_client): made as init's sockets of every service, ahl_init_sockets)
 //   get_network_context    netd's NetworkController::getNetworkContext without fwmarks: a lookup without a network
 //     (NETID_UNSET) goes to the default network, whose netId the broker writes as netd would know it from
-//     ConnectivityService (networkSetDefault): NETDIR/networks, first line "default NETID" (ahl.NetworkAgents). No marks:
+//     ConnectivityService (networkSetDefault): NETDIR/networks, first line "default NETID" (ahl.StandIns.Netd). No marks:
 //     Linux routes by the desktop's tables, the sockets stay unmarked (MARK_UNSET, res_send.cpp sets none then)
 //   check_calling_permission  the caller's uid instead of IPermissionController: system uids (below the first app uid)
 //     hold NETWORK_STACK, MAINLINE_NETWORK_STACK and CONNECTIVITY_USE_RESTRICTED_NETWORKS on a device, apps do not
