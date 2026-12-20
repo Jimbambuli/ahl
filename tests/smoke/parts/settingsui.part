@@ -1,7 +1,4 @@
-# smoke part settingsui: AHL Settings' pages (settingsui.sh, a KWin test session; owner 19.12.2026, R32: part A of its new
-# structure): every page opens, wide (two panes) and narrow (one after the other), with a screenshot each; every row of
-# Android's own pages starts that page; the keyboard alone opens a page. Needs AHL Settings' APK: AHL_SETTINGS_APK.
-# build sources it in its group in the order of `order`; part() runs it under guard (limit: its bound in s, default 300)
+# smoke part settingsui: AHL Settings' pages (settingsui.sh, KWin test session; R32). Needs AHL_SETTINGS_APK.
 group=2
 order=429
 limit=600
