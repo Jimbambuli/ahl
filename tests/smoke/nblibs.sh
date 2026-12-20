@@ -14,6 +14,10 @@
 # library path (a split's or a plugin's, Chrome's split_on_demand: the linker permits only /data there, by the file's real
 # path), from the APK, from the native library directory and from the app's files directory:
 #  - libdirx (kept in the APK) from the APK and the files directory; libdirxe (extractNativeLibs=true) from all three.
+# Its line "DATADIR ...": its data directories by the device's paths are directories. libdirxe's line "OTHER ...": libdirx's
+# code as a dynamite module's user has it (createPackageContext with its code, D2 of 20.12.2026): its APK by its path in the
+# context's resources (no "Failed to open APK"), libprobe from it through libdirx's class loader; /data/app and its ~~
+# directory are not listed, libdirx's code directory is (as on a device).
 # Build.SUPPORTED_ABIS and the app's flag stay as AOSP has them.
 # usage: nblibs.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
@@ -27,18 +31,21 @@ sess() {
   for a; do sh package install-write -S $(stat -c %s $a) $sid $(basename $a) - < $a; done >> $O/install-$n.txt 2>&1
   sh package install-commit $sid >> $O/install-$n.txt 2>&1
 }
-# run NAME PACKAGE: the app started, its line in OUTDIR/NAME.txt; its code directory (on the host, AHL_REG) in OUTDIR/NAME.dir
+# run NAME PACKAGE [OTHER]: the app started, its line in OUTDIR/NAME.txt; its code directory (on the host, AHL_REG) in OUTDIR/NAME.dir
 run() {
   local k=$(applog $2 | grep -ac 'LIBDIR ')
-  start $1 $2/io.github.jimbambuli.ahl.libdir.Main --ez io.github.jimbambuli.ahl.libdir.data true   # the same class in all packages
+  start $1 $2/io.github.jimbambuli.ahl.libdir.Main --ez io.github.jimbambuli.ahl.libdir.data true ${3:+--es io.github.jimbambuli.ahl.libdir.other $3}   # the same class in all packages
   for i in $(seq 300); do [ $(applog $2 | grep -ac 'LIBDIR ') -gt $k ] && break; sleep 0.1; done
   applog $2 | grep -a 'LIBDIR ' | tail -1 | sed 's/.*LIBDIR //' > $O/$1.txt
   applog $2 | grep -a 'LIBLOAD ' | tail -1 | sed 's/.*LIBLOAD //' > $O/$1.load
+  applog $2 | grep -a 'DATADIR ' | tail -1 | sed 's/.*DATADIR //' > $O/$1.data
+  applog $2 | grep -a 'OTHER ' | tail -1 | sed 's/.*OTHER //' > $O/$1.other
   codedir $2 > $O/$1.dir; cp -r $(cat $O/$1.dir)/lib $O/$1-lib 2>/dev/null
 }
 codedir() { local p=$(sh package path $1 | sed -n 's#^package:/data/app/\(.*\)/base.apk$#\1#p'); [ -n "$p" ] && echo $AHL_REG/$p; }
 sess x86 $B/libdirx.apk; run x86 $PX
-sess xe $B/libdirxe.apk; run xe $PXE
+sess xe $B/libdirxe.apk; run xe $PXE $PX
+applog $PXE | grep -a 'Failed to open APK\|failed to add asset path' > $O/xe-apkfail.txt
 sess base $B/libdir_base.apk; codedir $P > $O/base.dir
 sess split -p $P $B/libdir_arm64.apk; run v1 $P
 sess update $B/libdir2_base.apk $B/libdir2_arm64.apk; run v2 $P
@@ -56,6 +63,9 @@ chk "an x86_64 library the app extracts (extractNativeLibs=true) is in its nativ
   "grep -q '^Success' $O/install-xe.txt && grep -qE '^flag extract abis [^ ]+ dir (/data/app/[^ ]+/lib/x86_64) files liblibdir.so,libprobe.so build x86_64 v1 from \\1/liblibdir.so$' $O/xe.txt"
 chk "libprobe through the class loader of its own from the APK, the native library directory and the files directory: $(cat $O/xe.load)" \
   "[ \"\$(cat $O/xe.load)\" = 'apk ok | dir ok | data ok' ]"
+chk "its data directories by the device's paths are directories: $(cat $O/xe.data)" "[ \"\$(cat $O/xe.data)\" = '/data/data dir /data/user/0 dir /data/user_de/0 dir' ]"
+chk "another package's code (libdirx: createPackageContext with its code): its APK in the resources, its libprobe through its class loader; /data/app and its ~~ directory not listed, the package's directory listed: $(cat $O/xe.other)" \
+  "[ \"\$(cat $O/xe.other)\" = 'res ok | lib ok | list app none | list tilde none | list pkg listed' ] && [ ! -s $O/xe-apkfail.txt ]"
 chk "the device's ABI list is AOSP's (x86_64 first, the bridge's arm64-v8a after it): $abis" "[ '$abis' = x86_64,arm64-v8a ]"
 chk "an arm64 library the app keeps in its ABI split (added to its base by a session that inherits it) is extracted into its native library directory and loads from there: $(cat $O/v1.txt)" \
   "grep -q '^Success' $O/install-base.txt && grep -q '^Success' $O/install-split.txt && grep -qE '^flag keep abis x86_64,arm64-v8a dir (/data/app/[^ ]+/lib/arm64) files liblibdir.so build arm64 v1 from \\1/liblibdir.so$' $O/v1.txt"
