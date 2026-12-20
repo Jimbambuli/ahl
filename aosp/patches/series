@@ -100,3 +100,5 @@ frameworks/native frameworks-native-0046-rpc-a-forwarded-binder-that-comes-back-
 frameworks/native frameworks-native-0047-rpc-threads-end-joined.diff
 external/wayland-protocols external-wayland-protocols-0001-pointer-gestures-version-3-with-hold.diff
 frameworks/native frameworks-native-0048-inputflinger-reader-listener-of-the-event-hub-library.diff
+system/logging system-logging-0001-liblog-a-full-logd-socket-is-waited-for.diff
+bionic bionic-0002-async-safe-a-full-logd-socket-is-waited-for.diff

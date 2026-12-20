@@ -1,0 +1,74 @@
+liblog: a full logd socket is waited for, not dropped at once
+
+logd's datagram socket takes net.unix.max_dgram_qlen lines, which init.rc
+sets to 2400. Where the desktop leaves the kernel's 10 (no systemd-sysctl),
+and a sandbox cannot set it, a burst of a few lines filled it and liblog
+dropped the rest. A writer now waits until logd takes the line, at most one
+second; after a wait that ran out it drops at once, as before, until a line
+is taken again.
+
+diff --git a/liblog/logd_writer.cpp b/liblog/logd_writer.cpp
+index 0910fc0..e3b89f9 100644
+--- a/liblog/logd_writer.cpp
++++ b/liblog/logd_writer.cpp
+@@ -112,6 +112,37 @@ class LogdSocket {
+   bool blocking_;
+ };
+ 
++// logd's socket holds net.unix.max_dgram_qlen lines (init.rc: 2400; a desktop may leave the kernel's 10):
++// a full one is waited for, at most kFullWaitMs, unless a wait ran out with no line taken since.
++static constexpr int kFullWaitMs = 1000;
++static std::atomic<bool> logd_stalled;
++
++static ssize_t WriteWhenTaken(int sock, const struct iovec* vec, size_t nr) {
++  struct timespec start = {};
++  for (;;) {
++    ssize_t ret = TEMP_FAILURE_RETRY(writev(sock, vec, nr));
++    if (ret >= 0) {
++      if (logd_stalled.load(std::memory_order_relaxed)) {
++        logd_stalled.store(false, std::memory_order_relaxed);
++      }
++      return ret;
++    }
++    if (errno != EAGAIN || logd_stalled.load(std::memory_order_relaxed)) return ret;
++    struct timespec now;
++    clock_gettime(CLOCK_MONOTONIC, &now);
++    if (start.tv_sec == 0 && start.tv_nsec == 0) start = now;
++    long left = kFullWaitMs - ((now.tv_sec - start.tv_sec) * 1000 +
++                               (now.tv_nsec - start.tv_nsec) / 1000000);
++    if (left <= 0) {
++      logd_stalled.store(true, std::memory_order_relaxed);
++      errno = EAGAIN;
++      return -1;
++    }
++    struct pollfd p = {sock, POLLOUT, 0};
++    if (TEMP_FAILURE_RETRY(poll(&p, 1, static_cast<int>(left))) < 0) return -1;
++  }
++}
++
+ void LogdClose() {
+   LogdSocket::BlockingSocket().Close();
+   LogdSocket::NonBlockingSocket().Close();
+@@ -162,7 +193,7 @@ int LogdWrite(log_id_t logId, const struct timespec* ts, const struct iovec* vec
+     newVec[headerLength].iov_base = &buffer;
+     newVec[headerLength].iov_len = sizeof(buffer);
+ 
+-    ret = TEMP_FAILURE_RETRY(writev(logd_socket.sock(), newVec, 2));
++    ret = WriteWhenTaken(logd_socket.sock(), newVec, 2);
+     if (ret != (ssize_t)(sizeof(header) + sizeof(buffer))) {
+       dropped.fetch_add(snapshot, std::memory_order_relaxed);
+     }
+@@ -185,11 +216,11 @@ int LogdWrite(log_id_t logId, const struct timespec* ts, const struct iovec* vec
+ 
+   // EAGAIN occurs if logd is overloaded, other errors indicate that something went wrong with
+   // the connection, so we reset it and try again.
+-  ret = TEMP_FAILURE_RETRY(writev(logd_socket.sock(), newVec, i));
++  ret = WriteWhenTaken(logd_socket.sock(), newVec, i);
+   if (ret < 0 && errno != EAGAIN) {
+     logd_socket.Reconnect();
+ 
+-    ret = TEMP_FAILURE_RETRY(writev(logd_socket.sock(), newVec, i));
++    ret = WriteWhenTaken(logd_socket.sock(), newVec, i);
+   }
+ 
+   if (ret < 0) {
