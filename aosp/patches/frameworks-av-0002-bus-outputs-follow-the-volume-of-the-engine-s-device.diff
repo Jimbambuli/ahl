@@ -1,3 +1,10 @@
+AudioPolicyManager: bus outputs follow the volume of the engine's device
+
+An output on buses only (one rendering a dynamic policy mix) took the volume
+index of the bus device, which the volume keys never change. Take the index
+of the devices the engine selects for the curves' attributes, unless the
+engine selects a bus itself.
+
 diff --git a/services/audiopolicy/managerdefault/AudioPolicyManager.cpp b/services/audiopolicy/managerdefault/AudioPolicyManager.cpp
 --- a/services/audiopolicy/managerdefault/AudioPolicyManager.cpp
 +++ b/services/audiopolicy/managerdefault/AudioPolicyManager.cpp
@@ -93,13 +100,12 @@ diff --git a/services/audiopolicy/managerdefault/AudioPolicyManager.cpp b/servic
 diff --git a/services/audiopolicy/managerdefault/AudioPolicyManager.h b/services/audiopolicy/managerdefault/AudioPolicyManager.h
 --- a/services/audiopolicy/managerdefault/AudioPolicyManager.h
 +++ b/services/audiopolicy/managerdefault/AudioPolicyManager.h
-@@ -693,6 +693,11 @@
+@@ -693,6 +693,10 @@
          int rescaleVolumeIndex(int srcIndex,
                                 VolumeSource fromVolumeSource,
                                 VolumeSource toVolumeSource);
-+        // the devices whose volume index applies to an output on deviceTypes: for an output on
-+        // buses only (one rendering a dynamic policy mix, say) the devices the engine selects for
-+        // the curves' attributes, unless the engine selects a bus itself; else deviceTypes
++        // the devices whose volume index applies to an output on deviceTypes: for one on buses
++        // only, those the engine selects, unless that is a bus itself
 +        DeviceTypeSet getVolumeDeviceTypes(IVolumeCurves &curves,
 +                                           const DeviceTypeSet& deviceTypes);
          // check that volume change is permitted, compute and send new volume to audio hardware
