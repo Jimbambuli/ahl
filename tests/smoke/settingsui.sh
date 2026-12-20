@@ -18,7 +18,7 @@ LINKS="input:aosp_physical_keyboard:com.android.settings input:aosp_onscreen_key
   privacy:aosp_privacy:com.android.(settings|permissioncontroller) privacy:aosp_autofill:com.android.settings
   desktop:aosp_links:com.android.settings desktop:aosp_notifications:com.android.settings
   app:app_info:com.android.settings app:change_permissions:com.android.permissioncontroller app:notifications:com.android.settings
-  troubleshooting:aosp_developer:com.android.settings"
+  troubleshooting:aosp_device_info:com.android.settings"
 
 seen() { views "$P/" | grep -q " id/$1 "; }   # VIEW: shown in AHL Settings' window now
 waitany() { local i; for i in $(seq $(( ${2:-10} * 5 ))); do views . | grep -qE " (android:)?id/$1 " && return 0; sleep 0.2; done; return 1; }   # VIEW [S]: in any window (a dialog's)
@@ -32,7 +32,7 @@ shot() {   # NAME: the screen cut to the window (KWin's place differs from Andro
 }
 # tap a row, scrolling the page first if it lies below the window
 taprow() {   # VIEW
-  local v f; v=$(views "$P/" | python3 -I $B/viewdump.py --pick id/$1) || { echo "tap $1: no such view" >> $O/drive.txt; return 1; }
+  local v f; v=$(views "$P/" | python3 -I $B/viewdump.py --pick id/$1) || { echo "tap $1: no such view" >> $O/drive.txt; views "$P/" > $O/views-missing-$1.txt 2>&1; cp $O/views.zip $O/views-missing-$1.zip; return 1; }
   f=($(frame)); set -- $1 $v
   for i in 1 2 3 4 5 6; do [ $3 -lt $(( ${f[3]} - 40 )) ] && break
     sh input swipe $2 $(( ${f[3]} - 60 )) $2 $(( ${f[1]} + 200 )) 400 >> $O/drive.txt 2>&1; sleep 0.8
@@ -102,13 +102,13 @@ open_page performance; for i in $(seq 30); do n=0; for v in $VALUES; do seen val
 for v in $VALUES; do seen value_$v && echo "value $v" >> $O/values.txt; done
 shot perf-performance
 # a crash with its stack: perftest crashes (its main thread throws), the page lists it, its row shows the stack
-sh activity start-activity -n $PF/.Main --ez crash true >> $O/drive.txt 2>&1; waitfor 'perftest: the crash asked for' 20; sleep 2
+sh activity force-stop $PF >> $O/drive.txt 2>&1; sh activity start-activity -n $PF/.Main --ez crash true >> $O/drive.txt 2>&1; waitfor 'perftest: the crash asked for' 20; sleep 2
 # personal data in the app's log, for the report: the user's name, a home path, an e-mail address
 echo "12-20 00:00:00.000  1  1 I perftest: personal $USER /home/$USER/Documents $HOME/private someone.private@example.org" >> $WL/$PF.log
 sh activity start-activity -n $PF/.Main >> $O/drive.txt 2>&1; sleep 2
 window trouble 1200x900
 open_page troubleshooting
-waitview crash_first 15 && echo "crash listed" >> $O/steps.txt
+waitview crash_first 15; views "$P/" > $O/views-troubleshooting.txt && echo "crash listed" >> $O/steps.txt
 taprow crash_first && waitany crash_stack 10 && echo "crash stack" >> $O/steps.txt
 shot wide-crash; key 4; sleep 1
 seen log_text && echo "log shown" >> $O/steps.txt
