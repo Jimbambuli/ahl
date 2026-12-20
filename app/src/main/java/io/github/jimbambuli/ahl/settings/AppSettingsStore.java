@@ -18,8 +18,7 @@ final class AppSettingsStore {
     AppSettings get(String pkg) {
         Bundle b = call("get", pkg, null);
         if (b == null) return null;
-        String sdk = b.getString("sdk");
-        return new AppSettings(sdk == null ? 0 : Integer.parseInt(sdk), b.getString("mouse") != null,
+        return new AppSettings(b.getString("mouse") != null,
                 !"0".equals(b.getString("gestures")),
                 (Boolean) b.get("menu_entry"), b.getBoolean("preparing"), b.getString("bar"), b.getString("backswipe") != null,
                 b.getString("backkey"));
@@ -55,6 +54,16 @@ final class AppSettingsStore {
     String autostart(String starter) {
         Bundle b = call("get", starter, null);
         return b == null ? null : b.getString("autostart");
+    }
+
+    /** The splash screen while the world starts (ahl reads it before the start); null: not known (an older runtime). */
+    Boolean splash(String starter) {
+        Bundle b = call("get", starter, null);
+        return b == null || !b.containsKey("splash") ? null : (Boolean) !"off".equals(b.getString("splash"));
+    }
+
+    void splash(String starter, boolean on) {
+        put(starter, "splash", on ? null : "off");
     }
 
     void background(String starter, boolean on) {

@@ -35,8 +35,6 @@
     <string name="bar_back">Com botão Voltar</string>
     <string name="bar_system">Do sistema</string>
     <string name="bar_nav">Do sistema + barra de navegação</string>
-    <string name="android_version">Versão do Android</string>
-    <string name="sdk_standard">Padrão</string>
     <string name="mouse_as_touch">Mouse como toque</string>
     <string name="mouse_gestures">Atalhos do mouse como gestos de toque</string>
     <string name="mouse_gestures_hint">Ctrl + roda amplia com dois dedos, Ctrl + Shift + roda os gira, em torno do ponteiro. Desativado: o app recebe a roda.</string>
@@ -50,7 +48,7 @@
     <string name="setting_up">Baixando…</string>
     <string name="cannot_setup">Não foi possível configurar %1$s: %2$s</string>
     <string name="setup_aurora_q">Configurar o Aurora Store?</string>
-    <string name="setup_aurora_text">A Aurora Store é baixada do F-Droid, verificada com o certificado de assinatura da Aurora OSS e instalada.</string>
+    <string name="setup_aurora_text">A Aurora Store é baixada na versão mais recente a partir dos lançamentos da Aurora OSS no GitLab, verificada com o certificado de assinatura da Aurora OSS e instalada.</string>
     <string name="setup_microg_q">Configurar o microG?</string>
     <string name="setup_microg_text">GmsCore e microG Companion são baixados do repositório do microG, verificados e instalados.</string>
     <string name="set_up">Configurar</string>
@@ -273,6 +271,9 @@
     <string name="folders_next_start">A mudança vale a partir da próxima inicialização do Android.</string>
     <string name="folders_text">As pastas Download e Documents do Android podem ser as da área de trabalho. Os apps só acessam os arquivos com as permissões do Android, pelo armazenamento de mídia e pelo seletor de arquivos. Desativado, os arquivos ficam na pasta da área de trabalho e o Android volta a ter a própria pasta.</string>
     <string name="desktop_notifications_text">As notificações dos apps aparecem como notificações da área de trabalho.</string>
+    <string name="splash_heading">Inicialização do Android</string>
+    <string name="splash_screen">Tela de abertura</string>
+    <string name="splash_screen_hint">Mostra o AHL e o progresso da inicialização, do clique até a janela do app abrir.</string>
     <string name="desktop_start">Segundo plano e inicialização automática</string>
     <string name="desktop_autostart_text">Enquanto alarmes ou tarefas de apps estiverem aguardando, o AHL se adiciona à inicialização automática da área de trabalho, para que sejam executados após o próximo login.</string>
     <string name="desktop_widgets">Widgets</string>
