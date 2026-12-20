@@ -1,0 +1,13 @@
+# smoke part settingsui: AHL Settings' pages (settingsui.sh, a KWin test session; owner 19.12.2026, R32: part A of its new
+# structure): every page opens, wide (two panes) and narrow (one after the other), with a screenshot each; every row of
+# Android's own pages starts that page; the keyboard alone opens a page. Needs AHL Settings' APK: AHL_SETTINGS_APK.
+# build sources it in its group in the order of `order`; part() runs it under guard (limit: its bound in s, default 300)
+group=2
+order=429
+limit=600
+files="settingsui.sh viewdump.py world.sh"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-settingsui
+  if guard $O env bash $TREE/broker/settingsui.sh $TREE $O > $O.txt 2>&1; then echo "settingsui ok $(( $(date +%s)-T0 )) s ($O)"
+  else echo "settingsui FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed settingsui; fi
+}

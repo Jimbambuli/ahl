@@ -25,6 +25,12 @@ final class Autostart {
     private static final Path ENTRY = Paths.get("/data/system/autostart-entry"), REFUSED = Paths.get("/data/system/autostart-refused");
     private static Boolean wanted;   // this class; the last one set by this broker
 
+    /** The entry's state for AHL Settings (AppConfig get of the starter): entry (it stands), refused (the desktop's portal
+     *  said no; asked again when the user switches the services on), none. Only read. */
+    static String state() {
+        return Files.exists(ENTRY) ? "entry" : Files.exists(REFUSED) ? "refused" : "none";
+    }
+
     /** The entry stands (true) or goes (false); now when the broker ends (sync), else on a thread of its own (D-Bus may be slow). */
     static void set(boolean on, boolean background, boolean sync) {
         synchronized (Autostart.class) {
