@@ -48,7 +48,7 @@
     <string name="setting_up">正在下载…</string>
     <string name="cannot_setup">无法设置 %1$s：%2$s</string>
     <string name="setup_aurora_q">设置 Aurora Store？</string>
-    <string name="setup_aurora_text">Aurora Store 从 F-Droid 下载，用 Aurora OSS 的签名证书校验后安装。</string>
+    <string name="setup_aurora_text">Aurora Store 从 Aurora OSS 在 GitLab 上的发布下载最新版本，用 Aurora OSS 的签名证书校验后安装。</string>
     <string name="setup_microg_q">设置 microG？</string>
     <string name="setup_microg_text">GmsCore 和 microG Companion 从 microG 仓库下载，校验后安装。</string>
     <string name="set_up">设置</string>

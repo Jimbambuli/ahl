@@ -48,7 +48,7 @@
     <string name="setting_up">Downloading…</string>
     <string name="cannot_setup">Cannot set up %1$s: %2$s</string>
     <string name="setup_aurora_q">Set up Aurora Store?</string>
-    <string name="setup_aurora_text">Aurora Store is downloaded from F-Droid, checked against Aurora OSS\'s signing certificate and installed.</string>
+    <string name="setup_aurora_text">Aurora Store is downloaded in its newest version from Aurora OSS\'s releases on GitLab, checked against Aurora OSS\'s signing certificate and installed.</string>
     <string name="setup_microg_q">Set up microG?</string>
     <string name="setup_microg_text">GmsCore and microG Companion are downloaded from the microG repository, checked and installed.</string>
     <string name="set_up">Set up</string>

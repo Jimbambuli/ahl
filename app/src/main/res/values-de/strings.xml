@@ -48,7 +48,7 @@
     <string name="setting_up">Wird heruntergeladen…</string>
     <string name="cannot_setup">%1$s kann nicht eingerichtet werden: %2$s</string>
     <string name="setup_aurora_q">Aurora Store einrichten?</string>
-    <string name="setup_aurora_text">Aurora Store wird von F-Droid heruntergeladen, mit dem Signaturzertifikat von Aurora OSS geprüft und installiert.</string>
+    <string name="setup_aurora_text">Aurora Store wird in der neuesten Version aus den Releases von Aurora OSS auf GitLab heruntergeladen, mit dem Signaturzertifikat von Aurora OSS geprüft und installiert.</string>
     <string name="setup_microg_q">microG einrichten?</string>
     <string name="setup_microg_text">GmsCore und microG Companion werden aus dem microG-Repository heruntergeladen, geprüft und installiert.</string>
     <string name="set_up">Einrichten</string>

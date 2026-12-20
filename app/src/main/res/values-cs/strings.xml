@@ -48,7 +48,7 @@
     <string name="setting_up">Stahování…</string>
     <string name="cannot_setup">%1$s nelze nastavit: %2$s</string>
     <string name="setup_aurora_q">Nastavit Aurora Store?</string>
-    <string name="setup_aurora_text">Aurora Store se stáhne z F-Droid, zkontroluje se podpisovým certifikátem Aurora OSS a nainstaluje se.</string>
+    <string name="setup_aurora_text">Aurora Store se stáhne v nejnovější verzi z vydání Aurora OSS na GitLabu, zkontroluje se podpisovým certifikátem Aurora OSS a nainstaluje se.</string>
     <string name="setup_microg_q">Nastavit microG?</string>
     <string name="setup_microg_text">GmsCore a microG Companion se stáhnou z úložiště microG, zkontrolují se a nainstalují.</string>
     <string name="set_up">Nastavit</string>

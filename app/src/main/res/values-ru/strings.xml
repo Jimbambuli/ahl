@@ -48,7 +48,7 @@
     <string name="setting_up">Загрузка…</string>
     <string name="cannot_setup">Не удалось настроить %1$s: %2$s</string>
     <string name="setup_aurora_q">Настроить Aurora Store?</string>
-    <string name="setup_aurora_text">Aurora Store загружается из F-Droid, проверяется сертификатом подписи Aurora OSS и устанавливается.</string>
+    <string name="setup_aurora_text">Aurora Store загружается в новейшей версии из релизов Aurora OSS на GitLab, проверяется сертификатом подписи Aurora OSS и устанавливается.</string>
     <string name="setup_microg_q">Настроить microG?</string>
     <string name="setup_microg_text">GmsCore и microG Companion загружаются из репозитория microG, проверяются и устанавливаются.</string>
     <string name="set_up">Настроить</string>
