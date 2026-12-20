@@ -93,9 +93,10 @@ world_start() {   # [BWRAP-ARGS...]: the world (and the desktop session's KWin);
     [ -z "$AHL_WORLD_IN" ] || $AHL_WORLD_IN &   # a part'"'"'s driver beside the broker (world_start --setenv AHL_WORLD_IN COMMAND)
     for i in $(seq '$(( ${WORLD_MAX_S:-${AHL_PART_LIMIT:-180}} * 10 ))'); do [ -e '$O'/done ] && break; kill -0 $w || break; sleep 0.1; done
     kill $w; wait $w' > $O/broker.log 2>&1 & BW=$!
-  # (a bound in s, not in rounds of the loop: a busy machine makes each round longer)
-  await ${WORLD_START_S:-180} eval "grep -q 'broker: serving /' $O/broker.log || ! kill -0 $BW 2>/dev/null"
-  grep -q 'broker: serving /' $O/broker.log || { echo "FAIL the world serves (broker.log: no 'serving' within ${WORLD_START_S:-180} s)" >> $O/summary.txt; ok=1; }
+  # (a bound in s, not in rounds of the loop: a busy machine makes each round longer; 180 s of an idle one, as build's bounds)
+  local ws=${WORLD_START_S:-$(awk -v n=$(nproc) '{f = $1 / n; print int(180 * (f < 1 ? 1 : f > 3 ? 3 : f))}' /proc/loadavg)}
+  await $ws eval "grep -q 'broker: serving /' $O/broker.log || ! kill -0 $BW 2>/dev/null"
+  grep -q 'broker: serving /' $O/broker.log || { echo "FAIL the world serves (broker.log: no 'serving' within $ws s)" >> $O/summary.txt; ok=1; }
   export AHL_B=$B; . $B/layout.sh; ahl_layout $H; WL=$H/log
 }
 
