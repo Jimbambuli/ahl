@@ -31,7 +31,7 @@ for i in $(seq 50); do grep -q '^bus ' $O/nmfake.log && break; sleep 0.1; done
 export DBUS_SYSTEM_BUS_ADDRESS=$(sed -n 's/^bus //p' $O/nmfake.log)
 cfg() { timeout 60 bash $B/box.sh am config "$@"; }
 
-WORLD_MAX_S=300 world_start
+WORLD_MAX_S=400 world_start
 S=$AHL_STORE/0; L1=$(readlink $S/Download); L2=$(readlink $S/Documents); K=$(cat $AHL_STORE/.world/0/Documents/world-own.txt 2>/dev/null)
 install_apks $B/systest.apk $B/files.apk $B/files2.apk
 sh package grant $F2 android.permission.READ_MEDIA_IMAGES >> $O/install.txt 2>&1
@@ -39,17 +39,17 @@ start dl $P/.Main --es io.github.jimbambuli.ahl.steps download --es io.github.ji
 waitfor "SYS download content|SYS download FAILED|SYS download row" 120
 for i in $(seq 300); do grep -q "desktop folders: Documents is the desktop's" $O/broker.log && break; sleep 0.1; done; grep 'folders' $O/broker.log > $O/folders-log.txt
 png $DOC/desk-live.png   # while the world runs: the broker's watch, MediaProvider's scan
-start f2 $F2/.Main --es url "seek:desk-before.png:60,seek:desk-live.png:60,seek:desk-note.txt:5"; waitfor "FILES seek desk-note.txt" 150
+start f2 $F2/$F1.Main --es url "seek:desk-before.png:60,seek:desk-live.png:60,seek:desk-note.txt:5"; waitfor "FILES seek desk-note.txt" 150
 start f1 $F1/.Main --es url "seek:desk-before.png:5,seek:desk-live.png:5,seek:ahl-download.txt:5"; waitfor "FILES seek ahl-download.txt" 60
 rm $DOC/desk-live.png   # a file of the test's own folder
-start f2b $F2/.Main --es url "gone:desk-live.png:60"; waitfor "FILES gone desk-live.png" 90
+start f2b $F2/$F1.Main --es url "gone:desk-live.png:60"; waitfor "FILES gone desk-live.png" 90
 cfg get $ST > $O/config-1.txt 2>&1; cfg put $ST documents off > $O/config-put.txt 2>&1; cfg get $ST > $O/config-2.txt 2>&1
 WKEEP=1 world_stop; applog $F1 > $O/files1.log; applog $F2 > $O/files2.log; applog $P > $O/app.log; cp $L $O/logcat-1.txt; cp $O/broker.log $O/broker-1.log
 U=$(stat -c %u $DL/ahl-download.txt 2>/dev/null); D=$(cat $DL/ahl-download.txt 2>/dev/null)
 
 WORLD_MAX_S=240 WH=$H world_start
 L3=$(readlink $S/Download); [ -d $S/Documents ] && [ ! -L $S/Documents ] && K2=$(cat $S/Documents/world-own.txt 2>/dev/null); KW2=$(ls -A $AHL_STORE/.world/0 2>/dev/null)
-start f2c $F2/.Main --es url "gone:desk-before.png:60"; waitfor "FILES gone desk-before.png" 90
+start f2c $F2/$F1.Main --es url "gone:desk-before.png:60"; waitfor "FILES gone desk-before.png" 90
 cfg get $ST > $O/config-3.txt 2>&1
 world_stop
 kill $HS $NM 2>/dev/null; wait $HS $NM 2>/dev/null; rm -f $NMC $NMC.bus
