@@ -207,6 +207,8 @@ final class AppDetailPage extends Page {
                 on -> save("fullscreen", on ? "1" : null));
         Ui.toggle(window, a.getString(R.string.window_remember), a.getString(R.string.window_remember_hint), s.remember(),
                 on -> save("remember", on ? null : "off"));
+        Ui.toggle(window, a.getString(R.string.window_place), a.getString(R.string.window_place_hint), s.place(),
+                on -> save("place", on ? null : "off"));
 
         Ui.heading(own, R.string.app_gestures);
         LinearLayout input = Ui.card(own);

@@ -199,8 +199,10 @@
     <string name="window_tablet_port">タブレット (縦)</string>
     <string name="window_fullscreen">起動時に全画面</string>
     <string name="window_fullscreen_hint">ウィンドウで F11 を押すと全画面の切り替え</string>
-    <string name="window_remember">サイズと位置を記憶</string>
-    <string name="window_remember_hint">閉じたときの状態でウィンドウが開きます</string>
+    <string name="window_remember">サイズを記憶</string>
+    <string name="window_remember_hint">閉じたときのサイズでウィンドウが開きます（全画面だった場合は全画面）</string>
+    <string name="window_place">位置を記憶 (KDE)</string>
+    <string name="window_place_hint">KDE Plasma のみ。GNOME では新しいウィンドウの位置をデスクトップが決めます</string>
     <string name="pip_close">閉じる</string>
     <string name="pip_expand">ウィンドウ全体</string>
     <string name="app_gestures">ジェスチャーと入力</string>

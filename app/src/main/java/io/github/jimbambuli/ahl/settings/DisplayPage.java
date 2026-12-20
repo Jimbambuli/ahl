@@ -54,7 +54,7 @@ final class DisplayPage extends Page {
                 String[] labels = new String[AppSettings.BARS.length];
                 for (int i = 0; i < labels.length; i++) labels[i] = a.getString(AppSettings.BAR_LABELS[i]);
                 AppDetailPage.radio(bar, a.getString(R.string.bar_all_apps), labels, AppSettings.BARS,
-                        own.bar() == null ? "back" : own.bar(),     // none chosen: the runtime's default, with Back
+                        own.bar() == null ? "system" : own.bar(),     // none chosen: the runtime's default, the desktop's
                         v -> MainActivity.config.execute(() -> a.settings.put(a.getPackageName(), "bar", v)));
                 Ui.note(bar, a.getString(R.string.bar_all));
             });

@@ -199,8 +199,10 @@
     <string name="window_tablet_port">Tablet, em pé</string>
     <string name="window_fullscreen">Tela cheia ao iniciar</string>
     <string name="window_fullscreen_hint">F11 liga e desliga a tela cheia na janela</string>
-    <string name="window_remember">Lembrar tamanho e posição</string>
-    <string name="window_remember_hint">A janela abre como estava ao ser fechada</string>
+    <string name="window_remember">Lembrar o tamanho</string>
+    <string name="window_remember_hint">A janela abre no tamanho que tinha ao ser fechada, em tela cheia se estava</string>
+    <string name="window_place">Lembrar a posição (KDE)</string>
+    <string name="window_place_hint">Só no KDE Plasma; o GNOME posiciona novas janelas por conta própria</string>
     <string name="pip_close">Fechar</string>
     <string name="pip_expand">Janela inteira</string>
     <string name="app_gestures">Gestos e entrada</string>

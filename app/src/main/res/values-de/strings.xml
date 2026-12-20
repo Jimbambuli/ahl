@@ -199,8 +199,10 @@
     <string name="window_tablet_port">Tablet, hochkant</string>
     <string name="window_fullscreen">Beim Start im Vollbild</string>
     <string name="window_fullscreen_hint">F11 schaltet das Vollbild im Fenster ein und aus</string>
-    <string name="window_remember">Grösse und Lage merken</string>
-    <string name="window_remember_hint">Das Fenster öffnet sich so, wie es beim Schliessen war</string>
+    <string name="window_remember">Grösse merken</string>
+    <string name="window_remember_hint">Das Fenster öffnet sich in der Grösse wie beim Schliessen, im Vollbild, wenn es das war</string>
+    <string name="window_place">Lage merken (KDE)</string>
+    <string name="window_place_hint">Nur unter KDE Plasma; GNOME legt neue Fenster selbst hin</string>
     <string name="pip_close">Schliessen</string>
     <string name="pip_expand">Ganzes Fenster</string>
     <string name="app_gestures">Gesten und Eingabe</string>

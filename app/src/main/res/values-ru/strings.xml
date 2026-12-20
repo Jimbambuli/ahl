@@ -199,8 +199,10 @@
     <string name="window_tablet_port">Планшет, вертикально</string>
     <string name="window_fullscreen">Полный экран при запуске</string>
     <string name="window_fullscreen_hint">F11 включает и выключает полный экран в окне</string>
-    <string name="window_remember">Запоминать размер и положение</string>
-    <string name="window_remember_hint">Окно открывается таким, каким было при закрытии</string>
+    <string name="window_remember">Запоминать размер</string>
+    <string name="window_remember_hint">Окно открывается в размере, который был при закрытии, и во весь экран, если было так</string>
+    <string name="window_place">Запоминать положение (KDE)</string>
+    <string name="window_place_hint">Только в KDE Plasma; GNOME сам размещает новые окна</string>
     <string name="pip_close">Закрыть</string>
     <string name="pip_expand">Всё окно</string>
     <string name="app_gestures">Жесты и ввод</string>

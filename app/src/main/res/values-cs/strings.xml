@@ -199,8 +199,10 @@
     <string name="window_tablet_port">Tablet, na výšku</string>
     <string name="window_fullscreen">Při spuštění na celou obrazovku</string>
     <string name="window_fullscreen_hint">F11 v okně zapíná a vypíná celou obrazovku</string>
-    <string name="window_remember">Pamatovat si velikost a polohu</string>
-    <string name="window_remember_hint">Okno se otevře tak, jak bylo při zavření</string>
+    <string name="window_remember">Pamatovat si velikost</string>
+    <string name="window_remember_hint">Okno se otevře ve velikosti, jakou mělo při zavření, a na celou obrazovku, pokud tak bylo</string>
+    <string name="window_place">Pamatovat si polohu (KDE)</string>
+    <string name="window_place_hint">Jen v KDE Plasma; GNOME umisťuje nová okna samo</string>
     <string name="pip_close">Zavřít</string>
     <string name="pip_expand">Celé okno</string>
     <string name="app_gestures">Gesta a vstup</string>

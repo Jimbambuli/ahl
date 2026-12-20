@@ -199,8 +199,10 @@
     <string name="window_tablet_port">平板，竖屏</string>
     <string name="window_fullscreen">启动时全屏</string>
     <string name="window_fullscreen_hint">在窗口中按 F11 开关全屏</string>
-    <string name="window_remember">记住大小和位置</string>
-    <string name="window_remember_hint">窗口按关闭时的样子打开</string>
+    <string name="window_remember">记住大小</string>
+    <string name="window_remember_hint">窗口以关闭时的大小打开，若当时为全屏则全屏打开</string>
+    <string name="window_place">记住位置 (KDE)</string>
+    <string name="window_place_hint">仅限 KDE Plasma；GNOME 会自行放置新窗口</string>
     <string name="pip_close">关闭</string>
     <string name="pip_expand">完整窗口</string>
     <string name="app_gestures">手势和输入</string>
