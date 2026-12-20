@@ -2203,8 +2203,8 @@ void touchDown(void* data, wl_touch*, uint32_t serial, uint32_t time, wl_surface
     st->inputAt(when, kTouchScreen, EV_ABS, ABS_MT_SLOT, slot);
     st->inputAt(when, kTouchScreen, EV_ABS, ABS_MT_TRACKING_ID, st->touchTrackingId);
     st->touchPut(t, lx, ly, when);
-    ALOGI("hwc3-wayland: touch %d down on task %d at %d,%d (slot %d), %" PRId64 " us ago", id, t->id, st->displayX(t, lx),
-          st->displayY(t, ly), slot, (nowNs() - when) / 1000);
+    ALOGI("hwc3-wayland: touch %d down on task %d at %d,%d (slot %d) at the compositor's %u ms, %" PRId64 " us before it came",
+          id, t->id, st->displayX(t, lx), st->displayY(t, ly), slot, time, (nowNs() - when) / 1000);
 }
 void touchUp(void* data, wl_touch*, uint32_t serial, uint32_t time, int32_t id) {
     auto* st = static_cast<State*>(data);
