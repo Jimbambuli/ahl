@@ -2,7 +2,7 @@
 # devcase.sh OUTDIR CASE: a case in the installed Flatpak (FP_REF, default io.github.Jimbambuli.AHL//test099),
 #   with the manifest's permissions, on the caller's (private) session bus with its own flatpak-portal: the broker as ahl
 #   starts it (broker/device-world.sh, AHL_HOME the Flatpak's sandbox directory, ~/.var/app/<id>/sandbox, under a home of the
-#   case's own, short for the sockets' paths: /tmp/ahlh.X), then devcase-in.sh's steps of CASE (AHL draft 7.2 §13, §18):
+#   case's own, short for the sockets' paths: /var/tmp/ahlh.X), then devcase-in.sh's steps of CASE (AHL draft 7.2 §13, §18):
 #   zyg    hello installed through PackageManagerService, started through ActivityManagerService: AOSP's zygote in the app's portal
 #          sub-sandbox (box.sh appzygote) forks it, onResume, its window has a buffer in SurfaceFlinger (Venus render servers)
 #   events the desktop's battery (UPower) and time zone (timedated) through the manifest's rights, from fakes on a test system
@@ -240,8 +240,9 @@ COMP=${FP_COMPOSITOR:-kwin}; case $COMP in kwin|mutter) ;; *) echo "devcase.sh: 
 cp $F/devcase-in.sh $O/in.sh; cp $S/pidns.sh $S/datapath.sh $S/lazyend.sh $S/lmkd.sh $S/rpcrace.sh $S/rpcrace.py $S/campid.sh $S/nspid.py $S/arm64check.sh $S/microgcheck.sh $S/viewdump.py $O/
 # every case under a home of its own, short enough for the sockets' paths (the data directory at most 78 bytes): the data
 # directory is the Flatpak's sandbox directory there, HT (ahl's default; layout.sh), where the portal finds the
-# directories it gives sub-sandboxes by name; nothing of it is a --filesystem of the run
-RH=$(mktemp -d /tmp/ahlh.XXXXXX); export HOME=$RH; HT=$RH/.var/app/$ID/sandbox; mkdir -p $HT
+# directories it gives sub-sandboxes by name; nothing of it is a --filesystem of the run. On a disk's file system as a user's
+# home (FP_HOMES, default /var/tmp), not tmpfs: the linker checks no namespace for a library on tmpfs (memfd)
+RH=$(mktemp -d ${FP_HOMES:-/var/tmp}/ahlh.XXXXXX); export HOME=$RH; HT=$RH/.var/app/$ID/sandbox; mkdir -p $HT
 case $C in setup*) cp $F/../tests/probes/setup/setupcheck.sh $O/; rm -f $O/apk/gapp.apk $O/shot-want; [ -z "$FP_GAPP" ] || cp $FP_GAPP $O/apk/gapp.apk; echo "$FP_GPKG" > $O/gpkg
   [ $C = setup ] || [ -n "$FP_STARTER_APK" ] || { echo "devcase.sh setupneg: FP_STARTER_APK, the variant of the starter app" >&2; exit 2; };; esac
 [ $C = microg ] && { mkdir -p $O/microg; cp ${FP_MICROG:?the directory with the APKs of microG}/*.apk $O/microg/ || exit 2; }   # into the Flatpak with OUTDIR
