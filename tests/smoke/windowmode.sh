@@ -280,6 +280,7 @@ FN=$(fit nav ${CAPN:-0} ${NAVH:-0} ${HN:-0} 1); RN=$?
 chk "scaled, the game lies between the world's bars: the task's app bounds without them, not their insets ($(grep -oE "window bar: task $T1: the app scaled between the bars, app bounds \[[0-9,]+\]\[[0-9,]+\]" $O/broker.log | head -1 | grep -oE '\[.*'))" "[ -n '$CAP' ] && grep -q 'window bar: task $T1: the app scaled between the bars, app bounds' $O/broker.log"
 chk "... smaller ($SS): right below the caption, whole ($FS; the app's own ${GVW}x$GVH)" "[ '$RS' = 0 ]"
 chk "... larger ($SG): from the caption to the window's bottom, whole ($FG)" "[ '$RG' = 0 ] && grep -qE 'mSizeCompatScale=1\.[0-9]+ mSizeCompatBounds' $O/activities-$([ $C = kwin ] && echo big || echo two).txt"
+chk "... the bars changed (back, nav, back) without an exception of theirs" "! grep -qE '^D window bar: (task [0-9]+: )?java\.' $O/broker.log"
 chk "... the bar nav (${WN}x$HN, a navigation bar of ${NAVH:-?} px, caption ${CAPN:-0} px): the game from the caption or the window's top to the navigation bar, whole ($FN)" "[ -n '$NAVH' ] && [ '$RN' = 0 ]"
 GV2=$(grep -oE "game view [0-9]+x[0-9]+ task $T2" $L | tail -1 | cut -d' ' -f3)
 chk "started again: the size it had (${W4}x$H4 of ${WL}x$HL)" "[ '$W4' = '$WL' ] && [ '$H4' = '$HL' ]"
