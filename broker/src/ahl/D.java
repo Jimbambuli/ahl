@@ -32,13 +32,15 @@ public final class D {
     /** Inside a Flatpak: sandboxes are portal sub-sandboxes (box.sh). */
     static final boolean FP = new java.io.File("/.flatpak-info").exists();
 
-    /** A log of the desktop's side (broker/layout.sh: AHL_LOG; an app's, a native service's), kept under 4 MB as logcat
-     *  keeps its buffers: a larger one becomes NAME.log.1 and that one NAME.log.2. */
+    /** A log of the desktop's side (broker/layout.sh: AHL_LOG; an app's, a native service's), for a writer: kept under 4 MB
+     *  as logcat keeps its buffers, a larger one becomes NAME.log.1 and that one NAME.log.2. */
     static java.io.File logFile(String name) {
-        java.io.File f = new java.io.File(System.getenv("AHL_LOG"), name + ".log");
+        java.io.File f = logPath(name);
         if (f.length() > 4L << 20) { new java.io.File(f + ".1").renameTo(new java.io.File(f + ".2")); f.renameTo(new java.io.File(f + ".1")); }
         return f;
     }
+    /** The same log for a reader: never renamed here (an open writer would go on in the renamed file) */
+    static java.io.File logPath(String name) { return new java.io.File(System.getenv("AHL_LOG"), name + ".log"); }
 
     /** AHL's native code of this process. app_process64 has started the runtime with all of libandroid_runtime. */
     static void init() throws Throwable {

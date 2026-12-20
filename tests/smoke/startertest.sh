@@ -172,15 +172,18 @@ chk "... the removed app's zygote ends with it" 'swait $BL $n "system zygote: AO
 # what is still pending, frameworks-base-0019)
 $CLI stop > /dev/null   # the kept data is known to the next broker, too
 chk "kept data is not another signer's" '[ $(rc $CLI --install $B/st_key.apk) = 1 ] && grep -q INSTALL_FAILED_UPDATE_INCOMPATIBLE $O/last.txt'
-n=$(new $L); chk "a reinstall finds it: uid, data, permissions" '[ $(rc $CLI $B/st2.apk) = 0 ] && swait $L $n "ST create .*marker true uid ${U1##* } camera true" 20'
+n=0; chk "a reinstall finds it: uid, data, permissions" '[ $(rc $CLI $B/st2.apk) = 0 ] && swait $L $n "ST create .*marker true uid ${U1##* } camera true" 20'
 # --- 6: an installer without INSTALL_PACKAGES
 # install unknown apps (PMS.canRequestPackageInstalls): the app op REQUEST_INSTALL_PACKAGES the user sets, kept by the broker
 n=$(new $L); $CLI $P -- --es cmd unknown > /dev/null
 chk "install unknown apps: not before the user allows it" 'swait $L $n "ST unknown false" 10'
 $CLI shell cmd appops set $P REQUEST_INSTALL_PACKAGES allow > $O/appops.txt 2>&1; n=$(new $L); $CLI $P -- --es cmd unknown > /dev/null
 chk "... allowed: true" 'swait $L $n "ST unknown true" 10'
-$CLI stop > /dev/null; n=$(new $L); $CLI $P -- --es cmd unknown > /dev/null
+$CLI stop > /dev/null; n=0; $CLI $P -- --es cmd unknown > /dev/null   # (its log begins anew with the broker)
 chk "... still after the broker started again" 'swait $L $n "ST unknown true" 20'
+chk "an app's log begins anew with the broker, the run before stays as PKG.log.1" 'grep -q "ST unknown false" $L.1 && grep -q "ST unknown true" $L.1 && ! grep -q "ST unknown false" $L && [ ! -e $L.2 ]'
+starter --es cmd report --es pkg $P
+chk "... the app's error report holds both" 'swait $SL $SN "ST report lines [0-9]+" 20 && sed -n "/^# .*\/log.1.txt\$/,/^# /p" $R | grep -q "ST unknown false" && sed -n "/^# .*\/log.txt\$/,/^# /p" $R | grep -q "ST unknown true"'
 $CLI shell cmd appops set $P REQUEST_INSTALL_PACKAGES deny >> $O/appops.txt 2>&1; n=$(new $L); $CLI $P -- --es cmd unknown > /dev/null
 chk "... switched off: false" 'swait $L $n "ST unknown false" 10'
 # an installer's session (the APK in its own files directory, as an app store downloads it): AOSP's PackageInstaller asks, its

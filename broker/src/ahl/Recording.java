@@ -42,7 +42,7 @@ final class Recording {
 
     private Recording(String pkg, int uid, boolean full) {
         this.pkg = pkg; this.uid = uid; this.full = full;
-        log = D.logFile(pkg);
+        log = D.logPath(pkg);
         logPos = log.length();
         dir = new File(root(), pkg + "-" + now() + (full ? "-FULL" : ""));
     }
@@ -204,7 +204,9 @@ final class Recording {
                     a.append(p.requestedPermissions[i]).append((p.requestedPermissionsFlags[i] & android.content.pm.PackageInfo.REQUESTED_PERMISSION_GRANTED) != 0 ? " granted" : "").append('\n');
             } catch (android.content.pm.PackageManager.NameNotFoundException e) { a.append(pkg).append(": not installed\n"); }
             files.put("app.txt", a.toString());
-            files.put("log.txt", r.text(tail(D.logFile(pkg), 2 << 20)));
+            files.put("log.txt", r.text(tail(D.logPath(pkg), 2 << 20)));
+            File before = new File(D.logPath(pkg) + ".1");   // the run before (ahl: newlog), or the part of this one before 4 MB
+            if (before.exists()) files.put("log.1.txt", r.text(tail(before, 2 << 20)));
         } else {
             StringBuilder a = new StringBuilder();
             for (android.content.pm.PackageInfo p : pm.getInstalledPackages(0))

@@ -7,8 +7,9 @@
 #   AHL_STORE  storage/   the shared storage of each user: storage/N is user N's /storage/emulated/N (/data/media/N: Download,
 #                          Android/data ...)
 #   AHL_LOG    log/       broker.log, shell-CMD.log, PKG.log (an app's processes), system.log, the native services' logs.
-#                          An app's log over 4 MB becomes PKG.log.1, as logcat keeps its buffers (that one .2); broker.log
-#                          and shell-CMD.log begin anew with each broker and command (the broker's log before: broker.log.1)
+#                          broker.log and PKG.log begin anew with each broker (ahl), the run before stays as NAME.log.1;
+#                          shell-CMD.log with each command. A log over 4 MB becomes NAME.log.1, as logcat keeps its buffers
+#                          (that one .2)
 #   AHL_RUN    run/       only what lives while the broker runs (sockets, locks): no data
 #   AHL_SHELL  shell/     the shell's /data (box.sh am): the broker's socket for it, local/tmp
 #   AHL_VIEW   run-NAME   the views of the sandboxes (box.sh: a process' sockets, the world's property area ...), made

@@ -4,7 +4,6 @@ import java.io.BufferedReader;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
-import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
@@ -42,7 +41,8 @@ final class AppLogs {
         pb.redirectError(ProcessBuilder.Redirect.to(new java.io.File("/dev/null")));   // no Redirect.DISCARD on Android
         android.app.ActivityManager am = SystemServices.ctx.getSystemService(android.app.ActivityManager.class);
         Map<Integer, String> names = new HashMap<>();   // pid -> package from getRunningAppProcesses; "" for a process of no app
-        Map<String, OutputStream> files = new HashMap<>();
+        Map<String, FileOutputStream> files = new HashMap<>();
+        Map<String, Long> checked = new HashMap<>();
         long asked = 0;
         try (BufferedReader r = new BufferedReader(new InputStreamReader(pb.start().getInputStream(), StandardCharsets.UTF_8))) {
             for (String l; (l = r.readLine()) != null; ) {
@@ -61,7 +61,11 @@ final class AppLogs {
                     pkg = names.computeIfAbsent(pid, x -> "");
                 }
                 if (pkg.isEmpty()) continue;
-                OutputStream o = files.get(pkg);
+                FileOutputStream o = files.get(pkg);
+                if (o != null && now - checked.getOrDefault(pkg, 0L) > 1000) {
+                    checked.put(pkg, now);
+                    if (stale(pkg, o)) { try { o.close(); } catch (IOException e) { } o = null; }
+                }
                 try {
                     if (o == null) files.put(pkg, o = new FileOutputStream(D.logFile(pkg), true));
                     o.write((l + "\n").getBytes(StandardCharsets.UTF_8));
@@ -73,5 +77,12 @@ final class AppLogs {
             }
         } catch (IOException e) { D.log("broker: logcat: " + e); }
         D.log("broker: logcat ended: no app logs as files from now on");
+    }
+
+    /** its file was renamed meanwhile (D.logFile at its zygote's start) or is over the limit: to be opened anew */
+    private static boolean stale(String pkg, FileOutputStream o) {
+        java.io.File f = D.logPath(pkg);
+        try { return f.length() > 4L << 20 || android.system.Os.stat(f.getPath()).st_ino != android.system.Os.fstat(o.getFD()).st_ino; }
+        catch (android.system.ErrnoException | IOException e) { return true; }
     }
 }

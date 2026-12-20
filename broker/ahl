@@ -68,9 +68,13 @@ WAITER=
 # a Unix socket's path has at most 107 bytes; the longest the broker serves by its path: run/sock/UID.iso/UID (an isolated
 # process'), whose sockets the sandboxes have at short paths (/dev/socket/...)
 short_enough() { local LC_ALL=C; [ ${#W} -le 78 ] || failed 1 "the path of the data directory is too long (${#W} bytes, at most 78): $W (AHL_HOME names another one)"; }
-# the broker's log begins anew; the one before stays as broker.log.1 (what a broker that crashed said: the next command
-# starts the next one at once)
-newlog() { [ ! -s $AHL_LOG/broker.log ] || mv -f $AHL_LOG/broker.log $AHL_LOG/broker.log.1; : > $AHL_LOG/broker.log; }
+# the broker's log and the apps' (PACKAGE.log) begin anew; the run before stays as NAME.log.1 (what a broker that crashed
+# said: the next command starts the next one at once; an app's crash just before the restart)
+newlog() {
+  local f
+  for f in $AHL_LOG/broker.log $AHL_LOG/*.*.log; do [ ! -s "$f" ] || { mv -f "$f" "$f.1"; rm -f "$f.2"; }; done
+  : > $AHL_LOG/broker.log
+}
 start_broker() { short_enough; exec 8> $W/start.lock; flock 8; start_broker_locked; exec 8>&-; }
 started() { [ -z "$WAITER" ] || wait $WAITER || exit 1; }   # the broker came up
 start_broker_locked() {

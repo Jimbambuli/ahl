@@ -345,7 +345,7 @@ final class AppConfig {
                     return Performance.of(SystemServices.ctx, pkg);
                 case "log": {
                     long from = x == null ? -1 : x.getLong("from", -1);
-                    java.io.File f = D.logFile(pkg);
+                    java.io.File f = D.logPath(pkg);
                     Bundle r = new Bundle();
                     try (java.io.RandomAccessFile file = new java.io.RandomAccessFile(f, "r")) {
                         long n = file.length();
