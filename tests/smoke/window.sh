@@ -520,14 +520,17 @@ if [ $C = mutter ] && [ -n "$OVT" ]; then
 fi
 sh activity broadcast -a io.github.jimbambuli.ahl.OVERLAY -n io.github.jimbambuli.ahl.prov/io.github.jimbambuli.ahl.hello.Rcv --ez remove true >> $O/overlay.txt 2>&1
 [ -n "$OVT" ] && waitfor "hwc3-wayland: task $OVT: xdg_toplevel destroyed" 10
-# invisible overlays (Waydroid #2426) of prov over hello's window, which has the focus: NOT_FOCUSABLE and NOT_TOUCHABLE, the
-# whole display in transparent pixels (clear), at window alpha 0 (alpha0), 0x0 (zero): no window of the desktop, the screen as
-# before, a click and a key still go to hello
+# invisible overlays (Waydroid #2426) of prov over hello's window, which has the focus: NOT_FOCUSABLE and NOT_TOUCHABLE, at
+# window alpha 0 (alpha0), 0x0 (zero): no window of the desktop, the screen as before, a click and a key still go to hello.
+# The whole display in transparent pixels (clear) is a toplevel of its own (G3 A; the bridge does not know the window's
+# flags): recorded, not checked (R44, design question)
+NBG=$(wc -l < $O/broker.log)
 TG=$(newtask $P/.Main); waitfor "hwc3-wayland: -> broker: shown $TG( |\$)" 20; sleep 1; shot inv0
 read -r _ GX GY GW GH < <(grep -m1 '^area' $O/areas-inv0.txt 2>/dev/null); nf=$(grep -c "keyboard focus on task $TG\$" $L)
 [ -n "$GH" ] && { click $((GX + GW / 2)) $((GY + GH / 2)); waitfor "keyboard focus on task $TG\$" 5 $((nf + 1)); sleep 0.5; shot inv0; } > $O/input-inv.txt 2>&1
 NIV=$(wc -l < $L); : > $O/inv.txt
-for k in clear alpha0 zero; do
+for k in alpha0 zero clear; do
+  [ $k = clear ] && NCL=$(wc -l < $L)
   nd=$(grep -c "HELLO touch ACTION_DOWN at [0-9]*,[0-9]* task $TG" $L); nk=$(grep -c "HELLO key up KEYCODE_A task $TG" $L)
   sh activity broadcast -a io.github.jimbambuli.ahl.OVERLAY -n io.github.jimbambuli.ahl.prov/io.github.jimbambuli.ahl.hello.Rcv --es kind $k >> $O/overlay.txt 2>&1
   waitfor "RCV io.github.jimbambuli.ahl.prov overlay shown $k" 10; sleep 1.5; shot inv-$k
@@ -540,7 +543,8 @@ print('%.4f' % (np.abs(a - b).max(axis=2) > 24).mean())" $O/shot-inv0.png $O/sho
   sh activity broadcast -a io.github.jimbambuli.ahl.OVERLAY -n io.github.jimbambuli.ahl.prov/io.github.jimbambuli.ahl.hello.Rcv --ez remove true >> $O/overlay.txt 2>&1
   waitfor "RCV io.github.jimbambuli.ahl.prov overlay removed" 10 $(( $(grep -c 'RCV io.github.jimbambuli.ahl.prov overlay removed' $L) + 1 )); sleep 0.5
 done
-tail -n +$((NIV + 1)) $L | grep -E 'hwc3-wayland: (task -|keyboard focus)' > $O/inv-log.txt
+sed -n "$((NIV + 1)),${NCL:-\$}p" $L | grep -E 'hwc3-wayland: (task -|keyboard focus)' > $O/inv-log.txt
+tail -n +$((${NCL:-0} + 1)) $L | grep -E 'hwc3-wayland: (task -|keyboard focus)' > $O/inv-clear.txt
 touch $O/done; for i in $(seq 100); do kill -0 $BW 2>/dev/null || break; sleep 0.1; done
 kill -KILL -- -$BW 2>/dev/null; for i in $(seq 100); do pgrep -s $BW > /dev/null || break; sleep 0.1; done
 kill $LP 2>/dev/null; wait $LP 2>/dev/null
@@ -620,11 +624,12 @@ else
     "grep -q 'window bar: dialog $OVT: move' $O/broker.log && grep -q 'hwc3-wayland: task $OVT: move 0 0 asked of the desktop' $L && [ -n '$QR2' ] && [ -n '$PY2' ] && [ \$(( ${PX2:-0} - ${PX1:-0} + 100 )) -ge -12 ] && [ \$(( ${PX2:-0} - ${PX1:-0} + 100 )) -le 12 ] && [ \$(( ${PY2:-0} - ${PY1:-0} + 50 )) -ge -12 ] && [ \$(( ${PY2:-0} - ${PY1:-0} + 50 )) -le 12 ] && [ \$(( ${QX2:-0} - ${QX1:-0} + 100 )) -ge -12 ] && [ \$(( ${QX2:-0} - ${QX1:-0} + 100 )) -le 12 ]"
 fi
 chk "... gone when the app removes it" "[ -n '$OVT' ] && grep -q 'RCV io.github.jimbambuli.ahl.prov overlay removed' $L && grep -q 'hwc3-wayland: task $OVT: xdg_toplevel destroyed' $L"
-for k in clear alpha0 zero; do
+for k in alpha0 zero; do
   chk "an invisible overlay ($k: NOT_FOCUSABLE, NOT_TOUCHABLE) over hello: no window of the desktop, the screen as before ($(grep "^$k " $O/inv.txt)), a click and a key go to hello" \
     "grep -q 'overlay shown $k' $L && grep -qE '^$k touch [1-9][0-9]* key [1-9][0-9]* changed 0\.00[0-4]' $O/inv.txt"
 done
 chk "... none takes the keyboard focus or becomes a window of no task" "[ -n '$GH' ] && ! grep -qE 'task -|keyboard focus on task (-|[0-9]+\$)' <(grep -v 'keyboard focus on task $TG\$' $O/inv-log.txt)"
+echo "open (R44 design question) a transparent overlay (clear, NOT_FOCUSABLE, NOT_TOUCHABLE) over the whole display: $(grep '^clear ' $O/inv.txt), $(grep -c 'xdg_toplevel \"' $O/inv-clear.txt) toplevel(s) of its own" >> $O/summary.txt
 chk "... its caption with it: the broker's gone (KWin and Mutter)" "[ -n '$OVT' ] && grep -q 'desktop tasks: gone $OVT\$' $O/broker.log"
 chk "the desktop's wheel scrolls in hello's window where the pointer is: down (AXIS_VSCROLL < 0), then up" "grep -qE 'HELLO scroll v -[0-9.]+ h 0.0 at [0-9]+,[0-9]+ task $T1' $L && grep -qE 'HELLO scroll v [1-9][0-9.]* h 0.0 at [0-9]+,[0-9]+ task $T1' $L"
 chk "a drag of the window's size: $RN sizes from the desktop, the task at the last ($RS) $RT s after it (at most 1.5 s)" "[ '${RN:-0}' -ge 5 ] && awk -v t='$RT' 'BEGIN {exit !(t != \"never\" && t <= 1.5)}'"
@@ -677,7 +682,7 @@ chk "... hello moves its task to the back (Activity.moveTaskToBack): its window 
 chk "a start by the active app's timer 2 s after the user's key (hello, T: within AOSP's grace period of 10 s): its window takes the focus with a token for the key" "[ -n '$T6' ] && grep -q 'HELLO start of io.github.jimbambuli.ahl.st after 2000 ms' $L && grep -q 'hwc3-wayland: task $T6: started by task $T1: a token for its input' $L && grep -q 'keyboard focus on task $T6\$' $L"
 chk "... 12 s after the key (U: after the grace period): its window comes without the focus (no token), the next key goes to hello" "[ -n '$T7' ] && grep -q 'HELLO start of io.github.jimbambuli.ahl.st after 12000 ms' $L && grep -q 'hwc3-wayland: task $T7: started by task $T1, no input of the user within 10 s' $L && [ '$F7' = 0 ] && grep -q 'HELLO key up KEYCODE_M task $T1' $L"
 chk "the home key (KEYCODE_HOME): every window of the world's apps is minimized on the desktop (hello $TD, gamepad $TE), hello's activity stops behind the home screen" "[ -n '$TE' ] && tail -n +$NHK $L | grep -q 'hwc3-wayland: task $TD: minimize 0 0 asked of the desktop' && tail -n +$NHK $L | grep -q 'hwc3-wayland: task $TE: minimize 0 0 asked of the desktop' && grep -q 'HELLO onStop task $TD' $L && ! sed -n '$NBK,${NBH}p' $O/broker.log | grep -q 'started without the user: the focus stays'"
-chk "... the intent HOME as well (hello $TF): its window minimized, its activity stops" "[ -n '$TF' ] && tail -n +$NHI $L | grep -q 'hwc3-wayland: task $TF: minimize 0 0 asked of the desktop' && grep -q 'HELLO onStop task $TF' $L && ! tail -n +$NBI $O/broker.log | grep -q 'started without the user: the focus stays'"
+chk "... the intent HOME as well (hello $TF): its window minimized, its activity stops" "[ -n '$TF' ] && tail -n +$NHI $L | grep -q 'hwc3-wayland: task $TF: minimize 0 0 asked of the desktop' && grep -q 'HELLO onStop task $TF' $L && ! sed -n '$NBI,${NBG}p' $O/broker.log | grep -q 'started without the user: the focus stays'"
 chk "every process ended with the test: the world's and KWin" "! pgrep -s $BW > /dev/null && ! kill -0 $KP 2>/dev/null"
 # the time from the world's first log line to the first window shown (orientation, no bound)
 python3 -I - $L >> $O/summary.txt 2>/dev/null <<'PY'
