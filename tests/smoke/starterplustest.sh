@@ -18,8 +18,10 @@ $CLI $S > /dev/null 2>&1; swait $SL 0 'ST starter up' 20
 $CLI shell config put $P debug debug > /dev/null; $CLI shell cmd activity force-stop $P > /dev/null 2>&1
 n=$(new $L); $CLI $P > /dev/null; swait $L $n "ST create" 20; BN=$(new $BL); swait $BL $BN "recording .*: 00-Main" 10
 $CLI $P -- --es cmd crash > /dev/null
-for i in $(seq 100); do ls $AHL_HOME/log/debug/$P-*.zip > /dev/null 2>&1 && break; sleep 0.1; done
-Z=; for z in $(ls $AHL_HOME/log/debug/$P-*.zip 2> /dev/null); do unzip -l $z | grep -q Main/activity && Z=$z && break; done
+# the recording once it is written whole (a busy machine: the file is there before its directory), 30 s at most
+Z=; t=$((SECONDS + 30)); while [ -z "$Z" ] && [ $SECONDS -lt $t ]; do
+  for z in $(ls $AHL_HOME/log/debug/$P-*.zip 2> /dev/null); do unzip -tq $z > /dev/null 2>&1 && unzip -l $z | grep -q Main/activity && Z=$z && break; done
+  [ -n "$Z" ] || sleep 0.2; done
 chk "debug: a recording of the start" '[ -n "$Z" ] && unzip -l $Z | grep -q manifest.json && unzip -l $Z | grep -qE "0[0-9]-Main/activity.txt" && unzip -p $Z "*/log*.txt" | grep -q "ST intent" && unzip -p $Z "*Main/activity.txt" | grep -q "View Hierarchy"'
 chk "debug: personal data removed" '! unzip -p $Z "*/log*.txt" "*/activity.txt" | grep -qF "$HOME/" && unzip -p $Z "*/CONTENTS.txt" | grep -q Removed'
 chk "debug: listed" '[ -n "$Z" ] && $CLI debug $P | grep -q "$(basename "$Z")"'
