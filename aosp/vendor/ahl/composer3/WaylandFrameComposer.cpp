@@ -390,8 +390,7 @@ struct WaylandFrameComposer::State {
         wp_viewport* viewport = nullptr;
         zxdg_toplevel_decoration_v1* decoration = nullptr;
         bool configured = false, activated = false, shown = false;
-        // a system dialog's place and size on the display at its window's last commit: with a new size its window follows
-        // Android's place of it (commit), so the dialog stays where it is on the desktop while its layers grow (its caption)
+        // a system dialog's place and size on the display at its window's last commit
         int32_t placedX = 0, placedY = 0, placedW = 0, placedH = 0;
         int32_t z = 0;           // the highest z of its layers in the last frame
         int64_t missingSince = 0;   // the first frame without layers of it, 0 while it has some
@@ -493,8 +492,7 @@ struct WaylandFrameComposer::State {
     std::mutex mu;   // buffers, tasks, last; the event thread dispatches without it
     std::condition_variable released;
     std::map<ino_t, std::unique_ptr<Buffer>> buffers;
-    // every Buffer by its wl_buffer: the event thread finds a released one here, so a release that comes after its Buffer
-    // went (destroyed on the composer's thread while the event was being dispatched) finds none
+    // the Buffers by wl_buffer: a release dispatched while its Buffer was dropped finds none
     std::map<wl_buffer*, Buffer*> byWl;
     Buffer* last = nullptr;   // the client target of the last frame; none if that frame had no layer in it
     std::map<int32_t, std::unique_ptr<Task>> tasks;
@@ -3406,12 +3404,8 @@ void State::commit(Task* t) {
         wl_surface_set_input_region(t->surface, in);
         wl_region_destroy(in);
     } else {
-        // a system dialog's window that changes its size moves on the desktop as its place on the display moved since its
-        // last commit (the attach's offset, wl_surface version 4), so the dialog's pixels stay where the desktop has them
-        // while its bounds grow at the top or left (the broker's caption above the dialog, G10). Android's moves of it
-        // alone (its animations) are not the window's: the desktop placed it (G10 b), and a compositor may leave an offset
-        // without a new size or configure unapplied (Mutter 51, meta_wayland_xdg_toplevel_post_apply_state). A task's
-        // window is placed by the desktop alone, a popup by its positioner
+        // a system dialog's window that changes its size moves by its move on the display (the attach's offset), so its
+        // pixels stay while its caption grows it at the top (G10); a move alone is the desktop's to make (G10 b)
         int32_t dx = 0, dy = 0;
         if (t->system() && t->shown && t->popup == nullptr && (t->w != t->placedW || t->h != t->placedH)) {
             dx = static_cast<int32_t>(std::lround(t->x / scale) - std::lround(t->placedX / scale));

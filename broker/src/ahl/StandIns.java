@@ -200,12 +200,8 @@ final class StandIns {
      *  traffic counted: BatteryStats asks for the Wi-Fi uids' traffic when the device has Wi-Fi), incrementOperationCount
      *  with NetworkStatsService's checks and nothing counted (DownloadProvider's DownloadThread counts each download: the
      *  counts would only show in the stats, which there are none of). Every other call as a stand-in */
-    /** netd's networks as ConnectivityService tells them (networkCreate, networkAddInterface, networkRemoveInterface,
-     *  networkDestroy, networkSetDefault, networkClearDefault) for the host of the DnsResolver module and netd's fwmark
-     *  server (ahl_resolv, broker/jni/resolv_device.c): /data/misc/net/networks, first "default NETID" if there is a default
-     *  network, then "NETID IFINDEX" per network that has an interface (IFINDEX 0: none of this namespace), replaced as a
-     *  whole. ConnectivityService calls netd before it tells anyone of the network, so an app's socket of a network it was
-     *  given finds it there. Every other call as a stand-in */
+    /** the networks ConnectivityService gives netd, before it tells anyone of them, for ahl_resolv (resolv_device.c):
+     *  /data/misc/net/networks, "default NETID" if there is one, then "NETID IFINDEX" (0: no interface here) per network */
     static final class Netd extends StandIn {
         private final String descriptor;
         private final java.util.Map<Integer, java.util.List<String>> interfaces = new java.util.TreeMap<>();
