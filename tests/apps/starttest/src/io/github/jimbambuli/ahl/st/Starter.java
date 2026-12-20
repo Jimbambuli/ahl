@@ -140,7 +140,7 @@ public class Starter extends Activity {
                     String uid = i.getStringExtra("uid");
                     if (uid != null) pb.environment().put("AHL_OWN_UID", uid);
                     java.lang.Process p = pb.start();
-                    // a refused program ends at once (libbinder, frameworks-native-0031: abort); one that hangs is ended here
+                    // a refused program finds no service and fails; one that hangs is ended here
                     boolean ended = p.waitFor(15, java.util.concurrent.TimeUnit.SECONDS);
                     String out = ended ? new String(p.getInputStream().readAllBytes()) : "";
                     if (!ended) p.destroyForcibly();

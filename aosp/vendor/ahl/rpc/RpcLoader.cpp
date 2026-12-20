@@ -541,6 +541,35 @@ jstring rpcExecDomain(JNIEnv* env, jclass, jstring path) {
     return r;
 }
 
+// Root object of a refused session: servicemanager's answers to a caller its SELinux policy denies (ServiceManager.cpp)
+class DeniedServiceManager : public os::BnServiceManager {
+public:
+    binder::Status getService(const std::string&, sp<IBinder>* out) override { *out = nullptr; return binder::Status::ok(); }
+    binder::Status checkService(const std::string&, sp<IBinder>* out) override { *out = nullptr; return binder::Status::ok(); }
+    binder::Status getService2(const std::string&, os::Service* out) override { return none(out); }
+    binder::Status checkService2(const std::string&, os::Service* out) override { return none(out); }
+    binder::Status addService(const std::string&, const sp<IBinder>&, bool, int32_t) override { return denied(); }
+    binder::Status listServices(int32_t, std::vector<std::string>*) override { return denied(); }
+    binder::Status registerForNotifications(const std::string&, const sp<os::IServiceCallback>&) override { return denied(); }
+    binder::Status unregisterForNotifications(const std::string&, const sp<os::IServiceCallback>&) override { return denied(); }
+    binder::Status isDeclared(const std::string&, bool*) override { return denied(); }
+    binder::Status getDeclaredInstances(const std::string&, std::vector<std::string>*) override { return denied(); }
+    binder::Status updatableViaApex(const std::string&, std::optional<std::string>*) override { return denied(); }
+    binder::Status getUpdatableNames(const std::string&, std::vector<std::string>*) override { return denied(); }
+    binder::Status getConnectionInfo(const std::string&, std::optional<os::ConnectionInfo>*) override { return denied(); }
+    binder::Status registerClientCallback(const std::string&, const sp<IBinder>&, const sp<os::IClientCallback>&) override { return denied(); }
+    binder::Status tryUnregisterService(const std::string&, const sp<IBinder>&) override { return denied(); }
+    binder::Status getServiceDebugInfo(std::vector<os::ServiceDebugInfo>*) override { return denied(); }
+    binder::Status checkServiceAccess(const CallerContext&, const std::string&, const std::string&, bool*) override { return denied(); }
+
+private:
+    static binder::Status none(os::Service* out) {
+        *out = os::Service::make<os::Service::Tag::serviceWithMetadata>(os::ServiceWithMetadata{});
+        return binder::Status::ok();
+    }
+    static binder::Status denied() { return binder::Status::fromExceptionCode(binder::Status::EX_SECURITY, "SELinux denied."); }
+};
+
 jboolean rpcServe(JNIEnv* env, jclass, jstring path, jobject root, jint uid, jint sandbox) {
     RpcSession::setForwardForeignBinders(true);   // binders of one app handed to another go through us (broker)
     RpcSession::setForwardedPidMapper(forwardedPid);
@@ -553,13 +582,14 @@ jboolean rpcServe(JNIEnv* env, jclass, jstring path, jobject root, jint uid, jin
         return JNI_FALSE;
     }
     sp<IBinder> rootBinder = ibinderForJavaObject(env, root);
+    sp<IBinder> denied = sp<DeniedServiceManager>::make();
     server->setMaxThreads(RpcSession::kConnections);   // per session: what its client connects (rpcConnect, libbinder's UDS service manager)
     server->setSupportedFileDescriptorTransportModes({RpcSession::FileDescriptorTransportMode::UNIX});
-    server->setPerSessionRootObject([rootBinder, uid, sandbox](wp<RpcSession> weak, const void*, size_t) {
+    server->setPerSessionRootObject([rootBinder, denied, uid, sandbox](wp<RpcSession> weak, const void*, size_t) {
         sp<RpcSession> session = weak.promote();
         pid_t pid = 0;
         uid_t peerUid = 0;
-        if (session == nullptr || !session->getCallerIdentity(&pid, &peerUid)) return sp<IBinder>(); // no peer: refuse
+        if (session == nullptr || !session->getCallerIdentity(&pid, &peerUid)) return denied;   // no peer: refused
         bool checked;
         {
             std::lock_guard<std::mutex> l(gServersMutex);
@@ -569,7 +599,7 @@ jboolean rpcServe(JNIEnv* env, jclass, jstring path, jobject root, jint uid, jin
         if (checked && (!forkedUid(pid, &forked) || forked != static_cast<uid_t>(uid))) {
             LOG(ERROR) << "rpc: pid " << pid << " refused at the socket of uid " << uid << ": "
                        << (forked != 0 ? "forked for uid " + std::to_string(forked) : std::string("not forked by the system zygote"));
-            return sp<IBinder>();
+            return denied;
         }
         session->setCallerIdentity(pid, uid);
         // A socket of no app sandbox is one process' (ahl.Hals: a native service's, the shell's, the desktop bridge's), which

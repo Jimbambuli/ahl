@@ -75,7 +75,7 @@ public final class D {
     static void connect(boolean threadPool) throws Throwable {
         long tc = System.nanoTime();
         IBinder root = Rpc.connect(SOCK, Process.SYSTEM_UID, threadPool);
-        if (root == null) throw new java.io.IOException("no session with the broker at " + SOCK + " (it does not serve, or refused this process)");
+        if (root == null) throw new java.io.IOException("no session with the broker at " + SOCK + " (it does not serve)");
         log("connected in " + (System.nanoTime() - tc) / 1000 + " us, root " + root.getInterfaceDescriptor()
                 + ", Process.myUid " + Process.myUid() + " myPid " + Process.myPid());
         brokerSm = android.os.IServiceManager.Stub.asInterface(root);

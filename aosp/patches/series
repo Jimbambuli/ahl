@@ -38,7 +38,6 @@ frameworks/native frameworks-native-0027-rpc-parcel-written-for-the-session-at-t
 frameworks/native frameworks-native-0028-rpc-parcels-of-no-session-without-kernel-binder.diff
 frameworks/native frameworks-native-0029-inputflinger-touch-screen-wheel.diff
 frameworks/native frameworks-native-0030-rpc-server-reads-only-its-peer.diff
-frameworks/native frameworks-native-0031-rpc-refused-client-ends.diff
 frameworks/native frameworks-native-0032-inputflinger-desktop-pointer.diff
 device/generic/goldfish device-generic-goldfish-0001-hwc3-wayland-frame-composer.diff
 external/selinux external-selinux-0001-userspace-policy.diff
