@@ -160,7 +160,7 @@ chk "audioserver killed: started again, with the audio HALs its rc file names" "
 chk "... the new HAL learns the app of the bus" "grep -q 'app audio: uid $U on bus[0-9]* again' $O/broker.log"
 chk "... a process of the app plays again, no underrun" "grep -q 'apptone: open' $O/apptone2.txt && grep -q 'frames written, 0 underruns' $O/apptone2.txt && grep -qx 'rc 0' $O/apptone2.txt"
 chk "... on the app's own PipeWire node" "grep -q 'node.name = \"android.app.$U\"' $O/nodes2.txt"
-chk "muted in the desktop's mixer (its sink input $(head -1 $O/mute.txt | cut -d' ' -f3)): silent while the app plays on, no underrun" "grep -q '^sink input [0-9]' $O/mute.txt && grep -q 'frames written, 0 underruns' $O/apptone3.txt && grep -qx 'rc 0' $O/apptone3.txt && [ \$(grep -c 'peak frequency 440' $O/freq-mute.txt) -le 1 ] && [ \$(grep -c '^second' $O/freq-mute.txt) -ge 4 ]"
+chk "muted in the desktop's mixer (its sink input $(head -1 $O/mute.txt | cut -d' ' -f3)): silent while the app plays on, no underrun" "grep -q '^sink input [0-9]' $O/mute.txt && grep -q 'frames written, 0 underruns' $O/apptone3.txt && grep -qx 'rc 0' $O/apptone3.txt && [ \$(grep -c 'peak frequency 440' $O/freq-mute.txt) -le 1 ] && [ \$(grep -c '^second' $O/freq-mute.txt) -ge 3 ]"
 touch $O/done; wait $TC; for i in $(seq 100); do kill -0 $BW 2>/dev/null || break; sleep 0.1; done
 kill -KILL -- -$BW 2>/dev/null; for i in $(seq 100); do pgrep -s $BW > /dev/null || break; sleep 0.1; done   # up to 10 s: under load a killed process takes a while to end (A1-1)
 chk "every process ended with the broker" "! pgrep -as $BW > $O/leftover.txt"

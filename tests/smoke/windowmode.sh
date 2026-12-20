@@ -86,7 +86,7 @@ for a in fix hello; do sh package install -S $(stat -c %s $B/$a.apk) < $B/$a.apk
 
 # 1. the game: a freeform window of its own, landscape
 NL=$(wc -l < $L); sh activity start-activity -W -n $FX/.Game > $O/start-1.txt 2>&1
-T1=$(newtask $NL); waitfor "hwc3-wayland: -> broker: shown $T1( |\$)" 30; waitfor "FIX game view" 10; sleep 2
+T1=$(newtask $NL); waitfor "hwc3-wayland: -> broker: shown $T1( |\$)" 30; waitfor "FIX +: game view" 10; sleep 2
 dump one; shot one; read -r X1 Y1 W1 H1 < <(at $T1); read -r AX AY AW AH < <(area one)
 grep -E "FIX|hwc3-wayland: task $T1|desktop tasks: task $T1" $L $O/broker.log | cut -c1-240 > $O/game-1.txt
 # 2. the desktop resizes it (KWin: scripting; Mutter: Alt+F8 and arrow keys): any size, the picture keeps its aspect ratio
@@ -95,11 +95,13 @@ if [ $C = kwin ]; then drive "resize:700,700" > $O/drive.txt 2>&1
 else combo 56 66; for i in 1 2 3 4 5 6 7 8; do key 105; done; for i in 1 2 3 4 5 6; do key 108; done; key 28; fi > /dev/null 2>&1
 waitfor "hwc3-wayland: -> broker: resize $T1 " 10 $((nr + 1)); sleep 3
 dump two; shot two; read -r X2 Y2 W2 H2 < <(at $T1); read -r BX BY BW BH < <(area two)
-NT=$(grep -c "FIX game touch" $L)
+NV2=$(grep -cE "game view [0-9]+x[0-9]+ task $T1" $L)
+NT=$(grep -c "FIX +: game touch" $L)
 [ -n "$BH" ] && click $((BX + BW / 2)) $((BY + BH / 2)) > /dev/null 2>&1
 [ -n "$BH" ] && click $((BX + BW / 4)) $((BY + BH / 4)) > /dev/null 2>&1
-waitfor "FIX game touch" 5 $((NT + 2))
-grep -oE "FIX game touch [0-9]+ [0-9]+ in [0-9]+x[0-9]+" $L | tail -2 > $O/touches.txt
+waitfor "FIX +: game touch" 5 $((NT + 2))
+grep -oE "game touch [0-9]+ [0-9]+ in [0-9]+x[0-9]+" $L | tail -2 > $O/touches.txt
+echo "screen $((BX + BW / 2)) $((BY + BH / 2)) $((BX + BW / 4)) $((BY + BH / 4))" >> $O/touches.txt
 # 3. fullscreen: F11 in the window, again F11; the desktop's own (KWin scripting as its window menu)
 [ -n "$BH" ] && click $((BX + BW / 2)) $((BY + BH / 2)) > /dev/null 2>&1
 nf=$(grep -c "hwc3-wayland: -> broker: state $T1 .*fullscreen" $L); key 87 > /dev/null 2>&1
@@ -118,34 +120,35 @@ CLOSE_ENDED=$(( $(grep -c "ST ended $FX" $L) - NE ))
 config get $FX > $O/config-1.txt 2>&1
 NL=$(wc -l < $L); sh activity start-activity -W -n $FX/.Game > $O/start-2.txt 2>&1
 T2=$(newtask $NL); waitfor "hwc3-wayland: -> broker: shown $T2( |\$)" 30; sleep 2; read -r X4 Y4 W4 H4 < <(at $T2)
-# 5. phone mode (portrait, a phone's size and density), then the tablet mode
-config put $FX window phone > $O/config-phone.txt 2>&1; sleep 1
+# 5. phone mode (portrait, a phone's size and density), then the tablet mode (each a new window: the one before closed)
+gone() { sh ahl.desktop_tasks request $1 close > /dev/null 2>&1; waitfor "hwc3-wayland: -> broker: gone $1( |\$)" 10; sleep 2; }
+gone $T2; config put $FX window phone > $O/config-phone.txt 2>&1; sleep 1
 NL=$(wc -l < $L); sh activity start-activity -W -n $FX/.Game > $O/start-3.txt 2>&1
 T3=$(newtask $NL); [ -n "$T3" ] && waitfor "hwc3-wayland: -> broker: shown $T3( |\$)" 30; sleep 2
 read -r X5 Y5 W5 H5 < <(at ${T3:-$T2}); shot phone
-grep -oE "FIX game (create task|config).*" $L | tail -2 > $O/phone-config.txt
-config put $FX window tablet > $O/config-tablet.txt 2>&1; sleep 1
+grep -oE "game (create task|config) .*" $L | tail -1 > $O/phone-config.txt
+[ -n "$T3" ] && gone $T3; config put $FX window tablet > $O/config-tablet.txt 2>&1; sleep 1
 NL=$(wc -l < $L); sh activity start-activity -W -n $FX/.Game > $O/start-4.txt 2>&1
 T4=$(newtask $NL); [ -n "$T4" ] && waitfor "hwc3-wayland: -> broker: shown $T4( |\$)" 30; sleep 2
 read -r X6 Y6 W6 H6 < <(at ${T4:-$T2}); shot tablet
-grep -oE "FIX game (create task|config).*" $L | tail -2 > $O/tablet-config.txt
-config put $FX window > /dev/null 2>&1
+grep -oE "game (create task|config) .*" $L | tail -1 > $O/tablet-config.txt
+config put $FX window > /dev/null 2>&1; [ -n "$T4" ] && gone $T4
 # 6. picture-in-picture: the video activity asks for it; a small window above the game's
 NL=$(wc -l < $L); sh activity start-activity -W -n $FX/.Video --ez pip true > $O/start-pip.txt 2>&1
-waitfor "FIX video pip true" 20; sleep 3; dump pip; shot pip 3a8fc0
-TP=$(grep -oE "FIX video create task [0-9]+" $L | tail -1 | awk '{print $5}')
+waitfor "FIX +: video pip true" 20; sleep 3; dump pip; shot pip 3a8fc0
+TP=$(grep -oE "video create task [0-9]+" $L | tail -1 | awk '{print $4}')
 read -r PX PY PW PH < <(at ${TP:-0})
 [ $C = kwin ] && { drive "app:$FX" "geo:" > $O/geo-pip.txt 2>&1; }
 read -r QX QY QW QH < <(area pip)
-grep -E "FIX video|hwc3-wayland: task $TP|desktop tasks: task $TP|pip" $L $O/broker.log | cut -c1-240 > $O/pip.txt
+grep -E "FIX +: video|hwc3-wayland: task $TP|desktop tasks: task $TP|pip" $L $O/broker.log | cut -c1-240 > $O/pip.txt
 # the controls: a click shows them; the app's action; back to the full window
-NA=$(grep -c "FIX pip action" $L)
+NA=$(grep -c "FIX +: pip action" $L)
 [ -n "$QH" ] && { click $((QX + QW / 2)) $((QY + QH / 2)); sleep 1; shot pipmenu 3a8fc0; } > /dev/null 2>&1
-grep -E "pip menu|pip action" $L | tail -5 >> $O/pip.txt
+grep -E "picture-in-picture (controls|action)|FIX +: pip action" $L $O/broker.log | tail -5 >> $O/pip.txt
 # 7. crashes: an exception the app does not catch and SIGSEGV are told; the end the app makes itself (quit) is not
 NE=$(grep -c "ST ended $FX" $L)
 sh activity broadcast -n $FX/.Cmd --es cmd crash > /dev/null 2>&1; waitfor "ST ended $FX" 20 $((NE + 1)); sleep 2
-NL=$(wc -l < $L); sh activity start-activity -W -n $FX/.Game > /dev/null 2>&1; waitfor "FIX game resume" 20 $(( $(grep -c "FIX game resume" $L) )); sleep 2
+NL=$(wc -l < $L); sh activity start-activity -W -n $FX/.Game > /dev/null 2>&1; waitfor "FIX +: game resume" 20 $(( $(grep -c "FIX +: game resume" $L) )); sleep 2
 NE2=$(grep -c "ST ended $FX" $L)
 sh activity broadcast -n $FX/.Cmd --es cmd native > /dev/null 2>&1; waitfor "ST ended $FX" 20 $((NE2 + 1)); sleep 2
 sh activity start-activity -W -n $FX/.Game > /dev/null 2>&1; sleep 3
@@ -163,18 +166,20 @@ near() { awk -v a="$1" -v b="$2" -v t="${3:-0.05}" 'BEGIN {exit !(a != "" && b !
 echo "compositor $C; game $X1,$Y1 ${W1}x$H1 (picture ${AW}x$AH) -> resized ${W2}x$H2 (picture ${BW}x$BH); fullscreen ${FW}x$FH, back ${W3}x$H3; again ${W4}x$H4; phone ${W5}x$H5, tablet ${W6}x$H6; pip ${PW}x$PH (picture ${QW}x$QH)" >> $O/summary.txt
 chk "the game (not resizable, landscape) is a freeform window of the desktop, not the whole display" "grep -qE '#$T1 .*mode=freeform' $O/activities-one.txt && [ -n '$W1' ] && [ '$W1' -lt 1600 ] && [ '$W1' -gt '$H1' ]"
 chk "resized by the desktop to another aspect ratio: the task takes the size, the app keeps its own (size compatibility: scaled, letterboxed)" "[ -n '$W2' ] && [ '$W2' != '$W1' ] && grep -qE 'mSizeCompatScale=[0-9.]+ mSizeCompatBounds' $O/activities-two.txt"
-chk "... the picture keeps its aspect ratio (${AW}x$AH -> ${BW}x$BH)" "[ -n '$BH' ] && [ -n '$AH' ] && near \$(( BW * 1000 / BH )) \$(( AW * 1000 / AH )) 0.04"
-TX=$(head -1 $O/touches.txt); TQ=$(tail -1 $O/touches.txt)
-chk "... a click lands where the app drew it: the middle ($TX), a quarter ($TQ)" "echo '$TX' | awk '{split(\$6, s, \"x\"); exit !((\$4 / s[1] - 0.5) ^ 2 < 0.0016 && (\$5 / s[2] - 0.5) ^ 2 < 0.0016)}' && echo '$TQ' | awk '{split(\$6, s, \"x\"); exit !((\$4 / s[1] - 0.25) ^ 2 < 0.0016 && (\$5 / s[2] - 0.25) ^ 2 < 0.0016)}'"
+GV=$(grep -oE "game view [0-9]+x[0-9]+ task $T1" $L | head -1 | cut -d' ' -f3)
+chk "... scaled, not laid out anew: the app's view stays $GV ($NV2 sizes until then), the picture as wide as the window (${BW} of $W2 px)" "[ '$NV2' = 1 ] && [ -n '$BW' ] && [ \$(( $W2 - BW )) -le 8 ] && [ \$(( $W2 - BW )) -ge 0 ]"
+read -r _ _ ax ay _ _ _ _ ax2 ay2 _ <<< "$(head -2 $O/touches.txt | tr '\n' ' ')"
+read -r _ sx sy sx2 sy2 <<< "$(sed -n 3p $O/touches.txt)"
+chk "... a click lands where the app drew it, the window's scale in both axes ($(head -2 $O/touches.txt | tr '\n' ' '), $(sed -n 3p $O/touches.txt))" "[ -n '$ay2' ] && near \$(( (ax - ax2) * 1000 / (sx - sx2) )) \$(( W1 * 1000 / W2 )) 0.04 && near \$(( (ay - ay2) * 1000 / (sy - sy2) )) \$(( W1 * 1000 / W2 )) 0.04"
 chk "F11 in the window: fullscreen (${FW}x$FH), F11 again: the window as before (${W3}x$H3)" "[ '$FW' = 1600 ] && [ '$FH' = 1000 ] && [ '$W3' = '$W2' ] && [ '$H3' = '$H2' ]"
 [ $C = kwin ] && chk "the desktop's fullscreen (its window menu): the task fills the screen (${KFW}x$KFH)" "[ '$KFW' = 1600 ] && [ '$KFH' = 1000 ]"
-chk "closing the window ends the game (its process ends itself): no crash told" "[ '$CLOSE_ENDED' = 0 ] && grep -q 'FIX game destroy' $L"
+chk "closing the window ends the game (its process ends itself): no crash told" "[ '$CLOSE_ENDED' = 0 ] && grep -q 'FIX +: game destroy' $L"
 chk "started again: the size it had (${W4}x$H4)" "[ '$W4' = '$W2' ] && [ '$H4' = '$H2' ]"
 chk "phone mode: a portrait window (${W5}x$H5), the app sees a phone's screen ($(tail -1 $O/phone-config.txt))" "[ -n '$H5' ] && [ '$H5' -gt '$W5' ] && grep -qE 'sw (3[0-9][0-9]|4[0-4][0-9]) ' $O/phone-config.txt"
 chk "tablet mode: a landscape window (${W6}x$H6), the app sees a tablet's screen ($(tail -1 $O/tablet-config.txt))" "[ -n '$W6' ] && [ '$W6' -gt '$H6' ] && grep -qE 'sw ([6-9][0-9][0-9]) ' $O/tablet-config.txt"
-chk "picture-in-picture: the video's task is pinned, a small window of 16:9 (${PW}x$PH; picture ${QW}x$QH)" "grep -q 'FIX video pip true' $L && [ -n '$PH' ] && [ '$PW' -lt 800 ] && near \$(( PW * 1000 / PH )) 1778 0.03"
+chk "picture-in-picture: the video's task is pinned, a small window of 16:9 (${PW}x$PH; picture ${QW}x$QH)" "grep -q 'FIX +: video pip true' $L && [ -n '$PH' ] && [ '$PW' -lt 800 ] && near \$(( PW * 1000 / PH )) 1778 0.03"
 [ $C = kwin ] && chk "... above the other windows (KWin: a layer surface)" "grep -q 'hwc3-wayland: task $TP: .*layer surface' $L"
-chk "... a click shows its controls, the app's action runs from them" "grep -q 'FIX pip action' $L"
+chk "... a click shows its controls, the app's action runs from them" "grep -q 'FIX +: pip action' $L"
 chk "an exception the app does not catch: the starter is told (a crash)" "grep -q 'ST ended $FX .*crash' $O/ends.txt"
 chk "SIGSEGV: the starter is told (a native crash)" "grep -qE 'ST ended $FX .*(native|signal 11)' $O/ends.txt"
 chk "the app ends itself with SIGKILL (as Unity's quit): nothing told" "[ \$(grep -c 'ST ended $FX' $L) = '$NE3' ]"

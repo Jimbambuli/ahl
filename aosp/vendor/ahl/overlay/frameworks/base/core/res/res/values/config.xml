@@ -20,6 +20,12 @@
          width of 600 dp, else such an app takes the whole display). WindowManager keeps the app's own size and scales it
          into the window the user sizes, letterboxed (size compatibility mode), as on a large screen or in desktop windowing. -->
     <integer name="config_supportsNonResizableMultiWindow">1</integer>
+    <!-- A desktop computer is a device with AOSP 16's desktop windowing (its flag enable_desktop_windowing_mode is on in the
+         release): WindowManager launches apps as windows of the desktop (DesktopModeLaunchParamsModifier: an app that is
+         not resizable too, at its aspect ratio) and scales an app in size compatibility mode up and down into its window
+         (AppCompatSizeCompatModePolicy, desktop mode). WMShell's part of it (the caption, placing, picture-in-picture) is
+         ahl.DesktopTasks' and ahl.WindowBar's. -->
+    <bool name="config_isDesktopModeSupported">true</bool>
     <!-- Signature spoofing (frameworks-base-0028) for microG alone: the SHA-256 digest of the certificate microG signs
          its packages with (GmsCore com.google.android.gms and its companion com.android.vending, from
          microg.org/fdroid/repo). Only a package of this signer obtains android.permission.FAKE_PACKAGE_SIGNATURE and is

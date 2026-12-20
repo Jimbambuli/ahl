@@ -23,7 +23,14 @@ public class Video extends Activity {
         setContentView(v);
         now = this;
         Log.i(Game.TAG, "video create task " + getTaskId());
-        if (getIntent().getBooleanExtra("pip", false)) v.post(this::pip);
+        pipAsked = getIntent().getBooleanExtra("pip", false);
+    }
+
+    private boolean pipAsked;   // (Android takes it from a resumed activity only)
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (pipAsked) { pipAsked = false; pip(); }
     }
 
     @Override protected void onNewIntent(Intent i) {
