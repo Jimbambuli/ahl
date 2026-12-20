@@ -23,12 +23,13 @@
 // sandbox and the native services' sandboxes reach this socket; the system's packages another one (below), other apps and
 // the shell none.
 // The sandbox of the system's packages (box.sh appzygote: one for all of them, their processes under one kernel uid) has
-// the socket /dev/socket/PROP_SERVICE_NAME_apps at its /dev/socket/PROP_SERVICE_NAME (owner's decision P1 of 18.12.2026:
-// the phone process, AOSP's TeleService of the uid radio, sets the properties of telephony as on a device). A sender there
+// the socket /dev/socket/PROP_SERVICE_NAME_apps at its /dev/socket/PROP_SERVICE_NAME (owner's decisions P1 of 18.12.2026
+// and 20.12.2026: the phone process, AOSP's TeleService of the uid radio, and the uid system's apps, Settings, set
+// properties as on a device). A sender there
 // has no context of its own: its environment is not read. Its context is the one seapp_contexts gives its Android uid, which
 // the broker knows by its record of the process' fork (ahl.Hals: the control socket's question ahl.context_of, the pid as
-// this process sees it, the same pid namespace), and the broker names one for the uid radio alone (user=radio
-// domain=radio); every other uid of that sandbox is refused, whatever the policy would let its domain set. Then init's
+// this process sees it, the same pid namespace), and the broker names one for the uids radio (user=radio domain=radio)
+// and system (user=system seinfo=platform domain=system_app) alone; every other uid of that sandbox is refused, whatever the policy would let its domain set. Then init's
 // checks as above, on that context.
 // sys.powerctl (PowerManagerService.lowLevelShutdown/lowLevelReboot, at the end of ShutdownThread) is init's shutdown: the
 // property service sets it, answers and ends; the init role (broker/device-world.sh) then ends the world.
@@ -338,7 +339,7 @@ int32_t serve(const std::string& path, const std::string& trie) {
             const std::string source = apps ? appContext(c, &cr, &uid) : sourceContext(c, &cr, &own);
             if (apps && source.empty()) {
                 std::cerr << "ahl_property_area: permission denied to set '" << name << "' from uid " << uid << " pid " << cr.pid
-                          << " of the system's packages: only the uid radio's processes set properties" << std::endl;
+                          << " of the system's packages: only the processes of the uids radio and system set properties" << std::endl;
                 result = PROP_ERROR_PERMISSION_DENIED;
             } else {
                 if (apps) cr.uid = static_cast<uid_t>(uid);   // its logs name the Android uid, not the sandbox' kernel uid

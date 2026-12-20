@@ -247,8 +247,8 @@ fi
 # user 0, the network and /data/app as above. libahl_d_appzygote (AHL_UIDS) gives each process the uid it was forked for and
 # its socket. The packages in it are not kept apart from each other (NAMED DEVIATION, ahl.SystemZygote). Their
 # /dev/socket/property_service is the property service's socket of the system's packages (ahl_property_area:
-# property_service_apps), where only the uid radio's processes set properties (owner's decision P1 of 18.12.2026; the phone
-# process); other apps have none.
+# property_service_apps), where only the processes of the uids radio (the phone process) and system (Settings) set properties
+# (owner's decisions P1 of 18.12.2026 and 20.12.2026); other apps have none.
 # The network only for an app of init's group inet (INTERNET, AHL_APP_NET=1 from ahl.SystemZygote), as on a device: the
 # machine's network and the resolver of bionic's processes, DnsResolver's /dev/socket/dnsproxyd, and netd's fwmark server
 # /dev/socket/fwmarkd (a socket bound to a network; both ahl_resolv's, netd.rc makes them for group inet only).

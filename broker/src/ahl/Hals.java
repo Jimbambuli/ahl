@@ -379,14 +379,20 @@ final class Hals {
     /** The property service's question for a sender of the sandbox of the system's packages (ahl_property_area: its socket
      *  property_service_apps), "ahl.context_of=PID" (the pid as this process sees it): "UID CONTEXT", the Android uid the
      *  system zygote forked the process (or its nearest forked ancestor) for, and the SELinux context seapp_contexts gives
-     *  it there, for the uid radio alone (owner's decision P1 of 18.12.2026: the phone process sets the properties of
-     *  telephony); "-" for every other uid, and "-1 -" for a process without a record. */
+     *  it there (owner's decisions P1 of 18.12.2026 and 20.12.2026): radio for the uid radio (the phone process), system_app
+     *  for the uid system (Settings); AOSP's policy then decides each property. "-" for every other uid, "-1 -" for a process
+     *  without a record. */
     static final String CONTEXT_OF = "ahl.context_of";
 
     static String contextOf(String pid) {
         int uid;
         try { uid = Rpc.uidOf(Integer.parseInt(pid.trim())); } catch (NumberFormatException e) { uid = -1; }
-        return uid + " " + (uid >= 0 && android.os.UserHandle.getAppId(uid) == android.os.Process.PHONE_UID ? Broker.Sm.RADIO_CONTEXT : "-");
+        if (uid < 0) return uid + " -";
+        switch (android.os.UserHandle.getAppId(uid)) {
+            case android.os.Process.PHONE_UID: return uid + " " + Broker.Sm.RADIO_CONTEXT;
+            case android.os.Process.SYSTEM_UID: return uid + " " + Broker.Sm.SYSTEM_APP_CONTEXT;
+            default: return uid + " -";
+        }
     }
 
     private static synchronized void control(String msg, String name) {

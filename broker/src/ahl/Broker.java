@@ -80,6 +80,8 @@ final class Broker {
         static final String BLUETOOTH_HELPER = "ahl.bluetooth";
         /** the SELinux context of the uid radio's processes (seapp_contexts: user=radio domain=radio) */
         static final String RADIO_CONTEXT = "u:r:radio:s0";
+        /** the SELinux context of the uid system's apps (seapp_contexts: user=system seinfo=platform domain=system_app) */
+        static final String SYSTEM_APP_CONTEXT = "u:r:system_app:s0";
         /** servicemanager's Access::canFind for the caller (callerUid). The system's uids (system_server, the native services, the
          *  shell) find every service: their domains are not modelled here (a named deviation: no domain per native service).
          *  An app's process is checked as servicemanager checks it: its SELinux context (appContext) against the service's in
