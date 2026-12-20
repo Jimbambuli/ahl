@@ -63,6 +63,7 @@ portal_up() {   # the test's session bus with the machine's location portal and 
 portal_down() {
   kill $XP 2>/dev/null; wait $XP 2>/dev/null
   exec 7>&-; for i in $(seq 50); do kill -0 $FP 2>/dev/null || break; sleep 0.1; done; kill $FP 2>/dev/null; wait $FP 2>/dev/null
+  kill $WBD 2>/dev/null; wait $WBD 2>/dev/null
 }
 # a world with the AHL Settings to test (its provider) and loctest: its list (features, providers), then its requests
 wstart() {   # NAME

@@ -30,7 +30,10 @@ world_init() {   # TREE OUTDIR [desktop] -- ARGS (the script's, for its new star
     unset PULSE_SERVER WAYLAND_DISPLAY DISPLAY AHL_RUN
   fi
   ok=0; : > $O/summary.txt; rm -f $O/done $O/shot-*.png; L=$O/logcat.txt
+  trap world_reap EXIT
 }
+# at the script's end, whatever the end: the test's own buses (theirs and its fakes' sockets in OUTDIR) end with it
+world_reap() { pkill -f -- "--address=unix:path=$O/" 2>/dev/null; return 0; }
 
 # world_prio: WP, a command prefix giving the desktop's stand-ins (KWin, PipeWire, test cameras) their CPU share first, as window.sh
 world_prio() {

@@ -191,7 +191,7 @@ if [ "$mode" = host ]; then   # the world's pid namespace: that of the process r
   echo marker-host > $O/host-marker
   # the same in the host's HOME and runtime directory (a sandbox may have a directory of that path of its own: its files count)
   HM="$HOME/ahl-pidns-host-marker ${XDG_RUNTIME_DIR:+$XDG_RUNTIME_DIR/ahl-pidns-host-marker}"
-  for m in $HM; do echo marker-host > $m; done; trap 'rm -f $HM' EXIT
+  for m in $HM; do echo marker-host > $m; done; trap 'rm -f $HM; world_reap' EXIT
   python3 -I - $O > $O/host-net.txt 2>&1 <<'PY' &
 import os, socket, sys, time
 o = sys.argv[1]
