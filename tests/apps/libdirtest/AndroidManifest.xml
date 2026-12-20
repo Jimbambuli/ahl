@@ -5,6 +5,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.jimbambuli.ahl.libdir"
     android:versionCode="1" android:versionName="1.0">
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="36" />
+    <!-- libdirxe's look at libdirx's code (Main.other): visible to it -->
+    <queries><package android:name="io.github.jimbambuli.ahl.libdirx" /></queries>
     <application android:label="Libdir" android:hasCode="true" android:extractNativeLibs="false">
         <activity android:name="io.github.jimbambuli.ahl.libdir.Main" android:exported="true">
             <intent-filter>

@@ -19,8 +19,9 @@ ulimit -Sn $(h=$(ulimit -Hn); [ "$h" = unlimited ] || [ $h -gt 32768 ] && echo 3
 # ABRT: a HAL in a crash loop gave the desktop hundreds of reports, R12D 18.12.2026)
 ulimit -c 0
 . $B/layout.sh; ahl_layout ${AHL_HOME:?}
-# the apps' code copies of the run before (box.sh appzygote, in a Flatpak hard links), which keep removed versions' files
-rm -rf $AHL_APPS/*/root/app
+# the apps' code copies of earlier versions (box.sh appzygote, in a Flatpak hard links; also in the root a shared user id's
+# package had before it was grouped), which keep removed versions' files
+rm -rf $AHL_APPS/*/root/app $AHL_APPS/uid-*/*/root/app
 V=$AHL_RUN/device; rm -rf $V ${AHL_VIEW}*; WP=${AHL_VIEW}pub; mkdir -p $V/socket $V/home $V/propviews ${AHL_VIEW}props ${AHL_VIEW}desktop $WP/linkerconfig $WP/product; chmod 700 $V
 # WP: what of the world every sandbox reads (box.sh: one view, read only, however many there are): the linker configuration, /product, init's environment and derive_classpath's, aconfigd's flag maps and boot copies.
 # It, the property area (V/props, /dev/__properties__) and the broker's sockets for the composer (V/socket/desktop) are views

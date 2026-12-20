@@ -8,6 +8,7 @@ import android.content.pm.ApplicationInfo;
  *  the APK. */
 public final class Main extends android.app.Activity {
     static final String DATA = "io.github.jimbambuli.ahl.libdir.data";
+    static final String OTHER = "io.github.jimbambuli.ahl.libdir.other";
     static native String build();
     static native long address();
 
@@ -53,11 +54,53 @@ public final class Main extends android.app.Activity {
         return "apk " + apk + " | dir " + dir + " | data " + data;
     }
 
+    /** Another installed package's code, as a dynamite module's user has it (createPackageContext with its code): its APK
+     *  in the context's resources (ApkAssets by its path), Probe of its class loader loading its libprobe from its APK (its
+     *  namespace: the linker checks the file's real path), and what the app lists of /data/app: the registry and its ~~
+     *  directory (not listed, as on a device), the package's directory (listed). */
+    private String other(String pkg) {
+        String res, lib, app, tilde, dir;
+        try {
+            android.content.Context o = createPackageContext(pkg, CONTEXT_INCLUDE_CODE | CONTEXT_IGNORE_SECURITY);
+            ApplicationInfo ai = o.getApplicationInfo();
+            try (android.content.res.XmlResourceParser x = o.getAssets().openXmlResourceParser("AndroidManifest.xml")) { res = "ok"; }
+            catch (Throwable t) { res = "FAIL " + t; }
+            try {
+                String abi = android.os.Build.SUPPORTED_ABIS[0];
+                lib = (String) o.getClassLoader().loadClass(Probe.class.getName()).getMethod("load", String.class)
+                        .invoke(null, ai.sourceDir + "!/lib/" + abi + "/libprobe.so");
+            } catch (Throwable t) { lib = "FAIL " + t; }
+            java.io.File d = new java.io.File(ai.sourceDir).getParentFile();
+            app = new java.io.File("/data/app").list() == null ? "none" : "listed";
+            tilde = d.getParentFile().list() == null ? "none" : "listed";
+            dir = d.list() == null ? "none" : "listed";
+        } catch (Throwable t) {
+            return "FAIL " + t;
+        }
+        return "res " + res + " | lib " + lib + " | list app " + app + " | list tilde " + tilde + " | list pkg " + dir;
+    }
+
+    /** What its data directories are by the device's paths: "dir" a directory (natively a mount, in a Flatpak one in the
+     *  sandbox' /data), "link" a symbolic link */
+    private String dataDirs() {
+        StringBuilder b = new StringBuilder();
+        for (String p : new String[] {"/data/data/" + getPackageName(), "/data/user/0/" + getPackageName(), "/data/user_de/0/" + getPackageName()}) {
+            String t;
+            try { t = android.system.OsConstants.S_ISLNK(android.system.Os.lstat(p).st_mode) ? "link" : android.system.OsConstants.S_ISDIR(android.system.Os.lstat(p).st_mode) ? "dir" : "other"; }
+            catch (Throwable e) { t = "FAIL"; }
+            b.append(b.length() == 0 ? "" : " ").append(p.substring(0, p.lastIndexOf('/'))).append(' ').append(t);
+        }
+        return b.toString();
+    }
+
     @Override
     protected void onCreate(android.os.Bundle b) {
         super.onCreate(b);
         ApplicationInfo ai = getApplicationInfo();
         android.util.Log.i("libdir", "LIBLOAD " + loadOwn(ai, getIntent().getBooleanExtra(DATA, false)));
+        android.util.Log.i("libdir", "DATADIR " + dataDirs());
+        String o = getIntent().getStringExtra(OTHER);
+        if (o != null) android.util.Log.i("libdir", "OTHER " + other(o));
         String[] files = new java.io.File(ai.nativeLibraryDir).list();
         if (files != null) java.util.Arrays.sort(files);
         String line = "flag " + ((ai.flags & ApplicationInfo.FLAG_EXTRACT_NATIVE_LIBS) != 0 ? "extract" : "keep")

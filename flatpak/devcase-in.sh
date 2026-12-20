@@ -391,6 +391,9 @@ case $C in
     ns() { cat $AHL_LOG/io.github.jimbambuli.ahl.isoshare*.log 2> /dev/null | grep -a 'NSP ' | sed 's/.*NSP /NSP /'; }   # their lines (their logs)
     for i in $(seq 300); do [ $(ns | grep -c '^NSP done mark') -ge 2 ] && break; sleep 0.1; done
     { grep -h 'WEB ' $O/logcat.txt; ns; } > $O/app.txt
+    # where the shared user id's packages have their data (box.sh appzygote: in the root of their sandbox, ce, de, prof links there)
+    for p in isoshare isoshare2; do for k in ce de prof; do f=$AHL_APPS/io.github.jimbambuli.ahl.$p/$k; r=$(readlink -f $f)
+      echo "$p $k $([ -L $f ] && echo link || echo none) ${r#$AHL_APPS/} $([ -d $r ] && [ ! -L $r ] && echo dir || echo none)"; done; done > $O/shared-data.txt
     sh package list packages > /dev/null 2> $O/shell-trace.txt   # the shell's sandbox, its call traced (devcase.sh)
     # idmap2d's sandbox (its /data/resource-cache): an overlay of hello installed
     for p in hello hellooverlay; do sh package install -S $(stat -c %s $A/$p.apk) < $A/$p.apk >> $O/install.txt 2>&1; done
@@ -481,14 +484,17 @@ case $C in
       for a; do sh package install-write -S $(stat -c %s $a) $sid $(basename $a) - < $a; done >> $O/install-$n.txt 2>&1
       sh package install-commit $sid >> $O/install-$n.txt 2>&1; }
     run() { local k=$(cat $AHL_LOG/$2.log $AHL_LOG/$2.*.log 2>/dev/null | grep -ac 'LIBDIR ')
-      sh activity start-activity -W -n $2/io.github.jimbambuli.ahl.libdir.Main > $O/start-$1.txt 2>&1
+      sh activity start-activity -W -n $2/io.github.jimbambuli.ahl.libdir.Main --ez io.github.jimbambuli.ahl.libdir.data true ${3:+--es io.github.jimbambuli.ahl.libdir.other $3} > $O/start-$1.txt 2>&1
       for i in $(seq 300); do [ $(cat $AHL_LOG/$2.log $AHL_LOG/$2.*.log 2>/dev/null | grep -ac 'LIBDIR ') -gt $k ] && break; sleep 0.1; done
       cat $AHL_LOG/$2.log $AHL_LOG/$2.*.log 2>/dev/null | grep -a 'LIBDIR ' | tail -1 | sed 's/.*LIBDIR //' > $O/$1.txt
       cat $AHL_LOG/$2.log $AHL_LOG/$2.*.log 2>/dev/null | grep -a 'LIBLOAD ' | tail -1 | sed 's/.*LIBLOAD //' > $O/$1.load
+      cat $AHL_LOG/$2.log $AHL_LOG/$2.*.log 2>/dev/null | grep -a 'DATADIR ' | tail -1 | sed 's/.*DATADIR //' > $O/$1.data
+      cat $AHL_LOG/$2.log $AHL_LOG/$2.*.log 2>/dev/null | grep -a 'OTHER ' | tail -1 | sed 's/.*OTHER //' > $O/$1.other
+      cat $AHL_LOG/$2.log $AHL_LOG/$2.*.log 2>/dev/null | grep -a 'Failed to open APK\|failed to add asset path' > $O/$1-apkfail.txt
       d=$(sh package path $2 | sed -n 's#^package:/data/app/\(.*\)/base.apk$#\1#p'); ls -lR $AHL_REG/$d/lib > $O/$1-lib.txt 2>&1; }
     P=io.github.jimbambuli.ahl.libdir
     sess x86 $A/libdirx.apk; run x86 io.github.jimbambuli.ahl.libdirx
-    sess xe $A/libdirxe.apk; run xe io.github.jimbambuli.ahl.libdirxe
+    sess xe $A/libdirxe.apk; run xe io.github.jimbambuli.ahl.libdirxe io.github.jimbambuli.ahl.libdirx
     sess base $A/libdir_base.apk; sess split -p $P $A/libdir_arm64.apk; run v1 $P
     sess update $A/libdir2_base.apk $A/libdir2_arm64.apk; run v2 $P;;
   microg)   # microG installed by the user, signature spoofing for it alone, its self-check page (tests/smoke/microgcheck.sh)

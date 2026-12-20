@@ -51,6 +51,27 @@ static int32_t seal_rule(int32_t rs, const char* path, uint64_t access) {
     return r;
 }
 
+// a rule of ACCESS for each entry of the directory DIR but SKIP and SKIP2 (names, or NULL); with TILDE for each entry whose
+// name begins with ~~ a rule for each of its entries instead (the registry's ~~X/PKG-Y)
+static int32_t seal_rule_entries(int32_t rs, int32_t dir, const char* skip, const char* skip2, uint64_t access, int32_t tilde) {
+    const int32_t fd = openat(dir, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    DIR* d = fd >= 0 ? fdopendir(fd) : NULL;
+    if (d == NULL) { if (fd >= 0) close(fd); return -1; }
+    int32_t e = 0;
+    for (struct dirent* x; (x = readdir(d)) != NULL;) {
+        if (strcmp(x->d_name, ".") == 0 || strcmp(x->d_name, "..") == 0) continue;
+        if ((skip != NULL && strcmp(x->d_name, skip) == 0) || (skip2 != NULL && strcmp(x->d_name, skip2) == 0)) continue;
+        const int32_t f = openat(dirfd(d), x->d_name, O_PATH | O_NOFOLLOW | O_CLOEXEC);
+        if (f < 0) { e = -1; continue; }
+        struct stat st;
+        if (tilde && strncmp(x->d_name, "~~", 2) == 0 && fstat(f, &st) == 0 && S_ISDIR(st.st_mode)) e |= seal_rule_entries(rs, f, NULL, NULL, access, 0);
+        else e |= seal_rule_fd(rs, f, access);
+        close(f);
+    }
+    closedir(d);
+    return e;
+}
+
 // The /sys of an app's sandbox (AHL 8.3 §6.3): a Landlock layer of its own, set once by the sandbox' zygote before it forks
 // (libahl_d_appzygote; single-threaded), so that every process of the sandbox has it: the kernel hands it on at fork and
 // exec, and none can loosen it. It is the same natively and in a Flatpak. Its only purpose is what an app reads of /sys:
@@ -65,6 +86,11 @@ static int32_t seal_rule(int32_t rs, const char* path, uint64_t access) {
 // another entry), below each of parts, and below store, a descriptor of the shared storage's directory or -1: a file of it
 // that MediaProvider or the file picker handed over as a descriptor opens again by /proc/self/fd/N, as on a device, though
 // the sandbox has no path to it (a rule names a directory, not a path; the caller closes store).
+// The same layer keeps the registry (reg, the real path of /data/app, or NULL) from being listed, as a device's /data/app and
+// its ~~ directories (0771 system's), so that an app finds only the packages the PackageManager shows it: on the way from / to
+// reg every entry but the next one gets the three rights, reg itself only reading its files (an APK installed later too),
+// each package's directory in it (~~X/PKG-Y, or a session's) all three, as on a device. The directories on that way are not
+// listed either (/data on a device: 0771 system's); what is made in them later is not reached (an app makes nothing there).
 // What follows from it, each as on a device unless said: / itself is not listed (rootfs: dir search only). A descriptor of a
 // file that is below none of these (another app's private file from its provider; here also a file of the desktop the
 // broker handed over, NAMED DEVIATION) is read and written through itself, opens again for writing, not for reading. Not
@@ -72,22 +98,34 @@ static int32_t seal_rule(int32_t rs, const char* path, uint64_t access) {
 // refused is EACCES where the native mount gives ENOENT.
 // 0: set. 1: the kernel has no Landlock, or ABI 1 (without refer no app could rename across directories): nothing is set and
 // the sandbox starts all the same, in a Flatpak with Flatpak's /sys (seal_sys_report). -1: the kernel refused it.
-static int32_t seal_sys_view(char* parts, int32_t store) {
+static int32_t seal_sys_view(char* parts, int32_t store, const char* reg) {
     if (seal_landlock_abi() < 2) return 1;
     const uint64_t R = LANDLOCK_ACCESS_FS_READ_FILE | LANDLOCK_ACCESS_FS_READ_DIR | LANDLOCK_ACCESS_FS_REFER;
     struct landlock_ruleset_attr a = {.handled_access_fs = R};
     int32_t rs = (int32_t)syscall(SYS_landlock_create_ruleset, &a, sizeof(a.handled_access_fs), 0);
-    DIR* root = opendir("/");
-    if (rs < 0 || root == NULL) return -1;
+    int32_t at = open("/", O_PATH | O_DIRECTORY | O_CLOEXEC);
+    if (rs < 0 || at < 0) return -1;
     int32_t e = 0;
-    for (struct dirent* d; (d = readdir(root)) != NULL;) {
-        if (strcmp(d->d_name, ".") == 0 || strcmp(d->d_name, "..") == 0 || strcmp(d->d_name, "sys") == 0) continue;
-        int32_t fd = openat(dirfd(root), d->d_name, O_PATH | O_NOFOLLOW | O_CLOEXEC);
-        if (fd < 0) { e = -1; continue; }
-        e |= seal_rule_fd(rs, fd, R);
-        close(fd);
+    // from / along reg's path: every entry but the next one (and sys at /)
+    const char* c = reg != NULL && reg[0] == '/' ? reg + 1 : "";
+    for (int32_t top = 1;; top = 0) {
+        char next[256];
+        const size_t n = strcspn(c, "/");
+        if (n >= sizeof(next)) { e = -1; break; }
+        memcpy(next, c, n); next[n] = '\0';
+        c += n; while (*c == '/') c++;
+        e |= seal_rule_entries(rs, at, n != 0 ? next : NULL, top ? "sys" : NULL, R, 0);
+        if (n == 0) break;
+        const int32_t in = openat(at, next, O_PATH | O_NOFOLLOW | O_DIRECTORY | O_CLOEXEC);
+        close(at); at = in;
+        if (at < 0) { e = -1; break; }
+        if (*c == '\0') {   // reg: its files, its packages' directories
+            e |= seal_rule_fd(rs, at, LANDLOCK_ACCESS_FS_READ_FILE);
+            e |= seal_rule_entries(rs, at, NULL, NULL, R, 1);
+            break;
+        }
     }
-    closedir(root);
+    if (at >= 0) close(at);
     int32_t sys = open("/sys", O_PATH | O_DIRECTORY | O_CLOEXEC);
     for (char* p = strtok(parts, ":"); p != NULL && sys >= 0; p = strtok(NULL, ":")) {
         int32_t fd = openat(sys, p, O_PATH | O_NOFOLLOW | O_CLOEXEC);

@@ -550,7 +550,7 @@ final class StandIns {
             java.nio.file.Path d = dir(user, pkg, ce);
             if (user != 0) { java.nio.file.Files.createDirectories(d); return inode(d); }
             java.nio.file.Path real = shared(pkg, ce);
-            java.nio.file.Files.createDirectories(real);
+            directory(real);
             if (!java.nio.file.Files.isSymbolicLink(d)) {
                 if (java.nio.file.Files.isDirectory(d)) deleteTree(d);   // an empty double of an earlier stand-in: the app never saw it
                 // /data/user/0 is a link to /data/data (device-world.sh), which createDirectories takes for a file
@@ -563,7 +563,8 @@ final class StandIns {
             try { return android.system.Os.stat(p.toString()).st_ino; } catch (android.system.ErrnoException e) { throw new java.io.IOException(p + ": " + e); }
         }
 
-        /** the directory of an app's data of user 0 that its sandbox sees (layout.sh: AHL_APPS) */
+        /** the directory of an app's data of user 0 that its sandbox sees (layout.sh: AHL_APPS; in a Flatpak a link to it in
+         *  its sandbox' root, box.sh appzygote) */
         private static java.nio.file.Path shared(String pkg, boolean ce) {
             return java.nio.file.Paths.get(System.getenv("AHL_APPS"), pkg, ce ? "ce" : "de");
         }
@@ -592,11 +593,16 @@ final class StandIns {
             return java.nio.file.Paths.get("/data/misc/profiles/cur/" + user + "/" + pkg);
         }
         private static void prepare(java.nio.file.Path d, String mode) throws java.io.IOException {
-            java.nio.file.Files.createDirectories(d);
+            directory(d);
             java.nio.file.Files.setPosixFilePermissions(d, java.nio.file.attribute.PosixFilePermissions.fromString(mode));
+        }
+        /** a directory made where it is not one (a link to one is: box.sh appzygote) */
+        private static void directory(java.nio.file.Path d) throws java.io.IOException {
+            if (!java.nio.file.Files.isDirectory(d)) java.nio.file.Files.createDirectories(d);
         }
         /** an app's current profiles of USER (for user 0 the link and the directory it names) and its reference ones */
         private static void removeProfiles(int user, String pkg) throws java.io.IOException {
+            if (user == 0) deleteLinked(java.nio.file.Paths.get(System.getenv("AHL_APPS"), pkg, "prof"));
             deleteLinked(curProfiles(user, pkg));
             deleteTree(java.nio.file.Paths.get("/data/misc/profiles/ref", pkg));
         }
@@ -605,7 +611,7 @@ final class StandIns {
         private static void remove(int user, String pkg, boolean ce) throws java.io.IOException {
             java.nio.file.Path d = dir(user, pkg, ce);
             if (java.nio.file.Files.isSymbolicLink(d)) java.nio.file.Files.delete(d); else deleteTree(d);
-            if (user == 0) deleteTree(shared(pkg, ce));
+            if (user == 0) deleteLinked(shared(pkg, ce));
         }
     }
 
@@ -618,13 +624,13 @@ final class StandIns {
     }
 
     /** a directory with what is in it, without following links. A directory its owner may not list or change (an app's
-     *  /data/data in a portal sub-sandbox while it runs, box.sh appzygote; one an app made so) is its owner's again first:
-     *  installd removes it as root on a device */
+     *  /data/data in a portal sub-sandbox while it runs, box.sh appzygote; one an app made so) is its owner's again first, or
+     *  while an entry of it goes: installd removes it as root on a device */
     static void deleteTree(java.nio.file.Path d) throws java.io.IOException {
         if (!java.nio.file.Files.exists(d, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return;
         java.nio.file.Files.walkFileTree(d, new java.nio.file.SimpleFileVisitor<java.nio.file.Path>() {
             @Override public java.nio.file.FileVisitResult visitFile(java.nio.file.Path f, java.nio.file.attribute.BasicFileAttributes x) throws java.io.IOException {
-                java.nio.file.Files.delete(f);
+                deleteEntry(f);
                 return java.nio.file.FileVisitResult.CONTINUE;
             }
             @Override public java.nio.file.FileVisitResult visitFileFailed(java.nio.file.Path f, java.io.IOException e) throws java.io.IOException {
@@ -639,9 +645,23 @@ final class StandIns {
             }
             @Override public java.nio.file.FileVisitResult postVisitDirectory(java.nio.file.Path f, java.io.IOException e) throws java.io.IOException {
                 if (e != null) throw e;
-                java.nio.file.Files.delete(f);
+                deleteEntry(f);
                 return java.nio.file.FileVisitResult.CONTINUE;
             }
         });
+    }
+    /** an entry of a directory its owner may not change for the moment: as it was again after */
+    private static void deleteEntry(java.nio.file.Path f) throws java.io.IOException {
+        try {
+            java.nio.file.Files.delete(f);
+        } catch (java.nio.file.AccessDeniedException e) {
+            String dir = f.toAbsolutePath().getParent().toString();
+            try {
+                int mode = android.system.Os.stat(dir).st_mode & 07777;
+                if ((mode & 0300) == 0300) throw e;
+                android.system.Os.chmod(dir, mode | 0300);
+                try { java.nio.file.Files.delete(f); } finally { android.system.Os.chmod(dir, mode); }
+            } catch (android.system.ErrnoException x) { throw e; }
+        }
     }
 }
