@@ -13,7 +13,7 @@ swait() { for i in $(seq $(($4 * 10))); do since $1 $2 | grep -qaE "$3" && retur
 starter() { SN=$(new $SL); $CLI $S -- "$@" >> $O/starter.txt 2>&1; }
 
 # --- 4: the command line, exit codes
-chk "--version" '$CLI --version | grep -q "^ahl 0.9.9 ("'
+chk "--version: the tree's version (build: VERSION, -dev+COMMIT unless a release)" 'grep -qE "^[0-9]+\.[0-9]+\.[0-9]+(-dev\+[0-9a-z]+)?\$" $T/data/version && $CLI --version | grep -qF "ahl $(cat $T/data/version) ("'
 chk "unknown option: 2" '[ $(rc $CLI --nonsense) = 2 ]'
 chk "--purge alone: 2" '[ $(rc $CLI --purge) = 2 ]'
 chk "--sdk is no option (no Android version per app): 2" '[ $(rc $CLI --sdk 35 $P) = 2 ] && grep -q "unknown option --sdk" $O/last.txt'

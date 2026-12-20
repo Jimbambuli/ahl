@@ -853,6 +853,8 @@ struct WaylandFrameComposer::State {
     int64_t offRate = 0;   // the output period that differs from the display's (logged once per value)
     uint64_t presented = 0, discarded = 0, anchored = 0;
     int64_t measured = 0;   // the period between the last two presentations, from their times and MSC
+    int64_t meanFrom = 0;   // the presentation at the last line "vsync: presented", for the mean period since (its MSC: meanSeq)
+    uint64_t meanSeq = 0;
 
     void tell(const char* fmt, ...) __attribute__((format(printf, 2, 3))) {
         char line[256];
@@ -1862,10 +1864,13 @@ void feedbackPresented(void* data, struct wp_presentation_feedback* f, uint32_t 
         ALOGI("hwc3-wayland: vsync from the desktop: presentation clock %u, refresh %u ns (output mode %d mHz), flags 0x%x:"
               " the display's vsyncs every %" PRId64 " ns on the output's grid",
               st->presentationClock, refresh, st->feedbackOutput ? st->feedbackOutput->mhz : 0, flags, period);
-    if (st->presented % 300 == 1)
+    if (st->presented % 120 == 1) {   // with the output's mean period since the last line: the desktop's pace (tests: under load)
+        const int64_t mean = st->meanFrom != 0 && seq > st->meanSeq ? (shownAt - st->meanFrom) / static_cast<int64_t>(seq - st->meanSeq) : 0;
         ALOGI("hwc3-wayland: vsync: presented %" PRIu64 " (discarded %" PRIu64 "), anchored %" PRIu64 ", period %" PRId64
-              " ns, measured %" PRId64 " ns, phase error %" PRId64 " ns",
-              st->presented, st->discarded, st->anchored, period, st->measured, error);
+              " ns, measured %" PRId64 " ns, phase error %" PRId64 " ns, mean %" PRId64 " ns over %" PRIu64,
+              st->presented, st->discarded, st->anchored, period, st->measured, error, mean, seq - st->meanSeq);
+        st->meanFrom = shownAt, st->meanSeq = seq;
+    }
 }
 void feedbackDiscarded(void* data, struct wp_presentation_feedback* f) {
     auto* st = static_cast<State*>(data);
