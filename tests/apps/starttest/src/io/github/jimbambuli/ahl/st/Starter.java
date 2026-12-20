@@ -124,10 +124,14 @@ public class Starter extends Activity {
                 case "selftest": log("selftest limits " + getContentResolver().call(Uri.parse("content://io.github.jimbambuli.ahl.appconfig"), "selftest", getPackageName(), null).getStringArrayList("limits")); break;
                 case "report": {
                     android.os.ParcelFileDescriptor fd = getContentResolver().call(Uri.parse("content://io.github.jimbambuli.ahl.appconfig"), "report", getPackageName(), null).getParcelable("fd", android.os.ParcelFileDescriptor.class);
-                    String t;
-                    try (java.io.InputStream in = new android.os.ParcelFileDescriptor.AutoCloseInputStream(fd)) { t = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8); }
-                    java.nio.file.Files.write(new java.io.File(getFilesDir(), "report.txt").toPath(), t.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-                    log("report lines " + t.split("\n").length);
+                    // a zip (the recordings' format): its entries one after the other, each after a line "# NAME"
+                    StringBuilder t = new StringBuilder();
+                    try (java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(new android.os.ParcelFileDescriptor.AutoCloseInputStream(fd))) {
+                        for (java.util.zip.ZipEntry e; (e = z.getNextEntry()) != null; )
+                            t.append("# ").append(e.getName()).append('\n').append(new String(z.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)).append('\n');
+                    }
+                    java.nio.file.Files.write(new java.io.File(getFilesDir(), "report.txt").toPath(), t.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    log("report lines " + t.toString().split("\n").length);
                     break;
                 }
                 case "logs": logs.send(); log("logs sent"); break;
