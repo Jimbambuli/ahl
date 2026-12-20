@@ -15,14 +15,17 @@ public class Rcv extends BroadcastReceiver {
                 b.append(' ').append(n.getPackageName()).append(':').append(n.getId());
             System.err.println("RCV " + c.getPackageName() + " active notifications" + (b.length() == 0 ? " none" : b));
         }
-        if ("io.github.jimbambuli.ahl.OVERLAY".equals(in.getAction())) overlay(c, in.getBooleanExtra("remove", false));
+        if ("io.github.jimbambuli.ahl.OVERLAY".equals(in.getAction())) overlay(c, in.getBooleanExtra("remove", false), in.getStringExtra("kind"));
+        if ("io.github.jimbambuli.ahl.LOGCAT".equals(in.getAction())) logcat(c, goAsync());
         if (isOrderedBroadcast()) setResultData("from " + c.getPackageName());
     }
 
     /** OVERLAY (window.sh, G3): an overlay of the app without a window of it (TYPE_APPLICATION_OVERLAY, its user's
-     *  SYSTEM_ALERT_WINDOW), teal 200x120 at 300,200 of the display; extra remove: it goes */
+     *  SYSTEM_ALERT_WINDOW), teal 200x120 at 300,200 of the display; extra remove: it goes. Extra kind: an invisible one
+     *  that takes neither focus nor touches (NOT_FOCUSABLE, NOT_TOUCHABLE; Waydroid #2426): "clear" the whole display in
+     *  transparent pixels, "alpha0" the teal one at window alpha 0, "zero" 0x0 */
     private static android.view.View overlay;
-    private static void overlay(Context c, boolean remove) {
+    private static void overlay(Context c, boolean remove, String kind) {
         try {
             // a window context of the overlay's type (as AOSP asks of a non-visual context that adds windows)
             Context w = c.createWindowContext(c.getSystemService(android.hardware.display.DisplayManager.class)
@@ -32,19 +35,47 @@ public class Rcv extends BroadcastReceiver {
             overlay = null;
             if (!remove) {
                 android.view.View v = new android.view.View(w);
-                v.setBackgroundColor(0xff00838f);
-                android.view.WindowManager.LayoutParams lp = new android.view.WindowManager.LayoutParams(200, 120,
-                        android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                        android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, android.graphics.PixelFormat.OPAQUE);
+                v.setBackgroundColor("clear".equals(kind) ? 0 : 0xff00838f);
+                int size = "clear".equals(kind) ? android.view.ViewGroup.LayoutParams.MATCH_PARENT : "zero".equals(kind) ? 0 : -3;
+                android.view.WindowManager.LayoutParams lp = new android.view.WindowManager.LayoutParams(size == -3 ? 200 : size,
+                        size == -3 ? 120 : size, android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                        android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | (kind != null ? android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE : 0),
+                        kind != null ? android.graphics.PixelFormat.TRANSLUCENT : android.graphics.PixelFormat.OPAQUE);
+                if ("alpha0".equals(kind)) lp.alpha = 0;
                 lp.gravity = android.view.Gravity.TOP | android.view.Gravity.LEFT;
-                lp.x = 300;
-                lp.y = 200;
+                lp.x = "clear".equals(kind) ? 0 : 300;
+                lp.y = "clear".equals(kind) ? 0 : 200;
                 wm.addView(v, lp);
                 overlay = v;
             }
-            System.err.println("RCV " + c.getPackageName() + " overlay " + (remove ? "removed" : "shown"));
+            System.err.println("RCV " + c.getPackageName() + " overlay " + (remove ? "removed" : "shown") + (kind != null && !remove ? " " + kind : ""));
         } catch (RuntimeException e) {
             System.err.println("RCV " + c.getPackageName() + " overlay: " + e);
         }
+    }
+
+    /** LOGCAT (part logcat): what the app's own `logcat -d` reads, as a crash reporter takes its log: a line of its own first,
+     *  then the lines it gets (its own: that line; foreign: another process'), its exit and time */
+    private static void logcat(Context c, PendingResult r) {
+        new Thread(() -> {
+            String mark = "RCV logcat mark " + android.os.SystemClock.uptimeMillis();
+            android.util.Log.i("Rcv", mark);
+            int lines = 0, own = 0, foreign = 0; String err = "", exit = "none"; long t0 = android.os.SystemClock.uptimeMillis();
+            try {
+                Process p = new ProcessBuilder("/system/bin/logcat", "-d", "-v", "threadtime").start();
+                java.io.BufferedReader o = new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream()));
+                String me = " " + android.os.Process.myPid() + " ";
+                for (String l; (l = o.readLine()) != null; ) {
+                    lines++;
+                    if (l.contains(mark)) own++;
+                    else if (l.length() > 31 && !l.substring(18, 31).contains(me)) foreign++;
+                }
+                if (p.waitFor(10, java.util.concurrent.TimeUnit.SECONDS)) exit = String.valueOf(p.exitValue()); else p.destroyForcibly();
+                err = new String(p.getErrorStream().readAllBytes()).trim().replace('\n', '|');
+            } catch (Exception e) { err = e.toString(); }
+            System.err.println("RCV " + c.getPackageName() + " logcat exit " + exit + " lines " + lines + " own " + own + " foreign "
+                    + foreign + " ms " + (android.os.SystemClock.uptimeMillis() - t0) + " err " + (err.isEmpty() ? "none" : err));
+            r.finish();
+        }, "logcat").start();
     }
 }
