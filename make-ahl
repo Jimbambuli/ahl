@@ -188,7 +188,7 @@ clean() {
   p="$C/store $C/tree-x86_64 $C/build $C/log $C/flatpak $C/flatpak-state $O \
      $SET/app/build $SET/splitdemo/build $SET/.gradle $X/out/soong/.intermediates/vendor/ahl"
   [ -z "$lvl" ] || p="$p $X/out $C/ccache $C/ccache-aosp"
-  [ "$lvl" = --sources ] && { p="$p $X $X-patched-projects $X-tree.lock $C/src $C/bin $TL $AHL_BASE/gradle-home"
+  [ "$lvl" = --sources ] && { p="$p $X $X-patched-projects $X-series-added $X-tree.lock $C/src $C/bin $TL $AHL_BASE/gradle-home"
     say "WARNING: --sources removes the fetched sources and tools too; the next make-ahl setup downloads AOSP again (about 30 GB)"; }
   say "clean${lvl:+ $lvl}:"; AHL_CLEAN_ASK=$([ "$lvl" = --sources ] && echo 1) remove $p
 }
