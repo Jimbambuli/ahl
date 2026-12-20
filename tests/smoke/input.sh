@@ -47,6 +47,8 @@ c() { echo "$*" >&7; sleep 0.15; }   # a line for uinput.py
 link() { ln -s /run/ahl-test/evdev/$(basename $(node $1)) $O/dev/input/event-ahl$1; }   # INDEX: the device in world 1's /dev/input
 activate() { python3 -I $B/appdrive.py $O $L $O $F $1 minimize:0 >> $O/drive.txt 2>&1; }   # RESOURCE-CLASS: the desktop activates its window
 has() { grep -qE -- "$2" $1; }
+# PACKAGE: Android's focus came to a window of it (WindowManager's log), its motion events are delivered from then on
+afocus() { grep -cE "Focus entering [0-9a-f]+ $1/" $L; }
 nfocus() { grep -c "event hub source: the seat's keyboard focus $1" $L; }
 fds() { for p in $(pgrep -s $BW); do ls -l /proc/$p/fd 2>/dev/null; done | grep -oE '/event[0-9]+$' | sort -u | tr -d /; }   # the event nodes the world has open
 padid() { applog $P | sed -n "s/^.*PAD \(list\|added\) id \([0-9]*\) \"$1\".*/\2/p" | tail -1; }   # NAME: the app's id of the device
@@ -62,9 +64,10 @@ link 5; link 6; waitfor "PAD added id [0-9]+ \"ahl test pad ds $TAG\"" 10
 link 8; waitfor "PAD added id [0-9]+ \"ahl test vibra $TAG\"" 10
 applog $P > $O/a-plug.txt
 # the app anew: both pads there at its start; their rumble (the app's outputs: a one shot, both motors, a waveform cancelled)
-sh activity force-stop $P >> $O/drive.txt 2>&1; nb=$(applog $P | wc -l); nf=$(nfocus "on a window")
+sh activity force-stop $P >> $O/drive.txt 2>&1; nb=$(applog $P | wc -l); nf=$(nfocus "on a window"); na=$(afocus $P)
 start both $P/.Main; waitfor 'PAD cancelled' 20 2
 waitfor "the seat's keyboard focus on a window" 10 $((nf + 1)) || activate $P
+await 15 eval "[ \$(afocus $P) -gt $na ]"
 P0=$(padid "ahl test gamepad $TAG"); P1=$(padid "ahl test gamepad generic $TAG"); P5=$(padid "ahl test pad ds $TAG"); P8=$(padid "ahl test vibra $TAG")
 : ${P0:=none} ${P1:=none} ${P5:=none} ${P8:=none}
 c 0 key 304 1; c 0 key 304 0; c 0 abs 0 32767; c 0 abs 0 0; c 0 abs 2 255; c 0 abs 2 0; c 0 abs 5 255; c 0 abs 5 0
@@ -134,8 +137,9 @@ chk "no crash (world 1)" "! grep -aqE 'FATAL EXCEPTION|Fatal signal' $LA"
 # ---- world 2: the machine's /dev/input
 unset WH; world_start --dev-bind /dev/input /dev/input
 install_apks $B/gamepad.apk
-nf=$(nfocus "on a window"); start host $P/.Main; waitfor 'PAD cancelled' 20
+nf=$(nfocus "on a window"); na=$(afocus $P); start host $P/.Main; waitfor 'PAD cancelled' 20
 waitfor "the seat's keyboard focus on a window" 10 $((nf + 1)) || activate $P
+await 15 eval "[ \$(afocus $P) -gt $na ]"
 c add "ahl test gamepad late $TAG:1209:7a7d"
 waitfor "PAD added id [0-9]+ \"ahl test gamepad late $TAG\"" 10
 P2=$(padid "ahl test gamepad late $TAG"); : ${P2:=none}
