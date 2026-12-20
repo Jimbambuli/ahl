@@ -1,0 +1,10 @@
+# smoke part quit: the desktop's «Quit» of AHL, org.freedesktop.Application on AHL's app ID (ahl.DesktopApp; quittest.sh, own session bus, R45)
+group=1
+order=424
+limit=300
+files="notifyd.py pkg.sh quittest.sh"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-quit
+  if guard $O env AHL_STARTER_APK=$TREE/broker/ststarter.apk bash $TREE/broker/pkg.sh $TREE $O $TREE/broker/quittest.sh > $O.txt 2>&1
+  then echo "quit  ok $(( $(date +%s)-T0 )) s ($O)"; else echo "quit  FAILED ($O.txt)"; cat $O.txt; failed quit; fi
+}

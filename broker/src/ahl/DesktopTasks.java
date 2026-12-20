@@ -233,7 +233,9 @@ final class DesktopTasks {
                 D.log("desktop tasks: " + (w[0].equals("ime") ? DesktopInput.logged(w) : line));   // (no text of the user's)
                 long token = Binder.clearCallingIdentity();
                 try {
-                    if (w[0].equals("close") && id < 0) {
+                    if (w[0].equals("shown") && id > 0) {
+                        Splash.tell("done");   // the first window of an app
+                    } else if (w[0].equals("close") && id < 0) {
                         closeDialog(id);
                     } else if (w[0].equals("close")) {
                         close(atm, id);

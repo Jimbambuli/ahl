@@ -19,6 +19,7 @@ rm -f $O/*.log $O/shot-*.png $O/drive-*.txt
 export HOME=$RUN/home XDG_RUNTIME_DIR=$RUN/xdg XDG_DATA_HOME=$RUN/home/.local/share XDG_CONFIG_HOME=$RUN/home/.config
 export XDG_CACHE_HOME=$RUN/home/.cache QT_QPA_PLATFORM=wayland LANG=${LANG:-C.UTF-8}
 export AHL_HOME=$RUN/ahl AHL_OUT=$O/hooks AHL_INPUT=${AHL_INPUT-} AHL_MIDI=${AHL_MIDI-} AHL_PIPEWIRE=${AHL_PIPEWIRE-}
+export AHL_SPLASH=${AHL_SPLASH-0}   # ahl's splash screen only where a test asks for it (part splash)
 cat > $RUN/inner.sh <<IN
 KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen --socket ahl --width $W --height $H > $O/kwin.log 2>&1 &
 KP=\$!; for i in \$(seq 50); do [ -S $XDG_RUNTIME_DIR/ahl ] && break; sleep 0.2; done

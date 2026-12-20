@@ -1,0 +1,24 @@
+# Smoke test "quit" (sourced by pkg.sh, its session bus of its own): AHL as an application of the desktop session (ahl.DesktopApp).
+#  - the broker owns AHL's app ID io.github.Jimbambuli.AHL with org.freedesktop.Application at /io/github/Jimbambuli/AHL
+#  - an unknown action is refused; ActivateAction("quit"), as Plasma's «Quit» of a background app calls it: the world shuts
+#    down as at `ahl stop` (AOSP's shutdown), every process of it ends, no error
+# Results in $O/summary.txt.
+ok=0; : > $O/summary.txt
+chk() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1   ($2)"; ok=1; fi >> $O/summary.txt; }
+NAME=io.github.Jimbambuli.AHL OBJ=/io/github/Jimbambuli/AHL BL=$AHL_HOME/log/broker.log
+owner() { gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus --method org.freedesktop.DBus.NameHasOwner $NAME 2>&1; }
+act() { timeout 30 gdbus call --session --dest $NAME --object-path $OBJ --method org.freedesktop.Application.ActivateAction "$1" '[]' '{}' 2>&1; echo "rc $?"; }
+broker() { pgrep -f "ahl.D broker $AHL_HOME/" > /dev/null; }
+owner > $O/owner0.txt
+$CLI boot > $O/boot.txt 2>&1; echo "rc $?" >> $O/boot.txt
+for i in $(seq 100); do owner | grep -q true && break; sleep 0.1; done; owner > $O/owner1.txt
+chk "no owner of $NAME before the world; the broker owns it" "grep -q false $O/owner0.txt && grep -q true $O/owner1.txt && grep -q 'broker: $NAME owned on the session bus' $BL"
+act nonsense > $O/nonsense.txt
+chk "an unknown action is refused, the world goes on" "grep -q 'InvalidArgs' $O/nonsense.txt && broker"
+t0=$(date +%s); act quit > $O/quit.txt
+for i in $(seq 300); do broker || break; sleep 0.1; done; t1=$(date +%s)
+sleep 2; ps -eo pid,args | grep -F "$AHL_HOME" | grep -v grep > $O/left.txt
+chk "ActivateAction quit: answered, AOSP's shutdown, the world ends" "grep -qx '()' $O/quit.txt && grep -q 'rc 0' $O/quit.txt && grep -q 'the desktop asks AHL to quit' $BL && grep -q 'ShutdownThread' $AHL_HOME/log/system.log && ! broker"
+chk "... every process of it ended, the name is free again" "[ ! -s $O/left.txt ] && grep -q false <(owner)"
+echo "the world ended $(( t1 - t0 )) s after quit" >> $O/summary.txt
+cat $O/summary.txt; [ $ok = 0 ]

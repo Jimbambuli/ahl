@@ -95,3 +95,9 @@ if camera_deps[1].found()
   executable('ahl_bluetooth', 'bluetooth.c', include_directories: include_directories('../aosp/vendor/ahl/hal/bluetooth'),
              dependencies: camera_deps[1], install: true)
 endif
+
+# the splash screen while the world starts (broker/ahl): GTK 3; not built without it
+gtk3 = dependency('gtk+-3.0', required: false)
+if gtk3.found()
+  executable('ahl_splash', 'splash.c', dependencies: gtk3, install: true)
+endif

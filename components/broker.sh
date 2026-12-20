@@ -5,7 +5,7 @@
 DEPS="aosp"
 AAPT2=$X/prebuilts/sdk/tools/linux/bin/aapt2
 APKSIGNER=$X/prebuilts/sdk/tools/linux/lib/apksigner.jar TESTKEY=$X/build/make/target/product/security/testkey PLATKEY=$X/build/make/target/product/security/platform
-keytext() { hashfiles broker tests tools/ndk-symbols.py data/system-services.txt; cc --version | head -1; head -2 $JDK/release; pkg-config --modversion gio-unix-2.0; }
+keytext() { hashfiles broker tests tools/ndk-symbols.py data/system-services.txt flatpak/io.github.Jimbambuli.AHL.svg; cc --version | head -1; head -2 $JDK/release; pkg-config --modversion gio-unix-2.0; }
 build() {
   local S=$D_aosp/sdk W=$OUT/.w; mkdir -p $W/cls $W/hcls $W/hdex
   # the modules' framework jars of the aosp build (components/aosp.sh: framework-wifi with its hidden API for ahl.HostWifi ...)
@@ -466,6 +466,7 @@ build() {
   # the smoke parts' scripts and helpers (files= of tests/smoke/parts/*.part); device and dexopt run before the parts
   cp $(sed -n 's/^files="\(.*\)"/\1/p' $R/tests/smoke/parts/*.part | tr ' ' '\n' | grep . | LC_ALL=C sort -u | sed "s#^#$R/tests/smoke/#") $OUT/
   cp -r $R/broker/etc $OUT/   # the starter app's privapp-permissions file (device-world.sh)
+  cp $R/flatpak/io.github.Jimbambuli.AHL.svg $OUT/   # AHL's icon for the splash screen (ahl)
   cp -r $R/tests/tablet $OUT/   # the stylus test compositor's source (win.sh part stylus builds it)
   rmtree $W > /dev/null
 }

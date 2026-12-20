@@ -94,6 +94,9 @@ for p in $PAGES; do
   if open_page $p; then echo "wide $p ok" >> $O/steps.txt; else echo "wide $p missing" >> $O/steps.txt; fi
   sleep 1.5; shot wide-$p; links $p
   [ $p = desktop ] && waitview folder_downloads 10 && seen folder_documents && echo "wide folders ok" >> $O/steps.txt
+  # the splash screen's switch: the starter's setting, which ahl reads before the world starts (app-config)
+  [ $p = desktop ] && waitview splash_screen 10 && taprow splash_screen && sleep 1.5 && grep -qx "$P splash off" $H/broker/system/app-config \
+    && taprow splash_screen && sleep 1.5 && ! grep -q "^$P splash " $H/broker/system/app-config && echo "wide splash ok" >> $O/steps.txt
   if [ $p = location ] && [ "$SETTINGSUI_OSM" = 1 ]; then   # probe only
     taprow location_detailed_map; sleep 8; shot wide-location-osm
     for i in 1 2 3 4 5 6; do taprow location_zoom_in; sleep 0.5; done; sleep 8; shot wide-location-osm-zoom
@@ -174,6 +177,7 @@ for p in $PAGES; do
   chk "narrow: the page $p opens over the list, Back shows the list" "grep -qx 'narrow $p ok' $O/steps.txt && grep -qx 'narrow back $p ok' $O/steps.txt"
 done
 chk "page desktop: the shared folders' rows Downloads and Documents" "grep -qx 'wide folders ok' $O/steps.txt"
+chk "page desktop: the splash screen's switch, off and on again (the starter's setting splash in app-config)" "grep -qx 'wide splash ok' $O/steps.txt"
 chk "wide: an app's details over the page Apps" "grep -qx 'wide app ok' $O/steps.txt"
 for l in $LINKS; do IFS=: read lp id pkg <<< "$l"
   chk "page $lp: «$id» starts Android's page ($pkg, drawn), Back comes back" "grep -qE '^$id: started $pkg drawn, back $P\$' $O/links.txt"; done

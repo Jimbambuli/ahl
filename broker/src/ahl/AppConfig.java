@@ -27,6 +27,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *   background  1, for the starter itself: the broker stays when nothing is left to do, and starts with the desktop session
  *   downloads, documents  off, for the starter itself: the world's own folder Download, Documents, not the desktop's
  *               (device-world.sh reads them at the start; ahl.DesktopFolders)
+ *   splash      off, for the starter itself: no splash screen while the world starts (ahl reads it before the start)
  *   backswipe   1, for the starter itself: Android's back gesture at the edge of a window, a finger's or the mouse's with
  *               its primary button held, is Back (for all apps; DesktopBack)
  *   backkey     for the starter itself: the keyboard shortcut that is Back (for all apps; DesktopBack: AOSP's custom input
@@ -151,7 +152,7 @@ final class AppConfig {
             case "backkey": ok = pkg.equals(STARTER) && v.matches("((CTRL|ALT|SHIFT|META)\\+)*[A-Z][A-Z0-9_]*") && !v.contains("BUTTON_")
                     && android.view.KeyEvent.keyCodeFromString("KEYCODE_" + v.replaceAll(".*\\+", "")) != android.view.KeyEvent.KEYCODE_UNKNOWN; break;
             case "background": ok = v.equals("1") && pkg.equals(STARTER); break;
-            case "downloads": case "documents": ok = v.equals("off") && pkg.equals(STARTER); break;
+            case "downloads": case "documents": case "splash": ok = v.equals("off") && pkg.equals(STARTER); break;
             default: ok = false;
         }
         if (!ok) throw new IllegalArgumentException(key + ": " + v);
@@ -279,7 +280,7 @@ final class AppConfig {
             switch (method) {
                 case "get": {
                     Bundle r = new Bundle();
-                    for (String n : new String[] {"mouse", "gestures", "debug", "size", "menu", "bar", "background", "backswipe", "backkey", "downloads", "documents"}) r.putString(n, n.equals("bar") ? ownBar(pkg) : n.equals("backkey") ? (pkg.equals(STARTER) ? backKey() : null) : get(pkg, n));
+                    for (String n : new String[] {"mouse", "gestures", "debug", "size", "menu", "bar", "background", "backswipe", "backkey", "downloads", "documents", "splash"}) r.putString(n, n.equals("bar") ? ownBar(pkg) : n.equals("backkey") ? (pkg.equals(STARTER) ? backKey() : null) : get(pkg, n));
                     Boolean e = DesktopEntries.has(pkg);
                     if (e != null) r.putBoolean("menu_entry", e);
                     r.putString("label", a.loadLabel(pm).toString());
@@ -301,7 +302,7 @@ final class AppConfig {
                     for (String n : x.keySet()) {
                         if (method.equals("put")) put(pkg, n, x.getString(n)); else if (x.getString(n) != null) ONCE.put(pkg + " " + n, x.getString(n));
                     }
-                    if (x.containsKey("background") || x.containsKey("downloads") || x.containsKey("documents")) return null;   // the world's, from its next start
+                    if (x.containsKey("background") || x.containsKey("downloads") || x.containsKey("documents") || x.containsKey("splash")) return null;   // the world's, from its next start
                     // the desktop's side of the windows: told to the bridge at once, nothing of the app's processes changes
                     if (x.containsKey("bar") || x.containsKey("backswipe") || x.containsKey("backkey") || x.containsKey("gestures")) {
                         DesktopTasks.settingsChanged(pkg.equals(STARTER) ? null : pkg);

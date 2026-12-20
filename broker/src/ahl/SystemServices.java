@@ -83,6 +83,7 @@ final class SystemServices {
             Thread t = new Thread(r, "system-services-watch"); t.setDaemon(true); return t;
         });
         for (String n : want) {
+            Splash.tell("services " + (want.indexOf(n) + 1) + " " + want.size());
             Step s = steps.get(n);
             if (s == null) throw new IllegalArgumentException(list + ": no step " + n);
             long s0 = System.nanoTime();
@@ -486,6 +487,7 @@ final class SystemServices {
         // AHL: the world ends with the desktop session (logind's PrepareForShutdown, the end of the session's Flatpak portal):
         // AOSP's shutdown, and no sandbox starts any more
         steps.put("sessionend", () -> SessionEnd.start(ctx));
+        steps.put("desktopapp", () -> DesktopApp.start(ctx));
         return steps;
     }
 
