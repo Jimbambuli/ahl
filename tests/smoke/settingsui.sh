@@ -20,6 +20,13 @@ LINKS="input:aosp_physical_keyboard:com.android.settings input:aosp_onscreen_key
   app:app_info:com.android.settings app:change_permissions:com.android.permissioncontroller app:notifications:com.android.settings
   troubleshooting:aosp_device_info:com.android.settings"
 
+# a session bus of the test's own in OUTDIR, which the world sees, without service activation (data/bus.conf: no desktop
+# portal is started on it, saveportal.py is the only one); it ends in world_stop
+testbus() {
+  dbus-daemon --config-file=$T/data/bus.conf --nofork --print-address=1 --address=unix:path=$O/bus > $O/bus.txt 2>&1 & WBD=$!
+  for i in $(seq 50); do [ -s $O/bus.txt ] && break; sleep 0.1; done
+  export DBUS_SESSION_BUS_ADDRESS=$(head -1 $O/bus.txt)
+}
 seen() { views "$P/" | grep -q " id/$1 "; }   # VIEW: shown in AHL Settings' window now
 waitany() { local i; for i in $(seq $(( ${2:-10} * 5 ))); do views . | grep -qE " (android:)?id/$1 " && return 0; sleep 0.2; done; return 1; }   # VIEW [S]: in any window (a dialog's)
 waitview() { local i; for i in $(seq $(( ${2:-10} * 5 ))); do seen $1 && return 0; sleep 0.2; done; return 1; }   # VIEW [S]
@@ -30,12 +37,14 @@ shot() {   # NAME: the screen cut to the window (KWin's place differs from Andro
   python3 -I -c "import sys; from PIL import Image; im = Image.open(sys.argv[1]).convert('RGB'); im.crop(im.getbbox()).save(sys.argv[2])" \
     $O/full-$1.png $O/shot-$1.png 2>> $O/drive.txt && rm -f $O/full-$1.png
 }
-# tap a row, scrolling the page first if it lies below the window
+# tap a row, scrolling the page first if it lies below or above the window
 taprow() {   # VIEW
   local v f; v=$(views "$P/" | python3 -I $B/viewdump.py --pick id/$1) || { echo "tap $1: no such view" >> $O/drive.txt; views "$P/" > $O/views-missing-$1.txt 2>&1; cp $O/views.zip $O/views-missing-$1.zip; return 1; }
   f=($(frame)); set -- $1 $v
-  for i in 1 2 3 4 5 6; do [ $3 -lt $(( ${f[3]} - 40 )) ] && break
-    sh input swipe $2 $(( ${f[3]} - 60 )) $2 $(( ${f[1]} + 200 )) 400 >> $O/drive.txt 2>&1; sleep 0.8
+  for i in 1 2 3 4 5 6; do [ $3 -lt $(( ${f[3]} - 40 )) ] && [ $3 -gt $(( ${f[1]} + 120 )) ] && break
+    if [ $3 -le $(( ${f[1]} + 120 )) ]; then local x=$(( $(xof page_pane) + 10 ))   # above: up, on the page's margin (not in a box that scrolls)
+      sh input swipe $x $(( ${f[1]} + 200 )) $x $(( ${f[3]} - 60 )) 300 >> $O/drive.txt 2>&1
+    else local x=$(( $(xof page_pane) + 10 )); sh input swipe $x $(( ${f[3]} - 60 )) $x $(( ${f[1]} + 200 )) 400 >> $O/drive.txt 2>&1; fi; sleep 0.8
     v=$(views "$P/" | python3 -I $B/viewdump.py --pick id/$1) || return 1; set -- $1 $v; done
   echo "tap $1 at $2 $3" >> $O/drive.txt; sh input tap $2 $3 >> $O/drive.txt 2>&1
 }
@@ -58,7 +67,7 @@ window() {   # NAME WxH: AHL Settings anew in a window of that size (the app's A
 
 mkdir -p $O/home/Downloads; export XDG_DOWNLOAD_DIR=$O/home/Downloads   # a folder Download of the test's desktop, none Documents
 SB_ARGS=(--ro-bind $(readlink -f $S) /tmp/ahl-settings.apk --setenv AHL_STARTER_APK /tmp/ahl-settings.apk --setenv AHL_PIPEWIRE $XDG_RUNTIME_DIR/pipewire-0)
-world_pipewire; world_bus   # (the desktop's file dialog: saveportal.py on it)
+world_pipewire; testbus   # (the desktop's file dialog: saveportal.py on it)
 WH=$(mktemp -d /tmp/ahl-world.XXXXXX)   # one data directory for the restarts
 WORLD_MAX_S=900 world_start "${SB_ARGS[@]}"
 install_apks $B/hello.apk $B/perftest.apk
@@ -125,7 +134,7 @@ taprow world_restart && waitany button1 10 && tap id/button1
 for i in $(seq 600); do [ -e $H/run/restart ] && break; sleep 0.1; done; cat $H/run/restart > $O/restart1.txt 2> /dev/null; rm -f $H/run/restart   # (as ahl takes it)
 cp $O/broker.log $O/broker-world1.log 2> /dev/null
 WKEEP=1 world_stop
-world_pipewire; world_bus; world_start "${SB_ARGS[@]}"
+world_pipewire; testbus; world_start "${SB_ARGS[@]}"
 start again $P/.MainActivity && echo "restarted" >> $O/steps.txt
 ls $H/apps/$PF > /dev/null 2>&1 && echo "data kept" >> $O/steps.txt
 open_page troubleshooting
@@ -137,7 +146,7 @@ echo "dalvik-cache before $(find $H/dalvik-cache -type f | wc -l) files" >> $O/s
 ahl_layout $H; ahl_clear_caches   # (layout.sh: what ahl does between the worlds)
 echo "dalvik-cache after $(find $H/dalvik-cache -type f | wc -l) files" >> $O/steps.txt
 ls $H/apps/$PF > /dev/null 2>&1 && echo "data kept after clearing" >> $O/steps.txt
-world_pipewire; world_bus; world_start "${SB_ARGS[@]}"
+world_pipewire; testbus; world_start "${SB_ARGS[@]}"
 start cleared $PF/.Main && echo "perftest starts after clearing" >> $O/steps.txt
 start cleared2 $P/.MainActivity
 

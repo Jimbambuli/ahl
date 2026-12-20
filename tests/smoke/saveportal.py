@@ -21,6 +21,9 @@ def prop(c, sender, path, itf, name):
     return GLib.Variant('u', 3)
 def acquired(c, name):
     c.register_object('/org/freedesktop/portal/desktop', Gio.DBusNodeInfo.new_for_xml(XML).interfaces[0], call, prop, None)
-    print('ready', flush=True)
-Gio.bus_own_name(Gio.BusType.SESSION, 'org.freedesktop.portal.Desktop', Gio.BusNameOwnerFlags.NONE, acquired, None, lambda c, n: sys.exit(1))
+def lost(c, name):
+    print('name lost (another owner)', flush=True)
+    sys.exit(1)
+Gio.bus_own_name(Gio.BusType.SESSION, 'org.freedesktop.portal.Desktop', Gio.BusNameOwnerFlags.NONE, acquired,
+                 lambda c, n: print('ready', flush=True), lost)
 GLib.MainLoop().run()
