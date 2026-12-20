@@ -1,0 +1,24 @@
+diff --git a/guest_os_primitives/guest_signal_handling.cc b/guest_os_primitives/guest_signal_handling.cc
+--- a/guest_os_primitives/guest_signal_handling.cc
++++ b/guest_os_primitives/guest_signal_handling.cc
+@@ -31,6 +31,7 @@
+ #include "berberis/base/checks.h"
+ #include "berberis/base/config_globals.h"
+ #include "berberis/base/forever_alloc.h"
++#include "berberis/base/scoped_errno.h"
+ #include "berberis/base/tracing.h"
+ #include "berberis/guest_os_primitives/guest_signal.h"
+ #include "berberis/guest_os_primitives/guest_thread.h"
+@@ -148,6 +149,12 @@
+ 
+ // Can be interrupted by another HandleHostSignal!
+ void HandleHostSignal(int sig, siginfo_t* info, void* context) {
++  // The interrupted code finds errno as it left it, as from any signal handler. The thread may have
++  // been in host code, between a system call and its read of errno: a call restarted after the
++  // handler (SA_RESTART) that then succeeds leaves errno untouched, and what the guest handlers
++  // and the work here set (e.g. EINVAL of bionic's prctl(PR_SET_VMA_ANON_NAME) where the kernel
++  // does not name anonymous memory) would read as its error.
++  ScopedErrno scoped_errno;
+   ucontext_t* ucontext = bit_cast<ucontext_t*>(context);
+   // region digitalis
+   ++g_handle_host_signal_depth;
