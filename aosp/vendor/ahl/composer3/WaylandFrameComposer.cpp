@@ -2768,7 +2768,7 @@ void State::createLayer(Task* t, uint32_t level, const char* ns) {
     t->layer = zwlr_layer_shell_v1_get_layer_surface(layerShell, t->surface, nullptr, level, ns);
     zwlr_layer_surface_v1_add_listener(t->layer, &kLayer, t);
     zwlr_layer_surface_v1_set_anchor(t->layer, ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP | ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT);
-    zwlr_layer_surface_v1_set_keyboard_interactivity(t->layer, ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE);
+    zwlr_layer_surface_v1_set_keyboard_interactivity(t->layer, 0);   // none (the enum of later versions of the protocol)
     zwlr_layer_surface_v1_set_exclusive_zone(t->layer, -1);   // at its place, whatever panels reserve
     t->layerX = static_cast<int32_t>(std::lround(t->x / scale)), t->layerY = static_cast<int32_t>(std::lround(t->y / scale));
     t->layerW = logical(t->w), t->layerH = logical(t->h);
