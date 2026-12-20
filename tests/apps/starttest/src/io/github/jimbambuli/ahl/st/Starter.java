@@ -111,7 +111,7 @@ public class Starter extends Activity {
                     for (String kv : i.getStringExtra("kv").split(",")) { String[] f = kv.split("=", 2); b.putString(f[0], f[1].equals("-") ? null : f[1]); }
                     call("put", b);
                     Bundle r = call("get", null);
-                    log("config sdk " + r.getString("sdk") + " mouse " + r.getString("mouse") + " debug " + r.getString("debug") + " entry " + r.get("menu_entry"));
+                    log("config mouse " + r.getString("mouse") + " debug " + r.getString("debug") + " entry " + r.get("menu_entry"));
                     break;
                 }
                 case "menu": {
@@ -123,7 +123,7 @@ public class Starter extends Activity {
                 // the starter's self-test at its start and its error report (for the starter itself, as the starter app asks)
                 case "selftest": log("selftest limits " + getContentResolver().call(Uri.parse("content://io.github.jimbambuli.ahl.appconfig"), "selftest", getPackageName(), null).getStringArrayList("limits")); break;
                 case "report": {
-                    android.os.ParcelFileDescriptor fd = getContentResolver().call(Uri.parse("content://io.github.jimbambuli.ahl.appconfig"), "report", getPackageName(), null).getParcelable("fd", android.os.ParcelFileDescriptor.class);
+                    android.os.ParcelFileDescriptor fd = getContentResolver().call(Uri.parse("content://io.github.jimbambuli.ahl.appconfig"), "report", i.getStringExtra("pkg") != null ? i.getStringExtra("pkg") : getPackageName(), null).getParcelable("fd", android.os.ParcelFileDescriptor.class);
                     // a zip (the recordings' format): its entries one after the other, each after a line "# NAME"
                     StringBuilder t = new StringBuilder();
                     try (java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(new android.os.ParcelFileDescriptor.AutoCloseInputStream(fd))) {

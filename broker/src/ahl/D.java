@@ -68,6 +68,7 @@ public final class D {
         t.start();
     }
 
+    /** The same log for a reader: never renamed here (an open writer would go on in the renamed file) */
     static java.io.File logPath(String name) { return new java.io.File(System.getenv("AHL_LOG"), name + ".log"); }
     static long logLimit() { return verbose ? 4L << 20 : 2L << 20; }
 

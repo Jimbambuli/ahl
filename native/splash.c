@@ -1,0 +1,160 @@
+/* ahl_splash STATUS VERSION [ICON]: AHL's splash screen while the world starts (broker/ahl, at a start of AHL by the user).
+   Shows AHL's icon, name and version and the start's step, which STATUS tells (one line each, the last one counts):
+     start                the world starts (before its services)
+     services I N         the system services, step I of N (ahl.SystemServices)
+     app                  the world serves, the app starts
+     done                 the app's first window is there (ahl.DesktopTasks): the splash ends
+     error TEXT           the start failed: TEXT (ahl's message) with a button to close
+   ICON: a file of the icon where the icon theme has none. Ends with its parent (ahl) as well. GTK 3, on Wayland natively. */
+#include <gtk/gtk.h>
+#include <inttypes.h>
+#include <signal.h>
+#include <string.h>
+#include <sys/prctl.h>
+#include <unistd.h>
+
+enum { T_START, T_SERVICES, T_APP, T_FAILED, T_CLOSE, T_VERSION, T_COUNT };
+
+/* the languages of AHL Settings; the first is the default */
+static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
+    {"en", {"Starting Android …", "Starting Android's services …", "Opening the app …", "AHL could not start", "Close", "Version %s"}},
+    {"cs", {"Spouští se Android …", "Spouštějí se služby Androidu …", "Otevírá se aplikace …", "AHL se nepodařilo spustit", "Zavřít", "Verze %s"}},
+    {"de", {"Android wird gestartet …", "Android-Dienste werden gestartet …", "App wird geöffnet …", "AHL konnte nicht starten", "Schliessen", "Version %s"}},
+    {"es", {"Iniciando Android …", "Iniciando los servicios de Android …", "Abriendo la aplicación …", "No se pudo iniciar AHL", "Cerrar", "Versión %s"}},
+    {"fr", {"Démarrage d'Android …", "Démarrage des services d'Android …", "Ouverture de l'application …", "AHL n'a pas pu démarrer", "Fermer", "Version %s"}},
+    {"it", {"Avvio di Android …", "Avvio dei servizi di Android …", "Apertura dell'app …", "Impossibile avviare AHL", "Chiudi", "Versione %s"}},
+    {"ja", {"Android を起動しています…", "Android のサービスを起動しています…", "アプリを開いています…", "AHL を起動できませんでした", "閉じる", "バージョン %s"}},
+    {"nl", {"Android wordt gestart …", "Android-services worden gestart …", "App wordt geopend …", "AHL kon niet starten", "Sluiten", "Versie %s"}},
+    {"pl", {"Uruchamianie Androida …", "Uruchamianie usług Androida …", "Otwieranie aplikacji …", "Nie udało się uruchomić AHL", "Zamknij", "Wersja %s"}},
+    {"pt", {"Iniciando o Android …", "Iniciando os serviços do Android …", "Abrindo o app …", "Não foi possível iniciar o AHL", "Fechar", "Versão %s"}},
+    {"ru", {"Запуск Android …", "Запуск служб Android …", "Открытие приложения …", "Не удалось запустить AHL", "Закрыть", "Версия %s"}},
+    {"uk", {"Запуск Android …", "Запуск служб Android …", "Відкриття застосунку …", "Не вдалося запустити AHL", "Закрити", "Версія %s"}},
+    {"zh", {"正在启动 Android…", "正在启动 Android 服务…", "正在打开应用…", "无法启动 AHL", "关闭", "版本 %s"}},
+};
+
+/* the desktop's language as the world and the camera helper take it (native/camera.c) */
+static size_t desktop_language(void) {
+    const char* l = getenv("LC_ALL");
+    if (l == NULL || *l == 0) l = getenv("LC_MESSAGES");
+    if (l == NULL || *l == 0) l = getenv("LANG");
+    if (l == NULL || *l == 0 || strcmp(l, "C") == 0 || strncmp(l, "C.", 2) == 0 || strcmp(l, "POSIX") == 0) return 0;
+    const char* list = getenv("LANGUAGE");
+    if (list != NULL && *list != 0) l = list;
+    for (size_t i = 1; i < G_N_ELEMENTS(texts); i++) {
+        const size_t n = strlen(texts[i].lang);
+        if (strncmp(l, texts[i].lang, n) == 0 && (l[n] == 0 || l[n] == '_' || l[n] == '.' || l[n] == '@' || l[n] == ':')) {
+            if (strcmp(texts[i].lang, "zh") == 0 && strncmp(l, "zh_CN", 5) != 0 && strncmp(l, "zh_SG", 5) != 0 && l[2] != 0 && l[2] != ':') return 0;
+            return i;
+        }
+    }
+    return 0;
+}
+
+static const char* status_path;
+static const char* const* t;
+static GtkWidget *step, *bar, *detail, *close_button;
+static gchar* last;          /* the status's last line shown */
+static gint64 changed_at;    /* monotonic µs of the last change */
+static gboolean failed;
+
+/* the last line of the status, NULL: none yet */
+static gchar* status_line(void) {
+    gchar* text = NULL;
+    if (!g_file_get_contents(status_path, &text, NULL, NULL)) return NULL;
+    g_strchomp(text);
+    gchar* nl = strrchr(text, '\n');
+    gchar* line = g_strdup(nl != NULL ? nl + 1 : text);
+    g_free(text);
+    return *line != 0 ? line : (g_free(line), NULL);
+}
+
+static gboolean poll_status(gpointer data) {
+    (void)data;
+    const gint64 now = g_get_monotonic_time();
+    gchar* line = failed ? NULL : status_line();
+    if (line != NULL && g_strcmp0(line, last) != 0) {
+        g_free(last); last = line; changed_at = now;
+        uint32_t i = 0, n = 0;
+        if (strcmp(line, "done") == 0) { gtk_main_quit(); return G_SOURCE_REMOVE; }
+        if (strncmp(line, "error ", 6) == 0) {
+            failed = TRUE;
+            gtk_label_set_text(GTK_LABEL(step), t[T_FAILED]);
+            gtk_label_set_text(GTK_LABEL(detail), line + 6);
+            gtk_widget_hide(bar);
+            gtk_widget_show(detail);
+            gtk_widget_show(close_button);
+        } else if (sscanf(line, "services %" SCNu32 " %" SCNu32, &i, &n) == 2 && n > 0) {
+            gtk_label_set_text(GTK_LABEL(step), t[T_SERVICES]);
+            gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(bar), 0.1 + 0.8 * i / n);
+        } else if (strcmp(line, "app") == 0) {
+            gtk_label_set_text(GTK_LABEL(step), t[T_APP]);
+            gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(bar), 0.95);
+        }
+    } else g_free(line);
+    /* nothing new for 10 minutes (an error shown: 1 minute): not left on the screen */
+    if (now - changed_at > (failed ? 60 : 600) * G_USEC_PER_SEC) { gtk_main_quit(); return G_SOURCE_REMOVE; }
+    return G_SOURCE_CONTINUE;
+}
+
+int main(int argc, char** argv) {
+    if (argc < 3) { fprintf(stderr, "usage: ahl_splash STATUS VERSION [ICON]\n"); return 2; }
+    prctl(PR_SET_PDEATHSIG, SIGTERM);
+    if (getppid() == 1) return 0;
+    /* the launcher's activation token is the app's window's (ahl passes it to the broker), not this one's */
+    unsetenv("XDG_ACTIVATION_TOKEN");
+    unsetenv("DESKTOP_STARTUP_ID");
+    g_set_prgname("io.github.Jimbambuli.AHL");   /* the Wayland app ID: AHL's desktop entry and icon */
+    if (!gtk_init_check(&argc, &argv)) return 1;
+    status_path = argv[1];
+    t = texts[desktop_language()].t;
+
+    GtkWidget* w = gtk_window_new(GTK_WINDOW_TOPLEVEL);
+    gtk_window_set_title(GTK_WINDOW(w), "AHL");
+    gtk_window_set_icon_name(GTK_WINDOW(w), "io.github.Jimbambuli.AHL");
+    gtk_window_set_titlebar(GTK_WINDOW(w), gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0));   /* drawn by GTK without a title bar: no decoration of the compositor */
+    gtk_window_set_resizable(GTK_WINDOW(w), FALSE);
+    gtk_window_set_type_hint(GTK_WINDOW(w), GDK_WINDOW_TYPE_HINT_SPLASHSCREEN);
+    gtk_window_set_position(GTK_WINDOW(w), GTK_WIN_POS_CENTER);
+    gtk_window_set_accept_focus(GTK_WINDOW(w), FALSE);   /* the keyboard stays where it is until the app's window takes it */
+    gtk_window_set_default_size(GTK_WINDOW(w), 420, -1);
+    g_signal_connect(w, "destroy", G_CALLBACK(gtk_main_quit), NULL);
+
+    GtkWidget* box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
+    g_object_set(box, "margin", 32, NULL);
+    gtk_container_add(GTK_CONTAINER(w), box);
+    GdkPixbuf* icon = gtk_icon_theme_load_icon(gtk_icon_theme_get_default(), "io.github.Jimbambuli.AHL", 128, GTK_ICON_LOOKUP_FORCE_SIZE, NULL);
+    if (icon == NULL && argc > 3) icon = gdk_pixbuf_new_from_file_at_size(argv[3], 128, 128, NULL);
+    if (icon != NULL) { gtk_box_pack_start(GTK_BOX(box), gtk_image_new_from_pixbuf(icon), FALSE, FALSE, 0); g_object_unref(icon); }
+    GtkWidget* name = gtk_label_new(NULL);
+    gtk_label_set_markup(GTK_LABEL(name), "<span size='xx-large' weight='bold'>AHL</span>");
+    gtk_box_pack_start(GTK_BOX(box), name, FALSE, FALSE, 0);
+    gchar* v = g_strdup_printf(t[T_VERSION], argv[2]);
+    GtkWidget* version = gtk_label_new(v);
+    g_free(v);
+    gtk_style_context_add_class(gtk_widget_get_style_context(version), "dim-label");
+    gtk_box_pack_start(GTK_BOX(box), version, FALSE, FALSE, 0);
+    step = gtk_label_new(t[T_START]);
+    g_object_set(step, "margin-top", 12, NULL);
+    gtk_box_pack_start(GTK_BOX(box), step, FALSE, FALSE, 0);
+    bar = gtk_progress_bar_new();
+    gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(bar), 0.05);
+    gtk_box_pack_start(GTK_BOX(box), bar, FALSE, FALSE, 0);
+    detail = gtk_label_new(NULL);
+    gtk_label_set_line_wrap(GTK_LABEL(detail), TRUE);
+    gtk_label_set_max_width_chars(GTK_LABEL(detail), 48);
+    gtk_label_set_selectable(GTK_LABEL(detail), TRUE);
+    gtk_box_pack_start(GTK_BOX(box), detail, FALSE, FALSE, 0);
+    close_button = gtk_button_new_with_label(t[T_CLOSE]);
+    gtk_widget_set_halign(close_button, GTK_ALIGN_CENTER);
+    g_signal_connect_swapped(close_button, "clicked", G_CALLBACK(gtk_widget_destroy), w);
+    gtk_box_pack_start(GTK_BOX(box), close_button, FALSE, FALSE, 0);
+
+    gtk_widget_show_all(w);
+    gtk_widget_hide(detail);
+    gtk_widget_hide(close_button);
+    changed_at = g_get_monotonic_time();
+    if (poll_status(NULL) == G_SOURCE_REMOVE) return 0;   /* done before it was shown */
+    g_timeout_add(100, poll_status, NULL);
+    gtk_main();
+    return 0;
+}

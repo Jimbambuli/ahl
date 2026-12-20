@@ -5,7 +5,6 @@
 # usage: ahl                     the starter app
 #        ahl [OPTIONS] FILE|PACKAGE [-- ARGS]   start an app; a file is installed first, unless this version is
 #          --uri URI                     open a link in the app
-#          --sdk N                       the Android version it sees (SDK level), this time
 #          --size WxH                    the size of its windows (remembered)
 #          --debug                       start it waiting for a debugger (an app with android:debuggable only): the
 #                                        path of its JDWP socket is printed (see: ahl debug)
@@ -71,16 +70,38 @@ WAITER=
 # a Unix socket's path has at most 107 bytes; the longest the broker serves by its path: run/sock/UID.iso/UID (an isolated
 # process'), whose sockets the sandboxes have at short paths (/dev/socket/...)
 short_enough() { local LC_ALL=C; [ ${#W} -le 78 ] || failed 1 "the path of the data directory is too long (${#W} bytes, at most 78): $W (AHL_HOME names another one)"; }
-# the broker's log begins anew; the one before stays as broker.log.1 (what a broker that crashed said: the next command
-# starts the next one at once)
-newlog() { [ ! -s $AHL_LOG/broker.log ] || mv -f $AHL_LOG/broker.log $AHL_LOG/broker.log.1; : > $AHL_LOG/broker.log; }
+# the broker's log and the apps' (PACKAGE.log) begin anew; the run before stays as NAME.log.1 (what a broker that crashed
+# said: the next command starts the next one at once; an app's crash just before the restart)
+newlog() {
+  local f
+  for f in $AHL_LOG/broker.log $AHL_LOG/*.*.log; do [ ! -s "$f" ] || { mv -f "$f" "$f.1"; rm -f "$f.2"; }; done
+  : > $AHL_LOG/broker.log
+}
 start_broker() { short_enough; exec 8> $W/start.lock; flock 8; start_broker_locked; exec 8>&-; }
 started() { [ -z "$WAITER" ] || wait $WAITER || exit 1; }   # the broker came up
+# The splash screen (native/splash.c) while the world starts for an app's start (SHOW), until the app's first window: not
+# without a display, nor where AHL Settings switched it off (the starter's "splash off" in app-config, read before the world
+# runs). AHL_SPLASH=0: none (the tests'). Its steps are lines in AHL_RUN/splash (ahl.Splash).
+SHOW= SPLASH=
+splash() {
+  [ -n "$SHOW" ] && [ -z "$SPLASH" ] && [ "${AHL_SPLASH:-1}" != 0 ] && [ -n "$WAYLAND_DISPLAY$DISPLAY" ] && [ -x $AHL_N/bin/ahl_splash ] || return 0
+  ! grep -qxF "$STARTER splash off" $AHL_SYS/system/app-config 2> /dev/null || return 0
+  echo start > $AHL_RUN/splash
+  $AHL_N/bin/ahl_splash $AHL_RUN/splash $VERSION $AHL_B/io.github.Jimbambuli.AHL.svg > /dev/null 2> $AHL_LOG/splash.log < /dev/null 8>&- 9>&- & SPLASH=$!
+}
+splash_tell() { [ -z "$SPLASH" ] || echo "$1" >> $AHL_RUN/splash; }
+# the command ends after it (in a Flatpak its instance would end it): at the app's first window, else after N/10 s; its
+# steps stay as AHL_RUN/splash.last
+splash_end() {
+  [ -n "$SPLASH" ] || return 0
+  local i; for i in $(seq $1); do kill -0 $SPLASH 2> /dev/null || break; sleep 0.1; done
+  kill $SPLASH 2> /dev/null || true; mv -f $AHL_RUN/splash $AHL_RUN/splash.last 2> /dev/null || true; SPLASH=
+}
 start_broker_locked() {
   exec 9> $W/run/cmd.lock; flock -s 9   # held until this command ends: the broker stays; one that is ending ends first
   for i in $(seq 300); do running || break; serving && { current && return 0; continue; }; sleep 0.1; done   # starting, ending (also after a crash), or replaced
   rm -f $W/run/sock/shell.sock $AHL_SHELL/broker.sock $AHL_SHELL/failed   # of a broker that was killed
-  newlog
+  splash; newlog
   local bp; launch
   export AHL_WAIT=1
   ( serving_or_failed $bp ) & WAITER=$!   # holds the locks
@@ -109,7 +130,7 @@ serving_or_failed() {
   mkdir -p $AHL_SHELL
   for i in $(seq 300); do
     # flatpak-spawn only waits for the instance and holds this one open; KILL is not passed on
-    [ -S $W/run/sock/shell.sock ] && grep -q 'broker: serving /' $AHL_LOG/broker.log 2>/dev/null && { [ ! -f /.flatpak-info ] || kill -9 $bp 2>/dev/null || true; return 0; }
+    [ -S $W/run/sock/shell.sock ] && grep -q 'broker: serving /' $AHL_LOG/broker.log 2>/dev/null && { splash_tell app; [ ! -f /.flatpak-info ] || kill -9 $bp 2>/dev/null || true; return 0; }
     # the instance was not even set up (jni/spawn.c --retry): again
     if [ -f /.flatpak-info ] && ! kill -0 $bp 2>/dev/null && [ $again -lt 4 ] && grep -q '^error: ' $AHL_LOG/broker.log && ! grep -q '^D ' $AHL_LOG/broker.log; then
       again=$((again+1)); sleep 0.2; echo "ahl: again" >> $AHL_LOG/broker.log; launch; fi
@@ -219,7 +240,7 @@ jdwp_of() {
   echo "  e.g. socat TCP-LISTEN:8700,bind=127.0.0.1 UNIX-CONNECT:$s & jdb -attach localhost:8700"
   echo "  (a TCP port of the host's loopback is open to every app with INTERNET)"
 }
-start_cmd() { AHL_START_SDK=$SDK AHL_START_SIZE=$SIZE AHL_START_DEBUG=$DEBUG AHL_START_ACTIVATION=$XDG_ACTIVATION_TOKEN cmd "$@"; }
+start_cmd() { AHL_START_SIZE=$SIZE AHL_START_DEBUG=$DEBUG AHL_START_ACTIVATION=$XDG_ACTIVATION_TOKEN cmd "$@"; }
 
 # install_files install|open FILE... [-- ARGS]: APK, its split APKs, or a bundle; the exit status says what failed
 install_files() {
@@ -262,6 +283,7 @@ install_files() {
 # a double click has no terminal: the desktop shows it
 failed() {
   echo "ahl: $2" >&2
+  [ -z "$SPLASH" ] || { splash_tell "error $2"; splash_end 600; }   # its message until it is closed
   [ -t 2 ] || [ -z "$TELL" ] || gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications \
     --method org.freedesktop.Notifications.Notify -- "'AHL'" 0 "'io.github.Jimbambuli.AHL'" "'AHL'" "'${2//\'/}'" '@as []' '@a{sv} {}' -1 > /dev/null 2>&1 || true
   exit $1
@@ -270,11 +292,10 @@ failed() {
 # the command line's options
 options() {
   local uri has_uri mode arg purge keep=(-k) t
-  SDK= SIZE= DEBUG=
+  SIZE= DEBUG=
   while [ $# -gt 0 ]; do case $1 in
     --) shift; break;;
     --uri) [ $# -gt 1 ] || wrong "--uri needs a link"; uri=$2 has_uri=1; shift;;
-    --sdk) [[ $2 =~ ^[0-9][0-9]$ ]] || wrong "--sdk needs an SDK level"; SDK=$2; shift;;
     --size) [[ $2 =~ ^[1-9][0-9]{1,3}x[1-9][0-9]{1,3}$ ]] || wrong "--size needs WxH"; SIZE=$2; shift;;
     --debug) DEBUG=debug;;
     --allow-old-target) ALLOW_OLD=1;;
@@ -287,7 +308,7 @@ options() {
   esac; shift; done
   # a menu entry started without a link: the desktop drops its %u, "--uri %u PACKAGE" arrives as "--uri PACKAGE"
   if [ -n "$has_uri" ] && [ $# = 0 ] && [[ $uri != *:* ]]; then set -- "$uri"; uri=; fi
-  if [ -n "$mode" ] && { [ -n "$has_uri$SDK$SIZE$DEBUG" ] || { [ $# -gt 0 ] && [ $mode != --install ]; }; }; then wrong "$mode takes no other arguments"; fi
+  if [ -n "$mode" ] && { [ -n "$has_uri$SIZE$DEBUG" ] || { [ $# -gt 0 ] && [ $mode != --install ]; }; }; then wrong "$mode takes no other arguments"; fi
   [ -z "$purge" ] || [[ $mode == --remove* ]] || wrong "--purge only works with --remove or --remove-all"
   [ -z "$ALLOW_OLD" ] || [ -z "$mode" ] || [ $mode = --install ] || wrong "--allow-old-target only works with a file or --install"
   [ -z "$purge" ] || keep=()
@@ -303,7 +324,7 @@ options() {
       t=$1; shift; [ "$1" != -- ] || shift
       if [ -f "$t" ]; then
         [ -z "$uri" ] || wrong "--uri needs a package"
-        TELL=1; start_broker; install_files open "$t" -- "$@"
+        TELL=1 SHOW=1; start_broker; install_files open "$t" -- "$@"
       elif [[ ${t,,} == */* || ${t,,} =~ \.(apk|apks|xapk|apkm)$ ]]; then TELL=1 failed 3 "$t: no such file (in a Flatpak: flatpak run --file-forwarding ... @@ FILE @@)"
       elif [[ $t =~ ^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$ ]]; then
         # a file of the desktop (its menu entry: --uri %u): opened here and given as stdin, as a file to install is; the
@@ -313,7 +334,7 @@ options() {
           # --file-forwarding names the document portal's mount on the host; in the sandbox it is /run/flatpak/doc as well
           [ -e "$f" ] || [ ! -f /.flatpak-info ] || [[ ! $f =~ /doc/([^/]+/[^/]+)$ ]] || f=/run/flatpak/doc/${BASH_REMATCH[1]}
           [ -f "$f" ] && [ -r "$f" ] || TELL=1 failed 3 "$f: no such file (in a Flatpak: flatpak run --file-forwarding ... @@u URI @@)"; fi
-        export AHL_START=$t; start_broker
+        export AHL_START=$t; SHOW=1; start_broker
         if [ -n "$f" ]; then start_cmd start "$t" "$uri" -- "$@" < "$f"; else start_cmd start "$t" $uri -- "$@"; fi
         [ -z "$DEBUG" ] || jdwp_of "$t"
       else wrong "not installed: $t" short; fi;;
@@ -341,9 +362,9 @@ case $1 in
     # whatever the broker left (sub-sandboxes it lost track of) ends with it: everything in this pid namespace (none: as it should be)
     if own_instance "$2"; then kill -9 -1 2> /dev/null || true; fi;;
   boot) AHL_BOOT=1 start_broker; started;;
-  ""|start) TELL=1; export AHL_START=${2:-$STARTER}; start_broker; start_cmd start ${2:-$STARTER};;
+  ""|start) TELL=1 SHOW=1; export AHL_START=${2:-$STARTER}; start_broker; start_cmd start ${2:-$STARTER};;
   install) shift; [ "$1" != --allow-old-target ] || { ALLOW_OLD=1; shift; }; start_broker; install_files install "$@";;
-  shortcut) [ $# = 3 ] || wrong "shortcut PACKAGE ID"; TELL=1; start_broker; start_cmd shortcut "$2" "$3";;   # a pinned shortcut's desktop entry
+  shortcut) [ $# = 3 ] || wrong "shortcut PACKAGE ID"; TELL=1 SHOW=1; start_broker; start_cmd shortcut "$2" "$3";;   # a pinned shortcut's desktop entry
   uninstall) start_broker; cmd uninstall "$2";;
   shell) start_broker; shift; cmd "$@";;
   clear) start_broker; cmd clear "$2";;
@@ -368,3 +389,4 @@ case $1 in
   *) options "$@";;
 esac
 started
+splash_end 300

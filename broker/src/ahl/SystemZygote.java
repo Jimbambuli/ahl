@@ -400,7 +400,6 @@ final class SystemZygote {
         int sandbox;       // the number of its sandbox for Rpc.serve: the app's uid, SYSTEM for the shared one
         String uids;       // the shared sandbox: the broker sockets of its uids, one per uid (/dev/socket/uid), else null
         private final java.util.Set<Integer> served = new java.util.HashSet<>();   // the uids with a socket in uids
-        String sdk;        // the Android version its app sees (AppConfig "sdk"), null: the system's
         String packages;   // the installed packages of its uid (a shared user id: more than one), null: the shared sandbox
         String code;       // the code directories below /data/app of its app (each package of the uid), null: none
         final java.util.Map<Integer, int[]> forked = new java.util.concurrent.ConcurrentHashMap<>();   // pid there -> {pid here, the uid it was forked for}
@@ -411,15 +410,12 @@ final class SystemZygote {
          *  with INTERNET): the network in its sandbox (box.sh appzygote) */
         static synchronized AppZygote of(String pkg, int uid, String code, String packages, boolean inet) throws Exception {
             AppZygote z = BY_UID.get(uid);
-            // the Android version is the zygote's (Build.VERSION, preloaded there): another one needs another zygote
-            // and one of the code it was started with: an update's is at another place
-            if (z != null && z.process.isAlive() && java.util.Objects.equals(z.sdk, AppConfig.get(pkg, "sdk"))
-                    && java.util.Objects.equals(z.code, code)) return z.starting();
+            // it shows the code it was started with: an update's is at another place
+            if (z != null && z.process.isAlive() && java.util.Objects.equals(z.code, code)) return z.starting();
             removals();
             if (z != null && z.process.isAlive()) { z.process.destroyForcibly(); z.process.waitFor(); new java.io.File(z.socket).delete(); }
             if (z != null && z.exits != null) try { z.exits.close(); } catch (java.io.IOException e) { }
             z = new AppZygote();
-            z.sdk = AppConfig.sdk(pkg);
             z.code = code;
             z.sandbox = uid;
             // the sandbox's sockets serve the processes forked for their uid only (Rpc.forked): the app's socket not its
@@ -604,8 +600,6 @@ final class SystemZygote {
             // the SELinux domain seapp_contexts gives the app (Broker.appDomain): its view of the property area (box.sh)
             String domain = shared != null ? null : Broker.appDomain(uid);
             if (domain != null) pb.environment().put("AHL_APP_DOMAIN", domain); else pb.environment().remove("AHL_APP_DOMAIN");
-            if (z.sdk != null) { pb.environment().put("AHL_SDK", z.sdk); pb.environment().put("AHL_RELEASE", AppConfig.release(Integer.parseInt(z.sdk))); }
-            else { pb.environment().remove("AHL_SDK"); pb.environment().remove("AHL_RELEASE"); }
             pb.redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.appendTo(D.logFile(pkg)));
             long t0 = System.nanoTime();
             z.process = pb.start();

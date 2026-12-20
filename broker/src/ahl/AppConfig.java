@@ -15,7 +15,7 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * What Android has no place for: the starter's settings of one app and its desktop entry. Kept in /data/system/app-config
  * ("PACKAGE KEY VALUE"), taken over when the app's process starts next:
- *   sdk    the Android version the app sees (Build.VERSION.SDK_INT)      mouse  1: the left mouse button is a finger
+ *   mouse  1: the left mouse button is a finger
  *   gestures  0: the mouse's shortcuts are no touch gestures (Ctrl + wheel stays the wheel; DesktopTasks), else they are
  *   debug  debug | full: every start is recorded (Recording)             size   WxH (dp): of a new window of it (DesktopTasks)
  *   menu   off: no desktop entry is made when it is installed
@@ -28,6 +28,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *   logs        verbose, for the starter itself: every line in the logs (D.verbose), at once
  *   downloads, documents  off, for the starter itself: the world's own folder Download, Documents, not the desktop's
  *               (device-world.sh reads them at the start; ahl.DesktopFolders)
+ *   splash      off, for the starter itself: no splash screen while the world starts (ahl reads it before the start)
  *   backswipe   1, for the starter itself: Android's back gesture at the edge of a window, a finger's or the mouse's with
  *               its primary button held, is Back (for all apps; DesktopBack)
  *   backkey     for the starter itself: the keyboard shortcut that is Back (for all apps; DesktopBack: AOSP's custom input
@@ -41,7 +42,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *   get PACKAGE -> the keys, "menu_entry" (boolean; not there: unknown), "preparing" (its code is being compiled), "label"
  *   (the shell cannot read the APK); for the starter "shown_downloads", "shown_documents": the desktop's folder the world
  *   shows now (not there: its own), "desktop_downloads", "desktop_documents": the desktop's folder at the world's start
- *   put PACKAGE {KEY: VALUE, null removes}    once PACKAGE {sdk, debug}: the next start only, the app is stopped
+ *   put PACKAGE {KEY: VALUE, null removes}    once PACKAGE {debug}: the next start only, the app is stopped
  *   menu PACKAGE {on: boolean}   makes or removes the desktop entry
  *   selftest STARTER -> limits (list): what the world runs without, for the starter's sentence at its start (AHL 8.3 §6.3,
  *   PZ I7): sound (no PipeWire of the desktop named), gpu (no Vulkan: no GPU), portal (the desktop portal does not answer),
@@ -88,6 +89,7 @@ final class AppConfig {
         try {
             if (Files.exists(FILE)) for (String l : Files.readAllLines(FILE)) { String[] f = l.split(" ", 3); if (f.length == 3) all.put(f[0] + " " + f[1], f[2]); }
         } catch (IOException e) { D.warn("broker: " + FILE + ": " + e); }
+        if (all.keySet().removeIf(k -> k.endsWith(" sdk"))) save();   // the Android version per app is no setting any more
         return all;
     }
     static synchronized String get(String pkg, String key) {
@@ -111,20 +113,12 @@ final class AppConfig {
         } catch (IOException e) { D.warn("broker: " + FILE + " not written: " + e); }
     }
 
-    /** For its new zygote: the SDK level, null: the system's own. */
-    static String sdk(String pkg) {
-        String v = get(pkg, "sdk");
-        ONCE.remove(pkg + " sdk");
-        return v;
-    }
     /** For a new recording of its start (ahl.Recording): debug | full, null: none. */
     static String recording(String pkg) {
         String v = get(pkg, "debug");
         ONCE.remove(pkg + " debug");
         return v;
     }
-    /** Build.VERSION.RELEASE of an SDK level. */
-    static String release(int sdk) { return String.valueOf(sdk >= 33 ? sdk - 20 : sdk >= 31 ? 12 : sdk >= 28 ? sdk - 19 : sdk >= 26 ? 8 : sdk >= 24 ? 7 : sdk == 23 ? 6 : 5); }
 
     /** The window bar of pkg's windows: its own, else the starter's (the default of all apps), else back. */
     static String bar(String pkg) {
@@ -155,7 +149,6 @@ final class AppConfig {
     static void check(String pkg, String key, String v) {
         boolean ok = v == null;
         if (!ok) switch (key) {
-            case "sdk": ok = v.matches("\\d{2}") && Integer.parseInt(v) >= 21 && Integer.parseInt(v) <= android.os.Build.VERSION.SDK_INT; break;
             case "mouse": ok = v.equals("1"); break;
             case "gestures": ok = v.equals("0"); break;
             case "debug": ok = v.equals("debug") || v.equals("full"); break;
@@ -166,7 +159,7 @@ final class AppConfig {
             case "backkey": ok = pkg.equals(STARTER) && v.matches("((CTRL|ALT|SHIFT|META)\\+)*[A-Z][A-Z0-9_]*") && !v.contains("BUTTON_")
                     && android.view.KeyEvent.keyCodeFromString("KEYCODE_" + v.replaceAll(".*\\+", "")) != android.view.KeyEvent.KEYCODE_UNKNOWN; break;
             case "background": ok = v.equals("1") && pkg.equals(STARTER); break;
-            case "downloads": case "documents": ok = v.equals("off") && pkg.equals(STARTER); break;
+            case "downloads": case "documents": case "splash": ok = v.equals("off") && pkg.equals(STARTER); break;
             case "logs": ok = v.equals("verbose") && pkg.equals(STARTER); break;
             default: ok = false;
         }
@@ -295,7 +288,7 @@ final class AppConfig {
             switch (method) {
                 case "get": {
                     Bundle r = new Bundle();
-                    for (String n : new String[] {"sdk", "mouse", "gestures", "debug", "size", "menu", "bar", "background", "backswipe", "backkey", "downloads", "documents", "logs"}) r.putString(n, n.equals("bar") ? ownBar(pkg) : n.equals("backkey") ? (pkg.equals(STARTER) ? backKey() : null) : get(pkg, n));
+                    for (String n : new String[] {"mouse", "gestures", "debug", "size", "menu", "bar", "background", "backswipe", "backkey", "downloads", "documents", "splash", "logs"}) r.putString(n, n.equals("bar") ? ownBar(pkg) : n.equals("backkey") ? (pkg.equals(STARTER) ? backKey() : null) : get(pkg, n));
                     Boolean e = DesktopEntries.has(pkg);
                     if (e != null) r.putBoolean("menu_entry", e);
                     r.putString("label", a.loadLabel(pm).toString());
@@ -318,7 +311,7 @@ final class AppConfig {
                         if (method.equals("put")) put(pkg, n, x.getString(n)); else if (x.getString(n) != null) ONCE.put(pkg + " " + n, x.getString(n));
                     }
                     if (x.containsKey("logs")) { logs(false); return null; }   // at once
-                    if (x.containsKey("background") || x.containsKey("downloads") || x.containsKey("documents")) return null;   // the world's, from its next start
+                    if (x.containsKey("background") || x.containsKey("downloads") || x.containsKey("documents") || x.containsKey("splash")) return null;   // the world's, from its next start
                     // the desktop's side of the windows: told to the bridge at once, nothing of the app's processes changes
                     if (x.containsKey("bar") || x.containsKey("backswipe") || x.containsKey("backkey") || x.containsKey("gestures")) {
                         DesktopTasks.settingsChanged(pkg.equals(STARTER) ? null : pkg);
@@ -362,7 +355,7 @@ final class AppConfig {
                     return Performance.of(SystemServices.ctx, pkg);
                 case "log": {
                     long from = x == null ? -1 : x.getLong("from", -1);
-                    java.io.File f = D.logFile(pkg);
+                    java.io.File f = D.logPath(pkg);
                     Bundle r = new Bundle();
                     try (java.io.RandomAccessFile file = new java.io.RandomAccessFile(f, "r")) {
                         long n = file.length();
