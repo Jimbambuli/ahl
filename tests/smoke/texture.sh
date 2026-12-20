@@ -6,15 +6,19 @@
 # machine decodes H.264), the app's own GL consumer, GL into an ImageReader and into an encoder's input surface (the
 # encoder by type: AHL's c2.ahl.avc.encoder where the machine encodes H.264), size changes, release, leaks. Test media of the host's ffmpeg (as media.sh: four quadrants
 # red/green/blue/white) are in the app's own storage (getFilesDir). Checked here as well: the pattern in the screenshot of
-# the test session, and the clip that GL drew into the encoder (ffprobe, colours). The camera is a producer of its own and
-# open with the part camera: on a world without a camera the app says "TEX not checked camera2 camera1: no camera".
+# the test session, and the clip that GL drew into the encoder (ffprobe, colours). The camera producers on a test camera
+# (SMPTE bars, as the part camera's).
 # usage: texture.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 #   TEX_PERF=1: instead 1080p60 H.264 on a SurfaceView and on a TextureView (lines "TEX perf" in app.log)
 . $(dirname $0)/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.textest
 world_pipewire
+gst-launch-1.0 -q videotestsrc is-live=true pattern=smpte ! video/x-raw,format=YUY2,width=640,height=480,framerate=30/1 ! pipewiresink mode=provide \
+  max-lateness=100000000 stream-properties=props,media.class=Video/Source,media.role=Camera,node.name=ahl-tex,node.description=AHL-tex client-name=ahl-tex > $O/gst.log 2>&1 & GP=$!
+for i in $(seq 100); do pw-cli ls Node 2>/dev/null | grep -q ahl-tex && break; sleep 0.1; done
 world_start --setenv AHL_PIPEWIRE $XDG_RUNTIME_DIR/pipewire-0
 install_apks $B/textest.apk
+sh package grant $P android.permission.CAMERA >> $O/install.txt 2>&1   # the user's decision
 M=$H/apps/$P/ce/files; mkdir -p $M   # the app's getFilesDir
 F="ffmpeg -hide_banner -loglevel error -y"
 Q="color=black:s=640x480:r=30:d=3,drawbox=x=0:y=0:w=320:h=240:color=red:t=fill,drawbox=x=320:y=0:w=320:h=240:color=lime:t=fill"
@@ -30,11 +34,11 @@ spectacle -b -n -f -o $O/shot.png > /dev/null 2>&1
 waitfor 'TEX done' 240
 A=$O/app.log; applog $P > $A; cp $M/gl.mp4 $O/ 2>/dev/null
 world_stop
+kill $GP 2>/dev/null
 grep -a 'TEX ' $A >> $O/summary.txt
 chk "the app's checks end (TEX done)" "grep -q 'TEX done' $A"
 if [ -z "$TEX_PERF" ]; then
-  CAM="camera2 camera1"; grep -q 'TEX not checked camera2 camera1: no camera' $A && CAM=
-  for c in canvas hwcanvas gl msaa resize player codec oes drop single reader encoder $CAM leak viewleak; do chk "TEX $c" "grep -q 'TEX ok $c ' $A"; done
+  for c in canvas hwcanvas gl msaa resize player codec oes drop single reader encoder camera2 camera1 leak viewleak; do chk "TEX $c" "grep -q 'TEX ok $c ' $A"; done
   ffmpeg -v error -i $O/shot.png -f rawvideo -pix_fmt rgb24 $O/shot.rgb 2> /dev/null
   python3 -I -c "
 import sys

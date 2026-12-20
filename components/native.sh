@@ -13,6 +13,7 @@ keytext() {
   pkg-config --modversion libpipewire-0.3 2>/dev/null || echo "no libpipewire-0.3.pc"
   pkg-config --modversion libavcodec libavutil libva 2>/dev/null || echo "no FFmpeg or libva .pc"
   pkg-config --modversion gio-unix-2.0 libjpeg 2>/dev/null || echo "no GIO or libjpeg .pc"
+  pkg-config --modversion pangocairo 2>/dev/null || echo "no pangocairo .pc"
   if [ -f $PW_INC/pipewire-0.3/pipewire/version.h ]; then sha256sum < $PW_INC/pipewire-0.3/pipewire/version.h; fi
 }
 build() {
