@@ -219,7 +219,7 @@ if [ "$role" = hal ]; then
   if [ -z "$AHL_HAL_PIDS" ]; then trap 'kill -KILL -1 2> /dev/null' EXIT INT TERM HUP
   else trap 'kill -KILL $(jobs -p) 2> /dev/null' EXIT INT TERM HUP; fi
   $B/spawn - - env -i PATH=/system/bin:/vendor/bin "${ie[@]}" "${is[@]}" "$@" 200>&- &
-  read -r -u 200 &
+  read -r -u 200 2> /dev/null &   # EOF or a reset: either is the broker's end (no message for it)
   wait -n; exit
 fi
 # box.sh appzygote PACKAGE UID SOCK   (ahl.SystemZygote) the app's sandbox with AOSP's zygote in
@@ -337,7 +337,7 @@ if [ "$role" = appzygote ]; then
     CV=(AHL_DATA=$d/root); [ -n "$AHL_CODE_VIEW" ] && CV+=(AHL_CODE=$AHL_CODE_VIEW)   # libahl_d_appzygote's views of /data
     $B/spawn - - env -i PATH=/system/bin:/vendor/bin "${ENV[@]}" "${SDKV[@]}" "${SH[@]}" "${AP[@]}" "${CV[@]}" LD_PRELOAD=$PL AHL_ZYGOTE_SOCKETS=1 \
       AHL_UID=$muid AHL_WORLD=$DV AHL_SYS=$SY AHL_STORE_FD=$AHL_STORE_FD /system/bin/app_process64 -Xzygote /system/bin --zygote --socket-name=zygote "${LP[@]}" < /dev/null > /dev/null 2>&1 200>&- &
-    read -r -u 200 &   # it ends with the broker (box.sh hal)
+    read -r -u 200 2> /dev/null &   # it ends with the broker (box.sh hal); a reset is that end too, no message
     # then the app's processes as well: forked by the zygote, they would keep the sub-sandbox (its bwrap) alive; this
     # sandbox's pid namespace is the app's alone. Also when the portal's --watch-bus signals this shell alone (FLAT2)
     trap 'chmod 0700 /data/data 2> /dev/null; kill -KILL -1 2> /dev/null' EXIT INT TERM HUP
