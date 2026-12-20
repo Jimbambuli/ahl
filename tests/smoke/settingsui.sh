@@ -23,7 +23,7 @@ LINKS="input:aosp_physical_keyboard:com.android.settings input:aosp_onscreen_key
 # a session bus of the test's own in OUTDIR, which the world sees, without service activation (data/bus.conf: no desktop
 # portal is started on it, saveportal.py is the only one); it ends in world_stop
 testbus() {
-  dbus-daemon --config-file=$T/data/bus.conf --nofork --print-address=1 --address=unix:path=$O/bus > $O/bus.txt 2>&1 & WBD=$!
+  rm -f $O/bus.txt; dbus-daemon --config-file=$T/data/bus.conf --nofork --print-address=1 --address=unix:path=$O/bus > $O/bus.txt 2>&1 & WBD=$!
   await 30 test -s $O/bus.txt
   export DBUS_SESSION_BUS_ADDRESS=$(head -1 $O/bus.txt)
 }

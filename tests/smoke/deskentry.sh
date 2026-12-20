@@ -12,7 +12,7 @@
 # usage: deskentry.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $0)/world.sh; world_init "$1" "$2"
 PRODUCT=io.github.Jimbambuli.AHL ST=io.github.jimbambuli.ahl.st HE=io.github.jimbambuli.ahl.hello
-dbus-daemon --session --nofork --print-address=1 --address=unix:path=$O/ses > $O/bus.txt & BD=$!
+rm -f $O/bus.txt; dbus-daemon --session --nofork --print-address=1 --address=unix:path=$O/ses > $O/bus.txt & BD=$!
 await 30 test -s $O/bus.txt
 export DBUS_SESSION_BUS_ADDRESS=$(head -1 $O/bus.txt)
 fake() { python3 -I $B/portalfake.py $O/pf >> $O/portal.log 2>&1 & PF=$!; for i in $(seq 50); do dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Desktop 2>/dev/null | grep -q true && break; sleep 0.1; done; }

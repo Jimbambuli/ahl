@@ -51,7 +51,7 @@ U=/dev/bus/usb/001
 dev() { echo "add $1 $2 device-file=$U/$3 readable=true ${@:4}"; }   # ID DESCRIPTORS NUMBER KEY=VALUE...
 
 # ---- world 1: the test's USB portal with a root hub, an external hub with a device, a device, a keyboard
-dbus-daemon --config-file=$T/data/bus.conf --nofork --print-address=1 --address=unix:path=$O/bus > $O/bus.txt 2>&1 & WBD=$!
+rm -f $O/bus.txt; dbus-daemon --config-file=$T/data/bus.conf --nofork --print-address=1 --address=unix:path=$O/bus > $O/bus.txt 2>&1 & WBD=$!
 await 30 test -s $O/bus.txt
 export DBUS_SESSION_BUS_ADDRESS=$(head -1 $O/bus.txt)
 rm -f $O/ctl; mkfifo $O/ctl; FL=$O/fake.log; mkdir -p $O/dev
@@ -115,7 +115,7 @@ FB=$O/fake-b.log
 
 # ---- world 2: the machine's xdg-desktop-portal natively (its USB portal with the fake's dialog): the machine's devices, listed only
 for d in /sys/bus/usb/devices/*; do [ -f $d/idVendor ] && echo "$(cat $d/idVendor):$(cat $d/idProduct)"; done > $O/b-sysfs.txt
-dbus-daemon --config-file=$T/data/bus.conf --nofork --print-address=1 --address=unix:path=$O/bus > $O/bus.txt 2>&1 & WBD=$!
+rm -f $O/bus.txt; dbus-daemon --config-file=$T/data/bus.conf --nofork --print-address=1 --address=unix:path=$O/bus > $O/bus.txt 2>&1 & WBD=$!
 await 30 test -s $O/bus.txt
 export DBUS_SESSION_BUS_ADDRESS=$(head -1 $O/bus.txt)
 rm -f $O/ctl; mkfifo $O/ctl; FL=$O/fake2.log
