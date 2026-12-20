@@ -97,7 +97,8 @@ if [ "$role" = hal ]; then
   # the HAL's sandbox: the desktop's PipeWire where the launcher names it, AHL_PIPEWIRE, never a guessed one, and the session
   # bus of the camera portal) is the cameras' side; it starts the HAL with the socket of its capture devices at fd 9
   # (AHL_CAMERA_FD, aosp/vendor/ahl/hal/camera/ahl_camera.h) and ends with it. libahl_v4l2 in the HAL's process makes the V4L2
-  # devices the HAL reads from it (v4l2.c). Without the helper (AHL built without PipeWire, GIO or libjpeg) the HAL has no cameras.
+  # devices the HAL reads from it (v4l2.c). Without the helper (AHL built without PipeWire, GIO, libjpeg or pangocairo) the HAL
+  # has no cameras.
   [ -n "$AHL_HAL_CAMERA" ] && [ -z "$IN" ] && [ -x $AHL_N/bin/ahl_camera ] &&
     va=(env -u LD_PRELOAD -u LD_LIBRARY_PATH -u PIPEWIRE_REMOTE ${AHL_PIPEWIRE:+PIPEWIRE_REMOTE=$AHL_PIPEWIRE} $AHL_N/bin/ahl_camera 9)
   # the sensors HAL (AHL_HAL_SENSORS from ahl.Hals: AOSP's sensors multi-HAL with AHL's sub-HAL, aosp/vendor/ahl/hal/sensors): its

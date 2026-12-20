@@ -115,16 +115,6 @@ env -u LD_PRELOAD -u LD_LIBRARY_PATH timeout 10 gdbus call --session --dest org.
   --method org.freedesktop.portal.Usb.EnumerateDevices "@a{sv} {}" > $V/usb 2>> $V/usb.log || true
 if grep -q '^(\[(' $V/usb; then mkdir -p $WP/product/etc/permissions
   printf '<permissions>\n    <feature name="android.hardware.usb.host" />\n</permissions>\n' > $WP/product/etc/permissions/android.hardware.usb.host.xml; fi
-# Cameras (AHL 8.3 §8): the desktop's first camera is the device's camera on the back and on the front (hal/camera). With a
-# camera of the desktop now (the camera helper lists them, native/camera.c; no consent is asked for a list) the world
-# starts with the hardware features of both (frameworks/native/data/etc/android.hardware.camera.xml, ...camera.front.xml),
-# else with neither, as a device without them. A camera that comes later is there for apps at once; the features come
-# with the world's next start. camera.external is the device build's: the device takes cameras, with or without one
-: > $V/cameras
-[ -x $N/bin/ahl_camera ] && env -u LD_PRELOAD -u LD_LIBRARY_PATH -u PIPEWIRE_REMOTE ${AHL_PIPEWIRE:+PIPEWIRE_REMOTE=$AHL_PIPEWIRE} timeout 10 $N/bin/ahl_camera > $V/cameras 2>> $V/cameras.log || true
-if [ -s $V/cameras ]; then mkdir -p $WP/product/etc/permissions
-  for n in camera camera.front; do
-    printf '<permissions>\n    <feature name="android.hardware.camera.any" />\n    <feature name="android.hardware.%s" />\n</permissions>\n' $n > $WP/product/etc/permissions/android.hardware.$n.xml; done; fi
 # The socket families of an app's sandbox (box.sh appzygote), natively: those the Flatpak's sandbox has, in which the product's
 # apps run (Flatpak's seccomp filter, flatpak-run.c: socket() of any family but AF_UNSPEC, AF_UNIX, AF_INET, AF_INET6 and
 # AF_NETLINK fails with EAFNOSUPPORT; the manifest allows neither Bluetooth nor CAN sockets). A device keeps such sockets from
