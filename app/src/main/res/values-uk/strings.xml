@@ -62,8 +62,18 @@
     <string name="not_supported">Не підтримується (%1$s)</string>
     <string name="microg_offer_q">Цей застосунок використовує сервіси Google. Налаштувати microG?</string>
     <string name="microg_first_text">Сервіси Google для застосунків (push-сповіщення, вхід). Застосунок отримує дозволи microG, лише якщо microG було встановлено раніше за нього, тому спершу налаштуйте microG. Завантажено з офіційного репозиторію microG і перевірено.</string>
-    <string name="microg_reinstall_q">Перевстановити ці застосунки</string>
-    <string name="microg_reinstall_text">%1$s встановлено до microG. Перевстановіть їх, щоб вони отримали дозволи microG.</string>
+    <plurals name="microg_reinstall_q">
+        <item quantity="one">Перевстановити цей застосунок</item>
+        <item quantity="few">Перевстановити ці застосунки</item>
+        <item quantity="many">Перевстановити ці застосунки</item>
+        <item quantity="other">Перевстановити ці застосунки</item>
+    </plurals>
+    <plurals name="microg_reinstall_text">
+        <item quantity="one">Застосунок %1$s встановлено до microG, і він не має його дозволів. Перевстановіть його, щоб він їх отримав.</item>
+        <item quantity="few">Застосунки %1$s встановлено до microG, і вони не мають його дозволів. Перевстановіть їх, щоб вони їх отримали.</item>
+        <item quantity="many">Застосунки %1$s встановлено до microG, і вони не мають його дозволів. Перевстановіть їх, щоб вони їх отримали.</item>
+        <item quantity="other">Застосунки %1$s встановлено до microG, і вони не мають його дозволів. Перевстановіть їх, щоб вони їх отримали.</item>
+    </plurals>
     <string name="setup_reason_network">немає з’єднання із сервером</string>
     <string name="setup_reason_check">завантажений файл не пройшов перевірку</string>
     <string name="setup_reason_download">завантаження не вдалося</string>

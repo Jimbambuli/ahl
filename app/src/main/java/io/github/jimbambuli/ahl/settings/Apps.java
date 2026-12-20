@@ -55,6 +55,15 @@ final class Apps {
     /** Usage access (PACKAGE_USAGE_STATS): data size and last start. Granted by the user in the system settings, or
      *  by the system to a privileged app (the op then stays at its default and the permission decides, as
      *  UsageStatsService does). */
+    static boolean installed(Context c, String pkg) {
+        try {
+            c.getPackageManager().getPackageInfo(pkg, 0);
+            return true;
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        }
+    }
+
     static boolean usageAccess(Context c) {
         int mode = c.getSystemService(AppOpsManager.class).unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS,
                 Process.myUid(), c.getPackageName());

@@ -62,8 +62,18 @@
     <string name="not_supported">Nepodporováno (%1$s)</string>
     <string name="microg_offer_q">Tato aplikace používá služby Google. Nastavit microG?</string>
     <string name="microg_first_text">Služby Google pro aplikace (push oznámení, přihlášení). Aplikace získá oprávnění microG jen tehdy, když byl microG nainstalován před ní, proto jej nejprve nastavte. Staženo z oficiálního repozitáře microG a ověřeno.</string>
-    <string name="microg_reinstall_q">Znovu nainstalovat tyto aplikace</string>
-    <string name="microg_reinstall_text">%1$s byly nainstalovány před microG. Nainstalujte je znovu, aby získaly oprávnění microG.</string>
+    <plurals name="microg_reinstall_q">
+        <item quantity="one">Znovu nainstalovat tuto aplikaci</item>
+        <item quantity="few">Znovu nainstalovat tyto aplikace</item>
+        <item quantity="many">Znovu nainstalovat tyto aplikace</item>
+        <item quantity="other">Znovu nainstalovat tyto aplikace</item>
+    </plurals>
+    <plurals name="microg_reinstall_text">
+        <item quantity="one">Aplikace %1$s byla nainstalována před microG a nemá jeho oprávnění. Nainstalujte ji znovu, aby je získala.</item>
+        <item quantity="few">Aplikace %1$s byly nainstalovány před microG a nemají jeho oprávnění. Nainstalujte je znovu, aby je získaly.</item>
+        <item quantity="many">Aplikace %1$s byly nainstalovány před microG a nemají jeho oprávnění. Nainstalujte je znovu, aby je získaly.</item>
+        <item quantity="other">Aplikace %1$s byly nainstalovány před microG a nemají jeho oprávnění. Nainstalujte je znovu, aby je získaly.</item>
+    </plurals>
     <string name="setup_reason_network">žádné spojení se serverem</string>
     <string name="setup_reason_check">stažený soubor neprošel kontrolou</string>
     <string name="setup_reason_download">stahování selhalo</string>

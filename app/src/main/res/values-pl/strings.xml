@@ -62,8 +62,18 @@
     <string name="not_supported">Nieobsługiwane (%1$s)</string>
     <string name="microg_offer_q">Ta aplikacja korzysta z usług Google. Skonfigurować microG?</string>
     <string name="microg_first_text">Usługi Google dla aplikacji (powiadomienia push, logowanie). Aplikacja otrzymuje uprawnienia microG tylko wtedy, gdy microG zainstalowano przed nią, więc najpierw go skonfiguruj. Pobrane z oficjalnego repozytorium microG i sprawdzone.</string>
-    <string name="microg_reinstall_q">Zainstaluj te aplikacje ponownie</string>
-    <string name="microg_reinstall_text">%1$s zainstalowano przed microG. Zainstaluj je ponownie, aby otrzymały uprawnienia microG.</string>
+    <plurals name="microg_reinstall_q">
+        <item quantity="one">Zainstaluj tę aplikację ponownie</item>
+        <item quantity="few">Zainstaluj te aplikacje ponownie</item>
+        <item quantity="many">Zainstaluj te aplikacje ponownie</item>
+        <item quantity="other">Zainstaluj te aplikacje ponownie</item>
+    </plurals>
+    <plurals name="microg_reinstall_text">
+        <item quantity="one">Aplikację %1$s zainstalowano przed microG i nie ma ona jego uprawnień. Zainstaluj ją ponownie, aby je otrzymała.</item>
+        <item quantity="few">Aplikacje %1$s zainstalowano przed microG i nie mają one jego uprawnień. Zainstaluj je ponownie, aby je otrzymały.</item>
+        <item quantity="many">Aplikacje %1$s zainstalowano przed microG i nie mają one jego uprawnień. Zainstaluj je ponownie, aby je otrzymały.</item>
+        <item quantity="other">Aplikacje %1$s zainstalowano przed microG i nie mają one jego uprawnień. Zainstaluj je ponownie, aby je otrzymały.</item>
+    </plurals>
     <string name="setup_reason_network">brak połączenia z serwerem</string>
     <string name="setup_reason_check">pobrany plik nie przeszedł weryfikacji</string>
     <string name="setup_reason_download">pobieranie nie powiodło się</string>

@@ -62,8 +62,12 @@
     <string name="not_supported">非対応（%1$s）</string>
     <string name="microg_offer_q">このアプリは Google のサービスを使用します。microG をセットアップしますか？</string>
     <string name="microg_first_text">アプリ向けの Google サービス(プッシュ通知、サインイン)。アプリが microG の権限を得られるのは、microG がそのアプリより先にインストールされている場合だけです。先に設定してください。microG 公式リポジトリからダウンロードして検証済み。</string>
-    <string name="microg_reinstall_q">これらのアプリを再インストール</string>
-    <string name="microg_reinstall_text">%1$s は microG より前にインストールされました。microG の権限を得るには、再インストールしてください。</string>
+    <plurals name="microg_reinstall_q">
+        <item quantity="other">これらのアプリを再インストール</item>
+    </plurals>
+    <plurals name="microg_reinstall_text">
+        <item quantity="other">%1$s は microG より前にインストールされたため、microG の権限がありません。権限を得るには、再インストールしてください。</item>
+    </plurals>
     <string name="setup_reason_network">サーバーに接続できません</string>
     <string name="setup_reason_check">ダウンロードが検証に合格しませんでした</string>
     <string name="setup_reason_download">ダウンロードに失敗しました</string>

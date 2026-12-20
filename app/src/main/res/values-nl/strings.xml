@@ -62,8 +62,14 @@
     <string name="not_supported">Niet ondersteund (%1$s)</string>
     <string name="microg_offer_q">Deze app gebruikt Google-diensten. microG instellen?</string>
     <string name="microg_first_text">Google-diensten voor apps (pushberichten, aanmelden). Een app krijgt de rechten van microG alleen als microG vóór de app is geïnstalleerd, dus stel het eerst in. Gedownload uit de officiële microG-repository en gecontroleerd.</string>
-    <string name="microg_reinstall_q">Deze apps opnieuw installeren</string>
-    <string name="microg_reinstall_text">%1$s zijn vóór microG geïnstalleerd. Installeer ze opnieuw zodat ze de rechten van microG krijgen.</string>
+    <plurals name="microg_reinstall_q">
+        <item quantity="one">Deze app opnieuw installeren</item>
+        <item quantity="other">Deze apps opnieuw installeren</item>
+    </plurals>
+    <plurals name="microg_reinstall_text">
+        <item quantity="one">%1$s is vóór microG geïnstalleerd en mist de rechten ervan. Installeer de app opnieuw zodat hij ze krijgt.</item>
+        <item quantity="other">%1$s zijn vóór microG geïnstalleerd en missen de rechten ervan. Installeer ze opnieuw zodat ze die krijgen.</item>
+    </plurals>
     <string name="setup_reason_network">geen verbinding met de server</string>
     <string name="setup_reason_check">de download heeft de controle niet doorstaan</string>
     <string name="setup_reason_download">de download is mislukt</string>

@@ -13,6 +13,12 @@ String buildCommit(File dir) {
     }
 }
 
+// AHL's version (the runtime's VERSION as its build writes it to data/version, make-ahl passes it): AHL_VERSION; versionCode
+// MAJOR*10000 + MINOR*100 + PATCH of it, never below 909 (0.9.9, the first)
+String ahlVersion = System.getenv("AHL_VERSION")
+if (!(ahlVersion ==~ /[0-9]+\.[0-9]+\.[0-9]+([-+].*)?/)) throw new GradleException("AHL_VERSION (the runtime tree's data/version) is missing or no version: " + ahlVersion)
+int ahlVersionCode = Math.max(909, ahlVersion.tokenize("-+")[0].tokenize(".").with { it[0].toInteger() * 10000 + it[1].toInteger() * 100 + it[2].toInteger() })
+
 // the key the app is signed with: AHL_SETTINGS_KEYSTORE (a PKCS12 key store), AHL_SETTINGS_KEY_ALIAS and
 // AHL_SETTINGS_KEY_PASSWORD_FILE (a file with the store's and the key's password); runtime/make-ahl makes one per build
 // machine. Without them: Gradle's debug key of the user (~/.android/debug.keystore)
@@ -25,8 +31,8 @@ android {
         applicationId "io.github.jimbambuli.ahl.settings"
         minSdk 34
         targetSdk 36
-        versionCode 909
-        versionName "0.9.9-dev"
+        versionCode ahlVersionCode
+        versionName ahlVersion
         resValue "string", "build_commit", buildCommit(rootDir)   // shown in the About dialog
     }
     if (keyStore) {

@@ -62,8 +62,16 @@
     <string name="not_supported">Não suportado (%1$s)</string>
     <string name="microg_offer_q">Este app usa serviços do Google. Configurar o microG?</string>
     <string name="microg_first_text">Serviços do Google para apps (notificações push, login). Um app só recebe as permissões do microG se o microG tiver sido instalado antes dele, então configure-o primeiro. Baixado do repositório oficial do microG e verificado.</string>
-    <string name="microg_reinstall_q">Reinstalar estes apps</string>
-    <string name="microg_reinstall_text">%1$s foram instalados antes do microG. Reinstale-os para que recebam as permissões do microG.</string>
+    <plurals name="microg_reinstall_q">
+        <item quantity="one">Reinstalar este app</item>
+        <item quantity="many">Reinstalar estes apps</item>
+        <item quantity="other">Reinstalar estes apps</item>
+    </plurals>
+    <plurals name="microg_reinstall_text">
+        <item quantity="one">%1$s foi instalado antes do microG e não tem as permissões dele. Reinstale-o para que as receba.</item>
+        <item quantity="many">%1$s foram instalados antes do microG e não têm as permissões dele. Reinstale-os para que as recebam.</item>
+        <item quantity="other">%1$s foram instalados antes do microG e não têm as permissões dele. Reinstale-os para que as recebam.</item>
+    </plurals>
     <string name="setup_reason_network">sem conexão com o servidor</string>
     <string name="setup_reason_check">o download não passou na verificação</string>
     <string name="setup_reason_download">o download falhou</string>
