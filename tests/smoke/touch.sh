@@ -107,7 +107,7 @@ fi
 touch $O/done; for i in $(seq 100); do kill -0 $BW 2>/dev/null || break; sleep 0.1; done
 kill -KILL -- -$BW 2>/dev/null; for i in $(seq 100); do pgrep -s $BW > /dev/null || break; sleep 0.1; done
 [ $C = mutter ] && { exec 7>&-; wait $MS 2>/dev/null; kill $WPP $PWP 2>/dev/null; wait $WPP $PWP 2>/dev/null; }
-kill $FH 2>/dev/null; wait $FH 2>/dev/null
+[ -n "$FH" ] && { kill $FH 2>/dev/null; wait $FH 2>/dev/null; }   # (KWin's; a bare wait would wait for the compositor)
 kill $KP 2>/dev/null; wait $KP 2>/dev/null
 grep -aE "hwc3-wayland: (touch|the seat|two fingers|the two fingers)|GEST *:|InputReader: Device (added|removed)|event hub source" $L | cut -c1-260 > $O/touch.txt
 chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }

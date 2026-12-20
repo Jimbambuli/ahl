@@ -6,8 +6,12 @@
 #  - the app's request reaches the bridge from the reader (frameworks-native-0048, the event hub library's listener): it locks
 #    the desktop's pointer on the app's window (zwp_pointer_constraints_v1), the app has the capture;
 #  - the pointer's relative motion (zwp_relative_pointer_v1), its buttons and the wheel are captured events of the app
-#    (SOURCE_MOUSE_RELATIVE), the motions' sum the desktop's; the app gets no hover of the mouse meanwhile;
-#  - Escape ends it: the lock goes, the app's capture ends, the key is not the app's; the mouse hovers again;
+#    (SOURCE_MOUSE_RELATIVE), the motions' sum the desktop's; the app gets no hover of the mouse meanwhile, the desktop's
+#    pointer is hidden;
+#  - Escape ends it: the lock goes, the app's capture ends, the key is not the app's; the pointer shows again, a click is
+#    the mouse's;
+#  - a capture asked for while a button is held: its release is the mouse's (the app's UP where it pressed), what follows
+#    is captured, the pointer stays hidden;
 #  - the app's own release ends the lock;
 #  - another window of the desktop active (testdnd, the desktop's focus leaves the app): the lock and the capture end.
 # usage: capture.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
@@ -72,7 +76,7 @@ area() { awk '$1 == "area" && $4 * $5 > m {m = $4 * $5; a = $2 " " $3 " " $4 " "
 mark() { M=$(wc -l < $L); }
 # the app's lines since the mark (STEP.txt) and the bridge's (STEP.bridge)
 keep() { sleep ${2:-1}; tail -n +$((M + 1)) $L | grep -a ' GEST *: ' | sed 's/.* GEST *: //' > $O/$1.txt
-  tail -n +$((M + 1)) $L | grep -a 'hwc3-wayland: Pointer Capture' | sed 's/.*hwc3-wayland: //' > $O/$1.bridge; }
+  tail -n +$((M + 1)) $L | grep -a 'hwc3-wayland: \(Pointer Capture\|pointer [a-z_]* on task\)' | sed 's/.*hwc3-wayland: //' > $O/$1.bridge; }
 sh package install -S $(stat -c %s $B/gesturetest.apk) < $B/gesturetest.apk > $O/install.txt 2>&1
 shell config put $P size 900x700 > $O/config-size.txt 2>&1
 shell start $P > $O/start.txt 2>&1
@@ -90,7 +94,10 @@ if [ -n "$Hh" ]; then
   mark; a=(); for i in 1 2 3 4 5; do a+=(rel 10 0 sleep 30); done; input "${a[@]}" rel 0 -7 sleep 300; keep move
   mark; input btn 272 1 sleep 60 btn 272 0 sleep 200 wheel 1 sleep 300; keep buttons
   step=escape; cap off key 1 1 sleep 60 key 1 0 sleep 500                                                # Escape
-  mark; input abs $((CX + 40)) $CY sleep 100 abs $((CX + 60)) $((CY + 10)) sleep 300; keep after          # the mouse's again
+  mark; input abs $((CX + 40)) $CY sleep 100 btn 272 1 sleep 60 btn 272 0 sleep 300; keep after          # the mouse's again
+  step=held; cap on abs $CX $CY sleep 100 btn 272 1 sleep 100 key 46 1 sleep 60 key 46 0 sleep 500        # C with the button held,
+  mark; input btn 272 0 sleep 200 rel 5 0 sleep 300; keep heldup                                         # then let go
+  step=held2; cap off key 1 1 sleep 60 key 1 0 sleep 500
   step=on2; cap on key 46 1 sleep 60 key 46 0 sleep 500
   step=release; cap off key 22 1 sleep 60 key 22 0 sleep 500                                            # U: the app lets go
   step=on3; cap on key 46 1 sleep 60 key 46 0 sleep 500
@@ -102,7 +109,7 @@ fi
 touch $O/done; for i in $(seq 100); do kill -0 $BW 2>/dev/null || break; sleep 0.1; done
 kill -KILL -- -$BW 2>/dev/null; for i in $(seq 100); do pgrep -s $BW > /dev/null || break; sleep 0.1; done
 [ $C = mutter ] && { exec 7>&-; wait $MS 2>/dev/null; kill $WPP $PWP 2>/dev/null; wait $WPP $PWP 2>/dev/null; }
-kill $FH 2>/dev/null; wait $FH 2>/dev/null
+[ -n "$FH" ] && { kill $FH 2>/dev/null; wait $FH 2>/dev/null; }   # (KWin's; a bare wait would wait for the compositor)
 kill $KP 2>/dev/null; wait $KP 2>/dev/null
 grep -aE "hwc3-wayland: Pointer Capture|GEST *:|InputReader: Device added|event hub source: .*(Capture|capture)" $L | cut -c1-260 > $O/capture.txt
 chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }
@@ -116,6 +123,9 @@ chk "the world has a relative mouse beside the pointer ($(grep -m1 -oE "Device a
   "grep -qE \"InputReader: Device added: id=[0-9]+, eventHubId=5, name='AHL Wayland relative pointer', .*sources=MOUSE\$\" $L"
 chk "the app's request (C): the reader's capture reaches the bridge, the pointer is locked on the app's window, the app has it" \
   "grep -q 'event hub source: Pointer Capture on' $L && grep -q 'Pointer Capture: the pointer locked on task $T1' $O/on.bridge && grep -q 'Pointer Capture: the desktop holds the pointer on task $T1' $O/on.bridge && grep -q '^capture on has true' $O/on.txt"
+shapes() { cat "$@" 2>/dev/null | grep -oE '^pointer [a-z_]+ on task' | awk '{print $2}' | sort -u | tr '\n' ' '; }
+chk "... the desktop's pointer is hidden while it lasts ($(shapes $O/on.bridge $O/move.bridge $O/buttons.bridge))" \
+  "[ \"\$(sed -n '/locked on task/,\$p' $O/on.bridge | cat - $O/move.bridge $O/buttons.bridge | grep -oE '^pointer [a-z_]+ on task' | sort -u)\" = 'pointer hidden on task' ]"
 chk "the pointer's relative motion: captured moves of the relative mouse (SOURCE_MOUSE_RELATIVE 0x20004), $MN of them, their sum $MX,$MY (50,-7)" \
   "[ '${MN:-0}' -ge 2 ] && [ '$MX' = 50.0 ] && [ '$MY' = -7.0 ] && ! grep '^captured' $O/move.txt | grep -qv 'source 0x20004 '"
 chk "... and no hover of the mouse meanwhile" "! grep -q '^hover' $O/move.txt"
@@ -123,8 +133,10 @@ chk "its button and the wheel: captured ($(grep -c '^captured' $O/buttons.txt) e
   "grep -q '^captured ACTION_BUTTON_PRESS .* buttons 1 ' $O/buttons.txt && grep -q '^captured ACTION_BUTTON_RELEASE .* buttons 0 ' $O/buttons.txt && grep -q '^captured ACTION_SCROLL .* vscroll -1.000' $O/buttons.txt"
 chk "Escape ends it: the lock goes, the app's capture ends, the key is not the app's" \
   "grep -q 'Pointer Capture: the lock on task $T1 ended: the user.s Escape' $O/escape.bridge && grep -q 'event hub source: the desktop ended Pointer Capture' $L && grep -q '^capture off has false' $O/escape.txt && ! grep -q '^key .* 111\$' $O/escape.txt"
-chk "... the mouse hovers again where the pointer was held, and moves ($(cat $O/escape.txt $O/after.txt 2>/dev/null | grep -m1 '^hover'))" \
-  "cat $O/escape.txt $O/after.txt | grep -q '^hover ACTION_HOVER_ENTER mouse' && ! grep -q '^captured' $O/after.txt"
+chk "... the pointer shows again ($(shapes $O/escape.bridge)), a click is the mouse's ($(grep -m1 'touch ACTION_DOWN' $O/after.txt | cut -d' ' -f1-5))" \
+  "sed -n '/ended: the user/,\$p' $O/escape.bridge | grep -q '^pointer default on task' && grep -q '^touch ACTION_DOWN n 1 mouse' $O/after.txt && ! grep -q '^captured' $O/after.txt"
+chk "a capture asked for with a button held: its release is the mouse's UP, then the motion is captured, the pointer stays hidden" \
+  "grep -q '^capture on has true' $O/held.txt && grep -q '^touch ACTION_UP n 1 mouse' $O/heldup.txt && grep -q '^captured ACTION_MOVE source 0x20004 x 5.0' $O/heldup.txt && ! grep -q '^captured ACTION_BUTTON' $O/heldup.txt && ! grep -qv '^pointer hidden on task' <(grep -E '^pointer [a-z_]+ on task' $O/heldup.bridge) && grep -q '^capture off' $O/held2.txt"
 chk "the app's own release (U) ends the lock" "grep -q '^capture on has true' $O/on2.txt && grep -q '^capture off has false' $O/release.txt && grep -q 'Pointer Capture: the lock on task $T1 ended: Android ended it' $O/release.bridge"
 chk "another window of the desktop active: the lock and the app's capture end ($(b focus | grep -o 'ended: .*' | head -1))" \
   "grep -q '^capture on has true' $O/on3.txt && grep -q '^capture off has false' $O/focus.txt && grep -q 'Pointer Capture: the lock on task $T1 ended' $O/focus.bridge"

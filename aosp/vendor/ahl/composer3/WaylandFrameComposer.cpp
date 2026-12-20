@@ -645,7 +645,8 @@ struct WaylandFrameComposer::State {
     // locks the desktop's pointer on the window that has the keyboard (zwp_pointer_constraints_v1, the window's area, oneshot:
     // whatever ends it ends the capture), and while it is locked the pointer's relative motion (zwp_relative_pointer_v1,
     // unaccelerated, as AOSP's captured mouse gets it), buttons and wheel go to the source's relative mouse (kRelative,
-    // SOURCE_MOUSE_RELATIVE), the mouse tool has left the window. The subsurfaces of a window take no input (their input
+    // SOURCE_MOUSE_RELATIVE); the mouse tool stays where the pointer is held, without events (the source keeps the desktop's
+    // pointer hidden meanwhile). The subsurfaces of a window take no input (their input
     // regions are empty): the pointer is always on its toplevel's surface, the one locked. The lock ends with Android's end
     // of the capture (the app's release, Android's focus elsewhere: the desktop's focus left the window), with the user's
     // Escape while it holds the pointer (as a browser ends its pointer lock; the key is not the app's) and with the
@@ -1175,10 +1176,13 @@ void pointerButton(void* data, wl_pointer*, uint32_t serial, uint32_t, uint32_t 
     st->pointerTask->inputAt = nowNs();
     st->seatSerial = serial;
     const bool pressed = state == WL_POINTER_BUTTON_STATE_PRESSED;
-    if (st->captureLocked) {   // the relative mouse's
-        const uint32_t bit = 1u << (button - BTN_MOUSE);
-        if (!pressed && !(st->relButtons & bit)) return;   // (held before the lock: the mouse tool let go of it then)
-        st->relButtons = pressed ? st->relButtons | bit : st->relButtons & ~bit;
+    // the relative mouse's while the pointer is held; a button held since before the lock (the click that asked for the
+    // capture) is let go by the mouse tool, where it was pressed
+    const uint32_t key = 1u << (button - BTN_MOUSE);
+    const bool toolsRelease = !pressed && (st->buttons & key) != 0 && (st->relButtons & key) == 0;
+    if (st->captureLocked && !toolsRelease) {
+        if (!pressed && !(st->relButtons & key)) return;   // (not held)
+        st->relButtons = pressed ? st->relButtons | key : st->relButtons & ~key;
         st->input(kRelative, EV_KEY, static_cast<int32_t>(button), pressed ? 1 : 0);
         st->sync(kRelative);
         ALOGI("hwc3-wayland: Pointer Capture: button %u %s", button, pressed ? "down" : "up");
@@ -2290,7 +2294,6 @@ void pointerLocked(void* data, zwp_locked_pointer_v1*) {
     auto* st = static_cast<State*>(data);
     st->captureLocked = true;
     st->relX = st->relY = 0;
-    if (st->hovering) st->pointerOut();   // (the mouse tool leaves the window: the relative mouse has the pointer)
     ALOGI("hwc3-wayland: Pointer Capture: the desktop holds the pointer on task %d", st->captureTask);
 }
 void pointerUnlocked(void* data, zwp_locked_pointer_v1*) {
@@ -2346,13 +2349,12 @@ void State::capture(bool on) {
     ALOGI("hwc3-wayland: Pointer Capture: the pointer locked on task %d's window (once it is over it)", t->id);
 }
 // The lock ends: Android ended the capture, or the desktop did (desktops: the source ends Android's). The relative mouse's
-// buttons held are let go; the mouse tool hovers again where the pointer was held
+// buttons held are let go; the mouse tool goes on from where the pointer was held
 void State::captureEnd(const char* why, bool desktops) {
     if (lockedPointer == nullptr) return;
     zwp_locked_pointer_v1_destroy(lockedPointer);
     zwp_relative_pointer_v1_destroy(relativePointer);
     lockedPointer = nullptr, relativePointer = nullptr;
-    const bool wasLocked = captureLocked;
     captureLocked = false;
     if (relButtons != 0) {
         for (uint32_t i = 0; i < 32; i++)
@@ -2366,7 +2368,6 @@ void State::captureEnd(const char* why, bool desktops) {
         const WireEvent w{nowNs(), kSeatDevice, kSeatCaptureEnd, 0, 0};
         if (inputFd >= 0) (void)send(inputFd, &w, sizeof(w), MSG_NOSIGNAL);
     }
-    if (wasLocked && pointerTask != nullptr && band == 0 && !pointerTask->covered()) pointerIn();
 }
 
 // "resize ID W H" (display pixels): the size the desktop asked for last (logical) for the task, unless the window has it or

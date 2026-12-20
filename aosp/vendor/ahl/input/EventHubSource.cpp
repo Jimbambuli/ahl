@@ -497,6 +497,7 @@ public:
         mCapture = mode;
         LOG(INFO) << "event hub source: Pointer Capture " << (mode != 0 ? "on" : "off");
         sendCaptureLocked();
+        sendPointerLocked();   // hidden meanwhile, then the controller's again
     }
     // what ends a capture as the reader would (ReaderListener::end), called on the reader's thread
     void setCaptureEnd(std::function<void()> end) { mEndCapture = std::move(end); }
@@ -795,12 +796,15 @@ private:
         if (send(mClient.get(), &w, sizeof(w), MSG_NOSIGNAL) < 0) PLOG(WARNING) << "event hub source: Pointer Capture to the bridge";
     }
 
+    // The controller's pointer; while the reader captures the pointer the desktop's stays hidden (AOSP fades it at the capture,
+    // a mouse event meanwhile, the mouse tool's release of a button held since before it, would unfade it)
     void sendPointerLocked() {
         if (!mClient.ok()) return;
-        iovec v{.iov_base = &mPointer, .iov_len = sizeof(mPointer)};
+        WirePointer w = mCapture != 0 ? WirePointer{.shape = kHidden} : mPointer;
+        iovec v{.iov_base = &w, .iov_len = sizeof(w)};
         alignas(cmsghdr) char control[CMSG_SPACE(sizeof(int))] = {};
         msghdr m{.msg_iov = &v, .msg_iovlen = 1};
-        if (mPointer.shape == kOwnBitmap && mPixels.ok()) {
+        if (w.shape == kOwnBitmap && mPixels.ok()) {
             m.msg_control = control;
             m.msg_controllen = sizeof(control);
             cmsghdr* c = CMSG_FIRSTHDR(&m);
