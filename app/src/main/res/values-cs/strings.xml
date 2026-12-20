@@ -255,6 +255,8 @@
     <string name="privacy_desktop_text">Tato rozhodnutí uchovává pracovní plocha. Mění se v nastavení pracovní plochy pro aplikace a jejich oprávnění.</string>
     <string name="privacy_android">Soukromí</string>
     <string name="privacy_android_hint">Stránka Androidu o soukromí: panel soukromí s nedávnými přístupy aplikací, správce oprávnění</string>
+    <string name="screen_lock">Zámek obrazovky</string>
+    <string name="screen_lock_hint">Zámek obrazovky Androidu (PIN, gesto nebo heslo): Android si ho vyžádá při spuštění a chrání přístupové klíče a klíče, které k němu aplikace vážou</string>
     <!-- the page Google services (GooglePage) -->
     <string name="google_text">microG dává aplikacím, které potřebují služby Google, to, co z nich používají: přihlášení, push oznámení, polohu. Svobodný software z microg.org.</string>
     <string name="google_gmscore">microG Services</string>

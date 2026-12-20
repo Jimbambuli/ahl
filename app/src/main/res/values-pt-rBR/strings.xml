@@ -255,6 +255,8 @@
     <string name="privacy_desktop_text">A área de trabalho guarda essas decisões. Elas são alteradas nas configurações da área de trabalho para aplicativos e suas permissões.</string>
     <string name="privacy_android">Privacidade</string>
     <string name="privacy_android_hint">A página de privacidade do Android: o painel de privacidade com os acessos recentes dos apps, o gerenciador de permissões</string>
+    <string name="screen_lock">Bloqueio de tela</string>
+    <string name="screen_lock_hint">O bloqueio de tela do Android (PIN, padrão ou senha): o Android o solicita ao iniciar, e ele protege as chaves de acesso e as chaves que os apps vinculam a ele</string>
     <!-- the page Google services (GooglePage) -->
     <string name="google_text">O microG dá aos apps que precisam dos serviços do Google o que eles usam deles: login, mensagens push, localização. Software livre de microg.org.</string>
     <string name="google_gmscore">microG Services</string>

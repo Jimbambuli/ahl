@@ -255,6 +255,8 @@
     <string name="privacy_desktop_text">Het bureaublad bewaart deze beslissingen. Ze worden gewijzigd in de instellingen van het bureaublad voor toepassingen en hun rechten.</string>
     <string name="privacy_android">Privacy</string>
     <string name="privacy_android_hint">De privacypagina van Android: het privacydashboard met de recente toegang van apps, de rechtenbeheerder</string>
+    <string name="screen_lock">Schermvergrendeling</string>
+    <string name="screen_lock_hint">De schermvergrendeling van Android (pincode, patroon of wachtwoord): Android vraagt erom bij het starten en ze beschermt toegangssleutels en de sleutels die apps eraan koppelen</string>
     <!-- the page Google services (GooglePage) -->
     <string name="google_text">microG geeft apps die Google-diensten nodig hebben wat ze daarvan gebruiken: inloggen, pushberichten, locatie. Vrije software van microg.org.</string>
     <string name="google_gmscore">microG Services</string>

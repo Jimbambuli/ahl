@@ -1,5 +1,6 @@
 package io.github.jimbambuli.ahl.settings;
 
+import android.app.admin.DevicePolicyManager;
 import android.content.Intent;
 import android.net.Uri;
 import android.provider.Settings;
@@ -38,6 +39,9 @@ final class PrivacyPage extends Page {
         LinearLayout android = Ui.card(column);
         Ui.android(a, android, R.id.aosp_privacy, a.getString(R.string.privacy_android), a.getString(R.string.privacy_android_hint),
                 new Intent(Settings.ACTION_PRIVACY_SETTINGS));
+        // Settings' choice of the screen lock (None too), after its confirmation of the one set
+        Ui.android(a, android, R.id.aosp_screen_lock, a.getString(R.string.screen_lock), a.getString(R.string.screen_lock_hint),
+                new Intent(DevicePolicyManager.ACTION_SET_NEW_PASSWORD));
         // Settings' choice of the autofill service (DefaultCombinedPicker), its own window
         Ui.android(a, android, R.id.aosp_autofill, a.getString(R.string.autofill_app), null,
                 new Intent(Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE, Uri.parse("package:" + a.getPackageName())));

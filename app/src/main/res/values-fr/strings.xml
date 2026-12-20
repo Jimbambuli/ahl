@@ -255,6 +255,8 @@
     <string name="privacy_desktop_text">Le bureau conserve ces décisions. Elles se modifient dans les paramètres du bureau pour les applications et leurs autorisations.</string>
     <string name="privacy_android">Confidentialité</string>
     <string name="privacy_android_hint">La page de confidentialité d\'Android : le tableau de bord de la confidentialité avec les accès récents des applis, le gestionnaire d\'autorisations</string>
+    <string name="screen_lock">Verrouillage de l\'écran</string>
+    <string name="screen_lock_hint">Le verrouillage de l\'écran d\'Android (code, schéma ou mot de passe) : Android le demande au démarrage, et il protège les clés d\'accès et les clés que les applis y associent</string>
     <!-- the page Google services (GooglePage) -->
     <string name="google_text">microG donne aux applis qui ont besoin des services Google ce qu\'elles en utilisent : connexion, messages push, position. Logiciel libre de microg.org.</string>
     <string name="google_gmscore">microG Services</string>

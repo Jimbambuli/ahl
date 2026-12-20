@@ -255,6 +255,8 @@
     <string name="privacy_desktop_text">Эти решения хранит рабочий стол. Их можно изменить в настройках рабочего стола для приложений и их разрешений.</string>
     <string name="privacy_android">Конфиденциальность</string>
     <string name="privacy_android_hint">Страница конфиденциальности Android: панель управления конфиденциальностью с последними обращениями приложений, менеджер разрешений</string>
+    <string name="screen_lock">Блокировка экрана</string>
+    <string name="screen_lock_hint">Блокировка экрана Android (PIN-код, графический ключ или пароль): Android запрашивает её при запуске, и она защищает ключи доступа и ключи, которые приложения к ней привязывают</string>
     <!-- the page Google services (GooglePage) -->
     <string name="google_text">microG даёт приложениям, которым нужны сервисы Google, то, что они из них используют: вход, push-уведомления, местоположение. Свободное ПО с microg.org.</string>
     <string name="google_gmscore">microG Services</string>
