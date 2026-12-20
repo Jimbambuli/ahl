@@ -61,6 +61,30 @@ final class AppSettingsStore {
         put(starter, "background", on ? "1" : null);
     }
 
+    /** A shared folder of Android that can be the desktop's (Download, Documents). */
+    static final class Folder {
+        final String key;        // the starter's setting: downloads, documents
+        final boolean on;        // the desktop's folder from the next start of Android
+        final String shown;      // the desktop's folder Android shows now; null: its own
+        final String desktop;    // the desktop's folder at Android's start; null: none
+        Folder(String key, boolean on, String shown, String desktop) { this.key = key; this.on = on; this.shown = shown; this.desktop = desktop; }
+    }
+
+    /** Download and Documents; null: not known (an older runtime, or not here). */
+    Folder[] folders(String starter) {
+        Bundle b = call("get", starter, null);
+        if (b == null || !b.containsKey("downloads")) return null;
+        Folder[] f = new Folder[2];
+        String[] keys = {"downloads", "documents"};
+        for (int i = 0; i < 2; i++)
+            f[i] = new Folder(keys[i], b.getString(keys[i]) == null, b.getString("shown_" + keys[i]), b.getString("desktop_" + keys[i]));
+        return f;
+    }
+
+    void folder(String starter, String key, boolean on) {
+        put(starter, key, on ? null : "off");
+    }
+
     /** Adds or removes the menu entry; whether there is one then (null: the desktop asks the user, or it is not known). */
     Boolean menu(String pkg, boolean on) {
         Bundle b = new Bundle();

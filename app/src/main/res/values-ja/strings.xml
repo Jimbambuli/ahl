@@ -262,6 +262,16 @@
     <string name="desktop_apk_files_text">ファイル マネージャーで AHL で開くか、このウィンドウにドロップしてください。AHL Settings がインストールします。</string>
     <string name="desktop_links">リンクを開く</string>
     <string name="desktop_links_hint">ウェブリンクを開くアプリ</string>
+    <string name="folders">共有フォルダー</string>
+    <string name="folders_downloads">ダウンロード</string>
+    <string name="folders_documents">ドキュメント</string>
+    <string name="folders_now_desktop">現在はデスクトップのフォルダー %1$s</string>
+    <string name="folders_now_own">現在は Android 独自のフォルダー</string>
+    <string name="folders_next_desktop">次回の Android 起動から：デスクトップのフォルダー</string>
+    <string name="folders_next_own">次回の Android 起動から：Android 独自のフォルダー</string>
+    <string name="folders_none">デスクトップにこのフォルダーはありません。</string>
+    <string name="folders_next_start">変更は次回の Android 起動時に有効になります。</string>
+    <string name="folders_text">Android の Download と Documents フォルダーをデスクトップのフォルダーにできます。アプリはそこにあるファイルに Android の権限がある場合のみ、メディアストレージとファイル選択ツールを通じてアクセスできます。オフにすると、ファイルはデスクトップのフォルダーに残り、Android は再び独自のフォルダーを使います。</string>
     <string name="desktop_notifications_text">アプリの通知はデスクトップの通知として表示されます。</string>
     <string name="desktop_start">バックグラウンドと自動起動</string>
     <string name="desktop_autostart_text">アプリのアラームやジョブが待機している間、AHL は自分自身をデスクトップの自動起動に追加し、次回のログイン後に実行されるようにします。</string>

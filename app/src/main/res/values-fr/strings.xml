@@ -262,6 +262,16 @@
     <string name="desktop_apk_files_text">Ouvrez-les avec AHL dans le gestionnaire de fichiers ou déposez-les dans cette fenêtre : AHL Settings les installe.</string>
     <string name="desktop_links">Ouverture des liens</string>
     <string name="desktop_links_hint">Quelles applis ouvrent les liens Web</string>
+    <string name="folders">Dossiers partagés</string>
+    <string name="folders_downloads">Téléchargements</string>
+    <string name="folders_documents">Documents</string>
+    <string name="folders_now_desktop">Actuellement le dossier du bureau %1$s</string>
+    <string name="folders_now_own">Actuellement le dossier propre d\'Android</string>
+    <string name="folders_next_desktop">Au prochain démarrage d\'Android : le dossier du bureau</string>
+    <string name="folders_next_own">Au prochain démarrage d\'Android : le dossier propre d\'Android</string>
+    <string name="folders_none">Le bureau n\'a pas ce dossier.</string>
+    <string name="folders_next_start">Le changement prend effet au prochain démarrage d\'Android.</string>
+    <string name="folders_text">Les dossiers Download et Documents d\'Android peuvent être ceux du bureau. Les applis n\'accèdent aux fichiers qu\'avec les autorisations d\'Android, via son stockage multimédia et le sélecteur de fichiers. Désactivé, les fichiers restent dans le dossier du bureau et Android retrouve son propre dossier.</string>
     <string name="desktop_notifications_text">Les notifications des applis s\'affichent comme des notifications du bureau.</string>
     <string name="desktop_start">Arrière-plan et démarrage automatique</string>
     <string name="desktop_autostart_text">Tant que des alarmes ou des tâches d\'applis sont en attente, AHL s\'ajoute au démarrage automatique du bureau pour qu\'elles s\'exécutent après la prochaine connexion.</string>

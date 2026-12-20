@@ -16,7 +16,7 @@ import java.util.List;
 
 /** The page Desktop integration. */
 final class DesktopPage extends Page {
-    private LinearLayout menu, start;
+    private LinearLayout menu, folders, start;
 
     DesktopPage(MainActivity activity) {
         super(activity);
@@ -45,6 +45,10 @@ final class DesktopPage extends Page {
         Ui.fact(files, a.getString(R.string.desktop_apk_files), a.getString(R.string.desktop_apk_files_text));
         Ui.android(a, files, R.id.aosp_links, a.getString(R.string.desktop_links), a.getString(R.string.desktop_links_hint),
                 new Intent("android.settings.MANAGE_DOMAIN_URLS"));
+
+        Ui.heading(column, R.string.folders);
+        folders = Ui.card(column);
+        Ui.note(folders, a.getString(R.string.loading));
 
         Ui.heading(column, R.string.notifications);
         LinearLayout notes = Ui.card(column);
@@ -77,6 +81,7 @@ final class DesktopPage extends Page {
             for (Apps.App x : apps) each.add(a.settings.get(x.pkg()));
             Boolean background = a.settings.background(a.getPackageName());
             String autostart = a.settings.autostart(a.getPackageName());
+            AppSettingsStore.Folder[] shared = a.settings.folders(a.getPackageName());
             a.ui.post(() -> {
                 if (a.isDestroyed() || a.page() != this) return;
                 menu.removeAllViews();
@@ -102,6 +107,8 @@ final class DesktopPage extends Page {
                 if (!any) Ui.note(menu, a.getString(apps.isEmpty() ? R.string.no_apps : R.string.desktop_menu_none));
                 else Ui.note(menu, a.getString(R.string.desktop_menu_text));
 
+                showFolders(shared);
+
                 start.removeAllViews();
                 if (background != null) {
                     ((View) Ui.toggle(start, a.getString(R.string.background), a.getString(R.string.background_hint), background,
@@ -112,5 +119,33 @@ final class DesktopPage extends Page {
                 Ui.note(start, a.getString(R.string.desktop_autostart_text));
             });
         });
+    }
+
+    /** Download and Documents: each the desktop's folder or Android's own, switched for the next start of Android. */
+    private void showFolders(AppSettingsStore.Folder[] shared) {
+        folders.removeAllViews();
+        if (shared != null) for (AppSettingsStore.Folder f : shared) {
+            boolean downloads = f.key.equals("downloads");
+            String now = f.shown != null ? a.getString(R.string.folders_now_desktop, f.shown) : a.getString(R.string.folders_now_own);
+            boolean change = f.on != (f.shown != null) && (f.desktop != null || f.shown != null);
+            if (change) now += "\n" + a.getString(f.on ? R.string.folders_next_desktop : R.string.folders_next_own);
+            if (f.desktop == null && f.shown == null) now += "\n" + a.getString(R.string.folders_none);
+            MaterialSwitch sw = Ui.toggle(folders, a.getString(downloads ? R.string.folders_downloads : R.string.folders_documents), now, f.on,
+                    on -> MainActivity.config.execute(() -> {
+                        a.settings.folder(a.getPackageName(), f.key, on);
+                        a.ui.post(() -> {
+                            a.message(a.getString(R.string.folders_next_start));
+                            load();
+                        });
+                    }));
+            View row = (View) sw.getParent();
+            row.setId(downloads ? R.id.folder_downloads : R.id.folder_documents);
+            if (f.desktop == null && f.shown == null) {
+                row.setEnabled(false);
+                row.setClickable(false);
+                sw.setEnabled(false);
+            }
+        }
+        Ui.note(folders, a.getString(R.string.folders_text));
     }
 }

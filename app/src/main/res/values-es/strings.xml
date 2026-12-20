@@ -262,6 +262,16 @@
     <string name="desktop_apk_files_text">Ábrelos con AHL en el administrador de archivos o suéltalos en esta ventana: AHL Settings los instala.</string>
     <string name="desktop_links">Abrir enlaces</string>
     <string name="desktop_links_hint">Qué apps abren enlaces web</string>
+    <string name="folders">Carpetas compartidas</string>
+    <string name="folders_downloads">Descargas</string>
+    <string name="folders_documents">Documentos</string>
+    <string name="folders_now_desktop">Ahora la carpeta del escritorio %1$s</string>
+    <string name="folders_now_own">Ahora la carpeta propia de Android</string>
+    <string name="folders_next_desktop">Desde el próximo inicio de Android: la carpeta del escritorio</string>
+    <string name="folders_next_own">Desde el próximo inicio de Android: la carpeta propia de Android</string>
+    <string name="folders_none">El escritorio no tiene esa carpeta.</string>
+    <string name="folders_next_start">El cambio se aplica en el próximo inicio de Android.</string>
+    <string name="folders_text">Las carpetas Download y Documents de Android pueden ser las del escritorio. Las apps acceden a sus archivos solo con los permisos de Android, a través de su almacenamiento multimedia y el selector de archivos. Desactivado, los archivos se quedan en la carpeta del escritorio y Android vuelve a tener su propia carpeta.</string>
     <string name="desktop_notifications_text">Las notificaciones de las apps aparecen como notificaciones del escritorio.</string>
     <string name="desktop_start">Segundo plano e inicio automático</string>
     <string name="desktop_autostart_text">Mientras haya alarmas o tareas de apps pendientes, AHL se añade al inicio automático del escritorio para que se ejecuten tras el próximo inicio de sesión.</string>

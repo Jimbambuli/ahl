@@ -262,6 +262,16 @@
     <string name="desktop_apk_files_text">Aprili con AHL nel gestore di file o trascinali in questa finestra: AHL Settings li installa.</string>
     <string name="desktop_links">Apertura dei link</string>
     <string name="desktop_links_hint">Quali app aprono i link web</string>
+    <string name="folders">Cartelle condivise</string>
+    <string name="folders_downloads">Download</string>
+    <string name="folders_documents">Documenti</string>
+    <string name="folders_now_desktop">Ora la cartella del desktop %1$s</string>
+    <string name="folders_now_own">Ora la cartella propria di Android</string>
+    <string name="folders_next_desktop">Dal prossimo avvio di Android: la cartella del desktop</string>
+    <string name="folders_next_own">Dal prossimo avvio di Android: la cartella propria di Android</string>
+    <string name="folders_none">Il desktop non ha questa cartella.</string>
+    <string name="folders_next_start">La modifica ha effetto al prossimo avvio di Android.</string>
+    <string name="folders_text">Le cartelle Download e Documents di Android possono essere quelle del desktop. Le app raggiungono i file solo con le autorizzazioni di Android, tramite il suo archivio multimediale e il selettore di file. Se disattivato, i file restano nella cartella del desktop e Android ha di nuovo la sua cartella.</string>
     <string name="desktop_notifications_text">Le notifiche delle app compaiono come notifiche del desktop.</string>
     <string name="desktop_start">Background e avvio automatico</string>
     <string name="desktop_autostart_text">Finché sono in attesa sveglie o attività delle app, AHL si inserisce nell\'avvio automatico del desktop, così vengono eseguite dopo il prossimo accesso.</string>

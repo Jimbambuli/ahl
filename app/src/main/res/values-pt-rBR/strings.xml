@@ -262,6 +262,16 @@
     <string name="desktop_apk_files_text">Abra-os com o AHL no gerenciador de arquivos ou solte-os nesta janela: o AHL Settings os instala.</string>
     <string name="desktop_links">Abrir links</string>
     <string name="desktop_links_hint">Quais apps abrem links da web</string>
+    <string name="folders">Pastas compartilhadas</string>
+    <string name="folders_downloads">Downloads</string>
+    <string name="folders_documents">Documentos</string>
+    <string name="folders_now_desktop">Agora a pasta da área de trabalho %1$s</string>
+    <string name="folders_now_own">Agora a pasta própria do Android</string>
+    <string name="folders_next_desktop">A partir da próxima inicialização do Android: a pasta da área de trabalho</string>
+    <string name="folders_next_own">A partir da próxima inicialização do Android: a pasta própria do Android</string>
+    <string name="folders_none">A área de trabalho não tem essa pasta.</string>
+    <string name="folders_next_start">A mudança vale a partir da próxima inicialização do Android.</string>
+    <string name="folders_text">As pastas Download e Documents do Android podem ser as da área de trabalho. Os apps só acessam os arquivos com as permissões do Android, pelo armazenamento de mídia e pelo seletor de arquivos. Desativado, os arquivos ficam na pasta da área de trabalho e o Android volta a ter a própria pasta.</string>
     <string name="desktop_notifications_text">As notificações dos apps aparecem como notificações da área de trabalho.</string>
     <string name="desktop_start">Segundo plano e inicialização automática</string>
     <string name="desktop_autostart_text">Enquanto alarmes ou tarefas de apps estiverem aguardando, o AHL se adiciona à inicialização automática da área de trabalho, para que sejam executados após o próximo login.</string>
