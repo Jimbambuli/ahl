@@ -98,7 +98,7 @@ final class SystemServices {
                 s.run();
                 D.log("system services: step " + n + " ok " + (System.nanoTime() - s0) / 1000000 + " ms");
             } catch (Throwable e) {
-                D.log("system services: step " + n + " FAILED " + (System.nanoTime() - s0) / 1000000 + " ms: " + android.util.Log.getStackTraceString(e));
+                D.warn("system services: step " + n + " FAILED " + (System.nanoTime() - s0) / 1000000 + " ms: " + android.util.Log.getStackTraceString(e));
             }
             w.cancel(false);
         }
@@ -419,7 +419,7 @@ final class SystemServices {
             ssm.startService("com.android.safetycenter.SafetyCenterService");   // :3278-3280
             ams.systemReady(() -> {
                 try { telephonyPackages(); }   // (before startPersistentApps; broadcasts are allowed from here: mProcessesReady)
-                catch (Throwable e) { D.log("system services: packages of the uid radio: " + android.util.Log.getStackTraceString(e)); }
+                catch (Throwable e) { D.warn("system services: packages of the uid radio: " + android.util.Log.getStackTraceString(e)); }
                 ssm.startBootPhase(trace, SystemService.PHASE_ACTIVITY_MANAGER_READY);
                 // :3360-3372, the WebView provider's preparation (relro files) on the init thread pool, done before :3471
                 java.util.concurrent.Future<?> webViewPrep = webView == null ? null
@@ -428,19 +428,19 @@ final class SystemServices {
                     java.util.concurrent.CountDownLatch np = networkPolicy.networkScoreAndNetworkManagementServiceReady();
                     networkManagement.systemReady();
                     networkPolicy.systemReady(np);
-                } catch (Throwable e) { D.log("system services: network services ready: " + android.util.Log.getStackTraceString(e)); }
+                } catch (Throwable e) { D.warn("system services: network services ready: " + android.util.Log.getStackTraceString(e)); }
                 try { if (vpnManager != null) vpnManager.systemReady(); }   // :3445-3452
-                catch (Throwable e) { D.log("system services: VPN manager ready: " + android.util.Log.getStackTraceString(e)); }
+                catch (Throwable e) { D.warn("system services: VPN manager ready: " + android.util.Log.getStackTraceString(e)); }
                 if (webViewPrep != null) com.android.internal.util.ConcurrentUtils.waitForFutureNoInterrupt(webViewPrep, "WebViewFactoryPreparation");
                 ssm.startBootPhase(trace, SystemService.PHASE_THIRD_PARTY_APPS_CAN_START);
                 // :3529-3533: TelephonyRegistry hears the default subscription's changes (ACTION_DEFAULT_SUBSCRIPTION_CHANGED):
                 // without it a listener of the default subscription gets no change after its first state (run R12D b3)
                 try { if (telephonyRegistry != null) telephonyRegistry.systemRunning(); }
-                catch (Throwable e) { D.log("system services: telephony registry running: " + android.util.Log.getStackTraceString(e)); }
+                catch (Throwable e) { D.warn("system services: telephony registry running: " + android.util.Log.getStackTraceString(e)); }
                 try { if (mediaRouter != null) mediaRouter.systemRunning(); }   // :3538-3542
-                catch (Throwable e) { D.log("system services: media router running: " + android.util.Log.getStackTraceString(e)); }
+                catch (Throwable e) { D.warn("system services: media router running: " + android.util.Log.getStackTraceString(e)); }
                 try { if (mms != null) mms.systemRunning(); }   // :3547-3554
-                catch (Throwable e) { D.log("system services: MMS broker running: " + android.util.Log.getStackTraceString(e)); }
+                catch (Throwable e) { D.warn("system services: MMS broker running: " + android.util.Log.getStackTraceString(e)); }
             }, trace);
             // the synthetic password of unsecured users (first boot: user 0), before the user can be unlocked
             Class<?> lsc = Class.forName("com.android.server.locksettings.LockSettingsInternal");

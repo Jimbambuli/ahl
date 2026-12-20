@@ -33,7 +33,7 @@ final class AudioDevices extends Binder {
         if (code != FIRST_CALL_TRANSACTION) return false;
         d.enforceInterface(DESCRIPTOR);
         if (Binder.getCallingUid() != Process.AUDIOSERVER_UID) {
-            D.log("audio devices: refused uid " + Binder.getCallingUid());
+            D.warn("audio devices: refused uid " + Binder.getCallingUid());
             return false;
         }
         int n = d.readInt();
@@ -83,7 +83,7 @@ final class AudioDevices extends Binder {
                     + "type " + a.getType() + (a.getRole() == AudioDeviceAttributes.ROLE_INPUT ? " in " : " out ")
                     + a.getAddress() + " \"" + a.getName() + "\"");
         } catch (RuntimeException e) {
-            D.log("audio devices: " + a + ": " + e);
+            D.warn("audio devices: " + a + ": " + e);
         }
     }
 }

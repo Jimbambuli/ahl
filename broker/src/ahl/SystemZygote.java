@@ -34,7 +34,7 @@ final class SystemZygote {
             for (;;) try {
                 android.net.LocalSocket c = srv.accept();
                 daemon("zygote-connection", () -> zygoteConnection(c, null));
-            } catch (java.io.IOException e) { D.log("system zygote: accept: " + e); return; }
+            } catch (java.io.IOException e) { D.warn("system zygote: accept: " + e); return; }
         });
     }
 
@@ -77,7 +77,7 @@ final class SystemZygote {
                 }
                 o.flush();
             }
-        } catch (java.io.IOException | RuntimeException e) { D.log("system zygote: connection: " + e); }
+        } catch (java.io.IOException | RuntimeException e) { D.warn("system zygote: connection: " + e); }
     }
 
     /** What confines an isolated process with this kernel (libahl_d_appzygote isolate(), jni/seal.h): "full: ..." or
@@ -129,7 +129,7 @@ final class SystemZygote {
                 z.started();   // its end is considered again (AppZygote.idle)
             }
         } catch (Throwable e) {
-            D.log("system zygote: start " + args + ": " + android.util.Log.getStackTraceString(e));
+            D.warn("system zygote: start " + args + ": " + android.util.Log.getStackTraceString(e));
             return -1;
         }
     }
@@ -190,7 +190,7 @@ final class SystemZygote {
                     android.os.ServiceManager.getService("webviewupdate")).getCurrentWebViewPackage();
             return pi == null ? null : pi.packageName;
         } catch (Throwable e) {
-            D.log("system zygote: WebView provider: " + e);
+            D.warn("system zygote: WebView provider: " + e);
             return null;
         }
     }
@@ -272,7 +272,7 @@ final class SystemZygote {
                 z.started();
             }
         } catch (Throwable e) {
-            D.log("system zygote: child zygote " + args + ": " + android.util.Log.getStackTraceString(e));
+            D.warn("system zygote: child zygote " + args + ": " + android.util.Log.getStackTraceString(e));
             return -1;
         }
     }
@@ -382,7 +382,7 @@ final class SystemZygote {
             D.log("system zygote: child zygote " + child.name + " served here, placeholder pid " + pid);
             return pid;
         } catch (Throwable e) {
-            D.log("system zygote: child zygote " + args + ": " + android.util.Log.getStackTraceString(e));
+            D.warn("system zygote: child zygote " + args + ": " + android.util.Log.getStackTraceString(e));
             return -1;
         }
     }
@@ -678,7 +678,7 @@ final class SystemZygote {
                 String path = "/proc/self/fd/" + d.getFd() + "/unsolzygotesocket";   // a short path for the socket (108 bytes)
                 new java.io.File(path).delete();
                 s.bind(new android.net.LocalSocketAddress(path, android.net.LocalSocketAddress.Namespace.FILESYSTEM));
-            } catch (java.io.IOException e) { D.log("system zygote: ends of " + pkg + "'s processes not reported: " + e); return; }
+            } catch (java.io.IOException e) { D.warn("system zygote: ends of " + pkg + "'s processes not reported: " + e); return; }
             z.exits = s;
             Thread t = new Thread(() -> {
                 byte[] b = new byte[16];   // UnsolicitedZygoteMessageSigChld: type, pid, uid, status (native ints)
@@ -700,7 +700,7 @@ final class SystemZygote {
                         m.putInt(4, here[0]);
                         m.putInt(8, here[1]);
                         try { out.getOutputStream().write(b); }
-                        catch (java.io.IOException e) { D.log("system zygote: end of pid " + here[0] + " not reported: " + e); }
+                        catch (java.io.IOException e) { D.warn("system zygote: end of pid " + here[0] + " not reported: " + e); }
                     }
                 } catch (java.io.IOException e) { /* its zygote was replaced, or no socket of system_server */ }
             }, "zygote ends " + pkg);

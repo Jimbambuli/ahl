@@ -54,7 +54,7 @@ final class HostWifi {
             });
             managed = true;
         } catch (android.os.RemoteException | UnsupportedOperationException e) {   // the module's switch is off
-            D.log("broker: wifi: WifiService does not take the desktop's Wi-Fi: " + e);
+            D.warn("broker: wifi: WifiService does not take the desktop's Wi-Fi: " + e);
             managed = false;
         }
         android.os.UserManager um = ctx.getSystemService(android.os.UserManager.class);
@@ -73,7 +73,7 @@ final class HostWifi {
             bus = Dbus.system();
             bus.getAll(NM, NMP, NM);
         } catch (Dbus.Error e) {
-            D.log("broker: wifi: no NetworkManager (" + e + "): the kernel's Wi-Fi interfaces, no scans");
+            D.warn("broker: wifi: no NetworkManager (" + e + "): the kernel's Wi-Fi interfaces, no scans");
             if (bus != null) bus.close();
             bus = null;
         }
@@ -132,7 +132,7 @@ final class HostWifi {
             } else {
                 for (java.io.File n : listNet()) if (wireless(n)) { any = true; if (up(n)) state = WifiManager.WIFI_STATE_ENABLED; }
             }
-        } catch (Dbus.Error e) { D.log("broker: wifi: " + e); return; }   // it changes just now: a signal follows
+        } catch (Dbus.Error e) { D.warn("broker: wifi: " + e); return; }   // it changes just now: a signal follows
         if (any != device) {   // a Wi-Fi device came or went: the saved networks are its or none
             device = any;
             D.log("broker: wifi: device " + any);
@@ -152,7 +152,7 @@ final class HostWifi {
                 D.log("broker: wifi: scan results " + scan.size());
                 sentScan = sk;
             } else if (state != WifiManager.WIFI_STATE_ENABLED) sentScan = "";
-        } catch (android.os.RemoteException e) { D.log("broker: wifi: " + e); }
+        } catch (android.os.RemoteException e) { D.warn("broker: wifi: " + e); }
     }
 
     /** NetworkManager's saved Wi-Fi connections (Settings, type 802-11-wireless) to WifiService as its saved networks, if
@@ -170,13 +170,13 @@ final class HostWifi {
                 key.append(c).append(' ').append(w.SSID).append(' ').append(s.get("802-11-wireless-security") == null ? null : s.get("802-11-wireless-security").get("key-mgmt"))
                         .append(' ').append(w.meteredOverride).append(' ').append(w.hiddenSSID).append('\n');
             }
-        } catch (Dbus.Error | RuntimeException e) { D.log("broker: wifi: saved networks: " + e); }   // changes just now: a signal follows
+        } catch (Dbus.Error | RuntimeException e) { D.warn("broker: wifi: saved networks: " + e); }   // changes just now: a signal follows
         if (key.toString().equals(sentSaved)) return;
         try {
             wifi.updateExternalSavedNetworks(r);
             D.log("broker: wifi: saved networks " + r.size());
             sentSaved = key.toString();
-        } catch (android.os.RemoteException e) { D.log("broker: wifi: " + e); }
+        } catch (android.os.RemoteException e) { D.warn("broker: wifi: " + e); }
     }
 
     /** A saved connection of NetworkManager (GetSettings, no secrets) as WifiService's saved network, or null if it is no
@@ -217,11 +217,11 @@ final class HostWifi {
             for (Map<String, Object> dev : devices()) {
                 if (HostNetwork.num(dev.get("State")) < 30) continue;
                 try { bus.call(NM, (String) dev.get("path"), WIRELESS, "RequestScan", "a{sv}", new java.util.HashMap<String, Object>()); asked = true; }
-                catch (Dbus.Error e) { D.log("broker: wifi: RequestScan " + dev.get("path") + ": " + e); }
+                catch (Dbus.Error e) { D.warn("broker: wifi: RequestScan " + dev.get("path") + ": " + e); }
             }
-        } catch (Dbus.Error e) { D.log("broker: wifi: " + e); }
+        } catch (Dbus.Error e) { D.warn("broker: wifi: " + e); }
         D.log("broker: wifi: scan requested: " + asked);
-        if (!asked) try { wifi.updateExternalScanResults(null, false); } catch (android.os.RemoteException e) { D.log("broker: wifi: " + e); }
+        if (!asked) try { wifi.updateExternalScanResults(null, false); } catch (android.os.RemoteException e) { D.warn("broker: wifi: " + e); }
     }
 
     /** An access point of NetworkManager as WifiScanner's result would be: SSID, BSSID, RSSI (from its strength, as

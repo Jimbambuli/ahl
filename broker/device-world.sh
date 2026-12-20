@@ -278,13 +278,17 @@ tz=${TZ#:}; [[ $tz = */* && $tz != /* ]] || { tz=$(readlink -f /etc/localtime 2>
 # adbd's state as init has it (init.svc.adbd): the world has no adbd, so stopped; in the sandbox of a debuggable app it is
 # running (libahl_d_appzygote: the broker serves its JDWP role there, ahl.Jdwp), where ART's adbconnection waits for it
 echo init.svc.adbd=stopped >> $V/props1.txt
+# the starter's «Verbose logs» (ahl.AppConfig: logs; AHL_LOGS=verbose, the tests', at the start whatever it is), for the
+# property service until the broker sets ahl.logs
+LOGS=normal; { [ "$AHL_LOGS" = verbose ] || grep -qxF 'io.github.jimbambuli.ahl.settings logs verbose' $AHL_SYS/system/app-config 2> /dev/null; } && LOGS=verbose
+echo ahl.logs=$LOGS >> $V/props1.txt
 awk -F= '/^[^#].*=/{k=$1; if(!(k in v)) o[++n]=k; v[k]=$0} END{for(i=1;i<=n;i++) print v[o[i]]}' $V/props1.txt > $V/props.txt
 cd /
 # The property area (the world's and the system's, V/props) and the views of it that an app's sandbox shows (box.sh appzygote:
 # V/propviews/DOMAIN, the domains seapp_contexts gives an app, ahl.Broker.appDomain): what AOSP's policy lets the domain read
 # (external-selinux-0001, in init's domain)
 PD="untrusted_app priv_app platform_app"; for d in $PD; do mkdir -p ${AHL_VIEW}props-$d; ln -s ${AHL_VIEW}props-$d $V/propviews/$d; done   # (views, as V/props)
-env -i PATH=/system/bin AHL_SELINUX_POLICY=/vendor/etc/selinux/precompiled_sepolicy AHL_SELINUX_CONTEXT=u:r:init:s0 \
+env -i PATH=/system/bin AHL_SELINUX_POLICY=/vendor/etc/selinux/precompiled_sepolicy AHL_SELINUX_CONTEXT=u:r:init:s0 AHL_LOGS=$LOGS \
   /system/bin/ahl_property_area serve $V/propviews $PD < $V/props.txt 2>> $AHL_LOG/device.log & PS=$!
 for i in $(seq 50); do [ -S /dev/socket/property_service ] && break; sleep 0.1; done
 [ -S /dev/socket/property_service ] || { log "no property service"; exit 1; }

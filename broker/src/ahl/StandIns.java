@@ -41,7 +41,7 @@ final class StandIns {
             attachInterface(null, descriptor);
             if (name.contains("/")) try {   // a HAL instance (VINTF): its clients check the stability
                 android.os.Binder.class.getMethod("markVintfStability").invoke(this);
-            } catch (ReflectiveOperationException e) { D.log("stand-in: markVintfStability " + name + ": " + e); }
+            } catch (ReflectiveOperationException e) { D.warn("stand-in: markVintfStability " + name + ": " + e); }
         }
         @Override protected boolean onTransact(int code, android.os.Parcel data, android.os.Parcel reply, int flags) throws android.os.RemoteException {
             if (code < FIRST_CALL_TRANSACTION || code > LAST_CALL_TRANSACTION) return super.onTransact(code, data, reply, flags);
@@ -94,7 +94,7 @@ final class StandIns {
         private interface Event { void send(android.os.IVoldListener l) throws android.os.RemoteException; }
         private void tell(Event e) {
             final android.os.IVoldListener l = listener;
-            if (l != null) events.execute(() -> { try { e.send(l); } catch (android.os.RemoteException x) { D.log("stand-in: vold listener: " + x); } });
+            if (l != null) events.execute(() -> { try { e.send(l); } catch (android.os.RemoteException x) { D.warn("stand-in: vold listener: " + x); } });
         }
         private static int user(String volId) {
             return volId.startsWith("emulated;") ? Integer.parseInt(volId.substring(9)) : -1;
@@ -248,7 +248,7 @@ final class StandIns {
                 java.nio.file.Files.write(t.toPath(), b.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
                 java.nio.file.Files.move(t.toPath(), new java.io.File(dir, "networks").toPath(),
                         java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
-            } catch (java.io.IOException e) { D.log("stand-in: netd: networks file: " + e); }
+            } catch (java.io.IOException e) { D.warn("stand-in: netd: networks file: " + e); }
         }
     }
 

@@ -18,11 +18,12 @@ import java.util.regex.Pattern;
  * told by its pid, as ahl.SystemZygote forked it or ActivityManagerService has it (getRunningAppProcesses): logd knows a writer by its credentials,
  * and an app's sandbox maps its uid only inside, so logd sees the desktop user's uid for every process of the world.
  * The user reads the file there, and the starter's open_logs and recordings take it from there.
- * The lines of this process (system_server's: PackageManagerService, ActivityManagerService ...) go to AHL_LOG/system.log.
+ * The lines of this process (system_server's: PackageManagerService, ActivityManagerService ...) go to AHL_LOG/system.log,
+ * without verbose logs (D.verbose) only its warnings and errors.
  */
 final class AppLogs {
     /** threadtime: DATE TIME PID TID PRIO TAG: MESSAGE (logprint.cpp) */
-    private static final Pattern LINE = Pattern.compile("^\\S+ \\S+ +(\\d+) .*$");
+    private static final Pattern LINE = Pattern.compile("^\\S+ \\S+ +(\\d+) +\\d+ ([VDIWEF]) .*$");
 
     /** pid -> package of the processes ahl.SystemZygote had forked, known before their first line (AMS knows a process
      *  only once it attached) */
@@ -60,18 +61,18 @@ final class AppLogs {
                             names.put(p.pid, p.pkgList[0]);
                     pkg = names.computeIfAbsent(pid, x -> "");
                 }
-                if (pkg.isEmpty()) continue;
+                if (pkg.isEmpty() || pkg.equals("system") && !D.verbose && "VDI".contains(m.group(2))) continue;   // system.log: its warnings and errors
                 OutputStream o = files.get(pkg);
                 try {
                     if (o == null) files.put(pkg, o = new FileOutputStream(D.logFile(pkg), true));
                     o.write((l + "\n").getBytes(StandardCharsets.UTF_8));
                     o.flush();
                 } catch (IOException e) {
-                    D.log("broker: log of " + pkg + ": " + e);
+                    D.warn("broker: log of " + pkg + ": " + e);
                     files.remove(pkg);
                 }
             }
-        } catch (IOException e) { D.log("broker: logcat: " + e); }
+        } catch (IOException e) { D.warn("broker: logcat: " + e); }
         D.log("broker: logcat ended: no app logs as files from now on");
     }
 }

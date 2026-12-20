@@ -148,7 +148,7 @@ final class Hals {
         for (Rc s : services) if ((s.process == null || !s.process.isAlive()) && !s.restarting && !s.failed && !undeclared.contains(s.aidl)) {
             try { LAUNCHER.submit(() -> { launch(s); return null; }).get(); }
             catch (InterruptedException | java.util.concurrent.ExecutionException e) {
-                D.log("hals: cannot start " + s.name + ": " + (e.getCause() != null ? e.getCause() : e));
+                D.warn("hals: cannot start " + s.name + ": " + (e.getCause() != null ? e.getCause() : e));
             }
         }
     }
@@ -186,7 +186,7 @@ final class Hals {
         if (s == null || (s.process != null && s.process.isAlive()) || s.restarting || s.failed) return;
         try { LAUNCHER.submit(() -> { launch(s); return null; }).get(); NATIVE_UIDS.add(s.uid); }
         catch (InterruptedException | java.util.concurrent.ExecutionException e) {
-            D.log("hals: cannot start " + s.name + ": " + (e.getCause() != null ? e.getCause() : e));
+            D.warn("hals: cannot start " + s.name + ": " + (e.getCause() != null ? e.getCause() : e));
         }
     }
 
@@ -206,7 +206,7 @@ final class Hals {
         synchronized (Hals.class) {
             if (!declared(name)) return false;
             if (services == null || services.stream().noneMatch(s -> s.uid == uid)) {
-                D.log("hals: " + name + " not added from uid " + uid + ": no HAL process of that uid");
+                D.warn("hals: " + name + " not added from uid " + uid + ": no HAL process of that uid");
                 return false;
             }
         }
@@ -232,7 +232,7 @@ final class Hals {
         IBinder.DeathRecipient died = new IBinder.DeathRecipient() {
             @Override public void binderDied() {
                 if (!Broker.SERVICES.remove(name, b)) return;   // added again meanwhile, or kept by its client callbacks
-                DEATHS.remove(name, this); PIDS.remove(name, pid); D.log(who + name + " died");
+                DEATHS.remove(name, this); PIDS.remove(name, pid); D.warn(who + name + " died");
             }
         };
         try { b.linkToDeath(died, 0); }
@@ -257,7 +257,7 @@ final class Hals {
         for (IServiceCallback c : CALLBACKS.getOrDefault(name, List.of())) {
             // servicemanager does not look at the callbacks' results either: none of them stops the add
             try { c.onRegistration(name, b); } catch (android.os.RemoteException | RuntimeException e) {
-                D.log("hals: callback for " + name + " dropped: " + e); CALLBACKS.get(name).remove(c);
+                D.warn("hals: callback for " + name + " dropped: " + e); CALLBACKS.get(name).remove(c);
             }
         }
     }
@@ -303,20 +303,20 @@ final class Hals {
             while (!s.exits.isEmpty() && s.exits.peekFirst() < now - FATAL_CRASH_WINDOW_MS) s.exits.removeFirst();
             if (s.exits.size() > FATAL_CRASH_COUNT) {
                 s.failed = true; s.restarting = false; status(s, "stopped");
-                D.log("hals: " + s.name + " exited " + s.exits.size() + " times within 4 minutes: not started again in this world");
+                D.warn("hals: " + s.name + " exited " + s.exits.size() + " times within 4 minutes: not started again in this world");
                 return;
             }
         }
         s.restarting = true;
         status(s, "restarting");
-        D.log("hals: " + s.name + " exited, restarting");
+        D.warn("hals: " + s.name + " exited, restarting");
         for (String name : s.onrestart) restart(name);
         RESTARTS.schedule(() -> {
             synchronized (Hals.class) {
                 if (!s.restarting || s.stopped) return;   // started meanwhile (a lookup, a restart command), or stopped
                 try { LAUNCHER.submit(() -> { launch(s); return null; }).get(); }
                 catch (InterruptedException | java.util.concurrent.ExecutionException e) {
-                    D.log("hals: cannot restart " + s.name + ": " + (e.getCause() != null ? e.getCause() : e));
+                    D.warn("hals: cannot restart " + s.name + ": " + (e.getCause() != null ? e.getCause() : e));
                 }
             }
         }, Math.max(0, s.started + RESTART_PERIOD_MS - android.os.SystemClock.uptimeMillis()), java.util.concurrent.TimeUnit.MILLISECONDS);
@@ -342,7 +342,7 @@ final class Hals {
      *  OverlayManagerService's IdmapDaemon starts idmap2d only when it is not running, and stops it after 10 s without use) */
     private static void status(Rc s, String state) {
         try { android.os.SystemProperties.set("init.svc." + s.name, state); }
-        catch (RuntimeException e) { D.log("hals: init.svc." + s.name + "=" + state + ": " + e); }
+        catch (RuntimeException e) { D.warn("hals: init.svc." + s.name + "=" + state + ": " + e); }
     }
 
     /** The control messages of init (ctl.start, ctl.stop, ctl.restart NAME: SystemService.start/stop), which the property
@@ -361,7 +361,7 @@ final class Hals {
         Thread t = new Thread(() -> {
             for (;;) {
                 android.net.LocalSocket c;
-                try { c = srv.accept(); } catch (java.io.IOException e) { D.log("hals: control: accept: " + e); return; }
+                try { c = srv.accept(); } catch (java.io.IOException e) { D.warn("hals: control: accept: " + e); return; }
                 try (android.net.LocalSocket cc = c;
                         java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(cc.getInputStream()))) {
                     String m = r.readLine();
@@ -369,7 +369,7 @@ final class Hals {
                     if (eq > 0 && m.substring(0, eq).equals(CONTEXT_OF)) {   // answered here, at once: the property service waits
                         cc.getOutputStream().write((contextOf(m.substring(eq + 1)) + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
                     } else if (eq > 0) handler.execute(() -> control(m.substring(0, eq), m.substring(eq + 1)));
-                } catch (java.io.IOException e) { D.log("hals: control: " + e); }
+                } catch (java.io.IOException e) { D.warn("hals: control: " + e); }
             }
         }, "hals-control-accept");
         t.setDaemon(true);
@@ -397,7 +397,7 @@ final class Hals {
 
     private static synchronized void control(String msg, String name) {
         Rc s = STARTED.get(name);
-        if (s == null) { D.log("hals: control message " + msg + "=" + name + " not handled: no service of this world"); return; }
+        if (s == null) { D.warn("hals: control message " + msg + "=" + name + " not handled: no service of this world"); return; }
         Process p = s.process;
         switch (msg) {
             case "ctl.start":   // Service::Start: a running one is left as it is
@@ -405,7 +405,7 @@ final class Hals {
                 s.stopped = false; s.restarting = false; s.failed = false; s.exits.clear();
                 try { LAUNCHER.submit(() -> { launch(s); return null; }).get(); }
                 catch (InterruptedException | java.util.concurrent.ExecutionException e) {
-                    D.log("hals: cannot start " + s.name + ": " + (e.getCause() != null ? e.getCause() : e));
+                    D.warn("hals: cannot start " + s.name + ": " + (e.getCause() != null ? e.getCause() : e));
                 }
                 return;
             case "ctl.stop":   // Service::Stop: ended, and not started again (its sandbox ends with its launcher)
@@ -419,7 +419,7 @@ final class Hals {
                 if (p != null && p.isAlive()) restart(name); else control("ctl.start", name);
                 return;
             default:
-                D.log("hals: control message " + msg + "=" + name + " not handled");
+                D.warn("hals: control message " + msg + "=" + name + " not handled");
         }
     }
 
@@ -432,7 +432,7 @@ final class Hals {
         Broker.serveAt(sock, s.uid, 0);   // a sandbox of one process: no calls forwarded within it
         List<String> cmd = new ArrayList<>(List.of("/bin/bash", System.getenv("AHL_B") + "/box.sh", "hal", sock, String.valueOf(s.uid)));
         cmd.addAll(s.argv);
-        ProcessBuilder pb = new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.appendTo(D.logFile(s.name)));
+        ProcessBuilder pb = new ProcessBuilder(cmd).redirectErrorStream(true);
         if (s.allData) pb.environment().put("AHL_HAL_ALL_DATA", "1");   // box.sh hal: the world's /data
         if (DATA.containsKey(s.name)) pb.environment().put("AHL_HAL_DATA", DATA.get(s.name));   // box.sh hal: those of /data
         if (s.chown) pb.environment().put("AHL_HAL_CHOWN", "1");         // box.sh hal: libahl_d_owner
@@ -451,6 +451,7 @@ final class Hals {
         String domain = domain(s);
         if (domain != null) pb.environment().put("AHL_HAL_DOMAIN", domain);   // box.sh hal: AOSP's policy decides its SELinux checks
         Process p = s.process = pb.start();
+        D.follow(p, s.name);
         s.started = android.os.SystemClock.uptimeMillis(); s.restarting = false; s.stopped = false; STARTED.put(s.name, s);
         status(s, "running");
         Thread reaper = new Thread(() -> { try { p.waitFor(); reaped(s, p); } catch (InterruptedException e) { } }, "hals-reap-" + s.name);
@@ -496,7 +497,7 @@ final class Hals {
                     for (int k = 0; k < in.getLength(); k++) r.add(pkg + "." + text(e, "name") + "/" + in.item(k).getTextContent().trim());
                 }
             }
-        } catch (Exception e) { D.log("hals: " + f + ": " + e); }
+        } catch (Exception e) { D.warn("hals: " + f + ": " + e); }
         D.log("hals: declared " + r);
         return r;
     }
@@ -533,7 +534,7 @@ final class Hals {
                 else if (name != null && w[0].equals("onrestart") && w.length > 2 && w[1].equals("restart")) onrestart.add(w[w.length - 1]);   // the name, after "--only-if-running"
             }
             if (name != null && take) r.add(rc(name, argv, user, aidl, all, own, kill, gpu, net, sockets, oneshot, onrestart, seclabel));
-        } catch (java.io.IOException e) { D.log("hals: " + f + ": " + e); }
+        } catch (java.io.IOException e) { D.warn("hals: " + f + ": " + e); }
         r.removeIf(Objects::isNull);
         return r;
     }
@@ -545,7 +546,7 @@ final class Hals {
             s.display = name.equals(COMPOSER); s.vaapi = name.equals(CODEC2); s.camera = name.equals(CAMERA); s.sensors = name.equals(SENSORS); s.bluetooth = name.equals(BLUETOOTH); s.location = name.equals(GNSS); s.modem = name.equals(RADIO); s.fprint = name.equals(FINGERPRINT); s.oneshot = oneshot; s.onrestart = onrestart; s.seclabel = seclabel;
             return s;
         }
-        D.log("hals: " + name + " not started: its user " + user + " has no uid here");
+        D.warn("hals: " + name + " not started: its user " + user + " has no uid here");
         return null;
     }
 }

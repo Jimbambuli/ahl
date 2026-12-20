@@ -149,6 +149,19 @@ if taprow aosp_developer; then
   grep -a 'Process: com.android.settings' $L > $O/dev-crash.txt; grep -a 'permission denied to set .* from uid 1000 ' $WL/device.log > $O/dev-denied.txt
   key 4; sleep 1
 fi
+# «Verbose logs» (the tests run with it, AHL_LOGS): the switch on the page sets the starter's setting at once; off, the broker
+# logs no step (an app's start: the zygote's fork), `ahl config logs verbose` (the shell's config put) sets it on again
+window logs 1200x900; open_page troubleshooting
+forks() { grep -ac "forked by AOSP's zygote" $O/broker.log; }
+logs() { timeout 60 bash $B/box.sh am config get $P 2> /dev/null | sed -n 's/^logs=//p'; }
+fork() { sh activity force-stop $PF >> $O/drive.txt 2>&1; local f0=$(forks); start logs-$1 $PF/.Main; sleep 1; echo "forks $1 $(( $(forks) - f0 ))" >> $O/steps.txt; }
+if waitview verbose_logs 15; then
+  taprow verbose_logs; for i in $(seq 50); do [ "$(logs)" = verbose ] && break; sleep 0.2; done; echo "logs on $(logs)" >> $O/steps.txt
+  taprow verbose_logs; for i in $(seq 50); do [ "$(logs)" = null ] && break; sleep 0.2; done; echo "logs off $(logs)" >> $O/steps.txt
+  fork off
+  timeout 60 bash $B/box.sh am config put $P logs verbose >> $O/drive.txt 2>&1; echo "logs again $(logs)" >> $O/steps.txt
+  fork on
+fi
 # the world restarts from the page (the same data directory anew, as ahl does), then clears its cache
 taprow world_restart && waitany button1 10 && tap id/button1
 for i in $(seq 600); do [ -e $H/run/restart ] && break; sleep 0.1; done; cat $H/run/restart > $O/restart1.txt 2> /dev/null; rm -f $H/run/restart   # (as ahl takes it)
@@ -207,6 +220,8 @@ chk "the world anew on its data: AHL Settings starts, the app's data is there" "
 chk "clear the cache from the page: the world ends for it (reboot,ahl-clear-cache)" "grep -qx clear-cache $O/restart2.txt"
 chk "ahl_clear_caches empties the dalvik-cache, the app's data stays, it starts again" "grep -q 'dalvik-cache after 0 files' $O/steps.txt && grep -qx 'data kept after clearing' $O/steps.txt && grep -qx 'perftest starts after clearing' $O/steps.txt"
 chk "AHL Settings did not crash" "[ ! -s $O/fatal.txt ]"
+chk "«Verbose logs»: the switch sets it on and off at once" "grep -qx 'logs on verbose' $O/steps.txt && grep -qx 'logs off null' $O/steps.txt"
+chk "... off: no step in broker.log (an app's fork); ahl config logs verbose: on again, the steps logged" "grep -qx 'forks off 0' $O/steps.txt && grep -qx 'logs again verbose' $O/steps.txt && grep -qx 'forks on 1' $O/steps.txt"
 chk "developer options on: the row opens Android's options, they show" "grep -qx 'developer options shown' $O/steps.txt"
 chk "... their main switch turns them off, Settings did not crash, it set their properties (none refused to uid 1000)" \
   "[ \"\$(cat $O/dev-after.txt)\" = 0 ] && grep -qx 'developer options still there' $O/steps.txt && [ -e $O/dev-crash.txt ] && [ ! -s $O/dev-crash.txt ] && [ ! -s $O/dev-denied.txt ]"

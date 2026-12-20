@@ -29,7 +29,7 @@ final class Broker {
                 b = SERVICES.get(n);
                 if (b != null || LAZY.get(n) != s) return b;   // made, or failed, meanwhile
                 try { b = s.get(); }
-                catch (Throwable e) { D.log("broker: no service " + n + ": " + android.util.Log.getStackTraceString(e)); LAZY.remove(n); }
+                catch (Throwable e) { D.warn("broker: no service " + n + ": " + android.util.Log.getStackTraceString(e)); LAZY.remove(n); }
                 if (b != null) { SERVICES.put(n, b); D.log("broker: service " + n + " created"); }
                 return b;
             }
@@ -95,7 +95,7 @@ final class Broker {
             if (n.startsWith("ahl.")) return false;
             String ctx = appContext(uid);
             boolean r = Rpc.mayFind(ctx, n);
-            if (!r && SEEN.add("denied/" + n + "/" + uid)) D.log("broker: servicemanager: uid " + uid + " (" + ctx + ") may not find " + n);
+            if (!r && SEEN.add("denied/" + n + "/" + uid)) D.warn("broker: servicemanager: uid " + uid + " (" + ctx + ") may not find " + n);
             return r;
         }
         public IBinder getService(String n) { who("servicemanager.getService"); return canFind(n) ? serviceOrStart(n) : null; }
@@ -133,7 +133,7 @@ final class Broker {
                 if (!Hals.addRemote(n, b, "broker: service ")) return;
                 Rpc.serviceAdded(n, b); Hals.notifyAdded(n, b); return;
             }
-            D.log("broker: service " + n + " not added from uid " + callerUid() + " pid " + callerPid() + ": no process of the system");
+            D.warn("broker: service " + n + " not added from uid " + callerUid() + " pid " + callerPid() + ": no process of the system");
             throw new SecurityException("addService not allowed for uid " + callerUid()); // servicemanager: SELinux denies apps
         }
         /** servicemanager's canAddService as far as addService above has it: no app adds a service. Which of the system's
@@ -228,6 +228,7 @@ final class Broker {
      *  services themselves are found by the lookups of this process too (no local stand-ins: AMS hands the binders it looks
      *  up to every app, getCommonServicesLocked). */
     static void run(String sockDir, long t0) throws Throwable {
+        AppConfig.logs(true);   // the starter's «Verbose logs», before anything is logged
         sm = new Sm(); Broker.sockDir = sockDir;
         SERVICES.put("apexservice", new ApexService("/apex/apex-info-list.xml"));
         // the audio HAL's report of the desktop's audio devices that come and go (AudioDevices), before it starts
@@ -251,12 +252,12 @@ final class Broker {
         serveAt(sockDir + "/shell.sock", Process.SHELL_UID, 0);
         Files.deleteIfExists(Paths.get(SHELL));
         Files.createLink(Paths.get(SHELL), Paths.get(sockDir + "/shell.sock"));
-        D.log("broker: serving " + sockDir + " broker pid " + Process.myPid() + " uid " + Process.myUid() + " rss_kb=" + D.rssKb()
+        D.warn("broker: serving " + sockDir + " broker pid " + Process.myPid() + " uid " + Process.myUid() + " rss_kb=" + D.rssKb()
                 + " ready " + D.ms(t0) + " ms");
         AppLogs.start();
         PackageEvents.start(SystemServices.ctx);
-        try { AppEnds.start(SystemServices.ctx); } catch (android.os.RemoteException e) { D.log("broker: app ends: " + e); }
-        try { Recording.start(); } catch (android.os.RemoteException e) { D.log("broker: recordings: " + e); }
+        try { AppEnds.start(SystemServices.ctx); } catch (android.os.RemoteException e) { D.warn("broker: app ends: " + e); }
+        try { Recording.start(); } catch (android.os.RemoteException e) { D.warn("broker: recordings: " + e); }
         DeviceLife.start();
         // SystemServer's main looper. A named deviation: an exception there is logged and the looper goes on (system_server
         // would end). AlarmManagerService's fallback without the kernel's alarm timers threw there (AlarmManagerService.java:4682,
@@ -264,7 +265,7 @@ final class Broker {
         for (;;) try {
             android.os.Looper.loop();
             throw new IllegalStateException("main looper ended");
-        } catch (RuntimeException e) { D.log("broker: main looper: " + android.util.Log.getStackTraceString(e)); }
+        } catch (RuntimeException e) { D.warn("broker: main looper: " + android.util.Log.getStackTraceString(e)); }
     }
 
 }

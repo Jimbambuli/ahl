@@ -137,13 +137,13 @@ final class Dbus {
     static void onSignal(int id, String path, String itf, String member, Object args) {
         EXEC.execute(() -> {
             Signal h = (Signal) HANDLERS.get(id);
-            if (h != null) try { h.on(path, itf, member, (Object[]) args); } catch (Throwable e) { D.log("broker: dbus " + itf + "." + member + ": " + e); }
+            if (h != null) try { h.on(path, itf, member, (Object[]) args); } catch (Throwable e) { D.warn("broker: dbus " + itf + "." + member + ": " + e); }
         });
     }
     static void onName(int id, boolean present) {
         EXEC.execute(() -> {
             Name h = (Name) HANDLERS.get(id);
-            if (h != null) try { h.changed(present); } catch (Throwable e) { D.log("broker: dbus name: " + e); }
+            if (h != null) try { h.changed(present); } catch (Throwable e) { D.warn("broker: dbus name: " + e); }
         });
     }
     static void onCall(int id, long inv, String path, String itf, String member, Object args) {
@@ -155,7 +155,7 @@ final class Dbus {
                 Object[] r = ((Method) o).call(path, itf, member, (Object[]) args);
                 nReply(inv, (String) r[0], java.util.Arrays.copyOfRange(r, 1, r.length));
             } catch (Error e) { nError(inv, e.name, String.valueOf(e.getMessage())); }
-            catch (Throwable e) { D.log("broker: dbus call " + itf + "." + member + ": " + e); nError(inv, "org.freedesktop.DBus.Error.Failed", String.valueOf(e)); }
+            catch (Throwable e) { D.warn("broker: dbus call " + itf + "." + member + ": " + e); nError(inv, "org.freedesktop.DBus.Error.Failed", String.valueOf(e)); }
         });
     }
 
