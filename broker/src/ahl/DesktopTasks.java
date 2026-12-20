@@ -416,8 +416,9 @@ final class DesktopTasks {
     private static void tellWindow(int id, String pkg) {
         pkgOf.put(id, pkg);
         if (remembers(pkg)) {
-            String session = AppConfig.get(pkg, "session");
-            send("session " + id + " " + (session != null ? session : "-"));
+            // the desktop's session of the app's windows (their place, "session ID ..." to the bridge) is not told: Mutter
+            // gave a new window of an app the state of its window before (minimized) as well, not only its place (part
+            // windowmutter, R52): a design question
             if ("1".equals(AppConfig.get(pkg, "fullscreen")) && !fixed.containsKey(id)) send("fullscreen " + id);
         }
         int[] f = fixed.get(id);
