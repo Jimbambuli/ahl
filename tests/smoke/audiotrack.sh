@@ -9,7 +9,10 @@
 #  - the frames went out in time (at least 90 %, no pause of 500 ms), no call failed, the stream had no error;
 #  - the tone is in the null sink's recording while the case plays;
 #  - AudioTrack's client never fails to obtain a buffer ("obtainBuffer unexpected error": the error of Angry Birds 2, an
-#    arm64 Unity game, on 19.12.2026).
+#    arm64 Unity game, on 19.12.2026; Berberis' host signal handler did not keep errno, frameworks-libs-binary_translation-0004).
+# The system's sounds as AOSP's product has them (frameworks/base/data/sounds/AllAudio.mk through aosp_product.mk, in
+# /product/media/audio): AudioService loads every sound effect, and the key click the app plays (AudioManager.playSoundEffect)
+# is in the null sink; the default ringtone and notification sound the product's properties name are there.
 # usage: audiotrack.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.audtest; SEC=${AUD_SECONDS:-3}
@@ -20,8 +23,8 @@ world_start --setenv AHL_PIPEWIRE $XDG_RUNTIME_DIR/pipewire-0
 parec -d out.monitor --format=s16le --rate=48000 --channels=1 --raw > $O/out.raw & REC=$!; date +%s%3N > $O/rec-start.txt
 for abi in x86_64:x86_64 arm64-v8a:arm64; do a=${abi#*:} abi=${abi%:*}
   sh package install --abi $abi -S $(stat -c %s $B/audtest.apk) < $B/audtest.apk > $O/install-$abi.txt 2>&1
-  start aud-$abi $P/.Main --es cases $CASES --ei seconds $SEC
-  waitfor "AUD (case track gc $a |FAILED)" $((12 * (SEC + 2) + 60))
+  start aud-$abi $P/.Main --es cases $CASES$([ $a = x86_64 ] && echo ,effect:none) --ei seconds $SEC
+  waitfor "AUD (case track gc $a |FAILED)" $((12 * (SEC + 2) + 60)); [ $a = x86_64 ] && waitfor "AUD case effect " $((SEC + 30))
   sh activity force-stop $P >> $O/drive.txt 2>&1; sh package uninstall $P >> $O/drive.txt 2>&1
 done
 sleep 0.5; kill $REC; wait $REC 2>/dev/null
@@ -46,5 +49,14 @@ for abi in x86_64:x86_64 arm64-v8a:arm64; do a=${abi#*:}
     chk "$a, $w, load $l: the tone is in the null sink (RMS ${q:-none}, a sine at 0.2: 0.14)" "awk -v q='${q:-0}' 'BEGIN {exit !(q > 0.1)}'"
   done
 done
+r=$(grep '^case effect none x86_64 ' $O/app.log | cut -d' ' -f7-); q=$(awk '$1 == "effect" {print $4}' $O/rms.txt)
+chk "AudioService loaded every sound effect from /product/media/audio/ui ($(grep -ac 'SoundPool could not load file' $L) not loaded)" \
+  "! grep -aq 'SoundPool could not load file' $L"
+chk "the system's key click (AudioManager.playSoundEffect) is in the null sink (${r:-no line}, RMS ${q:-none}; silence: 0)" "[ '${r%% *}' = ok ] && awk -v q='${q:-0}' 'BEGIN {exit !(q > 0.0005)}'"
+DV=$(readlink -f $T/device)   # the sounds the product's properties name (ro.config.ringtone, .notification_sound, .alarm_alert)
+named=$(sed -n 's/^ro\.config\.\(ringtone\|notification_sound\|alarm_alert\)=/\1 /p' $DV/system/product/etc/build.prop)
+missing=$(echo "$named" | while read -r k f; do d=ringtones; [ $k = notification_sound ] && d=notifications; [ $k = alarm_alert ] && d=alarms
+  [ -f $DV/system/product/media/audio/$d/$f ] || echo "$k=$f"; done)
+chk "the product's default sounds are in /product/media/audio ($(echo $named)${missing:+; missing: $(echo $missing)})" "[ -n '$named' ] && [ -z '$missing' ]"
 chk "AudioTrack's client obtained every buffer (no 'obtainBuffer unexpected error')" "! grep -aq 'obtainBuffer unexpected error\|obtaining an audio buffer, giving up' $O/audiotrack-errors.txt"
 world_end
