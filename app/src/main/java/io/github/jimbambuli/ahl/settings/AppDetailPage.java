@@ -194,6 +194,19 @@ final class AppDetailPage extends Page {
         for (int i = 1; i < barValues.length; i++) barLabels[i] = a.getString(AppSettings.BAR_LABELS[i - 1]);
         radio(window, a.getString(R.string.window_bar), barLabels, barValues, s.bar() == null ? "" : s.bar(),
                 v -> save("bar", v.isEmpty() ? null : v));
+        // the window's mode: a window of the desktop (any size), or a phone's or a tablet's screen (a fixed size, as ChromeOS)
+        String[] modeValues = new String[AppSettings.WINDOWS.length + 1];
+        modeValues[0] = "";
+        System.arraycopy(AppSettings.WINDOWS, 0, modeValues, 1, AppSettings.WINDOWS.length);
+        String[] modeLabels = new String[modeValues.length];
+        modeLabels[0] = a.getString(R.string.window_desktop);
+        for (int i = 1; i < modeValues.length; i++) modeLabels[i] = a.getString(AppSettings.WINDOW_LABELS[i - 1]);
+        radio(window, a.getString(R.string.window_mode), modeLabels, modeValues, s.window() == null ? "" : s.window(),
+                v -> save("window", v.isEmpty() ? null : v));
+        Ui.toggle(window, a.getString(R.string.window_fullscreen), a.getString(R.string.window_fullscreen_hint), s.fullscreen(),
+                on -> save("fullscreen", on ? "1" : null));
+        Ui.toggle(window, a.getString(R.string.window_remember), a.getString(R.string.window_remember_hint), s.remember(),
+                on -> save("remember", on ? null : "off"));
 
         Ui.heading(own, R.string.app_gestures);
         LinearLayout input = Ui.card(own);

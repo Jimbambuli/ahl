@@ -85,11 +85,11 @@
     <string name="cannot_open_logs">ログフォルダーを開けません</string>
     <string name="crashed">%1$s が予期せず終了しました。</string>
     <string name="exit_10">終了コード 10: クラッシュ（アプリが捕捉しなかった例外）</string>
-    <string name="exit_other">終了コード %1$d: アプリがこのコードで自ら終了しました</string>
     <string name="sig_segv">SIGSEGV: メモリエラー</string>
     <string name="sig_abrt">SIGABRT: ランタイムまたはライブラリによる中止</string>
-    <string name="sig_kill">SIGKILL: システムにより終了（メモリ不足？）</string>
     <string name="sig_other">シグナル %1$d</string>
+    <string name="crash_anr">応答なし: Android がアプリを終了しました (ANR)</string>
+    <string name="crash_low_memory">使用中に Android がアプリを終了しました: メモリ不足</string>
     <string name="menu_entry">メニュー項目</string>
     <string name="menu_add">メニューに追加</string>
     <string name="menu_remove">メニューから削除</string>
@@ -191,6 +191,18 @@
     <!-- an app's details (AppDetailPage) -->
     <string name="menu_entry_hint">デスクトップのアプリケーション メニュー内</string>
     <string name="app_window">ウィンドウ</string>
+    <string name="window_mode">ウィンドウのサイズ</string>
+    <string name="window_desktop">デスクトップのウィンドウ (任意のサイズ)</string>
+    <string name="window_phone">スマートフォン (縦)</string>
+    <string name="window_phone_land">スマートフォン (横)</string>
+    <string name="window_tablet">タブレット (横)</string>
+    <string name="window_tablet_port">タブレット (縦)</string>
+    <string name="window_fullscreen">起動時に全画面</string>
+    <string name="window_fullscreen_hint">ウィンドウで F11 を押すと全画面の切り替え</string>
+    <string name="window_remember">サイズと位置を記憶</string>
+    <string name="window_remember_hint">閉じたときの状態でウィンドウが開きます</string>
+    <string name="pip_close">閉じる</string>
+    <string name="pip_expand">ウィンドウ全体</string>
     <string name="app_gestures">ジェスチャーと入力</string>
     <!-- the page Input and gestures (InputPage) -->
     <string name="input_gestures">マウスとタッチパッド</string>

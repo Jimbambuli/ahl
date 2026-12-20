@@ -85,11 +85,11 @@
     <string name="cannot_open_logs">Nie można otworzyć katalogu dzienników</string>
     <string name="crashed">%1$s nieoczekiwanie zakończyła działanie.</string>
     <string name="exit_10">Kod wyjścia 10: awaria (wyjątek nieprzechwycony przez aplikację)</string>
-    <string name="exit_other">Kod wyjścia %1$d: aplikacja sama zakończyła działanie z tym kodem</string>
     <string name="sig_segv">SIGSEGV: błąd pamięci</string>
     <string name="sig_abrt">SIGABRT: przerwana przez środowisko uruchomieniowe lub bibliotekę</string>
-    <string name="sig_kill">SIGKILL: zakończona przez system (za mało pamięci?)</string>
     <string name="sig_other">Sygnał %1$d</string>
+    <string name="crash_anr">Nie odpowiada: Android zamknął aplikację (ANR)</string>
+    <string name="crash_low_memory">Android zamknął aplikację podczas używania: za mało pamięci</string>
     <string name="menu_entry">Pozycja w menu</string>
     <string name="menu_add">Dodaj do menu</string>
     <string name="menu_remove">Usuń z menu</string>
@@ -191,6 +191,18 @@
     <!-- an app's details (AppDetailPage) -->
     <string name="menu_entry_hint">W menu aplikacji pulpitu</string>
     <string name="app_window">Okno</string>
+    <string name="window_mode">Rozmiar okna</string>
+    <string name="window_desktop">Okno pulpitu, dowolny rozmiar</string>
+    <string name="window_phone">Telefon, pionowo</string>
+    <string name="window_phone_land">Telefon, poziomo</string>
+    <string name="window_tablet">Tablet, poziomo</string>
+    <string name="window_tablet_port">Tablet, pionowo</string>
+    <string name="window_fullscreen">Pełny ekran przy uruchomieniu</string>
+    <string name="window_fullscreen_hint">F11 włącza i wyłącza pełny ekran w oknie</string>
+    <string name="window_remember">Zapamiętaj rozmiar i położenie</string>
+    <string name="window_remember_hint">Okno otwiera się tak, jak było przy zamknięciu</string>
+    <string name="pip_close">Zamknij</string>
+    <string name="pip_expand">Całe okno</string>
     <string name="app_gestures">Gesty i wprowadzanie</string>
     <!-- the page Input and gestures (InputPage) -->
     <string name="input_gestures">Mysz i touchpad</string>

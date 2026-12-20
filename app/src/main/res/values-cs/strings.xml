@@ -85,11 +85,11 @@
     <string name="cannot_open_logs">Nelze otevřít složku protokolů</string>
     <string name="crashed">%1$s neočekávaně skončila.</string>
     <string name="exit_10">Návratový kód 10: pád (výjimka, kterou aplikace nezachytila)</string>
-    <string name="exit_other">Návratový kód %1$d: aplikace se sama ukončila s tímto kódem</string>
     <string name="sig_segv">SIGSEGV: chyba paměti</string>
     <string name="sig_abrt">SIGABRT: přerušeno běhovým prostředím nebo knihovnou</string>
-    <string name="sig_kill">SIGKILL: ukončeno systémem (málo paměti?)</string>
     <string name="sig_other">Signál %1$d</string>
+    <string name="crash_anr">Nereaguje: Android aplikaci ukončil (ANR)</string>
+    <string name="crash_low_memory">Android aplikaci ukončil během používání: nedostatek paměti</string>
     <string name="menu_entry">Položka v nabídce</string>
     <string name="menu_add">Přidat do nabídky</string>
     <string name="menu_remove">Odebrat z nabídky</string>
@@ -191,6 +191,18 @@
     <!-- an app's details (AppDetailPage) -->
     <string name="menu_entry_hint">V nabídce aplikací pracovní plochy</string>
     <string name="app_window">Okno</string>
+    <string name="window_mode">Velikost okna</string>
+    <string name="window_desktop">Okno plochy, libovolná velikost</string>
+    <string name="window_phone">Telefon, na výšku</string>
+    <string name="window_phone_land">Telefon, na šířku</string>
+    <string name="window_tablet">Tablet, na šířku</string>
+    <string name="window_tablet_port">Tablet, na výšku</string>
+    <string name="window_fullscreen">Při spuštění na celou obrazovku</string>
+    <string name="window_fullscreen_hint">F11 v okně zapíná a vypíná celou obrazovku</string>
+    <string name="window_remember">Pamatovat si velikost a polohu</string>
+    <string name="window_remember_hint">Okno se otevře tak, jak bylo při zavření</string>
+    <string name="pip_close">Zavřít</string>
+    <string name="pip_expand">Celé okno</string>
     <string name="app_gestures">Gesta a vstup</string>
     <!-- the page Input and gestures (InputPage) -->
     <string name="input_gestures">Myš a touchpad</string>

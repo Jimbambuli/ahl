@@ -85,11 +85,11 @@
     <string name="cannot_open_logs">Cannot open the log folder</string>
     <string name="crashed">%1$s ended unexpectedly.</string>
     <string name="exit_10">Exit code 10: crash (an exception the app did not catch)</string>
-    <string name="exit_other">Exit code %1$d: the app ended itself with this code</string>
     <string name="sig_segv">SIGSEGV: memory error</string>
     <string name="sig_abrt">SIGABRT: aborted by the runtime or a library</string>
-    <string name="sig_kill">SIGKILL: ended by the system (too little memory?)</string>
     <string name="sig_other">Signal %1$d</string>
+    <string name="crash_anr">Not responding: Android ended the app (ANR)</string>
+    <string name="crash_low_memory">Android ended the app while you used it: too little memory</string>
     <string name="menu_entry">Menu entry</string>
     <string name="menu_add">Add to menu</string>
     <string name="menu_remove">Remove from menu</string>
@@ -194,6 +194,18 @@
     <!-- an app's details (AppDetailPage) -->
     <string name="menu_entry_hint">In the desktop\'s application menu</string>
     <string name="app_window">Window</string>
+    <string name="window_mode">Window size</string>
+    <string name="window_desktop">A window of the desktop, any size</string>
+    <string name="window_phone">Phone, upright</string>
+    <string name="window_phone_land">Phone, across</string>
+    <string name="window_tablet">Tablet, across</string>
+    <string name="window_tablet_port">Tablet, upright</string>
+    <string name="window_fullscreen">Fullscreen at the start</string>
+    <string name="window_fullscreen_hint">F11 switches fullscreen on and off in the window</string>
+    <string name="window_remember">Remember size and place</string>
+    <string name="window_remember_hint">The window opens as it was when you closed it</string>
+    <string name="pip_close">Close</string>
+    <string name="pip_expand">Full window</string>
     <string name="app_gestures">Gestures and input</string>
     <!-- the page Input and gestures (InputPage) -->
     <string name="input_gestures">Mouse and touchpad</string>

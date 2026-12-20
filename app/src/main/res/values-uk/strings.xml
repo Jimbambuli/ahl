@@ -85,11 +85,11 @@
     <string name="cannot_open_logs">Не вдалося відкрити теку журналів</string>
     <string name="crashed">%1$s неочікувано завершився.</string>
     <string name="exit_10">Код виходу 10: збій (виняток, який застосунок не перехопив)</string>
-    <string name="exit_other">Код виходу %1$d: застосунок сам завершився з цим кодом</string>
     <string name="sig_segv">SIGSEGV: помилка пам’яті</string>
     <string name="sig_abrt">SIGABRT: перервано середовищем виконання або бібліотекою</string>
-    <string name="sig_kill">SIGKILL: завершено системою (замало пам’яті?)</string>
     <string name="sig_other">Сигнал %1$d</string>
+    <string name="crash_anr">Не відповідає: Android завершив застосунок (ANR)</string>
+    <string name="crash_low_memory">Android завершив застосунок під час роботи: замало пам’яті</string>
     <string name="menu_entry">Пункт меню</string>
     <string name="menu_add">Додати до меню</string>
     <string name="menu_remove">Прибрати з меню</string>
@@ -191,6 +191,18 @@
     <!-- an app's details (AppDetailPage) -->
     <string name="menu_entry_hint">У меню застосунків робочого столу</string>
     <string name="app_window">Вікно</string>
+    <string name="window_mode">Розмір вікна</string>
+    <string name="window_desktop">Вікно робочого столу, будь-якого розміру</string>
+    <string name="window_phone">Телефон, вертикально</string>
+    <string name="window_phone_land">Телефон, горизонтально</string>
+    <string name="window_tablet">Планшет, горизонтально</string>
+    <string name="window_tablet_port">Планшет, вертикально</string>
+    <string name="window_fullscreen">Повний екран під час запуску</string>
+    <string name="window_fullscreen_hint">F11 вмикає й вимикає повний екран у вікні</string>
+    <string name="window_remember">Запам’ятовувати розмір і положення</string>
+    <string name="window_remember_hint">Вікно відкривається таким, яким було під час закриття</string>
+    <string name="pip_close">Закрити</string>
+    <string name="pip_expand">Усе вікно</string>
     <string name="app_gestures">Жести та введення</string>
     <!-- the page Input and gestures (InputPage) -->
     <string name="input_gestures">Миша й сенсорна панель</string>

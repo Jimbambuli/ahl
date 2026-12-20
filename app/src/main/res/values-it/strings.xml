@@ -85,11 +85,11 @@
     <string name="cannot_open_logs">Impossibile aprire la cartella dei registri</string>
     <string name="crashed">%1$s si è chiusa in modo imprevisto.</string>
     <string name="exit_10">Codice di uscita 10: arresto anomalo (un’eccezione non gestita dall’app)</string>
-    <string name="exit_other">Codice di uscita %1$d: l’app si è chiusa da sola con questo codice</string>
     <string name="sig_segv">SIGSEGV: errore di memoria</string>
     <string name="sig_abrt">SIGABRT: interrotta dal runtime o da una libreria</string>
-    <string name="sig_kill">SIGKILL: terminata dal sistema (memoria insufficiente?)</string>
     <string name="sig_other">Segnale %1$d</string>
+    <string name="crash_anr">Non risponde: Android ha chiuso l\'app (ANR)</string>
+    <string name="crash_low_memory">Android ha chiuso l\'app mentre la usavi: memoria insufficiente</string>
     <string name="menu_entry">Voce di menu</string>
     <string name="menu_add">Aggiungi al menu</string>
     <string name="menu_remove">Rimuovi dal menu</string>
@@ -191,6 +191,18 @@
     <!-- an app's details (AppDetailPage) -->
     <string name="menu_entry_hint">Nel menu delle applicazioni del desktop</string>
     <string name="app_window">Finestra</string>
+    <string name="window_mode">Dimensione della finestra</string>
+    <string name="window_desktop">Una finestra del desktop, di qualsiasi dimensione</string>
+    <string name="window_phone">Telefono, in verticale</string>
+    <string name="window_phone_land">Telefono, in orizzontale</string>
+    <string name="window_tablet">Tablet, in orizzontale</string>
+    <string name="window_tablet_port">Tablet, in verticale</string>
+    <string name="window_fullscreen">Schermo intero all\'avvio</string>
+    <string name="window_fullscreen_hint">F11 attiva e disattiva lo schermo intero nella finestra</string>
+    <string name="window_remember">Ricorda dimensione e posizione</string>
+    <string name="window_remember_hint">La finestra si apre com\'era alla chiusura</string>
+    <string name="pip_close">Chiudi</string>
+    <string name="pip_expand">Finestra intera</string>
     <string name="app_gestures">Gesti e input</string>
     <!-- the page Input and gestures (InputPage) -->
     <string name="input_gestures">Mouse e touchpad</string>
