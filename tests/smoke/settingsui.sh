@@ -142,8 +142,10 @@ if taprow aosp_developer; then
   for i in $(seq 100); do tail -n +$((n + 1)) <(grep -a 'ActivityTaskManager: Displayed ' $L) | grep -q 'Displayed com.android.settings/' && break; sleep 0.2; done
   tail -n +$((n + 1)) <(grep -a 'ActivityTaskManager: Displayed ' $L) | grep -q 'Displayed com.android.settings/' && echo "developer options shown" >> $O/steps.txt
   sleep 2; shot developer
-  v=$(views com.android.settings | python3 -I $B/viewdump.py --pick MainSwitchBar) && { echo "tap MainSwitchBar at $v" >> $O/drive.txt; sh input tap $v >> $O/drive.txt 2>&1; }
-  for i in $(seq 50); do [ "$(sh settings get global development_settings_enabled 2> /dev/null)" = 0 ] && break; sleep 0.2; done
+  # the main switch: the first switch of the page (SettingsLib's MainSwitchBar, android:id/switch_widget)
+  v=$(views com.android.settings | tee $O/views-developer.txt | awk '$3 ~ /switch_widget$/ && $6 > 0 {print $4 + int($6 / 2), $5 + int($7 / 2); exit}')
+  [ -n "$v" ] && { echo "tap the main switch at $v" >> $O/drive.txt; sh input tap $v >> $O/drive.txt 2>&1; }
+  for i in $(seq 10); do [ "$(sh settings get global development_settings_enabled 2> /dev/null)" = 0 ] && break; sleep 0.5; done
   sh settings get global development_settings_enabled > $O/dev-after.txt 2>&1; sleep 2; shot developer-off
   [ "$(top)" = com.android.settings ] && echo "developer options still there" >> $O/steps.txt
   grep -a 'Process: com.android.settings' $L > $O/dev-crash.txt; grep -a 'permission denied to set .* from uid 1000 ' $WL/device.log > $O/dev-denied.txt
@@ -156,8 +158,8 @@ forks() { grep -ac "forked by AOSP's zygote" $O/broker.log; }
 logs() { timeout 60 bash $B/box.sh am config get $P 2> /dev/null | sed -n 's/^logs=//p'; }
 fork() { sh activity force-stop $PF >> $O/drive.txt 2>&1; local f0=$(forks); start logs-$1 $PF/.Main; sleep 1; echo "forks $1 $(( $(forks) - f0 ))" >> $O/steps.txt; }
 if waitview verbose_logs 15; then
-  taprow verbose_logs; for i in $(seq 50); do [ "$(logs)" = verbose ] && break; sleep 0.2; done; echo "logs on $(logs)" >> $O/steps.txt
-  taprow verbose_logs; for i in $(seq 50); do [ "$(logs)" = null ] && break; sleep 0.2; done; echo "logs off $(logs)" >> $O/steps.txt
+  taprow verbose_logs; for i in $(seq 10); do [ "$(logs)" = verbose ] && break; sleep 0.5; done; echo "logs on $(logs)" >> $O/steps.txt
+  taprow verbose_logs; for i in $(seq 10); do [ "$(logs)" = null ] && break; sleep 0.5; done; echo "logs off $(logs)" >> $O/steps.txt
   fork off
   timeout 60 bash $B/box.sh am config put $P logs verbose >> $O/drive.txt 2>&1; echo "logs again $(logs)" >> $O/steps.txt
   fork on
