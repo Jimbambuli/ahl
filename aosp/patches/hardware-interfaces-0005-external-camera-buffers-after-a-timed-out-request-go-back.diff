@@ -10,12 +10,15 @@ request could overwrite mBufferReqs while the thread still filled it in.
 
 Now a request is with the thread until it is done with it (mInFlight); the next request starts after it; the buffers of a
 request whose waiter gave up go back to cameraservice (returnStreamBuffers, status ERROR, the acquire fence as release
-fence).
+fence). The next request waits for the one before at most kReqProcTimeoutMs and not past the thread's end: cameraservice may
+not answer for long (or at all), and the output thread, and with it the session's flush and close, would wait with it. A
+request that cannot start in that time ends as one whose buffers did not come (ERROR_REQUEST, as after the wait for its
+buffers); the one before keeps its buffers until they went back.
 
 diff --git a/camera/device/default/ExternalCameraDeviceSession.cpp b/camera/device/default/ExternalCameraDeviceSession.cpp
 --- a/camera/device/default/ExternalCameraDeviceSession.cpp
 +++ b/camera/device/default/ExternalCameraDeviceSession.cpp
-@@ -1971,15 +1971,18 @@ int ExternalCameraDeviceSession::BufferRequestThread::requestBufferStart(
+@@ -1971,15 +1971,26 @@ int ExternalCameraDeviceSession::BufferRequestThread::requestBufferStart(
      }
  
      {
@@ -26,8 +29,16 @@ diff --git a/camera/device/default/ExternalCameraDeviceSession.cpp b/camera/devi
                    __FUNCTION__);
              return -1;
          }
-+        // a request whose waiter gave up may still be with the framework: this one after it
-+        mRequestDoneCond.wait(lk, [this] { return !mInFlight; });
++        // a request whose waiter gave up may still be with the framework: this one after it, but
++        // waiting no longer than a request may take for its buffers, and not past this thread's
++        // end; else it fails as a request whose buffers did not come, and the one before keeps
++        // its buffers until they went back (threadLoop)
++        if (!mRequestDoneCond.wait_for(lk, std::chrono::milliseconds(kReqProcTimeoutMs),
++                                       [this] { return !mInFlight || exitPending(); }) ||
++            exitPending()) {
++            ALOGE("%s: the request before is still with the framework", __FUNCTION__);
++            return -ETIMEDOUT;
++        }
  
          mBufferReqs = bufReqs;
          mRequestingBuffer = true;
@@ -35,7 +46,7 @@ diff --git a/camera/device/default/ExternalCameraDeviceSession.cpp b/camera/devi
      }
      mRequestCond.notify_one();
      return 0;
-@@ -1993,22 +1996,20 @@ int ExternalCameraDeviceSession::BufferRequestThread::waitForBufferRequestDone(
+@@ -1993,22 +2004,20 @@ int ExternalCameraDeviceSession::BufferRequestThread::waitForBufferRequestDone(
          return -1;
      }
  
@@ -70,7 +81,7 @@ diff --git a/camera/device/default/ExternalCameraDeviceSession.cpp b/camera/devi
      *outBufReqs = std::move(mPendingReturnBufferReqs);
      mPendingReturnBufferReqs.clear();
      return 0;
-@@ -2044,6 +2045,57 @@ void ExternalCameraDeviceSession::BufferRequestThread::waitForNextRequest() {
+@@ -2044,6 +2053,57 @@ void ExternalCameraDeviceSession::BufferRequestThread::waitForNextRequest() {
  }
  
  bool ExternalCameraDeviceSession::BufferRequestThread::threadLoop() {
@@ -128,6 +139,23 @@ diff --git a/camera/device/default/ExternalCameraDeviceSession.cpp b/camera/devi
      waitForNextRequest();
      if (exitPending()) {
          mBufferReqs.clear();
+@@ -2786,6 +2846,16 @@ bool ExternalCameraDeviceSession::OutputThread::threadLoop() {
+     }
+ 
+     int res = requestBufferStart(req->buffers);
++    if (res == -ETIMEDOUT) {
++        // the request before still waits for the framework's buffers: this one ends as a request
++        // whose buffers did not come in time (as after waitForBufferRequestDone below)
++        Status st = parent->processCaptureRequestError(req);
++        if (st != Status::OK) {
++            return onDeviceError("%s: failed to process capture request error!", __FUNCTION__);
++        }
++        signalRequestDone();
++        return true;
++    }
+     if (res != 0) {
+         ALOGE("%s: send BufferRequest failed! res %d", __FUNCTION__, res);
+         return onDeviceError("%s: failed to send buffer request!", __FUNCTION__);
 diff --git a/camera/device/default/ExternalCameraDeviceSession.h b/camera/device/default/ExternalCameraDeviceSession.h
 --- a/camera/device/default/ExternalCameraDeviceSession.h
 +++ b/camera/device/default/ExternalCameraDeviceSession.h
@@ -146,7 +174,7 @@ diff --git a/camera/device/default/ExternalCameraDeviceSession.h b/camera/device
 +        // a request is with the thread (from requestBufferStart until the thread is done with it)
 +        bool mInFlight = false;
 +        // its waiter gave up on it (kReqProcTimeoutMs): the buffers the framework still gives for
-+        // it go back to the framework, and the next request waits for it
++        // it go back to the framework; the next request waits for it at most kReqProcTimeoutMs
 +        bool mAbandoned = false;
  
          std::vector<HalStreamBuffer> mBufferReqs;
