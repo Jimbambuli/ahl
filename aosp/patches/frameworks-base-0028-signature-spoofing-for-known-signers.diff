@@ -1,32 +1,21 @@
 PackageManager: signature spoofing for the packages of known signers
 
-A replacement of Google Play Services (microG's GmsCore and its companion of the Play Store) is only taken for the
-original by an app's client library if the package manager reports it with the original's signing certificate
-(GoogleSignatureVerifier reads PackageInfo.signatures). A package asks for that with the permission
-android.permission.FAKE_PACKAGE_SIGNATURE and names the certificate in its "fake-signature" meta-data, as on the
-systems that support microG (LineageOS: "signature spoofing", restricted to microG's signer there too).
-
-The permission is declared internal|knownSigner with the certificates of config_fakePackageSignatureKnownSigners (empty
-in AOSP's resources; the product's overlay names the signer): AOSP's permission policy then grants it to packages of
-these signers and to nobody else, no signature of the platform, no role, no `pm grant`, no app op and no dialog grants
-it. ComputerEngine.generatePackageInfo replaces what a PackageInfo reports (signatures, signingInfo) for a package that
-holds the permission and whose signer is one of the list (checked there again). The package manager's own decisions
-(checkSignatures, hasSigningCertificate, shared user ids, signature permissions, updates, the installer's verification)
-keep the real certificate.
+A replacement of Google Play Services (microG) is only taken for the original
+if PackageInfo reports the original's certificate. A package that holds
+FAKE_PACKAGE_SIGNATURE (internal|knownSigner, granted only to the signers of
+config_fakePackageSignatureKnownSigners, empty here) is reported with the
+certificate of its "fake-signature" meta-data, as on LineageOS. The package
+manager's own signature checks keep the real certificate.
 
 diff --git a/core/res/AndroidManifest.xml b/core/res/AndroidManifest.xml
 --- a/core/res/AndroidManifest.xml
 +++ b/core/res/AndroidManifest.xml
-@@ -9464,6 +9464,18 @@
+@@ -9464,6 +9464,14 @@
          android:protectionLevel="signature"
          android:featureFlag="android.permission.flags.content_restriction_role_enabled" />
  
-+    <!-- AHL: allows a package to be reported by the package manager with the signing certificate
-+         its "fake-signature" meta-data names instead of its own (signature spoofing), as a
-+         replacement of a library package needs it whose clients verify the original's signer.
-+         <p>Granted to nobody but packages signed with a certificate of
-+         config_fakePackageSignatureKnownSigners; no signature, role or user decision grants it.
-+         <p>Protection level: internal|knownSigner
++    <!-- Allows a package to be reported with the signing certificate its "fake-signature"
++         meta-data names. <p>Protection level: internal|knownSigner
 +         @hide
 +    -->
 +    <permission android:name="android.permission.FAKE_PACKAGE_SIGNATURE"
@@ -39,14 +28,11 @@ diff --git a/core/res/AndroidManifest.xml b/core/res/AndroidManifest.xml
 diff --git a/core/res/res/values/config.xml b/core/res/res/values/config.xml
 --- a/core/res/res/values/config.xml
 +++ b/core/res/res/values/config.xml
-@@ -6263,6 +6263,13 @@
+@@ -6263,6 +6263,10 @@
      <string-array name="config_setContactsDefaultAccountKnownSigners">
      </string-array>
  
-+    <!-- AHL: certificate digests of the signers whose packages obtain FAKE_PACKAGE_SIGNATURE
-+         (signature spoofing). The digest is computed over the DER encoding of the certificate
-+         using the SHA-256 digest algorithm. Empty: no package is reported with another
-+         certificate than its own. -->
++    <!-- SHA-256 certificate digests of the signers whose packages obtain FAKE_PACKAGE_SIGNATURE. -->
 +    <string-array name="config_fakePackageSignatureKnownSigners" translatable="false">
 +    </string-array>
 +
@@ -83,20 +69,13 @@ diff --git a/services/core/java/com/android/server/pm/ComputerEngine.java b/serv
  import java.util.ArrayList;
  import java.util.Arrays;
  import java.util.Collections;
-@@ -1476,6 +1478,47 @@ public class ComputerEngine implements Computer {
+@@ -1476,6 +1478,40 @@ public class ComputerEngine implements Computer {
          return result;
      }
  
 +    /**
-+     * AHL: signature spoofing. A package is reported with the signing certificate its
-+     * "fake-signature" meta-data names (the DER encoding as hex digits) instead of its own, if
-+     * it holds FAKE_PACKAGE_SIGNATURE and is signed with a certificate of
-+     * config_fakePackageSignatureKnownSigners. The permission's protection level
-+     * (internal|knownSigner with these certificates) grants it to no other signer's package;
-+     * the signer is checked here again, so that no other grant of the permission spoofs.
-+     * Only what a PackageInfo reports changes: the package manager's own checks of signatures
-+     * (checkSignatures, hasSigningCertificate, shared users, signature permissions, updates)
-+     * use the real certificate.
++     * Reports the certificate of the "fake-signature" meta-data for a holder of
++     * FAKE_PACKAGE_SIGNATURE that a known signer signed. Signature checks keep the real one.
 +     */
 +    private void applyFakeSignature(AndroidPackage p, PackageInfo packageInfo, int userId) {
 +        final Bundle metaData = p.getMetaData();
@@ -131,11 +110,10 @@ diff --git a/services/core/java/com/android/server/pm/ComputerEngine.java b/serv
      public final PackageInfo generatePackageInfo(PackageStateInternal ps,
              @PackageManager.PackageInfoFlagsBits long flags, int userId) {
          if (!mUserManager.exists(userId)) return null;
-@@ -1523,6 +1566,10 @@ public class ComputerEngine implements Computer {
+@@ -1523,6 +1559,9 @@ public class ComputerEngine implements Computer {
  
              packageInfo.packageName = packageInfo.applicationInfo.packageName =
                      resolveExternalPackageName(p);
-+            // AHL: signature spoofing for the holders of FAKE_PACKAGE_SIGNATURE
 +            if (packageInfo.signatures != null || packageInfo.signingInfo != null) {
 +                applyFakeSignature(p, packageInfo, userId);
 +            }

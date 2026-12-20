@@ -1,3 +1,10 @@
+SmsRoleBehavior: no fallback to any other app
+
+Without a system default SMS app, the first qualifying app became the
+default SMS app without the user's choice (b/132916161), and the role's app
+ops would give it the device's identifiers and number without a permission.
+Fall back to no app.
+
 diff --git a/PermissionController/role-controller/java/com/android/role/controller/behavior/SmsRoleBehavior.java b/PermissionController/role-controller/java/com/android/role/controller/behavior/SmsRoleBehavior.java
 --- a/PermissionController/role-controller/java/com/android/role/controller/behavior/SmsRoleBehavior.java
 +++ b/PermissionController/role-controller/java/com/android/role/controller/behavior/SmsRoleBehavior.java
@@ -9,7 +16,7 @@ diff --git a/PermissionController/role-controller/java/com/android/role/controll
  import com.android.role.controller.util.PackageUtils;
  import com.android.role.controller.util.UserUtils;
  
-@@ -106,11 +105,9 @@
+@@ -106,11 +105,8 @@
              return defaultPackageNames.get(0);
          }
  
@@ -18,8 +25,7 @@ diff --git a/PermissionController/role-controller/java/com/android/role/controll
 -        //  SMS app is available.
 -        List<String> qualifyingPackageNames = role.getQualifyingPackagesAsUser(user, context);
 -        return CollectionUtils.firstOrNull(qualifyingPackageNames);
-+        // No other app becomes the default SMS app without the user's choice (b/132916161): the
-+        // role's app ops would give it the device's identifiers and the number without a permission.
++        // No other app becomes the default SMS app without the user's choice (b/132916161).
 +        return null;
      }
  

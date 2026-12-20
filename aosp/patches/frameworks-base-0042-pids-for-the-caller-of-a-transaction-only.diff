@@ -1,12 +1,12 @@
-Pids as the caller names them for the caller of a transaction only (frameworks-base-0020)
+ActivityManager: pids as the caller names them for the caller of a transaction only
 
-frameworks-base-0020 gives an app the pids of getRunningAppProcesses, getMyMemoryState, getProcessMemoryInfo and
-getProcessPss as its pid namespace names them, by Binder.getCallingPid(). A system service in the system server that serves
-an app calls ActivityManagerService directly, with the app's calling identity, and compares the pids it gets with
-Binder.getCallingPid(), which is the system server's number of the app's process (biometrics' Utils.isForeground: every
-FingerprintManager request of an app was rejected as "not in foreground"; DeviceStateManagerService.isForegroundApp). The
-pids are translated only for the process a reply goes to: on a thread that serves a transaction of ActivityManagerService
-(onTransact); a direct call gets this process' numbers, as on a device.
+A system service in the system server that serves an app calls
+ActivityManagerService directly with the app's calling identity and compares
+the pids it gets with Binder.getCallingPid(), the system server's number of
+the app's process (biometrics' Utils.isForeground rejected every
+FingerprintManager request as "not in foreground"). Translate the pids only
+on a thread that serves a transaction of ActivityManagerService; a direct call
+gets this process' numbers, as on a device.
 
 diff --git a/services/core/java/com/android/server/am/ActivityManagerService.java b/services/core/java/com/android/server/am/ActivityManagerService.java
 index b6ba82a..d8fc8e0 100644
@@ -21,7 +21,7 @@ index b6ba82a..d8fc8e0 100644
          try {
              return super.onTransact(code, data, reply, flags);
          } catch (RuntimeException e) {
-@@ -2778,9 +2780,22 @@ public class ActivityManagerService extends IActivityManager.Stub
+@@ -2778,9 +2780,18 @@ public class ActivityManagerService extends IActivityManager.Stub
                          + " TRANS:" + code, e);
              }
              throw e;
@@ -30,13 +30,9 @@ index b6ba82a..d8fc8e0 100644
          }
      }
  
-+    // AHL: true on a thread while it serves a transaction of this service (onTransact). The pids of a reply are the
-+    // caller's numbers (PidNamespaces.pidSeenBy) only for the process the reply goes to; a system service of this process
-+    // that calls this one directly while it serves an app (with the app's calling identity: biometrics' Utils.isForeground,
-+    // DeviceStateManagerService.isForegroundApp) compares them with Binder.getCallingPid(), which is this process' number
++    // Whether this thread serves a transaction of this service: a direct call gets this process' pids.
 +    private static final ThreadLocal<Boolean> sServingTransaction = ThreadLocal.withInitial(() -> false);
 +
-+    // AHL: the process the pids of a reply are for: the caller of the transaction served, this process for a direct call
 +    private static int replyCallerPid() {
 +        return sServingTransaction.get() ? Binder.getCallingPid() : MY_PID;
 +    }
@@ -44,7 +40,7 @@ index b6ba82a..d8fc8e0 100644
      void updateCpuStats() {
          mAppProfiler.updateCpuStats();
      }
-@@ -4009,7 +4024,7 @@ public class ActivityManagerService extends IActivityManager.Stub
+@@ -4009,7 +4020,7 @@ public class ActivityManagerService extends IActivityManager.Stub
      @Override
      public Debug.MemoryInfo[] getProcessMemoryInfo(int[] pids) {
          enforceNotIsolatedCaller("getProcessMemoryInfo");
@@ -53,7 +49,7 @@ index b6ba82a..d8fc8e0 100644
  
          final long now = SystemClock.uptimeMillis();
          final long lastNow = now - mConstants.MEMORY_INFO_THROTTLE_TIME;
-@@ -4102,7 +4117,7 @@ public class ActivityManagerService extends IActivityManager.Stub
+@@ -4102,7 +4113,7 @@ public class ActivityManagerService extends IActivityManager.Stub
      @Override
      public long[] getProcessPss(int[] pids) {
          enforceNotIsolatedCaller("getProcessPss");
@@ -62,21 +58,21 @@ index b6ba82a..d8fc8e0 100644
  
          final int callingPid = Binder.getCallingPid();
          final int callingUid = Binder.getCallingUid();
-@@ -10129,7 +10144,7 @@ public class ActivityManagerService extends IActivityManager.Stub
+@@ -10129,7 +10140,7 @@ public class ActivityManagerService extends IActivityManager.Stub
+             r = mProcessList.getRunningAppProcessesLOSP(allUsers, userId, allUids,
                      callingUid, clientTargetSdk);
          }
-         // AHL: the pids as the caller names them (PidNamespaces.pidSeenBy)
 -        final int callingPid = Binder.getCallingPid();
 +        final int callingPid = replyCallerPid();
          for (int i = 0; r != null && i < r.size(); i++) r.get(i).pid = PidNamespaces.pidSeenBy(callingPid, r.get(i).pid);
          return r;
      }
-@@ -10439,7 +10454,7 @@ public class ActivityManagerService extends IActivityManager.Stub
+@@ -10439,7 +10450,7 @@ public class ActivityManagerService extends IActivityManager.Stub
+                 mProcessList.fillInProcMemInfoLOSP(proc, outState, clientTargetSdk);
              }
          }
-         // AHL: its pid as the caller names it (PidNamespaces.pidSeenBy)
 -        outState.pid = PidNamespaces.pidSeenBy(Binder.getCallingPid(), outState.pid);
 +        outState.pid = PidNamespaces.pidSeenBy(replyCallerPid(), outState.pid);
      }
  
-     // AHL: the processes PIDS of the caller's pid namespace as this process sees them (PidNamespaces.pidSeenBy, inverse; only processes
+     // Pids of the caller's pid namespace as this process sees them; one of no known process stays.

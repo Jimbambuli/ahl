@@ -1,12 +1,10 @@
-Keyboard layouts: a keyboard whose key character map is the desktop's keymap is set up as it is
+Keyboard layouts: a keyboard with the desktop's keymap is set up as it is
 
-A system whose keyboard is the Linux desktop's (AHL: Android's system services on a Wayland desktop, AHL 8.3 §7/§9) gets its
-keys from the desktop's seat; the desktop's keymap (the session's XKB keymap, its layouts, variants and the user's own) says
-what each key types. AHL's EventHub source (vendor/ahl/input) makes the keyboard's key character map of it and loads it under
-the name "desktop-keymap:" and the layout's name. KeyboardLayoutManager would choose one of Android's keyboard layouts for
-the keyboard and, having none that fits, ask the user to select one ("Configure ... Tap to select language and layout"):
-for such a keyboard it chooses none and asks for none, its layout is the desktop's (named deviation, owner's decision
-18.12.2026). KeyCharacterMap tells the name its map was loaded under (hidden, as the native map's getLoadFileName).
+A keyboard whose key character map was made from the desktop's keymap (loaded
+under the name "desktop-keymap:" and the layout's name) types what the desktop
+types. KeyboardLayoutManager chooses no Android layout for it and does not ask
+the user to select one. KeyCharacterMap tells the name its map was loaded
+under (hidden, as the native map's getLoadFileName).
 
 diff --git a/core/java/android/view/KeyCharacterMap.java b/core/java/android/view/KeyCharacterMap.java
 index c7422e9..fcdd703 100644
@@ -79,20 +77,13 @@ index 2f22853..e10d0cb 100644
              return;
          }
          final KeyboardIdentifier keyboardIdentifier = new KeyboardIdentifier(inputDevice);
-@@ -1127,6 +1128,22 @@ class KeyboardLayoutManager implements InputManager.InputDeviceListener {
+@@ -1127,6 +1128,15 @@ class KeyboardLayoutManager implements InputManager.InputDeviceListener {
          return false;
      }
  
-+    /**
-+     * The name AHL's EventHub source (vendor/ahl/input) loads a keyboard's key character map under when it made the map of the
-+     * desktop's keymap, followed by the layout's name.
-+     */
++    // Prefix of the name of a key character map made from the desktop's keymap.
 +    private static final String DESKTOP_KEYMAP = "desktop-keymap:";
 +
-+    /**
-+     * A keyboard whose key character map is the desktop's keymap (AHL: the Linux desktop's keyboard, its characters as the
-+     * desktop types them) is set up with the desktop's layout: no layout of Android's is chosen for it, none is asked for.
-+     */
 +    private static boolean hasDesktopKeymap(InputDevice inputDevice) {
 +        final KeyCharacterMap map = inputDevice.getKeyCharacterMap();
 +        final String name = map != null ? map.getLoadFileName() : null;

@@ -1,22 +1,19 @@
-libbinder: an RPC server takes no more connections for its calls to a client than a direction has
+libbinder: an RPC server limits the connections for its calls to a client
 
-The connections a session's client adds for the server's calls (RPC_CONNECTION_OPTION_INCOMING) had no limit at the server,
-while those for the client's calls have (the session's incoming threads): a client could add them without end, each a
-descriptor of the server's process. A session whose peer is known (a Unix domain socket) gets RpcSession::kConnections of
-them, what its client adds at most (AHL 8.3 §5: 16 + 4 in each direction); one beyond them is ended, the session keeps
-those it has.
+The connections a client adds for the server's calls had no limit at the
+server, while those for the client's calls have one. A client could add them
+without end, each a descriptor of the server's process. A session whose peer
+is known gets RpcSession::kConnections of them, what its client adds at most;
+one beyond them is refused.
 
 diff --git a/libs/binder/RpcServer.cpp b/libs/binder/RpcServer.cpp
 --- a/libs/binder/RpcServer.cpp
 +++ b/libs/binder/RpcServer.cpp
-@@ -660,6 +660,24 @@
+@@ -660,6 +660,21 @@
          }
  
          if (incoming) {
 +#ifdef __linux__
-+            // AHL: A session's client adds the connections for the server's calls itself (RpcSession::
-+            // kConnectionStep), up to those of a direction (RpcSession::kConnections). Each costs this
-+            // process a descriptor: one beyond them is not taken, the session keeps those it has.
 +            if (session->mPeerPid != -1) {
 +                size_t have;
 +                {
@@ -31,6 +28,6 @@ diff --git a/libs/binder/RpcServer.cpp b/libs/binder/RpcServer.cpp
 +                }
 +            }
 +#endif
-             // The connection's init is sent to the client here. It fails when the client is gone
-             // or the session is shutting down (a client that died while it was connecting): that
-             // has shut the session down (RpcState::rpcSend) and ends this connection. It says
+             // Fails for a client gone while connecting; that ends the session, not the server.
+             if (status_t addStatus = session->addOutgoingConnection(std::move(client), true);
+                 addStatus != OK) {

@@ -1,13 +1,19 @@
+AudioPolicyManager: a client on its policy mix's bus is not moved by the engine
+
+A client on the bus output of its dynamic policy mix is routed by that mix,
+not by the devices the engine selects for its strategy. A change of those
+devices invalidated its output and moved it off the mix; only a change of its
+mix does that now.
+
 diff --git a/services/audiopolicy/managerdefault/AudioPolicyManager.cpp b/services/audiopolicy/managerdefault/AudioPolicyManager.cpp
 --- a/services/audiopolicy/managerdefault/AudioPolicyManager.cpp
 +++ b/services/audiopolicy/managerdefault/AudioPolicyManager.cpp
-@@ -7729,7 +7729,13 @@
+@@ -7729,7 +7729,12 @@
                      || client->isInvalid()) {
                  continue;
              }
 -            if (!desc->routesToAllDevices(newDevices)) {
-+            // a client on the bus output of its dynamic policy mix is routed by that mix, not by
-+            // the devices the engine selects for the strategy: only a change of its mix (below)
++            // routed by its mix, not by the engine's devices: only a change of its mix (below)
 +            // invalidates it
 +            const sp<AudioPolicyMix> clientMix = client->getPrimaryMix();
 +            const bool onItsMixBus = clientMix != nullptr && clientMix->getOutput() == desc

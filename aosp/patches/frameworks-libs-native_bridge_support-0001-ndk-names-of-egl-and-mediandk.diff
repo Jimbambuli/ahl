@@ -1,3 +1,9 @@
+native_bridge_support: NDK functions of libEGL and libmediandk
+
+Guest code that calls eglCreateNativeClientBufferANDROID or the AImageReader
+and AImage functions of newer NDK levels found no trampoline. Add them to the
+proxies of libEGL and libmediandk.
+
 diff --git a/android_api/libEGL/proxy/trampolines_arm64_to_x86_64-inl.h b/android_api/libEGL/proxy/trampolines_arm64_to_x86_64-inl.h
 --- a/android_api/libEGL/proxy/trampolines_arm64_to_x86_64-inl.h
 +++ b/android_api/libEGL/proxy/trampolines_arm64_to_x86_64-inl.h

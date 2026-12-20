@@ -1,3 +1,13 @@
+libbinder: the UDS service manager session serves a process without kernel binder
+
+Without the kernel binder driver, a process reaches its service manager over
+the RPC binder Unix socket. That session then also carries the calls to the
+services the process adds: it takes as many calls at once as kernel binder's
+default thread pool, trusts the service manager's forwarded caller identity,
+is the default session of new Parcels and gives the process' context object.
+A thread that joins the binder thread pool waits without work, and a process
+without the driver goes on where the UDS service manager exists.
+
 diff --git a/libs/binder/BackendUnifiedServiceManager.cpp b/libs/binder/BackendUnifiedServiceManager.cpp
 --- a/libs/binder/BackendUnifiedServiceManager.cpp
 +++ b/libs/binder/BackendUnifiedServiceManager.cpp
@@ -12,17 +22,15 @@ diff --git a/libs/binder/BackendUnifiedServiceManager.cpp b/libs/binder/BackendU
  #include <binder/RpcSession.h>
  #include <cutils/sockets.h>
  #include <sys/socket.h>
-@@ -527,16 +529,50 @@ static bool hasOutOfProcessServiceManager() {
+@@ -527,16 +529,44 @@ static bool hasOutOfProcessServiceManager() {
  #endif
  }
  
-+// Without kernel binder, the services a process adds to the UDS service manager are called back over this session:
-+// it takes as many calls at once as kernel binder's default thread pool.
++// As many calls at once as kernel binder's default thread pool.
 +static constexpr size_t kUdsServiceManagerIncomingThreads = 15;
-+// The service manager's uid (AID_SYSTEM): the identity of its own calls on that session.
 +static constexpr uid_t kUdsServiceManagerUid = 1000;
 +static std::atomic<bool> gHasUdsServiceManagerSession = false;
-+// The session and its root object (the service manager), set once before gHasUdsServiceManagerSession.
++// Set once before gHasUdsServiceManagerSession.
 +[[clang::no_destroy]] static sp<RpcSession> gUdsServiceManagerSession;
 +[[clang::no_destroy]] static sp<IBinder> gUdsServiceManagerRoot;
 +
@@ -37,14 +45,11 @@ diff --git a/libs/binder/BackendUnifiedServiceManager.cpp b/libs/binder/BackendU
      auto status = session->setupUnixDomainClient(kUdsServiceManagerName);
      if (status == OK) {
 -        return interface_cast<AidlServiceManager>(session->getRootObject());
-+        // Calls on this session come from the service manager, which forwards other processes' calls (apps) with
-+        // their caller's identity and sends the obituaries of the binders it forwards (patch 0001).
++        // The service manager forwards other processes' calls with their caller's identity.
 +        session->setCallerIdentity(0, kUdsServiceManagerUid);
 +        session->setTrustForwardedCaller(true);
 +        gUdsServiceManagerSession = session;
-+        // Every remote binder of this process comes over this session, so Parcels made from now on are crafted for
-+        // it: those of proxies written by hand for the kernel's binder, which fill their Parcel without naming the
-+        // target (Parcel::markForBinder), and those of Parcel.obtain() in AIDL proxies compiled into apps.
++        // Every remote binder of this process comes over this session.
 +        Parcel::setDefaultRpcSession(session);
 +        gUdsServiceManagerRoot = session->getRootObject();
 +        gHasUdsServiceManagerSession = true;
@@ -57,7 +62,6 @@ diff --git a/libs/binder/BackendUnifiedServiceManager.cpp b/libs/binder/BackendU
 +    if (!hasOutOfProcessServiceManager()) return nullptr;
 +    getBackendUnifiedServiceManager();
 +    if (!hasUdsServiceManagerSession()) return nullptr;
-+    // asked for by a Java process (BinderInternal.getContextObject, e.g. an app's ServiceManager)
 +    return gUdsServiceManagerRoot;
 +}
 +
@@ -67,15 +71,13 @@ diff --git a/libs/binder/BackendUnifiedServiceManager.cpp b/libs/binder/BackendU
 diff --git a/libs/binder/BackendUnifiedServiceManager.h b/libs/binder/BackendUnifiedServiceManager.h
 --- a/libs/binder/BackendUnifiedServiceManager.h
 +++ b/libs/binder/BackendUnifiedServiceManager.h
-@@ -176,6 +176,12 @@ private:
+@@ -176,6 +176,10 @@ private:
  };
  
  sp<BackendUnifiedServiceManager> getBackendUnifiedServiceManager();
-+// Whether this process reached its service manager over the UDS socket (no kernel binder), and serves calls there.
-+// Parcels made afterwards are crafted for that session (Parcel::setDefaultRpcSession).
++// Whether this process reached its service manager over the UDS socket and serves calls there.
 +bool hasUdsServiceManagerSession();
-+// Without kernel binder: the root object of that session (connected on first use), the process's context object; null
-+// where there is none.
++// The root object of that session, or null.
 +sp<IBinder> getUdsContextObject();
  
  android::binder::Status getInjectedAccessor(const std::string& name, android::os::Service* service);
@@ -91,13 +93,12 @@ diff --git a/libs/binder/IPCThreadState.cpp b/libs/binder/IPCThreadState.cpp
  #include "BinderObserver.h"
  #include "Utils.h"
  #include "binder_module.h"
-@@ -853,6 +854,11 @@ void IPCThreadState::processPostWriteDerefs()
+@@ -853,6 +854,10 @@ void IPCThreadState::processPostWriteDerefs()
  
  void IPCThreadState::joinThreadPool(bool isMain)
  {
 +    if (mProcess->mDriverFD < 0 && hasUdsServiceManagerSession()) {
-+        // No kernel binder: the calls to this process arrive on the threads of its UDS service manager session, so a
-+        // thread joining the pool stays without work, as it would with a driver that has none for it.
++        // Calls arrive on the threads of the UDS service manager session.
 +        for (;;) pause();
 +    }
      LOG_THREADPOOL("**** THREAD %p (PID %d) IS JOINING THE THREAD POOL\n", (void*)pthread_self(),
@@ -119,25 +120,22 @@ diff --git a/libs/binder/ProcessState.cpp b/libs/binder/ProcessState.cpp
  #include "BinderObserver.h"
  #include "Static.h"
  #include "Utils.h"
-@@ -182,6 +184,12 @@ sp<ProcessState> ProcessState::init(const char* driver, bool requireDefault) {
+@@ -182,6 +184,10 @@ sp<ProcessState> ProcessState::init(const char* driver, bool requireDefault) {
  
  sp<IBinder> ProcessState::getContextObject(const sp<IBinder>& /*caller*/)
  {
 +    if (mDriverFD < 0) {
-+        // No kernel binder: the context object is the service manager reached over the UDS socket (as handle 0 is
-+        // with the driver); it is a binder of that RPC session, with the session's stability.
 +        if (sp<IBinder> context = getUdsContextObject()) return context;
 +    }
 +
      sp<IBinder> context = getStrongProxyForHandle(0);
  
      if (context) {
-@@ -624,7 +632,8 @@ ProcessState::ProcessState(const char* driver)
+@@ -624,7 +630,7 @@ ProcessState::ProcessState(const char* driver)
      }
  
  #if defined(EXPECT_BINDER_OPEN_SUCCESS)
 -    LOG_ALWAYS_FATAL_IF(!opened.ok(),
-+    // Without kernel binder, a process that has the UDS service manager (RPC binder) goes on: its calls go over that.
 +    LOG_ALWAYS_FATAL_IF(!opened.ok() && access(ANDROID_SOCKET_DIR "/rpc_servicemanager", F_OK) != 0,
                          "Binder driver '%s' could not be opened. Error: %s. Terminating.",
                          driver, error.c_str());

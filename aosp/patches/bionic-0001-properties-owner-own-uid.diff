@@ -1,3 +1,10 @@
+bionic: property areas owned by the process' own uid
+
+In user namespaces with one uid, the area's maker and its readers have the
+same uid and nobody is root. Accept a property area owned by the process' own
+kernel uid as well as root's (the raw syscall, since getuid() of an app
+process reports its Android uid).
+
 diff --git a/libc/system_properties/prop_area.cpp b/libc/system_properties/prop_area.cpp
 --- a/libc/system_properties/prop_area.cpp
 +++ b/libc/system_properties/prop_area.cpp
@@ -9,13 +16,12 @@ diff --git a/libc/system_properties/prop_area.cpp b/libc/system_properties/prop_
  #include <sys/types.h>
  #include <sys/xattr.h>
  #include <unistd.h>
-@@ -114,7 +115,10 @@ prop_area* prop_area::map_fd_ro(const int fd) {
+@@ -114,7 +115,9 @@ prop_area* prop_area::map_fd_ro(const int fd) {
      return nullptr;
    }
  
 -  if ((fd_stat.st_uid != 0) || (fd_stat.st_gid != 0) ||
-+  // Root's, or (AHL: user namespaces with one uid, where the area's maker and its readers have the same uid and
-+  // nobody is root) the process's own as the kernel has it: getuid() of an app process reports its Android uid.
++  // Root's, or in a user namespace of one uid the process' own (getuid() may be an Android uid).
 +  if ((fd_stat.st_uid != 0 && fd_stat.st_uid != static_cast<uid_t>(syscall(__NR_getuid))) ||
 +      (fd_stat.st_gid != 0 && fd_stat.st_gid != static_cast<gid_t>(syscall(__NR_getgid))) ||
        ((fd_stat.st_mode & (S_IWGRP | S_IWOTH)) != 0) ||

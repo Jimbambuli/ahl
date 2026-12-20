@@ -1,3 +1,12 @@
+libbinder: an RPC server reads only its peer's data
+
+Without kernel binder a Unix socket connection identifies the caller by its
+credentials at connect() (SO_PEERCRED). A descriptor of it in another process
+(handed on, inherited by fork) would make that process' calls the peer's.
+With SO_PASSCRED each read returns one writer's data with its credentials; a
+server refuses data of any other process than the peer and ends the
+connection.
+
 diff --git a/libs/binder/RpcTransportRaw.cpp b/libs/binder/RpcTransportRaw.cpp
 --- a/libs/binder/RpcTransportRaw.cpp
 +++ b/libs/binder/RpcTransportRaw.cpp
@@ -9,16 +18,12 @@ diff --git a/libs/binder/RpcTransportRaw.cpp b/libs/binder/RpcTransportRaw.cpp
  
  #include <binder/RpcTransportRaw.h>
  
-@@ -34,10 +35,32 @@
+@@ -34,10 +35,28 @@
  using android::binder::borrowed_fd;
  using android::binder::unique_fd;
  
-+// AHL: what a server reads on a Unix socket connection is the data its peer wrote. Without the
-+// kernel's binder the connection identifies the caller (its credentials at connect(), SO_PEERCRED);
-+// a descriptor of it in another process (handed on, inherited by fork) would make that process'
-+// calls the peer's. With SO_PASSCRED each read returns one writer's data with that writer's
-+// credentials (the kernel never joins data of two writers in one read); data of any other process
-+// than the peer is refused and ends the connection. The pids are both as this process sees them.
++// A server reads on a Unix socket connection only what its peer wrote: the connection identifies
++// the caller, and a descriptor of it may be in another process.
 +static constexpr pid_t kNoPeerCheck = -1, kPeerUnknown = -2;
 +static pid_t peerToCheck(const android::RpcTransportFd& socket) {
 +    ucred c{};
@@ -43,7 +48,7 @@ diff --git a/libs/binder/RpcTransportRaw.cpp b/libs/binder/RpcTransportRaw.cpp
      status_t pollRead(void) override {
          uint8_t buf;
          ssize_t ret = TEMP_FAILURE_RETRY(
-@@ -77,7 +100,10 @@
+@@ -77,7 +96,10 @@
              const std::optional<SmallFunction<status_t()>>& altPoll,
              std::vector<std::variant<unique_fd, borrowed_fd>>* ancillaryFds) override {
          auto recv = [&](iovec* iovs, int niovs) -> ssize_t {
@@ -55,11 +60,11 @@ diff --git a/libs/binder/RpcTransportRaw.cpp b/libs/binder/RpcTransportRaw.cpp
          };
          return interruptableReadOrWrite(mSocket, fdTrigger, iovs, niovs, recv, "recvmsg", POLLIN,
                                          altPoll);
-@@ -86,25 +112,78 @@
+@@ -86,25 +108,77 @@
      bool isWaiting() override { return mSocket.isInPollingState(); }
  
  private:
-+    // binder::os::receiveMessageFromSocket with the writer's credentials (above)
++    // binder::os::receiveMessageFromSocket with the writer's credentials
 +    ssize_t receiveFromPeer(iovec* iovs, int niovs,
 +                            std::vector<std::variant<unique_fd, borrowed_fd>>* ancillaryFds) {
 +        constexpr size_t kMaxFds = 253; // OS_unix_base.cpp kMaxFdsPerMsg
@@ -107,13 +112,12 @@ diff --git a/libs/binder/RpcTransportRaw.cpp b/libs/binder/RpcTransportRaw.cpp
 +    }
 +
      android::RpcTransportFd mSocket;
-+    const pid_t mPeer; // the peer whose data is read (above), kNoPeerCheck: any writer's
++    const pid_t mPeer; // kNoPeerCheck: any writer's
  };
  
  // RpcTransportCtx with TLS disabled.
  class RpcTransportCtxRaw : public RpcTransportCtx {
  public:
-+    // AHL: peerOnly for a server's connections (RpcTransportRaw)
 +    explicit RpcTransportCtxRaw(bool peerOnly) : mPeerOnly(peerOnly) {}
      std::unique_ptr<RpcTransport> newTransport(android::RpcTransportFd socket,
                                                 FdTrigger*) const override {
@@ -140,13 +144,11 @@ diff --git a/libs/binder/RpcTransportRaw.cpp b/libs/binder/RpcTransportRaw.cpp
 diff --git a/libs/binder/RpcServer.cpp b/libs/binder/RpcServer.cpp
 --- a/libs/binder/RpcServer.cpp
 +++ b/libs/binder/RpcServer.cpp
-@@ -672,6 +672,11 @@
+@@ -672,6 +672,9 @@
      // the backlog is increased to a large number.
      // TODO(b/189955605): Once we create threads dynamically & lazily, the backlog can be reduced
      //  to 1.
-+    // AHL: the credentials of each writer on its connections (RpcTransportRaw reads only the peer's),
-+    // also of what a client writes before its connection is accepted: a connection made to a
-+    // listening socket with SO_PASSCRED has it from its start.
++    // SO_PASSCRED from the start of each connection, before it is accepted.
 +    const int passCred = 1;
 +    (void)setsockopt(socket_fd.get(), SOL_SOCKET, SO_PASSCRED, &passCred, sizeof(passCred));
      if (0 != TEMP_FAILURE_RETRY(listen(socket_fd.get(), 50 /*backlog*/))) {
