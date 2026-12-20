@@ -123,8 +123,11 @@ public final class Main extends Activity {
         }
 
         @Override public boolean onCapturedPointerEvent(MotionEvent e) {
-            log(String.format(java.util.Locale.ROOT, "captured %s source 0x%x x %.1f y %.1f buttons %d vscroll %.3f", MotionEvent.actionToString(e.getActionMasked()),
-                    e.getSource(), e.getX(), e.getY(), e.getButtonState(), e.getAxisValue(MotionEvent.AXIS_VSCROLL)));
+            // a relative mouse's motions batched into one event (InputConsumer, per frame) are its history: X and Y are their sums
+            float x = e.getX(), y = e.getY();
+            for (int h = 0; h < e.getHistorySize(); h++) { x += e.getHistoricalX(h); y += e.getHistoricalY(h); }
+            log(String.format(java.util.Locale.ROOT, "captured %s source 0x%x x %.1f y %.1f buttons %d vscroll %.3f history %d", MotionEvent.actionToString(e.getActionMasked()),
+                    e.getSource(), x, y, e.getButtonState(), e.getAxisValue(MotionEvent.AXIS_VSCROLL), e.getHistorySize()));
             return true;
         }
 
