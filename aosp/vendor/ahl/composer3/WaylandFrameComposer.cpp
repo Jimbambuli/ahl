@@ -493,6 +493,9 @@ struct WaylandFrameComposer::State {
     std::mutex mu;   // buffers, tasks, last; the event thread dispatches without it
     std::condition_variable released;
     std::map<ino_t, std::unique_ptr<Buffer>> buffers;
+    // every Buffer by its wl_buffer: the event thread finds a released one here, so a release that comes after its Buffer
+    // went (destroyed on the composer's thread while the event was being dispatched) finds none
+    std::map<wl_buffer*, Buffer*> byWl;
     Buffer* last = nullptr;   // the client target of the last frame; none if that frame had no layer in it
     std::map<int32_t, std::unique_ptr<Task>> tasks;
     std::map<int64_t, std::unique_ptr<Plane>> planes;   // by layer
@@ -855,6 +858,7 @@ struct WaylandFrameComposer::State {
     Buffer* import(std::map<ino_t, std::unique_ptr<Buffer>>* cache, const cros_gralloc_handle* ch, bool opaque);
     void update(Plane* p, Layer* layer, std::vector<std::pair<int64_t, Buffer*>>* replaced);
     void dropSurface(Plane* p);
+    void dropBuffer(Buffer* b);
     void dropBuffers(Plane* p);
     void commit(Task* t);
     void createToplevel(Task* t, const std::string& title, const std::string& appId, xdg_toplevel* parentOf = nullptr);
@@ -1008,13 +1012,15 @@ const zxdg_toplevel_decoration_v1_listener kDecoration = {decorationConfigure};
 
 // ---- buffers
 
-void bufferRelease(void* data, wl_buffer*) {
-    auto* b = static_cast<State::Buffer*>(data);
+void bufferRelease(void* data, wl_buffer* wl) {
+    auto* st = static_cast<State*>(data);
     {
-        std::scoped_lock l(b->st->mu);
-        b->busy = false;
+        std::scoped_lock l(st->mu);
+        auto b = st->byWl.find(wl);
+        if (b == st->byWl.end()) return;
+        b->second->busy = false;
     }
-    b->st->released.notify_all();
+    st->released.notify_all();
 }
 const wl_buffer_listener kBuffer = {bufferRelease};
 
@@ -3176,7 +3182,8 @@ State::Buffer* State::import(std::map<ino_t, std::unique_ptr<Buffer>>* cache, co
     b->wl = zwp_linux_buffer_params_v1_create_immed(params, static_cast<int32_t>(ch->width), static_cast<int32_t>(ch->height),
                                                     opaque ? opaqueFormat(ch->format) : ch->format, 0);
     zwp_linux_buffer_params_v1_destroy(params);
-    wl_buffer_add_listener(b->wl, &kBuffer, b.get());
+    byWl[b->wl] = b.get();
+    wl_buffer_add_listener(b->wl, &kBuffer, this);
     return b.get();
 }
 
@@ -3192,8 +3199,13 @@ void State::dropSurface(Plane* p) {
     p->dirty = true;
 }
 
+void State::dropBuffer(Buffer* b) {
+    byWl.erase(b->wl);
+    wl_buffer_destroy(b->wl);
+}
+
 void State::dropBuffers(Plane* p) {
-    for (auto& [inode, b] : p->buffers) wl_buffer_destroy(b->wl);
+    for (auto& [inode, b] : p->buffers) dropBuffer(b.get());
     p->buffers.clear();
     p->current = p->attached = nullptr;
 }
@@ -3815,7 +3827,7 @@ HWC3::Error WaylandFrameComposer::presentDisplay(
                 ++it;
                 continue;
             }
-            wl_buffer_destroy(b->wl);
+            s.dropBuffer(b);
             it = p->buffers.erase(it);
         }
     }
