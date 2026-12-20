@@ -335,6 +335,7 @@ final class SystemServices {
         });
         steps.put("sensornotification", () -> ssm.startService(com.android.server.SensorNotificationService.class));
         steps.put("certblocklister", () -> new com.android.server.CertBlocklister(ctx));
+        steps.put("restrictions", () -> ssm.startService(com.android.server.restrictions.RestrictionsManagerService.class));
         steps.put("mediasession", () -> ssm.startService(com.android.server.media.MediaSessionService.class));
         steps.put("mediarouter", () -> {
             mediaRouter = new com.android.server.media.MediaRouterService(ctx);

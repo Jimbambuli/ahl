@@ -31,6 +31,7 @@ seen() { views "$P/" | grep -q " id/$1 "; }   # VIEW: shown in AHL Settings' win
 waitany() { local i; for i in $(seq $(( ${2:-10} * 5 ))); do views . | grep -qE " (android:)?id/$1 " && return 0; sleep 0.2; done; return 1; }   # VIEW [S]: in any window (a dialog's)
 waitview() { local i; for i in $(seq $(( ${2:-10} * 5 ))); do seen $1 && return 0; sleep 0.2; done; return 1; }   # VIEW [S]
 frame() { dumpsys window windows | awk -v p="$P/" 'index($0, "Window #") {f = index($0, p) > 0} f && match($0, / frame=\[-?[0-9]+,-?[0-9]+\]\[-?[0-9]+,-?[0-9]+\]/) {s = substr($0, RSTART + 8, RLENGTH - 9); gsub(/[^-0-9]+/, " ", s); print s; exit}'; }
+focused() { dumpsys window 2> /dev/null | grep -m1 'mCurrentFocus='; }   # the window with Android's focus
 top() { dumpsys activity activities 2> /dev/null | grep -m1 -E 'topResumedActivity|ResumedActivity' | grep -oE 'u0 [^ /]+' | cut -c4-; }   # the resumed activity's package
 shot() {   # NAME: the screen cut to the window (KWin's place differs from Android's frame)
   spectacle -b -n -f -o $O/full-$1.png > /dev/null 2>&1
@@ -79,6 +80,8 @@ link() {   # VIEW PACKAGE-REGEX: the row's page starts and draws, Back returns
   for i in $(seq 100); do t=$(top); echo "$t" | grep -qxE "$2" && break; sleep 0.2; done
   for i in $(seq 100); do tail -n +$((n + 1)) <(grep -a 'ActivityTaskManager: Displayed ' $L) | grep -qE "Displayed $2/" && break; sleep 0.2; done
   sleep 0.5; shot link-$1; key 4; for i in $(seq 50); do b=$(top); [ "$b" = $P ] && break; sleep 0.2; done
+  # the next tap only once AHL Settings' window has the focus again (Android's page's window may still be closing: R38)
+  for i in $(seq 50); do focused | grep -q "$P/" && break; sleep 0.2; done
   tail -n +$((n + 1)) <(grep -a 'ActivityTaskManager: Displayed ' $L) | grep -qE "Displayed $2/" && t="$t drawn"
   echo "$1: started $t, back $b" >> $O/links.txt
   [ "$b" = $P ] || { key 4; sleep 1; }

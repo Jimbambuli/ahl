@@ -199,7 +199,8 @@ final class StandIns {
      *  TrafficStats.UNSUPPORTED (-1, no traffic accounting without BPF), getUidStatsForTransport an empty NetworkStats (no
      *  traffic counted: BatteryStats asks for the Wi-Fi uids' traffic when the device has Wi-Fi), incrementOperationCount
      *  with NetworkStatsService's checks and nothing counted (DownloadProvider's DownloadThread counts each download: the
-     *  counts would only show in the stats, which there are none of). Every other call as a stand-in */
+     *  counts would only show in the stats, which there are none of), openSession and openSessionForUsageStats a session
+     *  over no recorded traffic (NetstatsSession). Every other call as a stand-in */
     /** the networks ConnectivityService gives netd, before it tells anyone of them, for ahl_resolv (resolv_device.c):
      *  /data/misc/net/networks, "default NETID" if there is one, then "NETID IFINDEX" (0: no interface here) per network */
     static final class Netd extends StandIn {
@@ -256,6 +257,15 @@ final class StandIns {
         Netstats(String descriptor, java.util.Set<String> zero) { super("netstats", descriptor, zero); this.descriptor = descriptor; }
         @Override protected boolean onTransact(int code, android.os.Parcel data, android.os.Parcel reply, int flags) throws android.os.RemoteException {
             String m = method(descriptor, code);
+            if (m.equals("openSession") || m.equals("openSessionForUsageStats")) {   // as NetworkStatsService: no checks to open one
+                data.enforceInterface(descriptor);
+                String pkg = null;
+                if (m.equals("openSessionForUsageStats")) { data.readInt(); pkg = data.readString(); }
+                if (SEEN.add("netstats/" + m)) D.log("stand-in: netstats " + m + " from uid " + getCallingUid() + ": a session without traffic");
+                reply.writeNoException();
+                reply.writeStrongBinder(new NetstatsSession(pkg));
+                return true;
+            }
             if (m.equals("incrementOperationCount")) {   // NetworkStatsService.incrementOperationCount's checks
                 data.enforceInterface(descriptor);
                 int uid = data.readInt(), tag = data.readInt(), count = data.readInt();
@@ -285,6 +295,42 @@ final class StandIns {
                 return true;
             } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
         }
+    }
+
+    /** a session of NetworkStatsService with nothing recorded (no counting without its BPF programs, AHL 8.3 §9): its
+     *  answers before the first poll, with its checks (enforceTemplatePermissions, tags of another uid) */
+    static final class NetstatsSession extends android.net.INetworkStatsSession.Stub {
+        private static final long NET_BUCKET = 3600_000L, UID_BUCKET = 2 * 3600_000L;
+        private final String pkg;
+        NetstatsSession(String pkg) { this.pkg = pkg; }
+        private void check(android.net.NetworkTemplate t) {
+            if (t.getWifiNetworkKeys().isEmpty() || t.getMatchRule() == android.net.NetworkTemplate.MATCH_TEST) return;
+            int u = getCallingUid();   // LocationPermissionChecker.checkCallersLocationPermission: the permission, then the app op
+            if (SystemServices.ctx.checkPermission(android.Manifest.permission.ACCESS_FINE_LOCATION, -1, u) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                    || SystemServices.ctx.getSystemService(android.app.AppOpsManager.class).noteOpNoThrow(android.app.AppOpsManager.OPSTR_FINE_LOCATION, u, pkg, null, null) != android.app.AppOpsManager.MODE_ALLOWED)
+                throw new SecurityException("Access fine location is required when querying with wifi network keys, make sure the app has the necessary permissions and the location toggle is on.");
+        }
+        private static android.net.NetworkStats network(long start, long end) {
+            android.net.NetworkStats s = new android.net.NetworkStats(end - start, 1);
+            return s.insertEntry(new android.net.NetworkStats.Entry(android.net.NetworkStats.IFACE_ALL, android.net.NetworkStats.UID_ALL,
+                    android.net.NetworkStats.SET_ALL, android.net.NetworkStats.TAG_NONE, android.net.NetworkStats.METERED_ALL,
+                    android.net.NetworkStats.ROAMING_ALL, android.net.NetworkStats.DEFAULT_NETWORK_ALL, 0, 0, 0, 0, 0));
+        }
+        @Override public android.net.NetworkStats getDeviceSummaryForNetwork(android.net.NetworkTemplate t, long start, long end) { check(t); return network(start, end); }
+        @Override public android.net.NetworkStats getSummaryForNetwork(android.net.NetworkTemplate t, long start, long end) { check(t); return network(start, end); }
+        @Override public android.net.NetworkStatsHistory getHistoryForNetwork(android.net.NetworkTemplate t, int fields) { check(t); return new android.net.NetworkStatsHistory(NET_BUCKET, 0, fields); }
+        @Override public android.net.NetworkStatsHistory getHistoryIntervalForNetwork(android.net.NetworkTemplate t, int fields, long start, long end) { check(t); return new android.net.NetworkStatsHistory(NET_BUCKET, 0, fields); }
+        @Override public android.net.NetworkStats getSummaryForAllUid(android.net.NetworkTemplate t, long start, long end, boolean tags) { check(t); return new android.net.NetworkStats(end - start, 0); }
+        @Override public android.net.NetworkStats getTaggedSummaryForAllUid(android.net.NetworkTemplate t, long start, long end) { check(t); return new android.net.NetworkStats(end - start, 0); }
+        @Override public android.net.NetworkStatsHistory getHistoryForUid(android.net.NetworkTemplate t, int u, int set, int tag, int fields) { check(t); return new android.net.NetworkStatsHistory(UID_BUCKET, 0, fields); }
+        @Override public android.net.NetworkStatsHistory getHistoryIntervalForUid(android.net.NetworkTemplate t, int u, int set, int tag, int fields, long start, long end) {
+            check(t);
+            if (tag != android.net.NetworkStats.TAG_NONE && u != getCallingUid())
+                throw new SecurityException("Calling package " + pkg + " cannot access tag information from a different uid");
+            return new android.net.NetworkStatsHistory(UID_BUCKET, 0, fields);
+        }
+        @Override public int[] getRelevantUids() { return new int[0]; }
+        @Override public void close() { }
     }
 
     /** installd as far as the services need it (AHL draft 7.2 §4: IInstalld minimal answer, app data without chown). An app's

@@ -283,21 +283,25 @@ build() {
   (cd $W/nbapk && $JDK/bin/jar -u -M -f $W/nbtest.apk lib)
   # where an app's library is when it asks to load it from its APK (io.github.jimbambuli.ahl.libdir, tests/smoke/nblibs.sh):
   # extractNativeLibs=false, the library stored uncompressed (apksigner aligns it to the page). libdir_base and its ABI split
-  # libdir_arm64 (arm64 only), version 2 of both (libdir2*), and io.github.jimbambuli.ahl.libdirx with an x86_64 library only
+  # libdir_arm64 (arm64 only), version 2 of both (libdir2*), and io.github.jimbambuli.ahl.libdirx with an x86_64 library only;
+  # io.github.jimbambuli.ahl.libdirxe as libdirx with extractNativeLibs=true. Both x86_64 ones with libprobe (Main's System.load)
   mkdir -p $W/ldcls $W/lddex
   $JDK/bin/javac --release 11 -nowarn -cp $S/android.jar -d $W/ldcls $(find $R/tests/apps/libdirtest/src -name '*.java')
   $JDK/bin/java -cp $S/r8.jar com.android.tools.r8.D8 --min-api 29 --lib $S/android.jar --output $W/lddex $(find $W/ldcls -name '*.class')
   sed 's/package="io.github.jimbambuli.ahl.libdir"/package="io.github.jimbambuli.ahl.libdirx"/; s/label="Libdir"/label="Libdirx"/' \
     $R/tests/apps/libdirtest/AndroidManifest.xml > $W/libdirx.xml
-  for v in 1:libdir_base:AndroidManifest.xml 2:libdir2_base:AndroidManifest.xml 1:libdir_arm64:split.xml 2:libdir2_arm64:split.xml 1:libdirx:x; do
-    IFS=: read v n m <<< $v; [ $m = x ] && m=$W/libdirx.xml || m=$R/tests/apps/libdirtest/$m
+  sed 's/\.libdirx"/.libdirxe"/; s/label="Libdirx"/label="Libdirxe"/; s/extractNativeLibs="false"/extractNativeLibs="true"/' $W/libdirx.xml > $W/libdirxe.xml
+  for v in 1:libdir_base:AndroidManifest.xml 2:libdir2_base:AndroidManifest.xml 1:libdir_arm64:split.xml 2:libdir2_arm64:split.xml 1:libdirx:x 1:libdirxe:x; do
+    IFS=: read v n m <<< $v; [ $m = x ] && m=$W/$n.xml || m=$R/tests/apps/libdirtest/$m
     $AAPT2 link --manifest $m -I $S/android.jar --version-code $v --version-name $v.0 --replace-version -o $W/$n.apk
-    case $n in *_base|libdirx) (cd $W/lddex && $JDK/bin/jar -u -M -f $W/$n.apk classes.dex);; esac
-    case $n in *_base) continue;; libdirx) a=x86_64:x86_64:x86;; *) a=arm64-v8a:aarch64:arm64;; esac
+    case $n in *_base|libdirx*) (cd $W/lddex && $JDK/bin/jar -u -M -f $W/$n.apk classes.dex);; esac
+    case $n in *_base) continue;; libdirx*) a=x86_64:x86_64:x86;; *) a=arm64-v8a:aarch64:arm64;; esac
     IFS=: read a t k <<< $a; mkdir -p $W/ld-$n/lib/$a
     $CL --target=$t-linux-android29 -O2 -Wall -Werror -fPIC -shared -nostdlib -nostdlibinc -fuse-ld=lld -isystem $BI/include -isystem $BI/kernel/uapi \
       -isystem $BI/kernel/uapi/asm-$k -isystem $X/libnativehelper/include_jni -DLIBDIR_VERSION="\"v$v\"" -o $W/ld-$n/lib/$a/liblibdir.so \
       $R/tests/apps/libdirtest/jni/libdir.c || return 1
+    case $n in libdirx*) $CL --target=$t-linux-android29 -O2 -Wall -Werror -fPIC -shared -nostdlib -fuse-ld=lld -o $W/ld-$n/lib/$a/libprobe.so \
+      $R/tests/apps/libdirtest/jni/probe.c || return 1;; esac
     (cd $W/ld-$n && $JDK/bin/jar -u -0 -M -f $W/$n.apk lib)
   done
   # a test's shell commands (io.github.jimbambuli.ahl.shell, its instrumentation; io.github.jimbambuli.ahl.shell2, another app:
@@ -430,7 +434,7 @@ build() {
     [ "$n" = 3 ] && sed -i -e 's/package="io.github.jimbambuli.ahl.dev3"/package="io.github.jimbambuli.ahl.dev03"/' -e 's/android:label="Devtest"/android:label="Devthree"/' -e 's/ahldev"/ahldev3"/' $W/dev$n.xml
     $AAPT2 link --manifest $W/dev$n.xml -I $S/android.jar -o $W/dev$n.apk $W/vres.zip; (cd $W/vdex && $JDK/bin/jar -u -M -f $W/dev$n.apk classes.dex)
   done
-  for a in hello prov systest evtest screentest mediatest camtest camtest2 casttest textest gesturetest gamepad senstest loctest usbtest permtest gmstest fakegms hwtest sharetest isotest isoapp isoapp2 isoshare isoshare2 pidtest apprun contract idtest nbtest libdir_base libdir_arm64 libdir2_base libdir2_arm64 libdirx ndktest nattest surf surf2 win mod mod2 shell shell2 files files2 pim pim2 af a11y bt bt2 bt3 dev dev2 dev3 st st2 st3 ststarter st_arm st_old st_files st_files28 st_groups st_dbg hellooverlay systest28 wifioff audtest perftest; do   # signed (AOSP test key): the PackageManager verifies certificates as at install
+  for a in hello prov systest evtest screentest mediatest camtest camtest2 casttest textest gesturetest gamepad senstest loctest usbtest permtest gmstest fakegms hwtest sharetest isotest isoapp isoapp2 isoshare isoshare2 pidtest apprun contract idtest nbtest libdir_base libdir_arm64 libdir2_base libdir2_arm64 libdirx libdirxe ndktest nattest surf surf2 win mod mod2 shell shell2 files files2 pim pim2 af a11y bt bt2 bt3 dev dev2 dev3 st st2 st3 ststarter st_arm st_old st_files st_files28 st_groups st_dbg hellooverlay systest28 wifioff audtest perftest; do   # signed (AOSP test key): the PackageManager verifies certificates as at install
     $JDK/bin/java -jar $APKSIGNER sign --key $TESTKEY.pk8 --cert $TESTKEY.x509.pem $W/$a.apk; done
   for a in st_key st2_key bt4; do $JDK/bin/java -jar $APKSIGNER sign --key $PLATKEY.pk8 --cert $PLATKEY.x509.pem $W/$a.apk; done
   # WebView test app (web.apk)
@@ -457,7 +461,7 @@ build() {
   for a in m o; do $AAPT2 link --manifest $W/x$a.xml -I $S/android.jar -o $W/x$a.apk --split $W/x${a}_de.apk:de $W/xres.zip; (cd $W/xdex && $JDK/bin/jar -u -M -f $W/x$a.apk classes.dex); mv $W/x$a.apk $W/split_$a.apk; done
   for a in split split_de split_m split_o; do $JDK/bin/java -jar $APKSIGNER sign --key $TESTKEY.pk8 --cert $TESTKEY.x509.pem $W/$a.apk; done
   mv $W/split.apk $W/split_{de,m,o}.apk $OUT/
-  mv $W/surf.apk $W/surf2.apk $W/win.apk $W/hello.apk $W/prov.apk $W/systest.apk $W/evtest.apk $W/screentest.apk $W/mediatest.apk $W/work.apk $W/camtest.apk $W/camtest2.apk $W/casttest.apk $W/textest.apk $W/gesturetest.apk $W/gamepad.apk $W/senstest.apk $W/loctest.apk $W/usbtest.apk $W/permtest.apk $W/gmstest.apk $W/fakegms.apk $W/web.apk $W/hwtest.apk $W/sharetest.apk $W/isotest.apk $W/isoapp.apk $W/isoapp2.apk $W/isoshare.apk $W/isoshare2.apk $W/appzygote-abi0.so $W/appzygote-abi5.so $W/pidtest.apk $W/apprun.apk $W/contract.apk $W/idtest.apk $W/nbtest.apk $W/libdir_base.apk $W/libdir_arm64.apk $W/libdir2_base.apk $W/libdir2_arm64.apk $W/libdirx.apk $W/ndktest.apk $W/nattest.apk $W/st.apk $W/st2.apk $W/st3.apk $W/ststarter.apk $W/st_arm.apk $W/st_old.apk $W/st_files.apk $W/st_files28.apk $W/st_groups.apk $W/st_dbg.apk $W/st_key.apk $W/st2_key.apk $W/mod.apk $W/mod2.apk $W/shell.apk $W/shell2.apk $W/files.apk $W/files2.apk $W/pim.apk $W/pim2.apk $W/af.apk $W/a11y.apk $W/bt.apk $W/bt2.apk $W/bt3.apk $W/bt4.apk $W/dev.apk $W/dev2.apk $W/dev3.apk $W/hellooverlay.apk $W/systest28.apk $W/wifioff.apk $W/audtest.apk $W/perftest.apk $OUT/
+  mv $W/surf.apk $W/surf2.apk $W/win.apk $W/hello.apk $W/prov.apk $W/systest.apk $W/evtest.apk $W/screentest.apk $W/mediatest.apk $W/work.apk $W/camtest.apk $W/camtest2.apk $W/casttest.apk $W/textest.apk $W/gesturetest.apk $W/gamepad.apk $W/senstest.apk $W/loctest.apk $W/usbtest.apk $W/permtest.apk $W/gmstest.apk $W/fakegms.apk $W/web.apk $W/hwtest.apk $W/sharetest.apk $W/isotest.apk $W/isoapp.apk $W/isoapp2.apk $W/isoshare.apk $W/isoshare2.apk $W/appzygote-abi0.so $W/appzygote-abi5.so $W/pidtest.apk $W/apprun.apk $W/contract.apk $W/idtest.apk $W/nbtest.apk $W/libdir_base.apk $W/libdir_arm64.apk $W/libdir2_base.apk $W/libdir2_arm64.apk $W/libdirx.apk $W/libdirxe.apk $W/ndktest.apk $W/nattest.apk $W/st.apk $W/st2.apk $W/st3.apk $W/ststarter.apk $W/st_arm.apk $W/st_old.apk $W/st_files.apk $W/st_files28.apk $W/st_groups.apk $W/st_dbg.apk $W/st_key.apk $W/st2_key.apk $W/mod.apk $W/mod2.apk $W/shell.apk $W/shell2.apk $W/files.apk $W/files2.apk $W/pim.apk $W/pim2.apk $W/af.apk $W/a11y.apk $W/bt.apk $W/bt2.apk $W/bt3.apk $W/bt4.apk $W/dev.apk $W/dev2.apk $W/dev3.apk $W/hellooverlay.apk $W/systest28.apk $W/wifioff.apk $W/audtest.apk $W/perftest.apk $OUT/
   cp $R/broker/box.sh $R/broker/device-world.sh $R/broker/render-server.sh $R/tests/smoke/device.sh $R/broker/layout.sh $R/tests/smoke/dexopt.sh $R/broker/ahl $R/data/system-services.txt $OUT/
   # the smoke parts' scripts and helpers (files= of tests/smoke/parts/*.part); device and dexopt run before the parts
   cp $(sed -n 's/^files="\(.*\)"/\1/p' $R/tests/smoke/parts/*.part | tr ' ' '\n' | grep . | LC_ALL=C sort -u | sed "s#^#$R/tests/smoke/#") $OUT/

@@ -179,6 +179,8 @@ step companion          :2670-2674 CompanionDeviceManagerService (FEATURE_COMPAN
 #                       android.software.companion_device_setup.xml): an app's CompanionDeviceManager; the dialog of an
 #                       association request is the system app CompanionDeviceManager's, which finds the devices with the
 #                       world's Bluetooth (and Wi-Fi) as any app does
+step restrictions       :2694-2696 RestrictionsManagerService: an app's RestrictionsManager (getSystemService(RESTRICTIONS_SERVICE)
+#                       was null: Chrome's policy loader ended it, hasRestrictionsProvider; Settings' Wi-Fi page under W1 asks it too)
 step mediasession       startOtherServices MediaSessionService
 step mediarouter        :2744-2751 MediaRouterService (MediaProjectionManagerService's constructor registers with it), its systemRunning at "ready" (:3538-3542)
 step biometric          :2754-2787 BiometricService and AuthService (BiometricManager, BiometricPrompt, KeyguardManager's checks);
@@ -247,5 +249,5 @@ standin suspend_control android.system.suspend.ISuspendControlService zero:*   a
 standin suspend_control_internal android.system.suspend.internal.ISuspendControlServiceInternal zero:*   as above (PowerManagerService's
 #                       enableAutoSuspend waits for it without a time limit, holding its lock)
 standin netd android.net.INetd zero:*   netd as a minimal answer from NetworkManager (draft 7.1 §4), not built yet; StandIns.Netd: the networks ConnectivityService gives it, for ahl_resolv
-standin netstats android.net.INetworkStatsService zero:registerUsageCallback,noteUidForeground,notifyNetworkStatus,advisePersistThreshold,setStatsProviderWarningAndLimitAsync   NetworkStatsService lives in service-connectivity (C1); StandIns.Netstats
+standin netstats android.net.INetworkStatsService zero:registerUsageCallback,noteUidForeground,notifyNetworkStatus,advisePersistThreshold,setStatsProviderWarningAndLimitAsync   NetworkStatsService lives in service-connectivity (C1); StandIns.Netstats (its sessions: no recorded traffic, StandIns.NetstatsSession)
 standin android.service.gatekeeper.IGateKeeperService android.service.gatekeeper.IGateKeeperService zero:getSecureUserId,clearSecureUserId,reportDeviceSetupComplete   no credential of user 0 (gate Keystore)

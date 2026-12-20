@@ -25,7 +25,7 @@ render_server() {
     $AHL_TREE/broker/spawn - - --retry flatpak-spawn --sandbox --watch-bus --no-network --sandbox-flag=share-gpu --forward-fd=200 \
       $(ahl_expose $d) $(ahl_expose $vc) $(printf -- '--env=%s ' "${ve[@]}") /bin/bash -c "echo >&200; cd $d
         trap 'kill -KILL -1' EXIT INT TERM HUP; $AHL_TREE/broker/spawn - - $vn/bin/virgl_test_server --venus --no-virgl --socket-path=vtest 200>&- &
-        read -r -u 200 & wait -n" > $d/server.log 2>&1 &
+        read -r -u 200 2> /dev/null & wait -n" > $d/server.log 2>&1 &
   fi
   for i in $(seq 100); do [ -S $d/vtest ] && return 0; sleep 0.05; done
   echo "render server $d: no socket: $(tail -3 $d/server.log)" >&2; return 1
