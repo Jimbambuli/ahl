@@ -138,18 +138,22 @@ tid() { grep -oE "ActivityRecord\{[^}]*$1[^}]* t[0-9]+\}" $2 | grep -oE "t[0-9]+
 starter --es cmd permpage; swait $SL $SN "ST permpage started" 10; sleep 3; $CLI shell dumpsys activity activities > $O/permpage.txt 2>&1
 chk "the permissions page of an app opens in the starter's task" 'T1=$(tid ManagePermissionsActivity $O/permpage.txt) && [ -n "$T1" ] && [ "$T1" = "$(tid ahl.st.Starter $O/permpage.txt)" ]'
 $CLI $P -- --es cmd kill > /dev/null; sleep 2; $CLI $P > /dev/null; sleep 3
-SN=$(new $SL); $CLI $P -- --es cmd exit > /dev/null
-chk "APP_ENDED: exit code" 'swait $SL $SN "ST ended io.github.jimbambuli.ahl.st code 3 signal -1 logs true" 15'
-starter --es cmd logs; chk "open_logs: its folder on the desktop" 'for i in $(seq 50); do grep -q "OpenDirectory .*/log/io.github.jimbambuli.ahl.st.log same=True" $O/portal.log && break; sleep 0.1; done; grep -q "OpenDirectory .*/log/io.github.jimbambuli.ahl.st.log same=True" $O/portal.log'
-$CLI $P > /dev/null; SN=$(new $SL); $CLI $P -- --es cmd kill > /dev/null
-chk "APP_ENDED: signal" 'swait $SL $SN "ST ended io.github.jimbambuli.ahl.st code 137 signal 9" 15'
+# the starter is told of a crash only (ApplicationExitInfo's reason, AppEnds): an exit status of the app's own and a SIGKILL
+# to itself (as a Unity game quits) are none; an exception it does not catch and SIGSEGV are
+SN=$(new $SL); n=$(new $BL); $CLI $P -- --es cmd exit > /dev/null
+chk "the app's own exit status: no crash told" 'swait $BL $n "process $P pid [0-9]* ended: reason [0-9]* status 3 .*: no crash" 15 && ! since $SL $SN | grep -q "ST ended"'
+$CLI $P > /dev/null; SN=$(new $SL); n=$(new $BL); $CLI $P -- --es cmd kill > /dev/null
+chk "its SIGKILL to itself: no crash told" 'swait $BL $n "process $P pid [0-9]* ended: reason [0-9]* status 9 .*: no crash" 15 && ! since $SL $SN | grep -q "ST ended"'
 $CLI $P > /dev/null; SN=$(new $SL); $CLI $P -- --es cmd crash > /dev/null
-chk "APP_ENDED: exception" 'swait $SL $SN "ST ended io.github.jimbambuli.ahl.st code 10 signal -1" 15'
+chk "APP_ENDED: exception (reason crash)" 'swait $SL $SN "ST ended io.github.jimbambuli.ahl.st crash code 10 signal -1 logs true" 15'
+starter --es cmd logs; chk "open_logs: its folder on the desktop" 'for i in $(seq 50); do grep -q "OpenDirectory .*/log/io.github.jimbambuli.ahl.st.log same=True" $O/portal.log && break; sleep 0.1; done; grep -q "OpenDirectory .*/log/io.github.jimbambuli.ahl.st.log same=True" $O/portal.log'
+$CLI $P > /dev/null; SN=$(new $SL); $CLI $P -- --es cmd segv > /dev/null
+chk "APP_ENDED: SIGSEGV (reason native)" 'swait $SL $SN "ST ended io.github.jimbambuli.ahl.st native code 139 signal 11" 15'
 $CLI shell config put $P debug > /dev/null
 $CLI shell grant $P android.permission.CAMERA; n=$(new $L); $CLI $P > /dev/null; swait $L $n 'camera true' 15; SN=$(new $SL)
 # an app with permission definitions of its own comes and goes (PermissionManagerServiceImpl: onPackageInstalled and
 # onPackageRemoved restore every package's permission state): the decisions of the other apps stay
-$CLI --install $B/work.apk > $O/work.txt 2>&1; $CLI --remove io.github.jimbambuli.ahl.work --purge >> $O/work.txt 2>&1; n=$(new $SL); $CLI $P -- --es cmd exit > /dev/null; swait $SL $n "ST ended $P" 15
+$CLI --install $B/work.apk > $O/work.txt 2>&1; $CLI --remove io.github.jimbambuli.ahl.work --purge >> $O/work.txt 2>&1; n=$(new $BL); $CLI $P -- --es cmd exit > /dev/null; swait $BL $n "process $P pid [0-9]* ended" 15
 n=$(new $L); $CLI $P > /dev/null
 chk "a granted permission stays while an app with own permissions is installed and removed" 'swait $L $n "ST create .*camera true" 15'
 SN=$(new $SL)

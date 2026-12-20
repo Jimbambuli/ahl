@@ -454,3 +454,34 @@ right below it: listing, reading and running a program of it are refused (EACCES
 (Venus, `/vendor`) and linker are the device world's (Flatpak cases web, win, arm64win and starter). Named limits: `stat`,
 `access` and `readlink` of a name in `/usr` are not covered (Landlock has no right for them); without Landlock ABI 2 an app
 reaches `/usr` as before. `/run/host/fonts` (the host's fonts, SF1) stays, as before.
+
+## Windows as on a desktop of Android, sound per app (round R52, 20.12.2026)
+
+- An app that is not resizable (resizeableActivity false, a fixed orientation: a game as Unity builds one) is a window of the
+  desktop. AOSP's freeform launch maximizes such an app when its orientation is the display's (TaskLaunchParamsModifier
+  "unresizable-forced-maximize"); `ahl.DesktopTasks` moves it into a window as AOSP 16's desktop windowing does
+  (freeform, 75 % of the display). Sized by the user, WindowManager keeps the app's own size and scales it into the window,
+  letterboxed (size compatibility mode); the input follows the scale. `config_supportsNonResizableMultiWindow` 1: also on
+  a display under 600 dp.
+- Fullscreen: F11 in a window (the key is the desktop's) and the desktop's own (KWin's window menu). Android's immersive
+  mode stays the app's.
+- Per app (AHL Settings, App details "Window"): a phone's or a tablet's screen, upright or across (412 x 732 or
+  1280 x 800 dp as ChromeOS' modes; a fixed size, a smaller density where the display has no room for it), fullscreen at the
+  start, the size remembered (on by default). **Open:** the place. Wayland leaves it to the desktop; xdg-session-management-v1
+  (KWin 6.8, Mutter 51; the bridge has it) restores more than the place under Mutter (a window minimized when it closed comes
+  minimized), so the broker does not ask for it (a design question).
+- An app that is not resizable scales up into a larger window too (frameworks-base-0045: AOSP does it in desktop mode only;
+  AOSP's desktop mode itself changed the windows' first sizes and focus).
+- Picture-in-picture (`android.software.picture_in_picture`; with PiP2 of the release the entry is the shell's:
+  frameworks-base-0044 lets the fallback transition player move the activity to a pinned task): the pinned task at the display's bottom right as WMShell
+  places it; under KWin a layer of the desktop above the windows (zwlr_layer_shell_v1), Android's controls drawn by
+  `ahl.WindowBar` (the app's actions, close, the full window). **Named limit:** GNOME (Mutter) has no layers: there the
+  window is a toplevel, above the others only with the user's "Always on Top" of its window menu.
+- An app's window of no task that is neither focusable nor touchable (a screen filter): under KWin a layer above everything
+  (owner's decision of 20.12.2026), never activated, no entry in the task bar; under Mutter the toplevel as before.
+- Sound per app: each app's stream is a client of the sound server of its own, named as the app on the desktop
+  (application.name: its desktop entry's name, application.id: its windows' app id, its icon's name), so the desktop's mixer
+  lists and mutes it per app and Plasma's task manager puts it on the app's window (by the name; the portal app id and the pid
+  do not tell the world's apps apart). Android's own volume stays. **Named limit (Flatpak):** PipeWire gives every client of
+  the Flatpak the portal app id io.github.Jimbambuli.AHL (module-access); Plasma's task manager matches that id first, so
+  AHL Settings' window (that app id) shows the sound of all apps as well; an app's window shows its own.

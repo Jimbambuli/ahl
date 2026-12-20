@@ -97,13 +97,17 @@ std::string deviceOf(const std::vector<AudioDevice>& devices) {
     return device;
 }
 
-// On an app bus: the node of the app the broker routes there now, "UID:PACKAGE"; "" elsewhere
+// On an app bus: the app the broker routes there now, "UID:PACKAGE", with its names on the desktop after a line feed
+// ("\nAPPID\nNAME\nICON", AppBuses) where the broker told them; "" elsewhere
 std::string appOf(const std::vector<AudioDevice>& devices) {
     std::string app;
     for (const auto& d : devices) {
         if (d.type.type != AudioDeviceType::OUT_BUS || d.address.getTag() != AudioDeviceAddress::Tag::id) continue;
         if (const int32_t uid = ahl::appOfBus(d.address.get<AudioDeviceAddress::Tag::id>()); uid >= 0) {
             app = std::to_string(uid) + ":" + ahl::packageOfUid(uid);
+            if (const std::string label = ahl::labelOfBus(d.address.get<AudioDeviceAddress::Tag::id>()); !label.empty()) {
+                app += "\n" + label;
+            }
         }
     }
     return app;

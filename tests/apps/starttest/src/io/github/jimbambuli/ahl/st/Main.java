@@ -91,6 +91,7 @@ public class Main extends Activity {
             case "crash": v.postDelayed(() -> { throw new IllegalStateException("on purpose"); }, 500); break;
             case "exit": v.postDelayed(() -> System.exit(3), 500); break;
             case "kill": v.postDelayed(() -> Process.killProcess(Process.myPid()), 500); break;
+            case "segv": v.postDelayed(() -> Process.sendSignal(Process.myPid(), 11), 500); break;
             case "clear": log("clear " + getSystemService(ActivityManager.class).clearApplicationUserData()); break;
             case "denied": denied(); break;
             // what the app keeps in its cache (300000 bytes): the starter's storage sizes and its "Clear cache"

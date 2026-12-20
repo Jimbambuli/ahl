@@ -1,5 +1,6 @@
 // libahl_pipewire: the playback and capture streams of the desktop's PipeWire for the audio HAL (aosp/vendor/ahl/hal/audio,
-// interface pipewire.h there), all of one client of the sound server per process. The HAL's worker thread moves a stream's
+// interface pipewire.h there): one client of the sound server per process, and one more per app whose stream is on an app bus,
+// named as that app. The HAL's worker thread moves a stream's
 // data through a ring buffer; PipeWire's process callback (its real-time thread) takes it out or puts it in, so the sound
 // server's clock paces the HAL as an ALSA device's would. A capture stream that the graph does not run while the sound server
 // has no source (a desktop without a microphone: the session manager links it to nothing, WirePlumber ends it with "no
@@ -21,8 +22,10 @@
 
 #define EXPORT __attribute__((visibility("default")))
 
+struct app_client;
 struct ahl_pw_stream {
     struct pw_thread_loop* loop;   // the client's (one per process)
+    struct app_client* app;        // the app's own client it is a stream of, NULL: the process' client
     struct pw_stream* stream;
     struct spa_hook listener;
     struct spa_ringbuffer ring;
@@ -310,11 +313,60 @@ static int32_t client_connect(void) {
     return pw.broken ? -EPIPE : pw.synced ? 0 : -ETIMEDOUT;
 }
 
+// An app's own client (connection) of the sound server, for its streams: the desktop's mixer lists streams by their client's
+// application properties, and Plasma's task manager gives a window the streams whose client's application.name is the
+// window's app's name (its desktop entry's Name; portal app id and pid do not tell the world's apps apart). Created with the
+// app's first stream, ended with its last (with the loop's lock held).
+#define AHL_PW_APPS 64
+static struct app_client {
+    char app[512];          // "UID:PACKAGE\nAPPID\nNAME\nICON" as the HAL gave it
+    struct pw_core* core;
+    struct spa_hook listener;
+    uint32_t refs;
+    uint8_t broken;
+} apps[AHL_PW_APPS];
+
+static void on_app_error(void* d, uint32_t id, int seq, int res, const char* message) {
+    (void)seq; (void)message;
+    if (id == PW_ID_CORE && res == -EPIPE) ((struct app_client*)d)->broken = 1;
+}
+static const struct pw_core_events APP_EVENTS = { PW_VERSION_CORE_EVENTS, .error = on_app_error };
+
+static void app_unref(struct app_client* a) {
+    if (a == NULL || --a->refs > 0) return;
+    spa_hook_remove(&a->listener);
+    pw_core_disconnect(a->core);
+    memset(a, 0, sizeof(*a));
+}
+
+// the client of the app (uid, package, its names on the desktop: app id, name, icon), NULL if it could not be made
+static struct app_client* app_ref(const char* app, const char* uid, int uid_len, const char* package, const char* id,
+                                  const char* name, const char* icon) {
+    struct app_client* free_slot = NULL;
+    for (uint32_t i = 0; i < AHL_PW_APPS; i++) {
+        if (apps[i].refs > 0 && !apps[i].broken && strcmp(apps[i].app, app) == 0) { apps[i].refs++; return &apps[i]; }
+        if (apps[i].refs == 0 && free_slot == NULL) free_slot = &apps[i];
+    }
+    if (free_slot == NULL || strlen(app) >= sizeof(free_slot->app)) return NULL;
+    struct pw_properties* props = pw_properties_new(PW_KEY_APP_NAME, name, PW_KEY_APP_ID, id, PW_KEY_APP_ICON_NAME, icon,
+                                                    "application.icon_name", icon, NULL);   // (PulseAudio's key, read by the mixers)
+    pw_properties_setf(props, "android.uid", "%.*s", uid_len, uid);
+    pw_properties_set(props, "android.package", package);
+    struct pw_core* core = pw_context_connect(pw.context, props, 0);
+    if (core == NULL) return NULL;
+    snprintf(free_slot->app, sizeof(free_slot->app), "%s", app);
+    free_slot->core = core;
+    free_slot->refs = 1;
+    pw_core_add_listener(core, &free_slot->listener, &APP_EVENTS, free_slot);
+    return free_slot;
+}
+
 EXPORT void ahl_pw_close(ahl_pw_stream* s) {
     if (s == NULL) return;
-    if (s->stream != NULL) {
+    if (s->stream != NULL || s->app != NULL) {
         pw_thread_loop_lock(s->loop);
-        pw_stream_destroy(s->stream);
+        if (s->stream != NULL) pw_stream_destroy(s->stream);
+        app_unref(s->app);
         pw_thread_loop_unlock(s->loop);
     }
     free(s->data);
@@ -382,26 +434,48 @@ EXPORT ahl_pw_stream* ahl_pw_open(uint8_t is_input, uint32_t rate, uint32_t chan
 
     char latency[32];
     snprintf(latency, sizeof(latency), "%u/%u", buffer_frames, rate);
-    // an app's stream (app bus): its own node, named after the package (the mixer's entry), its session uid a property
-    const char* package = app != NULL ? strchr(app, ':') : NULL;
+    // an app's stream (app bus): its own node and its own client, named as the app on the desktop where the HAL knows its
+    // names (app: "UID:PACKAGE\nAPPID\nNAME\nICON"), else after the package; its session uid a property
+    char copy[512] = "";
+    const char *package = NULL, *id = NULL, *label = NULL, *icon = NULL;
+    int uid_len = 0;
+    if (app != NULL && strchr(app, ':') != NULL && strlen(app) < sizeof(copy)) {
+        snprintf(copy, sizeof(copy), "%s", app);
+        char* colon = strchr(copy, ':');
+        uid_len = (int)(colon - copy);
+        package = colon + 1;
+        char* nl = strchr(colon, '\n');
+        if (nl != NULL) {
+            *nl = '\0'; id = nl + 1;
+            if ((nl = strchr(id, '\n')) != NULL) { *nl = '\0'; label = nl + 1; }
+            if (label != NULL && (nl = strchr(label, '\n')) != NULL) { *nl = '\0'; icon = nl + 1; }
+            if (icon == NULL || *id == '\0' || *label == '\0') id = label = icon = NULL;
+        }
+    }
     char node[160];
-    if (package != NULL) snprintf(node, sizeof(node), "android.app.%.*s", (int)(package - app), app);
+    if (package != NULL) snprintf(node, sizeof(node), "android.app.%.*s", uid_len, copy);
     struct pw_properties* props = pw_properties_new(
             PW_KEY_MEDIA_TYPE, "Audio",
             PW_KEY_MEDIA_CATEGORY, is_input ? "Capture" : "Playback",
             PW_KEY_MEDIA_ROLE, "Music",
-            PW_KEY_APP_NAME, package != NULL && package[1] != '\0' ? package + 1 : "Android",
+            PW_KEY_APP_NAME, label != NULL ? label : package != NULL && package[0] != '\0' ? package : "Android",
             PW_KEY_NODE_NAME, package != NULL ? node : is_input ? "android.input" : "android.output",
             PW_KEY_MEDIA_NAME, name,
             PW_KEY_NODE_LATENCY, latency,
             NULL);
     if (package != NULL) {
-        pw_properties_setf(props, "android.uid", "%.*s", (int)(package - app), app);
+        pw_properties_setf(props, "android.uid", "%.*s", uid_len, copy);
         // the app's desktop entry (ahl.DesktopEntries: its id, and natively its icon's name in the icon theme); the icon's
         // name under PipeWire's key and under PulseAudio's, which the desktops' mixers read (through pipewire-pulse)
-        pw_properties_setf(props, PW_KEY_APP_ID, "io.github.Jimbambuli.AHL.%s", package + 1);
-        pw_properties_setf(props, PW_KEY_APP_ICON_NAME, "io.github.Jimbambuli.AHL.%s", package + 1);
-        pw_properties_setf(props, "application.icon_name", "io.github.Jimbambuli.AHL.%s", package + 1);
+        if (id != NULL) {
+            pw_properties_set(props, PW_KEY_APP_ID, id);
+            pw_properties_set(props, PW_KEY_APP_ICON_NAME, icon);
+            pw_properties_set(props, "application.icon_name", icon);
+        } else {
+            pw_properties_setf(props, PW_KEY_APP_ID, "io.github.Jimbambuli.AHL.%s", package);
+            pw_properties_setf(props, PW_KEY_APP_ICON_NAME, "io.github.Jimbambuli.AHL.%s", package);
+            pw_properties_setf(props, "application.icon_name", "io.github.Jimbambuli.AHL.%s", package);
+        }
     }
     pw_thread_loop_lock(s->loop);
     int32_t r = client_connect();
@@ -412,7 +486,11 @@ EXPORT ahl_pw_stream* ahl_pw_open(uint8_t is_input, uint32_t rate, uint32_t chan
     if (device != NULL && device[0] != '\0' && device_node(device, is_input, target, sizeof(target))) {
         pw_properties_set(props, PW_KEY_TARGET_OBJECT, target);
     }
-    s->stream = pw_stream_new(pw.core, name, props);
+    if (id != NULL) {
+        s->app = app_ref(app, copy, uid_len, package, id, label, icon);
+        if (s->app == NULL) { pw_thread_loop_unlock(s->loop); pw_properties_free(props); ahl_pw_close(s); return NULL; }
+    }
+    s->stream = pw_stream_new(s->app != NULL ? s->app->core : pw.core, name, props);
     if (s->stream != NULL) pw_stream_add_listener(s->stream, &s->listener, &EVENTS, s);
     uint8_t pod[1024];
     struct spa_pod_builder b = SPA_POD_BUILDER_INIT(pod, sizeof(pod));

@@ -1,0 +1,200 @@
+#!/bin/bash
+# Smoke test "windowmode": windows of apps as on a desktop of Android (AOSP 16's desktop windowing), in a test session of its
+# own (as part window: KWin --virtual or Mutter --headless, the world on the session's bus, everything ends with the test):
+#  - a game as Unity builds one (fixtest's Game: resizeableActivity false, landscape only, every configuration change its
+#    own, the system bars hidden; Angry Birds Friends' kind) is a freeform window of the desktop, not the whole screen
+#    (AOSP: a non-resizable activity in multi-window on a large screen); its first bounds are landscape;
+#  - the desktop resizes it to any size: the task takes that size, the app keeps its own (size compatibility mode: AOSP
+#    scales it into the task and letterboxes it, the app is not told), the picture keeps its aspect ratio, a click lands
+#    where the app drew (the input's transform of the scaled window);
+#  - fullscreen at any time: F11 in the window (the desktop's convention) and the desktop's own (KWin's window menu:
+#    scripting) make the window fullscreen and back, the task follows; Android's immersive mode stays the app's;
+#  - per app (AppConfig): the window's size is remembered (closed and started again: the same size), fullscreen as well;
+#    the phone mode (portrait, a phone's size and density: the app sees a small screen) and the tablet mode (landscape);
+#  - picture-in-picture (fixtest's Video: enterPictureInPictureMode, 16:9, an action of its own): a small window of the
+#    desktop above the others (KWin: a layer surface; Mutter: a toplevel, its window menu has "Always on Top"), with Android's
+#    controls: the app's action, close, back to the full window;
+#  - closing the game's window (its process ends itself as Unity's does) is no crash: the starter is told nothing; an
+#    exception the app does not catch and SIGSEGV are (ApplicationExitInfo's reason).
+# usage: windowmode.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt); env AHL_TEST_COMPOSITOR=kwin|mutter
+T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); B=$T/broker; FX=io.github.jimbambuli.ahl.fix; P=io.github.jimbambuli.ahl.hello
+C=${AHL_TEST_COMPOSITOR:-kwin}; case $C in kwin|mutter) ;; *) echo "windowmode.sh: AHL_TEST_COMPOSITOR kwin or mutter" >&2; exit 2;; esac
+if [ -z "$AHL_WINDOW_SESSION" ]; then   # the test session's bus (no service activation: nothing outlives it)
+  rm -rf $O/xdg; mkdir -p $O/xdg $O/home; chmod 700 $O/xdg
+  export HOME=$O/home XDG_RUNTIME_DIR=$O/xdg XDG_CONFIG_HOME=$O/home/.config XDG_DATA_HOME=$O/home/.local/share XDG_CACHE_HOME=$O/home/.cache
+  export LANG=C.UTF-8 QT_QPA_PLATFORM=wayland DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent/system_bus AHL_WINDOW_SESSION=1
+  unset PULSE_SERVER WAYLAND_DISPLAY DISPLAY AHL_RUN
+  exec dbus-run-session --config-file=$T/data/bus.conf -- bash $0 "$@"
+fi
+[ "$XDG_RUNTIME_DIR" = $O/xdg ] || exit 2   # never the desktop's own session
+ok=0; : > $O/summary.txt; rm -f $O/done $O/shot-*.png
+H=$(mktemp -d /tmp/ahl-wmode.XXXXXX)   # short: its sockets' paths have at most 108 bytes
+mkdir -p $XDG_CONFIG_HOME/glib-2.0/settings
+printf '[Windows]\nFocusStealingPreventionLevel=2\n' > $XDG_CONFIG_HOME/kwinrc
+UR=/run/user/$(id -u); MS=()
+if env XDG_RUNTIME_DIR=$UR DBUS_SESSION_BUS_ADDRESS=unix:path=$UR/bus systemd-run --user --scope -q -p CPUWeight=1000 true > /dev/null 2>&1; then
+  MS=(env XDG_RUNTIME_DIR=$UR DBUS_SESSION_BUS_ADDRESS=unix:path=$UR/bus systemd-run --user --scope -q -p CPUWeight=1000 -p CollectMode=inactive-or-failed
+    env XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS); fi
+if [ $C = kwin ]; then
+  QT_LOGGING_RULES="kwin_core.debug=true" KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 "${MS[@]}" kwin_wayland --virtual --no-lockscreen --socket ahlwin --width 1600 --height 1000 > $O/kwin.log 2>&1 & KP=$!
+else
+  GSETTINGS_BACKEND=keyfile "${MS[@]}" mutter --headless --wayland --no-x11 --wayland-display ahlwin --virtual-monitor 1600x1000 > $O/kwin.log 2>&1 & KP=$!
+fi
+for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlwin ] && break; sleep 0.2; done
+export WAYLAND_DISPLAY=ahlwin
+SB=(bwrap --unshare-pid --unshare-ipc --die-with-parent --cap-drop ALL --tmpfs / --dev /dev --tmpfs /dev/shm --proc /proc --ro-bind /usr /usr
+  --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --symlink usr/sbin /sbin --ro-bind /etc /etc --tmpfs /tmp
+  --dev-bind-try /dev/udmabuf /dev/udmabuf --dev-bind-try /dev/dri /dev/dri --ro-bind /sys /sys --bind $O $O --bind $H $H --setenv AHL_TREE /app/ahl --setenv AHL_HOME $H
+  --setenv AHL_STARTER_APK /app/ahl/broker/ststarter.apk)   # as window.sh
+for e in $T/*; do SB+=(--ro-bind $(readlink -f $e) /app/ahl/${e##*/}); [ -L $e ] && SB+=(--ro-bind $(readlink -f $e) $(readlink -f $e)); done
+setsid nice -n 19 "${SB[@]}" bash -c 'bash /app/ahl/broker/device-world.sh & w=$!
+  for i in $(seq 300); do [ -S /dev/socket/logdr ] && break; sleep 0.1; done
+  env -i /system/bin/logcat -b all > '$O'/logcat.txt 2>&1 &
+  for i in $(seq '$(( ${AHL_PART_LIMIT:-180} * 10 ))'); do [ -e '$O'/done ] && break; kill -0 $w || break; sleep 0.1; done
+  kill $w; wait $w' > $O/broker.log 2>&1 & BW=$!
+for i in $(seq 1200); do grep -q 'broker: serving /' $O/broker.log && break; kill -0 $BW 2>/dev/null || break; sleep 0.1; done
+export AHL_B=$B; . $B/layout.sh; ahl_layout $H
+sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS
+config() { timeout 120 bash $B/box.sh am cmd config "$@"; }   # the starter's settings of an app (AppConfig)
+L=$O/logcat.txt
+waitfor() { for i in $(seq $(( $2 * 10 ))); do [ $(grep -cE "$1" $L) -ge ${3:-1} ] && return 0; sleep 0.1; done; return 1; }
+newtask() { local n=$1 v; for i in $(seq 300); do v=$(tail -n +$((n + 1)) $L | grep -oE "hwc3-wayland: task [0-9]+: app $FX " | head -1 | awk '{print $3}' | tr -d :); [ -n "$v" ] && break; sleep 0.1; done; echo $v; }
+at() { grep -oE -- "hwc3-wayland: task $1 at [0-9]+,[0-9]+ [0-9]+x[0-9]+" $L | tail -1 | awk '{split($5, p, ","); split($6, s, "x"); print p[1], p[2], s[1], s[2]}'; }
+drive() { python3 -I $B/appdrive.py $O $L $O $T/own/bin/fakein $FX "$@"; }
+F=$T/own/bin/fakein
+if [ $C = mutter ]; then
+  mkdir -p $XDG_CONFIG_HOME/wireplumber/wireplumber.conf.d
+  printf 'wireplumber.profiles = {\n  main = {\n%s  }\n}\n' "$(for m in alsa alsa-midi bluez bluez-midi v4l2 libcamera; do echo "    monitor.$m = disabled"; done)" \
+    > $XDG_CONFIG_HOME/wireplumber/wireplumber.conf.d/no-devices.conf
+  pipewire > $O/pipewire.log 2>&1 & PWP=$!
+  for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/pipewire-0 ] && break; sleep 0.1; done
+  wireplumber > $O/wireplumber.log 2>&1 & WPP=$!
+  mkfifo $O/seat.in; AHL_SEAT_SCREEN=1 python3 -I $B/mutterseat.py < $O/seat.in > $O/seat.txt 2>&1 & MSP=$!; exec 7> $O/seat.in
+  for i in $(seq 100); do grep -q '^ready' $O/seat.txt && break; sleep 0.1; done
+fi
+seat() { local n=$(grep -c '^done' $O/seat.txt); printf '%s\n' "$@" >&7
+  for i in $(seq 300); do [ $(grep -c '^done' $O/seat.txt) -ge $((n + $#)) ] && break; sleep 0.1; done; }
+shot() { if [ $C = kwin ]; then spectacle -b -n -f -o $O/shot-$1.png > /dev/null 2>&1; else seat "shot $O/shot-$1.png"; fi
+  python3 -I $B/windowshot.py $O/shot-$1.png ${2:-d4652f} > $O/areas-$1.txt 2>&1; }
+key() { if [ $C = kwin ]; then $F key $1 1 sleep 40 key $1 0 sleep 300; else seat "key $1 1" "sleep 40" "key $1 0" "sleep 300"; fi; }
+click() { if [ $C = kwin ]; then $F abs $1 $2 sleep 80 btn 272 1 sleep 50 btn 272 0 sleep 300
+  else seat "abs $1 $2" "sleep 80" "btn 272 1" "sleep 50" "btn 272 0" "sleep 300"; fi; }
+combo() { seat "key $1 1" "key $2 1" "sleep 40" "key $2 0" "key $1 0" "sleep 300"; }   # Mutter: MODIFIER KEY
+area() { grep -m1 '^area' $O/areas-$1.txt 2>/dev/null | awk '{print $2, $3, $4, $5}'; }   # the largest area of the colour: X Y W H
+dump() { timeout 60 bash $B/box.sh am cmd dumpsys activity activities > $O/activities-$1.txt 2>&1; }
+for a in fix hello; do sh package install -S $(stat -c %s $B/$a.apk) < $B/$a.apk >> $O/install.txt 2>&1; done
+
+# 1. the game: a freeform window of its own, landscape
+NL=$(wc -l < $L); sh activity start-activity -W -n $FX/.Game > $O/start-1.txt 2>&1
+T1=$(newtask $NL); waitfor "hwc3-wayland: -> broker: shown $T1( |\$)" 30; waitfor "FIX +: game view" 10; sleep 2
+dump one; shot one; read -r X1 Y1 W1 H1 < <(at $T1); read -r AX AY AW AH < <(area one)
+grep -E "FIX|hwc3-wayland: task $T1|desktop tasks: task $T1" $L $O/broker.log | cut -c1-240 > $O/game-1.txt
+# 2. the desktop resizes it (KWin: scripting; Mutter: Alt+F8 and arrow keys): any size, the picture keeps its aspect ratio
+nr=$(grep -c "hwc3-wayland: -> broker: resize $T1 " $L)
+if [ $C = kwin ]; then drive "resize:700,700" > $O/drive.txt 2>&1
+else combo 56 66; for i in 1 2 3 4 5 6 7 8; do key 105; done; for i in 1 2 3 4 5 6; do key 108; done; key 28; fi > /dev/null 2>&1
+waitfor "hwc3-wayland: -> broker: resize $T1 " 10 $((nr + 1)); sleep 3
+dump two; shot two; read -r X2 Y2 W2 H2 < <(at $T1); read -r BX BY BW BH < <(area two)
+NV2=$(grep -cE "game view [0-9]+x[0-9]+ task $T1" $L)
+NT=$(grep -cE "FIX +: game touch" $L)
+[ -n "$BH" ] && click $((BX + BW / 2)) $((BY + BH / 2)) > /dev/null 2>&1
+[ -n "$BH" ] && click $((BX + BW / 4)) $((BY + BH / 4)) > /dev/null 2>&1
+waitfor "FIX +: game touch" 5 $((NT + 2))
+grep -oE "game touch [0-9]+ [0-9]+ in [0-9]+x[0-9]+" $L | tail -2 > $O/touches.txt
+echo "screen $((BX + BW / 2)) $((BY + BH / 2)) $((BX + BW / 4)) $((BY + BH / 4))" >> $O/touches.txt
+# 3. fullscreen: F11 in the window, again F11; the desktop's own (KWin scripting as its window menu)
+[ -n "$BH" ] && click $((BX + BW / 2)) $((BY + BH / 2)) > /dev/null 2>&1
+nf=$(grep -c "hwc3-wayland: -> broker: state $T1 .*fullscreen" $L); key 87 > /dev/null 2>&1
+waitfor "hwc3-wayland: -> broker: state $T1 .*fullscreen" 10 $((nf + 1)); sleep 2; shot full; read -r FW FH < <(at $T1 | awk '{print $3, $4}')
+key 87 > /dev/null 2>&1; sleep 3; read -r X3 Y3 W3 H3 < <(at $T1)
+if [ $C = kwin ]; then
+  nf=$(grep -c "hwc3-wayland: -> broker: state $T1 .*fullscreen" $L); drive "fullscreen:1" >> $O/drive.txt 2>&1
+  waitfor "hwc3-wayland: -> broker: state $T1 .*fullscreen" 10 $((nf + 1)); sleep 1; read -r KFW KFH < <(at $T1 | awk '{print $3, $4}')
+  drive "fullscreen:0" >> $O/drive.txt 2>&1; sleep 2
+fi
+# 4. closed on the desktop: its process ends (itself, as Unity's), no crash told; started again: the size it had
+NE=$(grep -c "ST ended $FX" $L)
+if [ $C = kwin ]; then drive "close:=>FIX game destroy" >> $O/drive.txt 2>&1; else combo 56 62 > /dev/null 2>&1; fi
+waitfor "hwc3-wayland: -> broker: gone $T1" 10; sleep 4
+CLOSE_ENDED=$(( $(grep -c "ST ended $FX" $L) - NE ))
+config get $FX > $O/config-1.txt 2>&1
+NL=$(wc -l < $L); sh activity start-activity -W -n $FX/.Game > $O/start-2.txt 2>&1
+T2=$(newtask $NL); waitfor "hwc3-wayland: -> broker: shown $T2( |\$)" 30; sleep 2; read -r X4 Y4 W4 H4 < <(at $T2)
+# 5. phone mode (portrait, a phone's size and density), then the tablet mode (each a new window: the one before closed)
+gone() { sh ahl.desktop_tasks request $1 close > /dev/null 2>&1; waitfor "hwc3-wayland: -> broker: gone $1( |\$)" 10; sleep 2; }
+gone $T2; config put $FX window phone > $O/config-phone.txt 2>&1; sleep 1
+NL=$(wc -l < $L); sh activity start-activity -W -n $FX/.Video > $O/start-3.txt 2>&1   # (a resizable activity: a phone's screen)
+T3=$(newtask $NL); [ -n "$T3" ] && waitfor "hwc3-wayland: -> broker: shown $T3( |\$)" 30; sleep 2
+read -r X5 Y5 W5 H5 < <(at ${T3:-$T2}); shot phone 3a8fc0
+grep -oE "video create task .*" $L | tail -1 > $O/phone-config.txt
+[ -n "$T3" ] && gone $T3; config put $FX window tablet > $O/config-tablet.txt 2>&1; sleep 1
+NL=$(wc -l < $L); sh activity start-activity -W -n $FX/.Video > $O/start-4.txt 2>&1
+T4=$(newtask $NL); [ -n "$T4" ] && waitfor "hwc3-wayland: -> broker: shown $T4( |\$)" 30; sleep 2
+read -r X6 Y6 W6 H6 < <(at ${T4:-$T2}); shot tablet 3a8fc0
+grep -oE "video create task .*" $L | tail -1 > $O/tablet-config.txt
+config put $FX window > /dev/null 2>&1; [ -n "$T4" ] && gone $T4
+# 6. picture-in-picture: the video activity asks for it; a small window above the game's
+NL=$(wc -l < $L); sh activity start-activity -W -n $FX/.Video --ez pip true > $O/start-pip.txt 2>&1
+waitfor "FIX +: video pip true" 20; sleep 3; dump pip; shot pip 3a8fc0
+TP=$(grep -oE "video create task [0-9]+" $L | tail -1 | awk '{print $4}')
+read -r PX PY PW PH < <(at ${TP:-0})
+[ $C = kwin ] && { drive "app:$FX" "geo:" > $O/geo-pip.txt 2>&1; }
+read -r QX QY QW QH < <(area pip)
+grep -E "FIX +: (video|pip)|hwc3-wayland: task $TP|desktop tasks: task $TP|picture-in-picture" $L $O/broker.log | cut -c1-240 > $O/pip.txt
+# the controls: a click shows them (WindowBar); the app's action (the row at the bottom); the full window (the middle)
+NA=$(grep -cE "FIX +: pip action" $L)
+if [ -n "$QH" ]; then
+  click $((QX + QW / 2)) $((QY + QH / 2)); sleep 0.3
+  click $((QX + QW / 2)) $((QY + QH - 12)); waitfor "FIX +: pip action" 5 $((NA + 1)); shot pipmenu 3a8fc0
+  # the middle: the full window's button while the controls are shown (they go after 3.5 s, as WMShell's: shown again first)
+  # (the task's middle: the app's picture is below its own action bar, the window's bottom is the picture's)
+  my=$((QY + QH - PH / 2))
+  ns=$(grep -c 'picture-in-picture controls shown' $O/broker.log); click $((QX + QW / 2)) $my; sleep 0.5
+  [ $(grep -c 'picture-in-picture controls shown' $O/broker.log) -gt $ns ] && click $((QX + QW / 2)) $my
+  waitfor "FIX +: video pip false" 10
+fi > /dev/null 2>&1
+sleep 2; read -r EX EY EW EH < <(at ${TP:-0})
+grep -E "picture-in-picture (controls|action|back)|FIX +: (pip|video pip)" $L $O/broker.log | cut -c1-240 >> $O/pip.txt
+# 7. crashes: an exception the app does not catch and SIGSEGV are told; the end the app makes itself (quit) is not
+NE=$(grep -c "ST ended $FX" $L)
+sh activity broadcast -n $FX/.Cmd --es cmd crash > /dev/null 2>&1; waitfor "ST ended $FX" 20 $((NE + 1)); sleep 2
+NL=$(wc -l < $L); sh activity start-activity -W -n $FX/.Game > /dev/null 2>&1; waitfor "FIX +: game resume" 20 $(( $(grep -c "FIX +: game resume" $L) )); sleep 2
+NE2=$(grep -c "ST ended $FX" $L)
+sh activity broadcast -n $FX/.Cmd --es cmd native > /dev/null 2>&1; waitfor "ST ended $FX" 20 $((NE2 + 1)); sleep 2
+sh activity start-activity -W -n $FX/.Game > /dev/null 2>&1; sleep 3
+NE3=$(grep -c "ST ended $FX" $L)
+sh activity broadcast -n $FX/.Cmd --es cmd quit > /dev/null 2>&1; sleep 5
+grep -E "ST ended $FX|AppEnds|process $FX pid" $L $O/broker.log | cut -c1-240 > $O/ends.txt
+
+touch $O/done; for i in $(seq 100); do kill -0 $BW 2>/dev/null || break; sleep 0.1; done
+kill -KILL -- -$BW 2>/dev/null; for i in $(seq 100); do pgrep -s $BW > /dev/null || break; sleep 0.1; done
+[ $C = mutter ] && { exec 7>&-; wait $MSP 2>/dev/null; kill $WPP $PWP 2>/dev/null; wait $WPP $PWP 2>/dev/null; }
+kill $KP 2>/dev/null; wait $KP 2>/dev/null
+grep -E 'hwc3-wayland|FIX|desktop tasks|ST ended' $L $O/broker.log | cut -c1-240 > $O/windowmode.txt
+chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }
+near() { awk -v a="$1" -v b="$2" -v t="${3:-0.05}" 'BEGIN {exit !(a != "" && b != "" && b > 0 && (a / b - 1) ^ 2 <= t * t)}'; }
+echo "compositor $C; game $X1,$Y1 ${W1}x$H1 (picture ${AW}x$AH) -> resized ${W2}x$H2 (picture ${BW}x$BH); fullscreen ${FW}x$FH, back ${W3}x$H3; again ${W4}x$H4; phone ${W5}x$H5, tablet ${W6}x$H6; pip ${PW}x$PH (picture ${QW}x$QH)" >> $O/summary.txt
+chk "the game (not resizable, landscape) is a freeform window of the desktop, not the whole display" "grep -qE '#$T1 .*mode=freeform' $O/activities-one.txt && [ -n '$W1' ] && [ '$W1' -lt 1600 ] && [ '$W1' -gt '$H1' ]"
+chk "resized by the desktop to another aspect ratio: the task takes the size, the app keeps its own (size compatibility: scaled, letterboxed)" "[ -n '$W2' ] && [ '$W2' != '$W1' ] && grep -qE 'mSizeCompatScale=[0-9.]+ mSizeCompatBounds' $O/activities-two.txt"
+GV=$(grep -oE "game view [0-9]+x[0-9]+ task $T1" $L | head -1 | cut -d' ' -f3)
+chk "... scaled, not laid out anew: the app's view stays $GV ($NV2 sizes until then), the picture as wide as the window (${BW} of $W2 px)" "[ '$NV2' = 1 ] && [ -n '$BW' ] && [ \$(( $W2 - BW )) -le 8 ] && [ \$(( $W2 - BW )) -ge -8 ]"
+read -r _ _ ax ay _ _ _ _ ax2 ay2 _ <<< "$(head -2 $O/touches.txt | tr '\n' ' ')"
+read -r _ sx sy sx2 sy2 <<< "$(sed -n 3p $O/touches.txt)"
+chk "... a click lands where the app drew it, the window's scale in both axes ($(head -2 $O/touches.txt | tr '\n' ' '), $(sed -n 3p $O/touches.txt))" "[ -n '$ay2' ] && near \$(( (ax - ax2) * 1000 / (sx - sx2) )) \$(( W1 * 1000 / W2 )) 0.04 && near \$(( (ay - ay2) * 1000 / (sy - sy2) )) \$(( W1 * 1000 / W2 )) 0.04"
+chk "F11 in the window: fullscreen (${FW}x$FH), F11 again: the window as before (${W3}x$H3)" "[ '$FW' = 1600 ] && [ '$FH' = 1000 ] && [ '$W3' = '$W2' ] && [ '$H3' = '$H2' ]"
+[ $C = kwin ] && chk "the desktop's fullscreen (its window menu): the task fills the screen (${KFW}x$KFH)" "[ '$KFW' = 1600 ] && [ '$KFH' = 1000 ]"
+chk "closing the window ends the game (its process ends itself): no crash told" "[ '$CLOSE_ENDED' = 0 ] && grep -qE 'FIX +: game destroy' $L"
+chk "started again: the size it had (${W4}x$H4)" "[ '$W4' = '$W2' ] && [ '$H4' = '$H2' ]"
+chk "phone mode: a portrait window (${W5}x$H5), the app sees a phone's screen ($(tail -1 $O/phone-config.txt))" "[ -n '$H5' ] && [ '$H5' -gt '$W5' ] && grep -qE 'sw (3[0-9][0-9]|4[0-4][0-9]) ' $O/phone-config.txt"
+chk "tablet mode: a landscape window (${W6}x$H6), the app sees a tablet's screen ($(tail -1 $O/tablet-config.txt))" "[ -n '$W6' ] && [ '$W6' -gt '$H6' ] && grep -qE 'sw ([6-9][0-9][0-9]) ' $O/tablet-config.txt"
+chk "picture-in-picture: the video's task is pinned, a small window of 16:9 (${PW}x$PH; picture ${QW}x$QH)" "grep -qE 'FIX +: video pip true' $L && [ -n '$PH' ] && [ '$PW' -lt 800 ] && near \$(( PW * 1000 / PH )) 1778 0.03"
+[ $C = kwin ] && chk "... above the other windows (KWin: a layer surface)" "grep -q 'hwc3-wayland: task $TP: .*layer surface' $L"
+chk "... a click shows Android's controls of it, the app's action runs from them" "grep -q 'picture-in-picture controls shown' $O/broker.log && grep -qE 'FIX +: pip action' $L"
+chk "... back to the full window from them: the activity leaves picture-in-picture, its window large again (${EW}x$EH)" "grep -qE 'FIX +: video pip false' $L && [ -n '$EW' ] && [ '$EW' -gt '$PW' ]"
+chk "an exception the app does not catch: the starter is told (a crash)" "grep -q 'ST ended $FX .*crash' $O/ends.txt"
+chk "SIGSEGV: the starter is told (a native crash)" "grep -qE 'ST ended $FX .*(native|signal 11)' $O/ends.txt"
+chk "the app ends itself with SIGKILL (as Unity's quit): nothing told" "[ \$(grep -c 'ST ended $FX' $L) = '$NE3' ]"
+chk "every process ended with the test: the world's and the compositor" "! pgrep -s $BW > /dev/null && ! kill -0 $KP 2>/dev/null"
+mkdir -p $O/log; cp -r $H/log/. $O/log/ 2>/dev/null; findmnt -rn -o TARGET | grep -q "^$H" || rm -rf $H
+cat $O/summary.txt
+exit $ok

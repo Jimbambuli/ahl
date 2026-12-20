@@ -62,6 +62,12 @@ PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.software.freeform_window_management.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.software.freeform_window_management.xml \
     vendor/ahl/product/ahl_x86_64/ahl_desktop.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/ahl_desktop.xml
 
+# Picture-in-picture (android.software.picture_in_picture), as AOSP's PC device declares it: an activity in it is a small
+# window of the desktop above the others (ahl.DesktopTasks places the pinned task as WMShell's PiP does, the bridge shows it,
+# WindowBar draws Android's controls of it)
+PRODUCT_COPY_FILES += \
+    frameworks/native/data/etc/android.software.picture_in_picture.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.software.picture_in_picture.xml
+
 # Touch emulation (android.hardware.faketouch; android.hardware.touchscreen only where the desktop's seat has touch at the
 # world's start: device-world.sh): the desktop's pointer drives the world's touch screen device
 # (the EventHub source), as the feature's file describes a device with an indirect pointing device. WindowManagerService

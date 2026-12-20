@@ -12,6 +12,7 @@ namespace aidl::android::hardware::audio::core::ahl {
 namespace {
 std::mutex gLock;
 std::map<std::string, int32_t> gAppOfBus;   // guarded by gLock
+std::map<std::string, std::string> gLabelOfBus;   // guarded by gLock
 }  // namespace
 
 std::string appBusAddress(int32_t index) {
@@ -27,6 +28,17 @@ int32_t appOfBus(const std::string& bus) {
     std::lock_guard l(gLock);
     auto it = gAppOfBus.find(bus);
     return it != gAppOfBus.end() ? it->second : -1;
+}
+
+void setLabelOfBus(const std::string& bus, const std::string& label) {
+    std::lock_guard l(gLock);
+    gLabelOfBus[bus] = label;
+}
+
+std::string labelOfBus(const std::string& bus) {
+    std::lock_guard l(gLock);
+    auto it = gLabelOfBus.find(bus);
+    return it != gLabelOfBus.end() ? it->second : "";
 }
 
 std::string packageOfUid(int32_t uid) {

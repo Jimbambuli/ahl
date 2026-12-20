@@ -151,6 +151,11 @@ final class WindowBar {
     /** The window's title (the task description's label, else the app's) and the app's light navigation bar. */
     static void title(int task, String title) { on(task, b -> b.title = title); }
 
+    /** The task in picture-in-picture (on) or out of it: its bars give way to Android's controls of it (Pip) */
+    static void pip(int task, boolean on, android.app.PictureInPictureParams params) {
+        on(task, b -> { b.pip = on; b.params = params; if (b.pipBar != null) b.pipBar.actions(params); });
+    }
+
     /** A system dialog's window (id < 0, the bridge's "dialog ID W H"): its width in pixels and its title (the system's; an
      *  app's window of no task: the app's). */
     static void dialog(int id, int width, String title) {
@@ -174,14 +179,16 @@ final class WindowBar {
         if (b.task < 0) { dialog(b); return; }
         ActivityManager.RunningTaskInfo i = DesktopTasks.task(b.task);
         if (i == null) return;
-        boolean caption = !b.fullscreen && (b.bar.equals("back") || Boolean.TRUE.equals(b.client));
-        boolean back = b.bar.equals("back"), nav = !b.fullscreen && b.bar.equals("nav");
+        boolean caption = !b.pip && !b.fullscreen && (b.bar.equals("back") || Boolean.TRUE.equals(b.client));
+        boolean back = b.bar.equals("back"), nav = !b.pip && !b.fullscreen && b.bar.equals("nav");
         int dpi = i.configuration.densityDpi;
         if (b.caption != null && (!caption || b.caption.back != back || b.caption.dpi != dpi)) { b.caption.remove(i); b.caption = null; }
         if (b.nav != null && (!nav || b.nav.dpi != dpi)) { b.nav.remove(i); b.nav = null; }
         try {
             if (caption && b.caption == null) b.caption = new Caption(b, back, i);
             if (nav && b.nav == null) b.nav = new Nav(b, i);
+            if (b.pipBar != null && (!b.pip || b.pipBar.dpi != dpi)) { b.pipBar.remove(i); b.pipBar = null; }
+            if (b.pip && b.pipBar == null) b.pipBar = new Pip(b, i);
         } catch (RuntimeException e) {   // the task went meanwhile (no window of WMS any more): nothing to show
             D.warn("window bar: task " + b.task + ": " + e);
         }
@@ -190,6 +197,7 @@ final class WindowBar {
         HEIGHTS.put(b.task, new int[] {b.caption != null ? b.caption.height : 0, b.nav != null ? b.nav.height : 0});
         String shown = (b.caption != null ? "caption " + b.caption.height + " px" + (b.caption.back ? " with Back" : " without Back") + b.caption.style() : "no caption")
                 + (b.nav != null ? ", navigation bar " + b.nav.height + " px" : "");
+        if (b.pipBar != null) shown = "picture-in-picture controls";
         shown = "(bar " + b.bar + ", decoration " + (b.client == null ? "?" : b.client ? "client" : "server") + (b.fullscreen ? ", fullscreen" : "") + "): " + shown;
         if (!shown.equals(b.shown)) {
             b.shown = shown;
@@ -227,11 +235,15 @@ final class WindowBar {
         int width;   // a system dialog's (pixels)
         Caption caption;
         Nav nav;
+        boolean pip;   // in picture-in-picture: Android's controls instead of the bars
+        android.app.PictureInPictureParams params;
+        Pip pipBar;
         Bars(int task) { this.task = task; }
         void drop(ActivityManager.RunningTaskInfo i) {
             if (caption != null) caption.remove(i);
             if (nav != null) nav.remove(i);
-            caption = null; nav = null; shown = null;
+            if (pipBar != null) pipBar.remove(i);
+            caption = null; nav = null; pipBar = null; shown = null;
         }
     }
 
@@ -341,6 +353,7 @@ final class WindowBar {
             if (r.width() == width && r.height() == taskHeight) return;
             width = r.width(); taskHeight = r.height();
             lp.width = width;   // (relayout(W, H) would make it a focusable window: a tap on it took the app's focus)
+            if (this instanceof Pip) lp.height = taskHeight;
             host.relayout(lp);
             place();
             D.log("window bar: task " + bars.task + ": " + getClass().getSimpleName().toLowerCase() + " " + width + "x" + height + " at the task's "
@@ -444,6 +457,84 @@ final class WindowBar {
             b.setFocusable(false);   // the pointer's, as the desktop's title bar buttons
             return b;
         }
+    }
+
+    /**
+     * Android's controls of a window in picture-in-picture, as WMShell's PiP menu (PipMenuView): over all of the task, nothing
+     * until a click; then dimmed with Close at the top end, the full window in the middle and the app's actions
+     * (PictureInPictureParams.getActions, RemoteAction: its PendingIntent) at the bottom, gone again after a while or with a
+     * click beside them. The app's window gets no input of the pointer, as WMShell's PiP takes it (its input consumer).
+     */
+    private static final class Pip extends Bar {
+        private final FrameLayout menu;
+        private final LinearLayout actions;
+        private final Runnable hide;
+
+        Pip(Bars bars, ActivityManager.RunningTaskInfo i) {
+            super(bars, i, 2, i.configuration.windowConfiguration.getBounds().height() * 160f / i.configuration.densityDpi, "PiP controls");
+            FrameLayout all = new FrameLayout(ctx);
+            menu = new FrameLayout(ctx);
+            menu.setBackgroundColor(0x99000000);   // WMShell's pip_menu_background (dim)
+            menu.setVisibility(View.GONE);
+            ImageButton close = button(strokes(dpi / 160f, 16, 2f, 24, false, new float[] {4, 4, 12, 12}, new float[] {12, 4, 4, 12}),
+                    starterText("pip_close", "Close"));
+            close.setOnClickListener(v -> { D.log("window bar: task " + bars.task + ": picture-in-picture close"); DesktopTasks.pipControl(bars.task, false); });
+            ImageButton full = button(square(dpi / 160f, 2, 14, 2), starterText("pip_expand", "Full window"));
+            full.setOnClickListener(v -> { D.log("window bar: task " + bars.task + ": picture-in-picture back to the full window"); DesktopTasks.pipControl(bars.task, true); });
+            for (ImageButton b : new ImageButton[] {close, full}) {
+                b.setImageTintList(ColorStateList.valueOf(0xffffffff));
+                b.setBackground(null);
+            }
+            int touch = px(48);
+            menu.addView(close, new FrameLayout.LayoutParams(touch, touch, Gravity.TOP | Gravity.END));
+            menu.addView(full, new FrameLayout.LayoutParams(touch, touch, Gravity.CENTER));
+            actions = new LinearLayout(ctx);
+            actions.setGravity(Gravity.CENTER);
+            menu.addView(actions, new FrameLayout.LayoutParams(-1, touch, Gravity.BOTTOM));
+            all.addView(menu, new FrameLayout.LayoutParams(-1, -1));
+            hide = () -> menu.setVisibility(View.GONE);
+            all.setOnTouchListener((v, e) -> {   // the window's own: a click shows the controls, another one hides them
+                if (e.getActionMasked() != MotionEvent.ACTION_UP) return true;
+                boolean show = menu.getVisibility() != View.VISIBLE;
+                menu.setVisibility(show ? View.VISIBLE : View.GONE);
+                D.log("window bar: task " + bars.task + ": picture-in-picture controls " + (show ? "shown" : "hidden"));
+                handler.removeCallbacks(hide);
+                if (show) handler.postDelayed(hide, 3500);   // WMShell's menu hides after its delay
+                return true;
+            });
+            menu.setOnTouchListener((v, e) -> {
+                if (e.getActionMasked() == MotionEvent.ACTION_UP) { menu.setVisibility(View.GONE); handler.removeCallbacks(hide); }
+                return true;
+            });
+            actions(bars.params);
+            taskHeight = height;
+            show(all, i, "PiP controls");
+            D.log("window bar: task " + bars.task + ": picture-in-picture controls " + width + "x" + height);
+        }
+
+        /** the app's actions as buttons (their icons, their titles as descriptions) */
+        void actions(android.app.PictureInPictureParams params) {
+            actions.removeAllViews();
+            if (params == null || params.getActions() == null) return;
+            for (android.app.RemoteAction a : params.getActions()) {
+                Drawable d = a.getIcon().loadDrawable(ctx);
+                ImageButton b = button(d != null ? d : square(dpi / 160f, 4, 12, 0), a.getContentDescription() != null ? a.getContentDescription().toString() : a.getTitle().toString());
+                b.setImageTintList(ColorStateList.valueOf(0xffffffff));
+                b.setBackground(null);
+                b.setEnabled(a.isEnabled());
+                b.setOnClickListener(v -> {
+                    D.log("window bar: task " + bars.task + ": picture-in-picture action " + a.getTitle());
+                    try {
+                        android.app.ActivityOptions o = android.app.ActivityOptions.makeBasic();
+                        o.setPendingIntentBackgroundActivityStartMode(android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED);
+                        a.getActionIntent().send(ctx, 0, null, null, null, null, o.toBundle());
+                    } catch (android.app.PendingIntent.CanceledException e) { D.warn("window bar: task " + bars.task + ": " + e); }
+                });
+                actions.addView(b, new LinearLayout.LayoutParams(px(48), px(48)));
+            }
+        }
+
+        @Override void insets(WindowContainerTransaction wct, ActivityManager.RunningTaskInfo i, boolean add) {}
     }
 
     /**

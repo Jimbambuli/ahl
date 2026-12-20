@@ -218,6 +218,18 @@ final class DesktopEntries {
         }
     }
 
+    /** The name of pkg's desktop entry as the desktop shows it (its Name in the desktop's language), null if unknown */
+    static String desktopName(Context sys, String pkg) {
+        try {
+            Context ctx = sys.createPackageContext(pkg, 0);
+            Configuration c = new Configuration(ctx.getResources().getConfiguration());
+            c.setLocale(Locale.ROOT);
+            CharSequence name = label(ctx.createConfigurationContext(c), ctx.getApplicationInfo(), pkg), local = null;
+            Locale desk = desktopLocale();
+            if (desk != null) { c.setLocale(desk); local = label(ctx.createConfigurationContext(c), ctx.getApplicationInfo(), pkg); }
+            return name(local, name);
+        } catch (Exception e) { return null; }
+    }
     static String name(CharSequence local, CharSequence name) { return value(local != null ? local : name); }
 
     /** x-scheme-handler types of the app's links; not what is no link of a desktop (files, Android's own). */

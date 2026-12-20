@@ -1,7 +1,8 @@
 /*
  * AOSP's adapter for vendor parameters (frameworks/av/media/aidl/android/media/audio/IHalAdapterVendorExtension.aidl,
  * used by libaudiohal when ro.audio.ihaladaptervendorextension_enabled is set): turns the module's string parameters of
- * this HAL into VendorParameters for IModule::setVendorParameters. The only ones: "ahl_app_<bus>=<uid>" (AppBuses.h).
+ * this HAL into VendorParameters for IModule::setVendorParameters. The only ones: "ahl_app_<bus>=<uid>" and
+ * "ahl_label_<bus>=<hex>" (AppBuses.h).
  */
 #pragma once
 
@@ -13,6 +14,8 @@ class HalAdapterVendorExtension : public ::aidl::android::media::audio::BnHalAda
   public:
     // "ahl.app.<bus>", an Int: the parameter ModulePipeWire takes
     static constexpr char kAppParameterPrefix[] = "ahl.app.";
+    // "ahl.label.<bus>", an AudioDeviceAddress with its id: the app's names on the desktop (AppBuses: setLabelOfBus)
+    static constexpr char kLabelParameterPrefix[] = "ahl.label.";
 
     ndk::ScopedAStatus parseVendorParameterIds(ParameterScope scope, const std::string& rawKeys,
                                                std::vector<std::string>* _aidl_return) override;

@@ -39,7 +39,7 @@ public class Starter extends Activity {
         registerReceiver(new BroadcastReceiver() {
             @Override public void onReceive(Context c, Intent i) {
                 logs = i.getParcelableExtra("open_logs", PendingIntent.class);
-                log("ended " + i.getStringExtra("package") + " code " + i.getIntExtra("exit_code", -1) + " signal " + i.getIntExtra("signal", -1) + " logs " + (logs != null));
+                log("ended " + i.getStringExtra("package") + " " + i.getStringExtra("reason") + " code " + i.getIntExtra("exit_code", -1) + " signal " + i.getIntExtra("signal", -1) + " logs " + (logs != null));
             }
         }, new IntentFilter("io.github.jimbambuli.ahl.settings.APP_ENDED"), RECEIVER_NOT_EXPORTED);
         log("starter up");

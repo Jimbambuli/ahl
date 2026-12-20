@@ -172,8 +172,19 @@ final class DesktopTasks {
                     send("minimize " + i.taskId);
                 });
             }
+            // picture-in-picture (Activity.enterPictureInPictureMode: the task is pinned): WMShell's part, PiP
+            @Override public void onActivityPinned(String pkg, int userId, int id, int rootTaskId) {
+                TASKS.execute(() -> pip(atm, id, true));
+            }
+            @Override public void onActivityUnpinned() { TASKS.execute(() -> unpinned(atm)); }
             @Override public void onTaskRemoved(int id) {
                 TASKS.execute(() -> {
+                    remember(id);
+                    pkgOf.remove(id);
+                    fixed.remove(id);
+                    states.remove(id);
+                    pinned.remove(id);
+                    windowed.remove(id);
                     untold.remove(id);
                     bars.remove(id);
                     minSizes.remove(id);
@@ -250,6 +261,13 @@ final class DesktopTasks {
                     } else if (w[0].equals("state")) {
                         java.util.List<String> st = java.util.Arrays.asList(w);
                         WindowBar.state(id, st.contains("maximized"), st.contains("fullscreen"));
+                        states.put(id, line);
+                        String pkg = pkgOf.get(id);
+                        if (pkg != null && remembers(pkg)) AppConfig.put(pkg, "fullscreen", st.contains("fullscreen") ? "1" : null);
+                    } else if (w[0].equals("session") && w.length > 2 && !w[1].matches("-?[0-9]+")) {
+                        // the desktop's new session of an app's windows (its app id): kept for its next windows
+                        String pkg = w[1].startsWith(DesktopEntries.PREFIX) ? w[1].substring(DesktopEntries.PREFIX.length()) : w[1];
+                        if (remembers(pkg) && w[2].matches("[!-~]{1,200}")) AppConfig.put(pkg, "session", w[2]);
                     } else if (w[0].equals("resize") && w.length > 3) {
                         final int task = id;
                         if (sizes.put(task, new int[] {Integer.parseInt(w[2]), Integer.parseInt(w[3])}) == null)
@@ -354,6 +372,7 @@ final class DesktopTasks {
         if (line.startsWith("app ") && base != null) tellBar(i.taskId, base.getPackageName());   // its decoration with its window
         if (line.startsWith("app ")) tellMinSize(i);
         if (line.startsWith("app ") && base != null && icons.add(i.taskId)) tellIcon(ctx, i.taskId, base);   // before "app": its toplevel has it from the start
+        if (line.startsWith("app ") && base != null && fresh && !pkgOf.containsKey(i.taskId)) tellWindow(i.taskId, base.getPackageName());
         D.log("desktop tasks: told " + line + " at uptime " + android.os.SystemClock.uptimeMillis() + " ms");
         send(line);
         if (line.startsWith("app ") && base != null)   // the starter's setting "mouse as touch": the left button is a finger
@@ -367,6 +386,52 @@ final class DesktopTasks {
     }
 
     private static final java.util.Map<Integer, String> bars = new java.util.HashMap<>();   // the window bar told for a task (TASKS)
+    // per task (TASKS): its app (told as one), its fixed size in a phone or tablet mode (display pixels), the desktop's states of
+    // its window ("state" as told), its last size of its own (dp, "WxH": remembered when it goes), pinned (picture-in-picture)
+    private static final java.util.Map<Integer, String> pkgOf = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.Map<Integer, int[]> fixed = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.Map<Integer, String> states = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.Map<Integer, String> lastSize = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.Set<Integer> pinned = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final java.util.Map<Integer, Rect> windowed = new java.util.concurrent.ConcurrentHashMap<>();   // its last bounds as a window
+
+    /** the app's windows are remembered (size, place, fullscreen): AppConfig remember, on unless "off" */
+    static boolean remembers(String pkg) { return !"off".equals(AppConfig.get(pkg, "remember")); }
+
+    /** a phone's or a tablet's screen (dp, width x height) of the app's mode (AppConfig window), null: a window of the desktop.
+     *  The sizes of ChromeOS' modes of Android apps (phone, tablet), upright or across */
+    static int[] profile(String pkg) {
+        String m = AppConfig.get(pkg, "window");
+        if (m == null) return null;
+        switch (m) {
+            case "phone": return new int[] {412, 732};
+            case "phone-land": return new int[] {732, 412};
+            case "tablet": return new int[] {1280, 800};
+            case "tablet-port": return new int[] {800, 1280};
+            default: return null;
+        }
+    }
+
+    /** before "app" of a new task's window (TASKS): its app's session of the desktop, fullscreen if it was, its fixed size */
+    private static void tellWindow(int id, String pkg) {
+        pkgOf.put(id, pkg);
+        if (remembers(pkg)) {
+            // the desktop's session of the app's windows (their place, "session ID ..." to the bridge) is not told: Mutter
+            // gave a new window of an app the state of its window before (minimized) as well, not only its place (part
+            // windowmutter, R52): a design question
+            if ("1".equals(AppConfig.get(pkg, "fullscreen")) && !fixed.containsKey(id)) send("fullscreen " + id);
+        }
+        int[] f = fixed.get(id);
+        if (f != null) send("maxsize " + id + " " + f[0] + " " + f[1]);
+    }
+
+    /** the size the app's window had (dp), kept for its next window: when its task goes (TASKS) */
+    private static void remember(int id) {
+        String pkg = pkgOf.get(id), size = lastSize.remove(id);
+        if (pkg == null || size == null || !remembers(pkg)) return;
+        D.log("desktop tasks: task " + id + " (" + pkg + ") goes: its window's size " + size + " dp remembered");
+        AppConfig.put(pkg, "size", size);
+    }
     private static final java.util.Map<Integer, String> minSizes = new java.util.HashMap<>();   // the minimal size told for a task (TASKS)
     private static final java.util.Set<Integer> icons = new java.util.HashSet<>();   // the tasks whose icon was told (TASKS)
     static final int ICON = 256;   // px: as the icon of a desktop entry (DesktopEntries)
@@ -411,7 +476,7 @@ final class DesktopTasks {
     /** "minsize ID W H" (display pixels): the desktop does not make the task's window smaller (xdg_toplevel.set_min_size), as
      *  WMShell's resize of a caption's edge stops there (DragPositioningCallbackUtility); told with "app" and when it changes (TASKS) */
     private static void tellMinSize(ActivityManager.RunningTaskInfo i) {
-        int[] m = minSize(i);
+        int[] m = fixed.getOrDefault(i.taskId, minSize(i));
         String line = "minsize " + i.taskId + " " + m[0] + " " + m[1];
         if (line.equals(minSizes.put(i.taskId, line))) return;
         D.log("desktop tasks: task " + i.taskId + " minimal size " + m[0] + "x" + m[1]);
@@ -649,9 +714,45 @@ final class DesktopTasks {
      */
     private static void place(com.android.server.wm.ActivityTaskManagerService atm, int id) {
         ActivityManager.RunningTaskInfo me = info(atm, id);
+        if (me != null && !me.isResizeable && kind(me) == WindowConfiguration.ACTIVITY_TYPE_STANDARD
+                && me.configuration.windowConfiguration.getWindowingMode() == WindowConfiguration.WINDOWING_MODE_FULLSCREEN) {
+            // an app that is not resizable in the orientation of the display: AOSP's freeform launch maximizes it
+            // (TaskLaunchParamsModifier "unresizable-forced-maximize"); AOSP 16's desktop windowing puts it into a window
+            // instead (DesktopTasksController.moveTaskToDesktop: freeform, bounds of DesktopModeBoundsCalculator, 75 % of
+            // the display), where WindowManager keeps the app's size and scales it into the window (size compatibility)
+            Rect max = me.configuration.windowConfiguration.getMaxBounds();
+            Rect b = new Rect(0, 0, max.width() * 3 / 4, max.height() * 3 / 4);
+            b.offset(max.left + (max.width() - b.width()) / 2, max.top + (max.height() - b.height()) / 2);
+            android.window.WindowContainerTransaction wct = new android.window.WindowContainerTransaction();
+            wct.setWindowingMode(me.token, WindowConfiguration.WINDOWING_MODE_FREEFORM);
+            wct.setBounds(me.token, b);
+            try { atm.getWindowOrganizerController().applyTransaction(wct); }
+            catch (android.os.RemoteException e) { throw e.rethrowAsRuntimeException(); }
+            D.log("desktop tasks: task " + id + " not resizable, launched maximized: a window of the desktop " + b.toShortString());
+            me = info(atm, id);
+        }
         if (!freeform(me)) return;
         Rect now = me.configuration.windowConfiguration.getBounds(), max = me.configuration.windowConfiguration.getMaxBounds();
         Rect b = sized(me, now, max);
+        ComponentName c = me.baseActivity != null ? me.baseActivity : me.topActivity;
+        int[] dp = c != null ? profile(c.getPackageName()) : null;
+        if (dp != null) {   // a phone's or a tablet's screen: that size in dp, smaller with a smaller density where the display has no room
+            float density = me.configuration.densityDpi / (float) android.util.DisplayMetrics.DENSITY_DEFAULT;
+            float f = Math.min(1f, Math.min(max.width() * 0.9f / (dp[0] * density), max.height() * 0.9f / (dp[1] * density)));
+            int w = Math.round(dp[0] * density * f), h = Math.round(dp[1] * density * f);
+            int dpi = Math.round(me.configuration.densityDpi * f);
+            b = new Rect(now.left, now.top, now.left + w, now.top + h);
+            b.offset(Math.min(0, max.right - b.right), Math.min(0, max.bottom - b.bottom));
+            fixed.put(id, new int[] {w, h});
+            android.window.WindowContainerTransaction wct = new android.window.WindowContainerTransaction();
+            wct.setBounds(me.token, b);
+            if (dpi != me.configuration.densityDpi) wct.setDensityDpi(me.token, dpi);
+            try { atm.getWindowOrganizerController().applyTransaction(wct); }
+            catch (android.os.RemoteException e) { throw e.rethrowAsRuntimeException(); }
+            D.log("desktop tasks: task " + id + " (" + c.getPackageName() + ") as a screen of " + dp[0] + "x" + dp[1] + " dp: "
+                    + b.toShortString() + " at " + dpi + " dpi, a fixed size");
+            now = b;
+        }
         java.util.List<Rect> others = new java.util.ArrayList<>();
         java.util.TreeSet<Integer> xs = new java.util.TreeSet<>(), ys = new java.util.TreeSet<>();
         xs.add(max.left);
@@ -670,6 +771,7 @@ final class DesktopTasks {
             if (!free) continue;
             if (to.equals(now)) return;
             D.log("desktop tasks: task " + id + " " + now.toShortString() + " placed: " + to.toShortString());
+            windowed.put(id, new Rect(to));
             atm.resizeTask(id, to, ActivityTaskManager.RESIZE_MODE_SYSTEM);
             return;
         }
@@ -693,10 +795,86 @@ final class DesktopTasks {
         return r;
     }
 
+    /**
+     * Picture-in-picture, as WMShell's PiP places a pinned task (TASKS): a small window at the display's bottom right
+     * (config_defaultPictureInPictureGravity, 16 dp from the edges), its shorter edge 23 % of the display's shorter one and at
+     * least 108 dp (config_pictureInPictureDefaultSizePercent, PiP's minimal edge), at the app's aspect ratio
+     * (PictureInPictureParams, within Android's limits 1:2.39 to 2.39:1; none: 16:9). The bridge shows it above the other windows
+     * ("pip ID on"), WindowBar draws Android's controls on it (its actions, close, back to the full window)
+     */
+    private static void pip(com.android.server.wm.ActivityTaskManagerService atm, int id, boolean on) {
+        ActivityManager.RunningTaskInfo me = info(atm, id);
+        // (the pinned task is told before its transition put it there: a moment later)
+        for (int i = 0; i < 20 && (me == null || me.configuration.windowConfiguration.getWindowingMode() != WindowConfiguration.WINDOWING_MODE_PINNED); i++) {
+            android.os.SystemClock.sleep(50);
+            me = info(atm, id);
+        }
+        if (me == null || me.configuration.windowConfiguration.getWindowingMode() != WindowConfiguration.WINDOWING_MODE_PINNED) {
+            D.log("desktop tasks: task " + id + " pinned, but not in the pinned mode: " + (me == null ? "gone" : me.configuration.windowConfiguration));
+            return;
+        }
+        Rect max = me.configuration.windowConfiguration.getMaxBounds();
+        float density = me.configuration.densityDpi / (float) android.util.DisplayMetrics.DENSITY_DEFAULT;
+        float ar = 16f / 9f;
+        android.app.PictureInPictureParams params = me.pictureInPictureParams;
+        if (params != null && params.hasSetAspectRatio()) ar = Math.max(1f / 2.39f, Math.min(2.39f, params.getAspectRatioFloat()));
+        float edge = Math.max(108 * density, Math.min(max.width(), max.height()) * 0.23f);
+        int w = Math.round(ar >= 1 ? edge * ar : edge), h = Math.round(ar >= 1 ? edge : edge / ar);
+        int inset = Math.round(16 * density);
+        Rect b = new Rect(max.right - inset - w, max.bottom - inset - h, max.right - inset, max.bottom - inset);
+        android.window.WindowContainerTransaction wct = new android.window.WindowContainerTransaction();
+        wct.setBounds(me.token, b);
+        try { atm.getWindowOrganizerController().applyTransaction(wct); }
+        catch (android.os.RemoteException e) { throw e.rethrowAsRuntimeException(); }
+        pinned.add(id);
+        D.log("desktop tasks: task " + id + " in picture-in-picture: " + b.toShortString() + " (aspect ratio " + ar + ")");
+        send("pip " + id + " on");
+        WindowBar.pip(id, true, params);
+    }
+
+    /** a pinned task is no more (its activity left picture-in-picture, or it went): its window is a window again (TASKS) */
+    private static void unpinned(com.android.server.wm.ActivityTaskManagerService atm) {
+        for (Integer id : new java.util.ArrayList<>(pinned)) {
+            ActivityManager.RunningTaskInfo me = info(atm, id);
+            if (me != null && me.configuration.windowConfiguration.getWindowingMode() == WindowConfiguration.WINDOWING_MODE_PINNED) continue;
+            pinned.remove(id);
+            D.log("desktop tasks: task " + id + " out of picture-in-picture");
+            WindowBar.pip(id, false, null);
+            send("pip " + id + " off");
+        }
+    }
+
+    /** Android's controls of a window in picture-in-picture (WindowBar), as WMShell's PiP menu: back to the full window
+     *  (expand: the task leaves the pinned mode for the display's, freeform, as PipTaskOrganizer's exit), or closed (its task
+     *  removed, as PiP's dismiss) */
+    static void pipControl(int id, boolean expand) {
+        if (served == null) return;
+        TASKS.execute(() -> {
+            long token = Binder.clearCallingIdentity();
+            try {
+                ActivityManager.RunningTaskInfo me = info(served, id);
+                if (me == null || !pinned.contains(id)) return;
+                if (!expand) { D.log("desktop tasks: task " + id + ": picture-in-picture closed"); close(served, id); return; }
+                D.log("desktop tasks: task " + id + ": picture-in-picture back to the full window");
+                android.window.WindowContainerTransaction wct = new android.window.WindowContainerTransaction();
+                wct.setActivityWindowingMode(me.token, WindowConfiguration.WINDOWING_MODE_UNDEFINED);
+                wct.setWindowingMode(me.token, WindowConfiguration.WINDOWING_MODE_UNDEFINED);   // the display's: freeform
+                Rect max = me.configuration.windowConfiguration.getMaxBounds();
+                Rect b = windowed.get(id);
+                if (b == null) b = new Rect(max.width() / 5, max.height() / 5, max.width() * 4 / 5, max.height() * 4 / 5);
+                wct.setBounds(me.token, b);
+                served.getWindowOrganizerController().applyTransaction(wct);
+                served.setFocusedTask(id);
+            } catch (android.os.RemoteException | RuntimeException e) {
+                D.warn("desktop tasks: task " + id + " picture-in-picture: " + e);
+            } finally { Binder.restoreCallingIdentity(token); }
+        });
+    }
+
     /** the desktop's size of the window (W x H) is the task's, at its place on the display, within the display */
     private static void resize(com.android.server.wm.ActivityTaskManagerService atm, int id, int width, int height) {
         ActivityManager.RunningTaskInfo me = info(atm, id);
-        if (!freeform(me)) { send("kept " + id); return; }
+        if (!freeform(me) || fixed.containsKey(id)) { send("kept " + id); return; }   // (a phone's or tablet's screen: its size)
         Rect b = me.configuration.windowConfiguration.getBounds(), max = me.configuration.windowConfiguration.getMaxBounds();
         int[] min = minSize(me);   // WindowManager keeps it (the desktop may ask for less, if it does not take set_min_size)
         Rect to = new Rect(b.left, b.top, b.left + Math.max(min[0], Math.min(width, max.width())),
@@ -704,6 +882,12 @@ final class DesktopTasks {
         to.offset(Math.min(0, max.right - to.right), Math.min(0, max.bottom - to.bottom));
         if (to.equals(b)) { send("kept " + id); return; }   // the window's answer to the desktop is its size as it is
         D.log("desktop tasks: task " + id + " " + b.toShortString() + " resized: " + to.toShortString());
+        windowed.put(id, new Rect(to));
+        String st = states.getOrDefault(id, "");
+        if (!st.contains("maximized") && !st.contains("fullscreen") && !st.contains("tiled")) {   // a size of its own: remembered
+            float density = me.configuration.densityDpi / (float) android.util.DisplayMetrics.DENSITY_DEFAULT;
+            lastSize.put(id, Math.round(to.width() / density) + "x" + Math.round(to.height() / density));
+        }
         // the task's bounds as WMShell's drag of a caption's edge sets them (FluidResizeTaskPositioner: a transaction of
         // setBounds applied without a transition); ActivityTaskManagerService.resizeTask makes a change transition of each
         // size, whose screenshot of the task (Transition.ScreenshotFreezer) lies over the window for a frame: the window showed

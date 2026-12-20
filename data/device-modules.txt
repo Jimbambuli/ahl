@@ -85,6 +85,8 @@ framework_compatibility_matrix.5.xml framework_compatibility_matrix.6.xml framew
 framework_compatibility_matrix.8.xml framework_compatibility_matrix.202404.xml framework_compatibility_matrix.202504.xml
 # a desktop device: the PC form factor and freeform window management (the product's PRODUCT_COPY_FILES)
 vendor/etc/permissions/android.software.freeform_window_management.xml vendor/etc/permissions/ahl_desktop.xml
+# picture-in-picture as a small window of the desktop above the others (the product's PRODUCT_COPY_FILES; ahl.DesktopTasks)
+vendor/etc/permissions/android.software.picture_in_picture.xml
 # touch emulation: the desktop's pointer drives the touch screen device (the product's PRODUCT_COPY_FILES)
 vendor/etc/permissions/android.hardware.faketouch.xml
 # Wi-Fi on every desktop, off without a Wi-Fi device (the product's PRODUCT_COPY_FILES; vendor/ahl/hal/README.md)

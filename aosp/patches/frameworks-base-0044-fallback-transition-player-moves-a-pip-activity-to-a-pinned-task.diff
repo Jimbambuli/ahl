@@ -1,0 +1,34 @@
+TransitionController: the fallback player moves a PiP activity to a pinned task
+
+With PiP2 (enable_pip2, or enable_desktop_windowing_pip) the core only asks the
+shell for the entry into picture-in-picture: the activity goes to a pinned task in
+the start transaction of the shell's PipTransition. Without a shell the fallback
+player starts the transition with no transaction and the activity never enters
+PiP (enterPictureInPictureMode returns true, nothing happens). The fallback player
+now moves the activity to a pinned task at its bounds, as the shell would with its
+entry bounds; whoever places pinned tasks gives it its bounds when it is pinned.
+
+diff --git a/services/core/java/com/android/server/wm/TransitionController.java b/services/core/java/com/android/server/wm/TransitionController.java
+--- a/services/core/java/com/android/server/wm/TransitionController.java
++++ b/services/core/java/com/android/server/wm/TransitionController.java
+@@ -2033,8 +2033,18 @@
+                     ProtoLog.v(WM_DEBUG_WINDOW_TRANSITIONS_MIN,
+                             "Transition requested [FALLBACK] (#%d): %s %s", request.getDebugId(),
+                             transitionToken, request);
+-                    mAtm.getWindowOrganizerController().startTransition(transitionToken,
+-                            null /* wct */);
++                    // PiP2 leaves the entry to the shell (PipTransition: the activity to a pinned
++                    // task in the start transaction); without a shell the activity goes there at
++                    // its bounds, whoever places pinned tasks (ITaskStackListener.onActivityPinned)
++                    // gives it its picture-in-picture bounds
++                    WindowContainerTransaction wct = null;
++                    final TransitionRequestInfo.PipChange pip = request.getPipChange();
++                    if (pip != null && pip.getTaskInfo() != null) {
++                        wct = new WindowContainerTransaction();
++                        wct.movePipActivityToPinnedRootTask(pip.getTaskFragmentToken(),
++                                pip.getTaskInfo().configuration.windowConfiguration.getBounds());
++                    }
++                    mAtm.getWindowOrganizerController().startTransition(transitionToken, wct);
+                 } catch (RemoteException e) {
+                     Slog.e(TAG, "Error starting transition from fallback", e);
+                 }
