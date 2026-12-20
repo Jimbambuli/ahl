@@ -147,8 +147,10 @@ if [ -n "$QH" ]; then
   click $((QX + QW / 2)) $((QY + QH / 2)); sleep 0.3
   click $((QX + QW / 2)) $((QY + QH - 12)); waitfor "FIX +: pip action" 5 $((NA + 1)); shot pipmenu 3a8fc0
   # the middle: the full window's button while the controls are shown (they go after 3.5 s, as WMShell's: shown again first)
-  ns=$(grep -c 'picture-in-picture controls shown' $O/broker.log); click $((QX + QW / 2)) $((QY + QH / 2)); sleep 0.5
-  [ $(grep -c 'picture-in-picture controls shown' $O/broker.log) -gt $ns ] && click $((QX + QW / 2)) $((QY + QH / 2))
+  # (the task's middle: Android's place of the window is the desktop's, the display is the output; the app's picture is
+  # below its own action bar)
+  ns=$(grep -c 'picture-in-picture controls shown' $O/broker.log); click $((PX + PW / 2)) $((PY + PH / 2)); sleep 0.5
+  [ $(grep -c 'picture-in-picture controls shown' $O/broker.log) -gt $ns ] && click $((PX + PW / 2)) $((PY + PH / 2))
   waitfor "FIX +: video pip false" 10
 fi > /dev/null 2>&1
 sleep 2; read -r EX EY EW EH < <(at ${TP:-0})

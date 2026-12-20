@@ -105,4 +105,3 @@ frameworks/base frameworks-base-0043-webview-loader-reservation-at-the-world-add
 frameworks/native frameworks-native-0049-surfaceflinger-window-input-flags-to-composer.diff
 frameworks/base frameworks-base-0044-fallback-transition-player-moves-a-pip-activity-to-a-pinned-task.diff
 frameworks/base frameworks-base-0045-size-compatibility-scales-up-a-freeform-window-of-a-pc.diff
-frameworks/native frameworks-native-0050-compositionengine-a-layer-is-covered-by-its-own-task-only.diff
