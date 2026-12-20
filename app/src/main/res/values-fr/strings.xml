@@ -199,8 +199,10 @@
     <string name="window_tablet_port">Tablette, en portrait</string>
     <string name="window_fullscreen">Plein écran au démarrage</string>
     <string name="window_fullscreen_hint">F11 active et désactive le plein écran dans la fenêtre</string>
-    <string name="window_remember">Mémoriser la taille et la position</string>
-    <string name="window_remember_hint">La fenêtre s\'ouvre telle qu\'elle était à la fermeture</string>
+    <string name="window_remember">Mémoriser la taille</string>
+    <string name="window_remember_hint">La fenêtre s\'ouvre à la taille qu\'elle avait à la fermeture, en plein écran si elle l\'était</string>
+    <string name="window_place">Mémoriser la position (KDE)</string>
+    <string name="window_place_hint">Uniquement sous KDE Plasma ; GNOME place lui-même les nouvelles fenêtres</string>
     <string name="pip_close">Fermer</string>
     <string name="pip_expand">Fenêtre entière</string>
     <string name="app_gestures">Gestes et saisie</string>

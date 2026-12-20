@@ -199,8 +199,10 @@
     <string name="window_tablet_port">Tablet, staand</string>
     <string name="window_fullscreen">Volledig scherm bij het starten</string>
     <string name="window_fullscreen_hint">F11 zet volledig scherm in het venster aan en uit</string>
-    <string name="window_remember">Grootte en positie onthouden</string>
-    <string name="window_remember_hint">Het venster opent zoals het was bij het sluiten</string>
+    <string name="window_remember">Grootte onthouden</string>
+    <string name="window_remember_hint">Het venster opent in de grootte die het bij het sluiten had, schermvullend als het dat was</string>
+    <string name="window_place">Positie onthouden (KDE)</string>
+    <string name="window_place_hint">Alleen onder KDE Plasma; GNOME plaatst nieuwe vensters zelf</string>
     <string name="pip_close">Sluiten</string>
     <string name="pip_expand">Volledig venster</string>
     <string name="app_gestures">Gebaren en invoer</string>

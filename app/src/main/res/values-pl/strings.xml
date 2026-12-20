@@ -199,8 +199,10 @@
     <string name="window_tablet_port">Tablet, pionowo</string>
     <string name="window_fullscreen">Pełny ekran przy uruchomieniu</string>
     <string name="window_fullscreen_hint">F11 włącza i wyłącza pełny ekran w oknie</string>
-    <string name="window_remember">Zapamiętaj rozmiar i położenie</string>
-    <string name="window_remember_hint">Okno otwiera się tak, jak było przy zamknięciu</string>
+    <string name="window_remember">Zapamiętaj rozmiar</string>
+    <string name="window_remember_hint">Okno otwiera się w rozmiarze z chwili zamknięcia, na pełnym ekranie, jeśli tak było</string>
+    <string name="window_place">Zapamiętaj położenie (KDE)</string>
+    <string name="window_place_hint">Tylko w KDE Plasma; GNOME sam rozmieszcza nowe okna</string>
     <string name="pip_close">Zamknij</string>
     <string name="pip_expand">Całe okno</string>
     <string name="app_gestures">Gesty i wprowadzanie</string>

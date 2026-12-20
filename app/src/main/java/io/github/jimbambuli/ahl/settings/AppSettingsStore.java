@@ -22,7 +22,7 @@ final class AppSettingsStore {
                 !"0".equals(b.getString("gestures")),
                 (Boolean) b.get("menu_entry"), b.getBoolean("preparing"), b.getString("bar"), b.getString("backswipe") != null,
                 b.getString("backkey"), b.getString("window"), "1".equals(b.getString("fullscreen")),
-                !"off".equals(b.getString("remember")));
+                !"off".equals(b.getString("remember")), !"off".equals(b.getString("place")));
     }
 
     /** value null: the default. */

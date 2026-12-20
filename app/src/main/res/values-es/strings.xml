@@ -199,8 +199,10 @@
     <string name="window_tablet_port">Tableta, en vertical</string>
     <string name="window_fullscreen">Pantalla completa al iniciar</string>
     <string name="window_fullscreen_hint">F11 activa y desactiva la pantalla completa en la ventana</string>
-    <string name="window_remember">Recordar tamaño y posición</string>
-    <string name="window_remember_hint">La ventana se abre como estaba al cerrarla</string>
+    <string name="window_remember">Recordar el tamaño</string>
+    <string name="window_remember_hint">La ventana se abre con el tamaño que tenía al cerrarla, a pantalla completa si lo estaba</string>
+    <string name="window_place">Recordar la posición (KDE)</string>
+    <string name="window_place_hint">Solo en KDE Plasma; GNOME coloca las ventanas nuevas por sí mismo</string>
     <string name="pip_close">Cerrar</string>
     <string name="pip_expand">Ventana completa</string>
     <string name="app_gestures">Gestos y entrada</string>
