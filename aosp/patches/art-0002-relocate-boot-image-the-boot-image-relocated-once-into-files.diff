@@ -51,10 +51,10 @@ index 0000000..2717a94
 +}
 diff --git a/relocate_boot_image/relocate_boot_image.cc b/relocate_boot_image/relocate_boot_image.cc
 new file mode 100644
-index 0000000..ba379d8
+index 0000000..ad0ad4e
 --- /dev/null
 +++ b/relocate_boot_image/relocate_boot_image.cc
-@@ -0,0 +1,121 @@
+@@ -0,0 +1,124 @@
 +// relocate_boot_image DIR: the device's boot image relocated by a random offset, as a runtime relocates it when it loads it
 +// (ASLR), written once into DIR/<isa> beside links to its oat and vdex files. Printed: the image location of the copy.
 +// A runtime started with -Ximage:LOCATION -Xnorelocate maps these files at their address, so that the processes of a world
@@ -76,6 +76,7 @@ index 0000000..ba379d8
 +#include "android-base/stringprintf.h"
 +#include "android-base/strings.h"
 +#include "arch/instruction_set.h"
++#include "base/array_ref.h"
 +#include "base/file_utils.h"
 +#include "base/locks.h"
 +#include "base/logging.h"
@@ -102,6 +103,8 @@ index 0000000..ba379d8
 +    return false;
 +  }
 +  std::vector<std::string> image_locations = android::base::Split(location, ":");
++  // those the oat files were compiled with, as a runtime checks them
++  std::string apex_versions = Runtime::GetApexVersions(ArrayRef<const std::string>(boot_class_path));
 +  std::vector<std::unique_ptr<gc::space::ImageSpace>> spaces;
 +  MemMap extra_reservation;
 +  if (!gc::space::ImageSpace::LoadBootImage(boot_class_path,
@@ -116,7 +119,7 @@ index 0000000..ba379d8
 +                                            /*executable=*/false,
 +                                            /*extra_reservation_size=*/0,
 +                                            /*allow_in_memory_compilation=*/false,
-+                                            /*apex_versions=*/"",
++                                            apex_versions,
 +                                            &spaces,
 +                                            &extra_reservation)) {
 +    return false;
@@ -217,3 +220,16 @@ index 4d0ce81..3291c8b 100644
        REQUIRES_SHARED(Locks::mutator_lock_);
  
    // Try to open an existing app image space for an oat file,
+diff --git a/runtime/runtime.h b/runtime/runtime.h
+index 211aaff..68ed380 100644
+--- a/runtime/runtime.h
++++ b/runtime/runtime.h
+@@ -1133,7 +1133,7 @@ class Runtime {
+ 
+   // Parses /apex/apex-info-list.xml to build a string containing apex versions of boot classpath
+   // jars, which is encoded into .oat files.
+-  static std::string GetApexVersions(ArrayRef<const std::string> boot_class_path_locations);
++  EXPORT static std::string GetApexVersions(ArrayRef<const std::string> boot_class_path_locations);
+ 
+   bool AllowInMemoryCompilation() const { return allow_in_memory_compilation_; }
+ 
