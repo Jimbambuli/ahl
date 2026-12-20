@@ -47,6 +47,8 @@ taprow() {   # VIEW
       sh input swipe $x $(( ${f[1]} + 200 )) $x $(( ${f[3]} - 60 )) 300 >> $O/drive.txt 2>&1
     else local x=$(( $(xof page_pane) + 10 )); sh input swipe $x $(( ${f[3]} - 60 )) $x $(( ${f[1]} + 200 )) 400 >> $O/drive.txt 2>&1; fi; sleep 0.8
     v=$(views "$P/" | python3 -I $B/viewdump.py --pick id/$1) || return 1; set -- $1 $v; done
+  # the row at rest (a page still loading or sliding in moves it; a busy app lays out late): the same place twice
+  local w; for i in $(seq 20); do sleep 0.3; w=$(views "$P/" | python3 -I $B/viewdump.py --pick id/$1) || return 1; [ "$w" = "$2 $3" ] && break; set -- $1 $w; done
   echo "tap $1 at $2 $3" >> $O/drive.txt; sh input tap $2 $3 >> $O/drive.txt 2>&1
 }
 xof() { views "$P/" | awk -v id="id/$1" '$3 == id {print $4; exit}'; }   # VIEW: its left edge on the display (px)
