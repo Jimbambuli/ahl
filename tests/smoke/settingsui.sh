@@ -68,10 +68,14 @@ window() {   # NAME WxH: AHL Settings anew in a window of that size (the app's A
 WORLD_MAX_S=900 world_start --ro-bind $(readlink -f $S) /tmp/ahl-settings.apk --setenv AHL_STARTER_APK /tmp/ahl-settings.apk
 install_apks $B/hello.apk
 
-link() {   # VIEW PACKAGE-REGEX: the row opens Android's page (the package of the resumed activity), Back comes back
+link() {   # VIEW PACKAGE-REGEX: the row opens Android's page (the package of the resumed activity, its first frame drawn:
+  # ActivityTaskManager's "Displayed"), Back comes back
+  local t= b= i n=$(grep -ac 'ActivityTaskManager: Displayed ' $L)
   if ! taprow $1; then echo "$1: no row" >> $O/links.txt; return; fi
-  local t= b= i; for i in $(seq 100); do t=$(top); echo "$t" | grep -qxE "$2" && break; sleep 0.2; done
-  sleep 1; shot link-$1; key 4; for i in $(seq 50); do b=$(top); [ "$b" = $P ] && break; sleep 0.2; done
+  for i in $(seq 100); do t=$(top); echo "$t" | grep -qxE "$2" && break; sleep 0.2; done
+  for i in $(seq 100); do tail -n +$((n + 1)) <(grep -a 'ActivityTaskManager: Displayed ' $L) | grep -qE "Displayed $2/" && break; sleep 0.2; done
+  sleep 0.5; shot link-$1; key 4; for i in $(seq 50); do b=$(top); [ "$b" = $P ] && break; sleep 0.2; done
+  tail -n +$((n + 1)) <(grep -a 'ActivityTaskManager: Displayed ' $L) | grep -qE "Displayed $2/" && t="$t drawn"
   echo "$1: started $t, back $b" >> $O/links.txt
   [ "$b" = $P ] || { key 4; sleep 1; }
 }
@@ -118,7 +122,7 @@ for p in $PAGES; do
 done
 chk "wide: an app's details over the page Apps" "grep -qx 'wide app ok' $O/steps.txt"
 for l in $LINKS; do IFS=: read lp id pkg <<< "$l"
-  chk "page $lp: «$id» starts Android's page ($pkg), Back comes back" "grep -qE '^$id: started $pkg, back $P\$' $O/links.txt"; done
+  chk "page $lp: «$id» starts Android's page ($pkg, drawn), Back comes back" "grep -qE '^$id: started $pkg drawn, back $P\$' $O/links.txt"; done
 chk "the keyboard alone opens a page (arrows, Enter)" "grep -qx 'keyboard ok' $O/steps.txt"
 chk "a screenshot of each page, wide and narrow" "[ \$(ls $O/shot-wide-*.png $O/shot-narrow-*.png 2>/dev/null | wc -l) -ge 19 ]"
 chk "AHL Settings did not crash" "[ ! -s $O/fatal.txt ]"
