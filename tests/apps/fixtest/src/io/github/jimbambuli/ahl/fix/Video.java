@@ -22,7 +22,7 @@ public class Video extends Activity {
         v.setBackgroundColor(0xff3a8fc0);
         setContentView(v);
         now = this;
-        Log.i(Game.TAG, "video create task " + getTaskId());
+        Log.i(Game.TAG, "video create task " + getTaskId() + " " + Game.config(getResources().getConfiguration()));
         pipAsked = getIntent().getBooleanExtra("pip", false);
     }
 
