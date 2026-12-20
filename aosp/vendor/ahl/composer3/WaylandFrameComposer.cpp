@@ -52,9 +52,11 @@
 #include "relative-pointer-unstable-v1-client-protocol.h"
 #include "text-input-unstable-v3-client-protocol.h"
 #include "viewporter-client-protocol.h"
+#include "wlr-layer-shell-unstable-v1-client-protocol.h"
 #include "xdg-activation-v1-client-protocol.h"
 #include "xdg-decoration-unstable-v1-client-protocol.h"
 #include "xdg-output-unstable-v1-client-protocol.h"
+#include "xdg-session-management-v1-client-protocol.h"
 #include "xdg-shell-client-protocol.h"
 #include "xdg-toplevel-icon-v1-client-protocol.h"
 
@@ -419,6 +421,14 @@ struct WaylandFrameComposer::State {
         // by the bridge (owner's decision D2 a of 20.12.2026)
         uint32_t input = 0;
         xdg_popup* popup = nullptr;
+        // a layer of the desktop instead of a toplevel, where the compositor has zwlr_layer_shell_v1 (KWin): an app's window of
+        // no task that is not focusable (above all, never activated, no entry in the task bar; owner's decision of 20.12.2026),
+        // or a task in picture-in-picture (above the windows); at Android's place on the display (its margins), Android's size
+        zwlr_layer_surface_v1* layer = nullptr;
+        int32_t layerX = INT32_MIN, layerY = 0, layerW = 0, layerH = 0;   // its margins and size as committed last (logical)
+        uint32_t layerSerial = 0;   // its configure not yet acknowledged
+        xdg_toplevel_session_v1* session = nullptr;   // its place in its app's session of the desktop (xdg-session-management)
+        bool window() const { return toplevel != nullptr || layer != nullptr; }
         bool dismissed = false;   // the desktop dismissed its popup (popup_done): no window until Android shows it anew
         int32_t placedDx = INT32_MIN, placedDy = 0, placedW = 0, placedH = 0;   // its popup's place and size as positioned
         std::set<int32_t> uids;   // a task's: the app uids of its layers (in its last frame with layers)
@@ -501,6 +511,8 @@ struct WaylandFrameComposer::State {
     zxdg_decoration_manager_v1* decorations = nullptr;
     xdg_activation_v1* activation = nullptr;
     xdg_toplevel_icon_manager_v1* icons = nullptr;
+    zwlr_layer_shell_v1* layerShell = nullptr;      // layers of the desktop (KWin; Mutter has none)
+    xdg_session_manager_v1* sessionManager = nullptr;   // the desktop keeps a window's place per app (KWin, Mutter)
     wp_alpha_modifier_v1* alphaModifier = nullptr;   // a layer's plane alpha (a compositor without it: the client target)
     // a YCbCr layer's matrix and range (color-representation-v1) and the combinations the compositor takes (told at the bind);
     // a compositor without it, or another combination: the client target
@@ -556,6 +568,29 @@ struct WaylandFrameComposer::State {
     // the tasks' minimal sizes (the broker's "minsize ID W H", display pixels): their windows' (xdg_toplevel.set_min_size)
     std::map<int32_t, std::pair<int32_t, int32_t>> minSizes;
     void setMinSize(Task* t);
+    // picture-in-picture: the broker's "pip ID on|off" (a task in Android's pinned mode): a layer above the windows where the
+    // compositor has layers, else its toplevel as it is (the user's "Always on Top" of the desktop's window menu)
+    std::set<int32_t> pips;
+    std::set<int32_t> fullscreens;   // the broker's "fullscreen ID": its window asks for fullscreen before its first commit
+    std::map<int32_t, std::pair<int32_t, int32_t>> maxSizes;   // the broker's "maxsize ID W H" (display pixels): a fixed size
+    // the windows' sessions of the desktop (xdg-session-management-v1), one per app (its app id): the desktop puts a window of
+    // it where the app's window was (its place, its size), where it keeps them. The broker's "session ID SESSION|-" before
+    // "app": the session the app had ("-": a new one; none told: the app's windows are not remembered); "session APPID ID" to
+    // the broker when the desktop made a new one
+    struct AppSession {
+        xdg_session_v1* session = nullptr;
+        std::string appId;
+        int32_t windows = 0;
+        std::set<std::string> names;   // of its toplevels there are
+        State* st = nullptr;
+    };
+    std::map<std::string, std::unique_ptr<AppSession>> appSessions;
+    std::map<int32_t, std::string> sessionOf;   // the broker's word per task
+    void joinSession(Task* t);
+    void leaveSession(Task* t);
+    void createLayer(Task* t, uint32_t level, const char* ns);
+    void makeWindow(Task* t, const std::string& title, const std::string& appId);
+    void setMaxSize(Task* t);
     std::map<int32_t, bool> wishes;   // the broker's decoration of a task's window ("decoration ID client|server"): client side
     // the tasks' icons (the broker's "icon ID SIZE" with a memfd of SIZE x SIZE premultiplied ARGB8888 pixels, the icon of the
     // task's app as its window bar shows it), until the broker removes the task or names it home: the icon of each toplevel
@@ -682,6 +717,7 @@ struct WaylandFrameComposer::State {
     double relX = 0, relY = 0;    // the motion not yet sent (the relative mouse moves in whole units)
     uint32_t relButtons = 0;      // the relative mouse's buttons held (index: code - BTN_MOUSE)
     bool escapeTaken = false;     // the Escape key that ended a capture is down: its release is not Android's either
+    bool f11Taken = false;   // F11 went to the desktop (its window fullscreen or not): its release too
     void capture(bool on);
     void captureEnd(const char* why, bool desktops);
     int32_t keyboardTask = 0;   // the task whose window has the keyboard (wl_keyboard.enter)
@@ -949,7 +985,7 @@ struct WaylandFrameComposer::State {
     void createToplevel(Task* t, const std::string& title, const std::string& appId, xdg_toplevel* parentOf = nullptr);
     void inputRegion(Task* t);
     void createSystemToplevel(Task* t);
-    void makeSurfaces(Task* t);
+    void makeSurfaces(Task* t, bool xdg = true);
     // an app's window of no task: its app's name (the broker's "owner UID APPID TITLE", asked with "owner UID")
     std::map<int32_t, std::pair<std::string, std::string>> owners;
     std::set<int32_t> ownersAsked;
@@ -1067,6 +1103,47 @@ void toplevelClose(void* data, xdg_toplevel*) {
     t->st->tell("close %d", t->id);
 }
 const xdg_toplevel_listener kToplevel = {.configure = toplevelConfigure, .close = toplevelClose};   // xdg_wm_base v3
+
+// a layer's configure: acknowledged at once (its size is Android's, set with each commit); the first shows the window
+void layerConfigure(void* data, zwlr_layer_surface_v1* l, uint32_t serial, uint32_t, uint32_t) {
+    auto* t = static_cast<State::Task*>(data);
+    std::scoped_lock lock(t->st->mu);
+    zwlr_layer_surface_v1_ack_configure(l, serial);
+    if (t->configured) return;
+    t->configured = true;
+    ALOGI("hwc3-wayland: task %d: layer surface configured", t->id);
+    if (t->missingSince == 0) {
+        t->st->commit(t);
+        wl_display_flush(t->st->dpy);
+    }
+}
+// the desktop took the layer away (its output went): the window goes until Android shows it anew
+void layerClosed(void* data, zwlr_layer_surface_v1*) {
+    auto* t = static_cast<State::Task*>(data);
+    std::scoped_lock lock(t->st->mu);
+    ALOGI("hwc3-wayland: task %d: the desktop closed its layer surface", t->id);
+    t->st->destroyToplevel(t);
+    t->dismissed = t->system();
+}
+const zwlr_layer_surface_v1_listener kLayer = {.configure = layerConfigure, .closed = layerClosed};
+
+// the desktop made a new session of an app's windows: the broker keeps its id for the app's next windows
+void sessionCreated(void* data, xdg_session_v1*, const char* id) {
+    auto* a = static_cast<State::AppSession*>(data);
+    ALOGI("hwc3-wayland: the desktop's session of %s's windows: new", a->appId.c_str());
+    a->st->tell("session %s %s", a->appId.c_str(), id);
+}
+void sessionRestored(void* data, xdg_session_v1*) {
+    ALOGI("hwc3-wayland: the desktop's session of %s's windows: restored", static_cast<State::AppSession*>(data)->appId.c_str());
+}
+void sessionReplaced(void* data, xdg_session_v1*) {
+    ALOGI("hwc3-wayland: the desktop's session of %s's windows: taken by another client", static_cast<State::AppSession*>(data)->appId.c_str());
+}
+const xdg_session_v1_listener kSession = {.created = sessionCreated, .restored = sessionRestored, .replaced = sessionReplaced};
+void toplevelSessionRestored(void* data, xdg_toplevel_session_v1*) {
+    ALOGI("hwc3-wayland: task %d: the desktop puts its window where the app's was", static_cast<State::Task*>(data)->id);
+}
+const xdg_toplevel_session_v1_listener kToplevelSession = {.restored = toplevelSessionRestored};
 
 // an app's window of no task as a popup (State::placeAppWindow): its place is Android's (the positioner); the desktop may
 // dismiss it (popup_done): it goes until Android shows it anew (a new window)
@@ -1334,6 +1411,25 @@ void keyboardKey(void* data, wl_keyboard*, uint32_t serial, uint32_t, uint32_t k
         st->escapeTaken = state == WL_KEYBOARD_KEY_STATE_PRESSED;
         if (st->escapeTaken) st->captureEnd("the user's Escape", true);
         return;
+    }
+    // F11: the window fullscreen or not, as the desktop's programs do (the key is the desktop's, not the app's; Android's
+    // immersive mode stays the app's own)
+    if (key == KEY_F11 && (st->f11Taken || state == WL_KEYBOARD_KEY_STATE_PRESSED)) {
+        std::scoped_lock l(st->mu);
+        auto it = st->tasks.find(st->keyboardTask);
+        const bool ours = it != st->tasks.end() && it->second->toplevel != nullptr && !it->second->system();
+        if (state == WL_KEYBOARD_KEY_STATE_PRESSED && ours) {
+            State::Task* t = it->second.get();
+            if (t->fullscreen) xdg_toplevel_unset_fullscreen(t->toplevel); else xdg_toplevel_set_fullscreen(t->toplevel, nullptr);
+            ALOGI("hwc3-wayland: task %d: F11: %s asked of the desktop", t->id, t->fullscreen ? "not fullscreen" : "fullscreen");
+            st->f11Taken = true;
+            wl_display_flush(st->dpy);
+            return;
+        }
+        if (state == WL_KEYBOARD_KEY_STATE_RELEASED && st->f11Taken) {
+            st->f11Taken = false;
+            return;
+        }
     }
     if (state == WL_KEYBOARD_KEY_STATE_RELEASED) {   // as a button (Mutter takes the last key release's serial)
         std::scoped_lock l(st->mu);
@@ -1846,6 +1942,10 @@ void global(void* data, wl_registry* r, uint32_t name, const char* iface, uint32
         st->decorations = static_cast<zxdg_decoration_manager_v1*>(bind(&zxdg_decoration_manager_v1_interface, 1));
     } else if (!strcmp(iface, xdg_activation_v1_interface.name)) {
         st->activation = static_cast<xdg_activation_v1*>(bind(&xdg_activation_v1_interface, 1));
+    } else if (!strcmp(iface, zwlr_layer_shell_v1_interface.name)) {
+        st->layerShell = static_cast<zwlr_layer_shell_v1*>(bind(&zwlr_layer_shell_v1_interface, 4));
+    } else if (!strcmp(iface, xdg_session_manager_v1_interface.name)) {
+        st->sessionManager = static_cast<xdg_session_manager_v1*>(bind(&xdg_session_manager_v1_interface, 1));
     } else if (!strcmp(iface, xdg_toplevel_icon_manager_v1_interface.name)) {
         st->icons = static_cast<xdg_toplevel_icon_manager_v1*>(bind(&xdg_toplevel_icon_manager_v1_interface, 1));
     } else if (!strcmp(iface, wp_color_representation_manager_v1_interface.name)) {
@@ -2586,10 +2686,12 @@ void State::dropShadow(Task* t) {
 }
 
 // a window's surface, its xdg_surface and the client target's part of it (a subsurface over its planes)
-void State::makeSurfaces(Task* t) {
+void State::makeSurfaces(Task* t, bool xdg) {
     t->surface = wl_compositor_create_surface(compositor);
-    t->xsurface = xdg_wm_base_get_xdg_surface(wm, t->surface);
-    xdg_surface_add_listener(t->xsurface, &kSurface, t);
+    if (xdg) {
+        t->xsurface = xdg_wm_base_get_xdg_surface(wm, t->surface);
+        xdg_surface_add_listener(t->xsurface, &kSurface, t);
+    }
     t->viewport = wp_viewporter_get_viewport(viewporter, t->surface);
     t->target = wl_compositor_create_surface(compositor);   // over the planes (commit stacks them)
     t->targetSub = wl_subcompositor_get_subsurface(subcompositor, t->target, t->surface);
@@ -2645,11 +2747,94 @@ void State::createToplevel(Task* t, const std::string& title, const std::string&
         xdg_toplevel_set_max_size(t->toplevel, logical(t->w), logical(t->h));
     } else {
         setMinSize(t);
+        setMaxSize(t);
+        joinSession(t);   // before the first commit: the desktop puts it where the app's window was
+        if (fullscreens.count(t->id) != 0) {   // the app's window was fullscreen when it closed (the broker remembers it)
+            xdg_toplevel_set_fullscreen(t->toplevel, nullptr);
+            ALOGI("hwc3-wayland: task %d: fullscreen from the start", t->id);
+        }
     }
     setIcon(t);
     wl_surface_commit(t->surface);   // no buffer: asks for the first configure
     ALOGI("hwc3-wayland: task %d: xdg_toplevel \"%s\" app id %s for %d,%d %dx%d, %.1f ms after its first layers", t->id,
           title.c_str(), appId.c_str(), t->x, t->y, t->w, t->h, static_cast<double>(nowNs() - t->seenAt) / 1e6);
+}
+
+// A layer of the desktop for the window (mu held; zwlr_layer_shell_v1): level TOP (picture-in-picture: above the windows) or
+// OVERLAY (an app's window of no task that is not focusable: above everything), never keyboard focus, at Android's place on the
+// display (anchored top left, the margins), Android's size (commit). No decoration, no entry in the desktop's task bar
+void State::createLayer(Task* t, uint32_t level, const char* ns) {
+    makeSurfaces(t, false);
+    t->layer = zwlr_layer_shell_v1_get_layer_surface(layerShell, t->surface, nullptr, level, ns);
+    zwlr_layer_surface_v1_add_listener(t->layer, &kLayer, t);
+    zwlr_layer_surface_v1_set_anchor(t->layer, ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP | ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT);
+    zwlr_layer_surface_v1_set_keyboard_interactivity(t->layer, ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE);
+    zwlr_layer_surface_v1_set_exclusive_zone(t->layer, -1);   // at its place, whatever panels reserve
+    t->layerX = static_cast<int32_t>(std::lround(t->x / scale)), t->layerY = static_cast<int32_t>(std::lround(t->y / scale));
+    t->layerW = logical(t->w), t->layerH = logical(t->h);
+    zwlr_layer_surface_v1_set_margin(t->layer, t->layerY, 0, 0, t->layerX);
+    zwlr_layer_surface_v1_set_size(t->layer, static_cast<uint32_t>(t->layerW), static_cast<uint32_t>(t->layerH));
+    wl_surface_commit(t->surface);   // no buffer: asks for the first configure
+    ALOGI("hwc3-wayland: task %d: a layer surface (%s, %s) for %d,%d %dx%d, %.1f ms after its first layers%s", t->id,
+          level == ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY ? "overlay" : "top", ns, t->x, t->y, t->w, t->h,
+          static_cast<double>(nowNs() - t->seenAt) / 1e6, inputText(t->input));
+}
+
+// A task's window (mu held): in picture-in-picture a layer above the windows where the compositor has layers, else a toplevel
+void State::makeWindow(Task* t, const std::string& title, const std::string& appId) {
+    if (pips.count(t->id) != 0 && layerShell != nullptr) {
+        createLayer(t, ZWLR_LAYER_SHELL_V1_LAYER_TOP, appId.c_str());
+        return;
+    }
+    createToplevel(t, title, appId);
+    if (pips.count(t->id) != 0) ALOGI("hwc3-wayland: task %d: picture-in-picture as a toplevel (the compositor has no layers)", t->id);
+}
+
+// the task's fixed size (the broker's phone or tablet mode) as its window's largest (mu held), as its smallest is
+void State::setMaxSize(Task* t) {
+    auto it = maxSizes.find(t->id);
+    if (t->toplevel == nullptr) return;
+    if (it == maxSizes.end()) {
+        xdg_toplevel_set_max_size(t->toplevel, 0, 0);
+        return;
+    }
+    const int32_t w = static_cast<int32_t>(std::ceil(it->second.first / scale)), h = static_cast<int32_t>(std::ceil(it->second.second / scale));
+    xdg_toplevel_set_max_size(t->toplevel, w, h);
+    ALOGI("hwc3-wayland: task %d: largest size %dx%d", t->id, w, h);
+}
+
+// the task's window in its app's session of the desktop (mu held), where the broker told one: the first window of the app
+// takes the app's window's place ("main"), others are new in it
+void State::joinSession(Task* t) {
+    auto told = sessionOf.find(t->id);
+    if (sessionManager == nullptr || told == sessionOf.end() || t->toplevel == nullptr || t->session != nullptr) return;
+    auto& a = appSessions[t->appId];
+    if (a == nullptr) {
+        a = std::make_unique<AppSession>();
+        a->appId = t->appId;
+        a->st = this;
+        a->session = xdg_session_manager_v1_get_session(sessionManager, XDG_SESSION_MANAGER_V1_REASON_LAUNCH,
+                                                        told->second == "-" ? nullptr : told->second.c_str());
+        xdg_session_v1_add_listener(a->session, &kSession, a.get());
+    }
+    const std::string name = a->names.count("main") == 0 ? "main" : "task" + std::to_string(t->id);
+    a->names.insert(name);
+    a->windows++;
+    t->session = name == "main" ? xdg_session_v1_restore_toplevel(a->session, t->toplevel, name.c_str())
+                                : xdg_session_v1_add_toplevel(a->session, t->toplevel, name.c_str());
+    xdg_toplevel_session_v1_add_listener(t->session, &kToplevelSession, t);
+    ALOGI("hwc3-wayland: task %d: window \"%s\" of %s's session of the desktop", t->id, name.c_str(), t->appId.c_str());
+}
+
+void State::leaveSession(Task* t) {
+    if (t->session == nullptr) return;
+    xdg_toplevel_session_v1_destroy(t->session);
+    t->session = nullptr;
+    auto it = appSessions.find(t->appId);
+    if (it == appSessions.end()) return;
+    if (--it->second->windows > 0) return;   // (a name is not given twice in one session object: it stays taken)
+    xdg_session_v1_destroy(it->second->session);   // the desktop keeps it for the app's next window
+    appSessions.erase(it);
 }
 
 // A dialog of the system (no task) asks the user, over the app the user works in, as on a device: while a window of an
@@ -2689,6 +2874,14 @@ void State::placeAppWindow(Task* t) {
         ALOGI("hwc3-wayland: task %d: an xdg_popup of task %d (its app's window, uid %d) at %d,%d on it, %dx%d, %.1f ms after its"
               " first layers%s", t->id, parent->id, t->uid, t->x - parent->x, t->y - parent->y, t->w, t->h,
               static_cast<double>(nowNs() - t->seenAt) / 1e6, inputText(t->input));
+        return;
+    }
+    // neither focusable nor touchable (a screen filter, a transparent overlay): a layer above everything where the compositor
+    // has layers (owner's decision of 20.12.2026: never activated, whatever the compositor's focus policy, no entry in the
+    // task bar); a touchable one stays a window the user moves
+    if ((t->input & kNotFocusable) && (t->input & kNotTouchable) && layerShell != nullptr) {
+        auto known = owners.find(t->uid);
+        createLayer(t, ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY, known != owners.end() ? known->second.first.c_str() : "android");
         return;
     }
     auto named = owners.find(t->uid);
@@ -2742,6 +2935,7 @@ void State::destroyToplevel(Task* t) {
         if (p->task == t->id) dropSurface(p.get());
     t->order.clear();
     if (t->decoration) zxdg_toplevel_decoration_v1_destroy(t->decoration);
+    leaveSession(t);
     wp_viewport_destroy(t->targetViewport);
     wl_subsurface_destroy(t->targetSub);
     wl_surface_destroy(t->target);
@@ -2749,10 +2943,12 @@ void State::destroyToplevel(Task* t) {
     wp_viewport_destroy(t->viewport);
     if (t->toplevel != nullptr) xdg_toplevel_destroy(t->toplevel);
     if (t->popup != nullptr) xdg_popup_destroy(t->popup);
-    xdg_surface_destroy(t->xsurface);
+    if (t->layer != nullptr) zwlr_layer_surface_v1_destroy(t->layer);
+    if (t->xsurface != nullptr) xdg_surface_destroy(t->xsurface);
     wl_surface_destroy(t->surface);
-    ALOGI("hwc3-wayland: task %d: %s destroyed", t->id, t->toplevel != nullptr ? "xdg_toplevel" : "xdg_popup");
-    t->surface = nullptr, t->xsurface = nullptr, t->toplevel = nullptr, t->popup = nullptr, t->decoration = nullptr;
+    ALOGI("hwc3-wayland: task %d: %s destroyed", t->id, t->toplevel != nullptr ? "xdg_toplevel" : t->layer != nullptr ? "layer surface" : "xdg_popup");
+    t->surface = nullptr, t->xsurface = nullptr, t->toplevel = nullptr, t->popup = nullptr, t->decoration = nullptr, t->layer = nullptr;
+    t->layerX = INT32_MIN, t->framed = false;
     t->viewport = nullptr, t->target = nullptr, t->targetSub = nullptr, t->targetViewport = nullptr;
     t->configured = false, t->shown = false, t->activated = false, t->subsurfaces = 0, t->margin = 0, t->dirty = true;
     t->parent = 0, t->placedDx = INT32_MIN;
@@ -3243,13 +3439,17 @@ void State::taskLine(const std::string& line) {
         fingers.erase(id);
         wishes.erase(id);
         taskIcons.erase(id);
+        pips.erase(id);
+        fullscreens.erase(id);
+        maxSizes.erase(id);
+        sessionOf.erase(id);
         auto it = tasks.find(id);
         if (!removed.insert(id).second && it == tasks.end()) return;   // told twice (the desktop's close, onTaskRemoved)
         if (it == tasks.end()) {
             ALOGI("hwc3-wayland: task %d: %s before its first layers", id, line.c_str());
             return;
         }
-        if (it->second->toplevel != nullptr) {   // a removed task's window
+        if (it->second->window()) {   // a removed task's window
             destroyToplevel(it->second.get());
             tell("gone %d", id);
         } else {
@@ -3321,6 +3521,43 @@ void State::taskLine(const std::string& line) {
         }
         return;
     }
+    if (sscanf(line.c_str(), "maxsize %d %d %d", &id, &w, &h) == 3 || sscanf(line.c_str(), "maxsize %d -", &id) == 1) {
+        std::unique_lock l(mu);   // the task's fixed size (phone or tablet mode), "-": none
+        if (w > 0 && h > 0) maxSizes[id] = {w, h}; else maxSizes.erase(id);
+        auto it = tasks.find(id);
+        if (it != tasks.end() && it->second->toplevel != nullptr) {
+            setMaxSize(it->second.get());
+            if (it->second->configured) wl_surface_commit(it->second->surface);
+        }
+        return;
+    }
+    if (sscanf(line.c_str(), "fullscreen %d", &id) == 1) {   // before "app": its window asks for fullscreen from the start
+        std::unique_lock l(mu);
+        fullscreens.insert(id);
+        return;
+    }
+    char sid[256];
+    if (sscanf(line.c_str(), "session %d %255s", &id, sid) == 2) {   // before "app": the app's session of the desktop
+        std::unique_lock l(mu);
+        sessionOf[id] = sid;
+        return;
+    }
+    if (sscanf(line.c_str(), "pip %d %15s", &id, how) == 2) {   // the task in picture-in-picture (on) or out of it (off)
+        std::unique_lock l(mu);
+        const bool on = strcmp(how, "on") == 0;
+        if (on == (pips.count(id) != 0)) return;
+        if (on) pips.insert(id); else pips.erase(id);
+        auto it = tasks.find(id);
+        auto named = told.find(id);
+        if (it == tasks.end() || named == told.end() || !it->second->window() || layerShell == nullptr) {
+            ALOGI("hwc3-wayland: task %d: picture-in-picture %s%s", id, how, layerShell == nullptr ? " (its toplevel stays)" : "");
+            return;
+        }
+        ALOGI("hwc3-wayland: task %d: picture-in-picture %s: its window anew", id, how);
+        destroyToplevel(it->second.get());   // (a toplevel becomes a layer, or back)
+        makeWindow(it->second.get(), named->second.second, named->second.first);
+        return;
+    }
     if (sscanf(line.c_str(), "pointer %d %15s", &id, how) == 2) {   // the app's pointer: "touch" (a finger) or "mouse"
         if (!strcmp(how, "touch")) fingers.insert(id); else fingers.erase(id);
         return;
@@ -3390,9 +3627,9 @@ void State::taskLine(const std::string& line) {
         Task* t = it->second.get();
         ALOGI("hwc3-wayland: task %d: app %s \"%s\" %.1f ms after its first layers", id, appId, title.c_str(),
               static_cast<double>(nowNs() - t->seenAt) / 1e6);
-        if (t->toplevel == nullptr) {
-            createToplevel(t, title, appId);
-        } else {   // a new title (its task description)
+        if (!t->window()) {
+            makeWindow(t, title, appId);
+        } else if (t->toplevel != nullptr) {   // a new title (its task description)
             xdg_toplevel_set_app_id(t->toplevel, appId);
             t->appId = appId;
             xdg_toplevel_set_title(t->toplevel, title.c_str());
@@ -3492,7 +3729,7 @@ void State::layout(Display* display, int64_t now) {
                 createSystemToplevel(t.get());
             } else if (named != told.end()) {
                 ALOGI("hwc3-wayland: task %d: first layers at monotonic %" PRId64 " ms, its app told before", id, now / 1000000);
-                createToplevel(t.get(), named->second.second, named->second.first);
+                makeWindow(t.get(), named->second.second, named->second.first);
             } else {
                 ALOGI("hwc3-wayland: task %d: first layers at monotonic %" PRId64 " ms, waiting for the broker to tell its app",
                       id, now / 1000000);
@@ -3701,7 +3938,8 @@ void State::frameShown(int32_t task, int64_t shownAt, int64_t input) {
 }
 
 void State::commit(Task* t) {
-    if (t->configureSerial != 0 && (t->w != t->sinceW || t->h != t->sinceH)) {   // the configure's answer
+    if (t->layer != nullptr && !t->configured) return;   // (until its first configure)
+    if (t->configureSerial != 0 && t->xsurface != nullptr && (t->w != t->sinceW || t->h != t->sinceH)) {   // the configure's answer
         xdg_surface_ack_configure(t->xsurface, t->configureSerial);
         t->configureSerial = 0;
     }
@@ -3834,7 +4072,7 @@ void State::commit(Task* t) {
         // a system dialog's window that changes its size moves by its move on the display (the attach's offset), so its
         // pixels stay while its caption grows it at the top (G10); a move alone is the desktop's to make (G10 b)
         int32_t dx = 0, dy = 0;
-        if (t->system() && t->shown && t->popup == nullptr && (t->w != t->committedW || t->h != t->committedH)) {
+        if (t->system() && t->shown && t->toplevel != nullptr && (t->w != t->committedW || t->h != t->committedH)) {
             dx = static_cast<int32_t>(std::lround(t->x / scale) - std::lround(t->placedX / scale));
             dy = static_cast<int32_t>(std::lround(t->y / scale) - std::lround(t->placedY / scale));
             if (dx != 0 || dy != 0) ALOGI("hwc3-wayland: task %d: moved by %d,%d on the desktop, as on the display", t->id, dx, dy);
@@ -3847,7 +4085,15 @@ void State::commit(Task* t) {
         if (moved) wl_surface_set_input_region(t->surface, nullptr);   // all of it
         dropShadow(t);   // no shadow while maximized, fullscreen, tiled or decorated by the compositor
     }
-    xdg_surface_set_window_geometry(t->xsurface, m, m, logical(t->w), logical(t->h));
+    if (t->xsurface != nullptr) xdg_surface_set_window_geometry(t->xsurface, m, m, logical(t->w), logical(t->h));
+    if (t->layer != nullptr) {   // Android's place on the display and its size: the layer's margins and size
+        const int32_t lx = static_cast<int32_t>(std::lround(t->x / scale)), ly = static_cast<int32_t>(std::lround(t->y / scale));
+        if (lx != t->layerX || ly != t->layerY || logical(t->w) != t->layerW || logical(t->h) != t->layerH) {
+            t->layerX = lx, t->layerY = ly, t->layerW = logical(t->w), t->layerH = logical(t->h);
+            zwlr_layer_surface_v1_set_margin(t->layer, ly, 0, 0, lx);
+            zwlr_layer_surface_v1_set_size(t->layer, static_cast<uint32_t>(t->layerW), static_cast<uint32_t>(t->layerH));
+        }
+    }
     wl_surface_commit(t->surface);
     t->dirty = false;
     if (t->shown) return;
@@ -3889,7 +4135,7 @@ void State::loop() {
                     ++it;
                     continue;
                 }
-                if (!t->system() && t->toplevel != nullptr) {   // Android hides a living task: its window stays (Task.hidden)
+                if (!t->system() && t->window()) {   // Android hides a living task: its window stays (Task.hidden)
                     t->hidden = true;
                     ALOGI("hwc3-wayland: task %d: no layers for %" PRId64 " ms: Android hides it, its window stays with its"
                           " last frame", t->id, (now - t->missingSince) / 1000000);
@@ -4190,7 +4436,7 @@ HWC3::Error WaylandFrameComposer::presentDisplay(
         State::Plane* p = it->second.get();
         auto t = s.tasks.find(p->task);
         // kept: the planes of a window whose task has no layers now (Android hides it: its window keeps its last frame)
-        if (p->seen == s.frames || (t != s.tasks.end() && t->second->toplevel != nullptr && t->second->covered())) {
+        if (p->seen == s.frames || (t != s.tasks.end() && t->second->window() && t->second->covered())) {
             ++it;
             continue;
         }

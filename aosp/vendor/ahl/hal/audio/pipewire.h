@@ -15,7 +15,9 @@ typedef struct ahl_pw_stream ahl_pw_stream;
 enum { AHL_PW_S16 = 1, AHL_PW_S24_PACKED = 2, AHL_PW_S32 = 3, AHL_PW_F32 = 4 };
 
 /* a stream of rate Hz, channels, format; buffer_frames: what the sound server is asked to hold (latency); name: the node's
- * media name; app: "UID:PACKAGE" of the app the stream is for (an app bus), NULL for the shared streams; device: Android's
+ * media name; app: "UID:PACKAGE" of the app the stream is for (an app bus), with "\nAPPID\nNAME\nICON" after it where its
+ * names on the desktop are known (the stream is then a client of the sound server of its own, named as the app), NULL for the
+ * shared streams; device: Android's
  * address of the device Android routes the stream to (as ahl_pw_devices reports it, or a Bluetooth device's
  * "XX:XX:XX:XX:XX:XX"), whose node the stream then targets; NULL or "" (the attached speaker and microphone, an app bus):
  * where the desktop says. NULL if the sound server is not reached. The sound server is the one PIPEWIRE_REMOTE names

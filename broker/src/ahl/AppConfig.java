@@ -17,7 +17,13 @@ import java.util.concurrent.ConcurrentHashMap;
  * ("PACKAGE KEY VALUE"), taken over when the app's process starts next:
  *   mouse  1: the left mouse button is a finger
  *   gestures  0: the mouse's shortcuts are no touch gestures (Ctrl + wheel stays the wheel; DesktopTasks), else they are
- *   debug  debug | full: every start is recorded (Recording)             size   WxH (dp): of a new window of it (DesktopTasks)
+ *   debug  debug | full: every start is recorded (Recording)             size   WxH (dp): of a new window of it (DesktopTasks;
+ *          the size its window had when it went, unless remember is off)
+ *   window phone | phone-land | tablet | tablet-port: its window is a phone's or a tablet's screen, upright or across (a fixed
+ *          size, the density of that screen; DesktopTasks.profile); not set: a window of the desktop, any size
+ *   fullscreen  1: its window was fullscreen when it went, it starts so (unless remember is off)
+ *   remember    off: its window's size, place and fullscreen are not remembered (on by default)
+ *   session     the desktop's session of its windows (xdg-session-management: their place); not a setting
  *   menu   off: no desktop entry is made when it is installed
  *   offered  1: its desktop entry was offered in this installation (DesktopEntries: once per installation); not a setting
  * An app removed with its data (PackageEvents) takes its keys along; uninstall -k (its data kept) keeps them.
@@ -153,6 +159,9 @@ final class AppConfig {
             case "gestures": ok = v.equals("0"); break;
             case "debug": ok = v.equals("debug") || v.equals("full"); break;
             case "size": ok = v.matches("[1-9]\\d{1,3}x[1-9]\\d{1,3}"); break;
+            case "window": ok = v.equals("phone") || v.equals("phone-land") || v.equals("tablet") || v.equals("tablet-port"); break;
+            case "fullscreen": ok = v.equals("1"); break;
+            case "remember": ok = v.equals("off"); break;
             case "menu": ok = v.equals("off"); break;
             case "bar": ok = v.equals("back") || v.equals("system") || v.equals("nav"); break;
             case "backswipe": ok = v.equals("1") && pkg.equals(STARTER); break;
@@ -288,7 +297,7 @@ final class AppConfig {
             switch (method) {
                 case "get": {
                     Bundle r = new Bundle();
-                    for (String n : new String[] {"mouse", "gestures", "debug", "size", "menu", "bar", "background", "backswipe", "backkey", "downloads", "documents", "splash", "logs"}) r.putString(n, n.equals("bar") ? ownBar(pkg) : n.equals("backkey") ? (pkg.equals(STARTER) ? backKey() : null) : get(pkg, n));
+                    for (String n : new String[] {"mouse", "gestures", "debug", "size", "window", "fullscreen", "remember", "menu", "bar", "background", "backswipe", "backkey", "downloads", "documents", "splash", "logs"}) r.putString(n, n.equals("bar") ? ownBar(pkg) : n.equals("backkey") ? (pkg.equals(STARTER) ? backKey() : null) : get(pkg, n));
                     Boolean e = DesktopEntries.has(pkg);
                     if (e != null) r.putBoolean("menu_entry", e);
                     r.putString("label", a.loadLabel(pm).toString());
@@ -311,6 +320,11 @@ final class AppConfig {
                         if (method.equals("put")) put(pkg, n, x.getString(n)); else if (x.getString(n) != null) ONCE.put(pkg + " " + n, x.getString(n));
                     }
                     if (x.containsKey("logs")) { logs(false); return null; }   // at once
+                    // the app's next window takes them; "remember off" forgets what is remembered
+                    if (x.containsKey("window") || x.containsKey("fullscreen") || x.containsKey("remember")) {
+                        if ("off".equals(x.getString("remember"))) { put(pkg, "size", null); put(pkg, "fullscreen", null); put(pkg, "session", null); }
+                        return null;
+                    }
                     if (x.containsKey("background") || x.containsKey("downloads") || x.containsKey("documents") || x.containsKey("splash")) return null;   // the world's, from its next start
                     // the desktop's side of the windows: told to the bridge at once, nothing of the app's processes changes
                     if (x.containsKey("bar") || x.containsKey("backswipe") || x.containsKey("backkey") || x.containsKey("gestures")) {

@@ -9,16 +9,21 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * The end of an app's process, told to the starter app (APP_ENDED: package, exit_code, signal, open_logs), as
- * ActivityManagerService records it (ApplicationExitInfo: the status the app's zygote reported, ahl.SystemZygote). An
- * end the app did not cause (a force stop, a permission revoked, the user's clear) is not told. exit_code as a shell has
- * it: the exit status, 128 + the signal for a signal, 10 for an uncaught exception (RuntimeInit kills the process before
- * its System.exit(10)). open_logs: a PendingIntent of the system that opens the folder of the app's log on the desktop
- * (OpenURI portal, OpenDirectory).
+ * The end of an app's process, told to the starter app (APP_ENDED: package, reason, exit_code, signal, open_logs) when it was
+ * a crash, as ActivityManagerService records it (ApplicationExitInfo, with the status the app's zygote reported,
+ * ahl.SystemZygote) and as Android itself would show it: reason "crash" (an exception the app did not catch: exit_code 10, as
+ * RuntimeInit kills the process before its System.exit(10)), "native" (REASON_CRASH_NATIVE, or REASON_SIGNALED with a signal
+ * of a fault: SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT, SIGSYS, SIGTRAP; signal and exit_code 128 + it), "anr" (not
+ * responding), "low_memory" (REASON_LOW_MEMORY while the app was in front or visible: Android ended it for memory). Any other
+ * end is none: the user's (a window closed: its task removed, REASON_USER_REQUESTED), the app's own (an exit status, a SIGKILL
+ * to itself as a Unity game quits), a force stop, a permission revoked, a cached process ended. open_logs: a PendingIntent of
+ * the system that opens the folder of the app's log on the desktop (OpenURI portal, OpenDirectory).
  */
 final class AppEnds extends android.app.IProcessObserver.Stub {
     static final String APP_ENDED = AppConfig.STARTER + ".APP_ENDED", OPEN_LOGS = "io.github.jimbambuli.ahl.OPEN_LOGS";
     private static android.os.Handler handler;
+    // the signals of a fault (debuggerd's crash signals): a process that ends by one crashed
+    private static final java.util.Set<Integer> FAULTS = java.util.Set.of(4, 5, 6, 7, 8, 11, 31);
     private final Map<Integer, String> pkgs = new ConcurrentHashMap<>();   // pid -> package of a running app process
 
     static void start(Context sys) throws android.os.RemoteException {
@@ -51,15 +56,29 @@ final class AppEnds extends android.app.IProcessObserver.Stub {
         ApplicationExitInfo e = l.isEmpty() ? null : l.get(0);
         if ((e == null || e.getReason() == ApplicationExitInfo.REASON_UNKNOWN) && tries < 10) { handler.postDelayed(() -> ended(pkg, pid, tries + 1), 300); return; }
         if (e == null) { D.log("broker: process " + pkg + " pid " + pid + " ended, no exit info"); return; }
-        int code, signal = -1;
+        int code = 0, signal = -1;
+        String reason;
         switch (e.getReason()) {
-            case ApplicationExitInfo.REASON_EXIT_SELF: code = e.getStatus(); if (code == 0) return; break;
-            case ApplicationExitInfo.REASON_SIGNALED: case ApplicationExitInfo.REASON_CRASH_NATIVE: signal = e.getStatus(); code = 128 + signal; break;
-            case ApplicationExitInfo.REASON_CRASH: code = 10; break;
-            default: D.log("broker: process " + pkg + " pid " + pid + " ended: " + e.getReason() + " " + e.getDescription()); return;
+            case ApplicationExitInfo.REASON_CRASH: reason = "crash"; code = 10; break;
+            case ApplicationExitInfo.REASON_CRASH_NATIVE: reason = "native"; signal = e.getStatus(); code = 128 + signal; break;
+            case ApplicationExitInfo.REASON_SIGNALED:
+                signal = e.getStatus();
+                reason = FAULTS.contains(signal) ? "native" : null;
+                code = 128 + signal;
+                break;
+            case ApplicationExitInfo.REASON_ANR: reason = "anr"; break;
+            case ApplicationExitInfo.REASON_LOW_MEMORY:
+                reason = e.getImportance() <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE ? "low_memory" : null;
+                break;
+            default: reason = null;
         }
-        D.log("broker: process " + pkg + " pid " + pid + " ended by itself: exit code " + code + " signal " + signal);
-        Intent i = new Intent(APP_ENDED).setPackage(AppConfig.STARTER).putExtra("package", pkg).putExtra("exit_code", code).putExtra("signal", signal)
+        if (reason == null) {
+            D.log("broker: process " + pkg + " pid " + pid + " ended: reason " + e.getReason() + " status " + e.getStatus()
+                    + " importance " + e.getImportance() + " " + e.getDescription() + ": no crash");
+            return;
+        }
+        D.log("broker: process " + pkg + " pid " + pid + " ended: " + reason + ", exit code " + code + " signal " + signal);
+        Intent i = new Intent(APP_ENDED).setPackage(AppConfig.STARTER).putExtra("package", pkg).putExtra("reason", reason).putExtra("exit_code", code).putExtra("signal", signal)
                 .putExtra("open_logs", android.app.PendingIntent.getBroadcast(sys, pkg.hashCode(), new Intent(OPEN_LOGS).setPackage(sys.getPackageName())
                         .putExtra("package", pkg), android.app.PendingIntent.FLAG_IMMUTABLE | android.app.PendingIntent.FLAG_UPDATE_CURRENT));
         sys.sendBroadcastAsUser(i, android.os.UserHandle.SYSTEM);

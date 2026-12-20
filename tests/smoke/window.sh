@@ -530,6 +530,10 @@ TG=$(newtask $P/.Main); waitfor "hwc3-wayland: -> broker: shown $TG( |\$)" 20; s
 read -r _ GX GY GW GH < <(grep -m1 '^area' $O/areas-inv0.txt 2>/dev/null); nf=$(grep -c "keyboard focus on task $TG\$" $L)
 [ -n "$GH" ] && { click $((GX + GW / 2)) $((GY + GH / 2)); waitfor "keyboard focus on task $TG\$" 5 $((nf + 1)); sleep 0.5; shot inv0; } > $O/input-inv.txt 2>&1
 NIV=$(wc -l < $L); : > $O/inv.txt
+# KWin's default focus policy (Low, which activates a new window when it maps it) for the overlays, the test's again after them
+kwinlevel() { printf '[Windows]\nFocusStealingPreventionLevel=%s\n' $1 > $XDG_CONFIG_HOME/kwinrc
+  dbus-send --session --print-reply --dest=org.kde.KWin /KWin org.kde.KWin.reconfigure > /dev/null 2>&1; sleep 0.5; }
+[ $C = kwin ] && kwinlevel 1
 for k in alpha0 zero clear filter; do
   [ $k = clear ] && NCL=$(wc -l < $L)
   nd=$(grep -c "HELLO touch ACTION_DOWN at [0-9]*,[0-9]* task $TG" $L); nk=$(grep -c "HELLO key up KEYCODE_A task $TG" $L); nl=$(wc -l < $L)
@@ -547,6 +551,7 @@ print('%.4f' % (np.abs(a - b).max(axis=2) > 24).mean())" $O/shot-inv0.png $O/sho
   sh activity broadcast -a io.github.jimbambuli.ahl.OVERLAY -n io.github.jimbambuli.ahl.prov/io.github.jimbambuli.ahl.hello.Rcv --ez remove true >> $O/overlay.txt 2>&1
   waitfor "RCV io.github.jimbambuli.ahl.prov overlay removed" 10 $(( $(grep -c 'RCV io.github.jimbambuli.ahl.prov overlay removed' $L) + 1 )); sleep 0.5
 done
+[ $C = kwin ] && kwinlevel 2
 sed -n "$((NIV + 1)),${NCL:-\$}p" $L | grep -E 'hwc3-wayland: (task -|keyboard focus)' > $O/inv-log.txt
 tail -n +$((${NCL:-0} + 1)) $L | grep -E 'hwc3-wayland: (task -|keyboard focus)' > $O/inv-clear.txt
 touch $O/done; for i in $(seq 100); do kill -0 $BW 2>/dev/null || break; sleep 0.1; done
@@ -637,9 +642,14 @@ chk "... none takes the keyboard focus or becomes a window of no task" "[ -n '$G
 for k in clear filter; do
   read -r _ _ _ _ _ _ KC _ KV _ KW <<< "$(grep "^$k " $O/inv.txt)"; [ "$KW" = none ] && KW=
   [ $k = clear ] && SEEN="the screen as before ($KC)" SC2="awk -v c='$KC' 'BEGIN {exit !(c != \"\" && c < 0.005)}'" || SEEN="shown: the screen tinted ($KC)" SC2="awk -v c='$KC' 'BEGIN {exit !(c != \"\" && c > 0.5)}'"
-  chk "an overlay over the whole display ($k: NOT_FOCUSABLE, NOT_TOUCHABLE): a toplevel of its own (${KW:-none}) without decoration (no caption, KWin asked for none), $SEEN" \
-    "[ -n '$KW' ] && grep -qE 'hwc3-wayland: task $KW: xdg_toplevel \"Provider\" ' $L && grep -q 'hwc3-wayland: task $KW: not touchable (no decoration, an empty input region), not focusable' $L && ! grep -q 'desktop tasks: dialog $KW ' $O/broker.log && { [ $C = mutter ] || grep -q 'hwc3-wayland: task $KW: decoration client side (asked for client side)' $L; } && $SC2"
-  chk "... the click goes through it to hello's window on the desktop (pointer on task ${KV%,}), the key to hello, the desktop does not activate it (KWin: under the test's rule Medium; its default Low does, R50)" \
+  if [ $C = kwin ]; then   # KWin has layers: one above everything, no keyboard focus (owner's decision of 20.12.2026)
+    chk "an overlay over the whole display ($k: NOT_FOCUSABLE, NOT_TOUCHABLE): a layer surface of its own (${KW:-none}, overlay), no toplevel, no task bar entry, $SEEN" \
+      "[ -n '$KW' ] && grep -qE 'hwc3-wayland: task $KW: a layer surface \(overlay, [a-z.]+\) for .*not touchable \(no decoration, an empty input region\), not focusable' $L && ! grep -qE 'hwc3-wayland: task $KW: xdg_toplevel' $L && ! grep -q 'desktop tasks: dialog $KW ' $O/broker.log && $SC2"
+  else
+    chk "an overlay over the whole display ($k: NOT_FOCUSABLE, NOT_TOUCHABLE): a toplevel of its own (${KW:-none}) without decoration (Mutter has no layers), $SEEN" \
+      "[ -n '$KW' ] && grep -qE 'hwc3-wayland: task $KW: xdg_toplevel \"Provider\" ' $L && grep -q 'hwc3-wayland: task $KW: not touchable (no decoration, an empty input region), not focusable' $L && ! grep -q 'desktop tasks: dialog $KW ' $O/broker.log && $SC2"
+  fi
+  chk "... the click goes through it to hello's window on the desktop (pointer on task ${KV%,}), the key to hello, the desktop does not activate it (KWin: under its default rule Low)" \
     "grep -qE '^$k touch [1-9][0-9]* key [1-9][0-9]* ' $O/inv.txt && [ '${KV}' = '$TG,' ] && [ -n '$KW' ] && ! grep -qE 'hwc3-wayland: (task $KW: activated|keyboard focus on task $KW\$)' $L"
 done
 chk "the desktop's wheel scrolls in hello's window where the pointer is: down (AXIS_VSCROLL < 0), then up" "grep -qE 'HELLO scroll v -[0-9.]+ h 0.0 at [0-9]+,[0-9]+ task $T1' $L && grep -qE 'HELLO scroll v [1-9][0-9.]* h 0.0 at [0-9]+,[0-9]+ task $T1' $L"

@@ -3,6 +3,7 @@
 #include <cutils/ashmem.h>
 #include <Utils.h>
 
+#include <aidl/android/media/audio/common/AudioDeviceAddress.h>
 #include <aidl/android/media/audio/common/Int.h>
 
 #include "AppBuses.h"
@@ -176,12 +177,23 @@ std::unique_ptr<Module::Configuration> ModulePipeWire::withAppBuses(std::unique_
     return std::move(config);
 }
 
-// "ahl.app.<bus>" (HalAdapterVendorExtension): the app the broker routes to the bus now; the others as Module has them
+// "ahl.app.<bus>", "ahl.label.<bus>" (HalAdapterVendorExtension): the app the broker routes to the bus now and its names on
+// the desktop; the others as Module has them
 ndk::ScopedAStatus ModulePipeWire::setVendorParameters(const std::vector<VendorParameter>& in_parameters,
                                                        bool in_async) {
     constexpr std::string_view kPrefix = ahl::HalAdapterVendorExtension::kAppParameterPrefix;
+    constexpr std::string_view kLabel = ahl::HalAdapterVendorExtension::kLabelParameterPrefix;
     std::vector<VendorParameter> others;
     for (const auto& p : in_parameters) {
+        if (p.id.compare(0, kLabel.size(), kLabel) == 0) {
+            std::optional<::aidl::android::media::audio::common::AudioDeviceAddress> a;
+            if (p.ext.getParcelable(&a) != STATUS_OK || !a.has_value() ||
+                a->getTag() != ::aidl::android::media::audio::common::AudioDeviceAddress::Tag::id) {
+                return ndk::ScopedAStatus::fromExceptionCode(EX_ILLEGAL_ARGUMENT);
+            }
+            ahl::setLabelOfBus(p.id.substr(kLabel.size()), a->get<::aidl::android::media::audio::common::AudioDeviceAddress::Tag::id>());
+            continue;
+        }
         if (p.id.compare(0, kPrefix.size(), kPrefix) != 0) {
             others.push_back(p);
             continue;

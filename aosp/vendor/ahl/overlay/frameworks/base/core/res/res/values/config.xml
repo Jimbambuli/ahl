@@ -15,6 +15,11 @@
          second. One of this and config_defaultPeakRefreshRate must be set (DisplayModeDirector); 1000 Hz is above
          every monitor's rate, so nothing is capped. -->
     <integer name="config_defaultRefreshRate">1000</integer>
+    <!-- An app that is not resizable (resizeableActivity false, a fixed orientation: a game as Unity builds one) is a window
+         of the desktop as every other, on every display, also a small one (AOSP's default 0 allows it only from a smallest
+         width of 600 dp, else such an app takes the whole display). WindowManager keeps the app's own size and scales it
+         into the window the user sizes, letterboxed (size compatibility mode), as on a large screen or in desktop windowing. -->
+    <integer name="config_supportsNonResizableMultiWindow">1</integer>
     <!-- Signature spoofing (frameworks-base-0028) for microG alone: the SHA-256 digest of the certificate microG signs
          its packages with (GmsCore com.google.android.gms and its companion com.android.vending, from
          microg.org/fdroid/repo). Only a package of this signer obtains android.permission.FAKE_PACKAGE_SIGNATURE and is

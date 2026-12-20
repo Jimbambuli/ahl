@@ -9,7 +9,10 @@ package ahl;
  *     onUidGone);</li>
  * <li>the HAL learns the app of the bus as a vendor parameter, "ahl_app_busN=UID" (AudioManager.setParameters -> AudioFlinger
  *     -> libaudiohal -> IHalAdapterVendorExtension of the HAL, ro.audio.ihaladaptervendorextension_enabled), before the
- *     app's stream on the bus starts: the HAL names the bus' node after the uid and its package (android.app.UID);</li>
+ *     app's stream on the bus starts: the HAL names the bus' node after the uid and its package (android.app.UID); and
+ *     before it "ahl_label_busN=HEX" (UTF-8 of "APPID\nNAME\nICON": its windows' app id, its desktop entry's name in the
+ *     desktop's language, its icon's name): the stream is a client of the sound server of its own with these application
+ *     properties, so the desktop's mixer shows it as the app and Plasma's task manager puts it on the app's window;</li>
  * <li>the routing is a dynamic audio policy (AudioManager.registerAudioPolicy) with one mix: RULE_MATCH_UID of the uid,
  *     rendered to that bus; unregistered when the uid is gone, and the bus is free again;</li>
  * <li>after audioserver and the HAL have restarted, AudioService registers its policies again; the vendor parameters are
@@ -53,6 +56,7 @@ final class AppAudio {
     private static void restore() {
         android.media.AudioManager am = ctx.getSystemService(android.media.AudioManager.class);
         for (int i = 0; i < BUSES; i++) if (UID[i] != 0) {
+            label(am, "bus" + i, UID[i]);
             am.setParameters("ahl_app_bus" + i + "=" + UID[i]);
             D.log("app audio: uid " + UID[i] + " on bus" + i + " again");
         }
@@ -67,6 +71,7 @@ final class AppAudio {
         if (free < 0) { D.log("app audio: no free bus for uid " + uid + ", it plays on the shared output"); return; }
         String bus = "bus" + free;
         android.media.AudioManager am = ctx.getSystemService(android.media.AudioManager.class);
+        label(am, bus, uid);
         am.setParameters("ahl_app_" + bus + "=" + uid);
         try {
             android.media.audiopolicy.AudioMixingRule rule = new android.media.audiopolicy.AudioMixingRule.Builder()
@@ -86,6 +91,18 @@ final class AppAudio {
             POLICY[free] = p; UID[free] = uid;
             D.log("app audio: uid " + uid + " on " + bus);
         } catch (RuntimeException e) { D.warn("app audio: uid " + uid + " on " + bus + ": " + e); }
+    }
+
+    /** the app's names on the desktop to the HAL: its windows' app id, its desktop entry's name, its icon's name */
+    private static void label(android.media.AudioManager am, String bus, int uid) {
+        String[] pkgs = ctx.getPackageManager().getPackagesForUid(uid);
+        if (pkgs == null || pkgs.length == 0) return;
+        String pkg = pkgs[0], name = DesktopEntries.desktopName(ctx, pkg);
+        if (name == null) return;
+        String label = DesktopTasks.appId(pkg) + "\n" + name.replace('\n', ' ') + "\n" + DesktopEntries.PREFIX + pkg;
+        StringBuilder hex = new StringBuilder();
+        for (byte b : label.getBytes(java.nio.charset.StandardCharsets.UTF_8)) hex.append(String.format("%02x", b & 0xff));
+        am.setParameters("ahl_label_" + bus + "=" + hex);
     }
 
     private static void release(int uid) {
