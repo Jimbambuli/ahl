@@ -27,7 +27,7 @@ step() {   # NAME REGEX [S]: a line of the app since mark within S seconds (defa
 }
 stepped() { grep -qx "$1 ok" $O/steps.txt; }
 run() { sh activity start-activity -f 0x18000000 -n $P/io.github.jimbambuli.ahl.dev.Main --es url "$1" >> $O/drive.txt 2>&1; }
-ustate() { sh activity get-started-user-state 0 2>&1 | tr -d '\r' | head -1; }
+ustate() { sh activity get-started-user-state 0 2>&1 | sed -n 's/.* state=\([A-Z_]*\),.*/\1/p' | head -1; }   # user 0's (UserState)
 kg() { dumpsys activity service $KG 2>&1 | grep -a '^ *keyguard showing'; }
 shot() { spectacle -b -n -f -o $O/shot-$1.png > /dev/null 2>&1; }
 # the prompt's window: Settings' credential confirmation in the keyguard's task, focused
