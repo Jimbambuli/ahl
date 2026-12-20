@@ -35,8 +35,6 @@
     <string name="bar_back">С кнопкой «Назад»</string>
     <string name="bar_system">От системы</string>
     <string name="bar_nav">От системы + панель навигации</string>
-    <string name="android_version">Версия Android</string>
-    <string name="sdk_standard">По умолчанию</string>
     <string name="mouse_as_touch">Мышь как касание</string>
     <string name="mouse_gestures">Сочетания мыши как жесты касания</string>
     <string name="mouse_gestures_hint">Ctrl + колесо масштабирует двумя пальцами, Ctrl + Shift + колесо поворачивает их вокруг указателя. Выкл.: приложение получает колесо.</string>

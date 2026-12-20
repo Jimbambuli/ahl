@@ -35,8 +35,6 @@
     <string name="bar_back">Con botón Atrás</string>
     <string name="bar_system">Del sistema</string>
     <string name="bar_nav">Del sistema + barra de navegación</string>
-    <string name="android_version">Versión de Android</string>
-    <string name="sdk_standard">Predeterminado</string>
     <string name="mouse_as_touch">Ratón como toque</string>
     <string name="mouse_gestures">Atajos del ratón como gestos táctiles</string>
     <string name="mouse_gestures_hint">Ctrl + rueda amplía con dos dedos, Ctrl + Mayús + rueda los gira, alrededor del puntero. Desactivado: la app recibe la rueda.</string>

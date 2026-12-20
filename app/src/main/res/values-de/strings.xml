@@ -35,8 +35,6 @@
     <string name="bar_back">Mit Zurück-Knopf</string>
     <string name="bar_system">Vom System</string>
     <string name="bar_nav">Vom System + Navigationsleiste</string>
-    <string name="android_version">Android-Version</string>
-    <string name="sdk_standard">Standard</string>
     <string name="mouse_as_touch">Maus als Finger</string>
     <string name="mouse_gestures">Maus-Kürzel als Touch-Gesten</string>
     <string name="mouse_gestures_hint">Strg + Mausrad zoomt mit zwei Fingern, Strg + Umschalt + Mausrad dreht sie, um den Mauszeiger herum. Aus: Die App erhält das Mausrad.</string>

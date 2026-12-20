@@ -194,17 +194,6 @@ final class AppDetailPage extends Page {
         for (int i = 1; i < barValues.length; i++) barLabels[i] = a.getString(AppSettings.BAR_LABELS[i - 1]);
         radio(window, a.getString(R.string.window_bar), barLabels, barValues, s.bar() == null ? "" : s.bar(),
                 v -> save("bar", v.isEmpty() ? null : v));
-        String[] sdkValues = new String[AppSettings.SDK_CHOICES.length + 1];
-        String[] sdkLabels = new String[sdkValues.length];
-        sdkValues[0] = "0";
-        sdkLabels[0] = a.getString(R.string.sdk_standard);
-        for (int i = 0; i < AppSettings.SDK_CHOICES.length; i++) {
-            int sdk = AppSettings.SDK_CHOICES[i];
-            sdkValues[i + 1] = String.valueOf(sdk);
-            sdkLabels[i + 1] = "Android " + (sdk - 20) + " (SDK " + sdk + ")";
-        }
-        radio(window, a.getString(R.string.android_version), sdkLabels, sdkValues, String.valueOf(s.sdk()),
-                v -> save("sdk", v.equals("0") ? null : v));
 
         Ui.heading(own, R.string.app_gestures);
         LinearLayout input = Ui.card(own);

@@ -35,8 +35,6 @@
     <string name="bar_back">With back button</string>
     <string name="bar_system">From the system</string>
     <string name="bar_nav">From the system + navigation bar</string>
-    <string name="android_version">Android version</string>
-    <string name="sdk_standard">Standard</string>
     <string name="mouse_as_touch">Mouse as touch</string>
     <string name="mouse_gestures">Mouse shortcuts as touch gestures</string>
     <string name="mouse_gestures_hint">Ctrl + wheel zooms with two fingers, Ctrl + Shift + wheel turns them, around the pointer. Off: the app gets the wheel.</string>

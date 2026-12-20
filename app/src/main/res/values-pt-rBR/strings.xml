@@ -35,8 +35,6 @@
     <string name="bar_back">Com botão Voltar</string>
     <string name="bar_system">Do sistema</string>
     <string name="bar_nav">Do sistema + barra de navegação</string>
-    <string name="android_version">Versão do Android</string>
-    <string name="sdk_standard">Padrão</string>
     <string name="mouse_as_touch">Mouse como toque</string>
     <string name="mouse_gestures">Atalhos do mouse como gestos de toque</string>
     <string name="mouse_gestures_hint">Ctrl + roda amplia com dois dedos, Ctrl + Shift + roda os gira, em torno do ponteiro. Desativado: o app recebe a roda.</string>

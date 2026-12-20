@@ -35,8 +35,6 @@
     <string name="bar_back">З кнопкою «Назад»</string>
     <string name="bar_system">Від системи</string>
     <string name="bar_nav">Від системи + панель навігації</string>
-    <string name="android_version">Версія Android</string>
-    <string name="sdk_standard">Стандартно</string>
     <string name="mouse_as_touch">Миша як дотик</string>
     <string name="mouse_gestures">Сполучення миші як жести дотику</string>
     <string name="mouse_gestures_hint">Ctrl + коліщатко масштабує двома пальцями, Ctrl + Shift + коліщатко обертає їх навколо вказівника. Вимк.: застосунок отримує коліщатко.</string>

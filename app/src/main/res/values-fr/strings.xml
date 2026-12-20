@@ -35,8 +35,6 @@
     <string name="bar_back">Avec bouton retour</string>
     <string name="bar_system">Du système</string>
     <string name="bar_nav">Du système + barre de navigation</string>
-    <string name="android_version">Version Android</string>
-    <string name="sdk_standard">Par défaut</string>
     <string name="mouse_as_touch">Souris comme toucher</string>
     <string name="mouse_gestures">Raccourcis de la souris comme gestes tactiles</string>
     <string name="mouse_gestures_hint">Ctrl + molette zoome à deux doigts, Ctrl + Maj + molette les fait pivoter, autour du pointeur. Désactivé : l’app reçoit la molette.</string>
