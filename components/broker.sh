@@ -212,6 +212,8 @@ build() {
   for a in x86_64:x86_64:x86 arm64-v8a:aarch64:arm64; do IFS=: read a t k <<< $a; mkdir -p $W/iapk/lib/$a
     $CL --target=$t-linux-android29 -O2 -fPIC -shared -nostdlib -fuse-ld=lld -isystem $BI/include -isystem $BI/kernel/uapi -isystem $BI/kernel/uapi/asm-$k \
       -isystem $BI/kernel/android/uapi -isystem $X/libnativehelper/include_jni -o $W/iapk/lib/$a/libiso.so $R/tests/apps/isotest/jni/iso.c
+    $CL --target=$t-linux-android29 -O2 -fPIC -shared -nostdlib -nostdlibinc -fuse-ld=lld -isystem $BI/include -isystem $BI/kernel/uapi -isystem $BI/kernel/uapi/asm-$k \
+      -isystem $BI/kernel/android/uapi -isystem $X/libnativehelper/include_jni -o $W/iapk/lib/$a/libisosh.so $R/tests/apps/isotest/jni/sh.c -L$W/lib/$t -lc   # bionic's popen
   done
   (cd $W/iapk && $JDK/bin/jar -u -M -f $W/isotest.apk lib)
   # isolation between apps (io.github.jimbambuli.ahl.isoapp, isoapp2: dex and library of isotest; tests/smoke/isoapp.sh)
