@@ -713,6 +713,23 @@ final class DesktopTasks {
      */
     private static void place(com.android.server.wm.ActivityTaskManagerService atm, int id) {
         ActivityManager.RunningTaskInfo me = info(atm, id);
+        if (me != null && !me.isResizeable && kind(me) == WindowConfiguration.ACTIVITY_TYPE_STANDARD
+                && me.configuration.windowConfiguration.getWindowingMode() == WindowConfiguration.WINDOWING_MODE_FULLSCREEN) {
+            // an app that is not resizable in the orientation of the display: AOSP's freeform launch maximizes it
+            // (TaskLaunchParamsModifier "unresizable-forced-maximize"); AOSP 16's desktop windowing puts it into a window
+            // instead (DesktopTasksController.moveTaskToDesktop: freeform, bounds of DesktopModeBoundsCalculator, 75 % of
+            // the display), where WindowManager keeps the app's size and scales it into the window (size compatibility)
+            Rect max = me.configuration.windowConfiguration.getMaxBounds();
+            Rect b = new Rect(0, 0, max.width() * 3 / 4, max.height() * 3 / 4);
+            b.offset(max.left + (max.width() - b.width()) / 2, max.top + (max.height() - b.height()) / 2);
+            android.window.WindowContainerTransaction wct = new android.window.WindowContainerTransaction();
+            wct.setWindowingMode(me.token, WindowConfiguration.WINDOWING_MODE_FREEFORM);
+            wct.setBounds(me.token, b);
+            try { atm.getWindowOrganizerController().applyTransaction(wct); }
+            catch (android.os.RemoteException e) { throw e.rethrowAsRuntimeException(); }
+            D.log("desktop tasks: task " + id + " not resizable, launched maximized: a window of the desktop " + b.toShortString());
+            me = info(atm, id);
+        }
         if (!freeform(me)) return;
         Rect now = me.configuration.windowConfiguration.getBounds(), max = me.configuration.windowConfiguration.getMaxBounds();
         Rect b = sized(me, now, max);

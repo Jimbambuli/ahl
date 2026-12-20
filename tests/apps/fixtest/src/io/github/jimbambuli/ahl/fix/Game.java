@@ -3,8 +3,6 @@ package io.github.jimbambuli.ahl.fix;
 import android.app.Activity;
 import android.content.res.Configuration;
 import android.graphics.Canvas;
-import android.graphics.Color;
-import android.graphics.Paint;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.MotionEvent;
@@ -12,20 +10,15 @@ import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 
-/** The game: its whole view one colour (#d4652f) with a white cross through its middle; a press logs where it is in the view */
+/** The game: its whole view one colour (#d4652f); a press logs where it is in the view */
 public class Game extends Activity {
     static final String TAG = "FIX";
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         View v = new View(this) {
-            final Paint p = new Paint();
             @Override protected void onDraw(Canvas c) {
                 c.drawColor(0xffd4652f);
-                p.setColor(Color.WHITE);
-                p.setStrokeWidth(4);
-                c.drawLine(getWidth() / 2f, 0, getWidth() / 2f, getHeight(), p);
-                c.drawLine(0, getHeight() / 2f, getWidth(), getHeight() / 2f, p);
             }
             @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
                 Log.i(TAG, "game view " + w + "x" + h + " task " + getTaskId());
