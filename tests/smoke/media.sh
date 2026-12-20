@@ -16,6 +16,8 @@
 #    pool is then the Surface's (BUFFERQUEUE or IGBA: the helper writes the frame on the GPU into the buffer the consumer
 #    gets, no copy by the CPU); the screenshot of the test session shows the quadrants' colours in their places; the time per
 #    frame at 1080p on the Surface (c2.ahl against c2.android);
+#  - grey bars of BT.601 video (SMPTE 170M) show their encoded values whether the desktop composes the layer (the decoder by
+#    type on the GPU: matrix and range by color-representation-v1, no transfer) or SurfaceFlinger (YV12 of the software decoder);
 #  - MediaPlayer on the SurfaceView (520 Hz) and a MediaCodec + AudioTrack player (780 Hz): both heard in the null sink;
 #    MediaPlayer from an http source (an http server of the machine), MediaRecorder from a Surface the app draws: the proxies
 #    of mediaserver's calls into the app over the RPC binder (Parcels for the session in libbinder, frameworks-native-0027).
@@ -41,6 +43,9 @@ $F -i $M/quad.mp4 -c:v copy -c:a copy -f mpegts $O/a.ts
 mkdir -p $M/broken; python3 -I $B/mediabroken.py $M/broken $M/quad.mp4 $M/quad.webm $O/a.ogg $O/a.mp3 $O/a.flac $O/a.wav $O/a.aac $O/a.ts
 ref() { ffmpeg -hide_banner -loglevel error -noautorotate -i $1 -map 0:v:0 -fps_mode passthrough -f rawvideo -pix_fmt yuv420p - | sha256sum | cut -c1-64; }
 REF_AVC=$(ref $M/quad.mp4) REF_VP9=$(ref $M/quad.webm)
+# bars of BT.601 video (SMPTE 170M, limited range): greys 16 32 64 96 128 192, red, blue, 80 px each
+G="color=0x101010:s=640x480:r=30:d=1"; x=80; for c in 202020 404040 606060 808080 c0c0c0 ff0000 0000ff; do G="$G,drawbox=x=$x:y=0:w=80:h=480:color=0x$c:t=fill"; x=$((x + 80)); done
+$F -f lavfi -i "$G" -vf format=yuv420p -c:v libx264 -bf 0 -color_primaries smpte170m -color_trc smpte170m -colorspace smpte170m -color_range tv $M/bars.mp4
 # an http server of the machine for MediaPlayer's http source (the app has INTERNET: the machine's network)
 HP=$(python3 -I -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])'); echo $HP > $M/http-port
 python3 -I -m http.server --bind 127.0.0.1 --directory $M $HP > $O/http.log 2>&1 & HS=$!
@@ -50,6 +55,9 @@ AL=$WL/$P.log
 # the first decoder by type holds its last frame on the SurfaceView: the screenshot, then the app goes on
 waitfor 'MEDIA surface c2[^ ]* holding the last frame' 240 && sleep 0.5
 spectacle -b -n -f -o $O/shot.png > /dev/null 2>&1; touch $M/shot-done
+# the bars by the decoder by type (on the GPU: the desktop composes its buffer) and by the software one (YV12: SurfaceFlinger does)
+for k in type sw; do waitfor "MEDIA surface c2[^ ]* holding the last frame for bars-$k" 120 && sleep 0.5
+  spectacle -b -n -f -o $O/bars-$k.png > /dev/null 2>&1; touch $M/bars-$k-done; done
 # the clocks of the machine, and every process whose time namespace is not the machine's (none: the world's clocks are the
 # machine's; the app writes its own at the MediaCodec + AudioTrack player)
 { echo "host $(python3 -I -c 'import time; print("wall", time.time_ns() // 1000000, "ms monotonic", time.monotonic_ns(), "ns boottime", time.clock_gettime_ns(time.CLOCK_BOOTTIME), "ns")') zone $(readlink /etc/localtime | sed "s,.*zoneinfo/,,") TZ=${TZ:-}"
@@ -101,6 +109,17 @@ try:
     print('SHOT ' + ' '.join('%s=%d@%d,%d' % (k, v[0], v[1], v[2]) for k, v in m.items()) + ' places ' + ('ok' if places else 'wrong'))
 except Exception as e:
     print('SHOT failed %s' % e)
+# the bars' pixels: the middle of each bar (median of 9x9), found from the red and the blue bar
+for k in ('type', 'sw'):
+    try:
+        px = np.asarray(Image.open(O + '/bars-%s.png' % k).convert('RGB')).astype(int)
+        y, x = np.nonzero(np.abs(px - (255, 0, 0)).max(axis=2) < 40); xr, yr = x.mean(), y.mean()
+        y, x = np.nonzero(np.abs(px - (0, 0, 255)).max(axis=2) < 40); w = x.mean() - xr
+        v = [np.median(px[int(yr) - 4:int(yr) + 5, int(xr + (i - 6) * w) - 4:int(xr + (i - 6) * w) + 5].reshape(-1, 3), axis=0).astype(int) for i in range(6)]
+        ok = all(abs(c - g).max() <= 8 for g, c in zip((16, 32, 64, 96, 128, 192), v))   # (the stream's values, its matrix only)
+        print('BARS %s %s %s' % (k, ' '.join('%d:%d,%d,%d' % ((g,) + tuple(c)) for g, c in zip((16, 32, 64, 96, 128, 192), v)), 'as encoded' if ok else 'off'))
+    except Exception as e:
+        print('BARS %s failed %s' % (k, e))
 PY
 grep -E 'MEDIA (bytes|async|audio|surface|perf|player|avplayer|avsync|encode|broken|list|createDecoder)' $AL | cut -c1-240 > $O/media.txt
 grep -E 'ahl-c2-decoder.*output pool' $L | cut -c1-200 >> $O/media.txt
@@ -125,6 +144,7 @@ chk "48 damaged files: opened or refused, no crash" "grep -q 'MEDIA broken files
 chk "on the SurfaceView: $AVC, c2.android.avc.decoder and the VP9 decoders render all 90 frames into its Surface" "grep -q 'MEDIA surface created' $AL && grep -q 'MEDIA surface $AVC frames 90 rendered [6-9][0-9]' $AL && grep -q 'MEDIA surface c2.android.avc.decoder frames 90 rendered [6-9][0-9]' $AL && grep -q 'MEDIA surface c2.android.vp9.decoder frames 90 rendered [6-9][0-9]' $AL && grep -q 'MEDIA surface $VP9 frames 90 rendered [6-9][0-9]' $AL"
 [[ $AVC = c2.ahl.* ]] && chk "... the hardware decoder's output pool is the Surface's (no CPU copy: the helper writes into the consumer's buffer)" "grep -qE 'ahl-c2-decoder.*output pool [0-9]+: allocator [0-9]+ \((bufferqueue|igba)\)' $L"
 chk "the screenshot shows the quadrants red, green, blue in their places" "grep -qE 'SHOT red=[0-9]{4,}@.* green=[0-9]{4,}@.* blue=[0-9]{4,}@.* places ok' $O/check.txt"
+chk "BT.601 video's greys on the screen as encoded (within 8), composed by the desktop ($AVC) and by SurfaceFlinger (c2.android.avc.decoder, YV12): SMPTE 170M as sRGB (debug.sf.treat_170m_as_sRGB)" "grep -q '^BARS type .* as encoded' $O/check.txt && grep -q '^BARS sw .* as encoded' $O/check.txt"
 chk "MediaPlayer plays the file on the SurfaceView to its end" "grep -q 'MEDIA player completed true' $AL"
 chk "MediaPlayer plays an http source to its end: mediaserver reads through the app's IMediaHTTPService and IMediaHTTPConnection over the RPC binder (frameworks-native-0027)" "grep -q 'MEDIA http prepared duration 3[0-9][0-9][0-9] video 640x480' $AL && grep -q 'MEDIA http completed true' $AL && grep -q 'GET /quad.mp4' $O/http.log"
 chk "MediaRecorder records the app's Surface (H.264 in MP4); its maximal duration comes back to the app (IMediaRecorderClient over the RPC binder, frameworks-native-0027)" "grep -q 'MEDIA recorder max duration reached true' $AL && grep -qE 'REC h264,[1-9][0-9]' $O/files.txt"

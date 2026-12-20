@@ -57,7 +57,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
     @Override public void surfaceDestroyed(SurfaceHolder h) { log("surface destroyed"); }
 
     void run() {
-        String[] steps = {"list", "extract", "bytes", "async", "remux", "encode", "insurface", "noeos", "broken", "surface", "player", "http", "avplayer", "recorder", "perf"};
+        String[] steps = {"list", "extract", "bytes", "async", "remux", "encode", "insurface", "noeos", "broken", "surface", "bars", "player", "http", "avplayer", "recorder", "perf"};
         for (String s : steps) {
             try {
                 switch (s) {
@@ -84,10 +84,15 @@ public class Main extends Activity implements SurfaceHolder.Callback {
                     case "broken": broken(); break;
                     case "surface":   // the first decoder by type (VA-API where the machine has it; held for a screenshot), the software ones
                         if (!waitSurface()) break;
-                        surfaceDecode(firstDecoder("video/avc"), DIR + "quad.mp4", true);
-                        surfaceDecode("c2.android.avc.decoder", DIR + "quad.mp4", false);
-                        surfaceDecode(firstDecoder("video/x-vnd.on2.vp9"), DIR + "quad.webm", false);
-                        surfaceDecode("c2.android.vp9.decoder", DIR + "quad.webm", false);
+                        surfaceDecode(firstDecoder("video/avc"), DIR + "quad.mp4", "shot");
+                        surfaceDecode("c2.android.avc.decoder", DIR + "quad.mp4", null);
+                        surfaceDecode(firstDecoder("video/x-vnd.on2.vp9"), DIR + "quad.webm", null);
+                        surfaceDecode("c2.android.vp9.decoder", DIR + "quad.webm", null);
+                        break;
+                    case "bars":   // grey and colour bars of BT.601 video, held for a screenshot by each decoder (media.sh: their pixels)
+                        if (!waitSurface()) break;
+                        surfaceDecode(firstDecoder("video/avc"), DIR + "bars.mp4", "bars-type");
+                        surfaceDecode("c2.android.avc.decoder", DIR + "bars.mp4", "bars-sw");
                         break;
                     case "player": waitSurface(); player(DIR + "quad.mp4"); break;   // without a Surface: sound only
                     case "http": http(); break;
@@ -515,8 +520,8 @@ public class Main extends Activity implements SurfaceHolder.Callback {
 
     // ---- MediaCodec to a Surface ----
     // the codec renders into the SurfaceView's Surface (its output buffers are the Surface's); hold: the last frame stays
-    // until the smoke test has its screenshot (the file "shot-done" in the app's storage, at most 20 s)
-    void surfaceDecode(String name, String path, boolean hold) throws Exception {
+    // until the smoke test has its screenshot HOLD (the file "HOLD-done" in the app's storage, at most 20 s)
+    void surfaceDecode(String name, String path, String hold) throws Exception {
         MediaExtractor x = new MediaExtractor(); x.setDataSource(path);
         int t = track(x, "video/"); x.selectTrack(t);
         MediaCodec c = MediaCodec.createByCodecName(name);
@@ -548,9 +553,9 @@ public class Main extends Activity implements SurfaceHolder.Callback {
             }
         }
         SystemClock.sleep(200);
-        if (hold) {
-            File done = new File(DIR + "shot-done");
-            log("surface " + name + " holding the last frame");
+        if (hold != null) {
+            File done = new File(DIR + hold + "-done");
+            log("surface " + name + " holding the last frame for " + hold);
             for (long end = SystemClock.elapsedRealtime() + 20000; !done.exists() && SystemClock.elapsedRealtime() < end; ) SystemClock.sleep(50);
         }
         c.stop(); c.release(); x.release(); ht.quitSafely();
