@@ -42,7 +42,7 @@ png $DOC/desk-live.png   # while the world runs: the broker's watch, MediaProvid
 start f2 $F2/$F1.Main --es url "seek:desk-before.png:60,seek:desk-live.png:60,seek:desk-note.txt:5"; waitfor "FILES seek desk-note.txt" 150
 start f1 $F1/.Main --es url "seek:desk-before.png:5,seek:desk-live.png:5,seek:ahl-download.txt:5"; waitfor "FILES seek ahl-download.txt" 60
 rm $DOC/desk-live.png   # a file of the test's own folder
-start f2b $F2/$F1.Main --es url "gone:desk-live.png:60"; waitfor "FILES gone desk-live.png" 90
+start f2b $F2/$F1.Main -S --es url "gone:desk-live.png:60"; waitfor "FILES gone desk-live.png" 90
 cfg get $ST > $O/config-1.txt 2>&1; cfg put $ST documents off > $O/config-put.txt 2>&1; cfg get $ST > $O/config-2.txt 2>&1
 WKEEP=1 world_stop; applog $F1 > $O/files1.log; applog $F2 > $O/files2.log; applog $P > $O/app.log; cp $L $O/logcat-1.txt; cp $O/broker.log $O/broker-1.log
 U=$(stat -c %u $DL/ahl-download.txt 2>/dev/null); D=$(cat $DL/ahl-download.txt 2>/dev/null)
