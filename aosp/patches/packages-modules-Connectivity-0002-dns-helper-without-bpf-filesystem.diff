@@ -1,3 +1,9 @@
+DnsBpfHelper: no per-uid DNS blocking without the network BPF filesystem
+
+Without the network BPF filesystem the bpfloader sets up there are no maps
+to read. Initialise without them and block no uid's DNS, as with the maps but
+without rules, instead of failing.
+
 diff --git a/bpf/dns_helper/DnsBpfHelper.cpp b/bpf/dns_helper/DnsBpfHelper.cpp
 --- a/bpf/dns_helper/DnsBpfHelper.cpp
 +++ b/bpf/dns_helper/DnsBpfHelper.cpp
@@ -12,12 +18,10 @@ diff --git a/bpf/dns_helper/DnsBpfHelper.cpp b/bpf/dns_helper/DnsBpfHelper.cpp
  // copied from BpfHandler.cpp
  static bool mainlineNetBpfLoadDone() {
    return !access("/sys/fs/bpf/netd_shared/mainline_done", F_OK);
-@@ -76,6 +80,13 @@
+@@ -76,6 +80,11 @@
      return {};
    }
  
-+  // Without the network BPF filesystem the bpfloader sets up there are no maps to read: no uid's DNS is blocked here
-+  // (isUidNetworkingBlocked), as with the maps but without rules.
 +  if (!bpfFilesystem()) {
 +    LOG(WARNING) << __func__ << ": no network BPF filesystem, DNS is not blocked per uid";
 +    return {};
@@ -26,7 +30,7 @@ diff --git a/bpf/dns_helper/DnsBpfHelper.cpp b/bpf/dns_helper/DnsBpfHelper.cpp
    RETURN_IF_RESULT_NOT_OK(mConfigurationMap.init(CONFIGURATION_MAP_PATH));
    RETURN_IF_RESULT_NOT_OK(mUidOwnerMap.init(UID_OWNER_MAP_PATH));
    RETURN_IF_RESULT_NOT_OK(mDataSaverEnabledMap.init(DATA_SAVER_ENABLED_MAP_PATH));
-@@ -84,6 +95,7 @@
+@@ -84,6 +93,7 @@
  
  base::Result<bool> DnsBpfHelper::isUidNetworkingBlocked(uid_t uid, bool metered) {
    if (is_system_uid(uid)) return false;

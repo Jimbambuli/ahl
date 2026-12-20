@@ -1,3 +1,11 @@
+Wifi: Wi-Fi that another system runs
+
+With config_wifiExternallyManaged another system runs the Wi-Fi radio, such
+as the host's network manager. The framework then starts no ClientModeManager
+and reports the state, connection, scan results and saved networks that
+system's service gives it, with the broadcasts a primary ClientModeManager
+would send, and passes scan requests to it (IExternalWifiController).
+
 diff --git a/framework/java/android/net/wifi/IExternalWifiController.aidl b/framework/java/android/net/wifi/IExternalWifiController.aidl
 new file mode 100644
 --- /dev/null
@@ -58,17 +66,13 @@ diff --git a/framework/java/android/net/wifi/IWifiManager.aidl b/framework/java/
 diff --git a/service/ServiceWifiResources/res/values/config.xml b/service/ServiceWifiResources/res/values/config.xml
 --- a/service/ServiceWifiResources/res/values/config.xml
 +++ b/service/ServiceWifiResources/res/values/config.xml
-@@ -1432,4 +1432,12 @@
+@@ -1432,4 +1432,8 @@
      <integer translatable="false" name="config_internalScorerType">1</integer>
      <!-- Configure if the external scorer should take priority over the internal scorer. -->
      <bool translatable="false" name="config_prioritizeExternalScorer">true</bool>
 +
-+    <!-- Boolean indicating whether another system on the device runs the Wi-Fi radio (for example the host system's
-+         network manager when the device runs inside it): the framework then has no Wi-Fi interface of its own and only
-+         reports the state, the connection and the scan results the system service of that system gives it
-+         (IWifiManager#updateExternalWifiState), and sends a scan request to it. Changing the Wi-Fi state or the networks
-+         is refused with the user restrictions DISALLOW_CHANGE_WIFI_STATE, DISALLOW_CONFIG_WIFI and
-+         DISALLOW_ADD_WIFI_CONFIG, which that system service sets. -->
++    <!-- Boolean indicating whether another system on the device runs the Wi-Fi radio: the
++         framework then reports the state that system's service gives it (IWifiManager#updateExternalWifiState). -->
 +    <bool translatable="false" name="config_wifiExternallyManaged">false</bool>
  </resources>
 diff --git a/service/ServiceWifiResources/res/values/overlayable.xml b/service/ServiceWifiResources/res/values/overlayable.xml
@@ -106,7 +110,7 @@ diff --git a/service/java/com/android/server/wifi/ExternallyManagedWifi.java b/s
 new file mode 100644
 --- /dev/null
 +++ b/service/java/com/android/server/wifi/ExternallyManagedWifi.java
-@@ -0,0 +1,177 @@
+@@ -0,0 +1,168 @@
 +/*
 + * Copyright (C) 2026 The Android Open Source Project
 + *
@@ -153,16 +157,9 @@ new file mode 100644
 +import java.util.Objects;
 +
 +/**
-+ * Wi-Fi that another system on the device runs (config_wifiExternallyManaged), for example the host system's network
-+ * manager when the device runs inside it. The framework has no Wi-Fi interface of its own then and never starts a
-+ * ClientModeManager: the Wi-Fi state of the API calls, the connection info and the DHCP info are the ones the system
-+ * service of that system reports (IWifiManager#updateExternalWifiState), with the broadcasts and listener calls a
-+ * primary ClientModeManager would make; its scan results reach ScanRequestProxy as a full band scan's, and a scan
-+ * request of an app goes to it (IExternalWifiController). The saved networks are the networks that system has saved
-+ * (IWifiManager#updateExternalSavedNetworks), without their secrets; the framework's own store stays empty. The state
-+ * and the networks cannot be changed from here: the
-+ * device refuses that with the user restrictions DISALLOW_CHANGE_WIFI_STATE, DISALLOW_CONFIG_WIFI and
-+ * DISALLOW_ADD_WIFI_CONFIG. All methods run on the Wi-Fi thread.
++ * Wi-Fi that another system on the device runs (config_wifiExternallyManaged): its state,
++ * connection, scan results and saved networks (without secrets) in place of a primary
++ * ClientModeManager's. All methods run on the Wi-Fi thread.
 + */
 +public class ExternallyManagedWifi {
 +    private static final String TAG = "ExternallyManagedWifi";
@@ -189,10 +186,8 @@ new file mode 100644
 +    }
 +
 +    /**
-+     * The state the external system reports: one of WIFI_STATE_*, the connection (null: not connected) and its DHCP
-+     * info. Sends what a primary ClientModeManager sends when they change: WIFI_STATE_CHANGED_ACTION,
-+     * NETWORK_STATE_CHANGED_ACTION, RSSI_CHANGED_ACTION, and calls the listeners of the Wi-Fi state and of the network
-+     * state.
++     * The state the external system reports: one of WIFI_STATE_*, the connection (null: not
++     * connected) and its DHCP info. Sends what a primary ClientModeManager sends when they change.
 +     */
 +    public void update(int wifiState, @Nullable WifiInfo wifiInfo, @Nullable DhcpInfo dhcpInfo) {
 +        if (wifiState != WIFI_STATE_ENABLED) wifiInfo = null;
