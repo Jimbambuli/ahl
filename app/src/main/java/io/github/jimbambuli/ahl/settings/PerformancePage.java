@@ -283,7 +283,7 @@ final class PerformancePage extends Page {
         m.gfx = Diagnostics.dump("gfxinfo", p);
         m.audio = Diagnostics.dump("media.audio_flinger");
         m.gpu = Diagnostics.dump("gpu");
-        m.jobs = Diagnostics.dump("jobscheduler", p);
+        m.jobs = Diagnostics.dump("jobscheduler");   // (with a package it asks for INTERACT_ACROSS_USERS)
         m.power = Diagnostics.dump("power");
         m.starts = Diagnostics.starts(a, p);
         m.exits = Diagnostics.exits(a, p);
@@ -346,7 +346,8 @@ final class PerformancePage extends Page {
             long[] d = new long[shown.length - 1];
             for (int i = 1; i < shown.length; i++) d[i - 1] = shown[i] - shown[i - 1];
             int recent = 0;
-            for (long s : shown) if (s > now - 1_000_000) recent++;
+            long last = shown[shown.length - 1];   // the second before the last frame told (the bridge tells every 250 ms)
+            if (now - last < 500_000) for (long s : shown) if (s > last - 1_000_000) recent++;
             double avg = (shown.length - 1) * 1e6 / (shown[shown.length - 1] - shown[0]);
             long[] sorted = d.clone();
             Arrays.sort(sorted);

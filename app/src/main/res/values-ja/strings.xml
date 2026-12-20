@@ -363,6 +363,7 @@
     <string name="trouble_android">Android</string>
     <string name="trouble_developer">開発者向けオプション</string>
     <string name="trouble_developer_text">Android 自体の開発者向け設定</string>
+    <string name="trouble_developer_off">オフです。オンにするには、Android の「デバイス情報」ページで「ビルド番号」を 7 回タップします。</string>
     <string name="trouble_restart_title">再起動</string>
     <string name="trouble_restart">AHL を再起動</string>
     <string name="trouble_restart_text">コンピューターをシャットダウンするときと同じようにすべてのアプリが終了し、その後 AHL が再び起動します。</string>

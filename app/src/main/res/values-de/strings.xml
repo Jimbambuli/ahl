@@ -363,6 +363,7 @@
     <string name="trouble_android">Android</string>
     <string name="trouble_developer">Entwickleroptionen</string>
     <string name="trouble_developer_text">Die eigenen Einstellungen von Android für Entwickler</string>
+    <string name="trouble_developer_off">Aus. Zum Einschalten auf der Android-Seite «Über das Gerät» siebenmal auf «Build-Nummer» tippen.</string>
     <string name="trouble_restart_title">Neustart</string>
     <string name="trouble_restart">AHL neu starten</string>
     <string name="trouble_restart_text">Alle Apps werden beendet wie beim Herunterfahren des Computers, danach startet AHL wieder.</string>

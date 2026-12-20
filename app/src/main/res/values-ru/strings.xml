@@ -363,6 +363,7 @@
     <string name="trouble_android">Android</string>
     <string name="trouble_developer">Для разработчиков</string>
     <string name="trouble_developer_text">Собственные настройки Android для разработчиков</string>
+    <string name="trouble_developer_off">Выключены. Чтобы включить, семь раз нажмите «Номер сборки» на странице Android «О телефоне».</string>
     <string name="trouble_restart_title">Перезапуск</string>
     <string name="trouble_restart">Перезапустить AHL</string>
     <string name="trouble_restart_text">Все приложения завершаются так же, как при выключении компьютера, затем AHL запускается снова.</string>

@@ -363,6 +363,7 @@
     <string name="trouble_android">Android</string>
     <string name="trouble_developer">开发者选项</string>
     <string name="trouble_developer_text">Android 自带的开发者设置</string>
+    <string name="trouble_developer_off">已关闭。如需开启，请在 Android 的“关于”页面中点按“版本号”七次。</string>
     <string name="trouble_restart_title">重启</string>
     <string name="trouble_restart">重启 AHL</string>
     <string name="trouble_restart_text">所有应用像电脑关机时一样结束，然后 AHL 重新启动。</string>

@@ -369,6 +369,7 @@
     <string name="trouble_android">Android</string>
     <string name="trouble_developer">Developer options</string>
     <string name="trouble_developer_text">Android\'s own settings for developers</string>
+    <string name="trouble_developer_off">Off. To turn them on, tap «Build number» seven times on Android\'s page About.</string>
     <string name="trouble_restart_title">Restart</string>
     <string name="trouble_restart">Restart AHL</string>
     <string name="trouble_restart_text">All apps end as when the computer shuts down, then AHL starts again.</string>

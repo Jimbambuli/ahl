@@ -363,6 +363,7 @@
     <string name="trouble_android">Android</string>
     <string name="trouble_developer">Ontwikkelaarsopties</string>
     <string name="trouble_developer_text">De eigen instellingen van Android voor ontwikkelaars</string>
+    <string name="trouble_developer_off">Uit. Tik om ze in te schakelen zeven keer op «Buildnummer» op de pagina Over van Android.</string>
     <string name="trouble_restart_title">Herstart</string>
     <string name="trouble_restart">AHL herstarten</string>
     <string name="trouble_restart_text">Alle apps worden beëindigd zoals bij het afsluiten van de computer, daarna start AHL opnieuw.</string>

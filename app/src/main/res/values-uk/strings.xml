@@ -363,6 +363,7 @@
     <string name="trouble_android">Android</string>
     <string name="trouble_developer">Параметри розробника</string>
     <string name="trouble_developer_text">Власні налаштування Android для розробників</string>
+    <string name="trouble_developer_off">Вимкнено. Щоб увімкнути, сім разів торкніться «Номер збірки» на сторінці Android «Про телефон».</string>
     <string name="trouble_restart_title">Перезапуск</string>
     <string name="trouble_restart">Перезапустити AHL</string>
     <string name="trouble_restart_text">Усі застосунки завершуються так само, як під час вимкнення комп’ютера, потім AHL запускається знову.</string>

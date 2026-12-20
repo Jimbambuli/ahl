@@ -363,6 +363,7 @@
     <string name="trouble_android">Android</string>
     <string name="trouble_developer">Options pour les développeurs</string>
     <string name="trouble_developer_text">Les propres réglages d\'Android pour les développeurs</string>
+    <string name="trouble_developer_off">Désactivées. Pour les activer, appuyez sept fois sur «Numéro de build» dans la page À propos d\'Android.</string>
     <string name="trouble_restart_title">Redémarrage</string>
     <string name="trouble_restart">Redémarrer AHL</string>
     <string name="trouble_restart_text">Toutes les applications se terminent comme à l\'arrêt de l\'ordinateur, puis AHL redémarre.</string>

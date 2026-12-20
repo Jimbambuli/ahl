@@ -85,6 +85,7 @@
     <item name="crash_stack" type="id" />
     <item name="debug_start" type="id" />
     <item name="aosp_developer" type="id" />
+    <item name="aosp_device_info" type="id" />
     <item name="world_restart" type="id" />
     <item name="world_clear_cache" type="id" />
 </resources>

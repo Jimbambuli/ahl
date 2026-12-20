@@ -363,6 +363,7 @@
     <string name="trouble_android">Android</string>
     <string name="trouble_developer">Možnosti pro vývojáře</string>
     <string name="trouble_developer_text">Vlastní nastavení Androidu pro vývojáře</string>
+    <string name="trouble_developer_off">Vypnuto. Zapnete je sedmi klepnutími na «Číslo sestavení» na stránce Informace systému Android.</string>
     <string name="trouble_restart_title">Restart</string>
     <string name="trouble_restart">Restartovat AHL</string>
     <string name="trouble_restart_text">Všechny aplikace skončí jako při vypnutí počítače, poté se AHL znovu spustí.</string>

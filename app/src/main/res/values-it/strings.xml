@@ -363,6 +363,7 @@
     <string name="trouble_android">Android</string>
     <string name="trouble_developer">Opzioni sviluppatore</string>
     <string name="trouble_developer_text">Le impostazioni di Android per gli sviluppatori</string>
+    <string name="trouble_developer_off">Disattivate. Per attivarle, tocca sette volte «Numero build» nella pagina Informazioni di Android.</string>
     <string name="trouble_restart_title">Riavvio</string>
     <string name="trouble_restart">Riavvia AHL</string>
     <string name="trouble_restart_text">Tutte le app terminano come allo spegnimento del computer, poi AHL si avvia di nuovo.</string>

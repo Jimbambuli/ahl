@@ -363,6 +363,7 @@
     <string name="trouble_android">Android</string>
     <string name="trouble_developer">Opcje programisty</string>
     <string name="trouble_developer_text">Własne ustawienia Androida dla programistów</string>
+    <string name="trouble_developer_off">Wyłączone. Aby je włączyć, dotknij siedem razy «Numer kompilacji» na stronie Informacje Androida.</string>
     <string name="trouble_restart_title">Restart</string>
     <string name="trouble_restart">Uruchom ponownie AHL</string>
     <string name="trouble_restart_text">Wszystkie aplikacje kończą działanie jak przy wyłączaniu komputera, potem AHL uruchamia się ponownie.</string>

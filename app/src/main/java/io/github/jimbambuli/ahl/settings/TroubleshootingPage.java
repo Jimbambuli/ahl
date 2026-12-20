@@ -31,7 +31,7 @@ import java.util.TreeSet;
  *  starting it for a debugger, what the world is made of, Android's developer options, restarting the world and clearing
  *  its cache. */
 final class TroubleshootingPage extends Page {
-    static final int LOG_LINES = 400;
+    static final int LOG_LINES = 200;
 
     private String pkg;
     private boolean polling;
@@ -39,6 +39,7 @@ final class TroubleshootingPage extends Page {
     private final ArrayList<String> lines = new ArrayList<>();
     private String filter = "";
     private TextView log;
+    private NestedScrollView logBox;
 
     TroubleshootingPage(MainActivity activity) {
         super(activity);
@@ -101,11 +102,13 @@ final class TroubleshootingPage extends Page {
             log.setId(R.id.log_text);
             log.setTypeface(android.graphics.Typeface.MONOSPACE);
             log.setTextSize(11);
-            log.setTextIsSelectable(true);
             log.setPadding(Ui.dp(a, 16), Ui.dp(a, 8), Ui.dp(a, 16), Ui.dp(a, 8));
+            // a box of its own height that scrolls both ways, kept at its end while new lines come
+            logBox = new NestedScrollView(a);
             android.widget.HorizontalScrollView h = new android.widget.HorizontalScrollView(a);
             h.addView(log);
-            l.addView(h, new LinearLayout.LayoutParams(-1, -2));
+            logBox.addView(h);
+            l.addView(logBox, new LinearLayout.LayoutParams(-1, Ui.dp(a, 320)));
             MaterialButton copy = new MaterialButton(a, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
             copy.setId(R.id.log_copy);
             copy.setText(R.string.trouble_log_copy);
@@ -176,8 +179,13 @@ final class TroubleshootingPage extends Page {
 
         Ui.heading(column, R.string.trouble_android);
         LinearLayout an = Ui.card(column);
-        Ui.android(a, an, R.id.aosp_developer, a.getString(R.string.trouble_developer), a.getString(R.string.trouble_developer_text),
-                new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS));
+        // as on a device: off until «Build number» on Android's page About is tapped seven times (the options close at once then)
+        if (Settings.Global.getInt(a.getContentResolver(), Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) != 0)
+            Ui.android(a, an, R.id.aosp_developer, a.getString(R.string.trouble_developer), a.getString(R.string.trouble_developer_text),
+                    new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS));
+        else
+            Ui.android(a, an, R.id.aosp_device_info, a.getString(R.string.trouble_developer), a.getString(R.string.trouble_developer_off),
+                    new Intent(Settings.ACTION_DEVICE_INFO_SETTINGS));
 
         Ui.heading(column, R.string.trouble_restart_title);
         LinearLayout rs = Ui.card(column);
@@ -238,7 +246,11 @@ final class TroubleshootingPage extends Page {
         ArrayList<String> shown = new ArrayList<>();
         for (int i = lines.size() - 1; i >= 0 && shown.size() < LOG_LINES; i--)
             if (f.isEmpty() || lines.get(i).toLowerCase(Locale.ROOT).contains(f)) shown.add(0, lines.get(i));
-        log.setText(String.join("\n", shown));
+        String text = String.join("\n", shown);
+        if (text.contentEquals(log.getText())) return;
+        boolean atEnd = !logBox.canScrollVertically(1);
+        log.setText(text);
+        if (atEnd) logBox.post(() -> logBox.fullScroll(View.FOCUS_DOWN));
     }
 
     /** A crash's or hang's whole text (the stack), selectable, with Copy. */

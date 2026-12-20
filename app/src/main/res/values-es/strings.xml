@@ -363,6 +363,7 @@
     <string name="trouble_android">Android</string>
     <string name="trouble_developer">Opciones de desarrollador</string>
     <string name="trouble_developer_text">Los ajustes propios de Android para desarrolladores</string>
+    <string name="trouble_developer_off">Desactivadas. Para activarlas, toca siete veces «Número de compilación» en la página Información de Android.</string>
     <string name="trouble_restart_title">Reinicio</string>
     <string name="trouble_restart">Reiniciar AHL</string>
     <string name="trouble_restart_text">Todas las apps terminan como al apagar el ordenador y luego AHL se inicia de nuevo.</string>
