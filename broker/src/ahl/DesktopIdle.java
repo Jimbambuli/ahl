@@ -33,8 +33,9 @@ import java.util.concurrent.TimeUnit;
  * desktop does not go idle either: an inhibitor of the desktop's idle through xdg-desktop-portal's Inhibit (in Flatpak, and
  * natively where the desktop has no org.freedesktop.ScreenSaver, as GNOME) or org.freedesktop.ScreenSaver.Inhibit (natively),
  * ended when the policy is SCREEN_TIMEOUT_ACTIVE again.
- * The desktop's lock screen is Android's (no keyguard of SystemUI in the world): for Android the lock screen is "None", and
- * the user is present whenever the display wakes, as SystemUI's KeyguardViewMediator has it for that setting
+ * The desktop's lock screen is Android's: Android's keyguard (AhlDesktopFiles' DesktopKeyguard) shows only while a secured
+ * user is locked, from the world's start until the credential is confirmed (BOOT_COMPLETED comes after it); otherwise, as
+ * with the lock screen "None", the user is present whenever the display wakes, as SystemUI's KeyguardViewMediator has it for that setting
  * (maybeSendUserPresentBroadcast): ACTION_USER_PRESENT with its flags and options to the current user's profiles and
  * LockSettingsService's userPresent, at each wake of the display (the desktop unlocked, its screen saver ended, the user back
  * from idle or the machine's sleep) and once after the boot (BOOT_COMPLETED) while the session is active; a wake before the
