@@ -1,3 +1,10 @@
+libbinder: an RPC session is not used after fork
+
+A child forked without exec must not use its parent's sessions, as with
+ProcessState after fork: the connections are the parent's, and a call or
+reference count the child sent would be taken as the parent's. A session made
+before the fork answers EBADF in the child and sends nothing.
+
 diff --git a/libs/binder/RpcSession.cpp b/libs/binder/RpcSession.cpp
 --- a/libs/binder/RpcSession.cpp
 +++ b/libs/binder/RpcSession.cpp
@@ -13,14 +20,11 @@ diff --git a/libs/binder/RpcSession.cpp b/libs/binder/RpcSession.cpp
  #include <string_view>
  
  #include <binder/BpBinder.h>
-@@ -51,9 +54,28 @@ using namespace android::binder::impl;
+@@ -51,9 +54,25 @@ using namespace android::binder::impl;
  using android::binder::borrowed_fd;
  using android::binder::unique_fd;
  
-+// A child forked without exec must not use its parent's sessions, as ProcessState after fork
-+// (driver descriptor closed, verifyNotForked): the connections are the parent's, and a call or
-+// reference count the child sent would be taken as the parent's. Counted in the child; there, a
-+// session made before the fork answers EBADF and sends nothing.
++// A forked child must not use its parent's sessions, as ProcessState after fork.
 +static std::atomic<uint32_t> gForkGeneration{0};
 +
 +static void childPostFork() {
@@ -42,11 +46,11 @@ diff --git a/libs/binder/RpcSession.cpp b/libs/binder/RpcSession.cpp
      mRpcBinderState = std::make_unique<RpcState>();
  }
  RpcSession::~RpcSession() {
-@@ -921,6 +943,12 @@ status_t RpcSession::ExclusiveConnection::find(const sp<RpcSession>& session, Co
+@@ -921,6 +940,12 @@ status_t RpcSession::ExclusiveConnection::find(const sp<RpcSession>& session, Co
      connection->mConnection = nullptr;
      connection->mReentrant = false;
  
-+    // before any lock: another thread of the parent may have held it at the fork
++    // Before any lock: another thread of the parent may have held it at the fork.
 +    if (session->mForkGeneration != gForkGeneration.load(std::memory_order_relaxed)) [[unlikely]] {
 +        ALOGE("libbinder RpcSession can not be used after fork");
 +        return -EBADF;
@@ -62,7 +66,7 @@ diff --git a/libs/binder/include/binder/RpcSession.h b/libs/binder/include/binde
  
      std::unique_ptr<RpcState> mRpcBinderState;
  
-+    // fork generation this session was made in: a forked child cannot use it (RpcSession.cpp)
++    // fork generation this session was made in
 +    uint32_t mForkGeneration;
 +
      RpcMutex mMutex; // for all below

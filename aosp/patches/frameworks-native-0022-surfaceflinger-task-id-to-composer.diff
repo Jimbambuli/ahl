@@ -1,3 +1,12 @@
+SurfaceFlinger: task id, window and owner uid to the composer
+
+A composer that shows each task as a window of a desktop, and the windows of
+no task as windows of their own, needs a layer's task id, window (type and
+the id of the layer that carries it) and owner uid. AIDL composer3 has no
+command for generic layer metadata, so these keys go to the composer as
+per-frame metadata blobs with keys outside PerFrameMetadataKey's values; the
+reference composer ignores them. A layer without a key takes its parent's.
+
 diff --git a/services/surfaceflinger/DisplayHardware/AidlComposerHal.cpp b/services/surfaceflinger/DisplayHardware/AidlComposerHal.cpp
 index 0ab9a4c..89d5ee9 100644
 --- a/services/surfaceflinger/DisplayHardware/AidlComposerHal.cpp
@@ -13,7 +22,7 @@ index 0ab9a4c..89d5ee9 100644
      if (!mEnableLayerCommandBatchingFlag) {
          const auto status = mAidlComposerClient->destroyLayer(translate<int64_t>(display),
                                                                translate<int64_t>(layer));
-@@ -1485,16 +1489,62 @@ V2_4::Error AidlComposer::setContentType(Display display,
+@@ -1485,16 +1489,58 @@ V2_4::Error AidlComposer::setContentType(Display display,
      return V2_4::Error::NONE;
  }
  
@@ -21,12 +30,8 @@ index 0ab9a4c..89d5ee9 100644
 -                                                  const std::vector<uint8_t>&) {
 -    // There are no users for this API. See b/209691612.
 -    return V2_4::Error::UNSUPPORTED;
-+// AIDL composer3 has no command for generic layer metadata: the keys a composer may ask for here
-+// (getGenericLayerMetadataKeyMap) go to the composer as per-frame metadata blobs with keys outside PerFrameMetadataKey's
-+// values. AHL's composer (device/generic/goldfish hwc3 with its Wayland frame composer) shows each task as a window of the
-+// desktop with the task id, and the windows of no task (the system's dialogs, an app's overlays and toasts) as windows of
-+// their own with the window (WindowManager's window type and the id of the layer that carries it) and its owner's uid (an
-+// app's window in its app's window, or named as its app); the reference composer ignores per-frame metadata blobs.
++// AIDL composer3 has no command for generic layer metadata: these keys go to the composer as
++// per-frame metadata blobs with keys outside PerFrameMetadataKey's values.
 +static constexpr const char* kTaskIdMetadataKey = "org.chromium.arc.V1_0.TaskId";
 +static constexpr int32_t kTaskIdBlobKey = 0x41484c01;
 +static constexpr const char* kWindowMetadataKey = "org.ahl.V1_0.Window";
@@ -96,12 +101,11 @@ index 818ca0c..31e5232 100644
  #include <optional>
  #include <string>
  #include <string_view>
-@@ -308,6 +310,11 @@ private:
+@@ -308,6 +310,10 @@ private:
      // threading annotations.
      ftl::SharedMutex mMutex;
  
-+    // the generic metadata of each layer as per-frame metadata blobs (setLayerGenericMetadata): a layer's command takes its
-+    // blobs at once, so each call sends all of the layer's, not only its own key's (a later call would replace them)
++    // A layer's blobs are sent all at once: a later call replaces them.
 +    std::mutex mLayerMetadataMutex;   // guards mLayerMetadataBlobs
 +    std::map<std::pair<Display, Layer>, std::map<int32_t, std::vector<uint8_t>>> mLayerMetadataBlobs;
 +
@@ -121,13 +125,11 @@ index 813656a..02a2bd8 100644
      snapshot.metadata.clear();
      for (const auto& [key, mandatory] : args.supportedLayerGenericMetadata) {
          auto compatIter = args.genericLayerMetadataKeyMap.find(key);
-@@ -294,6 +294,30 @@ void updateMetadata(LayerSnapshot& snapshot, const RequestedLayerState& requeste
+@@ -294,6 +294,26 @@ void updateMetadata(LayerSnapshot& snapshot, const RequestedLayerState& requeste
          const uint32_t id = compatIter->second;
          auto it = requested.metadata.mMap.find(id);
          if (it == std::end(requested.metadata.mMap)) {
-+            // a layer without the key has its parent's: a task's windows carry the task id of its
-+            // container layer, which is not composed (AHL's composer shows each task as a window), a
-+            // window's layers (an app's own surfaces among them) the owner's uid of its content's surface
++            // A layer without the key has its parent's (a task's container layer is not composed).
 +            auto inherited = parentSnapshot.metadata.find(key);
 +            if (inherited != std::end(parentSnapshot.metadata)) {
 +                snapshot.metadata.emplace(key, inherited->second);
@@ -135,9 +137,7 @@ index 813656a..02a2bd8 100644
 +            continue;
 +        }
 +        if (id == gui::METADATA_WINDOW_TYPE) {
-+            // the window: its type and the id of the outermost layer that carries it (WindowManager's window, whose
-+            // children, its content's surface, its overlays and its child windows, inherit both, the content's surface
-+            // carrying the type as well)
++            // The window: its type and the id of the outermost layer that carries it.
 +            auto outer = parentSnapshot.metadata.find(key);
 +            if (outer != std::end(parentSnapshot.metadata)) {
 +                snapshot.metadata.emplace(key, outer->second);
@@ -152,7 +152,7 @@ index 813656a..02a2bd8 100644
              continue;
          }
  
-@@ -308,7 +332,7 @@ void updateMetadataAndGameMode(LayerSnapshot& snapshot, const RequestedLayerStat
+@@ -308,7 +328,7 @@ void updateMetadataAndGameMode(LayerSnapshot& snapshot, const RequestedLayerStat
                                 const LayerSnapshot& parentSnapshot) {
      snapshot.gameMode = requested.metadata.has(gui::METADATA_GAME_MODE) ? requested.gameMode
                                                                          : parentSnapshot.gameMode;
