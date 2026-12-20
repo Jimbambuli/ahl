@@ -321,7 +321,14 @@ options() {
 case $1 in
   broker)   # internal
     exec 7> $W/broker.lock; flock -n 7 || exit 1
+    rm -f $AHL_RUN/restart
     run_broker
+    # the world restarted (AHL Settings: «Restart», «Clear the cache»; device-world.sh): anew, with the starter app shown
+    while r=$(cat $AHL_RUN/restart 2> /dev/null) && rm -f $AHL_RUN/restart; do
+      newlog; [ "$r" != clear-cache ] || ahl_clear_caches
+      ( for i in $(seq 600); do serving && break; sleep 0.1; done; serving && start_cmd start $STARTER ) > /dev/null 2>&1 &
+      run_broker
+    done
     # whatever the broker left (sub-sandboxes it lost track of) ends with it: everything in this pid namespace (none: as it should be)
     if own_instance "$2"; then kill -9 -1 2> /dev/null || true; fi;;
   broker-next)   # internal: the broker of an update, once the previous one has ended (current); one waits

@@ -68,7 +68,8 @@ import java.nio.charset.StandardCharsets;
  * the desktop's window keeps), "decoration ID client|server" (before "app" and when the starter changes it: the decoration of the
  * window the user's window bar asks for, AppConfig.bar: "back" is drawn by the world, client side; "system" and "nav" are the
  * desktop's, server side, where the compositor has them), "icon ID SIZE" (before "app": the icon of the task's app,
- * its pixels in a memfd with the line, tellIcon), "home ID", "removed ID", "activate ID TOKEN"
+ * its pixels in a memfd with the line, tellIcon), "home ID", "removed ID", "frames ID on|off"
+ * (AHL Settings watches the window's frames: in "frames ID ...", Performance), "activate ID TOKEN"
  * (started from the launcher with TOKEN), "launched ID BY" (started by the app of task BY, the desktop's active one),
  * "system APPID TITLE" (at the connection: the windows of the system's dialogs of no task, which the bridge shows without a
  * word on each but "dialog", AHL draft 7.3 §8); and what a window's bar asks of the desktop (request): "move ID" (also of a
@@ -222,6 +223,10 @@ final class DesktopTasks {
     private static void connection(LocalSocket c, com.android.server.wm.ActivityTaskManagerService atm, android.content.Context ctx) {
         try (c; BufferedReader in = new BufferedReader(new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8))) {
             for (String line; (line = in.readLine()) != null; ) {
+                if (line.startsWith("frames ")) {   // many a second while AHL Settings watches the window: not logged
+                    try { Performance.frames(line); } catch (RuntimeException e) { D.log("desktop tasks: frames: " + e); }
+                    continue;
+                }
                 String[] w = line.split(" ");
                 int id;
                 try { id = w.length > 1 ? Integer.parseInt(w[1]) : -1; } catch (NumberFormatException e) { id = -1; }
@@ -599,6 +604,9 @@ final class DesktopTasks {
     static ActivityManager.RunningTaskInfo task(int id) { return served == null ? null : info(served, id); }
 
     private static synchronized void send(String line) { send(line, null); }
+
+    /** "frames ID on|off": the bridge tells (or no more) when the desktop shows each frame of the task's window (Performance) */
+    static void frames(int id, boolean on) { send("frames " + id + (on ? " on" : " off")); }
 
     /** a line of the clipboard to the bridge, with its descriptor (DesktopClipboard) */
     static void clip(String line, java.io.FileDescriptor fd) { send(line, fd); }
