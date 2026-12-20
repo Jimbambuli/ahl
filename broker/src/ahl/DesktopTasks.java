@@ -803,6 +803,11 @@ final class DesktopTasks {
      */
     private static void pip(com.android.server.wm.ActivityTaskManagerService atm, int id, boolean on) {
         ActivityManager.RunningTaskInfo me = info(atm, id);
+        // (the pinned task is told before its transition put it there: a moment later)
+        for (int i = 0; i < 20 && (me == null || me.configuration.windowConfiguration.getWindowingMode() != WindowConfiguration.WINDOWING_MODE_PINNED); i++) {
+            android.os.SystemClock.sleep(50);
+            me = info(atm, id);
+        }
         if (me == null || me.configuration.windowConfiguration.getWindowingMode() != WindowConfiguration.WINDOWING_MODE_PINNED) {
             D.log("desktop tasks: task " + id + " pinned, but not in the pinned mode: " + (me == null ? "gone" : me.configuration.windowConfiguration));
             return;

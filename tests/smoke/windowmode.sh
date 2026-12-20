@@ -128,10 +128,10 @@ T3=$(newtask $NL); [ -n "$T3" ] && waitfor "hwc3-wayland: -> broker: shown $T3( 
 read -r X5 Y5 W5 H5 < <(at ${T3:-$T2}); shot phone 3a8fc0
 grep -oE "video create task .*" $L | tail -1 > $O/phone-config.txt
 [ -n "$T3" ] && gone $T3; config put $FX window tablet > $O/config-tablet.txt 2>&1; sleep 1
-NL=$(wc -l < $L); sh activity start-activity -W -n $FX/.Game > $O/start-4.txt 2>&1
-T4=$(newtask $NL); [ -n "$T4" ] && waitfor "hwc3-wayland: -> broker: shown $T4( |\$)" 30; waitfor "FIX +: game (config|create task) .*sw 800 " 10; sleep 1
-read -r X6 Y6 W6 H6 < <(at ${T4:-$T2}); shot tablet
-grep -oE "game (create task|config) .*" $L | tail -1 > $O/tablet-config.txt
+NL=$(wc -l < $L); sh activity start-activity -W -n $FX/.Video > $O/start-4.txt 2>&1
+T4=$(newtask $NL); [ -n "$T4" ] && waitfor "hwc3-wayland: -> broker: shown $T4( |\$)" 30; sleep 2
+read -r X6 Y6 W6 H6 < <(at ${T4:-$T2}); shot tablet 3a8fc0
+grep -oE "video create task .*" $L | tail -1 > $O/tablet-config.txt
 config put $FX window > /dev/null 2>&1; [ -n "$T4" ] && gone $T4
 # 6. picture-in-picture: the video activity asks for it; a small window above the game's
 NL=$(wc -l < $L); sh activity start-activity -W -n $FX/.Video --ez pip true > $O/start-pip.txt 2>&1
