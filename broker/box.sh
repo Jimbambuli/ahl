@@ -281,6 +281,9 @@ if [ "$role" = appzygote ]; then
   # the other installed packages of the app's uid (a shared user id; AHL_APP_PACKAGES from ahl.SystemZygote): their data beside
   # the app's, as a device gives the uid all of them
   UP=(); for p in $AHL_APP_PACKAGES; do [ "$p" != "$pkg" ] && UP+=($p); done
+  # their sandbox' directory (its root) is the uid's, no package's: one package's removal removes no other's data (in a Flatpak
+  # in the root); ahl.SystemZygote reportExits has the same
+  [ -n "$IN" ] || [ ${#UP[@]} = 0 ] || d=$AHL_APPS/uid-$uid
   # an app's own directories of the shared storage, Android/TYPE/PKG of user 0's, those of all packages of its uid: in one
   # hidden directory of it, SG (Android/.uid-UID/TYPE/PKG, no media scan of it: .nomedia), with Android/TYPE/PKG a link
   # there, so that a portal sub-sandbox shows them as one path (below; one that was a directory moves there). Who sees the
@@ -357,9 +360,10 @@ if [ "$role" = appzygote ]; then
   # mount namespace on a device (Zygote isolateAppData: the packages of the app's uid in /data/data, symlink("/data/data",
   # "/data/user/0")): an app's data resolves to /data/data/PKG, and a path an app or a library wrote down as
   # /data/data/PKG/... is the same file. A root directory of before that kept them in user/0: that directory becomes data
-  # the app's directory (its root and, natively, its data), by its real path: a shared user id's package may be in a group's (below)
+  # the sandbox' directory, by its real path (a package's may be a link to a group's, below)
   mkdir -p $d; d=$(readlink -f $d); export AHL_APP_DIR=$d
-  mkdir -p $d/root/app $d/root/user $d/root/user_de/0 $d/root/misc $d/root/$CP; [ -n "$FP" ] || mkdir -p $d/ce $d/de $d/prof
+  PD=$AHL_APPS/$pkg; mkdir -p $PD   # the app's own directory (natively its data, in a Flatpak links to it)
+  mkdir -p $d/root/app $d/root/user $d/root/user_de/0 $d/root/misc $d/root/$CP; [ -n "$FP" ] || mkdir -p $PD/ce $PD/de $PD/prof
   [ -d $d/root/user/0 ] && [ ! -L $d/root/user/0 ] && [ ! -e $d/root/data ] && mv -T $d/root/user/0 $d/root/data
   mkdir -p $d/root/data; [ -L $d/root/user/0 ] || ln -s /data/data $d/root/user/0
   # an app does not list /data/data (a device's is a tmpfs of mode 0751, root's): natively the sandbox mounts one of mode 0111
@@ -411,7 +415,7 @@ if [ "$role" = appzygote ]; then
         ln -sfn --relative $t $s; done; }
     group() { local p; mkdir -p $G; for p; do [ -L $AHL_APPS/$p ] || { mkdir -p $AHL_APPS/$p; mv -T $AHL_APPS/$p $G/$p; ln -s ${G#$AHL_APPS/}/$p $AHL_APPS/$p; }
       place $AHL_APPS/$p $p; done; }
-    [ ${#PK[@]} = 0 ] && place $d $pkg
+    [ ${#PK[@]} = 0 ] && place $PD $pkg
     [ -L $base.dev ] || rm -rf $base.dev; rm -rf $S; view $base.dev $S; ln ${AHL_VIEW}venus-app-$uid/vtest $S/venus
     fs=(--sandbox --watch-bus --expose-pids --forward-fd=200 $(ahl_expose $S) $(ahl_expose $d)
         "${wpf[@]}" $(ahl_expose -ro $PV) $(ahl_expose -ro $DC) $(ahl_expose -ro $KC) $(ahl_expose -ro $RC))
@@ -435,8 +439,8 @@ if [ "$role" = appzygote ]; then
     for v in $(compgen -e | grep '^AHL_'); do fs+=("--env=$v=${!v}"); done
     exec $B/spawn - - --retry flatpak-spawn "${fs[@]}" /bin/bash $B/box.sh appzygote-in "${ARGS[@]}"
   fi
-  data=(--bind $d/ce /data/data/$pkg --bind $d/de /data/user_de/0/$pkg --bind $d/prof /data/$CP/$pkg) sm=(--bind $sock /dev/socket/rpc_servicemanager)
-  if [ ${#PK[@]} = 0 ]; then mkdir -p $d/root/data/$pkg $d/root/user_de/0/$pkg $d/prof $d/root/$CP/$pkg
+  data=(--bind $PD/ce /data/data/$pkg --bind $PD/de /data/user_de/0/$pkg --bind $PD/prof /data/$CP/$pkg) sm=(--bind $sock /dev/socket/rpc_servicemanager)
+  if [ ${#PK[@]} = 0 ]; then mkdir -p $d/root/data/$pkg $d/root/user_de/0/$pkg $d/root/$CP/$pkg
   else data=() sm=(--bind $sock /dev/socket/uid --dir /dev/socket/rpc_servicemanager)   # the name libbinder looks for (ProcessState::init: is there a service manager socket); each process connects to its uid's (libahl_d_appzygote)
     sm+=(--bind-try $DW/socket/property_service_apps /dev/socket/property_service)   # (below)
     for p in "${PK[@]}"; do mkdir -p $AHL_APPS/$p/ce $AHL_APPS/$p/de $AHL_APPS/$p/prof $d/root/data/$p $d/root/user_de/0/$p $d/root/$CP/$p

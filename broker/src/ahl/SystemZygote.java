@@ -659,14 +659,15 @@ final class SystemZygote {
         /** AOSP's zygote reports each child's end (pid, uid, wait status) to system_server's socket
          *  /data/system/unsolzygotesocket (com_android_internal_os_Zygote.cpp sendSigChildStatus), from which
          *  ActivityManagerService records ApplicationExitInfo. In the app's sandbox that path is a socket of the broker
-         *  (the app's /data: AHL_APPS/PKG/root); the report goes on to system_server's socket with the pid AMS knows and
+         *  (the app's /data: AHL_APPS/PKG/root, of a shared user id's packages AHL_APPS/uid-UID/root); the report goes on to system_server's socket with the pid AMS knows and
          *  the uid AMS started the process with (AppExitInfoTracker finds the record by both). The zygote names the uid the
          *  kernel has for the child (SIGCHLD's si_uid), which is the Android uid only where the sandbox maps it: not in
          *  the shared sandbox of the system's packages (one uid mapped), for an isolated process (the app's) or in a portal
          *  sub-sandbox (none mapped) (AHL 8.3 §5: the uid emulation is the broker's). The sandbox has its own pid
          *  namespace: a pid not forked for AMS by this zygote is dropped. */
         private static void reportExits(String pkg, AppZygote z) {
-            java.io.File dir = new java.io.File(System.getenv("AHL_APPS"), pkg + "/root/system");
+            String sandboxDir = z.packages != null && z.packages.indexOf(' ') >= 0 ? "uid-" + z.sandbox : pkg;   // box.sh appzygote's
+            java.io.File dir = new java.io.File(System.getenv("AHL_APPS"), sandboxDir + "/root/system");
             android.net.LocalSocket s = new android.net.LocalSocket(android.net.LocalSocket.SOCKET_DGRAM);
             try (android.os.ParcelFileDescriptor d = (dir.mkdirs() || dir.isDirectory()) ? android.os.ParcelFileDescriptor.open(dir, android.os.ParcelFileDescriptor.MODE_READ_ONLY) : null) {
                 if (d == null) throw new java.io.IOException(dir + ": no directory");
