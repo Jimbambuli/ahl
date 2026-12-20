@@ -35,8 +35,6 @@
     <string name="bar_back">Avec bouton retour</string>
     <string name="bar_system">Du système</string>
     <string name="bar_nav">Du système + barre de navigation</string>
-    <string name="android_version">Version Android</string>
-    <string name="sdk_standard">Par défaut</string>
     <string name="mouse_as_touch">Souris comme toucher</string>
     <string name="mouse_gestures">Raccourcis de la souris comme gestes tactiles</string>
     <string name="mouse_gestures_hint">Ctrl + molette zoome à deux doigts, Ctrl + Maj + molette les fait pivoter, autour du pointeur. Désactivé : l’app reçoit la molette.</string>
@@ -50,7 +48,7 @@
     <string name="setting_up">Téléchargement…</string>
     <string name="cannot_setup">Impossible de configurer %1$s : %2$s</string>
     <string name="setup_aurora_q">Configurer Aurora Store ?</string>
-    <string name="setup_aurora_text">Aurora Store est téléchargé depuis F-Droid, vérifié avec le certificat de signature d\'Aurora OSS et installé.</string>
+    <string name="setup_aurora_text">Aurora Store est téléchargé dans sa dernière version depuis les versions d\'Aurora OSS sur GitLab, vérifié avec le certificat de signature d\'Aurora OSS et installé.</string>
     <string name="setup_microg_q">Configurer microG ?</string>
     <string name="setup_microg_text">GmsCore et microG Companion sont téléchargés depuis le dépôt microG, vérifiés et installés.</string>
     <string name="set_up">Configurer</string>
@@ -273,6 +271,9 @@
     <string name="folders_next_start">Le changement prend effet au prochain démarrage d\'Android.</string>
     <string name="folders_text">Les dossiers Download et Documents d\'Android peuvent être ceux du bureau. Les applis n\'accèdent aux fichiers qu\'avec les autorisations d\'Android, via son stockage multimédia et le sélecteur de fichiers. Désactivé, les fichiers restent dans le dossier du bureau et Android retrouve son propre dossier.</string>
     <string name="desktop_notifications_text">Les notifications des applis s\'affichent comme des notifications du bureau.</string>
+    <string name="splash_heading">Démarrage d\'Android</string>
+    <string name="splash_screen">Écran de démarrage</string>
+    <string name="splash_screen_hint">Affiche AHL et la progression du démarrage, du clic jusqu\'à l\'ouverture de la fenêtre de l\'application.</string>
     <string name="desktop_start">Arrière-plan et démarrage automatique</string>
     <string name="desktop_autostart_text">Tant que des alarmes ou des tâches d\'applis sont en attente, AHL s\'ajoute au démarrage automatique du bureau pour qu\'elles s\'exécutent après la prochaine connexion.</string>
     <string name="desktop_widgets">Widgets</string>

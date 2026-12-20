@@ -35,8 +35,6 @@
     <string name="bar_back">Mit Zurück-Knopf</string>
     <string name="bar_system">Vom System</string>
     <string name="bar_nav">Vom System + Navigationsleiste</string>
-    <string name="android_version">Android-Version</string>
-    <string name="sdk_standard">Standard</string>
     <string name="mouse_as_touch">Maus als Finger</string>
     <string name="mouse_gestures">Maus-Kürzel als Touch-Gesten</string>
     <string name="mouse_gestures_hint">Strg + Mausrad zoomt mit zwei Fingern, Strg + Umschalt + Mausrad dreht sie, um den Mauszeiger herum. Aus: Die App erhält das Mausrad.</string>
@@ -50,7 +48,7 @@
     <string name="setting_up">Wird heruntergeladen…</string>
     <string name="cannot_setup">%1$s kann nicht eingerichtet werden: %2$s</string>
     <string name="setup_aurora_q">Aurora Store einrichten?</string>
-    <string name="setup_aurora_text">Aurora Store wird von F-Droid heruntergeladen, mit dem Signaturzertifikat von Aurora OSS geprüft und installiert.</string>
+    <string name="setup_aurora_text">Aurora Store wird in der neuesten Version aus den Releases von Aurora OSS auf GitLab heruntergeladen, mit dem Signaturzertifikat von Aurora OSS geprüft und installiert.</string>
     <string name="setup_microg_q">microG einrichten?</string>
     <string name="setup_microg_text">GmsCore und microG Companion werden aus dem microG-Repository heruntergeladen, geprüft und installiert.</string>
     <string name="set_up">Einrichten</string>
@@ -273,6 +271,9 @@
     <string name="folders_next_start">Die Änderung gilt ab dem nächsten Start von Android.</string>
     <string name="folders_text">Die Ordner Download und Documents von Android können die des Desktops sein. Apps erreichen die Dateien darin nur mit den Berechtigungen von Android, über seinen Medienspeicher und die Dateiauswahl. Ausgeschaltet bleiben die Dateien im Ordner des Desktops, und Android hat wieder seinen eigenen Ordner.</string>
     <string name="desktop_notifications_text">Die Benachrichtigungen von Apps erscheinen als Benachrichtigungen des Desktops.</string>
+    <string name="splash_heading">Start von Android</string>
+    <string name="splash_screen">Startbild</string>
+    <string name="splash_screen_hint">Zeigt AHL und den Fortschritt des Starts vom Klick, bis sich das Fenster der App öffnet.</string>
     <string name="desktop_start">Hintergrund und Autostart</string>
     <string name="desktop_autostart_text">Solange Alarme oder Aufgaben von Apps warten, trägt sich AHL in den Autostart des Desktops ein, damit sie nach der nächsten Anmeldung laufen.</string>
     <string name="desktop_widgets">Widgets</string>

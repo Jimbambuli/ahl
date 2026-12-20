@@ -35,8 +35,6 @@
     <string name="bar_back">With back button</string>
     <string name="bar_system">From the system</string>
     <string name="bar_nav">From the system + navigation bar</string>
-    <string name="android_version">Android version</string>
-    <string name="sdk_standard">Standard</string>
     <string name="mouse_as_touch">Mouse as touch</string>
     <string name="mouse_gestures">Mouse shortcuts as touch gestures</string>
     <string name="mouse_gestures_hint">Ctrl + wheel zooms with two fingers, Ctrl + Shift + wheel turns them, around the pointer. Off: the app gets the wheel.</string>
@@ -50,7 +48,7 @@
     <string name="setting_up">Downloading…</string>
     <string name="cannot_setup">Cannot set up %1$s: %2$s</string>
     <string name="setup_aurora_q">Set up Aurora Store?</string>
-    <string name="setup_aurora_text">Aurora Store is downloaded from F-Droid, checked against Aurora OSS\'s signing certificate and installed.</string>
+    <string name="setup_aurora_text">Aurora Store is downloaded in its newest version from Aurora OSS\'s releases on GitLab, checked against Aurora OSS\'s signing certificate and installed.</string>
     <string name="setup_microg_q">Set up microG?</string>
     <string name="setup_microg_text">GmsCore and microG Companion are downloaded from the microG repository, checked and installed.</string>
     <string name="set_up">Set up</string>
@@ -277,6 +275,9 @@
     <string name="folders_next_start">Changes take effect the next time Android starts.</string>
     <string name="folders_text">Android\'s folders Download and Documents can be the desktop\'s. Apps reach the files there only with Android\'s permissions, through its media storage and file picker. Switched off, the files stay in the desktop\'s folder and Android has its own folder again.</string>
     <string name="desktop_notifications_text">The notifications of apps appear as notifications of the desktop.</string>
+    <string name="splash_heading">Start of Android</string>
+    <string name="splash_screen">Splash screen</string>
+    <string name="splash_screen_hint">Shows AHL and the progress of the start from the click until the app\'s window opens.</string>
     <string name="desktop_start">Background and autostart</string>
     <string name="desktop_autostart_text">While alarms or jobs of apps wait, AHL puts itself into the desktop\'s autostart, so that they run after the next login.</string>
     <string name="desktop_widgets">Widgets</string>

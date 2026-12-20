@@ -35,8 +35,6 @@
     <string name="bar_back">带返回按钮</string>
     <string name="bar_system">系统提供</string>
     <string name="bar_nav">系统提供 + 导航栏</string>
-    <string name="android_version">Android 版本</string>
-    <string name="sdk_standard">默认</string>
     <string name="mouse_as_touch">鼠标作为触摸</string>
     <string name="mouse_gestures">将鼠标快捷方式用作触摸手势</string>
     <string name="mouse_gestures_hint">Ctrl + 滚轮以指针为中心用两指缩放，Ctrl + Shift + 滚轮旋转。关闭：应用收到滚轮。</string>
@@ -50,7 +48,7 @@
     <string name="setting_up">正在下载…</string>
     <string name="cannot_setup">无法设置 %1$s：%2$s</string>
     <string name="setup_aurora_q">设置 Aurora Store？</string>
-    <string name="setup_aurora_text">Aurora Store 从 F-Droid 下载，用 Aurora OSS 的签名证书校验后安装。</string>
+    <string name="setup_aurora_text">Aurora Store 从 Aurora OSS 在 GitLab 上的发布下载最新版本，用 Aurora OSS 的签名证书校验后安装。</string>
     <string name="setup_microg_q">设置 microG？</string>
     <string name="setup_microg_text">GmsCore 和 microG Companion 从 microG 仓库下载，校验后安装。</string>
     <string name="set_up">设置</string>
@@ -273,6 +271,9 @@
     <string name="folders_next_start">更改将在 Android 下次启动时生效。</string>
     <string name="folders_text">Android 的 Download 和 Documents 文件夹可以使用桌面的文件夹。应用只能凭 Android 的权限，通过其媒体存储和文件选择器访问其中的文件。关闭后，文件保留在桌面的文件夹中，Android 重新使用自己的文件夹。</string>
     <string name="desktop_notifications_text">应用的通知会显示为桌面的通知。</string>
+    <string name="splash_heading">Android 启动</string>
+    <string name="splash_screen">启动画面</string>
+    <string name="splash_screen_hint">从点击到应用窗口打开，显示 AHL 和启动进度。</string>
     <string name="desktop_start">后台和自动启动</string>
     <string name="desktop_autostart_text">在有应用的闹钟或作业等待时，AHL 会把自己加入桌面的自动启动，以便它们在下次登录后运行。</string>
     <string name="desktop_widgets">微件</string>

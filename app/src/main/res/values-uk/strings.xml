@@ -35,8 +35,6 @@
     <string name="bar_back">З кнопкою «Назад»</string>
     <string name="bar_system">Від системи</string>
     <string name="bar_nav">Від системи + панель навігації</string>
-    <string name="android_version">Версія Android</string>
-    <string name="sdk_standard">Стандартно</string>
     <string name="mouse_as_touch">Миша як дотик</string>
     <string name="mouse_gestures">Сполучення миші як жести дотику</string>
     <string name="mouse_gestures_hint">Ctrl + коліщатко масштабує двома пальцями, Ctrl + Shift + коліщатко обертає їх навколо вказівника. Вимк.: застосунок отримує коліщатко.</string>
@@ -50,7 +48,7 @@
     <string name="setting_up">Завантаження…</string>
     <string name="cannot_setup">Не вдалося налаштувати %1$s: %2$s</string>
     <string name="setup_aurora_q">Налаштувати Aurora Store?</string>
-    <string name="setup_aurora_text">Aurora Store завантажується з F-Droid, перевіряється сертифікатом підпису Aurora OSS і встановлюється.</string>
+    <string name="setup_aurora_text">Aurora Store завантажується в найновішій версії з релізів Aurora OSS на GitLab, перевіряється сертифікатом підпису Aurora OSS і встановлюється.</string>
     <string name="setup_microg_q">Налаштувати microG?</string>
     <string name="setup_microg_text">GmsCore і microG Companion завантажуються зі сховища microG, перевіряються й встановлюються.</string>
     <string name="set_up">Налаштувати</string>
@@ -273,6 +271,9 @@
     <string name="folders_next_start">Зміна набуде чинності під час наступного запуску Android.</string>
     <string name="folders_text">Теки Download і Documents в Android можуть бути теками робочого столу. Застосунки отримують доступ до файлів лише з дозволами Android, через його медіасховище та вибір файлів. Після вимкнення файли залишаються в теці робочого столу, а Android знову має власну теку.</string>
     <string name="desktop_notifications_text">Сповіщення застосунків показуються як сповіщення робочого столу.</string>
+    <string name="splash_heading">Запуск Android</string>
+    <string name="splash_screen">Заставка</string>
+    <string name="splash_screen_hint">Показує AHL і перебіг запуску від клацання до відкриття вікна застосунку.</string>
     <string name="desktop_start">Фоновий режим та автозапуск</string>
     <string name="desktop_autostart_text">Поки чекають будильники або завдання застосунків, AHL додає себе в автозапуск робочого столу, щоб вони виконалися після наступного входу.</string>
     <string name="desktop_widgets">Віджети</string>

@@ -35,8 +35,6 @@
     <string name="bar_back">S tlačítkem Zpět</string>
     <string name="bar_system">Ze systému</string>
     <string name="bar_nav">Ze systému + navigační lišta</string>
-    <string name="android_version">Verze systému Android</string>
-    <string name="sdk_standard">Výchozí</string>
     <string name="mouse_as_touch">Myš jako dotyk</string>
     <string name="mouse_gestures">Zkratky myši jako dotyková gesta</string>
     <string name="mouse_gestures_hint">Ctrl + kolečko přibližuje dvěma prsty, Ctrl + Shift + kolečko je otáčí, kolem ukazatele. Vypnuto: aplikace dostává kolečko.</string>
@@ -50,7 +48,7 @@
     <string name="setting_up">Stahování…</string>
     <string name="cannot_setup">%1$s nelze nastavit: %2$s</string>
     <string name="setup_aurora_q">Nastavit Aurora Store?</string>
-    <string name="setup_aurora_text">Aurora Store se stáhne z F-Droid, zkontroluje se podpisovým certifikátem Aurora OSS a nainstaluje se.</string>
+    <string name="setup_aurora_text">Aurora Store se stáhne v nejnovější verzi z vydání Aurora OSS na GitLabu, zkontroluje se podpisovým certifikátem Aurora OSS a nainstaluje se.</string>
     <string name="setup_microg_q">Nastavit microG?</string>
     <string name="setup_microg_text">GmsCore a microG Companion se stáhnou z úložiště microG, zkontrolují se a nainstalují.</string>
     <string name="set_up">Nastavit</string>
@@ -273,6 +271,9 @@
     <string name="folders_next_start">Změna platí od příštího spuštění Androidu.</string>
     <string name="folders_text">Složky Download a Documents Androidu mohou být složkami plochy. Aplikace k souborům přistupují jen s oprávněními Androidu, přes jeho úložiště médií a výběr souborů. Po vypnutí zůstanou soubory ve složce plochy a Android má opět vlastní složku.</string>
     <string name="desktop_notifications_text">Oznámení aplikací se zobrazují jako oznámení pracovní plochy.</string>
+    <string name="splash_heading">Spuštění Androidu</string>
+    <string name="splash_screen">Úvodní obrazovka</string>
+    <string name="splash_screen_hint">Zobrazuje AHL a průběh spouštění od kliknutí až po otevření okna aplikace.</string>
     <string name="desktop_start">Pozadí a automatické spuštění</string>
     <string name="desktop_autostart_text">Dokud čekají budíky nebo úlohy aplikací, AHL se přidá do automatického spouštění pracovní plochy, aby se provedly po příštím přihlášení.</string>
     <string name="desktop_widgets">Widgety</string>

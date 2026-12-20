@@ -29,10 +29,13 @@ import java.util.regex.Pattern;
  *  starter does (aurora.py, microg.py), then installed through PackageInstaller like any APK. */
 final class Setup {
     static final String AURORA = "com.aurora.store";
-    // F-Droid's signer of com.aurora.store (reproducible builds signed by Aurora OSS), checked 2.11.2026 with 4.8.4 (76)
-    static final String AURORA_SIGNER = "5c83c7672b929955dc0a1db89a5e6ae4389e2eae7ec939956041694e5815f532";
-    static final String AURORA_API = "https://f-droid.org/api/v1/packages/" + AURORA;
-    static final String AURORA_APK = "https://f-droid.org/repo/%s_%d.apk";
+    // Aurora OSS' own key, checked 20.12.2026 with 4.7.5 (71), 4.8.3 (75) and 4.8.6 (78) of its GitLab releases
+    static final String AURORA_SIGNER = "4c626157ad02bda3401a7263555f68a79663fc3e13a4d4369a12570941aa280f";
+    // the GitLab project AuroraOSS/AuroraStore (id 6922885): its releases, newest first, and the files uploaded to it
+    static final String AURORA_RELEASES = "https://gitlab.com/api/v4/projects/6922885/releases?per_page=10";
+    static final String AURORA_UPLOADS = "https://gitlab.com/-/project/6922885";
+    // a release's APK as its notes link it; not the variants AuroraStore-hw-*, AuroraStore-preload-*
+    private static final Pattern AURORA_APK = Pattern.compile("\\]\\((/uploads/[0-9a-f]{32}/AuroraStore-([0-9]+(?:\\.[0-9]+)+)\\.apk)\\)");
 
     static final String GMS = "com.google.android.gms", VENDING = "com.android.vending";
     /** Order of installation: Companion before GmsCore, as in microg.py. No GsfProxy: optional for microG (only the
@@ -49,17 +52,24 @@ final class Setup {
     private Setup() {
     }
 
-    /** Aurora Store's APK from F-Droid (the version F-Droid suggests) into dest, checked: signer, package, version. */
+    /** Aurora Store's APK of its newest release on GitLab into dir, checked: signer, package, version. */
     static File aurora(Context c, File dir) throws IOException {
-        long code;
+        String path = null, version = null;
         try {
-            code = new JSONObject(new String(get(AURORA_API, 1 << 20), StandardCharsets.UTF_8)).getLong("suggestedVersionCode");
+            JSONArray releases = new JSONArray(new String(get(AURORA_RELEASES, 2 << 20), StandardCharsets.UTF_8));
+            for (int i = 0; i < releases.length() && path == null; i++) {
+                JSONObject r = releases.getJSONObject(i);
+                if (r.optBoolean("upcoming_release")) continue;
+                java.util.regex.Matcher m = AURORA_APK.matcher(r.optString("description"));
+                while (m.find()) if (m.group(2).equals(r.getString("tag_name"))) { path = m.group(1); version = m.group(2); break; }
+            }
         } catch (JSONException e) {
-            throw new IOException("F-Droid gave no version of Aurora Store");
+            throw new IOException("GitLab gave no release of Aurora Store");
         }
+        if (path == null) throw new IOException("GitLab lists no release of Aurora Store with its APK");
         File apk = new File(dir, AURORA + ".apk");
-        download(String.format(java.util.Locale.ROOT, AURORA_APK, AURORA, code), apk, MAX_SIZE.get(AURORA));
-        check(c, apk, AURORA, code, AURORA_SIGNER);
+        download(AURORA_UPLOADS + path, apk, MAX_SIZE.get(AURORA));
+        check(c, apk, AURORA, -1, version, AURORA_SIGNER);
         return apk;
     }
 
@@ -92,7 +102,7 @@ final class Setup {
         if (!digest.equals(hash)) {
             throw new IOException("the downloaded " + pkg + " does not match its checksum; it was not installed");
         }
-        check(c, apk, pkg, code, MICROG_SIGNER);
+        check(c, apk, pkg, code, null, MICROG_SIGNER);
         return apk;
     }
 
@@ -110,12 +120,13 @@ final class Setup {
         throw last;
     }
 
-    /** Package, version and the only signing certificate, as Android reads them from the APK. */
-    private static void check(Context c, File apk, String pkg, long code, String signer) throws IOException {
+    /** Package, version (its code, or its name where code < 0) and the only signing certificate, as Android reads them
+     *  from the APK. */
+    private static void check(Context c, File apk, String pkg, long code, String name, String signer) throws IOException {
         PackageInfo p = c.getPackageManager().getPackageArchiveInfo(apk.getPath(),
                 PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES));
-        if (p == null || !pkg.equals(p.packageName) || p.getLongVersionCode() != code) {
-            throw new IOException("the downloaded file is not " + pkg + " " + code);
+        if (p == null || !pkg.equals(p.packageName) || (code >= 0 ? p.getLongVersionCode() != code : !name.equals(p.versionName))) {
+            throw new IOException("the downloaded file is not " + pkg + " " + (code >= 0 ? code : name));
         }
         Signature[] signers = p.signingInfo == null || p.signingInfo.hasMultipleSigners() ? null
                 : p.signingInfo.getApkContentsSigners();

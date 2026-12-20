@@ -35,8 +35,6 @@
     <string name="bar_back">戻るボタン付き</string>
     <string name="bar_system">システム</string>
     <string name="bar_nav">システム + ナビゲーションバー</string>
-    <string name="android_version">Android バージョン</string>
-    <string name="sdk_standard">標準</string>
     <string name="mouse_as_touch">マウスをタッチとして使う</string>
     <string name="mouse_gestures">マウスのショートカットをタッチ操作として使う</string>
     <string name="mouse_gestures_hint">Ctrl + ホイールでポインタを中心に 2 本指でズーム、Ctrl + Shift + ホイールで回転します。オフ: アプリはホイールを受け取ります。</string>
@@ -50,7 +48,7 @@
     <string name="setting_up">ダウンロード中…</string>
     <string name="cannot_setup">%1$sをセットアップできません: %2$s</string>
     <string name="setup_aurora_q">Aurora Store をセットアップしますか?</string>
-    <string name="setup_aurora_text">Aurora StoreはF-Droidからダウンロードされ、Aurora OSSの署名証明書で確認されてからインストールされます。</string>
+    <string name="setup_aurora_text">Aurora Storeは最新版がGitLab上のAurora OSSのリリースからダウンロードされ、Aurora OSSの署名証明書で確認されてからインストールされます。</string>
     <string name="setup_microg_q">microG をセットアップしますか？</string>
     <string name="setup_microg_text">GmsCoreとmicroG CompanionはmicroGリポジトリからダウンロードされ、確認されてからインストールされます。</string>
     <string name="set_up">セットアップ</string>
@@ -273,6 +271,9 @@
     <string name="folders_next_start">変更は次回の Android 起動時に有効になります。</string>
     <string name="folders_text">Android の Download と Documents フォルダーをデスクトップのフォルダーにできます。アプリはそこにあるファイルに Android の権限がある場合のみ、メディアストレージとファイル選択ツールを通じてアクセスできます。オフにすると、ファイルはデスクトップのフォルダーに残り、Android は再び独自のフォルダーを使います。</string>
     <string name="desktop_notifications_text">アプリの通知はデスクトップの通知として表示されます。</string>
+    <string name="splash_heading">Android の起動</string>
+    <string name="splash_screen">スプラッシュ画面</string>
+    <string name="splash_screen_hint">クリックからアプリのウィンドウが開くまで、AHL と起動の進行状況を表示します。</string>
     <string name="desktop_start">バックグラウンドと自動起動</string>
     <string name="desktop_autostart_text">アプリのアラームやジョブが待機している間、AHL は自分自身をデスクトップの自動起動に追加し、次回のログイン後に実行されるようにします。</string>
     <string name="desktop_widgets">ウィジェット</string>

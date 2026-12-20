@@ -35,8 +35,6 @@
     <string name="bar_back">Z przyciskiem Wstecz</string>
     <string name="bar_system">Systemowy</string>
     <string name="bar_nav">Systemowy + pasek nawigacji</string>
-    <string name="android_version">Wersja Androida</string>
-    <string name="sdk_standard">Domyślnie</string>
     <string name="mouse_as_touch">Mysz jako dotyk</string>
     <string name="mouse_gestures">Skróty myszy jako gesty dotykowe</string>
     <string name="mouse_gestures_hint">Ctrl + kółko powiększa dwoma palcami, Ctrl + Shift + kółko je obraca, wokół wskaźnika. Wyłączone: aplikacja dostaje kółko.</string>
@@ -50,7 +48,7 @@
     <string name="setting_up">Pobieranie…</string>
     <string name="cannot_setup">Nie można skonfigurować %1$s: %2$s</string>
     <string name="setup_aurora_q">Skonfigurować Aurora Store?</string>
-    <string name="setup_aurora_text">Aurora Store jest pobierany z F-Droid, sprawdzany za pomocą certyfikatu podpisu Aurora OSS i instalowany.</string>
+    <string name="setup_aurora_text">Aurora Store jest pobierany w najnowszej wersji z wydań Aurora OSS w serwisie GitLab, sprawdzany za pomocą certyfikatu podpisu Aurora OSS i instalowany.</string>
     <string name="setup_microg_q">Skonfigurować microG?</string>
     <string name="setup_microg_text">GmsCore i microG Companion są pobierane z repozytorium microG, sprawdzane i instalowane.</string>
     <string name="set_up">Skonfiguruj</string>
@@ -273,6 +271,9 @@
     <string name="folders_next_start">Zmiana obowiązuje od następnego uruchomienia Androida.</string>
     <string name="folders_text">Foldery Download i Documents Androida mogą być folderami pulpitu. Aplikacje docierają do plików tylko z uprawnieniami Androida, przez jego magazyn multimediów i selektor plików. Po wyłączeniu pliki zostają w folderze pulpitu, a Android znów ma własny folder.</string>
     <string name="desktop_notifications_text">Powiadomienia aplikacji pojawiają się jako powiadomienia pulpitu.</string>
+    <string name="splash_heading">Uruchamianie Androida</string>
+    <string name="splash_screen">Ekran powitalny</string>
+    <string name="splash_screen_hint">Pokazuje AHL i postęp uruchamiania od kliknięcia aż do otwarcia okna aplikacji.</string>
     <string name="desktop_start">Tło i autostart</string>
     <string name="desktop_autostart_text">Dopóki czekają alarmy lub zadania aplikacji, AHL dodaje się do autostartu pulpitu, aby wykonały się po następnym zalogowaniu.</string>
     <string name="desktop_widgets">Widżety</string>

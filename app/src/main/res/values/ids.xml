@@ -51,6 +51,7 @@
     <!-- AHL's own rows -->
     <item name="add_widget" type="id" />
     <item name="background_services" type="id" />
+    <item name="splash_screen" type="id" />
     <item name="folder_downloads" type="id" />
     <item name="folder_documents" type="id" />
     <item name="back_swipe" type="id" />
