@@ -47,8 +47,11 @@ gst-launch-1.0 -q audiotestsrc is-live=true wave=sine freq=660 volume=0.5 ! audi
 for i in $(seq 50); do pw-cli ls Node 2>/dev/null | grep -q ahl-testcam2 && break; sleep 0.1; done
 export AHL_PIPEWIRE=$XDG_RUNTIME_DIR/pipewire-0 PULSE_SERVER=unix:$XDG_RUNTIME_DIR/pulse/native
 # A mouse, as a desktop has one: the headless KWin has a pointer on its seat only while a fake-input client is connected.
-# It rests in the middle of the screen (a locked pointer, Pointer Capture, needs it over the window).
-$(readlink -f $T/own)/bin/fakein abs $(( ${AHL_W:-1280} / 2 )) $(( ${AHL_H:-800} / 2 )) hold > $O/fakein.log 2>&1 & DEV="$DEV $!"
+# It rests in the corner, outside the windows: a window that appears under a resting mouse gets a hover (wl_pointer.enter),
+# which a test of touch input does not expect. Pointer Capture needs it over the window (mouse, below).
+FAKEIN=$(readlink -f $T/own)/bin/fakein; PARK="$(( ${AHL_W:-1280} - 1 )) $(( ${AHL_H:-800} - 1 ))"
+$FAKEIN abs $PARK hold > $O/fakein.log 2>&1 & DEV="$DEV $!"
+mouse() { $FAKEIN abs "$@" >> $O/fakein.log 2>&1; }
 CTS=${AHL_CTS:?directory with the CTS APKs}
 # CTS_RESUME: a run that goes on in its OUTDIR (ctsfull.sh): the results so far stay, a line of the list that is done
 # (OUTDIR/done) is not run again, and one that was under way goes on behind its last test
@@ -175,6 +178,8 @@ for line in "${LIST[@]}"; do read -r apk runner tests <<< "$line"
     nt=$AHL_HOME/storage/0/Android/data/$p/files; mkdir -p $nt; again=0; skip=
     for g in $f.[0-9]*; do [[ $g =~ \.[0-9]+$ ]] && [ -e $g ] || continue; again=$(( again + 1 ))
       [ -e $g.state ] || python3 -I $CTSD/ctsresult.py $p $g $O/results.txt > $g.state; skip=1; done
+    # a locked pointer (Pointer Capture) needs the mouse over the window
+    case $t in *PointerCaptureTest*) mouse $(( ${AHL_W:-1280} / 2 )) $(( ${AHL_H:-800} / 2 ));; esac
     while [ $again -lt ${CTS_ATTEMPTS:-25} ]; do again=$(( again + 1 ))
       sel=(); [ "$t" = '*' ] || sel=(-e class "$t")
       if [ -n "$skip" ]; then awk -v p=$p '$2 == p && $3 ~ /#/ { print $3 }' $O/results.txt | sed 's/\[.*//' | sort -u > $nt/cts-done.txt
@@ -190,6 +195,7 @@ for line in "${LIST[@]}"; do read -r apk runner tests <<< "$line"
       python3 -I $CTSD/ctsresult.py $p $f.$again $O/results.txt > $f.$again.state; grep -q crashed $f.$again.state || break
       skip=1
     done
+    case $t in *PointerCaptureTest*) mouse $PARK;; esac
   done
   while IFS= read -r c; do [ -z "$c" ] || adbsh $c >> $O/$apk-setup.txt 2>&1; done <<< "${TEARDOWN[$apk]}"
   $CLI uninstall $p > /dev/null 2>&1
