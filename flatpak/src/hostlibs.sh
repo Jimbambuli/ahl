@@ -12,6 +12,7 @@
 #   - the GNSS HAL's location helper (ahl_location: GIO) from own/flatpak-src
 #   - the radio HAL's modem helper (ahl_modem: GIO) from own/flatpak-src
 #   - the fingerprint HAL's fingerprint helper (ahl_fprint: GIO) from own/flatpak-src
+#   - the seat helper (ahl_seat: wayland-client) from own/flatpak-src
 set -e
 A=$1
 cc -O2 -shared -fPIC -Wall $(pkg-config --cflags gio-unix-2.0) -o $A/broker/libahl_dbusbridge.so $A/broker/flatpak-src/jni/dbus_bridge.c $(pkg-config --libs gio-unix-2.0)
@@ -23,3 +24,4 @@ cc -O2 -Wall $(pkg-config --cflags gio-unix-2.0) -I$A/own/flatpak-src -o $A/own/
 cc -O2 -Wall $(pkg-config --cflags gio-unix-2.0) -I$A/own/flatpak-src -o $A/own/bin/ahl_location $A/own/flatpak-src/location.c $(pkg-config --libs gio-unix-2.0)
 cc -O2 -Wall $(pkg-config --cflags gio-unix-2.0) -I$A/own/flatpak-src -o $A/own/bin/ahl_modem $A/own/flatpak-src/modem.c $(pkg-config --libs gio-unix-2.0)
 cc -O2 -Wall $(pkg-config --cflags gio-unix-2.0) -I$A/own/flatpak-src -o $A/own/bin/ahl_fprint $A/own/flatpak-src/fprint.c $(pkg-config --libs gio-unix-2.0)
+cc -O2 -Wall $(pkg-config --cflags wayland-client) -o $A/own/bin/ahl_seat $A/own/flatpak-src/seat.c $(pkg-config --libs wayland-client)

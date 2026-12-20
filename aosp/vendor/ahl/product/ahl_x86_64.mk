@@ -62,7 +62,8 @@ PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.software.freeform_window_management.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.software.freeform_window_management.xml \
     vendor/ahl/product/ahl_x86_64/ahl_desktop.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/ahl_desktop.xml
 
-# Touch emulation (android.hardware.faketouch, no touch screen): the desktop's pointer drives the world's touch screen device
+# Touch emulation (android.hardware.faketouch; android.hardware.touchscreen only where the desktop's seat has touch at the
+# world's start: device-world.sh): the desktop's pointer drives the world's touch screen device
 # (the EventHub source), as the feature's file describes a device with an indirect pointing device. WindowManagerService
 # then reports a touch or faketouch device (isTouchOrFaketouchDevice), which accessibility services need to perform
 # gestures (AccessibilityServiceConnection.dispatchGesture: MotionEventInjector)

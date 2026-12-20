@@ -33,5 +33,6 @@ build() {
   cp $R/native/location.c $R/aosp/vendor/ahl/hal/gnss/ahl_location.h $OUT/flatpak-src/
   cp $R/native/modem.c $R/aosp/vendor/ahl/hal/radio/ahl_modem.h $OUT/flatpak-src/
   cp $R/native/fprint.c $R/aosp/vendor/ahl/hal/fingerprint/ahl_fprint.h $OUT/flatpak-src/
+  cp $R/native/seat.c $OUT/flatpak-src/
   release_slots
 }
