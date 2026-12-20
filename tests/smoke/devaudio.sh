@@ -104,6 +104,12 @@ parecord -d out.monitor --file-format=wav $O/mute.wav & REC=$!
   echo "sink input $SI" > $O/mute.txt; [ -n "$SI" ] && pactl set-sink-input-mute $SI 1 >> $O/mute.txt 2>&1 ) & MUTE=$!
 apprun apptone3 60 ahl_apptone 5 440
 wait $MUTE; sleep 0.5; kill $REC; wait $REC 2>/dev/null
+# the desktop's sound server ends (a desktop without one): the app plays on in real time, to nothing; no stream is left in the
+# state ERROR, whose every burst the HAL refuses and logs (R54: 34 MB in 40 min)
+HL=$H/log/vendor.audio-hal-aidl.log
+kill $PW3 $PW2 $PW1 2>/dev/null; wait $PW3 $PW2 $PW1 2>/dev/null; sleep 1
+T4=$(date +%s%N); apprun apptone4 60 ahl_apptone 4 440; echo "ms $(( ($(date +%s%N) - T4) / 1000000 ))" >> $O/apptone4.txt
+sleep 2; { echo "refused $(grep -ac 'can not be handled in the state ERROR' $HL)"; echo "silent $(grep -ac 'no sound server: played to nothing' $HL)"; echo "lines $(wc -l < $HL)"; } > $O/nosound.txt
 # AHL draft 8.3 §6.2: the same program started beside the app's processes at the app's socket (not by the system zygote, nor
 # a child of an app process): the broker refuses it a service manager, it finds no service (servicemanager's answer to a
 # caller SELinux denies) and fails as such a client on a device, without a crash
@@ -156,6 +162,8 @@ chk "at the default media volume (15 of 15) the level is unchanged, 0 dB (RMS 42
 chk "a process at the app's socket that the system zygote did not start: refused without waiting for a fork that is not on its way, it finds no audio service and ends with AAudio's error after its waits for the services (rc 1, no abort, under 40 s)" \
   "grep -aq 'refused at the socket of uid $U: not forked by the system zygote' $O/logcat.txt && grep -aq '^apptone: openStream AAUDIO_ERROR_' $O/outsider.txt && [ \$(sed -n 's/^rc 1 after \\([0-9]*\\) ms\$/\\1/p' $O/outsider.txt) -lt 40000 ]"
 started() { [ "$(grep -c "hals: started $1 " $O/broker.log)" = 2 ]; }
+chk "the sound server ended: the app plays on to nothing in real time (4 s: 3.5 to 15 s), no underrun, no stream in ERROR, said once per stream start" \
+  "grep -q 'frames written, 0 underruns' $O/apptone4.txt && grep -qx 'rc 0' $O/apptone4.txt && [ \$(sed -n 's/^ms //p' $O/apptone4.txt) -ge 3500 ] && [ \$(sed -n 's/^ms //p' $O/apptone4.txt) -le 15000 ] && grep -qx 'refused 0' $O/nosound.txt && ! grep -qx 'silent 0' $O/nosound.txt"
 chk "audioserver killed: started again, with the audio HALs its rc file names" "grep -q 'hals: audioserver exited, restarting' $O/broker.log && started audioserver && started vendor.audio-hal-aidl && started vendor.audio-effect-hal-aidl"
 chk "... the new HAL learns the app of the bus" "grep -q 'app audio: uid $U on bus[0-9]* again' $O/broker.log"
 chk "... a process of the app plays again, no underrun" "grep -q 'apptone: open' $O/apptone2.txt && grep -q 'frames written, 0 underruns' $O/apptone2.txt && grep -qx 'rc 0' $O/apptone2.txt"
