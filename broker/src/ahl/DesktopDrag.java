@@ -365,8 +365,7 @@ final class DesktopDrag {
         try {
             fd = Os.memfd_create("ahl-drag-icon", 1);   // MFD_CLOEXEC
             for (int o = 0; o < icon.length; ) o += Os.write(fd, icon, o, icon.length - o);
-            int drawn = 0;
-            for (int i = 3; i < icon.length; i += 4) if (icon[i] != 0) drawn++;
+            int drawn = drawn(icon);
             D.log("desktop drag: an app's drag's shadow " + size[0] + "x" + size[1] + " touched at " + Math.round(thumbX) + "," + Math.round(thumbY)
                     + ", " + drawn + " pixels drawn: the desktop's drag icon");
             DesktopTasks.dragLine("drag icon " + size[0] + " " + size[1] + " " + Math.round(thumbX) + " " + Math.round(thumbY), fd);
@@ -375,6 +374,12 @@ final class DesktopDrag {
         } finally {
             if (fd != null) try { Os.close(fd); } catch (ErrnoException e) { }
         }
+    }
+
+    private static int drawn(byte[] icon) {
+        int n = 0;
+        for (int i = 3; i < icon.length; i += 4) if (icon[i] != 0) n++;
+        return n;
     }
 
     /** the drag's shadow as the desktop's icon: premultiplied ARGB8888 (Wayland's: B, G, R, A bytes), its size in size; null:
@@ -505,6 +510,13 @@ final class DesktopDrag {
         if (token != null) {   // its shadow as Android shows it now, before Android's drag ends
             int[] size = new int[2];
             byte[] icon = shadow(outShadow, size);
+            // the app's buffer of it may not be in SurfaceFlinger yet (a busy machine): up to 1 s for it
+            int waited = 0;
+            for (; waited < 1000 && icon != null && drawn(icon) == 0; waited += 50) {
+                android.os.SystemClock.sleep(50);
+                icon = shadow(outShadow, size);
+            }
+            if (waited > 0) D.log("desktop drag: an app's drag's shadow: " + waited + " ms for its buffer");
             if (icon != null) sendIcon(icon, size, outThumbX, outThumbY);
         }
         outShadow = null;

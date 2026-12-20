@@ -14,8 +14,8 @@
 # usage: share.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $0)/world.sh; world_init "$1" "$2"
 A=io.github.jimbambuli.ahl.share D=io.github.jimbambuli.ahl.desktopfiles
-dbus-daemon --session --nofork --print-address=1 --address=unix:path=$O/ses > $O/bus.txt & BD=$!
-for i in $(seq 50); do [ -s $O/bus.txt ] && break; sleep 0.1; done
+rm -f $O/bus.txt; dbus-daemon --session --nofork --print-address=1 --address=unix:path=$O/ses > $O/bus.txt & BD=$!
+await 30 test -s $O/bus.txt
 export DBUS_SESSION_BUS_ADDRESS=$(head -1 $O/bus.txt)
 python3 -I $B/portalfake.py $O/pf > $O/portal.log 2>&1 & PF=$!
 for i in $(seq 50); do dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Desktop 2>/dev/null | grep -q true && break; sleep 0.1; done

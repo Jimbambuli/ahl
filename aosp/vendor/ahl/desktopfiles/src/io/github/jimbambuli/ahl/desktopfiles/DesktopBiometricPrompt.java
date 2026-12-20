@@ -208,6 +208,7 @@ public final class DesktopBiometricPrompt extends Activity {
     private void show(String s, boolean error) {
         message = s == null ? "" : s;
         indicator.setText(message);
+        if (error) Log.i(DesktopOpen.TAG, "biometric prompt: error shown (request " + requestId + "): " + message);
         TypedValue v = new TypedValue();
         getTheme().resolveAttribute(error ? android.R.attr.colorError : android.R.attr.textColorSecondary, v, true);
         if (v.resourceId != 0) indicator.setTextColor(getColor(v.resourceId)); else indicator.setTextColor(v.data);

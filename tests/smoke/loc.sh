@@ -47,8 +47,8 @@ PL='lat 46.948 lon 7.4474 alt 540 acc 1000'   # the place set by hand (Bern), as
 place() { conf "lat 46.948" "lon 7.4474" "alt 540" "acc 1000" "$@"; }
 
 portal_up() {   # the test's session bus with the machine's location portal and the fake GeoClue
-  dbus-daemon --config-file=$T/data/bus.conf --nofork --print-address=1 --address=unix:path=$O/bus > $O/bus.txt 2>&1 & WBD=$!
-  for i in $(seq 50); do [ -s $O/bus.txt ] && break; sleep 0.1; done
+  rm -f $O/bus.txt; dbus-daemon --config-file=$T/data/bus.conf --nofork --print-address=1 --address=unix:path=$O/bus > $O/bus.txt 2>&1 & WBD=$!
+  await 30 test -s $O/bus.txt
   export DBUS_SESSION_BUS_ADDRESS=$(head -1 $O/bus.txt)
   rm -f $O/ctl; mkfifo $O/ctl; FL=$O/fake-$1.log
   python3 -I $B/geocluefake.py $O/sysbus-$1 session < $O/ctl > $FL 2>&1 & FP=$!
@@ -63,6 +63,7 @@ portal_up() {   # the test's session bus with the machine's location portal and 
 portal_down() {
   kill $XP 2>/dev/null; wait $XP 2>/dev/null
   exec 7>&-; for i in $(seq 50); do kill -0 $FP 2>/dev/null || break; sleep 0.1; done; kill $FP 2>/dev/null; wait $FP 2>/dev/null
+  kill $WBD 2>/dev/null; wait $WBD 2>/dev/null
 }
 # a world with the AHL Settings to test (its provider) and loctest: its list (features, providers), then its requests
 wstart() {   # NAME

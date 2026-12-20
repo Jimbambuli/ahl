@@ -24,8 +24,8 @@ LINKS="input:aosp_physical_keyboard:com.android.settings input:aosp_onscreen_key
 # a session bus of the test's own in OUTDIR, which the world sees, without service activation (data/bus.conf: no desktop
 # portal is started on it, saveportal.py is the only one); it ends in world_stop
 testbus() {
-  dbus-daemon --config-file=$T/data/bus.conf --nofork --print-address=1 --address=unix:path=$O/bus > $O/bus.txt 2>&1 & WBD=$!
-  for i in $(seq 50); do [ -s $O/bus.txt ] && break; sleep 0.1; done
+  rm -f $O/bus.txt; dbus-daemon --config-file=$T/data/bus.conf --nofork --print-address=1 --address=unix:path=$O/bus > $O/bus.txt 2>&1 & WBD=$!
+  await 30 test -s $O/bus.txt
   export DBUS_SESSION_BUS_ADDRESS=$(head -1 $O/bus.txt)
 }
 seen() { views "$P/" | grep -q " id/$1 "; }   # VIEW: shown in AHL Settings' window now
@@ -48,6 +48,8 @@ taprow() {   # VIEW
       sh input swipe $x $(( ${f[1]} + 200 )) $x $(( ${f[3]} - 60 )) 300 >> $O/drive.txt 2>&1
     else local x=$(( $(xof page_pane) + 10 )); sh input swipe $x $(( ${f[3]} - 60 )) $x $(( ${f[1]} + 200 )) 400 >> $O/drive.txt 2>&1; fi; sleep 0.8
     v=$(views "$P/" | python3 -I $B/viewdump.py --pick id/$1) || return 1; set -- $1 $v; done
+  # the row at rest (a page still loading or sliding in moves it; a busy app lays out late): the same place twice
+  local w; for i in $(seq 20); do sleep 0.3; w=$(views "$P/" | python3 -I $B/viewdump.py --pick id/$1) || return 1; [ "$w" = "$2 $3" ] && break; set -- $1 $w; done
   echo "tap $1 at $2 $3" >> $O/drive.txt; sh input tap $2 $3 >> $O/drive.txt 2>&1
 }
 xof() { views "$P/" | awk -v id="id/$1" '$3 == id {print $4; exit}'; }   # VIEW: its left edge on the display (px)

@@ -30,7 +30,10 @@ world_init() {   # TREE OUTDIR [desktop] -- ARGS (the script's, for its new star
     unset PULSE_SERVER WAYLAND_DISPLAY DISPLAY AHL_RUN
   fi
   ok=0; : > $O/summary.txt; rm -f $O/done $O/shot-*.png; L=$O/logcat.txt
+  trap world_reap EXIT
 }
+# at the script's end, whatever the end: the test's own buses (theirs and its fakes' sockets in OUTDIR) end with it
+world_reap() { pkill -f -- "--address=unix:path=$O/" 2>/dev/null; return 0; }
 
 # world_prio: WP, a command prefix giving the desktop's stand-ins (KWin, PipeWire, test cameras) their CPU share first, as window.sh
 world_prio() {
@@ -66,8 +69,8 @@ world_pipewire() {   # [libcamera DIR]: a private PipeWire in the test's runtime
 world_bus() {   # a session bus of the test's own with its socket in OUTDIR, which the world's sandbox binds (the test session's bus
   # of dbus-run-session has its socket in the host's /tmp, which the sandbox does not see): for desktop services a part fakes on it
   # (before world_start); it ends in world_stop
-  dbus-daemon --session --nofork --print-address=1 --address=unix:path=$O/bus > $O/bus.txt 2>&1 & WBD=$!
-  for i in $(seq 50); do [ -s $O/bus.txt ] && break; sleep 0.1; done
+  rm -f $O/bus.txt; dbus-daemon --session --nofork --print-address=1 --address=unix:path=$O/bus > $O/bus.txt 2>&1 & WBD=$!
+  await 30 test -s $O/bus.txt
   export DBUS_SESSION_BUS_ADDRESS=$(head -1 $O/bus.txt)
 }
 
@@ -93,7 +96,10 @@ world_start() {   # [BWRAP-ARGS...]: the world (and the desktop session's KWin);
     [ -z "$AHL_WORLD_IN" ] || $AHL_WORLD_IN &   # a part'"'"'s driver beside the broker (world_start --setenv AHL_WORLD_IN COMMAND)
     for i in $(seq '$(( ${WORLD_MAX_S:-${AHL_PART_LIMIT:-180}} * 10 ))'); do [ -e '$O'/done ] && break; kill -0 $w || break; sleep 0.1; done
     kill $w; wait $w' > $O/broker.log 2>&1 & BW=$!
-  for i in $(seq 1200); do grep -q 'broker: serving /' $O/broker.log && break; kill -0 $BW 2>/dev/null || break; sleep 0.1; done
+  # (a bound in s, not in rounds of the loop: a busy machine makes each round longer; 180 s of an idle one, as build's bounds)
+  local ws=${WORLD_START_S:-$(awk -v n=$(nproc) '{f = $1 / n; print int(180 * (f < 1 ? 1 : f > 3 ? 3 : f))}' /proc/loadavg)}
+  await $ws eval "grep -q 'broker: serving /' $O/broker.log || ! kill -0 $BW 2>/dev/null"
+  grep -q 'broker: serving /' $O/broker.log || { echo "FAIL the world serves (broker.log: no 'serving' within $ws s)" >> $O/summary.txt; ok=1; }
   export AHL_B=$B; . $B/layout.sh; ahl_layout $H; WL=$H/log
 }
 
@@ -102,6 +108,8 @@ dumpsys() { timeout 60 bash $B/box.sh am cmd dumpsys "$@"; }
 install_apks() { local a; for a; do sh package install $INSTALL_ARGS -S $(stat -c %s $a) < $a; done >> $O/install.txt 2>&1; }   # APK... (INSTALL_ARGS: pm's, e.g. --abi arm64-v8a)
 uidof() { sh package list packages -U $1 | sed -n "s/^package:$1 uid:\([0-9]*\)$/\1/p"; }
 applog() { cat $WL/$1.log $WL/$1.*.log 2>/dev/null; }   # PACKAGE: its processes' log (AHL_LOG; after world_stop the copy in OUTDIR/log)
+# await S CMD...: CMD again until it holds, S seconds at most (a state, not a time; slow under load is fine, a hang ends at S)
+await() { local t=$((SECONDS + $1)); shift; until "$@"; do [ $SECONDS -lt $t ] || return 1; sleep 0.1; done; }
 # waitfor REGEX S [N]: N lines (default 1) matching in the world's logcat and the apps' logs, within S seconds
 waitfor() { for i in $(seq $(( $2 * 10 ))); do [ $(cat $L $WL/*.log 2>/dev/null | grep -cE "$1") -ge ${3:-1} ] && return 0; sleep 0.1; done; return 1; }
 
