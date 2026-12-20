@@ -122,6 +122,7 @@ if [ -n "$Z" ]; then rm -rf $O/report; mkdir -p $O/report; python3 -I -c "import
 # the world restarts from the page (the same data directory anew, as ahl does), then clears its cache
 taprow world_restart && waitany button1 10 && tap id/button1
 for i in $(seq 600); do [ -e $H/run/restart ] && break; sleep 0.1; done; cat $H/run/restart > $O/restart1.txt 2> /dev/null
+cp $WL/broker.log $O/broker-world1.log 2> /dev/null
 WKEEP=1 world_stop
 world_pipewire; world_start "${SB_ARGS[@]}"
 start again $P/.MainActivity && echo "restarted" >> $O/steps.txt
@@ -129,6 +130,7 @@ ls $H/apps/$PF > /dev/null 2>&1 && echo "data kept" >> $O/steps.txt
 open_page troubleshooting
 taprow world_clear_cache && waitany button1 10 && tap id/button1
 for i in $(seq 600); do [ -e $H/run/restart ] && break; sleep 0.1; done; cat $H/run/restart > $O/restart2.txt 2> /dev/null
+cp $WL/broker.log $O/broker-world2.log 2> /dev/null
 WKEEP=1 world_stop
 echo "dalvik-cache before $(find $H/dalvik-cache -type f | wc -l) files" >> $O/steps.txt
 ahl_layout $H; ahl_clear_caches   # (layout.sh: what ahl does between the worlds)

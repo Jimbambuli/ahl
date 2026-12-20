@@ -314,6 +314,7 @@ final class SystemServices {
             AppAudio.start(ctx, ams);   // AHL: each app's sound on a bus of the audio HAL of its own (AppAudio)
             AudioDevices.start(ctx);   // AHL: the desktop's devices that come and go, which the audio HAL reports (AudioDevices)
         });
+        steps.put("adb", () -> ssm.startService("com.android.server.adb.AdbService$Lifecycle"));
         steps.put("usb", () -> {
             // SystemServer :2504-2512: with FEATURE_USB_HOST (device-world.sh declares it when the desktop's USB portal had a
             // device at the world's start), else none, as a device without a USB host port. Its devices are the portal's
