@@ -111,7 +111,7 @@ chk "the app is a window of the desktop: an xdg_toplevel of the Wayland bridge, 
 kchk "a click of the desktop's pointer on the window arrives in the app's activity" "grep -q 'PASS tapxy' $O/drive.txt && grep -q 'SYS touch ACTION_DOWN task $TK' $O/app.log && grep -q 'SYS touch ACTION_UP task $TK' $O/app.log"
 chk "a key of the desktop's keyboard arrives in the app's activity" "grep -q 'SYS key down KEYCODE_A task $TK' $O/app.log && grep -q 'SYS key up KEYCODE_A task $TK' $O/app.log"
 chk "the app fetches https://example.org/ with 200 (NetworkManager's network, DnsResolver)" "grep -q 'SYS net https https://example.org/ -> 200 ' $O/app.log"
-chk "the app's AudioTrack plays: its own PipeWire node android.app.$U, of the app (android.uid, application.id: its package as its windows' app id)" "grep -q 'SYS audio track wrote 72000 ' $O/app.log && grep -q 'node.name = \"android.app.$U\"' $O/nodes.txt && grep -q 'application.id = \"$P\"' $O/nodes.txt"
+chk "the app's AudioTrack plays: its own PipeWire node android.app.$U, named as the app on the desktop (Systest)" "grep -q 'SYS audio track wrote 72000 ' $O/app.log && grep -q 'node.name = \"android.app.$U\"' $O/nodes.txt && grep -q 'application.name = \"Systest\"' $O/nodes.txt"
 chk "... linked to the private sink" "grep -A1 '^android.app.$U:output_F[LR]' $O/links.txt | grep -q 'out:playback_F[LR]'"
 chk "the recording of the sink has the tone: 440 Hz in at least two half seconds" "[ \$(grep -c 'peak frequency 440$' $O/freq.txt) -ge 2 ]"
 kchk "closing the window on the desktop removes the task" "grep -q 'desktop tasks: task $TK removed: true' $O/broker.log && grep -q 'hwc3-wayland: -> broker: gone $TK' $L"
