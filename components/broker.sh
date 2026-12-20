@@ -240,7 +240,7 @@ build() {
   $AAPT2 link --manifest $R/tests/apps/apprun/AndroidManifest.xml -I $S/android.jar -o $W/apprun.apk
   (cd $W/rdex && $JDK/bin/jar -u -M -f $W/apprun.apk classes.dex)
   local NL36=$NS/usr/lib/x86_64-linux-android/36 p
-  for p in apptone mediaplay; do
+  for p in apptone mediaplay extractload; do
     $CL --target=x86_64-linux-android36 --sysroot=$NS -O2 -Wall -Werror -fPIE -pie -nostdlib -fuse-ld=lld -Wl,--no-undefined -o $W/rapk/lib/x86_64/libahl_$p.so \
       $R/tests/apps/apprun/jni/$p.c $(ls $NL36/crtbegin_dynamic.o $CI/crtbegin_dynamic/android_x86_64/crtbegin_dynamic.o 2>/dev/null | head -1) -L$NL36 -lmediandk -laaudio -lm -lc -ldl $(ls $NL36/crtend_android.o $CI/crtend_android/android_x86_64/crtend_android.o 2>/dev/null | head -1) || return 1
   done

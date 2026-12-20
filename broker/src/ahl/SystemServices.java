@@ -214,6 +214,7 @@ final class SystemServices {
         steps.put("ipmetrics", () -> ssm.startService(com.android.server.connectivity.IpConnectivityMetrics.class));
         steps.put("watchlist", () -> ssm.startService(com.android.server.net.watchlist.NetworkWatchlistService.Lifecycle.class));
         steps.put("pinner", () -> ssm.startService(com.android.server.pinner.PinnerService.class));
+        steps.put("logcat", () -> ssm.startService(com.android.server.logcat.LogcatManagerService.class));
         steps.put("inputmethod", () -> ssm.startService("com.android.server.inputmethod.InputMethodManagerService$Lifecycle"));
         steps.put("accessibility", () -> ssm.startService("com.android.server.accessibility.AccessibilityManagerService$Lifecycle"));
         steps.put("displayready", () -> wm.displayReady());

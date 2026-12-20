@@ -163,6 +163,11 @@ PRODUCT_VENDOR_PROPERTIES += \
 # system at its start for one that is not named (AppIdPermissionPolicy.onSystemReady; CTS PrivappPermissionsTest)
 PRODUCT_VENDOR_PROPERTIES += \
     ro.control_privapp_permissions=enforce
+# SDR video (SMPTE 170M transfer) shown as sRGB, as Pixel devices set it (device/google/gs101 device.mk): the desktop shows a
+# YCbCr layer it composes with its matrix and range alone, and SurfaceFlinger's RenderEngine converted the same video's
+# transfer for its client target, which lifted the dark greys (16 -> 32, 32 -> 47; part media's bars)
+PRODUCT_VENDOR_PROPERTIES += \
+    debug.sf.treat_170m_as_sRGB=1
 # the device's heap sizes (as phone-xhdpi-*-dalvik-heap.mk set them on a device)
 PRODUCT_VENDOR_PROPERTIES += \
     dalvik.vm.heapstartsize=8m \

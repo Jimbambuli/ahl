@@ -104,6 +104,8 @@ step ipmetrics          :1779-1781 IpConnectivityMetrics ("connmetrics", "netd_l
 step watchlist          :1783-1785 NetworkWatchlistService ("network_watchlist"; NetworkWatchlistManager, `cmd network_watchlist`):
 #                       its watchlist config, its hash and report
 step pinner             :1787-1789 PinnerService (WebViewUpdateService pins the provider through it: SystemImpl.pinWebviewIfRequired)
+step logcat             :1807-1809 LogcatManagerService ("logcat"): logd asks it for the user's consent before a reader of an app's uid
+#                       with log credentials reads all logs (LogReaderList: waitForService, under its lock)
 step inputmethod        startOtherServices InputMethodManagerService
 step desktopinput       AHL: the desktop's text input (the Wayland bridge's zwp_text_input_v3) for the focused editor through the world's
 #                       only input method, AhlInputMethod (no window of its own; InputMethodManagerService unchanged): ahl.DesktopInput;

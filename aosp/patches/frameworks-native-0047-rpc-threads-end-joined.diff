@@ -1,0 +1,277 @@
+libbinder: RPC binder's threads end joined, never detached
+
+A detached thread frees its own stack at its end, after set_tid_address(NULL)
+(bionic's pthread_exit). The seccomp policy of mediaextractor for x86_64 does
+not allow that call (arm and arm64 allow it): mediaextractor died of SIGSYS
+(SYS_SECCOMP, syscall 218) when a thread of RPC binder ended there, the one
+that adds connections to its session (0038) or an incoming connection's at the
+end of the session. Kernel binder has no such threads: its pool's threads do
+not end. The threads of RPC binder that end (incoming connections, the one
+that adds connections, death notices, a forwarder's obituary) are joined by a
+thread of the process that does not end, started at the first that ends.
+
+diff --git a/libs/binder/RpcServer.cpp b/libs/binder/RpcServer.cpp
+--- a/libs/binder/RpcServer.cpp
++++ b/libs/binder/RpcServer.cpp
+@@ -571,7 +571,7 @@ void RpcServer::establishConnection(
+                             "Must establish connection on owned thread");
+         thisThread = std::move(threadId->second);
+         auto detachGuardLambda = [&]() {
+-            thisThread.detach();
++            rpcJoinWhenEnded(std::move(thisThread));
+             _l.unlock();
+             server->mShutdownCv.notify_all();
+         };
+diff --git a/libs/binder/RpcSession.cpp b/libs/binder/RpcSession.cpp
+--- a/libs/binder/RpcSession.cpp
++++ b/libs/binder/RpcSession.cpp
+@@ -510,7 +510,7 @@ void RpcSession::join(sp<RpcSession>&& session, PreJoinSetupResult&& setupResult
+         RpcMutexLockGuard _l(session->mMutex);
+         auto it = session->mConnections.mThreads.find(rpc_this_thread::get_id());
+         LOG_ALWAYS_FATAL_IF(it == session->mConnections.mThreads.end());
+-        it->second.detach();
++        rpcJoinWhenEnded(std::move(it->second));
+         session->mConnections.mThreads.erase(it);
+ 
+         listener = session->mEventListener.promote();
+@@ -1016,13 +1016,6 @@ void RpcSession::incomingCommandEnds(const sp<RpcConnection>& connection) {
+     --mConnections.mIncomingBusy[*connection->incomingIndex % kOnewayConnectionStride == 0];
+ }
+ 
+-namespace {
+-struct GrowArgs {
+-    sp<RpcSession> session;
+-    bool incoming;
+-};
+-} // namespace
+-
+ void RpcSession::growLocked(bool incoming) {
+ #if defined(__ANDROID__) || defined(__linux__)
+     auto& c = mConnections;
+@@ -1036,22 +1029,11 @@ void RpcSession::growLocked(bool incoming) {
+ 
+     // A thread of its own connects, so that the caller does not wait for it. The threads of new
+     // incoming connections inherit its name and priority, those of the serving thread that asked.
+-    auto* args = new GrowArgs{sp<RpcSession>::fromExisting(this), incoming};
+-    pthread_attr_t attr;
+-    pthread_attr_init(&attr);
+-    pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+-    pthread_t thread;
+-    const int error = pthread_create(
+-            &thread, &attr,
+-            [](void* p) -> void* {
+-                std::unique_ptr<GrowArgs> a(static_cast<GrowArgs*>(p));
+-                RpcSession::grow(std::move(a->session), a->incoming);
+-                return nullptr;
+-            },
+-            args);
+-    pthread_attr_destroy(&attr);
++    const int error = rpcStartThread(
++            [session = sp<RpcSession>::fromExisting(this), incoming]() mutable {
++                RpcSession::grow(std::move(session), incoming);
++            });
+     if (error != 0) {
+-        delete args;
+         ALOGE_IF(!c.mGrowFailureLogged, "No thread to add connections to an RPC session: %s",
+                  strerror(error));
+         c.mGrowFailureLogged = true;
+diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
+--- a/libs/binder/RpcState.cpp
++++ b/libs/binder/RpcState.cpp
+@@ -29,7 +29,9 @@
+ #include "RpcWireFormat.h"
+ #include "Utils.h"
+ 
++#include <atomic>
+ #include <chrono>
++#include <condition_variable>
+ #include <map>
+ #include <mutex>
+ #include <random>
+@@ -39,6 +41,9 @@
+ #include "JvmUtils.h"
+ 
+ #include <inttypes.h>
++#include <pthread.h>
++#include <string.h>
++#include <unistd.h>
+ 
+ #ifdef __ANDROID__
+ #include <cutils/properties.h>
+@@ -50,6 +55,114 @@ using namespace android::binder::impl;
+ using android::binder::borrowed_fd;
+ using android::binder::unique_fd;
+ 
++#ifndef BINDER_RPC_SINGLE_THREADED
++namespace {
++struct ThreadReaper {
++    const pid_t pid = getpid();
++    std::mutex mutex;
++    std::condition_variable cv;
++    std::vector<pthread_t> ended;
++    std::vector<std::thread> endedThreads;
++    bool running = false;
++    bool startFailureLogged = false;
++
++    static ThreadReaper& get() {
++        static std::atomic<ThreadReaper*> current{nullptr};
++        ThreadReaper* r = current.load();
++        while (r == nullptr || r->pid != getpid()) {
++            // After fork() the parent's is of no use: its thread is not in the child (it stays allocated).
++            auto* fresh = new ThreadReaper;
++            if (current.compare_exchange_strong(r, fresh)) return *fresh;
++            delete fresh;
++        }
++        return *r;
++    }
++
++    // mutex held
++    void startLocked() {
++        if (running) return;
++        pthread_attr_t attr;
++        pthread_attr_init(&attr);
++        pthread_attr_setstacksize(&attr, 64 * 1024);
++        pthread_t thread;
++        const int error = pthread_create(&thread, &attr,
++                                         [](void* p) -> void* {
++                                             static_cast<ThreadReaper*>(p)->run();
++                                             return nullptr;
++                                         },
++                                         this);
++        pthread_attr_destroy(&attr);
++        if (error != 0) {
++            // the ended threads wait for the next try
++            ALOGE_IF(!startFailureLogged, "No thread to join the ended RPC threads: %s", strerror(error));
++            startFailureLogged = true;
++            return;
++        }
++        running = true;
++    }
++
++    void run() {
++        pthread_setname_np(pthread_self(), "RpcReaper");
++        std::unique_lock<std::mutex> l(mutex);
++        while (true) {
++            cv.wait(l, [&] { return !ended.empty() || !endedThreads.empty(); });
++            std::vector<pthread_t> threads;
++            std::vector<std::thread> stdThreads;
++            threads.swap(ended);
++            stdThreads.swap(endedThreads);
++            l.unlock();
++            for (pthread_t t : threads) pthread_join(t, nullptr);
++            for (std::thread& t : stdThreads) t.join();
++            l.lock();
++        }
++    }
++};
++
++struct StartArgs {
++    std::function<void()> function;
++};
++} // namespace
++
++int rpcStartThread(std::function<void()> function) {
++    auto* args = new StartArgs{std::move(function)};
++    pthread_t thread;
++    const int error = pthread_create(
++            &thread, nullptr,
++            [](void* p) -> void* {
++                {
++                    std::unique_ptr<StartArgs> a(static_cast<StartArgs*>(p));
++                    a->function();
++                }
++                ThreadReaper& r = ThreadReaper::get();
++                std::lock_guard<std::mutex> l(r.mutex);
++                r.ended.push_back(pthread_self());
++                r.startLocked();
++                r.cv.notify_one();
++                return nullptr;
++            },
++            args);
++    if (error != 0) delete args;
++    return error;
++}
++
++void rpcJoinWhenEnded(RpcMaybeThread&& thread) {
++    ThreadReaper& r = ThreadReaper::get();
++    std::lock_guard<std::mutex> l(r.mutex);
++    r.endedThreads.push_back(std::move(thread));
++    r.startLocked();
++    r.cv.notify_one();
++}
++#else
++int rpcStartThread(std::function<void()> function) {
++    function();
++    return 0;
++}
++
++void rpcJoinWhenEnded(RpcMaybeThread&& thread) {
++    thread.detach();
++}
++#endif // BINDER_RPC_SINGLE_THREADED
++
+ #if RPC_FLAKE_PRONE
+ static unsigned rpcFlakeUnsigned() {
+     [[clang::no_destroy]] static std::random_device r;
+@@ -145,13 +258,14 @@ public:
+     }
+     // Not on the thread that ends the target's session (a peer may be busy), not under a mutex.
+     void obituary(const sp<RpcSession>& session) {
+-        std::thread([s = session, self = sp<RpcForwarder>::fromExisting(this)]() mutable {
++        const int error = rpcStartThread([s = session, self = sp<RpcForwarder>::fromExisting(this)]() mutable {
+             // A broken session ends here: its death recipients may be Java's.
+             JavaVmThread java;
+             RpcState::sendObituary(s, self);
+             s.clear();
+             self.clear();
+-        }).detach();
++        });
++        LOG_ALWAYS_FATAL_IF(error != 0, "No thread for an obituary: %s", strerror(error));
+     }
+     ~RpcForwarder() override {
+         mTarget->unlinkToDeath(nullptr, this);
+@@ -499,7 +613,7 @@ status_t RpcState::sendObituaries(const sp<RpcSession>& session) {
+     if (remoteBinders.empty()) return OK;
+ 
+     // Not on the thread that finds the end, whose caller may hold its locks, as BR_DEAD_BINDER.
+-    std::thread([s = session, binders = std::move(remoteBinders)]() mutable {
++    const int error = rpcStartThread([s = session, binders = std::move(remoteBinders)]() mutable {
+         JavaVmThread java;
+         for (const auto& binder : binders) {
+             if (binder->remoteBinder() && binder->remoteBinder()->getPrivateAccessor().rpcSession() == s) {
+@@ -508,7 +622,8 @@ status_t RpcState::sendObituaries(const sp<RpcSession>& session) {
+         }
+         binders.clear();
+         s.clear();
+-    }).detach();
++    });
++    LOG_ALWAYS_FATAL_IF(error != 0, "No thread for the obituaries: %s", strerror(error));
+     return OK;
+ }
+ 
+diff --git a/libs/binder/RpcState.h b/libs/binder/RpcState.h
+--- a/libs/binder/RpcState.h
++++ b/libs/binder/RpcState.h
+@@ -22,6 +22,7 @@
+ #include <binder/RpcThreads.h>
+ #include <binder/unique_fd.h>
+ 
++#include <functional>
+ #include <map>
+ #include <optional>
+ #include <queue>
+@@ -49,6 +50,14 @@ struct RpcWireHeader;
+ #define LOG_RPC_DETAIL(...) ALOGV(__VA_ARGS__) // for type checking
+ #endif
+ 
++// RPC binder's own threads end joined, never detached: a detached thread frees its stack itself
++// after set_tid_address(NULL) (bionic's pthread_exit), which a service's seccomp policy need not
++// allow (mediaextractor's for x86_64). A thread of the process that does not end joins them.
++// rpcStartThread: a thread joined at its end; 0 or the error of pthread_create.
++LIBBINDER_INTERNAL_EXPORTED int rpcStartThread(std::function<void()> function);
++// rpcJoinWhenEnded: the calling thread's own, which is at its end.
++LIBBINDER_INTERNAL_EXPORTED void rpcJoinWhenEnded(RpcMaybeThread&& thread);
++
+ // DO NOT ENABLE IN PRODUCTION
+ #define RPC_FLAKE_PRONE false
+ // DO NOT ENABLE IN PRODUCTION
