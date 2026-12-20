@@ -1,3 +1,12 @@
+minigbm: udmabuf backend for linear buffers without a DRM backend
+
+Linear buffers in shared memory exported through udmabuf, for machines whose
+DRM device has no backend here and for processes without a DRM device: a
+memfd holds the pages and /dev/udmabuf turns it into a dma-buf that GPU
+drivers import and the CPU maps. The row length of a buffer is one that the
+process' Vulkan driver takes for a linear image of that format and size
+(VK_EXT_image_drm_format_modifier), since the layout is the driver's matter.
+
 diff --git a/Android.bp b/Android.bp
 index c1a69eb..d16be48 100644
 --- a/Android.bp
@@ -126,7 +135,7 @@ new file mode 100644
 index 0000000..bf4b9d6
 --- /dev/null
 +++ b/udmabuf.c
-@@ -0,0 +1,361 @@
+@@ -0,0 +1,352 @@
 +/*
 + * Copyright 2026 The Chromium OS Authors. All rights reserved.
 + * Use of this source code is governed by a BSD-style license that can be
@@ -134,14 +143,8 @@ index 0000000..bf4b9d6
 + */
 +
 +/*
-+ * Linear buffers in shared memory exported through udmabuf, for machines whose DRM device has no
-+ * backend here and for processes without a DRM device. A memfd holds the pages, /dev/udmabuf turns
-+ * it into a dma-buf: GPU drivers import it, the CPU maps it directly. Without the udmabuf device
++ * Linear buffers in a memfd exported as a dma-buf through /dev/udmabuf. Without the udmabuf device
 + * the driver still imports and maps buffers that another process allocated.
-+ *
-+ * The row length of a buffer is one that the Vulkan driver of the allocating process takes for a
-+ * linear image of that format and size (udmabuf_vk.c); a process without a Vulkan device has no
-+ * GPU to import its buffers and lays them out by the format alone.
 + */
 +
 +#include <errno.h>
@@ -238,10 +241,8 @@ index 0000000..bf4b9d6
 +}
 +
 +/*
-+ * The arrangement of the planes is the format's (drv_bo_from_format, with Android's rules for it);
-+ * the stride comes from the Vulkan driver: the one it chooses for a linear image of this format and
-+ * size, raised to the next alignment until the driver takes the layout as an explicit one, the way
-+ * it will get it on import.
++ * The planes are arranged as the format's, with the Vulkan driver's stride, raised until the
++ * driver takes the layout as an explicit one, as it will get it on import.
 + */
 +static int udmabuf_layout_by_driver(struct bo *bo, uint32_t width, uint32_t height, uint32_t format,
 +				    struct udmabuf_vk_layout *planes)
@@ -268,9 +269,8 @@ index 0000000..bf4b9d6
 +}
 +
 +/*
-+ * The planes of a new buffer. Without a Vulkan device there is no GPU with demands, and a format
-+ * the device has no linear image of is not imported by it: both get the format's own layout. A
-+ * device that has the image and takes none of the layouts is an error.
++ * The planes of a new buffer: the format's own layout without a Vulkan device or a linear image
++ * of the format there.
 + */
 +static int udmabuf_layout(struct bo *bo, uint32_t width, uint32_t height, uint32_t format)
 +{
@@ -493,7 +493,7 @@ new file mode 100644
 index 0000000..85cd75f
 --- /dev/null
 +++ b/udmabuf_vk.c
-@@ -0,0 +1,404 @@
+@@ -0,0 +1,397 @@
 +/*
 + * Copyright 2026 The Chromium OS Authors. All rights reserved.
 + * Use of this source code is governed by a BSD-style license that can be
@@ -501,16 +501,9 @@ index 0000000..85cd75f
 + */
 +
 +/*
-+ * What a GPU driver takes as the layout of a linear image is the driver's own matter (pitch and
-+ * offset alignment differ by vendor and generation). The udmabuf backend has no DRM device to ask,
-+ * so it asks the process's Vulkan driver, the one that imports the buffers later:
-+ * VK_EXT_image_drm_format_modifier gives the planes of an image with DRM_FORMAT_MOD_LINEAR and
-+ * tells whether an explicit layout is acceptable.
-+ *
-+ * The Vulkan device is open only while layouts are asked: an allocator asks for each new size of a
-+ * buffer once (udmabuf.c keeps the answers) and then not for a long time, and an open device
-+ * holds the driver's resources, with a remote driver a process of its own. It closes after
-+ * VK_IDLE_MS without a query and opens again with the next one.
++ * The layout of linear images as the process's Vulkan driver takes them
++ * (VK_EXT_image_drm_format_modifier), for the udmabuf backend, which has no DRM device to ask.
++ * The device is open only while layouts are asked: it holds the driver's resources.
 + */
 +
 +#include <errno.h>
@@ -903,7 +896,7 @@ new file mode 100644
 index 0000000..04c7e2d
 --- /dev/null
 +++ b/udmabuf_vk.h
-@@ -0,0 +1,36 @@
+@@ -0,0 +1,34 @@
 +/*
 + * Copyright 2026 The Chromium OS Authors. All rights reserved.
 + * Use of this source code is governed by a BSD-style license that can be
@@ -927,11 +920,9 @@ index 0000000..04c7e2d
 +};
 +
 +/*
-+ * The layout of a linear image of this format and size in the process's Vulkan driver. Without
-+ * wanted: the layout the driver chooses. With wanted: its strides and offsets, if the driver takes
-+ * them. Returns 0, -ENODEV without a Vulkan device that has DRM format modifiers, -ENOTSUP if the
-+ * device has no linear image of this format and size, -EINVAL if it refuses the image it has, -EIO
-+ * if the device the process had does not open again.
++ * The layout of a linear image of this format and size in the process's Vulkan driver: the one it
++ * chooses, or wanted if it takes it. Returns 0, -ENODEV without a suitable device, -ENOTSUP
++ * without such an image, -EINVAL if it refuses the image, -EIO if the device does not open again.
 + */
 +int udmabuf_vk_layout(uint32_t format, uint32_t width, uint32_t height,
 +		      const struct udmabuf_vk_layout *wanted, struct udmabuf_vk_layout *layout);

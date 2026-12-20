@@ -1,3 +1,11 @@
+LowMemDetector: drop an event the stall does not bear out
+
+A trigger registered without CAP_SYS_RESOURCE reports events the stall
+counters do not bear out (seen in the first seconds of such a trigger, on a
+machine without any stall). Count an event only if the stall of its kind in
+/proc/pressure/memory grew by its threshold since a reading at least a window
+old.
+
 diff --git a/services/core/jni/com_android_server_am_LowMemDetector.cpp b/services/core/jni/com_android_server_am_LowMemDetector.cpp
 index 097df4a..6753b94 100644
 --- a/services/core/jni/com_android_server_am_LowMemDetector.cpp
@@ -14,15 +22,12 @@ index 097df4a..6753b94 100644
  
  #include <jni.h>
  #include <nativehelper/JNIHelp.h>
-@@ -48,10 +51,54 @@ static int psi_epollfd = -1;
+@@ -48,10 +51,51 @@ static int psi_epollfd = -1;
  // how long a pressure level is assumed to last without a new event
  static int psi_hold_ms = PSI_WINDOW_SIZE_MS;
  
 -static int init_monitor(enum psi_stall_type stall_type, int stall_us, int window_ms) {
-+// A trigger registered without CAP_SYS_RESOURCE reports events the stall counters do not bear out
-+// (seen in the first seconds of such a trigger, on a machine without any stall). An event counts
-+// only if the stall of its kind (the totals of /proc/pressure/memory) grew by its threshold since
-+// a reading that is at least a window old: the stall within the window cannot be more than that.
++// Unprivileged triggers report events the stall totals do not bear out; those are dropped.
 +static bool psi_check_totals = false;
 +static int psi_window_ms = PSI_WINDOW_SIZE_MS;
 +// per pressure level: the kind of stall (0 some, 1 full) and its threshold in us per window
@@ -72,9 +77,9 @@ index 097df4a..6753b94 100644
  }
  
  static jint android_server_am_LowMemDetector_init(JNIEnv*, jobject) {
-@@ -71,6 +118,9 @@ static jint android_server_am_LowMemDetector_init(JNIEnv*, jobject) {
-         // averages, every 2s, and report once per window: under lasting pressure two events can
-         // be two evaluations apart.
+@@ -71,6 +115,9 @@ static jint android_server_am_LowMemDetector_init(JNIEnv*, jobject) {
+     if (window_ms != PSI_WINDOW_SIZE_MS) {
+         // Unprivileged triggers are evaluated every 2s: two events can be two evaluations apart.
          psi_hold_ms = 2 * window_ms + window_ms / 4;
 +        psi_window_ms = window_ms;
 +        psi_check_totals = read_totals(&psi_base);
@@ -82,7 +87,7 @@ index 097df4a..6753b94 100644
      }
  
      epollfd = epoll_create(PRESSURE_LEVEL_COUNT);
-@@ -79,19 +129,19 @@ static jint android_server_am_LowMemDetector_init(JNIEnv*, jobject) {
+@@ -79,19 +126,19 @@ static jint android_server_am_LowMemDetector_init(JNIEnv*, jobject) {
          return -1;
      }
  
@@ -105,7 +110,7 @@ index 097df4a..6753b94 100644
      if (high_psi_fd < 0 ||
          register_psi_monitor(epollfd, high_psi_fd, (void*)PRESSURE_HIGH) != 0) {
          goto high_fail;
-@@ -144,6 +194,13 @@ static jint android_server_am_LowMemDetector_waitForPressure(JNIEnv*, jobject) {
+@@ -144,6 +191,13 @@ static jint android_server_am_LowMemDetector_waitForPressure(JNIEnv*, jobject) {
          return -1;
      }
  
@@ -119,7 +124,7 @@ index 097df4a..6753b94 100644
      // reset pressure_level and raise it based on received events
      pressure_level = PRESSURE_NONE;
      for (int i = 0; i < nevents; i++) {
-@@ -152,6 +209,18 @@ static jint android_server_am_LowMemDetector_waitForPressure(JNIEnv*, jobject) {
+@@ -152,6 +206,18 @@ static jint android_server_am_LowMemDetector_waitForPressure(JNIEnv*, jobject) {
              ALOGE("Memory pressure events are not available anymore");
              return -1;
          }

@@ -1,3 +1,10 @@
+minigbm: gralloc0 perform op for the dataspace of a buffer
+
+A client of the gralloc0 module that samples YUV buffers (Mesa's Vulkan
+runtime chooses its YCbCr model and range by it) needs the buffer's
+dataspace. GRALLOC_DRM_GET_DATASPACE gives it as the buffer's metadata has
+it, 0 if none is set.
+
 diff --git a/cros_gralloc/gralloc0/gralloc0.cc b/cros_gralloc/gralloc0/gralloc0.cc
 --- a/cros_gralloc/gralloc0/gralloc0.cc
 +++ b/cros_gralloc/gralloc0/gralloc0.cc
@@ -25,14 +32,12 @@ diff --git a/cros_gralloc/gralloc0/gralloc0.cc b/cros_gralloc/gralloc0/gralloc0.
  		/* retrieve handles for ops with buffer_handle_t */
  		handle = va_arg(args, buffer_handle_t);
  		if (!handle) {
-@@ -339,6 +342,22 @@
+@@ -339,6 +342,20 @@
  			info->offset[i] = offsets[i];
  		}
  		break;
 +	case GRALLOC_DRM_GET_DATASPACE:
-+		/* the buffer's dataspace (android_dataspace_t) as its metadata has it, 0 if none is
-+		 * set: for a client of this module that samples YUV buffers (Mesa's Vulkan runtime
-+		 * chooses its YCbCr model and range by it) */
++		/* android_dataspace_t, 0 if none is set */
 +		out_dataspace = va_arg(args, int32_t *);
 +		ret = -EINVAL;
 +#ifndef HAS_NO_AIDL_METADATA

@@ -1,13 +1,18 @@
+SchedulingPolicyService: pid and tid as the caller names them
+
+A native service runs in a sandbox with a pid namespace of its own and names
+its pid and tid by the numbers there. Translate them into the numbers of the
+system server's namespace before the checks and the scheduler take them.
+
 diff --git a/services/core/java/com/android/server/am/PidNamespaces.java b/services/core/java/com/android/server/am/PidNamespaces.java
 index 7ebaacf..f7091fa 100644
 --- a/services/core/java/com/android/server/am/PidNamespaces.java
 +++ b/services/core/java/com/android/server/am/PidNamespaces.java
-@@ -70,6 +70,24 @@ public final class PidNamespaces {
+@@ -70,5 +70,22 @@ public final class PidNamespaces {
          return p[p.length - 1];
      }
  
-+    // AHL: the process that is PID in the pid namespace of process CALLER (as the caller names it), as this process sees it:
-+    // PID itself where the caller shares this process' namespace, 0 if that namespace has no such process
++    // The process the caller names pid in its pid namespace, 0 if there is none.
 +    public static int pidOfCaller(int caller, int pid) {
 +        if (pid <= 0 || caller == Process.myPid()) return pid;
 +        final int[] c = nsPids("/proc/" + caller + "/status");
@@ -24,19 +29,16 @@ index 7ebaacf..f7091fa 100644
 +        return 0;
 +    }
 +
-     // AHL: thread TID as process PID (as this process sees it) names it in its own pid namespace, as this process sees it;
-     // TID itself if the process has no such thread
+     // The thread that process pid names tid in its own namespace, else tid.
      public static int threadOfCaller(int pid, int tid) {
 diff --git a/services/core/java/com/android/server/os/SchedulingPolicyService.java b/services/core/java/com/android/server/os/SchedulingPolicyService.java
 index ca149c5..2ae406d 100644
 --- a/services/core/java/com/android/server/os/SchedulingPolicyService.java
 +++ b/services/core/java/com/android/server/os/SchedulingPolicyService.java
-@@ -88,6 +88,10 @@ public class SchedulingPolicyService extends ISchedulingPolicyService.Stub {
+@@ -88,6 +88,8 @@ public class SchedulingPolicyService extends ISchedulingPolicyService.Stub {
          // Once we've verified that the caller uid is permitted, we can trust the pid but
          // we can't trust the tid.  No need to explicitly check for pid == 0 || tid == 0,
          // since if not the case then the getThreadGroupLeader() test will also fail.
-+        // AHL: pid and tid as the caller names them, in its own pid namespace (a native service's sandbox, AHL 8.3 §5): the
-+        // numbers of this process' namespace, in which the checks below and the scheduler take them
 +        pid = com.android.server.am.PidNamespaces.pidOfCaller(Binder.getCallingPid(), pid);
 +        tid = com.android.server.am.PidNamespaces.threadOfCaller(pid, tid);
          if (!isPermitted() || prio < PRIORITY_MIN ||

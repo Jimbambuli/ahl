@@ -1,12 +1,17 @@
+lmkd: no memevents without their ring buffer
+
+Without a bpfloader (no BPF filesystem) the memevents programs are never
+loaded, and waiting for them did not end. Without the listener's pinned ring
+buffer after boot, do without memevents.
+
 diff --git a/lmkd.cpp b/lmkd.cpp
 --- a/lmkd.cpp
 +++ b/lmkd.cpp
-@@ -3511,6 +3511,12 @@
+@@ -3511,6 +3511,11 @@
  
      if (memevent_listener) return true;
  
-+    // Without the listener's pinned ring buffer after boot there is no bpfloader (no BPF
-+    // filesystem): the programs are never loaded and the wait below would not end.
++    // Without a BPF filesystem the wait below would not end.
 +    if (access(MEM_EVENTS_LMKD_RB, F_OK) != 0) {
 +        return false;
 +    }

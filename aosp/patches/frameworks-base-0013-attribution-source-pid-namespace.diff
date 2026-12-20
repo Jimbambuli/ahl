@@ -1,22 +1,27 @@
+AttributionSource: accept the caller's pid from its own pid namespace
+
+An app runs in a pid namespace of its own and knows itself by its pid there
+(Process.myPid()), while its binder calls carry the pid the system sees. Accept
+the inner pid when it belongs to the calling process (NSpid of
+/proc/PID/status) and use the calling pid.
+
 diff --git a/core/java/android/content/AttributionSource.java b/core/java/android/content/AttributionSource.java
 --- a/core/java/android/content/AttributionSource.java
 +++ b/core/java/android/content/AttributionSource.java
-@@ -203,11 +203,35 @@
+@@ -203,11 +203,33 @@
          final int callingPid = Binder.getCallingPid();
          if (callingPid == 0) {
              mAttributionSourceState.pid = Process.INVALID_PID;
 +        } else if (mAttributionSourceState.pid != callingPid
 +                && mAttributionSourceState.pid == pidInOwnNamespace(callingPid)) {
-+            // AHL: an app runs in a pid namespace of its own and knows itself by its pid there
-+            // (Process.myPid()); its calls have the pid this process sees. The same process: that one.
++            // The caller named itself by its pid in its own pid namespace.
 +            mAttributionSourceState.pid = callingPid;
          }
  
          enforceCallingPid();
      }
  
-+    // AHL: the pid that process pid (as this process sees it) has in its own, innermost pid namespace
-+    // (/proc/PID/status "NSpid:", the last one), Process.INVALID_PID if unknown.
++    // The pid of process pid in its innermost pid namespace, INVALID_PID if unknown.
 +    private static int pidInOwnNamespace(int pid) {
 +        final android.os.StrictMode.ThreadPolicy policy = android.os.StrictMode.allowThreadDiskReads();
 +        try (java.io.BufferedReader r = new java.io.BufferedReader(
@@ -27,7 +32,7 @@ diff --git a/core/java/android/content/AttributionSource.java b/core/java/androi
 +                return Integer.parseInt(f[f.length - 1]);
 +            }
 +        } catch (java.io.IOException | NumberFormatException e) {
-+            // gone, or not in a pid namespace this process sees
++            // Gone, or not in a pid namespace this process sees.
 +        } finally {
 +            android.os.StrictMode.setThreadPolicy(policy);
 +        }

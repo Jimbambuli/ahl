@@ -1,3 +1,10 @@
+libui, libgui: unique ids across pid namespaces
+
+Processes that run in pid namespaces of their own can have the same pid (the
+first process of every app), so getpid() does not set the ids of two
+processes apart, while SurfaceFlinger keys buffers and transactions by them.
+Use a random value per process instead, drawn again in a forked child.
+
 diff --git a/libs/ui/GraphicBuffer.cpp b/libs/ui/GraphicBuffer.cpp
 --- a/libs/ui/GraphicBuffer.cpp
 +++ b/libs/ui/GraphicBuffer.cpp
@@ -10,13 +17,11 @@ diff --git a/libs/ui/GraphicBuffer.cpp b/libs/ui/GraphicBuffer.cpp
  #include <string>
  
  namespace android {
-@@ -35,9 +37,24 @@
+@@ -35,9 +37,22 @@
  // Buffer and implementation of ANativeWindowBuffer
  // ===========================================================================
  
-+// AHL: processes run in pid namespaces of their own (the first process of every app is the same pid there), so getpid()
-+// does not set the ids of two processes apart (SurfaceFlinger keys buffers by them): a random value per process in its
-+// place, drawn again in a forked child.
++// Not getpid(): processes in pid namespaces of their own can have the same pid.
 +static uint32_t processKey() {
 +    static std::mutex lock;
 +    static pid_t pid = 0;
@@ -49,13 +54,11 @@ diff --git a/libs/gui/BufferQueueCore.cpp b/libs/gui/BufferQueueCore.cpp
  #include <cutils/atomic.h>
  
  #include <gui/BufferItem.h>
-@@ -65,10 +68,24 @@
+@@ -65,10 +68,22 @@
              android_atomic_inc(&counter));
  }
  
-+// AHL: processes run in pid namespaces of their own (the first process of every app is the same pid there), so getpid()
-+// does not set the ids of two processes apart (SurfaceFlinger keys buffers by them): a random value per process in its
-+// place, drawn again in a forked child.
++// Not getpid(): processes in pid namespaces of their own can have the same pid.
 +static uint32_t processKey() {
 +    static std::mutex lock;
 +    static pid_t pid = 0;
@@ -88,13 +91,11 @@ diff --git a/libs/gui/SurfaceComposerClient.cpp b/libs/gui/SurfaceComposerClient
  
  #include <android/gui/BnWindowInfosReportedListener.h>
  #include <android/gui/DisplayState.h>
-@@ -89,8 +91,23 @@
+@@ -89,8 +91,21 @@
  namespace {
  // Initialize transaction id counter used to generate transaction ids
  std::atomic<uint32_t> idCounter = 0;
-+// AHL: processes run in pid namespaces of their own (the first process of every app is the same pid there), so getpid()
-+// does not set the ids of two processes apart (SurfaceFlinger keys buffers by them): a random value per process in its
-+// place, drawn again in a forked child.
++// Not getpid(): processes in pid namespaces of their own can have the same pid.
 +uint32_t processKey() {
 +    static std::mutex lock;
 +    static pid_t pid = 0;

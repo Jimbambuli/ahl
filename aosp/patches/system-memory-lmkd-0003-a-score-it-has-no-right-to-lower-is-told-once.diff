@@ -1,18 +1,20 @@
+lmkd: a score it has no right to lower is told once
+
+Lowering a process' oom_score_adj needs CAP_SYS_RESOURCE. Without it the
+kernel keeps the value, as for a file lmkd cannot open, and every write
+logged an error. Log it once.
+
 diff --git a/lmkd.cpp b/lmkd.cpp
 index 82defe8..0b06de9 100644
 --- a/lmkd.cpp
 +++ b/lmkd.cpp
-@@ -1005,7 +1005,19 @@ static bool writefilestring(const char *path, const char *s,
+@@ -1005,7 +1005,15 @@ static bool writefilestring(const char *path, const char *s,
      }
  
      ret = TEMP_FAILURE_RETRY(write(fd, s, len));
 -    if (ret < 0) {
 +    if (ret < 0 && errno == EACCES) {
-+        /*
-+         * The file is this user's, the value is not lmkd's to set: lowering a process'
-+         * oom_score_adj needs CAP_SYS_RESOURCE. The kernel keeps the value then, as for a file
-+         * lmkd cannot open (apply_proc_prio). Told once, not as an error with every write.
-+         */
++        /* lowering oom_score_adj needs CAP_SYS_RESOURCE: the kernel keeps the value */
 +        static bool told = false;
 +        if (!told) {
 +            told = true;

@@ -1,14 +1,18 @@
+inputflinger: a joystick's reset tells its axes centred
+
+reset() recentred the axes without telling the listener, which kept the stick
+where it last saw it while what the device sent meanwhile was dropped. Send
+the centred axes, as KeyboardInputMapper::reset lets go of the keys held.
+
 diff --git a/services/inputflinger/reader/mapper/JoystickInputMapper.cpp b/services/inputflinger/reader/mapper/JoystickInputMapper.cpp
 --- a/services/inputflinger/reader/mapper/JoystickInputMapper.cpp
 +++ b/services/inputflinger/reader/mapper/JoystickInputMapper.cpp
-@@ -249,13 +249,22 @@
+@@ -249,13 +249,20 @@
  }
  
  std::list<NotifyArgs> JoystickInputMapper::reset(nsecs_t when) {
 -    // Recenter all axes.
-+    // Recenter all axes, and tell so: an axis the listener has seen away from its centre is back
-+    // there for it, as KeyboardInputMapper::reset lets go of the keys held. What the device sent
-+    // meanwhile was dropped; without this the listener keeps the stick where it last saw it.
++    // Recenter all axes, and tell so, as KeyboardInputMapper::reset lets go of the keys held.
 +    for (std::pair<const int32_t, Axis>& pair : mAxes) {
 +        Axis& axis = pair.second;
 +        axis.newValue = 0;

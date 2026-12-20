@@ -1,3 +1,10 @@
+libcutils: host ashmem on memfd
+
+The host build of libcutils made an ashmem region from a temporary file,
+which cannot be shared with a process of the device build like ashmem.
+On Linux, create a sealed memfd as ashmem-dev.cpp does, without the ashmem
+ioctls, which only Android's kernels answer for a memfd.
+
 diff --git a/libcutils/ashmem-host.cpp b/libcutils/ashmem-host.cpp
 index 9003b76..eab54cb 100644
 --- a/libcutils/ashmem-host.cpp
@@ -41,7 +48,7 @@ index 9003b76..eab54cb 100644
  }
  
 +#if defined(__linux__)
-+// AHL: as ashmem-dev.cpp with memfd (without its ioctls, which only Android's kernels answer for a memfd)
++// As ashmem-dev.cpp with memfd, without its ioctls (only Android's kernels answer them).
 +int ashmem_create_region(const char* name, size_t size) {
 +    unique_fd fd(syscall(__NR_memfd_create, name ? name : "none", MFD_CLOEXEC | MFD_ALLOW_SEALING));
 +    if (fd == -1 || ftruncate(fd, size) == -1) {

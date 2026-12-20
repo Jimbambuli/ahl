@@ -1,3 +1,11 @@
+libbinder: a Unix socket whose listener's queue is full is connected again
+
+For a Unix domain socket, connect() with EAGAIN means the listening socket's
+queue is full and the socket stays unconnected; poll and SO_ERROR report
+nothing and the first write fails with ENOTCONN. With many clients
+connecting at once, connect again on a new socket after 10 ms, for up to
+10 s, without counting these tries as failures.
+
 diff --git a/libs/binder/RpcSession.cpp b/libs/binder/RpcSession.cpp
 index 673b2db..2bf5ba2 100644
 --- a/libs/binder/RpcSession.cpp
@@ -11,17 +19,12 @@ index 673b2db..2bf5ba2 100644
 +    for (size_t tries = 0; tries < 5 + queueFullTries; tries++) {
          if (tries > 0) usleep(10000);
  
-@@ -726,6 +727,21 @@ status_t singleSocketConnection(const RpcSocketAddress& addr,
+@@ -726,6 +727,16 @@ status_t singleSocketConnection(const RpcSocketAddress& addr,
  
          if (0 != TEMP_FAILURE_RETRY(connect(transportFd.fd.get(), addr.addr(), addr.addrSize()))) {
              int connErrno = errno;
 +            if (connErrno == EAGAIN && addr.addr()->sa_family == AF_UNIX) {
-+                // AHL: for a Unix domain socket EAGAIN is no connection in progress: the listening
-+                // socket's queue is full (unix(7), connect(2)), this socket stays unconnected.
-+                // POLLOUT and SO_ERROR below report nothing of that, and the first write would
-+                // fail with ENOTCONN (many clients connecting at once: each session starts with
-+                // several connections). The server takes the queued ones: again on a new socket
-+                // after 10 ms, for up to 10 s; these tries do not count as failures.
++                // The listener's queue is full and this socket stays unconnected (unix(7)).
 +                if (shutdownTrigger->isTriggered()) return DEAD_OBJECT;
 +                if (++queueFullTries > 1000) {
 +                    ALOGE("Could not connect socket at %s: its listener's queue stayed full",

@@ -1,3 +1,11 @@
+LowMemDetector: PSI window of the product
+
+A process without CAP_SYS_RESOURCE can only register PSI triggers with a
+window that is a multiple of 2s. Take the window lmkd uses
+(ro.lmk.psi_window_size_ms) with the same share of stall per window, and hold
+a pressure level for as long as such triggers can be apart under lasting
+pressure.
+
 diff --git a/services/core/jni/com_android_server_am_LowMemDetector.cpp b/services/core/jni/com_android_server_am_LowMemDetector.cpp
 --- a/services/core/jni/com_android_server_am_LowMemDetector.cpp
 +++ b/services/core/jni/com_android_server_am_LowMemDetector.cpp
@@ -9,7 +17,7 @@ diff --git a/services/core/jni/com_android_server_am_LowMemDetector.cpp b/servic
  #include <psi/psi.h>
  #include <string.h>
  #include <sys/epoll.h>
-@@ -35,21 +36,42 @@
+@@ -35,21 +36,39 @@
      PRESSURE_LEVEL_COUNT = PRESSURE_HIGH
  };
  
@@ -39,23 +47,20 @@ diff --git a/services/core/jni/com_android_server_am_LowMemDetector.cpp b/servic
      int low_psi_fd;
      int medium_psi_fd;
      int high_psi_fd;
-+    // The window lmkd uses (ro.lmk.psi_window_size_ms): a process without CAP_SYS_RESOURCE can
-+    // only register triggers with a window that is a multiple of 2s.
++    // Without CAP_SYS_RESOURCE a trigger's window must be a multiple of 2s, as lmkd's is.
 +    int window_ms = property_get_int32("ro.lmk.psi_window_size_ms", PSI_WINDOW_SIZE_MS);
 +
 +    if (window_ms <= 0) {
 +        window_ms = PSI_WINDOW_SIZE_MS;
 +    }
 +    if (window_ms != PSI_WINDOW_SIZE_MS) {
-+        // Triggers the kernel accepts from an unprivileged process are evaluated with its
-+        // averages, every 2s, and report once per window: under lasting pressure two events can
-+        // be two evaluations apart.
++        // Unprivileged triggers are evaluated every 2s: two events can be two evaluations apart.
 +        psi_hold_ms = 2 * window_ms + window_ms / 4;
 +    }
  
      epollfd = epoll_create(PRESSURE_LEVEL_COUNT);
      if (epollfd == -1) {
-@@ -57,21 +79,19 @@
+@@ -57,21 +76,19 @@
          return -1;
      }
  
@@ -80,7 +85,7 @@ diff --git a/services/core/jni/com_android_server_am_LowMemDetector.cpp b/servic
      if (high_psi_fd < 0 ||
          register_psi_monitor(epollfd, high_psi_fd, (void*)PRESSURE_HIGH) != 0) {
          goto high_fail;
-@@ -106,11 +126,11 @@
+@@ -106,11 +123,11 @@
              nevents = epoll_wait(psi_epollfd, events, PRESSURE_LEVEL_COUNT, -1);
          } else {
              // This is simpler than lmkd. Assume that the memory pressure

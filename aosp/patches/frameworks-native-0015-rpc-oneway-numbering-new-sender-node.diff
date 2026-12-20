@@ -1,14 +1,19 @@
+libbinder: RPC oneway numbering starts over for a new sender node
+
+The sender numbers oneway calls per node of its own. Number 0 again means its
+node is a new one: it dropped its last reference while the receiver sent the
+binder again, so the receiver's node lived on. Count anew with it; else its
+calls wait for a number that never comes.
+
 diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
 --- a/libs/binder/RpcState.cpp
 +++ b/libs/binder/RpcState.cpp
-@@ -1328,6 +1328,14 @@
+@@ -1328,6 +1328,12 @@
          } else if (oneway) {
              RpcMutexUniqueLock _l(mNodeMutex);
              auto it = mNodeForAddress.find(addr);
 +            if (transaction->asyncNumber == 0 && it->second.asyncNumber != 0) {
-+                // the sender numbers oneway calls per node of its own; number 0 again means its node is a new one (it
-+                // dropped its last reference while we sent the binder again, so ours lived on): count with it anew,
-+                // else its calls wait here for a number that never comes
++                // Number 0 again: the sender's node for it is a new one.
 +                ALOGW("Oneway numbering of %" PRIu64 " starts over at 0 (expected %" PRIu64 ", %zu pending)", addr,
 +                      it->second.asyncNumber, it->second.asyncTodo.size());
 +                it->second.asyncNumber = 0;

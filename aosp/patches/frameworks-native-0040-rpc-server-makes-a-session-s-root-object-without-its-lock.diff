@@ -1,15 +1,16 @@
 libbinder: an RPC server makes a session's root object without its lock held
 
-RpcServer::establishConnection called the root object factory (setPerSessionRootObject) with the server's lock held. A
-factory that waits (AHL: the broker's, for the record of the start of the process that connects) kept every other
-connection to that server waiting with it: new sessions and the connections a session adds while it runs. The session of a
-new client and its root object are made before the lock is taken, on the connection's own thread, which the server waits
-for when it shuts down (mConnectingThreads); what the server keeps of the session is entered with the lock held as before.
+establishConnection called the root object factory with the server's lock
+held. A factory that waits kept every other connection to that server waiting
+with it. Make a new client's session and its root object before the lock is
+taken, on the connection's own thread, which the server waits for when it
+shuts down; what the server keeps of the session is entered with the lock
+held as before.
 
 diff --git a/libs/binder/RpcServer.cpp b/libs/binder/RpcServer.cpp
 --- a/libs/binder/RpcServer.cpp
 +++ b/libs/binder/RpcServer.cpp
-@@ -518,6 +518,56 @@
+@@ -518,6 +518,51 @@
  
      RpcMaybeThread thisThread;
      sp<RpcSession> session;
@@ -17,11 +18,7 @@ diff --git a/libs/binder/RpcServer.cpp b/libs/binder/RpcServer.cpp
 +    sp<IBinder> sessionSpecificRoot;
 +    bool hasRootObjectFactory = false;
 +    if (status == OK && requestingNewSession && !incoming) {
-+        // AHL: A new session and its root object are made here, before the server's lock is
-+        // taken. The factory may wait (AHL: for the record of the start of the process that
-+        // connects), and with the lock held every other connection to this server would wait
-+        // with it. This thread is one of mConnectingThreads until it has the lock, so the server
-+        // does not shut down under it.
++        // Without the server's lock: the factory may wait. The server waits for this thread.
 +        session = sp<RpcSession>::make(nullptr);
 +        if (!session->setProtocolVersion(protocolVersion)) {
 +            status = BAD_VALUE;
@@ -42,7 +39,6 @@ diff --git a/libs/binder/RpcServer.cpp b/libs/binder/RpcServer.cpp
 +#ifdef __linux__
 +        if (hasPeerCred) {
 +            session->setCallerIdentity(peerCred.pid, peerCred.uid);
-+            // AHL: the process whose session this is (below)
 +            session->mPeerPid = peerCred.pid;
 +            int pidFd = -1;
 +            socklen_t pidFdLen = sizeof(pidFd);
@@ -66,7 +62,7 @@ diff --git a/libs/binder/RpcServer.cpp b/libs/binder/RpcServer.cpp
      {
          RpcMutexUniqueLock _l(server->mLock);
  
-@@ -563,40 +613,7 @@
+@@ -563,39 +608,7 @@
                  }
              } while (server->mSessions.end() != server->mSessions.find(sessionId));
  
@@ -89,7 +85,6 @@ diff --git a/libs/binder/RpcServer.cpp b/libs/binder/RpcServer.cpp
 -#ifdef __linux__
 -            if (hasPeerCred) {
 -                session->setCallerIdentity(peerCred.pid, peerCred.uid);
--                // AHL: the process whose session this is (below)
 -                session->mPeerPid = peerCred.pid;
 -                int pidFd = -1;
 -                socklen_t pidFdLen = sizeof(pidFd);
