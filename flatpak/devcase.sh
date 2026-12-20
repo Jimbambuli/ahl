@@ -339,7 +339,7 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
         sleep 0.05; done ) &
     ( for i in $(seq 1200); do [ -e '$O'/start-want ] && break; sleep 0.25; done   # the desktop entry'"'"'s command, the time of the click before it
       echo phase1 > '$O'/phase; date +%s%3N > '$O'/t0
-      timeout 150 flatpak run --user --branch='$BR' --command=ahl '$ID' --uri io.github.jimbambuli.ahl.settings > '$O'/start1.txt 2>&1; echo "rc $?" >> '$O'/start1.txt
+      timeout 150 flatpak run --user --branch='$BR' --env=AHL_LOGS=verbose --command=ahl '$ID' --uri io.github.jimbambuli.ahl.settings > '$O'/start1.txt 2>&1; echo "rc $?" >> '$O'/start1.txt
       date +%s%3N > '$O'/t1; touch '$O'/start-done ) & fi
   if [ '$C' = quit ]; then   # xdg-desktop-portal with KDE'"'"'s backend (its background monitor); the desktop'"'"'s «Quit» once in.sh asks (OUTDIR/quit-want)
     mkdir -p '$O'/cfg/xdg-desktop-portal; printf "[preferred]\ndefault=kde\n" > '$O'/cfg/xdg-desktop-portal/portals.conf
