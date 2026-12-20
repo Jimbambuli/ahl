@@ -86,7 +86,7 @@
              prompt, Settings' credential confirmation in a task of its own (its window on the desktop); both while the user
              is locked (direct boot), only the system binds or starts them (not exported) -->
         <service android:name=".DesktopKeyguard" android:exported="false" android:directBootAware="true" />
-        <activity android:name=".DesktopKeyguardPrompt" android:exported="false" android:directBootAware="true"
+        <activity android:name=".DesktopKeyguardPrompt" android:label="@*android:string/screen_lock" android:exported="false" android:directBootAware="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true"
             android:taskAffinity="io.github.jimbambuli.ahl.desktopfiles.keyguard"
             android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|mcc|mnc|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode" />

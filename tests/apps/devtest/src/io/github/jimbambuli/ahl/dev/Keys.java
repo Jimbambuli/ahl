@@ -33,7 +33,7 @@ class Keys implements Main.Cmd {
                 break;
             case "use":
                 for (String k : new String[] {"auth", "udr"}) Main.try_("key use " + k, () -> use(k));
-                Main.try_("key use op", () -> { cipher("op"); return "initialized"; });
+                Main.try_("key use op", () -> { if (!has("op")) return "absent"; cipher("op"); return "initialized"; });
                 break;
             case "prompt":   // the key "op" through BiometricPrompt with the device credential (its CryptoObject)
                 Cipher ci;
@@ -69,5 +69,6 @@ class Keys implements Main.Cmd {
         ci.init(Cipher.ENCRYPT_MODE, (SecretKey) ks.getKey(alias, null));
         return ci;
     }
-    static String use(String alias) throws Exception { return "ok " + cipher(alias).doFinal(new byte[16]).length; }
+    static boolean has(String alias) throws Exception { KeyStore ks = KeyStore.getInstance("AndroidKeyStore"); ks.load(null); return ks.containsAlias(alias); }
+    static String use(String alias) throws Exception { return !has(alias) ? "absent" : "ok " + cipher(alias).doFinal(new byte[16]).length; }
 }
