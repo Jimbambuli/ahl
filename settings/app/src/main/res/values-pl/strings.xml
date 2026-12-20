@@ -1,6 +1,5 @@
 <resources>
     <string name="app_name">AHL Settings</string>
-    <string name="main_menu">Menu główne</string>
     <string name="back">Wstecz</string>
     <string name="search">Szukaj aplikacji</string>
     <string name="install_apk">Zainstaluj APK</string>
@@ -12,12 +11,9 @@
     <string name="sort_started">Ostatnio uruchomione</string>
     <string name="get_apps">Pobierz aplikacje (Aurora Store)</string>
     <string name="setup_microg">Skonfiguruj microG…</string>
-    <string name="background_menu">Usługi Androida…</string>
     <string name="background">Utrzymuj usługi Androida gotowe w tle</string>
     <string name="background_hint">Aplikacje uruchamiają się szybciej; stale potrzeba nieco więcej pamięci.</string>
     <string name="about">O programie AHL</string>
-    <string name="about_text">Uruchamiaj aplikacje Androida na pulpicie Linuksa.\nGPL-3.0-or-later. Ten program jest dostarczany bez jakiejkolwiek gwarancji.</string>
-    <string name="about_versions">Wersje\nAplikacja startowa: %1$s (%2$s)\nŚrodowisko uruchomieniowe: %3$s\nDigitalis: %4$s\nART: %5$s</string>
     <string name="self_test">Autotest</string>
     <string name="self_test_none">brak zgłoszonych wartości</string>
     <string name="empty">Pobierz aplikacje przez Aurora Store lub otwórz plik APK, uruchamiają się jak zwykłe programy.</string>
@@ -35,14 +31,12 @@
     <string name="unknown">nieznany</string>
     <string name="usage_access">Zezwól na dostęp do użycia, aby pokazać zajętą pamięć i ostatnie uruchomienie</string>
     <string name="permissions">Uprawnienia</string>
-    <string name="appearance">Wygląd</string>
     <string name="window_bar">Pasek okna</string>
     <string name="bar_back">Z przyciskiem Wstecz</string>
     <string name="bar_system">Systemowy</string>
     <string name="bar_nav">Systemowy + pasek nawigacji</string>
     <string name="android_version">Wersja Androida</string>
     <string name="sdk_standard">Domyślnie</string>
-    <string name="input">Wprowadzanie</string>
     <string name="mouse_as_touch">Mysz jako dotyk</string>
     <string name="mouse_gestures">Skróty myszy jako gesty dotykowe</string>
     <string name="mouse_gestures_hint">Ctrl + kółko powiększa dwoma palcami, Ctrl + Shift + kółko je obraca, wokół wskaźnika. Wyłączone: aplikacja dostaje kółko.</string>
@@ -181,4 +175,116 @@
     <string name="location_status_refused_place">Pulpit odmówił podania swojej lokalizacji: używane jest miejsce ustawione ręcznie.</string>
     <string name="location_status_unknown">Lokalizacja pulpitu nie jest jeszcze znana.</string>
     <string name="location_save_failed">Nie można zapisać: wartość nie została przyjęta.</string>
+    <!-- the list of pages (MainActivity.Section) and its head -->
+    <string name="page_apps">Aplikacje</string>
+    <string name="page_input">Wprowadzanie i gesty</string>
+    <string name="page_devices">Urządzenia</string>
+    <string name="page_display">Wyświetlacz</string>
+    <string name="page_privacy">Prywatność</string>
+    <string name="page_google">Usługi Google</string>
+    <string name="page_desktop">Integracja z pulpitem</string>
+    <string name="head_version">Wersja %1$s</string>
+    <string name="loading">Wczytywanie…</string>
+    <string name="no_apps">Brak zainstalowanych aplikacji.</string>
+    <string name="not_here">Niedostępne: system nie odpowiada.</string>
+    <string name="yes">Tak</string>
+    <string name="no">Nie</string>
+    <string name="on">Włączone</string>
+    <string name="off">Wyłączone</string>
+    <!-- an app's details (AppDetailPage) -->
+    <string name="menu_entry_hint">W menu aplikacji pulpitu</string>
+    <string name="app_window">Okno</string>
+    <string name="app_gestures">Gesty i wprowadzanie</string>
+    <!-- the page Input and gestures (InputPage) -->
+    <string name="input_gestures">Mysz i touchpad</string>
+    <string name="input_gestures_text">Szczypnięcie na touchpadzie powiększa w aplikacjach jak dwa palce. Myszą Ctrl + kółko powiększa, a Ctrl + Shift + kółko obraca, wokół wskaźnika; Shift + kółko przewija w bok; przytrzymanie lewego przycisku to długie naciśnięcie. Skróty można wyłączyć dla każdej aplikacji.</string>
+    <string name="input_keyboard">Klawiatura</string>
+    <string name="input_keyboard_text">Klawiatura ma układ pulpitu. Gdy układ zmienia się na pulpicie, od razu zmienia się też tutaj.</string>
+    <string name="input_physical_keyboard">Klawiatura fizyczna</string>
+    <string name="input_onscreen_keyboard">Klawiatura ekranowa</string>
+    <string name="back_key_title">Skrót klawiszowy dla Wstecz</string>
+    <!-- the page Devices (DevicesPage) -->
+    <string name="devices_network">Sieć</string>
+    <string name="devices_wifi">Wi‑Fi</string>
+    <string name="devices_connection">Połączenie</string>
+    <string name="devices_ethernet">Ethernet (połączenie pulpitu)</string>
+    <string name="devices_no_network">Brak sieci</string>
+    <string name="devices_other_network">Inna sieć</string>
+    <string name="devices_bluetooth">Bluetooth</string>
+    <string name="devices_bluetooth_off">Wyłączony (brak adaptera lub wyłączony)</string>
+    <string name="devices_camera">Aparat</string>
+    <string name="devices_cameras">Aparaty</string>
+    <string name="devices_camera_front">Aparat %1$s: przedni</string>
+    <string name="devices_camera_back">Aparat %1$s: tylny</string>
+    <string name="devices_camera_external">Aparat %1$s: zewnętrzny</string>
+    <string name="devices_none">Brak</string>
+    <string name="devices_microphone">Mikrofon</string>
+    <string name="devices_inputs">Wejścia audio</string>
+    <string name="devices_input_type">Wejście typu %1$d</string>
+    <string name="devices_no_microphone">Brak: aplikacje nagrywające dostają ciszę</string>
+    <string name="devices_features">Funkcje</string>
+    <string name="devices_features_text">Co AHL zgłasza aplikacjom i sklepom z aplikacjami. Niektóre funkcje są zgłaszane zawsze i są wyłączone bez urządzenia, aby można było zainstalować aplikacje, które ich wymagają.</string>
+    <string name="devices_all_features">Wszystkie funkcje</string>
+    <!-- the page Display (DisplayPage) -->
+    <string name="display_dark_theme">Ciemny motyw</string>
+    <string name="display_dark_theme_hint">Podąża za jasnym lub ciemnym stylem pulpitu. Zmiana tutaj obowiązuje do zmiany stylu pulpitu lub ponownego uruchomienia AHL.</string>
+    <string name="display_text_size">Rozmiar tekstu i wyświetlania</string>
+    <string name="display_display">Wyświetlacz</string>
+    <string name="bar_all_apps">Pasek okna wszystkich aplikacji</string>
+    <!-- the page Privacy (PrivacyPage) -->
+    <string name="privacy_desktop">Dozwolone przez pulpit</string>
+    <string name="privacy_location_allowed">Dozwolone: pulpit podaje swoją lokalizację</string>
+    <string name="privacy_location_refused">Odmówiono przez pulpit</string>
+    <string name="privacy_location_none">Pulpit nie ma usługi lokalizacji</string>
+    <string name="privacy_not_asked">Jeszcze nie pytano</string>
+    <string name="privacy_autostart">Uruchamiaj z sesją pulpitu</string>
+    <string name="privacy_autostart_entry">Dozwolone: AHL uruchamia się z sesją, dopóki czekają alarmy lub zadania aplikacji</string>
+    <string name="privacy_autostart_refused">Odmówiono przez pulpit</string>
+    <string name="privacy_autostart_none">Teraz niepotrzebne: żadne alarmy ani zadania nie czekają</string>
+    <string name="privacy_desktop_text">Te decyzje przechowuje pulpit. Zmienia się je w ustawieniach pulpitu dla aplikacji i ich uprawnień.</string>
+    <string name="privacy_android">Prywatność</string>
+    <string name="privacy_android_hint">Strona prywatności Androida: panel prywatności z ostatnimi dostępami aplikacji, menedżer uprawnień</string>
+    <!-- the page Google services (GooglePage) -->
+    <string name="google_text">microG daje aplikacjom, które potrzebują usług Google, to, z czego korzystają: logowanie, powiadomienia push, lokalizację. Wolne oprogramowanie z microg.org.</string>
+    <string name="google_gmscore">microG Services</string>
+    <string name="google_companion">microG Companion</string>
+    <string name="google_not_installed">Nie zainstalowano</string>
+    <string name="google_settings">Ustawienia microG</string>
+    <string name="google_settings_hint">Autotest i używane usługi</string>
+    <string name="google_push">Wiadomości w chmurze</string>
+    <string name="google_push_hint">Powiadomienia push aplikacji</string>
+    <string name="google_sign_in">Zaloguj się kontem Google</string>
+    <string name="google_sign_in_hint">Strona Androida do dodawania konta</string>
+    <!-- the page Desktop integration (DesktopPage) -->
+    <string name="desktop_menu">Pozycje w menu</string>
+    <string name="desktop_menu_text">Każda aplikacja z ekranem startowym może mieć pozycję w menu aplikacji pulpitu.</string>
+    <string name="desktop_files">Pliki i linki</string>
+    <string name="desktop_apk_files">Pliki APK</string>
+    <string name="desktop_apk_files_text">Otwórz je w AHL w menedżerze plików lub upuść w tym oknie: AHL Settings je zainstaluje.</string>
+    <string name="desktop_links">Otwieranie linków</string>
+    <string name="desktop_links_hint">Które aplikacje otwierają linki internetowe</string>
+    <string name="desktop_notifications_text">Powiadomienia aplikacji pojawiają się jako powiadomienia pulpitu.</string>
+    <string name="desktop_start">Tło i autostart</string>
+    <string name="desktop_autostart_text">Dopóki czekają alarmy lub zadania aplikacji, AHL dodaje się do autostartu pulpitu, aby wykonały się po następnym zalogowaniu.</string>
+    <string name="desktop_widgets">Widżety</string>
+    <string name="desktop_widgets_hint">Każdy widżet w osobnym oknie na pulpicie</string>
+    <!-- the page About AHL (AboutPage) -->
+    <string name="about_what">Aplikacje na Androida na pulpicie Linuksa</string>
+    <string name="about_versions_title">Wersje</string>
+    <string name="about_runtime">Środowisko uruchomieniowe</string>
+    <string name="about_licence">Licencja</string>
+    <string name="about_licence_text">AHL jest wolnym oprogramowaniem na licencji GNU General Public License w wersji 3 lub nowszej (GPL-3.0-or-later). Program nie jest objęty żadną gwarancją.</string>
+    <string name="about_source">Kod źródłowy</string>
+    <string name="about_credits">Źródła</string>
+    <string name="about_natural_earth">Mapa świata</string>
+    <string name="about_natural_earth_text">Natural Earth (naturalearthdata.com), domena publiczna</string>
+    <string name="about_osm">Szczegółowa mapa i wyszukiwanie miejsc</string>
+    <string name="about_osm_text">© współtwórcy OpenStreetMap, dane na licencji Open Database License (ODbL); kafelki mapy i Nominatim fundacji OpenStreetMap Foundation</string>
+    <string name="about_robot">Robot Android</string>
+    <string name="about_robot_text">Robot Android jest odtworzony lub zmodyfikowany na podstawie dzieła stworzonego i udostępnionego przez Google i używany zgodnie z warunkami licencji Creative Commons 3.0 Attribution.</string>
+    <string name="about_trademark">Android jest znakiem towarowym Google LLC.</string>
+    <string name="location_detailed_map">Szczegółowa mapa (OpenStreetMap, online)</string>
+    <string name="location_detailed_map_hint">Pobiera kafelki pokazywanej części z serwerów OpenStreetMap. Wyłączone: tylko mapa świata z aplikacji, nic z sieci.</string>
+    <string name="devices_input_desktop">Wejście audio pulpitu</string>
+    <string name="desktop_menu_none">Menu aplikacji pulpitu jest niedostępne: AHL nie może tu dodawać pozycji.</string>
 </resources>

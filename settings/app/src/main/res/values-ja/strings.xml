@@ -1,6 +1,5 @@
 <resources>
     <string name="app_name">AHL Settings</string>
-    <string name="main_menu">メインメニュー</string>
     <string name="back">戻る</string>
     <string name="search">アプリを検索</string>
     <string name="install_apk">APK をインストール</string>
@@ -12,12 +11,9 @@
     <string name="sort_started">最終起動</string>
     <string name="get_apps">アプリを入手 (Aurora Store)</string>
     <string name="setup_microg">microG をセットアップ…</string>
-    <string name="background_menu">Android サービス…</string>
     <string name="background">Android サービスをバックグラウンドで待機させる</string>
     <string name="background_hint">アプリの起動が速くなりますが、常に少し多くのメモリを使用します。</string>
     <string name="about">AHL について</string>
-    <string name="about_text">LinuxデスクトップでAndroidアプリを実行します。\nGPL-3.0-or-later。このプログラムには一切の保証がありません。</string>
-    <string name="about_versions">バージョン\nスターターアプリ: %1$s (%2$s)\nランタイム: %3$s\nDigitalis: %4$s\nART: %5$s</string>
     <string name="self_test">セルフテスト</string>
     <string name="self_test_none">報告された値はありません</string>
     <string name="empty">Aurora Store でアプリを入手するか、APK ファイルを開いてください。通常のプログラムと同じように起動します。</string>
@@ -35,14 +31,12 @@
     <string name="unknown">不明</string>
     <string name="usage_access">ストレージと最終起動を表示するために使用状況へのアクセスを許可する</string>
     <string name="permissions">権限</string>
-    <string name="appearance">外観</string>
     <string name="window_bar">ウィンドウバー</string>
     <string name="bar_back">戻るボタン付き</string>
     <string name="bar_system">システム</string>
     <string name="bar_nav">システム + ナビゲーションバー</string>
     <string name="android_version">Android バージョン</string>
     <string name="sdk_standard">標準</string>
-    <string name="input">入力</string>
     <string name="mouse_as_touch">マウスをタッチとして使う</string>
     <string name="mouse_gestures">マウスのショートカットをタッチ操作として使う</string>
     <string name="mouse_gestures_hint">Ctrl + ホイールでポインタを中心に 2 本指でズーム、Ctrl + Shift + ホイールで回転します。オフ: アプリはホイールを受け取ります。</string>
@@ -181,4 +175,116 @@
     <string name="location_status_refused_place">デスクトップが位置情報の提供を拒否しました: 手動で設定した場所を使用しています。</string>
     <string name="location_status_unknown">デスクトップの位置情報はまだ不明です。</string>
     <string name="location_save_failed">保存できません: 値が受け付けられませんでした。</string>
+    <!-- the list of pages (MainActivity.Section) and its head -->
+    <string name="page_apps">アプリ</string>
+    <string name="page_input">入力とジェスチャー</string>
+    <string name="page_devices">デバイス</string>
+    <string name="page_display">ディスプレイ</string>
+    <string name="page_privacy">プライバシー</string>
+    <string name="page_google">Google サービス</string>
+    <string name="page_desktop">デスクトップ連携</string>
+    <string name="head_version">バージョン %1$s</string>
+    <string name="loading">読み込み中…</string>
+    <string name="no_apps">インストールされているアプリはありません。</string>
+    <string name="not_here">利用できません: システムが応答しません。</string>
+    <string name="yes">はい</string>
+    <string name="no">いいえ</string>
+    <string name="on">オン</string>
+    <string name="off">オフ</string>
+    <!-- an app's details (AppDetailPage) -->
+    <string name="menu_entry_hint">デスクトップのアプリケーション メニュー内</string>
+    <string name="app_window">ウィンドウ</string>
+    <string name="app_gestures">ジェスチャーと入力</string>
+    <!-- the page Input and gestures (InputPage) -->
+    <string name="input_gestures">マウスとタッチパッド</string>
+    <string name="input_gestures_text">タッチパッドのピンチは、2 本指と同じようにアプリをズームします。マウスでは、Ctrl + ホイールでポインタを中心にズーム、Ctrl + Shift + ホイールで回転、Shift + ホイールで横スクロールします。左ボタンを押し続けると長押しになります。ショートカットはアプリごとにオフにできます。</string>
+    <string name="input_keyboard">キーボード</string>
+    <string name="input_keyboard_text">キーボードはデスクトップのレイアウトを使います。デスクトップでレイアウトが変わると、ここでもすぐに変わります。</string>
+    <string name="input_physical_keyboard">物理キーボード</string>
+    <string name="input_onscreen_keyboard">画面キーボード</string>
+    <string name="back_key_title">「戻る」のキーボード ショートカット</string>
+    <!-- the page Devices (DevicesPage) -->
+    <string name="devices_network">ネットワーク</string>
+    <string name="devices_wifi">Wi‑Fi</string>
+    <string name="devices_connection">接続</string>
+    <string name="devices_ethernet">イーサネット（デスクトップの接続）</string>
+    <string name="devices_no_network">ネットワークなし</string>
+    <string name="devices_other_network">別のネットワーク</string>
+    <string name="devices_bluetooth">Bluetooth</string>
+    <string name="devices_bluetooth_off">オフ（アダプターがない、またはオフになっています）</string>
+    <string name="devices_camera">カメラ</string>
+    <string name="devices_cameras">カメラ</string>
+    <string name="devices_camera_front">カメラ %1$s: 前面</string>
+    <string name="devices_camera_back">カメラ %1$s: 背面</string>
+    <string name="devices_camera_external">カメラ %1$s: 外部</string>
+    <string name="devices_none">なし</string>
+    <string name="devices_microphone">マイク</string>
+    <string name="devices_inputs">音声入力</string>
+    <string name="devices_input_type">タイプ %1$d の入力</string>
+    <string name="devices_no_microphone">なし: 録音するアプリには無音が渡されます</string>
+    <string name="devices_features">機能</string>
+    <string name="devices_features_text">AHL がアプリとアプリストアに報告する内容です。一部の機能は常に報告され、デバイスがない場合はオフになります。これにより、それらを要求するアプリをインストールできます。</string>
+    <string name="devices_all_features">すべての機能</string>
+    <!-- the page Display (DisplayPage) -->
+    <string name="display_dark_theme">ダークテーマ</string>
+    <string name="display_dark_theme_hint">デスクトップのライト / ダークのスタイルに従います。ここでの変更は、デスクトップのスタイルが変わるか AHL が再起動するまで有効です。</string>
+    <string name="display_text_size">テキストと表示のサイズ</string>
+    <string name="display_display">ディスプレイ</string>
+    <string name="bar_all_apps">すべてのアプリのウィンドウバー</string>
+    <!-- the page Privacy (PrivacyPage) -->
+    <string name="privacy_desktop">デスクトップによる許可</string>
+    <string name="privacy_location_allowed">許可: デスクトップが位置情報を提供します</string>
+    <string name="privacy_location_refused">デスクトップが拒否しました</string>
+    <string name="privacy_location_none">デスクトップに位置情報サービスがありません</string>
+    <string name="privacy_not_asked">まだ確認されていません</string>
+    <string name="privacy_autostart">デスクトップ セッションとともに起動</string>
+    <string name="privacy_autostart_entry">許可: アプリのアラームやジョブが待機している間、AHL はセッションとともに起動します</string>
+    <string name="privacy_autostart_refused">デスクトップが拒否しました</string>
+    <string name="privacy_autostart_none">現在は不要: 待機中のアラームやジョブはありません</string>
+    <string name="privacy_desktop_text">これらの決定はデスクトップが保持します。変更は、デスクトップのアプリケーションと権限の設定で行います。</string>
+    <string name="privacy_android">プライバシー</string>
+    <string name="privacy_android_hint">Android のプライバシー ページ: アプリの最近のアクセスを表示するプライバシー ダッシュボード、権限マネージャー</string>
+    <!-- the page Google services (GooglePage) -->
+    <string name="google_text">microG は、Google のサービスを必要とするアプリに、ログイン、プッシュ通知、位置情報など、アプリが使う機能を提供します。microg.org のフリーソフトウェアです。</string>
+    <string name="google_gmscore">microG Services</string>
+    <string name="google_companion">microG Companion</string>
+    <string name="google_not_installed">インストールされていません</string>
+    <string name="google_settings">microG の設定</string>
+    <string name="google_settings_hint">セルフチェックと使用中のサービス</string>
+    <string name="google_push">クラウド メッセージング</string>
+    <string name="google_push_hint">アプリのプッシュ通知</string>
+    <string name="google_sign_in">Google アカウントでログイン</string>
+    <string name="google_sign_in_hint">アカウントを追加する Android のページ</string>
+    <!-- the page Desktop integration (DesktopPage) -->
+    <string name="desktop_menu">メニュー項目</string>
+    <string name="desktop_menu_text">ホーム画面を持つアプリは、デスクトップのアプリケーション メニューに項目を追加できます。</string>
+    <string name="desktop_files">ファイルとリンク</string>
+    <string name="desktop_apk_files">APK ファイル</string>
+    <string name="desktop_apk_files_text">ファイル マネージャーで AHL で開くか、このウィンドウにドロップしてください。AHL Settings がインストールします。</string>
+    <string name="desktop_links">リンクを開く</string>
+    <string name="desktop_links_hint">ウェブリンクを開くアプリ</string>
+    <string name="desktop_notifications_text">アプリの通知はデスクトップの通知として表示されます。</string>
+    <string name="desktop_start">バックグラウンドと自動起動</string>
+    <string name="desktop_autostart_text">アプリのアラームやジョブが待機している間、AHL は自分自身をデスクトップの自動起動に追加し、次回のログイン後に実行されるようにします。</string>
+    <string name="desktop_widgets">ウィジェット</string>
+    <string name="desktop_widgets_hint">各ウィジェットをデスクトップ上の独立したウィンドウで表示</string>
+    <!-- the page About AHL (AboutPage) -->
+    <string name="about_what">Linux デスクトップ上の Android アプリ</string>
+    <string name="about_versions_title">バージョン</string>
+    <string name="about_runtime">ランタイム</string>
+    <string name="about_licence">ライセンス</string>
+    <string name="about_licence_text">AHL は GNU General Public License バージョン 3 以降 (GPL-3.0-or-later) の下で公開されているフリーソフトウェアです。いかなる保証もありません。</string>
+    <string name="about_source">ソースコード</string>
+    <string name="about_credits">出典</string>
+    <string name="about_natural_earth">世界地図</string>
+    <string name="about_natural_earth_text">Natural Earth (naturalearthdata.com)、パブリックドメイン</string>
+    <string name="about_osm">詳細地図と場所の検索</string>
+    <string name="about_osm_text">© OpenStreetMap contributors、データは Open Database License (ODbL) に基づきます。地図タイルと Nominatim は OpenStreetMap Foundation のものです</string>
+    <string name="about_robot">Android ロボット</string>
+    <string name="about_robot_text">Android ロボットは、Google が作成して共有している作品から複製または変更したもので、Creative Commons 3.0 表示ライセンスに記載された条件に従って使用しています。</string>
+    <string name="about_trademark">Android は Google LLC の商標です。</string>
+    <string name="location_detailed_map">詳細地図（OpenStreetMap、オンライン）</string>
+    <string name="location_detailed_map_hint">表示している部分の地図タイルを OpenStreetMap のサーバーから読み込みます。オフ: アプリの世界地図のみで、ネットワークからは何も読み込みません。</string>
+    <string name="devices_input_desktop">デスクトップの音声入力</string>
+    <string name="desktop_menu_none">デスクトップのアプリケーションメニューにアクセスできません。AHL はここに項目を追加できません。</string>
 </resources>

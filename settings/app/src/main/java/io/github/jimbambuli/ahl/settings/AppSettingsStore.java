@@ -50,6 +50,13 @@ final class AppSettingsStore {
         return b == null ? null : (Boolean) (b.getString("background") != null);
     }
 
+    /** AHL's entry in the desktop's autostart (the broker's, while alarms or jobs wait): entry (it stands), refused (the
+     *  desktop said no), none; null: not known (an older runtime, or not here). */
+    String autostart(String starter) {
+        Bundle b = call("get", starter, null);
+        return b == null ? null : b.getString("autostart");
+    }
+
     void background(String starter, boolean on) {
         put(starter, "background", on ? "1" : null);
     }

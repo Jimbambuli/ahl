@@ -1,6 +1,5 @@
 <resources>
     <string name="app_name">AHL Settings</string>
-    <string name="main_menu">Menú principal</string>
     <string name="back">Atrás</string>
     <string name="search">Buscar aplicaciones</string>
     <string name="install_apk">Instalar APK</string>
@@ -12,12 +11,9 @@
     <string name="sort_started">Último inicio</string>
     <string name="get_apps">Obtener apps (Aurora Store)</string>
     <string name="setup_microg">Configurar microG…</string>
-    <string name="background_menu">Servicios de Android…</string>
     <string name="background">Mantener los servicios de Android listos en segundo plano</string>
     <string name="background_hint">Las aplicaciones se inician más rápido; usa siempre algo más de memoria.</string>
     <string name="about">Acerca de AHL</string>
-    <string name="about_text">Ejecuta aplicaciones Android en el escritorio Linux.\nGPL-3.0-or-later. Este programa no ofrece ninguna garantía.</string>
-    <string name="about_versions">Versiones\nAplicación de inicio: %1$s (%2$s)\nEntorno de ejecución: %3$s\nDigitalis: %4$s\nART: %5$s</string>
     <string name="self_test">Autoprueba</string>
     <string name="self_test_none">no se ha informado ningún valor</string>
     <string name="empty">Consigue apps con Aurora Store o abre un archivo APK: se inician como programas normales.</string>
@@ -35,14 +31,12 @@
     <string name="unknown">desconocido</string>
     <string name="usage_access">Permitir el acceso al uso para mostrar el almacenamiento y el último inicio</string>
     <string name="permissions">Permisos</string>
-    <string name="appearance">Apariencia</string>
     <string name="window_bar">Barra de la ventana</string>
     <string name="bar_back">Con botón Atrás</string>
     <string name="bar_system">Del sistema</string>
     <string name="bar_nav">Del sistema + barra de navegación</string>
     <string name="android_version">Versión de Android</string>
     <string name="sdk_standard">Predeterminado</string>
-    <string name="input">Entrada</string>
     <string name="mouse_as_touch">Ratón como toque</string>
     <string name="mouse_gestures">Atajos del ratón como gestos táctiles</string>
     <string name="mouse_gestures_hint">Ctrl + rueda amplía con dos dedos, Ctrl + Mayús + rueda los gira, alrededor del puntero. Desactivado: la app recibe la rueda.</string>
@@ -181,4 +175,116 @@
     <string name="location_status_refused_place">El escritorio rechazó dar su ubicación: se usa el lugar fijado a mano.</string>
     <string name="location_status_unknown">La ubicación del escritorio aún no se conoce.</string>
     <string name="location_save_failed">No se puede guardar: el valor no fue aceptado.</string>
+    <!-- the list of pages (MainActivity.Section) and its head -->
+    <string name="page_apps">Aplicaciones</string>
+    <string name="page_input">Entrada y gestos</string>
+    <string name="page_devices">Dispositivos</string>
+    <string name="page_display">Pantalla</string>
+    <string name="page_privacy">Privacidad</string>
+    <string name="page_google">Servicios de Google</string>
+    <string name="page_desktop">Integración con el escritorio</string>
+    <string name="head_version">Versión %1$s</string>
+    <string name="loading">Cargando…</string>
+    <string name="no_apps">No hay apps instaladas.</string>
+    <string name="not_here">No disponible: el sistema no responde.</string>
+    <string name="yes">Sí</string>
+    <string name="no">No</string>
+    <string name="on">Activado</string>
+    <string name="off">Desactivado</string>
+    <!-- an app's details (AppDetailPage) -->
+    <string name="menu_entry_hint">En el menú de aplicaciones del escritorio</string>
+    <string name="app_window">Ventana</string>
+    <string name="app_gestures">Gestos y entrada</string>
+    <!-- the page Input and gestures (InputPage) -->
+    <string name="input_gestures">Ratón y panel táctil</string>
+    <string name="input_gestures_text">El gesto de pellizco de un panel táctil amplía en las apps como dos dedos. Con el ratón, Ctrl + rueda amplía y Ctrl + Mayús + rueda gira, alrededor del puntero; Mayús + rueda desplaza hacia los lados; mantener pulsado el botón izquierdo es una pulsación larga. Los atajos se pueden desactivar para cada app.</string>
+    <string name="input_keyboard">Teclado</string>
+    <string name="input_keyboard_text">El teclado tiene la distribución del escritorio. Cuando la distribución cambia en el escritorio, cambia aquí al instante.</string>
+    <string name="input_physical_keyboard">Teclado físico</string>
+    <string name="input_onscreen_keyboard">Teclado en pantalla</string>
+    <string name="back_key_title">Atajo de teclado para Atrás</string>
+    <!-- the page Devices (DevicesPage) -->
+    <string name="devices_network">Red</string>
+    <string name="devices_wifi">Wi‑Fi</string>
+    <string name="devices_connection">Conexión</string>
+    <string name="devices_ethernet">Ethernet (la conexión del escritorio)</string>
+    <string name="devices_no_network">Sin red</string>
+    <string name="devices_other_network">Otra red</string>
+    <string name="devices_bluetooth">Bluetooth</string>
+    <string name="devices_bluetooth_off">Desactivado (sin adaptador o apagado)</string>
+    <string name="devices_camera">Cámara</string>
+    <string name="devices_cameras">Cámaras</string>
+    <string name="devices_camera_front">Cámara %1$s: frontal</string>
+    <string name="devices_camera_back">Cámara %1$s: trasera</string>
+    <string name="devices_camera_external">Cámara %1$s: externa</string>
+    <string name="devices_none">Ninguno</string>
+    <string name="devices_microphone">Micrófono</string>
+    <string name="devices_inputs">Entradas de audio</string>
+    <string name="devices_input_type">Entrada de tipo %1$d</string>
+    <string name="devices_no_microphone">Ninguno: las apps que graban obtienen silencio</string>
+    <string name="devices_features">Funciones</string>
+    <string name="devices_features_text">Lo que AHL comunica a las apps y a las tiendas de apps. Algunas funciones se comunican siempre y están desactivadas sin el dispositivo, para que las apps que las piden puedan instalarse.</string>
+    <string name="devices_all_features">Todas las funciones</string>
+    <!-- the page Display (DisplayPage) -->
+    <string name="display_dark_theme">Tema oscuro</string>
+    <string name="display_dark_theme_hint">Sigue el estilo claro u oscuro del escritorio. Un cambio aquí se aplica hasta que cambie el estilo del escritorio o AHL se inicie de nuevo.</string>
+    <string name="display_text_size">Tamaño de texto y de pantalla</string>
+    <string name="display_display">Pantalla</string>
+    <string name="bar_all_apps">Barra de ventana de todas las apps</string>
+    <!-- the page Privacy (PrivacyPage) -->
+    <string name="privacy_desktop">Permitido por el escritorio</string>
+    <string name="privacy_location_allowed">Permitido: el escritorio da su ubicación</string>
+    <string name="privacy_location_refused">Denegado por el escritorio</string>
+    <string name="privacy_location_none">El escritorio no tiene servicio de ubicación</string>
+    <string name="privacy_not_asked">Aún no se ha preguntado</string>
+    <string name="privacy_autostart">Iniciar con la sesión del escritorio</string>
+    <string name="privacy_autostart_entry">Permitido: AHL se inicia con la sesión mientras haya alarmas o tareas de apps pendientes</string>
+    <string name="privacy_autostart_refused">Denegado por el escritorio</string>
+    <string name="privacy_autostart_none">No hace falta ahora: no hay alarmas ni tareas pendientes</string>
+    <string name="privacy_desktop_text">El escritorio guarda estas decisiones. Se cambian en los ajustes del escritorio para las aplicaciones y sus permisos.</string>
+    <string name="privacy_android">Privacidad</string>
+    <string name="privacy_android_hint">La página de privacidad de Android: el panel de privacidad con los accesos recientes de las apps y el administrador de permisos</string>
+    <!-- the page Google services (GooglePage) -->
+    <string name="google_text">microG da a las apps que necesitan los servicios de Google lo que usan de ellos: inicio de sesión, mensajes push, ubicación. Software libre de microg.org.</string>
+    <string name="google_gmscore">microG Services</string>
+    <string name="google_companion">microG Companion</string>
+    <string name="google_not_installed">No instalado</string>
+    <string name="google_settings">Ajustes de microG</string>
+    <string name="google_settings_hint">Autocomprobación y servicios en uso</string>
+    <string name="google_push">Mensajería en la nube</string>
+    <string name="google_push_hint">Mensajes push de las apps</string>
+    <string name="google_sign_in">Iniciar sesión con una cuenta de Google</string>
+    <string name="google_sign_in_hint">La página de Android para añadir una cuenta</string>
+    <!-- the page Desktop integration (DesktopPage) -->
+    <string name="desktop_menu">Entradas del menú</string>
+    <string name="desktop_menu_text">Cada app con pantalla de inicio puede tener una entrada en el menú de aplicaciones del escritorio.</string>
+    <string name="desktop_files">Archivos y enlaces</string>
+    <string name="desktop_apk_files">Archivos APK</string>
+    <string name="desktop_apk_files_text">Ábrelos con AHL en el administrador de archivos o suéltalos en esta ventana: AHL Settings los instala.</string>
+    <string name="desktop_links">Abrir enlaces</string>
+    <string name="desktop_links_hint">Qué apps abren enlaces web</string>
+    <string name="desktop_notifications_text">Las notificaciones de las apps aparecen como notificaciones del escritorio.</string>
+    <string name="desktop_start">Segundo plano e inicio automático</string>
+    <string name="desktop_autostart_text">Mientras haya alarmas o tareas de apps pendientes, AHL se añade al inicio automático del escritorio para que se ejecuten tras el próximo inicio de sesión.</string>
+    <string name="desktop_widgets">Widgets</string>
+    <string name="desktop_widgets_hint">Cada widget en una ventana propia del escritorio</string>
+    <!-- the page About AHL (AboutPage) -->
+    <string name="about_what">Aplicaciones de Android en el escritorio de Linux</string>
+    <string name="about_versions_title">Versiones</string>
+    <string name="about_runtime">Entorno de ejecución</string>
+    <string name="about_licence">Licencia</string>
+    <string name="about_licence_text">AHL es software libre bajo la Licencia Pública General de GNU, versión 3 o posterior (GPL-3.0-or-later). No incluye ninguna garantía.</string>
+    <string name="about_source">Código fuente</string>
+    <string name="about_credits">Fuentes</string>
+    <string name="about_natural_earth">Mapa del mundo</string>
+    <string name="about_natural_earth_text">Natural Earth (naturalearthdata.com), dominio público</string>
+    <string name="about_osm">Mapa detallado y búsqueda de lugares</string>
+    <string name="about_osm_text">© colaboradores de OpenStreetMap, datos bajo la Open Database License (ODbL); teselas del mapa y Nominatim de la Fundación OpenStreetMap</string>
+    <string name="about_robot">Androide de Android</string>
+    <string name="about_robot_text">El androide de Android se reproduce o modifica a partir de una obra creada y compartida por Google y se usa según los términos de la licencia Creative Commons 3.0 de Atribución.</string>
+    <string name="about_trademark">Android es una marca registrada de Google LLC.</string>
+    <string name="location_detailed_map">Mapa detallado (OpenStreetMap, en línea)</string>
+    <string name="location_detailed_map_hint">Carga las teselas de la parte mostrada desde los servidores de OpenStreetMap. Desactivado: solo el mapa del mundo de la app, nada de la red.</string>
+    <string name="devices_input_desktop">Entrada de audio del escritorio</string>
+    <string name="desktop_menu_none">El menú de aplicaciones del escritorio no está disponible: AHL no puede añadir entradas aquí.</string>
 </resources>

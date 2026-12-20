@@ -1,6 +1,5 @@
 <resources>
     <string name="app_name">AHL Settings</string>
-    <string name="main_menu">Hoofdmenu</string>
     <string name="back">Terug</string>
     <string name="search">Apps zoeken</string>
     <string name="install_apk">APK installeren</string>
@@ -12,12 +11,9 @@
     <string name="sort_started">Laatst gestart</string>
     <string name="get_apps">Apps ophalen (Aurora Store)</string>
     <string name="setup_microg">microG instellen…</string>
-    <string name="background_menu">Android-diensten…</string>
     <string name="background">Android-diensten op de achtergrond gereedhouden</string>
     <string name="background_hint">Apps starten sneller; gebruikt voortdurend wat meer geheugen.</string>
     <string name="about">Over AHL</string>
-    <string name="about_text">Voer Android-apps uit op het Linux-bureaublad.\nGPL-3.0-or-later. Dit programma wordt geleverd zonder enige garantie.</string>
-    <string name="about_versions">Versies\nStarter-app: %1$s (%2$s)\nRuntime: %3$s\nDigitalis: %4$s\nART: %5$s</string>
     <string name="self_test">Zelftest</string>
     <string name="self_test_none">geen waarden gemeld</string>
     <string name="empty">Haal apps op met Aurora Store of open een APK-bestand, ze starten als gewone programma\'s.</string>
@@ -35,14 +31,12 @@
     <string name="unknown">onbekend</string>
     <string name="usage_access">Toegang tot gebruik toestaan om opslag en laatste start te tonen</string>
     <string name="permissions">Rechten</string>
-    <string name="appearance">Weergave</string>
     <string name="window_bar">Vensterbalk</string>
     <string name="bar_back">Met terugknop</string>
     <string name="bar_system">Van het systeem</string>
     <string name="bar_nav">Van het systeem + navigatiebalk</string>
     <string name="android_version">Android-versie</string>
     <string name="sdk_standard">Standaard</string>
-    <string name="input">Invoer</string>
     <string name="mouse_as_touch">Muis als aanraking</string>
     <string name="mouse_gestures">Muissneltoetsen als aanraakgebaren</string>
     <string name="mouse_gestures_hint">Ctrl + scrollwiel zoomt met twee vingers, Ctrl + Shift + scrollwiel draait ze, rond de aanwijzer. Uit: de app krijgt het scrollwiel.</string>
@@ -181,4 +175,116 @@
     <string name="location_status_refused_place">Het bureaublad heeft zijn locatie geweigerd: de handmatig ingestelde plaats wordt gebruikt.</string>
     <string name="location_status_unknown">De locatie van het bureaublad is nog niet bekend.</string>
     <string name="location_save_failed">Kan niet opslaan: de waarde is niet geaccepteerd.</string>
+    <!-- the list of pages (MainActivity.Section) and its head -->
+    <string name="page_apps">Apps</string>
+    <string name="page_input">Invoer en gebaren</string>
+    <string name="page_devices">Apparaten</string>
+    <string name="page_display">Scherm</string>
+    <string name="page_privacy">Privacy</string>
+    <string name="page_google">Google-diensten</string>
+    <string name="page_desktop">Integratie met het bureaublad</string>
+    <string name="head_version">Versie %1$s</string>
+    <string name="loading">Laden…</string>
+    <string name="no_apps">Geen apps geïnstalleerd.</string>
+    <string name="not_here">Niet beschikbaar: het systeem reageert niet.</string>
+    <string name="yes">Ja</string>
+    <string name="no">Nee</string>
+    <string name="on">Aan</string>
+    <string name="off">Uit</string>
+    <!-- an app's details (AppDetailPage) -->
+    <string name="menu_entry_hint">In het toepassingenmenu van het bureaublad</string>
+    <string name="app_window">Venster</string>
+    <string name="app_gestures">Gebaren en invoer</string>
+    <!-- the page Input and gestures (InputPage) -->
+    <string name="input_gestures">Muis en touchpad</string>
+    <string name="input_gestures_text">Knijpen op een touchpad zoomt in apps zoals twee vingers. Met de muis zoomt Ctrl + scrollwiel en draait Ctrl + Shift + scrollwiel, rond de aanwijzer; Shift + scrollwiel scrolt zijwaarts; de linkerknop ingedrukt houden is een lange druk. De sneltoetsen kunnen per app worden uitgeschakeld.</string>
+    <string name="input_keyboard">Toetsenbord</string>
+    <string name="input_keyboard_text">Het toetsenbord heeft de indeling van het bureaublad. Verandert de indeling op het bureaublad, dan verandert ze hier meteen.</string>
+    <string name="input_physical_keyboard">Fysiek toetsenbord</string>
+    <string name="input_onscreen_keyboard">Schermtoetsenbord</string>
+    <string name="back_key_title">Sneltoets voor Terug</string>
+    <!-- the page Devices (DevicesPage) -->
+    <string name="devices_network">Netwerk</string>
+    <string name="devices_wifi">Wifi</string>
+    <string name="devices_connection">Verbinding</string>
+    <string name="devices_ethernet">Ethernet (de verbinding van het bureaublad)</string>
+    <string name="devices_no_network">Geen netwerk</string>
+    <string name="devices_other_network">Ander netwerk</string>
+    <string name="devices_bluetooth">Bluetooth</string>
+    <string name="devices_bluetooth_off">Uit (geen adapter of uitgeschakeld)</string>
+    <string name="devices_camera">Camera</string>
+    <string name="devices_cameras">Camera\'s</string>
+    <string name="devices_camera_front">Camera %1$s: voor</string>
+    <string name="devices_camera_back">Camera %1$s: achter</string>
+    <string name="devices_camera_external">Camera %1$s: extern</string>
+    <string name="devices_none">Geen</string>
+    <string name="devices_microphone">Microfoon</string>
+    <string name="devices_inputs">Audio-ingangen</string>
+    <string name="devices_input_type">Ingang van type %1$d</string>
+    <string name="devices_no_microphone">Geen: apps die opnemen krijgen stilte</string>
+    <string name="devices_features">Functies</string>
+    <string name="devices_features_text">Wat AHL aan apps en appwinkels meldt. Sommige functies worden altijd gemeld en staan uit zonder het apparaat, zodat apps die erom vragen geïnstalleerd kunnen worden.</string>
+    <string name="devices_all_features">Alle functies</string>
+    <!-- the page Display (DisplayPage) -->
+    <string name="display_dark_theme">Donker thema</string>
+    <string name="display_dark_theme_hint">Volgt de lichte of donkere stijl van het bureaublad. Een wijziging hier geldt totdat de stijl van het bureaublad verandert of AHL opnieuw start.</string>
+    <string name="display_text_size">Tekst- en weergavegrootte</string>
+    <string name="display_display">Scherm</string>
+    <string name="bar_all_apps">Vensterbalk van alle apps</string>
+    <!-- the page Privacy (PrivacyPage) -->
+    <string name="privacy_desktop">Toegestaan door het bureaublad</string>
+    <string name="privacy_location_allowed">Toegestaan: het bureaublad geeft zijn locatie</string>
+    <string name="privacy_location_refused">Geweigerd door het bureaublad</string>
+    <string name="privacy_location_none">Het bureaublad heeft geen locatieservice</string>
+    <string name="privacy_not_asked">Nog niet gevraagd</string>
+    <string name="privacy_autostart">Starten met de sessie van het bureaublad</string>
+    <string name="privacy_autostart_entry">Toegestaan: AHL start met de sessie zolang alarmen of taken van apps wachten</string>
+    <string name="privacy_autostart_refused">Geweigerd door het bureaublad</string>
+    <string name="privacy_autostart_none">Nu niet nodig: geen alarmen of taken in de wachtrij</string>
+    <string name="privacy_desktop_text">Het bureaublad bewaart deze beslissingen. Ze worden gewijzigd in de instellingen van het bureaublad voor toepassingen en hun rechten.</string>
+    <string name="privacy_android">Privacy</string>
+    <string name="privacy_android_hint">De privacypagina van Android: het privacydashboard met de recente toegang van apps, de rechtenbeheerder</string>
+    <!-- the page Google services (GooglePage) -->
+    <string name="google_text">microG geeft apps die Google-diensten nodig hebben wat ze daarvan gebruiken: inloggen, pushberichten, locatie. Vrije software van microg.org.</string>
+    <string name="google_gmscore">microG Services</string>
+    <string name="google_companion">microG Companion</string>
+    <string name="google_not_installed">Niet geïnstalleerd</string>
+    <string name="google_settings">microG-instellingen</string>
+    <string name="google_settings_hint">Zelftest en gebruikte diensten</string>
+    <string name="google_push">Cloudberichten</string>
+    <string name="google_push_hint">Pushberichten van apps</string>
+    <string name="google_sign_in">Inloggen met een Google-account</string>
+    <string name="google_sign_in_hint">De Android-pagina om een account toe te voegen</string>
+    <!-- the page Desktop integration (DesktopPage) -->
+    <string name="desktop_menu">Menu-items</string>
+    <string name="desktop_menu_text">Elke app met een startscherm kan een item hebben in het toepassingenmenu van het bureaublad.</string>
+    <string name="desktop_files">Bestanden en links</string>
+    <string name="desktop_apk_files">APK-bestanden</string>
+    <string name="desktop_apk_files_text">Open ze met AHL in de bestandsbeheerder of sleep ze naar dit venster: AHL Settings installeert ze.</string>
+    <string name="desktop_links">Links openen</string>
+    <string name="desktop_links_hint">Welke apps weblinks openen</string>
+    <string name="desktop_notifications_text">De meldingen van apps verschijnen als meldingen van het bureaublad.</string>
+    <string name="desktop_start">Achtergrond en automatisch starten</string>
+    <string name="desktop_autostart_text">Zolang alarmen of taken van apps wachten, zet AHL zichzelf in het automatisch starten van het bureaublad, zodat ze na de volgende aanmelding draaien.</string>
+    <string name="desktop_widgets">Widgets</string>
+    <string name="desktop_widgets_hint">Elke widget in een eigen venster op het bureaublad</string>
+    <!-- the page About AHL (AboutPage) -->
+    <string name="about_what">Android-apps op het Linux-bureaublad</string>
+    <string name="about_versions_title">Versies</string>
+    <string name="about_runtime">Runtime</string>
+    <string name="about_licence">Licentie</string>
+    <string name="about_licence_text">AHL is vrije software onder de GNU General Public License, versie 3 of later (GPL-3.0-or-later). Er wordt absoluut geen garantie gegeven.</string>
+    <string name="about_source">Broncode</string>
+    <string name="about_credits">Bronnen</string>
+    <string name="about_natural_earth">Wereldkaart</string>
+    <string name="about_natural_earth_text">Natural Earth (naturalearthdata.com), publiek domein</string>
+    <string name="about_osm">Gedetailleerde kaart en plaatszoeken</string>
+    <string name="about_osm_text">© OpenStreetMap-bijdragers, gegevens onder de Open Database License (ODbL); kaarttegels en Nominatim van de OpenStreetMap Foundation</string>
+    <string name="about_robot">Android-robot</string>
+    <string name="about_robot_text">De Android-robot is overgenomen of aangepast uit een werk dat door Google is gemaakt en gedeeld, en wordt gebruikt volgens de voorwaarden van de Creative Commons 3.0 Attribution License.</string>
+    <string name="about_trademark">Android is een handelsmerk van Google LLC.</string>
+    <string name="location_detailed_map">Gedetailleerde kaart (OpenStreetMap, online)</string>
+    <string name="location_detailed_map_hint">Laadt de kaarttegels van het getoonde deel van de servers van OpenStreetMap. Uit: alleen de wereldkaart van de app, niets van het netwerk.</string>
+    <string name="devices_input_desktop">Audio-invoer van het bureaublad</string>
+    <string name="desktop_menu_none">Het toepassingsmenu van het bureaublad is niet bereikbaar: AHL kan hier geen items toevoegen.</string>
 </resources>

@@ -1,6 +1,5 @@
 <resources>
     <string name="app_name">AHL Settings</string>
-    <string name="main_menu">主菜单</string>
     <string name="back">返回</string>
     <string name="search">搜索应用</string>
     <string name="install_apk">安装 APK</string>
@@ -12,12 +11,9 @@
     <string name="sort_started">最近启动</string>
     <string name="get_apps">获取应用 (Aurora Store)</string>
     <string name="setup_microg">设置 microG…</string>
-    <string name="background_menu">Android 服务…</string>
     <string name="background">在后台保持 Android 服务就绪</string>
     <string name="background_hint">应用启动更快，但会持续占用稍多内存。</string>
     <string name="about">关于 AHL</string>
-    <string name="about_text">在 Linux 桌面上运行 Android 应用。\nGPL-3.0-or-later。本程序不提供任何担保。</string>
-    <string name="about_versions">版本\n启动器应用：%1$s (%2$s)\n运行时：%3$s\nDigitalis：%4$s\nART：%5$s</string>
     <string name="self_test">自检</string>
     <string name="self_test_none">未报告任何值</string>
     <string name="empty">通过 Aurora Store 获取应用，或打开 APK 文件--它们会像普通程序一样启动。</string>
@@ -35,14 +31,12 @@
     <string name="unknown">未知</string>
     <string name="usage_access">允许使用情况访问权限，以显示存储空间和上次启动时间</string>
     <string name="permissions">权限</string>
-    <string name="appearance">外观</string>
     <string name="window_bar">窗口栏</string>
     <string name="bar_back">带返回按钮</string>
     <string name="bar_system">系统提供</string>
     <string name="bar_nav">系统提供 + 导航栏</string>
     <string name="android_version">Android 版本</string>
     <string name="sdk_standard">默认</string>
-    <string name="input">输入</string>
     <string name="mouse_as_touch">鼠标作为触摸</string>
     <string name="mouse_gestures">将鼠标快捷方式用作触摸手势</string>
     <string name="mouse_gestures_hint">Ctrl + 滚轮以指针为中心用两指缩放，Ctrl + Shift + 滚轮旋转。关闭：应用收到滚轮。</string>
@@ -181,4 +175,116 @@
     <string name="location_status_refused_place">桌面拒绝提供其位置：正在使用手动设置的地点。</string>
     <string name="location_status_unknown">桌面的位置尚未知晓。</string>
     <string name="location_save_failed">无法保存：该值未被接受。</string>
+    <!-- the list of pages (MainActivity.Section) and its head -->
+    <string name="page_apps">应用</string>
+    <string name="page_input">输入和手势</string>
+    <string name="page_devices">设备</string>
+    <string name="page_display">显示</string>
+    <string name="page_privacy">隐私</string>
+    <string name="page_google">Google 服务</string>
+    <string name="page_desktop">桌面集成</string>
+    <string name="head_version">版本 %1$s</string>
+    <string name="loading">正在加载…</string>
+    <string name="no_apps">没有已安装的应用。</string>
+    <string name="not_here">不可用：系统没有响应。</string>
+    <string name="yes">是</string>
+    <string name="no">否</string>
+    <string name="on">开启</string>
+    <string name="off">关闭</string>
+    <!-- an app's details (AppDetailPage) -->
+    <string name="menu_entry_hint">在桌面的应用程序菜单中</string>
+    <string name="app_window">窗口</string>
+    <string name="app_gestures">手势和输入</string>
+    <!-- the page Input and gestures (InputPage) -->
+    <string name="input_gestures">鼠标和触控板</string>
+    <string name="input_gestures_text">在触控板上双指张合，应用会像两指操作一样缩放。使用鼠标时，Ctrl + 滚轮以指针为中心缩放，Ctrl + Shift + 滚轮旋转，Shift + 滚轮横向滚动；按住左键相当于长按。快捷键可以为每个应用单独关闭。</string>
+    <string name="input_keyboard">键盘</string>
+    <string name="input_keyboard_text">键盘使用桌面的布局。桌面上的布局更改后，这里会立即随之更改。</string>
+    <string name="input_physical_keyboard">实体键盘</string>
+    <string name="input_onscreen_keyboard">屏幕键盘</string>
+    <string name="back_key_title">“返回”的键盘快捷键</string>
+    <!-- the page Devices (DevicesPage) -->
+    <string name="devices_network">网络</string>
+    <string name="devices_wifi">WLAN</string>
+    <string name="devices_connection">连接</string>
+    <string name="devices_ethernet">以太网（桌面的连接）</string>
+    <string name="devices_no_network">无网络</string>
+    <string name="devices_other_network">其他网络</string>
+    <string name="devices_bluetooth">蓝牙</string>
+    <string name="devices_bluetooth_off">已关闭（没有适配器，或已关闭）</string>
+    <string name="devices_camera">相机</string>
+    <string name="devices_cameras">相机</string>
+    <string name="devices_camera_front">相机 %1$s：前置</string>
+    <string name="devices_camera_back">相机 %1$s：后置</string>
+    <string name="devices_camera_external">相机 %1$s：外接</string>
+    <string name="devices_none">无</string>
+    <string name="devices_microphone">麦克风</string>
+    <string name="devices_inputs">音频输入</string>
+    <string name="devices_input_type">类型为 %1$d 的输入</string>
+    <string name="devices_no_microphone">无：录音的应用只会得到静音</string>
+    <string name="devices_features">功能</string>
+    <string name="devices_features_text">AHL 向应用和应用商店报告的内容。有些功能始终会被报告，在没有相应设备时处于关闭状态，这样需要这些功能的应用也可以安装。</string>
+    <string name="devices_all_features">所有功能</string>
+    <!-- the page Display (DisplayPage) -->
+    <string name="display_dark_theme">深色主题</string>
+    <string name="display_dark_theme_hint">跟随桌面的浅色或深色样式。在此处的更改在桌面样式改变或 AHL 重新启动之前有效。</string>
+    <string name="display_text_size">文字和显示大小</string>
+    <string name="display_display">显示</string>
+    <string name="bar_all_apps">所有应用的窗口栏</string>
+    <!-- the page Privacy (PrivacyPage) -->
+    <string name="privacy_desktop">桌面允许的</string>
+    <string name="privacy_location_allowed">已允许：桌面提供其位置</string>
+    <string name="privacy_location_refused">已被桌面拒绝</string>
+    <string name="privacy_location_none">桌面没有位置服务</string>
+    <string name="privacy_not_asked">尚未询问</string>
+    <string name="privacy_autostart">随桌面会话启动</string>
+    <string name="privacy_autostart_entry">已允许：在有应用的闹钟或作业等待时，AHL 随会话启动</string>
+    <string name="privacy_autostart_refused">已被桌面拒绝</string>
+    <string name="privacy_autostart_none">目前不需要：没有等待中的闹钟或作业</string>
+    <string name="privacy_desktop_text">这些决定由桌面保存。可在桌面针对应用程序及其权限的设置中更改。</string>
+    <string name="privacy_android">隐私</string>
+    <string name="privacy_android_hint">Android 的隐私页面：显示应用近期访问记录的隐私信息中心、权限管理器</string>
+    <!-- the page Google services (GooglePage) -->
+    <string name="google_text">microG 为需要 Google 服务的应用提供它们所用的部分：登录、推送消息、位置信息。来自 microg.org 的自由软件。</string>
+    <string name="google_gmscore">microG Services</string>
+    <string name="google_companion">microG Companion</string>
+    <string name="google_not_installed">未安装</string>
+    <string name="google_settings">microG 设置</string>
+    <string name="google_settings_hint">自检和正在使用的服务</string>
+    <string name="google_push">云消息传递</string>
+    <string name="google_push_hint">应用的推送消息</string>
+    <string name="google_sign_in">使用 Google 账号登录</string>
+    <string name="google_sign_in_hint">Android 的添加账号页面</string>
+    <!-- the page Desktop integration (DesktopPage) -->
+    <string name="desktop_menu">菜单项</string>
+    <string name="desktop_menu_text">每个有启动界面的应用都可以在桌面的应用程序菜单中有一个菜单项。</string>
+    <string name="desktop_files">文件和链接</string>
+    <string name="desktop_apk_files">APK 文件</string>
+    <string name="desktop_apk_files_text">在文件管理器中用 AHL 打开，或拖放到此窗口：AHL Settings 会安装它们。</string>
+    <string name="desktop_links">打开链接</string>
+    <string name="desktop_links_hint">哪些应用可以打开网页链接</string>
+    <string name="desktop_notifications_text">应用的通知会显示为桌面的通知。</string>
+    <string name="desktop_start">后台和自动启动</string>
+    <string name="desktop_autostart_text">在有应用的闹钟或作业等待时，AHL 会把自己加入桌面的自动启动，以便它们在下次登录后运行。</string>
+    <string name="desktop_widgets">微件</string>
+    <string name="desktop_widgets_hint">每个微件显示在桌面上各自的窗口中</string>
+    <!-- the page About AHL (AboutPage) -->
+    <string name="about_what">Linux 桌面上的 Android 应用</string>
+    <string name="about_versions_title">版本</string>
+    <string name="about_runtime">运行时</string>
+    <string name="about_licence">许可</string>
+    <string name="about_licence_text">AHL 是自由软件，采用 GNU 通用公共许可证第 3 版或更高版本 (GPL-3.0-or-later)。不提供任何担保。</string>
+    <string name="about_source">源代码</string>
+    <string name="about_credits">来源</string>
+    <string name="about_natural_earth">世界地图</string>
+    <string name="about_natural_earth_text">Natural Earth (naturalearthdata.com)，公有领域</string>
+    <string name="about_osm">详细地图和地点搜索</string>
+    <string name="about_osm_text">© OpenStreetMap 贡献者，数据采用开放数据库许可 (ODbL)；地图图块和 Nominatim 来自 OpenStreetMap 基金会</string>
+    <string name="about_robot">Android 机器人</string>
+    <string name="about_robot_text">Android 机器人是根据 Google 创作并分享的作品复制或修改而成，并按照知识共享 3.0 署名许可中的条款使用。</string>
+    <string name="about_trademark">Android 是 Google LLC 的商标。</string>
+    <string name="location_detailed_map">详细地图（OpenStreetMap，在线）</string>
+    <string name="location_detailed_map_hint">从 OpenStreetMap 的服务器加载所显示部分的地图图块。关闭：仅使用应用的世界地图，不从网络获取任何内容。</string>
+    <string name="devices_input_desktop">桌面的音频输入</string>
+    <string name="desktop_menu_none">无法访问桌面的应用程序菜单：AHL 无法在此添加条目。</string>
 </resources>
