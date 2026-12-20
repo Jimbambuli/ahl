@@ -2,7 +2,7 @@
 # the world's log, then the steps of CASE through the shell (box.sh am: its own portal sub-sandbox); then every process ends
 O=$1; export AHL_TREE=/app/ahl AHL_HOME=$2; C=$3; B=/app/ahl/broker; A=$O/apk   # A: the test apps (devcase.sh)
 case $C in splash*) ;; *) export AHL_SPLASH=0;; esac   # ahl's splash screen only in its case
-case $C in starter|update*|setup*|dnd|location) ;; *) export AHL_STARTER_APK=$A/ststarter.apk;; esac   # the starter app: its stand-in, as the smoke parts (cases starter, update, setup, dnd, location: the real one; location: its network provider)
+case $C in starter|update*|setup*|dnd|location|splash) ;; *) export AHL_STARTER_APK=$A/ststarter.apk;; esac   # the starter app: its stand-in, as the smoke parts (cases starter, update, setup, dnd, location: the real one; location: its network provider)
 case $C in starter|setupneg) [ -f $A/starter.apk ] && export AHL_STARTER_APK=$A/starter.apk;; esac   # another real one (FP_STARTER_APK)
 # devall, crash: the world as the user starts it, ahl in the Flatpak with its own data directory (its default,
 # ~/.var/app/ID/sandbox: HOME, layout.sh)
@@ -13,6 +13,23 @@ if [ "$C" = crash ]; then D=$2; unset AHL_HOME   # ahl's default; devcase.sh kil
   timeout 120 ahl list > $O/list1.txt 2>&1; echo "list1 rc $?" >> $O/crash.txt
   echo "brokers ${P0:-0} $(bpid) $([ "$S0" != "$(stat -c %i $D/log/broker.log)" ] && echo different || echo same)" >> $O/crash.txt
   timeout 60 ahl stop > $O/stop.txt 2>&1; echo "stop rc $?" >> $O/stop.txt; sleep 2
+  cp $D/log/broker.log $O/broker.log 2>/dev/null; cp -r $D/log $O/ 2>/dev/null; exit 0
+fi
+# splash: the starter as its desktop entry starts it (devcase.sh: another instance, flatpak run ... ahl --uri %u PACKAGE
+# without a link, once OUTDIR/start-want is there) while no world runs, then here while it runs (devcase.sh watches the
+# splash screens: OUTDIR/phase names the start); quit: the world, then the desktop's «Quit» (devcase.sh, once
+# OUTDIR/quit-want is there), until the broker has ended
+if [ "$C" = splash ]; then D=$2; unset AHL_SPLASH AHL_HOME
+  touch $O/start-want; for i in $(seq 1800); do [ -e $O/start-done ] && break; sleep 0.1; done
+  sleep 1; echo phase2 > $O/phase; timeout 120 ahl --uri io.github.jimbambuli.ahl.settings > $O/start2.txt 2>&1; echo "rc $?" >> $O/start2.txt; sleep 1
+  timeout 60 ahl stop > $O/stop.txt 2>&1; echo "stop rc $?" >> $O/stop.txt; sleep 2; touch $O/splash-stop
+  cp $D/log/broker.log $O/broker.log 2>/dev/null; cp -r $D/log $O/ 2>/dev/null; cp /app/ahl/broker/system-services.txt $O/; exit 0
+fi
+if [ "$C" = quit ]; then D=$2; unset AHL_HOME
+  t0=$(date +%s); timeout 120 ahl boot > $O/boot.txt 2>&1; echo "boot rc $? $(( $(date +%s)-t0 )) s" >> $O/boot.txt
+  touch $O/quit-want; for i in $(seq 600); do [ -e $O/quit-done ] && break; sleep 0.1; done
+  for i in $(seq 300); do flock -n $D/broker.lock true && break; sleep 0.1; done
+  flock -n $D/broker.lock true && echo ended > $O/quit-end.txt || echo "still running" > $O/quit-end.txt; sleep 2
   cp $D/log/broker.log $O/broker.log 2>/dev/null; cp -r $D/log $O/ 2>/dev/null; exit 0
 fi
 if [ "$C" = devall ]; then D=$2; unset AHL_HOME   # ahl's default

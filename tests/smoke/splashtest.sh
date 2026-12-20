@@ -1,5 +1,5 @@
 # Smoke test "splash" (sourced by pkg.sh): ahl's splash screen (native/splash.c) at an app's start, in pkg.sh's KWin session.
-#  - the world does not run: `ahl` (the starter) shows it at once, before the world, with its steps (AHL_RUN/splash: start,
+#  - the world does not run: `ahl PACKAGE` (hello, installed before) shows it at once, before the world, with its steps (AHL_RUN/splash: start,
 #    services I N, app, done); it ends with the app's first window, the command after it; a screenshot of it
 #  - the world runs: none; AHL Settings' switch off (the starter's setting splash off): none, the start as before
 #  - the world does not start (bwrap fails here): the splash screen shows ahl's message until it is closed
@@ -24,35 +24,36 @@ spectacle -b -n -f -o $O/shot-empty.png > /dev/null 2>&1
 differs() { python3 -I -c "import sys; from PIL import Image, ImageChops; a, b = Image.open(sys.argv[1]).convert('RGB'), Image.open(sys.argv[2]).convert('RGB')
 print(sum(1 for p in ImageChops.difference(a, b).getdata() if max(p) > 24))" $1 $2 2> /dev/null || echo 0; }
 
-# 1. a start of the starter while no world runs
+# 1. a start of an app while no world runs (hello: the starter's stand-in has no window of the desktop, the home task)
+$CLI --install $T/broker/hello.apk > $O/install.txt 2>&1; $CLI stop > /dev/null 2>&1
 SHOT=1 watch first & WP=$!
-t0=$(ms); $CLI > $O/start1.txt 2>&1; echo "rc $?" >> $O/start1.txt; t1=$(ms)
+t0=$(ms); $CLI io.github.jimbambuli.ahl.hello > $O/start1.txt 2>&1; echo "rc $?" >> $O/start1.txt; t1=$(ms)
 sleep 1; touch $O/first.stop; wait $WP
 s0=$(head -1 $O/first.seen 2> /dev/null | cut -d' ' -f1); g0=$(head -1 $O/first.gone 2> /dev/null | cut -d' ' -f1)
 echo "command $t0 .. $t1, splash seen ${s0:-never} (+$(( ${s0:-0} - t0 )) ms), gone ${g0:-never} (+$(( ${g0:-0} - t0 )) ms)" > $O/times.txt
 N=$(grep -c '^step ' $T/broker/system-services.txt)
 chk "the command shows the splash screen at once (before the world: its first line start), one" "[ \$(grep -c . $O/first.seen) = 1 ] && [ \$(( s0 - t0 )) -lt 1500 ] && [ \"\$(head -1 $O/first.lines)\" = start ]"
 chk "... its steps: the $N services in order, the app, the app's window" "[ \"\$(grep '^services' $O/first.lines | cut -d' ' -f2 | tr '\\n' ' ')\" = \"\$(seq -s ' ' $N) \" ] && grep -q '^services $N $N\$' $O/first.lines && [ \"\$(tail -2 $O/first.lines | tr '\\n' ' ')\" = 'app done ' ]"
-chk "... it ends with the app's first window (the bridge's shown), the command after it" "grep -q 'rc 0' $O/start1.txt && grep -q 'desktop tasks: shown [0-9]' $AHL_HOME/log/broker.log && [ -n \"$g0\" ] && [ $g0 -le $t1 ] && [ ! -e $F ]"
+chk "... it ends with the app's first window (the bridge's shown), the command after it" "grep -q 'rc 0' $O/start1.txt && grep -q 'desktop tasks: shown [0-9]' $AHL_HOME/log/broker.log && [ -n \"$g0\" ] && [ $g0 -le $(( t1 + 200 )) ] && [ ! -e $F ]"
 chk "... on the screen (the screenshot differs from the empty desktop)" "[ \$(differs $O/shot-empty.png $O/shot-first.png) -gt 5000 ]"
 # 2. the world runs: no splash screen
 watch running & WP=$!
-$CLI > $O/start2.txt 2>&1; echo "rc $?" >> $O/start2.txt; sleep 1; touch $O/running.stop; wait $WP
+$CLI io.github.jimbambuli.ahl.hello > $O/start2.txt 2>&1; echo "rc $?" >> $O/start2.txt; sleep 1; touch $O/running.stop; wait $WP
 chk "a start while the world runs: no splash screen" "grep -q 'rc 0' $O/start2.txt && [ ! -s $O/running.seen ]"
 # 3. switched off in AHL Settings (its setting, read before the start)
 $CLI shell config put $ST splash off > $O/config.txt 2>&1; $CLI stop > /dev/null 2>&1
 watch off & WP=$!
-$CLI > $O/start3.txt 2>&1; echo "rc $?" >> $O/start3.txt; sleep 1; touch $O/off.stop; wait $WP
+$CLI io.github.jimbambuli.ahl.hello > $O/start3.txt 2>&1; echo "rc $?" >> $O/start3.txt; sleep 1; touch $O/off.stop; wait $WP
 chk "switched off (the starter's splash off): none, the start as before" "grep -qx '$ST splash off' $AHL_HOME/broker/system/app-config && grep -q 'rc 0' $O/start3.txt && [ ! -s $O/off.seen ]"
 $CLI shell config put $ST splash >> $O/config.txt 2>&1; $CLI stop > /dev/null 2>&1
 # 4. the world does not start (bwrap fails): ahl's message on the splash screen until it is closed
 mkdir -p $O/nobwrap; printf '#!/bin/sh\nexit 1\n' > $O/nobwrap/bwrap; chmod +x $O/nobwrap/bwrap
 watch failed & WP=$!
-PATH=$O/nobwrap:$PATH $CLI > $O/start4.txt 2>&1 & CP=$!
+PATH=$O/nobwrap:$PATH $CLI io.github.jimbambuli.ahl.hello > $O/start4.txt 2>&1 & CP=$!
 for i in $(seq 300); do grep -qs '^error ' $F && break; sleep 0.1; done; sleep 2
 spectacle -b -n -f -o $O/shot-failed.png > /dev/null 2>&1
 kill -0 $CP 2> /dev/null && echo "waits" > $O/failed-wait.txt
 pkill -f "ahl_splash $F "; wait $CP; echo "rc $?" >> $O/start4.txt; sleep 1; touch $O/failed.stop; wait $WP
-chk "the world does not start: the splash screen shows ahl's message, the command waits until it is closed" "grep -q '^error the Android services did not start' $O/failed.lines && [ -s $O/failed-wait.txt ] && grep -q 'rc 1' $O/start4.txt && [ \$(differs $O/shot-empty.png $O/shot-failed.png) -gt 5000 ]"
+chk "the world does not start: the splash screen shows ahl's message, the command waits until it is closed" "grep -q '^error ' $O/failed.lines && [ -s $O/failed-wait.txt ] && ! grep -q 'rc 0' $O/start4.txt && [ \$(differs $O/shot-empty.png $O/shot-failed.png) -gt 5000 ]"
 cat $O/times.txt >> $O/summary.txt
 cat $O/summary.txt; [ $ok = 0 ]

@@ -105,6 +105,12 @@
 #   jdwp   the debug way (ahl.Jdwp): ahl --debug of a debuggable app names its JDWP socket, where ART answers the
 #          JDWP handshake and VirtualMachine.Version; an app that is not debuggable is refused, its sandbox has no control
 #          socket (the world as the user starts it, its data directory under a short home as for devall)
+#   splash ahl's splash screen (native/splash.c) at the start of the starter, as the desktop entry starts it: shown at
+#          once, its steps, gone with the starter's window, the command after it; not while the world runs; a screenshot (KWin
+#          of the session); the data directory ahl's, under a short home as for devall (natively the part splash)
+#   quit   the desktop's «Quit» as Plasma's background apps call it: ActivateAction("quit") of org.freedesktop.Application at
+#          the app ID, which the broker owns without a further right; the world shuts down, every process ends; the instances
+#          xdg-desktop-portal's background monitor lists (KDE's backend, KWin of the session) (natively the part quit)
 #   crash  the broker killed, as a crash ends it (ahl in the Flatpak with its own data directory, the broker an instance
 #          of its own): the next command, at once, reaches no broker, waits for the crashed one's instance to end, starts the
 #          next broker itself and is answered; no `ahl stop` in between (natively the part starter)
@@ -236,7 +242,7 @@ REF=${FP_REF:-io.github.Jimbambuli.AHL//test099}; ID=${REF%//*} BR=${REF#*//}
 mkdir -p $O/apk; for a in hello gamepad senstest loctest usbtest bt systest files files2 web camtest camtest2 casttest ststarter st isoapp isoapp2 isoshare isoshare2 isotest prov work hellooverlay evtest shell shell2 win nbtest nattest libdirx libdirxe libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms mod st_dbg dev; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
 [ -n "$FP_STARTER_APK" ] && cp $FP_STARTER_APK $O/apk/starter.apk
 [ $C = update ] && [ -z "$FP_UPDATE_COMMIT" ] && { echo "devcase.sh update: FP_UPDATE_COMMIT, the commit to update to" >&2; exit 2; }
-{ [ $C = win ] || [ $C = dnd ] || [ $C = camdialog ] || [ $C = arm64win ] || [ $C = microg ] || [ $C = gamepad ] || [ $C = setup ] || [ $C = setupneg ]; } && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh $C: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
+{ [ $C = win ] || [ $C = dnd ] || [ $C = camdialog ] || [ $C = arm64win ] || [ $C = microg ] || [ $C = gamepad ] || [ $C = setup ] || [ $C = setupneg ] || [ $C = splash ] || [ $C = quit ]; } && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh $C: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
 COMP=${FP_COMPOSITOR:-kwin}; case $COMP in kwin|mutter) ;; *) echo "devcase.sh: FP_COMPOSITOR kwin or mutter" >&2; exit 2;; esac
 cp $F/devcase-in.sh $O/in.sh; cp $S/pidns.sh $S/datapath.sh $S/lazyend.sh $S/lmkd.sh $S/rpcrace.sh $S/rpcrace.py $S/campid.sh $S/nspid.py $S/arm64check.sh $S/microgcheck.sh $S/viewdump.py $O/
 # every case under a home of its own, short enough for the sockets' paths (the data directory at most 78 bytes): the data
@@ -317,6 +323,34 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen --socket ahlwin --width 1600 --height 1400 > '$O'/compositor.log 2>&1 &
     for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlwin ] && break; sleep 0.2; done; export WAYLAND_DISPLAY=ahlwin
     ( while :; do if [ -s '$O'/shot-want ]; then QT_QPA_PLATFORM=wayland spectacle -b -n -f -o '$O'/shot-$(cat '$O'/shot-want).png > /dev/null 2>&1; rm -f '$O'/shot-want; fi; sleep 0.2; done ) & fi
+  if [ '$C' = splash ] || [ '$C' = quit ]; then   # the desktop: KWin of this session
+    KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen --socket ahlwin --width 1600 --height 1400 > '$O'/compositor.log 2>&1 &
+    for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlwin ] && break; sleep 0.2; done; export WAYLAND_DISPLAY=ahlwin; fi
+  if [ '$C' = splash ]; then   # the splash screens as the desktop has them (until in.sh ends): first seen and gone (ms, pid), their status, a screenshot
+    ( F='$HT'/run/splash; seen=; ms() { date +%s%3N; }
+      QT_QPA_PLATFORM=wayland spectacle -b -n -f -o '$O'/shot-empty.png > /dev/null 2>&1
+      while [ ! -e '$O'/splash-stop ]; do
+        for p in $(pgrep -f "ahl_splash $F "); do case " $seen " in *" $p "*) ;; *) seen="$seen $p"; echo "$(ms) $p $(cat '$O'/phase 2> /dev/null)" >> '$O'/splash-seen.txt;; esac; done
+        for p in $seen; do kill -0 $p 2> /dev/null || grep -q " $p\$" '$O'/splash-gone.txt 2> /dev/null || echo "$(ms) $p" >> '$O'/splash-gone.txt; done
+        [ -s $F ] && [ $(wc -l < $F) -ge $(cat '$O'/splash-lines.txt 2> /dev/null | wc -l) ] && cp $F '$O'/splash-lines.txt
+        [ ! -e '$O'/shot-splash.png ] && grep -q "^services" $F 2> /dev/null && QT_QPA_PLATFORM=wayland spectacle -b -n -f -o '$O'/shot-splash.png > /dev/null 2>&1
+        sleep 0.05; done ) &
+    ( for i in $(seq 1200); do [ -e '$O'/start-want ] && break; sleep 0.25; done   # the desktop entry'"'"'s command, the time of the click before it
+      echo phase1 > '$O'/phase; date +%s%3N > '$O'/t0
+      timeout 150 flatpak run --user --branch='$BR' --command=ahl '$ID' --uri io.github.jimbambuli.ahl.settings > '$O'/start1.txt 2>&1; echo "rc $?" >> '$O'/start1.txt
+      date +%s%3N > '$O'/t1; touch '$O'/start-done ) & fi
+  if [ '$C' = quit ]; then   # xdg-desktop-portal with KDE'"'"'s backend (its background monitor); the desktop'"'"'s «Quit» once in.sh asks (OUTDIR/quit-want)
+    mkdir -p '$O'/cfg/xdg-desktop-portal; printf "[preferred]\ndefault=kde\n" > '$O'/cfg/xdg-desktop-portal/portals.conf
+    dbus-update-activation-environment WAYLAND_DISPLAY XDG_CONFIG_HOME='$O'/cfg LANG=en_US.UTF-8 XDG_CURRENT_DESKTOP=KDE QT_QPA_PLATFORM=wayland
+    dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.StartServiceByName string:org.freedesktop.portal.Desktop uint32:0 > '$O'/xdp-start.txt 2>&1
+    ( for i in $(seq 1200); do [ -e '$O'/quit-want ] && break; sleep 0.25; done
+      owner() { gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus --method org.freedesktop.DBus.NameHasOwner '$ID' 2>&1; }
+      owner > '$O'/quit-owner.txt
+      for i in $(seq 40); do gdbus call --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop --method org.freedesktop.DBus.Properties.Get org.freedesktop.background.Monitor BackgroundApps > '$O'/background.txt 2>&1
+        grep -q "'$ID'" '$O'/background.txt && break; sleep 0.5; done
+      flatpak ps --columns=instance,application,pid > '$O'/instances.txt 2>&1
+      timeout 30 gdbus call --session --dest '$ID' --object-path /io/github/Jimbambuli/AHL --method org.freedesktop.Application.ActivateAction quit "[]" "{}" > '$O'/quit.txt 2>&1; echo "rc $?" >> '$O'/quit.txt
+      for i in $(seq 300); do owner | grep -q false && break; sleep 0.1; done; owner > '$O'/quit-owner2.txt; : > '$O'/quit-done ) & fi
   if [ '$C' = arm64win ] || [ '$C' = microg ] || [ '$C' = gamepad ]; then   # the desktop: the compositor of this session; KWin'"'"'s screenshot when in.sh asks (the native app, microG'"'"'s self-check page shown)
     if [ '$COMP' = kwin ]; then
       KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen --socket ahlwin --width 1600 --height 1400 > '$O'/compositor.log 2>&1 &
@@ -851,6 +885,19 @@ $RH/Docs\" ] && grep -q \"device-world: folders: Documents is the desktop's\" $O
     chk "... then it runs" "grep -q 'ST create' $O/log/io.github.jimbambuli.ahl.stdbg.log"
     chk "only the debuggable app's sandbox has a JDWP control socket" "[ \$(grep -c '\\.jdwp\$' $O/sock.txt) = 1 ]"
     chk "ahl stop: stopped" "grep -q '^stopped' $O/stop.txt";;
+  splash)
+    s0=$(head -1 $O/splash-seen.txt 2> /dev/null | cut -d' ' -f1); t0=$(cat $O/t0 2> /dev/null); g0=$(head -1 $O/splash-gone.txt 2> /dev/null | cut -d' ' -f1)
+    echo "flatpak run at $t0, splash seen ${s0:-never} (+$(( ${s0:-0} - ${t0:-0} )) ms), gone ${g0:-never}, the command ended $(cat $O/t1 2> /dev/null)" > $O/times.txt
+    chk "the desktop entry's command (flatpak run ... ahl --uri PACKAGE): its splash screen at once, before the world (first line start), one" "[ \$(grep -c ' phase1\$' $O/splash-seen.txt) = 1 ] && [ \$(( ${s0:-0} - ${t0:-0} )) -lt 2500 ] && [ \"\$(head -1 $O/splash-lines.txt)\" = start ]"
+    chk "... its steps: the services in order up to the last, the app, the app's window; the command after it, rc 0" "grep -q '^services 1 ' $O/splash-lines.txt && [ \"\$(grep '^services' $O/splash-lines.txt | tail -1 | cut -d' ' -f2)\" = \"\$(grep '^services' $O/splash-lines.txt | tail -1 | cut -d' ' -f3)\" ] && [ \"\$(tail -2 $O/splash-lines.txt | tr '\\n' ' ')\" = 'app done ' ] && grep -q '^rc 0' $O/start1.txt && [ -s $O/splash-gone.txt ]"
+    chk "... on the screen (a screenshot while it shows a service step)" "[ -s $O/shot-splash.png ]"
+    chk "the starter started again while the world runs: no splash screen" "grep -q '^rc 0' $O/start2.txt && ! grep -q ' phase2\$' $O/splash-seen.txt"
+    chk "ahl stop: stopped" "grep -q '^stopped' $O/stop.txt"
+    cat $O/times.txt >> $O/summary.txt;;
+  quit)
+    chk "ahl boot: the broker serves and owns $ID on the session bus (no further right)" "grep -q '^boot rc 0 ' $O/boot.txt && grep -q true $O/quit-owner.txt && grep -q 'broker: $ID owned on the session bus' $O/broker.log"
+    chk "the desktop's Quit (ActivateAction quit): answered, AOSP's shutdown, the world ends, the name with it" "grep -qx '()' $O/quit.txt && grep -q '^rc 0' $O/quit.txt && grep -q 'the desktop asks AHL to quit' $O/broker.log && grep -q 'ShutdownThread' $O/log/system.log && grep -q false $O/quit-owner2.txt && grep -q '^ended' $O/quit-end.txt"
+    grep -o "'instance': <'[^']*'>" $O/background.txt | sort -u | wc -l | sed 's/^/background apps of AHL (instances): /' >> $O/summary.txt;;
   crash)
     chk "ahl list: the broker serves" "grep -q '^list0 rc 0' $O/crash.txt && grep -q ' uid [0-9]* system' $O/list0.txt"
     chk "the broker is killed (as a crash ends it); the next command, at once, starts the services anew by itself and is answered" \
