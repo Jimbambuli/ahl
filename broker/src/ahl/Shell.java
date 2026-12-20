@@ -350,16 +350,13 @@ final class Shell {
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         // as `am start -W` (ActivityManagerShellCommand): the start and its WaitResult
         log("Starting: " + (launch.getComponent() != null ? launch.getComponent().flattenToShortString() : launch.toString()));
-        // what the command line says about this start: --size (kept), --sdk
-        android.os.Bundle put = new android.os.Bundle(), once = new android.os.Bundle();
-        for (String k : new String[] {"size", "sdk"}) {
-            String v = System.getenv("AHL_START_" + k.toUpperCase(java.util.Locale.ROOT));
-            if (v != null && !v.isEmpty()) (k.equals("size") ? put : once).putString(k, v);
+        // what the command line says about this start: --size (kept)
+        String size = System.getenv("AHL_START_SIZE");
+        if (size != null && !size.isEmpty()) {
+            android.os.Bundle put = new android.os.Bundle();
+            put.putString("size", size);
+            try { config("put", pkg, put); } catch (IllegalArgumentException e) { log("Error: " + e.getMessage()); return 2; }
         }
-        try {
-            if (!put.isEmpty()) config("put", pkg, put);
-            if (!once.isEmpty()) config("once", pkg, once);
-        } catch (IllegalArgumentException e) { log("Error: " + e.getMessage()); return 2; }
         // the desktop launcher's activation token (xdg-activation-v1): its window may take the focus (DesktopTasks)
         String token = System.getenv("AHL_START_ACTIVATION");
         android.os.Bundle activation = new android.os.Bundle();

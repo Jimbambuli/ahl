@@ -111,7 +111,7 @@ public class Starter extends Activity {
                     for (String kv : i.getStringExtra("kv").split(",")) { String[] f = kv.split("=", 2); b.putString(f[0], f[1].equals("-") ? null : f[1]); }
                     call("put", b);
                     Bundle r = call("get", null);
-                    log("config sdk " + r.getString("sdk") + " mouse " + r.getString("mouse") + " debug " + r.getString("debug") + " entry " + r.get("menu_entry"));
+                    log("config mouse " + r.getString("mouse") + " debug " + r.getString("debug") + " entry " + r.get("menu_entry"));
                     break;
                 }
                 case "menu": {

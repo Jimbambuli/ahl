@@ -5,7 +5,6 @@
 # usage: ahl                     the starter app
 #        ahl [OPTIONS] FILE|PACKAGE [-- ARGS]   start an app; a file is installed first, unless this version is
 #          --uri URI                     open a link in the app
-#          --sdk N                       the Android version it sees (SDK level), this time
 #          --size WxH                    the size of its windows (remembered)
 #          --debug                       start it waiting for a debugger (an app with android:debuggable only): the
 #                                        path of its JDWP socket is printed (see: ahl debug)
@@ -217,7 +216,7 @@ jdwp_of() {
   echo "  e.g. socat TCP-LISTEN:8700,bind=127.0.0.1 UNIX-CONNECT:$s & jdb -attach localhost:8700"
   echo "  (a TCP port of the host's loopback is open to every app with INTERNET)"
 }
-start_cmd() { AHL_START_SDK=$SDK AHL_START_SIZE=$SIZE AHL_START_DEBUG=$DEBUG AHL_START_ACTIVATION=$XDG_ACTIVATION_TOKEN cmd "$@"; }
+start_cmd() { AHL_START_SIZE=$SIZE AHL_START_DEBUG=$DEBUG AHL_START_ACTIVATION=$XDG_ACTIVATION_TOKEN cmd "$@"; }
 
 # install_files install|open FILE... [-- ARGS]: APK, its split APKs, or a bundle; the exit status says what failed
 install_files() {
@@ -268,11 +267,10 @@ failed() {
 # the command line's options
 options() {
   local uri has_uri mode arg purge keep=(-k) t
-  SDK= SIZE= DEBUG=
+  SIZE= DEBUG=
   while [ $# -gt 0 ]; do case $1 in
     --) shift; break;;
     --uri) [ $# -gt 1 ] || wrong "--uri needs a link"; uri=$2 has_uri=1; shift;;
-    --sdk) [[ $2 =~ ^[0-9][0-9]$ ]] || wrong "--sdk needs an SDK level"; SDK=$2; shift;;
     --size) [[ $2 =~ ^[1-9][0-9]{1,3}x[1-9][0-9]{1,3}$ ]] || wrong "--size needs WxH"; SIZE=$2; shift;;
     --debug) DEBUG=debug;;
     --allow-old-target) ALLOW_OLD=1;;
@@ -285,7 +283,7 @@ options() {
   esac; shift; done
   # a menu entry started without a link: the desktop drops its %u, "--uri %u PACKAGE" arrives as "--uri PACKAGE"
   if [ -n "$has_uri" ] && [ $# = 0 ] && [[ $uri != *:* ]]; then set -- "$uri"; uri=; fi
-  if [ -n "$mode" ] && { [ -n "$has_uri$SDK$SIZE$DEBUG" ] || { [ $# -gt 0 ] && [ $mode != --install ]; }; }; then wrong "$mode takes no other arguments"; fi
+  if [ -n "$mode" ] && { [ -n "$has_uri$SIZE$DEBUG" ] || { [ $# -gt 0 ] && [ $mode != --install ]; }; }; then wrong "$mode takes no other arguments"; fi
   [ -z "$purge" ] || [[ $mode == --remove* ]] || wrong "--purge only works with --remove or --remove-all"
   [ -z "$ALLOW_OLD" ] || [ -z "$mode" ] || [ $mode = --install ] || wrong "--allow-old-target only works with a file or --install"
   [ -z "$purge" ] || keep=()

@@ -56,7 +56,7 @@ sh activity start-activity -W -n io.github.jimbambuli.ahl.mod/.Main > $O/start-m
 for i in $(seq 300); do grep -rqs 'MOD font map' $H/log $O/logcat.txt && break; sleep 0.1; done
 grep -rhs 'MOD font' $H/log $O/logcat.txt > $O/fonts.txt
 # the starter's settings of an app (the shell's config: AMS -> AhlAppConfig's provider -> ahl.app_config)
-timeout 120 bash $B/box.sh am cmd config put io.github.jimbambuli.ahl.hello sdk 34 > $O/config.txt 2>&1
+timeout 120 bash $B/box.sh am cmd config put io.github.jimbambuli.ahl.hello mouse 1 > $O/config.txt 2>&1
 timeout 120 bash $B/box.sh am cmd config get io.github.jimbambuli.ahl.hello >> $O/config.txt 2>&1
 # the stand-ins: installd's app data, a method not implemented, apexservice's partitions
 { readlink $H/broker/user/0/io.github.jimbambuli.ahl.mod; readlink $H/broker/user_de/0/io.github.jimbambuli.ahl.mod; } > $O/data.txt
@@ -80,7 +80,7 @@ chk "the activity reaches onResume" "grep -q 'HELLO onResume' $O/hello.txt"
 chk "fonts: the app opens few fonts, all there through the fallback (FontManagerService's map)" "grep -q 'MOD fonts few glyphs true true true true true serif true mono true cjk true' $O/fonts.txt"
 chk "... the system font map is nobody's to write" "grep -q 'MOD font map refused' $O/fonts.txt"
 chk "the app's window has a buffer in SurfaceFlinger" "grep -A1 -E 'Layer \\[[0-9]+\\] .*io.github.jimbambuli.ahl.hello/io.github.jimbambuli.ahl.hello.Main#' $O/sf.txt | grep -qE '^ *visible reason=.*buffer=[0-9]+ frame=[1-9]'"
-chk "an app's settings through the system process' provider (AhlAppConfig, ahl.app_config)" "grep -qx 'sdk=34' $O/config.txt && grep -qx 'label=.*' $O/config.txt"
+chk "an app's settings through the system process' provider (AhlAppConfig, ahl.app_config)" "grep -qx 'mouse=1' $O/config.txt && grep -qx 'label=.*' $O/config.txt"
 chk "installd: an app's data where its sandbox sees it, linked at the services' path" "[ \"\$(cat $O/data.txt)\" = \"$H/apps/io.github.jimbambuli.ahl.mod/ce
 $H/apps/io.github.jimbambuli.ahl.mod/de\" ]"
 chk "... and gone with the app" "grep -q '^Success' $O/uninstall.txt && ! grep -q '^/' $O/uninstall.txt"

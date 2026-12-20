@@ -74,9 +74,6 @@
 // with the arguments the kernel gives it (the file's path, with the flag P the caller's argv[0] after it). Decided before
 // the call, not on the kernel's refusal: a registration of the desktop for the same files (qemu-user) would run them with
 // another translator. Not covered: execveat and fexecve, and a direct system call (they do not pass libc's execve).
-// The Android version the app sees (the starter's setting "sdk", ahl.AppConfig), when the broker names one: AHL_SDK and
-// AHL_RELEASE give ro.build.version.sdk, and ro.build.version.release and release_or_codename, to every reader in the
-// zygote and its children (Build.VERSION, preloaded in the zygote: before its <clinit>); the property area stays the world's.
 // Inside a Flatpak (box.sh appzygote in a portal sub-sandbox, AHL draft 7.2 §18) two more views, set by the sandbox:
 //   AHL_UID     the portal maps no uid, every process has the user's: getuid()/geteuid()/getgid()/getegid() report the app's
 //               uid, and a peer inside the sandbox (SO_PEERCRED pid != 0) has the app's credentials, so that
@@ -631,10 +628,10 @@ int getsockopt(int fd, int level, int name, void* value, socklen_t* len) {
     return rc;
 }
 
-// the app's view of the build's version (above): name -> value, and the prop_info the world's area has for each name
-// and init.svc.adbd in the sandbox of a debuggable app (the JDWP transport, above)
-#define OWN_PROPS 4
-static const char* own_name[OWN_PROPS] = {"ro.build.version.sdk", "ro.build.version.release", "ro.build.version.release_or_codename", "init.svc.adbd"};
+// init.svc.adbd in the sandbox of a debuggable app (the JDWP transport, above): name -> value, and the prop_info the
+// world's area has for the name
+#define OWN_PROPS 1
+static const char* own_name[OWN_PROPS] = {"init.svc.adbd"};
 static char own_value[OWN_PROPS][PROP_VALUE_MAX];
 static const prop_info* own_info[OWN_PROPS];
 static int32_t own(const char* name) {
@@ -866,15 +863,9 @@ __attribute__((constructor)) static void zygote_sockets(void) {
             views[n_views++] = view_links;
         }
     }
-    const char* sdk = getenv("AHL_SDK");
-    const char* release = getenv("AHL_RELEASE");
-    if (sdk != NULL && release != NULL && strlen(sdk) < PROP_VALUE_MAX && strlen(release) < PROP_VALUE_MAX) {
-        strcpy(own_value[0], sdk); strcpy(own_value[1], release); strcpy(own_value[2], release);
-    }
-    unsetenv("AHL_SDK"); unsetenv("AHL_RELEASE");
     struct stat js;
     jdwp_here = stat("/dev/socket/jdwp-control", &js) == 0 && S_ISSOCK(js.st_mode);
-    if (jdwp_here) strcpy(own_value[3], "running");
+    if (jdwp_here) strcpy(own_value[0], "running");
     if (getenv("AHL_ZYGOTE_SOCKETS") == NULL) return;
     unsetenv("AHL_ZYGOTE_SOCKETS");   // the zygote's own, not its children's (they do not exec anyway)
     zygote_process = 1;
