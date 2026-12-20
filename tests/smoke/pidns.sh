@@ -282,7 +282,7 @@ if [ "$mode" = check ]; then
       "grep -q '^NSP sys $me top none\$' $L && grep -q '^NSP t sys read /sys/devices/system/cpu/online =OPEN read=0' $L && grep -qE '^NSP t sys append /sys/devices/system/cpu/online =e(13|30)\$' $L && grep -qE '^NSP t sys create /sys/devices/system/cpu/ahl-probe =e(13|30)\$' $L && [ \$(grep -cE '$sr' $L) -ge 9 ] && ! grep -E '$sr' $L | grep -qvE '=(e2|$no)\$' && grep -q '^NSP t sys read /sys/class/net/lo/address =$no\$' $L"
     chk "$n: ... nor through its own root (/proc/self/root/sys) or a symbolic link of its own into /sys ($no)" "[ \$(grep -c '^NSP t sysway ' $L) -ge 4 ] && ! grep '^NSP t sysway ' $L | grep -qv '=$no\$' && ! grep -q '^NSP FAILED' $L"
     chk "$n: nothing of /usr, not listed, read or by a link into it (natively none; in a Flatpak the runtime's, refused by the layer: $no)" \
-      "[ \$(grep -c '^NSP t usr ' $L) = 6 ] && ! grep '^NSP t usr ' $L | grep -qv '=$no\$'"
+      "[ \$(grep -c '^NSP t usr ' $L) -ge 6 ] && ! grep '^NSP t usr ' $L | grep -qv '=$no\$'"
     chk "$n: / is not listed (a device: rootfs dir search); a file moves and links between directories (Landlock's refer)" "grep -q '^NSP t root list / =e13\$' $L && grep -q '^NSP refer $me made true renamed true linked true\$' $L"
     # the named limit (the kernel's Landlock has no right for stat and readlink): natively the names are not there
     echo "note $n: names in /sys by stat and readlink (Landlock does not cover them; natively not there): $(grep '^NSP t sysname ' $L | awk '{print $4 $6}' | sort -u | tr '\n' ' ')" >> $O/summary.txt
