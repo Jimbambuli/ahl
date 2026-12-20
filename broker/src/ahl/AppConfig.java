@@ -42,8 +42,15 @@ import java.util.concurrent.ConcurrentHashMap;
  *   selftest STARTER -> limits (list): what the world runs without, for the starter's sentence at its start (AHL 8.3 §6.3,
  *   PZ I7): sound (no PipeWire of the desktop named), gpu (no Vulkan: no GPU), portal (the desktop portal does not answer),
  *   isolated (isolated processes with reduced protection: ro.ahl.isolated_protection)
- *   report STARTER -> fd: the error report the starter shows before the user saves it (report()), as a pipe to read (a
- *   transaction's reply has no room for it)
+ *   report PACKAGE -> fd: the error report of the app (of the world alone: STARTER) as a zip (Recording.report), as a pipe to
+ *   read (a transaction's reply has no room for it), which the starter saves where the user wants
+ *   save STARTER {fd, name, title, messenger}: the file (read from fd) where the user picks it in the desktop's file dialog
+ *   (DesktopSave), the answer to the messenger
+ *   perf PACKAGE -> its windows' frames and its processes' memory and processor time (Performance)
+ *   log PACKAGE {from} -> text, next: the app's log from the byte from on (at most 256 kB; from < 0: its last 64 kB)
+ *   restart STARTER {clear} -> the world restarts (AOSP's reboot, IPowerManager.reboot: the apps end as at a shutdown;
+ *   device-world.sh tells ahl, which starts the world anew, the starter in it); clear: before that the world's caches go (the
+ *   dalvik-cache, the apps' caches; their data stays)
  *   activation PACKAGE {token}   the desktop launcher's activation token of the next start of PACKAGE by the shell (none:
  *   no more), for its window (DesktopTasks)
  *   file PACKAGE {fd, name} -> uri, type: an open file of the desktop for PACKAGE: a document of AhlDesktopFiles' provider
@@ -63,55 +70,6 @@ final class AppConfig {
         if (DesktopEntries.portalSlow()) l.add("portal");
         if (android.os.SystemProperties.get("ro.ahl.isolated_protection").startsWith("reduced")) l.add("isolated");
         return l;
-    }
-
-    /** The error report (PZ I6): what the broker knows of this world and its last minutes, without the user's personal data
-     *  beyond what it needs: versions, the self-test's reports and limits, the installed apps' packages and versions, and the
-     *  lines of the last 10 minutes of the broker's log and of each app's log written in that time (at most 200 each, 300
-     *  characters a line). The
-     *  user's home directory reads as ~ and the user's name as USER. The starter shows it before it is saved anywhere. */
-    static String report(android.content.pm.PackageManager pm) {
-        StringBuilder b = new StringBuilder("AHL error report\n\n# versions\n");
-        b.append("fingerprint ").append(android.os.Build.FINGERPRINT).append('\n');
-        java.util.List<String> props = new java.util.ArrayList<>();
-        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(
-                new ProcessBuilder("/system/bin/getprop").redirectErrorStream(true).start().getInputStream()))) {
-            for (String l; (l = r.readLine()) != null; ) if (l.startsWith("[ro.ahl.")) props.add(l);
-        } catch (java.io.IOException e) { props.add("getprop: " + e); }
-        for (String l : props) b.append(l).append('\n');
-        b.append("limits ").append(limits(pm)).append("\n\n# apps\n");
-        for (android.content.pm.PackageInfo p : pm.getInstalledPackages(0))
-            if (p.applicationInfo != null && (p.applicationInfo.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) == 0)
-                b.append(p.packageName).append(' ').append(p.versionName).append(" (").append(p.getLongVersionCode()).append(")\n");
-        long since = System.currentTimeMillis() - 10 * 60_000;
-        java.io.File dir = new java.io.File(System.getenv("AHL_LOG"));
-        java.io.File[] logs = dir.listFiles((d, n) -> n.endsWith(".log"));
-        if (logs != null) {
-            java.util.Arrays.sort(logs);
-            for (java.io.File f : logs) {
-                if (f.lastModified() < since) continue;
-                b.append("\n# ").append(f.getName()).append(" (last lines)\n");
-                java.util.ArrayDeque<String> last = new java.util.ArrayDeque<>();
-                try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader(f))) {
-                    for (String l; (l = r.readLine()) != null; ) { last.add(l.length() > 300 ? l.substring(0, 300) : l); if (last.size() > 200) last.poll(); }
-                } catch (java.io.IOException e) { last.add("(" + e + ")"); }
-                for (String l : last) b.append(l).append('\n');
-            }
-        }
-        return personal(b.toString());
-    }
-
-    /** the user's home directory as ~, the user's name as USER */
-    static String personal(String s) {
-        for (String v : new String[] {"AHL_DESKTOP_HOME", "HOME"}) {
-            String h = System.getenv(v);
-            if (h != null && h.length() > 1) s = s.replace(h, "~");
-        }
-        for (String v : new String[] {"USER", "LOGNAME"}) {
-            String u = System.getenv(v);
-            if (u != null && u.length() > 1) s = s.replaceAll("\\b" + java.util.regex.Pattern.quote(u) + "\\b", "USER");
-        }
-        return s;
     }
 
     static final String AUTH = "io.github.jimbambuli.ahl.appconfig", STARTER = "io.github.jimbambuli.ahl.settings";
@@ -360,7 +318,9 @@ final class AppConfig {
                     return r;
                 }
                 case "report": {
-                    byte[] text = report(pm).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                    byte[] text;
+                    try { text = Recording.report(pkg.equals(STARTER) ? null : pkg); }
+                    catch (java.io.IOException e) { throw new IllegalStateException("report: " + e, e); }
                     android.os.ParcelFileDescriptor[] p;
                     try { p = android.os.ParcelFileDescriptor.createPipe(); }
                     catch (java.io.IOException e) { throw new IllegalStateException("report: " + e, e); }
@@ -373,6 +333,39 @@ final class AppConfig {
                     Bundle r = new Bundle();
                     r.putParcelable("fd", p[0]);
                     return r;
+                }
+                case "save":   // the starter's file (its error report) where the user picks it on the desktop
+                    if (!pkg.equals(STARTER)) throw new IllegalArgumentException("save " + pkg);
+                    DesktopSave.save(x);
+                    return null;
+                case "perf":
+                    return Performance.of(SystemServices.ctx, pkg);
+                case "log": {
+                    long from = x == null ? -1 : x.getLong("from", -1);
+                    java.io.File f = D.logFile(pkg);
+                    Bundle r = new Bundle();
+                    try (java.io.RandomAccessFile file = new java.io.RandomAccessFile(f, "r")) {
+                        long n = file.length();
+                        if (from < 0) from = Math.max(0, n - (64 << 10));
+                        if (from > n) from = 0;   // rotated (D.logFile): the new file from its start
+                        byte[] b = new byte[(int) Math.min(n - from, 256 << 10)];
+                        file.seek(from); file.readFully(b);
+                        r.putString("text", new String(b, java.nio.charset.StandardCharsets.UTF_8));
+                        r.putLong("next", from + b.length);
+                    } catch (java.io.FileNotFoundException e) {
+                        r.putString("text", ""); r.putLong("next", 0);
+                    } catch (java.io.IOException e) { throw new IllegalStateException("log: " + e, e); }
+                    return r;
+                }
+                case "restart": {
+                    if (!pkg.equals(STARTER)) throw new IllegalArgumentException("restart " + pkg);
+                    String why = x != null && x.getBoolean("clear") ? "ahl-clear-cache" : "ahl-restart";
+                    D.log("app config: the world restarts (" + why + ")");
+                    new Thread(() -> {   // ShutdownThread waits for its end: the answer goes first
+                        try { android.os.IPowerManager.Stub.asInterface(D.brokerSm.checkService("power")).reboot(false, why, false); }
+                        catch (android.os.RemoteException e) { D.log("app config: restart: " + e); }
+                    }, "restart").start();
+                    return null;
                 }
                 case "activation":
                     DesktopTasks.launcherToken(pkg, x == null ? null : x.getString("token"));

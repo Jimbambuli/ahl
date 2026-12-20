@@ -422,6 +422,13 @@ struct WaylandFrameComposer::State {
         uint32_t inputSerial = 0;   // the serial of the desktop's last button or key release on its window (0: none yet)
         int64_t inputAt = 0;        // ... and when it came
         uint32_t pressSerial = 0;   // the serial of the last button press on its window: what move and resize start from
+        // the broker's "frames ID on" (AHL Settings' page Performance): each frame of the window is told with the time the
+        // desktop showed it, in batches ("frames ID DISCARDED TIME... [| LATENCY...]", microseconds of CLOCK_MONOTONIC)
+        bool framesWatched = false;
+        int64_t inputWaiting = 0;   // the first key or button press since its last frame: input to presentation
+        std::string framesShown, framesLatency;
+        uint32_t framesCount = 0, framesDiscarded = 0;
+        int64_t framesToldAt = 0;
         bool client = false;        // layers of it are in the client target (validateDisplay): its target surface shows its part of it
         bool dirty = true;          // its window has something to commit (commit)
         std::vector<int64_t> order;   // its planes as they are stacked, bottom to top
@@ -857,6 +864,7 @@ struct WaylandFrameComposer::State {
     void dropSurface(Plane* p);
     void dropBuffers(Plane* p);
     void commit(Task* t);
+    void frameShown(int32_t task, int64_t shownAt, int64_t input);
     void createToplevel(Task* t, const std::string& title, const std::string& appId, xdg_toplevel* parentOf = nullptr);
     void createSystemToplevel(Task* t);
     void makeSurfaces(Task* t);
@@ -1109,6 +1117,7 @@ void pointerButton(void* data, wl_pointer*, uint32_t serial, uint32_t, uint32_t 
     st->seatSerial = serial;
     const bool pressed = state == WL_POINTER_BUTTON_STATE_PRESSED;
     if (pressed) st->pointerTask->pressSerial = serial;
+    if (pressed && st->pointerTask->framesWatched && st->pointerTask->inputWaiting == 0) st->pointerTask->inputWaiting = nowNs();
     if (!pressed && st->dragOut) {   // the app's drag ended in its window: Android's
         ALOGI("hwc3-wayland: an app's drag ended in its window on task %d", st->pointerTask->id);
         st->dragOut.reset();
@@ -1216,6 +1225,10 @@ void keyboardKey(void* data, wl_keyboard*, uint32_t serial, uint32_t, uint32_t k
         std::scoped_lock l(st->mu);
         auto it = st->tasks.find(st->keyboardTask);
         if (it != st->tasks.end()) it->second->inputSerial = serial, it->second->inputAt = nowNs();
+    } else {
+        std::scoped_lock l(st->mu);
+        auto it = st->tasks.find(st->keyboardTask);
+        if (it != st->tasks.end() && it->second->framesWatched && it->second->inputWaiting == 0) it->second->inputWaiting = nowNs();
     }
     st->input(kKeyboard, EV_KEY, static_cast<int32_t>(key), state == WL_KEYBOARD_KEY_STATE_PRESSED ? 1 : 0);
     st->sync(kKeyboard);
@@ -1641,6 +1654,33 @@ void feedbackDiscarded(void* data, struct wp_presentation_feedback* f) {
     st->discarded++;
 }
 const wp_presentation_feedback_listener kFeedback = {feedbackSyncOutput, feedbackPresented, feedbackDiscarded};
+
+// a frame of a watched window (Task::framesWatched): its own feedback, beside the one of the display's vsyncs
+struct FrameFeedback {
+    State* st;
+    int32_t task;
+    int64_t input;
+};
+void frameSyncOutput(void*, struct wp_presentation_feedback*, wl_output*) {}
+void framePresented(void* data, struct wp_presentation_feedback* f, uint32_t secHi, uint32_t secLo, uint32_t nsec,
+                    uint32_t, uint32_t, uint32_t, uint32_t) {
+    std::unique_ptr<FrameFeedback> fb(static_cast<FrameFeedback*>(data));
+    wp_presentation_feedback_destroy(f);
+    int64_t shownAt = static_cast<int64_t>((static_cast<uint64_t>(secHi) << 32) | secLo) * 1000000000 + nsec;
+    if (fb->st->presentationClock != CLOCK_MONOTONIC) {
+        timespec c;
+        if (clock_gettime(static_cast<clockid_t>(fb->st->presentationClock), &c) != 0) return;
+        shownAt += nowNs() - (static_cast<int64_t>(c.tv_sec) * 1000000000 + c.tv_nsec);
+    }
+    fb->st->frameShown(fb->task, shownAt, fb->input);
+}
+void frameDiscarded(void* data, struct wp_presentation_feedback* f) {
+    std::unique_ptr<FrameFeedback> fb(static_cast<FrameFeedback*>(data));
+    wp_presentation_feedback_destroy(f);
+    fb->st->frameShown(fb->task, -1, 0);
+}
+const wp_presentation_feedback_listener kFrameFeedback = {frameSyncOutput, framePresented, frameDiscarded};
+
 
 // ---- the dma-buf formats the compositor takes (zwp_linux_dmabuf_v1 version 3: told at the bind)
 
@@ -2938,6 +2978,16 @@ void State::taskLine(const std::string& line) {
         if (!strcmp(how, "touch")) fingers.insert(id); else fingers.erase(id);
         return;
     }
+    if (sscanf(line.c_str(), "frames %d %15s", &id, how) == 2) {   // a window's frames told ("on") or not ("off")
+        std::scoped_lock l(mu);
+        auto it = tasks.find(id);
+        if (it == tasks.end()) return;
+        Task* t = it->second.get();
+        t->framesWatched = strcmp(how, "on") == 0;
+        t->framesShown.clear(), t->framesLatency.clear();
+        t->framesCount = 0, t->framesDiscarded = 0, t->framesToldAt = nowNs(), t->inputWaiting = 0;
+        return;
+    }
     if (sscanf(line.c_str(), "gestures %d %15s", &id, how) == 2) {   // the app's mouse shortcuts as touch gestures: "on", "off"
         if (!strcmp(how, "off")) noShortcuts.insert(id); else noShortcuts.erase(id);
         ALOGI("hwc3-wayland: task %d: the mouse's shortcuts %s touch gestures", id, strcmp(how, "off") ? "are" : "are no");
@@ -3263,6 +3313,29 @@ void State::update(Plane* p, Layer* layer, std::vector<std::pair<int64_t, Buffer
 // its planes and the target surface with the task's part of the client target while layers of the task are in it
 // (subsurfaces, synchronised: their state applies with the toplevel's commit). The window lies in its surface at the margin
 // of its shadow, its window geometry
+// (the event thread) told in batches: at most every 250 ms or 40 frames
+void State::frameShown(int32_t task, int64_t shownAt, int64_t input) {
+    std::string line;
+    {
+        std::scoped_lock l(mu);
+        auto it = tasks.find(task);
+        if (it == tasks.end() || !it->second->framesWatched) return;
+        Task* t = it->second.get();
+        if (shownAt < 0) {
+            t->framesDiscarded++;
+        } else {
+            t->framesShown += " " + std::to_string(shownAt / 1000);
+            if (input > 0 && shownAt > input) t->framesLatency += " " + std::to_string((shownAt - input) / 1000);
+        }
+        if (++t->framesCount < 40 && nowNs() - t->framesToldAt < 250000000) return;
+        line = "frames " + std::to_string(task) + " " + std::to_string(t->framesDiscarded) + t->framesShown +
+               (t->framesLatency.empty() ? "" : " |" + t->framesLatency);
+        t->framesShown.clear(), t->framesLatency.clear();
+        t->framesCount = 0, t->framesDiscarded = 0, t->framesToldAt = nowNs();
+    }
+    tellRaw(line);
+}
+
 void State::commit(Task* t) {
     if (t->configureSerial != 0 && (t->w != t->sinceW || t->h != t->sinceH)) {   // the configure's answer
         xdg_surface_ack_configure(t->xsurface, t->configureSerial);
@@ -3787,6 +3860,11 @@ HWC3::Error WaylandFrameComposer::presentDisplay(
     }
     for (auto& [id, t] : s.tasks) {
         if (!t->configured || !t->dirty) continue;
+        if (t->framesWatched && s.presentation != nullptr) {
+            wp_presentation_feedback_add_listener(wp_presentation_feedback(s.presentation, t->surface), &kFrameFeedback,
+                                                  new FrameFeedback{&s, id, t->inputWaiting});
+            t->inputWaiting = 0;
+        }
         s.commit(t.get());
         shown++;
     }
