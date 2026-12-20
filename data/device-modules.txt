@@ -49,6 +49,9 @@ DownloadProvider
 ContactsProvider contacts-provider-platform-compat-config CalendarProvider calendar-provider-compat-config Contacts privapp_whitelist_com.android.contacts
 # the overlays' idmaps (OverlayManagerService, data/system-services.txt: native idmap2d, step overlay)
 idmap2d
+# the platform's overlays (handheld_product.mk: the navigation bar's modes and transparency, display cutouts, fonts, the notes
+# role): Settings' developer options switch them (OverlayManager.setEnabled of an overlay the device lacks throws, Settings ends)
+frameworks-base-overlays
 # the system's settings (handheld_system_ext.mk): pages apps open by intent (APPLICATION_DETAILS_SETTINGS, MANAGE_UNKNOWN_APP_SOURCES,
 # APP_NOTIFICATION_SETTINGS, MANAGE_OVERLAY_PERMISSION ...); without it such a start finds no activity (ActivityNotFoundException)
 Settings

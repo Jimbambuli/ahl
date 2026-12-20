@@ -164,6 +164,7 @@ if waitview verbose_logs 15; then
   timeout 60 bash $B/box.sh am config put $P logs verbose >> $O/drive.txt 2>&1; echo "logs again $(logs)" >> $O/steps.txt
   fork on
 fi
+window restart 1200x900; open_page troubleshooting   # (perftest's window lay over it)
 # the world restarts from the page (the same data directory anew, as ahl does), then clears its cache
 taprow world_restart && waitany button1 10 && tap id/button1
 for i in $(seq 600); do [ -e $H/run/restart ] && break; sleep 0.1; done; cat $H/run/restart > $O/restart1.txt 2> /dev/null; rm -f $H/run/restart   # (as ahl takes it)
