@@ -59,12 +59,12 @@ final class DesktopState {
                 D.log("broker: desktop state: language " + now.toLanguageTags() + " -> " + desk.toLanguageTag());
             }
             Files.write(f.toPath(), (desk.toLanguageTag() + "\n").getBytes(StandardCharsets.UTF_8));
-        } catch (Exception e) { D.log("broker: desktop state: language: " + e); }
+        } catch (Exception e) { D.warn("broker: desktop state: language: " + e); }
     }
 
     private void timeZone() {
         Dbus bus;
-        try { bus = Dbus.system(); } catch (Dbus.Error e) { D.log("broker: desktop state: no system bus, no time zone of the desktop: " + e.getMessage()); return; }
+        try { bus = Dbus.system(); } catch (Dbus.Error e) { D.warn("broker: desktop state: no system bus, no time zone of the desktop: " + e.getMessage()); return; }
         // subscribed before the first read: a change in between is not lost
         bus.subscribe(TIMEDATE, TIMEDATE_PATH, Dbus.PROPS, "PropertiesChanged", (p, i, m, a) -> {
             if (!TIMEDATE.equals(a[0])) return;
@@ -77,7 +77,7 @@ final class DesktopState {
 
     private void readZone(Dbus bus) {
         try { zone((String) bus.get(TIMEDATE, TIMEDATE_PATH, TIMEDATE, "Timezone")); }
-        catch (Dbus.Error | RuntimeException e) { D.log("broker: desktop state: no time zone from timedated: " + e.getMessage()); }
+        catch (Dbus.Error | RuntimeException e) { D.warn("broker: desktop state: no time zone from timedated: " + e.getMessage()); }
     }
 
     /** Through AlarmManager.setTimeZone (SET_TIME_ZONE), which sets the device's zone as TimeZoneDetectorService does
@@ -91,17 +91,17 @@ final class DesktopState {
         try {
             ctx.getSystemService(AlarmManager.class).setTimeZone(id);
             D.log("broker: desktop state: time zone " + now + " -> " + id);
-        } catch (RuntimeException e) { D.log("broker: desktop state: time zone " + id + ": " + e); }
+        } catch (RuntimeException e) { D.warn("broker: desktop state: time zone " + id + ": " + e); }
     }
 
     private void darkTheme() {
         Dbus bus;
-        try { bus = Dbus.session(); } catch (Dbus.Error e) { D.log("broker: desktop state: no session bus, no dark theme of the desktop: " + e.getMessage()); return; }
+        try { bus = Dbus.session(); } catch (Dbus.Error e) { D.warn("broker: desktop state: no session bus, no dark theme of the desktop: " + e.getMessage()); return; }
         bus.subscribe(Portal.NAME, Portal.PATH, DesktopLook.SETTINGS, "SettingChanged", (p, i, m, a) -> {
             if (APPEARANCE.equals(a[0]) && "color-scheme".equals(a[1])) night(a[2]);
         });
         try { night(bus.call(Portal.NAME, Portal.PATH, DesktopLook.SETTINGS, "ReadOne", "ss", APPEARANCE, "color-scheme")[0]); }
-        catch (Dbus.Error | RuntimeException e) { D.log("broker: desktop state: no color scheme from the Settings portal: " + e.getMessage()); }
+        catch (Dbus.Error | RuntimeException e) { D.warn("broker: desktop state: no color scheme from the Settings portal: " + e.getMessage()); }
     }
 
     private synchronized void night(Object scheme) {

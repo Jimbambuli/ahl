@@ -70,6 +70,6 @@ final class AppEnds extends android.app.IProcessObserver.Stub {
         if (pkg == null) return;
         try (android.os.ParcelFileDescriptor f = android.os.ParcelFileDescriptor.open(D.logPath(pkg), android.os.ParcelFileDescriptor.MODE_READ_ONLY)) {
             Portal.request(Dbus.session(), "org.freedesktop.portal.OpenURI", "OpenDirectory", "sha{sv}", new Object[] {"", f.getFd()}, (r, m) -> { });
-        } catch (Exception e) { D.log("broker: the log folder of " + pkg + " not opened: " + e); }
+        } catch (Exception e) { D.warn("broker: the log folder of " + pkg + " not opened: " + e); }
     }
 }

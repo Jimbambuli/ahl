@@ -11,13 +11,14 @@
 #                          Android/data ...)
 #   AHL_LOG    log/       broker.log, shell-CMD.log, PKG.log (an app's processes), system.log, the native services' logs.
 #                          broker.log and PKG.log begin anew with each broker (ahl), the run before stays as NAME.log.1;
-#                          shell-CMD.log with each command. A log over 4 MB becomes NAME.log.1, as logcat keeps its buffers
-#                          (that one .2)
+#                          shell-CMD.log with each command. During a run a log over 2 MB keeps its newer half; with
+#                          verbose logs one over 4 MB becomes NAME.log.1, as logcat keeps its buffers (that one .2) (D.logFile)
 #   AHL_RUN    run/       only what lives while the broker runs (sockets, locks): no data
 #   AHL_SHELL  shell/     the shell's /data (box.sh am): the broker's socket for it, local/tmp
 #   AHL_VIEW   run-NAME   the views of the sandboxes (box.sh: a process' sockets, the world's property area ...), made
 #                          anew while the broker runs (device-world.sh removes those of the run before)
-#   dalvik-cache/, keychain/, resource-cache/: the world's /data/dalvik-cache, /data/misc/keychain, /data/resource-cache
+#   dalvik-cache/, keychain/, resource-cache/, shared_relro/: the world's /data/dalvik-cache, /data/misc/keychain,
+#                          /data/resource-cache, /data/misc/shared_relro
 #                          (AHL_SHARED), which sandboxes read beside the broker; the world's /data has links there
 #   layout     the layout of the data directory (AHL_LAYOUT)
 # A portal sub-sandbox (box.sh in a Flatpak) is given a directory directly in ~/.var/app/<id>/sandbox by its name, without a
@@ -43,7 +44,7 @@ ahl_home() {
 # The world's directories of /data that sandboxes get beside the broker (box.sh: every app reads the global dalvik-cache,
 # keychain and resource-cache, idmap2d writes the last, artd all of them) are directly in the data directory, /data/X a
 # link there. ahl_shared (no broker running) moves those of an earlier layout there and makes the links.
-AHL_SHARED="dalvik-cache misc/keychain resource-cache"
+AHL_SHARED="dalvik-cache misc/keychain resource-cache misc/shared_relro"
 ahl_shared() {
   local x t
   for x in $AHL_SHARED; do t=$AHL_HOME/${x##*/}

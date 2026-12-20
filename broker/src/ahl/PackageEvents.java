@@ -31,7 +31,7 @@ final class PackageEvents extends BroadcastReceiver {
         java.util.concurrent.FutureTask<Void> t = new java.util.concurrent.FutureTask<>(r, null);
         handler.post(t);
         try { t.get(); }
-        catch (InterruptedException | java.util.concurrent.ExecutionException e) { D.log("broker: " + e); }
+        catch (InterruptedException | java.util.concurrent.ExecutionException e) { D.warn("broker: " + e); }
     }
 
     @Override public void onReceive(Context c, Intent i) {

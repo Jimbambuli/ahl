@@ -137,7 +137,7 @@ final class DesktopClipboard {
                         m = AppConfig.typeOf(f.getName());
                         docs.add(uri);
                     } catch (java.io.IOException | RuntimeException e) {
-                        D.log("desktop clipboard: the desktop's selection " + n + ": the file " + uri.getPath() + ": " + e);
+                        D.warn("desktop clipboard: the desktop's selection " + n + ": the file " + uri.getPath() + ": " + e);
                         continue;
                     }
                 }
@@ -175,7 +175,7 @@ final class DesktopClipboard {
                     + (image != null && !docs.isEmpty() ? ", an image " + imageType + " of " + image.length + " bytes" : "")
                     + (docs.isEmpty() ? "" : " (" + docs.size() + " documents of " + AppConfig.DESKTOP_FILES + ")"));
         } catch (android.os.RemoteException | RuntimeException e) {
-            D.log("desktop clipboard: the desktop's selection " + n + ": " + e);
+            D.warn("desktop clipboard: the desktop's selection " + n + ": " + e);
             for (android.net.Uri u : docs) AppConfig.forgetDocument(u);
         }
     }
@@ -189,7 +189,7 @@ final class DesktopClipboard {
             String ext = android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(type);
             return AppConfig.document(android.os.ParcelFileDescriptor.dup(fd), "clipboard." + (ext != null ? ext : "png"));
         } catch (ErrnoException | java.io.IOException e) {
-            D.log("desktop clipboard: the desktop's selection " + n + " as " + type + ": " + e);
+            D.warn("desktop clipboard: the desktop's selection " + n + " as " + type + ": " + e);
             return null;
         } finally {
             if (fd != null) try { Os.close(fd); } catch (ErrnoException e) { }
@@ -214,7 +214,7 @@ final class DesktopClipboard {
                 f.events = (short) OsConstants.POLLIN;
                 long left = end - android.os.SystemClock.uptimeMillis();
                 if (left <= 0 || Os.poll(new StructPollfd[] {f}, (int) left) == 0) {
-                    D.log("desktop clipboard: the desktop's selection " + n + " as " + type + ": not written in " + WAIT_MS + " ms");
+                    D.warn("desktop clipboard: the desktop's selection " + n + " as " + type + ": not written in " + WAIT_MS + " ms");
                     return null;
                 }
                 int k = Os.read(in, buf, 0, buf.length);
@@ -227,7 +227,7 @@ final class DesktopClipboard {
             }
             return b.size() == 0 ? null : b.toByteArray();
         } catch (ErrnoException | java.io.IOException e) {
-            D.log("desktop clipboard: the desktop's selection " + n + " as " + type + ": " + e);
+            D.warn("desktop clipboard: the desktop's selection " + n + " as " + type + ": " + e);
             return null;
         } finally {
             if (p != null) try { p[0].close(); } catch (java.io.IOException e) { }
@@ -238,9 +238,9 @@ final class DesktopClipboard {
     private static void changed() {
         ClipData clip;
         try { clip = clipboard.getPrimaryClip(PKG, null, 0, Context.DEVICE_ID_DEFAULT); }
-        catch (android.os.RemoteException | RuntimeException e) { D.log("desktop clipboard: the clip: " + e); return; }
+        catch (android.os.RemoteException | RuntimeException e) { D.warn("desktop clipboard: the clip: " + e); return; }
         if (clip == null) {
-            D.log("desktop clipboard: the clip is empty or not readable: the desktop keeps its selection");
+            D.warn("desktop clipboard: the clip is empty or not readable: the desktop keeps its selection");
             return;
         }
         if (clip == out) return;   // (the service's own object in this process: the same clip, told again)
@@ -268,7 +268,7 @@ final class DesktopClipboard {
                     if (f != null && OsConstants.S_ISREG(Os.fstat(f.getFileDescriptor()).st_mode)) fds.add(f);
                     else if (f != null) f.close();
                 } catch (java.io.IOException | ErrnoException | RuntimeException e) {
-                    D.log("desktop clipboard: the clip's " + u + ": " + e);
+                    D.warn("desktop clipboard: the clip's " + u + ": " + e);
                 }
             }
             CharSequence t = it.getText();
@@ -311,7 +311,7 @@ final class DesktopClipboard {
             DesktopTasks.clip("clip set " + t.length + " " + h.length + " " + ul.length + " " + k.length + " " + im.length
                     + (im.length > 0 ? " " + imageType : ""), fd);
         } catch (ErrnoException | java.io.InterruptedIOException e) {
-            D.log("desktop clipboard: the clip to the desktop: " + e);
+            D.warn("desktop clipboard: the clip to the desktop: " + e);
         } finally {
             if (fd != null) try { Os.close(fd); } catch (ErrnoException e) { }
         }

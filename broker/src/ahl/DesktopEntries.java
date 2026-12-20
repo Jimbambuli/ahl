@@ -84,7 +84,7 @@ final class DesktopEntries {
             write(data, pkg, pkg, name, local, desk, d, (links.isEmpty() ? "start " : "--uri %u ") + quote(pkg), links);
             AppConfig.put(pkg, "offered", "1");
         } catch (Throwable e) {
-            D.log("broker: desktop entry of " + pkg + " not written: " + (e.getCause() != null ? e.getCause() : e));
+            D.warn("broker: desktop entry of " + pkg + " not written: " + (e.getCause() != null ? e.getCause() : e));
             if (e instanceof Dbus.Error && slow((Dbus.Error) e)) AppConfig.put(pkg, "offered", "1");   // it reached the portal, which hung on it
         }
     }
@@ -166,7 +166,7 @@ final class DesktopEntries {
                 .getDefaultHomeActivity(0);
         java.util.Set<String> keys = new java.util.LinkedHashSet<>(), now = new java.util.LinkedHashSet<>();
         try { if (Files.exists(SHORTCUTS)) keys.addAll(Files.readAllLines(SHORTCUTS)); }
-        catch (java.io.IOException e) { D.log("broker: " + SHORTCUTS + ": " + e); }
+        catch (java.io.IOException e) { D.warn("broker: " + SHORTCUTS + ": " + e); }
         Context sys = SystemServices.ctx;
         if (home != null) {
             String launcher = home.getPackageName();
@@ -186,7 +186,7 @@ final class DesktopEntries {
             if (k.startsWith(pkg + ".shortcut.") && !now.contains(k)) { removed(k); i.remove(); }
         }
         try { Files.createDirectories(SHORTCUTS.getParent()); Files.write(SHORTCUTS, keys); }
-        catch (java.io.IOException e) { D.log("broker: " + SHORTCUTS + ": " + e); }
+        catch (java.io.IOException e) { D.warn("broker: " + SHORTCUTS + ": " + e); }
     }
 
     /** A shortcut the launcher pinned: an entry that starts it (`shortcut PACKAGE ID`), with its short label and its icon
@@ -197,7 +197,7 @@ final class DesktopEntries {
             write(data(), shortcutKey(pkg, id), pkg, label, null, null, d, "shortcut " + quote(pkg) + " " + quote(id), "");
             return true;
         } catch (Throwable e) {
-            D.log("broker: desktop entry of shortcut " + pkg + "/" + id + " not written: " + (e.getCause() != null ? e.getCause() : e));
+            D.warn("broker: desktop entry of shortcut " + pkg + "/" + id + " not written: " + (e.getCause() != null ? e.getCause() : e));
             return false;
         }
     }
@@ -213,7 +213,7 @@ final class DesktopEntries {
                 return b == null ? null : new android.graphics.drawable.BitmapDrawable(SystemServices.ctx.getResources(), b);
             }
         } catch (Exception e) {
-            D.log("broker: icon of shortcut " + pkg + "/" + id + ": " + e);
+            D.warn("broker: icon of shortcut " + pkg + "/" + id + ": " + e);
             return null;
         }
     }
@@ -310,7 +310,7 @@ final class DesktopEntries {
             try { c.run(); }
             catch (Dbus.Error e) {
                 if (slow(e)) {
-                    if (!portalSlow) D.log("broker: desktop portal does not answer (" + method + ": " + e.getMessage() + "): not called again until it answers");
+                    if (!portalSlow) D.warn("broker: desktop portal does not answer (" + method + ": " + e.getMessage() + "): not called again until it answers");
                     portalSlow = true;
                 }
                 throw e;
@@ -398,7 +398,7 @@ final class DesktopEntries {
             Dbus bus = bus();
             call("Uninstall", () -> bus.call(Portal.NAME, Portal.PATH, ITF, "Uninstall", "sa{sv}", PREFIX + pkg + ".desktop", new java.util.HashMap<>()));
             ENTRIES.put(pkg, false); D.log("broker: desktop entry of " + pkg + " removed");
-        } catch (Dbus.Error e) { closed(e); D.log("broker: desktop entry of " + pkg + " not removed: " + e); }
+        } catch (Dbus.Error e) { closed(e); D.warn("broker: desktop entry of " + pkg + " not removed: " + e); }
         if (data == null) return;
         boolean a = entry(data, pkg).delete(), b = icon(data, pkg).delete();
         if (a || b) D.log("broker: desktop entry of " + pkg + " removed");

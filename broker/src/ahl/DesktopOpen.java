@@ -51,7 +51,7 @@ final class DesktopOpen {
                     case "file": file(one, x.getString("name"), x.getString("type"), uid); break;
                     default: mail(x, more == null ? List.of() : more, x.getStringArrayList("names"), uid);
                 }
-            } catch (Throwable e) { D.log("broker: desktop open " + what + " from uid " + uid + ": " + e); }
+            } catch (Throwable e) { D.warn("broker: desktop open " + what + " from uid " + uid + ": " + e); }
             finally { close(fds); }
         }, "desktop-open");
         t.setDaemon(true);

@@ -38,7 +38,6 @@ frameworks/native frameworks-native-0027-rpc-parcel-written-for-the-session-at-t
 frameworks/native frameworks-native-0028-rpc-parcels-of-no-session-without-kernel-binder.diff
 frameworks/native frameworks-native-0029-inputflinger-touch-screen-wheel.diff
 frameworks/native frameworks-native-0030-rpc-server-reads-only-its-peer.diff
-frameworks/native frameworks-native-0031-rpc-refused-client-ends.diff
 frameworks/native frameworks-native-0032-inputflinger-desktop-pointer.diff
 device/generic/goldfish device-generic-goldfish-0001-hwc3-wayland-frame-composer.diff
 external/selinux external-selinux-0001-userspace-policy.diff
@@ -100,3 +99,6 @@ frameworks/native frameworks-native-0046-rpc-a-forwarded-binder-that-comes-back-
 frameworks/native frameworks-native-0047-rpc-threads-end-joined.diff
 external/wayland-protocols external-wayland-protocols-0001-pointer-gestures-version-3-with-hold.diff
 frameworks/native frameworks-native-0048-inputflinger-reader-listener-of-the-event-hub-library.diff
+system/logging system-logging-0001-liblog-a-full-logd-socket-is-waited-for.diff
+bionic bionic-0002-async-safe-a-full-logd-socket-is-waited-for.diff
+frameworks/base frameworks-base-0043-webview-loader-reservation-at-the-world-address.diff

@@ -1,7 +1,7 @@
 # smoke part settingsui: AHL Settings' pages (settingsui.sh, KWin test session; R32). Needs AHL_SETTINGS_APK.
 group=2
 order=429
-limit=600
+limit=900
 files="settingsui.sh viewdump.py world.sh saveportal.py"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-settingsui

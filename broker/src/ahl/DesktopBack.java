@@ -77,7 +77,7 @@ final class DesktopBack {
                     }, Display.DEFAULT_DISPLAY);
         } catch (android.os.RemoteException e) { throw e.rethrowAsRuntimeException(); }
         String key = AppConfig.backKey();
-        try { shortcut(key); } catch (IllegalArgumentException e) { D.log("desktop back: " + e.getMessage()); }
+        try { shortcut(key); } catch (IllegalArgumentException e) { D.warn("desktop back: " + e.getMessage()); }
         settings();
     }
 
@@ -131,7 +131,7 @@ final class DesktopBack {
             int rc = im.addCustomInputGesture(want);
             if (rc != InputManager.CUSTOM_INPUT_GESTURE_RESULT_SUCCESS && !(rc == InputManager.CUSTOM_INPUT_GESTURE_RESULT_ERROR_ALREADY_EXISTS
                     && im.getCustomInputGestures(null).contains(want))) {
-                D.log("desktop back: shortcut " + key + " refused by the input manager (" + rc + ")");
+                D.warn("desktop back: shortcut " + key + " refused by the input manager (" + rc + ")");
                 throw new IllegalArgumentException("backkey: " + key + " is taken");
             }
         }

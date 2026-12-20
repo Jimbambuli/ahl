@@ -161,7 +161,7 @@ final class ClientCallbacks {
             release(s);
             s.hasClients = false; s.guaranteeClient = false;
             Hals.forgetPid(n);
-            D.log("servicemanager: service " + n + " died");
+            D.warn("servicemanager: service " + n + " died");
             dropIfUnused(n, s);
         }
     }
@@ -186,7 +186,7 @@ final class ClientCallbacks {
     private static void onInterval() {
         try {
             synchronized (SERVICES) { SERVICES.forEach((n, s) -> handle(n, s, true)); }
-        } catch (RuntimeException e) { D.log("servicemanager: client callbacks: " + android.util.Log.getStackTraceString(e)); }
+        } catch (RuntimeException e) { D.warn("servicemanager: client callbacks: " + android.util.Log.getStackTraceString(e)); }
     }
 
     /** servicemanager's handleServiceClientCallback: whether the service has clients as its callbacks know; true as well

@@ -214,7 +214,7 @@ final class DesktopTasks {
                 });
                 connection(c, atm, ctx);
                 synchronized (DesktopTasks.class) { bridge = null; bridgeSocket = null; }
-            } catch (java.io.IOException e) { D.log("desktop tasks: " + e); return; }
+            } catch (java.io.IOException e) { D.warn("desktop tasks: " + e); return; }
         }, "desktop-tasks");
         t.setDaemon(true);
         t.start();
@@ -224,7 +224,7 @@ final class DesktopTasks {
         try (c; BufferedReader in = new BufferedReader(new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8))) {
             for (String line; (line = in.readLine()) != null; ) {
                 if (line.startsWith("frames ")) {   // many a second while AHL Settings watches the window: not logged
-                    try { Performance.frames(line); } catch (RuntimeException e) { D.log("desktop tasks: frames: " + e); }
+                    try { Performance.frames(line); } catch (RuntimeException e) { D.warn("desktop tasks: frames: " + e); }
                     continue;
                 }
                 String[] w = line.split(" ");
@@ -258,7 +258,7 @@ final class DesktopTasks {
                                 long t2 = Binder.clearCallingIdentity();
                                 try { if (size != null) resize(atm, task, size[0], size[1]); }
                                 catch (RuntimeException e) {   // the size stays: the bridge's resize is answered
-                                    D.log("desktop tasks: resize " + task + ": " + e);
+                                    D.warn("desktop tasks: resize " + task + ": " + e);
                                     send("kept " + task);
                                 }
                                 finally { Binder.restoreCallingIdentity(t2); }
@@ -291,13 +291,13 @@ final class DesktopTasks {
                         atm.setFocusedTask(Integer.parseInt(w[2]));
                     }
                 } catch (RuntimeException e) {   // NumberFormatException among them
-                    D.log("desktop tasks: " + line + ": " + e);
+                    D.warn("desktop tasks: " + line + ": " + e);
                 } finally {
                     Binder.restoreCallingIdentity(token);
                 }
             }
         } catch (java.io.IOException e) {
-            D.log("desktop tasks: the Wayland bridge's connection: " + e);
+            D.warn("desktop tasks: the Wayland bridge's connection: " + e);
         }
     }
 
@@ -394,7 +394,7 @@ final class DesktopTasks {
             D.log("desktop tasks: task " + id + " icon of " + base.flattenToShortString() + " " + ICON + " px");
             send("icon " + id + " " + ICON, fd);
         } catch (android.system.ErrnoException | java.io.InterruptedIOException e) {
-            D.log("desktop tasks: task " + id + " icon: " + e);
+            D.warn("desktop tasks: task " + id + " icon: " + e);
         } finally {
             if (fd != null) try { android.system.Os.close(fd); } catch (android.system.ErrnoException e) { }
         }
@@ -626,7 +626,7 @@ final class DesktopTasks {
             if (fd != null) bridgeSocket.setFileDescriptorsForSend(new java.io.FileDescriptor[] {fd});
             bridge.write((line + "\n").getBytes(StandardCharsets.UTF_8));
         } catch (java.io.IOException e) {
-            D.log("desktop tasks: " + (line.startsWith("ime ") ? line.split(" ")[1] : line) + ": " + e);   // (no text of the user's)
+            D.warn("desktop tasks: " + (line.startsWith("ime ") ? line.split(" ")[1] : line) + ": " + e);   // (no text of the user's)
         } finally {
             if (fd != null) bridgeSocket.setFileDescriptorsForSend(null);   // the socket would send them with every write
         }
@@ -727,7 +727,7 @@ final class DesktopTasks {
             int now = wm.getBaseDisplayDensity(android.view.Display.DEFAULT_DISPLAY);
             D.log("desktop tasks: the desktop's scale " + scale120 / 120f + ": density " + dpi + " dpi (was " + now + ")");
             if (now != dpi) wm.setForcedDisplayDensityForUser(android.view.Display.DEFAULT_DISPLAY, dpi, android.os.UserHandle.USER_SYSTEM);
-        } catch (android.os.RemoteException e) { D.log("desktop tasks: density: " + e); }
+        } catch (android.os.RemoteException e) { D.warn("desktop tasks: density: " + e); }
     }
 
     /** "APPID TITLE" of the task's app (its base activity): the title is its task description's label, else the app's */
