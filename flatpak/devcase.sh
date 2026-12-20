@@ -196,9 +196,10 @@
 #          world through the bus proxy: RFCOMM connections handed over, an advertisement, a GATT service a central uses ; a
 #          headset the desktop connects is an audio device of Android's and in the profile A2DP, and goes with it
 #          (natively the part bt)
-#   camera the desktop's cameras (AHL 8.3 §8): a test camera on a private PipeWire (through the manifest right xdg-run/pipewire-0,
-#          as audio) and a fake camera portal on the session bus (camportal.py) that refuses the first two requests and allows
-#          the third: camtest lists the camera and reads its characteristics without a call of the portal; its first stream asks
+#   camera the desktop's cameras (AHL 8.3 §8): a private PipeWire (through the manifest right xdg-run/pipewire-0, as audio) and a
+#          fake camera portal on the session bus (camportal.py) that refuses the first two requests and allows the third. First
+#          the placeholder, streamed without a portal call (round R33); then a test camera takes its place: camtest
+#          lists the camera and reads its characteristics without a call of the portal; its first stream asks
 #          the portal (AccessCamera), is refused and does not start, the user is told once by a desktop notification (the
 #          Notification portal, the fake's), not again for the second refusal; its next is allowed and runs on the PipeWire connection
 #          the portal hands out (OpenPipeWireRemote): preview and JPEG with the test picture, a recorder's clip; the portal
@@ -277,11 +278,14 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     echo "wireplumber.profiles = { main = { monitor.alsa = disabled, monitor.alsa-midi = disabled, monitor.bluez = disabled, monitor.bluez-midi = disabled, monitor.v4l2 = disabled, monitor.libcamera = disabled } }" > '$O'/cfg/wireplumber/wireplumber.conf.d/90-ahl.conf
     pipewire > '$O'/pipewire.log 2>&1 & for i in $(seq 100); do [ -S $XDG_RUNTIME_DIR/pipewire-0 ] && break; sleep 0.1; done
     wireplumber > '$O'/wireplumber.log 2>&1 & sleep 1
-    gst-launch-1.0 -q videotestsrc is-live=true pattern=smpte ! video/x-raw,format=YUY2,width=640,height=480,framerate=30/1 ! pipewiresink mode=provide max-lateness=100000000 stream-properties=props,media.class=Video/Source,media.role=Camera,node.name=ahl-raw,node.description=AHL-raw client-name=ahl-raw > '$O'/gst.log 2>&1 &
-    for i in $(seq 100); do pw-cli ls Node 2>/dev/null | grep -q ahl-raw && break; sleep 0.1; done
+    testcam() { gst-launch-1.0 -q videotestsrc is-live=true pattern=smpte ! video/x-raw,format=YUY2,width=640,height=480,framerate=30/1 ! pipewiresink mode=provide max-lateness=100000000 stream-properties=props,media.class=Video/Source,media.role=Camera,node.name=ahl-raw,node.description=AHL-raw client-name=ahl-raw > '$O'/gst.log 2>&1 &
+      for i in $(seq 100); do pw-cli ls Node 2>/dev/null | grep -q ahl-raw && break; sleep 0.1; done; }
     export AHL_PIPEWIRE=$XDG_RUNTIME_DIR/pipewire-0
     if [ '$C' = camera ]; then python3 -I '$F'/camportal.py $XDG_RUNTIME_DIR/pipewire-0 1,1,0 '$O'/notifications.log > '$O'/camportal.log 2>&1 &
+      # the test camera only when in.sh asks: first the placeholder
+      ( for i in $(seq 2400); do [ -e '$O'/cam-want ] && break; sleep 0.25; done; testcam; : > '$O'/cam-done ) &
     else   # the desktop: the compositor of this session, AT-SPI'"'"'s bus, the permission store, the desktop'"'"'s portal backend, xdg-desktop-portal
+      testcam
       if [ '$COMP' = kwin ]; then kwin_wayland --virtual --no-lockscreen --socket ahlwin --width 1600 --height 1400 > '$O'/compositor.log 2>&1 &
       else GSETTINGS_BACKEND=memory mutter --headless --wayland --no-x11 --wayland-display ahlwin --virtual-monitor 1600x1400@60 > '$O'/compositor.log 2>&1 & fi
       for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlwin ] && break; sleep 0.2; done; export WAYLAND_DISPLAY=ahlwin
@@ -506,7 +510,10 @@ case $C in
     HL=$(ls $O/log/vendor.camera.provider-ext.log $O/home-log/vendor.camera.provider-ext.log 2>/dev/null | head -1)
     chk "cameraserver's cameras are those of AOSP's external camera HAL, started through the camera helper (the Flatpak's, built against its runtime)" "grep -q 'hals: started vendor.camera.provider-ext ' $O/broker.log && grep -aq 'ahl_camera: camera 0: AHL-raw' ${HL:-/dev/null}"
     chk "the app lists the camera (back and front) and reads its characteristics without a call of the camera portal" "grep -q 'CAM id 0 facing 1 sizes \[640x480\]' $O/app-list.txt && grep -q 'CAM id 1 facing 0 sizes \[640x480\]' $O/app-list.txt && [ ! -s $O/camportal-list.log ]"
-    chk "the world started with the camera: the features camera and camera.front (the helper's list, without a call of the portal)" "grep -q 'CAM feature camera true' $O/app-list.txt && grep -q 'CAM feature camera.front true' $O/app-list.txt"
+    chk "the features camera and camera.front (the product's, round R33), not camera.autofocus" "grep -q 'CAM feature camera true' $O/app-list.txt && grep -q 'CAM feature camera.front true' $O/app-list.txt && grep -q 'CAM feature camera.autofocus false' $O/app-list.txt"
+    chk "the world started without a camera of the desktop: the placeholder is cameras 0 and 1 with its sizes" "grep -q 'CAM id 0 facing 1 sizes \[640x480, 1280x720, 1920x1080' $O/app-ph-list.txt && grep -q 'CAM id 1 facing 0 sizes \[640x480, 1280x720, 1920x1080' $O/app-ph-list.txt && grep -aq 'ahl_camera: camera 0: AHL: no camera (the placeholder)' ${HL:-/dev/null}"
+    chk "... it streams without a call of the camera portal: preview and JPEG of its picture (dark grey, its text: $(grep -ao "the placeholder's text in [a-z]*" ${HL:-/dev/null} | head -1)), a clip" "grep -qE 'CAM preview results [0-9]+ .* bars 000 000 000 000 000 000 000 other' $O/app-placeholder.txt && grep -qE 'CAM jpeg [0-9]+ bytes image 640x480 .* decoded 640x480 bars 000 000 000 000 000 000 000' $O/app-placeholder.txt && grep -qE 'CAM recorded [0-9]+ ms frames [1-9][0-9]* .* bytes [1-9]' $O/app-placeholder.txt && ! grep -q 'CAM FAIL' $O/app-placeholder.txt && [ ! -s $O/camportal-placeholder.log ]"
+    chk "... the test camera comes and takes its place (cameras 0 and 1 of its size)" "grep -aq 'ahl_camera: camera 0: AHL-raw' ${HL:-/dev/null} && [ \$(grep -c 'CAM id ' $O/app-list.txt) = 2 ]"
     chk "its first stream asks the portal (AccessCamera); refused: the stream does not start (the session is not configured), no PipeWire connection of the portal" "grep -q 'CAM opened 0' $O/app-refused.txt && grep -q 'CAM FAIL configure' $O/app-refused.txt && ! grep -q 'CAM preview results' $O/app-refused.txt && [ \"\$(cat $O/camportal-refused.log)\" = 'AccessCamera not allowed' ] && grep -aq 'the camera portal: access refused' ${HL:-/dev/null}"
     case "${LC_ALL:-${LC_MESSAGES:-$LANG}}" in de*) NT='Kamera nicht erlaubt';; ""|C|C.*|POSIX|en*) NT='Camera not allowed';; *) NT=;; esac
     chk "... the user is told once by a desktop notification (Notification portal) in the desktop's language${NT:+ ($NT)}" "[ \$(grep -c '^camera-refused ' $O/notifications-refused.log 2>/dev/null) = 1 ] && grep -q '^camera-refused ${NT:-.}' $O/notifications-refused.log && grep -aq 'the refusal told on the desktop' ${HL:-/dev/null}"

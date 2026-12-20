@@ -450,7 +450,7 @@ final class Modes {
         }
         log("default profile 480p " + android.media.CamcorderProfile.hasProfile(android.media.CamcorderProfile.QUALITY_480P) + " concurrent " + cm.getConcurrentCameraIds());
         android.content.pm.PackageManager p = a.getPackageManager();
-        for (String f : new String[] {"camera", "camera.front", "camera.any", "camera.external"}) log("feature " + f + " " + p.hasSystemFeature("android.hardware." + f));
+        for (String f : new String[] {"camera", "camera.front", "camera.any", "camera.external", "camera.autofocus"}) log("feature " + f + " " + p.hasSystemFeature("android.hardware." + f));
     }
 
     /** "While in use": the activity finishes; the camera ends, the microphone gives silence until the next activity. */
