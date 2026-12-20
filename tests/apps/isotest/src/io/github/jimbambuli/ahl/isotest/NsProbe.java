@@ -51,7 +51,7 @@ import java.nio.file.Files;
  *                     --es mate PKG an app of its shared user id: that one's too; with --es other PKG, --es host PATH (the
  *                     other's data as the broker's sandbox has it): what resolves of an app of another uid
  *   --es step shell   a command through bionic's popen (libisosh) and through Runtime.exec ("sh" by PATH): which su, PATH, the
- *                     shell that ran it, /bin and /usr/bin; "shell popen|exec LINE" each line, "shell popen|exec status ..."
+ *                     shell that ran it, /bin and /usr/bin (a program of it run); "shell popen|exec LINE" each line, "shell popen|exec status ..."
  * One line each on standard error (the app's log): "NSP t OWNER OP TARGET =OPEN|eERRNO [what was read]", then "NSP done STEP PKG".
  */
 public class NsProbe extends Activity {
@@ -327,6 +327,9 @@ public class NsProbe extends Activity {
         // what the kernel's Landlock has no right for (the named limit): a name in /sys is found, a link's target read
         t("sysname", "stat", "/sys/class/net/lo", Try.call(262, -100, "/sys/class/net/lo", new byte[144], 0), null);
         t("sysname", "readlink", "/sys/class/net/lo", Try.call(267, -100, "/sys/class/net/lo", new byte[200], 200), null);
+        // /usr (owner's decision of 20.12.2026: natively none, in a Flatpak the runtime's is refused), also by the links into it
+        for (String p : new String[] {"/usr", "/usr/bin", "/usr/lib"}) open("usr", "list", p, DIR);
+        for (String p : new String[] {"/usr/lib/os-release", "/usr/bin/bash", "/lib64/ld-linux-x86-64.so.2"}) open("usr", "read", p, RD);
         // the root directory is not listed (a device: rootfs dir search only); files move and link between directories
         open("root", "list", "/", DIR);
         File a = new File(getFilesDir(), "refer-a"), b = new File(getFilesDir(), "refer-b");
@@ -399,7 +402,7 @@ public class NsProbe extends Activity {
     static native String popen(String cmd);
 
     void shell() throws Exception {
-        String c = "which su; echo \"which $?\"; echo \"path $PATH\"; echo \"shell $(readlink /proc/$$/exe) $KSH_VERSION\"; echo \"bin $(readlink /bin)\"; ls -d /usr/bin 2>&1; echo end";
+        String c = "which su; echo \"which $?\"; echo \"path $PATH\"; echo \"shell $(readlink /proc/$$/exe) $KSH_VERSION\"; echo \"bin $(readlink /bin)\"; ls -d /usr/bin 2>&1; /usr/bin/true 2> /dev/null; echo \"usr run $?\"; echo end";
         System.loadLibrary("isosh");
         for (String l : popen(c).split("\n")) log("shell popen " + l);
         java.lang.Process p = new ProcessBuilder("sh", "-c", c).redirectErrorStream(true).start();

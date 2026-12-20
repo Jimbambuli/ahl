@@ -281,6 +281,8 @@ if [ "$mode" = check ]; then
     chk "$n: /sys as an app reads it on a device: not listed, the CPU's files read, nothing changed or added, no network interface or its address, DMI, firmware table, block or other device ($no)" \
       "grep -q '^NSP sys $me top none\$' $L && grep -q '^NSP t sys read /sys/devices/system/cpu/online =OPEN read=0' $L && grep -qE '^NSP t sys append /sys/devices/system/cpu/online =e(13|30)\$' $L && grep -qE '^NSP t sys create /sys/devices/system/cpu/ahl-probe =e(13|30)\$' $L && [ \$(grep -cE '$sr' $L) -ge 9 ] && ! grep -E '$sr' $L | grep -qvE '=(e2|$no)\$' && grep -q '^NSP t sys read /sys/class/net/lo/address =$no\$' $L"
     chk "$n: ... nor through its own root (/proc/self/root/sys) or a symbolic link of its own into /sys ($no)" "[ \$(grep -c '^NSP t sysway ' $L) -ge 4 ] && ! grep '^NSP t sysway ' $L | grep -qv '=$no\$' && ! grep -q '^NSP FAILED' $L"
+    chk "$n: nothing of /usr, not listed, read or by a link into it (natively none; in a Flatpak the runtime's, refused by the layer: $no)" \
+      "[ \$(grep -c '^NSP t usr ' $L) = 6 ] && ! grep '^NSP t usr ' $L | grep -qv '=$no\$'"
     chk "$n: / is not listed (a device: rootfs dir search); a file moves and links between directories (Landlock's refer)" "grep -q '^NSP t root list / =e13\$' $L && grep -q '^NSP refer $me made true renamed true linked true\$' $L"
     # the named limit (the kernel's Landlock has no right for stat and readlink): natively the names are not there
     echo "note $n: names in /sys by stat and readlink (Landlock does not cover them; natively not there): $(grep '^NSP t sysname ' $L | awk '{print $4 $6}' | sort -u | tr '\n' ' ')" >> $O/summary.txt
@@ -315,9 +317,10 @@ if [ "$mode" = check ]; then
     chk "an app's shell through $w: Android's mksh (/system/bin/sh), su not found, PATH and /bin as on a device, no signal" \
       "[ \"\$(grep -m1 '^NSP shell $w ' $O/app-a.txt)\" = 'NSP shell $w which 1' ] && grep -qx 'NSP shell $w path $DP' $O/app-a.txt && grep -qE '^NSP shell $w shell (/app/ahl/device)?/system/bin/sh @\(#\)MIRBSD KSH ' $O/app-a.txt && grep -qx 'NSP shell $w bin /system/bin' $O/app-a.txt && grep -qx 'NSP shell $w status exit 0' $O/app-a.txt"
   done
-  # /usr: natively none; a portal sub-sandbox has the Flatpak runtime's /usr, which no option of Flatpak leaves out: recorded (owner point R46)
-  if grep -q '^where flatpak' $O/ns.txt; then echo "note an app's /usr/bin in a Flatpak (the runtime's, owner point R46): $(grep -m1 '^NSP shell exec /usr/bin' $O/app-a.txt | cut -d' ' -f4-)" >> $O/summary.txt
-  else chk "an app's /usr/bin: none" "grep -qx 'NSP shell popen ls: /usr/bin: No such file or directory' $O/app-a.txt && grep -qx 'NSP shell exec ls: /usr/bin: No such file or directory' $O/app-a.txt"; fi
+  # /usr: natively none; a portal sub-sandbox has the Flatpak runtime's /usr, which no option of Flatpak leaves out: the zygote's
+  # Landlock layer refuses it (owner's decision of 20.12.2026), its programs do not run (126; natively not found, 127)
+  if grep -q '^where flatpak' $O/ns.txt; then chk "an app's /usr/bin in a Flatpak (the runtime's): a program of it does not run (126)" "[ \$(grep -cx 'NSP shell \(popen\|exec\) usr run 126' $O/app-a.txt) = 2 ]"
+  else chk "an app's /usr/bin: none" "grep -qx 'NSP shell popen ls: /usr/bin: No such file or directory' $O/app-a.txt && grep -qx 'NSP shell exec ls: /usr/bin: No such file or directory' $O/app-a.txt && [ \$(grep -cx 'NSP shell \(popen\|exec\) usr run 127' $O/app-a.txt) = 2 ]"; fi
   # the hand-overs of the app's own code (ahl.ProcessMemory): refused, the descriptor of its start kept; the system's measure of
   # the app (dumpsys meminfo's PSS of each process) is its own memory, not the huge one of the file it handed over; each
   # process' descriptor closed when it ended (killed, force-stopped: the zygote's report)

@@ -16,14 +16,15 @@ public class Rcv extends BroadcastReceiver {
             System.err.println("RCV " + c.getPackageName() + " active notifications" + (b.length() == 0 ? " none" : b));
         }
         if ("io.github.jimbambuli.ahl.OVERLAY".equals(in.getAction())) overlay(c, in.getBooleanExtra("remove", false), in.getStringExtra("kind"));
-        if ("io.github.jimbambuli.ahl.LOGCAT".equals(in.getAction())) logcat(c, goAsync());
+        if ("io.github.jimbambuli.ahl.LOGCAT".equals(in.getAction())) logcat(c, goAsync(), in.getBooleanExtra("mark", false));
         if (isOrderedBroadcast()) setResultData("from " + c.getPackageName());
     }
 
     /** OVERLAY (window.sh, G3): an overlay of the app without a window of it (TYPE_APPLICATION_OVERLAY, its user's
      *  SYSTEM_ALERT_WINDOW), teal 200x120 at 300,200 of the display; extra remove: it goes. Extra kind: an invisible one
      *  that takes neither focus nor touches (NOT_FOCUSABLE, NOT_TOUCHABLE; Waydroid #2426): "clear" the whole display in
-     *  transparent pixels, "alpha0" the teal one at window alpha 0, "zero" 0x0 */
+     *  transparent pixels, "alpha0" the teal one at window alpha 0, "zero" 0x0; "filter" a visible one: the whole display in
+     *  translucent red (a screen filter, D2 a) */
     private static android.view.View overlay;
     private static void overlay(Context c, boolean remove, String kind) {
         try {
@@ -35,16 +36,17 @@ public class Rcv extends BroadcastReceiver {
             overlay = null;
             if (!remove) {
                 android.view.View v = new android.view.View(w);
-                v.setBackgroundColor("clear".equals(kind) ? 0 : 0xff00838f);
-                int size = "clear".equals(kind) ? android.view.ViewGroup.LayoutParams.MATCH_PARENT : "zero".equals(kind) ? 0 : -3;
+                boolean whole = "clear".equals(kind) || "filter".equals(kind);
+                v.setBackgroundColor("clear".equals(kind) ? 0 : "filter".equals(kind) ? 0x60ff0000 : 0xff00838f);
+                int size = whole ? android.view.ViewGroup.LayoutParams.MATCH_PARENT : "zero".equals(kind) ? 0 : -3;
                 android.view.WindowManager.LayoutParams lp = new android.view.WindowManager.LayoutParams(size == -3 ? 200 : size,
                         size == -3 ? 120 : size, android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                         android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | (kind != null ? android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE : 0),
                         kind != null ? android.graphics.PixelFormat.TRANSLUCENT : android.graphics.PixelFormat.OPAQUE);
                 if ("alpha0".equals(kind)) lp.alpha = 0;
                 lp.gravity = android.view.Gravity.TOP | android.view.Gravity.LEFT;
-                lp.x = "clear".equals(kind) ? 0 : 300;
-                lp.y = "clear".equals(kind) ? 0 : 200;
+                lp.x = whole ? 0 : 300;
+                lp.y = whole ? 0 : 200;
                 wm.addView(v, lp);
                 overlay = v;
             }
@@ -54,28 +56,80 @@ public class Rcv extends BroadcastReceiver {
         }
     }
 
-    /** LOGCAT (part logcat): what the app's own `logcat -d` reads, as a crash reporter takes its log: a line of its own first,
-     *  then the lines it gets (its own: that line; foreign: another process'), its exit and time */
-    private static void logcat(Context c, PendingResult r) {
+    /** LOGCAT (part logcat): what the app's own logcat reads, as a crash reporter takes its log. Three lines of its own
+     *  ("RCV logcat mark PKG ..."; extra mark: only these), then `logcat -d`: its lines (entries; own: its marks; foreign: of
+     *  another pid than its own; other: another app's mark), exit and time; `-d -t 2` (the last two), `-d --pid` (its own pid),
+     *  and `-T 1` (a stream from the last one: then a line written later comes) */
+    private static void logcat(Context c, PendingResult r, boolean markOnly) {
         new Thread(() -> {
-            String mark = "RCV logcat mark " + android.os.SystemClock.uptimeMillis();
-            android.util.Log.i("Rcv", mark);
-            int lines = 0, own = 0, foreign = 0; String err = "", exit = "none"; long t0 = android.os.SystemClock.uptimeMillis();
-            try {
-                Process p = new ProcessBuilder("/system/bin/logcat", "-d", "-v", "threadtime").start();
-                java.io.BufferedReader o = new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream()));
-                String me = " " + android.os.Process.myPid() + " ";
-                for (String l; (l = o.readLine()) != null; ) {
-                    lines++;
-                    if (l.contains(mark)) own++;
-                    else if (l.length() > 31 && !l.substring(18, 31).contains(me)) foreign++;
-                }
-                if (p.waitFor(10, java.util.concurrent.TimeUnit.SECONDS)) exit = String.valueOf(p.exitValue()); else p.destroyForcibly();
-                err = new String(p.getErrorStream().readAllBytes()).trim().replace('\n', '|');
-            } catch (Exception e) { err = e.toString(); }
-            System.err.println("RCV " + c.getPackageName() + " logcat exit " + exit + " lines " + lines + " own " + own + " foreign "
-                    + foreign + " ms " + (android.os.SystemClock.uptimeMillis() - t0) + " err " + (err.isEmpty() ? "none" : err));
+            String pkg = c.getPackageName(), mark = "RCV logcat mark " + pkg + " ";
+            for (int i = 0; i < 3; i++) android.util.Log.i("Rcv", mark + android.os.SystemClock.uptimeMillis() + " " + i);
+            if (markOnly) { System.err.println("RCV " + pkg + " logcat marked"); r.finish(); return; }
+            int me = android.os.Process.myPid();
+            long t0 = android.os.SystemClock.uptimeMillis();
+            String[] d = run(10, "-d", "-v", "threadtime");
+            int lines = 0, own = 0, foreign = 0, other = 0;
+            for (String l : d[2].split("\n")) {
+                int p = pid(l);
+                if (p < 0) continue;
+                lines++;
+                if (l.contains(mark)) own++;
+                else if (l.contains("RCV logcat mark ")) other++;
+                if (p != me) foreign++;
+            }
+            long ms = android.os.SystemClock.uptimeMillis() - t0;
+            String[] t = run(10, "-d", "-t", "2", "-v", "threadtime");
+            int tail = 0; for (String l : t[2].split("\n")) if (pid(l) >= 0) tail++;
+            String[] q = run(10, "-d", "--pid=" + me, "-v", "threadtime");
+            int pidLines = 0, pidOwn = 0; for (String l : q[2].split("\n")) { int p = pid(l); if (p >= 0) { pidLines++; if (p == me) pidOwn++; } }
+            String stream = stream(mark);
+            System.err.println("RCV " + pkg + " logcat exit " + d[0] + " lines " + lines + " own " + own + " foreign " + foreign + " other " + other
+                    + " ms " + ms + " tail " + t[0] + " " + tail + " pid " + q[0] + " " + pidOwn + "/" + pidLines + " stream " + stream
+                    + " err " + (d[1].isEmpty() ? "none" : d[1]));
             r.finish();
         }, "logcat").start();
+    }
+
+    /** logcat ARGS within S seconds: its exit ("none": ended by force), standard error, standard output */
+    private static String[] run(int s, String... args) {
+        String exit = "none", err = "", out = "";
+        try {
+            java.util.List<String> a = new java.util.ArrayList<>(java.util.Arrays.asList(args));
+            a.add(0, "/system/bin/logcat");
+            Process p = new ProcessBuilder(a).start();
+            java.util.concurrent.CompletableFuture<byte[]> o = java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+                try { return p.getInputStream().readAllBytes(); } catch (java.io.IOException e) { return new byte[0]; } });
+            if (p.waitFor(s, java.util.concurrent.TimeUnit.SECONDS)) exit = String.valueOf(p.exitValue()); else p.destroyForcibly();
+            out = new String(o.get(s, java.util.concurrent.TimeUnit.SECONDS));
+            err = new String(p.getErrorStream().readAllBytes()).trim().replace('\n', '|');
+        } catch (Exception e) { err = e.toString(); }
+        return new String[] {exit, err, out};
+    }
+
+    /** `logcat -T 1`: "first|none" (the last line came) and "late|none" (a line written after it came), within 5 s each */
+    private static String stream(String mark) {
+        boolean first = false, late = false;
+        Process p = null;
+        try {
+            p = new ProcessBuilder("/system/bin/logcat", "-T", "1", "-v", "threadtime").start();
+            java.util.concurrent.LinkedBlockingQueue<String> q = new java.util.concurrent.LinkedBlockingQueue<>();
+            final java.io.BufferedReader o = new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream()));
+            Thread t = new Thread(() -> { try { for (String l; (l = o.readLine()) != null; ) q.add(l); } catch (java.io.IOException e) { } });
+            t.setDaemon(true);
+            t.start();
+            String late0 = mark + "late " + android.os.SystemClock.uptimeMillis();
+            for (String l; !first && (l = q.poll(5, java.util.concurrent.TimeUnit.SECONDS)) != null; ) first = pid(l) >= 0;
+            android.util.Log.i("Rcv", late0);
+            for (String l; !late && (l = q.poll(5, java.util.concurrent.TimeUnit.SECONDS)) != null; ) late = l.contains(late0);
+        } catch (Exception e) { }
+        if (p != null) p.destroyForcibly();
+        return (first ? "first" : "none") + " " + (late ? "late" : "none");
+    }
+
+    /** the pid of a threadtime line (MM-DD HH:MM:SS.mmm PID TID ...), -1 for another line */
+    private static int pid(String l) {
+        String[] f = l.trim().split(" +", 5);
+        if (f.length < 5 || !f[0].matches("\\d\\d-\\d\\d")) return -1;
+        try { return Integer.parseInt(f[2]); } catch (NumberFormatException e) { return -1; }
     }
 }

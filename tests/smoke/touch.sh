@@ -13,7 +13,9 @@
 #  - the mouse and the gestures of R28 go on beside it: a click after the touches is the mouse's, Ctrl + wheel still two
 #    fingers of the gesture touch screen; with the app's setting "mouse as touch" a click is a finger of the pointer's device
 #    and a touch the touch screen's;
-#  - (KWin) the seat loses touch (its last fake input client ends): the touch screen goes.
+#  - (KWin) the seat loses touch (its last fake input client ends): the touch screen goes;
+#  - the hardware feature touchscreen (device-world.sh, the seat helper) only for a world that starts while the seat has touch
+#    (KWin: a second world with a fake input client; Mutter: the helper after the first touch), faketouch always.
 # usage: touch.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); B=$T/broker; P=io.github.jimbambuli.ahl.gesturetest
 C=${AHL_TEST_COMPOSITOR:-kwin}; case $C in kwin|mutter) ;; *) echo "touch.sh: AHL_TEST_COMPOSITOR kwin or mutter" >&2; exit 2;; esac
@@ -40,12 +42,16 @@ SB=(bwrap --unshare-pid --unshare-ipc --die-with-parent --cap-drop ALL --tmpfs /
   --dev-bind-try /dev/udmabuf /dev/udmabuf --dev-bind-try /dev/dri /dev/dri --ro-bind /sys /sys --bind $O $O --bind $H $H --setenv AHL_TREE /app/ahl --setenv AHL_HOME $H
   --setenv AHL_STARTER_APK /app/ahl/broker/ststarter.apk --setenv WAYLAND_DISPLAY ahlwin)   # as window.sh
 for e in $T/*; do SB+=(--ro-bind $(readlink -f $e) /app/ahl/${e##*/}); [ -L $e ] && SB+=(--ro-bind $(readlink -f $e) $(readlink -f $e)); done
-setsid nice -n 19 "${SB[@]}" bash -c 'bash /app/ahl/broker/device-world.sh & w=$!
+# world [N]: a world (its logcat logcatN.txt, broker.log or brokerN.log), until doneN; BW its session
+world() { setsid nice -n 19 "${SB[@]}" bash -c 'bash /app/ahl/broker/device-world.sh & w=$!
   for i in $(seq 300); do [ -S /dev/socket/logdr ] && break; sleep 0.1; done
-  env -i /system/bin/logcat -b all > '$O'/logcat.txt 2>&1 &
-  for i in $(seq 1800); do [ -e '$O'/done ] && break; kill -0 $w || break; sleep 0.1; done
-  kill $w; wait $w' > $O/broker.log 2>&1 & BW=$!
-for i in $(seq 1200); do grep -q 'broker: serving /' $O/broker.log && break; kill -0 $BW 2>/dev/null || break; sleep 0.1; done
+  env -i /system/bin/logcat -b all > '$O'/logcat'$1'.txt 2>&1 &
+  for i in $(seq 1800); do [ -e '$O'/done'$1' ] && break; kill -0 $w || break; sleep 0.1; done
+  kill $w; wait $w' > $O/broker$1.log 2>&1 & BW=$!
+  for i in $(seq 1200); do grep -q 'broker: serving /' $O/broker$1.log && break; kill -0 $BW 2>/dev/null || break; sleep 0.1; done; }
+world_end() { touch $O/done$1; for i in $(seq 100); do kill -0 $BW 2>/dev/null || break; sleep 0.1; done
+  kill -KILL -- -$BW 2>/dev/null; for i in $(seq 100); do pgrep -s $BW > /dev/null || break; sleep 0.1; done; }
+world
 export AHL_B=$B; . $B/layout.sh; ahl_layout $H
 sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS
 shell() { timeout 120 bash $B/box.sh am cmd "$@"; }    # the shell's own commands (config, start)
@@ -86,12 +92,15 @@ waitfor 'GEST *: onResume' 60 && waitfor "hwc3-wayland: task [0-9]+: app $P " 20
 T1=$(grep -oE "hwc3-wayland: task [0-9]+: app $P " $L | head -1 | awk '{print $3}' | tr -d :)
 waitfor "hwc3-wayland: -> broker: shown $T1( |\$)" 20; sleep 2
 before=$(grep -c "name='AHL Wayland touch screen'" $L)   # the seat has no touch yet (KWin: no fake input client; Mutter: no touch yet)
+# the world's hardware features at its start (device-world.sh: the seat helper): no touchscreen without touch on the seat
+sh package list features > $O/features.txt 2>&1; $T/own/bin/ahl_seat > $O/seat-before.txt 2>&1
 # KWin: one fake-input client for the whole test (the seat has a pointer, a keyboard and touch while it is there)
 [ $C = kwin ] && { $F abs 800 700 hold > $O/fakein-hold.txt 2>&1 & FH=$!; sleep 1; }
 shot one; read -r X Y W Hh < <(area one)
 CX=$((X + W / 2)); CY=$((Y + Hh / 2))
 if [ -n "$Hh" ]; then
   [ $C = mutter ] && { input tdown 0 4 4 sleep 100 tup 0 sleep 300; }   # Mutter makes its touch screen with the first touch (on no window)
+  $T/own/bin/ahl_seat > $O/seat-after.txt 2>&1
   waitfor "InputReader: Device added: .*name='AHL Wayland touch screen'" 10
   input abs $CX $CY sleep 300
   mark; input abs $CX $CY sleep 200 btn 272 1 sleep 60 btn 272 0 sleep 300; keep click                 # the reference: the mouse there
@@ -114,8 +123,11 @@ if [ $C = kwin ]; then   # the seat loses touch: the fake input client ends
   mark; kill $FH 2>/dev/null; wait $FH 2>/dev/null; sleep 2; keep gone
 fi
 
-touch $O/done; for i in $(seq 100); do kill -0 $BW 2>/dev/null || break; sleep 0.1; done
-kill -KILL -- -$BW 2>/dev/null; for i in $(seq 100); do pgrep -s $BW > /dev/null || break; sleep 0.1; done
+world_end; BW1=$BW
+if [ $C = kwin ]; then   # a world that starts while the seat has touch (a fake input client again): the feature touchscreen
+  $F abs 800 700 hold > $O/fakein-hold2.txt 2>&1 & FH=$!; sleep 1
+  world 2; sh package list features > $O/features2.txt 2>&1; world_end 2
+fi
 [ $C = mutter ] && { exec 7>&-; wait $MS 2>/dev/null; kill $WPP $PWP 2>/dev/null; wait $WPP $PWP 2>/dev/null; }
 [ -n "$FH" ] && { kill $FH 2>/dev/null; wait $FH 2>/dev/null; }   # (KWin's; a bare wait would wait for the compositor)
 kill $KP 2>/dev/null; wait $KP 2>/dev/null
@@ -158,8 +170,13 @@ chk "the gestures beside it: Ctrl + wheel is one stroke of the gesture touch scr
   "[ \$(grep -c 'two fingers turn' $O/zoom.txt) = 1 ] && grep 'touch ACTION_POINTER_DOWN' $O/zoom.txt | grep -q 'dev AHL_Wayland_gestures '"
 chk "the app's setting \"mouse as touch\": a click a finger of the pointer's device, a touch the touch screen's" \
   "grep -q '^touch ACTION_DOWN n 1 touchscreen .* dev AHL_Wayland_pointer ' $O/finger.txt && grep -q '^touch ACTION_UP n 1 touchscreen .* dev AHL_Wayland_pointer ' $O/finger.txt && grep -q '^touch ACTION_DOWN n 1 touchscreen .* dev AHL_Wayland_touch_screen ' $O/finger.txt && grep -q '^touch ACTION_UP n 1 touchscreen .* dev AHL_Wayland_touch_screen ' $O/finger.txt"
+chk "the world's features at a start without touch on the seat: faketouch, no touchscreen (the seat helper: '$(cat $O/seat-before.txt)')" \
+  "grep -qx 'feature:android.hardware.faketouch' $O/features.txt && ! grep -q '^feature:android.hardware.touchscreen' $O/features.txt && [ ! -s $O/seat-before.txt ]"
+chk "... the seat helper once the seat has touch: '$(cat $O/seat-after.txt 2>/dev/null)'" "grep -qx touch $O/seat-after.txt"
+[ $C = kwin ] && chk "a world that starts while the seat has touch: the feature touchscreen, faketouch beside it, no multitouch level" \
+  "grep -qx 'feature:android.hardware.touchscreen' $O/features2.txt && grep -qx 'feature:android.hardware.faketouch' $O/features2.txt && ! grep -q '^feature:android.hardware.touchscreen.multitouch' $O/features2.txt"
 chk "no crash, no error of the input reader" "! grep -aqE 'FATAL EXCEPTION|Fatal signal|InputReader.*(error|Error)' $L"
-chk "every process ended with the test: the world's and the compositor" "! pgrep -s $BW > /dev/null && ! kill -0 $KP 2>/dev/null"
+chk "every process ended with the test: the world's and the compositor" "! pgrep -s $BW1 > /dev/null && ! pgrep -s $BW > /dev/null && ! kill -0 $KP 2>/dev/null"
 mkdir -p $O/log; cp -r $H/log/. $O/log/ 2>/dev/null; findmnt -rn -o TARGET | grep -q "^$H" || rm -rf $H
 cat $O/summary.txt
 exit $ok
