@@ -193,6 +193,7 @@ final class WindowBar {
             D.warn("window bar: task " + b.task + ": " + e);
         }
         if (b.caption != null) b.caption.colors();
+        else if (b.client != null || b.pip || b.fullscreen) DesktopTasks.noCaption(i);   // (one DesktopTasks.place expected)
         if (b.nav != null) b.nav.colors(i);
         HEIGHTS.put(b.task, new int[] {b.caption != null ? b.caption.height : 0, b.nav != null ? b.nav.height : 0});
         String shown = (b.caption != null ? "caption " + b.caption.height + " px" + (b.caption.back ? " with Back" : " without Back") + b.caption.style() : "no caption")
@@ -349,6 +350,7 @@ final class WindowBar {
                 return;
             }
             if (c.densityDpi != dpi) { handler.post(() -> { Bars b = TASKS.get(bars.task); if (b != null) update(b); }); return; }
+            if (this instanceof Caption) ((Caption) this).follow(c);
             Rect r = c.windowConfiguration.getBounds();
             if (r.width() == width && r.height() == taskHeight) return;
             width = r.width(); taskHeight = r.height();
@@ -666,6 +668,29 @@ final class WindowBar {
                 int flags = type == WindowInsets.Type.captionBar() ? InsetsSource.FLAG_FORCE_CONSUMING | InsetsSource.FLAG_FORCE_CONSUMING_OPAQUE_CAPTION_BAR : 0;
                 wct.addInsetsSource(i.token, OWNER, index, type, Insets.of(0, height, 0, 0), null, flags);
             }
+            // A non-resizable app below the caption: the task's app bounds without it, as WMShell's caption of such an app
+            // (DesktopModeCompatPolicy.shouldExcludeCaptionFromAppBounds), here whatever its target SDK: size compatibility
+            // scales the app into them, the caption never covers its picture (its insets would be scaled with it, R52)
+            if (i.isResizeable) return;
+            Rect r = i.configuration.windowConfiguration.getBounds();
+            appBounds = add ? new Rect(r.left, r.top + height, r.right, r.bottom) : null;
+            wct.setAppBounds(i.token, add ? appBounds : new Rect());
+            DesktopTasks.captionOver(bars.task, add ? height : 0);
+            D.log("window bar: task " + bars.task + ": " + (add ? "the app below the caption, app bounds " + appBounds.toShortString() : "app bounds the task's"));
+        }
+        Rect appBounds;   // a non-resizable app's below the caption (null: none)
+        /** the task's new bounds: its app bounds along with them (a resize of DesktopTasks sets both, others not) */
+        void follow(Configuration c) {
+            if (appBounds == null) return;
+            Rect r = c.windowConfiguration.getBounds(), want = new Rect(r.left, r.top + height, r.right, r.bottom);
+            if (want.equals(appBounds)) return;
+            ActivityManager.RunningTaskInfo i = DesktopTasks.task(bars.task);
+            if (i == null) return;
+            appBounds = want;
+            WindowContainerTransaction wct = new WindowContainerTransaction();
+            wct.setAppBounds(i.token, want);
+            Bar.apply(wct);
+            D.log("window bar: task " + bars.task + ": app bounds " + want.toShortString() + " below the caption");
         }
 
         private void ask(String what, String... args) {
@@ -949,6 +974,13 @@ final class WindowBar {
             }
             if (view != null) D.log("window bar: task " + bars.task + ": navigation bar with " + k);
         }
+    }
+
+    /** the caption's height in pixels at the task's density, before it is made (DesktopTasks.place) */
+    static int captionHeight(ActivityManager.RunningTaskInfo i) {
+        DesktopLook.Look l = DesktopLook.current();
+        float h = l.kind.isEmpty() ? dp(com.android.internal.policy.SystemBarUtils.getDesktopViewAppHeaderHeightId()) : l.height;
+        return Math.round(h * i.configuration.densityDpi / 160f);
     }
 
     /** a dimension of the framework in dp */

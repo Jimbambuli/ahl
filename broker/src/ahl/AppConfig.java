@@ -22,13 +22,15 @@ import java.util.concurrent.ConcurrentHashMap;
  *   window phone | phone-land | tablet | tablet-port: its window is a phone's or a tablet's screen, upright or across (a fixed
  *          size, the density of that screen; DesktopTasks.profile); not set: a window of the desktop, any size
  *   fullscreen  1: its window was fullscreen when it went, it starts so (unless remember is off)
- *   remember    off: its window's size, place and fullscreen are not remembered (on by default)
+ *   remember    off: its window's size and fullscreen are not remembered (on by default)
+ *   place       off: its window's place is not remembered (on by default; only under KDE: DesktopTasks.keepsPlace)
  *   session     the desktop's session of its windows (xdg-session-management: their place); not a setting
  *   menu   off: no desktop entry is made when it is installed
  *   offered  1: its desktop entry was offered in this installation (DesktopEntries: once per installation); not a setting
  * An app removed with its data (PackageEvents) takes its keys along; uninstall -k (its data kept) keeps them.
  *   bar    the window bar: back (the world's bar with a back button), system (the desktop's decoration), nav (the desktop's and
- *          a navigation bar); not set: the starter's own setting, the default of all apps (else back). A value kept from before
+ *          a navigation bar); not set: the starter's own setting, the default of all apps (else system, owner's decision
+ *          20.12.2026; a value chosen before stays). A value kept from before
  *          (aosp, the caption of AOSP's desktop mode, an option no more) reads as not set
  *   background  1, for the starter itself: the broker stays when nothing is left to do, and starts with the desktop session
  *   logs        verbose, for the starter itself: every line in the logs (D.verbose), at once
@@ -126,10 +128,10 @@ final class AppConfig {
         return v;
     }
 
-    /** The window bar of pkg's windows: its own, else the starter's (the default of all apps), else back. */
+    /** The window bar of pkg's windows: its own, else the starter's (the default of all apps), else the desktop's (system). */
     static String bar(String pkg) {
         String own = ownBar(pkg), all = ownBar(STARTER);
-        return own != null ? own : all != null ? all : "back";
+        return own != null ? own : all != null ? all : "system";
     }
     /** pkg's own window bar, null: none (or one kept from before that is no option any more) */
     private static String ownBar(String pkg) {
@@ -161,7 +163,7 @@ final class AppConfig {
             case "size": ok = v.matches("[1-9]\\d{1,3}x[1-9]\\d{1,3}"); break;
             case "window": ok = v.equals("phone") || v.equals("phone-land") || v.equals("tablet") || v.equals("tablet-port"); break;
             case "fullscreen": ok = v.equals("1"); break;
-            case "remember": ok = v.equals("off"); break;
+            case "remember": case "place": ok = v.equals("off"); break;
             case "menu": ok = v.equals("off"); break;
             case "bar": ok = v.equals("back") || v.equals("system") || v.equals("nav"); break;
             case "backswipe": ok = v.equals("1") && pkg.equals(STARTER); break;
@@ -297,7 +299,7 @@ final class AppConfig {
             switch (method) {
                 case "get": {
                     Bundle r = new Bundle();
-                    for (String n : new String[] {"mouse", "gestures", "debug", "size", "window", "fullscreen", "remember", "menu", "bar", "background", "backswipe", "backkey", "downloads", "documents", "splash", "logs"}) r.putString(n, n.equals("bar") ? ownBar(pkg) : n.equals("backkey") ? (pkg.equals(STARTER) ? backKey() : null) : get(pkg, n));
+                    for (String n : new String[] {"mouse", "gestures", "debug", "size", "window", "fullscreen", "remember", "place", "menu", "bar", "background", "backswipe", "backkey", "downloads", "documents", "splash", "logs"}) r.putString(n, n.equals("bar") ? ownBar(pkg) : n.equals("backkey") ? (pkg.equals(STARTER) ? backKey() : null) : get(pkg, n));
                     Boolean e = DesktopEntries.has(pkg);
                     if (e != null) r.putBoolean("menu_entry", e);
                     r.putString("label", a.loadLabel(pm).toString());
@@ -321,8 +323,9 @@ final class AppConfig {
                     }
                     if (x.containsKey("logs")) { logs(false); return null; }   // at once
                     // the app's next window takes them; "remember off" forgets what is remembered
-                    if (x.containsKey("window") || x.containsKey("fullscreen") || x.containsKey("remember")) {
-                        if ("off".equals(x.getString("remember"))) { put(pkg, "size", null); put(pkg, "fullscreen", null); put(pkg, "session", null); }
+                    if (x.containsKey("window") || x.containsKey("fullscreen") || x.containsKey("remember") || x.containsKey("place")) {
+                        if ("off".equals(x.getString("remember"))) { put(pkg, "size", null); put(pkg, "fullscreen", null); }
+                        if ("off".equals(x.getString("place"))) put(pkg, "session", null);
                         return null;
                     }
                     if (x.containsKey("background") || x.containsKey("downloads") || x.containsKey("documents") || x.containsKey("splash")) return null;   // the world's, from its next start

@@ -430,7 +430,10 @@ case $C in
     task() { grep -oE "hwc3-wayland: task [0-9]+: app $1 " $O/logcat.txt | head -1 | awk '{print $3}' | tr -d :; }
     shown() { for i in $(seq 300); do t=$(task $1); [ -n "$t" ] && grep -qsE "hwc3-wayland: -> broker: shown $t\$" $O/logcat.txt && break; sleep 0.1; done; }
     app $A/gamepad.apk io.github.jimbambuli.ahl.gamepad; shown io.github.jimbambuli.ahl.gamepad
-    app $A/hello.apk io.github.jimbambuli.ahl.hello; shown io.github.jimbambuli.ahl.hello
+    # hello with the window bar back (the user's choice): the world's caption; gamepad has the default (system)
+    sh package install -S $(stat -c %s $A/hello.apk) < $A/hello.apk >> $O/install.txt 2>&1
+    timeout 60 bash $B/box.sh am cmd config put io.github.jimbambuli.ahl.hello bar back > $O/bar.txt 2>&1
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.hello/.Main >> $O/start.txt 2>&1; shown io.github.jimbambuli.ahl.hello
     t=$(task io.github.jimbambuli.ahl.gamepad)
     sh activity task resize $t 0 0 600 700 > $O/resize.txt 2>&1
     for i in $(seq 100); do grep -qsE "hwc3-wayland: task $t at 0,0 600x700" $O/logcat.txt && break; sleep 0.1; done

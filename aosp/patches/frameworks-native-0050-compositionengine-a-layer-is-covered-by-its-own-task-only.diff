@@ -1,0 +1,67 @@
+CompositionEngine: a layer is covered by the opaque layers of its own task only
+
+AHL's composer shows each task as a window of its own on the desktop, wherever the
+desktop puts it; on Android's display the tasks may overlap. A layer that an opaque
+layer of another task covers on the display had an empty visible region and got
+no composer layer: its window lost it (the caption of a window under another one,
+empty until the task came to the front). A layer is covered by the opaque layers
+of its own task (the generic metadata TaskId; layers of no task by those of no
+task) only.
+
+diff --git a/services/surfaceflinger/CompositionEngine/include/compositionengine/Output.h b/services/surfaceflinger/CompositionEngine/include/compositionengine/Output.h
+--- a/services/surfaceflinger/CompositionEngine/include/compositionengine/Output.h
++++ b/services/surfaceflinger/CompositionEngine/include/compositionengine/Output.h
+@@ -20,6 +20,7 @@
+ #include <ftl/optional.h>
+ #include <cstdint>
+ #include <iterator>
++#include <map>
+ #include <optional>
+ #include <string>
+ #include <type_traits>
+@@ -154,6 +155,9 @@
+         Region aboveCoveredLayers;
+         // The region of the output which is opaquely covered by layers
+         Region aboveOpaqueLayers;
++        // ... by the layers of each task (its id, the generic metadata org.chromium.arc.V1_0.TaskId;
++        // empty: no task): what covers a layer, where each task is a window of its own
++        std::map<std::vector<uint8_t>, Region> aboveOpaqueLayersOfTask;
+         // The region of the output which should be considered dirty
+         Region dirtyRegion;
+         // The region of the output which is covered by layers, excluding display overlays. This
+diff --git a/services/surfaceflinger/CompositionEngine/src/Output.cpp b/services/surfaceflinger/CompositionEngine/src/Output.cpp
+--- a/services/surfaceflinger/CompositionEngine/src/Output.cpp
++++ b/services/surfaceflinger/CompositionEngine/src/Output.cpp
+@@ -710,8 +710,14 @@
+         coverage.aboveCoveredLayersExcludingOverlays->orSelf(visibleRegion);
+     }
+ 
+-    // subtract the opaque region covered by the layers above us
+-    visibleRegion.subtractSelf(coverage.aboveOpaqueLayers);
++    // subtract the opaque region covered by the layers above us: of its own task only where the
++    // composer shows each task as a window of its own (the desktop's windows of AHL: a layer that
++    // another task covers on the display is not covered in its window)
++    const auto task = layerFEState->metadata.find("org.chromium.arc.V1_0.TaskId");
++    Region& aboveOpaque = coverage.aboveOpaqueLayersOfTask[task != layerFEState->metadata.end()
++                                                                  ? task->second.value
++                                                                  : std::vector<uint8_t>{}];
++    visibleRegion.subtractSelf(aboveOpaque);
+ 
+     if (visibleRegion.isEmpty()) {
+         return;
+@@ -756,13 +762,14 @@
+         const Region oldExposed = oldVisibleRegion - oldCoveredRegion;
+         dirty = (visibleRegion & oldCoveredRegion) | (newExposed - oldExposed);
+     }
+-    dirty.subtractSelf(coverage.aboveOpaqueLayers);
++    dirty.subtractSelf(aboveOpaque);
+ 
+     // accumulate to the screen dirty region
+     coverage.dirtyRegion.orSelf(dirty);
+ 
+     // Update accumAboveOpaqueLayers for next (lower) layer
+     coverage.aboveOpaqueLayers.orSelf(opaqueRegion);
++    aboveOpaque.orSelf(opaqueRegion);
+ 
+     // Compute the visible non-transparent region
+     Region visibleNonTransparentRegion = visibleRegion.subtract(transparentRegion);

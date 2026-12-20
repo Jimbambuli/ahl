@@ -71,8 +71,9 @@ struct dma_buf_export_sync_file {
 namespace aidl::android::hardware::graphics::composer3::impl {
 namespace {
 
-// a task without layers for this long is hidden, not between two of its frames: Android hides a living task (an opaque task
-// above it fills the display, TaskFragment.getVisibility; moved to the back), or removes it ("removed" comes then)
+// a task without layers for this long is hidden, not between two of its frames: Android hides a living task (moved to the
+// back, the home screen in front), or removes it ("removed" comes then). Other tasks above it on the display do not hide it:
+// SurfaceFlinger covers a layer by its own task's only (frameworks-native-0050, owner's decision 20.12.2026)
 constexpr int64_t kGoneAfterNs = 500000000;
 // a task with layers waits for the broker's word on it (ahl.DesktopTasks tells "app" or "home" as soon as Android knows the
 // task's kind, and every task when the bridge connects); none in this time is an error in the log, the task stays without a
@@ -4117,6 +4118,7 @@ void State::loop() {
                 ALOGI("hwc3-wayland: the broker's desktop tasks %s (they tell every task now)%s", tasksPath.c_str(),
                       icons != nullptr ? "" : "; the compositor has no xdg-toplevel-icon-v1: a window shows the icon the desktop has for its app id");
                 tell("scale %ld", std::lround(scale * 120));   // the desktop's scale, in 1/120 (as wp_fractional_scale_v1)
+                tell("decorations %s", decorations != nullptr ? "server" : "none");   // (none: every window decorates itself)
                 outsideTold = true;   // (as if told: the broker's focus is Android's own at its connection)
             }
             if (inputFd < 0 && (inputFd = connectUnix(inputPath, SOCK_SEQPACKET)) >= 0) {
