@@ -463,12 +463,13 @@ reaches `/usr` as before. `/run/host/fonts` (the host's fonts, SF1) stays, as be
   (freeform, 75 % of the display). Sized by the user, WindowManager keeps the app's own size and scales it into the window,
   letterboxed (size compatibility mode); the input follows the scale. `config_supportsNonResizableMultiWindow` 1: also on
   a display under 600 dp. Started again, such an app gets the size its window had last as its own (no scaling; owner's
-  decision of 20.12.2026, round R55): the task has it before the app's first frame. Under the world's caption a scaled app
-  lies below the caption: WindowManager keeps a scaled app's insets in its own pixels (the caption covered the top of a
-  smaller game, R52), so while the task's size is not the app's own, the task's app bounds end below the caption, as
-  WMShell's caption of such an app (`shouldExcludeCaptionFromAppBounds`, there for apps before SDK 35: an app of SDK 35
-  and later takes the task's bounds as its size, so at its own size its app bounds stay the task's and its insets keep it
-  below the caption, not scaled).
+  decision of 20.12.2026, round R55): the task has it before the app's first frame. Between the world's bars a scaled app
+  begins right below the caption and ends at the navigation bar: WindowManager gives a scaled app the bars' insets in its
+  own pixels (the caption covered the top of a smaller game, R52; with the app below the caption they left a band, R55),
+  so while the task's size is not the app's own, the task's app bounds lie between the bars, as WMShell's caption of such
+  an app (`shouldExcludeCaptionFromAppBounds`, there for apps before SDK 35), and the bars' insets are not the app's
+  (`ahl.WindowBar.fit`, round R58). At its own size the app bounds stay the task's and the insets keep the app between
+  the bars, not scaled (an app of SDK 35 and later takes the task's bounds as its size).
 - Fullscreen: F11 in a window (the key is the desktop's) and the desktop's own (KWin's window menu). Android's immersive
   mode stays the app's.
 - Per app (AHL Settings, App details "Window"): a phone's or a tablet's screen, upright or across (412 x 732 or

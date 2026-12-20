@@ -399,14 +399,12 @@ final class DesktopTasks {
     // a non-resizable app's own size (px): its task's when place is done, before its first frame, as WindowManager keeps it
     // (size compatibility)
     private static final java.util.Map<Integer, int[]> own = new java.util.concurrent.ConcurrentHashMap<>();
-    /** the own size of the task's non-resizable app (W, H), null: none known */
-    static int[] ownSize(int id) { return own.get(id); }
-    /** the app bounds of a non-resizable app's task at bounds b under the world's caption of cap px (WindowBar.Caption): the
-     *  task's own (empty) at the app's own size, else the task's below the caption; null: no such app or caption */
-    static Rect appBounds(int id, Rect b, int cap) {
+    /** the app bounds of a non-resizable app's task at bounds b with the world's caption and navigation bar of bars px
+     *  (WindowBar.fit): the task's own (empty) at the app's own size or without bars, else the task's between them; null: no such app */
+    static Rect appBounds(int id, Rect b, int[] bars) {
         int[] a = own.get(id);
-        if (a == null || cap <= 0) return null;
-        return b.width() == a[0] && b.height() == a[1] ? new Rect() : new Rect(b.left, b.top + cap, b.right, b.bottom);
+        if (a == null) return null;
+        return bars[0] + bars[1] == 0 || b.width() == a[0] && b.height() == a[1] ? new Rect() : new Rect(b.left, b.top + bars[0], b.right, b.bottom - bars[1]);
     }
 
     /** the app's windows are remembered (size, fullscreen): AppConfig remember, on unless "off" */
@@ -918,10 +916,11 @@ final class DesktopTasks {
         // its content twice then, seen where the desktop draws it translucent while it is resized (pendency 3al)
         android.window.WindowContainerTransaction wct = new android.window.WindowContainerTransaction();
         wct.setBounds(me.token, to);
-        Rect ab = appBounds(id, to, WindowBar.heights(id)[0]);   // (a non-resizable app below the world's caption: WindowBar)
-        if (ab != null) wct.setAppBounds(me.token, ab);
-        try { atm.getWindowOrganizerController().applyTransaction(wct); }
-        catch (android.os.RemoteException e) { throw e.rethrowAsRuntimeException(); }
+        synchronized (WindowBar.FIT) {
+            if (own.containsKey(id)) WindowBar.fit(wct, id, me.token, to);   // (a non-resizable app between the world's bars)
+            try { atm.getWindowOrganizerController().applyTransaction(wct); }
+            catch (android.os.RemoteException e) { throw e.rethrowAsRuntimeException(); }
+        }
         // the task has the size: the bridge may tell the desktop's next one while the app draws this one, so the task follows
         // a drag with each of the desktop's frames, not every second one (pendency R4 2: the app's frame came two of the
         // desktop's frames after its size, the next size only then)
