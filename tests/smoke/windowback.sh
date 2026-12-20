@@ -43,12 +43,18 @@ look() { if [ $C = kwin ]; then local b=${1:-222,224,226} f=${2:-35,38,41} b2=${
   else printf '%s\n' "org.freedesktop.appearance color-scheme u ${1:-0}" "org.gnome.desktop.interface font-name s ${2:-Adwaita Sans 11}" \
       "org.gnome.desktop.wm.preferences button-layout s appmenu:minimize,close"; fi > $O/look.new
   [ -n "$LOOKX" ] && printf '%s\n' "$LOOKX" >> $O/look.new; mv $O/look.new $O/look.txt; }   # LOOKX: lines more
+# the compositor gets its CPU share first, as in window.sh
+UR=/run/user/$(id -u); MS=()
+if env XDG_RUNTIME_DIR=$UR DBUS_SESSION_BUS_ADDRESS=unix:path=$UR/bus systemd-run --user --scope -q -p CPUWeight=1000 true > /dev/null 2>&1; then
+  MS=(env XDG_RUNTIME_DIR=$UR DBUS_SESSION_BUS_ADDRESS=unix:path=$UR/bus systemd-run --user --scope -q -p CPUWeight=1000 -p CollectMode=inactive-or-failed
+    env XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS); fi
 if [ $C = kwin ]; then
-  QT_LOGGING_RULES="kwin_core.debug=true" KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen --socket ahlwin --width 1600 --height 1400 > $O/kwin.log 2>&1 & KP=$!
+  QT_LOGGING_RULES="kwin_core.debug=true" KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 "${MS[@]}" kwin_wayland --virtual --no-lockscreen --socket ahlwin --width 1600 --height 1400 > $O/kwin.log 2>&1 & KP=$!
 else
-  MUTTER_DEBUG=focus,prefs GSETTINGS_BACKEND=keyfile mutter --headless --wayland --no-x11 --wayland-display ahlwin --virtual-monitor 1600x1400@60 > $O/kwin.log 2>&1 & KP=$!
+  MUTTER_DEBUG=focus,prefs GSETTINGS_BACKEND=keyfile "${MS[@]}" mutter --headless --wayland --no-x11 --wayland-display ahlwin --virtual-monitor 1600x1400@60 > $O/kwin.log 2>&1 & KP=$!
 fi
 for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlwin ] && break; sleep 0.2; done
+echo "$C pid $KP nice $(ps -o ni= -p $KP) cgroup $(cat /proc/$KP/cgroup 2>/dev/null) cpu.weight $(cat /sys/fs/cgroup$(sed -n 's/^0:://p' /proc/$KP/cgroup 2>/dev/null)/cpu.weight 2>/dev/null)" > $O/compositor.txt
 export WAYLAND_DISPLAY=ahlwin
 look; AHL_FAKE_LOOK=$O/look.txt python3 -I $B/portalfake.py $O/none > $O/portal.log 2>&1 & PP=$!
 SB=(bwrap --unshare-pid --unshare-ipc --die-with-parent --cap-drop ALL --tmpfs / --dev /dev --tmpfs /dev/shm --proc /proc --ro-bind /usr /usr
@@ -61,7 +67,7 @@ BUSP=$(sed -n 's/^unix:path=\([^,]*\).*/\1/p' <<< "$DBUS_SESSION_BUS_ADDRESS"); 
 setsid nice -n 19 "${SB[@]}" bash -c 'bash /app/ahl/broker/device-world.sh & w=$!
   for i in $(seq 300); do [ -S /dev/socket/logdr ] && break; sleep 0.1; done
   env -i /system/bin/logcat -b all > '$O'/logcat.txt 2>&1 &
-  for i in $(seq 1800); do [ -e '$O'/done ] && break; kill -0 $w || break; sleep 0.1; done
+  for i in $(seq '$(( ${AHL_PART_LIMIT:-180} * 10 ))'); do [ -e '$O'/done ] && break; kill -0 $w || break; sleep 0.1; done
   for p in /proc/[0-9]*; do [ "$(readlink $p/exe)" = /app/ahl/device/system/bin/app_process64 ] && tr "\0" " " < $p/cmdline | grep -q "ahl.D broker" \
     && grep -oE "/usr/[^ ]+[.](ttf|otf|ttc)$" $p/maps | LC_ALL=C sort -u > '$O'/broker-fonts.txt; done   # the host fonts the broker has mapped
   kill $w; wait $w' > $O/broker.log 2>&1 & BW=$!
@@ -171,11 +177,14 @@ swipe $((X + W - 4)) $((Y + Hh / 2)) -1; waitfor "HELLO back invoked task $T1" 5
 swipe $((X + W / 2 - 60)) $((Y + Hh / 2)) 1; sleep 1; B7=$(n "HELLO back invoked task $T1")   # in the middle: hello's
 shell config put $S backswipe > $O/swipe-2.txt 2>&1; bwait "desktop back: swipe off" 10
 
-# pendency 3al (KWin's translucency while resizing): a slow drag of the band, screenshots meanwhile; hello's colour at 50 %
+# pendency 3al (KWin's translucency while resizing): a slow drag of the band, screenshots meanwhile; hello's colour at 50 %;
+# the button stays down until the last screenshot (fakein until), the first after the effect's fade from the press (mark)
 if [ $C = kwin ]; then
-  x=$((X + W + 6)); y=$((Y + Hh / 2)); a=(abs $x $y sleep 300 btn 272 1 sleep 100); for i in $(seq 70); do a+=(abs $((x + 2 * i)) $y sleep 50); done
-  $F "${a[@]}" sleep 300 btn 272 0 sleep 300 & FP=$!   # 3.5 s of drag; the effect's fade (250 ms) is over after 0.9 s
-  sleep 0.9; for i in $(seq 8); do spectacle -b -n -f -o $O/shot-drag$i.png > /dev/null 2>&1; date +%s.%N >> $O/drag.t; done; wait $FP
+  rm -f $O/drag.down $O/drag.shot
+  x=$((X + W + 6)); y=$((Y + Hh / 2)); a=(abs $x $y sleep 300 btn 272 1 sleep 100 mark $O/drag.down); for i in $(seq 70); do a+=(abs $((x + 2 * i)) $y sleep 50); done
+  $F "${a[@]}" until $O/drag.shot 60000 sleep 300 btn 272 0 sleep 300 & FP=$!
+  for i in $(seq 100); do [ -e $O/drag.down ] && break; sleep 0.1; done
+  sleep 0.5; for i in $(seq 8); do spectacle -b -n -f -o $O/shot-drag$i.png > /dev/null 2>&1; date +%s.%N >> $O/drag.t; done; touch $O/drag.shot; wait $FP
   for i in $(seq 8); do echo "drag$i $(px drag$i $((X + W / 4)) $((Y + Hh / 2)))"; done > $O/drag.txt
 fi
 

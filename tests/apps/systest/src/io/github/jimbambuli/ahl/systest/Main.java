@@ -968,6 +968,8 @@ public class Main extends Activity {
         // the request released: no request needs the network any more, it goes; a new request brings it back
         cm.unregisterNetworkCallback(cb);
         Network gone = lost.poll(10, java.util.concurrent.TimeUnit.SECONDS);
+        // the lost network leaves getAllNetworks a moment after onLost
+        for (int i = 0; i < 100 && gone != null && java.util.Arrays.asList(cm.getAllNetworks()).contains(gone); i++) Thread.sleep(100);
         log("multinet released wifi lost " + w.equals(gone) + " networks " + kinds(cm));
         cb = wifiRequest(cm, got);
         Network w2 = got.poll(10, java.util.concurrent.TimeUnit.SECONDS);

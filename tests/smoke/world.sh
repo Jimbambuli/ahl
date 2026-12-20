@@ -32,6 +32,15 @@ world_init() {   # TREE OUTDIR [desktop] -- ARGS (the script's, for its new star
   ok=0; : > $O/summary.txt; rm -f $O/done $O/shot-*.png; L=$O/logcat.txt
 }
 
+# world_prio: WP, a command prefix giving the desktop's stand-ins (KWin, PipeWire, test cameras) their CPU share first, as window.sh
+world_prio() {
+  local ur=/run/user/$(id -u); WP=()
+  [ -n "$WPOK" ] || { env XDG_RUNTIME_DIR=$ur DBUS_SESSION_BUS_ADDRESS=unix:path=$ur/bus systemd-run --user --scope -q -p CPUWeight=1000 true > /dev/null 2>&1 && WPOK=yes || WPOK=no; }
+  [ $WPOK = yes ] && WP=(env XDG_RUNTIME_DIR=$ur DBUS_SESSION_BUS_ADDRESS=unix:path=$ur/bus systemd-run --user --scope -q -p CPUWeight=1000
+    -p CollectMode=inactive-or-failed env XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS)
+  return 0
+}
+
 world_pipewire() {   # [libcamera DIR]: a private PipeWire in the test's runtime directory (no device monitors), its default sink a
   # null sink "out"; for the world: world_start --setenv AHL_PIPEWIRE $XDG_RUNTIME_DIR/pipewire-0. It ends in world_stop.
   # libcamera DIR: WirePlumber's libcamera monitor too, on libcamera's virtual pipeline handler alone with its configuration
@@ -45,11 +54,11 @@ world_pipewire() {   # [libcamera DIR]: a private PipeWire in the test's runtime
   mkdir -p $XDG_RUNTIME_DIR/pw/wireplumber/wireplumber.conf.d
   echo "wireplumber.profiles = { main = { monitor.alsa = disabled, monitor.alsa-midi = disabled, monitor.bluez = disabled,
   monitor.bluez-midi = disabled, monitor.v4l2 = disabled, monitor.libcamera = $lc } }" > $XDG_RUNTIME_DIR/pw/wireplumber/wireplumber.conf.d/90-ahl.conf
-  export PIPEWIRE_RUNTIME_DIR=$XDG_RUNTIME_DIR PULSE_RUNTIME_PATH=$XDG_RUNTIME_DIR/pulse; unset PIPEWIRE_REMOTE
-  pipewire > $O/pipewire.log 2>&1 & PWS=$!
+  export PIPEWIRE_RUNTIME_DIR=$XDG_RUNTIME_DIR PULSE_RUNTIME_PATH=$XDG_RUNTIME_DIR/pulse; unset PIPEWIRE_REMOTE; world_prio
+  "${WP[@]}" pipewire > $O/pipewire.log 2>&1 & PWS=$!
   for i in $(seq 100); do [ -S $XDG_RUNTIME_DIR/pipewire-0 ] && break; sleep 0.1; done
-  XDG_CONFIG_HOME=$XDG_RUNTIME_DIR/pw LIBCAMERA_PIPELINES_MATCH_LIST=virtual $bw wireplumber > $O/wireplumber.log 2>&1 & PWS="$PWS $!"
-  pipewire-pulse > $O/pipewire-pulse.log 2>&1 & PWS="$PWS $!"
+  XDG_CONFIG_HOME=$XDG_RUNTIME_DIR/pw LIBCAMERA_PIPELINES_MATCH_LIST=virtual "${WP[@]}" $bw wireplumber > $O/wireplumber.log 2>&1 & PWS="$PWS $!"
+  "${WP[@]}" pipewire-pulse > $O/pipewire-pulse.log 2>&1 & PWS="$PWS $!"
   for i in $(seq 100); do [ -S $XDG_RUNTIME_DIR/pulse/native ] && pactl info > /dev/null 2>&1 && break; sleep 0.1; done
   pactl load-module module-null-sink sink_name=out rate=48000 channels=2 > /dev/null; pactl set-default-sink out
 }
@@ -63,11 +72,11 @@ world_bus() {   # a session bus of the test's own with its socket in OUTDIR, whi
 }
 
 world_start() {   # [BWRAP-ARGS...]: the world (and the desktop session's KWin); returns when the broker serves; it ends after
-  # WORLD_MAX_S seconds at the latest (default 180)
+  # WORLD_MAX_S seconds at the latest (default: the part's bound AHL_PART_LIMIT, else 180)
   H=${WH:-$(mktemp -d /tmp/ahl-world.XXXXXX)}   # short: its sockets' paths have at most 108 bytes; WH: the data of a world before (a restart)
   if [ $WMODE = desktop ]; then
     # its log with KWin's decisions (activation, focus), as window.sh's
-    QT_LOGGING_RULES="kwin_core.debug=true" KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen --socket ahlworld --width 1600 --height 1400 > $O/kwin.log 2>&1 & KP=$!
+    world_prio; QT_LOGGING_RULES="kwin_core.debug=true" KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 "${WP[@]}" kwin_wayland --virtual --no-lockscreen --socket ahlworld --width 1600 --height 1400 > $O/kwin.log 2>&1 & KP=$!
     for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlworld ] && break; sleep 0.2; done
     export WAYLAND_DISPLAY=ahlworld
   fi
@@ -82,7 +91,7 @@ world_start() {   # [BWRAP-ARGS...]: the world (and the desktop session's KWin);
     for i in $(seq 300); do [ -S /dev/socket/logdr ] && break; sleep 0.1; done
     env -i /system/bin/logcat -b all > '$O'/logcat.txt 2>&1 &
     [ -z "$AHL_WORLD_IN" ] || $AHL_WORLD_IN &   # a part'"'"'s driver beside the broker (world_start --setenv AHL_WORLD_IN COMMAND)
-    for i in $(seq '$(( ${WORLD_MAX_S:-180} * 10 ))'); do [ -e '$O'/done ] && break; kill -0 $w || break; sleep 0.1; done
+    for i in $(seq '$(( ${WORLD_MAX_S:-${AHL_PART_LIMIT:-180}} * 10 ))'); do [ -e '$O'/done ] && break; kill -0 $w || break; sleep 0.1; done
     kill $w; wait $w' > $O/broker.log 2>&1 & BW=$!
   for i in $(seq 1200); do grep -q 'broker: serving /' $O/broker.log && break; kill -0 $BW 2>/dev/null || break; sleep 0.1; done
   export AHL_B=$B; . $B/layout.sh; ahl_layout $H; WL=$H/log

@@ -1,6 +1,8 @@
 // Test driver: injects pointer/keyboard input into the headless KWin via org_kde_kwin_fake_input.
-// usage: fakein CMD...   CMD = abs X Y | btn CODE 0/1 | key CODE 0/1 | axis VALUE | sleep MS | hold
+// usage: fakein CMD...   CMD = abs X Y | btn CODE 0/1 | key CODE 0/1 | axis VALUE | sleep MS | hold | mark PATH | until PATH MS
 // hold: stay connected until killed (KWin has a pointer, touch and keyboard on its seat only while a fake-input client is there)
+// mark PATH: creates PATH after a roundtrip; until PATH MS: waits for PATH (the test's steps meanwhile, not a fixed time)
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -49,6 +51,12 @@ int main(int argc, char **argv) {
         } else if (!strcmp(argv[i], "hold")) {
             while (wl_display_dispatch(dpy) != -1) {}
             return 0;
+        } else if (!strcmp(argv[i], "mark") && i + 1 < argc) {
+            wl_display_roundtrip(dpy); FILE *f = fopen(argv[i + 1], "w"); if (f) fclose(f); i += 1;
+        } else if (!strcmp(argv[i], "until") && i + 2 < argc) {
+            wl_display_roundtrip(dpy);
+            for (int32_t ms = atoi(argv[i + 2]); ms > 0 && access(argv[i + 1], F_OK) != 0; ms -= 20) usleep(20000);
+            i += 2;
         } else if (!strcmp(argv[i], "sleep") && i + 1 < argc) {
             wl_display_roundtrip(dpy); usleep(1000 * atoi(argv[i + 1])); i += 1;
         }

@@ -342,7 +342,9 @@ final class Modes {
         Cb c = new Cb();
         cm.openCamera(id, c, h);
         if (!c.opened.await(10, TimeUnit.SECONDS) || c.d == null) { log("FAIL hold: " + c.end); return; }
-        android.util.Size size = cm.getCameraCharacteristics(id).get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP).getOutputSizes(ImageFormat.YUV_420_888)[0];
+        CameraCharacteristics cc = cm.getCameraCharacteristics(id);   // before the camera may go
+        android.util.Size size = cc.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP).getOutputSizes(ImageFormat.YUV_420_888)[0];
+        Byte depth = cc.get(CameraCharacteristics.REQUEST_PIPELINE_MAX_DEPTH);
         ImageReader r = ImageReader.newInstance(size.getWidth(), size.getHeight(), ImageFormat.YUV_420_888, 3);
         AtomicInteger n = new AtomicInteger();
         r.setOnImageAvailableListener(x -> { Image i = x.acquireLatestImage(); if (i != null) { n.incrementAndGet(); i.close(); } }, h);
@@ -377,7 +379,8 @@ final class Modes {
         boolean ended = c.ended.await(20, TimeUnit.SECONDS);
         int at = n.get();
         Thread.sleep(1500);
-        log("held " + (ended ? c.end : "until the end") + " frames after " + (n.get() - at) + " ids " + Arrays.toString(cm.getCameraIdList()));
+        // frames of requests in flight may follow the disconnect (cameraservice drains after it tells the client)
+        log("held " + (ended ? c.end : "until the end") + " frames after " + (n.get() - at) + " in flight at most " + depth + " ids " + Arrays.toString(cm.getCameraIdList()));
         try { c.d.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW); log("device still usable"); } catch (Exception e) { log("device " + e.getClass().getSimpleName()); }
         if (what == 0) for (int i = 0; i < 100 && cm.getCameraIdList().length < 2; i++) Thread.sleep(100);   // the camera that comes is two
         if (what == 0) log("ids later " + Arrays.toString(cm.getCameraIdList()));
