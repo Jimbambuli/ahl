@@ -1,3 +1,10 @@
+DownloadReceiver: boot schedules only downloads without a job
+
+At boot every ready download was scheduled anew. Scheduling one whose job
+already runs (a download enqueued before the broadcast came) stops that job,
+and two threads then wrote the end of the same download. Skip downloads that
+have a pending job.
+
 diff --git a/src/com/android/providers/downloads/DownloadReceiver.java b/src/com/android/providers/downloads/DownloadReceiver.java
 --- a/src/com/android/providers/downloads/DownloadReceiver.java
 +++ b/src/com/android/providers/downloads/DownloadReceiver.java
@@ -9,14 +16,12 @@ diff --git a/src/com/android/providers/downloads/DownloadReceiver.java b/src/com
  import android.content.BroadcastReceiver;
  import android.content.ContentProviderClient;
  import android.content.ContentResolver;
-@@ -118,14 +119,18 @@
+@@ -118,14 +119,16 @@
          // Show any relevant notifications for completed downloads
          getDownloadNotifier(context).update();
  
 -        // Schedule all downloads that are ready
-+        // Schedule all downloads that are ready and have no job yet: scheduling one anew would
-+        // stop the job that runs it (a download enqueued before this broadcast came), and two
-+        // threads would then write the end of the same download
++        // Schedule all downloads that are ready and have no job yet: a new one would stop it
          final ContentResolver resolver = context.getContentResolver();
 +        final JobScheduler scheduler = context.getSystemService(JobScheduler.class);
          try (Cursor cursor = resolver.query(Downloads.Impl.ALL_DOWNLOADS_CONTENT_URI, null, null,

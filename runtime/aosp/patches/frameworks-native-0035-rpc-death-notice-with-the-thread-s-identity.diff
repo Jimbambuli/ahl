@@ -1,17 +1,21 @@
+libbinder: an RPC death notice runs with the thread's identity
+
+The peer is the caller of its transactions only. A death notice and a
+released reference run as with the kernel's binder (BR_DEAD_BINDER,
+BR_RELEASE): with the identity the thread has, the process' own outside a
+transaction. A service's recipient may ask for it (CameraService's client
+ends for its own pid).
+
 diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
 --- a/libs/binder/RpcState.cpp
 +++ b/libs/binder/RpcState.cpp
-@@ -1177,19 +1177,26 @@
+@@ -1166,18 +1166,22 @@
      const char* origSid = nullptr;
      const void* origServingSp = nullptr;
      const bool hasCaller = session->getCallerIdentity(&callerPid, &callerUid);
-+    // The peer is the caller of its transactions only. A death notice and a released reference run as with the
-+    // kernel's binder (IPCThreadState::executeCommand: BR_DEAD_BINDER, BR_RELEASE), with the identity the thread
-+    // has: the process' own outside a transaction (a service's recipient asks for it: CameraService's client ends
-+    // for its own pid).
++    // The peer is the caller of its transactions only, as with BR_DEAD_BINDER and BR_RELEASE.
 +    const bool isCall = hasCaller && command.command == RPC_COMMAND_TRANSACT;
      if (hasCaller) {
-         // known peer (RpcSession::setCallerIdentity): getCallingUid/Pid answer as for kernel binder
          kernelBinderState = IPCThreadState::self();
          origGuard = kernelBinderState->pushGetCallingSpGuard(nullptr);
 -        origIdentity = kernelBinderState->setRpcCallingIdentity(callerUid, callerPid, &origSid);

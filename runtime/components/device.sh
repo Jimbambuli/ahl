@@ -29,8 +29,15 @@ build() {
   local nb; nb=$( source $R/components/aosp.sh; cd $X && aosp_env && source build/envsetup.sh >/dev/null && lunch $LUNCH >/dev/null \
     && get_build_var BERBERIS_PRODUCT_PACKAGES_ARM64_TO_X86_64 ) && [ -n "$nb" ] || { echo "device: no native bridge packages in the product"; return 1; }
   mods="$mods $nb"
+  # the product's sounds, its PRODUCT_COPY_FILES into media/audio (frameworks/base/data/sounds/AllAudio.mk through
+  # aosp_product.mk): AudioService's sound effects (/product/media/audio/ui), the ringtones, notifications and alarms the
+  # product's properties name (ro.config.ringtone ...) and offer
+  local snd; snd=$( source $R/components/aosp.sh; cd $X && aosp_env && source build/envsetup.sh >/dev/null && lunch $LUNCH >/dev/null \
+    && get_build_var PRODUCT_COPY_FILES | tr ' ' '\n' | cut -d: -f2 | grep -E '^system/product/media/audio/' | sort -u ) && [ -n "$snd" ] \
+    || { echo "device: no sounds in the product"; return 1; }
+  mods="$mods $(echo "$snd" | sed 's#^#out/target/product/ahl_x86_64/#' | xargs)"
   ( source $R/components/aosp.sh; cd $X && aosp_env && source build/envsetup.sh >/dev/null && lunch $LUNCH >/dev/null \
-    && nice -n 19 ionice -c3 m -j$(aosp_jobs) $mods $HWC3 out/host/linux-x86/bin/linkerconfig deapexer debugfs_static fsck.erofs conv_linker_config out/host/linux-x86/bin/ahl_audio_hal out/host/linux-x86/bin/ahl_desktop_bridge out/host/linux-x86/bin/ahl_rpcbinder \
+    && nice -n 19 ionice -c3 m -j$(aosp_jobs) $mods $HWC3 out/host/linux-x86/bin/linkerconfig deapexer debugfs_static fsck.erofs conv_linker_config out/host/linux-x86/bin/ahl_audio_hal out/host/linux-x86/bin/ahl_desktop_bridge out/host/linux-x86/bin/ahl_rpcbinder ahl_camerabuf \
     && get_build_var PRODUCT_EXTRA_STUB_LIBRARIES > $OUT/.extra_stubs) > $LOG.m 2>&1 \
     || { tail -30 $LOG.m | grep -E 'FAILED|error' | head; return 1; }
   local PO=$X/out/target/product/ahl_x86_64 HX=$X/out/host/linux-x86 I=$X/out/soong/.intermediates rel=out/target/product/ahl_x86_64 f l
@@ -70,8 +77,8 @@ build() {
       [ -f $HX/lib64/$l ] && [ ! -f $OUT/host/lib64/$l ] && { cp $HX/lib64/$l $OUT/host/lib64/; more="$more $OUT/host/lib64/$l"; }; done; done
     todo=$more; done
   # test programs of the smoke parts (aosp/vendor/ahl/tests), not in the world's partitions: test/bin, which the Flatpak leaves out
-  # (ahl_rpcbinder: a host program, its libraries those of host/lib64)
-  mkdir -p $OUT/test/bin; cp $HX/bin/ahl_rpcbinder $OUT/test/bin/
+  # (ahl_rpcbinder: a host program, its libraries those of host/lib64; ahl_camerabuf: a vendor test, its libraries the world's)
+  mkdir -p $OUT/test/bin; cp $HX/bin/ahl_rpcbinder $PO/data/nativetest64/vendor/ahl_camerabuf/ahl_camerabuf $OUT/test/bin/
   # its init service and VINTF fragment, where the broker reads those of the world's HALs (ahl.Hals)
   mkdir -p $OUT/vendor/etc/init $OUT/vendor/etc/vintf/manifest
   cp $R/data/ahl_audio_hal.rc $R/data/ahl_audio_effect_hal.rc $OUT/vendor/etc/init/; cp $R/data/ahl_audio_hal.xml $R/data/ahl_audio_effect_hal.xml $OUT/vendor/etc/vintf/manifest/

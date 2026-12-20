@@ -1,12 +1,18 @@
+Program runner: the executable's path apart from argv[0]
+
+The program runner took the guest executable's path from argv[0], the name
+the program was called by, which need not be a path to it. Pass the path
+apart: binfmt_misc with the flag P gives the full path, then the caller's
+argv.
+
 diff --git a/program_runner/include/berberis/program_runner/program_runner.h b/program_runner/include/berberis/program_runner/program_runner.h
 --- a/program_runner/include/berberis/program_runner/program_runner.h
 +++ b/program_runner/include/berberis/program_runner/program_runner.h
-@@ -21,8 +21,11 @@
+@@ -21,8 +21,10 @@
  
  namespace berberis {
  
-+// Runs the guest executable at executable_path with the arguments argv (argv[0] is the name the program was called
-+// by, which need not be a path to it).
++// argv[0] is the name the program was called by, which need not be a path to it.
  bool Run(const char* vdso_path,
           const char* loader_path,
 +         const char* executable_path,

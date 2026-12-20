@@ -1,12 +1,17 @@
+VintfObject: boot check without the runtime info
+
+The system runs on the desktop's Linux kernel, which has no SELinux policy of
+Android's (kernel sepolicy version 0, or the desktop's own). Disable the runtime
+info check at boot like the kernel check; manifests and matrices are checked as
+before.
+
 diff --git a/core/jni/android_os_VintfObject.cpp b/core/jni/android_os_VintfObject.cpp
 --- a/core/jni/android_os_VintfObject.cpp
 +++ b/core/jni/android_os_VintfObject.cpp
-@@ -147,10 +147,12 @@
+@@ -147,10 +147,10 @@
      std::string error;
      // Use temporary VintfObject, not the shared instance, to release memory
      // after check.
-+    // AHL: without the runtime info, the kernel's: the device runs on the desktop's Linux kernel, which has no SELinux
-+    // policy of Android's (kernel sepolicy version 0, or the desktop's own); manifests and matrices are checked as before.
      int32_t status =
              VintfObject::Builder()
                      .build()

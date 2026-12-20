@@ -30,17 +30,21 @@ waitwin() { local i; for i in $(seq $(( $3 * 2 ))); do sv "$1" | grep -q "$2" &&
 # the starter's setup has ended: its directory of downloads (cache/setup-*) was there and is gone, or never came within 10 s
 setup_end() { local i seen=; for i in $(seq $(( $1 * 2 ))); do if ls -d $SDATA/cache/setup-* > /dev/null 2>&1; then seen=1; elif [ -n "$seen" ] || [ $i -gt 20 ]; then return 0; fi; sleep 0.5; done
   echo "timeout: setup still running" >> $O/drive.txt; return 1; }
-menu() { stap id/menu_button "$ST/.*MainActivity" && sleep 1.5 && stap "ListMenuItemView#$1" PopupWindow && waitwin "$ST/" id/alertTitle 10; }   # N: the main menu's entry (3 Get apps, 4 Set up microG): its question
+# aurora|microg: the setup's question, from the page of AHL Settings that has it (Apps: «Get apps», Google services: «Set up
+# microG»); in a narrow window a page lies over the list of pages: Back first
+setupq() { sv "$ST/" | awk '$3 == "id/page_pane" {p = $4} $3 == "id/list_pane" {l = $4} END {exit !(p != "" && p <= l + 8)}' && sh input keyevent 4 >> $O/drive.txt 2>&1
+  case $1 in aurora) stap id/page_apps "$ST/" && sleep 1 && stap id/get_apps "$ST/";; microg) stap id/page_google "$ST/" && sleep 1 && stap id/microg_setup "$ST/";; esac
+  waitwin "$ST/" id/alertTitle 10; }
 
 setup_steps() {
   local i v
   sh package list packages > $O/packages-before.txt 2>&1; third > $O/third-before.txt
-  waitwin "$ST/" id/menu_button 60
+  waitwin "$ST/" id/page_apps 60
   # «Get apps (Aurora Store)»: the question, yes
-  menu 3; sshot aurora-question; stap id/button1 "$ST/"; waitpkg $AU 180; setup_end 60
+  setupq aurora; sshot aurora-question; stap id/button1 "$ST/"; waitpkg $AU 180; setup_end 60
   sh package dump $AU > $O/package-aurora.txt 2>&1; sshot aurora-installed; third > $O/third-aurora.txt
   # «Set up microG…»: the question, yes; both packages, the companion first
-  menu 4; sshot microg-question; stap id/button1 "$ST/"; waitpkg $VEN 120; waitpkg $GMS 300; setup_end 60; third > $O/third-button.txt
+  setupq microg; sshot microg-question; stap id/button1 "$ST/"; waitpkg $VEN 120; waitpkg $GMS 300; setup_end 60; third > $O/third-button.txt
   # ahl --setup-microg: what is missing, here the companion again
   sh package uninstall $VEN > $O/uninstall-vending.txt 2>&1; third > $O/third-uninstalled.txt
   cli --setup-microg > $O/cli-setup-microg.txt 2>&1; echo "rc $?" >> $O/cli-setup-microg.txt
@@ -114,12 +118,12 @@ setup_checks() {
 # real downloads are «signed by someone else»: each setup ends, nothing is installed
 setup_neg_steps() {
   sh package list packages > $O/packages-before.txt 2>&1; third > $O/third-before.txt
-  waitwin "$ST/" id/menu_button 60
+  waitwin "$ST/" id/page_apps 60
   # screenshots while the setup runs and at its end (the starter's message stays for 2.75 s), then what is installed
   neg() { local i; for i in $(seq 40); do sshot $1-$i; ls -d $SDATA/cache/setup-* > /dev/null 2>&1 || [ $i -lt 3 ] || break; sleep 0.5; done; sshot $1-end
     setup_end 120; echo "$1: $(third)" >> $O/third-neg.txt; }
-  menu 3; stap id/button1 "$ST/"; neg aurora
-  menu 4; stap id/button1 "$ST/"; neg microg
+  setupq aurora; stap id/button1 "$ST/"; neg aurora
+  setupq microg; stap id/button1 "$ST/"; neg microg
   cli --setup-microg > $O/cli-setup-microg.txt 2>&1; echo "rc $?" >> $O/cli-setup-microg.txt; neg cli
   alog $ST | grep -a 'FATAL EXCEPTION' > $O/starter-fatal.txt; ls -la $SDATA/cache > $O/starter-cache.txt 2>&1
 }

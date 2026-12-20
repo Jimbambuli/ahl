@@ -1,13 +1,19 @@
+libbinder: an RPC session releases its binders on a thread of the Java VM
+
+What a session releases or tells when it ends may be Java's (JavaBBinder
+deletes its global reference, JavaDeathRecipient calls into Java). A thread
+that is not one of the Java VM's (a connection being set up, a thread of
+libbinder's own) is attached while it sends the obituaries and releases the
+binders.
+
 diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
 --- a/libs/binder/RpcState.cpp
 +++ b/libs/binder/RpcState.cpp
-@@ -96,6 +96,25 @@ struct ForwardedCaller {
+@@ -96,6 +96,23 @@ struct ForwardedCaller {
  };
  thread_local ForwardedCaller tForwardedCaller;
  
-+// While it lives, the thread is one of the Java VM's: what it releases or tells may be Java's (JavaBBinder deletes its
-+// global reference, JavaDeathRecipient calls into Java). A thread that is not one by itself (a connection that is being set
-+// up: RpcServer::establishConnection, a thread of our own) is attached meanwhile.
++// Attaches the thread to the Java VM while it lives, if it is not attached.
 +class JavaVmThread {
 +public:
 +    JavaVmThread() : mVm(isThreadAttachedToJVM() ? nullptr : getJavaVM()) {
@@ -27,10 +33,10 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
  class RpcForwarder;
  std::mutex& gForwardersMutex = *new std::mutex;
  auto& gForwarders = *new std::map<const IBinder*, wp<RpcForwarder>>;       // remote binder -> its forwarder
-@@ -136,13 +155,10 @@ public:
+@@ -130,13 +128,10 @@ public:
      void obituary(const sp<RpcSession>& session) {
          std::thread([s = session, self = sp<RpcForwarder>::fromExisting(this)]() mutable {
-             // a broken session ends here: its death recipients and what it held may be Java's
+             // A broken session ends here: its death recipients may be Java's.
 -            JNIEnv* env;
 -            JavaVM* vm = isThreadAttachedToJVM() ? nullptr : getJavaVM();
 -            if (vm != nullptr && vm->AttachCurrentThread(&env, nullptr) != JNI_OK) vm = nullptr;
@@ -42,17 +48,16 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
          }).detach();
      }
      ~RpcForwarder() override {
-@@ -477,6 +493,9 @@ status_t RpcState::sendObituaries(const sp<RpcSession>& session) {
+@@ -477,6 +491,8 @@ status_t RpcState::sendObituaries(const sp<RpcSession>& session) {
      // we hold the strong references. remoteBinder() returns a raw pointer.
      // Send the obituaries and drop the strong pointers outside of the lock so
      // the destructors and the onBinderDied calls are not done while locked.
-+    // AHL: Both on a thread of the Java VM (JavaVmThread, before the binders: they go first). Another thread that ends the
-+    // session at the same time may have released the node's references meanwhile (clear): then the last one is here.
++    // Before the binders, which go first: the last reference may be here.
 +    std::optional<JavaVmThread> java;
      std::vector<sp<IBinder>> remoteBinders;
      for (const auto& [_, binderNode] : mNodeForAddress) {
          if (auto binder = binderNode.binder.promote()) {
-@@ -484,6 +503,7 @@ status_t RpcState::sendObituaries(const sp<RpcSession>& session) {
+@@ -484,6 +500,7 @@ status_t RpcState::sendObituaries(const sp<RpcSession>& session) {
          }
      }
      _l.unlock();
@@ -60,12 +65,10 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
  
      for (const auto& binder : remoteBinders) {
          if (binder->remoteBinder() &&
-@@ -538,6 +558,9 @@ void RpcState::clear(RpcMutexUniqueLock nodeLock) {
+@@ -538,6 +555,7 @@ void RpcState::clear(RpcMutexUniqueLock nodeLock) {
      mNodeForAddress.clear(); // RpcState isn't reusable, but for future/explicit
  
      nodeLock.unlock();
-+    // AHL: The binders are released on this thread, whichever ends the session, as one of the
-+    // Java VM's (JavaVmThread).
 +    JavaVmThread java;
      temp.clear(); // explicit
  }

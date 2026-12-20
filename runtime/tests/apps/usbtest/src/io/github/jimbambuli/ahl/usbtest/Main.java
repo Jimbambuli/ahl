@@ -25,11 +25,14 @@ import java.util.concurrent.TimeUnit;
  *                    configurations, interfaces, endpoints)
  *    watch           ACTION_USB_DEVICE_ATTACHED and _DETACHED from now on
  *    request:VVVV:PPPP   requestPermission of the device, the answer (its PendingIntent's) within 60 s, with the device it names
+ *    ask:VVVV:PPPP   requestPermission of the device without waiting: a PendingIntent of its own (number N, from 1); each
+ *                    answer that comes is a line "answer N VVVV:PPPP granted B"
  *    has:VVVV:PPPP   hasPermission
  *    open:VVVV:PPPP  openDevice: its descriptors through the connection's file descriptor (getRawDescriptors), the serial number
  *    N               N ms */
 public class Main extends Activity {
-    static final String TAG = "usbtest", ACTION = "io.github.jimbambuli.ahl.usbtest.PERMISSION";
+    static final String TAG = "usbtest", ACTION = "io.github.jimbambuli.ahl.usbtest.PERMISSION", ASK = "io.github.jimbambuli.ahl.usbtest.ASK";
+    static int asks;
     static UsbManager um;
     static final LinkedBlockingQueue<Intent> answers = new LinkedBlockingQueue<>();
     static final LinkedBlockingQueue<String> work = new LinkedBlockingQueue<>();
@@ -60,6 +63,11 @@ public class Main extends Activity {
         app.registerReceiver(new BroadcastReceiver() {
             @Override public void onReceive(Context c, Intent i) { answers.add(i); }
         }, new IntentFilter(ACTION), Context.RECEIVER_NOT_EXPORTED);
+        app.registerReceiver(new BroadcastReceiver() {
+            @Override public void onReceive(Context c, Intent i) {
+                out("answer " + i.getIntExtra("n", 0) + " " + i.getStringExtra("device") + " granted " + i.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false));
+            }
+        }, new IntentFilter(ASK), Context.RECEIVER_NOT_EXPORTED);
         Thread t = new Thread(() -> { for (;;) { try { run(work.take()); } catch (Throwable e) { out("FAILED " + Log.getStackTraceString(e)); } } }, "usbtest");
         t.setDaemon(true); t.start();
         queue(getIntent());
@@ -105,6 +113,14 @@ public class Main extends Activity {
                 if (r == null) { out("permission " + a[1] + " no answer"); break; }
                 UsbDevice e = r.getParcelableExtra(UsbManager.EXTRA_DEVICE, UsbDevice.class);
                 out("permission " + a[1] + " granted " + r.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false) + " device " + (e == null ? "null" : fmt(e)));
+                break;
+            }
+            case "ask": {
+                if (d == null) { out("ask " + a[1] + " no device"); break; }
+                int n = ++asks;
+                um.requestPermission(d, PendingIntent.getBroadcast(this, n, new Intent(ASK).setPackage(getPackageName()).putExtra("n", n).putExtra("device", a[1]),
+                        PendingIntent.FLAG_MUTABLE));
+                out("asked " + n + " " + a[1]);
                 break;
             }
             case "has": out("has " + a[1] + " " + (d == null ? "no device" : um.hasPermission(d))); break;

@@ -1,3 +1,11 @@
+libmeminfo: memory statistics from a descriptor of smaps
+
+A reader that the kernel does not let open /proc/<pid>/smaps can be handed a
+descriptor the process opened of its own /proc/self/smaps. ForEachVmaFromFd,
+SmapsOrRollupFromFd and ExtractAndroidHeapStatsFromFd read the same
+statistics from such a descriptor, from its start, leaving its offset as it
+is.
+
 diff --git a/androidprocheaps.cpp b/androidprocheaps.cpp
 --- a/androidprocheaps.cpp
 +++ b/androidprocheaps.cpp
@@ -37,13 +45,12 @@ diff --git a/androidprocheaps.cpp b/androidprocheaps.cpp
 diff --git a/include/meminfo/androidprocheaps.h b/include/meminfo/androidprocheaps.h
 --- a/include/meminfo/androidprocheaps.h
 +++ b/include/meminfo/androidprocheaps.h
-@@ -89,5 +89,9 @@ bool ExtractAndroidHeapStats(int pid, AndroidHeapStats* stats, bool* foundSwapPs
+@@ -89,5 +89,8 @@ bool ExtractAndroidHeapStats(int pid, AndroidHeapStats* stats, bool* foundSwapPs
  
  bool ExtractAndroidHeapStatsFromFile(const std::string& path, AndroidHeapStats* stats,
                                       bool* foundSwapPss);
 +
-+// The same from a descriptor of a file in the format of /proc/<pid>/smaps (ForEachVmaFromFd): one a
-+// process opened of its own /proc/self/smaps, for a reader the kernel does not let open that path.
++// The same from a descriptor of a file in the format of /proc/<pid>/smaps.
 +bool ExtractAndroidHeapStatsFromFd(int fd, AndroidHeapStats* stats, bool* foundSwapPss);
  }  // namespace meminfo
  }  // namespace android
@@ -54,8 +61,8 @@ diff --git a/include/meminfo/procmeminfo.h b/include/meminfo/procmeminfo.h
  bool ForEachVmaFromFile(const std::string& path, const VmaCallback& callback,
                          bool read_smaps_fields = true);
  
-+// The same as ForEachVmaFromFile, from a descriptor of such a file, read from its start
-+// (pread: its offset stays as it is). Returns 'false' if it cannot be read or is empty.
++// The same as ForEachVmaFromFile, from a descriptor of such a file, read from its start.
++// Returns 'false' if it cannot be read or is empty.
 +bool ForEachVmaFromFd(int fd, const VmaCallback& callback, bool read_smaps_fields = true);
 +
  // Returns if the kernel supports /proc/<pid>/smaps_rollup. Assumes that the
@@ -65,8 +72,8 @@ diff --git a/include/meminfo/procmeminfo.h b/include/meminfo/procmeminfo.h
  // or /proc/<pid>/smaps_rollup
  bool SmapsOrRollupFromFile(const std::string& path, MemUsage* stats);
  
-+// The same as SmapsOrRollupFromFile, from a descriptor of such a file, read from its start
-+// (pread: its offset stays as it is). Returns 'false' if it cannot be read or is empty.
++// The same as SmapsOrRollupFromFile, from a descriptor of such a file, read from its start.
++// Returns 'false' if it cannot be read or is empty.
 +bool SmapsOrRollupFromFd(int fd, MemUsage* stats);
 +
  // Same as ProcMemInfo::SmapsOrRollupPss but reads the statistics directly
@@ -75,7 +82,7 @@ diff --git a/include/meminfo/procmeminfo.h b/include/meminfo/procmeminfo.h
 diff --git a/procmeminfo.cpp b/procmeminfo.cpp
 --- a/procmeminfo.cpp
 +++ b/procmeminfo.cpp
-@@ -579,20 +579,36 @@ bool ProcMemInfo::ReadVmaStats(int pagemap_fd, Vma& vma, bool get_wss, bool use_
+@@ -579,20 +579,34 @@ bool ProcMemInfo::ReadVmaStats(int pagemap_fd, Vma& vma, bool get_wss, bool use_
      return true;
  }
  
@@ -85,9 +92,7 @@ diff --git a/procmeminfo.cpp b/procmeminfo.cpp
 -    auto fp = std::unique_ptr<FILE, decltype(&fclose)>{fopen(path.c_str(), "re"), fclose};
 -    if (fp == nullptr) {
 -        return false;
-+// The content of the file fd is open on, read from its start with pread (the descriptor's offset stays as it is, for
-+// other readers of it), as a stream on content; nullptr where it cannot be read or is empty (a process' smaps after the
-+// process ended).
++// The file's content from its start, with pread: the descriptor's offset stays for other readers.
 +static std::unique_ptr<FILE, decltype(&fclose)> OpenFromStart(int fd, std::string* content) {
 +    char buf[16384];
 +    for (off64_t at = 0;;) {
@@ -119,7 +124,7 @@ diff --git a/procmeminfo.cpp b/procmeminfo.cpp
          // Make sure the line buffer terminates like a C string for ReadMapFile
          line[line_len] = '\0';
  
-@@ -651,6 +667,25 @@ bool ForEachVmaFromFile(const std::string& path, const VmaCallback& callback,
+@@ -651,6 +665,25 @@ bool ForEachVmaFromFile(const std::string& path, const VmaCallback& callback,
      return true;
  }
  
@@ -145,7 +150,7 @@ diff --git a/procmeminfo.cpp b/procmeminfo.cpp
  enum smaps_rollup_support { UNTRIED, SUPPORTED, UNSUPPORTED };
  
  static std::atomic<smaps_rollup_support> g_rollup_support = UNTRIED;
-@@ -675,16 +710,11 @@ bool IsSmapsRollupSupported() {
+@@ -675,16 +708,11 @@ bool IsSmapsRollupSupported() {
      return true;
  }
  
@@ -164,7 +169,7 @@ diff --git a/procmeminfo.cpp b/procmeminfo.cpp
          switch (line[0]) {
              case 'P':
                  if (strncmp(line, "Pss:", 4) == 0) {
-@@ -722,6 +752,23 @@ bool SmapsOrRollupFromFile(const std::string& path, MemUsage* stats) {
+@@ -722,6 +750,23 @@ bool SmapsOrRollupFromFile(const std::string& path, MemUsage* stats) {
      return true;
  }
  

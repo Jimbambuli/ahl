@@ -1,5 +1,15 @@
+ActivityManager: pids as the caller names them
+
+An app runs in a pid namespace of its own and names processes and threads by
+their numbers there (Process.myPid(), Process.myTid()), while the system server
+has the numbers of the parent namespace. Translate pids and tids that an app
+passes in or gets back (getProcessMemoryInfo, getProcessPss,
+setRenderThread, getRunningAppProcesses, getMyMemoryState). PidNamespaces
+reads the numbers from /proc/PID/status (NSpid), since /proc/PID/ns/pid of an
+app process is not readable for the system server.
+
 diff --git a/services/core/java/com/android/server/am/ActivityManagerService.java b/services/core/java/com/android/server/am/ActivityManagerService.java
-index e74c966..5b827c4 100644
+index e74c966..8fab6c7 100644
 --- a/services/core/java/com/android/server/am/ActivityManagerService.java
 +++ b/services/core/java/com/android/server/am/ActivityManagerService.java
 @@ -4009,6 +4009,7 @@ public class ActivityManagerService extends IActivityManager.Stub
@@ -26,7 +36,7 @@ index e74c966..5b827c4 100644
                  // ensure the tid belongs to the process
                  if (!isThreadInProcess(pid, tid)) {
                      throw new IllegalArgumentException(
-@@ -10116,11 +10119,16 @@ public class ActivityManagerService extends IActivityManager.Stub
+@@ -10116,11 +10119,15 @@ public class ActivityManagerService extends IActivityManager.Stub
          final boolean allUids = mAtmInternal.isGetTasksAllowed(
                  "getRunningAppProcesses", Binder.getCallingPid(), callingUid);
  
@@ -37,23 +47,20 @@ index e74c966..5b827c4 100644
 +            r = mProcessList.getRunningAppProcessesLOSP(allUsers, userId, allUids,
                      callingUid, clientTargetSdk);
          }
-+        // AHL: the pids as the caller names them (PidNamespaces.pidSeenBy)
 +        final int callingPid = Binder.getCallingPid();
 +        for (int i = 0; r != null && i < r.size(); i++) r.get(i).pid = PidNamespaces.pidSeenBy(callingPid, r.get(i).pid);
 +        return r;
      }
  
      @Override
-@@ -10422,8 +10430,34 @@ public class ActivityManagerService extends IActivityManager.Stub
+@@ -10422,8 +10429,29 @@ public class ActivityManagerService extends IActivityManager.Stub
                  mProcessList.fillInProcMemInfoLOSP(proc, outState, clientTargetSdk);
              }
          }
-+        // AHL: its pid as the caller names it (PidNamespaces.pidSeenBy)
 +        outState.pid = PidNamespaces.pidSeenBy(Binder.getCallingPid(), outState.pid);
-+    }
-+
-+    // AHL: the processes PIDS of the caller's pid namespace as this process sees them (PidNamespaces.pidSeenBy, inverse; only processes
-+    // of the system's record are named): a number that names none of them stays as it is
+     }
+ 
++    // Pids of the caller's pid namespace as this process sees them; one of no known process stays.
 +    private int[] pidsOfCaller(int caller, int[] pids) {
 +        if (pids == null || caller == MY_PID) return pids;
 +        final int[] c = PidNamespaces.nsPids("/proc/" + caller + "/status");
@@ -64,41 +71,33 @@ index e74c966..5b827c4 100644
 +            known = new int[mPidsSelfLocked.size()];
 +            for (int i = 0; i < known.length; i++) known[i] = mPidsSelfLocked.keyAt(i);
 +        }
++        final android.util.SparseIntArray seen = PidNamespaces.seenBy(caller, known);
 +        for (int i = 0; i < r.length; i++) {
-+            for (int k : known) {
-+                if (PidNamespaces.pidSeenBy(caller, k) == pids[i]) {
-+                    r[i] = k;
-+                    break;
-+                }
-+            }
++            final int k = seen.get(pids[i], -1);
++            if (k > 0) r[i] = k;
 +        }
 +        return r;
-     }
- 
++    }
++
 +
      @Override
      public @MemFactor int getMemoryTrimLevel() {
          enforceNotIsolatedCaller("getMyMemoryState");
 diff --git a/services/core/java/com/android/server/am/PidNamespaces.java b/services/core/java/com/android/server/am/PidNamespaces.java
 new file mode 100644
-index 0000000..7ebaacf
+index 0000000..4d913e1
 --- /dev/null
 +++ b/services/core/java/com/android/server/am/PidNamespaces.java
-@@ -0,0 +1,91 @@
+@@ -0,0 +1,97 @@
 +package com.android.server.am;
 +
 +import android.os.Process;
 +
-+/**
-+ * AHL: an app runs in a pid namespace of its own and names processes and threads by their numbers there (Process.myPid(),
-+ * Process.myTid()); the system server has the numbers of its own namespace, the parent of the apps' (AHL draft 8.3 §5: the
-+ * translation where a pid or tid is an argument or a result). From /proc alone, for the system services that take or give
-+ * an app's pids and tids.
-+ */
++/** Pids and tids between the system's pid namespace and an app's own one, from /proc. */
 +public final class PidNamespaces {
 +    private PidNamespaces() {}
 +
-+    // /proc/PID/status "NSpid:": a process' numbers from this process' namespace inwards, the last one its own namespace's
++    // NSpid of a status file: the numbers from this namespace inwards.
 +    static int[] nsPids(String status) {
 +        final android.os.StrictMode.ThreadPolicy policy = android.os.StrictMode.allowThreadDiskReads();
 +        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader(status))) {
@@ -117,9 +116,8 @@ index 0000000..7ebaacf
 +        return null;
 +    }
 +
-+    // AHL: the first process of the pid namespace process PID is in (its number there is 1), as this process sees it;
-+    // -1 for this process' own namespace or no such process. From /proc/PID/status alone ("NSpid:", "PPid:"): its
-+    // namespace link (/proc/PID/ns/pid) is not readable here for an app's process, which is not dumpable.
++    // Pid 1 of the namespace of pid, -1 for this namespace or no such process.
++    // /proc/PID/ns/pid of an app process is not readable here (not dumpable).
 +    private static int namespaceInit(int pid) {
 +        for (int p = pid, depth = 0; p > 0; ) {
 +            final int[] n = nsPids("/proc/" + p + "/status");
@@ -145,8 +143,7 @@ index 0000000..7ebaacf
 +        return -1;
 +    }
 +
-+    // AHL: the number process PID (as this process sees it) has in the pid namespace of process CALLER: the same where the
-+    // caller shares this process' namespace, its own namespace's where both are in one, else 0 (no process there).
++    // The number of pid in the caller's pid namespace, 0 if it is not in there.
 +    public static int pidSeenBy(int caller, int pid) {
 +        if (pid <= 0 || caller == Process.myPid()) return pid;
 +        final int[] c = nsPids("/proc/" + caller + "/status");
@@ -157,8 +154,7 @@ index 0000000..7ebaacf
 +        return p[p.length - 1];
 +    }
 +
-+    // AHL: thread TID as process PID (as this process sees it) names it in its own pid namespace, as this process sees it;
-+    // TID itself if the process has no such thread
++    // The thread that process pid names tid in its own namespace, else tid.
 +    public static int threadOfCaller(int pid, int tid) {
 +        final int[] c = nsPids("/proc/" + pid + "/status");
 +        if (c == null || c.length < 2) return tid;
@@ -170,9 +166,23 @@ index 0000000..7ebaacf
 +        return tid;
 +    }
 +
-+    // AHL: the number process PID (as this process sees it) has in its own (innermost) pid namespace
 +    public static int innerPid(int pid) {
 +        final int[] n = nsPids("/proc/" + pid + "/status");
 +        return n == null ? pid : n[n.length - 1];
++    }
++
++    // pidSeenBy for many pids: number in the caller's namespace -> pid here.
++    static android.util.SparseIntArray seenBy(int caller, int[] known) {
++        final android.util.SparseIntArray r = new android.util.SparseIntArray();
++        final int[] c = nsPids("/proc/" + caller + "/status");
++        final int init = c == null || c.length < 2 ? -1 : namespaceInit(caller);
++        if (init < 0) return r;
++        for (int k : known) {
++            if (k <= 0) continue;
++            final int[] p = nsPids("/proc/" + k + "/status");
++            if (p == null || p.length != c.length || namespaceInit(k) != init) continue;
++            if (r.indexOfKey(p[p.length - 1]) < 0) r.put(p[p.length - 1], k);
++        }
++        return r;
 +    }
 +}

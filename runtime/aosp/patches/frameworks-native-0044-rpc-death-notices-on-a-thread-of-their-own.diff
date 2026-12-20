@@ -1,15 +1,24 @@
+libbinder: RPC death notices on a thread of their own
+
+The death recipients of an ended session were told on the thread that found
+the end, which may be in a call whose caller holds its locks. A recipient
+that takes another lock deadlocked with a thread holding that one
+(system_server: WindowManagerService's lock over a call to a window of an
+app that died). Tell them on a thread of their own, as kernel binder tells
+them on a thread of the pool (BR_DEAD_BINDER); the ending thread does not
+wait for them.
+
 diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
 --- a/libs/binder/RpcState.cpp
 +++ b/libs/binder/RpcState.cpp
-@@ -495,7 +495,6 @@
+@@ -495,6 +495,4 @@
      // the destructors and the onBinderDied calls are not done while locked.
-     // AHL: Both on a thread of the Java VM (JavaVmThread, before the binders: they go first). Another thread that ends the
-     // session at the same time may have released the node's references meanwhile (clear): then the last one is here.
+-    // Before the binders, which go first: the last reference may be here.
 -    std::optional<JavaVmThread> java;
      std::vector<sp<IBinder>> remoteBinders;
      for (const auto& [_, binderNode] : mNodeForAddress) {
          if (auto binder = binderNode.binder.promote()) {
-@@ -503,14 +502,24 @@
+@@ -503,14 +501,19 @@
          }
      }
      _l.unlock();
@@ -20,12 +29,7 @@ diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
 -        if (binder->remoteBinder() &&
 -            binder->remoteBinder()->getPrivateAccessor().rpcSession() == session) {
 -            binder->remoteBinder()->sendObituary();
-+    // AHL: The death recipients are told on a thread of their own, as the kernel's binder tells them on a thread of the
-+    // process' pool (BR_DEAD_BINDER), never on the thread that finds the session's end: that may be one in a call
-+    // (rpcSend, handleRpcError) whose caller holds its locks, and a recipient that takes another lock deadlocks with a
-+    // thread that holds that one and waits for the caller's (system_server: WindowManagerService's lock over a call to
-+    // a window of an app that died, ActivityManagerService's AppDeathRecipient). Nor does a thread that ends the session
-+    // wait for them (RpcServer::shutdown waits for the session's threads).
++    // Not on the thread that finds the end, whose caller may hold its locks, as BR_DEAD_BINDER.
 +    std::thread([s = session, binders = std::move(remoteBinders)]() mutable {
 +        JavaVmThread java;
 +        for (const auto& binder : binders) {

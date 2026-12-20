@@ -55,18 +55,51 @@ sync_manifest() {
 }
 # Bring the tree to "HEAD + our series" per project, rewriting only files that differ (keeps mtimes -> no needless rebuild).
 # Projects another branch's series patched ($X-patched-projects, kept on the build machine) go back to HEAD.
+# A file a patch adds is untracked in the tree: $X-series-added ("PROJECT<tab>BLOB<tab>PATH" each, kept on the build machine)
+# holds those the last applied series wrote. One that has left the series (its patch or its whole project dropped) and is not
+# in the project's HEAD either is removed while it is as the series wrote it, so a reused tree is the tree a fresh checkout
+# gets; one changed by hand is a conflict: nothing is written, apply_series fails. Other untracked files are not ours and stay.
 apply_series() {
-  local p
+  local p f blob path g idx diff added=$X-series-added new=$X-series-added.$$ conflict= gone=
+  local -A IDX=()
+  local projects=$(awk '{print $1}' $R/aosp/patches/series | sort -u)
+  # the series into a temporary index per project; what it adds (not in HEAD) with its blob
+  : > $new
+  for p in $projects; do
+    idx=$(mktemp) g="git -C $X/$p"; IDX[$p]=$idx
+    GIT_INDEX_FILE=$idx $g read-tree HEAD \
+      && GIT_INDEX_FILE=$idx $g apply --cached $(awk -v p=$p -v d=$R/aosp/patches '$1==p {print d "/" $2}' $R/aosp/patches/series) \
+      || { echo "patch: the series does not apply to $p"; rm -f ${IDX[@]} $new; return 1; }
+    GIT_INDEX_FILE=$idx $g -c core.quotePath=false diff-index --cached --no-renames --diff-filter=A HEAD \
+      | awk -F'\t' -v p=$p '{split($1, m, " "); print p "\t" m[4] "\t" $2}' >> $new
+  done
+  # the files of the last series that are not in this one
+  while IFS=$'\t' read -r p blob path; do
+    grep -q -x -F "$p"$'\t'"$blob"$'\t'"$path" $new && continue                        # still added, the same
+    cut -f1,3 $new | grep -q -x -F "$p"$'\t'"$path" && continue                         # still added, another content: rewritten below
+    [ -f "$X/$p/$path" ] || continue
+    git -C $X/$p cat-file -e "HEAD:$path" 2> /dev/null && continue                     # in HEAD now: HEAD's file (below, or the reset)
+    if [ "$(git -C $X/$p hash-object -- "$path")" = "$blob" ]; then gone+="$p"$'\t'"$path"$'\n'
+    else conflict+="  $p/$path"$'\n'; fi
+  done < <(cat $added 2> /dev/null || true)
+  if [ -n "$conflict" ]; then
+    echo "patch: conflict: files of a former series changed by hand (their patch is no longer in the series; keep or remove them by hand):"
+    printf '%s' "$conflict"; rm -f ${IDX[@]} $new; return 1
+  fi
+  while IFS=$'\t' read -r p path; do
+    [ -n "$p" ] || continue
+    echo "patch: remove $p: $path (no longer in the series)"; rm -f -- "$X/$p/$path"
+    [ "${path%/*}" = "$path" ] || (cd $X/$p && rmdir -p --ignore-fail-on-non-empty -- "${path%/*}")
+  done <<< "$gone"
+  mv $new $added
   { awk '{print $1}' $R/aosp/patches/series; cat $X-patched-projects 2>/dev/null || true; } | sort -u > $X-patched-projects.$$
   mv $X-patched-projects.$$ $X-patched-projects
-  for p in $(awk '{print $1}' $R/aosp/patches/series | sort -u | comm -13 - $X-patched-projects); do
+  for p in $(comm -13 <(echo "$projects") $X-patched-projects); do
     if [ -n "$(git -C $X/$p status --porcelain --untracked-files=no)" ]; then echo "patch: reset $p"; git -C $X/$p checkout -- .; fi
   done
-  for p in $(awk '{print $1}' $R/aosp/patches/series | sort -u); do
-    local idx=$(mktemp) g="git -C $X/$p"
-    GIT_INDEX_FILE=$idx $g read-tree HEAD
-    GIT_INDEX_FILE=$idx $g apply --cached $(awk -v p=$p -v d=$R/aosp/patches '$1==p {print d "/" $2}' $R/aosp/patches/series)
-    local diff=$(GIT_INDEX_FILE=$idx $g diff --name-only)
+  for p in $projects; do
+    idx=${IDX[$p]} g="git -C $X/$p"
+    diff=$(GIT_INDEX_FILE=$idx $g diff --name-only)
     [ -n "$diff" ] && { echo "patch: rewrite $p: $diff"; GIT_INDEX_FILE=$idx $g checkout-index -f -- $diff; }
     rm -f $idx
   done

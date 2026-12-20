@@ -329,6 +329,7 @@ final class AppConfig {
                     Boolean e = DesktopEntries.has(pkg);
                     if (e != null) r.putBoolean("menu_entry", e);
                     r.putString("label", a.loadLabel(pm).toString());
+                    if (pkg.equals(STARTER)) r.putString("autostart", Autostart.state());   // AHL Settings' pages Privacy, Desktop integration
                     r.putBoolean("preparing", false);   // no compilation at install here (pm.dexopt.install=skip)
                     return r;
                 }

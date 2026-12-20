@@ -1,3 +1,10 @@
+inputflinger: the wheel of a touch screen with a mouse tool
+
+A touch screen with a mouse tool and a wheel (an absolute mouse) reported no
+scrolling. Accumulate REL_WHEEL and REL_HWHEEL and send ACTION_SCROLL at the
+position of the device's one pointer, hovering or touching, as a mouse's
+wheel scrolls at the cursor.
+
 diff --git a/services/inputflinger/reader/mapper/TouchInputMapper.cpp b/services/inputflinger/reader/mapper/TouchInputMapper.cpp
 --- a/services/inputflinger/reader/mapper/TouchInputMapper.cpp
 +++ b/services/inputflinger/reader/mapper/TouchInputMapper.cpp
@@ -18,11 +25,10 @@ diff --git a/services/inputflinger/reader/mapper/TouchInputMapper.cpp b/services
      mTouchButtonAccumulator.process(rawEvent);
  
      std::list<NotifyArgs> out;
-@@ -1334,6 +1337,11 @@
+@@ -1334,6 +1337,10 @@
                                           mTouchButtonAccumulator.getButtonState() |
                                                   mCursorButtonAccumulator.getButtonState());
  
-+    // Sync the wheel: a device with a mouse tool and a wheel (an absolute mouse) scrolls where its pointer is.
 +    next.rawVScroll = mCursorScrollAccumulator.getRelativeVWheel();
 +    next.rawHScroll = mCursorScrollAccumulator.getRelativeHWheel();
 +    mCursorScrollAccumulator.finishSync();
@@ -30,7 +36,7 @@ diff --git a/services/inputflinger/reader/mapper/TouchInputMapper.cpp b/services
      // Sync touch
      syncTouch(when, &next);
  
-@@ -1488,6 +1496,7 @@
+@@ -1488,6 +1495,7 @@
          out += dispatchHoverExit(when, readTime, policyFlags);
          out += dispatchTouches(when, readTime, policyFlags);
          out += dispatchHoverEnterAndMove(when, readTime, policyFlags);
@@ -38,14 +44,13 @@ diff --git a/services/inputflinger/reader/mapper/TouchInputMapper.cpp b/services
          out += dispatchButtonPress(when, readTime, policyFlags);
      }
  
-@@ -2002,6 +2011,26 @@
+@@ -2002,6 +2010,25 @@
      return out;
  }
  
 +std::list<NotifyArgs> TouchInputMapper::dispatchScroll(nsecs_t when, nsecs_t readTime,
 +                                                       uint32_t policyFlags) {
-+    // A wheel scrolls at the position of the device's one pointer, hovering or touching, as a mouse's
-+    // wheel does at the cursor (CursorInputMapper). Without a pointer there is no position to scroll at.
++    // At the position of the device's one pointer, as a mouse's wheel at the cursor.
 +    std::list<NotifyArgs> out;
 +    const float vscroll = mCurrentRawState.rawVScroll, hscroll = mCurrentRawState.rawHScroll;
 +    const CookedPointerData& cooked = mCurrentCookedState.cookedPointerData;

@@ -1,14 +1,19 @@
+Process: uid of a process as recorded at its start
+
+The kernel reports the uid of a process' sandbox (the desktop user's, or the
+one uid all the system's packages share), not the Android uid it was started
+for. Let the process that starts them, the system server, answer
+getUidForPid() from its record of each start; without a record the kernel's
+answer stands.
+
 diff --git a/core/java/android/os/Process.java b/core/java/android/os/Process.java
-25:import android.annotation.Nullable;
 --- a/core/java/android/os/Process.java
 +++ b/core/java/android/os/Process.java
-@@ -1056,6 +1056,16 @@
+@@ -1056,6 +1056,14 @@
       */
      @UnsupportedAppUsage
      public static final int getUidForPid(int pid) {
-+        // AHL: the kernel reports the uid of a process' sandbox, the desktop user's or the one uid
-+        // all the system's packages share, not the Android uid the process was started for. The
-+        // process that starts them, the system server, answers from its record of each start.
++        // The kernel's uid is the sandbox's, not the one the process was started for.
 +        final java.util.function.IntUnaryOperator recorded = sRecordedUidOfPid;
 +        if (recorded != null) {
 +            final int uid = recorded.applyAsInt(pid);
@@ -19,16 +24,14 @@ diff --git a/core/java/android/os/Process.java b/core/java/android/os/Process.ja
          String[] procStatusLabels = { "Uid:" };
          long[] procStatusValues = new long[1];
          procStatusValues[0] = -1;
-@@ -1063,6 +1073,19 @@
+@@ -1063,6 +1071,17 @@
          return (int) procStatusValues[0];
      }
  
 +    private static volatile java.util.function.IntUnaryOperator sRecordedUidOfPid;
 +
 +    /**
-+     * AHL: the uid of a process this process started, for {@link #getUidForPid}: the record answers
-+     * a pid with the uid the process was started for, or -1 for a process it has no record of
-+     * (then the kernel's answer stands).
++     * Sets the record that {@link #getUidForPid} asks first: the uid a pid was started for, or -1.
 +     *
 +     * @hide
 +     */

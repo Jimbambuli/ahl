@@ -1,35 +1,22 @@
 WindowManager: a trusted overlay of a window of no task
 
-A system's dialog of no task (a crash or ANR dialog) that a composer shows as a window of its own, beside the tasks' windows
-of a desktop, has no frame where the compositor leaves the frame to the window (GNOME's Mutter has no server-side
-decorations). The window bar the host draws for a task's window is a task's overlay (addTrustedTaskOverlay); a window of no
-task has no such API: WindowContainer.addTrustedOverlay is the package's.
-
-WindowManagerInternal.addTrustedWindowOverlay(layerId, overlay) and removeTrustedWindowOverlay add one to the window whose
-surface is the layer of that id. The overlay's host lies on the window's surface (WindowContainer's, as a task's overlay on
-the task's), above the window's content and child windows; that surface is a container and crops nothing, so the overlay
-may lie above the window's frame (the content's surface, a buffer's layer, would crop it to the buffer). The window's
-surface carries the window's type from its start, as its content's surface does: SurfaceFlinger's layers of the overlay
-are the window's for a composer that knows a window by the layer that carries its type (frameworks-native-0022: the
-outermost one). The overlay hears the window's configuration and insets as a task's overlay does. It answers the window's
-frame in the surface's coordinates (the surface's insets around it, a dialog's shadow), so the host places the overlay at
-the frame. Nothing changes for a system that does not call it but the type on the windows' surfaces.
+A system dialog of no task (a crash or ANR dialog) that a composer shows as a
+window of its own has no frame where the compositor leaves decorations to the
+client, and only tasks have trusted overlays for one. addTrustedWindowOverlay()
+adds one to the window whose surface is the layer of that id, above its
+content, and returns the window's frame. The window's surface carries the
+window's type, so the overlay's layers count as the window's.
 
 diff --git a/services/core/java/com/android/server/wm/WindowManagerInternal.java b/services/core/java/com/android/server/wm/WindowManagerInternal.java
 --- a/services/core/java/com/android/server/wm/WindowManagerInternal.java
 +++ b/services/core/java/com/android/server/wm/WindowManagerInternal.java
-@@ -1099,6 +1099,23 @@ public abstract class WindowManagerInternal {
+@@ -1099,6 +1099,18 @@ public abstract class WindowManagerInternal {
      public abstract void removeTrustedTaskOverlay(int taskId,
              SurfaceControlViewHost.SurfacePackage overlay);
  
 +    /**
-+     * Adds an overlay to the window whose surface is the layer of that id ({@link SurfaceControl#getLayerId} of the
-+     * window's surface, the container of its content's surface and its child windows, which carries the window's type): a
-+     * child of that surface, above the window's content and in its coordinates, so SurfaceFlinger's layers of the overlay
-+     * are the window's (a composer that shows a window of no task, a system dialog, as a window of its own shows the
-+     * overlay in it). The window's surface crops nothing: the overlay may lie outside the content (above its frame). The
-+     * overlay hears the window's configuration and insets as a task's overlay ({@link #addTrustedTaskOverlay}); it goes
-+     * with the window.
++     * Adds an overlay to the window whose surface is the layer of that id, above the window's
++     * content and child windows, like {@link #addTrustedTaskOverlay} for a task.
 +     *
 +     * @return the window's frame in the surface's coordinates (its surface insets around it)
 +     */
@@ -45,7 +32,7 @@ diff --git a/services/core/java/com/android/server/wm/WindowManagerInternal.java
 diff --git a/services/core/java/com/android/server/wm/WindowManagerService.java b/services/core/java/com/android/server/wm/WindowManagerService.java
 --- a/services/core/java/com/android/server/wm/WindowManagerService.java
 +++ b/services/core/java/com/android/server/wm/WindowManagerService.java
-@@ -8949,6 +8949,53 @@ public class WindowManagerService extends IWindowManager.Stub
+@@ -8949,6 +8949,50 @@ public class WindowManagerService extends IWindowManager.Stub
              }
          }
  
@@ -62,8 +49,6 @@ diff --git a/services/core/java/com/android/server/wm/WindowManagerService.java 
 +                if (win == null) {
 +                    throw new IllegalArgumentException("no window with the layer " + layerId);
 +                }
-+                // on the window's surface (its container, which crops nothing), above its content's surface and its
-+                // child windows (assignChildLayers): its layers are the window's
 +                win.addTrustedOverlay(overlay, win);
 +                final SurfaceControl.Transaction t = mTransactionFactory.get();
 +                win.mOverlayHost.setLayer(t, Integer.MAX_VALUE);
@@ -90,7 +75,6 @@ diff --git a/services/core/java/com/android/server/wm/WindowManagerService.java 
 +            }
 +        }
 +
-+        /** the window whose surface is the layer of that id, null: none */
 +        private WindowState windowOfLayer(int layerId) {
 +            return mRoot.getWindow(w -> w.getSurfaceControl() != null
 +                    && w.getSurfaceControl().getLayerId() == layerId);
@@ -110,12 +94,11 @@ diff --git a/services/core/java/com/android/server/wm/WindowState.java b/service
  import static android.view.SurfaceControl.Transaction;
  import static android.view.ViewTreeObserver.InternalInsetsInfo.TOUCHABLE_INSETS_CONTENT;
  import static android.view.ViewTreeObserver.InternalInsetsInfo.TOUCHABLE_INSETS_FRAME;
-@@ -1151,6 +1152,9 @@ class WindowState extends WindowContainer<WindowState> implements WindowManagerP
+@@ -1151,6 +1152,8 @@ class WindowState extends WindowContainer<WindowState> implements WindowManagerP
  
      @Override
      void setInitialSurfaceControlProperties(SurfaceControl.Builder b) {
-+        // the window's type on its surface as well, not only on its content's (WindowSurfaceController), from the
-+        // surface's start: the layers of the window's overlays (addTrustedWindowOverlay), siblings of its content, carry it
++        // Also on the container, for the layers of the window's overlays.
 +        b.setMetadata(METADATA_WINDOW_TYPE, mAttrs.type);
          super.setInitialSurfaceControlProperties(b);
          getPendingTransaction().setTrustedOverlay(mSurfaceControl, isWindowTrustedOverlay());

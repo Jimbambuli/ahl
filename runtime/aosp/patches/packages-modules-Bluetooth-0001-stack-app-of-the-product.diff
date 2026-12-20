@@ -1,13 +1,19 @@
+Bluetooth: the stack app of the product
+
+On a device whose adapter belongs to the host's Linux (BlueZ), the module's
+Bluetooth app and its native stack are left out of the APEX; the product's
+own stack app implements the module's binders. It checks its callers with
+the Bluetooth app's permission checks (Utils.java) unchanged, so the module
+offers them as a filegroup and lets vendor code see its framework library.
+
 diff --git a/android/app/Android.bp b/android/app/Android.bp
 --- a/android/app/Android.bp
 +++ b/android/app/Android.bp
-@@ -137,6 +137,15 @@ cc_library_shared {
+@@ -137,6 +137,13 @@ cc_library_shared {
      min_sdk_version: "36",
  }
  
-+// AHL: the permission checks of the Bluetooth app (Utils: BLUETOOTH_SCAN, BLUETOOTH_CONNECT,
-+// BLUETOOTH_ADVERTISE, neverForLocation, location, target SDK), for the product's stack app
-+// (vendor/ahl/bluetooth), which checks its callers with them unchanged.
++// The Bluetooth app's permission checks, for a product's own stack app.
 +filegroup {
 +    name: "BluetoothPermissionUtils",
 +    srcs: ["src/com/android/bluetooth/Utils.java"],
@@ -20,7 +26,7 @@ diff --git a/android/app/Android.bp b/android/app/Android.bp
 diff --git a/apex/Android.bp b/apex/Android.bp
 --- a/apex/Android.bp
 +++ b/apex/Android.bp
-@@ -29,16 +29,8 @@ apex {
+@@ -29,16 +29,7 @@ apex {
          "bluetoothapk-platform-compat-config",
          "framework-bluetooth-compat-config",
      ],
@@ -34,8 +40,7 @@ diff --git a/apex/Android.bp b/apex/Android.bp
 -            ],
 -        },
 -    },
-+    // AHL: no Bluetooth app and none of its native stack. Linux has the adapter (BlueZ); the stack of
-+    // this device is the product's stack app on it (vendor/ahl/bluetooth).
++    // No Bluetooth app or native stack: the product's stack app runs on the host's adapter.
  
      prebuilts: [
          "audio_set_configurations_bfbs",
@@ -46,7 +51,7 @@ diff --git a/framework/Android.bp b/framework/Android.bp
          "//packages/services/Car/car-builtin-lib",
          // TODO(240720385)
          "//packages/services/Car/tests/CarBuiltinLibUnitTest",
-+        // AHL: the product's stack app (vendor/ahl/bluetooth) implements the module's binders
++        // a product's stack app implements the module's binders
 +        "//vendor:__subpackages__",
          ":__subpackages__",
      ],

@@ -24,6 +24,11 @@ import java.util.function.Consumer;
  * <li>acquire is the portal's AcquireDevices (the desktop's dialog, decision U2; writable where the portal says the user may
  *     write the device) and FinishAcquireDevices: the descriptor stays here until the device goes; ReleaseDevices for a
  *     device UsbHostManager refuses (its deny list);
+ * <li>a question to the user (one per device; whoever asks while it is open waits for the same answer) ends with the user's
+ *     answer, after {@link UsbHostManager.Portal#ACQUIRE_TIMEOUT_MS} without one, when the device goes, or when the portal
+ *     goes: each waiter gets exactly one answer (null unless the user gave the device), the request is closed (its dialog
+ *     goes) and forgotten; a descriptor that comes after the question ended is closed. When AHL ends the portal closes the
+ *     open requests of the connection that went, as it does for every client;
  * <li>the portal gone: its devices are gone; back: a new session.
  * </ul>
  * The portal lets a program of the host (natively) enumerate every device, as the Flatpak with --usb=all (xdg-desktop-portal
@@ -39,7 +44,17 @@ final class HostUsb implements UsbHostManager.Portal {
     private final Map<String, String> ids = new HashMap<>();                    // address: the portal's id (devices given to Android)
     private final Set<String> hubs = new HashSet<>();                           // the portal's ids of hubs
     private final Map<String, ParcelFileDescriptor> fds = new HashMap<>();      // address: the portal's descriptor
-    private final Map<String, List<Consumer<ParcelFileDescriptor>>> asked = new HashMap<>();   // address: those waiting for the user
+    private final Map<String, Ask> asked = new HashMap<>();                     // address: the open question to the user
+    private final android.os.Handler timer = com.android.internal.os.BackgroundThread.getHandler();
+
+    /** A question to the desktop's user for a device (AcquireDevices): the waiters for its answer, its request */
+    private static final class Ask {
+        final String address, id;
+        final List<Consumer<ParcelFileDescriptor>> waiters = new ArrayList<>();
+        String request;    // the portal's request (null: not made)
+        boolean ended;
+        Ask(String address, String id) { this.address = address; this.id = id; }
+    }
     private int tokens;
 
     @Override public void start(UsbHostManager.PortalListener l) {
@@ -66,6 +81,7 @@ final class HostUsb implements UsbHostManager.Portal {
     private void gone() {
         if (session != null) D.log("usb: the USB portal went");
         session = null;
+        for (Ask a : new ArrayList<>(asked.values())) { Portal.close(bus, a.request, false); end(a, null, "the portal went"); }
         for (String address : new ArrayList<>(ids.keySet())) removed(address);
         devices.clear(); hubs.clear();
     }
@@ -109,7 +125,8 @@ final class HostUsb implements UsbHostManager.Portal {
         ids.remove(address);
         ParcelFileDescriptor fd = fds.remove(address);
         if (fd != null) try { fd.close(); } catch (java.io.IOException e) { }
-        answer(address, null);
+        Ask a = asked.get(address);
+        if (a != null) { Portal.close(bus, a.request, true); end(a, null, "the device went"); }
         listener.removed(address);
     }
 
@@ -138,29 +155,36 @@ final class HostUsb implements UsbHostManager.Portal {
         if (have != null) { result.accept(dup(have)); return; }
         String id = ids.get(address);
         if (id == null || session == null) { result.accept(null); return; }
-        List<Consumer<ParcelFileDescriptor>> w = asked.get(address);
-        if (w != null) { w.add(result); return; }   // the user is being asked already
-        asked.put(address, w = new ArrayList<>()); w.add(result);
+        Ask a = asked.get(address);
+        if (a != null) { a.waiters.add(result); return; }   // the user is being asked already
+        asked.put(address, a = new Ask(address, id)); a.waiters.add(result);
         Map<String, Object> opt = new HashMap<>();
         opt.put("writable", new Dbus.Var("b", Boolean.TRUE.equals(devices.get(id).get("writable"))));
         List<Object[]> want = new ArrayList<>();
         want.add(new Object[] {id, opt});
-        String[] req = {null};   // the request's path: the answer may come before the call returns
+        final Ask ask = a;
         try {
-            synchronized (req) {
-                req[0] = Portal.request(bus, USB, "AcquireDevices", "sa(sa{sv})a{sv}", new Object[] {"", want}, (response, results) -> {
-                    if (response != 0) { D.log("usb: " + address + ": the user said no"); synchronized (this) { answer(address, null); } return; }
-                    String path; synchronized (req) { path = req[0]; }
-                    finish(address, id, path);
-                });
-            }
+            // the request's path: the answer may come before the call returns (the handler waits for this lock)
+            ask.request = Portal.request(bus, USB, "AcquireDevices", "sa(sa{sv})a{sv}", new Object[] {"", want}, (response, results) -> {
+                synchronized (this) { if (ask.ended) return; }
+                if (response != 0) { synchronized (this) { end(ask, null, "the user said no"); } return; }
+                finish(ask);
+            });
             D.log("usb: " + address + ": the portal asks the user");
-        } catch (Dbus.Error e) { D.log("usb: AcquireDevices: " + e); answer(address, null); }
+        } catch (Dbus.Error e) { D.log("usb: AcquireDevices: " + e); end(ask, null, "no request"); return; }
+        timer.postDelayed(() -> {
+            synchronized (this) {
+                if (ask.ended) return;
+                Portal.close(bus, ask.request, true);
+                end(ask, null, "no answer in " + ACQUIRE_TIMEOUT_MS / 1000 + " s");
+            }
+        }, ask, ACQUIRE_TIMEOUT_MS);
     }
 
     /** FinishAcquireDevices until the portal says it is finished: the device's descriptor */
     @SuppressWarnings("unchecked")
-    private void finish(String address, String id, String request) {
+    private void finish(Ask ask) {
+        String address = ask.address, id = ask.id, request = ask.request;
         ParcelFileDescriptor got = null;
         try {
             for (boolean finished = false; !finished;) {
@@ -177,15 +201,26 @@ final class HostUsb implements UsbHostManager.Portal {
             }
         } catch (Dbus.Error e) { D.log("usb: FinishAcquireDevices: " + e); }
         synchronized (this) {
-            if (got != null && ids.containsKey(address)) { fds.put(address, got); D.log("usb: " + address + ": the user gave it"); answer(address, got); }
-            else { if (got != null) try { got.close(); } catch (java.io.IOException e) { } answer(address, null); }
+            if (got != null && !ask.ended && id.equals(ids.get(address))) {
+                fds.put(address, got); end(ask, got, "the user gave it");
+            } else {
+                if (got != null) {
+                    try { got.close(); } catch (java.io.IOException e) { }
+                    if (ask.ended) D.log("usb: " + address + ": a descriptor that came after the question ended: closed");
+                }
+                end(ask, null, got == null ? "not given" : "the device went");
+            }
         }
     }
 
-    private void answer(String address, ParcelFileDescriptor fd) {
-        List<Consumer<ParcelFileDescriptor>> w = asked.remove(address);
-        if (w == null) return;
-        for (Consumer<ParcelFileDescriptor> c : w) {
+    /** The question's end: each waiter its answer (a duplicate of the descriptor, or null), once */
+    private void end(Ask ask, ParcelFileDescriptor fd, String why) {
+        if (ask.ended) return;
+        ask.ended = true;
+        asked.remove(ask.address, ask);
+        timer.removeCallbacksAndMessages(ask);
+        D.log("usb: " + ask.address + ": " + why + " (" + ask.waiters.size() + " waiting)");
+        for (Consumer<ParcelFileDescriptor> c : ask.waiters) {
             ParcelFileDescriptor d = fd == null ? null : dup(fd);
             new Thread(() -> c.accept(d), "usb-acquired").start();   // UsbHostManager takes its lock: not on the bus's thread with ours
         }
