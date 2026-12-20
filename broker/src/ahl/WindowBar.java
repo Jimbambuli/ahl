@@ -93,6 +93,7 @@ final class WindowBar {
     private static final java.util.Map<Integer, Bars> TASKS = new java.util.HashMap<>();   // on the thread
     // the caption's and the navigation bar's height of a task in pixels, for others (DesktopBack: no swipe on the bars)
     private static final java.util.Map<Integer, int[]> HEIGHTS = new java.util.concurrent.ConcurrentHashMap<>();
+    static final Object FIT = new Object();   // fit's lock
 
     /** the heights of the task's caption and navigation bar in pixels (0: none) */
     static int[] heights(int task) { int[] h = HEIGHTS.get(task); return h != null ? h : new int[2]; }
@@ -195,7 +196,7 @@ final class WindowBar {
         if (b.caption != null) b.caption.colors();
         if (b.nav != null) b.nav.colors(i);
         HEIGHTS.put(b.task, new int[] {b.caption != null ? b.caption.height : 0, b.nav != null ? b.nav.height : 0});
-        b.fit(i, i.configuration.windowConfiguration.getBounds());
+        b.fit();
         String shown = (b.caption != null ? "caption " + b.caption.height + " px" + (b.caption.back ? " with Back" : " without Back") + b.caption.style() : "no caption")
                 + (b.nav != null ? ", navigation bar " + b.nav.height + " px" : "");
         if (b.pipBar != null) shown = "picture-in-picture controls";
@@ -237,6 +238,8 @@ final class WindowBar {
      * @return what the app has, for the log
      */
     static String fit(WindowContainerTransaction wct, int task, android.window.WindowContainerToken t, Rect b) {
+        // (under FIT with its transaction's apply: a fit of the bars' thread and a resize of DesktopTasks one after the other,
+        // each with the task's bounds of then)
         int[] h = heights(task);
         Rect ab = DesktopTasks.appBounds(task, b, h);
         boolean scaled = ab != null && !ab.isEmpty();
@@ -282,19 +285,24 @@ final class WindowBar {
         Pip pipBar;
         Bars(int task) { this.task = task; }
         String fitted;   // the bars' heights and the app bounds of the last fit (null: none, or a bar's insets removed since)
-        /** the bars' insets and the app bounds (WindowBar.fit) for the task at bounds b, where they change */
-        void fit(ActivityManager.RunningTaskInfo i, Rect b) {
-            if (i == null || task < 0) return;
-            int[] h = heights(task);
-            Rect ab = i.isResizeable ? null : DesktopTasks.appBounds(task, b, h);
-            String k = h[0] + " " + h[1] + " " + ab;
-            if (k.equals(fitted)) return;
-            WindowContainerTransaction wct = new WindowContainerTransaction();
-            String what = WindowBar.fit(wct, task, i.token, b);
-            try { Bar.apply(wct); }
-            catch (RuntimeException e) { D.warn("window bar: task " + task + ": " + e); return; }   // (the task went meanwhile)
-            fitted = k;
-            if (ab != null) D.log("window bar: task " + task + ": " + what);
+        /** the bars' insets and the app bounds (WindowBar.fit) for the task's bounds now, where they change */
+        void fit() {
+            if (task < 0) return;
+            synchronized (FIT) {
+                ActivityManager.RunningTaskInfo i = DesktopTasks.task(task);
+                if (i == null) return;
+                Rect b = i.configuration.windowConfiguration.getBounds();
+                int[] h = heights(task);
+                Rect ab = i.isResizeable ? null : DesktopTasks.appBounds(task, b, h);
+                String k = h[0] + " " + h[1] + " " + ab;
+                if (k.equals(fitted)) return;
+                WindowContainerTransaction wct = new WindowContainerTransaction();
+                String what = WindowBar.fit(wct, task, i.token, b);
+                try { Bar.apply(wct); }
+                catch (RuntimeException e) { D.warn("window bar: task " + task + ": " + e); return; }   // (the task went meanwhile)
+                fitted = k;
+                if (ab != null) D.log("window bar: task " + task + ": " + what);
+            }
         }
         void drop(ActivityManager.RunningTaskInfo i) {
             if (caption != null) caption.remove(i);
@@ -358,13 +366,15 @@ final class WindowBar {
                 pkg = host.getSurfacePackage();
                 if (bars.task < 0) {   // a system dialog's window: the layer of the window's surface (the bridge's id); at its frame (not
                     // over the surface's insets, the dialog's shadow), as wide as it
-                    frame = com.android.server.LocalServices.getService(com.android.server.wm.WindowManagerInternal.class).addTrustedWindowOverlay(-bars.task, pkg);
+                    frame = com.android.server.LocalServices.getService(com.android.server.wm.WindowManagerInternal.class).addTrustedWindowOverlay(-bars.task, new SurfaceControlViewHost.SurfacePackage(pkg));
                     insetsWidth = width - frame.width();
                     place();
                     width(frame.width());
                     return;
                 }
-                com.android.server.LocalServices.getService(com.android.server.wm.WindowManagerInternal.class).addTrustedTaskOverlay(bars.task, pkg);
+                // WindowManager's own copy, as it unparcels one from another process (WMShell's): TrustedOverlayHost releases
+                // what it holds, and the one it was given in removeOverlay's loop (a second overlay of the task then: NPE)
+                com.android.server.LocalServices.getService(com.android.server.wm.WindowManagerInternal.class).addTrustedTaskOverlay(bars.task, new SurfaceControlViewHost.SurfacePackage(pkg));
             } catch (RuntimeException e) {   // (the task went meanwhile)
                 host.release();
                 throw e;
@@ -404,8 +414,8 @@ final class WindowBar {
                 return;
             }
             if (c.densityDpi != dpi) { handler.post(() -> { Bars b = TASKS.get(bars.task); if (b != null) update(b); }); return; }
+            bars.fit();
             Rect r = c.windowConfiguration.getBounds();
-            bars.fit(DesktopTasks.task(bars.task), r);
             if (r.width() == width && r.height() == taskHeight) return;
             width = r.width(); taskHeight = r.height();
             lp.width = width;   // (relayout(W, H) would make it a focusable window: a tap on it took the app's focus)
@@ -421,6 +431,7 @@ final class WindowBar {
                 if (pkg != null) {
                     try { com.android.server.LocalServices.getService(com.android.server.wm.WindowManagerInternal.class).removeTrustedWindowOverlay(-bars.task, pkg); }
                     catch (RuntimeException e) { D.warn("window bar: dialog " + bars.task + ": " + e); }
+                    pkg.release();
                 }
                 host.release();
                 view = null; pkg = null;
@@ -428,12 +439,15 @@ final class WindowBar {
             }
             ActivityManager.RunningTaskInfo t = i != null ? i : DesktopTasks.task(bars.task);
             if (pkg != null && t != null) {   // (a task that went released its overlays itself)
-                com.android.server.LocalServices.getService(com.android.server.wm.WindowManagerInternal.class).removeTrustedTaskOverlay(bars.task, pkg);
-                WindowContainerTransaction wct = new WindowContainerTransaction();
-                insets(wct, t.token, 0);
-                apply(wct);
+                try {   // (not again on the next try: no loop of again())
+                    com.android.server.LocalServices.getService(com.android.server.wm.WindowManagerInternal.class).removeTrustedTaskOverlay(bars.task, pkg);
+                    WindowContainerTransaction wct = new WindowContainerTransaction();
+                    insets(wct, t.token, 0);
+                    apply(wct);
+                } catch (RuntimeException e) { D.warn("window bar: task " + bars.task + ": " + e); }
                 bars.fitted = null;
             }
+            if (pkg != null) pkg.release();
             host.release();
             view = null; pkg = null;
         }

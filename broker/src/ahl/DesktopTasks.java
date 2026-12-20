@@ -916,9 +916,11 @@ final class DesktopTasks {
         // its content twice then, seen where the desktop draws it translucent while it is resized (pendency 3al)
         android.window.WindowContainerTransaction wct = new android.window.WindowContainerTransaction();
         wct.setBounds(me.token, to);
-        if (own.containsKey(id)) WindowBar.fit(wct, id, me.token, to);   // (a non-resizable app between the world's bars)
-        try { atm.getWindowOrganizerController().applyTransaction(wct); }
-        catch (android.os.RemoteException e) { throw e.rethrowAsRuntimeException(); }
+        synchronized (WindowBar.FIT) {
+            if (own.containsKey(id)) WindowBar.fit(wct, id, me.token, to);   // (a non-resizable app between the world's bars)
+            try { atm.getWindowOrganizerController().applyTransaction(wct); }
+            catch (android.os.RemoteException e) { throw e.rethrowAsRuntimeException(); }
+        }
         // the task has the size: the bridge may tell the desktop's next one while the app draws this one, so the task follows
         // a drag with each of the desktop's frames, not every second one (pendency R4 2: the app's frame came two of the
         // desktop's frames after its size, the next size only then)

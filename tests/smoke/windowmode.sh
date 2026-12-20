@@ -12,7 +12,7 @@
 #  - the world's caption (the window bar back, set for the test; the default is the desktop's) and its navigation bar (the
 #    bar nav) neither cover the scaled game nor leave a band beside it: scaled, the task's app bounds lie between them and
 #    their insets are not the app's (ahl.WindowBar.fit, as WMShell's app bounds for a non-resizable app), the game's bands
-#    at its top and bottom are seen whole, the top one right below the caption, smaller (KWin 700x700, Mutter 770x800) and
+#    at its top and bottom are seen whole, the top one right below the caption, smaller (KWin 700x700, Mutter 970x600) and
 #    larger (KWin 1400x900, Mutter 1270x800), with the bar nav as high as the window lets it; owner's decisions 20.12.2026;
 #  - per app (AppConfig): the window's size is remembered (closed and started again: the same size, the game's own from the
 #    start, not scaled: owner's decision 20.12.2026), fullscreen as well; its place under KDE (KWin: XDG_CURRENT_DESKTOP KDE,
@@ -128,7 +128,8 @@ if [ $C = kwin ]; then
   drive "fullscreen:0" >> $O/drive.txt 2>&1; sleep 2
   # larger than the game's own size: scaled up below the caption
   nr=$(grep -c "hwc3-wayland: -> broker: resize $T1 " $L); drive "resize:1400,900" >> $O/drive.txt 2>&1
-  waitfor "hwc3-wayland: -> broker: resize $T1 " 10 $((nr + 1)); sleep 3
+  waitfor "hwc3-wayland: -> broker: resize $T1 " 10 $((nr + 1))
+  drive "move:100,50" >> $O/drive.txt 2>&1; sleep 3   # (all of it on the screen, also with KWin's title bar for the bar nav)
   dump big; shot big; bands big; read -r X7 Y7 W7 H7 < <(at $T1)
 fi
 # the bar nav over the scaled game (KWin 1400x900, Mutter 1270x800: as high as the window lets it), then back again
@@ -137,9 +138,9 @@ setbar() { local n=$(grep -cE "$2" $O/broker.log); config put $FX bar $1 >> $O/c
 setbar nav "window bar: task $T1 \(bar nav, decoration [a-z]+\): .*navigation bar [0-9]+ px"
 dump nav; shot nav; bands nav; read -r XN YN WN HN < <(at $T1)
 setbar back "window bar: task $T1 \(bar back, decoration [a-z]+\): caption [0-9]+ px with Back"
-if [ $C = mutter ]; then   # smaller than the game's own size: Alt+F8, the right edge 500 px to the left
+if [ $C = mutter ]; then   # smaller than the game's own size, landscape: Alt+F8, the right edge 300 px to the left, the bottom 200 up
   nr=$(grep -c "hwc3-wayland: -> broker: resize $T1 " $L)
-  { combo 56 66; key 106; for i in $(seq 50); do key 105; done; key 28; } > /dev/null 2>&1
+  { combo 56 66; key 106; for i in $(seq 30); do key 105; done; key 108; for i in $(seq 20); do key 103; done; key 28; } > /dev/null 2>&1
   waitfor "hwc3-wayland: -> broker: resize $T1 " 10 $((nr + 1)); sleep 3
   dump small; shot small; bands small; read -r X9 Y9 W9 H9 < <(at $T1)
 fi
