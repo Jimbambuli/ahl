@@ -16,8 +16,9 @@
 // the listener between the reader and the next stage (frameworks-native-0048) and goes to the bridge, which then locks the
 // desktop's pointer on the focused window and sends its relative motion, buttons and wheel on this device (the reader's
 // SOURCE_MOUSE_RELATIVE); without capture it is silent. When the desktop ends the lock (the user's Escape, the compositor's
-// own end), the bridge says so and the capture ends as the reader ends one (the dispatcher tells the app). Like AOSP's
-// EventHub it also reports the
+// own end), the bridge says so and the capture ends as the reader ends one (the dispatcher tells the app). A sixth device is a
+// touch screen of the key mapping (R71, "the key mapping" below): keys and a game controller's buttons and sticks of an app whose
+// mapping is on are fingers at the places the user set on its window. Like AOSP's EventHub it also reports the
 // virtual keyboard (VIRTUAL_KEYBOARD_ID, Virtual.kcm) that KeyCharacterMap.load(VIRTUAL_KEYBOARD) and key injection use.
 // Nothing here needs /dev/input, epoll wake ups or CAP_BLOCK_SUSPEND: AOSP's EventHub is never made.
 // The mouse tool is an absolute mouse (frameworks-native-0032): PointerChoreographer gives it a pointer, whose controller this
@@ -65,6 +66,7 @@
 #include <cstring>
 #include <fstream>
 #include <functional>
+#include <map>
 #include <sstream>
 #include <mutex>
 #include <set>
@@ -82,8 +84,9 @@ struct WireEvent {
 
 constexpr int32_t kTouch = 1, kKeyboard = 2, kGestures = 3, kVirtual = ReservedInputDeviceId::VIRTUAL_KEYBOARD_ID;
 constexpr int32_t kTouchScreen = 4, kRelative = 5;   // the desktop's touch screen (while the seat has one), the relative mouse
+constexpr int32_t kKeymap = 6;         // the key mapping's touch screen (KeyMapping)
 constexpr int32_t kGestureSlots = 2;   // the gesture touch screen's fingers
-constexpr int32_t kTouchSlots = 10;    // the desktop's touch screen's (Android's MAX_POINTERS is 16)
+constexpr int32_t kTouchSlots = 10;    // the desktop's touch screen's (Android's MAX_POINTERS is 16), and the key mapping's
 // the seat itself: its keyboard focus is on a window of Android's (type kSeatFocus, value 1) or elsewhere (0)
 constexpr int32_t kSeat = 0, kSeatFocus = 1;
 // ... the seat's keyboard: the desktop's keymap (type kSeatKeymap, code its wl_keyboard format, value its size, the descriptor
@@ -91,6 +94,13 @@ constexpr int32_t kSeat = 0, kSeatFocus = 1;
 constexpr int32_t kSeatKeymap = 2, kSeatLayout = 3;
 // ... whether the seat has touch (type kSeatTouch, value 1 or 0), and the desktop's end of Pointer Capture (type kSeatCaptureEnd)
 constexpr int32_t kSeatTouch = 4, kSeatCaptureEnd = 5;
+// ... the key mapping of the window with the seat's keyboard (type kSeatMapping, value the length of its text, which follows
+// this event as the rest of the message; value 0: none): "X Y W H PW PH" (the window on the touch screen's axes, and its size in
+// display pixels: the touch screen's axes are scaled apart, a radius is the display's), then its bindings
+// as the broker's AppConfig "keys" made them (DesktopTasks.keymap): "t KEY X Y" a tap, "s UP LEFT DOWN RIGHT X Y R" a stick of
+// four keys, "a AXIS AXIS X Y R" a controller's stick (Android's key codes and axes; places and radius in 1/10000 of the
+// window, the radius of its shorter side)
+constexpr int32_t kSeatMapping = 6;
 constexpr int32_t kXkbV1 = 1;   // WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1
 // The name the keyboard's key character map is loaded under (KeyCharacterMap::getLoadFileName, in the InputDevice of every
 // process): this prefix and the desktop's name of the layout. KeyboardLayoutManager takes a keyboard of such a map as set up,
@@ -171,6 +181,9 @@ public:
         mRelativeId.name = "AHL Wayland relative pointer";
         mRelativeId.descriptor = "ahl-wayland-relative-pointer";
         mRelativeId.location = "wayland-seat/relative-pointer";
+        mKeymapId.name = "AHL key mapping";
+        mKeymapId.descriptor = "ahl-key-mapping";
+        mKeymapId.location = "wayland-seat/key-mapping";
         if (mKeyMap.load(mKeyboardId, nullptr) != OK) LOG(ERROR) << "event hub source: no key map (Generic.kl/kcm)";
         std::ifstream generic(mKeyMap.keyCharacterMapFile);
         std::stringstream text;
@@ -185,6 +198,7 @@ public:
         mTouchConfig.addProperty("touch.deviceType", "touchScreen");
         mGesturesConfig.addProperty("touch.deviceType", "touchScreen");
         mTouchScreenConfig.addProperty("touch.deviceType", "touchScreen");
+        mKeymapConfig.addProperty("touch.deviceType", "touchScreen");
         LOG(INFO) << "event hub source: " << path << ", touch screen " << mWidth << "x" << mHeight
                   << ", a keyboard with the desktop's keymap when the bridge has one";
         mEvdev = std::make_unique<EventHub>();
@@ -197,7 +211,7 @@ public:
     ftl::Flags<InputDeviceClass> getDeviceClasses(RawDeviceId id) const override {
         if (evdev(id)) return mEvdev->getDeviceClasses(id - kEvdev);
         if (id == kTouch) return InputDeviceClass::TOUCH;
-        if (id == kGestures || id == kTouchScreen)
+        if (id == kGestures || id == kTouchScreen || id == kKeymap)
             return ftl::Flags<InputDeviceClass>(InputDeviceClass::TOUCH) | InputDeviceClass::TOUCH_MT;
         if (id == kRelative) return InputDeviceClass::CURSOR;
         if (id == kKeyboard) return ftl::Flags<InputDeviceClass>(InputDeviceClass::KEYBOARD) | InputDeviceClass::ALPHAKEY;
@@ -209,7 +223,7 @@ public:
     InputDeviceIdentifier getDeviceIdentifier(RawDeviceId id) const override {
         if (evdev(id)) return mEvdev->getDeviceIdentifier(id - kEvdev);
         return id == kTouch ? mTouchId : id == kGestures ? mGesturesId : id == kKeyboard ? mKeyboardId
-                : id == kTouchScreen ? mTouchScreenId : id == kRelative ? mRelativeId
+                : id == kTouchScreen ? mTouchScreenId : id == kRelative ? mRelativeId : id == kKeymap ? mKeymapId
                 : id == kVirtual ? mVirtualId : InputDeviceIdentifier();
     }
     int32_t getDeviceControllerNumber(RawDeviceId id) const override {
@@ -220,11 +234,12 @@ public:
         if (id == kTouch) return mTouchConfig;
         if (id == kGestures) return mGesturesConfig;
         if (id == kTouchScreen) return mTouchScreenConfig;
+        if (id == kKeymap) return mKeymapConfig;
         return std::nullopt;
     }
     std::optional<RawAbsoluteAxisInfo> getAbsoluteAxisInfo(RawDeviceId id, int axis) const override {
         if (evdev(id)) return mEvdev->getAbsoluteAxisInfo(id - kEvdev, axis);
-        if (id == kGestures || id == kTouchScreen) {   // the axes of the touch screen's (the display's)
+        if (id == kGestures || id == kTouchScreen || id == kKeymap) {   // the axes of the touch screen's (the display's)
             if (axis == ABS_MT_POSITION_X) return RawAbsoluteAxisInfo{.minValue = 0, .maxValue = mWidth - 1};
             if (axis == ABS_MT_POSITION_Y) return RawAbsoluteAxisInfo{.minValue = 0, .maxValue = mHeight - 1};
             if (axis == ABS_MT_SLOT)
@@ -246,7 +261,7 @@ public:
     }
     bool hasInputProperty(RawDeviceId id, int property) const override {
         if (evdev(id)) return mEvdev->hasInputProperty(id - kEvdev, property);
-        return (id == kTouch || id == kGestures || id == kTouchScreen) && property == INPUT_PROP_DIRECT;
+        return (id == kTouch || id == kGestures || id == kTouchScreen || id == kKeymap) && property == INPUT_PROP_DIRECT;
     }
     bool hasMscEvent(RawDeviceId id, int mscEvent) const override {
         return evdev(id) && mEvdev->hasMscEvent(id - kEvdev, mscEvent);
@@ -289,6 +304,7 @@ public:
             events.push_back({.when = now, .deviceId = kKeyboard, .type = DEVICE_ADDED});
             events.push_back({.when = now, .deviceId = kGestures, .type = DEVICE_ADDED});
             events.push_back({.when = now, .deviceId = kRelative, .type = DEVICE_ADDED});
+            events.push_back({.when = now, .deviceId = kKeymap, .type = DEVICE_ADDED});
             events.push_back({.when = now, .deviceId = kVirtual, .type = DEVICE_ADDED});
             return events;
         }
@@ -304,7 +320,7 @@ public:
             if (mCapture != 0) sendCaptureLocked();
         }
         if (mClient.ok() && (p[2].revents & (POLLIN | POLLHUP))) {
-            WireEvent w[64];
+            WireEvent w[128];   // (a key mapping's text after its event: up to kMappingText bytes)
             iovec v{.iov_base = w, .iov_len = sizeof(w)};
             alignas(cmsghdr) char control[CMSG_SPACE(sizeof(int))] = {};
             msghdr m{.msg_iov = &v, .msg_iovlen = 1, .msg_control = control, .msg_controllen = sizeof(control)};
@@ -321,6 +337,7 @@ public:
                 std::scoped_lock l(mClientLock);
                 mClient.reset();
                 seatFocus(false);   // with it the seat
+                mapping(events, "", systemTime(SYSTEM_TIME_MONOTONIC));
                 keysLeft(events, systemTime(SYSTEM_TIME_MONOTONIC));
                 touchScreen(events, false, systemTime(SYSTEM_TIME_MONOTONIC));
             }
@@ -334,6 +351,13 @@ public:
                 if (w[i].device == kSeat && w[i].type == kSeatLayout) layout(events, w[i].value);
                 if (w[i].device == kSeat && w[i].type == kSeatTouch) touchScreen(events, w[i].value != 0, w[i].when);
                 if (w[i].device == kSeat && w[i].type == kSeatCaptureEnd) captureEnd();
+                if (w[i].device == kSeat && w[i].type == kSeatMapping) {   // its text is the rest of the message
+                    const size_t at = (i + 1) * sizeof(WireEvent), got = static_cast<size_t>(n);
+                    const size_t length = std::min(static_cast<size_t>(std::max(w[i].value, 0)), got > at ? got - at : 0);
+                    mapping(events, std::string(reinterpret_cast<const char*>(w) + at, length), w[i].when);
+                    break;
+                }
+                if (w[i].type == EV_KEY && w[i].device == kKeyboard && mappedKey(events, w[i].code, w[i].value, w[i].when)) continue;
                 if (w[i].device != kTouch && w[i].device != kKeyboard && w[i].device != kGestures && w[i].device != kRelative &&
                     (w[i].device != kTouchScreen || !mTouchScreen))
                     continue;
@@ -398,12 +422,12 @@ public:
     }
     std::optional<int32_t> getAbsoluteAxisValue(RawDeviceId id, int32_t axis) const override {
         if (evdev(id)) return mEvdev->getAbsoluteAxisValue(id - kEvdev, axis);
-        if ((id == kGestures || id == kTouchScreen) && axis == ABS_MT_SLOT) return 0;   // (the reader's state at its start: slot 0, no finger)
+        if ((id == kGestures || id == kTouchScreen || id == kKeymap) && axis == ABS_MT_SLOT) return 0;   // (the reader's state at its start: slot 0, no finger)
         return std::nullopt;
     }
     base::Result<std::vector<int32_t>> getMtSlotValues(RawDeviceId id, int32_t axis, size_t slotCount) const override {
         if (evdev(id)) return mEvdev->getMtSlotValues(id - kEvdev, axis, slotCount);
-        if (id != kGestures && id != kTouchScreen) return base::ResultError("no multi-touch", NAME_NOT_FOUND);
+        if (id != kGestures && id != kTouchScreen && id != kKeymap) return base::ResultError("no multi-touch", NAME_NOT_FOUND);
         // as EVIOCGMTSLOTS: the axis, then its value in each slot; at the reader's start (or reset) no finger is down
         std::vector<int32_t> values(slotCount + 1, axis == ABS_MT_TRACKING_ID ? -1 : 0);
         values[0] = axis;
@@ -504,7 +528,7 @@ public:
 
     bool isDeviceEnabled(RawDeviceId id) const override {
         if (evdev(id)) return mEvdev->isDeviceEnabled(id - kEvdev);
-        return id == kTouch || id == kKeyboard || id == kGestures || id == kVirtual || id == kRelative ||
+        return id == kTouch || id == kKeyboard || id == kGestures || id == kVirtual || id == kRelative || id == kKeymap ||
                 (id == kTouchScreen && mTouchScreen);
     }
     status_t enableDevice(RawDeviceId id) override { return evdev(id) ? mEvdev->enableDevice(id - kEvdev) : OK; }
@@ -577,10 +601,14 @@ private:
     }
     // what readControllers has for the reader, after events; whether there was something
     bool takeControllers(std::vector<RawEvent>& events) {
-        std::scoped_lock l(mEvdevLock);
-        if (mPending.empty()) return false;
-        events.insert(events.end(), mPending.begin(), mPending.end());
-        mPending.clear();
+        std::vector<RawEvent> pending;
+        {
+            std::scoped_lock l(mEvdevLock);
+            if (mPending.empty()) return false;
+            pending.swap(mPending);
+        }
+        for (const RawEvent& e : pending)
+            if (!mappedController(events, e)) events.push_back(e);
         return true;
     }
     // The seat's keyboard focus came to a window of Android's or left them: the controllers' events from then on are dropped,
@@ -607,6 +635,7 @@ private:
             std::scoped_lock l(mLock);
             down.swap(mDown);
         }
+        mMappedKeys.clear();   // (their releases go elsewhere; the mapping's fingers lift with the mapping's end)
         if (down.empty()) return;
         for (int32_t code : down)
             events.push_back({.when = when, .readTime = when, .deviceId = kKeyboard, .type = EV_KEY, .code = code, .value = 0});
@@ -777,6 +806,195 @@ private:
         return u < 0x20 || u == 0x7f || u > 0xffff ? 0 : static_cast<char16_t>(u);
     }
 
+    // ---- the key mapping (R71): keys of the seat's keyboard and a game controller's buttons and sticks as fingers on a touch
+    // screen of their own (kKeymap, AOSP's MultiTouchInputMapper), at the places the user set on the app's window: a key held
+    // is a finger held there (a tap when let go at once); a stick of four keys or a controller's stick is a finger down at its
+    // centre and moved out by its radius the way it points. Each binding is a finger of its own (pointer ids side by side).
+    // What a binding takes is not the app's: the key, the button, the stick's axes; everything else goes on as before. The
+    // bridge tells the mapping of the window with the keyboard (kSeatMapping) and none while the app's setting is off, an editor
+    // has the input method, the editor of the mapping is open or no window of Android's has the keyboard: the fingers lift then
+    struct Binding {
+        char kind = 't';               // 't' a tap, 's' a stick of four keys, 'a' a controller's stick
+        int32_t codes[4] = {};         // t: its key; s: up, left, down, right; a: its two axes (x, y)
+        int32_t x = 0, y = 0, r = 0;   // in 1/10000 of the window (r: of its shorter side)
+        uint32_t held = 0;             // t: its key down; s: the bits of its keys down (as codes)
+        float ax = 0, ay = 0;          // a: where the stick is (-1 .. 1)
+        int32_t slot = -1;             // its finger (-1: none)
+        int32_t fx = 0, fy = 0;        // ... and where it is
+    };
+
+    // the bridge's mapping (text: "X Y W H" and the bindings, "" none); a new window place keeps the fingers, new bindings lift them
+    void mapping(std::vector<RawEvent>& events, const std::string& text, nsecs_t when) {
+        std::istringstream in(text);
+        int32_t x = 0, y = 0, w = 0, h = 0, pw = 0, ph = 0;
+        std::vector<Binding> bindings;
+        bool ok = !text.empty() && static_cast<bool>(in >> x >> y >> w >> h >> pw >> ph) && w > 0 && h > 0 && pw > 0 && ph > 0;
+        for (std::string kind; ok && in >> kind;) {
+            Binding b;
+            b.kind = kind.size() == 1 ? kind[0] : '?';
+            const int32_t codes = b.kind == 't' ? 1 : b.kind == 's' ? 4 : b.kind == 'a' ? 2 : 0;
+            for (int32_t c = 0; c < codes; c++) ok = ok && static_cast<bool>(in >> b.codes[c]);
+            ok = ok && codes > 0 && static_cast<bool>(in >> b.x >> b.y) && (b.kind == 't' || static_cast<bool>(in >> b.r));
+            bindings.push_back(b);
+        }
+        if (!text.empty() && !ok) LOG(ERROR) << "event hub source: a key mapping not understood: \"" << text << "\"";
+        if (!ok) bindings.clear(), w = 0;
+        const bool same = ok && mMapOn && bindings.size() == mMap.size() &&
+                std::equal(bindings.begin(), bindings.end(), mMap.begin(), [](const Binding& a, const Binding& b) {
+                    return a.kind == b.kind && std::equal(a.codes, a.codes + 4, b.codes) && a.x == b.x && a.y == b.y && a.r == b.r;
+                });
+        if (!same) liftAll(events, when);
+        if (ok && (!mMapOn || x != mMapX || y != mMapY || w != mMapW || h != mMapH || !same))
+            LOG(INFO) << "event hub source: key mapping on the window at " << x << "," << y << " " << w << "x" << h << ": "
+                      << bindings.size() << " bindings" << (same ? " (the same, the window moved)" : "");
+        else if (!ok && mMapOn)
+            LOG(INFO) << "event hub source: key mapping off";
+        mMapOn = ok;
+        mMapX = x, mMapY = y, mMapW = w, mMapH = h, mMapPixelsW = pw, mMapPixelsH = ph;
+        if (!same) mMap = std::move(bindings);
+    }
+    // a key of the seat's keyboard (scan code): the mapping's when it binds its key code (and then its release and repeats too)
+    bool mappedKey(std::vector<RawEvent>& events, int32_t scan, int32_t value, nsecs_t when) {
+        auto held = mMappedKeys.find(scan);
+        if (held != mMappedKeys.end() && value != 1) {
+            if (value == 0) {
+                press(events, held->second, false, when);
+                mMappedKeys.erase(held);
+            }
+            return true;
+        }
+        if (held != mMappedKeys.end()) mMappedKeys.erase(held);   // (its release went elsewhere: down anew)
+        if (!mMapOn || value != 1) return false;
+        int32_t keyCode = AKEYCODE_UNKNOWN, meta = 0;
+        uint32_t flags = 0;
+        if (mapKey(kKeyboard, scan, 0, 0, &keyCode, &meta, &flags) != OK || !press(events, keyCode, true, when)) return false;
+        mMappedKeys[scan] = keyCode;
+        return true;
+    }
+    // a controller's event: the mapping's when it binds the button's key code or the axis
+    bool mappedController(std::vector<RawEvent>& events, const RawEvent& e) {
+        if (!evdev(e.deviceId)) return false;
+        const RawDeviceId raw = e.deviceId - kEvdev;
+        if (e.type == EV_KEY) {
+            const auto button = std::make_pair(e.deviceId, e.code);
+            auto held = mMappedButtons.find(button);
+            if (held != mMappedButtons.end() && e.value != 1) {
+                if (e.value == 0) {
+                    press(events, held->second, false, e.when);
+                    mMappedButtons.erase(held);
+                }
+                return true;
+            }
+            if (held != mMappedButtons.end()) mMappedButtons.erase(held);   // (its release was dropped: down anew)
+            if (!mMapOn || e.value != 1) return false;
+            int32_t keyCode = AKEYCODE_UNKNOWN, meta = 0;
+            uint32_t flags = 0;
+            if (mEvdev->mapKey(raw, e.code, 0, 0, &keyCode, &meta, &flags) != OK || !press(events, keyCode, true, e.when)) return false;
+            mMappedButtons[button] = keyCode;
+            return true;
+        }
+        if (e.type != EV_ABS || !mMapOn) return false;
+        AxisInfo info;
+        if (mEvdev->mapAxis(raw, e.code, &info) != OK || info.mode == AxisInfo::MODE_SPLIT) return false;
+        const std::optional<RawAbsoluteAxisInfo> range = mEvdev->getAbsoluteAxisInfo(raw, e.code);
+        if (!range || range->maxValue <= range->minValue) return false;
+        const float span = static_cast<float>(range->maxValue - range->minValue);
+        float v = 2.0f * static_cast<float>(e.value - range->minValue) / span - 1.0f;
+        const float flat = std::max(2.0f * static_cast<float>(range->flat) / span, 0.1f);   // (as the reader centres it, at least 10 %)
+        if (std::fabs(v) < flat) v = 0;
+        if (info.mode == AxisInfo::MODE_INVERT) v = -v;
+        bool taken = false;
+        for (Binding& b : mMap) {
+            if (b.kind != 'a' || (b.codes[0] != info.axis && b.codes[1] != info.axis)) continue;
+            (b.codes[0] == info.axis ? b.ax : b.ay) = v;
+            place(events, b, e.when);
+            taken = true;
+        }
+        return taken;
+    }
+    // a key code down or up: the bindings of it (whether there is one)
+    bool press(std::vector<RawEvent>& events, int32_t keyCode, bool down, nsecs_t when) {
+        bool taken = false;
+        for (Binding& b : mMap) {
+            const int32_t n = b.kind == 't' ? 1 : b.kind == 's' ? 4 : 0;
+            for (int32_t c = 0; c < n; c++) {
+                if (b.codes[c] != keyCode) continue;
+                if (down) b.held |= 1u << c; else b.held &= ~(1u << c);
+                taken = true;
+            }
+            if (n > 0 && std::find(b.codes, b.codes + n, keyCode) != b.codes + n) place(events, b, when);
+        }
+        return taken;
+    }
+    // a binding's finger where its keys or stick put it: down, moved or lifted
+    void place(std::vector<RawEvent>& events, Binding& b, nsecs_t when) {
+        const double cx = mMapX + b.x * static_cast<double>(mMapW) / 10000, cy = mMapY + b.y * static_cast<double>(mMapH) / 10000;
+        const double r = b.r * static_cast<double>(std::min(mMapPixelsW, mMapPixelsH)) / 10000;   // (display pixels)
+        const double rx = r * mMapW / mMapPixelsW, ry = r * mMapH / mMapPixelsH;
+        double dx = 0, dy = 0;
+        bool want = mMapOn;
+        if (b.kind == 't') {
+            want = want && b.held != 0;
+        } else if (b.kind == 's') {
+            const auto on = [&](int32_t c) { return static_cast<double>((b.held >> c) & 1u); };
+            dx = on(3) - on(1), dy = on(2) - on(0);
+            const double length = std::hypot(dx, dy);
+            if (length > 0) dx /= length, dy /= length;
+            want = want && b.held != 0;
+        } else {
+            dx = b.ax, dy = b.ay;
+            const double length = std::hypot(dx, dy);
+            if (length > 1) dx /= length, dy /= length;
+            want = want && length > 0;
+        }
+        const int32_t x = static_cast<int32_t>(std::lround(cx + rx * dx)), y = static_cast<int32_t>(std::lround(cy + ry * dy));
+        if (!want) {
+            if (b.slot >= 0) finger(events, b, -1, 0, 0, when);
+            return;
+        }
+        if (b.slot < 0) {
+            int32_t slot = 0;
+            while (slot < kTouchSlots && (mSlots & (1u << slot))) slot++;
+            if (slot == kTouchSlots) return;   // (ten fingers down: no more)
+            mSlots |= 1u << slot;
+            b.slot = slot;
+            mTrackingId = (mTrackingId + 1) & 0xffff;
+            // a stick's finger goes down at its centre, then out (where the app sees a stick's touch begin)
+            finger(events, b, mTrackingId, static_cast<int32_t>(std::lround(cx)), static_cast<int32_t>(std::lround(cy)), when);
+        }
+        if (x != b.fx || y != b.fy) finger(events, b, 0, x, y, when);
+    }
+    // one report of a binding's finger: down (id > 0, a tracking id), moved (0) or up (-1)
+    void finger(std::vector<RawEvent>& events, Binding& b, int32_t id, int32_t x, int32_t y, nsecs_t when) {
+        const auto add = [&](int32_t type, int32_t code, int32_t value) {
+            events.push_back({.when = when, .readTime = when, .deviceId = kKeymap, .type = type, .code = code, .value = value});
+        };
+        add(EV_ABS, ABS_MT_SLOT, b.slot);
+        if (id != 0) add(EV_ABS, ABS_MT_TRACKING_ID, id);
+        if (id >= 0) {
+            add(EV_ABS, ABS_MT_POSITION_X, x);
+            add(EV_ABS, ABS_MT_POSITION_Y, y);
+        }
+        add(EV_SYN, SYN_REPORT, 0);
+        if (id > 0 || id < 0)
+            LOG(INFO) << "event hub source: key mapping: finger " << b.slot << (id > 0 ? " down" : " up") << " for "
+                      << (b.kind == 't' ? "the key " : b.kind == 's' ? "the stick of the keys " : "the stick of the axes ")
+                      << b.codes[0] << (id > 0 ? base::StringPrintf(" at %d,%d", x, y) : std::string());
+        if (id < 0) {
+            mSlots &= ~(1u << b.slot);
+            b.slot = -1;
+        } else {
+            b.fx = x, b.fy = y;
+        }
+    }
+    // the mapping goes or changes: its fingers lift, its keys and buttons held stay its own until they are let go
+    void liftAll(std::vector<RawEvent>& events, nsecs_t when) {
+        for (Binding& b : mMap) {
+            b.held = 0, b.ax = b.ay = 0;
+            if (b.slot >= 0) finger(events, b, -1, 0, 0, when);
+        }
+    }
+
     // The seat's touch came or went: the touch screen comes or goes with it (fingers on it go with the device, as the reader
     // lets go of a device's pointers when it is removed)
     void touchScreen(std::vector<RawEvent>& events, bool on, nsecs_t when) {
@@ -825,9 +1043,9 @@ private:
     base::unique_fd mPixels;
     int32_t mCapture = 0;   // the reader's PointerCaptureMode (mClientLock)
     std::function<void()> mEndCapture;
-    InputDeviceIdentifier mKeyboardId, mTouchId, mGesturesId, mTouchScreenId, mRelativeId, mVirtualId;
+    InputDeviceIdentifier mKeyboardId, mTouchId, mGesturesId, mTouchScreenId, mRelativeId, mKeymapId, mVirtualId;
     KeyMap mKeyMap, mVirtualMap;
-    PropertyMap mTouchConfig, mGesturesConfig, mTouchScreenConfig;
+    PropertyMap mTouchConfig, mGesturesConfig, mTouchScreenConfig, mKeymapConfig;
     bool mTouchScreen = false;   // the seat has touch: the touch screen is there (the reader's thread)
     bool mAdded = false;
     // the keyboard (the reader's thread): the desktop's keymap, its layout in use, the character map made of them
@@ -843,6 +1061,14 @@ private:
     std::set<RawDeviceId> mControllers;   // its devices the reader has (EventHub's ids)
     std::vector<RawEvent> mPending;       // their events for the reader
     bool mSeatFocus = false;
+    // the key mapping (the reader's thread): the window's place on the touch screen's axes, its bindings, the fingers' slots
+    bool mMapOn = false;
+    int32_t mMapX = 0, mMapY = 0, mMapW = 0, mMapH = 0, mMapPixelsW = 1, mMapPixelsH = 1;
+    std::vector<Binding> mMap;
+    uint32_t mSlots = 0;
+    int32_t mTrackingId = 0;
+    std::map<int32_t, int32_t> mMappedKeys;   // the keyboard's keys (scan codes) the mapping took when they went down: their key codes
+    std::map<std::pair<RawDeviceId, int32_t>, int32_t> mMappedButtons;   // ... and the controllers' buttons
 };
 
 EventHubSource* gSource = nullptr;   // the one InputManager made

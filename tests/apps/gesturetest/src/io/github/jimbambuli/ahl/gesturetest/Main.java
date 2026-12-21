@@ -21,6 +21,8 @@ import android.view.View;
  * input device's name and its event time in ns (dev NAME t NS, last); the view has the keyboard: C asks for Pointer Capture,
  * U lets it go (View.requestPointerCapture, releasePointerCapture), each key is a "key" line, the capture's changes "capture
  * on|off" lines and each captured event a "captured" line (action, source, its X and Y, buttons, wheel).
+ * For the key mapping (tests/smoke/keymap.sh): the view's size ("size W H"), a controller's stick ("stick X Y Z RZ"), and I
+ * shows a text field with the keyboard and the input method for 4 s ("field on", each change "field text N", "field off").
  */
 public final class Main extends Activity {
     static void log(String s) { Log.i("GEST", s); }
@@ -43,6 +45,7 @@ public final class Main extends Activity {
         double product = 1;
         boolean scrolled;
         double a0 = Double.NaN, span0, aLast, spanLast;
+        Runnable field;
 
         Surface(Activity a) {
             super(a);
@@ -110,6 +113,7 @@ public final class Main extends Activity {
             log("key down " + code);
             if (code == KeyEvent.KEYCODE_C) requestPointerCapture();
             if (code == KeyEvent.KEYCODE_U) releasePointerCapture();
+            if (code == KeyEvent.KEYCODE_I && field != null) field.run();
             return true;
         }
 
@@ -131,7 +135,14 @@ public final class Main extends Activity {
             return true;
         }
 
+        @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
+            log("size " + w + " " + h);
+        }
+
         @Override public boolean onGenericMotionEvent(MotionEvent e) {
+            if (e.isFromSource(InputDevice.SOURCE_JOYSTICK))
+                log(String.format(java.util.Locale.ROOT, "stick %.3f %.3f %.3f %.3f", e.getAxisValue(MotionEvent.AXIS_X), e.getAxisValue(MotionEvent.AXIS_Y),
+                        e.getAxisValue(MotionEvent.AXIS_Z), e.getAxisValue(MotionEvent.AXIS_RZ)));
             if (e.getActionMasked() == MotionEvent.ACTION_SCROLL)
                 log(String.format(java.util.Locale.ROOT, "wheel v %.3f h %.3f %s at %.1f,%.1f meta 0x%x", e.getAxisValue(MotionEvent.AXIS_VSCROLL),
                         e.getAxisValue(MotionEvent.AXIS_HSCROLL), source(e), e.getX(), e.getY(), e.getMetaState()));
@@ -144,7 +155,29 @@ public final class Main extends Activity {
         Surface v = new Surface(this);
         v.setFocusable(true);
         v.setFocusableInTouchMode(true);
-        setContentView(v);
+        android.widget.FrameLayout root = new android.widget.FrameLayout(this);
+        root.addView(v);
+        android.widget.EditText t = new android.widget.EditText(this);
+        t.setVisibility(View.GONE);
+        t.setBackgroundColor(0xffffffff);
+        t.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence c, int a, int b, int d) {}
+            @Override public void onTextChanged(CharSequence c, int a, int b, int d) {}
+            @Override public void afterTextChanged(android.text.Editable e) { log("field text " + e.length()); }
+        });
+        root.addView(t, new android.widget.FrameLayout.LayoutParams(400, android.widget.FrameLayout.LayoutParams.WRAP_CONTENT));
+        v.field = () -> {
+            t.setVisibility(View.VISIBLE);
+            t.requestFocus();
+            getSystemService(android.view.inputmethod.InputMethodManager.class).showSoftInput(t, 0);
+            log("field on");
+            t.postDelayed(() -> {
+                t.setVisibility(View.GONE);
+                v.requestFocus();
+                log("field off");
+            }, 4000);
+        };
+        setContentView(root);
         v.requestFocus();
         log("created");
     }
