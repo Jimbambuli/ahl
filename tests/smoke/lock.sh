@@ -188,7 +188,7 @@ await 30 eval "pl | tail -n +$((P0 + 1)) | grep -q CheckAuthorization" && echo "
 sleep 1; shot password; bpmsg > $O/f-msg-asking.txt
 c pkreply no
 await 10 eval "bpmsg | grep -q 'not confirmed'" && echo "f-not-confirmed ok" >> $O/steps.txt; bpmsg > $O/f-msg-no.txt
-P1=$(pl | wc -l); tap id/button1 _BiometricPrompt
+P1=$(pl | wc -l); tap id/button1 ' BiometricPrompt$'
 await 30 eval "pl | tail -n +$((P1 + 1)) | grep -q CheckAuthorization" && echo "f-again ok" >> $O/steps.txt
 c pkreply yes
 step f-prompt-op 'DEV key prompt op = ' 30; since > $O/f-keyprompt.txt; pl > $O/f-polkit.txt
@@ -244,8 +244,9 @@ if [ -f "${AHL_SETTINGS_APK:-}" ]; then
   WH=$HK WORLD_MAX_S=200 world_start "${KENV[@]}" --ro-bind $(readlink -f $AHL_SETTINGS_APK) /tmp/ahl-settings.apk --setenv AHL_STARTER_APK /tmp/ahl-settings.apk
   await 60 eval "grep -aq 'desktop key: the world.s start: Android unlocked with the desktop.s key' $O/broker.log"
   ustate > $O/k-ustate.txt; dk > $O/k-key.txt
+  timeout 60 bash $B/box.sh am config put $SP size 1100x1000 >> $O/drive.txt 2>&1   # wide: the list beside the page
   sh activity start-activity -W -n $SP/.MainActivity >> $O/drive.txt 2>&1
-  tap $SP:id/page_privacy $SP/ && await 30 eval "views $SP/ | grep -q ' id/recovery_code '" && echo "k-code ok" >> $O/steps.txt
+  tap id/page_privacy $SP/ && await 30 eval "views $SP/ | grep -q ' id/recovery_code '" && echo "k-code ok" >> $O/steps.txt
   sleep 1; shot code; views $SP/ > $O/k-views.txt
   world_stop
   cp $O/broker.log $O/k-broker.log

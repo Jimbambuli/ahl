@@ -52,7 +52,7 @@ final class DesktopKey {
     static final ComponentName KEYGUARD = new ComponentName(AppConfig.DESKTOP_FILES, AppConfig.DESKTOP_FILES + ".DesktopKeyguard");
     static final String ACTION_KEY = AppConfig.DESKTOP_FILES + ".action.DESKTOP_KEY";   // the keyguard's binding of the broker
     static final int ASK_UNLOCK = 1, ASK_CONFIRM = 2, ASK_RECOVER = 3, ASK_CANCEL = 4;   // from the keyguard, the dialog, the recovery window
-    static final int TELL_KEY = 1, TELL_UNLOCKED = 2;   // to the keyguard (its Messenger of the binding)
+    static final int TELL_KEY = 1, TELL_UNLOCKED = 2, TELL_OWN = 3;   // to the keyguard (its Messenger of the binding; the first says whether the lock is the desktop's key)
     // an answer's arg2: 1 the user's own lock (Android's prompt), 2 the code is needed (recovery), 3 no password of the desktop
     // here (polkit without AHL's action), 4 the desktop's password not confirmed
     static final int OWN = 1, RECOVER = 2, NO_PASSWORD = 3, NOT_CONFIRMED = 4;
@@ -365,7 +365,7 @@ final class DesktopKey {
     private void bindKeyguard() {
         android.content.ServiceConnection c = new android.content.ServiceConnection() {
             @Override public void onServiceConnected(ComponentName n, android.os.IBinder b) {
-                handler.post(() -> { keyguard = new Messenger(b); if (active()) tellKeyguard(TELL_KEY); });
+                handler.post(() -> { keyguard = new Messenger(b); tellKeyguard(active() ? TELL_KEY : TELL_OWN); });
             }
             @Override public void onServiceDisconnected(ComponentName n) { handler.post(() -> keyguard = null); }
         };

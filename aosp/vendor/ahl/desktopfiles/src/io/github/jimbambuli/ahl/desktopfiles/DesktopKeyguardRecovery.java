@@ -56,6 +56,8 @@ public final class DesktopKeyguardRecovery extends Activity {
         code.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_FULLSCREEN);
         code.setHint("XXXX-XXXX-XXXX-XXXX-XXXX-XXXX");
         code.setTypeface(android.graphics.Typeface.MONOSPACE);
+        code.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14);   // the whole code in the field
+        code.setFilters(new android.text.InputFilter[] {new android.text.InputFilter.AllCaps()});
         code.setOnEditorActionListener((v, action, event) -> {
             boolean enter = event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER && event.getAction() == KeyEvent.ACTION_DOWN;
             if (action != EditorInfo.IME_ACTION_DONE && !enter) return false;
