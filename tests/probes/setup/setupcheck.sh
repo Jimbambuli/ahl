@@ -32,7 +32,8 @@ setup_end() { local i seen=; for i in $(seq $(( $1 * 2 ))); do if ls -d $SDATA/c
   echo "timeout: setup still running" >> $O/drive.txt; return 1; }
 # aurora|microg: the setup's question, from the page of AHL Settings that has it (Apps: «Get apps», Google services: «Set up
 # microG»); in a narrow window a page lies over the list of pages: Back first
-setupq() { sv "$ST/" | awk '$3 == "id/page_pane" {p = $4} $3 == "id/list_pane" {l = $4} END {exit !(p != "" && p <= l + 8)}' && sh input keyevent 4 >> $O/drive.txt 2>&1
+covered() { sv "$ST/" | awk '$3 == "id/page_pane" {p = $4} $3 == "id/list_pane" {l = $4} END {exit !(p != "" && l != "" && p <= l + 8)}'; }
+setupq() { local i; for i in 1 2 3 4 5; do covered || break; sh input keyevent 4 >> $O/drive.txt 2>&1; sleep 1.5; done   # the list is there again before its row is tapped (the covered views stay in the dump)
   case $1 in aurora) stap id/page_apps "$ST/" && sleep 1 && stap id/get_apps "$ST/";; microg) stap id/page_google "$ST/" && sleep 1 && stap id/microg_setup "$ST/";; esac
   waitwin "$ST/" id/alertTitle 10; }
 
