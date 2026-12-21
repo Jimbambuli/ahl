@@ -56,12 +56,12 @@ start f1 $F1/.Main --es url "seek:desk-before.png:5,seek:desk-live.png:5,seek:pi
 # the file picker (DocumentsUI, the system's document manager): at the storage's top folder it lists every entry (the five folders
 # too, links as they are), and in each of the five folders the file of the desktop is picked and read (ExternalStorageProvider)
 dui() {   # FILE [N]: the views of DocumentsUI in FILE once at least N (default 1) of its items are shown (30 s at most), a moment later
-  local i n; for i in $(seq 100); do views com.android.documentsui > $1 2>&1; n=$(grep -c ' id/item_root ' $1); [ "$n" -ge ${2:-1} ] && break; sleep 0.3; done
-  sleep 2; views com.android.documentsui > $1 2>&1; grep -c ' id/item_root ' $1 > ${1%.txt}.n
+  local i n; for i in $(seq 100); do views com.android.documentsui > $1 2>&1; n=$(grep -cE ' id/(item_root|thumbnail) ' $1); [ "$n" -ge ${2:-1} ] && break; sleep 0.3; done
+  sleep 2; views com.android.documentsui > $1 2>&1; grep -cE ' id/(item_root|thumbnail) ' $1 > ${1%.txt}.n
 }
-picker() {   # N DOCUMENT_ID MIME: the picker of files at the folder, its last item tapped
+picker() {   # N DOCUMENT_ID MIME: the picker of files at the folder, its last item tapped (a list's row, in a folder of media a grid's thumbnail)
   start pk$1 $F1/.Main -S --es url "pickat:$2:$3"; dui $O/picker-views-$1.txt
-  tap id/item_root com.android.documentsui; waitfor "FILES pickat $2 .* bytes" 20
+  tap $(grep -q ' id/item_root ' $O/picker-views-$1.txt && echo id/item_root || echo id/thumbnail) com.android.documentsui; waitfor "FILES pickat $2 .* bytes" 20
 }
 start pk0 $F1/.Main -S --es url "pickat:primary::*/*"; dui $O/picker-views-0.txt 13; key KEYCODE_BACK; sleep 2
 ls -A $S | grep -vc '^\.' > $O/storage-entries.txt; ls -A $S > $O/storage-list.txt
