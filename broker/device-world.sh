@@ -300,11 +300,12 @@ cd /
 PD="untrusted_app priv_app platform_app"; for d in $PD; do mkdir -p ${AHL_VIEW}props-$d; ln -s ${AHL_VIEW}props-$d $V/propviews/$d; done   # (views, as V/props)
 env -i PATH=/system/bin AHL_SELINUX_POLICY=/vendor/etc/selinux/precompiled_sepolicy AHL_SELINUX_CONTEXT=u:r:init:s0 AHL_LOGS=$LOGS \
   /system/bin/ahl_property_area serve $V/propviews $PD < $V/props.txt 2>> $AHL_LOG/device.log & PS=$!
-# waits for a socket for at most $2 s (a loaded machine takes longer than an idle one: the service loads the SELinux policy first),
+# waits for a socket for at most $2 s (a loaded machine takes longer than an idle one; the property service makes the views of
+# every domain first),
 # and no longer than its server $3 lives; logs the wait when it is long
 await_socket() { local t0=$SECONDS; while [ ! -S $1 ] && [ $((SECONDS - t0)) -lt $2 ] && { [ -z "$3" ] || kill -0 $3 2> /dev/null; }; do sleep 0.1; done
   [ $((SECONDS - t0)) -lt 2 ] || log "$1 after $((SECONDS - t0)) s (load $(cut -d' ' -f1 /proc/loadavg))"; [ -S $1 ]; }
-await_socket /dev/socket/property_service 60 $PS || { log "no property service"; exit 1; }
+await_socket /dev/socket/property_service 60 $PS || { log "no property service ($(kill -0 $PS 2> /dev/null && echo "still starting after 60 s" || echo "ended"))"; exit 1; }
 ln -s property_service /dev/socket/property_service_for_system
 ENV=(); while read -r k n v; do [ "$k" = export ] && ENV+=("$n=$v"); done < $DV/init.environ.rc
 E0=(env -i PATH=/system/bin HOME=$V/home "${ENV[@]}")
