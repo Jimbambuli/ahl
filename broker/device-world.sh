@@ -329,6 +329,9 @@ BI=${AHL_VIEW}boot; mkdir -p $BI; rm -rf $AHL_SYS/misc/apexdata/com.android.art/
 t=$(date +%s%N); unset AHL_BOOT_IMAGE; BO=()
 if AHL_BOOT_IMAGE=$("${E0[@]}" "${CP[@]}" /apex/com.android.art/bin/relocate_boot_image /data/misc/apexdata/com.android.art/dalvik-cache 2>> $AHL_LOG/device.log) \
   && [ -n "$AHL_BOOT_IMAGE" ]; then export AHL_BOOT_IMAGE; BO=(-Ximage:$AHL_BOOT_IMAGE -Xnorelocate); log "boot image: relocated in $(( ($(date +%s%N) - t) / 1000000 )) ms"
+  # what odsign sets on a device once the boot image odrefresh made is checked: AndroidRuntime trusts the ART APEX's data then
+  # (the zygotes', whose view lacks it: libahl_d_appzygote)
+  "${E0[@]}" /system/bin/setprop odsign.verification.success 1 || log "boot image: setprop: rc $?"
 else unset AHL_BOOT_IMAGE; log "boot image: not relocated, each process relocates its own"; fi
 # every process finds its own service manager socket at the same path: fd 5 (AHL draft 7.1 §5, §18); libbinder 0007 goes on
 # without kernel binder where it exists. The broker is the service manager itself: its fd 5 only marks the path.
