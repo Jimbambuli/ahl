@@ -11,7 +11,9 @@
 #          --allow-old-target            install it even when built for an old Android version (else asked at a terminal)
 #          ARGS                          an intent, as the arguments of Android's `am start`
 #        ahl [--allow-old-target] --install FILE... | --list | --remove PACKAGE [--purge] | --remove-all [--purge]   (--purge: the app data too)
-#        ahl --setup-aurora | --setup-microg | --version | --help
+#        ahl --setup-aurora | --setup-microg | --setup-auth | --version | --help
+#        (--setup-auth: once, with sudo: polkit's action of AHL on the host, so that the desktop's password confirms a key of
+#        Android where the desktop has no fingerprint reader; in a Flatpak it prints the command for the host)
 #        Exit status: 0 ok, 1 error, 2 wrong usage, 3 APK not readable, 7 native code only for other processors,
 #          8 built for an old Android version, not confirmed
 #        ahl install [--allow-old-target] FILE...     one APK, its split APKs, or a bundle (.apks .xapk .apkm): one session
@@ -231,6 +233,20 @@ setup() {
     *) failed 1 "setup $1: no outcome within 15 minutes (see the starter app)";;
   esac
 }
+# polkit's action of AHL (data/io.github.Jimbambuli.AHL.policy) where polkit reads the machine's own: the desktop user's
+# password confirms a key bound to Android's screen lock (ahl.DesktopKey). A Flatpak has no way to the host's /etc: the command
+setup_auth() {
+  local f=$T/data/io.github.Jimbambuli.AHL.policy d=/etc/polkit-1/actions
+  [ -f "$f" ] || failed 1 "no polkit action in this AHL ($f)"
+  if [ -f /.flatpak-info ]; then
+    echo "Run this once on the desktop (outside the Flatpak), it asks for your sudo password:"
+    echo "  sudo install -m 644 \"\$(flatpak info --show-location io.github.Jimbambuli.AHL)/files/ahl/data/${f##*/}\" $d/"
+    return
+  fi
+  cmp -s "$f" "$d/${f##*/}" && { echo "ahl: polkit's action of AHL is set up ($d/${f##*/})"; return; }
+  sudo install -m 644 "$f" "$d/" || failed 1 "polkit's action not installed (sudo)"
+  echo "ahl: polkit's action of AHL is set up ($d/${f##*/}): the desktop's password confirms Android's keys"
+}
 # the JDWP socket of the app's process (ahl.Jdwp: AHL_RUN/jdwp/PROCESS links to it), once the process is there
 jdwp_of() {
   local i s
@@ -301,7 +317,7 @@ options() {
     --allow-old-target) ALLOW_OLD=1;;
     --purge) purge=1;;
     --install|--remove) { [ -z "$mode" ] && [ $# -gt 1 ]; } || wrong "$1 needs one argument"; mode=$1 arg=$2; shift;;
-    --list|--remove-all|--setup-aurora|--setup-microg|--version) [ -z "$mode" ] || wrong "$mode and $1"; mode=$1;;
+    --list|--remove-all|--setup-aurora|--setup-microg|--setup-auth|--version) [ -z "$mode" ] || wrong "$mode and $1"; mode=$1;;
     -h|--help) usage; exit 0;;
     -*) wrong "unknown option $1";;
     *) break;;
@@ -318,6 +334,7 @@ options() {
     --list) start_broker; cmd list -t;;
     --remove) start_broker; cmd uninstall "${keep[@]}" "$arg";;
     --remove-all) start_broker; cmd remove-all "${keep[@]}";;
+    --setup-auth) setup_auth;;
     --setup-*) start_broker; setup ${mode#--setup-};;
     *)
       [ $# -gt 0 ] || wrong "no APK given"

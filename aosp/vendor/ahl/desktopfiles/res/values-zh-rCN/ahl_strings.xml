@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recovery_title">输入恢复代码</string>
+    <string name="recovery_text">桌面的密钥环中已没有 Android 屏幕锁定的密钥。请输入 AHL Settings 在“隐私”中显示的恢复代码。</string>
+    <string name="recovery_unlock">解锁</string>
+    <string name="recovery_wrong">恢复代码不正确</string>
+    <string name="recovery_checking">正在检查…</string>
+    <string name="key_password">使用桌面密码确认</string>
+    <string name="key_password_none">没有指纹传感器。要使用桌面密码确认，请设置一次：ahl --setup-auth</string>
+    <string name="key_password_not_confirmed">桌面密码未确认</string>
+    <string name="key_try_again">重试</string>
+</resources>

@@ -54,6 +54,10 @@ finish-args:
   # the desktop session's idle and lock state, which Android's display follows (ahl.DesktopIdle)
   - --system-talk-name=org.freedesktop.login1
   - --talk-name=org.freedesktop.ScreenSaver
+  # the desktop user's own password confirms a key bound to Android's screen lock where the desktop has no fingerprint reader
+  # (ahl.DesktopKey: polkit's CheckAuthorization of AHL's action, auth_self each time; its agent of the desktop asks; the
+  # action file on the host: ahl --setup-auth). Owner's decision of 21.12.2026; without the action nothing is granted
+  - --system-talk-name=org.freedesktop.PolicyKit1
 modules:
   - name: tree
     buildsystem: simple

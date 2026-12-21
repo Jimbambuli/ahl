@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recovery_title">Введіть код відновлення</string>
+    <string name="recovery_text">У в\'язці ключів робочого столу більше немає ключа блокування екрана Android. Введіть код відновлення, який AHL Settings показує в розділі «Конфіденційність».</string>
+    <string name="recovery_unlock">Розблокувати</string>
+    <string name="recovery_wrong">Неправильний код відновлення</string>
+    <string name="recovery_checking">Перевірка…</string>
+    <string name="key_password">Підтвердьте паролем робочого столу</string>
+    <string name="key_password_none">Немає сканера відбитків. Щоб підтверджувати паролем робочого столу, налаштуйте один раз: ahl --setup-auth</string>
+    <string name="key_password_not_confirmed">Пароль робочого столу не підтверджено</string>
+    <string name="key_try_again">Повторити</string>
+</resources>

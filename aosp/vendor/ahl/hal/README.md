@@ -526,8 +526,7 @@ secured user is locked, its bouncer is Android's credential prompt (Settings' `C
 of its own, titled as its package, Desktop files), which the shell's start of an app asks for (`ahl.Shell.unlocked`: `dismissKeyguard`); the prompt takes
 the launcher's activation token, the app's window comes from the prompt's. Cancelled, the start ends with "the device is
 locked". BiometricPrompt with the device credential has the credential's view in `DesktopBiometricPrompt` (gatekeeper's
-token for the operation, as SystemUI's CredentialInteractor). Settings sets, changes and removes the lock as on a device
-(AHL Settings: Privacy, Screen lock). Test: part lock.
+token for the operation, as SystemUI's CredentialInteractor). Test: part lock.
 
 The desktop is the key (round R63, owner's decision of 21.12.2026: no PIN of Android, no login of its own, and still keys
 bound to the lock and passkeys): when user 0 has no screen lock at a world's start, the broker sets one (`ahl.DesktopKey`),
@@ -539,8 +538,36 @@ KeyguardViewMediator locks when a device sleeps); when the display wakes and the
 the key again and tells the keyguard; while the desktop is locked nothing is verified. The keyguard asks the broker before it
 would show a prompt; BiometricPrompt's view of the device credential asks the user's fingerprint at the desktop's reader
 (FingerprintManager, fprintd) and the broker then gives gatekeeper's token for the operation. A lock the user set (before,
-or later in Settings: LockSettingsService's protector changed) stays the user's: Android's prompt, as above, also when the
-display wakes locked.
+or later with the shell's `cmd lock_settings`: LockSettingsService's protector changed) stays the user's: Android's prompt,
+as above, also when the display wakes locked.
+
+The lock is always the desktop's key (round R65, owner's decision of 21.12.2026): Settings has no screen lock page, its
+entry under Security, in the search and in the Safety Center goes (Settings' own switch for a device without it,
+`config_show_unlock_set_or_change` false, `vendor/ahl/overlay/packages/apps/Settings`); apps still see a secure device
+(`KeyguardManager.isDeviceSecure`, keys bound to the lock).
+
+The desktop's password (round R65): where the desktop has no fingerprint reader (or no finger enrolled), BiometricPrompt's
+view of the device credential asks the desktop user's own password through polkit: the broker's `CheckAuthorization` of the
+action `io.github.jimbambuli.ahl.confirm-credential` (`data/io.github.Jimbambuli.AHL.policy`: `auth_self` for any session,
+never kept, so each use asks) with user interaction; the desktop's polkit agent (KDE's, GNOME Shell's) shows its dialog and
+checks the password with PAM; then the broker gives gatekeeper's token. polkit reads actions only from the host's files: the
+optional step `ahl --setup-auth` installs the file into `/etc/polkit-1/actions` with sudo (in a Flatpak it prints the
+command); without it the dialog says how to set it up and only Cancel ends it. Not confirmed (the agent cancelled, a wrong
+password): "Try again". Cancelling Android's dialog cancels polkit's check. Flatpak right: `--system-talk-name=org.freedesktop.PolicyKit1`
+(the subject is the broker's bridge's own connection; polkit takes the desktop's display session for a process outside a
+session, polkit 127). Chosen over the Secret Service (`--talk-name=org.freedesktop.secrets`): a collection of its own asks the
+password of that collection, not the desktop's, locking the login collection locks it for every program, and the right
+would give AHL every secret of the user.
+
+The recovery code (round R65): with the desktop's key the broker makes a code of 24 characters (Crockford's base32, groups
+of four: 120 bits), shown in AHL Settings (Privacy, with Copy). `/data/system/ahl_desktop_key_recovery` holds the key's
+credential encrypted (AES-GCM) under a key of the code (PBKDF2-HMAC-SHA256, 200000 rounds, salt of its own) and the code
+encrypted under the HMAC of the keyring's secret: the code needs the keyring, the credential needs the code. The salt file
+keeps a mark of the keyring's secret (HMAC), so another secret is known without a failed attempt at gatekeeper. Where the
+keyring has no secret or another one, the keyguard's bouncer is AhlDesktopFiles' `DesktopKeyguardRecovery` ("Enter recovery
+code"); the code verifies the old credential (the user unlocks) and, with the keyring's new secret, the lock becomes a new
+desktop's key (`setLockCredential` from the old credential: keys bound to the lock stay), with the same code. A world of
+round R63's desktop's key gets its code at its next start with the keyring.
 
 Named deviations and limits:
 
@@ -551,12 +578,14 @@ Named deviations and limits:
   encrypted.
 - ActivityTaskManager's lock screen is not set: the prompt is a window of the desktop, no lock screen over Android's tasks;
   while locked, the windows of running apps stay as they are (keys bound to the unlocked device refuse).
-- The desktop's key is only as strong as the desktop's lock and keyring. Without the keyring's secret (no portal, the keyring
-  reset, another desktop with another keyring) a world locked with it stays locked: nobody knows the key (no prompt is
-  shown, a start ends with "the device is locked").
-- Settings asks for the current lock before it changes it: the desktop's key cannot be typed there (open question to the
-  owner, round R63). A world whose lock was removed gets the desktop's key again at its next start.
-- BiometricPrompt with the device credential and the desktop's key needs the desktop's fingerprint reader; without one the
-  dialog says so and only Cancel ends it: the desktop's password is no way to confirm it (no portal for it, polkit needs files
-  of the host; open question to the owner, round R63).
+- The desktop's key is only as strong as the desktop's lock and keyring. Without the keyring's secret and without the
+  recovery code a world locked with it stays locked. The recovery code opens the world to whoever has it and the world's
+  files (as a PIN would, without gatekeeper's attempts: guessing 120 bits with PBKDF2 is out of reach).
+- Without the keyring the code unlocks once; the key stays the old one, so the code is asked again after the desktop's lock
+  until the keyring is back.
+- A world whose user set a PIN of the user's own before (round R61) keeps it: changing it to the desktop's key needs that
+  PIN, which only Settings' prompt sees (not converted; such worlds are test worlds). Apps may still open Settings' choice of
+  the lock (`DevicePolicyManager.ACTION_SET_NEW_PASSWORD`): it asks for the current lock, which nobody can type there.
+- The desktop's password needs the action on the host (`ahl --setup-auth`, sudo, once); polkit's agent shows the action's
+  message, not the app's name.
 

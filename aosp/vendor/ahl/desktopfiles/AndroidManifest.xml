@@ -4,7 +4,7 @@
      desktop's OpenURI and Email portals through the broker (ahl.app_config), with the rights the target got (its grants);
      a captive portal's sign-in page goes to the desktop's browser (DesktopOpen). Android's consent to an app's screen
      capture, then the desktop's (DesktopScreenCast). BiometricPrompt's dialog (DesktopBiometricPrompt). The keyguard
-     (DesktopKeyguard) with Android's credential prompt. -->
+     (DesktopKeyguard) with Android's credential prompt, or the recovery code's window (DesktopKeyguardRecovery). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.jimbambuli.ahl.desktopfiles">
     <!-- DesktopScreenCast: the projection for the app (MediaProjectionManagerService), its dialog over no overlay (AOSP's) -->
     <uses-permission android:name="android.permission.MANAGE_MEDIA_PROJECTION" />
@@ -90,6 +90,11 @@
              is locked (direct boot), only the system binds or starts them (not exported) -->
         <service android:name=".DesktopKeyguard" android:exported="false" android:directBootAware="true" />
         <activity android:name=".DesktopKeyguardPrompt" android:label="@*android:string/screen_lock" android:exported="false" android:directBootAware="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true"
+            android:taskAffinity="io.github.jimbambuli.ahl.desktopfiles.keyguard"
+            android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|mcc|mnc|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode" />
+        <!-- the keyguard's bouncer while the desktop's keyring lacks the desktop's key: its recovery code -->
+        <activity android:name=".DesktopKeyguardRecovery" android:label="@string/recovery_title" android:exported="false" android:directBootAware="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true"
             android:taskAffinity="io.github.jimbambuli.ahl.desktopfiles.keyguard"
             android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|mcc|mnc|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode" />

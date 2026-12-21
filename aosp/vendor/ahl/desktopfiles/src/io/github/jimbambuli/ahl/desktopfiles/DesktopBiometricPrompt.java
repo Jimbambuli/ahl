@@ -67,8 +67,9 @@ import java.io.PrintWriter;
  * </ul>
  * <li>The device credential that is the desktop's key (owner's decision of 21.12.2026, ahl.DesktopKey): nobody types it; the
  *     user confirms with the desktop's fingerprint reader (FingerprintManager, fprintd), then the broker gives gatekeeper's
- *     token for the operation (ASK_CONFIRM). Without a reader or a finger the view says so and only Cancel ends it (named
- *     limit: the desktop's password is no way here, an open question to the owner).</li>
+ *     token for the operation (ASK_CONFIRM). Without a reader or a finger the desktop user's own password confirms it
+ *     (owner's decision of 21.12.2026: polkit's agent of the desktop asks, ahl.DesktopKey); without AHL's polkit action on
+ *     the host the view says how to set it up (ahl --setup-auth) and only Cancel ends it; not confirmed: "Try again".</li>
  * Not here (named limits): the app's logo and content view, face (no face sensor), the animations, the count of attempts
  * before a device admin's wipe.
  */
@@ -96,7 +97,8 @@ public final class DesktopBiometricPrompt extends Activity {
     private Messenger desktopKey;   // the broker's (ahl.DesktopKey): the credential is the desktop's key
     private View keyView;
     private CancellationSignal fingerprint;
-    private static final int ASK_CONFIRM = 2;   // ahl.DesktopKey's
+    private static final int ASK_CONFIRM = 2, ASK_CANCEL = 4, NO_PASSWORD = 3, NOT_CONFIRMED = 4;   // ahl.DesktopKey's
+    private boolean byPassword, askingPassword;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -146,6 +148,7 @@ public final class DesktopBiometricPrompt extends Activity {
                 .setTitle(info.getTitle())
                 .setView(content)
                 .setNegativeButton(appsButton ? negative : useCredential ? getString(useLabel()) : getString(android.R.string.cancel), null)
+                .setPositiveButton(desktopKey != null && credentialAllowed ? getString(R.string.key_try_again) : null, null)
                 .setOnCancelListener(d -> userCanceled())   // Back, a tap outside (BiometricViewBinder's background)
                 .create();
         dialog.setCanceledOnTouchOutside(true);
@@ -161,6 +164,10 @@ public final class DesktopBiometricPrompt extends Activity {
                 else if (useCredential && !credential) useCredential();
                 else userCanceled();
             });
+            if (dialog.getButton(DialogInterface.BUTTON_POSITIVE) != null) {   // the desktop's password again
+                dialog.getButton(DialogInterface.BUTTON_POSITIVE).setVisibility(View.GONE);
+                dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener(v -> confirmByPassword());
+            }
             animatedIn();
         });
         dialog.show();
@@ -360,9 +367,9 @@ public final class DesktopBiometricPrompt extends Activity {
     private void confirmByFingerprint() {
         FingerprintManager fm = getSystemService(FingerprintManager.class);
         if (fm == null || !fm.isHardwareDetected() || !fm.hasEnrolledFingerprints()) {
-            show(getString(fm != null && fm.isHardwareDetected() ? com.android.internal.R.string.fingerprint_error_no_fingerprints
-                    : com.android.internal.R.string.fingerprint_error_hw_not_present), true);
-            Log.i(DesktopOpen.TAG, "biometric prompt: the desktop's key: no fingerprint to confirm it (request " + requestId + ")");
+            Log.i(DesktopOpen.TAG, "biometric prompt: the desktop's key: no fingerprint to confirm it, the desktop's password (request " + requestId + ")");
+            keyView.setVisibility(View.GONE);
+            confirmByPassword();
             return;
         }
         help = getString(R.string.fingerprint_dialog_touch_sensor);
@@ -384,15 +391,32 @@ public final class DesktopBiometricPrompt extends Activity {
         Log.i(DesktopOpen.TAG, "biometric prompt: the desktop's key: waits for a fingerprint (request " + requestId + ")");
     }
 
-    /** gatekeeper's token for the operation from the broker (ahl.DesktopKey ASK_CONFIRM), as verify's for a typed one */
+    /** the desktop's key confirmed by the desktop user's own password: polkit's agent of the desktop asks (through the broker) */
+    private void confirmByPassword() {
+        if (askingPassword || ended) return;
+        byPassword = askingPassword = true;
+        dialog.getButton(DialogInterface.BUTTON_POSITIVE).setVisibility(View.GONE);
+        show(getString(R.string.key_password), false);
+        Log.i(DesktopOpen.TAG, "biometric prompt: the desktop's key: the desktop's password asked (request " + requestId + ")");
+        askToken();
+    }
+
+    /** gatekeeper's token for the operation from the broker (ahl.DesktopKey ASK_CONFIRM), as verify's for a typed one; with
+     *  byPassword after polkit's check of the desktop's password */
     private void askToken() {
         Message m = Message.obtain(null, ASK_CONFIRM);
         m.replyTo = new Messenger(new Handler(Looper.getMainLooper(), r -> {
             if (ended) return true;
+            askingPassword = false;
             byte[] hat = r.getData().getByteArray("hat");
             if (r.arg1 == 1 && hat != null) {
                 Log.i(DesktopOpen.TAG, "biometric prompt: credential confirmed with the desktop's key (request " + requestId + ")");
                 dismissed(BiometricPrompt.DISMISSED_REASON_CREDENTIAL_CONFIRMED, hat);
+            } else if (byPassword && r.arg2 == NO_PASSWORD) {
+                show(getString(R.string.key_password_none), true);
+            } else if (byPassword && r.arg2 == NOT_CONFIRMED) {
+                show(getString(R.string.key_password_not_confirmed), true);
+                dialog.getButton(DialogInterface.BUTTON_POSITIVE).setVisibility(View.VISIBLE);
             } else {
                 show(getString(com.android.internal.R.string.biometric_error_generic), true);
                 main.postDelayed(() -> dismissed(BiometricPrompt.DISMISSED_REASON_ERROR), BiometricPrompt.HIDE_DIALOG_DELAY);
@@ -403,6 +427,7 @@ public final class DesktopBiometricPrompt extends Activity {
         d.putLong("requestId", requestId);
         d.putInt("userId", user);
         d.putLong("operationId", operationId);
+        d.putBoolean("password", byPassword);
         try { desktopKey.send(m); } catch (RemoteException e) { show(getString(com.android.internal.R.string.biometric_error_generic), true); }
     }
 
@@ -458,6 +483,7 @@ public final class DesktopBiometricPrompt extends Activity {
     private void dismissed(int reason, byte[] credentialAttestation) {
         if (ended) return;
         if (fingerprint != null) { fingerprint.cancel(); fingerprint = null; }
+        if (askingPassword) cancelPassword();
         if (!shown) { pending = reason; return; }
         ended = true;
         main.removeCallbacksAndMessages(null);
@@ -466,9 +492,19 @@ public final class DesktopBiometricPrompt extends Activity {
         finish();
     }
 
+    /** the dialog ends while polkit's agent asks: the broker cancels the check (the agent's dialog goes) */
+    private void cancelPassword() {
+        askingPassword = false;
+        Message m = Message.obtain(null, ASK_CANCEL);
+        m.replyTo = new Messenger(new Handler(Looper.getMainLooper()));
+        m.getData().putLong("requestId", requestId);
+        try { desktopKey.send(m); } catch (RemoteException e) { /* gone */ }
+    }
+
     /** gone without an answer (the desktop closed its window: the task removed; the system's dialogs closed): cancelled */
     @Override protected void onDestroy() {
         if (fingerprint != null) fingerprint.cancel();
+        if (askingPassword) cancelPassword();
         if (!ended) { shown = true; userCanceled(); }
         main.removeCallbacksAndMessages(null);
         if (dialog != null) { dialog.setOnCancelListener(null); dialog.setOnDismissListener(null); dialog.dismiss(); }
