@@ -209,6 +209,8 @@ PRODUCT_PRODUCT_PROPERTIES += \
 # previous app, services, perceptible apps and the foreground app, the highest oom adj first (Owner 17.12.2026), before
 # the kernel's OOM killer or systemd-oomd end the whole world: AOSP's rules for that, with their defaults: free swap
 # below 10 % (swap_free_low_percentage) with the watermarks breached, down to the foreground at the min watermark;
+# that swap counts as low only if the free pages and the file pages (not dirty) together do not reach the high watermark
+# either (system-memory-lmkd-0004, R76): a desktop's zram is full for days while its RAM is page cache, no shortage;
 # thrashing above 3 times the limit (thrashing_limit_critical); and AOSP's switch for a stalled machine
 # (stall_limit_critical): the full stall above 70 % (avg10), AOSP's complete stall share (700 ms of 1 s), below
 # systemd-oomd's limit for a desktop's app.slice (Fedora: 80 % for 20 s). The free swap counted as it is
