@@ -19,10 +19,12 @@ if [ ! -f "$S" ]; then echo "FAIL AHL Settings' APK (AHL_SETTINGS_APK) missing" 
 export WKEEP=1 WH=$(mktemp -d /tmp/ahl-world.XXXXXX)   # one data directory for all worlds
 shot() { spectacle -b -n -f -o $O/full-$1.png > /dev/null 2>&1
   python3 -I -c "import sys; from PIL import Image; im = Image.open(sys.argv[1]).convert('RGB'); im.crop(im.getbbox()).save(sys.argv[2])" $O/full-$1.png $O/shot-$1.png 2>> $O/drive.txt && rm -f $O/full-$1.png; }
-world_bus
 look() { printf 'org.freedesktop.appearance color-scheme u %s\n' $1 > $O/look.new; mv $O/look.new $O/look.txt; }   # 1 dark, 2 light
-look 1; AHL_FAKE_LOOK=$O/look.txt python3 -I $B/portalfake.py $O/none > $O/portal.log 2>&1 & PF=$!
-await 30 eval "dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Desktop 2>/dev/null | grep -q true"
+bus() {   # the Settings portal's fake on a session bus of its own for the next world (world_stop ends them)
+  [ -z "$PF" ] || { kill $PF 2>/dev/null; wait $PF 2>/dev/null; }
+  rm -f $O/bus; world_bus; AHL_FAKE_LOOK=$O/look.txt python3 -I $B/portalfake.py $O/none >> $O/portal.log 2>&1 & PF=$!
+  await 30 eval "dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Desktop 2>/dev/null | grep -q true"
+}
 # what hello sees: its last lines of its start
 see() { applog $P | grep -a "HELLO $1 " | tail -1 | sed "s/^.*HELLO $1 //; s/ task .*//"; }
 hello() {   # N: hello (re)started; its density, night mode and font scale in $O/N.txt
@@ -31,6 +33,7 @@ hello() {   # N: hello (re)started; its density, night mode and font scale in $O
   { echo "density $(see density)"; echo "night $(see night)"; echo "font $(see fontscale)"; } > $O/$1.txt
 }
 world() {   # NAME SCALE
+  bus
   WORLD_SCALE=$2 world_start --ro-bind $(readlink -f $S) /tmp/ahl-settings.apk --setenv AHL_STARTER_APK /tmp/ahl-settings.apk
   [ -e $WH/installed ] || { install_apks $B/hello.apk; touch $WH/installed; }
   # the desktop's two values are told at the start (taken or left): the log says which
@@ -61,7 +64,7 @@ cp $O/broker.log $O/w3-broker.log; cp $WH/broker/system/ahl_desktop_display $O/w
 # world 4: the desktop as the world 3 left it (dark, 1.5)
 look 1; world w4 1.5; hello w4-a; page w4
 cp $O/broker.log $O/w4-broker.log; world_stop
-kill $PF 2>/dev/null; wait $PF 2>/dev/null
+[ -z "$PF" ] || { kill $PF 2>/dev/null; wait $PF 2>/dev/null; }
 rm -rf $WH
 
 chk "world 1: the dark desktop at 1: the app has night mode and 160 dpi (the display's density is the desktop's scale)" "[ \"\$(val w1-a night)\" = true ] && [ \"\$(val w1-a density)\" = 160 ] && [ \"\$(val w1-a font)\" = 1.0 ]"
