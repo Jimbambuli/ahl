@@ -248,7 +248,14 @@
     <string name="devices_all_features">Все функции</string>
     <!-- the page Display (DisplayPage) -->
     <string name="display_dark_theme">Тёмная тема</string>
-    <string name="display_dark_theme_hint">Следует светлому или тёмному стилю рабочего стола. Изменение здесь действует, пока не изменится стиль рабочего стола или AHL не запустится снова.</string>
+    <string name="display_dark_theme_hint">Следует светлому или тёмному стилю и масштабу рабочего стола. Заданное на страницах Android сохраняется, в том числе после перезапуска AHL, пока рабочий стол не изменится.</string>
+    <string name="display_theme_dark">Тёмная</string>
+    <string name="display_theme_light">Светлая</string>
+    <string name="display_theme_desktop">%1$s, с рабочего стола</string>
+    <string name="display_theme_own">%1$s, задано в Android (рабочий стол: %2$s)</string>
+    <string name="display_density_plain">%1$d dpi</string>
+    <string name="display_density_desktop">%1$d dpi, с рабочего стола (масштаб %2$s)</string>
+    <string name="display_density_own">%1$d dpi, задано в Android (рабочий стол: %2$d dpi)</string>
     <string name="display_text_size">Размер текста и экрана</string>
     <string name="display_display">Экран</string>
     <string name="bar_all_apps">Панель окна всех приложений</string>

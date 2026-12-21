@@ -248,7 +248,14 @@
     <string name="devices_all_features">Wszystkie funkcje</string>
     <!-- the page Display (DisplayPage) -->
     <string name="display_dark_theme">Ciemny motyw</string>
-    <string name="display_dark_theme_hint">Podąża za jasnym lub ciemnym stylem pulpitu. Zmiana tutaj obowiązuje do zmiany stylu pulpitu lub ponownego uruchomienia AHL.</string>
+    <string name="display_dark_theme_hint">Podąża za jasnym lub ciemnym stylem i skalą pulpitu. To, co ustawisz na stronach Androida, zostaje także po ponownym uruchomieniu AHL, dopóki pulpit się nie zmieni.</string>
+    <string name="display_theme_dark">Ciemny</string>
+    <string name="display_theme_light">Jasny</string>
+    <string name="display_theme_desktop">%1$s, z pulpitu</string>
+    <string name="display_theme_own">%1$s, ustawiony w Androidzie (pulpit: %2$s)</string>
+    <string name="display_density_plain">%1$d dpi</string>
+    <string name="display_density_desktop">%1$d dpi, z pulpitu (skala %2$s)</string>
+    <string name="display_density_own">%1$d dpi, ustawione w Androidzie (pulpit: %2$d dpi)</string>
     <string name="display_text_size">Rozmiar tekstu i wyświetlania</string>
     <string name="display_display">Wyświetlacz</string>
     <string name="bar_all_apps">Pasek okna wszystkich aplikacji</string>

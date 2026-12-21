@@ -246,7 +246,14 @@
     <string name="devices_all_features">Tutte le funzionalità</string>
     <!-- the page Display (DisplayPage) -->
     <string name="display_dark_theme">Tema scuro</string>
-    <string name="display_dark_theme_hint">Segue lo stile chiaro o scuro del desktop. Una modifica qui vale finché lo stile del desktop non cambia o AHL non viene riavviato.</string>
+    <string name="display_dark_theme_hint">Segue lo stile chiaro o scuro e la scala del desktop. Ciò che imposti nelle pagine di Android resta, anche dopo un riavvio di AHL, finché il desktop non cambia.</string>
+    <string name="display_theme_dark">Scuro</string>
+    <string name="display_theme_light">Chiaro</string>
+    <string name="display_theme_desktop">%1$s, dal desktop</string>
+    <string name="display_theme_own">%1$s, impostato in Android (desktop: %2$s)</string>
+    <string name="display_density_plain">%1$d dpi</string>
+    <string name="display_density_desktop">%1$d dpi, dal desktop (scala %2$s)</string>
+    <string name="display_density_own">%1$d dpi, impostato in Android (desktop: %2$d dpi)</string>
     <string name="display_text_size">Dimensioni del testo e del display</string>
     <string name="display_display">Display</string>
     <string name="bar_all_apps">Barra della finestra di tutte le app</string>

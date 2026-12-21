@@ -79,6 +79,11 @@ final class AppSettingsStore {
         return call("desktopkey", starter, null);
     }
 
+    /** The desktop's last values the world took: "dark" ("1", "0", empty: none yet) and "scale" (in 1/120); null: not known (an older runtime). */
+    Bundle desktopDisplay(String starter) {
+        return call("display", starter, null);
+    }
+
     /** «Verbose logs»: everything logged; null: not known (an older runtime, or not here). */
     Boolean verboseLogs(String starter) {
         Bundle b = call("get", starter, null);
