@@ -4,6 +4,7 @@ import android.os.Binder;
 import android.os.ParcelFileDescriptor;
 import android.os.Process;
 import android.os.ServiceSpecificException;
+import android.os.StrictMode;
 import android.system.OsConstants;
 import java.util.ArrayList;
 import java.util.List;
@@ -83,10 +84,15 @@ final class Storage extends ahl.storage.IStorage.Stub {
 
     /** the operation; its errno for the caller (a ServiceSpecificException) */
     private static <T> T run(Op<T> op) {
+        // the kernel's work: the caller's StrictMode policy, which comes with the call, is not for the session's socket (NetworkOnMainThreadException)
+        StrictMode.ThreadPolicy policy = StrictMode.getThreadPolicy();
+        StrictMode.setThreadPolicy(StrictMode.ThreadPolicy.LAX);
         try {
             return op.run();
         } catch (Fuse.Errno e) {
             throw new ServiceSpecificException(e.errno, e.getMessage());
+        } finally {
+            StrictMode.setThreadPolicy(policy);
         }
     }
 
