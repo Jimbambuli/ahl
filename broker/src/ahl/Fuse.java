@@ -20,7 +20,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
-/** FUSE in the kernel's role on an emulated volume's session (AHL 8.3 §15): the caller's uid and pid in each request, the daemon decides; no passthrough until /mnt/user (R79). */
+/** FUSE in the kernel's role on an emulated volume's session (AHL 8.3 §15): the caller's uid and pid in each request, the daemon decides. */
 final class Fuse {
     static final int LOOKUP = 1, GETATTR = 3, SETATTR = 4, MKDIR = 9, UNLINK = 10, RMDIR = 11, RENAME = 12, OPEN = 14,
             READ = 15, STATFS = 17, RELEASE = 18, INIT = 26, OPENDIR = 27, RELEASEDIR = 29, ACCESS = 34, CREATE = 35,
@@ -31,8 +31,8 @@ final class Fuse {
     static final int MAX_READ = 128 << 10;
     private static final int DIR_CHUNK = 32 << 10;
     private static final long CALL_MS = 30_000, INIT_MS = 5_000;
-    /** what the kernel's INIT 7.39 asks: async reads, O_TRUNC with the open, READDIRPLUS, parallel lookups; no passthrough */
-    private static final int INIT_FLAGS = 1 | 1 << 3 | 1 << 13 | 1 << 18;
+    /** what the kernel's INIT 7.39 asks: async reads, O_TRUNC with the open, READDIRPLUS, parallel lookups, flags2; in it Android's passthrough */
+    private static final int INIT_FLAGS = 1 | 1 << 3 | 1 << 13 | 1 << 18 | 1 << 30, INIT_FLAGS2 = 1 << 31;
     private static final int MAX_NODES = 8192;
     /** above this a copy is a file the reader opens, not memory (as the copies of RpcLoader's fdFilter) */
     static final long COPY_IN_MEMORY = 64 << 20;
@@ -68,6 +68,8 @@ final class Fuse {
         final long id;
         long nlookup;
         int pins, dentries;
+        /** opened for writing with passthrough: written where this client does not see it, its attributes asked each time */
+        boolean written;
         Stat attr;
         long attrUntil;
         final Map<String, Dentry> children = new HashMap<>();
@@ -105,6 +107,8 @@ final class Fuse {
     private final Map<Long, Call> calls = new ConcurrentHashMap<>();
     private final Call init = new Call(INIT);
     private volatile boolean dead;
+    /** the daemon agreed: an open's reply carries the lower file's descriptor */
+    private volatile boolean passthrough;
     private final Inode root = new Inode(1);
     private final Map<Long, Inode> inodes = new HashMap<>();   // the cache (with this)
     private final LinkedHashMap<Dentry, Boolean> lru = new LinkedHashMap<>(64, 0.75f, true);
@@ -118,7 +122,7 @@ final class Fuse {
         t.start();
         long u = uniques.incrementAndGet();
         calls.put(u, init);
-        send(header(INIT, u, 0, new Caller(0, 0), 64).putInt(7).putInt(39).putInt(0).putInt(INIT_FLAGS).putInt(0).put(new byte[44]));
+        send(header(INIT, u, 0, new Caller(0, 0), 64).putInt(7).putInt(39).putInt(0).putInt(INIT_FLAGS).putInt(INIT_FLAGS2).put(new byte[44]));
     }
 
     /** the daemon's answer to INIT (within INIT_MS), for the log; the session serves from now on */
@@ -126,8 +130,10 @@ final class Fuse {
         ByteBuffer b;
         try { b = await(init, INIT_MS); } catch (Errno e) { throw new java.io.IOException("INIT: " + e.getMessage()); }
         if (b.limit() < 24 || b.getInt(0) != 7) throw new java.io.IOException("INIT answered with " + b.limit() + " bytes");
+        passthrough = (b.getInt(12) & 1 << 30) != 0 && b.limit() >= 36 && (b.getInt(32) & INIT_FLAGS2) != 0;
         SESSIONS.put(user, this);
-        return "MediaProvider's daemon " + b.getInt(0) + "." + b.getInt(4) + ", flags 0x" + Integer.toHexString(b.getInt(12)) + ", max_write " + b.getInt(20);
+        return "MediaProvider's daemon " + b.getInt(0) + "." + b.getInt(4) + ", flags 0x" + Integer.toHexString(b.getInt(12)) + ", max_write " + b.getInt(20)
+                + ", passthrough " + passthrough;
     }
 
     /** the session ends (unmount, reset): every call waiting fails with ENOTCONN, as after the kernel's abort */
@@ -411,7 +417,7 @@ final class Fuse {
     Stat stat(Caller c, List<String> path) throws Errno {
         Inode in = walk(c, path);
         try {
-            synchronized (this) { if (in.attr != null && valid(in.attrUntil)) return in.attr; }
+            synchronized (this) { if (in.attr != null && valid(in.attrUntil) && !in.written) return in.attr; }
             return getattr(c, in, 0, false);
         } finally { unpin(in); }
     }
@@ -470,10 +476,10 @@ final class Fuse {
         } finally { unpin(dir); }
     }
 
-    /** A real descriptor: the daemon's (passthrough), else a read-only copy over READ; writing EROFS before asking, so nothing is created or truncated for nothing. */
+    /** A real descriptor: the daemon's (passthrough), else a read-only copy over READ (it redacts); without passthrough writing is EROFS before asking, so nothing is created or truncated for nothing. */
     ParcelFileDescriptor open(Caller c, List<String> path, int flags, int mode) throws Errno {
         int acc = flags & OsConstants.O_ACCMODE;
-        if (acc != OsConstants.O_RDONLY || (flags & OsConstants.O_TRUNC) != 0) throw new Errno(OsConstants.EROFS);
+        if (!passthrough && (acc != OsConstants.O_RDONLY || (flags & OsConstants.O_TRUNC) != 0)) throw new Errno(OsConstants.EROFS);
         if (path.isEmpty()) throw new Errno(OsConstants.EISDIR);
         Inode in = null;
         ParcelFileDescriptor[] fd = new ParcelFileDescriptor[1];
@@ -509,15 +515,28 @@ final class Fuse {
             unpin(in);
             throw e;
         }
-        return opened(c, in, fh, fd[0], acc);
+        return opened(c, in, fh, fd[0], flags);
     }
 
     /** the descriptor of an opened handle (unpins in, releases fh) */
-    private ParcelFileDescriptor opened(Caller c, Inode in, long fh, ParcelFileDescriptor fd, int acc) throws Errno {
+    private ParcelFileDescriptor opened(Caller c, Inode in, long fh, ParcelFileDescriptor fd, int flags) throws Errno {
+        int acc = flags & OsConstants.O_ACCMODE;
         try {
+            if (fd != null && acc != OsConstants.O_RDONLY) {
+                synchronized (this) { in.written = true; }
+                // the daemon opens the lower file O_RDWR without O_APPEND (the kernel's file keeps them): the caller's flags again
+                int want = acc | (flags & OsConstants.O_APPEND);
+                if ((Os.fcntlInt(fd.getFileDescriptor(), OsConstants.F_GETFL, 0) & (OsConstants.O_ACCMODE | OsConstants.O_APPEND)) != want) {
+                    int mode = (acc == OsConstants.O_WRONLY ? ParcelFileDescriptor.MODE_WRITE_ONLY : ParcelFileDescriptor.MODE_READ_WRITE)
+                            | ((flags & OsConstants.O_APPEND) != 0 ? ParcelFileDescriptor.MODE_APPEND : 0);
+                    return ParcelFileDescriptor.open(new java.io.File("/proc/self/fd/" + fd.getFd()), mode);
+                }
+            }
             if (fd != null) { ParcelFileDescriptor r = fd; fd = null; return r; }
             if (acc != OsConstants.O_RDONLY) throw new Errno(OsConstants.EROFS);
             return copy(c, in, fh);
+        } catch (ErrnoException e) {
+            throw new Errno(e.errno);
         } catch (java.io.IOException e) {
             throw new Errno(OsConstants.EIO);
         } finally {

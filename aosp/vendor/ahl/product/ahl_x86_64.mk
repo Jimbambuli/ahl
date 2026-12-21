@@ -242,7 +242,7 @@ PRODUCT_PRODUCT_PROPERTIES += \
     bluetooth.profile.a2dp.source.enabled=true \
     bluetooth.profile.hfp.ag.enabled=true
 # The shared storage's FUSE daemon (MediaProvider) hands a file it lets open over to the kernel's side as the lower file's
-# descriptor (passthrough, AHL 8.3 §15: with the reply over the session's socket, packages-providers-MediaProvider-0001),
-# where that side offers passthrough in its INIT; the vold stand-in's session does not yet (ahl.StandIns.Vold)
+# descriptor (passthrough, AHL 8.3 §15: with the reply over the session's socket, packages-providers-MediaProvider-0001);
+# the broker's FUSE client offers it in its INIT as the kernel does (ahl.Fuse)
 PRODUCT_PRODUCT_PROPERTIES += \
     persist.sys.fuse.passthrough.enable=true
