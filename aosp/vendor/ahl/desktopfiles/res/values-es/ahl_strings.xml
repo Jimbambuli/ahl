@@ -9,4 +9,8 @@
     <string name="key_password_none">No hay lector de huellas. Para confirmar con la contraseña del escritorio, configúralo una vez: ahl --setup-auth</string>
     <string name="key_password_not_confirmed">Contraseña del escritorio no confirmada</string>
     <string name="key_try_again">Reintentar</string>
+    <string name="picker_open">Abrir archivo</string>
+    <string name="picker_open_files">Abrir archivos</string>
+    <string name="picker_save">Guardar archivo</string>
+    <string name="picker_folder">Elegir carpeta</string>
 </resources>

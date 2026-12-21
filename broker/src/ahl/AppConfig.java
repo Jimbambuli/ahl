@@ -70,7 +70,10 @@ import java.util.concurrent.ConcurrentHashMap;
  *   file PACKAGE {fd, name} -> uri, type: an open file of the desktop for PACKAGE: a document of AhlDesktopFiles' provider
  *   (DESKTOP_FILES), which PACKAGE may read (a Uri grant of the provider's owner, as UriGrantsManagerService has it)
  *   location get|put|watch {...}: the place set by hand and the world's network provider's locations (HostLocation)
- * For AhlDesktopFiles' provider only: document ID -> name, type, size;  open ID -> fd (read only)
+ * For AhlDesktopFiles' provider only: document ID -> name, type, size;  open ID -> fd (read only); of what its picker picked
+ *   (DesktopPicks: pN, tN:REL) also children, create, delete, rename
+ * For AhlDesktopFiles' picker only: pick {action, multiple, mimes, title, name, folder, messenger}: the desktop's file dialog
+ *   (DesktopPicks), the answer to the messenger
  * For AhlDesktopFiles' activities only: desktop link|file|mail {...}: to the desktop's portals (DesktopOpen); desktop screencast
  * {package, result}: the desktop's consent to an app's screen capture (DesktopScreenCast)
  */
@@ -300,9 +303,13 @@ final class AppConfig {
         android.content.pm.PackageManager pm = SystemServices.ctx.getPackageManager();
         long id = Binder.clearCallingIdentity();
         try {
-            if (method.equals("document") || method.equals("open")) {
+            if (method.equals("document") || method.equals("open") || method.equals("children") || method.equals("create")
+                    || method.equals("delete") || method.equals("rename") || method.equals("pick")) {
                 android.content.pm.ApplicationInfo f = info(pm, DESKTOP_FILES);
                 if (f == null || f.uid != uid) throw new SecurityException("uid " + uid + ": only for " + DESKTOP_FILES);
+                if (method.equals("pick")) { DesktopPicks.pick(x, uid); return null; }   // its picker: the desktop's file dialog
+                if (DesktopPicks.ours(pkg)) return DesktopPicks.call(method, pkg, x);
+                if (!method.equals("document") && !method.equals("open")) throw new UnsupportedOperationException(method + " " + pkg);
                 return document(method, pkg, x);
             }
             if (method.equals("desktop")) {   // AhlDesktopFiles' activities: the desktop programs as targets (DesktopOpen)

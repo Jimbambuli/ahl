@@ -62,6 +62,21 @@ if [ "$C" = open ]; then unset AHL_HOME; D=$2; L=$D/log/io.github.jimbambuli.ahl
   timeout 60 ahl stop > $O/stop.txt 2>&1; echo "stop rc $?" >> $O/stop.txt; sleep 2
   cp $D/log/broker.log $O/broker.log 2>/dev/null; cp -r $D/log $O/ 2>/dev/null; exit 0
 fi
+# picker: the world as the user starts it (ahl boot), the app picker installed; its commands (the fake backend's answers in
+# OUTDIR/answers, the files devcase.sh made in OUTDIR/dd's place); picker2: the next start, what it kept
+if [ "$C" = picker ] || [ "$C" = picker2 ]; then unset AHL_HOME; D=$2; L=$D/log/io.github.jimbambuli.ahl.picker.log; DD=$(cat $O/dd)
+  pk() { local n=$(wc -l < $L 2> /dev/null || echo 0); [ -n "$2" ] && echo "$2" >> $O/answers
+    timeout 120 ahl io.github.jimbambuli.ahl.picker -- --es cmd $1 > $O/start-$1.txt 2>&1
+    for i in $(seq 600); do tail -n +$((n + 1)) $L 2> /dev/null | grep -qa "PK $1 " && break; sleep 0.1; done
+    tail -n +$((n + 1)) $L 2> /dev/null | grep -a "PK $1 " | tail -1 > $O/res-$1.txt; }
+  if [ $C = picker ]; then
+    t0=$(date +%s); timeout 120 ahl boot > $O/boot.txt 2>&1; echo "boot rc $? $(( $(date +%s)-t0 )) s" >> $O/boot.txt
+    timeout 120 ahl install $A/picker.apk > $O/install-picker.txt 2>&1
+    pk open1 "file://$DD/a.txt"; pk tree "file://$DD/folder"; pk save "file://$DD/folder/made.txt"; pk cancel cancel
+  else pk again; fi
+  timeout 60 ahl stop > $O/stop.txt 2>&1; echo "stop rc $?" >> $O/stop.txt; sleep 2
+  cp $D/log/broker.log $O/broker$([ $C = picker2 ] && echo 2).log 2>/dev/null; cp -r $D/log $O/ 2>/dev/null; exit 0
+fi
 # jdwp: the world as the user starts it; ahl --debug of a debuggable app (st_dbg) and of one that is not (st), the
 # JDWP handshake and VirtualMachine.Version through the socket it names (ahl.Jdwp: the control socket a hard link in the
 # portal sub-sandbox's /dev/socket, no further path of the portal call)

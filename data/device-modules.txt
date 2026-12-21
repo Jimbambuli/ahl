@@ -28,14 +28,16 @@ libamidi libcamera2ndk libOpenMAXAL libOpenSLES libRS libstdc++
 webview android.software.webview.prebuilt.xml
 # the starter's settings of an app: the provider of the system process that hands its calls to the broker (aosp/vendor/ahl/appconfig)
 AhlAppConfig
-# files of the desktop for an app: the documents provider of a package of its own (aosp/vendor/ahl/desktopfiles)
+# files of the desktop for an app: the documents provider of a package of its own (aosp/vendor/ahl/desktopfiles); its picker
+# is the file picker of the system (ACTION_OPEN_DOCUMENT, GET_CONTENT, CREATE_DOCUMENT, OPEN_DOCUMENT_TREE: the desktop's file
+# dialog, the role SYSTEM_DOCUMENT_MANAGER), in place of AOSP's DocumentsUI (owner's decision of 21.12.2026, round R73)
 AhlDesktopFiles privapp_permissions_ahl_desktopfiles
 # the world's only input method: the desktop's text input for the focused editor, no window of its own (aosp/vendor/ahl/inputmethod,
 # ahl.DesktopInput; owner's decision 18.12.2026, G6)
 AhlInputMethod
-# the file picker of the system (ACTION_OPEN_DOCUMENT, GET_CONTENT, CREATE_DOCUMENT; handheld_system.mk): AOSP's DocumentsUI with
-# the provider of the shared storage's root; without it an app's file picker finds no activity (ActivityNotFoundException)
-DocumentsUI ExternalStorageProvider
+# the documents provider of the shared storage's root (handheld_system.mk; its documents, e.g. StorageVolume's
+# createOpenDocumentTreeIntent's EXTRA_INITIAL_URI)
+ExternalStorageProvider
 # the downloads of the system (base_system.mk): AOSP's DownloadProvider, which an app's DownloadManager hands its downloads to
 # (privileged, shared uid android.media, its permissions in privapp-permissions-platform.xml); without it DownloadManager has
 # no provider ("Failed to find provider info for downloads")

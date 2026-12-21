@@ -47,15 +47,21 @@ final class DesktopSave {
         t.start();
     }
 
-    /** writes data to the first of the portal's uris: 0, or 2 if it cannot */
-    private static int write(Object uris, byte[] data) {
-        Object u = uris instanceof List ? ((List<?>) uris).get(0) : uris instanceof Object[] ? ((Object[]) uris)[0] : null;
-        if (!(u instanceof String) || !((String) u).startsWith("file://")) return 2;
+    /** the file of a portal's file:// uri as the broker reaches it; null: no such uri */
+    static java.io.File local(Object u) {
+        if (!(u instanceof String) || !((String) u).startsWith("file://")) return null;
         String path = android.net.Uri.parse((String) u).getPath();
         java.io.File f = new java.io.File(path);
         // the document portal's mount on the host is /run/flatpak/doc in a Flatpak (as ahl maps --file-forwarding's paths)
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("/doc/([^/]+/[^/]+)$").matcher(path);
-        if (!f.getParentFile().exists() && m.find()) f = new java.io.File("/run/flatpak/doc/" + m.group(1));
+        if (f.getParentFile() != null && !f.getParentFile().exists() && m.find()) f = new java.io.File("/run/flatpak/doc/" + m.group(1));
+        return f;
+    }
+
+    /** writes data to the first of the portal's uris: 0, or 2 if it cannot */
+    private static int write(Object uris, byte[] data) {
+        java.io.File f = local(uris instanceof List ? ((List<?>) uris).get(0) : uris instanceof Object[] ? ((Object[]) uris)[0] : null);
+        if (f == null) return 2;
         try (java.io.FileOutputStream o = new java.io.FileOutputStream(f)) { o.write(data); return 0; }
         catch (java.io.IOException e) { D.warn("broker: desktop save: " + e); return 2; }
     }

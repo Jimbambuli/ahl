@@ -9,4 +9,8 @@
     <string name="key_password_none">Geen vingerafdruklezer. Stel eenmalig in om met je bureaubladwachtwoord te bevestigen: ahl --setup-auth</string>
     <string name="key_password_not_confirmed">Bureaubladwachtwoord niet bevestigd</string>
     <string name="key_try_again">Opnieuw</string>
+    <string name="picker_open">Bestand openen</string>
+    <string name="picker_open_files">Bestanden openen</string>
+    <string name="picker_save">Bestand opslaan</string>
+    <string name="picker_folder">Map kiezen</string>
 </resources>
