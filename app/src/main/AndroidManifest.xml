@@ -27,9 +27,6 @@
         tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.REAL_GET_TASKS"
         tools:ignore="ProtectedPermissions" />
-    <!-- the page Storage: an app's cache (PackageManager.deleteApplicationCacheFiles), as AOSP Settings' storage page clears it -->
-    <uses-permission android:name="android.permission.DELETE_CACHE_FILES"
-        tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- the page Devices: the state of Wi-Fi and of the network apps see -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />

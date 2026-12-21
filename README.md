@@ -21,8 +21,8 @@ region other than LC_TIME's and the paper size (LC_PAPER) have no place in Andro
 ## Storage and backup, Updates
 
 Storage shows the space the installed apps take (`StorageStats`, as Android's app info shows it: app, data without cache, cache),
-clears the caches of all apps or of one (`PackageManager.deleteApplicationCacheFiles`, permission `DELETE_CACHE_FILES`, granted to
-the privileged app; the world's compiled code stays on Troubleshooting) and says where AHL keeps the data on the desktop (a copy
+clears the caches of all apps or of one (the broker calls `PackageManager.deleteApplicationCacheFiles`, which needs the system's
+signature permission; the world's compiled code stays on Troubleshooting) and says where AHL keeps the data on the desktop (a copy
 of that folder is the backup; AHL has no backup format of its own) and whether Android's own backup service is part of the world.
 Updates shows the installed version and how AHL is updated (outside Android, as it was installed; no release address is published,
 so none is shown) and opens Aurora Store for the apps' updates. There is no list of apps with an update: Android has no source of it.

@@ -1,7 +1,6 @@
 package io.github.jimbambuli.ahl.settings;
 
 import android.app.usage.StorageStats;
-import android.content.pm.PackageManager;
 import android.os.Environment;
 import android.os.StatFs;
 import android.text.format.Formatter;
@@ -165,23 +164,16 @@ final class StoragePage extends Page {
         });
     }
 
-    /** Clears an app's cache as the storage page of AOSP Settings does (PackageManager.deleteApplicationCacheFiles, hidden;
-     *  DELETE_CACHE_FILES): installd empties the app's cache directories. The call answers at once and the work follows, so the
+    /** Clears an app's cache: the broker does it as Settings' storage page does (PackageManager.deleteApplicationCacheFiles needs
+     *  the system's signature permission INTERNAL_DELETE_CACHE_FILES). The call answers at once and the work follows, so the
      *  app's cache is read until it stays the same (at most 5 s); true if it shrank. */
-    static boolean clearCache(android.content.Context c, String pkg) {
-        StorageStats first = Apps.storage(c, pkg);
-        if (first == null) return false;
-        try {
-            PackageManager.class.getMethod("deleteApplicationCacheFiles", String.class, Class.forName("android.content.pm.IPackageDataObserver"))
-                    .invoke(c.getPackageManager(), pkg, null);
-        } catch (ReflectiveOperationException | RuntimeException e) {
-            android.util.Log.e("Storage", "deleteApplicationCacheFiles " + pkg, e);
-            return false;
-        }
+    static boolean clearCache(MainActivity a, String pkg) {
+        StorageStats first = Apps.storage(a, pkg);
+        if (first == null || !a.settings.clearCache(pkg)) return false;
         long last = -1;
         for (int i = 0; i < 17; i++) {
             android.os.SystemClock.sleep(300);
-            StorageStats s = Apps.storage(c, pkg);
+            StorageStats s = Apps.storage(a, pkg);
             if (s == null) return false;
             if (s.getCacheBytes() == last) break;
             last = s.getCacheBytes();
