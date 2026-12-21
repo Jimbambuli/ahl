@@ -44,7 +44,7 @@ import java.util.concurrent.Executors;
 
 /** AHL Settings: list of pages and the page shown, side by side from 720 dp as in AOSP Settings. */
 public class MainActivity extends AppCompatActivity {
-    /** The list's pages; planned ones are later parts (B, C) and not shown yet. */
+    /** The list's pages; a planned one is not shown yet. */
     enum Section {
         APPS(R.id.page_apps, R.string.page_apps, R.drawable.ic_page_apps, true, false),
         LOCATION(R.id.page_location, R.string.location, R.drawable.ic_page_location, true, false),
@@ -56,9 +56,8 @@ public class MainActivity extends AppCompatActivity {
         DESKTOP(R.id.page_desktop, R.string.page_desktop, R.drawable.ic_page_desktop, false, false),
         PERFORMANCE(R.id.page_performance, R.string.page_performance, R.drawable.ic_page_performance, true, false),
         TROUBLESHOOTING(R.id.page_troubleshooting, R.string.page_troubleshooting, R.drawable.ic_page_troubleshooting, false, false),
-        LANGUAGE(0, 0, 0, true, true),              // part C
-        STORAGE(0, 0, 0, false, true),              // part C
-        UPDATES(0, 0, 0, false, true),              // part C
+        STORAGE(R.id.page_storage, R.string.page_storage, R.drawable.ic_page_storage, true, false),
+        UPDATES(R.id.page_updates, R.string.page_updates, R.drawable.ic_page_updates, false, false),
         ABOUT(R.id.page_about, R.string.about, R.drawable.ic_page_about, true, false);
 
         final int id, title, icon;
@@ -255,6 +254,8 @@ public class MainActivity extends AppCompatActivity {
             case DESKTOP: return new DesktopPage(this);
             case PERFORMANCE: return new PerformancePage(this);
             case TROUBLESHOOTING: return new TroubleshootingPage(this);
+            case STORAGE: return new StoragePage(this);
+            case UPDATES: return new UpdatesPage(this);
             case ABOUT: return new AboutPage(this);
             default: return new AppsPage(this);
         }
@@ -330,6 +331,11 @@ public class MainActivity extends AppCompatActivity {
             setup(microg ? "microG" : "Aurora Store", microg);
             intent.setComponent(getComponentName());
             return;
+        }
+        String page = intent.getStringExtra("page");   // a page by its name (Section), as `am start -n ... --es page STORAGE`
+        if (page != null) {
+            for (Section s : Section.values()) if (!s.planned && s.name().equalsIgnoreCase(page)) open(s, true);
+            intent.removeExtra("page");
         }
         if (Intent.ACTION_VIEW.equals(intent.getAction()) && intent.getData() != null) {
             confirmView(intent.getData());

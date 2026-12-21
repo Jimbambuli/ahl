@@ -57,6 +57,22 @@ final class AppSettingsStore {
         return b == null ? null : b.getString("autostart");
     }
 
+    /** Empties the app's cache (the broker does, the call needs the system's signature); false: not here (an older runtime). */
+    boolean clearCache(String pkg) {
+        try {
+            resolver.call(PROVIDER, "clearcache", pkg, null);
+            return true;
+        } catch (IllegalArgumentException | SecurityException | UnsupportedOperationException e) {
+            return false;
+        }
+    }
+
+    /** The folder where AHL keeps the world's data on the desktop (the broker's AHL_HOME); null: not known (an older runtime). */
+    String dataDir(String starter) {
+        Bundle b = call("get", starter, null);
+        return b == null ? null : b.getString("data_dir");
+    }
+
     /** Android's screen lock (the broker's DesktopKey): "state" desktop, recover, own, none, waiting; "code" the recovery code
      *  while the desktop's keyring has it; null: not known (an older runtime, or not here). */
     Bundle desktopKey(String starter) {

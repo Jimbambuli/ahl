@@ -87,6 +87,20 @@ final class Apps {
         return s == null ? -1 : s.getAppBytes() + s.getDataBytes();
     }
 
+    /** Whether Android's page «App languages» shows this app, as AOSP Settings decides it (AppLocaleUtil.canDisplayLocaleUi with its
+     *  default of opting in): the app has a launcher entry, is not signed with the platform key and declares the languages it
+     *  offers (a LocaleConfig). Settings closes the page at once for any other. */
+    static boolean languagePicker(Context c, ApplicationInfo ai) {
+        if (c.getPackageManager().getLaunchIntentForPackage(ai.packageName) == null) return false;
+        try {
+            if ((Boolean) ApplicationInfo.class.getMethod("isSignedWithPlatformKey").invoke(ai)) return false;
+            android.app.LocaleConfig config = new android.app.LocaleConfig(c.createPackageContext(ai.packageName, 0));
+            return config.getStatus() == android.app.LocaleConfig.STATUS_SUCCESS && !config.getSupportedLocales().isEmpty();
+        } catch (ReflectiveOperationException | PackageManager.NameNotFoundException | RuntimeException e) {
+            return false;
+        }
+    }
+
     /** The debug app of ActivityManager (the developer options' «Select debug app»), kept in Settings.Global; null: none. */
     static String debugApp(Context c) {
         return android.provider.Settings.Global.getString(c.getContentResolver(), android.provider.Settings.Global.DEBUG_APP);

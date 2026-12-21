@@ -9,10 +9,23 @@ The window shows the list of pages and the page chosen side by side from a width
 one after the other below it (Jetpack's SlidingPaneLayout; AOSP Settings' activity embedding needs the WindowManager
 extensions, which the device world does not ship). The pages: Apps (the installed apps; an app's details: Android's pages
 of it, its window, gestures and input, debugging), Location, Input and gestures, Devices, Display, Privacy, Google services
-(microG), Desktop integration, Performance, Troubleshooting, About AHL. Where Android has its own page (dark theme, text
+(microG), Desktop integration, Performance, Troubleshooting, Storage and backup, Updates, About AHL. Where Android has its own page (dark theme, text
 and display size, privacy dashboard, keyboards, notifications, opening links, an app's info, permissions and notifications,
-developer options), a row opens that page; AHL Settings itself shows only what exists only in AHL. Places are kept for later
-pages (`MainActivity.Section`: language and region, storage and backup, updates).
+developer options, an app's languages), a row opens that page; AHL Settings itself shows only what exists only in AHL. A page can
+be opened from outside by its name (`am start -n io.github.jimbambuli.ahl.settings/.MainActivity --es page STORAGE`).
+
+Language and region are the desktop's: the runtime takes them from the desktop's LANG and LC_* (hour cycle, first day of the week
+and temperature unit from LC_TIME and LC_MEASUREMENT) when AHL starts, and the page Display only shows them. A number format of a
+region other than LC_TIME's and the paper size (LC_PAPER) have no place in Android's locale.
+
+## Storage and backup, Updates
+
+Storage shows the space the installed apps take (`StorageStats`, as Android's app info shows it: app, data without cache, cache),
+clears the caches of all apps or of one (the broker calls `PackageManager.deleteApplicationCacheFiles`, which needs the system's
+signature permission; the world's compiled code stays on Troubleshooting) and says where AHL keeps the data on the desktop (a copy
+of that folder is the backup; AHL has no backup format of its own) and whether Android's own backup service is part of the world.
+Updates shows the installed version and how AHL is updated (outside Android, as it was installed; no release address is published,
+so none is shown) and opens Aurora Store for the apps' updates. There is no list of apps with an update: Android has no source of it.
 
 ## Performance and Troubleshooting
 
@@ -58,7 +71,9 @@ The page Location: a place can be set by hand, on a small world map that is part
 asks OpenStreetMap's Nominatim only when the search button is pressed. With «Detailed map» switched on, the map loads
 OpenStreetMap's tiles of the part shown (`MapTiles`: AHL Settings' User-Agent, a cache on the disk as the servers' headers
 allow, no prefetching, at most two requests at a time, the attribution on the map). The page chooses what apps get: the desktop's location (else the place set by hand), only the place set by
-hand, or the place set by hand also as GPS position. AHL's broker keeps these settings.
+hand, or the place set by hand also as GPS position. AHL's broker keeps these settings. For the GPS position the altitude is typed
+or looked up on a button (`ElevationLookup`: OpenTopoData's public service, dataset mapzen; only when the button is pressed, the
+place's coordinates go to api.opentopodata.org, the source is shown under the field, the value can be changed by hand).
 
 The app is also Android's network location provider (`NetworkLocationService`, bound by LocationManagerService): it reports
 the locations the broker gives. It is compiled against stubs of the device's library `com.android.location.provider`
