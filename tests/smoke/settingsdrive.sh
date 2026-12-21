@@ -49,9 +49,9 @@ window() {   # NAME WxH: AHL Settings anew in a window of that size (the app's A
   echo "$1 window $(frame)" >> $O/steps.txt
 }
 
-# texts: the texts of AHL Settings' window now (its Activity.dump in `dumpsys activity`: "ID CLASS [x] TEXT", ID the view's
+# texts: the texts of AHL Settings' window now (its Activity.dump in `dumpsys activity top`: "ID CLASS [x] TEXT", ID the view's
 # or its nearest parent's with one), OUTDIR/texts.txt; txt ID: the texts under that id, one per line
-texts() { dumpsys activity activity $P/.MainActivity 2> /dev/null | sed -n '/AHL Settings texts:/,$p' | sed 1d | sed 's/^ *//' > $O/texts.txt; }
+texts() { dumpsys activity top 2> /dev/null | awk '/AHL Settings texts:/ {f = 1; next} f && !/^      / {exit} f {sub(/^ +/, ""); print}' > $O/texts.txt; }
 txt() { texts; awk -v id="$1" '$1 == id {sub(/^[^ ]+ [^ ]+ (\[.\] )?/, ""); print}' $O/texts.txt; }
 checked() { texts; awk -v id="$1" '$1 == id && $3 ~ /^\[.\]$/ {print ($3 == "[x]") ? "on" : "off"; exit}' $O/texts.txt; }   # ID: its switch
 # switch TITLE: the state (on, off) of the switch of the row with that title; tapswitch TITLE: a tap on its row (the N-th switch of

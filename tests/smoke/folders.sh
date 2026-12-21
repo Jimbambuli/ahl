@@ -59,16 +59,24 @@ dui() {   # FILE [N]: the views of DocumentsUI in FILE once at least N (default 
   local i n; for i in $(seq 100); do views com.android.documentsui > $1 2>&1; n=$(grep -cE ' id/(item_root|thumbnail) ' $1); [ "$n" -ge ${2:-1} ] && break; sleep 0.3; done
   sleep 2; views com.android.documentsui > $1 2>&1; grep -cE ' id/(item_root|thumbnail) ' $1 > ${1%.txt}.n
 }
-picker() {   # N DOCUMENT_ID MIME: the picker of files at the folder, its last item tapped (a list's row, in a folder of media a grid's thumbnail)
+# an item tapped as a user does: a list's row anywhere; a grid's thumbnail below its check box (top left: selects it) and its
+# preview icon (top right, a picture's or a video's: previews it), as DocumentsUI's GridDocumentHolder tells the regions apart
+itemat() { awk '$3 == "id/item_root" {print $4 + int($6 / 2), $5 + int($7 / 2); exit} $3 == "id/thumbnail" {print $4 + int($6 / 4), $5 + int($7 * 3 / 4); exit}' $1; }
+picker() {   # N DOCUMENT_ID MIME: the picker of files at the folder, its first item tapped (a list's row, in a folder of media a grid's thumbnail)
   start pk$1 $F1/.Main -S --es url "pickat:$2:$3"; dui $O/picker-views-$1.txt
-  local v=$(grep -q ' id/item_root ' $O/picker-views-$1.txt && echo id/item_root || echo id/thumbnail)   # the item picked: a tap, else two, else Enter
-  tap $v com.android.documentsui; waitfor "FILES pickat $2 .* bytes" 8 || { tap $v com.android.documentsui; tap $v com.android.documentsui; echo "picker $1: second try" >> $O/drive.txt
-    waitfor "FILES pickat $2 .* bytes" 8 || { key KEYCODE_ENTER; echo "picker $1: enter" >> $O/drive.txt; }; }
+  local v=$(itemat $O/picker-views-$1.txt); echo "picker $1: tap at $v" >> $O/drive.txt; sh input tap $v >> $O/drive.txt 2>&1
   waitfor "FILES pickat $2 .* bytes" 20
 }
 start pk0 $F1/.Main -S --es url "pickat:primary::*/*"; dui $O/picker-views-0.txt 13; key KEYCODE_BACK; sleep 2
 ls -A $S | grep -vc '^\.' > $O/storage-entries.txt; ls -A $S > $O/storage-list.txt
-picker 2 primary:Documents text/plain; picker 3 primary:Download text/plain; for f in 4:Pictures:image/png 5:Music:audio/x-wav 6:Movies:video/mp4; do IFS=: read n d t <<< "$f"; start pk$n $F1/.Main -S --es url "pickat:primary:$d:$t"; dui $O/picker-views-$n.txt; key KEYCODE_BACK; sleep 1; done   # a grid: its taps do not pick here, the items are counted
+picker 2 primary:Documents text/plain; picker 3 primary:Download text/plain
+# a tap on a picture's preview icon (the middle of a small thumbnail) previews it and picks nothing, as on a device
+start pk4p $F1/.Main -S --es url "pickat:primary:Pictures:image/png"; dui $O/picker-views-4p.txt; n0=$(grep -ac 'START u0' $L)
+v=$(awk '$3 == "id/preview_icon" {print $4 + int($6 / 2), $5 + int($7 / 2); exit}' $O/picker-views-4p.txt); echo "preview icon at $v" >> $O/drive.txt
+[ -n "$v" ] && sh input tap $v >> $O/drive.txt 2>&1; sleep 4
+{ echo "picked $(cat $L $WL/*.log 2>/dev/null | grep -c 'FILES pickat primary:Pictures')"; tail -n +$((n0 + 1)) <(grep -a 'START u0' $L) | grep -o 'act=[^ ]*' ; } > $O/preview-tap.txt
+key KEYCODE_BACK; sleep 1; key KEYCODE_BACK; sleep 1
+for f in 4:Pictures:image/png 5:Music:audio/x-wav 6:Movies:video/mp4; do IFS=: read n d t <<< "$f"; picker $n primary:$d $t; done
 rm $DOC/desk-live.png   # a file of the test's own folder
 start f2b $F2/$F1.Main -S --es url "gone:desk-live.png:60"; waitfor "FILES gone desk-live.png" 90
 cfg get $ST > $O/config-1.txt 2>&1; cfg put $ST documents off > $O/config-put.txt 2>&1; cfg put $ST pictures off >> $O/config-put.txt 2>&1; cfg put $ST videos off >> $O/config-put.txt 2>&1; cfg get $ST > $O/config-2.txt 2>&1
@@ -98,6 +106,7 @@ chk "the switches documents, pictures and videos off (AppConfig, the shell's con
 chk "next start: Documents, Pictures and Movies are the world's own again with their files, Download and Music still the desktop's" "[ '$K2' = 'world own' ] && [ '$KPictures' = 'world own' ] && [ '$KMovies' = 'world own' ] && [ '$L7' = '$MUS' ] && grep -qx 'shown_pictures=null' $O/config-3.txt && grep -qx 'shown_videos=null' $O/config-3.txt && grep -qx 'shown_music=$MUS' $O/config-3.txt && [ '$L3' = '$DL' ] && [ -z '$KW2' ] && grep -qx 'documents=off' $O/config-3.txt && grep -qx 'shown_documents=null' $O/config-3.txt && grep -qx 'desktop_documents=$DOC' $O/config-3.txt && grep -qx 'shown_downloads=$DL' $O/config-3.txt"
 chk "... the desktop's files stay where they were, the desktop's picture is no more in MediaStore" "[ -f $DOC/desk-before.png ] && [ -f $DOC/desk-note.txt ] && [ '$(cat $DL/ahl-download.txt 2>/dev/null)' = '$W' ] && grep -q 'FILES gone desk-before.png visible 0' $O/files2-2.log && [ -f $PIC/pic-before.png ] && [ -f $VID/desk-clip.mp4 ] && grep -q 'FILES gone pic-before.png visible 0' $O/files2-2.log && grep -q 'FILES gone desk-clip.mp4 visible 0' $O/files2-2.log && grep -q 'FILES seek desk-song.wav visible 1 in Music/' $O/files2-2.log"
 chk "the file picker (DocumentsUI) at the storage's top folder lists all its $(cat $O/storage-entries.txt) entries, the five folders among them ($(cat $O/picker-views-0.n) items)" "[ \"\$(cat $O/picker-views-0.n)\" = \"\$(cat $O/storage-entries.txt)\" ] && for d in Download Documents Pictures Music Movies; do grep -qx \$d $O/storage-list.txt || exit 1; done"
-chk "... in Documents and Download the desktop's file is picked and read through ExternalStorageProvider (the note, the download); in Pictures, Music and Movies (the picker's grid) the file is listed" "grep -q 'FILES pickat primary:Documents content://[^ ]* read 13 bytes' $O/files1.log && grep -q 'FILES pickat primary:Download content://[^ ]* read [1-9][0-9]* bytes' $O/files1.log && [ \$(cat $O/picker-views-4.n) -ge 1 ] && [ \$(cat $O/picker-views-5.n) -ge 1 ] && [ \$(cat $O/picker-views-6.n) -ge 1 ]"
+chk "... in Download, Documents, Pictures, Music and Movies the desktop's file is picked by a tap (a list's row; the picker's grid in the three of media: on the thumbnail below its check box and preview icon) and read through ExternalStorageProvider" "grep -q 'FILES pickat primary:Documents content://[^ ]* read 13 bytes' $O/files1.log && for d in Download Pictures Music Movies; do grep -q \"FILES pickat primary:\$d content://[^ ]* read [1-9][0-9]* bytes\" $O/files1.log || exit 1; done"
+chk "... a tap on a picture's preview icon (the middle of its thumbnail) picks nothing, as DocumentsUI on a device (what it started: $(tr '\n' ' ' < $O/preview-tap.txt))" "grep -qx 'picked 0' $O/preview-tap.txt"
 chk "no app crashed, no provider reported as crashing" "! grep -q 'FATAL EXCEPTION' $O/logcat-1.txt $L && ! grep -q 'is crashing' $O/logcat-1.txt $L"
 world_end
