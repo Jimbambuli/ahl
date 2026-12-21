@@ -98,7 +98,7 @@ link() {   # VIEW PACKAGE-REGEX: the row's page starts and draws, Back returns
 links() { local l lp id pkg; for l in $LINKS; do IFS=: read lp id pkg <<< "$l"; [ $lp = $1 ] && link $id "$pkg"; done; }   # PAGE
 
 # wide: each page, a screenshot, Android's pages from it
-window wide 1200x900
+window wide 1200x1300   # tall: the rows of a page are all in the window (nothing to scroll to)
 for p in $PAGES; do
   if open_page $p; then echo "wide $p ok" >> $O/steps.txt; else echo "wide $p missing" >> $O/steps.txt; fi
   [ $p = storage ] && { waitview storage_total 20; sleep 1; }
