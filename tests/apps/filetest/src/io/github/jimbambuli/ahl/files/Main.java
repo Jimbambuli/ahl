@@ -10,6 +10,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.ParcelFileDescriptor;
 import android.provider.MediaStore;
+import io.github.jimbambuli.ahl.rofd.RoFd;
 import java.io.File;
 import java.io.OutputStream;
 
@@ -301,9 +302,11 @@ public class Main extends Activity {
         // the desktop's picture (files.sh puts desktop.png into its Pictures folder): indexed by MediaProvider's volume scan
         Uri imgs = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
         int desk = 0;
+        long deskId = -1;
         for (int i = 0; i < 200 && desk == 0; i++) {
             try (Cursor c = r.query(imgs, new String[] {MediaStore.MediaColumns._ID}, MediaStore.MediaColumns.DISPLAY_NAME + "=?", new String[] {"desktop.png"}, null)) {
                 desk = c == null ? 0 : c.getCount();
+                if (desk > 0 && c.moveToFirst()) deskId = c.getLong(0);
             }
             if (desk == 0) android.os.SystemClock.sleep(100);
         }
@@ -312,6 +315,16 @@ public class Main extends Activity {
                 + " downloads visible " + count(MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)));
         try (ParcelFileDescriptor p = r.openFileDescriptor(u, "r")) { log("probe read ok " + p.getStatSize()); }
         catch (Exception e) { log("probe read refused " + e.getClass().getSimpleName()); }
+        // AHL 8.3 §15: what MediaProvider hands over "r", the other app's picture and the desktop's, stays read only (RoFd)
+        StringBuilder ro = new StringBuilder();
+        try (ParcelFileDescriptor p = RoFd.timed(ro, "media-other", () -> r.openFileDescriptor(u, "r"), 5)) { RoFd.check(ro, "media-other", p); }
+        catch (Exception e) { ro.append("RO media-other refused ").append(e.getClass().getSimpleName()).append('\n'); }
+        if (deskId >= 0) {
+            final Uri d = ContentUris.withAppendedId(imgs, deskId);
+            try (ParcelFileDescriptor p = RoFd.timed(ro, "desktop", () -> r.openFileDescriptor(d, "r"), 5)) { RoFd.check(ro, "desktop", p); }
+            catch (Exception e) { ro.append("RO desktop refused ").append(e.getClass().getSimpleName()).append('\n'); }
+        }
+        for (String l : ro.toString().split("\n")) if (!l.isEmpty()) log(l);
         try (ParcelFileDescriptor p = r.openFileDescriptor(u, "w")) { log("probe write ok"); }
         catch (Exception e) { log("probe write refused " + e.getClass().getSimpleName()); }
         try { log("probe delete " + r.delete(u, null, null)); }
