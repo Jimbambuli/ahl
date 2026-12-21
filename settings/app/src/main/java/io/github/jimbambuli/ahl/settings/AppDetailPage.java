@@ -6,6 +6,7 @@ import android.content.pm.PackageInfo;
 import android.net.Uri;
 import android.provider.Settings;
 import android.text.format.DateUtils;
+import android.text.format.Formatter;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -106,6 +107,7 @@ final class AppDetailPage extends Page {
         LinearLayout buttons = new LinearLayout(a);
         buttons.setPadding(Ui.dp(a, 8), Ui.dp(a, 12), Ui.dp(a, 8), Ui.dp(a, 12));
         MaterialButton start = new MaterialButton(a);
+        start.setId(R.id.app_start);
         start.setText(R.string.start);
         start.setOnClickListener(v -> start());
         buttons.addView(start);
@@ -152,6 +154,41 @@ final class AppDetailPage extends Page {
                     new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + app.pkg())));
         }
 
+        // the language: Android's own choice per app, for an app that offers languages (the system's language is the desktop's: the page Display)
+        if (Apps.languagePicker(a, ai)) {
+            Ui.android(a, android, R.id.app_locale, a.getString(R.string.app_language), a.getString(R.string.app_language_hint),
+                    new Intent(Settings.ACTION_APP_LOCALE_SETTINGS, Uri.parse("package:" + app.pkg())));
+        }
+
+        Ui.heading(column, R.string.app_storage);
+        LinearLayout storage = Ui.card(column);
+        Ui.note(storage, a.getString(R.string.loading));
+        MainActivity.work.execute(() -> {
+            android.app.usage.StorageStats st = Apps.usageAccess(a) ? Apps.storage(a, app.pkg()) : null;
+            a.ui.post(() -> {
+                if (a.isDestroyed() || column == null) return;
+                storage.removeAllViews();
+                if (st == null) {
+                    Ui.note(storage, a.getString(R.string.storage_no_access));
+                    return;
+                }
+                Ui.fact(storage, a.getString(R.string.app_storage), StoragePage.values(a, st.getAppBytes(), st.getDataBytes(),
+                        st.getCacheBytes())).setId(R.id.app_storage_values);
+                Ui.row(storage, a.getString(R.string.app_clear_cache), Formatter.formatShortFileSize(a,
+                        st.getCacheBytes()), null, v -> {
+                    a.message(a.getString(R.string.storage_clearing));
+                    MainActivity.work.execute(() -> {
+                        boolean done = StoragePage.clearCache(a, app.pkg());
+                        a.ui.post(() -> {
+                            if (a.isDestroyed()) return;
+                            a.message(a.getString(done ? R.string.app_cache_cleared : R.string.app_cache_none));
+                            refill();
+                        });
+                    });
+                }).setId(R.id.clear_cache);
+            });
+        });
+
         // what the system keeps for this app besides Android; nothing of it is shown where it does not exist
         own = new LinearLayout(a);
         own.setOrientation(LinearLayout.VERTICAL);
@@ -194,17 +231,31 @@ final class AppDetailPage extends Page {
         for (int i = 1; i < barValues.length; i++) barLabels[i] = a.getString(AppSettings.BAR_LABELS[i - 1]);
         radio(window, a.getString(R.string.window_bar), barLabels, barValues, s.bar() == null ? "" : s.bar(),
                 v -> save("bar", v.isEmpty() ? null : v));
-        String[] sdkValues = new String[AppSettings.SDK_CHOICES.length + 1];
-        String[] sdkLabels = new String[sdkValues.length];
-        sdkValues[0] = "0";
-        sdkLabels[0] = a.getString(R.string.sdk_standard);
-        for (int i = 0; i < AppSettings.SDK_CHOICES.length; i++) {
-            int sdk = AppSettings.SDK_CHOICES[i];
-            sdkValues[i + 1] = String.valueOf(sdk);
-            sdkLabels[i + 1] = "Android " + (sdk - 20) + " (SDK " + sdk + ")";
+        // the window's mode: a window of the desktop (any size), or a phone's or a tablet's screen (a fixed size, as ChromeOS)
+        String[] modeValues = new String[AppSettings.WINDOWS.length + 1];
+        modeValues[0] = "";
+        System.arraycopy(AppSettings.WINDOWS, 0, modeValues, 1, AppSettings.WINDOWS.length);
+        String[] modeLabels = new String[modeValues.length];
+        modeLabels[0] = a.getString(R.string.window_desktop);
+        for (int i = 1; i < modeValues.length; i++) modeLabels[i] = a.getString(AppSettings.WINDOW_LABELS[i - 1]);
+        radio(window, a.getString(R.string.window_mode), modeLabels, modeValues, s.window() == null ? "" : s.window(),
+                v -> save("window", v.isEmpty() ? null : v));
+        // fullscreen at the start is part of what is remembered: without remembering it has no effect (and is forgotten)
+        MaterialSwitch full = Ui.toggle(window, a.getString(R.string.window_fullscreen), a.getString(R.string.window_fullscreen_hint),
+                s.remember() && s.fullscreen(), on -> save("fullscreen", on ? "1" : null));
+        if (!s.remember()) {
+            View row = (View) full.getParent();
+            row.setEnabled(false);
+            row.setClickable(false);
+            row.setAlpha(0.5f);
+            full.setEnabled(false);
         }
-        radio(window, a.getString(R.string.android_version), sdkLabels, sdkValues, String.valueOf(s.sdk()),
-                v -> save("sdk", v.equals("0") ? null : v));
+        Ui.toggle(window, a.getString(R.string.window_remember), a.getString(R.string.window_remember_hint), s.remember(), on -> {
+            save("remember", on ? null : "off");
+            refill();
+        });
+        Ui.toggle(window, a.getString(R.string.window_place), a.getString(R.string.window_place_hint), s.place(),
+                on -> save("place", on ? null : "off"));
 
         Ui.heading(own, R.string.app_gestures);
         LinearLayout input = Ui.card(own);

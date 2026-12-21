@@ -28,19 +28,19 @@ import java.util.concurrent.Executors;
 final class LocationPage extends Page {
     private static final ExecutorService searches = Executors.newSingleThreadExecutor();   // Nominatim, one request at a time
     private static final float ZOOM_STEP = 2;
-    static final String PREF_TILES = "osm_tiles";
+    static final String PREF_TILES = "osm_tiles", PREF_ALTITUDE = "altitude_from_service";   // the altitude the service gave, as the field shows it
 
     private AppSettingsStore broker;
     private LocationState state;        // null: not known yet, or not here
     private boolean applying;           // the views are set from the state: nothing to save
     private boolean alive;
     private View root;
-    private TextView status, coordinates, searchMessage, nextStart, desktopHint, osm;
+    private TextView status, coordinates, searchMessage, nextStart, desktopHint, osm, altitudeSource;
     private LinearLayout page, results;
     private WorldMapView map;
     private EditText query, accuracy, altitude;
     private TextInputLayout accuracyBox, altitudeBox;
-    private MaterialButton searchButton, remove;
+    private MaterialButton searchButton, remove, altitudeLookup;
     private RadioGroup modes;
 
     LocationPage(MainActivity activity) {
@@ -90,6 +90,9 @@ final class LocationPage extends Page {
         remove = root.findViewById(R.id.location_remove);
         modes = root.findViewById(R.id.location_modes);
         osm = root.findViewById(R.id.location_osm_attribution);
+        altitudeSource = root.findViewById(R.id.location_altitude_source);
+        altitudeLookup = root.findViewById(R.id.location_altitude_lookup);
+        altitudeLookup.setOnClickListener(v -> lookupAltitude());
 
         map.setOnChosen((lat, lon) -> choose(lat, lon));
         root.findViewById(R.id.location_zoom_in).setOnClickListener(v -> map.zoomBy(ZOOM_STEP));
@@ -170,6 +173,8 @@ final class LocationPage extends Page {
         root.findViewById(R.id.location_mode_manual).setEnabled(s.set());
         root.findViewById(R.id.location_mode_gps).setEnabled(s.set());
         altitudeBox.setEnabled(s.set() && s.mode().equals(LocationState.MODE_GPS));
+        altitudeLookup.setEnabled(altitudeBox.isEnabled());
+        showAltitudeSource(s);
         nextStart.setVisibility(s.gpsFeature() != s.gpsWorld() ? View.VISIBLE : View.GONE);
         applying = false;
     }
@@ -231,6 +236,49 @@ final class LocationPage extends Page {
                 if (!alive) return;
                 if (s == null && now != null) Snackbar.make(page, R.string.location_save_failed, Snackbar.LENGTH_LONG).show();
                 show(now, false);
+            });
+        });
+    }
+
+    /** The altitude's source under the field: the service while the value is the one it gave, else the user's. */
+    private void showAltitudeSource(LocationState s) {
+        boolean shown = s.set() && s.mode().equals(LocationState.MODE_GPS);
+        altitudeSource.setVisibility(shown ? View.VISIBLE : View.GONE);
+        String given = a.remembered().getString(PREF_ALTITUDE, null);
+        altitudeSource.setText(a.getString(R.string.location_altitude_source,
+                given != null && given.equals(number(s.altitude())) ? ElevationLookup.SOURCE : a.getString(R.string.location_altitude_hand)));
+    }
+
+    /** Only when the user asks (the button): a request to OpenTopoData (ElevationLookup) with the place's coordinates; the value
+     *  goes into the field and is saved as a typed one is, so it can be changed by hand. */
+    private void lookupAltitude() {
+        if (state == null || !state.set() || !altitudeLookup.isEnabled()) return;
+        altitudeLookup.setEnabled(false);
+        double latitude = state.latitude(), longitude = state.longitude();
+        String agent = userAgent(a);
+        Snackbar.make(page, R.string.location_altitude_looking, Snackbar.LENGTH_SHORT).show();
+        searches.execute(() -> {
+            ElevationLookup.Elevation e = null;
+            try {
+                e = ElevationLookup.lookup(latitude, longitude, agent);
+            } catch (IOException x) {
+                // no network or no answer: by hand
+            }
+            ElevationLookup.Elevation found = e;
+            a.runOnUiThread(() -> {
+                if (!alive) return;
+                altitudeLookup.setEnabled(state != null && altitudeBox.isEnabled());
+                if (found == null) {
+                    Snackbar.make(page, R.string.location_altitude_failed, Snackbar.LENGTH_LONG).show();
+                } else if (found.meters() == null || found.meters() < LocationState.ALTITUDE_MIN || found.meters() > LocationState.ALTITUDE_MAX) {
+                    Snackbar.make(page, R.string.location_altitude_none, Snackbar.LENGTH_LONG).show();
+                } else {
+                    double meters = Math.rint(found.meters());
+                    a.remembered().edit().putString(PREF_ALTITUDE, number(meters)).apply();
+                    altitude.setText(number(meters));
+                    saveAltitude();
+                    showAltitudeSource(state);
+                }
             });
         });
     }

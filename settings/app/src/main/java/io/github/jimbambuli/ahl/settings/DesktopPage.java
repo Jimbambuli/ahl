@@ -16,7 +16,7 @@ import java.util.List;
 
 /** The page Desktop integration. */
 final class DesktopPage extends Page {
-    private LinearLayout menu, start;
+    private LinearLayout menu, folders, splash, start;
 
     DesktopPage(MainActivity activity) {
         super(activity);
@@ -46,11 +46,19 @@ final class DesktopPage extends Page {
         Ui.android(a, files, R.id.aosp_links, a.getString(R.string.desktop_links), a.getString(R.string.desktop_links_hint),
                 new Intent("android.settings.MANAGE_DOMAIN_URLS"));
 
+        Ui.heading(column, R.string.folders);
+        folders = Ui.card(column);
+        Ui.note(folders, a.getString(R.string.loading));
+
         Ui.heading(column, R.string.notifications);
         LinearLayout notes = Ui.card(column);
         Ui.note(notes, a.getString(R.string.desktop_notifications_text));
         Ui.android(a, notes, R.id.aosp_notifications, a.getString(R.string.notifications), null,
                 new Intent("android.settings.NOTIFICATION_SETTINGS"));
+
+        Ui.heading(column, R.string.splash_heading);
+        splash = Ui.card(column);
+        Ui.note(splash, a.getString(R.string.loading));
 
         Ui.heading(column, R.string.desktop_start);
         start = Ui.card(column);
@@ -76,7 +84,9 @@ final class DesktopPage extends Page {
             List<AppSettings> each = new ArrayList<>();
             for (Apps.App x : apps) each.add(a.settings.get(x.pkg()));
             Boolean background = a.settings.background(a.getPackageName());
+            Boolean splashOn = a.settings.splash(a.getPackageName());
             String autostart = a.settings.autostart(a.getPackageName());
+            AppSettingsStore.Folder[] shared = a.settings.folders(a.getPackageName());
             a.ui.post(() -> {
                 if (a.isDestroyed() || a.page() != this) return;
                 menu.removeAllViews();
@@ -102,6 +112,15 @@ final class DesktopPage extends Page {
                 if (!any) Ui.note(menu, a.getString(apps.isEmpty() ? R.string.no_apps : R.string.desktop_menu_none));
                 else Ui.note(menu, a.getString(R.string.desktop_menu_text));
 
+                showFolders(shared);
+
+                splash.removeAllViews();
+                if (splashOn != null) {
+                    ((View) Ui.toggle(splash, a.getString(R.string.splash_screen), a.getString(R.string.splash_screen_hint), splashOn,
+                            on -> MainActivity.config.execute(() -> a.settings.splash(a.getPackageName(), on)))
+                            .getParent()).setId(R.id.splash_screen);
+                }
+
                 start.removeAllViews();
                 if (background != null) {
                     ((View) Ui.toggle(start, a.getString(R.string.background), a.getString(R.string.background_hint), background,
@@ -112,5 +131,52 @@ final class DesktopPage extends Page {
                 Ui.note(start, a.getString(R.string.desktop_autostart_text));
             });
         });
+    }
+
+    /** Download, Documents, Pictures, Music and Movies: each the desktop's folder or Android's own, switched for the next start of Android. */
+    private void showFolders(AppSettingsStore.Folder[] shared) {
+        folders.removeAllViews();
+        if (shared != null) for (AppSettingsStore.Folder f : shared) {
+            String now = f.shown != null ? a.getString(R.string.folders_now_desktop, f.shown) : a.getString(R.string.folders_now_own);
+            boolean change = f.on != (f.shown != null) && (f.desktop != null || f.shown != null);
+            if (change) now += "\n" + a.getString(f.on ? R.string.folders_next_desktop : R.string.folders_next_own);
+            if (f.desktop == null && f.shown == null) now += "\n" + a.getString(R.string.folders_none);
+            MaterialSwitch sw = Ui.toggle(folders, a.getString(folderLabel(f.key)), now, f.on,
+                    on -> MainActivity.config.execute(() -> {
+                        a.settings.folder(a.getPackageName(), f.key, on);
+                        a.ui.post(() -> {
+                            a.message(a.getString(R.string.folders_next_start));
+                            load();
+                        });
+                    }));
+            View row = (View) sw.getParent();
+            row.setId(folderId(f.key));
+            if (f.desktop == null && f.shown == null) {
+                row.setEnabled(false);
+                row.setClickable(false);
+                sw.setEnabled(false);
+            }
+        }
+        Ui.note(folders, a.getString(R.string.folders_text));
+    }
+
+    private static int folderLabel(String key) {
+        switch (key) {
+            case "documents": return R.string.folders_documents;
+            case "pictures": return R.string.folders_pictures;
+            case "music": return R.string.folders_music;
+            case "videos": return R.string.folders_videos;
+            default: return R.string.folders_downloads;
+        }
+    }
+
+    private static int folderId(String key) {
+        switch (key) {
+            case "documents": return R.id.folder_documents;
+            case "pictures": return R.id.folder_pictures;
+            case "music": return R.id.folder_music;
+            case "videos": return R.id.folder_videos;
+            default: return R.id.folder_downloads;
+        }
     }
 }

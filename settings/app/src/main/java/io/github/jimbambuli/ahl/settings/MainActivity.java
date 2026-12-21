@@ -44,7 +44,7 @@ import java.util.concurrent.Executors;
 
 /** AHL Settings: list of pages and the page shown, side by side from 720 dp as in AOSP Settings. */
 public class MainActivity extends AppCompatActivity {
-    /** The list's pages; planned ones are later parts (B, C) and not shown yet. */
+    /** The list's pages; a planned one is not shown yet. */
     enum Section {
         APPS(R.id.page_apps, R.string.page_apps, R.drawable.ic_page_apps, true, false),
         LOCATION(R.id.page_location, R.string.location, R.drawable.ic_page_location, true, false),
@@ -54,11 +54,10 @@ public class MainActivity extends AppCompatActivity {
         PRIVACY(R.id.page_privacy, R.string.page_privacy, R.drawable.ic_page_privacy, false, false),
         GOOGLE(R.id.page_google, R.string.page_google, R.drawable.ic_page_google, true, false),
         DESKTOP(R.id.page_desktop, R.string.page_desktop, R.drawable.ic_page_desktop, false, false),
-        PERFORMANCE(0, 0, 0, true, true),           // part B
-        TROUBLESHOOTING(0, 0, 0, false, true),      // part B
-        LANGUAGE(0, 0, 0, true, true),              // part C
-        STORAGE(0, 0, 0, false, true),              // part C
-        UPDATES(0, 0, 0, false, true),              // part C
+        PERFORMANCE(R.id.page_performance, R.string.page_performance, R.drawable.ic_page_performance, true, false),
+        TROUBLESHOOTING(R.id.page_troubleshooting, R.string.page_troubleshooting, R.drawable.ic_page_troubleshooting, false, false),
+        STORAGE(R.id.page_storage, R.string.page_storage, R.drawable.ic_page_storage, true, false),
+        UPDATES(R.id.page_updates, R.string.page_updates, R.drawable.ic_page_updates, false, false),
         ABOUT(R.id.page_about, R.string.about, R.drawable.ic_page_about, true, false);
 
         final int id, title, icon;
@@ -100,9 +99,6 @@ public class MainActivity extends AppCompatActivity {
 
     private final ActivityResultLauncher<String[]> pick =
             registerForActivityResult(new ActivityResultContracts.OpenMultipleDocuments(), this::install);
-    private String report;   // the error report the user saw, until it is saved
-    private final ActivityResultLauncher<String> saveReport =
-            registerForActivityResult(new ActivityResultContracts.CreateDocument("text/plain"), this::saveReport);
 
     private final BroadcastReceiver installStatus = new BroadcastReceiver() {
         @Override
@@ -111,16 +107,16 @@ public class MainActivity extends AppCompatActivity {
         }
     };
 
-    /** The broker tells that an app's process ended other than normally (exit code, or the signal that ended it) and
-     *  may hand over a PendingIntent that opens the folder with the app's logs. */
+    /** The broker tells that an app crashed (reason: crash, native, anr or low_memory, as Android's ApplicationExitInfo has
+     *  it; exit code, or the signal that ended it) and may hand over a PendingIntent that opens the folder with the app's logs. */
     static final String ACTION_APP_ENDED = "io.github.jimbambuli.ahl.settings.APP_ENDED";
-    static final String EXTRA_PACKAGE = "package", EXTRA_EXIT_CODE = "exit_code", EXTRA_SIGNAL = "signal",
+    static final String EXTRA_PACKAGE = "package", EXTRA_REASON = "reason", EXTRA_EXIT_CODE = "exit_code", EXTRA_SIGNAL = "signal",
             EXTRA_OPEN_LOGS = "open_logs";
 
     private final BroadcastReceiver appEnded = new BroadcastReceiver() {
         @Override
         public void onReceive(Context c, Intent i) {
-            crashed(i.getStringExtra(EXTRA_PACKAGE), i.getIntExtra(EXTRA_EXIT_CODE, -1), i.getIntExtra(EXTRA_SIGNAL, 0),
+            crashed(i.getStringExtra(EXTRA_PACKAGE), i.getStringExtra(EXTRA_REASON), i.getIntExtra(EXTRA_EXIT_CODE, -1), i.getIntExtra(EXTRA_SIGNAL, 0),
                     i.getParcelableExtra(EXTRA_OPEN_LOGS, android.app.PendingIntent.class));
         }
     };
@@ -256,6 +252,10 @@ public class MainActivity extends AppCompatActivity {
             case PRIVACY: return new PrivacyPage(this);
             case GOOGLE: return new GooglePage(this);
             case DESKTOP: return new DesktopPage(this);
+            case PERFORMANCE: return new PerformancePage(this);
+            case TROUBLESHOOTING: return new TroubleshootingPage(this);
+            case STORAGE: return new StoragePage(this);
+            case UPDATES: return new UpdatesPage(this);
             case ABOUT: return new AboutPage(this);
             default: return new AppsPage(this);
         }
@@ -332,6 +332,11 @@ public class MainActivity extends AppCompatActivity {
             intent.setComponent(getComponentName());
             return;
         }
+        String page = intent.getStringExtra("page");   // a page by its name (Section), as `am start -n ... --es page STORAGE`
+        if (page != null) {
+            for (Section s : Section.values()) if (!s.planned && s.name().equalsIgnoreCase(page)) open(s, true);
+            intent.removeExtra("page");
+        }
         if (Intent.ACTION_VIEW.equals(intent.getAction()) && intent.getData() != null) {
             confirmView(intent.getData());
             intent.setAction(Intent.ACTION_MAIN);
@@ -388,6 +393,32 @@ public class MainActivity extends AppCompatActivity {
         } catch (PackageManager.NameNotFoundException e) {
             return getString(R.string.unknown);
         }
+    }
+
+    /** `dumpsys activity top` (tests, ahl-debug): the window's texts, which the view dump leaves out, one line each: the id of the
+     *  view or of the nearest parent that has one, its class, [x] (on) or [o] (off) for a switch, [x-] or [o-] if it is
+     *  disabled, the text (line breaks as \\n). */
+    @Override
+    public void dump(@NonNull String prefix, java.io.FileDescriptor fd, @NonNull java.io.PrintWriter writer, String[] args) {
+        super.dump(prefix, fd, writer, args);
+        writer.println(prefix + "AHL Settings texts:");
+        texts(prefix + "  ", getWindow().getDecorView(), "-", writer);
+    }
+
+    private void texts(String prefix, View v, String near, java.io.PrintWriter w) {
+        if (v.getVisibility() != View.VISIBLE) return;
+        if (v.getId() != View.NO_ID) {
+            try {
+                near = getResources().getResourceEntryName(v.getId());
+            } catch (android.content.res.Resources.NotFoundException e) {
+                // a generated id keeps the parent's name
+            }
+        }
+        if (v instanceof TextView t && (t.getText().length() > 0 || t instanceof android.widget.CompoundButton)) {
+            String state = t instanceof android.widget.CompoundButton c ? " [" + (c.isChecked() ? "x" : "o") + (c.isEnabled() ? "]" : "-]") : "";
+            w.println(prefix + near + " " + v.getClass().getSimpleName() + state + " " + t.getText().toString().replace("\n", "\\n"));
+        }
+        if (v instanceof android.view.ViewGroup g) for (int i = 0; i < g.getChildCount(); i++) texts(prefix, g.getChildAt(i), near, w);
     }
 
     /** A runtime system property ro.ahl.build.NAME (android.os.SystemProperties, hidden), else «unknown». */
@@ -451,39 +482,49 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
-    /** The error report (PZ I6): the broker's report of this world and its last minutes, shown in full before it is saved. */
-    void createReport() {
+    /** The error report of the app (null: of the world): the broker's zip, its contents shown before it is saved where the
+     *  user picks it in the desktop's file dialog. */
+    void createReport(String pkg) {
         work.execute(() -> {
-            String text = settings.report(getPackageName());
+            byte[] zip = settings.report(pkg != null ? pkg : getPackageName());
+            String[] named = zip == null ? null : contents(zip);
             ui.post(() -> {
                 if (isDestroyed()) return;
-                if (text == null) { message(getString(R.string.report_none)); return; }
-                report = text;
-                // the note, then the report itself in the dialog's message (it scrolls, the buttons stay in view)
+                if (named == null) { message(getString(R.string.report_none)); return; }
                 android.text.SpannableStringBuilder m = new android.text.SpannableStringBuilder(getString(R.string.report_text)).append("\n\n");
                 int from = m.length();
-                m.append(text);
+                m.append(named[1]);
                 m.setSpan(new android.text.style.TypefaceSpan("monospace"), from, m.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                m.setSpan(new android.text.style.RelativeSizeSpan(0.8f), from, m.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 new MaterialAlertDialogBuilder(this).setTitle(R.string.report).setMessage(m)
                         .setNegativeButton(android.R.string.cancel, null)
-                        .setPositiveButton(R.string.report_save, (d, w) -> saveReport.launch("ahl-report.txt")).show();
+                        .setPositiveButton(R.string.report_save, (d, w) -> saveReport(zip, named[0] + ".zip")).show();
             });
         });
     }
 
-    private void saveReport(Uri to) {
-        String text = report;
-        report = null;
-        if (to == null || text == null) return;
-        work.execute(() -> {
-            try (java.io.OutputStream o = getContentResolver().openOutputStream(to, "wt")) {
-                if (o == null) throw new java.io.IOException(String.valueOf(to));
-                o.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-                ui.post(() -> message(getString(R.string.report_saved)));
-            } catch (java.io.IOException | RuntimeException e) {
-                ui.post(() -> message(getString(R.string.report_not_saved, String.valueOf(e.getMessage()))));
+    /** The zip's folder name and its CONTENTS.txt, or null. */
+    private static String[] contents(byte[] zip) {
+        try (java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(zip))) {
+            for (java.util.zip.ZipEntry e; (e = z.getNextEntry()) != null; ) {
+                if (!e.getName().endsWith("/CONTENTS.txt")) continue;
+                return new String[]{e.getName().substring(0, e.getName().indexOf('/')), new String(z.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)};
             }
+        } catch (java.io.IOException e) {
+            // not a zip
+        }
+        return null;
+    }
+
+    /** Saved by the broker where the user picks it (the desktop's file dialog); the answer comes as a message. */
+    private void saveReport(byte[] zip, String name) {
+        android.os.Messenger answer = new android.os.Messenger(new Handler(Looper.getMainLooper(), m -> {
+            if (m.what == 0) message(getString(R.string.report_saved));
+            else if (m.what == 2) message(getString(R.string.report_not_saved, name));
+            return true;
+        }));
+        work.execute(() -> {
+            if (!settings.save(getPackageName(), zip, name, getString(R.string.report), answer))
+                ui.post(() -> message(getString(R.string.report_not_saved, name)));
         });
     }
 
@@ -576,12 +617,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private boolean installed(String pkg) {
-        try {
-            getPackageManager().getPackageInfo(pkg, 0);
-            return true;
-        } catch (android.content.pm.PackageManager.NameNotFoundException e) {
-            return false;
-        }
+        return Apps.installed(this, pkg);
     }
 
     private boolean onDrag(View v, DragEvent e) {
@@ -784,28 +820,37 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    /** Apps that use Google services and were installed before microG: they lack the permissions microG defines (a
-     *  permission is granted at an app's installation only when it is defined then, AOSP), and get them when installed
-     *  again. Said once, after microG was set up. */
+    /** Apps installed before microG that ask for a normal permission microG defines and lack it: a permission is granted at an
+     *  app's installation only when it is defined then (AOSP); installed again, they get it. The system's apps are not named
+     *  (the user cannot install them again). Said once, after microG was set up. */
     private void offerReinstall() {
-        long since;
-        try {
-            since = getPackageManager().getPackageInfo(Setup.GMS, 0).firstInstallTime;
-        } catch (PackageManager.NameNotFoundException e) {
-            return;
-        }
+        PackageManager pm = getPackageManager();
         List<String> names = new ArrayList<>();
-        for (PackageInfo p : getPackageManager().getInstalledPackages(PackageManager.PackageInfoFlags.of(PackageManager.GET_META_DATA))) {
-            boolean gms = p.applicationInfo != null && p.applicationInfo.metaData != null
-                    && p.applicationInfo.metaData.containsKey("com.google.android.gms.version");
-            if (gms && !Setup.MICROG.contains(p.packageName) && p.firstInstallTime < since)
-                names.add(getPackageManager().getApplicationLabel(p.applicationInfo).toString());
+        for (PackageInfo p : pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(PackageManager.GET_PERMISSIONS))) {
+            if (p.applicationInfo == null || (p.applicationInfo.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
+                    || Setup.MICROG.contains(p.packageName) || p.requestedPermissions == null) continue;
+            for (int i = 0; i < p.requestedPermissions.length; i++) {
+                if ((p.requestedPermissionsFlags[i] & PackageInfo.REQUESTED_PERMISSION_GRANTED) != 0) continue;
+                if (normalOfMicrog(pm, p.requestedPermissions[i])) {
+                    names.add(pm.getApplicationLabel(p.applicationInfo).toString());
+                    break;
+                }
+            }
         }
         if (names.isEmpty()) return;
-        android.util.Log.i("AhlSettings", "installed before microG: " + names);
-        new MaterialAlertDialogBuilder(this).setTitle(R.string.microg_reinstall_q)
-                .setMessage(getString(R.string.microg_reinstall_text, String.join(", ", names)))
+        android.util.Log.i("AhlSettings", "without microG's permissions: " + names);
+        new MaterialAlertDialogBuilder(this).setTitle(getResources().getQuantityString(R.plurals.microg_reinstall_q, names.size()))
+                .setMessage(getResources().getQuantityString(R.plurals.microg_reinstall_text, names.size(), String.join(", ", names)))
                 .setPositiveButton(android.R.string.ok, null).show();
+    }
+
+    private static boolean normalOfMicrog(PackageManager pm, String permission) {
+        try {
+            android.content.pm.PermissionInfo pi = pm.getPermissionInfo(permission, 0);
+            return Setup.MICROG.contains(pi.packageName) && pi.getProtection() == android.content.pm.PermissionInfo.PROTECTION_NORMAL;
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        }
     }
 
     /** The features the app requires (uses-feature, required) that this system does not have, or null. */
@@ -823,25 +868,26 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    /** What the end of an app means; null for a normal end (exit code 0, or ended by SIGTERM). Android's runtime ends an
-     *  app with an uncaught exception with exit code 10. */
-    String crashMeaning(int exitCode, int signal) {
-        if (signal == 0 && exitCode > 128 && exitCode < 128 + 65) signal = exitCode - 128;
-        if ((signal == 0 && exitCode == 0) || signal == 15) return null;
-        if (signal == 0 && exitCode < 0) return null;       // nothing known about the end
-        if (signal == 0) {
-            return exitCode == 10 ? getString(R.string.exit_10) : getString(R.string.exit_other, exitCode);
-        }
-        switch (signal) {
-            case 11: return getString(R.string.sig_segv);
-            case 6: return getString(R.string.sig_abrt);
-            case 9: return getString(R.string.sig_kill);
-            default: return getString(R.string.sig_other, signal);
+    /** What the crash means, from Android's reason; null: no crash (the broker tells crashes only). */
+    String crashMeaning(String reason, int exitCode, int signal) {
+        if (reason == null) return null;
+        switch (reason) {
+            case "crash": return getString(R.string.exit_10);
+            case "anr": return getString(R.string.crash_anr);
+            case "low_memory": return getString(R.string.crash_low_memory);
+            case "native":
+                if (signal <= 0 && exitCode > 128) signal = exitCode - 128;
+                switch (signal) {
+                    case 11: return getString(R.string.sig_segv);
+                    case 6: return getString(R.string.sig_abrt);
+                    default: return getString(R.string.sig_other, signal);
+                }
+            default: return null;
         }
     }
 
-    private void crashed(String pkg, int exitCode, int signal, android.app.PendingIntent openLogs) {
-        String meaning = crashMeaning(exitCode, signal);
+    private void crashed(String pkg, String reason, int exitCode, int signal, android.app.PendingIntent openLogs) {
+        String meaning = crashMeaning(reason, exitCode, signal);
         if (meaning == null || pkg == null) return;
         String label = pkg;
         try {

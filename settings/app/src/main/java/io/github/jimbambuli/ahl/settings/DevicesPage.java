@@ -124,10 +124,15 @@ final class DevicesPage extends Page {
         return out.isEmpty() ? a.getString(R.string.devices_none) : String.join("\n", out);
     }
 
+    /** Inputs of Android's own (another app's sound, a call's, tuners): no device of the desktop's. */
+    private static final java.util.Set<Integer> VIRTUAL_INPUTS = java.util.Set.of(AudioDeviceInfo.TYPE_REMOTE_SUBMIX,
+            AudioDeviceInfo.TYPE_TELEPHONY, AudioDeviceInfo.TYPE_FM_TUNER, AudioDeviceInfo.TYPE_TV_TUNER);
+
     private String microphones() {
         List<String> out = new ArrayList<>();
         AudioManager am = a.getSystemService(AudioManager.class);
         for (AudioDeviceInfo d : am.getDevices(AudioManager.GET_DEVICES_INPUTS)) {
+            if (VIRTUAL_INPUTS.contains(d.getType())) continue;
             CharSequence name = d.getProductName();
             // the world's own input (the audio HAL's: the desktop's PipeWire) is "built in" for Android, named after the device
             out.add(d.getType() == AudioDeviceInfo.TYPE_BUILTIN_MIC ? a.getString(R.string.devices_input_desktop)

@@ -55,6 +55,15 @@ final class Apps {
     /** Usage access (PACKAGE_USAGE_STATS): data size and last start. Granted by the user in the system settings, or
      *  by the system to a privileged app (the op then stays at its default and the permission decides, as
      *  UsageStatsService does). */
+    static boolean installed(Context c, String pkg) {
+        try {
+            c.getPackageManager().getPackageInfo(pkg, 0);
+            return true;
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        }
+    }
+
     static boolean usageAccess(Context c) {
         int mode = c.getSystemService(AppOpsManager.class).unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS,
                 Process.myUid(), c.getPackageName());
@@ -78,6 +87,20 @@ final class Apps {
         return s == null ? -1 : s.getAppBytes() + s.getDataBytes();
     }
 
+    /** Whether Android's page «App languages» shows this app, as AOSP Settings decides it (AppLocaleUtil.canDisplayLocaleUi with its
+     *  default of opting in): the app has a launcher entry, is not signed with the platform key and declares the languages it
+     *  offers (a LocaleConfig). Settings closes the page at once for any other. */
+    static boolean languagePicker(Context c, ApplicationInfo ai) {
+        if (c.getPackageManager().getLaunchIntentForPackage(ai.packageName) == null) return false;
+        try {
+            if ((Boolean) ApplicationInfo.class.getMethod("isSignedWithPlatformKey").invoke(ai)) return false;
+            android.app.LocaleConfig config = new android.app.LocaleConfig(c.createPackageContext(ai.packageName, 0));
+            return config.getStatus() == android.app.LocaleConfig.STATUS_SUCCESS && !config.getSupportedLocales().isEmpty();
+        } catch (ReflectiveOperationException | PackageManager.NameNotFoundException | RuntimeException e) {
+            return false;
+        }
+    }
+
     /** The debug app of ActivityManager (the developer options' «Select debug app»), kept in Settings.Global; null: none. */
     static String debugApp(Context c) {
         return android.provider.Settings.Global.getString(c.getContentResolver(), android.provider.Settings.Global.DEBUG_APP);
@@ -86,9 +109,14 @@ final class Apps {
     /** Sets the debug app (IActivityManager.setDebugApp, hidden; SET_DEBUG_APP), kept over restarts, without waiting for a
      *  debugger: ActivityManager stops the app, its next process starts as the debug app. Returns false if it failed. */
     static boolean debugApp(String pkg) {
+        return debugApp(pkg, false, true);
+    }
+
+    /** setDebugApp with its wait (for a debugger) and persistent (over restarts) as `am set-debug-app [-w] [--persistent]`. */
+    static boolean debugApp(String pkg, boolean wait, boolean persistent) {
         try {
             Object am = Class.forName("android.app.ActivityManager").getMethod("getService").invoke(null);
-            am.getClass().getMethod("setDebugApp", String.class, boolean.class, boolean.class).invoke(am, pkg, false, true);
+            am.getClass().getMethod("setDebugApp", String.class, boolean.class, boolean.class).invoke(am, pkg, wait, persistent);
             return true;
         } catch (ReflectiveOperationException | RuntimeException e) {
             android.util.Log.e("Apps", "setDebugApp " + pkg, e);
