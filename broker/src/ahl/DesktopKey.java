@@ -32,7 +32,8 @@ import java.util.concurrent.TimeUnit;
  *    unlocked, keystore's keys, gatekeeper's token for keys with a time of validity);
  *  - the desktop locked (logind's LockedHint, the screen saver, the machine's sleep: DesktopIdle): Android's display sleeps and
  *    its keyguard locks (DesktopKeyguard); nothing is verified while it is so; the desktop unlocked: verified again, the
- *    keyguard told (its intent DESKTOP_UNLOCKED);
+ *    keyguard told (TELL_UNLOCKED, through the broker's binding of it: DESKTOP_KEY, its Messenger; a binding, as a started
+ *    service of an app in the background is not allowed);
  *  - the keyguard asks before it would show Android's prompt (ASK_UNLOCK, a start of an app while locked), BiometricPrompt's
  *    view of the device credential asks for gatekeeper's token of an operation (ASK_CONFIRM, after the user's fingerprint):
  *    through the Messenger the keyguard and the dialog get from here, answered only to AhlDesktopFiles' uid.
@@ -42,8 +43,9 @@ import java.util.concurrent.TimeUnit;
  */
 final class DesktopKey {
     static final ComponentName KEYGUARD = new ComponentName(AppConfig.DESKTOP_FILES, AppConfig.DESKTOP_FILES + ".DesktopKeyguard");
-    static final String ACTION_KEY = AppConfig.DESKTOP_FILES + ".action.DESKTOP_KEY", ACTION_UNLOCKED = AppConfig.DESKTOP_FILES + ".action.DESKTOP_UNLOCKED";
-    static final int ASK_UNLOCK = 1, ASK_CONFIRM = 2;
+    static final String ACTION_KEY = AppConfig.DESKTOP_FILES + ".action.DESKTOP_KEY";   // the keyguard's binding of the broker
+    static final int ASK_UNLOCK = 1, ASK_CONFIRM = 2;   // from the keyguard and the dialog
+    static final int TELL_KEY = 1, TELL_UNLOCKED = 2;   // to the keyguard (its Messenger of the binding)
     static final String SECRET = "org.freedesktop.portal.Secret";
     private static final int USER = UserHandle.USER_SYSTEM;
     private static final long WAIT_S = 30;   // an answer waits this long for the keyring (it may ask the user to open it)
@@ -55,6 +57,7 @@ final class DesktopKey {
     private final CompletableFuture<byte[]> secret = new CompletableFuture<>();
     private final Handler handler;
     private final Messenger messenger;
+    private Messenger keyguard;   // the keyguard's (the binding), on handler
     private static volatile boolean locked;   // the desktop's lock, its screen saver or the machine's sleep (DesktopIdle's last)
 
     private DesktopKey(Context ctx) {
@@ -69,7 +72,7 @@ final class DesktopKey {
     static void start(Context ctx) {
         DesktopKey k = new DesktopKey(ctx);
         synchronized (DesktopKey.class) { instance = k; }
-        if (k.salt() != null && k.lpu.isSecure(USER)) k.tellKeyguard(ACTION_KEY);   // before the secret: its asks wait for it
+        k.handler.post(k::bindKeyguard);   // before the secret: the keyguard's asks wait for it
         k.handler.post(k::fetch);
     }
 
@@ -167,7 +170,7 @@ final class DesktopKey {
                 if (!lpu.setLockCredential(c, LockscreenCredential.createNone(), USER)) { D.warn("broker: desktop key: LockSettingsService did not set it"); return; }
                 write(salt + " " + protector());
                 D.log("broker: desktop key: the screen lock of user 0 is the desktop's key now");
-                tellKeyguard(ACTION_KEY);
+                tellKeyguard(TELL_KEY);
                 if (!ctx.getSystemService(android.os.UserManager.class).isUserUnlocked(UserHandle.of(USER))) unlock("the world's start");
                 return;
             }
@@ -199,13 +202,30 @@ final class DesktopKey {
         } catch (java.security.GeneralSecurityException e) { D.warn("broker: desktop key: " + e); return false; }
         lpu.userPresent(USER);
         D.log("broker: desktop key: " + why + ": Android unlocked with the desktop's key");
-        tellKeyguard(ACTION_UNLOCKED);
+        tellKeyguard(TELL_UNLOCKED);
         return true;
     }
 
-    private void tellKeyguard(String action) {
-        try { ctx.startServiceAsUser(new Intent(action).setComponent(KEYGUARD).putExtra("desktopKey", messenger), UserHandle.of(USER)); }
-        catch (RuntimeException e) { D.warn("broker: desktop key: the keyguard: " + e); }
+    /** the keyguard's Messenger for the broker (DesktopKeyguard.onBind of DESKTOP_KEY); bound again when its process came back */
+    private void bindKeyguard() {
+        android.content.ServiceConnection c = new android.content.ServiceConnection() {
+            @Override public void onServiceConnected(ComponentName n, android.os.IBinder b) {
+                handler.post(() -> { keyguard = new Messenger(b); if (active()) tellKeyguard(TELL_KEY); });
+            }
+            @Override public void onServiceDisconnected(ComponentName n) { handler.post(() -> keyguard = null); }
+        };
+        if (!ctx.bindServiceAsUser(new Intent(ACTION_KEY).setComponent(KEYGUARD), c, Context.BIND_AUTO_CREATE, UserHandle.of(USER)))
+            D.warn("broker: desktop key: no keyguard to bind");
+    }
+
+    /** to the keyguard (on handler): TELL_KEY (this Messenger: the lock is the desktop's key), TELL_UNLOCKED; dropped
+     *  while it is not bound (it asks when it is) */
+    private void tellKeyguard(int what) {
+        if (keyguard == null) return;
+        Message m = Message.obtain(null, what);
+        m.replyTo = messenger;
+        try { keyguard.send(m); }
+        catch (android.os.RemoteException e) { D.warn("broker: desktop key: the keyguard: " + e); }
     }
 
     /** the secret, waited for (WAIT_S at most) on handler's thread's caller; false without */

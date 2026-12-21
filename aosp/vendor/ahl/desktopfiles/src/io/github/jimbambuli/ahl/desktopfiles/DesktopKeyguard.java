@@ -32,8 +32,9 @@ import java.util.List;
  * device). The desktop has no lock screen of Android: the keyguard shows while a secured user is locked, from the world's
  * start until its credential is confirmed, and again from the display's sleep (the desktop locked or idle: ahl.DesktopIdle;
  * KeyguardViewMediator's lock as the device sleeps, lockNow) until it is confirmed again.
- * Where the screen lock is the desktop's key (owner's decision of 21.12.2026: ahl.DesktopKey, its Messenger in the intent
- * DESKTOP_KEY), the broker confirms it: at the world's start and when the desktop unlocks (DESKTOP_UNLOCKED), and when the
+ * Where the screen lock is the desktop's key (owner's decision of 21.12.2026: ahl.DesktopKey, which binds this service with
+ * DESKTOP_KEY and tells its Messenger), the broker confirms it: at the world's start and when the desktop unlocks
+ * (TELL_UNLOCKED), and when the
  * keyguard is to go (ASK_UNLOCK) before any prompt; no prompt of Android shows then. Otherwise its bouncer is Android's
  * credential prompt (DesktopKeyguardPrompt: Settings' ConfirmDeviceCredentialActivity), shown when WindowManager asks to
  * dismiss the keyguard (the shell's start of an app) and when the display wakes locked, as a device shows its bouncer.
@@ -48,9 +49,8 @@ public final class DesktopKeyguard extends Service {
     private LockPatternUtils lpu;
     private boolean showing, externallyEnabled = true, prompting, relocked, asking;
     private Messenger desktopKey;   // the broker's (ahl.DesktopKey), while the screen lock is the desktop's key
-    static final String ACTION_KEY = "io.github.jimbambuli.ahl.desktopfiles.action.DESKTOP_KEY",
-            ACTION_UNLOCKED = "io.github.jimbambuli.ahl.desktopfiles.action.DESKTOP_UNLOCKED";
-    static final int ASK_UNLOCK = 1;
+    static final String ACTION_KEY = "io.github.jimbambuli.ahl.desktopfiles.action.DESKTOP_KEY";   // the broker's binding
+    static final int ASK_UNLOCK = 1, TELL_KEY = 1, TELL_UNLOCKED = 2;   // ahl.DesktopKey's
     private final Messenger answers = new Messenger(new Handler(Looper.getMainLooper(), this::answered));
     private int user = UserHandle.USER_SYSTEM;
 
@@ -71,16 +71,19 @@ public final class DesktopKeyguard extends Service {
         super.onDestroy();
     }
 
-    @Override public IBinder onBind(Intent i) { return binder; }
+    @Override public IBinder onBind(Intent i) { return ACTION_KEY.equals(i.getAction()) ? broker.getBinder() : binder; }
 
-    /** the broker's intents (not exported: only the system starts this service): its Messenger; the desktop unlocked Android */
-    @Override public int onStartCommand(Intent i, int flags, int startId) {
-        if (i != null) synchronized (this) {
-            desktopKey = i.getParcelableExtra("desktopKey", Messenger.class);
-            if (ACTION_UNLOCKED.equals(i.getAction())) { relocked = false; update("unlocked with the desktop's key"); }
+    /** the broker's messages (its binding DESKTOP_KEY; only the system binds this service, not exported): TELL_KEY its
+     *  Messenger (the lock is the desktop's key), TELL_UNLOCKED the desktop's key unlocked Android */
+    private boolean told(Message m) {
+        if (m.sendingUid != android.os.Process.SYSTEM_UID) return true;
+        synchronized (this) {
+            desktopKey = m.replyTo;
+            if (m.what == TELL_UNLOCKED) { relocked = false; update("unlocked with the desktop's key"); }
         }
-        return START_NOT_STICKY;
+        return true;
     }
+    private final Messenger broker = new Messenger(new Handler(Looper.getMainLooper(), this::told));
 
     /** KeyguardViewMediator.doKeyguardLocked: the display sleeps (or lockNow), a secured user is locked again */
     private synchronized void lock(String why) {
