@@ -701,6 +701,7 @@ $RH/Vid\" ] && grep -q \"device-world: folders: Movies is the desktop's\" $O/bro
     chk "the desktop's song (Music): an app with READ_MEDIA_AUDIO reads it, one without sees none" "grep -q 'FILES seek desk-song.wav visible 1 in Music/ type 2 read ok [1-9]' $O/app.txt && grep -q 'FILES seek desk-song.wav visible 0' $O/app.txt"
     chk "the system's packages' portal calls with all five folders: at most 16 descriptors ($(sort -n $O/fds.txt | tail -1)), none failed" "[ -s $O/fds.txt ] && [ \$(sort -n $O/fds.txt | tail -1) -le 16 ] && ! grep -rq 'Portal call failed' $O/broker.log $O/home-log"
     chk "the desktop's files are where they were" "grep -qx desk-before.png $O/desk-files.txt && grep -qx ahl-download.txt $O/desk-files.txt && grep -qx desk-song.wav $O/desk-files.txt"
+    chk "MediaProvider's FUSE daemon in the portal sub-sandbox on the volume's session (a socket, vold stand-in), its lower file system seen (AHL 8.3 §15)" "grep -aq 'FuseDaemon: FUSE session over a socket' $O/logcat.txt && grep -aq 'FuseDaemon: Starting fuse' $O/logcat.txt && ! grep -aqE 'failed to stat source|source is not a directory|Failed to mount volume' $O/logcat.txt"
     chk "no provider of the world reported as crashing" "! grep -q 'is crashing' $O/logcat.txt";;
   starter)
     chk "the PackageManagerService comes up with the starter app (one uninstaller: AOSP's PackageInstaller)" "grep -q 'system services: step pms ok' $O/broker.log"

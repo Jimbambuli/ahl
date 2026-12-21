@@ -73,6 +73,10 @@ echo "note read-only descriptors (RoFd, median of 5, us): media-other $(sed -n '
 c "... not deletable" 'FILES probe delete (refused|0)' $G
 c "... by path, read only: its media folders (DCIM, Pictures)" 'FILES probe path exists true readable true' $G
 c "both runs to the end" 'FILES done io.github.jimbambuli.ahl.files2' $G
+# AHL 8.3 §15: the volume's FUSE session, MediaProvider's daemon on the vold stand-in's socket; the volume scanned once mounted (3ab)
+c "MediaProvider's FUSE daemon on the volume's session (a socket, vold stand-in)" 'FuseDaemon: FUSE session over a socket' $L
+chk "... the volume mounted with it" "grep -aq 'FuseDaemon: Starting fuse' $L && ! grep -q 'no FUSE session' $O/broker.log && ! grep -aq 'Failed to mount volume' $L"
+c "... MediaProvider scans the volume once it is mounted" 'MediaServiceV2: Starting scan volume for external_primary' $L
 c "file picker: a file of the desktop's Download picked (a tap on its row), read, saved, its access kept" 'FILES pick content://[^ ]+ read hello saved persisted 1' $O/pick.log
 chk "... the change is in the desktop's file" "printf 'hello\n+edited\n' | cmp -s - $DL/note.txt"
 c "... the world anew on its data: opened again with the kept access" 'FILES reopen kept true read hello\|\+edited\|' $O/reopen.log
