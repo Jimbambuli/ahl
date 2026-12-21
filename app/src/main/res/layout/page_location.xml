@@ -169,12 +169,33 @@
                     android:text="@string/location_place"
                     android:textAppearance="?attr/textAppearanceTitleMedium" />
 
-                <TextView
-                    android:id="@+id/location_coordinates"
+                <!-- the altitude of the place, asked of the altitude service only when this button is pressed (the field is in the mode below) -->
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:textAppearance="?attr/textAppearanceBodyLarge"
-                    android:textIsSelectable="true" />
+                    android:gravity="center_vertical">
+
+                    <TextView
+                        android:id="@+id/location_coordinates"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:textAppearance="?attr/textAppearanceBodyLarge"
+                        android:textIsSelectable="true" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/location_altitude_lookup"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:text="@string/location_altitude_lookup" />
+                </LinearLayout>
+
+                <TextView
+                    style="@style/LocationModeHint"
+                    android:paddingStart="0dp"
+                    android:text="@string/location_altitude_privacy" />
 
                 <com.google.android.material.textfield.TextInputLayout
                     android:id="@+id/location_accuracy_box"
@@ -271,23 +292,10 @@
                         android:maxLines="1" />
                 </com.google.android.material.textfield.TextInputLayout>
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/location_altitude_lookup"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="32dp"
-                    android:layout_marginTop="4dp"
-                    android:text="@string/location_altitude_lookup" />
-
                 <TextView
                     android:id="@+id/location_altitude_source"
                     style="@style/LocationModeHint"
                     android:visibility="gone" />
-
-                <TextView
-                    style="@style/LocationModeHint"
-                    android:text="@string/location_altitude_privacy" />
 
                 <TextView
                     android:id="@+id/location_next_start"
