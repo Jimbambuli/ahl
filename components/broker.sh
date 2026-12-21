@@ -455,16 +455,18 @@ build() {
     $JDK/bin/java -jar $APKSIGNER sign --key $TESTKEY.pk8 --cert $TESTKEY.x509.pem $W/$a.apk; done
   for a in st_key st2_key bt4; do $JDK/bin/java -jar $APKSIGNER sign --key $PLATKEY.pk8 --cert $PLATKEY.x509.pem $W/$a.apk; done
   # files of the desktop opened with an app (io.github.jimbambuli.ahl.open, tests/smoke/open.sh): open.apk, open2.apk (version
-  # 2: epub instead of PDF, an update that changes the file types)
+  # 2: epub instead of PDF, an update that changes the file types; open3.apk: version 3, rtf instead of epub)
   mkdir -p $W/ocls $W/odex
   $JDK/bin/javac --release 11 -nowarn -cp $S/android.jar -d $W/ocls $(find $R/tests/apps/opentest/src -name '*.java')
   $JDK/bin/java -cp $S/r8.jar com.android.tools.r8.D8 --min-api 26 --lib $S/android.jar --output $W/odex $(find $W/ocls -name '*.class')
   sed -e 's/android:versionCode="1" android:versionName="1.0"/android:versionCode="2" android:versionName="2.0"/' -e 's|"application/pdf"|"application/epub+zip"|' \
     $R/tests/apps/opentest/AndroidManifest.xml > $W/open2.xml
+  sed -e 's/android:versionCode="2" android:versionName="2.0"/android:versionCode="3" android:versionName="3.0"/' -e 's|"application/epub+zip"|"application/rtf"|' $W/open2.xml > $W/open3.xml
   $AAPT2 link --manifest $R/tests/apps/opentest/AndroidManifest.xml -I $S/android.jar -o $W/open.apk
   $AAPT2 link --manifest $W/open2.xml -I $S/android.jar -o $W/open2.apk
-  for a in open open2; do (cd $W/odex && $JDK/bin/jar -u -M -f $W/$a.apk classes.dex); $JDK/bin/java -jar $APKSIGNER sign --key $TESTKEY.pk8 --cert $TESTKEY.x509.pem $W/$a.apk; done
-  mv $W/open.apk $W/open2.apk $OUT/
+  $AAPT2 link --manifest $W/open3.xml -I $S/android.jar -o $W/open3.apk
+  for a in open open2 open3; do (cd $W/odex && $JDK/bin/jar -u -M -f $W/$a.apk classes.dex); $JDK/bin/java -jar $APKSIGNER sign --key $TESTKEY.pk8 --cert $TESTKEY.x509.pem $W/$a.apk; done
+  mv $W/open.apk $W/open2.apk $W/open3.apk $OUT/
   # WebView test app (web.apk)
   mkdir -p $W/wcls $W/wdex
   $JDK/bin/javac --release 11 -nowarn -cp $S/android.jar -d $W/wcls $(find $R/tests/apps/web/src -name '*.java')
