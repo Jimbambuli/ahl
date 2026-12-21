@@ -2,7 +2,9 @@
 """Fake backend of a real xdg-desktop-portal (the frontend, private session bus of a test): what a desktop's portal
 implementation (GTK, KDE) would ask the user, answered without a dialog. Name org.freedesktop.impl.portal.desktop.ahl
 (portalimpl.sh writes its .portal file and portals.conf).
-  FileChooser.OpenFile: the folder or file of env AHL_IMPL_CHOOSE (file:// Uri); nothing given: cancelled
+  FileChooser.OpenFile, SaveFile: the first line of the file env AHL_IMPL_ANSWERS names, taken out: file:// Uris (space
+    between them) as the user's pick, "cancel" as the dialog closed; without that file the folder or file of env
+    AHL_IMPL_CHOOSE (file:// Uri); nothing given: cancelled
   AppChooser.ChooseApplication: ahl-opener (portalimpl.sh AHL_IMPL_OPENED) if the last choice or a choice, else the first
   Email.ComposeEmail: taken (the call on stdout is what a mail program would get)
   ScreenCast: the PipeWire node named by env AHL_IMPL_SCREEN (a compositor's stream) as the one source the user picked;
@@ -49,7 +51,7 @@ def prop(c, sender, path, itf, name):
 N = Gio.DBusNodeInfo.new_for_xml(XML)
 def call(c, sender, path, itf, m, p, inv):
     a = p.unpack()
-    print(m, *[repr(x) for x in a[1:-1]], dict(sorted(a[-1].items())), flush=True)
+    print(m, *[repr(x) for x in a[1:-1]], {k: bytes(v).rstrip(b'\0').decode() if k == 'current_folder' else v for k, v in sorted(a[-1].items())}, flush=True)
     if m == 'UpdateChoices': inv.return_value(None); return
     if itf.endswith('ScreenCast'): screencast(c, m, a, inv); return
     if m == 'ComposeEmail': inv.return_value(GLib.Variant('(ua{sv})', (0, {}))); return   # as a mail program that took it
@@ -57,8 +59,15 @@ def call(c, sender, path, itf, m, p, inv):
         lc = a[-1].get('last_choice')   # the test desktop's program (portalimpl.sh), as a dialog preselects the last choice
         ch = [lc] if lc == 'ahl-opener' else [x for x in a[3] if x == 'ahl-opener'] or a[3]
         inv.return_value(GLib.Variant('(ua{sv})', (0, {'choice': GLib.Variant('s', ch[0])}) if ch else (1, {}))); return
-    u = os.environ.get('AHL_IMPL_CHOOSE', '')
-    inv.return_value(GLib.Variant('(ua{sv})', (0, {'uris': GLib.Variant('as', [u])}) if u else (1, {})))
+    q = os.environ.get('AHL_IMPL_ANSWERS')
+    if q:
+        try:
+            with open(q) as f: lines = f.read().splitlines()
+        except FileNotFoundError: lines = []
+        with open(q, 'w') as f: f.write(''.join(l + '\n' for l in lines[1:]))
+        u = lines[0].split() if lines and lines[0] != 'cancel' else []
+    else: u = [os.environ['AHL_IMPL_CHOOSE']] if os.environ.get('AHL_IMPL_CHOOSE') else []
+    inv.return_value(GLib.Variant('(ua{sv})', (0, {'uris': GLib.Variant('as', u)}) if u else (1, {})))
 def ended():   # the desktop's own end of the sharing (its indicator's stop)
     for path in list(SESSIONS):
         print('Session.Closed', path, flush=True)

@@ -592,3 +592,32 @@ Named deviations and limits:
 - The desktop's password needs the action on the host (`ahl --setup-auth`, sudo, once); polkit's agent shows the action's
   message, not the app's name.
 
+
+## Android's file picker: the desktop's file dialog (round R73, owner's decision of 21.12.2026)
+
+"Open", "Save as" and "Choose folder" of an app are the desktop's file dialog (xdg-desktop-portal's FileChooser: OpenFile,
+SaveFile, OpenFile with `directory`), not AOSP's DocumentsUI. The system's document manager (the role
+`SYSTEM_DOCUMENT_MANAGER`, which takes exactly one package, `DocumentManagerRoleBehavior`) is AhlDesktopFiles' picker
+`DesktopPicker`: it has DocumentsUI's filters of `OPEN_DOCUMENT`, `GET_CONTENT`, `CREATE_DOCUMENT` and `OPEN_DOCUMENT_TREE`
+with their priorities, and the world has no DocumentsUI (`data/device-modules.txt`; the module overrides it). The broker asks
+the portal (`ahl.DesktopPicks`); the picked files and folders are documents of AhlDesktopFiles' provider (`pN`, `tN:PATH`),
+with the grants DocumentsUI gives: `GET_CONTENT` read, `OPEN_DOCUMENT` and `CREATE_DOCUMENT` read, write and persistable,
+`OPEN_DOCUMENT_TREE` also the prefix. In a picked folder an app lists, reads, writes, makes, renames and deletes as in a
+folder of AOSP's `FileSystemProvider`, never outside it. A document's number stays the same for the same file and over the
+world's restarts (`/data/system/desktop-picks`), so a persisted grant (`takePersistableUriPermission`) opens it again; in a
+Flatpak the file is the document portal's, which keeps a file the FileChooser gave (persistent). Android's photo picker
+stays: `GET_CONTENT` of images and videos is MediaProvider's (priority 105), which hands what it does not take to the
+document manager, as on a device. `EXTRA_ALLOW_MULTIPLE` is the dialog's `multiple`, `EXTRA_MIME_TYPES` (or the intent's
+type) its filter, `EXTRA_TITLE` of `CREATE_DOCUMENT` its proposed name (with the type's extension), `EXTRA_INITIAL_URI` of
+a picked document its folder to start in. Cancelled: `RESULT_CANCELED`. Test: part picker, Flatpak case picker.
+
+Named deviations and limits:
+
+- No Files app of Android (DocumentsUI's launcher), no activity for `VIEW` of a documents root or folder, `VIEW_DOWNLOADS`
+  and `OPEN_EXTERNAL_DIRECTORY`: an app that starts them gets `ActivityNotFoundException`, as on a device without them.
+- The dialog shows the desktop's files, not Android's documents providers: the world's shared storage (its Download and
+  Documents are the desktop's, R37) and the providers of apps (cloud storage, an app's own files) are not offered.
+- A file picked alone (`pN`) can be read and written, not deleted or renamed: the desktop gave the file, not its folder.
+- The types are the dialog's filter; a file the user picks with another type is given as well (DocumentsUI greys it out).
+- The dialog is a window of the desktop of its own, not modal to the app's window (no parent window is handed over).
+- The numbers of picks are kept for good (one line per file or folder ever picked).

@@ -472,6 +472,13 @@ build() {
   $AAPT2 link --manifest $R/tests/apps/web/AndroidManifest.xml -I $S/android.jar -A $R/tests/apps/web/assets -o $W/web.apk
   (cd $W/wdex && $JDK/bin/jar -u -M -f $W/web.apk classes.dex)
   $JDK/bin/java -jar $APKSIGNER sign --key $TESTKEY.pk8 --cert $TESTKEY.x509.pem $W/web.apk
+  # Android's file picker as the desktop's file dialog (io.github.jimbambuli.ahl.picker, tests/smoke/pickertest.sh): picker.apk
+  mkdir -p $W/kpcls $W/kpdex
+  $JDK/bin/javac --release 11 -nowarn -cp $S/android.jar -d $W/kpcls $(find $R/tests/apps/pickertest/src -name '*.java')
+  $JDK/bin/java -cp $S/r8.jar com.android.tools.r8.D8 --min-api 26 --lib $S/android.jar --output $W/kpdex $(find $W/kpcls -name '*.class')
+  $AAPT2 link --manifest $R/tests/apps/pickertest/AndroidManifest.xml -I $S/android.jar -o $W/picker.apk
+  (cd $W/kpdex && $JDK/bin/jar -u -M -f $W/picker.apk classes.dex); $JDK/bin/java -jar $APKSIGNER sign --key $TESTKEY.pk8 --cert $TESTKEY.x509.pem $W/picker.apk
+  mv $W/picker.apk $OUT/
   # split test app (io.github.jimbambuli.ahl.split): base + language split (aapt2 --split), the base requires it; public SDK only
   mkdir -p $W/xcls $W/xdex
   $JDK/bin/javac --release 11 -nowarn -cp $S/android.jar -d $W/xcls $(find $R/tests/apps/splittest/src -name '*.java')
