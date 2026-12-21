@@ -330,8 +330,9 @@ final class TroubleshootingPage extends Page {
         StringBuilder b = new StringBuilder();
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?m)^GLES: (.+)$").matcher(Diagnostics.dump("SurfaceFlinger"));
         b.append(a.getString(R.string.trouble_graphics)).append(": ").append(m.find() ? m.group(1) : "–").append('\n');
-        String audio = "–";
-        for (String n : services) if (n.startsWith("android.hardware.audio.core.IModule/")) audio = n.substring(n.indexOf('/') + 1);
+        TreeSet<String> modules = new TreeSet<>();   // the audio HAL's modules: default (the desktop's PipeWire), r_submix, ...
+        for (String n : services) if (n.startsWith("android.hardware.audio.core.IModule/")) modules.add(n.substring(n.indexOf('/') + 1));
+        String audio = modules.isEmpty() ? "–" : String.join(", ", modules);
         b.append(a.getString(R.string.trouble_sound)).append(": ").append(audio);
         java.util.List<String> limits = a.settings.limits(a.getPackageName());
         if (limits != null && limits.contains("sound")) b.append(" (").append(a.getString(R.string.trouble_no_pipewire)).append(')');

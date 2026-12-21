@@ -396,7 +396,8 @@ public class MainActivity extends AppCompatActivity {
     }
 
     /** `dumpsys activity top` (tests, ahl-debug): the window's texts, which the view dump leaves out, one line each: the id of the
-     *  view or of the nearest parent that has one, its class, [x] or [ ] for a switch, the text (line breaks as \\n). */
+     *  view or of the nearest parent that has one, its class, [x] (on) or [o] (off) for a switch, [x-] or [o-] if it is
+     *  disabled, the text (line breaks as \\n). */
     @Override
     public void dump(@NonNull String prefix, java.io.FileDescriptor fd, @NonNull java.io.PrintWriter writer, String[] args) {
         super.dump(prefix, fd, writer, args);
@@ -414,7 +415,7 @@ public class MainActivity extends AppCompatActivity {
             }
         }
         if (v instanceof TextView t && (t.getText().length() > 0 || t instanceof android.widget.CompoundButton)) {
-            String state = t instanceof android.widget.CompoundButton c ? (c.isChecked() ? " [x]" : " [ ]") : "";
+            String state = t instanceof android.widget.CompoundButton c ? " [" + (c.isChecked() ? "x" : "o") + (c.isEnabled() ? "]" : "-]") : "";
             w.println(prefix + near + " " + v.getClass().getSimpleName() + state + " " + t.getText().toString().replace("\n", "\\n"));
         }
         if (v instanceof android.view.ViewGroup g) for (int i = 0; i < g.getChildCount(); i++) texts(prefix, g.getChildAt(i), near, w);
