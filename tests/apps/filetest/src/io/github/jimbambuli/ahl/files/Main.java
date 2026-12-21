@@ -17,7 +17,8 @@ import java.io.OutputStream;
  * Files test app (tests/smoke/files.sh): io.github.jimbambuli.ahl.files and io.github.jimbambuli.ahl.files2 (same dex, another uid). Commands in the extra
  * "url", comma separated: own (MediaStore: an own picture and download, pending -> written -> published, read back,
  * renamed, one deleted), probe:URI (another app's item: visible? readable? deletable? its file path?), seek:NAME:S and
- * gone:NAME:S (a file of the desktop's folders in MediaStore, seek), then "next:PKG"
+ * gone:NAME:S (a file of the desktop's folders in MediaStore, seek), pickat:DOCUMENT_ID:MIME (the file picker opened at a folder
+ * of the shared storage; the shell taps the item, a line "pickat ... read N bytes"), then "next:PKG"
  * starts PKG with what follows. Every result is a line "FILES ..." in the app's log.
  */
 public class Main extends Activity {
@@ -49,6 +50,12 @@ public class Main extends Activity {
                 else if (c.equals("ext")) ext();
                 else if (c.equals("space")) space();
                 else if (c.equals("pick")) choose(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain"), 1);
+                else if (c.startsWith("pickat:")) {   // pickat:DOCUMENT_ID:MIME: the picker opens at that folder of the shared storage
+                    int k = c.lastIndexOf(':');
+                    choose(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(c.substring(k + 1))
+                            .putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", c.substring(7, k))), 5);
+                    pickedAt = c.substring(7, k);
+                }
                 else if (c.equals("create")) choose(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain").putExtra(Intent.EXTRA_TITLE, "created.txt"), 2);
                 else if (c.equals("tree")) choose(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), 3);
                 else if (c.equals("get")) choose(new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain"), 4);
@@ -88,7 +95,8 @@ public class Main extends Activity {
         runOnUiThread(() -> startActivityForResult(i, req));
         if (!chosen.await(180, java.util.concurrent.TimeUnit.SECONDS)) log(NAMES[req] + " no answer");
     }
-    static final String[] NAMES = {"", "pick", "create", "tree", "get"};
+    static final String[] NAMES = {"", "pick", "create", "tree", "get", "pickat"};
+    private String pickedAt;
     /** Another app's document (content Uri of a file picker) without a grant: refused. */
     void openProbe(Uri u) {
         try (java.io.InputStream in = getContentResolver().openInputStream(u)) { log("openprobe read " + new String(in.readAllBytes()).trim()); }
@@ -175,6 +183,8 @@ public class Main extends Activity {
                     getSharedPreferences("files", MODE_PRIVATE).edit().putString("picked", u.toString()).commit();
                     lastPicked = u;
                     log("pick " + u + " read " + old.trim() + " saved persisted " + r.getPersistedUriPermissions().size());
+                } else if (req == 5) {
+                    try (java.io.InputStream in = r.openInputStream(u)) { log("pickat " + pickedAt + " " + u + " read " + in.readAllBytes().length + " bytes"); }
                 } else if (req == 2) {
                     try (OutputStream o = r.openOutputStream(u)) { o.write("created\n".getBytes()); }
                     log("create " + u + " written");
