@@ -271,6 +271,24 @@
                         android:maxLines="1" />
                 </com.google.android.material.textfield.TextInputLayout>
 
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/location_altitude_lookup"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="32dp"
+                    android:layout_marginTop="4dp"
+                    android:text="@string/location_altitude_lookup" />
+
+                <TextView
+                    android:id="@+id/location_altitude_source"
+                    style="@style/LocationModeHint"
+                    android:visibility="gone" />
+
+                <TextView
+                    style="@style/LocationModeHint"
+                    android:text="@string/location_altitude_privacy" />
+
                 <TextView
                     android:id="@+id/location_next_start"
                     android:layout_width="match_parent"

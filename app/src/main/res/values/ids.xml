@@ -12,6 +12,8 @@
     <item name="page_desktop" type="id" />
     <item name="page_performance" type="id" />
     <item name="page_troubleshooting" type="id" />
+    <item name="page_storage" type="id" />
+    <item name="page_updates" type="id" />
     <item name="page_about" type="id" />
     <!-- the page shown in the right pane (Page.id): what the tests wait for -->
     <item name="shown_apps" type="id" />
@@ -25,8 +27,25 @@
     <item name="shown_desktop" type="id" />
     <item name="shown_performance" type="id" />
     <item name="shown_troubleshooting" type="id" />
+    <item name="shown_storage" type="id" />
+    <item name="shown_updates" type="id" />
     <item name="shown_about" type="id" />
+    <!-- the pages Storage and backup, Updates, Display (the views of them) -->
+    <item name="storage_total" type="id" />
+    <item name="clear_cache_all" type="id" />
+    <item name="storage_world_cache" type="id" />
+    <item name="storage_app_first" type="id" />
+    <item name="storage_data_dir" type="id" />
+    <item name="storage_android_backup" type="id" />
+    <item name="update_ahl" type="id" />
+    <item name="update_runtime" type="id" />
+    <item name="update_command" type="id" />
+    <item name="update_aurora" type="id" />
+    <item name="language_region" type="id" />
     <!-- an app's details (AppDetailPage) -->
+    <item name="app_locale" type="id" />
+    <item name="app_storage_values" type="id" />
+    <item name="clear_cache" type="id" />
     <item name="uninstall" type="id" />
     <item name="app_info" type="id" />
     <item name="change_permissions" type="id" />

@@ -8,7 +8,8 @@ import android.widget.LinearLayout;
 
 import androidx.core.widget.NestedScrollView;
 
-/** The page Display: Android's own pages (dark theme, text and display size, display), the window bar of all apps. */
+/** The page Display: Android's own pages (dark theme, text and display size, display), the desktop's language and region, the
+ *  window bar of all apps. */
 final class DisplayPage extends Page {
     private LinearLayout bar;
 
@@ -38,6 +39,16 @@ final class DisplayPage extends Page {
                 new Intent("android.settings.TEXT_READING_SETTINGS"));
         Ui.android(a, android, R.id.aosp_display, a.getString(R.string.display_display), null,
                 new Intent(Settings.ACTION_DISPLAY_SETTINGS));
+        // language and region are the desktop's (the broker sets them from its LANG and LC_* at the start): nothing to choose here
+        Ui.heading(column, R.string.display_language_title);
+        LinearLayout language = Ui.card(column);
+        java.util.Locale l = java.util.Locale.getDefault();
+        String week = new java.text.DateFormatSymbols(l).getWeekdays()[java.util.Calendar.getInstance(l).getFirstDayOfWeek()];
+        Ui.row(language, a.getString(R.string.display_language), a.getString(R.string.display_language_value,
+                l.getDisplayLanguage(l), l.getDisplayCountry(l)) + "\n"
+                + a.getString(android.text.format.DateFormat.is24HourFormat(a) ? R.string.display_clock24 : R.string.display_clock12) + " · "
+                + a.getString(R.string.display_week_start, week), null, null).setId(R.id.language_region);
+        Ui.note(language, a.getString(R.string.display_language_hint));
         Ui.heading(column, R.string.window_bar);
         bar = Ui.card(column);
         Ui.note(bar, a.getString(R.string.loading));

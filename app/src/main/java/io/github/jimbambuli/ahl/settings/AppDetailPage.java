@@ -152,6 +152,39 @@ final class AppDetailPage extends Page {
                     new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + app.pkg())));
         }
 
+        // the language: Android's own choice per app (the system's languages are the desktop's: the page Display)
+        Ui.android(a, android, R.id.app_locale, a.getString(R.string.app_language), a.getString(R.string.app_language_hint),
+                new Intent(Settings.ACTION_APP_LOCALE_SETTINGS, Uri.parse("package:" + app.pkg())));
+
+        Ui.heading(column, R.string.app_storage);
+        LinearLayout storage = Ui.card(column);
+        Ui.note(storage, a.getString(R.string.loading));
+        MainActivity.work.execute(() -> {
+            android.app.usage.StorageStats st = Apps.usageAccess(a) ? Apps.storage(a, app.pkg()) : null;
+            a.ui.post(() -> {
+                if (a.isDestroyed() || column == null) return;
+                storage.removeAllViews();
+                if (st == null) {
+                    Ui.note(storage, a.getString(R.string.storage_no_access));
+                    return;
+                }
+                Ui.fact(storage, a.getString(R.string.app_storage), StoragePage.values(a, st.getAppBytes(), st.getDataBytes(),
+                        st.getCacheBytes())).setId(R.id.app_storage_values);
+                Ui.row(storage, a.getString(R.string.app_clear_cache), android.text.format.Formatter.formatShortFileSize(a,
+                        st.getCacheBytes()), null, v -> {
+                    a.message(a.getString(R.string.storage_clearing));
+                    MainActivity.work.execute(() -> {
+                        boolean done = StoragePage.clearCache(a, app.pkg());
+                        a.ui.post(() -> {
+                            if (a.isDestroyed()) return;
+                            a.message(a.getString(done ? R.string.app_cache_cleared : R.string.app_cache_none));
+                            refill();
+                        });
+                    });
+                }).setId(R.id.clear_cache);
+            });
+        });
+
         // what the system keeps for this app besides Android; nothing of it is shown where it does not exist
         own = new LinearLayout(a);
         own.setOrientation(LinearLayout.VERTICAL);
