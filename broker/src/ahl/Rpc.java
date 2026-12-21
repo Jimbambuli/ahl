@@ -55,6 +55,8 @@ final class Rpc {
     static native void endSessions(String socketPath, int pid);
     /** The pid that process pid (as seen here, Binder.getCallingPid()) has in its own pid namespace (Process.myPid() there). */
     static native int innerPid(int pid);
+    /** The reader's read-only descriptor of the file fd at path (RpcLoader's fdFilter, box.sh reader), or -errno. */
+    static native int readerView(int fd, String path);
     /** The datagram socket at path (ProcessMemory) on which the processes of one app sandbox hand over a descriptor of
      *  their own /proc/self/smaps, served from now on (false: it cannot be): each one kept for Debug.getMemoryInfo and
      *  Debug.getPss of this process while the record of its fork (forked) names that process, closed when it ends; refused

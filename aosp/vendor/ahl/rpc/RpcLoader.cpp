@@ -630,6 +630,15 @@ int fdFilter(int fd, pid_t receiverPid, uid_t receiverUid, pid_t senderPid, uid_
     return c;
 }
 
+// ahl.Fuse's large copies: the reader's view of the file at path (fd), as privateCopy's
+jint rpcReaderView(JNIEnv* env, jclass, jint fd, jstring path) {
+    const char* p = env->GetStringUTFChars(path, nullptr);
+    if (p == nullptr) return -ENOMEM;
+    const int32_t r = sameReadOnly(fd, askReader(fd, p, 0));
+    env->ReleaseStringUTFChars(path, p);
+    return r;
+}
+
 jint rpcInnerPid(JNIEnv*, jclass, jint pid) { return innermostPid(static_cast<pid_t>(pid)); }
 
 jstring rpcRaise(JNIEnv* env, jclass, jint pid, jint tid, jint prio) {
@@ -1100,6 +1109,7 @@ const JNINativeMethod gRpc[] = {
         {"setServiceManager", "(Landroid/os/IBinder;)V", (void*)rpcSetServiceManager},
         {"serviceAdded", "(Ljava/lang/String;Landroid/os/IBinder;)V", (void*)rpcServiceAdded},
         {"innerPid", "(I)I", (void*)rpcInnerPid},
+        {"readerView", "(ILjava/lang/String;)I", (void*)rpcReaderView},
         {"serveSmaps", "(Ljava/lang/String;)Z", (void*)rpcServeSmaps},
         {"stopSmaps", "(Ljava/lang/String;)V", (void*)rpcStopSmaps},
         {"raise", "(III)Ljava/lang/String;", (void*)rpcRaise},

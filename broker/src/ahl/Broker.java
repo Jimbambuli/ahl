@@ -72,8 +72,9 @@ final class Broker {
         }
         /** AHL's own services, which AOSP's policy does not know (on a device the product's policy would give them a type):
          *  the thread priority service for every process of an app, isolated ones too (libahl_d_rt: setpriority), the starter's
-         *  settings for apps (AppConfig checks its callers itself); the others (ahl.desktop) for the system only. */
-        static final Map<String, Boolean> OWN_FOR_ISOLATED = Map.of("ahl.thread_priority", true, "ahl.app_config", false);
+         *  settings for apps (AppConfig checks its callers itself), the shared storage by path for apps (Storage, AHL 8.3 §15);
+         *  the others (ahl.desktop) for the system only. */
+        static final Map<String, Boolean> OWN_FOR_ISOLATED = Map.of("ahl.thread_priority", true, "ahl.app_config", false, Storage.NAME, false);
         /** AHL's service ahl.bluetooth (aosp/vendor/ahl/hal/bluetooth), the way to the desktop's BlueZ: for the Bluetooth stack
          *  app alone (the Bluetooth uid), no other process of the system or of an app finds it; the service checks its
          *  callers' uid itself as well. */
@@ -238,6 +239,8 @@ final class Broker {
         LAZY.put("ahl.thread_priority", Priority::new);
         // the starter's settings of an app, behind the provider of the system package AhlAppConfig
         LAZY.put("ahl.app_config", AppConfig.Service::new);
+        // the shared storage by path (AHL 8.3 §15): MediaProvider's FUSE daemon with the caller's identity
+        LAZY.put(Storage.NAME, Storage::new);
         D.setServiceManager(sm);
         Rpc.setServiceManager(sm);   // and for its native code (InProcessServiceManager: no Parcel within the process)
         SystemZygote.reportProtection();   // before any app's process
