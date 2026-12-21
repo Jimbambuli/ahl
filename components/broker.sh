@@ -17,6 +17,7 @@ build() {
     $(find $W/cls -name '*.class' | grep -vE "^$W/cls/($(echo $STUBS | tr ' ' '|'))(\\$.*)?\.class$")
   mv $W/classes.dex $OUT/broker.dex
   cc -O2 -Wall -o $OUT/spawn $R/broker/jni/spawn.c   # starts a sandbox for the broker (box.sh)
+  cc -O2 -Wall -o $OUT/reader $R/broker/jni/reader.c   # read-only views for descriptors handed to apps (box.sh reader)
   # the glibc HALs' preload (box.sh hal): thread priorities through rtkit or the Realtime portal, mount points (ahlpath.c)
   cc -O2 -Wall -shared -fPIC -o $OUT/libahlprio.so $R/broker/jni/ahlprio.c $R/broker/jni/prio.c $R/broker/jni/ahlpath.c -lpthread -ldl
   # the desktop bridge's D-Bus part (ahl.DesktopBridge, aosp/vendor/ahl/desktop loads it); its source for the Flatpak build,
@@ -45,7 +46,7 @@ build() {
   (cd $W/apk && $JDK/bin/jar -u -M -f $W/hello.apk lib)
   # system test app (network, audio, background work): public SDK only, assets for MediaPlayer
   mkdir -p $W/scls $W/sdex
-  $JDK/bin/javac --release 11 -nowarn -cp $S/android.jar -d $W/scls $(find $R/tests/apps/systest/src -name '*.java')
+  $JDK/bin/javac --release 11 -nowarn -cp $S/android.jar -d $W/scls $(find $R/tests/apps/systest/src -name '*.java') $R/tests/apps/rofd/RoFd.java
   $JDK/bin/java -cp $S/r8.jar com.android.tools.r8.D8 --min-api 26 --lib $S/android.jar --output $W/sdex $(find $W/scls -name '*.class')
   $AAPT2 link --manifest $R/tests/apps/systest/AndroidManifest.xml -I $S/android.jar -A $R/tests/apps/systest/assets -0 ogg -0 mp3 -o $W/systest.apk
   (cd $W/sdex && $JDK/bin/jar -u -M -f $W/systest.apk classes.dex)
@@ -219,7 +220,7 @@ build() {
   (cd $W/pfdex && $JDK/bin/jar -u -M -f $W/perftest.apk classes.dex)
   # isolated processes (io.github.jimbambuli.ahl.isotest, tests/smoke/iso.sh): JNI library with direct system calls
   mkdir -p $W/icls $W/idex
-  $JDK/bin/javac --release 11 -nowarn -cp $S/android.jar -d $W/icls $(find $R/tests/apps/isotest/src -name '*.java')
+  $JDK/bin/javac --release 11 -nowarn -cp $S/android.jar -d $W/icls $(find $R/tests/apps/isotest/src -name '*.java') $R/tests/apps/rofd/RoFd.java
   $JDK/bin/java -cp $S/r8.jar com.android.tools.r8.D8 --min-api 29 --lib $S/android.jar --output $W/idex $(find $W/icls -name '*.class')
   $AAPT2 link --manifest $R/tests/apps/isotest/AndroidManifest.xml -I $S/android.jar -o $W/isotest.apk
   (cd $W/idex && $JDK/bin/jar -u -M -f $W/isotest.apk classes.dex)
@@ -333,7 +334,7 @@ build() {
   (cd $W/shdex && $JDK/bin/jar -u -M -f $W/shell.apk classes.dex && $JDK/bin/jar -u -M -f $W/shell2.apk classes.dex)
   # broker modules and life cycle (io.github.jimbambuli.ahl.mod, io.github.jimbambuli.ahl.mod2: the same dex; tests/smoke/modules.sh): public SDK only
   mkdir -p $W/vcls $W/vdex; $AAPT2 compile --dir $R/tests/apps/devtest/res -o $W/vres.zip
-  $JDK/bin/javac --release 11 -nowarn -cp $S/android.jar -d $W/vcls $(find $R/tests/apps/modtest/src -name '*.java')
+  $JDK/bin/javac --release 11 -nowarn -cp $S/android.jar -d $W/vcls $(find $R/tests/apps/modtest/src -name '*.java') $R/tests/apps/rofd/RoFd.java
   $JDK/bin/java -cp $S/r8.jar com.android.tools.r8.D8 --min-api 23 --lib $S/android.jar --output $W/vdex $(find $W/vcls -name '*.class')
   $AAPT2 link --manifest $R/tests/apps/modtest/AndroidManifest.xml -I $S/android.jar -o $W/mod.apk
   sed -e 's/package="io.github.jimbambuli.ahl.mod"/package="io.github.jimbambuli.ahl.mod2"/' -e 's/Version="\(26\|36\)"/Version="23"/g' -e 's/android:name="\.\([A-Z]\)/android:name="io.github.jimbambuli.ahl.mod.\1/' \
@@ -342,7 +343,7 @@ build() {
   (cd $W/vdex && $JDK/bin/jar -u -M -f $W/mod.apk classes.dex && $JDK/bin/jar -u -M -f $W/mod2.apk classes.dex)
   # files (io.github.jimbambuli.ahl.files, io.github.jimbambuli.ahl.files2 with READ_MEDIA_IMAGES: the same dex; tests/smoke/files.sh): public SDK only
   mkdir -p $W/flcls $W/fldex
-  $JDK/bin/javac --release 11 -nowarn -cp $S/android.jar -d $W/flcls $(find $R/tests/apps/filetest/src -name '*.java')
+  $JDK/bin/javac --release 11 -nowarn -cp $S/android.jar -d $W/flcls $(find $R/tests/apps/filetest/src -name '*.java') $R/tests/apps/rofd/RoFd.java
   $JDK/bin/java -cp $S/r8.jar com.android.tools.r8.D8 --min-api 29 --lib $S/android.jar --output $W/fldex $(find $W/flcls -name '*.class')
   $AAPT2 link --manifest $R/tests/apps/filetest/AndroidManifest.xml -I $S/android.jar -o $W/files.apk
   sed -e 's/package="io.github.jimbambuli.ahl.files"/package="io.github.jimbambuli.ahl.files2"/' -e 's/android:name="\.\([A-Z]\)/android:name="io.github.jimbambuli.ahl.files.\1/' \

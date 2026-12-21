@@ -1,5 +1,7 @@
 package io.github.jimbambuli.ahl.isotest;
 
+import io.github.jimbambuli.ahl.rofd.RoFd;
+
 import android.app.Activity;
 import android.app.ActivityManager;
 import android.os.Bundle;
@@ -379,7 +381,8 @@ public class NsProbe extends Activity {
         t("reopen:" + kind, "write", q, w, null);
     }
     void reopenAll(android.content.Intent i) throws Exception {
-        android.content.ContentResolver cr = getContentResolver();
+        final android.content.ContentResolver cr = getContentResolver();
+        final StringBuilder ro = new StringBuilder();
         try (android.os.ParcelFileDescriptor p = android.os.ParcelFileDescriptor.open(new File(getFilesDir(), "ns-marker"), android.os.ParcelFileDescriptor.MODE_READ_ONLY)) { reopen("own", p); }
         android.content.ContentValues v = new android.content.ContentValues();
         v.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, "ahl-reopen-" + pkg + "-" + System.nanoTime() + ".txt");
@@ -390,11 +393,18 @@ public class NsProbe extends Activity {
             try (java.io.OutputStream o = cr.openOutputStream(m)) { o.write(("media-" + pkg).getBytes()); }
             try (android.os.ParcelFileDescriptor p = cr.openFileDescriptor(m, "r")) { reopen("media", p); }
             try (android.os.ParcelFileDescriptor p = cr.openFileDescriptor(m, "rw")) { reopen("media-rw", p); }
+            final android.net.Uri u = m;   // AHL 8.3 §15: MediaProvider's descriptor "r" stays read only, "rw" writes
+            try (android.os.ParcelFileDescriptor p = RoFd.timed(ro, "media", () -> cr.openFileDescriptor(u, "r"), 5)) { RoFd.check(ro, "media", p); }
+            try (android.os.ParcelFileDescriptor p = cr.openFileDescriptor(m, "rw")) { RoFd.writable(ro, "media-rw", p); }
         } catch (Exception e) { log("reopen " + pkg + " media FAILED " + e); }
         if (m != null) cr.delete(m, null, null);
-        String other = i.getStringExtra("other");
+        final String other = i.getStringExtra("other");
         if (other != null) try (android.os.ParcelFileDescriptor p = cr.openFileDescriptor(android.net.Uri.parse("content://" + other + ".marker/ns-marker"), "r")) { reopen("other", p); }
             catch (Exception e) { log("reopen " + pkg + " other FAILED " + e); }
+        // the other app's private marker from its provider (a FileProvider's case) stays read only here
+        if (other != null) try (android.os.ParcelFileDescriptor p = RoFd.timed(ro, "other", () -> cr.openFileDescriptor(android.net.Uri.parse("content://" + other + ".marker/ns-marker"), "r"), 5)) { RoFd.check(ro, "other", p); }
+            catch (Exception e) { log("reopen " + pkg + " rofd other FAILED " + e); }
+        for (String l : ro.toString().split("\n")) if (!l.isEmpty()) log(l);
         if (i.getData() != null) try (android.os.ParcelFileDescriptor p = cr.openFileDescriptor(i.getData(), "r")) { reopen("document", p); }
             catch (Exception e) { log("reopen " + pkg + " document FAILED " + e); }
     }

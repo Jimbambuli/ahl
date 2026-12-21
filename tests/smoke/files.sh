@@ -66,6 +66,10 @@ c "with READ_MEDIA_IMAGES: the desktop's picture (volume scan)" 'FILES probe des
 c "... and the other app's picture, still no download of another app" 'FILES probe images visible [2-9] downloads visible 0' $G
 c "... readable" 'FILES probe read ok [1-9][0-9]*' $G
 c "... not writable" 'FILES probe write refused' $G
+# AHL 8.3 §15: MediaProvider's descriptor "r" of another app's picture and of the desktop's stays read only in the app (RoFd)
+c "... its descriptor \"r\" read only in the app: written, truncated, chmod, utimes, setxattr, opened again for writing refused, the file as before" 'FILES RO media-other result PASS' $G
+c "... the desktop's picture likewise" 'FILES RO desktop result PASS' $G
+echo "note read-only descriptors (RoFd, median of 5, us): media-other $(sed -n 's/.*FILES RO media-other open-us //p' $G | head -1) desktop $(sed -n 's/.*FILES RO desktop open-us //p' $G | head -1)" >> $O/summary.txt
 c "... not deletable" 'FILES probe delete (refused|0)' $G
 c "... by path, read only: its media folders (DCIM, Pictures)" 'FILES probe path exists true readable true' $G
 c "both runs to the end" 'FILES done io.github.jimbambuli.ahl.files2' $G
