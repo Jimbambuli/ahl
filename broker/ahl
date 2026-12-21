@@ -22,7 +22,7 @@
 #        (the broker ends by itself when nothing is left to do, ahl.DeviceLife; while an app's alarm or job has to come back
 #        after the session's end, the session starts it: an autostart entry, ahl.Autostart)
 #        ahl list | uninstall PACKAGE | clear PACKAGE (its data) | stop (end the broker and its apps) | debug [PACKAGE]
-#        ahl shell dumpsys|cmd|input ...   the shell's debugging commands (ahl-debug uses them)
+#        ahl shell dumpsys|cmd|input ...   the shell's debugging commands (for debugging)
 #        ahl config logs verbose|normal   every line in the logs (AHL Settings' «Verbose logs»), or only warnings, errors
 #                                and crashes, the apps' logs at most 2 MB (the default); at once
 #        ahl boot                the broker, without a window
@@ -406,7 +406,7 @@ case $1 in
     echo "recordings (Debug in the starter app's settings of the app): $AHL_LOG/debug"; ls $AHL_LOG/debug 2> /dev/null || true
     echo "JDWP sockets of the processes of debuggable apps (process -> socket; ahl --debug PACKAGE):"
     for l in $AHL_RUN/jdwp/*; do [ -L "$l" ] && echo "  ${l##*/} -> $(readlink -f "$l")"; done
-    echo "recordings with steps, and comparing them: ahl-debug";;
+    true;;
   *) options "$@";;
 esac
 started

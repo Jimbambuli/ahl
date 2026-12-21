@@ -227,7 +227,7 @@ chk "Troubleshooting: the HALs as the system lists them (audio, camera), the sou
 NF=$(grep -c '^feature:android' $O/features.txt)
 chk "Troubleshooting: the features ($NF) as the package manager has them" "fv Features tr-troubleshooting | grep -q '^$NF: '"
 chk "Troubleshooting: the log's filter (perftest): only lines with it" "grep -qE '^log filtered [1-9][0-9]* lines, 0 without\$' $O/steps.txt"
-chk "Troubleshooting: the error report of AHL saved through the desktop's file dialog (ahl-debug/1, the world without an app)" "[ -n '$Z' ] && grep -q '\"format\": \"ahl-debug/1\"' $O/report/*/manifest.json"
+chk "Troubleshooting: the error report of AHL saved through the desktop's file dialog (the world without an app)" "[ -n '$Z' ] && grep -q '\"target\": \"ahl\"' $O/report/*/manifest.json"
 chk "Storage: free space as df of the world's data, its folder, the apps' sum" "[ \"\$(fv 'Where AHL keeps the data' st-storage)\" = '$WH' ] && fv 'Free space on the disk' st-storage | grep -qE '^[0-9.]+ [kMGT]B free of [0-9.]+ [kMGT]B\$'"
 chk "Updates and About: AHL Settings' version ($SV) and the runtime ($RT); About: ART as the tree's build" "fv 'AHL Settings' up-updates | grep -qF '$SV (' && fv 'AHL Settings' ab-about | grep -qF '$SV (' && [ \"\$(fv Runtime up-updates)\" = '$RT' ] && [ \"\$(fv Runtime ab-about)\" = '$RT' ] && fv ART ab-about | grep -q \"^$(prop ro.build.id) (art \""
 chk "the world anew on its data: the settings stay (AppConfig, the details show them)" "st 'after restart bar back remember null gestures null' && st 'anew: bar on remember on'"
