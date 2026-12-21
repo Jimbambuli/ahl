@@ -38,13 +38,6 @@
     <string name="mouse_as_touch">Maus als Finger</string>
     <string name="mouse_gestures">Maus-Kürzel als Touch-Gesten</string>
     <string name="mouse_gestures_hint">Strg + Mausrad zoomt mit zwei Fingern, Strg + Umschalt + Mausrad dreht sie, um den Mauszeiger herum. Aus: Die App erhält das Mausrad.</string>
-    <string name="keymap">Tastenbelegung</string>
-    <string name="keymap_hint">Tasten und Controller-Knöpfe tippen dort ins Fenster, wo du sie setzt. F12 über dem App-Fenster öffnet den Editor. Nicht während du Text eingibst.</string>
-    <string name="keymap_add_tap">Tippunkt</string>
-    <string name="keymap_add_stick">Joystick</string>
-    <string name="keymap_remove">Entfernen</string>
-    <string name="keymap_done">Fertig</string>
-    <string name="keymap_editor_hint">Ziehe einen Punkt, um ihn zu verschieben. Wähle einen Tippunkt und drücke eine Taste oder einen Controller-Knopf. Ein Joystick nutzt W A S D oder den Controller-Stick, den du bewegst, während er gewählt ist. F12 oder Esc schliesst.</string>
     <string name="debug">Debug</string>
     <string name="debug_hint">Jeweils eine App, wie «Debug-App auswählen» in den Entwickleroptionen von Android. Android beendet die App; ab ihrem nächsten Start läuft sie als Debug-App.</string>
     <string name="installing">Wird installiert…</string>

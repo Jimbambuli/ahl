@@ -38,13 +38,6 @@
     <string name="mouse_as_touch">Mouse as touch</string>
     <string name="mouse_gestures">Mouse shortcuts as touch gestures</string>
     <string name="mouse_gestures_hint">Ctrl + wheel zooms with two fingers, Ctrl + Shift + wheel turns them, around the pointer. Off: the app gets the wheel.</string>
-    <string name="keymap">Key mapping</string>
-    <string name="keymap_hint">Keys and controller buttons touch the window where you set them. F12 over the app\'s window opens the editor. Not while you type text.</string>
-    <string name="keymap_add_tap">Tap point</string>
-    <string name="keymap_add_stick">Joystick</string>
-    <string name="keymap_remove">Remove</string>
-    <string name="keymap_done">Done</string>
-    <string name="keymap_editor_hint">Drag a point to move it. Select a tap point and press a key or controller button. A joystick uses W A S D, or the controller stick you move while it is selected. F12 or Escape closes.</string>
     <string name="debug">Debug</string>
     <string name="debug_hint">One app at a time, as «Select debug app» in Android\'s developer options. Android stops the app; it runs as the debug app from its next start.</string>
     <string name="installing">Installing…</string>

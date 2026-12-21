@@ -38,13 +38,6 @@
     <string name="mouse_as_touch">Muis als aanraking</string>
     <string name="mouse_gestures">Muissneltoetsen als aanraakgebaren</string>
     <string name="mouse_gestures_hint">Ctrl + scrollwiel zoomt met twee vingers, Ctrl + Shift + scrollwiel draait ze, rond de aanwijzer. Uit: de app krijgt het scrollwiel.</string>
-    <string name="keymap">Toetstoewijzing</string>
-    <string name="keymap_hint">Toetsen en controllerknoppen tikken het venster aan waar je ze plaatst. F12 boven het venster van de app opent de editor. Niet terwijl je tekst typt.</string>
-    <string name="keymap_add_tap">Tikpunt</string>
-    <string name="keymap_add_stick">Joystick</string>
-    <string name="keymap_remove">Verwijderen</string>
-    <string name="keymap_done">Klaar</string>
-    <string name="keymap_editor_hint">Sleep een punt om het te verplaatsen. Kies een tikpunt en druk op een toets of controllerknop. Een joystick gebruikt W A S D, of de controllerstick die je beweegt terwijl hij gekozen is. F12 of Esc sluit.</string>
     <string name="debug">Debug</string>
     <string name="debug_hint">Eén app tegelijk, zoals «Foutopsporingsapp selecteren» in de ontwikkelaarsopties van Android. Android stopt de app; vanaf de volgende start draait hij als foutopsporingsapp.</string>
     <string name="installing">Installeren…</string>

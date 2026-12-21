@@ -38,13 +38,6 @@
     <string name="mouse_as_touch">Мышь как касание</string>
     <string name="mouse_gestures">Сочетания мыши как жесты касания</string>
     <string name="mouse_gestures_hint">Ctrl + колесо масштабирует двумя пальцами, Ctrl + Shift + колесо поворачивает их вокруг указателя. Выкл.: приложение получает колесо.</string>
-    <string name="keymap">Назначение клавиш</string>
-    <string name="keymap_hint">Клавиши и кнопки контроллера касаются окна там, где вы их разместили. F12 над окном приложения открывает редактор. Не во время ввода текста.</string>
-    <string name="keymap_add_tap">Точка касания</string>
-    <string name="keymap_add_stick">Джойстик</string>
-    <string name="keymap_remove">Удалить</string>
-    <string name="keymap_done">Готово</string>
-    <string name="keymap_editor_hint">Перетащите точку, чтобы переместить её. Выберите точку касания и нажмите клавишу или кнопку контроллера. Джойстик использует W A S D или стик контроллера, которым вы двигаете, пока он выбран. F12 или Esc закрывает.</string>
     <string name="debug">Отладка</string>
     <string name="debug_hint">Только одно приложение одновременно, как «Выбрать приложение для отладки» в параметрах разработчика Android. Android останавливает приложение; со следующего запуска оно работает как приложение для отладки.</string>
     <string name="installing">Установка…</string>

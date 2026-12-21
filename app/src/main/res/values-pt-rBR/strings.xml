@@ -38,13 +38,6 @@
     <string name="mouse_as_touch">Mouse como toque</string>
     <string name="mouse_gestures">Atalhos do mouse como gestos de toque</string>
     <string name="mouse_gestures_hint">Ctrl + roda amplia com dois dedos, Ctrl + Shift + roda os gira, em torno do ponteiro. Desativado: o app recebe a roda.</string>
-    <string name="keymap">Mapeamento de teclas</string>
-    <string name="keymap_hint">Teclas e botões do controle tocam a janela onde você os coloca. F12 sobre a janela do app abre o editor. Não enquanto você digita texto.</string>
-    <string name="keymap_add_tap">Ponto de toque</string>
-    <string name="keymap_add_stick">Joystick</string>
-    <string name="keymap_remove">Remover</string>
-    <string name="keymap_done">Concluído</string>
-    <string name="keymap_editor_hint">Arraste um ponto para movê-lo. Selecione um ponto de toque e pressione uma tecla ou botão do controle. Um joystick usa W A S D, ou o analógico do controle que você mover enquanto ele estiver selecionado. F12 ou Esc fecha.</string>
     <string name="debug">Depuração</string>
     <string name="debug_hint">Um app por vez, como «Selecionar app de depuração» nas opções do desenvolvedor do Android. O Android encerra o app; a partir da próxima inicialização ele roda como app de depuração.</string>
     <string name="installing">Instalando…</string>

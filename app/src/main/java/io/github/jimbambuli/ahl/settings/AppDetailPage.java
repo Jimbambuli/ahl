@@ -251,9 +251,6 @@ final class AppDetailPage extends Page {
         Ui.toggle(input, a.getString(R.string.mouse_as_touch), null, s.mouseAsTouch(), on -> save("mouse", on ? "1" : null));
         Ui.toggle(input, a.getString(R.string.mouse_gestures), a.getString(R.string.mouse_gestures_hint), s.gestures(),
                 on -> save("gestures", on ? null : "0"));
-        MaterialSwitch keymap = Ui.toggle(input, a.getString(R.string.keymap), a.getString(R.string.keymap_hint), s.keymap(),
-                on -> save("keymap", on ? "1" : null));
-        ((View) keymap.getParent()).setId(R.id.keymap);
 
         // the debug app of ActivityManager, as the developer options' «Select debug app»: one app at a time
         Ui.heading(own, R.string.debug);

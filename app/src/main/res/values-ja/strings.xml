@@ -38,13 +38,6 @@
     <string name="mouse_as_touch">マウスをタッチとして使う</string>
     <string name="mouse_gestures">マウスのショートカットをタッチ操作として使う</string>
     <string name="mouse_gestures_hint">Ctrl + ホイールでポインタを中心に 2 本指でズーム、Ctrl + Shift + ホイールで回転します。オフ: アプリはホイールを受け取ります。</string>
-    <string name="keymap">キー割り当て</string>
-    <string name="keymap_hint">キーとコントローラーのボタンが、設定した位置でウィンドウをタップします。アプリのウィンドウ上で F12 を押すとエディタが開きます。テキスト入力中は無効です。</string>
-    <string name="keymap_add_tap">タップ位置</string>
-    <string name="keymap_add_stick">ジョイスティック</string>
-    <string name="keymap_remove">削除</string>
-    <string name="keymap_done">完了</string>
-    <string name="keymap_editor_hint">ポイントはドラッグで移動します。タップ位置を選んでキーかコントローラーのボタンを押します。ジョイスティックは W A S D か、選択中に動かしたコントローラーのスティックを使います。F12 か Esc で閉じます。</string>
     <string name="debug">デバッグ</string>
     <string name="debug_hint">Android の開発者向けオプションの「デバッグアプリを選択」と同じく、一度に 1 つのアプリだけです。Android はアプリを停止し、次回の起動からデバッグアプリとして実行します。</string>
     <string name="installing">インストール中…</string>

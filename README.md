@@ -8,15 +8,11 @@ installed apps, adding an APK, the desktop settings of each app, the home screen
 The window shows the list of pages and the page chosen side by side from a width of 720 dp (as AOSP Settings' two panes),
 one after the other below it (Jetpack's SlidingPaneLayout; AOSP Settings' activity embedding needs the WindowManager
 extensions, which the device world does not ship). The pages: Apps (the installed apps; an app's details: Android's pages
-of it, its window, gestures and input with the key mapping, debugging), Location, Input and gestures, Devices, Display, Privacy, Google services
+of it, its window, gestures and input, debugging), Location, Input and gestures, Devices, Display, Privacy, Google services
 (microG), Desktop integration, Performance, Troubleshooting, Storage and backup, Updates, About AHL. Where Android has its own page (dark theme, text
 and display size, privacy dashboard, keyboards, notifications, opening links, an app's info, permissions and notifications,
 developer options, an app's languages), a row opens that page; AHL Settings itself shows only what exists only in AHL. A page can
 be opened from outside by its name (`am start -n io.github.jimbambuli.ahl.settings/.MainActivity --es page STORAGE`).
-
-The key mapping's editor (KeymapActivity) lies over an app's window: the runtime starts it in the app's task when F12 is pressed
-on the window of an app whose key mapping is on, and closes it on F12 again. Tap points and joysticks are dragged where they
-touch; the selected tap point takes the next key or controller button, the selected joystick a controller stick that is moved.
 
 Language and region are the desktop's: the runtime takes them from the desktop's LANG and LC_* (hour cycle, first day of the week
 and temperature unit from LC_TIME and LC_MEASUREMENT) when AHL starts, and the page Display only shows them. A number format of a

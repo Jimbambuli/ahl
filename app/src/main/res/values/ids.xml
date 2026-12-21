@@ -52,13 +52,6 @@
     <item name="notifications" type="id" />
     <item name="install_other_apps" type="id" />
     <item name="debug_app" type="id" />
-    <item name="keymap" type="id" />
-    <!-- the key mapping's editor (KeymapActivity) -->
-    <item name="keymap_surface" type="id" />
-    <item name="keymap_add_tap" type="id" />
-    <item name="keymap_add_stick" type="id" />
-    <item name="keymap_remove" type="id" />
-    <item name="keymap_done" type="id" />
     <!-- Android's own pages (Ui.android: a row only when the system has the page) and microG's -->
     <item name="aosp_physical_keyboard" type="id" />
     <item name="aosp_onscreen_keyboard" type="id" />
