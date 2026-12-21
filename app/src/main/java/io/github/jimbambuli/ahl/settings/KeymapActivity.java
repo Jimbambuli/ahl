@@ -245,10 +245,17 @@ public final class KeymapActivity extends AppCompatActivity {
         }
 
         private void label(Canvas c, String s, float x, float y, boolean selected, int accent) {
+            boolean pad = s.startsWith("BUTTON_");   // a controller's button: a second ring (its A is not the key A)
             s = s.replace("BUTTON_", "");
             fill.setColor(selected ? accent : 0xe6ffffff);
             c.drawCircle(x, y, point, fill);
             c.drawCircle(x, y, point, line);
+            if (pad) {
+                int was = line.getColor();
+                line.setColor(selected ? 0xffffffff : 0xff202020);
+                c.drawCircle(x, y, point * 0.72f, line);
+                line.setColor(was);
+            }
             text.setColor(selected ? 0xffffffff : 0xff202020);
             text.setTextSize(Ui.dp(getContext(), s.length() <= 2 ? 16 : s.length() <= 5 ? 11 : 8));
             c.drawText(s, x, y - (text.descent() + text.ascent()) / 2, text);
