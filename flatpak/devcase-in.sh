@@ -563,7 +563,11 @@ case $C in
     # the widget picker the starter's «Add widget» opens (AddWidgetActivity, not exported: a new id of its host for Settings'
     # AppWidgetPickActivity, which lists AppWidgetManager's providers); here with an id the picker only shows
     sh activity start-activity -W -a android.appwidget.action.APPWIDGET_PICK --ei appWidgetId 1 > $O/widgets.txt 2>&1; sleep 3
-    timeout 60 bash $B/box.sh am cmd dumpsys activity activities > $O/widgets-act.txt 2>&1;;
+    timeout 60 bash $B/box.sh am cmd dumpsys activity activities > $O/widgets-act.txt 2>&1
+    # AHL's version in each place (build: VERSION)
+    { echo "tree $(cat /app/ahl/data/version)"; echo "ahl $(ahl --version)"
+      echo "metainfo $(grep -o '<release version="[^"]*"' /app/share/metainfo/io.github.Jimbambuli.AHL.metainfo.xml | cut -d'"' -f2)"
+      echo "settings $(timeout 60 bash $B/box.sh am cmd dumpsys package io.github.jimbambuli.ahl.settings | grep -m1 -o 'versionName=.*' | cut -d= -f2)"; } > $O/versions.txt;;
   update|update2|update3)   # the starter app of the world's /product before the Flatpak's update, after it and at the next start
     P=io.github.jimbambuli.ahl.settings
     grep -E '^ro\.(product\.)?build\.(fingerprint|version\.incremental)=' $AHL_RUN/device/props.txt > $O/props$WS.txt   # what the property service serves

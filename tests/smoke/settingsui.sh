@@ -104,6 +104,13 @@ for p in $PAGES; do
     taprow location_detailed_map; sleep 8; shot wide-location-osm
     for i in 1 2 3 4 5 6; do taprow location_zoom_in; sleep 0.5; done; sleep 8; shot wide-location-osm-zoom
   fi
+  if [ $p = apps ]; then   # «Get apps (Aurora Store)» only while Aurora Store is not installed (a package of its name: fakeaurora)
+    waitview get_apps 10 && echo "get apps shown" >> $O/steps.txt
+    install_apks $B/fakeaurora.apk; for i in $(seq 50); do seen get_apps || break; sleep 0.2; done
+    seen get_apps || echo "get apps gone with aurora" >> $O/steps.txt
+    shot wide-apps-aurora
+    sh package uninstall com.aurora.store >> $O/drive.txt 2>&1; waitview get_apps 10 && echo "get apps back" >> $O/steps.txt
+  fi
   if [ $p = apps ]; then   # an app's details over the page Apps
     if taprow label && waitview shown_app 10; then echo "wide app ok" >> $O/steps.txt; else echo "wide app missing" >> $O/steps.txt; fi
     sleep 1; shot wide-app; links app; key 4; waitview shown_apps 5
@@ -205,6 +212,7 @@ if waitview shown_location 10 || waitview shown_input 2; then echo "keyboard ok"
 shot narrow-keyboard
 
 applog $P | grep -a -A3 'FATAL EXCEPTION' > $O/fatal.txt
+dumpsys package $P 2> /dev/null | grep -m1 -o 'versionName=.*' | cut -d= -f2 > $O/settings-version.txt
 world_stop
 
 for p in $PAGES; do
@@ -214,10 +222,11 @@ done
 chk "page desktop: the shared folders' rows Downloads and Documents" "grep -qx 'wide folders ok' $O/steps.txt"
 chk "page desktop: the splash screen's switch, off and on again (the starter's setting splash in app-config)" "grep -qx 'wide splash ok' $O/steps.txt"
 chk "wide: an app's details over the page Apps" "grep -qx 'wide app ok' $O/steps.txt"
+chk "page apps: «Get apps (Aurora Store)» while Aurora Store is not installed, gone once it is, back after it is removed" "grep -qx 'get apps shown' $O/steps.txt && grep -qx 'get apps gone with aurora' $O/steps.txt && grep -qx 'get apps back' $O/steps.txt"
 for l in $LINKS; do IFS=: read lp id pkg <<< "$l"
   chk "page $lp: «$id» starts Android's page ($pkg, drawn), Back comes back" "grep -qE '^$id: started $pkg drawn, back $P\$' $O/links.txt"; done
 chk "the keyboard alone opens a page (arrows, Enter)" "grep -qx 'keyboard ok' $O/steps.txt"
-chk "a screenshot of each page, wide and narrow" "[ \$(ls $O/shot-wide-*.png $O/shot-narrow-*.png 2>/dev/null | wc -l) -ge 23 ]"
+chk "a screenshot of each page, wide and narrow" "[ \$(ls $O/shot-wide-*.png $O/shot-narrow-*.png 2>/dev/null | wc -l) -ge 24 ]"
 for v in $VALUES; do chk "Performance: the value $v of perftest appears" "grep -qx 'value $v' $O/values.txt"; done
 chk "Troubleshooting: perftest's crash is listed, its row shows the stack" "grep -qx 'crash listed' $O/steps.txt && grep -qx 'crash stack' $O/steps.txt"
 chk "Troubleshooting: the app's log is shown" "grep -qx 'log shown' $O/steps.txt"
@@ -229,6 +238,8 @@ chk "the world anew on its data: AHL Settings starts, the app's data is there" "
 chk "clear the cache from the page: the world ends for it (reboot,ahl-clear-cache)" "grep -qx clear-cache $O/restart2.txt"
 chk "ahl_clear_caches empties the dalvik-cache, the app's data stays, it starts again" "grep -q 'dalvik-cache after 0 files' $O/steps.txt && grep -qx 'data kept after clearing' $O/steps.txt && grep -qx 'perftest starts after clearing' $O/steps.txt"
 chk "AHL Settings did not crash" "[ ! -s $O/fatal.txt ]"
+V=$(cat $T/data/version)
+chk "AHL Settings' version is AHL's ($V; up to its build's +COMMIT; build: VERSION)" "[ \"\$(cut -d+ -f1 $O/settings-version.txt)\" = '${V%%+*}' ]"
 chk "«Verbose logs»: the switch sets it on and off at once" "grep -qx 'logs on verbose' $O/steps.txt && grep -qx 'logs off null' $O/steps.txt"
 chk "... off: no step in broker.log (an app's fork); ahl config logs verbose: on again, the steps logged" "grep -qx 'forks off 0' $O/steps.txt && grep -qx 'logs again verbose' $O/steps.txt && grep -qE '^forks on [1-9]' $O/steps.txt"
 chk "developer options on: the row opens Android's options, they show" "grep -qx 'developer options shown' $O/steps.txt"

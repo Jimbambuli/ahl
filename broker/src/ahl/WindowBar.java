@@ -195,7 +195,9 @@ final class WindowBar {
         }
         if (b.caption != null) b.caption.colors();
         if (b.nav != null) b.nav.colors(i);
-        HEIGHTS.put(b.task, new int[] {b.caption != null ? b.caption.height : 0, b.nav != null ? b.nav.height : 0});
+        int[] hs = {b.caption != null ? b.caption.height : 0, b.nav != null ? b.nav.height : 0};
+        HEIGHTS.put(b.task, hs);
+        if (!b.fullscreen) DesktopTasks.aspectBars(i, hs[0] + hs[1]);   // (not fullscreen's: none)
         b.fit();
         String shown = (b.caption != null ? "caption " + b.caption.height + " px" + (b.caption.back ? " with Back" : " without Back") + b.caption.style() : "no caption")
                 + (b.nav != null ? ", navigation bar " + b.nav.height + " px" : "");

@@ -60,7 +60,8 @@ import java.nio.charset.StandardCharsets;
  * "shown", "hidden": Android hides the task, its window stays with its last frame until the task is shown again; the
  * desktop's activation of it, "focus", brings the task to the front); out "kept ID" (a resize
  * left the task's size as it was: the bridge answers the desktop's configure with the window as it is), "applied ID" (a
- * resize applied to the task: the bridge may tell the next size), "pointer ID touch|mouse"
+ * resize applied to the task: the bridge may tell the next size), "aspect ID RATIO BARS [W H]" (a non-resizable app's
+ * aspect ratio: its floating window keeps it, tellAspect), "pointer ID touch|mouse"
  * (after "app": the pointer over its window is a finger, the app's setting "mouse", or the mouse), "gestures ID on|off" (after
  * "app" and when the starter changes it: Ctrl + wheel over its window are two fingers' touch gestures, the app's setting
  * "gestures", off: the wheel), "app ID APPID TITLE" (again when
@@ -151,6 +152,7 @@ final class DesktopTasks {
                 final long at = android.os.SystemClock.uptimeMillis();
                 TASKS.execute(() -> {
                     D.log("desktop tasks: onTaskCreated " + id + " " + (c != null ? c.flattenToShortString() : "") + " at uptime " + at + " ms");
+                    if (c != null) Splash.appStep(c.getPackageName(), 1, "task");
                     if (told.containsKey(id)) return;   // told twice: a root task reused as the leaf task (Task.reuseAsLeafTask)
                     untold.add(id);
                     tellUntold(atm, ctx);
@@ -181,6 +183,7 @@ final class DesktopTasks {
                 TASKS.execute(() -> {
                     remember(id);
                     own.remove(id);
+                    synchronized (DesktopTasks.class) { aspects.remove(id); aspectBars.remove(id); }
                     pkgOf.remove(id);
                     fixed.remove(id);
                     states.remove(id);
@@ -505,8 +508,32 @@ final class DesktopTasks {
     private static void tellMinSizes(com.android.server.wm.ActivityTaskManagerService atm) {
         for (ActivityManager.RunningTaskInfo i : atm.getTasks(Integer.MAX_VALUE)) {
             String line = told.get(i.taskId);
-            if (line != null && line.startsWith("app ")) tellMinSize(i);
+            if (line != null && line.startsWith("app ")) { tellMinSize(i); tellAspect(i); }
         }
+    }
+
+    private static final java.util.Map<Integer, String> aspects = new java.util.HashMap<>();   // the aspect told for a task
+    private static final java.util.Map<Integer, Integer> aspectBars = new java.util.HashMap<>();   // WindowBar's, not fullscreen
+    /** the world's bars of the task's window (px, above and below) while it is not fullscreen (WindowBar), its aspect anew */
+    static synchronized void aspectBars(ActivityManager.RunningTaskInfo i, int bars) {
+        aspectBars.put(i.taskId, bars);
+        tellAspect(i);
+    }
+    /** "aspect ID RATIO BARS [W H]": a non-resizable app's aspect ratio (WindowManager's of its size compatibility, across or
+     *  upright as its bounds), the world's bars above and below it (px) and its own size (px) where the task had it: the
+     *  bridge's window keeps the ratio while the desktop leaves its size to it (owner's decision 20.12.2026). Not for a phone's
+     *  or tablet's screen (TASKS, the bars' thread) */
+    static synchronized void tellAspect(ActivityManager.RunningTaskInfo i) {
+        int[] a = own.get(i.taskId);
+        float r = i.appCompatTaskInfo.topNonResizableActivityAspectRatio;
+        Rect ab = i.appCompatTaskInfo.topActivityAppBounds;
+        if (a == null || fixed.containsKey(i.taskId) || r < 1 || ab.isEmpty()) return;
+        if (ab.width() < ab.height()) r = 1 / r;
+        String line = String.format(java.util.Locale.ROOT, "aspect %d %.6f %d", i.taskId, r, aspectBars.getOrDefault(i.taskId, 0));
+        if (Math.abs(a[0] / (float) a[1] / r - 1) < 0.005f) line += " " + a[0] + " " + a[1];   // (its own size: the task's then)
+        if (line.equals(aspects.put(i.taskId, line))) return;
+        D.log("desktop tasks: task " + i.taskId + " " + line);
+        send(line);
     }
 
     /** "decoration ID client|server": the decoration of the task's window for the window bar the user chose for its app

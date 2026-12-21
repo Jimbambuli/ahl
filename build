@@ -243,8 +243,12 @@ fi
 for c in $COMPONENTS; do echo "$c ${KEY[$c]}"; done > $TREE/components.txt
 # what the tree is built from: the runtime's commit (AHL_RUNTIME_COMMIT, else git) and the revision of AOSP's art (the repo
 # manifest in the aosp key)
+RC=${AHL_RUNTIME_COMMIT:-$([ -e $R/.git ] && git -C $R rev-parse --short=12 HEAD 2>/dev/null || echo unknown)}
+# AHL's version, one source (VERSION): a release (AHL_RELEASE=1) as it is, else with the commit, VERSION-dev+COMMIT; ahl, its splash
+# screen, the Flatpak's metainfo and AHL Settings (make-ahl) take it from data/version
+V=$(cat $R/VERSION); [ "${AHL_RELEASE:-}" = 1 ] || V=$V-dev+${RC:0:8}
+echo $V > $TREE/data/version
 if [ $ARCH = x86_64 ]; then
-  RC=${AHL_RUNTIME_COMMIT:-$([ -e $R/.git ] && git -C $R rev-parse --short=12 HEAD 2>/dev/null || echo unknown)}
   ART=$(grep -oP '<project [^>]*path="art" revision="\K[0-9a-f]{12}' $STORE/aosp-$ARCH/${KEY[aosp]}/.keytext || echo unknown)
   # ro.ahl.build.tree: the tree's content (its components' content-addressed keys), the world's build number derives from it
   # (broker/device-world.sh); the same content, the same value, whatever commit or time it is built at

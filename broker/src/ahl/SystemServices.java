@@ -62,11 +62,16 @@ final class SystemServices {
     static void boot(String list) throws Throwable {
         System.loadLibrary("android_servers");   // the natives of these services, as SystemServer.run
         List<String> want = new java.util.ArrayList<>();
+        List<String[]> lines = new java.util.ArrayList<>();
         for (String line : java.nio.file.Files.readAllLines(java.nio.file.Paths.get(list))) {
             String[] w = line.trim().split("\\s+");
+            lines.add(w);
             if (w[0].equals("step")) want.add(w[1]);
-            else if (w[0].equals("standin")) Broker.SERVICES.put(w[1], StandIns.of(w[1], w[2], StandIns.zero(w[3])));
-            else if (w[0].equals("native")) Hals.startNative(w[1]);
+        }
+        int natives = (int) lines.stream().filter(w -> w[0].equals("native")).count(), all = natives + want.size(), done = 0;
+        for (String[] w : lines) {
+            if (w[0].equals("standin")) Broker.SERVICES.put(w[1], StandIns.of(w[1], w[2], StandIns.zero(w[3])));
+            else if (w[0].equals("native")) { Splash.tell("services " + ++done + " " + all + " native service " + w[1]); Hals.startNative(w[1]); }
         }
         // as ZygoteInit.prefetchStandaloneSystemServerJars before SystemServer.main: the class loaders of the standalone system
         // server jars (STANDALONE_SYSTEMSERVER_JARS), SystemServerClassLoaderFactory makes none later (startServiceFromJar:
@@ -83,7 +88,7 @@ final class SystemServices {
             Thread t = new Thread(r, "system-services-watch"); t.setDaemon(true); return t;
         });
         for (String n : want) {
-            Splash.tell("services " + (want.indexOf(n) + 1) + " " + want.size());
+            Splash.tell("services " + (natives + want.indexOf(n) + 1) + " " + all + " system service " + n);
             Step s = steps.get(n);
             if (s == null) throw new IllegalArgumentException(list + ": no step " + n);
             long s0 = System.nanoTime();

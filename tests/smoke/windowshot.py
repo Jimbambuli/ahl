@@ -3,7 +3,8 @@
 # "area X Y W H" (pixels; areas smaller than 32x32 left out), then "areas N". tests/smoke/window.sh: an app's windows
 # on the test session's desktop. edges: then "edges X TOP BOTTOM ABOVE RRGGBB" of the largest area, exact to the pixel in
 # its middle column X: the first and the last row of the colour there, and the rows of one colour (RRGGBB) directly above
-# TOP (a caption there: its height and colour; a black band: its height and 000000; the row right above TOP counted with them).
+# TOP (a caption there: its height and colour; a black band: its height and 000000; the row right above TOP counted with them);
+# then "hedges Y LEFT RIGHT": the first and the last column of the colour in its middle row Y.
 import sys
 from PIL import Image
 
@@ -41,3 +42,9 @@ if len(sys.argv) > 3 and sys.argv[3] == "edges" and areas:
     above, c = 1, px[x, max(top - 2, 0)]
     while top - above > 0 and all(abs(a - b) <= 8 for a, b in zip(px[x, top - above - 1], c)): above += 1
     print("edges %d %d %d %d %02x%02x%02x" % ((x, top, bottom, above) + tuple(c)))
+    y = ay + ah // 2
+    hasx = lambda x: all(abs(a - b) <= 8 for a, b in zip(px[x, y], want))
+    left = right = ax + aw // 2
+    while left > 0 and hasx(left - 1): left -= 1
+    while right < im.size[0] - 1 and hasx(right + 1): right += 1
+    print("hedges %d %d %d" % (y, left, right))

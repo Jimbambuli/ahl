@@ -454,6 +454,7 @@ struct WaylandFrameComposer::State {
         // the task's size ("kept"), so the compositor places the window by the size it shows (xdg-shell: ack, then commit)
         uint32_t configureSerial = 0;
         int32_t askedW = 0, askedH = 0;   // the size it asked for (logical)
+        int32_t boxW = 0, boxH = 0;   // ... before keepAspect, floating (logical): new bars fit the window into it anew
         int32_t sinceW = 0, sinceH = 0;   // the task's size (pixels) when it came
         // a size told to the broker ("resize") and not yet answered: the window has not shown another size since (fromW,
         // fromH, pixels) and the broker did not keep the size ("kept"). The desktop's sizes meanwhile wait: the latest
@@ -574,6 +575,11 @@ struct WaylandFrameComposer::State {
     std::set<int32_t> pips;
     std::set<int32_t> fullscreens;   // the broker's "fullscreen ID": its window asks for fullscreen before its first commit
     std::map<int32_t, std::pair<int32_t, int32_t>> maxSizes;   // the broker's "maxsize ID W H" (display pixels): a fixed size
+    // the broker's "aspect ID RATIO BARS [W H]": a non-resizable app's aspect ratio, the world's bars above and below it (pixels)
+    // and its own size (pixels, where the task had it), for keepAspect
+    struct Aspect { double ratio = 0; int32_t bars = 0, ownW = 0, ownH = 0; };
+    std::map<int32_t, Aspect> aspects;
+    void keepAspect(Task* t);
     // the windows' sessions of the desktop (xdg-session-management-v1), one per app (its app id): the desktop puts a window of
     // it where the app's window was (its place, its size), where it keeps them. The broker's "session ID SESSION|-" before
     // "app": the session the app had ("-": a new one; none told: the app's windows are not remembered); "session APPID ID" to
@@ -853,6 +859,8 @@ struct WaylandFrameComposer::State {
     int64_t offRate = 0;   // the output period that differs from the display's (logged once per value)
     uint64_t presented = 0, discarded = 0, anchored = 0;
     int64_t measured = 0;   // the period between the last two presentations, from their times and MSC
+    int64_t meanFrom = 0;   // the presentation at the last line "vsync: presented", for the mean period since (its MSC: meanSeq)
+    uint64_t meanSeq = 0;
 
     void tell(const char* fmt, ...) __attribute__((format(printf, 2, 3))) {
         char line[256];
@@ -1068,8 +1076,16 @@ void toplevelConfigure(void* data, xdg_toplevel*, int32_t width, int32_t height,
     }
     {   // the states apply with the commit that answers this configure (surfaceConfigure)
         std::scoped_lock l(t->st->mu);
-        t->askedW = width, t->askedH = height;
+        // a configure of the window's own size restates it (KWin's of the fullscreen size after fullscreen, before the window
+        // shows the size asked for): the size asked before stays
+        const bool aspect = !t->system() && !maximized && !fullscreen && !tiled && t->st->aspects.count(t->id) != 0;
+        const bool restated = width == t->st->logical(t->w) && height == t->st->logical(t->h);
+        if (!aspect || !restated) t->askedW = width, t->askedH = height;
         t->maximized = maximized, t->fullscreen = fullscreen, t->tiled = tiled;
+        if (aspect && !restated && width > 0 && height > 0) {
+            t->boxW = width, t->boxH = height;
+            t->st->keepAspect(t);
+        }
         if (!t->system()) {
             t->st->tellState(t);
             t->st->resize(t);
@@ -1862,10 +1878,14 @@ void feedbackPresented(void* data, struct wp_presentation_feedback* f, uint32_t 
         ALOGI("hwc3-wayland: vsync from the desktop: presentation clock %u, refresh %u ns (output mode %d mHz), flags 0x%x:"
               " the display's vsyncs every %" PRId64 " ns on the output's grid",
               st->presentationClock, refresh, st->feedbackOutput ? st->feedbackOutput->mhz : 0, flags, period);
-    if (st->presented % 300 == 1)
+    if (st->presented % 120 == 1) {   // with the output's mean period since the last line: the desktop's pace (tests: under load)
+        const uint64_t over = st->meanFrom != 0 && seq > st->meanSeq ? seq - st->meanSeq : 0;   // 0: none since (another output)
+        const int64_t mean = over > 0 ? (shownAt - st->meanFrom) / static_cast<int64_t>(over) : 0;
         ALOGI("hwc3-wayland: vsync: presented %" PRIu64 " (discarded %" PRIu64 "), anchored %" PRIu64 ", period %" PRId64
-              " ns, measured %" PRId64 " ns, phase error %" PRId64 " ns",
-              st->presented, st->discarded, st->anchored, period, st->measured, error);
+              " ns, measured %" PRId64 " ns, phase error %" PRId64 " ns, mean %" PRId64 " ns over %" PRIu64,
+              st->presented, st->discarded, st->anchored, period, st->measured, error, mean, over);
+        st->meanFrom = shownAt, st->meanSeq = seq;
+    }
 }
 void feedbackDiscarded(void* data, struct wp_presentation_feedback* f) {
     auto* st = static_cast<State*>(data);
@@ -2545,6 +2565,32 @@ void State::resize(Task* t) {
     t->fromW = t->w, t->fromH = t->h;
     t->toldW = w, t->toldH = h;
     tell("resize %d %ld %ld", t->id, w, h);
+}
+
+// A non-resizable app's window keeps the app's aspect ratio where the desktop leaves its size to it (not maximized, tiled
+// or fullscreen: xdg-shell lets the window take less than asked, as mpv's keepaspect): of the size asked for (askedW, askedH)
+// the largest at which the app, scaled between the world's bars (WindowBar.fit), fills the window, or its own size (not
+// scaled, the bars over it) where that is larger. A game that runs only across stays across, no band beside it (owner's
+// decision 20.12.2026). Maximized, tiled or fullscreen the desktop's size stays, the app is scaled into it (mu held)
+void State::keepAspect(Task* t) {
+    auto it = aspects.find(t->id);
+    if (it == aspects.end() || t->askedW <= 0 || t->askedH <= 0) return;
+    const Aspect& a = it->second;
+    const double bw = t->askedW * scale, bh = t->askedH * scale;
+    if (std::fabs(a.bars + bw / a.ratio - bh) < 1) return;   // (at the ratio to the pixel: a size it answered before)
+    double w = bw, h = a.bars + bw / a.ratio;
+    if (h > bh) h = bh, w = (bh - a.bars) * a.ratio;
+    // its own size where the box has room for it, until the scaled app is as wide (no window narrower than that while larger)
+    if (a.ownW > 0 && a.ownW <= std::lround(bw) && a.ownH <= std::lround(bh) && w < a.ownW) w = a.ownW, h = a.ownH;
+    auto m = minSizes.find(t->id);   // not below the task's minimal size (WindowManager's), at the ratio above it
+    if (m != minSizes.end() && w < m->second.first) w = m->second.first, h = a.bars + w / a.ratio;
+    if (m != minSizes.end() && h < m->second.second) h = m->second.second, w = (h - a.bars) * a.ratio;
+    const int32_t lw = std::max(1, static_cast<int32_t>(std::floor(w / scale + 1e-3)));
+    const int32_t lh = std::max(1, static_cast<int32_t>(std::floor(h / scale + 1e-3)));
+    if (lw == t->askedW && lh == t->askedH) return;
+    ALOGI("hwc3-wayland: task %d: %dx%d asked, %dx%d at the app's aspect ratio %.4f (bars %d px)", t->id, t->askedW, t->askedH,
+          lw, lh, a.ratio, a.bars);
+    t->askedW = lw, t->askedH = lh;
 }
 
 // the task's minimal size as its window's (mu held): the desktop's resize stops there, as Android's does; without it a window
@@ -3443,6 +3489,7 @@ void State::taskLine(const std::string& line) {
         pips.erase(id);
         fullscreens.erase(id);
         maxSizes.erase(id);
+        aspects.erase(id);
         sessionOf.erase(id);
         auto it = tasks.find(id);
         if (!removed.insert(id).second && it == tasks.end()) return;   // told twice (the desktop's close, onTaskRemoved)
@@ -3530,6 +3577,20 @@ void State::taskLine(const std::string& line) {
             setMaxSize(it->second.get());
             if (it->second->configured) wl_surface_commit(it->second->surface);
         }
+        return;
+    }
+    double ratio = 0;
+    int32_t bars = 0;
+    if (sscanf(line.c_str(), "aspect %d %lf %d %d %d", &id, &ratio, &bars, &w, &h) >= 3 || sscanf(line.c_str(), "aspect %d -", &id) == 1) {
+        std::unique_lock l(mu);   // a non-resizable app's aspect ratio (keepAspect), "-": none
+        if (ratio > 0) aspects[id] = {ratio, bars, w > 0 && h > 0 ? w : 0, w > 0 && h > 0 ? h : 0}; else aspects.erase(id);
+        auto it = tasks.find(id);
+        if (it == tasks.end() || ratio <= 0) return;
+        Task* t = it->second.get();   // the desktop's last size anew at the ratio and bars told now (while resized: with its answer)
+        if (!t->configured || t->toplevel == nullptr || t->boxW <= 0 || t->maximized || t->fullscreen || t->tiled) return;
+        t->askedW = t->boxW, t->askedH = t->boxH;
+        keepAspect(t);
+        resize(t);
         return;
     }
     if (sscanf(line.c_str(), "fullscreen %d", &id) == 1) {   // before "app": its window asks for fullscreen from the start

@@ -469,6 +469,13 @@ reaches `/usr` as before. `/run/host/fonts` (the host's fonts, SF1) stays, as be
   an app (`shouldExcludeCaptionFromAppBounds`, there for apps before SDK 35), and the bars' insets are not the app's
   (`ahl.WindowBar.fit`, round R58). At its own size the app bounds stay the task's and the insets keep the app between
   the bars, not scaled (an app of SDK 35 and later takes the task's bounds as its size).
+  Floating (not maximized, tiled or fullscreen) the window keeps the app's aspect ratio: the bridge answers the desktop's
+  configure with the largest size within it at which the scaled app fills the window between the bars, or the app's own
+  size where that is larger (xdg-shell lets a floating window take less than asked, as mpv's keepaspect; the broker's
+  "aspect", from WindowManager's aspect ratio of the app's size compatibility). A game that runs only across stays across,
+  no band beside it, and the size remembered is across (owner's decision of 20.12.2026, round R59). Maximized, tiled or
+  fullscreen the desktop's size stays and the app is scaled into it with a band beside it. **Named limit:** dragging one
+  edge outward does not enlarge the window (the other edge keeps the ratio): a corner does.
 - Fullscreen: F11 in a window (the key is the desktop's) and the desktop's own (KWin's window menu). Android's immersive
   mode stays the app's.
 - Per app (AHL Settings, App details "Window"): a phone's or a tablet's screen, upright or across (412 x 732 or

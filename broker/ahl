@@ -44,7 +44,7 @@ if [ -f /.flatpak-info ] && [ -n "$NAMED" ]; then
   W=$(ahl_home); ahl_layout $W   # by that path (the sub-sandboxes have no other)
 fi
 export AHL_B=$(readlink -f $T/broker) AHL_N=$(readlink -f $T/own)
-STARTER=io.github.jimbambuli.ahl.settings VERSION=0.9.9 ALLOW_OLD=
+STARTER=io.github.jimbambuli.ahl.settings VERSION=$(cat $T/data/version 2> /dev/null || echo unknown) ALLOW_OLD=
 running() { ! flock -n $W/broker.lock true; }
 # a broker serves: its socket is there and its process lives (it holds run/alive.lock, device-world.sh; a broker of a
 # version before that lock has none). One that crashed leaves the socket, and its sandbox, which holds broker.lock, ends
