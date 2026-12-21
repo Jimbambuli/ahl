@@ -239,10 +239,20 @@ final class AppDetailPage extends Page {
         for (int i = 1; i < modeValues.length; i++) modeLabels[i] = a.getString(AppSettings.WINDOW_LABELS[i - 1]);
         radio(window, a.getString(R.string.window_mode), modeLabels, modeValues, s.window() == null ? "" : s.window(),
                 v -> save("window", v.isEmpty() ? null : v));
-        Ui.toggle(window, a.getString(R.string.window_fullscreen), a.getString(R.string.window_fullscreen_hint), s.fullscreen(),
-                on -> save("fullscreen", on ? "1" : null));
-        Ui.toggle(window, a.getString(R.string.window_remember), a.getString(R.string.window_remember_hint), s.remember(),
-                on -> save("remember", on ? null : "off"));
+        // fullscreen at the start is part of what is remembered: without remembering it has no effect (and is forgotten)
+        MaterialSwitch full = Ui.toggle(window, a.getString(R.string.window_fullscreen), a.getString(R.string.window_fullscreen_hint),
+                s.remember() && s.fullscreen(), on -> save("fullscreen", on ? "1" : null));
+        if (!s.remember()) {
+            View row = (View) full.getParent();
+            row.setEnabled(false);
+            row.setClickable(false);
+            row.setAlpha(0.5f);
+            full.setEnabled(false);
+        }
+        Ui.toggle(window, a.getString(R.string.window_remember), a.getString(R.string.window_remember_hint), s.remember(), on -> {
+            save("remember", on ? null : "off");
+            refill();
+        });
         Ui.toggle(window, a.getString(R.string.window_place), a.getString(R.string.window_place_hint), s.place(),
                 on -> save("place", on ? null : "off"));
 
