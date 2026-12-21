@@ -9,12 +9,12 @@ keytext() { hashfiles broker tests tools/ndk-symbols.py data/system-services.txt
 build() {
   local S=$D_aosp/sdk W=$OUT/.w; mkdir -p $W/cls $W/hcls $W/hdex
   # the modules' framework jars of the aosp build (components/aosp.sh: framework-wifi with its hidden API for ahl.HostWifi ...)
-  $JDK/bin/javac --release 11 -nowarn -cp $S/framework-classes.jar:$S/services-classes.jar:$S/framework-connectivity.jar:$S/framework-connectivity-t.jar:$S/framework-wifi.jar:$S/android.jar -d $W/cls \
+  $JDK/bin/javac --release 11 -nowarn -cp $S/framework-classes.jar:$S/services-classes.jar:$S/framework-connectivity.jar:$S/framework-connectivity-t.jar:$S/framework-wifi.jar:$S/ahl-storage.jar:$S/android.jar -d $W/cls \
     $(find $R/broker/stubs -name '*.java') $(find $R/broker/src -name '*.java')
   # the stubs (broker/stubs/README) only shadow framework classes for javac: not in the dex
   local STUBS="$(cd $R/broker/stubs && find . -name '*.java' | sed 's#^\./##; s#\.java$##')"
   $JDK/bin/java -cp $S/r8.jar com.android.tools.r8.D8 --release --min-api 26 --lib $S/android.jar --output $W \
-    $(find $W/cls -name '*.class' | grep -vE "^$W/cls/($(echo $STUBS | tr ' ' '|'))(\\$.*)?\.class$")
+    $(find $W/cls -name '*.class' | grep -vE "^$W/cls/($(echo $STUBS | tr ' ' '|'))(\\$.*)?\.class$") $S/ahl-storage.jar
   mv $W/classes.dex $OUT/broker.dex
   cc -O2 -Wall -o $OUT/spawn $R/broker/jni/spawn.c   # starts a sandbox for the broker (box.sh)
   cc -O2 -Wall -o $OUT/reader $R/broker/jni/reader.c   # read-only views for descriptors handed to apps (box.sh reader)
@@ -347,7 +347,7 @@ build() {
   $JDK/bin/java -cp $S/r8.jar com.android.tools.r8.D8 --min-api 29 --lib $S/android.jar --output $W/fldex $(find $W/flcls -name '*.class')
   $AAPT2 link --manifest $R/tests/apps/filetest/AndroidManifest.xml -I $S/android.jar -o $W/files.apk
   sed -e 's/package="io.github.jimbambuli.ahl.files"/package="io.github.jimbambuli.ahl.files2"/' -e 's/android:name="\.\([A-Z]\)/android:name="io.github.jimbambuli.ahl.files.\1/' \
-    -e 's|<!-- files2 only: READ_MEDIA_IMAGES.*-->|<uses-permission android:name="android.permission.READ_MEDIA_IMAGES" /><uses-permission android:name="android.permission.READ_MEDIA_AUDIO" /><uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />|' $R/tests/apps/filetest/AndroidManifest.xml > $W/files2.xml
+    -e 's|<!-- files2 only: READ_MEDIA_IMAGES.*-->|<uses-permission android:name="android.permission.READ_MEDIA_IMAGES" /><uses-permission android:name="android.permission.READ_MEDIA_AUDIO" /><uses-permission android:name="android.permission.READ_MEDIA_VIDEO" /><uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" /><uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" /><uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />|' $R/tests/apps/filetest/AndroidManifest.xml > $W/files2.xml
   $AAPT2 link --manifest $W/files2.xml -I $S/android.jar -o $W/files2.apk
   (cd $W/fldex && $JDK/bin/jar -u -M -f $W/files.apk classes.dex && $JDK/bin/jar -u -M -f $W/files2.apk classes.dex)
   # contacts and calendar (io.github.jimbambuli.ahl.pim, io.github.jimbambuli.ahl.pim2 without its permissions granted: the same dex; tests/smoke/pim.sh): public SDK only

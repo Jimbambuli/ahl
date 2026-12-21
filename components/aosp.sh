@@ -11,7 +11,8 @@ SERVICES_CLASSES=out/soong/.intermediates/frameworks/base/services/services/andr
 CONN_CLASSES=out/soong/.intermediates/packages/modules/Connectivity/framework/framework-connectivity.impl/android_common_apex31/combined/framework-connectivity.jar
 CONNT_CLASSES=out/soong/.intermediates/packages/modules/Connectivity/framework-t/framework-connectivity-t.impl/android_common_apex31/jarjar/framework-connectivity-t.jar
 WIFI_CLASSES=out/soong/.intermediates/packages/modules/Wifi/framework/framework-wifi.impl/android_common_apex31/jarjar/framework-wifi.jar
-TARGETS="$FRAMEWORK_CLASSES $SERVICES_CLASSES $CONN_CLASSES $CONNT_CLASSES $WIFI_CLASSES"
+STORAGE_CLASSES=out/soong/.intermediates/vendor/ahl/storage/ahl.storage-V1-java/android_common/javac/ahl.storage-V1-java.jar
+TARGETS="$FRAMEWORK_CLASSES $SERVICES_CLASSES $CONN_CLASSES $CONNT_CLASSES $WIFI_CLASSES $STORAGE_CLASSES"
 # the jobs of an m: one per CPU, but no more than the free memory bears (about 3 GB a job: R8, metalava and javac take 3 to 4 GB
 # each); the machine's other work (test worlds of other builds) keeps its memory, the kernel's OOM killer does not end the m
 aosp_jobs() {
@@ -146,5 +147,6 @@ build() {
   $cp $X/$CONN_CLASSES $OUT/sdk/framework-connectivity.jar
   $cp $X/$CONNT_CLASSES $OUT/sdk/framework-connectivity-t.jar
   $cp $X/$WIFI_CLASSES $OUT/sdk/framework-wifi.jar
+  $cp $X/$STORAGE_CLASSES $OUT/sdk/ahl-storage.jar   # the broker's service ahl.storage, its stable AIDL's java backend
   lock_free $TREELOCK
 }
