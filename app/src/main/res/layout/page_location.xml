@@ -169,28 +169,21 @@
                     android:text="@string/location_place"
                     android:textAppearance="?attr/textAppearanceTitleMedium" />
 
-                <!-- the altitude of the place, asked of the altitude service only when this button is pressed (the field is in the mode below) -->
-                <LinearLayout
+                <TextView
+                    android:id="@+id/location_coordinates"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:gravity="center_vertical">
+                    android:textAppearance="?attr/textAppearanceBodyLarge"
+                    android:textIsSelectable="true" />
 
-                    <TextView
-                        android:id="@+id/location_coordinates"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:textAppearance="?attr/textAppearanceBodyLarge"
-                        android:textIsSelectable="true" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/location_altitude_lookup"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
-                        android:text="@string/location_altitude_lookup" />
-                </LinearLayout>
+                <!-- the altitude of the place, asked of the altitude service only when this button is pressed (the field is in the mode below) -->
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/location_altitude_lookup"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="@string/location_altitude_lookup" />
 
                 <TextView
                     style="@style/LocationModeHint"
