@@ -47,6 +47,7 @@
     <item name="app_storage_values" type="id" />
     <item name="clear_cache" type="id" />
     <item name="uninstall" type="id" />
+    <item name="app_start" type="id" />
     <item name="app_info" type="id" />
     <item name="change_permissions" type="id" />
     <item name="notifications" type="id" />

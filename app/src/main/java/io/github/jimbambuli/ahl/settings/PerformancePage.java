@@ -320,7 +320,7 @@ final class PerformancePage extends Page {
             some(startWarm, start(m.starts, ApplicationStartInfo.START_TYPE_WARM), R.string.perf_no_start);
         }
         if (m.storage != null) set(storage, a.getString(R.string.perf_storage_value, size(m.storage.getAppBytes()),
-                size(m.storage.getDataBytes()), size(m.storage.getCacheBytes())));
+                size(m.storage.getDataBytes() - m.storage.getCacheBytes()), size(m.storage.getCacheBytes())));   // the data without its cache, as App info and Storage
         if (m.exits != null) set(crashes, crashes(m));
         if (m.jobs != null) set(background, background(m.jobs, m.power));
         set(window, window());
