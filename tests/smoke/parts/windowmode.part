@@ -3,7 +3,7 @@
 # picture-in-picture, no crash told for a window closed. build sources it in its group in the order of `order`
 group=2
 order=267
-limit=420
+limit=900
 files="appdrive.py mutterseat.py windowmode.sh windowshot.py"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-windowmode

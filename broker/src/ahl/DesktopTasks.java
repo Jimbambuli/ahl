@@ -60,8 +60,8 @@ import java.nio.charset.StandardCharsets;
  * "shown", "hidden": Android hides the task, its window stays with its last frame until the task is shown again; the
  * desktop's activation of it, "focus", brings the task to the front); out "kept ID" (a resize
  * left the task's size as it was: the bridge answers the desktop's configure with the window as it is), "applied ID" (a
- * resize applied to the task: the bridge may tell the next size), "aspect ID RATIO BARS [W H]" (a non-resizable app's
- * aspect ratio: its floating window keeps it, tellAspect), "pointer ID touch|mouse"
+ * resize applied to the task: the bridge may tell the next size), "aspect ID RATIO BARS" (a non-resizable app's
+ * aspect ratio: its floating window keeps it, tellAspect), "ratio ID LO HI ORIENT BARS" (another app's limits of it), "pointer ID touch|mouse"
  * (after "app": the pointer over its window is a finger, the app's setting "mouse", or the mouse), "gestures ID on|off" (after
  * "app" and when the starter changes it: Ctrl + wheel over its window are two fingers' touch gestures, the app's setting
  * "gestures", off: the wheel), "app ID APPID TITLE" (again when
@@ -183,6 +183,9 @@ final class DesktopTasks {
                 TASKS.execute(() -> {
                     remember(id);
                     own.remove(id);
+                    grown.remove(id);
+                    shownTasks.remove(id);
+                    shapeForgotten.remove(id);
                     synchronized (DesktopTasks.class) { aspects.remove(id); aspectBars.remove(id); }
                     pkgOf.remove(id);
                     fixed.remove(id);
@@ -250,6 +253,9 @@ final class DesktopTasks {
                 try {
                     if (w[0].equals("shown") && id > 0) {
                         Splash.tell("done");   // the first window of an app
+                        shownTasks.add(id);
+                        final int shownId = id;
+                        TASKS.execute(() -> grow(atm, shownId));
                     } else if (w[0].equals("close") && id < 0) {
                         closeDialog(id);
                     } else if (w[0].equals("close")) {
@@ -268,6 +274,7 @@ final class DesktopTasks {
                         states.put(id, line);
                         String pkg = pkgOf.get(id);
                         if (pkg != null && remembers(pkg)) AppConfig.put(pkg, "fullscreen", st.contains("fullscreen") ? "1" : null);
+                        if (pkg != null && st.contains("fullscreen")) forgetShape(id, pkg);
                     } else if (w[0].equals("session") && w.length > 2 && !w[1].matches("-?[0-9]+")) {
                         // the desktop's new session of an app's windows (its app id): kept for its next windows
                         String pkg = w[1].startsWith(DesktopEntries.PREFIX) ? w[1].substring(DesktopEntries.PREFIX.length()) : w[1];
@@ -402,12 +409,17 @@ final class DesktopTasks {
     // a non-resizable app's own size (px): its task's when place is done, before its first frame, as WindowManager keeps it
     // (size compatibility)
     private static final java.util.Map<Integer, int[]> own = new java.util.concurrent.ConcurrentHashMap<>();
+    // per task (TASKS): its window grew by the world's bars (grow), its first window was shown, it was fullscreen (its remembered
+    // shape is gone: the next window starts at the screen's ratio)
+    private static final java.util.Set<Integer> grown = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final java.util.Set<Integer> shownTasks = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final java.util.Set<Integer> shapeForgotten = java.util.concurrent.ConcurrentHashMap.newKeySet();
     /** the app bounds of a non-resizable app's task at bounds b with the world's caption and navigation bar of bars px
      *  (WindowBar.fit): the task's own (empty) at the app's own size or without bars, else the task's between them; null: no such app */
     static Rect appBounds(int id, Rect b, int[] bars) {
         int[] a = own.get(id);
         if (a == null) return null;
-        return bars[0] + bars[1] == 0 || b.width() == a[0] && b.height() == a[1] ? new Rect() : new Rect(b.left, b.top + bars[0], b.right, b.bottom - bars[1]);
+        return bars[0] + bars[1] == 0 || !grown.contains(id) && b.width() == a[0] && b.height() == a[1] ? new Rect() : new Rect(b.left, b.top + bars[0], b.right, b.bottom - bars[1]);
     }
 
     /** the app's windows are remembered (size, fullscreen): AppConfig remember, on unless "off" */
@@ -449,7 +461,7 @@ final class DesktopTasks {
     /** the size the app's window had (dp), kept for its next window: when its task goes (TASKS) */
     private static void remember(int id) {
         String pkg = pkgOf.get(id), size = lastSize.remove(id);
-        if (pkg == null || size == null || !remembers(pkg)) return;
+        if (pkg == null || size == null || !remembers(pkg) || shapeForgotten.contains(id)) return;
         D.log("desktop tasks: task " + id + " (" + pkg + ") goes: its window's size " + size + " dp remembered");
         AppConfig.put(pkg, "size", size);
     }
@@ -518,22 +530,108 @@ final class DesktopTasks {
     static synchronized void aspectBars(ActivityManager.RunningTaskInfo i, int bars) {
         aspectBars.put(i.taskId, bars);
         tellAspect(i);
+        final int id = i.taskId;
+        if (served != null) TASKS.execute(() -> grow(served, id));
     }
-    /** "aspect ID RATIO BARS [W H]": a non-resizable app's aspect ratio (WindowManager's of its size compatibility, across or
-     *  upright as its bounds), the world's bars above and below it (px) and its own size (px) where the task had it: the
-     *  bridge's window keeps the ratio while the desktop leaves its size to it (owner's decision 20.12.2026). Not for a phone's
-     *  or tablet's screen (TASKS, the bars' thread) */
+    /** "aspect ID RATIO BARS": a non-resizable app's aspect ratio (its window's at the start, across or upright as the app's
+     *  bounds, within its manifest's limits), the world's bars above and below it (px): the bridge's window keeps the ratio
+     *  while the desktop leaves its size to it (owner's decisions 20.12. and 21.12.2026). "ratio ID LO HI ORIENT BARS": any
+     *  other app's limits of its window's ratio (width / height; 0: none; ORIENT 1 upright, 2 across): its manifest's aspect
+     *  ratios and its fixed orientation (the shape stays upright or across, the ratio between is free). Not for a phone's or
+     *  tablet's screen (TASKS, the bars' thread) */
     static synchronized void tellAspect(ActivityManager.RunningTaskInfo i) {
+        if (fixed.containsKey(i.taskId)) return;
         int[] a = own.get(i.taskId);
-        float r = i.appCompatTaskInfo.topNonResizableActivityAspectRatio;
-        Rect ab = i.appCompatTaskInfo.topActivityAppBounds;
-        if (a == null || fixed.containsKey(i.taskId) || r < 1 || ab.isEmpty()) return;
-        if (ab.width() < ab.height()) r = 1 / r;
-        String line = String.format(java.util.Locale.ROOT, "aspect %d %.6f %d", i.taskId, r, aspectBars.getOrDefault(i.taskId, 0));
-        if (Math.abs(a[0] / (float) a[1] / r - 1) < 0.005f) line += " " + a[0] + " " + a[1];   // (its own size: the task's then)
+        int bars = aspectBars.getOrDefault(i.taskId, 0);
+        float[] lim = limits(i);
+        int o = orientation(i);
+        String line;
+        if (a != null) {
+            float r = i.appCompatTaskInfo.topNonResizableActivityAspectRatio;
+            Rect ab = i.appCompatTaskInfo.topActivityAppBounds;
+            if (r < 1 || ab.isEmpty()) return;
+            float rl = Math.max(lim[0], Math.min(lim[1] > 0 ? lim[1] : Float.MAX_VALUE, r));   // (long side to short: the manifest's)
+            r = ab.width() < ab.height() ? 1 / rl : rl;
+            line = String.format(java.util.Locale.ROOT, "aspect %d %.6f %d", i.taskId, r, bars);
+        } else {
+            double mn = lim[0], mx = lim[1], lo = 0, hi = 0;   // the window's width / height
+            if (o == 1) { lo = mx > 0 ? 1 / mx : 0; hi = mn > 1 ? 1 / mn : 0; }
+            else if (o == 2) { lo = mn > 1 ? mn : 0; hi = mx > 0 ? mx : 0; }
+            else if (mx > 0) { lo = 1 / mx; hi = mx; }   // (no orientation: the long side's limit, either way)
+            if (lo == 0 && hi == 0 && o == 0) {   // (nothing it asks of its shape)
+                if (aspects.remove(i.taskId) != null) send("aspect " + i.taskId + " -");
+                return;
+            }
+            line = String.format(java.util.Locale.ROOT, "ratio %d %.6f %.6f %d %d", i.taskId, lo, hi, o, bars);
+        }
         if (line.equals(aspects.put(i.taskId, line))) return;
         D.log("desktop tasks: task " + i.taskId + " " + line);
         send(line);
+    }
+
+    /** the fixed orientation of the task's top activity (its manifest's screenOrientation): 1 upright, 2 across, 0 none */
+    private static int orientation(ActivityManager.RunningTaskInfo i) {
+        if (i.topActivityInfo == null) return 0;
+        switch (i.topActivityInfo.screenOrientation) {
+            case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT:
+            case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT:
+            case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT:
+            case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT: return 1;
+            case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE:
+            case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE:
+            case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE:
+            case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE: return 2;
+            default: return 0;
+        }
+    }
+
+    /** the manifest's minAspectRatio and maxAspectRatio of the task's top activity (long side to short, 0: none) */
+    private static float[] limits(ActivityManager.RunningTaskInfo i) {
+        android.content.pm.ActivityInfo a = i.topActivityInfo;
+        return a == null ? new float[2] : new float[] {a.getMinAspectRatio(), a.getMaxAspectRatio()};
+    }
+
+    /** the fullscreen window ends what the app's window kept of its shape: its remembered size is gone, the next window starts
+     *  at the screen's ratio (owner's decision 21.12.2026) */
+    private static void forgetShape(int id, String pkg) {
+        shapeForgotten.add(id);
+        lastSize.remove(id);
+        if (remembers(pkg) && AppConfig.get(pkg, "size") != null) {
+            D.log("desktop tasks: task " + id + " (" + pkg + ") fullscreen: its remembered size is gone (the next window: the screen's ratio)");
+            AppConfig.put(pkg, "size", null);
+        }
+    }
+
+    /** the window of a non-resizable app grows by the world's bars once its first window shows: the app keeps the size it was
+     *  made at (its own), the bars lie outside it, so between its own size and a larger or smaller window it is scaled by the
+     *  same rule and the window has no step (owner's decision 21.12.2026) */
+    private static void grow(com.android.server.wm.ActivityTaskManagerService atm, int id) {
+        int[] a = own.get(id);
+        int[] h = WindowBar.heights(id);
+        if (a == null || h[0] + h[1] == 0 || !shownTasks.contains(id) || grown.contains(id)) return;
+        long token = Binder.clearCallingIdentity();
+        try {
+            ActivityManager.RunningTaskInfo me = info(atm, id);
+            String st = states.getOrDefault(id, "");
+            if (!freeform(me) || fixed.containsKey(id) || st.contains("maximized") || st.contains("fullscreen") || st.contains("tiled")) return;
+            Rect b = me.configuration.windowConfiguration.getBounds(), max = me.configuration.windowConfiguration.getMaxBounds();
+            if (b.width() != a[0] || b.height() != a[1]) return;   // (a size of the desktop's already: scaled as it is)
+            Rect to = new Rect(b.left, b.top, b.right, b.bottom + h[0] + h[1]);
+            to.offset(0, Math.min(0, max.bottom - to.bottom));
+            if (to.top < max.top) to.top = max.top;
+            grown.add(id);
+            windowed.put(id, new Rect(to));
+            D.log("desktop tasks: task " + id + " " + b.toShortString() + " grows by the bars (" + h[0] + " + " + h[1] + " px): " + to.toShortString());
+            android.window.WindowContainerTransaction wct = new android.window.WindowContainerTransaction();
+            wct.setBounds(me.token, to);
+            synchronized (WindowBar.FIT) {
+                WindowBar.fit(wct, id, me.token, to);
+                try { atm.getWindowOrganizerController().applyTransaction(wct); }
+                catch (android.os.RemoteException e) { throw e.rethrowAsRuntimeException(); }
+            }
+        } catch (RuntimeException e) {
+            D.warn("desktop tasks: task " + id + " grow: " + e);
+        } finally { Binder.restoreCallingIdentity(token); }
     }
 
     /** "decoration ID client|server": the decoration of the task's window for the window bar the user chose for its app
@@ -805,7 +903,7 @@ final class DesktopTasks {
                     + b.toShortString() + " at " + dpi + " dpi, a fixed size");
             now = b;
         }
-        if (!me.isResizeable) own.put(id, new int[] {now.width(), now.height()});
+        if (!me.isResizeable) own.put(id, new int[] {b.width(), b.height()});   // (the size the task has when WindowManager fixes the app's)
         java.util.List<Rect> others = new java.util.ArrayList<>();
         java.util.TreeSet<Integer> xs = new java.util.TreeSet<>(), ys = new java.util.TreeSet<>();
         xs.add(max.left);
@@ -832,17 +930,44 @@ final class DesktopTasks {
         if (!b.equals(now)) atm.resizeTask(id, b, ActivityTaskManager.RESIZE_MODE_SYSTEM);   // its size where it is
     }
 
-    /** the bounds of a new task: those WMS gave it, or with the size the command line gave its app (ahl --size,
-     *  AppConfig size, in dp), within the display */
+    /** the bounds of a new task: those WMS gave it, or with the size the command line gave its app (ahl --size, AppConfig
+     *  size, in dp), within the display. An app of a fixed size or a fixed orientation has the shape the owner decided
+     *  (21.12.2026): the manifest's aspect ratios always hold; the first window of such an app (and the first after a
+     *  fullscreen one) has the screen's ratio, in the app's orientation, within its limits (3/4 of the display at most); a
+     *  size remembered in the other orientation is turned (an old one), one outside the limits is brought into them */
     private static Rect sized(ActivityManager.RunningTaskInfo me, Rect b, Rect max) {
         android.content.ComponentName c = me.baseActivity != null ? me.baseActivity : me.topActivity;
         String size = c == null ? null : AppConfig.get(c.getPackageName(), "size");
-        if (size == null || !size.matches("\\d+x\\d+")) return b;
+        int o = orientation(me);
+        boolean shaped = !me.isResizeable || o != 0;
         float dp = me.configuration.densityDpi / (float) android.util.DisplayMetrics.DENSITY_DEFAULT;
         int[] min = minSize(me);
-        String[] wh = size.split("x");
-        int w = Math.max(min[0], Math.min(max.width(), Math.round(Integer.parseInt(wh[0]) * dp)));
-        int h = Math.max(min[1], Math.min(max.height(), Math.round(Integer.parseInt(wh[1]) * dp)));
+        int w, h;
+        if (size != null && size.matches("\\d+x\\d+")) {
+            String[] wh = size.split("x");
+            w = Math.round(Integer.parseInt(wh[0]) * dp);
+            h = Math.round(Integer.parseInt(wh[1]) * dp);
+            if (o == 1 && w > h || o == 2 && h > w) { int t = w; w = h; h = t; }   // (a size of the other orientation)
+            if (shaped) {
+                float[] lim = limits(me);
+                float rl = Math.max(w, h) / (float) Math.max(1, Math.min(w, h));
+                if (lim[1] > 0 && rl > lim[1]) { if (w >= h) w = Math.round(h * lim[1]); else h = Math.round(w * lim[1]); }
+                else if (lim[0] > 0 && rl < lim[0]) { if (w >= h) h = Math.round(w / lim[0]); else w = Math.round(h / lim[0]); }
+            }
+        } else if (shaped) {
+            float[] lim = limits(me);
+            float sr = max.width() / (float) max.height();   // the screen's ratio, turned to the app's orientation
+            float r = o == 1 ? Math.min(sr, 1 / sr) : o == 2 ? Math.max(sr, 1 / sr) : sr;
+            float rl = Math.max(r, 1 / r);
+            if (lim[1] > 0) rl = Math.min(rl, lim[1]);
+            if (lim[0] > 0) rl = Math.max(rl, lim[0]);
+            r = r >= 1 ? rl : 1 / rl;
+            float bw = max.width() * 0.75f, bh = max.height() * 0.75f;
+            w = Math.round(Math.min(bw, bh * r));
+            h = Math.round(w / r);
+        } else return b;
+        w = Math.max(min[0], Math.min(max.width(), w));
+        h = Math.max(min[1], Math.min(max.height(), h));
         Rect r = new Rect(b.left, b.top, b.left + w, b.top + h);
         r.offset(Math.min(0, max.right - r.right), Math.min(0, max.bottom - r.bottom));
         return r;
@@ -939,7 +1064,8 @@ final class DesktopTasks {
         String st = states.getOrDefault(id, "");
         if (!st.contains("maximized") && !st.contains("fullscreen") && !st.contains("tiled")) {   // a size of its own: remembered
             float density = me.configuration.densityDpi / (float) android.util.DisplayMetrics.DENSITY_DEFAULT;
-            lastSize.put(id, Math.round(to.width() / density) + "x" + Math.round(to.height() / density));
+            int[] hs = own.containsKey(id) ? WindowBar.heights(id) : new int[2];   // (a fixed size: the app's area between the bars)
+            lastSize.put(id, Math.round(to.width() / density) + "x" + Math.round((to.height() - hs[0] - hs[1]) / density));
         }
         // the task's bounds as WMShell's drag of a caption's edge sets them (FluidResizeTaskPositioner: a transaction of
         // setBounds applied without a transition); ActivityTaskManagerService.resizeTask makes a change transition of each
