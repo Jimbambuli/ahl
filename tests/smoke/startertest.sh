@@ -53,7 +53,7 @@ chk "the desktop entry's link" 'desktop_link > /dev/null 2>&1; swait $L $n "data
 mkdir -p "$O/else where"; echo "hello file" > "$O/else where/note.txt"; echo "PNGDATA" > "$O/else where/picture.png"
 desktop_file() { eval "$(sed -n 's/^Exec=//p' $E | sed "s|%u|'file://${O// /%20}/else%20where/$1'|")"; }
 n=$(new $L); chk "a text file of the desktop: VIEW, content://, read" 'desktop_file note.txt > $O/file1.txt 2>&1; swait $L $n "ST file android.intent.action.VIEW text/plain content://io.github.jimbambuli.ahl.desktopfiles.documents/document/f%3A[0-9]+ read hello file" 15'
-chk "... read only, no other file of the provider" 'swait $L $n "ST file write denied" 10 && swait $L $n "ST file other denied" 10'
+chk "... writable like the desktop's file (VIEW too), no other file of the provider" 'swait $L $n "ST file write allowed" 10 && swait $L $n "ST file other denied" 10'
 chk "a PNG, a type the app only shares: not opened with it, 1" '[ $(rc $CLI --uri "file://${O// /%20}/else%20where/picture.png" $P) = 1 ] && grep -q "takes no file of type image/png" $O/last.txt'
 chk "a file it takes no type of: 1" 'echo x > $O/x.bin; [ $(rc $CLI --uri file://$O/x.bin $P) = 1 ] && grep -q "takes no file of type" $O/last.txt'
 chk "no such file: 3" '[ $(rc $CLI --uri file://$O/none.txt $P) = 3 ]'

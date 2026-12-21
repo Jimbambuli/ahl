@@ -192,8 +192,8 @@ final class AppConfig {
     private static android.os.IBinder grants;   // the owner of the grants of these files (UriGrantsManagerInternal)
 
     /** A file of the desktop opened with pkg (Shell.startFile): a document of AhlDesktopFiles' provider, and the action as a
-     *  file manager starts the app with it: VIEW if it views the type, else EDIT. The app may read it; with EDIT it may write
-     *  it back too, where the desktop let the command line open it for writing. */
+     *  file manager starts the app with it: VIEW if it views the type, else EDIT. The app may read it, and write it
+     *  back too (as Android's Files app does with VIEW), where the desktop let the command line open it for writing. */
     private static Bundle file(android.content.pm.PackageManager pm, String pkg, Bundle x) {
         android.os.ParcelFileDescriptor fd = x == null ? null : x.getParcelable("fd", android.os.ParcelFileDescriptor.class);
         String name = x == null ? null : x.getString("name");

@@ -78,7 +78,7 @@ public class Main extends Activity {
             try (java.io.InputStream in = getContentResolver().openInputStream(f)) { log("file " + i.getAction() + " " + i.getType() + " " + f + " read " + new String(in.readAllBytes(), java.nio.charset.StandardCharsets.ISO_8859_1).trim()); }
             catch (Exception e) { log("file " + f + " " + e); }
             // the limits: read access only, and no other document of that provider
-            try (java.io.OutputStream o = getContentResolver().openOutputStream(f)) { log("file write allowed"); }
+            try (java.io.OutputStream o = getContentResolver().openOutputStream(f, "wa")) { log("file write allowed"); }
             catch (Exception e) { log("file write " + (e instanceof SecurityException ? "denied" : e.toString())); }
             android.net.Uri other = android.provider.DocumentsContract.buildDocumentUri(f.getAuthority(), "f:99");
             try (java.io.InputStream in = getContentResolver().openInputStream(other)) { log("file other allowed"); }
