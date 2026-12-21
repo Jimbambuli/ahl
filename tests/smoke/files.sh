@@ -21,18 +21,20 @@ since() { { tail -n +$((${1%:*} + 1)) $WL/$F1.log; tail -n +$((${1#*:} + 1)) $WL
 WH=$(mktemp -d /tmp/ahl-world.XXXXXX)
 WORLD_MAX_S=500 world_start
 install_apks $B/files.apk $B/files2.apk
-# MediaStore: the own picture and download, Pictures, the own directory; the other app without, then with READ_MEDIA_IMAGES
-m=$(mark); start deny $F1/.Main -S --es url "own,ro,ext,next:$F2,probe:@URI"; waitfor "FILES done $F2" 120; since $m $O/deny.log
-sh package grant $F2 android.permission.READ_MEDIA_IMAGES >> $O/install.txt 2>&1
-m=$(mark); start grant $F1/.Main -S --es url "own,next:$F2,probe:@URI"; waitfor "FILES done $F2" 120 2; since $m $O/grant.log
-# free space
-m=$(mark); start space $F1/.Main -S --es url space; waitfor "FILES (space|space:.*error)" 30; since $m $O/space.log
-# the file picker at Download: the note tapped (a list's row), read, changed, saved, its access kept
+# the file picker at Download (first: the note is its only file): the note tapped (a list's row), read, changed, saved, its access kept
 m=$(mark); start pick $F1/.Main -S --es url "pick:primary:Download"
 for i in $(seq 100); do views com.android.documentsui > $O/picker-views.txt 2>&1; grep -q ' id/item_root ' $O/picker-views.txt && break; sleep 0.3; done; sleep 2
 views com.android.documentsui > $O/picker-views.txt 2>&1
 v=$(awk '$3 == "id/item_root" {print $4 + int($6 / 2), $5 + int($7 / 2); exit}' $O/picker-views.txt); echo "pick: tap at $v" >> $O/drive.txt
 [ -n "$v" ] && sh input tap $v >> $O/drive.txt 2>&1; waitfor "FILES pick (content|nothing)" 30; since $m $O/pick.log
+# the access kept is written to the world's urigrants.xml (UriGrantsManagerService, 10 s after the grant)
+await 60 grep -q 'note.txt' $H/broker/system/urigrants.xml; cp $H/broker/system/urigrants.xml $O/urigrants.xml 2> /dev/null
+# MediaStore: the own picture and download, Pictures, the own directory; the other app without, then with READ_MEDIA_IMAGES
+m=$(mark); start deny $F1/.Main -S --es url "own,ro,ext,next:$F2,probe:@URI"; waitfor "FILES done $F2" 120; since $m $O/deny.log
+sh activity force-stop $F2 >> $O/drive.txt 2>&1; sh package grant $F2 android.permission.READ_MEDIA_IMAGES >> $O/install.txt 2>&1
+m=$(mark); start grant $F1/.Main -S --es url "own,next:$F2,probe:@URI"; waitfor "FILES done $F2" 120 2; since $m $O/grant.log
+# free space
+m=$(mark); start space $F1/.Main -S --es url space; waitfor "FILES (space|space:.*error)" 30; since $m $O/space.log; df -B1 --output=avail $WH | tail -1 > $O/df.txt
 # the world anew on its data: the kept access alone opens it
 WKEEP=1 world_stop; world_start
 m=$(mark); start reopen $F1/.Main -S --es url reopen; waitfor "FILES reopen" 30; since $m $O/reopen.log
@@ -43,7 +45,7 @@ c() { if grep -qE -- "$2" $3 2> /dev/null; then echo "ok   $1: $(grep -m1 -oE --
 D=$O/deny.log G=$O/grant.log
 # the internal volume (UUID_DEFAULT) for the app's cache; StatFs within 64 MB of df of the data dir, allocatable that less
 # the low reserve (StorageManager.getStorageLowBytes: at most 500 MB); its files dir in the shared storage: the same volume
-sed -n 's/.*FILES space //p' $O/space.log | awk -v df=$(df -B1 --output=avail $WH | tail -1) '$2 == "41217664-9172-527a-b3d5-edabb50a7d69" && $8 == $2 && $6-df < 67108864 && df-$6 < 67108864 && $4 <= $6 && $4 > $6-536870912 { print "true" }' > $O/space-ok.txt
+sed -n 's/.*FILES space //p' $O/space.log | awk -v df=$(cat $O/df.txt) '$2 == "41217664-9172-527a-b3d5-edabb50a7d69" && $8 == $2 && $6-df < 67108864 && df-$6 < 67108864 && $4 <= $6 && $4 > $6-536870912 { print "true" }' > $O/space-ok.txt
 c "free space: the volume of the app's cache and external files dir, allocatable and StatFs as df of the data dir" true $O/space-ok.txt
 c "insert a pending picture" 'FILES own image insert content://media/external_primary/images/media/[0-9]+' $D
 c "publish it" 'FILES own image publish 1' $D
