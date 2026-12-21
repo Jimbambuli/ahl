@@ -319,7 +319,7 @@ for k in $(seq ${AHL_START_REPEAT:-5}); do
   config put $FX session > /dev/null 2>&1; n=$(wc -l < $L); sh activity start-activity -W -n $FX/.Game > $O/start-r$k.txt 2>&1
   st=$(newtask $n); [ -n "$st" ] && waitfor "FIX +: game create task $st config" 20
   want=$(grep -oE "desktop tasks: task $st .*(launched maximized: a window of the desktop|placed:) .*" $O/broker.log | head -1 | grep -oE '\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]' | tail -1 | awk -F'[][,]+' '{print $4 - $2 "x" $5 - $3}')
-  have=$(grep -oE "game create task $st config [0-9]+x[0-9]+" $L | tail -1 | awk '{print $5}')
+  have=$(grep -oE "game create task $st config [0-9]+x[0-9]+" $L | tail -1 | awk '{print $6}')
   echo "$k task $st window ${want:-?} app ${have:-?}" >> $O/starts.txt
   [ -n "$st" ] && gone $st
 done
