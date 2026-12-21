@@ -19,7 +19,8 @@ import java.io.OutputStream;
  * "url", comma separated: own (MediaStore: an own picture and download, pending -> written -> published, read back,
  * renamed, one deleted), probe:URI (another app's item: visible? readable? deletable? its file path?), seek:NAME:S and
  * gone:NAME:S (a file of the desktop's folders in MediaStore, seek), pickat:DOCUMENT_ID:MIME (the file picker opened at a folder
- * of the shared storage; the shell taps the item, a line "pickat ... read N bytes"), then "next:PKG"
+ * of the shared storage; the shell taps the item, a line "pickat ... read N bytes"), fuseown (its files for part fuse),
+ * st:OP:PATH[:ARG] (the service ahl.storage, St), crgps:NAME (a picture of MediaStore "r": its GPS), then "next:PKG"
  * starts PKG with what follows. Every result is a line "FILES ..." in the app's log.
  */
 public class Main extends Activity {
@@ -48,6 +49,10 @@ public class Main extends Activity {
                 if (c.equals("own")) own();
                 else if (c.startsWith("probe:")) probe(Uri.parse(c.substring(6)));
                 else if (c.equals("ro")) readOnly();
+                else if (c.equals("fuseown")) fuseOwn();
+                else if (c.startsWith("st:")) log(St.run(this, c.substring(3)));
+                else if (c.startsWith("crgps:")) crGps(c.substring(6));
+                else if (c.equals("dropbox")) dropBox();
                 else if (c.equals("ext")) ext();
                 else if (c.equals("space")) space();
                 else if (c.equals("pick")) choose(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain"), 1);
@@ -142,6 +147,84 @@ public class Main extends Activity {
         log("own delete " + r.delete(tmp, null, null) + " file gone " + !new File(tp).exists());
         log("own images visible " + count(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)));
     }
+    /** Part fuse's files, as an app saves them through MediaStore: DCIM/AhlFuse/a.png, gps.jpg (EXIF with GPS), del.png,
+     *  Download/AhlFuse/a.txt and big.bin (65 MiB); a line with each one's size and hash */
+    void fuseOwn() throws Exception {
+        ContentResolver r = getContentResolver();
+        Uri imgs = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+        File j = new File(getCacheDir(), "gps.jpg");
+        try (java.io.FileOutputStream o = new java.io.FileOutputStream(j)) {
+            android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888).compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, o);
+        }
+        android.media.ExifInterface e = new android.media.ExifInterface(j.getPath());
+        e.setAttribute(android.media.ExifInterface.TAG_GPS_LATITUDE, "47/1,22/1,3684/100"); e.setAttribute(android.media.ExifInterface.TAG_GPS_LATITUDE_REF, "N");
+        e.setAttribute(android.media.ExifInterface.TAG_GPS_LONGITUDE, "8/1,32/1,3012/100"); e.setAttribute(android.media.ExifInterface.TAG_GPS_LONGITUDE_REF, "E");
+        e.saveAttributes();
+        byte[] jpg = java.nio.file.Files.readAllBytes(j.toPath());
+        for (String[] f : new String[][] {{"a.png", "image/png", "DCIM/AhlFuse"}, {"gps.jpg", "image/jpeg", "DCIM/AhlFuse"}, {"del.png", "image/png", "DCIM/AhlFuse"},
+                {"a.txt", "text/plain", "Download/AhlFuse"}, {"big.bin", "application/octet-stream", "Download/AhlFuse"}}) {
+            byte[] b = f[0].endsWith(".jpg") ? jpg : f[0].endsWith(".png") ? PNG : f[0].endsWith(".bin") ? new byte[65 << 20] : "AHL fuse\n".getBytes();
+            ContentValues v = new ContentValues();
+            v.put(MediaStore.MediaColumns.DISPLAY_NAME, f[0]); v.put(MediaStore.MediaColumns.MIME_TYPE, f[1]); v.put(MediaStore.MediaColumns.RELATIVE_PATH, f[2]);
+            Uri u = r.insert(f[1].startsWith("image") ? imgs : MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), v);
+            try (OutputStream o = r.openOutputStream(u)) { o.write(b); }
+            awaitSize(u, b.length);
+            log("fuseown " + f[2] + "/" + f[0] + " " + u + " size " + b.length + " sha " + sha(b) + (f[0].endsWith(".jpg") ? " gps " + gps(j) : ""));
+        }
+    }
+
+    /** A file of the broker's own (DropBoxManagerService's entry in the world's /data/system): its descriptor stays read only
+     *  here (RoFd); the reader has no view of the broker's data, so it is a copy (AHL 8.3 §15) */
+    void dropBox() throws Exception {
+        android.os.DropBoxManager d = getSystemService(android.os.DropBoxManager.class);
+        long t = System.currentTimeMillis() - 1;
+        d.addText("ahl_fuse", "AHL dropbox " + getPackageName());
+        android.os.DropBoxManager.Entry e = d.getNextEntry("ahl_fuse", t);
+        if (e == null) { log("dropbox none"); return; }
+        try (java.io.InputStream in = e.getInputStream()) {
+            StringBuilder ro = new StringBuilder();
+            try (ParcelFileDescriptor p = ParcelFileDescriptor.dup(((java.io.FileInputStream) in).getFD())) { RoFd.check(ro, "broker", p); }
+            for (String l : ro.toString().split("\n")) if (!l.isEmpty()) log(l);
+        } finally { e.close(); }
+    }
+
+    /** a picture of MediaStore by name, opened "r" as an app reads it (ContentResolver): its hash and GPS */
+    void crGps(String name) {
+        Uri imgs = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+        try (Cursor c = getContentResolver().query(imgs, new String[] {MediaStore.MediaColumns._ID}, MediaStore.MediaColumns.DISPLAY_NAME + "=?", new String[] {name}, null)) {
+            if (c == null || !c.moveToFirst()) { log("crgps " + name + " none"); return; }
+            try (ParcelFileDescriptor p = getContentResolver().openFileDescriptor(ContentUris.withAppendedId(imgs, c.getLong(0)), "r")) {
+                byte[] b = readAll(p);
+                log("crgps " + name + " size " + b.length + " sha " + sha(b) + " gps " + gps(p));
+            }
+        } catch (Exception e) { log("crgps " + name + " error " + e); }
+    }
+
+    static byte[] readAll(ParcelFileDescriptor p) throws Exception {
+        java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+        byte[] b = new byte[65536];
+        for (long at = 0;;) {
+            int n = android.system.Os.pread(p.getFileDescriptor(), b, 0, b.length, at);
+            if (n <= 0) return o.toByteArray();
+            o.write(b, 0, n); at += n;
+        }
+    }
+
+    static String sha(byte[] b) throws Exception {
+        StringBuilder s = new StringBuilder();
+        for (byte x : java.security.MessageDigest.getInstance("SHA-256").digest(b)) s.append(String.format("%02x", x));
+        return s.substring(0, 16);
+    }
+
+    static String gps(ParcelFileDescriptor p) {
+        try { return gps(new android.media.ExifInterface(p.getFileDescriptor())); } catch (Exception e) { return "error " + e.getClass().getSimpleName(); }
+    }
+    static String gps(File f) throws java.io.IOException { return gps(new android.media.ExifInterface(f.getPath())); }
+    static String gps(android.media.ExifInterface e) {
+        float[] ll = new float[2];
+        return !e.getLatLong(ll) ? "none" : String.format(java.util.Locale.ROOT, "%.3f,%.3f", ll[0], ll[1]);
+    }
+
     static ContentValues v(String name) {
         ContentValues v = new ContentValues();
         v.put(MediaStore.MediaColumns.DISPLAY_NAME, name); v.put(MediaStore.MediaColumns.MIME_TYPE, "image/png");
@@ -182,6 +265,9 @@ public class Main extends Activity {
                 if (req == 1) {
                     String old;
                     try (java.io.InputStream in = r.openInputStream(u)) { old = new String(in.readAllBytes()); }
+                    StringBuilder ro = new StringBuilder();   // AHL 8.3 §15: ExternalStorageProvider's "r" stays read only (RoFd)
+                    try (ParcelFileDescriptor p = RoFd.timed(ro, "saf", () -> r.openFileDescriptor(u, "r"), 5)) { RoFd.check(ro, "saf", p); }
+                    for (String l : ro.toString().split("\n")) if (!l.isEmpty()) log(l);
                     try (OutputStream o = r.openOutputStream(u, "wt")) { o.write((old + "+edited\n").getBytes()); }
                     getSharedPreferences("files", MODE_PRIVATE).edit().putString("picked", u.toString()).commit();
                     lastPicked = u;

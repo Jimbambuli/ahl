@@ -9,11 +9,20 @@ import java.io.File;
 import java.io.FileNotFoundException;
 
 /** The app's private marker file (NsProbe's step mark) as a descriptor for another app, read only: content://PKG.marker/ns-marker
- *  (NsProbe's step reopen: a descriptor of another app's private file, as a FileProvider hands one out). */
+ *  (NsProbe's step reopen: a descriptor of another app's private file, as a FileProvider hands one out); ns-gone one of a
+ *  file removed meanwhile. */
 public class Marker extends ContentProvider {
     @Override public boolean onCreate() { return true; }
     @Override public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
         if (!"r".equals(mode)) throw new FileNotFoundException("read only");
+        if (uri.getPath().equals("/ns-gone")) {   // a file removed once opened: the reader has no path to it (AHL 8.3 §15, a copy)
+            File f = new File(getContext().getFilesDir(), "ns-gone");
+            try (java.io.FileOutputStream o = new java.io.FileOutputStream(f)) { o.write("gone".getBytes()); }
+            catch (java.io.IOException e) { throw new FileNotFoundException(e.toString()); }
+            ParcelFileDescriptor p = ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY);
+            f.delete();
+            return p;
+        }
         return ParcelFileDescriptor.open(new File(getContext().getFilesDir(), "ns-marker"), ParcelFileDescriptor.MODE_READ_ONLY);
     }
     @Override public Cursor query(Uri u, String[] p, String s, String[] a, String o) { return null; }

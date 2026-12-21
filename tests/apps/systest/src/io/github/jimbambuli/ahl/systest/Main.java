@@ -870,6 +870,11 @@ public class Main extends Activity {
         try (java.io.InputStream in = c.getContentResolver().openInputStream(file)) {
             log("download content " + new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).trim());
         }
+        StringBuilder ro = new StringBuilder();   // AHL 8.3 §15: DownloadProvider's descriptor stays read only (RoFd)
+        try (android.os.ParcelFileDescriptor p = io.github.jimbambuli.ahl.rofd.RoFd.timed(ro, "download", () -> dm.openDownloadedFile(id), 5)) {
+            io.github.jimbambuli.ahl.rofd.RoFd.check(ro, "download", p);
+        } catch (Exception e) { ro.append("RO download refused ").append(e.getClass().getSimpleName()); }
+        for (String l : ro.toString().split("\n")) if (!l.isEmpty()) log(l);
     }
 
     static void jobs(Context c) {

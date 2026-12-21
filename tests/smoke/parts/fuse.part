@@ -1,9 +1,9 @@
-# smoke part fuse: MediaProvider's FUSE daemon on the vold stand-in's session over a socket, a test's client in the kernel's role
-# with the apps' uids (fuse.sh; AHL 8.3 §15, round 2)
+# smoke part fuse: the shared storage by path, the broker's FUSE client on MediaProvider's daemon and the service ahl.storage
+# with the apps' identities and their permissions (fuse.sh; AHL 8.3 §15, round 3)
 group=2
 order=295
 limit=600   # s, guard's bound (default 300)
-files="fuse.sh fusec.py world.sh serving.sh"
+files="fuse.sh world.sh serving.sh"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-fuse
   if guard $O env bash $TREE/broker/fuse.sh $TREE $O > $O.txt 2>&1; then echo "fuse     ok $(( $(date +%s)-T0 )) s ($O)"; else echo "fuse     FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed fuse; fi

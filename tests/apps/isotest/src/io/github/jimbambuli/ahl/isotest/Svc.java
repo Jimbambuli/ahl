@@ -6,10 +6,10 @@ package io.github.jimbambuli.ahl.isotest;
  */
 final class Svc {
     /** found by an app on a device (untrusted_app): app_api_service, the explicit allows (audioserver_service,
-     *  mediaserver_service), hal_codec2_service and keystore_service; AHL's thread priority service */
+     *  mediaserver_service), hal_codec2_service and keystore_service; AHL's thread priority and shared storage services */
     static final String[] APP = {"activity", "package", "window", "audio", "media.audio_flinger", "media.player",
             "android.hardware.media.c2.IComponentStore/software", "android.system.keystore2.IKeystoreService/default",
-            "ahl.thread_priority"};
+            "ahl.thread_priority", "ahl.storage"};
     /** found by an isolated process on a device (isolated_app_all.te): activity, display; package, which
      *  ActivityManagerService hands it at its start (getCommonServicesLocked); AHL's thread priority service */
     static final String[] ISOLATED = {"activity", "display", "ahl.thread_priority"};

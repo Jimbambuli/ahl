@@ -312,6 +312,7 @@ if [ "$mode" = check ]; then
   PA=$(g $A 1); PB=$(g $AB 1)
   chk "another app's private file from its provider: read through the descriptor, not opened again for reading (as on a device)" "grep -q '^NSP t reopen:other pread .*/$AB/.*ns-marker =OPEN\$' $O/app-a.txt && grep -q '^NSP t reopen:other read /proc/self/fd/[0-9]* =e13\$' $O/app-a.txt"
   chk "another app's private file from its provider (a FileProvider's descriptor \"r\"): read only in the app, the owner's file unchanged (RoFd)" "grep -q '^NSP RO other result PASS\$' $O/app-a.txt"
+  chk "... one of a file removed once opened (the reader has no path to it): a private copy, read only (RoFd)" "grep -q '^NSP RO gone copy true' $O/app-a.txt && grep -q '^NSP RO gone result PASS\$' $O/app-a.txt"
   echo "note read-only descriptors (RoFd, median of 5, us): media $(sed -n 's/^NSP RO media open-us //p' $O/app-a.txt | head -1) other $(sed -n 's/^NSP RO other open-us //p' $O/app-a.txt | head -1)" >> $O/summary.txt
   chk "a file of the desktop (the command line's, in a Flatpak the document portal's): the app reads it through the descriptor" "grep -q '^NSP t reopen:document pread .* =OPEN\$' $O/app-a.txt"
   echo "note a file of the desktop opened again by /proc/self/fd/N for reading (NAMED DEVIATION: below no directory the layer names): $(grep '^NSP t reopen:document read ' $O/app-a.txt | awk '{print $6}')" >> $O/summary.txt
@@ -384,7 +385,7 @@ if [ "$mode" = check ]; then
   # AHL draft 8.3 §6.2: what an app finds, as servicemanager decides on a device (service_contexts, AOSP's policy for untrusted_app);
   # each name found in one of the app's probes at least (a native service that restarts meanwhile is not there for a moment)
   for P in $A $AB; do L=$O/app-a.txt; [ $P = $AB ] && L=$O/app-b.txt
-    chk "$P finds what an app finds on a device (activity, package, audio, media, Codec2, keystore2, AHL's thread priority)" "[ \$(grep -E '^NSP service $P ($(echo activity package window audio media.audio_flinger media.player android.hardware.media.c2.IComponentStore/software android.system.keystore2.IKeystoreService/default ahl.thread_priority | tr ' ' '|')) found\$' $L | sort -u | wc -l) = 9 ]"
+    chk "$P finds what an app finds on a device (activity, package, audio, media, Codec2, keystore2, AHL's thread priority and shared storage)" "[ \$(grep -E '^NSP service $P ($(echo activity package window audio media.audio_flinger media.player android.hardware.media.c2.IComponentStore/software android.system.keystore2.IKeystoreService/default ahl.thread_priority ahl.storage | tr ' ' '|')) found\$' $L | sort -u | wc -l) = 10 ]"
     O2=$A; [ $P = $A ] && O2=$AB
     chk "$P: a key of its own in AndroidKeyStore (keystore2): it sees its own alias, not the other app's" "grep -qE '^NSP keys $P aliases \\[.*ns-key-$P' $L && ! grep -qE '^NSP keys $P aliases .*ns-key-$O2[],]' $L"
     chk "... keystore2's listEntries of the app's namespace: its own keys only" "grep -q '^NSP keys $P list app ok [1-9]: .*ns-key-$P' $L && ! grep -qE '^NSP keys $P list app .*ns-key-$O2( |\$)' $L"

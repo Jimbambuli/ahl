@@ -507,7 +507,7 @@ case $C in
     for i in $(seq 1200); do grep -qsE 'SYS download (content|FAILED|row)' $O/logcat.txt && break; sleep 0.1; done
     for i in $(seq 300); do grep -qs "desktop folders: Documents is the desktop's" $O/broker.log && break; sleep 0.1; done
     cp $HOME/Docs/desk-before.png $HOME/Docs/desk-live.png   # while the world runs
-    sh activity start-activity -W -n io.github.jimbambuli.ahl.files2/io.github.jimbambuli.ahl.files.Main --es url "seek:desk-before.png:60,seek:desk-live.png:60,seek:desk-song.wav:60" >> $O/start.txt 2>&1
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.files2/io.github.jimbambuli.ahl.files.Main --es url "seek:desk-before.png:60,st:list:/storage/emulated/0/Documents,st:open:/storage/emulated/0/Documents/desk-before.png,seek:desk-live.png:60,seek:desk-song.wav:60" >> $O/start.txt 2>&1
     for i in $(seq 1500); do grep -qs 'FILES seek desk-song.wav' $O/logcat.txt && break; sleep 0.1; done
     sh activity start-activity -W -n io.github.jimbambuli.ahl.files/.Main --es url "seek:desk-before.png:5,seek:ahl-download.txt:5,seek:desk-song.wav:5" >> $O/start.txt 2>&1
     for i in $(seq 600); do grep -qs 'FILES seek desk-song.wav visible 0' $O/logcat.txt && break; sleep 0.1; done
