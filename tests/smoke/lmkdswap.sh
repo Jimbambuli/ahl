@@ -63,9 +63,8 @@ echo "before: kills $K0; $(tail -1 $O/client.txt)" >> $O/summary.txt
 # the stall: until lmkd has ended the cached processes (at most 90 s) and 20 s more
 meminfo swapfull
 "${SC[@]}" timeout 400 python3 -I $HERE/lmkstall.py > $O/stall.txt 2>&1 & GP=$!
-for i in $(seq 90); do sleep 1; [ $(grep -c 'LMKD-KILL cached' $O/client.txt) = 4 ] && break
-  LP=$(pgrep -fx '/system/bin/lmkd *' | head -1); echo "$i lmkd ${LP:-none} $(sed -n 's/^State:\s*//p' /proc/${LP:-0}/status 2>/dev/null) $(tail -1 $O/client.txt | cut -c1-60)" >> $O/lmkd-life.txt; done
-sleep 20; K1=$(kills); echo "lmkd after the first stall: $(pgrep -fx '/system/bin/lmkd *' | head -1)" >> $O/summary.txt; A1=$(grep ' alive ' $O/client.txt | tail -1 | sed 's/.* alive //')
+for i in $(seq 90); do sleep 1; echo $i >> $O/wait.txt; [ $(grep -c 'LMKD-KILL cached' $O/client.txt) = 4 ] && break; done
+sleep 20; K1=$(kills); A1=$(grep ' alive ' $O/client.txt | tail -1 | sed 's/.* alive //')
 grep -a 'lowmemorykiller: Kill ' $L | sed 's/.*lowmemorykiller: //' > $O/kills-1.txt
 cp $O/client.txt $O/client-1.txt; cat $O/kills-1.txt >> $O/summary.txt; echo "alive after the first stall: $A1; psi $(tail -1 $O/client.txt | sed 's/.* psi \([0-9. ]*\) alive.*/\1/')" >> $O/summary.txt
 chk "no stall and the swap full: lmkd ended nothing (kills $K0)" "[ '$K0' = 0 ]"
@@ -74,7 +73,7 @@ chk "... each for the breached watermark, none for swap" "[ \$(grep -c . $O/kill
 chk "... the previous app, the service, the perceptible and the foreground app live on for 20 s of stall" "[ '$A1' = previous700,service500,perceptible200,foreground0 ] && [ '$K1' = 4 ]"
 # the machine really out of memory: no file pages
 meminfo empty
-for i in $(seq 120); do sleep 1; grep -q 'LMKD-KILL foreground' $O/client.txt && break; done
+for i in $(seq 120); do sleep 1; echo $i >> $O/wait.txt; grep -q 'LMKD-KILL foreground' $O/client.txt && break; done
 kill $GP 2>/dev/null; wait $GP 2>/dev/null; pkill -f "$HERE/lmkstall.py" 2>/dev/null
 sleep 3; touch $O/client-stop; sleep 2
 grep -a 'lowmemorykiller: Kill ' $L | sed 's/.*lowmemorykiller: //' | tail -n +5 > $O/kills-2.txt; cat $O/kills-2.txt >> $O/summary.txt
