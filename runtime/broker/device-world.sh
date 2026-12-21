@@ -19,6 +19,12 @@ ulimit -Sn $(h=$(ulimit -Hn); [ "$h" = unlimited ] || [ $h -gt 32768 ] && echo 3
 # ABRT: a HAL in a crash loop gave the desktop hundreds of reports, R12D 18.12.2026)
 ulimit -c 0
 . $B/layout.sh; ahl_layout ${AHL_HOME:?}
+# the WebView library's reservation in every zygote (frameworks-base-0043: one zygote per app, one address for all of them as on
+# a device), chosen anew at each start: 2 MiB aligned in [32 TiB, 34 TiB), below where mmap places libraries
+[ "$(uname -m)" != x86_64 ] || export AHL_WEBVIEW_ADDRESS=$(printf '%x' $(( 0x200000000000 + ($(od -An -N4 -tu4 /dev/urandom) % 0x100000) * 0x200000 )))
+# the apps' code copies of earlier versions (box.sh appzygote, in a Flatpak hard links; also in the root a shared user id's
+# package had before it was grouped), which keep removed versions' files
+rm -rf $AHL_APPS/*/root/app $AHL_APPS/uid-*/*/root/app
 V=$AHL_RUN/device; rm -rf $V ${AHL_VIEW}*; WP=${AHL_VIEW}pub; mkdir -p $V/socket $V/home $V/propviews ${AHL_VIEW}props ${AHL_VIEW}desktop $WP/linkerconfig $WP/product; chmod 700 $V
 # WP: what of the world every sandbox reads (box.sh: one view, read only, however many there are): the linker configuration, /product, init's environment and derive_classpath's, aconfigd's flag maps and boot copies.
 # It, the property area (V/props, /dev/__properties__) and the broker's sockets for the composer (V/socket/desktop) are views
@@ -115,16 +121,15 @@ env -u LD_PRELOAD -u LD_LIBRARY_PATH timeout 10 gdbus call --session --dest org.
   --method org.freedesktop.portal.Usb.EnumerateDevices "@a{sv} {}" > $V/usb 2>> $V/usb.log || true
 if grep -q '^(\[(' $V/usb; then mkdir -p $WP/product/etc/permissions
   printf '<permissions>\n    <feature name="android.hardware.usb.host" />\n</permissions>\n' > $WP/product/etc/permissions/android.hardware.usb.host.xml; fi
-# Cameras (AHL 8.3 §8): the desktop's first camera is the device's camera on the back and on the front (hal/camera). With a
-# camera of the desktop now (the camera helper lists them, native/camera.c; no consent is asked for a list) the world
-# starts with the hardware features of both (frameworks/native/data/etc/android.hardware.camera.xml, ...camera.front.xml),
-# else with neither, as a device without them. A camera that comes later is there for apps at once; the features come
-# with the world's next start. camera.external is the device build's: the device takes cameras, with or without one
-: > $V/cameras
-[ -x $N/bin/ahl_camera ] && env -u LD_PRELOAD -u LD_LIBRARY_PATH -u PIPEWIRE_REMOTE ${AHL_PIPEWIRE:+PIPEWIRE_REMOTE=$AHL_PIPEWIRE} timeout 10 $N/bin/ahl_camera > $V/cameras 2>> $V/cameras.log || true
-if [ -s $V/cameras ]; then mkdir -p $WP/product/etc/permissions
-  for n in camera camera.front; do
-    printf '<permissions>\n    <feature name="android.hardware.camera.any" />\n    <feature name="android.hardware.%s" />\n</permissions>\n' $n > $WP/product/etc/permissions/android.hardware.$n.xml; done; fi
+# Touch screen (AHL 8.3 §8, owner's decision A of 20.12.2026): with touch on the desktop's seat now (wl_seat, read by the seat
+# helper native/seat.c) the world starts with the hardware feature android.hardware.touchscreen
+# (frameworks/native/data/etc/android.hardware.touchscreen.xml); faketouch stays. No multitouch level: wl_touch does not say
+# how many points the screen has. Mutter gives the seat touch only after the first touch of its session: before that a world
+# starts without the feature, as with a touch screen that came later (the next start has it)
+: > $V/seat
+[ -x $N/bin/ahl_seat ] && env -u LD_PRELOAD -u LD_LIBRARY_PATH timeout 10 $N/bin/ahl_seat > $V/seat 2>> $V/seat.log || true
+if grep -qx touch $V/seat; then mkdir -p $WP/product/etc/permissions
+  printf '<permissions>\n    <feature name="android.hardware.touchscreen" />\n</permissions>\n' > $WP/product/etc/permissions/android.hardware.touchscreen.xml; fi
 # The socket families of an app's sandbox (box.sh appzygote), natively: those the Flatpak's sandbox has, in which the product's
 # apps run (Flatpak's seccomp filter, flatpak-run.c: socket() of any family but AF_UNSPEC, AF_UNIX, AF_INET, AF_INET6 and
 # AF_NETLINK fails with EAFNOSUPPORT; the manifest allows neither Bluetooth nor CAN sockets). A device keeps such sockets from
@@ -151,11 +156,11 @@ if [ ! -f /.flatpak-info ]; then
   } > $V/app-seccomp.bpf
 fi
 # init.rc's directories of /data the services expect (post-fs-data: FontManagerService's updatable fonts, CompatConfig's
-# overrides of compatibility changes, which it keeps over a restart; NetworkWatchlistService's config) and the shell's /data/local/tmp (its /data: R/shell,
+# overrides of compatibility changes, which it keeps over a restart; NetworkWatchlistService's config; AdbService's keys, /data/misc/adb) and the shell's /data/local/tmp (its /data: R/shell,
 # box.sh am), where a test's shell command writes a file for a service's shell command to read
 # (the directories the sandboxes get beside the broker: layout.sh, ahl_shared)
 ahl_shared
-mkdir -p $AHL_REG $AHL_APPS $AHL_SYS/system $AHL_SYS/tombstones $AHL_SYS/dalvik-cache $AHL_SYS/fonts/files $AHL_SYS/fonts/config $AHL_SYS/misc/appcompat $AHL_SYS/misc/network_watchlist $AHL_STORE $AHL_LOG $AHL_RUN/sock $AHL_SHELL/local/tmp
+mkdir -p $AHL_REG $AHL_APPS $AHL_SYS/system $AHL_SYS/tombstones $AHL_SYS/dalvik-cache $AHL_SYS/fonts/files $AHL_SYS/fonts/config $AHL_SYS/misc/appcompat $AHL_SYS/misc/network_watchlist $AHL_SYS/misc/adb $AHL_STORE $AHL_LOG $AHL_RUN/sock $AHL_SHELL/local/tmp
 [ -e $AHL_SYS/app ] || ln -s $AHL_REG $AHL_SYS/app
 # /data/resource-cache (init.rc post-fs-data: mkdir 0771 system system): idmap2d's idmaps, which every app reads (box.sh appzygote)
 mkdir -p $AHL_SYS/resource-cache
@@ -184,6 +189,34 @@ if [ ! -d $AHL_STORE/0 ]; then mkdir -p $AHL_STORE/.0
 [ -L $AHL_SYS/media ] || { rmdir $AHL_SYS/media/0 $AHL_SYS/media 2> /dev/null; [ ! -e $AHL_SYS/media ] && ln -s $AHL_STORE $AHL_SYS/media; } \
   || { log "$AHL_SYS/media is not empty: the shared storage is $AHL_STORE"; exit 2; }
 mkdir -p /storage/self; world_link $AHL_STORE /storage/emulated; ln -s /storage/emulated/0 /storage/self/primary; ln -s /storage/self/primary /sdcard
+# The desktop's folders Download, Documents, Pictures, Music and Videos (XDG user directories) are user 0's Download, Documents,
+# Pictures, Music and Movies, each unless AHL Settings switched it off (app-config, the starter's "downloads off", "documents
+# off", "pictures off", "music off", "videos off": a change counts from the next start).
+# The folder there is then a symlink to the desktop's, a mount point to the broker and to the system's packages' sandboxes
+# (AHL_PATHS; box.sh appzygote shows the desktop's folder to them alone, MediaProvider, DownloadProvider and
+# ExternalStorageProvider: apps reach it through them, as a device's scoped storage). The world's own folder is kept aside
+# in storage/.world/0 while the desktop's is shown, and is the folder again when the switch is off; nothing is copied.
+# None where the desktop has no such folder (not set, the home itself, not reachable here): the world's own folder then.
+# AHL_FOLDERS: the folders shown (ANDROID=DESKTOP:...), for box.sh and ahl.DesktopFolders (MediaProvider's scans);
+# AHL_DESKTOP_DIRS: the desktop's folders there are, shown or not (NAME=DESKTOP:..., for AHL Settings)
+xdg_dir() {   # KEY: the folder XDG_KEY_DIR of the environment, else of user-dirs.dirs, as xdg-user-dir names it
+  local n=XDG_$1_DIR v; v=${!n}
+  [ -n "$v" ] || v=$(sed -n "s/^$n=\"\(.*\)\"\$/\1/p" "${XDG_CONFIG_HOME:-$HOME/.config}/user-dirs.dirs" 2> /dev/null | tail -1)
+  v=${v/#\$HOME/$HOME}; [ "${v#/}" != "$v" ] || return 0
+  v=$(readlink -e -- "$v") && [ -d "$v" ] && [ "$v" != "$(readlink -f -- "$HOME")" ] && [ "$v" != / ] && [[ "$v" != *[:$'\n']* ]] && echo "$v"; return 0
+}
+AHL_FOLDERS=; AHL_DESKTOP_DIRS=; KW=$AHL_STORE/.world/0
+for f in Download:DOWNLOAD:downloads Documents:DOCUMENTS:documents Pictures:PICTURES:pictures Music:MUSIC:music Movies:VIDEOS:videos; do n=${f%%:*} k=${f#*:} k=${k%:*} s=${f##*:} l=$AHL_STORE/0/${f%%:*}
+  d=$(xdg_dir $k); [ -z "$d" ] || AHL_DESKTOP_DIRS+=${AHL_DESKTOP_DIRS:+:}$n=$d
+  ! grep -qxF "io.github.jimbambuli.ahl.settings $s off" $AHL_SYS/system/app-config 2> /dev/null || d=
+  if [ -n "$d" ] && [ ! -L $l ] && [ -e $l ] && [ -e $KW/$n ]; then log "folders: $n: $l and $KW/$n both there, the world's own"; d=; fi
+  if [ -n "$d" ]; then
+    [ -L $l ] || { [ ! -e $l ] || { mkdir -p $KW; mv -T $l $KW/$n; }; }
+    ln -sfn -- "$d" $l; AHL_FOLDERS+=${AHL_FOLDERS:+:}/storage/emulated/0/$n=$d; log "folders: $n is the desktop's"
+  elif [ -L $l ]; then unlink $l; if [ -d $KW/$n ]; then mv -T $KW/$n $l; else mkdir $l; fi
+  fi
+done
+export AHL_FOLDERS AHL_DESKTOP_DIRS; [ -z "$AHL_FOLDERS" ] || PATHS+=:$AHL_FOLDERS
 # the linker configuration of the world, plus the real paths of /data and of /data/app, the registry (the world's own real
 # paths are in it already): where /data/app is a symlink (an app's portal sub-sandbox, box.sh appzygote) the linker checks an
 # installed app's files by their real path (ART's dlopen of the app's oat/x86_64/base.odex); there its code directories are the
@@ -256,20 +289,30 @@ tz=${TZ#:}; [[ $tz = */* && $tz != /* ]] || { tz=$(readlink -f /etc/localtime 2>
 # adbd's state as init has it (init.svc.adbd): the world has no adbd, so stopped; in the sandbox of a debuggable app it is
 # running (libahl_d_appzygote: the broker serves its JDWP role there, ahl.Jdwp), where ART's adbconnection waits for it
 echo init.svc.adbd=stopped >> $V/props1.txt
+# the starter's «Verbose logs» (ahl.AppConfig: logs; AHL_LOGS=verbose, the tests', at the start whatever it is), for the
+# property service until the broker sets ahl.logs
+LOGS=normal; { [ "$AHL_LOGS" = verbose ] || grep -qxF 'io.github.jimbambuli.ahl.settings logs verbose' $AHL_SYS/system/app-config 2> /dev/null; } && LOGS=verbose
+echo ahl.logs=$LOGS >> $V/props1.txt
 awk -F= '/^[^#].*=/{k=$1; if(!(k in v)) o[++n]=k; v[k]=$0} END{for(i=1;i<=n;i++) print v[o[i]]}' $V/props1.txt > $V/props.txt
 cd /
 # The property area (the world's and the system's, V/props) and the views of it that an app's sandbox shows (box.sh appzygote:
 # V/propviews/DOMAIN, the domains seapp_contexts gives an app, ahl.Broker.appDomain): what AOSP's policy lets the domain read
 # (external-selinux-0001, in init's domain)
 PD="untrusted_app priv_app platform_app"; for d in $PD; do mkdir -p ${AHL_VIEW}props-$d; ln -s ${AHL_VIEW}props-$d $V/propviews/$d; done   # (views, as V/props)
-env -i PATH=/system/bin AHL_SELINUX_POLICY=/vendor/etc/selinux/precompiled_sepolicy AHL_SELINUX_CONTEXT=u:r:init:s0 \
+env -i PATH=/system/bin AHL_SELINUX_POLICY=/vendor/etc/selinux/precompiled_sepolicy AHL_SELINUX_CONTEXT=u:r:init:s0 AHL_LOGS=$LOGS \
   /system/bin/ahl_property_area serve $V/propviews $PD < $V/props.txt 2>> $AHL_LOG/device.log & PS=$!
-for i in $(seq 50); do [ -S /dev/socket/property_service ] && break; sleep 0.1; done
-[ -S /dev/socket/property_service ] || { log "no property service"; exit 1; }
+# waits for a socket for at most $2 s (a loaded machine takes longer than an idle one; the property service makes the views of
+# every domain first),
+# and no longer than its server $3 lives; logs the wait when it is long
+await_socket() { local t0=$SECONDS; while [ ! -S $1 ] && [ $((SECONDS - t0)) -lt $2 ] && { [ -z "$3" ] || kill -0 $3 2> /dev/null; }; do sleep 0.1; done
+  [ $((SECONDS - t0)) -lt 2 ] || log "$1 after $((SECONDS - t0)) s (load $(cut -d' ' -f1 /proc/loadavg))"; [ -S $1 ]; }
+await_socket /dev/socket/property_service 60 $PS || { log "no property service ($(kill -0 $PS 2> /dev/null && echo "still starting after 60 s" || echo "ended"))"; exit 1; }
 ln -s property_service /dev/socket/property_service_for_system
 ENV=(); while read -r k n v; do [ "$k" = export ] && ENV+=("$n=$v"); done < $DV/init.environ.rc
 E0=(env -i PATH=/system/bin HOME=$V/home "${ENV[@]}")
 env -i PATH=/system/bin /system/bin/logd 2>> $AHL_LOG/device.log &
+# its sockets before any other service logs (init makes them before logd starts): a line of an earlier writer was dropped
+await_socket /dev/socket/logdw 60 || log "no logd socket"
 "${E0[@]}" /apex/com.android.sdkext/bin/derive_classpath $WP/classpath.env 2>> $AHL_LOG/device.log
 # aconfigd.rc: the flag storage the services read (/metadata/aconfig; platform-init for the system's flags, init for the
 # mainline modules')
@@ -281,6 +324,20 @@ world_link $V/metadata /metadata
 CP=(); while read -r k n v; do [ "$k" = export ] && CP+=("$n=$v"); done < $WP/classpath.env
 # init's environment, which its services inherit (box.sh hal)
 printf '%s\n' "${ENV[@]}" "${CP[@]}" > $WP/environ
+# The boot image (owner's decision c of 20.12.2026): a device's zygote relocates it once per boot to a random address, and
+# every app shares those pages; here every app has a zygote of its own (AHL 8.3 F2), which would relocate a copy of its own.
+# So it is relocated once per start of the world, at a random address in ART's range (relocate_boot_image, ART APEX), into a
+# view BI at the ART APEX data's place, where odrefresh writes a device's boot image at boot; the broker and every zygote
+# load it there without relocating it (-Xnorelocate, box.sh appzygote) and share its pages. Without it (an error) each
+# relocates its own
+BI=${AHL_VIEW}boot; mkdir -p $BI; rm -rf $AHL_SYS/misc/apexdata/com.android.art/dalvik-cache; ln -s $BI $AHL_SYS/misc/apexdata/com.android.art/dalvik-cache
+t=$(date +%s%N); unset AHL_BOOT_IMAGE; BO=()
+if AHL_BOOT_IMAGE=$("${E0[@]}" "${CP[@]}" /apex/com.android.art/bin/relocate_boot_image /data/misc/apexdata/com.android.art/dalvik-cache 2>> $AHL_LOG/device.log) \
+  && [ -n "$AHL_BOOT_IMAGE" ]; then export AHL_BOOT_IMAGE; BO=(-Ximage:$AHL_BOOT_IMAGE -Xnorelocate); log "boot image: relocated in $(( ($(date +%s%N) - t) / 1000000 )) ms"
+  # what odsign sets on a device once the boot image odrefresh made is checked: AndroidRuntime trusts the ART APEX's data then
+  # (the zygotes', whose view lacks it: libahl_d_appzygote)
+  "${E0[@]}" /system/bin/setprop odsign.verification.success 1 || log "boot image: setprop: rc $?"
+else unset AHL_BOOT_IMAGE; log "boot image: not relocated, each process relocates its own"; fi
 # every process finds its own service manager socket at the same path: fd 5 (AHL draft 7.1 §5, §18); libbinder 0007 goes on
 # without kernel binder where it exists. The broker is the service manager itself: its fd 5 only marks the path.
 : > $V/marker; ln -s /proc/self/fd/5 /dev/socket/rpc_servicemanager
@@ -317,14 +374,21 @@ n=$(sed -n 's/^version \([0-9]*\)$/\1/p' $V/gles)
 grep -qx 'aep 1' $V/gles && { mkdir -p $WP/product/etc/permissions
   printf '<permissions>\n    <feature name="android.hardware.opengles.aep" />\n</permissions>\n' > $WP/product/etc/permissions/android.hardware.opengles.aep.xml; }
 log "gles: $(tr '\n' ';' < $V/gles) ro.opengles.version $(env -i /system/bin/getprop ro.opengles.version)"
+# the reader (AHL 8.3 §15, box.sh reader): a read-only descriptor the broker hands to an app of another uid group stays read
+# only; the broker asks it (AHL_READER) and puts a copy too big for a memfd in AHL_READER_COPIES. It ends with this sandbox
+mkdir -p ${AHL_VIEW}reader ${AHL_VIEW}copies; export AHL_READER=${AHL_VIEW}reader/sock AHL_READER_COPIES=${AHL_VIEW}copies
+bash $B/box.sh reader $AHL_READER >> $AHL_LOG/reader.log 2>&1 < /dev/null &
 # The broker's process alone holds the lock AHL_RUN/alive.lock (its fd 6; the processes it starts do not inherit it), as long
 # as it lives: its sockets stay behind when it crashes, and this sandbox takes a while to end then (below). A command of that
 # time sees that no broker serves, waits for the end and starts the next one (ahl start_broker).
-( flock 6; exec env -u LD_LIBRARY_PATH LD_PRELOAD=/system/lib64/libahl_d_prio.so AHL_PRELOAD_ONCE=1 AHL_PATHS=$PATHS:/data/app=$(readlink -f $AHL_REG) AHL_DESKTOP_HOME=$HOME HOME=$V/home "${ENV[@]}" "${CP[@]}" \
+( flock 6; exec env -u LD_LIBRARY_PATH LD_PRELOAD=/system/lib64/libahl_d_prio.so AHL_PRELOAD_ONCE=1 "AHL_PATHS=$PATHS:/data/app=$(readlink -f $AHL_REG)" AHL_DESKTOP_HOME=$HOME HOME=$V/home "${ENV[@]}" "${CP[@]}" \
   PATH=/usr/bin:/system/bin AHL_B=$B AHL_N=$(readlink -f $T/own) \
   AHL_SELINUX_POLICY=/vendor/etc/selinux/precompiled_sepolicy AHL_SELINUX_CONTEXT=u:r:system_server:s0 \
-  /system/bin/app_process64 -Djava.class.path=$B/broker.dex /system/bin ahl.D broker $AHL_RUN/sock 5< $V/marker ) 6> $AHL_RUN/alive.lock &
+  /system/bin/app_process64 "${BO[@]}" -Djava.class.path=$B/broker.dex /system/bin ahl.D broker $AHL_RUN/sock 5< $V/marker ) 6> $AHL_RUN/alive.lock &
 bp=$!; wait -n $bp $PS || true
+# a reboot of the world (AHL Settings' «Restart», AppConfig restart: IPowerManager.reboot, sys.powerctl "reboot,REASON"):
+# ahl starts it anew after this one (AHL_RUN/restart: the reason)
+case $("${E0[@]}" /system/bin/getprop sys.powerctl) in reboot,ahl-*) p=$("${E0[@]}" /system/bin/getprop sys.powerctl); echo "${p#reboot,ahl-}" > $AHL_RUN/restart; log "sys.powerctl: $p";; esac
 # init's shutdown: the property service ends with sys.powerctl (ShutdownThread's last step, `ahl stop`); then the
 # broker gets SIGTERM, as init sends its services, and 5 s
 if kill -0 $bp 2> /dev/null; then log "sys.powerctl: the broker ends"; kill -TERM $bp; for i in $(seq 50); do kill -0 $bp 2> /dev/null || break; sleep 0.1; done; fi

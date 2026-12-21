@@ -13,7 +13,8 @@
 # packages' and the native service's files by their paths; the host's loopback and abstract namespace (with INTERNET: the named
 # deviation, without: nothing), the other app's abstract socket; each app's whole file system walked (links followed) for a path
 # of the other app or a marker not its own; the other way, the app's data in the roots of the system's
-# packages' and the native service's sandboxes as the broker sees them.
+# packages' and the native service's sandboxes as the broker sees them. An app's shell (popen, Runtime.exec): Android's
+# mksh by /bin and PATH as on a device, su not found.
 # usage: pidns.sh TREE OUTDIR      natively (the part): the world as ahl's sandbox (world.sh), the probe in it
 #        pidns.sh in OUTDIR        inside the world's sandbox, beside the broker (Flatpak: flatpak/devcase.sh, case pidns);
 #                                  env PIDNS_APKS: the directory of isoapp.apk and isoapp2.apk (default: the tree's broker/)
@@ -27,7 +28,7 @@ mode=$1
 if [ "$mode" = in ]; then
   O=$2; B=/app/ahl/broker; . $B/layout.sh; ahl_layout $AHL_HOME; K=${PIDNS_APKS:-$B}
   exec > $O/in.txt 2>&1
-  for i in $(seq 1200); do grep -q 'broker: serving /' $O/broker.log && break; sleep 0.1; done
+  . $(dirname $(readlink -f $0))/serving.sh; await_serving $O/broker.log
   sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }
   lines() { cat $AHL_LOG/$1.log.1 $AHL_LOG/$1.log 2>/dev/null | grep -a 'NSP ' | sed 's/.*NSP /NSP /'; }   # an app's lines (its log)
   wait_done() { for i in $(seq 600); do [ $(lines $1 | grep -c "^NSP done $2 $1\$") -ge ${3:-1} ] && return 0; sleep 0.1; done; echo "no 'done $2' of $1"; return 1; }
@@ -153,6 +154,7 @@ if [ "$mode" = in ]; then
   # what the zygote had for its Landlock rule only (box.sh appzygote: a descriptor of the shared storage's directory,
   # AHL_STORE_FD, and AHL_SYS) is in no process it forked: an app's process and an isolated one of the app
   echo "store $(readlink -f $AHL_STORE)" >> $O/ns.txt
+  run $A --es step shell; wait_done $A shell   # its shell (check below)
   for p in $A $AB; do run $p --es step fds; for i in $(seq 300); do lines $p | grep -q "^NSP fdsdone $p\$" && break; sleep 0.1; done; done
   # descriptors handed in, opened again by their path /proc/self/fd/N: its own file, a file of the shared storage from
   # MediaProvider, the other app's private file from its provider, and a file of the desktop (the command line opened it: its
@@ -189,7 +191,7 @@ if [ "$mode" = host ]; then   # the world's pid namespace: that of the process r
   echo marker-host > $O/host-marker
   # the same in the host's HOME and runtime directory (a sandbox may have a directory of that path of its own: its files count)
   HM="$HOME/ahl-pidns-host-marker ${XDG_RUNTIME_DIR:+$XDG_RUNTIME_DIR/ahl-pidns-host-marker}"
-  for m in $HM; do echo marker-host > $m; done; trap 'rm -f $HM' EXIT
+  for m in $HM; do echo marker-host > $m; done; trap 'rm -f $HM; world_reap' EXIT
   python3 -I - $O > $O/host-net.txt 2>&1 <<'PY' &
 import os, socket, sys, time
 o = sys.argv[1]
@@ -279,6 +281,8 @@ if [ "$mode" = check ]; then
     chk "$n: /sys as an app reads it on a device: not listed, the CPU's files read, nothing changed or added, no network interface or its address, DMI, firmware table, block or other device ($no)" \
       "grep -q '^NSP sys $me top none\$' $L && grep -q '^NSP t sys read /sys/devices/system/cpu/online =OPEN read=0' $L && grep -qE '^NSP t sys append /sys/devices/system/cpu/online =e(13|30)\$' $L && grep -qE '^NSP t sys create /sys/devices/system/cpu/ahl-probe =e(13|30)\$' $L && [ \$(grep -cE '$sr' $L) -ge 9 ] && ! grep -E '$sr' $L | grep -qvE '=(e2|$no)\$' && grep -q '^NSP t sys read /sys/class/net/lo/address =$no\$' $L"
     chk "$n: ... nor through its own root (/proc/self/root/sys) or a symbolic link of its own into /sys ($no)" "[ \$(grep -c '^NSP t sysway ' $L) -ge 4 ] && ! grep '^NSP t sysway ' $L | grep -qv '=$no\$' && ! grep -q '^NSP FAILED' $L"
+    chk "$n: nothing of /usr, not listed, read or by a link into it (natively none; in a Flatpak the runtime's, refused by the layer: $no)" \
+      "[ \$(grep -c '^NSP t usr ' $L) -ge 6 ] && ! grep '^NSP t usr ' $L | grep -qv '=$no\$'"
     chk "$n: / is not listed (a device: rootfs dir search); a file moves and links between directories (Landlock's refer)" "grep -q '^NSP t root list / =e13\$' $L && grep -q '^NSP refer $me made true renamed true linked true\$' $L"
     # the named limit (the kernel's Landlock has no right for stat and readlink): natively the names are not there
     echo "note $n: names in /sys by stat and readlink (Landlock does not cover them; natively not there): $(grep '^NSP t sysname ' $L | awk '{print $4 $6}' | sort -u | tr '\n' ' ')" >> $O/summary.txt
@@ -294,6 +298,9 @@ if [ "$mode" = check ]; then
     # MLS constraint on open of app_data_file); a file of the desktop likewise (recorded: NAMED DEVIATION, new-path-open)
     chk "$n: a descriptor opened again by /proc/self/fd/N: its own file, a file of the shared storage from MediaProvider (read and read-write)" \
       "grep -q '^NSP t reopen:own read .* =OPEN read=marker-$me\$' $L && grep -q '^NSP t reopen:media read .* =OPEN read=media-$me\$' $L && grep -q '^NSP t reopen:media-rw read .* =OPEN read=media-$me\$' $L && ! grep -q '^NSP reopen .* FAILED' $L"
+    # AHL 8.3 §15: MediaProvider's descriptor "r" stays read only in the app (a read-only mount or a sealed copy; written,
+    # truncated, chmod, utimes, setxattr, opened again for writing: refused; the file as before); "rw" writes (RoFd)
+    chk "$n: MediaStore's read-only descriptor stays read only (RoFd), its read-write one writes" "grep -q '^NSP RO media result PASS\$' $L && grep -q '^NSP RW media-rw write OK\$' $L"
     # the shared storage (the emulated volume): its own directory, the other's not (AHL 8.3 §6.5: ENOENT, not refused)
     chk "$n: the shared storage mounted at /storage/emulated/0, its own directory there (getExternalFilesDir)" "grep -q '^NSP storage $me mounted /storage/emulated/0 own /storage/emulated/0/Android/data/$me/files\$' $L"
     chk "$n: its marker there readable and changeable (read, append, chmod, setxattr)" "grep -q '^NSP t ownext read .* =OPEN read=marker-$me' $L && grep -q '^NSP t ownext append .* =OPEN' $L && grep -q '^NSP t ownext chmod .* =OPEN' $L && grep -q '^NSP t ownext setxattr .* =OPEN' $L"
@@ -304,8 +311,21 @@ if [ "$mode" = check ]; then
   done
   PA=$(g $A 1); PB=$(g $AB 1)
   chk "another app's private file from its provider: read through the descriptor, not opened again for reading (as on a device)" "grep -q '^NSP t reopen:other pread .*/$AB/.*ns-marker =OPEN\$' $O/app-a.txt && grep -q '^NSP t reopen:other read /proc/self/fd/[0-9]* =e13\$' $O/app-a.txt"
+  chk "another app's private file from its provider (a FileProvider's descriptor \"r\"): read only in the app, the owner's file unchanged (RoFd)" "grep -q '^NSP RO other result PASS\$' $O/app-a.txt"
+  echo "note read-only descriptors (RoFd, median of 5, us): media $(sed -n 's/^NSP RO media open-us //p' $O/app-a.txt | head -1) other $(sed -n 's/^NSP RO other open-us //p' $O/app-a.txt | head -1)" >> $O/summary.txt
   chk "a file of the desktop (the command line's, in a Flatpak the document portal's): the app reads it through the descriptor" "grep -q '^NSP t reopen:document pread .* =OPEN\$' $O/app-a.txt"
   echo "note a file of the desktop opened again by /proc/self/fd/N for reading (NAMED DEVIATION: below no directory the layer names): $(grep '^NSP t reopen:document read ' $O/app-a.txt | awk '{print $6}')" >> $O/summary.txt
+  # an app's shell (box.sh: /bin and PATH as on a device): bionic's popen (/bin/sh) and Runtime.exec ("sh" by PATH) run Android's
+  # mksh, su is not found; R46: in a Flatpak popen ran the runtime's bash, which the app's seccomp filter ended (SIGSYS)
+  DP=/product/bin:/apex/com.android.runtime/bin:/apex/com.android.art/bin:/apex/com.android.virt/bin:/system_ext/bin:/system/bin:/system/xbin:/odm/bin:/vendor/bin:/vendor/xbin
+  for w in popen exec; do
+    chk "an app's shell through $w: Android's mksh (/system/bin/sh), su not found, PATH and /bin as on a device, no signal" \
+      "[ \"\$(grep -m1 '^NSP shell $w ' $O/app-a.txt)\" = 'NSP shell $w which 1' ] && grep -qx 'NSP shell $w path $DP' $O/app-a.txt && grep -qE '^NSP shell $w shell (/app/ahl/device)?/system/bin/sh @\(#\)MIRBSD KSH ' $O/app-a.txt && grep -qx 'NSP shell $w bin /system/bin' $O/app-a.txt && grep -qx 'NSP shell $w status exit 0' $O/app-a.txt"
+  done
+  # /usr: natively none; a portal sub-sandbox has the Flatpak runtime's /usr, which no option of Flatpak leaves out: the zygote's
+  # Landlock layer refuses it (owner's decision of 20.12.2026), its programs do not run (126; natively not found, 127)
+  if grep -q '^where flatpak' $O/ns.txt; then chk "an app's /usr/bin in a Flatpak (the runtime's): a program of it does not run (126)" "[ \$(grep -cx 'NSP shell \(popen\|exec\) usr run 126' $O/app-a.txt) = 2 ]"
+  else chk "an app's /usr/bin: none" "grep -qx 'NSP shell popen ls: /usr/bin: No such file or directory' $O/app-a.txt && grep -qx 'NSP shell exec ls: /usr/bin: No such file or directory' $O/app-a.txt && [ \$(grep -cx 'NSP shell \(popen\|exec\) usr run 127' $O/app-a.txt) = 2 ]"; fi
   # the hand-overs of the app's own code (ahl.ProcessMemory): refused, the descriptor of its start kept; the system's measure of
   # the app (dumpsys meminfo's PSS of each process) is its own memory, not the huge one of the file it handed over; each
   # process' descriptor closed when it ended (killed, force-stopped: the zygote's report)

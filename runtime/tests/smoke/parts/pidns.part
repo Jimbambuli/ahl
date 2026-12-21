@@ -2,7 +2,7 @@
 # part() runs it under guard (limit: its bound in s, default 300); files: what of tests/smoke it needs in the tree (components/broker.sh)
 group=2
 order=311
-files="nspid.py pidns.sh world.sh"
+files="nspid.py pidns.sh world.sh serving.sh"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-pidns   # the process view of two apps: pid and mount namespaces, procfs, markers, the broker's side (AHL draft 8.3 §6.6)
   if guard $O env bash $TREE/broker/pidns.sh $TREE $O > $O.txt 2>&1; then echo "pidns    ok $(( $(date +%s)-T0 )) s ($O)"; else echo "pidns    FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed pidns; fi

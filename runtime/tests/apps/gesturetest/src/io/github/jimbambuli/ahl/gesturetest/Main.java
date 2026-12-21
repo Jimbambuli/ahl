@@ -5,6 +5,7 @@ import android.os.Bundle;
 import android.util.Log;
 import android.view.GestureDetector;
 import android.view.InputDevice;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
 import android.view.View;
@@ -16,6 +17,10 @@ import android.view.View;
  * (the angle between them from their first to their last place, degrees, clockwise positive) and their span then (the
  * events where the second finger comes and goes: their places as the reader gave them, not resampled to the frame),
  * GestureDetector's onScroll and onLongPress. The view fills the window in one colour (3366cc) for the test's screenshots.
+ * For the desktop's touch screen and Pointer Capture (tests/smoke/touch.sh, capture.sh) a touch line also has its flags, the
+ * input device's name and its event time in ns (dev NAME t NS, last); the view has the keyboard: C asks for Pointer Capture,
+ * U lets it go (View.requestPointerCapture, releasePointerCapture), each key is a "key" line, the capture's changes "capture
+ * on|off" lines and each captured event a "captured" line (action, source, its X and Y, buttons, wheel).
  */
 public final class Main extends Activity {
     static void log(String s) { Log.i("GEST", s); }
@@ -73,7 +78,9 @@ public final class Main extends Activity {
         @Override public boolean onTouchEvent(MotionEvent e) {
             int action = e.getActionMasked();
             if (action == MotionEvent.ACTION_DOWN) { scrolled = false; a0 = Double.NaN; }
-            log("touch " + MotionEvent.actionToString(e.getAction()) + " n " + e.getPointerCount() + " " + source(e) + where(e) + " meta 0x" + Integer.toHexString(e.getMetaState()));
+            InputDevice d = e.getDevice();
+            log("touch " + MotionEvent.actionToString(e.getAction()) + " n " + e.getPointerCount() + " " + source(e) + where(e) + " meta 0x" + Integer.toHexString(e.getMetaState())
+                    + " flags 0x" + Integer.toHexString(e.getFlags()) + " dev " + (d != null ? d.getName().replace(' ', '_') : "-") + " t " + e.getEventTimeNanos());
             if (e.getPointerCount() == 2 && (action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_POINTER_UP)) {
                 double dx = e.getX(1) - e.getX(0), dy = e.getY(1) - e.getY(0);
                 double a = Math.toDegrees(Math.atan2(dy, dx)), s = Math.hypot(dx, dy);
@@ -99,6 +106,31 @@ public final class Main extends Activity {
             return true;
         }
 
+        @Override public boolean onKeyDown(int code, KeyEvent e) {
+            log("key down " + code);
+            if (code == KeyEvent.KEYCODE_C) requestPointerCapture();
+            if (code == KeyEvent.KEYCODE_U) releasePointerCapture();
+            return true;
+        }
+
+        @Override public boolean onKeyUp(int code, KeyEvent e) {
+            log("key up " + code);
+            return true;
+        }
+
+        @Override public void onPointerCaptureChange(boolean on) {
+            log("capture " + (on ? "on" : "off") + " has " + hasPointerCapture());
+        }
+
+        @Override public boolean onCapturedPointerEvent(MotionEvent e) {
+            // a relative mouse's motions batched into one event (InputConsumer, per frame) are its history: X and Y are their sums
+            float x = e.getX(), y = e.getY();
+            for (int h = 0; h < e.getHistorySize(); h++) { x += e.getHistoricalX(h); y += e.getHistoricalY(h); }
+            log(String.format(java.util.Locale.ROOT, "captured %s source 0x%x x %.1f y %.1f buttons %d vscroll %.3f history %d", MotionEvent.actionToString(e.getActionMasked()),
+                    e.getSource(), x, y, e.getButtonState(), e.getAxisValue(MotionEvent.AXIS_VSCROLL), e.getHistorySize()));
+            return true;
+        }
+
         @Override public boolean onGenericMotionEvent(MotionEvent e) {
             if (e.getActionMasked() == MotionEvent.ACTION_SCROLL)
                 log(String.format(java.util.Locale.ROOT, "wheel v %.3f h %.3f %s at %.1f,%.1f meta 0x%x", e.getAxisValue(MotionEvent.AXIS_VSCROLL),
@@ -109,7 +141,11 @@ public final class Main extends Activity {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
-        setContentView(new Surface(this));
+        Surface v = new Surface(this);
+        v.setFocusable(true);
+        v.setFocusableInTouchMode(true);
+        setContentView(v);
+        v.requestFocus();
         log("created");
     }
 

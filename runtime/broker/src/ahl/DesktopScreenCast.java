@@ -53,7 +53,7 @@ final class DesktopScreenCast {
         try {
             watch();
             h = new Held(Dbus.session(), pkg);
-        } catch (Throwable e) { D.log("broker: screen cast for " + pkg + ": " + e); r.send(1, null); return; }
+        } catch (Throwable e) { D.warn("broker: screen cast for " + pkg + ": " + e); r.send(1, null); return; }
         synchronized (DesktopScreenCast.class) {
             if (held != null) close(held, "the next consent");
             held = h;
@@ -112,7 +112,7 @@ final class DesktopScreenCast {
         if (!stop) return;
         // the active projection is this consent's (the watcher: its start; another one's start ended this session before)
         try { service.stopActiveProjection(StopReason.STOP_PRIVACY_CHIP); }
-        catch (Exception e) { D.log("broker: screen cast: stop: " + e); }
+        catch (Exception e) { D.warn("broker: screen cast: stop: " + e); }
     }
 
     /** the session closed and its connection (why: logged) */
@@ -121,7 +121,7 @@ final class DesktopScreenCast {
         if (h.closed) return;
         h.closed = true;
         if (why != null) D.log("broker: screen cast for " + h.pkg + ": the desktop's session closed: " + why);
-        if (h.session != null) try { h.bus.call(Portal.NAME, h.session, SESSION, "Close", ""); } catch (Dbus.Error e) { D.log("broker: screen cast: Close: " + e); }
+        if (h.session != null) try { h.bus.call(Portal.NAME, h.session, SESSION, "Close", ""); } catch (Dbus.Error e) { D.warn("broker: screen cast: Close: " + e); }
         h.bus.close();
     }
 
@@ -141,7 +141,7 @@ final class DesktopScreenCast {
                 if (stop) {
                     D.log("broker: screen cast for " + i.getPackageName() + ": the projection starts after the desktop ended the sharing: it stops");
                     try { service.stopActiveProjection(StopReason.STOP_PRIVACY_CHIP); }
-                    catch (Exception e) { D.log("broker: screen cast: stop: " + e); }
+                    catch (Exception e) { D.warn("broker: screen cast: stop: " + e); }
                 }
             }
             @Override public void onStop(MediaProjectionInfo i) {

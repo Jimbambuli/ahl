@@ -12,6 +12,9 @@ native surfaceflinger   DisplayManagerService's constructor waits for it (Surfac
 #                       its RenderEngine: ANGLE on Venus with a render server of its own (draft 7.2 §11, broker/box.sh hal)
 native keystore2       LockSettingsService's synthetic password at "ready" (KeyStore2: AndroidKeyStore); its KeyMint HAL (the
 #                       non-secure reference KeyMint, class early_hal) starts when it asks for it
+native gatekeeperd     LockSettingsService's credentials (IGateKeeperService): enrols and verifies them at the gatekeeper HAL (AOSP's
+#                       non-secure software gatekeeper, class early_hal, started when gatekeeperd asks for it), whose authentication
+#                       tokens keystore2 takes (the HAL's shared secret with KeyMint); its directory /data/misc/gatekeeper
 native mediametrics    audioserver asks for media.metrics at its start and waits 5 s for it (AudioFlinger's and AudioService's metrics)
 native audioserver     AudioService (step audio) talks to AudioFlinger and AudioPolicyService; AHL's audio HAL (ahl_audio_hal, glibc,
 #                       on PipeWire) starts when audioserver asks for it
@@ -27,7 +30,7 @@ native gpu             gpuservice (frameworks/native/services/gpuservice, init c
 #                       for the BPF programs that are not loaded here (bpf.progs_loaded, named exception draft 7.2 §7 c) and stay off
 native cameraserver    cameraserver (init class main): the service "media.camera" of an app's CameraManager; its cameras are those of
 #                       AOSP's external camera HAL (data/device-modules.txt), which are the desktop's (PipeWire, the camera portal:
-#                       aosp/vendor/ahl/hal/camera); without one it has 0 cameras, as a device no camera is connected to
+#                       aosp/vendor/ahl/hal/camera); without one the camera helper's placeholder (a still picture, round R33)
 native dnsresolver     ConnectivityService's constructor takes IDnsResolver (ConnectivityService.java getDnsResolver, requireNonNull):
 #                       the DnsResolver module unchanged in ahl_resolv (netd's part, data/ahl_resolv.rc), which also serves
 #                       bionic's resolver at /dev/socket/dnsproxyd; its uid check (the tethering APEX's dns_helper) without
@@ -104,6 +107,8 @@ step ipmetrics          :1779-1781 IpConnectivityMetrics ("connmetrics", "netd_l
 step watchlist          :1783-1785 NetworkWatchlistService ("network_watchlist"; NetworkWatchlistManager, `cmd network_watchlist`):
 #                       its watchlist config, its hash and report
 step pinner             :1787-1789 PinnerService (WebViewUpdateService pins the provider through it: SystemImpl.pinWebviewIfRequired)
+step logcat             :1807-1809 LogcatManagerService ("logcat"): logd asks it for the user's consent before a reader of an app's uid
+#                       with log credentials reads all logs (LogReaderList: waitForService, under its lock)
 step inputmethod        startOtherServices InputMethodManagerService
 step desktopinput       AHL: the desktop's text input (the Wayland bridge's zwp_text_input_v3) for the focused editor through the world's
 #                       only input method, AhlInputMethod (no window of its own; InputMethodManagerService unchanged): ahl.DesktopInput;
@@ -161,6 +166,8 @@ step timezonedetector   :2374-2379 TimeZoneDetectorService (TimeManager's time z
 #                       no automatic detection: no telephony, no geolocation provider)
 step search             :2408-2416 SearchManagerService (not on a watch; SearchManager: an app's getSystemService(SEARCH_SERVICE))
 step audio              :2440-2442 AudioService (the app buses of AHL's audio HAL with it: ahl.AppAudio)
+step adb                :2496-2501 AdbService (IAdbManager, "adb"): Android's developer options ask it (AdbWireless-
+#                       DebuggingPreferenceController); the world has no adbd, so debugging over USB or Wi-Fi stays off
 step usb                :2504-2512 UsbService (UsbManager: host devices) with FEATURE_USB_HOST, which device-world.sh declares when the
 #                       desktop's USB portal has a device at the world's start; without it no service, as a device without a USB
 #                       host port. Its devices are the portal's (frameworks-base-0038, ahl.HostUsb): the portal's dialog is the
@@ -177,6 +184,8 @@ step companion          :2670-2674 CompanionDeviceManagerService (FEATURE_COMPAN
 #                       android.software.companion_device_setup.xml): an app's CompanionDeviceManager; the dialog of an
 #                       association request is the system app CompanionDeviceManager's, which finds the devices with the
 #                       world's Bluetooth (and Wi-Fi) as any app does
+step restrictions       :2694-2696 RestrictionsManagerService: an app's RestrictionsManager (getSystemService(RESTRICTIONS_SERVICE)
+#                       was null: Chrome's policy loader ended it, hasRestrictionsProvider; Settings' Wi-Fi page under W1 asks it too)
 step mediasession       startOtherServices MediaSessionService
 step mediarouter        :2744-2751 MediaRouterService (MediaProjectionManagerService's constructor registers with it), its systemRunning at "ready" (:3538-3542)
 step biometric          :2754-2787 BiometricService and AuthService (BiometricManager, BiometricPrompt, KeyguardManager's checks);
@@ -210,6 +219,7 @@ step ready              :3107-3474 lock settings ready, boot phases 480-600, Per
 step boot               the first idle of the home activity (ActivityTaskSupervisor.checkFinishBootingLocked): stand-in, no home app
 step desktopidle        AHL: Android's display follows the desktop session (logind IdleHint/LockedHint/PrepareForSleep, org.freedesktop.ScreenSaver)
 #                       and keeps it awake while Android keeps its display on (portal Inhibit, org.freedesktop.ScreenSaver.Inhibit): ahl.DesktopIdle
+step desktopkey         AHL: the desktop is the key of the screen lock: the Secret portal's secret, the lock set once, verified at the start and when the desktop unlocks
 step desktopstate       AHL: the desktop's time zone (timedated), dark theme (Settings portal color-scheme) and language, set through
 #                       TimeManager, UiModeManager and updatePersistentConfiguration as Settings sets them: ahl.DesktopState
 step desktopnotify      AHL: what SystemUI shows of NotificationManagerService and StatusBarManagerService, on the desktop (AHL 8.3 §7, §8):
@@ -228,8 +238,13 @@ step desktopclipboard   AHL: the desktop's clipboard as one more participant in 
 step desktopdrag        AHL: drag and drop between the desktop and the world's windows (the Wayland bridge's wl_data_device): the
 #                       desktop's drag as WindowManager's external drag, an app's drag that leaves its window as the desktop's
 #                       (frameworks-base-0036); text, links, the desktop's files: ahl.DesktopDrag
+step desktopfolders     AHL: the desktop's folders Download, Documents, Pictures, Music and Videos as the shared storage's (device-world.sh, switches of AHL
+#                       Settings): what the desktop changes in them scanned by MediaProvider, as its FUSE daemon learns of changes on
+#                       a device, and all scanned after the boot: ahl.DesktopFolders
 step sessionend         AHL: the world ends with the desktop session (logind PrepareForShutdown under a delay inhibitor, the end of the
 #                       session's Flatpak portal): AOSP's shutdown, no sandbox starts after it: ahl.SessionEnd
+step desktopapp         AHL: AHL's app ID on the session bus, org.freedesktop.Application: the desktop's «Quit» is AOSP's shutdown
+#                       (ahl stop): ahl.DesktopApp
 #
 # Stand-ins (named gaps, draft 7.2 §4): NAME DESCRIPTOR zero:METHODS, then why. The methods of zero: (comma-separated, * for
 # all) are answered without an exception and with zero values, every other one with EX_UNSUPPORTED_OPERATION (draft 7.2 §4:
@@ -241,6 +256,5 @@ standin android.system.suspend.ISystemSuspend/default android.system.suspend.ISy
 standin suspend_control android.system.suspend.ISuspendControlService zero:*   as above
 standin suspend_control_internal android.system.suspend.internal.ISuspendControlServiceInternal zero:*   as above (PowerManagerService's
 #                       enableAutoSuspend waits for it without a time limit, holding its lock)
-standin netd android.net.INetd zero:*   netd as a minimal answer from NetworkManager (draft 7.1 §4), not built yet
-standin netstats android.net.INetworkStatsService zero:registerUsageCallback,noteUidForeground,notifyNetworkStatus,advisePersistThreshold,setStatsProviderWarningAndLimitAsync   NetworkStatsService lives in service-connectivity (C1); StandIns.Netstats
-standin android.service.gatekeeper.IGateKeeperService android.service.gatekeeper.IGateKeeperService zero:getSecureUserId,clearSecureUserId,reportDeviceSetupComplete   no credential of user 0 (gate Keystore)
+standin netd android.net.INetd zero:*   netd as a minimal answer from NetworkManager (draft 7.1 §4), not built yet; StandIns.Netd: the networks ConnectivityService gives it, for ahl_resolv
+standin netstats android.net.INetworkStatsService zero:registerUsageCallback,noteUidForeground,notifyNetworkStatus,advisePersistThreshold,setStatsProviderWarningAndLimitAsync   NetworkStatsService lives in service-connectivity (C1); StandIns.Netstats (its sessions: no recorded traffic, StandIns.NetstatsSession)

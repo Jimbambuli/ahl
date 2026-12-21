@@ -19,6 +19,8 @@
 #    decodes the whole track; its PCM is the same as ffmpeg's with the same decoder library (libfdk_aac) up to the last
 #    AAC frame; the app's AAudio stream reaches the private PipeWire on the app's own node
 #    (android.app.UID, as part devaudio) and the recording of the sink has 440 Hz at a level above silence;
+#  - 12 extractors at once in a process of the app that read all samples: mediaextractor lives on while its session adds
+#    connections, whose threads end joined (a detached one's end is not in its seccomp policy for x86_64);
 #  - every process ends with the broker; the same file plays a second time in the world, and again after a restart of the
 #    world on its data (as the next start of ahl), each time by the same decoder, bit-exact;
 #  - the VA-API helper's codec process (native/vaapi_helper.c: FFmpeg, libva and the GPU's driver) runs only while a codec is
@@ -55,7 +57,7 @@ world() {   # world N: the world on the data of $H (N: its logs' suffix, "" the 
     env -i /system/bin/logcat -b all > '$O'/logcat'$1'.txt 2>&1 &
     for i in $(seq '$(( ${AHL_PART_LIMIT:-180} * 10 ))'); do [ -e '$O'/done ] && break; kill -0 $w || break; sleep 0.1; done
     kill $w; wait $w' > $O/broker$1.log 2>&1 & BW=$!
-  for i in $(seq 1200); do grep -q 'broker: serving /' $O/broker$1.log && break; kill -0 $BW 2>/dev/null || break; sleep 0.1; done
+  . $(dirname $(readlink -f $0))/serving.sh; await_serving $O/broker$1.log $BW
 }
 world_end() {   # the world ends (as ahl's): up to 10 s, under load a killed process takes a while to end (A1-1)
   touch $O/done; for i in $(seq 100); do kill -0 $BW 2>/dev/null || break; sleep 0.1; done
@@ -86,6 +88,10 @@ play() {   # play FILE NAME [VIDEO_CODEC|- [p010]]: libahl_mediaplay.so in a pro
 }
 play $O/a.mp4 play; cp $O/play.txt $O/mediaplay.txt
 play $O/a.mp4 again   # a second time in the same world
+# 12 extractors at once that read all samples: mediaextractor's session adds connections, their threads end joined
+cp $O/a.mp4 $AF/load.mp4; apprun extractload 60 ahl_extractload load.mp4 12; rm -f $AF/load.mp4; sleep 2
+grep -a 'hals: mediaextractor exited' $O/broker.log > $O/extractor-exits.txt
+for t in /proc/[0-9]*/task/*/comm; do [ "$(cat $t 2>/dev/null)" = RpcReaper ] && tr '\0' ' ' < ${t%/task/*}/cmdline 2>/dev/null && echo; done | grep '^media.extractor' > $O/extractor-reaper.txt   # evidence: an RPC thread of it ended, joined
 wait $DUMP; sleep 1; kill $REC; wait $REC 2>/dev/null
 # the hardware decoders (AHL's Codec2 HAL on VA-API, AHL draft 7.3 §7): the HAL logs what its helper decodes; where the
 # machine's VA-API driver decodes H.264, MediaCodec chooses c2.ahl.avc.decoder by type for the file above. For each type the
@@ -166,6 +172,8 @@ chk "media.swcodec registers AOSP's software codecs as the AIDL Codec2 store" "g
 chk "no step failed" "[ -s $O/steps.txt ] && ! grep -q ' FAILED ' $O/steps.txt"
 chk "SchedulingPolicyService (scheduling_policy) is there for mediaserver's ResourceManagerService (requestCpusetBoost)" "grep -qx 'schedulingpolicy ok [0-9]*' $O/steps.txt && ! grep -q 'broker: no service scheduling_policy' $O/broker.log"
 chk "the app is installed and started through PMS and AMS" "grep -q '^Success' $O/install.txt && grep -q 'system zygote: $PKG uid $U seq [0-9]* forked' $O/broker.log"
+chk "mediaextractor serves 12 extractors at once that read all samples, and lives on (no SIGSYS of its seccomp policy when an RPC thread ends)" \
+  "grep -q 'extractload: 12 of 12 extractors read samples' $O/extractload.txt && [ ! -s $O/extractor-exits.txt ] && ! grep -a -q -e 'Fatal signal 31' -e 'blocked syscall' $O/logcat.txt"
 chk "the app's MediaExtractor finds both tracks (in mediaextractor)" "grep -q 'track 0 .*video/avc' $O/mediaplay.txt && grep -q 'track 1 .*audio/mp4a-latm' $O/mediaplay.txt"
 chk "... in their domains: media.swcodec in mediaswcodec (the label its APEX's image gives it), AHL's Codec2 HAL in mediacodec (vendor_file_contexts)" "grep -q 'hals: started media.swcodec .* in u:r:mediaswcodec:s0' $O/broker.log && { [ -z '$VA' ] || grep -q 'hals: started vendor.media.c2-ahl .* in u:r:mediacodec:s0' $O/broker.log; }"
 chk "the Codec2 HAL of AHL is started through its VA-API helper and reports what it decodes" "[ -n '$VA' ] && grep -q 'hals: started vendor.media.c2-ahl (/vendor/bin/hw/ahl_codec2_hal)' $O/broker.log"

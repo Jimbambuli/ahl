@@ -40,7 +40,7 @@ setsid nice -n 19 "${SB[@]}" bash -c 'bash /app/ahl/broker/device-world.sh & w=$
   env -i /system/bin/logcat -b all > '$O'/logcat.txt 2>&1 &
   for i in $(seq '$(( ${AHL_PART_LIMIT:-180} * 10 ))'); do [ -e '$O'/done ] && break; kill -0 $w || break; sleep 0.1; done
   kill $w; wait $w' > $O/broker.log 2>&1 & BW=$!
-for i in $(seq 1200); do grep -q 'broker: serving /' $O/broker.log && break; kill -0 $BW 2>/dev/null || break; sleep 0.1; done
+. $(dirname $(readlink -f $0))/serving.sh; await_serving $O/broker.log $BW
 export AHL_B=$B; . $B/layout.sh; ahl_layout $H
 sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS (Shell: cmd)
 sh package install -S $(stat -c %s $B/hello.apk) < $B/hello.apk > $O/install.txt 2>&1
@@ -55,8 +55,10 @@ grep -rhs 'HELLO on' $H/log $O/logcat.txt > $O/hello.txt
 sh activity start-activity -W -n io.github.jimbambuli.ahl.mod/.Main > $O/start-mod.txt 2>&1   # its checks 1.5 s after onCreate
 for i in $(seq 300); do grep -rqs 'MOD font map' $H/log $O/logcat.txt && break; sleep 0.1; done
 grep -rhs 'MOD font' $H/log $O/logcat.txt > $O/fonts.txt
+grep -rhs 'MOD RO fontmap' $H/log $O/logcat.txt | sort -u > $O/rofd.txt   # the font map as RoFd finds it (AHL 8.3 §15)
+[ -S ${AHL_VIEW}reader/sock ] && echo serving > $O/reader.txt   # the reader (box.sh reader) while the world runs
 # the starter's settings of an app (the shell's config: AMS -> AhlAppConfig's provider -> ahl.app_config)
-timeout 120 bash $B/box.sh am cmd config put io.github.jimbambuli.ahl.hello sdk 34 > $O/config.txt 2>&1
+timeout 120 bash $B/box.sh am cmd config put io.github.jimbambuli.ahl.hello mouse 1 > $O/config.txt 2>&1
 timeout 120 bash $B/box.sh am cmd config get io.github.jimbambuli.ahl.hello >> $O/config.txt 2>&1
 # the stand-ins: installd's app data, a method not implemented, apexservice's partitions
 { readlink $H/broker/user/0/io.github.jimbambuli.ahl.mod; readlink $H/broker/user_de/0/io.github.jimbambuli.ahl.mod; } > $O/data.txt
@@ -79,8 +81,11 @@ chk "ActivityManagerService starts its process through AHL's zygote socket, AOSP
 chk "the activity reaches onResume" "grep -q 'HELLO onResume' $O/hello.txt"
 chk "fonts: the app opens few fonts, all there through the fallback (FontManagerService's map)" "grep -q 'MOD fonts few glyphs true true true true true serif true mono true cjk true' $O/fonts.txt"
 chk "... the system font map is nobody's to write" "grep -q 'MOD font map refused' $O/fonts.txt"
+chk "the reader serves the broker (box.sh reader, AHL 8.3 §15)" "grep -qx serving $O/reader.txt"
+chk "... the broker's read-only shared memory stays so in the app (RoFd): sealed for writing; written, truncated, opened again and written: refused" \
+  "grep -q 'MOD RO fontmap property .* OK\$' $O/rofd.txt && grep -q 'MOD RO fontmap write =e' $O/rofd.txt && grep -q 'MOD RO fontmap ftruncate =e' $O/rofd.txt && grep -q 'MOD RO fontmap reopen-rdwr =e' $O/rofd.txt && grep -q 'MOD RO fontmap reopen-append =e' $O/rofd.txt"
 chk "the app's window has a buffer in SurfaceFlinger" "grep -A1 -E 'Layer \\[[0-9]+\\] .*io.github.jimbambuli.ahl.hello/io.github.jimbambuli.ahl.hello.Main#' $O/sf.txt | grep -qE '^ *visible reason=.*buffer=[0-9]+ frame=[1-9]'"
-chk "an app's settings through the system process' provider (AhlAppConfig, ahl.app_config)" "grep -qx 'sdk=34' $O/config.txt && grep -qx 'label=.*' $O/config.txt"
+chk "an app's settings through the system process' provider (AhlAppConfig, ahl.app_config)" "grep -qx 'mouse=1' $O/config.txt && grep -qx 'label=.*' $O/config.txt"
 chk "installd: an app's data where its sandbox sees it, linked at the services' path" "[ \"\$(cat $O/data.txt)\" = \"$H/apps/io.github.jimbambuli.ahl.mod/ce
 $H/apps/io.github.jimbambuli.ahl.mod/de\" ]"
 chk "... and gone with the app" "grep -q '^Success' $O/uninstall.txt && ! grep -q '^/' $O/uninstall.txt"

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- AHL (io.github.Jimbambuli.AHL): the desktop user's own password confirms a use of a key bound to Android's screen lock
+     (BiometricPrompt's device credential, the broker's ahl.DesktopKey) where the desktop has no fingerprint reader. Each use
+     asks (auth_self, never kept); it grants nothing on the machine. A Flatpak cannot install it: the command ahl with the option setup-auth puts it
+     into /etc/polkit-1/actions (sudo). -->
+<policyconfig>
+  <vendor>AHL</vendor>
+  <vendor_url>https://github.com/Jimbambuli</vendor_url>
+  <action id="io.github.jimbambuli.ahl.confirm-credential">
+    <description>Confirm the use of a key of Android (AHL)</description>
+    <description xml:lang="de">Nutzung eines Android-Schlüssels bestätigen (AHL)</description>
+    <description xml:lang="fr">Confirmer l'utilisation d'une clé d'Android (AHL)</description>
+    <description xml:lang="it">Conferma l'uso di una chiave di Android (AHL)</description>
+    <description xml:lang="es">Confirmar el uso de una clave de Android (AHL)</description>
+    <description xml:lang="nl">Gebruik van een Android-sleutel bevestigen (AHL)</description>
+    <description xml:lang="pl">Potwierdź użycie klucza Androida (AHL)</description>
+    <description xml:lang="cs">Potvrdit použití klíče Androidu (AHL)</description>
+    <description xml:lang="pt_BR">Confirmar o uso de uma chave do Android (AHL)</description>
+    <description xml:lang="ru">Подтвердить использование ключа Android (AHL)</description>
+    <description xml:lang="uk">Підтвердити використання ключа Android (AHL)</description>
+    <description xml:lang="ja">Android の鍵の使用を確認 (AHL)</description>
+    <description xml:lang="zh_CN">确认使用 Android 密钥 (AHL)</description>
+    <message>An Android app asks to use a key or passkey protected by the screen lock. Your password confirms it.</message>
+    <message xml:lang="de">Eine Android-App möchte einen Schlüssel oder Passkey nutzen, den die Bildschirmsperre schützt. Dein Passwort bestätigt das.</message>
+    <message xml:lang="fr">Une app Android veut utiliser une clé ou une clé d'accès protégée par le verrouillage de l'écran. Votre mot de passe le confirme.</message>
+    <message xml:lang="it">Un'app Android chiede di usare una chiave o una passkey protetta dal blocco schermo. La tua password lo conferma.</message>
+    <message xml:lang="es">Una app de Android quiere usar una clave o llave de acceso protegida por el bloqueo de pantalla. Tu contraseña lo confirma.</message>
+    <message xml:lang="nl">Een Android-app wil een sleutel of passkey gebruiken die door de schermvergrendeling wordt beschermd. Je wachtwoord bevestigt dit.</message>
+    <message xml:lang="pl">Aplikacja Androida chce użyć klucza lub klucza dostępu chronionego blokadą ekranu. Twoje hasło to potwierdza.</message>
+    <message xml:lang="cs">Aplikace pro Android chce použít klíč nebo přístupový klíč chráněný zámkem obrazovky. Vaše heslo to potvrdí.</message>
+    <message xml:lang="pt_BR">Um app Android quer usar uma chave ou chave de acesso protegida pelo bloqueio de tela. Sua senha confirma isso.</message>
+    <message xml:lang="ru">Приложение Android хочет использовать ключ или ключ доступа, защищённый блокировкой экрана. Ваш пароль подтверждает это.</message>
+    <message xml:lang="uk">Застосунок Android хоче використати ключ або ключ доступу, захищений блокуванням екрана. Ваш пароль це підтверджує.</message>
+    <message xml:lang="ja">Android アプリが画面ロックで保護された鍵またはパスキーを使おうとしています。パスワードで確認してください。</message>
+    <message xml:lang="zh_CN">Android 应用想要使用受屏幕锁定保护的密钥或通行密钥。请用您的密码确认。</message>
+    <defaults>
+      <allow_any>auth_self</allow_any>
+      <allow_inactive>auth_self</allow_inactive>
+      <allow_active>auth_self</allow_active>
+    </defaults>
+  </action>
+</policyconfig>

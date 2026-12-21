@@ -1,0 +1,10 @@
+# smoke part windowmodemutter: the part windowmode (windowmode.sh) in a test session of GNOME's compositor (mutter --headless)
+group=1
+order=268
+limit=900
+files="appdrive.py mutterseat.py windowmode.sh windowshot.py serving.sh"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-windowmodemutter
+  if ! command -v mutter > /dev/null; then echo "windowmodemutter FAILED (no mutter on this machine)"; failed windowmodemutter; return; fi
+  if guard $O env AHL_TEST_COMPOSITOR=mutter bash $TREE/broker/windowmode.sh $TREE $O > $O.txt 2>&1; then echo "windowmodemutter ok $(( $(date +%s)-T0 )) s ($O)"; else echo "windowmodemutter FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed windowmodemutter; fi
+}

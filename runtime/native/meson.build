@@ -37,6 +37,9 @@ gio = dependency('gio-unix-2.0', required: false)   # testdnd --ft (FileTransfer
 executable('testdnd', 'testdnd.c', proto['xdg-shell'], dependencies: gio.found() ? [wl, gio] : wl,
            c_args: gio.found() ? ['-DWITH_GIO'] : [], install: true)   # W10: a drag source (and target) of the test
 
+# the seat helper: whether the desktop's seat has touch, for the world's feature android.hardware.touchscreen (device-world.sh)
+executable('ahl_seat', 'seat.c', dependencies: wl, install: true)
+
 # W4: a launcher of the desktop that hands out an activation token (xdg-activation-v1), as a menu or dock does
 executable('testlaunch', 'testlaunch.c', proto['xdg-shell'], proto['xdg-activation-v1'], dependencies: wl, install: true)
 
@@ -52,9 +55,11 @@ if vaapi_deps[0].found() and vaapi_deps[1].found() and vaapi_deps[2].found()
 endif
 
 # the camera helper of the camera HAL (aosp/vendor/ahl/hal/camera, protocol ahl_camera.h): the desktop's cameras from PipeWire,
-# the user's consent from the camera portal (GIO), raw frames as JPEG (libjpeg-turbo); not built without them
-camera_deps = [pipewire, dependency('gio-unix-2.0', required: false), dependency('libjpeg', required: false), dependency('threads')]
-if camera_deps[0].found() and camera_deps[1].found() and camera_deps[2].found()
+# the user's consent from the camera portal (GIO), raw frames as JPEG (libjpeg-turbo), the placeholder's picture (pangocairo);
+# not built without them
+camera_deps = [pipewire, dependency('gio-unix-2.0', required: false), dependency('libjpeg', required: false), dependency('pangocairo', required: false),
+               dependency('threads')]
+if camera_deps[0].found() and camera_deps[1].found() and camera_deps[2].found() and camera_deps[3].found()
   executable('ahl_camera', 'camera.c', include_directories: include_directories('../aosp/vendor/ahl/hal/camera'),
              dependencies: camera_deps, install: true)
 endif
@@ -92,4 +97,10 @@ endif
 if camera_deps[1].found()
   executable('ahl_bluetooth', 'bluetooth.c', include_directories: include_directories('../aosp/vendor/ahl/hal/bluetooth'),
              dependencies: camera_deps[1], install: true)
+endif
+
+# the splash screen while the world starts (broker/ahl): GTK 3; not built without it
+gtk3 = dependency('gtk+-3.0', required: false)
+if gtk3.found()
+  executable('ahl_splash', 'splash.c', dependencies: gtk3, install: true)
 endif

@@ -25,8 +25,9 @@ import java.util.zip.ZipOutputStream;
  * activities' own dumps (dumpsys activity PACKAGE: ActivityManagerService asks the app's process, IApplicationThread
  * .dumpActivity, whose View Hierarchy holds no text) with the lines of its log since the snapshot before. When its last
  * process has ended, one zip of it (PACKAGE-TIME.zip) with manifest.json and CONTENTS.txt; the folder goes. The layout is
- * apk-starter-debug's, whose rules for personal data apply (its sanitize.py: home, user, host, secrets, e-mail, IP and MAC
+ * ahl-debug's, whose rules for personal data apply (its sanitize.py: home, user, host, secrets, e-mail, IP and MAC
  * addresses); "full" keeps everything (the name ends in -FULL). The newest 5 of an app are kept, at most 200 MB of all.
+ * The error report of AHL Settings (report()) is a zip of the same format and with the same rules, made at once.
  */
 final class Recording {
     static final int KEEP = 5, MAX_SNAPSHOTS = 50;
@@ -41,10 +42,11 @@ final class Recording {
 
     private Recording(String pkg, int uid, boolean full) {
         this.pkg = pkg; this.uid = uid; this.full = full;
-        log = D.logFile(pkg);
+        log = D.logPath(pkg);
         logPos = log.length();
-        dir = new File(root(), pkg + "-" + new java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.ROOT).format(new java.util.Date()) + (full ? "-FULL" : ""));
+        dir = new File(root(), pkg + "-" + now() + (full ? "-FULL" : ""));
     }
+    private static String now() { return new java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.ROOT).format(new java.util.Date()); }
     static File root() { return new File(System.getenv("AHL_LOG"), "debug"); }
 
     static void start() throws android.os.RemoteException {
@@ -65,7 +67,7 @@ final class Recording {
             handler.post(() -> {
                 if (RUNNING.containsKey(packageUid)) return;
                 Recording r = new Recording(packageName, packageUid, "full".equals(how));
-                if (!r.dir.mkdirs()) { D.log("broker: recording " + r.dir + " not made"); return; }
+                if (!r.dir.mkdirs()) { D.warn("broker: recording " + r.dir + " not made"); return; }
                 RUNNING.put(packageUid, r);
                 D.log("broker: recording " + r.dir);
             });
@@ -81,7 +83,7 @@ final class Recording {
             handler.post(() -> {
                 Recording r = RUNNING.remove(u);
                 if (r == null) return;
-                try { r.finish(); } catch (IOException | RuntimeException e) { D.log("broker: recording " + r.dir + ": " + e); }
+                try { r.finish(); } catch (IOException | RuntimeException e) { D.warn("broker: recording " + r.dir + ": " + e); }
             });
         }
     }
@@ -107,7 +109,7 @@ final class Recording {
             log(new File(d, "log.txt"));
             steps.add(name);
             D.log("broker: recording " + dir.getName() + ": " + name);
-        } catch (IOException | android.os.RemoteException | RuntimeException e) { D.log("broker: recording " + dir + ": " + e); }
+        } catch (IOException | android.os.RemoteException | RuntimeException e) { D.warn("broker: recording " + dir + ": " + e); }
     }
 
     /** The app's log since the last time. */
@@ -127,16 +129,11 @@ final class Recording {
 
     private void finish() throws IOException {
         log(new File(dir, "log-end.txt"));
-        String version = "";
-        try { version = String.valueOf(SystemServices.ctx.getPackageManager().getPackageInfo(pkg, 0).versionName).replaceAll("[\"\\\\]", "_"); }
-        catch (android.content.pm.PackageManager.NameNotFoundException e) { /* removed meanwhile */ }
-        Files.write(new File(dir, "manifest.json").toPath(), ("{\"format\": \"apk-starter-debug/1\", \"target\": \"ahl\", \"package\": \"" + pkg
-                + "\", \"version\": \"" + version + "\", \"recorded\": \"" + dir.getName() + "\", \"full\": " + full
-                + ", \"steps\": [" + (steps.isEmpty() ? "" : "\"" + String.join("\", \"", steps) + "\"") + "]}\n").getBytes(StandardCharsets.UTF_8));
+        Files.write(new File(dir, "manifest.json").toPath(), manifest(pkg, dir.getName(), full, steps).getBytes(StandardCharsets.UTF_8));
         StringBuilder c = new StringBuilder("Recording of " + pkg + " by AHL\n\nNN-ACTIVITY/activity.txt  its activities' own dumps (View Hierarchy: no text)\n"
                 + "NN-ACTIVITY/log.txt       the app's log until then; log-end.txt: the rest\n\n");
         if (full) c.append("NOTHING WAS REMOVED: do not pass it on.\n");
-        else { c.append("Removed (number of places):\n"); for (Map.Entry<String, Integer> e : removed.entrySet()) c.append("  ").append(e.getKey()).append(": ").append(e.getValue()).append('\n'); }
+        else removedList(c);
         Files.write(new File(dir, "CONTENTS.txt").toPath(), c.toString().getBytes(StandardCharsets.UTF_8));
         File zip = new File(dir.getPath() + ".zip");
         try (ZipOutputStream z = new ZipOutputStream(new FileOutputStream(zip)); java.util.stream.Stream<java.nio.file.Path> w = Files.walk(dir.toPath())) {
@@ -157,7 +154,121 @@ final class Recording {
         }
     }
 
-    // ---- personal data (apk-starter-debug's sanitize.py)
+    private static String manifest(String pkg, String name, boolean full, List<String> steps) {
+        String version = "";
+        try { version = String.valueOf(SystemServices.ctx.getPackageManager().getPackageInfo(pkg, 0).versionName).replaceAll("[\"\\\\]", "_"); }
+        catch (android.content.pm.PackageManager.NameNotFoundException e) { /* removed meanwhile, or the world's report */ }
+        return "{\"format\": \"ahl-debug/1\", \"target\": \"ahl\", \"package\": \"" + pkg
+                + "\", \"version\": \"" + version + "\", \"recorded\": \"" + name + "\", \"full\": " + full
+                + ", \"steps\": [" + (steps.isEmpty() ? "" : "\"" + String.join("\", \"", steps) + "\"") + "]}\n";
+    }
+    private void removedList(StringBuilder c) {
+        c.append("Removed (number of places):\n");
+        for (Map.Entry<String, Integer> e : removed.entrySet()) c.append("  ").append(e.getKey()).append(": ").append(e.getValue()).append('\n');
+    }
+
+    // ---- the error report (AHL Settings' page Troubleshooting, AppConfig "report")
+
+    /** The error report of the app pkg (null: of the world alone) as a zip of the recordings' format (manifest.json,
+     *  CONTENTS.txt), without personal data (text()): the versions and the self-test's reports and limits, the system's
+     *  features, the app's package and permissions, its log (the last 2 MB), the broker's log, and its crashes and hangs as
+     *  ActivityManagerService and DropBoxManagerService keep them (ApplicationExitInfo; data_app_crash, data_app_anr,
+     *  data_app_native_crash with the stack, the tombstone of a native crash), with the world's own (system_server_*) */
+    static byte[] report(String pkg) throws IOException {
+        String name = (pkg == null ? "ahl" : pkg) + "-" + now() + "-report";
+        Recording r = new Recording(pkg == null ? "ahl" : pkg, 0, false);
+        android.content.Context ctx = SystemServices.ctx;
+        android.content.pm.PackageManager pm = ctx.getPackageManager();
+        Map<String, String> files = new java.util.LinkedHashMap<>();
+        StringBuilder v = new StringBuilder("fingerprint ").append(android.os.Build.FINGERPRINT).append('\n');
+        v.append("security patch ").append(android.os.Build.VERSION.SECURITY_PATCH).append('\n');
+        try (java.io.BufferedReader b = new java.io.BufferedReader(new java.io.InputStreamReader(
+                new ProcessBuilder("/system/bin/getprop").redirectErrorStream(true).start().getInputStream()))) {
+            for (String l; (l = b.readLine()) != null; ) if (l.startsWith("[ro.ahl.")) v.append(l).append('\n');
+        }
+        v.append("limits ").append(AppConfig.limits(pm)).append('\n');
+        files.put("versions.txt", v.toString());
+        StringBuilder f = new StringBuilder();
+        for (android.content.pm.FeatureInfo i : pm.getSystemAvailableFeatures())
+            f.append(i.name != null ? i.name + (i.version != 0 ? " " + i.version : "") : "opengles " + i.getGlEsVersion()).append('\n');
+        files.put("features.txt", f.toString());
+        if (pkg != null) {
+            StringBuilder a = new StringBuilder();
+            try {
+                android.content.pm.PackageInfo p = pm.getPackageInfo(pkg, android.content.pm.PackageManager.GET_PERMISSIONS);
+                a.append(pkg).append(' ').append(p.versionName).append(" (").append(p.getLongVersionCode()).append(")\n")
+                 .append("target sdk ").append(p.applicationInfo.targetSdkVersion).append(", min sdk ").append(p.applicationInfo.minSdkVersion)
+                 .append(", abi ").append(p.applicationInfo.primaryCpuAbi).append(", debuggable ")
+                 .append((p.applicationInfo.flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0).append('\n');
+                if (p.requestedPermissions != null) for (int i = 0; i < p.requestedPermissions.length; i++)
+                    a.append(p.requestedPermissions[i]).append((p.requestedPermissionsFlags[i] & android.content.pm.PackageInfo.REQUESTED_PERMISSION_GRANTED) != 0 ? " granted" : "").append('\n');
+            } catch (android.content.pm.PackageManager.NameNotFoundException e) { a.append(pkg).append(": not installed\n"); }
+            files.put("app.txt", a.toString());
+            files.put("log.txt", r.text(tail(D.logPath(pkg), 2 << 20)));
+            File before = new File(D.logPath(pkg) + ".1");   // the run before (ahl: newlog), or the part of this one before 4 MB
+            if (before.exists()) files.put("log.1.txt", r.text(tail(before, 2 << 20)));
+        } else {
+            StringBuilder a = new StringBuilder();
+            for (android.content.pm.PackageInfo p : pm.getInstalledPackages(0))
+                if (p.applicationInfo != null && (p.applicationInfo.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) == 0)
+                    a.append(p.packageName).append(' ').append(p.versionName).append(" (").append(p.getLongVersionCode()).append(")\n");
+            files.put("apps.txt", a.toString());
+        }
+        files.put("broker-log.txt", r.text(tail(new File(System.getenv("AHL_LOG"), "broker.log"), 2 << 20)));
+        files.put("crashes.txt", r.text(crashes(ctx, pkg)));
+        StringBuilder c = new StringBuilder("Error report of " + (pkg == null ? "the world" : pkg) + " by AHL\n\n");
+        for (String n : files.keySet()) c.append(n).append('\n');
+        c.append('\n');
+        r.removedList(c);
+        files.put("CONTENTS.txt", c.toString());
+        files.put("manifest.json", manifest(r.pkg, name, false, java.util.Collections.emptyList()));
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        try (ZipOutputStream z = new ZipOutputStream(out)) {
+            for (Map.Entry<String, String> e : files.entrySet()) {
+                z.putNextEntry(new ZipEntry(name + "/" + e.getKey()));
+                z.write(e.getValue().getBytes(StandardCharsets.UTF_8));
+            }
+        }
+        return out.toByteArray();
+    }
+
+    /** the end of a file, at most max bytes from a line's start */
+    static String tail(File f, int max) throws IOException {
+        if (!f.exists()) return "";
+        try (RandomAccessFile a = new RandomAccessFile(f, "r")) {
+            long from = Math.max(0, a.length() - max);
+            byte[] b = new byte[(int) (a.length() - from)];
+            a.seek(from); a.readFully(b);
+            String s = new String(b, StandardCharsets.UTF_8);
+            int nl = from > 0 ? s.indexOf('\n') : -1;
+            return nl >= 0 ? s.substring(nl + 1) : s;
+        }
+    }
+
+    /** the crashes and hangs of pkg (null: the world's) the system kept: ApplicationExitInfo, then DropBox' entries */
+    private static String crashes(android.content.Context ctx, String pkg) {
+        StringBuilder b = new StringBuilder();
+        if (pkg != null) {
+            b.append("# exits (ActivityManager.getHistoricalProcessExitReasons)\n");
+            for (android.app.ApplicationExitInfo e : ctx.getSystemService(android.app.ActivityManager.class).getHistoricalProcessExitReasons(pkg, 0, 50))
+                b.append(e).append('\n');
+        }
+        android.os.DropBoxManager db = ctx.getSystemService(android.os.DropBoxManager.class);
+        String[] tags = pkg != null ? new String[] {"data_app_crash", "data_app_anr", "data_app_native_crash"}
+                : new String[] {"system_server_crash", "system_server_anr", "system_server_native_crash", "system_server_wtf", "SYSTEM_TOMBSTONE"};
+        for (String tag : tags) {
+            long t = 0;
+            for (android.os.DropBoxManager.Entry e; (e = db.getNextEntry(tag, t)) != null; e.close()) {
+                t = e.getTimeMillis();
+                String s = e.getText(256 << 10);
+                if (s == null || pkg != null && !s.contains("\nPackage: " + pkg + " v")) continue;   // (AMS' header: a line per package)
+                b.append("\n# ").append(tag).append(' ').append(new java.util.Date(t)).append('\n').append(s).append('\n');
+            }
+        }
+        return b.toString();
+    }
+
+    // ---- personal data (ahl-debug's sanitize.py)
 
     private static final Pattern SECRET = Pattern.compile("(?i)\\b(authorization|cookie|set-cookie|bearer)(\\s*[:=]?\\s+)[^\\s\"']{6,}"
             + "|(?<![\\w.-])(token|access_token|password|passwd|secret|api_?key|session_?id|sid|auth)=([^&\\s\"'<>;]+)");

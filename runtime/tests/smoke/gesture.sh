@@ -47,7 +47,7 @@ setsid nice -n 19 "${SB[@]}" bash -c 'bash /app/ahl/broker/device-world.sh & w=$
   env -i /system/bin/logcat -b all > '$O'/logcat.txt 2>&1 &
   for i in $(seq 1800); do [ -e '$O'/done ] && break; kill -0 $w || break; sleep 0.1; done
   kill $w; wait $w' > $O/broker.log 2>&1 & BW=$!
-for i in $(seq 1200); do grep -q 'broker: serving /' $O/broker.log && break; kill -0 $BW 2>/dev/null || break; sleep 0.1; done
+. $(dirname $(readlink -f $0))/serving.sh; await_serving $O/broker.log $BW
 export AHL_B=$B; . $B/layout.sh; ahl_layout $H
 sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS
 shell() { timeout 120 bash $B/box.sh am cmd "$@"; }    # the shell's own commands (config, start)

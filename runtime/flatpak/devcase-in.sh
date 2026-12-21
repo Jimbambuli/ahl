@@ -1,7 +1,8 @@
 # devcase-in.sh O HOME CASE: (inside the Flatpak's main sandbox, devcase.sh) the device-ART broker as ahl starts it (device-world.sh),
 # the world's log, then the steps of CASE through the shell (box.sh am: its own portal sub-sandbox); then every process ends
-O=$1; export AHL_TREE=/app/ahl AHL_HOME=$2; C=$3; B=/app/ahl/broker; A=$O/apk   # A: the test apps (devcase.sh)
-case $C in starter|update*|setup*|dnd|location) ;; *) export AHL_STARTER_APK=$A/ststarter.apk;; esac   # the starter app: its stand-in, as the smoke parts (cases starter, update, setup, dnd, location: the real one; location: its network provider)
+O=$1; export AHL_TREE=/app/ahl AHL_HOME=$2 AHL_LOGS=verbose; C=$3; B=/app/ahl/broker; A=$O/apk   # A: the test apps (devcase.sh)
+case $C in splash*) ;; *) export AHL_SPLASH=0;; esac   # ahl's splash screen only in its case
+case $C in starter|update*|setup*|dnd|location|splash) ;; *) export AHL_STARTER_APK=$A/ststarter.apk;; esac   # the starter app: its stand-in, as the smoke parts (cases starter, update, setup, dnd, location: the real one; location: its network provider)
 case $C in starter|setupneg) [ -f $A/starter.apk ] && export AHL_STARTER_APK=$A/starter.apk;; esac   # another real one (FP_STARTER_APK)
 # devall, crash: the world as the user starts it, ahl in the Flatpak with its own data directory (its default,
 # ~/.var/app/ID/sandbox: HOME, layout.sh)
@@ -12,6 +13,23 @@ if [ "$C" = crash ]; then D=$2; unset AHL_HOME   # ahl's default; devcase.sh kil
   timeout 120 ahl list > $O/list1.txt 2>&1; echo "list1 rc $?" >> $O/crash.txt
   echo "brokers ${P0:-0} $(bpid) $([ "$S0" != "$(stat -c %i $D/log/broker.log)" ] && echo different || echo same)" >> $O/crash.txt
   timeout 60 ahl stop > $O/stop.txt 2>&1; echo "stop rc $?" >> $O/stop.txt; sleep 2
+  cp $D/log/broker.log $O/broker.log 2>/dev/null; cp -r $D/log $O/ 2>/dev/null; exit 0
+fi
+# splash: the starter as its desktop entry starts it (devcase.sh: another instance, flatpak run ... ahl --uri %u PACKAGE
+# without a link, once OUTDIR/start-want is there) while no world runs, then here while it runs (devcase.sh watches the
+# splash screens: OUTDIR/phase names the start); quit: the world, then the desktop's «Quit» (devcase.sh, once
+# OUTDIR/quit-want is there), until the broker has ended
+if [ "$C" = splash ]; then D=$2; unset AHL_SPLASH AHL_HOME
+  touch $O/start-want; for i in $(seq 1800); do [ -e $O/start-done ] && break; sleep 0.1; done
+  sleep 1; echo phase2 > $O/phase; timeout 120 ahl --uri io.github.jimbambuli.ahl.settings > $O/start2.txt 2>&1; echo "rc $?" >> $O/start2.txt; sleep 1
+  timeout 60 ahl stop > $O/stop.txt 2>&1; echo "stop rc $?" >> $O/stop.txt; sleep 2; touch $O/splash-stop
+  cp $D/log/broker.log $O/broker.log 2>/dev/null; cp -r $D/log $O/ 2>/dev/null; cp /app/ahl/broker/system-services.txt $O/; exit 0
+fi
+if [ "$C" = quit ]; then D=$2; unset AHL_HOME
+  t0=$(date +%s); timeout 120 ahl boot > $O/boot.txt 2>&1; echo "boot rc $? $(( $(date +%s)-t0 )) s" >> $O/boot.txt
+  touch $O/quit-want; for i in $(seq 600); do [ -e $O/quit-done ] && break; sleep 0.1; done
+  for i in $(seq 300); do flock -n $D/broker.lock true && break; sleep 0.1; done
+  flock -n $D/broker.lock true && echo ended > $O/quit-end.txt || echo "still running" > $O/quit-end.txt; sleep 2
   cp $D/log/broker.log $O/broker.log 2>/dev/null; cp -r $D/log $O/ 2>/dev/null; exit 0
 fi
 if [ "$C" = devall ]; then D=$2; unset AHL_HOME   # ahl's default
@@ -27,6 +45,20 @@ if [ "$C" = docfile ]; then unset AHL_HOME; D=$2
   timeout 120 ahl install $A/st.apk > $O/install-st.txt 2>&1
   touch $O/docfile-want; for i in $(seq 1200); do [ -e $O/docfile-done ] && break; sleep 0.1; done
   for i in $(seq 100); do grep -qs 'ST file other' $D/log/io.github.jimbambuli.ahl.st.log && break; sleep 0.1; done
+  timeout 60 ahl stop > $O/stop.txt 2>&1; echo "stop rc $?" >> $O/stop.txt; sleep 2
+  cp $D/log/broker.log $O/broker.log 2>/dev/null; cp -r $D/log $O/ 2>/dev/null; exit 0
+fi
+# open: the world as the user starts it (ahl boot), the app open installed (its entry offered to the portal); then the portal's
+# command of its entry in a second instance of the Flatpak (devcase.sh, once OUTDIR/open-want is there) opens a PDF and a text
+# with it; then it is uninstalled
+if [ "$C" = open ]; then unset AHL_HOME; D=$2; L=$D/log/io.github.jimbambuli.ahl.open.log
+  t0=$(date +%s); timeout 120 ahl boot > $O/boot.txt 2>&1; echo "boot rc $? $(( $(date +%s)-t0 )) s" >> $O/boot.txt
+  timeout 120 ahl install $A/open.apk > $O/install-open.txt 2>&1
+  for i in $(seq 200); do grep -qs '^Install ' $O/launcher.log && break; sleep 0.1; done
+  touch $O/open-want; for i in $(seq 2400); do [ -e $O/open-done ] && break; sleep 0.1; done
+  for i in $(seq 100); do grep -qs 'OT edit written\|OT edit error' $L && break; sleep 0.1; done
+  timeout 60 ahl uninstall io.github.jimbambuli.ahl.open > $O/uninstall.txt 2>&1
+  for i in $(seq 100); do grep -qs '^Uninstall ' $O/launcher.log && break; sleep 0.1; done
   timeout 60 ahl stop > $O/stop.txt 2>&1; echo "stop rc $?" >> $O/stop.txt; sleep 2
   cp $D/log/broker.log $O/broker.log 2>/dev/null; cp -r $D/log $O/ 2>/dev/null; exit 0
 fi
@@ -72,7 +104,7 @@ fi
 # setup, setupneg: the world as the user starts it, ahl in the Flatpak (the broker an instance of its own), then the
 # starter app's setups of Aurora Store and microG (tests/probes/setup/setupcheck.sh); ahl stop ends it
 if [ "$C" = setup ] || [ "$C" = setupneg ]; then
-  VD=$O/viewdump.py SDATA=$AHL_HOME/apps/io.github.jimbambuli.ahl.settings/ce BLOG=$AHL_HOME/log/broker.log GPKG=$(cat $O/gpkg) GAPP=; [ -f $A/gapp.apk ] && GAPP=$A/gapp.apk
+  VD=$O/viewdump.py SDATA=$AHL_HOME/apps/io.github.jimbambuli.ahl.settings/ce BLOG=$AHL_HOME/log/broker.log GPKG=$(cat $O/gpkg) SETUP_AURORA_UI=$(cat $O/auroraui 2>/dev/null) GAPP=; [ -f $A/gapp.apk ] && GAPP=$A/gapp.apk
   cli() { timeout 120 ahl "$@"; }; sh() { cli shell cmd "$@"; }; dsys() { timeout 60 ahl shell dumpsys "$@"; }
   alog() { cat $AHL_HOME/log/$1.log $AHL_HOME/log/$1.*.log 2>/dev/null; }
   sshot() { echo $1 > $O/shot-name; mv $O/shot-name $O/shot-want; for i in $(seq 100); do [ -e $O/shot-want ] || break; sleep 0.1; done; }
@@ -82,16 +114,18 @@ if [ "$C" = setup ] || [ "$C" = setupneg ]; then
   cp $AHL_HOME/log/broker.log $O/broker.log 2>/dev/null; cp -r $AHL_HOME/log $O/ 2>/dev/null; exit 0
 fi
 world() {   # world [N]: the broker as ahl starts it, its log and the world's log (N: their suffix), until it serves
+  local t0=$(date +%s%N)
   bash $B/device-world.sh > $O/broker$1.log 2>&1 & w=$!
   for i in $(seq 300); do [ -S /dev/socket/logdr ] && break; sleep 0.1; done
   env -i /system/bin/logcat -b all > $O/logcat$1.txt 2>&1 &
-  for i in $(seq 1200); do grep -q 'broker: serving /' $O/broker$1.log && break; kill -0 $w || break; sleep 0.1; done
+  . $(dirname $(readlink -f $0))/serving.sh; await_serving $O/broker$1.log $w
+  echo "world$1 serving after $(( ($(date +%s%N) - t0) / 1000000 )) ms, load $(cut -d' ' -f1 /proc/loadavg), niceness $(awk '{print $19}' /proc/$$/stat)" >> $O/world-times.txt
 }
 world_end() {   # the world's processes: the broker ends, device-world.sh ends the sandbox as with ahl
   # a world whose data the next start reads ends as ahl stop ends it: AOSP's shutdown (ShutdownThread), whose services
   # write what they keep in memory first (the runtime permissions: Settings writes them up to 2 s after a change; 17.12.: case
   # bt, its app's permissions granted at the install, the world ended 1 s later, gone at the next start)
-  case $C in bt|gamepad|sensors|phone|fprint|keep|entries|camdialog|update|update2)
+  case $C in bt|gamepad|sensors|phone|fprint|deskkey|keep|entries|camdialog|update|update2)
     timeout 30 bash $B/box.sh am shutdown > $O/shutdown$WS.txt 2>&1; echo "shutdown rc $?" >> $O/shutdown$WS.txt
     for i in $(seq 250); do kill -0 $w 2> /dev/null || break; sleep 0.1; done;; esac
   kill $(cat /proc/$w/task/$w/children) 2> /dev/null
@@ -99,10 +133,10 @@ world_end() {   # the world's processes: the broker ends, device-world.sh ends t
 }
 # keep2: the second start of case keep (devcase.sh runs the Flatpak again: the world's end ends this shell), its own logs
 # update2, update3: the starts of case update after the Flatpak's update and once more (devcase.sh)
-WS=; case $C in keep2|update2|entries2|gamepad2|sensors2|magnet2|phone2|fprint2|bt2|camdialog2|idleend2) WS=2;; update3) WS=3;; esac
+WS=; case $C in keep2|update2|entries2|gamepad2|sensors2|magnet2|phone2|fprint2|deskkey2|bt2|camdialog2|idleend2) WS=2;; update3) WS=3;; esac
 case $C in magnet*) export SENSORFW_SOCKET_PATH=$O/sensord.sock;; esac   # the fake SensorFW's data socket (devcase.sh), not the machine's /run/sensord.sock
 case $C in entries*) export AHL_DESKTOP_DATA=portal;; esac   # as ahl in a Flatpak: the DynamicLauncher portal (devcase.sh: a fake one)
-[ "$C" = fds ] && export AHL_BOX_TRACE=1   # fds: every portal call of box.sh in the roles' logs (devcase.sh counts them)
+{ [ "$C" = fds ] || [ "$C" = folders ]; } && export AHL_BOX_TRACE=1   # fds, folders: every portal call of box.sh in the roles' logs (devcase.sh counts them)
 [ $C = idleend2 ] && ( . $B/layout.sh; ahl_layout $AHL_HOME; ls -A $AHL_RUN/sock $AHL_SHELL ) > $O/sockets.txt 2>&1   # what the world before left
 world $WS
 . $B/layout.sh; ahl_layout $AHL_HOME   # the shell finds the layout as ahl gives it
@@ -268,6 +302,24 @@ case $C in
     sh activity start-activity -W -n io.github.jimbambuli.ahl.dev/.Main --es url biocaps,1000,bioweak >> $O/start.txt 2>&1   # BiometricPrompt after 1 s: the app on top
     for i in $(seq 300); do grep -qs 'DEV bio error ' $O/logcat.txt && break; sleep 0.1; done
     grep -ah 'DEV ' $O/logcat.txt | sed 's/.*\(DEV .*\)/\1/' > $O/app.txt; cp $O/fprintfake.log $O/fprintfake-1.log;;
+  deskkey)   # the lock as the desktop's key (devcase.sh: the fakes); BiometricPrompt's device credential: polkit's check, the fake agent's yes (OUTDIR/key.ctl)
+    P=io.github.jimbambuli.ahl.dev; L=$O/logcat.txt
+    for i in $(seq 300); do grep -aq 'desktop key: the screen lock of user 0' $O/broker.log && break; sleep 0.1; done
+    sh package install -S $(stat -c %s $A/dev.apk) < $A/dev.apk >> $O/install.txt 2>&1
+    n=$(grep -c '^polkit CheckAuthorization' $O/keyfake.log)
+    sh activity start-activity -W -f 0x18000000 -n $P/.Main --es url keystate,keymake,keyprompt >> $O/start.txt 2>&1
+    for i in $(seq 300); do [ $(grep -c '^polkit CheckAuthorization' $O/keyfake.log) -gt $n ] && break; sleep 0.1; done
+    echo "pkreply yes" > $O/key.ctl
+    for i in $(seq 300); do grep -aqE 'DEV key prompt (op|error)' $L && break; sleep 0.1; done
+    timeout 60 bash $B/box.sh am config desktopkey - 2>&1 | grep -E '^(state|code)=' > $O/key1.txt
+    grep -ah 'DEV ' $L | sed 's/.*\(DEV .*\)/\1/' > $O/app.txt;;
+  deskkey2)   # the same data, another keyring's secret: the recovery code (key1.txt) in its window at the app's start
+    P=io.github.jimbambuli.ahl.dev; CODE=$(sed -n 's/^code=//p' $O/key1.txt)
+    timeout 200 bash $B/box.sh am cmd start $P -- --es url keystate > $O/start2.txt 2>&1 & SS=$!
+    for i in $(seq 600); do timeout 30 bash $B/box.sh am cmd dumpsys activity activities 2>/dev/null | grep -q 'mCurrentFocus=.*DesktopKeyguardRecovery' && { echo "recovery ok" >> $O/steps2.txt; break; }; sleep 0.1; done
+    sleep 1; sh input text "$CODE" >> $O/drive2.txt 2>&1; sh input keyevent ENTER >> $O/drive2.txt 2>&1
+    wait $SS; echo "rc=$?" >> $O/start2.txt
+    timeout 60 bash $B/box.sh am config desktopkey - 2>&1 | grep -E '^(state|code)=' > $O/key2.txt;;
   fprint2)   # the next start, with the manifest's rights: the desktop's fingers, then FingerprintManager: a match (the fake's control OUTDIR/fprint.ctl)
     L=$O/logcat2.txt; lwait() { for i in $(seq $(( $2 * 10 ))); do grep -aqE "$1" $L && return 0; sleep 0.1; done; return 1; }
     P=io.github.jimbambuli.ahl.dev
@@ -325,8 +377,8 @@ case $C in
     sh activity start-activity -W -n io.github.jimbambuli.ahl.systest/.Main --es io.github.jimbambuli.ahl.steps keep > $O/start2.txt 2>&1
     for i in $(seq 600); do grep -qs 'SYS done' $O/logcat2.txt && break; sleep 0.1; done
     grep -h 'SYS ' $O/logcat2.txt > $O/app2.txt;;
-  camera|camdialog|camdialog2)   # camtest (tests/smoke/cam.sh). camera: the camera listed, a stream refused by the portal, a stream allowed (devcase.sh: the test
-    # camera, the fake portal). camdialog: the same with the desktop's own portal and dialog (devcase.sh: denied, refused again, reset, allowed), camdialog2: the next start
+  camera|camdialog|camdialog2)   # camtest (tests/smoke/cam.sh). camera: the placeholder listed and streamed, then the camera listed, a stream refused by the
+    # portal, a stream allowed (devcase.sh: the test camera once asked for, the fake portal). camdialog: the same with the desktop's own portal and dialog (devcase.sh: denied, refused again, reset, allowed), camdialog2: the next start
     K=io.github.jimbambuli.ahl.camtest
     camrun() {   # camrun NAME [INTENT-ARGS]: the app started anew, its lines of this run in OUTDIR/app-NAME.txt when it is done, the portal's calls or dialogs so far
       local n=$1 b=$(grep -c . $O/logcat$WS.txt); shift
@@ -338,7 +390,9 @@ case $C in
     else
       sh package install -S $(stat -c %s $A/camtest.apk) < $A/camtest.apk > $O/install.txt 2>&1
       sh package grant $K android.permission.CAMERA > $O/grant.txt 2>&1   # the user's decision in the Android world
-      if [ $C = camera ]; then camrun list --es mode list; camrun refused; camrun refused2; camrun allowed
+      if [ $C = camera ]; then camrun ph-list --es mode list; camrun placeholder
+        : > $O/cam-want; for i in $(seq 150); do [ -e $O/cam-done ] && break; sleep 0.1; done; sleep 1   # the test camera (devcase.sh)
+        camrun list --es mode list; camrun refused; camrun refused2; camrun allowed
         # the pids of cameraserver's clients (tests/smoke/campid.sh): camtest2, another uid
         sh package install -S $(stat -c %s $A/camtest2.apk) < $A/camtest2.apk >> $O/install.txt 2>&1; sh package grant ${K}2 android.permission.CAMERA >> $O/grant.txt 2>&1
         b=$(grep -c . $O/logcat$WS.txt); . $O/campid.sh; campid_steps $O; tail -n +$((b + 1)) $O/logcat$WS.txt | grep 'CAM ' | sed 's/.*\(CAM .*\)/\1/' > $O/campid-app.txt
@@ -389,6 +443,9 @@ case $C in
     ns() { cat $AHL_LOG/io.github.jimbambuli.ahl.isoshare*.log 2> /dev/null | grep -a 'NSP ' | sed 's/.*NSP /NSP /'; }   # their lines (their logs)
     for i in $(seq 300); do [ $(ns | grep -c '^NSP done mark') -ge 2 ] && break; sleep 0.1; done
     { grep -h 'WEB ' $O/logcat.txt; ns; } > $O/app.txt
+    # where the shared user id's packages have their data (box.sh appzygote: in the root of their sandbox, ce, de, prof links there)
+    for p in isoshare isoshare2; do for k in ce de prof; do f=$AHL_APPS/io.github.jimbambuli.ahl.$p/$k; r=$(readlink -f $f)
+      echo "$p $k $([ -L $f ] && echo link || echo none) ${r#$AHL_APPS/} $([ -d $r ] && [ ! -L $r ] && echo dir || echo none)"; done; done > $O/shared-data.txt
     sh package list packages > /dev/null 2> $O/shell-trace.txt   # the shell's sandbox, its call traced (devcase.sh)
     # idmap2d's sandbox (its /data/resource-cache): an overlay of hello installed
     for p in hello hellooverlay; do sh package install -S $(stat -c %s $A/$p.apk) < $A/$p.apk >> $O/install.txt 2>&1; done
@@ -407,7 +464,10 @@ case $C in
     task() { grep -oE "hwc3-wayland: task [0-9]+: app $1 " $O/logcat.txt | head -1 | awk '{print $3}' | tr -d :; }
     shown() { for i in $(seq 300); do t=$(task $1); [ -n "$t" ] && grep -qsE "hwc3-wayland: -> broker: shown $t\$" $O/logcat.txt && break; sleep 0.1; done; }
     app $A/gamepad.apk io.github.jimbambuli.ahl.gamepad; shown io.github.jimbambuli.ahl.gamepad
-    app $A/hello.apk io.github.jimbambuli.ahl.hello; shown io.github.jimbambuli.ahl.hello
+    # hello with the window bar back (the user's choice): the world's caption; gamepad has the default (system)
+    sh package install -S $(stat -c %s $A/hello.apk) < $A/hello.apk >> $O/install.txt 2>&1
+    timeout 60 bash $B/box.sh am cmd config put io.github.jimbambuli.ahl.hello bar back > $O/bar.txt 2>&1
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.hello/.Main >> $O/start.txt 2>&1; shown io.github.jimbambuli.ahl.hello
     t=$(task io.github.jimbambuli.ahl.gamepad)
     sh activity task resize $t 0 0 600 700 > $O/resize.txt 2>&1
     for i in $(seq 100); do grep -qsE "hwc3-wayland: task $t at 0,0 600x700" $O/logcat.txt && break; sleep 0.1; done
@@ -438,6 +498,21 @@ case $C in
       --es io.github.jimbambuli.ahl.url http://127.0.0.1:$(cat $O/port)/file.txt > $O/start.txt 2>&1
     for i in $(seq 1200); do grep -qsE 'SYS download (content|FAILED|row)' $O/logcat.txt && break; sleep 0.1; done
     grep -h 'SYS ' $O/logcat.txt > $O/app.txt; cat $AHL_STORE/0/Download/ahl-download.txt > $O/dl-file.txt 2>&1;;
+  folders)   # the desktop's Download, Documents, Pictures, Music and Videos (the case's own, devcase.sh: user-dirs.dirs of its home) as the world's
+    for f in Download Documents Pictures Music Movies; do readlink $AHL_STORE/0/$f; done > $O/links.txt 2>&1
+    for a in systest files files2; do sh package install -S $(stat -c %s $A/$a.apk) < $A/$a.apk >> $O/install.txt 2>&1; done
+    for r in IMAGES AUDIO; do sh package grant io.github.jimbambuli.ahl.files2 android.permission.READ_MEDIA_$r >> $O/install.txt 2>&1; done
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.systest/.Main --es io.github.jimbambuli.ahl.steps download \
+      --es io.github.jimbambuli.ahl.url http://127.0.0.1:$(cat $O/port)/file.txt > $O/start.txt 2>&1
+    for i in $(seq 1200); do grep -qsE 'SYS download (content|FAILED|row)' $O/logcat.txt && break; sleep 0.1; done
+    for i in $(seq 300); do grep -qs "desktop folders: Documents is the desktop's" $O/broker.log && break; sleep 0.1; done
+    cp $HOME/Docs/desk-before.png $HOME/Docs/desk-live.png   # while the world runs
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.files2/io.github.jimbambuli.ahl.files.Main --es url "seek:desk-before.png:60,seek:desk-live.png:60,seek:desk-song.wav:60" >> $O/start.txt 2>&1
+    for i in $(seq 1500); do grep -qs 'FILES seek desk-song.wav' $O/logcat.txt && break; sleep 0.1; done
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.files/.Main --es url "seek:desk-before.png:5,seek:ahl-download.txt:5,seek:desk-song.wav:5" >> $O/start.txt 2>&1
+    for i in $(seq 600); do grep -qs 'FILES seek desk-song.wav visible 0' $O/logcat.txt && break; sleep 0.1; done
+    grep -h 'SYS \|FILES ' $O/logcat.txt > $O/app.txt; cat $HOME/Dl/ahl-download.txt > $O/dl-file.txt 2>&1; stat -c %u $HOME/Dl/ahl-download.txt > $O/dl-owner.txt 2>&1
+    rm $HOME/Docs/desk-live.png;;   # the case's own file
   iso)   # isotest's isolated processes try every way to what is the app's (tests/smoke/iso.sh, its run with the kernel's Landlock)
     app $A/isotest.apk io.github.jimbambuli.ahl.isotest
     for i in $(seq 1200); do grep -qs 'System.err: ISO done' $AHL_LOG/io.github.jimbambuli.ahl.isotest*.log && break; sleep 0.1; done
@@ -464,12 +539,17 @@ case $C in
       for a; do sh package install-write -S $(stat -c %s $a) $sid $(basename $a) - < $a; done >> $O/install-$n.txt 2>&1
       sh package install-commit $sid >> $O/install-$n.txt 2>&1; }
     run() { local k=$(cat $AHL_LOG/$2.log $AHL_LOG/$2.*.log 2>/dev/null | grep -ac 'LIBDIR ')
-      sh activity start-activity -W -n $2/io.github.jimbambuli.ahl.libdir.Main > $O/start-$1.txt 2>&1
+      sh activity start-activity -W -n $2/io.github.jimbambuli.ahl.libdir.Main --ez io.github.jimbambuli.ahl.libdir.data true ${3:+--es io.github.jimbambuli.ahl.libdir.other $3} > $O/start-$1.txt 2>&1
       for i in $(seq 300); do [ $(cat $AHL_LOG/$2.log $AHL_LOG/$2.*.log 2>/dev/null | grep -ac 'LIBDIR ') -gt $k ] && break; sleep 0.1; done
       cat $AHL_LOG/$2.log $AHL_LOG/$2.*.log 2>/dev/null | grep -a 'LIBDIR ' | tail -1 | sed 's/.*LIBDIR //' > $O/$1.txt
+      cat $AHL_LOG/$2.log $AHL_LOG/$2.*.log 2>/dev/null | grep -a 'LIBLOAD ' | tail -1 | sed 's/.*LIBLOAD //' > $O/$1.load
+      cat $AHL_LOG/$2.log $AHL_LOG/$2.*.log 2>/dev/null | grep -a 'DATADIR ' | tail -1 | sed 's/.*DATADIR //' > $O/$1.data
+      cat $AHL_LOG/$2.log $AHL_LOG/$2.*.log 2>/dev/null | grep -a 'OTHER ' | tail -1 | sed 's/.*OTHER //' > $O/$1.other
+      cat $AHL_LOG/$2.log $AHL_LOG/$2.*.log 2>/dev/null | grep -a 'Failed to open APK\|failed to add asset path' > $O/$1-apkfail.txt
       d=$(sh package path $2 | sed -n 's#^package:/data/app/\(.*\)/base.apk$#\1#p'); ls -lR $AHL_REG/$d/lib > $O/$1-lib.txt 2>&1; }
     P=io.github.jimbambuli.ahl.libdir
     sess x86 $A/libdirx.apk; run x86 io.github.jimbambuli.ahl.libdirx
+    sess xe $A/libdirxe.apk; run xe io.github.jimbambuli.ahl.libdirxe io.github.jimbambuli.ahl.libdirx
     sess base $A/libdir_base.apk; sess split -p $P $A/libdir_arm64.apk; run v1 $P
     sess update $A/libdir2_base.apk $A/libdir2_arm64.apk; run v2 $P;;
   microg)   # microG installed by the user, signature spoofing for it alone, its self-check page (tests/smoke/microgcheck.sh)
@@ -515,7 +595,11 @@ case $C in
     # the widget picker the starter's «Add widget» opens (AddWidgetActivity, not exported: a new id of its host for Settings'
     # AppWidgetPickActivity, which lists AppWidgetManager's providers); here with an id the picker only shows
     sh activity start-activity -W -a android.appwidget.action.APPWIDGET_PICK --ei appWidgetId 1 > $O/widgets.txt 2>&1; sleep 3
-    timeout 60 bash $B/box.sh am cmd dumpsys activity activities > $O/widgets-act.txt 2>&1;;
+    timeout 60 bash $B/box.sh am cmd dumpsys activity activities > $O/widgets-act.txt 2>&1
+    # AHL's version in each place (build: VERSION)
+    { echo "tree $(cat /app/ahl/data/version)"; echo "ahl $(ahl --version)"
+      echo "metainfo $(grep -o '<release version="[^"]*"' /app/share/metainfo/io.github.Jimbambuli.AHL.metainfo.xml | cut -d'"' -f2)"
+      echo "settings $(timeout 60 bash $B/box.sh am cmd dumpsys package io.github.jimbambuli.ahl.settings | grep -m1 -o 'versionName=.*' | cut -d= -f2)"; } > $O/versions.txt;;
   update|update2|update3)   # the starter app of the world's /product before the Flatpak's update, after it and at the next start
     P=io.github.jimbambuli.ahl.settings
     grep -E '^ro\.(product\.)?build\.(fingerprint|version\.incremental)=' $AHL_RUN/device/props.txt > $O/props$WS.txt   # what the property service serves
@@ -523,6 +607,22 @@ case $C in
     ls $AHL_SYS/system/package_cache > $O/cache$WS.txt 2>&1
     [ $C = update ] && echo kept > $AHL_APPS/$P/ce/update-marker   # a file of the app's own data
     cat $AHL_APPS/$P/ce/update-marker > $O/marker$WS.txt 2>&1
+    # an app's and a shared user id's packages' data: written by them before the update (their markers), their sandboxes
+    # started after it and at the next start (box.sh appzygote places an earlier layout's data in their root); where it is
+    # then, and what it holds; AHL Settings' data likewise. Each step again until the booting world takes it; the world before
+    # the update stays meanwhile as for the background (a first boot may take longer than the 30 s a world with nothing to do
+    # stays: ahl.DeviceLife), the setting gone again at its end
+    [ $C = update ] && timeout 60 bash $B/box.sh am cmd config put $P background 1 > $O/background.txt 2>&1
+    ns() { cat $AHL_LOG/io.github.jimbambuli.ahl.iso*.log 2> /dev/null | grep -a "NSP done $1 " | wc -l; }
+    k=$(ns fds); ns_step=fds; [ $C = update ] && ns_step=mark
+    for p in isoapp isoshare isoshare2; do
+      [ $C = update ] && for i in $(seq 120); do sh package install -S $(stat -c %s $A/$p.apk) < $A/$p.apk > $O/install-$p.txt 2>&1; grep -q '^Success' $O/install-$p.txt && break; sleep 1; done
+      for i in $(seq 120); do sh activity start-activity -W -n io.github.jimbambuli.ahl.$p/io.github.jimbambuli.ahl.isotest.NsProbe --es step $ns_step > $O/start-$p$WS.txt 2>&1; grep -q '^Status: ok' $O/start-$p$WS.txt && break; sleep 1; done; done
+    for i in $(seq 300); do [ $(ns $ns_step) -ge $([ $C = update ] && echo 3 || echo $((k + 3))) ] && break; sleep 0.1; done
+    for p in isoapp isoshare isoshare2; do g=$AHL_APPS/io.github.jimbambuli.ahl.$p/ce; r=$(readlink -f $g)
+      echo "$p $([ -L $g ] && echo link || echo dir) ${r#$AHL_APPS/} $(cat $g/files/ns-marker 2>&1)"; done > $O/moved$WS.txt
+    g=$AHL_APPS/$P/ce; r=$(readlink -f $g); echo "settings $([ -L $g ] && echo link || echo dir) ${r#$AHL_APPS/} $(cat $g/update-marker 2>&1)" >> $O/moved$WS.txt
+    [ $C = update ] && timeout 60 bash $B/box.sh am cmd config put $P background >> $O/background.txt 2>&1
     # the world runs until UserManagerService has written the user's state of this start (its fingerprint, which tells the
     # next start whether the system was updated: set when the user's unlock is complete, after PRE_BOOT_COMPLETED, where
     # UserController posts BOOT_COMPLETED; written 2 s later, WRITE_USER_DELAY); a world that ended before, as a device that

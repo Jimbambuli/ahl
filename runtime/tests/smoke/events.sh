@@ -118,5 +118,5 @@ a "storage ok" 'registered android.intent.action.DEVICE_STORAGE_OK'
 a "configuration changed (dark, Settings portal)" 'registered android.intent.action.CONFIGURATION_CHANGED night true'
 a "TIME_TICK" 'registered android.intent.action.TIME_TICK'
 a "MY_PACKAGE_REPLACED after an update" 'manifest android.intent.action.MY_PACKAGE_REPLACED'
-chk "LOCALE_CHANGED when the desktop's language changed since the last run" "grep -qE 'manifest android.intent.action.LOCALE_CHANGED .* locale fr-CH' $O/app2.log && grep -q 'desktop state: language de-CH -> fr-CH' $O/broker.log"
+chk "LOCALE_CHANGED when the desktop's language changed since the last run" "grep -qE 'manifest android.intent.action.LOCALE_CHANGED .* locale fr-CH' $O/app2.log && grep -qE 'desktop state: language de-CH(-[a-z0-9]+)* -> fr-CH' $O/broker.log"
 world_end

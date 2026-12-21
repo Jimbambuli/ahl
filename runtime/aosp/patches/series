@@ -38,7 +38,6 @@ frameworks/native frameworks-native-0027-rpc-parcel-written-for-the-session-at-t
 frameworks/native frameworks-native-0028-rpc-parcels-of-no-session-without-kernel-binder.diff
 frameworks/native frameworks-native-0029-inputflinger-touch-screen-wheel.diff
 frameworks/native frameworks-native-0030-rpc-server-reads-only-its-peer.diff
-frameworks/native frameworks-native-0031-rpc-refused-client-ends.diff
 frameworks/native frameworks-native-0032-inputflinger-desktop-pointer.diff
 device/generic/goldfish device-generic-goldfish-0001-hwc3-wayland-frame-composer.diff
 external/selinux external-selinux-0001-userspace-policy.diff
@@ -50,6 +49,7 @@ hardware/interfaces hardware-interfaces-0003-bufferpool2-connection-id-pid-names
 system/memory/libmeminfo system-memory-libmeminfo-0001-gpu-usage-without-bpf-map.diff
 system/memory/libmeminfo system-memory-libmeminfo-0002-statistics-from-a-descriptor.diff
 art art-0001-dalvik-cache-by-the-real-path-of-the-dex-file.diff
+art art-0002-relocate-boot-image-the-boot-image-relocated-once-into-files.diff
 packages/modules/Wifi packages-modules-Wifi-0001-externally-managed-wifi.diff
 frameworks/libs/native_bridge_support frameworks-libs-native_bridge_support-0001-ndk-names-of-egl-and-mediandk.diff
 frameworks/libs/binary_translation frameworks-libs-binary_translation-0001-ids-as-the-host-libc-reports-them.diff
@@ -97,4 +97,16 @@ frameworks/base frameworks-base-0041-fingerprint-a-hal-that-owns-the-enrollments
 frameworks/base frameworks-base-0042-pids-for-the-caller-of-a-transaction-only.diff
 frameworks/native frameworks-native-0045-surfaceflinger-task-bounds-to-composer.diff
 frameworks/native frameworks-native-0046-rpc-a-forwarded-binder-that-comes-back-is-its-binder.diff
+frameworks/native frameworks-native-0047-rpc-threads-end-joined.diff
 external/wayland-protocols external-wayland-protocols-0001-pointer-gestures-version-3-with-hold.diff
+frameworks/native frameworks-native-0048-inputflinger-reader-listener-of-the-event-hub-library.diff
+system/logging system-logging-0001-liblog-a-full-logd-socket-is-waited-for.diff
+bionic bionic-0002-async-safe-a-full-logd-socket-is-waited-for.diff
+frameworks/base frameworks-base-0043-webview-loader-reservation-at-the-world-address.diff
+frameworks/native frameworks-native-0049-surfaceflinger-window-input-flags-to-composer.diff
+frameworks/base frameworks-base-0044-fallback-transition-player-moves-a-pip-activity-to-a-pinned-task.diff
+frameworks/base frameworks-base-0045-size-compatibility-scales-up-a-freeform-window-of-a-pc.diff
+frameworks/native frameworks-native-0050-compositionengine-a-layer-is-covered-by-its-own-task-only.diff
+frameworks/base frameworks-base-0046-size-compatibility-keeps-a-floating-task-s-app-below-its-caption.diff
+build/soong build-soong-0001-boot-image-uncompressed-on-the-device.diff
+frameworks/native frameworks-native-0051-rpc-a-filter-of-the-descriptors-a-session-sends.diff

@@ -13,10 +13,10 @@ swait() { for i in $(seq $(($4 * 10))); do since $1 $2 | grep -qaE "$3" && retur
 starter() { SN=$(new $SL); $CLI $S -- "$@" >> $O/starter.txt 2>&1; }
 
 # --- 4: the command line, exit codes
-chk "--version" '$CLI --version | grep -q "^ahl 0.9.9 ("'
+chk "--version: the tree's version (build: VERSION, -dev+COMMIT unless a release)" 'grep -qE "^[0-9]+\.[0-9]+\.[0-9]+(-dev\+[0-9a-z]+)?\$" $T/data/version && $CLI --version | grep -qF "ahl $(cat $T/data/version) ("'
 chk "unknown option: 2" '[ $(rc $CLI --nonsense) = 2 ]'
 chk "--purge alone: 2" '[ $(rc $CLI --purge) = 2 ]'
-chk "--sdk without a number: 2" '[ $(rc $CLI --sdk x $P) = 2 ]'
+chk "--sdk is no option (no Android version per app): 2" '[ $(rc $CLI --sdk 35 $P) = 2 ] && grep -q "unknown option --sdk" $O/last.txt'
 chk "--list with another argument: 2" '[ $(rc $CLI --list x) = 2 ]'
 chk "not installed: 2" '[ $(rc $CLI org.example.none) = 2 ] && grep -q "not installed: org.example.none" $O/last.txt'
 chk "no such file: 3" '[ $(rc $CLI $O/none.apk) = 3 ]'
@@ -37,7 +37,7 @@ chk "a file is installed and started" '[ $(rc $CLI $B/st.apk) = 0 ] && grep -q "
 U1=$(grep -oE "installed $P uid [0-9]+" $BL | tail -1)
 swait $L 0 'TIME first_frame' 20
 chk "--list: package, label, version" '$CLI --list | grep -qP "^io.github.jimbambuli.ahl.st\tStart test\t1.0$"'
-chk "desktop entry with its links and file types" 'grep -qx "MimeType=x-scheme-handler/ahlst;image/png;text/plain;" $E && grep -q "^Exec=.* --uri %u $P$" $E'
+chk "desktop entry with its links and the file types it views (not those it only shares)" 'grep -qx "MimeType=x-scheme-handler/ahlst;text/plain;" $E && grep -q "^Exec=.* --uri %u $P$" $E'
 LONG=$O/$(printf 'x%.0s' $(seq 80))
 chk "a data path too long for sockets: said" '[ $(AHL_HOME=$LONG rc $CLI --list) = 1 ] && grep -q "path of the data directory is too long" $O/last.txt'
 rmtree $LONG > /dev/null
@@ -53,8 +53,8 @@ chk "the desktop entry's link" 'desktop_link > /dev/null 2>&1; swait $L $n "data
 mkdir -p "$O/else where"; echo "hello file" > "$O/else where/note.txt"; echo "PNGDATA" > "$O/else where/picture.png"
 desktop_file() { eval "$(sed -n 's/^Exec=//p' $E | sed "s|%u|'file://${O// /%20}/else%20where/$1'|")"; }
 n=$(new $L); chk "a text file of the desktop: VIEW, content://, read" 'desktop_file note.txt > $O/file1.txt 2>&1; swait $L $n "ST file android.intent.action.VIEW text/plain content://io.github.jimbambuli.ahl.desktopfiles.documents/document/f%3A[0-9]+ read hello file" 15'
-chk "... read only, no other file of the provider" 'swait $L $n "ST file write denied" 10 && swait $L $n "ST file other denied" 10'
-n=$(new $L); chk "a PNG: SEND (the app shares that type)" 'desktop_file picture.png > $O/file2.txt 2>&1; swait $L $n "ST file android.intent.action.SEND image/png content://.* read PNGDATA" 15'
+chk "... writable like the desktop's file (VIEW too), no other file of the provider" 'swait $L $n "ST file write allowed" 10 && swait $L $n "ST file other denied" 10'
+chk "a PNG, a type the app only shares: not opened with it, 1" '[ $(rc $CLI --uri "file://${O// /%20}/else%20where/picture.png" $P) = 1 ] && grep -q "takes no file of type image/png" $O/last.txt'
 chk "a file it takes no type of: 1" 'echo x > $O/x.bin; [ $(rc $CLI --uri file://$O/x.bin $P) = 1 ] && grep -q "takes no file of type" $O/last.txt'
 chk "no such file: 3" '[ $(rc $CLI --uri file://$O/none.txt $P) = 3 ]'
 n=$(new $L); chk "-- ARGS: an intent as am start" '[ $(rc $CLI $P -- --es cmd nothing) = 0 ] && swait $L $n "cmd nothing" 10'
@@ -76,12 +76,11 @@ chk "... the next command starts the services anew by itself (no stop needed)" '
 VM2=$(outer_pid $(grep -oE "broker pid [0-9]+" $BL | tail -1 | cut -d" " -f3)); echo "broker outer pid after the crash ${VM2:-none}" >> $O/summary.txt
 chk "... a new broker serves" '[ -n "$VM2" ] && [ "$VM2" != "$VM" ] && kill -0 $VM2'
 # --- 3: settings of an app
-$CLI stop > /dev/null; n=$(new $L)
-chk "--sdk 34: this start" '[ $(rc $CLI --sdk 34 $P) = 0 ] && swait $L $n "ST create sdk 34 release 14" 20'
-chk "--sdk of a level there is none: 2" '[ $(rc $CLI --sdk 99 $P) = 2 ]'
 # (--size: the part startersize)
-n=$(new $L); $CLI shell config put $P mouse 1; $CLI shell config put $P sdk 35 > /dev/null; $CLI $P -- --es cmd kill > /dev/null; sleep 2; n=$(new $L)
-chk "sdk setting" '$CLI $P > /dev/null; swait $L $n "ST create sdk 35 release 15" 20'
+# no Android version per app (owner 20.12.2026): one kept from before goes when the world reads the settings, a new one is refused
+$CLI stop > /dev/null; echo "$P sdk 35" >> $AHL_HOME/broker/system/app-config
+$CLI shell config put $P mouse 1; $CLI shell config put $P sdk 35 > $O/config-sdk.txt 2>&1; $CLI $P -- --es cmd kill > /dev/null; sleep 2; n=$(new $L)
+chk "an Android version per app: the one kept dropped, a new one refused, the app sees the system's" '$CLI $P > /dev/null; swait $L $n "ST create sdk 36 release 16" 20 && ! grep -q " sdk " $AHL_HOME/broker/system/app-config && grep -qx "Error: sdk: 35" $O/config-sdk.txt'
 swait $L $n 'TIME first_frame' 20; sleep 1
 $CLI shell cmd window dump-visible-window-views > /dev/null 2>&1
 drive $P tapxy:200,200 > /dev/null 2>&1
@@ -92,19 +91,20 @@ starter --es cmd usage
 chk "usage and storage stats for the starter" 'swait $SL $SN "ST usage last true foreground true" 10 && swait $SL $SN "ST storage 1[0-9]{5}" 10'
 n=$(new $L); $CLI $P -- --es cmd denied > /dev/null
 chk "not for an app: config, others' usage, storage, data" 'swait $L $n "ST clear denied" 10 && since $L $n | grep -q "ST config denied" && since $L $n | grep -q "ST usage 0" && since $L $n | grep -q "ST storage denied" && since $L $n | grep -q "ST own storage 1"'
-starter --es cmd config --es kv sdk=-,mouse=-,debug=debug
-chk "config for the starter" 'swait $SL $SN "ST config sdk null mouse null debug debug entry true" 10'
+starter --es cmd config --es kv mouse=-,debug=debug
+chk "config for the starter" 'swait $SL $SN "ST config mouse null debug debug entry true" 10'
 starter --es cmd menu --es on 0; chk "menu entry removed" 'swait $SL $SN "ST menu false" 10 && [ ! -e $E ]'
 starter --es cmd menu --es on 1; chk "menu entry made" 'swait $SL $SN "ST menu true" 10 && grep -q "^Exec=" $E'
 # the window bar and Back: the desktop's side of a task's window, told to the Wayland bridge at once (DesktopTasks; the app's
 # window is there: started before)
 n=$(new $L); $CLI $P > /dev/null; swait $L $n "ST (create|newIntent)" 20
-n=$(new $BL); $CLI shell config put $P bar system > $O/bar.txt 2>&1
-chk "window bar of an app (the desktop's): told for its window at once" 'swait $BL $n "desktop tasks: task [0-9]+ \($P\) window bar system" 10'
+n=$(new $BL); $CLI shell config put $P bar back > $O/bar.txt 2>&1
+chk "window bar of an app (back, the world's; the default is the desktop's): told for its window at once" 'swait $BL $n "desktop tasks: task [0-9]+ \($P\) window bar back" 10'
 chk "... AOSP's caption is no option any more: refused" '[ $(rc $CLI shell config put $P bar aosp) = 1 ] && grep -q "Error: bar: aosp" $O/last.txt'
 n=$(new $BL); $CLI shell config put $P bar >> $O/bar.txt 2>&1; $CLI shell config put $S bar nav >> $O/bar.txt 2>&1
 chk "... none of its own: the starter's, the default of all apps" 'swait $BL $n "desktop tasks: task [0-9]+ \($P\) window bar nav" 10'
-$CLI shell config put $S bar >> $O/bar.txt 2>&1
+n=$(new $BL); $CLI shell config put $S bar >> $O/bar.txt 2>&1
+chk "... none of the starter's either: the desktop's (system)" 'swait $BL $n "desktop tasks: task [0-9]+ \($P\) window bar system" 10'
 n=$(new $BL); $CLI shell config put $S backkey ALT+DPAD_LEFT >> $O/bar.txt 2>&1; $CLI shell config put $S backswipe 1 >> $O/bar.txt 2>&1
 chk "Back: a key of the user's choice and the mouse's swipe, for all windows" 'swait $BL $n "desktop tasks: back swipe off, key ALT\+DPAD_LEFT" 10 && swait $BL $n "desktop tasks: back swipe on, key ALT\+DPAD_LEFT" 10'
 chk "... a key there is none of: refused" '[ $(rc $CLI shell config put $S backkey ALT+NOKEY) = 1 ] && grep -q "Error: backkey: ALT+NOKEY" $O/last.txt'
@@ -128,27 +128,33 @@ starter --es cmd debugapp --es on 0; chk "... off again" 'swait $SL $SN "ST debu
 # this session names no PipeWire (pkg.sh), so sound is one of them
 starter --es cmd selftest
 chk "self-test: what the world runs without (here no PipeWire: sound)" 'swait $SL $SN "ST selftest limits \[([a-z]+, )*sound" 10'
-# the error report (PZ I6): versions, self-test, apps, the logs of the last minutes; the user's home directory not in it
+# the error report (PZ I6) of the world (R36: a zip of the recordings' format): versions, self-test, apps, the broker's log; the
+# user's home directory not in it
 starter --es cmd report; R=$APPS/$S/ce/files/report.txt
-chk "error report: versions, limits, apps, the broker's log of the last minutes; no home directory" 'swait $SL $SN "ST report lines [0-9]+" 20 && grep -q "^\[ro.ahl.build" $R && grep -q "^limits \[" $R && grep -q "^$P 1.0 (1)" $R && grep -q "^# broker.log" $R && ! grep -qF "$HOME" $R'
+chk "error report: a zip of the recordings' format with versions, limits, apps, the broker's log; no home directory" 'swait $SL $SN "ST report lines [0-9]+" 20 && grep -q "^\[ro.ahl.build" $R && grep -q "^limits \[" $R && grep -q "^$P 1.0 (1)" $R && grep -q "^# ahl-[0-9-]*-report/broker-log.txt" $R \
+  && grep -q "\"format\": \"ahl-debug/1\"" $R && ! grep -qF "$HOME" $R'
 # an app's permissions: PermissionController's page in the starter's own task (no NEW_TASK; the stand-in's task is the home
 # task, which has no window of the desktop: Back to the starter is checked with the starter app's window, not here)
 tid() { grep -oE "ActivityRecord\{[^}]*$1[^}]* t[0-9]+\}" $2 | grep -oE "t[0-9]+\}$" | head -1; }
 starter --es cmd permpage; swait $SL $SN "ST permpage started" 10; sleep 3; $CLI shell dumpsys activity activities > $O/permpage.txt 2>&1
 chk "the permissions page of an app opens in the starter's task" 'T1=$(tid ManagePermissionsActivity $O/permpage.txt) && [ -n "$T1" ] && [ "$T1" = "$(tid ahl.st.Starter $O/permpage.txt)" ]'
 $CLI $P -- --es cmd kill > /dev/null; sleep 2; $CLI $P > /dev/null; sleep 3
-SN=$(new $SL); $CLI $P -- --es cmd exit > /dev/null
-chk "APP_ENDED: exit code" 'swait $SL $SN "ST ended io.github.jimbambuli.ahl.st code 3 signal -1 logs true" 15'
-starter --es cmd logs; chk "open_logs: its folder on the desktop" 'for i in $(seq 50); do grep -q "OpenDirectory .*/log/io.github.jimbambuli.ahl.st.log same=True" $O/portal.log && break; sleep 0.1; done; grep -q "OpenDirectory .*/log/io.github.jimbambuli.ahl.st.log same=True" $O/portal.log'
-$CLI $P > /dev/null; SN=$(new $SL); $CLI $P -- --es cmd kill > /dev/null
-chk "APP_ENDED: signal" 'swait $SL $SN "ST ended io.github.jimbambuli.ahl.st code 137 signal 9" 15'
+# the starter is told of a crash only (ApplicationExitInfo's reason, AppEnds): an exit status of the app's own and a SIGKILL
+# to itself (as a Unity game quits) are none; an exception it does not catch and SIGSEGV are
+SN=$(new $SL); n=$(new $BL); $CLI $P -- --es cmd exit > /dev/null
+chk "the app's own exit status: no crash told" 'swait $BL $n "process $P pid [0-9]* ended: reason [0-9]* status 3 .*: no crash" 15 && ! since $SL $SN | grep -q "ST ended"'
+$CLI $P > /dev/null; SN=$(new $SL); n=$(new $BL); $CLI $P -- --es cmd kill > /dev/null
+chk "its SIGKILL to itself: no crash told" 'swait $BL $n "process $P pid [0-9]* ended: reason [0-9]* status 9 .*: no crash" 15 && ! since $SL $SN | grep -q "ST ended"'
 $CLI $P > /dev/null; SN=$(new $SL); $CLI $P -- --es cmd crash > /dev/null
-chk "APP_ENDED: exception" 'swait $SL $SN "ST ended io.github.jimbambuli.ahl.st code 10 signal -1" 15'
+chk "APP_ENDED: exception (reason crash)" 'swait $SL $SN "ST ended io.github.jimbambuli.ahl.st crash code 10 signal -1 logs true" 15'
+starter --es cmd logs; chk "open_logs: its folder on the desktop" 'for i in $(seq 50); do grep -q "OpenDirectory .*/log/io.github.jimbambuli.ahl.st.log same=True" $O/portal.log && break; sleep 0.1; done; grep -q "OpenDirectory .*/log/io.github.jimbambuli.ahl.st.log same=True" $O/portal.log'
+$CLI $P > /dev/null; SN=$(new $SL); $CLI $P -- --es cmd segv > /dev/null
+chk "APP_ENDED: SIGSEGV (reason native)" 'swait $SL $SN "ST ended io.github.jimbambuli.ahl.st native code 139 signal 11" 15'
 $CLI shell config put $P debug > /dev/null
 $CLI shell grant $P android.permission.CAMERA; n=$(new $L); $CLI $P > /dev/null; swait $L $n 'camera true' 15; SN=$(new $SL)
 # an app with permission definitions of its own comes and goes (PermissionManagerServiceImpl: onPackageInstalled and
 # onPackageRemoved restore every package's permission state): the decisions of the other apps stay
-$CLI --install $B/work.apk > $O/work.txt 2>&1; $CLI --remove io.github.jimbambuli.ahl.work --purge >> $O/work.txt 2>&1; n=$(new $SL); $CLI $P -- --es cmd exit > /dev/null; swait $SL $n "ST ended $P" 15
+$CLI --install $B/work.apk > $O/work.txt 2>&1; $CLI --remove io.github.jimbambuli.ahl.work --purge >> $O/work.txt 2>&1; n=$(new $BL); $CLI $P -- --es cmd exit > /dev/null; swait $BL $n "process $P pid [0-9]* ended" 15
 n=$(new $L); $CLI $P > /dev/null
 chk "a granted permission stays while an app with own permissions is installed and removed" 'swait $L $n "ST create .*camera true" 15'
 SN=$(new $SL)
@@ -171,15 +177,18 @@ chk "... the removed app's zygote ends with it" 'swait $BL $n "system zygote: AO
 # what is still pending, frameworks-base-0019)
 $CLI stop > /dev/null   # the kept data is known to the next broker, too
 chk "kept data is not another signer's" '[ $(rc $CLI --install $B/st_key.apk) = 1 ] && grep -q INSTALL_FAILED_UPDATE_INCOMPATIBLE $O/last.txt'
-n=$(new $L); chk "a reinstall finds it: uid, data, permissions" '[ $(rc $CLI $B/st2.apk) = 0 ] && swait $L $n "ST create .*marker true uid ${U1##* } camera true" 20'
+n=0; chk "a reinstall finds it: uid, data, permissions" '[ $(rc $CLI $B/st2.apk) = 0 ] && swait $L $n "ST create .*marker true uid ${U1##* } camera true" 20'
 # --- 6: an installer without INSTALL_PACKAGES
 # install unknown apps (PMS.canRequestPackageInstalls): the app op REQUEST_INSTALL_PACKAGES the user sets, kept by the broker
 n=$(new $L); $CLI $P -- --es cmd unknown > /dev/null
 chk "install unknown apps: not before the user allows it" 'swait $L $n "ST unknown false" 10'
 $CLI shell cmd appops set $P REQUEST_INSTALL_PACKAGES allow > $O/appops.txt 2>&1; n=$(new $L); $CLI $P -- --es cmd unknown > /dev/null
 chk "... allowed: true" 'swait $L $n "ST unknown true" 10'
-$CLI stop > /dev/null; n=$(new $L); $CLI $P -- --es cmd unknown > /dev/null
+$CLI stop > /dev/null; n=0; $CLI $P -- --es cmd unknown > /dev/null   # (its log begins anew with the broker)
 chk "... still after the broker started again" 'swait $L $n "ST unknown true" 20'
+chk "an app's log begins anew with the broker, the run before stays as PKG.log.1" 'grep -q "ST unknown false" $L.1 && grep -q "ST unknown true" $L.1 && ! grep -q "ST unknown false" $L && [ ! -e $L.2 ]'
+starter --es cmd report --es pkg $P
+chk "... the app's error report holds both" 'swait $SL $SN "ST report lines [0-9]+" 20 && sed -n "/^# .*\/log.1.txt\$/,/^# /p" $R | grep -q "ST unknown false" && sed -n "/^# .*\/log.txt\$/,/^# /p" $R | grep -q "ST unknown true"'
 $CLI shell cmd appops set $P REQUEST_INSTALL_PACKAGES deny >> $O/appops.txt 2>&1; n=$(new $L); $CLI $P -- --es cmd unknown > /dev/null
 chk "... switched off: false" 'swait $L $n "ST unknown false" 10'
 # an installer's session (the APK in its own files directory, as an app store downloads it): AOSP's PackageInstaller asks, its
@@ -235,7 +244,7 @@ chk "cmd activity start -a MAIN -c HOME: the starter, holder of the HOME role" '
 # starter's stand-in runs (keystore_cli_v2: a client of the service manager) at its own uid's socket, then at the installer's
 SYS=$AHL_HOME/log/system.log; IU=$($CLI shell cmd package list packages -U com.android.packageinstaller | sed -n 's/.* uid:\([0-9]*\)$/\1/p')
 starter --es cmd socket; chk "a program of a system package has its service manager at the socket of its package's uid" 'swait $SL $SN "ST socket uid own exit" 30 && ! grep -q "rpc: pid [0-9]* refused" $SYS'
-starter --es cmd socket --es uid "$IU"; chk "... and none at the socket of another system package's uid (the installer's): refused, it ends at once (abort)" '[ -n "$IU" ] && swait $SL $SN "ST socket uid $IU exit 134" 30 && grep -q "rpc: pid [0-9]* refused at the socket of uid $IU: forked for uid " $SYS'
+starter --es cmd socket --es uid "$IU"; chk "... and none at the socket of another system package's uid (the installer's): refused, it finds no Keystore and fails as on a device (exit 255, no abort)" '[ -n "$IU" ] && swait $SL $SN "ST socket uid $IU exit 255 Unable to connect to Keystore" 30 && grep -q "rpc: pid [0-9]* refused at the socket of uid $IU: forked for uid " $SYS'
 since $SL 0 | grep -a "ST socket" | cut -c1-300 >> $O/socket.txt
 # the property service of the system's packages' sandbox takes properties from the uid radio's processes alone (owner's
 # decision P1 of 18.12.2026, ahl_property_area): a program of another system package (the starter's stand-in) is refused

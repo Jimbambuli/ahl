@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AHL's own text: the recovery code's window (DesktopKeyguardRecovery), the desktop's password in BiometricPrompt's dialog -->
+<resources>
+    <string name="recovery_title">Enter recovery code</string>
+    <string name="recovery_text">The desktop\'s keyring no longer has the key of Android\'s screen lock. Enter the recovery code that AHL Settings shows under Privacy.</string>
+    <string name="recovery_unlock">Unlock</string>
+    <string name="recovery_wrong">Wrong recovery code</string>
+    <string name="recovery_checking">Checking…</string>
+    <string name="key_password">Confirm with your desktop password</string>
+    <string name="key_password_none">No fingerprint reader. To confirm with your desktop password, set it up once: ahl --setup-auth</string>
+    <string name="key_password_not_confirmed">Desktop password not confirmed</string>
+    <string name="key_try_again">Try again</string>
+</resources>

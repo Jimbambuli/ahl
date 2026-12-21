@@ -240,11 +240,16 @@ if [ $ARCH = x86_64 ]; then
   link $STORE/broker-$ARCH/${KEY[broker]} broker
   cp $R/data/bus.conf $R/data/ndk-exceptions.txt $R/data/ndk-arm64-exceptions.txt $TREE/data/   # the test bus, the smoke part ndk's lists
 fi
+cp $R/data/io.github.Jimbambuli.AHL.policy $TREE/data/   # polkit's action of the desktop's password (ahl --setup-auth)
 for c in $COMPONENTS; do echo "$c ${KEY[$c]}"; done > $TREE/components.txt
 # what the tree is built from: the runtime's commit (AHL_RUNTIME_COMMIT, else git) and the revision of AOSP's art (the repo
 # manifest in the aosp key)
+RC=${AHL_RUNTIME_COMMIT:-$([ -e $R/.git ] && git -C $R rev-parse --short=12 HEAD 2>/dev/null || echo unknown)}
+# AHL's version, one source (VERSION): a release (AHL_RELEASE=1) as it is, else with the commit, VERSION-dev+COMMIT; ahl, its splash
+# screen, the Flatpak's metainfo and AHL Settings (make-ahl) take it from data/version
+V=$(cat $R/VERSION); [ "${AHL_RELEASE:-}" = 1 ] || V=$V-dev+${RC:0:8}
+echo $V > $TREE/data/version
 if [ $ARCH = x86_64 ]; then
-  RC=${AHL_RUNTIME_COMMIT:-$([ -e $R/.git ] && git -C $R rev-parse --short=12 HEAD 2>/dev/null || echo unknown)}
   ART=$(grep -oP '<project [^>]*path="art" revision="\K[0-9a-f]{12}' $STORE/aosp-$ARCH/${KEY[aosp]}/.keytext || echo unknown)
   # ro.ahl.build.tree: the tree's content (its components' content-addressed keys), the world's build number derives from it
   # (broker/device-world.sh); the same content, the same value, whatever commit or time it is built at
@@ -277,7 +282,11 @@ guard() {
   # answer it. The stacks of the part's processes then, at once (wd.sh WD_SLOW): the part waits within its own bounds and
   # its world ends before a stall would be seen (13.12.: part sensors, `am start` after a force-stop)
   # AHL_PART_LIMIT: the world's bound too (a fixed 180 s ended worlds in slow parts under load)
-  mkdir -p $o; AHL_PART_LIMIT=$lim WD_RUN=${WD_RUN:-part} WD_KEEP_OUTPUT=1 WD_WATCH="$o $o.txt" WD_MARK=$o WD_SLOW="${slow:-90} ^/system/bin/app_process64 .*ahl\.D shell " bash $R/tools/wd.sh 90 $lim $o/wd.log -- "$@" 3>&-; r=$?
+  # the bound is in seconds of an idle machine: on a busy one the part gets its share of the CPUs, the bound grows with the load
+  # per CPU, at most 3 times (a hang is the stall watchdog's: 90 s without progress)
+  lim=$(awk -v n=$(nproc) -v l=$lim '{f = $1 / n; print int(l * (f < 1 ? 1 : f > 3 ? 3 : f))}' /proc/loadavg)
+  mkdir -p $o; echo "bound $lim s (load $(cut -d' ' -f1 /proc/loadavg), $(nproc) CPUs)" > $o/wd.log
+  AHL_PART_LIMIT=$lim WD_RUN=${WD_RUN:-part} WD_KEEP_OUTPUT=1 WD_WATCH="$o $o.txt" WD_MARK=$o WD_SLOW="${slow:-90} ^/system/bin/app_process64 .*ahl\.D shell " bash $R/tools/wd.sh 90 $lim $o/wd.log -- bash $R/tools/appscope.sh "$@" 3>&-; r=$?
   [ $r = 124 ] && echo "hang: $part: $(tail -1 $o/wd.log)" >&3
   [ $r = 0 ] || echo "rc $r at $(date '+%F %T')" > $o/wd.failed
   return $r
@@ -300,6 +309,7 @@ mine() {
 }
 if [ $SMOKE = 1 ] && [ $ARCH = x86_64 ]; then
   exec 3>&1   # guard: hang messages to build's output
+  export AHL_LOGS=verbose   # every line in the worlds' logs (the starter's «Verbose logs», device-world.sh): the parts read them
   SGROUPS=${AHL_SMOKE_GROUPS:-3}; [ $SGROUPS -ge 1 ] && [ $SGROUPS -le 3 ] || { echo "AHL_SMOKE_GROUPS: 1 to 3"; exit 2; }
   : > $LOGD/failed-parts
   take_slots $SGROUPS smoke; SGROUPS=${#HELD[@]}; [ $SGROUPS -le 3 ] || SGROUPS=3   # fewer slots (see slots_waited): fewer groups
@@ -352,7 +362,7 @@ if [ $CTS = 1 ] && [ $ARCH = x86_64 ]; then
     if [ -n "$n" ] && [ ! -d $AHL_CTS_MEDIA/$n ]; then curl -sSfL -o $AHL_CTS_MEDIA/$n.zip $u && unzip -qo $AHL_CTS_MEDIA/$n.zip -d $AHL_CTS_MEDIA && rmtree $AHL_CTS_MEDIA/$n.zip; fi
   done
   queue_leave; take_slots 1 cts
-  export AHL_SYSTEM_BUS=unix:path=$LOGD/nobus
+  export AHL_SYSTEM_BUS=unix:path=$LOGD/nobus AHL_LOGS=verbose
   if AHL_CTS=$LOGD/cts-apk bash $R/tests/cts/cts.sh $TREE $O > $O.sum; then echo "cts      ok $(( $(date +%s)-T0 )) s ($O): $(tail -1 $O.sum)"; else echo "cts      FAILED ($O.sum)"; tail -20 $O.sum; exit 1; fi
   release_slots
 fi

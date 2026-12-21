@@ -2,7 +2,7 @@
 # part() runs it under guard (limit: its bound in s, default 300); files: what of tests/smoke it needs in the tree (components/broker.sh)
 group=3
 order=135
-files="appdrive.py input.sh uinput.py viewdump.py world.sh"
+files="appdrive.py input.sh uinput.py viewdump.py world.sh serving.sh"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-input   # game controllers (uinput) in the device world: AOSP's EventHub on /dev/input beside the seat's devices; buttons, axes, rumble, pads that come and go, the seat's focus, the desktop's devices left alone
   if guard $O env bash $TREE/broker/input.sh $TREE $O > $O.txt 2>&1; then echo "input    ok $(( $(date +%s)-T0 )) s ($O)"

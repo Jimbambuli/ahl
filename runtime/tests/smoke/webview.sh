@@ -27,7 +27,7 @@ setsid nice -n 19 "${SB[@]}" bash -c 'bash /app/ahl/broker/device-world.sh & w=$
   env -i /system/bin/logcat -b all > '$O'/logcat.txt 2>&1 &
   for i in $(seq '$(( ${AHL_PART_LIMIT:-180} * 10 ))'); do [ -e '$O'/done ] && break; kill -0 $w || break; sleep 0.1; done
   kill $w; wait $w' > $O/broker.log 2>&1 & BW=$!
-for i in $(seq 1200); do grep -q 'broker: serving /' $O/broker.log && break; kill -0 $BW 2>/dev/null || break; sleep 0.1; done
+. $(dirname $(readlink -f $0))/serving.sh; await_serving $O/broker.log $BW
 export AHL_B=$B; . $B/layout.sh; ahl_layout $H
 sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS
 sh package list packages -f com.android.webview > $O/provider.txt 2>&1
@@ -37,6 +37,13 @@ sh activity start-activity -W -n io.github.jimbambuli.ahl.web/.Main > $O/start.t
 # the app's lines: System.err of a device-ART app goes to logd
 for i in $(seq 600); do grep -rqs 'WEB pixels' $H/log $O/logcat.txt && break; sleep 0.1; done
 grep -rhos 'WEB .*' $H/log $O/logcat.txt > $O/web.txt
+# the WebView library's relro file (frameworks-base-0043): mapped by the app and its renderer; their PSS and the private dirty
+# pages of webview.apk's mappings (the library's relocated ones, which the relro file shares)
+desc() { local c; echo $1; for c in $(pgrep -P $1); do desc $c; done; }   # (an app's sandbox is a session of its own)
+for p in $(desc $BW); do n=$(tr '\0' ' ' 2> /dev/null < /proc/$p/cmdline | cut -d' ' -f1)
+  case $n in io.github.jimbambuli.ahl.web|com.android.webview:sandboxed_process*) ;; *) continue;; esac
+  echo "${n%%:org*} relro $(grep -c shared_relro /proc/$p/maps) pss_kb $(awk '/^Pss:/ {print $2}' /proc/$p/smaps_rollup) apk_private_dirty_kb $(awk '/^[0-9a-f]+-/ {f = /webview\.apk/} f && /^Private_Dirty:/ {s += $2} END {print s + 0}' /proc/$p/smaps)"
+done > $O/relro.txt 2>&1
 # the WebView zygote's socket: the world's socket directory, and the abstract sockets of the network namespace (the host's)
 ls $H/run/device/socket/zygote_child > $O/zygote-child.txt 2>&1; grep -o '@com.android.internal.os.WebViewZygoteInit/[^ ]*' /proc/net/unix > $O/abstract.txt
 # not drawn: the broker's threads (ART's dump on SIGQUIT goes to the log); the app logs its own after 20 s (tests/apps/web)
@@ -57,6 +64,8 @@ chk "the page is drawn (its background colour)" "grep -q 'WEB pixels .* backgrou
 chk "the renderer is an isolated process of the app, forked by its zygote (AOSP's) for the WebView zygote, under Landlock" "grep -q 'system zygote: com.android.webview:sandboxed_process0:[^ ]* isolated uid 99[0-9]* of io.github.jimbambuli.ahl.web (code com.android.webview) seq [0-9]* forked by AOSP.s zygote' $O/broker.log && grep -q 'ahl-appzygote: pid [0-9]*: isolated uid 99[0-9]*: its own broker socket, full: seccomp, landlock [0-9]*' $O/logcat.txt"
 chk "the WebView zygote's socket is a filesystem socket of the world (/dev/socket/zygote_child, the name ZygoteProcess gave), no abstract one" "grep -qE '^[0-9a-f-]{36}\$' $O/zygote-child.txt && grep -qE 'system zygote: child zygote /dev/socket/zygote_child/[0-9a-f-]{36} served here' $O/broker.log && [ ! -s $O/abstract.txt ]"
 chk "... after a garbage collection of the system process it takes connections, three in a row ($ZC1, $ZC2, $ZC3)" "grep -qE '^[0-9a-f-]{36}\$' <<< '$Z' && [ '$ZC1' = ok ] && [ '$ZC2' = ok ] && [ '$ZC3' = ok ]"
+chk "the system's WebViewLoader made the relro file once (/data/misc/shared_relro), the app and its renderer map it: $(tr '\n' ';' < $O/relro.txt)" \
+  "[ \$(grep -c 'system zygote: WebViewLoader-x86_64 uid 1037 .* forked by AOSP.s zygote' $O/broker.log) = 1 ] && [ -s $H/shared_relro/libwebviewchromium64.relro ] && ! grep -q 'Failed to open relro file' $O/logcat.txt && [ \$(grep -c ' relro [1-9]' $O/relro.txt) = 2 ]"
 chk "the provider's own process runs (its services)" "grep -q 'system zygote: com.android.webview:webview_service uid [0-9]* seq [0-9]* forked by AOSP.s zygote' $O/broker.log"
 chk "the broker did not end on the way (no tombstone)" "! grep -q ' F DEBUG ' $O/logcat.txt"
 chk "no linker refusal" "! grep -q 'not accessible for the namespace' $O/broker.log $H/log/*.log"

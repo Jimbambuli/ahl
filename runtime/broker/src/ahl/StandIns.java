@@ -5,7 +5,7 @@ package ahl;
  * instances below AOSP's system services that AHL does not run yet (data/system-services.txt names each and why). A
  * stand-in answers the methods its line names (zero:M,N,... or zero:* for all) without an exception and with zero values;
  * every other method fails with EX_UNSUPPORTED_OPERATION (draft 7.2 §4: what is not implemented fails), so that the caller
- * sees the gap instead of a silent success. Each method is logged once. Installd, Vold and Netstats answer the calls the
+ * sees the gap instead of a silent success. Each method is logged once. Installd, Vold, Netstats and Netd answer the calls the
  * services depend on.
  */
 final class StandIns {
@@ -18,6 +18,7 @@ final class StandIns {
             case "installd": return new Installd(zero);
             case "vold": return new Vold(zero);
             case "netstats": return new Netstats(descriptor, zero);
+            case "netd": return new Netd(descriptor, zero);
             default: return new StandIn(name, descriptor, zero);
         }
     }
@@ -40,7 +41,7 @@ final class StandIns {
             attachInterface(null, descriptor);
             if (name.contains("/")) try {   // a HAL instance (VINTF): its clients check the stability
                 android.os.Binder.class.getMethod("markVintfStability").invoke(this);
-            } catch (ReflectiveOperationException e) { D.log("stand-in: markVintfStability " + name + ": " + e); }
+            } catch (ReflectiveOperationException e) { D.warn("stand-in: markVintfStability " + name + ": " + e); }
         }
         @Override protected boolean onTransact(int code, android.os.Parcel data, android.os.Parcel reply, int flags) throws android.os.RemoteException {
             if (code < FIRST_CALL_TRANSACTION || code > LAST_CALL_TRANSACTION) return super.onTransact(code, data, reply, flags);
@@ -72,9 +73,10 @@ final class StandIns {
     }
 
     /** vold as far as the services need it (AHL draft 7.1 §4: vold is a stand-in): AHL's /data has no per-user file-based
-     *  encryption, so the CE storage of user 0 is readable from the start; getUnlockedUsers says so, as vold does after a
-     *  userspace reboot (StorageManagerService.restoreCeUnlockedUsers). Then UserController unlocks user 0 without the
-     *  synthetic password (which needs keystore2: gate Keystore). prepareUserStorage makes the user's directories of the
+     *  encryption (named limit). As vold after a boot, it knows of no unlocked CE storage (getUnlockedUsers: none,
+     *  StorageManagerService.restoreCeUnlockedUsers): LockSettingsService unlocks it, as on a device without file-based
+     *  encryption (StorageManagerService.unlockCeStorage): an unsecured user at its boot with the synthetic password, a
+     *  secured one once its credential is verified; until then the user is locked (direct boot). prepareUserStorage makes the user's directories of the
      *  internal volume as vold's fscrypt_prepare_user_storage does (FsCrypt.cpp, without key policy and chown).
      *  The shared storage is vold's emulated volume of /data/media (VolumeManager::createEmulatedVolumesForUser), told to the
      *  listener as vold tells it: created when a user starts ("emulated;USER"), mounted on StorageManagerService's mount
@@ -93,7 +95,7 @@ final class StandIns {
         private interface Event { void send(android.os.IVoldListener l) throws android.os.RemoteException; }
         private void tell(Event e) {
             final android.os.IVoldListener l = listener;
-            if (l != null) events.execute(() -> { try { e.send(l); } catch (android.os.RemoteException x) { D.log("stand-in: vold listener: " + x); } });
+            if (l != null) events.execute(() -> { try { e.send(l); } catch (android.os.RemoteException x) { D.warn("stand-in: vold listener: " + x); } });
         }
         private static int user(String volId) {
             return volId.startsWith("emulated;") ? Integer.parseInt(volId.substring(9)) : -1;
@@ -110,9 +112,8 @@ final class StandIns {
             }
             if (m.equals("getUnlockedUsers")) {
                 data.enforceInterface("android.os.IVold");
-                D.log("stand-in: vold getUnlockedUsers: [0] (no file-based encryption)");
                 reply.writeNoException();
-                reply.writeIntArray(new int[] {0});
+                reply.writeIntArray(new int[0]);
                 return true;
             }
             if (m.equals("getStorageSize")) {
@@ -198,12 +199,73 @@ final class StandIns {
      *  TrafficStats.UNSUPPORTED (-1, no traffic accounting without BPF), getUidStatsForTransport an empty NetworkStats (no
      *  traffic counted: BatteryStats asks for the Wi-Fi uids' traffic when the device has Wi-Fi), incrementOperationCount
      *  with NetworkStatsService's checks and nothing counted (DownloadProvider's DownloadThread counts each download: the
-     *  counts would only show in the stats, which there are none of). Every other call as a stand-in */
+     *  counts would only show in the stats, which there are none of), openSession and openSessionForUsageStats a session
+     *  over no recorded traffic (NetstatsSession). Every other call as a stand-in */
+    /** the networks ConnectivityService gives netd, before it tells anyone of them, for ahl_resolv (resolv_device.c):
+     *  /data/misc/net/networks, "default NETID" if there is one, then "NETID IFINDEX" (0: no interface here) per network */
+    static final class Netd extends StandIn {
+        private final String descriptor;
+        private final java.util.Map<Integer, java.util.List<String>> interfaces = new java.util.TreeMap<>();
+        private int defaultNet;   // 0: none
+        Netd(String descriptor, java.util.Set<String> zero) { super("netd", descriptor, zero); this.descriptor = descriptor; }
+        @Override protected boolean onTransact(int code, android.os.Parcel data, android.os.Parcel reply, int flags) throws android.os.RemoteException {
+            String m = method(descriptor, code);
+            switch (m) {
+                case "networkAddInterface": case "networkRemoveInterface": case "networkDestroy": case "networkSetDefault": case "networkClearDefault":
+                    break;
+                default: return super.onTransact(code, data, reply, flags);
+            }
+            data.enforceInterface(descriptor);
+            synchronized (this) {
+                int net = m.equals("networkClearDefault") ? 0 : data.readInt();
+                switch (m) {
+                    case "networkAddInterface": interfaces.computeIfAbsent(net, k -> new java.util.ArrayList<>()).add(data.readString()); break;
+                    case "networkRemoveInterface": {
+                        java.util.List<String> l = interfaces.get(net);
+                        if (l != null) { l.remove(data.readString()); if (l.isEmpty()) interfaces.remove(net); }
+                        break;
+                    }
+                    case "networkDestroy": interfaces.remove(net); if (defaultNet == net) defaultNet = 0; break;
+                    default: defaultNet = net; break;   // networkSetDefault, networkClearDefault (0)
+                }
+                if (SEEN.add("netd/" + code)) D.log("stand-in: netd " + m + " from uid " + getCallingUid() + ": the networks file");
+                publish();
+            }
+            if (reply != null) reply.writeNoException();
+            return true;
+        }
+        private void publish() {
+            StringBuilder b = new StringBuilder();
+            if (defaultNet != 0) b.append("default ").append(defaultNet).append('\n');
+            for (java.util.Map.Entry<Integer, java.util.List<String>> e : interfaces.entrySet()) {
+                int i;
+                try { i = android.system.Os.if_nametoindex(e.getValue().get(0)); } catch (Throwable x) { i = 0; }
+                b.append(e.getKey()).append(' ').append(Math.max(i, 0)).append('\n');
+            }
+            java.io.File dir = new java.io.File("/data/misc/net"), t = new java.io.File(dir, "networks.new");
+            try {
+                dir.mkdirs();
+                java.nio.file.Files.write(t.toPath(), b.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                java.nio.file.Files.move(t.toPath(), new java.io.File(dir, "networks").toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+            } catch (java.io.IOException e) { D.warn("stand-in: netd: networks file: " + e); }
+        }
+    }
+
     static final class Netstats extends StandIn {
         private final String descriptor;
         Netstats(String descriptor, java.util.Set<String> zero) { super("netstats", descriptor, zero); this.descriptor = descriptor; }
         @Override protected boolean onTransact(int code, android.os.Parcel data, android.os.Parcel reply, int flags) throws android.os.RemoteException {
             String m = method(descriptor, code);
+            if (m.equals("openSession") || m.equals("openSessionForUsageStats")) {   // as NetworkStatsService: no checks to open one
+                data.enforceInterface(descriptor);
+                String pkg = null;
+                if (m.equals("openSessionForUsageStats")) { data.readInt(); pkg = data.readString(); }
+                if (SEEN.add("netstats/" + m)) D.log("stand-in: netstats " + m + " from uid " + getCallingUid() + ": a session without traffic");
+                reply.writeNoException();
+                reply.writeStrongBinder(new NetstatsSession(pkg));
+                return true;
+            }
             if (m.equals("incrementOperationCount")) {   // NetworkStatsService.incrementOperationCount's checks
                 data.enforceInterface(descriptor);
                 int uid = data.readInt(), tag = data.readInt(), count = data.readInt();
@@ -235,6 +297,42 @@ final class StandIns {
         }
     }
 
+    /** a session of NetworkStatsService with nothing recorded (no counting without its BPF programs, AHL 8.3 §9): its
+     *  answers before the first poll, with its checks (enforceTemplatePermissions, tags of another uid) */
+    static final class NetstatsSession extends android.net.INetworkStatsSession.Stub {
+        private static final long NET_BUCKET = 3600_000L, UID_BUCKET = 2 * 3600_000L;
+        private final String pkg;
+        NetstatsSession(String pkg) { this.pkg = pkg; }
+        private void check(android.net.NetworkTemplate t) {
+            if (t.getWifiNetworkKeys().isEmpty() || t.getMatchRule() == android.net.NetworkTemplate.MATCH_TEST) return;
+            int u = getCallingUid();   // LocationPermissionChecker.checkCallersLocationPermission: the permission, then the app op
+            if (SystemServices.ctx.checkPermission(android.Manifest.permission.ACCESS_FINE_LOCATION, -1, u) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                    || SystemServices.ctx.getSystemService(android.app.AppOpsManager.class).noteOpNoThrow(android.app.AppOpsManager.OPSTR_FINE_LOCATION, u, pkg, null, null) != android.app.AppOpsManager.MODE_ALLOWED)
+                throw new SecurityException("Access fine location is required when querying with wifi network keys, make sure the app has the necessary permissions and the location toggle is on.");
+        }
+        private static android.net.NetworkStats network(long start, long end) {
+            android.net.NetworkStats s = new android.net.NetworkStats(end - start, 1);
+            return s.insertEntry(new android.net.NetworkStats.Entry(android.net.NetworkStats.IFACE_ALL, android.net.NetworkStats.UID_ALL,
+                    android.net.NetworkStats.SET_ALL, android.net.NetworkStats.TAG_NONE, android.net.NetworkStats.METERED_ALL,
+                    android.net.NetworkStats.ROAMING_ALL, android.net.NetworkStats.DEFAULT_NETWORK_ALL, 0, 0, 0, 0, 0));
+        }
+        @Override public android.net.NetworkStats getDeviceSummaryForNetwork(android.net.NetworkTemplate t, long start, long end) { check(t); return network(start, end); }
+        @Override public android.net.NetworkStats getSummaryForNetwork(android.net.NetworkTemplate t, long start, long end) { check(t); return network(start, end); }
+        @Override public android.net.NetworkStatsHistory getHistoryForNetwork(android.net.NetworkTemplate t, int fields) { check(t); return new android.net.NetworkStatsHistory(NET_BUCKET, 0, fields); }
+        @Override public android.net.NetworkStatsHistory getHistoryIntervalForNetwork(android.net.NetworkTemplate t, int fields, long start, long end) { check(t); return new android.net.NetworkStatsHistory(NET_BUCKET, 0, fields); }
+        @Override public android.net.NetworkStats getSummaryForAllUid(android.net.NetworkTemplate t, long start, long end, boolean tags) { check(t); return new android.net.NetworkStats(end - start, 0); }
+        @Override public android.net.NetworkStats getTaggedSummaryForAllUid(android.net.NetworkTemplate t, long start, long end) { check(t); return new android.net.NetworkStats(end - start, 0); }
+        @Override public android.net.NetworkStatsHistory getHistoryForUid(android.net.NetworkTemplate t, int u, int set, int tag, int fields) { check(t); return new android.net.NetworkStatsHistory(UID_BUCKET, 0, fields); }
+        @Override public android.net.NetworkStatsHistory getHistoryIntervalForUid(android.net.NetworkTemplate t, int u, int set, int tag, int fields, long start, long end) {
+            check(t);
+            if (tag != android.net.NetworkStats.TAG_NONE && u != getCallingUid())
+                throw new SecurityException("Calling package " + pkg + " cannot access tag information from a different uid");
+            return new android.net.NetworkStatsHistory(UID_BUCKET, 0, fields);
+        }
+        @Override public int[] getRelevantUids() { return new int[0]; }
+        @Override public void close() { }
+    }
+
     /** installd as far as the services need it (AHL draft 7.2 §4: IInstalld minimal answer, app data without chown). An app's
      *  data of user 0 has one place: AHL_APPS/PKG/ce and de, which its sandbox binds as /data/user/0/PKG and
      *  /data/user_de/0/PKG (box.sh zygote); here those two paths are links to them, so that the services see the app's own
@@ -260,7 +358,7 @@ final class StandIns {
                         // unless FLAG_CLEAR_APP_DATA_KEEP_ART_PROFILES
                         if ((fl & 1) != 0 && (fl & 0x20000) == 0) removeProfiles(user, pkg);
                         if ((fl & 2) != 0) remove(user, pkg, true);    // FLAG_STORAGE_CE
-                        if ((fl & 4) != 0) for (String t : new String[] {"data", "media", "obb"}) deleteLinked(external(user, t, pkg));   // FLAG_STORAGE_EXTERNAL
+                        if ((fl & 4) != 0) for (String t : new String[] {"data", "media", "obb"}) deleteExternal(external(user, t, pkg));   // FLAG_STORAGE_EXTERNAL
                         // all of user 0's data: the app's place goes with it, the root of its sandbox's /data too (box.sh appzygote)
                         if (user == 0 && (fl & 3) == 3) {
                             deleteLinked(java.nio.file.Paths.get(System.getenv("AHL_APPS"), pkg));
@@ -452,7 +550,7 @@ final class StandIns {
             java.nio.file.Path d = dir(user, pkg, ce);
             if (user != 0) { java.nio.file.Files.createDirectories(d); return inode(d); }
             java.nio.file.Path real = shared(pkg, ce);
-            java.nio.file.Files.createDirectories(real);
+            directory(real);
             if (!java.nio.file.Files.isSymbolicLink(d)) {
                 if (java.nio.file.Files.isDirectory(d)) deleteTree(d);   // an empty double of an earlier stand-in: the app never saw it
                 // /data/user/0 is a link to /data/data (device-world.sh), which createDirectories takes for a file
@@ -465,7 +563,8 @@ final class StandIns {
             try { return android.system.Os.stat(p.toString()).st_ino; } catch (android.system.ErrnoException e) { throw new java.io.IOException(p + ": " + e); }
         }
 
-        /** the directory of an app's data of user 0 that its sandbox sees (layout.sh: AHL_APPS) */
+        /** the directory of an app's data of user 0 that its sandbox sees (layout.sh: AHL_APPS; in a Flatpak a link to it in
+         *  its sandbox' root, box.sh appzygote) */
         private static java.nio.file.Path shared(String pkg, boolean ce) {
             return java.nio.file.Paths.get(System.getenv("AHL_APPS"), pkg, ce ? "ce" : "de");
         }
@@ -494,11 +593,16 @@ final class StandIns {
             return java.nio.file.Paths.get("/data/misc/profiles/cur/" + user + "/" + pkg);
         }
         private static void prepare(java.nio.file.Path d, String mode) throws java.io.IOException {
-            java.nio.file.Files.createDirectories(d);
+            directory(d);
             java.nio.file.Files.setPosixFilePermissions(d, java.nio.file.attribute.PosixFilePermissions.fromString(mode));
+        }
+        /** a directory made where it is not one (a link to one is: box.sh appzygote) */
+        private static void directory(java.nio.file.Path d) throws java.io.IOException {
+            if (!java.nio.file.Files.isDirectory(d)) java.nio.file.Files.createDirectories(d);
         }
         /** an app's current profiles of USER (for user 0 the link and the directory it names) and its reference ones */
         private static void removeProfiles(int user, String pkg) throws java.io.IOException {
+            if (user == 0) deleteLinked(java.nio.file.Paths.get(System.getenv("AHL_APPS"), pkg, "prof"));
             deleteLinked(curProfiles(user, pkg));
             deleteTree(java.nio.file.Paths.get("/data/misc/profiles/ref", pkg));
         }
@@ -507,7 +611,22 @@ final class StandIns {
         private static void remove(int user, String pkg, boolean ce) throws java.io.IOException {
             java.nio.file.Path d = dir(user, pkg, ce);
             if (java.nio.file.Files.isSymbolicLink(d)) java.nio.file.Files.delete(d); else deleteTree(d);
-            if (user == 0) deleteTree(shared(pkg, ce));
+            if (user == 0) deleteLinked(shared(pkg, ce));
+        }
+    }
+
+    /** an app's directory of the shared storage, Android/TYPE/PKG: of user 0 a link to a hidden directory of the app's uid
+     *  (Android/.uid-UID/TYPE/PKG, box.sh appzygote), which libahl_d_path.so shows to this process as the directory it is on a
+     *  device: removed as a directory, it is not removed (rmdir of a link: ENOTDIR). So the hidden ones of the package go, and
+     *  the link or the directory itself */
+    static void deleteExternal(java.nio.file.Path p) throws java.io.IOException {
+        java.nio.file.Path type = p.getParent();
+        java.io.File[] uids = type.getParent().toFile().listFiles((d, n) -> n.startsWith(".uid-"));
+        if (uids != null) for (java.io.File u : uids) deleteTree(u.toPath().resolve(type.getFileName()).resolve(p.getFileName()));
+        try { android.system.Os.remove(p.toString()); }
+        catch (android.system.ErrnoException e) {
+            if (e.errno == android.system.OsConstants.ENOTEMPTY) deleteTree(p);
+            else if (e.errno != android.system.OsConstants.ENOENT) throw new java.io.IOException(p + ": " + e.getMessage());
         }
     }
 
@@ -520,13 +639,13 @@ final class StandIns {
     }
 
     /** a directory with what is in it, without following links. A directory its owner may not list or change (an app's
-     *  /data/data in a portal sub-sandbox while it runs, box.sh appzygote; one an app made so) is its owner's again first:
-     *  installd removes it as root on a device */
+     *  /data/data in a portal sub-sandbox while it runs, box.sh appzygote; one an app made so) is its owner's again first, or
+     *  while an entry of it goes: installd removes it as root on a device */
     static void deleteTree(java.nio.file.Path d) throws java.io.IOException {
         if (!java.nio.file.Files.exists(d, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return;
         java.nio.file.Files.walkFileTree(d, new java.nio.file.SimpleFileVisitor<java.nio.file.Path>() {
             @Override public java.nio.file.FileVisitResult visitFile(java.nio.file.Path f, java.nio.file.attribute.BasicFileAttributes x) throws java.io.IOException {
-                java.nio.file.Files.delete(f);
+                deleteEntry(f);
                 return java.nio.file.FileVisitResult.CONTINUE;
             }
             @Override public java.nio.file.FileVisitResult visitFileFailed(java.nio.file.Path f, java.io.IOException e) throws java.io.IOException {
@@ -541,9 +660,23 @@ final class StandIns {
             }
             @Override public java.nio.file.FileVisitResult postVisitDirectory(java.nio.file.Path f, java.io.IOException e) throws java.io.IOException {
                 if (e != null) throw e;
-                java.nio.file.Files.delete(f);
+                deleteEntry(f);
                 return java.nio.file.FileVisitResult.CONTINUE;
             }
         });
+    }
+    /** an entry of a directory its owner may not change for the moment: as it was again after */
+    private static void deleteEntry(java.nio.file.Path f) throws java.io.IOException {
+        try {
+            java.nio.file.Files.delete(f);
+        } catch (java.nio.file.AccessDeniedException e) {
+            String dir = f.toAbsolutePath().getParent().toString();
+            try {
+                int mode = android.system.Os.stat(dir).st_mode & 07777;
+                if ((mode & 0300) == 0300) throw e;
+                android.system.Os.chmod(dir, mode | 0300);
+                try { java.nio.file.Files.delete(f); } finally { android.system.Os.chmod(dir, mode); }
+            } catch (android.system.ErrnoException x) { throw e; }
+        }
     }
 }

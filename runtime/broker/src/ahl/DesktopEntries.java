@@ -20,10 +20,13 @@ import java.util.Locale;
  * AHL_DESKTOP_DATA (the desktop's XDG_DATA_HOME, bound into the broker's sandbox by box.sh); without it nothing is
  * written. The entry starts the app with the command line (AHL_CLI, else ahl on PATH): "start PACKAGE".
  * StartupWMClass is the xdg_toplevel app_id of the app's windows (the package, in a Flatpak PREFIX + package), so the desktop groups the windows with it.
- * MimeType: the link schemes its activities take (VIEW + BROWSABLE, exported); the link comes with %u. In a Flatpak
+ * MimeType: the link schemes its activities take (VIEW + BROWSABLE, exported) and the file types they open (VIEW, EDIT; not
+ * for the system's packages); the link or file comes with %u. Natively the desktop's MIME cache of the directory follows
+ * (update-desktop-database, as xdg-desktop-menu does after an entry). In a Flatpak
  * (AHL_DESKTOP_DATA=portal) the DynamicLauncher portal asks the user and writes the entry. The user can have none (AppConfig "menu";
  * the portal's dialog cancelled is the same). The entry is offered once per installation (AppConfig "offered"), as a desktop
- * asks once: not again after the dialog ended without one or the entry was removed on the desktop; an offer that did not reach
+ * asks once: not again after the dialog ended without one or the entry was removed on the desktop (an update asks again only
+ * when its file types or links are not all in the portal's entry: new ones; the answer no leaves the entry as it is); an offer that did not reach
  * the portal (none there, or known not to answer) is made at the next start (missing). The starter's switch makes it at any time.
  * The portal's calls are made one at a time; one that ran into its timeout marks the portal as not answering (portalSlow), and
  * until it answers again only GetDesktopEntry asks it (in the background).
@@ -67,7 +70,7 @@ final class DesktopEntries {
             return;
         }
         Boolean has = has(pkg);
-        if (!asked && PORTAL && Boolean.TRUE.equals(has)) return;   // an update: no dialog again, the entry stays
+        boolean update = !asked && PORTAL && Boolean.TRUE.equals(has);   // an update: no dialog again, the entry stays unless it has new types
         if (!asked && offered(pkg) && !Boolean.TRUE.equals(has)) return;   // once per installation
         try {
             Context ctx = sys.createPackageContext(pkg, 0);
@@ -80,11 +83,13 @@ final class DesktopEntries {
             if (desk != null) { c.setLocale(desk); local = label(ctx.createConfigurationContext(c), ai, pkg); }
             // the icon: 256 px, as the launcher draws it (adaptive icons: foreground on background in the system mask)
             Drawable d = ai.loadIcon(ctx.getPackageManager());
-            String links = links(filters) + fileTypes(filters);   // the desktop gives a link or a file (file:// Uri, Shell.startFile) with %u
-            write(data, pkg, pkg, name, local, desk, d, (links.isEmpty() ? "start " : "--uri %u ") + quote(pkg), links);
+            // the desktop gives a link or a file (file:// Uri or path, Shell.startFile) with %u
+            String links = links(filters) + ((ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0 ? "" : fileTypes(filters));
+            if (update && !newTypes(pkg, links)) return;
+            write(data, pkg, pkg, name, local, desk, d, (links.isEmpty() ? "start " : "--uri %u ") + quote(pkg), links, update);
             AppConfig.put(pkg, "offered", "1");
         } catch (Throwable e) {
-            D.log("broker: desktop entry of " + pkg + " not written: " + (e.getCause() != null ? e.getCause() : e));
+            D.warn("broker: desktop entry of " + pkg + " not written: " + (e.getCause() != null ? e.getCause() : e));
             if (e instanceof Dbus.Error && slow((Dbus.Error) e)) AppConfig.put(pkg, "offered", "1");   // it reached the portal, which hung on it
         }
     }
@@ -100,7 +105,7 @@ final class DesktopEntries {
 
     /** The entry KEY (PREFIX + KEY + ".desktop") of package pkg: name (local: in the desktop's language desk), icon d, the
      *  command line's arguments args, the link and file types mime; through the portal in a Flatpak. */
-    private static void write(File data, String key, String pkg, CharSequence name, CharSequence local, Locale desk, Drawable d, String args, String mime)
+    private static void write(File data, String key, String pkg, CharSequence name, CharSequence local, Locale desk, Drawable d, String args, String mime, boolean update)
             throws java.io.IOException, Dbus.Error {
         java.io.ByteArrayOutputStream png = new java.io.ByteArrayOutputStream();
         if (d != null) {
@@ -119,7 +124,7 @@ final class DesktopEntries {
         if (d != null && !PORTAL) e.append("Icon=").append(PREFIX).append(key).append('\n');
         e.append("Terminal=false\nStartupNotify=true\nCategories=Utility;\nStartupWMClass=").append(PORTAL ? PREFIX + pkg : pkg).append('\n');
         e.append("X-AHL-Package=").append(pkg).append('\n');
-        if (PORTAL) { portal(key, name(local, name), png.toByteArray(), e.toString()); return; }
+        if (PORTAL) { portal(key, name(local, name), png.toByteArray(), e.toString(), update); return; }
         File ic = icon(data, key);
         ic.getParentFile().mkdirs();
         if (d != null) {
@@ -132,6 +137,22 @@ final class DesktopEntries {
         Files.write(t.toPath(), e.toString().getBytes(StandardCharsets.UTF_8));
         Files.move(t.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         D.log("broker: desktop entry " + f + " (" + value(name) + (local != null ? " / " + value(local) : "") + ")");
+        mimeCache(data);
+    }
+
+    /** The desktop's MIME cache of DATA/applications (mimeinfo.cache, which GLib reads instead of the entries' MimeType):
+     *  update-desktop-database, the desktop's own program (desktop-file-utils); without it, the desktops that read the
+     *  entries (KDE) still have the types. */
+    private static void mimeCache(File data) {
+        try {
+            ProcessBuilder pb = new ProcessBuilder("update-desktop-database", "-q", new File(data, "applications").getPath())
+                    .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.to(new File("/dev/null")));
+            pb.environment().remove("LD_PRELOAD");   // a glibc program of the host
+            pb.environment().remove("LD_LIBRARY_PATH");
+            int r = pb.start().waitFor();
+            if (r != 0) D.warn("broker: update-desktop-database " + data + "/applications: exit " + r);
+        } catch (java.io.IOException e) { D.log("broker: no update-desktop-database: the MIME cache of " + data + "/applications not updated");
+        } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
     }
 
     // ---- pinned shortcuts: the starter is the default launcher (role HOME), the desktop's menu is where it shows what it
@@ -166,7 +187,7 @@ final class DesktopEntries {
                 .getDefaultHomeActivity(0);
         java.util.Set<String> keys = new java.util.LinkedHashSet<>(), now = new java.util.LinkedHashSet<>();
         try { if (Files.exists(SHORTCUTS)) keys.addAll(Files.readAllLines(SHORTCUTS)); }
-        catch (java.io.IOException e) { D.log("broker: " + SHORTCUTS + ": " + e); }
+        catch (java.io.IOException e) { D.warn("broker: " + SHORTCUTS + ": " + e); }
         Context sys = SystemServices.ctx;
         if (home != null) {
             String launcher = home.getPackageName();
@@ -186,7 +207,7 @@ final class DesktopEntries {
             if (k.startsWith(pkg + ".shortcut.") && !now.contains(k)) { removed(k); i.remove(); }
         }
         try { Files.createDirectories(SHORTCUTS.getParent()); Files.write(SHORTCUTS, keys); }
-        catch (java.io.IOException e) { D.log("broker: " + SHORTCUTS + ": " + e); }
+        catch (java.io.IOException e) { D.warn("broker: " + SHORTCUTS + ": " + e); }
     }
 
     /** A shortcut the launcher pinned: an entry that starts it (`shortcut PACKAGE ID`), with its short label and its icon
@@ -194,10 +215,10 @@ final class DesktopEntries {
     private static boolean shortcut(String pkg, String id, CharSequence label, Drawable icon) {
         try {
             Drawable d = icon != null ? icon : SystemServices.ctx.getPackageManager().getApplicationIcon(pkg);
-            write(data(), shortcutKey(pkg, id), pkg, label, null, null, d, "shortcut " + quote(pkg) + " " + quote(id), "");
+            write(data(), shortcutKey(pkg, id), pkg, label, null, null, d, "shortcut " + quote(pkg) + " " + quote(id), "", false);
             return true;
         } catch (Throwable e) {
-            D.log("broker: desktop entry of shortcut " + pkg + "/" + id + " not written: " + (e.getCause() != null ? e.getCause() : e));
+            D.warn("broker: desktop entry of shortcut " + pkg + "/" + id + " not written: " + (e.getCause() != null ? e.getCause() : e));
             return false;
         }
     }
@@ -213,11 +234,23 @@ final class DesktopEntries {
                 return b == null ? null : new android.graphics.drawable.BitmapDrawable(SystemServices.ctx.getResources(), b);
             }
         } catch (Exception e) {
-            D.log("broker: icon of shortcut " + pkg + "/" + id + ": " + e);
+            D.warn("broker: icon of shortcut " + pkg + "/" + id + ": " + e);
             return null;
         }
     }
 
+    /** The name of pkg's desktop entry as the desktop shows it (its Name in the desktop's language), null if unknown */
+    static String desktopName(Context sys, String pkg) {
+        try {
+            Context ctx = sys.createPackageContext(pkg, 0);
+            Configuration c = new Configuration(ctx.getResources().getConfiguration());
+            c.setLocale(Locale.ROOT);
+            CharSequence name = label(ctx.createConfigurationContext(c), ctx.getApplicationInfo(), pkg), local = null;
+            Locale desk = desktopLocale();
+            if (desk != null) { c.setLocale(desk); local = label(ctx.createConfigurationContext(c), ctx.getApplicationInfo(), pkg); }
+            return name(local, name);
+        } catch (Exception e) { return null; }
+    }
     static String name(CharSequence local, CharSequence name) { return value(local != null ? local : name); }
 
     /** x-scheme-handler types of the app's links; not what is no link of a desktop (files, Android's own). */
@@ -233,22 +266,28 @@ final class DesktopEntries {
         return b.toString();
     }
 
-    /** The file types its activities open (VIEW) or take as a share (SEND, SEND_MULTIPLE): exported, DEFAULT, with a type
-     *  and no scheme or content/file; wildcard types as "image/*", never every type. */
+    /** The file types its activities open (VIEW) or edit (EDIT), as a file manager starts them (Shell.startFile): exported,
+     *  DEFAULT, with a type and no scheme or content/file. A wildcard ("image/*") as the types of that kind Android knows
+     *  (a desktop file's type is Android's by its extension, AppConfig.typeOf; GLib takes no wildcard); never a catch-all
+     *  (any type, application/octet-stream). */
     static String fileTypes(java.util.List<android.content.IntentFilter> filters) {
         java.util.Set<String> s = new java.util.TreeSet<>();
         for (android.content.IntentFilter i : filters) {
-            if (!(i.hasAction(android.content.Intent.ACTION_VIEW) || i.hasAction(android.content.Intent.ACTION_SEND) || i.hasAction(android.content.Intent.ACTION_SEND_MULTIPLE))
+            if (!(i.hasAction(android.content.Intent.ACTION_VIEW) || i.hasAction(android.content.Intent.ACTION_EDIT))
                     || !i.hasCategory(android.content.Intent.CATEGORY_DEFAULT) || i.countDataTypes() == 0) continue;
             boolean files = i.countDataSchemes() == 0;
             for (int n = 0; n < i.countDataSchemes(); n++) files |= i.getDataScheme(n).equals("content") || i.getDataScheme(n).equals("file");
             if (!files) continue;
             for (int n = 0; n < i.countDataTypes(); n++) {
                 String t = i.getDataType(n).toLowerCase(Locale.ROOT);
-                if (!t.contains("/")) t += "/*";   // IntentFilter keeps "image/*" as "image"
-                if (!t.equals("*/*") && t.matches("[a-z0-9.+-]+/[a-z0-9.+*-]+")) s.add(t);
+                if (t.endsWith("/*")) t = t.substring(0, t.length() - 2);   // IntentFilter keeps "image/*" as "image"
+                if (t.equals("*") || t.startsWith("*/")) continue;
+                if (t.contains("/")) s.add(t);
+                else for (String m : libcore.content.type.MimeMap.getDefault().mimeTypes()) if (m.startsWith(t + "/")) s.add(m);
             }
         }
+        s.remove("application/octet-stream");
+        s.removeIf(t -> !t.matches("[a-z0-9.+-]+/[a-z0-9.+-]+"));
         StringBuilder b = new StringBuilder();
         for (String x : s) b.append(x).append(';');
         return b.toString();
@@ -268,8 +307,26 @@ final class DesktopEntries {
         }
     }
 
+    /** An update's types (mime: MimeType's value) the portal's entry does not have yet (a type that fell away leaves it as it
+     *  is); false where the portal cannot tell its entry: no dialog then. */
+    private static boolean newTypes(String pkg, String mime) {
+        String[] had = new String[1];
+        try {
+            Dbus bus = bus();
+            try { call("GetDesktopEntry", () -> had[0] = String.valueOf(bus.call(Portal.NAME, Portal.PATH, ITF, "GetDesktopEntry", "s", PREFIX + pkg + ".desktop")[0])); }
+            catch (Dbus.Error e) { closed(e); return false; }
+        } catch (Dbus.Error e) { return false; }
+        java.util.Set<String> old = new java.util.HashSet<>();
+        for (String l : had[0].split("\n"))
+            if (l.startsWith("MimeType=")) old.addAll(java.util.Arrays.asList(l.substring(9).split(";")));
+        for (String t : mime.split(";"))
+            if (!t.isEmpty() && !old.contains(t)) { D.log("broker: desktop entry of " + pkg + ": new type " + t + ", offered again"); return true; }
+        D.log("broker: desktop entry of " + pkg + ": an update without new types, the entry stays");
+        return false;
+    }
+
     /** The portal's dialog (name editable, as every menu entry of a Flatpak app); what it decides comes later. */
-    private static void portal(String pkg, String name, byte[] png, String entry) throws Dbus.Error {
+    private static void portal(String pkg, String name, byte[] png, String entry, boolean update) throws Dbus.Error {
         Dbus bus = bus();
         java.util.Map<String, Object> o = new java.util.HashMap<>();
         o.put("launcher_type", new Dbus.Var("u", 1L)); o.put("editable_name", true); o.put("editable_icon", false);
@@ -279,7 +336,7 @@ final class DesktopEntries {
                     call("Install", () -> bus.call(Portal.NAME, Portal.PATH, ITF, "Install", "sssa{sv}", m.get("token"), PREFIX + pkg + ".desktop", entry, new java.util.HashMap<>()));
                     ENTRIES.put(pkg, true); DesktopTasks.retell(pkg);
                 }
-                else if (r == 1) AppConfig.put(pkg, "menu", "off");   // the user said no: as the starter's switch "menu" off
+                else if (r == 1 && !update) AppConfig.put(pkg, "menu", "off");   // the user said no: as the starter's switch "menu" off (to the new types of an update: the entry stays)
                 D.log("broker: desktop entry of " + pkg + ": portal response " + r);
             }));
         } catch (Dbus.Error e) { closed(e); throw e; }
@@ -310,7 +367,7 @@ final class DesktopEntries {
             try { c.run(); }
             catch (Dbus.Error e) {
                 if (slow(e)) {
-                    if (!portalSlow) D.log("broker: desktop portal does not answer (" + method + ": " + e.getMessage() + "): not called again until it answers");
+                    if (!portalSlow) D.warn("broker: desktop portal does not answer (" + method + ": " + e.getMessage() + "): not called again until it answers");
                     portalSlow = true;
                 }
                 throw e;
@@ -398,9 +455,10 @@ final class DesktopEntries {
             Dbus bus = bus();
             call("Uninstall", () -> bus.call(Portal.NAME, Portal.PATH, ITF, "Uninstall", "sa{sv}", PREFIX + pkg + ".desktop", new java.util.HashMap<>()));
             ENTRIES.put(pkg, false); D.log("broker: desktop entry of " + pkg + " removed");
-        } catch (Dbus.Error e) { closed(e); D.log("broker: desktop entry of " + pkg + " not removed: " + e); }
+        } catch (Dbus.Error e) { closed(e); D.warn("broker: desktop entry of " + pkg + " not removed: " + e); }
         if (data == null) return;
         boolean a = entry(data, pkg).delete(), b = icon(data, pkg).delete();
         if (a || b) D.log("broker: desktop entry of " + pkg + " removed");
+        if (a) mimeCache(data);
     }
 }

@@ -60,7 +60,7 @@ AL=$WL/$P.log
 # a device plugged in and out while the app has an AudioDeviceCallback: a USB headset (as the server describes one)
 ( for i in $(seq 600); do grep -q 'SYS audio devcb registered' $AL 2>/dev/null && break; sleep 0.1; done
   m=$(pactl load-module module-null-sink sink_name=plug rate=44100 channels=2 sink_properties="device.bus=usb device.form_factor=headset alsa.card=3 alsa.device=0 device.description=Plug")
-  sleep 3; pactl unload-module $m ) > $O/plug.log 2>&1 & PL=$!
+  await 15 grep -q "SYS audio devcb added \[22 " $AL; pactl unload-module $m ) > $O/plug.log 2>&1 & PL=$!
 start systest $P/.Main --es io.github.jimbambuli.ahl.steps nsd,audio,codec,jobs,keystore
 waitfor 'SYS done' 120; waitfor 'SYS jobs job 7 finished' 20; waitfor 'SYS jobs alarm fired' 10
 wait $PL
@@ -70,6 +70,8 @@ dumpsys notification --noredact > $O/notification.txt 2>&1
 dumpsys jobscheduler > $O/jobscheduler.txt 2>&1
 dumpsys alarm > $O/alarm.txt 2>&1
 dumpsys activity intents > $O/intents.txt 2>&1
+# audio policy's outputs and how long its calls took (its binder call profile: count, mean and max in ms), for the times
+dumpsys media.audio_policy > $O/audio-policy.txt 2>&1
 # the microphone goes (the desktop's sound server has no source now): a record stream records silence at its rate
 pactl unload-module $MICM; pactl list short sources > $O/nomic-sources.txt 2>&1
 start nomic $P/.Main -S --es io.github.jimbambuli.ahl.steps nomic
@@ -110,7 +112,7 @@ chk "... the microphone muted records silence" "grep -q 'SYS audio mic muted tru
 chk "no source at the sound server (a desktop without a microphone): the feature microphone all the same, AudioRecord records 1 s of silence at its rate, no error, with a timestamp" "! grep -q 'mic' $O/nomic-sources.txt && grep -q 'SYS audio nomic feature true state 1' $A && grep -qE 'SYS audio nomic got 48000 error 0 rms 0 ms (9[0-9][0-9]|1[0-4][0-9][0-9]) timestamp 0 ' $A"
 chk "volume of the music stream set and read" "grep -qE 'SYS audio volume music [0-9]+/[0-9]+' $A"
 chk "audio focus granted" "grep -q 'SYS audio focus request 1' $A"
-chk "communication device (its clearing is asynchronous in AudioDeviceBroker: not read back), Bluetooth SCO without a headset (CONNECTING, then DISCONNECTED; the sticky state of before the start is not its end), vibrate settings" "grep -q 'SYS audio comm types \[2[0-9,]*\] current 2 set true now 2 speaker true cleared ' $A && grep -q 'SYS audio sco states \[2, 0\(, 0\)*\] done true on false before \[\(0\)\?\]' $A && grep -q 'SYS audio vibrate ringer 0 should false surround ac3 false' $A"
+chk "communication device (its clearing is asynchronous in AudioDeviceBroker: not read back), Bluetooth SCO without a headset (CONNECTING, then DISCONNECTED, again while it is asked for; the sticky state of before the start is not its end), vibrate settings" "grep -q 'SYS audio comm types \[2[0-9,]*\] current 2 set true now 2 speaker true cleared ' $A && grep -qE 'SYS audio sco states \[2, 0(, 2, 0|, 0)*\] done true on false before \[(0)?\]' $A && grep -q 'SYS audio vibrate ringer 0 should false surround ac3 false' $A"
 # the first H.264 encoder and decoder of the codec list (the GPU's c2.ahl.* where VA-API has them): 10 flat pictures of luma
 # 16 * (n + 1) through both, the decoded luma within 4 of it
 chk "MediaCodec: the first H.264 encoder and decoder ($(sed -n 's/.*SYS codec avc encoder \([^ ]*\) decoder \([^ ]*\).*/\1, \2/p' $A | head -1)) take 10 pictures from buffers through, their luma as written" "grep 'SYS codec packets' $A | awk '{ for (k = 1; k <= NF; k++) { if (\$k == \"frames\") f = \$(k + 1); if (\$k == \"luma\") l = k }; if (f != 10) exit 1; for (i = 0; i < 10; i++) { v = \$(l + 1 + i); if (v < 16 * (i + 1) - 4 || v > 16 * (i + 1) + 4) exit 1 } }'"

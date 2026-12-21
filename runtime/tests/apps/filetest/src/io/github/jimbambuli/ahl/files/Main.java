@@ -10,13 +10,16 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.ParcelFileDescriptor;
 import android.provider.MediaStore;
+import io.github.jimbambuli.ahl.rofd.RoFd;
 import java.io.File;
 import java.io.OutputStream;
 
 /**
  * Files test app (tests/smoke/files.sh): io.github.jimbambuli.ahl.files and io.github.jimbambuli.ahl.files2 (same dex, another uid). Commands in the extra
  * "url", comma separated: own (MediaStore: an own picture and download, pending -> written -> published, read back,
- * renamed, one deleted), probe:URI (another app's item: visible? readable? deletable? its file path?), then "next:PKG"
+ * renamed, one deleted), probe:URI (another app's item: visible? readable? deletable? its file path?), seek:NAME:S and
+ * gone:NAME:S (a file of the desktop's folders in MediaStore, seek), pickat:DOCUMENT_ID:MIME (the file picker opened at a folder
+ * of the shared storage; the shell taps the item, a line "pickat ... read N bytes"), then "next:PKG"
  * starts PKG with what follows. Every result is a line "FILES ..." in the app's log.
  */
 public class Main extends Activity {
@@ -48,6 +51,14 @@ public class Main extends Activity {
                 else if (c.equals("ext")) ext();
                 else if (c.equals("space")) space();
                 else if (c.equals("pick")) choose(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain"), 1);
+                else if (c.startsWith("pick:")) choose(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain")   // pick:DOCUMENT_ID: at that folder
+                        .putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", c.substring(5))), 1);
+                else if (c.startsWith("pickat:")) {   // pickat:DOCUMENT_ID:MIME: the picker opens at that folder of the shared storage
+                    int k = c.lastIndexOf(':');
+                    pickedAt = c.substring(7, k);
+                    choose(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(c.substring(k + 1))
+                            .putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", c.substring(7, k))), 5);
+                }
                 else if (c.equals("create")) choose(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain").putExtra(Intent.EXTRA_TITLE, "created.txt"), 2);
                 else if (c.equals("tree")) choose(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), 3);
                 else if (c.equals("get")) choose(new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain"), 4);
@@ -55,6 +66,8 @@ public class Main extends Activity {
                 else if (c.equals("reopen")) reopen();
                 else if (c.startsWith("dl:")) download(Uri.parse(c.substring(3)));
                 else if (c.startsWith("dlprobe:")) dlProbe(Uri.parse(c.substring(8)));
+                else if (c.startsWith("seek:")) seek(c.substring(5), true);
+                else if (c.startsWith("gone:")) seek(c.substring(5), false);
                 else if (c.startsWith("next:")) {
                     String rest = String.join(",", java.util.Arrays.copyOfRange(cs, i + 1, cs.length)).replace("@URI", String.valueOf(lastImage)).replace("@DL", String.valueOf(lastDownload)).replace("@PICK", String.valueOf(lastPicked));
                     startActivity(new Intent().setClassName(c.substring(5), Main.class.getName()).putExtra("url", rest).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
@@ -85,7 +98,8 @@ public class Main extends Activity {
         runOnUiThread(() -> startActivityForResult(i, req));
         if (!chosen.await(180, java.util.concurrent.TimeUnit.SECONDS)) log(NAMES[req] + " no answer");
     }
-    static final String[] NAMES = {"", "pick", "create", "tree", "get"};
+    static final String[] NAMES = {"", "pick", "create", "tree", "get", "pickat"};
+    private String pickedAt;
     /** Another app's document (content Uri of a file picker) without a grant: refused. */
     void openProbe(Uri u) {
         try (java.io.InputStream in = getContentResolver().openInputStream(u)) { log("openprobe read " + new String(in.readAllBytes()).trim()); }
@@ -172,6 +186,8 @@ public class Main extends Activity {
                     getSharedPreferences("files", MODE_PRIVATE).edit().putString("picked", u.toString()).commit();
                     lastPicked = u;
                     log("pick " + u + " read " + old.trim() + " saved persisted " + r.getPersistedUriPermissions().size());
+                } else if (req == 5) {
+                    try (java.io.InputStream in = r.openInputStream(u)) { log("pickat " + pickedAt + " " + u + " read " + in.readAllBytes().length + " bytes"); }
                 } else if (req == 2) {
                     try (OutputStream o = r.openOutputStream(u)) { o.write("created\n".getBytes()); }
                     log("create " + u + " written");
@@ -254,15 +270,43 @@ public class Main extends Activity {
         try (java.io.FileOutputStream o = new java.io.FileOutputStream(f)) { o.write("own".getBytes()); }
         log("ext " + f + " " + f.length() + " media dir " + getExternalMediaDirs()[0].isDirectory());
     }
+    /** seek:NAME:S, gone:NAME:S: an item named NAME of MediaStore's files (a file of the desktop's folders, which
+     *  MediaProvider scanned), waited for S seconds to be there (seek) or not (gone); what the app sees of it and its content. */
+    void seek(String arg, boolean there) throws Exception {
+        String name = arg.substring(0, arg.lastIndexOf(':'));
+        long until = android.os.SystemClock.uptimeMillis() + 1000L * Integer.parseInt(arg.substring(arg.lastIndexOf(':') + 1));
+        Uri files = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+        String[] cols = {MediaStore.MediaColumns._ID, MediaStore.MediaColumns.RELATIVE_PATH, MediaStore.Files.FileColumns.MEDIA_TYPE};
+        while (true) {
+            try (Cursor c = getContentResolver().query(files, cols, MediaStore.MediaColumns.DISPLAY_NAME + "=?", new String[] {name}, null)) {
+                int n = c == null ? 0 : c.getCount();
+                if ((n > 0) == there || android.os.SystemClock.uptimeMillis() > until) {
+                    String read = "-", where = "-";
+                    if (n > 0 && c.moveToFirst()) {
+                        where = c.getString(1) + " type " + c.getInt(2);
+                        try (java.io.InputStream in = getContentResolver().openInputStream(ContentUris.withAppendedId(files, c.getLong(0)))) {
+                            read = "ok " + in.readAllBytes().length;
+                        } catch (Exception e) { read = "refused " + e.getClass().getSimpleName(); }
+                    }
+                    log((there ? "seek " : "gone ") + name + " visible " + n + " in " + where + " read " + read);
+                    return;
+                }
+            }
+            android.os.SystemClock.sleep(200);
+        }
+    }
+
     /** Another app's picture: what this app sees of it. */
     void probe(Uri u) {
         ContentResolver r = getContentResolver();
         // the desktop's picture (files.sh puts desktop.png into its Pictures folder): indexed by MediaProvider's volume scan
         Uri imgs = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
         int desk = 0;
+        long deskId = -1;
         for (int i = 0; i < 200 && desk == 0; i++) {
             try (Cursor c = r.query(imgs, new String[] {MediaStore.MediaColumns._ID}, MediaStore.MediaColumns.DISPLAY_NAME + "=?", new String[] {"desktop.png"}, null)) {
                 desk = c == null ? 0 : c.getCount();
+                if (desk > 0 && c.moveToFirst()) deskId = c.getLong(0);
             }
             if (desk == 0) android.os.SystemClock.sleep(100);
         }
@@ -271,6 +315,16 @@ public class Main extends Activity {
                 + " downloads visible " + count(MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)));
         try (ParcelFileDescriptor p = r.openFileDescriptor(u, "r")) { log("probe read ok " + p.getStatSize()); }
         catch (Exception e) { log("probe read refused " + e.getClass().getSimpleName()); }
+        // AHL 8.3 §15: what MediaProvider hands over "r", the other app's picture and the desktop's, stays read only (RoFd)
+        StringBuilder ro = new StringBuilder();
+        try (ParcelFileDescriptor p = RoFd.timed(ro, "media-other", () -> r.openFileDescriptor(u, "r"), 5)) { RoFd.check(ro, "media-other", p); }
+        catch (Exception e) { ro.append("RO media-other refused ").append(e.getClass().getSimpleName()).append('\n'); }
+        if (deskId >= 0) {
+            final Uri d = ContentUris.withAppendedId(imgs, deskId);
+            try (ParcelFileDescriptor p = RoFd.timed(ro, "desktop", () -> r.openFileDescriptor(d, "r"), 5)) { RoFd.check(ro, "desktop", p); }
+            catch (Exception e) { ro.append("RO desktop refused ").append(e.getClass().getSimpleName()).append('\n'); }
+        }
+        for (String l : ro.toString().split("\n")) if (!l.isEmpty()) log(l);
         try (ParcelFileDescriptor p = r.openFileDescriptor(u, "w")) { log("probe write ok"); }
         catch (Exception e) { log("probe write refused " + e.getClass().getSimpleName()); }
         try { log("probe delete " + r.delete(u, null, null)); }

@@ -5,6 +5,8 @@
 #   start-activity -W`: its TotalTime is the time to the first frame drawn), the frames from `dumpsys gfxinfo`, views and their
 #   places from WindowManager's view dump (`cmd window dump-visible-window-views`, viewdump.py), input through InputManager
 #   (`cmd input tap|text|keyevent`), the apps' logs from their log files (AHL_LOG: PKG.log) and the world's logcat.
+# env WORLD_SCALE (desktop): the scale of KWin's virtual output (kscreen-doctor) at the world's start.
+# env WORLD_OUTPUT (desktop): the size of KWin's virtual output, WxH (default 1600x1400).
 # usage (at the top of a part's script):  . $(dirname $0)/world.sh; world_init TREE OUTDIR [desktop] -- "$@"
 #   desktop: a test session of its own (kwin_wayland --virtual, a private runtime directory on the test bus data/bus.conf);
 #   never the desktop's own session. Then world_start [BWRAP-ARGS...], the steps, world_stop, chk ..., world_end.
@@ -12,8 +14,10 @@
 # uiautomator's needs AccessibilityManagerService, which the world has not (data/system-services.txt). A view is named by
 # its resource id (id/NAME, PACKAGE:id/NAME) or by its class and number in the window (Button#2: the second android.widget.Button).
 
+. $(dirname ${BASH_SOURCE[0]})/serving.sh
 world_init() {   # TREE OUTDIR [desktop] -- ARGS (the script's, for its new start in the test session)
   T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); B=$T/broker; WMODE=${3:-plain}; [ "$3" = -- ] && WMODE=plain
+  WORLD_OUTPUT=${WORLD_OUTPUT:-1600x1400}
   if [ $WMODE = desktop ] && [ -z "$AHL_WORLD_SESSION" ]; then   # the test session's bus (no service activation: nothing outlives it)
     while [ $# -gt 0 ] && [ "$1" != -- ]; do shift; done; shift
     rm -rf $O/xdg; mkdir -p $O/xdg $O/home; chmod 700 $O/xdg
@@ -28,9 +32,13 @@ world_init() {   # TREE OUTDIR [desktop] -- ARGS (the script's, for its new star
     export HOME=$O/home XDG_RUNTIME_DIR=$O/xdg LANG=C.UTF-8
     export DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent/system_bus DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/session_bus
     unset PULSE_SERVER WAYLAND_DISPLAY DISPLAY AHL_RUN
+    unset XDG_DOWNLOAD_DIR XDG_DOCUMENTS_DIR XDG_PICTURES_DIR XDG_MUSIC_DIR XDG_VIDEOS_DIR; export XDG_CONFIG_HOME=$O/home/.config   # never the user's folders
   fi
   ok=0; : > $O/summary.txt; rm -f $O/done $O/shot-*.png; L=$O/logcat.txt
+  trap world_reap EXIT
 }
+# at the script's end, whatever the end: the test's own buses (theirs and its fakes' sockets in OUTDIR) end with it
+world_reap() { pkill -f -- "--address=unix:path=$O/" 2>/dev/null; return 0; }
 
 # world_prio: WP, a command prefix giving the desktop's stand-ins (KWin, PipeWire, test cameras) their CPU share first, as window.sh
 world_prio() {
@@ -66,8 +74,8 @@ world_pipewire() {   # [libcamera DIR]: a private PipeWire in the test's runtime
 world_bus() {   # a session bus of the test's own with its socket in OUTDIR, which the world's sandbox binds (the test session's bus
   # of dbus-run-session has its socket in the host's /tmp, which the sandbox does not see): for desktop services a part fakes on it
   # (before world_start); it ends in world_stop
-  dbus-daemon --session --nofork --print-address=1 --address=unix:path=$O/bus > $O/bus.txt 2>&1 & WBD=$!
-  for i in $(seq 50); do [ -s $O/bus.txt ] && break; sleep 0.1; done
+  rm -f $O/bus.txt; dbus-daemon --session --nofork --print-address=1 --address=unix:path=$O/bus > $O/bus.txt 2>&1 & WBD=$!
+  await 30 test -s $O/bus.txt
   export DBUS_SESSION_BUS_ADDRESS=$(head -1 $O/bus.txt)
 }
 
@@ -76,9 +84,10 @@ world_start() {   # [BWRAP-ARGS...]: the world (and the desktop session's KWin);
   H=${WH:-$(mktemp -d /tmp/ahl-world.XXXXXX)}   # short: its sockets' paths have at most 108 bytes; WH: the data of a world before (a restart)
   if [ $WMODE = desktop ]; then
     # its log with KWin's decisions (activation, focus), as window.sh's
-    world_prio; QT_LOGGING_RULES="kwin_core.debug=true" KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 "${WP[@]}" kwin_wayland --virtual --no-lockscreen --socket ahlworld --width 1600 --height 1400 > $O/kwin.log 2>&1 & KP=$!
+    world_prio; QT_LOGGING_RULES="kwin_core.debug=true" KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 "${WP[@]}" kwin_wayland --virtual --no-lockscreen --socket ahlworld --width ${WORLD_OUTPUT%x*} --height ${WORLD_OUTPUT#*x} > $O/kwin.log 2>&1 & KP=$!
     for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlworld ] && break; sleep 0.2; done
     export WAYLAND_DISPLAY=ahlworld
+    [ -z "$WORLD_SCALE" ] || kscreen-doctor output.1.scale.$WORLD_SCALE > $O/scale.txt 2>&1   # the output's scale (the desktop's display settings), before the world
   fi
   local SB=(bwrap --unshare-pid --unshare-ipc --die-with-parent --cap-drop ALL --tmpfs / --dev /dev --tmpfs /dev/shm --proc /proc --ro-bind /usr /usr
     --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --symlink usr/sbin /sbin --ro-bind /etc /etc --tmpfs /tmp
@@ -93,7 +102,8 @@ world_start() {   # [BWRAP-ARGS...]: the world (and the desktop session's KWin);
     [ -z "$AHL_WORLD_IN" ] || $AHL_WORLD_IN &   # a part'"'"'s driver beside the broker (world_start --setenv AHL_WORLD_IN COMMAND)
     for i in $(seq '$(( ${WORLD_MAX_S:-${AHL_PART_LIMIT:-180}} * 10 ))'); do [ -e '$O'/done ] && break; kill -0 $w || break; sleep 0.1; done
     kill $w; wait $w' > $O/broker.log 2>&1 & BW=$!
-  for i in $(seq 1200); do grep -q 'broker: serving /' $O/broker.log && break; kill -0 $BW 2>/dev/null || break; sleep 0.1; done
+  # (a bound in s, not in rounds of the loop: a busy machine makes each round longer; 180 s of an idle one, as build's bounds)
+  await_serving $O/broker.log $BW
   export AHL_B=$B; . $B/layout.sh; ahl_layout $H; WL=$H/log
 }
 
@@ -102,6 +112,8 @@ dumpsys() { timeout 60 bash $B/box.sh am cmd dumpsys "$@"; }
 install_apks() { local a; for a; do sh package install $INSTALL_ARGS -S $(stat -c %s $a) < $a; done >> $O/install.txt 2>&1; }   # APK... (INSTALL_ARGS: pm's, e.g. --abi arm64-v8a)
 uidof() { sh package list packages -U $1 | sed -n "s/^package:$1 uid:\([0-9]*\)$/\1/p"; }
 applog() { cat $WL/$1.log $WL/$1.*.log 2>/dev/null; }   # PACKAGE: its processes' log (AHL_LOG; after world_stop the copy in OUTDIR/log)
+# await S CMD...: CMD again until it holds, S seconds at most (a state, not a time; slow under load is fine, a hang ends at S)
+await() { local t=$((SECONDS + $1)); shift; until "$@"; do [ $SECONDS -lt $t ] || return 1; sleep 0.1; done; }
 # waitfor REGEX S [N]: N lines (default 1) matching in the world's logcat and the apps' logs, within S seconds
 waitfor() { for i in $(seq $(( $2 * 10 ))); do [ $(cat $L $WL/*.log 2>/dev/null | grep -cE "$1") -ge ${3:-1} ] && return 0; sleep 0.1; done; return 1; }
 

@@ -46,6 +46,9 @@ echo 73 > $S/power_supply/ps-controller-battery-ahl/capacity; echo Discharging >
 c() { echo "$*" >&7; sleep 0.15; }   # a line for uinput.py
 link() { ln -s /run/ahl-test/evdev/$(basename $(node $1)) $O/dev/input/event-ahl$1; }   # INDEX: the device in world 1's /dev/input
 activate() { python3 -I $B/appdrive.py $O $L $O $F $1 minimize:0 >> $O/drive.txt 2>&1; }   # RESOURCE-CLASS: the desktop activates its window
+has() { grep -qE -- "$2" $1; }
+# PACKAGE: Android's focus came to a window of it (WindowManager's log), its motion events are delivered from then on
+afocus() { grep -cE "Focus entering [0-9a-f]+ $1/" $L; }
 nfocus() { grep -c "event hub source: the seat's keyboard focus $1" $L; }
 fds() { for p in $(pgrep -s $BW); do ls -l /proc/$p/fd 2>/dev/null; done | grep -oE '/event[0-9]+$' | sort -u | tr -d /; }   # the event nodes the world has open
 padid() { applog $P | sed -n "s/^.*PAD \(list\|added\) id \([0-9]*\) \"$1\".*/\2/p" | tail -1; }   # NAME: the app's id of the device
@@ -61,9 +64,10 @@ link 5; link 6; waitfor "PAD added id [0-9]+ \"ahl test pad ds $TAG\"" 10
 link 8; waitfor "PAD added id [0-9]+ \"ahl test vibra $TAG\"" 10
 applog $P > $O/a-plug.txt
 # the app anew: both pads there at its start; their rumble (the app's outputs: a one shot, both motors, a waveform cancelled)
-sh activity force-stop $P >> $O/drive.txt 2>&1; nb=$(applog $P | wc -l); nf=$(nfocus "on a window")
+sh activity force-stop $P >> $O/drive.txt 2>&1; nb=$(applog $P | wc -l); nf=$(nfocus "on a window"); na=$(afocus $P)
 start both $P/.Main; waitfor 'PAD cancelled' 20 2
 waitfor "the seat's keyboard focus on a window" 10 $((nf + 1)) || activate $P
+await 15 eval "[ \$(afocus $P) -gt $na ]"
 P0=$(padid "ahl test gamepad $TAG"); P1=$(padid "ahl test gamepad generic $TAG"); P5=$(padid "ahl test pad ds $TAG"); P8=$(padid "ahl test vibra $TAG")
 : ${P0:=none} ${P1:=none} ${P5:=none} ${P8:=none}
 c 0 key 304 1; c 0 key 304 0; c 0 abs 0 32767; c 0 abs 0 0; c 0 abs 2 255; c 0 abs 2 0; c 0 abs 5 255; c 0 abs 5 0
@@ -79,8 +83,13 @@ ne=$(nfocus elsewhere); na=$(applog $P | wc -l)
 $T/own/bin/testlaunch $P > $O/launch.txt 2> $O/launch.log & LP=$!
 for i in $(seq 50); do grep -q '^token ' $O/launch.txt && break; sleep 0.1; done
 [ $(nfocus elsewhere) -gt $ne ] || activate testlaunch
-waitfor "the seat's keyboard focus elsewhere" 10 $((ne + 1)); sleep 0.5
-c 0 key 307 1; c 0 key 307 0; c 0 abs 4 32767; c 0 abs 4 0; c 0 key 305 0; c 0 abs 1 0; sleep 0.5
+waitfor "the seat's keyboard focus elsewhere" 10 $((ne + 1))
+# the reader's reset (SYN_DROPPED) at the app: the button cancelled, the stick centred (ViewRootImpl drops that motion when
+# Android's focus left the window first: focus events go before input in InputDispatcher's queue)
+reset() { applog $P | tail -n +$((na + 1)) > $O/a-elsewhere.txt; has $O/a-elsewhere.txt "PAD key up KEYCODE_BUTTON_B .* flags 0x28" &&
+  has $O/a-elsewhere.txt "PAD motion ACTION_MOVE dev $P0 source 0x1000010\$|Dropping event \(no window focus\):MotionEvent \{ action=ACTION_MOVE.* deviceId=$P0, source=0x1000010,"; }
+await 10 reset
+c 0 key 307 1; c 0 key 307 0; c 0 abs 4 32767; c 0 abs 4 0; c 0 key 305 0; c 0 abs 1 0
 applog $P | tail -n +$((na + 1)) > $O/a-elsewhere.txt
 nf=$(nfocus "on a window"); kill $LP; wait $LP 2>/dev/null
 [ $(nfocus "on a window") -gt $nf ] || activate $P
@@ -93,13 +102,12 @@ applog $P | tail -n +$((nb + 1)) > $O/a-both.txt
 sh activity force-stop $P >> $O/drive.txt 2>&1; nf=$(nfocus "on a window")
 start native $N/android.app.NativeActivity
 waitfor "the seat's keyboard focus on a window" 10 $((nf + 1)) || activate $N
-sleep 1; c 0 key 304 1; c 0 key 304 0; c 0 abs 0 32767; c 0 abs 0 0; c 0 abs 2 255; c 0 abs 2 0; c 0 abs 16 1; c 0 abs 16 0
+waitfor 'NAT cmd GAINED_FOCUS' 15; c 0 key 304 1; c 0 key 304 0; c 0 abs 0 32767; c 0 abs 0 0; c 0 abs 2 255; c 0 abs 2 0; c 0 abs 16 1; c 0 abs 16 0
 waitfor 'NAT motion action 2 source 1000010 .* axes 0.00,0.00,0.00,1.00' 5
 world_stop
 for i in 5 6 7 8; do c del $i; done   # the machine's /dev/input of world 2 has the pads alone
 mv $O/logcat.txt $O/a-logcat.txt; mv $O/broker.log $O/a-broker.log; mv $O/log $O/a-log
 A=$O/a-both.txt; LA=$O/a-logcat.txt
-has() { grep -qE -- "$2" $1; }
 chk "no game controller: the app lists the seat's devices alone, none of the desktop's evdev devices" "has $O/a-none.txt 'PAD list id [0-9]+ \"AHL Wayland pointer\"' && ! has $O/a-none.txt 'gamepad=true|joystick=true|ahl test'"
 chk "... which EventHub closed before it read anything (the keyboard, the mouse, the media keys: a joystick to EventHub)" "has $LA '\"ahl test keyboard $TAG\" is the desktop.s: closed' && has $LA '\"ahl test mouse $TAG\" is the desktop.s: closed' && has $LA '\"ahl test media keys $TAG\" is the desktop.s: closed'"
 chk "... and the world has their nodes not open, the pad's it has" "has $O/a-fds.txt \"^$(basename $(node 0))\\\$\" && ! has $O/a-fds.txt \"^($(basename $(node 2))|$(basename $(node 3))|$(basename $(node 4)))\\\$\""
@@ -118,7 +126,7 @@ chk "the triggers: ABS_Z as LTRIGGER 1.0, ABS_RZ as RTRIGGER 1.0" "has $A 'PAD m
 chk "the hat: HAT_X 1.0, HAT_Y -1.0, and the D-pad keys ViewRootImpl makes of it for an app that takes no joystick events" "has $A 'PAD motion ACTION_MOVE dev $P0 source 0x1000010 .*HAT_X=1.000' && has $A 'PAD motion ACTION_MOVE dev $P0 source 0x1000010 .*HAT_Y=-1.000' && has $A 'PAD key down KEYCODE_DPAD_RIGHT'"
 chk "the second pad's own events (Generic.kl: ABS_Z as Z, ABS_RX as RX)" "has $A 'PAD key down KEYCODE_BUTTON_A scan 304 dev $P1' && has $A 'PAD motion ACTION_MOVE dev $P1 source 0x1000010( .*)? Z=1.000' && has $A 'PAD motion ACTION_MOVE dev $P1 source 0x1000010 .*RX=-1.000'"
 chk "rumble: two vibrators, a one shot with amplitude 128, both motors apart, a waveform cancelled" "has $A 'PAD vibrators id $P0 \[0, 1\] default true amplitude true' && has $O/uinput.log 'ff 0 strong 32768 weak 32768 ms 300' && has $O/uinput.log 'ff 0 strong 65280 weak 16384 ms 200' && has $O/uinput.log 'ff 0 stop'"
-chk "the seat's keyboard focus leaves Android's windows: the button held is cancelled (FLAG_CANCELED), the stick centred" "has $O/a-elsewhere.txt 'PAD key up KEYCODE_BUTTON_B scan 305 dev $P0 source 0x501 flags 0x28' && has $O/a-elsewhere.txt 'PAD motion ACTION_MOVE dev $P0 source 0x1000010\$'"
+chk "the seat's keyboard focus leaves Android's windows: the button held is cancelled (FLAG_CANCELED), the stick centred" "has $O/a-elsewhere.txt 'PAD key up KEYCODE_BUTTON_B scan 305 dev $P0 source 0x501 flags 0x28' && has $O/a-elsewhere.txt 'PAD motion ACTION_MOVE dev $P0 source 0x1000010\$|Dropping event \(no window focus\):MotionEvent \{ action=ACTION_MOVE.* deviceId=$P0, source=0x1000010,'"
 chk "... the D-pad keys ViewRootImpl repeats for the stick held end with it" "[ \$(grep -c 'PAD key down KEYCODE_DPAD_DOWN' $O/a-elsewhere.txt) -le 1 ]"
 chk "... and a button and a stick used meanwhile reach no app" "! has $A 'KEYCODE_BUTTON_X| RZ='"
 chk "... the next button after the focus is back does" "has $A 'PAD key down KEYCODE_BUTTON_Y scan 308 dev $P0'"
@@ -129,8 +137,9 @@ chk "no crash (world 1)" "! grep -aqE 'FATAL EXCEPTION|Fatal signal' $LA"
 # ---- world 2: the machine's /dev/input
 unset WH; world_start --dev-bind /dev/input /dev/input
 install_apks $B/gamepad.apk
-nf=$(nfocus "on a window"); start host $P/.Main; waitfor 'PAD cancelled' 20
+nf=$(nfocus "on a window"); na=$(afocus $P); start host $P/.Main; waitfor 'PAD cancelled' 20
 waitfor "the seat's keyboard focus on a window" 10 $((nf + 1)) || activate $P
+await 15 eval "[ \$(afocus $P) -gt $na ]"
 c add "ahl test gamepad late $TAG:1209:7a7d"
 waitfor "PAD added id [0-9]+ \"ahl test gamepad late $TAG\"" 10
 P2=$(padid "ahl test gamepad late $TAG"); : ${P2:=none}
@@ -142,7 +151,7 @@ world_stop
 A=$O/b-app.txt
 chk "the machine's /dev/input: the pad there at the start is listed" "has $A 'PAD list id [0-9]+ \"ahl test gamepad $TAG\" 045e:028e .* gamepad=true joystick=true'"
 chk "... a pad made while the app runs comes (its node's permissions come after its creation), its button arrives, it goes" "has $A 'PAD added id $P2 \"ahl test gamepad late $TAG\" 1209:7a7d' && has $A 'PAD key down KEYCODE_BUTTON_A scan 304 dev $P2' && has $A 'PAD removed id $P2'"
-chk "... none of the machine's keyboards and pointers is a device of Android's (beside the seat's and the virtual keyboard: game controllers only)" "[ \$(grep -E 'PAD (list|added) id' $A | grep -vE 'gamepad=true|joystick=true' | grep -cvE '\"(AHL Wayland pointer|AHL Wayland keyboard|AHL Wayland gestures|Virtual)\"') = 0 ] && ! has $A 'ahl test (keyboard|mouse|media keys)'"
+chk "... none of the machine's keyboards and pointers is a device of Android's (beside the seat's and the virtual keyboard: game controllers only)" "[ \$(grep -E 'PAD (list|added) id' $A | grep -vE 'gamepad=true|joystick=true' | grep -cvE '\"(AHL Wayland pointer|AHL Wayland keyboard|AHL Wayland gestures|AHL Wayland touch screen|AHL Wayland relative pointer|Virtual)\"') = 0 ] && ! has $A 'ahl test (keyboard|mouse|media keys)'"
 chk "... and the desktop's test devices are not open in the world, the pads are" "has $O/b-fds.txt \"^$(basename $(node 0))\\\$\" && has $O/b-fds.txt \"^$(basename $(node 9))\\\$\" && ! has $O/b-fds.txt \"^($(basename $(node 2))|$(basename $(node 3))|$(basename $(node 4)))\\\$\""
 chk "... and the app's own sandbox has no /dev/input (the nodes are the input service's alone)" "has $A 'PAD sandbox /dev/input none' && ! has $A 'PAD sandbox /dev/input there'"
 chk "no crash (world 2)" "! grep -aqE 'FATAL EXCEPTION|Fatal signal' $L"

@@ -1,12 +1,14 @@
 # setupcheck.sh: «Get apps (Aurora Store)» and «Set up microG» of the real starter app on the device world, what
 # tests/probes/setup/setup.sh (natively) and flatpak/devcase.sh's cases setup and setupneg (in the Flatpak) do alike. A
-# probe, no smoke part: the starter app downloads from f-droid.org and microg.org, Aurora Store from Google Play.
+# probe, no smoke part: the starter app downloads from gitlab.com (Aurora Store) and microg.org, Aurora Store from Google Play.
 # Sourced; the caller gives
 #   sh SERVICE ARGS...  the shell's cmd in the world;  dsys ARGS...  its dumpsys;  cli ARGS...  ahl
 #   chk TEXT TEST  a check into OUTDIR/summary.txt;  O  OUTDIR;  VD  viewdump.py;  A  the directory of gmstest.apk
 #   alog PACKAGE  prints that app's log;  sshot NAME  a screenshot of the test's desktop (OUTDIR/shot-NAME.png)
 #   SDATA  the starter app's data directory (its cache/setup-* is there while a setup runs);  BLOG  the broker's log
 #   GAPP, GPKG  an app built with Google Play Services (its APK, its package), or empty
+#   SETUP_AURORA_UI  1: also Aurora Store's own pages, an anonymous session, a search and an install through PackageInstaller's question
+#               (taps at the places of one version of it, Google Play's answer: a probe of third parties, off by default)
 # setup_steps, setup_neg_steps: in the running world;  setup_checks, setup_neg_checks: after it
 # The views of the starter app and of AOSP's dialogs are named by their ids (WindowManager's view dump). Aurora Store's
 # are Compose's and have none: its buttons are tapped at their places in its window of 412x732 (version 4.8.4), and
@@ -32,7 +34,8 @@ setup_end() { local i seen=; for i in $(seq $(( $1 * 2 ))); do if ls -d $SDATA/c
   echo "timeout: setup still running" >> $O/drive.txt; return 1; }
 # aurora|microg: the setup's question, from the page of AHL Settings that has it (Apps: «Get apps», Google services: «Set up
 # microG»); in a narrow window a page lies over the list of pages: Back first
-setupq() { sv "$ST/" | awk '$3 == "id/page_pane" {p = $4} $3 == "id/list_pane" {l = $4} END {exit !(p != "" && p <= l + 8)}' && sh input keyevent 4 >> $O/drive.txt 2>&1
+covered() { sv "$ST/" | awk '$3 == "id/page_pane" {p = $4} $3 == "id/list_pane" {l = $4} END {exit !(p != "" && l != "" && p <= l + 8)}'; }
+setupq() { local i; for i in 1 2 3 4 5; do covered || break; sh input keyevent 4 >> $O/drive.txt 2>&1; sleep 1.5; done   # the list is there again before its row is tapped (the covered views stay in the dump)
   case $1 in aurora) stap id/page_apps "$ST/" && sleep 1 && stap id/get_apps "$ST/";; microg) stap id/page_google "$ST/" && sleep 1 && stap id/microg_setup "$ST/";; esac
   waitwin "$ST/" id/alertTitle 10; }
 
@@ -71,7 +74,10 @@ setup_steps() {
     alog $GMS | grep -a "$GPKG" | head -20 > $O/gapp-gms.txt; alog $GPKG | grep -ai 'firebase\|GoogleApi\|GooglePlayServices\|FATAL EXCEPTION' | head -30 > $O/gapp-log.txt
     sshot gapp
   fi
-  # Aurora Store (last: Google Play's answer is not the world's): its first pages (welcome; the permissions «install unknown apps» and «all files access», each a page of
+  # SETUP_AURORA_UI=1 only: Aurora Store's own pages and session, taps at the places of one version of it (4.8.4) and an answer of Google Play
+  # that is not the world's (it refuses an anonymous session at times): a probe of third parties, not of AHL
+  if [ -n "$SETUP_AURORA_UI" ]; then
+  # Aurora Store (last): its first pages (welcome; the permissions «install unknown apps» and «all files access», each a page of
   # the system's settings in its task with one switch), the anonymous session, a search, the first result, Install,
   # then PackageInstaller's question (an installer without INSTALL_PACKAGES)
   cli $AU > $O/start-aurora.txt 2>&1; waitwin "$AU/" . 60; sleep 6
@@ -90,6 +96,7 @@ setup_steps() {
   sshot aurora-question-install; stap id/button1 "com.android.packageinstaller/"; waitpkg $FOSS 60
   sh package dump $FOSS > $O/package-foss.txt 2>&1; alog $AU | grep -a 'AuthWorker\|DownloadWorker' | tail -20 > $O/aurora-log.txt
   sshot aurora-end; sh activity force-stop $AU >> $O/drive.txt 2>&1; sleep 1
+  fi
   grep -a "installed .* by \|uninstall " $BLOG > $O/broker-packages.txt 2> /dev/null
   grep -a 'desktop tasks: task [0-9]* .*started' $BLOG > $O/broker-tasks.txt 2> /dev/null
   third > $O/third-end.txt; alog $ST | grep -a 'FATAL EXCEPTION' > $O/starter-fatal.txt
@@ -99,9 +106,9 @@ setup_checks() {
   cat $O/third-*.txt 2> /dev/null
   chk "before: no package of the user, nothing of Aurora Store, microG or Google in the world" "[ ! -s $O/third-before.txt ] && grep -q '^package:$ST\$' $O/packages-before.txt && ! grep -qi 'aurora\|com.google.android.gms\|com.android.vending\|microg' $O/packages-before.txt"
   chk "«Get apps (Aurora Store)»: installed by the starter app after its check of the download" "grep -q '$AU' $O/third-aurora.txt && grep -q 'installed $AU uid .* by $ST' $O/broker-packages.txt && grep -q 'installerPackageName=$ST' $O/package-aurora.txt"
-  chk "Aurora Store: «install unknown apps» allowed on the system's page it opens" "grep -q 'REQUEST_INSTALL_PACKAGES: allow' $O/aurora-appops.txt"
-  chk "Aurora Store: an anonymous session, a search, the first result installed after PackageInstaller's question, try $(grep -c . $O/aurora-tries.txt 2> /dev/null) ($(sed -n 's/^ *versionName=//p' $O/package-foss.txt | head -1))" "grep -q 'installed $FOSS uid .* by $AU' $O/broker-packages.txt && grep -q 'installerPackageName=$AU' $O/package-foss.txt && grep -q 'AuthWorker' $O/aurora-log.txt"
-  chk "... PackageInstaller's question is the user's start: its task keeps the focus Aurora Store's start gave it" "grep -q '(com.android.packageinstaller) started by uid' $O/broker-tasks.txt && ! awk '/\\(com.android.packageinstaller\\) started by uid/ {t[\$5] = 1} / started without the user/ && t[\$5] {bad = 1} END {exit !bad}' $O/broker-tasks.txt"
+  [ -z "$SETUP_AURORA_UI" ] || chk "Aurora Store: «install unknown apps» allowed on the system's page it opens" "grep -q 'REQUEST_INSTALL_PACKAGES: allow' $O/aurora-appops.txt"
+  [ -z "$SETUP_AURORA_UI" ] || chk "Aurora Store: an anonymous session, a search, the first result installed after PackageInstaller's question, try $(grep -c . $O/aurora-tries.txt 2> /dev/null) ($(sed -n 's/^ *versionName=//p' $O/package-foss.txt | head -1))" "grep -q 'installed $FOSS uid .* by $AU' $O/broker-packages.txt && grep -q 'installerPackageName=$AU' $O/package-foss.txt && grep -q 'AuthWorker' $O/aurora-log.txt"
+  [ -z "$SETUP_AURORA_UI" ] || chk "... PackageInstaller's question is the user's start: its task keeps the focus Aurora Store's start gave it" "grep -q '(com.android.packageinstaller) started by uid' $O/broker-tasks.txt && ! awk '/\\(com.android.packageinstaller\\) started by uid/ {t[\$5] = 1} / started without the user/ && t[\$5] {bad = 1} END {exit !bad}' $O/broker-tasks.txt"
   chk "«Set up microG…»: the companion, then GmsCore, installed by the starter app" "grep -q '$VEN.*$GMS' $O/third-button.txt && [ \$(grep -c 'installed \\($VEN\\|$GMS\\) uid .* by $ST' $O/broker-packages.txt) -ge 2 ] && sed -n '/installed $VEN /,\$p' $O/broker-packages.txt | grep -q 'installed $GMS '"
   chk "ahl --setup-microg: rc 0, installs what is missing (the companion, uninstalled before), nothing else again" "grep -q '^Success' $O/uninstall-vending.txt && ! grep -q '$VEN' $O/third-uninstalled.txt && grep -q '^rc 0' $O/cli-setup-microg.txt && grep -q '$VEN' $O/third-cli.txt && [ \$(grep -c 'installed $VEN uid .* by $ST' $O/broker-packages.txt) = 2 ] && [ \$(grep -c 'installed $GMS uid ' $O/broker-packages.txt) = 1 ]"
   chk "microG holds the spoofing permission, both packages" "grep -q '$FAKE: granted=true' $O/package-gms.txt && grep -q '$FAKE: granted=true' $O/package-vending.txt"

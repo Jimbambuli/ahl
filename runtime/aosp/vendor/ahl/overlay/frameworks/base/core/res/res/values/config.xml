@@ -15,6 +15,11 @@
          second. One of this and config_defaultPeakRefreshRate must be set (DisplayModeDirector); 1000 Hz is above
          every monitor's rate, so nothing is capped. -->
     <integer name="config_defaultRefreshRate">1000</integer>
+    <!-- An app that is not resizable (resizeableActivity false, a fixed orientation: a game as Unity builds one) is a window
+         of the desktop as every other, on every display, also a small one (AOSP's default 0 allows it only from a smallest
+         width of 600 dp, else such an app takes the whole display). WindowManager keeps the app's own size and scales it
+         into the window the user sizes, letterboxed (size compatibility mode), as on a large screen or in desktop windowing. -->
+    <integer name="config_supportsNonResizableMultiWindow">1</integer>
     <!-- Signature spoofing (frameworks-base-0028) for microG alone: the SHA-256 digest of the certificate microG signs
          its packages with (GmsCore com.google.android.gms and its companion com.android.vending, from
          microg.org/fdroid/repo). Only a package of this signer obtains android.permission.FAKE_PACKAGE_SIGNATURE and is
@@ -32,6 +37,10 @@
          value) as this world has it, in AHL's system package AhlDesktopFiles; after its yes the desktop's (the ScreenCast
          portal), and only both give the projection (owner's decision 18.12.2026, G15). -->
     <string name="config_mediaProjectionPermissionDialogComponent" translatable="false">io.github.jimbambuli.ahl.desktopfiles/io.github.jimbambuli.ahl.desktopfiles.DesktopScreenCast</string>
+    <!-- The keyguard WindowManager binds (PhoneWindowManager, KeyguardServiceDelegate; AOSP's value: SystemUI's
+         KeyguardService): AHL's DesktopKeyguard in AhlDesktopFiles. A secured user is locked from the world's start until
+         its credential is confirmed in Android's prompt (Settings' ConfirmDeviceCredentialActivity); round R61. -->
+    <string name="config_keyguardComponent" translatable="false">io.github.jimbambuli.ahl.desktopfiles/io.github.jimbambuli.ahl.desktopfiles.DesktopKeyguard</string>
     <!-- The fingerprint HAL's enrollments are the user's (frameworks-base-0041): the fingers the user enrolled at the
          desktop (fprintd), which AHL's fingerprint HAL lists (owner's decision F1 of 18.12.2026); Android takes them and
          never removes them from the HAL -->
@@ -45,4 +54,12 @@
          (hal/README.md, decision F-R26 of 19.12.2026); not a search of all system packages -->
     <bool name="config_enableNetworkLocationOverlay" translatable="false">false</bool>
     <string name="config_networkLocationProviderPackageName" translatable="false">io.github.jimbambuli.ahl.settings</string>
+    <!-- The world has no calling (no feature android.hardware.telephony.calling, with a modem too: SMS only, owner's decision P4 of
+         18.12.2026), so the deprecated TelephonyManager.isVoiceCapable(), which reads this resource alone (AOSP's value:
+         true), says the same as isDeviceVoiceCapable(), which reads the feature -->
+    <bool name="config_voice_capable">false</bool>
+    <!-- No Safety Center (SafetyCenterService: a device that does not support it): its group Device unlock would show
+         Settings' screen lock, which the desktop's key replaces (owner's decision of 21.12.2026, Settings' overlay
+         config_show_unlock_set_or_change); Settings' own Security page is the page then -->
+    <bool name="config_enableSafetyCenter">false</bool>
 </resources>

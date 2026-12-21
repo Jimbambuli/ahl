@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recovery_title">Zadejte kód pro obnovení</string>
+    <string name="recovery_text">Klíčenka plochy už nemá klíč zámku obrazovky Androidu. Zadejte kód pro obnovení, který AHL Settings zobrazuje v části Soukromí.</string>
+    <string name="recovery_unlock">Odemknout</string>
+    <string name="recovery_wrong">Nesprávný kód pro obnovení</string>
+    <string name="recovery_checking">Ověřování…</string>
+    <string name="key_password">Potvrdit heslem plochy</string>
+    <string name="key_password_none">Žádná čtečka otisků prstů. Pro potvrzení heslem plochy to jednou nastavte: ahl --setup-auth</string>
+    <string name="key_password_not_confirmed">Heslo plochy nebylo potvrzeno</string>
+    <string name="key_try_again">Zkusit znovu</string>
+</resources>

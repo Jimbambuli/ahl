@@ -62,11 +62,16 @@ final class SystemServices {
     static void boot(String list) throws Throwable {
         System.loadLibrary("android_servers");   // the natives of these services, as SystemServer.run
         List<String> want = new java.util.ArrayList<>();
+        List<String[]> lines = new java.util.ArrayList<>();
         for (String line : java.nio.file.Files.readAllLines(java.nio.file.Paths.get(list))) {
             String[] w = line.trim().split("\\s+");
+            lines.add(w);
             if (w[0].equals("step")) want.add(w[1]);
-            else if (w[0].equals("standin")) Broker.SERVICES.put(w[1], StandIns.of(w[1], w[2], StandIns.zero(w[3])));
-            else if (w[0].equals("native")) Hals.startNative(w[1]);
+        }
+        int natives = (int) lines.stream().filter(w -> w[0].equals("native")).count(), all = natives + want.size(), done = 0;
+        for (String[] w : lines) {
+            if (w[0].equals("standin")) Broker.SERVICES.put(w[1], StandIns.of(w[1], w[2], StandIns.zero(w[3])));
+            else if (w[0].equals("native")) { Splash.tell("services " + ++done + " " + all + " native service " + w[1]); Hals.startNative(w[1]); }
         }
         // as ZygoteInit.prefetchStandaloneSystemServerJars before SystemServer.main: the class loaders of the standalone system
         // server jars (STANDALONE_SYSTEMSERVER_JARS), SystemServerClassLoaderFactory makes none later (startServiceFromJar:
@@ -83,6 +88,7 @@ final class SystemServices {
             Thread t = new Thread(r, "system-services-watch"); t.setDaemon(true); return t;
         });
         for (String n : want) {
+            Splash.tell("services " + (natives + want.indexOf(n) + 1) + " " + all + " system service " + n);
             Step s = steps.get(n);
             if (s == null) throw new IllegalArgumentException(list + ": no step " + n);
             long s0 = System.nanoTime();
@@ -98,7 +104,7 @@ final class SystemServices {
                 s.run();
                 D.log("system services: step " + n + " ok " + (System.nanoTime() - s0) / 1000000 + " ms");
             } catch (Throwable e) {
-                D.log("system services: step " + n + " FAILED " + (System.nanoTime() - s0) / 1000000 + " ms: " + android.util.Log.getStackTraceString(e));
+                D.warn("system services: step " + n + " FAILED " + (System.nanoTime() - s0) / 1000000 + " ms: " + android.util.Log.getStackTraceString(e));
             }
             w.cancel(false);
         }
@@ -213,6 +219,7 @@ final class SystemServices {
         steps.put("ipmetrics", () -> ssm.startService(com.android.server.connectivity.IpConnectivityMetrics.class));
         steps.put("watchlist", () -> ssm.startService(com.android.server.net.watchlist.NetworkWatchlistService.Lifecycle.class));
         steps.put("pinner", () -> ssm.startService(com.android.server.pinner.PinnerService.class));
+        steps.put("logcat", () -> ssm.startService(com.android.server.logcat.LogcatManagerService.class));
         steps.put("inputmethod", () -> ssm.startService("com.android.server.inputmethod.InputMethodManagerService$Lifecycle"));
         steps.put("accessibility", () -> ssm.startService("com.android.server.accessibility.AccessibilityManagerService$Lifecycle"));
         steps.put("displayready", () -> wm.displayReady());
@@ -314,6 +321,7 @@ final class SystemServices {
             AppAudio.start(ctx, ams);   // AHL: each app's sound on a bus of the audio HAL of its own (AppAudio)
             AudioDevices.start(ctx);   // AHL: the desktop's devices that come and go, which the audio HAL reports (AudioDevices)
         });
+        steps.put("adb", () -> ssm.startService("com.android.server.adb.AdbService$Lifecycle"));
         steps.put("usb", () -> {
             // SystemServer :2504-2512: with FEATURE_USB_HOST (device-world.sh declares it when the desktop's USB portal had a
             // device at the world's start), else none, as a device without a USB host port. Its devices are the portal's
@@ -334,6 +342,7 @@ final class SystemServices {
         });
         steps.put("sensornotification", () -> ssm.startService(com.android.server.SensorNotificationService.class));
         steps.put("certblocklister", () -> new com.android.server.CertBlocklister(ctx));
+        steps.put("restrictions", () -> ssm.startService(com.android.server.restrictions.RestrictionsManagerService.class));
         steps.put("mediasession", () -> ssm.startService(com.android.server.media.MediaSessionService.class));
         steps.put("mediarouter", () -> {
             mediaRouter = new com.android.server.media.MediaRouterService(ctx);
@@ -416,7 +425,7 @@ final class SystemServices {
             ssm.startService("com.android.safetycenter.SafetyCenterService");   // :3278-3280
             ams.systemReady(() -> {
                 try { telephonyPackages(); }   // (before startPersistentApps; broadcasts are allowed from here: mProcessesReady)
-                catch (Throwable e) { D.log("system services: packages of the uid radio: " + android.util.Log.getStackTraceString(e)); }
+                catch (Throwable e) { D.warn("system services: packages of the uid radio: " + android.util.Log.getStackTraceString(e)); }
                 ssm.startBootPhase(trace, SystemService.PHASE_ACTIVITY_MANAGER_READY);
                 // :3360-3372, the WebView provider's preparation (relro files) on the init thread pool, done before :3471
                 java.util.concurrent.Future<?> webViewPrep = webView == null ? null
@@ -425,28 +434,32 @@ final class SystemServices {
                     java.util.concurrent.CountDownLatch np = networkPolicy.networkScoreAndNetworkManagementServiceReady();
                     networkManagement.systemReady();
                     networkPolicy.systemReady(np);
-                } catch (Throwable e) { D.log("system services: network services ready: " + android.util.Log.getStackTraceString(e)); }
+                } catch (Throwable e) { D.warn("system services: network services ready: " + android.util.Log.getStackTraceString(e)); }
                 try { if (vpnManager != null) vpnManager.systemReady(); }   // :3445-3452
-                catch (Throwable e) { D.log("system services: VPN manager ready: " + android.util.Log.getStackTraceString(e)); }
+                catch (Throwable e) { D.warn("system services: VPN manager ready: " + android.util.Log.getStackTraceString(e)); }
                 if (webViewPrep != null) com.android.internal.util.ConcurrentUtils.waitForFutureNoInterrupt(webViewPrep, "WebViewFactoryPreparation");
                 ssm.startBootPhase(trace, SystemService.PHASE_THIRD_PARTY_APPS_CAN_START);
                 // :3529-3533: TelephonyRegistry hears the default subscription's changes (ACTION_DEFAULT_SUBSCRIPTION_CHANGED):
                 // without it a listener of the default subscription gets no change after its first state (run R12D b3)
                 try { if (telephonyRegistry != null) telephonyRegistry.systemRunning(); }
-                catch (Throwable e) { D.log("system services: telephony registry running: " + android.util.Log.getStackTraceString(e)); }
+                catch (Throwable e) { D.warn("system services: telephony registry running: " + android.util.Log.getStackTraceString(e)); }
                 try { if (mediaRouter != null) mediaRouter.systemRunning(); }   // :3538-3542
-                catch (Throwable e) { D.log("system services: media router running: " + android.util.Log.getStackTraceString(e)); }
+                catch (Throwable e) { D.warn("system services: media router running: " + android.util.Log.getStackTraceString(e)); }
                 try { if (mms != null) mms.systemRunning(); }   // :3547-3554
-                catch (Throwable e) { D.log("system services: MMS broker running: " + android.util.Log.getStackTraceString(e)); }
+                catch (Throwable e) { D.warn("system services: MMS broker running: " + android.util.Log.getStackTraceString(e)); }
             }, trace);
             // the synthetic password of unsecured users (first boot: user 0), before the user can be unlocked
             Class<?> lsc = Class.forName("com.android.server.locksettings.LockSettingsInternal");
             Object lsi = LocalServices.getService(lsc);
             if (lsi != null) lsc.getMethod("onThirdPartyAppsStarted").invoke(lsi);
+            // :3594-3600 startSystemUi: no SystemUI; WindowManager binds its keyguard (config_keyguardComponent: AhlDesktopFiles'
+            // DesktopKeyguard, the product's overlay)
+            wm.onSystemUiStarted();
         });
         // There is no home activity whose first idle ends the boot (ActivityTaskSupervisor.checkFinishBootingLocked ->
         // AMS.postFinishBooting): AMS' entry of that path, once its boot animation counts as done. finishBooting gives phase
-        // 1000 and unlocks user 0 (no credential, vold reports its storage unlocked: StandIns.Vold)
+        // 1000 and unlocks user 0 if it has no credential (LockSettingsService.unlockUserKeyIfUnsecured); a secured user once its
+        // credential is verified (DesktopKeyguard: the credential prompt, AhlDesktopFiles)
         // AHL: the product's upgrade steps of the settings of a world set up with an earlier version (ahl.SettingsUpgrade)
         steps.put("settingsupgrade", () -> SettingsUpgrade.run(ctx));
         steps.put("boot", () -> {
@@ -467,6 +480,8 @@ final class SystemServices {
         // AHL: Android's display follows the desktop session (idle, screen saver, locked, the machine's sleep), PowerManagerService's
         // goToSleep and wakeUp; while Android keeps its display on, the desktop does not go idle
         steps.put("desktopidle", () -> DesktopIdle.start(ctx));
+        // AHL: the desktop is the key of Android's screen lock (the Secret portal's secret; owner's decision of 21.12.2026)
+        steps.put("desktopkey", () -> DesktopKey.start(ctx));
         // AHL: the desktop's time zone, dark theme and language, set as a device's user sets them in Settings
         steps.put("desktopstate", () -> DesktopState.start(ctx));
         // AHL: SystemUI's notification listener and status bar, with the desktop's notification service as their surface
@@ -477,11 +492,14 @@ final class SystemServices {
         steps.put("desktopclipboard", () -> DesktopClipboard.start(ctx));
         // AHL: drag and drop between the desktop and the world's windows (the Wayland bridge's wl_data_device)
         steps.put("desktopdrag", DesktopDrag::start);
+        // AHL: MediaProvider learns of the desktop's changes in its folders Download, Documents, Pictures, Music and Movies, which the world shows
+        steps.put("desktopfolders", () -> DesktopFolders.start(ctx));
         // AHL: the desktop's text input for the world's input method (the Wayland bridge's zwp_text_input_v3)
         steps.put("desktopinput", DesktopInput::start);
         // AHL: the world ends with the desktop session (logind's PrepareForShutdown, the end of the session's Flatpak portal):
         // AOSP's shutdown, and no sandbox starts any more
         steps.put("sessionend", () -> SessionEnd.start(ctx));
+        steps.put("desktopapp", () -> DesktopApp.start(ctx));
         return steps;
     }
 

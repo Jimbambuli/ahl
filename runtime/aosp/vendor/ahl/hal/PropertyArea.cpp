@@ -20,16 +20,20 @@
 // kernel has no SELinux here, so no getpeercon): a named deviation from init, which asks the kernel. The processes of the
 // world's own sandbox (its mount namespace: init's role in device-world.sh, the broker as system_server and as init's
 // service manager ahl.Hals, which sets init.svc.*) set the others unchecked, as before: a named deviation. The world's own
-// sandbox and the native services' sandboxes reach this socket; the system's packages another one (below), other apps and
-// the shell none.
+// sandbox and the native services' sandboxes reach this socket; the system's packages another one (below), the shell a third
+// one (below), other apps none.
 // The sandbox of the system's packages (box.sh appzygote: one for all of them, their processes under one kernel uid) has
-// the socket /dev/socket/PROP_SERVICE_NAME_apps at its /dev/socket/PROP_SERVICE_NAME (owner's decision P1 of 18.12.2026:
-// the phone process, AOSP's TeleService of the uid radio, sets the properties of telephony as on a device). A sender there
+// the socket /dev/socket/PROP_SERVICE_NAME_apps at its /dev/socket/PROP_SERVICE_NAME (owner's decisions P1 of 18.12.2026
+// and 20.12.2026: the phone process, AOSP's TeleService of the uid radio, and the uid system's apps, Settings, set
+// properties as on a device). A sender there
 // has no context of its own: its environment is not read. Its context is the one seapp_contexts gives its Android uid, which
 // the broker knows by its record of the process' fork (ahl.Hals: the control socket's question ahl.context_of, the pid as
-// this process sees it, the same pid namespace), and the broker names one for the uid radio alone (user=radio
-// domain=radio); every other uid of that sandbox is refused, whatever the policy would let its domain set. Then init's
+// this process sees it, the same pid namespace), and the broker names one for the uids radio (user=radio domain=radio)
+// and system (user=system seinfo=platform domain=system_app) alone; every other uid of that sandbox is refused, whatever the policy would let its domain set. Then init's
 // checks as above, on that context.
+// The shell's sandbox (box.sh am: every process in it is the shell, uid 2000) has the socket /dev/socket/PROP_SERVICE_NAME_shell
+// at its /dev/socket/PROP_SERVICE_NAME (owner's decision of 21.12.2026): its senders have the context seapp_contexts gives
+// the shell (user=shell domain=shell), and init's checks as above decide (AOSP's policy: debug.*, log.tag.* ...).
 // sys.powerctl (PowerManagerService.lowLevelShutdown/lowLevelReboot, at the end of ShutdownThread) is init's shutdown: the
 // property service sets it, answers and ends; the init role (broker/device-world.sh) then ends the world.
 #include <dirent.h>
@@ -46,7 +50,10 @@
 #include <sys/_system_properties.h>
 #include <selinux/selinux.h>
 
+#include <cstdarg>
 #include <cstdint>
+#include <cstdio>
+#include <cstring>
 #include <cstdlib>
 #include <iostream>
 #include <string>
@@ -68,6 +75,23 @@ constexpr const char* kContextFiles[] = {
 int32_t fail(const std::string& what) {
     std::cerr << "ahl_property_area: " << what << std::endl;
     return 1;
+}
+
+// «Verbose logs» (the starter's setting logs, ahl.AppConfig): ahl.logs, before it is set AHL_LOGS (device-world.sh)
+bool verbose() {
+    char v[PROP_VALUE_MAX] = "";
+    if (__system_property_get("ahl.logs", v) <= 0) { const char* e = getenv("AHL_LOGS"); return e != nullptr && strcmp(e, "verbose") == 0; }
+    return strcmp(v, "verbose") == 0;
+}
+
+// libselinux' messages: its decisions (avc) and notes only in verbose logs
+int selinuxLog(int type, const char* fmt, ...) {
+    if ((type == SELINUX_AVC || type == SELINUX_INFO) && !verbose()) return 0;
+    va_list ap;
+    va_start(ap, fmt);
+    vfprintf(stderr, fmt, ap);
+    va_end(ap);
+    return 0;
 }
 bool readFully(int32_t fd, void* buf, size_t n) {
     char* p = static_cast<char*>(buf);
@@ -273,7 +297,7 @@ int32_t makeView(const std::string& view, const std::string& d, const std::vecto
         shown++;
     }
     closedir(a);
-    std::cerr << "ahl_property_area: " << d << (also.empty() ? "" : " (of " + also[0] + ")") << " reads " << shown << " of "
+    if (verbose()) std::cerr << "ahl_property_area: " << d << (also.empty() ? "" : " (of " + also[0] + ")") << " reads " << shown << " of "
               << shown + hidden << " area files" << std::endl;
     return 0;
 }
@@ -303,6 +327,9 @@ int32_t makeViews(const std::string& dir, const std::vector<std::string>& domain
     return 0;
 }
 
+constexpr uid_t kShellUid = 2000;
+constexpr const char* kShellContext = "u:r:shell:s0";
+
 // A socket listening at path, -1 if it cannot be made
 int32_t listenAt(const std::string& path) {
     const int32_t s = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
@@ -315,19 +342,20 @@ int32_t listenAt(const std::string& path) {
         close(s);
         return -1;
     }
-    std::cerr << "ahl_property_area: serving " << path << std::endl;
+    if (verbose()) std::cerr << "ahl_property_area: serving " << path << std::endl;
     return s;
 }
 
 int32_t serve(const std::string& path, const std::string& trie) {
     const auto* info = reinterpret_cast<const android::properties::PropertyInfoArea*>(trie.data());
-    const int32_t s = listenAt(path), a = listenAt(path + "_apps");   // the system's packages' (above)
-    if (s < 0 || a < 0) return fail("cannot listen on " + path);
+    // the system's packages' and the shell's (above)
+    const int32_t s = listenAt(path), a = listenAt(path + "_apps"), sh = listenAt(path + "_shell");
+    if (s < 0 || a < 0 || sh < 0) return fail("cannot listen on " + path);
     for (;;) {
-        pollfd p[2] = {{s, POLLIN, 0}, {a, POLLIN, 0}};
-        if (TEMP_FAILURE_RETRY(poll(p, 2, -1)) <= 0) continue;
-        const bool apps = (p[0].revents & POLLIN) == 0;
-        const int32_t c = TEMP_FAILURE_RETRY(accept4(apps ? a : s, nullptr, nullptr, SOCK_CLOEXEC));
+        pollfd p[3] = {{s, POLLIN, 0}, {a, POLLIN, 0}, {sh, POLLIN, 0}};
+        if (TEMP_FAILURE_RETRY(poll(p, 3, -1)) <= 0) continue;
+        const bool shell = (p[2].revents & POLLIN) != 0, apps = !shell && (p[0].revents & POLLIN) == 0;
+        const int32_t c = TEMP_FAILURE_RETRY(accept4(shell ? sh : apps ? a : s, nullptr, nullptr, SOCK_CLOEXEC));
         if (c < 0) continue;
         uint32_t cmd = 0, result = PROP_ERROR_INVALID_CMD;
         std::string name, value;
@@ -335,10 +363,16 @@ int32_t serve(const std::string& path, const std::string& trie) {
             ucred cr{};
             bool own = false;
             int64_t uid = -1;
-            const std::string source = apps ? appContext(c, &cr, &uid) : sourceContext(c, &cr, &own);
+            std::string source;
+            if (shell) {
+                socklen_t n = sizeof(cr);
+                getsockopt(c, SOL_SOCKET, SO_PEERCRED, &cr, &n);
+                cr.uid = kShellUid;   // its logs name the Android uid, not the sandbox' kernel uid
+                source = kShellContext;
+            } else source = apps ? appContext(c, &cr, &uid) : sourceContext(c, &cr, &own);
             if (apps && source.empty()) {
                 std::cerr << "ahl_property_area: permission denied to set '" << name << "' from uid " << uid << " pid " << cr.pid
-                          << " of the system's packages: only the uid radio's processes set properties" << std::endl;
+                          << " of the system's packages: only the processes of the uids radio and system set properties" << std::endl;
                 result = PROP_ERROR_PERMISSION_DENIED;
             } else {
                 if (apps) cr.uid = static_cast<uid_t>(uid);   // its logs name the Android uid, not the sandbox' kernel uid
@@ -349,7 +383,7 @@ int32_t serve(const std::string& path, const std::string& trie) {
         TEMP_FAILURE_RETRY(write(c, &result, sizeof(result)));
         close(c);
         if (result == PROP_SUCCESS && name == "sys.powerctl") {
-            std::cerr << "ahl_property_area: sys.powerctl=" << value << ", ends (init's shutdown)" << std::endl;
+            if (verbose()) std::cerr << "ahl_property_area: sys.powerctl=" << value << ", ends (init's shutdown)" << std::endl;
             return 0;
         }
     }
@@ -357,6 +391,7 @@ int32_t serve(const std::string& path, const std::string& trie) {
 }  // namespace
 
 int main(int argc, char** argv) {
+    selinux_set_callback(SELINUX_CB_LOG, selinux_callback{.func_log = selinuxLog});
     std::string trie, error;
     if (!android::properties::BuildTrie(propertyInfos(), kContext, "string", &trie, &error)) return fail("property info: " + error);
     // anew each time: the area files are made exclusively (prop_area.cpp: O_EXCL)
@@ -369,7 +404,11 @@ int main(int argc, char** argv) {
     if (!android::base::WriteStringToFile(trie, info) || chmod(info.c_str(), 0444) != 0) return fail("cannot write " + info);
     // its result is also -1 when only the SELinux labels of the files could not be set (system_property_api.cpp); without
     // SELinux in the kernel that is always so. Whether the area is there shows the first property added below.
+    // (without SELinux in the kernel bionic notes each file's label not set; in verbose logs only)
+    const int32_t err = verbose() ? -1 : dup(STDERR_FILENO);
+    if (err >= 0) { const int32_t n = open("/dev/null", O_WRONLY | O_CLOEXEC); dup2(n, STDERR_FILENO); close(n); }
     __system_property_area_init();
+    if (err >= 0) { dup2(err, STDERR_FILENO); close(err); }
 
     uint32_t added = 0;
     for (std::string line; std::getline(std::cin, line);) {
@@ -385,7 +424,7 @@ int main(int argc, char** argv) {
         if (r != 0) return fail("cannot set " + name);
         added++;
     }
-    std::cerr << "ahl_property_area: " << added << " properties in " << PROP_DIRNAME << std::endl;
+    if (verbose()) std::cerr << "ahl_property_area: " << added << " properties in " << PROP_DIRNAME << std::endl;
     if (argc > 2 && makeViews(argv[2], std::vector<std::string>(argv + 3, argv + argc)) != 0) return 1;
     if (argc > 1 && std::string(argv[1]) == "serve") return serve(std::string("/dev/socket/") + PROP_SERVICE_NAME, trie);
     return 0;

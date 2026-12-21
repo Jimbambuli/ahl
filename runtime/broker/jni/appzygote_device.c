@@ -54,7 +54,7 @@
 // What the sandbox' processes read of /sys (jni/seal.h seal_sys_view, AHL 8.3 §6.3): a Landlock layer the zygote sets on
 // itself before anything else, so every process forked from it and every program they run has it; AHL_SYS names the parts
 // of /sys an app domain reads on a device, AHL_STORE_FD a descriptor of the shared storage's directory, for that rule only
-// and closed here (box.sh appzygote). An isolated process gets seal.h's own layer on top (isolate()): the kernel allows
+// and closed here (box.sh appzygote); the same layer keeps /data/app from being listed. An isolated process gets seal.h's own layer on top (isolate()): the kernel allows
 // what both do. Without Landlock, or with ABI 1, the zygote starts without the layer (ro.ahl.sys_view, set by the broker:
 // seal_sys_report); a kernel that has it and refuses it ends the zygote.
 // The sandbox of the system's packages (AHL_UIDS, box.sh appzygote with AHL_APP_SHARED: one zygote for all of them, as on a
@@ -74,9 +74,6 @@
 // with the arguments the kernel gives it (the file's path, with the flag P the caller's argv[0] after it). Decided before
 // the call, not on the kernel's refusal: a registration of the desktop for the same files (qemu-user) would run them with
 // another translator. Not covered: execveat and fexecve, and a direct system call (they do not pass libc's execve).
-// The Android version the app sees (the starter's setting "sdk", ahl.AppConfig), when the broker names one: AHL_SDK and
-// AHL_RELEASE give ro.build.version.sdk, and ro.build.version.release and release_or_codename, to every reader in the
-// zygote and its children (Build.VERSION, preloaded in the zygote: before its <clinit>); the property area stays the world's.
 // Inside a Flatpak (box.sh appzygote in a portal sub-sandbox, AHL draft 7.2 §18) two more views, set by the sandbox:
 //   AHL_UID     the portal maps no uid, every process has the user's: getuid()/geteuid()/getgid()/getegid() report the app's
 //               uid, and a peer inside the sandbox (SO_PEERCRED pid != 0) has the app's credentials, so that
@@ -85,26 +82,22 @@
 //   AHL_WORLD   the device world's real directory (/app/ahl/device): its paths are symlinks there, so readlink() of a
 //               descriptor under /proc/self/fd/ gives the path below it as on a device (/system/..., /apex/...); the
 //               zygote's descriptor check before each fork (fd_utils.cpp) knows only those
-//   AHL_CODE    the real directory of the app's code (box.sh appzygote: a view, AHL_HOME/run-code-UID, or the registry for an app that
-//               sees all of /data/app), whose directories /data/app/~~X/PKG-Y link to: readlink() of a descriptor there
-//               gives /data/app/..., the path the app's code has on a device
-//   AHL_DATA    the real directory /data links to (the app's root directory): readlink() of a descriptor there gives
-//               /data/...
+//   AHL_CODE    the registry, the real directory of /data/app (box.sh appzygote): readlink() of a descriptor there gives
+//               /data/app/..., the path an app's code has on a device
+//   AHL_DATA    the app's root directory, the real directory of /data's entries but the code (the data of the sandbox'
+//               packages in it): readlink() of a descriptor there gives /data/...
 //               realpath() asks so (bionic), and so does the native bridge for guest code (readlinkat): the guest linker
 //               of a program of the app's finds the section of its configuration (ld.config.arm64.txt: dir.system = /data,
 //               which it resolves with realpath) by the program's device path
-//   the links   what is a directory of its own under /data or the shared storage on a device (natively a mount of the
-//               sandbox) is a symbolic link here to where the broker has it, outside AHL_DATA: an app's data
-//               (/data/data/PKG, which /data/user/0 is a link to as on a device, and /data/user_de/0/PKG; of every package
-//               of the sandbox) and its directories of the shared
-//               storage (/storage/emulated/0/Android/{data,media,obb}/PKG). The zygote lists them once at its start
-//               (the links the sandbox made, box.sh appzygote: no variable names them) and the library gives the link's
-//               path for a descriptor in its target: an app's own data resolves to the device's paths, for the app
+//   the links   what is a directory of its own in the shared storage on a device (natively a mount of the sandbox) is a
+//               symbolic link here to where the broker has it: the app's directories of the shared storage
+//               (/storage/emulated/0/Android/{data,media,obb}/PKG; an app's data is in AHL_DATA). The zygote lists them
+//               once at its start (the links the sandbox made, box.sh appzygote: no variable names them) and the library
+//               gives the link's path for a descriptor in its target: they resolve to the device's paths, for the app
 //               (File.getCanonicalPath, realpath) and for the framework in its process (StorageManager.getUuidForPath of
-//               a path or a descriptor's: the volume of /data, the emulated volume). Only the sandbox's own links: a
-//               package the sandbox does not show has none. A program gets the zygote's list (AHL_LINKS: DEV=REAL, one
-//               per line), it does not list them again: the zygote leaves /data/data as an app has it on a device, not
-//               to be listed (mode 0111, below)
+//               a path or a descriptor's: the emulated volume). Only the sandbox's own links: a package the sandbox does
+//               not show has none. A program gets the zygote's list (AHL_LINKS: DEV=REAL, one per line), it does not
+//               list them again
 // A program a process of the sandbox runs (execve, below) gets these views in its environment, AHL_UID as the app's uid:
 // what the zygote's children report, the program reports, as a program an app runs on a device has the app's uid. They
 // are what it reports, not what it may: it is in the app's sandbox, with the app's kernel credentials.
@@ -224,6 +217,19 @@ static int32_t specialized;   // the uid change of the zygote's specialization w
 static int32_t zygote_process;   // the zygote (AHL_ZYGOTE_SOCKETS) or a process it forked
 static pid_t smaps_handed_over;  // the process that handed over its smaps (a fork has another pid)
 
+// Properties a process here reads otherwise than its view has them: init.svc.adbd in the sandbox of a debuggable app (the
+// JDWP transport, below); odsign.verification.success in the zygote, not in a process it forks (its setresuid), where the world's boot image
+// (AHL_BOOT_IMAGE, box.sh appzygote) is as odsign checked it (the world's area has it, device-world.sh; an app domain's view
+// not): AndroidRuntime reads it (zygote.te: get_prop odsign_prop) before it trusts the ART APEX's data. name -> value, and
+// the prop_info the view has for the name (odsign.verification.success: a stand-in of this library's, read through the calls
+// below only)
+#define OWN_PROPS 2
+#define ODSIGN 1
+static const char* own_name[OWN_PROPS] = {"init.svc.adbd", "odsign.verification.success"};
+static char own_value[OWN_PROPS][PROP_VALUE_MAX];
+static const prop_info* own_info[OWN_PROPS];
+static uint64_t own_stand_in[16];
+
 // one byte with the descriptor of its own /proc/self/smaps on the broker's socket (above); the sender is the kernel's
 // credentials of the datagram (the broker's SO_PASSCRED)
 static void hand_over_smaps(void) {
@@ -282,52 +288,24 @@ int access(const char* path, int mode) {
     return NEXT(access)(path, mode);
 }
 
-// The places the app's code links resolve to: in a portal sub-sandbox /data/app/~~X/PKG-Y is a link into a view of the app's code
-// (box.sh appzygote: AHL_HOME/run-code-UID), and Landlock decides by the place a path resolves to (natively they are directories,
-// none is listed). Before the confinement, single-threaded.
-#define MAX_CODE 16
-static char code_targets[MAX_CODE][256];
-static size_t list_code_targets(void) {
-    size_t k = 0;
-    DIR* a = opendir("/data/app");
-    if (a == NULL) return 0;
-    for (struct dirent* e; k < MAX_CODE && (e = readdir(a)) != NULL;) {
-        if (e->d_name[0] == '.') continue;
-        char p[256];
-        if (snprintf(p, sizeof(p), "/data/app/%s", e->d_name) >= (int)sizeof(p)) continue;
-        DIR* b = opendir(p);
-        if (b == NULL) continue;
-        for (struct dirent* f; k < MAX_CODE && (f = readdir(b)) != NULL;) {
-            char q[512], r[PATH_MAX];
-            struct stat st;
-            if (f->d_name[0] == '.' || snprintf(q, sizeof(q), "%s/%s", p, f->d_name) >= (int)sizeof(q)) continue;
-            if (lstat(q, &st) == 0 && S_ISLNK(st.st_mode) && realpath(q, r) != NULL && strlen(r) < sizeof(code_targets[0])) strcpy(code_targets[k++], r);
-        }
-        closedir(b);
-    }
-    closedir(a);
-    return k;
-}
-
 // Landlock and seccomp (jni/seal.h) of an isolated process or an app's child zygote (WHAT, for the log): what it reads (below),
 // the Unix sockets it reaches, where it binds one (sockdir, NULL: nowhere); props: the property areas it reads (isolated
 // processes: isolated_app's, listed first), or NULL for the sandbox' view of the area. Single-threaded (the zygote's child).
 // A confinement the kernel refuses ends the process: it never runs with less than the kernel offers.
 static void confine(const char* what, const char* const* sockets, size_t ns, const char* sockdir, const char* props) {
-    // /data/app: the code of its app, the only one the sandbox shows (box.sh appzygote), as SELinux lets every app domain
-    // read and run apk_data_file (app.te); last in the list, left out where the sandbox has none. /data/dalvik-cache: the
+    // /data/app: the code of the installed packages (box.sh appzygote), as SELinux lets every app domain read and run
+    // apk_data_file (app.te), not listed (seal_sys_view's layer); last in the list, left out where the sandbox has none. /data/dalvik-cache: the
     // world's compiled code of the apps on read-only partitions (box.sh appzygote), which every app domain reads and runs
     // (app.te: dalvikcache_data_file), the WebView provider's among it. /metadata/aconfig/maps and boot: the flag
-    // storage, which every domain reads (domain.te: r_dir_file(domain, aconfig_storage_metadata_file); box.sh). Of the
+    // storage, which every domain reads (domain.te: r_dir_file(domain, aconfig_storage_metadata_file); box.sh).
+    // /data/misc/shared_relro: the WebView library's relro file (app.te: shared_relro_file). Of the
     // property area only isolated_app's files (their inodes: the names in /dev/__properties__ are the same files)
-    const char* fixed[] = {"/system", "/vendor", "/product", "/apex", "/linkerconfig", "/proc",
-                           "/sys/devices/system/cpu", "/data/resource-cache", "/data/dalvik-cache", "/metadata/aconfig/maps", "/metadata/aconfig/boot", "/data/app"};
+    const char* fixed[] = {"/system", "/vendor", "/product", "/apex", "/linkerconfig", "/proc", "/sys/devices/system/cpu",
+                           "/data/resource-cache", "/data/dalvik-cache", "/data/misc/shared_relro", "/metadata/aconfig/maps", "/metadata/aconfig/boot", "/data/app"};
     const size_t nf = sizeof(fixed) / sizeof(fixed[0]) - (access("/data/app", F_OK) == 0 ? 0 : 1);
-    static const char* ro[sizeof(fixed) / sizeof(fixed[0]) + MAX_CODE + MAX_PROPS + 1];
+    static const char* ro[sizeof(fixed) / sizeof(fixed[0]) + MAX_PROPS + 1];
     size_t n = 0;
     for (size_t i = 0; i < nf; i++) ro[n++] = fixed[i];
-    const size_t nc = nf == sizeof(fixed) / sizeof(fixed[0]) ? list_code_targets() : 0;   // the code's links' targets
-    for (size_t i = 0; i < nc; i++) ro[n++] = code_targets[i];
     if (props != NULL) ro[n++] = props;
     else for (size_t i = 0; i < n_isolated_props; i++) ro[n++] = isolated_props[i];
     if (seal_landlock_abi() >= 1 && seal_landlock(ro, n, NULL, sockets, ns, sockdir) != 0) {
@@ -421,6 +399,7 @@ int setresuid(uid_t r, uid_t e, uid_t s) {
     }
     if (zygote_process && smaps_handed_over != getpid()) hand_over_smaps();
     specialized = 1;
+    own_value[ODSIGN][0] = '\0';   // the zygote's alone (above)
     // the shared sandbox runs as the system's uid: a process specialized to it (an app of android.uid.system: Settings,
     // KeyChain) gets it granted, and needs the broker socket of its uid all the same (its service manager)
     if (rc == 0 && shared && own_uid < 0 && !is_isolated(r)) own_uid_is(r);
@@ -491,7 +470,7 @@ static size_t device_path(const char* real, size_t len, char* out) {
     size_t best = 0, dev_len = 0;
     uint32_t what = 0;
     if (world_len != 0 && len > world_len && memcmp(real, world, world_len) == 0 && real[world_len] == '/') { best = world_len; dev = ""; what = 11; }
-    // the app's code, the rest of /data (the code's directory is not below it)
+    // the registry (a privileged app's /data/app), the rest of /data
     const struct { const char* real; size_t len; const char* dev; } dirs[] = {{code, code_len, "/data/app"}, {data, data_len, "/data"}};
     for (size_t i = 0; i < sizeof(dirs) / sizeof(dirs[0]); i++) {
         const size_t l = dirs[i].len;
@@ -660,19 +639,14 @@ int getsockopt(int fd, int level, int name, void* value, socklen_t* len) {
     return rc;
 }
 
-// the app's view of the build's version (above): name -> value, and the prop_info the world's area has for each name
-// and init.svc.adbd in the sandbox of a debuggable app (the JDWP transport, above)
-#define OWN_PROPS 4
-static const char* own_name[OWN_PROPS] = {"ro.build.version.sdk", "ro.build.version.release", "ro.build.version.release_or_codename", "init.svc.adbd"};
-static char own_value[OWN_PROPS][PROP_VALUE_MAX];
-static const prop_info* own_info[OWN_PROPS];
 static int32_t own(const char* name) {
     for (uint32_t i = 0; i < OWN_PROPS; i++) if (own_value[i][0] != '\0' && strcmp(name, own_name[i]) == 0) return (int32_t)i;
     return -1;
 }
 const prop_info* __system_property_find(const char* name) {
-    const prop_info* pi = NEXT(property_find)(name);
     int32_t i = own(name);
+    if (i == ODSIGN) return own_info[i] = (const prop_info*)own_stand_in;   // not asked of the view: bionic logs its denial
+    const prop_info* pi = NEXT(property_find)(name);
     if (i >= 0) own_info[i] = pi;
     return pi;
 }
@@ -871,8 +845,7 @@ __attribute__((constructor)) static void zygote_sockets(void) {
     v = getenv("AHL_LINKS");   // a program run by a process of the sandbox: the zygote's list (above)
     if (v != NULL) { read_links(v); unsetenv("AHL_LINKS"); }
     else if (data_len != 0) {   // a portal sub-sandbox: its links where a device has directories (above)
-        static const char* const linked[] = {"/data/data", "/data/user_de/0", "/storage/emulated/0/Android/data", "/storage/emulated/0/Android/media",
-                                             "/storage/emulated/0/Android/obb"};
+        static const char* const linked[] = {"/storage/emulated/0/Android/data", "/storage/emulated/0/Android/media", "/storage/emulated/0/Android/obb"};
         for (size_t i = 0; i < sizeof(linked) / sizeof(linked[0]); i++) list_links(linked[i]);
     }
     // the views a program run by a process here gets (execve)
@@ -895,29 +868,34 @@ __attribute__((constructor)) static void zygote_sockets(void) {
             views[n_views++] = view_links;
         }
     }
-    const char* sdk = getenv("AHL_SDK");
-    const char* release = getenv("AHL_RELEASE");
-    if (sdk != NULL && release != NULL && strlen(sdk) < PROP_VALUE_MAX && strlen(release) < PROP_VALUE_MAX) {
-        strcpy(own_value[0], sdk); strcpy(own_value[1], release); strcpy(own_value[2], release);
-    }
-    unsetenv("AHL_SDK"); unsetenv("AHL_RELEASE");
     struct stat js;
     jdwp_here = stat("/dev/socket/jdwp-control", &js) == 0 && S_ISSOCK(js.st_mode);
-    if (jdwp_here) strcpy(own_value[3], "running");
+    if (jdwp_here) strcpy(own_value[0], "running");
     if (getenv("AHL_ZYGOTE_SOCKETS") == NULL) return;
+    if (getenv("AHL_BOOT_IMAGE") != NULL) { strcpy(own_value[ODSIGN], "1"); unsetenv("AHL_BOOT_IMAGE"); }
     unsetenv("AHL_ZYGOTE_SOCKETS");   // the zygote's own, not its children's (they do not exec anyway)
     zygote_process = 1;
     // /data/data as an app's mount namespace has it on a device (Zygote isolateAppData: a tmpfs of mode 0751, root's): the
     // app passes through it to its packages' data, it does not list it. Natively the sandbox mounts it so (box.sh
-    // appzygote); in a portal sub-sandbox it is the app's directory of links, listed above: from now on mode 0111 (box.sh
-    // gives it back to its owner when the sandbox ends and before it makes the links again)
+    // appzygote); in a portal sub-sandbox it is the root's directory of the packages' data: from now on mode 0111 (box.sh
+    // gives it back to its owner when the sandbox ends and before it places the data again)
     if (data_len != 0 && NEXT(chmod)("/data/data", 0111) != 0) fprintf(stderr, "ahl-appzygote: /data/data not made unlistable: %s\n", strerror(errno));
     // the sandbox' view of /sys (above), single-threaded and before any descriptor or code of the app; the descriptor of
     // the shared storage's directory is closed whatever the kernel has
     char* parts = getenv("AHL_SYS");
     v = getenv("AHL_STORE_FD");
     const int32_t store = v != NULL ? (int32_t)strtol(v, NULL, 10) : -1;
-    const int32_t view = seal_sys_view(parts != NULL ? parts : "", store);
+    // the registry by the kernel's name of /data/app (the real one: readlink here would give the device path), not to be listed
+    char reg[PATH_MAX], fdp[40];
+    const char* rp = NULL;
+    const int32_t af = open("/data/app", O_PATH | O_DIRECTORY | O_CLOEXEC);
+    if (af >= 0) {
+        snprintf(fdp, sizeof(fdp), "/proc/self/fd/%d", af);
+        const ssize_t r = NEXT(readlinkat)(AT_FDCWD, fdp, reg, sizeof(reg) - 1);
+        if (r > 1 && reg[0] == '/') { reg[r] = '\0'; rp = reg; }
+        close(af);
+    }
+    const int32_t view = seal_sys_view(parts != NULL ? parts : "", store, rp);
     if (store >= 0) close(store);
     unsetenv("AHL_SYS"); unsetenv("AHL_STORE_FD");
     if (view < 0) {

@@ -1,0 +1,11 @@
+# smoke part display: build sources it in its group (group 0: after the groups) in the order of `order`;
+# part() runs it under guard (limit: its bound in s, default 300); files: what of tests/smoke it needs in the tree (components/broker.sh)
+group=3
+order=140
+limit=900
+files="display.sh portalfake.py world.sh viewdump.py serving.sh"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-display   # the dark theme and the display size follow the desktop, what the user sets on Android's pages stays until the desktop changes. Needs AHL Settings' APK: AHL_SETTINGS_APK (the starter app's repository)
+  if guard $O env bash $TREE/broker/display.sh $TREE $O > $O.txt 2>&1; then echo "display  ok $(( $(date +%s)-T0 )) s ($O)"
+  else echo "display  FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed display; fi
+}

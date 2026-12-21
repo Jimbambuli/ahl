@@ -6,7 +6,9 @@
 # screenshot is GNOME Shell's (org.gnome.Shell.Screenshot), not Mutter's. It lives as long as its standard input (the
 # session ends with its bus connection). Lines on stdin: "move DX DY" (relative; "move -9999 -9999" first: the top left
 # corner), "abs X Y" (a point of the monitor, with the cast), "btn CODE 1|0", "axis N" (the wheel, N detents down), "saxis DY" (a smooth scroll),
-# "key CODE 1|0" (evdev codes), "sleep MS",
+# "key CODE 1|0" (evdev codes), "sleep MS", "tdown SLOT X Y", "tmove SLOT X Y", "tup SLOT" (a finger of the session's touch
+# screen at a point of the monitor, with the cast; Mutter makes the touch screen with the first touch, the seat has touch
+# from then on),
 # "shot FILE" (a PNG of the monitor, with the cast). Prints "ready" on stdout once the session runs, "done LINE" after each.
 import os, subprocess, sys, time
 from gi.repository import Gio, GLib
@@ -49,12 +51,24 @@ for line in sys.stdin:
     elif w[0] == "abs" and node is not None:
         call(path, S, "NotifyPointerMotionAbsolute", GLib.Variant("(sdd)", (stream, float(w[1]), float(w[2]))))
     elif w[0] == "shot" and node is not None:   # one frame of the cast
-        subprocess.run(["timeout", "20", "gst-launch-1.0", "-q", "pipewiresrc", "path=%d" % node, "num-buffers=1", "!", "videoconvert",
-                        "!", "pngenc", "!", "filesink", "location=" + w[1]], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
+        # again until the file is a whole PNG (5 times at most): on a busy machine the cast's first buffer came empty (GStreamer:
+        # gst_buffer_peek_memory) or the bound ended the pipeline, and the file was no picture
+        for attempt in range(5):
+            r = subprocess.run(["timeout", "30", "gst-launch-1.0", "-q", "pipewiresrc", "path=%d" % node, "num-buffers=1", "!", "videoconvert",
+                                "!", "pngenc", "!", "filesink", "location=" + w[1]], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
+            try:
+                with open(w[1], "rb") as f: png = f.read()
+            except OSError: png = b""
+            if r.returncode == 0 and png.startswith(b"\x89PNG\r\n\x1a\n") and png[-12:-4] == b"\x00\x00\x00\x00IEND": break
+            print("shot again: rc %d, %d bytes" % (r.returncode, len(png)), flush=True)
     elif w[0] == "axis": call(path, S, "NotifyPointerAxisDiscrete", GLib.Variant("(ui)", (0, int(w[1]))))   # the wheel: N detents down
     elif w[0] == "saxis":   # a smooth scroll of DY (Mutter's units; 10 a detent), its source the wheel, finished
         call(path, S, "NotifyPointerAxis", GLib.Variant("(ddu)", (0.0, float(w[1]), 1 | 2)))
     elif w[0] == "btn": call(path, S, "NotifyPointerButton", GLib.Variant("(ib)", (int(w[1]), w[2] == "1")))
+    elif w[0] in ("tdown", "tmove") and node is not None:
+        call(path, S, "NotifyTouchDown" if w[0] == "tdown" else "NotifyTouchMotion",
+             GLib.Variant("(sudd)", (stream, int(w[1]), float(w[2]), float(w[3]))))
+    elif w[0] == "tup": call(path, S, "NotifyTouchUp", GLib.Variant("(u)", (int(w[1]),)))
     elif w[0] == "key": call(path, S, "NotifyKeyboardKeycode", GLib.Variant("(ub)", (int(w[1]), w[2] == "1")))
     elif w[0] == "sleep": time.sleep(int(w[1]) / 1000)
     print("done " + line.strip(), flush=True)

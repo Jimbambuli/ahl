@@ -4,7 +4,6 @@ import java.io.BufferedReader;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
-import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
@@ -18,16 +17,23 @@ import java.util.regex.Pattern;
  * told by its pid, as ahl.SystemZygote forked it or ActivityManagerService has it (getRunningAppProcesses): logd knows a writer by its credentials,
  * and an app's sandbox maps its uid only inside, so logd sees the desktop user's uid for every process of the world.
  * The user reads the file there, and the starter's open_logs and recordings take it from there.
- * The lines of this process (system_server's: PackageManagerService, ActivityManagerService ...) go to AHL_LOG/system.log.
+ * The lines of this process (system_server's: PackageManagerService, ActivityManagerService ...) go to AHL_LOG/system.log,
+ * without verbose logs (D.verbose) only its warnings and errors.
  */
 final class AppLogs {
     /** threadtime: DATE TIME PID TID PRIO TAG: MESSAGE (logprint.cpp) */
-    private static final Pattern LINE = Pattern.compile("^\\S+ \\S+ +(\\d+) .*$");
+    private static final Pattern LINE = Pattern.compile("^\\S+ \\S+ +(\\d+) +\\d+ ([VDIWEF]) .*$");
 
     /** pid -> package of the processes ahl.SystemZygote had forked, known before their first line (AMS knows a process
      *  only once it attached) */
     private static final Map<Integer, String> FORKED = new java.util.concurrent.ConcurrentHashMap<>();
     static void forked(int pid, String pkg) { FORKED.put(pid, pkg); }
+
+    /** the line's tid (threadtime: after the pid), or -1 */
+    private static int tid(String l) {
+        String[] f = l.trim().split(" +", 5);
+        try { return f.length > 3 ? Integer.parseInt(f[3]) : -1; } catch (NumberFormatException e) { return -1; }
+    }
 
     static void start() {
         Thread t = new Thread(AppLogs::follow, "app logs");
@@ -42,13 +48,15 @@ final class AppLogs {
         pb.redirectError(ProcessBuilder.Redirect.to(new java.io.File("/dev/null")));   // no Redirect.DISCARD on Android
         android.app.ActivityManager am = SystemServices.ctx.getSystemService(android.app.ActivityManager.class);
         Map<Integer, String> names = new HashMap<>();   // pid -> package from getRunningAppProcesses; "" for a process of no app
-        Map<String, OutputStream> files = new HashMap<>();
+        Map<String, FileOutputStream> files = new HashMap<>();
+        Map<String, Long> checked = new HashMap<>();
         long asked = 0;
         try (BufferedReader r = new BufferedReader(new InputStreamReader(pb.start().getInputStream(), StandardCharsets.UTF_8))) {
             for (String l; (l = r.readLine()) != null; ) {
                 Matcher m = LINE.matcher(l);
                 if (!m.matches()) continue;
                 int pid = Integer.parseInt(m.group(1));
+                LogReaders.seen(pid, tid(l));   // (whose the line is, for the apps' own logcat)
                 String pkg = pid == android.os.Process.myPid() ? "system" : FORKED.getOrDefault(pid, names.get(pid));
                 long now = android.os.SystemClock.uptimeMillis();
                 // a process not seen yet, or not as an app's (it may not have attached yet): asked again, at most once a second
@@ -60,18 +68,29 @@ final class AppLogs {
                             names.put(p.pid, p.pkgList[0]);
                     pkg = names.computeIfAbsent(pid, x -> "");
                 }
-                if (pkg.isEmpty()) continue;
-                OutputStream o = files.get(pkg);
+                if (pkg.isEmpty() || pkg.equals("system") && !D.verbose && "VDI".contains(m.group(2))) continue;   // system.log: its warnings and errors
+                FileOutputStream o = files.get(pkg);
+                if (o != null && now - checked.getOrDefault(pkg, 0L) > 1000) {
+                    checked.put(pkg, now);
+                    if (stale(pkg, o)) { try { o.close(); } catch (IOException e) { } o = null; }
+                }
                 try {
                     if (o == null) files.put(pkg, o = new FileOutputStream(D.logFile(pkg), true));
                     o.write((l + "\n").getBytes(StandardCharsets.UTF_8));
                     o.flush();
                 } catch (IOException e) {
-                    D.log("broker: log of " + pkg + ": " + e);
+                    D.warn("broker: log of " + pkg + ": " + e);
                     files.remove(pkg);
                 }
             }
-        } catch (IOException e) { D.log("broker: logcat: " + e); }
+        } catch (IOException e) { D.warn("broker: logcat: " + e); }
         D.log("broker: logcat ended: no app logs as files from now on");
+    }
+
+    /** its file was renamed meanwhile (D.logFile at its zygote's start) or is over the limit: to be opened anew */
+    private static boolean stale(String pkg, FileOutputStream o) {
+        java.io.File f = D.logPath(pkg);
+        try { return f.length() > D.logLimit() || android.system.Os.stat(f.getPath()).st_ino != android.system.Os.fstat(o.getFD()).st_ino; }
+        catch (android.system.ErrnoException | IOException e) { return true; }
     }
 }

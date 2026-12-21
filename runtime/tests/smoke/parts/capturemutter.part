@@ -1,0 +1,10 @@
+# smoke part capturemutter: the part capture (capture.sh) in a test session of GNOME's compositor.
+# build sources it in its group in the order of `order`; part() runs it under guard (limit: its bound in s, default 300)
+group=1
+order=281
+files="capture.sh mutterseat.py windowshot.py serving.sh"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-capturemutter
+  if ! command -v mutter > /dev/null; then echo "capturemutter FAILED (no mutter on this machine)"; failed capturemutter; return; fi
+  if guard $O env AHL_TEST_COMPOSITOR=mutter bash $TREE/broker/capture.sh $TREE $O > $O.txt 2>&1; then echo "capturemutter ok $(( $(date +%s)-T0 )) s ($O)"; else echo "capturemutter FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed capturemutter; fi
+}

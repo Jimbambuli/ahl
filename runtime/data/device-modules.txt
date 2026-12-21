@@ -29,7 +29,7 @@ webview android.software.webview.prebuilt.xml
 # the starter's settings of an app: the provider of the system process that hands its calls to the broker (aosp/vendor/ahl/appconfig)
 AhlAppConfig
 # files of the desktop for an app: the documents provider of a package of its own (aosp/vendor/ahl/desktopfiles)
-AhlDesktopFiles
+AhlDesktopFiles privapp_permissions_ahl_desktopfiles
 # the world's only input method: the desktop's text input for the focused editor, no window of its own (aosp/vendor/ahl/inputmethod,
 # ahl.DesktopInput; owner's decision 18.12.2026, G6)
 AhlInputMethod
@@ -49,6 +49,12 @@ DownloadProvider
 ContactsProvider contacts-provider-platform-compat-config CalendarProvider calendar-provider-compat-config Contacts privapp_whitelist_com.android.contacts
 # the overlays' idmaps (OverlayManagerService, data/system-services.txt: native idmap2d, step overlay)
 idmap2d
+# the platform's overlays (handheld_product.mk: the navigation bar's modes and transparency, display cutouts, fonts, the notes
+# role; frameworks-base-overlays' modules: a phony's required modules are no inputs of its target): Settings' developer
+# options switch them (OverlayManager.setEnabled of an overlay the device lacks throws, Settings ends)
+DisplayCutoutEmulationCornerOverlay DisplayCutoutEmulationDoubleOverlay DisplayCutoutEmulationHoleOverlay DisplayCutoutEmulationTallOverlay
+DisplayCutoutEmulationWaterfallOverlay FontNotoSerifSourceOverlay NavigationBarMode3ButtonOverlay NavigationBarModeGesturalOverlay
+TransparentNavigationBarOverlay NotesRoleEnabledOverlay preinstalled-packages-platform-overlays.xml
 # the system's settings (handheld_system_ext.mk): pages apps open by intent (APPLICATION_DETAILS_SETTINGS, MANAGE_UNKNOWN_APP_SOURCES,
 # APP_NOTIFICATION_SETTINGS, MANAGE_OVERLAY_PERMISSION ...); without it such a start finds no activity (ActivityNotFoundException)
 Settings
@@ -79,6 +85,8 @@ framework_compatibility_matrix.5.xml framework_compatibility_matrix.6.xml framew
 framework_compatibility_matrix.8.xml framework_compatibility_matrix.202404.xml framework_compatibility_matrix.202504.xml
 # a desktop device: the PC form factor and freeform window management (the product's PRODUCT_COPY_FILES)
 vendor/etc/permissions/android.software.freeform_window_management.xml vendor/etc/permissions/ahl_desktop.xml
+# picture-in-picture as a small window of the desktop above the others (the product's PRODUCT_COPY_FILES; ahl.DesktopTasks)
+vendor/etc/permissions/android.software.picture_in_picture.xml
 # touch emulation: the desktop's pointer drives the touch screen device (the product's PRODUCT_COPY_FILES)
 vendor/etc/permissions/android.hardware.faketouch.xml
 # Wi-Fi on every desktop, off without a Wi-Fi device (the product's PRODUCT_COPY_FILES; vendor/ahl/hal/README.md)
@@ -88,6 +96,10 @@ vendor/etc/permissions/android.hardware.bluetooth.xml vendor/etc/permissions/and
 # the features of app widgets, autofill and Credential Manager (the product's PRODUCT_COPY_FILES: SystemServer starts their
 # services with them)
 vendor/etc/permissions/android.software.app_widgets.xml vendor/etc/permissions/android.software.autofill.xml vendor/etc/permissions/android.software.credentials.xml
+# the secure lock screen (the product's PRODUCT_COPY_FILES, as AOSP's PC device declares it): LockSettingsService takes a
+# credential (PIN, pattern, password) only with it (LockPatternUtils.hasSecureLockScreen); the world's keyguard is
+# AhlDesktopFiles' DesktopKeyguard
+vendor/etc/permissions/android.software.secure_lock_screen.xml
 # companion devices (media_system.mk): the feature CompanionDeviceManagerService starts with (data/system-services.txt, step
 # companion) and the system app with the dialog of an association request, which CompanionDeviceManagerService starts
 vendor/etc/permissions/android.software.companion_device_setup.xml CompanionDeviceManager
@@ -123,7 +135,11 @@ plat_file_contexts system_ext_file_contexts product_file_contexts vendor_file_co
 # the properties' contexts: one area per context, as init makes them (ahl_property_area), and what an app's domain reads of them
 plat_property_contexts system_ext_property_contexts product_property_contexts vendor_property_contexts
 # native services and HALs (AHL draft 7.1 §3): SurfaceFlinger, audioserver, keystore2 with their reference HALs, gpuservice, cameraserver
-surfaceflinger audioserver mediametrics keystore2 gpuservice cameraserver plat_keystore2_key_contexts vendor_keystore2_key_contexts android.hardware.security.keymint-service.nonsecure android.hardware.graphics.allocator-service.minigbm gralloc.minigbm mapper.minigbm libahl_eventhub
+surfaceflinger audioserver mediametrics keystore2 gatekeeperd gpuservice cameraserver plat_keystore2_key_contexts vendor_keystore2_key_contexts android.hardware.security.keymint-service.nonsecure android.hardware.graphics.allocator-service.minigbm gralloc.minigbm mapper.minigbm libahl_eventhub
+# the gatekeeper HAL of LockSettingsService's credentials (gatekeeperd): AOSP's non-secure software gatekeeper (SoftGateKeeper,
+# with ISharedSecret/gatekeeper: its authentication tokens are KeyMint's), the vendor APEX com.android.hardware.gatekeeper as
+# goldfish has it; its init service and VINTF fragments where ahl.Hals reads a HAL's (components/device.sh)
+com.android.hardware.gatekeeper.nonsecure
 # the key layouts, character maps and input device configurations of a device (frameworks/base/data/keyboards/keyboards.mk):
 # the input reader's keyboards, Virtual.kcm of the virtual keyboard (KeyCharacterMap.load(VIRTUAL_KEYBOARD))
 keylayout_data keychars_data idc_data
@@ -160,8 +176,8 @@ ahl_media_profiles.xml
 # the camera HAL (AHL 8.3 §8): AOSP's external camera HAL, unchanged, with the provider's VINTF fragment, its configuration
 # and the V4L2 capture devices AHL gives it from the desktop's cameras (aosp/vendor/ahl/hal/camera)
 android.hardware.camera.provider-V1-external-service ahl_camera_provider.xml ahl_external_camera_config.xml libahl_v4l2
-# a device that takes external cameras (the product's PRODUCT_COPY_FILES: the features camera.external and camera.any)
-vendor/etc/permissions/android.hardware.camera.external.xml
+# the product's camera features (PRODUCT_COPY_FILES): camera.external, camera.any, and camera, camera.front (round R33)
+vendor/etc/permissions/android.hardware.camera.external.xml vendor/etc/permissions/android.hardware.camera.xml vendor/etc/permissions/android.hardware.camera.front.xml
 # the sensors HAL (AHL 8.3 §8): AOSP's sensors multi-HAL, unchanged (ISensors/default, its VINTF fragment), with its list of
 # sub-HALs and AHL's sub-HAL, whose sensors are the desktop's (aosp/vendor/ahl/hal/sensors)
 android.hardware.sensors-service.multihal ahl_sensors_hals.conf libahl_sensors_subhal

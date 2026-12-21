@@ -39,7 +39,7 @@ public class Starter extends Activity {
         registerReceiver(new BroadcastReceiver() {
             @Override public void onReceive(Context c, Intent i) {
                 logs = i.getParcelableExtra("open_logs", PendingIntent.class);
-                log("ended " + i.getStringExtra("package") + " code " + i.getIntExtra("exit_code", -1) + " signal " + i.getIntExtra("signal", -1) + " logs " + (logs != null));
+                log("ended " + i.getStringExtra("package") + " " + i.getStringExtra("reason") + " code " + i.getIntExtra("exit_code", -1) + " signal " + i.getIntExtra("signal", -1) + " logs " + (logs != null));
             }
         }, new IntentFilter("io.github.jimbambuli.ahl.settings.APP_ENDED"), RECEIVER_NOT_EXPORTED);
         log("starter up");
@@ -111,7 +111,7 @@ public class Starter extends Activity {
                     for (String kv : i.getStringExtra("kv").split(",")) { String[] f = kv.split("=", 2); b.putString(f[0], f[1].equals("-") ? null : f[1]); }
                     call("put", b);
                     Bundle r = call("get", null);
-                    log("config sdk " + r.getString("sdk") + " mouse " + r.getString("mouse") + " debug " + r.getString("debug") + " entry " + r.get("menu_entry"));
+                    log("config mouse " + r.getString("mouse") + " debug " + r.getString("debug") + " entry " + r.get("menu_entry"));
                     break;
                 }
                 case "menu": {
@@ -123,11 +123,15 @@ public class Starter extends Activity {
                 // the starter's self-test at its start and its error report (for the starter itself, as the starter app asks)
                 case "selftest": log("selftest limits " + getContentResolver().call(Uri.parse("content://io.github.jimbambuli.ahl.appconfig"), "selftest", getPackageName(), null).getStringArrayList("limits")); break;
                 case "report": {
-                    android.os.ParcelFileDescriptor fd = getContentResolver().call(Uri.parse("content://io.github.jimbambuli.ahl.appconfig"), "report", getPackageName(), null).getParcelable("fd", android.os.ParcelFileDescriptor.class);
-                    String t;
-                    try (java.io.InputStream in = new android.os.ParcelFileDescriptor.AutoCloseInputStream(fd)) { t = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8); }
-                    java.nio.file.Files.write(new java.io.File(getFilesDir(), "report.txt").toPath(), t.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-                    log("report lines " + t.split("\n").length);
+                    android.os.ParcelFileDescriptor fd = getContentResolver().call(Uri.parse("content://io.github.jimbambuli.ahl.appconfig"), "report", i.getStringExtra("pkg") != null ? i.getStringExtra("pkg") : getPackageName(), null).getParcelable("fd", android.os.ParcelFileDescriptor.class);
+                    // a zip (the recordings' format): its entries one after the other, each after a line "# NAME"
+                    StringBuilder t = new StringBuilder();
+                    try (java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(new android.os.ParcelFileDescriptor.AutoCloseInputStream(fd))) {
+                        for (java.util.zip.ZipEntry e; (e = z.getNextEntry()) != null; )
+                            t.append("# ").append(e.getName()).append('\n').append(new String(z.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)).append('\n');
+                    }
+                    java.nio.file.Files.write(new java.io.File(getFilesDir(), "report.txt").toPath(), t.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    log("report lines " + t.toString().split("\n").length);
                     break;
                 }
                 case "logs": logs.send(); log("logs sent"); break;
@@ -136,7 +140,7 @@ public class Starter extends Activity {
                     String uid = i.getStringExtra("uid");
                     if (uid != null) pb.environment().put("AHL_OWN_UID", uid);
                     java.lang.Process p = pb.start();
-                    // a refused program ends at once (libbinder, frameworks-native-0031: abort); one that hangs is ended here
+                    // a refused program finds no service and fails; one that hangs is ended here
                     boolean ended = p.waitFor(15, java.util.concurrent.TimeUnit.SECONDS);
                     String out = ended ? new String(p.getInputStream().readAllBytes()) : "";
                     if (!ended) p.destroyForcibly();

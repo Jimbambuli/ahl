@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SystemConfig privapp-permissions (/system/etc/permissions): the privileged permissions of AhlDesktopFiles. Its keyguard
+     (DesktopKeyguard) starts the credential prompt when WindowManager asks it to go, as SystemUI's keyguard does
+     (privapp-permissions-platform.xml, com.android.systemui) -->
+<permissions>
+    <privapp-permissions package="io.github.jimbambuli.ahl.desktopfiles">
+        <permission name="android.permission.START_ACTIVITIES_FROM_BACKGROUND"/>
+    </privapp-permissions>
+</permissions>

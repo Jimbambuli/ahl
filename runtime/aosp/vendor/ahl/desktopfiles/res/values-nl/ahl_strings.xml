@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recovery_title">Herstelcode invoeren</string>
+    <string name="recovery_text">De sleutelbos van het bureaublad heeft de sleutel van de Android-schermvergrendeling niet meer. Voer de herstelcode in die AHL Settings onder Privacy toont.</string>
+    <string name="recovery_unlock">Ontgrendelen</string>
+    <string name="recovery_wrong">Onjuiste herstelcode</string>
+    <string name="recovery_checking">Controleren…</string>
+    <string name="key_password">Bevestigen met je bureaubladwachtwoord</string>
+    <string name="key_password_none">Geen vingerafdruklezer. Stel eenmalig in om met je bureaubladwachtwoord te bevestigen: ahl --setup-auth</string>
+    <string name="key_password_not_confirmed">Bureaubladwachtwoord niet bevestigd</string>
+    <string name="key_try_again">Opnieuw</string>
+</resources>

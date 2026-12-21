@@ -152,7 +152,7 @@ final class Modes {
             CaptureRequest.Builder b = d.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
             b.addTarget(r.getSurface());
             s.setRepeatingRequest(b.build(), null, h);
-            Thread.sleep(2500);
+            for (int k = 0; k < 300 && n.get() < 60; k++) Thread.sleep(100);   // 60 frames (2 s of the camera), 30 s at most: a busy world starts late
             log("yuv " + z + " frames " + n.get() + " fps " + String.format("%.1f", n.get() > 1 ? (n.get() - 1) * 1e9 / (t[1] - t[0]) : 0) + " age ms "
                     + (System.nanoTime() - t[1]) / 1000000 + " " + last[0]);
             CaptureRequest.Builder jb = d.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE);
@@ -381,7 +381,12 @@ final class Modes {
         Thread.sleep(1500);
         // frames of requests in flight may follow the disconnect (cameraservice drains after it tells the client)
         log("held " + (ended ? c.end : "until the end") + " frames after " + (n.get() - at) + " in flight at most " + depth + " ids " + Arrays.toString(cm.getCameraIdList()));
-        try { c.d.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW); log("device still usable"); } catch (Exception e) { log("device " + e.getClass().getSimpleName()); }
+        // cameraservice tells the client before it disconnects it (CameraService: notifyError, then disconnect): 10 s at most
+        String dev = "device still usable";
+        for (int k = 0; k < 100 && dev.equals("device still usable"); k++) {
+            try { c.d.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW); Thread.sleep(100); } catch (Exception e) { dev = "device " + e.getClass().getSimpleName(); }
+        }
+        log(dev);
         if (what == 0) for (int i = 0; i < 100 && cm.getCameraIdList().length < 2; i++) Thread.sleep(100);   // the camera that comes is two
         if (what == 0) log("ids later " + Arrays.toString(cm.getCameraIdList()));
         c.d.close(); r.close();
@@ -450,7 +455,7 @@ final class Modes {
         }
         log("default profile 480p " + android.media.CamcorderProfile.hasProfile(android.media.CamcorderProfile.QUALITY_480P) + " concurrent " + cm.getConcurrentCameraIds());
         android.content.pm.PackageManager p = a.getPackageManager();
-        for (String f : new String[] {"camera", "camera.front", "camera.any", "camera.external"}) log("feature " + f + " " + p.hasSystemFeature("android.hardware." + f));
+        for (String f : new String[] {"camera", "camera.front", "camera.any", "camera.external", "camera.autofocus"}) log("feature " + f + " " + p.hasSystemFeature("android.hardware." + f));
     }
 
     /** "While in use": the activity finishes; the camera ends, the microphone gives silence until the next activity. */

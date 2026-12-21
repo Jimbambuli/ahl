@@ -3,7 +3,7 @@
 group=3
 order=210
 limit=1200
-files="bt.sh btfake.py viewdump.py world.sh"
+files="bt.sh btfake.py viewdump.py world.sh serving.sh"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-bt       # Bluetooth on the device world: AOSP's BluetoothManagerService with AHL's stack app on a fake BlueZ (btfake.py) as the system bus; state, name, bonded devices, discovery, LE scans, broadcasts, permissions, the adapter off and on, no adapter
   if guard $O env bash $TREE/broker/bt.sh $TREE $O > $O.txt 2>&1; then echo "bt       ok $(( $(date +%s)-T0 )) s ($O)"

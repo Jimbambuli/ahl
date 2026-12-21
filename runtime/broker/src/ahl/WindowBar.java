@@ -93,6 +93,7 @@ final class WindowBar {
     private static final java.util.Map<Integer, Bars> TASKS = new java.util.HashMap<>();   // on the thread
     // the caption's and the navigation bar's height of a task in pixels, for others (DesktopBack: no swipe on the bars)
     private static final java.util.Map<Integer, int[]> HEIGHTS = new java.util.concurrent.ConcurrentHashMap<>();
+    static final Object FIT = new Object();   // fit's lock
 
     /** the heights of the task's caption and navigation bar in pixels (0: none) */
     static int[] heights(int task) { int[] h = HEIGHTS.get(task); return h != null ? h : new int[2]; }
@@ -109,7 +110,7 @@ final class WindowBar {
                 Looper.loop();
                 return;
             } catch (RuntimeException e) {   // of a bar's view: the bars again, the system goes on
-                D.log("window bar: " + android.util.Log.getStackTraceString(e));
+                D.warn("window bar: " + android.util.Log.getStackTraceString(e));
                 handler.post(WindowBar::again);
             }
         }, "window-bar");
@@ -151,6 +152,11 @@ final class WindowBar {
     /** The window's title (the task description's label, else the app's) and the app's light navigation bar. */
     static void title(int task, String title) { on(task, b -> b.title = title); }
 
+    /** The task in picture-in-picture (on) or out of it: its bars give way to Android's controls of it (Pip) */
+    static void pip(int task, boolean on, android.app.PictureInPictureParams params) {
+        on(task, b -> { b.pip = on; b.params = params; if (b.pipBar != null) b.pipBar.actions(params); });
+    }
+
     /** A system dialog's window (id < 0, the bridge's "dialog ID W H"): its width in pixels and its title (the system's; an
      *  app's window of no task: the app's). */
     static void dialog(int id, int width, String title) {
@@ -174,27 +180,76 @@ final class WindowBar {
         if (b.task < 0) { dialog(b); return; }
         ActivityManager.RunningTaskInfo i = DesktopTasks.task(b.task);
         if (i == null) return;
-        boolean caption = !b.fullscreen && (b.bar.equals("back") || Boolean.TRUE.equals(b.client));
-        boolean back = b.bar.equals("back"), nav = !b.fullscreen && b.bar.equals("nav");
+        boolean caption = !b.pip && !b.fullscreen && (b.bar.equals("back") || Boolean.TRUE.equals(b.client));
+        boolean back = b.bar.equals("back"), nav = !b.pip && !b.fullscreen && b.bar.equals("nav");
         int dpi = i.configuration.densityDpi;
         if (b.caption != null && (!caption || b.caption.back != back || b.caption.dpi != dpi)) { b.caption.remove(i); b.caption = null; }
         if (b.nav != null && (!nav || b.nav.dpi != dpi)) { b.nav.remove(i); b.nav = null; }
         try {
             if (caption && b.caption == null) b.caption = new Caption(b, back, i);
             if (nav && b.nav == null) b.nav = new Nav(b, i);
+            if (b.pipBar != null && (!b.pip || b.pipBar.dpi != dpi)) { b.pipBar.remove(i); b.pipBar = null; }
+            if (b.pip && b.pipBar == null) b.pipBar = new Pip(b, i);
         } catch (RuntimeException e) {   // the task went meanwhile (no window of WMS any more): nothing to show
-            D.log("window bar: task " + b.task + ": " + e);
+            D.warn("window bar: task " + b.task + ": " + e);
         }
         if (b.caption != null) b.caption.colors();
         if (b.nav != null) b.nav.colors(i);
-        HEIGHTS.put(b.task, new int[] {b.caption != null ? b.caption.height : 0, b.nav != null ? b.nav.height : 0});
+        int[] hs = {b.caption != null ? b.caption.height : 0, b.nav != null ? b.nav.height : 0};
+        HEIGHTS.put(b.task, hs);
+        if (!b.fullscreen) DesktopTasks.aspectBars(i, hs[0] + hs[1]);   // (not fullscreen's: none)
+        b.fit();
         String shown = (b.caption != null ? "caption " + b.caption.height + " px" + (b.caption.back ? " with Back" : " without Back") + b.caption.style() : "no caption")
                 + (b.nav != null ? ", navigation bar " + b.nav.height + " px" : "");
+        if (b.pipBar != null) shown = "picture-in-picture controls";
         shown = "(bar " + b.bar + ", decoration " + (b.client == null ? "?" : b.client ? "client" : "server") + (b.fullscreen ? ", fullscreen" : "") + "): " + shown;
         if (!shown.equals(b.shown)) {
             b.shown = shown;
             D.log("window bar: task " + b.task + " " + shown);
         }
+    }
+
+    /** the caption's insets of the task, h px at its top (0: none) */
+    private static void captionInsets(WindowContainerTransaction wct, android.window.WindowContainerToken t, int h) {
+        for (int type : new int[] {WindowInsets.Type.captionBar(), WindowInsets.Type.mandatorySystemGestures()}) {
+            if (h == 0) { wct.removeInsetsSource(t, OWNER, 0, type); continue; }
+            // an app's content below the caption, as WMShell's for an app that does not ask for a transparent caption
+            int flags = type == WindowInsets.Type.captionBar() ? InsetsSource.FLAG_FORCE_CONSUMING | InsetsSource.FLAG_FORCE_CONSUMING_OPAQUE_CAPTION_BAR : 0;
+            wct.addInsetsSource(t, OWNER, 0, type, Insets.of(0, h, 0, 0), null, flags);
+        }
+    }
+    /** the navigation bar's insets of the task, h px at its bottom (0: none) */
+    private static void navInsets(WindowContainerTransaction wct, android.window.WindowContainerToken t, int h) {
+        // NavigationBar.getInsetsFrameProvider for button navigation (no gesture handler: no systemGestures at the sides)
+        for (int type : new int[] {WindowInsets.Type.navigationBars(), WindowInsets.Type.tappableElement(), WindowInsets.Type.mandatorySystemGestures()}) {
+            if (h == 0) wct.removeInsetsSource(t, OWNER, 1, type);
+            else wct.addInsetsSource(t, OWNER, 1, type, Insets.of(0, 0, 0, h), null, 0);
+        }
+    }
+
+    /**
+     * The bars' insets of a task at bounds b and, for a non-resizable app, the task's app bounds, into wct (Bars.fit, and
+     * DesktopTasks.resize with the task's new bounds). WindowManager scales such an app into its task (size compatibility)
+     * and gives it the insets in its own pixels, relative to its own bounds: the caption covered the top of a smaller game
+     * (R52), between the caption and the game below it a band of its insets was left (R55). Scaled, the task's app bounds lie
+     * between the caption and the navigation bar (as WMShell's caption of such an app,
+     * DesktopModeCompatPolicy.shouldExcludeCaptionFromAppBounds) and the bars' insets are not the app's (its window does not
+     * reach under them): the picture begins at the caption and ends at the navigation bar. At its own size the task's bounds,
+     * the bars' insets as any app's. A change of the sources reaches the app (InsetsSource.equals does not compare the size
+     * of insets relative to the task: a new size alone does not).
+     * @return what the app has, for the log
+     */
+    static String fit(WindowContainerTransaction wct, int task, android.window.WindowContainerToken t, Rect b) {
+        // (under FIT with its transaction's apply: a fit of the bars' thread and a resize of DesktopTasks one after the other,
+        // each with the task's bounds of then)
+        int[] h = heights(task);
+        Rect ab = DesktopTasks.appBounds(task, b, h);
+        boolean scaled = ab != null && !ab.isEmpty();
+        if (ab != null) wct.setAppBounds(t, ab);
+        captionInsets(wct, t, scaled ? 0 : h[0]);
+        navInsets(wct, t, scaled ? 0 : h[1]);
+        return scaled ? "the app scaled between the bars, app bounds " + ab.toShortString() + ", not the bars' insets"
+                : "the app at its own size, app bounds the task's, the bars' insets " + h[0] + " and " + h[1] + " px";
     }
 
     /** a system dialog's caption: where the desktop leaves the window's decoration to it (client side), at the dialog's width */
@@ -205,7 +260,7 @@ final class WindowBar {
             if (caption && b.caption == null) b.caption = new Caption(b, false, null);
             else if (b.caption != null) b.caption.width(b.width - b.caption.insetsWidth);   // (the surface's width, told by the bridge)
         } catch (RuntimeException e) {   // the window or its surface went meanwhile
-            D.log("window bar: dialog " + b.task + ": " + e);
+            D.warn("window bar: dialog " + b.task + ": " + e);
         }
         if (b.caption != null) b.caption.colors();
         String shown = "(decoration " + (b.client == null ? "?" : b.client ? "client" : "server") + "): "
@@ -227,11 +282,35 @@ final class WindowBar {
         int width;   // a system dialog's (pixels)
         Caption caption;
         Nav nav;
+        boolean pip;   // in picture-in-picture: Android's controls instead of the bars
+        android.app.PictureInPictureParams params;
+        Pip pipBar;
         Bars(int task) { this.task = task; }
+        String fitted;   // the bars' heights and the app bounds of the last fit (null: none, or a bar's insets removed since)
+        /** the bars' insets and the app bounds (WindowBar.fit) for the task's bounds now, where they change */
+        void fit() {
+            if (task < 0) return;
+            synchronized (FIT) {
+                ActivityManager.RunningTaskInfo i = DesktopTasks.task(task);
+                if (i == null) return;
+                Rect b = i.configuration.windowConfiguration.getBounds();
+                int[] h = heights(task);
+                Rect ab = i.isResizeable ? null : DesktopTasks.appBounds(task, b, h);
+                String k = h[0] + " " + h[1] + " " + ab;
+                if (k.equals(fitted)) return;
+                WindowContainerTransaction wct = new WindowContainerTransaction();
+                String what = WindowBar.fit(wct, task, i.token, b);
+                try { Bar.apply(wct); }
+                catch (RuntimeException e) { D.warn("window bar: task " + task + ": " + e); return; }   // (the task went meanwhile)
+                fitted = k;
+                if (ab != null) D.log("window bar: task " + task + ": " + what);
+            }
+        }
         void drop(ActivityManager.RunningTaskInfo i) {
             if (caption != null) caption.remove(i);
             if (nav != null) nav.remove(i);
-            caption = null; nav = null; shown = null;
+            if (pipBar != null) pipBar.remove(i);
+            caption = null; nav = null; pipBar = null; shown = null; fitted = null;
         }
     }
 
@@ -277,7 +356,7 @@ final class WindowBar {
             host = new SurfaceControlViewHost(ctx, d, wwm, "ahl.WindowBar");
         }
 
-        /** shows the view as the task's overlay and adds its insets */
+        /** shows the view as the task's overlay (its insets: Bars.fit) */
         void show(View v, ActivityManager.RunningTaskInfo i, String title) {
             view = v;
             lp = new LayoutParams(width, height, LayoutParams.TYPE_APPLICATION, LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
@@ -289,23 +368,23 @@ final class WindowBar {
                 pkg = host.getSurfacePackage();
                 if (bars.task < 0) {   // a system dialog's window: the layer of the window's surface (the bridge's id); at its frame (not
                     // over the surface's insets, the dialog's shadow), as wide as it
-                    frame = com.android.server.LocalServices.getService(com.android.server.wm.WindowManagerInternal.class).addTrustedWindowOverlay(-bars.task, pkg);
+                    frame = com.android.server.LocalServices.getService(com.android.server.wm.WindowManagerInternal.class).addTrustedWindowOverlay(-bars.task, new SurfaceControlViewHost.SurfacePackage(pkg));
                     insetsWidth = width - frame.width();
                     place();
                     width(frame.width());
                     return;
                 }
-                WindowContainerTransaction wct = new WindowContainerTransaction();
-                insets(wct, i, true);
-                apply(wct);
-                com.android.server.LocalServices.getService(com.android.server.wm.WindowManagerInternal.class).addTrustedTaskOverlay(bars.task, pkg);
+                // WindowManager's own copy, as it unparcels one from another process (WMShell's): TrustedOverlayHost releases
+                // what it holds, and the one it was given in removeOverlay's loop (a second overlay of the task then: NPE)
+                com.android.server.LocalServices.getService(com.android.server.wm.WindowManagerInternal.class).addTrustedTaskOverlay(bars.task, new SurfaceControlViewHost.SurfacePackage(pkg));
             } catch (RuntimeException e) {   // (the task went meanwhile)
                 host.release();
                 throw e;
             }
         }
 
-        abstract void insets(WindowContainerTransaction wct, ActivityManager.RunningTaskInfo i, boolean add);
+        /** the bar's insets of the task, h px (0: none) */
+        abstract void insets(WindowContainerTransaction wct, android.window.WindowContainerToken t, int h);
         void place() {}
         /** for names and the log: "Task=ID" or "dialog ID" */
         String of() { return bars.task < 0 ? "dialog " + bars.task : "Task=" + bars.task; }
@@ -337,10 +416,12 @@ final class WindowBar {
                 return;
             }
             if (c.densityDpi != dpi) { handler.post(() -> { Bars b = TASKS.get(bars.task); if (b != null) update(b); }); return; }
+            bars.fit();
             Rect r = c.windowConfiguration.getBounds();
             if (r.width() == width && r.height() == taskHeight) return;
             width = r.width(); taskHeight = r.height();
             lp.width = width;   // (relayout(W, H) would make it a focusable window: a tap on it took the app's focus)
+            if (this instanceof Pip) lp.height = taskHeight;
             host.relayout(lp);
             place();
             D.log("window bar: task " + bars.task + ": " + getClass().getSimpleName().toLowerCase() + " " + width + "x" + height + " at the task's "
@@ -351,7 +432,8 @@ final class WindowBar {
             if (bars.task < 0) {   // a dialog that went released its overlay itself
                 if (pkg != null) {
                     try { com.android.server.LocalServices.getService(com.android.server.wm.WindowManagerInternal.class).removeTrustedWindowOverlay(-bars.task, pkg); }
-                    catch (RuntimeException e) { D.log("window bar: dialog " + bars.task + ": " + e); }
+                    catch (RuntimeException e) { D.warn("window bar: dialog " + bars.task + ": " + e); }
+                    pkg.release();
                 }
                 host.release();
                 view = null; pkg = null;
@@ -359,11 +441,15 @@ final class WindowBar {
             }
             ActivityManager.RunningTaskInfo t = i != null ? i : DesktopTasks.task(bars.task);
             if (pkg != null && t != null) {   // (a task that went released its overlays itself)
-                com.android.server.LocalServices.getService(com.android.server.wm.WindowManagerInternal.class).removeTrustedTaskOverlay(bars.task, pkg);
-                WindowContainerTransaction wct = new WindowContainerTransaction();
-                insets(wct, t, false);
-                apply(wct);
+                try {   // (not again on the next try: no loop of again())
+                    com.android.server.LocalServices.getService(com.android.server.wm.WindowManagerInternal.class).removeTrustedTaskOverlay(bars.task, pkg);
+                    WindowContainerTransaction wct = new WindowContainerTransaction();
+                    insets(wct, t.token, 0);
+                    apply(wct);
+                } catch (RuntimeException e) { D.warn("window bar: task " + bars.task + ": " + e); }
+                bars.fitted = null;
             }
+            if (pkg != null) pkg.release();
             host.release();
             view = null; pkg = null;
         }
@@ -444,6 +530,84 @@ final class WindowBar {
             b.setFocusable(false);   // the pointer's, as the desktop's title bar buttons
             return b;
         }
+    }
+
+    /**
+     * Android's controls of a window in picture-in-picture, as WMShell's PiP menu (PipMenuView): over all of the task, nothing
+     * until a click; then dimmed with Close at the top end, the full window in the middle and the app's actions
+     * (PictureInPictureParams.getActions, RemoteAction: its PendingIntent) at the bottom, gone again after a while or with a
+     * click beside them. The app's window gets no input of the pointer, as WMShell's PiP takes it (its input consumer).
+     */
+    private static final class Pip extends Bar {
+        private final FrameLayout menu;
+        private final LinearLayout actions;
+        private final Runnable hide;
+
+        Pip(Bars bars, ActivityManager.RunningTaskInfo i) {
+            super(bars, i, 2, i.configuration.windowConfiguration.getBounds().height() * 160f / i.configuration.densityDpi, "PiP controls");
+            FrameLayout all = new FrameLayout(ctx);
+            menu = new FrameLayout(ctx);
+            menu.setBackgroundColor(0x99000000);   // WMShell's pip_menu_background (dim)
+            menu.setVisibility(View.GONE);
+            ImageButton close = button(strokes(dpi / 160f, 16, 2f, 24, false, new float[] {4, 4, 12, 12}, new float[] {12, 4, 4, 12}),
+                    starterText("pip_close", "Close"));
+            close.setOnClickListener(v -> { D.log("window bar: task " + bars.task + ": picture-in-picture close"); DesktopTasks.pipControl(bars.task, false); });
+            ImageButton full = button(square(dpi / 160f, 2, 14, 2), starterText("pip_expand", "Full window"));
+            full.setOnClickListener(v -> { D.log("window bar: task " + bars.task + ": picture-in-picture back to the full window"); DesktopTasks.pipControl(bars.task, true); });
+            for (ImageButton b : new ImageButton[] {close, full}) {
+                b.setImageTintList(ColorStateList.valueOf(0xffffffff));
+                b.setBackground(null);
+            }
+            int touch = px(48);
+            menu.addView(close, new FrameLayout.LayoutParams(touch, touch, Gravity.TOP | Gravity.END));
+            menu.addView(full, new FrameLayout.LayoutParams(touch, touch, Gravity.CENTER));
+            actions = new LinearLayout(ctx);
+            actions.setGravity(Gravity.CENTER);
+            menu.addView(actions, new FrameLayout.LayoutParams(-1, touch, Gravity.BOTTOM));
+            all.addView(menu, new FrameLayout.LayoutParams(-1, -1));
+            hide = () -> menu.setVisibility(View.GONE);
+            all.setOnTouchListener((v, e) -> {   // the window's own: a click shows the controls, another one hides them
+                if (e.getActionMasked() != MotionEvent.ACTION_UP) return true;
+                boolean show = menu.getVisibility() != View.VISIBLE;
+                menu.setVisibility(show ? View.VISIBLE : View.GONE);
+                D.log("window bar: task " + bars.task + ": picture-in-picture controls " + (show ? "shown" : "hidden"));
+                handler.removeCallbacks(hide);
+                if (show) handler.postDelayed(hide, 3500);   // WMShell's menu hides after its delay
+                return true;
+            });
+            menu.setOnTouchListener((v, e) -> {
+                if (e.getActionMasked() == MotionEvent.ACTION_UP) { menu.setVisibility(View.GONE); handler.removeCallbacks(hide); }
+                return true;
+            });
+            actions(bars.params);
+            taskHeight = height;
+            show(all, i, "PiP controls");
+            D.log("window bar: task " + bars.task + ": picture-in-picture controls " + width + "x" + height);
+        }
+
+        /** the app's actions as buttons (their icons, their titles as descriptions) */
+        void actions(android.app.PictureInPictureParams params) {
+            actions.removeAllViews();
+            if (params == null || params.getActions() == null) return;
+            for (android.app.RemoteAction a : params.getActions()) {
+                Drawable d = a.getIcon().loadDrawable(ctx);
+                ImageButton b = button(d != null ? d : square(dpi / 160f, 4, 12, 0), a.getContentDescription() != null ? a.getContentDescription().toString() : a.getTitle().toString());
+                b.setImageTintList(ColorStateList.valueOf(0xffffffff));
+                b.setBackground(null);
+                b.setEnabled(a.isEnabled());
+                b.setOnClickListener(v -> {
+                    D.log("window bar: task " + bars.task + ": picture-in-picture action " + a.getTitle());
+                    try {
+                        android.app.ActivityOptions o = android.app.ActivityOptions.makeBasic();
+                        o.setPendingIntentBackgroundActivityStartMode(android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED);
+                        a.getActionIntent().send(ctx, 0, null, null, null, null, o.toBundle());
+                    } catch (android.app.PendingIntent.CanceledException e) { D.warn("window bar: task " + bars.task + ": " + e); }
+                });
+                actions.addView(b, new LinearLayout.LayoutParams(px(48), px(48)));
+            }
+        }
+
+        @Override void insets(WindowContainerTransaction wct, android.window.WindowContainerToken t, int h) {}
     }
 
     /**
@@ -568,14 +732,7 @@ final class WindowBar {
                     + px(look.button) + " px: " + String.join(",", buttons.keySet()) + ", title " + px(look.titleSize) + " px)";
         }
 
-        @Override void insets(WindowContainerTransaction wct, ActivityManager.RunningTaskInfo i, boolean add) {
-            for (int type : new int[] {WindowInsets.Type.captionBar(), WindowInsets.Type.mandatorySystemGestures()}) {
-                if (!add) { wct.removeInsetsSource(i.token, OWNER, index, type); continue; }
-                // an app's content below the caption, as WMShell's for an app that does not ask for a transparent caption
-                int flags = type == WindowInsets.Type.captionBar() ? InsetsSource.FLAG_FORCE_CONSUMING | InsetsSource.FLAG_FORCE_CONSUMING_OPAQUE_CAPTION_BAR : 0;
-                wct.addInsetsSource(i.token, OWNER, index, type, Insets.of(0, height, 0, 0), null, flags);
-            }
-        }
+        @Override void insets(WindowContainerTransaction wct, android.window.WindowContainerToken t, int h) { captionInsets(wct, t, h); }
 
         private void ask(String what, String... args) {
             D.log("window bar: " + (bars.task < 0 ? "dialog " : "task ") + bars.task + ": " + what + (args.length > 0 ? " " + String.join(" ", args) : ""));
@@ -821,13 +978,7 @@ final class WindowBar {
 
         @Override void place() { new SurfaceControl.Transaction().setPosition(root, 0, taskHeight - height).apply(); }
 
-        @Override void insets(WindowContainerTransaction wct, ActivityManager.RunningTaskInfo i, boolean add) {
-            // NavigationBar.getInsetsFrameProvider for button navigation (no gesture handler: no systemGestures at the sides)
-            for (int type : new int[] {WindowInsets.Type.navigationBars(), WindowInsets.Type.tappableElement(), WindowInsets.Type.mandatorySystemGestures()}) {
-                if (add) wct.addInsetsSource(i.token, OWNER, index, type, Insets.of(0, 0, 0, height), null, 0);
-                else wct.removeInsetsSource(i.token, OWNER, index, type);
-            }
-        }
+        @Override void insets(WindowContainerTransaction wct, android.window.WindowContainerToken t, int h) { navInsets(wct, t, h); }
 
         /** the desktop's style: the colors of its title bar (active or not); else LightBarController's single-tone tint: dark
          *  over a light navigation bar the app asks for, else light */

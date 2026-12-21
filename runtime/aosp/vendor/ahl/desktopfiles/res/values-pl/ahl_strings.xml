@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recovery_title">Wpisz kod odzyskiwania</string>
+    <string name="recovery_text">Pęk kluczy pulpitu nie ma już klucza blokady ekranu Androida. Wpisz kod odzyskiwania, który AHL Settings pokazuje w sekcji Prywatność.</string>
+    <string name="recovery_unlock">Odblokuj</string>
+    <string name="recovery_wrong">Nieprawidłowy kod odzyskiwania</string>
+    <string name="recovery_checking">Sprawdzanie…</string>
+    <string name="key_password">Potwierdź hasłem pulpitu</string>
+    <string name="key_password_none">Brak czytnika linii papilarnych. Aby potwierdzać hasłem pulpitu, skonfiguruj to raz: ahl --setup-auth</string>
+    <string name="key_password_not_confirmed">Hasło pulpitu nie zostało potwierdzone</string>
+    <string name="key_try_again">Spróbuj ponownie</string>
+</resources>

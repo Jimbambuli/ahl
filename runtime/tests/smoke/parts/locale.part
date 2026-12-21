@@ -1,0 +1,11 @@
+# smoke part locale: build sources it in its group (group 0: after the groups) in the order of `order`;
+# part() runs it under guard (limit: its bound in s, default 300); files: what of tests/smoke it needs in the tree (components/broker.sh)
+group=3
+order=139
+limit=900
+files="locale.sh world.sh viewdump.py serving.sh"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-locale   # the system's language and region formats are the desktop's (LANG, LC_TIME, LC_MEASUREMENT), de_CH and en_US, a change taken at the next start. Needs AHL Settings' APK: AHL_SETTINGS_APK (the starter app's repository)
+  if guard $O env bash $TREE/broker/locale.sh $TREE $O > $O.txt 2>&1; then echo "locale   ok $(( $(date +%s)-T0 )) s ($O)"
+  else echo "locale   FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed locale; fi
+}

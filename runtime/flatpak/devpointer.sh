@@ -10,4 +10,7 @@ TH=$(grep -oE "hwc3-wayland: task $T at [0-9]+,[0-9]+ [0-9]+x[0-9]+" $L | tail -
 read -r EX EY < <(grep -oE "HELLO views .* task $T" $L | tail -1 | grep -oE "edit [0-9]+,[0-9]+ [0-9]+x[0-9]+" | tr ',x' '  ' |
   awk -v x=$X -v y=$((Y + H - TH)) '{print x + $2 + int($4 / 6), y + $3 + int($5 * 3 / 4)}')
 [ -n "$EY" ] || exit 0
-if [ $C = kwin ]; then $FI abs 5 5 sleep 300 abs $EX $EY sleep 800; else printf '%s\n' "abs 5 5" "sleep 300" "abs $EX $EY" "sleep 800"; fi
+# the system may still be finishing its boot (under load): the pointer's way again from the corner until Android's text icon came
+if [ $C = kwin ]; then
+  for i in 1 2 3 4 5; do $FI abs 5 5 sleep 300 abs $EX $EY sleep 1500; sed -n "/hwc3-wayland: pointer default on task $T/,\$p" $L | grep -q "hwc3-wayland: pointer text on task $T" && break; done
+else for i in 1 2; do printf '%s\n' "abs 5 5" "sleep 300" "abs $EX $EY" "sleep 800"; done; fi

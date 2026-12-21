@@ -7,7 +7,7 @@
 #    ActivityManagerService, is a window of the desktop (an xdg_toplevel of the Wayland bridge, named as the app);
 #  - a click and a key of the desktop's seat arrive in the app's activity;
 #  - the app fetches https://example.org/ with 200 (ConnectivityService, NetworkManager's network as its agent, DnsResolver);
-#  - the app plays 440 Hz through AudioTrack: its own PipeWire node android.app.UID (named after the package) linked to the
+#  - the app plays 440 Hz through AudioTrack: its own PipeWire node android.app.UID (named as the app on the desktop) linked to the
 #    sink, the recording of the sink's monitor has the tone;
 #  - closed on the desktop: the task goes; then the world ends and every process of the run with it (world, KWin, PipeWire,
 #    fake NetworkManager), nothing of it is left (its temporary directory, mounts).
@@ -55,7 +55,7 @@ setsid nice -n 19 "${SB[@]}" bash -c 'bash /app/ahl/broker/device-world.sh & w=$
   env -i /system/bin/logcat -b all > '$O'/logcat.txt 2>&1 &
   for i in $(seq '$(( ${AHL_PART_LIMIT:-180} * 10 ))'); do [ -e '$O'/done ] && break; kill -0 $w || break; sleep 0.1; done
   kill $w; wait $w' > $O/broker.log 2>&1 & BW=$!
-for i in $(seq 1200); do grep -q 'broker: serving /' $O/broker.log && break; kill -0 $BW 2>/dev/null || break; sleep 0.1; done
+. $(dirname $(readlink -f $0))/serving.sh; await_serving $O/broker.log $BW
 export AHL_B=$B; . $B/layout.sh; ahl_layout $H
 sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS
 L=$O/logcat.txt
@@ -111,7 +111,7 @@ chk "the app is a window of the desktop: an xdg_toplevel of the Wayland bridge, 
 kchk "a click of the desktop's pointer on the window arrives in the app's activity" "grep -q 'PASS tapxy' $O/drive.txt && grep -q 'SYS touch ACTION_DOWN task $TK' $O/app.log && grep -q 'SYS touch ACTION_UP task $TK' $O/app.log"
 chk "a key of the desktop's keyboard arrives in the app's activity" "grep -q 'SYS key down KEYCODE_A task $TK' $O/app.log && grep -q 'SYS key up KEYCODE_A task $TK' $O/app.log"
 chk "the app fetches https://example.org/ with 200 (NetworkManager's network, DnsResolver)" "grep -q 'SYS net https https://example.org/ -> 200 ' $O/app.log"
-chk "the app's AudioTrack plays: its own PipeWire node android.app.$U, named after the package" "grep -q 'SYS audio track wrote 72000 ' $O/app.log && grep -q 'node.name = \"android.app.$U\"' $O/nodes.txt && grep -q 'application.name = \"$P\"' $O/nodes.txt"
+chk "the app's AudioTrack plays: its own PipeWire node android.app.$U, named as the app on the desktop (Systest)" "grep -q 'SYS audio track wrote 72000 ' $O/app.log && grep -q 'node.name = \"android.app.$U\"' $O/nodes.txt && grep -q 'application.name = \"Systest\"' $O/nodes.txt"
 chk "... linked to the private sink" "grep -A1 '^android.app.$U:output_F[LR]' $O/links.txt | grep -q 'out:playback_F[LR]'"
 chk "the recording of the sink has the tone: 440 Hz in at least two half seconds" "[ \$(grep -c 'peak frequency 440$' $O/freq.txt) -ge 2 ]"
 kchk "closing the window on the desktop removes the task" "grep -q 'desktop tasks: task $TK removed: true' $O/broker.log && grep -q 'hwc3-wayland: -> broker: gone $TK' $L"

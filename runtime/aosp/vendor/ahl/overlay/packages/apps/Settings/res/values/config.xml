@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings of the desktop's world: the screen lock is always the desktop's key (owner's decision of 21.12.2026, broker's
+     ahl.DesktopKey), not the user's choice. AOSP's switch for a device without the screen lock's settings: the entry
+     Screen lock goes from Security (ChangeScreenLockPreferenceController), from the search (its controller unavailable) and
+     from the Safety Center (LockScreenSafetySource); apps still see a secure device (KeyguardManager.isDeviceSecure). -->
+<resources>
+    <bool name="config_show_unlock_set_or_change">false</bool>
+</resources>

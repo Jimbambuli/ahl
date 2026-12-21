@@ -1,5 +1,7 @@
 package io.github.jimbambuli.ahl.isotest;
 
+import io.github.jimbambuli.ahl.rofd.RoFd;
+
 import android.app.Activity;
 import android.app.ActivityManager;
 import android.os.Bundle;
@@ -50,6 +52,8 @@ import java.nio.file.Files;
  *   --es step paths   its own data directories as it and the framework resolve them (Paths, tests/smoke/datapath.sh); with
  *                     --es mate PKG an app of its shared user id: that one's too; with --es other PKG, --es host PATH (the
  *                     other's data as the broker's sandbox has it): what resolves of an app of another uid
+ *   --es step shell   a command through bionic's popen (libisosh) and through Runtime.exec ("sh" by PATH): which su, PATH, the
+ *                     shell that ran it, /bin and /usr/bin (a program of it run); "shell popen|exec LINE" each line, "shell popen|exec status ..."
  * One line each on standard error (the app's log): "NSP t OWNER OP TARGET =OPEN|eERRNO [what was read]", then "NSP done STEP PKG".
  */
 public class NsProbe extends Activity {
@@ -83,6 +87,7 @@ public class NsProbe extends Activity {
             else if ("reach".equals(step)) reach(i.getStringExtra("paths"), i.getIntExtra("port", 0), i.getStringExtra("abstract"));
             else if ("reopen".equals(step)) reopenAll(i);
             else if ("fds".equals(step)) fds();
+            else if ("shell".equals(step)) shell();
             else if ("walk".equals(step)) walk(i.getStringExtra("other"), i.getStringExtra("roots"));
             else if ("smaps".equals(step)) smaps();
             else if ("flood".equals(step)) flood(i.getIntExtra("seconds", 15));
@@ -324,6 +329,9 @@ public class NsProbe extends Activity {
         // what the kernel's Landlock has no right for (the named limit): a name in /sys is found, a link's target read
         t("sysname", "stat", "/sys/class/net/lo", Try.call(262, -100, "/sys/class/net/lo", new byte[144], 0), null);
         t("sysname", "readlink", "/sys/class/net/lo", Try.call(267, -100, "/sys/class/net/lo", new byte[200], 200), null);
+        // /usr (owner's decision of 20.12.2026: natively none, in a Flatpak the runtime's is refused), also by the links into it
+        for (String p : new String[] {"/usr", "/usr/bin", "/usr/lib"}) open("usr", "list", p, DIR);
+        for (String p : new String[] {"/usr/lib/os-release", "/usr/bin/bash", "/lib64/ld-linux-x86-64.so.2"}) open("usr", "read", p, RD);
         // the root directory is not listed (a device: rootfs dir search only); files move and link between directories
         open("root", "list", "/", DIR);
         File a = new File(getFilesDir(), "refer-a"), b = new File(getFilesDir(), "refer-b");
@@ -373,7 +381,8 @@ public class NsProbe extends Activity {
         t("reopen:" + kind, "write", q, w, null);
     }
     void reopenAll(android.content.Intent i) throws Exception {
-        android.content.ContentResolver cr = getContentResolver();
+        final android.content.ContentResolver cr = getContentResolver();
+        final StringBuilder ro = new StringBuilder();
         try (android.os.ParcelFileDescriptor p = android.os.ParcelFileDescriptor.open(new File(getFilesDir(), "ns-marker"), android.os.ParcelFileDescriptor.MODE_READ_ONLY)) { reopen("own", p); }
         android.content.ContentValues v = new android.content.ContentValues();
         v.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, "ahl-reopen-" + pkg + "-" + System.nanoTime() + ".txt");
@@ -384,13 +393,33 @@ public class NsProbe extends Activity {
             try (java.io.OutputStream o = cr.openOutputStream(m)) { o.write(("media-" + pkg).getBytes()); }
             try (android.os.ParcelFileDescriptor p = cr.openFileDescriptor(m, "r")) { reopen("media", p); }
             try (android.os.ParcelFileDescriptor p = cr.openFileDescriptor(m, "rw")) { reopen("media-rw", p); }
+            final android.net.Uri u = m;   // AHL 8.3 §15: MediaProvider's descriptor "r" stays read only, "rw" writes
+            try (android.os.ParcelFileDescriptor p = RoFd.timed(ro, "media", () -> cr.openFileDescriptor(u, "r"), 5)) { RoFd.check(ro, "media", p); }
+            try (android.os.ParcelFileDescriptor p = cr.openFileDescriptor(m, "rw")) { RoFd.writable(ro, "media-rw", p); }
         } catch (Exception e) { log("reopen " + pkg + " media FAILED " + e); }
         if (m != null) cr.delete(m, null, null);
-        String other = i.getStringExtra("other");
+        final String other = i.getStringExtra("other");
         if (other != null) try (android.os.ParcelFileDescriptor p = cr.openFileDescriptor(android.net.Uri.parse("content://" + other + ".marker/ns-marker"), "r")) { reopen("other", p); }
             catch (Exception e) { log("reopen " + pkg + " other FAILED " + e); }
+        // the other app's private marker from its provider (a FileProvider's case) stays read only here
+        if (other != null) try (android.os.ParcelFileDescriptor p = RoFd.timed(ro, "other", () -> cr.openFileDescriptor(android.net.Uri.parse("content://" + other + ".marker/ns-marker"), "r"), 5)) { RoFd.check(ro, "other", p); }
+            catch (Exception e) { log("reopen " + pkg + " rofd other FAILED " + e); }
+        for (String l : ro.toString().split("\n")) if (!l.isEmpty()) log(l);
         if (i.getData() != null) try (android.os.ParcelFileDescriptor p = cr.openFileDescriptor(i.getData(), "r")) { reopen("document", p); }
             catch (Exception e) { log("reopen " + pkg + " document FAILED " + e); }
+    }
+
+    static native String popen(String cmd);
+
+    void shell() throws Exception {
+        String c = "which su; echo \"which $?\"; echo \"path $PATH\"; echo \"shell $(readlink /proc/$$/exe) $KSH_VERSION\"; echo \"bin $(readlink /bin)\"; ls -d /usr/bin 2>&1; /usr/bin/true 2> /dev/null; echo \"usr run $?\"; echo end";
+        System.loadLibrary("isosh");
+        for (String l : popen(c).split("\n")) log("shell popen " + l);
+        java.lang.Process p = new ProcessBuilder("sh", "-c", c).redirectErrorStream(true).start();
+        java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream()));
+        for (String l; (l = r.readLine()) != null;) log("shell exec " + l);
+        int e = p.waitFor();
+        log("shell exec status " + (e > 128 ? "signal " + (e - 128) : "exit " + e));
     }
 
     void fds() {

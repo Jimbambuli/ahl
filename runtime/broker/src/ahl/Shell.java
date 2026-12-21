@@ -27,7 +27,7 @@ import java.util.concurrent.TimeUnit;
  *   shutdown [REASON]   IPowerManager.shutdown, as `svc power shutdown`: AOSP's ShutdownThread, then the broker and its apps end
  *                       (sys.powerctl: init's role, device-world.sh)
  * Prints Success / Failure [MESSAGE] as pm does; exit code 0 on success.
- * Debugging (apk-starter-debug), as the shell's commands of the same names on Android:
+ * Debugging (ahl-debug), as the shell's commands of the same names on Android:
  *   dumpsys SERVICE [ARGS]   Binder.dump of the broker's service (e.g. activity top, window windows)
  *   cmd SERVICE ARGS...      Binder.shellCommand of the broker's service (e.g. window dump-visible-window-views)
  *   instrument ARGS...       AOSP's `am instrument` (com.android.commands.am of /system/framework/am.jar)
@@ -238,6 +238,7 @@ final class Shell {
                 return 0;
             }
             case "setup":
+                if (!unlocked()) return 1;
                 return launch(new Intent().setClassName(AppConfig.STARTER, AppConfig.STARTER + ".Setup").putExtra("setup", a[1]), AppConfig.STARTER);
             case "list":
                 if (a.length > 1 && a[1].equals("-t")) {   // ahl --list: package, label, version
@@ -258,6 +259,7 @@ final class Shell {
             case "shortcut": {   // a pinned shortcut's desktop entry (DesktopEntries.shortcuts): as the launcher starts it
                 if (a.length != 3) { log("usage: shortcut PACKAGE ID"); return 2; }
                 try { pm.getPackageInfo(a[1], 0); } catch (PackageManager.NameNotFoundException e) { log("Error: not installed: " + a[1]); return 2; }
+                if (!unlocked()) return 1;
                 log("Starting: shortcut " + a[2] + " of " + a[1]);
                 try {
                     if (!android.content.pm.ILauncherApps.Stub.asInterface(D.brokerSm.checkService("launcherapps"))
@@ -300,11 +302,48 @@ final class Shell {
         }
     }
 
+    /**
+     * A secured user is locked from the world's start until its credential is confirmed (direct boot): before a start, as a
+     * device shows its keyguard before the launcher, WindowManager's keyguard is asked to go (dismissKeyguard, as `wm
+     * dismiss-keyguard`): its prompt (AhlDesktopFiles' DesktopKeyguard: Android's credential prompt) takes the launcher's
+     * activation token. False if the user stays locked (the prompt cancelled).
+     */
+    static boolean unlocked() throws Exception {
+        android.os.IUserManager um = android.os.IUserManager.Stub.asInterface(D.brokerSm.checkService("user"));
+        if (um.isUserUnlocked(0)) return true;
+        String token = System.getenv("AHL_START_ACTIVATION");
+        if (token != null && !token.isEmpty()) {
+            android.os.Bundle activation = new android.os.Bundle();
+            activation.putString("token", token);
+            config("activation", AppConfig.DESKTOP_FILES, activation);
+        }
+        log("Status: locked, confirming the credential");
+        final int[] r = {0};   // 1 succeeded, 2 cancelled, 3 error
+        java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+        com.android.internal.policy.IKeyguardDismissCallback cb = new com.android.internal.policy.IKeyguardDismissCallback.Stub() {
+            @Override public void onDismissError() { r[0] = 3; done.countDown(); }
+            @Override public void onDismissSucceeded() { r[0] = 1; done.countDown(); }
+            @Override public void onDismissCancelled() { r[0] = 2; done.countDown(); }
+        };
+        // asked again every 5 s until the keyguard answers: WindowManager drops the ask while its keyguard service is not
+        // bound yet (KeyguardServiceDelegate.dismiss without the service, at a world's start); the keyguard keeps it once
+        android.view.IWindowManager wm = android.view.IWindowManager.Stub.asInterface(D.brokerSm.checkService("window"));
+        do wm.dismissKeyguard(cb, null);
+        while (!done.await(5, java.util.concurrent.TimeUnit.SECONDS));
+        if (token != null && !token.isEmpty()) config("activation", AppConfig.DESKTOP_FILES, new android.os.Bundle());
+        for (int i = 0; i < 150 && r[0] == 1 && !um.isUserUnlocked(0); i++) Thread.sleep(100);   // unlocking (UserController)
+        if (um.isUserUnlocked(0)) return true;
+        log("Error: the device is locked" + (r[0] == 2 ? ": the credential was not confirmed" : ""));
+        return false;
+    }
+
     /** The app's launcher activity, or the one that takes the link; args: an intent as am start takes it, for this package. */
     static int start(PackageManager pm, String pkg, String uri, String[] args) throws Exception {
         try { pm.getPackageInfo(pkg, 0); } catch (PackageManager.NameNotFoundException e) { log("Error: not installed: " + pkg); return 2; }
+        if (!unlocked()) return 1;
         Intent i;
         if (uri != null && uri.startsWith("file:")) return startFile(pm, pkg, android.net.Uri.parse(uri).getPath());
+        if (uri != null && uri.startsWith("/")) return startFile(pm, pkg, uri);   // a desktop gives a local file's path for %u
         if (uri != null) {
             i = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(uri)).addCategory(Intent.CATEGORY_BROWSABLE).setPackage(pkg);
             if (pm.resolveActivity(i, PackageManager.MATCH_DEFAULT_ONLY) == null) { log("Error: " + pkg + " takes no link " + uri); return 1; }
@@ -327,39 +366,33 @@ final class Shell {
         return launch(i, pkg);
     }
 
-    /** A file of the desktop ("open with" an app's menu entry: --uri file://...): the command line opened it, it is stdin
-     *  (the broker need not see its path: natively only the desktop's folders, in a Flatpak the document portal's file).
-     *  The app cannot read a path (scoped storage); the broker gives the file as content:// of its provider (OtherFiles)
-     *  with read access for the app. VIEW if the app views the type, else SEND (share) as Android's choosers would. */
+    /** A file of the desktop ("open with" an app's menu entry: --uri file://... or its path): the command line opened it, it
+     *  is stdin (the broker need not see its path: natively only the desktop's folders, in a Flatpak the document portal's file).
+     *  The app cannot read a path (scoped storage); the broker gives the file as content:// of its provider (AhlDesktopFiles)
+     *  and starts it as a file manager does (AppConfig "file": VIEW, else EDIT, which may write it back). */
     static int startFile(PackageManager pm, String pkg, String path) throws Exception {
         android.os.Bundle in = new android.os.Bundle(), r;
         in.putString("name", new java.io.File(path).getName());
         in.putParcelable("fd", android.os.ParcelFileDescriptor.dup(java.io.FileDescriptor.in));
         try { r = config("file", pkg, in); }
         catch (IllegalArgumentException e) { log("Error: " + e.getMessage()); return 2; }
-        android.net.Uri u = android.net.Uri.parse(r.getString("uri"));
         String type = r.getString("type");
-        Intent i = new Intent(Intent.ACTION_VIEW).setDataAndType(u, type).setPackage(pkg);
-        if (pm.resolveActivity(i, PackageManager.MATCH_DEFAULT_ONLY) == null)
-        { i = new Intent(Intent.ACTION_SEND).setType(type).putExtra(Intent.EXTRA_STREAM, u).setPackage(pkg); i.setClipData(android.content.ClipData.newRawUri(null, u)); }
-        if (pm.resolveActivity(i, PackageManager.MATCH_DEFAULT_ONLY) == null) { log("Error: " + pkg + " takes no file of type " + type); return 1; }
-        return launch(i, pkg);
+        if (r.getString("uri") == null) { log("Error: " + pkg + " takes no file of type " + type); return 1; }
+        android.net.Uri u = android.net.Uri.parse(r.getString("uri"));
+        return launch(new Intent(r.getString("action")).setDataAndType(u, type).setPackage(pkg), pkg);
     }
 
     static int launch(Intent launch, String pkg) throws Exception {
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         // as `am start -W` (ActivityManagerShellCommand): the start and its WaitResult
         log("Starting: " + (launch.getComponent() != null ? launch.getComponent().flattenToShortString() : launch.toString()));
-        // what the command line says about this start: --size (kept), --sdk
-        android.os.Bundle put = new android.os.Bundle(), once = new android.os.Bundle();
-        for (String k : new String[] {"size", "sdk"}) {
-            String v = System.getenv("AHL_START_" + k.toUpperCase(java.util.Locale.ROOT));
-            if (v != null && !v.isEmpty()) (k.equals("size") ? put : once).putString(k, v);
+        // what the command line says about this start: --size (kept)
+        String size = System.getenv("AHL_START_SIZE");
+        if (size != null && !size.isEmpty()) {
+            android.os.Bundle put = new android.os.Bundle();
+            put.putString("size", size);
+            try { config("put", pkg, put); } catch (IllegalArgumentException e) { log("Error: " + e.getMessage()); return 2; }
         }
-        try {
-            if (!put.isEmpty()) config("put", pkg, put);
-            if (!once.isEmpty()) config("once", pkg, once);
-        } catch (IllegalArgumentException e) { log("Error: " + e.getMessage()); return 2; }
         // the desktop launcher's activation token (xdg-activation-v1): its window may take the focus (DesktopTasks)
         String token = System.getenv("AHL_START_ACTIVATION");
         android.os.Bundle activation = new android.os.Bundle();

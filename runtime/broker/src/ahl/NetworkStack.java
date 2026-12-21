@@ -72,7 +72,7 @@ final class NetworkStack extends Binder {
         if (version(code, reply)) return true;
         data.enforceInterface(CONNECTOR);
         if (code != MAKE_NETWORK_MONITOR) {   // makeDhcpServer, makeIpClient, fetchIpMemoryStore, allowTestUid: no DHCP, no IpClient here
-            D.log("broker: net: network_stack code " + code + " not served");
+            D.warn("broker: net: network_stack code " + code + " not served");
             return true;
         }
         Network network = data.readInt() != 0 ? Network.CREATOR.createFromParcel(data) : null;
@@ -170,7 +170,7 @@ final class NetworkStack extends Binder {
                 cb.transact(NETWORK_TESTED, d, r, 0);
                 r.readException();
             } catch (RemoteException e) {
-                D.log("broker: net: network monitor callbacks: " + e);
+                D.warn("broker: net: network monitor callbacks: " + e);
             } finally { d.recycle(); r.recycle(); }
             String page = portal ? s.checkUri : null;
             this.portal = page;
@@ -201,7 +201,7 @@ final class NetworkStack extends Binder {
                 r.readException();
                 D.log("broker: net: network " + network + " sign-in notification " + (page != null ? "shown" : "hidden"));
             } catch (RemoteException | RuntimeException e) {
-                D.log("broker: net: network " + network + " sign-in notification: " + e);
+                D.warn("broker: net: network " + network + " sign-in notification: " + e);
             } finally { d.recycle(); r.recycle(); }
         }
 
@@ -216,7 +216,7 @@ final class NetworkStack extends Binder {
                 ctx.getSystemService(ConnectivityManager.class).startCaptivePortalApp(network, x);
                 D.log("broker: net: network " + network + " sign-in app started for " + page);
             } catch (RuntimeException e) {
-                D.log("broker: net: network " + network + " sign-in app: " + e);
+                D.warn("broker: net: network " + network + " sign-in app: " + e);
             }
         }
     }

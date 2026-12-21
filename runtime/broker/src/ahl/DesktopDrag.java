@@ -98,7 +98,7 @@ final class DesktopDrag {
                 default: break;
             }
         } catch (NumberFormatException | ArrayIndexOutOfBoundsException e) {
-            D.log("desktop drag: " + String.join(" ", w) + ": " + e);
+            D.warn("desktop drag: " + String.join(" ", w) + ": " + e);
         }
     }
 
@@ -176,7 +176,7 @@ final class DesktopDrag {
                     android.os.ParcelFileDescriptor fd = android.os.ParcelFileDescriptor.open(new java.io.File(path), android.os.ParcelFileDescriptor.MODE_READ_ONLY);
                     items.add(new ClipData.Item(AppConfig.document(fd, new java.io.File(path).getName())));
                 } catch (java.io.IOException | RuntimeException e) {
-                    D.log("desktop drag: the desktop's drag " + n + ": the file " + path + ": " + e);
+                    D.warn("desktop drag: the desktop's drag " + n + ": the file " + path + ": " + e);
                 }
             }
         } else if (inText != null) {
@@ -242,7 +242,7 @@ final class DesktopDrag {
                 return uris.isEmpty() ? null : uris;
             } finally { b.close(); }
         } catch (Dbus.Error | RuntimeException e) {
-            D.log(what + ": the document portal's transfer: " + e);
+            D.warn(what + ": the document portal's transfer: " + e);
             return null;
         }
     }
@@ -263,7 +263,7 @@ final class DesktopDrag {
                 f.events = (short) OsConstants.POLLIN;
                 long left = end - android.os.SystemClock.uptimeMillis();
                 if (left <= 0 || Os.poll(new StructPollfd[] {f}, (int) left) == 0) {
-                    D.log("desktop drag: the desktop's drag " + n + " as " + type + ": not written in " + DesktopClipboard.WAIT_MS + " ms");
+                    D.warn("desktop drag: the desktop's drag " + n + " as " + type + ": not written in " + DesktopClipboard.WAIT_MS + " ms");
                     return null;
                 }
                 int k = Os.read(in, buf, 0, buf.length);
@@ -276,7 +276,7 @@ final class DesktopDrag {
             }
             return b.size() == 0 ? null : b.toString(StandardCharsets.UTF_8);
         } catch (ErrnoException | java.io.IOException e) {
-            D.log("desktop drag: the desktop's drag " + n + " as " + type + ": " + e);
+            D.warn("desktop drag: the desktop's drag " + n + " as " + type + ": " + e);
             return null;
         } finally {
             if (p != null) try { p[0].close(); } catch (java.io.IOException e) { }
@@ -348,7 +348,7 @@ final class DesktopDrag {
                     + (shadow != null ? ", its shadow as it is when it leaves" : ", no shadow"));
             DesktopTasks.dragLine("drag start " + t.length + " " + u.length + " " + k.length, fd);
         } catch (ErrnoException | java.io.InterruptedIOException e) {
-            D.log("desktop drag: an app's drag: " + e);
+            D.warn("desktop drag: an app's drag: " + e);
         } finally {
             if (fd != null) try { Os.close(fd); } catch (ErrnoException e) { }
         }
@@ -365,16 +365,21 @@ final class DesktopDrag {
         try {
             fd = Os.memfd_create("ahl-drag-icon", 1);   // MFD_CLOEXEC
             for (int o = 0; o < icon.length; ) o += Os.write(fd, icon, o, icon.length - o);
-            int drawn = 0;
-            for (int i = 3; i < icon.length; i += 4) if (icon[i] != 0) drawn++;
+            int drawn = drawn(icon);
             D.log("desktop drag: an app's drag's shadow " + size[0] + "x" + size[1] + " touched at " + Math.round(thumbX) + "," + Math.round(thumbY)
                     + ", " + drawn + " pixels drawn: the desktop's drag icon");
             DesktopTasks.dragLine("drag icon " + size[0] + " " + size[1] + " " + Math.round(thumbX) + " " + Math.round(thumbY), fd);
         } catch (ErrnoException | java.io.InterruptedIOException e) {
-            D.log("desktop drag: an app's drag's shadow: " + e);
+            D.warn("desktop drag: an app's drag's shadow: " + e);
         } finally {
             if (fd != null) try { Os.close(fd); } catch (ErrnoException e) { }
         }
+    }
+
+    private static int drawn(byte[] icon) {
+        int n = 0;
+        for (int i = 3; i < icon.length; i += 4) if (icon[i] != 0) n++;
+        return n;
     }
 
     /** the drag's shadow as the desktop's icon: premultiplied ARGB8888 (Wayland's: B, G, R, A bytes), its size in size; null:
@@ -406,7 +411,7 @@ final class DesktopDrag {
             size[0] = w; size[1] = h;
             return out;
         } catch (RuntimeException e) {
-            D.log("desktop drag: an app's drag: its shadow: " + e);
+            D.warn("desktop drag: an app's drag: its shadow: " + e);
             return null;
         }
     }
@@ -425,7 +430,7 @@ final class DesktopDrag {
             D.log("desktop drag: an app's drag (uid " + uid + "): " + u + " is no regular file: it stays in the world");
             if (f != null) f.close();
         } catch (java.io.IOException | ErrnoException | android.os.RemoteException | RuntimeException e) {
-            D.log("desktop drag: an app's drag (uid " + uid + "): " + u + ": " + e);
+            D.warn("desktop drag: an app's drag (uid " + uid + "): " + u + ": " + e);
         } finally {
             ugm.revokeUriPermissionFromOwner(owner, u, read, user);
         }
@@ -473,7 +478,7 @@ final class DesktopDrag {
             D.log(what + ": " + ns.size() + " files as documents of the document portal and its transfer");
             return key;
         } catch (Dbus.Error | ErrnoException | java.io.IOException | RuntimeException e) {
-            D.log(what + ": its files through the document portal: " + e);
+            D.warn(what + ": its files through the document portal: " + e);
             return null;
         } finally {
             if (b != null) b.close();
@@ -505,12 +510,19 @@ final class DesktopDrag {
         if (token != null) {   // its shadow as Android shows it now, before Android's drag ends
             int[] size = new int[2];
             byte[] icon = shadow(outShadow, size);
+            // the app's buffer of it may not be in SurfaceFlinger yet (a busy machine): up to 1 s for it
+            int waited = 0;
+            for (; waited < 1000 && icon != null && drawn(icon) == 0; waited += 50) {
+                android.os.SystemClock.sleep(50);
+                icon = shadow(outShadow, size);
+            }
+            if (waited > 0) D.log("desktop drag: an app's drag's shadow: " + waited + " ms for its buffer");
             if (icon != null) sendIcon(icon, size, outThumbX, outThumbY);
         }
         outShadow = null;
         if (token != null) {
             try { wm.cancelDragAndDrop(token); D.log("desktop drag: an app's drag left its window: the desktop's now, Android's ended"); }
-            catch (IllegalStateException e) { D.log("desktop drag: an app's drag left its window, Android's had ended: " + e.getMessage()); }
+            catch (IllegalStateException e) { D.warn("desktop drag: an app's drag left its window, Android's had ended: " + e.getMessage()); }
         }
         DesktopTasks.dragLine("drag released", null);
     }

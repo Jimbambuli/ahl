@@ -63,7 +63,7 @@ final class HostUsb implements UsbHostManager.Portal {
             bus = Dbus.session();
             bus.subscribe(Portal.NAME, Portal.PATH, USB, "DeviceEvents", (path, itf, member, a) -> events((String) a[0], a[1]));
             bus.watch(Portal.NAME, false, present -> { synchronized (this) { if (present) open(); else gone(); } });
-        } catch (Dbus.Error e) { D.log("usb: no session bus: " + e); }
+        } catch (Dbus.Error e) { D.warn("usb: no session bus: " + e); }
     }
 
     /** a session of the portal; its first DeviceEvents (the devices there now) may come before the call returns: its path is
@@ -75,7 +75,7 @@ final class HostUsb implements UsbHostManager.Portal {
         Map<String, Object> o = new HashMap<>();
         o.put("session_handle_token", new Dbus.Var("s", token));
         try { bus.call(Portal.NAME, Portal.PATH, USB, "CreateSession", "a{sv}", o); D.log("usb: a session of the USB portal"); }
-        catch (Dbus.Error e) { D.log("usb: CreateSession: " + e); session = null; }
+        catch (Dbus.Error e) { D.warn("usb: CreateSession: " + e); session = null; }
     }
 
     private void gone() {
@@ -171,7 +171,7 @@ final class HostUsb implements UsbHostManager.Portal {
                 finish(ask);
             });
             D.log("usb: " + address + ": the portal asks the user");
-        } catch (Dbus.Error e) { D.log("usb: AcquireDevices: " + e); end(ask, null, "no request"); return; }
+        } catch (Dbus.Error e) { D.warn("usb: AcquireDevices: " + e); end(ask, null, "no request"); return; }
         timer.postDelayed(() -> {
             synchronized (this) {
                 if (ask.ended) return;
@@ -192,14 +192,14 @@ final class HostUsb implements UsbHostManager.Portal {
                 for (Object[] e : (List<Object[]>) r[0]) {
                     Map<String, Object> m = (Map<String, Object>) e[1];
                     if (!id.equals(e[0]) || !Boolean.TRUE.equals(m.get("success")) || !(m.get("fd") instanceof Integer)) {
-                        D.log("usb: " + address + ": not given: " + m.get("error")); continue;
+                        D.warn("usb: " + address + ": not given: " + m.get("error")); continue;
                     }
                     int fd = (Integer) m.get("fd");
                     if (fd >= 0) got = ParcelFileDescriptor.adoptFd(fd);
                 }
                 finished = Boolean.TRUE.equals(r[1]);
             }
-        } catch (Dbus.Error e) { D.log("usb: FinishAcquireDevices: " + e); }
+        } catch (Dbus.Error e) { D.warn("usb: FinishAcquireDevices: " + e); }
         synchronized (this) {
             if (got != null && !ask.ended && id.equals(ids.get(address))) {
                 fds.put(address, got); end(ask, got, "the user gave it");
@@ -227,7 +227,7 @@ final class HostUsb implements UsbHostManager.Portal {
     }
 
     private static ParcelFileDescriptor dup(ParcelFileDescriptor fd) {
-        try { return fd.dup(); } catch (java.io.IOException e) { D.log("usb: dup: " + e); return null; }
+        try { return fd.dup(); } catch (java.io.IOException e) { D.warn("usb: dup: " + e); return null; }
     }
 
     @Override public synchronized void release(String address) {
@@ -237,6 +237,6 @@ final class HostUsb implements UsbHostManager.Portal {
         if (id == null) return;
         List<String> l = new ArrayList<>(); l.add(id);
         try { bus.call(Portal.NAME, Portal.PATH, USB, "ReleaseDevices", "asa{sv}", l, new HashMap<String, Object>()); D.log("usb: " + address + " released"); }
-        catch (Dbus.Error e) { D.log("usb: ReleaseDevices: " + e); }
+        catch (Dbus.Error e) { D.warn("usb: ReleaseDevices: " + e); }
     }
 }

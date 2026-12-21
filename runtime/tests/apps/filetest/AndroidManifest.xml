@@ -3,7 +3,7 @@
     android:versionCode="1" android:versionName="1.0">
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="36" />
     <uses-permission android:name="android.permission.INTERNET" /><!-- DownloadManager: /my_downloads -->
-    <!-- files2 only: READ_MEDIA_IMAGES (granted or not by the test) -->
+    <!-- files2 only: READ_MEDIA_IMAGES, READ_MEDIA_AUDIO, READ_MEDIA_VIDEO (granted or not by the test) -->
     <application android:label="Files" android:hasCode="true" android:usesCleartextTraffic="true"><!-- downloads from the local HTTP server of the test -->
         <activity android:name=".Main" android:exported="true">
             <intent-filter>

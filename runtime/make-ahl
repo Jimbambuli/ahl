@@ -24,7 +24,8 @@
 # env: AHL_BASE; AHL_SETTINGS (default: the folder settings beside this one); AHL_SYNC_JOBS (repo sync -j, default 4);
 #   AHL_ACCEPT_ANDROID_SDK_LICENSES=1 (accept the Android SDK's licenses without a question); AHL_SETTINGS_KEYSTORE,
 #   AHL_SETTINGS_KEY_ALIAS, AHL_SETTINGS_KEY_PASSWORD_FILE (an existing key for AHL Settings instead of the one setup
-#   makes); AHL_BRANCH (the Flatpak's branch, default master). build's own variables (AHL_STORE, AHL_SLOTS, ...) as in build.
+#   makes); AHL_BRANCH (the Flatpak's branch, default master); AHL_RELEASE=1: the version of VERSION as it is (a release),
+#   else VERSION-dev+COMMIT (build). build's own variables (AHL_STORE, AHL_SLOTS, ...) as in build.
 set -eo pipefail
 R=$(cd "$(dirname "$0")" && pwd -P)
 export AHL_BASE=${AHL_BASE:-$HOME/ahl-build}
@@ -109,6 +110,8 @@ aosp_sources() {
   say "AOSP: repo sync of $(grep -c '<project' $R/aosp/manifest.xml) projects into $X (about 30 GB download the first time)"
   (cd $X && HOME=$C/home $C/bin/repo sync -q -c --no-tags --no-clone-bundle --no-use-superproject --force-sync --fail-fast \
     -j${AHL_SYNC_JOBS:-4}) || die "repo sync failed (run setup again: it goes on where it stopped)"
+  # repo's signature check started a gpg-agent (and a scdaemon) for each key directory under $C/home: they end with the setup
+  if command -v gpgconf > /dev/null; then for h in $C/home/.repoconfig/gnupg $C/home/.gnupg; do [ -d $h ] && gpgconf --homedir $h --kill all > /dev/null 2>&1; done; fi
   # our patches and modules, as build applies them (components/aosp.sh)
   ( R=$R X=$X C=$C; source $R/components/aosp.sh; sync_manifest && apply_series && check_no_aosp_sed && sync_vendor ) \
     || die "the AOSP patches do not apply"
@@ -208,8 +211,11 @@ case $1 in
     [ -d $SET/app ] || die "no AHL Settings at $SET (AHL_SETTINGS)"
     settings_key_env
     say "AHL Settings: Gradle"
-    (cd $SET && JAVA_HOME=$AHL_JDK ANDROID_HOME=$TL/android-sdk GRADLE_USER_HOME=$AHL_BASE/gradle-home \
+    V=$(cat $C/tree-x86_64/data/version)   # AHL's version (build: VERSION), AHL Settings' too
+    (cd $SET && AHL_VERSION=$V JAVA_HOME=$AHL_JDK ANDROID_HOME=$TL/android-sdk GRADLE_USER_HOME=$AHL_BASE/gradle-home \
       nice -n 10 $TL/$GRADLE/bin/gradle --no-daemon -q :app:assembleDebug) || die "AHL Settings: Gradle failed"
+    $TL/android-sdk/build-tools/35.0.0/aapt2 dump badging $SET/app/build/outputs/apk/debug/app-debug.apk | grep -qF "versionName='$V'" \
+      || die "AHL Settings: its versionName is not AHL's $V"
     mkdir -p $O; cp $SET/app/build/outputs/apk/debug/app-debug.apk $O/ahl-settings.apk
     say "build done in $(( $(date +%s) - t )) s: tree $C/tree-x86_64, AHL Settings $O/ahl-settings.apk";;
   package)

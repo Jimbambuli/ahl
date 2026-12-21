@@ -12,6 +12,7 @@ import android.hardware.biometrics.PromptInfo;
 import android.hardware.face.FaceManager;
 import android.hardware.fingerprint.FingerprintManager;
 import android.os.Bundle;
+import android.os.CancellationSignal;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
@@ -24,9 +25,17 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
+import android.text.InputType;
+import android.view.KeyEvent;
+import android.view.inputmethod.EditorInfo;
+import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import com.android.internal.widget.LockPatternUtils;
+import com.android.internal.widget.LockPatternView;
+import com.android.internal.widget.LockscreenCredential;
+import com.android.internal.widget.VerifyCredentialResponse;
 import java.io.FileDescriptor;
 import java.io.PrintWriter;
 
@@ -51,10 +60,18 @@ import java.io.PrintWriter;
  *     desktop closing the dialog's window (the task removed) and the system's dialogs closed: the user cancelled
  *     (BIOMETRIC_SYSTEM_EVENT_EARLY_USER_CANCEL, then DISMISSED_REASON_USER_CANCEL), as AuthContainerView's onBackInvoked.</li>
  * <li>hideAuthenticationDialog (the app cancelled, BiometricService ended the request): the dialog goes without an answer.</li>
+ * <li>The device credential (round R61), as AuthContainerView's credential view: the user's PIN, password or pattern, at
+ *     once without a sensor, else after the button "Use PIN" (onDeviceCredentialPressed) or a lockout of the sensor; verified
+ *     as CredentialInteractor does (LockSettingsService, then gatekeeper's token for the request's operation:
+ *     DISMISSED_REASON_CREDENTIAL_CONFIRMED with it), a wrong one shown and counted, a timeout of gatekeeper counted down.</li>
  * </ul>
- * Not here (named limits): the device credential's views (PIN, pattern, password: this world has no screen lock; with the
- * fallback options of bp4a AuthController shows them at a lockout, here the lockout ends the prompt as without that flag),
- * the app's logo and content view, face (no face sensor), the animations.
+ * <li>The device credential that is the desktop's key (owner's decision of 21.12.2026, ahl.DesktopKey): nobody types it; the
+ *     user confirms with the desktop's fingerprint reader (FingerprintManager, fprintd), then the broker gives gatekeeper's
+ *     token for the operation (ASK_CONFIRM). Without a reader or a finger the desktop user's own password confirms it
+ *     (owner's decision of 21.12.2026: polkit's agent of the desktop asks, ahl.DesktopKey); without AHL's polkit action on
+ *     the host the view says how to set it up (ahl --setup-auth) and only Cancel ends it; not confirmed: "Try again".</li>
+ * Not here (named limits): the app's logo and content view, face (no face sensor), the animations, the count of attempts
+ * before a device admin's wipe.
  */
 public final class DesktopBiometricPrompt extends Activity {
     // the broker's messages (DesktopStatusBar.PROMPT_*): CONNECT from here (replyTo: this dialog), the others to here
@@ -65,12 +82,23 @@ public final class DesktopBiometricPrompt extends Activity {
     private IBiometricSysuiReceiver receiver;
     private PromptInfo info;
     private long requestId;
-    private boolean biometric, shown, authenticated, ended;
+    private boolean biometric, shown, authenticated, ended, credentialAllowed, credential;
+    private int user, credentialType;
+    private long operationId;
+    private LockPatternUtils lpu;
+    private EditText password;
+    private LockPatternView pattern;
+    private View biometricView;
     private int pending = -1;   // a dismissal before the dialog was shown (AuthContainerView: STATE_PENDING_DISMISS)
     private AlertDialog dialog;
     private TextView indicator;
     private String help = "", message = "";
     private final Runnable backToHelp = () -> show(help, false);
+    private Messenger desktopKey;   // the broker's (ahl.DesktopKey): the credential is the desktop's key
+    private View keyView;
+    private CancellationSignal fingerprint;
+    private static final int ASK_CONFIRM = 2, ASK_CANCEL = 4, NO_PASSWORD = 3, NOT_CONFIRMED = 4;   // ahl.DesktopKey's
+    private boolean byPassword, askingPassword;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -80,10 +108,19 @@ public final class DesktopBiometricPrompt extends Activity {
         info = x == null ? null : x.getParcelable("prompt", PromptInfo.class);
         if (r == null || bar == null || info == null) { Log.w(DesktopOpen.TAG, "biometric prompt: not started by the system's bar"); ended = true; finish(); return; }
         receiver = IBiometricSysuiReceiver.Stub.asInterface(r);
+        CharSequence title = info.getTitle();   // the desktop's window title: the app's, else AOSP's default (else the app's label)
+        setTaskDescription(new android.app.ActivityManager.TaskDescription(title != null && !title.toString().isBlank() ? title.toString()
+                : getString(com.android.internal.R.string.biometric_dialog_default_title)));
         requestId = x.getLong("requestId");
         int[] sensors = x.getIntArray("sensorIds");
         biometric = sensors != null && sensors.length > 0;
         help = biometric ? getString(R.string.fingerprint_dialog_touch_sensor) : "";
+        user = x.getInt("userId");
+        operationId = x.getLong("operationId");
+        lpu = new LockPatternUtils(this);
+        credentialType = lpu.getCredentialTypeForUser(user);
+        desktopKey = x.getParcelable("desktopKey", Messenger.class);
+        credentialAllowed = x.getBoolean("credentialAllowed") && credentialType != LockPatternUtils.CREDENTIAL_TYPE_NONE;
 
         float dp = getResources().getDisplayMetrics().density;
         LinearLayout content = new LinearLayout(this);
@@ -98,20 +135,23 @@ public final class DesktopBiometricPrompt extends Activity {
             lp.gravity = Gravity.CENTER_HORIZONTAL;
             lp.topMargin = (int) (16 * dp);
             content.addView(icon, lp);
+            biometricView = icon;
         }
+        credentialView(content, dp);
         indicator = text(content, "", android.R.attr.textAppearanceSmall);
         indicator.setGravity(Gravity.CENTER_HORIZONTAL);
         indicator.setVisibility(View.VISIBLE);
         indicator.setMinLines(1);
 
-        // the app's negative button, else Cancel (PromptViewModel.negativeButtonState)
+        // the app's negative button, else "Use PIN" (the credential allowed), else Cancel (PromptViewModel.negativeButtonState)
         CharSequence negative = info.getNegativeButtonText();
         boolean appsButton = negative != null && !TextUtils.isEmpty(negative.toString().trim());
+        boolean useCredential = !appsButton && credentialAllowed && biometric;
         dialog = new AlertDialog.Builder(this, com.android.internal.R.style.Theme_DeviceDefault_Dialog_Alert_DayNight)
                 .setTitle(info.getTitle())
                 .setView(content)
-                .setNegativeButton(appsButton ? negative : getString(android.R.string.cancel),
-                        (d, w) -> { if (appsButton) dismissed(BiometricPrompt.DISMISSED_REASON_NEGATIVE); else userCanceled(); })
+                .setNegativeButton(appsButton ? negative : useCredential ? getString(useLabel()) : getString(android.R.string.cancel), null)
+                .setPositiveButton(desktopKey != null && credentialAllowed ? getString(R.string.key_try_again) : null, null)
                 .setOnCancelListener(d -> userCanceled())   // Back, a tap outside (BiometricViewBinder's background)
                 .create();
         dialog.setCanceledOnTouchOutside(true);
@@ -120,8 +160,21 @@ public final class DesktopBiometricPrompt extends Activity {
         lp.accessibilityTitle = info.getTitle();
         dialog.getWindow().setAttributes(lp);
         dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        dialog.setOnShowListener(d -> animatedIn());
+        dialog.setOnShowListener(d -> {
+            // (its own listener: "Use PIN" switches the view, the dialog stays)
+            dialog.getButton(DialogInterface.BUTTON_NEGATIVE).setOnClickListener(v -> {
+                if (appsButton && !credential) dismissed(BiometricPrompt.DISMISSED_REASON_NEGATIVE);
+                else if (useCredential && !credential) useCredential();
+                else userCanceled();
+            });
+            if (dialog.getButton(DialogInterface.BUTTON_POSITIVE) != null) {   // the desktop's password again
+                dialog.getButton(DialogInterface.BUTTON_POSITIVE).setVisibility(View.GONE);
+                dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener(v -> confirmByPassword());
+            }
+            animatedIn();
+        });
         dialog.show();
+        if (credentialAllowed && !biometric) showCredential();   // the credential alone: its view at once (AuthContainerView)
 
         Messenger mine = new Messenger(new Handler(Looper.getMainLooper(), this::onMessage));
         Message m = Message.obtain(null, CONNECT);
@@ -174,7 +227,11 @@ public final class DesktopBiometricPrompt extends Activity {
 
     /** AuthController.onBiometricError */
     private void error(int modality, int error, int vendorCode) {
-        if (authenticated) return;
+        if (authenticated || credential) return;
+        if (credentialAllowed && (error == BiometricConstants.BIOMETRIC_ERROR_LOCKOUT || error == BiometricConstants.BIOMETRIC_ERROR_LOCKOUT_PERMANENT)) {
+            showCredential();   // the sensor locked out: the credential's view (animateToCredentialUI)
+            return;
+        }
         boolean soft = error == BiometricConstants.BIOMETRIC_PAUSED_REJECTED || error == BiometricConstants.BIOMETRIC_ERROR_TIMEOUT
                 || error == BiometricConstants.BIOMETRIC_ERROR_RE_ENROLL || error == BiometricConstants.BIOMETRIC_ERROR_UNABLE_TO_PROCESS;
         if (soft) {
@@ -208,6 +265,7 @@ public final class DesktopBiometricPrompt extends Activity {
     private void show(String s, boolean error) {
         message = s == null ? "" : s;
         indicator.setText(message);
+        if (error) Log.i(DesktopOpen.TAG, "biometric prompt: error shown (request " + requestId + "): " + message);
         TypedValue v = new TypedValue();
         getTheme().resolveAttribute(error ? android.R.attr.colorError : android.R.attr.textColorSecondary, v, true);
         if (v.resourceId != 0) indicator.setTextColor(getColor(v.resourceId)); else indicator.setTextColor(v.data);
@@ -222,19 +280,234 @@ public final class DesktopBiometricPrompt extends Activity {
         dismissed(BiometricPrompt.DISMISSED_REASON_USER_CANCEL);
     }
 
-    /** the end with an answer to BiometricService (AuthController.sendResultAndCleanUp) */
-    private void dismissed(int reason) {
+    private int useLabel() {
+        return credentialType == LockPatternUtils.CREDENTIAL_TYPE_PATTERN ? R.string.biometric_dialog_use_pattern
+                : credentialType == LockPatternUtils.CREDENTIAL_TYPE_PASSWORD ? R.string.biometric_dialog_use_password : R.string.biometric_dialog_use_pin;
+    }
+
+    private int wrongLabel() {
+        return credentialType == LockPatternUtils.CREDENTIAL_TYPE_PATTERN ? R.string.biometric_dialog_wrong_pattern
+                : credentialType == LockPatternUtils.CREDENTIAL_TYPE_PASSWORD ? R.string.biometric_dialog_wrong_password : R.string.biometric_dialog_wrong_pin;
+    }
+
+    /** the credential's view (AuthCredentialPasswordView, AuthCredentialPatternView): hidden until it is shown */
+    private void credentialView(LinearLayout content, float dp) {
+        if (!credentialAllowed) return;
+        if (desktopKey != null) {   // the desktop's key: the fingerprint of the desktop's reader confirms it
+            ImageView icon = new ImageView(this);
+            icon.setImageResource(R.drawable.ic_fingerprint);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams((int) (64 * dp), (int) (64 * dp));
+            lp.gravity = Gravity.CENTER_HORIZONTAL;
+            lp.topMargin = (int) (16 * dp);
+            icon.setVisibility(View.GONE);
+            content.addView(icon, lp);
+            keyView = icon;
+            return;
+        }
+        if (credentialType == LockPatternUtils.CREDENTIAL_TYPE_PATTERN) {
+            pattern = new LockPatternView(this);
+            pattern.setOnPatternListener(new LockPatternView.OnPatternListener() {
+                @Override public void onPatternStart() { show("", false); }
+                @Override public void onPatternCleared() {}
+                @Override public void onPatternCellAdded(java.util.List<LockPatternView.Cell> p) {}
+                @Override public void onPatternDetected(java.util.List<LockPatternView.Cell> p) {
+                    if (p.size() < LockPatternUtils.MIN_PATTERN_REGISTER_FAIL) { pattern.setDisplayMode(LockPatternView.DisplayMode.Wrong); show(getString(wrongLabel()), true); return; }
+                    verify(LockscreenCredential.createPattern(p));
+                }
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams((int) (240 * dp), (int) (240 * dp));
+            lp.gravity = Gravity.CENTER_HORIZONTAL;
+            lp.topMargin = (int) (16 * dp);
+            pattern.setVisibility(View.GONE);
+            content.addView(pattern, lp);
+            return;
+        }
+        password = new EditText(this);
+        boolean pin = credentialType != LockPatternUtils.CREDENTIAL_TYPE_PASSWORD;
+        password.setInputType(pin ? InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD
+                : InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        password.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_FULLSCREEN);
+        password.setGravity(Gravity.CENTER_HORIZONTAL);
+        password.setOnEditorActionListener((v, action, event) -> {
+            boolean enter = event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER && event.getAction() == KeyEvent.ACTION_DOWN;
+            if (action != EditorInfo.IME_ACTION_DONE && action != EditorInfo.IME_ACTION_NEXT && !enter) return false;
+            if (password.isEnabled() && password.length() > 0) {
+                verify(pin ? LockscreenCredential.createPin(password.getText()) : LockscreenCredential.createPassword(password.getText()));
+            }
+            return true;
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams((int) (200 * dp), LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.gravity = Gravity.CENTER_HORIZONTAL;
+        lp.topMargin = (int) (16 * dp);
+        password.setVisibility(View.GONE);
+        content.addView(password, lp);
+    }
+
+    /** "Use PIN": BiometricService ends the sensor (onDeviceCredentialPressed), the credential's view shows */
+    private void useCredential() {
+        try { receiver.onDeviceCredentialPressed(); } catch (RemoteException e) { Log.w(DesktopOpen.TAG, "biometric prompt: " + e); }
+        showCredential();
+    }
+
+    private void showCredential() {
+        if (credential || ended) return;
+        credential = true;
+        main.removeCallbacks(backToHelp);
+        if (biometricView != null) biometricView.setVisibility(View.GONE);
+        dialog.getButton(DialogInterface.BUTTON_NEGATIVE).setText(android.R.string.cancel);
+        dialog.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
+        show("", false);
+        if (desktopKey != null) { keyView.setVisibility(View.VISIBLE); confirmByFingerprint(); return; }
+        View v = pattern != null ? pattern : password;
+        v.setVisibility(View.VISIBLE);
+        v.requestFocus();
+        long deadline = lpu.getLockoutAttemptDeadline(user);
+        if (deadline > 0) countdown(deadline);
+        Log.i(DesktopOpen.TAG, "biometric prompt: the device credential's view (request " + requestId + ")");
+    }
+
+    /** the desktop's key: the desktop's reader (FingerprintManager: fprintd through the HAL), then the broker's token */
+    private void confirmByFingerprint() {
+        FingerprintManager fm = getSystemService(FingerprintManager.class);
+        if (fm == null || !fm.isHardwareDetected() || !fm.hasEnrolledFingerprints()) {
+            Log.i(DesktopOpen.TAG, "biometric prompt: the desktop's key: no fingerprint to confirm it, the desktop's password (request " + requestId + ")");
+            keyView.setVisibility(View.GONE);
+            confirmByPassword();
+            return;
+        }
+        help = getString(R.string.fingerprint_dialog_touch_sensor);
+        show(help, false);
+        fingerprint = new CancellationSignal();
+        fm.authenticate(null, fingerprint, 0, new FingerprintManager.AuthenticationCallback() {
+            @Override public void onAuthenticationSucceeded(FingerprintManager.AuthenticationResult r) {
+                fingerprint = null;
+                Log.i(DesktopOpen.TAG, "biometric prompt: the desktop's key: fingerprint matched (request " + requestId + ")");
+                askToken();
+            }
+            @Override public void onAuthenticationFailed() { temporary(getString(com.android.internal.R.string.biometric_not_recognized)); }
+            @Override public void onAuthenticationHelp(int code, CharSequence s) { if (s != null) temporary(s.toString()); }
+            @Override public void onAuthenticationError(int code, CharSequence s) {
+                fingerprint = null;
+                if (code != BiometricConstants.BIOMETRIC_ERROR_CANCELED) show(s == null ? "" : s.toString(), true);
+            }
+        }, main);
+        Log.i(DesktopOpen.TAG, "biometric prompt: the desktop's key: waits for a fingerprint (request " + requestId + ")");
+    }
+
+    /** the desktop's key confirmed by the desktop user's own password: polkit's agent of the desktop asks (through the broker) */
+    private void confirmByPassword() {
+        if (askingPassword || ended) return;
+        byPassword = askingPassword = true;
+        dialog.getButton(DialogInterface.BUTTON_POSITIVE).setVisibility(View.GONE);
+        show(getString(R.string.key_password), false);
+        Log.i(DesktopOpen.TAG, "biometric prompt: the desktop's key: the desktop's password asked (request " + requestId + ")");
+        askToken();
+    }
+
+    /** gatekeeper's token for the operation from the broker (ahl.DesktopKey ASK_CONFIRM), as verify's for a typed one; with
+     *  byPassword after polkit's check of the desktop's password */
+    private void askToken() {
+        Message m = Message.obtain(null, ASK_CONFIRM);
+        m.replyTo = new Messenger(new Handler(Looper.getMainLooper(), r -> {
+            if (ended) return true;
+            askingPassword = false;
+            byte[] hat = r.getData().getByteArray("hat");
+            if (r.arg1 == 1 && hat != null) {
+                Log.i(DesktopOpen.TAG, "biometric prompt: credential confirmed with the desktop's key (request " + requestId + ")");
+                dismissed(BiometricPrompt.DISMISSED_REASON_CREDENTIAL_CONFIRMED, hat);
+            } else if (byPassword && r.arg2 == NO_PASSWORD) {
+                show(getString(R.string.key_password_none), true);
+            } else if (byPassword && r.arg2 == NOT_CONFIRMED) {
+                show(getString(R.string.key_password_not_confirmed), true);
+                dialog.getButton(DialogInterface.BUTTON_POSITIVE).setVisibility(View.VISIBLE);
+            } else {
+                show(getString(com.android.internal.R.string.biometric_error_generic), true);
+                main.postDelayed(() -> dismissed(BiometricPrompt.DISMISSED_REASON_ERROR), BiometricPrompt.HIDE_DIALOG_DELAY);
+            }
+            return true;
+        }));
+        Bundle d = m.getData();
+        d.putLong("requestId", requestId);
+        d.putInt("userId", user);
+        d.putLong("operationId", operationId);
+        d.putBoolean("password", byPassword);
+        try { desktopKey.send(m); } catch (RemoteException e) { show(getString(com.android.internal.R.string.biometric_error_generic), true); }
+    }
+
+    /** CredentialInteractor.verifyCredential: LockSettingsService, then gatekeeper's token for the operation (off the main thread) */
+    private void verify(LockscreenCredential c) {
+        setCredentialEnabled(false);
+        new Thread(() -> {
+            VerifyCredentialResponse r = lpu.verifyCredential(c, user, LockPatternUtils.VERIFY_FLAG_REQUEST_GK_PW_HANDLE);
+            c.zeroize();
+            byte[] hat = null;
+            if (r.isMatched()) {
+                lpu.userPresent(user);
+                long handle = r.getGatekeeperPasswordHandle();
+                hat = lpu.verifyGatekeeperPasswordHandle(handle, operationId, user).getGatekeeperHAT();
+                lpu.removeGatekeeperPasswordHandle(handle);
+            } else if (r.getTimeout() <= 0) lpu.reportFailedPasswordAttempt(user);
+            final byte[] token = hat;
+            main.post(() -> verified(r, token));
+        }, "credential").start();
+    }
+
+    private void verified(VerifyCredentialResponse r, byte[] hat) {
         if (ended) return;
+        if (r.isMatched() && hat != null) {
+            Log.i(DesktopOpen.TAG, "biometric prompt: credential confirmed (request " + requestId + ")");
+            dismissed(BiometricPrompt.DISMISSED_REASON_CREDENTIAL_CONFIRMED, hat);
+            return;
+        }
+        if (password != null) password.setText("");
+        if (pattern != null) pattern.setDisplayMode(LockPatternView.DisplayMode.Wrong);
+        if (r.getTimeout() > 0) { countdown(lpu.setLockoutAttemptDeadline(user, r.getTimeout())); return; }
+        setCredentialEnabled(true);
+        show(getString(wrongLabel()), true);
+    }
+
+    /** gatekeeper's timeout: "Too many incorrect attempts. Try again in N seconds." each second, then the view again */
+    private void countdown(long deadline) {
+        long left = deadline - android.os.SystemClock.elapsedRealtime();
+        if (left <= 0) { setCredentialEnabled(true); show("", false); return; }
+        setCredentialEnabled(false);
+        show(getString(R.string.biometric_dialog_credential_too_many_attempts, (int) ((left + 999) / 1000)), true);
+        main.postDelayed(() -> countdown(deadline), LockPatternUtils.FAILED_ATTEMPT_COUNTDOWN_INTERVAL_MS);
+    }
+
+    private void setCredentialEnabled(boolean on) {
+        if (password != null) { password.setEnabled(on); if (on) password.requestFocus(); }
+        if (pattern != null) { pattern.setEnabled(on); if (on) pattern.clearPattern(); }
+    }
+
+    private void dismissed(int reason) { dismissed(reason, null); }
+
+    /** the end with an answer to BiometricService (AuthController.sendResultAndCleanUp) */
+    private void dismissed(int reason, byte[] credentialAttestation) {
+        if (ended) return;
+        if (fingerprint != null) { fingerprint.cancel(); fingerprint = null; }
+        if (askingPassword) cancelPassword();
         if (!shown) { pending = reason; return; }
         ended = true;
         main.removeCallbacksAndMessages(null);
         Log.i(DesktopOpen.TAG, "biometric prompt: dismissed (" + reason + ", request " + requestId + ")");
-        try { receiver.onDialogDismissed(reason, null); } catch (RemoteException e) { Log.w(DesktopOpen.TAG, "biometric prompt: " + e); }
+        try { receiver.onDialogDismissed(reason, credentialAttestation); } catch (RemoteException e) { Log.w(DesktopOpen.TAG, "biometric prompt: " + e); }
         finish();
+    }
+
+    /** the dialog ends while polkit's agent asks: the broker cancels the check (the agent's dialog goes) */
+    private void cancelPassword() {
+        askingPassword = false;
+        Message m = Message.obtain(null, ASK_CANCEL);
+        m.replyTo = new Messenger(new Handler(Looper.getMainLooper()));
+        m.getData().putLong("requestId", requestId);
+        try { desktopKey.send(m); } catch (RemoteException e) { /* gone */ }
     }
 
     /** gone without an answer (the desktop closed its window: the task removed; the system's dialogs closed): cancelled */
     @Override protected void onDestroy() {
+        if (fingerprint != null) fingerprint.cancel();
+        if (askingPassword) cancelPassword();
         if (!ended) { shown = true; userCanceled(); }
         main.removeCallbacksAndMessages(null);
         if (dialog != null) { dialog.setOnCancelListener(null); dialog.setOnDismissListener(null); dialog.dismiss(); }
@@ -252,6 +525,7 @@ public final class DesktopBiometricPrompt extends Activity {
         if (dialog != null && dialog.getButton(DialogInterface.BUTTON_NEGATIVE) != null)
             pw.println(prefix + "  negative button: " + dialog.getButton(DialogInterface.BUTTON_NEGATIVE).getText());
         pw.println(prefix + "  message: " + message);
+        pw.println(prefix + "  credential: " + (credential ? "shown" : credentialAllowed ? "allowed" : "no"));
         super.dump(prefix, fd, pw, args);
     }
 }

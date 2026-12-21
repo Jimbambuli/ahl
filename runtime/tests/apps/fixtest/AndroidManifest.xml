@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A game as Unity builds one (Angry Birds Friends' kind, tests/smoke/windowmode.sh): an activity that is not resizable, in
+     landscape only, that handles every configuration change itself, hides the system bars and ends its process when it is
+     destroyed (as UnityPlayer.destroy); beside it a video activity that goes into picture-in-picture with an action of its own,
+     and a tone of its own (the desktop's mixer per app). Lines "FIX ..." in the log -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.jimbambuli.ahl.fix"
+    android:versionCode="1" android:versionName="1.0">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36" />
+    <application android:label="Fix Game" android:hasCode="true" android:appCategory="game" android:isGame="true">
+        <activity android:name=".Game" android:exported="true" android:resizeableActivity="false"
+            android:screenOrientation="sensorLandscape" android:launchMode="singleTask"
+            android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <!-- the shapes of the owner's rules (windowmode.sh): not resizable and upright only; not resizable and across with a
+             maxAspectRatio; resizable and upright only -->
+        <activity android:name=".Tall" android:exported="true" android:resizeableActivity="false"
+            android:screenOrientation="sensorPortrait" android:launchMode="singleTask" android:taskAffinity=".tall"
+            android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density" />
+        <activity android:name=".Narrow" android:exported="true" android:resizeableActivity="false" android:maxAspectRatio="1.3"
+            android:screenOrientation="sensorLandscape" android:launchMode="singleTask" android:taskAffinity=".narrow"
+            android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density" />
+        <activity android:name=".Upright" android:exported="true" android:resizeableActivity="true"
+            android:screenOrientation="sensorPortrait" android:launchMode="singleTask" android:taskAffinity=".upright"
+            android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density" />
+        <activity android:name=".Video" android:exported="true" android:supportsPictureInPicture="true"
+            android:launchMode="singleTask" android:taskAffinity=".video"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation" />
+        <receiver android:name=".Cmd" android:exported="true" />
+    </application>
+</manifest>

@@ -61,6 +61,30 @@ Named limits of the camera (decisions of 17.12.2026):
   tells the user once by a desktop notification (Notification portal, in the desktop's language as far as the starter app
   has it); the next refusal after an allowed stream is told again.
 
+### A desktop without a camera: the placeholder (a named deviation of AHL 8.3 §8, round R33)
+
+A device without a camera has neither the feature `android.hardware.camera` nor `camera.front`, and no camera to open. Here
+both features are the product's on every desktop (`ahl_x86_64.mk`, AOSP's `android.hardware.camera.xml` and
+`camera.front.xml`; not `camera.autofocus`), as Wi-Fi's, Bluetooth's and the microphone's: Google Play implies
+`android.hardware.camera` from an app's permission `CAMERA` and offers such apps no device without it (58 apps of the corpus
+of round R24 lack it), and apps written for phones take a camera for granted. A desktop without a camera is a device whose
+camera sees a still picture:
+
+| A device | Here, without a camera of the desktop |
+|---|---|
+| no camera, `getCameraIdList()` empty | the camera helper's placeholder as the desktop's first camera: camera 0 on the back, camera 1 on the front, one camera as a desktop's camera is (conflicting devices) |
+| the camera's frames | a still picture: a calm dark grey, a camera crossed out, "No camera on this computer" in the desktop's language as far as the starter app has it (13 languages) where a font of the desktop has its letters, else in English (pangocairo, the desktop's fonts by fontconfig; in the Flatpak the runtime's and the host's); 1920x1080, 1280x720 and 640x480 at 30 frames per second; preview, still JPEG and video as with a camera. Both devices show it unmirrored, as a camera sees a picture held in front of it: the front camera's preview mirrors it as AOSP mirrors a front camera's |
+| the user's consent to the camera | none asked for the placeholder: it shows nothing of the desktop (no camera portal, no dialog) |
+| a camera plugged in | it takes the placeholder's place at once (hotplug): the placeholder's devices go, a stream on them ends as when a camera is unplugged (`onDisconnected`), the camera comes as cameras 0 and 1; when the last camera goes the placeholder comes back. So also when the desktop's PipeWire ends, and while no PipeWire is named or reachable |
+
+Expected CTS consequences (not run): with the features the camera tests are applicable on a desktop without a camera. They
+run against the placeholder as against an external camera (AOSP's external camera HAL, level `EXTERNAL`, no autofocus):
+`SystemFeaturesTest#testCameraFeatures` holds (a back and a front camera, no autofocus feature, no autofocus mode); the tests
+of the API, the streams, the sizes, JPEG and timestamps hold as with a webcam; tests that need a scene or a change in the
+picture (the ITS scenes, exposure and focus) fail there as on a device whose camera sees a wall. "Technically open", none
+relabelled. With a camera nothing changes. Tests: part `camera` (a world without a camera: placeholder, then a camera that
+comes and goes), the Flatpak's case `camera` (no portal for the placeholder).
+
 ## A HAL of AOSP with a part of its own: the sensors
 
 AOSP's sensors multi-HAL (`android.hardware.sensors-service.multihal`) is the unchanged device binary too; a vendor's part of
@@ -177,8 +201,8 @@ Named deviations and limits:
   notification that fingerprints were removed). A finger removed in Android's settings comes back at that time.
 - fprintd verifies "any" finger and does not say which one matched where the device identifies: the HAL reports the finger
   fprintd selected, else the first enrolled one.
-- The authentication token has no valid MAC (no shared secret with the world's KeyMint) and no secure user id: keys bound to
-  the user's authentication never take it. BiometricPrompt and FingerprintManager with a CryptoObject are a named limit (F2);
+- The authentication token has no valid MAC (the HAL has no part in the shared secret of KeyMint and the gatekeeper HAL)
+  and no secure user id: keys bound to the user's authentication never take it. BiometricPrompt and FingerprintManager with a CryptoObject are a named limit (F2);
   without one they work.
 - The sensor is WEAK (class 2; coordinator's decision of 18.12.2026), not STRONG: the match is made on the host (fprintd),
   not in a trusted environment, and its token proves nothing to keystore. So, as on a device whose sensor is weak,
@@ -192,8 +216,8 @@ Named deviations and limits:
 - The lockout is the HAL's (AOSP's interface): 5 failures in a row lock out for 30 s, 20 until `resetLockout` (whose token's MAC
   is not checked); it lasts as long as the HAL process (the world). Because the sensor is weak, the framework keeps it longer:
   AOSP ends a weak sensor's lockout only with a strong authentication (`AuthSessionCoordinator.resetLockoutFor` ignores the
-  HAL's end of it for a weak sensor; on a device the screen lock's credential ends it). This world has no screen lock, so
-  after 5 failures FingerprintManager and BiometricPrompt get the lockout (7) until the world's next start, while
+  HAL's end of it for a weak sensor; the screen lock's credential ends it, below). Without a screen lock, after 5 failures
+  FingerprintManager and BiometricPrompt get the lockout (7) until the world's next start, while
   `canAuthenticate(BIOMETRIC_WEAK)` says 0 again once the HAL's 30 s are over.
 - Android's user 0 is the desktop's user; other users have no fingers (no multiuser, AHL 8.3 §9).
 - BiometricPrompt's dialog (SystemUI's AuthController on a device; owner's decision F4 a of 18.12.2026) is an Android dialog
@@ -201,9 +225,8 @@ Named deviations and limits:
   (`DesktopStatusBar`) starts for BiometricService. It has AOSP's texts (the app's title, subtitle, description and negative
   button, else Cancel; "Touch the fingerprint sensor", "Not recognized", the fingerprint service's errors) and starts the
   sensor when it shows, as AuthController; its negative button, Cancel, Back, a tap outside and the desktop closing its
-  window end the prompt as on a device. Not there: the device credential's views (no screen lock in this world; with
-  bp4a's fallback options AuthController shows them at a lockout, here the lockout's message ends the prompt with the
-  error, as without that flag), the app's logo and content view, the animations.
+  window end the prompt as on a device. With a screen lock it has the device credential's view (PIN, password or pattern,
+  below). Not there: the app's logo and content view, the animations.
 
 ## No HAL at all: Bluetooth (a named exception)
 
@@ -279,7 +302,7 @@ an error status or the failure callback), never silently:
   device (input devices are the desktop's), MAP, PAN, PBAP, SAP, OPP, hearing aids and LE Audio.
 
 A named deviation of the stack app (decision of 17.12.2026): it has no access to the property service; in the sandbox of the
-system's packages only the uid radio's processes set properties (decision P1 of 18.12.2026, ahl_property_area). On a device the Bluetooth app invalidates the caches of `framework-bluetooth` (`IpcDataCache`, the properties
+system's packages only the processes of the uids radio and system set properties (decisions P1 of 18.12.2026 and of 20.12.2026, ahl_property_area). On a device the Bluetooth app invalidates the caches of `framework-bluetooth` (`IpcDataCache`, the properties
 `cache_key.bluetooth.*`) through properties when its state changes; here those properties stay unchanged, the caches of the
 apps are never valid, and every query of the adapter's state goes to the stack app. The answers are the same, only slower;
 the property service's boundary stays as it is.
@@ -397,3 +420,195 @@ Natively (not in a Flatpak) the portal lets a program of the host enumerate ever
 `xdp-app-info-host.c`: "all"), so the native world has the same USB as the Flatpak; decision U4 (no USB natively) rested on a
 wrong reading of the portal (R12) and names no limit. Not tested: transfers (`tests/smoke/usb.sh` has a fake portal whose descriptor is a file of descriptors);
 they need a real device (the hardware run with the owner).
+
+
+## No HAL at all: the touch screen (decision A of 20.12.2026)
+
+The desktop's touch screen is its seat's `wl_touch`: the composer's bridge hands its points to the EventHub source (round
+R43), the world's touch screen "AHL Wayland touch screen" while the seat has touch.
+
+| A device | Here |
+|---|---|
+| `android.hardware.touchscreen` where the device has one | where the desktop's seat has touch when the world starts (`device-world.sh`: the seat helper `native/seat.c`, `ahl_seat`), as the sensors' features; a touch screen that comes later is there for the apps, its feature with the next start |
+| `.multitouch`, `.multitouch.distinct`, `.multitouch.jazzhand` by the screen's points | none: `wl_touch` does not say how many points the screen has, and the kernel's devices are not the world's (no feature made up, AHL 8.3 §8) |
+| `android.hardware.faketouch` | on every desktop (the pointer drives the world's touch screen device) |
+
+Mutter gives its seat touch only with the first touch of its session (KWin while a touch device is there): a GNOME session
+whose touch screen has not been touched yet starts the world without the feature (round R50, part touchmutter).
+
+## No HAL at all: an app's own log (decision D1 of 20.12.2026)
+
+| A device | Here |
+|---|---|
+| an app's `logcat` reads logd's `logdr`; logd gives a reader without log credentials only the entries of its uid | logd knows every process of the world by the desktop user's uid; each app sandbox has a `logdr` of its own, served by the broker (`ahl.LogReaders`), which hands on logd's entries of the reader's uid only (whose an entry is: the process the system zygote forked for that uid, or one that descends from it), with the pids, tids and uid the app knows; no logd patch |
+| a reader with log credentials (uid root, system, log, or `READ_LOGS`) reads every entry | the same below the first app uid (the system's packages); an app's uid with `READ_LOGS` reads its own entries: a device asks the user first (LogcatManagerService), here **a named deviation**, as if the user declined |
+| `logcat -c`, `-g`, `-S` (logd's control socket) | none in an app's sandbox (its `logcat -c` clears nothing) |
+
+## An app's sandbox in a Flatpak: no /usr (decision of 20.12.2026)
+
+A portal sub-sandbox always has the Flatpak runtime's `/usr` (its programs and libraries; `/lib`, `/lib64`, `/sbin` link into
+it), which no option of Flatpak leaves out. The zygote's Landlock layer (`broker/jni/seal.h`, `seal_sys_view`) gives an app no
+right below it: listing, reading and running a program of it are refused (EACCES, a program 126), natively it is not there
+(ENOENT, 127; part pidns and the Flatpak case pidns). No exception is needed: an app's code, fonts (`/system/fonts`), graphics
+(Venus, `/vendor`) and linker are the device world's (Flatpak cases web, win, arm64win and starter). Named limits: `stat`,
+`access` and `readlink` of a name in `/usr` are not covered (Landlock has no right for them); without Landlock ABI 2 an app
+reaches `/usr` as before. `/run/host/fonts` (the host's fonts, SF1) stays, as before.
+
+## A descriptor handed over read only: the reader (AHL 8.3 §15, round R78)
+
+| A device | Here |
+|---|---|
+| a read-only descriptor of another app's file (MediaStore `"r"`, a FileProvider, SAF) cannot be opened again for writing by `/proc/self/fd/N`, nor its mode, times or xattrs changed: the file is another uid's (DAC, SELinux), or FUSE asks MediaProvider again | every process of the world has the desktop user's uid, so the file is the receiver's own to the kernel. The broker hands such a descriptor to an app of another uid group only as the **reader's** descriptor of the same file (`box.sh reader`, `broker/jni/reader.c`: a sub-sandbox whose views of the shared storage, the desktop's folders in it, the apps' data, the registry and the device world are read only; no network, no app code), whose mount refuses every change (EROFS); or, where the reader has no view (a file of the broker's `/data`, a deleted file), as a private copy sealed for writing (a memfd up to 64 MiB, above a file of the copies' directory the reader opens). Never the original: where neither works, the transaction or reply fails |
+
+The rule is at the one place where the broker writes descriptors for a session (`frameworks-native-0051`, the filter in
+`aosp/vendor/ahl/rpc/RpcLoader.cpp`): a regular file opened read only (or `O_PATH`) for a process of an app sandbox, whose sender
+is not of its uid group (the caller of a forwarded call, the target of its reply; the broker's own descriptors count as
+another's). Unchanged: descriptors opened for writing, those whose mount is read only already, memfds sealed for writing
+(SharedMemory after `setProtect(PROT_READ)`), sockets, pipes, dma-bufs, fences, and descriptors for native services and the
+system's packages. AHL decides nothing about who may read what: that was the sender's (MediaProvider's, the provider app's).
+Checked by parts pidns (MediaStore, another app's provider), files (another app's picture, the desktop's), sysserv (the font
+map, the reader serving) and the Flatpak case pidns, with one routine in the receiving app (`tests/apps/rofd`).
+
+Named deviations: the descriptor's offset starts at 0 and `readlink` of it names the reader's view or `memfd:ahl-copy`; an app
+cannot write through a read-only descriptor of its own media file either (a device's FUSE asks MediaProvider again); a copy
+costs its size once, the reader some 10 to 30 µs per descriptor (another app's provider: 115 µs before, 146 µs with it, R78). Not covered: pipes (their other end may be opened again), a
+descriptor two apps with INTERNET pass each other over an abstract socket, a descriptor handed over for writing only.
+
+## Windows as on a desktop of Android, sound per app (round R52, 20.12.2026)
+
+- An app that is not resizable (resizeableActivity false, a fixed orientation: a game as Unity builds one) is a window of the
+  desktop. AOSP's freeform launch maximizes such an app when its orientation is the display's (TaskLaunchParamsModifier
+  "unresizable-forced-maximize"); `ahl.DesktopTasks` moves it into a window as AOSP 16's desktop windowing does
+  (freeform, 75 % of the display). Sized by the user, WindowManager keeps the app's own size and scales it into the window,
+  letterboxed (size compatibility mode); the input follows the scale. `config_supportsNonResizableMultiWindow` 1: also on
+  a display under 600 dp. Started again, such an app gets the size its window had last as its own (no scaling; owner's
+  decision of 20.12.2026, round R55): the task has it before the app's first frame. Between the world's bars a scaled app
+  begins right below the caption and ends at the navigation bar: WindowManager gives a scaled app the bars' insets in its
+  own pixels (the caption covered the top of a smaller game, R52; with the app below the caption they left a band, R55),
+  so while the task's size is not the app's own, the task's app bounds lie between the bars, as WMShell's caption of such
+  an app (`shouldExcludeCaptionFromAppBounds`, there for apps before SDK 35), and the bars' insets are not the app's
+  (`ahl.WindowBar.fit`, round R58). At its own size the app bounds stay the task's and the insets keep the app between
+  the bars, not scaled (an app of SDK 35 and later takes the task's bounds as its size).
+  Floating (not maximized, tiled or fullscreen) the window keeps the app's aspect ratio: the bridge answers the desktop's
+  configure with the largest size within it at which the scaled app fills the window between the bars, or the app's own
+  size where that is larger (xdg-shell lets a floating window take less than asked, as mpv's keepaspect; the broker's
+  "aspect", from WindowManager's aspect ratio of the app's size compatibility). A game that runs only across stays across,
+  no band beside it, and the size remembered is across (owner's decision of 20.12.2026, round R59). Maximized, tiled or
+  fullscreen the desktop's size stays and the app is scaled into it with a band beside it. **Named limit:** dragging one
+  edge outward does not enlarge the window (the other edge keeps the ratio): a corner does.
+- Fullscreen: F11 in a window (the key is the desktop's) and the desktop's own (KWin's window menu). Android's immersive
+  mode stays the app's.
+- Per app (AHL Settings, App details "Window"): a phone's or a tablet's screen, upright or across (412 x 732 or
+  1280 x 800 dp as ChromeOS' modes; a fixed size, a smaller density where the display has no room for it), fullscreen at the
+  start, the size remembered (on by default), the place remembered under KDE (on by default; owner's decision of
+  20.12.2026). The place is the desktop's: xdg-session-management-v1 (KWin 6.8), asked for where XDG_CURRENT_DESKTOP names
+  KDE. **Named limit:** not under GNOME: Mutter 51 restores more than the place (a window minimized when it closed comes
+  minimized, round R52); there the desktop places a new window itself.
+- The window bar of all apps is the desktop's by default ("system": KWin's decoration; Mutter has none, the world draws a
+  caption in its style); "back" (the world's caption with Back) and "nav" are the user's choice (owner's decision of
+  20.12.2026; a choice made before stays).
+- Each task is a window of its own, also where tasks overlap on Android's display: SurfaceFlinger covers a layer by the
+  opaque layers of its own task only (frameworks-native-0050, owner's decision of 20.12.2026). A window under another one
+  keeps drawing as a desktop program's (no more "covered = its last frame"), its caption stays, and a new app's task
+  that lies behind larger windows on the display gets its window at once. Only a task Android itself hides (moved to the
+  back, the home screen) keeps its last frame.
+- An app that is not resizable scales up into a larger window too (frameworks-base-0045: AOSP does it in desktop mode only;
+  AOSP's desktop mode itself changed the windows' first sizes and focus).
+- Picture-in-picture (`android.software.picture_in_picture`; with PiP2 of the release the entry is the shell's:
+  frameworks-base-0044 lets the fallback transition player move the activity to a pinned task): the pinned task at the display's bottom right as WMShell
+  places it; under KWin a layer of the desktop above the windows (zwlr_layer_shell_v1), Android's controls drawn by
+  `ahl.WindowBar` (the app's actions, close, the full window). **Named limit:** GNOME (Mutter) has no layers: there the
+  window is a toplevel, above the others only with the user's "Always on Top" of its window menu.
+- An app's window of no task that is neither focusable nor touchable (a screen filter): under KWin a layer above everything
+  (owner's decision of 20.12.2026), never activated, no entry in the task bar; under Mutter the toplevel as before.
+- Sound per app: each app's stream is a client of the sound server of its own, named as the app on the desktop
+  (application.name: its desktop entry's name, application.id: its windows' app id, its icon's name), so the desktop's mixer
+  lists and mutes it per app and Plasma's task manager puts it on the app's window (by the name; the portal app id and the pid
+  do not tell the world's apps apart). Android's own volume stays. **Named limit (Flatpak):** PipeWire gives every client of
+  the Flatpak the portal app id io.github.Jimbambuli.AHL (module-access); Plasma's task manager matches that id first, so
+  AHL Settings' window (that app id) shows the sound of all apps as well; an app's window shows its own.
+
+## The screen lock: AOSP's software gatekeeper (round R61, owner's decision of 20.12.2026)
+
+LockSettingsService's credentials (PIN, pattern, password) are AOSP's: gatekeeperd (`data/system-services.txt`) on AOSP's
+non-secure gatekeeper HAL (`hardware/interfaces/gatekeeper/aidl/software`, the vendor APEX
+`com.android.hardware.gatekeeper.nonsecure` as goldfish has it; its init service and VINTF fragments in vendor/etc for
+`ahl.Hals`, `components/device.sh`). Its `ISharedSecret/gatekeeper` takes part in keystore2's shared secret with KeyMint, so
+its authentication tokens are KeyMint's: keys bound to the user's authentication (`setUserAuthenticationRequired`, with a
+time or for each use through BiometricPrompt) and to the unlocked device (`setUnlockedDeviceRequired`) work as on a device;
+they need a screen lock, and removing it removes the keys bound to the user's authentication. The feature
+`android.software.secure_lock_screen` (as AOSP's PC device) lets LockSettingsService take a credential.
+
+The user is locked from the world's start until the credential is confirmed (direct boot; vold's stand-in knows of no
+unlocked CE storage at the start, `ahl.StandIns.Vold`): only direct-boot-aware components run. The keyguard WindowManager
+binds is AhlDesktopFiles' `DesktopKeyguard` (`config_keyguardComponent`; SystemUI's on a device): it shows while the
+secured user is locked, its bouncer is Android's credential prompt (Settings' `ConfirmDeviceCredentialActivity` in a window
+of its own, titled as its package, Desktop files), which the shell's start of an app asks for (`ahl.Shell.unlocked`: `dismissKeyguard`); the prompt takes
+the launcher's activation token, the app's window comes from the prompt's. Cancelled, the start ends with "the device is
+locked". BiometricPrompt with the device credential has the credential's view in `DesktopBiometricPrompt` (gatekeeper's
+token for the operation, as SystemUI's CredentialInteractor). Test: part lock.
+
+The desktop is the key (round R63, owner's decision of 21.12.2026: no PIN of Android, no login of its own, and still keys
+bound to the lock and passkeys): when user 0 has no screen lock at a world's start, the broker sets one (`ahl.DesktopKey`),
+a password nobody types: the HMAC-SHA256 of a random salt of the world (`/data/system/ahl_desktop_key`) under the secret the
+desktop's keyring keeps for AHL, which xdg-desktop-portal's Secret portal hands out (KDE: ksecretd, GNOME: gnome-keyring; no
+Flatpak permission). At each start the broker verifies it without a prompt (CE storage, keystore's keys, gatekeeper's token
+for keys with a time). The keyguard locks as Android's display sleeps (the desktop locked or idle, `ahl.DesktopIdle`; as
+KeyguardViewMediator locks when a device sleeps); when the display wakes and the desktop is not locked the broker verifies
+the key again and tells the keyguard; while the desktop is locked nothing is verified. The keyguard asks the broker before it
+would show a prompt; BiometricPrompt's view of the device credential asks the user's fingerprint at the desktop's reader
+(FingerprintManager, fprintd) and the broker then gives gatekeeper's token for the operation. A lock the user set (before,
+or later with the shell's `cmd lock_settings`: LockSettingsService's protector changed) stays the user's: Android's prompt,
+as above, also when the display wakes locked.
+
+The lock is always the desktop's key (round R65, owner's decision of 21.12.2026): Settings has no screen lock page, its
+entry under Security and in the search goes (Settings' own switch for a device without it,
+`config_show_unlock_set_or_change` false, `vendor/ahl/overlay/packages/apps/Settings`). The world has no Safety Center
+(`config_enableSafetyCenter` false, as a device that does not support it): its group Device unlock would still list Screen
+lock (PermissionController's `safety_center_config.xml`, `initialDisplayState="disabled"`); Settings' own Security page is
+the page then. Apps still see a secure device
+(`KeyguardManager.isDeviceSecure`, keys bound to the lock).
+
+The desktop's password (round R65): where the desktop has no fingerprint reader (or no finger enrolled), BiometricPrompt's
+view of the device credential asks the desktop user's own password through polkit: the broker's `CheckAuthorization` of the
+action `io.github.jimbambuli.ahl.confirm-credential` (`data/io.github.Jimbambuli.AHL.policy`: `auth_self` for any session,
+never kept, so each use asks) with user interaction; the desktop's polkit agent (KDE's, GNOME Shell's) shows its dialog and
+checks the password with PAM; then the broker gives gatekeeper's token. polkit reads actions only from the host's files: the
+optional step `ahl --setup-auth` installs the file into `/etc/polkit-1/actions` with sudo (in a Flatpak it prints the
+command); without it the dialog says how to set it up and only Cancel ends it. Not confirmed (the agent cancelled, a wrong
+password): "Try again". Cancelling Android's dialog cancels polkit's check. Flatpak right: `--system-talk-name=org.freedesktop.PolicyKit1`
+(the subject is the broker's bridge's own connection; polkit takes the desktop's display session for a process outside a
+session, polkit 127). Chosen over the Secret Service (`--talk-name=org.freedesktop.secrets`): a collection of its own asks the
+password of that collection, not the desktop's, locking the login collection locks it for every program, and the right
+would give AHL every secret of the user.
+
+The recovery code (round R65): with the desktop's key the broker makes a code of 24 characters (Crockford's base32, groups
+of four: 120 bits), shown in AHL Settings (Privacy, with Copy). `/data/system/ahl_desktop_key_recovery` holds the key's
+credential encrypted (AES-GCM) under a key of the code (PBKDF2-HMAC-SHA256, 200000 rounds, salt of its own) and the code
+encrypted under the HMAC of the keyring's secret: the code needs the keyring, the credential needs the code. The salt file
+keeps a mark of the keyring's secret (HMAC), so another secret is known without a failed attempt at gatekeeper. Where the
+keyring has no secret or another one, the keyguard's bouncer is AhlDesktopFiles' `DesktopKeyguardRecovery` ("Enter recovery
+code"); the code verifies the old credential (the user unlocks) and, with the keyring's new secret, the lock becomes a new
+desktop's key (`setLockCredential` from the old credential: keys bound to the lock stay), with the same code. A world of
+round R63's desktop's key gets its code at its next start with the keyring.
+
+Named deviations and limits:
+
+- No trusted environment (AHL 8.3 §8, keystore): the gatekeeper is software in a process of the world, its password key is
+  AOSP's fixed one and its failure records are in memory (a new world counts afresh; LockSettingsService's own limits stay);
+  the credential's handle and the keys' blobs are files of the world's data, which only the user's account reads. No Weaver
+  (AOSP's path without it), no file-based encryption: CE storage is locked and unlocked as AOSP's state, its files are not
+  encrypted.
+- ActivityTaskManager's lock screen is not set: the prompt is a window of the desktop, no lock screen over Android's tasks;
+  while locked, the windows of running apps stay as they are (keys bound to the unlocked device refuse).
+- The desktop's key is only as strong as the desktop's lock and keyring. Without the keyring's secret and without the
+  recovery code a world locked with it stays locked. The recovery code opens the world to whoever has it and the world's
+  files (as a PIN would, without gatekeeper's attempts: guessing 120 bits with PBKDF2 is out of reach).
+- Without the keyring the code unlocks once; the key stays the old one, so the code is asked again after the desktop's lock
+  until the keyring is back.
+- A world whose user set a PIN of the user's own before (round R61) keeps it: changing it to the desktop's key needs that
+  PIN, which only Settings' prompt sees (not converted; such worlds are test worlds). Apps may still open Settings' choice of
+  the lock (`DevicePolicyManager.ACTION_SET_NEW_PASSWORD`): it asks for the current lock, which nobody can type there.
+- The desktop's password needs the action on the host (`ahl --setup-auth`, sudo, once); polkit's agent shows the action's
+  message, not the app's name.
+

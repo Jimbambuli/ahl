@@ -40,7 +40,7 @@ final class Jdwp {
             });
             return path;
         } catch (java.io.IOException e) {
-            D.log("jdwp: no control socket " + path + ": " + e);
+            D.warn("jdwp: no control socket " + path + ": " + e);
             return null;
         }
     }
@@ -94,13 +94,13 @@ final class Jdwp {
                     if (link != null) link.delete();
                     link = new java.io.File(path.getParentFile(), now);
                     link.delete();
-                    try { android.system.Os.symlink(String.valueOf(pid), link.getPath()); } catch (android.system.ErrnoException e) { D.log("jdwp: " + link + ": " + e); }
+                    try { android.system.Os.symlink(String.valueOf(pid), link.getPath()); } catch (android.system.ErrnoException e) { D.warn("jdwp: " + link + ": " + e); }
                     D.log("jdwp: process " + (name = now) + " pid " + pid + ": debugger socket " + path);
                 }
                 else if (name == null) D.log("jdwp: process pid " + pid + ": debugger socket " + path);
             }
         } catch (java.io.IOException | RuntimeException e) {
-            D.log("jdwp: " + e);
+            D.warn("jdwp: " + e);
         } finally {
             try { if (debuggers != null) debuggers.close(); if (l != null) l.close(); } catch (java.io.IOException e) { }
             if (path != null) path.delete();

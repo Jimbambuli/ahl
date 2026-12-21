@@ -17,6 +17,8 @@
 # no connection, no scan results, no scan, no saved networks; switching it on is refused and it stays off, by an app (target
 # Q+ and 28), by the shell as Settings' switch would (`cmd wifi set-wifi-enabled enabled`, NETWORK_SETTINGS) and by the Wi-Fi
 # panel (Settings.Panel.ACTION_WIFI: Settings shows it); no crash and no loop of the state.
+# Settings' Wi-Fi page and data usage page (their Wi-Fi data usage from NetworkStatsManager: a session of the netstats
+# stand-in, nothing recorded) open without a crash: without a Wi-Fi device, with one connected, wired with one beside it.
 # usage: wifi.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $0)/world.sh; world_init "$1" "$2"
 WORLD_MAX_S=200 P=io.github.jimbambuli.ahl.systest P28=io.github.jimbambuli.ahl.systest28
@@ -24,6 +26,18 @@ python3 -I $B/nmfake.py $O/nm.ctl host > $O/nmfake.log 2>&1 & NM=$!
 for i in $(seq 50); do grep -q '^bus ' $O/nmfake.log && break; sleep 0.1; done
 export DBUS_SYSTEM_BUS_ADDRESS=$(sed -n 's/^bus //p' $O/nmfake.log)
 app() { sed -n 's/.* System\.\(out\|err\): \(SYS .*\)$/\2/p' $L; applog $P; applog $P28; }
+pages() {   # STEP: Settings anew, its Wi-Fi page, then its data usage page, each with the activity resumed after it
+  local u='WifiDataUsagePreference: wifiDataUsage=0 ' n; sh activity force-stop com.android.settings; n=$(grep -c "$u" $L)
+  sh activity start-activity -W -n 'com.android.settings/.Settings$WifiSettingsActivity' > $O/$1-wifipage.txt 2>&1; sleep 3
+  dumpsys activity activities 2>&1 | grep -m1 ResumedActivity >> $O/$1-wifipage.txt
+  echo "wifi data usage read $(( $(grep -c "$u" $L) - n ))" >> $O/$1-wifipage.txt   # 0: nothing counted (the netstats stand-in)
+  sh activity start-activity -W -a android.settings.DATA_USAGE_SETTINGS > $O/$1-usagepage.txt 2>&1; sleep 3
+  dumpsys activity activities 2>&1 | grep -m1 ResumedActivity >> $O/$1-usagepage.txt
+}
+pageschk() {   # STEP LOGCAT WHAT
+  chk "$3: Settings' Wi-Fi page and data usage page open (resumed), the Wi-Fi data usage read (0, nothing counted), no crash" \
+    "grep -q '^Status: ok' $O/$1-wifipage.txt && grep -q 'ResumedActivity.*Settings\$WifiSettingsActivity' $O/$1-wifipage.txt && grep -q '^wifi data usage read 1' $O/$1-wifipage.txt && grep -q '^Status: ok' $O/$1-usagepage.txt && grep -q 'ResumedActivity.*Settings\$DataUsageSummaryActivity' $O/$1-usagepage.txt && ! grep -q 'FATAL EXCEPTION' $2"
+}
 urs() { sed -n '/^    Restrictions:/,/^    Device policy restrictions:/p' $1; }   # the system user's own restrictions (dumpsys user)
 # a desktop without a Wi-Fi device: Wi-Fi off
 echo ethernet+nowifi > $O/nm.ctl; sleep 1
@@ -44,6 +58,7 @@ sh wifi set-wifi-enabled enabled > $O/off-enable.txt 2>&1; echo "rc $?" >> $O/of
 sleep 5; sh wifi status > $O/off-status2.txt 2>&1
 sh activity start-activity -W -a android.settings.panel.action.WIFI > $O/off-panel.txt 2>&1
 sleep 3; sh wifi status > $O/off-status3.txt 2>&1
+pages off
 dumpsys user > $O/off-user.txt 2>&1
 app > $O/off-app.log
 world_stop
@@ -59,6 +74,8 @@ chk "an app (target Q+) switches it on: false, it stays off" "grep -q 'SYS wifio
 chk "an app of target 28 switches it off and on: refused (the user restrictions), it stays off" "grep -q 'SYS wifiold target 28 setWifiEnabled false state 1 enable false state 1 enabled false saved' $A"
 chk "Settings' switch (cmd wifi set-wifi-enabled, NETWORK_SETTINGS): Wi-Fi stays off" "grep -q 'Wifi is disabled' $O/off-status2.txt && grep -q 'Wifi is disabled' $O/off-status3.txt"
 chk "the Wi-Fi panel (Settings.Panel.ACTION_WIFI): Settings shows it, no crash" "grep -q '^Status: ok' $O/off-panel.txt && ! grep -q 'FATAL EXCEPTION' $O/logcat0.txt"
+pageschk off $O/logcat0.txt "no Wi-Fi device"
+chk "... the data usage from a session of the netstats stand-in" "grep -q 'stand-in: netstats openSessionForUsageStats .*: a session without traffic' $O/broker0.log"
 chk "no loop: the Wi-Fi state changed at most once, the broker reported it once" "[ \$(grep -c 'ExternallyManagedWifi: Wi-Fi state' $O/logcat0.txt) -le 1 ] && [ \$(grep -c 'broker: wifi: state ' $O/broker0.log) = 1 ]"
 # a desktop with a Wi-Fi device (wlan0)
 echo both > $O/nm.ctl; sleep 1
@@ -73,6 +90,10 @@ waitfor 'SYS (done|wifiold FAILED)' 60
 start spec $P/.Main --es io.github.jimbambuli.ahl.steps wifispec
 waitfor 'SYS (wifispec|done)' 60; waitfor 'SYS wifispec (result|request)' 20
 dumpsys user > $O/user1.txt 2>&1
+pages wifi
+echo ethernet > $O/nm.ctl; for i in $(seq 50); do [ "$(grep '^state ' $O/nmfake.log | tail -1)" = 'state ethernet' ] && break; sleep 0.2; done; sleep 2
+pages wired
+echo both > $O/nm.ctl; for i in $(seq 50); do [ "$(grep '^state ' $O/nmfake.log | tail -1)" = 'state both' ] && break; sleep 0.2; done
 app > $O/app.log
 WKEEP=1 world_stop
 cp $O/broker.log $O/broker1.log; cp $L $O/logcat1.txt
@@ -82,6 +103,8 @@ chk "an app of target 28 with the location permission sees the saved network (ge
   "grep -q 'SYS wifiold target 28 .* saved \"ahl-test\"/2\$' $A"
 chk "an app of target 28 cannot switch Wi-Fi off (setWifiEnabled false: the user restriction), the state stays enabled (3)" "grep -q 'SYS wifiold target 28 setWifiEnabled false state 3 ' $A"
 chk "a request for a local network by its SSID (WifiNetworkSpecifier): unavailable at once, as WifiNetworkFactory answers without a Wi-Fi interface of its own (Android connects the desktop's Wi-Fi to no other network)" "grep -q 'SYS wifispec result unavailable after [0-2] s state 3' $A"
+pageschk wifi $O/logcat1.txt "a Wi-Fi device, connected"
+pageschk wired $O/logcat1.txt "wired, the Wi-Fi device beside it"
 chk "while the module takes the desktop's Wi-Fi: the user restrictions DISALLOW_CHANGE_WIFI_STATE, CONFIG_WIFI, ADD_WIFI_CONFIG" \
   "urs $O/user1.txt | grep -q no_change_wifi_state && urs $O/user1.txt | grep -q no_config_wifi && urs $O/user1.txt | grep -q no_add_wifi_config"
 # the same world again, the module's switch off (a static overlay of a product)

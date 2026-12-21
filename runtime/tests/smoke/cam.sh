@@ -17,8 +17,8 @@
 #    (AOSP's rule by the priorities of the clients' processes); with no camera the list is empty;
 #  - cameraserver has its clients by the pids the system has for their processes: between two apps on the camera's two
 #    sides the one in front wins, an app that names another's pid is the process it is (campid.sh);
-#  - the features of a back and a front camera are those of a world that starts with a camera; one that starts without has
-#    neither;
+#  - a world without a camera has the helper's placeholder (round R33), a camera that comes takes its place; the helper
+#    alone (camhelper.py): its rate and its text's language;
 #  - another app (another uid) in front that opens the external camera while the app streams camera 0 gets it, the app is
 #    disconnected: AOSP's rule with the resource cost of its external camera HAL (each camera 100 of 100: one at a time);
 #  - the first camera is the desktop's default camera (PipeWire's metadata "default", default.video.source): the user names
@@ -46,17 +46,38 @@ cam() {   # cam NAME PATTERN CAPS...: a test camera (world_prio); its pid in OUT
 RAW="video/x-raw,format=YUY2,width=640,height=480,framerate=30/1"
 MJPG="video/x-raw,width=640,height=480,framerate=30/1 ! jpegenc ! image/jpeg"
 nodeid() { pw-dump 2>/dev/null | python3 -I -c "import json, sys; print(next(o['id'] for o in json.load(sys.stdin) if o.get('info', {}).get('props', {}).get('node.name') == sys.argv[1]))" $1; }
-# a world that starts without a camera of the desktop: no camera features
+# a world that starts without a camera of the desktop: the placeholder
 world_start --setenv AHL_PIPEWIRE $XDG_RUNTIME_DIR/pipewire-0
 install_apks $B/camtest.apk $B/camtest2.apk
-run() {   # [CAM=ID] run NAME [MODE-WORDS]: the app started anew (on the camera ID); its lines of this run in OUTDIR/NAME.log when it is done (60 s)
-  local n=$1 before=$(applog $P | wc -l); shift
-  sh activity force-stop $P >> $O/drive.txt 2>&1
-  start $n $P/.Main ${1:+--es mode "$*"} ${CAM:+--es camera $CAM}
-  for i in $(seq 600); do applog $P | tail -n +$((before + 1)) | grep -q 'CAM done' && break; sleep 0.1; done
-  applog $P | tail -n +$((before + 1)) > $O/$n.log
+run() {   # [CAM=ID] [APP=PACKAGE] run NAME [MODE-WORDS]: the app (default camtest) started anew (on the camera ID); its lines of this run in OUTDIR/NAME.log when it is done (60 s)
+  local a=${APP:-$P} n=$1 before=$(applog ${APP:-$P} | wc -l); shift
+  sh activity force-stop $a >> $O/drive.txt 2>&1
+  start $n $a/$P.Main ${1:+--es mode "$*"} ${CAM:+--es camera $CAM}
+  for i in $(seq 600); do applog $a | tail -n +$((before + 1)) | grep -q 'CAM done' && break; sleep 0.1; done
+  applog $a | tail -n +$((before + 1)) > $O/$n.log
 }
+appfile() { find $H -path "*$P2/files/$1" -exec cp {} $O/$2 \; 2>/dev/null; }   # NAME COPY: a file of camtest2's (getExternalFilesDir)
 run nocam list
+# camtest2: camtest's permission must stay ungranted for the next world
+export APP=$P2
+sh package grant $P2 android.permission.CAMERA > $O/grant-ph.txt 2>&1
+run ph
+appfile still.jpg ph-still.jpg; appfile clip.mp4 ph-clip.mp4
+CAM=1 run ph-front
+run ph-sizes sizes
+run ph-both both
+run ph-cam1 cam1
+# a camera comes while the app holds the placeholder: it takes its place; it goes, the placeholder comes back
+N0=$(applog $P2 | wc -l)
+( for i in $(seq 300); do applog $P2 | tail -n +$((N0 + 1)) | grep -q 'CAM holding' && break; sleep 0.1; done; sleep 0.3; cam raw smpte $RAW ) & GP=$!
+run ph-gone gone
+wait $GP
+run ph-real list
+kill $(cat $O/cam-raw.pid)
+for i in $(seq 100); do [ $(grep -ac 'ahl_camera: camera 0: AHL: no camera' $WL/vendor.camera.provider-ext.log 2>/dev/null) -ge 2 ] && break; sleep 0.1; done; sleep 1
+run ph-back list
+unset APP
+cp $WL/vendor.camera.provider-ext.log $O/hal-ph.log 2>/dev/null
 WKEEP=1 world_stop
 # the world of the test: it starts with a camera
 world_pipewire
@@ -97,13 +118,13 @@ run mjpg
 # a second process of the app opens the camera in use
 run evict evict
 # another app opens the camera this one holds
-N0=$(applog $P | wc -l)
+N0=$(applog $P | wc -l); N2=$(applog $P2 | wc -l)   # camtest2's lines of this run (it ran in the world before)
 ( for i in $(seq 300); do applog $P | tail -n +$((N0 + 1)) | grep -q 'CAM holding' && break; sleep 0.1; done; sleep 0.3
   start uid-other $P2/$P.Main --es mode stay ) & GP=$!
 run uid gone
 wait $GP
-for i in $(seq 150); do applog $P2 | grep -q 'CAM done' && break; sleep 0.1; done
-applog $P2 > $O/uid-other.log; echo "$(uidof $P) $(uidof $P2)" > $O/uids.txt
+for i in $(seq 150); do applog $P2 | tail -n +$((N2 + 1)) | grep -q 'CAM done' && break; sleep 0.1; done
+applog $P2 | tail -n +$((N2 + 1)) > $O/uid-other.log; echo "$(uidof $P) $(uidof $P2)" > $O/uids.txt
 # the pids of cameraserver's clients: two apps on the camera's two sides, an app under another's pid (campid.sh)
 sh activity force-stop $P2 >> $O/drive.txt 2>&1
 N0=$(applog $P | wc -l); N2=$(applog $P2 | wc -l)
@@ -170,18 +191,64 @@ echo "rc $?" >> $O/camerabuf.txt
 world_stop
 kill $(cat $O/cam-*.pid) 2>/dev/null
 cp $WL/vendor.camera.provider-ext.log $O/hal.log 2>/dev/null
+# the camera helper alone, without PipeWire: English (C), Japanese, and English again with a Latin font only
+helper() {   # NAME SIZE ENV...: OUTDIR/helper-NAME.txt and .jpg
+  env -u PIPEWIRE_REMOTE "${@:3}" timeout 30 $T/own/bin/ahl_camera 9 python3 -I $B/camhelper.py $O/helper-$1.jpg ${2%x*} ${2#*x} > $O/helper-$1.txt 2>&1
+  echo "rc $?" >> $O/helper-$1.txt
+}
+helper en 640x480 LANG=C.UTF-8
+helper ja 1280x720 LANG=ja_JP.UTF-8
+JA=en; [ -n "$(fc-list :lang=ja family 2>/dev/null)" ] && JA=ja   # the machine's fonts: Japanese, else the placeholder falls back
+mkdir -p $O/fc; printf '<?xml version="1.0"?>\n<!DOCTYPE fontconfig SYSTEM "fonts.dtd">\n<fontconfig><dir>%s</dir><cachedir>%s</cachedir></fontconfig>\n' \
+  "$(dirname "$(fc-match -f '%{file}' 'DejaVu Sans')")" $O/fc > $O/fc/fonts.conf
+helper latin 640x480 LANG=ja_JP.UTF-8 FONTCONFIG_FILE=$O/fc/fonts.conf
 G=$O/granted.log
 # held FILE ENDS IDS: the device ended (ERE ENDS), at most the pipeline depth of frames after it (in flight), ids then (ERE IDS)
 held() { grep -E "CAM held ($2) frames after [0-9]+ in flight at most [0-9]+ ids $3\$" $1 | sed -E 's/.* frames after ([0-9]+) in flight at most ([0-9]+) .*/\1 \2/' | awk '$1 <= $2 {f = 1} END {exit !f}'; }
 chk "cameraserver's cameras are those of AOSP's external camera HAL, started through the camera helper" "grep -q 'hals: started vendor.camera.provider-ext ' $O/broker.log && grep -aq 'ahl_camera: camera 0: AHL-raw' $O/hal.log && grep -aq 'ahl_camera: camera 1: AHL-raw' $O/hal.log"
-chk "a world that starts without a camera has no camera of its own: no feature camera or camera.front, none listed (camera.external and camera.any: the device takes cameras)" "grep -q 'CAM feature camera false' $O/nocam.log && grep -q 'CAM feature camera.front false' $O/nocam.log && grep -q 'CAM feature camera.external true' $O/nocam.log && grep -q 'CAM feature camera.any true' $O/nocam.log && ! grep -q 'CAM id ' $O/nocam.log && grep -q 'CAM done' $O/nocam.log"
+# a world without a camera: the placeholder (round R33)
+PS='\[640x480, 1280x720, 1920x1080\]'   # its sizes as the HAL names them
+# rate FILE RE LOW HIGH: a line of FILE matches RE (Python's; @ is its rate) with that rate in LOW/F .. HIGH; F the machine's load
+# per CPU (1 .. 3, as the parts' bounds): a frame comes when the world had the CPU for it, the camera's period is the upper bound
+rate() { python3 -I -c 'import os, re, sys
+f, p, lo, hi = sys.argv[1], sys.argv[2], float(sys.argv[3]), float(sys.argv[4])
+k = min(max(os.getloadavg()[0] / os.cpu_count(), 1), 3); r = re.compile(p.replace("@", r"(?P<r>[0-9]+\.[0-9])"))
+sys.exit(0 if any(m and lo / k <= float(m.group("r")) <= hi for m in map(r.search, open(f, errors="replace"))) else 1)' "$@"; }
+PH='luma (3[0-9]|4[0-9]) dev ([5-9]|[1-5][0-9]) bars 000 000 000 000 000 000 000 other'   # a YUV frame of its picture: dark grey, light lines (Modes.yuv)
+chk "a world that starts without a camera: the features camera, camera.front, camera.any and camera.external, not camera.autofocus (the product's, a named deviation)" "grep -q 'CAM feature camera true' $O/nocam.log && grep -q 'CAM feature camera.front true' $O/nocam.log && grep -q 'CAM feature camera.any true' $O/nocam.log && grep -q 'CAM feature camera.external true' $O/nocam.log && grep -q 'CAM feature camera.autofocus false' $O/nocam.log"
+chk "... the camera helper's placeholder is cameras 0 (back) and 1 (front) with its sizes, for camera2 and the old API" "grep -aq 'ahl_camera: camera 0: AHL: no camera (the placeholder), 3 modes, back' $O/hal-ph.log && grep -qE 'CAM id 0 facing 1 sizes $PS' $O/nocam.log && grep -qE 'CAM id 1 facing 0 sizes $PS' $O/nocam.log && [ \$(grep -c 'CAM id ' $O/nocam.log) = 2 ] && grep -q 'CAM index 0 facing 0 ' $O/nocam.log && grep -q 'CAM index 1 facing 1 ' $O/nocam.log"
+chk "... its preview at 30 frames per second with its picture (YUV_420_888), the level of AOSP's external camera HAL" "rate $O/ph.log 'CAM preview results [0-9]+ \(@ fps\) image 640x480 .* $PH' 20 32.9 && grep -qE 'CAM characteristics level 4 facing 1 ' $O/ph.log"
+chk "... a JPEG still and a clip of it (H.264), without a step that failed, its text in English (the test's C locale)" "grep -qE 'CAM jpeg [0-9]+ bytes image 640x480 .* decoded 640x480 bars 000 000 000 000 000 000 000 pattern WRONG' $O/ph.log && grep -qE 'CAM recorded [0-9]+ ms frames [1-9][0-9]+ .* bytes [1-9][0-9]*' $O/ph.log && ! grep -q 'CAM FAIL' $O/ph.log && grep -aq \"the placeholder's text in en\" $O/hal-ph.log"
+# the app's still and clip against the helper's own picture
+ffmpeg -v error -y -i $O/helper-en.jpg -f rawvideo -pix_fmt rgb24 $O/helper-en.rgb 2> /dev/null
+ffmpeg -v error -y -i $O/ph-still.jpg -f rawvideo -pix_fmt rgb24 $O/ph-still.rgb 2> /dev/null
+ffmpeg -v error -y -ss 1.5 -i $O/ph-clip.mp4 -frames:v 1 -f rawvideo -pix_fmt rgb24 $O/ph-clip.rgb 2> /dev/null
+python3 -I -c "
+import sys
+r = open(sys.argv[1], 'rb').read()
+for f in sys.argv[2:]:
+    d = open(f, 'rb').read()
+    if len(d) != len(r): print(f.split('/')[-1], 'other size'); continue
+    print(f.split('/')[-1], 'difference %.2f' % (sum(abs(a - b) for a, b in zip(d, r)) / len(r)), 'light/dark differs %.2f %%' % (100 * sum((a > 100) != (b > 100) for a, b in zip(d, r)) / len(r)))" \
+  $O/helper-en.rgb $O/ph-still.rgb $O/ph-clip.rgb > $O/ph-compare.txt 2>&1
+chk "... the still and a frame of the clip are the helper's picture (still: mean difference below 4 per channel; clip, darker by the video's colour range: light and dark as in the picture at 99.5 % of its values): $(tr '\n' ' ' < $O/ph-compare.txt)" "awk '/^ph-still/ && \$3 < 4 {s=1} /^ph-clip/ && \$6 < 0.5 {c=1} END {exit !(s && c)}' $O/ph-compare.txt"
+chk "... its front camera (id 1): opens, its frames and JPEG are the picture as it is" "grep -q 'CAM opened 1' $O/ph-front.log && grep -qE 'CAM characteristics level 4 facing 0 ' $O/ph-front.log && grep -qE 'CAM preview results [0-9]+ .* $PH' $O/ph-front.log && ! grep -q 'CAM FAIL' $O/ph-front.log"
+chk "... each size a YUV_420_888 stream at 30 frames per second (its frames' times) and a JPEG with its Exif data" "( for z in 640x480 1280x720 1920x1080; do rate $O/ph-sizes.log \"CAM yuv \$z frames [0-9]+ fps @ .* $PH\" 29.5 30.4 && grep -qE \"CAM jpeg \$z bytes [0-9]+ decoded \$z .* exif orientation 6 size \$z date true\" $O/ph-sizes.log || exit 1; done )"
+chk "... back and front are one camera: an app that holds one is refused the other, the one it holds streams on" "grep -q 'CAM front error 2' $O/ph-both.log && grep -qE 'CAM back still open frames after [1-9][0-9]' $O/ph-both.log"
+chk "... the old camera API on it: preview frames, a picture, a clip" "grep -qE 'CAM cam1 preview frames [3-9][0-9] other autofocus' $O/ph-cam1.log && grep -qE 'CAM cam1 picture shutter 1 bytes [0-9]+ decoded [0-9]+x[0-9]+ ' $O/ph-cam1.log && grep -qE 'CAM cam1 recorded bytes [1-9][0-9]{4}' $O/ph-cam1.log && ! grep -q 'CAM FAIL' $O/ph-cam1.log"
+chk "a camera that comes while an app holds the placeholder takes its place: the app's device ends, the camera is cameras 0 and 1 (its size)" "held $O/ph-gone.log 'disconnected|error 4' '.*' && grep -q 'CAM ids later \[0, 1\]' $O/ph-gone.log && grep -q 'CAM id 0 facing 1 sizes \[640x480\]' $O/ph-real.log && grep -q 'CAM id 1 facing 0 sizes \[640x480\]' $O/ph-real.log && [ \$(grep -c 'CAM id ' $O/ph-real.log) = 2 ] && grep -aq 'ahl_camera: camera 0: AHL-raw' $O/hal-ph.log"
+chk "... it goes: the placeholder is cameras 0 and 1 again, the helper did not end" "grep -qE 'CAM id 0 facing 1 sizes $PS' $O/ph-back.log && grep -qE 'CAM id 1 facing 0 sizes $PS' $O/ph-back.log && [ \$(grep -c 'CAM id ' $O/ph-back.log) = 2 ] && ! grep -aqE 'Fatal signal|tombstone' $O/hal-ph.log"
+chk "the helper alone, without PipeWire: the placeholder at once as devices 0 (back) and 1 (front), 1920x1080, 1280x720 and 640x480 at 30/1" "grep -qx 'added 0 location 1 name AHL: no camera' $O/helper-en.txt && grep -qx 'ready 0 modes 1920x1080@30/1 1280x720@30/1 640x480@30/1' $O/helper-en.txt && grep -qx 'added 1 location 2 name AHL: no camera' $O/helper-en.txt && grep -qx 'rc 0' $O/helper-en.txt"
+chk "... its stream: 30 frames per second by their times, JPEG frames of the size" "grep -qE '^frames (5[89]|6[0-2]) fps (29\.[5-9]|30\.[0-4]) bytes [1-9]' $O/helper-en.txt && ffprobe -v error -show_entries stream=codec_name,width,height -of csv=p=0 $O/helper-en.jpg 2>&1 | grep -qx 'mjpeg,640,480'"
+chk "... its text in the desktop's language where a font of the machine has its letters (Japanese: $JA)" "grep -q \"the placeholder's text in $JA\" $O/helper-ja.txt && grep -qx 'rc 0' $O/helper-ja.txt"
+chk "... else in English (fontconfig with DejaVu Sans alone)" "grep -q \"the placeholder's text in English: no font of the desktop has the letters of ja\" $O/helper-latin.txt && grep -qE '^frames [1-9]' $O/helper-latin.txt"
 chk "the app lists the camera as two, ids 0 and 1 (the world started with it: the features camera, camera.front, camera.any and camera.external)" "grep -q 'CAM feature camera.any true ids \[0, 1\]' $G && grep -q 'CAM feature camera.external true' $O/list.log && grep -q 'CAM feature camera true' $O/list.log && grep -q 'CAM feature camera.front true' $O/list.log"
 chk "camera 0 faces back, camera 1 front, both with the test camera's size" "grep -q 'CAM id 0 facing 1 sizes \[640x480\]' $O/list.log && grep -q 'CAM id 1 facing 0 sizes \[640x480\]' $O/list.log"
 chk "... and so for the old camera API: index 0 back, index 1 front, each with recording profiles" "grep -q 'CAM index 0 facing 0 orientation 0 profile 480p true' $O/list.log && grep -q 'CAM index 1 facing 1 orientation 0 profile 480p true' $O/list.log"
 chk "its characteristics: the level of AOSP's external camera HAL, facing back, the test camera's size as JPEG and YUV_420_888" "grep -qE 'CAM characteristics level 4 facing 1 jpeg \[640x480.* yuv \[640x480' $G"
 chk "without the permission CAMERA the app opens no camera (CameraService's SecurityException)" "grep -qE 'CAM open without permission: SecurityException: .*cannot open camera \"0\" without camera permission' $O/denied.log && ! grep -q 'CAM FAIL' $O/denied.log"
 chk "the camera opens, a session with three outputs is configured" "grep -q 'CAM opened 0' $G && grep -q 'CAM session configured 3 outputs' $G"
-chk "the preview's frames arrive at the camera's rate with the test picture (YUV_420_888)" "grep -qE 'CAM preview results [0-9]+ \((2[0-9]|3[0-2])\.[0-9] fps\) image 640x480 .* pattern ok' $G"
+chk "the preview's frames arrive at the camera's rate with the test picture (YUV_420_888)" "rate $G 'CAM preview results [0-9]+ \(@ fps\) image 640x480 .* pattern ok' 20 32.9"
 chk "a JPEG still with the test picture" "grep -qE 'CAM jpeg [0-9]+ bytes image 640x480 .* decoded 640x480 bars 111 110 011 010 101 100 001 pattern ok' $G"
 ffprobe -v error -show_entries stream=codec_name,width,height -of csv=p=0 $O/still.jpg > $O/still.probe 2>&1
 chk "... a JPEG file (ffprobe)" "grep -q 'mjpeg,640,480' $O/still.probe"
@@ -213,7 +280,7 @@ import sys
 d = open(sys.argv[1], 'rb').read(); w, h = 640, 480
 print('clip frame bars ' + ' '.join(''.join('1' if v > 128 else '0' for v in d[(h // 4 * w + w * (2 * i + 1) // 14) * 3:][:3]) for i in range(7)))" $O/frame.rgb > $O/frame.txt 2>&1
 chk "... a frame of the clip has the test picture" "grep -q 'clip frame bars 111 110 011 010 101 100 001' $O/frame.txt"
-chk "every size of the camera as a YUV_420_888 stream at its rate and as a JPEG with its Exif data (orientation, size, date)" "grep -qE 'CAM yuv 640x480 frames [0-9]+ fps (2[0-9]|3[01])\.[0-9] .* pattern ok' $O/sizes.log && grep -qE 'CAM jpeg 640x480 bytes [0-9]+ decoded 640x480 .* exif orientation 6 size 640x480 date true pattern ok' $O/sizes.log"
+chk "every size of the camera as a YUV_420_888 stream at its rate and as a JPEG with its Exif data (orientation, size, date)" "rate $O/sizes.log 'CAM yuv 640x480 frames [0-9]+ fps @ .* pattern ok' 20 31.9 && grep -qE 'CAM jpeg 640x480 bytes [0-9]+ decoded 640x480 .* exif orientation 6 size 640x480 date true pattern ok' $O/sizes.log"
 chk "the recorder's clip with sound from the desktop's microphone (H.264 and AAC)" "grep -qE 'CAM recorded clip-av.mp4 640x480 in [0-9]+ ms bytes [1-9][0-9]+' $O/av.log && ffprobe -v error -show_entries stream=codec_name -of csv=p=0 $O/clip-av.mp4 2>&1 | tr '\\n' ' ' | grep -q 'h264 aac'"
 chk "the old camera API (android.hardware.Camera) on the camera: preview frames with the test picture, a picture, a clip" "grep -qE 'CAM cam1 preview frames [3-9][0-9] pattern ok' $O/cam1.log && grep -qE 'CAM cam1 picture shutter 1 bytes [0-9]+ decoded 640x480 .* pattern ok' $O/cam1.log && grep -qE 'CAM cam1 recorded bytes [1-9][0-9]{4}' $O/cam1.log && ! grep -q 'CAM FAIL' $O/cam1.log"
 F=$O/front.log
@@ -223,7 +290,7 @@ chk "the old camera API on the front camera (index 1): preview frames with the t
 chk "back and front are one camera, conflicting devices: an app that holds one is refused the other (onError ERROR_MAX_CAMERAS_IN_USE), the one it holds streams on" "grep -q 'CAM front error 2' $O/both.log && grep -qE 'CAM back still open frames after [1-9][0-9]' $O/both.log"
 chk "no camera extensions (none of a vendor)" "grep -q 'CAM extensions \[\]' $G"
 chk "no step of the run failed" "! grep -q 'CAM FAIL' $G"
-chk "a camera that goes while it is used: the app's device ends (no frame after but those in flight), the list is empty" "held $O/gone.log 'disconnected|error 4' '\\[\\]' && grep -qE 'CAM device (CameraAccessException|IllegalStateException)' $O/gone.log"
+chk "a camera that goes while it is used: the app's device ends (no frame after but those in flight), the placeholder takes its place" "held $O/gone.log 'disconnected|error 4' '\\[(0, 1)?\\]' && grep -qE 'CAM device (CameraAccessException|IllegalStateException)' $O/gone.log"
 chk "... and the camera that comes is listed" "grep -q 'CAM ids later \[0, 1\]' $O/gone.log"
 chk "a camera with Motion-JPEG frames (as USB cameras): preview and still with the test picture" "grep -qE 'CAM preview results [0-9]+ .* pattern ok' $O/mjpg.log && grep -qE 'CAM jpeg [0-9]+ bytes image 640x480 .* pattern ok' $O/mjpg.log && grep -aq 'streams 640x480 at 30/1 as Motion-JPEG' $O/hal.log"
 chk "a second process of the app, a service behind its activity, is refused the camera the activity's process holds (AOSP's rule by the clients' processes: CAMERA_IN_USE), the holder streams on" "grep -q 'CAM other .*CameraAccessException: CAMERA_IN_USE' $O/evict.log && grep -qE 'CAM held until the end frames after [1-9]' $O/evict.log"
@@ -234,7 +301,7 @@ chk "another app (another uid) in front opens the external camera (3) while the 
 chk "the desktop's default camera is the first: the user names the second, it is cameras 0 and 1, the one before the external camera 2" "grep -q 'ahl-two' $O/default-set.txt && grep -q 'CAM id 0 facing 1 sizes \[320x240\]' $O/default.log && grep -q 'CAM id 1 facing 0 sizes \[320x240\]' $O/default.log && grep -q 'CAM id 2 facing 2 sizes \[640x480\]' $O/default.log && [ \$(grep -c 'CAM id ' $O/default.log) = 3 ]"
 chk "... and the first again when the user names it" "grep -q 'CAM id 0 facing 1 sizes \[640x480\]' $O/default-back.log && grep -q 'CAM id 3 facing 2 sizes \[320x240\]' $O/default-back.log && [ \$(grep -c 'CAM id ' $O/default-back.log) = 3 ]"
 chk "the first camera goes: the second is cameras 0 and 1 now, back and front" "grep -q 'CAM id 0 facing 1 sizes \[320x240\]' $O/moved.log && grep -q 'CAM id 1 facing 0 sizes \[320x240\]' $O/moved.log && [ \$(grep -c 'CAM id ' $O/moved.log) = 2 ]"
-chk "no camera: the list is empty, the features stay (a device that takes external cameras)" "! grep -q 'CAM id ' $O/none.log && grep -q 'CAM feature camera.external true' $O/none.log && grep -q 'CAM done' $O/none.log"
+chk "no camera: the placeholder is cameras 0 and 1, the features stay" "grep -qE 'CAM id 0 facing 1 sizes $PS' $O/none.log && grep -qE 'CAM id 1 facing 0 sizes $PS' $O/none.log && [ \$(grep -c 'CAM id ' $O/none.log) = 2 ] && grep -q 'CAM feature camera true' $O/none.log && grep -q 'CAM done' $O/none.log"
 chk "the desktop's PipeWire restarts: the helper connects anew, the camera that comes then streams (preview and JPEG with the test picture)" "grep -aq 'PipeWire connected anew' $O/hal.log && grep -qE 'CAM preview results [0-9]+ .* pattern ok' $O/restarted.log && grep -qE 'CAM jpeg [0-9]+ bytes image 640x480 .* pattern ok' $O/restarted.log"
 python3 -I -c "
 import json, sys

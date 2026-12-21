@@ -12,7 +12,13 @@ import java.nio.file.Paths;
  * broker.dex, connected by RPC binder over Unix sockets (broker/device-world.sh, broker/box.sh am).
  */
 public final class D {
-    static void log(String s) { System.err.println("D " + s); }
+    /** «Verbose logs» (AHL Settings, ahl config logs; the starter's setting logs, AppConfig): every line. Off, the default:
+     *  broker.log, device.log and the HALs' logs only with warnings, errors and crashes, an app's log at most 2 MB. */
+    static volatile boolean verbose;
+    /** what the broker does: in verbose logs only */
+    static void log(String s) { if (verbose) System.err.println("D " + s); }
+    /** a warning or error, and the broker's start and end: in every log */
+    static void warn(String s) { System.err.println("D " + s); }
 
     static long rssKb() {
         try {
@@ -32,12 +38,49 @@ public final class D {
     /** Inside a Flatpak: sandboxes are portal sub-sandboxes (box.sh). */
     static final boolean FP = new java.io.File("/.flatpak-info").exists();
 
-    /** A log of the desktop's side (broker/layout.sh: AHL_LOG; an app's, a native service's), kept under 4 MB as logcat
-     *  keeps its buffers: a larger one becomes NAME.log.1 and that one NAME.log.2. */
+    /** A log of the desktop's side (broker/layout.sh: AHL_LOG; an app's, a native service's), for a writer: in verbose logs
+     *  kept under 4 MB as logcat keeps its buffers, a larger one becomes NAME.log.1 and that one NAME.log.2; otherwise
+     *  under 2 MB by keeping its newer half, NAME.log.1 stays the run before. */
     static java.io.File logFile(String name) {
-        java.io.File f = new java.io.File(System.getenv("AHL_LOG"), name + ".log");
-        if (f.length() > 4L << 20) { new java.io.File(f + ".1").renameTo(new java.io.File(f + ".2")); f.renameTo(new java.io.File(f + ".1")); }
+        java.io.File f = logPath(name);
+        if (f.length() <= logLimit()) return f;
+        if (verbose) { new java.io.File(f + ".1").renameTo(new java.io.File(f + ".2")); f.renameTo(new java.io.File(f + ".1")); }
+        else keepNewerHalf(f);
         return f;
+    }
+    /** liblog's line format (threadtime) with its level */
+    private static final java.util.regex.Pattern LEVEL = java.util.regex.Pattern.compile("^\\d\\d-\\d\\d \\S+ +\\d+ +\\d+ ([VDIWEF]) .*");
+
+    /** p's output (stdout and stderr) into the log NAME: in verbose logs every line, otherwise those of no level and
+     *  liblog's warnings, errors and fatal ones */
+    static void follow(java.lang.Process p, String name) {
+        Thread t = new Thread(() -> {
+            try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream(), java.nio.charset.StandardCharsets.UTF_8));
+                    java.io.FileOutputStream o = new java.io.FileOutputStream(logFile(name), true)) {
+                for (String l; (l = r.readLine()) != null; ) {
+                    java.util.regex.Matcher m = verbose ? null : LEVEL.matcher(l);
+                    if (m != null && m.matches() && "VDI".contains(m.group(1))) continue;
+                    o.write((l + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                }
+            } catch (java.io.IOException e) { warn("broker: log of " + name + ": " + e); }
+        }, "log " + name);
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /** The same log for a reader: never renamed here (an open writer would go on in the renamed file) */
+    static java.io.File logPath(String name) { return new java.io.File(System.getenv("AHL_LOG"), name + ".log"); }
+    static long logLimit() { return verbose ? 4L << 20 : 2L << 20; }
+
+    private static void keepNewerHalf(java.io.File f) {
+        java.io.File t = new java.io.File(f + ".new");
+        try (java.io.RandomAccessFile in = new java.io.RandomAccessFile(f, "r"); java.io.FileOutputStream out = new java.io.FileOutputStream(t)) {
+            in.seek(in.length() - logLimit() / 2);
+            in.readLine();   // from a line's start
+            byte[] b = new byte[1 << 16];
+            for (int n; (n = in.read(b)) > 0; ) out.write(b, 0, n);
+        } catch (java.io.IOException e) { t.delete(); return; }
+        t.renameTo(f);
     }
 
     /** AHL's native code of this process. app_process64 has started the runtime with all of libandroid_runtime. */
@@ -75,7 +118,7 @@ public final class D {
     static void connect(boolean threadPool) throws Throwable {
         long tc = System.nanoTime();
         IBinder root = Rpc.connect(SOCK, Process.SYSTEM_UID, threadPool);
-        if (root == null) throw new java.io.IOException("no session with the broker at " + SOCK + " (it does not serve, or refused this process)");
+        if (root == null) throw new java.io.IOException("no session with the broker at " + SOCK + " (it does not serve)");
         log("connected in " + (System.nanoTime() - tc) / 1000 + " us, root " + root.getInterfaceDescriptor()
                 + ", Process.myUid " + Process.myUid() + " myPid " + Process.myPid());
         brokerSm = android.os.IServiceManager.Stub.asInterface(root);
@@ -125,7 +168,7 @@ public final class D {
             // holds ActivityManager's singleton, every later caller blocks (a hang, not an end). As system_server, the broker
             // ends: logged, then killed; its sandbox ends with it (device-world.sh)
             Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
-                log("broker: FATAL EXCEPTION in thread " + t.getName() + ": " + android.util.Log.getStackTraceString(e));
+                warn("broker: FATAL EXCEPTION in thread " + t.getName() + ": " + android.util.Log.getStackTraceString(e));
                 android.os.Process.killProcess(android.os.Process.myPid());
                 System.exit(10);
             });
@@ -133,11 +176,12 @@ public final class D {
             Broker.run(a[1], t0);
             return;
         }
+        verbose = true;   // the shell client's log is the command's
         init();
         int rc = 1;
         try { connect(true); }   // the broker calls back (install/uninstall results)
         catch (Throwable t) {
-            log("shell: " + t);
+            warn("shell: " + t);
             System.exit(NONE);
         }
         try {

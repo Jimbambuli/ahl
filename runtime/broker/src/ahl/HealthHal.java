@@ -55,7 +55,7 @@ final class HealthHal extends IHealth.Stub {
     }
 
     private void follow() {
-        try { bus = Dbus.system(); } catch (Dbus.Error e) { D.log("broker: health: no system bus, no battery: " + e.getMessage()); return; }
+        try { bus = Dbus.system(); } catch (Dbus.Error e) { D.warn("broker: health: no system bus, no battery: " + e.getMessage()); return; }
         bus.subscribe(UPOWER, null, Dbus.PROPS, "PropertiesChanged", (p, i, m, a) -> changed());
         changed();
         bus.watch(UPOWER, false, present -> changed());   // UPower started or gone
@@ -94,7 +94,7 @@ final class HealthHal extends IHealth.Stub {
             long toFull = num(d.get("TimeToFull"));
             if (h.batteryStatus == BatteryManager.BATTERY_STATUS_CHARGING && toFull > 0) h.batteryChargeTimeToFullNowSeconds = toFull;
         } catch (Dbus.Error | RuntimeException e) {
-            D.log("broker: health: no UPower display device (" + e.getMessage() + "): mains power, no battery");
+            D.warn("broker: health: no UPower display device (" + e.getMessage() + "): mains power, no battery");
         }
         return h;
     }
@@ -116,7 +116,7 @@ final class HealthHal extends IHealth.Stub {
             try {
                 for (int i = 0; i < n; i++) {
                     try { callbacks.getBroadcastItem(i).healthInfoChanged(h); }
-                    catch (RemoteException e) { D.log("broker: health: a callback: " + e); }
+                    catch (RemoteException e) { D.warn("broker: health: a callback: " + e); }
                 }
             } finally { callbacks.finishBroadcast(); }
         }

@@ -103,7 +103,7 @@ final class DesktopStatusBar extends com.android.internal.statusbar.IStatusBar.S
             D.log("broker: toast of " + pkg + (toastId != null ? " as desktop notification " + toastId : " not shown: no desktop notification service"));
             // as ToastPresenter.show: the accessibility event of the text toast's view, then the app's callback
             try { new ToastPresenter(pc, am, nm, pkg).trySendAccessibilityEvent(ToastPresenter.getTextToastView(pc, text), pkg); }
-            catch (RuntimeException e) { D.log("broker: toast's accessibility event: " + e); }
+            catch (RuntimeException e) { D.warn("broker: toast's accessibility event: " + e); }
             if (callback != null) try { callback.onToastShown(); } catch (RemoteException e) { /* the app ended */ }
         });
     }
@@ -141,9 +141,11 @@ final class DesktopStatusBar extends com.android.internal.statusbar.IStatusBar.S
             x.putBoolean("credentialAllowed", credentialAllowed);
             x.putBoolean("requireConfirmation", requireConfirmation);
             x.putInt("userId", userId);
+            x.putLong("operationId", operationId);   // the device credential's token is for it (keystore's operation)
             x.putString("opPackageName", opPackageName);
             x.putLong("requestId", requestId);
             x.putParcelable("statusbar", promptBar);
+            x.putParcelable("desktopKey", DesktopKey.forPrompt(userId));   // the credential is the desktop's key: confirmed through it
             android.content.Intent i = new android.content.Intent().setComponent(PROMPT)
                     .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK).putExtras(x);
             int appUid = -1;
@@ -155,7 +157,7 @@ final class DesktopStatusBar extends com.android.internal.statusbar.IStatusBar.S
                 ctx.startActivityAsUser(i, UserHandle.CURRENT);
                 D.log("broker: biometric prompt of " + opPackageName + " (request " + requestId + "): the dialog started");
             } catch (RuntimeException e) {   // no dialog: as AuthController without a window manager
-                D.log("broker: biometric prompt of " + opPackageName + ": no dialog: " + e);
+                D.warn("broker: biometric prompt of " + opPackageName + ": no dialog: " + e);
                 DesktopTasks.systemStartFor(AppConfig.DESKTOP_FILES, -1);
                 promptId = -1;
                 try { sysuiReceiver.onDialogDismissed(android.hardware.biometrics.BiometricPrompt.DISMISSED_REASON_ERROR_NO_WM, null); }
@@ -183,7 +185,7 @@ final class DesktopStatusBar extends com.android.internal.statusbar.IStatusBar.S
         m.getData().putInt("vendorCode", vendorCode);
         m.getData().putString("message", message);
         if (promptDialog == null) { promptQueue.add(m); return; }
-        try { promptDialog.send(m); } catch (RemoteException e) { D.log("broker: biometric prompt: the dialog is gone: " + e); }
+        try { promptDialog.send(m); } catch (RemoteException e) { D.warn("broker: biometric prompt: the dialog is gone: " + e); }
     }
     /** the dialog's start (on the prompts' thread): its Messenger; the messages kept go to it; a dialog of an earlier request goes */
     private boolean promptConnected(android.os.Message m) {

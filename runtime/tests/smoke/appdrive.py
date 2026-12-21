@@ -22,6 +22,8 @@ usage: appdrive.py OUTDIR APPLOG HOOKS FAKEIN RESOURCECLASS ACTION...
   move:X,Y                 the desktop moves the app's newest window: its frame's top left to X, Y (KWin scripting)
   minimize:0|1             the desktop minimises (1) or shows the app's windows again
   maximize:0|1             the desktop maximises (1) or restores the app's windows
+  fullscreen:0|1           the desktop makes the app's windows fullscreen (1, as its window menu) or not
+  geo:                     GEO lines: every window of the app (caption, client area x y w h, keepAbove, layer, fullScreen)
   dragcolor:C1,C2[=>PAT]   a drag with the left button from the middle of color C1 (RRGGBB) to that of C2
   tdragcolor:C1,C2[=>PAT]  the same with a finger
   dragin:RC,X,Y[=>PAT]     a drag from the window of the other client RC (e.g. testdnd) to X, Y of the app's window (as fake's at)
@@ -148,7 +150,7 @@ def main():
     time.sleep(0.3)
     for a in sys.argv[6:]:
         kind, _, arg = a.partition(":")
-        arg, _, pat = arg.partition("=>") if kind in ("click", "dclick", "type", "notify-click", "tap", "tapxy", "scroll", "scale", "resize", "close", "clickcolor", "fake", "output", "dragin", "dragcolor", "tdragcolor") else (arg, "", "")
+        arg, _, pat = arg.partition("=>") if kind in ("click", "dclick", "type", "notify-click", "tap", "tapxy", "scroll", "scale", "resize", "close", "fullscreen", "clickcolor", "fake", "output", "dragin", "dragcolor", "tdragcolor") else (arg, "", "")
         since = log_len()
         if kind == "app":
             RC, LOG = arg, os.path.join(os.path.dirname(LOG), arg + ".log")
@@ -220,6 +222,21 @@ def main():
         elif kind == "maximize":   # 0|1: the desktop maximizes the app's windows (1) or restores them
             kwin_js('for (const w of workspace.windowList()) if (ours(w, "%s")) w.setMaximize(%s, %s);' % (RC, *(["true" if arg == "1" else "false"] * 2)))
             step(a, True)
+        elif kind == "fullscreen":   # 0|1: as the desktop's window menu (KWin: the window's fullScreen)
+            kwin_js('for (const w of workspace.windowList()) if (ours(w, "%s")) w.fullScreen = %s;' % (RC, "true" if arg == "1" else "false"))
+            step(a, not pat or wait_log(pat, since))
+        elif kind == "geo":
+            tag = "AHLGEO%d" % (nscript[0] + 1)
+            kwin_js('let s = "%s"; for (const w of workspace.windowList()) if (ours(w, "%s")) s += "|" + w.caption + ";" + w.clientGeometry.x + ";" '
+                    '+ w.clientGeometry.y + ";" + w.clientGeometry.width + ";" + w.clientGeometry.height + ";" + w.keepAbove + ";" + w.layer + ";" + w.fullScreen; '
+                    'callDBus("io.github.jimbambuli.ahl.drive", "/drive", "io.github.jimbambuli.ahl.Drive", "geo", s);' % (tag, RC))
+            got = None
+            for _ in range(60):
+                got = next((l for l in open(MON, errors="replace") if '"' + tag in l), None)
+                if got: break
+                time.sleep(0.05)
+            for g in (got.strip()[len('string "'):-1].split("|")[1:] if got else []): print("GEO " + g.replace(";", " "), flush=True)
+            step(a, bool(got))
         elif kind == "output":   # N: the desktop moves the app's windows to its output N (1, 2: gui.sh AHL_OUTPUT2)
             kwin_js('for (const w of workspace.windowList()) if (ours(w, "%s")) workspace.sendClientToScreen(w, workspace.screens.find(s => s.name == "Virtual-%d"));' % (RC, int(arg) - 1))
             step(a, not pat or wait_log(pat, since))

@@ -4,4 +4,11 @@
     <string name="media_projection_entry_app_permission_dialog_warning_entire_screen" msgid="5504288438067851086">"Apabila anda berkongsi seluruh skrin anda, apa-apa sahaja kandungan pada skrin anda boleh dilihat oleh <xliff:g id="APP_SEEKING_PERMISSION">%s</xliff:g>. Oleh hal yang demikian, berhati-hati dengan perkara seperti kata laluan, butiran pembayaran, mesej, foto dan audio serta video."</string>
     <string name="media_projection_entry_app_permission_dialog_continue_entire_screen" msgid="1850848182344377579">"Kongsi skrin"</string>
     <string name="fingerprint_dialog_touch_sensor" msgid="2817887108047658975">"Sentuh penderia cap jari"</string>
+    <string name="biometric_dialog_use_pin" msgid="8385294115283000709">"Gunakan PIN"</string>
+    <string name="biometric_dialog_use_pattern" msgid="2315593393167211194">"Gunakan corak"</string>
+    <string name="biometric_dialog_use_password" msgid="3445033859393474779">"Gunakan kata laluan"</string>
+    <string name="biometric_dialog_wrong_pin" msgid="1878539073972762803">"PIN salah"</string>
+    <string name="biometric_dialog_wrong_pattern" msgid="8954812279840889029">"Corak salah"</string>
+    <string name="biometric_dialog_wrong_password" msgid="69477929306843790">"Kata laluan salah"</string>
+    <string name="biometric_dialog_credential_too_many_attempts" msgid="3083141271737748716">"Terlalu banyak percubaan yang salah.\nCuba lagi dalam masa <xliff:g id="NUMBER">%d</xliff:g> saat."</string>
 </resources>

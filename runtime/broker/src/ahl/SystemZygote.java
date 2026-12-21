@@ -34,7 +34,7 @@ final class SystemZygote {
             for (;;) try {
                 android.net.LocalSocket c = srv.accept();
                 daemon("zygote-connection", () -> zygoteConnection(c, null));
-            } catch (java.io.IOException e) { D.log("system zygote: accept: " + e); return; }
+            } catch (java.io.IOException e) { D.warn("system zygote: accept: " + e); return; }
         });
     }
 
@@ -77,7 +77,7 @@ final class SystemZygote {
                 }
                 o.flush();
             }
-        } catch (java.io.IOException | RuntimeException e) { D.log("system zygote: connection: " + e); }
+        } catch (java.io.IOException | RuntimeException e) { D.warn("system zygote: connection: " + e); }
     }
 
     /** What confines an isolated process with this kernel (libahl_d_appzygote isolate(), jni/seal.h): "full: ..." or
@@ -120,12 +120,6 @@ final class SystemZygote {
                 if (child.app == null) throw new IllegalStateException("child zygote " + child.name + " not preloaded");
                 if (!android.os.Process.isIsolated(uid)) throw new IllegalArgumentException("uid " + uid + " is not isolated");
             }
-            // Not started: the WebView provider's relro file creator (relroRefused).
-            if (nice != null && nice.startsWith("WebViewLoader-")) {
-                relroRefused(nice);
-                D.log("system zygote: start of " + nice + " (uid " + uid + ") refused: no relro file here");
-                return -1;
-            }
             // an app's child zygote (startAppChild) forks in the sandbox it runs in; a renderer of the WebView zygote in its
             // app's (with the app's network)
             AppZygote z = child != null && child.z != null ? child.z.starting(child) : sandboxOf(pkg, inet || child != null && appInet(pkg));
@@ -135,7 +129,7 @@ final class SystemZygote {
                 z.started();   // its end is considered again (AppZygote.idle)
             }
         } catch (Throwable e) {
-            D.log("system zygote: start " + args + ": " + android.util.Log.getStackTraceString(e));
+            D.warn("system zygote: start " + args + ": " + android.util.Log.getStackTraceString(e));
             return -1;
         }
     }
@@ -166,6 +160,8 @@ final class SystemZygote {
         }
         z.forked.put(inner, new int[] {pid, uid});   // for its exit status (reportExits)
         AppLogs.forked(pid, pkg);
+        if (child == null) Splash.appStep(pkg, 3, "app process");
+        LogReaders.forked(pid, uid, inner);
         D.log("system zygote: " + nice + (child != null ? " isolated uid " + uid + " of " + pkg + " (code " + child.app.packageName + ")" : " uid " + uid)
                 + " seq " + seq + " forked by AOSP's " + (child != null && child.real != null ? "child zygote of the app" : "zygote") + " as pid " + inner + ", here " + pid + " (" + D.ms(t0) + " ms)");
         return pid;
@@ -189,24 +185,6 @@ final class SystemZygote {
         return SystemServices.ctx.getPackageManager().checkPermission(android.Manifest.permission.INTERNET, pkg) == android.content.pm.PackageManager.PERMISSION_GRANTED;
     }
 
-    /**
-     * The WebView provider's relro file creator (WebViewLibraryLoader.createRelroFile: an isolated process of the system,
-     * uid 1037) is not started. A relro file shares the provider's relocated pages between processes that load the library
-     * at the address one zygote reserved for it (WebViewFactory.prepareWebViewInZygote); here every app has a zygote of its
-     * own, each reserving at another address, so no app's pages would match the file. As the creator's crash handler does
-     * ("Proceeding without"), the update service is told it finished; else every app's WebViewFactory waits 1 s for it
-     * (WebViewUpdateServiceImpl2.waitForAndGetProvider). Apps then load the library without it, as AOSP does when the file
-     * is missing (WebViewLibraryLoader.loadNativeLibrary).
-     */
-    private static void relroRefused(String nice) {
-        daemon("relro-refused", () -> {
-            try {
-                android.webkit.IWebViewUpdateService.Stub.asInterface(android.os.ServiceManager.getService("webviewupdate")).notifyRelroCreationCompleted();
-                D.log("system zygote: " + nice + " not started, the WebView provider loads without a relro file");
-            } catch (android.os.RemoteException e) { D.log("system zygote: " + nice + ": " + e); }
-        });
-    }
-
     /** the package of the WebView provider WebViewUpdateService names, or null */
     private static String webViewProvider() {
         try {
@@ -214,7 +192,7 @@ final class SystemZygote {
                     android.os.ServiceManager.getService("webviewupdate")).getCurrentWebViewPackage();
             return pi == null ? null : pi.packageName;
         } catch (Throwable e) {
-            D.log("system zygote: WebView provider: " + e);
+            D.warn("system zygote: WebView provider: " + e);
             return null;
         }
     }
@@ -289,6 +267,7 @@ final class SystemZygote {
                         + child.name.substring(CHILD_DIR.length());
                 z.forked.put(inner, new int[] {pid, uid});   // its end, as the zygote's other children's (reportExits)
                 AppLogs.forked(pid, pkg);
+                LogReaders.forked(pid, uid, inner);
                 serveChild(child, inner);
                 D.log("system zygote: child zygote " + child.name + " of " + pkg + " uid " + uid + " forked by AOSP's zygote as pid " + inner + ", here " + pid);
                 return pid;
@@ -296,7 +275,7 @@ final class SystemZygote {
                 z.started();
             }
         } catch (Throwable e) {
-            D.log("system zygote: child zygote " + args + ": " + android.util.Log.getStackTraceString(e));
+            D.warn("system zygote: child zygote " + args + ": " + android.util.Log.getStackTraceString(e));
             return -1;
         }
     }
@@ -308,46 +287,22 @@ final class SystemZygote {
         // A package of the system's partitions (/system, /product, an APEX: the starter app, the WebView provider,
         // AOSP's PackageInstaller and PermissionController ...) starts from the zygote all of them share, in their
         // one sandbox (AppZygote.system); an installed app from its own.
-        // the code as PackageManagerService installed it (/data/app/~~X/PKG-Y), or none of the app's own: the provider's
-        // is on its partition, which every app's sandbox shows (box.sh appzygote)
-        // of every installed package of the uid: a shared user id (sharedUserId) has more than one, all in this sandbox
-        // with their code and data (box.sh appzygote: AHL_APP_CODE, AHL_APP_PACKAGES)
+        // the code of every installed package of the uid as PackageManagerService installed it (/data/app/~~X/PKG-Y; a shared
+        // user id, sharedUserId, has more than one, all in this sandbox with their data: box.sh appzygote, AHL_APP_PACKAGES),
+        // the zygote's (an update's is at another place); none of the app's own for the provider's, on its partition. Every
+        // sandbox shows all of /data/app (box.sh appzygote)
         String[] uidPkgs = installed ? installedOfUid(ai.uid) : null;
         StringBuilder codes = new StringBuilder();
         for (int k = 0; uidPkgs != null && k < uidPkgs.length; k++) {
             String dir = SystemServices.ctx.getPackageManager().getApplicationInfo(uidPkgs[k], 0).sourceDir;
             codes.append(k == 0 ? "" : " ").append(new java.io.File(dir).getParent().substring("/data/app/".length()));
         }
-        // and the code of each installed instrumentation of the app (another package): ActivityManagerService runs it in
-        // the app's process (startInstrumentation: the target's class loader has the instrumentation's APK), and only
-        // when both are signed alike (its check of the signatures); on a device every app reads an APK by its path
-        for (android.content.pm.InstrumentationInfo ii : installed
-                ? SystemServices.ctx.getPackageManager().queryInstrumentation(pkg, 0) : java.util.List.<android.content.pm.InstrumentationInfo>of()) {
-            if (ii.sourceDir == null || !ii.sourceDir.startsWith("/data/app/") || java.util.Arrays.asList(uidPkgs).contains(ii.packageName)
-                    || SystemServices.ctx.getPackageManager().checkSignatures(pkg, ii.packageName) < 0) continue;
-            String dir = new java.io.File(ii.sourceDir).getParent().substring("/data/app/".length());
-            if (!(" " + codes + " ").contains(" " + dir + " ")) codes.append(' ').append(dir);
-        }
         String code = installed ? codes.toString() : null;
-        // the overlays enabled for the packages of the uid (ApplicationInfo.overlayPaths, OverlayManagerService): the app's
-        // resources apply them in its process (ResourcesManager: the idmap in /data/resource-cache, the overlay's APK by
-        // its path), as on a device, where every app reads both; at the start of its sandbox (box.sh appzygote:
-        // AHL_APP_OVERLAYS), an overlay enabled later at its next one
-        StringBuilder ov = new StringBuilder();
-        for (int k = 0; uidPkgs != null && k < uidPkgs.length; k++) {
-            String[] op = SystemServices.ctx.getPackageManager().getApplicationInfo(uidPkgs[k], 0).overlayPaths;
-            if (op != null) for (String o : op) if (o != null && o.startsWith("/") && o.indexOf(' ') < 0 && !(" " + ov + " ").contains(" " + o + " ")) ov.append(ov.length() == 0 ? "" : " ").append(o);
-        }
-        final String overlays = installed && ov.length() > 0 ? ov.toString() : null;
         final String names = installed ? String.join(" ", uidPkgs) : null;
         final String p = pkg; final int u = ai.uid; final boolean n = inet;
         // the app's zygote dies with the thread that started it (its sandbox's parent-death signal): one that lives as
         // long as the broker, not this connection's
-        // a privileged or platform-signed app reads what a session staged by its path (AOSP's PackageInstaller:
-        // SessionInfo.getResolvedBaseApkPath; on a device SELinux gives priv_app and platform_app the staging
-        // directories, apk_tmp_file, and seInfo names those domains): its sandbox shows /data/app read only
-        final boolean staged = ai.seInfo != null && (ai.seInfo.startsWith("platform") || ai.seInfo.contains(":privapp"));
-        return LAUNCHER.submit(() -> installed ? AppZygote.of(p, u, code, names, n, staged, overlays) : AppZygote.system()).get();
+        return LAUNCHER.submit(() -> installed ? AppZygote.of(p, u, code, names, n) : AppZygote.system()).get();
     }
 
     /** the socket ZygoteProcess connects to for an app's child zygote (startAppChild), served here until the child zygote
@@ -406,7 +361,7 @@ final class SystemZygote {
             D.log("system zygote: child zygote " + child.name + " served here, placeholder pid " + pid);
             return pid;
         } catch (Throwable e) {
-            D.log("system zygote: child zygote " + args + ": " + android.util.Log.getStackTraceString(e));
+            D.warn("system zygote: child zygote " + args + ": " + android.util.Log.getStackTraceString(e));
             return -1;
         }
     }
@@ -444,31 +399,27 @@ final class SystemZygote {
         android.os.ParcelFileDescriptor dev;   // in a Flatpak: its /dev/socket, open (socket is below it)
         String isolated;   // the broker sockets of its isolated processes, one per uid (box.sh appzygote: /dev/socket/isolated)
         String smaps;      // the socket its processes hand over their smaps on (ProcessMemory), or null
+        String logdr;      // its logdr: its processes read their own log lines there (LogReaders), or null
         String jdwp;       // the JDWP control socket of a debuggable app's sandbox (Jdwp), else null
         int sandbox;       // the number of its sandbox for Rpc.serve: the app's uid, SYSTEM for the shared one
         String uids;       // the shared sandbox: the broker sockets of its uids, one per uid (/dev/socket/uid), else null
         private final java.util.Set<Integer> served = new java.util.HashSet<>();   // the uids with a socket in uids
-        String sdk;        // the Android version its app sees (AppConfig "sdk"), null: the system's
-        String overlays;   // the paths of the overlays enabled for its packages at its start (AHL_APP_OVERLAYS), null: none
         String packages;   // the installed packages of its uid (a shared user id: more than one), null: the shared sandbox
-        String code;       // the code directories below /data/app its sandbox shows (each package of the uid), null: none
+        String code;       // the code directories below /data/app of its app (each package of the uid), null: none
         final java.util.Map<Integer, int[]> forked = new java.util.concurrent.ConcurrentHashMap<>();   // pid there -> {pid here, the uid it was forked for}
         final java.util.Map<Integer, Runnable> childEnds = new java.util.concurrent.ConcurrentHashMap<>();   // an app's child zygote (pid there): what its end ends here
         android.net.LocalSocket exits;   // the zygote's reports of its children's ends (reportExits)
 
         /** inet: the app's processes are in init's group inet (ActivityManagerService's --setgroups has AID_INET for an app
-         *  with INTERNET): the network in its sandbox (box.sh appzygote); staged: it shows /data/app read only */
-        static synchronized AppZygote of(String pkg, int uid, String code, String packages, boolean inet, boolean staged, String overlays) throws Exception {
+         *  with INTERNET): the network in its sandbox (box.sh appzygote) */
+        static synchronized AppZygote of(String pkg, int uid, String code, String packages, boolean inet) throws Exception {
             AppZygote z = BY_UID.get(uid);
-            // the Android version is the zygote's (Build.VERSION, preloaded there): another one needs another zygote
-            // and it shows the code it was started with: an update's is at another place
-            if (z != null && z.process.isAlive() && java.util.Objects.equals(z.sdk, AppConfig.get(pkg, "sdk"))
-                    && java.util.Objects.equals(z.code, code)) return z.starting();
+            // it shows the code it was started with: an update's is at another place
+            if (z != null && z.process.isAlive() && java.util.Objects.equals(z.code, code)) return z.starting();
             removals();
             if (z != null && z.process.isAlive()) { z.process.destroyForcibly(); z.process.waitFor(); new java.io.File(z.socket).delete(); }
             if (z != null && z.exits != null) try { z.exits.close(); } catch (java.io.IOException e) { }
             z = new AppZygote();
-            z.sdk = AppConfig.sdk(pkg);
             z.code = code;
             z.sandbox = uid;
             // the sandbox's sockets serve the processes forked for their uid only (Rpc.forked): the app's socket not its
@@ -477,8 +428,7 @@ final class SystemZygote {
             Rpc.checked(uid);
             Broker.serveUid(uid);   // the app's way to the broker: its service manager
             z.packages = packages;
-            z.overlays = overlays;
-            z.launch(pkg, uid, code, inet, staged, null);
+            z.launch(pkg, uid, inet, null);
             D.log("system zygote: AOSP's zygote of " + pkg + " uid " + uid + ": its socket " + z.ready + " ms after its start");
             BY_UID.put(uid, z);
             return z.starting();
@@ -521,6 +471,7 @@ final class SystemZygote {
                 for (int u : served) Rpc.stop(uids + "/" + u);
                 for (String i : isolatedServed) Rpc.stop(i);
                 ProcessMemory.stop(smaps);
+                LogReaders.stop(logdr);
                 Jdwp.stop(jdwp);
                 for (Runnable r : childEnds.values()) r.run();
                 childEnds.clear();
@@ -609,7 +560,7 @@ final class SystemZygote {
                     android.content.pm.PackageManager.MATCH_DISABLED_COMPONENTS | android.content.pm.PackageManager.MATCH_UNINSTALLED_PACKAGES))
                 if (ai.sourceDir != null && !ai.sourceDir.startsWith("/data/app/")) names.append(ai.packageName).append('\n');
             java.nio.file.Files.write(list.toPath(), names.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            z.launch(SYSTEM_NAME, SYSTEM, null, true, true, list.getPath());
+            z.launch(SYSTEM_NAME, SYSTEM, true, list.getPath());
             D.log("system zygote: AOSP's zygote of the system's packages: its socket " + z.ready + " ms after its start");
             BY_UID.put(SYSTEM, z);
             return z.starting();
@@ -633,9 +584,10 @@ final class SystemZygote {
 
         /** starts the sandbox with the zygote (box.sh appzygote NAME UID SOCK) and waits for its socket; shared: the list
          *  of the shared sandbox' packages (a file), null for an app's own sandbox */
-        private void launch(String pkg, int uid, String code, boolean inet, boolean staged, String shared) throws Exception {
+        private void launch(String pkg, int uid, boolean inet, String shared) throws Exception {
             if (!SessionEnd.mayStart()) throw new java.io.IOException("the session ends: no sandbox for " + pkg);
             AppZygote z = this;
+            Splash.appStep(pkg, 2, "app sandbox");
             reportExits(pkg, z);
             z.isolated = Broker.sockDir + "/" + (shared != null ? pkg : String.valueOf(uid)) + ".iso";
             new java.io.File(z.isolated).mkdirs();
@@ -643,12 +595,12 @@ final class SystemZygote {
             z.smaps = ProcessMemory.serve(shared != null ? pkg : String.valueOf(uid));   // its processes' smaps
             ProcessBuilder pb = new ProcessBuilder("/bin/bash", System.getenv("AHL_B") + "/box.sh", "appzygote", pkg, String.valueOf(uid),
                     shared != null ? z.uids : Broker.sockDir + "/" + uid + ".sock");
-            if (code != null) pb.environment().put("AHL_APP_CODE", code); else pb.environment().remove("AHL_APP_CODE");
             if (packages != null) pb.environment().put("AHL_APP_PACKAGES", packages); else pb.environment().remove("AHL_APP_PACKAGES");
-            if (overlays != null) pb.environment().put("AHL_APP_OVERLAYS", overlays); else pb.environment().remove("AHL_APP_OVERLAYS");
             if (inet) pb.environment().put("AHL_APP_NET", "1"); else pb.environment().remove("AHL_APP_NET");
-            if (staged) pb.environment().put("AHL_APP_STAGED", "1"); else pb.environment().remove("AHL_APP_STAGED");
             if (z.smaps != null) pb.environment().put("AHL_APP_SMAPS", z.smaps); else pb.environment().remove("AHL_APP_SMAPS");
+            LogReaders.stop(z.logdr);
+            z.logdr = LogReaders.serve(shared != null ? pkg : String.valueOf(uid), shared != null ? -1 : uid);
+            if (z.logdr != null) pb.environment().put("AHL_APP_LOGDR", z.logdr); else pb.environment().remove("AHL_APP_LOGDR");
             // the debug way (Jdwp): only the sandbox of an app with android:debuggable has it, nothing else is loosened
             Jdwp.stop(z.jdwp);
             z.jdwp = shared == null && debuggable(packages) ? Jdwp.serve(String.valueOf(uid)) : null;
@@ -657,8 +609,6 @@ final class SystemZygote {
             // the SELinux domain seapp_contexts gives the app (Broker.appDomain): its view of the property area (box.sh)
             String domain = shared != null ? null : Broker.appDomain(uid);
             if (domain != null) pb.environment().put("AHL_APP_DOMAIN", domain); else pb.environment().remove("AHL_APP_DOMAIN");
-            if (z.sdk != null) { pb.environment().put("AHL_SDK", z.sdk); pb.environment().put("AHL_RELEASE", AppConfig.release(Integer.parseInt(z.sdk))); }
-            else { pb.environment().remove("AHL_SDK"); pb.environment().remove("AHL_RELEASE"); }
             pb.redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.appendTo(D.logFile(pkg)));
             long t0 = System.nanoTime();
             z.process = pb.start();
@@ -688,21 +638,22 @@ final class SystemZygote {
         /** AOSP's zygote reports each child's end (pid, uid, wait status) to system_server's socket
          *  /data/system/unsolzygotesocket (com_android_internal_os_Zygote.cpp sendSigChildStatus), from which
          *  ActivityManagerService records ApplicationExitInfo. In the app's sandbox that path is a socket of the broker
-         *  (the app's /data: AHL_APPS/PKG/root); the report goes on to system_server's socket with the pid AMS knows and
+         *  (the app's /data: AHL_APPS/PKG/root, of a shared user id's packages AHL_APPS/uid-UID/root); the report goes on to system_server's socket with the pid AMS knows and
          *  the uid AMS started the process with (AppExitInfoTracker finds the record by both). The zygote names the uid the
          *  kernel has for the child (SIGCHLD's si_uid), which is the Android uid only where the sandbox maps it: not in
          *  the shared sandbox of the system's packages (one uid mapped), for an isolated process (the app's) or in a portal
          *  sub-sandbox (none mapped) (AHL 8.3 §5: the uid emulation is the broker's). The sandbox has its own pid
          *  namespace: a pid not forked for AMS by this zygote is dropped. */
         private static void reportExits(String pkg, AppZygote z) {
-            java.io.File dir = new java.io.File(System.getenv("AHL_APPS"), pkg + "/root/system");
+            String sandboxDir = z.packages != null && z.packages.indexOf(' ') >= 0 ? "uid-" + z.sandbox : pkg;   // box.sh appzygote's
+            java.io.File dir = new java.io.File(System.getenv("AHL_APPS"), sandboxDir + "/root/system");
             android.net.LocalSocket s = new android.net.LocalSocket(android.net.LocalSocket.SOCKET_DGRAM);
             try (android.os.ParcelFileDescriptor d = (dir.mkdirs() || dir.isDirectory()) ? android.os.ParcelFileDescriptor.open(dir, android.os.ParcelFileDescriptor.MODE_READ_ONLY) : null) {
                 if (d == null) throw new java.io.IOException(dir + ": no directory");
                 String path = "/proc/self/fd/" + d.getFd() + "/unsolzygotesocket";   // a short path for the socket (108 bytes)
                 new java.io.File(path).delete();
                 s.bind(new android.net.LocalSocketAddress(path, android.net.LocalSocketAddress.Namespace.FILESYSTEM));
-            } catch (java.io.IOException e) { D.log("system zygote: ends of " + pkg + "'s processes not reported: " + e); return; }
+            } catch (java.io.IOException e) { D.warn("system zygote: ends of " + pkg + "'s processes not reported: " + e); return; }
             z.exits = s;
             Thread t = new Thread(() -> {
                 byte[] b = new byte[16];   // UnsolicitedZygoteMessageSigChld: type, pid, uid, status (native ints)
@@ -724,7 +675,7 @@ final class SystemZygote {
                         m.putInt(4, here[0]);
                         m.putInt(8, here[1]);
                         try { out.getOutputStream().write(b); }
-                        catch (java.io.IOException e) { D.log("system zygote: end of pid " + here[0] + " not reported: " + e); }
+                        catch (java.io.IOException e) { D.warn("system zygote: end of pid " + here[0] + " not reported: " + e); }
                     }
                 } catch (java.io.IOException e) { /* its zygote was replaced, or no socket of system_server */ }
             }, "zygote ends " + pkg);

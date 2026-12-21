@@ -53,7 +53,7 @@ setsid nice -n 19 "${SB[@]}" bash -c 'bash /app/ahl/broker/device-world.sh & w=$
   env -i /system/bin/logcat -b all > '$O'/logcat.txt 2>&1 &
   for i in $(seq '$(( ${AHL_PART_LIMIT:-180} * 10 ))'); do [ -e '$O'/done ] && break; kill -0 $w || break; sleep 0.1; done
   kill $w; wait $w' > $O/broker.log 2>&1 & BW=$!
-for i in $(seq 1200); do grep -q 'broker: serving /' $O/broker.log && break; kill -0 $BW 2>/dev/null || break; sleep 0.1; done
+. $(dirname $(readlink -f $0))/serving.sh; await_serving $O/broker.log $BW
 export AHL_B=$B; . $B/layout.sh; ahl_layout $H
 sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS
 shell() { timeout 120 bash $B/box.sh am cmd "$@"; }    # the shell's own commands (config, start)
@@ -119,10 +119,12 @@ if [ -n "$HF" ] && [ -n "$HD" ]; then
   # spectacle -p included: there the bridge's and the broker's lines only)
   input "${a[@]}" sleep 400
   waitfor "hwc3-wayland: an app's drag that went to the desktop: its shadow [0-9]+x[0-9]+ its drag icon" 10
-  shot held; python3 -I -c 'import sys; from PIL import Image
+  for i in $(seq 30); do   # until the compositor shows the icon (Mutter: its screen cast)
+    shot held; python3 -I -c 'import sys; from PIL import Image
 im = Image.open(sys.argv[1]).convert("RGB"); x0, y0, w, h = map(int, sys.argv[2:6]); px = im.load()
 print("icon pixels", sum(1 for x in range(x0, x0 + w) for y in range(y0, y0 + h) if px[x, y][0] > 150 and px[x, y][1] < 90 and px[x, y][2] > 60))' \
-    $O/shot-held.png $XD $YD $WD $HD > $O/icon.txt 2>&1
+      $O/shot-held.png $XD $YD $WD $HD > $O/icon.txt 2>&1
+    [ $C = kwin ] || [ "$(awk '{print $3}' $O/icon.txt)" -ge 200 ] 2>/dev/null && break; sleep 0.2; done
   input btn 272 0 sleep 400
 fi
 dwait 'testdnd .* received flung-R6c|testdnd .* received flung-W10' 5; waitfor 'WINT drag ended Main result' 10 $((NE + 1))

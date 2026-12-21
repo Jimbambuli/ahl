@@ -1,6 +1,6 @@
 /* Mount points for processes that cannot bind (LD_PRELOAD in libahlprio.so, in libahl_d_prio.so for the broker and the
  * native services, libahl_d_path.so after libahl_d_appzygote.so for the system's packages in a portal sub-sandbox). Android's shared storage is /storage/emulated/0 with its folders; here it is a directory of the runtime
- * and, in it, the desktop's folders (Download, Pictures, ...), which the sandboxes (bwrap natively, the portal in a Flatpak)
+ * and, in it, the desktop's folders (Download, Documents, Pictures, Music, Movies), which the sandboxes (bwrap natively, the portal in a Flatpak)
  * can only show at their own paths. /storage/emulated and those folders are therefore symlinks (device-world.sh), as are the device
  * world's partitions and /data in the broker's sandbox (device-world.sh: /system, /vendor, /product, /apex, ...). AOSP code
  * that checks paths (MediaProvider: only /storage/...; ExternalStorageProvider, StorageManager, the PackageManager:
@@ -31,7 +31,7 @@
 #include <sys/syscall.h>
 #include <unistd.h>
 
-#define MAXMAP 16
+#define MAXMAP 32   /* the broker: 13 service mount points and the desktop's five folders */
 static struct { char* android; size_t al; char* real; size_t rl; } map[MAXMAP];
 static int32_t nmap = 0;
 static char* (*libc_realpath)(const char*, char*);   /* the C library's, resolved at load (no dlsym later: libahl_d_appzygote) */
@@ -48,7 +48,7 @@ __attribute__((constructor)) static void load(void) {
             char* eq = strchr(tok, '=');
             if (eq == NULL || tok[0] != '/' || eq[1] != '/') continue;
             if (n == MAXMAP) {
-                static const char m[] = "ahlpath: AHL_PATHS has more mount points than the table's 16, ignored: ";
+                static const char m[] = "ahlpath: AHL_PATHS has more mount points than the table's 32, ignored: ";
                 (void) !write(2, m, sizeof m - 1); (void) !write(2, tok, strlen(tok)); (void) !write(2, "\n", 1);
                 continue;
             }

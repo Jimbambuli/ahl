@@ -596,14 +596,19 @@ public class Main extends Activity {
         // 0. devices (audio ports of the sound server): what is there, then one plugged in and out (sys.sh, pactl) through an AudioDeviceCallback
         log("audio devices out " + devs(am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) + " in " + devs(am.getDevices(AudioManager.GET_DEVICES_INPUTS)));
         log("audio devices for media " + devs(am.getAudioDevicesForAttributes(attrs).toArray(new android.media.AudioDeviceInfo[0])));   // where the policy routes it
-        final java.util.concurrent.CountDownLatch plugged = new java.util.concurrent.CountDownLatch(1), unplugged = new java.util.concurrent.CountDownLatch(1);
+        final java.util.concurrent.CountDownLatch there = new java.util.concurrent.CountDownLatch(1), plugged = new java.util.concurrent.CountDownLatch(1),
+                unplugged = new java.util.concurrent.CountDownLatch(1);
         android.os.HandlerThread cbt = new android.os.HandlerThread("devcb"); cbt.start();
         android.media.AudioDeviceCallback cb = new android.media.AudioDeviceCallback() {
-            @Override public void onAudioDevicesAdded(android.media.AudioDeviceInfo[] d) { log("audio devcb added " + devs(d)); if (plugged.getCount() == 1 && unplugged.getCount() == 1 && d.length == 1) plugged.countDown(); }
+            @Override public void onAudioDevicesAdded(android.media.AudioDeviceInfo[] d) {
+                log("audio devcb added " + devs(d));
+                if (there.getCount() == 1) there.countDown();
+                else if (plugged.getCount() == 1 && unplugged.getCount() == 1 && d.length == 1) plugged.countDown();
+            }
             @Override public void onAudioDevicesRemoved(android.media.AudioDeviceInfo[] d) { log("audio devcb removed " + devs(d)); unplugged.countDown(); }
         };
         am.registerAudioDeviceCallback(cb, new android.os.Handler(cbt.getLooper()));
-        SystemClock.sleep(300);   // the first onAudioDevicesAdded (all devices) before the plug
+        there.await(10, java.util.concurrent.TimeUnit.SECONDS);   // the first onAudioDevicesAdded (all devices) before the plug
         log("audio devcb registered");
         log("audio devcb plug " + plugged.await(10, java.util.concurrent.TimeUnit.SECONDS) + " unplug " + unplugged.await(10, java.util.concurrent.TimeUnit.SECONDS));
         am.unregisterAudioDeviceCallback(cb); cbt.quitSafely();
@@ -634,8 +639,10 @@ public class Main extends Activity {
         };
         c.registerReceiver(scoRcv, new android.content.IntentFilter(AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED), null, new android.os.Handler(rt.getLooper()), Context.RECEIVER_EXPORTED);
         am.startBluetoothSco();
-        boolean scoDone = scoEnd.await(5, java.util.concurrent.TimeUnit.SECONDS);
+        boolean scoDone = scoEnd.await(10, java.util.concurrent.TimeUnit.SECONDS);
         am.stopBluetoothSco();
+        // while the request stands AudioDeviceBroker tries again after a failure (CONNECTING anew): its end DISCONNECTED too
+        for (int i = 0; i < 100 && !sco.isEmpty() && sco.get(sco.size() - 1) != AudioManager.SCO_AUDIO_STATE_DISCONNECTED; i++) SystemClock.sleep(100);
         c.unregisterReceiver(scoRcv); rt.quitSafely();
         log("audio sco states " + sco + " done " + scoDone + " on " + am.isBluetoothScoOn() + " before " + scoSticky);
         log("audio vibrate ringer " + am.getVibrateSetting(AudioManager.VIBRATE_TYPE_RINGER) + " should " + am.shouldVibrate(AudioManager.VIBRATE_TYPE_RINGER)

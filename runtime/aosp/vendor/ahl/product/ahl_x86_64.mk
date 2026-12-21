@@ -62,7 +62,14 @@ PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.software.freeform_window_management.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.software.freeform_window_management.xml \
     vendor/ahl/product/ahl_x86_64/ahl_desktop.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/ahl_desktop.xml
 
-# Touch emulation (android.hardware.faketouch, no touch screen): the desktop's pointer drives the world's touch screen device
+# Picture-in-picture (android.software.picture_in_picture), as AOSP's PC device declares it: an activity in it is a small
+# window of the desktop above the others (ahl.DesktopTasks places the pinned task as WMShell's PiP does, the bridge shows it,
+# WindowBar draws Android's controls of it)
+PRODUCT_COPY_FILES += \
+    frameworks/native/data/etc/android.software.picture_in_picture.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.software.picture_in_picture.xml
+
+# Touch emulation (android.hardware.faketouch; android.hardware.touchscreen only where the desktop's seat has touch at the
+# world's start: device-world.sh): the desktop's pointer drives the world's touch screen device
 # (the EventHub source), as the feature's file describes a device with an indirect pointing device. WindowManagerService
 # then reports a touch or faketouch device (isTouchOrFaketouchDevice), which accessibility services need to perform
 # gestures (AccessibilityServiceConnection.dispatchGesture: MotionEventInjector)
@@ -89,10 +96,12 @@ PRODUCT_COPY_FILES += \
 
 # Cameras (AHL 8.3 §8): the desktop's, which come and go as external cameras do (AOSP's external camera HAL). A device that
 # takes external cameras declares it so, with or without one connected (android.hardware.camera.external.xml: the features
-# camera.external and camera.any). The features of a camera on the back and on the front are the world's at its start, if
-# the desktop has a camera then (broker/device-world.sh).
+# camera.external and camera.any). camera and camera.front on every desktop, the placeholder without a camera: Play
+# implies them from CAMERA (named deviation, round R33, vendor/ahl/hal/README.md)
 PRODUCT_COPY_FILES += \
-    frameworks/native/data/etc/android.hardware.camera.external.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.camera.external.xml
+    frameworks/native/data/etc/android.hardware.camera.external.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.camera.external.xml \
+    frameworks/native/data/etc/android.hardware.camera.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.camera.xml \
+    frameworks/native/data/etc/android.hardware.camera.front.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.camera.front.xml
 
 # The desktop's values of aconfig flags (vendor/ahl/release: WindowManager's fallback transition player, since no SystemUI
 # registers one), a release configuration map of the product's as the car products add theirs (car_system.mk)
@@ -112,8 +121,9 @@ PRODUCT_ENFORCE_RRO_EXCLUDED_OVERLAYS += vendor/ahl/product/overlay
 
 # The software features of the desktop's services, as AOSP's PC device declares them (pc_core_hardware.xml) and a handheld
 # (handheld_core_hardware.xml): SystemServer starts AppWidgetService, AutofillManagerService, CompanionDeviceManagerService
-# and CredentialManagerService only with them
+# and CredentialManagerService only with them; LockSettingsService takes a credential only with the secure lock screen
 PRODUCT_COPY_FILES += \
+    frameworks/native/data/etc/android.software.secure_lock_screen.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.software.secure_lock_screen.xml \
     frameworks/native/data/etc/android.software.app_widgets.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.software.app_widgets.xml \
     frameworks/native/data/etc/android.software.autofill.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.software.autofill.xml \
     frameworks/native/data/etc/android.software.companion_device_setup.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.software.companion_device_setup.xml \
@@ -161,6 +171,11 @@ PRODUCT_VENDOR_PROPERTIES += \
 # system at its start for one that is not named (AppIdPermissionPolicy.onSystemReady; CTS PrivappPermissionsTest)
 PRODUCT_VENDOR_PROPERTIES += \
     ro.control_privapp_permissions=enforce
+# SDR video (SMPTE 170M transfer) shown as sRGB, as Pixel devices set it (device/google/gs101 device.mk): the desktop shows a
+# YCbCr layer it composes with its matrix and range alone, and SurfaceFlinger's RenderEngine converted the same video's
+# transfer for its client target, which lifted the dark greys (16 -> 32, 32 -> 47; part media's bars)
+PRODUCT_VENDOR_PROPERTIES += \
+    debug.sf.treat_170m_as_sRGB=1
 # the device's heap sizes (as phone-xhdpi-*-dalvik-heap.mk set them on a device)
 PRODUCT_VENDOR_PROPERTIES += \
     dalvik.vm.heapstartsize=8m \

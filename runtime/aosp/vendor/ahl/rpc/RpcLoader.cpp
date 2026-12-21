@@ -59,9 +59,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/epoll.h>
+#include <sys/mman.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/statfs.h>
+#include <sys/statvfs.h>
+#include <sys/time.h>
 #include <sys/un.h>
 #include <unistd.h>
 #include <chrono>
@@ -470,6 +473,163 @@ pid_t forwardedPid(pid_t callerPid, pid_t receiverPid) {
     return inner > 0 && inner != callerPid ? inner : 0;
 }
 
+// RpcSession::setFileDescriptorFilter (frameworks-native-0051), AHL 8.3 §15: a read-only descriptor of a regular file that
+// goes to an app's process (an app sandbox, its isolated processes included) and is not its own uid group's stays read only
+// there. Every process of the world has one kernel uid, so owner and mode bits do not keep it read only: opened again by
+// /proc/self/fd/N it would be writable. In this order: unchanged where its mount is read only or it is a memfd sealed for
+// writing; else the reader's descriptor of the same file (box.sh reader: a view of the storage and the apps' data that is
+// read only, same st_dev and st_ino); else a private copy, sealed (a memfd up to kCopyMax, above a file of the copies'
+// directory the reader opens, then removed). Nothing is decided about who may read what: that was the sender's.
+constexpr off_t kCopyMax = 64 << 20;
+std::mutex gReaderMutex;
+int32_t gReader = -1;   // with gReaderMutex: the connection to the reader
+
+// the reader's descriptor of the file of fd (path as /proc/self/fd shows it), or -errno
+int32_t askReader(int32_t fd, const char* path, int32_t flags) {
+    const char* sock = getenv("AHL_READER");
+    if (sock == nullptr) return -ENOENT;
+    std::lock_guard<std::mutex> l(gReaderMutex);
+    for (int32_t attempt = 0; attempt < 2; attempt++) {
+        if (gReader < 0) {
+            int32_t s = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0);
+            sockaddr_un a = {};
+            a.sun_family = AF_UNIX;
+            strlcpy(a.sun_path, sock, sizeof a.sun_path);
+            const timeval t = {2, 0};   // a reader that hangs costs a call no more
+            if (s < 0 || setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &t, sizeof t) != 0 ||
+                connect(s, reinterpret_cast<sockaddr*>(&a), sizeof a) != 0) {
+                const int32_t e = errno;
+                if (s >= 0) close(s);
+                return -e;
+            }
+            gReader = s;
+        }
+        char c[CMSG_SPACE(sizeof(int32_t))] = {};
+        iovec out[2] = {{&flags, sizeof flags}, {const_cast<char*>(path), strlen(path)}};
+        msghdr m = {};
+        m.msg_iov = out;
+        m.msg_iovlen = 2;
+        m.msg_control = c;
+        m.msg_controllen = sizeof c;
+        cmsghdr* h = CMSG_FIRSTHDR(&m);
+        h->cmsg_level = SOL_SOCKET;
+        h->cmsg_type = SCM_RIGHTS;
+        h->cmsg_len = CMSG_LEN(sizeof(int32_t));
+        memcpy(CMSG_DATA(h), &fd, sizeof fd);
+        int32_t err = 0;
+        iovec in{&err, sizeof err};
+        char ci[CMSG_SPACE(sizeof(int32_t))] = {};
+        msghdr r = {};
+        r.msg_iov = &in;
+        r.msg_iovlen = 1;
+        r.msg_control = ci;
+        r.msg_controllen = sizeof ci;
+        if (sendmsg(gReader, &m, MSG_NOSIGNAL) < 0 || recvmsg(gReader, &r, MSG_CMSG_CLOEXEC) != static_cast<ssize_t>(sizeof err)) {
+            close(gReader);   // the reader started anew, or gone: one new connection
+            gReader = -1;
+            continue;
+        }
+        int32_t got = -1;
+        cmsghdr* g = CMSG_FIRSTHDR(&r);
+        if (g != nullptr && g->cmsg_type == SCM_RIGHTS && g->cmsg_len == CMSG_LEN(sizeof(int32_t))) memcpy(&got, CMSG_DATA(g), sizeof got);
+        if (got >= 0 && err == 0) return got;
+        if (got >= 0) close(got);
+        return -(err != 0 ? err : EIO);
+    }
+    return -EIO;
+}
+
+// fd's file, the same and read only: the descriptor (fd's, as the reader's) or -errno
+int32_t sameReadOnly(int32_t fd, int32_t got) {
+    if (got < 0) return got;
+    struct stat a, b;
+    struct statvfs v;
+    if (got >= 0 && fstat(fd, &a) == 0 && fstat(got, &b) == 0 && fstatvfs(got, &v) == 0 && a.st_dev == b.st_dev &&
+        a.st_ino == b.st_ino && (v.f_flag & ST_RDONLY) != 0) {
+        return got;
+    }
+    close(got);
+    return -EXDEV;
+}
+
+// a private copy of fd's content (size bytes), sealed, read only: the descriptor or -errno
+int32_t privateCopy(int32_t fd, off_t size) {
+    char buf[65536];
+    if (size <= kCopyMax) {
+        int32_t m = memfd_create("ahl-copy", MFD_CLOEXEC | MFD_ALLOW_SEALING);
+        if (m < 0) return -errno;
+        for (off_t at = 0;;) {
+            const ssize_t n = pread(fd, buf, sizeof buf, at);   // pread: the sender's offset stays
+            if (n < 0 && errno == EINTR) continue;
+            if (n < 0 || (n > 0 && write(m, buf, n) != n)) { const int32_t e = errno; close(m); return -e; }
+            if (n == 0) break;
+            at += n;
+        }
+        int32_t r = -EIO;
+        if (fcntl(m, F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_WRITE | F_SEAL_SEAL) == 0) {
+            const std::string p = "/proc/self/fd/" + std::to_string(m);
+            r = open(p.c_str(), O_RDONLY | O_CLOEXEC);
+            if (r < 0) r = -errno;
+        } else {
+            r = -errno;
+        }
+        close(m);
+        return r;
+    }
+    const char* dir = getenv("AHL_READER_COPIES");
+    if (dir == nullptr) return -ENOENT;
+    char p[PATH_MAX];
+    snprintf(p, sizeof p, "%s/copy-%d-XXXXXX", dir, getpid());
+    int32_t c = mkostemp(p, O_CLOEXEC);
+    if (c < 0) return -errno;
+    int32_t r = 0;
+    for (off_t at = 0;;) {
+        const ssize_t n = pread(fd, buf, sizeof buf, at);
+        if (n < 0 && errno == EINTR) continue;
+        if (n < 0 || (n > 0 && write(c, buf, n) != n)) { r = -errno; break; }
+        if (n == 0) break;
+        at += n;
+    }
+    if (r == 0) r = sameReadOnly(c, askReader(c, p, 0));
+    unlink(p);
+    close(c);
+    return r;
+}
+
+int fdFilter(int fd, pid_t receiverPid, uid_t receiverUid, pid_t senderPid, uid_t senderUid) {
+    {
+        std::lock_guard<std::mutex> l(gServersMutex);
+        auto receiver = gPeers.find(receiverPid);
+        // a native service (0), the system's packages (SystemZygote.SYSTEM, 1): not an app
+        if (receiver == gPeers.end() || receiver->second.sandbox <= 1) return fd;
+        auto sender = senderPid > 0 ? gPeers.find(senderPid) : gPeers.end();
+        if (sender != gPeers.end() && sender->second.sandbox == receiver->second.sandbox && senderUid == receiverUid) return fd;
+    }
+    const int32_t flags = fcntl(fd, F_GETFL);
+    struct stat st;
+    struct statfs fs;
+    if (flags < 0 || fstat(fd, &st) != 0 || fstatfs(fd, &fs) != 0) return fd;   // not sent anyway
+    if (!S_ISREG(st.st_mode) || fs.f_type == ANON_INODE_FS_MAGIC || fs.f_type == DMA_BUF_MAGIC) return fd;
+    const bool path = (flags & O_PATH) != 0;
+    if ((flags & O_ACCMODE) != O_RDONLY && !path) return fd;   // handed on for writing: it may
+    if ((fs.f_flags & ST_RDONLY) != 0) return fd;
+    const int32_t seals = fcntl(fd, F_GET_SEALS);
+    if (seals > 0 && (seals & (F_SEAL_WRITE | F_SEAL_FUTURE_WRITE)) != 0) return fd;
+    char l[PATH_MAX];
+    const std::string proc = "/proc/self/fd/" + std::to_string(fd);
+    const ssize_t n = readlink(proc.c_str(), l, sizeof l - 1);
+    l[n > 0 ? n : 0] = 0;
+    int32_t r = -ENOENT;
+    if (l[0] == '/') {
+        r = sameReadOnly(fd, askReader(fd, l, path ? O_PATH : 0));
+    }
+    if (r >= 0) return r;
+    const int32_t c = path ? -EACCES : privateCopy(fd, st.st_size);
+    LOG(INFO) << "rpc: a read-only descriptor of " << l << " for pid " << receiverPid << ": not the reader's ("
+              << strerror(-r) << "), " << (c >= 0 ? std::string("a private copy") : std::string("not handed on: ") + strerror(-c));
+    return c;
+}
+
 jint rpcInnerPid(JNIEnv*, jclass, jint pid) { return innermostPid(static_cast<pid_t>(pid)); }
 
 jstring rpcRaise(JNIEnv* env, jclass, jint pid, jint tid, jint prio) {
@@ -541,9 +701,39 @@ jstring rpcExecDomain(JNIEnv* env, jclass, jstring path) {
     return r;
 }
 
+// Root object of a refused session: servicemanager's answers to a caller its SELinux policy denies (ServiceManager.cpp)
+class DeniedServiceManager : public os::BnServiceManager {
+public:
+    binder::Status getService(const std::string&, sp<IBinder>* out) override { *out = nullptr; return binder::Status::ok(); }
+    binder::Status checkService(const std::string&, sp<IBinder>* out) override { *out = nullptr; return binder::Status::ok(); }
+    binder::Status getService2(const std::string&, os::Service* out) override { return none(out); }
+    binder::Status checkService2(const std::string&, os::Service* out) override { return none(out); }
+    binder::Status addService(const std::string&, const sp<IBinder>&, bool, int32_t) override { return denied(); }
+    binder::Status listServices(int32_t, std::vector<std::string>*) override { return denied(); }
+    binder::Status registerForNotifications(const std::string&, const sp<os::IServiceCallback>&) override { return denied(); }
+    binder::Status unregisterForNotifications(const std::string&, const sp<os::IServiceCallback>&) override { return denied(); }
+    binder::Status isDeclared(const std::string&, bool*) override { return denied(); }
+    binder::Status getDeclaredInstances(const std::string&, std::vector<std::string>*) override { return denied(); }
+    binder::Status updatableViaApex(const std::string&, std::optional<std::string>*) override { return denied(); }
+    binder::Status getUpdatableNames(const std::string&, std::vector<std::string>*) override { return denied(); }
+    binder::Status getConnectionInfo(const std::string&, std::optional<os::ConnectionInfo>*) override { return denied(); }
+    binder::Status registerClientCallback(const std::string&, const sp<IBinder>&, const sp<os::IClientCallback>&) override { return denied(); }
+    binder::Status tryUnregisterService(const std::string&, const sp<IBinder>&) override { return denied(); }
+    binder::Status getServiceDebugInfo(std::vector<os::ServiceDebugInfo>*) override { return denied(); }
+    binder::Status checkServiceAccess(const CallerContext&, const std::string&, const std::string&, bool*) override { return denied(); }
+
+private:
+    static binder::Status none(os::Service* out) {
+        *out = os::Service::make<os::Service::Tag::serviceWithMetadata>(os::ServiceWithMetadata{});
+        return binder::Status::ok();
+    }
+    static binder::Status denied() { return binder::Status::fromExceptionCode(binder::Status::EX_SECURITY, "SELinux denied."); }
+};
+
 jboolean rpcServe(JNIEnv* env, jclass, jstring path, jobject root, jint uid, jint sandbox) {
     RpcSession::setForwardForeignBinders(true);   // binders of one app handed to another go through us (broker)
     RpcSession::setForwardedPidMapper(forwardedPid);
+    RpcSession::setFileDescriptorFilter(fdFilter);   // read-only descriptors stay read only (AHL 8.3 §15)
     const char* c = env->GetStringUTFChars(path, nullptr);
     const std::string p(c);
     env->ReleaseStringUTFChars(path, c);
@@ -553,13 +743,14 @@ jboolean rpcServe(JNIEnv* env, jclass, jstring path, jobject root, jint uid, jin
         return JNI_FALSE;
     }
     sp<IBinder> rootBinder = ibinderForJavaObject(env, root);
+    sp<IBinder> denied = sp<DeniedServiceManager>::make();
     server->setMaxThreads(RpcSession::kConnections);   // per session: what its client connects (rpcConnect, libbinder's UDS service manager)
     server->setSupportedFileDescriptorTransportModes({RpcSession::FileDescriptorTransportMode::UNIX});
-    server->setPerSessionRootObject([rootBinder, uid, sandbox](wp<RpcSession> weak, const void*, size_t) {
+    server->setPerSessionRootObject([rootBinder, denied, uid, sandbox](wp<RpcSession> weak, const void*, size_t) {
         sp<RpcSession> session = weak.promote();
         pid_t pid = 0;
         uid_t peerUid = 0;
-        if (session == nullptr || !session->getCallerIdentity(&pid, &peerUid)) return sp<IBinder>(); // no peer: refuse
+        if (session == nullptr || !session->getCallerIdentity(&pid, &peerUid)) return denied;   // no peer: refused
         bool checked;
         {
             std::lock_guard<std::mutex> l(gServersMutex);
@@ -569,7 +760,7 @@ jboolean rpcServe(JNIEnv* env, jclass, jstring path, jobject root, jint uid, jin
         if (checked && (!forkedUid(pid, &forked) || forked != static_cast<uid_t>(uid))) {
             LOG(ERROR) << "rpc: pid " << pid << " refused at the socket of uid " << uid << ": "
                        << (forked != 0 ? "forked for uid " + std::to_string(forked) : std::string("not forked by the system zygote"));
-            return sp<IBinder>();
+            return denied;
         }
         session->setCallerIdentity(pid, uid);
         // A socket of no app sandbox is one process' (ahl.Hals: a native service's, the shell's, the desktop bridge's), which

@@ -22,6 +22,14 @@ finish-args:
   # the desktop's PipeWire: the audio HAL's streams (ahl names it to the broker as AHL_PIPEWIRE); thread priorities
   # through the Realtime portal
   - --filesystem=xdg-run/pipewire-0
+  # the desktop's folders Download, Documents, Pictures, Music and Videos as Android's (broker/device-world.sh, each switched
+  # in AHL Settings): only the system's packages see them (MediaProvider, DownloadProvider, the file picker's provider), apps
+  # through them with Android's permissions (decisions of 19.12.2026 and 21.12.2026; no other folder of the home)
+  - --filesystem=xdg-download
+  - --filesystem=xdg-documents
+  - --filesystem=xdg-pictures
+  - --filesystem=xdg-music
+  - --filesystem=xdg-videos
   # the desktop's networks (ahl.HostNetwork)
   - --system-talk-name=org.freedesktop.NetworkManager
   # the battery and the charger (ahl.HealthHal: BatteryService, JobScheduler's constraints), the time zone (ahl.DesktopState)
@@ -49,6 +57,10 @@ finish-args:
   # the desktop session's idle and lock state, which Android's display follows (ahl.DesktopIdle)
   - --system-talk-name=org.freedesktop.login1
   - --talk-name=org.freedesktop.ScreenSaver
+  # the desktop user's own password confirms a key bound to Android's screen lock where the desktop has no fingerprint reader
+  # (ahl.DesktopKey: polkit's CheckAuthorization of AHL's action, auth_self each time; its agent of the desktop asks; the
+  # action file on the host: ahl --setup-auth). Owner's decision of 21.12.2026; without the action nothing is granted
+  - --system-talk-name=org.freedesktop.PolicyKit1
 modules:
   - name: tree
     buildsystem: simple

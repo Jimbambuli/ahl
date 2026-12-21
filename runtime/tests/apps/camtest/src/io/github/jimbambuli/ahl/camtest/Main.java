@@ -10,6 +10,7 @@ import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraDevice;
 import android.hardware.camera2.CameraManager;
 import android.hardware.camera2.CaptureRequest;
+import android.hardware.camera2.CaptureResult;
 import android.hardware.camera2.TotalCaptureResult;
 import android.hardware.camera2.params.StreamConfigurationMap;
 import android.media.Image;
@@ -125,12 +126,19 @@ public class Main extends Activity {
         Image[] latest = new Image[1];   // the newest preview frame, kept open
         tex.setOnImageAvailableListener(r -> { synchronized (latest) { Image i = r.acquireLatestImage(); if (i != null) { if (latest[0] != null) latest[0].close(); latest[0] = i; } } }, h);
         CountDownLatch thirty = new CountDownLatch(30);
-        long t0 = System.nanoTime();
+        long[] ts = new long[2];   // the first and the 30th result's sensor time: the rate is the camera's, not the wait for its start
         s.setRepeatingRequest(pb.build(), new CameraCaptureSession.CaptureCallback() {
-            public void onCaptureCompleted(CameraCaptureSession x, CaptureRequest r, TotalCaptureResult res) { completed.incrementAndGet(); thirty.countDown(); }
+            public void onCaptureCompleted(CameraCaptureSession x, CaptureRequest r, TotalCaptureResult res) {
+                int n = completed.incrementAndGet();
+                Long t = res.get(CaptureResult.SENSOR_TIMESTAMP);
+                if (t != null && n == 1) ts[0] = t;
+                if (t != null && n <= 30) ts[1] = t;
+                thirty.countDown();
+            }
         }, h);
-        boolean got = thirty.await(10, TimeUnit.SECONDS);
-        double fps = completed.get() / ((System.nanoTime() - t0) / 1e9);
+        boolean got = thirty.await(30, TimeUnit.SECONDS);
+        int nr = Math.min(completed.get(), 30);
+        double fps = nr > 1 && ts[1] > ts[0] ? (nr - 1) * 1e9 / (ts[1] - ts[0]) : 0;
         Thread.sleep(100);
         tex.setOnImageAvailableListener(null, null);
         Image img;
