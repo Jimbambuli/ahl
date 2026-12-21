@@ -53,7 +53,8 @@ CtsNativeResourcesTestCases android.nativeresources.cts/androidx.test.runner.And
 CtsSensorTestCases android.hardware.sensor.cts/androidx.test.runner.AndroidJUnitRunner android.hardware.cts.SensorNativeTest android.hardware.cts.SensorManagerStaticTest android.hardware.cts.SensorTest android.hardware.cts.SensorSupportTest android.hardware.cts.SensorParameterRangeTest android.hardware.cts.SensorDirectReportTest android.hardware.cts.SensorAdditionalInfoTest
 CtsBinderPermissionTestService
 CtsContentUriTestApp
-CtsContentTestCases android.content.cts/androidx.test.runner.AndroidJUnitRunner android.content.cts.ContextTest:1200 android.content.cts.AvailableDocumentIntentsTest
+CtsContentTestCases android.content.cts/androidx.test.runner.AndroidJUnitRunner android.content.cts.ContextTest:1200
+CtsDocumentContentTestCases android.content.cts/androidx.test.runner.AndroidJUnitRunner android.content.cts.AvailableDocumentIntentsTest
 CtsResourcesTestCases android.content.cts/androidx.test.runner.AndroidJUnitRunner android.content.res.cts.ConfigurationTest android.content.res.cts.ResourcesTest android.content.res.cts.Resources_ThemeTest android.content.res.cts.AssetManagerTest android.content.om.cts.FabricatedOverlayTest android.content.om.cts.OverlayInfoTest
 CtsUnaffiliatedAccountAuthenticators
 CtsAccountManagerTestCases android.accounts.cts/androidx.test.runner.AndroidJUnitRunner android.accounts.cts.AccountManagerTest android.accounts.cts.AccountTest android.accounts.cts.AuthenticatorDescriptionTest
