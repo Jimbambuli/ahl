@@ -47,15 +47,16 @@ final class DesktopFormats {
     }
 
     private static String firstDay(ULocale l) {
-        return switch (Calendar.getInstance(l).getFirstDayOfWeek()) {
-            case Calendar.MONDAY -> "mon"; case Calendar.TUESDAY -> "tue"; case Calendar.WEDNESDAY -> "wed";
-            case Calendar.THURSDAY -> "thu"; case Calendar.FRIDAY -> "fri"; case Calendar.SATURDAY -> "sat"; default -> "sun";
-        };
+        String[] days = {"sun", "mon", "tue", "wed", "thu", "fri", "sat"};   // Calendar.SUNDAY (1) ...
+        return days[Calendar.getInstance(l).getFirstDayOfWeek() - 1];
     }
 
     private static String hourCycle(ULocale l) {
-        return switch (DateTimePatternGenerator.getInstance(l).getDefaultHourCycle()) {
-            case HOUR_CYCLE_11 -> "h11"; case HOUR_CYCLE_12 -> "h12"; case HOUR_CYCLE_24 -> "h24"; default -> "h23";
-        };
+        switch (DateTimePatternGenerator.getInstance(l).getDefaultHourCycle()) {
+            case HOUR_CYCLE_11: return "h11";
+            case HOUR_CYCLE_12: return "h12";
+            case HOUR_CYCLE_24: return "h24";
+            default: return "h23";
+        }
     }
 }
