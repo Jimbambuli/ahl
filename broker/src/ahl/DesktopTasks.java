@@ -861,6 +861,7 @@ final class DesktopTasks {
      */
     private static void place(com.android.server.wm.ActivityTaskManagerService atm, int id) {
         ActivityManager.RunningTaskInfo me = info(atm, id);
+        D.log("desktop tasks: diag place " + id + " visibleRequested " + (me != null && me.isVisibleRequested) + " at uptime " + android.os.SystemClock.uptimeMillis() + " ms");
         if (me != null && !me.isResizeable && kind(me) == WindowConfiguration.ACTIVITY_TYPE_STANDARD
                 && me.configuration.windowConfiguration.getWindowingMode() == WindowConfiguration.WINDOWING_MODE_FULLSCREEN) {
             // an app that is not resizable in the orientation of the display: AOSP's freeform launch maximizes it

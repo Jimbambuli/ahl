@@ -107,6 +107,7 @@ config put $FX bar back > $O/config-bar.txt 2>&1; config put $P bar back >> $O/c
 hdrive() { python3 -I $B/appdrive.py $O $L $O $T/own/bin/fakein $P "$@"; }
 geo() { awk '/^GEO / {print $(NF-6), $(NF-5), $(NF-4), $(NF-3)}' $O/geo-$1.txt | tail -1; }   # the app's newest window: X Y W H (KWin)
 
+if [ -z "$AHL_START_ONLY" ]; then   # (AHL_START_ONLY: only the starts of section 10, many times: AHL_START_REPEAT)
 # 1. the game: a freeform window of its own, landscape
 NL=$(wc -l < $L); sh activity start-activity -W -n $FX/.Game > $O/start-1.txt 2>&1
 T1=$(newtask $NL); waitfor "hwc3-wayland: -> broker: shown $T1( |\$)" 30; waitfor "FIX +: game view" 10; sleep 2
@@ -307,7 +308,21 @@ fi
 sleep 2; shot steps
 grep -E "hwc3-wayland: -> broker: resize $ST " $L | awk '{print $(NF-1), $NF}' >> $O/steps.txt
 gone $ST
+fi
 
+# 10. the start: the app is made at the size its task has, with no remembered size (R68: a race between the desktop's placing of
+# the new task and the activity's first visibility made the game with the screen's size, scaled into its window afterwards).
+# Each start: the app's own size (its "game create" configuration) is the size the window was given (the broker's line)
+gone() { sh ahl.desktop_tasks request $1 close > /dev/null 2>&1; waitfor "hwc3-wayland: -> broker: gone $1( |\$)" 10; sleep 1; }
+: > $O/starts.txt; config put $FX size > /dev/null 2>&1; config put $FX fullscreen > /dev/null 2>&1
+for k in $(seq ${AHL_START_REPEAT:-5}); do
+  config put $FX session > /dev/null 2>&1; n=$(wc -l < $L); sh activity start-activity -W -n $FX/.Game > $O/start-r$k.txt 2>&1
+  st=$(newtask $n); [ -n "$st" ] && waitfor "FIX +: game create task $st config" 20
+  want=$(grep -oE "desktop tasks: task $st .*(launched maximized: a window of the desktop|placed:) .*" $O/broker.log | head -1 | grep -oE '\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]' | tail -1 | awk -F'[][,]+' '{print $4 - $2 "x" $5 - $3}')
+  have=$(grep -oE "game create task $st config [0-9]+x[0-9]+" $L | tail -1 | awk '{print $5}')
+  echo "$k task $st window ${want:-?} app ${have:-?}" >> $O/starts.txt
+  [ -n "$st" ] && gone $st
+done
 touch $O/done; for i in $(seq 100); do kill -0 $BW 2>/dev/null || break; sleep 0.1; done
 kill -KILL -- -$BW 2>/dev/null; for i in $(seq 100); do pgrep -s $BW > /dev/null || break; sleep 0.1; done
 [ $C = mutter ] && { exec 7>&-; wait $MSP 2>/dev/null; kill $WPP $PWP 2>/dev/null; wait $WPP $PWP 2>/dev/null; }
@@ -316,6 +331,8 @@ grep -E 'hwc3-wayland|FIX|desktop tasks|ST ended' $L $O/broker.log | cut -c1-240
 chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }
 near() { awk -v a="$1" -v b="$2" -v t="${3:-0.05}" 'BEGIN {exit !(a != "" && b != "" && b > 0 && (a / b - 1) ^ 2 <= t * t)}'; }
 rat() { awk -v a="$1" -v b="$2" -v t="${3:-0.03}" 'BEGIN {exit !(a != "" && (a - b) ^ 2 <= t * t)}'; }
+chk "each of ${AHL_START_REPEAT:-5} starts of the game is made at the size its window was given, none scaled afterwards ($(awk '$5 != $7 {n++} END {print n + 0}' $O/starts.txt) differ)" "[ -s $O/starts.txt ] && awk '\$5 == \"?\" || \$5 != \$7 {exit 1}' $O/starts.txt"
+[ -n "$AHL_START_ONLY" ] && { mkdir -p $O/log; cp -r $H/log/. $O/log/ 2>/dev/null; cat $O/summary.txt; exit $ok; }
 echo "compositor $C; game $X1,$Y1 ${W1}x$H1 (picture ${AW}x$AH) -> resized ${W2}x$H2 (picture ${AW2}x$AH2); fullscreen ${FW}x$FH, back ${W3}x$H3; again ${W4}x$H4; phone ${W5}x$H5, tablet ${W6}x$H6; pip ${PW}x$PH (picture ${QW}x$QH)" >> $O/summary.txt
 chk "the game (not resizable, landscape) is a freeform window of the desktop, not the whole display" "grep -qE '#$T1 .*mode=freeform' $O/activities-one.txt && [ -n '$W1' ] && [ '$W1' -lt 1600 ] && [ '$W1' -gt '$H1' ]"
 chk "resized by the desktop: the task takes the size, the app keeps its own (size compatibility: scaled)" "[ -n '$W2' ] && [ '$W2' != '$W1' ] && grep -qE 'mSizeCompatScale=[0-9.]+ mSizeCompatBounds' $O/activities-two.txt"
