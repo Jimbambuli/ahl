@@ -424,7 +424,7 @@
     <string name="lock_state_recover">Wartet auf den Wiederherstellungscode</string>
     <string name="lock_state_none">Noch nicht gesetzt</string>
     <string name="recovery_code">Wiederherstellungscode</string>
-    <string name="recovery_keep">Bewahre diesen Code sicher auf (auf Papier oder in einem Passwortmanager). Geht der Schlüsselbund des Desktops verloren, entsperrt der Code Android wieder.</string>
+    <string name="recovery_keep">Diesen Code sicher aufbewahren (auf Papier oder in einem Passwortmanager). Geht der Schlüsselbund des Desktops verloren, entsperrt der Code Android wieder.</string>
     <string name="page_storage">Speicher und Sicherung</string>
     <string name="page_updates">Updates</string>
     <string name="storage_used">Belegter Platz</string>
@@ -465,7 +465,7 @@
     <string name="updates_apps">Apps</string>
     <string name="updates_aurora">Aurora Store öffnen</string>
     <string name="updates_aurora_text">Sein Reiter «Updates» zeigt die Apps mit neuer Version</string>
-    <string name="updates_no_aurora">Aurora Store prüft die Updates deiner Apps</string>
+    <string name="updates_no_aurora">Aurora Store prüft die Updates Ihrer Apps</string>
     <string name="updates_apps_text">AHL Settings hat keine Liste der Apps mit Updates: Android hat dafür keine Quelle, jeder Store kennt nur seine eigenen.</string>
     <string name="display_language_title">Sprache und Region</string>
     <string name="display_language">Sprache und Region</string>
@@ -477,7 +477,7 @@
     <string name="location_altitude_lookup">Höhe abfragen</string>
     <string name="location_altitude_source">Quelle: %1$s</string>
     <string name="location_altitude_hand">von Hand eingegeben</string>
-    <string name="location_altitude_privacy">Die Abfrage sendet die Koordinaten des Orts an api.opentopodata.org (OpenTopoData). Das geschieht nur, wenn du die Taste antippst. Ohne Netz die Höhe von Hand eingeben.</string>
+    <string name="location_altitude_privacy">Die Abfrage sendet die Koordinaten des Orts an api.opentopodata.org (OpenTopoData). Das geschieht nur, wenn Sie die Taste antippen. Ohne Netz die Höhe von Hand eingeben.</string>
     <string name="location_altitude_looking">Höhe wird abgefragt…</string>
     <string name="location_altitude_failed">Keine Antwort des Höhendienstes. Höhe von Hand eingeben.</string>
     <string name="location_altitude_none">Der Dienst kennt für diesen Ort keine Höhe. Von Hand eingeben.</string>

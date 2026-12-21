@@ -146,6 +146,12 @@ final class AppSettingsStore {
         return r == null ? null : r.getStringArrayList("limits");
     }
 
+    /** The service manager's services as the system lists them (an app lists only those its domain may find); null: not known. */
+    String[] services(String starter) {
+        Bundle r = call("selftest", starter, null);
+        return r == null ? null : r.getStringArray("services");
+    }
+
     /** The error report of the app (of the world alone: the starter's package) as the broker makes it: a zip of the
      *  recordings' format; null: none. */
     byte[] report(String pkg) {

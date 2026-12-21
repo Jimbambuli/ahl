@@ -395,6 +395,31 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    /** `dumpsys activity top` (tests, ahl-debug): the window's texts, which the view dump leaves out, one line each: the id of the
+     *  view or of the nearest parent that has one, its class, [x] or [ ] for a switch, the text (line breaks as \\n). */
+    @Override
+    public void dump(@NonNull String prefix, java.io.FileDescriptor fd, @NonNull java.io.PrintWriter writer, String[] args) {
+        super.dump(prefix, fd, writer, args);
+        writer.println(prefix + "AHL Settings texts:");
+        texts(prefix + "  ", getWindow().getDecorView(), "-", writer);
+    }
+
+    private void texts(String prefix, View v, String near, java.io.PrintWriter w) {
+        if (v.getVisibility() != View.VISIBLE) return;
+        if (v.getId() != View.NO_ID) {
+            try {
+                near = getResources().getResourceEntryName(v.getId());
+            } catch (android.content.res.Resources.NotFoundException e) {
+                // a generated id keeps the parent's name
+            }
+        }
+        if (v instanceof TextView t && t.getText().length() > 0) {
+            String state = t instanceof android.widget.CompoundButton c ? (c.isChecked() ? " [x]" : " [ ]") : "";
+            w.println(prefix + near + " " + v.getClass().getSimpleName() + state + " " + t.getText().toString().replace("\n", "\\n"));
+        }
+        if (v instanceof android.view.ViewGroup g) for (int i = 0; i < g.getChildCount(); i++) texts(prefix, g.getChildAt(i), near, w);
+    }
+
     /** A runtime system property ro.ahl.build.NAME (android.os.SystemProperties, hidden), else «unknown». */
     String prop(String name) {
         try {
