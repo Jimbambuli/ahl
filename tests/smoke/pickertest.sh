@@ -13,7 +13,7 @@ P=io.github.jimbambuli.ahl.picker B=$T/broker BL=$AHL_HOME/log/broker.log L=$APP
 new() { wc -l < $1 2> /dev/null || echo 0; }
 since() { tail -n +$(($2 + 1)) $1 2> /dev/null; }
 swait() { for i in $(seq $(($4 * 10))); do since $1 $2 | grep -qaE "$3" && return 0; sleep 0.1; done; echo "timeout: $3"; return 1; }
-D=$HOME/Desk; mkdir -p $D/folder; printf 'hello a\n' > $D/a.txt; python3 -I $B/openfiles.py $D; printf 'hello x\n' > $D/folder/x.txt; printf 'bye\n' > $D/folder/gone.txt
+D=$HOME/Desk; mkdir -p $D/folder; printf 'hello a\n' > $D/a.txt; printf 'hello b\n' > $D/b.txt; python3 -I $B/openfiles.py $D; printf 'hello x\n' > $D/folder/x.txt; printf 'bye\n' > $D/folder/gone.txt
 A=$O/answers; : > $A
 python3 -I $B/pickportal.py $A > $O/portal.txt 2>&1 & PP=$!
 for i in $(seq 50); do grep -q ready $O/portal.txt && break; sleep 0.1; done
@@ -40,8 +40,8 @@ chk "... takes the grant persistable (takePersistableUriPermission)" "res open1 
 cmd openmulti "file://$D/a.txt file://$D/picture.png"
 chk "two files at once (EXTRA_ALLOW_MULTIPLE): the dialog with multiple, the types (EXTRA_MIME_TYPES) as its filter" "call openmulti \"^OpenFile '[^']+' \\{'filters': \\[\\('text/plain, image/png', \\[\\(1, 'text/plain'\\), \\(1, 'image/png'\\)\\]\\)\\], 'multiple': True\\}\""
 chk "... both in the result's ClipData, read" "res openmulti 'PK openmulti n 2 a.txt:26,picture.png:[0-9]+$'"
-cmd get "file://$D/a.txt"
-chk "GET_CONTENT */*: the dialog (no filter), the file read" "call get \"^OpenFile '[^']+' \\{\\}\$\" && res get \"PK get $U/document/p[0-9]+ read hello a edited by Android\""
+cmd get "file://$D/b.txt"
+chk "GET_CONTENT */*: the dialog (no filter), the file read" "call get \"^OpenFile '[^']+' \\{\\}\$\" && res get \"PK get $U/document/p[0-9]+ read hello b \""
 chk "... read only, not persistable (as DocumentsUI gives it)" "res get 'write denied persistable false$'"
 cmd tree "file://$D/folder"
 chk "OPEN_DOCUMENT_TREE: the dialog for a folder (OpenFile directory)" "call tree \"^OpenFile '[^']+' \\{'directory': True\\}\$\""
@@ -56,7 +56,11 @@ cmd cancel cancel
 chk "the dialog cancelled: RESULT_CANCELED" "res cancel 'PK cancel result 0\$' && call cancel '^OpenFile'"
 kill $PP; wait $PP 2> /dev/null
 
-n=$(new $L)
+# UriGrantsManagerService writes the persisted grants 10 s after a change (schedulePersistUriGrants), as on a device
+G=$AHL_HOME/broker/system/urigrants.xml; uris() { for c in open1 tree save; do grep -ao "content://[^ ]*" $O/res-$c.txt | head -1; done; }
+written() { local u; for u in $(uris); do grep -qaF "$u" $G 2> /dev/null || return 1; done; }
+for i in $(seq 300); do written && break; sleep 0.1; done
+chk "the persisted grants written (/data/system/urigrants.xml: the file, the folder, the new file)" 'written'
 $CLI stop > $O/stop.txt 2>&1
 $CLI $P -- --es cmd again > $O/start-again.txt 2>&1; swait $L 0 "PK again " 120 > /dev/null; grep -a "PK again " $L | tail -1 > $O/res-again.txt
 chk "after the world's restart: the kept grants (3) open the file and the folder, a file made in it" "res again 'PK again persisted 3 one hello a edited by Android tree after.txt,made.txt,renamed.txt,sub/,x.txt\$' && [ \"\$(cat $D/folder/after.txt)\" = 'after restart' ]"
@@ -69,6 +73,9 @@ if [ -x /usr/libexec/xdg-desktop-portal-kde ]; then
     /usr/libexec/xdg-desktop-portal-kde > $O/kde-backend.log 2>&1 &
     sleep 2; /usr/libexec/xdg-desktop-portal > $O/kde-xdp.log 2>&1 &
     sleep 3; $CLI $P -- --es cmd openmulti > /dev/null 2>&1; sleep 6
+    # KIO's notice of a worker it cannot start here (its places' "tags", baloo) comes first: Return closes it
+    F=$(readlink -f $T/own)/bin/fakein
+    for k in 1 2; do spectacle -b -n -f -o $O/shot-kde-$k.png > /dev/null 2>&1; $F key 28 1 key 28 0; sleep 2; done
     spectacle -b -n -f -o $O/shot-kde.png > /dev/null 2>&1
     kill $(jobs -p) 2> /dev/null; wait ) > $O/kde.txt 2>&1
 fi

@@ -73,6 +73,9 @@ if [ "$C" = picker ] || [ "$C" = picker2 ]; then unset AHL_HOME; D=$2; L=$D/log/
     t0=$(date +%s); timeout 120 ahl boot > $O/boot.txt 2>&1; echo "boot rc $? $(( $(date +%s)-t0 )) s" >> $O/boot.txt
     timeout 120 ahl install $A/picker.apk > $O/install-picker.txt 2>&1
     pk open1 "file://$DD/a.txt"; pk tree "file://$DD/folder"; pk save "file://$DD/folder/made.txt"; pk cancel cancel
+    # the persisted grants are written 10 s after a change (UriGrantsManagerService), as on a device
+    for i in $(seq 300); do w=1; for c in open1 tree save; do u=$(grep -ao "content://[^ ]*" $O/res-$c.txt | head -1)
+      grep -qaF "$u" $D/broker/system/urigrants.xml 2> /dev/null || w=0; done; [ $w = 1 ] && break; sleep 0.1; done
   else pk again; fi
   timeout 60 ahl stop > $O/stop.txt 2>&1; echo "stop rc $?" >> $O/stop.txt; sleep 2
   cp $D/log/broker.log $O/broker$([ $C = picker2 ] && echo 2).log 2>/dev/null; cp -r $D/log $O/ 2>/dev/null; exit 0
