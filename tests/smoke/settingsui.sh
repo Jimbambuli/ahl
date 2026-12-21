@@ -103,12 +103,10 @@ for p in $PAGES; do
   if open_page $p; then echo "wide $p ok" >> $O/steps.txt; else echo "wide $p missing" >> $O/steps.txt; fi
   [ $p = storage ] && { waitview storage_total 20; sleep 1; }
   sleep 1.5; shot wide-$p; links $p
-  if [ $p = location ]; then   # the altitude from the service on the button: a value of the service (its source named), without a network the field stays
-    NET=0; curl -s -m 10 -A ahl-test 'https://api.opentopodata.org/v1/mapzen?locations=46.948,7.4474' | grep -q '"elevation"' && NET=1
+  if [ $p = location ]; then   # the altitude on the button: a value of the service where the world has a network (the test world has none: no DNS), else the field stays and the page says so
     if waitview location_altitude_lookup 10 && taprow location_altitude_lookup; then
-      for i in $(seq 30); do [ "$NET" = 1 ] && [ "$(timeout 60 bash $B/box.sh am config location get 2> /dev/null | sed -n 's/^altitude=//p' | cut -d. -f1)" != 1 ] && break; sleep 0.5; done
-      sleep 1; shot wide-location-altitude
-      echo "altitude lookup net $NET value $(timeout 60 bash $B/box.sh am config location get 2> /dev/null | sed -n 's/^altitude=//p' | cut -d. -f1)" >> $O/steps.txt
+      sleep 4; shot wide-location-altitude
+      echo "altitude lookup value $(timeout 60 bash $B/box.sh am config location get 2> /dev/null | sed -n 's/^altitude=//p' | cut -d. -f1)" >> $O/steps.txt
     fi
   fi
   [ $p = display ] && waitview language_region 10 && echo "display language row" >> $O/steps.txt
@@ -252,8 +250,8 @@ chk "page apps: «Get apps (Aurora Store)» while Aurora Store is not installed,
 for l in $LINKS; do IFS=: read lp id pkg <<< "$l"
   chk "page $lp: «$id» starts Android's page ($pkg, drawn), Back comes back" "grep -qE '^$id: started $pkg drawn, back $P\$' $O/links.txt"; done
 chk "page display: the language and region of the desktop (a row)" "grep -qx 'display language row' $O/steps.txt"
-chk "page location: the altitude from the service on the button (a value of the service with a network, else unchanged)" \
-  "grep -qE '^altitude lookup net 1 value (5[0-9][0-9])\$' $O/steps.txt || grep -qx 'altitude lookup net 0 value 1' $O/steps.txt"
+chk "page location: the altitude's lookup on the button (the service's value with a network, here none: the field stays, no crash)" \
+  "grep -qE '^altitude lookup value (5[0-9][0-9]|1)\$' $O/steps.txt"
 chk "page storage: the sizes, where the data lies, Android's backup, the world's cache, the apps" "grep -qx 'storage page' $O/steps.txt"
 chk "page storage: «Clear the cache of all apps» empties the apps' caches (installd's clearAppData), the file of the last app goes" "grep -qE '^storage clear all [01] 0\$' $O/steps.txt"
 chk "an app's details: its storage, «Clear the cache» empties its cache (one of the two files goes)" "grep -qE '^app clear cache 2 1\$' $O/steps.txt"

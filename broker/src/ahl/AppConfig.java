@@ -411,6 +411,10 @@ final class AppConfig {
                     if (e != null) r.putBoolean("menu_entry", e);
                     return r;
                 }
+                case "clearcache": {   // the page Storage: the app's cache, as Settings' storage page clears it (the call needs the signature permission INTERNAL_DELETE_CACHE_FILES, which the system has)
+                    pm.deleteApplicationCacheFiles(pkg, null);
+                    return null;
+                }
                 default: return null;
             }
         } finally { Binder.restoreCallingIdentity(id); }

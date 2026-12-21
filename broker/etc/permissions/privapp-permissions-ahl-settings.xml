@@ -16,7 +16,5 @@
         <permission name="android.permission.DUMP"/>
         <permission name="android.permission.READ_DROPBOX_DATA"/>
         <permission name="android.permission.REAL_GET_TASKS"/>
-        <!-- the page Storage: an app's cache (PackageManager.deleteApplicationCacheFiles), as the storage page of AOSP Settings clears it -->
-        <permission name="android.permission.DELETE_CACHE_FILES"/>
     </privapp-permissions>
 </permissions>
