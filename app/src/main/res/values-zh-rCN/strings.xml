@@ -62,8 +62,12 @@
     <string name="not_supported">不支持（%1$s）</string>
     <string name="microg_offer_q">此应用使用 Google 服务。设置 microG？</string>
     <string name="microg_first_text">为应用提供的 Google 服务(推送消息、登录)。只有在 microG 先于应用安装时，应用才能获得 microG 的权限，因此请先设置 microG。从 microG 官方仓库下载并已校验。</string>
-    <string name="microg_reinstall_q">重新安装这些应用</string>
-    <string name="microg_reinstall_text">%1$s 是在 microG 之前安装的。请重新安装它们，以便获得 microG 的权限。</string>
+    <plurals name="microg_reinstall_q">
+        <item quantity="other">重新安装这些应用</item>
+    </plurals>
+    <plurals name="microg_reinstall_text">
+        <item quantity="other">%1$s 是在 microG 之前安装的，没有 microG 的权限。请重新安装，以便获得这些权限。</item>
+    </plurals>
     <string name="setup_reason_network">无法连接到服务器</string>
     <string name="setup_reason_check">下载内容未通过校验</string>
     <string name="setup_reason_download">下载失败</string>

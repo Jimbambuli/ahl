@@ -62,8 +62,16 @@
     <string name="not_supported">Non pris en charge (%1$s)</string>
     <string name="microg_offer_q">Cette application utilise les services Google. Configurer microG ?</string>
     <string name="microg_first_text">Services Google pour les applications (notifications push, connexion). Une application n\'obtient les autorisations de microG que si microG a été installé avant elle : configurez-le d\'abord. Téléchargé depuis le dépôt officiel de microG et vérifié.</string>
-    <string name="microg_reinstall_q">Réinstaller ces applications</string>
-    <string name="microg_reinstall_text">%1$s ont été installées avant microG. Réinstallez-les pour qu\'elles obtiennent les autorisations de microG.</string>
+    <plurals name="microg_reinstall_q">
+        <item quantity="one">Réinstaller cette application</item>
+        <item quantity="many">Réinstaller ces applications</item>
+        <item quantity="other">Réinstaller ces applications</item>
+    </plurals>
+    <plurals name="microg_reinstall_text">
+        <item quantity="one">%1$s a été installée avant microG et n\'a pas ses autorisations. Réinstallez-la pour qu\'elle les obtienne.</item>
+        <item quantity="many">%1$s ont été installées avant microG et n\'ont pas ses autorisations. Réinstallez-les pour qu\'elles les obtiennent.</item>
+        <item quantity="other">%1$s ont été installées avant microG et n\'ont pas ses autorisations. Réinstallez-les pour qu\'elles les obtiennent.</item>
+    </plurals>
     <string name="setup_reason_network">pas de connexion au serveur</string>
     <string name="setup_reason_check">le téléchargement n\'a pas passé la vérification</string>
     <string name="setup_reason_download">le téléchargement a échoué</string>

@@ -62,8 +62,14 @@
     <string name="not_supported">Not supported (%1$s)</string>
     <string name="microg_offer_q">This app uses Google services. Set up microG?</string>
     <string name="microg_first_text">Google services for apps (push messages, sign-in). An app gets the permissions of microG only if microG was installed before it, so set it up first. Downloaded from the official microG repository and checked.</string>
-    <string name="microg_reinstall_q">Install these apps again</string>
-    <string name="microg_reinstall_text">%1$s were installed before microG. Install them again so that they get the permissions of microG.</string>
+    <plurals name="microg_reinstall_q">
+        <item quantity="one">Install this app again</item>
+        <item quantity="other">Install these apps again</item>
+    </plurals>
+    <plurals name="microg_reinstall_text">
+        <item quantity="one">%1$s was installed before microG and lacks its permissions. Install it again so that it gets them.</item>
+        <item quantity="other">%1$s were installed before microG and lack its permissions. Install them again so that they get them.</item>
+    </plurals>
     <string name="setup_reason_network">no connection to the server</string>
     <string name="setup_reason_check">the download did not pass the check</string>
     <string name="setup_reason_download">the download failed</string>

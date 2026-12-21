@@ -585,12 +585,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private boolean installed(String pkg) {
-        try {
-            getPackageManager().getPackageInfo(pkg, 0);
-            return true;
-        } catch (android.content.pm.PackageManager.NameNotFoundException e) {
-            return false;
-        }
+        return Apps.installed(this, pkg);
     }
 
     private boolean onDrag(View v, DragEvent e) {
@@ -793,28 +788,37 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    /** Apps that use Google services and were installed before microG: they lack the permissions microG defines (a
-     *  permission is granted at an app's installation only when it is defined then, AOSP), and get them when installed
-     *  again. Said once, after microG was set up. */
+    /** Apps installed before microG that ask for a normal permission microG defines and lack it: a permission is granted at an
+     *  app's installation only when it is defined then (AOSP); installed again, they get it. The system's apps are not named
+     *  (the user cannot install them again). Said once, after microG was set up. */
     private void offerReinstall() {
-        long since;
-        try {
-            since = getPackageManager().getPackageInfo(Setup.GMS, 0).firstInstallTime;
-        } catch (PackageManager.NameNotFoundException e) {
-            return;
-        }
+        PackageManager pm = getPackageManager();
         List<String> names = new ArrayList<>();
-        for (PackageInfo p : getPackageManager().getInstalledPackages(PackageManager.PackageInfoFlags.of(PackageManager.GET_META_DATA))) {
-            boolean gms = p.applicationInfo != null && p.applicationInfo.metaData != null
-                    && p.applicationInfo.metaData.containsKey("com.google.android.gms.version");
-            if (gms && !Setup.MICROG.contains(p.packageName) && p.firstInstallTime < since)
-                names.add(getPackageManager().getApplicationLabel(p.applicationInfo).toString());
+        for (PackageInfo p : pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(PackageManager.GET_PERMISSIONS))) {
+            if (p.applicationInfo == null || (p.applicationInfo.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
+                    || Setup.MICROG.contains(p.packageName) || p.requestedPermissions == null) continue;
+            for (int i = 0; i < p.requestedPermissions.length; i++) {
+                if ((p.requestedPermissionsFlags[i] & PackageInfo.REQUESTED_PERMISSION_GRANTED) != 0) continue;
+                if (normalOfMicrog(pm, p.requestedPermissions[i])) {
+                    names.add(pm.getApplicationLabel(p.applicationInfo).toString());
+                    break;
+                }
+            }
         }
         if (names.isEmpty()) return;
-        android.util.Log.i("AhlSettings", "installed before microG: " + names);
-        new MaterialAlertDialogBuilder(this).setTitle(R.string.microg_reinstall_q)
-                .setMessage(getString(R.string.microg_reinstall_text, String.join(", ", names)))
+        android.util.Log.i("AhlSettings", "without microG's permissions: " + names);
+        new MaterialAlertDialogBuilder(this).setTitle(getResources().getQuantityString(R.plurals.microg_reinstall_q, names.size()))
+                .setMessage(getResources().getQuantityString(R.plurals.microg_reinstall_text, names.size(), String.join(", ", names)))
                 .setPositiveButton(android.R.string.ok, null).show();
+    }
+
+    private static boolean normalOfMicrog(PackageManager pm, String permission) {
+        try {
+            android.content.pm.PermissionInfo pi = pm.getPermissionInfo(permission, 0);
+            return Setup.MICROG.contains(pi.packageName) && pi.getProtection() == android.content.pm.PermissionInfo.PROTECTION_NORMAL;
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        }
     }
 
     /** The features the app requires (uses-feature, required) that this system does not have, or null. */

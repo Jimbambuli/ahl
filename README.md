@@ -44,6 +44,8 @@ export ANDROID_HOME=/path/to/android-sdk
 # your key (once): keytool asks for a password; put the same password into ~/ahl-settings.pass (only for you: chmod 600)
 keytool -genkeypair -keystore ~/ahl-settings.p12 -storetype PKCS12 -alias ahl-settings -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=AHL Settings"
 export AHL_SETTINGS_KEYSTORE=~/ahl-settings.p12 AHL_SETTINGS_KEY_ALIAS=ahl-settings AHL_SETTINGS_KEY_PASSWORD_FILE=~/ahl-settings.pass
+# AHL's version: the runtime tree's (its build writes data/version from runtime/VERSION)
+export AHL_VERSION=$(cat /path/to/tree/data/version)
 gradle --no-daemon :app:assembleDebug
 ```
 

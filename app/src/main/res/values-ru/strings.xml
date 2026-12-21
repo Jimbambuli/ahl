@@ -62,8 +62,18 @@
     <string name="not_supported">Не поддерживается (%1$s)</string>
     <string name="microg_offer_q">Это приложение использует сервисы Google. Настроить microG?</string>
     <string name="microg_first_text">Сервисы Google для приложений (push-уведомления, вход). Приложение получает разрешения microG, только если microG был установлен раньше него, поэтому сначала настройте microG. Загружено из официального репозитория microG и проверено.</string>
-    <string name="microg_reinstall_q">Переустановить эти приложения</string>
-    <string name="microg_reinstall_text">%1$s установлены до microG. Переустановите их, чтобы они получили разрешения microG.</string>
+    <plurals name="microg_reinstall_q">
+        <item quantity="one">Переустановить это приложение</item>
+        <item quantity="few">Переустановить эти приложения</item>
+        <item quantity="many">Переустановить эти приложения</item>
+        <item quantity="other">Переустановить эти приложения</item>
+    </plurals>
+    <plurals name="microg_reinstall_text">
+        <item quantity="one">Приложение %1$s установлено до microG и не имеет его разрешений. Переустановите его, чтобы оно их получило.</item>
+        <item quantity="few">Приложения %1$s установлены до microG и не имеют его разрешений. Переустановите их, чтобы они их получили.</item>
+        <item quantity="many">Приложения %1$s установлены до microG и не имеют его разрешений. Переустановите их, чтобы они их получили.</item>
+        <item quantity="other">Приложения %1$s установлены до microG и не имеют его разрешений. Переустановите их, чтобы они их получили.</item>
+    </plurals>
     <string name="setup_reason_network">нет соединения с сервером</string>
     <string name="setup_reason_check">загруженный файл не прошёл проверку</string>
     <string name="setup_reason_download">загрузка не удалась</string>

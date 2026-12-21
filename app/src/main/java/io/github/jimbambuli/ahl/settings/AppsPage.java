@@ -26,6 +26,8 @@ final class AppsPage extends Page {
     private static final int SORT_NAME = 0, SORT_STARTED = 1, SORT_INSTALLED = 2, SORT_SIZE = 3;
     private final Adapter adapter = new Adapter();
     private TextView empty;
+    private View getApps;
+    private boolean aurora;   // Aurora Store installed: no button to get it
     private List<Apps.App> all = List.of();
     private String query = "";
     private int sort;
@@ -73,6 +75,7 @@ final class AppsPage extends Page {
         });
         v.findViewById(R.id.fab).setOnClickListener(x -> a.pickApks());
         v.findViewById(R.id.sort_button).setOnClickListener(this::sortMenu);
+        getApps = v.findViewById(R.id.get_apps_row);
         v.findViewById(R.id.get_apps).setOnClickListener(x ->
                 a.confirmSetup(R.string.setup_aurora_q, R.string.setup_aurora_text, "Aurora Store", false));
         show();
@@ -98,9 +101,11 @@ final class AppsPage extends Page {
     private void reload() {
         MainActivity.work.execute(() -> {
             List<Apps.App> apps = Apps.load(a);
+            boolean store = Apps.installed(a, Setup.AURORA);
             a.ui.post(() -> {
                 if (a.isDestroyed()) return;
                 all = apps;
+                aurora = store;
                 if (alive) show();
             });
         });
@@ -121,6 +126,7 @@ final class AppsPage extends Page {
 
     private void show() {
         if (empty == null) return;
+        getApps.setVisibility(aurora ? View.GONE : View.VISIBLE);
         List<Apps.App> shown = new ArrayList<>();
         for (Apps.App x : all) {
             if (query.isEmpty() || x.label().toLowerCase(Locale.ROOT).contains(query) || x.pkg().contains(query)) shown.add(x);
