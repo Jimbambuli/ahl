@@ -110,3 +110,4 @@ frameworks/native frameworks-native-0050-compositionengine-a-layer-is-covered-by
 frameworks/base frameworks-base-0046-size-compatibility-keeps-a-floating-task-s-app-below-its-caption.diff
 build/soong build-soong-0001-boot-image-uncompressed-on-the-device.diff
 frameworks/native frameworks-native-0051-rpc-a-filter-of-the-descriptors-a-session-sends.diff
+packages/providers/MediaProvider packages-providers-MediaProvider-0001-fuse-session-over-a-socket.diff

@@ -474,6 +474,19 @@ cannot write through a read-only descriptor of its own media file either (a devi
 costs its size once, the reader some 10 to 30 µs per descriptor (another app's provider: 115 µs before, 146 µs with it, R78). Not covered: pipes (their other end may be opened again), a
 descriptor two apps with INTERNET pass each other over an abstract socket, a descriptor handed over for writing only.
 
+## The shared storage's FUSE session over a socket (AHL 8.3 §15, round R79)
+
+| A device | Here |
+|---|---|
+| vold mounts the emulated volume with FUSE (`/dev/fuse`) and hands the device descriptor to StorageManagerService (`IVoldMountCallback.onVolumeChecking`), which starts MediaProvider's FUSE daemon on it; the kernel speaks FUSE on the other end | no `/dev/fuse` and no mount in a sandbox: the vold stand-in (`ahl.StandIns.Vold`) hands over one end of a SEQPACKET socket pair; the daemon serves it with libfuse's custom I/O (`packages-providers-MediaProvider-0001`: read and writev, no splice, the passthrough descriptor with the OPEN or CREATE reply as SCM_RIGHTS). The stand-in keeps the kernel's end until the unmount and sends INIT as a mount does. MediaProvider's decisions and file operations are unchanged |
+
+Since the volume is mounted with a session, StorageManagerService tells MediaProvider its states and MediaProvider scans
+the volume once it is mounted, as on a device (pendenz 3ab). The stand-in's INIT offers no passthrough
+(`persist.sys.fuse.passthrough.enable` is set): with passthrough agreed MediaProvider opens every file of a ContentResolver
+open through `/mnt/user/USER/emulated`, which the system's packages' sandbox does not have yet (§15 step 5). No process speaks
+FUSE on the kernel's end yet (§15 steps 3 and 4); part fuse does, with an app's uid in each request (`AHL_TEST_FUSE`, set by
+that test only). Checked by parts fuse and files and the Flatpak case folders.
+
 ## Windows as on a desktop of Android, sound per app (round R52, 20.12.2026)
 
 - An app that is not resizable (resizeableActivity false, a fixed orientation: a game as Unity builds one) is a window of the
