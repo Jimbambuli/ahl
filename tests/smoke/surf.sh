@@ -1,8 +1,5 @@
 #!/bin/bash
-# Smoke test "surf": Surfaces and SurfaceControls between processes (io.github.jimbambuli.ahl.surf: its Main says what): a second process of the
-# app draws with Canvas and GL on a SurfaceView's Surface, sets a buffer on a layer and shows views in the window; another app
-# (io.github.jimbambuli.ahl.surf2) draws on the layer and the Surface it is given, and gets nothing else of it.
-# usage: surf.sh TREE OUTDIR    exit 0 if the checks pass (OUTDIR/summary.txt)
+# Smoke test "surf": Surfaces and SurfaceControls between processes: a second process of the app draws with Canvas and GL on a SurfaceView's Surface, sets a buffer on a layer and shows views; another app (surf2) draws on the layer and Surface it is given and gets nothing else.
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); ok=0; : > $O/summary.txt
 AHL_HWUI_RENDERER=skiagl AHL_EXTRA="$T/broker/surf2.apk io.github.jimbambuli.ahl.surf2 10181" bash $T/broker/gui.sh $T $O/gui $T/broker/surf.apk io.github.jimbambuli.ahl.surf 10180 "" \
   "waitlog:SURF shown" color:cc5500=0.2 color:00bbaa=0.2 color:7733ee=0.3 color:3344cc=0.3 color:ddcc11=0.3 shot:shown \

@@ -9,27 +9,12 @@ import java.io.FileOutputStream;
 import java.util.UUID;
 
 /**
- * The paths an app has of its own data (tests/smoke/datapath.sh, NsProbe's step paths): each directory the Context names
- * (internal: credential and device protected storage; its directories of the shared storage) as the app and the framework
- * resolve it, one line each on standard error:
- *   "NSP path PKG NAME dir=D canon=C real=R fd=F uuid=U alloc=A fdalloc=B volume=V"
- * D the Context's path, C File.getCanonicalPath, R realpath(3) (Path.toRealPath), F a file made in it by the name the kernel has
- * of its descriptor (readlink of /proc/self/fd/N, without the file's name), U StorageManager.getUuidForPath, A whether
- * getAllocatableBytes of that volume is positive, B whether allocateBytes takes the descriptor (the volume found from the
- * descriptor's path), V the state of the storage volume the path is on (getStorageVolume; "-": none, as for internal storage).
- * Then "NSP volume PKG free=true total=true sizes=true uid=U": StorageStatsManager's free and total space of the volume of
- * its cache directory, the package's own sizes on it (queryStatsForPackage) and whether the uid's are given (queryStatsForUid).
- * A failure is the exception's class name in the field. On a device every path of these is one below /data or
- * /storage/emulated: the directories are mount points or plain directories there; /data/user/0 is a symbolic link to
- * /data/data in an app's mount namespace (Zygote isolateAppData), so the credential protected data resolves to /data/data/PKG.
- * Then "NSP legacy PKG link=L same=S canon=C list=N,... program-list=M,... program-fd=R kept=K": L what /data/user/0 is a link
- * to, S whether a file written in the Context's files directory reads the same by /data/data/PKG/files and is written back by
- * that path, C the canonical path of /data/data/PKG/files, N the names /data/data lists ("-": it cannot be listed, as on a
- * device), M what a program the app runs lists (ls /data/data), R the kernel's name of a descriptor of
- * /data/user/0/PKG/files that program has (readlink of /proc/self/fd/N, as the app's own descriptors: its device path), K what
- * an earlier run of the step left in its files directory ("kept", "-": nothing).
- * With other PKG (an app of another uid) and host PATH (that app's data as the broker's sandbox has it):
- *   "NSP nopath PKG WHAT PATH realpath=eERRNO|R canon=C list=N|-" for the other's device paths and PATH: none resolves or lists.
+ * The paths an app has of its own data (datapath.sh, NsProbe step paths), one stderr line each:
+ *   "NSP path PKG NAME dir=D canon=C real=R fd=F uuid=U alloc=A fdalloc=B volume=V" (context path, canonical, realpath, kernel name of a descriptor, volume uuid, allocatable, volume state)
+ *   "NSP volume PKG free=true total=true sizes=true uid=U" (StorageStatsManager of the cache directory's volume)
+ *   "NSP legacy PKG link=L same=S canon=C list=N,... program-list=M,... program-fd=R kept=K" (/data/user/0 is a link to /data/data in an app's mount namespace)
+ *   "NSP nopath PKG WHAT PATH realpath=eERRNO|R canon=C list=N|-" for another uid's paths (extras other, host): none resolves or lists
+ * A failure is the exception's class name in the field.
  */
 class Paths {
     static String ex(Throwable e) { return e.getClass().getSimpleName(); }
@@ -80,7 +65,6 @@ class Paths {
         File[] m = c.getExternalMediaDirs();
         dir(c, "external-media", m.length > 0 ? m[0] : null);
         dir(c, "obb", c.getObbDir());
-        // the volume of its data for StorageStatsManager: its free and total space, the package's own sizes, the uid's
         android.app.usage.StorageStatsManager st = c.getSystemService(android.app.usage.StorageStatsManager.class);
         String free, total, sizes, uid;
         try {
@@ -94,7 +78,6 @@ class Paths {
         legacy(c);
     }
 
-    /** /data/data, the path of an app's data that apps and libraries have written down since the first devices */
     static void legacy(Context c) {
         String pkg = c.getPackageName(), link, same, list, kept;
         File old = new File("/data/data/" + pkg + "/files");
@@ -122,7 +105,6 @@ class Paths {
             + " program-list=" + plist + " program-fd=" + pfd + " kept=" + kept);
     }
 
-    /** a program run as an app runs one (Runtime.exec): the lines of its output, sorted, or null if it failed */
     static String[] program(String... cmd) {
         try {
             Process p = new ProcessBuilder(cmd).redirectErrorStream(true).start();
@@ -134,7 +116,6 @@ class Paths {
         } catch (Exception e) { return null; }
     }
 
-    /** what is another app's: its device paths and its data as the broker has it */
     static void other(Context c, String other, String host) {
         String[][] all = {{"data", "/data/user/0/" + other}, {"de-data", "/data/user_de/0/" + other}, {"legacy", "/data/data/" + other},
             {"external", "/storage/emulated/0/Android/data/" + other}, {"media", "/storage/emulated/0/Android/media/" + other},

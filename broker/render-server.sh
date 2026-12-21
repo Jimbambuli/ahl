@@ -1,12 +1,7 @@
-# render-server.sh: sourced by device-world.sh (the broker) and box.sh (hal: the native services of init's group graphics).
-# The GPU of the Android world (AHL draft 7.2 §11): its processes have no /dev/dri; their Vulkan (Mesa's Venus,
-# ro.hardware.vulkan=virtio) goes over vtest to a render server of their own (virglrenderer, components/venus.sh), a glibc
-# process of the desktop's side and the only one with the GPU. Each process has its server's socket at /dev/socket/venus
-# (debug.mesa.vtest.socket.name, device-world.sh). The shader cache is kept in the data directory (AHL_HOME/venus-cache).
-# Venus only (--no-virgl): a client's GLES is ANGLE on its Vulkan, no client asks for virglrenderer's own GL renderer (vrend),
-# which would otherwise start with each connection (EGL and the desktop's GL driver in the server's per-client process).
-# render_server DIR: the server with its socket DIR/vtest (in a Flatpak a view, layout.sh) and its log DIR/server.log, in the background; it ends with the
-# calling process (natively bwrap's --die-with-parent, in a Flatpak spawn's descriptor 200). 1 if no socket.
+# render-server.sh: sourced by device-world.sh (the broker) and box.sh (hal: native services of init's group graphics).
+# The Android world's GPU: its processes have no /dev/dri; their Vulkan (Mesa's Venus, ro.hardware.vulkan=virtio) goes over vtest to a render server of their own (virglrenderer, components/venus.sh), a glibc process of the desktop's side and the only one with the GPU, at /dev/socket/venus (debug.mesa.vtest.socket.name). The shader cache is in AHL_HOME/venus-cache.
+# Venus only (--no-virgl): GLES is ANGLE on Vulkan, so virglrenderer's GL renderer (vrend: EGL and the desktop GL driver per client) is never needed.
+# render_server DIR: the server with socket DIR/vtest and log DIR/server.log in the background; ends with the calling process (natively bwrap's --die-with-parent, in a Flatpak spawn's descriptor 200). 1 if no socket.
 render_server() {
   local d=$1 vn=$(readlink -f $AHL_TREE/venus) vc=$AHL_HOME/venus-cache i ve
   rm -rf $d; mkdir -p $d $vc
@@ -18,10 +13,7 @@ render_server() {
       --ro-bind /sys /sys --ro-bind $vn $vn --bind $d $d --bind $vc $vc --chdir $d --clearenv $(printf -- '--setenv %s ' "${ve[@]/=/ }") \
       $vn/bin/virgl_test_server --venus --no-virgl --socket-path=vtest > $d/server.log 2>&1 &
   else
-    # it ends with the process that started it (the service's or app's spawn, the init role): spawn holds fd 200's other end
-    # (jni/spawn.c --retry) and dies with its parent; the portal's --watch-bus alone misses a sandbox whose bus ends first.
-    # Every process of the sub-sandbox ends with its shell (kill -1 in its own pid namespace): the portal's --watch-bus
-    # signals the shell alone, and the server outlived it (FLAT2 f1)
+    # it ends with the process that started it: spawn holds fd 200's other end (jni/spawn.c --retry) and dies with its parent; the portal's --watch-bus alone misses a sandbox whose bus ends first, and signals only the shell, so every process of the sub-sandbox ends with its shell (kill -1 in its pid namespace)
     $AHL_TREE/broker/spawn - - --retry flatpak-spawn --sandbox --watch-bus --no-network --sandbox-flag=share-gpu --forward-fd=200 \
       $(ahl_expose $d) $(ahl_expose $vc) $(printf -- '--env=%s ' "${ve[@]}") /bin/bash -c "echo >&200; cd $d
         trap 'kill -KILL -1' EXIT INT TERM HUP; $AHL_TREE/broker/spawn - - $vn/bin/virgl_test_server --venus --no-virgl --socket-path=vtest 200>&- &

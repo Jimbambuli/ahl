@@ -1,11 +1,6 @@
 #!/bin/bash
-# Smoke test "shortcut": an app's pinned shortcut through AOSP's ShortcutService and LauncherAppsService (unchanged, step
-# shortcut of data/system-services.txt), in the device world started as sysserv.sh starts it (broker/device-world.sh, no
-# desktop session). The app io.github.jimbambuli.ahl.st (tests/apps/starttest) asks ShortcutManager.requestPinShortcut;
-# ShortcutService hands the request to the default launcher (the starter app's stand-in, role HOME: its activity for
-# ACTION_CONFIRM_PIN_SHORTCUT), which accepts it through LauncherApps.PinItemRequest as a user would; ShortcutService sends
-# the app's result intent and lists the shortcut as pinned.
-# The pinned shortcut's desktop entry, which starts it: the part starterplus.
+# Smoke test "shortcut": an app's pinned shortcut through unchanged ShortcutService and LauncherAppsService, in the device world started as sysserv.sh starts it (no desktop).
+# App st asks requestPinShortcut; the default launcher (starter stand-in, role HOME) accepts via LauncherApps.PinItemRequest; the app gets its result intent and the shortcut is listed as pinned. Its desktop entry: part starterplus.
 # usage: shortcut.sh TREE OUTDIR    exit 0 if every check passed (OUTDIR/summary.txt)
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); B=$T/broker; P=io.github.jimbambuli.ahl.st
 : > $O/summary.txt; rm -f $O/done

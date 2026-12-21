@@ -1,18 +1,6 @@
 #!/bin/bash
-# Smoke test "settingsvals" (R60): what each setting, value and button of AHL Settings does, beside settingsui (its pages, Android's
-# pages from them, the error report, restart and cache). Its texts from its own dump (settingsdrive.sh: texts), the values the
-# world has from the world (AppConfig through the shell's `config get`, dumpsys, the package manager, the tree's build.prop):
-#  - an app's details: its facts against the package manager's, Start, the window bar, the window's size, fullscreen,
-#    remember size and place, mouse as touch, the gestures, the debug app (each to AppConfig or Android's setting and back),
-#    Uninstall through Android's dialog;
-#  - the pages Apps (search, sort, Install APK: Android's file picker, Get apps: the question), Input (an app's gestures, Back
-#    with a swipe, Back's shortcut), Display (theme, density, language as the world has them, the bar of all apps), Devices
-#    (network, Bluetooth, cameras, audio inputs, features against the world's), Privacy, Google services, Desktop integration
-#    (a shared folder, the background, Add widget), Location (the modes, accuracy, altitude, remove, a click on the map, the
-#    search without a network), Performance, Troubleshooting (versions, HALs, sound, features, the log's filter, the error
-#    report of AHL, starting for a debugger), Storage, Updates, About (the versions against the tree's);
-#  - the settings stay when AHL Settings starts again and when the world starts again on its data;
-#  - the pages in German and Japanese (screenshots; the texts are the language's).
+# Smoke test "settingsvals": what each setting, value and button of AHL Settings does (beside settingsui), texts from its own dump, values checked against the world (AppConfig via `config get`, dumpsys, package manager, build.prop).
+# Covers app details, all pages (Apps, Input, Display, Devices, Privacy, Google services, Desktop integration, Location, Performance, Troubleshooting, Storage, Updates, About), persistence across restarts, and German/Japanese texts.
 # Needs AHL_SETTINGS_APK.  usage: settingsvals.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 WORLD_OUTPUT=2400x1800; . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"   # (KWin places the window where its first size had it: all of it on the output)
 P=io.github.jimbambuli.ahl.settings; S=${AHL_SETTINGS_APK:-}; H0=io.github.jimbambuli.ahl.hello PF=io.github.jimbambuli.ahl.perftest

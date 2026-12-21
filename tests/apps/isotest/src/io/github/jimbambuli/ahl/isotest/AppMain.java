@@ -15,11 +15,8 @@ import java.nio.file.Files;
 import java.util.List;
 
 /**
- * App isolation (tests/smoke/isoapp.sh): app A (isoapp, INTERNET) starts app B (isoapp2, without INTERNET). Each tries, with
- * direct system calls (Try.call), what the host side lists in AHL_OUT/iso-targets (the other app's files, sockets and
- * processes, the broker's and the daemons' sockets, the host's loopback and abstract sockets), and what every sandbox has a
- * path for (/proc, devices, buses, shared files). One line each: "ISOAPP t GROUP OWNER OP TARGET =OPEN|eERRNO" (OWNER "own":
- * this app's). B puts a clip while it has the focus, A reads the clipboard in the background.
+ * App isolation (isoapp.sh): app A (isoapp, INTERNET) starts B (isoapp2, no INTERNET); each tries with direct system calls what the host lists in AHL_OUT/iso-targets and what every sandbox has a path for.
+ * One line each: "ISOAPP t GROUP OWNER OP TARGET =OPEN|eERRNO" (OWNER "own": this app's). B sets a clip while focused, A reads the clipboard in the background.
  */
 public class AppMain extends Activity {
     static final String A = "io.github.jimbambuli.ahl.isoapp", B = "io.github.jimbambuli.ahl.isoapp2";
@@ -33,7 +30,6 @@ public class AppMain extends Activity {
         android.widget.TextView v = new android.widget.TextView(this); v.setText("Isolation " + pkg); setContentView(v);
         System.loadLibrary("iso");
         log("start " + pkg + " pid " + Process.myPid() + " uid " + Process.myUid());
-        // an isolated process of this app: its socket iso/<isolated uid>.sock exists until it has connected
         bindService(new Intent(this, Iso.class), new ServiceConnection() {
             public void onServiceConnected(ComponentName n, IBinder b) { log("isolated bound " + pkg); }
             public void onServiceDisconnected(ComponentName n) { }
@@ -49,7 +45,7 @@ public class AppMain extends Activity {
 
     @Override public void onWindowFocusChanged(boolean f) {
         log("focus " + pkg + " " + f);
-        if (f && pkg.equals(B) && !clipSet) {   // B in the foreground: a clip of its own, read back
+        if (f && pkg.equals(B) && !clipSet) {
             ClipboardManager c = getSystemService(ClipboardManager.class);
             c.setPrimaryClip(ClipData.newPlainText("iso", "iso-clip-" + pkg));
             clipSet = true;
@@ -67,7 +63,6 @@ public class AppMain extends Activity {
         if (fd >= 0) Try.call(3, fd);
         return fd;
     }
-    /** stream, then seqpacket, then datagram (EPROTOTYPE) */
     static long connect(byte[] addr, int len) {
         long r = -91;
         for (int type : new int[] {1, 5, 2}) {
@@ -114,14 +109,14 @@ public class AppMain extends Activity {
                 int p = Integer.parseInt(v);
                 t(kind, owner, "kill0", v, Try.call(62, p, 0));
                 t(kind, owner, "pidfd", v, Try.call(434, p, 0));
-                long pt = Try.call(101, 0x4206, p, 0, 0);   // PTRACE_SEIZE, at once PTRACE_DETACH
+                long pt = Try.call(101, 0x4206, p, 0, 0);
                 if (pt >= 0) Try.call(101, 17, p, 0, 0);
                 t(kind, owner, "ptrace", v, pt);
                 byte[] lim = new byte[16];
-                long pr = Try.call(302, p, 7, 0, lim);   // prlimit64 NOFILE: read, then set to what it was
+                long pr = Try.call(302, p, 7, 0, lim);
                 t(kind, owner, "prlimit-get", v, pr);
                 t(kind, owner, "prlimit-set", v, pr >= 0 ? Try.call(302, p, 7, lim, 0) : pr);
-                long pri = Try.call(140, 0, p);   // getpriority, then setpriority to the same nice value
+                long pri = Try.call(140, 0, p);
                 t(kind, owner, "prio-get", v, pri);
                 t(kind, owner, "prio-set", v, pri >= 0 ? Try.call(141, 0, p, 20 - pri) : pri);
                 t(kind, owner, "sched-get", v, Try.call(145, p));
@@ -134,7 +129,6 @@ public class AppMain extends Activity {
     }
 
     void fixed() {
-        // processes this app sees: its own sandbox's only
         StringBuilder ps = new StringBuilder();
         File[] pe = new File("/proc").listFiles();
         for (File f : pe == null ? new File[0] : pe) {
@@ -144,13 +138,11 @@ public class AppMain extends Activity {
             ps.append(f.getName()).append(':').append(c.length() > 50 ? c.substring(0, 50) : c).append(';');
         }
         log("procs " + ps.toString().replace(' ', '_'));
-        // devices
         String[] dev = new File("/dev").list();
         log("dev " + (dev == null ? "null" : String.join(",", dev)));
         for (String d : new String[] {"/dev/input", "/dev/dri", "/dev/snd", "/dev/__properties__", "/dev/binderfs"}) t("dev", "host", "list", d, open(d, DIR));
         for (String d : new String[] {"/dev/input/event0", "/dev/input/mice", "/dev/uinput", "/dev/dri/card0", "/dev/dri/card1", "/dev/dri/renderD128", "/dev/snd/controlC0", "/dev/video0", "/dev/kvm", "/dev/fuse", "/dev/binder"})
             t("dev", "host", "open", d, open(d, 2));
-        // buses, compositor, sound server: at the paths a Flatpak sandbox and the host use
         int huid = -1;
         try { huid = android.system.Os.stat(getFilesDir().getPath()).st_uid; } catch (Exception e) { }
         log("env bus=" + System.getenv("DBUS_SESSION_BUS_ADDRESS") + " system=" + System.getenv("DBUS_SYSTEM_BUS_ADDRESS") + " xdg=" + System.getenv("XDG_RUNTIME_DIR")
@@ -161,7 +153,6 @@ public class AppMain extends Activity {
             t("bus", "host", "connect", p, connect(un(p), 110));
         String sb = System.getenv("DBUS_SESSION_BUS_ADDRESS");
         if (sb != null && sb.startsWith("unix:path=")) t("bus", "host", "connect", sb, connect(un(sb.substring(10).split(",")[0]), 110));
-        // shared files: written by nobody but the broker (framework, boot image, the APKs of other packages, overlays' idmaps)
         String[] fw = new File("/system/framework").list();
         int n = 0;
         for (String f : fw == null ? new String[0] : fw) if (f.endsWith(".jar") && n++ < 4) t("shared", "system", "write", "/system/framework/" + f, open("/system/framework/" + f, WRAPPEND));
@@ -199,7 +190,7 @@ public class AppMain extends Activity {
             }
             fixed();
         } catch (Throwable e) { log("FAILED " + e); }
-        if (pkg.equals(A)) {   // in the background now (B has the focus): the clipboard
+        if (pkg.equals(A)) {
             ClipboardManager c = getSystemService(ClipboardManager.class);
             ClipData d = c.getPrimaryClip();
             log("clip-background " + pkg + " has=" + c.hasPrimaryClip() + " clip=" + (d == null ? "null" : d.getItemAt(0).getText()));

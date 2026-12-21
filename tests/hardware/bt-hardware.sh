@@ -1,19 +1,12 @@
 #!/bin/bash
-# Bluetooth hardware test, to be run by the machine's owner at the machine: the device world on the machine's own BlueZ and
-# adapter (AHL 8.3 §8, named exception Bluetooth), against a second device that runs bt-peer.py (a Linux phone with BlueZ).
-# It pairs (BlueZ's pairing: the DESKTOP'S OWN DIALOG appears in the owner's session and waits for the owner), is a GATT
-# client of the peer, an RFCOMM client of the peer's serial port service and an RFCOMM server the peer connects to, advertises
-# and is a GATT server the peer uses as a central, and removes the pairing again. While it advertises (about a minute) the
-# machine is visible as an LE peripheral with the test's service. The desktop's other devices, pairings and connections are
-# only read: the test fails if one of them changed. The adapter is never switched.
+# Bluetooth hardware test, to be run by the machine's owner at the machine: the device world on the machine's own BlueZ and adapter against a second device running bt-peer.py (a Linux phone with BlueZ).
+# It pairs (the DESKTOP'S OWN DIALOG appears and waits for the owner), is a GATT client and an RFCOMM client of the peer, an RFCOMM server and a GATT server (advertising for about a minute: visible as an LE peripheral), and removes the pairing again.
+# The desktop's other devices, pairings and connections are only read: the test fails if one changed. The adapter is never switched.
 #   1. on the peer:    python3 bt-peer.py          (it prints its address; it must stay near and awake)
 #   2. on the machine: I_AM_AT_THE_MACHINE=1 bash bt-hardware.sh TREE OUTDIR PEER-ADDRESS
-#   3. when the desktop asks whether to pair with "AHL test peer" (within 2 minutes): accept; should it ask once more for
-#      the RFCOMM connection (a pairing of the other transport), accept that too
+#   3. when the desktop asks whether to pair with "AHL test peer" (within 2 minutes): accept; also a second ask for the RFCOMM connection
 #   4. on the peer:    Ctrl-C when this script is done (it removes the pairing on its side)
-# The world runs in a desktop session of the test's own (world.sh), as the smoke tests; of the owner's session it uses the
-# system bus alone. Should the test end before it removed the pairing, it removes it by BlueZ at its end, if the peer was no
-# device of the machine before.
+# The world runs in a desktop session of the test's own (world.sh), using the owner's system bus only. If the test ends before removing the pairing, it removes it by BlueZ at its end, unless the peer was a device of the machine before.
 # usage: bt-hardware.sh TREE OUTDIR PEER-ADDRESS    exit 0 if all checks hold (OUTDIR/summary.txt)
 # env HW_SYSTEM_BUS: another bus than the machine's system bus (a test of this script against tests/smoke/btfake.py)
 PEER=$(echo "$3" | tr a-f A-F); SB=${HW_SYSTEM_BUS:-/run/dbus/system_bus_socket}
@@ -66,13 +59,11 @@ paired && echo yes > $O/hw-paired.txt; cp $H/broker/misc/ahl_bluetooth/bonds $O/
 # a GATT client of the peer: the world's own link
 run hw-gatt $P gatt 90; since > $O/hw-gatt.txt; sleep 2
 bz get-property org.bluez $DP org.bluez.Device1 Connected > $O/hw-connected-after.txt 2>&1
-# RFCOMM by a service's UUID: the app connects to the peer's serial port service (the peer answers in capitals and closes
-# at "bye"); then the peer connects twice to the app's server socket
+# RFCOMM by a service's UUID: the app connects to the peer's serial port service (answers in capitals, closes at "bye"); then the peer connects twice to the app's server socket
 run hw-spp $P sppinsecure 90; since > $O/hw-spp.txt
 mark $P; start hw-srv $P/$P.Main --es url srv --es le $PEER --es classic $PEER; step hw-srv-listening 'BT srv listening' 20
 step hw-srv-one "BT srv $PEER one" 60; step hw-srv-two "BT srv $PEER two" 60; step hw-srv-closed 'BT srv closed' 30; since > $O/hw-srv.txt
-# advertising and a GATT server: the peer finds the advertisement, connects as a central, reads and writes the app's
-# characteristic and subscribes to it; the app notifies
+# advertising and a GATT server: the peer finds the advertisement, connects as a central, reads, writes and subscribes to the app's characteristic; the app notifies
 a0=$(advertising); mark $P; start hw-server $P/$P.Main --es url adv,server --es le $PEER --es classic $PEER
 step hw-adv 'BT adv started' 20; step hw-server-added 'BT server added 0 true' 20; a1=$(advertising)
 step hw-server-connected "BT server state $PEER 2" 90; step hw-server-read "BT server read $PEER true" 60; step hw-server-write 'BT server write ping' 20

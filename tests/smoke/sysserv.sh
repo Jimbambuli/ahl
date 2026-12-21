@@ -1,27 +1,6 @@
 #!/bin/bash
-# Smoke test "sysserv": the device-ART broker's system services (AHL draft 7.1 §4, model L), started as ahl starts the
-# broker (broker/device-world.sh, in a sandbox like the one of part device):
-#  - AOSP's services unchanged, one by one in SystemServer's order (data/system-services.txt, ahl.SystemServices.boot): every
-#    step of the list logged in its order with its duration, none failed; the stand-ins named there and no others;
-#  - the shell (uid 2000) installs the app hello through the unchanged PackageManagerService (cmd package install, a
-#    PackageInstaller session) and starts it through the unchanged ActivityManagerService (cmd activity start-activity):
-#    AMS asks AHL's zygote socket for the process (ahl.SystemZygote), AOSP's zygote in the app's sandbox forks it (device
-#    ART, box.sh appzygote), its ActivityThread attaches to AMS and the activity reaches onResume; its window's frames go to
-#    the unchanged SurfaceFlinger (the app's layer there has a buffer: dumpsys SurfaceFlinger);
-#  - fonts: the app mod (tests/apps/modtest), started the same way, gets the system font map of the unchanged
-#    FontManagerService with bindApplication: it opens the few fonts it draws with (CJK, emoji, Arabic, Thai through the
-#    fallback of fonts.xml/font_fallback.xml, serif and monospace families) and cannot write the map;
-#  - the starter app (its stand-in) is a privileged app of /product the PackageManager scanned (broker/device-world.sh);
-#  - the privileged permission allowlist is enforced as on a device (ro.control_privapp_permissions=enforce): no system
-#    package of the world has a privileged permission outside its privapp-permissions (the PackageManager logs each and stops
-#    the system at its start; CTS PrivappPermissionsTest);
-#  - the shell's config sets and reads an app's settings through the provider of the system package AhlAppConfig, which
-#    the unchanged ActivityManager installed in the broker (installSystemProviders) and which hands the call to ahl.app_config;
-#  - the stand-ins (data/system-services.txt): installd makes an app's data in the one place its sandbox sees, links it at
-#    the services' path, empties it at pm clear (clearAppData) and removes it at uninstall; a method no stand-in implements
-#    fails (pm trim-caches: installd's freeCache); apexservice names the partition of a vendor APEX as apex-info-list.xml does (com.android.hardware.audio);
-#  - every process ends with the broker.
-# usage: sysserv.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
+# Smoke test "sysserv": the device-ART broker's system services, started as ahl starts the broker (sandbox as part device).
+# Covers AOSP services in SystemServer order, install/start of hello through unchanged PMS/AMS, fonts, privapp permission allowlist, app config provider, installd/apexservice stand-ins.
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); ok=0; : > $O/summary.txt; B=$T/broker
 rm -f $O/done   # of an earlier run in this OUTDIR (build keeps its log directory): the sandbox would end at once
 H=$(mktemp -d /tmp/ahl-sysserv.XXXXXX)   # short: its sockets' paths have at most 108 bytes
@@ -34,7 +13,7 @@ SB=(bwrap --unshare-pid --unshare-ipc --die-with-parent --cap-drop ALL --tmpfs /
   --dev-bind-try /dev/udmabuf /dev/udmabuf --dev-bind-try /dev/dri /dev/dri --ro-bind /sys /sys --bind $O $O --bind $H $H --setenv AHL_TREE /app/ahl --setenv AHL_HOME $H
   --setenv AHL_STARTER_APK /app/ahl/broker/ststarter.apk)   # udmabuf, /dev/dri (the render servers), /sys: as ahl (world_sandbox); the starter app: its stand-in
 for e in $T/*; do SB+=(--ro-bind $(readlink -f $e) /app/ahl/${e##*/}); [ -L $e ] && SB+=(--ro-bind $(readlink -f $e) $(readlink -f $e)); done
-# the world's log (logd), read in the sandbox while it runs (OUTDIR/logcat.txt)
+# the world's log (logd), read in the sandbox while it runs
 setsid nice -n 19 "${SB[@]}" bash -c 'bash /app/ahl/broker/device-world.sh & w=$!
   for i in $(seq 300); do [ -S /dev/socket/logdr ] && break; sleep 0.1; done
   env -i /system/bin/logcat -b all > '$O'/logcat.txt 2>&1 &
@@ -57,10 +36,10 @@ for i in $(seq 300); do grep -rqs 'MOD font map' $H/log $O/logcat.txt && break; 
 grep -rhs 'MOD font' $H/log $O/logcat.txt > $O/fonts.txt
 grep -rhs 'MOD RO fontmap' $H/log $O/logcat.txt | sort -u > $O/rofd.txt   # the font map as RoFd finds it (AHL 8.3 §15)
 [ -S ${AHL_VIEW}reader/sock ] && echo serving > $O/reader.txt   # the reader (box.sh reader) while the world runs
-# the starter's settings of an app (the shell's config: AMS -> AhlAppConfig's provider -> ahl.app_config)
+# the starter's settings of an app (shell config -> AhlAppConfig provider -> ahl.app_config)
 timeout 120 bash $B/box.sh am cmd config put io.github.jimbambuli.ahl.hello mouse 1 > $O/config.txt 2>&1
 timeout 120 bash $B/box.sh am cmd config get io.github.jimbambuli.ahl.hello >> $O/config.txt 2>&1
-# the stand-ins: installd's app data, a method not implemented, apexservice's partitions
+# the stand-ins: installd's app data, an unimplemented method, apexservice's partitions
 { readlink $H/broker/user/0/io.github.jimbambuli.ahl.mod; readlink $H/broker/user_de/0/io.github.jimbambuli.ahl.mod; } > $O/data.txt
 sh package clear io.github.jimbambuli.ahl.mod > $O/clear.txt 2>&1
 sh package trim-caches 9999G > $O/trim.txt 2>&1   # more than is free: PackageManager asks installd (FreeStorageHelper)
@@ -95,18 +74,13 @@ chk "installd: the cache quotas StorageStatsService sets are taken as installd n
   "grep -q 'stand-in: installd setAppQuota from uid [0-9]*\$' $O/broker.log && ! grep -aq 'Failed to set cache quota\|setAppQuota is not implemented' $O/logcat.txt"
 chk "apexservice: a vendor APEX in the vendor partition" "grep -q 'apexservice with [0-9]* active packages.*, com.android.hardware.audio VENDOR' $O/broker.log"
 chk "DeviceLockService runs (FEATURE_DEVICE_LOCK of its APEX): its controller app does not crash" "grep -q 'system services: step devicelock ok' $O/broker.log && ! grep -qs 'FATAL EXCEPTION' $H/log/com.android.devicelockcontroller.log"
-# init's domains (AHL 8.3 §6.2): the vendor HALs of the device (aosp/vendor/ahl/sepolicy: vendor_file_contexts) in those of
-# AOSP's default implementations, as goldfish labels them; none of the world's bionic services without one
+# init's domains: the device's vendor HALs in those of AOSP's default implementations, as goldfish labels them; no bionic service without one
 chk "the device's HALs in their SELinux domains (composer, allocator, KeyMint: their labels in vendor_file_contexts)" "grep -q 'hals: started vendor.hwcomposer-3 .* in u:r:hal_graphics_composer_default:s0' $O/broker.log && grep -q 'hals: started vendor.graphics.allocator .* in u:r:hal_graphics_allocator_default:s0' $O/broker.log && grep -q 'hals: started vendor.keymint-default .* in u:r:hal_keymint_default:s0' $O/broker.log"
-# AHL's own system program ahl_resolv, DnsResolver's host, of the product's system_ext partition (its label netd_exec in
-# system_ext_file_contexts, aosp/vendor/ahl/sepolicy/system_ext): in netd's domain, which hosts DnsResolver on a device
+# AHL's ahl_resolv (DnsResolver's host, product system_ext): in netd's domain, as on a device
 chk "ahl_resolv (system_ext) in netd's domain, DnsResolver up in it" "grep -q 'hals: started dnsresolver (/system_ext/bin/ahl_resolv .* in u:r:netd:s0' $O/broker.log && grep -aq 'ahl_resolv: DnsResolver up' $O/logcat.txt"
 chk "no service of /system, /system_ext, /vendor or an APEX without a domain (the audio HAL is a glibc program)" "! grep 'hals: started .*, no domain' $O/broker.log | grep -v ' (/host/bin/ahl_audio_hal)'"
 chk "no linker refusal" "! grep -q 'not accessible for the namespace' $O/broker.log $H/log/*.log"
-# many clients of the shell at once (each session starts with 10 connections: more than the 50 the socket's queue holds
-# while the broker takes them): every one is answered (frameworks-native-0042). Three rounds of 24, each client asking
-# BatteryService for the battery level with an update of the health HAL first (`get -f`: IHealth.update, a thread of the
-# HAL each; at boot BatteryService and BatteryStats do the same at once): each update is read and told in turn (ahl.HealthHal)
+# many clients of the shell at once (10 connections each session: more than the socket's queue of 50): every one is answered; three rounds of 24, each asking BatteryService with a health HAL update first (a HAL thread each)
 HN=$(grep -c 'broker: health: battery present=' $O/broker.log)
 for r in 1 2 3; do ps=; for k in $(seq 24); do ( sh battery get -f level > $O/many-$r-$k.txt 2>&1; echo "rc $?" >> $O/many-$r-$k.txt ) & ps="$ps $!"; done; wait $ps; done
 { echo "clients $(cat $O/many-*-*.txt | grep '^rc ' | sort | uniq -c | tr '\n' ' ')"; echo "levels $(grep -hxE '[0-9]+' $O/many-*-*.txt | wc -l)"

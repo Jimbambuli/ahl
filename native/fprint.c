@@ -1,20 +1,12 @@
 /*
- * ahl_fprint: the fingerprint helper of AHL's fingerprint HAL (AHL 8.3 §8 Hardware: fprintd). The HAL is AHL's own
- * implementation of AOSP's fingerprint HAL interface in a sandbox of its own (bionic, no bus:
- * aosp/vendor/ahl/hal/fingerprint/Fingerprint.cpp); it gets what the desktop's fprintd has of the user's fingers and its
- * verifications from this helper over a socket (protocol ahl_fprint.h).
+ * ahl_fprint: the fingerprint helper of AHL's fingerprint HAL (aosp/vendor/ahl/hal/fingerprint/Fingerprint.cpp, bionic, no bus): gets what the desktop's fprintd has of the user's fingers and verifications from here over a socket (protocol ahl_fprint.h).
  *
- *   ahl_fprint                    prints "fingerprint" if the desktop's fprintd (net.reactivated.Fprint on the system bus) has
- *                                 a device now: the hardware feature a world starts with (device-world.sh)
- *   ahl_fprint FD PROGRAM ARG...  starts PROGRAM (box.sh hal: the HAL's sandbox) with one end of a socket pair at FD and
- *                                 serves the other end until PROGRAM's side closes
+ *   ahl_fprint                    prints "fingerprint" if fprintd (net.reactivated.Fprint on the system bus) has a device now
+ *   ahl_fprint FD PROGRAM ARG...  starts PROGRAM (box.sh hal) with one end of a socket pair at FD and serves the other end
  *
- * fprintd's default device is the world's, its fingers those of the desktop's user (fprintd's "" user: the caller's). The
- * fingers are enrolled at the desktop: the helper never enrolls and never deletes a print (owner's decision F1 of
- * 18.12.2026). While Android verifies, the device is claimed (Device.Claim): the desktop cannot use it meanwhile, and a
- * device another program holds is busy for Android (owner's decision F3). fprintd is started by the bus when it is not
- * running (it ends itself when idle); without it, a device, or in a Flatpak without the right to talk to it there is no
- * reader. The helper never ends before the HAL: a missing bus or fprintd is an answer, not an exit.
+ * fprintd's default device is the world's, its fingers the desktop user's. Fingers are enrolled at the desktop: the helper never enrolls or deletes a print.
+ * While Android verifies the device is claimed (Device.Claim): the desktop cannot use it meanwhile, and a device another program holds is busy for Android.
+ * fprintd is started by the bus if not running; without it, a device, or the right to talk to it in a Flatpak there is no reader. The helper never ends before the HAL: a missing bus or fprintd is an answer, not an exit.
  */
 #define _GNU_SOURCE
 #include <fcntl.h>
@@ -43,7 +35,6 @@ static int32_t sock = -1;
 static GMainLoop* loop;
 static GDBusConnection* bus;
 
-/* the verification in progress: the HAL's op, fprintd's device, its signals, fprintd's name */
 static bool active;
 static uint32_t op, finger;
 static gchar* device;
@@ -62,7 +53,6 @@ static void put(uint32_t type, uint32_t o, uint32_t value, uint32_t status, uint
     if (send(sock, &m, sizeof m, MSG_NOSIGNAL) != (ssize_t)sizeof m) perror("ahl_fprint: send");
 }
 
-/* an error of fprintd (or of the bus) as the protocol's status */
 static uint32_t status_of(const GError* error) {
     g_autofree gchar* name = g_dbus_error_get_remote_error(error);
     if (name == NULL) return AHL_FPRINT_FAILED;
@@ -76,18 +66,15 @@ static uint32_t status_of(const GError* error) {
     return AHL_FPRINT_FAILED;
 }
 
-/* a call of fprintd; fprintd is started by the bus if it does not run */
 static GVariant* call(const char* path, const char* itf, const char* method, GVariant* args, const GVariantType* reply, GError** error) {
     return g_dbus_connection_call_sync(bus, FP, path, itf, method, args, reply, G_DBUS_CALL_FLAGS_NONE, TIMEOUT, NULL, error);
 }
 
-/* a call of the device whose error does not matter (fprintd may have ended the verification, or be gone) */
 static void quiet(const char* method) {
     GVariant* v = call(device, DEVICE, method, NULL, NULL, NULL);
     if (v != NULL) g_variant_unref(v);
 }
 
-/* fprintd's default device (its object path), NULL with the status in *status */
 static gchar* default_device(uint32_t* status) {
     if (bus == NULL) { *status = AHL_FPRINT_NO_DEVICE; return NULL; }
     g_autoptr(GError) error = NULL;
@@ -120,8 +107,7 @@ static void list(void) {
     put(AHL_FPRINT_FINGERS, 0, mask, status, 0);
 }
 
-/* the verification ends: its signals and the name's watch go; with release the device is released (VerifyStop, Release:
- * errors ignored, fprintd may have ended the verification or be gone) */
+/* the verification ends: its signals and the name's watch go; with release the device is released (errors ignored: fprintd may have ended it or be gone) */
 static void end(bool release) {
     if (!active) return;
     active = false;

@@ -1,18 +1,10 @@
 #!/bin/bash
-# Memory pressure test "mempressure" of lmkd (AHL 8.3 §6.4, named exception lmkd), for a TEST MACHINE ONLY: it drives the
-# whole machine short of memory for up to 90 s (tests/hardware/mempress.py: anonymous memory down to 256 MB available, or
-# into its swap). On a desktop in use that stalls every program, and systemd-oomd or the kernel's OOM killer may end any of
-# them. It is no smoke part for that reason (build runs every part); without pressure the part lmkd checks the same world.
+# Memory pressure test "mempressure" of lmkd (named exception lmkd), for a TEST MACHINE ONLY: it drives the whole machine short of memory for up to 90 s (tests/hardware/mempress.py), which stalls every program on a desktop in use and lets systemd-oomd or the OOM killer end any of them. So it is no smoke part; without pressure the part lmkd checks the same world.
 # The world as the smoke parts start it (world.sh), three apps: isoapp2 on top, isoapp before it, hello a cached process.
 #  - 20 s without pressure: lmkd ends nothing, ActivityManagerService's memory level is normal;
-#  - under pressure: lmkd ends a cached process (its log line "Kill ... oom_score_adj N", N of a cached process), counted
-#    by ActivityManagerService (dumpsys activity lmk); the process' exit record has the reason LOW_MEMORY
-#    (ApplicationExitInfo, dumpsys activity exit-info); ActivityManagerService's memory level rises above normal
-#    (LowMemDetector's level, taken after a kill that was not its own); the pressure ends with the first kill and a
-#    level seen, at the latest after 90 s;
-#  - after it: the app on top and the system are alive, the world answers; within 20 s no further kill.
-# The world needs the machine's Vulkan GPU to come up to its apps (SurfaceFlinger); on a test machine without one
-# lmkdpressure.sh checks lmkd alone.
+#  - under pressure: lmkd ends a cached process ("Kill ... oom_score_adj N" of a cached process), counted by ActivityManagerService (dumpsys activity lmk), its exit record has LOW_MEMORY (dumpsys activity exit-info) and the memory level rises above normal; the pressure ends with the first kill and a level seen, at the latest after 90 s;
+#  - after it: the app on top and the system are alive; within 20 s no further kill.
+# The world needs the machine's Vulkan GPU to come up to its apps (SurfaceFlinger); without one lmkdpressure.sh checks lmkd alone.
 # usage: THIS_IS_A_TEST_MACHINE=1 bash mempressure.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 #   TREE: a built tree (build), e.g. copied from the build machine with its links followed (tar -h).
 [ "$THIS_IS_A_TEST_MACHINE" = 1 ] || { echo "This test drives the whole machine short of memory: run it on a test machine only, with THIS_IS_A_TEST_MACHINE=1."; exit 3; }

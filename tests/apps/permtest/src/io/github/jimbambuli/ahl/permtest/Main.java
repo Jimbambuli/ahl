@@ -10,9 +10,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
-/** Test app (public SDK only): runtime permissions through the system dialog, configuration changes, toasts, the
- *  package and policy calls of Api.
- *  Every result is a "PT ..." line on stderr. */
+/** Test app (public SDK): runtime permissions through the system dialog, configuration changes, toasts, the package and policy calls of Api. "PT ..." lines on stderr. */
 public class Main extends Activity {
     static final String[] PERMS = {"android.permission.CAMERA", "android.permission.RECORD_AUDIO", "android.permission.POST_NOTIFICATIONS"};
     static void log(String s) { System.err.println("PT " + s); }
@@ -51,7 +49,6 @@ public class Main extends Activity {
         setContentView(l);
     }
 
-    /** AndroidKeyStore across restarts: first run makes an AES key and stores a ciphertext; later runs decrypt it. */
     void keystore() {
         try {
             java.security.KeyStore ks = java.security.KeyStore.getInstance("AndroidKeyStore");

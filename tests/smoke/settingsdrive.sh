@@ -1,7 +1,5 @@
-# settingsdrive.sh: driving AHL Settings in a world of world.sh (sourced by settingsui.sh and settingsvals.sh after world_init;
-# P: AHL Settings' package). Its views from WindowManager's view dump (no texts), its texts from its own dump (texts, text).
-# a session bus of the test's own in OUTDIR, which the world sees, without service activation (data/bus.conf: no desktop
-# portal is started on it, saveportal.py is the only one); it ends in world_stop
+# settingsdrive.sh: driving AHL Settings in a world of world.sh (sourced by settingsui.sh and settingsvals.sh after world_init; P: its package). Views from the view dump, texts from its own dump (texts, text).
+# a session bus in OUTDIR which the world sees, without service activation (saveportal.py is the only portal); ends in world_stop
 testbus() {
   rm -f $O/bus.txt; dbus-daemon --config-file=$T/data/bus.conf --nofork --print-address=1 --address=unix:path=$O/bus > $O/bus.txt 2>&1 & WBD=$!
   await 30 test -s $O/bus.txt
@@ -28,7 +26,7 @@ taprow() {   # VIEW (an id, or CLASS#N: the N-th view of that class)
       sh input swipe $x $(( ${f[1]} + 200 )) $x $(( ${f[3]} - 60 )) 300 >> $O/drive.txt 2>&1
     else local x=$(( $(xof page_pane) + 10 )); sh input swipe $x $(( ${f[3]} - 60 )) $x $(( ${f[1]} + 200 )) 400 >> $O/drive.txt 2>&1; fi; sleep 0.8
     v=$(views "$P/" | python3 -I $B/viewdump.py --pick $s) || return 1; set -- $1 $v; done
-  # the row at rest (a page still loading or sliding in moves it; a busy app lays out late): the same place twice
+  # the row at rest (a page still loading or sliding in moves it): the same place twice
   local w; for i in $(seq 20); do sleep 0.3; w=$(views "$P/" | python3 -I $B/viewdump.py --pick $s) || return 1; [ "$w" = "$2 $3" ] && break; set -- $1 $w; done
   echo "tap $1 at $2 $3" >> $O/drive.txt; sh input tap $2 $3 >> $O/drive.txt 2>&1
 }
@@ -49,13 +47,11 @@ window() {   # NAME WxH: AHL Settings anew in a window of that size (the app's A
   echo "$1 window $(frame)" >> $O/steps.txt
 }
 
-# texts: the texts of AHL Settings' window now (its Activity.dump in `dumpsys activity top`: "ID CLASS [x] TEXT" ([o]: off, [x-] [o-]: disabled), ID the view's
-# or its nearest parent's with one), OUTDIR/texts.txt; txt ID: the texts under that id, one per line
+# texts: the texts of AHL Settings' window now (its Activity.dump: "ID CLASS [x] TEXT", [o] off, [x-] [o-] disabled) into OUTDIR/texts.txt; txt ID: the texts under that id
 texts() { dumpsys activity top 2> /dev/null | awk '/AHL Settings texts:/ {f = 1; next} f && !/^      / {exit} f {sub(/^ +/, ""); print}' > $O/texts.txt; }
 txt() { texts; awk -v id="$1" '$1 == id {sub(/^[^ ]+ [^ ]+ (\[[^]]*\] )?/, ""); print}' $O/texts.txt; }
 checked() { texts; awk -v id="$1" '$1 == id && $2 ~ /(Switch|CheckBox|RadioButton)$/ {print ($3 ~ /^\[x/) ? "on" : "off"; exit}' $O/texts.txt; }   # ID: its switch
-# switch TITLE: the state (on, off) of the switch of the row with that title; tapswitch TITLE: a tap on its row (the N-th switch of
-# the window: the texts and the view dump list the shown views in the same order)
+# switch TITLE: the state (on, off) of that row's switch; tapswitch TITLE: a tap on its row (the N-th switch of the window; texts and view dump list views in the same order)
 switch() { texts; awk -v t="$1" 'f && $2 ~ /Switch$/ {print ($3 ~ /^\[x/) ? "on" : "off"; exit} {x = $0; sub(/^[^ ]+ [^ ]+ (\[[^]]*\] )?/, "", x)} x == t {f = 1}' $O/texts.txt; }
 tapswitch() { texts; local n=$(awk -v t="$1" '$2 ~ /Switch$/ {n++; if (f) {print n; exit}} {x = $0; sub(/^[^ ]+ [^ ]+ (\[[^]]*\] )?/, "", x)} x == t {f = 1}' $O/texts.txt)
   [ -n "$n" ] && taprow MaterialSwitch#$n; }

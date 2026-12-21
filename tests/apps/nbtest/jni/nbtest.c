@@ -1,5 +1,4 @@
-// libnbtest: what native code of an app does besides computing, built as x86_64 and as arm64 code (which runs translated,
-// through the device's native bridge); every check returns "ok ..." with values that are the same for both, or "FAIL what".
+// libnbtest: what an app's native code does besides computing, built for x86_64 and arm64 (translated by the native bridge); each check returns "ok ..." with values equal on both, or "FAIL what"
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
@@ -25,7 +24,6 @@
 #define FAIL(...) do { snprintf(out, sizeof out, "FAIL " __VA_ARGS__); goto end; } while (0)
 static JavaVM* vm;
 
-// a direct system call: the instruction itself, no libc in between
 static int64_t sys(int64_t n, int64_t a, int64_t b, int64_t c, int64_t d, int64_t e, int64_t f) {
 #if defined(__x86_64__)
     int64_t r;
@@ -47,7 +45,6 @@ static jstring abi(JNIEnv* env, jclass c) {
 #endif
 }
 
-// JNI from native code into Java, on this thread and on a native thread that attaches itself
 static void* attached(void* arg) {
     JNIEnv* env;
     intptr_t r = -1;
@@ -97,13 +94,11 @@ end:
     return (*env)->NewStringUTF(env, out);
 }
 
-// more arguments than the registers of either architecture hold: integers and floating point, on the stack too
 static jdouble mixed(JNIEnv* env, jclass cl, jint a, jlong b, jfloat c, jdouble d, jbyte e, jchar f, jshort g, jboolean h, jlong i, jdouble j,
                      jint k, jint l, jint m, jfloat n, jfloat o, jfloat p, jfloat q, jfloat r, jfloat s, jdouble t) {
     return a + b + c + d + e + f + g + (h ? 1 : 0) + i + j + k + l + m + n + o + p + q + r + s + t;
 }
 
-// thread-local storage: the library's own (ELF TLS), pthread keys with a destructor, bionic's per-thread buffers
 static __thread int32_t tv = 7;
 static pthread_key_t key;
 static volatile int32_t destroyed;
@@ -111,7 +106,7 @@ static void destroy(void* p) { destroyed += (int32_t)(intptr_t)p; }
 static void make_key(void) { pthread_key_create(&key, destroy); }
 static void* tls_thread(void* arg) {
     int32_t* seen = arg;
-    *seen = tv;   // the initial value, not the creating thread's
+    *seen = tv;
     tv = 99;
     pthread_setspecific(key, (void*)(intptr_t)5);
     errno = ERANGE;
@@ -135,8 +130,7 @@ end:
     return (*env)->NewStringUTF(env, out);
 }
 
-// signals (not SIGUSR1: ART blocks it in every thread, its signal catcher waits for it): a handler with its information, one sent to another thread, a blocked one, a timer's, a fault recovered
-// from on an alternate stack
+// signals (not SIGUSR1: ART blocks it in every thread): handler info, sent to another thread, blocked, timer, fault recovered on an alternate stack
 static volatile int32_t got, got_tid, on_alt;
 static volatile uintptr_t fault_addr;
 static sigjmp_buf jb;
@@ -205,8 +199,7 @@ end:
     return (*env)->NewStringUTF(env, out);
 }
 
-// direct system calls: the kernel's answers are the same as libc's, an error is the kernel's (a call the kernel does not
-// have is not among them: the seccomp filter of apps ends the process for every number it does not list, see forbidden)
+// direct system calls answer as libc does; a number the app seccomp filter does not list ends the process (see forbidden)
 static jstring syscalls(JNIEnv* env, jclass c) {
     static char out[256];
     int32_t fds[2];
@@ -225,8 +218,7 @@ end:
     return (*env)->NewStringUTF(env, out);
 }
 
-// code written at run time, run, changed and run again (a JIT compiler's steps: map writable, write, make executable,
-// and on arm64 tell the processor, as the compiler's __clear_cache does: the library links no compiler runtime)
+// JIT steps: map writable, write, make executable, run, change, run; on arm64 flush the cache by hand (no compiler runtime linked)
 static void written(uint8_t* from, uint8_t* to) {
 #if defined(__aarch64__)
     uint64_t ctr;
@@ -262,8 +254,7 @@ end:
     return (*env)->NewStringUTF(env, out);
 }
 
-// A program run by this process. run: fork and execve(path, {arg0, "one", "two"}) with NB_MARK in its environment; what it
-// wrote (text: its output and error output), its exit status, and execve's errno if it failed (0 otherwise).
+// run: fork and execve(path, {arg0, "one", "two"}) with NB_MARK in its environment; returns its output, exit status and execve's errno
 extern char** environ;
 static int32_t run(const char* path, const char* arg0, char* text, size_t size, int32_t* status) {
     int out[2], err[2];
@@ -277,7 +268,7 @@ static int32_t run(const char* path, const char* arg0, char* text, size_t size, 
     if (pid == 0) {
         char* const argv[] = {(char*)arg0, "one", "two", NULL};
         dup2(out[1], 1);
-        dup2(out[1], 2);   // what a failed start says (the linker, the bridge's program runner)
+        dup2(out[1], 2);
         execve(path, argv, environ);
         failed = errno;
         if (write(err[1], &failed, sizeof failed) < 0) _exit(126);
@@ -300,14 +291,13 @@ static int32_t run(const char* path, const char* arg0, char* text, size_t size, 
     if (waitpid(pid, &st, 0) == pid && WIFEXITED(st)) *status = WEXITSTATUS(st);
     return failed;
 }
-// a file of the app's own: the program's head (BYTES of it; 0: all), with MACHINE as its ELF machine if not 0
 static int32_t put(const char* from, const char* to, size_t bytes, uint16_t machine, mode_t mode) {
     uint8_t buf[4096];
     const int32_t in = open(from, O_RDONLY | O_CLOEXEC), o = open(to, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
     int32_t rc = in >= 0 && o >= 0 ? 0 : -1;
     size_t done = 0;
     for (ssize_t n; rc == 0 && (n = read(in, buf, sizeof buf)) > 0; done += (size_t)n) {
-        if (done == 0 && machine != 0 && n >= 20) memcpy(buf + 18, &machine, 2);   // e_machine
+        if (done == 0 && machine != 0 && n >= 20) memcpy(buf + 18, &machine, 2);
         if (bytes != 0 && done + (size_t)n > bytes) n = (ssize_t)(bytes - done);
         if (n == 0) break;
         if (write(o, buf, (size_t)n) != n) rc = -1;
@@ -318,9 +308,8 @@ static int32_t put(const char* from, const char* to, size_t bytes, uint16_t mach
     return rc;
 }
 static char exec_ids[96] = "none";
-static char exec_reach[160] = "none";   // line 3 of what the program wrote: what it reaches (reach.h)
-// The program of the native library directory run with execve (line 1 of what it writes, its exit status 7); refused as
-// the kernel refuses them: a copy without the right to execute it (EACCES) and an ELF file of a machine nobody runs (ENOEXEC)
+static char exec_reach[160] = "none";
+// The native library directory's program run with execve (line 1 of its output, exit status 7); refused like the kernel does: no execute right (EACCES), ELF of a machine nobody runs (ENOEXEC)
 static jstring exec(JNIEnv* env, jclass c, jstring jlib, jstring jfiles) {
     char out[512], prog[512], copy[512], text[256];
     const char* lib = (*env)->GetStringUTFChars(env, jlib, NULL);
@@ -351,9 +340,7 @@ end:
     return (*env)->NewStringUTF(env, out);
 }
 
-// The ids as libc reports them (the Android uid, where the kernel has another: a sandbox that maps no uid), the uid as a
-// direct system call answers (x86_64 code: the kernel; arm64 code: the translator, which asks the host's libc), and the
-// ids of the program exec ran
+// ids as libc reports them, as a direct system call answers (x86_64: the kernel; arm64: the translator via the host's libc), and those of the exec'd program
 static jstring ids(JNIEnv* env, jclass c) {
     char out[256];
     snprintf(out, sizeof out, "libc %u %u %u %u call %ld exec %s", (uint32_t)getuid(), (uint32_t)geteuid(), (uint32_t)getgid(), (uint32_t)getegid(),
@@ -361,7 +348,6 @@ static jstring ids(JNIEnv* env, jclass c) {
     return (*env)->NewStringUTF(env, out);
 }
 
-// What the app reaches (reach.h) and what the program exec ran reaches: "same ..." where they are the same
 static jstring reached(JNIEnv* env, jclass c) {
     char own[160], out[400];
     reach(own, sizeof own);
@@ -370,7 +356,6 @@ static jstring reached(JNIEnv* env, jclass c) {
     return (*env)->NewStringUTF(env, out);
 }
 
-// swapoff: not on the list of AOSP's seccomp filter of apps (bionic/libc/SECCOMP_*.TXT); the kernel ends the process
 static jlong forbidden(JNIEnv* env, jclass c) { return sys(SYS_swapoff, (int64_t)(intptr_t)"/nonexistent", 0, 0, 0, 0, 0); }
 
 JNIEXPORT jint JNI_OnLoad(JavaVM* v, void* reserved) {

@@ -1,17 +1,6 @@
 #!/bin/bash
-# Smoke test "download": DownloadManager as on a device (AHL 8.3 §4; pendenz 3ac). AOSP's DownloadProvider (base_system.mk)
-# is a package of the system's partitions (priv-app, shared uid android.media, privapp-permissions-platform.xml), in the
-# sandbox of the system's packages with the network and the whole shared storage, as its view of the volume is on a device.
-#  - NetworkManager is the fake one on a private bus (nmfake.py host): one validated network, so JobScheduler runs the
-#    provider's download job (its network constraint);
-#  - the app io.github.jimbambuli.ahl.systest (step download) enqueues a file of a local HTTP server (127.0.0.1, the
-#    machine's loopback, which an app with INTERNET reaches: AHL 8.3 §9) into Download/; the provider fetches it, the app
-#    gets ACTION_DOWNLOAD_COMPLETE, the row reports success, the app reads the file through the provider;
-#  - the file is in the world's shared storage (storage/0/Download);
-#  - a second start of the world, the app started at once (installed before): its download, which the server answers after
-#    5 s, runs while BOOT_COMPLETED is delivered (DownloadReceiver schedules the ready downloads then): one job runs it, as
-#    on a device, where the boot is long over when an app downloads (two jobs of one download: the late one overwrote the
-#    success of the other, the app read status 4).
+# Smoke test "download": DownloadManager as on a device: AOSP's DownloadProvider runs in the system packages' sandbox with the network and the whole shared storage, on a fake NetworkManager (nmfake.py) with one validated network so JobScheduler runs its job.
+# systest enqueues a file from a local HTTP server into Download/ and gets ACTION_DOWNLOAD_COMPLETE; at a second start a download answered after 5 s runs while BOOT_COMPLETED is delivered and must run as one job (two jobs let the late one overwrite the success, the app read status 4).
 # usage: download.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" -- "$@"
 P=io.github.jimbambuli.ahl.systest; PD=com.android.providers.downloads

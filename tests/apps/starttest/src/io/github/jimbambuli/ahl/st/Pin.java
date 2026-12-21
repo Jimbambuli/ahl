@@ -4,8 +4,7 @@ import android.app.Activity;
 import android.content.pm.LauncherApps;
 import android.os.Bundle;
 
-/** In the starter app's place (startertest.sh): the default launcher's confirmation of a pin request
- *  (ACTION_CONFIRM_PIN_SHORTCUT, ACTION_CONFIRM_PIN_APPWIDGET), accepted at once as a user would. */
+/** In the starter app's place: the default launcher's pin confirmation (CONFIRM_PIN_SHORTCUT/APPWIDGET), accepted at once as a user would. */
 public class Pin extends Activity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);

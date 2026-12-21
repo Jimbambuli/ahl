@@ -1,5 +1,4 @@
-/* Test JNI library of io.github.jimbambuli.ahl.hello, built for x86_64 and arm64-v8a against bionic (NDK-style stubs, hello_stubs.c):
- * JNI_OnLoad + RegisterNatives (Native.abi) and a by-name native (Java_..._add); snprintf comes from the app's libc. */
+/* Test JNI library of hello for x86_64 and arm64-v8a against bionic (NDK-style stubs, hello_stubs.c): JNI_OnLoad + RegisterNatives (Native.abi) and a by-name native (add). */
 #include <android/native_window_jni.h>
 #include <jni.h>
 #include <stdint.h>
@@ -17,9 +16,7 @@ static jstring abi(JNIEnv *env, jclass c)
 	return (*env)->NewStringUTF(env, b);
 }
 
-/* A picture in a surface's buffer of w x h pixels with Android's buffer transform (ANativeWindow_setBuffersTransform), for
- * window.sh: quarters red (top left), green (top right), blue (bottom left), yellow (bottom right) as the buffer has them,
- * or all green (solid). The compositor shows them turned by the transform. */
+/* A picture in a surface's buffer of w x h pixels with Android's buffer transform (window.sh): quarters red, green, blue, yellow (top left to bottom right) or all green; the compositor shows them turned. */
 static jboolean quarters(JNIEnv *env, jclass c, jobject surface, jint transform, jint w, jint h, jboolean solid)
 {
 	(void)c;

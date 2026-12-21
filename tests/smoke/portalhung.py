@@ -1,6 +1,4 @@
-# portalhung.py: (flatpak/devcase.sh, case audio) org.freedesktop.portal.Desktop on the session bus with the Realtime
-# portal's interface, which never answers: GDBus hands the calls to the main context, whose loop never runs (as a hung
-# xdg-desktop-portal: its main thread blocked, every call times out on the caller's side). Prints "owned" once it has the name.
+# portalhung.py: org.freedesktop.portal.Desktop on the session bus with the Realtime portal's interface, which never answers (as a hung xdg-desktop-portal: every call times out). Prints "owned" once it has the name.
 import time
 from gi.repository import Gio, GLib
 

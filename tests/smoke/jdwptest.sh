@@ -1,7 +1,4 @@
-# Smoke test "jdwp" (sourced by pkg.sh): the debug way (AHL 8.3 §6.3, ahl.Jdwp): ahl --debug starts an app with
-# android:debuggable waiting for a debugger, whose JDWP reaches it through the socket the command names (the JDWP
-# handshake and two commands of a debugger, no adb, no jdb needed); an app without android:debuggable is refused and its
-# sandbox has no JDWP control socket. Results in $O/summary.txt.
+# Smoke test "jdwp" (sourced by pkg.sh): ahl --debug starts a debuggable app waiting for a debugger, whose JDWP (handshake and two commands, no adb or jdb) reaches it through the command's socket; an app without android:debuggable is refused and has no JDWP socket in its sandbox.
 ok=0
 chk() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1   ($2)"; ok=1; fi >> $O/summary.txt; }
 rm -f $O/summary.txt

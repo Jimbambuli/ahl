@@ -8,8 +8,7 @@ import android.os.ParcelFileDescriptor;
 import java.io.File;
 import java.io.FileNotFoundException;
 
-/** The app's own files (its files directory), for its drag of a file out of its window (Main "file"): not exported, granted
- *  with the drag. */
+/** The app's own files for its drag of a file out of its window (Main "file"): not exported, granted with the drag. */
 public class Files extends ContentProvider {
     @Override public boolean onCreate() { return true; }
     @Override public ParcelFileDescriptor openFile(Uri u, String mode) throws FileNotFoundException {

@@ -1,8 +1,7 @@
 package io.github.jimbambuli.ahl.win;
 import android.content.Intent;
 import android.os.Handler;
-/** W1 "client": the root of a task of its own. First Back (Activity.onBackPressed of a task root: the activity client
- *  controller asks it to finish), then again with RootB over it, which ends both with finishAffinity. */
+/** The root of a task of its own: first Back (the activity client controller asks the root to finish), then again with RootB over it, which ends both with finishAffinity. */
 public class Root extends Main {
     @Override void content() { setContentView(column(0xffeeeeee, block(0xff444444, "root", () -> { }))); }
     @Override protected void onResume() {

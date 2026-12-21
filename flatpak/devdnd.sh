@@ -1,12 +1,5 @@
 #!/bin/bash
-# devdnd.sh OUTDIR COMPOSITOR OWNBIN FILE: (devcase.sh dnd, outside the Flatpak, on the test session's desktop) once the
-# starter app's window is shown (OUTDIR/dnd-want, devcase-in.sh), a program of the desktop as a file manager offers FILE
-# (OWNBIN/testdnd --ft: a FileTransfer of the session's document portal, which a file manager offers a sandboxed program,
-# and file://): the compositors place its window over the middle of the starter's, a drag on its right part moves it
-# 600 px to the left, then its file is dragged onto that middle (the starter's window). OUTDIR/dnd-done after the drag;
-# at OUTDIR/dnd-want2 the app win's file is dragged out of its window onto testdnd (OUTDIR/dnd-done2 after it); testdnd ends
-# at OUTDIR/dnd-end (or after 120 s). KWin: its fake input (OWNBIN/fakein); Mutter: mutterseat.py with a
-# screen cast (a PipeWire of the session, which devcase.sh started).
+# devdnd.sh OUTDIR COMPOSITOR OWNBIN FILE: (devcase.sh dnd, outside the Flatpak, on the test session's desktop) once the starter app's window is shown (OUTDIR/dnd-want), testdnd --ft offers FILE as a file manager does (a document-portal FileTransfer and file://): the compositor places its window over the middle of the starter's, a drag on its right part moves it 600 px left, then its file is dragged onto the starter's window; OUTDIR/dnd-done after the drag. At OUTDIR/dnd-want2 the app win's file is dragged out of its window onto testdnd (OUTDIR/dnd-done2); testdnd ends at OUTDIR/dnd-end (or after 120 s). KWin: fake input (OWNBIN/fakein); Mutter: mutterseat.py with a screen cast.
 O=$1; C=$2; OB=$3; FILE=$4; S=$(cd $(dirname $0)/../tests/smoke && pwd -P); D=$O/testdnd.log
 for i in $(seq 1200); do [ -e $O/dnd-want ] && break; sleep 0.25; done
 [ -e $O/dnd-want ] || exit 0
@@ -37,8 +30,7 @@ if [ -n "$H" ]; then
   fi
 fi
 dwait 'testdnd .* (finished|cancelled)' 20; : > $O/dnd-done
-# then (OUTDIR/dnd-want2: the app win's window is shown) its file (its block #33aa77) out of its window onto testdnd, which
-# takes its FileTransfer (as a sandboxed program); OUTDIR/dnd-done2 after it
+# then (dnd-want2: the app win's window is shown) its file (block #33aa77) out of its window onto testdnd, which takes its FileTransfer; dnd-done2 after it
 for i in $(seq 1200); do [ -e $O/dnd-want2 ] || [ -e $O/dnd-end ] && break; sleep 0.1; done
 if [ -e $O/dnd-want2 ]; then
   shot d3; read -r XF YF WF HF < <(area d3 33aa77); read -r XD YD WD HD < <(area d3 7f3f1f)

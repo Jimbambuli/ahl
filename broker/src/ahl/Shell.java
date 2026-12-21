@@ -11,32 +11,10 @@ import java.io.OutputStream;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
-/**
- * The shell's package commands (uid 2000, as `pm`/`am` of PackageManagerShellCommand/ActivityManagerShellCommand), for
- * the command line ahl (broker/ahl): through the same public APIs as any installer, the broker checks
- * as for every caller (the shell holds INSTALL_PACKAGES and DELETE_PACKAGES).
- *   install [--bypass-low-target-sdk-block] SIZE...   the APK parts one after the other on stdin (as `pm install -S SIZE`), one session: base + splits
- *   open [--bypass-low-target-sdk-block] SIZE... [-- INTENT-ARGS]   as install, unless this version is installed; then starts it
- *   remove-all [-k]   every app the user installed
- *   uninstall [-k] PACKAGE   -k: its data stays (DELETE_KEEP_DATA) | clear PACKAGE | list [-3 | -t]
- *   start PACKAGE [URI] [-- INTENT-ARGS]   URI: the link (VIEW); INTENT-ARGS as those of `am start` (Intent.parseCommandArgs)
- *   shortcut PACKAGE ID   its pinned shortcut, as LauncherApps.startShortcut (the shell holds ACCESS_SHORTCUTS)
- *   grant|revoke PACKAGE PERMISSION | grant|revoke --all-permissions PACKAGE
- *   setup aurora|microg   the starter app, to set it up
- *   config get PACKAGE | put PACKAGE KEY [VALUE] | once PACKAGE KEY VALUE... | menu PACKAGE on|off   (AppConfig)
- *   shutdown [REASON]   IPowerManager.shutdown, as `svc power shutdown`: AOSP's ShutdownThread, then the broker and its apps end
- *                       (sys.powerctl: init's role, device-world.sh)
- * Prints Success / Failure [MESSAGE] as pm does; exit code 0 on success.
- * Debugging, as the shell's commands of the same names on Android:
- *   dumpsys SERVICE [ARGS]   Binder.dump of the broker's service (e.g. activity top, window windows)
- *   cmd SERVICE ARGS...      Binder.shellCommand of the broker's service (e.g. window dump-visible-window-views)
- *   instrument ARGS...       AOSP's `am instrument` (com.android.commands.am of /system/framework/am.jar)
- *   input tap X Y | input swipe X1 Y1 X2 Y2 [MS] | input keyevent KEY...   InputManager.injectInputEvent (InputShellCommand)
- */
+/** The shell's package commands (uid 2000, as `pm`/`am`) for the command line ahl (broker/ahl): through the same public APIs as any installer, checked by the broker as for every caller. */
 final class Shell {
     static void log(String s) { System.out.println(s); System.out.flush(); }
 
-    /** LocalIntentReceiver: the result of a session or uninstall, sent to this process by the broker. */
     static final class Receiver {
         final LinkedBlockingQueue<Intent> q = new LinkedBlockingQueue<>();
         final android.content.IIntentSender.Stub binder = new android.content.IIntentSender.Stub() {
@@ -58,7 +36,6 @@ final class Shell {
         return 1;
     }
 
-    /** frameworks/base/cmds/appwidget: grantbind|revokebind --package PACKAGE [--user USER_ID|current] (setBindAppWidgetPermission) */
     static int appWidget(String[] a, java.io.PrintStream out) throws android.os.RemoteException {
         String op = a.length > 1 ? a[1] : null, pkg = null;
         int user = android.os.UserHandle.USER_SYSTEM;
@@ -76,7 +53,7 @@ final class Shell {
         } catch (IllegalArgumentException e) {
             out.println("usage: appwidget grantbind|revokebind --package <PACKAGE> [--user <USER_ID> | current]");
             out.println("[ERROR] " + e.getMessage());
-            return 0;   // as the command, which prints its usage and ends normally
+            return 0;
         }
         com.android.internal.appwidget.IAppWidgetService.Stub.asInterface(D.brokerSm.checkService("appwidget"))
                 .setBindAppWidgetPermission(pkg, user, op.equals("grantbind"));
@@ -93,9 +70,7 @@ final class Shell {
     }
 
     static Context ctx;
-    /** AppConfig's call as AOSP's `content call` makes it (ContentShellCommand): the provider through
-     *  getContentProviderExternal, called as the shell's package com.android.shell (the ActivityManager checks the package
-     *  against the caller's uid). IActivityManager and IContentProvider: not on the broker's compile class path. */
+    /** AppConfig's call as `content call` makes it: the provider through getContentProviderExternal, called as com.android.shell (ActivityManager checks the package against the caller's uid) */
     static android.os.Bundle config(String method, String arg, android.os.Bundle x) throws Exception {
         Object am = android.app.ActivityManager.getService();
         android.os.IBinder token = new android.os.Binder();
@@ -121,20 +96,20 @@ final class Shell {
             case "install": case "open": {
                 PackageInstaller pi = pm.getPackageInstaller();
                 PackageInstaller.SessionParams p = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
-                if (a.length > 1 && a[1].equals("--bypass-low-target-sdk-block")) {   // as pm install; only the shell keeps it
+                if (a.length > 1 && a[1].equals("--bypass-low-target-sdk-block")) {
                     p.installFlags |= PackageManager.INSTALL_BYPASS_LOW_TARGET_SDK_BLOCK;
                     String[] rest = new String[a.length - 1];
                     rest[0] = a[0];
                     System.arraycopy(a, 2, rest, 1, a.length - 2);
                     a = rest;
                 }
-                p.setInstallerPackageName("com.android.shell");   // as pm install: the shell's package is the installer
-                p.installFlags |= PackageManager.INSTALL_REPLACE_EXISTING;   // and an installed app is updated (pm install's default)
+                p.setInstallerPackageName("com.android.shell");
+                p.installFlags |= PackageManager.INSTALL_REPLACE_EXISTING;
                 int id = pi.createSession(p);
                 int parts = 1;
                 while (parts < a.length && !a[parts].equals("--")) parts++;
                 java.io.File tmp = null;
-                if (a[0].equals("open")) {   // the base (it alone parses) names the package: is this version installed?
+                if (a[0].equals("open")) {
                     tmp = new java.io.File("/data/local/tmp/open-" + android.os.Process.myPid());
                     tmp.mkdirs();
                     PackageInfo have = null, file = null;
@@ -146,7 +121,7 @@ final class Shell {
                             if (x != null && file == null) file = x;
                         }
                         if (file == null) { log("Failure [INSTALL_PARSE_FAILED_NOT_APK]"); pi.abandonSession(id); return 1; }
-                        try { have = pm.getPackageInfo(file.packageName, 0); } catch (PackageManager.NameNotFoundException e) { /* new */ }
+                        try { have = pm.getPackageInfo(file.packageName, 0); } catch (PackageManager.NameNotFoundException e) { }
                         if (have == null || have.getLongVersionCode() != file.getLongVersionCode() || !java.util.Objects.equals(have.versionName, file.versionName)) {
                             Receiver rc = new Receiver();
                             try (PackageInstaller.Session s = pi.openSession(id)) {
@@ -208,7 +183,6 @@ final class Shell {
                 return ok[0] == 0 ? 0 : 1;
             }
             case "grant": case "revoke": {
-                // --all-permissions PACKAGE: every runtime permission the package requests (pm grant --all-permissions)
                 java.util.List<String> perms = new java.util.ArrayList<>();
                 String p = a[1];
                 if (a[1].equals("--all-permissions")) {
@@ -216,14 +190,14 @@ final class Shell {
                     PackageInfo i = pm.getPackageInfo(p, PackageManager.GET_PERMISSIONS);
                     for (String r : i.requestedPermissions == null ? new String[0] : i.requestedPermissions) {
                         try { if (pm.getPermissionInfo(r, 0).getProtection() == android.content.pm.PermissionInfo.PROTECTION_DANGEROUS) perms.add(r); }
-                        catch (PackageManager.NameNotFoundException e) { /* not defined here */ }
+                        catch (PackageManager.NameNotFoundException e) { }
                     }
                 } else perms.add(a[2]);
                 for (String r : perms) {
                     try {
                         if (a[0].equals("grant")) pm.grantRuntimePermission(p, r, android.os.Process.myUserHandle());
                         else pm.revokeRuntimePermission(p, r, android.os.Process.myUserHandle());
-                    } catch (RuntimeException e) { if (perms.size() == 1) throw e; }   // as pm: the others go on
+                    } catch (RuntimeException e) { if (perms.size() == 1) throw e; }
                 }
                 return 0;
             }
@@ -241,14 +215,14 @@ final class Shell {
                 if (!unlocked()) return 1;
                 return launch(new Intent().setClassName(AppConfig.STARTER, AppConfig.STARTER + ".Setup").putExtra("setup", a[1]), AppConfig.STARTER);
             case "list":
-                if (a.length > 1 && a[1].equals("-t")) {   // ahl --list: package, label, version
+                if (a.length > 1 && a[1].equals("-t")) {
                     for (PackageInfo i : pm.getInstalledPackages(0)) if ((i.applicationInfo.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) == 0)
                         log(i.packageName + "\t" + config("get", i.packageName, null)
                                 .getString("label").replaceAll("\\s+", " ") + "\t" + i.versionName);
                     return 0;
                 }
                 for (PackageInfo i : pm.getInstalledPackages(0))
-                    if (a.length < 2 || (i.applicationInfo.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) == 0)   // -3: third party, as pm
+                    if (a.length < 2 || (i.applicationInfo.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) == 0)
                     log(i.packageName + " " + i.versionName + " (" + i.getLongVersionCode() + ") uid " + i.applicationInfo.uid
                             + ((i.applicationInfo.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0 ? " system" : ""));
                 return 0;
@@ -256,7 +230,7 @@ final class Shell {
                 int d = java.util.Arrays.asList(a).indexOf("--");
                 return start(pm, a[1], d != 2 && a.length > 2 ? a[2] : null, d > 0 ? java.util.Arrays.copyOfRange(a, d + 1, a.length) : new String[0]);
             }
-            case "shortcut": {   // a pinned shortcut's desktop entry (DesktopEntries.shortcuts): as the launcher starts it
+            case "shortcut": {
                 if (a.length != 3) { log("usage: shortcut PACKAGE ID"); return 2; }
                 try { pm.getPackageInfo(a[1], 0); } catch (PackageManager.NameNotFoundException e) { log("Error: not installed: " + a[1]); return 2; }
                 if (!unlocked()) return 1;
@@ -302,12 +276,7 @@ final class Shell {
         }
     }
 
-    /**
-     * A secured user is locked from the world's start until its credential is confirmed (direct boot): before a start, as a
-     * device shows its keyguard before the launcher, WindowManager's keyguard is asked to go (dismissKeyguard, as `wm
-     * dismiss-keyguard`): its prompt (AhlDesktopFiles' DesktopKeyguard: Android's credential prompt) takes the launcher's
-     * activation token. False if the user stays locked (the prompt cancelled).
-     */
+    /** A secured user is locked from the world's start until its credential is confirmed: before a start WindowManager's keyguard is asked to go (dismissKeyguard, as `wm dismiss-keyguard`); its prompt is AhlDesktopFiles' DesktopKeyguard. */
     static boolean unlocked() throws Exception {
         android.os.IUserManager um = android.os.IUserManager.Stub.asInterface(D.brokerSm.checkService("user"));
         if (um.isUserUnlocked(0)) return true;
@@ -318,39 +287,38 @@ final class Shell {
             config("activation", AppConfig.DESKTOP_FILES, activation);
         }
         log("Status: locked, confirming the credential");
-        final int[] r = {0};   // 1 succeeded, 2 cancelled, 3 error
+        final int[] r = {0};
         java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
         com.android.internal.policy.IKeyguardDismissCallback cb = new com.android.internal.policy.IKeyguardDismissCallback.Stub() {
             @Override public void onDismissError() { r[0] = 3; done.countDown(); }
             @Override public void onDismissSucceeded() { r[0] = 1; done.countDown(); }
             @Override public void onDismissCancelled() { r[0] = 2; done.countDown(); }
         };
-        // asked again every 5 s until the keyguard answers: WindowManager drops the ask while its keyguard service is not
-        // bound yet (KeyguardServiceDelegate.dismiss without the service, at a world's start); the keyguard keeps it once
+        // asked again every 5 s: WindowManager drops the ask while its keyguard service is not bound yet; the keyguard keeps it once
         android.view.IWindowManager wm = android.view.IWindowManager.Stub.asInterface(D.brokerSm.checkService("window"));
         do wm.dismissKeyguard(cb, null);
         while (!done.await(5, java.util.concurrent.TimeUnit.SECONDS));
         if (token != null && !token.isEmpty()) config("activation", AppConfig.DESKTOP_FILES, new android.os.Bundle());
-        for (int i = 0; i < 150 && r[0] == 1 && !um.isUserUnlocked(0); i++) Thread.sleep(100);   // unlocking (UserController)
+        for (int i = 0; i < 150 && r[0] == 1 && !um.isUserUnlocked(0); i++) Thread.sleep(100);
         if (um.isUserUnlocked(0)) return true;
         log("Error: the device is locked" + (r[0] == 2 ? ": the credential was not confirmed" : ""));
         return false;
     }
 
-    /** The app's launcher activity, or the one that takes the link; args: an intent as am start takes it, for this package. */
+    /** The app's launcher activity, or the one that takes the link; args: an intent as am start takes it. */
     static int start(PackageManager pm, String pkg, String uri, String[] args) throws Exception {
         try { pm.getPackageInfo(pkg, 0); } catch (PackageManager.NameNotFoundException e) { log("Error: not installed: " + pkg); return 2; }
         if (!unlocked()) return 1;
         Intent i;
         if (uri != null && uri.startsWith("file:")) return startFile(pm, pkg, android.net.Uri.parse(uri).getPath());
-        if (uri != null && uri.startsWith("/")) return startFile(pm, pkg, uri);   // a desktop gives a local file's path for %u
+        if (uri != null && uri.startsWith("/")) return startFile(pm, pkg, uri);
         if (uri != null) {
             i = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(uri)).addCategory(Intent.CATEGORY_BROWSABLE).setPackage(pkg);
             if (pm.resolveActivity(i, PackageManager.MATCH_DEFAULT_ONLY) == null) { log("Error: " + pkg + " takes no link " + uri); return 1; }
         } else i = pm.getLaunchIntentForPackage(pkg);
         if (i == null) { log("Error: no launcher activity in " + pkg); return 1; }
         if (args.length > 0) {
-            String[] full = new String[args.length + 2];   // -p: for this app
+            String[] full = new String[args.length + 2];
             full[0] = "-p"; full[1] = pkg; System.arraycopy(args, 0, full, 2, args.length);
             Intent x;
             try { x = Intent.parseCommandArgs(new android.os.ShellCommand() {
@@ -366,10 +334,7 @@ final class Shell {
         return launch(i, pkg);
     }
 
-    /** A file of the desktop ("open with" an app's menu entry: --uri file://... or its path): the command line opened it, it
-     *  is stdin (the broker need not see its path: natively only the desktop's folders, in a Flatpak the document portal's file).
-     *  The app cannot read a path (scoped storage); the broker gives the file as content:// of its provider (AhlDesktopFiles)
-     *  and starts it as a file manager does (AppConfig "file": VIEW, else EDIT, which may write it back). */
+    /** A file of the desktop ("open with"): the command line opened it, it is stdin. The app cannot read a path (scoped storage), so the broker gives it a document URI. */
     static int startFile(PackageManager pm, String pkg, String path) throws Exception {
         android.os.Bundle in = new android.os.Bundle(), r;
         in.putString("name", new java.io.File(path).getName());
@@ -384,9 +349,7 @@ final class Shell {
 
     static int launch(Intent launch, String pkg) throws Exception {
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        // as `am start -W` (ActivityManagerShellCommand): the start and its WaitResult
         log("Starting: " + (launch.getComponent() != null ? launch.getComponent().flattenToShortString() : launch.toString()));
-        // what the command line says about this start: --size (kept)
         String size = System.getenv("AHL_START_SIZE");
         if (size != null && !size.isEmpty()) {
             android.os.Bundle put = new android.os.Bundle();
@@ -400,8 +363,7 @@ final class Shell {
             activation.putString("token", token);
             config("activation", pkg, activation);
         }
-        // --debug: as `am start -D` (ActivityManager's debug app for this start, waiting for a debugger), for an app with
-        // android:debuggable only: only its processes have JDWP (ahl.Jdwp), any other would wait for ever
+        // --debug as `am start -D`, for an app with android:debuggable only: only its processes have JDWP, any other would wait for ever
         if ("debug".equals(System.getenv("AHL_START_DEBUG"))) {
             android.content.pm.ApplicationInfo ai;
             try { ai = android.app.AppGlobals.getPackageManager().getApplicationInfo(pkg, 0, 0); }
@@ -424,9 +386,9 @@ final class Shell {
         android.app.WaitResult w;
         try {
             w = android.app.ActivityTaskManager.getService().startActivityAndWait(null, "com.android.shell", null, launch,
-                    launch.getType(), null, null, 0, 0, null, null, 0);   // its type, as am start passes it
+                    launch.getType(), null, null, 0, 0, null, null, 0);
         } finally {
-            if (!activation.isEmpty()) config("activation", pkg, new android.os.Bundle());   // used or not: once
+            if (!activation.isEmpty()) config("activation", pkg, new android.os.Bundle());
         }
         if (w.result < 0) { log("Error: startActivity " + w.result); return 1; }
         if (w.result == android.app.ActivityManager.START_TASK_TO_FRONT) log("Warning: Activity not started, its current task has been brought to the front");
@@ -436,10 +398,7 @@ final class Shell {
         if (w.who != null) log("Activity: " + w.who.flattenToShortString());
         if (w.totalTime >= 0) log("TotalTime: " + w.totalTime);
         log("Complete");
-        // the process ended before its activity was shown (AOSP: the record was cleaned up, launch state unknown); an intent
-        // delivered to the running activity or its task brought to the front has no launch state either (ActivityStarter
-        // waitResultIfNeeded: nothing to wait for); an activity of another package shown first (an app built for Android 5:
-        // PermissionController's review of its permissions, ActivityStarter) is no end of the app either
+        // the process ended before its activity was shown, or an intent was delivered to a running activity or brought a task to the front: no launch state either (ActivityStarter waitResultIfNeeded)
         boolean other = w.who != null && !w.who.getPackageName().equals(pkg);
         if (other) log("Warning: " + w.who.flattenToShortString() + " is shown first");
         if (!w.timeout && !other && w.launchState == android.app.WaitResult.LAUNCH_STATE_UNKNOWN && w.result != android.app.ActivityManager.START_DELIVERED_TO_TOP
@@ -450,7 +409,6 @@ final class Shell {
         return 0;
     }
 
-    /** As InputShellCommand (touchscreen taps/swipes, key events), injected with INJECT_INPUT_EVENT_MODE_WAIT_FOR_FINISH. */
     static int input(android.hardware.input.IInputManager im, String[] a) throws Exception {
         String c = a.length < 2 ? "" : a[1];
         long now = android.os.SystemClock.uptimeMillis();
@@ -489,7 +447,7 @@ final class Shell {
         pc[0].x = x; pc[0].y = y; pc[0].pressure = 1f; pc[0].size = 1f;
         android.view.MotionEvent e = android.view.MotionEvent.obtain(down, t, action, 1, pp, pc, 0, 0, 1f, 1f, 0, 0,
                 android.view.InputDevice.SOURCE_TOUCHSCREEN, 0);
-        im.injectInputEvent(e, 2);   // InputEventInjectionSync.WAIT_FOR_FINISHED
+        im.injectInputEvent(e, 2);
         e.recycle();
     }
 }

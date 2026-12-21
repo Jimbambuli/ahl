@@ -11,8 +11,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.widget.TextView;
 
-/** Hardware bridges as an app sees them (public SDK only): sensors, display rotation, and one class per further bridge.
- *  The steps that need a partner (hw.sh: fake services, turned output) are waited for by the log. */
+/** Hardware bridges as an app sees them (public SDK): sensors, display rotation, one class per further bridge. Steps needing a partner (hw.sh: fake services, turned output) are waited for by the log. */
 public class Main extends Activity implements SensorEventListener2 {
     static void log(String s) { System.err.println("HW " + s); }
     static native String ndkStart();
@@ -30,7 +29,7 @@ public class Main extends Activity implements SensorEventListener2 {
             try { r.run(); } catch (RuntimeException e) { log("FAILED " + android.util.Log.getStackTraceString(e)); }
     }
 
-    /** MediaCas with the CAS HAL of base_vendor.mk: its ClearKey plugin (system id 0xF6D8), a session of it; an id no plugin has refused */
+    /** MediaCas with the CAS HAL: its ClearKey plugin (system id 0xF6D8), a session of it; an id no plugin has is refused. */
     static void cas() {
         android.media.MediaCas.PluginDescriptor[] p = android.media.MediaCas.enumeratePlugins();
         String plugins = p == null ? "null" : String.valueOf(p.length);

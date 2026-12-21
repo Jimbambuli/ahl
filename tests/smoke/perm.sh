@@ -1,19 +1,6 @@
 #!/bin/bash
-# Smoke test "perm": runtime permissions as on a device, on the device world in a desktop session of the test's own (world.sh):
-#  - the app permtest asks for CAMERA, RECORD_AUDIO and POST_NOTIFICATIONS; AOSP's PermissionController shows its dialog in
-#    the app's task, the user answers each (taps on its buttons by their resource ids: while using the app, don't allow, allow)
-#    and the app gets the result 7 with exactly these decisions;
-#  - the permission APIs an app reaches (permtest's Api: its own failures 0);
-#  - a resize of the app's task (cmd activity task resize) relaunches its activity (configuration change);
-#  - the decisions are kept over a restart of the world;
-#  - the permission groups PermissionController shows of an app on its page (as CTS asks for them: permtest's instrumentation
-#    Groups, PermissionControllerManager.getAppPermissions with the shell's GET_RUNTIME_PERMISSIONS): for an app for Android 16
-#    (st_files) camera and audio, not the group Files, which Android does not show for such an app although the PackageManager
-#    grants WRITE_EXTERNAL_STORAGE; the same app built for Android 9 has it; a granted group is allowed;
-#  - the same right after an installation (as the starter asks for an app's page): st_groups (a permission of each runtime
-#    group) installed, its groups asked at once, removed, 100 times: every answer has all its 13 groups. PermissionController
-#    loads the data of all of them then; without packages-modules-Permission-0001 one answer in 20 to 100 lacks a group
-#    (a source set on its main thread while the group's data is read; R21: 2 of 40, 1 and 2 of 100).
+# Smoke test "perm": runtime permissions as on a device, on the device world in a test desktop session.
+# App permtest asks CAMERA, RECORD_AUDIO, POST_NOTIFICATIONS: PermissionController's dialog is answered by resource id; decisions survive a world restart; a task resize relaunches the activity; permission groups of an app's page (Files group absent for an Android 16 app); st_groups installed/queried/removed 100 times must always list all 13 groups (needs packages-modules-Permission-0001).
 # usage: perm.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.permtest; PC=com.android.permissioncontroller

@@ -68,8 +68,7 @@ def fprint():
                     back=lambda a: (st.update(claimed=None, verifying=False) if a[0] == F else None, own(a[0])))   # a new fprintd: nothing claimed
     own(F)
 
-# ---- polkit (org.freedesktop.PolicyKit1.Authority, polkit 127): CheckAuthorization as its agent's answer for the subject's
-# user (the test's command, standing in for the desktop's agent and its password dialog), CancelCheckAuthorization
+# ---- polkit (org.freedesktop.PolicyKit1.Authority): CheckAuthorization answered as the desktop's agent would, CancelCheckAuthorization
 def polkit():
     P = 'org.freedesktop.PolicyKit1'
     st = dict(answer='wait', held={})
@@ -146,15 +145,14 @@ def neard():
     COMMANDS.update(tag=tag, untag=untag, power=lambda a: changed(A, N + '.Adapter', {'Powered': V('b', a[0] == '1')}), nfcstate=lambda a: out('state polling', objs[A][N + '.Adapter']['Polling'].unpack()))
     own(N)
 
-# ---- ModemManager (1.24): one modem, SIM, SMS, voice calls (introspection/org.freedesktop.ModemManager1.Modem.Voice.xml, .Call.xml;
-# MMCallState 1 dialing 2 ringing-out 3 ringing-in 4 active 5 held 6 waiting 7 terminated, MMCallStateReason, MMCallDirection 1 in 2 out)
+# ---- ModemManager (1.24): one modem, SIM, SMS, voice calls
+# MMCallState 1 dialing 2 ringing-out 3 ringing-in 4 active 5 held 6 waiting 7 terminated; MMCallDirection 1 in 2 out
 def mm(sim=True, modem=True):
     M, P = 'org.freedesktop.ModemManager1', '/org/freedesktop/ModemManager1'
     MO, SI = P + '/Modem/0', P + '/SIM/0'
     OWN = '+41790000001'   # the SIM's own number (OwnNumbers)
     objs, sims, fail, nsms, smsregs = {}, {}, [False], [0], {}
-    # Messaging (introspection org.freedesktop.ModemManager1.Modem.Messaging.xml, .Sms.xml): MMSmsState 0 unknown 1 stored
-    # 2 receiving 3 received 4 sending 5 sent; MMSmsPduType 1 deliver 2 submit 3 status-report; Class -1 none
+    # Messaging: MMSmsState 0 unknown 1 stored 2 receiving 3 received 4 sending 5 sent; MMSmsPduType 1 deliver 2 submit 3 status-report; Class -1 none
     def sms(**k):
         p = P + '/SMS/%d' % nsms[0]; nsms[0] += 1
         sims[p] = dict({'State': V('u', 0), 'PduType': V('u', 2), 'Number': V('s', ''), 'Text': V('s', ''), 'Data': V('ay', b''), 'SMSC': V('s', ''), 'Timestamp': V('s', ''),

@@ -1,7 +1,4 @@
-# Smoke test "starterplus" (sourced by pkg.sh, AHL_STARTER_APK: the starter's stand-in): what the starter app and the command
-# line need beyond startertest.sh (SA6): a recording of a start (debug: ahl.Recording), a web link to the desktop's browser
-# (AhlDesktopFiles' DesktopOpen, OpenURI portal), the desktop entry of a pinned shortcut (DesktopEntries.shortcuts, the
-# command line's `shortcut PACKAGE ID`). Results in $O/summary.txt.
+# Smoke test "starterplus" (sourced by pkg.sh): what the starter app and command line need beyond startertest.sh: a recording of a start (ahl.Recording), a web link to the desktop's browser (OpenURI portal), the desktop entry of a pinned shortcut (`shortcut PACKAGE ID`).
 ok=0
 chk() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1   ($2)"; ok=1; fi >> $O/summary.txt; }
 rm -f $O/summary.txt
@@ -13,12 +10,11 @@ since() { tail -n +$(($2 + 1)) $1 2> /dev/null; }
 swait() { for i in $(seq $(($4 * 10))); do since $1 $2 | grep -qaE "$3" && return 0; sleep 0.1; done; echo "timeout: $3"; return 1; }
 $CLI $B/st.apk > $O/install.txt 2>&1; swait $L 0 "ST create" 20
 $CLI $S > /dev/null 2>&1; swait $SL 0 'ST starter up' 20
-# --- debug: every start of the app recorded (AppConfig debug), here one that crashes: a snapshot 1.5 s after its activity is
-# in the foreground, the zip after its process ended
+# --- debug: every start of the app recorded, here one that crashes: a snapshot 1.5 s after its activity is in the foreground, the zip after its process ended
 $CLI shell config put $P debug debug > /dev/null; $CLI shell cmd activity force-stop $P > /dev/null 2>&1
 n=$(new $L); $CLI $P > /dev/null; swait $L $n "ST create" 20; BN=$(new $BL); swait $BL $BN "recording .*: 00-Main" 10
 $CLI $P -- --es cmd crash > /dev/null
-# the recording once it is written whole (a busy machine: the file is there before its directory), 30 s at most
+# the recording once it is written whole (the file is there before its directory), 30 s at most
 Z=; t=$((SECONDS + 30)); while [ -z "$Z" ] && [ $SECONDS -lt $t ]; do
   for z in $(ls $AHL_HOME/log/debug/$P-*.zip 2> /dev/null); do unzip -tq $z > /dev/null 2>&1 && unzip -l $z | grep -q Main/activity && Z=$z && break; done
   [ -n "$Z" ] || sleep 0.2; done

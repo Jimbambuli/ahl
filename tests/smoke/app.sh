@@ -1,17 +1,6 @@
 #!/bin/bash
-# Smoke test "app": the app hello on the device world in a desktop session of the test's own (world.sh):
-#  - installed through PackageManagerService and started through ActivityManagerService (am start -W: its first frame, the
-#    time to it), a window of the desktop (an xdg_toplevel of the Wayland bridge named as the app) whose frames its renderer
-#    draws (dumpsys gfxinfo);
-#  - a tap into its text field and typed text arrive (InputManager: cmd input tap, cmd input text), a tap on its button too;
-#  - its JNI library is loaded from its native library directory (x86_64);
-#  - its notification reaches NotificationManagerService (dumpsys notification). With the argument notify (part notify) the
-#    desktop's side (a test notification service on the session bus, notifyd.py; ahl.DesktopNotifications): its two
-#    notifications there with the app's name, icon, importance and button; the button sends the action's PendingIntent; the
-#    user's dismissal clears it in NMS, the app's cancel closes it on the desktop; a click opens the activity it names (Hidden)
-#    and NMS's auto-cancel closes it. Refused: an ActionInvoked of another client of the bus than the notification service,
-#    an action of an id the world did not show; another app (prov) does not see hello's notifications. Settings' page of the
-#    app's notifications (as the starter app opens it) is a window of the desktop; switched off there, the next one is not shown.
+# Smoke test "app": the app hello on the device world in a desktop session (world.sh): install, start (first frame time), window, input, JNI library and its notification in NMS.
+# With the argument notify (part notify): the desktop side through notifyd.py (ahl.DesktopNotifications): two notifications, button action, dismissal and cancel both ways, click, refusals (another client's ActionInvoked, an unknown action id, another app's view), and Settings' notification page switching them off.
 # usage: app.sh TREE OUTDIR [notify]    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.hello; MODE=$3
@@ -33,7 +22,7 @@ if [ "$MODE" = notify ]; then   # the desktop's side
   blog() { cat $O/broker.log $L 2>/dev/null | grep -c "$1"; }
   for i in $(seq 100); do [ -n "$(nid 'Hello action')" ] && [ -n "$(nid 'Hello note')" ] && break; sleep 0.1; done
   NI=$(nid 'Hello note'); NA=$(nid 'Hello action')
-  # refused: the signal of another client of the bus (gdbus emit: its own name, not the notification service's)
+  # refused: the signal of another client of the bus (gdbus emit uses its own name, not the notification service's)
   gdbus emit --session --object-path /org/freedesktop/Notifications --signal org.freedesktop.Notifications.ActionInvoked "${NI:-0}" default >> $O/drive.txt 2>&1
   sleep 2; SPOOF=$(cat $WL/*.log 2>/dev/null | grep -c 'HELLO Hidden onCreate')
   td Action 4242 default; for i in $(seq 50); do [ $(blog 'notification 4242: action default of none shown here') -ge 1 ] && break; sleep 0.1; done
@@ -48,8 +37,7 @@ if [ "$MODE" = notify ]; then   # the desktop's side
   for i in $(seq 50); do grep -q "^CLOSE ${NA2:-x}\$" $O/notify.log && break; sleep 0.1; done
   td Click ${NI:-0}; waitfor 'HELLO Hidden onCreate' 10
   for i in $(seq 50); do grep -q "^CLOSE ${NI:-x}\$" $O/notify.log && break; sleep 0.1; done
-  # the app's notifications switched off on Settings' page of them (APP_NOTIFICATION_SETTINGS, as the starter opens it): a
-  # window of the desktop, its main switch; the app's next notification reaches neither NMS's shown ones nor the desktop
+  # the app's notifications switched off on Settings' page (APP_NOTIFICATION_SETTINGS): the next one reaches neither NMS's shown ones nor the desktop
   sh activity start-activity -W -a android.settings.APP_NOTIFICATION_SETTINGS --es android.provider.extra.APP_PACKAGE $P > $O/start-notifypage.txt 2>&1
   TS=; for i in $(seq 100); do TS=$(grep -oE "hwc3-wayland: task [0-9]+: app com.android.settings " $L | tail -1 | awk '{print $3}' | tr -d :); [ -n "$TS" ] && break; sleep 0.1; done
   for i in $(seq 100); do grep -qE "hwc3-wayland: -> broker: shown ${TS:-x}( |\$)" $L && break; sleep 0.1; done

@@ -7,8 +7,8 @@ import android.os.Bundle;
 public class Main extends Activity {
     static void log(String s) { System.err.println("NDKT " + s); }
 
-    static native String[] missing(String lib);   // names of a table library that the linker did not find; [0]: "N names" or the error
-    static native long entry(java.lang.reflect.Method m);   // ArtMethod::data_ (the registered function)
+    static native String[] missing(String lib);
+    static native long entry(java.lang.reflect.Method m);
     static native void unregistered();
 
     @Override protected void onCreate(Bundle b) {

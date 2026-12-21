@@ -1,16 +1,11 @@
 # Smoke test "splash" (sourced by pkg.sh): ahl's splash screen (native/splash.c) at an app's start, in pkg.sh's KWin session.
-#  - the world does not run: `ahl PACKAGE` (hello, installed before) shows it at once, before the world, with its steps (AHL_RUN/splash: start,
-#    services I N NAME of the world's native and system services, app, app LABEL, appstep I N NAME of the app, done); it ends with the app's
-#    first window, the command after it; a screenshot of it, under GTK's own theme (Adwaita) without a title bar of it
-#  - the world runs: none; AHL Settings' switch off (the starter's setting splash off): none, the start as before
-#  - the world does not start (its broker cannot write run/version here): the splash screen shows ahl's message until it is closed
-# Results in $O/summary.txt.
+# With no world running it shows at once with its steps (AHL_RUN/splash) and ends with the app's first window; with the world running, or switched off in AHL Settings, none; if the world cannot start it shows ahl's message until closed.
 export AHL_SPLASH=1
 ok=0; : > $O/summary.txt
 chk() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1   ($2)"; ok=1; fi >> $O/summary.txt; }
 ms() { date +%s%3N; }
 F=$AHL_HOME/run/splash ST=io.github.jimbambuli.ahl.settings
-# the splash screens of this session (their processes, by the status file they read): seen when, their status lines
+# the splash screens of this session (by the status file they read): seen when, their status lines
 watch() {   # NAME: until OUTDIR/NAME.stop; OUTDIR/NAME.seen: "MS PID" per splash screen first seen, NAME.gone: "MS PID", NAME.lines
   local p seen=() s
   while [ ! -e $O/$1.stop ]; do
@@ -25,7 +20,7 @@ spectacle -b -n -f -o $O/shot-empty.png > /dev/null 2>&1
 differs() { python3 -I -c "import sys; from PIL import Image, ImageChops; a, b = Image.open(sys.argv[1]).convert('RGB'), Image.open(sys.argv[2]).convert('RGB')
 print(sum(1 for p in ImageChops.difference(a, b).getdata() if max(p) > 24))" $1 $2 2> /dev/null || echo 0; }
 
-# 1. a start of an app while no world runs (hello: the starter's stand-in has no window of the desktop, the home task)
+# 1. a start of an app while no world runs (the starter's stand-in has no desktop window)
 $CLI --install $T/broker/hello.apk > $O/install.txt 2>&1; $CLI stop > /dev/null 2>&1
 SHOT=1 watch first & WP=$!
 t0=$(ms); GTK_THEME=Adwaita $CLI io.github.jimbambuli.ahl.hello > $O/start1.txt 2>&1; echo "rc $?" >> $O/start1.txt; t1=$(ms)
@@ -41,7 +36,7 @@ chk "... then the app by its name and its steps (task, sandbox, process), its wi
 chk "... it ends with the app's first window (the bridge's shown), the command after it" "grep -q 'rc 0' $O/start1.txt && grep -q 'desktop tasks: shown [0-9]' $AHL_HOME/log/broker.log && [ -n \"$g0\" ] && [ $g0 -le $(( t1 + 500 )) ] && [ ! -e $F ]"
 chk "... with AHL's version (the tree's: build, VERSION)" "grep -qF ' $F '\$(cat $T/data/version)' ' $O/first.cmd"
 chk "... on the screen (the screenshot differs from the empty desktop)" "[ \$(differs $O/shot-empty.png $O/shot-first.png) -gt 5000 ]"
-# the splash's window: what differs from the empty desktop; no dark band (a title bar of the theme) in its top rows
+# the splash's window: differs from the empty desktop; no dark band (theme title bar) in its top rows
 python3 -I -c "import sys; from PIL import Image, ImageChops
 a, b = Image.open(sys.argv[1]).convert('RGB'), Image.open(sys.argv[2]).convert('RGB')
 x0, y0, x1, y1 = ImageChops.difference(a, b).point(lambda v: 255 if v > 24 else 0).getbbox()

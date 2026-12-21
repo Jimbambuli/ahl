@@ -1,27 +1,10 @@
 #!/bin/bash
-# Smoke test "zygend": an app's zygote and sandbox live as long as the app's processes (AHL 8.3 §6.4, F2.3; ahl.SystemZygote
-# AppZygote.idle), on the world with a desktop session of its own (world.sh):
-#  - hello started, force-stopped (ActivityManagerService ends its process) and started again within the grace period: the
-#    same zygote forks it; stopped again: its zygote ends after the grace period, and its sandbox with it; the next start
-#    starts a new one;
-#  - the WebView app: its renderer, an isolated process forked for the WebView zygote, keeps the zygote as long as it lives;
-#    with the app stopped its zygote ends as well;
-#  - a background start (a broadcast to prov's manifest receiver, as BOOT_COMPLETED): its process starts the zygote anew, the
-#    receiver runs each time;
-#  - a provider of another app (prov's, which hello uses at its start): hello started again gets it, ActivityManagerService
-#    finds its process alive (ContentProviderHelper: the process' uid is the one it was started for, frameworks-base-0022);
-#  - idmap2d as on a device: it starts without failing (its /data/resource-cache, as init.rc makes it), OverlayManagerService's
-#    IdmapDaemon stops it 10 s after its last use (ctl.stop, init.svc.idmap2d stopped) and starts it again when an overlay needs
-#    it (the install of an overlay of hello), which then has its idmap;
-#  - init's control messages only from a sender AOSP's policy lets send them: from a process without a context, or in
-#    untrusted_app's or shell's domain, ctl.start does not start idmap2d; in system_server's, ctl.stop is taken (a process
-#    beside the broker in the world's sandbox, the only one that reaches the property service: its starter gives it the
-#    context, AHL_SELINUX_CONTEXT).
+# Smoke test "zygend": an app's zygote and sandbox live as long as the app's processes, on world.sh with a test desktop session.
+# Covers restart within the grace period (same zygote), end after it, WebView renderer keeping its zygote, background start, provider of another app, idmap2d start/stop by OverlayManagerService, and init control messages only from allowed contexts.
 # usage: zygend.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.hello; PW=io.github.jimbambuli.ahl.web; PV=io.github.jimbambuli.ahl.prov
-# beside the broker: ctl.start idmap2d from processes of three contexts (propset.py), once the test asks (ctl-go); then
-# ctl.stop of the stopped idmap2d in system_server's domain, which may (system_server.te: ctl_default_prop)
+# a process beside the broker: ctl.start idmap2d from three contexts (propset.py) once the test asks, then ctl.stop in system_server's domain, which may
 cat > $O/ctlin.sh <<EOI
 for i in \$(seq 4000); do [ -e $O/ctl-go ] && break; sleep 0.1; done
 for c in none u:r:untrusted_app:s0:c512,c768 u:r:shell:s0; do e=(); [ \$c = none ] || e=(AHL_SELINUX_CONTEXT=\$c)
@@ -50,8 +33,7 @@ touch $O/ctl-go; for i in $(seq 100); do [ -e $O/ctl-done ] && break; sleep 0.1;
 CS=$(sed -n '/hals: idmap2d stopped/,$p' $O/broker.log | grep -c 'hals: started idmap2d')   # 0: none of them started it
 install_apks $B/hellooverlay.apk; sh overlay list $P > $O/overlays.txt 2>&1   # OverlayManagerService has idmap2d make its idmap
 for i in $(seq 100); do sed -n '/hals: idmap2d stopped/,$p' $O/broker.log | grep -q 'hals: started idmap2d' && break; sleep 0.1; done
-# the overlay enabled (OverlayManagerService): hello's next sandbox applies it (the idmap in /data/resource-cache, the
-# overlay's APK), its resource is the overlay's
+# the overlay enabled: hello's next sandbox applies it (idmap, overlay APK)
 EH=$(ended $U); sh activity force-stop $P; sh overlay enable $P.overlay > $O/overlay-enable.txt 2>&1; sh overlay list $P >> $O/overlays.txt 2>&1
 waitend $U $((EH + 1))   # its zygote ends after the grace period (10 s): the next one starts with the overlay
 start main4 $P/.Main; waitfor 'HELLO resource overlaid=hello overlaid' 30

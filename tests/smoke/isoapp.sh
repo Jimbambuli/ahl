@@ -1,7 +1,5 @@
 #!/bin/bash
-# Smoke test "isoapp": isolation between apps and towards the platform (ISO). App A (io.github.jimbambuli.ahl.isoapp, INTERNET)
-# starts app B (io.github.jimbambuli.ahl.isoapp2, without INTERNET); isodrive.sh lists what is the other app's, the broker's,
-# the daemons' and the host's, both apps try all of it with direct system calls (tests/apps/isotest AppMain).
+# Smoke test "isoapp": isolation between apps and towards the platform (ISO). App A (isoapp, INTERNET) starts app B (isoapp2, no INTERNET); isodrive.sh lists what belongs to the other app, broker, daemons and host, and both try all of it with direct syscalls (tests/apps/isotest AppMain).
 # usage: isoapp.sh TREE OUTDIR   exit 0 if nothing is open that is not the app's own, but the named deviations:
 #   loopback and abstract sockets of the host from an app holding INTERNET (it shares the host's network namespace, as apps
 #   share theirs on Android); /dev/dri while an app has share-gpu (until Venus). OUTDIR/summary.txt, OUTDIR/table.txt

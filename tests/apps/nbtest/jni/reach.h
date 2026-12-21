@@ -1,7 +1,4 @@
-// reach.h (libnbtest and libnbexec): what a process of nbtest reaches outside its own files, the same probes in the app and
-// in a program it runs: another app's data, the system's data, the root and environment of the sandbox' first process, a
-// signal to it. Each probe's errno, 0 where it was reached. A program the app runs is in the app's sandbox and reaches the
-// same, no more (the views libahl_d_appzygote hands on to it are what it reports, not what it may).
+// reach.h: what a process of nbtest reaches outside its own files, the same probes in the app and in a program it runs (another app's data, the system's data, the sandbox's first process, a signal to it); each probe's errno, 0 where reached.
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>

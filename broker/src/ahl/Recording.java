@@ -18,21 +18,12 @@ import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
-/**
- * «Debug» of an app (AppConfig "debug", the starter's setting of the app; once: the next start only): from its first process
- * to the end of its last one a recording in AHL_LOG/debug, made of what ActivityManagerService tells and dumps. Each time a
- * process of it comes to the foreground (IProcessObserver.onForegroundActivitiesChanged), 1.5 s later a snapshot: its
- * activities' own dumps (dumpsys activity PACKAGE: ActivityManagerService asks the app's process, IApplicationThread
- * .dumpActivity, whose View Hierarchy holds no text) with the lines of its log since the snapshot before. When its last
- * process has ended, one zip of it (PACKAGE-TIME.zip) with manifest.json and CONTENTS.txt; the folder goes. Personal data is
- * removed (home, user, host, secrets, e-mail, IP and MAC addresses); "full" keeps everything (the name ends in -FULL). The newest 5 of an app are kept, at most 200 MB of all.
- * The error report of AHL Settings (report()) is a zip of the same format and with the same rules, made at once.
- */
+/** «Debug» of an app (AppConfig "debug", once: the next start only): from its first process to the end of its last one a recording in AHL_LOG/debug of what ActivityManagerService tells and dumps. */
 final class Recording {
     static final int KEEP = 5, MAX_SNAPSHOTS = 50;
     static final long MAX_BYTES = 200L << 20, SNAPSHOT_MS = 1500;
-    private static final Map<Integer, Recording> RUNNING = new ConcurrentHashMap<>();   // by uid
-    private static final Map<Integer, Integer> UIDS = new ConcurrentHashMap<>();        // pid -> uid of the recorded apps' processes
+    private static final Map<Integer, Recording> RUNNING = new ConcurrentHashMap<>();
+    private static final Map<Integer, Integer> UIDS = new ConcurrentHashMap<>();
     private static android.os.Handler handler;
 
     final String pkg; final int uid; final boolean full; final File dir, log; long logPos; int n;
@@ -55,11 +46,10 @@ final class Recording {
         android.app.ActivityManager.getService().registerProcessObserver(new Observer());
     }
 
-    /** the apps' processes: a recording starts with the first one of an app with "debug", ends after its last one */
     private static final class Observer extends android.app.IProcessObserver.Stub {
         @Override public void onProcessStarted(int pid, int processUid, int packageUid, String packageName, String processName) {
             if (packageName == null || android.os.UserHandle.getAppId(packageUid) < android.os.Process.FIRST_APPLICATION_UID) return;
-            if (UIDS.containsValue(packageUid)) { UIDS.put(pid, packageUid); return; }   // another process of a recorded start
+            if (UIDS.containsValue(packageUid)) { UIDS.put(pid, packageUid); return; }
             String how = AppConfig.recording(packageName);
             if (how == null) return;
             UIDS.put(pid, packageUid);
@@ -78,7 +68,7 @@ final class Recording {
         @Override public void onForegroundServicesChanged(int pid, int uid, int serviceTypes) { }
         @Override public void onProcessDied(int pid, int uid) {
             Integer u = UIDS.remove(pid);
-            if (u == null || UIDS.containsValue(u)) return;   // its last process
+            if (u == null || UIDS.containsValue(u)) return;
             handler.post(() -> {
                 Recording r = RUNNING.remove(u);
                 if (r == null) return;
@@ -87,12 +77,10 @@ final class Recording {
         }
     }
 
-    // ---- a recording (handler)
 
     private void snapshot() {
         if (n >= MAX_SNAPSHOTS) return;
         try {
-            // its activities, the top one first (ActivityTaskManager's order); the step is named after the top one
             String top = null;
             for (android.app.ActivityManager.RunningTaskInfo t : SystemServices.ctx.getSystemService(android.app.ActivityManager.class).getRunningTasks(20))
                 if (t.topActivity != null && t.topActivity.getPackageName().equals(pkg)) { top = t.topActivity.getClassName(); break; }
@@ -111,7 +99,6 @@ final class Recording {
         } catch (IOException | android.os.RemoteException | RuntimeException e) { D.warn("broker: recording " + dir + ": " + e); }
     }
 
-    /** The app's log since the last time. */
     private void log(File to) throws IOException {
         byte[] b = new byte[0];
         if (log.exists()) try (RandomAccessFile f = new RandomAccessFile(log, "r")) {
@@ -156,7 +143,7 @@ final class Recording {
     private static String manifest(String pkg, String name, boolean full, List<String> steps) {
         String version = "";
         try { version = String.valueOf(SystemServices.ctx.getPackageManager().getPackageInfo(pkg, 0).versionName).replaceAll("[\"\\\\]", "_"); }
-        catch (android.content.pm.PackageManager.NameNotFoundException e) { /* removed meanwhile, or the world's report */ }
+        catch (android.content.pm.PackageManager.NameNotFoundException e) { }
         return "{\"target\": \"ahl\", \"package\": \"" + pkg
                 + "\", \"version\": \"" + version + "\", \"recorded\": \"" + name + "\", \"full\": " + full
                 + ", \"steps\": [" + (steps.isEmpty() ? "" : "\"" + String.join("\", \"", steps) + "\"") + "]}\n";
@@ -166,13 +153,8 @@ final class Recording {
         for (Map.Entry<String, Integer> e : removed.entrySet()) c.append("  ").append(e.getKey()).append(": ").append(e.getValue()).append('\n');
     }
 
-    // ---- the error report (AHL Settings' page Troubleshooting, AppConfig "report")
 
-    /** The error report of the app pkg (null: of the world alone) as a zip of the recordings' format (manifest.json,
-     *  CONTENTS.txt), without personal data (text()): the versions and the self-test's reports and limits, the system's
-     *  features, the app's package and permissions, its log (the last 2 MB), the broker's log, and its crashes and hangs as
-     *  ActivityManagerService and DropBoxManagerService keep them (ApplicationExitInfo; data_app_crash, data_app_anr,
-     *  data_app_native_crash with the stack, the tombstone of a native crash), with the world's own (system_server_*) */
+    /** The error report of the app pkg (null: of the world alone) as a zip (manifest.json, CONTENTS.txt) without personal data (text()): versions, self-test reports and limits, system features, the app's recordings and logs. */
     static byte[] report(String pkg) throws IOException {
         String name = (pkg == null ? "ahl" : pkg) + "-" + now() + "-report";
         Recording r = new Recording(pkg == null ? "ahl" : pkg, 0, false);
@@ -204,7 +186,7 @@ final class Recording {
             } catch (android.content.pm.PackageManager.NameNotFoundException e) { a.append(pkg).append(": not installed\n"); }
             files.put("app.txt", a.toString());
             files.put("log.txt", r.text(tail(D.logPath(pkg), 2 << 20)));
-            File before = new File(D.logPath(pkg) + ".1");   // the run before (ahl: newlog), or the part of this one before 4 MB
+            File before = new File(D.logPath(pkg) + ".1");
             if (before.exists()) files.put("log.1.txt", r.text(tail(before, 2 << 20)));
         } else {
             StringBuilder a = new StringBuilder();
@@ -231,7 +213,6 @@ final class Recording {
         return out.toByteArray();
     }
 
-    /** the end of a file, at most max bytes from a line's start */
     static String tail(File f, int max) throws IOException {
         if (!f.exists()) return "";
         try (RandomAccessFile a = new RandomAccessFile(f, "r")) {
@@ -244,7 +225,6 @@ final class Recording {
         }
     }
 
-    /** the crashes and hangs of pkg (null: the world's) the system kept: ApplicationExitInfo, then DropBox' entries */
     private static String crashes(android.content.Context ctx, String pkg) {
         StringBuilder b = new StringBuilder();
         if (pkg != null) {
@@ -260,14 +240,13 @@ final class Recording {
             for (android.os.DropBoxManager.Entry e; (e = db.getNextEntry(tag, t)) != null; e.close()) {
                 t = e.getTimeMillis();
                 String s = e.getText(256 << 10);
-                if (s == null || pkg != null && !s.contains("\nPackage: " + pkg + " v")) continue;   // (AMS' header: a line per package)
+                if (s == null || pkg != null && !s.contains("\nPackage: " + pkg + " v")) continue;
                 b.append("\n# ").append(tag).append(' ').append(new java.util.Date(t)).append('\n').append(s).append('\n');
             }
         }
         return b.toString();
     }
 
-    // ---- personal data
 
     private static final Pattern SECRET = Pattern.compile("(?i)\\b(authorization|cookie|set-cookie|bearer)(\\s*[:=]?\\s+)[^\\s\"']{6,}"
             + "|(?<![\\w.-])(token|access_token|password|passwd|secret|api_?key|session_?id|sid|auth)=([^&\\s\"'<>;]+)");
@@ -279,7 +258,7 @@ final class Recording {
     String text(String t) {
         String home = System.getenv("AHL_DESKTOP_HOME"), user = System.getenv("USER"), host = null;
         if (home == null) home = System.getenv("HOME");
-        try { host = new String(Files.readAllBytes(new File("/proc/sys/kernel/hostname").toPath())).trim(); } catch (IOException e) { /* none */ }
+        try { host = new String(Files.readAllBytes(new File("/proc/sys/kernel/hostname").toPath())).trim(); } catch (IOException e) { }
         if (home != null && home.length() > 1) t = sub("home", Pattern.compile(Pattern.quote(home) + "(?![\\w.-])"), t, m -> "~");
         t = sub("home", Pattern.compile("/home/[^/\\s\"':]+"), t, m -> "~");
         if (user != null && user.length() >= 3) t = sub("user", Pattern.compile("(?<![\\w.-])" + Pattern.quote(user) + "(?![\\w-])"), t, m -> "<user>");

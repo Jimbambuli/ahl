@@ -1,14 +1,6 @@
 #!/bin/bash
-# Smoke test "a11y": an app's accessibility service (io.github.jimbambuli.ahl.a11y, tests/apps/a11ytest) through AOSP's
-# AccessibilityManagerService (unchanged, step accessibility of data/system-services.txt), in the device world started as
-# sysserv.sh starts it (broker/device-world.sh, no desktop session). The shell installs and starts the app through the
-# unchanged PackageManagerService and ActivityManagerService. The app lists its services (only the one protected by
-# BIND_ACCESSIBILITY_SERVICE); the test enables it as a user does (Settings.Secure enabled_accessibility_services through
-# the shell's `settings`); AccessibilityManagerService binds it, accessibility goes on, and the service reads Main's window
-# (text, button), clicks the button (ACTION_CLICK), taps it with a gesture (dispatchGesture: MotionEventInjector), lists
-# the windows and system actions, sets the soft keyboard's show mode, goes back (GLOBAL_ACTION_BACK: SystemActionPerformer)
-# and disables itself (out of the setting, unbound). The app's text is marked as sensitive content: its window reaches
-# SensitiveContentProtectionManagerService (step sensitivecontent).
+# Smoke test "a11y": an app's accessibility service (a11ytest) through AOSP's unchanged AccessibilityManagerService, in the device world started as sysserv.sh starts it (no desktop session).
+# The test enables it as a user does (Settings.Secure enabled_accessibility_services); it reads the window, clicks and gestures, lists windows and system actions, goes back and disables itself. Its sensitive text reaches SensitiveContentProtectionManagerService.
 # usage: a11y.sh TREE OUTDIR    exit 0 if every check passed (OUTDIR/summary.txt)
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); B=$T/broker; PKG=io.github.jimbambuli.ahl.a11y
 : > $O/summary.txt; rm -f $O/done
@@ -35,7 +27,6 @@ waitfor() { for i in $(seq $(( $2 * 10 ))); do grep -qE "$1" $L && return 0; sle
 sh package install -S $(stat -c %s $B/a11y.apk) < $B/a11y.apk > $O/install.txt 2>&1
 sh activity start-activity -W -n $PKG/.Main > $O/start.txt 2>&1
 waitfor 'A11Y enabled ' 60
-# the user's step: enable the service; then until it has disabled itself
 sh settings put secure enabled_accessibility_services $PKG/.Svc > $O/settings.txt 2>&1
 waitfor 'A11Y unbound' 30
 sh settings get secure enabled_accessibility_services > $O/enabled.txt 2>&1

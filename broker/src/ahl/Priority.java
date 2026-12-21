@@ -4,12 +4,7 @@ import android.os.Binder;
 import android.os.Parcel;
 import android.os.RemoteException;
 
-/**
- * Thread priority of apps ("ahl.thread_priority", libahl_d_rt): a niceness below what an app process may set itself
- * (setpriority() of jni/ahlprio.c in every app process) is asked here, for one thread of the calling process. jni/prio.c
- * asks rtkit or the Realtime portal for it, else sets the nearest niceness the kernel allows (the documented exception
- * there). The app has no D-Bus. Transaction 1: tid (in the app's pid namespace), niceness -> 0 or an errno.
- */
+/** Thread priority of apps ("ahl.thread_priority", libahl_d_rt): a niceness below what an app process may set itself (setpriority() of jni/ahlprio.c) is asked here, for one thread of the calling process. */
 final class Priority extends Binder {
     static final String DESCRIPTOR = "ahl.IThreadPriority";
     Priority() { super(DESCRIPTOR); }
@@ -31,7 +26,6 @@ final class Priority extends Binder {
         return s == null || s.startsWith("error") ? android.system.OsConstants.EACCES : 0;
     }
 
-    /** The thread of process pid (as seen here) that has tid in the process' own pid namespace (NSpid: last), 0 if none. */
     static int thread(int pid, int tid) {
         java.io.File[] ts = new java.io.File("/proc/" + pid + "/task").listFiles();
         for (java.io.File t : ts == null ? new java.io.File[0] : ts) {
@@ -42,7 +36,7 @@ final class Priority extends Binder {
                     if (Integer.parseInt(w[w.length - 1]) == tid) return Integer.parseInt(t.getName());
                     break;
                 }
-            } catch (java.io.IOException | RuntimeException e) { /* ended meanwhile */ }
+            } catch (java.io.IOException | RuntimeException e) { }
         }
         return 0;
     }

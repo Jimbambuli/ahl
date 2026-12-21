@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
-# layershot.py PNG: hello's layers of their own (window.sh, G4): two surfaces side by side, each a picture in quarters red,
-# green, blue, yellow (as its buffer has them) shown turned by its buffer transform. Prints, for the left and the right one,
-# the colours of its quarters as shown (top left, top right, bottom left, bottom right: R G B Y, - for none), as
-# "quarters LEFT RIGHT", and "half N": the areas of green at half its alpha over hello's background (#15bf31).
+# layershot.py PNG: hello's two surfaces side by side (window.sh, G4), each a picture in quarters red, green, blue, yellow shown turned by its buffer transform.
+# Prints "quarters LEFT RIGHT" (colours as shown: top left, top right, bottom left, bottom right; - for none) and "half N": the areas of green at half alpha over hello's background (#15bf31).
 import sys
 from PIL import Image
 

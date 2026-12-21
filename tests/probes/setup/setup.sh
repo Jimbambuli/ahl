@@ -1,12 +1,6 @@
 #!/bin/bash
-# Probe "setup" (no smoke part: it needs the internet): the real starter app's «Get apps (Aurora Store)», «Set up microG…»
-# and `ahl --setup-microg` on the device world as ahl starts it, in a desktop session of the test's own
-# (tests/smoke/pkg.sh) with a fake NetworkManager whose network is the machine's (nmfake.py host). The steps and checks
-# are setupcheck.sh's: nothing of it is there before; Aurora Store installed, opened, an anonymous session, an app searched
-# and installed; microG installed (companion first), again what is missing by the command line; signature spoofing, its
-# services and its self-check page; an app built with Google Play Services reaches GmsCore.
-# With SETUP_NEG=1 STARTER-APK is a variant built with other signers expected: every setup ends without an installation.
-# In the Flatpak: flatpak/devcase.sh's cases setup and setupneg.
+# Probe "setup" (no smoke part: it needs the internet): the real starter app's «Get apps (Aurora Store)», «Set up microG…» and `ahl --setup-microg` on the device world as ahl starts it, in a test desktop session (tests/smoke/pkg.sh) with a fake NetworkManager whose network is the machine's (nmfake.py host). Steps and checks are setupcheck.sh's: Aurora Store installed, opened, an anonymous session, an app searched and installed; microG installed (companion first), then what is missing by the command line; signature spoofing, services and self-check page; an app built with Google Play Services reaches GmsCore.
+# With SETUP_NEG=1 STARTER-APK is a variant built with other signers expected: every setup ends without an installation. In the Flatpak: flatpak/devcase.sh's cases setup and setupneg.
 # usage: setup.sh TREE OUTDIR STARTER-APK [GAPP GPKG]   GAPP, GPKG: an app built with Google Play Services, its package
 #   exit 0 if all checks hold (OUTDIR/summary.txt); screenshots OUTDIR/shot-*.png
 D=$(dirname $(readlink -f $0)); T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2)

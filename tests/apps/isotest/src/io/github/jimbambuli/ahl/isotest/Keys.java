@@ -3,11 +3,7 @@ package io.github.jimbambuli.ahl.isotest;
 import android.os.IBinder;
 import android.os.Parcel;
 
-/**
- * Keystore2 as an app reaches it (AHL draft 8.3 §8, keystore2 namespaces): a key of its own in AndroidKeyStore, the aliases
- * the app sees, and keystore2's listEntries for its own namespace and for another one's (Domain SELINUX: on a device only
- * the domains SELinux names in keystore2_key_contexts). Lines "keys WHO ...".
- */
+/** Keystore2 as an app reaches it (keystore2 namespaces): a key of its own, the visible aliases, and listEntries for its own and another namespace (Domain SELINUX: on a device only domains named in keystore2_key_contexts). Lines "keys WHO ...". */
 final class Keys {
     static final int DOMAIN_APP = 0, DOMAIN_SELINUX = 2, LIST_ENTRIES = IBinder.FIRST_CALL_TRANSACTION + 3;
 
@@ -29,7 +25,6 @@ final class Keys {
         return r.toString();
     }
 
-    /** IKeystoreService.listEntries(domain, nspace): the aliases, or the error */
     static String list(int domain, long nspace) {
         Parcel d = Parcel.obtain(), p = Parcel.obtain();
         try {
@@ -43,15 +38,15 @@ final class Keys {
             p.readException();
             int n = p.readInt();
             StringBuilder s = new StringBuilder("ok " + Math.max(n, 0) + ":");
-            for (int i = 0; i < n; i++) {   // KeyDescriptor: size, domain, nspace, alias, blob
+            for (int i = 0; i < n; i++) {
                 if (p.readInt() == 0) continue;
                 int start = p.dataPosition(), size = p.readInt();
-                p.readInt(); p.readLong();   // domain, nspace
+                p.readInt(); p.readLong();
                 s.append(' ').append(p.readString());
                 p.setDataPosition(start + size);
             }
             return s.toString();
-        } catch (Exception e) {   // keystore2's ResponseCode as a ServiceSpecificException: "... (code N)"
+        } catch (Exception e) {
             java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\(code (-?[0-9]+)\\)").matcher(String.valueOf(e));
             return m.find() ? "error " + m.group(1) : "error " + e;
         }

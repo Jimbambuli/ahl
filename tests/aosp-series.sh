@@ -1,9 +1,6 @@
 #!/bin/bash
-# aosp-series.sh [RUNTIME]: apply_series of RUNTIME/components/aosp.sh (default: this checkout) on small git projects instead of
-# the AOSP tree. A tree reused across series has to be the tree a fresh checkout gets with the same series (files only a
-# dropped patch or a dropped project added are gone), files that are not ours stay, a file of ours changed by hand is a conflict.
-# Steps on one tree: A+B -> A -> A+B -> A+B without project two -> A+B, each compared with a fresh tree of that series; then
-# the conflict; then B's file in the project's new HEAD. Output: one line per check, "ok"/"FAIL"; rc 1 if any failed.
+# aosp-series.sh [RUNTIME]: apply_series of RUNTIME/components/aosp.sh (default: this checkout) on small git projects instead of the AOSP tree. A reused tree must equal a fresh checkout of the same series (files only a dropped patch or project added are gone), files not ours stay, a file of ours changed by hand is a conflict.
+# Steps on one tree: A+B -> A -> A+B -> A+B without project two -> A+B, each compared with a fresh tree; then the conflict; then B's file in the project's new HEAD. Output: one line per check, "ok"/"FAIL"; rc 1 if any failed.
 set -u
 RT=$(cd "${1:-$(dirname "$0")/..}" && pwd -P)
 T=$(mktemp -d); trap 'rm -rf $T' EXIT
@@ -16,7 +13,7 @@ git() { command git -c user.name=t -c user.email=t@t -c init.defaultBranch=main 
 for p in one two; do mkdir -p $T/up/$p; git -C $T/up/$p init -q; done
 printf 'a1\na2\na3\n' > $T/up/one/a; git -C $T/up/one add a; git -C $T/up/one commit -qm a
 printf 'b1\nb2\n' > $T/up/two/b; git -C $T/up/two add b; git -C $T/up/two commit -qm b
-# the patches, made as diffs against HEAD: A changes one/a, B adds one/Extra.java, C changes two/b and adds two/sub/dir/New.java
+# the patches as diffs against HEAD: A changes one/a, B adds one/Extra.java, C changes two/b and adds two/sub/dir/New.java
 mkdir -p $T/patches
 mkpatch() {   # PROJECT NAME EDIT...
   local p=$1 n=$2 w=$T/mk; shift 2; rm -rf $w; git clone -q $T/up/$p $w; (cd $w && eval "$@" && git add -A && git diff --cached HEAD) > $T/patches/$n.diff; }
@@ -32,16 +29,16 @@ runtime $T/ABno2 "one A.diff" "one B.diff"
 tree() { mkdir -p $1; for p in one two; do git clone -q $T/up/$p $1/$p; done; }
 apply() {   # TREE SERIES
   ( set -eo pipefail; R=$T/$2 X=$1 C=$T; source $R/components/aosp.sh; apply_series ) > $T/apply.log 2>&1; }   # as build runs it
-# the files of a tree outside .git with their content; files that are not ours (FOREIGN) left out
+# the files of a tree outside .git with their content, files not ours (FOREIGN) left out
 state() { (cd $1 && find . -path '*/.git' -prune -o -type f -print | grep -v -x -F -f <(printf '%s\n' ${FOREIGN:-/}) | LC_ALL=C sort | xargs sha1sum); }
-# its directories; those that hold a file not ours left out (they stay for that file)
+# its directories, those holding a file not ours left out
 dirs() { (cd $1 && find . -path '*/.git' -prune -o -type d -print | LC_ALL=C sort | grep -v -x -F -f <(for f in ${FOREIGN:-}; do d=${f%/*}; while [ "$d" != . ]; do echo $d; d=${d%/*}; done; done; echo /)); }
 same_as_fresh() {   # SERIES STEP
   local f=$T/fresh-${2// /}; tree $f; apply $f $1
   if [ "$(state $T/w)" = "$(state $f)" ] && [ "$(dirs $T/w)" = "$(dirs $f)" ]; then ok "$2: the reused tree is the fresh tree of $1"
   else bad "$2: the reused tree differs from the fresh tree of $1:"; diff <(state $T/w; dirs $T/w) <(state $f; dirs $f) | sed 's/^/     /'; fi; }
 
-# 1. the series' steps on one reused tree, with a file that is not ours in each project
+# 1. the series' steps on one reused tree, with a file not ours in each project
 tree $T/w
 echo notes > $T/w/one/notes.txt; mkdir -p $T/w/two/sub; echo mine > $T/w/two/sub/mine.txt
 FOREIGN="./one/notes.txt ./two/sub/mine.txt"

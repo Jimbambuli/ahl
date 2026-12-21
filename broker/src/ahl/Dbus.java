@@ -4,14 +4,9 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
-/**
- * The desktop's D-Bus (system and session bus) for the broker's hardware bridges, through GDBus (broker/jni/dbus_jni.c,
- * types there). A bridge opens a connection when an app first needs it and closes it when none does any more; with the
- * last one the GLib threads end. Signals, name changes and calls to exported objects run in order on one thread ("dbus",
- * ends when idle).
- */
+/** The desktop's D-Bus (system and session bus) for the broker's hardware bridges, through GDBus (broker/jni/dbus_jni.c). A bridge opens a connection when an app first needs it and closes it when none does any more. */
 final class Dbus {
-    /** A value of D-Bus type v with a type that the Java class does not say (uint32, object paths, arrays ...). */
+    /** A value of D-Bus type v with a type the Java class does not say (uint32, object paths, arrays ...). */
     static final class Var {
         final String sig; final Object value;
         Var(String sig, Object value) { this.sig = sig; this.value = value; }
@@ -22,9 +17,7 @@ final class Dbus {
     }
     interface Signal { void on(String path, String itf, String member, Object[] args) throws Exception; }
     interface Name { void changed(boolean present) throws Exception; }
-    /** A call to an exported object: returns {signature, result...}. */
     interface Method { Object[] call(String path, String itf, String method, Object[] args) throws Exception; }
-    /** A call that is answered later: with nReply or nError, once. */
     interface Deferred { void call(long inv, String path, String itf, String method, Object[] args) throws Exception; }
 
     static final String PROPS = "org.freedesktop.DBus.Properties";
@@ -37,7 +30,7 @@ final class Dbus {
     static boolean loaded;
 
     final long c;
-    final java.util.Set<Integer> mine = ConcurrentHashMap.newKeySet();   // handlers of this connection
+    final java.util.Set<Integer> mine = ConcurrentHashMap.newKeySet();
     Dbus(long c) { this.c = c; }
 
     /** A new connection; throws if there is no such bus (no socket in the sandbox, no daemon). */
@@ -56,7 +49,7 @@ final class Dbus {
     }
     private static void load() throws Error {
         if (loaded) return;
-        DesktopBridge.start();   // the bus connections are the desktop bridge's (no GIO in a bionic process)
+        DesktopBridge.start();
         loaded = true;
     }
     static Dbus system() throws Error { return open(true); }
@@ -66,7 +59,6 @@ final class Dbus {
     Object[] call(String dest, String path, String itf, String method, String sig, Object... args) throws Error {
         return (Object[]) nCall(c, dest, path, itf, method, sig, args, 10000);
     }
-    /** A call that may wait for the user (portal dialogs, polkit). */
     Object[] callLong(String dest, String path, String itf, String method, String sig, Object... args) throws Error {
         return (Object[]) nCall(c, dest, path, itf, method, sig, args, Integer.MAX_VALUE);
     }
@@ -91,7 +83,6 @@ final class Dbus {
         HANDLERS.remove(id);
         mine.remove(id);
     }
-    /** Called once with the current state, then on every change; start: an activatable service is started. */
     void watch(String name, boolean start, Name h) {
         int id = ids.incrementAndGet();
         mine.add(id);
@@ -100,7 +91,6 @@ final class Dbus {
     }
     int export(String path, String xml, Method h) throws Error { return exported(path, xml, h); }
     int exportDeferred(String path, String xml, Deferred h) throws Error { return exported(path, xml, h); }
-    /** One interface. Returns a handle for unexport. */
     private int exported(String path, String xml, Object h) throws Error {
         int id = ids.incrementAndGet();
         mine.add(id);
@@ -108,7 +98,6 @@ final class Dbus {
         SUBS.put(id, nExport(c, id, path, xml));
         return id;
     }
-    /** All objects below path, with the interfaces of xml; the handler gets each call with its object's path. */
     int exportSubtree(String path, String xml, Method h) throws Error {
         int id = ids.incrementAndGet();
         mine.add(id);
@@ -129,11 +118,10 @@ final class Dbus {
     String uniqueName() { return nUniqueName(c); }
     /** RequestName; true if this connection owns it now. */
     boolean own(String name) throws Error {
-        return ((Number) call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "RequestName", "su", name, 4 /* DO_NOT_QUEUE */)[0]).intValue() == 1;
+        return ((Number) call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "RequestName", "su", name, 4 )[0]).intValue() == 1;
     }
     void release(String name) throws Error { call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "ReleaseName", "s", name); }
 
-    // ---- from libahl_dbus (its GLib thread)
     static void onSignal(int id, String path, String itf, String member, Object args) {
         EXEC.execute(() -> {
             Signal h = (Signal) HANDLERS.get(id);
@@ -150,7 +138,7 @@ final class Dbus {
         EXEC.execute(() -> {
             try {
                 Object o = HANDLERS.get(id);
-                if (o == null) return;   // closed meanwhile
+                if (o == null) return;
                 if (o instanceof Deferred) { ((Deferred) o).call(inv, path, itf, member, (Object[]) args); return; }
                 Object[] r = ((Method) o).call(path, itf, member, (Object[]) args);
                 nReply(inv, (String) r[0], java.util.Arrays.copyOfRange(r, 1, r.length));
@@ -159,7 +147,6 @@ final class Dbus {
         });
     }
 
-    // ---- the operations: the desktop bridge's (ahl.DesktopBridge)
     static long nConnect(boolean system) throws Error {
         return DesktopBridge.op(DesktopBridge.CONNECT, new DesktopBridge.Out().u8(system ? 1 : 0)).i64();
     }

@@ -1,10 +1,6 @@
 #!/bin/bash
-# Smoke test "logcat": an app reads the log with its own logcat (as a crash reporter takes its log) on the world without a
-# desktop session (world.sh), as on a device: its own lines, never another app's or the system's (owner's decision D1 of
-# 20.12.2026: the sandbox' own logdr, ahl.LogReaders). hello writes lines of its own; then prov writes three and runs
-# `logcat -d` (its lines, by its own pid), `-d -t 2` (the last two), `-d --pid` and `-T 1` (a stream that goes on). Each
-# ends without waiting: logd asks LogcatManagerService (the service "logcat", SystemServer's StartLogcatManager) for the
-# user's consent only for a reader of an app's uid with log credentials (LogReader.cpp), which no app's reader is to logd.
+# Smoke test "logcat": an app reads the log with its own logcat (as a crash reporter does) on the world without a desktop session: only its own lines, never another app's or the system's (the sandbox' own logdr, ahl.LogReaders).
+# prov writes three lines and runs `logcat -d`, `-d -t 2`, `-d --pid` and `-T 1`; each ends without waiting, since logd asks LogcatManagerService for consent only for a reader of an app's uid with log credentials, which no app's reader is to logd.
 # usage: logcat.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2"
 PV=io.github.jimbambuli.ahl.prov PH=io.github.jimbambuli.ahl.hello

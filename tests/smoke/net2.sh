@@ -1,22 +1,7 @@
 #!/bin/bash
-# Smoke test "net2": several networks on the device world (world.sh), headless. The world runs in a network namespace of its
-# own (a user namespace with our uid, as tests/cts/cts.sh's netns: its capabilities only to set the namespace up, the world
-# starts without them) with two networks to a router namespace: eth0 192.0.2.10/24 (default route, metric 100) and wlan0
-# 198.51.100.20/24 (default route, metric 600), each with its own DNS server (.53 of its subnet) that answers who.test
-# differently; a server behind the router (203.0.113.1/.2) answers with the address a connection came from.
-# The fake NetworkManager (nmfake.py, state "both", on a bus of the test's own, never the machine's) describes the two as
-# ethernet (default) and metered Wi-Fi: NetworkAgents makes them ConnectivityService's networks, the DnsResolver module
-# (ahl_resolv) asks each network's server. A device in the Wi-Fi network announces _ahltest._tcp over mDNS (mdnsfake.py):
-# NsdManager (the tethering APEX's mDNS stack in system_server) finds it there.
-# The Wi-Fi network is not the default one: as on a device, NetworkAgents offers it (NetworkProvider, NetworkOffer) and it is
-# up only while a request needs it.
-# io.github.jimbambuli.ahl.systest (step multinet), installed through PackageManagerService and started through
-# ActivityManagerService, requests the Wi-Fi network and, while the request holds, binds a socket, a lookup, a connection
-# and its process to it (Network.bindSocket and getSocketFactory, getAllByName, openConnection, bindProcessToNetwork) and
-# browses mDNS on all and on one network; the request released, the network goes; a new request brings it back. Apps keep their sandbox and no capabilities: bionic's netd client sends a socket of a network to netd's
-# fwmark server (ahl_resolv, broker/jni/resolv_device.c), which binds it to the network's interface with SO_BINDTOIFINDEX
-# (none needed on a socket not yet bound to an interface; a stream socket when it connects, not to an address of this
-# machine). Nothing of the machine's networks is touched.
+# Smoke test "net2": several networks on the device world (headless) in its own network namespace (no capabilities in the world): eth0 (default route, metric 100) and metered wlan0 (metric 600) to a router namespace, each with its own DNS server answering who.test differently, plus a server echoing the connection's source address.
+# Fake NetworkManager (nmfake.py) describes them; the Wi-Fi network is only an offer, up while a request needs it. App systest (step multinet) requests it and binds socket, lookup, connection and process to it, and browses mDNS (mdnsfake.py) on all and one network.
+# Apps keep their sandbox: netd client sends a network's socket to the fwmark server (ahl_resolv, resolv_device.c), which binds it with SO_BINDTOIFINDEX.
 # usage: net2.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 if [ "$3" = world ]; then   # the world, without the capabilities of the namespace's setup, as ahl's
   . $(dirname $0)/world.sh; world_init "$1" "$2"
@@ -46,7 +31,7 @@ if [ "$3" = world ]; then   # the world, without the capabilities of the namespa
   chk "NsdManager: a device in the Wi-Fi network, found on all networks and on that one" "grep -q 'SYS multinet nsd all \\[ahl-far@[0-9]*\\] resolved \\[/198.51.100.1\\]:7000 ethernet \\[\\] wifi \\[ahl-far@[0-9]*\\]' $A"
   chk "the request released: the Wi-Fi network goes (onLost; ConnectivityService has the default network only)" "grep -q 'SYS multinet released wifi lost true networks \\[ethernet\\]\$' $A"
   chk "a new request brings it back as a new network, NsdManager finds the device on it" "grep -q 'SYS multinet again wifi true new true peer 198.51.100.20 nsd \\[ahl-far@[0-9]*\\] resolved \\[/198.51.100.1\\]:7000\$' $A"
-  # WifiService (step wifi): the world has Wi-Fi on every desktop (F-R24); NetworkManager's Wi-Fi device here is wlan0
+  # WifiService: Wi-Fi on every desktop; the Wi-Fi device here is wlan0
   chk "WifiManager: the Wi-Fi network's addresses and WifiInfo, though ethernet is the default network" "grep -q 'SYS multinet wifi dhcp 198.51.100.20 info 198.51.100.20 ssid .* transport WifiInfo ethernet null\$' $A"
   chk "TestNetworkManager: refused to an app (SecurityException)" "grep -q 'SYS multinet testnet denied .*MANAGE_TEST_NETWORKS' $A"
   chk "an app (target Q+): no saved networks to it, no radio switch; VpnService.prepare asks for consent" "grep -q 'SYS multinet wifi saved 0 enable false vpn com.android.vpndialogs/.ConfirmDialog\$' $A"

@@ -23,11 +23,8 @@ import android.os.Bundle;
 import android.os.SystemClock;
 
 /**
- * System test app (broker smoke "sys"): network (ConnectivityManager, DNS, HTTPS), audio (AudioTrack tone,
- * MediaPlayer ogg/mp3, SoundPool, ToneGenerator, audio effects, AudioRecord, AudioManager volume/focus), background work (JobScheduler, AlarmManager) and the
- * AndroidKeyStore (AES-GCM, HMAC, EC and RSA keys of the broker's keystore2).
- * Public SDK only; every result is a "SYS ..." line on stderr. Steps are selected by the intent extra
- * "io.github.jimbambuli.ahl.steps" (default: all, with "hold") so a single run of the smoke test covers everything.
+ * System test app (broker smoke "sys"): network, audio, background work and AndroidKeyStore on the public SDK; every result is a "SYS ..." stderr line.
+ * Steps come from the intent extra "io.github.jimbambuli.ahl.steps" (default: all, with "hold").
  */
 public class Main extends Activity {
     static void log(String s) { System.err.println("SYS " + s); }
@@ -49,7 +46,7 @@ public class Main extends Activity {
         try { idle(app); } catch (Throwable e) { log("idle FAILED " + e); }
         try { links(app); } catch (Throwable e) { log("links FAILED " + e); }
         if (st.contains("hold")) Hold.start(app);
-        if (st.contains("jobs")) jobs(app);   // first: they run while the other steps work
+        if (st.contains("jobs")) jobs(app);  // they run while the other steps work
         new Thread(() -> {
             if (st.contains("keep")) try { keep(app); } catch (Throwable e) { log("keep FAILED " + e); e.printStackTrace(); }
             if (("," + st + ",").contains(",net,")) try { net(app); } catch (Throwable e) { log("net FAILED " + e); }
@@ -78,7 +75,6 @@ public class Main extends Activity {
         if (getIntent().getBooleanExtra("io.github.jimbambuli.ahl.headless", false)) finish();
     }
 
-    // the desktop's pointer and keyboard in the app's window (smoke part e2e)
     @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) {
         if (e.getActionMasked() != android.view.MotionEvent.ACTION_MOVE)
             log("touch " + android.view.MotionEvent.actionToString(e.getActionMasked()) + " task " + getTaskId());
@@ -90,8 +86,7 @@ public class Main extends Activity {
         return super.dispatchKeyEvent(e);
     }
 
-    /** Doze: the app is not exempt, sees no one who is and cannot make itself so; methods the hidden API policy keeps from
-     *  an app of its target SDK are "hidden" (getMethod fails), as on a device. */
+    /** Doze: the app is not exempt and cannot make itself so; methods the hidden API policy hides from its target SDK fail getMethod, as on a device. */
     static void idle(Context c) throws Exception {
         android.os.PowerManager pm = c.getSystemService(android.os.PowerManager.class);
         Object d = Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, "deviceidle");
@@ -114,7 +109,6 @@ public class Main extends Activity {
         catch (IllegalAccessException e) { return "IllegalAccessException"; }
     }
 
-    /** Web links: the app's hosts, none verified or selected; no state of a package that is not there. */
     static void links(Context c) throws Exception {
         android.content.pm.verify.domain.DomainVerificationManager m = c.getSystemService(android.content.pm.verify.domain.DomainVerificationManager.class);
         android.content.pm.verify.domain.DomainVerificationUserState s = m.getDomainVerificationUserState(c.getPackageName());
@@ -133,9 +127,7 @@ public class Main extends Activity {
                 + (nc.getTransportInfo() instanceof android.net.wifi.WifiInfo ? " " + wifi((android.net.wifi.WifiInfo) nc.getTransportInfo()) : "");
     }
 
-    /** A media file in the app's own storage (filesDir) and in its directory of the shared storage (getExternalFilesDir, as
-     *  an app keeps a download): written on the first start (the APK's tone880.mp3), then on every start found and opened
-     *  with MediaPlayer (smoke part keep: again after a restart of the world). */
+    /** A media file in filesDir and in the shared storage's app directory: written on first start, found and played on every later one (smoke part keep). */
     static void keep(Context c) throws Exception {
         log("keep external storage " + android.os.Environment.getExternalStorageState() + " " + android.os.Environment.getExternalStorageDirectory());
         java.io.File[] dirs = {c.getFilesDir(), c.getExternalFilesDir(android.os.Environment.DIRECTORY_MOVIES)};
@@ -161,13 +153,11 @@ public class Main extends Activity {
         }
     }
 
-    /** A Wi-Fi network's WifiInfo as the app gets it (without a location permission: SSID and BSSID redacted). */
     static String wifi(android.net.wifi.WifiInfo w) {
         return "wifiinfo ssid=" + w.getSSID() + " bssid=" + w.getBSSID() + " rssi=" + w.getRssi() + " freq=" + w.getFrequency()
                 + " speed=" + w.getLinkSpeed() + " security=" + w.getCurrentSecurityType();
     }
 
-    /** WifiManager (WifiService): there with FEATURE_WIFI; a multicast lock held and released; the Wi-Fi state. */
     static void wifiManager(Context c) {
         android.net.wifi.WifiManager wm = c.getSystemService(android.net.wifi.WifiManager.class);
         log("wifi manager " + (wm != null) + " feature " + c.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_WIFI));
@@ -180,8 +170,7 @@ public class Main extends Activity {
         log("wifi state " + wm.getWifiState() + " enabled " + wm.isWifiEnabled());
         wifiWatch(c, wm);
         wifiView(c, wm, "nolocation");
-        // changes are refused as on a managed device (the broker's user restrictions); an app targeting Q or later gets
-        // false from setWifiEnabled anyway
+        // changes are refused as on a managed device; targeting Q or later setWifiEnabled returns false anyway
         android.os.UserManager um = c.getSystemService(android.os.UserManager.class);
         log("wifi restrictions change " + um.hasUserRestriction(android.os.UserManager.DISALLOW_CHANGE_WIFI_STATE)
                 + " config " + um.hasUserRestriction(android.os.UserManager.DISALLOW_CONFIG_WIFI)
@@ -192,9 +181,7 @@ public class Main extends Activity {
         wifiForged(wm);
     }
 
-    /** An app cannot report Wi-Fi state or scan results of its own: the externally managed Wi-Fi's calls of IWifiManager
-     *  (packages-modules-Wifi-0001) need the network stack permission. A raw transaction, as any app can send one; its codes
-     *  are the stub's constants in the Wi-Fi module's framework jar (read from its dex: the class is not in the SDK). */
+    /** An app cannot report Wi-Fi state or scan results itself: IWifiManager's calls need the network stack permission. Sent as a raw transaction with codes read from the Wi-Fi module's framework jar dex (not in the SDK). */
     static void wifiForged(android.net.wifi.WifiManager wm) {
         try {
             android.os.IBinder b = (android.os.IBinder) Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, "wifi");
@@ -204,7 +191,6 @@ public class Main extends Activity {
             log("wifi forged state " + state + " scans " + scans + " after: state " + wm.getWifiState());
         } catch (Throwable e) { log("wifi forged FAILED " + e); }
     }
-    /** The value of a static final int field of a class in a jar's dex files (class_data's static fields, static_values). */
     static int dexInt(String jar, String cls, String field) throws Exception {
         try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(jar)) {
             for (java.util.Enumeration<? extends java.util.zip.ZipEntry> en = z.entries(); en.hasMoreElements(); ) {
@@ -221,7 +207,7 @@ public class Main extends Activity {
                     for (int i = 0; i < nstatic && i < nvalues; i++) {
                         idx += uleb(d, o); uleb(d, o);
                         int h = d.get(v[0]++) & 0xff, type = h & 0x1f, size = (h >> 5) + 1;
-                        if (type == 0x1c || type == 0x1d) break;   // an array or annotation: not among the constants sought
+                        if (type == 0x1c || type == 0x1d) break;
                         long x = 0;
                         if (type != 0x1e && type != 0x1f) { for (int j = 0; j < size; j++) x |= (long) (d.get(v[0] + j) & 0xff) << (8 * j); v[0] += size; }
                         if (type == 0x04 && dexString(d, d.getInt(fields + 8 * idx + 4)).equals(field)) return (int) x;
@@ -247,8 +233,8 @@ public class Main extends Activity {
         android.os.Parcel d = android.os.Parcel.obtain(), r = android.os.Parcel.obtain();
         try {
             d.writeInterfaceToken("android.net.wifi.IWifiManager");
-            if (state) { d.writeInt(android.net.wifi.WifiManager.WIFI_STATE_DISABLED); d.writeInt(0); d.writeInt(0); }   // no WifiInfo, no DhcpInfo
-            else { d.writeInt(0); d.writeBoolean(false); }   // an empty list, a failed scan
+            if (state) { d.writeInt(android.net.wifi.WifiManager.WIFI_STATE_DISABLED); d.writeInt(0); d.writeInt(0); }
+            else { d.writeInt(0); d.writeBoolean(false); }
             b.transact(code, d, r, 0);
             r.readException();
             return "accepted";
@@ -257,7 +243,6 @@ public class Main extends Activity {
         } finally { d.recycle(); r.recycle(); }
     }
 
-    /** The Wi-Fi broadcasts and the state listener: each one a line, as long as the app runs. */
     static void wifiWatch(Context c, android.net.wifi.WifiManager wm) {
         android.content.BroadcastReceiver r = new android.content.BroadcastReceiver() {
             @Override public void onReceive(Context x, android.content.Intent i) {
@@ -278,7 +263,7 @@ public class Main extends Activity {
         for (String a : new String[] {android.net.wifi.WifiManager.WIFI_STATE_CHANGED_ACTION, android.net.wifi.WifiManager.NETWORK_STATE_CHANGED_ACTION,
                 android.net.wifi.WifiManager.RSSI_CHANGED_ACTION, android.net.wifi.WifiManager.SCAN_RESULTS_AVAILABLE_ACTION}) f.addAction(a);
         c.registerReceiver(r, f, Context.RECEIVER_EXPORTED);
-        // WifiManager.addWifiStateChangedListener (API 36, a flagged API: not in every SDK this is compiled against)
+        // API 36 flagged API: not in every SDK this compiles against
         try {
             Class<?> l = Class.forName("android.net.wifi.WifiManager$WifiStateChangedListener");
             Object o = java.lang.reflect.Proxy.newProxyInstance(l.getClassLoader(), new Class<?>[] {l}, (p, m, a) -> {
@@ -289,7 +274,6 @@ public class Main extends Activity {
         } catch (ReflectiveOperationException e) { log("wifi listener none " + e); }
     }
 
-    /** What WifiManager tells the app: connection info, DHCP info, scan results, a scan request. */
     static void wifiView(Context c, android.net.wifi.WifiManager wm, String tag) {
         android.net.wifi.WifiInfo i = wm.getConnectionInfo();
         log("wifi " + tag + " info ssid " + i.getSSID() + " bssid " + i.getBSSID() + " rssi " + i.getRssi() + " freq " + i.getFrequency()
@@ -310,16 +294,14 @@ public class Main extends Activity {
         log("wifi " + tag + " startScan " + wm.startScan());
     }
 
-    /** With the location permission and the location on: the SSID, the scan results and a scan of the desktop's Wi-Fi. */
-    /** An app of an old target SDK (systest28, target 28: before Q an app may switch Wi-Fi and read the saved networks with
-     *  the location permission): its radio switch, the Wi-Fi state after it, and the saved networks it sees. */
+    /** An app of an old target SDK (systest28, target 28) may switch Wi-Fi and read saved networks with the location permission. */
     static void wifiOld(Context c) throws Exception {
         android.net.wifi.WifiManager wm = c.getSystemService(android.net.wifi.WifiManager.class);
         if (wm == null) { log("wifiold manager null"); return; }
         boolean off = wm.setWifiEnabled(false);
         Thread.sleep(500);
         int state = wm.getWifiState();
-        boolean on = wm.setWifiEnabled(true);   // switched on: refused as well, the state stays
+        boolean on = wm.setWifiEnabled(true);
         Thread.sleep(500);
         StringBuilder b = new StringBuilder();
         for (android.net.wifi.WifiConfiguration w : wm.getConfiguredNetworks()) b.append(' ').append(w.SSID).append('/').append(w.networkId);
@@ -327,8 +309,7 @@ public class Main extends Activity {
                 + " state " + wm.getWifiState() + " enabled " + wm.isWifiEnabled() + " saved" + b);
     }
 
-    /** A request for a local Wi-Fi network by its SSID (WifiNetworkSpecifier, e.g. an IoT device's setup): available,
-     *  unavailable or nothing within 10 s; the Wi-Fi state afterwards. */
+    /** A local Wi-Fi network request by SSID (WifiNetworkSpecifier): available, unavailable or nothing within 10 s. */
     static void wifiSpecifier(Context c) throws Exception {
         ConnectivityManager cm = c.getSystemService(ConnectivityManager.class);
         android.net.wifi.WifiManager wm = c.getSystemService(android.net.wifi.WifiManager.class);
@@ -349,8 +330,7 @@ public class Main extends Activity {
         try { cm.unregisterNetworkCallback(cb); } catch (RuntimeException e) { }
     }
 
-    /** A desktop without a Wi-Fi device: a device whose Wi-Fi is off (the feature, WifiManager, state disabled, no connection,
-     *  no scan results, no scan, no saved networks), and switching it on is refused (target Q and later: false, as AOSP). */
+    /** A desktop without a Wi-Fi device behaves like a device with Wi-Fi off; switching on is refused (target Q+: false). */
     static void wifiOff(Context c) throws Exception {
         android.net.wifi.WifiManager wm = c.getSystemService(android.net.wifi.WifiManager.class);
         log("wifioff manager " + (wm != null) + " feature " + c.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_WIFI));
@@ -364,7 +344,7 @@ public class Main extends Activity {
 
     static void wifiLocation(Context c) throws Exception {
         android.net.wifi.WifiManager wm = c.getSystemService(android.net.wifi.WifiManager.class);
-        if (wm == null) { log("wifiloc manager null"); return; }   // a product without FEATURE_WIFI
+        if (wm == null) { log("wifiloc manager null"); return; }
         wifiWatch(c, wm);
         log("wifiloc location " + c.getSystemService(android.location.LocationManager.class).isLocationEnabled() + " permission "
                 + (c.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED));
@@ -390,9 +370,8 @@ public class Main extends Activity {
             @Override public void onLost(Network net) { log("net callback onLost " + net); lost = true; }
         });
         log("net callback registered, available " + avail.await(5, java.util.concurrent.TimeUnit.SECONDS));
-        // a Wi-Fi network beside the default one is up while a request needs it (the desktop's offers): this one holds for the step
+        // a Wi-Fi network beside the default is up only while a request needs it
         cm.requestNetwork(new android.net.NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), new ConnectivityManager.NetworkCallback() { });
-        // every network with internet, as a listen gets them: one per interface of the host
         cm.registerNetworkCallback(new android.net.NetworkRequest.Builder().build(), new ConnectivityManager.NetworkCallback() {
             @Override public void onAvailable(Network net) { log("net listen onAvailable " + net + " " + caps(cm.getNetworkCapabilities(net)) + " all=" + cm.getAllNetworks().length); }
             @Override public void onLost(Network net) { log("net listen onLost " + net + " all=" + cm.getAllNetworks().length); }
@@ -402,7 +381,6 @@ public class Main extends Activity {
         java.net.InetAddress[] a = java.net.InetAddress.getAllByName(host);
         log("net dns " + host + " -> " + a.length + " addresses in " + (SystemClock.elapsedRealtime() - t) + " ms");
         if (n != null) log("net dns via network " + n.getAllByName(host).length + " addresses");
-        // DnsResolver: the raw answer of a query (AAAA and A as InetAddresses)
         java.util.concurrent.CountDownLatch dq = new java.util.concurrent.CountDownLatch(2);
         android.net.DnsResolver.Callback<byte[]> raw = new android.net.DnsResolver.Callback<byte[]>() {
             @Override public void onAnswer(byte[] answer, int rcode) { log("net dnsresolver raw rcode " + rcode + " answer " + (answer.length > 12) + " " + ((answer[6] << 8) | (answer[7] & 0xff)) + " records"); dq.countDown(); }
@@ -431,9 +409,7 @@ public class Main extends Activity {
         return s;
     }
 
-    /** The system's ringtone player (AudioManager.getRingtonePlayer, SystemUI's RingtonePlayer): another process, the
-     *  title of a URI without a provider, nothing playing for a new token, asynchronous playback for the system only (stopAsync
-     *  is oneway: the player refuses it, the caller sees no exception). */
+    /** SystemUI's ringtone player: another process; stopAsync is oneway, so the player refuses it and the caller sees no exception. */
     static void ringtonePlayer(Context c) throws Exception {
         Object p = AudioManager.class.getMethod("getRingtonePlayer").invoke(c.getSystemService(AudioManager.class));
         if (p == null) { log("ringtone player null"); return; }
@@ -447,9 +423,7 @@ public class Main extends Activity {
         log("ringtone player remote " + (b.queryLocalInterface("android.media.IRingtonePlayer") == null) + " title " + title + " playing " + playing + " async " + async);
     }
 
-    /** The first H.264 encoder and decoder of the codec list (the GPU's c2.ahl.* where its VA-API driver has them): 10
-     *  pictures of 320x240 with a flat luma of 16 * (n + 1) from buffers into the encoder, its stream into the decoder, the
-     *  decoded pictures' mean luma. */
+    /** The first H.264 encoder and decoder (GPU's c2.ahl.* where VA-API has them): 10 flat 320x240 pictures through the encoder into the decoder, mean luma of the output. */
     static void codec() throws Exception {
         String enc = null, dec = null;
         for (android.media.MediaCodecInfo i : new android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).getCodecInfos()) {
@@ -548,8 +522,7 @@ public class Main extends Activity {
         log("codec packets " + packets + " frames " + frames + " luma" + luma);
     }
 
-    /** A media session as a player app has one (the desktop's media widget shows it, part mpris): its metadata and state,
-     *  the transport controls it takes; stopped, it ends. */
+    /** A media session as a player app has one (the desktop's media widget shows it): metadata, state and transport controls. */
     static android.media.session.MediaSession session;
     static void mediaSession(Context c) {
         final android.media.session.MediaSession s = new android.media.session.MediaSession(c, "systest");
@@ -593,9 +566,8 @@ public class Main extends Activity {
                 .setOnAudioFocusChangeListener(f -> log("audio focus change " + f)).build();
         log("audio focus request " + am.requestAudioFocus(fr));
 
-        // 0. devices (audio ports of the sound server): what is there, then one plugged in and out (sys.sh, pactl) through an AudioDeviceCallback
         log("audio devices out " + devs(am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) + " in " + devs(am.getDevices(AudioManager.GET_DEVICES_INPUTS)));
-        log("audio devices for media " + devs(am.getAudioDevicesForAttributes(attrs).toArray(new android.media.AudioDeviceInfo[0])));   // where the policy routes it
+        log("audio devices for media " + devs(am.getAudioDevicesForAttributes(attrs).toArray(new android.media.AudioDeviceInfo[0])));
         final java.util.concurrent.CountDownLatch there = new java.util.concurrent.CountDownLatch(1), plugged = new java.util.concurrent.CountDownLatch(1),
                 unplugged = new java.util.concurrent.CountDownLatch(1);
         android.os.HandlerThread cbt = new android.os.HandlerThread("devcb"); cbt.start();
@@ -608,13 +580,12 @@ public class Main extends Activity {
             @Override public void onAudioDevicesRemoved(android.media.AudioDeviceInfo[] d) { log("audio devcb removed " + devs(d)); unplugged.countDown(); }
         };
         am.registerAudioDeviceCallback(cb, new android.os.Handler(cbt.getLooper()));
-        there.await(10, java.util.concurrent.TimeUnit.SECONDS);   // the first onAudioDevicesAdded (all devices) before the plug
+        there.await(10, java.util.concurrent.TimeUnit.SECONDS);
         log("audio devcb registered");
         log("audio devcb plug " + plugged.await(10, java.util.concurrent.TimeUnit.SECONDS) + " unplug " + unplugged.await(10, java.util.concurrent.TimeUnit.SECONDS));
         am.unregisterAudioDeviceCallback(cb); cbt.quitSafely();
 
-        // 0b. communication route (AudioDeviceBroker): the outputs that may carry a call, the one in use, choosing and clearing
-        // one; Bluetooth SCO without a headset (CONNECTING, then DISCONNECTED); settings of a device without a vibrator
+        // communication route (AudioDeviceBroker): outputs for a call, choosing and clearing one; Bluetooth SCO without a headset
         java.util.List<android.media.AudioDeviceInfo> comm = am.getAvailableCommunicationDevices();
         StringBuilder ct = new StringBuilder();
         for (android.media.AudioDeviceInfo d : comm) ct.append(ct.length() == 0 ? "" : ",").append(d.getType());
@@ -625,7 +596,7 @@ public class Main extends Activity {
         am.clearCommunicationDevice();
         log("audio comm types [" + ct + "] current " + (cd0 == null ? 0 : cd0.getType()) + " set " + cset + " now " + (cd1 == null ? 0 : cd1.getType())
                 + " speaker " + speaker + " cleared " + am.isSpeakerphoneOn());
-        // the broadcast is sticky: the state before the start comes at once on registering, and is not the start's end
+        // sticky broadcast: the pre-start state arrives at once on registering
         java.util.List<Integer> sco = new java.util.concurrent.CopyOnWriteArrayList<>(), scoSticky = new java.util.concurrent.CopyOnWriteArrayList<>();
         java.util.concurrent.CountDownLatch scoEnd = new java.util.concurrent.CountDownLatch(1);
         android.os.HandlerThread rt = new android.os.HandlerThread("sco"); rt.start();
@@ -641,7 +612,7 @@ public class Main extends Activity {
         am.startBluetoothSco();
         boolean scoDone = scoEnd.await(10, java.util.concurrent.TimeUnit.SECONDS);
         am.stopBluetoothSco();
-        // while the request stands AudioDeviceBroker tries again after a failure (CONNECTING anew): its end DISCONNECTED too
+        // AudioDeviceBroker retries after a failure (CONNECTING anew), so DISCONNECTED comes too
         for (int i = 0; i < 100 && !sco.isEmpty() && sco.get(sco.size() - 1) != AudioManager.SCO_AUDIO_STATE_DISCONNECTED; i++) SystemClock.sleep(100);
         c.unregisterReceiver(scoRcv); rt.quitSafely();
         log("audio sco states " + sco + " done " + scoDone + " on " + am.isBluetoothScoOn() + " before " + scoSticky);
@@ -699,9 +670,7 @@ public class Main extends Activity {
         SystemClock.sleep(900);
         tg.release();
 
-        // 2d. audio effects: AOSP's software effects as on a device (queryEffects, isAvailable). Measured: an Equalizer on a
-        // track's session with all bands at their minimum, as the Visualizer after it in the chain sees it (RMS in mB), and the
-        // pre-processing of a record session
+        // audio effects as on a device; measured: an Equalizer on a track's session as the Visualizer after it sees it, and a record session's pre-processing
         android.media.audiofx.AudioEffect.Descriptor[] fx = android.media.audiofx.AudioEffect.queryEffects();
         String vis;
         try { new android.media.audiofx.Visualizer(0).release(); vis = "created"; } catch (Throwable e) { vis = e.getClass().getSimpleName(); }
@@ -718,12 +687,11 @@ public class Main extends Activity {
         v.setEnabled(true);
         android.media.audiofx.Visualizer.MeasurementPeakRms peakRms = new android.media.audiofx.Visualizer.MeasurementPeakRms();
         short[] k = sine(rate, 1000, 0.5);
-        et.play();   // each measurement after 1.5 s of the tone: the Visualizer's window has the tone only
+        et.play();  // each measurement after 1.5 s of tone: the Visualizer window holds only the tone
         for (int i = 0; i < 3; i++) et.write(k, 0, k.length);
         v.getMeasurementPeakRms(peakRms);
         int before = peakRms.mRms;
-        // the Equalizer on with its bands flat, all at their minimum, all at their maximum (bands set while it is off did
-        // not take effect when it was switched on: then only the level change of switching it on, about 4 dB)
+        // bands set while the Equalizer is off did not take effect when it was switched on (only a ~4 dB level change)
         eq.setEnabled(true);
         for (int i = 0; i < 3; i++) et.write(k, 0, k.length);
         v.getMeasurementPeakRms(peakRms);
@@ -742,9 +710,7 @@ public class Main extends Activity {
                 + flat + " max " + peakRms.mRms + " (level " + high + ", band 2 at " + eq.getBandLevel((short) 2) + ") centers " + centers);
         et.stop(); v.release(); eq.release(); et.release();
         if (c.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            // a record session of VOICE_COMMUNICATION from the source's 330 Hz: an echo canceller and a noise suppressor
-            // made on it (none where the world offers none); the noise suppressor off and on, 4 s each, the last second
-            // counts (RMS, zero crossings)
+            // VOICE_COMMUNICATION record session from a 330 Hz source: echo canceller and noise suppressor (none where the world offers none), noise suppressor off and on 4 s each, the last second counts
             AudioRecord er = new AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, rate, AudioFormat.CHANNEL_IN_MONO,
                     AudioFormat.ENCODING_PCM_16BIT, 9600);
             android.media.audiofx.AcousticEchoCanceler aec = android.media.audiofx.AcousticEchoCanceler.create(er.getAudioSessionId());
@@ -779,7 +745,6 @@ public class Main extends Activity {
         log("audio record state " + rec.getState() + " min " + rmin + " permission "
                 + (c.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED));
         if (rec.getState() != AudioRecord.STATE_INITIALIZED) { rec.release(); am.abandonAudioFocusRequest(fr); return; }
-        // recording configurations (AudioRecordingMonitor): the callback sees this record start, the active ones include it
         java.util.List<Integer> recCb = new java.util.concurrent.CopyOnWriteArrayList<>();
         android.os.HandlerThread rct = new android.os.HandlerThread("rec"); rct.start();
         AudioManager.AudioRecordingCallback rcb = new AudioManager.AudioRecordingCallback() {
@@ -787,12 +752,11 @@ public class Main extends Activity {
         };
         am.registerAudioRecordingCallback(rcb, new android.os.Handler(rct.getLooper()));
         rec.startRecording();
-        for (int i = 0; i < 50 && am.getActiveRecordingConfigurations().isEmpty(); i++) SystemClock.sleep(10);   // a oneway report
+        for (int i = 0; i < 50 && am.getActiveRecordingConfigurations().isEmpty(); i++) SystemClock.sleep(10);  // a oneway report
         android.media.AudioRecordingConfiguration mine = rec.getActiveRecordingConfiguration();
         log("audio recording configs " + am.getActiveRecordingConfigurations().size() + " mine " + (mine == null ? "null" : mine.getClientAudioSource()
                 + " " + mine.getClientFormat().getSampleRate() + " session " + (mine.getClientAudioSessionId() == rec.getAudioSessionId())));
-        // 1.5 s read; analysed: 1 s from the first sound (a capture stream may begin with silence: PipeWire gives 4096
-        // zero frames before the source's first, also to parec)
+        // analysed: 1 s from the first sound (PipeWire gives 4096 zero frames before the first, also to parec)
         short[] in = new short[rate * 3 / 2];
         int got = 0;
         while (got < in.length) { int r = rec.read(in, got, in.length - got); if (r <= 0) { log("audio record read " + r); break; } got += r; }
@@ -800,7 +764,6 @@ public class Main extends Activity {
         for (int i = 0; i < 50 && (!am.getActiveRecordingConfigurations().isEmpty() || recCb.size() < 2); i++) SystemClock.sleep(10);
         log("audio recording configs after stop " + am.getActiveRecordingConfigurations().size() + " callbacks " + recCb);
         am.unregisterAudioRecordingCallback(rcb); rct.quitSafely();
-        // the microphone muted (AudioManager.setMicrophoneMute): the record stream is silent
         am.setMicrophoneMute(true);
         boolean muted = am.isMicrophoneMute();
         rec.startRecording();
@@ -821,8 +784,7 @@ public class Main extends Activity {
         am.abandonAudioFocusRequest(fr);
     }
 
-    /** A desktop without a microphone (no source at the sound server): AudioRecord from MIC records 1 s of silence at its
-     *  rate, no error; the feature microphone is there all the same */
+    /** A desktop without a microphone: AudioRecord from MIC records 1 s of silence, no error; the microphone feature is there all the same. */
     static void noMic(Context c) {
         int rate = 48000;
         int rmin = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
@@ -843,8 +805,7 @@ public class Main extends Activity {
                 + " timestamp " + tsr + " frames " + (tsr == 0 ? ts.framePosition : -1));
     }
 
-    /** DownloadManager (DownloadProvider): URL into the shared storage's Download folder; its end as the provider reports it
-     *  (the completion broadcast, the download's row) */
+    /** DownloadManager: a URL into the shared Download folder; its end as the provider reports it. */
     static void download(Context c, String url) throws Exception {
         android.app.DownloadManager dm = c.getSystemService(android.app.DownloadManager.class);
         java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
@@ -878,14 +839,11 @@ public class Main extends Activity {
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).build());
         log("jobs schedule " + r + " pending " + js.getAllPendingJobs().size());
         AlarmManager am = c.getSystemService(AlarmManager.class);
-        PendingIntent pi = PendingIntent.getBroadcast(c, 0, new Intent(c, AlarmRcv.class), PendingIntent.FLAG_MUTABLE);   // mutable: gets EXTRA_ALARM_COUNT
+        PendingIntent pi = PendingIntent.getBroadcast(c, 0, new Intent(c, AlarmRcv.class), PendingIntent.FLAG_MUTABLE);
         am.set(AlarmManager.ELAPSED_REALTIME, SystemClock.elapsedRealtime() + 1500, pi);
         log("jobs alarm set");
     }
 
-    /** AndroidKeyStore: keys stay in the broker; a key made in an earlier run (same data dir) is found again. */
-    /** LocalServerSocket/LocalSocket (abstract and file system): data, descriptor, peer credentials. */
-    /** Which address a server of net2.sh saw (the network a connection went over): its answer to a GET. */
     static String who(java.io.InputStream in) throws Exception {
         String r = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
         return r.substring(r.lastIndexOf('\n') + 1);
@@ -899,8 +857,7 @@ public class Main extends Activity {
         return r;
     }
 
-    /** A VPN of the host (vpn.sh): each network "iface transports [notvpn] [internet]", sorted; the default network's
-     *  interface and the legacy type of getActiveNetworkInfo. */
+    /** A VPN of the host (vpn.sh): each network "iface transports [notvpn] [internet]", sorted; the default network's interface and legacy type. */
     static void vpn(Context c) throws Exception {
         ConnectivityManager cm = c.getSystemService(ConnectivityManager.class);
         java.util.List<String> all = new java.util.ArrayList<>();
@@ -923,10 +880,7 @@ public class Main extends Activity {
         log("vpn default " + (d == null ? null : cm.getLinkProperties(d).getInterfaceName()) + " info " + cm.getActiveNetworkInfo().getTypeName());
     }
 
-    /** One network of several (net2.sh: ethernet the default, Wi-Fi beside it, each with its own DNS server): the Wi-Fi
-     *  network is not the default one, so it is up while a request needs it (ConnectivityService and the desktop's offers);
-     *  while the app's request for it (without INTERNET) holds: a socket, a lookup, a connection, the process and mDNS on it;
-     *  the request released, the network goes; a new request brings it again, as a new network. */
+    /** One network of several (net2.sh: ethernet default, Wi-Fi beside it with its own DNS): the Wi-Fi network is up while the app's request (without INTERNET) holds; released it goes, a new request brings it as a new network. */
     static void multinet(Context c) throws Exception {
         ConnectivityManager cm = c.getSystemService(ConnectivityManager.class);
         Network e = null;
@@ -950,7 +904,7 @@ public class Main extends Activity {
         w.bindSocket(x);
         try { e.bindSocket(x); log("multinet rebind allowed peer " + who(x)); } catch (java.io.IOException ex) { log("multinet rebind " + ex.getMessage()); }
         try (java.net.ServerSocket lo = new java.net.ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress()); java.net.Socket y = new java.net.Socket()) {
-            w.bindSocket(y);   // a socket of a network still reaches this machine (Android: the local table before the networks' rules)
+            w.bindSocket(y);
             y.connect(lo.getLocalSocketAddress(), 5000);
             log("multinet loopback from wifi " + y.isConnected());
         } catch (java.io.IOException ex) { log("multinet loopback from wifi " + ex); }
@@ -960,10 +914,8 @@ public class Main extends Activity {
         log("multinet process wifi peer " + who(new java.net.Socket()) + " lookup " + java.net.InetAddress.getByName("who.test").getHostAddress());
         cm.bindProcessToNetwork(null);
         log("multinet process none peer " + who(new java.net.Socket()));
-        // mDNS: a device in the Wi-Fi network (not the default one) is found on all networks and on the Wi-Fi network, not on ethernet
         log("multinet nsd all " + nsdFind(c, null) + " ethernet " + nsdFind(c, e) + " wifi " + nsdFind(c, w));
-        // WifiManager's view is the Wi-Fi network's, not the default network's (ethernet here); a product without
-        // FEATURE_WIFI has no WifiService, an app no WifiManager
+        // WifiManager's view is the Wi-Fi network's; without FEATURE_WIFI there is no WifiService
         android.net.wifi.WifiManager wm = c.getSystemService(android.net.wifi.WifiManager.class);
         boolean feature = c.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_WIFI);
         if (wm == null) log("multinet wifi manager none feature " + feature);
@@ -972,10 +924,8 @@ public class Main extends Activity {
             log("multinet wifi dhcp " + v4(wm.getDhcpInfo().ipAddress) + " info " + v4(wm.getConnectionInfo().getIpAddress()) + " ssid " + wi.getSSID()
                     + " transport " + wi.getClass().getSimpleName() + " ethernet " + cm.getNetworkCapabilities(e).getTransportInfo());
         }
-        // the request released: no request needs the network any more, it goes; a new request brings it back
         cm.unregisterNetworkCallback(cb);
         Network gone = lost.poll(10, java.util.concurrent.TimeUnit.SECONDS);
-        // the lost network leaves getAllNetworks a moment after onLost
         for (int i = 0; i < 100 && gone != null && java.util.Arrays.asList(cm.getAllNetworks()).contains(gone); i++) Thread.sleep(100);
         log("multinet released wifi lost " + w.equals(gone) + " networks " + kinds(cm));
         cb = wifiRequest(cm, got);
@@ -984,13 +934,10 @@ public class Main extends Activity {
                 + " nsd " + (w2 == null ? null : nsdFind(c, w2)));
         cm.unregisterNetworkCallback(cb);
         cm.unregisterNetworkCallback(listen);
-        // test networks are for the shell's instrumentation only (MANAGE_TEST_NETWORKS)
         try { c.getSystemService("test_network"); log("multinet testnet allowed"); } catch (SecurityException se) { log("multinet testnet denied " + se.getMessage()); }
-        // an app targeting Q or later: no saved networks, no radio switch (as AOSP); VpnService.prepare: the confirmation intent (no VPN)
         log("multinet wifi " + (wm == null ? "none" : "saved " + wm.getConfiguredNetworks().size() + " enable " + wm.setWifiEnabled(false))
                 + " vpn " + android.net.VpnService.prepare(c).getComponent().flattenToShortString());
     }
-    /** A request for the Wi-Fi network without INTERNET: its networks into got */
     static ConnectivityManager.NetworkCallback wifiRequest(ConnectivityManager cm, java.util.concurrent.BlockingQueue<Network> got) {
         ConnectivityManager.NetworkCallback cb = new ConnectivityManager.NetworkCallback() {
             @Override public void onAvailable(Network n) { got.add(n); }
@@ -999,7 +946,6 @@ public class Main extends Activity {
                 .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build(), cb);
         return cb;
     }
-    /** ConnectivityService's networks by transport, sorted: "[ethernet, wifi]" */
     static String kinds(ConnectivityManager cm) {
         java.util.List<String> l = new java.util.ArrayList<>();
         for (Network n : cm.getAllNetworks()) {
@@ -1010,7 +956,6 @@ public class Main extends Activity {
         return l.toString();
     }
     static String v4(int a) { return (a & 255) + "." + (a >> 8 & 255) + "." + (a >> 16 & 255) + "." + (a >>> 24); }
-    /** The services _ahltest._tcp found within 4 s (on one network, or on all), each "name@netId", the first resolved. */
     static String nsdFind(Context c, Network on) throws Exception {
         android.net.nsd.NsdManager nm = c.getSystemService(android.net.nsd.NsdManager.class);
         java.util.List<android.net.nsd.NsdServiceInfo> found = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
@@ -1037,7 +982,6 @@ public class Main extends Activity {
         return b.toString().trim() + "] resolved " + rs;
     }
 
-    /** NsdManager: a discovery starts and stops, a service registers (its callback, either way) and unregisters. */
     static void nsd(Context c) throws Exception {
         android.net.nsd.NsdManager nm = c.getSystemService(android.net.nsd.NsdManager.class);
         log("nsd manager " + (nm != null));
@@ -1063,7 +1007,7 @@ public class Main extends Activity {
             @Override public void onUnregistrationFailed(android.net.nsd.NsdServiceInfo i, int e) { ev.add("unregistration failed " + e); }
         };
         nm.registerService(si, android.net.nsd.NsdManager.PROTOCOL_DNS_SD, rl);
-        String r = ev.poll(3, java.util.concurrent.TimeUnit.SECONDS);   // registered once probed on a network; none in the test
+        String r = ev.poll(3, java.util.concurrent.TimeUnit.SECONDS);
         log("nsd register " + (r != null ? r : "pending"));
         nm.unregisterService(rl);
         log("nsd " + ev.poll(10, java.util.concurrent.TimeUnit.SECONDS));

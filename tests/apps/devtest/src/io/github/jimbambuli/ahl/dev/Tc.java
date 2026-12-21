@@ -19,14 +19,13 @@ import android.telecom.TelecomManager;
 import java.util.List;
 import java.util.function.Consumer;
 
-/** Telecom as a VoIP app uses it: a self-managed account, calls through its ConnectionService (TcService), a conference,
- *  and a transactional call; the default dialer's InCallService (TcInCall) sees them. */
+/** Telecom as a VoIP app uses it: a self-managed account, calls through its ConnectionService, a conference and a transactional call; the default dialer's InCallService sees them. */
 class Tc implements Main.Cmd {
     final Activity a;
     Tc(Activity a) { this.a = a; }
     static void log(String s) { Main.log("tc " + s); }
     static PhoneAccountHandle handle(android.content.Context c) { return new PhoneAccountHandle(new ComponentName(c, TcService.class), "voip"); }
-    /** the transactional account: its handle names no ConnectionService (PhoneAccountRegistrar.enforcePhoneAccountTargetService) */
+    // the handle names no ConnectionService (PhoneAccountRegistrar.enforcePhoneAccountTargetService)
     static PhoneAccountHandle txHandle(android.content.Context c) { return new PhoneAccountHandle(new ComponentName(c.getPackageName(), c.getPackageName() + ".Tx"), "tx"); }
 
     public void run(String c) {
@@ -57,7 +56,6 @@ class Tc implements Main.Cmd {
                 break;
             }
             case "conf": Main.try_("tc conference", TcService::conference); break;
-            // the SIM's calls (PSTN account), seen and handled in the default dialer's InCallService
             case "pstn":
                 Main.try_("tc pstn", () -> {
                     List<PhoneAccountHandle> l = tm.getCallCapablePhoneAccounts();
@@ -103,7 +101,6 @@ class Tc implements Main.Cmd {
             }
         }
     }
-    /** An OutcomeReceiver that logs and runs the next step. */
     class Result implements OutcomeReceiver<Void, CallException> {
         final String what; final Runnable next;
         Result(String what, Runnable next) { this.what = what; this.next = next; }

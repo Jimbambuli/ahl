@@ -4,8 +4,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 
-/** Manifest receiver of io.github.jimbambuli.ahl.prov: logs what it gets; in an ordered broadcast it sets the result data.
- *  ACTIVE: the notifications NotificationManager shows it (the part notify: another app's are not among them). */
+/** Manifest receiver of ...ahl.prov: logs what it gets; an ordered broadcast gets result data. ACTIVE: the notifications NotificationManager shows it (not another app's). */
 public class Rcv extends BroadcastReceiver {
     @Override public void onReceive(Context c, Intent in) {
         System.err.println("RCV " + c.getPackageName() + " got " + in.getAction() + " ordered " + isOrderedBroadcast());
@@ -21,15 +20,11 @@ public class Rcv extends BroadcastReceiver {
         if (isOrderedBroadcast()) setResultData("from " + c.getPackageName());
     }
 
-    /** OVERLAY (window.sh, G3): an overlay of the app without a window of it (TYPE_APPLICATION_OVERLAY, its user's
-     *  SYSTEM_ALERT_WINDOW), teal 200x120 at 300,200 of the display; extra remove: it goes. Extra kind: an invisible one
-     *  that takes neither focus nor touches (NOT_FOCUSABLE, NOT_TOUCHABLE; Waydroid #2426): "clear" the whole display in
-     *  transparent pixels, "alpha0" the teal one at window alpha 0, "zero" 0x0; "filter" a visible one: the whole display in
-     *  translucent red (a screen filter, D2 a) */
+    /** OVERLAY (window.sh): an overlay without an app window (TYPE_APPLICATION_OVERLAY), teal 200x120 at 300,200; extra remove: it goes. Extra kind: an invisible one taking no focus or touches (Waydroid #2426): clear, alpha0, zero; filter: a visible translucent red screen filter. */
     private static android.view.View overlay;
     private static void overlay(Context c, boolean remove, String kind) {
         try {
-            // a window context of the overlay's type (as AOSP asks of a non-visual context that adds windows)
+            // a window context of the overlay's type, as AOSP asks of a non-visual context that adds windows
             Context w = c.createWindowContext(c.getSystemService(android.hardware.display.DisplayManager.class)
                     .getDisplay(android.view.Display.DEFAULT_DISPLAY), android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null);
             android.view.WindowManager wm = w.getSystemService(android.view.WindowManager.class);
@@ -57,7 +52,7 @@ public class Rcv extends BroadcastReceiver {
         }
     }
 
-    /** LOGBURST (part logload): THREADS threads log LINES lines each at once (tag BURST, "t THREAD n LINE") */
+    /** LOGBURST: THREADS threads log LINES lines each at once (tag BURST). */
     private static void burst(Context c, PendingResult r, int threads, int lines) {
         new Thread(() -> {
             Thread[] ts = new Thread[threads];
@@ -73,10 +68,7 @@ public class Rcv extends BroadcastReceiver {
         }).start();
     }
 
-    /** LOGCAT (part logcat): what the app's own logcat reads, as a crash reporter takes its log. Three lines of its own
-     *  ("RCV logcat mark PKG ..."; extra mark: only these), then `logcat -d`: its lines (entries; own: its marks; foreign: of
-     *  another pid than its own; other: another app's mark), exit and time; `-d -t 2` (the last two), `-d --pid` (its own pid),
-     *  and `-T 1` (a stream from the last one: then a line written later comes) */
+    /** LOGCAT: what the app's own logcat reads, as a crash reporter takes it: three own marks (extra mark: only these), then `logcat -d` (entries, own, foreign, other), `-d -t 2`, `-d --pid`, and `-T 1` (a later line comes). */
     private static void logcat(Context c, PendingResult r, boolean markOnly) {
         new Thread(() -> {
             String pkg = c.getPackageName(), mark = "RCV logcat mark " + pkg + " ";
@@ -107,7 +99,6 @@ public class Rcv extends BroadcastReceiver {
         }, "logcat").start();
     }
 
-    /** logcat ARGS within S seconds: its exit ("none": ended by force), standard error, standard output */
     private static String[] run(int s, String... args) {
         String exit = "none", err = "", out = "";
         try {
@@ -123,7 +114,6 @@ public class Rcv extends BroadcastReceiver {
         return new String[] {exit, err, out};
     }
 
-    /** `logcat -T 1`: "first|none" (the last line came) and "late|none" (a line written after it came), within 5 s each */
     private static String stream(String mark) {
         boolean first = false, late = false;
         Process p = null;
@@ -143,7 +133,6 @@ public class Rcv extends BroadcastReceiver {
         return (first ? "first" : "none") + " " + (late ? "late" : "none");
     }
 
-    /** the pid of a threadtime line (MM-DD HH:MM:SS.mmm PID TID ...), -1 for another line */
     private static int pid(String l) {
         String[] f = l.trim().split(" +", 5);
         if (f.length < 5 || !f[0].matches("\\d\\d-\\d\\d")) return -1;

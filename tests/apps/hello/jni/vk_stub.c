@@ -1,5 +1,4 @@
-/* Link-time stand-ins for the NDK's libvulkan.so, libandroid.so and libnativewindow.so (as the NDK stub libraries): only the
- * names matter. */
+/* Link-time stand-ins for the NDK's libvulkan.so, libandroid.so and libnativewindow.so: only the names matter. */
 #define S(n) void n(void) {}
 #if defined(STUB_NATIVEWINDOW)
 S(ANativeWindow_setBuffersTransform)

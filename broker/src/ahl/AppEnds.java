@@ -8,23 +8,13 @@ import android.content.IntentFilter;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * The end of an app's process, told to the starter app (APP_ENDED: package, reason, exit_code, signal, open_logs) when it was
- * a crash, as ActivityManagerService records it (ApplicationExitInfo, with the status the app's zygote reported,
- * ahl.SystemZygote) and as Android itself would show it: reason "crash" (an exception the app did not catch: exit_code 10, as
- * RuntimeInit kills the process before its System.exit(10)), "native" (REASON_CRASH_NATIVE, or REASON_SIGNALED with a signal
- * of a fault: SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT, SIGSYS, SIGTRAP; signal and exit_code 128 + it), "anr" (not
- * responding), "low_memory" (REASON_LOW_MEMORY while the app was in front or visible: Android ended it for memory). Any other
- * end is none: the user's (a window closed: its task removed, REASON_USER_REQUESTED), the app's own (an exit status, a SIGKILL
- * to itself as a Unity game quits), a force stop, a permission revoked, a cached process ended. open_logs: a PendingIntent of
- * the system that opens the folder of the app's log on the desktop (OpenURI portal, OpenDirectory).
- */
+/** The end of an app's process, told to the starter app (APP_ENDED: package, reason, exit_code, signal, open_logs) when it was a crash, as ActivityManagerService records it (ApplicationExitInfo, with the status the app's zygote reports). */
 final class AppEnds extends android.app.IProcessObserver.Stub {
     static final String APP_ENDED = AppConfig.STARTER + ".APP_ENDED", OPEN_LOGS = "io.github.jimbambuli.ahl.OPEN_LOGS";
     private static android.os.Handler handler;
     // the signals of a fault (debuggerd's crash signals): a process that ends by one crashed
     private static final java.util.Set<Integer> FAULTS = java.util.Set.of(4, 5, 6, 7, 8, 11, 31);
-    private final Map<Integer, String> pkgs = new ConcurrentHashMap<>();   // pid -> package of a running app process
+    private final Map<Integer, String> pkgs = new ConcurrentHashMap<>();
 
     static void start(Context sys) throws android.os.RemoteException {
         android.os.HandlerThread t = new android.os.HandlerThread("app ends");
@@ -84,7 +74,6 @@ final class AppEnds extends android.app.IProcessObserver.Stub {
         sys.sendBroadcastAsUser(i, android.os.UserHandle.SYSTEM);
     }
 
-    /** the folder of the app's log, its file selected (OpenURI portal: OpenDirectory with the file) */
     private static void openLogs(String pkg) {
         if (pkg == null) return;
         try (android.os.ParcelFileDescriptor f = android.os.ParcelFileDescriptor.open(D.logPath(pkg), android.os.ParcelFileDescriptor.MODE_READ_ONLY)) {

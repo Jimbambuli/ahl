@@ -1,21 +1,15 @@
 /*
- * ahl_modem: the modem helper of AHL's radio HAL (AHL 8.3 §8 Hardware: ModemManager). The HAL is AHL's own implementation of
- * AOSP's radio HAL interfaces in a sandbox of its own (bionic, no bus: aosp/vendor/ahl/hal/radio/Radio.cpp); it gets what the
- * desktop's ModemManager has of its modem from this helper over a socket (protocol ahl_modem.h).
+ * ahl_modem: the modem helper of AHL's radio HAL (aosp/vendor/ahl/hal/radio/Radio.cpp, bionic, no bus): gets what the desktop's
+ * ModemManager has of its modem from here over a socket (protocol ahl_modem.h).
  *
- *   ahl_modem                    prints "modem" if the desktop's ModemManager (org.freedesktop.ModemManager1 on the system
- *                                bus) has a modem now: the hardware feature a world starts with (device-world.sh)
- *   ahl_modem FD PROGRAM ARG...  starts PROGRAM (box.sh hal: the HAL's sandbox) with one end of a socket pair at FD and
- *                                serves the other end until PROGRAM's side closes
+ *   ahl_modem                    prints "modem" if ModemManager (org.freedesktop.ModemManager1, system bus) has a modem now
+ *   ahl_modem FD PROGRAM ARG...  starts PROGRAM (box.sh hal) with one end of a socket pair at FD and serves the other end
  *
- * The first of ModemManager's modems is the world's (one SIM slot). The helper never switches the modem, never enters a PIN
- * and never changes ModemManager's settings (its signal measurements are used where the desktop has them on); what it
- * changes are messages: it sends the SMS Android sends (Modem.Messaging Create, Sms.Send; the SMS object deleted when sent,
- * or once its status report is final) and hands the HAL those ModemManager receives while it runs (Messaging's signal
- * Added), which stay ModemManager's (the desktop's: its SMS app keeps or deletes them). ModemManager asks polkit for
- * org.freedesktop.ModemManager1.Messaging (by default allowed to the active session's user). ModemManager is not started
- * for it (no activation): without it, or in a Flatpak without the right to talk to it, there is no modem. No number, name,
- * text or identity of the SIM in a log.
+ * The first modem is the world's (one SIM slot). The helper never switches the modem, enters a PIN or changes ModemManager's
+ * settings; it sends the SMS Android sends (Messaging Create, Sms.Send; deleted when sent or once the status report is final)
+ * and hands the HAL those received while it runs (signal Added), which stay ModemManager's. ModemManager asks polkit for
+ * org.freedesktop.ModemManager1.Messaging. It is not started for this: without it (or the right to talk to it in a Flatpak)
+ * there is no modem. No number, name, text or SIM identity in a log.
  */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -60,7 +54,6 @@ static GDBusConnection* system_bus(void) {
     return b;
 }
 
-/* the first modem: the object with the Modem interface whose path sorts first (ModemManager numbers them as they come) */
 static GDBusObject* first_modem(void) {
     if (manager == NULL) return NULL;
     GList* objects = g_dbus_object_manager_get_objects(manager);
@@ -80,7 +73,6 @@ static GVariant* prop(GDBusObject* o, const char* itf, const char* name) {
     return i == NULL ? NULL : g_dbus_proxy_get_cached_property(G_DBUS_PROXY(i), name);
 }
 
-/* "KEY=VALUE\n" of a property, if it is there (a string's newlines left out: one line each) */
 static void put(GString* s, const char* key, GVariant* v) {
     if (v == NULL) return;
     if (g_variant_is_of_type(v, G_VARIANT_TYPE_STRING)) {
@@ -91,7 +83,6 @@ static void put(GString* s, const char* key, GVariant* v) {
     g_variant_unref(v);
 }
 
-/* the values of one of Modem.Signal's dictionaries (Gsm, Umts, Lte, Nr5g) */
 static void signal_values(GString* s, GDBusObject* m, const char* dict, const char* prefix, const char* const* keys) {
     g_autoptr(GVariant) d = prop(m, SIGNAL, dict);
     if (d == NULL || !g_variant_is_of_type(d, G_VARIANT_TYPE_VARDICT)) return;
@@ -103,7 +94,6 @@ static void signal_values(GString* s, GDBusObject* m, const char* dict, const ch
 
 static void on_sim_changed(GDBusProxy* p, GVariant* changed, GStrv invalidated, gpointer data);
 
-/* the SIM's proxy follows the modem's Sim */
 static void follow_sim(const char* path) {
     if (g_strcmp0(path, sim_path) == 0) return;
     g_clear_object(&sim);
@@ -176,7 +166,6 @@ static void send_state(void) {
 
 static void on_sim_changed(GDBusProxy* p, GVariant* changed, GStrv invalidated, gpointer data) { send_state(); }
 
-/* ---- messages (ahl_modem.h: send, sent, report, sms) */
 
 static void packet(GString* s) {
     if (s->len > AHL_MODEM_MAX) { fprintf(stderr, "ahl_modem: a %s too long for the HAL (%zu bytes)\n", strtok(s->str, "\n"), s->len); return; }
@@ -189,10 +178,8 @@ static void put_hex(GString* s, const char* key, const guint8* b, gsize n) {
     g_string_append_c(s, '\n');
 }
 
-/* a string property of an SMS object as "KEY=VALUE" (newlines left out) */
 static void put_sms(GString* s, const char* key, GDBusProxy* p, const char* name) { put(s, key, g_dbus_proxy_get_cached_property(p, name)); }
 
-/* ModemManager's MMSmsState received (the message complete), MMSmsPduType status-report */
 #define MM_SMS_STATE_RECEIVED 3
 #define MM_SMS_PDU_TYPE_STATUS_REPORT 3
 
@@ -203,7 +190,6 @@ static guint32 sms_uint(GDBusProxy* p, const char* name, guint32 otherwise) {
     return v != NULL && g_variant_is_of_type(v, G_VARIANT_TYPE_UINT32) ? g_variant_get_uint32(v) : otherwise;
 }
 
-/* a received SMS to the HAL ("sms"), once it is complete; true when handed over */
 static gboolean hand_over(GDBusProxy* p) {
     if (sms_uint(p, "State", 0) != MM_SMS_STATE_RECEIVED) return FALSE;
     g_autoptr(GString) s = g_string_new("sms\n");
@@ -229,7 +215,6 @@ static void on_received_changed(GDBusProxy* p, GVariant* changed, GStrv invalida
     if (hand_over(p)) g_object_unref(p);   /* (its signal goes with it) */
 }
 
-/* Messaging's Added: a message received from the network (not one added locally) whose parts may still come */
 static void on_added(const char* path, gboolean from_network) {
     if (!from_network || g_hash_table_contains(received, path)) return;
     g_hash_table_add(received, g_strdup(path));
@@ -251,7 +236,6 @@ static void on_signal(GDBusObjectManagerClient* c, GDBusObjectProxy* o, GDBusPro
     on_added(path, from_network);
 }
 
-/* one SMS Android sends: its id (the HAL's), its modem, its object */
 struct outgoing {
     guint32 id;
     gboolean report;
@@ -282,8 +266,7 @@ static void sent(struct outgoing* o, const GError* error) {
     packet(s);
 }
 
-/* the status report: the sent SMS's DeliveryState (MMSmsDeliveryState, unknown 0x100), until it is final (TS 23.040
- * 9.2.3.15: below 0x20 done, 0x40 and above failed; 0x20..0x3F the SMSC still tries) */
+/* the status report: the sent SMS's DeliveryState (unknown 0x100) until final (TS 23.040 9.2.3.15: below 0x20 done, 0x40 and above failed, 0x20..0x3F still trying) */
 static void delivery(struct outgoing* o) {
     GDBusProxy* p = o->sms;
     const guint32 state = sms_uint(p, "DeliveryState", 0x100);
@@ -324,7 +307,6 @@ static void on_create(GObject* src, GAsyncResult* res, gpointer data) {
     g_dbus_connection_call(bus, MM, o->path, SMS, "Send", NULL, NULL, G_DBUS_CALL_FLAGS_NO_AUTO_START, 300000, NULL, on_send, o);
 }
 
-/* hex to bytes; NULL if it is none */
 static GBytes* unhex(const char* h) {
     const size_t n = strlen(h);
     if (n % 2) return NULL;
@@ -343,7 +325,6 @@ static const char* value(GHashTable* v, const char* key) {
     return s != NULL ? s : "";
 }
 
-/* the HAL's "send": Messaging.Create on the first modem, then Sms.Send */
 static void send_sms(GHashTable* v) {
     struct outgoing* o = g_new0(struct outgoing, 1);
     o->id = (guint32)g_ascii_strtoull(value(v, "id"), NULL, 10);

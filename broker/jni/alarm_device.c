@@ -1,12 +1,5 @@
-/* Alarm timers in the device world without rights (part of libahl_d_prio, components/device.sh; AHL draft 7.3 §4 energy).
- * AlarmManagerService's native part (libalarm_jni) makes one timerfd per alarm type; the wake-up types use CLOCK_REALTIME_ALARM
- * and CLOCK_BOOTTIME_ALARM, which need CAP_WAKE_ALARM. A desktop sandbox has it not: the kernel refuses them (EPERM) and
- * AlarmManagerService runs without its timers, on the handler fallback that "shouldn't happen" (AlarmManagerService.java
- * ALARM_EVENT): it throws on every alarm with a listener (getAlarmOperationBundle: JobScheduler's delays and deadlines), and
- * its text dump dereferences the missing native data (getNextAlarm).
- * NAMED DEVIATION: a refused wake-up clock is the same clock without the wake-up (CLOCK_REALTIME, CLOCK_BOOTTIME). An alarm
- * then fires while the computer is awake, at once after a suspend if it fell due meanwhile (CLOCK_BOOTTIME counts the
- * suspend); Android never wakes the computer (AHL draft 7.3 §4). Written once to stderr. */
+/* Alarm timers in the device world without rights (part of libahl_d_prio, components/device.sh). AlarmManagerService's native part makes a timerfd per alarm type; the wake-up types use CLOCK_REALTIME_ALARM and CLOCK_BOOTTIME_ALARM, which need CAP_WAKE_ALARM, absent in a desktop sandbox (EPERM): AlarmManagerService would then run on a handler fallback that throws on every alarm with a listener (JobScheduler's delays) and its dump dereferences the missing native data.
+ * NAMED DEVIATION: a refused wake-up clock is the same clock without the wake-up (CLOCK_REALTIME, CLOCK_BOOTTIME): an alarm fires while the computer is awake, at once after a suspend if due meanwhile; Android never wakes the computer. Written once to stderr. */
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <errno.h>
@@ -15,8 +8,7 @@
 #include <sys/timerfd.h>
 #include <time.h>
 
-/* The C library's timerfd_create, resolved once while the process has one thread (the constructor, or an earlier library's
- * constructor calling it), never later at a call (jni/prio_device.c, jni/appzygote_device.c: dlsym takes the linker's lock). */
+/* The C library's timerfd_create, resolved once while single-threaded, never at a call (dlsym takes the linker's lock; see jni/prio_device.c) */
 typedef int (*timerfd_create_fn)(int, int);
 static timerfd_create_fn next_timerfd_create;
 

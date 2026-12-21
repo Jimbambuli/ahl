@@ -6,7 +6,6 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.widget.*;
 
-/** Choosers and desktop targets (public SDK): open a link (two candidates), open and share a file of its provider. */
 public class Main extends Activity {
     static void log(String s) { System.err.println("SH " + s); }
     static final Uri FILE = Uri.parse("content://io.github.jimbambuli.ahl.share.files/note.txt"), PIC = Uri.parse("content://io.github.jimbambuli.ahl.share.files/picture.png");
@@ -22,12 +21,10 @@ public class Main extends Activity {
         setContentView(l);
         log("resolve https " + getPackageManager().resolveActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://example.org/")), 0).activityInfo.name);
         String go = getIntent().getStringExtra("go");
-        if (go != null) new Thread(() -> go(go.split(","))).start();   // the steps one after the other, off the main thread
+        if (go != null) new Thread(() -> go(go.split(","))).start();
     }
 
-    /** Without a chooser (tests/smoke/share.sh on the device world, whose views carry no text): the targets Android's
-     *  choosers would list for each intent (queryIntentActivities), then the intents named, each to the desktop's package
-     *  (its targets "Desktop application" and "E-mail (desktop)"): link, file, nogrant, mail, sharetext, sharefile */
+    /** Without a chooser (share.sh: the device world's views carry no text): the targets queryIntentActivities lists for each intent, then the named intents (link, file, nogrant, mail, sharetext, sharefile) each to the desktop's package. */
     void go(String[] steps) {
         Intent[] q = {new Intent(Intent.ACTION_VIEW, Uri.parse("https://example.org/")), new Intent(Intent.ACTION_VIEW).setDataAndType(PIC, "image/png"),
                 new Intent(Intent.ACTION_SEND).setType("text/plain"), new Intent(Intent.ACTION_SEND).setType("image/png"),

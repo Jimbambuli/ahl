@@ -1,32 +1,7 @@
 #!/bin/bash
-# Smoke test "sys": what an app does beside its window while the device world runs (AHL draft 7.3 §7, §13), on the driver
-# world.sh without a desktop session, with a private PipeWire (pipewire, wireplumber without device monitors, pipewire-pulse;
-# its own runtime directory, never the user's) named to the world as AHL_PIPEWIRE: a null sink "out" as default output
-# (recorded, its dominant frequencies) and a pipe source "mic" with 330 Hz as default input; a fake NetworkManager on a
-# private bus (nmfake.py host) gives the world a network for the jobs that need one.
-# The app io.github.jimbambuli.ahl.systest (steps nsd, audio, jobs, keystore), installed through PackageManagerService and
-# started through ActivityManagerService, checks with public SDK calls only:
-#  - NsdManager: discovery of a service type started and stopped, a service registered and unregistered (NsdService of
-#    service-connectivity, started with ConnectivityService);
-#  - sound of every player through AudioService, audioserver and AHL's audio HAL: AudioTrack 440 Hz, MediaPlayer ogg 660 Hz and
-#    mp3 880 Hz, SoundPool 1320 Hz (the ogg at rate 2), ToneGenerator 425 Hz; the devices (an AudioDeviceCallback), the
-#    communication device, Bluetooth SCO without a headset, the vibrate settings, the volume and the audio focus;
-#  - effects (AOSP's software effects of the effect HAL): an Equalizer measured by a Visualizer; the world offers no
-#    pre-processing (named limit, aosp/vendor/ahl/hal/README.md): no echo canceller, noise suppressor or gain control, also
-#    not for a record session of VOICE_COMMUNICATION;
-#  - recording: AudioRecord from the pipe source, its recording configuration, the microphone muted; then without a source
-#    (the source removed: a desktop without a microphone): silence at the stream's rate, no error (round R27);
-#  - MediaCodec: the first H.264 encoder and decoder of the codec list (the GPU's through VA-API where it has them);
-#  - JobScheduler (a job with a network), AlarmManager (an alarm in 1.5 s, its EXTRA_ALARM_COUNT), the AndroidKeyStore, local sockets, Doze;
-#  - WorkManager (the app io.github.jimbambuli.ahl.work): its requests reach JobScheduler (SystemJobService starts one), a
-#    OneTimeWorkRequest with a network and a delay runs (in the app's foreground WorkManager's GreedyScheduler may run it
-#    first, then without a network of JobParameters), a foreground worker posts its notification to NotificationManagerService.
-#  - a device plugged in at PipeWire and out again (a sink with the properties of a USB headset): the audio HAL reports it to
-#    the broker (ahl.AudioDevices), which connects it at AudioService as UsbAlsaManager does on a device; the app's
-#    AudioDeviceCallback gets a USB headset with its ALSA card and device as its address, then its removal.
-# Not here: network changes (part sysnet), an app's AudioTrack on its own PipeWire node and audioserver's restart (devaudio),
-# a played file through the codecs (media2), AAudio of the NDK (devaudio's apptone).
-# usage: sys.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
+# Smoke test "sys": what an app does beside its window while the device world runs, on world.sh without a desktop session, with a private PipeWire (null sink "out", pipe source "mic" at 330 Hz) and a fake NetworkManager.
+# App systest/work checks with public SDK calls: NsdManager, every player's sound, effects, recording, MediaCodec, JobScheduler/Alarm/KeyStore/Doze, WorkManager, USB headset plug.
+# Not here: network changes (sysnet), AudioTrack node and audioserver restart (devaudio), played files (media2), AAudio (devaudio).
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2"
 P=io.github.jimbambuli.ahl.systest W=io.github.jimbambuli.ahl.work
 export XDG_CONFIG_HOME=$O/cfg PIPEWIRE_RUNTIME_DIR=$O/xdg PULSE_RUNTIME_PATH=$O/xdg/pulse; unset PIPEWIRE_REMOTE
@@ -51,13 +26,13 @@ parec -d out.monitor --format=s16le --rate=48000 --channels=1 --raw > $O/out.raw
 python3 -I $B/nmfake.py $O/nm.ctl host > $O/nmfake.log 2>&1 & NM=$!
 for i in $(seq 50); do grep -q '^bus ' $O/nmfake.log && break; sleep 0.1; done
 export DBUS_SYSTEM_BUS_ADDRESS=$(sed -n 's/^bus //p' $O/nmfake.log)
-# name resolution as ahl's sandbox has it (/run of the host): /etc/resolv.conf often links into /run (systemd-resolved)
+# name resolution as ahl's sandbox has it: /etc/resolv.conf often links into /run
 RB=(); rc=$(readlink -f /etc/resolv.conf) || rc=; [ "${rc#/run/}" != "$rc" ] && RB=(--ro-bind $(dirname $rc) $(dirname $rc))
 world_start --setenv AHL_PIPEWIRE $O/xdg/pipewire-0 "${RB[@]}"
 install_apks $B/systest.apk $B/work.apk
 for p in "$P android.permission.RECORD_AUDIO" "$W android.permission.POST_NOTIFICATIONS"; do sh package grant $p; done > $O/grant.txt 2>&1   # the user's decisions
 AL=$WL/$P.log
-# a device plugged in and out while the app has an AudioDeviceCallback: a USB headset (as the server describes one)
+# a device plugged in and out while the app has an AudioDeviceCallback: a USB headset
 ( for i in $(seq 600); do grep -q 'SYS audio devcb registered' $AL 2>/dev/null && break; sleep 0.1; done
   m=$(pactl load-module module-null-sink sink_name=plug rate=44100 channels=2 sink_properties="device.bus=usb device.form_factor=headset alsa.card=3 alsa.device=0 device.description=Plug")
   await 15 grep -q "SYS audio devcb added \[22 " $AL; pactl unload-module $m ) > $O/plug.log 2>&1 & PL=$!
@@ -70,9 +45,9 @@ dumpsys notification --noredact > $O/notification.txt 2>&1
 dumpsys jobscheduler > $O/jobscheduler.txt 2>&1
 dumpsys alarm > $O/alarm.txt 2>&1
 dumpsys activity intents > $O/intents.txt 2>&1
-# audio policy's outputs and how long its calls took (its binder call profile: count, mean and max in ms), for the times
+# audio policy's outputs and its call timings (binder call profile)
 dumpsys media.audio_policy > $O/audio-policy.txt 2>&1
-# the microphone goes (the desktop's sound server has no source now): a record stream records silence at its rate
+# the microphone goes: a record stream records silence at its rate
 pactl unload-module $MICM; pactl list short sources > $O/nomic-sources.txt 2>&1
 start nomic $P/.Main -S --es io.github.jimbambuli.ahl.steps nomic
 waitfor 'SYS (audio nomic (got|state [^1])|nomic FAILED)' 30
@@ -113,8 +88,7 @@ chk "no source at the sound server (a desktop without a microphone): the feature
 chk "volume of the music stream set and read" "grep -qE 'SYS audio volume music [0-9]+/[0-9]+' $A"
 chk "audio focus granted" "grep -q 'SYS audio focus request 1' $A"
 chk "communication device (its clearing is asynchronous in AudioDeviceBroker: not read back), Bluetooth SCO without a headset (CONNECTING, then DISCONNECTED, again while it is asked for; the sticky state of before the start is not its end), vibrate settings" "grep -q 'SYS audio comm types \[2[0-9,]*\] current 2 set true now 2 speaker true cleared ' $A && grep -qE 'SYS audio sco states \[2, 0(, 2, 0|, 0)*\] done true on false before \[(0)?\]' $A && grep -q 'SYS audio vibrate ringer 0 should false surround ac3 false' $A"
-# the first H.264 encoder and decoder of the codec list (the GPU's c2.ahl.* where VA-API has them): 10 flat pictures of luma
-# 16 * (n + 1) through both, the decoded luma within 4 of it
+# the first H.264 encoder and decoder of the codec list: 10 flat pictures of luma 16 * (n + 1) through both, the decoded luma within 4
 chk "MediaCodec: the first H.264 encoder and decoder ($(sed -n 's/.*SYS codec avc encoder \([^ ]*\) decoder \([^ ]*\).*/\1, \2/p' $A | head -1)) take 10 pictures from buffers through, their luma as written" "grep 'SYS codec packets' $A | awk '{ for (k = 1; k <= NF; k++) { if (\$k == \"frames\") f = \$(k + 1); if (\$k == \"luma\") l = k }; if (f != 10) exit 1; for (i = 0; i < 10; i++) { v = \$(l + 1 + i); if (v < 16 * (i + 1) - 4 || v > 16 * (i + 1) + 4) exit 1 } }'"
 chk "JobScheduler runs the job with a network" "grep -q 'SYS jobs job 7 started network [0-9]' $A && grep -q 'SYS jobs job 7 finished' $A"
 chk "AlarmManager fires the alarm, its mutable PendingIntent filled in with EXTRA_ALARM_COUNT" "grep -q 'SYS jobs alarm fired count 1 ' $A"

@@ -1,8 +1,4 @@
-# Smoke test "quit" (sourced by pkg.sh, its session bus of its own): AHL as an application of the desktop session (ahl.DesktopApp).
-#  - the broker owns AHL's app ID io.github.Jimbambuli.AHL with org.freedesktop.Application at /io/github/Jimbambuli/AHL
-#  - an unknown action is refused; ActivateAction("quit"), as Plasma's «Quit» of a background app calls it: the world shuts
-#    down as at `ahl stop` (AOSP's shutdown), every process of it ends, no error
-# Results in $O/summary.txt.
+# Smoke test "quit" (sourced by pkg.sh): AHL as an application of the desktop session (ahl.DesktopApp): the broker owns io.github.Jimbambuli.AHL (org.freedesktop.Application); an unknown action is refused; ActivateAction("quit") shuts the world down as `ahl stop`, no error.
 ok=0; : > $O/summary.txt
 chk() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1   ($2)"; ok=1; fi >> $O/summary.txt; }
 NAME=io.github.Jimbambuli.AHL OBJ=/io/github/Jimbambuli/AHL BL=$AHL_HOME/log/broker.log

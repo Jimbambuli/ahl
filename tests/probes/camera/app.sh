@@ -1,8 +1,5 @@
 #!/bin/bash
-# Probe "camera app": an app of the user's with a test camera in the device world, by hand (the APKs are no part of the
-# tree). As the smoke part camera (tests/smoke/cam.sh: driver world.sh in a desktop session of the test's own, a private
-# PipeWire with a GStreamer test camera, 640x480 at 30 frames per second), the app installed and started as a user does, its
-# permissions granted; after SECONDS (default 15) the screen, the windows' views, the camera service's state.
+# Probe "camera app": an app of the user's with a test camera in the device world, by hand (the APKs are no part of the tree). As the smoke part camera (tests/smoke/cam.sh: private PipeWire with a GStreamer test camera, 640x480 at 30 fps), the app installed, started and its permissions granted; after SECONDS (default 15) the screen, the windows' views, the camera service's state.
 # usage: app.sh TREE OUTDIR PACKAGE APK...     env PICTURE: a PNG file as the camera's picture (else SMPTE bars), SECONDS,
 #   TAPS: "T ..." taps, one every 3 s after the start: X,Y (display px), a view (world.sh tap: id/NAME, Button#1), w (none)
 #   OUTDIR/summary.txt, shot.png, views.txt, dumpsys-camera.txt, hal.log, app.log

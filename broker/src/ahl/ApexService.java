@@ -4,11 +4,7 @@ import android.apex.*;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * apexd's service ("apexservice") for the APEX packages of the device world, which components/device.sh unpacked to /apex as
- * apexd activates them (no loop devices here). The packages are those of /apex/apex-info-list.xml, as apexd writes it; no
- * staged sessions, no snapshots: installing an APEX is not supported.
- */
+/** apexd's service ("apexservice") for the APEX packages of the device world, which components/device.sh unpacked to /apex since there are no loop devices here; the packages are those of /apex/apex-info-list.xml. */
 final class ApexService extends IApexService.Stub {
     private final ApexInfo[] active;
 
@@ -27,7 +23,7 @@ final class ApexService extends IApexService.Stub {
             a.versionName = e.getAttribute("versionName");
             a.isFactory = Boolean.parseBoolean(e.getAttribute("isFactory"));
             a.isActive = Boolean.parseBoolean(e.getAttribute("isActive"));
-            a.partition = ApexInfo.Partition.class.getField(e.getAttribute("partition")).getByte(null);   // SYSTEM, VENDOR, ...
+            a.partition = ApexInfo.Partition.class.getField(e.getAttribute("partition")).getByte(null);
             if (a.partition != ApexInfo.Partition.SYSTEM) other.append(", ").append(a.moduleName).append(' ').append(e.getAttribute("partition"));
             r.add(a);
         }

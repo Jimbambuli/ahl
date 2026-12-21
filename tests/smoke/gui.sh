@@ -1,8 +1,6 @@
 #!/bin/bash
-# Windowed broker test on an assembled tree: private headless KWin (own HOME/XDG dirs, private D-Bus), the broker, the
-# shell client "am" (startActivity of the package's launcher activity); the broker starts the app in its own sandbox
-# with the window layer (Wayland socket only). appdrive.py then clicks/types through the compositor. A test notification
-# service (notifyd.py) stands in for the desktop's: notifications in OUTDIR/notify.log, clicks by appdrive notify-click.
+# Windowed broker test on an assembled tree: private headless KWin (own HOME/XDG dirs, private D-Bus), the broker, shell client "am"; appdrive.py clicks/types through the compositor.
+# A test notification service (notifyd.py) stands in for the desktop's: notifications in OUTDIR/notify.log, clicks by appdrive notify-click.
 # usage: gui.sh TREE OUTDIR APK PACKAGE UID "PERMS" [ACTION...]   (PERMS: "perm=granted ..." or "", ACTION see appdrive.py)
 #   env AHL_SCALE=1.5: the desktop's display scale before the app starts (kscreen-doctor; fractional: density 160 * scale).
 #   env AHL_COMPOSITOR=mutter|phoc: that guest compositor (headless) instead of KWin; AHL_COMPOSITOR_ENV: a file sourced for it
@@ -46,11 +44,7 @@ fi
 if [ -n "$AHL_EXTRA" ]; then
   read -r xa xp xu xr <<< "$AHL_EXTRA"; mkdir -p $AHL_REG/$xp; cp $xa $AHL_REG/$xp/base.apk; echo "$xp $xu $xr" >> $AHL_REG/packages.conf
 fi
-# AHL_SYSAPPS=1: the AOSP system apps of the tree too (file picker: DocumentsUI + ExternalStorageProvider; permission
-# dialogs: PermissionController; the SMS database: TelephonyProvider; Telecom; the carrier configurations: CarrierConfig; MediaStore: MediaProvider; contacts and calendar: ContactsProvider,
-# CalendarProvider and the apps Contacts, Calendar; Credential Manager's selector: CredentialManager; the companion device dialogs:
-# CompanionDeviceManager; the camera extensions' proxy: CameraExtensionsProxy; the ringtone player: AhlRingtonePlayer), signed as on
-# a device, privileged as ahl seeds them
+# AHL_SYSAPPS=1: the AOSP system apps of the tree too (DocumentsUI, PermissionController, TelephonyProvider, Telecom, CarrierConfig, MediaProvider, Contacts/Calendar, CredentialManager, CompanionDeviceManager, CameraExtensionsProxy, AhlRingtonePlayer), signed as on a device, privileged as ahl seeds them
 if [ "$AHL_SYSAPPS" = 1 ]; then
   for e in "com.android.documentsui DocumentsUI 10060" "com.android.externalstorage ExternalStorageProvider 10061" \
            "com.android.permissioncontroller PermissionController 10062" "com.android.intentresolver IntentResolver 10063" "com.android.providers.telephony TelephonyProvider 1001" "com.android.server.telecom Telecom 1000" \

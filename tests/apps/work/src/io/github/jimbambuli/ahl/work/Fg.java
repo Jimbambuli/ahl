@@ -13,9 +13,7 @@ import androidx.work.ForegroundInfo;
 import androidx.work.Worker;
 import androidx.work.WorkerParameters;
 
-/** A download as app stores run it: the worker goes into the foreground (SystemForegroundService, startForeground with
- *  type dataSync) with a notification holding a large icon and a big picture (64 KB bitmaps: ashmem blobs in the parcel),
- *  progress and an action. */
+/** A download as app stores run it: the worker goes foreground (startForeground, type dataSync) with a notification holding a large icon and a big picture (64 KB bitmaps: ashmem blobs), progress and an action. */
 public class Fg extends Worker {
     public Fg(@NonNull Context ctx, @NonNull WorkerParameters p) {
         super(ctx, p);

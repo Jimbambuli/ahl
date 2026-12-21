@@ -21,7 +21,7 @@ import java.io.FileOutputStream;
 public class Main extends Activity {
     static void log(String s) { System.err.println("ST " + s); }
 
-    // the window's size after a change (its task resized: ahl --size, tests/smoke/startersizetest.sh)
+    // window size after a change (ahl --size, startersizetest.sh)
     @Override public void onConfigurationChanged(android.content.res.Configuration c) {
         super.onConfigurationChanged(c);
         log("config " + c.screenWidthDp + "x" + c.screenHeightDp);
@@ -43,8 +43,7 @@ public class Main extends Activity {
         LinearLayout l = new LinearLayout(this);
         l.addView(v, new LinearLayout.LayoutParams(-1, -1));
         setContentView(l);
-        // what the app reads of the clipboard (clipboard.sh: a clip of another app; null while its window has no focus), asked
-        // by the shell's broadcast
+        // the clipboard as the app reads it (clipboard.sh: null while its window has no focus), by broadcast
         registerReceiver(new android.content.BroadcastReceiver() {
             @Override public void onReceive(android.content.Context c, Intent in) {
                 android.content.ClipData d = getSystemService(android.content.ClipboardManager.class).getPrimaryClip();
@@ -57,8 +56,7 @@ public class Main extends Activity {
     static String ev(MotionEvent e) { return MotionEvent.actionToString(e.getActionMasked()) + " tool " + e.getToolType(0) + " source 0x" + Integer.toHexString(e.getSource()); }
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); log("newIntent"); run(i); }
 
-    /** ShortcutManager.requestPinShortcut of a shortcut that opens this activity (ahlst://pinned); the launcher's
-     *  acceptance comes back as the result intent (extra "pinned") */
+    /** requestPinShortcut for a shortcut that opens this activity (ahlst://pinned); the launcher's acceptance returns as extra "pinned". */
     void pin() {
         android.content.pm.ShortcutManager sm = getSystemService(android.content.pm.ShortcutManager.class);
         android.content.pm.ShortcutInfo si = new android.content.pm.ShortcutInfo.Builder(this, "pinned").setShortLabel("Pinned one")
@@ -70,14 +68,12 @@ public class Main extends Activity {
 
     void run(Intent i) {
         log("intent " + i.getAction() + " data " + i.getData() + " cmd " + i.getStringExtra("cmd"));
-        // a window of its own colour (#6a2f8f) whose pixels a screenshot finds (clipboard.sh)
         if ("clip".equals(i.getStringExtra("cmd"))) getWindow().getDecorView().setBackgroundColor(0xff6a2f8f);
-        // a file given by the desktop: content:// with read access (its path is not readable: scoped storage)
+        // a desktop-given file: content:// with read access (scoped storage hides its path)
         android.net.Uri f = Intent.ACTION_SEND.equals(i.getAction()) ? i.getParcelableExtra(Intent.EXTRA_STREAM, android.net.Uri.class) : i.getType() != null ? i.getData() : null;
         if (f != null) new Thread(() -> {
             try (java.io.InputStream in = getContentResolver().openInputStream(f)) { log("file " + i.getAction() + " " + i.getType() + " " + f + " read " + new String(in.readAllBytes(), java.nio.charset.StandardCharsets.ISO_8859_1).trim()); }
             catch (Exception e) { log("file " + f + " " + e); }
-            // the limits: read access only, and no other document of that provider
             try (java.io.OutputStream o = getContentResolver().openOutputStream(f, "wa")) { log("file write allowed"); }
             catch (Exception e) { log("file write " + (e instanceof SecurityException ? "denied" : e.toString())); }
             android.net.Uri other = android.provider.DocumentsContract.buildDocumentUri(f.getAuthority(), "f:99");
@@ -94,14 +90,11 @@ public class Main extends Activity {
             case "segv": v.postDelayed(() -> Process.sendSignal(Process.myPid(), 11), 500); break;
             case "clear": log("clear " + getSystemService(ActivityManager.class).clearApplicationUserData()); break;
             case "denied": denied(); break;
-            // what the app keeps in its cache (300000 bytes): the starter's storage sizes and its "Clear cache"
             case "cache": try (java.io.FileOutputStream o = new java.io.FileOutputStream(new java.io.File(getCacheDir(), "cached"))) {
                     o.write(new byte[300000]); log("cache written"); } catch (java.io.IOException e) { log("cache: " + e); }
-                // the space it may still allocate there, as an app store asks before a download
                 try { StorageManager sm = getSystemService(StorageManager.class); log("space " + (sm.getAllocatableBytes(sm.getUuidForPath(getCacheDir())) > 300000)); }
                 catch (Exception e) { log("space " + e); } break;
-            // a pid the app names is one of its own pid namespace: the system's number there is no pass (ActivityManagerService: its own pid is granted everything);
-            // asked directly and through a service that asks for the app with its own identity (MediaSessionService.isTrusted: MEDIA_CONTENT_CONTROL of that pid)
+            // a pid the app names is one of its own pid namespace, so the system's number there is no pass; asked directly and via MediaSessionService.isTrusted
             case "perm": { int pid = i.getIntExtra("pid", 0); log("perm pid " + pid + " camera " + (checkPermission("android.permission.CAMERA", pid, Process.myUid()) == 0)
                     + " uri " + (checkUriPermission(android.provider.DocumentsContract.buildDocumentUri("io.github.jimbambuli.ahl.desktopfiles.documents", "f:99"), pid, Process.myUid(), Intent.FLAG_GRANT_READ_URI_PERMISSION) == 0)
                     + " trusted " + getSystemService(android.media.session.MediaSessionManager.class).isTrustedForMediaControl(
@@ -111,14 +104,12 @@ public class Main extends Activity {
             case "web": startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://example.org/web"))); break;
             case "pin": pin(); break;
             case "pinresult": log("pin result " + getSystemService(android.content.pm.ShortcutManager.class).getPinnedShortcuts().size()); break;
-            // as an app store: may it ask to install apps (PackageManager.canRequestPackageInstalls); the system's page to allow it
             case "unknown": log("unknown " + getPackageManager().canRequestPackageInstalls()); break;
             case "sources": startActivityForResult(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())), 1); break;
             default: break;
         }
     }
     @Override protected void onActivityResult(int request, int result, Intent data) { log("result " + request + " " + result + " unknown " + getPackageManager().canRequestPackageInstalls()); }
-    /** What only the system writes, under every path this process might have it. */
     void write(String[] paths) {
         for (String p : paths) {
             File f = new File(p);
@@ -130,7 +121,6 @@ public class Main extends Activity {
         }
         log("write done");
     }
-    /** As an app store without INSTALL_PACKAGES. */
     void install(Intent cmd) {
         android.content.BroadcastReceiver r = new android.content.BroadcastReceiver() {
             @Override public void onReceive(android.content.Context c, Intent i) {
@@ -145,9 +135,7 @@ public class Main extends Activity {
         try {
             android.content.pm.PackageInstaller pi = getPackageManager().getPackageInstaller();
             android.content.pm.PackageInstaller.SessionParams p = new android.content.pm.PackageInstaller.SessionParams(android.content.pm.PackageInstaller.SessionParams.MODE_FULL_INSTALL);
-            // an app that gives itself the bypass of the low target SDK block (PackageManager.INSTALL_BYPASS_LOW_TARGET_SDK_BLOCK)
             if (cmd.getBooleanExtra("bypass", false)) { java.lang.reflect.Field f = p.getClass().getField("installFlags"); f.setInt(p, f.getInt(p) | 0x01000000); }
-            // an update of an app it installed, without asking the user (Android 12+)
             if (cmd.getBooleanExtra("silent", false)) p.setRequireUserAction(android.content.pm.PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
             int id = pi.createSession(p);
             try (android.content.pm.PackageInstaller.Session s = pi.openSession(id)) {

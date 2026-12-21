@@ -1,13 +1,6 @@
 #!/usr/bin/python3
-# mempress.py OUTDIR MAX_S FLOOR_MB [SWAP_FREE_PCT]: memory pressure of the whole machine, for tests/hardware/mempressure.sh
-# and lmkdpressure.sh (a test machine only). Takes anonymous memory in steps until the machine's MemAvailable is at FLOOR_MB
-# or half of its swap is used (clear of systemd-oomd's swap limit); with SWAP_FREE_PCT on past FLOOR_MB into the swap (the
-# kernel swaps out its older steps) until only SWAP_FREE_PCT % of the swap is free (a machine about to run out of memory).
-# Then it keeps giving back and taking its oldest step, so that every allocation has the kernel reclaim. Ends when
-# OUTDIR/press-stop appears or after MAX_S
-# seconds, and frees everything. The kernel's OOM killer takes this process first (oom_score_adj 1000), not the world.
-# One line each half second in OUTDIR/press.txt: seconds, MemAvailable, MemFree and SwapFree in MB, the machine's memory
-# pressure ("some" and "full" avg10), the MB held.
+# mempress.py OUTDIR MAX_S FLOOR_MB [SWAP_FREE_PCT]: memory pressure of the whole machine, for tests/hardware/mempressure.sh and lmkdpressure.sh (a test machine only). Takes anonymous memory in steps until MemAvailable is at FLOOR_MB or half the swap is used (clear of systemd-oomd's swap limit); with SWAP_FREE_PCT on past FLOOR_MB into the swap until only that % of it is free. Then it keeps giving back and retaking its oldest step so every allocation makes the kernel reclaim. Ends when OUTDIR/press-stop appears or after MAX_S seconds, and frees everything. The OOM killer takes this process first (oom_score_adj 1000).
+# One line each half second in OUTDIR/press.txt: seconds, MemAvailable, MemFree and SwapFree in MB, memory pressure ("some" and "full" avg10), the MB held.
 import os, sys, time
 O, MAX_S, FLOOR = sys.argv[1], float(sys.argv[2]), int(sys.argv[3])
 SWAP = int(sys.argv[4]) if len(sys.argv) > 4 else None

@@ -1,25 +1,7 @@
 #!/bin/bash
-# Smoke test "location": the location in the device world (AHL 8.3 §8: GeoClue; decision F-R26 of 19.12.2026), on the driver
-# world.sh in a desktop session of the test's own, with AHL Settings (AHL_SETTINGS_APK: its APK, the network provider of the
-# world, from the starter app's repository). The desktop's location portal is the machine's xdg-desktop-portal (unchanged) on the
-# test's session bus; its GeoClue is a fake one (geocluefake.py) on a bus of the test's own as the portal's system bus, never
-# the machine's system bus ("fix": a location of Wi-Fi or IP, "gpsfix": a satellite receiver's, GeoClue's Description).
-# The three modes of AHL Settings (the broker's file /data/system/ahl-location, ahl.HostLocation), set as the page sets them
-# (AppConfig location put, here through the shell's `config location put`) or written before a world starts:
-#  - every world: the features location and location.network, the network provider (AHL Settings');
-#  - world 1, mode desktop, the portal, no receiver: no GPS feature or provider; the network provider reports GeoClue's
-#    locations (a session of the portal while it wants them); a receiver's location makes the broker note it (gnss 1);
-#    mode manual: the place set by hand alone (the portal's session ends, GeoClue's locations no more); mode gps: the same,
-#    the GPS feature waits for the next start (get: gps_world false);
-#  - world 2, mode gps, the portal: the GPS feature and provider; the GPS provider and the network provider report the same
-#    place set by hand (GPS: its altitude, accuracy 5 m; network: its accuracy), GeoClue's locations (a receiver's too) never;
-#    mode manual at run time: the GPS provider reports nothing more, the network provider the place;
-#  - world 3, mode desktop with the desktop's receiver (gnss 1), the portal: the GPS feature; the GPS provider reports the
-#    receiver's locations alone, the network provider all of GeoClue's; mode manual at run time: no GPS location, the network
-#    provider the place;
-#  - world 4, no portal, mode gps: the GPS feature; both providers the place; mode desktop at run time: the network provider
-#    the place (the desktop gives none), the GPS none; the place removed: no location;
-#  - the logs (the broker's, the HAL's and the helper's) never name a place.
+# Smoke test "location": the location in the device world (GeoClue) on world.sh in a desktop session with AHL Settings (AHL_SETTINGS_APK), the machine's xdg-desktop-portal and a fake GeoClue (geocluefake.py), never the machine's system bus.
+# AHL Settings' three modes (/data/system/ahl-location, ahl.HostLocation: desktop, manual, gps) are set through `config location put` or written before a world starts; worlds 1-4 vary mode, portal and receiver.
+# The logs (broker, HAL, helper) never name a place.
 # usage: loc.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.loctest; HL=vendor.gnss-ahl.log; S=${AHL_SETTINGS_APK:-}
@@ -65,7 +47,6 @@ portal_down() {
   exec 7>&-; for i in $(seq 50); do kill -0 $FP 2>/dev/null || break; sleep 0.1; done; kill $FP 2>/dev/null; wait $FP 2>/dev/null
   kill $WBD 2>/dev/null; wait $WBD 2>/dev/null
 }
-# a world with the AHL Settings to test (its provider) and loctest: its list (features, providers), then its requests
 wstart() {   # NAME
   world_start --ro-bind $(readlink -f $S) /tmp/ahl-settings.apk --setenv AHL_STARTER_APK /tmp/ahl-settings.apk
   W0=$(applog $P | wc -l)   # the app's lines of the worlds before (one data directory: its log goes on)
@@ -83,7 +64,6 @@ wstop() {   # NAME
 }
 export WKEEP=1 WH=$(mktemp -d /tmp/ahl-world.XXXXXX)   # one data directory for all worlds: the broker's file goes on
 
-# ---- world 1: mode desktop (no file), the portal, no receiver
 portal_up 1; wstart w1
 mark; start w1-listen $P/.Main; step w1-listening 'LOC listening' 30; step w1-nogps 'LOC no gps provider' 5
 fstep w1-geoclue-started '^call Start client' 1 30
@@ -100,7 +80,6 @@ put mode gps; get > $O/w1-get-gps.txt
 mark; step w1-gps-place 'LOC location network 46.9480 7.4474 acc 1000' 20; none w1-gps-no-gps 'LOC location gps' 2
 wstop w1; portal_down
 
-# ---- world 2: mode gps (world 1's file: the place, mode gps, gnss 1), the portal
 portal_up 2; wstart w2
 mark; start w2-listen $P/.Main; step w2-listening 'LOC listening' 30
 step w2-gps 'LOC location gps 46.9480 7.4474 acc 5 alt 540 ' 30
@@ -111,7 +90,6 @@ put mode manual; sleep 3; mark; none w2-manual-no-gps 'LOC location gps' 4
 step w2-manual-network 'LOC location network 46.9480 7.4474 acc 1000' 10
 wstop w2; portal_down
 
-# ---- world 3: mode desktop with the desktop's receiver noted (gnss 1), the place set, the portal
 place "gnss 1"; portal_up 3; wstart w3
 mark; start w3-listen $P/.Main; step w3-listening 'LOC listening' 30
 fstep w3-geoclue-started '^call Start client' 1 30
@@ -122,7 +100,6 @@ put mode manual; sleep 3; mark; c gpsfix 43.2 4.2 6; none w3-manual-no-gps 'LOC 
 step w3-manual-network 'LOC location network 46.9480 7.4474 acc 1000' 10; none w3-manual-no-desktop 'LOC location network 43\.2' 1
 wstop w3; portal_down
 
-# ---- world 4: no portal (no session bus), mode gps
 place "mode gps"; wstart w4   # the session bus of world 3 ended with it: no portal
 mark; start w4-listen $P/.Main; step w4-listening 'LOC listening' 30
 step w4-gps 'LOC location gps 46.9480 7.4474 acc 5 alt 540 ' 30; step w4-network 'LOC location network 46.9480 7.4474 acc 1000 ' 30

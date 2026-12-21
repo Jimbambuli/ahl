@@ -1,11 +1,6 @@
-// libahl_mediaplay.so FILE OUTDIR [VIDEO_CODEC|- [p010]]: decodes the first video and the first audio track of FILE with the NDK's
-// media API, as an app does: AMediaExtractor for the samples, an AMediaCodec decoder by MIME type (the video one by name if
-// VIDEO_CODEC is given and not -) in ByteBuffer mode (no surface); with p010 the video decoder is asked for
-// COLOR_FormatYUVP010. The video frames go to OUTDIR/video.i420 (planes without padding, for a comparison with a reference
-// decoder; P010 as 16-bit little-endian samples of 10 bit, as ffmpeg's yuv420p10le), the decoded sound
-// to OUTDIR/audio.s16 (interleaved 16-bit PCM as the decoder gives it) and is played through an AAudio output stream
-// (usage media). Prints per track the codec's name, the format and what was decoded, and
-// for the sound the frames written and the stream's underruns. Exit status 0 if both tracks were decoded and played.
+// libahl_mediaplay.so FILE OUTDIR [VIDEO_CODEC|- [p010]]: decodes the first video and audio track of FILE with the NDK media API as an app does (AMediaExtractor + AMediaCodec in ByteBuffer mode,
+// video decoder by name if VIDEO_CODEC is given; p010 asks for COLOR_FormatYUVP010). Video goes to OUTDIR/video.i420 (no padding; P010 as 16-bit LE like ffmpeg's yuv420p10le), sound to OUTDIR/audio.s16
+// and through AAudio (usage media). Prints per track codec, format and what was decoded, for sound frames written and underruns. Exit 0 if both tracks were decoded and played.
 #include <aaudio/AAudio.h>
 #include <fcntl.h>
 #include <media/NdkMediaCodec.h>
@@ -32,17 +27,16 @@ static int32_t get_i32(AMediaFormat* f, const char* key, int32_t orElse) {
 struct pcm {
     int16_t* data;
     size_t frames;
-    size_t capacity;   // in frames
+    size_t capacity;
     int32_t rate, channels;
 };
 
-// one I420 frame from a decoder's YUV420 output buffer (planar or semi-planar by the color format, with stride and
-// slice height of the output format), written without padding
+// one I420 frame from a decoder's YUV420 output buffer (planar or semi-planar, with stride and slice height), written without padding
 static void write_i420(FILE* out, const uint8_t* b, AMediaFormat* f) {
     const int32_t w = get_i32(f, AMEDIAFORMAT_KEY_WIDTH, 0), h = get_i32(f, AMEDIAFORMAT_KEY_HEIGHT, 0);
     const int32_t stride = get_i32(f, AMEDIAFORMAT_KEY_STRIDE, w), slice = get_i32(f, AMEDIAFORMAT_KEY_SLICE_HEIGHT, h);
     const int32_t color = get_i32(f, AMEDIAFORMAT_KEY_COLOR_FORMAT, 19);
-    if (color == 54) {   // COLOR_FormatYUVP010: 16-bit samples, the 10 bits at the top; stride and slice height in bytes, rows
+    if (color == 54) {
         for (int32_t y = 0; y < h; y++) {
             const uint16_t* row = (const uint16_t*)(b + (size_t)y * (size_t)stride);
             for (int32_t x = 0; x < w; x++) { const uint16_t v = row[x] >> 6; fwrite(&v, 2, 1, out); }
@@ -57,11 +51,11 @@ static void write_i420(FILE* out, const uint8_t* b, AMediaFormat* f) {
     }
     for (int32_t y = 0; y < h; y++) fwrite(b + (size_t)y * (size_t)stride, 1, (size_t)w, out);
     const uint8_t* c = b + (size_t)stride * (size_t)slice;
-    if (color == 21) {   // COLOR_FormatYUV420SemiPlanar: interleaved UV
+    if (color == 21) {
         for (uint32_t plane = 0; plane < 2u; plane++)
             for (int32_t y = 0; y < h / 2; y++)
                 for (int32_t x = 0; x < w / 2; x++) fputc(c[(size_t)y * (size_t)stride + 2u * (size_t)x + plane], out);
-    } else {             // planar (COLOR_FormatYUV420Planar, Flexible as Codec2's software decoders give it)
+    } else {
         for (uint32_t plane = 0; plane < 2u; plane++) {
             const uint8_t* p = c + (size_t)plane * (size_t)(stride / 2) * (size_t)(slice / 2);
             for (int32_t y = 0; y < h / 2; y++) fwrite(p + (size_t)y * (size_t)(stride / 2), 1, (size_t)(w / 2), out);
@@ -69,8 +63,8 @@ static void write_i420(FILE* out, const uint8_t* b, AMediaFormat* f) {
     }
 }
 
-static const char* video_codec;   // VIDEO_CODEC, or NULL
-static int32_t p010;              // ask the video decoder for COLOR_FormatYUVP010
+static const char* video_codec;
+static int32_t p010;
 
 // decodes track `track` of fd; video frames to `video` (may be NULL), sound to `pcm` (may be NULL); returns the frames decoded
 static int64_t decode(int fd, off64_t size, size_t track, FILE* video, struct pcm* pcm) {

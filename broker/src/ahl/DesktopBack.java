@@ -21,39 +21,16 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.ViewConfiguration;
 
-/**
- * Back besides the window bars' buttons (AHL 8.3 §7, decision 13.12.2026: E2, E3), for all windows, as the starter sets it
- * (AppConfig backkey, backswipe). Back is always KEYCODE_BACK through InputDispatcher and the policy to the focused window, as
- * SystemUI's KeyButtonView injects it ({@link #inject}; the window bars' buttons too).
- * <ul>
- * <li>The keyboard shortcut: one of AOSP's custom input gestures (InputManager.addCustomInputGesture: a key trigger with
- *     KEY_GESTURE_TYPE_BACK; InputManagerService keeps them itself, input_gestures.xml); this desktop role handles the gesture
- *     as WMShell's BackAnimationController does (registerKeyGestureEventHandler for KEY_GESTURE_TYPE_BACK; without that
- *     handler KeyGestureController swallows the key and nothing happens). WMShell starts its back animation there; without
- *     WMShell, Back is the key. AOSP refuses reserved shortcuts and system keys: the starter hears it (AppConfig).
- *     AOSP's own Back shortcuts (Meta+Escape, Meta+Left) are the same gesture and act alike where the desktop lets them through.</li>
- * <li>The swipe (off by default): Android's back gesture at the edge of a task's window, as SystemUI's EdgeBackGestureHandler
- *     recognizes it, through a gesture monitor of the display (InputManager.monitorGestureInput): a press within the edge
- *     (config_backGestureInset of the gestural navigation overlay, 30 dp) at the left or right side of the task below its
- *     caption and above its navigation bar (WindowBar) and outside the apps' system gesture exclusion, a horizontal move
- *     beyond 0.75 of the touch slop takes the pointer from the app (pilferPointers: it gets ACTION_CANCEL), and releasing it at
- *     least navigation_edge_action_drag_threshold (16 dp, SystemUI) inward is Back; a vertical move, a second pointer or a
- *     long press end it. The monitor's coordinates are the display's, the edges the task's (its bounds on the display). A
- *     finger, and the mouse with its primary button held (a named deviation: EdgeBackGestureHandler leaves out a mouse's
- *     presses, isButtonPressFromMouse; decision E2 asks for the mouse). Not the touchpad's swipes (the desktop's).</li>
- * <li>The mouse's back side button is Back as AOSP has it (InputReader: BUTTON_BACK -> KEYCODE_BACK), no setting (E3).</li>
- * </ul>
- */
+/** Back besides the window bars' buttons, for all windows, as the starter sets it (AppConfig backkey, backswipe, AHL 8.3 §7). Back is always KEYCODE_BACK through InputDispatcher and the policy to the focused window, as SystemUI's KeyButtonView injects it. */
 final class DesktopBack {
     private DesktopBack() {}
 
     private static Context context;
-    private static Handler handler;   // "desktop-back": the key gestures' handler and the swipe's monitor
+    private static Handler handler;
     private static InputMonitor monitor;
     private static InputEventReceiver receiver;
-    private static final Region excluded = new Region();   // the apps' system gesture exclusion on the display (display pixels)
+    private static final Region excluded = new Region();
 
-    /** The desktop's role (DesktopTasks.serve): the handler of the Back gesture, the user's shortcut and swipe as set. */
     static synchronized void start(Context ctx) {
         if (handler != null) return;
         context = ctx;
@@ -81,7 +58,6 @@ final class DesktopBack {
         settings();
     }
 
-    /** KEYCODE_BACK as SystemUI's KeyButtonView injects it, on display (canceled: FLAG_CANCELED at the up) */
     static void inject(int display, long downTime, int action, int flags) {
         KeyEvent k = new KeyEvent(downTime, SystemClock.uptimeMillis(), action, KeyEvent.KEYCODE_BACK, 0, 0, KeyCharacterMap.VIRTUAL_KEYBOARD, 0,
                 flags | KeyEvent.FLAG_FROM_SYSTEM | KeyEvent.FLAG_VIRTUAL_HARD_KEY, InputDevice.SOURCE_KEYBOARD);
@@ -89,7 +65,6 @@ final class DesktopBack {
         context.getSystemService(InputManager.class).injectInputEvent(k, InputManager.INJECT_INPUT_EVENT_MODE_ASYNC);
     }
 
-    /** the starter's settings as they are (AppConfig backswipe, backkey): logged, the swipe's monitor made or ended */
     static synchronized void settings() {
         if (handler == null) return;
         String key = AppConfig.backKey();
@@ -98,7 +73,6 @@ final class DesktopBack {
         handler.post(() -> swipe(swipe));
     }
 
-    // ---- the shortcut
 
     /** A key of the starter's setting ("CTRL+ALT+SHIFT+META+" before a KeyEvent name without KEYCODE_) as AOSP's key trigger. */
     static InputGestureData gesture(String key) {
@@ -118,13 +92,9 @@ final class DesktopBack {
                 .setKeyGestureType(KeyGestureEvent.KEY_GESTURE_TYPE_BACK).build();
     }
 
-    /**
-     * The user's shortcut (null: none) as the one custom input gesture Back: added first (AOSP refuses a reserved one, a system
-     * key or one another gesture has: IllegalArgumentException "backkey: KEY is taken", the one before stays), then the
-     * others of type Back go (one before, or one InputManagerService kept from an earlier world).
-     */
+    /** The user's shortcut (null: none) as the one custom input gesture Back: added first (AOSP refuses a reserved or taken key with IllegalArgumentException, the one before stays), then the others of type Back go. */
     static synchronized void shortcut(String key) {
-        if (context == null) return;   // the broker's desktop role is not there (no Wayland bridge): kept for its start
+        if (context == null) return;
         InputManager im = context.getSystemService(InputManager.class);
         InputGestureData want = key == null ? null : gesture(key);
         if (want != null) {
@@ -143,7 +113,6 @@ final class DesktopBack {
         D.log("desktop back: shortcut " + (key == null ? "none" : key + " (" + want.getTrigger() + ")"));
     }
 
-    // ---- the swipe (the thread's)
 
     private static void swipe(boolean on) {
         if (on == (monitor != null)) return;
@@ -193,7 +162,7 @@ final class DesktopBack {
                     if (dy > dx && dy > slop) end("a vertical move");
                     else if (dx > dy && dx > slop) {
                         crossed = true;
-                        monitor.pilferPointers();   // the app's pointer ends (ACTION_CANCEL), as without a back animation
+                        monitor.pilferPointers();
                         D.log("desktop back: swipe at the " + (left ? "left" : "right") + " edge of task " + task + ": the pointer taken from the app");
                     }
                     return;
@@ -216,26 +185,24 @@ final class DesktopBack {
             D.log("desktop back: swipe of task " + task + " ended: " + why);
         }
 
-        /** a press within the edge of a task's window, not in its bars nor in an app's exclusion */
         private void down(MotionEvent e) {
             int x = Math.round(e.getRawX()), y = Math.round(e.getRawY());
             ActivityManager.RunningTaskInfo t = at(x, y);
             if (t == null) return;
             Rect b = t.configuration.windowConfiguration.getBounds();
             float density = t.configuration.densityDpi / 160f;
-            int edge = Math.round(30 * density);   // config_backGestureInset of NavigationBarModeGesturalOverlay
+            int edge = Math.round(30 * density);
             int[] bars = WindowBar.heights(t.taskId);
             boolean l = x < b.left + edge, r = x >= b.right - edge;
             if (!l && !r || y < b.top + bars[0] || y >= b.bottom - bars[1]) return;
             synchronized (excluded) { if (excluded.contains(x, y)) { D.log("desktop back: swipe of task " + t.taskId + ": in the app's exclusion"); return; } }
             task = t.taskId; left = l; allowed = true;
             downX = e.getRawX(); downY = e.getRawY();
-            slop = ViewConfiguration.get(context).getScaledTouchSlop() * 0.75f;   // EdgeBackGestureHandler's BACK_GESTURE_SLOP_MULTIPLIER
-            drag = 16 * density;   // SystemUI's navigation_edge_action_drag_threshold
+            slop = ViewConfiguration.get(context).getScaledTouchSlop() * 0.75f;
+            drag = 16 * density;
         }
     }
 
-    /** the topmost visible task of an app whose bounds on the display hold x, y (null: none) */
     private static ActivityManager.RunningTaskInfo at(int x, int y) {
         com.android.server.wm.ActivityTaskManagerService atm = DesktopTasks.served();
         if (atm == null) return null;

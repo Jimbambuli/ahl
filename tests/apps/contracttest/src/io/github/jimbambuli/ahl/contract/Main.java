@@ -10,17 +10,8 @@ import android.os.DropBoxManager;
 import android.provider.Settings;
 
 /**
- * What apps expect of the system beside their window, with public SDK calls only (tests/smoke/contract.sh); log lines
- * "CONTRACT ...":
- *  - SearchManager (getSystemService(SEARCH_SERVICE): its constructor needs the service "search");
- *  - DropBoxManager (getSystemService(DROPBOX_SERVICE)): there and answering;
- *  - ClipboardManager: a clip set is there, once the window has the focus;
- *  - the system's page of this app (Settings.ACTION_APPLICATION_DETAILS_SETTINGS): an activity handles it, and it starts;
- *  - the services a device has without the hardware: LocationManager (its providers), CameraManager (its cameras),
- *    BiometricManager (no hardware, not "unavailable"), TextServicesManager (getSystemService(TEXT_SERVICES_MANAGER_SERVICE));
- *  - AppWidgetManager with the feature android.software.app_widgets (AppWidgetService): its providers listed (a launcher's
- *    widget picker asks so);
- *  - the flag storage of the new aconfig storage (AconfigPackage.load of a package of the system and of a mainline module).
+ * What apps expect of the system beside their window, public SDK only (contract.sh), "CONTRACT ..." lines: SearchManager, DropBoxManager, ClipboardManager (a set clip is there once focused),
+ * the app's details page, services of a device without hardware (Location, Camera, Biometric, TextServices), AppWidgetManager providers, and the aconfig flag storage.
  */
 public class Main extends Activity {
     private boolean clipped;
@@ -68,7 +59,6 @@ public class Main extends Activity {
         } catch (RuntimeException e) {
             log("appwidget failed " + e);
         }
-        // the Vulkan hardware features as an app sees them (their versions: PackageManager.getSystemAvailableFeatures)
         StringBuilder vk = new StringBuilder();
         for (String f : new String[] {"level", "version", "compute"}) {
             String name = "android.hardware.vulkan." + f, value = "none";
@@ -78,7 +68,7 @@ public class Main extends Activity {
         }
         log("vulkan" + vk);
         for (String flags : new String[] {"android.permission.flags", "com.android.org.conscrypt.net.flags"}) {
-            try {   // android.os.flagging.AconfigPackage (SDK 36): by reflection, the compile SDK may be older
+            try {  // android.os.flagging.AconfigPackage (SDK 36) by reflection: the compile SDK may be older
                 Class.forName("android.os.flagging.AconfigPackage").getMethod("load", String.class).invoke(null, flags);
                 log("aconfig " + flags + " true");
             } catch (ReflectiveOperationException | RuntimeException e) {
@@ -87,7 +77,6 @@ public class Main extends Activity {
         }
     }
 
-    /** the clipboard is the focused app's (ClipboardService: clipboardAccessAllowed), then the system's page of the app */
     @Override public void onWindowFocusChanged(boolean focused) {
         if (!focused || clipped) return;
         clipped = true;

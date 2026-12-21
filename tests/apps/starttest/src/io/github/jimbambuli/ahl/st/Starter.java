@@ -17,8 +17,7 @@ import android.widget.TextView;
 
 /** In the starter app's place (startertest.sh): what only it may. Extra "cmd". */
 public class Starter extends Activity {
-    /** the probe's directory (a package's directory of the shared storage, Android/TYPE/PKG): a link (lstat) or the
-     *  directory a device has there, what readlink says of it, and the names in Android/ */
+    /** The probe's directory (Android/TYPE/PKG of the shared storage): link or directory, its readlink, and the names in Android/. */
     static String probeDir(String probe) {
         java.nio.file.Path d = java.nio.file.Paths.get(probe).getParent();
         String rl;
@@ -50,11 +49,9 @@ public class Starter extends Activity {
     void run(Intent i) {
         if (i.getStringExtra("setup") != null) {
             log("setup " + i.getStringExtra("setup"));
-            // the outcome as the starter app logs it, which ahl --setup-* waits for (here nothing is downloaded)
             android.util.Log.i("AhlSettings", "setup " + ("microg".equals(i.getStringExtra("setup")) ? "microG" : "Aurora Store") + ": done");
         }
-        if (i.hasCategory(Intent.CATEGORY_HOME)) log("home");   // as the home screen (HOME role)
-        // an APK the desktop opens with the starter (double click): content:// with read access, as the starter app gets it
+        if (i.hasCategory(Intent.CATEGORY_HOME)) log("home");
         if (Intent.ACTION_VIEW.equals(i.getAction()) && i.getData() != null) new Thread(() -> {
             try (java.io.InputStream in = getContentResolver().openInputStream(i.getData())) { log("view " + i.getType() + " " + i.getData().getScheme() + " bytes " + in.readAllBytes().length); }
             catch (Exception e) { log("view " + e); }
@@ -63,8 +60,7 @@ public class Starter extends Activity {
         if (c == null) return;
         try {
             switch (c) {
-                // its own directories as they resolve, and the volume of its cache (the system's packages' sandbox; tests/smoke/datapath.sh);
-                // probe: a path of the shared storage as this sandbox, which sees all of it, resolves it
+                // own directories as they resolve and the cache volume (datapath.sh); probe: a shared-storage path this sandbox resolves
                 case "paths": {
                     android.os.storage.StorageManager sm = getSystemService(android.os.storage.StorageManager.class);
                     log("paths cache=" + getCacheDir().getCanonicalPath() + " external=" + getExternalFilesDir(null).getCanonicalPath() + " uuid=" + sm.getUuidForPath(getCacheDir())
@@ -77,27 +73,23 @@ public class Starter extends Activity {
                     log("storage " + getSystemService(StorageStatsManager.class).queryStatsForPackage(StorageManager.UUID_DEFAULT, APP, Process.myUserHandle()).getDataBytes());
                     break;
                 }
-                // the storage an app takes, as App info's "Storage" shows it: its code, its data with the cache, the cache
                 case "sizes": {
                     android.app.usage.StorageStats s = getSystemService(StorageStatsManager.class).queryStatsForPackage(StorageManager.UUID_DEFAULT, APP, Process.myUserHandle());
                     log("sizes app " + s.getAppBytes() + " data " + s.getDataBytes() + " cache " + s.getCacheBytes());
                     break;
                 }
-                // the debug app (the developer options' "Select debug app": IActivityManager.setDebugApp, SET_DEBUG_APP), kept
                 case "debugapp": {
                     Object am = Class.forName("android.app.ActivityManager").getMethod("getService").invoke(null);
                     am.getClass().getMethod("setDebugApp", String.class, boolean.class, boolean.class).invoke(am, "1".equals(i.getStringExtra("on")) ? APP : null, false, true);
                     log("debugapp " + android.provider.Settings.Global.getString(getContentResolver(), android.provider.Settings.Global.DEBUG_APP));
                     break;
                 }
-                // the app's page of PermissionController in this task (no NEW_TASK; LAUNCH_PERMISSION_SETTINGS): Back comes back here
+                // PermissionController's app page in this task (no NEW_TASK): Back returns here
                 case "permpage":
                     startActivity(new Intent("android.settings.APP_PERMISSIONS_SETTINGS").putExtra(Intent.EXTRA_PACKAGE_NAME, APP));
                     log("permpage started");
                     break;
-                // one of Android's pages as the starter app opens it (its details: App info, the permissions, the notifications, install
-                // unknown apps, uninstall; its menu: the autofill service): here in a task of its own (NEW_TASK), so a window of
-                // the desktop: the stand-in's task is the home task, which has none (the starter app's are in its window's task)
+                // one of Android's pages as the starter opens it, in a task of its own (NEW_TASK) so it gets a desktop window: the stand-in's task is the home task, which has none
                 case "page": {
                     Intent p = new Intent(i.getStringExtra("action"));
                     if (i.getStringExtra("data") != null) p.setData(Uri.parse(i.getStringExtra("data")));
@@ -120,11 +112,9 @@ public class Starter extends Activity {
                     log("menu " + call("menu", b).get("menu_entry"));
                     break;
                 }
-                // the starter's self-test at its start and its error report (for the starter itself, as the starter app asks)
                 case "selftest": log("selftest limits " + getContentResolver().call(Uri.parse("content://io.github.jimbambuli.ahl.appconfig"), "selftest", getPackageName(), null).getStringArrayList("limits")); break;
                 case "report": {
                     android.os.ParcelFileDescriptor fd = getContentResolver().call(Uri.parse("content://io.github.jimbambuli.ahl.appconfig"), "report", i.getStringExtra("pkg") != null ? i.getStringExtra("pkg") : getPackageName(), null).getParcelable("fd", android.os.ParcelFileDescriptor.class);
-                    // a zip (the recordings' format): its entries one after the other, each after a line "# NAME"
                     StringBuilder t = new StringBuilder();
                     try (java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(new android.os.ParcelFileDescriptor.AutoCloseInputStream(fd))) {
                         for (java.util.zip.ZipEntry e; (e = z.getNextEntry()) != null; )
@@ -135,19 +125,18 @@ public class Starter extends Activity {
                     break;
                 }
                 case "logs": logs.send(); log("logs sent"); break;
-                case "socket": {   // a program of this process at the broker socket of uid (the shared sandbox of the system's packages): does it get a service manager?
+                case "socket": {  // a program at the broker socket of uid (shared sandbox of the system's packages): does it get a service manager?
                     ProcessBuilder pb = new ProcessBuilder("/system/bin/keystore_cli_v2", "list").redirectErrorStream(true);
                     String uid = i.getStringExtra("uid");
                     if (uid != null) pb.environment().put("AHL_OWN_UID", uid);
                     java.lang.Process p = pb.start();
-                    // a refused program finds no service and fails; one that hangs is ended here
                     boolean ended = p.waitFor(15, java.util.concurrent.TimeUnit.SECONDS);
                     String out = ended ? new String(p.getInputStream().readAllBytes()) : "";
                     if (!ended) p.destroyForcibly();
                     log("socket uid " + (uid == null ? "own" : uid) + " exit " + (ended ? String.valueOf(p.waitFor()) : "none") + " " + out.replace('\n', ' ').trim());
                     break;
                 }
-                case "setprop": {   // a program of this process sets a property of telephony (radio_prop), once with the radio's context in its environment
+                case "setprop": {
                     StringBuilder r = new StringBuilder();
                     for (String ctx : new String[] {null, "u:r:radio:s0"}) {
                         ProcessBuilder pb = new ProcessBuilder("/system/bin/setprop", "gsm.sim.state", "STANDIN").redirectErrorStream(true);

@@ -10,21 +10,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 
-/**
- * ConnectivityService's BPF maps in memory (AHL draft 7.2 §4, §12 Connectivity). On a device the bpfloader pins them in
- * /sys/fs/bpf/net_shared and the kernel enforces them (per-uid network access, data saver, local network access); here the
- * sandbox enforces INTERNET (draft 7.2 §6) and there is no BPF filesystem, so ConnectivityService only needs to find its own
- * state again (getNetPermForUid, isUidNetworkingBlocked). BpfNetMaps opens a map only while its static field is null
- * (BpfNetMaps.initBpfMaps); AOSP's public setters set...MapForTest fill all of them before ConnectivityService is constructed.
- * Each map is a proxy of service-connectivity's IBpfMap (the interface lives in the jar's own class loader) over an
- * insertion-ordered map, with BpfMap's semantics: insertEntry fails on an existing key, replaceEntry on a missing one,
- * getNextKey of a missing key is the first key. The setters are a @VisibleForTesting API: each rebase checks their
- * signatures and the maps initBpfMaps opens (a new map is a new setter).
- */
+/** ConnectivityService's BPF maps in memory (AHL draft 7.2 §4, §12): on a device bpfloader pins them in /sys/fs/bpf/net_shared and the kernel enforces them; here the maps live in this process and nothing is enforced by the kernel. */
 final class BpfMapsInMemory {
     private BpfMapsInMemory() { }
 
-    /** Sets every map of BpfNetMaps to one in memory; cl: the class loader of service-connectivity.jar. */
     static void install(ClassLoader cl) throws ReflectiveOperationException {
         Class<?> netMaps = cl.loadClass("android.net.connectivity.com.android.server.BpfNetMaps");
         List<String> names = new ArrayList<>();
@@ -89,7 +78,7 @@ final class BpfMapsInMemory {
                     default: throw new UnsupportedOperationException("IBpfMap." + op);
                 }
             }
-            // forEach: the action outside the lock, on a snapshot (it may delete entries, as callers of BpfMap do)
+            // forEach: the action runs outside the lock, on a snapshot (it may delete entries, as callers of BpfMap do)
             Method accept = method.getParameterTypes()[0].getMethod("accept", Object.class, Object.class);
             for (Object[] kv : snapshot) {
                 try {

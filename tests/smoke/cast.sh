@@ -1,21 +1,7 @@
 #!/bin/bash
-# Smoke test "cast": an app's screen capture (MediaProjection) in the device world (owner's decision 18.12.2026, G15; AHL 8.3
-# §8: Android's permission plus the desktop's consent), in a test session of its own as clipboard.sh (KWin). The app casttest
-# asks for a MediaProjection (createScreenCaptureIntent). The consent is Android's dialog (AOSP's MediaProjection consent: the
-# activity config_mediaProjectionPermissionDialogComponent names, in AHL's system package AhlDesktopFiles) AND the desktop's
-# dialog (the ScreenCast portal: a real xdg-desktop-portal on the test session's bus with portalimpl.py's ScreenCast,
-# portalimpl.sh, which answers as the user would). The source is Android's display (AOSP's: the projection mirrors the
-# display into the app's virtual display), not the portal's stream: the test desktop's screen cast is a PipeWire stream of
-# another colour (videotestsrc magenta ff00ff, as a compositor's), which must not show; casttest's window is green (00c000).
-# The dialog's buttons are clicked by the desktop's pointer (KWin's fake input) where WindowManager's dump has them.
-#  1. yes in both: Android's dialog shows first (the desktop is not asked before its yes), then the portal (CreateSession,
-#     SelectSources of a monitor, Start), the app gets the projection (RESULT_OK with the token), its 400x400 display shows
-#     Android's display (casttest's green, no magenta, black above the display fitted in), a second display on the token is
-#     refused, and the projection's end closes the portal's session;
-#  2. no in Android's dialog: RESULT_CANCELED, the desktop is not asked;
-#  3. yes in Android's dialog, no in the desktop's: RESULT_CANCELED, the portal's session closed;
-#  4. yes in both, the desktop ends the sharing (the portal's session closed by the desktop): Android's projection stops;
-#  5. an app's own call of the broker's ahl.app_config "desktop screencast" (the dialog's way to the desktop): refused.
+# Smoke test "cast": an app's screen capture (MediaProjection) in the device world, in a test session as clipboard.sh (KWin): Android's consent dialog AND the desktop's (ScreenCast portal, answered by portalimpl.sh).
+# The source is Android's display, not the portal's stream (a magenta test stream that must not show); casttest's window is green (00c000). Dialog buttons are clicked by the desktop's pointer.
+# Cases: 1 yes/yes, 2 no in Android's, 3 no in the desktop's, 4 the desktop ends sharing, 5 an app's own call of ahl.app_config "desktop screencast" is refused.
 # usage: cast.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); B=$T/broker; P=io.github.jimbambuli.ahl.casttest
 if [ -z "$AHL_WINDOW_SESSION" ]; then   # the test session's bus (no service activation: nothing outlives it)
@@ -32,7 +18,6 @@ mkdir -p $XDG_CONFIG_HOME/glib-2.0/settings
 KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen --socket ahlwin --width 1600 --height 1400 > $O/kwin.log 2>&1 & KP=$!
 for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlwin ] && break; sleep 0.2; done
 export WAYLAND_DISPLAY=ahlwin
-# the desktop's screen cast: PipeWire (no devices of the machine) with a compositor's stream, the portal with its backend
 mkdir -p $XDG_CONFIG_HOME/wireplumber/wireplumber.conf.d
 printf 'wireplumber.profiles = {\n  main = {\n%s  }\n}\n' "$(for m in alsa alsa-midi bluez bluez-midi v4l2 libcamera; do echo "    monitor.$m = disabled"; done)" \
   > $XDG_CONFIG_HOME/wireplumber/wireplumber.conf.d/no-devices.conf
@@ -50,7 +35,6 @@ SB=(bwrap --unshare-pid --unshare-ipc --die-with-parent --cap-drop ALL --tmpfs /
   --dev-bind-try /dev/udmabuf /dev/udmabuf --dev-bind-try /dev/dri /dev/dri --ro-bind /sys /sys --bind $O $O --bind $H $H --setenv AHL_TREE /app/ahl --setenv AHL_HOME $H
   --setenv AHL_STARTER_APK /app/ahl/broker/ststarter.apk)   # as window.sh
 for e in $T/*; do SB+=(--ro-bind $(readlink -f $e) /app/ahl/${e##*/}); [ -L $e ] && SB+=(--ro-bind $(readlink -f $e) $(readlink -f $e)); done
-# the test session's bus in the world's sandbox (its own /tmp): the broker asks the portal there (as clipboard.sh)
 BUSP=$(sed -n 's/^unix:path=\([^,]*\).*/\1/p' <<< "$DBUS_SESSION_BUS_ADDRESS"); [ -S "$BUSP" ] && SB+=(--bind $BUSP $BUSP)
 setsid nice -n 19 "${SB[@]}" bash -c 'bash /app/ahl/broker/device-world.sh & w=$!
   for i in $(seq 300); do [ -S /dev/socket/logdr ] && break; sleep 0.1; done
@@ -65,8 +49,7 @@ waitfor() { for i in $(seq $(( $2 * 10 ))); do [ $(grep -cE "$1" $L) -ge ${3:-1}
 iwait() { for i in $(seq $(( $2 * 10 ))); do [ $(grep -cE "$1" $I) -ge ${3:-1} ] && return 0; sleep 0.1; done; return 1; }
 drive() { python3 -I $B/appdrive.py $O $L $O $T/own/bin/fakein $P "$@"; }   # KWin script steps on casttest's window
 for a in casttest; do sh package install -S $(stat -c %s $B/$a.apk) < $B/$a.apk >> $O/install.txt 2>&1; done
-# ask N [EXTRAS]: casttest started anew (its consent request, its task's window on the desktop); the dialog's views found
-# (WindowManager's dump: the button's place on the display, less the task's place: on its window)
+# ask N [EXTRAS]: casttest started anew; the dialog's views found in WindowManager's dump (button place less the task's place)
 ask() { sh activity force-stop $P > /dev/null 2>&1; local n=$(grep -cE "hwc3-wayland: task [0-9]+: app $P " $L)
   sh activity start -n $P/.Main "${@:2}" > $O/start-$1.txt 2>&1
   waitfor "hwc3-wayland: task [0-9]+: app $P " 30 $((n + 1)); TK=$(grep -oE "hwc3-wayland: task [0-9]+: app $P " $L | tail -1 | awk '{print $3}' | tr -d :)
@@ -75,21 +58,16 @@ ask() { sh activity force-stop $P > /dev/null 2>&1; local n=$(grep -cE "hwc3-way
   while [ $(date +%s) -lt $end ]; do sh window dump-visible-window-views > $O/views-$1.zip 2> /dev/null
     python3 -I $B/viewdump.py $O/views-$1.zip > $O/views-$1.txt 2> /dev/null; grep -q ' id/button1 \| android:id/button1 ' $O/views-$1.txt && break; sleep 0.2; done
   sleep 1; }
-# press N BUTTON: the desktop's pointer on the dialog's button (id/button1 yes, id/button2 no); 1: no such button
 press() { local v; v=$(python3 -I $B/viewdump.py --pick id/$2 < $O/views-$1.txt) || { echo "no $2" >> $O/drive.txt; return 1; }
   read -r BX BY <<< "$v"; read -r SX SY _ < <(grep -oE -- "hwc3-wayland: task $TK at [0-9]+,[0-9]+ [0-9]+x[0-9]+" $L | tail -1 | awk '{split($5, p, ","); print p[1], p[2]}')
   drive "tapxy:$((BX - ${SX:-0})),$((BY - ${SY:-0}))" >> $O/drive.txt 2>&1; }
 done_n() { grep -cE "casttest *: done" $L; }
 # 5. (first: the world ends after 30 s without an app's process) an app's own call of the broker's way to the desktop
 sh activity start-activity -W -n $P/.Main --ez direct true > $O/start-direct.txt 2>&1; waitfor 'casttest *: direct ' 20
-# 1. yes in both
 ask 1; NC1=$(grep -c '^CreateSession' $I); press 1 button1 && waitfor "casttest *: done" 60 1 && iwait '^Session.Close ' 10
-# 2. no in Android's dialog
 NC2=$(grep -c '^CreateSession' $I); ask 2; press 2 button2 && waitfor "casttest *: done" 30 2; sleep 1; NC2B=$(grep -c '^CreateSession' $I)
-# 3. yes in Android's dialog, no in the desktop's
 touch $O/deny; NS3=$(grep -c '^Start' $I); NX3=$(grep -c '^Session.Close ' $I); ND3=$(grep -cE "casttest *: done" $L)
 ask 3; press 3 button1 && waitfor "casttest *: done" 30 $((ND3 + 1)) && iwait '^Session.Close ' 10 $((NX3 + 1)); rm -f $O/deny
-# 4. yes in both, the desktop ends the sharing
 NST=$(grep -cE "casttest *: stopped" $L)
 ask 4 --ez hold true; press 4 button1 && waitfor "casttest *: holding" 60 && { kill -USR1 $(pgrep -P $PIP -f portalimpl.py) 2>/dev/null; waitfor "casttest *: stopped" 20 $((NST + 1)); }
 
