@@ -55,7 +55,10 @@ final class DesktopPicks {
             o.put("filters", new Dbus.Var("a(sa(us))", java.util.Collections.singletonList((Object) new Object[] {String.join(", ", mimes), f})));
         }
         File start = folder(x.getString("folder"));
-        if (start != null) o.put("current_folder", new Dbus.Var("ay", (start.getPath() + "\0").getBytes(StandardCharsets.UTF_8)));
+        // a folder of the document portal with a "/": xdg-desktop-portal takes current_folder's last name off a document's
+        // path (XDP_RESOLVE_DOCUMENT_TO_DIRECTORY, as for a file), which would be the folder's parent
+        String sp = start == null ? null : start.getPath() + (start.getPath().startsWith("/run/flatpak/doc/") ? "/" : "");
+        if (sp != null) o.put("current_folder", new Dbus.Var("ay", (sp + "\0").getBytes(StandardCharsets.UTF_8)));
         String title = x.getString("title", "");
         Thread t = new Thread(() -> {
             Dbus b = null;

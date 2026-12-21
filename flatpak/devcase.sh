@@ -966,8 +966,8 @@ $RH/Docs\" ] && grep -q \"device-world: folders: Documents is the desktop's\" $O
     chk "... a file the Flatpak does not see through the document portal: read, written back into the desktop's file, persistable" "grep -qE 'PK open1 $U/document/p[0-9]+ name a.txt type text/plain read hello a written persisted 1\$' $O/res-open1.txt && sed -n 1p $O/desk-after.txt | grep -qx 'hello a edited by Android'"
     chk "OPEN_DOCUMENT_TREE: a folder through the document portal (directory), listed, read, files made, renamed, deleted" "grep -q \"^OpenFile '$ID' '' '[^']*' {'directory': True}\" $O/impl.log && grep -qE 'PK tree $U/tree/t[0-9]+%3A before gone.txt,x.txt read hello x made renamed.txt deep.txt deleted true after renamed.txt,sub/,x.txt in sub deep.txt escape refused persisted 2\$' $O/res-tree.txt"
     chk "CREATE_DOCUMENT: SaveFile with the proposed name, starting in the picked folder (the desktop's path of it), the new file written" "grep -q \"^SaveFile '$ID' '' '[^']*' {'current_folder': '$DD/folder', 'current_name': 'made.txt'}\" $O/impl.log && grep -qE 'PK save $U/document/p[0-9]+ name made.txt written persisted 3\$' $O/res-save.txt"
-    chk "the dialog cancelled: RESULT_CANCELED" "grep -qx 'PK cancel result 0' $O/res-cancel.txt"
-    chk "the next start of the Flatpak: the kept grants (3) open the file and the folder, a file made in it" "grep -qx 'PK again persisted 3 one hello a edited by Android tree after.txt,made.txt,renamed.txt,sub/,x.txt' $O/res-again.txt"
+    chk "the dialog cancelled: RESULT_CANCELED" "grep -qE 'PK cancel result 0\$' $O/res-cancel.txt"
+    chk "the next start of the Flatpak: the kept grants (3) open the file and the folder, a file made in it" "grep -qE 'PK again persisted 3 one hello a edited by Android tree after.txt,made.txt,renamed.txt,sub/,x.txt\$' $O/res-again.txt"
     chk "... on the desktop's folder" "sed -n 2p $O/desk-after.txt | grep -qx 'after.txt made.txt renamed.txt sub/ x.txt ' && sed -n '3,6p' $O/desk-after.txt | tr '\\n' '|' | grep -qx 'tree file|saved by Android|after restart|deep file|'"
     chk "ahl stop: stopped" "grep -q '^stopped' $O/stop.txt";;
   jdwp)

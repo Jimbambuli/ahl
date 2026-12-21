@@ -66,6 +66,7 @@ fi
 # OUTDIR/answers, the files devcase.sh made in OUTDIR/dd's place); picker2: the next start, what it kept
 if [ "$C" = picker ] || [ "$C" = picker2 ]; then unset AHL_HOME; D=$2; L=$D/log/io.github.jimbambuli.ahl.picker.log; DD=$(cat $O/dd)
   pk() { local n=$(wc -l < $L 2> /dev/null || echo 0); [ -n "$2" ] && echo "$2" >> $O/answers
+    [ $C = picker2 ] && n=0   # the start's broker begins the app's log anew
     timeout 120 ahl io.github.jimbambuli.ahl.picker -- --es cmd $1 > $O/start-$1.txt 2>&1
     for i in $(seq 600); do tail -n +$((n + 1)) $L 2> /dev/null | grep -qa "PK $1 " && break; sleep 0.1; done
     tail -n +$((n + 1)) $L 2> /dev/null | grep -a "PK $1 " | tail -1 > $O/res-$1.txt; }

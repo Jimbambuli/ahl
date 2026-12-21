@@ -68,7 +68,7 @@ chk "after the world's restart: the kept grants (3) open the file and the folder
 # for a look: KDE's file dialog (xdg-desktop-portal with its KDE backend on this session) for the app's «Open file»
 if [ -x /usr/libexec/xdg-desktop-portal-kde ]; then
   mkdir -p $XDG_CONFIG_HOME/xdg-desktop-portal; printf '[preferred]\ndefault=kde\n' > $XDG_CONFIG_HOME/xdg-desktop-portal/portals.conf
-  ( export XDG_CURRENT_DESKTOP=KDE QT_QPA_PLATFORM=wayland
+  ( export XDG_CURRENT_DESKTOP=KDE QT_QPA_PLATFORM=wayland; cd $D   # the dialog starts in its backend's directory: the test's files
     /usr/libexec/xdg-permission-store > $O/kde-store.log 2>&1 &
     /usr/libexec/xdg-desktop-portal-kde > $O/kde-backend.log 2>&1 &
     sleep 2; /usr/libexec/xdg-desktop-portal > $O/kde-xdp.log 2>&1 &
