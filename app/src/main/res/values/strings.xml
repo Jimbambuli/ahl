@@ -117,7 +117,7 @@
     <string name="pin_shortcut_q">Add «%1$s» of %2$s to the menu?</string>
     <string name="pin_widget_q">Add the widget «%1$s» of %2$s?</string>
     <string name="pin_add">Add</string>
-    <!-- the page for the autofill service and credential providers (AOSP Settings strings) -->
+    <!-- Autofill and credential providers (AOSP Settings strings) -->
     <string name="sort_size">Size</string>
     <string name="bar_default">As for all apps</string>
     <string name="bar_all">For all apps. What is chosen in an app\'s details comes first.</string>
@@ -130,19 +130,19 @@
     <string name="back_key_taken">This shortcut is reserved or already taken.</string>
     <string name="debug_app">Debug app</string>
     <string name="debug_app_failed">Cannot change the debug app (%1$s)</string>
-    <!-- the window bars of the world (ahl.WindowBar): the buttons' accessibility texts, as WMShell's caption and SystemUI's navigation bar -->
+    <!-- Window bar button accessibility texts, as in WMShell and SystemUI -->
     <string name="window_minimize">Minimize %1$s</string>
     <string name="window_maximize">Maximize %1$s</string>
     <string name="window_restore">Restore %1$s</string>
     <string name="window_close">Close %1$s</string>
     <string name="window_home">Home</string>
     <string name="window_overview">Overview</string>
-    <!-- the section of Android's own pages of an app (a name) -->
+    <!-- Section of Android's own pages of an app -->
     <string name="android_pages" translatable="false">Android</string>
     <string name="autofill_app">Autofill service</string>
     <string name="app_info">App info</string>
     <string name="notifications">Notifications</string>
-    <!-- the location page (LocationActivity) -->
+    <!-- Location -->
     <string name="location">Location</string>
     <string name="location_unavailable">The location settings are not available: the system does not answer.</string>
     <string name="location_search_hint">Place name</string>
@@ -181,7 +181,7 @@
     <string name="location_status_refused_place">The desktop refused its location: the place set by hand is used.</string>
     <string name="location_status_unknown">The desktop\'s location is not known yet.</string>
     <string name="location_save_failed">Cannot save: the value was not accepted.</string>
-    <!-- the list of pages (MainActivity.Section) and its head -->
+    <!-- Page list -->
     <string name="page_apps">Apps</string>
     <string name="page_input">Input and gestures</string>
     <string name="page_devices">Devices</string>
@@ -197,7 +197,7 @@
     <string name="no">No</string>
     <string name="on">On</string>
     <string name="off">Off</string>
-    <!-- an app's details (AppDetailPage) -->
+    <!-- App details -->
     <string name="menu_entry_hint">In the desktop\'s application menu</string>
     <string name="app_window">Window</string>
     <string name="window_mode">Window size</string>
@@ -215,7 +215,7 @@
     <string name="pip_close">Close</string>
     <string name="pip_expand">Full window</string>
     <string name="app_gestures">Gestures and input</string>
-    <!-- the page Input and gestures (InputPage) -->
+    <!-- Input and gestures -->
     <string name="input_gestures">Mouse and touchpad</string>
     <string name="input_gestures_text">A touchpad\'s pinch zooms in apps as two fingers do. With the mouse, Ctrl + wheel zooms and Ctrl + Shift + wheel turns, around the pointer; Shift + wheel scrolls sideways; holding the left button is a long press. The shortcuts can be switched off for each app.</string>
     <string name="input_keyboard">Keyboard</string>
@@ -223,7 +223,7 @@
     <string name="input_physical_keyboard">Physical keyboard</string>
     <string name="input_onscreen_keyboard">On-screen keyboard</string>
     <string name="back_key_title">Keyboard shortcut for Back</string>
-    <!-- the page Devices (DevicesPage) -->
+    <!-- Devices -->
     <string name="devices_network">Network</string>
     <string name="devices_wifi">Wi‑Fi</string>
     <string name="devices_connection">Connection</string>
@@ -245,7 +245,7 @@
     <string name="devices_features">Features</string>
     <string name="devices_features_text">What AHL reports to apps and app stores. Some features are always reported and are off without the device, so that apps that ask for them can be installed.</string>
     <string name="devices_all_features">All features</string>
-    <!-- the page Display (DisplayPage) -->
+    <!-- Display -->
     <string name="display_dark_theme">Dark theme</string>
     <string name="display_dark_theme_hint">Follows the desktop\'s light or dark style and its scale. What you set on Android\'s pages stays, also after AHL starts again, until the desktop changes it.</string>
     <string name="display_theme_dark">Dark</string>
@@ -258,7 +258,7 @@
     <string name="display_text_size">Text and display size</string>
     <string name="display_display">Display</string>
     <string name="bar_all_apps">Window bar of all apps</string>
-    <!-- the page Privacy (PrivacyPage) -->
+    <!-- Privacy -->
     <string name="privacy_desktop">Allowed by the desktop</string>
     <string name="privacy_location_allowed">Allowed: the desktop gives its location</string>
     <string name="privacy_location_refused">Refused by the desktop</string>
@@ -273,7 +273,7 @@
     <string name="privacy_android_hint">Android\'s privacy page: the privacy dashboard with the recent accesses of apps, the permission manager</string>
     <string name="screen_lock">Screen lock</string>
     <string name="screen_lock_hint">Android\'s screen lock is the desktop\'s key: unlocking the desktop unlocks Android. It protects passkeys and the keys apps bind to it</string>
-    <!-- the page Google services (GooglePage) -->
+    <!-- Google services -->
     <string name="google_text">microG gives apps that need Google\'s services what they use of them: sign-in, push messages, location. Free software from microg.org.</string>
     <string name="google_gmscore">microG Services</string>
     <string name="google_companion">microG Companion</string>
@@ -285,7 +285,7 @@
     <string name="google_push_hint">Push messages of apps</string>
     <string name="google_sign_in">Sign in with a Google account</string>
     <string name="google_sign_in_hint">Android\'s page to add an account</string>
-    <!-- the page Desktop integration (DesktopPage) -->
+    <!-- Desktop integration -->
     <string name="desktop_menu">Menu entries</string>
     <string name="desktop_menu_text">Each app with a start screen can have an entry in the desktop\'s application menu.</string>
     <string name="desktop_files">Files and links</string>
@@ -314,7 +314,7 @@
     <string name="desktop_autostart_text">While alarms or jobs of apps wait, AHL puts itself into the desktop\'s autostart, so that they run after the next login.</string>
     <string name="desktop_widgets">Widgets</string>
     <string name="desktop_widgets_hint">Each widget in a window of its own on the desktop</string>
-    <!-- the page About AHL (AboutPage) -->
+    <!-- About AHL -->
     <string name="about_what">Android apps on the Linux desktop</string>
     <string name="about_versions_title">Versions</string>
     <string name="about_runtime">Runtime</string>
@@ -329,13 +329,13 @@
     <string name="about_robot">Android robot</string>
     <string name="about_robot_text">The Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the Creative Commons 3.0 Attribution License.</string>
     <string name="about_trademark">Android is a trademark of Google LLC.</string>
-    <!-- the page Location: the detailed map -->
+    <!-- Location: detailed map -->
     <string name="location_osm_attribution" translatable="false">© OpenStreetMap contributors</string>
     <string name="location_detailed_map">Detailed map (OpenStreetMap, online)</string>
     <string name="location_detailed_map_hint">Loads the map tiles of the part shown from OpenStreetMap\'s servers. Off: only the world map of the app, nothing from the network.</string>
     <string name="devices_input_desktop">Audio input of the desktop</string>
     <string name="desktop_menu_none">The desktop\'s application menu is not reachable: AHL cannot add entries to it here.</string>
-    <!-- part B: the pages Performance and Troubleshooting -->
+    <!-- Performance and Troubleshooting -->
     <string name="page_performance">Performance</string>
     <string name="page_troubleshooting">Troubleshooting</string>
     <string name="perf_app">App</string>

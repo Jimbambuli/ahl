@@ -5,10 +5,10 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.view.View;
 
-/** The time between the frames shown (ms), the newest at the right; lines at one and two periods of the display. */
+/** Frame times (ms), newest at the right; lines at one and two display periods. */
 final class FrameGraph extends View {
     private final Paint bar = new Paint(), line = new Paint(), label = new Paint();
-    private long[] times = new long[0];   // ms * 1000 (µs)
+    private long[] times = new long[0];
     private float periodMs = 16.67f;
 
     FrameGraph(Context c) {
@@ -23,7 +23,6 @@ final class FrameGraph extends View {
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
     }
 
-    /** The frame times (µs) and the display's period (ms). */
     void set(long[] frameTimes, float period) {
         times = frameTimes;
         periodMs = period > 0 ? period : 16.67f;
@@ -33,7 +32,7 @@ final class FrameGraph extends View {
     @Override
     protected void onDraw(Canvas c) {
         int w = getWidth(), h = getHeight();
-        float top = 4 * periodMs;   // the scale: four periods
+        float top = 4 * periodMs;
         for (int k = 1; k <= 2; k++) {
             float y = h - h * k * periodMs / top;
             c.drawLine(0, y, w, y, line);

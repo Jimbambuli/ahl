@@ -27,9 +27,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.TreeSet;
 
-/** The page Troubleshooting: the error report of an app (or the world), its log live, its crashes and hangs with their stacks,
- *  starting it for a debugger, what the world is made of, Android's developer options, restarting the world and clearing
- *  its cache. */
+/** The page Troubleshooting: an app's error report, live log, crashes, debugger start, developer options, world restart and cache clearing. */
 final class TroubleshootingPage extends Page {
     static final int LOG_LINES = 200;
 
@@ -190,7 +188,7 @@ final class TroubleshootingPage extends Page {
 
         Ui.heading(column, R.string.trouble_android);
         LinearLayout an = Ui.card(column);
-        // as on a device: off until «Build number» on Android's page About is tapped seven times (the options close at once then)
+        // off until «Build number» in Android's About is tapped seven times
         if (Settings.Global.getInt(a.getContentResolver(), Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) != 0)
             Ui.android(a, an, R.id.aosp_developer, a.getString(R.string.trouble_developer), a.getString(R.string.trouble_developer_text),
                     new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS));
@@ -250,7 +248,6 @@ final class TroubleshootingPage extends Page {
         }
     };
 
-    /** The log's last lines that hold the filter (any case). */
     private void showLog() {
         if (log == null) return;
         String f = filter.toLowerCase(Locale.ROOT);
@@ -261,10 +258,9 @@ final class TroubleshootingPage extends Page {
         if (text.contentEquals(log.getText())) return;
         boolean atEnd = !logBox.canScrollVertically(1);
         log.setText(text);
-        if (atEnd) logBox.post(() -> logBox.scrollTo(0, log.getHeight()));   // (fullScroll would move the focus, and the page)
+        if (atEnd) logBox.post(() -> logBox.scrollTo(0, log.getHeight()));  // fullScroll would move the focus, and the page
     }
 
-    /** A crash's or hang's whole text (the stack), selectable, with Copy. */
     private void stack(Diagnostics.Crash x) {
         TextView t = new TextView(a);
         t.setText(x.text);
@@ -285,8 +281,7 @@ final class TroubleshootingPage extends Page {
                 .setPositiveButton(android.R.string.ok, null).show();
     }
 
-    /** Starts the app waiting for a debugger, as `am start -D`: the debug app for its next start only (setDebugApp, not
-     *  persistent), the app stopped, then started. ahl debug names the JDWP socket. */
+    /** Starts the app waiting for a debugger (`am start -D`): debug app for its next start only, not persistent. */
     private void debugStart() {
         MainActivity.work.execute(() -> {
             boolean ok = Apps.debugApp(pkg, true, false);
@@ -314,7 +309,6 @@ final class TroubleshootingPage extends Page {
                 .show();
     }
 
-    /** The HALs that serve now (the service manager's android.hardware.* and vendor services), by their interface. */
     private static String hals(String[] services) {
         TreeSet<String> s = new TreeSet<>();
         for (String n : services) {
@@ -325,12 +319,11 @@ final class TroubleshootingPage extends Page {
         return s.isEmpty() ? "–" : String.join("\n", s);
     }
 
-    /** The graphics path (SurfaceFlinger's GLES line: ANGLE, Vulkan, Venus, GPU, driver) and the sound path (the audio HAL). */
     private String paths(String[] services) {
         StringBuilder b = new StringBuilder();
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?m)^GLES: (.+)$").matcher(Diagnostics.dump("SurfaceFlinger"));
         b.append(a.getString(R.string.trouble_graphics)).append(": ").append(m.find() ? m.group(1) : "–").append('\n');
-        TreeSet<String> modules = new TreeSet<>();   // the audio HAL's modules: default (the desktop's PipeWire), r_submix, ...
+        TreeSet<String> modules = new TreeSet<>();
         for (String n : services) if (n.startsWith("android.hardware.audio.core.IModule/")) modules.add(n.substring(n.indexOf('/') + 1));
         String audio = modules.isEmpty() ? "–" : String.join(", ", modules);
         b.append(a.getString(R.string.trouble_sound)).append(": ").append(audio);

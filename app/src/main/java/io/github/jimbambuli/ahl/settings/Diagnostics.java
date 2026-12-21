@@ -13,13 +13,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
-/** What the pages Performance and Troubleshooting read of the system, the way AOSP Settings reads it: the services' dumps
- *  (DUMP), the apps' start and exit records (DUMP), DropBox (READ_DROPBOX_DATA). Blocks. */
+/** What Performance and Troubleshooting read of the system as AOSP Settings does: service dumps, start and exit records (DUMP), DropBox. Blocks. */
 final class Diagnostics {
     private Diagnostics() {
     }
 
-    /** A system service by its name (ServiceManager, hidden), or null. */
     static IBinder service(String name) {
         try {
             return (IBinder) Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, name);
@@ -37,7 +35,6 @@ final class Diagnostics {
         }
     }
 
-    /** The service's dump with these arguments (as dumpsys NAME ARGS), "" if there is none. */
     static String dump(String name, String... args) {
         IBinder b = service(name);
         if (b == null) return "";
@@ -69,8 +66,7 @@ final class Diagnostics {
         }
     }
 
-    /** The app's crashes and hangs DropBoxManagerService keeps (data_app_crash, data_app_anr, data_app_native_crash), the
-     *  newest first. */
+    /** The app's crashes and hangs from DropBoxManagerService, newest first. */
     static List<Crash> crashes(Context c, String pkg) {
         List<Crash> l = new ArrayList<>();
         DropBoxManager db = c.getSystemService(DropBoxManager.class);
@@ -129,8 +125,7 @@ final class Diagnostics {
         }
     }
 
-    /** The app's starts ActivityManagerService recorded, the newest first: getExternalHistoricalProcessStartReasons (a
-     *  system API, DUMP), as dumpsys activity start-info reads them. */
+    /** The app's starts ActivityManagerService recorded, newest first (system API getExternalHistoricalProcessStartReasons, DUMP). */
     @SuppressWarnings("unchecked")
     static List<android.app.ApplicationStartInfo> starts(Context c, String pkg) {
         try {

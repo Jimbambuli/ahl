@@ -28,9 +28,7 @@ import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** The page Performance: one running app, live. Frames as the desktop showed them, memory, processor and sound, its starts,
- *  the graphics path, storage, crashes and background work; what Android keeps of it is read the way AOSP Settings reads it
- *  (dumps, start and exit records), what only the world knows comes from the broker (AppConfig perf). */
+/** The page Performance: one running app, live; what Android keeps is read as AOSP Settings does, the rest comes from the broker (AppConfig perf). */
 final class PerformancePage extends Page {
     static final long POLL_MS = 1000;
     static final int DUMP_EVERY = 5;   // the system's dumps every 5th poll
@@ -61,8 +59,7 @@ final class PerformancePage extends Page {
         return a.getString(R.string.page_performance);
     }
 
-    /** The app the pages Performance and Troubleshooting show: the one chosen last, else the first app running, which then
-     *  stays chosen (after a crash Troubleshooting shows the app that is no more running). */
+    /** The app both pages show: the one chosen last, else the first running (stays chosen after a crash). */
     static String chosen(MainActivity a) {
         String p = a.remembered().getString("diagnosed", null);
         if (p != null && installed(a, p)) return p;
@@ -218,7 +215,7 @@ final class PerformancePage extends Page {
         v.setId(View.NO_ID);
     }
 
-    // the facts in the order made (value()): what tests find in the view dump once a value is there
+    // in the order made; the tests find them in the view dump
     private static final int[] VALUE_IDS = {R.id.value_fps, R.id.value_frame_times, R.id.value_discarded, R.id.value_input_latency,
             R.id.value_android_frames, R.id.value_pss, R.id.value_cpu, R.id.value_architecture, R.id.value_sound,
             R.id.value_start_cold, R.id.value_start_warm, R.id.value_graphics, R.id.value_window, R.id.value_storage,
@@ -247,7 +244,7 @@ final class PerformancePage extends Page {
                 polling = false;
                 return;
             }
-            if (!a.getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {   // not shown: no measuring
+            if (!a.getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
                 polling = false;
                 return;
             }
@@ -320,7 +317,7 @@ final class PerformancePage extends Page {
             some(startWarm, start(m.starts, ApplicationStartInfo.START_TYPE_WARM), R.string.perf_no_start);
         }
         if (m.storage != null) set(storage, a.getString(R.string.perf_storage_value, size(m.storage.getAppBytes()),
-                size(m.storage.getDataBytes() - m.storage.getCacheBytes()), size(m.storage.getCacheBytes())));   // the data without its cache, as App info and Storage
+                size(m.storage.getDataBytes() - m.storage.getCacheBytes()), size(m.storage.getCacheBytes())));
         if (m.exits != null) set(crashes, crashes(m));
         if (m.jobs != null) set(background, background(m.jobs, m.power));
         set(window, window());
@@ -336,7 +333,7 @@ final class PerformancePage extends Page {
         long now = p.getLong("now");
         long[] shown = new long[0], input = new long[0];
         long dropped = 0;
-        if (tasks != null) for (int t : tasks) {   // the window with the newest frames
+        if (tasks != null) for (int t : tasks) {
             long[] s = p.getLongArray("shown_" + t);
             if (s != null && s.length > 0 && (shown.length == 0 || s[s.length - 1] > shown[shown.length - 1])) {
                 shown = s;
@@ -349,7 +346,7 @@ final class PerformancePage extends Page {
             long[] d = new long[shown.length - 1];
             for (int i = 1; i < shown.length; i++) d[i - 1] = shown[i] - shown[i - 1];
             int recent = 0;
-            long last = shown[shown.length - 1];   // the second before the last frame told (the bridge tells every 250 ms)
+            long last = shown[shown.length - 1];  // the second before the last frame (the bridge tells every 250 ms)
             if (now - last < 500_000) for (long s : shown) if (s > last - 1_000_000) recent++;
             double avg = (shown.length - 1) * 1e6 / (shown[shown.length - 1] - shown[0]);
             long[] sorted = d.clone();
@@ -384,7 +381,7 @@ final class PerformancePage extends Page {
             long hz = p.getLong("ticks_per_s", 100);
             int cpus = p.getInt("cpus", 1);
             if (lastCpuTicks >= 0 && at > lastCpuAt && cpuSum >= lastCpuTicks) {
-                double share = (cpuSum - lastCpuTicks) * 100.0 / hz / ((at - lastCpuAt) / 1000.0);   // % of one core
+                double share = (cpuSum - lastCpuTicks) * 100.0 / hz / ((at - lastCpuAt) / 1000.0);
                 set(cpu, a.getString(R.string.perf_cpu_value, fmt(share), fmt(share / cpus)));
                 some(energy, energy(share / cpus, stat), R.string.perf_energy_none);
             }
@@ -440,8 +437,7 @@ final class PerformancePage extends Page {
 
     private static final Pattern SF_GLES = Pattern.compile("(?m)^GLES: (.+)$");
 
-    /** The app's renderer (gfxinfo Pipeline), whether it uses ANGLE and Vulkan (GpuService's stats of the app), and the GPU
-     *  and driver: SurfaceFlinger's GLES line names them (ANGLE on Vulkan, Venus, the host's driver). */
+    /** The app's renderer, ANGLE and Vulkan use, and the GPU and driver (from SurfaceFlinger's GLES line). */
     private String graphics(String gfx, String gpu) {
         StringBuilder b = new StringBuilder();
         Matcher p = GFX_PIPELINE.matcher(gfx);
@@ -514,8 +510,7 @@ final class PerformancePage extends Page {
         return a.getString(R.string.perf_crashes_value, c, n, h);
     }
 
-    /** The app's jobs (JobSchedulerService's dump of the package) and the wake locks held now for its uid (PowerManagerService:
-     *  its own, and those of the system it is in the work source of, as audio's). */
+    /** The app's jobs and the wake locks held for its uid (its own and those of the system it is in the work source of). */
     private String background(String jobs, String power) {
         int j = 0, w = 0;
         for (String l : jobs.split("\n")) if (l.trim().startsWith("JOB #") && l.contains(" " + pkg + "/")) j++;
@@ -536,11 +531,11 @@ final class PerformancePage extends Page {
         Intent b = a.registerReceiver(null, new android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         if (b == null || !b.getBooleanExtra(BatteryManager.EXTRA_PRESENT, false) || b.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0)
             return null;
-        long current = a.getSystemService(BatteryManager.class).getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW);   // µA
+        long current = a.getSystemService(BatteryManager.class).getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW);
         int mv = b.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0);
         if (current == Long.MIN_VALUE || current == 0 || mv <= 0 || stat == null || lastStat == null || stat[1] <= lastStat[1])
             return null;
-        double busy = (stat[0] - lastStat[0]) * 100.0 / (stat[1] - lastStat[1]);   // % of all cores
+        double busy = (stat[0] - lastStat[0]) * 100.0 / (stat[1] - lastStat[1]);
         double watts = Math.abs(current) / 1e6 * mv / 1e3;
         double share = busy > 0 ? Math.min(1, appShare / busy) : 0;
         return a.getString(R.string.perf_energy_value, fmt(watts * share), fmt(watts));

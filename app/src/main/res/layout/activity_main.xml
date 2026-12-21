@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- list of pages and page side by side from 720 dp (AOSP Settings' split width), else one over the other -->
+<!-- side by side from 720 dp (AOSP Settings' split width), else stacked -->
 <androidx.slidingpanelayout.widget.SlidingPaneLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/panes"
@@ -25,7 +25,6 @@
                 android:paddingHorizontal="12dp"
                 android:paddingBottom="16dp">
 
-                <!-- the head: the app, AHL's icon and version -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -62,7 +61,6 @@
                     </LinearLayout>
                 </LinearLayout>
 
-                <!-- the pages, in groups (MainActivity.Section) -->
                 <LinearLayout
                     android:id="@+id/nav"
                     android:layout_width="match_parent"

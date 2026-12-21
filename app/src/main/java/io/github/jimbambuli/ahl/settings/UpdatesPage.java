@@ -7,10 +7,7 @@ import android.widget.LinearLayout;
 
 import androidx.core.widget.NestedScrollView;
 
-/** The page Updates: the installed version of AHL, how AHL itself is updated (outside Android: where it came from), and the
- *  apps' updates (Aurora Store's). A list of apps with an update is not here: Android has no source of it. */
 final class UpdatesPage extends Page {
-    /** Flatpak's id of AHL (flatpak/io.github.Jimbambuli.AHL.yml). */
     static final String FLATPAK_ID = "io.github.Jimbambuli.AHL";
     private LinearLayout apps;
 

@@ -119,7 +119,7 @@
     <string name="pin_shortcut_q">Adicionar «%1$s» de %2$s ao menu?</string>
     <string name="pin_widget_q">Adicionar o widget «%1$s» de %2$s?</string>
     <string name="pin_add">Adicionar</string>
-    <!-- the page for the autofill service and credential providers (AOSP Settings strings) -->
+    <!-- Autofill and credential providers (AOSP Settings strings) -->
     <string name="sort_size">Tamanho</string>
     <string name="bar_default">Como para todos os apps</string>
     <string name="bar_all">Para todos os apps. A escolha nos detalhes de um app tem prioridade.</string>
@@ -141,7 +141,7 @@
     <string name="autofill_app" msgid="7595308061826307921">"Preenchimento automático"</string>
     <string name="app_info">Informações do app</string>
     <string name="notifications">Notificações</string>
-    <!-- the location page (LocationActivity) -->
+    <!-- Location -->
     <string name="location">Localização</string>
     <string name="location_unavailable">As configurações de localização não estão disponíveis: o sistema não responde.</string>
     <string name="location_search_hint">Nome do lugar</string>
@@ -180,7 +180,7 @@
     <string name="location_status_refused_place">A área de trabalho recusou fornecer sua localização: o lugar definido manualmente é usado.</string>
     <string name="location_status_unknown">A localização da área de trabalho ainda não é conhecida.</string>
     <string name="location_save_failed">Não foi possível salvar: o valor não foi aceito.</string>
-    <!-- the list of pages (MainActivity.Section) and its head -->
+    <!-- Page list -->
     <string name="page_apps">Apps</string>
     <string name="page_input">Entrada e gestos</string>
     <string name="page_devices">Dispositivos</string>
@@ -196,7 +196,7 @@
     <string name="no">Não</string>
     <string name="on">Ativado</string>
     <string name="off">Desativado</string>
-    <!-- an app's details (AppDetailPage) -->
+    <!-- App details -->
     <string name="menu_entry_hint">No menu de aplicativos da área de trabalho</string>
     <string name="app_window">Janela</string>
     <string name="window_mode">Tamanho da janela</string>
@@ -214,7 +214,7 @@
     <string name="pip_close">Fechar</string>
     <string name="pip_expand">Janela inteira</string>
     <string name="app_gestures">Gestos e entrada</string>
-    <!-- the page Input and gestures (InputPage) -->
+    <!-- Input and gestures -->
     <string name="input_gestures">Mouse e touchpad</string>
     <string name="input_gestures_text">O gesto de pinça em um touchpad amplia nos apps como dois dedos. Com o mouse, Ctrl + roda amplia e Ctrl + Shift + roda gira, em torno do ponteiro; Shift + roda rola para os lados; manter o botão esquerdo pressionado é um toque longo. Os atalhos podem ser desativados para cada app.</string>
     <string name="input_keyboard">Teclado</string>
@@ -222,7 +222,7 @@
     <string name="input_physical_keyboard">Teclado físico</string>
     <string name="input_onscreen_keyboard">Teclado na tela</string>
     <string name="back_key_title">Atalho de teclado para Voltar</string>
-    <!-- the page Devices (DevicesPage) -->
+    <!-- Devices -->
     <string name="devices_network">Rede</string>
     <string name="devices_wifi">Wi‑Fi</string>
     <string name="devices_connection">Conexão</string>
@@ -244,7 +244,7 @@
     <string name="devices_features">Recursos</string>
     <string name="devices_features_text">O que o AHL informa aos apps e às lojas de apps. Alguns recursos são sempre informados e ficam desativados sem o dispositivo, para que os apps que os exigem possam ser instalados.</string>
     <string name="devices_all_features">Todos os recursos</string>
-    <!-- the page Display (DisplayPage) -->
+    <!-- Display -->
     <string name="display_dark_theme">Tema escuro</string>
     <string name="display_dark_theme_hint">Segue o estilo claro ou escuro e a escala da área de trabalho. O que você define nas páginas do Android permanece, mesmo após reiniciar o AHL, até a área de trabalho mudar.</string>
     <string name="display_theme_dark">Escuro</string>
@@ -257,7 +257,7 @@
     <string name="display_text_size">Tamanho do texto e da tela</string>
     <string name="display_display">Tela</string>
     <string name="bar_all_apps">Barra da janela de todos os apps</string>
-    <!-- the page Privacy (PrivacyPage) -->
+    <!-- Privacy -->
     <string name="privacy_desktop">Permitido pela área de trabalho</string>
     <string name="privacy_location_allowed">Permitido: a área de trabalho fornece sua localização</string>
     <string name="privacy_location_refused">Recusado pela área de trabalho</string>
@@ -272,7 +272,7 @@
     <string name="privacy_android_hint">A página de privacidade do Android: o painel de privacidade com os acessos recentes dos apps, o gerenciador de permissões</string>
     <string name="screen_lock">Bloqueio de tela</string>
     <string name="screen_lock_hint">O bloqueio de tela do Android é a chave da área de trabalho: desbloquear a área de trabalho desbloqueia o Android. Ele protege as chaves de acesso e as chaves que os apps vinculam a ele</string>
-    <!-- the page Google services (GooglePage) -->
+    <!-- Google services -->
     <string name="google_text">O microG dá aos apps que precisam dos serviços do Google o que eles usam deles: login, mensagens push, localização. Software livre de microg.org.</string>
     <string name="google_gmscore">microG Services</string>
     <string name="google_companion">microG Companion</string>
@@ -283,7 +283,7 @@
     <string name="google_push_hint">Mensagens push dos apps</string>
     <string name="google_sign_in">Fazer login com uma Conta do Google</string>
     <string name="google_sign_in_hint">A página do Android para adicionar uma conta</string>
-    <!-- the page Desktop integration (DesktopPage) -->
+    <!-- Desktop integration -->
     <string name="desktop_menu">Itens do menu</string>
     <string name="desktop_menu_text">Cada app com tela inicial pode ter um item no menu de aplicativos da área de trabalho.</string>
     <string name="desktop_files">Arquivos e links</string>
@@ -312,7 +312,7 @@
     <string name="desktop_autostart_text">Enquanto alarmes ou tarefas de apps estiverem aguardando, o AHL se adiciona à inicialização automática da área de trabalho, para que sejam executados após o próximo login.</string>
     <string name="desktop_widgets">Widgets</string>
     <string name="desktop_widgets_hint">Cada widget em uma janela própria na área de trabalho</string>
-    <!-- the page About AHL (AboutPage) -->
+    <!-- About AHL -->
     <string name="about_what">Apps Android na área de trabalho do Linux</string>
     <string name="about_versions_title">Versões</string>
     <string name="about_runtime">Ambiente de execução</string>
@@ -331,7 +331,7 @@
     <string name="location_detailed_map_hint">Carrega os blocos de mapa da parte exibida dos servidores do OpenStreetMap. Desativado: apenas o mapa-múndi do app, nada da rede.</string>
     <string name="devices_input_desktop">Entrada de áudio da área de trabalho</string>
     <string name="desktop_menu_none">O menu de aplicativos da área de trabalho não está acessível: o AHL não pode adicionar itens aqui.</string>
-    <!-- part B: the pages Performance and Troubleshooting -->
+    <!-- Performance and Troubleshooting -->
     <string name="page_performance">Desempenho</string>
     <string name="page_troubleshooting">Solução de problemas</string>
     <string name="perf_app">App</string>

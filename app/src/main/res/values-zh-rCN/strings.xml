@@ -115,7 +115,7 @@
     <string name="pin_shortcut_q">将 %2$s 的“%1$s”添加到菜单?</string>
     <string name="pin_widget_q">添加 %2$s 的微件“%1$s”?</string>
     <string name="pin_add">添加</string>
-    <!-- the page for the autofill service and credential providers (AOSP Settings strings) -->
+    <!-- Autofill and credential providers (AOSP Settings strings) -->
     <string name="sort_size">大小</string>
     <string name="bar_default">与所有应用相同</string>
     <string name="bar_all">适用于所有应用。在应用详情中的选择优先。</string>
@@ -137,7 +137,7 @@
     <string name="autofill_app" msgid="7595308061826307921">"自动填充服务"</string>
     <string name="app_info">应用信息</string>
     <string name="notifications">通知</string>
-    <!-- the location page (LocationActivity) -->
+    <!-- Location -->
     <string name="location">位置</string>
     <string name="location_unavailable">位置设置不可用：系统没有响应。</string>
     <string name="location_search_hint">地点名称</string>
@@ -176,7 +176,7 @@
     <string name="location_status_refused_place">桌面拒绝提供其位置：正在使用手动设置的地点。</string>
     <string name="location_status_unknown">桌面的位置尚未知晓。</string>
     <string name="location_save_failed">无法保存：该值未被接受。</string>
-    <!-- the list of pages (MainActivity.Section) and its head -->
+    <!-- Page list -->
     <string name="page_apps">应用</string>
     <string name="page_input">输入和手势</string>
     <string name="page_devices">设备</string>
@@ -192,7 +192,7 @@
     <string name="no">否</string>
     <string name="on">开启</string>
     <string name="off">关闭</string>
-    <!-- an app's details (AppDetailPage) -->
+    <!-- App details -->
     <string name="menu_entry_hint">在桌面的应用程序菜单中</string>
     <string name="app_window">窗口</string>
     <string name="window_mode">窗口大小</string>
@@ -210,7 +210,7 @@
     <string name="pip_close">关闭</string>
     <string name="pip_expand">完整窗口</string>
     <string name="app_gestures">手势和输入</string>
-    <!-- the page Input and gestures (InputPage) -->
+    <!-- Input and gestures -->
     <string name="input_gestures">鼠标和触控板</string>
     <string name="input_gestures_text">在触控板上双指张合，应用会像两指操作一样缩放。使用鼠标时，Ctrl + 滚轮以指针为中心缩放，Ctrl + Shift + 滚轮旋转，Shift + 滚轮横向滚动；按住左键相当于长按。快捷键可以为每个应用单独关闭。</string>
     <string name="input_keyboard">键盘</string>
@@ -218,7 +218,7 @@
     <string name="input_physical_keyboard">实体键盘</string>
     <string name="input_onscreen_keyboard">屏幕键盘</string>
     <string name="back_key_title">“返回”的键盘快捷键</string>
-    <!-- the page Devices (DevicesPage) -->
+    <!-- Devices -->
     <string name="devices_network">网络</string>
     <string name="devices_wifi">WLAN</string>
     <string name="devices_connection">连接</string>
@@ -240,7 +240,7 @@
     <string name="devices_features">功能</string>
     <string name="devices_features_text">AHL 向应用和应用商店报告的内容。有些功能始终会被报告，在没有相应设备时处于关闭状态，这样需要这些功能的应用也可以安装。</string>
     <string name="devices_all_features">所有功能</string>
-    <!-- the page Display (DisplayPage) -->
+    <!-- Display -->
     <string name="display_dark_theme">深色主题</string>
     <string name="display_dark_theme_hint">跟随桌面的浅色或深色样式及缩放比例。在 Android 页面中的设置会保留，重启 AHL 后也一样，直到桌面发生变化。</string>
     <string name="display_theme_dark">深色</string>
@@ -253,7 +253,7 @@
     <string name="display_text_size">文字和显示大小</string>
     <string name="display_display">显示</string>
     <string name="bar_all_apps">所有应用的窗口栏</string>
-    <!-- the page Privacy (PrivacyPage) -->
+    <!-- Privacy -->
     <string name="privacy_desktop">桌面允许的</string>
     <string name="privacy_location_allowed">已允许：桌面提供其位置</string>
     <string name="privacy_location_refused">已被桌面拒绝</string>
@@ -268,7 +268,7 @@
     <string name="privacy_android_hint">Android 的隐私页面：显示应用近期访问记录的隐私信息中心、权限管理器</string>
     <string name="screen_lock">屏幕锁定</string>
     <string name="screen_lock_hint">Android 的屏幕锁定就是桌面的密钥：解锁桌面即解锁 Android。它保护通行密钥以及应用绑定到它的密钥</string>
-    <!-- the page Google services (GooglePage) -->
+    <!-- Google services -->
     <string name="google_text">microG 为需要 Google 服务的应用提供它们所用的部分：登录、推送消息、位置信息。来自 microg.org 的自由软件。</string>
     <string name="google_gmscore">microG Services</string>
     <string name="google_companion">microG Companion</string>
@@ -279,7 +279,7 @@
     <string name="google_push_hint">应用的推送消息</string>
     <string name="google_sign_in">使用 Google 账号登录</string>
     <string name="google_sign_in_hint">Android 的添加账号页面</string>
-    <!-- the page Desktop integration (DesktopPage) -->
+    <!-- Desktop integration -->
     <string name="desktop_menu">菜单项</string>
     <string name="desktop_menu_text">每个有启动界面的应用都可以在桌面的应用程序菜单中有一个菜单项。</string>
     <string name="desktop_files">文件和链接</string>
@@ -308,7 +308,7 @@
     <string name="desktop_autostart_text">在有应用的闹钟或作业等待时，AHL 会把自己加入桌面的自动启动，以便它们在下次登录后运行。</string>
     <string name="desktop_widgets">微件</string>
     <string name="desktop_widgets_hint">每个微件显示在桌面上各自的窗口中</string>
-    <!-- the page About AHL (AboutPage) -->
+    <!-- About AHL -->
     <string name="about_what">Linux 桌面上的 Android 应用</string>
     <string name="about_versions_title">版本</string>
     <string name="about_runtime">运行时</string>
@@ -327,7 +327,7 @@
     <string name="location_detailed_map_hint">从 OpenStreetMap 的服务器加载所显示部分的地图图块。关闭：仅使用应用的世界地图，不从网络获取任何内容。</string>
     <string name="devices_input_desktop">桌面的音频输入</string>
     <string name="desktop_menu_none">无法访问桌面的应用程序菜单：AHL 无法在此添加条目。</string>
-    <!-- part B: the pages Performance and Troubleshooting -->
+    <!-- Performance and Troubleshooting -->
     <string name="page_performance">性能</string>
     <string name="page_troubleshooting">故障排除</string>
     <string name="perf_app">应用</string>

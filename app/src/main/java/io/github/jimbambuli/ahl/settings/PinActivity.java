@@ -11,12 +11,7 @@ import androidx.appcompat.app.AppCompatActivity;
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
-/**
- * The default launcher's confirmation of a pin request (LauncherApps.ACTION_CONFIRM_PIN_SHORTCUT and
- * ACTION_CONFIRM_PIN_APPWIDGET, as Launcher3's AddItemActivity): an app asks to put a shortcut or a widget where the
- * user starts apps. The starter's home screen is the desktop: on «Add» a shortcut is accepted, and the system gives it
- * a menu entry of its own; a widget is bound to the starter's host, accepted with its id and opened in its window.
- */
+/** The default launcher's confirmation of a pin request: «Add» accepts a shortcut (the system gives it a menu entry) or binds a widget to our host and opens its window. */
 public final class PinActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle state) {

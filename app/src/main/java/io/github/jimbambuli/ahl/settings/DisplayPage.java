@@ -11,8 +11,6 @@ import android.widget.LinearLayout;
 
 import androidx.core.widget.NestedScrollView;
 
-/** The page Display: Android's own pages (dark theme, text and display size, display), the desktop's language and region, the
- *  window bar of all apps. */
 final class DisplayPage extends Page {
     private LinearLayout bar;
 
@@ -41,7 +39,7 @@ final class DisplayPage extends Page {
         Ui.heading(column, R.string.android_pages);
         LinearLayout android = Ui.card(column);
         Ui.note(column, a.getString(R.string.display_dark_theme_hint));
-        // the dark theme and the display size are the desktop's until the user sets them in Android's pages: those stay, until the desktop changes
+        // the dark theme and display size follow the desktop until the user sets them in Android's pages
         MainActivity.config.execute(() -> {
             Bundle d = a.settings.desktopDisplay(a.getPackageName());
             a.ui.post(() -> {
@@ -64,7 +62,7 @@ final class DisplayPage extends Page {
                 Ui.android(a, android, R.id.aosp_display, a.getString(R.string.display_display), null, new Intent(Settings.ACTION_DISPLAY_SETTINGS));
             });
         });
-        // language and region are the desktop's (the broker sets them from its LANG and LC_* at the start): nothing to choose here
+        // language and region are the desktop's (the broker sets them from LANG/LC_*)
         Ui.heading(column, R.string.display_language_title);
         LinearLayout language = Ui.card(column);
         java.util.Locale l = java.util.Locale.getDefault();
@@ -86,11 +84,10 @@ final class DisplayPage extends Page {
                     Ui.note(bar, a.getString(R.string.not_here));
                     return;
                 }
-                // the window bar of all apps (the starter's own; an app's own choice in its details comes first)
                 String[] labels = new String[AppSettings.BARS.length];
                 for (int i = 0; i < labels.length; i++) labels[i] = a.getString(AppSettings.BAR_LABELS[i]);
                 AppDetailPage.radio(bar, a.getString(R.string.bar_all_apps), labels, AppSettings.BARS,
-                        own.bar() == null ? "system" : own.bar(),     // none chosen: the runtime's default, the desktop's
+                        own.bar() == null ? "system" : own.bar(),  // none chosen: the desktop's default
                         v -> MainActivity.config.execute(() -> a.settings.put(a.getPackageName(), "bar", v)));
                 Ui.note(bar, a.getString(R.string.bar_all));
             });

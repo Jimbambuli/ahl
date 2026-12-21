@@ -12,7 +12,6 @@ import android.widget.TextView;
 
 import androidx.core.widget.NestedScrollView;
 
-/** The page About AHL. */
 final class AboutPage extends Page {
     static final String SOURCE = "https://github.com/Jimbambuli/ahl";
 
@@ -66,7 +65,7 @@ final class AboutPage extends Page {
         MainActivity.work.execute(() -> {
             String t = a.selfTest();
             int nl = t.indexOf('\n');
-            String shown = nl < 0 ? t : t.substring(nl + 1);   // without its title, which is the heading
+            String shown = nl < 0 ? t : t.substring(nl + 1);
             a.ui.post(() -> values.setText(shown));
         });
 
