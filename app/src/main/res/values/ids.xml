@@ -77,6 +77,9 @@
     <item name="splash_screen" type="id" />
     <item name="folder_downloads" type="id" />
     <item name="folder_documents" type="id" />
+    <item name="folder_pictures" type="id" />
+    <item name="folder_music" type="id" />
+    <item name="folder_videos" type="id" />
     <item name="back_swipe" type="id" />
     <item name="back_key" type="id" />
     <item name="all_features" type="id" />

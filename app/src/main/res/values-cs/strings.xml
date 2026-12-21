@@ -296,13 +296,16 @@
     <string name="folders">Sdílené složky</string>
     <string name="folders_downloads">Stažené soubory</string>
     <string name="folders_documents">Dokumenty</string>
+    <string name="folders_pictures">Obrázky</string>
+    <string name="folders_music">Hudba</string>
+    <string name="folders_videos">Videa</string>
     <string name="folders_now_desktop">Nyní složka plochy %1$s</string>
     <string name="folders_now_own">Nyní vlastní složka Androidu</string>
     <string name="folders_next_desktop">Od příštího spuštění Androidu: složka plochy</string>
     <string name="folders_next_own">Od příštího spuštění Androidu: vlastní složka Androidu</string>
     <string name="folders_none">Plocha takovou složku nemá.</string>
     <string name="folders_next_start">Změna platí od příštího spuštění Androidu.</string>
-    <string name="folders_text">Složky Download a Documents Androidu mohou být složkami plochy. Aplikace k souborům přistupují jen s oprávněními Androidu, přes jeho úložiště médií a výběr souborů. Po vypnutí zůstanou soubory ve složce plochy a Android má opět vlastní složku.</string>
+    <string name="folders_text">Složky Download, Documents, Pictures, Music a Movies Androidu mohou být složkami plochy (Stažené soubory, Dokumenty, Obrázky, Hudba, Videa). Aplikace k souborům přistupují jen s oprávněními Androidu, přes jeho úložiště médií a výběr souborů. Po vypnutí zůstanou soubory ve složce plochy a Android má opět vlastní složku.</string>
     <string name="desktop_notifications_text">Oznámení aplikací se zobrazují jako oznámení pracovní plochy.</string>
     <string name="splash_heading">Spuštění Androidu</string>
     <string name="splash_screen">Úvodní obrazovka</string>

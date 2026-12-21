@@ -292,13 +292,16 @@
     <string name="folders">Gemeinsame Ordner</string>
     <string name="folders_downloads">Downloads</string>
     <string name="folders_documents">Dokumente</string>
+    <string name="folders_pictures">Bilder</string>
+    <string name="folders_music">Musik</string>
+    <string name="folders_videos">Videos</string>
     <string name="folders_now_desktop">Jetzt der Ordner des Desktops %1$s</string>
     <string name="folders_now_own">Jetzt der eigene Ordner von Android</string>
     <string name="folders_next_desktop">Ab dem nächsten Start von Android: der Ordner des Desktops</string>
     <string name="folders_next_own">Ab dem nächsten Start von Android: der eigene Ordner von Android</string>
     <string name="folders_none">Der Desktop hat keinen solchen Ordner.</string>
     <string name="folders_next_start">Die Änderung gilt ab dem nächsten Start von Android.</string>
-    <string name="folders_text">Die Ordner Download und Documents von Android können die des Desktops sein. Apps erreichen die Dateien darin nur mit den Berechtigungen von Android, über seinen Medienspeicher und die Dateiauswahl. Ausgeschaltet bleiben die Dateien im Ordner des Desktops, und Android hat wieder seinen eigenen Ordner.</string>
+    <string name="folders_text">Die Ordner Download, Documents, Pictures, Music und Movies von Android können die des Desktops sein (Downloads, Dokumente, Bilder, Musik und Videos). Apps erreichen die Dateien darin nur mit den Berechtigungen von Android, über seinen Medienspeicher und die Dateiauswahl. Ausgeschaltet bleiben die Dateien im Ordner des Desktops, und Android hat wieder seinen eigenen Ordner.</string>
     <string name="desktop_notifications_text">Die Benachrichtigungen von Apps erscheinen als Benachrichtigungen des Desktops.</string>
     <string name="splash_heading">Start von Android</string>
     <string name="splash_screen">Startbild</string>

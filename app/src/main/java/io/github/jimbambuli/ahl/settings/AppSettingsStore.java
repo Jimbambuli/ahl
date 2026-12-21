@@ -108,22 +108,22 @@ final class AppSettingsStore {
         put(starter, "background", on ? "1" : null);
     }
 
-    /** A shared folder of Android that can be the desktop's (Download, Documents). */
+    /** A shared folder of Android that can be the desktop's (Download, Documents, Pictures, Music, Movies). */
     static final class Folder {
-        final String key;        // the starter's setting: downloads, documents
+        final String key;        // the starter's setting: downloads, documents, pictures, music, videos
         final boolean on;        // the desktop's folder from the next start of Android
         final String shown;      // the desktop's folder Android shows now; null: its own
         final String desktop;    // the desktop's folder at Android's start; null: none
         Folder(String key, boolean on, String shown, String desktop) { this.key = key; this.on = on; this.shown = shown; this.desktop = desktop; }
     }
 
-    /** Download and Documents; null: not known (an older runtime, or not here). */
+    /** The folders the runtime offers (an older one only Download and Documents); null: not known (not here). */
     Folder[] folders(String starter) {
         Bundle b = call("get", starter, null);
         if (b == null || !b.containsKey("downloads")) return null;
-        Folder[] f = new Folder[2];
-        String[] keys = {"downloads", "documents"};
-        for (int i = 0; i < 2; i++)
+        String[] keys = b.containsKey("videos") ? new String[] {"downloads", "documents", "pictures", "music", "videos"} : new String[] {"downloads", "documents"};
+        Folder[] f = new Folder[keys.length];
+        for (int i = 0; i < keys.length; i++)
             f[i] = new Folder(keys[i], b.getString(keys[i]) == null, b.getString("shown_" + keys[i]), b.getString("desktop_" + keys[i]));
         return f;
     }

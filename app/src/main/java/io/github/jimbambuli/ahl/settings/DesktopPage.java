@@ -133,16 +133,15 @@ final class DesktopPage extends Page {
         });
     }
 
-    /** Download and Documents: each the desktop's folder or Android's own, switched for the next start of Android. */
+    /** Download, Documents, Pictures, Music and Movies: each the desktop's folder or Android's own, switched for the next start of Android. */
     private void showFolders(AppSettingsStore.Folder[] shared) {
         folders.removeAllViews();
         if (shared != null) for (AppSettingsStore.Folder f : shared) {
-            boolean downloads = f.key.equals("downloads");
             String now = f.shown != null ? a.getString(R.string.folders_now_desktop, f.shown) : a.getString(R.string.folders_now_own);
             boolean change = f.on != (f.shown != null) && (f.desktop != null || f.shown != null);
             if (change) now += "\n" + a.getString(f.on ? R.string.folders_next_desktop : R.string.folders_next_own);
             if (f.desktop == null && f.shown == null) now += "\n" + a.getString(R.string.folders_none);
-            MaterialSwitch sw = Ui.toggle(folders, a.getString(downloads ? R.string.folders_downloads : R.string.folders_documents), now, f.on,
+            MaterialSwitch sw = Ui.toggle(folders, a.getString(folderLabel(f.key)), now, f.on,
                     on -> MainActivity.config.execute(() -> {
                         a.settings.folder(a.getPackageName(), f.key, on);
                         a.ui.post(() -> {
@@ -151,7 +150,7 @@ final class DesktopPage extends Page {
                         });
                     }));
             View row = (View) sw.getParent();
-            row.setId(downloads ? R.id.folder_downloads : R.id.folder_documents);
+            row.setId(folderId(f.key));
             if (f.desktop == null && f.shown == null) {
                 row.setEnabled(false);
                 row.setClickable(false);
@@ -159,5 +158,25 @@ final class DesktopPage extends Page {
             }
         }
         Ui.note(folders, a.getString(R.string.folders_text));
+    }
+
+    private static int folderLabel(String key) {
+        switch (key) {
+            case "documents": return R.string.folders_documents;
+            case "pictures": return R.string.folders_pictures;
+            case "music": return R.string.folders_music;
+            case "videos": return R.string.folders_videos;
+            default: return R.string.folders_downloads;
+        }
+    }
+
+    private static int folderId(String key) {
+        switch (key) {
+            case "documents": return R.id.folder_documents;
+            case "pictures": return R.id.folder_pictures;
+            case "music": return R.id.folder_music;
+            case "videos": return R.id.folder_videos;
+            default: return R.id.folder_downloads;
+        }
     }
 }

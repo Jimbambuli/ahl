@@ -292,13 +292,16 @@
     <string name="folders">Gedeelde mappen</string>
     <string name="folders_downloads">Downloads</string>
     <string name="folders_documents">Documenten</string>
+    <string name="folders_pictures">Afbeeldingen</string>
+    <string name="folders_music">Muziek</string>
+    <string name="folders_videos">Video\'s</string>
     <string name="folders_now_desktop">Nu de map van het bureaublad %1$s</string>
     <string name="folders_now_own">Nu de eigen map van Android</string>
     <string name="folders_next_desktop">Vanaf de volgende start van Android: de map van het bureaublad</string>
     <string name="folders_next_own">Vanaf de volgende start van Android: de eigen map van Android</string>
     <string name="folders_none">Het bureaublad heeft zo\'n map niet.</string>
     <string name="folders_next_start">De wijziging geldt vanaf de volgende start van Android.</string>
-    <string name="folders_text">De mappen Download en Documents van Android kunnen die van het bureaublad zijn. Apps bereiken de bestanden alleen met de rechten van Android, via de mediaopslag en de bestandskiezer. Uitgeschakeld blijven de bestanden in de map van het bureaublad en heeft Android weer een eigen map.</string>
+    <string name="folders_text">De mappen Download, Documents, Pictures, Music en Movies van Android kunnen die van het bureaublad zijn (Downloads, Documenten, Afbeeldingen, Muziek, Video\'s). Apps bereiken de bestanden alleen met de rechten van Android, via de mediaopslag en de bestandskiezer. Uitgeschakeld blijven de bestanden in de map van het bureaublad en heeft Android weer een eigen map.</string>
     <string name="desktop_notifications_text">De meldingen van apps verschijnen als meldingen van het bureaublad.</string>
     <string name="splash_heading">Starten van Android</string>
     <string name="splash_screen">Opstartscherm</string>
