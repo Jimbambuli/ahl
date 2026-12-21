@@ -6,6 +6,7 @@ import android.content.pm.PackageInfo;
 import android.net.Uri;
 import android.provider.Settings;
 import android.text.format.DateUtils;
+import android.text.format.Formatter;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -170,7 +171,7 @@ final class AppDetailPage extends Page {
                 }
                 Ui.fact(storage, a.getString(R.string.app_storage), StoragePage.values(a, st.getAppBytes(), st.getDataBytes(),
                         st.getCacheBytes())).setId(R.id.app_storage_values);
-                Ui.row(storage, a.getString(R.string.app_clear_cache), android.text.format.Formatter.formatShortFileSize(a,
+                Ui.row(storage, a.getString(R.string.app_clear_cache), Formatter.formatShortFileSize(a,
                         st.getCacheBytes()), null, v -> {
                     a.message(a.getString(R.string.storage_clearing));
                     MainActivity.work.execute(() -> {

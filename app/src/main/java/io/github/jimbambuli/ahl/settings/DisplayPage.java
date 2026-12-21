@@ -2,6 +2,7 @@ package io.github.jimbambuli.ahl.settings;
 
 import android.content.Intent;
 import android.provider.Settings;
+import android.text.format.DateFormat;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
@@ -46,7 +47,7 @@ final class DisplayPage extends Page {
         String week = new java.text.DateFormatSymbols(l).getWeekdays()[java.util.Calendar.getInstance(l).getFirstDayOfWeek()];
         Ui.row(language, a.getString(R.string.display_language), a.getString(R.string.display_language_value,
                 l.getDisplayLanguage(l), l.getDisplayCountry(l)) + "\n"
-                + a.getString(android.text.format.DateFormat.is24HourFormat(a) ? R.string.display_clock24 : R.string.display_clock12) + " · "
+                + a.getString(DateFormat.is24HourFormat(a) ? R.string.display_clock24 : R.string.display_clock12) + " · "
                 + a.getString(R.string.display_week_start, week), null, null).setId(R.id.language_region);
         Ui.note(language, a.getString(R.string.display_language_hint));
         Ui.heading(column, R.string.window_bar);
