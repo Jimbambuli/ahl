@@ -58,6 +58,11 @@ public final class DesktopKeyguardRecovery extends Activity {
         code.setTypeface(android.graphics.Typeface.MONOSPACE);
         code.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14);   // the whole code in the field
         code.setFilters(new android.text.InputFilter[] {new android.text.InputFilter.AllCaps()});
+        code.addTextChangedListener(new android.text.TextWatcher() {   // a new try: the last answer goes
+            @Override public void beforeTextChanged(CharSequence t, int a, int b, int c) {}
+            @Override public void onTextChanged(CharSequence t, int a, int b, int c) { if (!asking && message != null) show("", false); }
+            @Override public void afterTextChanged(android.text.Editable e) {}
+        });
         code.setOnEditorActionListener((v, action, event) -> {
             boolean enter = event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER && event.getAction() == KeyEvent.ACTION_DOWN;
             if (action != EditorInfo.IME_ACTION_DONE && !enter) return false;
