@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-# lmkclient.py OUTDIR: a client of the world's lmkd in ActivityManagerService's place, for tests/hardware/lmkdpressure.sh
+# lmkclient.py OUTDIR: a client of the world's lmkd in ActivityManagerService's place, for tests/hardware/lmkdpressure.sh and tests/smoke/lmkdswap.sh
 # (beside the broker: world.sh, AHL_WORLD_IN). Processes of its own (100 MB each) registered with the oom adj of cached
 # apps (900 to 950), a previous app (700), a service (500), a perceptible (200) and a foreground app (0), and lmkd's kill
 # reports. One line each half second in OUTDIR/client.txt until OUTDIR/client-stop: seconds, MemAvailable, MemFree and
