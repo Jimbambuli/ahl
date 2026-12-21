@@ -575,9 +575,10 @@ struct WaylandFrameComposer::State {
     std::set<int32_t> pips;
     std::set<int32_t> fullscreens;   // the broker's "fullscreen ID": its window asks for fullscreen before its first commit
     std::map<int32_t, std::pair<int32_t, int32_t>> maxSizes;   // the broker's "maxsize ID W H" (display pixels): a fixed size
-    // the broker's "aspect ID RATIO BARS [W H]": a non-resizable app's aspect ratio, the world's bars above and below it (pixels)
-    // and its own size (pixels, where the task had it), for keepAspect
-    struct Aspect { double ratio = 0; int32_t bars = 0, ownW = 0, ownH = 0; };
+    // the broker's "aspect ID RATIO BARS": a non-resizable app's aspect ratio, the world's bars above and below it (pixels), and
+    // "ratio ID LO HI ORIENT BARS": limits of the window's ratio between the bars (width / height, 0: none; ORIENT 1 stays
+    // upright, 2 across), for keepAspect
+    struct Aspect { double ratio = 0, lo = 0, hi = 0; int32_t bars = 0, orient = 0; };
     std::map<int32_t, Aspect> aspects;
     void keepAspect(Task* t);
     // the windows' sessions of the desktop (xdg-session-management-v1), one per app (its app id): the desktop puts a window of
@@ -2567,29 +2568,39 @@ void State::resize(Task* t) {
     tell("resize %d %ld %ld", t->id, w, h);
 }
 
-// A non-resizable app's window keeps the app's aspect ratio where the desktop leaves its size to it (not maximized, tiled
-// or fullscreen: xdg-shell lets the window take less than asked, as mpv's keepaspect): of the size asked for (askedW, askedH)
-// the largest at which the app, scaled between the world's bars (WindowBar.fit), fills the window, or its own size (not
-// scaled, the bars over it) where that is larger. A game that runs only across stays across, no band beside it (owner's
-// decision 20.12.2026). Maximized, tiled or fullscreen the desktop's size stays, the app is scaled into it (mu held)
+// A window keeps what the app asks of its shape where the desktop leaves its size to it (not maximized, tiled or fullscreen:
+// xdg-shell lets the window take less than asked, as mpv's keepaspect): a non-resizable app's aspect ratio (of the size asked
+// for (askedW, askedH) the largest at which the app, scaled between the world's bars (WindowBar.fit), fills the window; a game
+// that runs only across stays across, no band beside it), a resizable app's limits (its manifest's aspect ratios, its fixed
+// orientation: upright stays higher than wide, across wider than high, the ratio between is free). Maximized, tiled or
+// fullscreen the desktop's size stays, the app is scaled into it with a margin (mu held)
 void State::keepAspect(Task* t) {
     auto it = aspects.find(t->id);
     if (it == aspects.end() || t->askedW <= 0 || t->askedH <= 0) return;
     const Aspect& a = it->second;
     const double bw = t->askedW * scale, bh = t->askedH * scale;
-    if (std::fabs(a.bars + bw / a.ratio - bh) < 1) return;   // (at the ratio to the pixel: a size it answered before)
-    double w = bw, h = a.bars + bw / a.ratio;
-    if (h > bh) h = bh, w = (bh - a.bars) * a.ratio;
-    // its own size where the box has room for it, until the scaled app is as wide (no window narrower than that while larger)
-    if (a.ownW > 0 && a.ownW <= std::lround(bw) && a.ownH <= std::lround(bh) && w < a.ownW) w = a.ownW, h = a.ownH;
-    auto m = minSizes.find(t->id);   // not below the task's minimal size (WindowManager's), at the ratio above it
-    if (m != minSizes.end() && w < m->second.first) w = m->second.first, h = a.bars + w / a.ratio;
-    if (m != minSizes.end() && h < m->second.second) h = m->second.second, w = (h - a.bars) * a.ratio;
+    double w = bw, h = bh;
+    auto m = minSizes.find(t->id);   // not below the task's minimal size (WindowManager's)
+    if (a.ratio > 0) {
+        if (std::fabs(a.bars + bw / a.ratio - bh) < 1) return;   // (at the ratio to the pixel: a size it answered before)
+        h = a.bars + bw / a.ratio;
+        if (h > bh) h = bh, w = (bh - a.bars) * a.ratio;
+        if (m != minSizes.end() && w < m->second.first) w = m->second.first, h = a.bars + w / a.ratio;
+        if (m != minSizes.end() && h < m->second.second) h = m->second.second, w = (h - a.bars) * a.ratio;
+    } else {
+        double ah = std::max(2.0, bh - a.bars);   // the app's height between the bars
+        if (a.hi > 0 && w > ah * a.hi) w = ah * a.hi;
+        if (a.lo > 0 && w < ah * a.lo) ah = w / a.lo;
+        if (a.orient == 1 && w >= ah) w = ah - 1;
+        if (a.orient == 2 && w <= ah) ah = w - 1;
+        h = ah + a.bars;
+        if (m != minSizes.end()) w = std::max<double>(w, m->second.first), h = std::max<double>(h, m->second.second);
+    }
     const int32_t lw = std::max(1, static_cast<int32_t>(std::floor(w / scale + 1e-3)));
     const int32_t lh = std::max(1, static_cast<int32_t>(std::floor(h / scale + 1e-3)));
     if (lw == t->askedW && lh == t->askedH) return;
     ALOGI("hwc3-wayland: task %d: %dx%d asked, %dx%d at the app's aspect ratio %.4f (bars %d px)", t->id, t->askedW, t->askedH,
-          lw, lh, a.ratio, a.bars);
+          lw, lh, static_cast<double>(lw * scale) / std::max(1.0, lh * scale - a.bars), a.bars);
     t->askedW = lw, t->askedH = lh;
 }
 
@@ -3581,13 +3592,17 @@ void State::taskLine(const std::string& line) {
         }
         return;
     }
-    double ratio = 0;
-    int32_t bars = 0;
-    if (sscanf(line.c_str(), "aspect %d %lf %d %d %d", &id, &ratio, &bars, &w, &h) >= 3 || sscanf(line.c_str(), "aspect %d -", &id) == 1) {
-        std::unique_lock l(mu);   // a non-resizable app's aspect ratio (keepAspect), "-": none
-        if (ratio > 0) aspects[id] = {ratio, bars, w > 0 && h > 0 ? w : 0, w > 0 && h > 0 ? h : 0}; else aspects.erase(id);
+    double ratio = 0, lo = 0, hi = 0;
+    int32_t bars = 0, orient = 0;
+    const bool fixedRatio = sscanf(line.c_str(), "aspect %d %lf %d", &id, &ratio, &bars) == 3;
+    const bool limits = !fixedRatio && sscanf(line.c_str(), "ratio %d %lf %lf %d %d", &id, &lo, &hi, &orient, &bars) == 5;
+    if (fixedRatio || limits || sscanf(line.c_str(), "aspect %d -", &id) == 1) {
+        std::unique_lock l(mu);   // an app's aspect ratio or its limits (keepAspect), "-": none
+        if (fixedRatio && ratio > 0) aspects[id] = {ratio, 0, 0, bars, 0};
+        else if (limits && (lo > 0 || hi > 0 || orient > 0)) aspects[id] = {0, lo, hi, bars, orient};
+        else aspects.erase(id);
         auto it = tasks.find(id);
-        if (it == tasks.end() || ratio <= 0) return;
+        if (it == tasks.end() || aspects.count(id) == 0) return;
         Task* t = it->second.get();   // the desktop's last size anew at the ratio and bars told now (while resized: with its answer)
         if (!t->configured || t->toplevel == nullptr || t->boxW <= 0 || t->maximized || t->fullscreen || t->tiled) return;
         t->askedW = t->boxW, t->askedH = t->boxH;

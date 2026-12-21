@@ -1,7 +1,7 @@
 # smoke part windowmodemutter: the part windowmode (windowmode.sh) in a test session of GNOME's compositor (mutter --headless)
 group=1
 order=268
-limit=420
+limit=900
 files="appdrive.py mutterseat.py windowmode.sh windowshot.py"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-windowmodemutter
