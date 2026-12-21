@@ -1,0 +1,11 @@
+# smoke part keymapmutter: the part keymap (keymap.sh) in a test session of GNOME's compositor (its remote desktop session's keyboard and pointer).
+# build sources it in its group in the order of `order`; part() runs it under guard (limit: its bound in s, default 300)
+group=1
+order=284
+limit=420
+files="keymap.sh mutterseat.py windowshot.py uinput.py"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-keymapmutter
+  if ! command -v mutter > /dev/null; then echo "keymapmutter FAILED (no mutter on this machine)"; failed keymapmutter; return; fi
+  if guard $O env AHL_TEST_COMPOSITOR=mutter bash $TREE/broker/keymap.sh $TREE $O > $O.txt 2>&1; then echo "keymapmutter ok $(( $(date +%s)-T0 )) s ($O)"; else echo "keymapmutter FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed keymapmutter; fi
+}
