@@ -57,6 +57,7 @@ EOM
 meminfo ok
 world_start --setenv AHL_TEST_MEMINFO $O/meminfo --setenv AHL_WORLD_IN "python3 -I /app/ahl/broker/lmkclient.py $O"
 for i in $(seq 200); do grep -qs registered $O/client.txt && break; sleep 0.1; done
+exec 9> $AHL_RUN/cmd.lock; flock -s 9   # a command's lock as box.sh am holds it: the broker stays while no app runs (ahl.DeviceLife)
 kills() { grep -c 'LMKD-KILL' $O/client.txt; }
 sleep 30; K0=$(kills)
 echo "before: kills $K0; $(tail -1 $O/client.txt)" >> $O/summary.txt
@@ -65,18 +66,18 @@ meminfo swapfull
 "${SC[@]}" timeout 400 python3 -I $HERE/lmkstall.py > $O/stall.txt 2>&1 & GP=$!
 for i in $(seq 90); do sleep 1; echo $i >> $O/wait.txt; [ $(grep -c 'LMKD-KILL cached' $O/client.txt) = 4 ] && break; done
 sleep 20; K1=$(kills); A1=$(grep ' alive ' $O/client.txt | tail -1 | sed 's/.* alive //')
-grep -a 'lowmemorykiller: Kill ' $L | sed 's/.*lowmemorykiller: //' > $O/kills-1.txt
+grep -a "lowmemorykiller: Kill 'python3'" $L | sed 's/.*lowmemorykiller: //' | head -4 > $O/kills-1.txt   # (the client's processes: the world's own cached apps go too)
 cp $O/client.txt $O/client-1.txt; cat $O/kills-1.txt >> $O/summary.txt; echo "alive after the first stall: $A1; psi $(tail -1 $O/client.txt | sed 's/.* psi \([0-9. ]*\) alive.*/\1/')" >> $O/summary.txt
 chk "no stall and the swap full: lmkd ended nothing (kills $K0)" "[ '$K0' = 0 ]"
 chk "the swap full, free memory below the min watermark, file pages for 16 GB: lmkd ended the four cached processes, the highest oom adj first" "[ \"\$(sed -n 's/.*LMKD-KILL \\([a-z0-9]*\\) .*/\\1/p' $O/client-1.txt | tr '\\n' ' ')\" = 'cached950 cached920 cached910 cached900 ' ]"
 chk "... each for the breached watermark, none for swap" "[ \$(grep -c . $O/kills-1.txt) = 4 ] && ! grep -qv 'watermark is breached' $O/kills-1.txt && ! grep -qi 'swap' $O/kills-1.txt"
-chk "... the previous app, the service, the perceptible and the foreground app live on for 20 s of stall" "[ '$A1' = previous700,service500,perceptible200,foreground0 ] && [ '$K1' = 4 ]"
+chk "... the previous app, the service, the perceptible and the foreground app live on for 20 s of stall" "[ '$A1' = previous700,service500,perceptible200,foreground0 ] && [ \$(grep -c 'LMKD-KILL \\(previous\\|service\\|perceptible\\|foreground\\)' $O/client-1.txt) = 0 ]"
 # the machine really out of memory: no file pages
 meminfo empty
 for i in $(seq 120); do sleep 1; echo $i >> $O/wait.txt; grep -q 'LMKD-KILL foreground' $O/client.txt && break; done
 kill $GP 2>/dev/null; wait $GP 2>/dev/null; pkill -f "$HERE/lmkstall.py" 2>/dev/null
 sleep 3; touch $O/client-stop; sleep 2
-grep -a 'lowmemorykiller: Kill ' $L | sed 's/.*lowmemorykiller: //' | tail -n +5 > $O/kills-2.txt; cat $O/kills-2.txt >> $O/summary.txt
+grep -a "lowmemorykiller: Kill 'python3'" $L | sed 's/.*lowmemorykiller: //' | tail -n +5 > $O/kills-2.txt; cat $O/kills-2.txt >> $O/summary.txt
 chk "no file pages left: lmkd ended the others too, the highest oom adj first (the previous app, the service, the perceptible, the foreground app)" "[ \"\$(sed -n 's/.*LMKD-KILL \\([a-z0-9]*\\) .*/\\1/p' $O/client.txt | tr '\\n' ' ')\" = 'cached950 cached920 cached910 cached900 previous700 service500 perceptible200 foreground0 ' ]"
 chk "... each for low swap" "[ \$(grep -c . $O/kills-2.txt) = 4 ] && ! grep -qvi 'swap is low\\|low on swap' $O/kills-2.txt"
 chk "the world lives on: lmkd, its client" "kill -0 $BW && grep -q ' end killcount 8 alive \$' $O/client.txt"
