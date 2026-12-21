@@ -69,7 +69,7 @@ details hello; texts; cp $O/texts.txt $O/texts-app.txt; shot app
 swtok() { texts; awk -v t="$1" 'f && $2 ~ /Switch$/ {print $3; exit} {x = $0; sub(/^[^ ]+ [^ ]+ (\[[^]]*\] )?/, "", x)} x == t {f = 1}' $O/texts.txt; }   # TITLE: its switch's [x] [o] [x-] [o-]
 fact() { awk -v t="$1" 'f {sub(/^[^ ]+ [^ ]+ /, ""); print; exit} {x = $0; sub(/^[^ ]+ [^ ]+ /, "", x)} x == t {f = 1}' ${2:-$O/texts.txt}; }   # NAME [FILE]: the value under a fact's name
 note "app version $(fact Version $O/texts-app.txt)|target $(fact 'Target SDK' $O/texts-app.txt)|arch $(fact Architecture $O/texts-app.txt)|status $(fact Status $O/texts-app.txt)|last $(fact 'Last started' $O/texts-app.txt)"
-taprow MaterialButton#1
+taprow app_start
 for i in $(seq 50); do [ "$(top)" = $H0 ] && break; sleep 0.2; done; note "start: $(top)"
 start back $P/.MainActivity; sleep 2; waitview shown_app 5 || details hello; sleep 1; texts; note "after start status $(fact Status)|last $(fact 'Last started')"
 setting() {   # NAME TAP-KIND LABEL PACKAGE KEY ON-VALUE: the choice, AppConfig's value, then back
@@ -174,7 +174,7 @@ dumpsys package $P 2> /dev/null | grep -m1 -o 'versionName=.*' | cut -d= -f2 > $
 world_stop
 
 st() { grep -qxF -- "$1" $O/steps.txt; }   # LINE: noted
-fv() { fact "$1" $O/texts-$2.txt; }        # NAME PAGE: a fact's value on a page
+fv() { grep -vE '^(page_[a-z]+|list_pane|head_version|page_title) ' $O/texts-$2.txt > $O/fv.txt; fact "$1" $O/fv.txt; }   # NAME PAGE: a fact's value on a page (not the list of pages)
 stperf() { fact Perftest $O/texts-st-storage.txt | sed 's/App //; s/Data //; s/Cache //'; }   # Perftest's row on the page Storage as Performance writes it
 SV=$(cat $O/settings-version.txt); RT=$(prop ro.ahl.build.runtime); RT=${RT:-unknown}
 chk "the head: AHL's version ($SV)" "grep -qx 'head_version MaterialTextView Version $SV' $O/texts-head.txt"
@@ -197,7 +197,7 @@ chk "Input: Back with a swipe on and off (the starter's backswipe)" "st 'back sw
 chk "Input: Back's shortcut: a key pressed in the question is the shortcut, shown on the row; Remove: none" "st 'back key F9' && st 'back key shown Keyboard shortcut for Back|F9|' && st 'back key removed'"
 chk "Display: the dark theme as the world has it ($(head -c 40 $O/night.txt))" "grep -q 'Night mode: no' $O/night.txt && [ \"\$(fv 'Dark theme' display)\" = Light ]"
 chk "Display: the density as the world has it ($(grep -o 'Override density: [0-9]*' $O/density.txt))" "fv 'Text and display size' display | grep -q \"^\$(grep -o 'Override density: [0-9]*' $O/density.txt | cut -d' ' -f3) dpi, from the desktop\""
-chk "Display: the language and region (C.UTF-8: English, United States)" "fv 'Language and region' display | grep -q '^From the desktop (English, United States)'"
+chk "Display: the language and region (C.UTF-8: English, United States)" "grep -q '^language_region TextView From the desktop (English, United States)' $O/texts-display.txt"
 chk "Display: the window bar of all apps (the starter's bar)" "st 'bar all back' && st 'bar all system'"
 chk "Devices: Wi-Fi, the connection and Bluetooth as the world has them" "grep -q 'Wifi is enabled' $O/wifi.txt && [ \"\$(fv Wi‑Fi devices)\" = On ] && grep -q 'ni{ETHERNET CONNECTED' $O/connectivity.txt && [ \"\$(fv Connection devices)\" = \"Ethernet (the desktop's connection)\" ] && grep -q 'enabled: false' $O/bluetooth.txt && grep -qx 'shown_devices TextView Off (no adapter, or switched off)' $O/texts-devices.txt"
 NC=$(sed -n 's/^Number of camera devices: //p' $O/camera.txt)
@@ -223,7 +223,7 @@ chk "Performance: perftest's values in their form (frames, memory, processor, st
 chk "Performance: the app's storage as the page Storage has it ($(fv 'Storage (app, data, cache)' pf-performance); $(stperf))" "[ \"\$(fv 'Storage (app, data, cache)' pf-performance)\" = \"\$(stperf)\" ]"
 chk "Troubleshooting: AHL's runtime ($RT) and Android's version as the tree's build has them" "[ \"\$(fv AHL tr-troubleshooting)\" = '$RT' ] && fv AOSP tr-troubleshooting | grep -q \"^Android $(prop ro.build.version.release) (API $(prop ro.build.version.sdk)), \""
 chk "Troubleshooting: the HALs as the system lists them (audio, camera), the sound's modules (default)" "fv 'Active HALs' tr-troubleshooting | grep -q 'android.hardware.audio.core.IModule.*android.hardware.camera.provider.ICameraProvider' && fv 'Graphics and sound' tr-troubleshooting | grep -q 'Sound: default'"
-NF=$(grep -c '^feature:[a-z]' $O/features.txt)
+NF=$(grep -c '^feature:android' $O/features.txt)
 chk "Troubleshooting: the features ($NF) as the package manager has them" "fv Features tr-troubleshooting | grep -q '^$NF: '"
 chk "Troubleshooting: the log's filter (perftest): only lines with it" "grep -qE '^log filtered [1-9][0-9]* lines, 0 without\$' $O/steps.txt"
 chk "Troubleshooting: the error report of AHL saved through the desktop's file dialog (ahl-debug/1, the world without an app)" "[ -n '$Z' ] && grep -q '\"format\": \"ahl-debug/1\"' $O/report/*/manifest.json"
