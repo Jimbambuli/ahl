@@ -374,6 +374,10 @@ n=$(sed -n 's/^version \([0-9]*\)$/\1/p' $V/gles)
 grep -qx 'aep 1' $V/gles && { mkdir -p $WP/product/etc/permissions
   printf '<permissions>\n    <feature name="android.hardware.opengles.aep" />\n</permissions>\n' > $WP/product/etc/permissions/android.hardware.opengles.aep.xml; }
 log "gles: $(tr '\n' ';' < $V/gles) ro.opengles.version $(env -i /system/bin/getprop ro.opengles.version)"
+# the reader (AHL 8.3 §15, box.sh reader): a read-only descriptor the broker hands to an app of another uid group stays read
+# only; the broker asks it (AHL_READER) and puts a copy too big for a memfd in AHL_READER_COPIES. It ends with this sandbox
+mkdir -p ${AHL_VIEW}reader ${AHL_VIEW}copies; export AHL_READER=${AHL_VIEW}reader/sock AHL_READER_COPIES=${AHL_VIEW}copies
+bash $B/box.sh reader $AHL_READER >> $AHL_LOG/reader.log 2>&1 < /dev/null &
 # The broker's process alone holds the lock AHL_RUN/alive.lock (its fd 6; the processes it starts do not inherit it), as long
 # as it lives: its sockets stay behind when it crashes, and this sandbox takes a while to end then (below). A command of that
 # time sees that no broker serves, waits for the end and starts the next one (ahl start_broker).

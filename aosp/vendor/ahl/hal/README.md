@@ -454,6 +454,26 @@ right below it: listing, reading and running a program of it are refused (EACCES
 `access` and `readlink` of a name in `/usr` are not covered (Landlock has no right for them); without Landlock ABI 2 an app
 reaches `/usr` as before. `/run/host/fonts` (the host's fonts, SF1) stays, as before.
 
+## A descriptor handed over read only: the reader (AHL 8.3 §15, round R78)
+
+| A device | Here |
+|---|---|
+| a read-only descriptor of another app's file (MediaStore `"r"`, a FileProvider, SAF) cannot be opened again for writing by `/proc/self/fd/N`, nor its mode, times or xattrs changed: the file is another uid's (DAC, SELinux), or FUSE asks MediaProvider again | every process of the world has the desktop user's uid, so the file is the receiver's own to the kernel. The broker hands such a descriptor to an app of another uid group only as the **reader's** descriptor of the same file (`box.sh reader`, `broker/jni/reader.c`: a sub-sandbox whose views of the shared storage, the desktop's folders in it, the apps' data, the registry and the device world are read only; no network, no app code), whose mount refuses every change (EROFS); or, where the reader has no view (a file of the broker's `/data`, a deleted file), as a private copy sealed for writing (a memfd up to 64 MiB, above a file of the copies' directory the reader opens). Never the original: where neither works, the transaction or reply fails |
+
+The rule is at the one place where the broker writes descriptors for a session (`frameworks-native-0051`, the filter in
+`aosp/vendor/ahl/rpc/RpcLoader.cpp`): a regular file opened read only (or `O_PATH`) for a process of an app sandbox, whose sender
+is not of its uid group (the caller of a forwarded call, the target of its reply; the broker's own descriptors count as
+another's). Unchanged: descriptors opened for writing, those whose mount is read only already, memfds sealed for writing
+(SharedMemory after `setProtect(PROT_READ)`), sockets, pipes, dma-bufs, fences, and descriptors for native services and the
+system's packages. AHL decides nothing about who may read what: that was the sender's (MediaProvider's, the provider app's).
+Checked by parts pidns (MediaStore, another app's provider), files (another app's picture, the desktop's), sysserv (the font
+map, the reader serving) and the Flatpak case pidns, with one routine in the receiving app (`tests/apps/rofd`).
+
+Named deviations: the descriptor's offset starts at 0 and `readlink` of it names the reader's view or `memfd:ahl-copy`; an app
+cannot write through a read-only descriptor of its own media file either (a device's FUSE asks MediaProvider again); a copy
+costs its size once, the reader about 10 µs per descriptor. Not covered: pipes (their other end may be opened again), a
+descriptor two apps with INTERNET pass each other over an abstract socket, a descriptor handed over for writing only.
+
 ## Windows as on a desktop of Android, sound per app (round R52, 20.12.2026)
 
 - An app that is not resizable (resizeableActivity false, a fixed orientation: a game as Unity builds one) is a window of the

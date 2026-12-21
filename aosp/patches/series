@@ -109,3 +109,4 @@ frameworks/base frameworks-base-0045-size-compatibility-scales-up-a-freeform-win
 frameworks/native frameworks-native-0050-compositionengine-a-layer-is-covered-by-its-own-task-only.diff
 frameworks/base frameworks-base-0046-size-compatibility-keeps-a-floating-task-s-app-below-its-caption.diff
 build/soong build-soong-0001-boot-image-uncompressed-on-the-device.diff
+frameworks/native frameworks-native-0051-rpc-a-filter-of-the-descriptors-a-session-sends.diff

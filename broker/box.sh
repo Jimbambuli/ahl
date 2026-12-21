@@ -6,13 +6,14 @@
 #   box.sh hal SOCK UID PROGRAM ARG...   a native process of the Android world (ahl.Hals), see below
 #   box.sh appzygote PACKAGE UID SOCK    an app's sandbox with AOSP's zygote (ahl.SystemZygote), see below
 #   box.sh am [cmd] COMMAND...           the shell client (ahl.Shell), uid 2000, only the shell's socket, see below
+#   box.sh reader SOCK                   the reader (device-world.sh), read-only views of the storage and the apps' data, see below
 # env: AHL_TREE (the tree, default: the directory above this script), AHL_B (broker component, default: this script's), AHL_N (native component: libahl_pipewire, ahl_vaapi, ahl_camera, ahl_sensors, ahl_bluetooth, ahl_location, ahl_modem, ahl_fprint),
 #   AHL_RUN or AHL_HOME (the data directory, layout.sh), AHL_PIPEWIRE (the desktop's PipeWire for the audio HAL and the camera helper)
 set -e; [ -n "$AHL_BOX_TRACE" ] && set -x   # AHL_BOX_TRACE=1: every role traced into its log (debugging)
 role=$1; shift; IN= FP= ARGS=("$@")
 if [ -f /.flatpak-info ]; then FP=1 W=/app/ahl
   export AHL_TREE=${AHL_TREE:-$W} AHL_B=${AHL_B:-$W/broker} AHL_N=${AHL_N:-$W/own}
-  case $role in am-in|hal-in|appzygote-in) role=${role%-in}; IN=1;; esac   # the same roles inside their sub-sandbox
+  case $role in am-in|hal-in|appzygote-in|reader-in) role=${role%-in}; IN=1;; esac   # the same roles inside their sub-sandbox
 fi
 export AHL_B=${AHL_B:-$(cd "$(dirname "$0")" && pwd)}
 . $AHL_B/layout.sh; [ -n "$AHL_RUN$AHL_HOME" ] || export AHL_HOME=$(ahl_home)
@@ -489,6 +490,39 @@ if [ "$role" = appzygote ]; then
     "${sm[@]}" --bind-try $DW/socket/logdw /dev/socket/logdw ${AHL_APP_SMAPS:+--bind-try $AHL_APP_SMAPS /dev/socket/ahl_smaps} ${AHL_APP_LOGDR:+--bind-try $AHL_APP_LOGDR /dev/socket/logdr} ${AHL_APP_JDWP:+--bind-try $AHL_APP_JDWP /dev/socket/jdwp-control} --bind ${AHL_VIEW}venus-app-$uid/vtest /dev/socket/venus "${dns[@]}" "${iso[@]}" "${st[@]}" \
     --chdir / --clearenv --setenv PATH $DP "${NE[@]}" --setenv LD_PRELOAD $pl "${ap[@]}" \
     --setenv AHL_ZYGOTE_SOCKETS 1 --setenv AHL_SYS $SY ${AHL_WEBVIEW_ADDRESS:+--setenv AHL_WEBVIEW_ADDRESS $AHL_WEBVIEW_ADDRESS} --setenv AHL_STORE_FD $SF ${AHL_APP_SHARED:+--setenv AHL_UIDS 1} ${AHL_BOOT_IMAGE:+--setenv AHL_BOOT_IMAGE $AHL_BOOT_IMAGE} /system/bin/app_process64 -Xzygote "${BO[@]}" /system/bin --zygote --socket-name=zygote "${LP[@]}" < /dev/null > /dev/null 2>&1
+fi
+# box.sh reader SOCK   the reader (AHL 8.3 §15, jni/reader.c), one per world, of the platform: a read-only descriptor of a
+# regular file that the broker hands to an app of another uid group (MediaStore "r", a FileProvider, a file of the broker) is
+# the reader's descriptor of the same file, opened in its view, which is read only: written, truncated, chmod, utimes or
+# setxattr through it or a new open of /proc/self/fd/N, the kernel refuses (EROFS). It serves the broker alone (libahl_d_rt
+# fdFilter) on SOCK, opens only below its roots and only the file of the descriptor that comes with a request. Its roots,
+# read only: the shared storage, the desktop's folders shown in it (AHL_FOLDERS), the apps' data, the registry, the device
+# world and the broker's directory of copies (AHL_READER_COPIES: a copy above the memfd limit); not the world's /data, which
+# has the keys. Natively also by the paths an app's or the system's sandbox has (/storage/emulated, /data/data/PKG,
+# /data/user_de/0/PKG). No network, nothing else of the user, no app code. A Flatpak's sub-sandbox runs this role again
+# (reader-in).
+if [ "$role" = reader ]; then
+  sock=$1; RO=($(readlink -f $AHL_STORE) $(readlink -f $AHL_APPS) $(readlink -f $AHL_REG) $(readlink -f $AHL_READER_COPIES)); FD=()
+  IFS=: read -r -a fl <<< "$AHL_FOLDERS"; for f in "${fl[@]}"; do [ -d "${f#*=}" ] && FD+=("${f#*=}"); done
+  AL=(/storage/emulated=${RO[0]} /data/data=${RO[1]}=ce /data/user_de/0=${RO[1]}=de)
+  if [ -n "$IN" ]; then
+    echo >&200   # it began (spawn --retry); it ends with the broker's world (box.sh hal)
+    trap 'kill -KILL -1 2> /dev/null' EXIT INT TERM HUP
+    $B/reader $sock "${RO[@]}" "${FD[@]}" $DV "${AL[@]}" 200>&- &
+    read -r -u 200 2> /dev/null &
+    wait -n; exit
+  fi
+  if [ -n "$FP" ]; then
+    fs=(--sandbox --watch-bus --no-network --forward-fd=200 $(ahl_expose ${sock%/*}))
+    for d in "${RO[@]}"; do fs+=($(ahl_expose -ro $d)); done
+    for f in "${FD[@]}"; do fs+=("--sandbox-expose-path-ro=$f"); done
+    for v in $(compgen -e | grep '^AHL_'); do fs+=("--env=$v=${!v}"); done
+    exec $B/spawn - - --retry flatpak-spawn "${fs[@]}" /bin/bash $B/box.sh reader-in "${ARGS[@]}"
+  fi
+  rb=(); for d in "${RO[@]}" "${FD[@]}" $DV; do rb+=(--ro-bind "$d" "$d"); done
+  exec bwrap --die-with-parent --new-session --unshare-all --cap-drop ALL --ro-bind /usr /usr --symlink usr/lib /lib \
+    --symlink usr/lib64 /lib64 --symlink usr/bin /bin --proc /proc --dev /dev --ro-bind $B $B "${rb[@]}" --bind ${sock%/*} ${sock%/*} \
+    $B/reader $sock "${RO[@]}" "${FD[@]}" $DV "${AL[@]}"
 fi
 # box.sh am [cmd] COMMAND...   the shell client (ahl.Shell, AHL draft 7.2 §4): app_process64 of the device world with
 # broker.dex, in a sandbox of its own with the device's layout as a native service has it (/system, /vendor, /apex, the

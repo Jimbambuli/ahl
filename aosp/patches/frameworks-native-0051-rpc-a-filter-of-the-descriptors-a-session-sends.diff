@@ -1,0 +1,187 @@
+libbinder: a filter of the descriptors an RPC session sends to its peer
+
+A process that forwards the calls of other processes (the broker) hands on
+their descriptors. setFileDescriptorFilter lets it decide how each one reaches
+the peer of a session with a caller identity: the same, another one, or none,
+and then the transaction or reply fails as a whole, as the kernel's binder
+fails one it cannot deliver. A forwarded call and its reply name whose
+descriptors they carry: the caller, and the target.
+
+diff --git a/libs/binder/RpcState.cpp b/libs/binder/RpcState.cpp
+index c69f037..840ae30 100644
+--- a/libs/binder/RpcState.cpp
++++ b/libs/binder/RpcState.cpp
+@@ -200,13 +200,50 @@ namespace {
+ constexpr uint32_t kForwardedCallerMagic = 0x63676577;
+ std::atomic<bool> gForwardForeignBinders = false;
+ std::atomic<pid_t (*)(pid_t, pid_t)> gForwardedPidMapper = nullptr;
++std::atomic<int (*)(int, pid_t, uid_t, pid_t, uid_t)> gFileDescriptorFilter = nullptr;
+ // set by a forwarder for the one transaction it sends
+ struct ForwardedCaller {
+     bool set = false;
+     uid_t uid = 0;
+     pid_t pid = 0;
++    pid_t senderPid = 0; // the caller's pid as this process sees it: whose descriptors they are
+ };
+ thread_local ForwardedCaller tForwardedCaller;
++// set by a forwarder for the reply it returns: the target whose descriptors it holds
++struct ForwardedReply {
++    const IBinder* forwarder = nullptr;
++    pid_t pid = 0;
++    uid_t uid = 0;
++};
++thread_local ForwardedReply tForwardedReply;
++
++using Fds = std::vector<std::variant<unique_fd, borrowed_fd>>;
++// The descriptors fds as the session's peer gets them (setFileDescriptorFilter): *sent is fds or filtered
++status_t fdsForPeer(const sp<RpcSession>& session, const Fds* fds, pid_t senderPid, uid_t senderUid,
++                    Fds* filtered, const Fds** sent) {
++    *sent = fds;
++    auto filter = gFileDescriptorFilter.load();
++    pid_t pid;
++    uid_t uid;
++    if (filter == nullptr || fds == nullptr || fds->empty() || !session->getCallerIdentity(&pid, &uid)) {
++        return OK;
++    }
++    for (const auto& v : *fds) {
++        const int fd = std::visit([](const auto& f) { return f.get(); }, v);
++        const int r = filter(fd, pid, uid, senderPid, senderUid);
++        if (r < 0) {
++            ALOGE("Descriptor %d not handed to pid %d (uid %d): %s", fd, pid, uid, strerror(-r));
++            return PERMISSION_DENIED;
++        }
++        if (r == fd) {
++            filtered->emplace_back(borrowed_fd(fd));
++        } else {
++            filtered->emplace_back(unique_fd(r));
++        }
++    }
++    *sent = filtered;
++    return OK;
++}
+ 
+ // Attaches the thread to the Java VM while it lives, if it is not attached.
+ class JavaVmThread {
+@@ -291,11 +328,15 @@ protected:
+             }
+         }
+         const ForwardedCaller saved = tForwardedCaller;
+-        tForwardedCaller = {true, ipc->getCallingUid(), pid};
++        tForwardedCaller = {true, ipc->getCallingUid(), pid, ipc->getCallingPid()};
+         Parcel r;
+         status_t st = mTarget->transact(code, d, &r, flags);
+         tForwardedCaller = saved;
+         if (st != OK || (flags & IBinder::FLAG_ONEWAY) || reply == nullptr) return st;
++        tForwardedReply = {this, 0, 0};
++        if (sp<RpcSession> s = mTargetSession.promote(); s != nullptr) {
++            s->getCallerIdentity(&tForwardedReply.pid, &tForwardedReply.uid);
++        }
+         return reply->appendFrom(&r, 0, r.dataSize());
+     }
+ 
+@@ -315,6 +356,10 @@ void RpcSession::setForwardedPidMapper(pid_t (*mapper)(pid_t callerPid, pid_t re
+     gForwardedPidMapper.store(mapper);
+ }
+ 
++void RpcSession::setFileDescriptorFilter(int (*filter)(int, pid_t, uid_t, pid_t, uid_t)) {
++    gFileDescriptorFilter.store(filter);
++}
++
+ sp<IBinder> RpcState::binderForSession(const sp<RpcSession>& session, const sp<IBinder>& binder) {
+     if (binder == nullptr || !gForwardForeignBinders.load()) return binder;
+     sp<RpcForwarder> created, dead; // handled after the unlock
+@@ -1023,6 +1068,15 @@ status_t RpcState::transactInternal(const sp<RpcSession::RpcConnection>& connect
+         return FAILED_TRANSACTION;
+     }
+ 
++    Fds filteredFds;
++    const Fds* sentFds;
++    if (status_t st = fdsForPeer(session, rpcFields->mImpl ? &rpcFields->mImpl->mFds : nullptr,
++                                 tForwardedCaller.set ? tForwardedCaller.senderPid : 0,
++                                 tForwardedCaller.set ? tForwardedCaller.uid : 0, &filteredFds, &sentFds);
++        st != OK) {
++        return st;
++    }
++
+     // At this point, all errors imply a protocol break and the transaction must be shut
+     // down to avoid leaks. Any errors before this point while constructing this Parcel
+     // can be ignored.
+@@ -1104,7 +1158,7 @@ status_t RpcState::transactInternal(const sp<RpcSession::RpcConnection>& connect
+         };
+     }
+     if (status_t status = rpcSend(connection, session, "transaction", iovs, countof(iovs), altPoll,
+-                                  rpcFields->mImpl ? &rpcFields->mImpl->mFds : nullptr);
++                                  sentFds);
+         status != OK) {
+         // rpcSend calls shutdownAndWait, so all refcounts should be reset. If we ever tolerate
+         // errors here, then we may need to undo the binder-sent counts for the transaction as
+@@ -1535,6 +1589,8 @@ processTransactInternalTailCall:
+ 
+     Parcel reply;
+     reply.markForRpc(session);
++    pid_t replySenderPid = 0; // whose descriptors the reply holds: a forwarder's target, else this process
++    uid_t replySenderUid = 0;
+ 
+     if (replyStatus == OK) {
+         Span<const uint8_t> parcelSpan = {transaction->data,
+@@ -1599,7 +1655,13 @@ processTransactInternalTailCall:
+                 const int64_t origWorkSource = ipc->clearCallingWorkSource();
+                 ipc->setLastTransactionBinderFlags(static_cast<int32_t>(transaction->flags));
+ #endif // BINDER_WITH_KERNEL_IPC
++                tForwardedReply = {};
+                 replyStatus = target->transact(transaction->code, data, &reply, transaction->flags);
++                if (tForwardedReply.forwarder == target.get()) {
++                    replySenderPid = tForwardedReply.pid;
++                    replySenderUid = tForwardedReply.uid;
++                }
++                tForwardedReply = {};
+ #ifdef BINDER_WITH_KERNEL_IPC
+                 if (forwarded) IPCThreadState::self()->restoreRpcCallingIdentity(origIdentity, origSid);
+                 ipc->setStrictModePolicy(origStrictModePolicy);
+@@ -1752,6 +1814,17 @@ processTransactInternalTailCall:
+     Span<const uint32_t> objectTableSpan = Span<const uint32_t>{rpcFields->mObjectPositions.data(),
+                                                                 rpcFields->mObjectPositions.size()};
+ 
++    Fds filteredFds;
++    const Fds* sentFds;
++    if (fdsForPeer(session, rpcFields->mImpl ? &rpcFields->mImpl->mFds : nullptr, replySenderPid,
++                   replySenderUid, &filteredFds, &sentFds) != OK) {
++        // as the kernel's binder: a reply that cannot be delivered fails, none of it arrives
++        reply.setDataSize(0);
++        objectTableSpan.clear();
++        sentFds = nullptr;
++        replyStatus = FAILED_TRANSACTION;
++    }
++
+     uint32_t bodySize;
+     while (true) {
+         LOG_ALWAYS_FATAL_IF(__builtin_add_overflow(rpcReplyWireSize, reply.dataSize(), &bodySize) ||
+@@ -1799,8 +1872,7 @@ processTransactInternalTailCall:
+             {const_cast<uint8_t*>(reply.data()), reply.dataSize()},
+             objectTableSpan.toIovec(),
+     };
+-    return rpcSend(connection, session, "reply", iovs, countof(iovs), std::nullopt,
+-                   rpcFields->mImpl ? &rpcFields->mImpl->mFds : nullptr);
++    return rpcSend(connection, session, "reply", iovs, countof(iovs), std::nullopt, sentFds);
+ }
+ 
+ // THIS FUNCTION MUST SHUTDOWN IF IT ERRORS, ACCORDING TO processCommand.
+diff --git a/libs/binder/include/binder/RpcSession.h b/libs/binder/include/binder/RpcSession.h
+index 3a2eff6..dd2c90d 100644
+--- a/libs/binder/include/binder/RpcSession.h
++++ b/libs/binder/include/binder/RpcSession.h
+@@ -153,6 +153,14 @@ public:
+      * Process-wide: forwarded calls carry the pid mapper(callerPid, receiverPid), else 0.
+      */
+     LIBBINDER_EXPORTED static void setForwardedPidMapper(pid_t (*mapper)(pid_t callerPid, pid_t receiverPid));
++    /**
++     * Process-wide: each descriptor sent to the peer of a session with a caller identity (the
++     * receiver) goes as filter returns it: fd itself, a new descriptor (the session owns it) or
++     * -errno, then nothing of the transaction or reply is sent. sender: whose descriptor it is,
++     * the caller of a forwarded call or the target of its reply; pid 0 where this process sends it.
++     */
++    LIBBINDER_EXPORTED static void setFileDescriptorFilter(int (*filter)(int fd, pid_t receiverPid, uid_t receiverUid,
++                                                                         pid_t senderPid, uid_t senderUid));
+     /**
+      * Transactions on this session may carry a forwarded caller identity. Only for trusted peers.
+      */
