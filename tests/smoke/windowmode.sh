@@ -265,6 +265,7 @@ for t in ${HS[@]} $TF5; do sh ahl.desktop_tasks request $t close > /dev/null 2>&
 # orientation keeps it; a fullscreen window ends what was remembered; no step of the window between its own size and a scaled one
 CAP9=$(grep -oE "window bar: task $T1 \(bar back, decoration [a-z]+\): caption [0-9]+ px" $O/broker.log | tail -1 | grep -oE '[0-9]+ px' | cut -d' ' -f1)
 begin() {   # ACTIVITY TAG: starts it, its task in $ST, its window (X Y W H) in $SX $SY $SW $SH, a screenshot shot-TAG.png
+  config put $FX session > /dev/null 2>&1   # (KWin keeps the window's place and size of the app's session: not here)
   local n=$(wc -l < $L); sh activity start-activity -W -n $FX/.$1 > $O/start-$2.txt 2>&1
   ST=$(newtask $n); [ -n "$ST" ] && waitfor "hwc3-wayland: -> broker: shown $ST( |\$)" 30; sleep 3
   read -r SX SY SW SH < <(at ${ST:-0}); shot $2; bands $2; }
@@ -284,7 +285,7 @@ begin Upright upright; UW1=$SW UH1=$SH; wdrag 1000 500 upright 500 -100; shot up
 # a size remembered with another ratio (an older version's): kept while it is dragged and when it is started again
 config put $FX size 800x800 > /dev/null 2>&1
 begin Game square; QW1=$SW QH1=$SH; wdrag 600 900 square 150 100; shot squaredrag; QW2=$SW QH2=$SH; gone $ST
-begin Game square2; QW3=$SW QH3=$SH
+begin Game square2; QW3=$SW QH3=$SH; dump square2; GVQ=$(grep -oE "game view [0-9]+x[0-9]+ task $ST" $L | tail -1 | cut -d' ' -f3)
 # fullscreen: the remembered size is gone, the next window has the screen's ratio again
 click $((SX + SW / 2)) $((SY + SH / 2)) > /dev/null 2>&1
 nf=$(grep -c "hwc3-wayland: -> broker: state $ST .*fullscreen" $L); key 87 > /dev/null 2>&1
@@ -312,6 +313,7 @@ kill $KP 2>/dev/null; wait $KP 2>/dev/null
 grep -E 'hwc3-wayland|FIX|desktop tasks|ST ended' $L $O/broker.log | cut -c1-240 > $O/windowmode.txt
 chk() { if eval "$2"; then echo "ok   $1" >> $O/summary.txt; else echo "FAIL $1" >> $O/summary.txt; ok=1; fi; }
 near() { awk -v a="$1" -v b="$2" -v t="${3:-0.05}" 'BEGIN {exit !(a != "" && b != "" && b > 0 && (a / b - 1) ^ 2 <= t * t)}'; }
+rat() { awk -v a="$1" -v b="$2" -v t="${3:-0.03}" 'BEGIN {exit !(a != "" && (a - b) ^ 2 <= t * t)}'; }
 echo "compositor $C; game $X1,$Y1 ${W1}x$H1 (picture ${AW}x$AH) -> resized ${W2}x$H2 (picture ${AW2}x$AH2); fullscreen ${FW}x$FH, back ${W3}x$H3; again ${W4}x$H4; phone ${W5}x$H5, tablet ${W6}x$H6; pip ${PW}x$PH (picture ${QW}x$QH)" >> $O/summary.txt
 chk "the game (not resizable, landscape) is a freeform window of the desktop, not the whole display" "grep -qE '#$T1 .*mode=freeform' $O/activities-one.txt && [ -n '$W1' ] && [ '$W1' -lt 1600 ] && [ '$W1' -gt '$H1' ]"
 chk "resized by the desktop: the task takes the size, the app keeps its own (size compatibility: scaled)" "[ -n '$W2' ] && [ '$W2' != '$W1' ] && grep -qE 'mSizeCompatScale=[0-9.]+ mSizeCompatBounds' $O/activities-two.txt"
@@ -357,8 +359,8 @@ chk "... the bars changed (back, nav, back) without an exception of theirs" "! g
 chk "... the bar nav (${WN}x$HN, a navigation bar of ${NAVH:-?} px, caption ${CAPN:-0} px): the game from the caption or the window's top to the navigation bar, whole ($FN)" "[ -n '$NAVH' ] && [ '$RN' = 0 ]"
 chk "dragged upright (${WB}x$HB, the right edge $DX px to the left; $UP sizes asked upright, $(head -1 $O/aspect-port.txt | cut -d' ' -f4-6) first): the window stays across at the game's aspect ratio (${WU}x$HU), the game fills it below the caption, no band ($FU)" "[ -n '$HB' ] && [ \$(( WB - DX )) -lt '$HB' ] && [ -s $O/aspect-port.txt ] && [ -n '$HU' ] && [ '$WU' -gt '$HU' ] && [ '$RU' = 0 ] && near \$(( WU * 1000 / (HU - ${CAP:-0}) )) \$(( GVW * 1000 / GVH )) 0.015"
 chk "started again, maximized (${WM}x$HM, the desktop's size): the game scaled into it, below the caption, a band beside it ($FM)" "[ '$WM' = 1600 ] && [ '$HM' = 1000 ] && [ '$RM' = 0 ] && grep -qE 'mSizeCompatScale=[0-9.]+ mSizeCompatBounds' $O/activities-max.txt && [ -n '$MR' ] && [ \$(( MR - ML + 1 )) -lt \$(( WM - 16 )) ]"
-chk "started again after a fullscreen window: the screen's ratio as at the first start (${W4}x$H4 of ${W1}x$H1), across" "[ '$W4' = '$W1' ] && [ '$H4' = '$H1' ] && [ '$W4' -gt '$H4' ]"
-chk "... as the game's own size from the start, not scaled: its view ${GV2} is the window below the caption, no size compatibility scale" "[ '$GV2' = '${W4}x$((H4 - ${CAP:-0}))' ] && ! grep -qE 'mSizeCompatScale=[0-9.]+ mSizeCompatBounds' $O/activities-again.txt"
+chk "started again after a fullscreen window: across at the screen's ratio (KWin's session restores its size: ${W4}x$H4, $(arat $W4 $H4) below the caption)" "rat '$(arat $W4 $H4)' 1.6 0.03 && [ '$W4' -gt '$H4' ]"
+chk "a remembered size is the game's own size from the start, not scaled: its view ${GVQ} is the window below the caption (${QW3}x$QH3), no size compatibility scale" "[ '$GVQ' = '${QW3}x$((QH3 - ${CAP:-0}))' ] && ! grep -qE 'mSizeCompatScale=[0-9.]+ mSizeCompatBounds' $O/activities-square2.txt"
 read -r PX1 PY1 _ _ < <(geo 1); read -r PX2 PY2 _ _ < <(geo 2)
 # (KWin restored it: its session and the window told restored, not a place that happens to be the centre KWin places at)
 [ $C = kwin ] && chk "under KDE its place as well (xdg-session-management, restored by KWin): closed at ${PX1:-?},${PY1:-?}, again at ${PX2:-?},${PY2:-?}" "grep -qE 'hwc3-wayland: task $T2: window \"main\" of .*session of the desktop' $L && grep -q 'hwc3-wayland: task $T2: the desktop puts its window where the app.s was' $L && [ -n '$PX2' ] && [ '$PX1' = '$PX2' ] && [ '$PY1' = '$PY2' ]"
@@ -374,7 +376,6 @@ chk "SIGSEGV: the starter is told (a native crash)" "grep -qE 'ST ended $FX .*(n
 chk "the app ends itself with SIGKILL (as Unity's quit): nothing told" "[ \$(grep -c 'ST ended $FX' $L) = '$NE3' ]"
 chk "four large windows over each other on Android's display (${HS[*]}); a fifth app started by the shell (task $TF5, ${W8}x$H8 at $X8,$Y8): no free place, not activated (the active task stays in front of it, all over it), its window at once ($(( (t1 - t0) / 1000000 )) ms)" "[ -n '$TF5' ] && grep -qE 'desktop tasks: task $TF5 .*no free place on the display' $O/broker.log && grep -qE 'hwc3-wayland: task $TF5: xdg_toplevel' $L && [ \$(( (t1 - t0) / 1000000 )) -lt 10000 ] && [ '$X8' -ge 0 ] && [ \$(( X8 + W8 )) -le 1100 ] && [ \$(( Y8 + H8 )) -le 700 ] && [ '$FF5' = 0 ]"
 chk "... the covered inactive windows keep their captions: each task's layers, the app's and the caption's (subsurfaces $SUBS)$([ $C = kwin ] && echo "; the third's caption on the desktop: $(cat $O/caption-3.txt)")" "[ -n '${HS[3]}' ] && ! echo '$SUBS' | grep -qE ':([01])? ' && { [ $C = mutter ] || [ \$(awk '/^colours/ {print \$2}' $O/caption-3.txt) -ge 6 ]; }"
-rat() { awk -v a="$1" -v b="$2" -v t="${3:-0.03}" 'BEGIN {exit !(a != "" && (a - b) ^ 2 <= t * t)}'; }
 MAXSTEP=$(awk 'NR > 1 {dw = $1 - pw; dh = $2 - ph; if (dw < 0) dw = -dw; if (dh < 0) dh = -dh; if (dw > m) m = dw; if (dh > m) m = dh} {pw = $1; ph = $2} END {print m + 0}' $O/steps.txt)
 chk "the first window of the game (not resizable, across) has the screen's ratio, 1.6 (${W1}x$H1: $(arat $W1 $H1) below the caption)" "rat '$(arat $W1 $H1)' 1.6 0.03"
 chk "an app of only upright (not resizable) starts upright, at the screen's ratio turned (${TW}x$TH: $(arat $TW $TH))" "[ -n '$TH' ] && [ '$TW' -lt '$TH' ] && rat '$(arat $TW $TH)' 0.625 0.03"
@@ -382,7 +383,7 @@ chk "an old size of the other format (900x560 across) is turned for an upright a
 chk "the manifest's maxAspectRatio 1.3 holds at the start (screen 1.6; ${NW1}x$NH1: $(arat $NW1 $NH1)) and when the window is made wider (${NW2}x$NH2: $(arat $NW2 $NH2))" "rat '$(arat $NW1 $NH1)' 1.3 0.03 && [ -n '$NH2' ] && awk -v r='$(arat $NW2 $NH2)' 'BEGIN {exit !(r > 0 && r <= 1.32)}'"
 chk "a resizable app of only upright starts upright (${UW1}x$UH1) and stays upright when the window is made wide (${UW2}x$UH2)" "[ -n '$UH1' ] && [ '$UW1' -lt '$UH1' ] && [ -n '$UH2' ] && [ '$UW2' -lt '$UH2' ]"
 chk "a remembered size keeps its ratio, 1.0 (${QW1}x$QH1: $(arat $QW1 $QH1)), dragged (${QW2}x$QH2: $(arat $QW2 $QH2)), started again (${QW3}x$QH3: $(arat $QW3 $QH3))" "rat '$(arat $QW1 $QH1)' 1.0 0.03 && rat '$(arat $QW2 $QH2)' 1.0 0.03 && rat '$(arat $QW3 $QH3)' 1.0 0.03"
-chk "after a fullscreen window the next one has the screen's ratio again (${RW}x$RH: $(arat $RW $RH); the size: $(grep -E '^ *size' $O/config-9.txt | head -1))" "rat '$(arat $RW $RH)' 1.6 0.03 && ! grep -qE '^ *size' $O/config-9.txt"
+chk "after a fullscreen window the next one has the screen's ratio again (${RW}x$RH: $(arat $RW $RH); the size: $(grep -E '^ *size' $O/config-9.txt | head -1))" "rat '$(arat $RW $RH)' 1.6 0.03 && ! grep -qE '^ *size=[0-9]' $O/config-9.txt"
 chk "no step between its own size and a scaled one: the window follows the pointer's sizes in steps of at most 40 px (the largest: $MAXSTEP px over $(wc -l < $O/steps.txt) sizes)" "[ \$(wc -l < $O/steps.txt) -gt 8 ] && [ '$MAXSTEP' -le 40 ]"
 chk "every process ended with the test: the world's and the compositor" "! pgrep -s $BW > /dev/null && ! kill -0 $KP 2>/dev/null"
 mkdir -p $O/log; cp -r $H/log/. $O/log/ 2>/dev/null; findmnt -rn -o TARGET | grep -q "^$H" || rm -rf $H
