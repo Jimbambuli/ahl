@@ -10,48 +10,23 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 
-/**
- * The desktop's USB devices for UsbService (AHL 8.3 §8 Hardware: USB portal; decision U1 of 18.12.2026): UsbHostManager's
- * Portal (frameworks-base-0038), on xdg-desktop-portal's org.freedesktop.portal.Usb over the desktop bridge. UsbService runs
- * with FEATURE_USB_HOST only, which device-world.sh declares when the portal had a device at the world's start.
- * <ul>
- * <li>a session of the portal while the portal is there (CreateSession): its DeviceEvents are UsbHostManager's devices, a
- *     device's address its usbfs path (device-file), its names the udev properties the portal passes (ID_VENDOR_ENC,
- *     ID_MODEL_ENC, ID_REVISION, ID_SERIAL_SHORT); the portal passes no class (decision U3: no descriptors before the user's
- *     yes). AOSP leaves hubs out: a device the portal names as another's parent is one, and so is a device without a parent
- *     (a root hub: the manifest's --usb=all makes every device of the machine enumerable, so every other one has its hub
- *     as parent); an empty external hub stays until its descriptors show it;
- * <li>acquire is the portal's AcquireDevices (the desktop's dialog, decision U2; writable where the portal says the user may
- *     write the device) and FinishAcquireDevices: the descriptor stays here until the device goes; ReleaseDevices for a
- *     device UsbHostManager refuses (its deny list);
- * <li>a question to the user (one per device; whoever asks while it is open waits for the same answer) ends with the user's
- *     answer, after {@link UsbHostManager.Portal#ACQUIRE_TIMEOUT_MS} without one, when the device goes, or when the portal
- *     goes: each waiter gets exactly one answer (null unless the user gave the device), the request is closed (its dialog
- *     goes) and forgotten; a descriptor that comes after the question ended is closed. When AHL ends the portal closes the
- *     open requests of the connection that went, as it does for every client;
- * <li>the portal gone: its devices are gone; back: a new session.
- * </ul>
- * The portal lets a program of the host (natively) enumerate every device, as the Flatpak with --usb=all (xdg-desktop-portal
- * 1.22.1, xdp-app-info-host.c), so the native world has USB too (decision U4 assumed none: the earlier finding was wrong).
- * Transfers need a device the desktop's user may write (uaccess); a read-only device gives its descriptors only.
- */
+/** The desktop's USB devices for UsbService (AHL 8.3 §8: USB portal): UsbHostManager's Portal (frameworks-base-0038) on xdg-desktop-portal's org.freedesktop.portal.Usb over the desktop bridge. UsbService runs with FEATURE_USB_HOST only, which device-world.sh declares when the portal had a device at the start. */
 final class HostUsb implements UsbHostManager.Portal {
     private static final String USB = "org.freedesktop.portal.Usb";
     private Dbus bus;
     private UsbHostManager.PortalListener listener;
-    private String session;   // the portal's session (null: none)
-    private final Map<String, Map<String, Object>> devices = new HashMap<>();   // the portal's id: its properties
-    private final Map<String, String> ids = new HashMap<>();                    // address: the portal's id (devices given to Android)
-    private final Set<String> hubs = new HashSet<>();                           // the portal's ids of hubs
-    private final Map<String, ParcelFileDescriptor> fds = new HashMap<>();      // address: the portal's descriptor
-    private final Map<String, Ask> asked = new HashMap<>();                     // address: the open question to the user
+    private String session;
+    private final Map<String, Map<String, Object>> devices = new HashMap<>();
+    private final Map<String, String> ids = new HashMap<>();
+    private final Set<String> hubs = new HashSet<>();
+    private final Map<String, ParcelFileDescriptor> fds = new HashMap<>();
+    private final Map<String, Ask> asked = new HashMap<>();
     private final android.os.Handler timer = com.android.internal.os.BackgroundThread.getHandler();
 
-    /** A question to the desktop's user for a device (AcquireDevices): the waiters for its answer, its request */
     private static final class Ask {
         final String address, id;
         final List<Consumer<ParcelFileDescriptor>> waiters = new ArrayList<>();
-        String request;    // the portal's request (null: not made)
+        String request;
         boolean ended;
         Ask(String address, String id) { this.address = address; this.id = id; }
     }
@@ -66,8 +41,7 @@ final class HostUsb implements UsbHostManager.Portal {
         } catch (Dbus.Error e) { D.warn("usb: no session bus: " + e); }
     }
 
-    /** a session of the portal; its first DeviceEvents (the devices there now) may come before the call returns: its path is
-     *  the one the portal makes of the token */
+    /** a portal session; its first DeviceEvents may come before the call returns: its path is the one the portal makes of the token */
     private void open() {
         if (session != null) return;
         String token = "ahlusb" + ++tokens;
@@ -90,12 +64,12 @@ final class HostUsb implements UsbHostManager.Portal {
     private synchronized void events(String s, Object list) {
         if (session == null || !session.equals(s)) return;
         List<Object[]> ev = (List<Object[]>) list;
-        for (Object[] e : ev) {   // first what the portal has now (the hubs among it: the others' parents)
+        for (Object[] e : ev) {
             if ("remove".equals(e[0])) continue;
             devices.put((String) e[1], (Map<String, Object>) e[2]);
             Object parent = ((Map<String, Object>) e[2]).get("parent");
             if (parent instanceof String) hubs.add((String) parent);
-            else hubs.add((String) e[1]);   // no parent: a root hub
+            else hubs.add((String) e[1]);
         }
         for (Object[] e : ev) {
             String id = (String) e[1];
@@ -104,7 +78,7 @@ final class HostUsb implements UsbHostManager.Portal {
                 for (Map.Entry<String, String> a : new ArrayList<>(ids.entrySet())) if (a.getValue().equals(id)) removed(a.getKey());
             }
         }
-        for (String h : hubs) for (Map.Entry<String, String> a : new ArrayList<>(ids.entrySet())) if (a.getValue().equals(h)) removed(a.getKey());   // a hub, known now
+        for (String h : hubs) for (Map.Entry<String, String> a : new ArrayList<>(ids.entrySet())) if (a.getValue().equals(h)) removed(a.getKey());
         for (Object[] e : ev) {
             String id = (String) e[1];
             if ("remove".equals(e[0]) || hubs.contains(id) || ids.containsValue(id)) continue;
@@ -133,7 +107,6 @@ final class HostUsb implements UsbHostManager.Portal {
     private static int hex(Object v) {
         try { return v instanceof String ? Integer.parseInt((String) v, 16) : -1; } catch (NumberFormatException e) { return -1; }
     }
-    /** udev's encoding of the device's string (\xNN escapes); its id where the device has no string (udev puts it there) */
     private static String name(Object enc, Object id) {
         if (!(enc instanceof String) || enc.equals(id)) return null;
         String s = (String) enc;
@@ -144,7 +117,6 @@ final class HostUsb implements UsbHostManager.Portal {
         }
         return new String(b.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
     }
-    /** bcdDevice (udev's ID_REVISION, 4 hex digits) as UsbDeviceDescriptor.getDeviceReleaseString writes it */
     private static String version(Object rev) {
         int r = hex(rev); if (r < 0) r = 0;
         return String.format("%d.%d%d", ((r >> 12) & 0xf) * 10 + ((r >> 8) & 0xf), (r >> 4) & 0xf, r & 0xf);
@@ -156,7 +128,7 @@ final class HostUsb implements UsbHostManager.Portal {
         String id = ids.get(address);
         if (id == null || session == null) { result.accept(null); return; }
         Ask a = asked.get(address);
-        if (a != null) { a.waiters.add(result); return; }   // the user is being asked already
+        if (a != null) { a.waiters.add(result); return; }
         asked.put(address, a = new Ask(address, id)); a.waiters.add(result);
         Map<String, Object> opt = new HashMap<>();
         opt.put("writable", new Dbus.Var("b", Boolean.TRUE.equals(devices.get(id).get("writable"))));
@@ -164,7 +136,6 @@ final class HostUsb implements UsbHostManager.Portal {
         want.add(new Object[] {id, opt});
         final Ask ask = a;
         try {
-            // the request's path: the answer may come before the call returns (the handler waits for this lock)
             ask.request = Portal.request(bus, USB, "AcquireDevices", "sa(sa{sv})a{sv}", new Object[] {"", want}, (response, results) -> {
                 synchronized (this) { if (ask.ended) return; }
                 if (response != 0) { synchronized (this) { end(ask, null, "the user said no"); } return; }
@@ -213,7 +184,6 @@ final class HostUsb implements UsbHostManager.Portal {
         }
     }
 
-    /** The question's end: each waiter its answer (a duplicate of the descriptor, or null), once */
     private void end(Ask ask, ParcelFileDescriptor fd, String why) {
         if (ask.ended) return;
         ask.ended = true;
@@ -222,7 +192,7 @@ final class HostUsb implements UsbHostManager.Portal {
         D.log("usb: " + ask.address + ": " + why + " (" + ask.waiters.size() + " waiting)");
         for (Consumer<ParcelFileDescriptor> c : ask.waiters) {
             ParcelFileDescriptor d = fd == null ? null : dup(fd);
-            new Thread(() -> c.accept(d), "usb-acquired").start();   // UsbHostManager takes its lock: not on the bus's thread with ours
+            new Thread(() -> c.accept(d), "usb-acquired").start();
         }
     }
 

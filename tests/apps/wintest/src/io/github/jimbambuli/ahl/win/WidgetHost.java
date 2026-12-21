@@ -12,11 +12,7 @@ import android.util.SizeF;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
-/**
- * A widget host as a launcher is one (W3): finds this app's provider, allocates an id, binds it once the shell granted
- * binding (`appwidget grantbind`, as CTS does), runs the configuration activity, shows the widget, reports a size,
- * clicks it, then deletes it. Log "WINT widget ...".
- */
+/** A widget host as a launcher is one: finds this app's provider, allocates an id, binds it after the shell granted binding (`appwidget grantbind`, as CTS), runs the configuration activity, shows, resizes, clicks and deletes it. "WINT widget ...". */
 public class WidgetHost extends Activity {
     static final int HOST_ID = 7;
     AppWidgetHost host;

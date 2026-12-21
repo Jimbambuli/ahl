@@ -4,8 +4,7 @@ import android.media.midi.*;
 import android.os.Handler;
 import android.os.Looper;
 
-/** MidiManager: the desktop's MIDI devices (hw.sh: a test program's ALSA sequencer port, ahl-echo; the others are only listed),
- *  a note to the test port and its echo, a semitone higher. */
+/** MidiManager: the desktop's MIDI devices (hw.sh: a test ALSA sequencer port, ahl-echo; others only listed), a note to the test port and its echo a semitone higher. */
 final class Midi {
     static void start(Main m) {
         MidiManager mm = m.getSystemService(MidiManager.class);
@@ -31,7 +30,7 @@ final class Midi {
                     Main.log("midi got" + s);
                 }
             });
-            new Handler(Looper.getMainLooper()).postDelayed(() -> {   // the subscription is made as the port opens (broker)
+            new Handler(Looper.getMainLooper()).postDelayed(() -> {
                 try { in.send(new byte[] {(byte) 0x90, 60, 100}, 0, 3); Main.log("midi sent 90 3c 64"); }
                 catch (java.io.IOException e) { Main.log("midi send " + e); }
             }, 500);

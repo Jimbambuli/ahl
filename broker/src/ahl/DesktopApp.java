@@ -2,14 +2,13 @@ package ahl;
 
 import android.os.PowerManager;
 
-/** AHL's app ID on the session bus (a Flatpak may own its own, no further right): Plasma's «Quit» of a background app calls
- *  org.freedesktop.Application.ActivateAction("quit"), without an owner it kills every instance (flatpak kill). Quit is `ahl stop`. */
+/** AHL's app ID on the session bus (a Flatpak may own its own): Plasma's «Quit» of a background app calls org.freedesktop.Application.ActivateAction("quit"), which without an owner kills every instance. */
 final class DesktopApp {
     static final String NAME = DesktopEntries.PRODUCT, PATH = "/" + NAME.replace('.', '/'), APP = "org.freedesktop.Application";
     private static final String XML = "<node><interface name='" + APP + "'>"
             + "<method name='ActivateAction'><arg type='s' direction='in'/><arg type='av' direction='in'/><arg type='a{sv}' direction='in'/></method>"
             + "</interface></node>";
-    private static Dbus bus;   // the name is the connection's: held while the broker runs
+    private static Dbus bus;
 
     static void start(android.content.Context ctx) {
         PowerManager power = ctx.getSystemService(PowerManager.class);

@@ -18,10 +18,7 @@ import android.widget.RemoteViews;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * The test's autofill service, as a password manager's: one dataset (af-user / af-pass) for a form with user name and
- * password hints, and a save request for both. Logs "AF service ..." into the app's log (same process).
- */
+/** The test's autofill service as a password manager's: one dataset (af-user / af-pass) for a form with user name and password hints, and a save request. Logs "AF service ...". */
 public class Fill extends AutofillService {
     @Override public void onConnected() { Login.log("service connected"); }
 

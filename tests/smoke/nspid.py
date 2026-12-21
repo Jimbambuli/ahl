@@ -1,6 +1,4 @@
-# nspid.py PID WANT [SECONDS]: (test helper, host side) a process that holds pid WANT in the pid namespace of process PID
-# (as that namespace numbers it), for SECONDS (default 60): through the user namespace that owns that pid namespace (the
-# caller's own, as its creator: ns_last_pid), never more than that namespace. Prints "held WANT" or "taken" / "failed ...".
+# nspid.py PID WANT [SECONDS]: a process holding pid WANT in the pid namespace of process PID (default 60 s), via the user namespace that owns it (ns_last_pid), never beyond it. Prints "held WANT" or "taken" / "failed ...".
 import fcntl, os, sys, time
 pid, want = int(sys.argv[1]), int(sys.argv[2]); secs = float(sys.argv[3]) if len(sys.argv) > 3 else 60
 NS_GET_USERNS = 0xb701

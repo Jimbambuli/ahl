@@ -1,24 +1,6 @@
 #!/bin/bash
-# Smoke test "clipboard": the desktop's clipboard and ClipboardService's clip (AHL draft 7.3 §9, AHL 8.3 §7: wl_data_device;
-# ahl.DesktopClipboard with the Wayland bridge), in a test session of its own as windowbar.sh (KWin, or Mutter with
-# AHL_TEST_COMPOSITOR=mutter). A program of the desktop with the clipboard (testdnd --clip, as a text editor) and the apps
-# hello (a text field) and st (Start test):
-#  - the desktop's selection is not read while no window of the world has the keyboard (Wayland's rule; AOSP's: only the
-#    focused app reads the clip): it reaches the broker only once hello's window has the keyboard;
-#  - an app without the focus reads nothing (ClipboardService: null), and its clip set then does not become the desktop's
-#    selection (no window of the world has the keyboard);
-#  - Ctrl+V in hello's text field pastes the desktop's text; ClipboardService's notice "Hello pasted from your clipboard"
-#    (the clip is the system's, not hello's: as for any clip of another uid);
-#  - Ctrl+A, Ctrl+C in hello's text field: the desktop program gets the text as its selection; a clip of text and HTML that
-#    hello sets: both types at the desktop program;
-#  - between two apps: st's window focused reads hello's clip (and ClipboardService's notice for st), hello without the
-#    focus reads nothing;
-#  - images and files (R6e): a PNG the desktop program copies (image/png) is a document of AhlDesktopFiles in the clip that
-#    hello reads (ClipboardService's grant of that package); a file it copies as a file manager does for a sandboxed program
-#    (the test session's document portal: FileTransfer and text/uri-list, dndportal.sh) likewise; hello's own PNG and text
-#    file in its clip (its provider) reach the desktop program as the image itself and as files of the document portal
-#    (text/uri-list, FileTransfer).
-# usage: clipboard.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
+# Smoke test "clipboard": the desktop's clipboard and ClipboardService's clip (wl_data_device, ahl.DesktopClipboard) in a test session as windowbar.sh.
+# A desktop program with the clipboard (testdnd --clip) and the apps hello (text field) and st; Wayland's rule: the selection reaches the broker only once a world window has the keyboard.
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); B=$T/broker; P=io.github.jimbambuli.ahl.hello; S=io.github.jimbambuli.ahl.st
 C=${AHL_TEST_COMPOSITOR:-kwin}; case $C in kwin|mutter) ;; *) echo "clipboard.sh: AHL_TEST_COMPOSITOR kwin or mutter" >&2; exit 2;; esac
 if [ -z "$AHL_WINDOW_SESSION" ]; then   # the test session's bus (no service activation: nothing outlives it)
@@ -44,7 +26,6 @@ SB=(bwrap --unshare-pid --unshare-ipc --die-with-parent --cap-drop ALL --tmpfs /
   --dev-bind-try /dev/udmabuf /dev/udmabuf --dev-bind-try /dev/dri /dev/dri --ro-bind /sys /sys --bind $O $O --bind $H $H --setenv AHL_TREE /app/ahl --setenv AHL_HOME $H
   --setenv AHL_STARTER_APK /app/ahl/broker/ststarter.apk)   # as window.sh
 for e in $T/*; do SB+=(--ro-bind $(readlink -f $e) /app/ahl/${e##*/}); [ -L $e ] && SB+=(--ro-bind $(readlink -f $e) $(readlink -f $e)); done
-# the test session's bus in the world's sandbox (its own /tmp): the broker asks the document portal there (as dnd.sh)
 BUSP=$(sed -n 's/^unix:path=\([^,]*\).*/\1/p' <<< "$DBUS_SESSION_BUS_ADDRESS"); [ -S "$BUSP" ] && SB+=(--bind $BUSP $BUSP)
 setsid nice -n 19 "${SB[@]}" bash -c 'bash /app/ahl/broker/device-world.sh & w=$!
   for i in $(seq 300); do [ -S /dev/socket/logdr ] && break; sleep 0.1; done
@@ -72,7 +53,7 @@ if [ $C = mutter ]; then   # the seat: a remote desktop session of Mutter with a
 fi
 seat() { local n=$(grep -c '^done' $O/seat.txt); printf '%s\n' "$@" >&7
   for i in $(seq 600); do [ $(grep -c '^done' $O/seat.txt) -ge $((n + $#)) ] && break; sleep 0.1; done; }
-# STEPS... of the pointer and the keyboard (abs X Y, btn CODE 1|0, key CODE 1|0, sleep MS; screenshot pixels = logical, scale 1)
+# STEPS: abs X Y, btn CODE 1|0, key CODE 1|0, sleep MS (screenshot pixels = logical, scale 1)
 input() { if [ $C = kwin ]; then $F "$@"; else local a=(); while [ $# -gt 0 ]; do case $1 in abs|btn|key) a+=("$1 $2 $3"); shift 3;; sleep) a+=("sleep $2"); shift 2;; esac; done; seat "${a[@]}"; fi; }
 shot() { if [ $C = kwin ]; then spectacle -b -n -f -o $O/shot-$1.png > /dev/null 2>&1; else seat "shot $O/shot-$1.png"; fi; }
 area() { python3 -I $B/windowshot.py $O/shot-$1.png $2 > $O/areas-$1-$2.txt 2>&1   # SHOT RRGGBB: the largest area of that colour, X Y W H
@@ -89,44 +70,35 @@ shell start $P > $O/start.txt 2>&1
 waitfor 'HELLO onResume' 60 && waitfor "hwc3-wayland: task [0-9]+: app $P " 20
 T1=$(grep -oE "hwc3-wayland: task [0-9]+: app $P " $L | head -1 | awk '{print $3}' | tr -d :)
 waitfor "hwc3-wayland: -> broker: shown $T1( |\$)" 20; waitfor "HELLO views .* task $T1" 10; sleep 2
-# the desktop program with the clipboard: its window (#7f3f1f) takes the keyboard at a click, its text becomes the selection
 $T/own/bin/testdnd --clip "desktop clip one" > /dev/null 2> $D & DP=$!
-# (both compositors place it over hello's middle: a drag on it moves it 600 px to the left, the press gives it the keyboard)
+# both compositors place it over hello's middle: a drag moves it 600 px left, the press gives it the keyboard
 dwait 'testdnd .* shown' 10; sleep 1; shot dnd0; read -r x y w h < <(area dnd0 7f3f1f)
 if [ -n "$h" ]; then a=(abs $((x + w / 2)) $((y + h / 2)) sleep 80 btn 272 1 sleep 60); for i in $(seq 30); do a+=(abs $((x + w / 2 - 20 * i)) $((y + h / 2)) sleep 16); done
   input "${a[@]}" btn 272 0 sleep 300; fi
 dwait 'selection set desktop clip one' 5; sleep 1; shot dnd
-# 1. without the keyboard on a window of the world: hello reads nothing, its clip stays in the world
 clip; waitfor 'HELLO clip read ' 10
 clip --es set "background clip"; waitfor 'HELLO clip set "background clip"' 10; sleep 2
 NB=$(grep -c 'desktop clipboard: the desktop.s selection [0-9]* is the clip' $O/broker.log); DR=$(grep -c 'selection replaced' $D)
-# 2. a click in hello's text field (the window gets the keyboard): the desktop's selection becomes the clip; Ctrl+V pastes it
 read -r X Y W Hh < <(area dnd 2a7f62); read -r XD _ < <(area dnd 7f3f1f)
 read -r LY EX EY EW EH < <(grep -oE "HELLO views label [0-9]+,[0-9]+ [0-9]+x[0-9]+ edit [0-9]+,[0-9]+ [0-9]+x[0-9]+ .* task $T1" $L | tail -1 \
   | awk '{split($4, l, ","); split($7, e, ","); split($8, s, "x"); print l[2], e[1], e[2], s[1], s[2]}')
-# (hello's colour: the largest area of it is below its views, down to the window's bottom: the window's top is that bottom less
-# the task's height; the views' places are the window's, its caption included)
+# hello's colour: its largest area runs down to the window's bottom, so the window's top is that bottom less the task's height
 read -r TH < <(grep -oE "hwc3-wayland: task $T1 at [0-9]+,[0-9]+ [0-9]+x[0-9]+" $L | tail -1 | awk '{split($6, s, "x"); print s[2]}')
-# (its lower part: hello's action bar lies over the top of its content, AOSP's edge-to-edge for its target SDK: a click there
-# is the toolbar's and leaves the text field without the focus)
+# hello's action bar lies over the top of its content (edge-to-edge): a click there is the toolbar's and leaves the text field unfocused
 [ -n "$Hh" ] && [ -n "$EH" ] && [ -n "$TH" ] && click $((X + EX + 40)) $((Y + Hh - TH + EY + EH * 3 / 4))
 waitfor "keyboard focus on task $T1\$" 5; bwait 'desktop clipboard: the desktop.s selection [0-9]+ is the clip: 16 chars of text and HTML' 10
 waitfor 'HELLO edit focus true' 3; combo 47; waitfor 'HELLO text "desktop clip one"' 5
-# 3. hello copies: " x" typed, Ctrl+A, Ctrl+C; a click on the desktop program: the text is its selection
 type 57 45; waitfor 'HELLO text "desktop clip one x"' 5; combo 30; combo 46
 bwait 'desktop clipboard: the clip to the desktop: 18 bytes of text' 5; waitfor 'hwc3-wayland: the world.s clip is the desktop.s selection: 18 bytes' 5
 shot out; middle out 7f3f1f; dwait 'selection text desktop clip one x' 5
-# 4. a clip of text and HTML hello sets with its window focused: both at the desktop program
 middle out 2a7f62; waitfor "keyboard focus on task $T1\$" 5 2; clip --es set "android clip two"
 waitfor 'hwc3-wayland: the world.s clip is the desktop.s selection: 16 bytes of text and HTML' 5
 shot two; middle two 7f3f1f; dwait 'selection html <b>android clip two</b>' 5
-# 5. between two apps: st's window (#6a2f8f) focused reads hello's clip, hello (no focus) nothing
 sh activity start -n $S/.Main --es cmd clip > $O/st.txt 2>&1; waitfor "ST main task [0-9]+" 20
 TS=$(grep -oE "ST main task [0-9]+" $L | tail -1 | awk '{print $4}')
 waitfor "hwc3-wayland: -> broker: shown $TS( |\$)" 20; sleep 2; shot st; middle st 6a2f8f; waitfor "keyboard focus on task $TS\$" 5
 stclip; waitfor 'ST clip read ' 10; clip; waitfor 'HELLO clip read ' 10 2
-# 6. images and files: a new desktop program per selection, moved beside hello as the first one; the click on it gives it the
-# keyboard (it sets its selection), the click on hello's colour gives hello the keyboard (the bridge tells the selection)
+# 6. images and files: a new desktop program per selection beside hello; clicking it gives it the keyboard, clicking hello's colour gives hello the keyboard
 mkdir -p $O/files; echo desktop-file-R6e > $O/files/clip-R6e.txt
 python3 -I -c 'import struct, sys, zlib
 def ch(t, d): return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
@@ -142,7 +114,6 @@ desk $T/own/bin/testdnd --clip --image $O/files/desk.png; dwait 'selection set .
 tohello 6 $((NK + 1)); bwait 'desktop clipboard: the desktop.s selection [0-9]+ is the clip: 0 chars of text, an image image/png' 10; clip; waitfor 'HELLO clip read uri ' 10
 desk bash $B/dndportal.sh $O/portal $T/own/bin/testdnd --ft --clip --file $O/files/clip-R6e.txt; dwait 'selection set .*clip-R6e.txt' 5
 tohello 7 $((NK + 2)); bwait 'desktop clipboard: the desktop.s selection [0-9]+ is the clip: 0 chars of text, 1 links or files' 10; clip; waitfor 'HELLO clip read uri ' 10 2
-# 7. hello's PNG, then its text file: the desktop program (the last one, with the document portal) reads them
 NS=$(grep -c 'selection ' $D)
 clip --es file hello.png; waitfor 'HELLO clip set file hello.png' 10; bwait 'desktop clipboard: the clip to the desktop: .*an image image/png' 10
 shot i1; middle i1 7f3f1f; dwait 'selection image/png' 5

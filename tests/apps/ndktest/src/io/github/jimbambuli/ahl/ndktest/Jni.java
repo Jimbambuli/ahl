@@ -15,7 +15,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** Native methods of the boot class path that nothing is registered for. */
 final class Jni {
     @FastNative static native void fast();
     @CriticalNative static native int critical(int i);

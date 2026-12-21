@@ -1,6 +1,4 @@
-// libahl_extractload.so FILE [N]: N (12) threads at once each open FILE with an AMediaExtractor and read all samples of
-// its tracks: mediaextractor serves the N extractors at the same time, so that its session with the system adds
-// connections (and their threads) on demand. Prints the extractors that read samples; exit status 0 if all N did.
+// libahl_extractload.so FILE [N]: N (12) threads at once each read all samples of FILE with an AMediaExtractor, so mediaextractor adds connections and threads on demand. Prints the extractors that read samples; exit 0 if all N did.
 #include <fcntl.h>
 #include <inttypes.h>
 #include <media/NdkMediaExtractor.h>

@@ -19,8 +19,7 @@ import xml.etree.ElementTree as ET
 
 INSTR = {'AndroidJUnitTest', 'InstrumentationTest', 'LibcoreTest'}
 NATIVE = {'GTest', 'GoogleBenchmarkTest', 'RustBinaryTest', 'KUnitModuleTest', 'ExecutableTargetTest'}
-# preparers that change nothing the tests here need: the device's screen and settings as CTS wants them (the world of
-# cts.sh is set up so), the dynamic configuration for host tests, collectors of reports
+# preparers that change nothing the tests here need (screen and settings as CTS wants them: cts.sh sets the world up so; host-test configs; report collectors)
 IGNORED = {'DeviceSetup', 'DynamicConfigPusher', 'ReportLogCollector', 'StayAwakePreparer', 'CrashReporter', 'ApkInstrumentationPreparer',
            'DeviceInteractionHelperInstaller', 'TestSystemAppInstallSetup', 'BusinessLogicPreparer', 'TokenRequirement',
            'PropertyCheck', 'ApkPreconditionCheck', 'PackageInstalledModuleController', 'MediaPreparer', 'DeviceStorageAgeResourcePusher',
@@ -29,16 +28,14 @@ INSTALLERS = {'SuiteApkInstaller', 'TestAppInstallSetup', 'InstallMultiple', 'Co
 ROOT = {'RootTargetPreparer', 'DisableSELinuxTargetPreparer', 'RootPreparer', 'StopServicesSetup', 'RebootTargetPreparer', 'DeviceCleaner',
         'InstallApexModuleTargetPreparer', 'TestAppInstallSetupApex', 'SwitchUserTargetPreparer', 'RunOnSecondaryUserTargetPreparer',
         'CreateUserPreparer', 'RunOnWorkProfileTargetPreparer', 'VisibleBackgroundUserPreparer', 'RunOnSystemUserTargetPreparer'}
-# a setup command ctstest.sh (adbsh) runs: the shell's binder commands and AOSP's scripts over cmd; a directory or its removal
-# where the pushed files are; a pause; and what has no effect here (a log level; the dialog about an app of a deprecated
-# ABI, which no app here is: there are no 32-bit processes; svc: below)
+# a setup command ctstest.sh (adbsh) runs: the shell's binder commands, AOSP's scripts over cmd, directories, pauses; and what has no effect here (a log level, the deprecated-ABI dialog: no 32-bit processes; svc: below)
 def runs(v):
     w = v.split()
     if not w or re.search(r'[|;&<>$`*]', v): return False
     if w[0] in ('cmd', 'dumpsys', 'settings', 'device_config', 'appops', 'locksettings', 'input', 'pm', 'am', 'wm', 'ime'): return True
     if w[0] in ('mkdir', 'rm'): return all(a.startswith('-') or a.startswith('/data/local/tmp/') for a in w[1:])
     if w[0] == 'sleep': return len(w) == 2
-    # the screen that stays on and the networks switched on: the desktop's, as they are (AHL 8.3 §4, §9)
+    # the screen that stays on and the networks switched on: the desktop's, as they are
     if w[0] == 'svc': return w[1:] in (['power', 'stayon', 'true'], ['wifi', 'enable'], ['data', 'enable'])
     return w[0] == 'setprop' and len(w) > 1 and (re.match(r'(persist\.)?log\.tag\.', w[1]) or w[1] == 'debug.wm.disable_deprecated_abi_dialog')
 

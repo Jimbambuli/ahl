@@ -1,18 +1,7 @@
 #!/bin/bash
-# Smoke test "e2e": one run from the world's start to its end as a user meets an app (AHL draft 7.2 §8, §9, Audio, C1), in a
-# test session of its own: kwin_wayland --virtual and the test bus (data/bus.conf) with a private runtime directory, a private
-# PipeWire whose default sink is a null sink "out" (named to the broker as AHL_PIPEWIRE), a fake NetworkManager on a private
-# system bus (nmfake.py: the machine's resolver as DNS, never the machine's NetworkManager). Never the desktop's own session.
-#  - the app io.github.jimbambuli.ahl.systest, installed through PackageManagerService and started through
-#    ActivityManagerService, is a window of the desktop (an xdg_toplevel of the Wayland bridge, named as the app);
-#  - a click and a key of the desktop's seat arrive in the app's activity;
-#  - the app fetches https://example.org/ with 200 (ConnectivityService, NetworkManager's network as its agent, DnsResolver);
-#  - the app plays 440 Hz through AudioTrack: its own PipeWire node android.app.UID (named as the app on the desktop) linked to the
-#    sink, the recording of the sink's monitor has the tone;
-#  - closed on the desktop: the task goes; then the world ends and every process of the run with it (world, KWin, PipeWire,
-#    fake NetworkManager), nothing of it is left (its temporary directory, mounts).
-# env AHL_TEST_COMPOSITOR=kwin (default) | mutter: the test session's compositor; Mutter's seat gets its keyboard from a
-#   remote desktop session (mutterseat.py); the click and closing the window are KWin's part (its scripting).
+# Smoke test "e2e": one run from the world's start to its end as a user meets an app, in a test session (kwin_wayland --virtual, test bus, private PipeWire with null sink "out", fake NetworkManager nmfake.py); never the desktop's own session.
+# The systest app is a window of the desktop, gets a click and a key, fetches https://example.org/ with 200, plays 440 Hz on its own PipeWire node; closing the window removes the task, and the world's end leaves nothing.
+# env AHL_TEST_COMPOSITOR=kwin (default) | mutter: Mutter's seat gets its keyboard from a remote desktop session (mutterseat.py); the click and window close are KWin's part.
 # usage: e2e.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); B=$T/broker; P=io.github.jimbambuli.ahl.systest
 C=${AHL_TEST_COMPOSITOR:-kwin}; case $C in kwin|mutter) ;; *) echo "e2e.sh: AHL_TEST_COMPOSITOR kwin or mutter" >&2; exit 2;; esac
@@ -68,7 +57,6 @@ fi
 sh package install -S $(stat -c %s $B/systest.apk) < $B/systest.apk > $O/install.txt 2>&1
 parecord -d out.monitor --file-format=wav $O/out.wav & REC=$!
 ( while [ ! -e $O/done ] && [ ! -e $O/sound-done ]; do pw-cli ls Node >> $O/nodes.txt 2>&1; pw-link -l >> $O/links.txt 2>&1; sleep 0.3; done ) & DUMP=$!
-# the app: its window, then its steps net (https) and audio (AudioTrack 440 Hz, players) in its own thread
 sh activity start-activity -W -n $P/.Main --es io.github.jimbambuli.ahl.steps net,audio > $O/start.txt 2>&1
 waitfor "hwc3-wayland: task [0-9]+: app $P " 30
 TK=$(grep -oE "hwc3-wayland: task [0-9]+: app $P " $L | head -1 | awk '{print $3}' | tr -d :)   # the app's (not the home task's)
@@ -95,7 +83,6 @@ for k in range(0, len(s) - h + 1, h):   # RMS and the strongest of 200..2000 Hz 
     best = max(range(200, 2001, 20), key=lambda f: abs(sum(c[j] * cmath.exp(-2j * math.pi * f * j / r) for j in range(0, h, 8))))
     print('half', k // h, 'rms', int(rms), 'peak frequency', best if rms > 20 else '-')
 PY
-# closed on the desktop: the task goes; then the world ends
 [ $C = kwin ] && drive "close:=>hwc3-wayland: -> broker: gone $TK" >> $O/drive.txt 2>&1
 [ $C = mutter ] && { exec 7>&-; wait $MS 2>/dev/null; }
 touch $O/done; for i in $(seq 100); do kill -0 $BW 2>/dev/null || break; sleep 0.1; done

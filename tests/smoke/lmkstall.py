@@ -1,9 +1,6 @@
 #!/usr/bin/python3
-# lmkstall.py: a memory stall of its own cgroup for tests/smoke/lmkdswap.sh, run under systemd-run --user --scope with
-# MemoryHigh 64M, MemoryMax 400M and no swap: for 2 s of each 4 it keeps taking and giving back 1 MB steps above the high limit
-# (80 MB), which the kernel throttles; then it gives everything back. That is a stall of the machine's memory pressure
-# (/proc/pressure/memory, "some", about half of the time), which wakes lmkd, and takes nothing of the machine's memory
-# beyond the cgroup's limit. Ends when killed (timeout).
+# lmkstall.py: a memory stall of its own cgroup for lmkdswap.sh, run under systemd-run --user --scope (MemoryHigh 64M, MemoryMax 400M, no swap): for 2 s of each 4 it takes and gives back 1 MB steps above the high limit (80 MB), which the kernel throttles.
+# That stalls /proc/pressure/memory ("some", about half the time) and wakes lmkd, taking nothing of the machine's memory beyond the cgroup limit. Ends when killed (timeout).
 import time
 while True:
     held, t0 = [], time.time()

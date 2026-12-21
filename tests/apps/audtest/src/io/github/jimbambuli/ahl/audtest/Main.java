@@ -1,9 +1,6 @@
 package io.github.jimbambuli.ahl.audtest;
 
-/** Runs the cases of the extra "cases" (WAY:LOAD,...; ways callback, write, opensl, track; loads none, cpu, gc; see
- *  jni/audtest.c; the way effect: the system's key click, AudioManager.playSoundEffect, 4 a second, load none only), each the
- *  extra "seconds" long (default 4), one after the other on a thread of its own: a line "AUD case WAY LOAD ABI START_MS
- *  END_MS RESULT" each (the times: System.currentTimeMillis), then "AUD done". */
+/** Runs the cases of extra "cases" (WAY:LOAD,...; see jni/audtest.c; way effect: the key click, 4 a second, load none only), each "seconds" long (default 4), in turn on a thread of its own: "AUD case WAY LOAD ABI START_MS END_MS RESULT", then "AUD done". */
 public final class Main extends android.app.Activity {
     static native String abi();
     static native String run(String way, String load, int seconds);
@@ -13,7 +10,6 @@ public final class Main extends android.app.Activity {
 
     static void log(String s) { System.err.println("AUD " + s); }
 
-    /** android.media.AudioTrack in streaming mode, 16 bit stereo at 48000 Hz, blocking writes of 10 ms from this thread. */
     private static String track(String load, int seconds) {
         android.media.AudioTrack t = new android.media.AudioTrack.Builder()
             .setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_GAME).build())
@@ -40,8 +36,7 @@ public final class Main extends android.app.Activity {
         return loadOff(seconds, android.os.SystemClock.elapsedRealtime() - t0);
     }
 
-    /** The system's key click (AudioService's sound effect, its file in /product/media/audio/ui), 4 a second: played by the
-     *  system's SoundPool, at the volume given (playSoundEffect(int, float): whatever the setting of sound effects is). */
+    /** The system's key click (sound effect from /product/media/audio/ui), 4 a second, played by the system's SoundPool at the given volume whatever the sound effects setting is. */
     private String effect(int seconds) throws InterruptedException {
         android.media.AudioManager am = getSystemService(android.media.AudioManager.class);
         for (int i = 0; i < 4 * seconds; i++) {

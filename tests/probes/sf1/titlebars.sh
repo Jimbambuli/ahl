@@ -1,12 +1,7 @@
 #!/bin/bash
-# titlebars.sh OUT kwin|mutter [FONT]: the desktop's own title bars, for comparing the world's window bars (ahl.DesktopLook,
-# round SF1), in a private test session (its own runtime directory and session bus, never the user's):
-#   kwin    KCalc with KWin's Breeze decoration in a KDE session's environment, kdeglobals [WM] activeFont FONT (QFont's string,
-#           default Noto Sans 10) and windowback.sh's header colours: its frame and client geometry from a KWin script (the title bar: client y - frame y) in
-#           OUT/kwin.log ("REFGEO"), a screenshot OUT/shot.png
-#   mutter  a libadwaita window (AdwToolbarView with an AdwHeaderBar) and a GTK window with an AdwHeaderBar as its title bar,
-#           gtk-font-name FONT (default the desktop's): the header bars' allocated heights in OUT/adw.txt ("REFADW"), a
-#           screenshot OUT/shot.png (a frame of Mutter's screen cast, SEAT: tests/smoke/mutterseat.py)
+# titlebars.sh OUT kwin|mutter [FONT]: the desktop's own title bars, for comparing the world's window bars (ahl.DesktopLook), in a private test session (own runtime directory and bus):
+#   kwin    KCalc with KWin's Breeze decoration, kdeglobals [WM] activeFont FONT (default Noto Sans 10) and windowback.sh's header colours: frame and client geometry from a KWin script in OUT/kwin.log ("REFGEO"), a screenshot OUT/shot.png
+#   mutter  a libadwaita window (AdwToolbarView with AdwHeaderBar) and a GTK window with an AdwHeaderBar title bar, gtk-font-name FONT: the header bars' heights in OUT/adw.txt ("REFADW"), a screenshot OUT/shot.png (Mutter's screen cast, tests/smoke/mutterseat.py)
 # Needs kwin_wayland, kcalc, spectacle; mutter, PipeWire, WirePlumber, python3 with GTK 4 and libadwaita.
 O=$(mkdir -p $1 && readlink -f $1); C=$2; FONT=${3:-Noto Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1}
 if [ -z "$REF_IN" ]; then

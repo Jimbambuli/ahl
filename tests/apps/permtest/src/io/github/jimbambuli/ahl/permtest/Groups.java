@@ -11,10 +11,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Started by `am instrument -e package PACKAGE` (tests/smoke/perm.sh): the permission groups PermissionController
- * shows of PACKAGE on its page of the app, as CTS asks for them (PermissionControllerTest): PermissionControllerManager
- * getAppPermissions (a test API) with the shell's GET_RUNTIME_PERMISSIONS (UiAutomation.adoptShellPermissionIdentity).
- * Results as INSTRUMENTATION_RESULT: groups=[LABEL, ...], granted=[LABEL, ...] (those of them that are allowed), or error=...
+ * Started by `am instrument -e package PACKAGE` (perm.sh): the permission groups PermissionController shows of PACKAGE, as CTS asks (getAppPermissions, a test API, with the shell's GET_RUNTIME_PERMISSIONS).
+ * Results as INSTRUMENTATION_RESULT: groups=[LABEL, ...], granted=[LABEL, ...] or error=...
  */
 public class Groups extends Instrumentation {
     String pkg;
@@ -36,7 +34,7 @@ public class Groups extends Instrumentation {
         finish(Activity.RESULT_OK, r);
     }
 
-    // PermissionControllerManager, its callback and RuntimePermissionPresentationInfo are not in the public SDK: by their names
+    // not in the public SDK: reached by name
     @SuppressWarnings("unchecked")
     List<String>[] groups() throws Exception {
         Object pcm = getContext().getSystemService("permission_controller");

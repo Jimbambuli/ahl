@@ -1,24 +1,7 @@
 #!/bin/bash
-# Smoke test "wifi": the desktop's Wi-Fi in WifiService beyond what sysnet checks (its state, connection, scans), on the
-# device world (world.sh), headless, with a fake NetworkManager on a bus of the test's own (nmfake.py "both": ethernet and
-# a Wi-Fi network "ahl-test" beside it, a saved connection for each), never the machine's:
-#  - saved networks: NetworkManager's saved Wi-Fi connections are WifiService's saved networks (packages-modules-Wifi-0001
-#    updateExternalSavedNetworks, ahl.HostWifi): `cmd netpolicy list wifi-networks` (NetworkPolicyManagerService reads them
-#    as JobScheduler's CTS does), an app of target 28 with the location permission sees them (getConfiguredNetworks, as
-#    before Q); an app of target Q and later sees none (part net2);
-#  - an app of target 28 switches Wi-Fi off: refused (the user restrictions of a managed device), the state stays enabled;
-#  - a request for a local network by its SSID (WifiNetworkSpecifier, an IoT device's setup): unavailable at once (AOSP's
-#    WifiNetworkFactory without a primary ClientModeManager: Android does not connect the desktop's Wi-Fi elsewhere);
-#  - the module's switch config_wifiExternallyManaged off (a static overlay of its resources in /product/overlay, as a
-#    product would set it, tests/apps/wifioff) at a second start of the same world: the broker clears the user restrictions
-#    it set while the switch was on, WifiService runs without the desktop's Wi-Fi.
-# First a desktop without a Wi-Fi device (nmfake.py "ethernet+nowifi": no wlan0, its saved connection kept), a device whose
-# Wi-Fi is off (android.hardware.wifi on every desktop: a named deviation of AHL 8.3 §8, F-R24): WifiManager there, disabled,
-# no connection, no scan results, no scan, no saved networks; switching it on is refused and it stays off, by an app (target
-# Q+ and 28), by the shell as Settings' switch would (`cmd wifi set-wifi-enabled enabled`, NETWORK_SETTINGS) and by the Wi-Fi
-# panel (Settings.Panel.ACTION_WIFI: Settings shows it); no crash and no loop of the state.
-# Settings' Wi-Fi page and data usage page (their Wi-Fi data usage from NetworkStatsManager: a session of the netstats
-# stand-in, nothing recorded) open without a crash: without a Wi-Fi device, with one connected, wired with one beside it.
+# Smoke test "wifi": the desktop's Wi-Fi in WifiService beyond sysnet, on the device world headless with a fake NetworkManager (nmfake.py: ethernet + Wi-Fi "ahl-test", saved connections).
+# Saved NetworkManager connections are WifiService's saved networks (visible to a target-28 app with location, not to Q+); target-28 switch-off refused; local-network request by SSID unavailable; with config_wifiExternallyManaged off (static overlay, tests/apps/wifioff) the broker clears its user restrictions.
+# First a desktop without a Wi-Fi device: Wi-Fi off and switching on refused (app, shell, panel), no crash or state loop; Settings' Wi-Fi and data usage pages open without a crash in all cases.
 # usage: wifi.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $0)/world.sh; world_init "$1" "$2"
 WORLD_MAX_S=200 P=io.github.jimbambuli.ahl.systest P28=io.github.jimbambuli.ahl.systest28
@@ -107,7 +90,7 @@ pageschk wifi $O/logcat1.txt "a Wi-Fi device, connected"
 pageschk wired $O/logcat1.txt "wired, the Wi-Fi device beside it"
 chk "while the module takes the desktop's Wi-Fi: the user restrictions DISALLOW_CHANGE_WIFI_STATE, CONFIG_WIFI, ADD_WIFI_CONFIG" \
   "urs $O/user1.txt | grep -q no_change_wifi_state && urs $O/user1.txt | grep -q no_config_wifi && urs $O/user1.txt | grep -q no_add_wifi_config"
-# the same world again, the module's switch off (a static overlay of a product)
+# the same world again, the module's switch off (a static overlay)
 mkdir -p $O/product; cp -rs $T/device/system/product/. $O/product/ 2>/dev/null || cp -rs $(readlink -f $T/device)/system/product/. $O/product/
 mkdir -p $O/product/overlay; cp $B/wifioff.apk $O/product/overlay/AhlTestWifiOff.apk
 WH=$H world_start --ro-bind $O/product /app/ahl/device/system/product

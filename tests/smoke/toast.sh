@@ -1,10 +1,5 @@
 #!/bin/bash
-# Smoke test "toast": a text toast of an app (permtest's "Show toast", Toast.makeText with LENGTH_LONG) is shown on the desktop
-# as SystemUI's ToastUI would show it, through StatusBarManagerService's bar (ahl.DesktopStatusBar): a transient notification
-# of the desktop's notification service (a test one on the session bus, notifyd.py) with the toast's text, named as the app,
-# closed when NotificationManagerService hides the toast (its LENGTH_LONG, 3.5 s); on the device world in a desktop session
-# of the test's own (world.sh). Text toasts have no window of their own in WindowManager (SystemUI's would be one).
-# usage: toast.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
+# Smoke test "toast": a text toast (permtest's "Show toast", LENGTH_LONG) is shown on the desktop as a transient notification of a test notification service (notifyd.py) with the toast's text, named as the app, closed when NotificationManagerService hides it (3.5 s); device world with a test desktop session. Text toasts have no window in WindowManager.
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.permtest
 world_bus; python3 -I $B/notifyd.py $O/notify.log > $O/notifyd.log 2>&1 & NP=$!   # the desktop's notification service

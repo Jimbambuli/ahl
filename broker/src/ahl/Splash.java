@@ -1,21 +1,19 @@
 package ahl;
 
-/** The start's progress for ahl's splash screen (native/splash.c): lines into AHL_RUN/splash while ahl shows one. The world's
- *  steps (SystemServices: "services I N NAME"), then those of the app ahl starts (AHL_START): "app LABEL", "appstep I N NAME". */
+/** The start's progress for ahl's splash screen (native/splash.c): lines into AHL_RUN/splash while ahl shows one; the world's steps (SystemServices), then those of the app ahl starts. */
 final class Splash {
     private static final java.io.File FILE = new java.io.File(System.getenv("AHL_RUN"), "splash");
     private static final String APP = System.getenv("AHL_START");
-    /** the app's steps: its task (its activity started), its sandbox, its process; its first window ends the splash ("done") */
+    /** the app's steps: its task, its sandbox, its process; its first window ends the splash ("done") */
     static final int APP_STEPS = 3;
     private static boolean appTold;
 
     static synchronized void tell(String line) {
-        if (!FILE.exists()) return;   // no splash screen (switched off, or not a start by ahl)
+        if (!FILE.exists()) return;
         try (java.io.FileWriter w = new java.io.FileWriter(FILE, true)) { w.write(line + "\n"); }
         catch (java.io.IOException e) { D.log("broker: splash: " + e); }
     }
 
-    /** step i of the start of pkg, if it is the app ahl starts; its name first */
     static synchronized void appStep(String pkg, int i, String name) {
         if (APP == null || !APP.equals(pkg) || !FILE.exists()) return;
         if (!appTold) {

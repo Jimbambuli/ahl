@@ -5,8 +5,7 @@ import android.telecom.Call;
 import android.telecom.InCallService;
 import java.util.List;
 
-/** The default dialer's in-call service (with self-managed calls): answers a ringing call, sends extras and an RTT request
- *  to an active one, and logs what Telecom tells it. */
+/** The default dialer's in-call service: answers a ringing call, sends extras and an RTT request to an active one, logs what Telecom tells it. */
 public class TcInCall extends InCallService {
     static final List<Call> CALLS = new java.util.concurrent.CopyOnWriteArrayList<>();
     static void log(String s) { Tc.log("incall " + s); }

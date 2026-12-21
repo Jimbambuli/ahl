@@ -15,11 +15,7 @@ import android.os.SystemClock;
 import android.util.Log;
 import android.widget.TextView;
 
-/** The location as an app sees it (public SDK only). Every step is a line "LOC ..." in the log. Started with the extra
- *  "mode": "list" names the providers, the features, the location switch and the GNSS's model; without it the app asks the
- *  network provider, the GNSS provider (where there are) and the fused provider for locations every second and watches the
- *  GNSS status.
- *  A new intent with "do": "stop" removes the requests, "listen" makes them again. */
+/** The location as an app sees it (public SDK), "LOC ..." log lines. Extra "mode": "list" names providers, features, location switch and GNSS model; without it the network, GNSS and fused providers are asked every second and the GNSS status watched. A new intent with "do": "stop" removes the requests, "listen" makes them again. */
 public class Main extends Activity {
     static final String TAG = "loctest";
     static LocationManager lm;
@@ -83,7 +79,7 @@ public class Main extends Activity {
             } else out("no gps provider");
             if (lm.hasProvider(LocationManager.NETWORK_PROVIDER)) lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 1000, 0, NETWORK, main);
             else out("no network provider");
-            // the fused provider with high accuracy: AOSP's FusedLocation takes the GNSS provider only for that (balanced: the network's)
+            // fused with high accuracy: AOSP's FusedLocation takes the GNSS provider only for that (balanced: the network's)
             lm.requestLocationUpdates(LocationManager.FUSED_PROVIDER, new LocationRequest.Builder(1000).setQuality(LocationRequest.QUALITY_HIGH_ACCURACY).build(),
                     getMainExecutor(), FUSED);
             listening = true;

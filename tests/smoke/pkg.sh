@@ -1,16 +1,11 @@
 #!/bin/bash
-# Packages through the command line on an assembled tree: a private headless KWin session (with AHL_TEST_COMPOSITOR=mutter a
-# Mutter one; own HOME and XDG dirs, so
-# desktop entries land in OUTDIR/run/home/.local/share; private D-Bus; the test notification service), in which SCRIPT
-# (bash, sourced) runs with
-#   CLI        the tree's ahl (it starts the broker; AHL_HOME=OUTDIR/run/ahl)
-#   O          OUTDIR;  APPS: the apps' data (APPS/PACKAGE/), APPSLOG: their logs (APPSLOG/PACKAGE.log);  DATA: the session's XDG_DATA_HOME
-#   drive PACKAGE ACTION...   appdrive.py on that app's windows (OUTDIR/drive-PACKAGE.txt; returns 1 on a FAIL)
-#   waitlog FILE REGEX [S]    wait until REGEX is in FILE (default 60 s)
-#   desktop_exec PACKAGE      run the Exec line of the app's desktop entry, as the desktop's menu does
-# The broker gets no input devices, MIDI, sound or camera of this machine unless the caller names them (AHL_INPUT, AHL_MIDI, PULSE_SERVER,
-# AHL_PIPEWIRE). env: AHL_STARTER_APK (the starter app), AHL_HWUI_RENDERER, LANG are passed on.
-# usage: pkg.sh TREE OUTDIR SCRIPT    exit status of SCRIPT; at the end the broker is stopped (ahl stop)
+# Packages through the command line on an assembled tree: a private headless KWin session (Mutter with AHL_TEST_COMPOSITOR=mutter; own HOME/XDG dirs, private D-Bus, test notification service) in which SCRIPT (bash, sourced) runs with:
+#   CLI the tree's ahl (AHL_HOME=OUTDIR/run/ahl); O OUTDIR; APPS, APPSLOG, DATA (session's XDG_DATA_HOME)
+#   drive PACKAGE ACTION...  appdrive.py on that app's windows (returns 1 on a FAIL)
+#   waitlog FILE REGEX [S]  wait until REGEX is in FILE (default 60 s)
+#   desktop_exec PACKAGE  run the Exec line of the app's desktop entry
+# The broker gets no input devices, MIDI, sound or camera unless the caller names them (AHL_INPUT, AHL_MIDI, PULSE_SERVER, AHL_PIPEWIRE). env passed on: AHL_STARTER_APK, AHL_HWUI_RENDERER, LANG.
+# usage: pkg.sh TREE OUTDIR SCRIPT    exit status of SCRIPT; at the end the broker is stopped
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); S=$(readlink -f $3)
 export AHL_SYSTEM_BUS=${AHL_SYSTEM_BUS:-unix:path=/nonexistent/system_bus}   # never the machine's own
 W=${AHL_W:-1280} H=${AHL_H:-800}

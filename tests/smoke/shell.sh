@@ -1,12 +1,6 @@
 #!/bin/bash
-# Smoke test "shell": a test's shell commands on the device world (AOSP's UiAutomation contract), as a CTS test runs them:
-# the instrumentation (io.github.jimbambuli.ahl.shell, `am instrument`) has UiAutomation.executeShellCommand and
-# executeShellCommandRwe run commands in the shell client that started it (UiAutomationConnection: Runtime.exec, uid
-# 2000, the shell's commands of the device world), with standard input, output and error. Only the instrumentation
-# the system handed the connection to may use it: another app (io.github.jimbambuli.ahl.shell2) that gets the connection
-# is refused by the shell (the caller's uid as the broker forwards it), and an app that runs the shell's commands itself
-# runs them as itself (a privileged setting is refused, it stays as the shell put it).
-# usage: shell.sh TREE OUTDIR    exit 0 if all hold (OUTDIR/summary.txt; OUTDIR/instrument.txt: the instrumentation's results)
+# Smoke test "shell": shell commands of a test on the device world (AOSP's UiAutomation contract) as a CTS test runs them: the instrumentation's executeShellCommand/Rwe run in the shell client (uid 2000) with stdin/out/err; only the instrumentation the system gave the connection to may use it, another app (shell2) is refused, and an app running shell commands itself runs them as itself.
+# usage: shell.sh TREE OUTDIR    exit 0 if all hold (OUTDIR/instrument.txt: the instrumentation's results)
 . $(dirname $0)/world.sh; world_init "$1" "$2"
 P=io.github.jimbambuli.ahl.shell; P2=io.github.jimbambuli.ahl.shell2
 world_start

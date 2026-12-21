@@ -5,7 +5,6 @@ import android.view.Surface;
 
 import java.nio.*;
 
-/** An EGL context with a window (any Surface) or a pbuffer, the test pattern, and a GL_TEXTURE_EXTERNAL_OES quad. */
 final class Gl {
     final EGLDisplay dpy = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY);
     final EGLConfig cfg;
@@ -41,7 +40,6 @@ final class Gl {
         EGL14.eglTerminate(dpy);
     }
 
-    /** four quadrants as seen on the screen: red, green / blue, white (with state a copy must leave alone) */
     void pattern() {
         int w = query(EGL14.EGL_WIDTH), h = query(EGL14.EGL_HEIGHT);
         GLES20.glEnable(GLES20.GL_SCISSOR_TEST);
@@ -59,7 +57,6 @@ final class Gl {
         GLES20.glGenTextures(1, t, 0);
         return t[0];
     }
-    /** draws the external texture as the SurfaceTexture's matrix says, upright */
     void drawOes(int tex, float[] m) {
         if (oes == 0) {
             oes = GLES20.glCreateProgram();
@@ -86,7 +83,6 @@ final class Gl {
         GLES20.glVertexAttribPointer(0, 2, GLES20.GL_FLOAT, false, 0, q);
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
     }
-    /** the colours of the surface's four quadrants as seen on the screen */
     String read() {
         int w = query(EGL14.EGL_WIDTH), h = query(EGL14.EGL_HEIGHT);
         StringBuilder s = new StringBuilder();

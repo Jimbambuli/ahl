@@ -11,51 +11,22 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
-/**
- * Android's display follows the desktop session (AHL draft 7.3 §4 energy): while the user's session is active, the display
- * stays on; when the desktop goes idle, its screen saver starts or the session is locked, PowerManagerService puts it to
- * sleep (goToSleep), and wakes it up when the session is active again (wakeUp), as a device's power key and its user would.
- * The desktop decides when the user is away: the product's screen-off timeout is the longest one (def_screen_off_timeout,
- * the product's overlay of SettingsProvider), so PowerManagerService's own timeout does not end the display while the user
- * works in another window of the desktop.
- * The session's state comes from freedesktop interfaces only, each that is there counts:
- *  - systemd-logind, the user's display session (org.freedesktop.login1.User "Display" of user/self): IdleHint and
- *    LockedHint, which the desktop's session manager and screen locker set; on the system bus (in Flatpak:
- *    --system-talk-name=org.freedesktop.login1);
- *  - org.freedesktop.ScreenSaver: GetActive and ActiveChanged, the desktop's screen saver or locker; on the session bus (in
- *    Flatpak: --talk-name=org.freedesktop.ScreenSaver).
- * Without either Android's display stays on while the world runs.
- * The machine's sleep counts as well: systemd-logind's PrepareForSleep (true before suspend or hibernation, false after it)
- * puts the display to sleep first, under a delay inhibitor of logind, and wakes it after, unless the session is still away
- * (locked) then.
- * The other direction: while PowerManagerService keeps Android's display on (a screen wake lock, a window with
- * FLAG_KEEP_SCREEN_ON through WindowManager's, "stay awake"; its screen timeout policy SCREEN_TIMEOUT_KEEP_DISPLAY_ON), the
- * desktop does not go idle either: an inhibitor of the desktop's idle through xdg-desktop-portal's Inhibit (in Flatpak, and
- * natively where the desktop has no org.freedesktop.ScreenSaver, as GNOME) or org.freedesktop.ScreenSaver.Inhibit (natively),
- * ended when the policy is SCREEN_TIMEOUT_ACTIVE again.
- * Android's keyguard (AhlDesktopFiles' DesktopKeyguard) locks as the display goes to sleep, while the user has a screen lock;
- * the desktop's key (ahl.DesktopKey) unlocks it when the display wakes and the desktop is not locked. As
- * with the lock screen "None", the user is present whenever the display wakes, as SystemUI's KeyguardViewMediator has it for that setting
- * (maybeSendUserPresentBroadcast): ACTION_USER_PRESENT with its flags and options to the current user's profiles and
- * LockSettingsService's userPresent, at each wake of the display (the desktop unlocked, its screen saver ended, the user back
- * from idle or the machine's sleep) and once after the boot (BOOT_COMPLETED) while the session is active; a wake before the
- * boot completed sends it then (KeyguardViewMediator mBootSendUserPresent). Owner's decision 17.12.2026 (G16).
- */
+/** Android's display follows the desktop session (AHL draft 7.3 §4): while the session is active the display stays on; when the desktop goes idle, starts its screen saver or locks, PowerManagerService puts the display to sleep (goToSleep) and wakes it when the session is active again. */
 final class DesktopIdle {
     static final String LOGIN = "org.freedesktop.login1", LOGIN_PATH = "/org/freedesktop/login1", SAVER = "org.freedesktop.ScreenSaver",
             SAVER_PATH = "/org/freedesktop/ScreenSaver", INHIBIT = "org.freedesktop.portal.Inhibit", NAME = "AHL",
             REASON = "An Android app keeps the display on";
-    static final int INHIBIT_IDLE = 8;   // the portal's flag: idle
+    static final int INHIBIT_IDLE = 8;
 
     private final PowerManager power;
     private final Context ctx;
-    private boolean booted, presentAtBoot;           // BOOT_COMPLETED came; the user was present before it
-    private boolean idle, locked, saver, sleeping;   // the sources' last values
-    private boolean asleep;                          // what was asked of PowerManagerService last
-    private ParcelFileDescriptor sleepDelay;         // logind's delay inhibitor of the machine's sleep
-    private Dbus sessionBus;                         // for the inhibitor of the desktop's idle
-    private Object inhibitor;                        // the portal's request (its path) or the screen saver's cookie
-    /** the calls of the inhibitor and USER_PRESENT in order, off PowerManagerService's threads (a call may take its time) */
+    private boolean booted, presentAtBoot;
+    private boolean idle, locked, saver, sleeping;
+    private boolean asleep;
+    private ParcelFileDescriptor sleepDelay;
+    private Dbus sessionBus;
+    private Object inhibitor;
+    /** the inhibitor's calls and USER_PRESENT in order, off PowerManagerService's threads (a call may take its time) */
     private final ThreadPoolExecutor inhibits = new ThreadPoolExecutor(1, 1, 10, TimeUnit.SECONDS, new LinkedBlockingQueue<>());
 
     private DesktopIdle(Context ctx) {
@@ -66,21 +37,20 @@ final class DesktopIdle {
 
     static void start(Context ctx) {
         DesktopIdle d = new DesktopIdle(ctx);
-        d.presentAtBoot = true;   // the session active from the start: present after the boot (unless it is away then)
+        d.presentAtBoot = true;
         d.logind();
         d.screenSaver();
         d.keepAwake();
-        boolean b;   // (the session's state known: the boot's USER_PRESENT only while it is active)
+        boolean b;
         synchronized (DesktopIdle.class) { instance = d; b = bootCompleted; }
         if (b) d.booted();
     }
 
-    private static DesktopIdle instance;     // start's (under DesktopIdle.class)
-    private static boolean bootCompleted;    // BOOT_COMPLETED came (under DesktopIdle.class)
+    private static DesktopIdle instance;
+    private static boolean bootCompleted;
 
-    /** Before the boot completes (SystemServices' step boot, ahead of start): BOOT_COMPLETED is heard, whenever it comes */
     static void beforeBoot(Context ctx) {
-        ctx.registerReceiver(new android.content.BroadcastReceiver() {   // (the process's main thread)
+        ctx.registerReceiver(new android.content.BroadcastReceiver() {
             @Override public void onReceive(Context c, android.content.Intent i) {
                 DesktopIdle d;
                 synchronized (DesktopIdle.class) { bootCompleted = true; d = instance; }
@@ -92,7 +62,7 @@ final class DesktopIdle {
     private void logind() {
         Dbus bus;
         try { bus = Dbus.system(); } catch (Dbus.Error e) { D.warn("broker: desktop idle: no system bus: " + e.getMessage()); return; }
-        // the machine's sleep: the display goes to sleep before it, then logind may go on (the delay inhibitor is closed)
+        // the machine's sleep: the display goes to sleep first, then logind may go on (the delay inhibitor is closed)
         bus.subscribe(LOGIN, LOGIN_PATH, LOGIN + ".Manager", "PrepareForSleep", (p, i, m, a) -> {
             boolean before = (Boolean) a[0];
             if (!before) sleepDelay(bus);
@@ -102,7 +72,7 @@ final class DesktopIdle {
         sleepDelay(bus);
         String session;
         try {
-            session = (String) ((Object[]) bus.get(LOGIN, "/org/freedesktop/login1/user/self", LOGIN + ".User", "Display"))[1];   // (so)
+            session = (String) ((Object[]) bus.get(LOGIN, "/org/freedesktop/login1/user/self", LOGIN + ".User", "Display"))[1];
         } catch (Dbus.Error | RuntimeException e) { D.warn("broker: desktop idle: no logind session: " + e.getMessage()); return; }
         if (session.equals("/")) { D.log("broker: desktop idle: no logind display session"); return; }
         // subscribed before the first read: a change in between is not lost
@@ -135,7 +105,6 @@ final class DesktopIdle {
         try { bus = Dbus.session(); } catch (Dbus.Error e) { D.warn("broker: desktop idle: no session bus: " + e.getMessage()); return; }
         sessionBus = bus;
         bus.subscribe(SAVER, null, SAVER, "ActiveChanged", (p, i, m, a) -> update(null, null, a[0], null, "screen saver"));
-        // its owner may come later (the desktop's locker) or go: read again then
         bus.watch(SAVER, false, present -> {
             Object active = false;
             if (present) try { active = bus.call(SAVER, SAVER_PATH, SAVER, "GetActive", "")[0]; }
@@ -150,7 +119,6 @@ final class DesktopIdle {
         power.addScreenTimeoutPolicyListener(Display.DEFAULT_DISPLAY, inhibits, policy -> inhibit(policy == PowerManager.SCREEN_TIMEOUT_KEEP_DISPLAY_ON));
     }
 
-    /** on the executor inhibits */
     private void inhibit(boolean on) {
         if (on == (inhibitor != null)) return;
         try {
@@ -170,11 +138,10 @@ final class DesktopIdle {
             D.log("broker: desktop idle: Android keeps its display " + (on ? "on: the desktop's idle inhibited (" + (inhibitor instanceof String ? "portal" : "screen saver") + ")" : "no longer on: the desktop's idle inhibitor ended"));
         } catch (Dbus.Error | RuntimeException e) {
             D.warn("broker: desktop idle: the desktop's idle inhibitor" + (on ? "" : " (end)") + ": " + e.getMessage());
-            if (!on) inhibitor = null;   // its connection's end ends it
+            if (!on) inhibitor = null;
         }
     }
 
-    /** null: unchanged */
     private synchronized void update(Object idleHint, Object lockedHint, Object saverActive, Object machineSleep, String from) {
         if (idleHint instanceof Boolean) idle = (Boolean) idleHint;
         if (lockedHint instanceof Boolean) locked = (Boolean) lockedHint;
@@ -187,7 +154,7 @@ final class DesktopIdle {
         D.log("broker: desktop idle: " + from + ": " + state + ": display " + (away ? "to sleep" : "awake"));
         if (away) power.goToSleep(SystemClock.uptimeMillis(), PowerManager.GO_TO_SLEEP_REASON_APPLICATION, PowerManager.GO_TO_SLEEP_FLAG_NO_DOZE);
         else power.wakeUp(SystemClock.uptimeMillis(), PowerManager.WAKE_REASON_APPLICATION, "ahl: desktop session active");
-        DesktopKey.desktop(locked || saver || sleeping, !away);   // the keyguard locks as the display sleeps; awake, the desktop's key unlocks
+        DesktopKey.desktop(locked || saver || sleeping, !away);
         if (!away) userPresent(from);
         else presentAtBoot = false;
     }
@@ -198,8 +165,7 @@ final class DesktopIdle {
         if (presentAtBoot && !asleep) userPresent("boot completed");
     }
 
-    /** The user is present (the display woke, the desktop's lock screen is the only one): ACTION_USER_PRESENT as SystemUI's
-     *  KeyguardViewMediator sends it (sendUserPresentBroadcast), on the executor inhibits (off the callers' threads) */
+    /** The user is present (display woke, the desktop's lock screen is the only one): ACTION_USER_PRESENT as SystemUI's KeyguardViewMediator sends it, off the callers' threads */
     private static final android.content.Intent USER_PRESENT = new android.content.Intent(android.content.Intent.ACTION_USER_PRESENT)
             .addFlags(android.content.Intent.FLAG_RECEIVER_REPLACE_PENDING | android.content.Intent.FLAG_RECEIVER_REGISTERED_ONLY_BEFORE_BOOT
                     | android.content.Intent.FLAG_RECEIVER_VISIBLE_TO_INSTANT_APPS);

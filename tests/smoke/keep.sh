@@ -1,16 +1,6 @@
 #!/bin/bash
-# Smoke test "keep": an app's files are kept over a restart of the world (open item 3t), started as sysserv starts it:
-#  - io.github.jimbambuli.ahl.systest (step keep), installed through PackageManagerService and started through
-#    ActivityManagerService, writes a media file (its APK's tone880.mp3) into its own storage (filesDir) and into its
-#    directory of the shared storage (getExternalFilesDir(DIRECTORY_MOVIES): where an app such as a video library keeps
-#    its downloads) and opens each with MediaPlayer;
-#  - the world ends and starts again on its data (as the next start of ahl); the app, started again, finds both
-#    files and opens them as before. The shared storage is the world's emulated volume (StorageManagerService, the vold
-#    stand-in), user 0's at the data directory's storage/0.
-#  - the records of an app's process ends are kept too, with the pid the app knew its process by: isoapp (tests/apps/isotest
-#    NsProbe) ends its process with a signal, the system writes its records (AppExitInfoTracker writes them when a package
-#    is removed: hello, installed for that), and in the next world the app reads the same record, with its own number of
-#    the process, not the system's (AHL 8.3 §5, aosp/patches frameworks-base-0030).
+# Smoke test "keep": an app's files and process-exit records are kept over a restart of the world, started as sysserv starts it.
+# systest writes a media file into filesDir and the shared getExternalFilesDir(DIRECTORY_MOVIES) and opens each; after a restart on the same data it finds both. isoapp ends its process by signal, and the next world reads the same exit record with the app's own pid, not the system's (frameworks-base-0030).
 # usage: keep.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); ok=0; : > $O/summary.txt; B=$T/broker
 rm -f $O/done
@@ -56,7 +46,6 @@ sh package install -S $(stat -c %s $B/systest.apk) < $B/systest.apk > $O/install
 run 1
 for a in isoapp hello; do sh package install -S $(stat -c %s $B/$a.apk) < $B/$a.apk >> $O/install.txt 2>&1; done
 probe mark 1
-# the process as the app numbers it, and as the system does (the broker's log of its fork)
 IA=$(nsp | sed -n "s/^NSP system $A getMyMemoryState pid \([0-9]*\) .*/\1/p" | tail -1)
 PA=$(sed -n "s/.*system zygote: $A uid [0-9]* seq [0-9]* forked by AOSP.s zygote as pid $IA, here \([0-9]*\) .*/\1/p" $O/broker1.log | tail -1)
 probe die 1

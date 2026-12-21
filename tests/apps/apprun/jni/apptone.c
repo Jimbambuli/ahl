@@ -1,6 +1,4 @@
-// libahl_apptone.so [SECONDS [HZ]]: a sine of HZ (440) at a fifth of full scale on both channels, SECONDS (5) long, written to an
-// AAudio output stream (usage media, shared, no performance mode: AudioTrack in this process); prints the stream as it was
-// opened, the frames written and the stream's underruns (AAudioStream_getXRunCount). Exit status 0 if all frames went out.
+// libahl_apptone.so [SECONDS [HZ]]: a HZ (440) sine at a fifth of full scale on both channels for SECONDS (5) via AAudio (usage media, shared); prints the opened stream, frames written and underruns. Exit 0 if all frames went out.
 #include <aaudio/AAudio.h>
 #include <math.h>
 #include <stdint.h>

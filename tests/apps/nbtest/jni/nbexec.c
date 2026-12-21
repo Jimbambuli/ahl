@@ -1,7 +1,4 @@
-// libnbexec.so: a program in nbtest's native library directory (named as a library, so that the package manager extracts
-// it), built as x86_64 and as arm64 code; nbtest runs it with execve and with Runtime.exec. An arm64 program is run by the
-// native bridge's program runner, as the kernel of a device runs it (binfmt_misc). Lines 1 and 3 (what it reaches,
-// reach.h) are the same for both, line 2 not.
+// libnbexec.so: a program in nbtest's native library directory (named as a library so the package manager extracts it), x86_64 and arm64; run by execve and Runtime.exec, arm64 via the native bridge's program runner. Lines 1 and 3 (reach.h) are equal for both, line 2 is not.
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>

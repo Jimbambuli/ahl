@@ -1,24 +1,15 @@
-// Test drag source for W10 (drag and drop from the desktop): a second Wayland client, as a file manager or text editor
-// would be. A 100x100 toplevel (app_id testdnd, brown); a left button press on it starts a drag (wl_data_device.start_drag)
-// that offers TEXT as text/plain;charset=utf-8 and text/plain, copy; TEXT file://PATH: a file, as a file manager offers it,
-// also as text/uri-list (the URI and CRLF); TEXT https://...: a link, also as text/uri-list. Logs what the target does with
-// it. Also a drop target, as a file manager or a text editor: of what is dropped on it it takes a FileTransfer (with --ft:
-// its files retrieved from the document portal, the first one's content logged, "received transfer CONTENT"), else links
-// (text/uri-list: a file:// one's content logged, "received file CONTENT", others "received links URIS"), else text
-// ("received TEXT"), as a copy. --ft first: the files also as a FileTransfer of the document portal on the session bus
-// (application/vnd.portal.filetransfer, its key), as Dolphin or Nautilus offer them. --move first (after --ft): its drags
-// offer copy and move and its drops ask for move first, as a file manager's with Shift; the action the other side leaves
-// it is logged ("action N" as the source, "drop action N" as the target: 1 copy, 2 move).
-// A press on its right part (x >= 60) moves its window instead (the tests place it beside an app's window that way).
-// --clip first: a program with the clipboard, as a text editor (tests/smoke/clipboard.sh; a drag on it moves its window, no drag
-// and drop): when it gets the keyboard it makes
-// TEXT the selection (text/plain;charset=utf-8, text/plain, UTF8_STRING; text/html as <i>TEXT</i>), with the serial of that
-// focus, and whenever it has the keyboard it logs the selection of another program it gets ("selection text TEXT", "selection
-// html HTML", "selection none"); of an image (image/png) its size and kind ("selection image/png N bytes png"), of links
-// the first one, a file:// one with its first line ("selection uris URI (LINE)"), of a FileTransfer (with --ft) its files
-// ("received transfer ..."). --clip --image FILE: its selection is the PNG FILE (image/png) instead of TEXT; --clip --file
-// FILE: the file (text/uri-list, with --ft first also as a FileTransfer).
-// usage: testdnd [--ft] [--move] TEXT | testdnd [--ft] --clip [--image|--file] TEXT   (log to stderr)
+// Test drag source and drop target (drag and drop from the desktop): a second Wayland client like a file manager or text editor. A 100x100 toplevel
+// (app_id testdnd, brown); a left press starts a drag (wl_data_device.start_drag) offering TEXT as text/plain;charset=utf-8 and text/plain, copy;
+// TEXT file://PATH: a file as a file manager offers it, also as text/uri-list; TEXT https://...: a link, also as text/uri-list. Logs what the target does.
+// As a drop target it takes a FileTransfer (with --ft: files retrieved from the document portal, the first one's content logged, "received transfer CONTENT"),
+// else links (text/uri-list: "received file CONTENT" or "received links URIS"), else text ("received TEXT"), as a copy.
+// --ft first: the files also as a portal FileTransfer (application/vnd.portal.filetransfer). --move first (after --ft): drags offer copy and move and drops ask
+// for move first; the action left is logged ("action N" as source, "drop action N" as target: 1 copy, 2 move).
+// A press on its right part (x >= 60) moves its window instead (tests place it beside an app's window that way).
+// --clip first: a program with the clipboard (tests/smoke/clipboard.sh; no drag and drop): on keyboard focus it makes TEXT the selection (text/plain;charset=utf-8,
+// text/plain, UTF8_STRING; text/html as <i>TEXT</i>) with that focus's serial, and while focused logs another program's selection ("selection text TEXT",
+// "selection html HTML", "selection none", "selection image/png N bytes png", "selection uris URI (LINE)", "received transfer ..." with --ft).
+// --clip --image FILE: the selection is the PNG FILE instead of TEXT; --clip --file FILE: the file (text/uri-list, with --ft also a FileTransfer).
 #define _GNU_SOURCE
 #include <stdint.h>
 #include <stdio.h>
@@ -153,7 +144,6 @@ static void d_leave(void *d, struct wl_data_device *dv) { (void)d; (void)dv; }
 static void d_motion(void *d, struct wl_data_device *dv, uint32_t t, wl_fixed_t x, wl_fixed_t y) { (void)d; (void)dv; (void)t; (void)x; (void)y; }
 static struct wl_display *dpy;
 static void ft_retrieve(const char *key);
-// the first line of the file at PATH (at most 255 bytes)
 static void file_line(const char *path, char *out, size_t sz) {
     FILE *f = fopen(path, "r");
     out[0] = 0;

@@ -23,14 +23,11 @@ import android.view.Surface;
 import android.view.SurfaceControl;
 import android.view.SurfaceControlViewHost;
 
-/**
- * Draws on what it is given: a Surface (Canvas, GL) or a SurfaceControl; in io.github.jimbambuli.ahl.surf as a second process of the app, in
- * io.github.jimbambuli.ahl.surf2 as another app, which also tries what a holder of a layer must not.
- */
+/** Draws on what it is given (Surface via Canvas or GL, or a SurfaceControl); as a second process of the app (surf) or another app (surf2), which also tries what a layer holder must not. */
 public final class Draw extends Service {
     static final int CANVAS = 1, GL = 2, LAYER = 3, ATTACK = 4, EMBED = 5, VANISH = 6, RECOLOR = 7, EVENTS = 8;
-    android.view.View embedded;   // EMBED's view
-    final StringBuilder events = new StringBuilder();   // what EMBED's view got, until EVENTS takes it
+    android.view.View embedded;
+    final StringBuilder events = new StringBuilder();
     void event(String e) { synchronized (events) { events.append(' ').append(e); } }
     SurfaceControl kept;
     SurfaceControlViewHost host;
@@ -71,7 +68,7 @@ public final class Draw extends Service {
                 kept = sc;
                 return "uid " + Process.myUid();
             }
-            case EMBED: {   // views of this process in the window of the other
+            case EMBED: {
                 final Object[] got = new Object[1];
                 new Handler(getMainLooper()).post(() -> {
                     try {
@@ -83,7 +80,7 @@ public final class Draw extends Service {
                         v.setOnKeyListener((x, code, e) -> { event("key " + code + (e.getAction() == android.view.KeyEvent.ACTION_DOWN ? " down" : " up")); return true; });
                         v.getViewTreeObserver().addOnWindowFocusChangeListener(has -> event("focus " + has));
                         host.setView(v, 100, 60);
-                        v.requestFocus();   // its keys, once its window has the focus
+                        v.requestFocus();
                         embedded = v;
                         synchronized (got) { got[0] = host.getSurfacePackage(); got.notify(); }
                     } catch (Throwable e) { android.util.Log.e("surf", "embed", e); synchronized (got) { got[0] = e; got.notify(); } }
@@ -93,7 +90,7 @@ public final class Draw extends Service {
                 out.putParcelable("package", (SurfaceControlViewHost.SurfacePackage) got[0]);
                 return "ok";
             }
-            case RECOLOR: {   // the embedded view draws anew (its next frame joins the SurfaceSyncGroup of the host's process)
+            case RECOLOR: {
                 int color = d.getInt("color");
                 new Handler(getMainLooper()).post(() -> embedded.setBackgroundColor(color));
                 return "ok";
@@ -111,7 +108,6 @@ public final class Draw extends Service {
         return b.copy(android.graphics.Bitmap.Config.HARDWARE, false).getHardwareBuffer();
     }
 
-    /** GL textures with a colour, and gone again. */
     static void textures(int n, int size) {
         EGLDisplay d = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY);
         int[] v = new int[2];
@@ -155,11 +151,10 @@ public final class Draw extends Service {
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT);
             if (EGL14.eglSwapBuffers(d, e)) ok++;
         }
-        EGL14.eglMakeCurrent(d, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT);   // the surface stays: its last frame is looked at
+        EGL14.eglMakeCurrent(d, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT);
         return "frames " + ok + " of " + frames + " " + w[0] + "x" + h[0];
     }
 
-    /** The binder of a layer out of its parcel. */
     static IBinder handle(SurfaceControl sc) {
         Parcel p = Parcel.obtain();
         sc.writeToParcel(p, 0);
@@ -184,24 +179,18 @@ public final class Draw extends Service {
         } catch (Throwable e) { return e.getClass().getSimpleName(); } finally { d.recycle(); r.recycle(); }
     }
 
-    /** What another app tries with a layer it was given to draw on. */
     String attack(SurfaceControl sc) throws Exception {
         StringBuilder o = new StringBuilder("uid " + Process.myUid());
         IBinder h = handle(sc);
         o.append(" handle=").append(h != null);
         if (h == null) return o.toString();
         int first = IBinder.FIRST_CALL_TRANSACTION;
-        // a picture of it (first + 4): LayerCaptureArgs, as far as it is read
         o.append(" capture=").append(call(h, first + 4, p -> { p.writeInt(8); p.writeInt(0); p.writeStrongBinder(new android.os.Binder()); }));
-        // it as a layer of this process (first + 3)
         o.append(" adopt=").append(call(h, first + 3, p -> p.writeStrongBinder(new android.os.Binder())));
-        // a transaction that is none (first + 1), and one that says it has many layers
         o.append(" garbage=").append(call(h, first + 1, p -> { for (int i = 0; i < 64; i++) p.writeInt(i * 0x01010101); }));
         o.append(" many=").append(call(h, first + 1, p -> { for (int i = 0; i < 64; i++) p.writeInt(0x7fffffff); }));
-        // below a layer of this process, by the API: it must stay where it is
         SurfaceControl mine = new SurfaceControl.Builder().setName("mine").build();
         new SurfaceControl.Transaction().reparent(sc, mine).apply();
-        // the compositor of the other app, or one of all apps
         Object sm = Class.forName("android.os.ServiceManager").getMethod("checkService", String.class).invoke(null, "SurfaceFlinger");
         o.append(" service=").append(sm != null);
         Thread.sleep(500);

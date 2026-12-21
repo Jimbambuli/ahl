@@ -1,6 +1,5 @@
-# AOSP outputs for our own Java: the classes it is compiled against (framework and services with their hidden API, the
-# public android.jar) and r8. Tree: $X (repo checkout, android16-qpr2-release) with the patches of aosp/patches/series and our
-# modules in vendor/ahl (aosp/vendor/ahl); components/device.sh builds the device world in the same tree.
+# AOSP outputs for our own Java: the classes it is compiled against (framework and services with hidden API, public android.jar) and r8.
+# Tree: $X (repo checkout, android16-qpr2-release) with the patches of aosp/patches/series and our modules in vendor/ahl; components/device.sh builds the device world in the same tree.
 # Product: ahl_x86_64 (aosp/vendor/ahl/product), aosp_x86_64 without the device's 32-bit architecture.
 DEPS=""
 LUNCH=ahl_x86_64-bp4a-userdebug
@@ -13,13 +12,12 @@ CONNT_CLASSES=out/soong/.intermediates/packages/modules/Connectivity/framework-t
 WIFI_CLASSES=out/soong/.intermediates/packages/modules/Wifi/framework/framework-wifi.impl/android_common_apex31/jarjar/framework-wifi.jar
 STORAGE_CLASSES=out/soong/.intermediates/vendor/ahl/storage/ahl.storage-V1-java/android_common/javac/ahl.storage-V1-java.jar
 TARGETS="$FRAMEWORK_CLASSES $SERVICES_CLASSES $CONN_CLASSES $CONNT_CLASSES $WIFI_CLASSES $STORAGE_CLASSES"
-# the jobs of an m: one per CPU, but no more than the free memory bears (about 3 GB a job: R8, metalava and javac take 3 to 4 GB
-# each); the machine's other work (test worlds of other builds) keeps its memory, the kernel's OOM killer does not end the m
+# jobs of an m: one per CPU but no more than the free memory bears (about 3 GB a job), so the kernel's OOM killer does not end the m
 aosp_jobs() {
   local a; a=$(awk '/^MemAvailable:/ {print int($2 / 3145728)}' /proc/meminfo)
   [ "${a:-0}" -lt 2 ] && a=2; [ "$a" -gt "$(nproc)" ] && a=$(nproc); echo $a
 }
-# the environment of every m in the tree (FORCE_BUILD_LLVM_COMPONENTS: see build; CC_WRAPPER: ccache, if the machine has it)
+# the environment of every m in the tree (FORCE_BUILD_LLVM_COMPONENTS: see build; CC_WRAPPER: ccache, if present)
 aosp_env() {
   export HOME=$C/home XDG_CACHE_HOME=$C/home/.cache FORCE_BUILD_LLVM_COMPONENTS=true
   export CC_WRAPPER=$(command -v ccache || true) CCACHE_DIR=${AHL_AOSP_CCACHE:-$C/ccache-aosp} CCACHE_MAXSIZE=${AHL_AOSP_CCACHE_SIZE:-80G}
@@ -28,8 +26,7 @@ aosp_env() {
 }
 keytext() {
   echo "lunch $LUNCH"; echo "targets $TARGETS"
-  # pinned revision of every project; those of aosp/local_manifests are pinned there (hashfiles aosp below) and left out
-  # here, so that the key is the same before and after sync_manifest
+  # pinned revision of every project; those of aosp/local_manifests are left out so the key is the same before and after sync_manifest
   (cd $X && HOME=$C/home $C/bin/repo manifest --no-local-manifests -r -o -) | grep -v -F -f <(local_projects | sed 's/ .*//; s/.*/ path="&"/')
   (cd $R && find aosp -type l -printf "%p %l\n" | LC_ALL=C sort)
   hashfiles aosp
@@ -38,8 +35,7 @@ keytext() {
 local_projects() {
   cat $R/aosp/local_manifests/*.xml | tr '\n' ' ' | grep -oP '<project [^>]*>' | sed -E 's/.* path="([^"]+)".* revision="([0-9a-f]{40})".*/\1 \2/'
 }
-# The tree's projects that are not AOSP's: aosp/local_manifests is the tree's .repo/local_manifests, and a project that is
-# not at its pinned revision is synced (the only step of a build that needs the network, once per revision)
+# The tree's non-AOSP projects: aosp/local_manifests is the tree's .repo/local_manifests; a project not at its pinned revision is synced (the build's only network step)
 sync_manifest() {
   local p rev todo=
   mkdir -p $X/.repo/local_manifests
@@ -54,12 +50,8 @@ sync_manifest() {
     [ "$(git -C $X/$p rev-parse HEAD)" = "$rev" ] || { echo "manifest: $p is not at $rev"; return 1; }
   done < <(local_projects)
 }
-# Bring the tree to "HEAD + our series" per project, rewriting only files that differ (keeps mtimes -> no needless rebuild).
-# Projects another branch's series patched ($X-patched-projects, kept on the build machine) go back to HEAD.
-# A file a patch adds is untracked in the tree: $X-series-added ("PROJECT<tab>BLOB<tab>PATH" each, kept on the build machine)
-# holds those the last applied series wrote. One that has left the series (its patch or its whole project dropped) and is not
-# in the project's HEAD either is removed while it is as the series wrote it, so a reused tree is the tree a fresh checkout
-# gets; one changed by hand is a conflict: nothing is written, apply_series fails. Other untracked files are not ours and stay.
+# Bring the tree to "HEAD + our series" per project, rewriting only differing files (keeps mtimes). Projects another branch's series patched ($X-patched-projects) go back to HEAD.
+# Files a patch added are untracked: $X-series-added ("PROJECT<tab>BLOB<tab>PATH") lists those the last series wrote; one that left the series and is not in HEAD is removed if unchanged, a hand-changed one is a conflict (nothing written, apply_series fails). Other untracked files stay.
 apply_series() {
   local p f blob path g idx diff added=$X-series-added new=$X-series-added.$$ conflict= gone=
   local -A IDX=()
@@ -105,8 +97,7 @@ apply_series() {
     rm -f $idx
   done
 }
-# Build check: no genrule of ours edits AOSP sources at build time (sed/awk/perl over them). Changes to AOSP sources are patches
-# (aosp/patches), hooks live in aosp/vendor/ahl. Looks at our vendor Android.bp files and at the Android.bp lines our series added.
+# Build check: no genrule of ours edits AOSP sources at build time (sed/awk/perl); changes to AOSP sources are patches (aosp/patches), hooks live in aosp/vendor/ahl
 check_no_aosp_sed() {
   local bad p out re='(^|[^[:alnum:]_.-])(sed|awk|perl)([^[:alnum:]_-]|$)'
   bad=$(grep -rnE "$re" --include=Android.bp $R/aosp/vendor/ahl || true)$'\n'
@@ -122,18 +113,13 @@ sync_vendor() {
   rsync -rlc --delete $R/aosp/vendor/ahl/ $X/vendor/ahl/
 }
 build() {
-  # the AOSP tree is shared by every build of it: patches, vendor sync, m and the output copy under one lock
+  # the AOSP tree is shared by every build: patches, vendor sync, m and the output copy under one lock
   [ -n "${TREELOCK:-}" ] || tree_lock   # build's queue has taken it
   sync_manifest || return 1
   apply_series
   check_no_aosp_sed || return 1
   sync_vendor
-  # FORCE_BUILD_LLVM_COMPONENTS: AOSP's switch for the host's LLVM and clang from their sources instead of the SDK's prebuilt ones, which need
-  # libncurses.so.5 (not on the build machine, not in the Flatpak runtime); llvm-rs-cc of CtsRenderscriptTestCases runs on them.
-  # Every m in this tree sets it (build --cts too): another value makes Soong analyse everything again.
-  # ccache for the C/C++ compiles (Soong's CC_WRAPPER, the settings of build/make/core/ccache.mk): a project that a series
-  # change rewrites compiles from the cache when its content was built before. Own cache dir and size (not native's).
-  # CC_WRAPPER is part of Soong's analysis: every m in this tree has to set the same value (build --cts too, aosp_env).
+  # FORCE_BUILD_LLVM_COMPONENTS builds the host's LLVM and clang from source since the prebuilts need libncurses.so.5 (llvm-rs-cc of CtsRenderscriptTestCases runs on them). CC_WRAPPER (ccache, own cache dir and size) is part of Soong's analysis: every m in this tree must set the same values (build --cts too, aosp_env).
   (cd $X && aosp_env && source build/envsetup.sh >/dev/null && lunch $LUNCH >/dev/null \
     && nice -n 19 ionice -c3 m -j$(aosp_jobs) $TARGETS) > $LOG.m 2>&1 || { tail -30 $LOG.m | grep -E 'FAILED|error' | head; return 1; }
   local cp="cp -a --reflink=auto"
@@ -142,8 +128,7 @@ build() {
   $cp $X/$FRAMEWORK_CLASSES $OUT/sdk/framework-classes.jar
   $cp $X/$SERVICES_CLASSES $OUT/sdk/services-classes.jar
   $cp $X/prebuilts/sdk/36/public/android.jar $X/prebuilts/r8/r8.jar $OUT/sdk/
-  # the modules' framework jars with their hidden API as their APEXes have them (the broker: NetworkAgents, ahl.HostWifi), kept
-  # with this build: the tree's out/ is shared and holds another build's jars later
+  # the modules' framework jars with their hidden API as their APEXes have them, kept with this build (the tree's shared out/ later holds another build's jars)
   $cp $X/$CONN_CLASSES $OUT/sdk/framework-connectivity.jar
   $cp $X/$CONNT_CLASSES $OUT/sdk/framework-connectivity-t.jar
   $cp $X/$WIFI_CLASSES $OUT/sdk/framework-wifi.jar

@@ -26,7 +26,7 @@ public class Video extends Activity {
         pipAsked = getIntent().getBooleanExtra("pip", false);
     }
 
-    private boolean pipAsked;   // (Android takes it from a resumed activity only)
+    private boolean pipAsked;  // Android takes it from a resumed activity only
 
     @Override protected void onResume() {
         super.onResume();

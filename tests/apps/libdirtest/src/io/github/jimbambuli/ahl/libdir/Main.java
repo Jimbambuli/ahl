@@ -2,17 +2,13 @@ package io.github.jimbambuli.ahl.libdir;
 
 import android.content.pm.ApplicationInfo;
 
-/** One line "LIBDIR ..." in the log, then it finishes: whether the app's ApplicationInfo says it extracts its libraries,
- *  the device's ABI list, what its native library directory holds, the build of its library that loads (ABI and version)
- *  and the file its code is mapped from (/proc/self/maps at the address of one of its functions): the directory's file or
- *  the APK. */
+/** One line "LIBDIR ...", then it finishes: whether ApplicationInfo says it extracts libraries, the ABI list, the native library directory, the loaded library's build, and the file its code is mapped from (directory or APK). */
 public final class Main extends android.app.Activity {
     static final String DATA = "io.github.jimbambuli.ahl.libdir.data";
     static final String OTHER = "io.github.jimbambuli.ahl.libdir.other";
     static native String build();
     static native long address();
 
-    /** The file of the mapping that holds the address, or "none". */
     private static String mappedFrom(long a) throws java.io.IOException {
         try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader("/proc/self/maps"))) {
             for (String l; (l = r.readLine()) != null; ) {
@@ -25,10 +21,7 @@ public final class Main extends android.app.Activity {
         return "none";
     }
 
-    /** libprobe.so loaded by absolute paths through a class loader of its own without a library path, as an app's split or
-     *  plugin loader (Chrome's split_on_demand): its linker namespace permits only /data (libnativeloader), checked by the
-     *  file's real path. From the APK (stored), the native library directory and, when the intent asks (extra DATA), the
-     *  app's files directory; "none" where the file is not there or not asked for. */
+    /** libprobe.so loaded by absolute path through a class loader without a library path (as a split or plugin loader: its linker namespace permits only /data, checked by real path): from the APK, the native library directory and, with extra DATA, the files directory; "none" where absent. */
     private String loadOwn(ApplicationInfo ai, boolean withData) {
         String apk = "none", dir = "none", data = "none", entry = null;
         try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(ai.sourceDir)) {
@@ -54,10 +47,7 @@ public final class Main extends android.app.Activity {
         return "apk " + apk + " | dir " + dir + " | data " + data;
     }
 
-    /** Another installed package's code, as a dynamite module's user has it (createPackageContext with its code): its APK
-     *  in the context's resources (ApkAssets by its path), Probe of its class loader loading its libprobe from its APK (its
-     *  namespace: the linker checks the file's real path), and what the app lists of /data/app: the registry and its ~~
-     *  directory (not listed, as on a device), the package's directory (listed). */
+    /** Another package's code as a dynamite module's user has it: its APK in the resources, Probe loading its libprobe from the APK, and what the app lists of /data/app (registry and its directory not listed, the package's directory listed). */
     private String other(String pkg) {
         String res, lib, app, tilde, dir;
         try {
@@ -80,8 +70,7 @@ public final class Main extends android.app.Activity {
         return "res " + res + " | lib " + lib + " | list app " + app + " | list tilde " + tilde + " | list pkg " + dir;
     }
 
-    /** What its data directories are by the device's paths: "dir" a directory (natively a mount, in a Flatpak one in the
-     *  sandbox' /data), "link" a symbolic link */
+    /** Its data directories by device path: "dir" a directory (natively a mount, in a Flatpak one in the sandbox' /data), "link" a symbolic link. */
     private String dataDirs() {
         StringBuilder b = new StringBuilder();
         for (String p : new String[] {"/data/data/" + getPackageName(), "/data/user/0/" + getPackageName(), "/data/user_de/0/" + getPackageName()}) {

@@ -10,17 +10,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * The desktop programs as targets of Android's choosers (AhlDesktopFiles' activities "Desktop application" and "E-mail
- * (desktop)", aosp/vendor/ahl/desktopfiles): what they got from an app goes to the desktop's portals. The activity read the
- * files with its own rights (the sender's Uri grants) and hands their descriptors over (AppConfig "desktop"):
- *   link  {uri}                                   OpenURI.OpenURI (http, https: the desktop's browser)
- *   file  {fd, name, type}                        OpenURI.OpenFile, the desktop asks which program ("ask")
- *   mail  {addresses, cc, bcc, subject, body, fds, names}   Email.ComposeEmail, the files as attachments
- * A file goes to the desktop as a copy with its name, in /data/system/desktop-open (the portal finds a file by its path:
- * in a Flatpak it exports that path through the document portal); copies of earlier opens go after a day. Each request
- * on a bus connection of its own, closed with the portal's answer; off the caller's thread.
- */
+/** The desktop programs as targets of Android's choosers (AhlDesktopFiles' activities "Desktop application" and "E-mail (desktop)"): what they got from an app goes to the desktop's portals. */
 final class DesktopOpen {
     static final String OPEN_URI = "org.freedesktop.portal.OpenURI", EMAIL = "org.freedesktop.portal.Email";
     private static final File BASE = new File("/data/system/desktop-open");
@@ -60,7 +50,6 @@ final class DesktopOpen {
 
     private static void close(List<ParcelFileDescriptor> l) { for (ParcelFileDescriptor f : l) try { f.close(); } catch (java.io.IOException e) { } }
 
-    /** A portal request on a connection of its own, closed with the answer. */
     private static void portal(String itf, String method, String sig, Object[] args, Map<String, Object> o, String what) throws Dbus.Error {
         Dbus b = Dbus.session();
         try {
@@ -103,8 +92,7 @@ final class DesktopOpen {
         } finally { close(files); }
     }
 
-    /** The content of in as a file with its name (made safe; the type's extension if it has none) where the desktop can
-     *  read it; copies of earlier opens older than a day are removed first */
+    /** The content of in as a file with its name (made safe; the type's extension if none) where the desktop can read it; copies of earlier opens older than a day are removed first */
     private static File copy(ParcelFileDescriptor in, String name, String type) throws java.io.IOException {
         if (name == null || name.isEmpty()) name = "file";
         name = name.replaceAll("[/\\x00-\\x1f]", "_");

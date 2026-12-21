@@ -1,5 +1,4 @@
-// liblibdir: which build of the library is loaded (its ABI and the version components/broker.sh gives it) and where its
-// code lies in the process (the address of one of its functions, which Main finds in /proc/self/maps). No libc.
+// liblibdir: which build of the library is loaded (ABI and version from broker.sh) and where its code lies (an address Main finds in /proc/self/maps). No libc.
 #include <jni.h>
 #include <stdint.h>
 

@@ -19,8 +19,7 @@ import android.widget.TextView;
 import java.text.NumberFormat;
 import java.util.Locale;
 
-/** What an app sees of the system's language and region formats (public SDK only): lines "LOCALE name value" in the log, again
- *  after each ACTION_LOCALE_CHANGED (the line "LOCALE changed"). */
+/** What an app sees of the system's language and region formats (public SDK): "LOCALE name value" lines, again after each ACTION_LOCALE_CHANGED ("LOCALE changed"). */
 public class Main extends Activity {
     static void out(String s) { Log.i("localetest", "LOCALE " + s); }
 

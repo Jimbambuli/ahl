@@ -1,21 +1,14 @@
 package io.github.jimbambuli.ahl.isotest;
 
-/**
- * What the service manager lets this process find (AHL draft 8.3 §6.2: servicemanager's SELinux check of service_contexts).
- * One line per name: "service WHO NAME found|none", then "services WHO listed N, system-only: NAMES" for listServices.
- */
+/** What the service manager lets this process find (servicemanager's service_contexts check). One line per name: "service WHO NAME found|none", then "services WHO listed N, system-only: NAMES". */
 final class Svc {
-    /** found by an app on a device (untrusted_app): app_api_service, the explicit allows (audioserver_service,
-     *  mediaserver_service), hal_codec2_service and keystore_service; AHL's thread priority and shared storage services */
+    /** Found by an app on a device (untrusted_app): app_api_service, explicit allows, hal_codec2_service, keystore_service; AHL's thread priority and shared storage services. */
     static final String[] APP = {"activity", "package", "window", "audio", "media.audio_flinger", "media.player",
             "android.hardware.media.c2.IComponentStore/software", "android.system.keystore2.IKeystoreService/default",
             "ahl.thread_priority", "ahl.storage"};
-    /** found by an isolated process on a device (isolated_app_all.te): activity, display; package, which
-     *  ActivityManagerService hands it at its start (getCommonServicesLocked); AHL's thread priority service */
+    /** Found by an isolated process (isolated_app_all.te): activity, display, package (handed over at start); AHL's thread priority service. */
     static final String[] ISOLATED = {"activity", "display", "ahl.thread_priority"};
-    /** not found by an app (the system's alone): artd_service, apex_service, hal_keymint_service, authorization_service,
-     *  dnsresolver_service, hal_audio_service, network_watchlist_service (which system_server looks up for an app:
-     *  ConnectivityService.getNetworkWatchlistConfigHash); AHL's desktop bridge and its tasks' service (the window bar's requests) */
+    /** Not found by an app (the system's alone): artd, apex, keymint, authorization, dnsresolver, audio HAL, network_watchlist; AHL's desktop bridge and window bar service. */
     static final String[] SYSTEM = {"artd", "apexservice", "android.hardware.security.keymint.IKeyMintDevice/default",
             "android.security.authorization", "dnsresolver", "android.hardware.audio.core.IModule/default", "network_watchlist",
             "ahl.desktop", "ahl.desktop_tasks"};
@@ -32,7 +25,6 @@ final class Svc {
         return r.toString();
     }
 
-    /** listServices: how many, and which of SYSTEM it names */
     static String list(String who) {
         try {
             String[] l = (String[]) Class.forName("android.os.ServiceManager").getMethod("listServices").invoke(null);

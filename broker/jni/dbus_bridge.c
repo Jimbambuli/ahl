@@ -1,8 +1,4 @@
-// libahl_dbusbridge (desktop bridge, AHL draft 7.1 §3, §5): the desktop's D-Bus for the device-ART broker, which cannot load
-// GIO (glibc). ahl_desktop_bridge (aosp/vendor/ahl/desktop, a host program) loads this library and passes each operation of
-// ahl.Dbus that the broker sends over RPC binder to ahl_bridge_op; signals, name changes and calls to exported objects go back
-// through the emit function. The operations and the value conversion of ahl.Dbus, with
-// the Java objects replaced by a byte stream (ahl.DesktopBridge writes and reads the same, little endian):
+// libahl_dbusbridge: the desktop's D-Bus for the device-ART broker, which cannot load GIO (glibc). ahl_desktop_bridge (aosp/vendor/ahl/desktop, a host program) loads this library and passes each ahl.Dbus operation the broker sends over RPC binder to ahl_bridge_op; signals, name changes and calls to exported objects go back through the emit function. Values are a byte stream (ahl.DesktopBridge writes and reads the same, little endian):
 //   to the bus, by D-Bus type: b u8; y n q i u x t i64; h i32 (index into the operation's descriptors); d f64; s o g string;
 //     v string (its type) + value; ay i32 n + bytes; a{..} and other arrays i32 n + entries/elements; (..) the members.
 //   from the bus, tagged: 'N' none, 'b' u8, 'i' i32 (y n q i), 'l' i64 (u x t), 'd' f64, 's' string, 'B' bytes, 'L' i32 n +
@@ -22,7 +18,6 @@ enum { CONNECT = 1, CLOSE, CALL, SUBSCRIBE, UNSUBSCRIBE, WATCH, EXPORT, UNEXPORT
        REPLY, ERROR, EMIT };
 enum { ON_SIGNAL = 101, ON_NAME, ON_CALL };
 
-// ---- the byte stream
 typedef struct { GByteArray* b; GArray* fds; } Out;   // fds: int32_t, owned (closed by the caller after sending)
 typedef struct { const uint8_t* p; uint32_t n, at; const int32_t* fds; uint32_t nfds; gboolean bad; } In;
 
@@ -193,7 +188,6 @@ static void putBad(Out* o, const char* what) {
   g_byte_array_set_size(o->b, 0); putU8(o, 'E'); putStr(o, "org.freedesktop.DBus.Error.InvalidArgs"); putStr(o, what);
 }
 
-// ---- callbacks to the broker (the GLib thread)
 static GMainLoop* mainLoop;   // runs on a thread of its own while there are connections
 static int32_t connections;
 static GMutex lock;
@@ -239,7 +233,6 @@ static const GDBusInterfaceVTable* subDispatch(GDBusConnection* d, const char* s
 static const GDBusSubtreeVTable SVT = {subEnumerate, subIntrospect, subDispatch, {0}};
 static void subFree(gpointer p) { g_dbus_node_info_unref(((Subtree*) p)->n); g_free(p); }
 
-// ---- the operations
 static void connectTo(Out* o, char* a, GError* err) {
   GDBusConnection* d = a ? g_dbus_connection_new_for_address_sync(a, G_DBUS_CONNECTION_FLAGS_AUTHENTICATION_CLIENT
       | G_DBUS_CONNECTION_FLAGS_MESSAGE_BUS_CONNECTION, NULL, NULL, &err) : NULL;
@@ -266,8 +259,7 @@ static guint exportXml(Out* o, GDBusConnection* d, int32_t id, const char* path,
 
 void ahl_bridge_init(ahl_emit_fn f) { emitFn = f; }
 
-/** One operation of ahl.Dbus (codes above): the stream in, the result stream out (malloc), with the descriptors it holds
- *  (the caller closes them after sending). The descriptors in belong to the caller. */
+/** One operation of ahl.Dbus: the stream in, the result stream out (malloc), with the descriptors it holds (the caller closes them after sending). The descriptors in belong to the caller. */
 void ahl_bridge_op(uint32_t code, const uint8_t* p, uint32_t n, const int32_t* fds, uint32_t nfds,
                    uint8_t** out, uint32_t* outn, int32_t** outFds, uint32_t* noutFds) {
   In in = {p, n, 0, fds, nfds, FALSE};

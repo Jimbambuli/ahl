@@ -3,7 +3,7 @@ import android.app.Activity;
 import android.appwidget.AppWidgetManager;
 import android.content.Intent;
 import android.os.Bundle;
-/** The widget's configuration activity (W3): accepts at once. */
+/** The widget's configuration activity: accepts at once. */
 public class WidgetConfig extends Activity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);

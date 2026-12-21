@@ -1,13 +1,6 @@
 #!/bin/bash
-# Smoke test "captive": a network behind a captive portal on the device world (world.sh), headless, with fakes on buses of the
-# test's own, never the desktop's: NetworkManager (nmfake.py) has ethernet, then its connectivity check finds a portal
-# (state ethernet+portal: Connectivity PORTAL), later the portal is gone (ethernet: FULL). The network's monitor
-# (ahl.NetworkStack) does what NetworkMonitor does behind a portal: ConnectivityService marks the network CAPTIVE_PORTAL and
-# shows its sign-in notification, here on the desktop's notification service (notifyd.py); the user's click on it (the
-# desktop's ActionInvoked) starts the sign-in app as NetworkMonitor starts it (ConnectivityService's startCaptivePortalApp:
-# ACTION_CAPTIVE_PORTAL_SIGN_IN with the page). The world has no CaptivePortalLogin: AhlDesktopFiles' "Desktop
-# application" opens the page in the desktop's browser (OpenURI of portalfake.py; owner 17.12.2026). The portal gone, the
-# network is validated again and the notification goes.
+# Smoke test "captive": a network behind a captive portal on the device world (world.sh, headless), with NetworkManager (nmfake.py) and the notification service (notifyd.py) on the test's own buses.
+# NetworkMonitor behaviour (ahl.NetworkStack): the portal marks the network CAPTIVE_PORTAL with a sign-in notification, the user's click starts the sign-in app (AhlDesktopFiles' "Desktop application" opens the page in the desktop's browser; the world has no CaptivePortalLogin); the portal gone, the network is validated and the notification goes.
 # usage: captive.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $0)/world.sh; world_init "$1" "$2"
 WORLD_MAX_S=200 PAGE=http://nmcheck.example.test/check_network_status.txt

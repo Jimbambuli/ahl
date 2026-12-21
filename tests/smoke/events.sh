@@ -1,29 +1,7 @@
 #!/bin/bash
-# Smoke test "events": the desktop's state as a device's hardware and user, on the device world (world.sh) with fakes of the
-# desktop's services on buses of the test's own, never the machine's (evfake.py: UPower, systemd-timedated, systemd-logind;
-# nmfake.py: NetworkManager; portalfake.py: the Settings portal). io.github.jimbambuli.ahl.evtest (headless) logs what its
-# receivers, jobs and alarms get ("EV ..."); everything is AOSP's, from its interfaces:
-#   battery    the health HAL on UPower (ahl.HealthHal): BatteryService's sticky BATTERY_CHANGED, POWER_CONNECTED/
-#              DISCONNECTED, BATTERY_LOW/OKAY (20 %, +5 %); POWER_CONNECTED not to a manifest receiver (targetSdk 36)
-#   jobs       JobScheduler's constraints from the desktop's state: charging and battery not low (UPower), an unmetered
-#              network (NetworkManager's Metered), storage not low, the device idle (the session locked: screen off, then
-#              the idle maintenance trigger), any network; each job runs when its constraint becomes true
-#   doze       DeviceIdleController's inputs: the screen off (session locked) on battery; doze itself is off as in AOSP's
-#              default configuration (config_enableAutoPowerModes false), as on a device that does not enable it
-#   alarms     exact with a wake-up clock (the named deviation of alarm_device.c: no CAP_WAKE_ALARM), inexact, an alarm
-#              clock (NEXT_ALARM_CLOCK_CHANGED), exact with a listener
-#   time zone  timedated's change: TIMEZONE_CHANGED with the new zone (TimeZoneDetectorService's manual zone, ahl.DesktopState),
-#              which the app's default time zone is already; also to its manifest receiver
-#   screen     SCREEN_OFF/ON from the session's lock and the machine's sleep (ahl.DesktopIdle); PowerManager.isInteractive
-#   storage    DEVICE_STORAGE_LOW (sticky) and DEVICE_STORAGE_OK through `cmd devicestoragemonitor force-low|force-not-low`
-#   config     CONFIGURATION_CHANGED with night mode when the desktop turns dark (Settings portal color-scheme)
-#   tick       TIME_TICK within a minute
-#   package    MY_PACKAGE_REPLACED to the updated package's manifest receiver
-#   locale     the desktop's language changed since the world's last run: LOCALE_CHANGED to the manifest receiver
-#   date       DATE_CHANGED's alarm at the next local midnight, moved to the new zone's when the time zone changes
-#              (dumpsys alarm; its delivery is the alarms' path above)
-# Not here: TIME_SET (the machine's clock: CAP_SYS_TIME; AlarmManagerService's timerfd TFD_TIMER_CANCEL_ON_SET is AOSP's),
-# DATE_CHANGED's delivery at midnight, USER_PRESENT (SystemUI's keyguard, which the world has not).
+# Smoke test "events": the desktop's state as a device's hardware and user, on world.sh with fakes of the desktop's services on the test's own buses (evfake.py: UPower, timedated, logind; nmfake.py: NetworkManager; portalfake.py: Settings portal).
+# The evtest app logs what its receivers, jobs and alarms get ("EV ..."): battery, JobScheduler constraints, doze, alarms, time zone, screen, storage, night mode, tick, package replaced, locale, DATE_CHANGED.
+# Not covered: TIME_SET (needs CAP_SYS_TIME), DATE_CHANGED's delivery at midnight, USER_PRESENT (no keyguard).
 # usage: events.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $0)/world.sh; world_init "$1" "$2"
 WORLD_MAX_S=300 P=io.github.jimbambuli.ahl.evtest UP=/org/freedesktop/UPower DEV=/org/freedesktop/UPower/devices/DisplayDevice
@@ -46,7 +24,6 @@ install_apks $B/evtest.apk
 start ev $P/.Main --ez io.github.jimbambuli.ahl.headless true
 ev 'alarm set' 60
 battery false 1 30.0; ev 'ACTION_POWER_CONNECTED'; ev 'job 2 batterynotlow started'
-# charging as BatteryStatsService reports it (ACTION_CHARGING; at the latest from 90 % on the charger)
 battery false 1 95.0; ev 'job 1 charging started' 30
 battery true 2 15.0; ev 'BATTERY_LOW'
 battery false 1 30.0; ev 'BATTERY_OKAY'
@@ -103,7 +80,6 @@ a "alarm clock fires" 'alarm alarmclock fired'
 a "... getNextAlarmClock is ours" 'alarm next alarm clock ours'
 a "... NEXT_ALARM_CLOCK_CHANGED" 'registered android.app.action.NEXT_ALARM_CLOCK_CHANGED'
 a "exact alarm with a listener fires" 'alarm listener fired'
-# DATE_CHANGED: its alarm (type RTC, origWhen in the system's zone at the dump) at 00:00 of the zone before and after the change
 mid() { grep -A1 'tag=\*alarm\*:android.intent.action.DATE_CHANGED' $1 | grep -c 'origWhen=[0-9-]* 00:00:00.000'; }
 chk "DATE_CHANGED is due at the next local midnight, and at the new zone's after a change of the time zone (TIME_SET: the machine's clock, not testable without CAP_SYS_TIME)" \
   "[ \$(mid $O/alarm1.txt) -ge 1 ] && [ \$(mid $O/alarm2.txt) -ge 1 ]"

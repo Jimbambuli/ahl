@@ -1,26 +1,6 @@
 #!/bin/bash
-# Smoke test "usb": USB host devices in the device world (AHL 8.3 §8: USB portal), on the driver world.sh. The desktop's USB
-# portal is a fake one (usbfake.py portal) on a session bus of the test's own; its devices' descriptors are files whose
-# reads give what usbfs gives (no device of the machine; transfers are not tested: they need a real device).
-#  - UsbService (FEATURE_USB_HOST: the portal has devices at the world's start) has its host devices from the portal through
-#    the broker's ahl.HostUsb (frameworks-base-0038: UsbHostManager without /dev/bus/usb); before the user's yes an app sees
-#    what the portal tells (vendor, product, names, version), no class, no configurations; hubs (the portal's parents of other
-#    devices, a root hub: no parent) are not there, as AOSP leaves hubs out;
-#  - the app usbtest (public SDK): openDevice without permission is refused (no question at the portal); requestPermission
-#    is the portal's dialog (AcquireDevices, writable as the portal says the device is), its answer the app's: no -> not
-#    granted; yes -> granted with the device's descriptors (configurations, interfaces, endpoints), openDevice hands the
-#    app the portal's descriptor (getRawDescriptors reads it), the serial number, no second question;
-#  - a HID boot keyboard (AOSP's deny list, known only from its descriptors): yes at the portal, refused by Android, the
-#    device detached and released at the portal;
-#  - devices that come and go at the portal: ATTACHED, DETACHED;
-#  - a question to the user that ends without the user's answer (HostUsb's rule): no answer in 60 s (two askers of one
-#    question; a yes whose descriptor comes after the end), the device goes, the portal goes (and comes back), AHL ends:
-#    each asker gets exactly one answer (not granted), the dialog is closed (Request.Close; at AHL's end the portal closes
-#    the requests of the client that went), a descriptor that came late is closed, no thread waits;
-#  - world 2: the machine's xdg-desktop-portal (unchanged) natively with the fake's dialog: it lets a program of the host
-#    enumerate the machine's devices (1.22.1: "all"): the feature, the machine's devices without root hubs (only listed: no
-#    request, no device opened).
-# usage: usb.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
+# Smoke test "usb": USB host devices in the device world through a fake desktop USB portal (usbfake.py) on the world.sh driver; no real device, so no transfers.
+# Covers hub-less host devices from the portal, permission request/open flow, HID keyboard deny list, attach/detach, unanswered questions (60 s, device/portal/AHL gone), and the machine's own xdg-desktop-portal (world 2).
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.usbtest
 rm -rf $O/steps.txt $O/fake*.log $O/[ab]-*.txt $O/a-log $O/b-log $O/portals $O/dev
@@ -72,7 +52,7 @@ run open0 open:1209:7a01; calls AcquireDevices > $O/a-open0-calls.txt
 c answer no; run reqno request:1209:7a01,has:1209:7a01 90
 c answer yes; run reqyes request:1209:7a01,has:1209:7a01,list 90
 run open1 open:1209:7a01,open:1209:7a01
-# the keyboard: yes at the portal, AOSP's deny list of its descriptors
+# the keyboard: yes at the portal, AOSP's deny list refuses it
 c answer yes; run reqkbd request:1209:7a02,list 90
 # a device the portal gives read only
 c answer yes; run reqro request:1209:7a04 90
@@ -87,7 +67,7 @@ fds() { local n=0 f; for f in $(for p in $(pgrep -s $BW); do echo /proc/$p/fd/*;
 dialogs() { grep -c "^dialog $1 " $FL; }
 atleast() { for i in $(seq $(( ${3:-10} * 10 ))); do [ "$(eval "$2")" -ge "$1" ] 2>/dev/null && return 0; sleep 0.1; done; return 1; }   # N COMMAND [S]
 mark; c $(dev W $DW 007 writable=true parent=R ID_VENDOR_ID=1209 ID_MODEL_ID=7a05 ID_REVISION=0100 'ID_VENDOR_ENC=AHL\x20Test' 'ID_MODEL_ENC=Testdevice\x20W'); step attachedW 'USB attached 1209:7a05'
-# no answer in 60 s: Z asked twice (one question, its dialog held), W answered yes at 59.5 s with its descriptor 2 s later
+# no answer in 60 s: Z asked twice (one question), W answered yes at 59.5 s with its descriptor 2 s later
 c answer hold yes:59500:2000; mark; T1=$(date +%s)
 app ask:1209:7a03,ask:1209:7a03,ask:1209:7a05
 step timeout 'USB answer 3 1209:7a05 granted' 80; echo $(( $(date +%s) - T1 )) > $O/a-timeout-s.txt; sleep 3; since > $O/a-timeout.txt
@@ -113,7 +93,7 @@ cp $O/logcat.txt $O/a-logcat.txt; cp $O/broker.log $O/a-broker.log; mv $O/log $O
 exec 7>&-; for i in $(seq 50); do kill -0 $FP 2>/dev/null || break; sleep 0.1; done; kill $FP 2>/dev/null; wait $FP 2>/dev/null
 FB=$O/fake-b.log
 
-# ---- world 2: the machine's xdg-desktop-portal natively (its USB portal with the fake's dialog): the machine's devices, listed only
+# ---- world 2: the machine's xdg-desktop-portal natively with the fake's dialog: devices listed only
 for d in /sys/bus/usb/devices/*; do [ -f $d/idVendor ] && echo "$(cat $d/idVendor):$(cat $d/idProduct)"; done > $O/b-sysfs.txt
 rm -f $O/bus.txt; dbus-daemon --config-file=$T/data/bus.conf --nofork --print-address=1 --address=unix:path=$O/bus > $O/bus.txt 2>&1 & WBD=$!
 await 30 test -s $O/bus.txt

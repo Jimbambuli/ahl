@@ -1,5 +1,4 @@
-# Smoke test "startersize" (sourced by pkg.sh): the size of an app's windows the command line sets (--size WxH, kept by
-# AppConfig "size") reaches the app as its configuration. Results in $O/summary.txt.
+# Smoke test "startersize" (sourced by pkg.sh): the size the command line sets (--size WxH, AppConfig "size") reaches the app as its configuration.
 ok=0
 chk() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1   ($2)"; ok=1; fi >> $O/summary.txt; }
 rm -f $O/summary.txt

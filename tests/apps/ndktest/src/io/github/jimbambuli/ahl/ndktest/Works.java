@@ -29,7 +29,6 @@ import java.nio.ByteOrder;
 import java.util.Arrays;
 import java.util.UUID;
 
-/** What is there works (the lines tests/smoke/ndk.sh expects). */
 final class Works {
     static native String nativeCheck(String what, Object a, Object b);
     static native String writable(int fd);
@@ -37,8 +36,7 @@ final class Works {
 
     interface Check { Object run() throws Throwable; }
     interface Cond { boolean met(); }
-    /** waits up to 5 s for c (a configuration change comes asynchronously) */
-    // a configuration change reaches the app after the service call; under load (L6-1, three CPUs) later than 5 s: up to 30 s
+    // a configuration change arrives after the service call, under load later than 5 s: wait up to 30 s
     static void waitFor(Cond c) throws InterruptedException { for (int i = 0; i < 600 && !c.met(); i++) Thread.sleep(50); }
     static void check(String what, Check c) {
         Object r;
@@ -59,16 +57,16 @@ final class Works {
         check("binder", () -> nativeCheck("binder", new Binder(), Process.myUid()));
         check("input", () -> nativeCheck("input", MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 7, 8, 0), new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_A)));
         check("rest", () -> nativeCheck("rest", null, null));
-        check("procnet", () -> {   // one process network for Java (ConnectivityManager) and the NDK (android/multinetwork.h)
+        check("procnet", () -> {
             android.net.ConnectivityManager cm = a.getSystemService(android.net.ConnectivityManager.class);
             android.net.Network n = cm.getActiveNetwork();
             boolean bound = cm.bindProcessToNetwork(n);
             return "bound " + bound + " " + nativeCheck("procnet", n == null ? 0L : n.getNetworkHandle(), null) + ", java now " + cm.getBoundNetworkForProcess();
         });
-        // RenderScript (the CPU driver): an intrinsic, and a script (rs/invert.rscript) compiled by bcc and linked by ld.mc
+        // RenderScript (CPU driver): an intrinsic and a script (rs/invert.rscript) compiled by bcc, linked by ld.mc
         check("renderscript", () -> {
             android.renderscript.RenderScript rs = android.renderscript.RenderScript.create(a);
-            Bitmap rb = Bitmap.createBitmap(2, 1, Bitmap.Config.ARGB_8888);   // not "two": the bitmap check changes it
+            Bitmap rb = Bitmap.createBitmap(2, 1, Bitmap.Config.ARGB_8888);
             rb.setPixel(0, 0, Color.RED); rb.setPixel(1, 0, Color.BLUE);
             android.renderscript.Allocation in = android.renderscript.Allocation.createFromBitmap(rs, rb);
             android.renderscript.Allocation out = android.renderscript.Allocation.createTyped(rs, in.getType());
@@ -103,8 +101,7 @@ final class Works {
             p.recycle();
             return t.equals(r) + " " + t.equals(t.getClass().getDeclaredConstructor().newInstance());
         });
-        // managers without hardware (each as on an AOSP device): an app's own languages and grammatical gender reach its
-        // configuration and go again; DropBox, restrictions, USB device names, sensor privacy, profiles
+        // managers without hardware, as on an AOSP device: per-app languages and grammatical gender reach the configuration and go again; DropBox, restrictions, USB, sensor privacy, profiles
         android.content.res.Resources res = a.getApplicationContext().getResources();
         check("locales", () -> {
             android.app.LocaleManager m = a.getSystemService(android.app.LocaleManager.class);
@@ -131,7 +128,7 @@ final class Works {
             try { next = d.getNextEntry("ahl_test", 0); } catch (SecurityException e) { next = "SecurityException"; }
             return d.isTagEnabled("ahl_test") + " next " + next;
         });
-        check("media projection", () -> {   // AOSP's service: the consent dialog's component; the active projection only for MANAGE_MEDIA_PROJECTION
+        check("media projection", () -> {  // AOSP's service: consent dialog component; active projection only with MANAGE_MEDIA_PROJECTION
             android.media.projection.MediaProjectionManager m = a.getSystemService(android.media.projection.MediaProjectionManager.class);
             String r = m.createScreenCaptureIntent().getComponent().flattenToShortString();
             try { r += " " + m.getClass().getMethod("getActiveProjectionInfo").invoke(m); }
@@ -158,19 +155,16 @@ final class Works {
         });
         check("slices", () -> a.getSystemService(android.app.slice.SliceManager.class).getPinnedSlices().size());
         check("profiles", () -> a.getSystemService(android.content.pm.CrossProfileApps.class).getTargetUserProfiles().size());
-        // the options panel's place and the rotation (PhoneWindow catches only RemoteException)
         check("options panel", () -> {
             android.view.IWindowManager wm = android.view.WindowManagerGlobal.getWindowManagerService();
             return wm.getPreferredOptionsPanelGravity(0) + " rotation " + wm.watchRotation(new android.view.IRotationWatcher.Stub() {
                 @Override public void onRotationChanged(int r) {}
             }, 0);
         });
-        // charging (BatteryManager)
         check("battery", () -> {
             android.os.BatteryManager b = a.getSystemService(android.os.BatteryManager.class);
             return b.isCharging() + " " + b.computeChargeTimeRemaining();
         });
-        // the own tasks (ActivityManager.getRunningTasks, getAppTasks)
         check("tasks", () -> {
             android.app.ActivityManager am = a.getSystemService(android.app.ActivityManager.class);
             java.util.List<android.app.ActivityManager.RunningTaskInfo> r = am.getRunningTasks(5);
@@ -179,9 +173,7 @@ final class Works {
             return r.size() + " " + (r.isEmpty() ? "-" : r.get(0).topActivity.getShortClassName() + " " + (r.get(0).taskId == a.getTaskId()))
                     + ", app tasks " + t.size() + " " + (i == null ? "-" : i.topActivity.getShortClassName() + " " + (i.taskId == a.getTaskId()));
         });
-        // a PendingIntent's tag (LocationManager via AppOpsManager.toReceiverId)
         check("pending tag", () -> android.app.PendingIntent.getBroadcast(a, 0, new android.content.Intent("io.github.jimbambuli.ahl.TAG"), android.app.PendingIntent.FLAG_IMMUTABLE).getTag("p:"));
-        // the serial without permission (Build.getSerial)
         check("serial", () -> { try { return android.os.Build.getSerial(); } catch (SecurityException e) { return "SecurityException"; } });
         // features of a PC (pc_core_hardware.xml): both orientations, no home screen here
         check("features", () -> {
@@ -209,14 +201,12 @@ final class Works {
             Debug.getMemoryInfo(m);
             return (Debug.getNativeHeapAllocatedSize() > 0) + " " + (Debug.getPss() > 1000) + " " + (m.getTotalPss() > 1000) + " exclusive " + Process.getExclusiveCores().length;
         });
-        // the system's figures of the own process (ActivityManagerService: Debug.getMemoryInfo of the pid), none of a pid that is not its
         check("process memory", () -> {
             Debug.MemoryInfo[] m = a.getSystemService(android.app.ActivityManager.class).getProcessMemoryInfo(new int[] {Process.myPid(), 4194304});
             return m.length + " " + (m[0].getTotalPss() > 1000) + " " + (m[0].getTotalPss() > Debug.getPss() / 2) + " other " + m[1].getTotalPss();
         });
-        check("priority", () -> { Process.setThreadPriority(19); Process.setThreadPriority(-16); return Process.getThreadPriority(Process.myTid()) <= 19; });   // not allowed here: no error
-        // shared memory that comes from the system is nobody's to write: the descriptor system_server sends (made here the same way), the
-        // font map's, and what is mapped of both
+        check("priority", () -> { Process.setThreadPriority(19); Process.setThreadPriority(-16); return Process.getThreadPriority(Process.myTid()) <= 19; });  // not allowed here: no error
+        // shared memory from the system is nobody's to write: the descriptor system_server sends, the font map's, and what is mapped of both
         check("system memory", () -> {
             Class<?> c = Class.forName("com.android.internal.os.ApplicationSharedMemory");
             java.io.FileDescriptor ro = (java.io.FileDescriptor) c.getMethod("getReadOnlyFileDescriptor").invoke(c.getMethod("create").invoke(null));
@@ -231,7 +221,6 @@ final class Works {
                 }
             return s;
         });
-        // what a process sends of its own: the receiver reads it (AOSP: ashmem made read-only)
         check("cursor", () -> {
             android.database.CursorWindow w = new android.database.CursorWindow("ndktest", 1 << 20);
             w.setNumColumns(1); w.allocRow(); w.putBlob(new byte[100000], 0, 0);
@@ -262,7 +251,6 @@ final class Works {
             s += " " + android.media.MediaCrypto.isCryptoSchemeSupported(widevine) + " ";
             try { new android.media.MediaCrypto(widevine, new byte[0]); return s + "made"; } catch (android.media.MediaCryptoException e) { return s + "unsupported"; }
         });
-        // media routes as on a device without remote ones: the device's own route (MediaRouterService, MediaRouter2ServiceImpl)
         check("media router", () -> {
             android.media.MediaRouter r = a.getSystemService(android.media.MediaRouter.class);
             android.media.MediaRouter.RouteInfo d = r.getDefaultRoute();
@@ -271,16 +259,16 @@ final class Works {
             return r.getRouteCount() + " " + (r.getSelectedRoute(android.media.MediaRouter.ROUTE_TYPE_LIVE_AUDIO) == d) + " " + d.getName()
                     + ", router2 " + c.getSelectedRoutes().size() + " " + s.isSystemRoute() + " " + s.getType() + " " + s.getName();
         });
-        // DngCreator's natives (DngCreator.<clinit>) on the metadata of CameraMetadataNative: two sizes that do not fit the image
+        // DngCreator natives on CameraMetadataNative: two sizes that do not fit the image
         check("dng", () -> {
-            Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, "media.camera");   // camera2's natives
+            Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, "media.camera");
             Class<?> n = Class.forName("android.hardware.camera2.impl.CameraMetadataNative");
             Object c = n.getConstructor().newInstance(), r = n.getConstructor().newInstance();
             java.lang.reflect.Method set = n.getMethod("set", android.hardware.camera2.CameraCharacteristics.Key.class, Object.class);
             set.invoke(c, android.hardware.camera2.CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE, 0);
             set.invoke(c, android.hardware.camera2.CameraCharacteristics.SENSOR_INFO_PRE_CORRECTION_ACTIVE_ARRAY_SIZE, new android.graphics.Rect(0, 0, 4, 2));
             set.invoke(c, android.hardware.camera2.CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE, new android.util.Size(4, 2));
-            n.getMethod("set", android.hardware.camera2.CaptureResult.Key.class, Object.class).invoke(r, android.hardware.camera2.CaptureResult.SENSOR_TIMESTAMP, 1L);   // not empty
+            n.getMethod("set", android.hardware.camera2.CaptureResult.Key.class, Object.class).invoke(r, android.hardware.camera2.CaptureResult.SENSOR_TIMESTAMP, 1L);
             android.hardware.camera2.CameraCharacteristics cc = android.hardware.camera2.CameraCharacteristics.class.getConstructor(n).newInstance(c);
             android.hardware.camera2.CaptureResult cr = android.hardware.camera2.CaptureResult.class.getConstructor(n, int.class).newInstance(r, 0);
             try (android.hardware.camera2.DngCreator d = new android.hardware.camera2.DngCreator(cc, cr)) {
@@ -288,13 +276,11 @@ final class Works {
                 return "written";
             } catch (AssertionError e) { return "AssertionError " + e.getMessage().substring(0, 40); }
         });
-        // CAS: a system id no plugin has (MediaDescrambler.<clinit> and constructor)
         check("cas", () -> {
             String s = android.media.MediaCas.isSystemIdSupported(0x4ad4) + " ";
             try { new android.media.MediaDescrambler(0x4ad4); return s + "made"; }
             catch (android.media.MediaCasException.UnsupportedCasException e) { return s + "unsupported"; }
         });
-        // MediaParser's library (MediaParser.<clinit>) and its metrics on release
         check("media parser", () -> {
             android.media.MediaParser p = android.media.MediaParser.createByName(android.media.MediaParser.PARSER_NAME_MP4, new android.media.MediaParser.OutputConsumer() {
                 @Override public void onSeekMapFound(android.media.MediaParser.SeekMap m) { }
@@ -307,7 +293,6 @@ final class Works {
             p.release();
             return n + " released";
         });
-        // ConnectivityManager's default network activity (NetworkActivityTracker without idle timers)
         check("network activity", () -> {
             android.net.ConnectivityManager c = a.getSystemService(android.net.ConnectivityManager.class);
             android.net.ConnectivityManager.OnNetworkActiveListener l = () -> { };
@@ -316,7 +301,6 @@ final class Works {
             c.removeDefaultNetworkActiveListener(l);
             return active + " removed";
         });
-        // network stats without the usage access: the device summary is refused, the own history is empty (no counters)
         check("netstats", () -> {
             android.app.usage.NetworkStatsManager m = a.getSystemService(android.app.usage.NetworkStatsManager.class);
             String device;
@@ -333,7 +317,6 @@ final class Works {
             m.unregisterUsageCallback(cb);
             return device + ", own " + n + " buckets, usage callback removed";
         });
-        // connection owner (only for the network stack and a VPN app) and diagnostics callbacks (only for a network's owner)
         check("net owner", () -> {
             android.net.ConnectivityManager c = a.getSystemService(android.net.ConnectivityManager.class);
             int owner = c.getConnectionOwnerUid(android.system.OsConstants.IPPROTO_TCP, new java.net.InetSocketAddress("127.0.0.1", 1), new java.net.InetSocketAddress("127.0.0.1", 2));
@@ -343,7 +326,7 @@ final class Works {
             d.unregisterConnectivityDiagnosticsCallback(cb);
             return owner + ", diagnostics removed";
         });
-        // HttpEngine (Cronet of the Tethering APEX): one request to a server of this process, which the cleartext policy refuses
+        // HttpEngine (Cronet): one request to a server of this process, refused by the cleartext policy
         check("http engine", () -> {
             try (java.net.ServerSocket s = new java.net.ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress())) {
                 new Thread(() -> {
@@ -392,7 +375,6 @@ final class Works {
             return o.toString("ISO-8859-1").startsWith("%PDF") + " " + (o.size() > 1000);
         });
         check("gl", Works::gl);
-        // a static final field can be written by apps that target Android 16 and before
         check("final field", () -> {
             Field f = Final.class.getDeclaredField("VALUE"), m = null;
             f.setAccessible(true);
@@ -402,7 +384,6 @@ final class Works {
     }
     static final class Final { static final Object VALUE = new StringBuilder("as built"); }
 
-    /** EGL 1.4 pbuffer with GLES 2: GLUtils uploads a bitmap; EGL 1.5's calls. */
     static String gl() {
         EGLDisplay d = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY);
         int[] v = new int[2], n = new int[1];

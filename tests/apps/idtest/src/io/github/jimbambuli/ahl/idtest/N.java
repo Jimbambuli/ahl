@@ -6,7 +6,6 @@ import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 
-/** libidtest (jni/id.c), and the uid as each way of asking answers it. */
 final class N {
     static { System.loadLibrary("idtest"); }
     static native String uids();
@@ -22,7 +21,6 @@ final class N {
     static native int connectFd(int fd);
     static native int write(int fd);
 
-    /** Process.myUid, Os.getuid, libc, system call, owner of an own file (C: null for an isolated process), /proc/self/status */
     static String describe(Context c) {
         String status = "?";
         try {
@@ -39,7 +37,6 @@ final class N {
                 + " proc-self-st_uid=" + statUid("/proc/self") + " status-Uid=" + status;
     }
 
-    /** the descriptor numbers of sessions() */
     static int[] fds(String sessions) {
         if (sessions.isEmpty()) return new int[0];
         String[] w = sessions.split(" ");

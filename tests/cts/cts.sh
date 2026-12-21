@@ -1,26 +1,14 @@
 #!/bin/bash
-# Selected CTS packages (data/cts.txt) on an assembled tree through `am instrument`; known failures: data/cts-exceptions.txt. Not part of the
-# tree or the package: `build --cts` builds the APKs and runs this.
-# Lines "netns APK RUNNER CLASS..." run afterwards in a second session in a network namespace of its own (no network of the
-# machine is touched or used directly); their results are added to OUTDIR/results.txt. Its networks:
-# - a Wi-Fi network, as a device under test has one: pasta (user-mode networking, as for rootless containers) gives the
-#   namespace the interface wlan0 (10.0.2.15/24 via 10.0.2.2, 2001:db8::3/64 via fe80::1, DNS 10.0.2.3 forwarded to the
-#   machine's resolver), whose
-#   connections pasta makes as sockets of the user; the fake NetworkManager (nmfake.py, state "wifi") describes it as the
-#   connected, saved Wi-Fi network; a Wi-Fi device of the kernel (FEATURE_WIFI) is a phy in the broker's /sys (the rest of
-#   /sys is the real one). No port of the machine is forwarded into the namespace or out of it; pasta ends when killed
-#   (--no-netns-quit: it cannot watch the namespace from outside).
-# - persistent TAP devices testtap0-3 made beforehand for the broker's uid, which it attaches to without capabilities
-#   (ahl.TestNetworks: TestNetworkManager).
-# Lines "btfake APK RUNNER CLASS..." run in a session of their own with a fake BlueZ (tests/smoke/btfake.py: an adapter that
-# is on, its devices) on a bus of the test's own as the world's system bus, so the world has Bluetooth (AHL 8.3 §8, named
-# exception Bluetooth); never the machine's system bus or its adapter. Their results are added to OUTDIR/results.txt.
-# The whole CTS of the AOSP tree, in stages that go on where they ended: ctsplan.py (the plan and its lists from the tree's
-# module-info.json and data/cts-groups.txt), ctsfull.sh (the stages; CTS_RESUME, CTS_BUDGET of ctstest.sh), ctsresult.py summary.
+# Selected CTS packages (data/cts.txt) on an assembled tree through `am instrument`; known failures: data/cts-exceptions.txt. Not part of the tree: `build --cts` builds the APKs and runs this.
+# Lines "netns APK RUNNER CLASS..." run afterwards in a second session in a network namespace of its own (nothing of the machine's network is touched); results are added to OUTDIR/results.txt. Its networks:
+# - a Wi-Fi network: pasta (user-mode networking) gives the namespace wlan0 (10.0.2.15/24 via 10.0.2.2, 2001:db8::3/64 via fe80::1, DNS 10.0.2.3 forwarded), connections made as the user's sockets;
+#   the fake NetworkManager (nmfake.py, state "wifi") describes it as the connected, saved Wi-Fi network; a Wi-Fi device (FEATURE_WIFI) is a phy in the broker's /sys. No port is forwarded; pasta ends when killed (--no-netns-quit).
+# - persistent TAP devices testtap0-3 made beforehand for the broker's uid (ahl.TestNetworks: TestNetworkManager).
+# Lines "btfake APK RUNNER CLASS..." run in a session of their own with a fake BlueZ (tests/smoke/btfake.py) on a test bus as the world's system bus; never the machine's bus or adapter. Results are added to OUTDIR/results.txt.
+# The whole CTS of the AOSP tree, in stages that go on where they ended: ctsplan.py (plan from module-info.json and data/cts-groups.txt), ctsfull.sh (CTS_RESUME, CTS_BUDGET of ctstest.sh), ctsresult.py summary.
 # usage: AHL_CTS=DIR cts.sh TREE OUTDIR    env ONLY="APK ...", CTSLIST, LIMIT (s for a class), TEST_STALL (s without output: a test hangs)
 T=$(readlink -f $1); mkdir -p $2; O=$(readlink -f $2); export CTSD=$(cd "$(dirname "$0")" && pwd -P)
-# the device's language as CTS sets it up (source.android.com, CTS setup: English (United States)); the world takes the desktop's
-# (device-world.sh: LANGUAGE, LC_ALL, LC_MESSAGES, LANG), and tests look for English texts of the system's UI
+# the device's language as CTS sets it up (English (United States)); the world would take the desktop's, and tests look for English texts
 export LANG=en_US.UTF-8 LANGUAGE=en_US; unset LC_ALL LC_MESSAGES
 # the starter app is the home screen (HOME role; tests go home with `am start -c HOME`): in a tree without it (no Flatpak) its stand-in
 export AHL_STARTER_APK=${AHL_STARTER_APK-$T/broker/ststarter.apk}
@@ -53,8 +41,7 @@ if [ "$3" = btfake ]; then   # inside: the fake BlueZ (its commands come from th
   exec 3>&1
   AHL_HWUI_RENDERER=${AHL_HWUI_RENDERER-skiagl} bash $T/broker/pkg.sh $T $O $CTSD/ctstest.sh; exit $?
 fi
-# A run that is ended (its watchdog, timeout, ^C) ends its device worlds too: ahl starts a broker in a session of its
-# own, which the run's process group does not reach. Detached, as the group's end would end the stop as well.
+# A run that is ended (watchdog, timeout, ^C) ends its device worlds too: ahl starts a broker in a session of its own, which the run's process group does not reach. Detached, as the group's end would end the stop as well.
 stop_worlds() { local w; for w in $O/run/ahl $O-netns/run/ahl $O-btfake/run/ahl; do
   [ -e $w/broker.lock ] && AHL_HOME=$w setsid timeout 60 bash $T/broker/ahl stop < /dev/null > /dev/null 2>&1 & done; }
 trap 'stop_worlds; exit 143' TERM INT HUP

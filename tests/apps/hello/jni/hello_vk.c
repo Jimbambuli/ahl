@@ -1,5 +1,4 @@
-/* Vulkan test of io.github.jimbambuli.ahl.hello (Vk activity): Android WSI on the SurfaceView's window (VK_KHR_android_surface), 30
- * frames cleared to changing colours and presented; returns "vulkan DEVICE WxH N frames" or what failed. */
+/* Vulkan test (Vk activity): Android WSI on the SurfaceView's window, 30 frames cleared to changing colours and presented; returns "vulkan DEVICE WxH N frames" or what failed. */
 #define VK_USE_PLATFORM_ANDROID_KHR
 #include <android/native_window_jni.h>
 #include <jni.h>

@@ -7,8 +7,7 @@ import android.os.Bundle;
 import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
 
-/** GLSurfaceView test (SurfaceView content on its own surface, EGL10 + GLES20 of the framework): clears to a colour that
- *  changes per frame, reads back the centre pixel, logs the renderer and frames. */
+/** GLSurfaceView test (EGL10 + GLES20): clears to a colour that changes per frame, reads back the centre pixel, logs renderer and frames. */
 public final class Gl extends Activity {
     GLSurfaceView view;
     String root;

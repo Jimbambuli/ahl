@@ -18,7 +18,6 @@ import java.io.IOException;
 import java.util.Arrays;
 import java.util.TreeSet;
 
-/** Shows its label (from the language split when the desktop speaks German) and logs it with its splits. */
 public class Main extends Activity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -46,7 +45,6 @@ public class Main extends Activity {
         }, BIND_AUTO_CREATE);
     }
 
-    /** What reaches its window: a key and the start of a touch (window coordinates). */
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
         if (e.getAction() == KeyEvent.ACTION_DOWN) Log.i("SPLIT", "SPLIT key " + KeyEvent.keyCodeToString(e.getKeyCode()));
         return super.dispatchKeyEvent(e);
@@ -61,7 +59,6 @@ public class Main extends Activity {
         catch (PackageManager.NameNotFoundException e) { return e.toString(); }
     }
 
-    /** Classes of shared libraries (and of a library's dependency) in this process. */
     static void libs(String who) {
         StringBuilder s = new StringBuilder();
         for (String c : new String[] {"org.apache.http.message.BasicNameValuePair", "android.test.InstrumentationTestRunner", "android.test.mock.MockContext", "junit.framework.TestCase"}) {
@@ -71,7 +68,6 @@ public class Main extends Activity {
         Log.i("SPLIT", "SPLIT libs " + who + s);
     }
 
-    /** Boot image and compiled code in this process. */
     static void code(String who) {
         TreeSet<String> l = new TreeSet<>();
         try (BufferedReader r = new BufferedReader(new FileReader("/proc/self/maps"))) {

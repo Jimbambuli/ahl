@@ -1,28 +1,6 @@
 #!/bin/bash
-# Smoke test "devaudio": sound on the device-ART path (AHL draft 7.2 §7 Audio, gate Audio), started as ahl starts the
-# broker (broker/device-world.sh, in a sandbox like the one of part sysserv), with a private PipeWire (pipewire, wireplumber
-# without device monitors, pipewire-pulse; its own runtime directory, no session or system bus; never the user's) whose
-# default sink is a null sink "out", named to the broker as AHL_PIPEWIRE:
-#  - audioserver starts unchanged as a native service of the list before its steps, AudioService unchanged as its step audio
-#    (data/system-services.txt), no stand-in "audio";
-#  - the shell installs and starts the test app apprun through PackageManagerService and ActivityManagerService; AHL gives its uid an
-#    app bus of the audio HAL (ahl.AppAudio: AOSP's dynamic audio policy, RULE_MATCH_UID, the uid through the HAL's vendor
-#    extension);
-#  - a process of that app (a child of its main process) plays 440 Hz through AAudio of the NDK, which is
-#    AudioTrack in the process (tests/apps/apprun: libahl_apptone.so): AudioTrack -> audioserver (AudioFlinger) -> AHL's audio HAL ->
-#    PipeWire, all frames out without underrun;
-#  - PipeWire has the app's own node android.app.UID linked to the sink while it plays, of a client of its own named as the
-#    app on the desktop (application.name: its desktop entry's name, application.id: its windows' app id, its icon's name),
-#    as the desktop's mixer lists it and Plasma's task manager matches it to the app's window;
-#  - muted in the desktop's mixer (its sink input), the app's sound is silent while the app plays on (Android's volume is not
-#    touched);
-#    the recording of the sink's monitor has the tone (440 Hz) in the seconds it plays, at the product's default media index
-#    (ro.config.media_vol_default: 15 of 15, AOSP's volume curve 0 dB) unchanged: the 0.2 of full scale the program writes,
-#    an RMS near 4630;
-#  - audioserver killed: init's role (ahl.Hals) starts it again with the audio HALs its rc file names (onrestart restart), AudioService
-#    registers the policies again and AHL tells the new HAL the apps of the buses; a process of the app plays again on its node;
-#  - every process ends with the broker.
-# usage: devaudio.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
+# Smoke test "devaudio": sound on the device-ART path, the broker started as ahl starts it (broker/device-world.sh), with a private PipeWire whose default sink is a null sink "out" (AHL_PIPEWIRE).
+# apprun plays 440 Hz through AAudio onto its own app bus of the audio HAL; checks the PipeWire node, desktop mute, level at the default media volume, audioserver restart.
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); ok=0; : > $O/summary.txt; B=$T/broker; DV=$(readlink -f $T/device)
 PKG=io.github.jimbambuli.ahl.apprun
 rm -f $O/done
@@ -49,13 +27,11 @@ setsid nice -n 19 "${SB[@]}" bash -c 'bash /app/ahl/broker/device-world.sh & w=$
   for i in $(seq '$(( ${AHL_PART_LIMIT:-180} * 10 ))'); do [ -e '$O'/done ] && break; kill -0 $w || break; sleep 0.1; done
   kill $w; wait $w' > $O/broker.log 2>&1 & BW=$!
 . $(dirname $(readlink -f $0))/serving.sh; await_serving $O/broker.log $BW
-# when audioserver's TimeCheck fires (a HAL call that does not return) or the app's tone fails: the threads of the audio HAL
-# and of audioserver as they stand (OUTDIR/stacks-*.txt), before the processes end
+# on an audioserver TimeCheck or a failed tone: the stacks of the audio HAL and audioserver before the processes end (OUTDIR/stacks-*.txt)
 ours() { local p=$1; while [ -n "$p" ] && [ "$p" -gt 1 ]; do [ $p = $BW ] && return 0; p=$(cut -d' ' -f4 /proc/$p/stat 2>/dev/null); done; return 1; }   # below the broker's bwrap (HALs: sessions of their own)
 stacks() {
   [ -e $O/stacks-taken ] && return; echo "$1" > $O/stacks-taken
-  # eu-stack (gdb cannot read the device build's libraries); its addresses resolved with the process' maps by eu-addr2line,
-  # the files at their place in the tree (the sandbox's /app/ahl is TREE, /system, /apex, /vendor the device's)
+  # eu-stack (gdb cannot read the device build's libraries); addresses resolved with eu-addr2line against the process' maps
   local p a f off
   for p in $(pgrep -x ahl_audio_hal) $(pgrep -x audioserver); do ours $p || continue
     cp /proc/$p/maps $O/maps-$p.txt
@@ -80,8 +56,7 @@ AF=$AHL_APPS/$PKG/ce/files; mkdir -p $AF   # the app's files directory (its /dat
 parecord -d out.monitor --file-format=wav $O/out.wav & REC=$!
 ( sleep 3; pw-cli ls Node > $O/nodes.txt 2>&1; pw-link -l > $O/links.txt 2>&1; pw-dump > $O/dump.json 2>&1 ) & DUMP=$!
 apprun() {   # apprun NAME BOUND PROG ARGS...: the test program libPROG.so as a process of the app (tests/apps/apprun: a child of
-  # its main process, as an app runs an executable it ships), in the app's files directory AF; its output and "rc N" to
-  # $O/NAME.txt (rc 124: not done in BOUND s)
+  # runs in a child of the app's main process, as an app runs a shipped executable; output and "rc N" in $O/NAME.txt (rc 124: not done in BOUND s)
   local n=$1 b=$2 p=$3 i; shift 3; rm -f $AF/$n.rc
   sh activity start-activity -W --activity-single-top -n $PKG/.Run --es prog $p --es name $n --esa args "$(IFS=,; echo "$*")" >> $O/run.txt 2>&1
   for i in $(seq $((b * 10))); do [ -e $AF/$n.rc ] && break; sleep 0.1; done
@@ -90,13 +65,11 @@ apprun() {   # apprun NAME BOUND PROG ARGS...: the test program libPROG.so as a 
 apprun apptone 60 ahl_apptone 8 440
 grep -qx 'rc 0' $O/apptone.txt || stacks "the app's tone failed"
 wait $DUMP; sleep 1; kill $REC; wait $REC 2>/dev/null
-# audioserver's end and what init does then
 for p in $(pgrep -x audioserver); do ours $p && kill -KILL $p; done
 for i in $(seq 300); do grep -q "app audio: uid $U on bus[0-9]* again" $O/broker.log && break; sleep 0.1; done
 ( sleep 2; pw-cli ls Node > $O/nodes2.txt 2>&1 ) & DUMP=$!
 apprun apptone2 60 ahl_apptone 4 440
 wait $DUMP
-# the desktop's mixer mutes the app's sink input as soon as it is there (pipewire-pulse, as Plasma's and GNOME's mixers do)
 parecord -d out.monitor --file-format=wav $O/mute.wav & REC=$!
 ( for i in $(seq 100); do pactl -f json list sink-inputs > $O/sink-inputs.json 2>&1
     SI=$(python3 -I -c "import json, sys; print(next((str(i['index']) for i in json.load(open(sys.argv[1])) if i['properties'].get('node.name') == 'android.app.$U'), ''))" $O/sink-inputs.json 2>/dev/null)
@@ -104,15 +77,12 @@ parecord -d out.monitor --file-format=wav $O/mute.wav & REC=$!
   echo "sink input $SI" > $O/mute.txt; [ -n "$SI" ] && pactl set-sink-input-mute $SI 1 >> $O/mute.txt 2>&1 ) & MUTE=$!
 apprun apptone3 60 ahl_apptone 5 440
 wait $MUTE; sleep 0.5; kill $REC; wait $REC 2>/dev/null
-# the desktop's sound server ends (a desktop without one): the app plays on in real time, to nothing; no stream is left in the
-# state ERROR, whose every burst the HAL refuses and logs (R54: 34 MB in 40 min)
+# the desktop's sound server ends: the app plays on to nothing; no stream may stay in state ERROR, whose every burst the HAL refuses and logs (34 MB in 40 min)
 HL=$H/log/vendor.audio-hal-aidl.log
 kill $PW3 $PW2 $PW1 2>/dev/null; wait $PW3 $PW2 $PW1 2>/dev/null; sleep 1
 T4=$(date +%s%N); apprun apptone4 60 ahl_apptone 4 440; echo "ms $(( ($(date +%s%N) - T4) / 1000000 ))" >> $O/apptone4.txt
 sleep 2; { echo "refused $(grep -ac 'can not be handled in the state ERROR' $HL)"; echo "silent $(grep -ac 'no sound server: played to nothing' $HL)"; echo "lines $(wc -l < $HL)"; } > $O/nosound.txt
-# AHL draft 8.3 §6.2: the same program started beside the app's processes at the app's socket (not by the system zygote, nor
-# a child of an app process): the broker refuses it a service manager, it finds no service (servicemanager's answer to a
-# caller SELinux denies) and fails as such a client on a device, without a crash
+# the same program started at the app's socket (not by the system zygote nor as an app child): the broker refuses it a service manager, it fails as such a client on a device, without a crash
 V=$H/run/device; X=$(find $AHL_REG -name libahl_apptone.so | head -1); T0=$(date +%s%N)
 [ -n "$X" ] && timeout 60 bwrap --die-with-parent --new-session --unshare-all --cap-drop ALL \
   --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $DV/apex /apex --ro-bind $V/pub/linkerconfig /linkerconfig \

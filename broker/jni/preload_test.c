@@ -1,12 +1,6 @@
-/* Test program of the smoke part devhal (tests/smoke/devhal.sh), not a part of the device world (components/device.sh puts
- * it into the world's test/ directory, which the Flatpak does not ship): the preloaded libraries libahl_d_prio and
- * libahl_d_owner resolve the C library's functions they stand in front of while the process has one thread, never at a
- * call (jni/prio_device.c: dlsym takes the linker's lock).
- * The program is the first object of the symbol lookup: its dlsym is the one the preloaded libraries call. It counts the
- * calls before and after main began and answers them with functions of its own that refuse as a sandbox' kernel does, so
- * that each library's deviation is seen too (the refused call succeeds without effect).
- * Output: one line per function ("NAME: rc N"), then "dlsym: before main N, after M". Exit 0 if no call came after main
- * began and every refused call succeeded. */
+/* Test program of the smoke part devhal (tests/smoke/devhal.sh), not part of the device world (components/device.sh puts it into test/, which the Flatpak does not ship): the preloaded libahl_d_prio and libahl_d_owner resolve the C library's functions while single-threaded, never at a call.
+ * The program is the first object of the symbol lookup, so its dlsym is the one they call; it counts calls before and after main and answers them with functions that refuse as a sandbox' kernel does, so each library's deviation is seen too.
+ * Output: one line per function ("NAME: rc N"), then "dlsym: before main N, after M". Exit 0 if no call came after main began and every refused call succeeded. */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>

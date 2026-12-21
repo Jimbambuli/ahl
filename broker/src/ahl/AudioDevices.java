@@ -7,24 +7,14 @@ import android.os.Binder;
 import android.os.Parcel;
 import android.os.Process;
 
-/**
- * The desktop's audio devices that come and go, as a device's system server learns of a USB audio device or an HDMI sink
- * from the kernel (UsbAlsaManager, WiredAccessoryManager) and tells AudioService (setWiredDeviceConnectionState): the
- * audio HAL watches the sound server (aosp/vendor/ahl/hal/audio/AudioDevices.cpp) and calls the service
- * "ahl.audio_devices" with every device there now; this class connects the new ones and disconnects those gone. AudioService
- * and its audio policy do the rest unchanged: the HAL's external device ports (data/primary_audio_policy_configuration.xml),
- * AudioManager.getDevices, an app's AudioDeviceCallback, ACTION_HEADSET_PLUG, AUDIO_BECOMING_NOISY.
- * Only the audio HAL's uid (audioserver) may call it; an app does not find it (an "ahl." service, Broker.Sm.canFind).
- * Transaction 1 (oneway): int n, then per device: int input (0/1), int kind (1 USB, 2 USB headset, 3 HDMI: pipewire.h),
- * String address (a USB device's "card=C;device=D", an HDMI sink's node name), String description (its name).
- */
+/** The desktop's audio devices that come and go, as a device's system server learns of a USB audio device or HDMI sink from the kernel and tells AudioService (setWiredDeviceConnectionState); the audio HAL reports them. */
 final class AudioDevices extends Binder {
     static final String DESCRIPTOR = "ahl.IAudioDevices";
     private static final java.util.concurrent.ExecutorService WORK = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "audio-devices"); t.setDaemon(true); return t;
     });
-    private static AudioManager audio;   // after the step audio
-    private static java.util.List<AudioDeviceAttributes> reported = java.util.List.of();   // the HAL's last list
+    private static AudioManager audio;
+    private static java.util.List<AudioDeviceAttributes> reported = java.util.List.of();
     private static final java.util.Map<String, AudioDeviceAttributes> CONNECTED = new java.util.HashMap<>();
 
     AudioDevices() { super(DESCRIPTOR); }
@@ -52,7 +42,6 @@ final class AudioDevices extends Binder {
         return true;
     }
 
-    /** after the step audio (AudioService): the devices reported until then */
     static void start(android.content.Context c) {
         WORK.execute(() -> { audio = c.getSystemService(AudioManager.class); apply(); });
     }

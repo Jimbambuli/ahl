@@ -1,26 +1,6 @@
 #!/bin/bash
-# Smoke test "dnd": drag and drop between the desktop and the world's windows (AHL 8.3 §7: wl_data_device; owner's decision
-# 17.12.2026, B: WindowManager's external drag, frameworks-base-0036, and ahl.DesktopDrag with the Wayland bridge), in a test
-# session of its own as clipboard.sh (KWin, or Mutter with AHL_TEST_COMPOSITOR=mutter). A program of the desktop (testdnd: a
-# drag source and a drop target for text, as a text editor or a file manager) and the app win (its window's drag listener):
-#  - text of the desktop dragged onto the app's window: the window hears DRAG_STARTED (text/plain), the drag over it, the
-#    drop with the text; the drop is taken: DRAG_ENDED with result true, the desktop's program hears it finished; no pointer
-#    of Android's moved for it (the drag is WindowManager's external drag: no touch of the bridge);
-#  - an app's global drag (View.DRAG_FLAG_GLOBAL) that leaves its window: the desktop's drag from there, the desktop's program
-#    gets its text; the app hears DRAG_ENDED (result false: Android's drag ended without a drop) and takes clicks afterwards;
-#  - an app's drag within its window (no DRAG_FLAG_GLOBAL) stays Android's: nothing of it reaches the desktop;
-#  - a file of the desktop (file://, text/uri-list) dragged onto the app's window: a content URI (AhlDesktopFiles' provider),
-#    not readable before the app takes its DragAndDropPermissions, readable after; the same file as a FileTransfer of the
-#    document portal (application/vnd.portal.filetransfer: what a file manager offers a sandboxed program), retrieved by the
-#    broker (the test session's document portal);
-#  - copy, not move: the desktop's program offers copy and move and asks for move first (as a file manager with Shift), the
-#    world leaves it copy both ways (Android's drags have no move);
-#  - links: a link of the desktop (text/uri-list, https) onto the app's window is a URI of the drop's ClipData; the app's
-#    global drag of a link reaches the desktop's program as text/uri-list;
-#  - the app's global drag of its own file (a content URI it grants for reading, DRAG_FLAG_GLOBAL_URI_READ) reaches the
-#    desktop's program through the test session's document portal: as a FileTransfer (a sandboxed program's way) and as a
-#    link of the document's place in the portal's mount (text/uri-list), the file's content read there.
-# usage: dnd.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
+# Smoke test "dnd": drag and drop between the desktop and the world's windows (wl_data_device, WindowManager's external drag) in a test session as clipboard.sh.
+# testdnd is a desktop program that is drag source and drop target; covers text, files (content URI, document portal FileTransfer), links, copy-only, and the app's global drag out.
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); B=$T/broker; P=io.github.jimbambuli.ahl.win
 C=${AHL_TEST_COMPOSITOR:-kwin}; case $C in kwin|mutter) ;; *) echo "dnd.sh: AHL_TEST_COMPOSITOR kwin or mutter" >&2; exit 2;; esac
 if [ -z "$AHL_WINDOW_SESSION" ]; then   # the test session's bus (no service activation: nothing outlives it)
@@ -46,7 +26,6 @@ SB=(bwrap --unshare-pid --unshare-ipc --die-with-parent --cap-drop ALL --tmpfs /
   --dev-bind-try /dev/udmabuf /dev/udmabuf --dev-bind-try /dev/dri /dev/dri --ro-bind /sys /sys --bind $O $O --bind $H $H --setenv AHL_TREE /app/ahl --setenv AHL_HOME $H
   --setenv AHL_STARTER_APK /app/ahl/broker/ststarter.apk)   # as window.sh
 for e in $T/*; do SB+=(--ro-bind $(readlink -f $e) /app/ahl/${e##*/}); [ -L $e ] && SB+=(--ro-bind $(readlink -f $e) $(readlink -f $e)); done
-# the test session's bus in the world's sandbox (its own /tmp): the broker asks the document portal there (as windowback.sh)
 BUSP=$(sed -n 's/^unix:path=\([^,]*\).*/\1/p' <<< "$DBUS_SESSION_BUS_ADDRESS"); [ -S "$BUSP" ] && SB+=(--bind $BUSP $BUSP)
 setsid nice -n 19 "${SB[@]}" bash -c 'bash /app/ahl/broker/device-world.sh & w=$!
   for i in $(seq 300); do [ -S /dev/socket/logdr ] && break; sleep 0.1; done
@@ -74,7 +53,7 @@ if [ $C = mutter ]; then   # the seat: a remote desktop session of Mutter with a
 fi
 seat() { local n=$(grep -c '^done' $O/seat.txt); printf '%s\n' "$@" >&7
   for i in $(seq 600); do [ $(grep -c '^done' $O/seat.txt) -ge $((n + $#)) ] && break; sleep 0.1; done; }
-# STEPS... of the pointer and the keyboard (abs X Y, btn CODE 1|0, key CODE 1|0, sleep MS; screenshot pixels = logical, scale 1)
+# STEPS: abs X Y, btn CODE 1|0, key CODE 1|0, sleep MS (screenshot pixels = logical, scale 1)
 input() { if [ $C = kwin ]; then $F "$@"; else local a=(); while [ $# -gt 0 ]; do case $1 in abs|btn|key) a+=("$1 $2 $3"); shift 3;; sleep) a+=("sleep $2"); shift 2;; esac; done; seat "${a[@]}"; fi; }
 shot() { if [ $C = kwin ]; then spectacle -b -n -f -o $O/shot-$1.png > /dev/null 2>&1; else seat "shot $O/shot-$1.png"; fi; }
 area() { python3 -I $B/windowshot.py $O/shot-$1.png $2 > $O/areas-$1-$2.txt 2>&1   # SHOT RRGGBB: the largest area of that colour, X Y W H
@@ -88,35 +67,26 @@ shell start $P > $O/start.txt 2>&1
 waitfor 'WINT resume Main' 60 && waitfor "hwc3-wayland: task [0-9]+: app $P " 20
 T1=$(grep -oE "hwc3-wayland: task [0-9]+: app $P " $L | head -1 | awk '{print $3}' | tr -d :)
 waitfor "hwc3-wayland: -> broker: shown $T1( |\$)" 20; sleep 2
-# the desktop's program (#7f3f1f): the compositors place it over the app's middle; a drag on its right part moves it 600 px
-# to the left, beside the app's window
+# the desktop's program (#7f3f1f) is placed over the app's middle; a drag on its right part moves it 600 px left, beside the app
 desk() { local n=$1; shift; "$@" > /dev/null 2>> $D & DP=$!; dwait 'testdnd .* shown' 10 $n; sleep 1; shot d$n
   read -r x y w h < <(area d$n 7f3f1f)
   if [ -n "$h" ]; then a=(abs $((x + 80)) $((y + h / 2)) sleep 80 btn 272 1 sleep 60); for i in $(seq 30); do a+=(abs $((x + 80 - 20 * i)) $((y + h / 2)) sleep 16); done
     input "${a[@]}" btn 272 0 sleep 300; fi; sleep 1; }
 : > $D; desk 1 $T/own/bin/testdnd --move dropped-text-R6c
 shot one; read -r XD YD WD HD < <(area one 7f3f1f); read -r XW YW WW HW < <(area one 3366cc)
-# (an external drag moves no pointer of Android's: the bridge's touches before and after)
 TB=$(grep -c 'hwc3-wayland: pointer button' $L)
-# STEPS from X0,Y0 to X1,Y1 with the left button held (N steps of 16 ms), released there after a pause
 drag() { local a=(abs $1 $2 sleep 80 btn 272 1 sleep 80) i n=${5:-40}; for i in $(seq $n); do a+=(abs $(( $1 + ($3 - $1) * i / n )) $(( $2 + ($4 - $2) * i / n )) sleep 16); done
   input "${a[@]}" sleep 400 btn 272 0 sleep 400; }
-# 1. text of the desktop onto the app's window (below its blocks, its ground)
 X1=$((XW + WW / 2)); Y1=$((YW + HW * 3 / 4))
 [ -n "$HD" ] && [ -n "$HW" ] && drag $((XD + 20)) $((YD + HD / 2)) $X1 $Y1
 waitfor 'WINT drag ended Main result' 10; dwait 'testdnd .* (finished|cancelled)' 5
 TA=$(grep -c 'hwc3-wayland: pointer button' $L)
-# 2. the app's global drag (its block "fling", #cc3366) out of its window onto the desktop's program
 shot two; read -r XF YF WF HF < <(area two cc3366); read -r XD YD WD HD < <(area two 7f3f1f)
 NE=$(grep -c 'WINT drag ended Main result' $L)
 if [ -n "$HF" ] && [ -n "$HD" ]; then
   a=(abs $((XF + 8)) $((YF + HF / 2)) sleep 80 btn 272 1 sleep 80); for i in 1 2 3 4; do a+=(abs $((XF + 8 + 3 * i)) $((YF + HF / 2)) sleep 30); done
   a+=(sleep 400); for i in $(seq 40); do a+=(abs $(( XF + 20 + (XD + 30 - XF - 20) * i / 40 )) $(( YF + HF / 2 + (YD + HD / 2 - YF - HF / 2) * i / 40 )) sleep 16); done
-  # (held over the desktop's program: the drag's icon, the app's shadow of its block as Android showed it when the drag left
-  # the window, is on the screen there once the bridge attached it)
-  # the block's colour #cc3366 on the desktop's program (#7f3f1f), also at the alpha of Android's drag shadow (Mutter: its
-  # screen cast has the pointer's layer; KWin's screenshot of a virtual session has neither the pointer nor the drag icon,
-  # spectacle -p included: there the bridge's and the broker's lines only)
+  # KWin's screenshot of a virtual session has neither pointer nor drag icon (spectacle -p too): there only the bridge's and broker's lines are checked
   input "${a[@]}" sleep 400
   waitfor "hwc3-wayland: an app's drag that went to the desktop: its shadow [0-9]+x[0-9]+ its drag icon" 10
   for i in $(seq 30); do   # until the compositor shows the icon (Mutter: its screen cast)
@@ -128,9 +98,7 @@ print("icon pixels", sum(1 for x in range(x0, x0 + w) for y in range(y0, y0 + h)
   input btn 272 0 sleep 400
 fi
 dwait 'testdnd .* received flung-R6c|testdnd .* received flung-W10' 5; waitfor 'WINT drag ended Main result' 10 $((NE + 1))
-# ... it takes clicks afterwards (its block "icon", #996633: the task's icon)
 shot three; middle three 996633; waitfor "WINT click icon" 5
-# 3. the app's drag within its window (its block "carry", #447799, no DRAG_FLAG_GLOBAL) out of the window: Android's
 shot four; read -r XC YC WC HC < <(area four 447799)
 if [ -n "$HC" ] && [ -n "$HD" ]; then
   a=(abs $((XC + 8)) $((YC + HC / 2)) sleep 80 btn 272 1 sleep 80); for i in 1 2 3 4; do a+=(abs $((XC + 8 + 3 * i)) $((YC + HC / 2)) sleep 30); done
@@ -138,16 +106,13 @@ if [ -n "$HC" ] && [ -n "$HD" ]; then
   input "${a[@]}" sleep 400 btn 272 0 sleep 400
 fi
 waitfor 'WINT drag ended Main result' 10 $((NE + 2)); sleep 1
-# the app's drag from its block of colour C (shot S) out of its window onto the desktop's program
 appdrag() { local XF YF WF HF XD YD WD HD a i; read -r XF YF WF HF < <(area $2 $1); read -r XD YD WD HD < <(area $2 7f3f1f)
   [ -n "$HF" ] && [ -n "$HD" ] || return 0
   a=(abs $((XF + 8)) $((YF + HF / 2)) sleep 80 btn 272 1 sleep 80); for i in 1 2 3 4; do a+=(abs $((XF + 8 + 3 * i)) $((YF + HF / 2)) sleep 30); done
   a+=(sleep 400); for i in $(seq 40); do a+=(abs $(( XF + 20 + (XD + 30 - XF - 20) * i / 40 )) $(( YF + HF / 2 + (YD + HD / 2 - YF - HF / 2) * i / 40 )) sleep 16); done
   input "${a[@]}" sleep 400 btn 272 0 sleep 400; }
-# 3b. the app's global drag of a link (its block "link", #7733aa) onto the desktop's program
 shot link; NE=$(grep -c 'WINT drag ended Main result' $L); appdrag 7733aa link
 dwait 'testdnd .* received links' 5; waitfor 'WINT drag ended Main result' 10 $((NE + 1))
-# 4. a file of the desktop onto the app's window
 kill $DP 2>/dev/null; wait $DP 2>/dev/null; sleep 1
 mkdir -p $O/files; echo file-content-R6c > $O/files/dropped-R6c.txt
 desk 2 $T/own/bin/testdnd file://$O/files/dropped-R6c.txt
@@ -155,19 +120,16 @@ shot five; read -r XD YD WD HD < <(area five 7f3f1f); read -r XW YW WW HW < <(ar
 NF=$(grep -c 'WINT drag ended Main result' $L)
 [ -n "$HD" ] && [ -n "$HW" ] && drag $((XD + 20)) $((YD + HD / 2)) $((XW + WW / 2)) $((YW + HW * 3 / 4))
 waitfor 'WINT drag ended Main result' 10 $((NF + 1)); dwait 'testdnd .* (finished|cancelled)' 5 2
-# 5. the file as a FileTransfer of the document portal (as a file manager offers it to a sandboxed program): the test session's
-# permission store and document portal (FUSE in its runtime directory)
+# 5. the file as a FileTransfer of the document portal (as a file manager offers it to a sandboxed program)
 kill $DP 2>/dev/null; wait $DP 2>/dev/null; sleep 1
 desk 3 bash $B/dndportal.sh $O/portal $T/own/bin/testdnd --ft file://$O/files/dropped-R6c.txt
 shot six; read -r XD YD WD HD < <(area six 7f3f1f); read -r XW YW WW HW < <(area six 3366cc)
 NF=$(grep -c 'WINT drag ended Main result' $L)
 [ -n "$HD" ] && [ -n "$HW" ] && drag $((XD + 20)) $((YD + HD / 2)) $((XW + WW / 2)) $((YW + HW * 3 / 4))
 waitfor 'WINT drag ended Main result' 10 $((NF + 1)); dwait 'testdnd .* (finished|cancelled)' 5 3
-# 6. the app's global drag of its own file onto the desktop's program, which takes the document portal's transfer
 shot seven; NE=$(grep -c 'WINT drag ended Main result' $L); appdrag 33aa77 seven
 dwait 'testdnd .* received transfer' 5; waitfor 'WINT drag ended Main result' 10 $((NE + 1))
-# 7. a link of the desktop onto the app's window; then the app's file onto that program, which takes links (the document's
-# place in the portal's mount)
+# 7. a link of the desktop onto the app's window; then the app's file onto that program
 kill $DP 2>/dev/null; wait $DP 2>/dev/null; sleep 1
 desk 4 bash $B/dndportal.sh $O/portal2 $T/own/bin/testdnd https://example.org/dropped-R6d
 shot eight; read -r XD YD WD HD < <(area eight 7f3f1f); read -r XW YW WW HW < <(area eight 3366cc)

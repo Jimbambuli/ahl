@@ -26,7 +26,6 @@ import java.util.ArrayDeque;
 import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.TimeUnit;
 
-/** Surfaces and layers between processes: of this app (:remote) and of another (io.github.jimbambuli.ahl.surf2). Results: lines "SURF ...". */
 public final class Main extends Activity {
     static final int W = 120, H = 80;
     SurfaceView[] views = new SurfaceView[5];
@@ -91,7 +90,6 @@ public final class Main extends Activity {
         String result(int what, Object... kv) throws Exception { Bundle r = ask(what, kv); return r == null ? "FAILED no answer" : r.getString("result"); }
     }
 
-    /** The colour in the middle of what the view's Surface shows. */
     String pixel(SurfaceView v) throws Exception {
         for (int i = 0; ; i++) {
             Bitmap b = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
@@ -108,7 +106,6 @@ public final class Main extends Activity {
         new SurfaceControl.Transaction().setLayer(sc, 5).setVisibility(sc, true).apply();
         return sc;
     }
-    /** How many new buffers are not zero: memory that other buffers (and textures) of this process had. */
     static String stale() {
         final int n = 100, s = 256;
         java.util.ArrayList<android.hardware.HardwareBuffer> l = new java.util.ArrayList<>();
@@ -131,8 +128,7 @@ public final class Main extends Activity {
         return not + " of " + n;
     }
 
-    /** Input and focus of the embedded views (the driver taps them and types when asked): what they got, whether the host window
-     *  has the window focus. */
+    /** Input and focus of the embedded views (the driver taps and types): what they got and whether the host window has window focus. */
     void input(Peer own) throws Exception {
         SurfaceView v = views[3];
         int[] at = new int[2];
@@ -141,8 +137,7 @@ public final class Main extends Activity {
         own.result(Draw.EVENTS);
         log("embed at " + Math.round((at[0] + v.getWidth() / 2f) / dp) + " " + Math.round((at[1] + v.getHeight() / 2f) / dp));
         log("embedded tap: " + until(own, "ACTION_UP", 30) + " host " + v.hasWindowFocus());
-        // as CtsSurfaceControlTestCases testFocusable: the SurfaceView focused (SurfaceView.requestEmbeddedFocus(true)), then
-        // not focusable (... false): the window focus goes back to the host; focused again: to the embedded window
+        // as CtsSurfaceControlTestCases testFocusable: SurfaceView focused (requestEmbeddedFocus(true)), then not (false): window focus returns to the host; focused again: to the embedded window
         runOnUiThread(() -> { v.setFocusable(true); v.requestFocus(); });
         Thread.sleep(500);
         runOnUiThread(() -> v.setFocusable(false));
@@ -152,7 +147,6 @@ public final class Main extends Activity {
         log("type now");
         log("keys: " + until(own, "key 30 up", 30));
     }
-    /** The embedded view's events until one has WHAT (at most SECONDS), half a second after it. */
     String until(Peer own, String what, int seconds) throws Exception {
         StringBuilder all = new StringBuilder();
         for (int i = 0; i < seconds * 10 && all.indexOf(what) < 0; i++) { all.append(' ').append(own.result(Draw.EVENTS)); Thread.sleep(100); }
@@ -160,7 +154,7 @@ public final class Main extends Activity {
         return all.append(' ').append(own.result(Draw.EVENTS)).toString().replaceAll("\\s+", " ").trim();
     }
 
-    /** The middle of the view in the window's own picture (UI thread: PixelCopy of the window sees only its Surface). */
+    /** The middle of the view in the window's picture (UI thread: PixelCopy of the window sees only its Surface). */
     void test() {
         try {
             log("uid " + Process.myUid() + " pid " + Process.myPid());
@@ -175,11 +169,11 @@ public final class Main extends Activity {
             pkg[0] = e == null ? null : e.getParcelable("package");
             log("embed " + (e == null ? "FAILED no answer" : e.getString("result")) + " package " + (pkg[0] != null));
             if (pkg[0] != null) runOnUiThread(() -> views[3].setChildSurfacePackage(pkg[0]));
-            if (pkg[0] != null) {   // a SurfaceSyncGroup across processes (the window manager's group: the broker's)
+            if (pkg[0] != null) {  // SurfaceSyncGroup across processes
                 Thread.sleep(500);
                 android.window.SurfaceSyncGroup g = new android.window.SurfaceSyncGroup("surf test");
                 java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
-                SurfaceControl.Transaction t = new SurfaceControl.Transaction();   // applied with the group's: committed when it is
+                SurfaceControl.Transaction t = new SurfaceControl.Transaction();
                 t.addTransactionCommittedListener(Runnable::run, done::countDown);
                 g.addTransaction(t);
                 long t0 = android.os.SystemClock.uptimeMillis();

@@ -1,19 +1,6 @@
 #!/bin/bash
-# Smoke test "screen": Android's display follows the desktop session (AHL draft 7.3 §4 energy, ahl.DesktopIdle), on the
-# device world without a desktop of its own (world.sh; the display works without windows) with the session's state from
-# deskfake.py on buses of the test's own, never the machine's. Two desktops as they tell it over freedesktop interfaces:
-#   gnome  systemd-logind's display session (IdleHint, LockedHint), no org.freedesktop.ScreenSaver
-#   kde    org.freedesktop.ScreenSaver (ActiveChanged) beside logind's LockedHint
-# io.github.jimbambuli.ahl.screentest (installed and started through PackageManager and ActivityManager) plays a video on a
-# SurfaceView without FLAG_KEEP_SCREEN_ON. Checked: while the session is active the display stays on beyond AOSP's default
-# timeout of 60 s without input and the video plays on (gnome only: the timeout is the same in both); idle, screen saver,
-# lock and the machine's sleep (logind's PrepareForSleep) each put the display to sleep (PowerManagerService's wakefulness
-# in dumpsys power, ACTION_SCREEN_OFF to the app), active again wakes it (ACTION_SCREEN_ON, the video's first frame again);
-# the machine's sleep under logind's delay inhibitor, and after it with the session locked the display stays asleep (gnome).
-# The other direction: the app with FLAG_KEEP_SCREEN_ON inhibits the desktop's idle (gnome: xdg-desktop-portal's Inhibit,
-# kde: org.freedesktop.ScreenSaver.Inhibit), ended while the session is locked and when the app is closed.
-# The product's settings upgrade (kde): a world set up before with AOSP's 60 s stored gets the product's timeout once, a
-# value chosen after it stays.
+# Smoke test "screen": Android's display follows the desktop session (ahl.DesktopIdle), on the device world without a desktop, session state from deskfake.py for two desktops: gnome (logind IdleHint/LockedHint) and kde (org.freedesktop.ScreenSaver + LockedHint).
+# App screentest plays a video without FLAG_KEEP_SCREEN_ON: the display stays on while active past 60 s, idle/screen saver/lock/sleep put it to sleep, active wakes it; a keep-screen-on app inhibits the desktop's idle; settings upgrade (kde): a stored 60 s becomes the product's timeout once.
 # usage: screen.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt: both desktops')
 if [ "$1" != --desktop ]; then
   T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); r=0; : > $O/summary.txt
@@ -73,7 +60,7 @@ src=logind; [ $DESK = kde ] && src='screen saver'
 chk "the state came from the desktop's $src and logind's PrepareForSleep (ahl.DesktopIdle)" \
   "grep -q 'desktop idle: $src.*: display to sleep' $O/broker.log && grep -q 'desktop idle: machine sleep: .*sleep=true: display to sleep' $O/broker.log && grep -q 'system services: step desktopidle ok' $O/broker.log"
 
-# the other direction: a video app keeps the display on (FLAG_KEEP_SCREEN_ON), the desktop does not go idle
+# the other direction: a keep-screen-on video app stops the desktop going idle
 if [ $DESK = gnome ]; then INH='^call Inhibit portal 8 ' END='^call Close /org/freedesktop/portal/desktop/request/' how="xdg-desktop-portal's Inhibit"
 else INH='^call Inhibit /org/freedesktop/ScreenSaver AHL ' END='^call UnInhibit ' how='org.freedesktop.ScreenSaver.Inhibit'; fi
 sh activity force-stop $P; start keep $P/.Main --ez keep true
@@ -90,11 +77,11 @@ dumpsys power > $O/power.txt 2>&1
 if [ $DESK = kde ]; then   # the product's settings upgrade (ahl.SettingsUpgrade)
   SV=$H/broker/system/users/0/ahl_settings_version
   tmo() { sh settings get system screen_off_timeout | tr -d '\r '; }
-  # put VALUE: written as the shell; returns once SettingsProvider has written its file (SettingsState writes it later)
+  # put VALUE: written as the shell; returns once SettingsProvider has written its file
   put() { touch $O/put.ref; sh settings put system screen_off_timeout $1
     for i in $(seq 100); do [ $H/broker/system/users/0/settings_system.xml -nt $O/put.ref ] && return 0; sleep 0.1; done; return 1; }
   chk "a new world: the product's screen-off timeout, its settings at the product's version 2" "[ \"\$(tmo)\" = 2147483647 ] && [ \"\$(cat $SV)\" = 2 ]"
-  # as a world set up before: AOSP's default of 60 s stored, no version of the product's steps
+  # as a world set up before: AOSP's default of 60 s stored, no product steps
   chk "60 s stored as the shell (SettingsProvider wrote its file)" "put 60000"; cp $O/broker.log $O/broker-1.log; cp $L $O/logcat-1.txt; WKEEP=1 world_stop; rm -f $SV
   WH=$H world_start
   chk "a world set up before (60 s stored): the product's timeout once" \

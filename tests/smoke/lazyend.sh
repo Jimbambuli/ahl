@@ -1,21 +1,7 @@
 #!/bin/bash
-# Smoke test "lazyend": a lazy native service lives as long as it has clients, as on a device (AHL 8.3 §4, §6.4). ART's artd
-# registers with libbinder's LazyServiceRegistrar; the broker's service manager counts its clients as servicemanager does
-# (ahl.ClientCallbacks: registerClientCallback, the 5 s interval, tryUnregisterService), and artd unregisters and exits:
-#  - the world's first start: the boot dexopt starts artd (interface aidl artd); ART Service drops it 15 s after its last use
-#    (ArtdRefCache), the broker's next collection frees its proxy, artd hears that it has no client, unregisters and exits,
-#    its sandbox with it; init's state of it is "stopped";
-#  - an app installed: artd starts again for its dexopt, which succeeds; then it ends again;
-#  - artd in use is not ended: an app compiled again and again for longer than ART Service's 15 s and five of the service
-#    manager's intervals, every time with success, by the same artd, which is never told that it has no client;
-#  - an app may neither register a client callback nor unregister a service (modtest's step lazy): SecurityException.
-# And the allocator's Vulkan device (AHL 8.3 §6.4: HALs and render servers as needed): minigbm's udmabuf backend asks the
-# process's Vulkan driver for the layout of each new buffer size (aosp/patches external-minigbm-0001) and closes the device
-# 10 s after the last query, with it the connection to its render server; a window of a new size (hello's task resized)
-# opens it again for that layout, and it closes again.
-# A proxy of the broker's Java code goes with a collection, as the system server's on a device, where artd likewise lives
-# until the system server's next one; the test asks the broker's runtime for one each second while it waits for an end
-# (SIGUSR1, ART's signal for a collection), so that it does not depend on when the world next fills its heap.
+# Smoke test "lazyend": a lazy native service lives as long as it has clients, as on a device: artd registers with LazyServiceRegistrar, the broker's service manager counts its clients (ahl.ClientCallbacks) and artd unregisters and exits.
+# Covers the first-start boot dexopt, artd restarting for an app's dexopt, artd in use never ended, an app may not register a client callback or unregister a service, and the allocator's Vulkan device (minigbm closes it 10 s after the last query).
+# The test asks the broker's runtime for a collection each second (SIGUSR1) so that a proxy's release does not depend on when the heap next fills.
 # usage: lazyend.sh TREE OUTDIR    natively (the part): the world as ahl's sandbox (world.sh), the steps in it
 #        lazyend.sh in OUTDIR      inside the world's sandbox, beside the broker (Flatpak: flatpak/devcase.sh, case lazyend);
 #                                  env LAZYEND_APKS: the directory of the test apps (default: the tree's broker/)
@@ -34,7 +20,7 @@ if [ "$mode" = in ]; then
   broker() { for p in /proc/[0-9]*; do case "$(readlink $p/exe)" in */system/bin/app_process64) tr '\0' ' ' < $p/cmdline 2>/dev/null | grep -q 'ahl.D broker' && echo ${p#/proc/};; esac; done | head -1; }
   BP=$(broker)
   up() { local i; for i in $(seq 100); do [ $(artds) -ge 1 ] && break; sleep 0.1; done; artds; }   # artd's processes once it runs (10 s)
-  # ended N [S]: artd's Nth end within S seconds (default 60; its sandbox has ended: the broker reaped it); a collection of the broker asked for each second
+  # ended N [S]: artd's Nth end within S seconds (default 60; the broker reaped its sandbox)
   ended() { local t0=$(date +%s) i; for i in $(seq $(( ${2:-60} * 10 ))); do [ $(n 'hals: artd exited') -ge $1 ] && break; [ $(( i % 10 )) = 0 ] && kill -USR1 $BP 2>/dev/null; sleep 0.1; done
     echo "end $1: exited $(n 'hals: artd exited') unregistered $(n 'servicemanager: unregistering artd') after $(( $(date +%s) - t0 )) s, processes $(artds), init.svc.artd $(env -i /system/bin/getprop init.svc.artd)" >> $O/lazy.txt; }
   : > $O/lazy.txt
@@ -45,7 +31,6 @@ if [ "$mode" = in ]; then
   echo "install: started $(n 'hals: started artd') processes $(up)" >> $O/lazy.txt
   find $AHL_REG -path "*/$P-*/oat/*" -type f -printf '%P %s\n' 2>/dev/null | sort > $O/oat-hello.txt
   ended 2
-  # in use for 30 s: no end, though a collection is asked for each second as above
   t0=$(date +%s); c=0; s=0; d0=$(n "notifying artd they don't")
   while [ $(( $(date +%s) - t0 )) -lt 30 ]; do c=$((c + 1)); kill -USR1 $BP
     sh package compile -m speed -f $P > $O/compile.txt 2>&1; grep -q '^Success' $O/compile.txt && s=$((s + 1)); cat $O/compile.txt >> $O/compiles.txt; done
@@ -55,7 +40,6 @@ if [ "$mode" = in ]; then
   sh activity start-activity -W -n $PM/.Main --es url lazy > $O/start-mod.txt 2>&1
   for i in $(seq 300); do grep -qs 'MOD lazy done' $AHL_LOG/$PM.log && break; sleep 0.1; done
   grep -a 'MOD lazy ' $AHL_LOG/$PM.log | sed 's/.*MOD lazy /lazy /' > $O/app-lazy.txt
-  # the allocator's Vulkan device: the lines of minigbm in the world's logcat
   mg() { grep -ac "minigbm:.*$1" $O/logcat.txt; }
   closed() { local i; for i in $(seq 300); do [ $(mg 'closed: no layout asked') -ge $(mg 'linear layouts from') ] && break; sleep 0.1; done   # within 30 s
     [ $(mg 'closed: no layout asked') = $(mg 'linear layouts from') ] && echo yes || echo no; }
@@ -89,7 +73,6 @@ lazy done' ]"
   exit $ok
 fi
 
-# natively: the world as ahl's sandbox (world.sh), the steps inside it beside the broker
 . $(dirname $0)/world.sh; world_init "$1" "$2"
 rm -f $O/in-done
 WORLD_MAX_S=420 world_start --setenv AHL_WORLD_IN "bash /app/ahl/broker/lazyend.sh in $O"

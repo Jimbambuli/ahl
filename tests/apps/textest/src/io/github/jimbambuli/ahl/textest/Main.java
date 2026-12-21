@@ -17,12 +17,11 @@ import java.util.*;
 import java.util.concurrent.*;
 
 /**
- * TextureView and SurfaceTexture with every kind of producer (Canvas, hardware Canvas, GL, MediaPlayer, MediaCodec,
- * camera2, camera1), the app's own GL consumer, GL into ImageReader and an encoder, size changes, release, leaks.
- * Each check logs "TEX ok NAME ..." or "TEX FAIL NAME ...". The pattern is red, green / blue, white ("RGBW").
+ * TextureView and SurfaceTexture with every kind of producer (Canvas, GL, MediaPlayer, MediaCodec, camera), the app's own GL consumer, size changes, release, leaks.
+ * Each check logs "TEX ok NAME ..." or "TEX FAIL NAME ..."; the pattern is red, green / blue, white.
  */
 public class Main extends Activity {
-    String MEDIA;   // the test media and the encoder's clip: the app's own storage (getFilesDir)
+    String MEDIA;
     TextureView tv;
     FrameLayout root;
     final Handler ui = new Handler(Looper.getMainLooper());
@@ -40,7 +39,7 @@ public class Main extends Activity {
     }
 
     static void log(String s) { System.out.println("TEX " + s); }
-    interface Check { String run() throws Exception; }   // null or "" + details: ok; throws: failed
+    interface Check { String run() throws Exception; }  // null or "" + details: ok; throws: failed
     void check(String name, Check c) {
         try {
             log("ok " + name + " " + c.run());
@@ -107,7 +106,6 @@ public class Main extends Activity {
         for (int i = 0; i < 4; i++) s += name(b.getPixel(b.getWidth() * (1 + i % 2 * 2) / 4, b.getHeight() * (i < 2 ? 1 : 3) / 4));
         return s;
     }
-    /** what the view shows (getBitmap), until it is what is wanted */
     String shown(String want) throws Exception {
         String[] got = {null};
         for (long end = SystemClock.uptimeMillis() + 8000; SystemClock.uptimeMillis() < end; ) {
@@ -119,7 +117,6 @@ public class Main extends Activity {
         }
         throw new IllegalStateException("shown " + got[0] + " instead of " + want);
     }
-    /** the colours of seven bars in the upper part (videotestsrc smpte: white yellow cyan green magenta red blue) */
     static String bars(Bitmap b) {
         String s = "";
         for (int i = 0; i < 7; i++) s += name(b.getPixel(b.getWidth() * (2 * i + 1) / 14, b.getHeight() / 4));
@@ -143,7 +140,6 @@ public class Main extends Activity {
         }
         String s = shown("RGBW");
         if (updated == 0) throw new IllegalStateException("no onSurfaceTextureUpdated");
-        // only the dirty part is drawn again
         Rect d = new Rect(0, 0, 200, 150);
         Canvas c = tv.lockCanvas(d);
         c.drawColor(Color.YELLOW);
@@ -160,7 +156,7 @@ public class Main extends Activity {
         ui.post(() -> { tv.setAlpha(1); tv.setRotation(0); });
         return s + " updated " + updated;
     }
-    /** a SurfaceView's own queue: CPU frames on the window (magenta, below the TextureView); one API at a time */
+    /** A SurfaceView's own queue: CPU frames (magenta) below the TextureView; one API at a time. */
     void windowCanvas() throws Exception {
         CountDownLatch l = new CountDownLatch(1);
         SurfaceView[] v = {null};
@@ -219,7 +215,6 @@ public class Main extends Activity {
         for (int i = 0; i < 3; i++) { g.pattern(); g.swap(); Thread.sleep(30); }
         expect("size", "300x500", g.query(EGL14.EGL_WIDTH) + "x" + g.query(EGL14.EGL_HEIGHT));
         s += shown("RGBW");
-        // release: the view destroys the SurfaceTexture, the producer fails
         SurfaceTexture st = tv.getSurfaceTexture();
         int d = destroyed;
         ui.post(() -> root.removeAllViews());
@@ -250,7 +245,6 @@ public class Main extends Activity {
         s.release();
         return r;
     }
-    /** MediaCodec into an app's SurfaceTexture, drawn with its own GL: sizes and timestamps as on the decoder's side */
     String codec() throws Exception {
         Gl g = new Gl(null, 64, 64, 0);
         int tex = g.genTexture();
@@ -301,7 +295,7 @@ public class Main extends Activity {
     // ---- SurfaceTexture with the app's GL
     String oes() throws Exception {
         Gl g = new Gl(null, 64, 64, 0);
-        SurfaceTexture st = new SurfaceTexture(false);   // detached
+        SurfaceTexture st = new SurfaceTexture(false);
         st.setDefaultBufferSize(320, 200);
         Semaphore got = new Semaphore(0);
         st.setOnFrameAvailableListener(x -> got.release(), bgh);
@@ -321,18 +315,15 @@ public class Main extends Activity {
         String r = g.read();
         expect("picture", "RGBW", r);
         if (Math.abs(st.getTimestamp() - t0) > 1000000000L) throw new IllegalStateException("timestamp " + st.getTimestamp() + " at " + t0);
-        // the same image in another context after detach/attach
         st.detachFromGLContext();
         Gl g2 = new Gl(null, 64, 64, 0);
         int tex2 = g2.genTexture();
         st.attachToGLContext(tex2);
         g2.drawOes(tex2, m);
         expect("after attach", "RGBW", g2.read());
-        // the wrong context
         g.current();
         try { st.updateTexImage(); throw new Exception("updateTexImage in the wrong context"); } catch (IllegalStateException e) { r += " ISE"; }
         g2.current();
-        // another size
         st.setDefaultBufferSize(100, 400);
         c = s.lockCanvas(null);
         expect("canvas", "100x400", c.getWidth() + "x" + c.getHeight());
@@ -343,7 +334,7 @@ public class Main extends Activity {
         st.getTransformMatrix(m);
         g2.drawOes(tex2, m);
         expect("picture", "YYYY", g2.read());
-        // GL producer and GL consumer; a Surface that lockCanvas has used stays connected to the CPU until it is released
+        // a Surface used by lockCanvas stays connected to the CPU until released
         try { new Gl(s, 0, 0, 0); throw new Exception("EGL on a Surface of the CPU"); } catch (IllegalStateException e) { }
         s.release();
         s = new Surface(st);
@@ -368,7 +359,6 @@ public class Main extends Activity {
         s.release();
         return r;
     }
-    /** a producer faster than its consumer does not block; the consumer gets the latest frame */
     String drop() throws Exception {
         Gl g = new Gl(null, 64, 64, 0);
         int tex = g.genTexture();
@@ -386,7 +376,6 @@ public class Main extends Activity {
         s.release(); st.release(); g.release();
         return "10 frames in " + t + " ms";
     }
-    /** single buffer mode: the buffer comes back with releaseTexImage */
     String single() throws Exception {
         Gl g = new Gl(null, 64, 64, 0);
         int tex = g.genTexture();
@@ -432,7 +421,6 @@ public class Main extends Activity {
         r.close();
         return s;
     }
-    /** GL into MediaCodec.createInputSurface, 60 frames at 30/s by eglPresentationTime -> gl.mp4 (checked with ffprobe) */
     String encoder() throws Exception {
         MediaFormat f = MediaFormat.createVideoFormat("video/avc", 640, 480);
         f.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
@@ -530,8 +518,7 @@ public class Main extends Activity {
         try (BufferedReader r = new BufferedReader(new FileReader("/proc/self/maps"))) { while (r.readLine() != null) n++; }
         return n;
     }
-    /** the process's proportional share of anonymous and shmem pages (kB): its heaps and buffers. Not the file-backed part
-     *  (Pss_File): the share of a library or boot image page falls and rises as other processes of the machine map it and exit */
+    /** Proportional share of anonymous and shmem pages (kB); not Pss_File, which varies as other processes map and exit. */
     static long pss() throws IOException {
         long kb = 0;
         try (BufferedReader r = new BufferedReader(new FileReader("/proc/self/smaps_rollup"))) {
@@ -591,7 +578,6 @@ public class Main extends Activity {
         });
     }
 
-    /** 1080p60 H.264 for 8 s on a TextureView and on a SurfaceView: frames, CPU time of the process */
     void perf() {
         for (String what : new String[] {"surfaceview", "textureview", "surfaceview", "textureview"}) {
             try {

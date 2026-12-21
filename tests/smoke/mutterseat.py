@@ -1,15 +1,5 @@
-# mutterseat.py: the desktop's seat in a Mutter test session (window.sh, e2e.sh, AHL_TEST_COMPOSITOR=mutter): a remote desktop
-# session of Mutter (org.gnome.Mutter.RemoteDesktop on the session bus) gives the seat a keyboard and a pointer and moves
-# them, as KWin's fake input does in its session. With a PipeWire of the session (env AHL_SEAT_SCREEN=1) a screen cast of
-# the monitor joins it (org.gnome.Mutter.ScreenCast): the pointer goes to points of the monitor, and a frame of the cast is
-# a screenshot. Mutter has no Wayland protocol for either (no ext-image-copy-capture, no virtual pointer); the portals'
-# screenshot is GNOME Shell's (org.gnome.Shell.Screenshot), not Mutter's. It lives as long as its standard input (the
-# session ends with its bus connection). Lines on stdin: "move DX DY" (relative; "move -9999 -9999" first: the top left
-# corner), "abs X Y" (a point of the monitor, with the cast), "btn CODE 1|0", "axis N" (the wheel, N detents down), "saxis DY" (a smooth scroll),
-# "key CODE 1|0" (evdev codes), "sleep MS", "tdown SLOT X Y", "tmove SLOT X Y", "tup SLOT" (a finger of the session's touch
-# screen at a point of the monitor, with the cast; Mutter makes the touch screen with the first touch, the seat has touch
-# from then on),
-# "shot FILE" (a PNG of the monitor, with the cast). Prints "ready" on stdout once the session runs, "done LINE" after each.
+# mutterseat.py: the desktop's seat in a Mutter test session (AHL_TEST_COMPOSITOR=mutter) through a remote desktop session (org.gnome.Mutter.RemoteDesktop), as KWin's fake input does; with a session PipeWire (AHL_SEAT_SCREEN=1) a screen cast gives absolute pointer points and screenshots (Mutter has no Wayland protocol for either). Lives as long as stdin.
+# stdin lines: move DX DY, abs X Y, btn CODE 1|0, axis N, saxis DY, key CODE 1|0, sleep MS, tdown/tmove SLOT X Y, tup SLOT (Mutter makes the touch screen with the first touch), shot FILE. Prints "ready", then "done LINE" after each.
 import os, subprocess, sys, time
 from gi.repository import Gio, GLib
 
@@ -38,10 +28,9 @@ if stream is not None:
     while not got and time.monotonic() < end: ctx.iteration(False) or time.sleep(0.01)
     node = got[0] if got else None
     if node is None: print("no PipeWire stream of the screen cast", flush=True)
-# Mutter makes the session's virtual keyboard with its first key: Shift, which no window takes as input, gives the seat
-# its keyboard now (the focused window gets wl_keyboard.enter)
+# Mutter makes the virtual keyboard with its first key: Shift (no window takes it) gives the seat its keyboard now
 for down in (True, False): call(path, S, "NotifyKeyboardKeycode", GLib.Variant("(ub)", (42, down)))
-# the same for its virtual pointer (window.sh t5: the first click after the start went to no window): the top left corner
+# the same for the virtual pointer (the first click after the start went to no window): the top left corner
 if node is not None: call(path, S, "NotifyPointerMotionAbsolute", GLib.Variant("(sdd)", (stream, 0.0, 0.0)))
 print("ready", flush=True)
 for line in sys.stdin:
@@ -51,8 +40,7 @@ for line in sys.stdin:
     elif w[0] == "abs" and node is not None:
         call(path, S, "NotifyPointerMotionAbsolute", GLib.Variant("(sdd)", (stream, float(w[1]), float(w[2]))))
     elif w[0] == "shot" and node is not None:   # one frame of the cast
-        # again until the file is a whole PNG (5 times at most): on a busy machine the cast's first buffer came empty (GStreamer:
-        # gst_buffer_peek_memory) or the bound ended the pipeline, and the file was no picture
+        # again until the file is a whole PNG (5 times at most): on a busy machine the cast's first buffer came empty
         for attempt in range(5):
             r = subprocess.run(["timeout", "30", "gst-launch-1.0", "-q", "pipewiresrc", "path=%d" % node, "num-buffers=1", "!", "videoconvert",
                                 "!", "pngenc", "!", "filesink", "location=" + w[1]], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)

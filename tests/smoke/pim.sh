@@ -1,11 +1,6 @@
 #!/bin/bash
-# Smoke test "pim": contacts, call log and calendar through the providers of the system image (AOSP's ContactsProvider and
-# CalendarProvider, unchanged) with io.github.jimbambuli.ahl.pim (READ/WRITE_CONTACTS, READ_CALL_LOG, READ/WRITE_CALENDAR
-# granted) and io.github.jimbambuli.ahl.pim2 (the same permissions requested, not granted), on the device world in a desktop session of the test's own (world.sh):
-#   api   a local contact added, read, changed, deleted; the call log; a local calendar, an event with a reminder (the
-#         provider's alarm: EVENT_REMINDER, its CalendarAlerts row), deleted; without the permissions: SecurityException
-#   pick  ACTION_PICK of a contact in the Contacts app, the result read through its Uri
-# usage: pim.sh TREE OUTDIR    exit 0 if every check passed (OUTDIR/summary.txt)
+# Smoke test "pim": contacts, call log and calendar through the unchanged AOSP providers with app pim (permissions granted) and pim2 (requested, not granted), on the device world with a test desktop session.
+# api: contact add/read/change/delete, call log, calendar event with reminder, SecurityException without permissions; pick: ACTION_PICK in the Contacts app.
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 PM=android.permission PIM=io.github.jimbambuli.ahl.pim
 world_start
@@ -16,7 +11,7 @@ start api $PIM/.Main --es url cadd,cread,cupd,cdel,calllog,calcal,calev,calread,
 waitfor 'PIM done caldel' 120
 start deny ${PIM}2/$PIM.Main --es url deny; waitfor 'PIM done deny' 30
 applog $PIM > $O/api.log; applog ${PIM}2 > $O/api2.log
-# pick: ACTION_PICK in the Contacts app, the one contact tapped (its list item: the first ContactListItemView)
+# pick: ACTION_PICK in the Contacts app, the one contact tapped (first ContactListItemView)
 sh activity force-stop $PIM   # a new instance takes the steps (a running one gets the intent as onNewIntent)
 start pick $PIM/.Main --es url cadd,pick; waitfor 'PIM done cadd' 30; sleep 4
 views com.android.contacts/ > $O/views-pick.txt 2>&1
@@ -41,7 +36,7 @@ for x in "contacts read" "contacts write" "calllog read" "calendar read" "calend
   c "without the permission: $x refused" "PIM deny $x = SecurityException" $L2
 done
 no "no failure" 'FAILED' $L; no "... in the other app" 'FAILED' $L2
-# (installd's setAppQuota, at every installation: pendency P12, not the providers')
+# installd's setAppQuota at every installation, not the providers'
 grep -v 'stand-in: installd setAppQuota ' $O/broker.log > $O/broker-nq.log
 no "the providers run without a stand-in's method missing" 'stand-in: .* unsupported' $O/broker-nq.log
 c "ACTION_PICK: the Contacts app lists the contact, the pick comes back" 'PIM result 1 -1 content://com.android.contacts/contacts/lookup/' $O/app.log

@@ -1,32 +1,6 @@
 #!/bin/bash
-# Smoke test "sysnet": the network on the device-ART broker (AHL draft 7.2 §4 network, §7 c), started as sysserv starts it:
-#  - AOSP's ConnectivityService unchanged (step connectivity: libservice-connectivity with packages-modules-Connectivity-0001,
-#    its 8 BPF maps in memory, no stand-in "connectivity"), the network_stack counterpart and NetworkManager's networks as
-#    NetworkAgents (step network);
-#  - NetworkManager is a fake one on a private bus (nmfake.py, never the machine's): its networks are on interfaces that
-#    are not there, so an app's sockets stay unbound; their DNS server is the machine's resolver (nmfake.py host);
-#  - names resolve as on a device: bionic's resolver asks /dev/socket/dnsproxyd, the DnsResolver module unchanged in
-#    ahl_resolv (a native service of the broker), with the servers ConnectivityService hands it (IDnsResolver);
-#  - the app io.github.jimbambuli.ahl.systest (step net), installed through PackageManagerService and started through
-#    ActivityManagerService, sees the network ConnectivityService has from the agent (active network, capabilities with
-#    VALIDATED from NetworkManager's check, LinkProperties, NetworkInfo), resolves names (InetAddress, Network,
-#    DnsResolver) and fetches https://example.org/ over Network.openConnection with 200;
-#  - NetworkManager's changes reach the app as ConnectivityService's callbacks: ethernet -> ethernet with metered Wi-Fi
-#    beside it (up for the app's request for a Wi-Fi network: a network that is not the default one is an offer until a
-#    request needs it) -> Wi-Fi alone (the default network changes) -> no network (onLost) -> ethernet -> the same ethernet metered
-#    (NetworkManager's Metered changed) -> behind a captive portal (NetworkManager's connectivity check: PORTAL; as
-#    NetworkMonitor's result, the network has CAPTIVE_PORTAL and is not validated) -> ethernet;
-#  - a Wi-Fi network has its WifiInfo from NetworkManager's access point (as TransportInfo, redacted for an app without location);
-#  - WifiService (step wifi) runs on every desktop (FEATURE_WIFI, a named deviation, F-R24), with the Wi-Fi module's externally
-#    managed Wi-Fi (packages-modules-Wifi-0001, ahl.HostWifi): the app's WifiManager and a multicast lock; the state follows
-#    NetworkManager's radio switch (WIFI_STATE_CHANGED, the state listener), the connection NetworkManager's Wi-Fi network
-#    (NETWORK_STATE_CHANGED, RSSI_CHANGED, connection and DHCP info), the scan results its access points; without the
-#    location permission SSID and BSSID are redacted and there are no scan results and no scans; with it and the location on
-#    the app sees the SSID, the scan results with their capabilities, and its scan is NetworkManager's RequestScan
-#    (SCAN_RESULTS_AVAILABLE); changes are refused with the user restrictions of a managed device (setWifiEnabled, a network
-#    suggestion: RESTRICTED_BY_ADMIN); a desktop without a Wi-Fi device: part wifi;
-#  - every process ends with the broker.
-# usage: sysnet.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
+# Smoke test "sysnet": the network on the device-ART broker, started as sysserv starts it.
+# Fake NetworkManager on a private bus (nmfake.py); unchanged ConnectivityService and DnsResolver (ahl_resolv); app systest sees active network, DNS, https fetch, and NetworkManager's changes (ethernet, metered Wi-Fi, none, captive portal) as callbacks; WifiService (FEATURE_WIFI on every desktop) with WifiInfo, scan results, redaction without location, and admin-restricted changes.
 T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); ok=0; : > $O/summary.txt; B=$T/broker
 rm -f $O/done
 H=$(mktemp -d /tmp/ahl-sysnet.XXXXXX)   # short: its sockets' paths have at most 108 bytes
@@ -41,7 +15,7 @@ SB=(bwrap --unshare-pid --unshare-ipc --die-with-parent --cap-drop ALL --tmpfs /
   --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --symlink usr/sbin /sbin --ro-bind /etc /etc --tmpfs /tmp
   --dev-bind-try /dev/udmabuf /dev/udmabuf --dev-bind-try /dev/dri /dev/dri --ro-bind /sys /sys --bind $O $O --bind $H $H --setenv AHL_TREE /app/ahl --setenv AHL_HOME $H
   --setenv AHL_STARTER_APK /app/ahl/broker/ststarter.apk)
-# name resolution as ahl's sandbox has it (/run of the host): /etc/resolv.conf often links into /run (systemd-resolved)
+# name resolution as ahl's sandbox has it: /etc/resolv.conf often links into /run (systemd-resolved)
 rc=$(readlink -f /etc/resolv.conf) || rc=; [ "${rc#/run/}" != "$rc" ] && SB+=(--ro-bind $(dirname $rc) $(dirname $rc))
 for e in $T/*; do SB+=(--ro-bind $(readlink -f $e) /app/ahl/${e##*/}); [ -L $e ] && SB+=(--ro-bind $(readlink -f $e) $(readlink -f $e)); done
 setsid nice -n 19 "${SB[@]}" bash -c 'bash /app/ahl/broker/device-world.sh & w=$!
@@ -55,13 +29,12 @@ P=io.github.jimbambuli.ahl.systest
 sh() { timeout 120 bash $B/box.sh am cmd cmd "$@"; }   # the shell's cmd SERVICE ARGS (Shell: cmd)
 sh package install -S $(stat -c %s $B/systest.apk) < $B/systest.apk > $O/install.txt 2>&1
 sh activity start-activity -W -n $P/.Main --es io.github.jimbambuli.ahl.steps net > $O/start.txt 2>&1
-# the app's lines: its process writes System.out/err to the log (logcat)
+# the app's lines: its System.out/err in the log
 AL=$H/log/$P.log
 for i in $(seq 600); do grep -qs 'SYS done' $AL $O/logcat.txt && break; sleep 0.1; done
-# NetworkManager's changes: ethernet and metered Wi-Fi beside it -> Wi-Fi alone -> no network -> ethernet -> metered -> portal -> ethernet
+# NetworkManager's changes: ethernet + metered Wi-Fi -> Wi-Fi alone -> none -> ethernet -> metered -> portal -> ethernet
 for s in both wifi-metered none ethernet ethernet+metered ethernet+portal ethernet; do echo $s > $H/nm.ctl; sleep 2; done
-# the desktop's radio switch off and on (with the Wi-Fi network), then the app again with the location permission and the
-# location on: the SSID, the scan results and a scan (NetworkManager's RequestScan)
+# the radio switch off and on, then the app with location permission and location on: SSID, scan results, a scan
 for s in both+radiooff both; do echo $s > $H/nm.ctl; sleep 2; done
 sh package grant $P android.permission.ACCESS_FINE_LOCATION > $O/grant.txt 2>&1
 sh location set-location-enabled true >> $O/grant.txt 2>&1
@@ -85,8 +58,7 @@ chk "a Wi-Fi network beside the default one, up for the app's request: the liste
 chk "the default network changes to the metered Wi-Fi" "grep -q 'SYS net callback onCapabilitiesChanged wifi=true ethernet=false internet=true validated=true notMetered=false' $O/app.log"
 chk "the Wi-Fi network's WifiInfo from NetworkManager's access point (TransportInfo; SSID and BSSID redacted for an app without location)" \
   "grep -q 'SYS net listen onAvailable .* wifi=true .* wifiinfo ssid=<unknown ssid> bssid=02:00:00:00:00:00 rssi=-52 freq=5180 speed=[0-9-]* security=2 all=2' $O/app.log"
-# WifiService (step wifi) with FEATURE_WIFI, which the world declares on every desktop (F-R24); NetworkManager's Wi-Fi device
-# here is the fake's wlan0 (a desktop without one: part wifi)
+# WifiService with FEATURE_WIFI, declared on every desktop; the Wi-Fi device is the fake's wlan0
 chk "WifiService runs unchanged (step wifi, no stand-in): the app's WifiManager is there with FEATURE_WIFI" "grep -qx 'wifi ok [0-9]*' $O/steps.txt && grep -q 'SYS wifi manager true feature true' $O/app.log"
 chk "a multicast lock of the app is held and released (WifiMulticastLockManager)" "grep -q 'SYS wifi multicast lock held true released true' $O/app.log"
 chk "Wi-Fi on as NetworkManager's radio and device (state 3 enabled; WIFI_STATE_CHANGED as sticky broadcast, the state listener)" \

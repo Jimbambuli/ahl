@@ -1,19 +1,12 @@
 #!/bin/bash
-# Bluetooth headset test, to be run by the machine's owner at the machine, in the owner's desktop session: the device world
-# on the machine's own BlueZ and on the session's own sound server (PipeWire), with Bluetooth headphones the owner connects
-# at the desktop (AHL 8.3 §8: Bluetooth audio stays with the desktop's PipeWire). Android only sees the headphones; the test
-# connects, pairs, switches and removes nothing, and the world plays two tones of a few seconds through the desktop's
-# sound server (they are heard where the desktop plays its sound: the headphones, if they are its output).
+# Bluetooth headset test, to be run by the machine's owner in the owner's desktop session: the device world on the machine's own BlueZ and the session's PipeWire, with headphones the owner connects at the desktop. Android only sees the headphones; the test connects, pairs, switches and removes nothing, and the world plays two tones through the desktop's sound server.
 #   1. I_AM_AT_THE_MACHINE=1 bash bt-headset.sh TREE OUTDIR
-#   2. when it says so: connect the headphones at the desktop (its Bluetooth settings; headphones that are connected
-#      already are taken as they are) and make them the desktop's sound output
+#   2. when it says so: connect the headphones at the desktop (already connected ones are taken as they are) and make them the sound output
 #   3. a tone of 3 s plays: it should be heard in the headphones; the script asks whether it was
 #   4. a tone of up to a minute plays; when it says so: switch the headphones off, or disconnect them at the desktop
-# The world runs in a desktop session of the test's own (world.sh), as the smoke tests; of the owner's session it uses the
-# system bus and the sound server's socket alone. The desktop's Bluetooth devices and its default sink are only read.
+# The world runs in a desktop session of the test's own (world.sh), using the owner's system bus and sound server socket only. The desktop's Bluetooth devices and default sink are only read.
 # usage: bt-headset.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
-# env HW_SYSTEM_BUS, HW_PIPEWIRE: another bus than the machine's system bus and another sound server's socket than the
-#     session's (a test of this script against tests/smoke/btfake.py and a private PipeWire); HW_HEARD: the answer to 3.
+# env HW_SYSTEM_BUS, HW_PIPEWIRE: another system bus and sound server socket (a test against tests/smoke/btfake.py and a private PipeWire); HW_HEARD: the answer to 3.
 [ "$I_AM_AT_THE_MACHINE" = 1 ] || { echo "This test plays sound through this machine's sound server and asks for Bluetooth headphones to be connected and disconnected: run it at the machine, with I_AM_AT_THE_MACHINE=1."; exit 3; }
 [ $# = 2 ] || { sed -n '2,14p' "$0"; exit 2; }
 SB=${HW_SYSTEM_BUS:-/run/dbus/system_bus_socket}

@@ -25,10 +25,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 /**
- * Identity of the app's processes (tests/smoke/id.sh), log lines "ID ...": the uid as each way of asking answers it;
- * two processes of the app (who calls whom, a callback, a descriptor, the end of one); a session descriptor inherited
- * by a forked child and one handed to another process (SCM_RIGHTS), and what the broker sees of both; an isolated
- * process; the zygote's control connection taken by the app; the WebView renderer's crash and a new renderer.
+ * Identity of the app's processes (id.sh), "ID ..." lines: the uid as each way of asking answers it; two processes (calls, callback, descriptor, death); a session descriptor inherited
+ * by a forked child or handed over (SCM_RIGHTS) and what the broker sees; an isolated process; the zygote's control connection; the WebView renderer's crash.
  */
 public class Main extends Activity {
     static void log(String s) { System.err.println("ID " + s); }
@@ -61,7 +59,6 @@ public class Main extends Activity {
             String mine = N.sessions();
             log("session main " + mine);
 
-            // the second process hands its session descriptors over, then ends
             String name = "ahl-idtest-" + Process.myPid();
             LocalServerSocket srv = new LocalServerSocket(name);
             log("scm two: " + call(two, 4, p -> p.writeString(name)));
@@ -86,8 +83,7 @@ public class Main extends Activity {
             if (child == 0) { inChild("scm child", held, N.fds(mine)); }
             log("scm child " + child + " exit " + N.wait(child, 20000));
 
-            // a live process' session descriptors written to by another process (handed on to this one): the broker reads only
-            // what the session's own process writes (AHL draft 8.3 §6.2), the connection ends
+            // session descriptors of a live process written to by another: the broker reads only what the session's own process writes
             IBinder three = bind(Three.class);
             log("thief three: " + call(three, 1, null));
             String name3 = name + "-3";
@@ -106,10 +102,8 @@ public class Main extends Activity {
             Thread.sleep(1000);
             log("thief three afterwards: " + timed(() -> "answered " + call(three, 1, null)));
 
-            // an isolated process
             log("iso: " + call(bind(IsoId.class), 1, null));
 
-            // the zygote's control connection (fd 6 of the sandbox's pid 1, ZF1): what the app gets with it
             String yama = "?";
             try { yama = new String(java.nio.file.Files.readAllBytes(new java.io.File("/proc/sys/kernel/yama/ptrace_scope").toPath())).trim(); } catch (Exception e) { }
             int g = N.grab(1, 6);
@@ -127,13 +121,11 @@ public class Main extends Activity {
                 if (fds[1] >= 0) log("zf1 connect to the isolated process' socket " + N.connectFd(fds[1]));
             }
 
-            // the WebView renderer (an isolated process): it crashes, a new WebView gets a new one
             CountDownLatch web = new CountDownLatch(1);
             runOnUiThread(() -> web(1, web));
             log("web " + (web.await(90, TimeUnit.SECONDS) ? "done" : "FAILED not done in 90 s"));
 
             log("done");
-            // a forked child calls with the session it inherited: refused there (as AOSP after fork), this process' stays
             child = N.fork();
             if (child == 0) { inChild("inherit child", null, null); }
             log("inherit child " + child + " exit " + N.wait(child, 20000));
@@ -145,7 +137,6 @@ public class Main extends Activity {
         }
     }
 
-    /** In a forked child (one thread): with HELD over OWN (the descriptors of another session over its own), what the broker answers. */
     static void inChild(String what, int[] held, int[] own) {
         try {
             if (held != null) for (int k = 0; k < Math.min(held.length, own.length); k++) N.dup2(held[k], own[k]);
@@ -204,7 +195,6 @@ public class Main extends Activity {
         }, Context.BIND_AUTO_CREATE);
     }
 
-    /** C's result, or the exception it ended with, or that it did not end within 10 s */
     static String timed(java.util.concurrent.Callable<String> c) {
         java.util.concurrent.FutureTask<String> f = new java.util.concurrent.FutureTask<>(c);
         Thread t = new Thread(f);

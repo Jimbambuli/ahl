@@ -1,16 +1,6 @@
 #!/bin/bash
-# Smoke test "display" (R72): the dark theme and the display size follow the desktop (the Settings portal's color-scheme, the
-# output's scale), and what the user sets on Android's own pages stays (AHL 8.3 §4: the desktop is the user here, the later change
-# of the two wins): the desktop's value is taken when it differs from the last one the world took, at the start or live.
-# Android's settings as Settings sets them: `cmd uimode night` (UiModeManager: Dark theme), `cmd window density` (WindowManager's
-# forced density: Display size), `settings put system font_scale` (Font size, not the desktop's: always the user's). hello
-# logs what an app sees of them; AHL Settings' page Display shows the state (a screenshot; its rows by their ids).
-#  - world 1 (dark desktop, scale 1): night yes, 160 dpi; the user sets light, 200 dpi, font 1.3: hello sees them;
-#  - world 2 (the same desktop, the data of world 1): the user's three stay; then the user sets dark;
-#  - world 3 (light desktop, scale 1.5): the desktop's changes win: light, 240 dpi; the font stays; the desktop goes dark while
-#    the world runs: dark at once (live); then the user sets light and 300 dpi;
-#  - world 4 (dark desktop again, scale 1.5, the last the world took): the user's light and 300 dpi stay.
-# Needs AHL_SETTINGS_APK (the page's screenshot).
+# Smoke test "display": the dark theme and display size follow the desktop (Settings portal color-scheme, output scale) while what the user sets on Android's pages stays; the desktop's value is taken when it differs from the last one the world took.
+# World 1 dark/scale 1 then user changes; 2 same desktop, user's values stay; 3 light/1.5, desktop wins, live dark; 4 back to dark/1.5, user's values stay. Needs AHL_SETTINGS_APK.
 # usage: display.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.hello SP=io.github.jimbambuli.ahl.settings S=${AHL_SETTINGS_APK:-}
@@ -25,7 +15,6 @@ bus() {   # the Settings portal's fake on a session bus of its own for the next 
   rm -f $O/bus; world_bus; AHL_FAKE_LOOK=$O/look.txt python3 -I $B/portalfake.py $O/none >> $O/portal.log 2>&1 & PF=$!
   await 30 eval "dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Desktop 2>/dev/null | grep -q true"
 }
-# what hello sees: its last lines of its start
 see() { applog $P | grep -a "HELLO $1 " | tail -1 | sed "s/^.*HELLO $1 //; s/ task .*//"; }
 hello() {   # N: hello (re)started; its density, night mode and font scale in $O/N.txt
   sh activity force-stop $P >> $O/drive.txt 2>&1; local n=$(applog $P | grep -ac 'HELLO fontscale ')
@@ -36,7 +25,6 @@ world() {   # NAME SCALE
   bus
   WORLD_SCALE=$2 world_start --ro-bind $(readlink -f $S) /tmp/ahl-settings.apk --setenv AHL_STARTER_APK /tmp/ahl-settings.apk
   [ -e $WH/installed ] || { install_apks $B/hello.apk; touch $WH/installed; }
-  # the desktop's two values are told at the start (taken or left): the log says which
   await 60 eval "grep -aq 'desktop state: .*dark theme' $O/broker.log && grep -aq \"desktop tasks: the desktop's scale\" $O/broker.log"
 }
 val() { sed -n "s/^$2 //p" $O/$1.txt; }
@@ -47,21 +35,17 @@ page() {   # NAME: AHL Settings' page Display
 }
 density() { sh window density 2> /dev/null | sed -n 's/^Override density: //p; s/^Physical density: //p' | tail -1; }
 
-# world 1
 look 1; world w1 1; hello w1-a; page w1
 sh uimode night no > $O/w1-night.txt 2>&1; sh window density 200 > $O/w1-density.txt 2>&1; sh settings put system font_scale 1.3 >> $O/drive.txt 2>&1
 sleep 2; hello w1-b; cp $O/broker.log $O/w1-broker.log; cp $WH/broker/system/ahl_desktop_display $O/w1-state.txt 2>/dev/null; world_stop
-# world 2: the same desktop
 look 1; world w2 1; hello w2-a; page w2
 cp $O/broker.log $O/w2-broker.log; cp $WH/broker/system/ahl_desktop_display $O/w2-state.txt 2>/dev/null
 sh uimode night yes > $O/w2-night.txt 2>&1; sleep 2; hello w2-b; world_stop
-# world 3: the desktop changed: light, scale 1.5
 look 2; world w3 1.5; hello w3-a; page w3
 look 1; await 30 eval "grep -aq 'desktop state: dark theme true' $O/broker.log"; sleep 2; hello w3-b   # the desktop goes dark while it runs
 look 2; await 30 eval "grep -aq 'desktop state: dark theme false' $O/broker.log"; look 1; await 30 eval "[ \$(grep -ac 'desktop state: dark theme true' $O/broker.log) -ge 2 ]"
 sh uimode night no > $O/w3-night.txt 2>&1; sh window density 300 > $O/w3-density.txt 2>&1; sleep 2; hello w3-c
 cp $O/broker.log $O/w3-broker.log; cp $WH/broker/system/ahl_desktop_display $O/w3-state.txt 2>/dev/null; world_stop
-# world 4: the desktop as the world 3 left it (dark, 1.5)
 look 1; world w4 1.5; hello w4-a; page w4
 cp $O/broker.log $O/w4-broker.log; world_stop
 [ -z "$PF" ] || { kill $PF 2>/dev/null; wait $PF 2>/dev/null; }

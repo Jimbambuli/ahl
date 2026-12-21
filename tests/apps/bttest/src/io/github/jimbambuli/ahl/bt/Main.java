@@ -16,12 +16,12 @@ import java.util.*;
 import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.TimeUnit;
 
-/** Bluetooth as apps see it (public SDK only); extra "url": commands, run one after the other. Results as "BT ..." lines. */
+/** Bluetooth as apps see it (public SDK); extra "url": commands run in turn. Results as "BT ..." lines. */
 public class Main extends Activity {
     static void log(String s) { System.err.println("BT " + s); }
-    /** The LE device: the fake BlueZ's (bt.sh), or the one the extra "le" names (tests/hardware/bt-hardware.sh) */
+    /** The LE device: the fake BlueZ's (bt.sh) or the extra "le" (bt-hardware.sh). */
     static String LE = "C0:00:00:00:00:01";
-    /** The BR/EDR device: the fake BlueZ's, or the one the extra "classic" names */
+    /** The BR/EDR device: the fake BlueZ's or the extra "classic". */
     static String CLASSIC = "00:00:00:00:00:02";
     static final String GONE = "00:00:00:00:00:99";
     static final UUID SPP = u(0x1101), HEART = u(0x180d), RATE = u(0x2a37), CCCD = u(0x2902), OWN = UUID.fromString("12345678-0000-4000-8000-000000000001"),
@@ -35,7 +35,6 @@ public class Main extends Activity {
         bm = getApplicationContext().getSystemService(BluetoothManager.class); ad = bm == null ? null : bm.getAdapter();
         commands();
     }
-    /** A start of the app while this activity is in front: its commands */
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); commands(); }
     void commands() {
         String cmd = getIntent().getStringExtra("url"), le = getIntent().getStringExtra("le"), classic = getIntent().getStringExtra("classic");
@@ -50,14 +49,14 @@ public class Main extends Activity {
         }).start();
     }
     void run(String c) throws Exception {
-        if (c.matches("tone[0-9]+")) { Audio.tone(Integer.parseInt(c.substring(4))); return; }   // a tone of so many ms
-        if (c.matches("vol[0-9]+")) {   // the media volume (STREAM_MUSIC) to that index, as a volume slider of the app does
+        if (c.matches("tone[0-9]+")) { Audio.tone(Integer.parseInt(c.substring(4))); return; }
+        if (c.matches("vol[0-9]+")) {  // media volume (STREAM_MUSIC) to that index
             android.media.AudioManager am = getSystemService(android.media.AudioManager.class);
             am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, Integer.parseInt(c.substring(3)), 0);
             log("vol now " + am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) + "/" + am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC));
             return;
         }
-        if (c.matches("tone[0-9]+at[0-9]+")) {   // ... on the output device of that type (AudioDeviceInfo.TYPE_*)
+        if (c.matches("tone[0-9]+at[0-9]+")) {
             String[] v = c.substring(4).split("at"); Audio.tone(this, Integer.parseInt(v[0]), Integer.parseInt(v[1])); return;
         }
         switch (c) {
@@ -67,8 +66,8 @@ public class Main extends Activity {
             case "disc": log("startDiscovery " + ad.startDiscovery()); break;
             case "cancel": log("cancelDiscovery " + ad.cancelDiscovery()); break;
             case "scan": scan(); break;
-            case "scanall": scan(false); break;   // without a filter
-            case "timeout3000": deviceConfig("3000"); break;   // the stack's scan timeout (.bt4: WRITE_DEVICE_CONFIG, a system API)
+            case "scanall": scan(false); break;
+            case "timeout3000": deviceConfig("3000"); break;  // stack scan timeout (WRITE_DEVICE_CONFIG, a system API)
             case "timeoutdel": deviceConfig(null); break;
             case "scanstop": if (cb != null) ad.getBluetoothLeScanner().stopScan(cb); break;
             case "scanpi": log("scanpi " + ad.getBluetoothLeScanner().startScan(null, null, pi())); break;
@@ -109,7 +108,7 @@ public class Main extends Activity {
             case "discoverable": runOnUiThread(() -> startActivityForResult(new Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE).putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 120), 2)); break;
             case "legacy": log("legacy enable " + ad.enable() + " disable " + ad.disable()); break;
             case "legacyon": log("legacy enable " + ad.enable()); break;
-            case "ble": log("enableBLE " + BluetoothAdapter.class.getMethod("enableBLE").invoke(ad)); break;   // @SystemApi: .bt4, of the Bluetooth uid
+            case "ble": log("enableBLE " + BluetoothAdapter.class.getMethod("enableBLE").invoke(ad)); break;  // @SystemApi, of the Bluetooth uid
             case "bleoff": log("disableBLE " + BluetoothAdapter.class.getMethod("disableBLE").invoke(ad)); break;
             case "reach": reach(); break;
             case "audio": Audio.state(this); break;
@@ -129,8 +128,7 @@ public class Main extends Activity {
         log("result " + req + " " + res + (dev instanceof BluetoothDevice ? " device " + ((BluetoothDevice) dev).getAddress() : ""));
     }
 
-    /** A device's metadata (BluetoothDevice.setMetadata, a system API: for an app of the Bluetooth uid): set, read back, the
-     *  what was kept of an earlier run before */
+    /** A device's metadata (system API, Bluetooth uid only): set, read back, and what an earlier run kept. */
     void meta() throws Exception {
         BluetoothDevice d = ad.getRemoteDevice(LE);
         java.lang.reflect.Method get = BluetoothDevice.class.getMethod("getMetadata", int.class), set = BluetoothDevice.class.getMethod("setMetadata", int.class, byte[].class);
@@ -143,7 +141,6 @@ public class Main extends Activity {
     void try_(String n, X x) { String r; try { r = String.valueOf(x.run()); } catch (Throwable e) { r = e.getClass().getSimpleName() + " " + e.getMessage(); } log("try " + n + " = " + r); }
 
     static List<String> addresses(List<BluetoothDevice> l) { List<String> r = new ArrayList<>(); for (BluetoothDevice d : l) r.add(d.getAddress()); return r; }
-    /** BluetoothDevice.toString() gives the anonymized address (CHANGE_TO_STRING_REDACTED) */
     static String address(BluetoothDevice d) { return d == null ? "null" : d.getAddress(); }
     void state() throws Exception {
         PackageManager pm = getPackageManager();
@@ -160,7 +157,7 @@ public class Main extends Activity {
         try_("le", () -> ad.isMultipleAdvertisementSupported() + " 2m " + ad.isLe2MPhySupported() + " coded " + ad.isLeCodedPhySupported() + " batch " + ad.isOffloadedScanBatchingSupported() + " max " + ad.getLeMaximumAdvertisingDataLength());
         try_("gattdevices", () -> bm.getConnectedDevices(BluetoothProfile.GATT));
         for (int p : new int[] {BluetoothProfile.A2DP, BluetoothProfile.HEADSET}) {
-            java.util.concurrent.BlockingQueue<BluetoothProfile> q = new java.util.concurrent.ArrayBlockingQueue<>(1);   // the listener may be called before the poll below
+            java.util.concurrent.BlockingQueue<BluetoothProfile> q = new java.util.concurrent.ArrayBlockingQueue<>(1);  // the listener may be called before the poll
             try_("proxy " + p, () -> ad.getProfileProxy(this, new BluetoothProfile.ServiceListener() {
                 @Override public void onServiceConnected(int n, BluetoothProfile x) { q.offer(x); }
                 @Override public void onServiceDisconnected(int n) {}
@@ -171,14 +168,13 @@ public class Main extends Activity {
         try_("profilestate", () -> ad.getProfileConnectionState(BluetoothProfile.A2DP));
     }
     BluetoothProfile proxy(int p) throws Exception {
-        java.util.concurrent.BlockingQueue<BluetoothProfile> q = new java.util.concurrent.ArrayBlockingQueue<>(1);   // the listener may be called before the poll below
+        java.util.concurrent.BlockingQueue<BluetoothProfile> q = new java.util.concurrent.ArrayBlockingQueue<>(1);  // the listener may be called before the poll
         log("proxy " + p + " " + ad.getProfileProxy(this, new BluetoothProfile.ServiceListener() {
             @Override public void onServiceConnected(int n, BluetoothProfile x) { q.offer(x); }
             @Override public void onServiceDisconnected(int n) {}
         }, p));
         return q.poll(5, TimeUnit.SECONDS);
     }
-    /** LE audio, hearing aids: support, the connected devices, the group of a set */
     void le() throws Exception {
         log("le supported " + ad.isLeAudioSupported() + " source " + ad.isLeAudioBroadcastSourceSupported() + " assistant " + ad.isLeAudioBroadcastAssistantSupported());
         BluetoothLeAudio la = (BluetoothLeAudio) proxy(BluetoothProfile.LE_AUDIO);
@@ -187,7 +183,6 @@ public class Main extends Activity {
         try_("hearingaid", () -> addresses(ha.getConnectedDevices()));
         try_("profilestate le", () -> ad.getProfileConnectionState(BluetoothProfile.LE_AUDIO));
     }
-    /** A companion device: the association request goes to CompanionDeviceManagerService, its dialog searches */
     void cdm() { cdm(new android.companion.AssociationRequest.Builder().addDeviceFilter(new android.companion.BluetoothDeviceFilter.Builder().build()).build()); }
     void cdm(android.companion.AssociationRequest r) {
         android.companion.CompanionDeviceManager m = getSystemService(android.companion.CompanionDeviceManager.class);
@@ -201,7 +196,6 @@ public class Main extends Activity {
             @Override public void onFailure(CharSequence e) { log("cdm failure " + e); }
         });
     }
-    /** The app's associations (each with its device's address), then each of them ended */
     void cdmMine() {
         android.companion.CompanionDeviceManager m = getSystemService(android.companion.CompanionDeviceManager.class);
         List<String> l = new ArrayList<>();
@@ -211,7 +205,6 @@ public class Main extends Activity {
         for (android.companion.AssociationInfo a : m.getMyAssociations()) m.disassociate(a.getId());
         log("cdm mine after " + m.getMyAssociations().size());
     }
-    /** Virtual devices: none, the default device; a sound effect asks for the device's policy */
     void vdm() {
         android.companion.virtual.VirtualDeviceManager v = getSystemService(android.companion.virtual.VirtualDeviceManager.class);
         log("vdm " + (v != null) + (v != null ? " devices " + v.getVirtualDevices().size() : "") + " id " + getDeviceId());
@@ -219,7 +212,6 @@ public class Main extends Activity {
         log("vdm sound");
     }
     static BluetoothHidDevice hidp;
-    /** The HID device role: a keyboard; answers the host's requests and types an "a" once connected */
     void hid() throws Exception {
         hidp = (BluetoothHidDevice) proxy(BluetoothProfile.HID_DEVICE);
         byte[] keyboard = {0x05, 0x01, 0x09, 0x06, (byte) 0xa1, 0x01, 0x05, 0x07, 0x19, (byte) 0xe0, 0x29, (byte) 0xe7, 0x15, 0x00, 0x25, 0x01, 0x75, 0x01, (byte) 0x95, 0x08,
@@ -238,21 +230,18 @@ public class Main extends Activity {
             @Override public void onVirtualCableUnplug(BluetoothDevice d) { log("hid unplug " + d.getAddress()); }
         }));
     }
-    /** What of the desktop's Bluetooth an app reaches besides the Bluetooth API: the paths of the extra "paths" (the system
-     *  bus), the service of the stack's helper */
+    /** What of the desktop's Bluetooth an app reaches beyond the API: the extra "paths" (system bus) and the stack helper's service. */
     void reach() {
         for (String p : getIntent().getStringExtra("paths").split(":")) log("reach " + p + " " + new java.io.File(p).exists());
         try_("reach service", () -> Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, "ahl.bluetooth"));
     }
-    /** Pairing is answered in the desktop's dialog alone: nothing an app answers is taken */
     void pin() {
         BluetoothDevice d = ad.getRemoteDevice(CLASSIC);
         log("bond state " + d.getBondState());
         try_("setPin", () -> d.setPin(new byte[] {'0', '0', '0', '0'}));
         try_("setPairingConfirmation", () -> d.setPairingConfirmation(true));
     }
-    /** As an app of the Bluetooth uid (signed with the platform's key: bt.sh): the binder of the stack's helper service, handed
-     *  to the app of another uid */
+    /** As an app of the Bluetooth uid (platform-signed, bt.sh): the stack helper's binder, handed to an app of another uid. */
     void relay() throws Exception {
         android.os.IBinder b = (android.os.IBinder) Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, "ahl.bluetooth");
         Bundle e = new Bundle();
@@ -260,7 +249,6 @@ public class Main extends Activity {
         log("relay uid " + Process.myUid() + " service " + (b != null));
         startActivity(new Intent().setClassName("io.github.jimbambuli.ahl.bt", Main.class.getName()).putExtra("url", "foreign").putExtra("binder", e).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
     }
-    /** A call of the helper service (IBluetoothHelper.close, its third method) from this app's uid */
     void foreign() {
         android.os.IBinder b = getIntent().getBundleExtra("binder").getBinder("helper");
         android.os.Parcel d = android.os.Parcel.obtain(), r = android.os.Parcel.obtain();
@@ -369,8 +357,7 @@ public class Main extends Activity {
         try_("restricted", () -> g.readCharacteristic(g.getService(u(0xfffd)).getCharacteristics().get(0)));
         g.close();
     }
-    /** BluetoothGatt marks the link idle on the binder thread only after the disconnect callback returned; connect() refuses
-     *  until then (false, nothing sent). Try again for a moment, as an app on a device has to; the refusals are logged. */
+    /** BluetoothGatt marks the link idle on the binder thread only after the disconnect callback returned, and connect() refuses until then: retry for a moment, as a device app must; refusals are logged. */
     static String reconnect(BluetoothGatt g) throws InterruptedException {
         int refused = 0;
         while (!g.connect()) { if (++refused == 100) return "refused"; Thread.sleep(20); }
@@ -390,11 +377,10 @@ public class Main extends Activity {
             byte[] b = new byte[5];
             for (int n = 0; n < 5; ) n += s.getInputStream().read(b, n, 5 - n);
             log("spp " + new String(b) + " connected " + s.isConnected() + " to " + s.getRemoteDevice().getAddress());
-            s.getOutputStream().write("bye".getBytes());   // the peer closes
+            s.getOutputStream().write("bye".getBytes());
             int n = 0; try { while (s.getInputStream().read(b) >= 0) n++; log("spp eof"); } catch (IOException e) { log("spp end " + e.getMessage()); }
         } catch (IOException e) { log("spp IOException " + e.getMessage()); }
     }
-    /** The app closes first: the peer sees the end */
     void sppClose() throws IOException {
         BluetoothSocket s = ad.getRemoteDevice(CLASSIC).createRfcommSocketToServiceRecord(SPP);
         s.connect();
@@ -404,7 +390,6 @@ public class Main extends Activity {
         s.close();
         log("sppclose " + new String(b) + " closed");
     }
-    /** What BlueZ's D-Bus interface has no socket for: L2CAP channels, an RFCOMM channel by its number */
     void noSocket() {
         try_("l2cap", () -> { ad.getRemoteDevice(LE).createInsecureL2capChannel(0x81).connect(); return "connected"; });
         try_("l2capserver", () -> ad.listenUsingInsecureL2capChannel());
@@ -432,7 +417,6 @@ public class Main extends Activity {
         ad.getBluetoothLeAdvertiser().startAdvertising(new AdvertiseSettings.Builder().setConnectable(true).build(),
                 new AdvertiseData.Builder().addServiceUuid(new ParcelUuid(HEART)).addManufacturerData(0x1234, new byte[] {7, 8}).build(), new AdvertiseData.Builder().setIncludeDeviceName(true).build(), ac);
     }
-    /** An advertising set of 2 s: new data while it runs, its end by itself, stopped */
     void advSet() throws Exception {
         SynchronousQueue<String> q = new SynchronousQueue<>();
         AdvertisingSetCallback cb = new AdvertisingSetCallback() {

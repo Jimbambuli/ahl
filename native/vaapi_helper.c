@@ -1,12 +1,6 @@
 /*
- * ahl_vaapi FD PROGRAM ARG...: the VA-API helper of AHL's Codec2 HAL (aosp/vendor/ahl/hal/codec2, protocol ahl_vaapi.h).
- * It makes the control socket pair, runs PROGRAM (the HAL's sandbox, box.sh hal) with one end at fd FD and keeps the other
- * in a child that ends with it. The child links nothing of the GPU's side: the messages are served by the codec process
- * (ahl_vaapi_codec beside this program, vaapi.c: FFmpeg, libva and the GPU's driver), which the child starts when a message
- * waits on the control socket and which ends when it had no session for a while. A message is never lost between two codec
- * processes: only a codec process reads the control socket, and it ends only between two messages; what arrives then stays
- * in the socket for the next one. A codec process that fails ends the helper, and with it the control socket: the HAL's
- * calls fail, as they do without a helper.
+ * ahl_vaapi FD PROGRAM ARG...: the VA-API helper of AHL's Codec2 HAL (aosp/vendor/ahl/hal/codec2, protocol ahl_vaapi.h). Makes the control socket pair, runs PROGRAM (box.sh hal) with one end at FD and keeps the other in a child that ends with it.
+ * The child links nothing of the GPU's side: it starts the codec process (ahl_vaapi_codec, vaapi.c) when a message waits, which ends when idle; no message is lost between two codec processes since only one reads the socket and it ends only between messages. A failing codec process ends the helper and the control socket: the HAL's calls fail as without a helper.
  */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -25,8 +19,7 @@
 
 #define LOG(...) fprintf(stderr, "ahl_vaapi: " __VA_ARGS__)
 
-/* waits for a message on control and runs codec for it, again and again; returns when the HAL closed its end (0) or the
- * codec process failed (1) */
+/* waits for a message on control and runs codec for it, again and again; returns when the HAL closed its end (0) or the codec process failed (1) */
 static int32_t hold(int32_t control, const char* codec) {
     char fd[12], self[12];
     snprintf(fd, sizeof fd, "%d", (int)control);

@@ -1,6 +1,4 @@
-# Smoke test "starterbypass" (sourced by pkg.sh, AHL_STARTER_APK: the starter's stand-in): an app that gives its own
-# installer session the bypass of the low target SDK block (PackageManager.INSTALL_BYPASS_LOW_TARGET_SDK_BLOCK) does not get
-# it. Open (tests/smoke/new-path-open.txt): the check reads the removed broker's line. Results in $O/summary.txt.
+# Smoke test "starterbypass" (sourced by pkg.sh): an app giving its own installer session the low-target-SDK bypass flag does not get it. The check reads the removed broker's line.
 ok=0
 chk() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1   ($2)"; ok=1; fi >> $O/summary.txt; }
 rm -f $O/summary.txt
