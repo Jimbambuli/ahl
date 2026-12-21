@@ -12,7 +12,6 @@ import java.text.Collator;
 import java.util.ArrayList;
 import java.util.List;
 
-/** The page Input and gestures. */
 final class InputPage extends Page {
     private LinearLayout perApp, back;
 
@@ -90,7 +89,6 @@ final class InputPage extends Page {
         });
     }
 
-    /** Back for all apps: the starter's own settings. */
     private void backSettings(AppSettings own) {
         ((View) Ui.toggle(back, a.getString(R.string.back_swipe), null, own.backSwipe(), on ->
                 MainActivity.config.execute(() -> a.settings.put(a.getPackageName(), "backswipe", on ? "1" : null)))

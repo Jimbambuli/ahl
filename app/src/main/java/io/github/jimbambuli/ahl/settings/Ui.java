@@ -48,7 +48,6 @@ final class Ui {
         return t;
     }
 
-    /** A page: its column in a scrolling view (the column is the view's only child). */
     static NestedScrollView page(Context c) {
         NestedScrollView s = new NestedScrollView(c);
         LinearLayout column = new LinearLayout(c);
@@ -62,7 +61,6 @@ final class Ui {
         return (LinearLayout) page.getChildAt(0);
     }
 
-    /** A heading above a group (title small, the primary colour), as Material 3's list subheaders. */
     static TextView heading(LinearLayout column, int title) {
         Context c = column.getContext();
         TextView t = text(c, c.getString(title), com.google.android.material.R.attr.textAppearanceTitleSmall);
@@ -72,7 +70,6 @@ final class Ui {
         return t;
     }
 
-    /** A group: a card, its rows one below the other. */
     static LinearLayout card(LinearLayout column) {
         Context c = column.getContext();
         MaterialCardView card = new MaterialCardView(c, null, com.google.android.material.R.attr.materialCardViewFilledStyle);
@@ -88,7 +85,6 @@ final class Ui {
         return rows;
     }
 
-    /** A line between the rows of a card, when there is a row before. */
     private static void divide(LinearLayout card) {
         if (card.getChildCount() == 0) return;
         Context c = card.getContext();
@@ -129,7 +125,6 @@ final class Ui {
         return r;
     }
 
-    /** A fact: its name above, its value below (selectable). */
     static TextView fact(LinearLayout card, CharSequence name, CharSequence value) {
         Context c = card.getContext();
         divide(card);
@@ -144,7 +139,6 @@ final class Ui {
         return v;
     }
 
-    /** Text in a card (an explanation). */
     static TextView note(LinearLayout card, CharSequence s) {
         Context c = card.getContext();
         TextView t = secondary(c, s);
@@ -157,7 +151,7 @@ final class Ui {
     static MaterialSwitch toggle(LinearLayout card, CharSequence title, CharSequence summary, boolean on, Consumer<Boolean> changed) {
         MaterialSwitch s = new MaterialSwitch(card.getContext());
         s.setChecked(on);
-        s.setFocusable(false);      // the row is the button
+        s.setFocusable(false);
         s.setClickable(false);
         LinearLayout r = row(card, title, summary, s, v -> s.setChecked(!s.isChecked()));
         s.setOnCheckedChangeListener((x, v) -> {
@@ -175,7 +169,6 @@ final class Ui {
         return i;
     }
 
-    /** A row that opens another page of AHL Settings. */
     static LinearLayout next(LinearLayout card, int id, CharSequence title, CharSequence summary, View.OnClickListener click) {
         LinearLayout r = row(card, title, summary, sign(card.getContext(), R.drawable.ic_chevron), click);
         if (id != 0) r.setId(id);

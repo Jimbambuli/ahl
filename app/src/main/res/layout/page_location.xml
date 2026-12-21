@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- the page Location (LocationPage) -->
 <androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
@@ -69,7 +68,6 @@
                     android:textAppearance="?attr/textAppearanceBodyMedium"
                     android:visibility="gone" />
 
-                <!-- the places found: one button each -->
                 <LinearLayout
                     android:id="@+id/location_results"
                     android:layout_width="match_parent"
@@ -95,7 +93,7 @@
                         android:layout_height="match_parent"
                         android:contentDescription="@string/location_map" />
 
-                    <!-- the attribution OpenStreetMap's tile policy asks for -->
+                    <!-- required by OpenStreetMap's tile policy -->
                     <TextView
                         android:id="@+id/location_osm_attribution"
                         android:layout_width="wrap_content"
@@ -176,7 +174,7 @@
                     android:textAppearance="?attr/textAppearanceBodyLarge"
                     android:textIsSelectable="true" />
 
-                <!-- the altitude of the place, asked of the altitude service only when this button is pressed (the field is in the mode below) -->
+                <!-- queries the altitude service only on press -->
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/location_altitude_lookup"
                     style="@style/Widget.Material3.Button.OutlinedButton"

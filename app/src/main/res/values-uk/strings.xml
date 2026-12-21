@@ -121,7 +121,7 @@
     <string name="pin_shortcut_q">Додати «%1$s» з %2$s до меню?</string>
     <string name="pin_widget_q">Додати віджет «%1$s» з %2$s?</string>
     <string name="pin_add">Додати</string>
-    <!-- the page for the autofill service and credential providers (AOSP Settings strings) -->
+    <!-- Autofill and credential providers (AOSP Settings strings) -->
     <string name="sort_size">Розмір</string>
     <string name="bar_default">Як для всіх застосунків</string>
     <string name="bar_all">Для всіх застосунків. Вибір у відомостях про застосунок має перевагу.</string>
@@ -143,7 +143,7 @@
     <string name="autofill_app" msgid="7595308061826307921">"Автозаповнення"</string>
     <string name="app_info">Про додаток</string>
     <string name="notifications">Сповіщення</string>
-    <!-- the location page (LocationActivity) -->
+    <!-- Location -->
     <string name="location">Місцезнаходження</string>
     <string name="location_unavailable">Налаштування місцезнаходження недоступні: система не відповідає.</string>
     <string name="location_search_hint">Назва місця</string>
@@ -182,7 +182,7 @@
     <string name="location_status_refused_place">Робочий стіл відмовив у своєму місцезнаходженні: використовується місце, задане вручну.</string>
     <string name="location_status_unknown">Місцезнаходження робочого столу ще невідоме.</string>
     <string name="location_save_failed">Не вдалося зберегти: значення не прийнято.</string>
-    <!-- the list of pages (MainActivity.Section) and its head -->
+    <!-- Page list -->
     <string name="page_apps">Застосунки</string>
     <string name="page_input">Введення та жести</string>
     <string name="page_devices">Пристрої</string>
@@ -198,7 +198,7 @@
     <string name="no">Ні</string>
     <string name="on">Увімк.</string>
     <string name="off">Вимк.</string>
-    <!-- an app's details (AppDetailPage) -->
+    <!-- App details -->
     <string name="menu_entry_hint">У меню застосунків робочого столу</string>
     <string name="app_window">Вікно</string>
     <string name="window_mode">Розмір вікна</string>
@@ -216,7 +216,7 @@
     <string name="pip_close">Закрити</string>
     <string name="pip_expand">Усе вікно</string>
     <string name="app_gestures">Жести та введення</string>
-    <!-- the page Input and gestures (InputPage) -->
+    <!-- Input and gestures -->
     <string name="input_gestures">Миша й сенсорна панель</string>
     <string name="input_gestures_text">Щипок на сенсорній панелі масштабує в застосунках, як два пальці. З мишею Ctrl + коліщатко масштабує, а Ctrl + Shift + коліщатко обертає навколо вказівника; Shift + коліщатко прокручує вбік; утримання лівої кнопки – довге натискання. Комбінації можна вимкнути для кожного застосунку.</string>
     <string name="input_keyboard">Клавіатура</string>
@@ -224,7 +224,7 @@
     <string name="input_physical_keyboard">Фізична клавіатура</string>
     <string name="input_onscreen_keyboard">Екранна клавіатура</string>
     <string name="back_key_title">Комбінація клавіш для «Назад»</string>
-    <!-- the page Devices (DevicesPage) -->
+    <!-- Devices -->
     <string name="devices_network">Мережа</string>
     <string name="devices_wifi">Wi‑Fi</string>
     <string name="devices_connection">З’єднання</string>
@@ -246,7 +246,7 @@
     <string name="devices_features">Функції</string>
     <string name="devices_features_text">Про що AHL повідомляє застосункам і магазинам застосунків. Деякі функції повідомляються завжди й вимкнені без пристрою, щоб можна було встановити застосунки, які їх вимагають.</string>
     <string name="devices_all_features">Усі функції</string>
-    <!-- the page Display (DisplayPage) -->
+    <!-- Display -->
     <string name="display_dark_theme">Темна тема</string>
     <string name="display_dark_theme_hint">Дотримується світлого або темного стилю та масштабу стільниці. Те, що ви задали на сторінках Android, зберігається, зокрема й після перезапуску AHL, доки стільниця не зміниться.</string>
     <string name="display_theme_dark">Темна</string>
@@ -259,7 +259,7 @@
     <string name="display_text_size">Розмір тексту й екрана</string>
     <string name="display_display">Екран</string>
     <string name="bar_all_apps">Панель вікна всіх застосунків</string>
-    <!-- the page Privacy (PrivacyPage) -->
+    <!-- Privacy -->
     <string name="privacy_desktop">Дозволено робочим столом</string>
     <string name="privacy_location_allowed">Дозволено: робочий стіл надає своє місцезнаходження</string>
     <string name="privacy_location_refused">Відхилено робочим столом</string>
@@ -274,7 +274,7 @@
     <string name="privacy_android_hint">Сторінка конфіденційності Android: панель конфіденційності з останніми зверненнями застосунків, менеджер дозволів</string>
     <string name="screen_lock">Блокування екрана</string>
     <string name="screen_lock_hint">Блокування екрана Android — це ключ робочого столу: розблокування робочого столу розблоковує Android. Воно захищає ключі доступу та ключі, які застосунки до нього прив\'язують</string>
-    <!-- the page Google services (GooglePage) -->
+    <!-- Google services -->
     <string name="google_text">microG дає застосункам, яким потрібні сервіси Google, те, що вони з них використовують: вхід, push-сповіщення, місцезнаходження. Вільне ПЗ з microg.org.</string>
     <string name="google_gmscore">microG Services</string>
     <string name="google_companion">microG Companion</string>
@@ -285,7 +285,7 @@
     <string name="google_push_hint">Push-сповіщення застосунків</string>
     <string name="google_sign_in">Увійти в обліковий запис Google</string>
     <string name="google_sign_in_hint">Сторінка Android для додавання облікового запису</string>
-    <!-- the page Desktop integration (DesktopPage) -->
+    <!-- Desktop integration -->
     <string name="desktop_menu">Пункти меню</string>
     <string name="desktop_menu_text">Кожен застосунок з початковим екраном може мати пункт у меню застосунків робочого столу.</string>
     <string name="desktop_files">Файли та посилання</string>
@@ -314,7 +314,7 @@
     <string name="desktop_autostart_text">Поки чекають будильники або завдання застосунків, AHL додає себе в автозапуск робочого столу, щоб вони виконалися після наступного входу.</string>
     <string name="desktop_widgets">Віджети</string>
     <string name="desktop_widgets_hint">Кожен віджет в окремому вікні на робочому столі</string>
-    <!-- the page About AHL (AboutPage) -->
+    <!-- About AHL -->
     <string name="about_what">Застосунки Android на робочому столі Linux</string>
     <string name="about_versions_title">Версії</string>
     <string name="about_runtime">Середовище виконання</string>
@@ -333,7 +333,7 @@
     <string name="location_detailed_map_hint">Завантажує плитки показаної частини із серверів OpenStreetMap. Вимк.: лише мапа світу із застосунку, нічого з мережі.</string>
     <string name="devices_input_desktop">Аудіовхід робочого столу</string>
     <string name="desktop_menu_none">Меню застосунків робочого столу недоступне: AHL не може додавати до нього пункти.</string>
-    <!-- part B: the pages Performance and Troubleshooting -->
+    <!-- Performance and Troubleshooting -->
     <string name="page_performance">Продуктивність</string>
     <string name="page_troubleshooting">Усунення несправностей</string>
     <string name="perf_app">Застосунок</string>

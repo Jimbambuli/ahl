@@ -27,13 +27,11 @@ import java.util.TreeSet;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
-/** Installing through PackageInstaller sessions: one APK, several split APKs, or a bundle (.apks from bundletool or
- *  SAI, .xapk from APKPure, .apkm from APKMirror) whose *.apk members are the parts. Android itself checks the parts
- *  (a missing required split ends in INSTALL_FAILED_MISSING_SPLIT) and asks the user to confirm. */
+/** Installs through PackageInstaller sessions: one APK, split APKs, or a bundle (.apks, .xapk, .apkm) whose *.apk members are the parts; Android checks the parts and asks the user. */
 final class Installer {
     static final String ACTION_STATUS = "io.github.jimbambuli.ahl.settings.INSTALL_STATUS";
     static final String EXTRA_NAME = "name";
-    static final String EXTRA_SETUP = "setup";     // part of «Get apps» / «Set up microG»
+    static final String EXTRA_SETUP = "setup";
     private static final int MAX_PARTS = 200;
 
     private Installer() {
@@ -49,7 +47,6 @@ final class Installer {
         return last == null ? "file" : last;
     }
 
-    /** Copies the files into dir (sessions need their sizes) and unpacks bundles; returns the APK parts. */
     static List<File> prepare(Context c, List<Uri> uris, File dir) throws IOException {
         if (!dir.mkdirs() && !dir.isDirectory()) throw new IOException("cannot create " + dir);
         List<File> out = new ArrayList<>();
@@ -99,8 +96,7 @@ final class Installer {
         return out;
     }
 
-    /** The parts for this device: without the ABI parts (no code, only lib/ABI/) of ABIs other than the one Android
-     *  would choose (the first of Build.SUPPORTED_ABIS the app has). Everything else goes to Android unchanged. */
+    /** The parts for this device: drops ABI-only parts of ABIs Android would not choose; the rest goes unchanged. */
     static List<File> select(List<File> apks) throws IOException {
         List<Set<String>> abis = new ArrayList<>();
         List<Boolean> code = new ArrayList<>();
@@ -144,8 +140,7 @@ final class Installer {
         return false;
     }
 
-    /** Built for an old Android version: below PackageManagerService.MIN_INSTALLABLE_TARGET_SDK, Android installs it only
-     *  when the installer asks for it (INSTALL_BYPASS_LOW_TARGET_SDK_BLOCK), here after the user said so. */
+    /** Built below PackageManagerService.MIN_INSTALLABLE_TARGET_SDK: Android installs it only with INSTALL_BYPASS_LOW_TARGET_SDK_BLOCK, after the user said so. */
     static boolean old(PackageInfo p) {
         return p.applicationInfo.targetSdkVersion < Build.VERSION_CODES.N;
     }
@@ -166,8 +161,7 @@ final class Installer {
     /** PackageManager.INSTALL_BYPASS_LOW_TARGET_SDK_BLOCK (hidden flag of SessionParams.installFlags). */
     private static final int INSTALL_BYPASS_LOW_TARGET_SDK_BLOCK = 0x01000000;
 
-    /** Writes the parts into a new session and commits it; the result arrives as ACTION_STATUS broadcast. old: built for
-     *  an old Android version, installed anyway as the user said (pm install --bypass-low-target-sdk-block). */
+    /** Writes the parts into a new session and commits it; the result arrives as ACTION_STATUS broadcast. old: install anyway as the user said. */
     static void commit(Context c, List<File> apks, String name, boolean setup, boolean old) throws IOException {
         PackageInstaller pi = c.getPackageManager().getPackageInstaller();
         PackageInstaller.SessionParams params =

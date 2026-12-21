@@ -14,7 +14,6 @@ import java.text.Collator;
 import java.util.ArrayList;
 import java.util.List;
 
-/** The page Desktop integration. */
 final class DesktopPage extends Page {
     private LinearLayout menu, folders, splash, start;
 
@@ -133,7 +132,6 @@ final class DesktopPage extends Page {
         });
     }
 
-    /** Download, Documents, Pictures, Music and Movies: each the desktop's folder or Android's own, switched for the next start of Android. */
     private void showFolders(AppSettingsStore.Folder[] shared) {
         folders.removeAllViews();
         if (shared != null) for (AppSettingsStore.Folder f : shared) {

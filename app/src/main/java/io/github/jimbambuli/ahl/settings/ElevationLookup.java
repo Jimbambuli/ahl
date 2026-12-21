@@ -10,9 +10,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
-/** The altitude of a place from OpenTopoData's public service (https://api.opentopodata.org, dataset mapzen: elevation data of
- *  the whole earth), only when the user asks for it: the place's coordinates go to the service (its usage rules: an identifying
- *  User-Agent, at most one request per second, which the one button keeps). Blocks. */
+/** The altitude from OpenTopoData (dataset mapzen), only on the user's request; its usage rules (identifying User-Agent, one request per second) are kept by the single button. Blocks. */
 final class ElevationLookup {
     static final String HOST = "api.opentopodata.org", DATASET = "mapzen", SOURCE = "OpenTopoData (" + DATASET + ")";
     private static final int TIMEOUT_MS = 15000;

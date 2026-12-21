@@ -35,9 +35,9 @@ final class MapTiles {
     private final LruCache<String, Bitmap> memory = new LruCache<>(48);
     private final ExecutorService fetch = Executors.newFixedThreadPool(2);
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final Set<String> wanted = new HashSet<>();      // the tiles shown now (the last draw's)
+    private final Set<String> wanted = new HashSet<>();
     private final Set<String> running = new HashSet<>();
-    private final Map<String, Long> failed = new HashMap<>();   // when a tile failed (elapsedRealtime)
+    private final Map<String, Long> failed = new HashMap<>();
     private final Map<String, List<Runnable>> waiting = new HashMap<>();
 
     private MapTiles(Context c, String userAgent) {
@@ -51,7 +51,6 @@ final class MapTiles {
         }
     }
 
-    /** The process' tiles (one cache, one limit of requests for all maps). */
     static synchronized MapTiles get(Context c, String userAgent) {
         if (instance == null) instance = new MapTiles(c.getApplicationContext(), userAgent);
         return instance;
@@ -61,13 +60,12 @@ final class MapTiles {
         return z + "/" + x + "/" + y;
     }
 
-    /** The tiles of level z from x0, y0 to x1, y1 are the ones shown: a request for another one not yet begun is dropped. */
+    /** Tiles of level z in x0,y0..x1,y1 are the shown ones: a not yet begun request for another is dropped. */
     synchronized void shown(int z, int x0, int y0, int x1, int y1) {
         wanted.clear();
         for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) wanted.add(key(z, x, y));
     }
 
-    /** The tile from memory, or null. */
     Bitmap cached(int z, int x, int y) {
         return memory.get(key(z, x, y));
     }
@@ -87,7 +85,7 @@ final class MapTiles {
 
     private void load(String k, int z, int x, int y) {
         synchronized (this) {
-            if (!wanted.contains(k)) {       // no more shown: not asked for
+            if (!wanted.contains(k)) {
                 running.remove(k);
                 waiting.remove(k);
                 return;

@@ -4,8 +4,7 @@ import android.app.Application;
 
 import com.google.android.material.color.DynamicColors;
 
-/** Follows the desktop theme: Material You colours from the system's accent colour (in AHL from the desktop's,
- *  via the settings portal), light or dark from the system's night mode (Theme.Material3.DayNight). */
+/** Follows the desktop theme: Material You colours from the system accent, light/dark from the night mode. */
 public class StarterApp extends Application {
     @Override
     public void onCreate() {

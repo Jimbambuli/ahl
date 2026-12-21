@@ -117,7 +117,7 @@
     <string name="pin_shortcut_q">«%1$s» von %2$s zum Menü hinzufügen?</string>
     <string name="pin_widget_q">Widget «%1$s» von %2$s hinzufügen?</string>
     <string name="pin_add">Hinzufügen</string>
-    <!-- the page for the autofill service and credential providers (AOSP Settings strings) -->
+    <!-- Autofill and credential providers (AOSP Settings strings) -->
     <string name="sort_size">Grösse</string>
     <string name="bar_default">Wie für alle Apps</string>
     <string name="bar_all">Für alle Apps. Was in den Details einer App gewählt ist, geht vor.</string>
@@ -139,7 +139,7 @@
     <string name="autofill_app" msgid="7595308061826307921">"Autofill-Service"</string>
     <string name="app_info">App-Info</string>
     <string name="notifications">Benachrichtigungen</string>
-    <!-- the location page (LocationActivity) -->
+    <!-- Location -->
     <string name="location">Standort</string>
     <string name="location_unavailable">Die Standorteinstellungen sind nicht verfügbar: das System antwortet nicht.</string>
     <string name="location_search_hint">Ortsname</string>
@@ -178,7 +178,7 @@
     <string name="location_status_refused_place">Der Desktop hat seinen Standort verweigert: der Ort von Hand wird verwendet.</string>
     <string name="location_status_unknown">Der Standort des Desktops ist noch nicht bekannt.</string>
     <string name="location_save_failed">Speichern nicht möglich: der Wert wurde nicht angenommen.</string>
-    <!-- the list of pages (MainActivity.Section) and its head -->
+    <!-- Page list -->
     <string name="page_apps">Apps</string>
     <string name="page_input">Eingabe und Gesten</string>
     <string name="page_devices">Geräte</string>
@@ -194,7 +194,7 @@
     <string name="no">Nein</string>
     <string name="on">Ein</string>
     <string name="off">Aus</string>
-    <!-- an app's details (AppDetailPage) -->
+    <!-- App details -->
     <string name="menu_entry_hint">Im Anwendungsmenü des Desktops</string>
     <string name="app_window">Fenster</string>
     <string name="window_mode">Fenstergrösse</string>
@@ -212,7 +212,7 @@
     <string name="pip_close">Schliessen</string>
     <string name="pip_expand">Ganzes Fenster</string>
     <string name="app_gestures">Gesten und Eingabe</string>
-    <!-- the page Input and gestures (InputPage) -->
+    <!-- Input and gestures -->
     <string name="input_gestures">Maus und Touchpad</string>
     <string name="input_gestures_text">Das Zusammenziehen auf einem Touchpad zoomt in Apps wie zwei Finger. Mit der Maus zoomt Strg + Mausrad, und Strg + Umschalt + Mausrad dreht, um den Mauszeiger herum; Umschalt + Mausrad scrollt seitwärts; die linke Taste gedrückt zu halten ist ein langer Druck. Die Kürzel lassen sich für jede App ausschalten.</string>
     <string name="input_keyboard">Tastatur</string>
@@ -220,7 +220,7 @@
     <string name="input_physical_keyboard">Physische Tastatur</string>
     <string name="input_onscreen_keyboard">Bildschirmtastatur</string>
     <string name="back_key_title">Tastenkürzel für Zurück</string>
-    <!-- the page Devices (DevicesPage) -->
+    <!-- Devices -->
     <string name="devices_network">Netzwerk</string>
     <string name="devices_wifi">WLAN</string>
     <string name="devices_connection">Verbindung</string>
@@ -242,7 +242,7 @@
     <string name="devices_features">Funktionen</string>
     <string name="devices_features_text">Was AHL Apps und App-Stores meldet. Einige Funktionen werden immer gemeldet und sind ohne das Gerät ausgeschaltet, damit Apps, die sie verlangen, installiert werden können.</string>
     <string name="devices_all_features">Alle Funktionen</string>
-    <!-- the page Display (DisplayPage) -->
+    <!-- Display -->
     <string name="display_dark_theme">Dunkles Design</string>
     <string name="display_dark_theme_hint">Folgt dem hellen oder dunklen Stil und dem Massstab des Desktops. Eine Einstellung auf den Seiten von Android bleibt auch nach einem Neustart von AHL, bis der Desktop sich ändert.</string>
     <string name="display_theme_dark">Dunkel</string>
@@ -255,7 +255,7 @@
     <string name="display_text_size">Text- und Anzeigegrösse</string>
     <string name="display_display">Anzeige</string>
     <string name="bar_all_apps">Fensterleiste aller Apps</string>
-    <!-- the page Privacy (PrivacyPage) -->
+    <!-- Privacy -->
     <string name="privacy_desktop">Vom Desktop erlaubt</string>
     <string name="privacy_location_allowed">Erlaubt: der Desktop gibt seinen Standort</string>
     <string name="privacy_location_refused">Vom Desktop verweigert</string>
@@ -270,7 +270,7 @@
     <string name="privacy_android_hint">Die Datenschutzseite von Android: das Datenschutz-Dashboard mit den letzten Zugriffen von Apps, die Berechtigungsverwaltung</string>
     <string name="screen_lock">Bildschirmsperre</string>
     <string name="screen_lock_hint">Die Bildschirmsperre von Android ist der Schlüssel des Desktops: Das Entsperren des Desktops entsperrt Android. Sie schützt Passkeys und die Schlüssel, die Apps an sie binden</string>
-    <!-- the page Google services (GooglePage) -->
+    <!-- Google services -->
     <string name="google_text">microG gibt Apps, die Google-Dienste brauchen, was sie davon nutzen: Anmeldung, Push-Nachrichten, Standort. Freie Software von microg.org.</string>
     <string name="google_gmscore">microG Services</string>
     <string name="google_companion">microG Companion</string>
@@ -281,7 +281,7 @@
     <string name="google_push_hint">Push-Nachrichten von Apps</string>
     <string name="google_sign_in">Mit einem Google-Konto anmelden</string>
     <string name="google_sign_in_hint">Die Android-Seite zum Hinzufügen eines Kontos</string>
-    <!-- the page Desktop integration (DesktopPage) -->
+    <!-- Desktop integration -->
     <string name="desktop_menu">Menüeinträge</string>
     <string name="desktop_menu_text">Jede App mit Startbildschirm kann einen Eintrag im Anwendungsmenü des Desktops haben.</string>
     <string name="desktop_files">Dateien und Links</string>
@@ -310,7 +310,7 @@
     <string name="desktop_autostart_text">Solange Alarme oder Aufgaben von Apps warten, trägt sich AHL in den Autostart des Desktops ein, damit sie nach der nächsten Anmeldung laufen.</string>
     <string name="desktop_widgets">Widgets</string>
     <string name="desktop_widgets_hint">Jedes Widget in einem eigenen Fenster auf dem Desktop</string>
-    <!-- the page About AHL (AboutPage) -->
+    <!-- About AHL -->
     <string name="about_what">Android-Apps auf dem Linux-Desktop</string>
     <string name="about_versions_title">Versionen</string>
     <string name="about_runtime">Laufzeit</string>
@@ -329,7 +329,7 @@
     <string name="location_detailed_map_hint">Lädt die Kartenkacheln des gezeigten Ausschnitts von den Servern von OpenStreetMap. Aus: nur die Weltkarte der App, nichts aus dem Netzwerk.</string>
     <string name="devices_input_desktop">Audioeingang des Desktops</string>
     <string name="desktop_menu_none">Das Anwendungsmenü des Desktops ist nicht erreichbar: AHL kann hier keine Einträge hinzufügen.</string>
-    <!-- part B: the pages Performance and Troubleshooting -->
+    <!-- Performance and Troubleshooting -->
     <string name="page_performance">Leistung</string>
     <string name="page_troubleshooting">Fehlersuche</string>
     <string name="perf_app">App</string>

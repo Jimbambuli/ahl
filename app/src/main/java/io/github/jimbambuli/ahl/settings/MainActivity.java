@@ -72,30 +72,28 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    // of the process, not of one activity: it is relaunched (another density, language ...) while work runs, and the work
-    // begun before ends after that
+    // process-wide: the activity is relaunched (density, language) while work runs
     static final ExecutorService work = Executors.newSingleThreadExecutor();
-    // the calls to the system's provider of the per-app settings (AppSettingsStore): it may wait for the desktop (its
-    // portal: menu entries), and the list, data sizes and permissions do not wait behind that
+    // per-app settings calls may wait for the desktop; keep them off the list's path
     static final ExecutorService config = Executors.newSingleThreadExecutor();
-    private static MainActivity shown;  // the newest
+    private static MainActivity shown;
     final Handler ui = new Handler(Looper.getMainLooper());
     AppSettingsStore settings;
     private SlidingPaneLayout panes;
     private FrameLayout pageView;
     private TextView pageTitle;
     private Section section;
-    private final ArrayDeque<Page> pages = new ArrayDeque<>();   // the shown page first, the ones it lies over after it
+    private final ArrayDeque<Page> pages = new ArrayDeque<>();  // shown page first
     private final List<View> navRows = new ArrayList<>();
-    String selected;                   // the app whose details are shown (Apps), for a new start of the activity
-    private android.content.SharedPreferences remembered;    // what the window remembers: the page, sort order and app
+    String selected;  // app whose details are shown, for a restart
+    private android.content.SharedPreferences remembered;
     private OnBackPressedCallback back;
     private static final java.util.ArrayDeque<File> setupQueue = new java.util.ArrayDeque<>();
-    private static File setupDir;      // the downloaded setup APKs while they are installed
-    private static String setupName;   // the setup under way (Aurora Store, microG), for its outcome
-    private static String setupFailure;   // why it failed (English, for the log), or null
-    private Runnable afterSetup;       // an install that waits for microG's setup (microgFirst)
-    private static String openAfter;   // installed from outside (VIEW): Open is offered once it is installed
+    private static File setupDir;  // downloaded setup APKs during install
+    private static String setupName;  // setup under way, for its outcome
+    private static String setupFailure;  // English, for the log
+    private Runnable afterSetup;  // install waiting for microG's setup
+    private static String openAfter;  // VIEW install: Open is offered afterwards
 
     private final ActivityResultLauncher<String[]> pick =
             registerForActivityResult(new ActivityResultContracts.OpenMultipleDocuments(), this::install);
@@ -107,8 +105,7 @@ public class MainActivity extends AppCompatActivity {
         }
     };
 
-    /** The broker tells that an app crashed (reason: crash, native, anr or low_memory, as Android's ApplicationExitInfo has
-     *  it; exit code, or the signal that ended it) and may hand over a PendingIntent that opens the folder with the app's logs. */
+    /** The broker reports an app crash (ApplicationExitInfo reason, exit code or signal) and may hand over a PendingIntent for its logs. */
     static final String ACTION_APP_ENDED = "io.github.jimbambuli.ahl.settings.APP_ENDED";
     static final String EXTRA_PACKAGE = "package", EXTRA_REASON = "reason", EXTRA_EXIT_CODE = "exit_code", EXTRA_SIGNAL = "signal",
             EXTRA_OPEN_LOGS = "open_logs";
@@ -130,14 +127,14 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onCreate(Bundle state) {
-        EdgeToEdge.enable(this);   // status and navigation bar icons follow light/dark
+        EdgeToEdge.enable(this);
         super.onCreate(state);
         shown = this;
         remembered = getSharedPreferences("window-state", MODE_PRIVATE);
         selected = state != null ? state.getString("selected") : remembered.getString("selected", null);
         settings = new AppSettingsStore(getContentResolver());
         setContentView(R.layout.activity_main);
-        if (state == null) Widgets.restore(this);   // the widgets of the last session, each in its window
+        if (state == null) Widgets.restore(this);
         if (state == null) selfTestAtStart();
         panes = findViewById(R.id.panes);
         ViewCompat.setOnApplyWindowInsetsListener(panes, (v, insets) -> {
@@ -182,7 +179,7 @@ public class MainActivity extends AppCompatActivity {
         pf.addDataScheme("package");
         registerReceiver(packages, pf, RECEIVER_EXPORTED);
 
-        // the page of the last time (Apps the first time); recreated (e.g. light/dark switch): the page stays open
+        // recreate (e.g. light/dark) keeps the page
         Section s = Section.APPS;
         try {
             s = Section.valueOf(state != null ? state.getString("section", "APPS") : remembered.getString("section", "APPS"));
@@ -195,7 +192,6 @@ public class MainActivity extends AppCompatActivity {
         handleView(getIntent());
     }
 
-    /** The list of pages: a row per section that is there, groups divided by a gap. */
     private void nav() {
         LinearLayout nav = findViewById(R.id.nav);
         boolean first = true;
@@ -226,7 +222,6 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    /** Shows the section's page (the pages over it close); show: on a narrow window it comes over the list. */
     void open(Section s, boolean show) {
         if (s != section) {
             while (!pages.isEmpty()) pages.pop().gone();
@@ -261,7 +256,6 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    /** Shows the page over the one shown. */
     void push(Page p) {
         pages.push(p);
         show(p);
@@ -269,7 +263,6 @@ public class MainActivity extends AppCompatActivity {
         updateBack();
     }
 
-    /** Closes the page if it is shown over another. */
     void close(Page p) {
         if (pages.peek() != p || pages.size() < 2) return;
         pop();
@@ -289,18 +282,16 @@ public class MainActivity extends AppCompatActivity {
         pageTitle.setText(p.title());
     }
 
-    /** The page shown made again (what it shows changed). */
     void reshow() {
         Page p = pages.peek();
         if (p != null) show(p);
     }
 
-    /** The page shown, or null. */
     Page page() {
         return pages.peek();
     }
 
-    /** Back: the page below the shown one, else (narrow window) the list of pages. */
+    /** Back: the page below, else (narrow window) the page list. */
     private void goBack() {
         if (pages.size() > 1) {
             pop();
@@ -323,8 +314,7 @@ public class MainActivity extends AppCompatActivity {
         handleView(intent);
     }
 
-    /** Opened from the file manager («double-click»): ask, then install that file; or to set up Aurora Store or microG (the command
-     *  line, the activity alias Setup: only for holders of INSTALL_PACKAGES). */
+    /** Opened from the file manager, or by the Setup alias (INSTALL_PACKAGES holders only) to set up Aurora Store or microG. */
     private void handleView(Intent intent) {
         if (intent.getComponent() != null && intent.getComponent().getClassName().endsWith(".Setup")) {
             boolean microg = "microg".equals(intent.getStringExtra("setup"));
@@ -332,7 +322,7 @@ public class MainActivity extends AppCompatActivity {
             intent.setComponent(getComponentName());
             return;
         }
-        String page = intent.getStringExtra("page");   // a page by its name (Section), as `am start -n ... --es page STORAGE`
+        String page = intent.getStringExtra("page");  // a page by name, `am start --es page STORAGE`
         if (page != null) {
             for (Section s : Section.values()) if (!s.planned && s.name().equalsIgnoreCase(page)) open(s, true);
             intent.removeExtra("page");
@@ -351,7 +341,6 @@ public class MainActivity extends AppCompatActivity {
         out.putBoolean("page_open", panes.isOpen());
     }
 
-    /** The app whose details are shown (null: none), remembered for the next start. */
     void selected(String pkg) {
         selected = pkg;
         remembered.edit().putString("selected", pkg).apply();
@@ -364,7 +353,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
-        Page p = pages.peek();      // usage access or permissions may have been changed in the system settings
+        Page p = pages.peek();
         if (p != null) p.resumed();
     }
 
@@ -378,11 +367,10 @@ public class MainActivity extends AppCompatActivity {
         super.onDestroy();
     }
 
-    /** Picks APK files to install (Android's file picker). */
     void pickApks() {
         try {
             pick.launch(new String[]{"*/*"});
-        } catch (android.content.ActivityNotFoundException e) {   // no file picker (DocumentsUI) in the system
+        } catch (android.content.ActivityNotFoundException e) {
             message(getString(R.string.no_file_picker));
         }
     }
@@ -395,9 +383,7 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    /** `dumpsys activity top` (tests, ahl-debug): the window's texts, which the view dump leaves out, one line each: the id of the
-     *  view or of the nearest parent that has one, its class, [x] (on) or [o] (off) for a switch, [x-] or [o-] if it is
-     *  disabled, the text (line breaks as \\n). */
+    /** `dumpsys activity top` (tests): window texts the view dump leaves out, one per line: id, class, [x]/[o] switch state, text. */
     @Override
     public void dump(@NonNull String prefix, java.io.FileDescriptor fd, @NonNull java.io.PrintWriter writer, String[] args) {
         super.dump(prefix, fd, writer, args);
@@ -421,7 +407,6 @@ public class MainActivity extends AppCompatActivity {
         if (v instanceof android.view.ViewGroup g) for (int i = 0; i < g.getChildCount(); i++) texts(prefix, g.getChildAt(i), near, w);
     }
 
-    /** A runtime system property ro.ahl.build.NAME (android.os.SystemProperties, hidden), else «unknown». */
     String prop(String name) {
         try {
             String v = (String) Class.forName("android.os.SystemProperties").getMethod("get", String.class)
@@ -433,9 +418,7 @@ public class MainActivity extends AppCompatActivity {
         return getString(R.string.unknown);
     }
 
-    /** The runtime's self-test: its system properties ro.ahl.* (but ro.ahl.build.*, the versions), one line "NAME: VALUE" each
-     *  with the value as the runtime reports it, all there are (a new one shows without a change here). Listed by AOSP's
-     *  getprop, as an app runs it on a device: no API of the platform lists system properties. */
+    /** The runtime's self-test: its ro.ahl.* properties (not ro.ahl.build.*) via getprop, since no API lists them. */
     String selfTest() {
         StringBuilder b = new StringBuilder(getString(R.string.self_test));
         int n = b.length();
@@ -443,7 +426,7 @@ public class MainActivity extends AppCompatActivity {
             Process p = new ProcessBuilder("/system/bin/getprop").start();
             try (java.io.BufferedReader r = new java.io.BufferedReader(
                     new java.io.InputStreamReader(p.getInputStream(), java.nio.charset.StandardCharsets.UTF_8))) {
-                for (String l; (l = r.readLine()) != null;) {      // [NAME]: [VALUE]
+                for (String l; (l = r.readLine()) != null;) {
                     int e = l.indexOf("]: [");
                     if (!l.startsWith("[ro.ahl.") || l.startsWith("[ro.ahl.build.") || e < 0 || !l.endsWith("]")) continue;
                     b.append('\n').append(l, 8, e).append(": ").append(l, e + 4, l.length() - 1);
@@ -458,7 +441,7 @@ public class MainActivity extends AppCompatActivity {
         return b.length() > n ? b.toString() : b.append('\n').append(getString(R.string.self_test_none)).toString();
     }
 
-    /** The self-test at the start (PZ I7): what the world runs without, in one sentence, instead of failing silently. */
+    /** Self-test at start: says in one sentence what the world runs without. */
     private void selfTestAtStart() {
         work.execute(() -> {
             List<String> limits = settings.limits(getPackageName());
@@ -476,14 +459,13 @@ public class MainActivity extends AppCompatActivity {
                 if (isDestroyed() || shown == null) return;
                 Snackbar b = Snackbar.make(shown.panes, text, Snackbar.LENGTH_INDEFINITE).setAction(android.R.string.ok, v -> { });
                 TextView t = b.getView().findViewById(com.google.android.material.R.id.snackbar_text);
-                if (t != null) t.setMaxLines(6);   // the whole sentence
+                if (t != null) t.setMaxLines(6);
                 b.show();
             });
         });
     }
 
-    /** The error report of the app (null: of the world): the broker's zip, its contents shown before it is saved where the
-     *  user picks it in the desktop's file dialog. */
+    /** The app's error report (null: the world's): the broker's zip, shown before it is saved. */
     void createReport(String pkg) {
         work.execute(() -> {
             byte[] zip = settings.report(pkg != null ? pkg : getPackageName());
@@ -502,7 +484,6 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
-    /** The zip's folder name and its CONTENTS.txt, or null. */
     private static String[] contents(byte[] zip) {
         try (java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(zip))) {
             for (java.util.zip.ZipEntry e; (e = z.getNextEntry()) != null; ) {
@@ -515,7 +496,6 @@ public class MainActivity extends AppCompatActivity {
         return null;
     }
 
-    /** Saved by the broker where the user picks it (the desktop's file dialog); the answer comes as a message. */
     private void saveReport(byte[] zip, String name) {
         android.os.Messenger answer = new android.os.Messenger(new Handler(Looper.getMainLooper(), m -> {
             if (m.what == 0) message(getString(R.string.report_saved));
@@ -534,9 +514,7 @@ public class MainActivity extends AppCompatActivity {
                 .setPositiveButton(R.string.set_up, (d, w) -> setup(name, microg)).show();
     }
 
-    /** Downloads and checks Aurora Store or the missing microG packages, then installs them one after the other:
-     *  the next session is committed only when the previous one has its result (two open confirmations at once
-     *  leave one of them unanswered, seen on the emulator 29.11.2026). */
+    /** Downloads Aurora Store or the missing microG packages and installs them in turn: the next session is committed only after the previous result (two open confirmations leave one unanswered). */
     private void setup(String name, boolean microg) {
         if (setupDir != null) return;           // a setup is still running
         message(getString(R.string.setting_up));
@@ -561,7 +539,6 @@ public class MainActivity extends AppCompatActivity {
             } catch (java.io.IOException | RuntimeException e) {
                 ui.post(() -> {
                     setupFailure = String.valueOf(e.getMessage());
-                    // the whole text, the reason in the starter's language; the details as they came (English)
                     new MaterialAlertDialogBuilder(this).setTitle(getString(R.string.cannot_setup, name, getString(setupReason(e))))
                             .setMessage(e.getMessage()).setPositiveButton(android.R.string.ok, null).show();
                     endSetup();
@@ -570,7 +547,6 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
-    /** why a setup failed, in words of the starter (Setup's and the network's exceptions) */
     private static int setupReason(Exception e) {
         if (e instanceof java.net.UnknownHostException || e instanceof java.net.ConnectException
                 || e instanceof java.net.SocketTimeoutException || e instanceof javax.net.ssl.SSLException) return R.string.setup_reason_network;
@@ -601,7 +577,6 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void endSetup() {
-        // its outcome in the log, where the command line waits for it (ahl --setup-microg, --setup-aurora)
         if (setupName != null) android.util.Log.i("AhlSettings", "setup " + setupName + (setupFailure == null ? ": done" : ": failed: " + setupFailure));
         if (setupName != null && setupFailure == null && "microG".equals(setupName)) offerReinstall();
         setupName = null;
@@ -638,7 +613,6 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    /** Installs the picked or dropped files: one APK, split APKs together, or one bundle. */
     void install(List<Uri> uris) {
         if (uris == null || uris.isEmpty()) return;
         String name = Installer.displayName(getContentResolver(), uris.get(0));
@@ -670,7 +644,6 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
-    /** Built for an old Android version: installed only when the user says so. */
     private void askOld(List<File> apks, File dir, String label) {
         boolean[] yes = {false};
         new MaterialAlertDialogBuilder(this).setTitle(getString(R.string.old_target_q, label)).setMessage(R.string.old_target_text)
@@ -684,7 +657,6 @@ public class MainActivity extends AppCompatActivity {
                 }).show();
     }
 
-    /** After the user said yes: the parts go to Android, then the copies go. */
     private void commitAsked(List<File> apks, File dir, String label, boolean old) {
         message(getString(R.string.installing));
         work.execute(() -> {
@@ -698,8 +670,7 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
-    /** An APK opened from outside (VIEW, a double click in the file manager), as Android's PackageInstaller: first the
-     *  question with the app's name, icon and version (Install, or Update when it is installed), afterwards Open. */
+    /** An APK opened from outside: asks first (Install or Update), afterwards Open, like Android's PackageInstaller. */
     private void confirmView(Uri uri) {
         String name = Installer.displayName(getContentResolver(), uri);
         work.execute(() -> {
@@ -729,7 +700,7 @@ public class MainActivity extends AppCompatActivity {
     private void askInstall(List<File> apks, File dir, PackageInfo p, String label, android.graphics.drawable.Drawable icon,
             boolean update, boolean gms) {
         boolean[] yes = {false};
-        boolean old = Installer.old(p);   // built for an old Android version: said in the same question
+        boolean old = Installer.old(p);
         String version = p.versionName != null ? p.versionName : String.valueOf(p.getLongVersionCode());
         new MaterialAlertDialogBuilder(this).setIcon(icon)
                 .setTitle(getString(update ? R.string.update_q : R.string.install_q, label))
@@ -746,23 +717,20 @@ public class MainActivity extends AppCompatActivity {
                 }).show();
     }
 
-    /** An app that uses Google services, microG missing: asked before the app is installed, because an app gets the
-     *  permissions microG defines only when microG is there before it (AOSP grants a permission at an app's installation
-     *  only when it is defined then). Set up: microG first, then install; Not now: install. Cancel: nothing (dropped). */
+    /** An app that uses Google services while microG is missing: asked first, because a permission microG defines is granted only if microG is there at the app's install. */
     private void microgFirst(Runnable install, Runnable dropped) {
         boolean[] chosen = {false};
         new MaterialAlertDialogBuilder(this).setTitle(R.string.microg_offer_q).setMessage(R.string.microg_first_text)
                 .setNegativeButton(R.string.not_now, (d, w) -> { chosen[0] = true; install.run(); })
                 .setPositiveButton(R.string.set_up, (d, w) -> {
                     chosen[0] = true;
-                    if (setupDir != null) { install.run(); return; }   // a setup is still running
+                    if (setupDir != null) { install.run(); return; }
                     afterSetup = install;
                     setup("microG", true);
                 })
                 .setOnDismissListener(d -> { if (!chosen[0]) dropped.run(); }).show();
     }
 
-    /** After an install from outside: Done or Open (Android's InstallSuccess). */
     private void offerOpen(String pkg, String label) {
         Intent launch = getPackageManager().getLaunchIntentForPackage(pkg);
         MaterialAlertDialogBuilder d = new MaterialAlertDialogBuilder(this).setTitle(getString(R.string.installed_app, label))
@@ -796,9 +764,8 @@ public class MainActivity extends AppCompatActivity {
             }
             message(getString(R.string.installed_app, label));
             for (Page p : pages) p.packagesChanged();
-            if (pkg != null && section == Section.APPS && pages.size() == 1) AppsPage.reopen(this, pkg);   // its details, as before
-            // what it says it needs (uses-feature required) and this system lacks: Android installs it all the same (the
-            // stores filter by it), so it is said here
+            if (pkg != null && section == Section.APPS && pages.size() == 1) AppsPage.reopen(this, pkg);
+            // the stores filter by uses-feature but Android installs anyway, so say it here
             String missing = pkg == null ? null : missingFeatures(pkg);
             if (missing != null) {
                 android.util.Log.i("AhlSettings", pkg + " needs features this system lacks: " + missing);
@@ -812,7 +779,7 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         String reason = i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
-        if (status == PackageInstaller.STATUS_FAILURE_ABORTED) return;      // the user said no
+        if (status == PackageInstaller.STATUS_FAILURE_ABORTED) return;
         if (reason != null && reason.contains("INSTALL_FAILED_MISSING_SPLIT")) {
             message(getString(R.string.missing_split, name));
         } else {
@@ -820,9 +787,7 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    /** Apps installed before microG that ask for a normal permission microG defines and lack it: a permission is granted at an
-     *  app's installation only when it is defined then (AOSP); installed again, they get it. The system's apps are not named
-     *  (the user cannot install them again). Said once, after microG was set up. */
+    /** Apps installed before microG that ask for a permission it defines: reinstalling grants it. System apps are not named. Said once after microG's setup. */
     private void offerReinstall() {
         PackageManager pm = getPackageManager();
         List<String> names = new ArrayList<>();
@@ -853,13 +818,12 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    /** The features the app requires (uses-feature, required) that this system does not have, or null. */
     private String missingFeatures(String pkg) {
         try {
             PackageInfo p = getPackageManager().getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(PackageManager.GET_CONFIGURATIONS));
             List<String> m = new ArrayList<>();
             if (p.reqFeatures != null) for (android.content.pm.FeatureInfo f : p.reqFeatures) {
-                if (f.name == null || (f.flags & android.content.pm.FeatureInfo.FLAG_REQUIRED) == 0) continue;   // a GL version or optional
+                if (f.name == null || (f.flags & android.content.pm.FeatureInfo.FLAG_REQUIRED) == 0) continue;
                 if (!getPackageManager().hasSystemFeature(f.name, f.version)) m.add(f.name);
             }
             return m.isEmpty() ? null : String.join(", ", m);
@@ -868,7 +832,6 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    /** What the crash means, from Android's reason; null: no crash (the broker tells crashes only). */
     String crashMeaning(String reason, int exitCode, int signal) {
         if (reason == null) return null;
         switch (reason) {
@@ -909,8 +872,7 @@ public class MainActivity extends AppCompatActivity {
         d.show();
     }
 
-    /** A page of the system (Settings, the package installer): a message, not a crash, when no activity of the system
-     *  handles it. */
+    /** A page of the system: a message, not a crash, when no activity handles it. */
     void openSystemPage(Intent page) {
         try {
             startActivity(page);

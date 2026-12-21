@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- views made in code: named, as views of a layout are, for the tests' view dump (WindowManager's dump has ids, no text) -->
+<!-- views made in code, named for the tests' view dump (WindowManager's dump has ids, no text) -->
 <resources>
-    <!-- the list of pages (MainActivity.Section) -->
+    <!-- page list -->
     <item name="page_apps" type="id" />
     <item name="page_location" type="id" />
     <item name="page_input" type="id" />
@@ -15,7 +15,7 @@
     <item name="page_storage" type="id" />
     <item name="page_updates" type="id" />
     <item name="page_about" type="id" />
-    <!-- the page shown in the right pane (Page.id): what the tests wait for -->
+    <!-- right pane page (Page.id): what the tests wait for -->
     <item name="shown_apps" type="id" />
     <item name="shown_app" type="id" />
     <item name="shown_location" type="id" />
@@ -30,7 +30,7 @@
     <item name="shown_storage" type="id" />
     <item name="shown_updates" type="id" />
     <item name="shown_about" type="id" />
-    <!-- the pages Storage and backup, Updates, Display (the views of them) -->
+    <!-- Storage and backup, Updates, Display -->
     <item name="storage_total" type="id" />
     <item name="clear_cache_all" type="id" />
     <item name="storage_world_cache" type="id" />
@@ -42,7 +42,7 @@
     <item name="update_command" type="id" />
     <item name="update_aurora" type="id" />
     <item name="language_region" type="id" />
-    <!-- an app's details (AppDetailPage) -->
+    <!-- app details -->
     <item name="app_locale" type="id" />
     <item name="app_storage_values" type="id" />
     <item name="clear_cache" type="id" />
@@ -53,7 +53,7 @@
     <item name="notifications" type="id" />
     <item name="install_other_apps" type="id" />
     <item name="debug_app" type="id" />
-    <!-- Android's own pages (Ui.android: a row only when the system has the page) and microG's -->
+    <!-- Android's own pages (row only when the system has the page) and microG's -->
     <item name="aosp_physical_keyboard" type="id" />
     <item name="aosp_onscreen_keyboard" type="id" />
     <item name="aosp_bluetooth" type="id" />
@@ -84,7 +84,7 @@
     <item name="back_swipe" type="id" />
     <item name="back_key" type="id" />
     <item name="all_features" type="id" />
-    <!-- the pages Performance (a value view is named once it holds a measured value) and Troubleshooting -->
+    <!-- Performance (value view named once it holds a measurement) and Troubleshooting -->
     <item name="perf_app" type="id" />
     <item name="perf_graph" type="id" />
     <item name="perf_app_info" type="id" />

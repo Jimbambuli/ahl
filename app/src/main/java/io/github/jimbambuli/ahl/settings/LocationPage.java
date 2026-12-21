@@ -26,13 +26,13 @@ import java.util.concurrent.Executors;
 
 /** The page Location; OpenStreetMap's tiles only when the user switches the detailed map on. */
 final class LocationPage extends Page {
-    private static final ExecutorService searches = Executors.newSingleThreadExecutor();   // Nominatim, one request at a time
+    private static final ExecutorService searches = Executors.newSingleThreadExecutor();  // Nominatim, one at a time
     private static final float ZOOM_STEP = 2;
-    static final String PREF_TILES = "osm_tiles", PREF_ALTITUDE = "altitude_from_service";   // the altitude the service gave, as the field shows it
+    static final String PREF_TILES = "osm_tiles", PREF_ALTITUDE = "altitude_from_service";
 
     private AppSettingsStore broker;
     private LocationState state;        // null: not known yet, or not here
-    private boolean applying;           // the views are set from the state: nothing to save
+    private boolean applying;  // views are being set from the state: nothing to save
     private boolean alive;
     private View root;
     private TextView status, coordinates, searchMessage, nextStart, desktopHint, osm, altitudeSource;
@@ -57,7 +57,7 @@ final class LocationPage extends Page {
         return a.getString(R.string.location);
     }
 
-    /** The User-Agent of AHL Settings' requests to OpenStreetMap's servers (their usage policies: the app's name and version). */
+    /** User-Agent for OpenStreetMap requests (their usage policy asks for app name and version). */
     static String userAgent(MainActivity a) {
         return "AHL-Settings/" + a.versionName() + " (" + a.getPackageName() + ")";
     }
@@ -97,7 +97,7 @@ final class LocationPage extends Page {
         map.setOnChosen((lat, lon) -> choose(lat, lon));
         root.findViewById(R.id.location_zoom_in).setOnClickListener(v -> map.zoomBy(ZOOM_STEP));
         root.findViewById(R.id.location_zoom_out).setOnClickListener(v -> map.zoomBy(1 / ZOOM_STEP));
-        // the detailed map: OpenStreetMap's tiles only when the user wants them (each one a request to its servers)
+        // OSM tiles only when the user wants them: each one is a request to its servers
         MaterialSwitch detailed = root.findViewById(R.id.location_detailed_map);
         detailed.setChecked(a.remembered().getBoolean(PREF_TILES, false));
         tiles(detailed.isChecked());
@@ -227,7 +227,6 @@ final class LocationPage extends Page {
         put(b);
     }
 
-    /** Saves the changes at once; the broker's answer is shown. Refused: a message and the stored state again. */
     private void put(Bundle changes) {
         MainActivity.config.execute(() -> {
             LocationState s = broker.location(changes);
@@ -249,8 +248,7 @@ final class LocationPage extends Page {
                 given != null && given.equals(number(s.altitude())) ? ElevationLookup.SOURCE : a.getString(R.string.location_altitude_hand)));
     }
 
-    /** Only when the user asks (the button): a request to OpenTopoData (ElevationLookup) with the place's coordinates; the value
-     *  goes into the field and is saved as a typed one is, so it can be changed by hand. */
+    /** On the button only: asks OpenTopoData (ElevationLookup); the value goes into the field and is saved like a typed one. */
     private void lookupAltitude() {
         if (state == null || !state.set() || !altitudeLookup.isEnabled()) return;
         altitudeLookup.setEnabled(false);
@@ -283,7 +281,6 @@ final class LocationPage extends Page {
         });
     }
 
-    /** Only when the user asks: a request to Nominatim (PlaceSearch), the places found to choose from. */
     private void search() {
         String q = query.getText().toString().trim();
         if (q.isEmpty() || !searchButton.isEnabled()) return;
@@ -338,14 +335,13 @@ final class LocationPage extends Page {
         field.setOnEditorActionListener((v, action, e) -> {
             if (action != EditorInfo.IME_ACTION_DONE) return false;
             save.run();
-            return false;       // the keyboard closes as usual
+            return false;
         });
         field.setOnFocusChangeListener((v, has) -> {
             if (!has) save.run();
         });
     }
 
-    /** The field's number within min..max (a comma counts as the decimal point); null: none or out of range. */
     private static Double parse(EditText field, double min, double max) {
         try {
             double v = Double.parseDouble(field.getText().toString().trim().replace(',', '.'));

@@ -24,9 +24,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.TreeSet;
 
-/** The page Devices: what apps see of the desktop's devices; only read. */
+/** What apps see of the desktop's devices; read only. */
 final class DevicesPage extends Page {
-    /** The features apps ask for most (the corpus of R24/R26), each a row; all of them in a dialog. */
     private static final String[] FEATURES = {PackageManager.FEATURE_WIFI, PackageManager.FEATURE_BLUETOOTH,
             PackageManager.FEATURE_BLUETOOTH_LE, PackageManager.FEATURE_CAMERA_ANY, PackageManager.FEATURE_CAMERA,
             PackageManager.FEATURE_CAMERA_FRONT, PackageManager.FEATURE_MICROPHONE, PackageManager.FEATURE_LOCATION,
@@ -57,7 +56,7 @@ final class DevicesPage extends Page {
         LinearLayout net = Ui.card(column);
         Ui.fact(net, a.getString(R.string.devices_wifi), a.getString(wifiOn() ? R.string.on : R.string.off));
         Ui.fact(net, a.getString(R.string.devices_connection), connection());
-        // no row for Settings' Wi-Fi page: it crashes in the world (R32)
+        // no row for Settings' Wi-Fi page: it crashes in the world
 
         Ui.heading(column, R.string.devices_bluetooth);
         LinearLayout bt = Ui.card(column);
@@ -88,12 +87,11 @@ final class DevicesPage extends Page {
         try {
             WifiManager wifi = a.getSystemService(WifiManager.class);
             return wifi != null && wifi.isWifiEnabled();
-        } catch (RuntimeException e) {   // no Wi-Fi service
+        } catch (RuntimeException e) {
             return false;
         }
     }
 
-    /** How the world reaches the network: the active network's transport (the desktop's connection is the world's). */
     private String connection() {
         ConnectivityManager cm = a.getSystemService(ConnectivityManager.class);
         NetworkCapabilities nc;
@@ -124,7 +122,6 @@ final class DevicesPage extends Page {
         return out.isEmpty() ? a.getString(R.string.devices_none) : String.join("\n", out);
     }
 
-    /** Inputs of Android's own (another app's sound, a call's, tuners): no device of the desktop's. */
     private static final java.util.Set<Integer> VIRTUAL_INPUTS = java.util.Set.of(AudioDeviceInfo.TYPE_REMOTE_SUBMIX,
             AudioDeviceInfo.TYPE_TELEPHONY, AudioDeviceInfo.TYPE_FM_TUNER, AudioDeviceInfo.TYPE_TV_TUNER);
 

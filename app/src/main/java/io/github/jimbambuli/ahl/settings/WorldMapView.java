@@ -31,9 +31,9 @@ public final class WorldMapView extends View {
         void chosen(double latitude, double longitude);
     }
 
-    private static final double MAX_LAT = 85.0511287798;    // Web Mercator's square world
+    private static final double MAX_LAT = 85.0511287798;
     private static final float MAX_ZOOM_LAND = 64, MAX_ZOOM_TILES = 1 << 17;
-    private static Path land;       // the asset's rings in Web Mercator's unit square (x east, y south), read once per process
+    private static Path land;  // in Web Mercator's unit square (x east, y south), read once per process
 
     private final Paint landPaint = new Paint(Paint.ANTI_ALIAS_FLAG), coastPaint = new Paint(Paint.ANTI_ALIAS_FLAG),
             gridPaint = new Paint(Paint.ANTI_ALIAS_FLAG), markerPaint = new Paint(Paint.ANTI_ALIAS_FLAG),
@@ -46,8 +46,8 @@ public final class WorldMapView extends View {
     private final RectF dst = new RectF();
     private final ScaleGestureDetector pinch;
     private final GestureDetector gestures;
-    private double centerX = 0.5, centerY = 0.5;    // the map's centre in the unit square
-    private float zoom = 1;                         // 1: the whole world fits
+    private double centerX = 0.5, centerY = 0.5;
+    private float zoom = 1;  // 1: the whole world fits
     private double markerLat = Double.NaN, markerLon = Double.NaN;
     private OnChosen onChosen;
     private MapTiles tiles;
@@ -101,7 +101,6 @@ public final class WorldMapView extends View {
         onChosen = listener;
     }
 
-    /** The tiles over the land (null: none, only the land). */
     void setTiles(MapTiles t) {
         tiles = t;
         if (t == null) zoom = Math.min(zoom, MAX_ZOOM_LAND);
@@ -113,20 +112,17 @@ public final class WorldMapView extends View {
         return tiles != null ? 2048 : 16;
     }
 
-    /** The marker at the place; NaN: none. */
     void setMarker(double latitude, double longitude) {
         markerLat = latitude;
         markerLon = longitude;
         invalidate();
     }
 
-    /** Centres the map on the place, zoomed in at least to zoom. */
     void centerOn(double latitude, double longitude, float atLeast) {
         zoom = Math.max(zoom, Math.min(maxZoom(), atLeast));
         moveTo(x(longitude), y(latitude));
     }
 
-    /** Zooms around the centre. */
     void zoomBy(float factor) {
         zoomAt(factor, getWidth() / 2f, getHeight() / 2f);
     }
@@ -158,7 +154,7 @@ public final class WorldMapView extends View {
         return super.onGenericMotionEvent(e);
     }
 
-    /** The keyboard: the arrows pan by a fifth of the view, + and − zoom, Enter chooses the centre. */
+    /** Keyboard: arrows pan by a fifth of the view, + and - zoom, Enter picks the centre. */
     @Override
     public boolean onKeyDown(int code, KeyEvent e) {
         double s = scale(), step = Math.min(getWidth(), getHeight()) / 5.0 / Math.max(s, 1e-9);
@@ -187,8 +183,8 @@ public final class WorldMapView extends View {
         c.drawColor(ocean);
         double s = scale();
         float w = getWidth() / 2f, h = getHeight() / 2f;
-        if (s * 1 < (1 << 21) && land != null) {       // the land (beyond that its coarse lines are of no use and floats too short)
-            for (int lon = -180; lon <= 180; lon += 30) {       // the graticule, every 30°
+        if (s * 1 < (1 << 21) && land != null) {  // beyond that the coarse lines are useless and floats too short
+            for (int lon = -180; lon <= 180; lon += 30) {
                 float px = (float) ((x(lon) - centerX) * s + w);
                 c.drawLine(px, (float) ((0 - centerY) * s + h), px, (float) ((1 - centerY) * s + h), gridPaint);
             }
@@ -211,7 +207,7 @@ public final class WorldMapView extends View {
         }
     }
 
-    /** Tiles of the level matching the zoom; a coarser cached one stands in until a tile is there. */
+    /** Tiles of the level matching the zoom; a coarser cached one stands in until a tile arrives. */
     private void drawTiles(Canvas c, double s, float w, float h) {
         int z = (int) Math.max(0, Math.min(MapTiles.MAX_LEVEL, Math.round(Math.log(s / 256) / Math.log(2))));
         int n = 1 << z;
@@ -228,7 +224,7 @@ public final class WorldMapView extends View {
                     c.drawBitmap(b, null, dst, tilePaint);
                     continue;
                 }
-                for (int up = 1; up <= 3 && up <= z; up++) {   // a coarser one, its part
+                for (int up = 1; up <= 3 && up <= z; up++) {
                     Bitmap p = tiles.cached(z - up, tx >> up, ty >> up);
                     if (p == null) continue;
                     int part = MapTiles.SIZE >> up, ox = (tx & ((1 << up) - 1)) * part, oy = (ty & ((1 << up) - 1)) * part;
@@ -262,7 +258,6 @@ public final class WorldMapView extends View {
         return tiles != null ? MAX_ZOOM_TILES : MAX_ZOOM_LAND;
     }
 
-    /** Pixels per unit of the square world. */
     private double scale() {
         return zoom * Math.min(getWidth(), getHeight());
     }
@@ -270,7 +265,7 @@ public final class WorldMapView extends View {
     private void zoomAt(float factor, float px, float py) {
         double s = scale();
         if (s <= 0) return;
-        double x = centerX + (px - getWidth() / 2f) / s, y = centerY + (py - getHeight() / 2f) / s;   // stays under px, py
+        double x = centerX + (px - getWidth() / 2f) / s, y = centerY + (py - getHeight() / 2f) / s;
         zoom = Math.max(1, Math.min(maxZoom(), zoom * factor));
         double t = scale();
         moveTo(x - (px - getWidth() / 2f) / t, y - (py - getHeight() / 2f) / t);
@@ -304,7 +299,7 @@ public final class WorldMapView extends View {
         try (InputStream raw = context.getAssets().open("world-land.bin"); DataInputStream in = new DataInputStream(
                 new java.io.BufferedInputStream(raw))) {
             Path p = new Path();
-            p.setFillType(Path.FillType.EVEN_ODD);      // holes are rings too
+            p.setFillType(Path.FillType.EVEN_ODD);
             for (int rings = in.readInt(); rings > 0; rings--) {
                 int n = in.readInt();
                 for (int i = 0; i < n; i++) {

@@ -1,10 +1,7 @@
-// Compile-time stand-ins for the device's library com.android.location.provider (AOSP frameworks/base/location/lib, «effectively
-// a public API for unbundled applications»): only the members AHL Settings uses, with AOSP's signatures. The app depends on
-// this module compileOnly, so nothing of it is packaged; at run time the classes are the device's (<uses-library> in the
-// manifest).
+// Compile-only stand-ins for com.android.location.provider (AOSP signatures, only the members used); not packaged, the device's classes win at run time.
 plugins { id "java-library" }
 
-// the stubs name android.* types: compiled against the SDK's android.jar of the app's compileSdk
+// compiled against the app's compileSdk android.jar
 Properties local = new Properties()
 File localFile = rootProject.file("local.properties")
 if (localFile.exists()) localFile.withInputStream { local.load(it) }

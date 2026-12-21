@@ -14,8 +14,6 @@ import java.text.Collator;
 import java.util.ArrayList;
 import java.util.List;
 
-/** The page Storage and backup: the space the installed apps take (StorageStats, as App info shows it), clearing their caches,
- *  where AHL keeps their data and what Android's own backup is here. */
 final class StoragePage extends Page {
     private LinearLayout used, cache, list, backup;
 
@@ -63,7 +61,6 @@ final class StoragePage extends Page {
         load();
     }
 
-    /** The values as App info shows them: the data without its cache. */
     static String values(android.content.Context c, long app, long data, long cache) {
         return c.getString(R.string.storage_values, Formatter.formatShortFileSize(c, app),
                 Formatter.formatShortFileSize(c, data - cache), Formatter.formatShortFileSize(c, cache));
@@ -136,7 +133,6 @@ final class StoragePage extends Page {
         Ui.note(backup, a.getString(R.string.storage_android_backup_text));
     }
 
-    /** Android's own backup (BackupManagerService, the service «backup») is part of this system. */
     static boolean androidBackup(MainActivity a) {
         try {
             Object b = Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, "backup");
@@ -146,7 +142,6 @@ final class StoragePage extends Page {
         }
     }
 
-    /** The cache of one app (pkg) or of all in rows (pkg null), then the page again. */
     private void clear(List<Row> rows, String pkg) {
         a.message(a.getString(R.string.storage_clearing));
         MainActivity.work.execute(() -> {
@@ -164,9 +159,7 @@ final class StoragePage extends Page {
         });
     }
 
-    /** Clears an app's cache: the broker does it as Settings' storage page does (PackageManager.deleteApplicationCacheFiles needs
-     *  the system's signature permission INTERNAL_DELETE_CACHE_FILES). The call answers at once and the work follows, so the
-     *  app's cache is read until it stays the same (at most 5 s); true if it shrank. */
+    /** Clears an app's cache through the broker (deleteApplicationCacheFiles needs a signature permission); it answers at once, so the cache is polled until stable (5 s at most). true if it shrank. */
     static boolean clearCache(MainActivity a, String pkg) {
         StorageStats first = Apps.storage(a, pkg);
         if (first == null || !a.settings.clearCache(pkg)) return false;

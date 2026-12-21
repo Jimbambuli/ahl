@@ -119,7 +119,7 @@
     <string name="pin_shortcut_q">Ajouter «%1$s» de %2$s au menu ?</string>
     <string name="pin_widget_q">Ajouter le widget «%1$s» de %2$s ?</string>
     <string name="pin_add">Ajouter</string>
-    <!-- the page for the autofill service and credential providers (AOSP Settings strings) -->
+    <!-- Autofill and credential providers (AOSP Settings strings) -->
     <string name="sort_size">Taille</string>
     <string name="bar_default">Comme pour toutes les applications</string>
     <string name="bar_all">Pour toutes les applications. Le choix fait dans les détails d\'une application a la priorité.</string>
@@ -141,7 +141,7 @@
     <string name="autofill_app" msgid="7595308061826307921">"Service de saisie automatique"</string>
     <string name="app_info">Infos sur l\'appli</string>
     <string name="notifications">Notifications</string>
-    <!-- the location page (LocationActivity) -->
+    <!-- Location -->
     <string name="location">Position</string>
     <string name="location_unavailable">Les réglages de position ne sont pas disponibles : le système ne répond pas.</string>
     <string name="location_search_hint">Nom du lieu</string>
@@ -180,7 +180,7 @@
     <string name="location_status_refused_place">Le bureau a refusé de donner sa position : le lieu défini à la main est utilisé.</string>
     <string name="location_status_unknown">La position du bureau n\'est pas encore connue.</string>
     <string name="location_save_failed">Impossible d\'enregistrer : la valeur n\'a pas été acceptée.</string>
-    <!-- the list of pages (MainActivity.Section) and its head -->
+    <!-- Page list -->
     <string name="page_apps">Applis</string>
     <string name="page_input">Saisie et gestes</string>
     <string name="page_devices">Appareils</string>
@@ -196,7 +196,7 @@
     <string name="no">Non</string>
     <string name="on">Activé</string>
     <string name="off">Désactivé</string>
-    <!-- an app's details (AppDetailPage) -->
+    <!-- App details -->
     <string name="menu_entry_hint">Dans le menu des applications du bureau</string>
     <string name="app_window">Fenêtre</string>
     <string name="window_mode">Taille de la fenêtre</string>
@@ -214,7 +214,7 @@
     <string name="pip_close">Fermer</string>
     <string name="pip_expand">Fenêtre entière</string>
     <string name="app_gestures">Gestes et saisie</string>
-    <!-- the page Input and gestures (InputPage) -->
+    <!-- Input and gestures -->
     <string name="input_gestures">Souris et pavé tactile</string>
     <string name="input_gestures_text">Le pincement d\'un pavé tactile zoome dans les applis comme deux doigts. Avec la souris, Ctrl + molette zoome et Ctrl + Maj + molette fait pivoter, autour du pointeur ; Maj + molette fait défiler latéralement ; maintenir le bouton gauche enfoncé équivaut à un appui long. Les raccourcis peuvent être désactivés pour chaque appli.</string>
     <string name="input_keyboard">Clavier</string>
@@ -222,7 +222,7 @@
     <string name="input_physical_keyboard">Clavier physique</string>
     <string name="input_onscreen_keyboard">Clavier à l\'écran</string>
     <string name="back_key_title">Raccourci clavier pour Retour</string>
-    <!-- the page Devices (DevicesPage) -->
+    <!-- Devices -->
     <string name="devices_network">Réseau</string>
     <string name="devices_wifi">Wi‑Fi</string>
     <string name="devices_connection">Connexion</string>
@@ -244,7 +244,7 @@
     <string name="devices_features">Fonctionnalités</string>
     <string name="devices_features_text">Ce qu\'AHL signale aux applis et aux boutiques d\'applis. Certaines fonctionnalités sont toujours signalées et désactivées sans l\'appareil, afin que les applis qui les demandent puissent être installées.</string>
     <string name="devices_all_features">Toutes les fonctionnalités</string>
-    <!-- the page Display (DisplayPage) -->
+    <!-- Display -->
     <string name="display_dark_theme">Thème sombre</string>
     <string name="display_dark_theme_hint">Suit le style clair ou sombre et l\'échelle du bureau. Ce que vous réglez dans les pages d\'Android reste, même après un redémarrage d\'AHL, jusqu\'à ce que le bureau change.</string>
     <string name="display_theme_dark">Sombre</string>
@@ -257,7 +257,7 @@
     <string name="display_text_size">Taille du texte et de l\'affichage</string>
     <string name="display_display">Affichage</string>
     <string name="bar_all_apps">Barre de fenêtre de toutes les applis</string>
-    <!-- the page Privacy (PrivacyPage) -->
+    <!-- Privacy -->
     <string name="privacy_desktop">Autorisé par le bureau</string>
     <string name="privacy_location_allowed">Autorisé : le bureau donne sa position</string>
     <string name="privacy_location_refused">Refusé par le bureau</string>
@@ -272,7 +272,7 @@
     <string name="privacy_android_hint">La page de confidentialité d\'Android : le tableau de bord de la confidentialité avec les accès récents des applis, le gestionnaire d\'autorisations</string>
     <string name="screen_lock">Verrouillage de l\'écran</string>
     <string name="screen_lock_hint">Le verrouillage de l\'écran d\'Android est la clé du bureau : déverrouiller le bureau déverrouille Android. Il protège les clés d\'accès et les clés que les applis y associent</string>
-    <!-- the page Google services (GooglePage) -->
+    <!-- Google services -->
     <string name="google_text">microG donne aux applis qui ont besoin des services Google ce qu\'elles en utilisent : connexion, messages push, position. Logiciel libre de microg.org.</string>
     <string name="google_gmscore">microG Services</string>
     <string name="google_companion">microG Companion</string>
@@ -283,7 +283,7 @@
     <string name="google_push_hint">Messages push des applis</string>
     <string name="google_sign_in">Se connecter avec un compte Google</string>
     <string name="google_sign_in_hint">La page d\'Android pour ajouter un compte</string>
-    <!-- the page Desktop integration (DesktopPage) -->
+    <!-- Desktop integration -->
     <string name="desktop_menu">Entrées de menu</string>
     <string name="desktop_menu_text">Chaque appli avec un écran de démarrage peut avoir une entrée dans le menu des applications du bureau.</string>
     <string name="desktop_files">Fichiers et liens</string>
@@ -312,7 +312,7 @@
     <string name="desktop_autostart_text">Tant que des alarmes ou des tâches d\'applis sont en attente, AHL s\'ajoute au démarrage automatique du bureau pour qu\'elles s\'exécutent après la prochaine connexion.</string>
     <string name="desktop_widgets">Widgets</string>
     <string name="desktop_widgets_hint">Chaque widget dans sa propre fenêtre sur le bureau</string>
-    <!-- the page About AHL (AboutPage) -->
+    <!-- About AHL -->
     <string name="about_what">Applications Android sur le bureau Linux</string>
     <string name="about_versions_title">Versions</string>
     <string name="about_runtime">Environnement d\'exécution</string>
@@ -331,7 +331,7 @@
     <string name="location_detailed_map_hint">Charge les tuiles de la partie affichée depuis les serveurs d\'OpenStreetMap. Désactivé : seulement la carte du monde de l\'appli, rien depuis le réseau.</string>
     <string name="devices_input_desktop">Entrée audio du bureau</string>
     <string name="desktop_menu_none">Le menu des applications du bureau n\'est pas accessible : AHL ne peut pas y ajouter d\'entrées ici.</string>
-    <!-- part B: the pages Performance and Troubleshooting -->
+    <!-- Performance and Troubleshooting -->
     <string name="page_performance">Performances</string>
     <string name="page_troubleshooting">Dépannage</string>
     <string name="perf_app">Application</string>
