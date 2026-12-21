@@ -81,8 +81,9 @@ final class StandIns {
      *  The shared storage is vold's emulated volume of /data/media (VolumeManager::createEmulatedVolumesForUser), told to the
      *  listener as vold tells it: created when a user starts ("emulated;USER"), mounted on StorageManagerService's mount
      *  (EmulatedVolume::doMount: internal path /data/media, path /storage/emulated, then mounted), unmounted, destroyed when
-     *  the user stops; reset forgets them. There is no FUSE (no /dev/fuse, no mount in a sandbox): mount does not ask the
-     *  callback (onVolumeChecking), so StorageManagerService starts no FUSE session of MediaProvider; the sandboxes show
+     *  the user stops; reset forgets them. There is no /dev/fuse and no mount in a sandbox: mount hands the callback
+     *  (onVolumeChecking) one end of a socket pair as the FUSE device, and StorageManagerService starts MediaProvider's FUSE
+     *  daemon on it (AHL 8.3 §15, packages-providers-MediaProvider-0001); the other end is the kernel's. The sandboxes show
      *  the directory itself (device-world.sh, box.sh appzygote). setupAppDir makes an app's directory in it. getStorageSize
      *  is the size of /data's file system. Every other
      *  call as a stand-in */
@@ -90,6 +91,7 @@ final class StandIns {
         Vold(java.util.Set<String> zero) { super("vold", "android.os.IVold", zero); }
         private android.os.IVoldListener listener;
         private final java.util.Set<Integer> users = new java.util.HashSet<>();   // whose emulated volume exists
+        private final java.util.Map<String, java.io.FileDescriptor> sessions = new java.util.HashMap<>();   // volume: the kernel's end of its FUSE session
         /** vold's listener calls come from its own thread (oneway), never in a call of StorageManagerService's */
         private final java.util.concurrent.ExecutorService events = java.util.concurrent.Executors.newSingleThreadExecutor();
         private interface Event { void send(android.os.IVoldListener l) throws android.os.RemoteException; }
@@ -103,7 +105,14 @@ final class StandIns {
         @Override protected boolean onTransact(int code, android.os.Parcel data, android.os.Parcel reply, int flags) throws android.os.RemoteException {
             String m = method("android.os.IVold", code);
             switch (m) {
-                case "setListener": case "reset": case "onUserStarted": case "onUserStopped": case "mount": case "unmount": case "setupAppDir":
+                case "mount": {
+                    data.enforceInterface("android.os.IVold");
+                    final String id = data.readString();
+                    data.readInt(); data.readInt();   // mountFlags, mountUserId
+                    mount(id, android.os.IVoldMountCallback.Stub.asInterface(data.readStrongBinder()), reply);
+                    return true;
+                }
+                case "setListener": case "reset": case "onUserStarted": case "onUserStopped": case "unmount": case "setupAppDir":
                     data.enforceInterface("android.os.IVold");
                     if (volume(m, data)) { if (reply != null) reply.writeNoException(); return true; }
                     if (reply != null) reply.writeException(new IllegalArgumentException("AHL stand-in vold: " + m + " of no emulated volume"));
@@ -139,6 +148,77 @@ final class StandIns {
             return true;
         }
 
+        /** as EmulatedVolume::doMount: checking, the FUSE session through the callback, mounted (else unmountable, EIO) */
+        private void mount(String id, android.os.IVoldMountCallback cb, android.os.Parcel reply) {
+            final int u = user(id);
+            synchronized (this) {
+                if (!users.contains(u)) {
+                    reply.writeException(new IllegalArgumentException("AHL stand-in vold: mount of no emulated volume"));
+                    return;
+                }
+            }
+            tell(l -> l.onVolumeStateChanged(id, android.os.IVold.VOLUME_STATE_CHECKING, u));
+            tell(l -> l.onVolumeInternalPathChanged(id, "/data/media"));
+            tell(l -> l.onVolumePathChanged(id, "/storage/emulated"));
+            final boolean ok = cb == null || session(id, cb);   // not under the lock: the daemon's start may call vold
+            tell(l -> l.onVolumeStateChanged(id, ok ? android.os.IVold.VOLUME_STATE_MOUNTED : android.os.IVold.VOLUME_STATE_UNMOUNTABLE, u));
+            D.log("stand-in: vold mount " + id + (ok ? "" : ": unmountable"));
+            if (ok) reply.writeNoException();
+            else reply.writeException(new android.os.ServiceSpecificException(android.system.OsConstants.EIO, "AHL stand-in vold: no FUSE session of " + id));
+        }
+
+        /** AHL 8.3 §15: a socket pair instead of /dev/fuse, one end to the daemon, the kernel's kept until the unmount */
+        private boolean session(String id, android.os.IVoldMountCallback cb) {
+            final java.io.FileDescriptor k = new java.io.FileDescriptor(), d = new java.io.FileDescriptor();
+            final String test = System.getenv("AHL_TEST_FUSE");
+            try {
+                android.system.Os.socketpair(android.system.OsConstants.AF_UNIX, android.system.OsConstants.SOCK_SEQPACKET | android.system.OsConstants.SOCK_CLOEXEC, 0, k, d);
+                if (test != null) handOver(test, id, k);   // a test's FUSE client (tests/smoke/fuse.sh), never set otherwise; it sends INIT
+                else android.system.Os.write(k, INIT, 0, INIT.length);   // as the mount does
+                if (!cb.onVolumeChecking(d, "/storage/emulated", "/data/media")) throw new java.io.IOException("StorageManagerService started no session");
+                if (test == null) D.log("stand-in: vold " + id + ": FUSE session, " + initReply(k));
+                synchronized (this) { close(sessions.put(id, k)); }
+                return true;
+            } catch (Exception e) {
+                D.warn("stand-in: vold " + id + ": no FUSE session: " + e);
+                close(k);
+                return false;
+            } finally {
+                close(d);
+            }
+        }
+
+        /** FUSE_INIT 7.39: async reads, O_TRUNC with the open, READDIRPLUS, parallel lookups; no passthrough while no one takes
+         *  the descriptors (with it MediaProvider opens every file through /mnt/user, which its sandbox has not) */
+        private static final byte[] INIT = java.nio.ByteBuffer.allocate(104).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                .putInt(104).putInt(26).putLong(1).putLong(0).putInt(0).putInt(0).putInt(0).putInt(0)
+                .putInt(7).putInt(39).putInt(0).putInt(1 | 1 << 3 | 1 << 13 | 1 << 18).array();
+
+        /** the daemon's answer to INIT, for the log; an error or none within 5 s fails the session */
+        private static String initReply(java.io.FileDescriptor k) throws Exception {
+            final android.system.StructPollfd p = new android.system.StructPollfd();
+            p.fd = k; p.events = (short) android.system.OsConstants.POLLIN;
+            if (android.system.Os.poll(new android.system.StructPollfd[] {p}, 5000) != 1) throw new java.io.IOException("no answer to INIT");
+            final byte[] b = new byte[256];
+            final int n = android.system.Os.read(k, b, 0, b.length);
+            final java.nio.ByteBuffer r = java.nio.ByteBuffer.wrap(b, 0, n).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+            if (n < 40 || r.getInt(4) != 0 || r.getLong(8) != 1) throw new java.io.IOException("INIT answered with " + n + " bytes, error " + (n >= 8 ? r.getInt(4) : 0));
+            return "MediaProvider's daemon " + r.getInt(16) + "." + r.getInt(20) + ", flags 0x" + Integer.toHexString(r.getInt(28)) + ", max_write " + r.getInt(36);
+        }
+
+        /** k with the volume's id to the socket at path (SCM_RIGHTS) */
+        private static void handOver(String path, String id, java.io.FileDescriptor k) throws java.io.IOException {
+            try (android.net.LocalSocket s = new android.net.LocalSocket(android.net.LocalSocket.SOCKET_STREAM)) {
+                s.connect(new android.net.LocalSocketAddress(path, android.net.LocalSocketAddress.Namespace.FILESYSTEM));
+                s.setFileDescriptorsForSend(new java.io.FileDescriptor[] {k});
+                s.getOutputStream().write((id + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
+        }
+
+        private static void close(java.io.FileDescriptor f) {
+            if (f != null && f.valid()) try { android.system.Os.close(f); } catch (android.system.ErrnoException e) { }
+        }
+
         /** the emulated volumes' calls (above); false: not one of an emulated volume */
         private synchronized boolean volume(String m, android.os.Parcel data) {
             switch (m) {
@@ -147,6 +227,8 @@ final class StandIns {
                     return true;
                 case "reset":
                     users.clear();
+                    for (java.io.FileDescriptor k : sessions.values()) close(k);
+                    sessions.clear();
                     return true;
                 case "onUserStarted": {
                     final int u = data.readInt();
@@ -159,22 +241,17 @@ final class StandIns {
                 }
                 case "onUserStopped": {
                     final int u = data.readInt();
+                    close(sessions.remove("emulated;" + u));
                     if (users.remove(u)) tell(l -> l.onVolumeDestroyed("emulated;" + u));
                     return true;
                 }
-                case "mount": case "unmount": {
+                case "unmount": {
                     final String id = data.readString();
                     final int u = user(id);
                     if (!users.contains(u)) return false;
-                    if (m.equals("mount")) {
-                        tell(l -> l.onVolumeStateChanged(id, android.os.IVold.VOLUME_STATE_CHECKING, u));
-                        tell(l -> l.onVolumeInternalPathChanged(id, "/data/media"));
-                        tell(l -> l.onVolumePathChanged(id, "/storage/emulated"));
-                        tell(l -> l.onVolumeStateChanged(id, android.os.IVold.VOLUME_STATE_MOUNTED, u));
-                    } else {
-                        tell(l -> l.onVolumeStateChanged(id, android.os.IVold.VOLUME_STATE_EJECTING, u));
-                        tell(l -> l.onVolumeStateChanged(id, android.os.IVold.VOLUME_STATE_UNMOUNTED, u));
-                    }
+                    tell(l -> l.onVolumeStateChanged(id, android.os.IVold.VOLUME_STATE_EJECTING, u));
+                    close(sessions.remove(id));   // the daemon's session ends, as with the unmount of its FUSE file system
+                    tell(l -> l.onVolumeStateChanged(id, android.os.IVold.VOLUME_STATE_UNMOUNTED, u));
                     D.log("stand-in: vold " + m + " " + id);
                     return true;
                 }

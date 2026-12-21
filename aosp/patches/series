@@ -111,3 +111,4 @@ frameworks/base frameworks-base-0046-size-compatibility-keeps-a-floating-task-s-
 build/soong build-soong-0001-boot-image-uncompressed-on-the-device.diff
 system/memory/lmkd system-memory-lmkd-0004-full-swap-counts-only-when-the-file-pages-cannot-make-up-for-it.diff
 frameworks/native frameworks-native-0051-rpc-a-filter-of-the-descriptors-a-session-sends.diff
+packages/providers/MediaProvider packages-providers-MediaProvider-0001-fuse-session-over-a-socket.diff
