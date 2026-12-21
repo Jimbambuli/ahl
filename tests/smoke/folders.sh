@@ -61,7 +61,10 @@ dui() {   # FILE [N]: the views of DocumentsUI in FILE once at least N (default 
 }
 picker() {   # N DOCUMENT_ID MIME: the picker of files at the folder, its last item tapped (a list's row, in a folder of media a grid's thumbnail)
   start pk$1 $F1/.Main -S --es url "pickat:$2:$3"; dui $O/picker-views-$1.txt
-  tap $(grep -q ' id/item_root ' $O/picker-views-$1.txt && echo id/item_root || echo id/thumbnail) com.android.documentsui; waitfor "FILES pickat $2 .* bytes" 20
+  local v=$(grep -q ' id/item_root ' $O/picker-views-$1.txt && echo id/item_root || echo id/thumbnail)   # the item picked: a tap, else two, else Enter
+  tap $v com.android.documentsui; waitfor "FILES pickat $2 .* bytes" 8 || { tap $v com.android.documentsui; tap $v com.android.documentsui; echo "picker $1: second try" >> $O/drive.txt
+    waitfor "FILES pickat $2 .* bytes" 8 || { key KEYCODE_ENTER; echo "picker $1: enter" >> $O/drive.txt; }; }
+  waitfor "FILES pickat $2 .* bytes" 20
 }
 start pk0 $F1/.Main -S --es url "pickat:primary::*/*"; dui $O/picker-views-0.txt 13; key KEYCODE_BACK; sleep 2
 ls -A $S | grep -vc '^\.' > $O/storage-entries.txt; ls -A $S > $O/storage-list.txt
