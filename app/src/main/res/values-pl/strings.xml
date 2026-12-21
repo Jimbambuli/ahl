@@ -38,6 +38,13 @@
     <string name="mouse_as_touch">Mysz jako dotyk</string>
     <string name="mouse_gestures">Skróty myszy jako gesty dotykowe</string>
     <string name="mouse_gestures_hint">Ctrl + kółko powiększa dwoma palcami, Ctrl + Shift + kółko je obraca, wokół wskaźnika. Wyłączone: aplikacja dostaje kółko.</string>
+    <string name="keymap">Mapowanie klawiszy</string>
+    <string name="keymap_hint">Klawisze i przyciski kontrolera dotykają okna tam, gdzie je ustawisz. F12 nad oknem aplikacji otwiera edytor. Nie podczas pisania tekstu.</string>
+    <string name="keymap_add_tap">Punkt dotyku</string>
+    <string name="keymap_add_stick">Joystick</string>
+    <string name="keymap_remove">Usuń</string>
+    <string name="keymap_done">Gotowe</string>
+    <string name="keymap_editor_hint">Przeciągnij punkt, aby go przesunąć. Wybierz punkt dotyku i naciśnij klawisz lub przycisk kontrolera. Joystick używa W A S D albo gałki kontrolera, którą poruszysz, gdy jest wybrany. F12 lub Esc zamyka.</string>
     <string name="debug">Debugowanie</string>
     <string name="debug_hint">Tylko jedna aplikacja naraz, jak «Wybierz aplikację do debugowania» w opcjach programisty Androida. Android zatrzymuje aplikację; od następnego uruchomienia działa jako aplikacja do debugowania.</string>
     <string name="installing">Instalowanie…</string>

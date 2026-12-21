@@ -124,6 +124,14 @@
                 <action android:name="android.content.pm.action.CONFIRM_PIN_APPWIDGET" />
             </intent-filter>
         </activity>
+        <!-- the key mapping's editor over an app's window: the runtime starts it in the app's task (F12), translucent over the
+             app; again (single top) it closes -->
+        <activity
+            android:name=".KeymapActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Starter.Confirm" />
         <!-- Android's network location provider: LocationManagerService binds it (the system's overlay names this package
              config_networkLocationProviderPackageName); only the system may bind it, as AOSP's FusedLocation -->
         <service
