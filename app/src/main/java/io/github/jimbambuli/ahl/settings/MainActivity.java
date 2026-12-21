@@ -413,7 +413,7 @@ public class MainActivity extends AppCompatActivity {
                 // a generated id keeps the parent's name
             }
         }
-        if (v instanceof TextView t && t.getText().length() > 0) {
+        if (v instanceof TextView t && (t.getText().length() > 0 || t instanceof android.widget.CompoundButton)) {
             String state = t instanceof android.widget.CompoundButton c ? (c.isChecked() ? " [x]" : " [ ]") : "";
             w.println(prefix + near + " " + v.getClass().getSimpleName() + state + " " + t.getText().toString().replace("\n", "\\n"));
         }
