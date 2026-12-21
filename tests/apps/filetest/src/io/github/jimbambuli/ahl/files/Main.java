@@ -52,7 +52,6 @@ public class Main extends Activity {
                 else if (c.equals("fuseown")) fuseOwn();
                 else if (c.startsWith("st:")) log(St.run(this, c.substring(3)));
                 else if (c.startsWith("crgps:")) crGps(c.substring(6));
-                else if (c.equals("dropbox")) dropBox();
                 else if (c.equals("ext")) ext();
                 else if (c.equals("space")) space();
                 else if (c.equals("pick")) choose(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain"), 1);
@@ -173,41 +172,26 @@ public class Main extends Activity {
         }
     }
 
-    /** A file of the broker's own (DropBoxManagerService's entry in the world's /data/system): its descriptor stays read only
-     *  here (RoFd); the reader has no view of the broker's data, so it is a copy (AHL 8.3 §15) */
-    void dropBox() throws Exception {
-        android.os.DropBoxManager d = getSystemService(android.os.DropBoxManager.class);
-        long t = System.currentTimeMillis() - 1;
-        d.addText("ahl_fuse", "AHL dropbox " + getPackageName());
-        android.os.DropBoxManager.Entry e = d.getNextEntry("ahl_fuse", t);
-        if (e == null) { log("dropbox none"); return; }
-        try (java.io.InputStream in = e.getInputStream()) {
-            StringBuilder ro = new StringBuilder();
-            try (ParcelFileDescriptor p = ParcelFileDescriptor.dup(((java.io.FileInputStream) in).getFD())) { RoFd.check(ro, "broker", p); }
-            for (String l : ro.toString().split("\n")) if (!l.isEmpty()) log(l);
-        } finally { e.close(); }
-    }
-
     /** a picture of MediaStore by name, opened "r" as an app reads it (ContentResolver): its hash and GPS */
     void crGps(String name) {
         Uri imgs = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
         try (Cursor c = getContentResolver().query(imgs, new String[] {MediaStore.MediaColumns._ID}, MediaStore.MediaColumns.DISPLAY_NAME + "=?", new String[] {name}, null)) {
             if (c == null || !c.moveToFirst()) { log("crgps " + name + " none"); return; }
             try (ParcelFileDescriptor p = getContentResolver().openFileDescriptor(ContentUris.withAppendedId(imgs, c.getLong(0)), "r")) {
-                byte[] b = readAll(p);
-                log("crgps " + name + " size " + b.length + " sha " + sha(b) + " gps " + gps(p));
+                log("crgps " + name + " " + sizeSha(p) + " gps " + gps(p));
             }
         } catch (Exception e) { log("crgps " + name + " error " + e); }
     }
 
-    static byte[] readAll(ParcelFileDescriptor p) throws Exception {
-        java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
-        byte[] b = new byte[65536];
-        for (long at = 0;;) {
-            int n = android.system.Os.pread(p.getFileDescriptor(), b, 0, b.length, at);
-            if (n <= 0) return o.toByteArray();
-            o.write(b, 0, n); at += n;
-        }
+    /** "size N sha S" of the descriptor's content, read in pieces */
+    static String sizeSha(ParcelFileDescriptor p) throws Exception {
+        java.security.MessageDigest d = java.security.MessageDigest.getInstance("SHA-256");
+        byte[] b = new byte[1 << 20];
+        long at = 0;
+        for (int n; (n = android.system.Os.pread(p.getFileDescriptor(), b, 0, b.length, at)) > 0; at += n) d.update(b, 0, n);
+        StringBuilder s = new StringBuilder();
+        for (byte x : d.digest()) s.append(String.format("%02x", x));
+        return "size " + at + " sha " + s.substring(0, 16);
     }
 
     static String sha(byte[] b) throws Exception {

@@ -97,13 +97,13 @@ final class St {
                         p -> p.readInt() != 0 ? ParcelFileDescriptor.CREATOR.createFromParcel(p) : null);
                 long us = (System.nanoTime() - t0) / 1000;
                 try (ParcelFileDescriptor p = f) {
-                    byte[] b = Main.readAll(p);
+                    String sum = Main.sizeSha(p);
                     String gps = path.endsWith(".jpg") ? " gps " + Main.gps(p) : "";
                     StringBuilder ro = new StringBuilder();
                     boolean pass = RoFd.check(ro, "st", p);
                     for (String l : ro.toString().split("\n")) if (!l.isEmpty()) Main.log(l);
                     String view = ro.indexOf("property rdonly true") >= 0 ? "reader" : ro.indexOf(" copy true") >= 0 ? "copy" : "file";
-                    return "size " + b.length + " sha " + Main.sha(b) + gps + " readonly " + pass + " view " + view + " us " + us;
+                    return sum + gps + " readonly " + pass + " view " + view + " us " + us;
                 }
             }
             case "mkdir": return call(MKDIR, d -> { d.writeString(path); d.writeInt(0775); }, p -> "");

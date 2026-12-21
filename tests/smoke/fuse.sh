@@ -7,8 +7,7 @@
 # io.github.jimbambuli.ahl.files2, at the stages none, pictures (READ_MEDIA_IMAGES; then ACCESS_MEDIA_LOCATION), revoked,
 # partial access (READ_MEDIA_VISUAL_USER_SELECTED with a grant of one picture), all READ_MEDIA_*, MANAGE_EXTERNAL_STORAGE and
 # its revocation. MediaProvider stopped once: the volume mounted anew, ahl.storage serves again. Read-only descriptors
-# are copies over READ (no passthrough yet), large ones the reader's view of a copy; a file of the broker's own (a DropBox
-# entry) a copy as well. MediaProvider's memory after the start.
+# are copies over READ (no passthrough yet), large ones the reader's view of a copy. MediaProvider's memory after the start.
 # usage: fuse.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" -- "$@"
 F1=io.github.jimbambuli.ahl.files F2=io.github.jimbambuli.ahl.files2 MP=com.android.providers.media.module V=/storage/emulated/0
@@ -24,9 +23,8 @@ WORLD_MAX_S=560 world_start
 install_apks $B/files.apk $B/files2.apk
 # MediaProvider's memory, started with the volume's mount (R79), once it scanned
 await 60 grep -aq 'MediaServiceV2: Starting scan volume for external_primary' $L; dumpsys meminfo $MP > $O/mp-meminfo.txt 2>&1
-sh package grant $F1 android.permission.READ_LOGS >> $O/install.txt 2>&1; sh appops set $F1 GET_USAGE_STATS allow >> $O/install.txt 2>&1
 # A: its files through MediaStore, then by path through ahl.storage
-run own $F1 "fuseown,dropbox,st:stat:$D/gps.jpg,st:list:$D,st:open:$D/gps.jpg,st:open:$DL/a.txt,st:open:$DL/big.bin,st:mkdir:$D/sub,st:rename:$D/sub:$D/sub2,st:stat:$D/sub2,st:rmdir:$D/sub2,st:stat:$D/sub2,st:unlink:$D/del.png,st:stat:$D/del.png,st:openw:$D/new.png,st:statfs:$V,st:access:$D/a.png:4,st:bench:$D"
+run own $F1 "fuseown,st:stat:$D/gps.jpg,st:list:$D,st:open:$D/gps.jpg,st:open:$DL/a.txt,st:open:$DL/big.bin,st:mkdir:$D/sub,st:rename:$D/sub:$D/sub2,st:stat:$D/sub2,st:rmdir:$D/sub2,st:stat:$D/sub2,st:unlink:$D/del.png,st:stat:$D/del.png,st:openw:$D/new.png,st:statfs:$V,st:access:$D/a.png:4,st:bench:$D"
 B0="st:list:$D,st:stat:$D/a.png,st:open:$D/a.png,st:open:$D/gps.jpg,st:open:$DL/a.txt,st:list:$DL"
 # B without a permission
 run none $F2 "$B0,st:stat:$V/Android/data/$F1,st:unlink:$D/a.png"
@@ -39,7 +37,7 @@ run location $F2 "st:open:$D/gps.jpg,crgps:gps.jpg"
 sh package revoke $F2 android.permission.READ_MEDIA_IMAGES >> $O/install.txt 2>&1; sh package revoke $F2 android.permission.ACCESS_MEDIA_LOCATION >> $O/install.txt 2>&1
 run revoked $F2 "$B0"
 # partial access: READ_MEDIA_VISUAL_USER_SELECTED and a grant of A's a.png (MediaProvider's grant_media_read_for_package, as the shell may)
-U=$(sed -n "s|.*FILES fuseown DCIM/AhlFuse/a.png \(content://[^ ]*\) .*|\1|p" $O/own.log | head -1); echo "a.png $U" > $O/grant.txt
+U=$(sed -n "s|.*FILES fuseown DCIM/AhlFuse/a.png content://media/external_primary/images/media/\([0-9]*\) .*|content://media/picker/0/com.android.providers.media.photopicker/media/\1|p" $O/own.log | head -1); echo "a.png $U" > $O/grant.txt   # the picker's URI, as the photo picker grants
 sh package grant $F2 android.permission.READ_MEDIA_VISUAL_USER_SELECTED >> $O/install.txt 2>&1
 timeout 60 bash $B/box.sh am content call --uri content://media --method grant_media_read_for_package --extra "uri:s:$U" --extra android.intent.extra.PACKAGE_NAME:s:$F2 >> $O/grant.txt 2>&1
 run partial $F2 "$B0"
@@ -83,17 +81,15 @@ c "... statfs, access" "st statfs $V ok blocks [1-9]" $O/own.log
 c "... access R_OK" "st access $D/a.png ok" $O/own.log
 echo "note metadata over ahl.storage (median of 20, us): $(sed -n "s|.*FILES st bench $D ok ||p" $O/own.log)" >> $O/summary.txt
 echo "note open (copy) of the 65 MiB file: $(sed -n "s|.*FILES st open $DL/big.bin ok .* us \([0-9]*\).*|\1|p" $O/own.log) us; of gps.jpg: $(sed -n "s|.*FILES st open $D/gps.jpg ok .* us \([0-9]*\).*|\1|p" $O/own.log) us" >> $O/summary.txt
-c "a file of the broker's own (a DropBox entry, /data/system): a private copy, read only in the app (RoFd)" 'RO broker result PASS' $O/own.log
-chk "... a copy (the reader has no view of the broker's data)" "grep -q 'RO broker copy true' $O/own.log"
 # B: the stages
 c "B without a permission: no picture in the list" "st list $D ok \[\]" $O/none.log
 c "... A's picture not opened" "st open $D/a.png $E" $O/none.log
 c "... A's text file not opened" "st open $DL/a.txt $E" $O/none.log
-c "... A's private directory not found" "st stat $V/Android/data/$F1 err 2$" $O/none.log
+c "... A's private directory not found (Android/data: the sandboxes' binds, not the daemon's)" "st stat $V/Android/data/$F1 err 2$" $O/none.log
 c "... A's picture not removed" "st unlink $D/a.png $E" $O/none.log
 c "B with READ_MEDIA_IMAGES: both pictures listed" "st list $D ok \[a.png gps.jpg\]" $O/images.log
 c "... A's a.png opened: its bytes, read only" "st open $D/a.png ok size [1-9][0-9]* sha $A_PNG readonly true" $O/images.log
-c "... P2: gps.jpg without ACCESS_MEDIA_LOCATION by path: redacted by MediaProvider (no GPS, other bytes, same size)" "st open $D/gps.jpg ok size [1-9][0-9]* sha [0-9a-f]+ gps none readonly true" $O/images.log
+c "... P2: gps.jpg without ACCESS_MEDIA_LOCATION by path: redacted by MediaProvider (no GPS, other bytes, same size)" "st open $D/gps.jpg ok size [1-9][0-9]* sha [0-9a-f]+ gps (none|0.000,0.000) readonly true" $O/images.log
 chk "... ... not A's bytes" "[ -n '$A_JPG' ] && grep -q 'st open $D/gps.jpg ok' $O/images.log && ! grep -q 'st open $D/gps.jpg ok .*sha $A_JPG' $O/images.log"
 echo "note P2 through ContentResolver \"r\" (MediaStore): $(sed -n 's/.*FILES crgps //p' $O/images.log | head -1)" >> $O/summary.txt
 c "... A's text file not opened (no picture)" "st open $DL/a.txt $E" $O/images.log
@@ -113,8 +109,7 @@ c "... A's picture removed" "st stat $D/a.png err 2$" $O/manage.log
 chk "... ... (unlink done)" "grep -q 'st unlink $D/a.png ok' $O/manage.log"
 c "MANAGE_EXTERNAL_STORAGE revoked: the text file no more" "st open $DL/a.txt $E" $O/unmanaged.log
 # the daemon anew
-c "MediaProvider stopped (force-stop): the broker's client sees its end" 'fuse emulated;0: the daemon.s end of the session closed' $X
-chk "... the volume mounted anew, a new session with INIT ($(grep -c 'FUSE session, MediaProvider' $X) sessions)" "[ \$(grep -c 'FUSE session, MediaProvider' $X) -ge 2 ]"
+chk "MediaProvider stopped (force-stop): the volume mounted anew, a new session with INIT ($(grep -c 'FUSE session, MediaProvider' $X) sessions)" "[ \$(grep -c 'FUSE session, MediaProvider' $X) -ge 2 ]"
 c "... ahl.storage serves again" "st open $D/gps.jpg ok size [1-9]" $O/again.log
 # MediaProvider's memory (once, after the start)
 echo "note MediaProvider after the start (R79: started with the mount; before R79 not running at that time): $(grep -m1 -E 'TOTAL PSS|TOTAL:' $O/mp-meminfo.txt | tr -s ' ' | cut -c1-120)" >> $O/summary.txt

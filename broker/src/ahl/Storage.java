@@ -134,6 +134,10 @@ final class Storage extends ahl.storage.IStorage.Stub {
                 r.add(s);
             }
         }
+        // apps' own directories: on a device vold's binds, not the daemon's; each app's sandbox has its own (AHL 8.3 §15)
+        if (r.size() >= 3 && r.get(1).equalsIgnoreCase("Android") && (r.get(2).equalsIgnoreCase("data") || r.get(2).equalsIgnoreCase("obb"))) {
+            throw new Fuse.Errno(OsConstants.ENOENT);
+        }
         return r;
     }
 
