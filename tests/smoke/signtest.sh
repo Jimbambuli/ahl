@@ -43,6 +43,8 @@ A=$(apk); cp $SA/st_key.apk $A; again 5; chk "another signer's APK: refused and 
 $CLI --install $SA/st.apk > /dev/null 2>&1; A=$(apk); W=$(readlink -f $AHL_HOME)
 paths=/data/app/${A#$REG/}:/data/system/packages.xml:$W/reg/${A#$REG/}:$W/broker/system/packages.xml:$W/run/seed
 real() { sha256sum $A $AHL_HOME/broker/system/packages.xml 2> /dev/null; ls $REG $AHL_HOME/broker/system; }
+# (PackageManager writes packages.xml 10 s after the install's change: wait until it has kept still for 12 s)
+q=0; h=; for i in $(seq 90); do c=$(sha256sum $AHL_HOME/broker/system/packages.xml); [ "$c" = "$h" ] && q=$((q + 1)) || q=0; h=$c; [ $q -ge 12 ] && break; sleep 1; done
 sum=$(real); n=$(new $L); $CLI $P -- --es cmd write --es paths $paths > /dev/null 2>&1; swait $L $n 'write done' 20
 since $L $n | grep -a 'ST write' > $O/write.txt
 chk "an app writes neither the installed APK nor the package records" '[ $(grep -c "ST write .* no no no no$" $O/write.txt) -ge 5 ] && [ "$sum" = "$(real)" ]'
