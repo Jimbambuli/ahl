@@ -242,7 +242,14 @@
     <string name="devices_all_features">所有功能</string>
     <!-- the page Display (DisplayPage) -->
     <string name="display_dark_theme">深色主题</string>
-    <string name="display_dark_theme_hint">跟随桌面的浅色或深色样式。在此处的更改在桌面样式改变或 AHL 重新启动之前有效。</string>
+    <string name="display_dark_theme_hint">跟随桌面的浅色或深色样式及缩放比例。在 Android 页面中的设置会保留，重启 AHL 后也一样，直到桌面发生变化。</string>
+    <string name="display_theme_dark">深色</string>
+    <string name="display_theme_light">浅色</string>
+    <string name="display_theme_desktop">%1$s，来自桌面</string>
+    <string name="display_theme_own">%1$s，已在 Android 中设置（桌面：%2$s）</string>
+    <string name="display_density_plain">%1$d dpi</string>
+    <string name="display_density_desktop">%1$d dpi，来自桌面（缩放 %2$s）</string>
+    <string name="display_density_own">%1$d dpi，已在 Android 中设置（桌面：%2$d dpi）</string>
     <string name="display_text_size">文字和显示大小</string>
     <string name="display_display">显示</string>
     <string name="bar_all_apps">所有应用的窗口栏</string>

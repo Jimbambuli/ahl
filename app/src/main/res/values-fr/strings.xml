@@ -246,7 +246,14 @@
     <string name="devices_all_features">Toutes les fonctionnalités</string>
     <!-- the page Display (DisplayPage) -->
     <string name="display_dark_theme">Thème sombre</string>
-    <string name="display_dark_theme_hint">Suit le style clair ou sombre du bureau. Une modification ici s\'applique jusqu\'à ce que le style du bureau change ou qu\'AHL redémarre.</string>
+    <string name="display_dark_theme_hint">Suit le style clair ou sombre et l\'échelle du bureau. Ce que vous réglez dans les pages d\'Android reste, même après un redémarrage d\'AHL, jusqu\'à ce que le bureau change.</string>
+    <string name="display_theme_dark">Sombre</string>
+    <string name="display_theme_light">Clair</string>
+    <string name="display_theme_desktop">%1$s, du bureau</string>
+    <string name="display_theme_own">%1$s, réglé dans Android (bureau : %2$s)</string>
+    <string name="display_density_plain">%1$d dpi</string>
+    <string name="display_density_desktop">%1$d dpi, du bureau (échelle %2$s)</string>
+    <string name="display_density_own">%1$d dpi, réglé dans Android (bureau : %2$d dpi)</string>
     <string name="display_text_size">Taille du texte et de l\'affichage</string>
     <string name="display_display">Affichage</string>
     <string name="bar_all_apps">Barre de fenêtre de toutes les applis</string>

@@ -248,7 +248,14 @@
     <string name="devices_all_features">Všechny funkce</string>
     <!-- the page Display (DisplayPage) -->
     <string name="display_dark_theme">Tmavý motiv</string>
-    <string name="display_dark_theme_hint">Řídí se světlým nebo tmavým stylem pracovní plochy. Změna zde platí, dokud se nezmění styl pracovní plochy nebo dokud se AHL znovu nespustí.</string>
+    <string name="display_dark_theme_hint">Řídí se světlým nebo tmavým stylem a měřítkem plochy. Co nastavíte na stránkách Androidu, zůstane i po restartu AHL, dokud se plocha nezmění.</string>
+    <string name="display_theme_dark">Tmavý</string>
+    <string name="display_theme_light">Světlý</string>
+    <string name="display_theme_desktop">%1$s, z plochy</string>
+    <string name="display_theme_own">%1$s, nastaveno v Androidu (plocha: %2$s)</string>
+    <string name="display_density_plain">%1$d dpi</string>
+    <string name="display_density_desktop">%1$d dpi, z plochy (měřítko %2$s)</string>
+    <string name="display_density_own">%1$d dpi, nastaveno v Androidu (plocha: %2$d dpi)</string>
     <string name="display_text_size">Velikost textu a zobrazení</string>
     <string name="display_display">Displej</string>
     <string name="bar_all_apps">Lišta okna všech aplikací</string>

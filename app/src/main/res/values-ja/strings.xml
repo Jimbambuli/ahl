@@ -242,7 +242,14 @@
     <string name="devices_all_features">すべての機能</string>
     <!-- the page Display (DisplayPage) -->
     <string name="display_dark_theme">ダークテーマ</string>
-    <string name="display_dark_theme_hint">デスクトップのライト / ダークのスタイルに従います。ここでの変更は、デスクトップのスタイルが変わるか AHL が再起動するまで有効です。</string>
+    <string name="display_dark_theme_hint">デスクトップの明暗スタイルとスケールに従います。Android のページで設定した内容は、AHL を再起動しても、デスクトップが変わるまで保持されます。</string>
+    <string name="display_theme_dark">ダーク</string>
+    <string name="display_theme_light">ライト</string>
+    <string name="display_theme_desktop">%1$s（デスクトップから）</string>
+    <string name="display_theme_own">%1$s（Android で設定、デスクトップ: %2$s）</string>
+    <string name="display_density_plain">%1$d dpi</string>
+    <string name="display_density_desktop">%1$d dpi（デスクトップから、スケール %2$s）</string>
+    <string name="display_density_own">%1$d dpi（Android で設定、デスクトップ: %2$d dpi）</string>
     <string name="display_text_size">テキストと表示のサイズ</string>
     <string name="display_display">ディスプレイ</string>
     <string name="bar_all_apps">すべてのアプリのウィンドウバー</string>

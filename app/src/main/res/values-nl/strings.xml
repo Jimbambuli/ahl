@@ -244,7 +244,14 @@
     <string name="devices_all_features">Alle functies</string>
     <!-- the page Display (DisplayPage) -->
     <string name="display_dark_theme">Donker thema</string>
-    <string name="display_dark_theme_hint">Volgt de lichte of donkere stijl van het bureaublad. Een wijziging hier geldt totdat de stijl van het bureaublad verandert of AHL opnieuw start.</string>
+    <string name="display_dark_theme_hint">Volgt de lichte of donkere stijl en de schaal van het bureaublad. Wat je op de pagina\'s van Android instelt, blijft ook na een herstart van AHL gelden, tot het bureaublad verandert.</string>
+    <string name="display_theme_dark">Donker</string>
+    <string name="display_theme_light">Licht</string>
+    <string name="display_theme_desktop">%1$s, van het bureaublad</string>
+    <string name="display_theme_own">%1$s, ingesteld in Android (bureaublad: %2$s)</string>
+    <string name="display_density_plain">%1$d dpi</string>
+    <string name="display_density_desktop">%1$d dpi, van het bureaublad (schaal %2$s)</string>
+    <string name="display_density_own">%1$d dpi, ingesteld in Android (bureaublad: %2$d dpi)</string>
     <string name="display_text_size">Tekst- en weergavegrootte</string>
     <string name="display_display">Scherm</string>
     <string name="bar_all_apps">Vensterbalk van alle apps</string>

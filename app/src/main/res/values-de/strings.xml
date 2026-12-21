@@ -244,7 +244,14 @@
     <string name="devices_all_features">Alle Funktionen</string>
     <!-- the page Display (DisplayPage) -->
     <string name="display_dark_theme">Dunkles Design</string>
-    <string name="display_dark_theme_hint">Folgt dem hellen oder dunklen Stil des Desktops. Eine Änderung hier gilt, bis sich der Stil des Desktops ändert oder AHL neu startet.</string>
+    <string name="display_dark_theme_hint">Folgt dem hellen oder dunklen Stil und dem Massstab des Desktops. Eine Einstellung auf den Seiten von Android bleibt auch nach einem Neustart von AHL, bis der Desktop sich ändert.</string>
+    <string name="display_theme_dark">Dunkel</string>
+    <string name="display_theme_light">Hell</string>
+    <string name="display_theme_desktop">%1$s, vom Desktop</string>
+    <string name="display_theme_own">%1$s, in Android eingestellt (Desktop: %2$s)</string>
+    <string name="display_density_plain">%1$d dpi</string>
+    <string name="display_density_desktop">%1$d dpi, vom Desktop (Massstab %2$s)</string>
+    <string name="display_density_own">%1$d dpi, in Android eingestellt (Desktop: %2$d dpi)</string>
     <string name="display_text_size">Text- und Anzeigegrösse</string>
     <string name="display_display">Anzeige</string>
     <string name="bar_all_apps">Fensterleiste aller Apps</string>

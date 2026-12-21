@@ -247,7 +247,14 @@
     <string name="devices_all_features">All features</string>
     <!-- the page Display (DisplayPage) -->
     <string name="display_dark_theme">Dark theme</string>
-    <string name="display_dark_theme_hint">Follows the desktop\'s light or dark style. A change here applies until the desktop\'s style changes or AHL starts again.</string>
+    <string name="display_dark_theme_hint">Follows the desktop\'s light or dark style and its scale. What you set on Android\'s pages stays, also after AHL starts again, until the desktop changes it.</string>
+    <string name="display_theme_dark">Dark</string>
+    <string name="display_theme_light">Light</string>
+    <string name="display_theme_desktop">%1$s, from the desktop</string>
+    <string name="display_theme_own">%1$s, set in Android (the desktop: %2$s)</string>
+    <string name="display_density_plain">%1$d dpi</string>
+    <string name="display_density_desktop">%1$d dpi, from the desktop (scale %2$s)</string>
+    <string name="display_density_own">%1$d dpi, set in Android (the desktop: %2$d dpi)</string>
     <string name="display_text_size">Text and display size</string>
     <string name="display_display">Display</string>
     <string name="bar_all_apps">Window bar of all apps</string>

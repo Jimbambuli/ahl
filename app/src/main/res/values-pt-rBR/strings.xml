@@ -246,7 +246,14 @@
     <string name="devices_all_features">Todos os recursos</string>
     <!-- the page Display (DisplayPage) -->
     <string name="display_dark_theme">Tema escuro</string>
-    <string name="display_dark_theme_hint">Segue o estilo claro ou escuro da área de trabalho. Uma alteração aqui vale até o estilo da área de trabalho mudar ou o AHL iniciar novamente.</string>
+    <string name="display_dark_theme_hint">Segue o estilo claro ou escuro e a escala da área de trabalho. O que você define nas páginas do Android permanece, mesmo após reiniciar o AHL, até a área de trabalho mudar.</string>
+    <string name="display_theme_dark">Escuro</string>
+    <string name="display_theme_light">Claro</string>
+    <string name="display_theme_desktop">%1$s, da área de trabalho</string>
+    <string name="display_theme_own">%1$s, definido no Android (área de trabalho: %2$s)</string>
+    <string name="display_density_plain">%1$d dpi</string>
+    <string name="display_density_desktop">%1$d dpi, da área de trabalho (escala %2$s)</string>
+    <string name="display_density_own">%1$d dpi, definido no Android (área de trabalho: %2$d dpi)</string>
     <string name="display_text_size">Tamanho do texto e da tela</string>
     <string name="display_display">Tela</string>
     <string name="bar_all_apps">Barra da janela de todos os apps</string>
