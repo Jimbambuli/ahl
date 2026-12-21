@@ -485,7 +485,8 @@ if [ "$role" = appzygote ]; then
 fi
 # box.sh am [cmd] COMMAND...   the shell client (ahl.Shell, AHL draft 7.2 §4): app_process64 of the device world with
 # broker.dex, in a sandbox of its own with the device's layout as a native service has it (/system, /vendor, /apex, the
-# linker configuration, the property area read only, logd), uid 2000 (in a Flatpak as libahl_d_appzygote reports it:
+# linker configuration, the property area read only, logd, the property service's socket of the shell: ahl_property_area
+# checks what it sets by AOSP's policy for the domain shell, owner's decision of 21.12.2026), uid 2000 (in a Flatpak as libahl_d_appzygote reports it:
 # the portal maps no uid), no network, nothing of the user. Its /data is the directory AHL_SHELL (layout.sh), where the broker puts the
 # shell's socket (ahl.Broker: /data/broker.sock), the client's service manager at /dev/socket/rpc_servicemanager as for
 # every process of the world (libbinder without kernel binder). Standard input and output and the
@@ -506,6 +507,7 @@ if [ "$role" = am ]; then
     if [ -n "$FP" ]; then
       fs=(--sandbox --watch-bus --no-network --forward-fd=200 $(ahl_expose $SH) "${wpf[@]}" $(ahl_expose -ro $P))
       [ -S $LW/logdw ] && fs+=($(ahl_expose $LW))   # logd's socket in a view of its own (role hal)
+      [ -S $DW/socket/property_service_shell ] && { [ $SH/property_service -ef $DW/socket/property_service_shell ] || ln -fL $DW/socket/property_service_shell $SH/property_service; }
       for v in $(compgen -e | grep '^AHL_'); do fs+=("--env=$v=${!v}"); done
       exec $B/spawn - - --retry flatpak-spawn "${fs[@]}" /bin/bash $B/box.sh am-in "${ARGS[@]}"
     fi
@@ -513,13 +515,14 @@ if [ "$role" = am ]; then
     exec bwrap --die-with-parent --unshare-all --cap-drop ALL --unshare-user --uid 2000 --gid 2000 \
       --ro-bind $DV/system /system --ro-bind $DV/vendor /vendor --ro-bind $DV/apex /apex --ro-bind $WP/linkerconfig /linkerconfig \
       --proc /proc --dev /dev --dev-bind /dev/null /dev/hwbinder --ro-bind $P /dev/__properties__ "${acb[@]}" \
-      --bind-try $DW/socket/logdw /dev/socket/logdw --ro-bind $B $B --bind $SH /data --bind $SH/broker.sock /dev/socket/rpc_servicemanager \
+      --bind-try $DW/socket/logdw /dev/socket/logdw --bind-try $DW/socket/property_service_shell /dev/socket/property_service --ro-bind $B $B --bind $SH /data --bind $SH/broker.sock /dev/socket/rpc_servicemanager \
       --symlink /system/bin /bin --chdir / --clearenv --setenv PATH $DP "${ne[@]}" "${cl[@]}"
   fi
   echo >&200; exec 200>&-   # it began (spawn --retry)
   ln -sfn $DV/system /system; ln -sfn $DV/vendor /vendor; ln -sfn $DV/apex /apex; ln -sfn $WP/linkerconfig /linkerconfig
   ln -sfn $P /dev/__properties__; ln -sfn /dev/null /dev/hwbinder; ln -sfn $SH /data; acl
   mkdir -p /dev/socket; ln -sfn /data/broker.sock /dev/socket/rpc_servicemanager; [ -S $LW/logdw ] && ln -sfn $LW/logdw /dev/socket/logdw
+  [ -S /data/property_service ] && ln -sfn /data/property_service /dev/socket/property_service
   ln -sfn /system/bin /bin; cd /; exec env -i PATH=$DP "${ie[@]}" "${se[@]}" LD_PRELOAD=/system/lib64/libahl_d_appzygote.so AHL_UID=2000 "${cl[@]}"
 fi
 echo "box.sh: role?" >&2; exit 2

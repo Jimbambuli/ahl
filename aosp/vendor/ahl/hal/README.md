@@ -529,6 +529,19 @@ locked". BiometricPrompt with the device credential has the credential's view in
 token for the operation, as SystemUI's CredentialInteractor). Settings sets, changes and removes the lock as on a device
 (AHL Settings: Privacy, Screen lock). Test: part lock.
 
+The desktop is the key (round R63, owner's decision of 21.12.2026: no PIN of Android, no login of its own, and still keys
+bound to the lock and passkeys): when user 0 has no screen lock at a world's start, the broker sets one (`ahl.DesktopKey`),
+a password nobody types: the HMAC-SHA256 of a random salt of the world (`/data/system/ahl_desktop_key`) under the secret the
+desktop's keyring keeps for AHL, which xdg-desktop-portal's Secret portal hands out (KDE: ksecretd, GNOME: gnome-keyring; no
+Flatpak permission). At each start the broker verifies it without a prompt (CE storage, keystore's keys, gatekeeper's token
+for keys with a time). The keyguard locks as Android's display sleeps (the desktop locked or idle, `ahl.DesktopIdle`; as
+KeyguardViewMediator locks when a device sleeps); when the display wakes and the desktop is not locked the broker verifies
+the key again and tells the keyguard; while the desktop is locked nothing is verified. The keyguard asks the broker before it
+would show a prompt; BiometricPrompt's view of the device credential asks the user's fingerprint at the desktop's reader
+(FingerprintManager, fprintd) and the broker then gives gatekeeper's token for the operation. A lock the user set (before,
+or later in Settings: LockSettingsService's protector changed) stays the user's: Android's prompt, as above, also when the
+display wakes locked.
+
 Named deviations and limits:
 
 - No trusted environment (AHL 8.3 §8, keystore): the gatekeeper is software in a process of the world, its password key is
@@ -536,8 +549,14 @@ Named deviations and limits:
   the credential's handle and the keys' blobs are files of the world's data, which only the user's account reads. No Weaver
   (AOSP's path without it), no file-based encryption: CE storage is locked and unlocked as AOSP's state, its files are not
   encrypted.
-- The keyguard shows only from the world's start until the credential is confirmed: the desktop's lock (its screen saver,
-  the machine's sleep) does not lock Android again, and the fingerprint is no way to unlock (after a start AOSP asks for the
-  credential first). Open question to the owner (round R61). ActivityTaskManager's lock screen is not set: the prompt is a
-  window of the desktop, no lock screen over Android's tasks.
+- ActivityTaskManager's lock screen is not set: the prompt is a window of the desktop, no lock screen over Android's tasks;
+  while locked, the windows of running apps stay as they are (keys bound to the unlocked device refuse).
+- The desktop's key is only as strong as the desktop's lock and keyring. Without the keyring's secret (no portal, the keyring
+  reset, another desktop with another keyring) a world locked with it stays locked: nobody knows the key (no prompt is
+  shown, a start ends with "the device is locked").
+- Settings asks for the current lock before it changes it: the desktop's key cannot be typed there (open question to the
+  owner, round R63). A world whose lock was removed gets the desktop's key again at its next start.
+- BiometricPrompt with the device credential and the desktop's key needs the desktop's fingerprint reader; without one the
+  dialog says so and only Cancel ends it: the desktop's password is no way to confirm it (no portal for it, polkit needs files
+  of the host; open question to the owner, round R63).
 

@@ -219,6 +219,7 @@ step ready              :3107-3474 lock settings ready, boot phases 480-600, Per
 step boot               the first idle of the home activity (ActivityTaskSupervisor.checkFinishBootingLocked): stand-in, no home app
 step desktopidle        AHL: Android's display follows the desktop session (logind IdleHint/LockedHint/PrepareForSleep, org.freedesktop.ScreenSaver)
 #                       and keeps it awake while Android keeps its display on (portal Inhibit, org.freedesktop.ScreenSaver.Inhibit): ahl.DesktopIdle
+step desktopkey         AHL: the desktop is the key of the screen lock: the Secret portal's secret, the lock set once, verified at the start and when the desktop unlocks
 step desktopstate       AHL: the desktop's time zone (timedated), dark theme (Settings portal color-scheme) and language, set through
 #                       TimeManager, UiModeManager and updatePersistentConfiguration as Settings sets them: ahl.DesktopState
 step desktopnotify      AHL: what SystemUI shows of NotificationManagerService and StatusBarManagerService, on the desktop (AHL 8.3 §7, §8):

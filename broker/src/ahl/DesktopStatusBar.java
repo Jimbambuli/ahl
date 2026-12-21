@@ -145,6 +145,7 @@ final class DesktopStatusBar extends com.android.internal.statusbar.IStatusBar.S
             x.putString("opPackageName", opPackageName);
             x.putLong("requestId", requestId);
             x.putParcelable("statusbar", promptBar);
+            x.putParcelable("desktopKey", DesktopKey.forPrompt(userId));   // the credential is the desktop's key: confirmed through it
             android.content.Intent i = new android.content.Intent().setComponent(PROMPT)
                     .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK).putExtras(x);
             int appUid = -1;

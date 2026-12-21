@@ -20,8 +20,8 @@
 // kernel has no SELinux here, so no getpeercon): a named deviation from init, which asks the kernel. The processes of the
 // world's own sandbox (its mount namespace: init's role in device-world.sh, the broker as system_server and as init's
 // service manager ahl.Hals, which sets init.svc.*) set the others unchecked, as before: a named deviation. The world's own
-// sandbox and the native services' sandboxes reach this socket; the system's packages another one (below), other apps and
-// the shell none.
+// sandbox and the native services' sandboxes reach this socket; the system's packages another one (below), the shell a third
+// one (below), other apps none.
 // The sandbox of the system's packages (box.sh appzygote: one for all of them, their processes under one kernel uid) has
 // the socket /dev/socket/PROP_SERVICE_NAME_apps at its /dev/socket/PROP_SERVICE_NAME (owner's decisions P1 of 18.12.2026
 // and 20.12.2026: the phone process, AOSP's TeleService of the uid radio, and the uid system's apps, Settings, set
@@ -31,6 +31,9 @@
 // this process sees it, the same pid namespace), and the broker names one for the uids radio (user=radio domain=radio)
 // and system (user=system seinfo=platform domain=system_app) alone; every other uid of that sandbox is refused, whatever the policy would let its domain set. Then init's
 // checks as above, on that context.
+// The shell's sandbox (box.sh am: every process in it is the shell, uid 2000) has the socket /dev/socket/PROP_SERVICE_NAME_shell
+// at its /dev/socket/PROP_SERVICE_NAME (owner's decision of 21.12.2026): its senders have the context seapp_contexts gives
+// the shell (user=shell domain=shell), and init's checks as above decide (AOSP's policy: debug.*, log.tag.* ...).
 // sys.powerctl (PowerManagerService.lowLevelShutdown/lowLevelReboot, at the end of ShutdownThread) is init's shutdown: the
 // property service sets it, answers and ends; the init role (broker/device-world.sh) then ends the world.
 #include <dirent.h>
@@ -324,6 +327,9 @@ int32_t makeViews(const std::string& dir, const std::vector<std::string>& domain
     return 0;
 }
 
+constexpr uid_t kShellUid = 2000;
+constexpr const char* kShellContext = "u:r:shell:s0";
+
 // A socket listening at path, -1 if it cannot be made
 int32_t listenAt(const std::string& path) {
     const int32_t s = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
@@ -342,13 +348,14 @@ int32_t listenAt(const std::string& path) {
 
 int32_t serve(const std::string& path, const std::string& trie) {
     const auto* info = reinterpret_cast<const android::properties::PropertyInfoArea*>(trie.data());
-    const int32_t s = listenAt(path), a = listenAt(path + "_apps");   // the system's packages' (above)
-    if (s < 0 || a < 0) return fail("cannot listen on " + path);
+    // the system's packages' and the shell's (above)
+    const int32_t s = listenAt(path), a = listenAt(path + "_apps"), sh = listenAt(path + "_shell");
+    if (s < 0 || a < 0 || sh < 0) return fail("cannot listen on " + path);
     for (;;) {
-        pollfd p[2] = {{s, POLLIN, 0}, {a, POLLIN, 0}};
-        if (TEMP_FAILURE_RETRY(poll(p, 2, -1)) <= 0) continue;
-        const bool apps = (p[0].revents & POLLIN) == 0;
-        const int32_t c = TEMP_FAILURE_RETRY(accept4(apps ? a : s, nullptr, nullptr, SOCK_CLOEXEC));
+        pollfd p[3] = {{s, POLLIN, 0}, {a, POLLIN, 0}, {sh, POLLIN, 0}};
+        if (TEMP_FAILURE_RETRY(poll(p, 3, -1)) <= 0) continue;
+        const bool shell = (p[2].revents & POLLIN) != 0, apps = !shell && (p[0].revents & POLLIN) == 0;
+        const int32_t c = TEMP_FAILURE_RETRY(accept4(shell ? sh : apps ? a : s, nullptr, nullptr, SOCK_CLOEXEC));
         if (c < 0) continue;
         uint32_t cmd = 0, result = PROP_ERROR_INVALID_CMD;
         std::string name, value;
@@ -356,7 +363,13 @@ int32_t serve(const std::string& path, const std::string& trie) {
             ucred cr{};
             bool own = false;
             int64_t uid = -1;
-            const std::string source = apps ? appContext(c, &cr, &uid) : sourceContext(c, &cr, &own);
+            std::string source;
+            if (shell) {
+                socklen_t n = sizeof(cr);
+                getsockopt(c, SOL_SOCKET, SO_PEERCRED, &cr, &n);
+                cr.uid = kShellUid;   // its logs name the Android uid, not the sandbox' kernel uid
+                source = kShellContext;
+            } else source = apps ? appContext(c, &cr, &uid) : sourceContext(c, &cr, &own);
             if (apps && source.empty()) {
                 std::cerr << "ahl_property_area: permission denied to set '" << name << "' from uid " << uid << " pid " << cr.pid
                           << " of the system's packages: only the processes of the uids radio and system set properties" << std::endl;

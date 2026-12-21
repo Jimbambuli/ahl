@@ -315,7 +315,8 @@ chk "started again, maximized (${WM}x$HM, the desktop's size): the game scaled i
 chk "started again: the size it had (${W4}x$H4 of ${WL}x$HL), across" "[ '$W4' = '$WL' ] && [ '$H4' = '$HL' ] && [ '$W4' -gt '$H4' ]"
 chk "... as the game's own size from the start, not scaled: its view ${GV2} is the window below the caption, no size compatibility scale" "[ '$GV2' = '${W4}x$((H4 - ${CAP:-0}))' ] && ! grep -qE 'mSizeCompatScale=[0-9.]+ mSizeCompatBounds' $O/activities-again.txt"
 read -r PX1 PY1 _ _ < <(geo 1); read -r PX2 PY2 _ _ < <(geo 2)
-[ $C = kwin ] && chk "under KDE its place as well (xdg-session-management): closed at ${PX1:-?},${PY1:-?}, again at ${PX2:-?},${PY2:-?}" "grep -qE 'hwc3-wayland: task $T2: window \"main\" of .*session of the desktop' $L && [ -n '$PX2' ] && [ '$PX1' = '$PX2' ] && [ '$PY1' = '$PY2' ]"
+# (KWin restored it: its session and the window told restored, not a place that happens to be the centre KWin places at)
+[ $C = kwin ] && chk "under KDE its place as well (xdg-session-management, restored by KWin): closed at ${PX1:-?},${PY1:-?}, again at ${PX2:-?},${PY2:-?}" "grep -qE 'hwc3-wayland: task $T2: window \"main\" of .*session of the desktop' $L && grep -q 'hwc3-wayland: task $T2: the desktop puts its window where the app.s was' $L && [ -n '$PX2' ] && [ '$PX1' = '$PX2' ] && [ '$PY1' = '$PY2' ]"
 [ $C = mutter ] && chk "under GNOME no session of the desktop is asked for (Mutter restores more than the place)" "! grep -q 'session of the desktop' $L && ! grep -q 'desktop tasks: session ' $O/broker.log"
 chk "phone mode: a portrait window (${W5}x$H5), the app sees a phone's screen ($(tail -1 $O/phone-config.txt))" "[ -n '$H5' ] && [ '$H5' -gt '$W5' ] && grep -qE 'sw (3[0-9][0-9]|4[0-4][0-9]) ' $O/phone-config.txt"
 chk "tablet mode: a landscape window (${W6}x$H6), the app sees a tablet's screen ($(tail -1 $O/tablet-config.txt))" "[ -n '$W6' ] && [ '$W6' -gt '$H6' ] && grep -qE 'sw ([6-9][0-9][0-9]) ' $O/tablet-config.txt"

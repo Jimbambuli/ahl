@@ -480,6 +480,8 @@ final class SystemServices {
         // AHL: Android's display follows the desktop session (idle, screen saver, locked, the machine's sleep), PowerManagerService's
         // goToSleep and wakeUp; while Android keeps its display on, the desktop does not go idle
         steps.put("desktopidle", () -> DesktopIdle.start(ctx));
+        // AHL: the desktop is the key of Android's screen lock (the Secret portal's secret; owner's decision of 21.12.2026)
+        steps.put("desktopkey", () -> DesktopKey.start(ctx));
         // AHL: the desktop's time zone, dark theme and language, set as a device's user sets them in Settings
         steps.put("desktopstate", () -> DesktopState.start(ctx));
         // AHL: SystemUI's notification listener and status bar, with the desktop's notification service as their surface

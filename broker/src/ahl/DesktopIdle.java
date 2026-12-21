@@ -33,8 +33,8 @@ import java.util.concurrent.TimeUnit;
  * desktop does not go idle either: an inhibitor of the desktop's idle through xdg-desktop-portal's Inhibit (in Flatpak, and
  * natively where the desktop has no org.freedesktop.ScreenSaver, as GNOME) or org.freedesktop.ScreenSaver.Inhibit (natively),
  * ended when the policy is SCREEN_TIMEOUT_ACTIVE again.
- * The desktop's lock screen is Android's: Android's keyguard (AhlDesktopFiles' DesktopKeyguard) shows only while a secured
- * user is locked, from the world's start until the credential is confirmed (BOOT_COMPLETED comes after it); otherwise, as
+ * Android's keyguard (AhlDesktopFiles' DesktopKeyguard) locks as the display goes to sleep, while the user has a screen lock;
+ * the desktop's key (ahl.DesktopKey) unlocks it when the display wakes and the desktop is not locked. As
  * with the lock screen "None", the user is present whenever the display wakes, as SystemUI's KeyguardViewMediator has it for that setting
  * (maybeSendUserPresentBroadcast): ACTION_USER_PRESENT with its flags and options to the current user's profiles and
  * LockSettingsService's userPresent, at each wake of the display (the desktop unlocked, its screen saver ended, the user back
@@ -182,11 +182,12 @@ final class DesktopIdle {
         if (machineSleep instanceof Boolean) sleeping = (Boolean) machineSleep;
         boolean away = idle || locked || saver || sleeping;
         String state = "idle=" + idle + " locked=" + locked + " screensaver=" + saver + " sleep=" + sleeping;
-        if (away == asleep) { D.log("broker: desktop idle: " + from + ": " + state); return; }
+        if (away == asleep) { D.log("broker: desktop idle: " + from + ": " + state); DesktopKey.desktop(locked || saver || sleeping, false); return; }
         asleep = away;
         D.log("broker: desktop idle: " + from + ": " + state + ": display " + (away ? "to sleep" : "awake"));
         if (away) power.goToSleep(SystemClock.uptimeMillis(), PowerManager.GO_TO_SLEEP_REASON_APPLICATION, PowerManager.GO_TO_SLEEP_FLAG_NO_DOZE);
         else power.wakeUp(SystemClock.uptimeMillis(), PowerManager.WAKE_REASON_APPLICATION, "ahl: desktop session active");
+        DesktopKey.desktop(locked || saver || sleeping, !away);   // the keyguard locks as the display sleeps; awake, the desktop's key unlocks
         if (!away) userPresent(from);
         else presentAtBoot = false;
     }

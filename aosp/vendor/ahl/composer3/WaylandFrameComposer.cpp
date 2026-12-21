@@ -2982,13 +2982,15 @@ void State::destroyToplevel(Task* t) {
         if (p->task == t->id) dropSurface(p.get());
     t->order.clear();
     if (t->decoration) zxdg_toplevel_decoration_v1_destroy(t->decoration);
-    leaveSession(t);
     wp_viewport_destroy(t->targetViewport);
     wl_subsurface_destroy(t->targetSub);
     wl_surface_destroy(t->target);
     dropShadow(t);
     wp_viewport_destroy(t->viewport);
     if (t->toplevel != nullptr) xdg_toplevel_destroy(t->toplevel);
+    // after the toplevel: KWin keeps a window's place in its session when its toplevel goes (XdgToplevelWindow::handleRoleDestroyed),
+    // only while the window is still in the session
+    leaveSession(t);
     if (t->popup != nullptr) xdg_popup_destroy(t->popup);
     if (t->layer != nullptr) zwlr_layer_surface_v1_destroy(t->layer);
     if (t->xsurface != nullptr) xdg_surface_destroy(t->xsurface);
