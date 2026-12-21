@@ -296,13 +296,16 @@
     <string name="folders">Shared folders</string>
     <string name="folders_downloads">Downloads</string>
     <string name="folders_documents">Documents</string>
+    <string name="folders_pictures">Pictures</string>
+    <string name="folders_music">Music</string>
+    <string name="folders_videos">Videos</string>
     <string name="folders_now_desktop">Now the desktop\'s folder %1$s</string>
     <string name="folders_now_own">Now Android\'s own folder</string>
     <string name="folders_next_desktop">From the next start of Android: the desktop\'s folder</string>
     <string name="folders_next_own">From the next start of Android: Android\'s own folder</string>
     <string name="folders_none">The desktop has no such folder.</string>
     <string name="folders_next_start">Changes take effect the next time Android starts.</string>
-    <string name="folders_text">Android\'s folders Download and Documents can be the desktop\'s. Apps reach the files there only with Android\'s permissions, through its media storage and file picker. Switched off, the files stay in the desktop\'s folder and Android has its own folder again.</string>
+    <string name="folders_text">Android\'s folders Download, Documents, Pictures, Music and Movies can be the desktop\'s (Downloads, Documents, Pictures, Music and Videos). Apps reach the files there only with Android\'s permissions, through its media storage and file picker. Switched off, the files stay in the desktop\'s folder and Android has its own folder again.</string>
     <string name="desktop_notifications_text">The notifications of apps appear as notifications of the desktop.</string>
     <string name="splash_heading">Start of Android</string>
     <string name="splash_screen">Splash screen</string>

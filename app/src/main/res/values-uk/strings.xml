@@ -296,13 +296,16 @@
     <string name="folders">Спільні теки</string>
     <string name="folders_downloads">Завантаження</string>
     <string name="folders_documents">Документи</string>
+    <string name="folders_pictures">Зображення</string>
+    <string name="folders_music">Музика</string>
+    <string name="folders_videos">Відео</string>
     <string name="folders_now_desktop">Зараз тека робочого столу %1$s</string>
     <string name="folders_now_own">Зараз власна тека Android</string>
     <string name="folders_next_desktop">З наступного запуску Android: тека робочого столу</string>
     <string name="folders_next_own">З наступного запуску Android: власна тека Android</string>
     <string name="folders_none">Робочий стіл не має такої теки.</string>
     <string name="folders_next_start">Зміна набуде чинності під час наступного запуску Android.</string>
-    <string name="folders_text">Теки Download і Documents в Android можуть бути теками робочого столу. Застосунки отримують доступ до файлів лише з дозволами Android, через його медіасховище та вибір файлів. Після вимкнення файли залишаються в теці робочого столу, а Android знову має власну теку.</string>
+    <string name="folders_text">Теки Download, Documents, Pictures, Music і Movies в Android можуть бути теками робочого столу (Завантаження, Документи, Зображення, Музика, Відео). Застосунки отримують доступ до файлів лише з дозволами Android, через його медіасховище та вибір файлів. Після вимкнення файли залишаються в теці робочого столу, а Android знову має власну теку.</string>
     <string name="desktop_notifications_text">Сповіщення застосунків показуються як сповіщення робочого столу.</string>
     <string name="splash_heading">Запуск Android</string>
     <string name="splash_screen">Заставка</string>

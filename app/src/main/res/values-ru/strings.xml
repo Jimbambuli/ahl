@@ -296,13 +296,16 @@
     <string name="folders">Общие папки</string>
     <string name="folders_downloads">Загрузки</string>
     <string name="folders_documents">Документы</string>
+    <string name="folders_pictures">Изображения</string>
+    <string name="folders_music">Музыка</string>
+    <string name="folders_videos">Видео</string>
     <string name="folders_now_desktop">Сейчас папка рабочего стола %1$s</string>
     <string name="folders_now_own">Сейчас собственная папка Android</string>
     <string name="folders_next_desktop">Со следующего запуска Android: папка рабочего стола</string>
     <string name="folders_next_own">Со следующего запуска Android: собственная папка Android</string>
     <string name="folders_none">У рабочего стола нет такой папки.</string>
     <string name="folders_next_start">Изменение вступит в силу при следующем запуске Android.</string>
-    <string name="folders_text">Папки Download и Documents в Android могут быть папками рабочего стола. Приложения получают доступ к файлам только с разрешениями Android, через его медиахранилище и средство выбора файлов. После отключения файлы остаются в папке рабочего стола, а у Android снова своя папка.</string>
+    <string name="folders_text">Папки Download, Documents, Pictures, Music и Movies в Android могут быть папками рабочего стола (Загрузки, Документы, Изображения, Музыка, Видео). Приложения получают доступ к файлам только с разрешениями Android, через его медиахранилище и средство выбора файлов. После отключения файлы остаются в папке рабочего стола, а у Android снова своя папка.</string>
     <string name="desktop_notifications_text">Уведомления приложений показываются как уведомления рабочего стола.</string>
     <string name="splash_heading">Запуск Android</string>
     <string name="splash_screen">Заставка</string>
