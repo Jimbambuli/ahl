@@ -110,6 +110,8 @@ geo() { awk '/^GEO / {print $(NF-6), $(NF-5), $(NF-4), $(NF-3)}' $O/geo-$1.txt |
 # 1. the game: a freeform window of its own, landscape
 NL=$(wc -l < $L); sh activity start-activity -W -n $FX/.Game > $O/start-1.txt 2>&1
 T1=$(newtask $NL); waitfor "hwc3-wayland: -> broker: shown $T1( |\$)" 30; waitfor "FIX +: game view" 10; sleep 2
+grown() { for i in $(seq 150); do grep -q "desktop tasks: task $1 .* grows by the bars" $O/broker.log && break; sleep 0.1; done; sleep 1; }   # (the window grows by the world's bars once shown)
+grown $T1
 dump one; shot one; bands one; read -r X1 Y1 W1 H1 < <(at $T1); read -r AX AY AW AH < <(area one)
 grep -E "FIX|hwc3-wayland: task $T1|desktop tasks: task $T1" $L $O/broker.log | cut -c1-240 > $O/game-1.txt
 # 2. the desktop resizes it (KWin: scripting, 700x700; Mutter: its bottom right corner dragged 70 px right and 100 down,
@@ -267,7 +269,7 @@ CAP9=$(grep -oE "window bar: task $T1 \(bar back, decoration [a-z]+\): caption [
 begin() {   # ACTIVITY TAG: starts it, its task in $ST, its window (X Y W H) in $SX $SY $SW $SH, a screenshot shot-TAG.png
   config put $FX session > /dev/null 2>&1   # (KWin keeps the window's place and size of the app's session: not here)
   local n=$(wc -l < $L); sh activity start-activity -W -n $FX/.$1 > $O/start-$2.txt 2>&1
-  ST=$(newtask $n); [ -n "$ST" ] && waitfor "hwc3-wayland: -> broker: shown $ST( |\$)" 30; sleep 3
+  ST=$(newtask $n); [ -n "$ST" ] && waitfor "hwc3-wayland: -> broker: shown $ST( |\$)" 30; [ $1 = Upright ] || grown $ST; sleep 2
   read -r SX SY SW SH < <(at ${ST:-0}); shot $2; bands $2; }
 arat() { awk -v w="$1" -v h="$2" -v c="${CAP9:-0}" 'BEGIN {if (w > 0 && h > c) printf "%.3f", w / (h - c)}'; }   # the app's area: below the caption
 # a drag of the window's corner by DX,DY: KWin sets the client area ($1 x $2), Mutter drags the picture's corner
