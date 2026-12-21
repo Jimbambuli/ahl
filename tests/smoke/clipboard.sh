@@ -84,6 +84,7 @@ type() { for k in "$@"; do input key $k 1 sleep 40 key $k 0 sleep 60; done; }
 clip() { sh activity broadcast -a io.github.jimbambuli.ahl.hello.CLIP -p $P "$@" >> $O/broadcast.txt 2>&1; }   # hello reads (or sets: --es set TEXT) the clip
 stclip() { sh activity broadcast -a io.github.jimbambuli.ahl.st.CLIP -p $S >> $O/broadcast.txt 2>&1; }
 for a in hello st; do sh package install -S $(stat -c %s $B/$a.apk) < $B/$a.apk >> $O/install.txt 2>&1; done
+for a in $P $S; do shell config put $a bar back >> $O/config-bar.txt 2>&1; done   # the world's caption (the default bar is the desktop's)
 shell start $P > $O/start.txt 2>&1
 waitfor 'HELLO onResume' 60 && waitfor "hwc3-wayland: task [0-9]+: app $P " 20
 T1=$(grep -oE "hwc3-wayland: task [0-9]+: app $P " $L | head -1 | awk '{print $3}' | tr -d :)
