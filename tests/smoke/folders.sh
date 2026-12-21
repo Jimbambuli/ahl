@@ -52,7 +52,7 @@ waitfor "SYS download content|SYS download FAILED|SYS download row" 120
 for i in $(seq 300); do grep -q "desktop folders: Documents is the desktop's" $O/broker.log && break; sleep 0.1; done; grep 'folders' $O/broker.log > $O/folders-log.txt
 png $DOC/desk-live.png   # while the world runs: the broker's watch, MediaProvider's scan
 start f2 $F2/$F1.Main --es url "seek:desk-before.png:60,seek:desk-live.png:60,seek:desk-note.txt:5,seek:pic-before.png:60,seek:desk-song.wav:60,seek:desk-clip.mp4:60"; waitfor "FILES seek desk-clip.mp4" 150
-start f1 $F1/.Main --es url "seek:desk-before.png:5,seek:desk-live.png:5,seek:ahl-download.txt:5,seek:pic-before.png:5,seek:desk-song.wav:5,seek:desk-clip.mp4:5"; waitfor "FILES seek desk-clip.mp4" 60
+start f1 $F1/.Main --es url "seek:desk-before.png:5,seek:desk-live.png:5,seek:pic-before.png:5,seek:desk-song.wav:5,seek:desk-clip.mp4:5,seek:ahl-download.txt:5"; waitfor "FILES seek ahl-download.txt" 60
 rm $DOC/desk-live.png   # a file of the test's own folder
 start f2b $F2/$F1.Main -S --es url "gone:desk-live.png:60"; waitfor "FILES gone desk-live.png" 90
 cfg get $ST > $O/config-1.txt 2>&1; cfg put $ST documents off > $O/config-put.txt 2>&1; cfg put $ST pictures off >> $O/config-put.txt 2>&1; cfg put $ST videos off >> $O/config-put.txt 2>&1; cfg get $ST > $O/config-2.txt 2>&1
@@ -62,7 +62,7 @@ U=$(stat -c %u $DL/ahl-download.txt 2>/dev/null); D=$(cat $DL/ahl-download.txt 2
 WORLD_MAX_S=240 WH=$H world_start
 L3=$(readlink $S/Download); [ -d $S/Documents ] && [ ! -L $S/Documents ] && K2=$(cat $S/Documents/world-own.txt 2>/dev/null); KW2=$(ls -A $AHL_STORE/.world/0 2>/dev/null)
 L7=$(readlink $S/Music); for d in Pictures Movies; do [ -d $S/$d ] && [ ! -L $S/$d ] && eval "K$d=\$(cat $S/$d/world-own.txt 2>/dev/null)"; done
-start f2c $F2/$F1.Main --es url "gone:desk-before.png:60,gone:pic-before.png:60,gone:desk-clip.mp4:60,seek:desk-song.wav:60"; waitfor "FILES seek desk-song.wav" 150
+start f2c $F2/$F1.Main --es url "seek:desk-song.wav:60,gone:desk-before.png:60,gone:pic-before.png:60,gone:desk-clip.mp4:60"; waitfor "FILES gone desk-clip.mp4" 150
 cfg get $ST > $O/config-3.txt 2>&1
 world_stop
 kill $HS $NM 2>/dev/null; wait $HS $NM 2>/dev/null; rm -f $NMC $NMC.bus
