@@ -184,6 +184,7 @@ final class DesktopTasks {
                     remember(id);
                     own.remove(id);
                     grown.remove(id);
+                    placed.remove(id);
                     shownTasks.remove(id);
                     shapeForgotten.remove(id);
                     synchronized (DesktopTasks.class) { aspects.remove(id); aspectBars.remove(id); }
@@ -211,6 +212,7 @@ final class DesktopTasks {
                 final int id = task.taskId, caller = info.getRealCallingUid(), by = active;
                 final String pkg = a.packageName;
                 final boolean home = task.configuration.windowConfiguration.getActivityType() == WindowConfiguration.ACTIVITY_TYPE_HOME;
+                if (!home) placeFirst(atm, id);
                 TASKS.execute(() -> { if (home) home(id); else launched(atm, ctx, id, pkg, caller, by); });
             }
         });
@@ -373,7 +375,7 @@ final class DesktopTasks {
         } else {
             String app = app(ctx, i);
             if (app == null) return;
-            if (fresh && !told.containsKey(i.taskId)) place(atm, i.taskId);
+            if (fresh && !told.containsKey(i.taskId) && placed.add(i.taskId)) place(atm, i.taskId);
             line = "app " + i.taskId + " " + app;
             title = app.substring(app.indexOf(' ') + 1);
         }
@@ -412,6 +414,7 @@ final class DesktopTasks {
     // per task (TASKS): its window grew by the world's bars (grow), its first window was shown, it was fullscreen (its remembered
     // shape is gone: the next window starts at the screen's ratio)
     private static final java.util.Set<Integer> grown = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final java.util.Set<Integer> placed = java.util.concurrent.ConcurrentHashMap.newKeySet();   // its window made (placeFirst, tell)
     private static final java.util.Set<Integer> shownTasks = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static final java.util.Set<Integer> shapeForgotten = java.util.concurrent.ConcurrentHashMap.newKeySet();
     /** the app bounds of a non-resizable app's task at bounds b with the world's caption and navigation bar of bars px
@@ -855,13 +858,32 @@ final class DesktopTasks {
         return i != null && i.configuration.windowConfiguration.getWindowingMode() == WindowConfiguration.WINDOWING_MODE_FREEFORM;
     }
 
+    /** a new task gets its window while its start is under way: on the starting thread, which holds WindowManager's lock, so before
+     *  the activity before it has paused and the new one is visible. A non-resizable app's own size is the task's size then
+     *  (ActivityRecord.updateAppCompatDisplayInsets); placed from TASKS it raced with that (R68) */
+    private static void placeFirst(com.android.server.wm.ActivityTaskManagerService atm, int id) {
+        if (told.containsKey(id) || !placed.add(id)) return;
+        long token = Binder.clearCallingIdentity();
+        try {
+            ActivityManager.RunningTaskInfo me = info(atm, id);
+            ComponentName c = me != null ? (me.baseActivity != null ? me.baseActivity : me.topActivity) : null;
+            if (c == null || kind(me) == WindowConfiguration.ACTIVITY_TYPE_HOME || kind(me) == WindowConfiguration.ACTIVITY_TYPE_UNDEFINED) {
+                placed.remove(id);   // (tell places it, once its kind is known)
+                return;
+            }
+            place(atm, id);
+        } catch (RuntimeException e) {
+            placed.remove(id);
+            D.warn("desktop tasks: task " + id + " not placed by its start: " + e);
+        } finally { Binder.restoreCallingIdentity(token); }
+    }
+
     /**
      * a new freeform task goes to the first free place of the display (top to bottom, left to right, at the edges of the other
      * visible freeform tasks), so the tasks lie side by side; where none is free it stays where WMS put it (and covers another)
      */
     private static void place(com.android.server.wm.ActivityTaskManagerService atm, int id) {
         ActivityManager.RunningTaskInfo me = info(atm, id);
-        D.log("desktop tasks: diag place " + id + " visibleRequested " + (me != null && me.isVisibleRequested) + " at uptime " + android.os.SystemClock.uptimeMillis() + " ms");
         if (me != null && !me.isResizeable && kind(me) == WindowConfiguration.ACTIVITY_TYPE_STANDARD
                 && me.configuration.windowConfiguration.getWindowingMode() == WindowConfiguration.WINDOWING_MODE_FULLSCREEN) {
             // an app that is not resizable in the orientation of the display: AOSP's freeform launch maximizes it
