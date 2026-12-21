@@ -9,8 +9,4 @@
     <string name="key_password_none">Nessun lettore di impronte. Per confermare con la password del desktop, configuralo una volta: ahl --setup-auth</string>
     <string name="key_password_not_confirmed">Password del desktop non confermata</string>
     <string name="key_try_again">Riprova</string>
-    <string name="picker_open">Apri file</string>
-    <string name="picker_open_files">Apri file</string>
-    <string name="picker_save">Salva file</string>
-    <string name="picker_folder">Scegli cartella</string>
 </resources>

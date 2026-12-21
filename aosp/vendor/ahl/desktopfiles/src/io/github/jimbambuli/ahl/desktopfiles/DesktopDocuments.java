@@ -20,9 +20,6 @@ import java.io.FileNotFoundException;
  * method here); no roots, nothing to browse. Each document's
  * name, type and file come from the service ahl.app_config ("document", "open"). The desktop's clip with such documents is
  * set by this package (call "clip", for the system alone).
- * What the user picked in the desktop's file dialog (DesktopPicker): a file ("pN"), a folder ("tN:") and what is in it
- * ("tN:REL"), with the grant the picker gave; in a folder also listed, made, deleted and renamed, as in a folder of
- * AOSP's FileSystemProvider (the broker's ahl.DesktopPicks does it on the desktop's file).
  */
 public final class DesktopDocuments extends DocumentsProvider {
     private static final String SERVICE = "ahl.app_config";
@@ -67,51 +64,17 @@ public final class DesktopDocuments extends DocumentsProvider {
 
     @Override public Cursor queryRoots(String[] projection) { return new MatrixCursor(projection != null ? projection : ROOT); }
 
-    private static boolean picked(String id) { return id.startsWith("p") || id.startsWith("t"); }
-
-    private static void add(MatrixCursor c, String id, Bundle d) {
-        boolean p = picked(id);
+    @Override public Cursor queryDocument(String id, String[] projection) throws FileNotFoundException {
+        Bundle d = broker("document", id, null);
+        MatrixCursor c = new MatrixCursor(projection != null ? projection : DOCUMENT);
         c.newRow().add(Document.COLUMN_DOCUMENT_ID, id).add(Document.COLUMN_DISPLAY_NAME, d.getString("name"))
                 .add(Document.COLUMN_MIME_TYPE, d.getString("type")).add(Document.COLUMN_SIZE, d.getLong("size"))
-                .add(Document.COLUMN_FLAGS, p ? d.getInt("flags") : d.getBoolean("writable") ? Document.FLAG_SUPPORTS_WRITE : 0)
-                .add(Document.COLUMN_LAST_MODIFIED, p ? d.getLong("modified") : null);
-    }
-
-    @Override public Cursor queryDocument(String id, String[] projection) throws FileNotFoundException {
-        MatrixCursor c = new MatrixCursor(projection != null ? projection : DOCUMENT);
-        add(c, id, broker("document", id, null));
+                .add(Document.COLUMN_FLAGS, d.getBoolean("writable") ? Document.FLAG_SUPPORTS_WRITE : 0).add(Document.COLUMN_LAST_MODIFIED, null);
         return c;
     }
 
     @Override public Cursor queryChildDocuments(String parent, String[] projection, String sortOrder) throws FileNotFoundException {
-        if (!parent.startsWith("t")) throw new FileNotFoundException(parent + " is no directory");
-        MatrixCursor c = new MatrixCursor(projection != null ? projection : DOCUMENT);
-        java.util.ArrayList<Bundle> rows = broker("children", parent, null).getParcelableArrayList("rows", Bundle.class);
-        if (rows != null) for (Bundle r : rows) add(c, r.getString("id"), r);
-        return c;
-    }
-
-    /** a folder's document (tN:REL) is the parent of what is below it */
-    @Override public boolean isChildDocument(String parent, String child) {
-        if (!parent.startsWith("t") || !child.startsWith("t") || parent.indexOf(':') < 0 || parent.equals(child)) return false;
-        return parent.endsWith(":") ? child.startsWith(parent) && child.length() > parent.length() : child.startsWith(parent + "/");
-    }
-
-    @Override public String createDocument(String parent, String type, String name) throws FileNotFoundException {
-        Bundle m = new Bundle();
-        m.putString("type", type);
-        m.putString("name", name);
-        return broker("create", parent, m).getString("id");
-    }
-
-    @Override public void deleteDocument(String id) throws FileNotFoundException {
-        broker("delete", id, null);
-    }
-
-    @Override public String renameDocument(String id, String name) throws FileNotFoundException {
-        Bundle m = new Bundle();
-        m.putString("name", name);
-        return broker("rename", id, m).getString("id");
+        throw new FileNotFoundException(parent + " is no directory");
     }
 
     @Override public String getDocumentType(String id) throws FileNotFoundException { return broker("document", id, null).getString("type"); }

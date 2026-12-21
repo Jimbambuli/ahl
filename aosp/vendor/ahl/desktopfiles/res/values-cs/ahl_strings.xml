@@ -9,8 +9,4 @@
     <string name="key_password_none">Žádná čtečka otisků prstů. Pro potvrzení heslem plochy to jednou nastavte: ahl --setup-auth</string>
     <string name="key_password_not_confirmed">Heslo plochy nebylo potvrzeno</string>
     <string name="key_try_again">Zkusit znovu</string>
-    <string name="picker_open">Otevřít soubor</string>
-    <string name="picker_open_files">Otevřít soubory</string>
-    <string name="picker_save">Uložit soubor</string>
-    <string name="picker_folder">Vybrat složku</string>
 </resources>

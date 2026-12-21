@@ -9,8 +9,4 @@
     <string name="key_password_none">Немає сканера відбитків. Щоб підтверджувати паролем робочого столу, налаштуйте один раз: ahl --setup-auth</string>
     <string name="key_password_not_confirmed">Пароль робочого столу не підтверджено</string>
     <string name="key_try_again">Повторити</string>
-    <string name="picker_open">Відкрити файл</string>
-    <string name="picker_open_files">Відкрити файли</string>
-    <string name="picker_save">Зберегти файл</string>
-    <string name="picker_folder">Вибрати папку</string>
 </resources>

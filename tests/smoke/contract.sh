@@ -26,8 +26,8 @@
 #  - the flag storage: AconfigPackage.load of a package of the system and of a mainline module (conscrypt) in the app;
 #  - PermissionController's page of the app's permissions (MANAGE_APP_PERMISSIONS, as Settings opens it; from the shell,
 #    which holds GRANT_RUNTIME_PERMISSIONS) is shown and its process does not crash (LocationManager);
-#  - the file picker for several files of any type, as the starter's Install opens it: AhlDesktopFiles' picker, the system's
-#    document manager (the desktop's file dialog, R73; the part picker uses it), started, its process does not crash.
+#  - the file picker (DocumentsUI) for several files of any type, as the starter's Install opens it: shown, its process does not
+#    crash (it asks OverlayManagerService for its theme overlays when it starts).
 # usage: contract.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.contract
@@ -45,15 +45,14 @@ waitfor 'Displayed com.android.permissioncontroller/' 30
 sleep 3
 sh overlay list > $O/overlays.txt 2>&1; echo "rc $?" >> $O/overlays.txt
 # the system's file picker as the starter's "Install" opens it (OpenMultipleDocuments: more than one file, any type)
-sh package resolve-activity --brief --user 0 -a android.intent.action.OPEN_DOCUMENT -c android.intent.category.OPENABLE -t '*/*' > $O/resolve-documents.txt 2>&1
-sh role get-role-holders --user 0 android.app.role.SYSTEM_DOCUMENT_MANAGER > $O/role-documents.txt 2>&1
 sh activity start-activity -W -a android.intent.action.OPEN_DOCUMENT -c android.intent.category.OPENABLE -t '*/*' --ez android.intent.extra.ALLOW_MULTIPLE true > $O/start-documents.txt 2>&1
+waitfor 'Displayed com.android.documentsui/' 30
 sleep 3
 dumpsys dropbox > $O/dropbox.txt 2>&1
 dumpsys activity activities > $O/activities.txt 2>&1
 world_stop
 applog $P > $O/app.log; applog com.android.settings > $O/settings.log; applog com.android.permissioncontroller > $O/permissioncontroller.log
-applog io.github.jimbambuli.ahl.desktopfiles > $O/desktopfiles.log
+applog com.android.documentsui > $O/documentsui.log
 chk "SearchManager: getSystemService(SEARCH_SERVICE) gives one" "grep -q 'CONTRACT search true' $O/app.log"
 chk "DropBoxManager: there and answering" "grep -q 'CONTRACT dropbox true tag ' $O/app.log"
 chk "... the system's entries reach DropBoxManagerService" "grep -qE '^[0-9-]+ [0-9:.]+ system_server_' $O/dropbox.txt"
@@ -87,6 +86,6 @@ chk "... and of a mainline module" "grep -q 'CONTRACT aconfig com.android.org.co
 chk "PermissionController's page of the app's permissions is shown" "grep -q 'Displayed com.android.permissioncontroller/' $L"
 chk "... its process does not crash" "[ -s $O/permissioncontroller.log ] && ! grep -q 'FATAL EXCEPTION' $O/permissioncontroller.log"
 chk "OverlayManagerService there (cmd overlay)" "grep -qx 'rc 0' $O/overlays.txt"
-chk "the file picker (OPEN_DOCUMENT of several files) is AhlDesktopFiles' picker, the system's document manager, started" "tail -1 $O/resolve-documents.txt | grep -qx 'io.github.jimbambuli.ahl.desktopfiles/.DesktopPicker' && grep -qx io.github.jimbambuli.ahl.desktopfiles $O/role-documents.txt && grep -q '^Status: ok' $O/start-documents.txt && grep -q 'picker: android.intent.action.OPEN_DOCUMENT for' $L"
-chk "... its process does not crash" "! grep -q 'FATAL EXCEPTION' $O/desktopfiles.log"
+chk "the file picker (DocumentsUI, OPEN_DOCUMENT of several files) is shown" "grep -q '^Status: ok' $O/start-documents.txt && grep -q 'Displayed com.android.documentsui/' $L"
+chk "... its process does not crash (its theme overlays: OverlayManager)" "[ -s $O/documentsui.log ] && ! grep -q 'FATAL EXCEPTION' $O/documentsui.log"
 world_end

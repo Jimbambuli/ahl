@@ -112,12 +112,6 @@
 #          second instance gets each through the session's document portal (read and write, as flatpak run forwards it); a PDF
 #          is viewed (VIEW, read only), a text edited (EDIT) and written back into the desktop's file; uninstalled, its entry
 #          goes (Uninstall) (natively the part open)
-#   picker Android's file picker as the desktop's file dialog (R73): the test app picker in the world as the user starts it
-#          (ahl boot) asks for a file, a folder and a new file; the session's real xdg-desktop-portal (FileChooser) with the
-#          fake backend tests/smoke/portalimpl.py answers as the user, with files and a folder the Flatpak does not see,
-#          which reach it through the session's document portal: the file read and written back, in the folder files listed,
-#          made, renamed and deleted, the new file in the picked folder (the dialog starts there); the dialog cancelled; the
-#          next start of the Flatpak opens them again with the kept grants (natively the part picker)
 #   jdwp   the debug way (ahl.Jdwp): ahl --debug of a debuggable app names its JDWP socket, where ART answers the
 #          JDWP handshake and VirtualMachine.Version; an app that is not debuggable is refused, its sandbox has no control
 #          socket (the world as the user starts it, its data directory under a short home as for devall)
@@ -263,7 +257,7 @@
 #   env FP_APKS: the test apps (the broker directory of the build tree the Flatpak was built from; the product has none of them)
 O=$(mkdir -p $1 && readlink -f $1); C=$2; F=$(cd $(dirname $0) && pwd -P); S=$F/../tests/smoke
 REF=${FP_REF:-io.github.Jimbambuli.AHL//test099}; ID=${REF%//*} BR=${REF#*//}
-mkdir -p $O/apk; for a in open picker hello gamepad senstest loctest usbtest bt systest files files2 web camtest camtest2 casttest ststarter st isoapp isoapp2 isoshare isoshare2 isotest prov work hellooverlay evtest shell shell2 win nbtest nattest libdirx libdirxe libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms mod st_dbg dev; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
+mkdir -p $O/apk; for a in open hello gamepad senstest loctest usbtest bt systest files files2 web camtest camtest2 casttest ststarter st isoapp isoapp2 isoshare isoshare2 isotest prov work hellooverlay evtest shell shell2 win nbtest nattest libdirx libdirxe libdir_base libdir_arm64 libdir2_base libdir2_arm64 gmstest fakegms mod st_dbg dev; do cp ${FP_APKS:?the test apps}/$a.apk $O/apk/ || exit 2; done
 [ -n "$FP_STARTER_APK" ] && cp $FP_STARTER_APK $O/apk/starter.apk
 [ $C = update ] && [ -z "$FP_UPDATE_COMMIT" ] && { echo "devcase.sh update: FP_UPDATE_COMMIT, the commit to update to" >&2; exit 2; }
 { [ $C = win ] || [ $C = dnd ] || [ $C = camdialog ] || [ $C = arm64win ] || [ $C = microg ] || [ $C = gamepad ] || [ $C = setup ] || [ $C = setupneg ] || [ $C = splash ] || [ $C = quit ]; } && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh $C: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
@@ -277,10 +271,7 @@ RH=$(mktemp -d ${FP_HOMES:-/var/tmp}/ahlh.XXXXXX); export HOME=$RH; HT=$RH/.var/
 case $C in setup*) cp $F/../tests/probes/setup/setupcheck.sh $O/; rm -f $O/apk/gapp.apk $O/shot-want; [ -z "$FP_GAPP" ] || cp $FP_GAPP $O/apk/gapp.apk; echo "$FP_GPKG" > $O/gpkg; echo "$FP_AURORA_UI" > $O/auroraui
   [ $C = setup ] || [ -n "$FP_STARTER_APK" ] || { echo "devcase.sh setupneg: FP_STARTER_APK, the variant of the starter app" >&2; exit 2; };; esac
 [ $C = microg ] && { mkdir -p $O/microg; cp ${FP_MICROG:?the directory with the APKs of microG}/*.apk $O/microg/ || exit 2; }   # into the Flatpak with OUTDIR
-DD=; { [ $C = pidns ] || [ $C = docfile ] || [ $C = dnd ] || [ $C = open ] || [ $C = picker ]; } && DD=$(mktemp -d /tmp/ahl-doc.XXXXXX)
-# picker: the desktop's files and folder the user picks, where the Flatpak does not see them (OUTDIR/dd names the place); the
-# fake backend's answers (OUTDIR/answers, in.sh writes them)
-[ $C = picker ] && { mkdir -p $DD/folder; echo "hello a" > $DD/a.txt; echo "hello x" > $DD/folder/x.txt; echo bye > $DD/folder/gone.txt; echo $DD > $O/dd; : > $O/answers; }
+DD=; { [ $C = pidns ] || [ $C = docfile ] || [ $C = dnd ] || [ $C = open ]; } && DD=$(mktemp -d /tmp/ahl-doc.XXXXXX)
 [ $C = open ] && python3 -I $S/openfiles.py $DD   # open: a PDF and a text, where the Flatpak does not see them
 [ $C = dnd ] && cp $O/apk/hello.apk $DD/   # dnd: the APK a file manager offers, where the Flatpak does not see it
 rm -f $O/reset-want $O/reset-done $O/shot-now $O/shot-done $O/shot.png $O/areas.txt $O/portal-end-now $O/world-ended $O/reuse-want $O/reuse.txt $O/in-done   # an earlier run's in the same directory
@@ -477,13 +468,6 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
     printf "[preferred]\ndefault=ahl\n" > '$O'/portals/portals.conf
     XDG_DESKTOP_PORTAL_DIR='$O'/portals /usr/libexec/xdg-desktop-portal -v > '$O'/xdp.log 2>&1 &
     for i in $(seq 100); do dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Desktop 2>/dev/null | grep -q "boolean true" && break; sleep 0.1; done; fi
-  if [ '$C' = picker ]; then   # the machine'"'"'s FileChooser portal with portalimpl.py (it answers as the user would: OUTDIR/answers); the document portal by activation
-    AHL_IMPL_ANSWERS='$O'/answers python3 -I '$S'/portalimpl.py > '$O'/impl.log 2>&1 &
-    for i in $(seq 100); do dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.impl.portal.desktop.ahl 2>/dev/null | grep -q "boolean true" && break; sleep 0.1; done
-    mkdir -p '$O'/portals; printf "[portal]\nDBusName=org.freedesktop.impl.portal.desktop.ahl\nInterfaces=org.freedesktop.impl.portal.FileChooser\n" > '$O'/portals/ahl.portal
-    printf "[preferred]\ndefault=ahl\n" > '$O'/portals/portals.conf
-    XDG_DESKTOP_PORTAL_DIR='$O'/portals /usr/libexec/xdg-desktop-portal -v > '$O'/xdp.log 2>&1 &
-    for i in $(seq 100); do dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.freedesktop.portal.Desktop 2>/dev/null | grep -q "boolean true" && break; sleep 0.1; done; fi
   if [ '$C' = usb ]; then   # the machine'"'"'s USB portal with the fake'"'"'s dialog, which says no: the machine'"'"'s devices are enumerated, none is opened
     rm -f '$O'/usb.ctl; mkfifo '$O'/usb.ctl; exec 7<> '$O'/usb.ctl; mkdir -p '$O'/usbdev
     python3 -I '$S'/usbfake.py impl '$O'/usbdev < '$O'/usb.ctl > '$O'/usbfake.log 2>&1 &
@@ -529,7 +513,6 @@ timeout -k 5 ${FMAX:-400} dbus-run-session -- bash -c '
   [ '$C' = camdialog ] && { flatpak permissions devices > '$O'/permissions-allowed.txt 2>&1; flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' camdialog2; }   # the next start: the desktop kept the yes
   [ '$C' = idleend ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' idleend2   # the next start on the same data
   [ '$C' = keep ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' keep2   # the next start on the same data
-  [ '$C' = picker ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' picker2   # the next start on the same data
   [ '$C' = gamepad ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' gamepad2   # the next start, with the rights of the manifest
   [ '$C' = sensors ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' sensors2   # the next start, with the rights of the manifest
   [ '$C' = bt ] && flatpak run --user --die-with-parent --branch='$BR' --filesystem='$O' --command=bash '$ID' '$O'/in.sh '$O' '$HT' bt2   # the next start, with the rights of the manifest
@@ -546,7 +529,6 @@ L=$(for p in $(pgrep -u $(id -u)); do { grep -qs "name=$ID" /proc/$p/root/.flatp
 echo "$L" | grep . > $O/left.txt; cp -r $HT/log $O/home-log 2>/dev/null
 [ $C = folders ] && ls $RH/Dl $RH/Docs > $O/desk-files.txt 2>&1   # before the case's home goes
 [ $C = open ] && cp $DD/note.txt $O/note-after.txt   # the desktop's file the app edited
-[ $C = picker ] && { cat $DD/a.txt; (cd $DD/folder && ls -p | tr '\n' ' '; echo; cat renamed.txt made.txt after.txt sub/deep.txt); } > $O/desk-after.txt 2>&1   # what the app did on the desktop
 findmnt -rn -o TARGET | grep -q "^$RH" || rm -rf $RH
 [ -n "$DD" ] && rm -rf $DD
 echo "leftover processes $(grep -c . $O/left.txt)" >> $O/run.txt
@@ -960,17 +942,6 @@ $RH/Docs\" ] && grep -q \"device-world: folders: Documents is the desktop's\" $O
     chk "the portal's command with a PDF's path (--file-forwarding): the document portal's file, the app started, VIEW, written back too" "grep -qx 'rc 0' $O/open-test.pdf.txt && grep -qE 'OT view android.intent.action.VIEW application/pdf content://io.github.jimbambuli.ahl.desktopfiles.documents/document/f%3A[0-9]+ bytes [0-9]+ head %PDF-1.4 pages 1' $O/log/io.github.jimbambuli.ahl.open.log && grep -q 'OT view written' $O/log/io.github.jimbambuli.ahl.open.log"
     chk "... with a text's path: EDIT, read, written back through the document portal into the desktop's file" "grep -qx 'rc 0' $O/open-note.txt.txt && grep -qE 'OT edit android.intent.action.EDIT text/plain content://.* read hello note' $O/log/io.github.jimbambuli.ahl.open.log && grep -q 'OT edit written' $O/log/io.github.jimbambuli.ahl.open.log && printf 'hello note\\nedited by Android\\n' | cmp -s - $O/note-after.txt"
     chk "uninstalled: its entry removed at the portal (Uninstall)" "grep -q '^Uninstall .*io.github.Jimbambuli.AHL.io.github.jimbambuli.ahl.open.desktop' $O/launcher.log"
-    chk "ahl stop: stopped" "grep -q '^stopped' $O/stop.txt";;
-  picker)
-    U='content://io.github.jimbambuli.ahl.desktopfiles.documents'
-    chk "ahl boot: the broker serves; the app installed" "grep -q '^boot rc 0 ' $O/boot.txt && grep -q 'Success' $O/install-picker.txt"
-    chk "OPEN_DOCUMENT: the real portal's FileChooser for the Flatpak (OpenFile, the type as its filter)" "grep -q \"^OpenFile '$ID' '' '[^']*' {'filters': \\[('text/plain', \\[(1, 'text/plain')\\])\\]\" $O/impl.log"
-    chk "... a file the Flatpak does not see through the document portal: read, written back into the desktop's file, persistable" "grep -qE 'PK open1 $U/document/p[0-9]+ name a.txt type text/plain read hello a written persisted 1\$' $O/res-open1.txt && sed -n 1p $O/desk-after.txt | grep -qx 'hello a edited by Android'"
-    chk "OPEN_DOCUMENT_TREE: a folder through the document portal (directory), listed, read, files made, renamed, deleted" "grep -q \"^OpenFile '$ID' '' '[^']*' {'directory': True}\" $O/impl.log && grep -qE 'PK tree $U/tree/t[0-9]+%3A before gone.txt,x.txt read hello x made renamed.txt deep.txt deleted true after renamed.txt,sub/,x.txt in sub deep.txt escape refused persisted 2\$' $O/res-tree.txt"
-    chk "CREATE_DOCUMENT: SaveFile with the proposed name, starting in the picked folder (the desktop's path of it), the new file written" "grep -q \"^SaveFile '$ID' '' '[^']*' {'current_folder': '$DD/folder', 'current_name': 'made.txt'}\" $O/impl.log && grep -qE 'PK save $U/document/p[0-9]+ name made.txt written persisted 3\$' $O/res-save.txt"
-    chk "the dialog cancelled: RESULT_CANCELED" "grep -qE 'PK cancel result 0\$' $O/res-cancel.txt"
-    chk "the next start of the Flatpak: the kept grants (3) open the file and the folder, a file made in it" "grep -qE 'PK again persisted 3 one hello a edited by Android tree after.txt,made.txt,renamed.txt,sub/,x.txt\$' $O/res-again.txt"
-    chk "... on the desktop's folder" "sed -n 2p $O/desk-after.txt | grep -qx 'after.txt made.txt renamed.txt sub/ x.txt ' && sed -n '3,6p' $O/desk-after.txt | tr '\\n' '|' | grep -qx 'tree file|saved by Android|after restart|deep file|'"
     chk "ahl stop: stopped" "grep -q '^stopped' $O/stop.txt";;
   jdwp)
     chk "ahl boot: the broker serves; both apps installed" "grep -q '^boot rc 0 ' $O/boot.txt && [ \$(grep -c Success $O/install-st.txt) = 2 ]"

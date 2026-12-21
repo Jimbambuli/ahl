@@ -9,8 +9,4 @@
     <string name="key_password_none">Aucun lecteur d\'empreintes. Pour confirmer avec le mot de passe du bureau, configurez-le une fois : ahl --setup-auth</string>
     <string name="key_password_not_confirmed">Mot de passe du bureau non confirmé</string>
     <string name="key_try_again">Réessayer</string>
-    <string name="picker_open">Ouvrir un fichier</string>
-    <string name="picker_open_files">Ouvrir des fichiers</string>
-    <string name="picker_save">Enregistrer le fichier</string>
-    <string name="picker_folder">Choisir un dossier</string>
 </resources>

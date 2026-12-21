@@ -9,8 +9,4 @@
     <string name="key_password_none">没有指纹传感器。要使用桌面密码确认，请设置一次：ahl --setup-auth</string>
     <string name="key_password_not_confirmed">桌面密码未确认</string>
     <string name="key_try_again">重试</string>
-    <string name="picker_open">打开文件</string>
-    <string name="picker_open_files">打开文件</string>
-    <string name="picker_save">保存文件</string>
-    <string name="picker_folder">选择文件夹</string>
 </resources>

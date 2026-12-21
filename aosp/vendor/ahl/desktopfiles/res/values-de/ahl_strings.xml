@@ -9,8 +9,4 @@
     <string name="key_password_none">Kein Fingerabdrucksensor. Für die Bestätigung mit dem Desktop-Passwort einmal einrichten: ahl --setup-auth</string>
     <string name="key_password_not_confirmed">Desktop-Passwort nicht bestätigt</string>
     <string name="key_try_again">Noch einmal</string>
-    <string name="picker_open">Datei öffnen</string>
-    <string name="picker_open_files">Dateien öffnen</string>
-    <string name="picker_save">Datei speichern</string>
-    <string name="picker_folder">Ordner wählen</string>
 </resources>
