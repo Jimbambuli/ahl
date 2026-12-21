@@ -89,8 +89,8 @@ area() { awk '$1 == "area" && $4 * $5 > m {m = $4 * $5; a = $2 " " $3 " " $4 " "
 mark() { M=$(wc -l < $L); }
 keep() { sleep ${2:-1}; tail -n +$((M + 1)) $L | grep -a ' GEST *: ' | sed 's/.* GEST *: //' > $O/$1.txt
   tail -n +$((M + 1)) $L | grep -aE 'event hub source: key mapping|hwc3-wayland: (key mapping|task [0-9]+: key mapping)|AhlKeymap|key mapping.s editor' > $O/$1.map; }
-mc() { grep -cE "hwc3-wayland: key mapping of task $T1: [0-9]+ [0-9]+ [0-9]+ [0-9]+ $1" $L; }   # BINDINGS-REGEX: told to the source, how often
-mapped() { waitfor "hwc3-wayland: key mapping of task $T1: [0-9]+ [0-9]+ [0-9]+ [0-9]+ $1" 15 ${2:-1}; }   # BINDINGS-REGEX [N]: N times
+mc() { grep -cE "hwc3-wayland: key mapping of task $T1: ([0-9]+ ){6}$1" $L; }   # BINDINGS-REGEX: told to the source, how often
+mapped() { waitfor "hwc3-wayland: key mapping of task $T1: ([0-9]+ ){6}$1" 15 ${2:-1}; }   # BINDINGS-REGEX [N]: N times
 cur() { grep -a ' GEST *: size ' $L | tail -1 | sed 's/.*size //'; }   # the view's size now
 KEYS="tap:SPACE@0.3,0.45/tap:J@0.7,0.45/stick:W,A,S,D@0.25,0.75,0.15/tap:BUTTON_A@0.75,0.75/stick:LEFT@0.5,0.75,0.1"
 sh package install -S $(stat -c %s $B/gesturetest.apk) < $B/gesturetest.apk > $O/install.txt 2>&1
@@ -123,9 +123,9 @@ n=$(mc "t 62 3000 4500 "); shell config put $P keymap 1 > $O/config-on.txt 2>&1;
 # the editor (AHL Settings): F12, a point dragged, the key K, F12
 if [ -f "$S" ]; then
   mark; key 88; waitfor 'AhlKeymap.*editor of' 20; sleep 2; shot editor; keep editoropen
-  input abs $((X + W * 30 / 100)) $((Y + Hh * 45 / 100)) sleep 200 btn 272 1 sleep 100
-  for i in 1 2 3 4 5 6 7 8 9 10; do input abs $((X + W * (30 + 2 * i) / 100)) $((Y + Hh * (45 + i) / 100)) sleep 30; done
-  input btn 272 0 sleep 300; key 37; sleep 1; shot edited
+  a=(abs $((X + W * 30 / 100)) $((Y + Hh * 45 / 100)) sleep 200 btn 272 1 sleep 100)   # (one fake input client for the drag)
+  for i in 1 2 3 4 5 6 7 8 9 10; do a+=(abs $((X + W * (30 + 2 * i) / 100)) $((Y + Hh * (45 + i) / 100)) sleep 30); done
+  input "${a[@]}" btn 272 0 sleep 300; key 37; sleep 1; shot edited
   mark; key 88; waitfor 'AhlKeymap.*keys of' 10; mapped "t 39 " 1; keep editorclosed
   mark; key 37; keep moved
   shell config get $P > $O/config-after.txt 2>&1
@@ -143,7 +143,7 @@ near() { awk -v a="$1" -v b="$2" -v t="$3" 'BEGIN {exit !(a != "" && b != "" && 
 at() { grep -m1 "^touch $2 n $3 touchscreen .* dev AHL_key_mapping " $O/$1.txt 2>/dev/null | grep -oE 'p[01]=[-0-9.]+,[-0-9.]+' | tr '=,' '  ' | awk '{printf "%s %s ", $2, $3}'; }
 # REL-X REL-Y VW VH: the point of those parts of a view of that size
 pt() { awk -v x=$1 -v y=$2 -v w=$3 -v h=$4 'BEGIN {printf "%.1f %.1f", x * w, y * h}'; }
-is() { read -r a b <<< "$1"; read -r c d <<< "$2"; near "$a" "$c" 2 && near "$b" "$d" 2; }   # "X Y" "X Y": the same point (2 px)
+is() { local a b c d; read -r a b <<< "$1"; read -r c d <<< "$2"; near "$a" "$c" 2 && near "$b" "$d" 2; }   # "X Y" "X Y": the same point (2 px)
 echo "compositor $C, view ${SW}x$SH" >> $O/summary.txt
 chk "the world has the key mapping's touch screen ($(grep -m1 -oE "Device added: .*name='AHL key mapping'.*" $L | cut -c1-110))" \
   "grep -qE \"InputReader: Device added: id=[0-9]+, eventHubId=6, name='AHL key mapping', .*sources=TOUCHSCREEN\$\" $L"

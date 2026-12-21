@@ -681,7 +681,8 @@ final class DesktopTasks {
             if (i.taskId != id || base == null) continue;
             if (!"1".equals(AppConfig.get(base.getPackageName(), "keymap"))) return;
             android.content.Intent e = new android.content.Intent().setClassName(AppConfig.STARTER, KEYMAP_EDITOR)
-                    .putExtra("package", base.getPackageName()).addFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                    .putExtra("package", base.getPackageName())
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP);   // (into task id)
             android.app.ActivityOptions o = android.app.ActivityOptions.makeBasic();
             o.setLaunchTaskId(id);
             boolean open = i.topActivity != null && i.topActivity.getClassName().equals(KEYMAP_EDITOR);

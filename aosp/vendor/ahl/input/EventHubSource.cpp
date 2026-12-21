@@ -95,7 +95,8 @@ constexpr int32_t kSeatKeymap = 2, kSeatLayout = 3;
 // ... whether the seat has touch (type kSeatTouch, value 1 or 0), and the desktop's end of Pointer Capture (type kSeatCaptureEnd)
 constexpr int32_t kSeatTouch = 4, kSeatCaptureEnd = 5;
 // ... the key mapping of the window with the seat's keyboard (type kSeatMapping, value the length of its text, which follows
-// this event as the rest of the message; value 0: none): "X Y W H" (the window on the touch screen's axes), then its bindings
+// this event as the rest of the message; value 0: none): "X Y W H PW PH" (the window on the touch screen's axes, and its size in
+// display pixels: the touch screen's axes are scaled apart, a radius is the display's), then its bindings
 // as the broker's AppConfig "keys" made them (DesktopTasks.keymap): "t KEY X Y" a tap, "s UP LEFT DOWN RIGHT X Y R" a stick of
 // four keys, "a AXIS AXIS X Y R" a controller's stick (Android's key codes and axes; places and radius in 1/10000 of the
 // window, the radius of its shorter side)
@@ -825,9 +826,9 @@ private:
     // the bridge's mapping (text: "X Y W H" and the bindings, "" none); a new window place keeps the fingers, new bindings lift them
     void mapping(std::vector<RawEvent>& events, const std::string& text, nsecs_t when) {
         std::istringstream in(text);
-        int32_t x = 0, y = 0, w = 0, h = 0;
+        int32_t x = 0, y = 0, w = 0, h = 0, pw = 0, ph = 0;
         std::vector<Binding> bindings;
-        bool ok = !text.empty() && static_cast<bool>(in >> x >> y >> w >> h) && w > 0 && h > 0;
+        bool ok = !text.empty() && static_cast<bool>(in >> x >> y >> w >> h >> pw >> ph) && w > 0 && h > 0 && pw > 0 && ph > 0;
         for (std::string kind; ok && in >> kind;) {
             Binding b;
             b.kind = kind.size() == 1 ? kind[0] : '?';
@@ -849,7 +850,7 @@ private:
         else if (!ok && mMapOn)
             LOG(INFO) << "event hub source: key mapping off";
         mMapOn = ok;
-        mMapX = x, mMapY = y, mMapW = w, mMapH = h;
+        mMapX = x, mMapY = y, mMapW = w, mMapH = h, mMapPixelsW = pw, mMapPixelsH = ph;
         if (!same) mMap = std::move(bindings);
     }
     // a key of the seat's keyboard (scan code): the mapping's when it binds its key code (and then its release and repeats too)
@@ -928,7 +929,8 @@ private:
     // a binding's finger where its keys or stick put it: down, moved or lifted
     void place(std::vector<RawEvent>& events, Binding& b, nsecs_t when) {
         const double cx = mMapX + b.x * static_cast<double>(mMapW) / 10000, cy = mMapY + b.y * static_cast<double>(mMapH) / 10000;
-        const double r = b.r * static_cast<double>(std::min(mMapW, mMapH)) / 10000;
+        const double r = b.r * static_cast<double>(std::min(mMapPixelsW, mMapPixelsH)) / 10000;   // (display pixels)
+        const double rx = r * mMapW / mMapPixelsW, ry = r * mMapH / mMapPixelsH;
         double dx = 0, dy = 0;
         bool want = mMapOn;
         if (b.kind == 't') {
@@ -945,7 +947,7 @@ private:
             if (length > 1) dx /= length, dy /= length;
             want = want && length > 0;
         }
-        const int32_t x = static_cast<int32_t>(std::lround(cx + r * dx)), y = static_cast<int32_t>(std::lround(cy + r * dy));
+        const int32_t x = static_cast<int32_t>(std::lround(cx + rx * dx)), y = static_cast<int32_t>(std::lround(cy + ry * dy));
         if (!want) {
             if (b.slot >= 0) finger(events, b, -1, 0, 0, when);
             return;
@@ -1061,7 +1063,7 @@ private:
     bool mSeatFocus = false;
     // the key mapping (the reader's thread): the window's place on the touch screen's axes, its bindings, the fingers' slots
     bool mMapOn = false;
-    int32_t mMapX = 0, mMapY = 0, mMapW = 0, mMapH = 0;
+    int32_t mMapX = 0, mMapY = 0, mMapW = 0, mMapH = 0, mMapPixelsW = 1, mMapPixelsH = 1;
     std::vector<Binding> mMap;
     uint32_t mSlots = 0;
     int32_t mTrackingId = 0;

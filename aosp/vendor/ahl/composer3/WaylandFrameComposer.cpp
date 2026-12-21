@@ -3383,7 +3383,7 @@ void State::releaseHeld() {
 // asks "move ID"; of an app's window of no task that is a toplevel of its own "owner UID", answered "owner UID APPID TITLE"
 // (the app of UID, the window's name), and its caption's as a system dialog's, "dialog ID W H UID" (the app's name)
 // The key mapping of the window with the keyboard (a seat without a keyboard: the active one) to the source, when it changed:
-// its place on the touch screen's axes and its bindings; none while an editor has the input method, the window is hidden or
+// its place on the touch screen's axes and its size in display pixels, and its bindings; none while an editor has the input method, the window is hidden or
 // its app's mapping is off or without bindings
 void State::keymapSync(bool again) {
     std::string want;
@@ -3397,7 +3397,7 @@ void State::keymapSync(bool again) {
             const auto ax = [&](int32_t v) { return static_cast<int32_t>(std::lround(static_cast<double>(v) * touchWidth / displayWidth)); };
             const auto ay = [&](int32_t v) { return static_cast<int32_t>(std::lround(static_cast<double>(v) * touchHeight / displayHeight)); };
             char area[64];
-            snprintf(area, sizeof(area), "%d %d %d %d ", ax(t->x), ay(t->y), ax(t->w), ay(t->h));
+            snprintf(area, sizeof(area), "%d %d %d %d %d %d ", ax(t->x), ay(t->y), ax(t->w), ay(t->h), t->w, t->h);
             want = area + k->second;
         }
     }
