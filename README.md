@@ -154,7 +154,7 @@ What `flatpak/io.github.Jimbambuli.AHL.yml` asks for (its comments say more), an
 | `--device=input` | game controllers (AOSP's EventHub); other input devices stay the desktop's |
 | `--share=network` | the network of the broker and of apps holding INTERNET (others get none) |
 | `--filesystem=xdg-run/pipewire-0` | sound: the audio HAL's PipeWire streams |
-| `--filesystem=xdg-download`, `--filesystem=xdg-documents` | the desktop's Download and Documents as Android's (each switched in AHL Settings) |
+| `--filesystem=xdg-download`, `--filesystem=xdg-documents`, `--filesystem=xdg-pictures`, `--filesystem=xdg-music`, `--filesystem=xdg-videos` | the desktop's Download, Documents, Pictures, Music and Videos as Android's Download, Documents, Pictures, Music and Movies (each switched in AHL Settings) |
 | `--system-talk-name=org.freedesktop.NetworkManager` | the desktop's networks |
 | `--system-talk-name=org.freedesktop.UPower`, `org.freedesktop.timedate1` | battery and charger, the time zone |
 | `--system-talk-name=net.hadess.SensorProxy`, `com.nokia.SensorService`, `--filesystem=/run/sensord.sock` | light, proximity, orientation and magnetic sensors |

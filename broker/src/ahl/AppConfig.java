@@ -34,7 +34,8 @@ import java.util.concurrent.ConcurrentHashMap;
  *          (aosp, the caption of AOSP's desktop mode, an option no more) reads as not set
  *   background  1, for the starter itself: the broker stays when nothing is left to do, and starts with the desktop session
  *   logs        verbose, for the starter itself: every line in the logs (D.verbose), at once
- *   downloads, documents  off, for the starter itself: the world's own folder Download, Documents, not the desktop's
+ *   downloads, documents, pictures, music, videos  off, for the starter itself: the world's own folder Download, Documents,
+ *               Pictures, Music, Movies, not the desktop's
  *               (device-world.sh reads them at the start; ahl.DesktopFolders)
  *   splash      off, for the starter itself: no splash screen while the world starts (ahl reads it before the start)
  *   backswipe   1, for the starter itself: Android's back gesture at the edge of a window, a finger's or the mouse's with
@@ -48,8 +49,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * gestures, ahl.WindowBar: the world's bars, DesktopBack: the shortcut and the swipe).
  * For the starter app (a system app) and the shell, as a content provider of the system (call()):
  *   get PACKAGE -> the keys, "menu_entry" (boolean; not there: unknown), "preparing" (its code is being compiled), "label"
- *   (the shell cannot read the APK); for the starter "shown_downloads", "shown_documents": the desktop's folder the world
- *   shows now (not there: its own), "desktop_downloads", "desktop_documents": the desktop's folder at the world's start
+ *   (the shell cannot read the APK); for the starter "shown_downloads", "shown_documents", "shown_pictures", "shown_music",
+ *   "shown_videos": the desktop's folder the world shows now (not there: its own), "desktop_*": the desktop's folder at the world's start
  *   put PACKAGE {KEY: VALUE, null removes}    once PACKAGE {debug}: the next start only, the app is stopped
  *   menu PACKAGE {on: boolean}   makes or removes the desktop entry
  *   desktopkey -> state (desktop, recover, own, none, waiting), code: the screen lock and its recovery code (ahl.DesktopKey)
@@ -171,7 +172,7 @@ final class AppConfig {
             case "backkey": ok = pkg.equals(STARTER) && v.matches("((CTRL|ALT|SHIFT|META)\\+)*[A-Z][A-Z0-9_]*") && !v.contains("BUTTON_")
                     && android.view.KeyEvent.keyCodeFromString("KEYCODE_" + v.replaceAll(".*\\+", "")) != android.view.KeyEvent.KEYCODE_UNKNOWN; break;
             case "background": ok = v.equals("1") && pkg.equals(STARTER); break;
-            case "downloads": case "documents": case "splash": ok = v.equals("off") && pkg.equals(STARTER); break;
+            case "downloads": case "documents": case "pictures": case "music": case "videos": case "splash": ok = v.equals("off") && pkg.equals(STARTER); break;
             case "logs": ok = v.equals("verbose") && pkg.equals(STARTER); break;
             default: ok = false;
         }
@@ -325,7 +326,7 @@ final class AppConfig {
             switch (method) {
                 case "get": {
                     Bundle r = new Bundle();
-                    for (String n : new String[] {"mouse", "gestures", "debug", "size", "window", "fullscreen", "remember", "place", "menu", "bar", "background", "backswipe", "backkey", "downloads", "documents", "splash", "logs"}) r.putString(n, n.equals("bar") ? ownBar(pkg) : n.equals("backkey") ? (pkg.equals(STARTER) ? backKey() : null) : get(pkg, n));
+                    for (String n : new String[] {"mouse", "gestures", "debug", "size", "window", "fullscreen", "remember", "place", "menu", "bar", "background", "backswipe", "backkey", "downloads", "documents", "pictures", "music", "videos", "splash", "logs"}) r.putString(n, n.equals("bar") ? ownBar(pkg) : n.equals("backkey") ? (pkg.equals(STARTER) ? backKey() : null) : get(pkg, n));
                     Boolean e = DesktopEntries.has(pkg);
                     if (e != null) r.putBoolean("menu_entry", e);
                     r.putString("label", a.loadLabel(pm).toString());
@@ -333,10 +334,10 @@ final class AppConfig {
                     if (pkg.equals(STARTER)) r.putString("data_dir", System.getenv("AHL_HOME"));   // AHL Settings' page Storage: where the data lies
                     if (pkg.equals(STARTER)) {   // the page Desktop integration
                         java.util.Map<String, String> shown = DesktopFolders.shown(), desktop = DesktopFolders.desktop();
-                        r.putString("shown_downloads", shown.get("Download"));
-                        r.putString("shown_documents", shown.get("Documents"));
-                        r.putString("desktop_downloads", desktop.get("Download"));
-                        r.putString("desktop_documents", desktop.get("Documents"));
+                        for (String[] f : new String[][] {{"downloads", "Download"}, {"documents", "Documents"}, {"pictures", "Pictures"}, {"music", "Music"}, {"videos", "Movies"}}) {
+                            r.putString("shown_" + f[0], shown.get(f[1]));
+                            r.putString("desktop_" + f[0], desktop.get(f[1]));
+                        }
                     }
                     r.putBoolean("preparing", false);   // no compilation at install here (pm.dexopt.install=skip)
                     return r;
@@ -355,7 +356,7 @@ final class AppConfig {
                         if ("off".equals(x.getString("place"))) put(pkg, "session", null);
                         return null;
                     }
-                    if (x.containsKey("background") || x.containsKey("downloads") || x.containsKey("documents") || x.containsKey("splash")) return null;   // the world's, from its next start
+                    if (x.containsKey("background") || x.containsKey("downloads") || x.containsKey("documents") || x.containsKey("pictures") || x.containsKey("music") || x.containsKey("videos") || x.containsKey("splash")) return null;   // the world's, from its next start
                     // the desktop's side of the windows: told to the bridge at once, nothing of the app's processes changes
                     if (x.containsKey("bar") || x.containsKey("backswipe") || x.containsKey("backkey") || x.containsKey("gestures")) {
                         DesktopTasks.settingsChanged(pkg.equals(STARTER) ? null : pkg);

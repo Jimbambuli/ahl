@@ -116,7 +116,7 @@ for p in $PAGES; do
     n0=$(blobs); taprow clear_cache_all; for i in $(seq 60); do [ $(blobs) = 0 ] && break; sleep 0.5; done
     echo "storage clear all $n0 $(blobs)" >> $O/steps.txt; sleep 2; shot wide-storage-cleared
   fi
-  [ $p = desktop ] && waitview folder_downloads 10 && seen folder_documents && echo "wide folders ok" >> $O/steps.txt
+  [ $p = desktop ] && waitview folder_downloads 10 && seen folder_documents && seen folder_pictures && seen folder_music && seen folder_videos && echo "wide folders ok" >> $O/steps.txt
   # the splash screen's switch: the starter's setting, which ahl reads before the world starts (app-config)
   [ $p = desktop ] && waitview splash_screen 10 && taprow splash_screen && sleep 1.5 && grep -qx "$P splash off" $H/broker/system/app-config \
     && taprow splash_screen && sleep 1.5 && ! grep -q "^$P splash " $H/broker/system/app-config && echo "wide splash ok" >> $O/steps.txt
@@ -249,7 +249,7 @@ for p in $PAGES; do
   chk "wide: the page $p opens" "grep -qx 'wide $p ok' $O/steps.txt"
   chk "narrow: the page $p opens over the list, Back shows the list" "grep -qx 'narrow $p ok' $O/steps.txt && grep -qx 'narrow back $p ok' $O/steps.txt"
 done
-chk "page desktop: the shared folders' rows Downloads and Documents" "grep -qx 'wide folders ok' $O/steps.txt"
+chk "page desktop: the shared folders' rows Downloads, Documents, Pictures, Music and Videos" "grep -qx 'wide folders ok' $O/steps.txt"
 chk "page desktop: the splash screen's switch, off and on again (the starter's setting splash in app-config)" "grep -qx 'wide splash ok' $O/steps.txt"
 chk "wide: an app's details over the page Apps" "grep -qx 'wide app ok' $O/steps.txt"
 chk "page apps: «Get apps (Aurora Store)» while Aurora Store is not installed, gone once it is, back after it is removed" "grep -qx 'get apps shown' $O/steps.txt && grep -qx 'get apps gone with aurora' $O/steps.txt && grep -qx 'get apps back' $O/steps.txt"

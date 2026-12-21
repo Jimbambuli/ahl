@@ -189,8 +189,9 @@ if [ ! -d $AHL_STORE/0 ]; then mkdir -p $AHL_STORE/.0
 [ -L $AHL_SYS/media ] || { rmdir $AHL_SYS/media/0 $AHL_SYS/media 2> /dev/null; [ ! -e $AHL_SYS/media ] && ln -s $AHL_STORE $AHL_SYS/media; } \
   || { log "$AHL_SYS/media is not empty: the shared storage is $AHL_STORE"; exit 2; }
 mkdir -p /storage/self; world_link $AHL_STORE /storage/emulated; ln -s /storage/emulated/0 /storage/self/primary; ln -s /storage/self/primary /sdcard
-# The desktop's folders Download and Documents (XDG user directories) are user 0's Download and Documents, each unless AHL
-# Settings switched it off (app-config, the starter's "downloads off", "documents off": a change counts from the next start).
+# The desktop's folders Download, Documents, Pictures, Music and Videos (XDG user directories) are user 0's Download, Documents,
+# Pictures, Music and Movies, each unless AHL Settings switched it off (app-config, the starter's "downloads off", "documents
+# off", "pictures off", "music off", "videos off": a change counts from the next start).
 # The folder there is then a symlink to the desktop's, a mount point to the broker and to the system's packages' sandboxes
 # (AHL_PATHS; box.sh appzygote shows the desktop's folder to them alone, MediaProvider, DownloadProvider and
 # ExternalStorageProvider: apps reach it through them, as a device's scoped storage). The world's own folder is kept aside
@@ -205,7 +206,7 @@ xdg_dir() {   # KEY: the folder XDG_KEY_DIR of the environment, else of user-dir
   v=$(readlink -e -- "$v") && [ -d "$v" ] && [ "$v" != "$(readlink -f -- "$HOME")" ] && [ "$v" != / ] && [[ "$v" != *[:$'\n']* ]] && echo "$v"; return 0
 }
 AHL_FOLDERS=; AHL_DESKTOP_DIRS=; KW=$AHL_STORE/.world/0
-for f in Download:DOWNLOAD:downloads Documents:DOCUMENTS:documents; do n=${f%%:*} k=${f#*:} k=${k%:*} s=${f##*:} l=$AHL_STORE/0/${f%%:*}
+for f in Download:DOWNLOAD:downloads Documents:DOCUMENTS:documents Pictures:PICTURES:pictures Music:MUSIC:music Movies:VIDEOS:videos; do n=${f%%:*} k=${f#*:} k=${k%:*} s=${f##*:} l=$AHL_STORE/0/${f%%:*}
   d=$(xdg_dir $k); [ -z "$d" ] || AHL_DESKTOP_DIRS+=${AHL_DESKTOP_DIRS:+:}$n=$d
   ! grep -qxF "io.github.jimbambuli.ahl.settings $s off" $AHL_SYS/system/app-config 2> /dev/null || d=
   if [ -n "$d" ] && [ ! -L $l ] && [ -e $l ] && [ -e $KW/$n ]; then log "folders: $n: $l and $KW/$n both there, the world's own"; d=; fi
