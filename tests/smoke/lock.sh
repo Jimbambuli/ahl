@@ -14,6 +14,20 @@
 #  - world 3: the prompt cancelled (Back): the start ends with "locked", the user stays locked; the credential verified
 #    otherwise (lock_settings) unlocks it; the PIN removed: no screen lock, the keys of the user's authentication removed;
 #  - world 4: no credential: the user unlocks at the start, no prompt.
+# The desktop's key (owner's decision of 21.12.2026, ahl.DesktopKey): the world's session bus is deskfake.py's (kde: its screen
+# saver, xdg-desktop-portal's Secret with the secret of a test keyring), its system bus devfake.py's fprintd (fake, one
+# reader, the user's fingers), never the machine's buses or the user's keyring:
+#  - world 5, new data: no screen lock, the keyring's secret: the lock is set as the desktop's key, no prompt, the keys of the
+#    user's authentication made and usable; the desktop locked (its screen saver): Android's display sleeps, the keyguard
+#    locks (the device locked, the key of the unlocked device refused); the desktop unlocked: Android unlocked without a
+#    prompt (the keys usable again, gatekeeper's new token); BiometricPrompt with the device credential: the desktop's reader
+#    confirms it (its fingerprint), the key of each use works with the broker's token (shot-key-prompt.png);
+#  - world 6, its data: locked at the start, unlocked with the desktop's key without a prompt; the shell's start of the app
+#    goes on without a prompt, the keys work;
+#  - world 7, its data, the keyring without a secret: the world stays locked, no prompt (nobody knows the key), the start ends
+#    locked (named limit);
+#  - world 8, new data, no secret: no desktop's key; a PIN of the user's own; world 9, its data, the secret there: the user's
+#    PIN stays, locked at the start as before (Android's prompt), not unlocked by the desktop.
 # usage: lock.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
 . $(dirname $(readlink -f $0))/world.sh; world_init "$1" "$2" desktop -- "$@"
 P=io.github.jimbambuli.ahl.dev KG=io.github.jimbambuli.ahl.desktopfiles/.DesktopKeyguard
@@ -95,6 +109,77 @@ mark; ST=60 shell start $P -- --es url keystate > $O/d-shellstart.txt 2>&1; step
 world_stop
 cp $O/logcat.txt $O/d-logcat.txt; cp $O/broker.log $O/d-broker.log
 
+# ---- the desktop's key: the desktop's buses of the test's own
+rm -f $O/desk.ctl $O/sysbus; mkfifo $O/desk.ctl
+python3 -I $B/deskfake.py kde $O/desk < $O/desk.ctl > $O/deskfake.log 2>&1 & DF=$!
+exec 8> $O/desk.ctl
+await 30 grep -q '^session ' $O/deskfake.log
+desk() { echo "$*" >&8; sleep 0.3; }
+desk secret test keyring secret
+mkfifo $O/fp.ctl; python3 -I $B/devfake.py $O/sysbus fprint < $O/fp.ctl > $O/fpfake.log 2>&1 & FPF=$!
+exec 7> $O/fp.ctl
+await 30 grep -q '^bus ' $O/fpfake.log
+c() { echo "$*" >&7; sleep 0.3; }
+KENV=(--setenv DBUS_SESSION_BUS_ADDRESS "$(sed -n 's/^session //p' $O/deskfake.log)" --setenv DBUS_SYSTEM_BUS_ADDRESS unix:path=$O/sysbus)
+bl() { grep -a 'desktop key' $O/broker.log; }
+kstate() { mark; run keystate,keyuse; step $1 'DEV done keyuse' 30; since > $O/$2; }   # NAME FILE: the device's state, the keys
+
+# ---- world 5: new data; the lock set as the desktop's key; the desktop locked and unlocked; BiometricPrompt
+WH= WORLD_MAX_S=320 world_start "${KENV[@]}"
+install_apks $B/dev.apk
+await 60 eval "grep -aq 'desktop key: the screen lock of user 0 is the desktop.s key now' $O/broker.log"
+ustate > $O/e-ustate.txt; kg > $O/e-kg.txt
+mark; run keystate,keymake,keyuse; step e-made 'DEV done keyuse' 30; since > $O/e-keys.txt
+desk saver true
+await 30 eval "kg | grep -q 'showing true'" && echo "e-locked ok" >> $O/steps.txt; kg > $O/e-kg-locked.txt
+kstate e-keys-locked e-keys-locked.txt
+dumpsys activity activities > $O/e-activities-locked.txt 2>&1
+desk saver false
+await 30 eval "kg | grep -q 'showing false'" && echo "e-unlocked ok" >> $O/steps.txt; kg > $O/e-kg-unlocked.txt
+kstate e-keys-unlocked e-keys-unlocked.txt
+dumpsys activity activities > $O/e-activities-unlocked.txt 2>&1
+F0=$(wc -l < $O/fpfake.log)
+mark; run keyprompt
+await 60 eval "dumpsys activity activities 2>/dev/null | grep -q 'mCurrentFocus=.*BiometricPrompt'" && echo "e-dialog ok" >> $O/steps.txt
+await 30 eval "tail -n +$((F0 + 1)) $O/fpfake.log | grep -q '^fprint VerifyStart'" && echo "e-verify ok" >> $O/steps.txt
+sleep 1; shot key-prompt; dumpsys activity activities > $O/e-dialog.txt 2>&1
+c finger verify-match
+step e-prompt-op 'DEV key prompt op = ' 30; since > $O/e-keyprompt.txt
+WKEEP=1 world_stop
+cp $O/logcat.txt $O/e-logcat.txt; cp $O/broker.log $O/e-broker.log; mv $O/log $O/e-log
+HK=$H
+
+# ---- world 6: its data; unlocked with the desktop's key at the start; the shell's start without a prompt
+WH=$HK WORLD_MAX_S=200 world_start "${KENV[@]}"
+ST=120 shell start $P -- --es url keystate,keyuse > $O/f-shellstart.txt 2>&1; echo "rc=$?" >> $O/f-shellstart.txt
+await 60 eval "[ \"\$(ustate)\" = RUNNING_UNLOCKED ]"; ustate > $O/f-ustate.txt; kg > $O/f-kg.txt
+dumpsys activity activities > $O/f-activities.txt 2>&1
+mark; run keystate,keyuse; step f-keys 'DEV done keyuse' 30; since > $O/f-keys.txt
+WKEEP=1 world_stop
+cp $O/logcat.txt $O/f-logcat.txt; cp $O/broker.log $O/f-broker.log; mv $O/log $O/f-log
+
+# ---- world 7: its data, the keyring without a secret: locked, no prompt
+desk secret -
+WH=$HK WORLD_MAX_S=200 world_start "${KENV[@]}"
+ST=120 shell start $P > $O/g-shellstart.txt 2>&1; echo "rc=$?" >> $O/g-shellstart.txt
+ustate > $O/g-ustate.txt; kg > $O/g-kg.txt; dumpsys activity activities > $O/g-activities.txt 2>&1
+world_stop
+cp $O/logcat.txt $O/g-logcat.txt; cp $O/broker.log $O/g-broker.log; mv $O/log $O/g-log
+
+# ---- world 8: new data, no secret: a PIN of the user's own; world 9: its data, the secret there: the PIN stays
+WH= WORLD_MAX_S=200 world_start "${KENV[@]}"
+sh lock_settings set-pin 1234 > $O/h-setpin.txt 2>&1
+WKEEP=1 world_stop
+cp $O/broker.log $O/h-broker.log; rm -rf $O/log
+HP=$H; desk secret test keyring secret
+WH=$HP WORLD_MAX_S=200 world_start "${KENV[@]}"
+await 30 eval "grep -aq 'desktop key: the user.s own screen lock' $O/broker.log"
+ustate > $O/i-ustate.txt; kg > $O/i-kg.txt
+sh lock_settings verify --old 1234 > $O/i-verify.txt 2>&1
+world_stop
+cp $O/logcat.txt $O/i-logcat.txt; cp $O/broker.log $O/i-broker.log
+exec 7>&- 8>&-; kill $FPF $DF 2>/dev/null; wait $FPF $DF 2>/dev/null
+
 A=$O/a-broker.log
 chk "world 1: the gatekeeper HAL (AOSP's non-secure one, vendor APEX) and gatekeeperd started, no stand-in of IGateKeeperService" \
   "grep -q 'hals: started vendor.gatekeeper_nonsecure ' $A && grep -q 'hals: started gatekeeperd ' $A && ! grep -q 'stand-in: android.service.gatekeeper' $A"
@@ -127,6 +212,24 @@ chk "world 3: the PIN removed: no screen lock, the keys of the user's authentica
   "grep -qi 'cleared' $O/c-clear.txt && grep -q 'key state secure false' $O/c-keys.txt && grep -q 'key use auth = absent' $O/c-keys.txt && grep -q 'key use op = absent' $O/c-keys.txt && grep -q 'key use udr = ok 32' $O/c-keys.txt"
 chk "world 4: no credential: unlocked at the start, no prompt" \
   "grep -qx RUNNING_UNLOCKED $O/d-ustate.txt && grep -q 'keyguard showing false secure false' $O/d-kg.txt && ! grep -q 'Status: locked' $O/d-shellstart.txt && stepped d-start"
+E=$O/e-broker.log
+chk "world 5: no screen lock, the keyring's secret (Secret portal): the lock is set as the desktop's key, the user stays unlocked, no prompt" \
+  "grep -q 'call RetrieveSecret secret given' $O/deskfake.log && grep -aq 'desktop key: the screen lock of user 0 is the desktop.s key now' $E && grep -qx RUNNING_UNLOCKED $O/e-ustate.txt && grep -q 'keyguard showing false secure true' $O/e-kg.txt"
+chk "world 5: the keys of the user's authentication made and usable (setting the lock authenticates), the device not locked" \
+  "grep -q 'key state secure true locked false' $O/e-keys.txt && grep -q 'key make auth = made' $O/e-keys.txt && grep -q 'key make op = made' $O/e-keys.txt && grep -q 'key use auth = ok 32' $O/e-keys.txt"
+chk "world 5: the desktop locked (screen saver): Android's display sleeps, the keyguard locks, the device locked: the key of the unlocked device refused" \
+  "stepped e-locked && grep -q 'relocked true' $O/e-kg-locked.txt && grep -q 'key state secure true locked true' $O/e-keys-locked.txt && ! grep -q 'key use udr = ok' $O/e-keys-locked.txt"
+chk "world 5: ... no prompt of Android while the desktop is locked" "! grep -q 'DesktopKeyguardPrompt' $O/e-activities-locked.txt"
+chk "world 5: the desktop unlocked: Android unlocked with the desktop's key, no prompt, the keys usable (gatekeeper's new token)" \
+  "stepped e-unlocked && grep -aq 'desktop key: the desktop is unlocked: Android unlocked with the desktop.s key' $E && grep -q 'key state secure true locked false' $O/e-keys-unlocked.txt && grep -q 'key use udr = ok 32' $O/e-keys-unlocked.txt && grep -q 'key use auth = ok 32' $O/e-keys-unlocked.txt && ! grep -q 'DesktopKeyguardPrompt' $O/e-activities-unlocked.txt"
+chk "world 5: BiometricPrompt with the device credential: the desktop's reader confirms the desktop's key, the key of each use works with its token (shot-key-prompt.png)" \
+  "stepped e-dialog && stepped e-verify && grep -aq 'biometric prompt: the desktop.s key: fingerprint matched' $O/e-logcat.txt && grep -aq 'desktop key: the device credential confirmed' $E && grep -q 'key prompt succeeded 1' $O/e-keyprompt.txt && grep -q 'key prompt op = 32' $O/e-keyprompt.txt"
+chk "world 6: locked at the start, unlocked with the desktop's key without a prompt; the shell's start goes on, the keys work" \
+  "grep -aq 'desktop key: .*Android unlocked with the desktop.s key' $O/f-broker.log && grep -qx RUNNING_UNLOCKED $O/f-ustate.txt && grep -q 'keyguard showing false' $O/f-kg.txt && grep -q 'Status: ok' $O/f-shellstart.txt && grep -q '^rc=0' $O/f-shellstart.txt && ! grep -q 'DesktopKeyguardPrompt' $O/f-activities.txt && grep -q 'key use auth = ok 32' $O/f-keys.txt"
+chk "world 7: the keyring without a secret: the world stays locked, no prompt, the start ends locked (named limit)" \
+  "grep -q 'call RetrieveSecret secret none' $O/deskfake.log && grep -qx RUNNING_LOCKED $O/g-ustate.txt && grep -q 'Error: the device is locked' $O/g-shellstart.txt && grep -q '^rc=1' $O/g-shellstart.txt && ! grep -q 'DesktopKeyguardPrompt' $O/g-activities.txt"
+chk "worlds 8, 9: a PIN of the user's own stays: locked at the start, not unlocked by the desktop's key, Android's PIN verifies" \
+  "grep -qi 'pin set' $O/h-setpin.txt && ! grep -aq 'desktop.s key now' $O/h-broker.log && grep -qx RUNNING_LOCKED $O/i-ustate.txt && grep -q 'keyguard showing true' $O/i-kg.txt && ! grep -aq 'Android unlocked with the desktop' $O/i-broker.log && grep -qi 'verified successfully' $O/i-verify.txt"
 chk "no crash of gatekeeperd, the HAL or the keyguard's process" \
-  "! grep -aqE '>>> /system/bin/gatekeeperd <<<|>>> /apex/com.android.hardware.gatekeeper/bin/hw/android.hardware.gatekeeper-service.nonsecure <<<|FATAL EXCEPTION.*desktopfiles' $O/[abcd]-logcat.txt && ! grep -qE 'hals: (gatekeeperd|vendor.gatekeeper_nonsecure) exited' $O/[abcd]-broker.log"
+  "! grep -aqE '>>> /system/bin/gatekeeperd <<<|>>> /apex/com.android.hardware.gatekeeper/bin/hw/android.hardware.gatekeeper-service.nonsecure <<<|FATAL EXCEPTION.*desktopfiles' $O/[abcdefgi]-logcat.txt && ! grep -qE 'hals: (gatekeeperd|vendor.gatekeeper_nonsecure) exited' $O/[abcdefgi]-broker.log"
 world_end

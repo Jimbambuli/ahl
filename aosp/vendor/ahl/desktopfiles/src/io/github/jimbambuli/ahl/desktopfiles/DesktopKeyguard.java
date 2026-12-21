@@ -7,7 +7,11 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.os.Bundle;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
+import android.os.Message;
+import android.os.Messenger;
 import android.os.RemoteException;
 import android.os.UserHandle;
 import android.os.UserManager;
@@ -26,9 +30,13 @@ import java.util.List;
 /**
  * The keyguard WindowManager binds (config_keyguardComponent; SystemUI's KeyguardService with KeyguardViewMediator on a
  * device). The desktop has no lock screen of Android: the keyguard shows while a secured user is locked, from the world's
- * start until its credential is confirmed, and then not again in this world (named limit: the desktop's lock does not lock
- * Android, an open question to the owner). Its bouncer is Android's credential prompt (DesktopKeyguardPrompt: Settings'
- * ConfirmDeviceCredentialActivity), shown when WindowManager asks to dismiss the keyguard (the shell's start of an app).
+ * start until its credential is confirmed, and again from the display's sleep (the desktop locked or idle: ahl.DesktopIdle;
+ * KeyguardViewMediator's lock as the device sleeps, lockNow) until it is confirmed again.
+ * Where the screen lock is the desktop's key (owner's decision of 21.12.2026: ahl.DesktopKey, its Messenger in the intent
+ * DESKTOP_KEY), the broker confirms it: at the world's start and when the desktop unlocks (DESKTOP_UNLOCKED), and when the
+ * keyguard is to go (ASK_UNLOCK) before any prompt; no prompt of Android shows then. Otherwise its bouncer is Android's
+ * credential prompt (DesktopKeyguardPrompt: Settings' ConfirmDeviceCredentialActivity), shown when WindowManager asks to
+ * dismiss the keyguard (the shell's start of an app) and when the display wakes locked, as a device shows its bouncer.
  * The state goes to WindowManager (IKeyguardStateCallback) and to TrustManagerService (isDeviceLocked, keystore's device
  * lock), as KeyguardViewMediator.setShowingLocked; ActivityTaskManager's lock screen is not set (the prompt is a window of
  * the desktop, not a lock screen over Android's tasks).
@@ -38,7 +46,12 @@ public final class DesktopKeyguard extends Service {
     private final List<IKeyguardStateCallback> callbacks = new ArrayList<>();
     private final List<IKeyguardDismissCallback> dismisses = new ArrayList<>();
     private LockPatternUtils lpu;
-    private boolean showing, externallyEnabled = true, prompting;
+    private boolean showing, externallyEnabled = true, prompting, relocked, asking;
+    private Messenger desktopKey;   // the broker's (ahl.DesktopKey), while the screen lock is the desktop's key
+    static final String ACTION_KEY = "io.github.jimbambuli.ahl.desktopfiles.action.DESKTOP_KEY",
+            ACTION_UNLOCKED = "io.github.jimbambuli.ahl.desktopfiles.action.DESKTOP_UNLOCKED";
+    static final int ASK_UNLOCK = 1;
+    private final Messenger answers = new Messenger(new Handler(Looper.getMainLooper(), this::answered));
     private int user = UserHandle.USER_SYSTEM;
 
     static synchronized DesktopKeyguard get() { return instance; }
@@ -60,12 +73,43 @@ public final class DesktopKeyguard extends Service {
 
     @Override public IBinder onBind(Intent i) { return binder; }
 
+    /** the broker's intents (not exported: only the system starts this service): its Messenger; the desktop unlocked Android */
+    @Override public int onStartCommand(Intent i, int flags, int startId) {
+        if (i != null) synchronized (this) {
+            desktopKey = i.getParcelableExtra("desktopKey", Messenger.class);
+            if (ACTION_UNLOCKED.equals(i.getAction())) { relocked = false; update("unlocked with the desktop's key"); }
+        }
+        return START_NOT_STICKY;
+    }
+
+    /** KeyguardViewMediator.doKeyguardLocked: the display sleeps (or lockNow), a secured user is locked again */
+    private synchronized void lock(String why) {
+        if (!secure() || relocked) return;
+        relocked = true;
+        update(why);
+    }
+
+    /** the broker's answer to ASK_UNLOCK: unlocked with the desktop's key; not (the desktop locked, no secret): the keyguard
+     *  stays, no prompt (nobody knows the key); the screen lock is the user's own (arg2 1): Android's prompt */
+    private boolean answered(Message m) {
+        synchronized (this) {
+            asking = false;
+            if (m.arg1 == 1) { relocked = false; update("unlocked with the desktop's key"); return true; }
+            if (m.arg2 == 1) { desktopKey = null; if (showing) prompt(); return true; }
+            Log.i(DesktopOpen.TAG, "keyguard: the desktop's key did not unlock, the user stays locked");
+            for (IKeyguardDismissCallback cb : dismisses) try { cb.onDismissCancelled(); } catch (RemoteException e) { /* gone */ }
+            dismisses.clear();
+        }
+        return true;
+    }
+
     /** KeyguardViewMediator.isSecure */
     private boolean secure() { return lpu.isSecure(user); }
 
     /** shows while the secured user is locked (UserController: RUNNING_LOCKED until LockSettingsService unlocks it) */
     synchronized void update(String why) {
-        boolean s = secure() && !getSystemService(UserManager.class).isUserUnlocked(UserHandle.of(user));
+        boolean s = secure() && (relocked || !getSystemService(UserManager.class).isUserUnlocked(UserHandle.of(user)));
+        if (!secure()) relocked = false;
         if (s != showing) {
             showing = s;
             Log.i(DesktopOpen.TAG, "keyguard: " + (s ? "showing" : "gone") + " (" + why + ")");
@@ -88,6 +132,7 @@ public final class DesktopKeyguard extends Service {
     /** the prompt ended: confirmed (the user unlocks) or not */
     synchronized void prompted(boolean confirmed) {
         prompting = false;
+        if (confirmed) relocked = false;
         update(confirmed ? "credential confirmed" : "prompt ended");
         if (!showing) return;
         Log.i(DesktopOpen.TAG, "keyguard: credential not confirmed, the user stays locked");
@@ -103,6 +148,18 @@ public final class DesktopKeyguard extends Service {
         update("dismiss");
         if (!showing) { if (cb != null) succeeded(cb); return; }
         if (cb != null) dismisses.add(cb);
+        if (prompting || asking) return;
+        if (desktopKey != null) {   // the broker first: the desktop's key (it answers on the main thread, answered)
+            Message m = Message.obtain(null, ASK_UNLOCK);
+            m.replyTo = answers;
+            try { desktopKey.send(m); asking = true; return; }
+            catch (RemoteException e) { desktopKey = null; }
+        }
+        prompt();
+    }
+
+    /** Android's prompt (the keyguard's bouncer) */
+    private synchronized void prompt() {
         if (prompting) return;
         prompting = true;
         try {
@@ -136,14 +193,16 @@ public final class DesktopKeyguard extends Service {
         @Override public void setOccluded(boolean occluded, boolean animate) {}
         @Override public void onDreamingStarted() {}
         @Override public void onDreamingStopped() {}
-        @Override public void onStartedGoingToSleep(int reason) {}
+        @Override public void onStartedGoingToSleep(int reason) { lock("going to sleep"); }
         @Override public void onFinishedGoingToSleep(int reason, boolean gesture) {}
         @Override public void onStartedWakingUp(int reason, boolean gesture) {}
-        @Override public void onFinishedWakingUp() {}
+        @Override public void onFinishedWakingUp() {   // locked, the bouncer shows (unless the desktop's key unlocks)
+            synchronized (DesktopKeyguard.this) { if (showing && relocked) dismiss(null); }
+        }
         @Override public void onScreenTurnedOn() {}
         @Override public void onScreenTurningOff() {}
         @Override public void onScreenTurnedOff() {}
-        @Override public void doKeyguardTimeout(Bundle options) {}
+        @Override public void doKeyguardTimeout(Bundle options) { lock("lock now"); }
         @Override public void setSwitchingUser(boolean switching) {}
         @Override public void startKeyguardExitAnimation(long startTime, long fadeoutDuration) {}
         @Override public void onShortPowerPressedGoHome() {}
@@ -154,7 +213,8 @@ public final class DesktopKeyguard extends Service {
 
     /** dumpsys activity service DesktopKeyguard: the keyguard's state */
     @Override protected synchronized void dump(FileDescriptor fd, PrintWriter pw, String[] args) {
-        pw.println("keyguard showing " + showing + " secure " + secure() + " prompting " + prompting + " user " + user
+        pw.println("keyguard showing " + showing + " secure " + secure() + " prompting " + prompting + " relocked " + relocked
+                + " desktopKey " + (desktopKey != null) + " user " + user
                 + " externallyEnabled " + externallyEnabled + " monitors " + callbacks.size() + " dismisses " + dismisses.size());
     }
 }

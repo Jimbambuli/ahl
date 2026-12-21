@@ -2,10 +2,13 @@
 """The desktop session's idle and lock state for the smoke test "screen" (screen.sh), on buses of its own (dbus-daemon,
 never the machine's): a system bus with systemd-logind (the user's display session: IdleHint, LockedHint, as GNOME's session
 manager and screen shield set them; the manager's Inhibit, whose descriptor is watched, PrepareForSleep and PrepareForShutdown) and a session
-bus with xdg-desktop-portal's Inhibit (its request object's Close), in mode "kde" also org.freedesktop.ScreenSaver
+bus with xdg-desktop-portal's Inhibit (its request object's Close) and Secret (RetrieveSecret: the test keyring's secret, the
+value of "secret", written to the caller's descriptor, then the request's Response 0; none: Response 2), in mode "kde" also
+org.freedesktop.ScreenSaver
 (GetActive, ActiveChanged, Inhibit, UnInhibit, as KDE has it; GNOME's shell has its screen saver under its own name only).
 Printed: "system ADDRESS", "session ADDRESS", every call, "released WHAT" when an inhibitor of logind ends (its descriptor
-closed). Commands on stdin: "idle|lock|saver|sleep|shutdown true|false" (logind's PropertiesChanged with the session's changed
+closed). Commands on stdin: "secret VALUE|-" (the keyring's secret for the portal's caller, - none, as at
+the start), "idle|lock|saver|sleep|shutdown true|false" (logind's PropertiesChanged with the session's changed
 properties, as logind sends them; the screen saver's ActiveChanged; logind's PrepareForSleep, PrepareForShutdown).
 usage: deskfake.py gnome|kde PATH (the buses' sockets: PATH.sys, PATH.ses)"""
 import os, subprocess, sys
@@ -82,6 +85,20 @@ def portal(c, s, path, itf, m, p, inv):
     requests[h] = c.register_object(h, PI.interfaces[1], request, None, None)
     inv.return_value(GLib.Variant('(o)', (h,)))
 sesc.register_object('/org/freedesktop/portal/desktop', PI.interfaces[0], portal, None, None)
+SE = Gio.DBusNodeInfo.new_for_xml('''<node><interface name="org.freedesktop.portal.Secret"><method name="RetrieveSecret">
+<arg type="h" direction="in"/><arg type="a{sv}" direction="in"/><arg type="o" direction="out"/></method></interface></node>''').interfaces[0]
+secret = [None]
+def retrieve(c, s, path, itf, m, p, inv):
+    i, o = p.unpack()
+    h = '/org/freedesktop/portal/desktop/request/%s/%s' % (s[1:].replace('.', '_'), o.get('handle_token', 'ahl'))
+    fd = inv.get_message().get_unix_fd_list().get(i)
+    if secret[0] is not None: os.write(fd, secret[0])
+    os.close(fd)
+    out('call', m, 'secret', 'given' if secret[0] is not None else 'none', h)
+    inv.return_value(GLib.Variant('(o)', (h,)))
+    GLib.idle_add(lambda: c.emit_signal(s, h, 'org.freedesktop.portal.Request', 'Response',
+                                        GLib.Variant('(ua{sv})', (0 if secret[0] is not None else 2, {}))) and False)
+sesc.register_object('/org/freedesktop/portal/desktop', SE, retrieve, None, None)
 own(sesc, 'org.freedesktop.portal.Desktop')
 if mode == 'kde':
     for path in ('/org/freedesktop/ScreenSaver', '/ScreenSaver'): sesc.register_object(path, SS, ss, None, None)
@@ -97,7 +114,8 @@ def cmd():
     l = sys.stdin.readline()
     if not l: loop.quit(); return False
     a = l.split(); v = a[1] == 'true'
-    if a[0] == 'idle': changed({'IdleHint': GLib.Variant('b', v), 'IdleSinceHint': GLib.Variant('t', GLib.get_real_time() if v else 0)})
+    if a[0] == 'secret': secret[0] = None if a[1] == '-' else l.split(None, 1)[1].strip().encode()
+    elif a[0] == 'idle': changed({'IdleHint': GLib.Variant('b', v), 'IdleSinceHint': GLib.Variant('t', GLib.get_real_time() if v else 0)})
     elif a[0] == 'lock': changed({'LockedHint': GLib.Variant('b', v)})
     elif a[0] == 'sleep': sysc.emit_signal(None, '/org/freedesktop/login1', LG + '.Manager', 'PrepareForSleep', GLib.Variant('(b)', (v,)))
     elif a[0] == 'shutdown': sysc.emit_signal(None, '/org/freedesktop/login1', LG + '.Manager', 'PrepareForShutdown', GLib.Variant('(b)', (v,)))

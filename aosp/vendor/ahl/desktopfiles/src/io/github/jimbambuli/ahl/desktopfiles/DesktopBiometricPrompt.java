@@ -12,6 +12,7 @@ import android.hardware.biometrics.PromptInfo;
 import android.hardware.face.FaceManager;
 import android.hardware.fingerprint.FingerprintManager;
 import android.os.Bundle;
+import android.os.CancellationSignal;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
@@ -64,6 +65,10 @@ import java.io.PrintWriter;
  *     as CredentialInteractor does (LockSettingsService, then gatekeeper's token for the request's operation:
  *     DISMISSED_REASON_CREDENTIAL_CONFIRMED with it), a wrong one shown and counted, a timeout of gatekeeper counted down.</li>
  * </ul>
+ * <li>The device credential that is the desktop's key (owner's decision of 21.12.2026, ahl.DesktopKey): nobody types it; the
+ *     user confirms with the desktop's fingerprint reader (FingerprintManager, fprintd), then the broker gives gatekeeper's
+ *     token for the operation (ASK_CONFIRM). Without a reader or a finger the view says so and only Cancel ends it (named
+ *     limit: the desktop's password is no way here, an open question to the owner).</li>
  * Not here (named limits): the app's logo and content view, face (no face sensor), the animations, the count of attempts
  * before a device admin's wipe.
  */
@@ -88,6 +93,10 @@ public final class DesktopBiometricPrompt extends Activity {
     private TextView indicator;
     private String help = "", message = "";
     private final Runnable backToHelp = () -> show(help, false);
+    private Messenger desktopKey;   // the broker's (ahl.DesktopKey): the credential is the desktop's key
+    private View keyView;
+    private CancellationSignal fingerprint;
+    private static final int ASK_CONFIRM = 2;   // ahl.DesktopKey's
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -105,6 +114,7 @@ public final class DesktopBiometricPrompt extends Activity {
         operationId = x.getLong("operationId");
         lpu = new LockPatternUtils(this);
         credentialType = lpu.getCredentialTypeForUser(user);
+        desktopKey = x.getParcelable("desktopKey", Messenger.class);
         credentialAllowed = x.getBoolean("credentialAllowed") && credentialType != LockPatternUtils.CREDENTIAL_TYPE_NONE;
 
         float dp = getResources().getDisplayMetrics().density;
@@ -273,6 +283,17 @@ public final class DesktopBiometricPrompt extends Activity {
     /** the credential's view (AuthCredentialPasswordView, AuthCredentialPatternView): hidden until it is shown */
     private void credentialView(LinearLayout content, float dp) {
         if (!credentialAllowed) return;
+        if (desktopKey != null) {   // the desktop's key: the fingerprint of the desktop's reader confirms it
+            ImageView icon = new ImageView(this);
+            icon.setImageResource(R.drawable.ic_fingerprint);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams((int) (64 * dp), (int) (64 * dp));
+            lp.gravity = Gravity.CENTER_HORIZONTAL;
+            lp.topMargin = (int) (16 * dp);
+            icon.setVisibility(View.GONE);
+            content.addView(icon, lp);
+            keyView = icon;
+            return;
+        }
         if (credentialType == LockPatternUtils.CREDENTIAL_TYPE_PATTERN) {
             pattern = new LockPatternView(this);
             pattern.setOnPatternListener(new LockPatternView.OnPatternListener() {
@@ -326,12 +347,63 @@ public final class DesktopBiometricPrompt extends Activity {
         dialog.getButton(DialogInterface.BUTTON_NEGATIVE).setText(android.R.string.cancel);
         dialog.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
         show("", false);
+        if (desktopKey != null) { keyView.setVisibility(View.VISIBLE); confirmByFingerprint(); return; }
         View v = pattern != null ? pattern : password;
         v.setVisibility(View.VISIBLE);
         v.requestFocus();
         long deadline = lpu.getLockoutAttemptDeadline(user);
         if (deadline > 0) countdown(deadline);
         Log.i(DesktopOpen.TAG, "biometric prompt: the device credential's view (request " + requestId + ")");
+    }
+
+    /** the desktop's key: the desktop's reader (FingerprintManager: fprintd through the HAL), then the broker's token */
+    private void confirmByFingerprint() {
+        FingerprintManager fm = getSystemService(FingerprintManager.class);
+        if (fm == null || !fm.isHardwareDetected() || !fm.hasEnrolledFingerprints()) {
+            show(getString(fm != null && fm.isHardwareDetected() ? com.android.internal.R.string.fingerprint_error_no_fingerprints
+                    : com.android.internal.R.string.fingerprint_error_hw_not_present), true);
+            Log.i(DesktopOpen.TAG, "biometric prompt: the desktop's key: no fingerprint to confirm it (request " + requestId + ")");
+            return;
+        }
+        help = getString(R.string.fingerprint_dialog_touch_sensor);
+        show(help, false);
+        fingerprint = new CancellationSignal();
+        fm.authenticate(null, fingerprint, 0, new FingerprintManager.AuthenticationCallback() {
+            @Override public void onAuthenticationSucceeded(FingerprintManager.AuthenticationResult r) {
+                fingerprint = null;
+                Log.i(DesktopOpen.TAG, "biometric prompt: the desktop's key: fingerprint matched (request " + requestId + ")");
+                askToken();
+            }
+            @Override public void onAuthenticationFailed() { temporary(getString(com.android.internal.R.string.biometric_not_recognized)); }
+            @Override public void onAuthenticationHelp(int code, CharSequence s) { if (s != null) temporary(s.toString()); }
+            @Override public void onAuthenticationError(int code, CharSequence s) {
+                fingerprint = null;
+                if (code != BiometricConstants.BIOMETRIC_ERROR_CANCELED) show(s == null ? "" : s.toString(), true);
+            }
+        }, main);
+        Log.i(DesktopOpen.TAG, "biometric prompt: the desktop's key: waits for a fingerprint (request " + requestId + ")");
+    }
+
+    /** gatekeeper's token for the operation from the broker (ahl.DesktopKey ASK_CONFIRM), as verify's for a typed one */
+    private void askToken() {
+        Message m = Message.obtain(null, ASK_CONFIRM);
+        m.replyTo = new Messenger(new Handler(Looper.getMainLooper(), r -> {
+            if (ended) return true;
+            byte[] hat = r.getData().getByteArray("hat");
+            if (r.arg1 == 1 && hat != null) {
+                Log.i(DesktopOpen.TAG, "biometric prompt: credential confirmed with the desktop's key (request " + requestId + ")");
+                dismissed(BiometricPrompt.DISMISSED_REASON_CREDENTIAL_CONFIRMED, hat);
+            } else {
+                show(getString(com.android.internal.R.string.biometric_error_generic), true);
+                main.postDelayed(() -> dismissed(BiometricPrompt.DISMISSED_REASON_ERROR), BiometricPrompt.HIDE_DIALOG_DELAY);
+            }
+            return true;
+        }));
+        Bundle d = m.getData();
+        d.putLong("requestId", requestId);
+        d.putInt("userId", user);
+        d.putLong("operationId", operationId);
+        try { desktopKey.send(m); } catch (RemoteException e) { show(getString(com.android.internal.R.string.biometric_error_generic), true); }
     }
 
     /** CredentialInteractor.verifyCredential: LockSettingsService, then gatekeeper's token for the operation (off the main thread) */
@@ -385,6 +457,7 @@ public final class DesktopBiometricPrompt extends Activity {
     /** the end with an answer to BiometricService (AuthController.sendResultAndCleanUp) */
     private void dismissed(int reason, byte[] credentialAttestation) {
         if (ended) return;
+        if (fingerprint != null) { fingerprint.cancel(); fingerprint = null; }
         if (!shown) { pending = reason; return; }
         ended = true;
         main.removeCallbacksAndMessages(null);
@@ -395,6 +468,7 @@ public final class DesktopBiometricPrompt extends Activity {
 
     /** gone without an answer (the desktop closed its window: the task removed; the system's dialogs closed): cancelled */
     @Override protected void onDestroy() {
+        if (fingerprint != null) fingerprint.cancel();
         if (!ended) { shown = true; userCanceled(); }
         main.removeCallbacksAndMessages(null);
         if (dialog != null) { dialog.setOnCancelListener(null); dialog.setOnDismissListener(null); dialog.dismiss(); }

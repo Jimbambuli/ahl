@@ -2,8 +2,8 @@
 # part() runs it under guard (limit: its bound in s, default 300); files: what of tests/smoke it needs in the tree (components/broker.sh)
 group=3
 order=146
-limit=900
-files="lock.sh world.sh"
+limit=1800
+files="lock.sh world.sh deskfake.py devfake.py"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-lock   # the screen lock: gatekeeperd on the software gatekeeper HAL, a PIN, keys bound to it, the world locked until Android's prompt
   if guard $O env bash $TREE/broker/lock.sh $TREE $O > $O.txt 2>&1; then echo "lock     ok $(( $(date +%s)-T0 )) s ($O)"
