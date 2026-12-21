@@ -4,7 +4,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.jimbambuli.ahl.perftest"
     android:versionCode="1" android:versionName="1.0">
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="36" />
-    <application android:label="Perftest" android:hasCode="true">
+    <application android:label="Perftest" android:hasCode="true" android:localeConfig="@xml/locales_config">
         <activity android:name=".Main" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

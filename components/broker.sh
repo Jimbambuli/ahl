@@ -214,7 +214,8 @@ build() {
   mkdir -p $W/pfcls $W/pfdex
   $JDK/bin/javac --release 11 -nowarn -cp $S/android.jar -d $W/pfcls $(find $R/tests/apps/perftest/src -name '*.java')
   $JDK/bin/java -cp $S/r8.jar com.android.tools.r8.D8 --min-api 29 --lib $S/android.jar --output $W/pfdex $(find $W/pfcls -name '*.class')
-  $AAPT2 link --manifest $R/tests/apps/perftest/AndroidManifest.xml -I $S/android.jar -o $W/perftest.apk
+  $AAPT2 compile -o $W/pfres.zip --dir $R/tests/apps/perftest/res   # its languages (locales_config.xml: AHL Settings' link to Android's App languages)
+  $AAPT2 link --manifest $R/tests/apps/perftest/AndroidManifest.xml -I $S/android.jar -o $W/perftest.apk $W/pfres.zip
   (cd $W/pfdex && $JDK/bin/jar -u -M -f $W/perftest.apk classes.dex)
   # isolated processes (io.github.jimbambuli.ahl.isotest, tests/smoke/iso.sh): JNI library with direct system calls
   mkdir -p $W/icls $W/idex

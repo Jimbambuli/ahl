@@ -12,7 +12,7 @@
     <!-- the broker smoke test's second app (its provider, receiver and service) and the start test app (window.sh starts it from
          hello): visible to hello as on a device (AppsFilter) -->
     <queries><package android:name="io.github.jimbambuli.ahl.prov" /><package android:name="io.github.jimbambuli.ahl.st" /></queries>
-    <application android:label="Hello" android:hasCode="true">
+    <application android:label="Hello" android:hasCode="true" android:localeConfig="@xml/locales_config">
         <activity android:name=".Main" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
