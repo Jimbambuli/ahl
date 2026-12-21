@@ -110,6 +110,8 @@ aosp_sources() {
   say "AOSP: repo sync of $(grep -c '<project' $R/aosp/manifest.xml) projects into $X (about 30 GB download the first time)"
   (cd $X && HOME=$C/home $C/bin/repo sync -q -c --no-tags --no-clone-bundle --no-use-superproject --force-sync --fail-fast \
     -j${AHL_SYNC_JOBS:-4}) || die "repo sync failed (run setup again: it goes on where it stopped)"
+  # repo's signature check started a gpg-agent (and a scdaemon) for each key directory under $C/home: they end with the setup
+  if command -v gpgconf > /dev/null; then for h in $C/home/.repoconfig/gnupg $C/home/.gnupg; do [ -d $h ] && gpgconf --homedir $h --kill all > /dev/null 2>&1; done; fi
   # our patches and modules, as build applies them (components/aosp.sh)
   ( R=$R X=$X C=$C; source $R/components/aosp.sh; sync_manifest && apply_series && check_no_aosp_sed && sync_vendor ) \
     || die "the AOSP patches do not apply"
