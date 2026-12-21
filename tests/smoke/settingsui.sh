@@ -11,7 +11,7 @@ P=io.github.jimbambuli.ahl.settings; S=${AHL_SETTINGS_APK:-}; H0=io.github.jimba
 rm -f $O/steps.txt $O/links.txt $O/shot-*.png
 if [ ! -f "$S" ]; then echo "FAIL AHL Settings' APK (AHL_SETTINGS_APK) missing" >> $O/summary.txt; ok=1; world_end; fi
 # the list's pages in order; each page's root view is id/shown_PAGE
-PAGES="apps location input devices display privacy google desktop performance troubleshooting about"
+PAGES="apps location input devices display privacy google desktop performance troubleshooting storage updates about"
 # PAGE:ROW:PACKAGE-REGEX of the rows that open Android's pages
 LINKS="input:aosp_physical_keyboard:com.android.settings input:aosp_onscreen_keyboard:com.android.settings
   devices:aosp_bluetooth:com.android.settings
@@ -19,6 +19,7 @@ LINKS="input:aosp_physical_keyboard:com.android.settings input:aosp_onscreen_key
   privacy:aosp_privacy:com.android.(settings|permissioncontroller) privacy:aosp_autofill:com.android.settings
   desktop:aosp_links:com.android.settings desktop:aosp_notifications:com.android.settings
   app:app_info:com.android.settings app:change_permissions:com.android.permissioncontroller app:notifications:com.android.settings
+  app:app_locale:com.android.settings
   troubleshooting:aosp_device_info:com.android.settings"
 
 # a session bus of the test's own in OUTDIR, which the world sees, without service activation (data/bus.conf: no desktop
@@ -76,6 +77,11 @@ WH=$(mktemp -d /tmp/ahl-world.XXXXXX)   # one data directory for the restarts
 WORLD_MAX_S=900 world_start "${SB_ARGS[@]}"
 install_apks $B/hello.apk $B/perftest.apk
 PF=io.github.jimbambuli.ahl.perftest
+# a file in each app's cache (the pages Storage and the app's details clear them: installd's clearAppData with the cache flag)
+for pk in $H0 $PF; do mkdir -p $H/apps/$pk/ce/cache; head -c 3000000 /dev/zero > $H/apps/$pk/ce/cache/blob; done
+blobs() { ls $H/apps/$H0/ce/cache/blob $H/apps/$PF/ce/cache/blob 2> /dev/null | wc -l; }
+# a place set by hand and the mode gps: the altitude's field and its lookup (OpenTopoData, when the machine has a network)
+for a in "latitude 46.948 longitude 7.4474 accuracy 1000 altitude 1" "mode gps"; do timeout 60 bash $B/box.sh am config location put $a >> $O/drive.txt 2>&1; done
 
 link() {   # VIEW PACKAGE-REGEX: the row's page starts and draws, Back returns
   local t= b= i n=$(grep -ac 'ActivityTaskManager: Displayed ' $L)
@@ -95,7 +101,23 @@ links() { local l lp id pkg; for l in $LINKS; do IFS=: read lp id pkg <<< "$l"; 
 window wide 1200x900
 for p in $PAGES; do
   if open_page $p; then echo "wide $p ok" >> $O/steps.txt; else echo "wide $p missing" >> $O/steps.txt; fi
+  [ $p = storage ] && { waitview storage_total 20; sleep 1; }
   sleep 1.5; shot wide-$p; links $p
+  if [ $p = location ]; then   # the altitude from the service on the button: a value of the service (its source named), without a network the field stays
+    NET=0; curl -s -m 10 -A ahl-test 'https://api.opentopodata.org/v1/mapzen?locations=46.948,7.4474' | grep -q '"elevation"' && NET=1
+    if waitview location_altitude_lookup 10 && taprow location_altitude_lookup; then
+      for i in $(seq 30); do [ "$NET" = 1 ] && [ "$(timeout 60 bash $B/box.sh am config location get 2> /dev/null | sed -n 's/^altitude=//p' | cut -d. -f1)" != 1 ] && break; sleep 0.5; done
+      sleep 1; shot wide-location-altitude
+      echo "altitude lookup net $NET value $(timeout 60 bash $B/box.sh am config location get 2> /dev/null | sed -n 's/^altitude=//p' | cut -d. -f1)" >> $O/steps.txt
+    fi
+  fi
+  [ $p = display ] && waitview language_region 10 && echo "display language row" >> $O/steps.txt
+  if [ $p = updates ]; then waitview update_ahl 10 && seen update_runtime && seen update_command && seen update_aurora && echo "updates page" >> $O/steps.txt; fi
+  if [ $p = storage ]; then   # the sizes, where the data lies, Android's backup; the cache of all apps goes
+    waitview storage_total 20 && seen storage_data_dir && seen storage_android_backup && seen storage_world_cache && seen storage_app_first && echo "storage page" >> $O/steps.txt
+    n0=$(blobs); taprow clear_cache_all; for i in $(seq 60); do [ $(blobs) = 0 ] && break; sleep 0.5; done
+    echo "storage clear all $n0 $(blobs)" >> $O/steps.txt; sleep 2; shot wide-storage-cleared
+  fi
   [ $p = desktop ] && waitview folder_downloads 10 && seen folder_documents && echo "wide folders ok" >> $O/steps.txt
   # the splash screen's switch: the starter's setting, which ahl reads before the world starts (app-config)
   [ $p = desktop ] && waitview splash_screen 10 && taprow splash_screen && sleep 1.5 && grep -qx "$P splash off" $H/broker/system/app-config \
@@ -113,7 +135,11 @@ for p in $PAGES; do
   fi
   if [ $p = apps ]; then   # an app's details over the page Apps
     if taprow label && waitview shown_app 10; then echo "wide app ok" >> $O/steps.txt; else echo "wide app missing" >> $O/steps.txt; fi
-    sleep 1; shot wide-app; links app; key 4; waitview shown_apps 5
+    sleep 1; shot wide-app; links app
+    # the storage of the app shown and its cache: one of the two files goes
+    n0=$(blobs); waitview app_storage_values 10 && taprow clear_cache; for i in $(seq 60); do [ $(blobs) -lt $n0 ] && break; sleep 0.5; done
+    echo "app clear cache $n0 $(blobs)" >> $O/steps.txt; sleep 2; shot wide-app-cleared
+    key 4; waitview shown_apps 5
   fi
 done
 # dark theme screenshots
@@ -225,8 +251,15 @@ chk "wide: an app's details over the page Apps" "grep -qx 'wide app ok' $O/steps
 chk "page apps: «Get apps (Aurora Store)» while Aurora Store is not installed, gone once it is, back after it is removed" "grep -qx 'get apps shown' $O/steps.txt && grep -qx 'get apps gone with aurora' $O/steps.txt && grep -qx 'get apps back' $O/steps.txt"
 for l in $LINKS; do IFS=: read lp id pkg <<< "$l"
   chk "page $lp: «$id» starts Android's page ($pkg, drawn), Back comes back" "grep -qE '^$id: started $pkg drawn, back $P\$' $O/links.txt"; done
+chk "page display: the language and region of the desktop (a row)" "grep -qx 'display language row' $O/steps.txt"
+chk "page location: the altitude from the service on the button (a value of the service with a network, else unchanged)" \
+  "grep -qE '^altitude lookup net 1 value (5[0-9][0-9])\$' $O/steps.txt || grep -qx 'altitude lookup net 0 value 1' $O/steps.txt"
+chk "page storage: the sizes, where the data lies, Android's backup, the world's cache, the apps" "grep -qx 'storage page' $O/steps.txt"
+chk "page storage: «Clear the cache of all apps» empties the apps' caches (installd's clearAppData), the file of the last app goes" "grep -qE '^storage clear all [01] 0\$' $O/steps.txt"
+chk "an app's details: its storage, «Clear the cache» empties its cache (one of the two files goes)" "grep -qE '^app clear cache 2 1\$' $O/steps.txt"
+chk "page updates: AHL's version, the runtime, the command, the apps' row" "grep -qx 'updates page' $O/steps.txt"
 chk "the keyboard alone opens a page (arrows, Enter)" "grep -qx 'keyboard ok' $O/steps.txt"
-chk "a screenshot of each page, wide and narrow" "[ \$(ls $O/shot-wide-*.png $O/shot-narrow-*.png 2>/dev/null | wc -l) -ge 24 ]"
+chk "a screenshot of each page, wide and narrow" "[ \$(ls $O/shot-wide-*.png $O/shot-narrow-*.png 2>/dev/null | wc -l) -ge 28 ]"
 for v in $VALUES; do chk "Performance: the value $v of perftest appears" "grep -qx 'value $v' $O/values.txt"; done
 chk "Troubleshooting: perftest's crash is listed, its row shows the stack" "grep -qx 'crash listed' $O/steps.txt && grep -qx 'crash stack' $O/steps.txt"
 chk "Troubleshooting: the app's log is shown" "grep -qx 'log shown' $O/steps.txt"

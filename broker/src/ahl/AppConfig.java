@@ -306,6 +306,7 @@ final class AppConfig {
                     if (e != null) r.putBoolean("menu_entry", e);
                     r.putString("label", a.loadLabel(pm).toString());
                     if (pkg.equals(STARTER)) r.putString("autostart", Autostart.state());   // AHL Settings' pages Privacy, Desktop integration
+                    if (pkg.equals(STARTER)) r.putString("data_dir", System.getenv("AHL_HOME"));   // AHL Settings' page Storage: where the data lies
                     if (pkg.equals(STARTER)) {   // the page Desktop integration
                         java.util.Map<String, String> shown = DesktopFolders.shown(), desktop = DesktopFolders.desktop();
                         r.putString("shown_downloads", shown.get("Download"));
