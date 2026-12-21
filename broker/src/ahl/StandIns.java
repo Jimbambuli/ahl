@@ -73,9 +73,10 @@ final class StandIns {
     }
 
     /** vold as far as the services need it (AHL draft 7.1 §4: vold is a stand-in): AHL's /data has no per-user file-based
-     *  encryption, so the CE storage of user 0 is readable from the start; getUnlockedUsers says so, as vold does after a
-     *  userspace reboot (StorageManagerService.restoreCeUnlockedUsers). Then UserController unlocks user 0 without the
-     *  synthetic password (which needs keystore2: gate Keystore). prepareUserStorage makes the user's directories of the
+     *  encryption (named limit). As vold after a boot, it knows of no unlocked CE storage (getUnlockedUsers: none,
+     *  StorageManagerService.restoreCeUnlockedUsers): LockSettingsService unlocks it, as on a device without file-based
+     *  encryption (StorageManagerService.unlockCeStorage): an unsecured user at its boot with the synthetic password, a
+     *  secured one once its credential is verified; until then the user is locked (direct boot). prepareUserStorage makes the user's directories of the
      *  internal volume as vold's fscrypt_prepare_user_storage does (FsCrypt.cpp, without key policy and chown).
      *  The shared storage is vold's emulated volume of /data/media (VolumeManager::createEmulatedVolumesForUser), told to the
      *  listener as vold tells it: created when a user starts ("emulated;USER"), mounted on StorageManagerService's mount
@@ -111,9 +112,8 @@ final class StandIns {
             }
             if (m.equals("getUnlockedUsers")) {
                 data.enforceInterface("android.os.IVold");
-                D.log("stand-in: vold getUnlockedUsers: [0] (no file-based encryption)");
                 reply.writeNoException();
-                reply.writeIntArray(new int[] {0});
+                reply.writeIntArray(new int[0]);
                 return true;
             }
             if (m.equals("getStorageSize")) {
@@ -358,7 +358,7 @@ final class StandIns {
                         // unless FLAG_CLEAR_APP_DATA_KEEP_ART_PROFILES
                         if ((fl & 1) != 0 && (fl & 0x20000) == 0) removeProfiles(user, pkg);
                         if ((fl & 2) != 0) remove(user, pkg, true);    // FLAG_STORAGE_CE
-                        if ((fl & 4) != 0) for (String t : new String[] {"data", "media", "obb"}) deleteLinked(external(user, t, pkg));   // FLAG_STORAGE_EXTERNAL
+                        if ((fl & 4) != 0) for (String t : new String[] {"data", "media", "obb"}) deleteExternal(external(user, t, pkg));   // FLAG_STORAGE_EXTERNAL
                         // all of user 0's data: the app's place goes with it, the root of its sandbox's /data too (box.sh appzygote)
                         if (user == 0 && (fl & 3) == 3) {
                             deleteLinked(java.nio.file.Paths.get(System.getenv("AHL_APPS"), pkg));
@@ -612,6 +612,21 @@ final class StandIns {
             java.nio.file.Path d = dir(user, pkg, ce);
             if (java.nio.file.Files.isSymbolicLink(d)) java.nio.file.Files.delete(d); else deleteTree(d);
             if (user == 0) deleteLinked(shared(pkg, ce));
+        }
+    }
+
+    /** an app's directory of the shared storage, Android/TYPE/PKG: of user 0 a link to a hidden directory of the app's uid
+     *  (Android/.uid-UID/TYPE/PKG, box.sh appzygote), which libahl_d_path.so shows to this process as the directory it is on a
+     *  device: removed as a directory, it is not removed (rmdir of a link: ENOTDIR). So the hidden ones of the package go, and
+     *  the link or the directory itself */
+    static void deleteExternal(java.nio.file.Path p) throws java.io.IOException {
+        java.nio.file.Path type = p.getParent();
+        java.io.File[] uids = type.getParent().toFile().listFiles((d, n) -> n.startsWith(".uid-"));
+        if (uids != null) for (java.io.File u : uids) deleteTree(u.toPath().resolve(type.getFileName()).resolve(p.getFileName()));
+        try { android.system.Os.remove(p.toString()); }
+        catch (android.system.ErrnoException e) {
+            if (e.errno == android.system.OsConstants.ENOTEMPTY) deleteTree(p);
+            else if (e.errno != android.system.OsConstants.ENOENT) throw new java.io.IOException(p + ": " + e.getMessage());
         }
     }
 

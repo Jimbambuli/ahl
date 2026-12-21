@@ -238,6 +238,7 @@ final class Shell {
                 return 0;
             }
             case "setup":
+                if (!unlocked()) return 1;
                 return launch(new Intent().setClassName(AppConfig.STARTER, AppConfig.STARTER + ".Setup").putExtra("setup", a[1]), AppConfig.STARTER);
             case "list":
                 if (a.length > 1 && a[1].equals("-t")) {   // ahl --list: package, label, version
@@ -258,6 +259,7 @@ final class Shell {
             case "shortcut": {   // a pinned shortcut's desktop entry (DesktopEntries.shortcuts): as the launcher starts it
                 if (a.length != 3) { log("usage: shortcut PACKAGE ID"); return 2; }
                 try { pm.getPackageInfo(a[1], 0); } catch (PackageManager.NameNotFoundException e) { log("Error: not installed: " + a[1]); return 2; }
+                if (!unlocked()) return 1;
                 log("Starting: shortcut " + a[2] + " of " + a[1]);
                 try {
                     if (!android.content.pm.ILauncherApps.Stub.asInterface(D.brokerSm.checkService("launcherapps"))
@@ -300,9 +302,41 @@ final class Shell {
         }
     }
 
+    /**
+     * A secured user is locked from the world's start until its credential is confirmed (direct boot): before a start, as a
+     * device shows its keyguard before the launcher, WindowManager's keyguard is asked to go (dismissKeyguard, as `wm
+     * dismiss-keyguard`): its prompt (AhlDesktopFiles' DesktopKeyguard: Android's credential prompt) takes the launcher's
+     * activation token. False if the user stays locked (the prompt cancelled).
+     */
+    static boolean unlocked() throws Exception {
+        android.os.IUserManager um = android.os.IUserManager.Stub.asInterface(D.brokerSm.checkService("user"));
+        if (um.isUserUnlocked(0)) return true;
+        String token = System.getenv("AHL_START_ACTIVATION");
+        if (token != null && !token.isEmpty()) {
+            android.os.Bundle activation = new android.os.Bundle();
+            activation.putString("token", token);
+            config("activation", AppConfig.DESKTOP_FILES, activation);
+        }
+        log("Status: locked, confirming the credential");
+        final int[] r = {0};   // 1 succeeded, 2 cancelled, 3 error
+        java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+        android.view.IWindowManager.Stub.asInterface(D.brokerSm.checkService("window")).dismissKeyguard(new com.android.internal.policy.IKeyguardDismissCallback.Stub() {
+            @Override public void onDismissError() { r[0] = 3; done.countDown(); }
+            @Override public void onDismissSucceeded() { r[0] = 1; done.countDown(); }
+            @Override public void onDismissCancelled() { r[0] = 2; done.countDown(); }
+        }, null);
+        done.await();
+        if (token != null && !token.isEmpty()) config("activation", AppConfig.DESKTOP_FILES, new android.os.Bundle());
+        for (int i = 0; i < 150 && r[0] == 1 && !um.isUserUnlocked(0); i++) Thread.sleep(100);   // unlocking (UserController)
+        if (um.isUserUnlocked(0)) return true;
+        log("Error: the device is locked" + (r[0] == 2 ? ": the credential was not confirmed" : ""));
+        return false;
+    }
+
     /** The app's launcher activity, or the one that takes the link; args: an intent as am start takes it, for this package. */
     static int start(PackageManager pm, String pkg, String uri, String[] args) throws Exception {
         try { pm.getPackageInfo(pkg, 0); } catch (PackageManager.NameNotFoundException e) { log("Error: not installed: " + pkg); return 2; }
+        if (!unlocked()) return 1;
         Intent i;
         if (uri != null && uri.startsWith("file:")) return startFile(pm, pkg, android.net.Uri.parse(uri).getPath());
         if (uri != null) {

@@ -432,7 +432,10 @@ case $C in
     task() { grep -oE "hwc3-wayland: task [0-9]+: app $1 " $O/logcat.txt | head -1 | awk '{print $3}' | tr -d :; }
     shown() { for i in $(seq 300); do t=$(task $1); [ -n "$t" ] && grep -qsE "hwc3-wayland: -> broker: shown $t\$" $O/logcat.txt && break; sleep 0.1; done; }
     app $A/gamepad.apk io.github.jimbambuli.ahl.gamepad; shown io.github.jimbambuli.ahl.gamepad
-    app $A/hello.apk io.github.jimbambuli.ahl.hello; shown io.github.jimbambuli.ahl.hello
+    # hello with the window bar back (the user's choice): the world's caption; gamepad has the default (system)
+    sh package install -S $(stat -c %s $A/hello.apk) < $A/hello.apk >> $O/install.txt 2>&1
+    timeout 60 bash $B/box.sh am cmd config put io.github.jimbambuli.ahl.hello bar back > $O/bar.txt 2>&1
+    sh activity start-activity -W -n io.github.jimbambuli.ahl.hello/.Main >> $O/start.txt 2>&1; shown io.github.jimbambuli.ahl.hello
     t=$(task io.github.jimbambuli.ahl.gamepad)
     sh activity task resize $t 0 0 600 700 > $O/resize.txt 2>&1
     for i in $(seq 100); do grep -qsE "hwc3-wayland: task $t at 0,0 600x700" $O/logcat.txt && break; sleep 0.1; done
@@ -560,7 +563,11 @@ case $C in
     # the widget picker the starter's «Add widget» opens (AddWidgetActivity, not exported: a new id of its host for Settings'
     # AppWidgetPickActivity, which lists AppWidgetManager's providers); here with an id the picker only shows
     sh activity start-activity -W -a android.appwidget.action.APPWIDGET_PICK --ei appWidgetId 1 > $O/widgets.txt 2>&1; sleep 3
-    timeout 60 bash $B/box.sh am cmd dumpsys activity activities > $O/widgets-act.txt 2>&1;;
+    timeout 60 bash $B/box.sh am cmd dumpsys activity activities > $O/widgets-act.txt 2>&1
+    # AHL's version in each place (build: VERSION)
+    { echo "tree $(cat /app/ahl/data/version)"; echo "ahl $(ahl --version)"
+      echo "metainfo $(grep -o '<release version="[^"]*"' /app/share/metainfo/io.github.Jimbambuli.AHL.metainfo.xml | cut -d'"' -f2)"
+      echo "settings $(timeout 60 bash $B/box.sh am cmd dumpsys package io.github.jimbambuli.ahl.settings | grep -m1 -o 'versionName=.*' | cut -d= -f2)"; } > $O/versions.txt;;
   update|update2|update3)   # the starter app of the world's /product before the Flatpak's update, after it and at the next start
     P=io.github.jimbambuli.ahl.settings
     grep -E '^ro\.(product\.)?build\.(fingerprint|version\.incremental)=' $AHL_RUN/device/props.txt > $O/props$WS.txt   # what the property service serves

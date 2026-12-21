@@ -12,6 +12,9 @@ native surfaceflinger   DisplayManagerService's constructor waits for it (Surfac
 #                       its RenderEngine: ANGLE on Venus with a render server of its own (draft 7.2 §11, broker/box.sh hal)
 native keystore2       LockSettingsService's synthetic password at "ready" (KeyStore2: AndroidKeyStore); its KeyMint HAL (the
 #                       non-secure reference KeyMint, class early_hal) starts when it asks for it
+native gatekeeperd     LockSettingsService's credentials (IGateKeeperService): enrols and verifies them at the gatekeeper HAL (AOSP's
+#                       non-secure software gatekeeper, class early_hal, started when gatekeeperd asks for it), whose authentication
+#                       tokens keystore2 takes (the HAL's shared secret with KeyMint); its directory /data/misc/gatekeeper
 native mediametrics    audioserver asks for media.metrics at its start and waits 5 s for it (AudioFlinger's and AudioService's metrics)
 native audioserver     AudioService (step audio) talks to AudioFlinger and AudioPolicyService; AHL's audio HAL (ahl_audio_hal, glibc,
 #                       on PipeWire) starts when audioserver asks for it
@@ -254,4 +257,3 @@ standin suspend_control_internal android.system.suspend.internal.ISuspendControl
 #                       enableAutoSuspend waits for it without a time limit, holding its lock)
 standin netd android.net.INetd zero:*   netd as a minimal answer from NetworkManager (draft 7.1 §4), not built yet; StandIns.Netd: the networks ConnectivityService gives it, for ahl_resolv
 standin netstats android.net.INetworkStatsService zero:registerUsageCallback,noteUidForeground,notifyNetworkStatus,advisePersistThreshold,setStatsProviderWarningAndLimitAsync   NetworkStatsService lives in service-connectivity (C1); StandIns.Netstats (its sessions: no recorded traffic, StandIns.NetstatsSession)
-standin android.service.gatekeeper.IGateKeeperService android.service.gatekeeper.IGateKeeperService zero:getSecureUserId,clearSecureUserId,reportDeviceSetupComplete   no credential of user 0 (gate Keystore)

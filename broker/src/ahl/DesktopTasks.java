@@ -60,7 +60,8 @@ import java.nio.charset.StandardCharsets;
  * "shown", "hidden": Android hides the task, its window stays with its last frame until the task is shown again; the
  * desktop's activation of it, "focus", brings the task to the front); out "kept ID" (a resize
  * left the task's size as it was: the bridge answers the desktop's configure with the window as it is), "applied ID" (a
- * resize applied to the task: the bridge may tell the next size), "pointer ID touch|mouse"
+ * resize applied to the task: the bridge may tell the next size), "aspect ID RATIO BARS [W H]" (a non-resizable app's
+ * aspect ratio: its floating window keeps it, tellAspect), "pointer ID touch|mouse"
  * (after "app": the pointer over its window is a finger, the app's setting "mouse", or the mouse), "gestures ID on|off" (after
  * "app" and when the starter changes it: Ctrl + wheel over its window are two fingers' touch gestures, the app's setting
  * "gestures", off: the wheel), "app ID APPID TITLE" (again when
@@ -151,6 +152,7 @@ final class DesktopTasks {
                 final long at = android.os.SystemClock.uptimeMillis();
                 TASKS.execute(() -> {
                     D.log("desktop tasks: onTaskCreated " + id + " " + (c != null ? c.flattenToShortString() : "") + " at uptime " + at + " ms");
+                    if (c != null) Splash.appStep(c.getPackageName(), 1, "task");
                     if (told.containsKey(id)) return;   // told twice: a root task reused as the leaf task (Task.reuseAsLeafTask)
                     untold.add(id);
                     tellUntold(atm, ctx);
@@ -180,6 +182,8 @@ final class DesktopTasks {
             @Override public void onTaskRemoved(int id) {
                 TASKS.execute(() -> {
                     remember(id);
+                    own.remove(id);
+                    synchronized (DesktopTasks.class) { aspects.remove(id); aspectBars.remove(id); }
                     pkgOf.remove(id);
                     fixed.remove(id);
                     states.remove(id);
@@ -267,7 +271,7 @@ final class DesktopTasks {
                     } else if (w[0].equals("session") && w.length > 2 && !w[1].matches("-?[0-9]+")) {
                         // the desktop's new session of an app's windows (its app id): kept for its next windows
                         String pkg = w[1].startsWith(DesktopEntries.PREFIX) ? w[1].substring(DesktopEntries.PREFIX.length()) : w[1];
-                        if (remembers(pkg) && w[2].matches("[!-~]{1,200}")) AppConfig.put(pkg, "session", w[2]);
+                        if (keepsPlace(pkg) && w[2].matches("[!-~]{1,200}")) AppConfig.put(pkg, "session", w[2]);
                     } else if (w[0].equals("resize") && w.length > 3) {
                         final int task = id;
                         if (sizes.put(task, new int[] {Integer.parseInt(w[2]), Integer.parseInt(w[3])}) == null)
@@ -395,8 +399,26 @@ final class DesktopTasks {
     private static final java.util.Set<Integer> pinned = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static final java.util.Map<Integer, Rect> windowed = new java.util.concurrent.ConcurrentHashMap<>();   // its last bounds as a window
 
-    /** the app's windows are remembered (size, place, fullscreen): AppConfig remember, on unless "off" */
+    // a non-resizable app's own size (px): its task's when place is done, before its first frame, as WindowManager keeps it
+    // (size compatibility)
+    private static final java.util.Map<Integer, int[]> own = new java.util.concurrent.ConcurrentHashMap<>();
+    /** the app bounds of a non-resizable app's task at bounds b with the world's caption and navigation bar of bars px
+     *  (WindowBar.fit): the task's own (empty) at the app's own size or without bars, else the task's between them; null: no such app */
+    static Rect appBounds(int id, Rect b, int[] bars) {
+        int[] a = own.get(id);
+        if (a == null) return null;
+        return bars[0] + bars[1] == 0 || b.width() == a[0] && b.height() == a[1] ? new Rect() : new Rect(b.left, b.top + bars[0], b.right, b.bottom - bars[1]);
+    }
+
+    /** the app's windows are remembered (size, fullscreen): AppConfig remember, on unless "off" */
     static boolean remembers(String pkg) { return !"off".equals(AppConfig.get(pkg, "remember")); }
+
+    // under KDE (XDG_CURRENT_DESKTOP, the desktop's name as an app reads it): Mutter gave a window of the session the state of
+    // the window before as well (minimized: a new window came minimized, R52), KWin its place
+    private static final boolean KDE = java.util.Arrays.asList(String.valueOf(System.getenv("XDG_CURRENT_DESKTOP")).split(":")).contains("KDE");
+    /** the place of the app's window is remembered (xdg-session-management): under KDE only (owner's decision 20.12.2026),
+     *  AppConfig place, on unless "off" */
+    static boolean keepsPlace(String pkg) { return KDE && !"off".equals(AppConfig.get(pkg, "place")); }
 
     /** a phone's or a tablet's screen (dp, width x height) of the app's mode (AppConfig window), null: a window of the desktop.
      *  The sizes of ChromeOS' modes of Android apps (phone, tablet), upright or across */
@@ -415,12 +437,11 @@ final class DesktopTasks {
     /** before "app" of a new task's window (TASKS): its app's session of the desktop, fullscreen if it was, its fixed size */
     private static void tellWindow(int id, String pkg) {
         pkgOf.put(id, pkg);
-        if (remembers(pkg)) {
-            // the desktop's session of the app's windows (their place, "session ID ..." to the bridge) is not told: Mutter
-            // gave a new window of an app the state of its window before (minimized) as well, not only its place (part
-            // windowmutter, R52): a design question
-            if ("1".equals(AppConfig.get(pkg, "fullscreen")) && !fixed.containsKey(id)) send("fullscreen " + id);
+        if (keepsPlace(pkg)) {   // the desktop's session of the app's windows: the place of its window before
+            String session = AppConfig.get(pkg, "session");
+            send("session " + id + " " + (session != null ? session : "-"));
         }
+        if (remembers(pkg) && "1".equals(AppConfig.get(pkg, "fullscreen")) && !fixed.containsKey(id)) send("fullscreen " + id);
         int[] f = fixed.get(id);
         if (f != null) send("maxsize " + id + " " + f[0] + " " + f[1]);
     }
@@ -487,8 +508,32 @@ final class DesktopTasks {
     private static void tellMinSizes(com.android.server.wm.ActivityTaskManagerService atm) {
         for (ActivityManager.RunningTaskInfo i : atm.getTasks(Integer.MAX_VALUE)) {
             String line = told.get(i.taskId);
-            if (line != null && line.startsWith("app ")) tellMinSize(i);
+            if (line != null && line.startsWith("app ")) { tellMinSize(i); tellAspect(i); }
         }
+    }
+
+    private static final java.util.Map<Integer, String> aspects = new java.util.HashMap<>();   // the aspect told for a task
+    private static final java.util.Map<Integer, Integer> aspectBars = new java.util.HashMap<>();   // WindowBar's, not fullscreen
+    /** the world's bars of the task's window (px, above and below) while it is not fullscreen (WindowBar), its aspect anew */
+    static synchronized void aspectBars(ActivityManager.RunningTaskInfo i, int bars) {
+        aspectBars.put(i.taskId, bars);
+        tellAspect(i);
+    }
+    /** "aspect ID RATIO BARS [W H]": a non-resizable app's aspect ratio (WindowManager's of its size compatibility, across or
+     *  upright as its bounds), the world's bars above and below it (px) and its own size (px) where the task had it: the
+     *  bridge's window keeps the ratio while the desktop leaves its size to it (owner's decision 20.12.2026). Not for a phone's
+     *  or tablet's screen (TASKS, the bars' thread) */
+    static synchronized void tellAspect(ActivityManager.RunningTaskInfo i) {
+        int[] a = own.get(i.taskId);
+        float r = i.appCompatTaskInfo.topNonResizableActivityAspectRatio;
+        Rect ab = i.appCompatTaskInfo.topActivityAppBounds;
+        if (a == null || fixed.containsKey(i.taskId) || r < 1 || ab.isEmpty()) return;
+        if (ab.width() < ab.height()) r = 1 / r;
+        String line = String.format(java.util.Locale.ROOT, "aspect %d %.6f %d", i.taskId, r, aspectBars.getOrDefault(i.taskId, 0));
+        if (Math.abs(a[0] / (float) a[1] / r - 1) < 0.005f) line += " " + a[0] + " " + a[1];   // (its own size: the task's then)
+        if (line.equals(aspects.put(i.taskId, line))) return;
+        D.log("desktop tasks: task " + i.taskId + " " + line);
+        send(line);
     }
 
     /** "decoration ID client|server": the decoration of the task's window for the window bar the user chose for its app
@@ -502,7 +547,7 @@ final class DesktopTasks {
         send("decoration " + id + " " + decoration);
     }
 
-    /** the starter changed the window bar of pkg (null: the default of all apps, or Back): the bridge hears it for the windows there are */
+    /** the starter changed the window bar of pkg (null: the default of all apps): the bridge hears it for the windows there are */
     static void settingsChanged(String pkg) {
         if (served == null) return;
         TASKS.execute(() -> {
@@ -523,7 +568,8 @@ final class DesktopTasks {
      * system's dialog for that app, systemStartFor); else nothing (no activation of its window)
      */
     private static void launched(com.android.server.wm.ActivityTaskManagerService atm, android.content.Context ctx, int id, String pkg, int caller, int by) {
-        String token = caller == android.os.Process.SHELL_UID ? launcherTokens.remove(pkg) : null;
+        // the keyguard's prompt (AhlDesktopFiles, started by it) takes the token of the shell's start it holds up (Shell.unlocked)
+        String token = caller == android.os.Process.SHELL_UID || pkg.equals(AppConfig.DESKTOP_FILES) && caller == uid(ctx, pkg) ? launcherTokens.remove(pkg) : null;
         Integer forApp = caller == android.os.Process.SYSTEM_UID ? startsFor.remove(pkg) : null;
         if (forApp != null) caller = forApp;   // the system's dialog for that app: as its start
         if (token != null) {
@@ -540,7 +586,10 @@ final class DesktopTasks {
         ComponentName c = b != null ? b.topActivity : null;
         int uid = c != null ? uid(ctx, c.getPackageName()) : -1;
         D.log("desktop tasks: task " + id + " (" + pkg + ") started by uid " + caller + ", the active task " + by + " is uid " + uid);
-        if (uid == caller) { send("launched " + id + " " + by); wanted = id; return; }
+        // the shell's start the keyguard's prompt held up, from the prompt's window: the user confirmed the credential there
+        boolean prompt = caller == android.os.Process.SHELL_UID && b != null && b.baseActivity != null
+                && b.baseActivity.flattenToString().equals(AppConfig.DESKTOP_FILES + "/" + AppConfig.DESKTOP_FILES + ".DesktopKeyguardPrompt");
+        if (uid == caller || prompt) { send("launched " + id + " " + by); wanted = id; return; }
         // nothing shows that the user wants it: Android's focus, which the start moved to the new task, stays with the
         // desktop's active window until the desktop activates the new one ("focus"); keys go where the user types
         D.log("desktop tasks: task " + id + " started without the user: the focus stays with task " + by);
@@ -720,9 +769,12 @@ final class DesktopTasks {
             // (TaskLaunchParamsModifier "unresizable-forced-maximize"); AOSP 16's desktop windowing puts it into a window
             // instead (DesktopTasksController.moveTaskToDesktop: freeform, bounds of DesktopModeBoundsCalculator, 75 % of
             // the display), where WindowManager keeps the app's size and scales it into the window (size compatibility)
+            // The size its window had last (AppConfig size) is its own from the start, not scaled (owner's decision 20.12.2026):
+            // the task has it before the app's first frame, when WindowManager fixes the app's size (size compatibility)
             Rect max = me.configuration.windowConfiguration.getMaxBounds();
             Rect b = new Rect(0, 0, max.width() * 3 / 4, max.height() * 3 / 4);
             b.offset(max.left + (max.width() - b.width()) / 2, max.top + (max.height() - b.height()) / 2);
+            b = sized(me, b, max);
             android.window.WindowContainerTransaction wct = new android.window.WindowContainerTransaction();
             wct.setWindowingMode(me.token, WindowConfiguration.WINDOWING_MODE_FREEFORM);
             wct.setBounds(me.token, b);
@@ -753,6 +805,7 @@ final class DesktopTasks {
                     + b.toShortString() + " at " + dpi + " dpi, a fixed size");
             now = b;
         }
+        if (!me.isResizeable) own.put(id, new int[] {now.width(), now.height()});
         java.util.List<Rect> others = new java.util.ArrayList<>();
         java.util.TreeSet<Integer> xs = new java.util.TreeSet<>(), ys = new java.util.TreeSet<>();
         xs.add(max.left);
@@ -894,8 +947,11 @@ final class DesktopTasks {
         // its content twice then, seen where the desktop draws it translucent while it is resized (pendency 3al)
         android.window.WindowContainerTransaction wct = new android.window.WindowContainerTransaction();
         wct.setBounds(me.token, to);
-        try { atm.getWindowOrganizerController().applyTransaction(wct); }
-        catch (android.os.RemoteException e) { throw e.rethrowAsRuntimeException(); }
+        synchronized (WindowBar.FIT) {
+            if (own.containsKey(id)) WindowBar.fit(wct, id, me.token, to);   // (a non-resizable app between the world's bars)
+            try { atm.getWindowOrganizerController().applyTransaction(wct); }
+            catch (android.os.RemoteException e) { throw e.rethrowAsRuntimeException(); }
+        }
         // the task has the size: the bridge may tell the desktop's next one while the app draws this one, so the task follows
         // a drag with each of the desktop's frames, not every second one (pendency R4 2: the app's frame came two of the
         // desktop's frames after its size, the next size only then)

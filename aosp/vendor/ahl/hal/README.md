@@ -201,8 +201,8 @@ Named deviations and limits:
   notification that fingerprints were removed). A finger removed in Android's settings comes back at that time.
 - fprintd verifies "any" finger and does not say which one matched where the device identifies: the HAL reports the finger
   fprintd selected, else the first enrolled one.
-- The authentication token has no valid MAC (no shared secret with the world's KeyMint) and no secure user id: keys bound to
-  the user's authentication never take it. BiometricPrompt and FingerprintManager with a CryptoObject are a named limit (F2);
+- The authentication token has no valid MAC (the HAL has no part in the shared secret of KeyMint and the gatekeeper HAL)
+  and no secure user id: keys bound to the user's authentication never take it. BiometricPrompt and FingerprintManager with a CryptoObject are a named limit (F2);
   without one they work.
 - The sensor is WEAK (class 2; coordinator's decision of 18.12.2026), not STRONG: the match is made on the host (fprintd),
   not in a trusted environment, and its token proves nothing to keystore. So, as on a device whose sensor is weak,
@@ -216,8 +216,8 @@ Named deviations and limits:
 - The lockout is the HAL's (AOSP's interface): 5 failures in a row lock out for 30 s, 20 until `resetLockout` (whose token's MAC
   is not checked); it lasts as long as the HAL process (the world). Because the sensor is weak, the framework keeps it longer:
   AOSP ends a weak sensor's lockout only with a strong authentication (`AuthSessionCoordinator.resetLockoutFor` ignores the
-  HAL's end of it for a weak sensor; on a device the screen lock's credential ends it). This world has no screen lock, so
-  after 5 failures FingerprintManager and BiometricPrompt get the lockout (7) until the world's next start, while
+  HAL's end of it for a weak sensor; the screen lock's credential ends it, below). Without a screen lock, after 5 failures
+  FingerprintManager and BiometricPrompt get the lockout (7) until the world's next start, while
   `canAuthenticate(BIOMETRIC_WEAK)` says 0 again once the HAL's 30 s are over.
 - Android's user 0 is the desktop's user; other users have no fingers (no multiuser, AHL 8.3 §9).
 - BiometricPrompt's dialog (SystemUI's AuthController on a device; owner's decision F4 a of 18.12.2026) is an Android dialog
@@ -225,9 +225,8 @@ Named deviations and limits:
   (`DesktopStatusBar`) starts for BiometricService. It has AOSP's texts (the app's title, subtitle, description and negative
   button, else Cancel; "Touch the fingerprint sensor", "Not recognized", the fingerprint service's errors) and starts the
   sensor when it shows, as AuthController; its negative button, Cancel, Back, a tap outside and the desktop closing its
-  window end the prompt as on a device. Not there: the device credential's views (no screen lock in this world; with
-  bp4a's fallback options AuthController shows them at a lockout, here the lockout's message ends the prompt with the
-  error, as without that flag), the app's logo and content view, the animations.
+  window end the prompt as on a device. With a screen lock it has the device credential's view (PIN, password or pattern,
+  below). Not there: the app's logo and content view, the animations.
 
 ## No HAL at all: Bluetooth (a named exception)
 
@@ -462,14 +461,37 @@ reaches `/usr` as before. `/run/host/fonts` (the host's fonts, SF1) stays, as be
   "unresizable-forced-maximize"); `ahl.DesktopTasks` moves it into a window as AOSP 16's desktop windowing does
   (freeform, 75 % of the display). Sized by the user, WindowManager keeps the app's own size and scales it into the window,
   letterboxed (size compatibility mode); the input follows the scale. `config_supportsNonResizableMultiWindow` 1: also on
-  a display under 600 dp.
+  a display under 600 dp. Started again, such an app gets the size its window had last as its own (no scaling; owner's
+  decision of 20.12.2026, round R55): the task has it before the app's first frame. Between the world's bars a scaled app
+  begins right below the caption and ends at the navigation bar: WindowManager gives a scaled app the bars' insets in its
+  own pixels (the caption covered the top of a smaller game, R52; with the app below the caption they left a band, R55),
+  so while the task's size is not the app's own, the task's app bounds lie between the bars, as WMShell's caption of such
+  an app (`shouldExcludeCaptionFromAppBounds`, there for apps before SDK 35), and the bars' insets are not the app's
+  (`ahl.WindowBar.fit`, round R58). At its own size the app bounds stay the task's and the insets keep the app between
+  the bars, not scaled (an app of SDK 35 and later takes the task's bounds as its size).
+  Floating (not maximized, tiled or fullscreen) the window keeps the app's aspect ratio: the bridge answers the desktop's
+  configure with the largest size within it at which the scaled app fills the window between the bars, or the app's own
+  size where that is larger (xdg-shell lets a floating window take less than asked, as mpv's keepaspect; the broker's
+  "aspect", from WindowManager's aspect ratio of the app's size compatibility). A game that runs only across stays across,
+  no band beside it, and the size remembered is across (owner's decision of 20.12.2026, round R59). Maximized, tiled or
+  fullscreen the desktop's size stays and the app is scaled into it with a band beside it. **Named limit:** dragging one
+  edge outward does not enlarge the window (the other edge keeps the ratio): a corner does.
 - Fullscreen: F11 in a window (the key is the desktop's) and the desktop's own (KWin's window menu). Android's immersive
   mode stays the app's.
 - Per app (AHL Settings, App details "Window"): a phone's or a tablet's screen, upright or across (412 x 732 or
   1280 x 800 dp as ChromeOS' modes; a fixed size, a smaller density where the display has no room for it), fullscreen at the
-  start, the size remembered (on by default). **Open:** the place. Wayland leaves it to the desktop; xdg-session-management-v1
-  (KWin 6.8, Mutter 51; the bridge has it) restores more than the place under Mutter (a window minimized when it closed comes
-  minimized), so the broker does not ask for it (a design question).
+  start, the size remembered (on by default), the place remembered under KDE (on by default; owner's decision of
+  20.12.2026). The place is the desktop's: xdg-session-management-v1 (KWin 6.8), asked for where XDG_CURRENT_DESKTOP names
+  KDE. **Named limit:** not under GNOME: Mutter 51 restores more than the place (a window minimized when it closed comes
+  minimized, round R52); there the desktop places a new window itself.
+- The window bar of all apps is the desktop's by default ("system": KWin's decoration; Mutter has none, the world draws a
+  caption in its style); "back" (the world's caption with Back) and "nav" are the user's choice (owner's decision of
+  20.12.2026; a choice made before stays).
+- Each task is a window of its own, also where tasks overlap on Android's display: SurfaceFlinger covers a layer by the
+  opaque layers of its own task only (frameworks-native-0050, owner's decision of 20.12.2026). A window under another one
+  keeps drawing as a desktop program's (no more "covered = its last frame"), its caption stays, and a new app's task
+  that lies behind larger windows on the display gets its window at once. Only a task Android itself hides (moved to the
+  back, the home screen) keeps its last frame.
 - An app that is not resizable scales up into a larger window too (frameworks-base-0045: AOSP does it in desktop mode only;
   AOSP's desktop mode itself changed the windows' first sizes and focus).
 - Picture-in-picture (`android.software.picture_in_picture`; with PiP2 of the release the entry is the shell's:
@@ -485,3 +507,37 @@ reaches `/usr` as before. `/run/host/fonts` (the host's fonts, SF1) stays, as be
   do not tell the world's apps apart). Android's own volume stays. **Named limit (Flatpak):** PipeWire gives every client of
   the Flatpak the portal app id io.github.Jimbambuli.AHL (module-access); Plasma's task manager matches that id first, so
   AHL Settings' window (that app id) shows the sound of all apps as well; an app's window shows its own.
+
+## The screen lock: AOSP's software gatekeeper (round R61, owner's decision of 20.12.2026)
+
+LockSettingsService's credentials (PIN, pattern, password) are AOSP's: gatekeeperd (`data/system-services.txt`) on AOSP's
+non-secure gatekeeper HAL (`hardware/interfaces/gatekeeper/aidl/software`, the vendor APEX
+`com.android.hardware.gatekeeper.nonsecure` as goldfish has it; its init service and VINTF fragments in vendor/etc for
+`ahl.Hals`, `components/device.sh`). Its `ISharedSecret/gatekeeper` takes part in keystore2's shared secret with KeyMint, so
+its authentication tokens are KeyMint's: keys bound to the user's authentication (`setUserAuthenticationRequired`, with a
+time or for each use through BiometricPrompt) and to the unlocked device (`setUnlockedDeviceRequired`) work as on a device;
+they need a screen lock, and removing it removes the keys bound to the user's authentication. The feature
+`android.software.secure_lock_screen` (as AOSP's PC device) lets LockSettingsService take a credential.
+
+The user is locked from the world's start until the credential is confirmed (direct boot; vold's stand-in knows of no
+unlocked CE storage at the start, `ahl.StandIns.Vold`): only direct-boot-aware components run. The keyguard WindowManager
+binds is AhlDesktopFiles' `DesktopKeyguard` (`config_keyguardComponent`; SystemUI's on a device): it shows while the
+secured user is locked, its bouncer is Android's credential prompt (Settings' `ConfirmDeviceCredentialActivity` in a window
+of its own, titled as its package, Desktop files), which the shell's start of an app asks for (`ahl.Shell.unlocked`: `dismissKeyguard`); the prompt takes
+the launcher's activation token, the app's window comes from the prompt's. Cancelled, the start ends with "the device is
+locked". BiometricPrompt with the device credential has the credential's view in `DesktopBiometricPrompt` (gatekeeper's
+token for the operation, as SystemUI's CredentialInteractor). Settings sets, changes and removes the lock as on a device
+(AHL Settings: Privacy, Screen lock). Test: part lock.
+
+Named deviations and limits:
+
+- No trusted environment (AHL 8.3 §8, keystore): the gatekeeper is software in a process of the world, its password key is
+  AOSP's fixed one and its failure records are in memory (a new world counts afresh; LockSettingsService's own limits stay);
+  the credential's handle and the keys' blobs are files of the world's data, which only the user's account reads. No Weaver
+  (AOSP's path without it), no file-based encryption: CE storage is locked and unlocked as AOSP's state, its files are not
+  encrypted.
+- The keyguard shows only from the world's start until the credential is confirmed: the desktop's lock (its screen saver,
+  the machine's sleep) does not lock Android again, and the fingerprint is no way to unlock (after a start AOSP asks for the
+  credential first). Open question to the owner (round R61). ActivityTaskManager's lock screen is not set: the prompt is a
+  window of the desktop, no lock screen over Android's tasks.
+

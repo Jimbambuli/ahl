@@ -1,10 +1,18 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- AOSP's text of the MediaProjection consent and of BiometricPrompt's dialog (frameworks/base/packages/SystemUI/res/values*/strings.xml,
-     Apache License 2.0, Copyright The Android Open Source Project), for DesktopScreenCast and DesktopBiometricPrompt -->
+     Apache License 2.0, Copyright The Android Open Source Project), for DesktopScreenCast and DesktopBiometricPrompt (its device credential's view too) -->
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
     <string name="media_projection_entry_app_permission_dialog_title">Share your screen with <xliff:g id="app_seeking_permission" example="Meet">%s</xliff:g>?</string>
     <string name="media_projection_entry_app_permission_dialog_warning_entire_screen">When you’re sharing your entire screen, anything on your screen is visible to <xliff:g id="app_seeking_permission" example="Meet">%s</xliff:g>. So be careful with things like passwords, payment details, messages, photos, and audio and video.</string>
     <string name="media_projection_entry_app_permission_dialog_continue_entire_screen">Share screen</string>
     <!-- Message shown to ask the user to touch the fingerprint sensor (BiometricPrompt) [CHAR LIMIT=NONE] -->
     <string name="fingerprint_dialog_touch_sensor">Touch the fingerprint sensor</string>
+    <!-- the device credential's view of BiometricPrompt's dialog -->
+    <string name="biometric_dialog_use_pin">Use PIN</string>
+    <string name="biometric_dialog_use_pattern">Use pattern</string>
+    <string name="biometric_dialog_use_password">Use password</string>
+    <string name="biometric_dialog_wrong_pin">Wrong PIN</string>
+    <string name="biometric_dialog_wrong_pattern">Wrong pattern</string>
+    <string name="biometric_dialog_wrong_password">Wrong password</string>
+    <string name="biometric_dialog_credential_too_many_attempts">Too many incorrect attempts.\nTry again in <xliff:g id="number">%d</xliff:g> seconds.</string>
 </resources>

@@ -141,6 +141,7 @@ final class DesktopStatusBar extends com.android.internal.statusbar.IStatusBar.S
             x.putBoolean("credentialAllowed", credentialAllowed);
             x.putBoolean("requireConfirmation", requireConfirmation);
             x.putInt("userId", userId);
+            x.putLong("operationId", operationId);   // the device credential's token is for it (keystore's operation)
             x.putString("opPackageName", opPackageName);
             x.putLong("requestId", requestId);
             x.putParcelable("statusbar", promptBar);

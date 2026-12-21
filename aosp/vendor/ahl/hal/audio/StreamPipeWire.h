@@ -48,6 +48,11 @@ class StreamPipeWire : public StreamCommonImpl {
     const uint32_t mChannels;
     const size_t mBufferSizeFrames;
     ahl_pw_stream* mStream = nullptr;   // only used on the worker thread
+    // no sound server at the start: the stream plays to nothing (or records silence) in real time, as the reference HAL's stub
+    // driver (DriverStubImpl), until its standby; only used on the worker thread
+    bool mSilent = false;
+    int64_t mSilentStartNs = 0;
+    int64_t mSilentFrames = 0;
     std::mutex mDevicesLock;
     std::vector<::aidl::android::media::audio::common::AudioDevice> mDevices;   // connected; guarded by mDevicesLock
     bool mMoved = false;   // to another device since mStream was opened; guarded by mDevicesLock

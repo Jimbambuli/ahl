@@ -1,10 +1,13 @@
 /* ahl_splash STATUS VERSION [ICON]: AHL's splash screen while the world starts (broker/ahl, at a start of AHL by the user).
-   Shows AHL's icon, name and version and the start's step, which STATUS tells (one line each, the last one counts):
-     start                the world starts (before its services)
-     services I N         the system services, step I of N (ahl.SystemServices)
-     app                  the world serves, the app starts
+   Shows AHL's icon, name and version, the start's phase and below it its step, which STATUS tells (one line each, in order):
+     start                the world starts: its broker
+     services I N NAME    the world's step I of N, NAME (ahl.SystemServices: a native service, a system service)
+     app                  the world serves (ahl)
+     app LABEL            the app LABEL starts (ahl.Splash)
+     appstep I N NAME     its step I of N (its task, its sandbox, its process)
      done                 the app's first window is there (ahl.DesktopTasks): the splash ends
      error TEXT           the start failed: TEXT (ahl's message) with a button to close
+   The bar is the share of the phase's steps done.
    ICON: a file of the icon where the icon theme has none. Ends with its parent (ahl) as well. GTK 3, on Wayland natively. */
 #include <gtk/gtk.h>
 #include <inttypes.h>
@@ -13,23 +16,23 @@
 #include <sys/prctl.h>
 #include <unistd.h>
 
-enum { T_START, T_SERVICES, T_APP, T_FAILED, T_CLOSE, T_VERSION, T_COUNT };
+enum { T_START, T_STARTING, T_APP, T_FAILED, T_CLOSE, T_VERSION, T_COUNT };
 
 /* the languages of AHL Settings; the first is the default */
 static const struct { const char* lang; const char* t[T_COUNT]; } texts[] = {
-    {"en", {"Starting Android …", "Starting Android's services …", "Opening the app …", "AHL could not start", "Close", "Version %s"}},
-    {"cs", {"Spouští se Android …", "Spouštějí se služby Androidu …", "Otevírá se aplikace …", "AHL se nepodařilo spustit", "Zavřít", "Verze %s"}},
-    {"de", {"Android wird gestartet …", "Android-Dienste werden gestartet …", "App wird geöffnet …", "AHL konnte nicht starten", "Schliessen", "Version %s"}},
-    {"es", {"Iniciando Android …", "Iniciando los servicios de Android …", "Abriendo la aplicación …", "No se pudo iniciar AHL", "Cerrar", "Versión %s"}},
-    {"fr", {"Démarrage d'Android …", "Démarrage des services d'Android …", "Ouverture de l'application …", "AHL n'a pas pu démarrer", "Fermer", "Version %s"}},
-    {"it", {"Avvio di Android …", "Avvio dei servizi di Android …", "Apertura dell'app …", "Impossibile avviare AHL", "Chiudi", "Versione %s"}},
-    {"ja", {"Android を起動しています…", "Android のサービスを起動しています…", "アプリを開いています…", "AHL を起動できませんでした", "閉じる", "バージョン %s"}},
-    {"nl", {"Android wordt gestart …", "Android-services worden gestart …", "App wordt geopend …", "AHL kon niet starten", "Sluiten", "Versie %s"}},
-    {"pl", {"Uruchamianie Androida …", "Uruchamianie usług Androida …", "Otwieranie aplikacji …", "Nie udało się uruchomić AHL", "Zamknij", "Wersja %s"}},
-    {"pt", {"Iniciando o Android …", "Iniciando os serviços do Android …", "Abrindo o app …", "Não foi possível iniciar o AHL", "Fechar", "Versão %s"}},
-    {"ru", {"Запуск Android …", "Запуск служб Android …", "Открытие приложения …", "Не удалось запустить AHL", "Закрыть", "Версия %s"}},
-    {"uk", {"Запуск Android …", "Запуск служб Android …", "Відкриття застосунку …", "Не вдалося запустити AHL", "Закрити", "Версія %s"}},
-    {"zh", {"正在启动 Android…", "正在启动 Android 服务…", "正在打开应用…", "无法启动 AHL", "关闭", "版本 %s"}},
+    {"en", {"Starting Android …", "Starting %s …", "Opening the app …", "AHL could not start", "Close", "Version %s"}},
+    {"cs", {"Spouští se Android …", "Spouští se %s …", "Otevírá se aplikace …", "AHL se nepodařilo spustit", "Zavřít", "Verze %s"}},
+    {"de", {"Android wird gestartet …", "%s wird gestartet …", "App wird geöffnet …", "AHL konnte nicht starten", "Schliessen", "Version %s"}},
+    {"es", {"Iniciando Android …", "Iniciando %s …", "Abriendo la aplicación …", "No se pudo iniciar AHL", "Cerrar", "Versión %s"}},
+    {"fr", {"Démarrage d'Android …", "Démarrage de %s …", "Ouverture de l'application …", "AHL n'a pas pu démarrer", "Fermer", "Version %s"}},
+    {"it", {"Avvio di Android …", "Avvio di %s …", "Apertura dell'app …", "Impossibile avviare AHL", "Chiudi", "Versione %s"}},
+    {"ja", {"Android を起動しています…", "%s を起動しています…", "アプリを開いています…", "AHL を起動できませんでした", "閉じる", "バージョン %s"}},
+    {"nl", {"Android wordt gestart …", "%s wordt gestart …", "App wordt geopend …", "AHL kon niet starten", "Sluiten", "Versie %s"}},
+    {"pl", {"Uruchamianie Androida …", "Uruchamianie: %s …", "Otwieranie aplikacji …", "Nie udało się uruchomić AHL", "Zamknij", "Wersja %s"}},
+    {"pt", {"Iniciando o Android …", "Iniciando %s …", "Abrindo o app …", "Não foi possível iniciar o AHL", "Fechar", "Versão %s"}},
+    {"ru", {"Запуск Android …", "Запуск %s …", "Открытие приложения …", "Не удалось запустить AHL", "Закрыть", "Версия %s"}},
+    {"uk", {"Запуск Android …", "Запуск %s …", "Відкриття застосунку …", "Не вдалося запустити AHL", "Закрити", "Версія %s"}},
+    {"zh", {"正在启动 Android…", "正在启动 %s…", "正在打开应用…", "无法启动 AHL", "关闭", "版本 %s"}},
 };
 
 /* the desktop's language as the world and the camera helper take it (native/camera.c) */
@@ -52,45 +55,74 @@ static size_t desktop_language(void) {
 
 static const char* status_path;
 static const char* const* t;
-static GtkWidget *step, *bar, *detail, *close_button;
-static gchar* last;          /* the status's last line shown */
+static GtkWidget *phase, *step, *bar, *detail, *close_button;
+static gsize seen;           /* the status's bytes read */
 static gint64 changed_at;    /* monotonic µs of the last change */
-static gboolean failed;
+static gboolean failed, app; /* the app's phase begun */
 
-/* the last line of the status, NULL: none yet */
-static gchar* status_line(void) {
-    gchar* text = NULL;
-    if (!g_file_get_contents(status_path, &text, NULL, NULL)) return NULL;
-    g_strchomp(text);
-    gchar* nl = strrchr(text, '\n');
-    gchar* line = g_strdup(nl != NULL ? nl + 1 : text);
-    g_free(text);
-    return *line != 0 ? line : (g_free(line), NULL);
+/* a phase's step I of N (NAME): the share of its steps done, never back */
+static void show_step(uint32_t i, uint32_t n, const char* name) {
+    if (n == 0 || i == 0) return;
+    const gdouble f = (gdouble)(i - 1) / n;
+    if (f >= gtk_progress_bar_get_fraction(GTK_PROGRESS_BAR(bar))) {
+        gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(bar), f);
+        gtk_label_set_text(GTK_LABEL(step), name);
+    }
+}
+
+/* one line of the status; FALSE: the splash ends */
+static gboolean status(const char* line) {
+    uint32_t i = 0, n = 0;
+    int at = 0;
+    if (strcmp(line, "done") == 0) return FALSE;
+    if (strncmp(line, "error ", 6) == 0) {
+        failed = TRUE;
+        gtk_label_set_text(GTK_LABEL(phase), t[T_FAILED]);
+        gtk_label_set_text(GTK_LABEL(detail), line + 6);
+        gtk_widget_hide(bar);
+        gtk_widget_hide(step);
+        gtk_widget_show(detail);
+        gtk_widget_show(close_button);
+    } else if (strcmp(line, "start") == 0) {
+        show_step(1, 1, "broker");
+    } else if (sscanf(line, "services %" SCNu32 " %" SCNu32 " %n", &i, &n, &at) == 2 && at > 0 && !app) {
+        show_step(i, n, line + at);
+    } else if (strcmp(line, "app") == 0 && !app) {   /* the world serves: its steps done */
+        gtk_label_set_text(GTK_LABEL(phase), t[T_APP]);
+        gtk_label_set_text(GTK_LABEL(step), "");
+        gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(bar), 1);
+    } else if (strncmp(line, "app ", 4) == 0) {
+        app = TRUE;
+        gchar* p = g_strdup_printf(t[T_STARTING], line + 4);
+        gtk_label_set_text(GTK_LABEL(phase), p);
+        g_free(p);
+        gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(bar), 0);
+    } else if (sscanf(line, "appstep %" SCNu32 " %" SCNu32 " %n", &i, &n, &at) == 2 && at > 0 && app) {
+        show_step(i, n, line + at);
+    }
+    return TRUE;
 }
 
 static gboolean poll_status(gpointer data) {
     (void)data;
     const gint64 now = g_get_monotonic_time();
-    gchar* line = failed ? NULL : status_line();
-    if (line != NULL && g_strcmp0(line, last) != 0) {
-        g_free(last); last = line; changed_at = now;
-        uint32_t i = 0, n = 0;
-        if (strcmp(line, "done") == 0) { gtk_main_quit(); return G_SOURCE_REMOVE; }
-        if (strncmp(line, "error ", 6) == 0) {
-            failed = TRUE;
-            gtk_label_set_text(GTK_LABEL(step), t[T_FAILED]);
-            gtk_label_set_text(GTK_LABEL(detail), line + 6);
-            gtk_widget_hide(bar);
-            gtk_widget_show(detail);
-            gtk_widget_show(close_button);
-        } else if (sscanf(line, "services %" SCNu32 " %" SCNu32, &i, &n) == 2 && n > 0) {
-            gtk_label_set_text(GTK_LABEL(step), t[T_SERVICES]);
-            gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(bar), 0.1 + 0.8 * i / n);
-        } else if (strcmp(line, "app") == 0) {
-            gtk_label_set_text(GTK_LABEL(step), t[T_APP]);
-            gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(bar), 0.95);
+    gchar* text = NULL;
+    gsize len = 0;
+    if (!failed && g_file_get_contents(status_path, &text, &len, NULL) && len > seen) {
+        changed_at = now;
+        gchar* end = strrchr(text, '\n');   /* whole lines only */
+        if (end != NULL && (gsize)(end - text) >= seen) {
+            *end = 0;
+            gchar** lines = g_strsplit(text + seen, "\n", -1);
+            seen = (gsize)(end - text) + 1;
+            for (gchar** l = lines; *l != NULL; l++) {
+                if (**l != 0 && !status(*l)) { g_strfreev(lines); g_free(text); gtk_main_quit(); return G_SOURCE_REMOVE; }
+                if (failed) break;
+            }
+            g_strfreev(lines);
         }
-    } else g_free(line);
+    }
+    g_free(text);
     /* nothing new for 10 minutes (an error shown: 1 minute): not left on the screen */
     if (now - changed_at > (failed ? 60 : 600) * G_USEC_PER_SEC) { gtk_main_quit(); return G_SOURCE_REMOVE; }
     return G_SOURCE_CONTINUE;
@@ -111,7 +143,11 @@ int main(int argc, char** argv) {
     GtkWidget* w = gtk_window_new(GTK_WINDOW_TOPLEVEL);
     gtk_window_set_title(GTK_WINDOW(w), "AHL");
     gtk_window_set_icon_name(GTK_WINDOW(w), "io.github.Jimbambuli.AHL");
-    gtk_window_set_titlebar(GTK_WINDOW(w), gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0));   /* drawn by GTK without a title bar: no decoration of the compositor */
+    /* a title bar of its own drawn by GTK (no decoration of the compositor) that is never shown: a shown one, empty, took
+       the theme's title bar style (Adwaita: 46 px, black) */
+    GtkWidget* titlebar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+    gtk_widget_set_no_show_all(titlebar, TRUE);
+    gtk_window_set_titlebar(GTK_WINDOW(w), titlebar);
     gtk_window_set_resizable(GTK_WINDOW(w), FALSE);
     gtk_window_set_type_hint(GTK_WINDOW(w), GDK_WINDOW_TYPE_HINT_SPLASHSCREEN);
     gtk_window_set_position(GTK_WINDOW(w), GTK_WIN_POS_CENTER);
@@ -133,11 +169,18 @@ int main(int argc, char** argv) {
     g_free(v);
     gtk_style_context_add_class(gtk_widget_get_style_context(version), "dim-label");
     gtk_box_pack_start(GTK_BOX(box), version, FALSE, FALSE, 0);
-    step = gtk_label_new(t[T_START]);
-    g_object_set(step, "margin-top", 12, NULL);
+    phase = gtk_label_new(t[T_START]);
+    g_object_set(phase, "margin-top", 12, NULL);
+    gtk_box_pack_start(GTK_BOX(box), phase, FALSE, FALSE, 0);
+    step = gtk_label_new(NULL);
+    gtk_label_set_ellipsize(GTK_LABEL(step), PANGO_ELLIPSIZE_END);
+    gtk_style_context_add_class(gtk_widget_get_style_context(step), "dim-label");
+    PangoAttrList* small = pango_attr_list_new();
+    pango_attr_list_insert(small, pango_attr_scale_new(PANGO_SCALE_SMALL));
+    gtk_label_set_attributes(GTK_LABEL(step), small);
+    pango_attr_list_unref(small);
     gtk_box_pack_start(GTK_BOX(box), step, FALSE, FALSE, 0);
     bar = gtk_progress_bar_new();
-    gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(bar), 0.05);
     gtk_box_pack_start(GTK_BOX(box), bar, FALSE, FALSE, 0);
     detail = gtk_label_new(NULL);
     gtk_label_set_line_wrap(GTK_LABEL(detail), TRUE);
