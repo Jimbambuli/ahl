@@ -118,7 +118,7 @@ world() {   # world [N]: the broker as ahl starts it, its log and the world's lo
   bash $B/device-world.sh > $O/broker$1.log 2>&1 & w=$!
   for i in $(seq 300); do [ -S /dev/socket/logdr ] && break; sleep 0.1; done
   env -i /system/bin/logcat -b all > $O/logcat$1.txt 2>&1 &
-  for i in $(seq 1200); do grep -q 'broker: serving /' $O/broker$1.log && break; kill -0 $w || break; sleep 0.1; done
+  . $(dirname $(readlink -f $0))/serving.sh; await_serving $O/broker$1.log $w
   echo "world$1 serving after $(( ($(date +%s%N) - t0) / 1000000 )) ms, load $(cut -d' ' -f1 /proc/loadavg), niceness $(awk '{print $19}' /proc/$$/stat)" >> $O/world-times.txt
 }
 world_end() {   # the world's processes: the broker ends, device-world.sh ends the sandbox as with ahl

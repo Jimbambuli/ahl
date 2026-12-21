@@ -260,7 +260,7 @@ mkdir -p $O/apk; for a in open hello gamepad senstest loctest usbtest bt systest
 [ $C = update ] && [ -z "$FP_UPDATE_COMMIT" ] && { echo "devcase.sh update: FP_UPDATE_COMMIT, the commit to update to" >&2; exit 2; }
 { [ $C = win ] || [ $C = dnd ] || [ $C = camdialog ] || [ $C = arm64win ] || [ $C = microg ] || [ $C = gamepad ] || [ $C = setup ] || [ $C = setupneg ] || [ $C = splash ] || [ $C = quit ]; } && [ "$XDG_RUNTIME_DIR" = /run/user/$(id -u) ] && { echo "devcase.sh $C: a private XDG_RUNTIME_DIR, not the session's" >&2; exit 2; }
 COMP=${FP_COMPOSITOR:-kwin}; case $COMP in kwin|mutter) ;; *) echo "devcase.sh: FP_COMPOSITOR kwin or mutter" >&2; exit 2;; esac
-cp $F/devcase-in.sh $O/in.sh; cp $S/pidns.sh $S/datapath.sh $S/lazyend.sh $S/lmkd.sh $S/rpcrace.sh $S/rpcrace.py $S/campid.sh $S/nspid.py $S/arm64check.sh $S/microgcheck.sh $S/viewdump.py $O/
+cp $F/devcase-in.sh $O/in.sh; cp $S/serving.sh $S/pidns.sh $S/datapath.sh $S/lazyend.sh $S/lmkd.sh $S/rpcrace.sh $S/rpcrace.py $S/campid.sh $S/nspid.py $S/arm64check.sh $S/microgcheck.sh $S/viewdump.py $O/
 # every case under a home of its own, short enough for the sockets' paths (the data directory at most 78 bytes): the data
 # directory is the Flatpak's sandbox directory there, HT (ahl's default; layout.sh), where the portal finds the
 # directories it gives sub-sandboxes by name; nothing of it is a --filesystem of the run. On a disk's file system as a user's

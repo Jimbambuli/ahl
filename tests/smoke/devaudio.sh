@@ -48,7 +48,7 @@ setsid nice -n 19 "${SB[@]}" bash -c 'bash /app/ahl/broker/device-world.sh & w=$
   env -i /system/bin/logcat -b all > '$O'/logcat.txt 2>&1 &
   for i in $(seq '$(( ${AHL_PART_LIMIT:-180} * 10 ))'); do [ -e '$O'/done ] && break; kill -0 $w || break; sleep 0.1; done
   kill $w; wait $w' > $O/broker.log 2>&1 & BW=$!
-for i in $(seq 1200); do grep -q 'broker: serving /' $O/broker.log && break; kill -0 $BW 2>/dev/null || break; sleep 0.1; done
+. $(dirname $(readlink -f $0))/serving.sh; await_serving $O/broker.log $BW
 # when audioserver's TimeCheck fires (a HAL call that does not return) or the app's tone fails: the threads of the audio HAL
 # and of audioserver as they stand (OUTDIR/stacks-*.txt), before the processes end
 ours() { local p=$1; while [ -n "$p" ] && [ "$p" -gt 1 ]; do [ $p = $BW ] && return 0; p=$(cut -d' ' -f4 /proc/$p/stat 2>/dev/null); done; return 1; }   # below the broker's bwrap (HALs: sessions of their own)

@@ -3,7 +3,7 @@
 group=3
 order=146
 limit=1800
-files="lock.sh world.sh deskfake.py devfake.py viewdump.py"
+files="lock.sh world.sh deskfake.py devfake.py viewdump.py serving.sh"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-lock   # the screen lock: gatekeeperd on the software gatekeeper HAL, a PIN, keys bound to it, the world locked until Android's prompt
   if guard $O env bash $TREE/broker/lock.sh $TREE $O > $O.txt 2>&1; then echo "lock     ok $(( $(date +%s)-T0 )) s ($O)"

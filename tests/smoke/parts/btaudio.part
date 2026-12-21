@@ -3,7 +3,7 @@
 group=3
 order=211
 limit=600
-files="btaudio.sh btfake.py viewdump.py world.sh"
+files="btaudio.sh btfake.py viewdump.py world.sh serving.sh"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-btaudio  # a Bluetooth headset of the desktop on the device world: a fake BlueZ (its A2DP transport) and a private PipeWire (its sink): the profiles A2DP and Headset as a state, the A2DP output device at AudioService, a tone at the headset, AUDIO_BECOMING_NOISY when it goes, nothing an app asks for changes the desktop, none without Bluetooth
   if guard $O env bash $TREE/broker/btaudio.sh $TREE $O > $O.txt 2>&1; then echo "btaudio  ok $(( $(date +%s)-T0 )) s ($O)"

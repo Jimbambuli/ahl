@@ -5,6 +5,7 @@
 #   start-activity -W`: its TotalTime is the time to the first frame drawn), the frames from `dumpsys gfxinfo`, views and their
 #   places from WindowManager's view dump (`cmd window dump-visible-window-views`, viewdump.py), input through InputManager
 #   (`cmd input tap|text|keyevent`), the apps' logs from their log files (AHL_LOG: PKG.log) and the world's logcat.
+# env WORLD_SCALE (desktop): the scale of KWin's virtual output (kscreen-doctor) at the world's start.
 # usage (at the top of a part's script):  . $(dirname $0)/world.sh; world_init TREE OUTDIR [desktop] -- "$@"
 #   desktop: a test session of its own (kwin_wayland --virtual, a private runtime directory on the test bus data/bus.conf);
 #   never the desktop's own session. Then world_start [BWRAP-ARGS...], the steps, world_stop, chk ..., world_end.
@@ -12,6 +13,7 @@
 # uiautomator's needs AccessibilityManagerService, which the world has not (data/system-services.txt). A view is named by
 # its resource id (id/NAME, PACKAGE:id/NAME) or by its class and number in the window (Button#2: the second android.widget.Button).
 
+. $(dirname ${BASH_SOURCE[0]})/serving.sh
 world_init() {   # TREE OUTDIR [desktop] -- ARGS (the script's, for its new start in the test session)
   T=$(readlink -f $1); O=$(mkdir -p $2 && readlink -f $2); B=$T/broker; WMODE=${3:-plain}; [ "$3" = -- ] && WMODE=plain
   if [ $WMODE = desktop ] && [ -z "$AHL_WORLD_SESSION" ]; then   # the test session's bus (no service activation: nothing outlives it)
@@ -82,6 +84,7 @@ world_start() {   # [BWRAP-ARGS...]: the world (and the desktop session's KWin);
     world_prio; QT_LOGGING_RULES="kwin_core.debug=true" KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 "${WP[@]}" kwin_wayland --virtual --no-lockscreen --socket ahlworld --width 1600 --height 1400 > $O/kwin.log 2>&1 & KP=$!
     for i in $(seq 50); do [ -S $XDG_RUNTIME_DIR/ahlworld ] && break; sleep 0.2; done
     export WAYLAND_DISPLAY=ahlworld
+    [ -z "$WORLD_SCALE" ] || kscreen-doctor output.1.scale.$WORLD_SCALE > $O/scale.txt 2>&1   # the output's scale (the desktop's display settings), before the world
   fi
   local SB=(bwrap --unshare-pid --unshare-ipc --die-with-parent --cap-drop ALL --tmpfs / --dev /dev --tmpfs /dev/shm --proc /proc --ro-bind /usr /usr
     --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin --symlink usr/sbin /sbin --ro-bind /etc /etc --tmpfs /tmp
@@ -97,9 +100,7 @@ world_start() {   # [BWRAP-ARGS...]: the world (and the desktop session's KWin);
     for i in $(seq '$(( ${WORLD_MAX_S:-${AHL_PART_LIMIT:-180}} * 10 ))'); do [ -e '$O'/done ] && break; kill -0 $w || break; sleep 0.1; done
     kill $w; wait $w' > $O/broker.log 2>&1 & BW=$!
   # (a bound in s, not in rounds of the loop: a busy machine makes each round longer; 180 s of an idle one, as build's bounds)
-  local ws=${WORLD_START_S:-$(awk -v n=$(nproc) '{f = $1 / n; print int(180 * (f < 1 ? 1 : f > 3 ? 3 : f))}' /proc/loadavg)}
-  await $ws eval "grep -q 'broker: serving /' $O/broker.log || ! kill -0 $BW 2>/dev/null"
-  grep -q 'broker: serving /' $O/broker.log || { echo "FAIL the world serves (broker.log: no 'serving' within $ws s)" >> $O/summary.txt; ok=1; }
+  await_serving $O/broker.log $BW
   export AHL_B=$B; . $B/layout.sh; ahl_layout $H; WL=$H/log
 }
 

@@ -2,7 +2,7 @@
 # build sources it in its group in the order of `order`; part() runs it under guard (limit: its bound in s, default 300)
 group=2
 order=277
-files="touch.sh mutterseat.py windowshot.py"
+files="touch.sh mutterseat.py windowshot.py serving.sh"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-touch
   if guard $O env bash $TREE/broker/touch.sh $TREE $O > $O.txt 2>&1; then echo "touch ok $(( $(date +%s)-T0 )) s ($O)"; else echo "touch FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed touch; fi

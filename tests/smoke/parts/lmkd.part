@@ -2,7 +2,7 @@
 # part() runs it under guard (limit: its bound in s, default 300); files: what of tests/smoke it needs in the tree (components/broker.sh)
 group=2
 order=255
-files="lmkd.sh world.sh"
+files="lmkd.sh world.sh serving.sh"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-lmkd   # AOSP's lmkd as a native service: its triggers, the system's processes registered, no kill without pressure, its socket not an app's, its restart
   if guard $O env bash $TREE/broker/lmkd.sh $TREE $O > $O.txt 2>&1; then echo "lmkd     ok $(( $(date +%s)-T0 )) s ($O)"; else echo "lmkd     FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed lmkd; fi

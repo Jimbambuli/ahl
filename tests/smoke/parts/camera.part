@@ -3,7 +3,7 @@
 group=3
 order=130
 limit=600   # a world without a camera before the others (R33)
-files="cam.sh campid.sh camhelper.py viewdump.py world.sh"
+files="cam.sh campid.sh camhelper.py viewdump.py world.sh serving.sh"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-camera   # the desktop's cameras on the device world: AOSP's external camera HAL on a private PipeWire's test cameras; preview, JPEG, clip, CAMERA denied, cameras that go and come
   if guard $O env bash $TREE/broker/cam.sh $TREE $O > $O.txt 2>&1; then echo "camera   ok $(( $(date +%s)-T0 )) s ($O)"

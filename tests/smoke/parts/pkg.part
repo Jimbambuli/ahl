@@ -2,7 +2,7 @@
 # part() runs it under guard (limit: its bound in s, default 300); files: what of tests/smoke it needs in the tree (components/broker.sh)
 group=3
 order=410
-files="appdrive.py notifyd.py pkg.sh pkgtest.sh viewdump.py world.sh"
+files="appdrive.py notifyd.py pkg.sh pkgtest.sh viewdump.py world.sh serving.sh"
 # packages through the command line ahl: install with a split (alone refused), a split into the installed package,
 # list, desktop entry and its start, the desktop's language, a WebView app, an app for Android 8, uninstall
 part() {

@@ -3,7 +3,7 @@
 group=3
 order=139
 limit=400
-files="mag.sh sensorfwfake.py world.sh"
+files="mag.sh sensorfwfake.py world.sh serving.sh"
 part() {
   T0=$(date +%s); O=$LOGD/smoke-magnet   # the desktop's magnetometer on the device world: AOSP's sensors multi-HAL on a fake SensorFW; list, feature, session, events in µT with SensorFW's time, SensorFW that goes and comes, dynamic sensors
   if guard $O env bash $TREE/broker/mag.sh $TREE $O > $O.txt 2>&1; then echo "magnet   ok $(( $(date +%s)-T0 )) s ($O)"
