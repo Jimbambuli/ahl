@@ -107,6 +107,7 @@ final class AppDetailPage extends Page {
         LinearLayout buttons = new LinearLayout(a);
         buttons.setPadding(Ui.dp(a, 8), Ui.dp(a, 12), Ui.dp(a, 8), Ui.dp(a, 12));
         MaterialButton start = new MaterialButton(a);
+        start.setId(R.id.app_start);
         start.setText(R.string.start);
         start.setOnClickListener(v -> start());
         buttons.addView(start);
