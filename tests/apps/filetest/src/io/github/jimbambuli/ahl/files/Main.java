@@ -50,6 +50,8 @@ public class Main extends Activity {
                 else if (c.equals("ext")) ext();
                 else if (c.equals("space")) space();
                 else if (c.equals("pick")) choose(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain"), 1);
+                else if (c.startsWith("pick:")) choose(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain")   // pick:DOCUMENT_ID: at that folder
+                        .putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", c.substring(5))), 1);
                 else if (c.startsWith("pickat:")) {   // pickat:DOCUMENT_ID:MIME: the picker opens at that folder of the shared storage
                     int k = c.lastIndexOf(':');
                     pickedAt = c.substring(7, k);

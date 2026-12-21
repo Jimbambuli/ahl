@@ -56,7 +56,8 @@ import java.util.concurrent.ConcurrentHashMap;
  *   desktopkey -> state (desktop, recover, own, none, waiting), code: the screen lock and its recovery code (ahl.DesktopKey)
  *   selftest STARTER -> limits (list): what the world runs without, for the starter's sentence at its start (AHL 8.3 §6.3,
  *   PZ I7): sound (no PipeWire of the desktop named), gpu (no Vulkan: no GPU), portal (the desktop portal does not answer),
- *   isolated (isolated processes with reduced protection: ro.ahl.isolated_protection)
+ *   isolated (isolated processes with reduced protection: ro.ahl.isolated_protection); services (list): the service manager's
+ *   services as the system lists them (the page Troubleshooting: the HALs that serve)
  *   report PACKAGE -> fd: the error report of the app (of the world alone: STARTER) as a zip (Recording.report), as a pipe to
  *   read (a transaction's reply has no room for it), which the starter saves where the user wants
  *   save STARTER {fd, name, title, messenger}: the file (read from fd) where the user picks it in the desktop's file dialog
@@ -373,6 +374,7 @@ final class AppConfig {
                 case "selftest": {
                     Bundle r = new Bundle();
                     r.putStringArrayList("limits", limits(pm));
+                    r.putStringArray("services", android.os.ServiceManager.listServices());   // all of them: an app lists only those its domain may find
                     return r;
                 }
                 case "report": {

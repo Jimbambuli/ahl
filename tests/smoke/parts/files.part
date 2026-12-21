@@ -1,10 +1,10 @@
-# smoke part files: build sources it in its group (group 0: after the groups) in the order of `order`;
-# part() runs it under guard (limit: its bound in s, default 300); files: what of tests/smoke it needs in the tree (components/broker.sh)
-group=1
-order=350
+# smoke part files: MediaStore (AOSP MediaProvider) in the device world: own files, what another app sees of them, the file picker
+# with a kept access (files.sh; R60 on the device world)
+group=2
+order=294
 limit=600   # s, guard's bound (default 300)
-files="appdrive.py docguard.sh files.sh gui.sh notifyd.py portalfake.py portalimpl.py portalimpl.sh"
+files="files.sh world.sh serving.sh"
 part() {
-  T0=$(date +%s); O=$LOGD/smoke-files    # MediaStore (AOSP MediaProvider): own files, what another app sees of them
-  open_part files || if guard $O env AHL_HWUI_RENDERER=skiagl bash $TREE/broker/files.sh $TREE $O > $O.txt 2>&1; then echo "files    ok $(( $(date +%s)-T0 )) s ($O)"; else echo "files    FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed files; fi
+  T0=$(date +%s); O=$LOGD/smoke-files
+  if guard $O env bash $TREE/broker/files.sh $TREE $O > $O.txt 2>&1; then echo "files    ok $(( $(date +%s)-T0 )) s ($O)"; else echo "files    FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed files; fi
 }

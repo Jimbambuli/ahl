@@ -1,0 +1,10 @@
+# smoke part settingsvals: what each setting, value and button of AHL Settings does (settingsvals.sh, KWin test session; R60). Needs AHL_SETTINGS_APK.
+group=2
+order=430
+limit=1200
+files="settingsvals.sh settingsdrive.sh viewdump.py world.sh saveportal.py serving.sh"
+part() {
+  T0=$(date +%s); O=$LOGD/smoke-settingsvals
+  if guard $O env bash $TREE/broker/settingsvals.sh $TREE $O > $O.txt 2>&1; then echo "settingsvals ok $(( $(date +%s)-T0 )) s ($O)"
+  else echo "settingsvals FAILED ($O/summary.txt)"; grep FAIL $O/summary.txt; failed settingsvals; fi
+}
