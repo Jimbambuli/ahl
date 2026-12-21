@@ -6,7 +6,7 @@
 # io.github.jimbambuli.ahl.files (its pictures, one with GPS in its EXIF, a text file, 65 MiB of data), B
 # io.github.jimbambuli.ahl.files2, at the stages none, pictures (READ_MEDIA_IMAGES; then ACCESS_MEDIA_LOCATION), revoked,
 # partial access (READ_MEDIA_VISUAL_USER_SELECTED with a grant of one picture), all READ_MEDIA_*, MANAGE_EXTERNAL_STORAGE and
-# its revocation. MediaProvider's daemon killed once: the volume mounted anew, ahl.storage serves again. Read-only descriptors
+# its revocation. MediaProvider stopped once: the volume mounted anew, ahl.storage serves again. Read-only descriptors
 # are copies over READ (no passthrough yet), large ones the reader's view of a copy; a file of the broker's own (a DropBox
 # entry) a copy as well. MediaProvider's memory after the start.
 # usage: fuse.sh TREE OUTDIR    exit 0 if all checks hold (OUTDIR/summary.txt)
@@ -22,9 +22,8 @@ run() {
 D=$V/DCIM/AhlFuse DL=$V/Download/AhlFuse
 WORLD_MAX_S=560 world_start
 install_apks $B/files.apk $B/files2.apk
-# MediaProvider's memory, started with the volume's mount (R79): dumpsys, and its smaps_rollup where readable
-await 60 pgrep -s $BW -f "^$MP\$" > /dev/null; await 60 grep -aq 'MediaServiceV2: Starting scan volume for external_primary' $L
-dumpsys meminfo $MP > $O/mp-meminfo.txt 2>&1; cat /proc/$(pgrep -s $BW -f "^$MP\$" | head -1)/smaps_rollup > $O/mp-smaps.txt 2>&1
+# MediaProvider's memory, started with the volume's mount (R79), once it scanned
+await 60 grep -aq 'MediaServiceV2: Starting scan volume for external_primary' $L; dumpsys meminfo $MP > $O/mp-meminfo.txt 2>&1
 sh package grant $F1 android.permission.READ_LOGS >> $O/install.txt 2>&1; sh appops set $F1 GET_USAGE_STATS allow >> $O/install.txt 2>&1
 # A: its files through MediaStore, then by path through ahl.storage
 run own $F1 "fuseown,dropbox,st:stat:$D/gps.jpg,st:list:$D,st:open:$D/gps.jpg,st:open:$DL/a.txt,st:open:$DL/big.bin,st:mkdir:$D/sub,st:rename:$D/sub:$D/sub2,st:stat:$D/sub2,st:rmdir:$D/sub2,st:stat:$D/sub2,st:unlink:$D/del.png,st:stat:$D/del.png,st:openw:$D/new.png,st:statfs:$V,st:access:$D/a.png:4,st:bench:$D"
@@ -52,8 +51,8 @@ sh appops set $F2 MANAGE_EXTERNAL_STORAGE allow >> $O/install.txt 2>&1
 run manage $F2 "$B0,st:unlink:$D/a.png,st:stat:$D/a.png"
 sh appops set $F2 MANAGE_EXTERNAL_STORAGE default >> $O/install.txt 2>&1
 run unmanaged $F2 "st:open:$DL/a.txt,st:list:$DL"
-# MediaProvider's daemon ends (its process killed): StorageManagerService mounts the volume anew, the broker's client takes the new session
-MPID=$(pgrep -s $BW -f "^$MP\$" | head -1); echo "mediaprovider pid $MPID" > $O/kill.txt; [ -n "$MPID" ] && kill -KILL $MPID
+# MediaProvider's daemon ends (its process stopped): StorageManagerService mounts the volume anew, the broker's client takes the new session
+sh activity force-stop $MP > $O/kill.txt 2>&1
 await 60 bash -c "[ \$(grep -c 'FUSE session, MediaProvider' $O/broker.log) -ge 2 ]"
 run again $F2 "st:list:$D,st:open:$D/gps.jpg"
 grep -a 'FATAL EXCEPTION' -A3 $L > $O/fatal.txt
@@ -114,10 +113,10 @@ c "... A's picture removed" "st stat $D/a.png err 2$" $O/manage.log
 chk "... ... (unlink done)" "grep -q 'st unlink $D/a.png ok' $O/manage.log"
 c "MANAGE_EXTERNAL_STORAGE revoked: the text file no more" "st open $DL/a.txt $E" $O/unmanaged.log
 # the daemon anew
-c "MediaProvider's daemon killed: the broker's client sees its end" 'fuse emulated;0: the daemon.s end of the session closed' $X
+c "MediaProvider stopped (force-stop): the broker's client sees its end" 'fuse emulated;0: the daemon.s end of the session closed' $X
 chk "... the volume mounted anew, a new session with INIT ($(grep -c 'FUSE session, MediaProvider' $X) sessions)" "[ \$(grep -c 'FUSE session, MediaProvider' $X) -ge 2 ]"
 c "... ahl.storage serves again" "st open $D/gps.jpg ok size [1-9]" $O/again.log
 # MediaProvider's memory (once, after the start)
-echo "note MediaProvider after the start (R79: started with the mount; before R79 not running at that time): dumpsys $(grep -m1 -E 'TOTAL PSS|TOTAL:' $O/mp-meminfo.txt | tr -s ' ' | cut -c1-100); smaps_rollup $(grep -E '^(Rss|Pss):' $O/mp-smaps.txt | tr -s ' ' | tr '\n' ' ')" >> $O/summary.txt
+echo "note MediaProvider after the start (R79: started with the mount; before R79 not running at that time): $(grep -m1 -E 'TOTAL PSS|TOTAL:' $O/mp-meminfo.txt | tr -s ' ' | cut -c1-120)" >> $O/summary.txt
 chk "no app crashed" "[ ! -s $O/fatal.txt ]"
 world_end

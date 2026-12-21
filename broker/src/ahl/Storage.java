@@ -8,12 +8,7 @@ import android.system.OsConstants;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * The service ahl.storage (AHL 8.3 §15, aosp/vendor/ahl/storage): the shared storage by path for the apps, over the
- * emulated volume's FUSE session (Fuse) with the caller's uid and pid from its RPC session, never from an argument.
- * MediaProvider's daemon decides every call; here a path is only made the names below /storage/emulated, as the kernel's
- * walk takes them. An isolated process has no shared storage.
- */
+/** The service ahl.storage (AHL 8.3 §15): the shared storage by path, uid and pid from the RPC session (never an argument); MediaProvider decides. */
 final class Storage extends ahl.storage.IStorage.Stub {
     static final String NAME = "ahl.storage";
     private static final String ROOT = "/storage/emulated";

@@ -20,14 +20,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
-/**
- * FUSE in the kernel's role on an emulated volume's session (AHL 8.3 §15): the vold stand-in hands the kernel's end of the
- * socket pair here, MediaProvider's FuseDaemon has the other. Requests carry the caller's uid and pid as the kernel puts
- * them in the header; every decision is the daemon's. The cache of nodes is the kernel's dentry and inode cache: entries
- * and attributes valid as long as the daemon's replies say, a lookup counted until its FORGET, emptied by the daemon's
- * notifications. No passthrough while MediaProvider's sandbox has no /mnt/user (R79): a read-only open is copied over
- * READ, an open for writing fails (EROFS).
- */
+/** FUSE in the kernel's role on an emulated volume's session (AHL 8.3 §15): the caller's uid and pid in each request, the daemon decides; no passthrough until /mnt/user (R79). */
 final class Fuse {
     static final int LOOKUP = 1, GETATTR = 3, SETATTR = 4, MKDIR = 9, UNLINK = 10, RMDIR = 11, RENAME = 12, OPEN = 14,
             READ = 15, STATFS = 17, RELEASE = 18, INIT = 26, OPENDIR = 27, RELEASEDIR = 29, ACCESS = 34, CREATE = 35,
@@ -477,11 +470,7 @@ final class Fuse {
         } finally { unpin(dir); }
     }
 
-    /**
-     * A real descriptor of path. A descriptor the daemon hands with its reply (passthrough) as it is; else a read-only open
-     * is copied over READ (MediaProvider redacts what it must), sealed. Without passthrough there is no descriptor for
-     * writing: EROFS before the daemon is asked, so that nothing is created or truncated for nothing.
-     */
+    /** A real descriptor: the daemon's (passthrough), else a read-only copy over READ; writing EROFS before asking, so nothing is created or truncated for nothing. */
     ParcelFileDescriptor open(Caller c, List<String> path, int flags, int mode) throws Errno {
         int acc = flags & OsConstants.O_ACCMODE;
         if (acc != OsConstants.O_RDONLY || (flags & OsConstants.O_TRUNC) != 0) throw new Errno(OsConstants.EROFS);
