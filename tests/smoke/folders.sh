@@ -60,10 +60,10 @@ dui() {   # FILE [N]: the views of DocumentsUI in FILE once at least N (default 
   sleep 2; views com.android.documentsui > $1 2>&1; grep -c ' id/item_root ' $1 > ${1%.txt}.n
 }
 picker() {   # N DOCUMENT_ID MIME: the picker of files at the folder, its last item tapped
-  start pk$1 $F1/.Main --es url "pickat:$2:$3"; dui $O/picker-views-$1.txt
+  start pk$1 $F1/.Main -S --es url "pickat:$2:$3"; dui $O/picker-views-$1.txt
   tap id/item_root com.android.documentsui; waitfor "FILES pickat $2 .* bytes" 20
 }
-start pk0 $F1/.Main --es url "pickat:primary::*/*"; dui $O/picker-views-0.txt 13; key KEYCODE_BACK; sleep 2
+start pk0 $F1/.Main -S --es url "pickat:primary::*/*"; dui $O/picker-views-0.txt 13; key KEYCODE_BACK; sleep 2
 ls -A $S | grep -vc '^\.' > $O/storage-entries.txt; ls -A $S > $O/storage-list.txt
 picker 2 primary:Documents text/plain; picker 3 primary:Download text/plain; picker 4 primary:Pictures image/png; picker 5 primary:Music audio/x-wav; picker 6 primary:Movies video/mp4
 rm $DOC/desk-live.png   # a file of the test's own folder
